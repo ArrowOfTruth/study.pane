@@ -1,12 +1,14 @@
 // Where everything is: the study pane's code, the pane in use, and the courses. where.py is the same for the scripts.
 // A file beside the pane's folder can say so, named after it: study.pane.places.json. { courses, live, away }, each only when it isn't where it's expected:
 //   PANE   the study pane's folder that this code is in
-//   LIVE   the pane in use, with the program and what the tablet gets ("live"): this same folder, unless it says otherwise
-//   DEV    true where that's another one: this is only for working on the code, with progress, settings, and a list for the tablet of its own
+//   LIVE   study.pane/ in the courses' folder ("live"), with what syncs and the keys: this same folder, unless it says otherwise
+//   DEV    true where that's another one: this is where the code is worked on. The pane, run from here, has progress, settings, and a list for the tablet of its own
 //   HOME   the folder with the courses in it ("courses", or the variable STUDY_PANE_COURSES, for tests): else the one around the pane, if there are any.
 //          null: main.js asks, and keeps the answer
 //   SYNC   what syncs between your devices: study.pane/cloud.sync/ in the courses' folder. While working on the code it's another one, in AWAY
+//   YOURS  the one your devices really use. The scripts that make something for them write there (snapshot.js, cards.py)
 //   AWAY   a folder for what's only here: downloaded, tried, or built ("away", or the variable PANE_AWAY)
+//   PROGRAM  Electron, for running the pane from here (get_program.py)
 'use strict';
 const fs = require('fs'), path = require('path');
 const PANE = path.resolve(__dirname, '..');
@@ -25,4 +27,4 @@ const AWAY = path.resolve(process.env.PANE_AWAY || said.away || path.join(requir
 const sync = home => path.join(DEV ? path.join(AWAY, 'pane.trial') : path.join(home, 'study.pane'), 'cloud.sync');
 /** What kinds of files a course keeps: the courses folder's own list, or the one that comes with the pane. */
 const kinds = root => [path.join(root, '.claude', 'skills', 'kinds.json'), path.join(__dirname, 'kinds.json')].find(f => fs.existsSync(f));
-module.exports = { PANE, LIVE, HOME, AWAY, DEV, SYNC: HOME && sync(HOME), courses, its, kinds, sync };
+module.exports = { PANE, LIVE, HOME, AWAY, DEV, SYNC: HOME && sync(HOME), YOURS: HOME && path.join(HOME, 'study.pane', 'cloud.sync'), PROGRAM: path.join(DEV ? AWAY : LIVE, 'program'), courses, its, kinds, sync };

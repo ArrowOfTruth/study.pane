@@ -102,7 +102,7 @@ def plan():
 def own():
     """The tools' own tests. All of them, then an error if one found a fault."""
     bad = 0
-    for f in ('tools/github.py', 'tools/tested.py', 'tools/put.py', 'tools/look.py', 'tools/package.py', 'source/cards.py', 'source/places.py', 'source/updates.py'):
+    for f in ('tools/github.py', 'tools/tested.py', 'tools/look.py', 'tools/package.py', 'source/cards.py', 'source/places.py', 'source/updates.py'):
         p = subprocess.run([sys.executable, '-X', 'utf8', str(PANE / f), 'test'], cwd=PANE, capture_output=True, text=True, encoding='utf-8', errors='replace')
         print(f"{'ERROR' if p.returncode else 'ok   '} {f}", flush=True)
         if p.returncode:
@@ -166,6 +166,16 @@ def wait(sha):
         time.sleep(15)
 
 
+def yours():
+    """The tests run on made-up courses, so look last whether the pane gets along with your own."""
+    env = {k: v for k, v in os.environ.items() if k != 'STUDY_PANE_COURSES'}
+    if subprocess.run(['node', '--test', str(PANE / tested.YOURS)], env=env, stdout=subprocess.DEVNULL).returncode:
+        print(f'The pane as it is now does not get along with your own courses: node --test {(PANE / tested.YOURS).as_posix()} says why.')
+        return 1
+    print('Next: commit it, and push main.')
+    return 0
+
+
 def check(names):
     """Test the code as it is there. names: only these, or --all."""
     if not DEV:
@@ -180,8 +190,8 @@ def check(names):
         final = all(set(tested.left(k, record.get(k, {}), now[k])) <= set(some[k]) for k in now)
         left = some
     if not names and not any(left.values()) and tested.contents() == record.get('tablet', {}).get('apk'):
-        print('Every test has passed on this very code, and the app is here. Next: tools/put.py')
-        return 0
+        print('Every test has passed on this very code, and the app is here.')
+        return yours()
     here = [] if TABLET else left['tablet']  # these run on this computer, on the same app
     if here:
         left = {**left, 'tablet': []}
@@ -218,10 +228,9 @@ def check(names):
         print(tested.say(k, record.get(k, {}), now[k]))
     rest = {k: tested.left(k, record.get(k, {}), now[k]) for k in now}
     if ok and not any(rest.values()):
-        print('Next: tools/put.py')
-        return 0
+        return yours()
     if ok and here and not rest['windows']:
-        print(f'Everything GitHub runs has passed. The virtual tablet is tested here: {tested.RUN["tablet"]}. Then: tools/put.py')
+        print(f'Everything GitHub runs has passed. The virtual tablet is tested here: {tested.RUN["tablet"]}. Then: a push to main')
         return 0
     return 1
 

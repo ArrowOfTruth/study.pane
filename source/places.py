@@ -27,7 +27,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import where  # noqa: E402
-from where import DEV, HOME as ROOT  # noqa: E402
+from where import HOME as ROOT  # noqa: E402
 
 SMALL = set('a an the of to in is are was were be been and or not that this these those it its by for with from as at on which what how why who when where do does did can may would will has have had each into than then '
             'if they their them there also only one two three four five name define identify describe list following between called because during through most more other both all any such some'.split())
@@ -239,8 +239,6 @@ class Chapter:
         return json.loads(self.file.read_text(encoding='utf-8')) if self.file.exists() else {}
 
     def write(self, places):
-        if DEV and str(self.at).startswith(str(ROOT)):
-            sys.exit('A copy for working on the code writes no records of the courses. Run the one in use, once this is put there.')
         order = [c['id'] for c in self.cards if c['id'] in places]
         text = '{\n' + ',\n'.join(f'{json.dumps(i)}: {json.dumps(places[i], ensure_ascii=False)}' for i in order) + '\n}\n'
         if not self.file.exists() or self.file.read_text(encoding='utf-8') != text:

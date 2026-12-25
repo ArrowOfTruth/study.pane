@@ -7,7 +7,7 @@ import tempfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'source'))
-from where import AWAY, DEV, HOME, LIVE, PANE, SYNC  # noqa: E402,F401
+from where import AWAY, DEV, HOME, LIVE, PANE, PROGRAM, SYNC  # noqa: E402,F401
 
 REPO = 'ArrowOfTruth/study.pane'
 TRIAL = AWAY / 'pane.trial'  # what working on the code leaves: the record of the tests, the app they ran on, and what the pane shows meanwhile

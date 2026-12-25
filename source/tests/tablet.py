@@ -3,13 +3,13 @@
     python source/tests/tablet.py                    build the app, start three virtual tablets, have each take the next test, and stop them
     python source/tests/tablet.py pencil lasso       only these
     python source/tests/tablet.py --changed          only those whose own part of the app changed since they passed last (covers.py)
-    python source/tests/tablet.py --left             only those that haven't passed yet on this very app: what tools/put.py still asks for
+    python source/tests/tablet.py --left             only those that haven't passed yet on this very app: what a release still asks for
     python source/tests/tablet.py phone      only the ones at a phone's size, whose names start with phone_
     python source/tests/tablet.py --apk FILE         test this build instead
     python source/tests/tablet.py --device emulator-5554   on a virtual tablet that's running already, which is left running
 
 In a copy for working on the code, how each test went is written down as soon as it has ended, with the very app it ran on. Until the app's code changes, every run takes that same app, and once all of them
-have passed on it, it's the one tools/put.py brings to the tablet (tested.py). So after a failure that was a test's own fault, only what's left has to run.
+have passed on it, it's kept, with what passed (tested.py). So after a failure that was a test's own fault, only what's left has to run.
 
 Run it after changing the app, and before keeping a newer version of any library it's built with (updates.py). It takes about 15 minutes. --tablets 1 needs less memory (about 5 GB for each). It never uses a real tablet, your wkshts, or your progress. Pictures of the screen go in the
 folder it names. What it can't tell: how the pen feels, and whether a resting hand is ignored.
@@ -299,7 +299,7 @@ def main():
         print(f"Left: {', '.join(t.__name__ for t in todo)}", flush=True)
     if not args.device:
         rules()
-        code, counts = tested.code('tablet'), []  # counts: the hash of the app's file, once it's sure that these tests count for tools/put.py
+        code, counts = tested.code('tablet'), []  # counts: the hash of the app's file, once it's sure that these tests count for a release
         same = DEV and not args.apk and tested.kept()
         if same:
             print(f'The app they ran on before: {same}', flush=True)
@@ -321,12 +321,12 @@ def main():
                     shutil.copyfile(app, to)
                 counts.append(tested.builder().contents(app))
             elif DEV or tested.RESULTS:
-                print("The app isn't built from the code that's here, so this run does not count for tools/put.py.", flush=True)
+                print("The app isn't built from the code that's here, so this run does not count for a release.", flush=True)
             return app
 
         def tell(name, ok, took):
             if counts and not tested.tell('tablet', code, {name: ok}, counts[0], {name: took}):
-                print('The code changed while the tests ran, so this run no longer counts for tools/put.py.', flush=True)
+                print('The code changed while the tests ran, so this run no longer counts for a release.', flush=True)
                 counts.clear()
             if before and ok:
                 covers.passed('tablet', [name], before)

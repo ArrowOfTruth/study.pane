@@ -1,4 +1,4 @@
-"""Download Electron and put it in study.pane/program/, ready to run the pane.
+"""Download Electron and put it in the folder program/ (PROGRAM in where.py), ready to run the pane.
 
     python source/get_program.py <scratchpad folder> [<version>, or latest]
     python source/get_program.py <scratchpad folder> <version> --try     only get it ready, in electron/program.new/ of the folder for what is tried (AWAY in where.py)
@@ -15,15 +15,16 @@ moves out the same way.
 import os, re, shutil, subprocess, sys
 from pathlib import Path
 
-from where import AWAY, LIVE  # noqa: E402
+from where import AWAY, PROGRAM, SOURCE  # noqa: E402
 
 VERSION = '45.8.2'
 APP = {'package.json': '{ "name": "study.pane", "productName": "Study Pane", "version": "0.1.0", "main": "index.js" }\n',
-       'index.js': "require(process.env.STUDY_PANE_TEST || '../../../source/main.js'); // the pane itself is in source/, so a change there needs no rebuild. The variable is for its tests\n"}
+       'index.js': "require(process.env.STUDY_PANE_TEST || '%s'); // the pane itself is in source/, so a change there needs no rebuild. The variable is for its tests\n"
+       % os.path.relpath(SOURCE / 'main.js', PROGRAM / 'resources/app').replace(os.sep, '/')}
 
 
 TRIAL = AWAY / 'electron'
-NEW, NOW, OLD = TRIAL / 'program.new', LIVE / 'program', TRIAL / 'program.old'
+NEW, NOW, OLD = TRIAL / 'program.new', PROGRAM, TRIAL / 'program.old'
 
 
 def swap():

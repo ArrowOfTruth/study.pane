@@ -35,7 +35,7 @@ from itertools import accumulate, permutations
 from pathlib import Path
 
 import where  # noqa: E402
-from where import DEV, HOME as ROOT  # noqa: E402
+from where import HOME as ROOT  # noqa: E402
 
 STEP = 5        # seconds
 SHORTEST = 15   # a page shows at least this long, when its slide is long enough
@@ -403,8 +403,6 @@ def built(made, data):
 def main():
     sys.stdout.reconfigure(encoding='utf-8')
     check, score = '--check' in sys.argv, '--score' in sys.argv
-    if DEV and not check and not score:
-        sys.exit('A copy for working on the code writes nothing in a course. Use --check or --score, or run the one in use.')
     late, only = 0, {Path(a).stem for a in sys.argv[1:] if not a.startswith('--')}
     for pdf, data, transcript in wkshts():
         if only and pdf.stem not in only:

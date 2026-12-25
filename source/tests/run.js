@@ -4,14 +4,14 @@
 //   node source/tests/run.js --windows list books only these, from windows/
 //   node source/tests/run.js --windows --changed  only those whose own part of the pane changed since they passed last (covers.py)
 //   node source/tests/run.js --windows hotkeys    presses a real key, so only when you name it
-//   node source/tests/run.js --windows --left     only those that haven't passed yet on the pane as it is: what tools/put.py still asks for
-// In a copy for working on the code, how each one went is written down as soon as it has ended: tools/put.py goes by that (tools/tested.py).
+//   node source/tests/run.js --windows --left     only those that haven't passed yet on the pane as it is: what a release still asks for
+// In a copy for working on the code, how each one went is written down as soon as it has ended: a release goes by that (tools/tested.py).
 // One that fails runs once more at the end, by itself. If it passes then, that counts, and it's named: it can be a fault that shows only now and then.
 // Run it all after changing the pane, or getting another version of Electron. Pictures and logs go in the folder it names.
 'use strict';
 const cp = require('child_process'), fs = require('fs'), os = require('os'), path = require('path');
-const { PANE, DEV, LIVE } = require('../where.js');
-const EXE = process.env.STUDY_PANE_EXE || path.join(LIVE, 'program/study.pane.exe'); // another one, when updates.py tries a newer Electron
+const { PANE, DEV, PROGRAM } = require('../where.js');
+const EXE = process.env.STUDY_PANE_EXE || path.join(PROGRAM, 'study.pane.exe'); // another one, when updates.py tries a newer Electron
 const REAL = { places: true };        // shown for real, but see-through: hidden windows have no place
 const PAUSED = { focus: true, keys: true, places: true, slides: true, hotkeys: true }; // vids don't start by themselves
 const TWICE = { places: true };       // again in the same folder, as a new start

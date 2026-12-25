@@ -151,7 +151,7 @@ def say(kind, r=None, now=None):
     """Where it stands, in a line or two."""
     r, now = read().get(kind, {}) if r is None else r, now or code(kind)
     rest = left(kind, r, now)
-    out = f"For tools/put.py, {len(now['tests']) - len(rest)} of {len(now['tests'])} have passed on {'this app' if kind == 'tablet' else 'the pane as it is'}." + (f" Left: {', '.join(rest)}" if rest else '')
+    out = f"For a release, {len(now['tests']) - len(rest)} of {len(now['tests'])} have passed on {'this app' if kind == 'tablet' else 'the pane as it is'}." + (f" Left: {', '.join(rest)}" if rest else '')
     return out + ('\n' + again(r) if r.get('app') == now['app'] and r.get('again') else '')
 
 
@@ -216,7 +216,7 @@ if __name__ == '__main__':
         x = json.load(sys.stdin)
         if DEV or RESULTS:
             ok = all([tell('windows', x['before'], {k: v}) for k, v in x['went'].items()])
-            print('' if RESULTS else say('windows') if ok else 'The code changed while the tests ran, so this run does not count for tools/put.py.')
+            print('' if RESULTS else say('windows') if ok else 'The code changed while the tests ran, so this run does not count for a release.')
     elif not a:
         report()
     else:

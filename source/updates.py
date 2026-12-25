@@ -2,8 +2,8 @@
 
     python source/updates.py                      what's newer (seconds; changes nothing)
     python source/updates.py apply <scratchpad>
-                                                             get it, test it, and keep only what passes every test. Only in a copy for working on the code, with
-                                                             tools/put.py after it
+                                                             get it, test it, and keep only what passes every test. Only in a copy for working on the code, then
+                                                             commit it and push main
     python source/updates.py test                 its own test cases, and that libs.txt can be worked out again as it is
 
 cstm-git-commit-and-sync runs the first every time, and `apply` when something is newer. Each part is tried on its own: Electron with every
@@ -408,7 +408,7 @@ def apply(work):
         wrong = run('node', SOURCE / 'tests/run.js', '--windows', log=work / 'pane.tests.txt')
         if wrong:
             sys.exit(f"The pane's own tests fail with what was kept: {wrong}")
-    print('tools/put.py puts what was kept in use. A new app is the very one that was tested, and the tablet asks to install it.')
+    print('Next: commit it, and push main. Every device gets it from there.')
 
 
 # ---- its own tests

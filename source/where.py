@@ -3,11 +3,13 @@
 A file beside the pane's folder can say so, named after it: study.pane.places.json. { courses, live, away }, each only when it isn't where it's expected:
 
     PANE   the study pane's folder that this code is in
-    LIVE   the pane in use, with the program and what the tablet gets ("live"): this same folder, unless it says otherwise
-    DEV    True where that's another one: this is only for working on the code. Nothing here writes to the courses then
+    LIVE   study.pane/ in the courses' folder ("live"), with what syncs and the keys: this same folder, unless it says otherwise
+    DEV    True where that's another one: this is where the code is worked on. The pane, run from here, has progress and a list for the tablet of its own
     HOME   the folder with the courses in it ("courses", or the variable STUDY_PANE_COURSES, for tests): else the one around the pane
     SYNC   what syncs between your devices: study.pane/cloud.sync/ in the courses' folder. While working on the code it's another one, in AWAY
+    YOURS  the one your devices really use. The scripts that make something for them write there (snapshot.js, cards.py)
     AWAY   a folder for what's downloaded, tried, or built ("away", or the variable PANE_AWAY): else .study.pane in your own
+    PROGRAM  Electron, for running the pane from here (get_program.py)
 """
 import json
 import os
@@ -22,6 +24,8 @@ DEV = LIVE != PANE
 HOME = Path(os.environ.get('STUDY_PANE_COURSES') or _said.get('courses') or LIVE.parent)
 AWAY = Path(os.environ.get('PANE_AWAY') or _said.get('away') or Path.home() / '.study.pane')
 SYNC = (AWAY / 'pane.trial' if DEV else HOME / 'study.pane') / 'cloud.sync'
+YOURS = HOME / 'study.pane/cloud.sync'
+PROGRAM = (AWAY if DEV else LIVE) / 'program'
 EXE = '.exe' if os.name == 'nt' else ''
 
 

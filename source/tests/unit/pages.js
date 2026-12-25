@@ -57,7 +57,7 @@ test('everything the tablet page asks the device for is in MainActivity.java', (
 });
 
 test('Electron is the version the pane was tested with', t => {
-  const f = path.join(require('../../where.js').LIVE, 'program/version');
+  const f = path.join(require('../../where.js').PROGRAM, 'version');
   if (!fs.existsSync(f)) return t.skip('program/ is not here');
   assert.equal(fs.readFileSync(f, 'utf8').trim(), /VERSION = '([\d.]+)'/.exec(read('get_program.py'))[1]);
 });

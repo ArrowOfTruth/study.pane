@@ -1,4 +1,4 @@
-// What the pane needs of a course's files. Here they're the made-up ones; tools/put.py runs this on your own, and so can each course's repo.
+// What the pane needs of a course's files. Here they're the made-up ones; tools/github.py check runs this on your own, and so can each course's repo.
 'use strict';
 const test = require('node:test'), { assert, fs, path, HOME, dates } = require('../kit.js');
 const where = require('../../where.js'), { scan, answers } = require('../../courses.js'), { courses } = scan(HOME);

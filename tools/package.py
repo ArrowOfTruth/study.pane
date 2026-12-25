@@ -23,7 +23,7 @@ import time
 from pathlib import Path
 
 import tested
-from repo import LIVE, PANE, REPO
+from repo import PANE, PROGRAM, REPO
 
 NAMES = ('study.pane.setup.exe', 'study.pane.apk', 'version.json')
 LEFT_OUT = {'tests', 'android', '__pycache__'}  # what the pane doesn't need to run, and every .py
@@ -98,7 +98,7 @@ def now():
 
 
 def windows(to):
-    (to / 'windows.json').write_text(json.dumps(setup(to, now(), made()['pane'], LIVE / 'program')) + '\n')
+    (to / 'windows.json').write_text(json.dumps(setup(to, now(), made()['pane'], PROGRAM)) + '\n')
 
 
 def attempt(at):
@@ -107,7 +107,7 @@ def attempt(at):
         sys.exit("This installs and uninstalls the pane, so it's only for GitHub's computers.")
     with tempfile.TemporaryDirectory() as t:
         t = Path(t)
-        setup(t / 'old', '2020.101.1', 'an older one', LIVE / 'program', quick=True)
+        setup(t / 'old', '2020.101.1', 'an older one', PROGRAM, quick=True)
         (t / 'new').mkdir()
         shutil.copyfile(at / NAMES[0], t / 'new' / NAMES[0])
         (t / 'new/version.json').write_text(json.dumps({'version': 1, 'windows': json.loads((at / 'windows.json').read_text())}))

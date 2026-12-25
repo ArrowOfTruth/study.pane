@@ -10,7 +10,7 @@ const path = require('path');
 const { scan, answers } = require('./courses.js');
 const { Progress } = require('./progress.js');
 const rules = require('./page/rules.js');
-const { HOME, SYNC } = require('./where.js');
+const { HOME, YOURS } = require('./where.js');
 
 /** Everything a page shows, from a scan and your progress. Files go as true or false, never as paths, except for the Android app (`paths`). */
 function view(root, { courses, problems: missing }, progress, paths) {
@@ -59,7 +59,7 @@ function write(root, file, progress, problems = []) {
 module.exports = { view, write };
 
 if (require.main === module) {
-  const root = HOME, sync = SYNC;
+  const root = HOME, sync = YOURS;
   const progress = new Progress(path.join(sync, 'progress'), os.hostname(), path.resolve(sync, '..', 'progress'), true);
   console.log(write(root, path.join(sync, 'tablet', 'snapshot.json'), progress) ? "The tablet's list: updated." : "The tablet's list: nothing in it changed.");
 }

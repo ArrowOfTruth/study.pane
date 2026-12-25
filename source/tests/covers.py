@@ -7,7 +7,7 @@ whose own files changed since are due again. It's by what's in the files, so it 
     python source/tests/covers.py test
 
 covers.json says which tests a file can break. A file it doesn't name is one that everything uses, so it makes every test due. The unit tests take a second, so all of them always run.
-This is only for the time in between. What tools/put.py asks for is every test, on the very app that goes out, and tested.py keeps that record (tools/tested.py). It asks here what each test is made of.
+This is only for the time in between. What a release asks for is every test, on the very app that goes out, and tested.py keeps that record (tools/tested.py). It asks here what each test is made of.
 """
 import ast
 import hashlib

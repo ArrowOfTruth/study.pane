@@ -45,9 +45,9 @@ import tempfile
 from collections import defaultdict
 from pathlib import Path
 
-from where import HOME as ROOT, SYNC  # noqa: E402
+from where import HOME as ROOT, YOURS  # noqa: E402
 
-OUT = SYNC / 'tablet' / 'cards'
+OUT = YOURS / 'tablet' / 'cards'
 FORMAT = 1      # add one when an older app couldn't show it
 LONGEST = 1400  # a picture's longer side, in pixels
 FIELD = re.compile(r'^(Q|A|Front image|Back image|Note|Source): ?(.*)$')
