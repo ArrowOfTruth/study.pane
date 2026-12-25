@@ -13,7 +13,7 @@ Google's PDF library: libs.txt names every part of it, with its fingerprint. The
 and style.css, with page/tablet.js in place of preload.js, so a change to the pane's main screen shows in the app at its next build. Each
 build carries a fingerprint of everything it was made from, which check compares with the code as it is now.
 
-The app is signed with the key in signing/, made the first time. Android only installs an update signed with the same key, so if
+The app is signed with the key in the keys/ folder of the pane in use, made the first time. Android only installs an update signed with the same key, so if
 that folder is lost, the app has to be removed from the tablet and installed again. It stays out of git, and off the tablet.
 """
 import argparse, concurrent.futures, hashlib, os, re, secrets, shutil, subprocess, sys, tempfile, time, urllib.request, zipfile
@@ -25,7 +25,7 @@ sys.path.insert(0, str(HERE.parent))
 from where import AWAY, EXE, LIVE  # noqa: E402
 SDK = Path(os.environ.get('ANDROID_HOME', 'C:/Android'))
 TOOLS, PLATFORM = SDK / 'build-tools/37.0.0', SDK / 'platforms/android-37.2/android.jar'
-KEYS = Path(os.environ.get('PANE_KEYS') or LIVE / 'source/android/signing')  # the one key, also for a copy for working on the code. On GitHub's computers the tests make one of their own, and only the last step has this one
+KEYS = Path(os.environ.get('PANE_KEYS') or LIVE / 'keys')  # the one key, also for a copy for working on the code. On GitHub's computers the tests make one of their own, and only the last step has this one
 SIGNER = '17a73818e58abf29c271c6dac5ce4599cea76c040d4c5b36a9bb5b537eddfe9b'  # which key that is: the fingerprint Android goes by, and no secret
 LIBS = SDK / 'pane.libs'  # not in the repo or OneDrive: got again from libs.txt when it's missing
 ABIS = ('arm64-v8a', 'x86_64')  # the tablet, and the emulator the app is tested on

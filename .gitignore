@@ -2,6 +2,7 @@
 /program/
 /cloud.sync/
 /source/android/signing/
+/keys/
 __pycache__/
 *.pyc
 /passed.txt
