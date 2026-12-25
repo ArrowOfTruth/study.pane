@@ -1,8 +1,8 @@
 // What there is to do, read from every course folder: its schedule, its readmes, and which files exist.
 // It never opens a PDF or a vid to find anything out. What it reads:
 //   .claude/skills/kinds.json, or the pane's own   every kind of file a course keeps: its folder, name, label, and how it's marked done
-//   <course>/.claude/course.json               the course's books and extracurricular speakers
-//   <course>/schedule.md                       what each exam and practical covers, in study order, and the day of each class
+//   <course>/agent/course/course.json          the course's books and extracurricular speakers
+//   <course>/agent/course/schedule.md          what each exam and practical covers, in study order, and the day of each class
 //   <course>/source/reading/<book>/readme.md   a section for each unit ("## ch.18: …"): its PDF and its Reading table
 //   <course>/agent/<unit>/readme.md            its Topics table, for which part of its concept map goes with a section (maps.js)
 //   <course>/source/vids/<unit>/<speaker>/readme.md    one checkbox line per vid (title, link, length), then its files
@@ -280,7 +280,7 @@ function general(c) {
   return out;
 }
 
-/** Every course folder (one with .claude/course.json), its exams and practicals, and their units. Also what's wrong, in plain words. */
+/** Every course folder (one with a course.json), its exams and practicals, and their units. Also what's wrong, in plain words. */
 function scan(root) {
   const courses = [], problems = [];
   let kinds = [];
@@ -290,7 +290,7 @@ function scan(root) {
   for (const folder of dirs(root)) {
     const repo = path.join(root, folder);
     let about;
-    try { about = JSON.parse(read(path.join(repo, '.claude', 'course.json'))); } catch { continue; }
+    try { about = JSON.parse(read(where.its(repo, 'course.json'))); } catch { continue; }
     const others = Object.keys(about.other_books || {}).filter(b => !b.startsWith('_'));
     const books = { ...about.other_books }, speakers = about.extracurricular_sources || {};
     for (const { book } of Object.values(SIDES)) if (about[book]) books[about[book].id] = about[book];
@@ -301,7 +301,7 @@ function scan(root) {
       main: side => (about[SIDES[side].book] || {}).id || null,
       who: from => from.startsWith(X) ? (speakers[from.slice(X.length)] || {}).name || spoken(from.slice(X.length)) : (books[from] || {}).short || spoken(from),
       speakers: all => [...order.filter(s => all.includes(s)), ...all.filter(s => !order.includes(s))] };
-    const text = read(path.join(repo, 'schedule.md')), name = about.name || folder;
+    const text = read(where.its(repo, 'schedule.md')), name = about.name || folder;
     if (!text) problems.push(`${name} has no schedule.md, so the pane can't tell what its exams cover.`);
     const listed = new Set(), groups = [];
     for (const g of schedule(text)) {

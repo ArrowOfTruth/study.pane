@@ -25,6 +25,15 @@ function course(d) {
   put(path.join(r, `agent/lec/ch.01/wkshts/${by}/${v}.wksht.pdf.times.json`), { built: 'AA', pages: [1], slides_built: 'BB', slides: [2] });
   return r;
 }
+test("a course's own files are read in agent/course/, and where they were before", t => {
+  const { scan } = require('../../courses.js'), where = require('../../where.js'), d = folder(t), r = course(d), before = scan(d);
+  assert.ok(where.courses(d) && !where.courses(r));
+  fs.mkdirSync(path.join(r, 'agent/course'));
+  fs.renameSync(path.join(r, '.claude/course.json'), path.join(r, 'agent/course/course.json'));
+  fs.renameSync(path.join(r, 'schedule.md'), path.join(r, 'agent/course/schedule.md'));
+  assert.deepEqual(JSON.parse(JSON.stringify(scan(d))), JSON.parse(JSON.stringify(before)));
+  assert.ok(where.courses(d) && before.courses[0].groups.length === 2);
+});
 test('a course is read from its source, product, and agent folders', t => {
   const { scan, answers, answersPdf, slidesPdf } = require('../../courses.js'), d = folder(t), r = course(d), { courses: [c], problems } = scan(d), at = f => path.relative(r, f).split(path.sep).join('/');
   assert.deepEqual(problems, ["X 1's schedule.md lists lec/ch.02, but it has no folder in agent/.", "X 1's schedule.md doesn't list lec/ch.05, so it isn't shown."]);

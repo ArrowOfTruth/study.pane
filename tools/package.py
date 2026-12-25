@@ -1,29 +1,36 @@
-"""The packages anyone can get from GitHub: the pane for Windows as a zip, and the Android app. Only the latest ones of main are kept; every version's code stays marked with a tag.
+"""The packages anyone can get from GitHub: the pane for Windows as an installer, and the Android app. Only the latest ones of main are kept; every version's code stays marked with a tag.
 
-    python tools/package.py windows <folder>          study.pane.windows.zip: the pane, with Electron in it (get_program.py first)
-    python tools/package.py release <folder>          on GitHub: that zip, the signed app, and version.json, which the app looks at, as the newest release. Only when something
-                                                      in them changed since the last one
+    python tools/package.py windows <folder>          study.pane.setup.exe: the pane, with Electron in it (get_program.py first), and windows.json, which says what it is
+    python tools/package.py try <folder>              on GitHub's Windows: install an older one, let it update itself to that one, and uninstall it (installer/try.js)
+    python tools/package.py release <folder>          on GitHub: that installer, the signed app, and version.json, which the installed pane and the app look at, as the newest
+                                                      release. Only when something in them changed since the last one
+
+electron-builder makes the installer (MIT license, free). installer/ has what it's told, and package-lock.json the fingerprint of every part of it (without npm's "deprecated" lines, which can have someone's address in them). It installs for one person, so Windows asks for
+no administrator. Courses and progress stay in the courses' folder, and settings in the user's own folder, also when it's uninstalled.
+    python tools/package.py lock <version>            another electron-builder: only what it's made of is looked up, nothing is installed (source/updates.py)
     python tools/package.py test
 
 The workflow (.github/workflows/tests.yml) does this after a push to main that passed every test.
 """
 import json
 import os
+import re
+import shutil
 import subprocess
 import sys
 import tempfile
 import time
-import zipfile
 from pathlib import Path
 
 import tested
 from repo import LIVE, PANE, REPO
 
-NAMES = ('study.pane.windows.zip', 'study.pane.apk', 'version.json')
-LEFT_OUT = {'tests', 'android', '__pycache__'}  # what the pane doesn't need to run
+NAMES = ('study.pane.setup.exe', 'study.pane.apk', 'version.json')
+LEFT_OUT = {'tests', 'android', '__pycache__'}  # what the pane doesn't need to run, and every .py
+INSTALLER = PANE / 'tools/installer'
 NOTES = '''Study Pane for Windows, and its Android app.
 
-- **Windows:** unpack `study.pane.windows.zip` into a folder of its own, and start `program/study.pane.exe`. It asks where your courses are. Windows may warn that it doesn't know who made it.
+- **Windows:** open `study.pane.setup.exe`. Windows may warn that it doesn't know who made it. The first time, the pane asks where your courses are. Later versions are offered inside it.
 - **Android** (11 or newer): open `study.pane.apk` on the tablet or phone. Later versions are offered inside the app.
 '''
 
@@ -33,20 +40,78 @@ def made():
     return {'pane': tested.pane(without=('tests', 'android')), 'app': tested.builder().fingerprint()}
 
 
-def windows(to, program=None):
-    """The zip: the program, the pane's code, and other people's licenses."""
-    program = program or LIVE / 'program'
+def folder(at, version, pane, program):
+    """The installed pane, as a folder: Electron, and in resources/app/ the pane's code, other people's licenses, and which version it is."""
     if not (program / 'study.pane.exe').exists():
         sys.exit(f'{program} has no program in it: source/get_program.py gets it.')
+    shutil.copytree(program, at, ignore=lambda d, names: ['app'] if Path(d) == program / 'resources' else [])
+    app = at / 'resources/app'
+    for f in [*sorted((PANE / 'source').rglob('*')), *sorted((PANE / 'notices').glob('*'))]:
+        n = f.relative_to(PANE)
+        if f.is_file() and f.suffix not in ('.py', '.pyc') and not LEFT_OUT & set(n.parts[1:]):
+            (app / n).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(f, app / n)
+    (app / 'package.json').write_text(json.dumps({'name': 'study.pane', 'productName': 'Study Pane', 'version': version, 'main': 'index.js'}) + '\n')  # the same names as in get_program.py: they say where its settings are
+    (app / 'index.js').write_text("require(process.env.STUDY_PANE_TEST || './source/main.js'); // the variable is for its tests\n")
+    (app / 'version.json').write_text(json.dumps({'version': version, 'pane': pane}) + '\n')
+
+
+def setup(to, version, pane, program, quick=False):
+    """Its installer, and what version.json says of it. quick: bigger, for one that's only tried."""
     to.mkdir(parents=True, exist_ok=True)
-    source = [f for f in sorted((PANE / 'source').rglob('*')) if f.is_file() and not LEFT_OUT & set(f.relative_to(PANE / 'source').parts)]
-    with zipfile.ZipFile(to / NAMES[0], 'w', zipfile.ZIP_DEFLATED, compresslevel=9) as z:
-        for f in sorted(program.rglob('*')):
-            if f.is_file():
-                z.write(f, f"study.pane/program/{f.relative_to(program).as_posix()}")
-        for f in [*source, *sorted((PANE / 'notices').glob('*')), PANE / 'readme.md']:
-            z.write(f, f'study.pane/{f.relative_to(PANE).as_posix()}')
-    print(f'{to / NAMES[0]}: {(to / NAMES[0]).stat().st_size >> 20} MB')
+    with tempfile.TemporaryDirectory() as t:
+        work = Path(t)
+        folder(work / 'pane', version, pane, program)
+        for n in ('package.json', 'package-lock.json'):
+            shutil.copyfile(INSTALLER / n, work / n)
+        said = json.loads((work / 'package.json').read_text(encoding='utf-8'))
+        said['version'] = version
+        said['build'].update(electronVersion=(program / 'version').read_text().strip().lstrip('v'), compression='store' if quick else 'normal', directories={'output': str(to)})
+        (work / 'package.json').write_text(json.dumps(said))
+        npm = shutil.which('npm')
+        subprocess.run([npm, 'ci', '--ignore-scripts', '--no-audit', '--no-fund'], cwd=work, check=True)
+        subprocess.run(['node', 'node_modules/electron-builder/cli.js', '--win', 'nsis', '--x64', '--prepackaged', str(work / 'pane'), '--publish', 'never'], cwd=work, check=True)
+    f = to / NAMES[0]
+    print(f'{f}: {f.stat().st_size >> 20} MB, {version}')
+    return {'version': version, 'pane': pane, 'size': f.stat().st_size, 'sha256': tested.sha(f)}
+
+
+def lock(version):
+    """Use this electron-builder, and write down every part of it with its fingerprint."""
+    with tempfile.TemporaryDirectory() as t:
+        at = Path(t) / 'package.json'
+        text = re.sub(r'("electron-builder": )"[^"]+"', rf'\1"{version}"', (INSTALLER / 'package.json').read_text(encoding='utf-8'))
+        at.write_text(text, encoding='utf-8', newline='\n')
+        subprocess.run([shutil.which('npm'), 'install', '--package-lock-only', '--ignore-scripts', '--no-audit', '--no-fund'], cwd=t, check=True)
+        parts = json.loads((Path(t) / 'package-lock.json').read_text(encoding='utf-8'))
+        for p in parts['packages'].values():
+            p.pop('deprecated', None)
+            p.pop('funding', None)
+        (INSTALLER / 'package.json').write_text(text, encoding='utf-8', newline='\n')
+        (INSTALLER / 'package-lock.json').write_text(json.dumps(parts, indent=1) + '\n', encoding='utf-8', newline='\n')
+
+
+def now():
+    """This version's number, which is when it was made: 2026.1225.930."""
+    t = time.gmtime()
+    return f'{t.tm_year}.{t.tm_mon * 100 + t.tm_mday}.{t.tm_hour * 100 + t.tm_min}'
+
+
+def windows(to):
+    (to / 'windows.json').write_text(json.dumps(setup(to, now(), made()['pane'], LIVE / 'program')) + '\n')
+
+
+def attempt(at):
+    """An older one, installed, that updates itself to the one in this folder."""
+    if not os.environ.get('GITHUB_ACTIONS'):
+        sys.exit("This installs and uninstalls the pane, so it's only for GitHub's computers.")
+    with tempfile.TemporaryDirectory() as t:
+        t = Path(t)
+        setup(t / 'old', '2020.101.1', 'an older one', LIVE / 'program', quick=True)
+        (t / 'new').mkdir()
+        shutil.copyfile(at / NAMES[0], t / 'new' / NAMES[0])
+        (t / 'new/version.json').write_text(json.dumps({'version': 1, 'windows': json.loads((at / 'windows.json').read_text())}))
+        subprocess.run(['node', str(INSTALLER / 'try.js'), str(t / 'old' / NAMES[0]), str(t / 'new')], check=True)
 
 
 def about(apk):
@@ -72,7 +137,7 @@ def latest(to):
 
 
 def release(at):
-    now = about(at / NAMES[1])
+    now = {**about(at / NAMES[1]), 'windows': json.loads((at / 'windows.json').read_text())}
     with tempfile.TemporaryDirectory() as t:
         had = latest(t)
     if all(had.get(k) == now[k] for k in made()):
@@ -91,12 +156,17 @@ def test():
         t = Path(t)
         (t / 'program/resources/app').mkdir(parents=True)
         (t / 'program/study.pane.exe').write_text('x')
-        (t / 'program/resources/app/index.js').write_text('x')
-        windows(t / 'out', t / 'program')
-        with zipfile.ZipFile(t / 'out' / NAMES[0]) as z:
-            has = set(z.namelist())
-        assert {'study.pane/program/study.pane.exe', 'study.pane/program/resources/app/index.js', 'study.pane/source/main.js', 'study.pane/source/page/main.html', 'study.pane/source/kinds.json', 'study.pane/notices/readme.md'} <= has, has
-        assert not [n for n in has if '/tests/' in n or '/android/' in n or 'signing' in n]
+        (t / 'program/resources/app/index.js').write_text('old')
+        folder(t / 'out', '2026.1225.930', 'abc', t / 'program')
+        has = {f.relative_to(t / 'out').as_posix() for f in (t / 'out').rglob('*')}
+        app = 'resources/app/'
+        assert {'study.pane.exe', app + 'index.js', app + 'package.json', app + 'version.json', app + 'source/main.js', app + 'source/page/main.html', app + 'source/kinds.json', app + 'notices/readme.md'} <= has, has
+        assert not [n for n in has if '/tests' in n or '/android' in n or 'signing' in n or n.endswith('.py')]
+        assert (t / 'out/resources/app/index.js').read_text() != 'old'
+    assert re.fullmatch(r'20\d\d\.[1-9]\d{2,3}\.\d{1,4}', now())
+    lock, said = (json.loads((INSTALLER / n).read_text(encoding='utf-8')) for n in ('package-lock.json', 'package.json'))
+    assert lock['packages']['']['devDependencies'] == said['devDependencies'], 'package-lock.json is for another electron-builder'
+    assert all(p.get('integrity') for n, p in lock['packages'].items() if n), 'a part of it has no fingerprint'
     print('package.py: all right')
 
 
@@ -104,7 +174,9 @@ if __name__ == '__main__':
     a = sys.argv[1:]
     if a == ['test']:
         test()
-    elif len(a) == 2 and a[0] in ('windows', 'release'):
-        {'windows': windows, 'release': release}[a[0]](Path(a[1]).resolve())
+    elif len(a) == 2 and a[0] == 'lock':
+        lock(a[1])
+    elif len(a) == 2 and a[0] in ('windows', 'try', 'release'):
+        {'windows': windows, 'try': attempt, 'release': release}[a[0]](Path(a[1]).resolve())
     else:
         sys.exit(__doc__)

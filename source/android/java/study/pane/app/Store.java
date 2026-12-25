@@ -8,7 +8,7 @@ import java.nio.file.Files;
 /** The folder with everything the app shows, which Sync keeps the same as OneDrive: finding a file in it, and never reaching outside it. */
 final class Store {
     // only cloud.sync: study.pane/tablet/ and study.pane/progress/ are from before 2026.12.22, and what they show can be out of date
-    static final String SNAPSHOT = "study.pane/cloud.sync/tablet/snapshot.json", APK = "study.pane/cloud.sync/tablet/study.pane.apk", MINE = "study.pane/cloud.sync/progress/devices/";
+    static final String SNAPSHOT = "study.pane/cloud.sync/tablet/snapshot.json", MINE = "study.pane/cloud.sync/progress/devices/";
 
     /** The app's own folder, where no other app can reach. */
     static File here(android.content.Context c) {

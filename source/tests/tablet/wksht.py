@@ -283,13 +283,13 @@ def vid():
     assert abs((f[2] - f[0]) * 9 / 16 + 144 - (f[3] - f[1])) < 6, f'it should keep the shape of the vid: {f}'
 
     x, y = f[0] + 100, f[1] + 30
-    sh(f'input swipe {x} {y} {x - 700} {y + 300} 600')
+    drag(x, y, x - 700, y + 300)
     g = until(lambda: bounds('Vid window'), 'the window')
-    assert abs(g[0] - f[0] + 700) < 80 and abs(g[1] - f[1] - 300) < 80 and g[2] - g[0] == f[2] - f[0], (f, g)
+    assert abs(g[0] - f[0] + 700) < 12 and abs(g[1] - f[1] - 300) < 12 and g[2] - g[0] == f[2] - f[0], (f, g)
     c = bounds('Resize the vid')
-    sh(f'input swipe {(c[0] + c[2]) // 2} {(c[1] + c[3]) // 2} {(c[0] + c[2]) // 2 - 200} {(c[1] + c[3]) // 2 - 110} 600')
+    drag((c[0] + c[2]) // 2, (c[1] + c[3]) // 2, (c[0] + c[2]) // 2 - 200, (c[1] + c[3]) // 2 - 110)
     h = until(lambda: bounds('Vid window'), 'the window')
-    assert abs(g[2] - g[0] - 200 - (h[2] - h[0])) < 80 and h[:2] == g[:2], (g, h)
+    assert abs(g[2] - g[0] - 200 - (h[2] - h[0])) < 12 and h[:2] == g[:2], (g, h)
 
     tap('Dock the vid left')
     settle(1)
@@ -297,9 +297,9 @@ def vid():
     shot('vid.left')
     assert d[0] == 0 and d[1] in range(TOP - 3, TOP + 4) and abs(d[2] - 0.4 * W) < 4 and d[3] == H, d
     e = bounds('Resize the vid')
-    sh(f'input swipe {(e[0] + e[2]) // 2} 700 {(e[0] + e[2]) // 2 + 190} 700 600')
+    drag((e[0] + e[2]) // 2, 700, (e[0] + e[2]) // 2 + 190, 700)
     d2 = until(lambda: bounds('Vid window'), 'the window')
-    assert abs(d2[2] - d[2] - 190) < 40, (d, d2)
+    assert abs(d2[2] - d[2] - 190) < 12, (d, d2)
     tap('Dock the vid right')
     r = until(lambda: bounds('Vid window'), 'the window')
     assert r[2] == W and abs(r[2] - r[0] - (d2[2] - d2[0])) < 4, r
@@ -315,10 +315,10 @@ def vid():
     tap('Dock the vid right')
     r = bounds('Vid window')
 
-    press('K')  # play, and 10 seconds on is page 2
-    sh('input keycombination 59 40')
-    time.sleep(5)
-    press('K')
+    press('J')  # from the start, however long the vid played before
+    sh('input keycombination 59 40')  # 10 seconds on is page 2
+    sh(f"input keyevent {KEYS['K']}; sleep 5; input keyevent {KEYS['K']}")  # both from the tablet itself, so a slow computer doesn't make it play longer
+    settle(1)
     s = until(lambda: re.search(r'0:(\d\d) / 0:40', screen()), 'where it is')
     assert 11 <= int(s[1]) <= 19, s[0]
     pen(('p=0.5', (200, 600), (600, 600)))

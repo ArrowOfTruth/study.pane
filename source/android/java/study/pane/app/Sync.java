@@ -199,13 +199,13 @@ final class Sync {
             android.net.ConnectivityManager net = c.getSystemService(android.net.ConnectivityManager.class);
             if (net.getActiveNetwork() == null) throw new IOException("This device is offline.");
             if (net.isActiveNetworkMetered()) throw new IOException("This connection may charge for data, so syncing waits for Wi-Fi.");
+            Update.quietly(c);
             tell("Looking through your OneDrive.");
             int n = 0;
             while (n < 4 && new Sync(c).pass(all && n == 0)) n++; // again after the first time, or when a file changed meanwhile
             if (n == 4) throw new IOException("Your OneDrive kept changing meanwhile. It's tried again soon.");
             saved(c).edit().putLong("last", System.currentTimeMillis()).commit();
             Kept.tidy(c);
-            Update.quietly(c);
         } catch (IOException e) { wrong = plain(e); }
         catch (JSONException | RuntimeException e) { android.util.Log.e("pane", "sync", e); wrong = "Syncing stopped: " + e; }
         if (!stop) saved(c).edit().putString("trouble", wrong).commit();
@@ -276,9 +276,9 @@ final class Sync {
                     q.put("mine", f.lastModified()).put("theirs", i == null ? 0 : i.time);
                     String pick = q.optString("pick");
                     boolean open = p.equals(WkshtActivity.open());
-                    if (pick.equals("mine")) { a = Act.UP; chosen.add(p); }
+                    if (pick.equals("mine") || pick.equals("both") && t == null) { a = Act.UP; chosen.add(p); } // both, and there's none there now: the one here is all there is
                     else if (pick.isEmpty() || open) { asks.put(p, q); waiting(c, p, true); continue; } // nothing is touched
-                    else if (pick.equals("both") && t != null) { if (!aside(p, h)) { again = true; continue; } h = null; a = Act.DOWN; again = true; }
+                    else if (pick.equals("both")) { if (!aside(p, h)) { again = true; continue; } h = null; a = Act.DOWN; again = true; }
                     else { a = t == null ? Act.DROP : Act.DOWN; asks.put(p, q); waiting(c, p, true); } // until it's done (settled): you may open it first, or the network may go
                 }
                 switch (a) {
@@ -447,7 +447,7 @@ final class Sync {
 
     /** What a file is: "" for what always comes, BOOKS, VIDS, or null for what never does. */
     static String kind(String path) {
-        if (path.startsWith(SYNC + "/")) return "";
+        if (path.startsWith(SYNC + "/")) return path.endsWith(".apk") ? null : ""; // the app comes from GitHub (Update)
         String[] p = path.split("/", 4);
         if (p.length < 3 || p[0].equals(PANE)) return null;
         String n = path.substring(path.lastIndexOf('/') + 1);
@@ -649,13 +649,16 @@ final class Sync {
     /** Where a file is in a folder: "kite.101/product/...". */
     private static String place(File dir, Path p) { return dir.toPath().relativize(p).toString().replace(File.separatorChar, '/'); } // the tests run it on Windows too
 
-    /** Every file in a folder, by its place there. */
+    /** Every file in a folder, by its place there. A wksht that's saved meanwhile moves a file into place, and then they're listed again: never a list with something missing. */
     private static TreeMap<String, File> files(File dir) throws IOException {
-        TreeMap<String, File> all = new TreeMap<>();
-        if (dir == null || !dir.isDirectory()) return all;
-        try (Stream<Path> in = Files.walk(dir.toPath())) { for (Path p : in.filter(Files::isRegularFile).collect(Collectors.toList())) all.put(place(dir, p), p.toFile()); }
-        catch (UncheckedIOException e) { throw e.getCause(); }
-        return all;
+        for (int left = 5; ; left--) {
+            TreeMap<String, File> all = new TreeMap<>();
+            if (dir == null || !dir.isDirectory()) return all;
+            try (Stream<Path> in = Files.walk(dir.toPath())) {
+                for (Path p : in.filter(Files::isRegularFile).collect(Collectors.toList())) all.put(place(dir, p), p.toFile());
+                return all;
+            } catch (UncheckedIOException e) { if (left == 0 || !(e.getCause() instanceof java.nio.file.NoSuchFileException)) throw e.getCause(); }
+        }
     }
 
     /** Take away empty folders here. */

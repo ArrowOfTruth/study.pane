@@ -26,6 +26,7 @@ from functools import cached_property, lru_cache
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import where  # noqa: E402
 from where import DEV, HOME as ROOT  # noqa: E402
 
 SMALL = set('a an the of to in is are was were be been and or not that this these those it its by for with from as at on which what how why who when where do does did can may would will has have had each into than then '
@@ -121,7 +122,7 @@ class Chapter:
         self.at = Path(root) / self.course / 'agent' / self.side / self.name
         deck = self.at / 'flashcards/course' / f'{self.course}.{self.name}.flashcards.md'
         self.file = deck.with_name(deck.name.replace('.flashcards.md', '.places.json'))
-        info = json.loads((Path(root) / self.course / '.claude/course.json').read_text(encoding='utf-8'))
+        info = json.loads(where.its(Path(root) / self.course, 'course.json').read_text(encoding='utf-8'))
         self.book = next(p for p in sorted((Path(root) / self.course / 'source/reading').glob(f'*/chapters/{self.name}.*.pdf')) if p.parts[-3] not in info.get('other_books', {}))
         topics = cards.topics_of(deck.read_text(encoding='utf-8'))
         sections = cards.where((self.at / 'readme.md').read_text(encoding='utf-8'))
@@ -336,7 +337,8 @@ def test():
         cards_, chapters = c / 'agent/lec/ch.01/flashcards/course', c / 'source/reading/test/chapters'
         for x in (cards_, chapters, c / '.claude'):
             x.mkdir(parents=True)
-        (c / '.claude/course.json').write_text('{}', encoding='utf-8')
+        (c / 'agent/course').mkdir(parents=True)
+        (c / 'agent/course/course.json').write_text('{}', encoding='utf-8')
         (c / 'agent/lec/ch.01/readme.md').write_text('## Topics\n\n| Topic | Book sections | Covers |\n|---|---|---|\n| 01 One | 1-1 | x |\n', encoding='utf-8')
         (chapters.parent / 'readme.md').write_text('## ch.01: One\n\n| Section | Title | Pages | PDF pages |\n|---|---|---|---|\n| 1-1 | All | 10-11 | 1-2 |\n', encoding='utf-8')
         pdf = pymupdf.open()

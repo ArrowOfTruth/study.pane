@@ -13,6 +13,7 @@ import sys
 
 import repo
 from repo import AWAY, HOME, PANE, git
+from where import courses, its  # noqa: E402  (repo.py says where that is)
 
 WORDS = AWAY / 'private.txt'  # one on each line. #: a remark
 SHAPES = {'an email address': r'(?!noreply@)\b[\w.+-]+@(?!(?:users\.)?noreply\.)(?:[\w-]+\.)+(?:com|net|org|edu|gov|io|me)\b',
@@ -26,10 +27,10 @@ def words():
     if not WORDS.exists():
         sys.exit(f'There is no list of private words ({WORDS}), so nothing can be pushed from here.')
     all = [w for w in (x.split('#')[0].strip() for x in WORDS.read_text(encoding='utf-8').splitlines()) if w]
-    for f in HOME.glob('*/.claude/course.json'):
-        c = json.loads(f.read_text(encoding='utf-8'))
+    for d in courses(HOME):
+        c = json.loads(its(d, 'course.json').read_text(encoding='utf-8'))
         books = [c[k] for k in ('lecture_book', 'lab_book') if isinstance(c.get(k), dict)]
-        all += [f.parents[1].name, c.get('code'), c.get('name'), *(b.get(k) for b in books for k in ('id', 'short')), *(k for k in c.get('other_books', {}) if k[0] != '_')]
+        all += [d.name, c.get('code'), c.get('name'), *(b.get(k) for b in books for k in ('id', 'short')), *(k for k in c.get('other_books', {}) if k[0] != '_')]
         for k, s in c.get('extracurricular_sources', {}).items():
             if isinstance(s, dict):
                 all += [k if '.' in k else None, *re.split(r'[()]', re.sub(r'^Professor ', '', s.get('name', '')))]

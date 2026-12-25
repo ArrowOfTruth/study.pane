@@ -30,9 +30,10 @@ import look
 import tested
 from repo import DEV, PANE, REPO, commit, git
 
+ABOUT = {'pens': 'pens and erasing', 'wksht': 'the wksht screen', 'reader': 'txtbk and study guides', 'lists': 'main screen and class notes', 'drive': 'OneDrive and updates'}  # source/tests/tablet/<this>.py
 ASK, TIMES = '.github/ask.json', '.github/times.json'
-TABLET = False  # whether the virtual tablet runs there too. Not yet: a private repo's computers have 2 processors and 8 GB, and it froze or ended in every part that was over (2026.12.25). A public repo's have 4 and 16
-TABLETS, SHORT = 8, 420  # virtual tablets at once, each on a computer of its own, and how many seconds of tests are worth another one
+TABLET = True  # whether the virtual tablet runs there too. It needs a public repo's computers, with 4 processors and 16 GB: with 2 and 8 it froze
+TABLETS, SHORT = 12, 240  # virtual tablets at once, each on a computer of its own (GitHub gives 20 at a time), and how many seconds of tests are worth another one
 MESSAGE = '''chore: test this
 
 Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>'''
@@ -40,18 +41,39 @@ Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>'''
 
 # ---- on both sides
 
-def shares(names, took, most=TABLETS):
-    """These tests, shared out so that all the tablets end at about the same time: the longest ones first, each to the one with the least to do."""
+def shares(names, took, most):
+    """These tests, shared out so that all of these tablets end at about the same time: the longest ones first, each to the one with the least to do."""
     t = lambda n: took.get(n, 90)
-    out = [[] for _ in range(max(1, min(most, len(names), -(-sum(map(t, names)) // SHORT))))] if names else []
+    out = [[] for _ in range(max(1, min(most, len(names))))] if names else []
     for n in sorted(names, key=lambda n: (-t(n), n)):
         min(out, key=lambda x: sum(map(t, x))).append(n)
     return out
 
 
+def about(name):
+    """What a test is about: the file it's in. One at a phone's size (phone_) goes with the same one at a tablet's, or its name says it."""
+    n = name.removeprefix('phone_')
+    at = {m: f.stem for f in sorted((PANE / 'source/tests/tablet').glob('*.py')) for m in re.findall(r'(?m)^def (\w+)\(\)', f.read_text(encoding='utf-8'))}
+    return {'pen': 'pens', 'book': 'reader'}.get(n) or next((k for k in ABOUT if k == n or at.get(n) == k), 'wksht')
+
+
+def tablets(names, took, most=TABLETS):
+    """A virtual tablet for the tests about one thing, and more than one where they'd take long. Each has a name that says what's tested on it."""
+    kinds = {k: [n for n in names if about(n) == k] for k in ABOUT}
+    long = {k: sum(took.get(n, 90) for n in v) for k, v in kinds.items()}
+    each = SHORT
+    while sum(-(-long[k] // each) for k in kinds) > most:
+        each += 20
+    out = []
+    for k, v in kinds.items():
+        its = shares(v, took, -(-long[k] // each)) if v else []
+        out += [{'name': f"tablet: {ABOUT[k]}{f' {i + 1}' if len(its) > 1 else ''} ({', '.join(x)})", 'names': ' '.join(x)} for i, x in enumerate(its)]
+    return [{'n': i + 1, **x} for i, x in enumerate(out)]
+
+
 def ask(now, left, took, final=True):
     """What to have tested. final: with these, everything has passed, so the app is signed at the end."""
-    return {'windows': left['windows'], 'tablet': shares(left['tablet'], took), 'app': bool(left['tablet']) or final, 'final': final, 'code': now}
+    return {'windows': left['windows'], 'tablet': tablets(left['tablet'], took), 'app': bool(left['tablet']) or final, 'final': final, 'code': now}
 
 
 def times():
@@ -70,7 +92,7 @@ def plan():
         done = os.environ.get('PASSED') == 'true'
         a = ask({k: v['app'] for k, v in now.items()}, {k: [] if done or k == 'tablet' and not TABLET else list(v['tests']) for k, v in now.items()}, times(), False)
         a['app'] = not done
-    out = {'windows': ' '.join(a['windows']), 'tablet': json.dumps([{'n': i + 1, 'names': ' '.join(x)} for i, x in enumerate(a['tablet'])]), 'app': str(a['app']).lower(), 'final': str(a['final']).lower(),
+    out = {'windows': ' '.join(a['windows']), 'tablet': json.dumps(a['tablet']), 'app': str(a['app']).lower(), 'final': str(a['final']).lower(),
            'made': tested.load('tests/made_up.py', PANE).stamp()[:32]}  # which made-up courses
     with open(os.environ['GITHUB_OUTPUT'], 'a', encoding='utf-8') as g:
         g.write(''.join(f'{k}={v}\n' for k, v in out.items()))
@@ -123,7 +145,7 @@ def wait(sha):
     """Wait for the run of this commit, saying how each part went as soon as it has ended. (its id, whether all of it passed)."""
     run = None
     for _ in range(30):
-        run = next((r for r in api(f'actions/runs?head_sha={sha}')['workflow_runs'] if r['name'] == 'tests'), None)
+        run = next((r for r in api(f'actions/runs?head_sha={sha}')['workflow_runs'] if r['path'].split('@')[0].endswith('/tests.yml')), None)
         if run:
             break
         time.sleep(4)
@@ -208,10 +230,14 @@ BRANCH = 'test'
 
 
 def test():
-    s = shares(['a', 'b', 'c', 'd'], {'a': 500, 'b': 300, 'c': 300, 'd': 10})
-    assert sorted(map(sorted, s)) == [['a', 'd'], ['b', 'c']] or len(s) == 3, s
-    assert shares([], {}) == [] and shares(['a'], {}) == [['a']] and len(shares([f't{i}' for i in range(66)], {})) == TABLETS
-    assert sorted(n for x in shares([f't{i}' for i in range(66)], {}) for n in x) == sorted(f't{i}' for i in range(66)), 'each test once'
+    s = shares(['a', 'b', 'c', 'd'], {'a': 500, 'b': 300, 'c': 300, 'd': 10}, 2)
+    assert sorted(map(sorted, s)) == [['a', 'd'], ['b', 'c']], s
+    assert shares([], {}, 3) == [] and shares(['a'], {}, 3) == [['a']]
+    all = list(tested.code('tablet')['tests'])
+    t = tablets(all, {})
+    assert tablets([], {}) == [] and len(t) <= TABLETS and sorted(n for x in t for n in x['names'].split()) == sorted(all), 'each test once'
+    assert [about(n) for n in ('rub', 'phone_pen', 'phone_downloads', 'phone_vid', 'phone_book', 'front', 'phone_front', 'drops')] == ['pens', 'pens', 'drive', 'wksht', 'reader', 'lists', 'lists', 'wksht']
+    assert tablets(['rub', 'flick'], {'rub': 9, 'flick': 8}) == [{'n': 1, 'name': 'tablet: pens and erasing (rub, flick)', 'names': 'rub flick'}]
     a = ask({'windows': 'w', 'tablet': 't'}, {'windows': ['x'], 'tablet': []}, {})
     assert a['app'] and a['tablet'] == [] and a['windows'] == ['x'], 'the app is signed at the end, whatever was left'
     print('github.py: all right')

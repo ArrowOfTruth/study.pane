@@ -101,7 +101,7 @@ def sh(c):
     return adb('shell', c, check=False).decode(errors='replace').replace('\r', '')
 
 
-SLOW = float(os.environ.get('PANE_SLOW', 1))  # how much longer than here everything may take. GitHub's computers have two processors, and no graphics card
+SLOW = float(os.environ.get('PANE_SLOW', 1))  # how much longer than here everything may take. GitHub's computers have four processors, and no graphics card
 
 
 def until(f, what, seconds=20):
@@ -132,7 +132,7 @@ PARTS = ('kit', 'pens', 'wksht', 'reader', 'drive', 'lists', 'phones')  # tablet
 for part in PARTS:
     exec(compile((Path(__file__).parent / f'tablet/{part}.py').read_text(encoding='utf-8'), f'tablet/{part}.py', 'exec'))
 
-TESTS = [writes, pressure, pencil, shading, button, eraser, rub, flick, edge, lasso, around, starts, pages, answers, done, colors, drops, bars, hides, fits, long, outside, remembers, follows, vid, reads, book, sections, follows_book, guides, beside, notes, studies, marked, onedrive, folder, troubles, syncs, replaces, untouched, updates, github, returns, theme, front, downloads,
+TESTS = [writes, pressure, pencil, shading, button, eraser, rub, flick, edge, lasso, around, starts, pages, answers, done, colors, drops, bars, hides, fits, long, outside, remembers, follows, vid, reads, book, sections, follows_book, guides, beside, notes, studies, marked, onedrive, folder, troubles, syncs, replaces, untouched, updates, returns, theme, front, downloads,
          phone_pen, phone_wksht, phone_vid, phone_reads, phone_book, *map(phone, [writes, answers, colors, guides, beside, notes, studies, marked, onedrive, theme, front, downloads])]  # how it syncs is the same at every size, so that runs once
 
 
@@ -145,7 +145,7 @@ def rules():
 
 # ---- the virtual tablet
 
-GPU = os.environ.get('PANE_GPU', 'host')  # the computer's own graphics card. Drawing in software (swiftshader, and what falls back to it) crashes the virtual tablet itself, 0xC0000005, on the main screen's soft light
+GPU = os.environ.get('PANE_GPU', 'host')  # the computer's own graphics card. Without one it's lavapipe (tests.yml): swiftshader_indirect, the usual way to draw without a card, ends the virtual tablet itself on a book, a vid, or the main screen's soft light (2026.12.25)
 
 
 def boot(port):
@@ -311,6 +311,9 @@ def main():
                 if build.returncode:
                     sys.exit(says[-3000:])
             app = Path(args.apk or same or out / 'study.pane.apk')
+            until(lambda: app.exists() or app.with_name('none').exists(), 'the app being built', 200)  # on GitHub another computer builds it meanwhile
+            if not app.exists():
+                sys.exit("There's no app to test: it couldn't be built.")
             if (DEV or tested.RESULTS) and not tested.builder().check(app):
                 to = tested.APK
                 if DEV and (not to.exists() or tested.sha(to) != tested.sha(app)):
@@ -337,7 +340,7 @@ def main():
 
 def one(t, name):
     """Run one test, and say how it went. name: what it's written down as."""
-    start, wrong = time.time(), None
+    start, wrong, system = time.time(), None, ''
     try:
         for again in range(3, -1, -1):
             fresh()
@@ -351,9 +354,12 @@ def one(t, name):
                 print(f'  {t.__name__} starts over: the virtual tablet was too busy to take in all the pen did', flush=True)
     except Exception as e:
         wrong = f'{type(e).__name__}: {e}'
+        system = sh("logcat -b all -d -v time | grep -vE 'SettingsToPropertiesMapper|gs.intelligence|PrefCtrlListHelper|CredManRegistration' | tail -n 20000")  # what Android itself says: whether it closed the app, and why
         shot(f'{t.__name__}.failed')
     log = sh('logcat -d -s AndroidRuntime:E pane:W')
-    crash = 'FATAL EXCEPTION: ' in log and f'Process: {APP}' in log
+    if 'the ink was still being drawn' in log and not wrong:
+        wrong = "the ink library's drawing thread didn't stop in time (Guard)"
+    crash = 'FATAL EXCEPTION: ' in log and f'Process: {APP}' in log or re.search(r'am_crash.*\b' + re.escape(APP), sh('logcat -b events -d -s am_crash:I'))  # the second: also one in native code, as in a library that draws
     if not wrong and 'picture had no size' in log:
         wrong = 'a page was gone to before its view had a size (Guard)'
     ok = not (wrong or crash)
@@ -363,6 +369,7 @@ def one(t, name):
         sh(':')
         slow = f' [the tablet took {time.time() - asked:.1f} s to answer, and usually 0.1]'  # how busy this computer was
         (out / f'{t.__name__}.log').write_text(log, encoding='utf-8')
+        (out / f'{t.__name__}.android.log').write_text(system, encoding='utf-8')
     print(f"{'PASS' if ok else 'FAIL'} {t.__name__} ({time.time() - start:.0f} s){': ' + str(wrong)[:600] if wrong else ''}{' THE APP CRASHED' if crash else ''}{slow}", flush=True)
     if os.environ.get('PANE_LINE'):
         f = Path(os.environ['PANE_LINE']) / f'{name}.part'

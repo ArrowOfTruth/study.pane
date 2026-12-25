@@ -20,7 +20,6 @@ import hashlib
 import importlib.util
 import json
 import os
-import shutil
 import sys
 import tempfile
 import time
@@ -29,8 +28,7 @@ from pathlib import Path
 from repo import DEV, PANE, SYNC, TRIAL
 
 SOURCE = 'source/'
-APP = 'cloud.sync/tablet/study.pane.apk'  # where the tablet gets it from, in the pane in use
-APK = SYNC / 'tablet/study.pane.apk'  # and here: the one the tests have been running on
+APK = SYNC / 'tablet/study.pane.apk'  # the app that the tests have been running on
 YOURS = 'source/tests/unit/courses.js'  # what the pane needs of a course's files
 RECORD = TRIAL / 'tested.json'
 RESULTS = os.environ.get('PANE_RESULTS')
@@ -161,26 +159,6 @@ def again(r):
     return f"FAILED ONCE, then passed with nothing changed: {', '.join(r['again'])}. Look at why: it can be a fault that shows only now and then."
 
 
-def deliver(apk, to, want, b):
-    """Put the app where the tablet gets it, if what's in it is what was tested, it's newer, and it's signed with the one key. b: build_app.py."""
-    if not apk.exists() or b.contents(apk) != want:
-        sys.exit("The app isn't the one that was tested. Nothing was delivered.")
-    if b.signer(apk) != b.SIGNER:
-        sys.exit('The app is signed with another key than the one in use, so no tablet would take it. Nothing was delivered.')
-    if to.exists():
-        if b.contents(to) == want:
-            return False
-        if b.version(apk) <= b.version(to):
-            sys.exit(f'The app is not newer ({b.version(apk)}) than the one in use ({b.version(to)}), so no tablet would take it. Run tools/github.py check again: that builds it again. Nothing was delivered.')
-    to.parent.mkdir(parents=True, exist_ok=True)
-    new = to.with_suffix('.new')
-    shutil.copyfile(apk, new)
-    if sha(new) != sha(apk):
-        sys.exit(f'{to} did not arrive whole. Run it again.')
-    new.replace(to)
-    return True
-
-
 def report():
     if not DEV:
         sys.exit('The tests are only recorded in a copy for working on the code (source/where.py).')
@@ -190,26 +168,13 @@ def report():
 
 
 def test():
-    class Signed:  # stands in for build_app.py: an app here is "<key> <version> <what's in it>"
-        SIGNER = 'key'
-        contents = staticmethod(lambda f: f.read_text().split()[2])
-        signer = staticmethod(lambda f: f.read_text().split()[0])
-        version = staticmethod(lambda f: int(f.read_text().split()[1]))
-
-    def stops(f, *a):
-        try:
-            f(*a)
-        except SystemExit as e:
-            return str(e)
-        raise AssertionError('it went on')
-
     now = {'windows': {'app': 'w', 'tests': {'a': '1', 'b': '2'}}, 'tablet': {'app': 't', 'tests': {'c': '3', 'd': '4'}}}
     passed = {'app': 't', 'passed': {'c': '3', 'd': '4'}}
     assert left('tablet', passed, now['tablet']) == [] and left('tablet', {**passed, 'app': 'old'}, now['tablet']) == left('tablet', {}, now['tablet']) == ['c', 'd'], 'the app changed since: all of them'
     assert left('tablet', {**passed, 'passed': {'c': '3', 'd': 'old'}}, now['tablet']) == ['d'], 'only that test changed since'
     with tempfile.TemporaryDirectory() as t:
         t = Path(t)
-        r, new, to = t / 'r.json', t / 'new.apk', t / 'use/a.apk'
+        r = t / 'r.json'
         n = now['tablet']
         go = lambda how, before=n, after=n, apk='x': went('tablet', before, how, r, after, apk)
         rest = lambda after=n: left('tablet', read(r).get('tablet', {}), after)
@@ -227,15 +192,6 @@ def test():
         assert list(read(r)) == ['windows']
         lines = [json.dumps({'kind': 'tablet', 'before': n if x != 'old' else {**n, 'app': 'old'}, 'how': {t_: x is True}, 'apk': 'z'}) for t_, x in (('c', False), ('d', True), ('c', True), ('d', 'old'))]
         assert take(lines, r, now) == ['d'] and rest() == [] and read(r)['tablet']['again'] == ['c'], "GitHub's results, in order, without the ones of other code"
-        new.write_text('key 5 x')
-        assert deliver(new, to, 'x', Signed) and to.read_text() == 'key 5 x'
-        new.write_text('key 6 x')
-        assert not deliver(new, to, 'x', Signed) and to.read_text() == 'key 5 x', 'the same one, built again, is left alone'
-        for text, why in (('key 5 y', 'not newer'), ('key 4 y', 'not newer'), ('other 9 y', 'another key'), ('key 9 z', "isn't the one")):
-            new.write_text(text)
-            assert why in stops(deliver, new, to, 'y', Signed) and to.read_text() == 'key 5 x', why
-        new.write_text('key 6 y')
-        assert deliver(new, to, 'y', Signed) and to.read_text() == 'key 6 y' and not to.with_suffix('.new').exists()
         for n, s in (('page/a.js', 'a\n'), ('android/signing/k', 'k'), ('updates.skipped.json', '{}')):
             f = t / SOURCE / n
             f.parent.mkdir(parents=True, exist_ok=True)

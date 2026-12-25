@@ -1,16 +1,18 @@
 # The study pane's tests and its Android app. tools/github.py says how it works, and `tools/github.py check` starts it.
 name: tests
+run-name: "${{ github.ref_name == 'main' && 'Test and release' || 'Try out changes' }}"
 on:
   push: { branches: [main, test] }
   workflow_dispatch:
 concurrency:
   group: tests-${{ github.ref }}
   cancel-in-progress: true
-permissions: { contents: read }
+permissions: { contents: read, actions: read }
 env: { PYTHONUTF8: 1 }
 
 jobs:
   plan:
+    name: "choose what to test"
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
@@ -32,6 +34,7 @@ jobs:
         run: python3 tools/github.py plan
 
   own: # the tools' own tests
+    name: "the tools' own tests"
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     steps:
@@ -41,14 +44,16 @@ jobs:
         run: python3 tools/github.py own
 
   app:
+    name: "build the Android app"
     needs: plan
     if: needs.plan.outputs.app == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     steps:
       - uses: actions/checkout@v6
-      - uses: ./.github/actions/android
-      - run: python3 source/tests/sync/run.py ${{ github.run_number }}000 300 # other rounds each time
+      - name: get Android's tools
+        uses: ./.github/actions/android
+        with: { keep: 'true' }
       - run: python3 source/android/build_app.py --unsigned --out app
       - uses: actions/upload-artifact@v5
         with:
@@ -56,10 +61,22 @@ jobs:
           retention-days: 2
           path: app/unsigned.apk
 
-  tablet:
-    needs: [plan, app]
+  sync: # made-up rounds of syncing
+    name: "syncing: 300 made-up rounds of three devices"
+    needs: plan
+    if: needs.plan.outputs.app == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v6
+      - name: get Android's tools
+        uses: ./.github/actions/android
+      - run: python3 source/tests/sync/run.py ${{ github.run_number }}000 300 # other rounds each time
+
+  tablet: # each gets its virtual tablet ready while the app is being built
+    needs: plan
     if: needs.plan.outputs.tablet != '[]'
-    name: tablet ${{ matrix.its.n }}
+    name: ${{ matrix.its.name }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     strategy:
@@ -67,27 +84,38 @@ jobs:
       matrix: { its: "${{ fromJSON(needs.plan.outputs.tablet) }}" }
     steps:
       - uses: actions/checkout@v6
-      - uses: ./.github/actions/android
-        with: { tablet: 'true' }
-      - uses: actions/download-artifact@v6
-        with: { name: app, path: app }
-      - env: { PANE_GPU: swiftshader_indirect, PANE_SLOW: '3', PANE_RESULTS: "${{ runner.temp }}/results.jsonl" }
+      - name: get Android's tools
+        uses: ./.github/actions/android
+        with: { tablet: 'true', keep: "${{ matrix.its.n == 1 }}" }
+      - name: start the virtual tablet, and run its tests once the app is built
+        env: { PANE_GPU: lavapipe, PANE_SLOW: '3', PANE_RESULTS: "${{ runner.temp }}/results.jsonl", GH_TOKEN: "${{ github.token }}" }
         run: |
-          python3 source/android/build_app.py --sign app/unsigned.apk --out app # with a key of its own: the real one is only in the last step
+          mkdir app
+          app() { # meanwhile. It's signed with a key of its own: the real one is only in the last step
+            for i in $(seq 110); do
+              gh run download ${{ github.run_id }} -n app -D got 2> /dev/null && python3 source/android/build_app.py --sign got/unsigned.apk --out signed && mv signed/study.pane.apk app/ && return
+              [ "$(gh api 'repos/${{ github.repository }}/actions/runs/${{ github.run_id }}/jobs?per_page=100' -q '.jobs[] | select(.name == "build the Android app") | .conclusion')" = failure ] && break
+              sleep 5
+            done
+            touch app/none
+          }
+          app &
           python3 source/tests/tablet.py --tablets 1 --apk app/study.pane.apk ${{ matrix.its.names }}
       - if: always()
         uses: actions/upload-artifact@v5
         with: { name: "results.tablet.${{ matrix.its.n }}", path: "${{ runner.temp }}/results.jsonl", retention-days: 2 }
-      - if: failure()
+      - if: always() # also of a test that passed the second time: why it didn't the first is worth knowing
         uses: actions/upload-artifact@v5
         with:
           name: pictures.tablet.${{ matrix.its.n }}
+          if-no-files-found: ignore
           retention-days: 2
           path: |
             ${{ runner.temp }}/shots/**/*.failed*.png
             ${{ runner.temp }}/shots/**/*.log
 
   made-up: # the courses the windows are tested on. They need ffmpeg, and only a change to them needs them again
+    name: "make the made-up courses"
     needs: plan
     if: needs.plan.outputs.windows != ''
     runs-on: ubuntu-24.04
@@ -104,6 +132,7 @@ jobs:
           python3 source/tests/made_up.py
 
   windows:
+    name: "computer: every window of the study pane"
     needs: [plan, made-up]
     runs-on: windows-2025
     timeout-minutes: 30
@@ -122,11 +151,6 @@ jobs:
           export PANE_RESULTS="$RUNNER_TEMP\\results.jsonl" TMP="$RUNNER_TEMP\\pane" TEMP="$RUNNER_TEMP\\pane"
           names=$(echo '${{ needs.plan.outputs.windows }}' | sed 's/\bunit\b//' | xargs) # those always run
           node source/tests/run.js ${names:+--windows $names}
-      - if: github.ref == 'refs/heads/main'
-        run: python tools/package.py windows packages
-      - if: github.ref == 'refs/heads/main'
-        uses: actions/upload-artifact@v5
-        with: { name: windows, path: packages/study.pane.windows.zip, retention-days: 1, compression-level: 0 }
       - if: always()
         uses: actions/upload-artifact@v5
         with: { name: results.windows, path: "${{ runner.temp }}/results.jsonl", retention-days: 2 }
@@ -134,8 +158,29 @@ jobs:
         uses: actions/upload-artifact@v5
         with: { name: pictures.windows, path: "${{ runner.temp }}/pane/**", retention-days: 2 }
 
+  installer: # the pane as an installer. It's tried for real: an older one is installed, updates itself to this one, and is uninstalled
+    name: "computer: install, update itself, uninstall"
+    needs: [plan, made-up]
+    runs-on: windows-2025
+    timeout-minutes: 25
+    env: { PANE_AWAY: "${{ github.workspace }}/../away", PANE_MADE_UP: made.up }
+    defaults: { run: { shell: bash } }
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v6
+      - uses: actions/cache/restore@v5
+        with: { path: made.up, key: "made-up-${{ needs.plan.outputs.made }}", enableCrossOsArchive: true, fail-on-cache-miss: true }
+      - run: |
+          python source/get_program.py "$RUNNER_TEMP" > get.txt 2>&1 || { cat get.txt; exit 1; }
+          python tools/package.py windows packages
+          python tools/package.py try packages
+      - if: github.ref == 'refs/heads/main'
+        uses: actions/upload-artifact@v5
+        with: { name: windows, path: "packages/study.pane.setup.exe\npackages/windows.json", retention-days: 1, compression-level: 0 }
+
   all: # every test has passed on this very code, and here's the app they ran on. tools/github.py check signs it on the computer that asked
-    needs: [plan, own, app, tablet, windows]
+    name: "every test passed: keep the app"
+    needs: [plan, own, app, sync, tablet, windows]
     if: ${{ !cancelled() && !failure() && needs.plan.outputs.final == 'true' && needs.app.result == 'success' && needs.own.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -146,15 +191,17 @@ jobs:
         with: { name: signed, path: signed, retention-days: 7 }
 
   package: # only for main, and only here is the key that tablets know the app by: the environment gives it to no other branch
-    needs: [plan, own, app, tablet, windows]
-    if: ${{ !cancelled() && !failure() && github.ref == 'refs/heads/main' && needs.app.result == 'success' && needs.own.result == 'success' && needs.windows.result == 'success' }}
+    name: "sign and release the new version"
+    needs: [plan, own, app, sync, tablet, windows, installer]
+    if: ${{ !cancelled() && !failure() && github.ref == 'refs/heads/main' && needs.app.result == 'success' && needs.own.result == 'success' && needs.windows.result == 'success' && needs.installer.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     environment: packages
     permissions: { contents: write }
     steps:
       - uses: actions/checkout@v6
-      - uses: ./.github/actions/android
+      - name: get Android's tools
+        uses: ./.github/actions/android
       - uses: actions/download-artifact@v6
         with: { name: app, path: app }
       - uses: actions/download-artifact@v6

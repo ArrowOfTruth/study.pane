@@ -16,73 +16,49 @@ import java.security.MessageDigest;
 import org.json.JSONException;
 import org.json.JSONObject;
 
-/** Newer versions of this app. Each sync brings the one in OneDrive down with everything else, also with the app closed (SyncJob), and Settings can look for it right away.
- *  GitHub has the newest one for everyone, without a sign-in, and it's looked at then too. Only Android installs it, once you say so, and only when it's signed with the same key as this one. */
+/** Newer versions of this app. They come from GitHub, where the newest one is for everyone, without a sign-in: a sync looks for one, also with the app closed (SyncJob), and Settings can
+ *  look right away. Only Android installs it, once you say so, and only when it's signed with the same key as this one. */
 final class Update {
     private static final String LATEST = "https://github.com/ArrowOfTruth/study.pane/releases/latest/download"; // version.json says what's there: its version, size, and SHA-256
-    static final String OURS = "update/study.pane.apk"; // where the one from GitHub is kept: not in what syncs, or a sync would put OneDrive's in its place
-    private static final long OFTEN = 3_600_000, MOST = 300_000_000;
+    static final String OURS = "update/study.pane.apk"; // where it's kept until it's installed: not in what syncs
+    private static final long OFTEN = 1_800_000, MOST = 300_000_000;
 
-    /** A newer version that's here: its file, for Opener, and what it is. */
-    static final class Newer { final String path, versionName; final long code; Newer(String path, PackageInfo p) { this.path = path; versionName = p.versionName; code = p.getLongVersionCode(); } }
+    /** A newer version that's here. */
+    static final class Newer { final String versionName; final long code; Newer(PackageInfo p) { versionName = p.versionName; code = p.getLongVersionCode(); } }
 
-    private static final java.util.Map<String, Object[]> read = new java.util.HashMap<>(); // what's in each file: reading it takes a moment, and Settings asks often
+    private static String of = ""; // which file it was read from: reading it takes a moment, and Settings asks often
+    private static PackageInfo in;
 
-    /** The newest version that's here, if it's newer than this one, or null. */
+    /** The version that's here, if it's newer than this one, or null. */
     static synchronized Newer newer(Context c) {
-        Newer best = null;
-        for (String path : new String[] { Store.APK, OURS }) {
-            File f = Store.file(c, path);
-            if (f == null) continue;
-            String now = f.lastModified() + "," + f.length();
-            Object[] had = read.get(path);
-            if (had == null || !had[0].equals(now)) read.put(path, had = new Object[] { now, c.getPackageManager().getPackageArchiveInfo(f.getPath(), 0) });
-            PackageInfo p = (PackageInfo) had[1];
-            if (p != null && p.packageName.equals(c.getPackageName()) && p.getLongVersionCode() > (best == null ? code(c) : best.code)) best = new Newer(path, p);
-        }
-        return best;
+        File f = Store.file(c, OURS);
+        if (f == null) return null;
+        String now = f.lastModified() + "," + f.length();
+        if (!of.equals(now)) { in = c.getPackageManager().getPackageArchiveInfo(f.getPath(), 0); of = now; }
+        return in != null && in.packageName.equals(c.getPackageName()) && in.getLongVersionCode() > code(c) ? new Newer(in) : null;
     }
     private static PackageInfo mine(Context c) { try { return c.getPackageManager().getPackageInfo(c.getPackageName(), 0); } catch (PackageManager.NameNotFoundException e) { return null; } }
     static long code(Context c) { PackageInfo p = mine(c); return p == null ? 0 : p.getLongVersionCode(); }
     static String version(Context c) { PackageInfo p = mine(c); return p == null ? "?" : p.versionName; }
 
     /** When it was last looked for: by a sync, or from Settings. 0 when it never was. */
-    static long looked(Context c) { return Math.max(Sync.last(c), c.getSharedPreferences("sync", Context.MODE_PRIVATE).getLong("looked", 0)); }
+    static long looked(Context c) { return c.getSharedPreferences("sync", Context.MODE_PRIVATE).getLong("github", 0); }
 
-    /** Look now, on GitHub and in OneDrive, for this one file only, so it doesn't wait for a sync that's going on. It's enough when one of them answers. Never on the main thread. */
+    /** Look now. Never on the main thread. */
     static void look(Context c) throws IOException {
         android.net.ConnectivityManager net = c.getSystemService(android.net.ConnectivityManager.class);
         if (net.getActiveNetwork() == null) throw new IOException("This device is offline.");
         if (net.isActiveNetworkMetered()) throw new IOException("This connection may charge for data, so checking waits for Wi-Fi.");
-        IOException wrong = null;
-        try { github(c); } catch (IOException e) { wrong = e; }
-        if (Drive.signedIn(c)) {
-            try { onedrive(c); wrong = null; } catch (IOException e) { if (wrong != null) wrong = e; }
-        }
-        if (wrong != null) throw wrong;
-        c.getSharedPreferences("sync", Context.MODE_PRIVATE).edit().putLong("looked", System.currentTimeMillis()).commit();
+        github(c);
     }
 
-    private static void onedrive(Context c) throws IOException {
-        Drive.Item i;
-        try { i = Drive.at(c, Sync.place(c) + "/" + Store.APK); } catch (Drive.Missing e) { throw new IOException("There's no copy of this app in your OneDrive."); }
-        File here = Store.file(c, Store.APK);
-        if (here != null && Sync.hash(here).equals(i.hash)) return;
-        File from = Sync.lend(c, i), to = new File(Store.here(c), Store.APK);
-        synchronized (Store.class) {
-            Files.createDirectories(to.toPath().getParent());
-            Files.move(from.toPath(), to.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
-        }
-    }
-
-    /** With a sync: once an hour, and nothing is said when it doesn't work, since OneDrive brings updates too. */
+    /** With a sync, before anything else, so a version that puts syncing right arrives even when syncing doesn't work. When this doesn't work, nothing is said: the next sync tries again. */
     static void quietly(Context c) {
-        android.content.SharedPreferences s = c.getSharedPreferences("sync", Context.MODE_PRIVATE);
-        if (Math.abs(System.currentTimeMillis() - s.getLong("github", 0)) < OFTEN) return;
-        try { github(c); s.edit().putLong("github", System.currentTimeMillis()).commit(); } catch (IOException e) { android.util.Log.i("pane", "GitHub: " + e.getMessage()); }
+        if (Math.abs(System.currentTimeMillis() - looked(c)) < OFTEN) return;
+        try { github(c); } catch (IOException e) { android.util.Log.i("pane", "GitHub: " + e.getMessage()); }
     }
 
-    /** Get the version that's on GitHub, if it's newer than this one and any that's here. What came has to be exactly what version.json says. */
+    /** Get the version that's on GitHub, if it's newer than this one and the one that's here. What came has to be exactly what version.json says. */
     private static synchronized void github(Context c) throws IOException {
         File to = new File(c.getFilesDir(), OURS), part = new File(c.getCacheDir(), "update.part");
         long newest = code(c);
@@ -92,11 +68,13 @@ final class Update {
         try {
             get(at + "/version.json", part, 10_000);
             JSONObject o = new JSONObject(new String(Files.readAllBytes(part.toPath()), java.nio.charset.StandardCharsets.UTF_8));
-            if (o.getLong("version") <= newest) return;
-            get(at + "/study.pane.apk", part, MOST);
-            if (part.length() != o.getLong("size") || !sha(part).equals(o.getString("sha256"))) throw new IOException("The new version came through damaged. Try again in a moment.");
-            Files.createDirectories(to.toPath().getParent());
-            Files.move(part.toPath(), to.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+            if (o.getLong("version") > newest) {
+                get(at + "/study.pane.apk", part, MOST);
+                if (part.length() != o.getLong("size") || !sha(part).equals(o.getString("sha256"))) throw new IOException("The new version came through damaged. Try again in a moment.");
+                Files.createDirectories(to.toPath().getParent());
+                Files.move(part.toPath(), to.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+            }
+            c.getSharedPreferences("sync", Context.MODE_PRIVATE).edit().putLong("github", System.currentTimeMillis()).commit();
         } catch (JSONException e) { throw new IOException("GitHub's answer couldn't be read."); }
         finally { part.delete(); }
     }
@@ -134,6 +112,6 @@ final class Update {
         if (p == null || a.isFinishing() || a.isDestroyed()) return;
         Opener.still(new AlertDialog.Builder(a).setTitle("Update Study Pane?")
             .setMessage("A newer version is here: " + p.versionName + "\nYou have: " + version(a) + "\n\nAndroid will ask you to confirm. Your progress stays.")
-            .setPositiveButton("Install", (d, i) -> Opener.open(a, p.path)).setNegativeButton("Later", null).create());
+            .setPositiveButton("Install", (d, i) -> Opener.open(a, OURS)).setNegativeButton("Later", null).create());
     }
 }

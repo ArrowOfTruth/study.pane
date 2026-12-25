@@ -17,7 +17,7 @@
    "page/pdf.html": ["books", "calendar", "cards", "focus", "keys", "list", "look", "marks", "read"], "page/pdf.js": ["books", "calendar", "cards", "focus", "keys", "list", "look", "marks", "read"],
    "page/vid.html": ["answers", "focus", "follow", "home", "keys", "over.vid", "read", "slides", "vids"], "page/vid.js": ["answers", "focus", "follow", "home", "keys", "over.vid", "read", "slides", "vids"],
    "page/settings.html": ["home", "keys", "over.vid", "theme"], "page/settings.js": ["home", "keys", "over.vid", "theme"],
-   "page/yours.js": ["+saved"], "progress.js": ["+saved"], "snapshot.js": ["list", "calendar"], "follow.js": ["follow", "read"]
+   "page/yours.js": ["+saved"], "progress.js": ["+saved"], "snapshot.js": ["list", "calendar"], "update.js": ["home"], "follow.js": ["follow", "read"]
   }
  },
  "tablet": {
@@ -27,7 +27,7 @@
    "wksht": ["+ink", "pages", "answers", "done", "follows", "vid", "book", "sections", "follows_book", "notes", "syncs", "replaces", "returns", "theme"],
    "book": ["book", "sections", "follows_book", "reads", "marked"],
    "vid": ["vid", "follows", "done", "downloads"],
-   "sync": ["onedrive", "folder", "troubles", "syncs", "replaces", "outside", "untouched", "updates", "github", "downloads", "notes", "studies"]
+   "sync": ["onedrive", "folder", "troubles", "syncs", "replaces", "outside", "untouched", "updates", "downloads", "notes", "studies"]
   },
   "files": {
    "page/main.html": ["+main"], "page/el.js": ["+main"], "page/main.js": ["+main"], "page/parts.js": ["+main"], "page/panel.js": ["+main"], "page/tools.js": ["+main"], "page/keys.js": ["+main"],
@@ -46,7 +46,7 @@
    "android/java/study/pane/app/Vid.java": ["+vid"], "android/java/study/pane/app/VidActivity.java": ["+vid"], "android/java/study/pane/app/Follow.java": ["follows", "follows_book"],
    "android/java/study/pane/app/MapActivity.java": ["guides", "front"], "android/java/study/pane/app/Note.java": ["notes"], "android/java/study/pane/app/Typed.java": ["notes"],
    "android/java/study/pane/app/Drive.java": ["+sync"], "android/java/study/pane/app/DriveActivity.java": ["+sync", "front", "theme"], "android/java/study/pane/app/SyncJob.java": ["+sync"], "android/java/study/pane/app/Kept.java": ["+sync"],
-   "android/java/study/pane/app/CompareActivity.java": ["replaces", "syncs", "outside"], "android/java/study/pane/app/Update.java": ["updates", "github", "returns"], "android/java/study/pane/app/Files.java": ["updates", "github", "guides"]
+   "android/java/study/pane/app/CompareActivity.java": ["replaces", "syncs", "outside"], "android/java/study/pane/app/Update.java": ["updates", "returns"], "android/java/study/pane/app/Files.java": ["updates", "guides"]
   }
  }
 }

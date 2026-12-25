@@ -13,11 +13,11 @@ It's made for one person's own courses, kept as plain folders and Markdown files
 | `source/` | the pane: `main.js` has the windows, `courses.js` reads the courses, and `page/` has what you see |
 | `source/android/` | the Android app, in Java, built without Gradle by `build_app.py`. Its main screen is the pane's own `page/` |
 | `source/tests/` | the tests: each part's rules (`unit/`), the windows (`windows/`), the Android app on a virtual tablet (`tablet/`), and syncing (`sync/`) |
-| `tools/` | testing on GitHub, the record of what passed, and putting a tested version in use |
+| `tools/` | testing on GitHub, the record of what passed, putting a tested version in use, and the packages, with the Windows installer (`installer/`) |
 
 ## What a course looks like
 
-A course is a folder with `.claude/course.json` in it, beside the other courses. `source/kinds.json` says what kinds of files it can have, and where. To see one, make the six made-up courses that the tests use (needs Python and FFmpeg):
+A course is a folder with `agent/course/course.json` in it, beside the other courses. `source/kinds.json` says what kinds of files it can have, and where. To see one, make the six made-up courses that the tests use (needs Python and FFmpeg):
 
 ```
 python -m pip install -r source/tests/needs.txt
@@ -26,7 +26,7 @@ python source/tests/made_up.py
 
 ## Trying it
 
-On Windows, with Node.js and Python:
+The newest [release](https://github.com/ArrowOfTruth/study.pane/releases/latest) has an installer for Windows and the Android app. Both offer later versions by themselves. Or from the code, on Windows, with Node.js and Python:
 
 ```
 python source/get_program.py <an empty folder>

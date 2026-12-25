@@ -1,0 +1,25 @@
+{
+  "name": "study.pane",
+  "productName": "Study Pane",
+  "version": "0.0.0",
+  "description": "Study Pane",
+  "author": "Study Pane",
+  "private": true,
+  "devDependencies": { "electron-builder": "26.18.0" },
+  "build": {
+    "appId": "study.pane",
+    "executableName": "study.pane",
+    "publish": null,
+    "win": { "target": "nsis" },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "artifactName": "study.pane.setup.exe",
+      "shortcutName": "Study Pane",
+      "createDesktopShortcut": true,
+      "runAfterFinish": true,
+      "deleteAppDataOnUninstall": false,
+      "differentialPackage": false
+    }
+  }
+}

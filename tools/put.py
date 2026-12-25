@@ -1,14 +1,15 @@
-"""Put the pane in use: its code, and the Android app that passed every test.
+"""Put the pane in use, on this computer: the code that passed every test.
 
     python tools/put.py                  every file that changed goes to the pane in use, once. All or nothing: if one can't be put, every other one goes back
     python tools/put.py status           what would go
-    python tools/put.py back <commit>    if a new Android app turns out bad: build it as it was at that commit, and test it (about ten minutes)
-    python tools/put.py --back           and bring that one to the tablet
     python tools/put.py test
 
 Only from a copy for working on the code (source/where.py says how it knows the one in use). It stops when a test hasn't passed on the code as it is (tested.py), when the pane
 doesn't get along with your own courses, or when a file in use was changed there. Afterwards it runs the command that study.pane.places.json gives as "after", with the names of
 the files that changed: for what's made from them.
+
+The Android app comes from GitHub: a push to main that passed every test makes the newest package, and tablets and phones find it there (package.py). If one turns out bad, take its
+commit back (git revert), test that, and push it: it gets a newer version number, so tablets take it.
 """
 import json
 import os
@@ -23,8 +24,6 @@ import tested
 from repo import AWAY, DEV, LIVE, PANE, TRIAL, digest, files, git
 
 UNDO, BASE = AWAY / 'build/pane.undo', TRIAL / 'put.json'  # every file as it was, while a put is under way; and what each one was after the last
-APP = LIVE / tested.APP
-RULES = 'source/page/rules.js'
 
 
 class Copies:
@@ -96,8 +95,8 @@ def copies():
 
 
 def ready():
-    """Stop unless every test has passed. What brings the Android app along."""
-    r, b = tested.read(), tested.builder()
+    """Stop unless every test has passed."""
+    r = tested.read()
     apk = tested.contents()
     need = {k: v for k in tested.RUN if (v := tested.left(k, r.get(k, {}) if k != 'tablet' or apk and r.get(k, {}).get('apk') == apk else {}))}
     if need:
@@ -108,46 +107,6 @@ def ready():
     for k in tested.RUN:
         if r[k].get('again'):
             print(tested.again(r[k]))
-    return lambda: tested.deliver(tested.APK, APP, r['tablet']['apk'], b) and print('The Android app that passed its tests: put in use too.')
-
-
-def back(commit):
-    """Build the Android app as it was at an older commit, with a new version number so tablets take it, and run that commit's own tests on it."""
-    c = git('rev-parse', '-q', '--verify', f'{commit}^{{commit}}', check=False)
-    if not c:
-        sys.exit(f'There is no commit {commit}.')
-    shape = lambda text: int(text.split('SNAPSHOT = ')[1].split(';')[0])
-    if shape(git('show', f'{c}:{RULES}')) < shape((LIVE / RULES).read_text(encoding='utf-8')):
-        sys.exit(f"The app of {c[:7]} can't show the list the pane makes now (SNAPSHOT in rules.js).")
-    at, made = AWAY / 'build/back', AWAY / 'build/back.app'
-    said = at.with_name('back.places.json')
-    drop = lambda: (git('worktree', 'remove', '--force', str(at), check=False), shutil.rmtree(at, ignore_errors=True), git('worktree', 'prune'), said.unlink(missing_ok=True))
-    drop()
-    tested.write('back', None)
-    git('worktree', 'add', '--detach', str(at), c)
-    try:
-        shutil.copyfile(PANE.with_name(f'{PANE.name}.places.json'), said)
-        run = lambda f, *a: subprocess.run([sys.executable, '-X', 'utf8', str(at / 'source' / f), *map(str, a)]).returncode
-        apk = made / 'study.pane.apk'
-        apk.unlink(missing_ok=True)
-        if run('android/build_app.py', '--out', made):
-            sys.exit('It could not be built. Nothing was changed.')
-        want = tested.builder().contents(apk)
-        if run('tests/tablet.py', '--apk', apk) or tested.builder().contents(apk) != want:
-            sys.exit('It did not pass its tests. Nothing was changed.')
-    finally:
-        drop()
-    tested.write('back', {'code': c, 'apk': want})
-    print(f'The app of {c[:7]} passed its tests. To bring it to the tablet: tools/put.py --back')
-
-
-def put_back():
-    r = tested.read().get('back')
-    if not r:
-        sys.exit('No older app is ready: tools/put.py back <commit> builds and tests it.')
-    new = tested.deliver(AWAY / 'build/back.app/study.pane.apk', APP, r['apk'], tested.builder())
-    tested.write('back', None)
-    print(f"The Android app of {r['code'][:7]}: {'put in use' if new else 'there already'}. The code is as it was: put it right here, and the next put brings the newer app.")
 
 
 def test():
@@ -183,10 +142,6 @@ def main(a):
     c = copies()
     if c.undo():
         print('The last put was cut off. What it had done is undone.')
-    if a == ['--back']:
-        return put_back()
-    if a[:1] == ['back'] and len(a) == 2:
-        return back(a[1])
     if a not in ([], ['status']):
         sys.exit(__doc__)
     go, theirs = c.look()
@@ -195,7 +150,8 @@ def main(a):
     if not go or a:
         print('\n'.join(['Would go:', *(f'  {n}' for n in go)]) if go else 'The pane in use is the same.')
         return 0
-    done = c.put(ready())
+    ready()
+    done = c.put()
     print('Put in use:\n  ' + '\n  '.join(done))
     said = json.loads(PANE.with_name(f'{PANE.name}.places.json').read_text(encoding='utf-8')).get('after')
     return subprocess.run([*said, *done]).returncode if said else 0

@@ -113,6 +113,7 @@ def notes():
     until(lambda: 'beside the pen' in typed().lower(), 'what is typed being kept')
     shot('notes.both')
     press('back')  # the keyboard, if it's there
+    until(lambda: 'mInputShown=true' not in sh('dumpsys input_method'), 'the keyboard gone')  # while it's still going, it takes the next one too
     if top() == 'WkshtActivity':
         press('back')
     until(lambda: top() == 'MainActivity', 'back')

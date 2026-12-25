@@ -59,6 +59,23 @@ addEventListener('keydown', async e => {
   if (waiting && waiting.first === k) said.textContent = `${said.textContent} Press a second key for it, or Enter to finish.`.trim();
   draw();
 }, true);
+// Newer versions, where the pane was installed. The same as in the Android app's Settings, with its key.
+const button = document.getElementById('update');
+async function version(go) {
+  const says = document.getElementById('updated');
+  if (go) { button.disabled = true; says.textContent = button.textContent.startsWith('Check') ? 'Looking for a newer version.' : ''; }
+  const v = await pane.update(!!go);
+  document.getElementById('version').hidden = !v;
+  button.disabled = false;
+  if (!v) return;
+  document.getElementById('has').textContent = `You have ${v.version}.${v.newer ? ` A newer version is here: ${v.newer}.` : ' The pane looks for a newer one by itself, once an hour.'}`;
+  button.textContent = `${v.newer ? 'Install update' : 'Check for update'} (U)`;
+  says.textContent = v.said;
+}
+button.onclick = () => version(true);
+addEventListener('keydown', e => { if (!waiting && !e.repeat && !button.disabled && keyName(e) === 'U') { e.preventDefault(); button.click(); } });
+version();
+
 addEventListener('blur', () => { if (waiting) { waiting = null; draw(); } });
 
 const follow = document.getElementById('follow');

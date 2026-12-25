@@ -277,7 +277,7 @@ def course(root, code, c, clips, jobs):
     r, year = root / code, '2026.12.25'
     sides = {'ch': ('lec', c['lec'], 'Chapter'), 'ex': ('lab', c['lab'], 'Exercise')}
     book = lambda b, n: {'id': b[0], 'cite': b[1], 'short': b[1], 'folder': f'source/reading/{b[0]}'}
-    put(r / '.claude/course.json', {'code': code, 'name': c['name'], 'title': c['title'], 'subject': c['title'].lower(), 'lecture_book': {**book(c['lec'], 0), 'numbered_sections': True},
+    put(r / 'agent/course/course.json', {'code': code, 'name': c['name'], 'title': c['title'], 'subject': c['title'].lower(), 'lecture_book': {**book(c['lec'], 0), 'numbered_sections': True},
         **({'lab_book': book(c['lab'], 1)} if c['lab'] else {}), 'other_books': {'_about': 'x', **({c['other'][0]: {'cite': c['other'][1], 'short': c['other'][1], 'folder': f'source/reading/{c["other"][0]}', 'units': ['chapter', 'exercise']}} if c.get('other') else {})},
         'professor': c['professor'], 'lecture_syllabus': f"{c['professor']}'s syllabus", 'lab_syllabus': f"{c['professor']}'s lab syllabus", 'not_on_tests_label': 'lab only, not on tests',
         'concept_map': {'sub': 'Made up for the tests.', 'legend': ['what leads', 'a part', 'a sign', 'what comes of it', 'a step']},
@@ -285,11 +285,11 @@ def course(root, code, c, clips, jobs):
     # the schedule
     rows = {}
     for label, its in c['tests']:
-        rows[label] = [f'## {label}', '', '| Folder | Title | Tested |', '|---|---|---|', *(f"| [`{sides[s[:2]][0]}/{s}/`](agent/{sides[s[:2]][0]}/{s}/readme.md) | {c['units'][s]['title']} | {c['units'][s]['tested']} |" for s in its), '']
+        rows[label] = [f'## {label}', '', '| Folder | Title | Tested |', '|---|---|---|', *(f"| [`{sides[s[:2]][0]}/{s}/`](../{sides[s[:2]][0]}/{s}/readme.md) | {c['units'][s]['title']} | {c['units'][s]['tested']} |" for s in its), '']
     cell = lambda t: re.sub(r'^((?:(?:ch|ex)\.\d\d(?:, )?)+):', lambda m: ', '.join(f'`{sides[s[:2]][0]}/{s}`' for s in m[1].split(', ')) + ':', t)
     when = lambda d: (f'Mon-Sun {d}' if '-' in d else f"{datetime.datetime.strptime(d, '%Y.%m.%d'):%a} {d}")
     lec, lab = c['times']
-    put(r / 'schedule.md', '\n'.join([f"# {c['name']}: schedule", '', *(x for k in rows for x in rows[k]), '## Dates', '', f'**Tentative** ({year}): made up for the tests.', '',
+    put(r / 'agent/course/schedule.md', '\n'.join([f"# {c['name']}: schedule", '', *(x for k in rows for x in rows[k]), '## Dates', '', f'**Tentative** ({year}): made up for the tests.', '',
         f"{c['professor']}. Lecture: {lec[0]}, {lec[1]}, {lec[2]} ({c['name']}-1)." + (f" Lab: {lab[0]}, {lab[1]}, {lab[2]} ({c['name']}-1L)." if lab else ''), '',
         '| Day | Lecture | Lab |', '|---|---|---|', *(f'| {when(d)} | {cell(a)} | {cell(b)} |' for d, a, b in c['days']), '', '## Changes', '', f'- {year}: made.', '']))
     for side, b in (('lec', c['lec']), ('lab', c['lab'])):

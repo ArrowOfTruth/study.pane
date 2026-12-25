@@ -53,7 +53,7 @@ def prefs(name, **v):
 
 def fresh(tool='PEN', **more):
     """The app as it is the first time, with the test's files and pens."""
-    sh(f'am force-stop {APP}; rm -rf {KEPT} /data/data/{APP}/shared_prefs /data/data/{APP}/files/onedrive* /data/data/{APP}/cache/* /data/data/{APP}/app_webview*')  # the last: what the main screen folded out
+    sh(f'am force-stop {APP}; rm -rf {KEPT} /data/data/{APP}/shared_prefs /data/data/{APP}/files/onedrive* /data/data/{APP}/files/update /data/data/{APP}/cache/* /data/data/{APP}/app_webview*')  # the last: what the main screen folded out
     item = lambda i, t, **x: {'id': i, 'type': t, 'title': i, 'done': None, 'set': 0, 'at': 0, 'share': 0, 'due': None, **x}
     v = [item('r1', 'reading', section='1-1', title='The first section', printed='3', first=3, last=4, book='test', bookName='Test', optional=False, file=BOOK),
          item(KEY.split('|')[1], 'vid', file=FILM, title='Test, part 1'), item('w1', 'vidwksht', of=KEY.split('|')[1], file=WKSHT, label='Wksht', turns=[[0, 1], [10, 2], [20, 4]]), item(KEY2.split('|')[1], 'vid', file=None), item('w2', 'vidwksht', of=KEY2.split('|')[1], file=VID2, label='Wksht')]
@@ -65,7 +65,7 @@ def fresh(tool='PEN', **more):
     push(paper(title='WKSHT A', color=(0.1, 0.5, 0.25)), f"{ROOT}/{WKSHT.replace('wkshts', 'wksht.answers').replace('.pdf', '.answers.pdf')}")
     prefs('sync', moved=True, where='My files/courses')
     prefs('wksht.pens', favorites=PENS, set=3, tool=tool, **more)
-    sh('logcat -c')
+    sh('logcat -b all -c')
 
 
 def opened(path=WKSHT, key=KEY, tools=True, vid=True):
@@ -356,14 +356,17 @@ def press_(code):
     settle(0.6)
 
 
-def movie(seconds=40):
-    """A vid that is red for its first half, and blue after."""
-    f = out / 'movie.mkv'
-    if not f.exists():
-        half = f'size=640x360:rate=24:duration={seconds / 2}'
-        subprocess.run(['ffmpeg', '-v', 'error', '-y', '-f', 'lavfi', '-i', f'color=red:{half}', '-f', 'lavfi', '-i', f'color=blue:{half}', '-f', 'lavfi', '-i', f'sine=duration={seconds}', '-filter_complex', '[0][1]concat[v]',
-                        '-map', '[v]', '-map', '2', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-g', '24', '-c:a', 'aac', str(f)], check=True)
-    return f.read_bytes()
+def movie():
+    """A vid of 40 seconds that is red for its first half, and blue after, with a tone. It's kept here, so that no tablet needs FFmpeg. It was made with
+    ffmpeg -f lavfi -i color=red:size=640x360:rate=24:duration=20 -f lavfi -i color=blue:size=640x360:rate=24:duration=20 -f lavfi -i sine=duration=40 -filter_complex [0][1]concat[v] -map [v] -map 2 -c:v libx264 -pix_fmt yuv420p -g 24 -c:a aac"""
+    return (SOURCE / 'tests/tablet/movie.mkv').read_bytes()
+
+
+def drag(x, y, to_x, to_y):
+    """A finger that drags, and lifts just where it stopped. "input swipe" sends its places by the clock, so on a slow tablet the last one can be far from the end."""
+    steps = [(x + (to_x - x) * i // 6, y + (to_y - y) * i // 6) for i in range(1, 7)]
+    sh('; '.join([f'input motionevent DOWN {x} {y}', *(f'input motionevent MOVE {a} {b}' for a, b in steps), f'input motionevent UP {to_x} {to_y}']))
+    settle(0.7)
 
 
 def bounds(name):

@@ -86,12 +86,15 @@ public final class Phone implements Device {
     public Map<String, String> files() throws IOException { return in(Store.here(c)); }
     public Map<String, String> kept() throws IOException { return in(Kept.dir(c)); }
     private static Map<String, String> in(File dir) throws IOException {
-        Map<String, String> all = new TreeMap<>();
-        if (dir.isDirectory()) try (Stream<Path> s = Files.walk(dir.toPath())) {
-            for (Path p : s.filter(p -> !p.toString().endsWith(".tmp") && Files.isRegularFile(p)).toList()) // not a save that's under way
-                all.put(dir.toPath().relativize(p).toString().replace('\\', '/'), Files.readString(p, StandardCharsets.ISO_8859_1));
+        for (int left = 5; ; left--) {
+            Map<String, String> all = new TreeMap<>();
+            if (!dir.isDirectory()) return all;
+            try (Stream<Path> s = Files.walk(dir.toPath())) {
+                for (Path p : s.filter(p -> !p.toString().endsWith(".tmp") && Files.isRegularFile(p)).toList()) // not a save that's under way
+                    all.put(dir.toPath().relativize(p).toString().replace('\\', '/'), Files.readString(p, StandardCharsets.ISO_8859_1));
+                return all;
+            } catch (java.io.UncheckedIOException | java.nio.file.NoSuchFileException e) { if (left == 0) throw e; } // that save ended while they were listed: look again
         }
-        return all;
     }
     public String hash(File f) throws IOException { return Sync.hash(f); }
     public String decide(String here, String base, String there, boolean yours, boolean own) { return Sync.decide(here, base, there, yours, own).name(); }

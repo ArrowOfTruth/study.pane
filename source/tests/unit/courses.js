@@ -1,7 +1,7 @@
 // What the pane needs of a course's files. Here they're the made-up ones; tools/put.py runs this on your own, and so can each course's repo.
 'use strict';
 const test = require('node:test'), { assert, fs, path, HOME, dates } = require('../kit.js');
-const { scan, answers } = require('../../courses.js'), { courses } = scan(HOME);
+const where = require('../../where.js'), { scan, answers } = require('../../courses.js'), { courses } = scan(HOME);
 
 test('there are courses, each with something to do', () => {
   assert.ok(courses.length);
@@ -10,7 +10,7 @@ test('there are courses, each with something to do', () => {
 
 test("every course's own dates can be read, name chapters there are, and give every lecture exam a day", () => {
   for (const c of courses.filter(c => c.dates)) {
-    const text = fs.readFileSync(path.join(HOME, c.code, 'schedule.md'), 'utf8').split(/^## Dates$/m)[1].split(/^## /m)[0];
+    const text = fs.readFileSync(where.its(path.join(HOME, c.code), 'schedule.md'), 'utf8').split(/^## Dates$/m)[1].split(/^## /m)[0];
     assert.equal(c.dates.days.length, [...text.matchAll(/^\| \w{3}(-\w{3})? 20/gm)].length, `${c.code}: a row was passed over`);
     assert.ok(c.dates.by && [...new Set(c.groups.map(g => g.side))].every(s => c.dates[s].time));
     const units = new Set(c.groups.flatMap(g => g.units.map(u => u.path.replace(`${c.folder || c.code}/`, '')))), tests = new Set(dates.tests([c]).map(t => t.id));

@@ -1,0 +1,72 @@
+// Newer versions of the pane, where it was installed (tools/installer/). They come from GitHub, as the Android app's do (Update.java): the pane looks when it starts and once an hour, and
+// Settings can look right away. One is installed once you say so, with the pane closed. Beside an installed pane's source/ is a version.json. Without it nothing is looked for: that's a folder someone works on.
+'use strict';
+const fs = require('fs'), path = require('path'), crypto = require('crypto'), { spawn } = require('child_process');
+const LATEST = process.env.STUDY_PANE_LATEST || 'https://github.com/ArrowOfTruth/study.pane/releases/latest/download'; // version.json says what's there: its version, size, and SHA-256. The variable is for tests
+const SETUP = 'study.pane.setup.exe', MOST = 400e6;
+
+const read = f => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return null; } };
+/** Whether a is a later version than b, and not the same pane released again with only the Android app changed. */
+function later(a, b) {
+  if (!a || !a.version || a.pane === b.pane) return false;
+  const [x, y] = [a, b].map(v => v.version.split('.').map(Number)), n = x.findIndex((v, i) => v !== y[i]);
+  return n >= 0 && x[n] > (y[n] || 0);
+}
+const sha = f => crypto.createHash('sha256').update(fs.readFileSync(f)).digest('hex');
+
+class Update {
+  /** at: the folder a newer one is kept in until it's installed. mine: what this one says of itself. */
+  constructor(at, mine = path.join(__dirname, '..', 'version.json')) {
+    this.at = at;
+    this.mine = read(mine);
+    this.setup = path.join(at, SETUP);
+    const had = this.mine && read(path.join(at, 'version.json'));
+    this.newer = had && later(had, this.mine) && fs.existsSync(this.setup) ? had : null; // the newer version that's here
+    if (this.mine && !this.newer) this.clear(); // it was installed
+  }
+
+  clear() { this.newer = null; fs.rmSync(this.at, { recursive: true, force: true }); }
+
+  /** Look now, and get the newer version if there is one. Throws, in words to show, when that didn't work. */
+  look() { return !this.mine ? Promise.resolve() : this.going ||= this.get().finally(() => { this.going = null; }); }
+
+  async get() {
+    const o = await this.ask('version.json').then(r => r.json()).catch(e => { throw e.said ? e : new Error("GitHub's answer couldn't be read."); });
+    if (!later(o.windows, this.newer || this.mine)) return;
+    const { version, pane, size, sha256 } = o.windows, part = `${this.setup}.part`, h = crypto.createHash('sha256');
+    fs.mkdirSync(this.at, { recursive: true });
+    let n = 0;
+    const to = await fs.promises.open(part, 'w');
+    try {
+      for await (const b of (await this.ask(SETUP)).body) {
+        if ((n += b.length) > Math.min(size, MOST)) break;
+        h.update(b);
+        await to.write(b);
+      }
+    } catch (e) { throw e.said ? e : Object.assign(new Error("GitHub can't be reached now. Try again later."), { said: true }); } finally { await to.close(); }
+    if (n !== size || h.digest('hex') !== sha256) { fs.rmSync(part, { force: true }); throw new Error('The new version came through damaged. Try again in a moment.'); }
+    fs.rmSync(path.join(this.at, 'version.json'), { force: true }); // never an old line beside a new file
+    fs.renameSync(part, this.setup);
+    this.newer = { version, pane, size, sha256 };
+    fs.writeFileSync(path.join(this.at, 'version.json'), JSON.stringify(this.newer));
+  }
+
+  async ask(name) {
+    let r;
+    try { r = await fetch(`${LATEST}/${name}`, { cache: 'no-store' }); } catch { throw Object.assign(new Error("GitHub can't be reached now. Try again later."), { said: true }); }
+    if (!r.ok) throw Object.assign(new Error(`GitHub has no newer version to give now (${r.status}).`), { said: true });
+    return r;
+  }
+
+  /** Whether what's here is still exactly what came. If it isn't, it's gone, and the next look gets it again. */
+  whole() {
+    try { if (this.newer && sha(this.setup) === this.newer.sha256) return true; } catch { /* it's gone */ }
+    this.clear();
+    return false;
+  }
+
+  /** Start its installer, which opens the pane again after it. Only as the pane closes: it replaces the program. */
+  install() { spawn(this.setup, ['--updated', '/S', '--force-run'], { detached: true, stdio: 'ignore' }).unref(); }
+}
+
+module.exports = { Update, later };

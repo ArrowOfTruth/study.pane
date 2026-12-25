@@ -2,24 +2,46 @@ name: Android
 description: The JDK and the parts of Android's SDK that the app is built with, and the virtual tablet if it's asked for
 inputs:
   tablet: { description: the virtual tablet too, default: 'false' }
+  keep: { description: whether this computer is the one that keeps what it got for the next time, default: 'false' }
 runs:
   using: composite
   steps:
     - uses: actions/setup-java@v5
       with: { distribution: temurin, java-version: '20' }
+    - id: what # the versions build_app.py names. The emulator's own has no number here, so a newer one comes with each new month
+      shell: bash
+      run: |
+        tools=$(grep -oE "build-tools/[0-9.]+" source/android/build_app.py | tail -1) platform=$(grep -oE "platforms/android-[0-9.]+" source/android/build_app.py | tail -1)
+        paths=("$ANDROID_HOME/$tools" "$ANDROID_HOME/$platform" "$ANDROID_HOME/pane.libs") parts="${tools/\//;} ${platform/\//;}" key="android-$(echo "$tools-$platform" | tr / .)-${{ hashFiles('source/android/libs.txt') }}"
+        if [ '${{ inputs.tablet }}' = true ]; then
+          image='system-images;android-36.1;google_apis;x86_64'
+          paths=("$ANDROID_HOME/$tools" "$ANDROID_HOME/$platform" "$ANDROID_HOME/platform-tools" "$ANDROID_HOME/emulator" "$ANDROID_HOME/system-images"); parts="$parts platform-tools emulator $image"; key="tablet-$(echo "$tools-$platform-$image" | tr '/;' ..)-$(date +%Y.%m)"
+        fi
+        { echo "key=$key"; echo "parts=$parts"; echo "paths<<END"; printf '%s\n' "${paths[@]}"; echo END; } >> $GITHUB_OUTPUT
+        echo "PANE_AWAY=$RUNNER_TEMP/away" >> $GITHUB_ENV
+    - if: inputs.tablet == 'true'
+      shell: bash
+      run: | # its disk needs the room that other tools take up on GitHub's computers
+        echo "TMPDIR=$RUNNER_TEMP/shots" >> $GITHUB_ENV; mkdir -p $RUNNER_TEMP/shots
+        sudo rm -rf $ANDROID_HOME/ndk $ANDROID_HOME/cmake /usr/share/dotnet /opt/ghc /usr/local/.ghcup > /dev/null 2>&1 & # it goes on while the next steps run (11 to 44 seconds)
+        echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules > /dev/null
+        sudo udevadm control --reload-rules; sudo udevadm trigger --name-match=kvm
+    - shell: bash # this too: the last step waits for it
+      run: (pip install -q -r source/tests/needs.txt > $RUNNER_TEMP/pip.txt 2>&1; echo $? > $RUNNER_TEMP/pip.over) &
+    - id: kept # from an earlier run, in GitHub's free storage, so a slow download from Google holds nothing up
+      uses: actions/cache/restore@v5
+      with: { path: "${{ steps.what.outputs.paths }}", key: "${{ steps.what.outputs.key }}" }
+    - if: steps.kept.outputs.cache-hit != 'true'
+      shell: bash
+      env: { PARTS: "${{ steps.what.outputs.parts }}" }
+      run: | # the licenses are agreed to on GitHub's computers already; it stops if a new one comes up
+        read -ra parts <<< "$PARTS"
+        $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "${parts[@]}" < /dev/null | tail -1
+        [ '${{ inputs.tablet }}' = true ] || python3 source/android/build_app.py --libs
+    - if: steps.kept.outputs.cache-hit != 'true' && inputs.keep == 'true'
+      uses: actions/cache/save@v5
+      with: { path: "${{ steps.what.outputs.paths }}", key: "${{ steps.what.outputs.key }}" }
     - shell: bash
       run: |
-        echo "PANE_AWAY=$RUNNER_TEMP/away" >> $GITHUB_ENV
-        if [ '${{ inputs.tablet }}' = true ]; then # its disk needs the room that other tools take up on GitHub's computers
-          echo "TMPDIR=$RUNNER_TEMP/shots" >> $GITHUB_ENV; mkdir -p $RUNNER_TEMP/shots
-          sudo rm -rf $ANDROID_HOME/ndk $ANDROID_HOME/cmake /usr/share/dotnet /opt/ghc /usr/local/.ghcup &
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules > /dev/null
-          sudo udevadm control --reload-rules; sudo udevadm trigger --name-match=kvm
-          (sudo apt-get update -q; sudo apt-get install -y -q ffmpeg) > /dev/null &
-          more='platform-tools emulator system-images;android-36.1;google_apis;x86_64'
-        fi
-        # the versions build_app.py names. The licenses are agreed to on GitHub's computers already; it stops if a new one comes up
-        tools=$(grep -oE "build-tools/[0-9.]+" source/android/build_app.py | tail -1) platform=$(grep -oE "platforms/android-[0-9.]+" source/android/build_app.py | tail -1)
-        $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "${tools/\//;}" "${platform/\//;}" $more < /dev/null | tail -1
-        pip install -q -r source/tests/needs.txt
-        wait
+        until [ -s $RUNNER_TEMP/pip.over ]; do sleep 0.5; done
+        cat $RUNNER_TEMP/pip.txt; exit $(cat $RUNNER_TEMP/pip.over)

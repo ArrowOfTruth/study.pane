@@ -51,6 +51,7 @@ contextBridge.exposeInMainWorld('pane', {
   was: async () => { version = await ipcRenderer.invoke('version'); const h = JSON.parse(localStorage.getItem('here') || 'null'); return h && h.version !== version ? h.text : ''; }, // and where you were, if the pane was updated since
   whole: () => {}, // the Android app puts its device's own bars away here. A window has none, and keeps its title bar until you press F
   settings: () => ipcRenderer.invoke('settings'),
+  update: go => ipcRenderer.invoke('update', go), // { version, newer, said }, or null where it isn't installed. go: look for a newer one, or install the one that's here
   asOf: () => ipcRenderer.invoke('asOf'), // when the course folders were last read
   onTime: f => ipcRenderer.on('time', (e, t) => f(t)),
   hasWindow: key => ipcRenderer.invoke('answers.window', key), // whether the answers are in a window of their own, now and whenever that changes

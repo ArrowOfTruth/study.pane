@@ -75,7 +75,7 @@ public final class MainActivity extends Activity {
         web.evaluateJavascript("!!(window.goBack && goBack())", did -> { if (!"true".equals(did)) finish(); });
     }
 
-    /** Ask whether to install the newer version that has synced. The page's Update button stays for later. */
+    /** Ask whether to install the newer version that's here. The page's Update button stays for later. */
     private void offer() {
         Update.Newer p = Update.newer(this);
         if (p == null || p.code == offered || isFinishing()) return;
@@ -119,9 +119,9 @@ public final class MainActivity extends Activity {
             try { return f == null ? "" : Store.text(f); } catch (IOException e) { return ""; }
         }
 
-        /** Changes when the snapshot or the synced copy of the app does. */
+        /** Changes when the snapshot does, or a newer version of the app is here. */
         @JavascriptInterface public String stamp() {
-            File s = Store.file(MainActivity.this, Store.SNAPSHOT), a = Store.file(MainActivity.this, Store.APK);
+            File s = Store.file(MainActivity.this, Store.SNAPSHOT), a = Store.file(MainActivity.this, Update.OURS);
             return (s == null ? 0 : s.lastModified()) + "," + (s == null ? 0 : s.length()) + "," + (a == null ? 0 : a.lastModified()) + "," + (a == null ? 0 : a.length());
         }
 
@@ -191,6 +191,6 @@ public final class MainActivity extends Activity {
         private android.content.SharedPreferences spot() { return getSharedPreferences("here", MODE_PRIVATE); }
         @JavascriptInterface public String update() { Update.Newer p = Update.newer(MainActivity.this); return p == null ? "" : p.versionName; }
         @JavascriptInterface public void offer() { runOnUiThread(MainActivity.this::offer); }
-        @JavascriptInterface public void install() { runOnUiThread(() -> Opener.open(MainActivity.this, Store.APK)); }
+        @JavascriptInterface public void install() { runOnUiThread(() -> Opener.open(MainActivity.this, Update.OURS)); }
     }
 }

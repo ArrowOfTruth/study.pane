@@ -13,8 +13,10 @@ const PANE = path.resolve(__dirname, '..');
 let said = {};
 try { said = JSON.parse(fs.readFileSync(`${PANE}.places.json`, 'utf8')); } catch { /* everything is where it's expected */ }
 const LIVE = said.live ? path.resolve(said.live) : PANE;
-/** Whether there's a course in this folder: a folder with .claude/course.json. */
-const courses = at => { try { return fs.readdirSync(at).some(d => fs.existsSync(path.join(at, d, '.claude', 'course.json'))); } catch { return false; } };
+/** A course's own file: course.json, or schedule.md. It's in agent/course/, or where it was until 2026.12.25. null: the course has none. */
+const its = (course, name) => [path.join(course, 'agent', 'course', name), path.join(course, name === 'course.json' ? '.claude' : '', name)].find(f => fs.existsSync(f)) || null;
+/** Whether there's a course in this folder: a folder with a course.json. */
+const courses = at => { try { return fs.readdirSync(at).some(d => its(path.join(at, d), 'course.json')); } catch { return false; } };
 const DEV = LIVE !== PANE;
 const told = process.env.STUDY_PANE_COURSES || said.courses, around = path.dirname(LIVE);
 const HOME = told ? path.resolve(told) : courses(around) ? around : null;
@@ -23,4 +25,4 @@ const AWAY = path.resolve(process.env.PANE_AWAY || said.away || path.join(requir
 const sync = home => path.join(DEV ? path.join(AWAY, 'pane.trial') : path.join(home, 'study.pane'), 'cloud.sync');
 /** What kinds of files a course keeps: the courses folder's own list, or the one that comes with the pane. */
 const kinds = root => [path.join(root, '.claude', 'skills', 'kinds.json'), path.join(__dirname, 'kinds.json')].find(f => fs.existsSync(f));
-module.exports = { PANE, LIVE, HOME, AWAY, DEV, SYNC: HOME && sync(HOME), courses, kinds, sync };
+module.exports = { PANE, LIVE, HOME, AWAY, DEV, SYNC: HOME && sync(HOME), courses, its, kinds, sync };

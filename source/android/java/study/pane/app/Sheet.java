@@ -95,6 +95,7 @@ public final class Sheet extends EditablePdfViewerFragment implements Lasso.Home
     @Override public void onViewCreated(View v, Bundle old) {
         super.onViewCreated(v, old);
         v.<InProgressStrokesView>findViewById(androidx.pdf.R.id.pdf_wet_strokes_view).setInProgressStrokeCounter(strokes);
+        Guard.still(v.findViewById(androidx.pdf.R.id.pdf_wet_strokes_view));
         annotationToolbar.setAreAnimationsEnabled$pdf_viewer(false);
         @SuppressWarnings("unchecked") java.util.Map<androidx.ink.authoring.InProgressStrokeId, Integer> on = (java.util.Map<androidx.ink.authoring.InProgressStrokeId, Integer>) History.get(EditablePdfViewerFragment.class, "strokeIdToPageNumMap", this);
         lead = new Pencil(v.findViewById(androidx.pdf.R.id.pdf_wet_strokes_view), (androidx.ink.authoring.InProgressStrokesFinishedListener) History.get(EditablePdfViewerFragment.class, "wetStrokesOnFinishedListener", this), on,

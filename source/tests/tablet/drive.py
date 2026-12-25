@@ -244,6 +244,10 @@ class Microsoft:
         with self.lock:
             return {place(i)[len(f'root/{self.TOP}/'):]: x['data'] for i, x in self.items.items() if 'data' in x}
 
+    def onedrive(self):
+        """How often it asked OneDrive for anything. The app looks for its updates on GitHub, which this stands in for too, and what OneDrive says about waiting isn't about that."""
+        return sum(1 for _, p in self.asked if p not in ('/version.json', '/study.pane.apk'))
+
     def count(self, how, start):
         return sum(1 for h, p in self.asked if h == how and p.startswith(start))
 
@@ -268,13 +272,8 @@ class Microsoft:
 
     def sign_in(self):
         """From the OneDrive screen, without the browser."""
-        asked = lambda: re.search(r'name="proof">([^<]+)', self.kept())
-        tap('Sign in to OneDrive')
-        try:
-            until(asked, 'the question', 8)
-        except AssertionError:
-            tap('Sign in to OneDrive')  # the screen was still opening again, and the first tap went to the one before it
-        proof = until(asked, 'the question')[1]
+        ask()
+        proof = re.search(r'name="proof">([^<]+)', self.kept())[1]
         self.hash = base64.urlsafe_b64encode(hashlib.sha256(proof.encode()).digest()).rstrip(b'=').decode()
         time.sleep(2)
         answer(code='good')
@@ -284,10 +283,27 @@ def drive():
     sh(f'am force-stop {APP}; am start -W -n {APP}/.DriveActivity')
 
 
+def question():
+    """What the app has asked Microsoft and has no answer to yet: its state, or None."""
+    m = re.search(r'name="state">([^<]+)', sh(f'cat /data/data/{APP}/shared_prefs/onedrive.xml'))
+    return m and m[1]
+
+
+def ask():
+    """Sign in to OneDrive, up to the question to Microsoft. Right after the browser closed, the screen is still coming back, and a tap then lands nowhere: so it's tapped again."""
+    for last in (False, False, True):
+        tap('Sign in to OneDrive')
+        try:
+            return until(question, 'the question to Microsoft', 8)
+        except AssertionError:
+            if last:
+                raise
+
+
 def answer(**q):
     """What the browser brings back, without the browser. To the app's own question, unless it says otherwise."""
     if 'state' not in q:
-        q['state'] = until(lambda: re.search(r'name="state">([^<]+)', sh(f'cat /data/data/{APP}/shared_prefs/onedrive.xml')), 'the question to Microsoft')[1]
+        q['state'] = until(question, 'the question to Microsoft')
     u = f'msal{Microsoft.ID}://auth?{urllib.parse.urlencode(q)}'
     sh(f"am start -W -a android.intent.action.VIEW -c android.intent.category.BROWSABLE -d '{u}'")
 
@@ -413,11 +429,11 @@ def troubles():
         answer(code='made.up', state='made.up')
         settle(2)
         assert 'Signing in opens' in screen() and not m.count('POST', '/'), 'it took an answer it never asked for'
-        tap('Sign in to OneDrive')
+        ask()
         settle(2)
         answer(error='access_denied', error_description='The user has denied access')
         assert 'Sign in to OneDrive' in says("You didn't let the app in")
-        tap('Sign in to OneDrive')
+        ask()
         settle(2)
         answer(code='not.the.code')
         s = says('Microsoft needs you to sign in again')
@@ -435,9 +451,9 @@ def troubles():
         assert 'pointed somewhere else' in sync('pointed somewhere else')
         m.away, m.wait = False, [(429, 100)]
         sync('wait 100 seconds')
-        n = len(m.asked)
+        n = m.onedrive()
         sync('asked the app to wait')
-        assert len(m.asked) == n, 'it asked again before the time was up'
+        assert m.onedrive() == n, 'it asked again before the time was up'
         m.line(False)
         drive()  # a new start forgets the wait
         sync("can't be reached")
@@ -556,11 +572,14 @@ def replaces():
 
 
 def updates():
-    """A newer version of the app comes with a sync by itself, also with the app closed, and is offered. Settings can look for it right away, by button or by key."""
+    """A newer version of the app comes from GitHub, without a sign-in, and only when it's whole. A sync brings it too, also with the app closed, and it's offered. One in OneDrive counts for nothing."""
     code = int(re.search(r'versionCode=(\d+)', sh(f'dumpsys package {APP}'))[1])
-    p = subprocess.run([sys.executable, '-X', 'utf8', str(SOURCE / 'android/build_app.py'), '--out', str(out / 'newer'), '--version', str(code + 1)], capture_output=True, text=True, encoding='utf-8')
+    folder = out / f'newer.{threading.get_ident()}'
+    p = subprocess.run([sys.executable, '-X', 'utf8', str(SOURCE / 'android/build_app.py'), '--out', str(folder), '--version', str(code + 1)], capture_output=True, text=True, encoding='utf-8')
     assert not p.returncode, p.stderr[-1000:]
-    apk, mine, newer = 'study.pane/cloud.sync/tablet/study.pane.apk', Path(args.apk).read_bytes(), (out / 'newer/study.pane.apk').read_bytes()
+    newer, at, apk = (folder / 'study.pane.apk').read_bytes(), f'/data/data/{APP}/files/update/study.pane.apk', 'study.pane/cloud.sync/tablet/study.pane.apk'
+    about = lambda n: json.dumps({'version': n, 'size': len(newer), 'sha256': hashlib.sha256(newer).hexdigest()}).encode()
+    has = lambda: sh(f'ls {at} 2>/dev/null').strip()
     line = lambda s: s[s.index('This app'):]
 
     def find():  # it's at the end of the screen
@@ -572,29 +591,26 @@ def updates():
         find()
         press('U')
         says('GitHub has no newer version to give now')
-        drive()
-        m.sign_in()
-        says('Last synced')
-        until(settled, 'the first sync')
-        find()
-        tap('Check for update')
-        says("There's no copy of this app in your OneDrive")
-        m.put(apk, mine)
+        m.github = {'version.json': about(code), 'study.pane.apk': newer}
         tap('Check for update')
         s = says('None was newer on')
-        assert 'Install update' not in s, line(s)
+        assert 'Install update' not in s and ('GET', '/study.pane.apk') not in m.asked and not has(), line(s)
+        m.github = {'version.json': about(code + 1), 'study.pane.apk': newer[:-1] + b'x'}
+        press('U')
+        says('came through damaged')
+        assert not has(), 'a damaged one was kept'
         m.line(False)
         tap('Check for update')
         says("That check didn't work")
         m.line(True)
         settle(3)
 
-        m.put(apk, newer)
+        m.github['study.pane.apk'] = newer
         press('U')
-        s = says('Update Study Pane?')
+        says('Update Study Pane?')
         tap_last('Later')
         s = says('is ready to install')
-        assert 'Install update' in s and here()[apk] == md5(newer), line(s)
+        assert 'Install update' in s, line(s)
         shot('updates')
         tap('Install update')
         says('Update Study Pane?')
@@ -602,54 +618,29 @@ def updates():
         until(lambda: re.search(r'topResumedActivity.*packageinstaller', sh('dumpsys activity activities')), "Android's own installer")
         press('back')
 
-        push(mine, f'{ROOT}/{apk}')  # and by itself: the hourly job, with the app closed
+        sh(f'rm {at}')
+        m.github = {}
+        m.put(apk, newer)
+        drive()
+        m.sign_in()
+        says('Last synced')
+        until(settled, 'the first sync')
+        assert apk not in here() and not has(), 'it took the one in OneDrive'
+        m.github = {'version.json': about(code + 1), 'study.pane.apk': newer}  # and by itself: the hourly job, with the app closed
         sh('input keyevent HOME')
         settle(1)
         was = sh(f'pidof {APP}').split()
-        sh(f"kill -9 {' '.join(was)}")  # as Android does when it needs the room. force-stop would take its jobs away too
+        sh(f"kill -9 {' '.join(was)}; sed -i '/name=.github./d' /data/data/{APP}/shared_prefs/sync.xml")  # as Android does when it needs the room (force-stop would take its jobs away too), and the last look at GitHub is long ago
         until(lambda: not set(was) & set(sh(f'pidof {APP}').split()), 'the app closing')
-        assert here()[apk] == md5(mine)
         sh(f'cmd jobscheduler run -f {APP} 2')
-        until(lambda: here()[apk] == md5(newer), 'the newer one, with the app closed', 60)
+        until(has, 'the newer one, with the app closed', 60)
         sh(f'am start -W -n {APP}/.MainActivity')
         says('Update Study Pane?')
         tap_last('Later')
         says('A newer version of this app is here')
-        assert not m.wrong, m.wrong
-
-
-def github():
-    """A newer version comes from GitHub without a sign-in, and only when it's whole. A sync brings it too."""
-    code = int(re.search(r'versionCode=(\d+)', sh(f'dumpsys package {APP}'))[1])
-    folder = out / f'github.{threading.get_ident()}'
-    p = subprocess.run([sys.executable, '-X', 'utf8', str(SOURCE / 'android/build_app.py'), '--out', str(folder), '--version', str(code + 1)], capture_output=True, text=True, encoding='utf-8')
-    assert not p.returncode, p.stderr[-1000:]
-    new, at = (folder / 'study.pane.apk').read_bytes(), f'/data/data/{APP}/files/update/study.pane.apk'
-    says_ = lambda n, b=new: json.dumps({'version': n, 'size': len(b), 'sha256': hashlib.sha256(b).hexdigest()}).encode()
-    here_ = lambda: sh(f'ls {at} 2>/dev/null').strip()
-    with Microsoft(cloud()) as m:
-        m.github = {'version.json': says_(code), 'study.pane.apk': new}
-        drive()
-        press('U')
-        until(lambda: ('GET', '/version.json') in m.asked, 'the question to GitHub')
-        settle(2)
-        assert ('GET', '/study.pane.apk') not in m.asked and not here_() and 'Update Study Pane?' not in screen(), 'it got one that is not newer'
-        m.github = {'version.json': says_(code + 1), 'study.pane.apk': new[:-1] + b'x'}
-        press('U')
-        says('came through damaged')
-        assert not here_(), 'a damaged one was kept'
-        m.github['study.pane.apk'] = new
-        press('U')
-        says('Update Study Pane?')
-        shot('github')
-        tap_last('Install')
-        until(lambda: re.search(r'topResumedActivity.*packageinstaller', sh('dumpsys activity activities')), "Android's own installer")
+        tap('Update')
+        until(lambda: re.search(r'topResumedActivity.*packageinstaller', sh('dumpsys activity activities')), "Android's own installer, from the main screen")
         press('back')
-        sh(f'rm {at}')
-        drive()
-        m.sign_in()
-        until(lambda: here_() and kept('sync').get('github'), 'the newer one, with a sync', 60)
-        says('Last synced')
         assert not m.wrong, m.wrong
 
 

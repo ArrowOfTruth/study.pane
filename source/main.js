@@ -16,6 +16,7 @@ const maps = require('./page/maps.js');
 const rules = require('./page/rules.js');
 const notes = require('./page/notes.js');
 const where = require('./where.js');
+const { Update } = require('./update.js');
 
 const LOCAL = process.env.STUDY_PANE_LOCAL || where.DEV && path.join(where.AWAY, 'pane.trial', 'local'); // a copy for working on the code has settings, progress, and a lock of its own
 if (LOCAL) app.setPath('userData', LOCAL);
@@ -44,7 +45,7 @@ async function pick() {
   const { filePaths: [at] } = response ? { filePaths: [] } : await dialog.showOpenDialog({ title: 'The folder with your courses', properties: ['openDirectory'] });
   if (!at) return app.quit();
   if (!where.courses(at)) {
-    await dialog.showMessageBox({ type: 'info', title: 'Study Pane', message: 'There is no course in that folder.', detail: 'A course is a folder with .claude/course.json in it. Pick the folder that your courses are in.', buttons: ['OK'] });
+    await dialog.showMessageBox({ type: 'info', title: 'Study Pane', message: 'There is no course in that folder.', detail: 'A course is a folder with agent/course/course.json in it. Pick the folder that your courses are in.', buttons: ['OK'] });
     return pick();
   }
   fs.mkdirSync(path.dirname(PICKED), { recursive: true });
@@ -61,6 +62,8 @@ function start() {
   let missing = [];           // what the scan couldn't find, in plain words
   let main = null;
   let quitting = false;
+  const update = new Update(path.join(app.getPath('userData'), 'update')); // newer versions, where the pane was installed
+  let offered = '', installing = false;
   const windows = new Map();  // key -> window: a vid, a book section's chapter, a map, a wksht
   const playing = new Map();  // webContents id -> { course, item, start, seconds }
   const index = new Map();    // "kite.101|vid:madeup01801" -> { course, unit, item }
@@ -271,7 +274,7 @@ function start() {
     win.on('close', async e => { // closing the pane closes every window, so an open vid can still ask
       if (quitting) return;
       e.preventDefault();
-      for (const w of [...windows.values()]) if (w !== win && !(await finish(w))) return;
+      for (const w of [...windows.values()]) if (w !== win && !(await finish(w))) { installing = false; return; }
       quitting = true;
       save();
       app.quit();
@@ -861,6 +864,35 @@ function start() {
     return v && v.loadState_ === 'success' && String(v.originalUrl).includes(`?${load}#`) && v.viewport.getMostVisiblePage() + 1;
   }, +load || 0));
 
+  // ------------------------------------------------------------ newer versions (update.js)
+
+  /** Ask whether to install the newer version that's here, as the Android app does. The pane closes for it, and opens again by itself. */
+  async function install() {
+    const n = update.newer;
+    if (!n) return;
+    offered = n.version;
+    const { response } = await dialog.showMessageBox(main, { type: 'question', title: 'Study Pane', message: 'Update Study Pane?', buttons: ['Install', 'Later'], defaultId: 0, cancelId: 1, noLink: true,
+      detail: `A newer version is here: ${n.version}\nYou have: ${update.mine.version}\n\nThe pane closes for it, and opens again by itself. Your progress stays.` });
+    if (response !== 0) return;
+    if (!update.whole()) return dialog.showMessageBox(main, { type: 'warning', title: 'Study Pane', message: "The newer version can't be used.", detail: 'Its file changed since it came. Check for update gets it again.', buttons: ['OK'] });
+    installing = true;
+    main.close();
+  }
+
+  /** By itself: look, and ask once for each newer version, only while nothing else is open. When looking doesn't work, nothing is said. */
+  async function lookForUpdate() {
+    try { await update.look(); } catch { /* the next look tries again */ }
+    if (update.newer && offered !== update.newer.version && [...windows.values()].every(w => w === main)) install();
+  }
+
+  /** For Settings: which version this is, and whether a newer one is here. go: look for one now, or install the one that's here. */
+  handle('update', async (e, go) => {
+    let said = '';
+    if (go && update.newer) install();
+    else if (go) try { await update.look(); said = update.newer ? '' : 'You have the newest version.'; } catch (x) { said = x.message; }
+    return update.mine && { version: update.mine.version, newer: update.newer && update.newer.version, said };
+  });
+
   // ------------------------------------------------------------ start and stop
 
   app.on('second-instance', () => {
@@ -872,6 +904,7 @@ function start() {
   app.on('window-all-closed', () => app.quit());
   app.on('will-quit', () => globalShortcut.unregisterAll());
   app.on('before-quit', () => { progress.save(); writePages(); tellTablet(true); });
+  app.on('quit', () => { if (installing) update.install(); }); // everything is saved and closed by now
 
   app.whenReady().then(() => {
     rescan();
@@ -881,6 +914,7 @@ function start() {
     for (const [k, seconds] of Object.entries(SAVE_EVERY)) setInterval(save, seconds * 1000, k); // in case the page couldn't say that you stopped
     save(); // what was kept last, if the computer stopped then
     writePages();
+    if (update.mine) { setTimeout(lookForUpdate, 15_000); setInterval(lookForUpdate, 3_600_000); }
     let soon = null;
     fs.watch(DIR, { recursive: true }, (_, f) => { // OneDrive brought newer progress, from the other computer or the tablet
       if (!f || !f.endsWith('.json')) return;

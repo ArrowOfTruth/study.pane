@@ -1,4 +1,4 @@
-"""Keep what the study pane is made of up to date: Electron, Google's libraries in the Android app, and the Android build tools.
+"""Keep what the study pane is made of up to date: Electron, what makes its installer, Google's libraries in the Android app, and the Android build tools.
 
     python source/updates.py                      what's newer (seconds; changes nothing)
     python source/updates.py apply <scratchpad>
@@ -26,6 +26,7 @@ import tested  # noqa: E402
 from where import AWAY, DEV  # noqa: E402
 
 LIBS, BUILD, GET = SOURCE / 'android/libs.txt', SOURCE / 'android/build_app.py', SOURCE / 'get_program.py'
+PACKAGE, INSTALLER = SOURCE.parent / 'tools/package.py', SOURCE.parent / 'tools/installer'
 SKIP = AWAY / 'pane.trial/updates.skipped.json'
 TRYING = Path(os.environ.get('ANDROID_HOME', 'C:/Android')) / 'pane.trying'  # the files as they were, while something newer is tried. Not in OneDrive, which can hold on to a folder
 SDK = Path(os.environ.get('ANDROID_HOME', 'C:/Android'))
@@ -232,13 +233,15 @@ def versions():
         return 'libraries', r, have[g, a], re.findall(r'<version>([^<]+)', get(place(g, a) + 'maven-metadata.xml').decode())
     def electron():
         return 'electron', 'Electron', re.search(r"^VERSION = '([^']+)'", GET.read_text(encoding='utf-8'), re.M)[1], [json.loads(get('https://registry.npmjs.org/-/package/electron/dist-tags'))['latest']]
+    def installer():
+        return 'installer', 'electron-builder', json.loads((INSTALLER / 'package.json').read_text(encoding='utf-8'))['devDependencies']['electron-builder'], [json.loads(get('https://registry.npmjs.org/-/package/electron-builder/dist-tags'))['latest']]
     def tools():
         return 'tools', 'Android build tools', re.search(r'build-tools/([\d.]+)', build.split('TOOLS, PLATFORM', 1)[1])[1], packages()[0]
     def platform():
         return 'tools', 'Android platform', re.search(r'platforms/android-([\d.]+)', build.split('TOOLS, PLATFORM', 1)[1])[1], packages()[1]
     out, wrong = [], []
     with cf.ThreadPoolExecutor(8) as x:
-        for f in [x.submit(electron), *(x.submit(root, r) for r in ROOTS), x.submit(tools), x.submit(platform)]:
+        for f in [x.submit(electron), x.submit(installer), *(x.submit(root, r) for r in ROOTS), x.submit(tools), x.submit(platform)]:
             try:
                 part, name, now, all = f.result()
                 out.append((part, name, now, newest(now, [v for v in all if v not in skip.get(name, {})])))
@@ -325,7 +328,7 @@ def keep(new, change, files, test, old=None):
 def undo():
     """An earlier run was stopped in the middle: put back what it hadn't finished testing."""
     if TRYING.exists():
-        for f in (LIBS, BUILD):
+        for f in (LIBS, BUILD, INSTALLER / 'package.json', INSTALLER / 'package-lock.json'):
             if (TRYING / f.name).exists():
                 shutil.copy2(TRYING / f.name, f)
         shutil.rmtree(TRYING)
@@ -356,6 +359,11 @@ def electron(new, work):
             print(f'Electron {then} passed, but the study pane is open. Close it, then run: python {GET.as_posix()} {work} {then} --swap')
     else:
         shutil.rmtree(trial, ignore_errors=True)
+
+
+def installer(new, work):
+    if keep(new, lambda: run(sys.executable, PACKAGE, 'lock', new[0][3], log=work / 'installer.txt'), [INSTALLER / 'package.json', INSTALLER / 'package-lock.json'], lambda: run(sys.executable, PACKAGE, 'test', log=work / 'installer.txt')):
+        print('It makes an installer, and tries it, on GitHub: tools/github.py check.')
 
 
 def libraries(new, work):
@@ -390,7 +398,7 @@ def apply(work):
     work.mkdir(parents=True, exist_ok=True)
     undo()
     was, new = tested.pane(), report()
-    for part, f in (('electron', electron), ('libraries', libraries), ('tools', tools)):
+    for part, f in (('electron', electron), ('installer', installer), ('libraries', libraries), ('tools', tools)):
         some = [x for x in new if x[0] == part]
         if some:
             f(some, work)

@@ -241,6 +241,24 @@ public final class Devices {
         no(!d.sync(b).isEmpty() || !ink(on.files().get(p)).equals(Set.of("a")) || on.waiting() > 0 || !on.asks().isEmpty(), "closed again: your choice is done, without being asked again");
     }
 
+    /** You're asked about a wksht that was taken away, and it's built again, so you choose both. Taken away once more before the next sync, what you wrote still goes to OneDrive. */
+    static void gone() throws Exception {
+        Devices d = new Devices(0);
+        String p = W + "1/a.wksht.pdf", a = NAMES[0];
+        d.cloud.put(W + "2/a.wksht.pdf", "%PDF version 1"); // with nothing there at all, a sync changes nothing
+        d.cloud.put(p, "%PDF version 1");
+        d.calm = true;
+        d.start(a);
+        d.sync(a);
+        Device on = d.on.get(a);
+        on.write(p, "\n/Stamp a");
+        d.cloud.remove(p);
+        d.sync(a);
+        no(on.asks().size() != 1, "it's asked about what's gone there");
+        no(!on.answer(p, "both", on.asks().get(p)), "your choice should count");
+        no(!d.sync(a).isEmpty() || !ink(d.cloud.text(p)).equals(Set.of("a")) || on.waiting() > 0 || !on.asks().isEmpty(), "both, with none there: yours goes up, and isn't only kept");
+    }
+
     // ---- the rules by themselves: every way the three versions of a file can be the same or not
 
     static void rules() throws Exception {
@@ -280,7 +298,7 @@ public final class Devices {
     public static void main(String[] a) throws Exception {
         Thread.setDefaultUncaughtExceptionHandler((t, e) -> { if (!(e instanceof Cloud.Ended)) e.printStackTrace(System.out); }); // that one is meant
         app = new URL[] { new File(a[0]).toURI().toURL(), new File(a[1]).toURI().toURL() };
-        try { rules(); choices(); opened(); } catch (Throwable e) { System.out.println("Round of the rules: " + e); System.exit(1); } // the app's own threads would keep it going
+        try { rules(); choices(); opened(); gone(); } catch (Throwable e) { System.out.println("Round of the rules: " + e); System.exit(1); } // the app's own threads would keep it going
         long first = Long.parseLong(a[2]), n = Long.parseLong(a[3]);
         AtomicInteger bad = new AtomicInteger(), wrote = new AtomicInteger();
         java.util.stream.LongStream.range(first, first + n).parallel().forEach(k -> {

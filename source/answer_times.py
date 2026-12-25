@@ -34,6 +34,7 @@ from collections import Counter
 from itertools import accumulate, permutations
 from pathlib import Path
 
+import where  # noqa: E402
 from where import DEV, HOME as ROOT  # noqa: E402
 
 STEP = 5        # seconds
@@ -196,7 +197,7 @@ def timed(pages, spoken, hide=lambda w: False):
 
 def wkshts():
     """(PDF, the folder of its draft and hash, the transcript's word times) for every vid wksht."""
-    for repo in sorted(p.parent.parent for p in ROOT.glob('*/.claude/course.json')):
+    for repo in where.courses(ROOT):
         for draft in sorted(repo.glob('agent/l[ea][cb]/*/wkshts/extracurricular.*/*.wksht.md')):
             data, unit = draft.parent, draft.parents[2]     # agent/lec/ch.18
             pdf = repo / 'product' / 'wkshts' / unit.parent.name / unit.name / f'{draft.stem}.pdf'
@@ -319,7 +320,7 @@ def book_score(pages, book):
 
 def book_wkshts():
     """(PDF, the folder of its draft and hash, its book's folder, its chapter) for every txtbk and lab manual wksht."""
-    for repo in sorted(p.parent.parent for p in ROOT.glob('*/.claude/course.json')):
+    for repo in where.courses(ROOT):
         for draft in sorted(repo.glob('agent/l[ea][cb]/*/wkshts/*/*.wksht.md')):
             data, unit = draft.parent, draft.parents[2]
             pdf, book = repo / 'product' / 'wkshts' / unit.parent.name / unit.name / f'{draft.stem}.pdf', repo / 'source' / 'reading' / data.name

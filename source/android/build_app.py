@@ -1,4 +1,4 @@
-"""Build the study pane's Android app, to try it. It never puts it where the tablet gets it: tools/put.py does, and only the one that passed every test.
+"""Build the study pane's Android app, to try it. What tablets get is the package on GitHub, made after every test has passed (tools/package.py).
 
     python build_app.py            build and sign it, in build/ of the folder for what is tried (AWAY in where.py)
     python build_app.py --out DIR  build it somewhere else
@@ -6,18 +6,17 @@
     python build_app.py --unsigned    without signing it: unsigned.apk
     python build_app.py --sign FILE   sign that one: study.pane.apk
     python build_app.py --parts FILE  what a built app has in it, for comparing two (see parts)
-    python build_app.py --check    say whether the app in use matches this code; builds nothing (with --out DIR, the one there)
 
 Needs the Android SDK in C:/Android (platforms/android-37.2, build-tools/37.0.0) and a JDK 17 or newer on the path. No Gradle:
 it runs aapt2, javac, R8, zipalign, and apksigner itself. The wksht screen uses
 Google's PDF library: libs.txt names every part of it, with its fingerprint. The app's page is the pane's own page/main.html, its scripts,
 and style.css, with page/tablet.js in place of preload.js, so a change to the pane's main screen shows in the app at its next build. Each
-build carries a fingerprint of everything it was made from, which --check compares with the code as it is now.
+build carries a fingerprint of everything it was made from, which check compares with the code as it is now.
 
 The app is signed with the key in signing/, made the first time. Android only installs an update signed with the same key, so if
 that folder is lost, the app has to be removed from the tablet and installed again. It stays out of git, and off the tablet.
 """
-import argparse, concurrent.futures, hashlib, io, os, re, secrets, shutil, subprocess, sys, tempfile, time, urllib.request, zipfile
+import argparse, concurrent.futures, hashlib, os, re, secrets, shutil, subprocess, sys, tempfile, time, urllib.request, zipfile
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -28,7 +27,6 @@ SDK = Path(os.environ.get('ANDROID_HOME', 'C:/Android'))
 TOOLS, PLATFORM = SDK / 'build-tools/37.0.0', SDK / 'platforms/android-37.2/android.jar'
 KEYS = Path(os.environ.get('PANE_KEYS') or LIVE / 'source/android/signing')  # the one key, also for a copy for working on the code. On GitHub's computers the tests make one of their own, and only the last step has this one
 SIGNER = '17a73818e58abf29c271c6dac5ce4599cea76c040d4c5b36a9bb5b537eddfe9b'  # which key that is: the fingerprint Android goes by, and no secret
-IN_USE = LIVE / 'cloud.sync/tablet'  # where OneDrive brings it to the tablet from
 LIBS = SDK / 'pane.libs'  # not in the repo or OneDrive: got again from libs.txt when it's missing
 ABIS = ('arm64-v8a', 'x86_64')  # the tablet, and the emulator the app is tested on
 _page = PANE / 'source/page'
@@ -74,8 +72,15 @@ def lib(line):
     if not f.exists():
         LIBS.mkdir(parents=True, exist_ok=True)
         host = 'https://dl.google.com/android/maven2' if g.startswith(('androidx', 'com.google.android')) else 'https://repo1.maven.org/maven2'
-        with urllib.request.urlopen(f"{host}/{g.replace('.', '/')}/{n}/{v}/{n}-{v}.{ext}", timeout=120) as r:
-            b = r.read()
+        for wait in (5, 15, 45, 0):  # Google can say for a moment that it's asked too much
+            try:
+                with urllib.request.urlopen(f"{host}/{g.replace('.', '/')}/{n}/{v}/{n}-{v}.{ext}", timeout=120) as r:
+                    b = r.read()
+                break
+            except OSError:
+                if not wait:
+                    raise
+                time.sleep(wait)
         if hashlib.sha256(b).hexdigest() == sha:
             tmp = f.with_suffix('.tmp')
             tmp.write_bytes(b)
@@ -85,11 +90,16 @@ def lib(line):
     return f
 
 
-def unpack(t):
-    """The library's code, screens' parts, rules, and native code, ready for the build."""
+def libs():
+    """Every part of it, got if it isn't here yet."""
     lines = [x for x in (HERE / 'libs.txt').read_text(encoding='utf-8').splitlines() if x and not x.startswith('#')]
     with concurrent.futures.ThreadPoolExecutor(8) as x:
-        files = list(x.map(lib, lines))
+        return list(x.map(lib, lines))
+
+
+def unpack(t):
+    """The library's code, screens' parts, rules, and native code, ready for the build."""
+    files = libs()
     jars, res, packages, rules, native = [], [], [], [], {}
     for i, f in enumerate(files):
         with zipfile.ZipFile(f) as z:
@@ -236,24 +246,20 @@ def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument('--out', type=Path)
     p.add_argument('--version', type=int, default=int(time.time() // 60))  # minutes, so each build is newer than the last
-    p.add_argument('--check', action='store_true')
     p.add_argument('--parts', type=Path)
     p.add_argument('--unsigned', action='store_true')
     p.add_argument('--sign', type=Path)
+    p.add_argument('--libs', action='store_true')  # only get Google's library
     a = p.parse_args()
+    if a.libs:
+        return print(len(libs()), 'parts of the library are here')
     if a.parts:
         print('\n'.join(f'{h} {n}' for n, h in sorted(parts(a.parts).items())) + f'\nall of it: {contents(a.parts)}')
         return
-    if a.check:
-        wrong = check((a.out or IN_USE) / 'study.pane.apk')
-        print(f'The Android app {wrong}: run tests/tablet.py, then tools/put.py' if wrong else 'The Android app matches its code')
-        sys.exit(1 if wrong else 0)
     a.out = (a.out or AWAY / 'build').resolve()
     if a.sign:
         a.out.mkdir(parents=True, exist_ok=True)
         return sign(a.sign, a.out / 'study.pane.apk')
-    if a.out.parts[-2:] == IN_USE.parts[-2:]:
-        sys.exit('Only a tested app goes there: run tests/tablet.py, then tools/put.py')
     for f in (TOOLS, PLATFORM):
         if not f.exists():
             sys.exit(f'{f} is missing: install the Android SDK packages named at the top of this file')
