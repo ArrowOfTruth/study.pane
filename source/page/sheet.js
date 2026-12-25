@@ -1,0 +1,175 @@
+// A wksht's answers, on the page for the part of the vid you're on, or the slide that was on screen then. The answers
+// window and the vid window both use it: new Sheet(where to put it, the vid's key, how to move the vid), then .time(seconds)
+// whenever the vid moves. A book's wksht works the same, by the wksht's own key, with the book's pages for the seconds.
+'use strict';
+
+/** The tag for what you found yourself, or what was made from it: who it's from. */
+function tag(who) {
+  const e = document.createElement('span');
+  e.className = 'tag';
+  e.textContent = `Extracurricular: ${who}`;
+  return e;
+}
+
+/** Make a button turn full screen on and off. The page is marked .full meanwhile, which hides its bars. */
+function fullButton(b, turn = () => pane.fullscreen()) {
+  b.onclick = turn;
+  pane.onFull(on => { document.documentElement.classList.toggle('full', on); b.textContent = on ? 'Leave full screen' : 'Full screen'; });
+}
+
+// A clicked button lets go of the keyboard, so Space plays and pauses the vid instead of pressing it again.
+addEventListener('click', e => { if (e.detail) e.target.closest('button, input')?.blur(); });
+
+const place = s => { const m = Math.floor(s / 60), h = Math.floor(m / 60), two = n => String(n).padStart(2, '0'); // 3725 -> 1:02:05
+  return h ? `${h}:${two(m % 60)}:${two(Math.floor(s % 60))}` : `${m}:${two(Math.floor(s % 60))}`; };
+const slideOf = label => label.split(':')[0]; // "Slide 12: Thyroid Gland" -> "Slide 12"
+
+class Sheet {
+  constructor(root, key, jump) {
+    root.classList.add('view', 'sheet');
+    root.innerHTML = '<div class="bars"><div class="top"><span class="seg" role="group" aria-label="What to show" hidden>'
+      + '<button class="btn" data-mode="answers">Answers</button><button class="btn" data-mode="slides">Slides</button></span>'
+      + '<h1></h1><span class="chips num"></span><button class="btn follow"></button></div>'
+      + '<div class="strip num" role="group" aria-label="Jump to a slide" hidden></div><p class="note small" hidden></p></div>'
+      + '<div class="stage"><iframe title="The wksht\'s answers"></iframe><iframe class="off" title="The slides from the vid"></iframe>'
+      + '<button class="hit" title="Go to the start of this slide in the vid" aria-label="Go to the start of this slide in the vid" hidden></button><p class="none" hidden></p></div>';
+    const $ = s => root.querySelector(s), [a, b] = root.querySelectorAll('iframe');
+    const paper = frame => ({ frame, src: null, pages: [], page: 0, load: 0, going: false });
+    Object.assign(this, { root, h1: $('h1'), chips: $('.chips'), button: $('.follow'), note: $('.note'), seg: $('.seg'), strip: $('.strip'),
+      hit: $('.hit'), none: $('.none'), jump, now: 0, following: true, due: null, at: null, info: null, mode: 'answers',
+      what: 'vid', papers: { answers: paper(a), slides: paper(b) } });
+    this.button.onclick = () => { this.following = !this.following; this.label(); if (this.following) { this.due = null; this.time(this.now); } };
+    for (const x of this.seg.children) x.onclick = () => this.turn(x.dataset.mode);
+    this.hit.onclick = () => this.at && this.jump(this.at.at[0]);
+    this.label();
+    this.start(key);
+  }
+
+  async start(key) {
+    const info = this.info = await pane.answers(key);
+    if (info && info.by) this.h1.after(tag(info.by));
+    this.clear(!!info && info.clear);
+    if (!info) { this.button.hidden = true; this.h1.textContent = 'This wksht has no answers yet.'; return; }
+    this.what = info.of;
+    this.label();
+    Object.assign(this.papers.answers, { src: info.src, pages: info.pages });
+    Object.assign(this.papers.slides, { src: info.slidesSrc, pages: info.slides });
+    this.seg.hidden = !info.slidesSrc;
+    this.now = this.now || info.at;
+    const slides = info.slides, twice = s => slides.filter(x => slideOf(x.label) === slideOf(s.label));
+    this.strip.replaceChildren(...slides.map(s => { // one that was written on twice has two pages: 04a and 04b
+      const b = document.createElement('button'), same = twice(s);
+      b.textContent = slideOf(s.label).replace(/^\D+/, '') + (same.length > 1 ? 'abcdefgh'[same.indexOf(s)] : '');
+      b.title = `${s.label}\nGo to ${place(s.at[0])} in the vid`;
+      b.onclick = () => { if (!this.following) this.slide(s); this.jump(s.at[0]); };
+      return b;
+    }));
+    this.turn('answers');
+  }
+
+  label() {
+    this.button.textContent = `${this.following ? 'Unfollow' : 'Follow'} the ${this.what}`;
+    this.button.title = this.what === 'book' ? this.following ? "Stop turning these pages when you turn the book's" : "Go back to the part of the book you're on, and turn these pages when you turn the book's"
+      : this.following ? 'Stop turning the pages as the vid plays' : "Go back to the part of the vid you're on, and turn the pages as it plays";
+    this.button.classList.toggle('main', !this.following);
+  }
+
+  /** Show the answers or the slides: the part of the vid you're on, or, if it isn't following, the slide you were looking at. */
+  turn(mode) {
+    if (!this.info || mode === 'slides' && !this.info.slidesSrc) return;
+    const from = this.at, p = this.papers[mode];
+    this.mode = mode;
+    this.due = this.at = null;
+    for (const b of this.seg.children) b.setAttribute('aria-pressed', b.dataset.mode === mode);
+    for (const [m, x] of Object.entries(this.papers)) x.frame.classList.toggle('off', m !== mode);
+    this.strip.hidden = mode !== 'slides' || !p.pages.length;
+    this.hit.hidden = this.none.hidden = true;
+    this.chips.replaceChildren();
+    this.button.hidden = !p.pages.length;
+    if (!p.pages.length) { // no times
+      const what = mode === 'slides' ? 'slides' : 'answers';
+      this.h1.textContent = this.info.title;
+      this.say(this.info.old ? `This wksht was made again since its times were, so its ${what} can't follow the ${this.what}. Ask Claude to update the answer times.`
+        : `This wksht's ${what} have no times yet, so they can't follow the ${this.what}. Ask Claude to make them.`);
+      p.page = p.page || 1;
+    } else {
+      this.say('');
+      if (this.following || !from) this.place(this.now);
+      else if (mode === 'slides') this.slide(p.pages.find(x => x.label === from.label) || p.pages.find(x => slideOf(x.label) === slideOf(from.label)), from.label);
+      else this.show(p.pages.find(x => x.label === from.label) || p.pages.find(x => slideOf(x.label) === slideOf(from.label)) || p.pages[0]);
+    }
+    if (!p.load && p.page) this.load(p);
+  }
+  flip() { this.turn(this.mode === 'slides' ? 'answers' : 'slides'); }
+
+  /** Unblurred until this turns it off, or blurred unless the mouse is over them. */
+  clear(on) { this.root.classList.toggle('clear', !!on); this.oncleared?.(!!on); }
+
+  /** The vid is at `t`. The page turns only when the vid gets to another one, so a page you picked stays until then. */
+  time(t) {
+    this.now = t;
+    if (this.info && this.papers[this.mode].pages.length && this.following) this.place(t);
+  }
+
+  place(t) {
+    const { answers, slides } = this.papers, on = p => p.at && t >= p.at[0] && t < p.at[1];
+    if (this.mode === 'slides') {
+      const here = slides.pages.find(on), label = here ? here.label : (answers.pages.find(on) || {}).label || '';
+      if (this.due !== (here || label)) { this.due = here || label; this.slide(here, label); }
+      return;
+    }
+    const { here, due } = rules.pageAt(answers.pages, t);
+    this.say(here ? '' : `The wksht has nothing for this part of the ${this.what}.`);
+    if (!here && this.what === 'book' && this.due) return; // it stays where it was, like the tablet
+    if (due !== this.due) { this.due = due; this.show(due); }
+  }
+
+  /** Show an answer page, with a number for each of its slide's pages. */
+  show(p) {
+    this.at = p;
+    this.h1.textContent = this.h1.title = p.label;
+    const all = this.info.pages.filter(x => x.label === p.label && x.page - x.n === p.page - p.n);
+    this.chips.replaceChildren(...(all.length > 1 ? all : []).map(x => {
+      const b = document.createElement('button');
+      b.className = 'btn';
+      b.textContent = x.n;
+      b.title = `Answers ${x.n} of ${all.length}${x.after ? ', for after this slide' : ''}`;
+      b.setAttribute('aria-pressed', x === p);
+      b.onclick = () => this.show(x);
+      return b;
+    }));
+    this.go(this.papers.answers, p.page);
+  }
+
+  /** Show a slide, or say there's nothing to show: only a slide the speaker wrote or drew on has a page. */
+  slide(s, label = '') {
+    const p = this.papers.slides, next = s ? null : p.pages.find(x => x.at[0] > this.now);
+    this.at = s || (label ? { label, at: [this.now] } : null);
+    this.h1.textContent = this.h1.title = s ? s.label : label || 'No slide here';
+    p.pages.forEach((x, n) => this.strip.children[n].setAttribute('aria-pressed', x === s));
+    p.frame.classList.toggle('off', !s);
+    this.hit.hidden = !s;
+    this.none.hidden = !!s;
+    this.none.textContent = s ? '' : `Nothing to show for this ${label ? 'slide' : 'part of the vid'}. Only slides with writing or drawings worth keeping have a page.${next ? ` The next one is ${slideOf(next.label)}, at ${place(next.at[0])}.` : ''}`;
+    if (s) this.go(p, s.page);
+  }
+
+  say(text) { if (this.note.textContent !== text) this.note.textContent = text; this.note.hidden = !text; }
+  load(p) { p.load = Math.max(Date.now(), p.load + 1); p.frame.src = `${p.src}?${p.load}#page=${p.page}&view=Fit&toolbar=0&navpanes=0`; }
+
+  /** Bring a PDF to a page. It can take a while to load, and the page can change meanwhile. If it broke, load it again. */
+  async go(p, page) {
+    if (p.page === page && p.load) return;
+    p.page = page;
+    if (!p.load) this.load(p);
+    if (p.going) return;
+    p.going = true;
+    for (let tries = 0, shown = 0; shown !== p.page;) {
+      const want = p.page;
+      if (await pane.page(want, p.load).catch(() => false)) { shown = want; tries = 0; continue; }
+      if (++tries % 50 === 0) this.load(p);
+      await new Promise(r => setTimeout(r, 200));
+    }
+    p.going = false;
+  }
+}

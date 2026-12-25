@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Chapter 18: The Parts of a Kite</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root { color-scheme: light;
+  --bg: #e3dfd4; /* behind everything */
+  --side: #d9d4c6; /* set into it: a picture's or a list's ground */
+  --card: #fbf9f3; /* what lies on it: panels, bars, buttons, boxes */
+  --pill: #ffffff; /* a button, and glass, both see-through */
+  --line: #c9c4b5; /* edges */
+  --text: #23241f;
+  --soft: #50514a; /* text that matters less */
+  --accent: #27323d; /* the main button, what is picked, and where the keyboard is */
+  --accent-soft: #d3d6d2; /* behind what is picked */
+  --vid: #993f06; /* vids, and extracurricular */
+  --vid-soft: #f8dfcd;
+  --done: #1b6234; /* completed */
+  --done-soft: #cfe5cf;
+  --warn-bg: #fbe6a8; /* something needs you */
+  --warn: #5c4100;
+  --now: #faff5c; /* what to read next, with --ink on it, as the next one has */
+  --film: #ff9a57; /* the vid to go on with */
+  --ink: #23241f; /* on those two */
+  --dot: #27323d; /* the button on them, */
+  --dot-text: #ffffff; /* and its word */
+  --lit: #23241f; /* on the map: what leads to the part you're on */
+  --mark: #faff5c; /* in your notes: the highlight, */
+  --ink-red: #a5231c; /* and the three other inks */
+  --ink-blue: #1b4f9c;
+  --ink-green: #1b6234;
+  --shine: #ffffff; /* a panel's bright edge */
+  --shade: #4a3c22; /* its shadow */
+  --glow1: #cdd488; /* the soft light behind the main screen */
+  --glow2: #f3b48e;
+  --glow3: #ecd37c;
+  --glow4: #bfdfe4;
+  --round: 14px; /* the corners of boxes */
+  --big: 26px; /* and of panels */
+  /* a panel of glass, made of the colors above: the light behind it shows through */
+  --glass: color-mix(in srgb, var(--pill) 38%, transparent);
+  --rim: color-mix(in srgb, var(--shine) 45%, transparent);
+  --hair: color-mix(in srgb, var(--soft) 22%, transparent); /* a line inside one */
+  --frost: blur(24px) saturate(1.4);
+  --lift: inset 0 1px 0 color-mix(in srgb, var(--shine) 60%, transparent), 0 14px 32px color-mix(in srgb, var(--shade) 15%, transparent);
+  --tint: color-mix(in srgb, var(--pill) 62%, transparent); /* a button */
+}
+*,*::before,*::after{box-sizing:border-box;animation:none!important;transition:none!important;scroll-behavior:auto!important}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.5 "Segoe UI Variable Text","Segoe UI",system-ui,sans-serif}
+main{max-width:900px;margin:0 auto;padding:20px 24px 60px}
+h1{font-size:34px;font-weight:300;letter-spacing:-.02em;line-height:1.15;margin:0 0 10px}h2,h3,h4{font-weight:600}
+section{background:var(--card);border:1px solid var(--line);border-radius:var(--big);padding:6px 22px 16px;margin:16px 0}
+h2{font-size:20px;color:var(--accent);margin:12px 0 4px}h3{font-size:17px;margin:16px 0 4px}h4{font-size:15px;margin:12px 0 2px}
+p,ul{margin:6px 0}ul{padding-left:22px}li{margin:3px 0}
+nav{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0}
+button,summary{font:inherit;color:var(--text);background:var(--card);border:1px solid var(--line);border-radius:18px;padding:5px 14px;min-height:36px;cursor:pointer;text-align:left}
+button:hover,summary:hover{border-color:var(--accent)}
+button:focus-visible,summary:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.wide{overflow-x:auto;margin:10px 0}table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{border:1px solid var(--line);padding:5px 9px;text-align:left;vertical-align:top}th{background:var(--accent-soft)}
+.box{border:1px solid var(--c);border-left-width:6px;border-radius:var(--round);background:var(--b);padding:8px 12px;margin:10px 0}
+figure{margin:12px 0;text-align:center}img{max-width:100%;max-height:80vh}figcaption{color:var(--soft);font-size:14px}
+.q{margin:14px 0 4px;padding-left:30px;text-indent:-30px}.q b{display:inline-block;width:30px;text-indent:0}.choice{margin:2px 0 2px 30px}
+details{margin:6px 0 0 30px}summary{display:inline-block;list-style:none}summary::-webkit-details-marker{display:none}
+details p{border-left:3px solid var(--done);padding-left:10px}
+</style></head><body><main>
+<h1>Chapter 18: The Parts of a Kite</h1>
+<p>Made up for the tests.</p>
+<nav><button data-to="t0">01 Flyers and Kites</button><button data-to="t1">02 Paper and Its Weight</button><button data-to="t2">03 How Wind Pushes on Paper</button><button data-to="t3">04 Setting the Angle</button><button data-to="t4">05 The Bridle and Its Loops</button><button data-to="t5">06 From Loop to Frame</button><button data-to="t6">07 The Long Tail and Drag</button><button data-to="t7">08 Keeping Level</button><button data-to="t8">09 The Reel and the Line</button><button data-to="t9">10 Load and Lift</button><button data-to="t10">11 Spars Under Strain</button><button data-to="t11">12 Bells, Bows, and Other Signals</button><button data-to="t12">13 Trimming the Whole Kite</button></nav>
+<section id="t0"><h2>01 Flyers and Kites</h2>
+<h3>Structure</h3>
+<ul><li><strong>What is the flyer for?</strong> The flyer and the wind keep a kite in the air together. (p. 638)
+</li><li><strong>When do you check the flyer?</strong> Before anything else, and once more at the end. (p. 639)
+</li><li><strong>What goes wrong without the flyer?</strong> Everything next to it comes loose. (p. 640)
+</li></ul>
+<h3>Function</h3>
+<div class="wide"><table><thead><tr><th>Part</th><th>Page</th></tr></thead><tbody><tr><td>18-1</td><td>p. 638</td></tr><tr><td>18-1</td><td>p. 639</td></tr></tbody></table></div>
+<div class="box" style="--c:var(--accent);--b:var(--accent-soft)"><strong>Mnemonic:</strong> first and last, and never in between (p. 638)</div>
+<h3>Practice</h3>
+<p class="q"><b>1.</b>What is the flyer for?</p>
+<details><summary>Answer</summary><p>The flyer and the wind keep a kite in the air together. (p. 638)</p></details>
+<p class="q"><b>2.</b>When do you check the flyer?</p>
+<details><summary>Answer</summary><p>Before anything else, and once more at the end. (p. 639)</p></details>
+</section><section id="t1"><h2>02 Paper and Its Weight</h2>
+<h3>Structure</h3>
+<ul><li><strong>What is the paper skin for?</strong> The paper skin catches the wind and passes its push on to the frame. (p. 641)
+</li><li><strong>When do you check the paper skin?</strong> Before anything else, and once more at the end. (p. 642)
+</li><li><strong>What goes wrong without the paper skin?</strong> Everything next to it comes loose. (p. 643)
+</li></ul>
+<h3>Function</h3>
+<div class="wide"><table><thead><tr><th>Part</th><th>Page</th></tr></thead><tbody><tr><td>18-2</td><td>p. 641</td></tr><tr><td>18-2</td><td>p. 642</td></tr></tbody></table></div>
+<div class="box" style="--c:var(--accent);--b:var(--accent-soft)"><strong>Mnemonic:</strong> first and last, and never in between (p. 641)</div>
+<h3>Practice</h3>
+<p class="q"><b>3.</b>What is the paper skin for?</p>
+<details><summary>Answer</summary><p>The paper skin catches the wind and passes its push on to the frame. (p. 641)</p></details>
+<p class="q"><b>4.</b>When do you check the paper skin?</p>
+<details><summary>Answer</summary><p>Before anything else, and once more at the end. (p. 642)</p></details>
+</section><section id="t2"><h2>03 How Wind Pushes on Paper</h2>
+<h3>Structure</h3>
+<ul><li><strong>What is the paper skin for?</strong> The paper skin catches the wind and passes its push on to the frame. (p. 641)
+</li><li><strong>When do you check the paper skin?</strong> Before anything else, and once more at the end. (p. 642)
+</li><li><strong>What goes wrong without the paper skin?</strong> Everything next to it comes loose. (p. 643)
+</li></ul>
+<h3>Function</h3>
+<div class="wide"><table><thead><tr><th>Part</th><th>Page</th></tr></thead><tbody><tr><td>18-2</td><td>p. 641</td></tr><tr><td>18-2</td><td>p. 642</td></tr></tbody></table></div>
+<div class="box" style="--c:var(--accent);--b:var(--accent-soft)"><strong>Mnemonic:</strong> first and last, and never in between (p. 641)</div>
+<h3>Practice</h3>
+<p class="q"><b>5.</b>What is the paper skin for?</p>
+<details><summary>Answer</summary><p>The paper skin catches the wind and passes its push on to the frame. (p. 641)</p></details>
+<p class="q"><b>6.</b>When do you check the paper skin?</p>
+<details><summary>Answer</summary><p>Before anything else, and once more at the end. (p. 642)</p></details>
+</section><section id="t3"><h2>04 Setting the Angle</h2>
+<h3>Structure</h3>
+<ul><li><strong>What is the paper skin for?</strong> The paper skin catches the wind and passes its push on to the frame. (p. 641)
+</li><li><strong>When do you check the paper skin?</strong> Before anything else, and once more at the end. (p. 642)
+</li><li><strong>What goes wrong without the paper skin?</strong> Everything next to it comes loose. (p. 643)
+</li></ul>
+<h3>Function</h3>
+<div class="wide"><table><thead><tr><th>Part</th><th>Page</th></tr></thead><tbody><tr><td>18-2</td><td>p. 641</td></tr><tr><td>18-2</td><td>p. 642</td></tr></tbody></table></div>
+<div class="box" style="--c:var(--accent);--b:var(--accent-soft)"><strong>Mnemonic:</strong> first and last, and never in between (p. 641)</div>
+<h3>Practice</h3>
+<p class="q"><b>7.</b>What is the paper skin for?</p>
+<details><summary>Answer</summary><p>The paper skin catches the wind and passes its push on to the frame. (p. 641)</p></details>
+<p class="q"><b>8.</b>When do you check the paper skin?</p>
+<details><summary>Answer</summary><p>Before anything else, and once more at the end. (p. 642)</p></details>
+</section><section id="t4"><h2>05 The Bridle and Its Loops</h2>
+<h3>Structure</h3>
+<ul><li><strong>What is the bridle for?</strong> The front loop of the bridle sets the angle of a kite, while the back loop holds it. (p. 647)
+</li><li><strong>When do you check the bridle?</strong> Before anything else, and once more at the end. (p. 648)
+</li><li><strong>What goes wrong without the bridle?</strong> Everything next to it comes loose. (p. 649)
+</li></ul>
+<h3>Function</h3>
+<div class="wide"><table><thead><tr><th>Part</th><th>Page</th></tr></thead><tbody><tr><td>18-3</td><td>p. 647</td></tr><tr><td>18-3</td><td>p. 648</td></tr></tbody></table></div>
+<div class="box" style="--c:var(--accent);--b:var(--accent-soft)"><strong>Mnemonic:</strong> first and last, and never in between (p. 647)</div>
+<h3>Practice</h3>
+<p class="q"><b>9.</b>What is the bridle for?</p>
+<details><summary>Answer</summary><p>The front loop of the bridle sets the angle of a kite, while the back loop holds it. (p. 647)</p></details>
+<p class="q"><b>10.</b>When do you check the bridle?</p>
+<details><summary>Answer</summary><p>Before anything else, and once more at the end. (p. 648)</p></details>
+</section><section id="t5"><h2>06 From Loop to Frame</h2>
+<h3>Structure</h3>
+<ul><li><strong>What is the bridle for?</strong> The front loop of the bridle sets the angle of a kite, while the back loop holds it. (p. 647)
+</li><li><strong>When do you check the bridle?</strong> Before anything else, and once more at the end. (p. 648)
+</li><li><strong>What goes wrong without the bridle?</strong> Everything next to it comes loose. (p. 649)
+</li></ul>
+<h3>Function</h3>
+<div class="wide"><table><thead><tr><th>Part</th><th>Page</th></tr></thead><tbody><tr><td>18-3</td><td>p. 647</td></tr><tr><td>18-3</td><td>p. 648</td></tr></tbody></table></div>
+<div class="box" style="--c:var(--accent);--b:var(--accent-soft)"><strong>Mnemonic:</strong> first and last, and never in between (p. 647)</div>
+<h3>Practice</h3>
+<p class="q"><b>11.</b>What is the bridle for?</p>
+<details><summary>Answer</summary><p>The front loop of the bridle sets the angle of a kite, while the back loop holds it. (p. 647)</p></details>
+<p class="q"><b>12.</b>When do you check the bridle?</p>
+<details><summary>Answer</summary><p>Before anything else, and once more at the end. (p. 648)</p></details>
+</section><section id="t6"><h2>07 The Long Tail and Drag</h2>
+<h3>Structure</h3>
+<ul><li><strong>What is the long tail for?</strong> The long tail makes the drag that keeps a kite pointed into the wind. (p. 655)
+</li><li><strong>When do you check the long tail?</strong> Before anything else, and once more at the end. (p. 656)
+</li><li><strong>What goes wrong without the long tail?</strong> Everything next to it comes loose. (p. 657)
+</li></ul>
+<h3>Function</h3>
+<div class="wide"><table><thead><tr><th>Part</th><th>Page</th></tr></thead><tbody><tr><td>18-4</td><td>p. 655</td></tr><tr><td>18-4</td><td>p. 656</td></tr></tbody></table></div>
+<div class="box" style="--c:var(--accent);--b:var(--accent-soft)"><strong>Mnemonic:</strong> first and last, and never in between (p. 655)</div>
+<h3>Practice</h3>
+<p class="q"><b>13.</b>What is the long tail for?</p>
+<details><summary>Answer</summary><p>The long tail makes the drag that keeps a kite pointed into the wind. (p. 655)</p></details>
+<p class="q"><b>14.</b>When do you check the long tail?</p>
+<details><summary>Answer</summary><p>Before anything else, and once more at the end. (p. 656)</p></details>
+</section><section id="t7"><h2>08 Keeping Level</h2>
+<h3>Structure</h3>
+<ul><li><strong>What is the long tail for?</strong> The long tail makes the drag that keeps a kite pointed into the wind. (p. 655)
+</li><li><strong>When do you check the long tail?</strong> Before anything else, and once more at the end. (p. 656)
+</li><li><strong>What goes wrong without the long tail?</strong> Everything next to it comes loose. (p. 657)
+</li></ul>
+<h3>Function</h3>
+<div class="wide"><table><thead><tr><th>Part</th><th>Page</th></tr></thead><tbody><tr><td>18-4</td><td>p. 655</td></tr><tr><td>18-4</td><td>p. 656</td></tr></tbody></table></div>
+<div class="box" style="--c:var(--accent);--b:var(--accent-soft)"><strong>Mnemonic:</strong> first and last, and never in between (p. 655)</div>
+<h3>Practice</h3>
+<p class="q"><b>15.</b>What is the long tail for?</p>
+<details><summary>Answer</summary><p>The long tail makes the drag that keeps a kite pointed into the wind. (p. 655)</p></details>
+<p class="q"><b>16.</b>When do you check the long tail?</p>
+<details><summary>Answer</summary><p>Before anything else, and once more at the end. (p. 656)</p></details>
+</section><section id="t8"><h2>09 The Reel and the Line</h2>
+<h3>Structure</h3>
+<ul><li><strong>What is the reel for?</strong> The reel is both a brake and a store that lets the line out slowly. (p. 666)
+</li><li><strong>When do you check the reel?</strong> Before anything else, and once more at the end. (p. 667)
+</li><li><strong>What goes wrong without the reel?</strong> Everything next to it comes loose. (p. 668)
+</li></ul>
+<h3>Function</h3>
+<div class="wide"><table><thead><tr><th>Part</th><th>Page</th></tr></thead><tbody><tr><td>18-8</td><td>p. 666</td></tr><tr><td>18-8</td><td>p. 667</td></tr></tbody></table></div>
+<div class="box" style="--c:var(--accent);--b:var(--accent-soft)"><strong>Mnemonic:</strong> first and last, and never in between (p. 666)</div>
+<h3>Practice</h3>
+<p class="q"><b>17.</b>What is the reel for?</p>
+<details><summary>Answer</summary><p>The reel is both a brake and a store that lets the line out slowly. (p. 666)</p></details>
+<p class="q"><b>18.</b>When do you check the reel?</p>
+<details><summary>Answer</summary><p>Before anything else, and once more at the end. (p. 667)</p></details>
+</section><section id="t9"><h2>10 Load and Lift</h2>
+<h3>Structure</h3>
+<ul><li><strong>What is the spars for?</strong> The paired spars carry the load and bend when the wind changes. (p. 662)
+</li><li><strong>When do you check the spars?</strong> Before anything else, and once more at the end. (p. 663)
+</li><li><strong>What goes wrong without the spars?</strong> Everything next to it comes loose. (p. 664)
+</li></ul>
+<h3>Function</h3>
+<div class="wide"><table><thead><tr><th>Part</th><th>Page</th></tr></thead><tbody><tr><td>18-6</td><td>p. 662</td></tr><tr><td>18-6</td><td>p. 663</td></tr></tbody></table></div>
+<div class="box" style="--c:var(--accent);--b:var(--accent-soft)"><strong>Mnemonic:</strong> first and last, and never in between (p. 662)</div>
+<h3>Practice</h3>
+<p class="q"><b>19.</b>What is the spars for?</p>
+<details><summary>Answer</summary><p>The paired spars carry the load and bend when the wind changes. (p. 662)</p></details>
+<p class="q"><b>20.</b>When do you check the spars?</p>
+<details><summary>Answer</summary><p>Before anything else, and once more at the end. (p. 663)</p></details>
+</section><section id="t10"><h2>11 Spars Under Strain</h2>
+<h3>Structure</h3>
+<ul><li><strong>What is the spars for?</strong> The paired spars carry the load and bend when the wind changes. (p. 662)
+</li><li><strong>When do you check the spars?</strong> Before anything else, and once more at the end. (p. 663)
+</li><li><strong>What goes wrong without the spars?</strong> Everything next to it comes loose. (p. 664)
+</li></ul>
+<h3>Function</h3>
+<div class="wide"><table><thead><tr><th>Part</th><th>Page</th></tr></thead><tbody><tr><td>18-6</td><td>p. 662</td></tr><tr><td>18-6</td><td>p. 663</td></tr></tbody></table></div>
+<div class="box" style="--c:var(--accent);--b:var(--accent-soft)"><strong>Mnemonic:</strong> first and last, and never in between (p. 662)</div>
+<h3>Practice</h3>
+<p class="q"><b>21.</b>What is the spars for?</p>
+<details><summary>Answer</summary><p>The paired spars carry the load and bend when the wind changes. (p. 662)</p></details>
+<p class="q"><b>22.</b>When do you check the spars?</p>
+<details><summary>Answer</summary><p>Before anything else, and once more at the end. (p. 663)</p></details>
+</section><section id="t11"><h2>12 Bells, Bows, and Other Signals</h2>
+<h3>Structure</h3>
+<ul><li><strong>What is the bell for?</strong> The bell rings when the wind drops. (p. 666)
+</li><li><strong>When do you check the bell?</strong> Before anything else, and once more at the end. (p. 666)
+</li><li><strong>What goes wrong without the bell?</strong> Everything next to it comes loose. (p. 666)
+</li></ul>
+<h3>Function</h3>
+<div class="wide"><table><thead><tr><th>Part</th><th>Page</th></tr></thead><tbody><tr><td>18-7</td><td>p. 666</td></tr><tr><td>18-7</td><td>p. 666</td></tr></tbody></table></div>
+<div class="box" style="--c:var(--accent);--b:var(--accent-soft)"><strong>Mnemonic:</strong> first and last, and never in between (p. 666)</div>
+<h3>Practice</h3>
+<p class="q"><b>23.</b>What is the bell for?</p>
+<details><summary>Answer</summary><p>The bell rings when the wind drops. (p. 666)</p></details>
+<p class="q"><b>24.</b>When do you check the bell?</p>
+<details><summary>Answer</summary><p>Before anything else, and once more at the end. (p. 666)</p></details>
+</section><section id="t12"><h2>13 Trimming the Whole Kite</h2>
+<h3>Structure</h3>
+<ul><li><strong>What is the trim for?</strong> All the parts are trimmed together before a long flight. (p. 675)
+</li><li><strong>When do you check the trim?</strong> Before anything else, and once more at the end. (p. 676)
+</li><li><strong>What goes wrong without the trim?</strong> Everything next to it comes loose. (p. 677)
+</li></ul>
+<h3>Function</h3>
+<div class="wide"><table><thead><tr><th>Part</th><th>Page</th></tr></thead><tbody><tr><td>18-10</td><td>p. 675</td></tr><tr><td>18-10</td><td>p. 676</td></tr></tbody></table></div>
+<div class="box" style="--c:var(--accent);--b:var(--accent-soft)"><strong>Mnemonic:</strong> first and last, and never in between (p. 675)</div>
+<h3>Practice</h3>
+<p class="q"><b>25.</b>What is the trim for?</p>
+<details><summary>Answer</summary><p>All the parts are trimmed together before a long flight. (p. 675)</p></details>
+<p class="q"><b>26.</b>When do you check the trim?</p>
+<details><summary>Answer</summary><p>Before anything else, and once more at the end. (p. 676)</p></details>
+</section>
+</main>
+<script>for (const b of document.querySelectorAll("nav button")) b.onclick = () => document.getElementById(b.dataset.to).scrollIntoView();</script></body></html>

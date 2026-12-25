@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- a list with two things done -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+  <path android:strokeColor="#FFFFFF" android:strokeWidth="5" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M34,40 l4,4 l7,-8 M34,55 l4,4 l7,-8 M54,41 h20 M54,56 h20 M54,71 h20" />
+  <path android:strokeColor="#FFFFFF" android:strokeWidth="4" android:pathData="M35,67 h9 v9 h-9 z" />
+</vector>

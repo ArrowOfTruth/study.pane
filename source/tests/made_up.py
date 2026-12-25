@@ -1,0 +1,438 @@
+"""Six made-up courses for the pane's tests: nothing in them is anyone's course, book, vid, or school (2026.12.25).
+
+    python made_up.py            make them, if they aren't there yet or this file changed: says where they are
+    python made_up.py pages <the shared scripts' folder>   make their maps and study guides again, with the workspace's own builders, after changing what they say here.
+                                 They're kept in made.up/, since the builders aren't part of the pane
+
+Six, because that's the most the user takes at once. What the pane reads is all there, in the forms it reads it (courses.js):
+
+    kite.101    the full one: a book, a lab manual, vids in every format, wkshts with answers and slides, maps, guides, flashcards, and dates
+    tide.102    a second course with most of that
+    clay.110, fern.115, gear.120    lighter ones, each with a lecture and a lab
+    wool.130    a lecture and no lab
+
+The vids are plain color with a tone, as long as a real one but small. The books are pages of made-up sentences.
+"""
+import concurrent.futures as cf, datetime, hashlib, html, json, os, random, re, shutil, subprocess, sys
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parent))
+from where import AWAY  # noqa: E402
+
+PAGES = HERE / 'made.up'
+OUT = Path(os.environ.get('PANE_MADE_UP') or AWAY / 'made.up').resolve()
+KINDS = HERE.parent / 'kinds.json'
+WIDE = (1224, 720)  # a wksht's page
+ENCODE = {'h264': ['-c:v', 'libx264', '-preset', 'ultrafast', '-g', '20'], 'vp9': ['-c:v', 'libvpx-vp9', '-deadline', 'realtime', '-cpu-used', '8', '-g', '20'],
+          'av1': ['-c:v', 'libsvtav1', '-preset', '12', '-g', '20'], 'aac': ['-c:a', 'aac', '-b:a', '16k'], 'opus': ['-c:a', 'libopus', '-b:a', '8k']}
+
+# ---- the courses. A unit: its title, then its sections as (name, PDF pages). A name has its subject first, which the maps' boxes and the books' sentences use
+
+KITE = [('Flyer', 'The flyer and the wind keep a kite in the air together', 1, 4), ('Paper skin', 'The paper skin catches the wind and passes its push on to the frame', 4, 10),
+        ('Bridle', 'The front loop of the bridle sets the angle of a kite, while the back loop holds it', 10, 18), ('Long tail', 'The long tail makes the drag that keeps a kite pointed into the wind', 18, 23),
+        ('Side fins', 'The four side fins stop a kite from rolling over', 23, 25), ('Spars', 'The paired spars carry the load and bend when the wind changes', 25, 29), ('Bell', 'The bell rings when the wind drops', 29, 29),
+        ('Reel', 'The reel is both a brake and a store that lets the line out slowly', 29, 34), ('Loose parts', 'Many loose parts have a second use in the air', 34, 38), ('Trim', 'All the parts are trimmed together before a long flight', 38, 43)]
+TOPICS = [('Flyers and Kites', '18-1, 18-2'), ('Paper and Its Weight', '18-2'), ('How Wind Pushes on Paper', '18-2'), ('Setting the Angle', '18-2, 18-3'), ('The Bridle and Its Loops', '18-3'), ('From Loop to Frame', '18-3'), ('The Long Tail and Drag', '18-4'),
+          ('Keeping Level', '18-4, 18-5, 18-9'), ('The Reel and the Line', '18-8'), ('Load and Lift', '18-6, 18-9'), ('Spars Under Strain', '18-6, 18-10'), ('Bells, Bows, and Other Signals', '18-7, 18-9, 18-10'), ('Trimming the Whole Kite', '18-10')]
+
+
+def plain(first, *names):
+    """Sections of an ordinary unit, three pages each, a page shared with the next one."""
+    return [(n, f'The {n.lower()} {what}', 1 + 2 * i, 3 + 2 * i) for i, (n, what) in enumerate(zip(names, itertools_cycle(first)))]
+
+
+def itertools_cycle(x):
+    while True:
+        yield from x
+
+
+DOES = ('comes first, and sets up all the rest', 'does two things at once', 'is easy to mix up with the one before it', 'changes with the weather', 'is made in four steps', 'wears out sooner than you would think', 'can be measured with a ruler', 'is left for the end')
+V = lambda n, by, title, minutes, saved=None, wksht=False, slides=0: {'key': f'madeup{n:05}', 'by': by, 'title': title, 'minutes': minutes, 'saved': saved, 'wksht': wksht, 'slides': slides}
+VP9, H264, SMALL, AV1, AAC, TEN = (('vp9', 'yuv420p', 1920, 1342, 'opus'), ('h264', 'yuv420p', 1546, 1080, 'opus'), ('h264', 'yuv420p', 640, 480, 'opus'), ('av1', 'yuv420p', 1920, 1080, 'opus'), ('h264', 'yuv420p', 1280, 720, 'aac'), ('vp9', 'yuv420p10le', 1920, 1080, 'opus'))
+
+
+def unit(title, names, vids=(), ready=False, tested='yes', sections=None, topics=None):
+    return {'title': title, 'sections': sections or plain(DOES, *names), 'vids': list(vids), 'ready': ready, 'tested': tested, 'topics': topics}
+
+
+COURSES = {
+    'kite.101': {'name': 'KITE 101', 'title': 'Kites and Wind', 'professor': 'Professor Wren', 'lec': ('hale', 'Hale 3rd edition', 'Hale 3e'), 'lab': ('reed', 'Reed 2nd edition', 'Reed 2e'), 'other': ('finch', "Finch's coloring book"),
+        'speakers': {'dr.lark': ('Dr. Lark', True), 'moss': ('Moss', False), 'dr.fenn': ('Dr. Fenn', False)},
+        'times': (('Tuesday and Thursday', '10:00-11:15 AM', 'Gull Hall 210'), ('Tuesday and Thursday', '8:00-9:50 AM', 'Gull Hall 104')),
+        'units': {
+            'ch.18': unit('The Parts of a Kite', (), [V(1801, 'dr.lark', 'Dr. Lark, part 1', 71, VP9, True, 11), V(1802, 'dr.lark', 'Dr. Lark, part 2', 66, VP9, True, 18)], True, sections=KITE, topics=TOPICS),
+            'ch.28': unit('Wind Near the Ground', ('Breeze', 'Gust', 'Lull', 'Eddy', 'Hill', 'Hedge', 'Roof', 'Shore'), [V(2801, 'dr.lark', 'Dr. Lark, part 1', 58, H264, True, 9), V(2802, 'dr.lark', 'Dr. Lark, part 2', 63, H264, True, 9)], True),
+            'ch.29': unit('Knots', ('Bowline', 'Reef knot', 'Loop knot', 'Splice'), [V(2901, 'dr.lark', 'Dr. Lark: knots', 40, H264, True, 6)], True, 'no: only for lab Practical 1, Exercise 44'),
+            'ch.20': unit('Box Kites', ('Cell', 'Brace', 'Longeron', 'Cross'), [V(2001, 'dr.lark', 'Dr. Lark: box kites', 45, H264)], True),
+            'ch.21': unit('Kites in a Row', ('Train', 'Spacer', 'Anchor', 'Swivel', 'Leader'), [V(2101, 'dr.lark', 'Dr. Lark: trains', 45, H264)], True),
+            'ch.19': unit('Dyes and Paint', ('Dye', 'Wash', 'Resist', 'Varnish'), [V(1901, 'dr.lark', 'Dr. Lark: dyes', 30)]),
+            'ch.22': unit('Weather Signs', ('Cloud', 'Halo', 'Smoke', 'Swallow'), [V(2201, 'dr.lark', 'Dr. Lark: signs', 30)]),
+            'ex.27': unit('Naming the Parts on a Model', ('Activity 1', 'Activity 2', 'Activity 3'), [V(2701, 'dr.fenn', 'Dr. Fenn: parts of a kite quiz', 14, SMALL, True), V(2702, 'moss', 'Moss: frames up close', 20, H264, True), V(2703, 'moss', 'Moss: a tour of the model', 7, H264, True)], True),
+            'ex.42': unit('Building a Small Kite', ('Activity 1', 'Activity 2', 'Activity 3', 'Activity 4'), [V(4201, 'moss', 'Moss: Cutting the Spars', 12, AV1, True), V(4202, 'moss', 'Moss: gluing the paper', 9, AV1)], True),
+            'ex.43': unit('Weighing Paper', ('Activity 1', 'Activity 2'), (), True),
+            'ex.44': unit('Tying On', ('Activity 1', 'Activity 2', 'Activity 3'), [V(4401, 'dr.fenn', 'Dr. Fenn: six knots', 11, SMALL, True)], True),
+            'ex.32': unit('Reading a Wind Gauge', ('Activity 1', 'Activity 2', 'Activity 3'), [V(3201, 'moss', 'Moss: Flat Gauges and Round Ones', 8, AAC, True)], True),
+            'ex.36': unit('Balance', ('Activity 1', 'Activity 2'), [V(3601, 'moss', 'Moss: a balance', 8)]),
+            'ex.40': unit('Repairs', ('Activity 1', 'Activity 2', 'Activity 3'), [V(4001, 'dr.fenn', 'Dr. Fenn: Mending Torn Paper', 4, TEN), V(4002, 'moss', 'Moss: a bent spar', 12, AV1)])},
+        'tests': [('Exam 1', ['ch.18', 'ch.28', 'ch.29']), ('Exam 2', ['ch.20', 'ch.21']), ('Exam 3', ['ch.19', 'ch.22']), ('Practical 1', ['ex.27', 'ex.42', 'ex.43', 'ex.44']), ('Practical 2', ['ex.32']), ('Practical 3', ['ex.36', 'ex.40'])],
+        'days': [('2027.01.19', 'ch.18: Welcome; Parts of a kite', 'ex.27: Check-in; Parts of a kite'), ('2027.01.21', 'ch.18: Parts of a kite', 'ex.27: Parts of a kite'), ('2027.01.26', 'ch.18: Parts of a kite', 'ex.27: Parts of a kite'),
+                 ('2027.01.28', 'ch.18: Parts of a kite', 'ex.42: Cutting. Quiz 1, parts'), ('2027.02.02', 'ch.18, ch.28: Parts of a kite; Wind near the ground', 'ex.42: Gluing. Quiz 2, cutting'), ('2027.02.04', 'ch.28: Wind near the ground. Quiz 1, parts', 'ex.43: Weighing paper'),
+                 ('2027.02.09', 'ch.28: Wind near the ground. Quiz 2, wind', 'ex.44: Tying on. Quiz 3, gluing'), ('2027.02.11', '**Exam 1**', 'Review for Practical 1'), ('2027.02.16', 'ch.20: Box kites', '**Practical 1**'), ('2027.02.18', 'ch.20: Box kites', 'ex.32: Wind gauges'),
+                 ('2027.02.23', 'ch.21: Kites in a row. Quiz 3, box kites', 'ex.32: Wind gauges'), ('2027.03.02', '**Exam 2**', '**Practical 2**'), ('2027.03.09', 'ch.19: Dyes and paint', 'ex.36: Balance'), ('2027.03.15-21', 'Spring break', 'Spring break'),
+                 ('2027.03.23', 'ch.22: Weather signs', 'ex.40: Repairs'), ('2027.03.30', 'ch.22: Weather signs. Quiz 4, weather', 'ex.40: Repairs'), ('2027.04.06', '**Exam 3**', '**Practical 3**')]},
+    'tide.102': {'name': 'TIDE 102', 'title': 'Tides and Shells', 'professor': 'Dr. Pell', 'lec': ('brine', 'Brine 5th edition', 'Brine 5e'), 'lab': ('cove', 'Cove 1st edition', 'Cove 1e'), 'speakers': {'ms.sands': ('Ms. Sands', True)},
+        'times': (('Monday and Wednesday', '10:00-11:15 AM', 'Shell House 12'), ('Monday and Wednesday', '1:00-2:50 PM', 'Shell House 3')),
+        'units': {
+            'ch.01': unit('What a Tide Is', ('Moon', 'Sun', 'Bulge'), [V(101, 'ms.sands', 'Ms. Sands: tides', 35, H264, True, 6)], True, 'no: taught on the first day, but not on the exam list; ask'),
+            'ch.03': unit('Shells', ('Whelk', 'Cockle', 'Limpet', 'Razor', 'Oyster', 'Mussel', 'Scallop'), [V(301, 'ms.sands', 'Ms. Sands: shells', 42, H264, True, 8)], True),
+            'ch.05': unit('Sand', ('Grain', 'Ripple', 'Dune', 'Bar'), [V(501, 'ms.sands', 'Ms. Sands: sand', 25, H264)], True),
+            'ch.07': unit('Harbors', ('Quay', 'Lock', 'Buoy'), [V(701, 'ms.sands', 'Ms. Sands: harbors', 28)]),
+            'ex.02': unit('Measuring a Tide', ('Activity 1', 'Activity 2'), (), True)},
+        'tests': [('Exam 1', ['ch.01', 'ch.03', 'ch.05']), ('Exam 2', ['ch.07']), ('Practical 1', ['ex.02'])],
+        'days': [('2027.01.20', 'ch.01: What a tide is', 'ex.02: Check-in'), ('2027.01.25', 'ch.03: Shells', 'ex.02: Measuring'), ('2027.01.27', 'ch.03: Shells', 'ex.02: Measuring'), ('2027.02.01', 'ch.03: Shells. Quiz 1, tides', 'ex.02: Measuring'), ('2027.02.03', 'ch.05: Sand', 'Review for Practical 1'),
+                 ('2027.02.08', 'ch.05: Sand', '**Practical 1**'), ('2027.02.15', '**Exam 1**', 'No class'), ('2027.02.22', 'ch.07: Harbors', 'No class'), ('2027.03.15-21', 'Spring break', 'Spring break'), ('2027.03.24', '**Exam 2**', 'No class')]},
+}
+LIGHT = [('clay.110', 'CLAY 110', 'Pots and Kilns', 'Dr. Ash', ('umber', 'Umber'), ('slip', 'Slip'), 'Tuesday and Thursday', '1:00-2:15 PM', '2:30-4:20 PM', 'Kiln Barn', ('Clay Bodies', 'Glazes', 'Firing', 'Handles'), ('Wedge', 'Coil', 'Glaze', 'Cone', 'Shelf', 'Vent'), 19),
+         ('fern.115', 'FERN 115', 'Ferns and Mosses', 'Professor Dell', ('frond', 'Frond'), ('spore', 'Spore'), 'Monday and Wednesday', '8:00-9:15 AM', '3:00-4:50 PM', 'Green House', ('Fronds', 'Spores', 'Damp Places', 'Names'), ('Stipe', 'Pinna', 'Sorus', 'Rhizome', 'Scale', 'Crozier'), 20),
+         ('gear.120', 'GEAR 120', 'Clocks and Gears', 'Dr. Tock', ('cog', 'Cog'), ('ratchet', 'Ratchet'), 'Friday', '9:00-11:45 AM', '1:00-3:50 PM', 'Bell Tower', ('Wheels', 'Springs', 'Pendulums', 'Chimes'), ('Pinion', 'Pallet', 'Fusee', 'Arbor', 'Click', 'Barrel'), 22),
+         ('wool.130', 'WOOL 130', 'Wool and Weaving', 'Professor Skein', ('heddle', 'Heddle'), None, 'Monday and Wednesday', '11:30 AM-12:45 PM', None, 'Loom Room', ('Fleece', 'Spinning', 'Weaving', 'Felt'), ('Staple', 'Crimp', 'Warp', 'Weft', 'Shuttle', 'Selvage'), 20)]
+for n, (code, name, title, who, book, lab, days, at, labat, room, titles, names, first) in enumerate(LIGHT):
+    lec = {f'ch.{i + 1:02}': unit(t, names[i % 3:i % 3 + 4], [V(10000 + 100 * n + i, 'mr.tern', f'Mr. Tern: {t.lower()}', 20 + i)]) for i, t in enumerate(titles)}
+    labs = {f'ex.{i + 1:02}': unit(f'{t} by Hand', ('Activity 1', 'Activity 2')) for i, t in enumerate(titles[:2])} if lab else {}
+    week = [datetime.date(2027, 1, first) + datetime.timedelta(7 * w) for w in range(8)]
+    side = lambda text: text if lab else 'No class'
+    COURSES[code] = {'name': name, 'title': title, 'professor': who, 'lec': (*book, book[1]), 'lab': lab and (*lab, lab[1]), 'speakers': {'mr.tern': ('Mr. Tern', True)}, 'times': ((days, at, f'{room} 1'), lab and (days, labat, f'{room} 2')), 'units': {**lec, **labs},
+        'tests': [('Exam 1', ['ch.01', 'ch.02']), ('Exam 2', ['ch.03', 'ch.04']), *([('Practical 1', ['ex.01', 'ex.02'])] if lab else [])],
+        'days': [(f'{d:%Y.%m.%d}', *x) for d, x in zip(week, [(f'ch.01: {titles[0]}', side(f'ex.01: {titles[0]}')), (f'ch.01: {titles[0]}', side(f'ex.01: {titles[0]}')), (f'ch.02: {titles[1]}. Quiz 1, {titles[0].lower()}', side(f'ex.02: {titles[1]}')), ('**Exam 1**', side('**Practical 1**')),
+                 (f'ch.03: {titles[2]}', 'No class'), (f'ch.03: {titles[2]}', 'No class'), (f'ch.04: {titles[3]}', 'No class'), ('**Exam 2**', 'No class')])]}
+
+
+# ---- what each one's files say
+
+def section(scope, i, u):
+    """What a section is called in the book: 18-4 in a chapter, Activity 4 in an exercise."""
+    return f'{int(scope[3:])}-{i + 1}' if scope.startswith('ch') else u['sections'][i][0]
+
+
+def subject(u, i):
+    n = u['sections'][i][0]
+    return n if not n.startswith('Activity') else f'{u["title"].split()[-1].lower()} {i + 1}'
+
+
+def titled(scope, u, i):
+    n, t, *_ = u['sections'][i]
+    return t if scope.startswith('ch') else f'{("Looking", "Sorting", "Measuring", "Drawing")[i % 4]} {u["title"][0].lower()}{u["title"][1:]}'
+
+
+def printed(scope, u, i):
+    p = 37 * int(scope[3:]) - 28  # where the chapter starts in its book
+    a, b = (p + x - 1 for x in u['sections'][i][2:4])
+    return f'{a}-{b}' if a != b else str(a)
+
+
+def topics(scope, u):
+    return u['topics'] or [(f'{subject(u, i)}: First Look'.title() if scope.startswith('ch') else titled(scope, u, i).title(), section(scope, i, u)) for i in range(len(u['sections']))]
+
+
+FACTS = (('What is the {0} for?', '{0}.'), ('When do you check the {0}?', 'Before anything else, and once more at the end.'), ('What goes wrong without the {0}?', 'Everything next to it comes loose.'))
+
+
+def facts(c, scope, u):
+    """The questions of a unit: { id, section, page, q, a }."""
+    out = []
+    for i in range(len(u['sections'])):
+        for k, (q, a) in enumerate(FACTS):
+            page = int(printed(scope, u, i).split('-')[0]) + (k if '-' in printed(scope, u, i) else 0)
+            out.append({'id': f'CP-{len(out) + 1:02}', 'of': i, 'section': section(scope, i, u), 'page': page, 'q': q.format(subject(u, i).lower()), 'a': a.format(titled(scope, u, i))})
+    return out
+
+
+def by_topic(c, scope, u):
+    """[(topic, its questions)]: each question under one of the topics its section is in, the one with the fewest so far."""
+    its = [(f'{k + 1:02} {name}', where.split(', '), []) for k, (name, where) in enumerate(topics(scope, u))]
+    for x in facts(c, scope, u):
+        min((t for t in its if x['section'] in t[1]), key=lambda t: len(t[2]))[2].append(x)
+    return [(name, some) for name, _, some in its]
+
+
+def concept(c, scope, u):
+    """The draft of a concept map: a table, then what leads to what, three or four boxes across."""
+    f, T, n = facts(c, scope, u), topics(scope, u), len(u['sections'])
+    ids = lambda i: ', '.join(x['id'] for x in f if x['of'] == i)
+    of = lambda some: [k + 1 for k, (_, where) in enumerate(T) if any(re.search(rf'(?:^|, ){re.escape(section(scope, i, u))}(?:,|$)', where) for i in some)]
+    out = [f'title: {"Chapter" if scope.startswith("ch") else "Exercise"} {int(scope[3:])} Concept Map: {u["title"]}', '']
+    for a in range(0, n, 2):
+        i = [x for x in (a, a + 1) if x < n]
+        out += [f'## Table: {" and ".join(subject(u, x) for x in i)}', f'- topics: Topics {", ".join(f"{t:02}" for t in of(i))}', '', 'Columns: Part | What it does | When to check it', 'Rows:', *(f'- {subject(u, x)} | {titled(scope, u, x)} | first, and at the end | {ids(x)}' for x in i), '']
+    for a in range(0, n, 4):
+        i = list(range(a, min(n, a + 4)))
+        out += [f'## Panel: {"From hand to kite" if not a else "Farther up the line"}: {subject(u, i[0]).lower()} to {subject(u, i[-1]).lower()}', f'- topics: Topics {", ".join(f"{t:02}" for t in of(i))}', f'- size: {max(700, 330 * len(i))} x 420', '', 'Boxes:', '']
+        for k, x in enumerate(i):
+            out += [f'- a{x} | {130 + 320 * k}, 90 | {("control", "gland", "step", "gland")[k]} | {subject(u, x)} | {("leads the rest", "in the middle", "a small part", "at the end")[k]} | {ids(x)}', f'- b{x} | {130 + 320 * k}, 330 | target | {("Lift", "Drag", "Turn", "Rest")[k]} | what comes of it | {ids(x)}']
+        out += ['', 'Arrows:', '', *(f'- a{x} -> b{x} | makes | {ids(x)}' for x in i), *(f'- a{x} -> a{y} | then | {ids(y)}' for x, y in zip(i, i[1:])), '']
+    return '\n'.join(out)
+
+
+def guide(c, scope, u):
+    f, out, n = facts(c, scope, u), [f'# {"Chapter" if scope.startswith("ch") else "Exercise"} {int(scope[3:])}: {u["title"]}', '', 'Made up for the tests.', ''], 0
+    for k, (name, where) in enumerate(topics(scope, u)):
+        its = [x for x in f if x['section'] in where.split(', ')]
+        out += [f'## {k + 1:02} {name}', '', '### Structure', '', *(f'- **{x["q"]}** {x["a"]} (p. {x["page"]})' for x in its[:3]), '', '### Function', '', '| Part | Page |', '|---|---|', *(f'| {x["section"]} | p. {x["page"]} |' for x in its[:2]), '', '> Mnemonic: first and last, and never in between (p. ' + str(its[0]['page']) + ')', '', '### Practice', '']
+        for x in its[:2]:
+            n += 1
+            out += [f'{n}. {x["q"]}', f'@ANSWER {x["a"]} (p. {x["page"]})', '']
+    return '\n'.join(out) + '\n'
+
+
+def cards(c, scope, u, code):
+    book, out = c['lec' if scope.startswith('ch') else 'lab'], [f'# Flashcards: {code} {scope}', '']
+    for name, its in by_topic(c, scope, u):
+        out += [f'## {name}', '', *(line for x in its for line in (f'### {x["id"]}', f'Q: {x["q"]}', f'A: **{x["a"]}**', f'Source: {book[2]}, Checkpoint {int(x["id"][3:])}, p. {x["page"]}', ''))]
+    return '\n'.join(out)
+
+
+def questions(c, scope, u):
+    out = [f'# {scope} questions', '']
+    for name, its in by_topic(c, scope, u):
+        out += [f'## {name}', '', *(line for x in its for line in (f'### {x["id"]} | {x["section"]} | Checkpoint {int(x["id"][3:])} | p. {x["page"]}', f'Q: {x["q"]}', f'A: {x["a"]}', ''))]
+    return '\n'.join(out)
+
+
+# ---- making the files
+
+WORDS = 'the wind a line of paper and thin wood in slow turns over cold hills while someone holds on with both hands until it is late or the string runs out near an old gate by quiet water'.split()
+
+
+def sentences(seed, about, n):
+    r, out = random.Random(seed), []
+    for _ in range(n):
+        w = r.sample(WORDS, r.randint(9, 14))
+        w.insert(r.randint(1, len(w) - 1), about.lower())
+        out.append(' '.join(w).capitalize() + '.')
+    return ' '.join(out)
+
+
+def pdf(to, pages, size, lines=lambda n: ('', ''), title=''):
+    """Pages with a heading and some words each. Nothing in them says when they were made, so the same ones are the same file."""
+    import pymupdf
+    with pymupdf.open() as d:
+        for n in range(1, pages + 1):
+            head, body = lines(n)
+            p = d.new_page(width=size[0], height=size[1])
+            p.insert_text((54, 60), head or f'{title} {n}', fontsize=20 if size[0] < 1000 else 26)
+            if body:
+                w = (size[0] - 126) / 2
+                for k in (0, 1):
+                    p.insert_textbox((54 + k * (w + 18), 90, 54 + k * (w + 18) + w, size[1] - 60), body[k * len(body) // 2:(k + 1) * len(body) // 2], fontsize=10)
+            p.insert_text((size[0] / 2, size[1] - 30), str(n), fontsize=9)
+        d.set_metadata({'title': title})
+        to.parent.mkdir(parents=True, exist_ok=True)
+        d.save(to, no_new_id=True)
+
+
+def put(to, text):
+    to.parent.mkdir(parents=True, exist_ok=True)
+    to.write_text(text if isinstance(text, str) else json.dumps(text, ensure_ascii=False, indent=1), encoding='utf-8', newline='\n')
+
+
+def clip(d, k):
+    f = d / ('.'.join(map(str, k)) + '.mkv')
+    subprocess.run(['ffmpeg', '-v', 'error', '-y', '-f', 'lavfi', '-i', f'color=0x336699:size={k[2]}x{k[3]}:rate=10:duration=10', '-f', 'lavfi', '-i', 'sine=frequency=220:sample_rate=48000:duration=10', *ENCODE[k[0]], '-pix_fmt', k[1], *ENCODE[k[4]], str(f)], check=True, env={**os.environ, 'SVT_LOG': '1'})  # the encoder says a lot otherwise
+    return f
+
+
+def split(a, b, n):
+    return [(round(a + (b - a) * k / n, 3), round(a + (b - a) * (k + 1) / n, 3)) for k in range(n)]
+
+
+def reading_times(scope, u):
+    """Which page of a book's wksht goes with which page of the book, as answer_times.py works it out: a page that two sections share is parted between them."""
+    share, out, page = {}, [], 2
+    for i, (_, _, a, b) in enumerate(u['sections']):
+        for p in range(a, b + 1):
+            share.setdefault(p, []).append(i)
+    for i, (_, _, a, b) in enumerate(u['sections']):
+        at = lambda p, end: p + (share[p].index(i) + end) / len(share[p])
+        n = max(1, round((b - a + 1) * 1.6)) if len(u['sections']) > 8 else 2
+        for k, x in enumerate(split(at(a, 0), at(b, 1), n)):
+            out.append({'page': page, 'label': f'{section(scope, i, u)}: {subject(u, i)}', 'n': k + 1, 'of': n, 'section': section(scope, i, u), 'at': x})
+            page += 1
+    return out
+
+
+def vid_times(v, seconds):
+    """The same for a vid's: { pages, slides }. A slide has one to four pages of answers."""
+    n = v['slides'] or 6
+    ends, pages, slides = [t for t, _ in split(154, seconds, n)] + [seconds], [], []
+    for k in range(n):
+        label, many = f'{"Slide" if v["slides"] else "Part"} {k + 2:02}: {("Welcome back", "The first part", "Up close", "A closer look")[k % 4]}', (2, 3, 1, 3, 2, 1, 1, 1, 1, 2, 4)[k % 11]
+        slides.append({'page': k + 1, 'label': label, 'at': [ends[k], ends[k + 1]]})
+        for j, x in enumerate(split(ends[k], ends[k + 1], many)):
+            pages.append({'page': len(pages) + 2, 'label': label, 'n': j + 1, 'of': many, 'at': x})
+    return pages, slides if v['slides'] else []
+
+
+def course(root, code, c, clips, jobs):
+    r, year = root / code, '2026.12.25'
+    sides = {'ch': ('lec', c['lec'], 'Chapter'), 'ex': ('lab', c['lab'], 'Exercise')}
+    book = lambda b, n: {'id': b[0], 'cite': b[1], 'short': b[1], 'folder': f'source/reading/{b[0]}'}
+    put(r / '.claude/course.json', {'code': code, 'name': c['name'], 'title': c['title'], 'subject': c['title'].lower(), 'lecture_book': {**book(c['lec'], 0), 'numbered_sections': True},
+        **({'lab_book': book(c['lab'], 1)} if c['lab'] else {}), 'other_books': {'_about': 'x', **({c['other'][0]: {'cite': c['other'][1], 'short': c['other'][1], 'folder': f'source/reading/{c["other"][0]}', 'units': ['chapter', 'exercise']}} if c.get('other') else {})},
+        'professor': c['professor'], 'lecture_syllabus': f"{c['professor']}'s syllabus", 'lab_syllabus': f"{c['professor']}'s lab syllabus", 'not_on_tests_label': 'lab only, not on tests',
+        'concept_map': {'sub': 'Made up for the tests.', 'legend': ['what leads', 'a part', 'a sign', 'what comes of it', 'a step']},
+        'extracurricular_sources': {'_about': 'x', **{k: {'name': n, 'channel': 'https://example.com/', 'slides': s, **({} if s else {'views': True})} for k, (n, s) in c['speakers'].items()}}})
+    # the schedule
+    rows = {}
+    for label, its in c['tests']:
+        rows[label] = [f'## {label}', '', '| Folder | Title | Tested |', '|---|---|---|', *(f"| [`{sides[s[:2]][0]}/{s}/`](agent/{sides[s[:2]][0]}/{s}/readme.md) | {c['units'][s]['title']} | {c['units'][s]['tested']} |" for s in its), '']
+    cell = lambda t: re.sub(r'^((?:(?:ch|ex)\.\d\d(?:, )?)+):', lambda m: ', '.join(f'`{sides[s[:2]][0]}/{s}`' for s in m[1].split(', ')) + ':', t)
+    when = lambda d: (f'Mon-Sun {d}' if '-' in d else f"{datetime.datetime.strptime(d, '%Y.%m.%d'):%a} {d}")
+    lec, lab = c['times']
+    put(r / 'schedule.md', '\n'.join([f"# {c['name']}: schedule", '', *(x for k in rows for x in rows[k]), '## Dates', '', f'**Tentative** ({year}): made up for the tests.', '',
+        f"{c['professor']}. Lecture: {lec[0]}, {lec[1]}, {lec[2]} ({c['name']}-1)." + (f" Lab: {lab[0]}, {lab[1]}, {lab[2]} ({c['name']}-1L)." if lab else ''), '',
+        '| Day | Lecture | Lab |', '|---|---|---|', *(f'| {when(d)} | {cell(a)} | {cell(b)} |' for d, a, b in c['days']), '', '## Changes', '', f'- {year}: made.', '']))
+    for side, b in (('lec', c['lec']), ('lab', c['lab'])):
+        if b:
+            jobs.append((pdf, r / f'source/syllabus/{side}/{code}.{"lecture" if side == "lec" else "lab"}.syllabus.pdf', 2, (612, 792), lambda n: ('Syllabus', sentences(code, 'class', 20)), 'Syllabus'))
+    # the books' readmes, with a Reading table for each unit
+    for kind, (side, b, word) in sides.items():
+        if not b:
+            continue
+        text = [f'# {b[0]}: {b[1]}', '', 'Made up for the tests.', '']
+        for s, u in c['units'].items():
+            if s.startswith(kind):
+                name = f"{s}.{re.sub(r'[^a-z]+', '.', u['title'].lower())}.pdf"
+                text += [f"## {s}: {u['title']}", '', f'`chapters/{name}`.', '', '| Section | Title | Printed pages | PDF pages |', '|---|---|---|---|',
+                         *(f"| {section(s, i, u)} | {titled(s, u, i)} | {printed(s, u, i)} | {'-'.join(map(str, sorted({a, z})))} |" for i, (_, _, a, z) in enumerate(u['sections'])), '']
+                last = u['sections'][-1][3]
+                its = lambda n, u=u: next(i for i, x in enumerate(u['sections']) if x[2] <= n <= x[3]) if n <= u['sections'][-1][3] else len(u['sections']) - 1
+                jobs.append((pdf, r / f'source/reading/{b[0]}/chapters/{name}', last + (7 if s == 'ch.18' else 2), (648, 783), lambda n, s=s, u=u, its=its: (f'{section(s, its(n), u)} {subject(u, its(n))}', sentences(f'{code}{s}{n}', subject(u, its(n)), 34)), u['title']))
+                if kind == 'ex':
+                    jobs.append((pdf, r / f'source/reading/{b[0]}/review.sheets/{code}.{s}.{b[0]}.review.sheet.pdf', 2, (612, 792), lambda n, u=u: ('Review sheet', sentences(f'review{n}', subject(u, 0), 12)), 'Review sheet'))
+        put(r / f'source/reading/{b[0]}/readme.md', '\n'.join(text))
+    if c.get('other'):  # one the course doesn't ask for
+        put(r / f"source/reading/{c['other'][0]}/readme.md", f"# {c['other'][0]}\n\n## ch.28: Wind Near the Ground\n\n`chapters/ch.28.wind.pdf`.\n\n| Section | Title | Printed pages | PDF pages |\n|---|---|---|---|\n| 28.1 | Color the wind | 90-91 | 1-2 |\n")
+        jobs.append((pdf, r / f"source/reading/{c['other'][0]}/chapters/ch.28.wind.pdf", 2, (612, 792), lambda n: ('Color the wind', ''), 'Color'))
+    # the units
+    for s, u in c['units'].items():
+        side, b, word = sides[s[:2]]
+        at, name = f'{side}/{s}', f'{code}.{s}'
+        put(r / f'agent/{at}/readme.md', '\n'.join([f'# {s}', '', f"{word} {int(s[3:])}: {u['title']} ({b[1]}).", '', '## Topics', '', 'Made up for the tests.', '', '| Topic | Book sections | Covers |', '|---|---|---|', *(f'| {k + 1:02} {n} | {w} | {n.lower()} |' for k, (n, w) in enumerate(topics(s, u))), '', '## Work done', '']))
+        by = {}
+        for v in u['vids']:
+            by.setdefault(v['by'], []).append(v)
+        for who, its in by.items():
+            lines = [f"# {c['speakers'][who][0]}: extracurricular vids for {word} {int(s[3:])}", '', '## Vids', '']
+            for k, v in enumerate(its):
+                part = re.search(r'part (\d)$', v['title'])
+                stem = f"{name}.extracurricular.{who}.{f'part.{int(part[1]):02}' if part else re.sub(r'[^a-z]+', '.', v['title'].split(': ')[-1].lower())}"
+                lines += [f"- [ ] [{v['title']}](https://www.youtube.com/watch?v={v['key']}) ({v['minutes']} min)", f'  - `{stem}.url`: link', *([f'  - `{stem}.mkv`: saved copy'] if v['saved'] else [])]
+                put(r / f'source/vids/{at}/extracurricular.{who}/{stem}.url', f"[InternetShortcut]\nURL=https://www.youtube.com/watch?v={v['key']}\n")
+                seconds = v['minutes'] * 60 + 24 + k
+                if v['saved']:
+                    jobs.append((film, r / f'_untracked/source/vids/{at}/extracurricular.{who}/{stem}.mkv', clips, v['saved'], seconds))
+                if v['wksht']:
+                    pages, slides = vid_times(v, seconds - 8)
+                    jobs.append((wksht, r, at, f'extracurricular.{who}', stem, pages, slides, v['title']))
+            put(r / f'source/vids/{at}/extracurricular.{who}/readme.md', '\n'.join(lines) + '\n')
+        if not u['ready']:
+            continue
+        put(r / f'agent/{at}/reading/{b[0]}/{name}.{b[0]}.questions.md', questions(c, s, u))
+        put(r / f'agent/{at}/maps/course/{name}.concept.map.md', concept(c, s, u))
+        put(r / f'agent/{at}/study.guides/course/{name}.study.guide.md', guide(c, s, u))
+        put(r / f'agent/{at}/flashcards/course/{name}.flashcards.md', cards(c, s, u, code))
+        jobs.append((wksht, r, at, b[0], f'{name}.{b[0]}', reading_times(s, u), None, f"{u['title']} wksht"))
+
+
+def film(to, clips, kind, seconds):
+    to.parent.mkdir(parents=True, exist_ok=True)
+    subprocess.run(['ffmpeg', '-v', 'error', '-y', '-stream_loop', '-1', '-i', str(clips[kind]), '-t', str(seconds), '-c', 'copy', str(to)], check=True)
+
+
+def wksht(r, at, who, stem, pages, slides, title):
+    """A wksht, its answers, a vid's slides, and what's kept beside its draft: each one's hash, and its times."""
+    draft, sha = r / f'agent/{at}/wkshts/{who}', lambda f: hashlib.sha256(f.read_bytes()).hexdigest()
+    label = lambda what: lambda n: (f'{title}: {what}' if n == 1 else f"{pages[n - 2]['label']} ({pages[n - 2]['n']} of {pages[n - 2]['of']})", sentences(f'{stem}{n}', what, 16) if what == 'answers' else '')
+    files = {'wksht': (r / f'product/wkshts/{at}/{stem}.wksht.pdf', len(pages) + 1, label('wksht')), 'answers': (r / f'product/wksht.answers/{at}/{stem}.wksht.answers.pdf', len(pages) + 1, label('answers'))}
+    if slides:
+        files['slides'] = (r / f'product/wksht.slides/{at}/{stem}.wksht.slides.pdf', len(slides), lambda n: (slides[n - 1]['label'], ''))
+    for f, n, lines in files.values():
+        pdf(f, n, WIDE, lines, title)
+        put(draft / f'{f.name}.sha256', f'{sha(f)}  {f.name}\n')
+    put(draft / f'{stem}.wksht.pdf.times.json', {'built': sha(files['answers'][0]), 'pages': pages, **({'slides_built': sha(files['slides'][0]), 'slides': slides} if slides else {})})
+
+
+def stamp():
+    return hashlib.sha256(b''.join(f.read_bytes() for f in [Path(__file__), *sorted(PAGES.glob('*')), KINDS])).hexdigest()
+
+
+def make(to=OUT, maps=True):
+    """Where they are. They're made in a folder beside it, which takes its place once it's all there."""
+    done, new = to / 'made', to.with_name(f'{to.name}.{os.getpid()}')
+    if maps and done.exists() and done.read_text(encoding='utf-8') == stamp():
+        return to
+    shutil.rmtree(new, ignore_errors=True)
+    kinds = sorted({v['saved'] for c in COURSES.values() for u in c['units'].values() for v in u['vids'] if v['saved']})
+    (new / 'clips').mkdir(parents=True)
+    with cf.ThreadPoolExecutor(min(6, os.cpu_count())) as x:
+        clips, jobs = dict(zip(kinds, x.map(lambda k: clip(new / 'clips', k), kinds))), []
+        for code, c in COURSES.items():
+            course(new, code, c, clips, jobs)
+        films = [x.submit(*j) for j in jobs if j[0] is film]
+        for j in jobs:  # pymupdf can't do two at once
+            if j[0] is not film:
+                j[0](*j[1:])
+        for f in films:
+            f.result()
+    shutil.rmtree(new / 'clips')
+    (new / '.claude/skills').mkdir(parents=True)
+    shutil.copyfile(KINDS, new / '.claude/skills/kinds.json')
+    if maps:
+        for f in PAGES.glob('*.html'):
+            code, rest = re.match(r'(\w+\.\d+)\.(.+)', f.name).groups()
+            m = re.match(r'(ch|ex)\.\d\d', rest)
+            to_ = new / code / 'product' / ('study.guides' if 'study.guide' in rest else 'maps') / (f"{'lec' if m[1] == 'ch' else 'lab'}/{m[0]}" if m else '') / f.name
+            to_.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(f, to_)
+        put(new / 'made', stamp())
+    old = to.with_name(f'{to.name}.old.{os.getpid()}')
+    if to.exists():
+        to.rename(old)
+    new.rename(to)
+    shutil.rmtree(old, ignore_errors=True)
+    return to
+
+
+def pages(skills):
+    """The maps and study guides, by the workspace's own builders."""
+    top = make(AWAY / 'made.up.pages', maps=False)
+    all = []
+    run = lambda c, *a: subprocess.run([sys.executable, '-X', 'utf8', *map(str, a)], cwd=top / c, check=True, stdout=subprocess.DEVNULL)
+    for d in sorted(top.glob('*/agent/*/*/maps/course/*.concept.map.md')):
+        code = d.relative_to(top).parts[0]
+        if (code, d.name.split('.')[-4]) not in SHOWN:
+            continue
+        run(code, skills / 'cstm-chapter-topics-organize/build_concept_map.py', d.relative_to(top / code))
+        run(code, skills / 'build_study_guide.py', next(d.parents[2].glob('study.guides/course/*.md')).relative_to(top / code))
+    for code in COURSES:
+        run(code, skills / 'cstm-chapter-topics-organize/build_course_map.py')
+    PAGES.mkdir(exist_ok=True)
+    for f in PAGES.glob('*.html'):
+        f.unlink()
+    for f in sorted(top.glob('*/product/**/*.html')):
+        shutil.copyfile(f, PAGES / f.name)
+        all.append(f.name)
+    shutil.rmtree(top)
+    print('\n'.join(all))
+
+
+SHOWN = {('kite.101', '18'), ('kite.101', '28'), ('kite.101', '27'), ('tide.102', '03')}  # the units with a map and a guide of their own
+
+if __name__ == '__main__':
+    if sys.argv[1:2] == ['pages'] and len(sys.argv) == 3:
+        pages(Path(sys.argv[2]).resolve())
+    elif not sys.argv[1:]:
+        print(make())
+    else:
+        sys.exit(__doc__)

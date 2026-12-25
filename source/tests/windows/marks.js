@@ -1,0 +1,22 @@
+// what a button is about stands out in the book: a flashcard's spot (places.py), over its page however it's turned and zoomed, and away with H
+module.exports=async t=>{ const {say,wait,calm,until,byKind,js,shot}=t; const m=await until(()=>byKind('main')[0]); await until(()=>js(m,"!!document.querySelector('.row')")); await js(m,"show('kite.101','lec','kite.101/lec/ch.18')");
+ const B="kite.101|read:ch.18:hale:18-4", open=(page,marks)=>js(m,`pane.open('${B}',${JSON.stringify({page,marks})})`);
+ const vf=w=>w.webContents.mainFrame.framesInSubtree.find(f=>f.url.startsWith('chrome-extension:')), inV=(w,s)=>vf(w).executeJavaScript(`(()=>{const e=document.querySelector('pdf-viewer'),v=e?.viewport,b=[...(e?.shadowRoot?.querySelectorAll('.spot')||[])];${s}})()`);
+ const spots=async w=>{try{return await inV(w,"return b.filter(x=>x.style.visibility!=='hidden').map(x=>{const r=x.getBoundingClientRect();return [r.left,r.top,r.right,r.bottom].map(Math.round)})")}catch{return []}};
+ // where yellow is in a picture of the window, in the viewer's own pixels
+ const yellow=async w=>{const f=await js(w,"(()=>{const r=document.querySelector('iframe').getBoundingClientRect();return [r.left,r.top]})()"), i=await w.webContents.capturePage(), b=i.toBitmap(), z=w.getContentSize(), W=Math.round(Math.sqrt(b.length/4*z[0]/z[1])), s=W/z[0], H=b.length/4/W; let l=1e9,t=1e9,r=-1,d=-1;
+  for(let y=0;y<H;y++)for(let x=0;x<W;x++){const o=(y*W+x)*4;if(b[o]<130&&b[o+1]>225&&b[o+2]>225){l=Math.min(l,x);t=Math.min(t,y);r=Math.max(r,x);d=Math.max(d,y)}} return [l/s-f[0],t/s-f[1],r/s-f[0],d/s-f[1]].map(Math.round)};
+ const near=(a,b,by=4)=>!!a&&!!b&&a.every((x,i)=>Math.abs(x-b[i])<=by), all=s=>s.length?[Math.min(...s.map(x=>x[0])),Math.min(...s.map(x=>x[1])),Math.max(...s.map(x=>x[2])),Math.max(...s.map(x=>x[3]))]:null;
+ const key=async(w,k)=>{const d=w.webContents.debugger; if(!d.isAttached())d.attach(); for(const type of ['rawKeyDown','keyUp']) await d.sendCommand('Input.dispatchKeyEvent',{type,key:k.toLowerCase(),code:'Key'+k,windowsVirtualKeyCode:k.charCodeAt(0),nativeVirtualKeyCode:k.charCodeAt(0)}); await calm()}, shown=(w,id)=>js(w,`!document.getElementById('${id}').hidden`);
+ const seen=async(w,what,n)=>{await calm(); await w.webContents.capturePage(); await calm(); let s=await spots(w), y=await yellow(w); for(let i=0;i<10&&!near(all(s),y);i++){await calm();s=await spots(w);y=await yellow(w)} say(s.length===n&&near(all(s),y),what,{s,y}); return all(s)};
+ await open(19,[[0.1,0.3,0.45,0.32],[0.1,0.32,0.3,0.34]]); const w=await until(()=>byKind('pages')[0]); w.showInactive(); await until(async()=>{try{return await vf(w).executeJavaScript("document.querySelector('pdf-viewer').loadState_==='success'")}catch{return null}},20000); await until(async()=>(await spots(w)).length===2||null,20000);
+ const a=await seen(w,'both lines are yellow, over their page',2); await shot(w,'spot'); say(await shown(w,'marks')&&!await shown(w,'unmarked'),'there is a button for it');
+ const at=await inV(w,"const r=v.getPageScreenRect(18);return [r.x+.1*r.width,r.y+.3*r.height]"); say(Math.abs(a[0]-at[0])<4&&Math.abs(a[1]-at[1])<4,'at the right place on that page',[a,at]);
+ await key(w,'H'); say(!(await spots(w)).length&&(await yellow(w))[2]<0,'H puts it away',await yellow(w)); await key(w,'H'); await seen(w,'and brings it back',2);
+ await key(w,'H'); await js(w,"settle(go(30))"); await calm(); await key(w,'H'); await seen(w,'from another page, it goes back there too',2);
+ await inV(w,"v.setZoom(1.4)"); await calm(); await seen(w,'it stays on its lines when you zoom',2).catch(()=>{});
+ const load=await js(w,'wksht'); await open(23,[[0.55,0.7,0.9,0.72]]); await until(async()=>(await spots(w)).length===1||null,8000); const c=await seen(w,'open already: it goes to another one, close up as you had it',1); await shot(w,'zoomed');
+ say(load===await js(w,'wksht')&&byKind('pages').length===1,'without loading the book again'); say(c[1]>40&&c[3]<await inV(w,'return innerHeight')-20,'and that spot is in view',c);
+ await open(24,null); await until(()=>shown(w,'unmarked')); await calm(); say(!(await spots(w)).length&&!await shown(w,'marks'),'one with no spot says so, and nothing is marked'); await shot(w,'none');
+ await open(18); await calm(); say((await inV(w,'return v.getMostVisiblePage()'))>=16,'a section opens as it always did');
+ t.app.exit(0); };

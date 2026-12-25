@@ -1,0 +1,282 @@
+"""Writing: the pens, the pencil, erasing, the lasso, and the favorites. Part of tablet.py, which runs it."""
+
+
+def writes():
+    """A line is saved in the wksht, by itself after a pause and again on leaving, and nothing else is changed."""
+    opened()
+    was = sh(f'stat -c %Y.%s {ROOT}/{WKSHT}')
+    pen(('p=0.5', *LINE))
+    until(lambda: sh(f'stat -c %Y.%s {ROOT}/{WKSHT}') != was, 'a save by itself', 30)
+    d = saved()
+    assert len(d) == 6 and stamps(d) == 1 and ink(look(d[0]), AT) > 200, (len(d), stamps(d))
+    pen(('p=0.5', (300, 600), (700, 600)))
+    d = leave()
+    assert stamps(d) == 2 and ink(look(d[0]), (290, 580, 710, 620)) > 200, stamps(d)
+    assert 'Slide 6' in d[5].get_text()
+    assert not sh(f'find {ROOT} -name "*.tmp"').strip()
+
+
+def pressure():
+    """Pressing harder makes the line thicker, and the sensitivity setting decides how much."""
+    got = {}
+    for level in (0, 5, 10):
+        fresh(pressure=level)
+        opened()
+        press('2')
+        pen(*[(f'p={p}', (300, y), (900, y)) for p, y in ((0.12, 300), (0.35, 400), (0.8, 500))])
+        i = look(leave()[0])
+        got[level] = [ink(i, (290, y - 40, 910, y + 40)) for y in (300, 400, 500)]
+    a, b, c = got[5]
+    assert b > a * 1.15 and c > b * 1.15, got
+    assert max(got[0]) < min(got[0]) * 1.1, got  # 0: always the same
+    assert got[10][1] / got[10][0] > 1.15 and got[10][1] > got[5][1], got  # 10: a light touch is enough
+
+
+def pencil():
+    """Upright, a pencil draws a thin line. Leaning, it shades: wide, grainy, darker with pressure and with each pass, and in its own color."""
+    opened()
+    press('3')
+    pen(('p=0.4 t=15', (300, 300), (800, 300)), ('p=0.15 t=66', (300, 400), (800, 400)), ('p=0.7 t=66', (300, 500), (800, 500)))
+    press('4')
+    pen(('p=0.6 t=66', (300, 600), (800, 600)))
+    shot('pencil')
+    i = look(leave()[0])
+    row = lambda y: i.crop((round(320 / PT), round((y - 45 - TOP) / PT), round(780 / PT), round((y + 45 - TOP) / PT)))
+    high = lambda c: sum(1 for y in range(c.height) if any(min(c.getpixel((x, y))) < 235 for x in range(c.width)))
+    dark = lambda c: sum(255 - sum(p) / 3 for p in pixels(c))
+    thin, light, hard, blue = map(row, (300, 400, 500, 600))
+    assert high(thin) <= 5 and high(light) >= 10, (high(thin), high(light))
+    assert dark(hard) > dark(light) * 1.6, (dark(light), dark(hard))
+    mid = [light.getpixel((x, light.height // 2)) for x in range(light.width)]
+    assert len({p[0] // 16 for p in mid}) >= 4, 'no grain'
+    r, g, b = (sum(p[k] for p in pixels(blue)) / (blue.width * blue.height) for k in range(3))
+    assert b > r + 15 and b > g + 8, (r, g, b)
+
+
+def shading():
+    """A large shaded block, in many pieces: one undo takes it all away, also after a save, and redo brings back the same picture."""
+    opened()
+    press('3')
+    blank = shot()
+    pen(shade('p=0.4 t=66', *BLOCK))
+    drawn = still('shading')
+    assert not same(blank, drawn)
+    press('^Z')
+    settle(1)
+    until(lambda: same(blank, shot(), (0, 80, W, 1100)), 'undo taking all of it away', 8)
+    press('^Y')
+    settle(1.5)
+    until(lambda: stamps(saved()) > 1, 'a save by itself', 30)
+    settle(2)
+    press('^Z')
+    settle(2)
+    until(lambda: same(blank, shot(), (0, 80, W, 1100)), 'undo after a save taking all of it away', 8)
+    press('^Y')
+    settle(2)
+    a, b = (i.crop((0, 80, W, 1100)).convert('L').resize((W // 8, 128), Image.BOX) for i in (drawn, still('shading.back')))  # the grain moves by part of a pixel, since saving rounds
+    assert max(ImageChops.difference(a, b).getdata() if not hasattr(a, 'get_flattened_data') else ImageChops.difference(a, b).get_flattened_data()) < 40, 'redo is not the same picture'
+    d = leave()
+    assert ink(look(d[0]), BLOCK) > 40_000
+    opened()  # and one that isn't finished yet when you leave
+    press('3')
+    low = (300, 700, 900, 1000)
+    pen(shade('p=0.4 t=66', *low))
+    assert ink(look(leave()[0]), low) > 30_000, 'the last stroke was lost'
+
+
+def button():
+    """The pen's button erases while it's held, before and after a save, and the pen writes again after. Undo brings it back."""
+    opened()
+    pen(('p=0.5', *LINE), ('p=0.5', (300, 700), (700, 700)), ('p=0.5 b', (500, 440), (500, 560)), ('p=0.5', (300, 800), (700, 800)))
+    shot('button')
+    i = look(leave()[0])
+    got = [ink(i, (290, y - 20, 710, y + 20)) for y in (500, 700, 800)]
+    assert [n > 200 for n in got] == [False, True, True], got
+    opened()
+    pen(('p=0.5 b', (500, 660), (500, 740)))  # one that was saved
+    press('^Z')
+    settle(1)
+    pen(('p=0.5 b', (500, 760), (500, 840)))
+    i = look(leave()[0])
+    got = [ink(i, (290, y - 20, 710, y + 20)) for y in (500, 700, 800)]
+    assert [n > 200 for n in got] == [False, True, False], got
+
+
+def eraser():
+    """The eraser (E) takes away pencil shading too, straight after it's drawn and after a save, and never crashes on what's gone already."""
+    opened()
+    press('3')
+    pen(shade('p=0.4 t=66', 400, 400, 700, 520))
+    press('E')
+    rub = shade('p=0.5', 380, 390, 720, 560, 12)
+    pen(rub)
+    pen(rub)
+    d = leave()
+    assert ink(look(d[0]), (380, 380, 720, 560)) == 0
+    opened()
+    press('3')
+    pen(shade('p=0.4 t=66', 400, 400, 700, 520))
+    was = sh(f'stat -c %Y.%s {ROOT}/{WKSHT}')
+    until(lambda: sh(f'stat -c %Y.%s {ROOT}/{WKSHT}') != was, 'a save by itself', 30)
+    settle(2)
+    press('E')
+    pen(rub)
+    assert ink(look(leave()[0]), (380, 380, 720, 560)) == 0
+
+
+def rub():
+    """A quick flick of the eraser takes everything it crosses, a large pencil stroke whole even after the wksht was closed, and one undo brings it all back."""
+    opened()
+    pen(('p=0.5', (300, 300), (1700, 300)), ('p=0.5', (300, 340), (1700, 340)))
+    press('3')
+    pen(shade('p=0.4 t=66', *BLOCK))
+    leave()
+    opened()
+    parts = [(290, 290, 1710, 310), (290, 330, 1710, 350), BLOCK]
+    press('E')
+    pen(('p=0.5 v=90', (1000, 250), (1000, 500)))
+    d = leave()
+    got = [ink(look(d[0]), p) for p in parts]
+    assert got == [0, 0, 0], f'left of the two lines and the pencil: {got}'
+    push(paper(), f'{ROOT}/{WKSHT}')
+    sh(f'am force-stop {APP}')
+    opened()
+    pen(('p=0.5', (300, 300), (1700, 300)))
+    press('3')
+    pen(shade('p=0.4 t=66', *BLOCK))
+    press('E')
+    pen(('p=0.5 v=90', (1000, 250), (1000, 500)))
+    press('^Z')
+    settle(1.5)
+    d = leave()
+    assert ink(look(d[0]), parts[0]) > 500 and ink(look(d[0]), BLOCK) > 40_000
+
+
+def flick():
+    """A flick of the eraser right before leaving still counts, however soon you leave, also on a page that takes a while to read. Several times,
+    since it depends on the moment."""
+    opened()
+    pen(('p=0.5', (300, 300), (1700, 300)))
+    press('3')
+    pen(shade('p=0.4 t=66', *BLOCK))
+    leave()
+    full = adb('exec-out', f"cat '{ROOT}/{WKSHT}'")
+    (out / 'flick.pdf').write_bytes(full)
+    left = []
+    for n in range(6):
+        sh(f'am force-stop {APP}')
+        push(full, f'{ROOT}/{WKSHT}')
+        opened()
+        press('E')
+        pen(('p=0.5 v=90', (1000, 250), (1000, 500)), rest=0)
+        d = leave()
+        left.append([ink(look(d[0]), p) for p in ((290, 290, 1710, 310), BLOCK)])
+    assert left == [[0, 0]] * 6, f'left of the line and the pencil, each time: {left}'
+
+
+def edge():
+    """A stroke that goes past the page's edge goes on when it's back, and a wide highlighter works right beside it."""
+    opened()
+    pen(('p=0.5', (300, 300), (0, 300), (0, 600), (300, 600)), ('p=0.5', (1700, 300), (1919, 300), (1919, 600), (1700, 600)))
+    press('5')
+    pen(('p=0.5', (4, 750), (4, 1000)))
+    shot('edge')
+    i = look(leave()[0])
+    got = [ink(i, b) for b in ((100, 590, 290, 610), (1710, 590, 1850, 610), (0, 740, 40, 1010))]
+    assert got[0] > 100 and got[1] > 70 and got[2] > 1000, got
+
+
+def lasso():
+    """The lasso (L) moves what it goes round, pen and pencil together. Undo puts it back, and redo moves it again."""
+    opened()
+    pen(('p=0.5', (420, 450), (580, 450)))
+    press('3')
+    pen(shade('p=0.5 t=66', 430, 500, 570, 560))
+    press('1')
+    pen(('p=0.5', (300, 800), (700, 800)))
+    press('L')
+    pen(('p=0.5', (380, 400), (640, 400), (640, 620), (380, 620), (380, 400)), ('p=0.5', (500, 520), (1200, 620)))
+    shot('lasso')
+    press('^Z')
+    settle(1)
+    press('^Y')
+    settle(1)
+    i = look(leave()[0])
+    old, new, other = ink(i, (380, 400, 640, 620)), ink(i, (1080, 500, 1340, 720)), ink(i, (290, 780, 710, 820))
+    assert old == 0 and new > 1000 and other > 200, (old, new, other)
+
+
+def around():
+    """The lasso picks only what it goes all the way around: not a stroke it cuts through, even by its tip, and not one the open end leaves out. A loop
+    whose end laps over its start still picks what's in the middle."""
+    opened()
+    pen(('p=0.5', (400, 400), (600, 400)), ('p=0.5', (400, 480), (760, 480)), ('p=0.5', (400, 560), (600, 560)))
+    press('L')
+    pen(('p=0.5', (360, 360), (700, 360), (700, 600), (360, 600), (360, 360), (520, 360), (520, 590)), ('p=0.5', (500, 440), (1300, 440)))
+    shot('around')
+    press('1')
+    pen(('p=0.5', (400, 800), (600, 800)), ('p=0.5', (400, 900), (600, 900)))
+    press('L')  # left open on the right, where a straight line from its end to its start cuts the lower stroke
+    pen(('p=0.5', (640, 760), (360, 760), (360, 940), (500, 940)), ('p=0.5', (450, 800), (1250, 800)))
+    i = look(leave()[0])
+    spots = {'first': (400, 400), 'long': (400, 480), 'third': (400, 560), 'upper': (400, 800), 'lower': (400, 900)}
+    here = {n: ink(i, (x - 15, y - 15, x + 100, y + 15)) > 50 for n, (x, y) in spots.items()}
+    there = {n: ink(i, (x + 785, y - 15, x + 900, y + 15)) > 50 for n, (x, y) in spots.items()}
+    assert here == {'first': False, 'long': True, 'third': False, 'upper': False, 'lower': True}, here
+    assert there == {n: not v for n, v in here.items()}, there
+
+
+NEW = ['pen 1, #000000', 'pen 1, #E63938', 'highlighter 24, #C9D131', 'highlighter 24, #4ABEB0'] + [f'pencil 1.5, #{c}' for c in 'CB3439 CF973C C9D131 34CE38 3533CC 7F37C1 C974A1 855C3F 5C8585 A58C35'.split()]
+
+
+def starts():
+    """The bar the first time: undo, redo, the two fits, lasso, then what scrolls: the eraser, the 14 pens to begin with, each a key away, and the +. A second bar has the same with pens
+    for its pencils. Favorites from before those came get both once, with your own pens after them. The pen in use is always one of them, also when it's removed."""
+    def names():
+        x = dump()
+        return [html.unescape(n) for n in re.findall(r'content-desc="([^"]+)"', x)]
+    def pens():
+        got = {}
+        for x in (900, 1100), (1100, 500), (500, 1100):  # the bar scrolls: its start, its end, and back
+            sh(f'input swipe {x[0]} 30 {x[1]} 30 400')
+            settle(0.8)
+            got.update((int(m[1]), m[2]) for n in names() if (m := re.match(r'Favorite (\d+): (.*)', n)))
+        assert sorted(got) == list(range(1, len(got) + 1)), got
+        return [got[n] for n in sorted(got)]
+    sh(f'am force-stop {APP}; rm -f /data/data/{APP}/shared_prefs/wksht.pens.xml')
+    opened()
+    all_ = names()
+    want = ['Undo', 'Redo', 'Fit page height', 'Fit page width', 'Lasso', 'Swap favorites bars (1 of 2)', 'Eraser', 'Favorite 1: pen 1, #000000', 'Hide what I wrote', 'Pages']
+    assert all_[0] == 'Done' and [n for n in all_ if n in want] == want and 'More' not in all_ and 'Page 1 of 6' in screen(), all_
+    assert pens() == NEW, pens()
+    tap('Swap favorites bars (1 of 2)')
+    assert pens() == [n.replace('pencil', 'pen') for n in NEW], pens()
+    shot('starts.pens')
+    tap('Swap favorites bars (2 of 2)')
+    shot('starts')
+    sh('input keycombination 59 8')  # Shift+1: the eleventh, pink
+    settle(0.5)
+    pen(('p=0.9 t=66', (300, 600), (900, 600)))
+    y = round((600 - TOP) / PT)
+    r, g, b = (sum(p[k] for p in pixels(look(leave()[0]).crop((200, y - 12, 560, y + 13)))) for k in range(3))
+    assert r > b > g, (r, g, b)
+
+    sh(f'am force-stop {APP}')
+    prefs('wksht.pens', favorites='PEN 1 #000000|PEN 1 #DD0000|PENCIL 1.5 #2B2B2B|PENCIL 1.5 #D62828|PENCIL 1.5 #1F5FD1|HIGHLIGHTER 24 #FFFF00|PEN 2 #123456', tool='PEN', PEN='PEN 1 #DD0000')
+    opened()
+    assert pens() == NEW + ['pen 2, #123456'], pens()
+    press('B')
+    assert pens() == [n.replace('pencil', 'pen') for n in NEW] + ['pen 2, #123456'], pens()
+    press('B')
+    press('1')
+    press('C')
+    tap('Remove')
+    assert pens() == NEW[1:] + ['pen 2, #123456'], pens()
+    pen(('p=0.5', (300, 800), (700, 800)))
+    leave()
+    sh(f'am force-stop {APP}')
+    opened()
+    assert pens() == NEW[1:] + ['pen 2, #123456'], 'the removed pen came back'
+    i = look(leave()[0])
+    r, g, b = min((i.getpixel((round(500 / PT), round((800 - TOP) / PT) + k)) for k in (-1, 0, 1)), key=sum)  # a line this thin can fall between two
+    assert r > 180 and g < 110, (r, g, b)

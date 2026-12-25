@@ -1,0 +1,353 @@
+"""The rest of the wksht screen: its pages, answers, bars, colors, sizes, and the vid beside it. Part of tablet.py, which runs it."""
+
+
+def pages():
+    """Keys turn the pages, writing lands on the page that's showing, and the wksht opens there again."""
+    opened()
+    press('right', 'right', 'right')
+    settle(1); shot('pages')
+    pen(('p=0.5', (300, 600), (700, 600)))
+    press('right', 'left')
+    d = leave()
+    shown = [ink(look(p), (0, 300, W, 1100)) for p in d]
+    assert [n > 100 for n in shown] == [False, False, False, True, False, False], shown
+    sh(f'am force-stop {APP}')
+    sh(f"am start -W -n {APP}/.WkshtActivity --es path {WKSHT} --es key '{KEY}'")
+    time.sleep(4)
+    pen(('p=0.5', (300, 700), (700, 700)))
+    press('right')  # the first arrow after the pen counts too
+    settle(1)
+    pen(('p=0.5', (300, 800), (700, 800)))
+    d = leave()
+    shown = [ink(look(p), (0, 300, W, 1100)) for p in d]
+    assert shown[3] > 400 and shown[4] > 100 and stamps(d) == 3, shown
+
+
+def answers():
+    """A shows the answers over the wksht, on the same page, where the pen can't write. A again hides them."""
+    opened()
+    bar = (round(0.6 * W), TOP + round((75 + (720 if small() else 0)) * PT) + (19 if small() else 0))  # on a phone, the first page's is under the pens, so the second's, after the gap
+    press('A')
+    r, g, b = until(lambda: (lambda p: p if p[1] > p[2] + 30 else None)(shot().getpixel(bar)), 'the green page', 10)
+    pen(('p=0.5', *LINE))
+    press('A')
+    settle(1)
+    r, g, b = shot().getpixel(bar)
+    assert b > g + 40, (r, g, b)
+    assert stamps(leave()) == 0
+
+
+def done():
+    """Mark completed (or D) marks the vid done, and the main screen writes it down in this device's own progress file. Done (or Esc) saves and closes."""
+    opened()
+    press('D')
+    until(lambda: '✓ Completed' in screen(), 'the bar saying it is completed')
+    pen(('p=0.5', *LINE))
+    press('esc')
+    until(lambda: top() != 'WkshtActivity', 'Esc closing the wksht')
+    assert ink(look(saved()[0]), AT) > 200, 'Esc should save first'
+    opened()
+    more('Mark completed')  # opened from outside, it doesn't know it was marked
+    until(lambda: '✓ Completed' in screen(), 'the bar saying it is completed')
+    pen(('p=0.5', (300, 700), (700, 700)))
+    more('Done')
+    until(lambda: top() != 'WkshtActivity', 'Done closing the wksht')
+    assert ink(look(saved()[0]), (290, 680, 710, 720)) > 200, 'Done should save first'
+    sh(f'am start -W -n {APP}/.MainActivity')
+    f = f'{ROOT}/study.pane/cloud.sync/progress/devices/*/test.999.json'
+    d = json.loads(until(lambda: sh(f'cat {f} 2>/dev/null').strip(), 'the progress file'))
+    assert d['items'][KEY.split('|')[1]]['done'], d
+
+
+def colors():
+    """A color typed as a hex code, taken with the keyboard's own Done, is the pencil's from then on, and its favorite's."""
+    opened()
+    press('3')
+    press('C')
+    tap('Any color')
+    tap('Hex')
+    sh('input keycombination 113 29; input text 0B8043; input keyevent 66')
+    settle(1)
+    shot('colors')
+    if 'Hex' in dump():
+        raise AssertionError('Done did not take the color')
+    tap('Done')  # the pen's own box
+    pen(('p=0.8 t=66', (300, 600), (900, 600)))
+    i = look(leave()[0]).crop((round(314 / PT), round((600 - TOP) / PT) - 12, round(878 / PT), round((600 - TOP) / PT) + 13))
+    r, g, b = (sum(p[k] for p in pixels(i)) / (i.width * i.height) for k in range(3))
+    assert g > r + 15 and g > b + 8, (r, g, b)
+    assert '#0B8043' in sh(f'cat /data/data/{APP}/shared_prefs/wksht.pens.xml').upper()
+
+
+@phone
+def drops():
+    """More is a drop-down under its button, with what the bar has no room for, and what's on filled in. M opens and closes it, a tap beside it closes it, and
+    another key there does what it always does. It has no title and no Close, and the page under it stays where it is."""
+    opened(tools=False)
+    before = shot()
+    tap('More')
+    s = shot('more')
+    x = dump()
+    rows = [(html.unescape(t), on == 'true', *map(int, b)) for t, on, *b in re.findall(r'<node[^>]* text="([^"]+)"[^>]* selected="(\w+)"[^>]*bounds="\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\]"', x)]
+    assert [r[0] for r in rows] == ['Pages', 'Vid', 'Mark completed'] and not any(r[1] for r in rows), rows
+    assert all(r[4] > W * 0.7 and r[3] >= TOP - 40 and r[5] - r[3] >= 47 * PHONE[2] // 160 for r in rows) and rows[-1][5] < H / 2, rows
+    assert same(before, s, (0, TOP, W // 3, H)), 'the page moved, or got darker'
+    press('M')
+    assert 'Mark completed' not in screen()
+    press('M')
+    press('D')  # a key of the wksht's own
+    says('More ✓')
+    assert 'Vid' not in screen(), 'the list should be closed'
+    tap('More')
+    x = dump()
+    assert re.search(r'text="✓ Completed"[^>]* selected="true"', x), 'it is completed'
+    sh(f'input tap 300 {H // 2}')
+    settle(0.7)
+    assert 'Vid' not in screen() and top() == 'WkshtActivity'
+    d = leave()
+    assert stamps(d) == 0
+
+
+def bars():
+    """Several favorites bars: made, swapped with the button or a key, each with the pen last used on it, kept after a restart, and removed. The first keeps its pens throughout."""
+    opened()
+    press('2')
+    tap('Add another favorites bar')
+    tap('New bar, empty')
+    tap('Add a favorite pen')
+    tap('Add')
+    shot('bars.2')
+    assert bounds('Swap favorites bars (2 of 2)') and bounds('Favorite 1: pen 3, #DD0000') and not bounds('Favorite 2: pen 3, #DD0000')
+    press('C')
+    tap('Any color')
+    tap('Hex')
+    sh('input keycombination 113 29; input text 0B8043; input keyevent 66')
+    settle(1)
+    tap('Done')
+    pen(('p=0.5', (300, 300), (700, 300)))  # green, on bar 2
+    tap('Swap favorites bars (2 of 2)')
+    shot('bars.1')
+    assert bounds('Swap favorites bars (1 of 2)') and bounds('Favorite 5: highlighter 24, #FFFF00')
+    pen(('p=0.5', (300, 400), (700, 400)))  # red, the last one there
+    press('B')
+    pen(('p=0.5', (300, 500), (700, 500)))  # green again
+    leave()
+    sh(f'am force-stop {APP}')
+    opened()
+    pen(('p=0.5', (300, 600), (700, 600)))  # and after a restart
+    sh('input keycombination 59 30')
+    tap('Remove this bar')
+    tap_last('Remove')
+    assert bounds('Add another favorites bar') and bounds('Favorite 5: highlighter 24, #FFFF00')
+    pen(('p=0.5', (300, 700), (700, 700)))
+    i = look(leave()[0])
+    got = [min((i.getpixel((round(500 / PT), round((y - TOP) / PT) + k)) for k in (-1, 0, 1)), key=sum) for y in (300, 400, 500, 600, 700)]
+    assert [('g' if g > r + 40 else 'r' if r > g + 40 else '?') for r, g, b in got] == list('grggr'), got
+
+
+def hides():
+    """H hides what you wrote, on the screen only, and brings it back."""
+    opened()
+    blank = shot()
+    pen(('p=0.5', *LINE))
+    press('H')
+    settle(1)
+    until(lambda: same(blank, shot(), (0, 80, W, 1100)), 'hiding it', 8)
+    press('H')
+    settle(1)
+    until(lambda: not same(blank, shot(), AT), 'showing it again', 8)
+    assert ink(look(leave()[0]), AT) > 200
+
+
+def fits():
+    """Fit page height and fit page width, on the bar right after Redo and by key: the tablet is held upright, where the two differ most. The page fills
+    the screen that way, the page in the middle stays, and the pen still writes where it touches."""
+    sh('settings put system accelerometer_rotation 0; settings put system user_rotation 1')
+    try:
+        until(lambda: shot().size == (H, W), 'the screen turned upright')
+        sh(f"am start -W -n {APP}/.WkshtActivity --es path {WKSHT} --es key '{KEY}' --ez vid true")
+
+        bar = TOP  # one line, upright too
+
+        def bars(x=H // 2):
+            """The pages' purple title bars down the middle of the screen: where each starts, and how high it is."""
+            i, runs = shot(), []
+            for y in range(bar, W):
+                p = i.getpixel((x, y))
+                if p[2] > p[1] + 40 and p[2] > p[0]:
+                    if runs and sum(runs[-1]) == y:
+                        runs[-1][1] += 1
+                    else:
+                        runs.append([y, 1])
+            return [b for b in runs if b[1] > 20]
+        about = lambda a, b, by=3: abs(a - b) <= by
+        until(bars, 'the wksht on the screen')
+        settle(1)
+        spots = {n: [int(v) for v in b] for n, *b in re.findall(r'content-desc="(Undo|Redo|Fit page height|Fit page width|Eraser)"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', dump())}
+        assert sorted(spots, key=lambda n: spots[n][0]) == ['Undo', 'Redo', 'Fit page height', 'Fit page width', 'Eraser'] and len({b[1] for b in spots.values()}) == 1, spots
+        room, wide, tall = W - bar, H / 1224, (W - bar) / 720  # what's under the bar, and how big a point is for each fit
+
+        tap('Fit page height')
+        settle(1)
+        b = bars()
+        shot('fit.height')
+        assert len(b) == 1 and about(b[0][0], bar + 57.5 * tall) and about(b[0][1], 35 * tall), b
+        # a line from (px, py) on the upright screen, in the pen's own places, which don't turn with it
+        turned = lambda x, y: (W - 1 - y, x)
+        pen(('p=0.5', turned(400, 1000), turned(800, 1000)))
+        settle(1)
+        shot('fit.written')
+        press('right')
+        press('right')
+        settle(1)
+        press('T')
+        settle(1)
+        b = bars()
+        assert len(b) == 1 and about(b[0][0], bar + 57.5 * tall), f'page 3 should fill the screen: {b}'
+
+        press('W')
+        settle(1)
+        b = bars()
+        shot('fit.width')
+        assert all(about(x[1], 35 * wide) for x in b) and any(about(x[0], bar + (room - 720 * wide) / 2 + 57.5 * wide) for x in b), b
+        i = shot()
+        assert all(min(i.getpixel((x, W // 2 + 60))) > 240 for x in (3, H - 4)), 'the page should reach both sides'
+        tap('Fit page width')
+        settle(1)
+        assert bars() == b, 'fitting again changes nothing'
+        d = leave()
+        i = look(d[0])
+        left = (1224 * tall - H) / 2  # fitted by height, the middle of the page is in the middle of the screen
+        x1, x2, y = (400 + left) / tall, (800 + left) / tall, (1000 - bar) / tall
+        dark = [(x, yy) for yy in range(100, 720) for x in range(1224) if min(i.getpixel((x, yy))) < 200]
+        assert dark and about(min(p[0] for p in dark), x1, 5) and about(max(p[0] for p in dark), x2, 5) and all(about(p[1], y, 5) for p in dark), (min(dark), max(dark), x1, x2, y)
+        assert not stamps_on(d[2]), 'nothing else was written'
+    finally:
+        sh('settings put system user_rotation 0')
+        until(lambda: shot().size == (W, H), 'the screen turned back')
+
+
+def long():
+    """An 80-page wksht: what's written just before leaving is saved, page by page, and leaving is quick."""
+    push(paper(80), f'{ROOT}/{WKSHT}')
+    opened()
+    for n in range(3):
+        pen(*[('p=0.5', (300, y), (900, y)) for y in range(300, 1000, 100)])
+        press('right')
+    pen(('p=0.5', *LINE))
+    start = time.time()
+    d = leave()
+    took = time.time() - start
+    assert len(d) == 80 and stamps(d) == 22 and [bool(ink(look(d[n]), (0, 300, W, 1100))) for n in range(5)] == [True] * 4 + [False], stamps(d)
+    assert took < 6, f'leaving took {took:.1f} s'
+
+
+def outside():
+    """A wksht that changed on another device while it was open: both are kept."""
+    opened()
+    pen(('p=0.5', *LINE))
+    push(paper(title='CHANGED'), f'{ROOT}/{WKSHT}')
+    d = leave()
+    assert 'CHANGED' in d[0].get_text() and stamps(d) == 0
+    both = [f for f in sh(f'ls {ROOT}/{os.path.dirname(WKSHT)}').split() if '.part.01.' in f]
+    assert len(both) == 2, both
+    mine = next(f for f in both if f != os.path.basename(WKSHT))
+    assert stamps(saved(f'{os.path.dirname(WKSHT)}/{mine}')) == 1
+
+
+def remembers():
+    """The pen used last, the favorites, and hidden ink's way back are there after a restart."""
+    opened()
+    press('2')
+    leave()
+    sh(f'am force-stop {APP}')
+    opened()
+    pen(('p=0.5', *LINE))
+    i = look(leave()[0])
+    r, g, b = i.getpixel((round(500 / PT), round((500 - TOP) / PT)))
+    assert r > 180 and g < 90, (r, g, b)
+
+
+def vid():
+    """The vid's window on a wksht: it floats where you drag it, docks beside the page or over it, and gets larger and smaller. The page turns with it, and how far you got is kept."""
+    push(movie(), f'{ROOT}/{FILM}')
+    sh(f'am start -W -n {APP}/.MainActivity')
+    until(lambda: FILM in kept('vids').get('all', ''), 'the list of vids')
+    opened()
+    more('Vid')
+    until(lambda: any(red(shot().getpixel((x, y))) for x, y in ((1500, 300), (1500, 400))), 'the vid playing')
+    press('K')  # so the screen can be read
+    f = until(lambda: bounds('Vid window'), 'the window')
+    shot('vid.float')
+    assert f[0] > 900 and f[1] >= TOP and 600 < f[2] - f[0] < 900, f
+    assert abs((f[2] - f[0]) * 9 / 16 + 144 - (f[3] - f[1])) < 6, f'it should keep the shape of the vid: {f}'
+
+    x, y = f[0] + 100, f[1] + 30
+    sh(f'input swipe {x} {y} {x - 700} {y + 300} 600')
+    g = until(lambda: bounds('Vid window'), 'the window')
+    assert abs(g[0] - f[0] + 700) < 80 and abs(g[1] - f[1] - 300) < 80 and g[2] - g[0] == f[2] - f[0], (f, g)
+    c = bounds('Resize the vid')
+    sh(f'input swipe {(c[0] + c[2]) // 2} {(c[1] + c[3]) // 2} {(c[0] + c[2]) // 2 - 200} {(c[1] + c[3]) // 2 - 110} 600')
+    h = until(lambda: bounds('Vid window'), 'the window')
+    assert abs(g[2] - g[0] - 200 - (h[2] - h[0])) < 80 and h[:2] == g[:2], (g, h)
+
+    tap('Dock the vid left')
+    settle(1)
+    d = bounds('Vid window')
+    shot('vid.left')
+    assert d[0] == 0 and d[1] in range(TOP - 3, TOP + 4) and abs(d[2] - 0.4 * W) < 4 and d[3] == H, d
+    e = bounds('Resize the vid')
+    sh(f'input swipe {(e[0] + e[2]) // 2} 700 {(e[0] + e[2]) // 2 + 190} 700 600')
+    d2 = until(lambda: bounds('Vid window'), 'the window')
+    assert abs(d2[2] - d[2] - 190) < 40, (d, d2)
+    tap('Dock the vid right')
+    r = until(lambda: bounds('Vid window'), 'the window')
+    assert r[2] == W and abs(r[2] - r[0] - (d2[2] - d2[0])) < 4, r
+    tap('Dock the vid on top')
+    t = until(lambda: bounds('Vid window'), 'the window')
+    shot('vid.top')
+    assert t[0] == 0 and t[2] == W and t[3] < H - 200, t
+    tap('Close the vid')
+    until(lambda: not bounds('Vid window'), 'the window closed')
+    press('P')
+    press('K')
+    assert until(lambda: bounds('Vid window'), 'the window') == t, 'it should open where it was'
+    tap('Dock the vid right')
+    r = bounds('Vid window')
+
+    press('K')  # play, and 10 seconds on is page 2
+    sh('input keycombination 59 40')
+    time.sleep(5)
+    press('K')
+    s = until(lambda: re.search(r'0:(\d\d) / 0:40', screen()), 'where it is')
+    assert 11 <= int(s[1]) <= 19, s[0]
+    pen(('p=0.5', (200, 600), (600, 600)))
+    shot('vid.page.2')
+    press('J')
+    press('J')
+    settle(1)
+    assert '0:00 / 0:40' in screen()
+    press('back')
+    until(lambda: top() == 'MainActivity', 'the main screen')
+    d = saved()
+    d.save(out / 'vid.pdf')
+    assert [stamps_on(p) for p in d][:3] == [0, 1, 0], [stamps_on(p) for p in d]
+    f = f'{ROOT}/study.pane/cloud.sync/progress/devices/*/test.999.json'
+    def place():
+        t = sh(f'cat {f} 2>/dev/null').strip()
+        i = json.loads(t)['items'].get(KEY.split('|')[1], {}) if t else {}
+        return i if i.get('at', 99) < 1 else None
+    j = until(place, 'the place it was left at, in the progress file')
+    played = sum(b - a for a, b in j['watched'])
+    assert abs(j['length'] - 40) < 0.5 and 4 < played < 20 and j['at'] < 1 and not any(a < 9 < b for a, b in j['watched']), j
+
+    tap_like('Vids')
+    tap('Watch')  # by itself, on the whole screen
+    until(lambda: red(shot().getpixel((W // 2, H // 2))), 'the vid')
+    for _ in range(3):
+        press('L')
+    until(lambda: blue(shot().getpixel((W // 2, H // 2))), 'the second half')
+    press('esc')
+    until(lambda: top() == 'MainActivity', 'the main screen')
+    until(lambda: json.loads(sh(f'cat {f}'))['items'][KEY.split('|')[1]]['at'] > 25, 'the new place')
+    says('Resume')

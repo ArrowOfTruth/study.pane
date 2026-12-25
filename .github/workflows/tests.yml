@@ -1,0 +1,175 @@
+# The study pane's tests and its Android app. tools/github.py says how it works, and `tools/github.py check` starts it.
+name: tests
+on:
+  push: { branches: [main, test] }
+  workflow_dispatch:
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+permissions: { contents: read }
+env: { PYTHONUTF8: 1 }
+
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      windows: ${{ steps.plan.outputs.windows }}
+      tablet: ${{ steps.plan.outputs.tablet }}
+      app: ${{ steps.plan.outputs.app }}
+      final: ${{ steps.plan.outputs.final }}
+      made: ${{ steps.plan.outputs.made }}
+      hash: ${{ steps.hash.outputs.hash }}
+    steps:
+      - uses: actions/checkout@v6
+      - id: hash
+        run: echo "hash=$(python3 tools/github.py hash)" >> $GITHUB_OUTPUT
+      - id: passed
+        uses: actions/cache/restore@v5
+        with: { path: passed.txt, key: "passed-${{ steps.hash.outputs.hash }}", lookup-only: true }
+      - id: plan
+        env: { PASSED: "${{ steps.passed.outputs.cache-hit }}" }
+        run: python3 tools/github.py plan
+
+  own: # the tools' own tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v6
+      - run: pip install -q -r source/tests/needs.txt
+      - env: { PANE_AWAY: "${{ runner.temp }}/away" }
+        run: python3 tools/github.py own
+
+  app:
+    needs: plan
+    if: needs.plan.outputs.app == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v6
+      - uses: ./.github/actions/android
+      - run: python3 source/tests/sync/run.py ${{ github.run_number }}000 300 # other rounds each time
+      - run: python3 source/android/build_app.py --unsigned --out app
+      - uses: actions/upload-artifact@v5
+        with:
+          name: app
+          retention-days: 2
+          path: app/unsigned.apk
+
+  tablet:
+    needs: [plan, app]
+    if: needs.plan.outputs.tablet != '[]'
+    name: tablet ${{ matrix.its.n }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix: { its: "${{ fromJSON(needs.plan.outputs.tablet) }}" }
+    steps:
+      - uses: actions/checkout@v6
+      - uses: ./.github/actions/android
+        with: { tablet: 'true' }
+      - uses: actions/download-artifact@v6
+        with: { name: app, path: app }
+      - env: { PANE_GPU: swiftshader_indirect, PANE_SLOW: '3', PANE_RESULTS: "${{ runner.temp }}/results.jsonl" }
+        run: |
+          python3 source/android/build_app.py --sign app/unsigned.apk --out app # with a key of its own: the real one is only in the last step
+          python3 source/tests/tablet.py --tablets 1 --apk app/study.pane.apk ${{ matrix.its.names }}
+      - if: always()
+        uses: actions/upload-artifact@v5
+        with: { name: "results.tablet.${{ matrix.its.n }}", path: "${{ runner.temp }}/results.jsonl", retention-days: 2 }
+      - if: failure()
+        uses: actions/upload-artifact@v5
+        with:
+          name: pictures.tablet.${{ matrix.its.n }}
+          retention-days: 2
+          path: |
+            ${{ runner.temp }}/shots/**/*.failed*.png
+            ${{ runner.temp }}/shots/**/*.log
+
+  made-up: # the courses the windows are tested on. They need ffmpeg, and only a change to them needs them again
+    needs: plan
+    if: needs.plan.outputs.windows != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env: { PANE_MADE_UP: made.up }
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/cache@v5
+        id: kept
+        with: { path: made.up, key: "made-up-${{ needs.plan.outputs.made }}", enableCrossOsArchive: true }
+      - if: steps.kept.outputs.cache-hit != 'true'
+        run: |
+          (sudo apt-get update -q; sudo apt-get install -y -q ffmpeg) > /dev/null; pip install -q -r source/tests/needs.txt
+          python3 source/tests/made_up.py
+
+  windows:
+    needs: [plan, made-up]
+    runs-on: windows-2025
+    timeout-minutes: 30
+    env: { PANE_AWAY: "${{ github.workspace }}/../away", PANE_MADE_UP: made.up } # on the same disk, or the pane's program can't be moved into place
+    defaults: { run: { shell: bash } }
+    steps:
+      - run: git config --global core.autocrlf false
+      - { shell: pwsh, run: Set-DisplayResolution -Width 1920 -Height 1080 -Force }
+      - uses: actions/checkout@v6
+      - uses: actions/cache/restore@v5
+        with: { path: made.up, key: "made-up-${{ needs.plan.outputs.made }}", enableCrossOsArchive: true, fail-on-cache-miss: true }
+      - run: |
+          python source/get_program.py "$RUNNER_TEMP" > get.txt 2>&1 || { cat get.txt; exit 1; }
+          mkdir -p "$RUNNER_TEMP/pane"
+      - run: |
+          export PANE_RESULTS="$RUNNER_TEMP\\results.jsonl" TMP="$RUNNER_TEMP\\pane" TEMP="$RUNNER_TEMP\\pane"
+          names=$(echo '${{ needs.plan.outputs.windows }}' | sed 's/\bunit\b//' | xargs) # those always run
+          node source/tests/run.js ${names:+--windows $names}
+      - if: github.ref == 'refs/heads/main'
+        run: python tools/package.py windows packages
+      - if: github.ref == 'refs/heads/main'
+        uses: actions/upload-artifact@v5
+        with: { name: windows, path: packages/study.pane.windows.zip, retention-days: 1, compression-level: 0 }
+      - if: always()
+        uses: actions/upload-artifact@v5
+        with: { name: results.windows, path: "${{ runner.temp }}/results.jsonl", retention-days: 2 }
+      - if: failure()
+        uses: actions/upload-artifact@v5
+        with: { name: pictures.windows, path: "${{ runner.temp }}/pane/**", retention-days: 2 }
+
+  all: # every test has passed on this very code, and here's the app they ran on. tools/github.py check signs it on the computer that asked
+    needs: [plan, own, app, tablet, windows]
+    if: ${{ !cancelled() && !failure() && needs.plan.outputs.final == 'true' && needs.app.result == 'success' && needs.own.result == 'success' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/download-artifact@v6
+        with: { name: app, path: signed }
+      - uses: actions/upload-artifact@v5
+        with: { name: signed, path: signed, retention-days: 7 }
+
+  package: # only for main, and only here is the key that tablets know the app by: the environment gives it to no other branch
+    needs: [plan, own, app, tablet, windows]
+    if: ${{ !cancelled() && !failure() && github.ref == 'refs/heads/main' && needs.app.result == 'success' && needs.own.result == 'success' && needs.windows.result == 'success' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    environment: packages
+    permissions: { contents: write }
+    steps:
+      - uses: actions/checkout@v6
+      - uses: ./.github/actions/android
+      - uses: actions/download-artifact@v6
+        with: { name: app, path: app }
+      - uses: actions/download-artifact@v6
+        with: { name: windows, path: packages }
+      - env:
+          KEY: ${{ secrets.PANE_KEY }}
+          PASSWORD: ${{ secrets.PANE_KEY_PASSWORD }}
+          PANE_KEYS: ${{ runner.temp }}/keys
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ -z "$KEY" ]; then echo "The key isn't on GitHub, so there are no packages."; exit; fi
+          umask 077; mkdir $PANE_KEYS; printf %s "$KEY" | base64 -d > $PANE_KEYS/study.pane.jks; printf %s "$PASSWORD" > $PANE_KEYS/password.txt
+          python3 source/android/build_app.py --sign app/unsigned.apk --out packages
+          rm -rf $PANE_KEYS
+          python3 tools/package.py release packages
+      - run: echo '${{ github.sha }}' > passed.txt
+      - uses: actions/cache/save@v5
+        with: { path: passed.txt, key: "passed-${{ needs.plan.outputs.hash }}" }

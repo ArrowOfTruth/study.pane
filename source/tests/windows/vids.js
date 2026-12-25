@@ -1,0 +1,20 @@
+// five formats at once, tracking, closing question, second start
+module.exports=async t=>{ const {say,wait,calm,until,byKind,js,shot,J,wins}=t;
+ const m=await until(()=>byKind('main')[0]); await until(()=>js(m,"!!document.querySelector('.row')")); await js(m,"show('kite.101','lec','kite.101/lec/ch.18')"); const V=await js(m,'pane.view(false)');
+ say(V.courses.length===6,'all six courses listed',V.courses.map(c=>c.groups.length));
+ const pick={'h264+opus':['ex.27','quiz'],'av1':['ex.42','Cutting the Spars'],'h264+aac':['ex.32','Flat'],'vp9 10bit':['ex.40','Mending'],'vp9':['ch.18','part 1']}; const keys={};
+ const all=V.courses.find(c=>c.code==='kite.101').groups.flatMap(g=>g.units);
+ for(const [k,[s,n]] of Object.entries(pick)){const u=all.find(u=>u.scope===s);const i=u.items.find(i=>i.type==='vid'&&i.title.toLowerCase().includes(n.toLowerCase())); if(!i){say(false,'no vid for '+k,u.items.filter(i=>i.type==='vid').map(i=>i.title));continue} keys[k]='kite.101|'+i.id; await js(m,`pane.open(${JSON.stringify(keys[k])})`)}
+ await until(()=>byKind('vid').length===5); say(byKind('vid').length===5,'vid windows open at once',byKind('vid').length); const W={};
+ for(const [k,key] of Object.entries(keys)){const w=byKind('vid').find(w=>w.item&&'kite.101|'+w.item.id===key); W[k]=w; const ok=await until(()=>js(w,"document.querySelector('video').currentTime>1"),20000); const s=await js(w,"(()=>{const v=document.querySelector('video');return {t:+v.currentTime.toFixed(1),h:v.videoHeight,err:v.error&&v.error.message,fr:v.getVideoPlaybackQuality().totalVideoFrames,au:v.webkitAudioDecodedByteCount}})()"); say(!!ok&&s.h>0&&s.au>0,'plays '+k,s)}
+ await js(m,`pane.open(${JSON.stringify(keys['vp9'])})`); await calm(); say(byKind('vid').length===5,'opening a vid again reuses its window');
+ const c=t.spawn(); const code=await Promise.race([new Promise(r=>c.on('exit',r)),wait(9000).then(()=>'still running')]); say(code===0&&t.second()===1,'second start hands over to the first',{code,second:t.second()});
+ // skipping to the end isn't watching
+ const a=W['h264+aac']; await js(a,"(()=>{const v=document.querySelector('video');v.currentTime=v.duration*0.96})()"); await wait(2500); t.clearAsked(); a.close(); await until(()=>a.isDestroyed()); say(t.asked().length===0,'skipping ahead: closes without asking');
+ // really play the short one, fast
+ const w=W['vp9 10bit']; for(const k of ['h264+opus','av1','vp9']) await js(W[k],"document.querySelector('video').pause()"); await js(w,"document.querySelector('video').currentTime=0"); await calm(); await js(w,"document.querySelector('video').playbackRate=12"); await until(()=>js(w,"(()=>{const v=document.querySelector('video');return v.currentTime>v.duration*0.93||v.ended})()"),45000);
+ await js(w,"document.querySelector('video').pause()"); await calm(); t.clearAsked(); t.answer(2,0); w.close(); await until(()=>t.asked().length===1,4000); await calm(); say(t.asked().length===1&&!w.isDestroyed(),'asks at 90%, and Keep watching keeps it open',t.asked()[0]&&t.asked()[0].detail); w.close(); await until(()=>w.isDestroyed(),4000); say(w.isDestroyed(),'then closes');
+ let d=J('kite.101'); const it=d&&d.items[keys['vp9 10bit'].split('|')[1]]; say(!!(it&&it.done),'marked finished in the file',it&&{done:it.done,at:it.at,pieces:it.watched.length}); say(d&&d.log.length>=1,'sitting logged',d&&d.log);
+ await shot(m,'main'); await shot(W['vp9'],'vid');
+ // closing the pane saves the rest
+ await js(W['vp9'],"document.querySelector('video').currentTime=1500"); await wait(1500); await js(W['vp9'],"document.querySelector('video').play()"); await wait(2500); t.answer(1,1,1); t.app.once('will-quit',()=>{d=J('kite.101'); const s=d.items[keys['vp9'].split('|')[1]]; say(s&&s.at>1500&&s.at<1510,'closing the pane saved the spot',s&&s.at); say(wins().length===0,'every window closed',wins().length)}); m.close(); };

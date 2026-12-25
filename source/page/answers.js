@@ -1,0 +1,25 @@
+// The answers and slides in a window of their own. main.js passes on where the vid is, and moves it.
+'use strict';
+const key = new URLSearchParams(location.search).get('key');
+const sheet = new Sheet(document.getElementById('sheet'), key, t => pane.jump(key, t));
+pane.onTime(t => sheet.time(t));
+
+const [clear, full] = ['Unblur', 'Full screen'].map(text => {
+  const b = document.createElement('button');
+  b.className = 'btn';
+  b.textContent = text;
+  document.querySelector('.top').append(b);
+  return b;
+});
+fullButton(full);
+clear.onclick = () => pane.unblur(key);
+sheet.oncleared = on => { clear.textContent = on ? 'Blur' : 'Unblur'; clear.setAttribute('aria-pressed', on); };
+pane.onClear(on => sheet.clear(on));
+const hint = async () => {
+  const k = await pane.keys(), of = a => hintOf(k, a);
+  full.title = `Full screen, on or off${of('full')}`;
+  clear.title = `Read the answers without the mouse over them, or blur them again${of('over')}`;
+  sheet.seg.title = `Switch between the answers and the slides${of('slides')}`;
+};
+hint();
+pane.onChange(hint);

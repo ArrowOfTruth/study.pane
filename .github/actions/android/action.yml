@@ -1,0 +1,25 @@
+name: Android
+description: The JDK and the parts of Android's SDK that the app is built with, and the virtual tablet if it's asked for
+inputs:
+  tablet: { description: the virtual tablet too, default: 'false' }
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-java@v5
+      with: { distribution: temurin, java-version: '20' }
+    - shell: bash
+      run: |
+        echo "PANE_AWAY=$RUNNER_TEMP/away" >> $GITHUB_ENV
+        if [ '${{ inputs.tablet }}' = true ]; then # its disk needs the room that other tools take up on GitHub's computers
+          echo "TMPDIR=$RUNNER_TEMP/shots" >> $GITHUB_ENV; mkdir -p $RUNNER_TEMP/shots
+          sudo rm -rf $ANDROID_HOME/ndk $ANDROID_HOME/cmake /usr/share/dotnet /opt/ghc /usr/local/.ghcup &
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules > /dev/null
+          sudo udevadm control --reload-rules; sudo udevadm trigger --name-match=kvm
+          (sudo apt-get update -q; sudo apt-get install -y -q ffmpeg) > /dev/null &
+          more='platform-tools emulator system-images;android-36.1;google_apis;x86_64'
+        fi
+        # the versions build_app.py names. The licenses are agreed to on GitHub's computers already; it stops if a new one comes up
+        tools=$(grep -oE "build-tools/[0-9.]+" source/android/build_app.py | tail -1) platform=$(grep -oE "platforms/android-[0-9.]+" source/android/build_app.py | tail -1)
+        $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "${tools/\//;}" "${platform/\//;}" $more < /dev/null | tail -1
+        pip install -q -r source/tests/needs.txt
+        wait

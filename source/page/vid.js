@@ -1,0 +1,190 @@
+'use strict';
+const key = new URLSearchParams(location.search).get('key'), course = key.split('|')[0];
+const v = document.querySelector('video'), done = document.getElementById('done'), speed = document.getElementById('speed');
+const seen = document.getElementById('seen'), track = document.getElementById('track');
+let watched = [], fresh = [], last = null, sentAt = null, info;
+
+function drawTrack() {
+  const n = watched.reduce((s, [a, b]) => s + b - a, 0), d = v.duration;
+  if (!d) return;
+  seen.textContent = `${Math.min(100, Math.floor(100 * n / d))}% watched`;
+  track.replaceChildren(...watched.map(([a, b]) => {
+    const i = document.createElement('i');
+    i.style.left = `${100 * a / d}%`; i.style.width = `${100 * (b - a) / d}%`;
+    return i;
+  }));
+}
+
+// Only what is really played counts: a jump ends one piece and starts another.
+function note() {
+  const t = v.currentTime;
+  if (last != null && t > last && t - last < 2 * v.playbackRate + 1) { fresh.push([last, t]); watched = rules.join([...watched, [last, t]]); }
+  last = v.seeking ? null : t;
+}
+const tell = () => { if (info && info.wksht) { pane.time(key, v.currentTime); sheet?.time(v.currentTime); } }; // for the answers
+v.addEventListener('timeupdate', tell);
+v.addEventListener('seeked', tell);
+v.addEventListener('timeupdate', () => { if (v.seeking) return; if (!v.paused || last != null) note(); });
+v.addEventListener('seeking', () => { last = null; });
+v.addEventListener('seeked', () => { last = v.paused ? null : v.currentTime; report(); });
+v.addEventListener('play', () => { last = v.currentTime; });
+v.addEventListener('pause', () => { if (!v.seeking) note(); last = null; report(); });
+v.addEventListener('ended', () => report());
+
+async function report() {
+  if (!info || !v.duration || (sentAt === v.currentTime && !fresh.length)) return;
+  const pieces = rules.join(fresh);
+  fresh = [];
+  sentAt = v.currentTime;
+  await pane.watched(key, { at: v.ended ? 0 : v.currentTime, length: v.duration, pieces });
+  drawTrack();
+}
+setInterval(() => { if (!v.paused) report(); }, 1000);
+async function pauseAndReport() { if (!v.paused) { note(); v.pause(); last = null; } await report(); } // main.js calls this before closing
+
+function setSpeed(r) { v.playbackRate = Math.min(3, Math.max(0.5, Math.round(r * 4) / 4)); }
+v.addEventListener('ratechange', () => { speed.textContent = `${v.playbackRate}×`; localStorage.setItem('speed', v.playbackRate); });
+speed.onclick = () => setSpeed(1);
+
+// ------------------------------------------------------------ the controls at the top
+
+const $ = id => document.getElementById(id), seek = $('seek'), volume = $('volume');
+const clock = s => rules.clock(s, v.duration >= 3600);
+let dragging = false;
+function drawPlace() {
+  if (!v.duration) return;
+  if (!dragging) seek.value = v.currentTime;
+  $('clock').textContent = `${clock(v.currentTime)} / ${clock(v.duration)}`;
+  $('far').firstElementChild.style.width = `${100 * v.currentTime / v.duration}%`; // the thin line in full screen
+  seek.setAttribute('aria-valuetext', clock(v.currentTime));
+}
+for (const e of ['timeupdate', 'seeking', 'seeked', 'durationchange']) v.addEventListener(e, drawPlace);
+v.addEventListener('durationchange', () => { seek.max = v.duration || 1; drawPlace(); drawTrack(); });
+seek.addEventListener('input', () => { dragging = true; v.currentTime = +seek.value; });
+seek.addEventListener('change', () => { dragging = false; });
+seek.addEventListener('mousemove', e => { // the time under the mouse; the handle is 16 px wide
+  const b = seek.getBoundingClientRect(), part = (e.clientX - b.left - 8) / (b.width - 16);
+  if (v.duration) seek.title = clock(Math.min(1, Math.max(0, part)) * v.duration);
+});
+const drawPlaying = () => $('view').classList.toggle('playing', !v.paused);
+v.addEventListener('play', drawPlaying);
+v.addEventListener('pause', drawPlaying);
+v.addEventListener('volumechange', () => {
+  volume.value = v.muted ? 0 : v.volume;
+  $('view').classList.toggle('muted', v.muted || !v.volume);
+  localStorage.setItem('volume', v.volume);
+});
+volume.oninput = () => { v.muted = false; v.volume = +volume.value; };
+$('mute').onclick = () => { if (!v.volume) { v.volume = 0.5; v.muted = false; } else v.muted = !v.muted; };
+$('play').onclick = () => act('play'); // a click on the picture only brings the window to the front
+v.ondblclick = () => act('full');
+fullButton($('full'));
+
+// In full screen the controls show only while the mouse is where they are (style.css). A mouse that rests goes away too.
+let still = null;
+function awake() {
+  $('view').classList.remove('still');
+  clearTimeout(still);
+  still = setTimeout(() => $('view').classList.add('still'), 2500);
+}
+addEventListener('mousemove', awake);
+pane.onFull(awake);
+new ResizeObserver(() => $('view').style.setProperty('--bars', `${$('bars').offsetHeight}px`)).observe($('bars')); // the answers' own bar goes under them
+
+// ------------------------------------------------------------ the answers: over the vid, in this window, or in a window of their own, but never in both
+
+let sheet = null, sheetOn = false, windowOn = false;
+/** What A does: with the answers in their own window, unblur them there, or blur them again. Otherwise show them over the vid, ready to read, or put them away. */
+function answersKey() { if (windowOn && !sheetOn) unblur(); else toggleSheet(); }
+function toggleSheet() {
+  if (!info || !info.wksht) return;
+  sheetOn = !sheetOn;
+  if (!sheet) { sheet = new Sheet($('sheet'), key, jump); sheet.now = v.currentTime; }
+  $('sheet').classList.toggle('off', !sheetOn);
+  $('view').classList.toggle('covered', sheetOn);
+  $('over')?.setAttribute('aria-pressed', sheetOn);
+  loadKeys();
+  pane.sheet(sheetOn).catch(() => {}); // the keys go through main.js while the PDF can have the keyboard
+  if (sheetOn) sheet.time(v.currentTime); else { document.activeElement?.blur(); window.focus(); }
+  drawClear();
+}
+pane.onWindow(on => { windowOn = on; if (on && sheetOn) toggleSheet(); else drawClear(); });
+
+// Unblurred, the answers here and in their own window can be read without the mouse over them. If neither is open, their window opens.
+async function unblur() {
+  if (!info || !info.wksht) return;
+  if (await pane.unblur(key) === 'opened') localStorage.removeItem('answers');
+}
+let clear = false;
+pane.onClear(on => { clear = on; drawClear(); });
+function drawClear() {
+  sheet?.clear(clear);
+  if (!$('clear')) return;
+  $('clear').textContent = clear ? 'Blur answers' : 'Unblur answers';
+  $('clear').setAttribute('aria-pressed', clear);
+  $('clear').hidden = !windowOn && !sheetOn; // only what does something now
+  $('over').hidden = windowOn;
+  $('window').setAttribute('aria-pressed', windowOn);
+}
+
+const jump = t => { v.currentTime = Math.min(v.duration || 0, Math.max(0, t)); }; // main.js calls this for a slide clicked in the answers window
+const skip = by => jump(v.currentTime + by);
+const acts = { play: () => v.paused ? v.play() : v.pause(), back: () => skip(-10), ahead: () => skip(10),
+  slower: () => setSpeed(v.playbackRate - 0.25), faster: () => setSpeed(v.playbackRate + 0.25),
+  full: () => pane.fullscreen(), over: answersKey, clear: unblur,
+  slides: () => sheetOn ? sheet.flip() : pane.flip(key) };
+const act = a => acts[a] && acts[a](); // main.js calls this for keys pressed in the answers
+let keys = defaults();
+async function loadKeys() {
+  keys = await pane.keys();
+  const hint = (id, text, ...as) => { const k = as.flatMap(a => keys[a].slice(0, 1)).map(shown); if ($(id)) $(id).title = text + (k.length ? ` (${k.join(', ')})` : ''); };
+  hint('play', 'Play or pause', 'play');
+  hint('full', 'Full screen, on or off', 'full');
+  hint('over', 'Show or hide the answers over the vid', 'over');
+  hint('clear', 'Read the answers without the mouse over them, or blur them again', 'over', 'clear');
+  if (sheet) sheet.seg.title = 'Switch between the answers and the slides' + (keys.slides.length ? ` (${shown(keys.slides[0])})` : '');
+}
+addEventListener('keydown', e => {
+  if (e.target.matches('button, input') && (e.key === ' ' || e.key === 'Enter')) return;
+  const a = actionOf(keys, keyName(e));
+  if (acts[a]) { e.preventDefault(); e.stopPropagation(); if (!e.repeat || a === 'back' || a === 'ahead') act(a); }
+}, true);
+$('settings').onclick = () => pane.settings();
+
+pane.onAnswersClosed(() => localStorage.setItem('answers', 'closed')); // so the next vid opens without them
+
+done.onchange = () => pane.mark(key, done.checked);
+pane.onChange(async () => { loadKeys(); const i = await pane.vid(key); if (i) done.checked = !!i.done; });
+
+(async () => {
+  info = await pane.vid(key);
+  loadKeys();
+  if (!info) { document.querySelector('h1').textContent = "This vid's saved copy isn't here."; return; }
+  document.querySelector('h1').textContent = `${info.unit}: ${info.title}`;
+  if (info.by) document.querySelector('h1').after(tag(info.by));
+  done.checked = !!info.done;
+  watched = info.watched;
+  const links = document.getElementById('links');
+  const add = (text, f) => { const b = document.createElement('button'); b.className = 'btn'; b.textContent = text; b.onclick = f; links.append(b, ' '); return b; };
+  info.links.forEach((l, n) => { if (l === 'Concept map') add(l, () => pane.link(course, info.unitPath, n)); });
+  if (info.bookKey) add('Book', () => pane.open(`${course}|${info.bookKey}`));
+  if (info.wksht) {
+    add('Answers window', () => { localStorage.removeItem('answers'); pane.openAnswers(key); }).id = 'window';
+    add('Answers over vid', () => act('over')).id = 'over';
+    add('Unblur answers', () => act('clear')).id = 'clear';
+    windowOn = await pane.hasWindow(key);
+    drawClear();
+    loadKeys();
+  }
+  if (info.wksht === 'timed' && localStorage.getItem('answers') !== 'closed') pane.openAnswers(key, true);
+  v.src = info.src;
+  v.addEventListener('loadedmetadata', () => {
+    if (info.at > 5 && info.at < v.duration - 5) v.currentTime = info.at;
+    setSpeed(+localStorage.getItem('speed') || 1);
+    v.volume = +(localStorage.getItem('volume') ?? 1);
+    volume.value = v.volume;
+    drawTrack();
+    v.focus();
+  }, { once: true });
+  v.addEventListener('error', () => { seen.textContent = `This vid can't be played: ${v.error.message || 'the file may not be downloaded yet'}`; });
+})();

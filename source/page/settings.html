@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src file:; style-src file: 'unsafe-inline'"><title>Settings</title><link rel="stylesheet" href="style.css"></head>
+<body>
+<main class="settings">
+  <h1>Keys</h1>
+  <p class="soft">Click one, then press its new key. In the app it can have two: press them one after the other. Backspace leaves it empty, and Esc keeps it as it was.
+    Global keys work while you're in another program too, on the vid you used last, as long as it's open. They're empty until you choose them, and need Ctrl or Alt, or a function key.</p>
+  <div id="keys"></div>
+  <p class="small" id="said" role="status"></p>
+  <h2>Tablet</h2>
+  <label class="row"><input type="checkbox" id="follow"> <span class="what">Let the wksht on the tablet follow the vid or book, over Wi-Fi</span></label>
+  <p class="soft">While a vid or book is open, the tablet opens its wksht and turns to the page for the part you're on. Both have to be on the same Wi-Fi.
+    What's sent is encrypted, and nothing can connect to this computer.</p>
+  <h2>Sync</h2>
+  <p class="soft" id="asof"></p>
+</main>
+<script src="el.js"></script><script src="yours.js"></script><script src="rules.js"></script><script src="keys.js"></script><script src="settings.js"></script>
+</body>
+</html>

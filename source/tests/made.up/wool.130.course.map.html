@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>WOOL 130 Course Map</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{--bg:#f6f5f2;--card:#fff;--ink:#1f2328;--mute:#6b7076;--line:#e3e1dc;--accent:#2f6f8f;
+ --p0:#2f6f8f;--p1:#7a5c99;--p2:#3f8a5a;--p3:#b5652d;--p4:#a33f5c}
+*{box-sizing:border-box}body{margin:0;font:14px/1.4 system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--ink);background:var(--bg)}
+header{padding:20px 28px 8px}h1{margin:0;font-size:22px}.sub{color:var(--mute);margin-top:4px}
+.bar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:8px 28px 14px}
+.bar input{padding:7px 10px;border:1px solid var(--line);border-radius:8px;width:260px;font:inherit}
+.bar button{padding:6px 10px;border:1px solid var(--line);border-radius:8px;background:#fff;cursor:pointer;font:inherit}
+.legend{color:var(--mute);font-size:12px;margin-left:auto}
+.legend span{display:inline-block;padding:1px 7px;border-radius:10px;margin-left:6px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:16px;padding:0 28px 28px;overflow-x:auto}
+.exam h2{font-size:13px;letter-spacing:.06em;text-transform:uppercase;color:var(--mute);margin:0 0 8px;border-bottom:2px solid var(--line);padding-bottom:6px}
+.ch{background:var(--card);border:1px solid var(--line);border-radius:12px;margin-bottom:14px;overflow:hidden}
+.chhead{padding:10px 12px;cursor:pointer;display:flex;gap:10px;align-items:baseline}
+.num{font-size:22px;font-weight:700;color:var(--accent);min-width:34px}
+.ttl{font-weight:600}.meta{font-size:12px;color:var(--mute);margin-top:2px}
+.pill{font-size:11px;padding:1px 7px;border-radius:10px;white-space:nowrap}
+.done{background:#e3f1e7;color:#2d6b40}.lab{background:#e8e6f3;color:#4b3f7a}.ch.labonly{border-style:dashed;opacity:.8}.prov{background:#fbeedd;color:#8a5a1c}
+.body{padding:0 12px 10px}.ch.closed .body{display:none}
+.part{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;margin:10px 0 4px;padding-left:8px;border-left:4px solid}
+.t{display:flex;gap:8px;padding:4px 6px;border-radius:6px;cursor:default}
+.t:hover{background:#f1efe9}.tn{color:var(--mute);font-variant-numeric:tabular-nums;min-width:18px}
+.tc{margin-left:auto;font-size:11px;color:var(--mute)}
+.t .cov{display:none;font-size:12px;color:var(--mute)}.show-cov .t .cov{display:block}
+.links{font-size:12px;margin-top:8px}.links a{color:var(--accent);margin-right:10px}
+.hit{background:#fff3b0!important}.dim{opacity:.25}
+.sect{margin:6px 28px 10px;font-size:16px;border-bottom:2px solid var(--ink);padding-bottom:4px}
+.note{padding:0 28px 30px;color:var(--mute);font-size:12px;max-width:900px}
+</style></head><body>
+<header><h1>WOOL 130 Course Map</h1>
+<div class="sub">Wool and Weaving: lecture (Heddle) · 2 exams · 4 chapters · 16 topics</div></header>
+<div class="bar"><input id="q" placeholder="Find a topic (any word in it)">
+<button id="cov">Show what each topic covers</button><button id="all">Collapse all</button>
+<div class="legend">Topics: <span class="done">flashcards made</span><span class="prov">provisional, from book headings</span><span class="lab">lab only, not on tests</span></div></div>
+<div id="g"></div>
+<div class="note">Built 2026.12.25 from each chapter's <code>readme.md</code> Topics table and card file; rebuild it when topics change. Tests follow Professor Skein's syllabus. Lecture only; the lab has no exercise folders yet. Hover a topic for its book sections; the number on the right is its number of flashcards.</div>
+<script>
+const DATA=[{"name": "Lecture", "cols": [{"h": "Exam 1", "n": "exam.01", "chs": [{"c": "01", "pre": "", "title": "Fleece", "parts": [], "topics": [{"n": "01", "name": "Staple: First Look", "sec": "1-1", "covers": "staple: first look", "cards": null}, {"n": "02", "name": "Crimp: First Look", "sec": "1-2", "covers": "crimp: first look", "cards": null}, {"n": "03", "name": "Warp: First Look", "sec": "1-3", "covers": "warp: first look", "cards": null}, {"n": "04", "name": "Weft: First Look", "sec": "1-4", "covers": "weft: first look", "cards": null}], "prov": false, "cards": null, "lab_only": false, "readme": "../../agent/lec/ch.01/readme.md", "concept": null}, {"c": "02", "pre": "", "title": "Spinning", "parts": [], "topics": [{"n": "01", "name": "Crimp: First Look", "sec": "2-1", "covers": "crimp: first look", "cards": null}, {"n": "02", "name": "Warp: First Look", "sec": "2-2", "covers": "warp: first look", "cards": null}, {"n": "03", "name": "Weft: First Look", "sec": "2-3", "covers": "weft: first look", "cards": null}, {"n": "04", "name": "Shuttle: First Look", "sec": "2-4", "covers": "shuttle: first look", "cards": null}], "prov": false, "cards": null, "lab_only": false, "readme": "../../agent/lec/ch.02/readme.md", "concept": null}]}, {"h": "Exam 2", "n": "exam.02", "chs": [{"c": "03", "pre": "", "title": "Weaving", "parts": [], "topics": [{"n": "01", "name": "Warp: First Look", "sec": "3-1", "covers": "warp: first look", "cards": null}, {"n": "02", "name": "Weft: First Look", "sec": "3-2", "covers": "weft: first look", "cards": null}, {"n": "03", "name": "Shuttle: First Look", "sec": "3-3", "covers": "shuttle: first look", "cards": null}, {"n": "04", "name": "Selvage: First Look", "sec": "3-4", "covers": "selvage: first look", "cards": null}], "prov": false, "cards": null, "lab_only": false, "readme": "../../agent/lec/ch.03/readme.md", "concept": null}, {"c": "04", "pre": "", "title": "Felt", "parts": [], "topics": [{"n": "01", "name": "Staple: First Look", "sec": "4-1", "covers": "staple: first look", "cards": null}, {"n": "02", "name": "Crimp: First Look", "sec": "4-2", "covers": "crimp: first look", "cards": null}, {"n": "03", "name": "Warp: First Look", "sec": "4-3", "covers": "warp: first look", "cards": null}, {"n": "04", "name": "Weft: First Look", "sec": "4-4", "covers": "weft: first look", "cards": null}], "prov": false, "cards": null, "lab_only": false, "readme": "../../agent/lec/ch.04/readme.md", "concept": null}]}]}];const COL=['--p0','--p1','--p2','--p3','--p4'];
+const g=document.getElementById('g');const esc=s=>s.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+for(const grp of DATA){if(DATA.length>1){const hd=document.createElement('h2');hd.className='sect';hd.textContent=grp.name;g.appendChild(hd);}
+ const grid=document.createElement('div');grid.className='grid';g.appendChild(grid);
+ for(const e of grp.cols){const col=document.createElement('div');col.className='exam';
+ col.innerHTML=`<h2>${esc(e.h)}</h2>`;
+ for(const c of e.chs){const d=document.createElement('div');d.className='ch';
+  const st=(c.lab_only?`<span class="pill lab">lab only, not on tests</span> `:'')+(c.cards?`<span class="pill done">${c.cards} flashcards</span>`:`<span class="pill prov">provisional</span>`);if(c.lab_only)d.classList.add('labonly');
+  let h=`<div class="chhead"><div class="num">${c.pre?'<span style="font-size:12px">Ex </span>':''}${+c.c}</div><div><div class="ttl">${esc(c.title)}</div><div class="meta">${c.topics.length} topics · ${st}</div></div></div><div class="body">`;
+  const parts=c.parts.length?c.parts:[{name:null,a:1,b:99}];
+  parts.forEach((p,i)=>{const v=`var(${COL[i%5]})`;
+   if(p.name)h+=`<div class="part" style="border-color:${v};color:${v}">${esc(p.name)}</div>`;
+   for(const t of c.topics.filter(t=>+t.n>=p.a&&+t.n<=p.b))
+    h+=`<div class="t" title="${c.pre?'Lab manual':'Book'} sections ${esc(t.sec)}" data-s="${esc((t.name+' '+t.covers).toLowerCase())}"><span class="tn">${t.n}</span><div>${esc(t.name)}<div class="cov">${esc(t.covers)}</div></div>${t.cards?`<span class="tc">${t.cards}</span>`:''}</div>`;});
+  h+=`<div class="links"><a href="${c.readme}">readme</a>${c.concept?`<a href="${c.concept}">concept map</a>`:''}</div></div>`;
+  d.innerHTML=h;d.querySelector('.chhead').onclick=()=>d.classList.toggle('closed');col.appendChild(d);}
+ grid.appendChild(col);}}
+document.getElementById('cov').onclick=e=>{document.body.classList.toggle('show-cov');e.target.textContent=document.body.classList.contains('show-cov')?'Hide what each topic covers':'Show what each topic covers'};
+document.getElementById('all').onclick=e=>{const ch=[...document.querySelectorAll('.ch')];const close=!ch.every(x=>x.classList.contains('closed'));ch.forEach(x=>x.classList.toggle('closed',close));e.target.textContent=close?'Expand all':'Collapse all'};
+document.getElementById('q').oninput=e=>{const q=e.target.value.trim().toLowerCase();
+ document.querySelectorAll('.t').forEach(t=>{t.classList.toggle('hit',!!q&&t.dataset.s.includes(q));t.classList.toggle('dim',!!q&&!t.dataset.s.includes(q))});
+ if(q)document.querySelectorAll('.ch').forEach(c=>{if(c.querySelector('.hit'))c.classList.remove('closed')});};
+</script></body></html>

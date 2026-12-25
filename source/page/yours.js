@@ -1,0 +1,16 @@
+// What's yours, one line for each kind of it: your progress (rules.js), your answers to the flashcards (cards.js), and your notes (notes.js). Each of those puts its own kind in here.
+// Everything that reads, saves, and syncs goes by this list: progress.js on a computer, and android/page/kept.js in the Android app. So a new kind is an entry here, in the file it belongs to, and nothing else.
+//   Each device writes only its own files, so two of them can never overwrite each other. A kind has:
+//   what               what to call it, in a message: "Some of your notes ..."
+//   ext                the end of its file's name, before .json: '.notes' for devices/<device>/<course>.notes.json
+//   blank(course)      a file with nothing in it yet
+//   parse(text)        what's in a file. It throws when the file can't be read, or a newer version wrote it, so it's never written over
+//   text(d)            the file again. Without it, plain JSON
+//   fits(change)       whether a change is one. What isn't, is never kept
+//   add(waits, change) what waits to be written, with one more change. waits is undefined at first
+//   join(d, waits, me) put what waits in this device's file. me: the device. Doing it twice is the same as once
+//   safe               the file on this computer that has what waits, in case it stops. Without it, there's none: it's saved every few seconds
+//   mark(d)            what tells one state of this device's file from another
+'use strict';
+const YOURS = {};
+if (typeof module !== 'undefined') module.exports = YOURS;

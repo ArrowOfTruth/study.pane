@@ -1,0 +1,39 @@
+// The parts of the main screen's panel: the calendar, the flashcards, the study guide, the maps, and your notes. Each is one file, which adds itself here, and everything around it goes by this
+// list: the panel (panel.js), the row of buttons (tools.js), the keys, coming back after an update (main.js), and the Android app. So a new part is its own file, its line in main.html (the order
+// there is the order of the buttons), and its key in keys.js. The tests hold every part to this shape.
+//   id         its name: 'calendar'. For something drawn from a file, that file's kind: 'concept.map'
+//   k          its button's short name, for the keyboard's place and the tests
+//   name       what its button says, and `icon` its drawing. A part with row: false has no button
+//   key        the action in keys.js that shows it. Parts with the same one take turns, in the order of `turn`
+//   there()    whether there's anything to show for the chapter that's on (it, in panel.js). Without it, there always is
+//   about()    what it's about: when that changes, it's drawn anew. Without it, the chapter
+//   draw()     its element, or a promise of one, or { wrong: what's wrong with it, of: the chapter, or null for the whole course }
+//   drawn()    it's on the screen now: for what has to know its size
+//   refresh()  something changed around it. Without it, it's drawn anew each time
+//   start()    what its key does, when that's more than showing it. acts: { action: f }, for the keys that work only while it shows
+//   count()    the number on its button. menu(): [[text, what it does] ...], for its button's menu. It's shown first
+//   back()     go back a step in it. False when there's none. keeps: with room beside the chapter, Esc first leaves the whole window, and it stays as it is
+//   whole()    whether it takes the whole screen of a phone, Android's own bars too
+//   shut()     something else shows now. done(): you stopped, or went to another app: save
+//   load()     read its data again. True if anything changed. forget(): the course folders were read again
+//   problems() what's wrong with its data. line(c, u): what a chapter's page says about it
+//   where()    where you are in it, by names only, and resume(w): go back there. Nothing, when it's the same as at first
+'use strict';
+const parts = (() => {
+  const all = [], SHAPE = { id: 'string', k: 'string', name: 'string', icon: 'string', key: 'string', turn: 'number', row: 'boolean', keeps: 'boolean', acts: 'object',
+    ...Object.fromEntries(['there', 'about', 'draw', 'drawn', 'refresh', 'start', 'count', 'menu', 'back', 'whole', 'shut', 'done', 'load', 'forget', 'problems', 'line', 'where', 'resume'].map(k => [k, 'function'])) };
+  return {
+    all,
+    /** Add one. It says at once when something in it has the wrong shape. */
+    add(p) {
+      for (const k of ['id', 'k', 'name', 'icon', 'key', 'draw']) if (!p[k]) throw new Error(`a part has no ${k}: ${p.id}`);
+      for (const [k, v] of Object.entries(p)) if (SHAPE[k] && typeof v !== SHAPE[k]) throw new Error(`${p.id}: its ${k} isn't a ${SHAPE[k]}`);
+      if (!p.where !== !p.resume) throw new Error(`${p.id} has only one of where and resume`);
+      if (all.some(x => x.id === p.id || x.k === p.k)) throw new Error(`two parts are called ${p.id}`);
+      all.push(p);
+    },
+    of: id => all.find(p => p.id === id),
+    /** Those a key shows, in the order it does. */
+    by: key => all.filter(p => p.key === key).sort((a, b) => (a.turn || 0) - (b.turn || 0)),
+  };
+})();

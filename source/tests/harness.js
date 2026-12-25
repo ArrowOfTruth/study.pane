@@ -1,0 +1,33 @@
+// Runs the pane with its windows hidden, and one test from windows/ in it. run.js starts it: see there.
+'use strict';
+const { app, BrowserWindow, dialog, ipcMain } = require('electron'); const fs=require('fs'),path=require('path'),cp=require('child_process');
+const out=[]; const T0=Date.now(); const say=(ok,m,x)=>{const l=(ok?'PASS ':'FAIL ')+m+(x!==undefined?'  '+JSON.stringify(x):''); out.push(l); fs.appendFileSync(process.env.PT_LOG,`${((Date.now()-T0)/1000).toFixed(1)}s ${l}\n`)};
+process.on('uncaughtException',e=>say(false,'exception',e.stack)); process.on('unhandledRejection',e=>say(false,'rejection',String(e&&e.stack)));
+app.commandLine.appendSwitch('mute-audio'); app.commandLine.appendSwitch('disable-features','CalculateNativeWinOcclusion'); for (const s of ['disable-backgrounding-occluded-windows','disable-renderer-backgrounding','disable-background-timer-throttling']) app.commandLine.appendSwitch(s); // a window behind another test's keeps its timers as they are
+if (process.env.PT_REAL==='1') { // really shown, but see-through, and never taking the mouse or the keyboard
+  BrowserWindow.prototype.show=BrowserWindow.prototype.showInactive; BrowserWindow.prototype.focus=function(){};
+  app.on('browser-window-created',(e,w)=>{w.setOpacity(0);w.setIgnoreMouseEvents(true);w.setFocusable(false);w.setSkipTaskbar(true)});
+} else if (process.env.PT_VISIBLE!=='1') { BrowserWindow.prototype.show=function(){}; BrowserWindow.prototype.showInactive=function(){}; BrowserWindow.prototype.focus=function(){}; }
+app.on('web-contents-created',(e,w)=>{if(process.env.PT_PLAY!=='0')w.on('did-finish-load',()=>{if(/vid\.html/.test(w.getURL()))w.executeJavaScript("(()=>{const v=document.querySelector('video');const p=()=>setTimeout(()=>v.play().catch(()=>{}),50);v.readyState?p():v.addEventListener('loadedmetadata',p,{once:true})})()",true).catch(()=>{})});w.setBackgroundThrottling(false); w.on('console-message',(d)=>{ if(d.level==='error'||d.level==='warning') say(false,'page console',`${d.message} (${d.sourceId}:${d.lineNumber}, in ${w.getURL().slice(-60)})`)}); w.on('preload-error',(e,p,x)=>say(false,'preload',String(x)))});
+app.on('web-contents-created',(e,w)=>w.on('frame-created',(e,{frame})=>frame&&frame.on('dom-ready',()=>{ // where an error in Chrome's PDF viewer comes from
+  if(frame.url.startsWith('chrome-extension:')) frame.executeJavaScript("addEventListener('error',e=>console.info('viewer error: '+(e.error&&e.error.stack)))").catch(()=>{}) })));
+app.on('web-contents-created',(e,w)=>w.on('console-message',(d)=>{ if(/^viewer error/.test(d.message)) fs.appendFileSync(process.env.PT_LOG+'.viewer.txt',d.message+'\n') }));
+app.on('child-process-gone',(e,d)=>say(false,'process gone',d)); app.on('render-process-gone',(e,w,d)=>say(false,'renderer gone',d));
+let asked=[], answers=[]; dialog.showMessageBox=async(w,o)=>{asked.push(o); return {response:answers.length?answers.shift():1}};
+let second=0; app.on('second-instance',()=>second++);
+const wait=ms=>new Promise(r=>setTimeout(r,ms)); const until=async(f,ms=15000)=>{const t=Date.now(); while(Date.now()-t<ms){const v=await f(); if(v) return v; await wait(100)} return null};
+// calm(): until nothing in any window changes any more, and nothing the pages asked the pane for is still under way. On a slow computer that takes longer, on a fast one a tenth of a second.
+// While a vid plays there is always something that changes, so then it's about a second. Only what has to stay the same for a while still takes wait(ms).
+let busy=0; const handle=ipcMain.handle; ipcMain.handle=(n,f)=>handle.call(ipcMain,n,async(...a)=>{busy++;try{return await f(...a)}finally{busy--}});
+const LOOK=`new Promise(done=>{const look=()=>{const p=document.querySelector('pdf-viewer'); if(p){if(p.loadState_!=='success')return done(p.loadState_==='failed'?'failed':null);const v=p.viewport;return done([v.position?.x,v.position?.y,v.getZoom(),v.size.width,v.size.height].join())}
+ if(!window.changes){window.changes={n:0};new MutationObserver(l=>{if(l.some(x=>!(x.target.closest?x.target:x.target.parentElement)?.closest('.controls,#far')))changes.n++}).observe(document,{subtree:true,childList:true,attributes:true,characterData:true})}
+ done(document.readyState==='complete'?[location.href,[...document.querySelectorAll('video')].some(v=>!v.paused)?'plays':changes.n,innerWidth,innerHeight,scrollY].join():null)}; const c=new MessageChannel();c.port1.onmessage=look;c.port2.postMessage(0)})`; // behind what the page has to do already. Its timers and frames can be slowed to one a second while something covers it
+const calm=async(most=8000)=>{const from=Date.now(); let was='',before='',same=0; while(Date.now()-from<most){const all=await Promise.all(BrowserWindow.getAllWindows().map(async w=>{try{return [w.id,w.getBounds(),w.isFullScreen(),w.isMaximized(),...await Promise.all(w.webContents.mainFrame.framesInSubtree.map(f=>Promise.race([f.executeJavaScript(LOOK).catch(()=>'gone'),new Promise(r=>setTimeout(r,1500,'no answer'))])))]}catch{return null}}));
+ const now=JSON.stringify(all); if(now.includes(',plays,'))most=Math.min(most,1200); if(!busy&&now===was&&!all.some(w=>w&&w.includes(null))){if(++same===3)return true}else {same=0;before=was} was=now; await wait(40)} if(most>1200)fs.appendFileSync(process.env.PT_LOG+'.calm.txt',`${((Date.now()-T0)/1000).toFixed(1)}s, never quiet: ${busy} asked\n${before}\n${was}\n\n`); return false};
+const P=path.resolve(__dirname,'../main.js'); const D=process.env.STUDY_PANE_PROGRESS; const J=c=>{try{return JSON.parse(fs.readFileSync(path.join(D,'devices',process.env.STUDY_PANE_DEVICE,c+'.json'),'utf8'))}catch{return null}};
+const wins=()=>BrowserWindow.getAllWindows(); const byKind=k=>wins().filter(w=>w.kind===k||k==='pages'&&w.kind==='pdf'); const js=(w,s)=>w.webContents.executeJavaScript(s,true);
+const shot=async(w,n)=>{try{const i=await w.webContents.capturePage(undefined,{stayHidden:true}); fs.writeFileSync(path.join(path.dirname(process.env.PT_LOG),n+'.png'),i.toPNG())}catch(e){say(false,'shot '+n,String(e))}};
+module.exports={AT:process.env.STUDY_PANE_COURSES,app,dialog,say,wait,calm,until,wins,byKind,js,shot,J,D,asked:()=>asked,clearAsked:()=>{asked=[]},answer:(...a)=>{answers=a},second:()=>second,spawn:()=>cp.spawn(process.execPath,[],{env:{...process.env,PT_CHILD:'1'},stdio:'ignore'})};
+require(P);
+if (process.env.PT_CHILD!=='1') app.whenReady().then(()=>require(process.env.PT_CASE)(module.exports)).catch(e=>{say(false,'case',e.stack);app.exit(2)}).finally(()=>{});
+setTimeout(()=>{say(false,'timed out');app.exit(3)},+process.env.PT_MAX||80000);

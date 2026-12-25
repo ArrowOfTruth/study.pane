@@ -1,0 +1,302 @@
+"""Books, study guides, and maps: reading them, the pen in them, and following the computer. Part of tablet.py, which runs it."""
+
+
+@contextlib.contextmanager
+def computer():
+    """The pane on a computer, as far as the tablet can tell: what it says is open is sent the way follow.js does."""
+    js = f"""const fs=require('fs');const {{Follow}}=require({json.dumps((SOURCE / 'follow.js').as_posix())});
+      const f=new Follow(process.argv[1],()=>{{try{{return JSON.parse(fs.readFileSync(process.argv[2],'utf8'))}}catch{{return null}}}});f.start();setInterval(()=>f.tell(),500)"""
+    link, now = out / 'link', out / 'now.json'
+    now.write_text('null')
+    port = 40000 + int(args.device.split('-')[1])  # one for each virtual tablet, since several are tested at once
+    adb('emu', 'redir', 'add', f'udp:{port}:47402', check=False)
+    pane = subprocess.Popen(['node', '-e', js, str(link), str(now)], env={**os.environ, 'STUDY_PANE_FOLLOW': f'127.0.0.1:{port}'})
+    try:
+        until((link / 'key.json').exists, 'a key')
+        push((link / 'key.json').read_bytes(), f'{ROOT}/study.pane/cloud.sync/tablet/link/key.json')
+        yield lambda key, path, page: now.write_text(json.dumps({'key': key, 'path': path, 'page': page, 'done': False}))
+    finally:
+        pane.kill()
+        adb('emu', 'redir', 'del', f'udp:{port}', check=False)
+
+
+def follows():
+    """A vid opened on the computer brings up its wksht, pages turn with it, and another vid's wksht takes over once the pen rests."""
+    with computer() as say:
+        sh(f'am start -W -n {APP}/.MainActivity')
+        time.sleep(3)
+        assert top() == 'MainActivity'
+        say(KEY, WKSHT, 3)
+        until(lambda: top() == 'WkshtActivity', "the vid's wksht")
+        time.sleep(4)
+        pen(('p=0.5', (300, 600), (700, 600)))
+        threading.Timer(3, say, (KEY, WKSHT, 5)).start()
+        pen(*[('p=0.5', (300, y), (1300, y)) for y in range(640, 1000, 30)])  # the pen is at work: the page waits
+        shot('follows.writing')
+        time.sleep(5)
+        pen(('p=0.5', (300, 600), (700, 600)))
+        time.sleep(4)
+        shot('follows')
+        say(KEY2, VID2, 2)
+        until(lambda: stamps(saved()) == 14, 'the first wksht saved')
+        d = saved()
+        assert [ink(look(p), (0, 300, W, 1100)) > 100 for p in d] == [False, False, True, False, True, False]
+        assert ink(look(d[4]), (0, 300, W, 1100)) < 700, 'the page turned under the pen'
+        time.sleep(4)
+        pen(('p=0.5', (300, 600), (700, 600)))
+        d = leave(VID2)
+        assert ink(look(d[1]), (0, 300, W, 1100)) > 100
+        time.sleep(3)
+        assert top() == 'MainActivity', 'it came back after you left it'
+        assert re.search(r'"\d+\.\d+\.\d+\.\d+"', sh(f'cat {ROOT}/study.pane/cloud.sync/tablet/link/at.*.json')), 'no address left for the computer'
+
+
+def book():
+    """The book beside its wksht: turn either one, and the other goes to the same part. It's there again the next time, and opens from the book itself too."""
+    with_book()
+    opened(BWKSHT, BKEY, vid=False)
+    more('Book')
+    b = book_at(1)
+    shot('book')
+    assert b[0] == 0 and abs(b[2] - W / 2) < 4 and b[3] == H, b
+    press('right')
+    book_at(3)
+    press('right')
+    book_at(3)  # still about page 3
+    press('right')
+    time.sleep(0.6)  # the book is on its way when the next one comes
+    press('right')
+    book_at(5)
+    press('left')
+    press('left')
+    book_at(3)
+    sh('input keycombination 59 22')  # Shift: the book's
+    book_at(4)
+    settle(1.5)
+    line = ('p=0.5', (1150, 640), (1500, 640))  # on the page in the middle
+    pen(line)
+    press('left')
+    book_at(3)
+    press('V')  # not following: each stays
+    sh('input keycombination 59 22')
+    book_at(4)
+    settle(2)
+    pen(line)
+    press('V')
+    sh('input keycombination 59 32')  # Shift+D: the section
+    says('✓ Completed')
+    shot('book.section')
+    tap('Dock the book right')
+    b = until(lambda: bounds('Book window'), 'the window')
+    assert b[2] == W and b[0] > 0.45 * W, b
+    d = leave(BWKSHT)
+    assert [stamps_on(p) for p in d] == [0, 0, 1, 1, 0, 0], [stamps_on(p) for p in d]
+    f = f'{ROOT}/study.pane/cloud.sync/progress/devices/*/test.999.json'
+    until(lambda: json.loads(sh(f'cat {f} 2>/dev/null') or '{"items":{}}')['items'].get('r2', {}).get('done'), 'the section marked completed')
+
+    sh(f"am start -W -n {APP}/.WkshtActivity --es path {BWKSHT} --es key '{BKEY}' --ez vid false")
+    assert until(lambda: bounds('Book window'), 'the book, still there') == b
+    tap('Close the book')
+    until(lambda: not bounds('Book window'), 'the window closed')
+    press('back')
+    until(lambda: top() == 'MainActivity', 'the main screen')
+    tap('Start at p. 3')  # from the book
+    until(lambda: top() == 'ReadActivity', 'the book')
+    says('Page 3 of 6')
+    tap('Wksht')
+    until(lambda: top() == 'WkshtActivity', 'its wksht')
+    book_at(3)
+    settle(1)
+    pen(('p=0.5', (200, 640), (600, 640)))
+    shot('book.from.it')
+    d = leave(BWKSHT)
+    assert [stamps_on(p) for p in d] == [0, 1, 1, 1, 0, 0], [stamps_on(p) for p in d]
+    assert top() == 'MainActivity' and here()[BOOK] == md5(rainbow(612, 792))
+
+
+def sections():
+    """A book's section has its own part of the wksht: it opens there, and Mark completed there is the section's. The book opens again at the page you stopped at."""
+    with_book()
+    chapter()
+    says('The second section')
+    x = dump()
+    b = [tuple(map(int, m)) for m in re.findall(r'text="Wksht"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', x)]
+    assert len(b) >= 2, x[:3000]
+    y = int(re.search(r'text="[^"]*The second section"[^>]*bounds="\[\d+,(\d+)\]', x)[1])
+    b = min(b, key=lambda t: abs(t[1] - y))  # the second section's
+    sh(f'input tap {(b[0] + b[2]) // 2} {(b[1] + b[3]) // 2}')
+    until(lambda: top() == 'WkshtActivity', 'its part of the wksht')
+    says('Page 4 of 6')
+    shot('sections')
+    tap('Mark completed')
+    says('✓ Completed')
+    press('left', 'left')
+    says('Mark completed')  # the first section's part
+    press('back')
+    until(lambda: top() == 'MainActivity', 'the main screen')
+    f = f'{ROOT}/study.pane/cloud.sync/progress/devices/*/test.999.json'
+    its = lambda i: json.loads(sh(f'cat {f} 2>/dev/null') or '{"items":{}}')['items'].get(i, {})
+    until(lambda: its('r2').get('done') and not its('r1').get('done'), 'only the second section marked completed')
+    snap = json.loads(sh(f'cat {ROOT}/study.pane/cloud.sync/tablet/snapshot.json'))
+    snap['courses'][0]['groups'][0]['units'][0]['items'][0]['last'] = 5  # the first section, with pages to turn
+    push(json.dumps(snap), f'{ROOT}/study.pane/cloud.sync/tablet/snapshot.json')
+    sh(f'am force-stop {APP}')
+    chapter()
+    tap('Start at p. 3')
+    until(lambda: top() == 'ReadActivity', 'the book')
+    says('Page 3 of 6')
+    settle(1)
+    press('right')
+    says('Page 4 of 6')
+    press('esc')
+    until(lambda: its('r1').get('at') == 4, 'the page it was left at')
+    says('Resume')
+    tap_like('Resume')
+    says('Page 4 of 6')
+    press('esc')
+
+
+def follows_book():
+    """A book opened on the computer brings up its wksht, without the book, and pages turn with it. It stays where it is for a part the wksht leaves out."""
+    with_book()
+    prefs('book.window', open=True)
+    with computer() as say:
+        say(BKEY, BWKSHT, 3)
+        until(lambda: top() == 'WkshtActivity', "the book's wksht")
+        time.sleep(4)
+        assert not bounds('Book window'), 'the book is on the computer already'
+        tap('More')
+        says('Follow the book')
+        press('esc')
+        pen(('p=0.5', (300, 600), (700, 600)))
+        say(BKEY, BWKSHT, 0)
+        time.sleep(5)
+        pen(('p=0.5', (300, 700), (700, 700)))
+        say(BKEY, BWKSHT, 5)
+        time.sleep(6)
+        pen(('p=0.5', (300, 600), (700, 600)))
+        shot('follows.book')
+        d = leave(BWKSHT)
+        assert [stamps_on(p) for p in d] == [0, 0, 2, 0, 1, 0], [stamps_on(p) for p in d]
+        time.sleep(3)
+        assert top() == 'MainActivity', 'it came back after you left it'
+
+
+def reads():
+    """A book opens in the app at the page of its section, and goes page by page. Escape closes what's open: the search first, then the book."""
+    push(rainbow(), f'{ROOT}/{BOOK}')
+    on = lambda n: any(near(i.getpixel((1500, y)), PAINT[n - 1]) for i in [shot()] for y in (130, 200, 300))
+    sh(f'am start -W -n {APP}/.MainActivity')
+    tap('Start at p. 3')
+    until(lambda: on(3), 'page 3')
+    shot('reads')
+    press('right')
+    until(lambda: on(4), 'page 4')
+    press('left')
+    press('left')
+    until(lambda: on(2), 'page 2')
+    sh('input keycombination 113 34')
+    settle(2)
+    shot('reads.search')
+    press('esc')
+    settle(1)
+    assert top() == 'ReadActivity', 'Escape closes the search first'
+    press('esc')
+    until(lambda: top() == 'MainActivity', 'the main screen')
+    assert here()[BOOK] == md5(rainbow())
+
+
+def guides():
+    """A study guide opens in the app, its topic buttons go there, and an answer shows only when asked for."""
+    guide = (MADE_UP / 'kite.101.ch.18.study.guide.html').read_text(encoding='utf-8')
+    path, last = 'test.999/product/study.guides/lec/ch.01/test.999.ch.01.study.guide.html', 'Zorbles at the end'
+    end = f'<section id="t99"><h2>{last}</h2><p class="q"><b>99.</b>What do zorbles do?</p><details><summary>Answer 99</summary><p>They blink.</p></details><div style="height:2000px"></div></section></main>'
+    push(guide.replace('</nav>', f'<button data-to="t99">{last}</button></nav>', 1).replace('</main>', end, 1), f'{ROOT}/{path}')
+    sh(f"am start -W -n {APP}/.MapActivity --es path {path}")
+    until(lambda: last in screen(), 'the study guide')
+    assert top() == 'MapActivity' and 'They blink' not in screen(), 'the answer shows by itself'  # what's below the screen is read out too
+    was = shot('guide')
+    tap(last)
+    until(lambda: not same(was, shot('guide.end')), 'the topic button going there')
+    tap('Answer 99')
+    says('They blink.')
+    tap('Close')
+    until(lambda: top() != 'MapActivity', 'its X leaving it')
+
+
+def beside():
+    """The calendar is the first thing beside a chapter, or a screen of its own on a phone: its month, its week, and a class day that Back leaves again. On a tablet, the map and the guide
+    are there too, and the guide's buttons work. A section put on a day is kept in this device's own progress."""
+    f, real = f'{ROOT}/study.pane/cloud.sync/tablet/snapshot.json', MADE_UP
+    day = lambda n: f'{datetime.date.today() + datetime.timedelta(n):%Y-%m-%d}'
+    with_book()
+    s = json.loads(sh(f'cat {f}'))
+    c = s['courses'][0]
+    c['dates'] = {'tentative': True, 'by': 'Dr. Test', 'lec': {'time': '9:00-10:00 AM', 'room': 'Hall 7'}, 'lab': None,
+                  'days': [{'day': day(0), 'lec': {'units': ['lec/ch.01'], 'title': 'Beginnings'}}, {'day': day(9), 'lec': {'test': 'Exam 1', 'id': 'lec/exam.01', 'title': 'Exam 1', 'units': []}}]}
+    u = c['groups'][0]['units'][0]
+    for kind, label, file in (('concept.map', 'Concept map', 'maps/lec/ch.18/kite.101.ch.18.concept.map.html'), ('study.guide', 'Study guide', 'study.guides/lec/ch.18/kite.101.ch.18.study.guide.html')):
+        push((real / Path(file).name).read_bytes(), f'{ROOT}/test.999/product/{file}')
+        u['links'].append({'kind': kind, 'label': label, 'file': f'test.999/product/{file}'})
+    push((real / 'kite.101.course.map.html').read_bytes(), f'{ROOT}/test.999/product/maps/test.999.course.map.html')
+    c['links'].append({'kind': 'course.map', 'label': 'Course map', 'file': 'test.999/product/maps/test.999.course.map.html'})
+    push(json.dumps(s), f)
+    sh(f'am start -W -n {APP}/.MainActivity')
+    see = says('Exam 1 in 9 days')
+    if small():
+        shot('list')
+        tap_like('Exam 1 in 9 days')
+    see = says('Dates are tentative')
+    assert 'Test' in see and dates_say(0) in see, see
+    shot('month')
+    tap('Week')
+    says('Today')
+    tap_like('9:00')
+    see = says('Dr. Test\'s slides: not added yet')
+    assert 'The first section' in see, see
+    shot('class')
+    press('back')
+    until(lambda: 'Dr. Test' not in screen(), 'the week again')
+    assert top() == 'MainActivity'
+    shot('week')
+    if small():
+        sh('input swipe 540 1500 540 500 250')  # late in the week it's under the bar
+        settle(1)
+    tap(f'Put something on {dates_say(0)}')
+    until(lambda: 'Put on ' in screen(), 'what can go there')
+    shot('choose')
+    x = dump()
+    m = re.findall(r'text="[^"]*The second section[^"]*"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', x)[-1]
+    sh(f'input tap {(int(m[0]) + int(m[2])) // 2} {(int(m[1]) + int(m[3])) // 2}')
+    tap('Done')
+    own = lambda: json.loads(sh(f'cat {ROOT}/study.pane/cloud.sync/progress/devices/*/test.999.json 2>/dev/null') or '{"items":{}}')['items'].get('r2', {}).get('planned')
+    until(lambda: own() == day(0), 'the day in your progress')
+    if small():
+        press('back')
+        until(lambda: 'Dates are tentative' not in screen(), 'the chapters again')
+        tap('Course map')
+        says('Weather Signs')
+        shot('course')
+        fits_in()
+        tap('Close')
+        until(lambda: 'Weather Signs' not in screen(), 'its X leaving it')
+        return
+    tap('Course map')
+    says('Weather Signs')
+    shot('course')
+    tap('Concept map')
+    until(lambda: 'Pick a part of the map' in screen(), 'the map')
+    shot('map')
+    tap('Study guide')
+    settle(3)
+    was = shot('guide.panel')
+    name = html.unescape(re.findall(r'<button data-to="[^"]+">([^<]+)</button>', (real / 'kite.101.ch.18.study.guide.html').read_text(encoding='utf-8'))[4])
+    tap(name)
+    until(lambda: not same(was, shot('guide.panel.on')), 'its topic button going there')
+    tap('Full screen')
+    until(lambda: 'text="Close"' in (x := dump()) or 'content-desc="Close"' in x, 'the whole window')
+    settle(1)
+    i = shot('guide.big')
+    assert 'statusBars' not in sh("dumpsys window | grep -E 'mCurrentFocus|requestedVisibleTypes' ") or i.size == (W, H)
+    tap('Close')
+    until(lambda: 'The first section' in screen(), 'the chapter beside it again')

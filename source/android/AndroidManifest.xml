@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- build_app.py adds the version. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="study.pane.app">
+  <uses-sdk android:minSdkVersion="30" android:targetSdkVersion="34" />
+  <!-- to offer a newer copy of this app when it syncs one -->
+  <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+  <!-- to hear from the pane on your computer, over your own Wi-Fi, which vid is open (Follow.java), and to sync with your OneDrive once you sign in (Drive.java) -->
+  <uses-permission android:name="android.permission.INTERNET" />
+  <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
+  <!-- to sync by itself after the tablet starts again (SyncJob) -->
+  <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+  <!-- for a long download you ask for in Settings to go on with the app closed -->
+  <uses-permission android:name="android.permission.RUN_USER_INITIATED_JOBS" />
+  <!-- to use OneDrive only where the connection doesn't charge for data -->
+  <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+  <application android:label="Study Pane" android:icon="@drawable/icon" android:theme="@style/Pane" android:allowBackup="false" android:networkSecurityConfig="@xml/network" android:extractNativeLibs="true">
+    <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTask" android:windowSoftInputMode="adjustResize"
+        android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|density|fontScale|uiMode">
+      <intent-filter>
+        <action android:name="android.intent.action.MAIN" />
+        <category android:name="android.intent.category.LAUNCHER" />
+      </intent-filter>
+    </activity>
+    <activity android:name=".MapActivity" android:exported="false"
+        android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|density|fontScale|uiMode" />
+    <activity android:name=".ReadActivity" android:exported="false" android:theme="@style/Wksht" android:windowSoftInputMode="adjustResize"
+        android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|density|fontScale|uiMode" />
+    <activity android:name=".CompareActivity" android:exported="false" android:theme="@style/Wksht"
+        android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|density|fontScale|uiMode" />
+    <activity android:name=".VidActivity" android:exported="false" android:theme="@style/Wksht"
+        android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|density|fontScale|uiMode" />
+    <service android:name=".SyncJob" android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE" />
+    <activity android:name=".WkshtActivity" android:exported="false" android:theme="@style/Wksht"
+        android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|density|fontScale|uiMode" />
+    <!-- open to other apps, because the browser brings Microsoft's answer back to it. It takes only the answer to its own question -->
+    <activity android:name=".DriveActivity" android:exported="true" android:launchMode="singleTask"
+        android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|density|fontScale|uiMode">
+      <intent-filter>
+        <action android:name="android.intent.action.VIEW" />
+        <category android:name="android.intent.category.DEFAULT" />
+        <category android:name="android.intent.category.BROWSABLE" />
+        <data android:scheme="msal4207a0e2-a0a3-4e2b-8bf5-628398b72dfc" android:host="auth" />
+      </intent-filter>
+    </activity>
+    <!-- Google's PDF library reads each PDF in a process of its own, with no access to anything else -->
+    <service android:name="androidx.pdf.service.PdfDocumentServiceImpl" android:exported="false" android:isolatedProcess="true" />
+    <provider android:name=".Files" android:authorities="study.pane.app.files" android:exported="false" android:grantUriPermissions="true" />
+  </application>
+</manifest>

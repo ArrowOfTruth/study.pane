@@ -1,0 +1,275 @@
+"""The main screen: its lists, its look, class notes, the calendar, and flashcards. Part of tablet.py, which runs it."""
+
+
+def theme():
+    """One look, light, whatever the device is set to: the main screen, Settings, and a wksht's bar."""
+    light = (0xe3, 0xdf, 0xd4)  # --bg in page/style.css
+
+    def near_():
+        """The light behind it is this color where none of the soft colors is strong, and they're there too."""
+        i = shot('theme')
+        a, b = i.getpixel((8, H - 100)), i.getpixel((W - 100, H // 2 - 60))
+        return max(abs(x - y) for x, y in zip(a, light)) < 30 and b[0] > b[2] + 30
+    try:
+        sh('cmd uimode night yes')
+        chapter()
+        until(near_, 'the main screen, light on a dark device')
+        drive()
+        until(near_, 'Settings, light too')
+        assert 'Theme' not in screen()
+        opened()
+        i = shot('theme.wksht')
+        assert min(i.getpixel((W // 2, 12))) > 150, f'the bar is light: {i.getpixel((W // 2, 12))}'
+    finally:
+        sh('cmd uimode night no')
+
+
+def front():
+    """The main screen: an exam folds, and stays that way on this device. Lab and lecture are apart. Its last button opens Settings."""
+    f = f'{ROOT}/study.pane/cloud.sync/tablet/snapshot.json'
+    s = json.loads(sh(f'cat {f}'))
+    lab = json.loads(json.dumps(s['courses'][0]['groups'][0]))
+    lab.update(id='lab/practical.01', label='Practical 1', side='lab')
+    lab['units'][0].update(path='test.999/lab/ex.01', scope='ex.01', kind='lab', label='Ex 01')
+    lab['units'][0]['items'] = [{**lab['units'][0]['items'][0], 'id': 'r9', 'title': 'The lab section'}]
+    s['courses'][0]['groups'].append(lab)
+    push(json.dumps(s), f)
+    start = lambda: (sh(f'am force-stop {APP}; am start -W -n {APP}/.MainActivity'), says('Exam 1'))[1]
+    see = start()
+    assert 'TEST 999 LAB' in see and 'TEST 999 LEC' in see, see
+    out = lambda: 'Ch 01: Test, 0 of 3' in screen()  # a chapter in the list says how much of it is completed
+    until(out, 'the exam folded out')
+    fits_in('Settings')
+    shot('front')
+    tap_like('Exam 1')
+    until(lambda: not out(), 'the exam folded')
+    time.sleep(6)  # the page's own storage reaches the disk some seconds later, and start() ends the app at once
+    start()
+    assert not out(), 'it folded out again at a new start'
+    tap('TEST 999 LAB')
+    see = says('Practical 1')
+    assert 'Exam 1' not in see, see
+    says('Ex 01: Test, 0 of 1')
+    tap_like('Ex 01: Test, 0 of 1')
+    says('The lab section')
+    if small():
+        press('back')
+    fits_in('Settings')
+    shot('front.lab')
+    tap('TEST 999 LEC')
+    assert 'Practical 1' not in says('Exam 1') and not out()  # still folded
+    screen()
+    tap_like('Exam 1')
+    until(out, 'the exam folded out again')
+    tap('Settings')
+    until(lambda: top() == 'DriveActivity', 'Settings')
+
+
+def notes():
+    """Class notes: plain pages with the date and the class at the top, which are a file only once something is written, and lines to type on, by themselves or beside those."""
+    f = f'{ROOT}/study.pane/cloud.sync/tablet/snapshot.json'
+    s, today = json.loads(sh(f'cat {f}')), datetime.date.today()
+    s['courses'][0]['dates'] = {'tentative': False, 'by': 'Dr. Test', 'lec': {'time': '12:00-11:59 PM', 'room': 'Hall 7'}, 'lab': None, 'days': [{'day': f'{today:%Y-%m-%d}', 'lec': {'units': ['lec/ch.01'], 'title': 'Beginnings'}}]}
+    push(json.dumps(s), f)
+    path, key = f'test.999/product/notes/lec/{today:%Y.%m.%d}/test.999.lec.{today:%Y.%m.%d}.notes.pdf', f'lec/{today:%Y-%m-%d}'
+    there = lambda: 'yes' in sh(f'[ -e {ROOT}/{path} ] && echo yes')
+    typed = lambda: json.loads(sh(f'cat {ROOT}/study.pane/cloud.sync/progress/devices/*/test.999.notes.json 2>/dev/null') or '{"notes":{}}')['notes'].get(key, {}).get('html', '')
+    sh(f'am start -W -n {APP}/.MainActivity')
+    says('Exam 1')
+    press('N')
+    until(lambda: top() == 'WkshtActivity', 'the page to write on')
+    until(lambda: top() == 'WkshtActivity' and (lambda p: p.getpixel((W // 2, H * 3 // 4)) == (255, 255, 255))(shot()), 'the first page')
+    settle(1.5)
+    shot('notes.blank')
+    press('back')
+    until(lambda: top() == 'MainActivity', 'back')
+    assert not there(), 'only looking makes no file'
+    press('N')
+    until(lambda: top() == 'WkshtActivity' and (lambda p: p.getpixel((W // 2, H * 3 // 4)) == (255, 255, 255))(shot()), 'the first page')
+    settle(1.5)
+    pen(('p=0.6', (W * 0.3, H * 0.45), (W * 0.5, H * 0.5), (W * 0.6, H * 0.42)))
+    shot('notes.written')
+    d = leave(path)
+    drawn = lambda p: sum(b < 90 for b in p.get_pixmap(clip=(40, 80, 612, 792), colorspace='gray').samples)
+    marks = [drawn(p) for p in d]
+    assert marks[0] > 100 and not any(marks[1:]) and d.page_count == 40, marks
+    assert 'TEST 999 LEC' in d[7].get_text() and f'{today.year}' in d[7].get_text(), d[7].get_text()
+    press('N')  # and again, in the same file, with the typed part beside it
+    until(lambda: top() == 'WkshtActivity' and (lambda p: p.getpixel((W // 2, H * 3 // 4)) == (255, 255, 255))(shot()), 'the first page')
+    settle(1.5)
+    pen(('p=0.6', (W * 0.3, H * 0.6), (W * 0.5, H * 0.65)))
+    if small():
+        more('Typed')
+    else:
+        tap('Typed')
+    says('Bold')
+
+    def touch():
+        m = [int(n) for n in re.findall(r'class="android.widget.EditText"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', dump())[-1]]
+        sh(f'input tap {(m[0] + m[2]) // 2} {m[1] + 60}')
+        settle(1.5)
+    touch()
+    sh('input text "beside%sthe%spen"')
+    until(lambda: 'beside the pen' in typed().lower(), 'what is typed being kept')
+    shot('notes.both')
+    press('back')  # the keyboard, if it's there
+    if top() == 'WkshtActivity':
+        press('back')
+    until(lambda: top() == 'MainActivity', 'back')
+    assert sum(map(drawn, saved(path))) > marks[0] + 60, 'the second stroke, in the same file'
+    says('Your notes') if not small() else None
+    if small():
+        tap_like('Ch 01') or tap_like('Exam 1')
+        press('C')
+    says('Typed notes')
+    tap('Typed notes')
+    until(lambda: 'beside the pen' in screen().lower(), 'it shows on the main screen')
+    settle(1)
+    if small():  # there, the keyboard waits until you touch the page
+        touch()
+    sh('input text "And%shere.%s"')
+    until(lambda: 'and here.' in typed().lower(), 'typing there')
+    shot('notes.typed')
+    fits_in('Bold')
+    sh(f'am force-stop {APP}')
+    assert 'beside the pen' in typed().lower() and 'and here.' in typed().lower()
+    sh(f'am start -W -n {APP}/.MainActivity')
+    says('Exam 1')
+    press('N')  # typing was used last, but a class's notes open to the pen here
+    until(lambda: top() == 'WkshtActivity', 'the pen page again')
+
+
+def dates_say(n):
+    d = datetime.date.today() + datetime.timedelta(n)
+    return f'{d:%A}, {d:%B} {d.day}'
+
+
+def studies():
+    """The flashcards: what's ready, a card with its picture, writing on it with the pen, choices, the four buttons, and taking one back. Every answer is in this device's own file at once."""
+    f, at = f'{ROOT}/study.pane/cloud.sync/tablet/snapshot.json', f'{ROOT}/study.pane/cloud.sync/tablet/cards'
+    s = json.loads(sh(f'cat {f}'))
+    s['courses'][0]['groups'][0]['units'][0]['items'][0]['done'] = '2026-12-20T00:00:00.000Z'
+    push(json.dumps(s), f)
+    card = lambda i, q, a, **x: {'id': i, 't': 0, 'q': q, 'a': a, 's': 'Test 1e, p. 3', **x}
+    push(json.dumps({'format': 1, 'courses': {'test.999': {'test.999/lec/ch.01': {'topics': [['01 Beginnings', '1-1']], 'cards': [
+        card('A-1', 'What is pictured?', 'A **blue** box', f=['box.jpg']), card('A-2', 'Which is it?', '**that one**', o=['this one', 'that one'], r=1), card('A-3', 'And last?', 'The **end**')]}}}}), f'{at}/cards.json')
+    b = io.BytesIO()
+    Image.new('RGB', (900, 500), (40, 60, 230)).save(b, 'JPEG')
+    push(b.getvalue(), f'{at}/box.jpg')
+    lines = lambda: [x[:2] for x in json.loads(sh(f'cat {ROOT}/study.pane/cloud.sync/progress/devices/*/test.999.cards.json 2>/dev/null') or '{"answers":[]}')['answers']]
+    sh(f'am start -W -n {APP}/.MainActivity')
+    if small():
+        says('Flashcards: 3 ready')
+        shot('cards.list')
+        tap_like('Flashcards: 3 ready')
+    else:
+        says('3 ready')
+        tap('Flashcards 3')
+    see = says('Study 3 flashcards')
+    assert '0 of 3 started' in see, see
+    shot('cards.home')
+    tap('Study 3 flashcards')
+    says('What is pictured?')
+    i = until(lambda: (lambda i: any(p[2] > 180 and p[0] < 90 for p in pixels(i.resize((96, 96)))) and i)(shot('cards.picture')), 'the picture')
+    a, b, y = (800, 300, H // 2) if small() else (W - 200, W - 700, H * 3 // 4)
+    sh(f'input swipe {a} {y} {b} {y} 150')
+    says('Which is it?')
+    sh(f'input swipe {b} {y} {a} {y} 150')
+    says('What is pictured?')
+    assert lines() == [], 'going by one saves nothing'
+    x = [int(n) for n in re.search(r'text="What is pictured\?"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', dump()).groups()]
+    y = x[1] - 160  # on the picture
+    pen(('p=0.6', *(((540, y), (600, y + 60)) if small() else ((x[0] + 140, y), (x[0] + 400, y + 60)))))  # a virtual phone stretches a virtual pen's way sideways, from the middle
+    j = shot('cards.ink')
+    says('Clear')
+    assert not same(i, j) and 'What is pictured?' in screen(), 'the pen writes on the card'
+    tap('Show the answer')
+    says('blue')
+    shot('cards.answer')
+    tap_like('Good')
+    says('Which is it?')
+    assert lines() == [['ch.01:A-1', 3]], lines()
+    m = re.search(r'text="[^"]*this one"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', dump())
+    sh(f'input tap {(int(m[1]) + int(m[3])) // 2} {(int(m[2]) + int(m[4])) // 2}')
+    says('Your pick')
+    shot('cards.pick')
+    tap_like('Again')
+    says('And last?')
+    tap('Take the last answer back')
+    says('Which is it?')
+    press('back')
+    says('Study ')
+    assert lines() == [['ch.01:A-1', 3], ['ch.01:A-2', 1], ['ch.01:A-2', 0]], lines()
+    assert '1 of 3 started' in screen(), screen()
+    sh(f'am force-stop {APP}')
+    sh(f'am start -W -n {APP}/.MainActivity')
+    says('Flashcards: 3 ready' if small() else '1 of 3 started')  # the first one is ready once more, in 10 minutes
+
+
+def marked():
+    """From a flashcard, the book opens where it says the answer, which stands out there: exactly on it, away and back with H, and still there after a search. One with no spot marks nothing."""
+    f, at = f'{ROOT}/study.pane/cloud.sync/tablet/snapshot.json', f'{ROOT}/study.pane/cloud.sync/tablet/cards'
+    s = json.loads(sh(f'cat {f}'))
+    s['courses'][0]['groups'][0]['units'][0]['items'][0].update(done='2026-12-20T00:00:00.000Z', last=5, printed='3-5')
+    push(json.dumps(s), f)
+    card = lambda i, q, a, **x: {'id': i, 't': 0, 'q': q, 'a': a, 's': 'Test 1e, p. 3', **x}
+    push(json.dumps({'format': 1, 'courses': {'test.999': {'test.999/lec/ch.01': {'topics': [['01 Beginnings', '1-1']], 'cards': [
+        card('A-1', 'Where is it?', '**Here**', at=[4, [[0.3, 0.7, 0.8, 0.73]]]), card('A-2', 'And this?', '**Nowhere**')]}}}}), f'{at}/cards.json')
+    d = pymupdf.open()
+    for n in range(6):  # a red bar on each side of the spot, on page 4 only
+        p = d.new_page(width=612, height=792)
+        p.insert_text((60, 60), f'Page {n + 1}')
+        if n == 3:
+            p.insert_text((160, 0.68 * 792), 'zebra')
+        for x in (0.27, 0.8) if n == 3 else ():
+            p.draw_rect((x * 612 + 2, 0.7 * 792, (x + 0.03) * 612 - 2, 0.73 * 792), fill=(1, 0, 0), color=None)
+    push(d.tobytes(no_new_id=True), f'{ROOT}/{BOOK}')
+    sh(f'am start -W -n {APP}/.MainActivity')
+    says('Flashcards: 2 ready') if small() else says('2 ready')
+    tap_like('Flashcards: 2 ready') if small() else tap('Flashcards 2')
+    says('Study 2 flashcards')
+    tap('Study 2 flashcards')
+    says('Where is it?')
+    tap('Show the answer')
+    says('Here')
+    tap('Open the book')
+    until(lambda: top() == 'ReadActivity', 'the book')
+
+    def yellow(i, is_=lambda p: p[0] > 225 and p[1] > 225 and p[2] < 140):
+        its = [(x, y) for y in range(TOP + 4, H - 40, 2) for x in range(0, W, 2) if is_(i.getpixel((x, y)))]
+        return its and (min(x for x, _ in its), min(y for _, y in its), max(x for x, _ in its), max(y for _, y in its))
+    a = until(lambda: yellow(shot('marked')), 'the spot standing out')
+    settle(1)
+    i = shot('marked')
+    a, r = yellow(i), yellow(i, lambda p: p[0] > 200 and p[1] < 60 and p[2] < 60)
+    assert a[2] - a[0] > 8 * (a[3] - a[1]) and r, (a, r)
+    wide = r[2] - r[0]  # from the start of one bar to the end of the other: 0.27 to 0.83 of the page
+    assert abs((a[0] - r[0]) / wide - 0.03 / 0.56) < 0.02 and abs((r[2] - a[2]) / wide - 0.03 / 0.56) < 0.02 and abs(a[1] - r[1]) < 12 and abs(a[3] - r[3]) < 12, (a, r)
+    assert TOP < a[1] and a[3] < H - 60, a
+    fits_in('Highlight')
+    press('H')
+    until(lambda: not yellow(shot()), 'H putting it away')
+    press('H')
+    until(lambda: yellow(shot()), 'and bringing it back')
+    sh('input keycombination 113 34')
+    settle(1.5)
+    sh('input text zebra')
+    settle(1.5)
+    press('esc')
+    until(lambda: 'Highlight' in screen() and top() == 'ReadActivity' and yellow(shot('marked.after')), 'it is still there after a search')
+    press('left')
+    until(lambda: not yellow(shot()), 'the page before')
+    press('H')
+    press('H')
+    until(lambda: yellow(shot()), 'H going back to it')
+    press('esc')
+    until(lambda: top() == 'MainActivity', 'back at the flashcard')
+    tap_like('Good')
+    says('And this?')
+    tap('Show the answer')
+    says('Nowhere')
+    tap('Open the book')
+    until(lambda: top() == 'ReadActivity', 'the book again')
+    settle(2)
+    assert not yellow(shot('marked.none')) and 'Highlight' not in screen(), 'nothing is marked when nothing is known'
+    assert here()[BOOK] == md5(d.tobytes(no_new_id=True)), 'the book itself is untouched'

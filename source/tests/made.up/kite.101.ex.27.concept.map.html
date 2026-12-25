@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Exercise 27 Concept Map: Naming the Parts on a Model</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{--ink:#1f2328;--mute:#6b7076;--line:#e3e1dc;--bg:#f6f5f2}
+*{box-sizing:border-box}body{margin:0;font:14px/1.4 system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--ink);background:var(--bg)}
+header{padding:20px 28px 6px}h1{margin:0;font-size:22px}.sub{color:var(--mute);margin-top:4px;max-width:900px}
+.legend{display:flex;gap:16px;flex-wrap:wrap;padding:8px 28px;font-size:12px;color:var(--mute);align-items:center}
+.sw{display:inline-block;width:14px;height:10px;border-radius:3px;margin-right:5px;vertical-align:middle;border:1.5px solid}
+.wrap{display:flex;gap:18px;padding:6px 28px 28px;align-items:flex-start}
+.panels{flex:1;display:flex;flex-wrap:wrap;gap:16px;min-width:0}
+.panel{background:#fff;border:1px solid var(--line);border-radius:12px;padding:10px 12px;max-width:100%}
+.panel h2{font-size:15px;margin:2px 0 4px}.panel h2 small{color:var(--mute);font-weight:400;margin-left:6px}
+.panel svg{display:block;max-width:100%;height:auto}
+.side{width:340px;position:sticky;top:12px;background:#fff;border:1px solid var(--line);border-radius:12px;padding:14px;max-height:calc(100vh - 24px);overflow:auto}
+.side h3{margin:0 0 6px;font-size:15px}.side .hint{color:var(--mute)}
+.fact{border-top:1px solid var(--line);padding:8px 0}.fact .id{font-size:11px;color:var(--mute)}
+.fact .q{font-weight:600;margin:2px 0}.fact .a{cursor:pointer;color:#2f6f8f}.fact .a.hid{filter:blur(5px)}
+g.n{cursor:pointer}g.n rect{stroke-width:1.5}g.n:hover rect,g.n.sel rect{stroke-width:3}
+g.e{cursor:pointer}g.e .hit{stroke:transparent;stroke-width:14;fill:none}g.e:hover path.v,g.e.sel path.v{stroke-width:3.5}
+.quiz{margin:6px 0 2px;font-size:12px}
+.panel .note{color:var(--mute);font-size:12px;margin:0 0 6px;max-width:760px}
+.panel table{border-collapse:collapse;font-size:13px;max-width:900px}
+.panel th{background:#f2f0ec;text-align:left;padding:6px 10px;border:1px solid var(--line)}
+.panel td{padding:6px 10px;border:1px solid var(--line);vertical-align:top}
+.panel td:first-child{font-weight:600}
+.panel tr.r{cursor:pointer}.panel tr.r:hover td,.panel tr.r.sel td{background:#f3f7fb}
+@media(max-width:1000px){.wrap{flex-direction:column}.side{position:static;width:100%}}
+</style></head><body>
+<header><h1>Exercise 27 Concept Map: Naming the Parts on a Model</h1>
+<div class="sub">Made up for the tests. Click any box, arrow, or table row to see the textbook facts behind it, with their card IDs.</div></header>
+<div class="legend">
+<span><span class="sw" style="background:#e6eef7;border-color:#3d6fa5"></span>what leads</span>
+<span><span class="sw" style="background:#eef3ea;border-color:#4f8a4a"></span>a part</span>
+<span><span class="sw" style="background:#f2f0ec;border-color:#8a8780"></span>a sign</span>
+<span><span class="sw" style="background:#fdf3e4;border-color:#c07f2a"></span>what comes of it</span>
+<span><span class="sw" style="background:#f1ecf7;border-color:#7a5aa6"></span>a step</span>
+<span><svg width="34" height="10"><line x1="0" y1="5" x2="34" y2="5" stroke="#4a4f55" stroke-width="2"/></svg> stimulates or secretes</span>
+<span><svg width="34" height="10"><line x1="0" y1="5" x2="34" y2="5" stroke="#c0392b" stroke-width="2" stroke-dasharray="5 4"/></svg> inhibits (feedback)</span>
+</div>
+<div class="wrap"><div class="panels" id="P"></div>
+<aside class="side" id="S"><h3>Facts</h3><div class="hint">Click a box or arrow.</div></aside></div>
+<script>
+const P=[{"type": "table", "title": "model 1 and model 2", "topics": "Topics 01, 02", "note": "", "cols": ["Part", "What it does", "When to check it"], "rows": [{"cells": ["model 1", "Looking naming the Parts on a Model", "first, and at the end"], "facts": ["CP-01", "CP-02", "CP-03"]}, {"cells": ["model 2", "Sorting naming the Parts on a Model", "first, and at the end"], "facts": ["CP-04", "CP-05", "CP-06"]}]}, {"type": "table", "title": "model 3", "topics": "Topics 03", "note": "", "cols": ["Part", "What it does", "When to check it"], "rows": [{"cells": ["model 3", "Measuring naming the Parts on a Model", "first, and at the end"], "facts": ["CP-07", "CP-08", "CP-09"]}]}, {"type": "panel", "title": "From hand to kite: model 1 to model 3", "topics": "Topics 01, 02, 03", "note": "", "w": 990, "h": 420, "boxes": [{"x": 130, "y": 90, "w": 150, "h": 40, "k": "control", "t": "model 1", "tl": ["model 1"], "sl": ["leads the rest"], "facts": ["CP-01", "CP-02", "CP-03"]}, {"x": 130, "y": 330, "w": 150, "h": 40, "k": "target", "t": "Lift", "tl": ["Lift"], "sl": ["what comes of it"], "facts": ["CP-01", "CP-02", "CP-03"]}, {"x": 450, "y": 90, "w": 150, "h": 40, "k": "gland", "t": "model 2", "tl": ["model 2"], "sl": ["in the middle"], "facts": ["CP-04", "CP-05", "CP-06"]}, {"x": 450, "y": 330, "w": 150, "h": 40, "k": "target", "t": "Drag", "tl": ["Drag"], "sl": ["what comes of it"], "facts": ["CP-04", "CP-05", "CP-06"]}, {"x": 770, "y": 90, "w": 150, "h": 40, "k": "step", "t": "model 3", "tl": ["model 3"], "sl": ["a small part"], "facts": ["CP-07", "CP-08", "CP-09"]}, {"x": 770, "y": 330, "w": 150, "h": 40, "k": "target", "t": "Turn", "tl": ["Turn"], "sl": ["what comes of it"], "facts": ["CP-07", "CP-08", "CP-09"]}], "arrows": [{"inh": false, "l": "makes", "ll": ["makes"], "d": "M130.0,114.0 Q130.0,210.0 130.0,306.0", "lx": 130.0, "ly": 219.60000000000002, "tw": 47.0, "th": 20, "facts": ["CP-01", "CP-02", "CP-03"], "from_t": "model 1", "to_t": "Lift"}, {"inh": false, "l": "makes", "ll": ["makes"], "d": "M450.0,114.0 Q450.0,210.0 450.0,306.0", "lx": 450.0, "ly": 219.60000000000002, "tw": 47.0, "th": 20, "facts": ["CP-04", "CP-05", "CP-06"], "from_t": "model 2", "to_t": "Drag"}, {"inh": false, "l": "makes", "ll": ["makes"], "d": "M770.0,114.0 Q770.0,210.0 770.0,306.0", "lx": 770.0, "ly": 219.60000000000002, "tw": 47.0, "th": 20, "facts": ["CP-07", "CP-08", "CP-09"], "from_t": "model 3", "to_t": "Turn"}, {"inh": false, "l": "then", "ll": ["then"], "d": "M209.0,90.0 Q290.0,90.0 371.0,90.0", "lx": 298.1, "ly": 90.0, "tw": 40.4, "th": 20, "facts": ["CP-04", "CP-05", "CP-06"], "from_t": "model 1", "to_t": "model 2"}, {"inh": false, "l": "then", "ll": ["then"], "d": "M529.0,90.0 Q610.0,90.0 691.0,90.0", "lx": 618.1, "ly": 90.0, "tw": 40.4, "th": 20, "facts": ["CP-07", "CP-08", "CP-09"], "from_t": "model 2", "to_t": "model 3"}]}],E={"CP-01": {"id": "CP-01", "src": "Activity 1 | Checkpoint 1 | p. 971", "q": "What is the model 1 for?", "a": "Looking naming the Parts on a Model."}, "CP-02": {"id": "CP-02", "src": "Activity 1 | Checkpoint 2 | p. 972", "q": "When do you check the model 1?", "a": "Before anything else, and once more at the end."}, "CP-03": {"id": "CP-03", "src": "Activity 1 | Checkpoint 3 | p. 973", "q": "What goes wrong without the model 1?", "a": "Everything next to it comes loose."}, "CP-04": {"id": "CP-04", "src": "Activity 2 | Checkpoint 4 | p. 973", "q": "What is the model 2 for?", "a": "Sorting naming the Parts on a Model."}, "CP-05": {"id": "CP-05", "src": "Activity 2 | Checkpoint 5 | p. 974", "q": "When do you check the model 2?", "a": "Before anything else, and once more at the end."}, "CP-06": {"id": "CP-06", "src": "Activity 2 | Checkpoint 6 | p. 975", "q": "What goes wrong without the model 2?", "a": "Everything next to it comes loose."}, "CP-07": {"id": "CP-07", "src": "Activity 3 | Checkpoint 7 | p. 975", "q": "What is the model 3 for?", "a": "Measuring naming the Parts on a Model."}, "CP-08": {"id": "CP-08", "src": "Activity 3 | Checkpoint 8 | p. 976", "q": "When do you check the model 3?", "a": "Before anything else, and once more at the end."}, "CP-09": {"id": "CP-09", "src": "Activity 3 | Checkpoint 9 | p. 977", "q": "What goes wrong without the model 3?", "a": "Everything next to it comes loose."}},NS='http://www.w3.org/2000/svg';
+const K={control:['#e6eef7','#3d6fa5'],gland:['#eef3ea','#4f8a4a'],stimulus:['#f2f0ec','#8a8780'],target:['#fdf3e4','#c07f2a'],step:['#f1ecf7','#7a5aa6']};
+const el=(t,a,p)=>{const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);if(p)p.appendChild(e);return e};
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+let sel=null;
+function show(g,title,f){if(sel)sel.classList.remove('sel');sel=g;g.classList.add('sel');const S=document.getElementById('S');
+ S.innerHTML=`<h3>${esc(title)}</h3>`+(f.length?`<label class="quiz"><input type="checkbox" id="qz"> Quiz mode: hide answers</label>`:'<div class="hint">No textbook entry for this box; click the arrows around it.</div>')+
+ f.map(i=>{const x=E[i];return `<div class="fact"><div class="id">${esc(x.id)} · ${esc(x.src)}</div><div class="q">${esc(x.q)}</div><div class="a">${esc(x.a)}</div></div>`}).join('');
+ const qz=S.querySelector('#qz');if(qz){qz.onchange=()=>S.querySelectorAll('.a').forEach(a=>a.classList.toggle('hid',qz.checked));S.querySelectorAll('.a').forEach(a=>a.onclick=()=>a.classList.remove('hid'))}}
+P.forEach((p,pi)=>{const d=document.createElement('div');d.className='panel';d.innerHTML=`<h2>${esc(p.title)}<small>${esc(p.topics)}</small></h2>`+(p.note?`<div class="note">${esc(p.note)}</div>`:'');
+ if(p.type==='table'){const tb=document.createElement('table');tb.innerHTML=`<tr>${p.cols.map(c=>`<th>${esc(c)}</th>`).join('')}</tr>`;
+  for(const r of p.rows){const tr=document.createElement('tr');tr.className='r';tr.innerHTML=r.cells.map(c=>`<td>${esc(c)}</td>`).join('');
+   tr.onclick=()=>show(tr,r.cells[0],r.facts);tb.appendChild(tr)}
+  d.appendChild(tb);document.getElementById('P').appendChild(d);return}
+ const svg=el('svg',{viewBox:`0 0 ${p.w} ${p.h}`,width:p.w});d.appendChild(svg);document.getElementById('P').appendChild(d);
+ const defs=el('defs',{},svg);
+ for(const [id,c] of [['ar','#4a4f55'],['ai','#c0392b']]){const m=el('marker',{id:`p${pi}${id}`,viewBox:'0 0 10 10',refX:9,refY:5,markerWidth:7,markerHeight:7,orient:'auto-start-reverse'},defs);
+  el('path',id=='ar'?{d:'M0,0 L10,5 L0,10 z',fill:c}:{d:'M7,0 L7,10 L10,10 L10,0 z',fill:c},m)}
+ const eg=el('g',{},svg),ng=el('g',{},svg);
+ for(const e of p.arrows){const g=el('g',{class:'e'},eg);const inh=e.inh;
+  el('path',{d:e.d,class:'hit'},g);el('path',{d:e.d,class:'v',fill:'none',stroke:inh?'#c0392b':'#4a4f55','stroke-width':2,'stroke-dasharray':inh?'6 4':'','marker-end':`url(#p${pi}${inh?'ai':'ar'})`},g);
+  if(e.ll.length)el('rect',{x:e.lx-e.tw/2,y:e.ly-e.th/2,width:e.tw,height:e.th,rx:e.th/2>12?8:e.th/2,fill:inh?'#fdecea':'#fff',stroke:inh?'#c0392b':'#4a4f55','stroke-width':1},g);
+  e.ll.forEach((s,i)=>{el('text',{x:e.lx,y:e.ly-e.th/2+15+i*14,'text-anchor':'middle','font-size':12,'font-weight':600,fill:inh?'#a12d22':'#1f2328'},g).textContent=s});
+  g.onclick=()=>show(g,`${e.l?e.l+' ':''}(${e.from_t} → ${e.to_t})`,e.facts)}
+ for(const b of p.boxes){const [f,s]=K[b.k];const g=el('g',{class:'n'},ng);
+  el('rect',{x:b.x-b.w/2,y:b.y-b.h/2,width:b.w,height:b.h,rx:9,fill:f,stroke:s},g);
+  let y=b.y-b.h/2+17;for(const t of b.tl){el('text',{x:b.x,y,'text-anchor':'middle','font-size':13,'font-weight':700},g).textContent=t;y+=17}
+  for(const t of b.sl){el('text',{x:b.x,y:y-1,'text-anchor':'middle','font-size':11,fill:'#55595f'},g).textContent=t;y+=16}
+  g.onclick=()=>show(g,b.t,b.facts)}});
+</script></body></html>

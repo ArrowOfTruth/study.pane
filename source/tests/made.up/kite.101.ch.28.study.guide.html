@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Chapter 28: Wind Near the Ground</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root { color-scheme: light;
+  --bg: #e3dfd4; /* behind everything */
+  --side: #d9d4c6; /* set into it: a picture's or a list's ground */
+  --card: #fbf9f3; /* what lies on it: panels, bars, buttons, boxes */
+  --pill: #ffffff; /* a button, and glass, both see-through */
+  --line: #c9c4b5; /* edges */
+  --text: #23241f;
+  --soft: #50514a; /* text that matters less */
+  --accent: #27323d; /* the main button, what is picked, and where the keyboard is */
+  --accent-soft: #d3d6d2; /* behind what is picked */
+  --vid: #993f06; /* vids, and extracurricular */
+  --vid-soft: #f8dfcd;
+  --done: #1b6234; /* completed */
+  --done-soft: #cfe5cf;
+  --warn-bg: #fbe6a8; /* something needs you */
+  --warn: #5c4100;
+  --now: #faff5c; /* what to read next, with --ink on it, as the next one has */
+  --film: #ff9a57; /* the vid to go on with */
+  --ink: #23241f; /* on those two */
+  --dot: #27323d; /* the button on them, */
+  --dot-text: #ffffff; /* and its word */
+  --lit: #23241f; /* on the map: what leads to the part you're on */
+  --mark: #faff5c; /* in your notes: the highlight, */
+  --ink-red: #a5231c; /* and the three other inks */
+  --ink-blue: #1b4f9c;
+  --ink-green: #1b6234;
+  --shine: #ffffff; /* a panel's bright edge */
+  --shade: #4a3c22; /* its shadow */
+  --glow1: #cdd488; /* the soft light behind the main screen */
+  --glow2: #f3b48e;
+  --glow3: #ecd37c;
+  --glow4: #bfdfe4;
+  --round: 14px; /* the corners of boxes */
+  --big: 26px; /* and of panels */
+  /* a panel of glass, made of the colors above: the light behind it shows through */
+  --glass: color-mix(in srgb, var(--pill) 38%, transparent);
+  --rim: color-mix(in srgb, var(--shine) 45%, transparent);
+  --hair: color-mix(in srgb, var(--soft) 22%, transparent); /* a line inside one */
+  --frost: blur(24px) saturate(1.4);
+  --lift: inset 0 1px 0 color-mix(in srgb, var(--shine) 60%, transparent), 0 14px 32px color-mix(in srgb, var(--shade) 15%, transparent);
+  --tint: color-mix(in srgb, var(--pill) 62%, transparent); /* a button */
+}
+*,*::before,*::after{box-sizing:border-box;animation:none!important;transition:none!important;scroll-behavior:auto!important}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.5 "Segoe UI Variable Text","Segoe UI",system-ui,sans-serif}
+main{max-width:900px;margin:0 auto;padding:20px 24px 60px}
+h1{font-size:34px;font-weight:300;letter-spacing:-.02em;line-height:1.15;margin:0 0 10px}h2,h3,h4{font-weight:600}
+section{background:var(--card);border:1px solid var(--line);border-radius:var(--big);padding:6px 22px 16px;margin:16px 0}
+h2{font-size:20px;color:var(--accent);margin:12px 0 4px}h3{font-size:17px;margin:16px 0 4px}h4{font-size:15px;margin:12px 0 2px}
+p,ul{margin:6px 0}ul{padding-left:22px}li{margin:3px 0}
+nav{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0}
+button,summary{font:inherit;color:var(--text);background:var(--card);border:1px solid var(--line);border-radius:18px;padding:5px 14px;min-height:36px;cursor:pointer;text-align:left}
+button:hover,summary:hover{border-color:var(--accent)}
+button:focus-visible,summary:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.wide{overflow-x:auto;margin:10px 0}table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{border:1px solid var(--line);padding:5px 9px;text-align:left;vertical-align:top}th{background:var(--accent-soft)}
+.box{border:1px solid var(--c);border-left-width:6px;border-radius:var(--round);background:var(--b);padding:8px 12px;margin:10px 0}
+figure{margin:12px 0;text-align:center}img{max-width:100%;max-height:80vh}figcaption{color:var(--soft);font-size:14px}
+.q{margin:14px 0 4px;padding-left:30px;text-indent:-30px}.q b{display:inline-block;width:30px;text-indent:0}.choice{margin:2px 0 2px 30px}
+details{margin:6px 0 0 30px}summary{display:inline-block;list-style:none}summary::-webkit-details-marker{display:none}
+details p{border-left:3px solid var(--done);padding-left:10px}
+</style></head><body><main>
+<h1>Chapter 28: Wind Near the Ground</h1>
+<p>Made up for the tests.</p>
+<nav><button data-to="t0">01 Breeze: First Look</button><button data-to="t1">02 Gust: First Look</button><button data-to="t2">03 Lull: First Look</button><button data-to="t3">04 Eddy: First Look</button><button data-to="t4">05 Hill: First Look</button><button data-to="t5">06 Hedge: First Look</button><button data-to="t6">07 Roof: First Look</button><button data-to="t7">08 Shore: First Look</button></nav>
+<section id="t0"><h2>01 Breeze: First Look</h2>
+<h3>Structure</h3>
+<ul><li><strong>What is the breeze for?</strong> The breeze comes first, and sets up all the rest. (p. 1008)
+</li><li><strong>When do you check the breeze?</strong> Before anything else, and once more at the end. (p. 1009)
+</li><li><strong>What goes wrong without the breeze?</strong> Everything next to it comes loose. (p. 1010)
+</li></ul>
+<h3>Function</h3>
+<div class="wide"><table><thead><tr><th>Part</th><th>Page</th></tr></thead><tbody><tr><td>28-1</td><td>p. 1008</td></tr><tr><td>28-1</td><td>p. 1009</td></tr></tbody></table></div>
+<div class="box" style="--c:var(--accent);--b:var(--accent-soft)"><strong>Mnemonic:</strong> first and last, and never in between (p. 1008)</div>
+<h3>Practice</h3>
+<p class="q"><b>1.</b>What is the breeze for?</p>
+<details><summary>Answer</summary><p>The breeze comes first, and sets up all the rest. (p. 1008)</p></details>
+<p class="q"><b>2.</b>When do you check the breeze?</p>
+<details><summary>Answer</summary><p>Before anything else, and once more at the end. (p. 1009)</p></details>
+</section><section id="t1"><h2>02 Gust: First Look</h2>
+<h3>Structure</h3>
+<ul><li><strong>What is the gust for?</strong> The gust does two things at once. (p. 1010)
+</li><li><strong>When do you check the gust?</strong> Before anything else, and once more at the end. (p. 1011)
+</li><li><strong>What goes wrong without the gust?</strong> Everything next to it comes loose. (p. 1012)
+</li></ul>
+<h3>Function</h3>
+<div class="wide"><table><thead><tr><th>Part</th><th>Page</th></tr></thead><tbody><tr><td>28-2</td><td>p. 1010</td></tr><tr><td>28-2</td><td>p. 1011</td></tr></tbody></table></div>
+<div class="box" style="--c:var(--accent);--b:var(--accent-soft)"><strong>Mnemonic:</strong> first and last, and never in between (p. 1010)</div>
+<h3>Practice</h3>
+<p class="q"><b>3.</b>What is the gust for?</p>
+<details><summary>Answer</summary><p>The gust does two things at once. (p. 1010)</p></details>
+<p class="q"><b>4.</b>When do you check the gust?</p>
+<details><summary>Answer</summary><p>Before anything else, and once more at the end. (p. 1011)</p></details>
+</section><section id="t2"><h2>03 Lull: First Look</h2>
+<h3>Structure</h3>
+<ul><li><strong>What is the lull for?</strong> The lull is easy to mix up with the one before it. (p. 1012)
+</li><li><strong>When do you check the lull?</strong> Before anything else, and once more at the end. (p. 1013)
+</li><li><strong>What goes wrong without the lull?</strong> Everything next to it comes loose. (p. 1014)
+</li></ul>
+<h3>Function</h3>
+<div class="wide"><table><thead><tr><th>Part</th><th>Page</th></tr></thead><tbody><tr><td>28-3</td><td>p. 1012</td></tr><tr><td>28-3</td><td>p. 1013</td></tr></tbody></table></div>
+<div class="box" style="--c:var(--accent);--b:var(--accent-soft)"><strong>Mnemonic:</strong> first and last, and never in between (p. 1012)</div>
+<h3>Practice</h3>
+<p class="q"><b>5.</b>What is the lull for?</p>
+<details><summary>Answer</summary><p>The lull is easy to mix up with the one before it. (p. 1012)</p></details>
+<p class="q"><b>6.</b>When do you check the lull?</p>
+<details><summary>Answer</summary><p>Before anything else, and once more at the end. (p. 1013)</p></details>
+</section><section id="t3"><h2>04 Eddy: First Look</h2>
+<h3>Structure</h3>
+<ul><li><strong>What is the eddy for?</strong> The eddy changes with the weather. (p. 1014)
+</li><li><strong>When do you check the eddy?</strong> Before anything else, and once more at the end. (p. 1015)
+</li><li><strong>What goes wrong without the eddy?</strong> Everything next to it comes loose. (p. 1016)
+</li></ul>
+<h3>Function</h3>
+<div class="wide"><table><thead><tr><th>Part</th><th>Page</th></tr></thead><tbody><tr><td>28-4</td><td>p. 1014</td></tr><tr><td>28-4</td><td>p. 1015</td></tr></tbody></table></div>
+<div class="box" style="--c:var(--accent);--b:var(--accent-soft)"><strong>Mnemonic:</strong> first and last, and never in between (p. 1014)</div>
+<h3>Practice</h3>
+<p class="q"><b>7.</b>What is the eddy for?</p>
+<details><summary>Answer</summary><p>The eddy changes with the weather. (p. 1014)</p></details>
+<p class="q"><b>8.</b>When do you check the eddy?</p>
+<details><summary>Answer</summary><p>Before anything else, and once more at the end. (p. 1015)</p></details>
+</section><section id="t4"><h2>05 Hill: First Look</h2>
+<h3>Structure</h3>
+<ul><li><strong>What is the hill for?</strong> The hill is made in four steps. (p. 1016)
+</li><li><strong>When do you check the hill?</strong> Before anything else, and once more at the end. (p. 1017)
+</li><li><strong>What goes wrong without the hill?</strong> Everything next to it comes loose. (p. 1018)
+</li></ul>
+<h3>Function</h3>
+<div class="wide"><table><thead><tr><th>Part</th><th>Page</th></tr></thead><tbody><tr><td>28-5</td><td>p. 1016</td></tr><tr><td>28-5</td><td>p. 1017</td></tr></tbody></table></div>
+<div class="box" style="--c:var(--accent);--b:var(--accent-soft)"><strong>Mnemonic:</strong> first and last, and never in between (p. 1016)</div>
+<h3>Practice</h3>
+<p class="q"><b>9.</b>What is the hill for?</p>
+<details><summary>Answer</summary><p>The hill is made in four steps. (p. 1016)</p></details>
+<p class="q"><b>10.</b>When do you check the hill?</p>
+<details><summary>Answer</summary><p>Before anything else, and once more at the end. (p. 1017)</p></details>
+</section><section id="t5"><h2>06 Hedge: First Look</h2>
+<h3>Structure</h3>
+<ul><li><strong>What is the hedge for?</strong> The hedge wears out sooner than you would think. (p. 1018)
+</li><li><strong>When do you check the hedge?</strong> Before anything else, and once more at the end. (p. 1019)
+</li><li><strong>What goes wrong without the hedge?</strong> Everything next to it comes loose. (p. 1020)
+</li></ul>
+<h3>Function</h3>
+<div class="wide"><table><thead><tr><th>Part</th><th>Page</th></tr></thead><tbody><tr><td>28-6</td><td>p. 1018</td></tr><tr><td>28-6</td><td>p. 1019</td></tr></tbody></table></div>
+<div class="box" style="--c:var(--accent);--b:var(--accent-soft)"><strong>Mnemonic:</strong> first and last, and never in between (p. 1018)</div>
+<h3>Practice</h3>
+<p class="q"><b>11.</b>What is the hedge for?</p>
+<details><summary>Answer</summary><p>The hedge wears out sooner than you would think. (p. 1018)</p></details>
+<p class="q"><b>12.</b>When do you check the hedge?</p>
+<details><summary>Answer</summary><p>Before anything else, and once more at the end. (p. 1019)</p></details>
+</section><section id="t6"><h2>07 Roof: First Look</h2>
+<h3>Structure</h3>
+<ul><li><strong>What is the roof for?</strong> The roof can be measured with a ruler. (p. 1020)
+</li><li><strong>When do you check the roof?</strong> Before anything else, and once more at the end. (p. 1021)
+</li><li><strong>What goes wrong without the roof?</strong> Everything next to it comes loose. (p. 1022)
+</li></ul>
+<h3>Function</h3>
+<div class="wide"><table><thead><tr><th>Part</th><th>Page</th></tr></thead><tbody><tr><td>28-7</td><td>p. 1020</td></tr><tr><td>28-7</td><td>p. 1021</td></tr></tbody></table></div>
+<div class="box" style="--c:var(--accent);--b:var(--accent-soft)"><strong>Mnemonic:</strong> first and last, and never in between (p. 1020)</div>
+<h3>Practice</h3>
+<p class="q"><b>13.</b>What is the roof for?</p>
+<details><summary>Answer</summary><p>The roof can be measured with a ruler. (p. 1020)</p></details>
+<p class="q"><b>14.</b>When do you check the roof?</p>
+<details><summary>Answer</summary><p>Before anything else, and once more at the end. (p. 1021)</p></details>
+</section><section id="t7"><h2>08 Shore: First Look</h2>
+<h3>Structure</h3>
+<ul><li><strong>What is the shore for?</strong> The shore is left for the end. (p. 1022)
+</li><li><strong>When do you check the shore?</strong> Before anything else, and once more at the end. (p. 1023)
+</li><li><strong>What goes wrong without the shore?</strong> Everything next to it comes loose. (p. 1024)
+</li></ul>
+<h3>Function</h3>
+<div class="wide"><table><thead><tr><th>Part</th><th>Page</th></tr></thead><tbody><tr><td>28-8</td><td>p. 1022</td></tr><tr><td>28-8</td><td>p. 1023</td></tr></tbody></table></div>
+<div class="box" style="--c:var(--accent);--b:var(--accent-soft)"><strong>Mnemonic:</strong> first and last, and never in between (p. 1022)</div>
+<h3>Practice</h3>
+<p class="q"><b>15.</b>What is the shore for?</p>
+<details><summary>Answer</summary><p>The shore is left for the end. (p. 1022)</p></details>
+<p class="q"><b>16.</b>When do you check the shore?</p>
+<details><summary>Answer</summary><p>Before anything else, and once more at the end. (p. 1023)</p></details>
+</section>
+</main>
+<script>for (const b of document.querySelectorAll("nav button")) b.onclick = () => document.getElementById(b.dataset.to).scrollIntoView();</script></body></html>

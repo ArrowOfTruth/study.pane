@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Exercise 27: Naming the Parts on a Model</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root { color-scheme: light;
+  --bg: #e3dfd4; /* behind everything */
+  --side: #d9d4c6; /* set into it: a picture's or a list's ground */
+  --card: #fbf9f3; /* what lies on it: panels, bars, buttons, boxes */
+  --pill: #ffffff; /* a button, and glass, both see-through */
+  --line: #c9c4b5; /* edges */
+  --text: #23241f;
+  --soft: #50514a; /* text that matters less */
+  --accent: #27323d; /* the main button, what is picked, and where the keyboard is */
+  --accent-soft: #d3d6d2; /* behind what is picked */
+  --vid: #993f06; /* vids, and extracurricular */
+  --vid-soft: #f8dfcd;
+  --done: #1b6234; /* completed */
+  --done-soft: #cfe5cf;
+  --warn-bg: #fbe6a8; /* something needs you */
+  --warn: #5c4100;
+  --now: #faff5c; /* what to read next, with --ink on it, as the next one has */
+  --film: #ff9a57; /* the vid to go on with */
+  --ink: #23241f; /* on those two */
+  --dot: #27323d; /* the button on them, */
+  --dot-text: #ffffff; /* and its word */
+  --lit: #23241f; /* on the map: what leads to the part you're on */
+  --mark: #faff5c; /* in your notes: the highlight, */
+  --ink-red: #a5231c; /* and the three other inks */
+  --ink-blue: #1b4f9c;
+  --ink-green: #1b6234;
+  --shine: #ffffff; /* a panel's bright edge */
+  --shade: #4a3c22; /* its shadow */
+  --glow1: #cdd488; /* the soft light behind the main screen */
+  --glow2: #f3b48e;
+  --glow3: #ecd37c;
+  --glow4: #bfdfe4;
+  --round: 14px; /* the corners of boxes */
+  --big: 26px; /* and of panels */
+  /* a panel of glass, made of the colors above: the light behind it shows through */
+  --glass: color-mix(in srgb, var(--pill) 38%, transparent);
+  --rim: color-mix(in srgb, var(--shine) 45%, transparent);
+  --hair: color-mix(in srgb, var(--soft) 22%, transparent); /* a line inside one */
+  --frost: blur(24px) saturate(1.4);
+  --lift: inset 0 1px 0 color-mix(in srgb, var(--shine) 60%, transparent), 0 14px 32px color-mix(in srgb, var(--shade) 15%, transparent);
+  --tint: color-mix(in srgb, var(--pill) 62%, transparent); /* a button */
+}
+*,*::before,*::after{box-sizing:border-box;animation:none!important;transition:none!important;scroll-behavior:auto!important}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.5 "Segoe UI Variable Text","Segoe UI",system-ui,sans-serif}
+main{max-width:900px;margin:0 auto;padding:20px 24px 60px}
+h1{font-size:34px;font-weight:300;letter-spacing:-.02em;line-height:1.15;margin:0 0 10px}h2,h3,h4{font-weight:600}
+section{background:var(--card);border:1px solid var(--line);border-radius:var(--big);padding:6px 22px 16px;margin:16px 0}
+h2{font-size:20px;color:var(--accent);margin:12px 0 4px}h3{font-size:17px;margin:16px 0 4px}h4{font-size:15px;margin:12px 0 2px}
+p,ul{margin:6px 0}ul{padding-left:22px}li{margin:3px 0}
+nav{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0}
+button,summary{font:inherit;color:var(--text);background:var(--card);border:1px solid var(--line);border-radius:18px;padding:5px 14px;min-height:36px;cursor:pointer;text-align:left}
+button:hover,summary:hover{border-color:var(--accent)}
+button:focus-visible,summary:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.wide{overflow-x:auto;margin:10px 0}table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{border:1px solid var(--line);padding:5px 9px;text-align:left;vertical-align:top}th{background:var(--accent-soft)}
+.box{border:1px solid var(--c);border-left-width:6px;border-radius:var(--round);background:var(--b);padding:8px 12px;margin:10px 0}
+figure{margin:12px 0;text-align:center}img{max-width:100%;max-height:80vh}figcaption{color:var(--soft);font-size:14px}
+.q{margin:14px 0 4px;padding-left:30px;text-indent:-30px}.q b{display:inline-block;width:30px;text-indent:0}.choice{margin:2px 0 2px 30px}
+details{margin:6px 0 0 30px}summary{display:inline-block;list-style:none}summary::-webkit-details-marker{display:none}
+details p{border-left:3px solid var(--done);padding-left:10px}
+</style></head><body><main>
+<h1>Exercise 27: Naming the Parts on a Model</h1>
+<p>Made up for the tests.</p>
+<nav><button data-to="t0">01 Looking Naming The Parts On A Model</button><button data-to="t1">02 Sorting Naming The Parts On A Model</button><button data-to="t2">03 Measuring Naming The Parts On A Model</button></nav>
+<section id="t0"><h2>01 Looking Naming The Parts On A Model</h2>
+<h3>Structure</h3>
+<ul><li><strong>What is the model 1 for?</strong> Looking naming the Parts on a Model. (p. 971)
+</li><li><strong>When do you check the model 1?</strong> Before anything else, and once more at the end. (p. 972)
+</li><li><strong>What goes wrong without the model 1?</strong> Everything next to it comes loose. (p. 973)
+</li></ul>
+<h3>Function</h3>
+<div class="wide"><table><thead><tr><th>Part</th><th>Page</th></tr></thead><tbody><tr><td>Activity 1</td><td>p. 971</td></tr><tr><td>Activity 1</td><td>p. 972</td></tr></tbody></table></div>
+<div class="box" style="--c:var(--accent);--b:var(--accent-soft)"><strong>Mnemonic:</strong> first and last, and never in between (p. 971)</div>
+<h3>Practice</h3>
+<p class="q"><b>1.</b>What is the model 1 for?</p>
+<details><summary>Answer</summary><p>Looking naming the Parts on a Model. (p. 971)</p></details>
+<p class="q"><b>2.</b>When do you check the model 1?</p>
+<details><summary>Answer</summary><p>Before anything else, and once more at the end. (p. 972)</p></details>
+</section><section id="t1"><h2>02 Sorting Naming The Parts On A Model</h2>
+<h3>Structure</h3>
+<ul><li><strong>What is the model 2 for?</strong> Sorting naming the Parts on a Model. (p. 973)
+</li><li><strong>When do you check the model 2?</strong> Before anything else, and once more at the end. (p. 974)
+</li><li><strong>What goes wrong without the model 2?</strong> Everything next to it comes loose. (p. 975)
+</li></ul>
+<h3>Function</h3>
+<div class="wide"><table><thead><tr><th>Part</th><th>Page</th></tr></thead><tbody><tr><td>Activity 2</td><td>p. 973</td></tr><tr><td>Activity 2</td><td>p. 974</td></tr></tbody></table></div>
+<div class="box" style="--c:var(--accent);--b:var(--accent-soft)"><strong>Mnemonic:</strong> first and last, and never in between (p. 973)</div>
+<h3>Practice</h3>
+<p class="q"><b>3.</b>What is the model 2 for?</p>
+<details><summary>Answer</summary><p>Sorting naming the Parts on a Model. (p. 973)</p></details>
+<p class="q"><b>4.</b>When do you check the model 2?</p>
+<details><summary>Answer</summary><p>Before anything else, and once more at the end. (p. 974)</p></details>
+</section><section id="t2"><h2>03 Measuring Naming The Parts On A Model</h2>
+<h3>Structure</h3>
+<ul><li><strong>What is the model 3 for?</strong> Measuring naming the Parts on a Model. (p. 975)
+</li><li><strong>When do you check the model 3?</strong> Before anything else, and once more at the end. (p. 976)
+</li><li><strong>What goes wrong without the model 3?</strong> Everything next to it comes loose. (p. 977)
+</li></ul>
+<h3>Function</h3>
+<div class="wide"><table><thead><tr><th>Part</th><th>Page</th></tr></thead><tbody><tr><td>Activity 3</td><td>p. 975</td></tr><tr><td>Activity 3</td><td>p. 976</td></tr></tbody></table></div>
+<div class="box" style="--c:var(--accent);--b:var(--accent-soft)"><strong>Mnemonic:</strong> first and last, and never in between (p. 975)</div>
+<h3>Practice</h3>
+<p class="q"><b>5.</b>What is the model 3 for?</p>
+<details><summary>Answer</summary><p>Measuring naming the Parts on a Model. (p. 975)</p></details>
+<p class="q"><b>6.</b>When do you check the model 3?</p>
+<details><summary>Answer</summary><p>Before anything else, and once more at the end. (p. 976)</p></details>
+</section>
+</main>
+<script>for (const b of document.querySelectorAll("nav button")) b.onclick = () => document.getElementById(b.dataset.to).scrollIntoView();</script></body></html>

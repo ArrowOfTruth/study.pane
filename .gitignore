@@ -1,0 +1,9 @@
+# what the pane is used with, never part of its code
+/program/
+/cloud.sync/
+/source/android/signing/
+__pycache__/
+*.pyc
+/passed.txt
+/made.up/
+/app/
