@@ -8,6 +8,8 @@ import java.util.Map;
 public interface Device {
     String sync() throws InterruptedException;                              // once through, and what it said went wrong
     String write(String path, String more) throws IOException;              // write on a wksht, or on a page of notes that may not be there yet
+    void rest();                                                            // the pen was put down for a while
+    void busy(boolean on);                                                  // or is at work, without a stroke yet
     void progress(String course, String text) throws IOException;           // mark something done
     void open(String path) throws IOException;
     String open();
@@ -16,6 +18,8 @@ public interface Device {
     int waiting();
     Map<String, String> files() throws IOException;
     Map<String, String> kept() throws IOException;
+    byte[] blank(String head) throws IOException;                           // the pages for a class's notes
+    boolean empty(File f) throws IOException;                               // whether nothing is written on them
     String hash(File f) throws IOException;
     String decide(String here, String base, String there, boolean yours, boolean own);
     String kind(String path);

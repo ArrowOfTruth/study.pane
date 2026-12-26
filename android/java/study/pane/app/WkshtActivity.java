@@ -41,13 +41,17 @@ public final class WkshtActivity extends AppCompatActivity {
     private Sheet sheet;
     TextView state;
     Paper paper; // its file
-    boolean down, writing, unsaved, asked; // unsaved: ink that is in the open PDF but not in the file yet
-    long lastPen;
+    volatile boolean down;
+    boolean writing, unsaved, asked; // unsaved: ink that is in the open PDF but not in the file yet
+    volatile long lastPen;
+    private volatile long went; // when what's written here last went to OneDrive
+    private volatile boolean front, calm; // calm: a newer copy may take its place now
+    private boolean goes; // something is saved that isn't in OneDrive
     private long lastHover, firstInk;
     private String key; // key: what Done marks, the vid's for a vid wksht
     private boolean done, ofVid, note; // note: it's what you write in a class (Note), not a wksht
     private Bar bar;
-    private Beside film; // the window of its vid or book, while it's open
+    Beside film; // the window of its vid or book, while it's open
     Boolean fitted; // the last fit: by height or not
     private int[] room = new int[3]; // what a docked vid takes from the page: left, top, right
     private int bookAt, pageAt, sent; // the book's page and the wksht's when they last went together, and what was just sent somewhere: BOTH, or only one of them
@@ -76,6 +80,59 @@ public final class WkshtActivity extends AppCompatActivity {
     private static volatile WkshtActivity open; // the wksht that's open now, which Sync leaves alone. Not just its place: Android clears up a closed one late, after the same wksht was opened again
     static String open() { WkshtActivity w = open; return w == null || w.paper == null ? null : w.paper.path(); }
 
+    // ---- with Sync, which asks on a thread of its own
+
+    private static final long STOPPED = 10_000, OFTEN = 120_000; // ms: without the pen, before what you wrote goes to OneDrive or a newer copy comes from there; and how often it goes while you write on
+
+    /** Whether what's written here may go to OneDrive now. Never while the pen is down. */
+    static boolean goes() {
+        WkshtActivity w = open;
+        long now = SystemClock.uptimeMillis();
+        return w == null || !w.front || !w.down && (now - w.lastPen > STOPPED || now - w.went > OFTEN);
+    }
+    static void went(String path) { WkshtActivity w = open; if (w != null && path.equals(open())) w.went = SystemClock.uptimeMillis(); }
+    /** Whether a newer copy may take its place, as of the last second. */
+    static boolean rests() { WkshtActivity w = open; return w == null || w.calm; }
+
+    /** A newer copy of the open wksht is here. If you aren't writing, and everything you wrote is in OneDrive, it takes the place of this one, and the wksht opens again where you were. Whether it did. */
+    static boolean take(String path, Sync.Swap swap) throws IOException, org.json.JSONException {
+        WkshtActivity w = open;
+        if (w == null) return false;
+        java.util.concurrent.atomic.AtomicBoolean begun = new java.util.concurrent.atomic.AtomicBoolean();
+        java.util.concurrent.CountDownLatch over = new java.util.concurrent.CountDownLatch(1);
+        boolean[] did = new boolean[1];
+        Exception[] wrong = new Exception[1];
+        w.main.post(() -> { // here nothing can be written meanwhile
+            if (!begun.compareAndSet(false, true)) return;
+            try { if (did[0] = open == w && path.equals(w.paper.path()) && w.resting() && swap.done()) w.anew(); }
+            catch (IOException | org.json.JSONException | RuntimeException e) { wrong[0] = e; }
+            finally { over.countDown(); }
+        });
+        try { if (!over.await(10, java.util.concurrent.TimeUnit.SECONDS) && begun.compareAndSet(false, true)) return false; over.await(); } // it's busy: another time
+        catch (InterruptedException e) { begun.set(true); throw new IOException("Syncing was stopped, and carries on the next time."); }
+        if (wrong[0] instanceof IOException) throw (IOException) wrong[0];
+        if (wrong[0] != null) throw new IOException(wrong[0]);
+        return did[0];
+    }
+
+    private boolean resting() {
+        long now = SystemClock.uptimeMillis();
+        return front && hasWindowFocus() && !isFinishing() && !anew && sheet != null && sheet.ready && sheet.undo != null && !paper.fresh() && !getIntent().hasExtra("copy") && !down && now - lastPen > STOPPED && now - lastHover > REST
+            && !writing && !unsaved && after == null && !sheet.changed() && !sheet.drawing() && !sheet.waits() && !sheet.undo.busy() && !rub.busy() && !(film instanceof Typed && film.hasFocus());
+    }
+
+    private boolean anew; // it's about to open again
+    /** Open it again from the file, at the same spot. */
+    private void anew() {
+        anew = true;
+        android.content.Intent i = getIntent();
+        i.putExtra("done", done).putExtra("page", 0).putExtra("beside", film != null && !note).putExtra("book", film instanceof Book ? ((Book) film).now() : 0).putExtra("followed", film == null)
+            .putExtra("still", film instanceof Vid && !((Vid) film).playing()).putExtra("answers", covered()).putExtra("hidden", !pens.visible());
+        if (fitted != null) i.putExtra("high", fitted);
+        sheet.spot(i);
+        recreate();
+    }
+
     /** Whether this device can write on PDFs here. */
     static boolean can() { return has() >= NEEDS; }
     static int has() { return Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ? SdkExtensions.getExtensionVersion(Build.VERSION_CODES.S) : 0; }
@@ -96,6 +153,7 @@ public final class WkshtActivity extends AppCompatActivity {
             if (!can() || file == null) { finish(); return; }
             try { paper = new Paper(this, file, path, fresh, WkshtActivity::count); } catch (IOException | RuntimeException e) { Opener.say(this, "That wksht can't be opened: " + e.getMessage()); finish(); return; }
             if (copy == null) open = this;
+            went = SystemClock.uptimeMillis();
         }
 
         Pencil.ready();
@@ -190,6 +248,7 @@ public final class WkshtActivity extends AppCompatActivity {
         int book = i.getIntExtra("book", 0), page = i.getIntExtra("page", 0);
         held = at; // it may not be there yet
         film(book);
+        if (film instanceof Vid && i.getBooleanExtra("still", false)) film.pause();
         if (book == 0 || !(film instanceof Book)) return;
         books().edit().putBoolean("open", true).apply();
         if (page == 0) page = ((Book) film).together(book, at + 1) ? 0 : ((Book) film).wksht(book);
@@ -332,7 +391,7 @@ public final class WkshtActivity extends AppCompatActivity {
         if (marks != null) marks.there = at != null;
     }
 
-    private void answers() { if (over != null) { over.show(!over.on()); look(); } }
+    void answers() { if (over != null) { over.show(!over.on()); look(); } }
     boolean covered() { return over != null && over.on(); }
 
     // ---- the vid on the computer
@@ -441,6 +500,7 @@ public final class WkshtActivity extends AppCompatActivity {
 
     @Override protected void onResume() {
         super.onResume();
+        front = true;
         still();
         Look.whole(this);
         main.post(tick);
@@ -448,6 +508,7 @@ public final class WkshtActivity extends AppCompatActivity {
     }
 
     @Override protected void onPause() {
+        front = calm = false;
         main.removeCallbacks(tick);
         Follow.stop(vid);
         if (film != null) film.pause();
@@ -456,6 +517,7 @@ public final class WkshtActivity extends AppCompatActivity {
             rub.finish();
             save(null);
         }
+        if (goes) { goes = false; Sync.kick(this, false); } // you left it: what you wrote goes now
         super.onPause();
     }
 
@@ -486,6 +548,9 @@ public final class WkshtActivity extends AppCompatActivity {
                 else if (!writing) show(getString(R.string.not_saved));
             }
             turn();
+            if (goes && goes()) { goes = false; Sync.kick(WkshtActivity.this, false); }
+            calm = resting();
+            if (calm && Sync.newer != null && Sync.newer.equals(paper.path())) { Sync.newer = null; Sync.kick(WkshtActivity.this, false); }
             main.postDelayed(this, 1000);
         }
     };
@@ -493,6 +558,7 @@ public final class WkshtActivity extends AppCompatActivity {
     Hand hand;
 
     @Override public boolean dispatchTouchEvent(MotionEvent e) {
+        if (anew) return true; // it opens again in a moment: a stroke now would go nowhere
         int a = e.getActionMasked();
         if (a >= 211 && a <= 214 && Hand.pen(e)) { // some Samsung versions give a stroke numbers of its own while the pen's button is held, which no screen understands
             MotionEvent plain = MotionEvent.obtain(e);
@@ -500,6 +566,7 @@ public final class WkshtActivity extends AppCompatActivity {
             if (hand != null) hand.samsung = true;
             try { return dispatchTouchEvent(plain); } finally { plain.recycle(); if (hand != null) hand.samsung = false; }
         }
+        calm = false;
         if (a == MotionEvent.ACTION_DOWN) { down = true; aside = film != null && inside(film, e); }
         if (a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL) {
             down = false;
@@ -600,7 +667,11 @@ public final class WkshtActivity extends AppCompatActivity {
     private void saved(String other) {
         writing = unsaved = false;
         firstInk = 0;
-        if (!getIntent().hasExtra("copy") && !paper.fresh()) Sync.changed(this, paper.path());
+        if (!getIntent().hasExtra("copy") && !paper.fresh()) {
+            Sync.changed(this, paper.path());
+            goes = true;
+            if (!front) Sync.kick(this, false); // you left it: nothing else would say so
+        }
         show(getString(R.string.saved, android.text.format.DateFormat.getTimeFormat(this).format(new java.util.Date())));
         if (other != null) Opener.say(this, "This " + Note.word(paper.path()) + " changed on another device while it was open. Your writing is in a copy beside it: " + other);
         if (after != null) save(null); // anything written since, then leave

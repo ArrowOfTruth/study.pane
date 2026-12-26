@@ -95,6 +95,7 @@ final class Sync {
     private static volatile boolean stop, running;
     private static volatile String doing = "";
     private static volatile long ran;
+    static volatile String newer; // OneDrive has a newer copy of the wksht that's open. It asks for it again once you've stopped writing
     static volatile Runnable watch; // told on any thread, when there's something new to show
 
     private static SharedPreferences saved(Context c) { return c.getSharedPreferences("sync", Context.MODE_PRIVATE); }
@@ -104,7 +105,7 @@ final class Sync {
         if (!Store.ready(c) || path == null || !yours(path)) return;
         waiting(c, path, true);
         schedule(c);
-        if (WkshtActivity.open() == null || android.os.SystemClock.elapsedRealtime() - ran > 120_000) kick(c, false); // while you write, every two minutes will do
+        if (!path.equals(WkshtActivity.open())) kick(c, false); // the one you write on goes 10 seconds after the pen rests, and every two minutes while it doesn't (WkshtActivity)
     }
 
     /** The app is in front: look for news, at most once a minute. */
@@ -194,6 +195,7 @@ final class Sync {
         String wrong = "";
         running = true;
         stop = false;
+        newer = null;
         ran = android.os.SystemClock.elapsedRealtime();
         try {
             android.net.ConnectivityManager net = c.getSystemService(android.net.ConnectivityManager.class);
@@ -270,12 +272,13 @@ final class Sync {
                 if (yours) waiting(c, p, false); // before it's looked at: written again after this, it waits again
                 String h = f.isFile() ? hash(p, f) : null, b = base(p), t = i == null ? null : i.hash;
                 Act a = decide(h, b, t, yours, own(p) || address(p));
+                boolean open = ready && p.equals(WkshtActivity.open());
+                if (a == Act.ASK && b == null && i != null && Note.is(p) && empty(p, i)) a = Act.UP; // the computer made the pages meanwhile, and there's nothing on them
                 if (a == Act.ASK) {
                     JSONObject q = before.optJSONObject(p);
                     if (q == null || !h.equals(q.optString("here")) || !(t == null ? "" : t).equals(q.optString("there"))) q = new JSONObject().put("here", h).put("there", t == null ? "" : t);
                     q.put("mine", f.lastModified()).put("theirs", i == null ? 0 : i.time);
                     String pick = q.optString("pick");
-                    boolean open = p.equals(WkshtActivity.open());
                     if (pick.equals("mine") || pick.equals("both") && t == null) { a = Act.UP; chosen.add(p); } // both, and there's none there now: the one here is all there is
                     else if (pick.isEmpty() || open) { asks.put(p, q); waiting(c, p, true); continue; } // nothing is touched
                     else if (pick.equals("both")) { if (!aside(p, h)) { again = true; continue; } h = null; a = Act.DOWN; again = true; }
@@ -285,8 +288,9 @@ final class Sync {
                     case SAME: base(p, h); break;
                     case FORGET: files.remove(p); break;
                     case DROP: drop(p, h); break;
-                    case UP: up.add(p); waiting(c, p, true); break;
+                    case UP: if (!open || WkshtActivity.goes()) up.add(p); waiting(c, p, true); break;
                     case DOWN:
+                        if (open && !WkshtActivity.rests()) { newer = p; break; }
                         if (kind(p).isEmpty()) { down.put(p, h == null ? "" : h); size += i.size; } else { extra.put(p, h == null ? "" : h); more += i.size; }
                         break;
                     default:
@@ -359,7 +363,8 @@ final class Sync {
                     Drive.Item now = n == 0 ? i : patient(() -> Drive.item(c, i.id)); // it may have been saved again since
                     patient(() -> { Drive.download(c, now.id, part, () -> stop || over); return null; });
                     if (part.length() != now.size || !hash(part).equals(now.hash)) { why = "came through damaged"; continue; }
-                    synchronized (Store.class) { if (free(path, was)) { keep(path); place(part, path); known(path, now.hash); settled(path); } }
+                    if (ready && path.equals(WkshtActivity.open())) { if (!WkshtActivity.take(path, () -> swap(path, was, part, now.hash))) newer = path; }
+                    else synchronized (Store.class) { if (free(path, was)) swap(path, was, part, now.hash); }
                     return null;
                 } catch (Drive.Trouble e) { throw e; }
                 catch (Drive.Missing e) { again = true; return null; } // gone from OneDrive meanwhile
@@ -374,6 +379,31 @@ final class Sync {
         if (ready && path.equals(WkshtActivity.open())) return false;
         File f = new File(root, path);
         return was.isEmpty() ? !f.exists() : f.isFile() && hash(f).equals(was);
+    }
+
+    interface Swap { boolean done() throws IOException, JSONException; }
+    /** Put the one that came in its place, if what's there is still what it was. */
+    private boolean swap(String path, String was, File part, String h) throws IOException, JSONException {
+        synchronized (Store.class) {
+            File f = new File(root, path);
+            if (was.isEmpty() ? f.exists() : !f.isFile() || !hash(f).equals(was)) return false;
+            keep(path);
+            place(part, path);
+            known(path, h);
+            settled(path);
+            return true;
+        }
+    }
+
+    /** Whether the notes pages in OneDrive have nothing on them. */
+    private boolean empty(String path, Drive.Item i) throws IOException {
+        if (i.size > 50_000) return false;
+        File part = part("empty " + path);
+        try {
+            patient(() -> { Drive.download(c, i.id, part, () -> stop); return null; });
+            return hash(part).equals(i.hash) && Note.empty(part);
+        } catch (Drive.Missing e) { return false; }
+        finally { part.delete(); }
     }
 
     private void drop(String path, String was) throws IOException { synchronized (Store.class) { if (free(path, was)) { keep(path); new File(root, path).delete(); synchronized (this) { files.remove(path); } settled(path); } } }
@@ -426,6 +456,7 @@ final class Sync {
             Drive.Item now = patient(() -> Drive.upload(c, where(c) + "/" + path, i, part, () -> stop));
             if (!now.hash.equals(h)) { failed.add(path + " (came through damaged)"); return; } // what's here isn't touched
             base(path, h);
+            WkshtActivity.went(path);
             reread(path); // what was seen there is the version before this one
             if (h.equals(hash(new File(root, path)))) waiting(c, path, false);
         } catch (Drive.Changed | Drive.Missing e) { again = true; reread(path); }

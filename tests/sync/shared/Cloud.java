@@ -27,6 +27,11 @@ public final class Cloud {
     /** Android ends the app, in the middle of anything. */
     public static final class Ended extends Error { public Ended() { super(null, null, false, false); } }
 
+    /** A newer copy took the place of the wksht that's open on a device, and it was opened again with this in it. */
+    public interface Took { void now(String who, String text); }
+    public volatile Took took = (w, t) -> { };
+    public static volatile String PAGES; // a class's notes, with nothing on them: the app's own (Devices)
+
     public volatile Meanwhile meanwhile = (w, q, a) -> { };
     private final Set<String> dead = java.util.concurrent.ConcurrentHashMap.newKeySet();
     public boolean dead(String who) { return dead.contains(who); }

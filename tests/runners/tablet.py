@@ -169,7 +169,7 @@ def timed(name, f):
 for _f, _name in (('settle', 'coming to rest'), ('press', 'keys'), ('tap_at', 'taps'), ('play', 'the pen'), ('look_now', 'reading the screen'), ('shot', 'pictures'), ('until', 'waiting for something'), ('fresh', 'starting over'), ('push', 'files'), ('look', 'looking at pages'), ('type_', 'typing')):
     globals()[_f] = timed(_name, globals()[_f])
 
-TESTS = [writes, pressure, pencil, shading, presses, meanwhile, button, eraser, rub, flick, edge, lasso, around, starts, room, pages, answers, done, colors, mixes, goes, tries, plays, captions, drops, bars, hides, fits, long, outside, remembers, follows, vid, reads, book, sections, follows_book, guides, opens, beside, notes, studies, marked, onedrive, folder, troubles, syncs, replaces, untouched, updates, returns, theme, front, recolors, downloads, costs,
+TESTS = [writes, pressure, pencil, shading, presses, meanwhile, button, eraser, rub, flick, edge, lasso, around, starts, room, pages, answers, done, colors, mixes, goes, tries, plays, captions, drops, bars, hides, fits, long, outside, remembers, follows, vid, reads, book, sections, follows_book, guides, opens, beside, notes, studies, marked, onedrive, folder, troubles, syncs, lives, replaces, untouched, updates, returns, theme, front, recolors, downloads, costs,
          phone_pen, phone_wksht, phone_vid, phone_reads, phone_book, wakes, pinches, semester, *map(phone, [captions, semester, answers, colors, beside, notes, studies, marked, onedrive, theme, front, recolors])]  # only what looks or works another way there: tools/coverage.py says what a test reaches that no other does
 
 

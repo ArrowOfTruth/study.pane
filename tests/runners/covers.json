@@ -19,17 +19,17 @@
    "windows/page/pdf.html": ["books", "calendar", "cards", "focus", "keys", "list", "look", "marks", "read"], "windows/page/pdf.js": ["books", "calendar", "cards", "focus", "keys", "list", "look", "marks", "read"],
    "shared/page/vid.html": ["answers", "captions", "focus", "follow", "home", "keys", "over.vid", "read", "slides", "vids", "zoom"], "shared/page/captions.js": ["captions"], "windows/captions.js": ["captions"], "shared/page/vid.js": ["answers", "captions", "focus", "follow", "home", "keys", "over.vid", "read", "slides", "vids"],
    "windows/page/settings.html": ["home", "keys", "over.vid", "settings", "zoom"], "windows/page/settings.js": ["home", "keys", "over.vid", "settings"],
-   "shared/page/yours.js": ["+saved"], "windows/progress.js": ["+saved"], "windows/snapshot.js": ["list", "calendar"], "windows/update.js": ["home"], "windows/follow.js": ["follow", "read"]
+   "shared/page/yours.js": ["+saved"], "windows/progress.js": ["+saved"], "windows/pages.js": ["calendar", "notes"], "windows/snapshot.js": ["list", "calendar"], "windows/update.js": ["home"], "windows/follow.js": ["follow", "read"]
   }
  },
  "tablet": {
   "groups": {
    "main": ["semester", "front", "beside", "notes", "studies", "marked", "guides", "returns", "theme", "done", "sections", "reads", "onedrive", "troubles", "downloads", "costs", "wakes", "pinches"],
    "ink": ["mixes", "goes", "tries", "writes", "pressure", "pencil", "shading", "presses", "meanwhile", "button", "eraser", "rub", "flick", "edge", "lasso", "around", "starts", "room", "colors", "drops", "bars", "hides", "fits", "long", "outside", "remembers", "untouched", "pen", "wksht"],
-   "wksht": ["+ink", "pages", "answers", "done", "follows", "vid", "book", "sections", "follows_book", "notes", "syncs", "replaces", "returns", "theme"],
+   "wksht": ["+ink", "pages", "answers", "done", "follows", "vid", "book", "sections", "follows_book", "notes", "syncs", "lives", "replaces", "returns", "theme"],
    "book": ["book", "sections", "follows_book", "reads", "marked"],
    "vid": ["plays", "captions", "vid", "follows", "done", "downloads", "costs"],
-   "sync": ["onedrive", "folder", "troubles", "syncs", "replaces", "outside", "untouched", "updates", "downloads", "costs", "notes", "studies"]
+   "sync": ["onedrive", "folder", "troubles", "syncs", "lives", "replaces", "outside", "untouched", "updates", "downloads", "costs", "notes", "studies"]
   },
   "files": {
    "shared/page/main.html": ["+main"], "shared/page/el.js": ["+main"], "shared/page/main.js": ["+main"], "shared/page/parts.js": ["+main"], "shared/page/panel.js": ["+main"], "shared/page/menus.js": ["+main"], "shared/page/tools.js": ["+main"], "shared/page/keys.js": ["+main"],

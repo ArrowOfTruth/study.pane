@@ -27,6 +27,7 @@ public final class Devices {
     static final String W = "test.999/product/wkshts/lec/ch.0", N = "test.999/product/notes/lec/2027.01.19/test.999.lec.2027.01.19.notes.pdf";
     static final Pattern INK = Pattern.compile("/Stamp (\\w+)");
     static URL[] app;
+    static final AtomicInteger TOOK = new AtomicInteger(); // how often one did
 
     final Random r;
     final Cloud cloud = new Cloud();
@@ -35,14 +36,14 @@ public final class Devices {
     final Map<String, Device> on = new TreeMap<>();
     final Set<String> written = new TreeSet<>(), given = new HashSet<>(); // every stroke, and the ones that may be left with only a kept copy: you, or the computer, let go of them
     final Map<String, Integer> done = new HashMap<>();
-    final Map<String, String> opened = new HashMap<>(); // what's in the wksht that's open on each: only its own writing may change that
+    final Map<String, String> opened = new java.util.concurrent.ConcurrentHashMap<>(); // what's in the wksht that's open on each: only its own writing may change that, and a newer copy that takes its place
     final Set<String> busy = java.util.concurrent.ConcurrentHashMap.newKeySet();
     final List<String> story = java.util.Collections.synchronizedList(new ArrayList<>());
     int strokes, versions, depth;
     boolean calm;
     volatile Throwable fault; // found on one of the app's own threads, which keeps it to itself
 
-    Devices(long seed) throws Exception { r = new Random(seed); dir = Files.createTempDirectory("sync." + seed + "."); }
+    Devices(long seed) throws Exception { r = new Random(seed); dir = Files.createTempDirectory("sync." + seed + "."); cloud.took = (who, text) -> { opened.put(who, text); TOOK.incrementAndGet(); }; }
 
     static Device device(String name, File dir, Map<String, Map<String, Object>> disk, Cloud cloud) throws Exception {
         dir.mkdirs();
@@ -85,6 +86,7 @@ public final class Devices {
             open(who, d.open() != null || its.isEmpty() ? null : its.get(pick(its.size())));
         } else if (k < 60) answer(who);
         else if (k < 66) computer();
+        else if (k < 76) d.rest();
         else if (!who.equals(in)) sync(who);
     }
     synchronized void write(String who, String path) throws Exception {
@@ -114,6 +116,11 @@ public final class Devices {
     }
     /** The computer builds a wksht again, takes one away, or makes something else. */
     void computer() {
+        if (chance(0.3)) { // the pages for a class: made ahead, and taken away again when it moves, but only with nothing on them
+            synchronized (cloud) { String has = cloud.text(N); if (has == null) cloud.put(N, Cloud.PAGES); else if (has.equals(Cloud.PAGES)) cloud.remove(N); else return; }
+            story.add("the computer makes the notes' pages, or takes the empty ones away");
+            return;
+        }
         String w = W + (1 + pick(3)) + "/a.wksht.pdf";
         int k = pick(10);
         if (k < 6) { cloud.put("test.999/product/wksht.answers/lec/ch.01/a.wksht.answers.pdf", "%PDF answers " + ++versions); return; }
@@ -159,7 +166,7 @@ public final class Devices {
         for (int i = 0; i < 60; i++) something(null);
 
         calm = true;
-        for (String n : NAMES) open(n, null);
+        for (String n : NAMES) { open(n, null); on.get(n).rest(); }
         boolean settled = false;
         for (int i = 0; i < 25 && !settled; i++) {
             settled = true;
@@ -221,6 +228,10 @@ public final class Devices {
 
     /** You choose theirs, and open it before theirs has come: it stays as it is, what's on it goes on counting as waiting, and your choice is done once you close it. */
     static void opened() throws Exception {
+        for (boolean busy : new boolean[] { true, false }) opened(busy);
+    }
+    /** busy: the pen is at work on it. Then your choice waits, and else it's done on the open wksht. */
+    static void opened(boolean busy) throws Exception {
         Devices d = new Devices(0);
         String p = W + "1/a.wksht.pdf", a = NAMES[0], b = NAMES[1];
         d.cloud.put(p, "%PDF version 1");
@@ -232,12 +243,14 @@ public final class Devices {
         d.sync(b);
         Device on = d.on.get(b);
         no(!on.answer(p, "theirs", on.asks().get(p)), "your choice should count");
-        d.cloud.meanwhile = (who, what, after) -> { if (who.equals(b) && what.endsWith(p) && on.open() == null) try { on.open(p); d.opened.put(b, on.files().get(p)); } catch (Exception e) { throw new AssertionError(e); } };
+        d.cloud.meanwhile = (who, what, after) -> { if (who.equals(b) && what.endsWith(p) && on.open() == null) try { on.open(p); on.busy(busy); d.opened.put(b, on.files().get(p)); } catch (Exception e) { throw new AssertionError(e); } };
         d.sync(b);
         no(on.open() == null, "it was never opened meanwhile");
-        no(!ink(on.files().get(p)).equals(Set.of("b")) || on.waiting() != 1, "opened first: " + on.waiting() + " waiting");
+        if (busy) no(!ink(on.files().get(p)).equals(Set.of("b")) || on.waiting() != 1, "opened first: " + on.waiting() + " waiting");
+        else no(!ink(on.files().get(p)).equals(Set.of("a")) || on.waiting() > 0 || !p.equals(on.open()) || on.kept().values().stream().noneMatch(t -> ink(t).equals(Set.of("b"))), "opened, and nobody writes: your choice is done there, and the other one is kept");
         d.cloud.meanwhile = d::meanwhile;
         on.open(null);
+        on.rest();
         no(!d.sync(b).isEmpty() || !ink(on.files().get(p)).equals(Set.of("a")) || on.waiting() > 0 || !on.asks().isEmpty(), "closed again: your choice is done, without being asked again");
     }
 
@@ -259,6 +272,101 @@ public final class Devices {
         no(!d.sync(a).isEmpty() || !ink(d.cloud.text(p)).equals(Set.of("a")) || on.waiting() > 0 || !on.asks().isEmpty(), "both, with none there: yours goes up, and isn't only kept");
     }
 
+    // ---- the wksht that's open, and a newer copy of it
+
+    private static final String P = W + "1/a.wksht.pdf", A = NAMES[0], B = NAMES[1];
+    /** Two devices with the same wksht, open on the second one. */
+    static Devices two() throws Exception {
+        Devices d = new Devices(0);
+        d.cloud.put(P, "%PDF version 1");
+        d.cloud.put(W + "2/a.wksht.pdf", "%PDF version 1");
+        d.calm = true;
+        for (String n : List.of(A, B)) { d.start(n); d.sync(n); }
+        d.open(B, P);
+        return d;
+    }
+    static Set<String> has(Device d) throws IOException { return ink(d.files().get(P)); }
+
+    static void newer() throws Exception {
+        Devices d = two();
+        Device a = d.on.get(A), b = d.on.get(B);
+        a.write(P, "\n/Stamp a");
+        d.sync(A);
+        d.sync(B);
+        no(!has(b).equals(Set.of("a")) || !P.equals(b.open()) || !b.asks().isEmpty() || b.waiting() > 0, "nobody writes on it: the newer copy is there at once, and it's still open");
+
+        d.write(B, P); // and goes on: what you write goes up once you stop, and nothing comes meanwhile
+        String mine = "s928ux1";
+        d.sync(B);
+        no(ink(d.cloud.text(P)).contains(mine) || b.waiting() != 1, "it went up while the pen was at work");
+        b.rest();
+        d.sync(B);
+        no(!ink(d.cloud.text(P)).equals(Set.of("a", mine)) || b.waiting() > 0, "it goes up once the pen rests");
+        d.sync(A);
+        a.write(P, "\n/Stamp a2");
+        d.sync(A);
+        d.sync(B);
+        no(!has(b).equals(Set.of("a", mine, "a2")) || b.kept().values().stream().noneMatch(t -> ink(t).equals(Set.of("a", mine))), "the one it replaced is kept");
+
+        d = two(); // it comes while you write: nothing is touched, and you're asked
+        a = d.on.get(A); b = d.on.get(B);
+        a.write(P, "\n/Stamp a");
+        d.sync(A);
+        d.write(B, P);
+        d.sync(B);
+        b.rest();
+        d.sync(B);
+        no(!has(b).equals(Set.of(mine)) || !ink(d.cloud.text(P)).equals(Set.of("a")) || b.asks().size() != 1, "written on both: it has to ask, and touch neither");
+
+        for (boolean closes : new boolean[] { false, true }) { // you begin to write, or close it, just as it comes down
+            Devices e = two();
+            Device x = e.on.get(A), y = e.on.get(B);
+            x.write(P, "\n/Stamp a");
+            e.sync(A);
+            boolean[] once = new boolean[1];
+            e.cloud.meanwhile = (who, what, after) -> {
+                if (once[0] || !who.equals(B) || !what.equals("download " + P)) return;
+                once[0] = true;
+                try { if (closes) { e.write(B, P); e.open(B, null); y.rest(); } else e.write(B, P); } catch (Exception z) { throw new AssertionError(z); }
+            };
+            e.sync(B);
+            no(!once[0] || !has(y).equals(Set.of(mine)), "what you began just then has to stay: " + has(y));
+            y.rest();
+            e.sync(B);
+            no(!has(y).equals(Set.of(mine)) || y.asks().size() != 1, "and then you're asked");
+
+            Devices f = two(); // closed with nothing written: the newer one is simply there
+            Device u = f.on.get(A), v = f.on.get(B);
+            u.write(P, "\n/Stamp a");
+            f.sync(A);
+            f.cloud.meanwhile = (who, what, after) -> { if (who.equals(B) && what.equals("download " + P)) try { f.open(B, null); } catch (Exception z) { throw new AssertionError(z); } };
+            f.sync(B);
+            f.sync(B);
+            no(!has(v).equals(Set.of("a")) || !v.asks().isEmpty(), "closed meanwhile");
+        }
+    }
+
+    /** The pages for a class's notes, which the computer makes ahead of time. */
+    static void pages() throws Exception {
+        for (boolean first : new boolean[] { true, false }) { // you begin before they come, or on the ones that came
+            Devices d = two();
+            Device b = d.on.get(B);
+            if (first) { b.write(N, "\n/Stamp b"); d.cloud.put(N, Cloud.PAGES); } else { d.cloud.put(N, Cloud.PAGES); d.sync(B); b.write(N, "\n/Stamp b"); }
+            b.rest();
+            no(!d.sync(B).isEmpty() || !b.asks().isEmpty() || !ink(d.cloud.text(N)).equals(Set.of("b")), "what you write on them goes up, without a question");
+        }
+        Devices d = two(); // the class moved: they go from every device, but not with something on them
+        Device a = d.on.get(A), b = d.on.get(B);
+        d.cloud.put(N, Cloud.PAGES);
+        for (String n : List.of(A, B)) d.sync(n);
+        b.write(N, "\n/Stamp b");
+        b.rest();
+        d.cloud.remove(N);
+        for (String n : List.of(A, B)) d.sync(n);
+        no(a.files().containsKey(N), "empty ones that are gone in OneDrive go here too");
+        no(!ink(b.files().get(N)).equals(Set.of("b")) || b.asks().size() != 1, "written on meanwhile: you're asked, and they stay");
+    }
+
     // ---- the rules by themselves: every way the three versions of a file can be the same or not
 
     static void rules() throws Exception {
@@ -278,6 +386,17 @@ public final class Devices {
             no(here != null && here.equals(there) && !x.equals("SAME"), "they are the same: " + at);
             no(here == null && there != null && !x.equals("DOWN"), "it has to come: " + at);
         }
+        String head = "Tue, January 19, 2027      TEST 999 LEC"; // the same as in tests/unit/notes.js: the computer's pages and the app's have to be the same, to the letter
+        byte[] blank = d.blank(head);
+        no(!Cloud.hash(blank).equals("v6dtvnZCtViFJs+SgO4r45UQiVQ="), "the notes' pages aren't the same as the computer's: " + Cloud.hash(blank));
+        File its = t.resolve("blank").toFile();
+        Files.write(its.toPath(), blank);
+        no(!d.empty(its), "nothing is written on empty pages");
+        Files.write(its.toPath(), Cloud.bytes(Cloud.text(blank) + "\n/Stamp a"));
+        no(d.empty(its), "and one letter more is something");
+        Files.write(its.toPath(), d.blank("a (b) \\ c"));
+        no(!d.empty(its), "whatever the course is called");
+        Cloud.PAGES = Cloud.text(blank);
         String c = "test.999/", dev = "study.pane/cloud.sync/progress/devices/";
         Map<String, String> kind = new TreeMap<>(Map.of(c + "product/wkshts/lec/ch.01/a.wksht.pdf", "up", c + "product/notes/lec/2027.01.19/a.notes.pdf", "up", dev + "sm.x910/test.999.json", "up", dev + "this.pc/test.999.json", "",
             c + "product/maps/lec/ch.01/a.html", "", c + "source/reading/hale/chapters/ch.01.a.pdf", "books", c + "_untracked/source/vids/lec/ch.01/a.mkv", "vids", c + "agent/lec/ch.01/readme.md", "never", "study.pane/readme.md", "never"));
@@ -298,7 +417,7 @@ public final class Devices {
     public static void main(String[] a) throws Exception {
         Thread.setDefaultUncaughtExceptionHandler((t, e) -> { if (!(e instanceof Cloud.Ended)) e.printStackTrace(System.out); }); // that one is meant
         app = new URL[] { new File(a[0]).toURI().toURL(), new File(a[1]).toURI().toURL() };
-        try { rules(); choices(); opened(); gone(); } catch (Throwable e) { System.out.println("Round of the rules: " + e); System.exit(1); } // the app's own threads would keep it going
+        try { rules(); choices(); opened(); gone(); newer(); pages(); } catch (Throwable e) { System.out.println("Round of the rules: " + e); System.exit(1); } // the app's own threads would keep it going
         long first = Long.parseLong(a[2]), n = Long.parseLong(a[3]);
         AtomicInteger bad = new AtomicInteger(), wrote = new AtomicInteger();
         java.util.stream.LongStream.range(first, first + n).parallel().forEach(k -> {
@@ -313,7 +432,7 @@ public final class Devices {
                 }
             }
         });
-        System.out.println(n + " rounds, " + wrote + " strokes: " + (bad.get() == 0 ? "all there" : bad + " went wrong"));
+        System.out.println(n + " rounds, " + wrote + " strokes, " + TOOK + " newer copies of an open wksht: " + (bad.get() == 0 ? "all there" : bad + " went wrong"));
         System.exit(bad.get() == 0 ? 0 : 1);
     }
 }

@@ -20,6 +20,7 @@ class Microsoft:
         self.cut = False  # no connection
         self.github = {}  # what GitHub has: { its name: what's in it }
         self.meanwhile = None  # done right after an upload has begun
+        self.live, self.lines, self.heard = False, [], []  # it says when something changed; to whom; and what they said
         self.items, self.log, self.ups, self.n, self.lock = {'R': {'name': 'root', 'up': None}}, [], {}, 0, threading.RLock()
         for p, b in (files or {}).items():
             self.put(p, b)
@@ -52,6 +53,8 @@ class Microsoft:
                 me.asked.append((self.command, path))
                 if path in ('/version.json', '/study.pane.apk'):
                     return self.answer(200, me.github[path[1:]]) if path[1:] in me.github else self.answer(404, {})
+                if path == '/socket.io/':
+                    return self.talk(q)
                 if path.startswith('/file/'):
                     return self.file(me.items.get(path[6:]))
                 if path.startswith('/up/'):
@@ -98,6 +101,8 @@ class Microsoft:
             def graph(self, path, q, body):
                 at = f'http://127.0.0.1:{me.port}'
                 gone = lambda: self.answer(404, {'error': {'code': 'itemNotFound', 'message': 'not found'}})
+                if path == '/me/drive/root/subscriptions/socketIo' and me.live:
+                    return self.answer(200, {'id': 'one', 'notificationUrl': f'{at}/notifications?token=applink.1'})
                 if path == '/me/drive/root/delta':
                     since = len(me.log) if q['token'] == 'latest' else int(q['token'])
                     if me.lost and q['token'] != 'latest':
@@ -144,6 +149,34 @@ class Microsoft:
                     return self.answer(200, {'uploadUrl': f'{at}/up/{k}'})
                 me.wrong.append(f'{self.command} {path}')
                 gone()
+
+            def talk(self, q):
+                """A line that stays open, and says when something changed: Socket.IO 4 over a WebSocket, as the real one."""
+                if self.headers.get('Authorization') or q != {'token': 'applink.1', 'EIO': '4', 'transport': 'websocket'}:
+                    me.wrong.append(f'the line for news was opened with {q}, or the pass')
+                self.close_connection = True
+                self.send_response(101)
+                key = hashlib.sha1((self.headers['Sec-WebSocket-Key'] + '258EAFA5-E914-47DA-95CA-C5AB0DC85B11').encode()).digest()
+                for k, v in {'Upgrade': 'websocket', 'Connection': 'Upgrade', 'Sec-WebSocket-Accept': base64.b64encode(key).decode()}.items():
+                    self.send_header(k, v)
+                self.end_headers()
+                me.say(self, '0{"sid":"a","upgrades":[],"pingInterval":25000,"pingTimeout":60000}')
+                with contextlib.suppress(OSError, struct.error):
+                    while True:
+                        a, n = struct.unpack('BB', self.rfile.read(2))
+                        if not n & 128:
+                            me.wrong.append('words that are not masked')
+                        n = n & 127 if n & 127 != 126 else struct.unpack('>H', self.rfile.read(2))[0]
+                        mask, b = self.rfile.read(4), self.rfile.read(n)
+                        s = bytes(x ^ mask[i & 3] for i, x in enumerate(b)).decode()
+                        me.heard.append(s)
+                        if s.startswith('40'):
+                            me.say(self, s.rstrip(',') + (',' if '/' in s else '') + '{"sid":"b"}')
+                        if s == '40/notifications,':
+                            me.say(self, '2')
+                            me.lines.append(self)
+                if self in me.lines:
+                    me.lines.remove(self)
 
             def piece(self, k, body):
                 if self.headers.get('Authorization'):
@@ -194,6 +227,16 @@ class Microsoft:
         self.web.daemon_threads = True
         self.port = self.web.server_address[1]
         threading.Thread(target=self.web.serve_forever, daemon=True).start()
+
+    @staticmethod
+    def say(page, s):
+        b = s.encode()
+        page.wfile.write(bytes([129, len(b)]) + b if len(b) < 126 else bytes([129, 126]) + struct.pack('>H', len(b)) + b)
+
+    def tell(self):
+        """Something changed."""
+        for page in list(self.lines):
+            self.say(page, '42/notifications,["notification",{"subscriptionId":"one"}]')
 
     # what's in it
 
@@ -313,7 +356,7 @@ def answer(**q):
     sh(f"am start -W -a android.intent.action.VIEW -c android.intent.category.BROWSABLE -d '{u}'")
 
 
-def sync(what='Last synced', seconds=60):
+def sync(what='Last synced', seconds=60, button='Sync now'):
     """Sync now, from the OneDrive screen, and what it says once it's done."""
     if top() != 'DriveActivity':
         sh(f'am start -W -n {APP}/.DriveActivity')
@@ -321,13 +364,13 @@ def sync(what='Last synced', seconds=60):
         until(settled, 'the sync before this one', seconds)
     until(lambda: settled() and screen() == screen(), 'Settings at rest', seconds)  # a shorter line above moves the buttons up, and the tap would land on Choose
     was = kept('sync').get('last', '0'), kept('sync').get('trouble', '')
-    tap('Sync now')
+    tap(button)
     if what == 'Last synced':  # it worked, and not only ended
         def good():
             if not settled():
                 return False
             if kept('sync').get('trouble', ''):
-                tap('Sync now')  # e.g. the connection wasn't back yet
+                tap(button)  # e.g. the connection wasn't back yet
                 time.sleep(1)
                 return False
             return kept('sync').get('last', '0') != was[0]
@@ -416,7 +459,9 @@ def folder():
         m.items[i]['name'] = 'studies'
         m.log += [i]  # OneDrive says so
         m.TOP = 'My files/studies'
-        sync('no folder My files/courses')
+        sync()  # what changed is found without looking for the folder again
+        assert here() == was, 'something changed here'
+        sync('no folder My files/courses', button='Read everything again')
         assert here() == was, 'something changed here'
         tap('Change folder')
         says('Leave it empty')
@@ -825,6 +870,74 @@ def syncs():
         tap_last('Keep it')
         until(lambda: m.get(WKSHT) == mine, 'it back in OneDrive', 40)
         assert not sh(f'find {ROOT} /data/data/{APP}/cache -name "*.part" -o -name "*.tmp"').strip(), 'a half file was left'
+        assert not m.wrong, m.wrong
+
+
+def lives():
+    """While the app is in front, OneDrive says at once when something changed. A newer copy of the wksht that's open takes its place by itself, at the same spot, once you've stopped writing and all of yours is in OneDrive.
+    What you write goes up 10 seconds after the pen rests, without closing it. When it comes while you write, nothing of yours is touched, and you choose."""
+    def line(b, y):
+        """The same wksht, with a line on its third page."""
+        d = pymupdf.open(stream=b)
+        d[2].draw_line((250, y), (950, y), width=6, color=(1, 0, 0))
+        return d.tobytes()
+    red = lambda i: sum(1 for y in range(TOP + 60, H - 60, 2) if (lambda p: p[0] > 180 and p[1] < 90 and p[2] < 90)(i.getpixel((W // 2, y))))
+    m = Microsoft(cloud())
+    m.live = True
+    with m:
+        drive()
+        m.sign_in()
+        says('Last synced')
+        until(settled, 'the first sync')
+        until(lambda: m.lines and '3' in m.heard, 'the line to OneDrive', 40)
+        says('OneDrive tells this device when something changes')
+        until(settled, 'the look once it is open')
+        time.sleep(3)
+        m.put(VID2, paper(title='NEWER'))
+        m.tell()
+        until(lambda: local(VID2) == m.get(VID2), 'what changed, as soon as OneDrive said so', 25)
+        assert 'told' in kept('sync')
+
+        tap('Done')
+        until(lambda: top() != 'DriveActivity', 'Settings closing')
+        opened()  # nobody writes on it: the newer one comes, and you're still where you were
+        for _ in range(3):
+            sh(f'input swipe {W // 3} {H * 3 // 4} {W // 3} {H // 3} 500')
+        settle(2)
+        until(lambda: m.lines, 'the line, with a wksht open', 40)
+        before = shot('lives.before')
+        m.put(WKSHT, new := line(local(), 330))
+        assert not red(before)
+        m.tell()
+        until(lambda: local() == new, 'the newer one while it is open', 40)
+        until(lambda: red(shot()), 'the newer one on the screen', 40)
+        settle(2)
+        after = shot('lives.after')
+        assert top() == 'WkshtActivity'
+        same = lambda i: [[max(p) > 128 for p in i.crop((x, TOP + 60, x + 1, H - 60)).get_flattened_data()] for x in (W // 5, W * 4 // 5)]
+        differ = sum(a != b for x, y in zip(same(before), same(after)) for a, b in zip(x, y))
+        assert differ < 40, f'it is at another spot now: {differ}'
+
+        n = m.count('PUT', '/up/')  # what you write now goes up by itself, once the pen has rested
+        pen(('p=0.5', (W * 0.3, H * 0.4), (W * 0.6, H * 0.4)))
+        t = time.time()
+        until(lambda: stamps(pymupdf.open(stream=local())) == 1, 'the save', 40)
+        until(lambda: m.get(WKSHT) == local(), 'your writing in OneDrive', 60)
+        assert time.time() - t > 7 and m.count('PUT', '/up/') - n >= 1 and top() == 'WkshtActivity', f'after {time.time() - t:.0f} s'
+
+        until(lambda: m.lines, 'the line')  # it comes while you write
+        pen(('p=0.5', (W * 0.3, H * 0.5), (W * 0.6, H * 0.5)))
+        theirs = line(m.get(WKSHT), 400)
+        m.put(WKSHT, theirs)
+        m.tell()
+        pen(('p=0.5', (W * 0.3, H * 0.55), (W * 0.6, H * 0.55)))
+        until(lambda: stamps(pymupdf.open(stream=local())) == 3, 'all three strokes', 40)
+        mine = local()
+        time.sleep(16)  # longer than the pen has to rest
+        assert local() == mine and m.get(WKSHT) == theirs, 'it chose for you'
+        sh(f'am start -W -n {APP}/.DriveActivity')
+        says('Choose: ', 60)
+        assert local() == mine and m.get(WKSHT) == theirs, 'it chose for you'
         assert not m.wrong, m.wrong
 
 

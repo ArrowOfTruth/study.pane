@@ -1,0 +1,117 @@
+{
+ "windows": [
+  "answers",
+  "books",
+  "calendar",
+  "captions",
+  "cards",
+  "focus",
+  "fold",
+  "follow",
+  "here",
+  "home",
+  "keys",
+  "list",
+  "look",
+  "marks",
+  "notes",
+  "over.vid",
+  "places",
+  "read",
+  "semester",
+  "settings",
+  "slides",
+  "trouble",
+  "update",
+  "vids",
+  "zoom"
+ ],
+ "tablet": [
+  {
+   "n": 1,
+   "name": "Android tablet 1: pens and erasing, the wksht screen, txtbk and study guides, main screen and class notes, OneDrive and updates (around, phone_vid, beside, theme, returns)",
+   "names": "around phone_vid beside theme returns"
+  },
+  {
+   "n": 2,
+   "name": "Android tablet 2: pens and erasing, the wksht screen, OneDrive and updates (edge, vid, done, tries, troubles)",
+   "names": "edge vid done tries troubles"
+  },
+  {
+   "n": 3,
+   "name": "Android tablet 3: pens and erasing, the wksht screen, main screen and class notes, OneDrive and updates (eraser, bars, outside, studies, untouched)",
+   "names": "eraser bars outside studies untouched"
+  },
+  {
+   "n": 4,
+   "name": "Android tablet 4: pens and erasing, txtbk and study guides, main screen and class notes (flick, follows, sections, phone_beside, phone_theme)",
+   "names": "flick follows sections phone_beside phone_theme"
+  },
+  {
+   "n": 5,
+   "name": "Android tablet 5: pens and erasing, main screen and class notes, OneDrive and updates (lasso, pinches, phone_studies, wakes, lives)",
+   "names": "lasso pinches phone_studies wakes lives"
+  },
+  {
+   "n": 6,
+   "name": "Android tablet 6: pens and erasing, the wksht screen, main screen and class notes, OneDrive and updates (phone_pen, button, phone_drops, phone_front, syncs)",
+   "names": "phone_pen button phone_drops phone_front syncs"
+  },
+  {
+   "n": 7,
+   "name": "Android tablet 7: pens and erasing, the wksht screen, txtbk and study guides, main screen and class notes, OneDrive and updates (pressure, phone_wksht, phone_book, marked, folder)",
+   "names": "pressure phone_wksht phone_book marked folder"
+  },
+  {
+   "n": 8,
+   "name": "Android tablet 8: pens and erasing, the wksht screen, txtbk and study guides (rub, meanwhile, mixes, colors, guides)",
+   "names": "rub meanwhile mixes colors guides"
+  },
+  {
+   "n": 9,
+   "name": "Android tablet 9: pens and erasing, the wksht screen, OneDrive and updates (shading, presses, fits, remembers, onedrive)",
+   "names": "shading presses fits remembers onedrive"
+  },
+  {
+   "n": 10,
+   "name": "Android tablet 10: pens and erasing, the wksht screen, txtbk and study guides, OneDrive and updates (starts, room, plays, hides, opens, downloads)",
+   "names": "starts room plays hides opens downloads"
+  },
+  {
+   "n": 11,
+   "name": "Android tablet 11: pens and erasing, the wksht screen, main screen and class notes (writes, pencil, phone_captions, pages, notes)",
+   "names": "writes pencil phone_captions pages notes"
+  },
+  {
+   "n": 12,
+   "name": "Android tablet 12: the wksht screen, main screen and class notes, six courses in the middle of a semester (captions, phone_recolors, phone_semester)",
+   "names": "captions phone_recolors phone_semester"
+  },
+  {
+   "n": 13,
+   "name": "Android tablet 13: the wksht screen, txtbk and study guides, main screen and class notes (long, answers, follows_book, reads, phone_notes)",
+   "names": "long answers follows_book reads phone_notes"
+  },
+  {
+   "n": 14,
+   "name": "Android tablet 14: the wksht screen, main screen and class notes, OneDrive and updates, six courses in the middle of a semester (phone_answers, front, phone_onedrive, semester)",
+   "names": "phone_answers front phone_onedrive semester"
+  },
+  {
+   "n": 15,
+   "name": "Android tablet 15: the wksht screen, txtbk and study guides, main screen and class notes, OneDrive and updates (phone_colors, goes, book, phone_marked, replaces)",
+   "names": "phone_colors goes book phone_marked replaces"
+  },
+  {
+   "n": 16,
+   "name": "Android tablet 16: txtbk and study guides, main screen and class notes, OneDrive and updates (phone_reads, recolors, updates, costs)",
+   "names": "phone_reads recolors updates costs"
+  }
+ ],
+ "app": true,
+ "final": true,
+ "code": {
+  "windows": "3ad5360bc92bb4ddbceee0fca573902652da8e26e79b9becb0a299895cb0afc9",
+  "tablet": "348ac74454fa138eee5edd62d6052f35ab183d8808d73009fe6621485fcf30d1"
+ }
+}

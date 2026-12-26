@@ -11,6 +11,7 @@ const { scan, answers, answersPdf, slidesPdf } = require('./courses.js');
 const { ACTIONS, GLOBAL, accelerator, actionOf, clean, keyName, pressedTwice } = require('../shared/page/keys.js');
 const { Progress } = require('./progress.js');
 const { Follow } = require('./follow.js');
+const pages = require('./pages.js');
 const snapshot = require('./snapshot.js');
 const captions = require('./captions.js');
 const maps = require('../shared/page/maps.js');
@@ -129,9 +130,13 @@ function start() {
     } catch { /* the notes themselves are safe: the next change tries again */ }
   }
   /** What's written with the pen: each file's place in the course's folder. */
-  function written(c) {
-    const dirs = d => { try { return fs.readdirSync(d).sort(); } catch { return []; } }, top = 'product/notes';
-    return ['lec', 'lab'].flatMap(s => dirs(path.join(NOTES, c.folder, top, s)).flatMap(d => dirs(path.join(NOTES, c.folder, top, s, d)).filter(f => f.endsWith('.notes.pdf')).map(f => `${top}/${s}/${d}/${f}`)));
+  const written = c => pages.written(path.join(NOTES, c.folder));
+  /** Every class has its pages for writing on ahead of time. Notes that can't be read count as typed, so their pages stay. */
+  function readyPages() {
+    for (const c of courses) try {
+      const { notes: its, problems } = notes.gather(progress.kept.notes.all(c.code).files);
+      pages.ready(path.join(NOTES, c.folder), c, key => problems.length > 0 || (its[key] && !notes.empty(its[key].html)));
+    } catch { /* the next time the courses are read tries again, and opening one makes it too */ }
   }
 
   function tellAll() {
@@ -678,7 +683,7 @@ function start() {
   const ours = e => e.senderFrame && PAGES.some(p => e.senderFrame.url.startsWith(`${pathToFileURL(p).href}/`));
   const handle = (name, f) => ipcMain.handle(name, (e, ...a) => { if (ours(e)) return f(e, ...a); });
 
-  handle('view', (e, again) => { if (again) rescan(); return view(); });
+  handle('view', (e, again) => { if (again) { rescan(); readyPages(); } return view(); });
 
   handle('mark', (e, key, done) => {
     const f = find(key);
@@ -774,9 +779,12 @@ function start() {
   handle('keep', (e, kind, course, change) => Object.hasOwn(progress.kept, kind) && about(kind).includes(course) ? progress.kept[kind].keep(course, change) : 'no such course');
   handle('stopped', (e, kind) => Object.hasOwn(progress.kept, kind) ? save(kind)[0] || '' : '');
   handle('picture', (e, name) => /^[\w.-]+\.jpg$/.test(name) ? pathToFileURL(path.join(DECK, name)).href : '');
-  handle('write', (e, course, at) => {
-    const c = courses.find(x => x.code === course), m = c && written(c).includes(at) && at.split('/');
-    if (m) openPdf(`file|${path.join(NOTES, c.folder, at)}`, path.join(NOTES, c.folder, at), `${c.name} ${m[2].toUpperCase()}, ${m[3]}: notes`, 1);
+  handle('write', (e, course, at) => { // to read here: there's no pen
+    const c = courses.find(x => x.code === course), [, , side, day] = c ? String(at).split('/') : [], key = `${side}/${String(day).replace(/\./g, '-')}`;
+    if (!c || !notes.KEY.test(key)) return;
+    const dir = path.join(NOTES, c.folder);
+    if (at === `${notes.place(c.code, key)}.pdf`) pages.make(dir, c, key);
+    if (pages.all(dir).includes(at)) openPdf(`file|${path.join(dir, at)}`, path.join(dir, at), `${c.name} ${side.toUpperCase()}, ${day}: notes`, 1);
   });
 
   /** A small picture of the first page of what's written in a class: its address, or nothing. The PDF viewer draws it in a window that never shows, once for each time the file changes, one at a time. */
@@ -980,6 +988,7 @@ function start() {
     for (const [k, seconds] of Object.entries(SAVE_EVERY)) setInterval(save, seconds * 1000, k); // in case the page couldn't say that you stopped
     save(); // what was kept last, if the computer stopped then
     writePages();
+    readyPages();
     if (update.mine) { main.webContents.once('did-finish-load', lookForUpdate); setInterval(lookForUpdate, 3_600_000); }
     let soon = null;
     fs.watch(DIR, { recursive: true }, (_, f) => { // OneDrive brought newer progress, from the other computer or the tablet

@@ -10,6 +10,10 @@ module.exports=async t=>{ const {app,say,wait,calm,until,byKind,js,shot,D}=t; co
  say(await typed()&&/Tuesday, January 19/.test(await text('.notes h2'))&&/KITE 101 LEC/.test(await text('.notes .calhead')),'it opens the class, ready to type',await text('.notes .calhead'));
  const typing=()=>js(m,"document.querySelector('.typed').dispatchEvent(new FocusEvent('focusin',{bubbles:true}))"); await typing(); // a hidden window never has the keyboard, so it isn't told by itself
  await calm(); say(!own()&&!fs.existsSync(path.join(D,'devices/test',C+'.notes.json')),'only looking makes no file');
+ // the pages for the pen are there already, with nothing on them: Written opens them to read, and they're no notes yet
+ const ready=path.join(process.env.STUDY_PANE_LOCAL,'notes',C,'product/notes/lec/2027.01.19/kite.101.lec.2027.01.19.notes.pdf'); say(!!await until(()=>fs.existsSync(ready))&&require(path.join(__dirname,'../../windows/pages.js')).empty(fs.readFileSync(ready)),'its pages for the pen are made ahead of time');
+ say(await js(m,"!document.querySelector('[data-k=aspen]').disabled"),'Written can always be pressed');
+ await click('[data-k=aspen]'); const pages=await until(()=>byKind('pages').find(w=>/KITE 101 LEC, 2027.01.19: notes/.test(w.getTitle()))); say(!!pages,'and opens the pages to read'); if(pages)pages.close(); await calm(); await js(m,"document.querySelector('.typed').focus()"); await typing();
  // letters are letters, and the marks
  await type('cq nmw first line\n'); say(/^cq nmw first line/.test(await text('.typed'))&&await js(m,"it.tab==='notes'&&!document.body.classList.contains('big')"),'letters that are keys elsewhere are typed',await text('.typed'));
  await key('B',60,'control'); await type('bold'); await key('B',60,'control'); await type(' plain\n- one\ntwo'); await key('Tab'); await type('\n\n\n1. first\nsecond\n\n');

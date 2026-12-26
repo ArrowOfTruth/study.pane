@@ -246,5 +246,4 @@
   /** Back: out of what's open over the calendar, then the calendar, and on a phone from a chapter to the list. */
   window.goBack = () => { if (last && backOut()) return true; if (!last || innerWidth > 640 || document.body.classList.contains('atlist')) return false; document.body.classList.add('atlist'); return true; };
   window.synced = () => { top(); if (!last) return; tools.draw(); colors.load().then(is => is && redraw()); }; // how it's going, while it syncs
-  setInterval(() => { if (!document.hidden) device.look(); }, 60000); // anything new in OneDrive? Sync says so when there is
 })();

@@ -19,8 +19,9 @@ import java.util.concurrent.Executors;
 /** Settings: OneDrive (signing in, how syncing is going, and what else to keep on this device, with how much room it takes), following the vid or book, trying the pen, light or dark (T), and newer versions of the app (U). */
 public final class DriveActivity extends Activity {
     private static final ExecutorService net = Executors.newSingleThreadExecutor();
-    private TextView what, folder, room, in, now, out, wifi, version, update;
+    private TextView what, folder, room, in, now, every, out, wifi, version, update;
     private LinearLayout place, keep, asks, kept;
+    private String listed; // what the last two show
     private CheckBox books, vids, follow;
     private String note = ""; // what to say instead of how syncing is going
     private String old = ""; // why looking for an update didn't work
@@ -50,14 +51,18 @@ public final class DriveActivity extends Activity {
         all.addView(what = Look.text(this, "", 15, R.color.text));
         LinearLayout row = new LinearLayout(this);
         in = Look.button(this, "Sign in to OneDrive", true, v -> signIn());
-        now = Look.button(this, "Sync now", true, v -> { note = ""; Sync.kick(this, true); show(); });
+        now = Look.button(this, "Sync now", true, v -> { note = ""; Sync.kick(this, false); show(); });
         out = Look.button(this, "Sign out", false, v -> signOut());
         for (TextView b : new TextView[] { in, now, out }) { LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-2, -2); p.rightMargin = Look.px(this, 8); row.addView(b, p); }
         all.addView(row, under(6));
         place = Look.column(this);
         place.addView(folder = Look.soft(this, ""));
         LinearLayout change = new LinearLayout(this);
-        change.addView(Look.button(this, "Change folder", false, v -> folder()));
+        for (TextView b : new TextView[] { Look.button(this, "Change folder", false, v -> folder()), every = Look.button(this, "Read everything again", false, v -> { note = ""; Sync.kick(this, true); show(); }) }) {
+            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-2, -2);
+            p.rightMargin = Look.px(this, 8);
+            change.addView(b, p);
+        }
         place.addView(change, under(6));
         all.addView(place, under(10));
         all.addView(asks = Look.column(this));
@@ -218,7 +223,7 @@ public final class DriveActivity extends Activity {
         if (Sync.running() && !Sync.doing().isEmpty()) return Sync.doing();
         java.text.DateFormat f = java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT);
         String t = Sync.trouble(c), last = Sync.last(c) == 0 ? "" : "Last synced " + f.format(new java.util.Date(Sync.last(c))) + ".";
-        return (t.isEmpty() ? "" : t + " ") + (n == 0 ? "" : n + (n == 1 ? " file waits" : " files wait") + " to go to OneDrive. ") + last + list(c);
+        return (t.isEmpty() ? "" : t + " ") + (n == 0 ? "" : n + (n == 1 ? " file waits" : " files wait") + " to go to OneDrive. ") + last + list(c) + Live.going(c);
     }
     /** How new the list from the computer is: its first few words say so (snapshot.js). */
     private static String list(Context c) {
@@ -238,8 +243,8 @@ public final class DriveActivity extends Activity {
         in.setVisibility(on ? View.GONE : View.VISIBLE);
         in.setEnabled(!busy);
         now.setVisibility(on ? View.VISIBLE : View.GONE);
-        now.setEnabled(!Sync.running());
-        for (TextView b : new TextView[] { in, now }) b.setAlpha(b.isEnabled() ? 1 : 0.5f);
+        for (TextView b : new TextView[] { now, every }) b.setEnabled(!Sync.running());
+        for (TextView b : new TextView[] { in, now, every }) b.setAlpha(b.isEnabled() ? 1 : 0.5f);
         place.setVisibility(on ? View.VISIBLE : View.GONE);
         folder.setText(Sync.where(this).isEmpty() ? "Your courses' folder isn't known yet." : "Your courses are in " + Sync.where(this) + ".");
         follow.setChecked(Follow.wanted(this));
@@ -252,18 +257,22 @@ public final class DriveActivity extends Activity {
         version();
         colors.again();
         room.setText("Free on this device: " + Sync.mb(Sync.free(this)));
-        asks.removeAllViews();
+        java.util.List<String> two = new java.util.ArrayList<>();
         org.json.JSONObject q = Sync.asks(this);
-        for (java.util.Iterator<String> i = q.keys(); i.hasNext(); ) {
-            String p = i.next();
-            if (!q.optJSONObject(p).has("pick")) asks.addView(Look.button(this, "Choose: " + p.substring(p.lastIndexOf('/') + 1), false, v -> Opener.choose(this, p)), under(6));
-        }
-        kept.removeAllViews();
+        for (java.util.Iterator<String> i = q.keys(); i.hasNext(); ) { String p = i.next(); if (!q.optJSONObject(p).has("pick")) two.add(p); }
         java.util.List<Kept.One> all = Kept.all(this);
-        if (!all.isEmpty()) {
-            part(kept, "Replaced wkshts");
-            kept.addView(Look.soft(this, "Writing that gave way to another version. Each copy stays here for " + Kept.DAYS + " days, and you can put it back."));
-            for (Kept.One k : all) kept.addView(Look.button(this, k.name() + ", " + k.time(), false, v -> Opener.kept(this, k)), under(6));
+        StringBuilder now = new StringBuilder(two.toString());
+        for (Kept.One k : all) now.append('|').append(k.file.getPath());
+        if (!now.toString().equals(listed)) { // this comes by at every step of a sync, and a button that's made again under your finger loses the tap
+            listed = now.toString();
+            asks.removeAllViews();
+            for (String p : two) asks.addView(Look.button(this, "Choose: " + p.substring(p.lastIndexOf('/') + 1), false, v -> Opener.choose(this, p)), under(6));
+            kept.removeAllViews();
+            if (!all.isEmpty()) {
+                part(kept, "Replaced wkshts");
+                kept.addView(Look.soft(this, "Writing that gave way to another version. Each copy stays here for " + Kept.DAYS + " days, and you can put it back."));
+                for (Kept.One k : all) kept.addView(Look.button(this, k.name() + ", " + k.time(), false, v -> Opener.kept(this, k)), under(6));
+            }
         }
         if (Sync.running()) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); // the tablet drops the connection when it sleeps
         else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);

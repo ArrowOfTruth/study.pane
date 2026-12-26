@@ -171,11 +171,10 @@ public final class MainActivity extends Activity {
         @JavascriptInterface public String sync() { return Sync.status(MainActivity.this); }
         /** What isn't here but can be had from OneDrive. */
         @JavascriptInterface public String far() { return Sync.far(MainActivity.this, Drive.signedIn(MainActivity.this)); }
-        /** Sync now, whenever the last time was. */
-        @JavascriptInterface public void syncNow() { Sync.kick(MainActivity.this, true); }
+        /** Sync now, whenever the last time was: whatever changed, as OneDrive says it. */
+        @JavascriptInterface public void syncNow() { Sync.kick(MainActivity.this, false); }
         /** Android's own bars go away, for something on the whole screen, or come back. */
         @JavascriptInterface public void whole(boolean on) { if (on != whole) { whole = on; runOnUiThread(() -> Look.bars(MainActivity.this, !on)); } }
-        @JavascriptInterface public void look() { Sync.look(MainActivity.this); }
         @JavascriptInterface public void drive() { runOnUiThread(MainActivity.this::drive); }
         @JavascriptInterface public void choose(boolean again) { runOnUiThread(() -> MainActivity.this.choose(again)); }
 

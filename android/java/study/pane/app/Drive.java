@@ -210,6 +210,19 @@ final class Drive {
         throw new Over(); // so much changed that looking at everything is quicker
     }
 
+    /** Where OneDrive says that something changed, as soon as it did (Live): { notificationUrl, and until when it's good }. It only uses the pass a sync got: when Microsoft wants you to sign in again, it's the sync that hears it, and says so. */
+    static JSONObject live(Context c) throws IOException {
+        if (hold > android.os.SystemClock.elapsedRealtime()) throw new IOException("OneDrive wants to be left alone for a while");
+        String p;
+        synchronized (Drive.class) { p = System.currentTimeMillis() < until ? pass : null; }
+        if (p == null) throw new IOException("no sync has signed in yet");
+        Answer a = call(free(c), "GET", server(c, FILES) + "/me/drive/root/subscriptions/socketIo", p, null, null, null, null);
+        if (a.status == 401) throw new IOException("the sign-in is over, which the next sync finds");
+        if (a.status != 200) throw no(a);
+        own(c, a.body.optString("notificationUrl", null));
+        return a.body;
+    }
+
     interface Stop { boolean now(); }
 
     /** Where what's in a file can be read, for a while, by anyone who has the address. */
