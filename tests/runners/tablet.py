@@ -402,6 +402,7 @@ def each(todo):
     adb('uninstall', APP, check=False)
     adb('install', '-r', args.apk)
     adb('push', eyes(), '/data/local/tmp/eyes.jar')
+    sh('settings put secure long_press_timeout 5000')  # a tap on a slow tablet can last over half a second, which is a long press otherwise: it selects a button's word and doesn't press it
     sh(f'settings put system screen_off_timeout 1800000; settings put global stay_on_while_plugged_in 7; wm dismiss-keyguard')
     busy = subprocess.Popen([str(SDK / f'platform-tools/adb{EXE}'), '-s', args.device, 'shell', 'for i in 1 2 3 4 5 6; do while :; do :; done & done; wait # makes.it.slow'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) if args.slow else None
     failed = {k: t for k, t in enumerate(todo) if mine(k) and not one(t, k)}
