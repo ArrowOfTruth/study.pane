@@ -83,15 +83,15 @@ def shading():
 
 def presses():
     """Undo pressed again and again while a large save goes on, and as it ends: each press takes away one stroke, and none is lost."""
-    many, there = 40, (250, 740, 1750, 860)
+    many, there = 20, (250, 740, 1750, 860)
     opened()
     press('3')
     pen(shade('p=0.4 t=66', 900, 400, 1500, 600))
     before = still('presses')
-    pen(*(('p=0.5', (300 + 35 * i, 750), (300 + 35 * i, 850)) for i in range(many)), rest=0.1)
+    pen(*(('p=0.5', (300 + 70 * i, 750), (300 + 70 * i, 850)) for i in range(many)), rest=0.1)
     assert not same(before, shot(), there)
-    time.sleep(6)  # a save starts once the pen has rested for 10 seconds: in the middle of these
-    sh('; '.join([f'input keycombination 113 {KEYS["Z"]}; sleep 0.05'] * many))
+    began = "for i in $(seq 3000); do cat /proc/$(pidof study.pane.app)/task/*/comm | grep -qx save && break; sleep 0.01; done; "  # the save's slow step has a thread of its own (Saver)
+    sh(began + '; '.join([f'input keycombination 113 {KEYS["Z"]}; sleep 0.35'] * many))  # not quicker than the slowest tablet draws: Android throws away a press that has waited for 10 seconds
     until(lambda: same(before, shot(), there), 'every stroke undone', 20)
     d = leave()
     left = ink(look(d[0]), there), ink(look(d[0]), (900, 400, 1500, 600)), stamps(d)
