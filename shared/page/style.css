@@ -422,16 +422,16 @@ button.topic:hover, button.what:hover { text-decoration: underline; text-decorat
 .day.out .entries { opacity: .75; }
 .entries { flex: 1; min-height: 0; overflow: hidden; display: flex; flex-direction: column; gap: 2px; }
 /* what's on a day: a bar over its whole width, the course's color, a black line, and the color of what it is */
-.entry { flex: none; display: flex; align-items: stretch; min-width: 0; overflow: hidden; font-weight: 500; border-radius: 5px; font-size: 12.5px; line-height: 18px; color: var(--card); background: var(--accent); }
+.entry { flex: none; display: flex; align-items: stretch; min-width: 0; overflow: hidden; font-weight: 500; border-radius: 5px; font-size: 12.5px; line-height: 18px; color: var(--card); background: var(--is-exam, var(--accent)); } /* --is-...: the color chosen for it in Settings (colors.js) */
 .entry .co { flex: none; padding: 0 5px; font-weight: 600; color: var(--ink); background: var(--of); border-right: 2px solid var(--split); }
 .entry .words1 { flex: 1; min-width: 0; padding: 0 5px; overflow-wrap: anywhere; }
 .entry b { font-weight: 600; }
 .entry i { font-style: normal; }
-.entry:is(.read, .lec) { background: var(--read); }
-.entry.lab { background: var(--lab); }
-.entry.quiz1 { background: var(--quiz); }
-.entry.vid { background: var(--vid); }
-.entry.done { background: var(--done); }
+.entry:is(.read, .lec) { background: var(--is-read, var(--read)); }
+.entry.lab { background: var(--is-lab, var(--lab)); }
+.entry.quiz1 { background: var(--is-quiz, var(--quiz)); }
+.entry.vid { background: var(--is-vid, var(--vid)); }
+.entry.done { background: var(--is-done, var(--done)); }
 .entry:is(.off, .more) { color: var(--soft); background: none; font-weight: 400; }
 .entry.more { padding: 0 5px; font-weight: 600; }
 @container day (max-width: 108px) { .entry { font-size: 11px; line-height: 17px; letter-spacing: -.02em; } .entry .co { padding: 0 2px; font-size: 10.5px; } .entry .words1 { padding: 0 0 0 3px; } }
@@ -472,7 +472,7 @@ button.topic:hover, button.what:hover { text-decoration: underline; text-decorat
 .entry.band { border-radius: 0; font-size: 13.5px; line-height: 34px; letter-spacing: 0; }
 .band .co { padding: 0 12px 0 14px; }
 .band .words1 { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 10px; padding: 0 14px 0 12px; overflow-wrap: normal; }
-.quiz2 { padding: 0 14px; font-size: 13.5px; line-height: 28px; font-weight: 600; color: var(--card); background: var(--quiz); border-top: 2px solid var(--split); }
+.quiz2 { padding: 0 14px; font-size: 13.5px; line-height: 28px; font-weight: 600; color: var(--card); background: var(--is-quiz, var(--quiz)); border-top: 2px solid var(--split); }
 .in2 { display: flex; flex-direction: column; gap: 9px; padding: 12px 14px 13px; }
 .in2 h3 { display: block; }
 .in2 .acts { align-items: center; }
@@ -674,6 +674,7 @@ button.left3:hover { background: color-mix(in srgb, var(--card) 60%, transparent
 #words input { margin-right: 8px; min-height: 38px; padding: 4px 14px; background: var(--card); border: 1px solid transparent; border-radius: 99px; font: inherit; color: inherit; }
 #captions { flex: none; }
 #words .list1 { flex: 1; min-height: 0; overflow: auto; padding-bottom: 20px; }
+#say { position: absolute; inset: 0; margin: auto; height: fit-content; max-width: 44ch; padding: 0 16px; color: var(--said); text-align: center; pointer-events: none; } /* what's wrong, or that it's loading: the stage is black */
 .said1 { display: grid; grid-template-columns: auto 1fr; gap: 0 6px; align-items: start; }
 .said1 button { border: 0; background: none; color: var(--soft); padding: 6px 4px; border-radius: 99px; }
 .said1 p { margin: 0; padding: 4px 8px 10px 0; line-height: 1.5; }
@@ -699,6 +700,10 @@ button.left3:hover { background: color-mix(in srgb, var(--card) 60%, transparent
 .note { background: var(--warn-bg); color: var(--warn); padding: 3px 10px; }
 .settings { max-width: 700px; margin: 0 auto; height: 100%; padding: 10px 20px 24px; }
 .settings h1 { font-size: 34px; font-weight: 300; letter-spacing: -.02em; margin-top: 10px; }
+.title1 { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
+.settings .title1 h1 { flex: 1; margin: 0; }
+.title1 .btn { display: inline-flex; align-items: center; gap: 8px; }
+.title1 svg { width: 18px; height: 18px; fill: currentColor; }
 .settings h2 { font-size: 20px; font-weight: 500; margin-top: 22px; }
 .settings .seg { margin: 8px 0 6px; }
 .settings .bad { color: var(--warn); }
@@ -706,6 +711,34 @@ button.left3:hover { background: color-mix(in srgb, var(--card) 60%, transparent
 .settings .row { padding-left: 9px; }
 .settings #said { min-height: 1.4em; margin-bottom: 4px; }
 .settings .group h2 { margin: 0; }
+/* the calendar's colors in Settings (colors.js): a week as it looks, and a row of six to pick from for each course and each kind of item */
+.colors .headrow { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-top: 20px; }
+.colors .headrow h3 { margin: 0; font-size: 16px; font-weight: 600; }
+.colors > .small { min-height: 1.4em; margin-top: 8px; }
+.sample { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); overflow: hidden; }
+.sample > div { display: grid; align-content: start; gap: 3px; min-width: 0; padding: 7px 5px 10px; border-left: 1px solid var(--hair); }
+.sample > div:first-child { border-left: 0; }
+.sample .no { font-size: 13px; text-align: center; color: var(--soft); }
+.colors .crow { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 6px 18px; height: auto; padding: 9px 14px 9px 12px; }
+.crow .who { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.crow .who .entry { flex: none; width: 138px; font-size: 13.5px; line-height: 26px; }
+.swatches { display: flex; justify-content: space-between; gap: 8px; }
+.sw { display: grid; place-items: center; width: 38px; height: 38px; padding: 0; color: var(--ink); background: var(--of); border: 1px solid color-mix(in srgb, var(--ink) 16%, transparent); border-radius: 50%; cursor: pointer; }
+.sw.deep { color: var(--card); }
+.sw svg { width: 20px; height: 20px; }
+.sw .wire { stroke-width: 2.6; }
+.sw[aria-pressed=true] { box-shadow: 0 0 0 2px var(--card), 0 0 0 5px var(--accent); }
+.sw:focus-visible { outline-offset: 6px; }
+.inset { height: auto; margin: 0; overflow: hidden; background: none; }
+.inset .list { margin: 8px 0 6px; box-shadow: none; } /* as the app's own lists around it are */
+.inset h2 { margin-left: 0; }
+@media (max-width: 640px) {
+  .colors .crow { grid-template-columns: minmax(0, 1fr); }
+  .sw { width: 44px; height: 44px; }
+  .sample .entry { font-size: 11px; }
+  .sample .entry .co { width: 6px; padding: 0; font-size: 0; }
+  .sample .entry .words1 { padding: 0 0 0 3px; }
+}
 .keyrow { display: grid; grid-template-columns: minmax(0, 1fr) 150px 150px 44px; gap: 10px; align-items: center; }
 .group > .keyrow { margin-top: 20px; padding: 0 14px 0 0; text-align: center; }
 .group > .keyrow h2 { text-align: left; }
@@ -731,18 +764,60 @@ input[type=range]:focus-visible { outline: 2px solid var(--accent); outline-offs
 .view .icon svg:not(:has(.wire)) { fill: currentColor; }
 #view.playing .if-paused, #view:not(.playing) .if-playing, #view.muted .if-loud, #view:not(.muted) .if-muted { display: none; }
 
-/* full screen: the bars are there but can't be seen until the mouse is over them, or Tab gets to them. Until then a thin line along the top says how far the vid is */
+#leave { flex: none; }
+/* the same for a finger, on the tablet and the phone */
+@media (pointer: coarse) {
+  .controls .icon { width: 44px; min-width: 44px; min-height: 44px; }
+  #play { width: 48px; min-width: 48px; min-height: 48px; }
+  #captions, .top .mark { min-height: 44px; }
+  .line { height: 34px; }
+  .line input::-webkit-slider-thumb { width: 22px; height: 22px; border-width: 6px; }
+  #volume { width: 80px; }
+  #volume::-webkit-slider-thumb { width: 16px; height: 16px; margin-top: -6px; border-width: 4px; }
+}
+@media (pointer: coarse) and (max-width: 1100px) { #volume, #seen { display: none; } }
+@media (pointer: coarse) and (max-width: 900px) { #mute { display: none; } }
+/* where the window is higher than wide, there's more room for the transcript under the vid */
+@media (max-aspect-ratio: 1/1) {
+  .beside1:has(#words:not([hidden])) { flex-direction: column; }
+  .beside1:has(#words:not([hidden])) > .stage { flex: none; height: min(45%, 100vw / var(--shape)); }
+  #words { flex: 1; width: auto; min-height: 0; }
+}
+/* a phone: the same buttons, in the same order, on more rows */
+@media (pointer: coarse) and (max-width: 640px) {
+  #bars .top:first-child { padding: 6px 10px; }
+  #bars .name { flex: 1 1 120px; }
+  .name .tag { display: none; }
+  .top .mark { order: 2; }
+  #links { order: 3; flex: 1 1 100%; flex-wrap: nowrap; }
+  #links .btn { flex: 1; padding-inline: 4px; }
+  #bars .controls { gap: 6px 4px; padding: 6px; border-radius: 28px; }
+  .controls .line { order: -1; flex: 1 1 100%; margin: 0 8px; }
+  #clock { flex: 1; text-align: center; }
+  #captions { order: 1; flex: 1 1 158px; min-width: 158px; }
+  #transcript, #full { order: 2; flex: 1 1 90px; padding-inline: 4px; }
+}
+
+/* full screen: the bars are away until the small tab at the top right is clicked (.down, sheet.js). Until then a thin line along the top says how far the vid is */
 .full .bars { background: color-mix(in srgb, var(--bg) 72%, transparent); }
-.full .bars:is(:hover, :has(:focus-visible)), .full #view:has(.bars:hover, .bars :focus-visible) .bars { backdrop-filter: var(--frost); }
 #far { display: none; position: absolute; inset: 0 0 auto; z-index: 2; height: 4px; background: var(--bg); pointer-events: none; }
 #far i { display: block; height: 100%; background: var(--vid); }
 .full #far { display: block; }
-.full #view:has(.bars:hover, .bars :focus-visible) #far { display: none; }
+.full.down #far { display: none; }
 .sheet { position: relative; }
-.full .bars { position: absolute; inset: 0 0 auto; z-index: 3; opacity: 0; }
+.full .bars { position: absolute; inset: 0 0 auto; z-index: 3; opacity: 0; pointer-events: none; }
 .full .stage .sheet .bars { top: var(--bars); }
-.full .bars:is(:hover, :has(:focus-visible)), .full #view:has(.bars:hover, .bars :focus-visible) .bars { opacity: 1; }
-.full .still:not(.covered) { cursor: none; }
+.full.down .bars { opacity: 1; pointer-events: auto; backdrop-filter: var(--frost); }
+.full.down #words { padding-top: calc(var(--bars) + 10px); }
+.full.still #view:not(.covered) { cursor: none; }
+.pull { display: none; position: absolute; z-index: 4; width: 84px; height: 28px; padding: 0; color: var(--accent); background: color-mix(in srgb, var(--card) 78%, transparent); backdrop-filter: var(--frost); cursor: pointer;
+  border: 1px solid color-mix(in srgb, var(--accent) 27%, transparent); border-top: 0; border-radius: 0 0 14px 14px; box-shadow: 0 2px 8px color-mix(in srgb, var(--accent) 38%, transparent); }
+.full .pull { display: grid; place-items: center; }
+.full.still:not(.down) .pull:not(:focus-visible) { opacity: 0; }
+@media (hover: hover) { .full.still:not(.down) .pull:hover { opacity: 1; } }
+.pull svg { width: 24px; height: 24px; }
+.pull .wire { stroke-width: 3; }
+.down .pull svg { transform: rotate(180deg); }
 
 /* a wksht's answers, and the vid's slides under them: blurred until the mouse is over them, or they're unblurred */
 #answers { position: absolute; inset: 0; }

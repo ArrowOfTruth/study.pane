@@ -134,7 +134,7 @@ The calendar has your classes, quizzes, and exams, and how much is left before e
 ### It stays out of your way
 
 - **One app everywhere.** The computer, the tablet, and the phone look and work the same, and everything syncs through your own OneDrive. It works without a connection too, and catches up later.
-- **The keyboard does everything.** Each feature has a key, the same one in every window, and you can change it.
+- **On Windows, the keyboard does everything.** Each feature has a key, the same one in every window, and you can change it.
 - **It's calm.** No animations, no ads, no streaks, and no nagging.
 - **It costs nothing.** There's no subscription, no account with us, and no server: your files are in your own folders, as PDFs and plain text.
 - **It keeps itself new.** Each device offers the next version by itself, and only a version that passed every test is ever released.

@@ -9,8 +9,8 @@
 
 Needs the Android SDK in C:/Android (platforms/android-37.2, build-tools/37.0.0) and a JDK 17 or newer on the path. No Gradle:
 it runs aapt2, javac, R8, zipalign, and apksigner itself. The wksht screen uses
-Google's PDF library: libs.txt names every part of it, with its fingerprint. The app's page is the pane's own shared/page/main.html, its scripts,
-and style.css, with android/page/tablet.js in place of preload.js, so a change to the pane's main screen shows in the app at its next build. Each
+Google's PDF library: libs.txt names every part of it, with its fingerprint. The app's pages are the pane's own shared/page/main.html and vid.html, their scripts,
+and style.css, with android/page/tablet.js and in.vid.js in place of preload.js, so a change to the pane's main screen or its vid player shows in the app at its next build. Each
 build carries a fingerprint of everything it was made from, which check compares with the code as it is now.
 
 The app is signed with the key in the keys/ folder of the pane in use, made the first time. Android only installs an update signed with the same key, so if
@@ -30,7 +30,8 @@ SIGNER = '17a73818e58abf29c271c6dac5ce4599cea76c040d4c5b36a9bb5b537eddfe9b'  # w
 LIBS = SDK / 'pane.libs'  # not in the repo or OneDrive: got again from libs.txt when it's missing
 ABIS = ('arm64-v8a', 'x86_64')  # the tablet, and the emulator the app is tested on
 _page = PANE / 'shared/page'
-SHARED = [_page / f for f in ('main.html', *re.findall(r'<script src="([^"]+)"', (_page / 'main.html').read_text(encoding='utf-8')), 'maps.js', 'style.css')]  # what main.html has, so a new part comes along by itself
+PAGES = ('main.html', 'vid.html')  # the ones the app has too
+SHARED = [_page / f for f in dict.fromkeys((*PAGES, *(s for p in PAGES for s in re.findall(r'<script src="([^"]+)"', (_page / p).read_text(encoding='utf-8'))), 'maps.js', 'style.css'))]  # what they have, so a new part comes along by itself
 
 
 def run(*a):
@@ -135,16 +136,21 @@ def unpack(t):
 
 
 def page(to):
-    """The pane's own main page, for Android."""
-    html = SHARED[0].read_text(encoding='utf-8')
-    html, a = re.subn(r'(<meta charset="utf-8">)', r'\1<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">', html)
-    html, b = re.subn(r'<div class="app">([\s\S]*?<div class="notices">)', r'<div class="app bare">\1<div id="tabletbar"></div>', html)
-    html, c = re.subn(r'<script src="main.js">', '<script src="maps.js"></script><script src="kept.js"></script><script src="tablet.js"></script><script src="main.js">', html)
-    if (a, b, c) != (1, 1, 1):
-        sys.exit("shared/page/main.html changed: page() here doesn't know where to add the app's parts")
+    """The pane's own main page, and a vid's, for Android: with what stands in for preload.js there, and no keys."""
+    def change(html, *changes):
+        for a, b in ((r'(<meta charset="utf-8">)', r'\1<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">'), (r'(<script )', r'<script src="no.keys.js"></script>\1'), *changes):
+            html, n = re.subn(a, b, html, count=1)
+            if not n:
+                sys.exit(f"a page of the app changed: page() here can't find {a}")
+        return html
+    main, vid = (f.read_text(encoding='utf-8') for f in SHARED[:2])
     to.mkdir(parents=True)
-    (to / 'app.html').write_text(html.replace('<body class="home">', '<body class="home tablet atlist">'), encoding='utf-8', newline='\n')
-    for f in (*SHARED[1:], *sorted((HERE / 'page').glob('*.*'))):
+    for name, html in (('app.html', change(main, (r'<div class="app">([\s\S]*?<div class="notices">)', r'<div class="app bare">\1<div id="tabletbar"></div>'), (r'<body class="home">', '<body class="home tablet atlist">'),
+                            (r'<script src="main.js">', '<script src="maps.js"></script><script src="kept.js"></script><script src="tablet.js"></script><script src="main.js">'))),
+                       ('vid.html', change(vid, (r'<body>', '<body class="tablet">'), (r'media-src file:;', 'media-src file: https: http://127.0.0.1:*;'),  # from OneDrive, or the tests' stand-in for it, which is all that network.xml lets through
+                            (r'<script src="sheet.js">', '<script src="in.vid.js"></script><script src="sheet.js">')))):
+        (to / name).write_text(html, encoding='utf-8', newline='\n')
+    for f in (*SHARED[2:], *sorted((HERE / 'page').glob('*.*'))):
         b = f.read_bytes()
         (to / f.name).write_bytes(b if b'\0' in b else b.replace(b'\r\n', b'\n'))  # git can change the line endings, and the same code has to make the same app everywhere
     (to / 'made.from').write_text(fingerprint(), encoding='ascii')

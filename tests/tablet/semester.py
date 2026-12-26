@@ -55,6 +55,7 @@ def semester():
             if small():
                 shot('semester.main')
                 tap_first('Ch 18')
+                tap_first('Reading')  # the vids come first
             says('Resume at p. 657')
             settle(2)
             look = lambda name, what, want: (pick(name), until(lambda: re.search(want, screen()), what), settle(3), shot(f'semester.{what}'))
@@ -114,7 +115,7 @@ def semester():
             wksht(paper1, K, 33, 'false')
             until(lambda: bounds('Answers'), 'the bar')
             if small():
-                press('I')
+                tap('Pens')
                 settle(1)
             shot('semester.worksheet')
             more('Book')
@@ -125,7 +126,7 @@ def semester():
             more('Vid')
             until(lambda: bounds('Vid window'), 'the vid')
             settle(2)
-            press('K')
+            tap('Play or pause')
             if not small():
                 tap('Dock the vid left')
             settle(3)

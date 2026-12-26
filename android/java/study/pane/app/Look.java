@@ -216,12 +216,6 @@ final class Look {
         return t;
     }
 
-    /** Keep the keyboard on this. With nothing to hold it, Android uses up the first arrow key after a touch. */
-    static void keys(View v) {
-        v.setFocusableInTouchMode(true);
-        v.setDefaultFocusHighlightEnabled(false);
-        v.requestFocus();
-    }
     static TextView title(Context c, String s) {
         TextView t = new TextView(c);
         t.setText(s);

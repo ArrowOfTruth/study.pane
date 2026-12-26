@@ -13,7 +13,7 @@ test('one list of colors: readable, and the only one', () => {
   }
   const rest = css.replace(/^\s*--[\w-]+: #.*$/gm, '').replace('background: #000', ''); // a vid's own black
   assert.doesNotMatch(rest, /#[0-9a-f]{3,8}\b/i, 'a color that is not on the list');
-  for (const f of ['shared/page/main.js', 'windows/page/vid.js', 'windows/page/pdf.js', 'windows/page/sheet.js', 'windows/page/settings.js', 'windows/main.js', 'android/page/tablet.js']) assert.doesNotMatch(read(f), /['"`: ]#[0-9a-f]{6}\b|rgba?\(/i, f);
+  for (const f of ['shared/page/main.js', 'shared/page/vid.js', 'windows/page/pdf.js', 'shared/page/sheet.js', 'windows/page/settings.js', 'windows/main.js', 'android/page/tablet.js']) assert.doesNotMatch(read(f), /['"`: ]#[0-9a-f]{6}\b|rgba?\(/i, f);
   const { COLORS } = require('../../windows/viewer.js'); // the program reads the list itself, for a window before its page is there and for the PDF viewer
   assert.equal(COLORS.bg, c.bg);
   assert.deepEqual([...read('windows/viewer.js').matchAll(/\bc(?:\.([a-z]\w*)|\[['"]([\w-]+)['"]\])/g)].map(m => m[1] || m[2]).filter(n => !COLORS[n]), [], 'a color the viewer asks for is not on the list');

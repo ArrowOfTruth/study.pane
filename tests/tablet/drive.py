@@ -530,20 +530,22 @@ def replaces():
         tap_last('Compare')
         s = says('Page 4 differs') if 'Page 1 differs' not in until(lambda: ' of 2)' in (x := screen()) and x, 'both pages that differ', 40) else screen()
         assert 'Page 1 differs (1 of 2)' in s, s
-        press_('72')  # ]: the next one
+        tap('Next')
         s = says('Page 4 differs (2 of 2)')
         settle(1)
         shot('replaces')
         if small():  # one at a time: the other one takes its place, at the same page
             line = lambda: sum(1 for x in range(190, 430, 7) if any(max(i.getpixel((x, y))) < 200 for y in range(H // 2 + 100, H // 2 + 200))) if (i := shot('replaces.one')) else 0
             assert 'On this device now' in s and 'Put it back' not in s and line() > 10, (s, line())
-            press_('47')  # S
+            tap('Replaced')
             s = says('Put it back')
             settle(1)
             assert 'On this device now' not in s and 'Page 4 differs (2 of 2)' in s and line() == 0, (s, line())
             tap("This device's")
             assert 'On this device now' in screen() and line() > 10
-        press_('9')  # 2: put it back
+        if small():
+            tap('Replaced')
+        tap('Put it back')
         until(lambda: m.get(WKSHT) == mine and local() == mine, 'your writing back in both places', 40)
         assert replaced() == [], 'one without writing is not kept'
 
@@ -558,7 +560,7 @@ def replaces():
         sync('Choose: ')
         tap('Choose: ' + os.path.basename(WKSHT))
         compare()
-        press_('8')  # 1: this tablet's
+        keep("This device's")
         until(lambda: m.get(WKSHT) == mine, "this tablet's in OneDrive", 40)
         assert local() == mine and replaced() == [('o', md5(ink_))], replaced()
 
@@ -585,21 +587,16 @@ def updates():
     has = lambda: sh(f'ls {at} 2>/dev/null').strip()
     line = lambda s: s[s.index('This app'):]
 
-    def find():  # it's at the end of the screen
-        for _ in range(3):
-            sh(f'input swipe {W // 2} {H - 200} {W // 2} 200 200')
-        settle(1)
     with Microsoft(cloud()) as m:
         drive()
-        find()
-        press('U')
+        reach('Check for update')  # it's at the end of the screen
         says('GitHub has no newer version to give now')
         m.github = {'version.json': about(code), 'study.pane.apk': newer}
         tap('Check for update')
         s = says('None was newer on')
         assert 'Install update' not in s and ('GET', '/study.pane.apk') not in m.asked and not has(), line(s)
         m.github = {'version.json': about(code + 1), 'study.pane.apk': newer[:-1] + b'x'}
-        press('U')
+        tap('Check for update')
         says('came through damaged')
         assert not has(), 'a damaged one was kept'
         m.line(False)
@@ -609,7 +606,7 @@ def updates():
         settle(3)
 
         m.github['study.pane.apk'] = newer
-        press('U')
+        tap('Check for update')
         says('Update Study Pane?')
         tap_last('Later')
         s = says('is ready to install')
@@ -696,17 +693,17 @@ def untouched():
     """A wksht you only looked at isn't saved. One you wrote on and erased again is what it was, to the letter, also after a save, and what you write after that is there."""
     was = local()
     opened()
-    press('right')
+    page(2)
     leave()
     assert local() == was, 'it was saved without any writing'
     opened()
     pen(('p=0.5', *LINE))
     until(lambda: local() != was, 'a save by itself', 30)
     settle(2)
-    press('E')
+    tap('Eraser')
     pen(('p=0.5', (500, 440), (500, 560)))
     until(lambda: local() == was, 'the wksht as it was', 30)
-    press('1')
+    favorite(1)
     pen(('p=0.5', (300, 700), (700, 700)))
     d = leave()
     assert stamps_on(d[1]) == 1 and ink(look(d[1]), (290, 680, 710, 720)) > 200 and ink(look(d[1]), AT) == 0, stamps_on(d[1])  # on page 2, where it was left. An erased one can stay in the file, with no page pointing to it
@@ -780,8 +777,12 @@ def syncs():
         compare()
         shot('compare')
         assert 'Page 1 differs (1 of ' in screen(), screen()
-        for k in (72, 71, 22, 21, 47, 47):  # ], [, the arrows, and S twice
-            press_(k)
+        if '(1 of 1)' not in screen():
+            tap('Next')
+            tap('Previous')
+        if small():
+            tap("OneDrive's")
+            tap("This device's")
         assert 'Page 1 differs (1 of ' in screen(), screen()
         keep("OneDrive's")
         until(lambda: local() == theirs, "OneDrive's", 40)
@@ -797,7 +798,7 @@ def syncs():
             sync('Choose: ')
             tap('Choose: ' + os.path.basename(WKSHT))
             compare()
-            press('1')  # the same as its button
+            keep("This device's")
         until(lambda: m.get(WKSHT) == mine and local() == mine, 'your writing whole in OneDrive', 40)
 
         until(settled, 'the end of it')  # and one that comes here damaged never takes a good one's place
@@ -847,12 +848,13 @@ def costs():
             until(lambda: FILM in kept('vids').get('all', ''), 'the list of vids')
             sh(f"am start -W -n {APP}/.VidActivity --es key '{KEY}'")
             until(lambda: red(shot().getpixel((W // 2, H // 2))), 'the vid from OneDrive', 40)
+            tap('Play or pause')
             charge(True)
             says('so the vid stopped')
             n = len(m.asked)
-            press('K')
+            tap('Play or pause')
             says('It plays on Wi-Fi')
-            press('esc')
+            press('back')
             sync('may charge for data')
             assert len(m.asked) == n, 'it used a connection that can cost money'
             charge(False)
@@ -893,13 +895,13 @@ def downloads():
         until(lambda: top() == 'ReadActivity', 'the book', 30)
         until(lambda: any(near(shot().getpixel((W // 2, y)), PAINT[2]) for y in (100, 200, H // 2)), 'page 3, where its section starts')
         assert not [p for p in here() if '/source/' in p]
-        press('esc')
+        press('back')
         until(lambda: top() == 'MainActivity', 'the main screen')
         tap('Watch')
         until(lambda: red(shot().getpixel((W // 2, H // 2))), 'the vid from OneDrive', 40)
         assert top() == 'VidActivity'
-        press('K')
-        press('esc')
+        tap('Play or pause')
+        press('back')
 
         sh(f'am start -W -n {APP}/.DriveActivity')
         until(settled, 'syncing')

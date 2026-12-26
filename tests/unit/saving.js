@@ -145,7 +145,7 @@ test('notes are kept on this computer as you type, then in its own file, and a f
 });
 
 test('every kind of what is yours is kept at once, saved in a file of its own, read back the same, and never written over', t => {
-  const change = { progress: { id: V, patch: { at: 9 }, now: 5 }, cards: [key(1), 3, 1000, 5], notes: { key: 'lec/2027-01-19', note: { html: 'a', at: 5, saw: {} }, last: 0 } };
+  const change = { progress: { id: V, patch: { at: 9 }, now: 5 }, cards: [key(1), 3, 1000, 5], notes: { key: 'lec/2027-01-19', note: { html: 'a', at: 5, saw: {} }, last: 0 }, colors: { list: 'items', is: [2, 1, 3, 4, 5, 6], at: 5 } };
   assert.deepEqual(Object.keys(change).sort(), Object.keys(YOURS).sort(), 'a new kind needs a change here');
   assert.equal(new Set(Object.values(YOURS).map(k => k.ext)).size, Object.keys(YOURS).length, 'each has its own file');
   for (const [name, kind] of Object.entries(YOURS)) {

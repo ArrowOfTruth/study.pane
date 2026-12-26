@@ -48,6 +48,8 @@ final class History {
     /** Whether anything was written, erased, undone, or redone since the last save. */
     boolean changed() { return !same(stack("undoStack"), saved); }
     boolean busy() { return busy; }
+    /** Whether there's something to undo, or to redo, right now. The library tells its buttons a moment later, and a tap in that moment would be lost. */
+    boolean can(boolean forward) { return !stack(forward ? "redoStack" : "undoStack").isEmpty(); }
     int saves() { return saves; }
 
     /** Undo, or redo. */
@@ -65,7 +67,7 @@ final class History {
         else if (m != null && m.to.isEmpty()) all(m.from, 0, !forward, then);
         else if (m != null) change(forward ? m.to : m.from, 0, then);
         else if (x.getRecordType() == KeyedAnnotationRecord.Add.INSTANCE == forward) back(a, then);
-        else Later.call(k -> manager().removeAnnotation(a.getKey(), (kotlin.coroutines.Continuation<? super PdfAnnotation>) (Object) k), (v, wrong) -> then.accept(wrong == null));
+        else Later.call(k -> manager().removeAnnotation(a.getKey(), (kotlin.coroutines.Continuation<? super PdfAnnotation>) (Object) k), (v, wrong) -> { if (wrong != null) android.util.Log.e("pane", "undo", wrong); then.accept(wrong == null); });
     }
 
     /** Move strokes: `from` is each as it is, `to` as it should be, under the same names. One step for Undo. */

@@ -4,6 +4,7 @@ const exe=Buffer.from('a newer pane'.repeat(9000)); let hold=null, ran=null;
 module.exports=async t=>{ const {say,until,asked,app}=t;
  const q=await until(()=>asked().find(o=>/^Update Study Pane/.test(o.message)),6000); say(!!q&&/2027\.101\.1\n.*2026\.1226\.1/.test(q.detail)&&!ran,'it asks first thing, before all of the newer version is here',q&&q.detail);
  const m=t.byKind('main')[0]; say(!!await until(()=>/getting the update, \d+%/.test(m.getTitle())),'after Install, the title says how far it is',m.getTitle());
+ app.once('will-quit',()=>{}); // it's meant to close
  app.on('quit',()=>{say(!!ran&&/study\.pane\.setup\.exe$/.test(ran[0])&&fs.readFileSync(ran[0]).equals(exe)&&ran[1].includes('--force-run'),'once it is here, the pane closes and its installer runs',ran)});
  say(!!await until(()=>hold),'the first half of it came'); hold(); }; // the rest only comes now
 module.exports.before=t=>{ const dir=path.dirname(process.env.PT_LOG), port=+process.env.STUDY_PANE_FOLLOW.split(':')[1]+300, mine=path.join(dir,'version.json');

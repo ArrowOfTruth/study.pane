@@ -11,14 +11,58 @@ function tag(who) {
   return e;
 }
 
-/** Make a button turn full screen on and off. The page is marked .full meanwhile, which hides its bars. */
-function fullButton(b, turn = () => pane.fullscreen()) {
-  b.onclick = turn;
-  pane.onFull(on => { document.documentElement.classList.toggle('full', on); b.textContent = on ? 'Leave full screen' : 'Full screen'; });
+// Full screen, the same in every window with a bar (the user's design, 2026.12.26). The page is marked .full, which hides its bars. Moving the mouse shows only a small tab at the top right, which
+// goes away again when the mouse rests. A click on it, or its key, brings the bars down, and they stay until the next one: the mouse near the top does nothing by itself.
+const root = document.documentElement, pull = document.createElement('button');
+let hang = () => {}, pulled = -1e9; // hang: put the tab where it goes. pulled: when it was clicked last
+const bars = new ResizeObserver(() => hang());
+function pullBar(down = !root.classList.contains('down')) {
+  if (!root.classList.contains('full')) return;
+  root.classList.toggle('down', down);
+  if (!down && document.activeElement?.closest('.bars')) document.activeElement.blur();
+  hang();
 }
+/** Make a button turn full screen on and off. */
+function fullButton(b, turn = () => pane.fullscreen()) {
+  const view = b.closest('.view'), stage = view.querySelector('.stage');
+  let still = null;
+  const awake = () => { root.classList.remove('still'); clearTimeout(still); still = setTimeout(() => root.classList.add('still'), 2500); };
+  hang = () => {
+    const down = root.classList.contains('down'), shown = [...view.querySelectorAll('.bars')].filter(x => getComputedStyle(x).visibility !== 'hidden');
+    view.style.setProperty('--bars', `${view.querySelector('.bars').offsetHeight}px`); // the answers' own bar goes under the window's
+    pull.style.top = `${down ? Math.max(...shown.map(x => x.getBoundingClientRect().bottom)) : 0}px`;
+    pull.style.right = `${innerWidth - stage.getBoundingClientRect().right + 14}px`; // beside the transcript, not over it
+    pull.setAttribute('aria-expanded', down);
+    pull.setAttribute('aria-label', down ? 'Put the bar away' : 'Show the bar');
+  };
+  pull.className = 'pull';
+  pull.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path class="wire" d="M4.5 8.5L12 16l7.5-7.5"/></svg>';
+  pull.onmousedown = e => e.preventDefault(); // the PDF keeps the keyboard
+  pull.onclick = () => { pulled = performance.now(); pullBar(); };
+  for (const type of ['mousedown', 'click', 'dblclick']) { // the second half of a double-click lands on what's there now: it isn't meant for that
+    addEventListener(type, e => { if (e.detail > 1 && performance.now() - pulled < 500) { e.preventDefault(); e.stopPropagation(); } }, true);
+  }
+  view.append(pull);
+  bars.observe(stage);
+  bars.observe(view.querySelector('.bars'));
+  addEventListener('focusin', e => { if (e.target.closest?.('.bars') && e.target.matches(':focus-visible')) pullBar(true); }); // Tab got to it
+  addEventListener('mousemove', awake);
+  addEventListener('pointerdown', awake); // a finger moves no mouse
+  pane.onMouse(awake); // over a PDF, which keeps the mouse to itself
+  b.onclick = turn;
+  pane.onFull(on => {
+    root.classList.toggle('full', on);
+    root.classList.remove('down');
+    b.textContent = on ? 'Leave full screen' : 'Full screen';
+    awake();
+    hang();
+  });
+}
+/** Say what the tab does, with its key. */
+const pullHint = keys => { pull.title = `Show the bar, or put it away${hintOf(keys, 'bar')}`; };
 
-// A clicked button lets go of the keyboard, so Space plays and pauses the vid instead of pressing it again.
-addEventListener('click', e => { if (e.detail) e.target.closest('button, input')?.blur(); });
+// A clicked button lets go of the keyboard, so Space plays and pauses the vid instead of pressing it again. The transcript's search keeps it: you type there.
+addEventListener('click', e => { if (e.detail) e.target.closest('button, input:not([type="search"])')?.blur(); });
 
 const place = s => { const m = Math.floor(s / 60), h = Math.floor(m / 60), two = n => String(n).padStart(2, '0'); // 3725 -> 1:02:05
   return h ? `${h}:${two(m % 60)}:${two(Math.floor(s % 60))}` : `${m}:${two(Math.floor(s % 60))}`; };
@@ -42,6 +86,7 @@ class Sheet {
     for (const x of this.seg.children) x.onclick = () => this.turn(x.dataset.mode);
     this.hit.onclick = () => this.at && this.jump(this.at.at[0]);
     this.label();
+    bars.observe($('.bars'));
     this.start(key);
   }
 

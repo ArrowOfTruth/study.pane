@@ -1,10 +1,10 @@
 <!DOCTYPE html>
 <html lang="en">
-<head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src file:; style-src file: 'unsafe-inline'; media-src file:; frame-src file:; object-src file:"><title>Vid</title><link rel="stylesheet" href="../../shared/page/style.css"></head>
+<head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src file:; style-src file: 'unsafe-inline'; media-src file:; frame-src file:; object-src file:"><title>Vid</title><link rel="stylesheet" href="style.css"></head>
 <body>
 <div class="view" id="view">
   <header class="bars" id="bars">
-    <div class="top"><div class="name"><p class="small soft" id="unit"></p><h1></h1></div><span id="links"></span><label class="mark"><input type="checkbox" id="done"><span class="not">Mark completed</span><span class="yes">Completed</span></label></div>
+    <div class="top"><button class="btn icon" id="leave" aria-label="Back" title="Back" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path class="wire" d="M14.5 5.5L8 12l6.5 6.5"/></svg></button><div class="name"><p class="small soft" id="unit"></p><h1></h1></div><span id="links"></span><label class="mark"><input type="checkbox" id="done"><span class="not">Mark completed</span><span class="yes">Completed</span></label></div>
     <div class="top controls">
       <button class="btn main icon" id="play"><svg viewBox="0 0 16 16" aria-hidden="true"><path class="if-paused" d="M4 2.5v11l9-5.5z"/><path class="if-playing" d="M3.5 2.5h3v11h-3zM9.5 2.5h3v11h-3z"/></svg></button>
       <button class="btn num" id="back" aria-label="10 seconds back">−10</button>
@@ -22,13 +22,13 @@
     </div>
   </header>
   <div id="far" aria-hidden="true"><i></i></div>
-  <div class="beside1"><div class="stage"><video disablepictureinpicture preload="auto"></video><p id="said"><span></span></p><section id="sheet" class="off" aria-label="Answers"></section></div>
+  <div class="beside1"><div class="stage"><video disablepictureinpicture preload="auto"></video><p id="said"><span></span></p><p id="say" role="status" hidden></p><section id="sheet" class="off" aria-label="Answers"></section></div>
   <aside id="words" aria-label="Transcript" hidden>
     <div class="top"><h2>Transcript</h2><span class="many small soft" aria-live="polite"></span><button class="btn icon" id="shut" aria-label="Close the transcript"><svg viewBox="0 0 16 16" aria-hidden="true"><path class="wire" d="M4 4l8 8M12 4l-8 8" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></button></div>
     <input type="search" placeholder="Search what is said" aria-label="Search what is said" spellcheck="false">
     <div class="list1" tabindex="-1"></div>
   </aside></div>
 </div>
-<script src="../../shared/page/keys.js"></script><script src="../../shared/page/yours.js"></script><script src="../../shared/page/rules.js"></script><script src="sheet.js"></script><script src="captions.js"></script><script src="vid.js"></script>
+<script src="keys.js"></script><script src="yours.js"></script><script src="rules.js"></script><script src="sheet.js"></script><script src="captions.js"></script><script src="vid.js"></script>
 </body>
 </html>

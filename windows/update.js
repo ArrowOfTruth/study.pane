@@ -2,7 +2,7 @@
 // Settings can look right away. One is installed once you say so, with the pane closed. Beside an installed pane's windows/ is a version.json. Without it nothing is looked for: that's a folder someone works on.
 'use strict';
 const fs = require('fs'), path = require('path'), crypto = require('crypto'), { spawn } = require('child_process');
-const LATEST = process.env.STUDY_PANE_LATEST || 'https://github.com/ArrowOfTruth/study.pane/releases/latest/download'; // version.json says what's there: its version, size, and SHA-256. The variable is for tests
+const REPO = 'https://github.com/ArrowOfTruth/study.pane', LATEST = process.env.STUDY_PANE_LATEST || `${REPO}/releases/latest/download`; // version.json says what's there: its version, size, and SHA-256. The variable is for tests
 const SETUP = 'study.pane.setup.exe', MOST = 400e6;
 
 const read = f => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return null; } };
@@ -74,4 +74,4 @@ class Update {
   install() { spawn(this.setup, ['--updated', '/S', '--force-run'], { detached: true, stdio: 'ignore' }).unref(); }
 }
 
-module.exports = { Update, later };
+module.exports = { REPO, Update, later };

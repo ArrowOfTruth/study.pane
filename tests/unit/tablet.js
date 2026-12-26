@@ -152,7 +152,7 @@ test('answers on the tablet are kept at once and go up when you stop', async () 
 });
 
 test('each kind of what is yours is kept the same way on the tablet as on a computer', async t => {
-  const change = { progress: { id: R, patch: { at: 9 }, now: 5 }, cards: [key(1), 3, 1000, 5], notes: { key: 'lec/2027-01-19', note: { html: 'a', at: 5, saw: {} }, last: 0 } };
+  const change = { progress: { id: R, patch: { at: 9 }, now: 5 }, cards: [key(1), 3, 1000, 5], notes: { key: 'lec/2027-01-19', note: { html: 'a', at: 5, saw: {} }, last: 0 }, colors: { list: 'items', is: [2, 1, 3, 4, 5, 6], at: 5 } };
   for (const [name, kind] of Object.entries(YOURS)) {
     const tab = tablet(snapshot({})), d = folder(t), pc = new Progress(d, 'tab');
     await tab.item();

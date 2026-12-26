@@ -7,6 +7,7 @@
 //   items  { "<item id>": { done, at, length, watched: [[from, to], ...], set: { done, at, ... } } }   times in a vid in seconds;
 //          "set" is when each one last changed, in ms, so the newest wins (shared/page/rules.js puts them together)
 //   devices/<device>/<course>.cards.json and <course>.notes.json are the other kinds of what's yours (shared/page/yours.js), each in a file of its own.
+//   devices/<device>/all.colors.json has the calendar's colors, for all the courses together.
 //   log    [ { id, start, seconds } ]    each sitting with a vid, and how much of it was played
 // A section's or book wksht's id names its book (read:ch.18:hale:18-4). Before 2026.12.22 it didn't (read:ch.18:18-4): that
 // entry still counts until the item next changes.
@@ -17,6 +18,7 @@ const rules = require('../shared/page/rules.js');
 const YOURS = require('../shared/page/yours.js');
 require('../shared/page/cards.js');
 require('../shared/page/notes.js');
+require('../shared/page/colors.js');
 
 /** A computer's name as a folder name: MY-PC -> my.pc */
 const folderName = s => s.toLowerCase().replace(/[^a-z0-9]+/g, '.').replace(/^\.|\.$/g, '') || 'computer';
@@ -107,7 +109,7 @@ class Progress {
     this.roots = old ? [dir, old] : [dir];
     this.devices = path.join(dir, 'devices');
     this.device = folderName(device);
-    this.kept = Object.fromEntries(Object.entries(YOURS).map(([k, kind]) => [k, new Kept(this, kind)])); // kept.progress, kept.cards, kept.notes
+    this.kept = Object.fromEntries(Object.entries(YOURS).map(([k, kind]) => [k, new Kept(this, kind)])); // kept.progress, kept.cards, kept.notes, kept.colors
     if (!readOnly) fs.mkdirSync(path.join(this.devices, this.device), { recursive: true });
   }
 
@@ -159,9 +161,9 @@ class Progress {
 
   /** OneDrive's conflict copies (kite.101-MY-PC.json), which the pane doesn't read. */
   conflicts(courses) {
-    const ends = Object.values(YOURS).map(k => k.ext), ok = new Set(courses.flatMap(c => ends.map(e => `${c}${e}.json`)));
+    const ends = Object.values(YOURS).filter(k => !k.whole).map(k => k.ext), whole = Object.values(YOURS).filter(k => k.whole).map(k => k.whole + k.ext), ok = new Set([...whole, ...courses.flatMap(c => ends.map(e => `${c}${e}`))].map(f => `${f}.json`));
     return this.folders().filter(([, dir]) => fs.existsSync(dir)).flatMap(([name, dir]) => fs.readdirSync(dir).filter(f => f.endsWith('.json') && !ok.has(f)
-      && courses.some(c => f.startsWith(`${c}-`) || f.startsWith(`${c} `) || ends.some(e => e && f.startsWith(`${c}${e}`)))).map(f => name + f));
+      && (whole.some(w => f.startsWith(w)) || courses.some(c => f.startsWith(`${c}-`) || f.startsWith(`${c} `) || ends.some(e => e && f.startsWith(`${c}${e}`))))).map(f => name + f));
   }
 }
 

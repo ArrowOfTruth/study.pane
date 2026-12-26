@@ -7,7 +7,7 @@ const PAGE = [...read('shared/page/main.html').matchAll(/<script src="([^"]+)"/g
 function screenless(pane) {
   const nothing = new Proxy(function () {}, { get: (_, k) => k === Symbol.toPrimitive ? () => '' : k === Symbol.iterator ? function* () {} : k === 'then' ? undefined : nothing, set: () => true, apply: () => nothing, construct: () => nothing });
   const box = vm.createContext({ console, document: nothing, matchMedia: () => nothing, addEventListener() {}, localStorage: { getItem: () => null, setItem() {} }, CSSStyleSheet: class { replaceSync() {} }, setTimeout() {}, clearTimeout() {}, setInterval() {}, visualViewport: nothing, Node: class {}, pane: pane || nothing });
-  vm.runInContext(PAGE.filter(f => f !== 'main.js').map(f => text[f]).join('\n').replace(/^'use strict';/gm, '') + '\nthis.its = { parts, tools, calendar, study, concept, notes, rules, dates, cards, YOURS, defaults };', box);
+  vm.runInContext(PAGE.filter(f => f !== 'main.js').map(f => text[f]).join('\n').replace(/^'use strict';/gm, '') + '\nthis.its = { parts, tools, calendar, study, concept, notes, rules, dates, colors, cards, YOURS, defaults };', box);
   return box.its;
 }
 
@@ -24,14 +24,14 @@ test('every part of the panel has the whole shape, a key, and a line in main.htm
 });
 
 test('what one script asks of another is there', () => {
-  const its = screenless(), app = ['kept.js', 'tablet.js', 'typed.js'].map(f => [`android/page/${f}`, read(`android/page/${f}`)]);
+  const its = screenless(), app = ['kept.js', 'tablet.js', 'typed.js', 'in.settings.js', 'in.vid.js'].map(f => [`android/page/${f}`, read(`android/page/${f}`)]);
   let n = 0;
-  for (const [f, s] of [...Object.entries(text), ...app]) for (const [, who, what] of s.matchAll(/(?<![.\w$'"-])(parts|tools|calendar|study|concept|notes|rules|dates|cards)\.(\w+)\(/g)) { n++; assert.equal(typeof its[who][what], 'function', `${f} asks ${who} for ${what}`); }
+  for (const [f, s] of [...Object.entries(text), ...app]) for (const [, who, what] of s.matchAll(/(?<![.\w$'"-])(parts|tools|calendar|study|concept|notes|rules|dates|colors|cards)\.(\w+)\(/g)) { n++; assert.equal(typeof its[who][what], 'function', `${f} asks ${who} for ${what}`); }
   assert.ok(n > 60);
 });
 
 test("nothing on the main screen hides one of the names its scripts share", () => {
-  for (const [f, s] of Object.entries(text)) assert.deepEqual([...s.matchAll(/^[ \t]+(?:for \()?(?:const|let) ((?:parts|panel|tools|calendar|study|concept|notes|rules|dates|cards|pane|YOURS))\b(?= =| of)/gm)].map(m => m[1]), [], f);
+  for (const [f, s] of Object.entries(text)) assert.deepEqual([...s.matchAll(/^[ \t]+(?:for \()?(?:const|let) ((?:parts|panel|tools|calendar|study|concept|notes|rules|dates|colors|cards|pane|YOURS))\b(?= =| of)/gm)].map(m => m[1]), [], f);
 });
 
 test('everything the main screen asks for is there in both apps', () => {
@@ -44,16 +44,29 @@ test('everything the main screen asks for is there in both apps', () => {
   }
 });
 
+test("the vid's page is one page: everything it asks for is there in both apps, or it asks first whether it is", () => {
+  const its = ['vid', 'sheet', 'captions'].map(f => read(`shared/page/${f}.js`)).join('\n').replace(/class Sheet \{[\s\S]*/, ''), app = read('android/page/in.vid.js'), can = f => new RegExp(`^\\s+(?:async )?${f}(?:: |\\()`, 'm');
+  const asked = new Set([...its.matchAll(/\bpane\.(\w+)\(/g)].map(m => m[1])), first = new Set([...its.matchAll(/(?:!|if \(|= !*)pane\.(\w+)\b(?!\()/g)].map(m => m[1]));
+  const WINDOWS = ['time', 'sheet', 'unblur', 'flip', 'openAnswers', 'hasWindow', 'link', 'open', 'settings']; // only with its answers in their own window, or with keys: the app gives no wksht, links, or keys
+  assert.ok(asked.size > 10);
+  for (const a of asked) {
+    if (!first.has(a)) assert.match(read('windows/page/preload.js'), can(a), `preload.js has no ${a}`);
+    if (!WINDOWS.includes(a)) assert.ok(can(a).test(app) || new RegExp(`on\\w+: nothing.*\\b${a}: nothing|\\b${a}: nothing`).test(app), `in.vid.js has no ${a}`);
+  }
+});
+
 test("no two scripts of a page give a name to different things: the page wouldn't start", () => {
   const its = f => [...read(f).matchAll(/<script src="([^"]+)"/g)].map(m => m[1]), PAGES = ['shared/page', 'windows/page', 'android/page'], own = f => read(PAGES.map(d => `${d}/${path.basename(f)}`).find(n => fs.existsSync(path.join(PANE, n))));
   const pages = PAGES.slice(0, 2).flatMap(d => fs.readdirSync(path.join(PANE, d)).filter(f => f.endsWith('.html')).map(f => [f, its(`${d}/${f}`)]));
-  pages.push(['typed.html', its('android/page/typed.html')], ['app.html', its('shared/page/main.html').flatMap(f => f === 'main.js' ? ['kept.js', 'tablet.js', f] : [f])]);
+  pages.push(...['typed.html', 'colors.html'].map(f => [f, its(`android/page/${f}`)]), ['app.html', ['no.keys.js', ...its('shared/page/main.html').flatMap(f => f === 'main.js' ? ['kept.js', 'tablet.js', f] : [f])]],
+    ['the vid in the app', ['no.keys.js', ...its('shared/page/vid.html').flatMap(f => f === 'sheet.js' ? ['in.vid.js', f] : [f])]]);
+  for (const f of fs.readdirSync(path.join(PANE, 'android/page')).filter(f => f.endsWith('.html'))) assert.equal(its(`android/page/${f}`)[0], 'no.keys.js', `${f} would hear keys`);
   for (const [name, list] of pages) if (list.length) assert.doesNotThrow(() => new vm.Script(list.map(own).join('\n').replace(/^'use strict';/gm, '')), name);
 });
 
-test('everything the tablet page asks the device for is in MainActivity.java', () => {
-  const java = read('android/java/study/pane/app/MainActivity.java');
-  for (const [from, to] of [['tablet', java], ['kept', java], ['kept', read('android/java/study/pane/app/Typed.java')]]) for (const [, a] of read(`android/page/${from}.js`).matchAll(/\bdevice\.(\w+)\(/g)) assert.match(to, new RegExp(`@JavascriptInterface public \\w+ ${a}\\(`), a);
+test("everything the app's pages ask the device for is there", () => {
+  const [java, yours, its, vid] = ['MainActivity', 'Yours', 'Colors', 'VidActivity'].map(f => read(`android/java/study/pane/app/${f}.java`));
+  for (const [from, to] of [['tablet', java], ['kept', java], ['kept', yours], ['in.settings', yours + its], ['in.vid', vid]]) for (const [, a] of read(`android/page/${from}.js`).matchAll(/\bdevice\.(\w+)\(/g)) assert.match(to, new RegExp(`@JavascriptInterface public \\w+ ${a}\\(`), a);
 });
 
 test('Electron is the version the pane was tested with', t => {

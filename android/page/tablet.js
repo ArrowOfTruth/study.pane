@@ -66,7 +66,11 @@
     const out = {};
     for (const c of last.courses) for (const u of c.groups.flatMap(g => g.units)) for (const i of u.items) {
       const key = x => `${c.code}|${x.id}`;
-      if (i.type === 'vid' && i.file) { const w = u.items.find(x => x.type === 'vidwksht' && x.of === i.id); out[key(i)] = { file: i.file, title: i.title, done: !!i.done, at: rules.resumeAt(i), watched: i.watched || [], captions: i.captions || '', turns: w?.turns || [], wksht: w?.file || '' }; }
+      if (i.type === 'vid' && i.file) {
+        const w = u.items.find(x => x.type === 'vidwksht' && x.of === i.id), b = u.items.find(x => x.type === 'reading' && x.file), map = u.links.find(l => l.kind === 'concept.map' && !l.gone);
+        out[key(i)] = { file: i.file, title: i.title, unit: `${u.label} ${u.title}`, by: i.by || '', done: !!i.done, at: rules.resumeAt(i), watched: i.watched || [], captions: i.captions || '', turns: w?.turns || [], wksht: w?.file || '', map: map?.file || '',
+          ...(b && { book: { file: b.file, key: key(b), title: `${b.section} ${b.title}`, page: rules.pageOf(b) || b.first || 0, done: !!b.done } }) };
+      }
       if (i.type !== 'wksht' || !i.file) continue;
       const all = u.items.filter(x => x.type === 'reading' && x.book === i.book && x.file), its = all.filter(x => x.file === all[0].file);
       if (!its.length) continue;
@@ -161,15 +165,10 @@
   const items = () => last.courses.flatMap(c => c.groups.flatMap(g => g.units.flatMap(u => u.items.map(i => [`${c.code}|${i.id}`, i]))));
   const unitOf = key => last.courses.find(c => c.code === key.split('|')[0]).groups.flatMap(g => g.units).find(u => u.items.some(x => `${key.split('|')[0]}|${x.id}` === key));
   const fileOf = (course, at, kind) => { const u = last.courses.find(c => c.code === course).groups.flatMap(g => g.units).find(x => x.path === at); return [u, u.links.find(l => l.kind === kind && !l.gone)?.file]; };
-  // A keyboard on the tablet: the computer's first keys for the same things
-  addEventListener('keydown', e => {
-    const a = !/^(INPUT|SELECT)$/.test(e.target.tagName) && !e.target.isContentEditable && actionOf(defaults(), keyName(e));
-    if (a === 'settings') device.settings(); else if (a) act(a); // panel.js knows which of them do something here
-  });
   window.pane = {
     can: { vids: true, pen: true, window: false }, // vids from this device, or OneDrive, and a pen to write an answer with
     status: () => status(),
-    keys: async () => defaults(),
+    keys: async () => noKeys(),
     view: async () => { stamp = device.stamp(); const d = read(); takeMarks(); takeSpots(); top(); return d || { courses: [], problems: [] }; },
     mark: (key, done) => {
       const i = items().find(([k]) => k === key)?.[1];
@@ -202,7 +201,7 @@
     yours: async (kind, was) => { // one kind of what's yours, from every device
       if (!last) return null;
       const more = WITH[kind]?.(), now = JSON.stringify([device.stampOf(YOURS[kind].ext), more?.stamp]);
-      return now === was ? null : { stamp: now, files: Object.fromEntries(last.courses.map(c => [c.code, keptHere.files(kind, c.code)])), problems: [], ...more?.read() };
+      return now === was ? null : { stamp: now, files: Object.fromEntries((YOURS[kind].whole ? [YOURS[kind].whole] : last.courses.map(c => c.code)).map(c => [c, keptHere.files(kind, c)])), problems: [], ...more?.read() };
     },
     keep: async (...a) => keptHere.say(...a), // kept here at once. It goes to OneDrive when you stop
     stopped: async kind => keptHere.stopped(kind),
@@ -246,6 +245,6 @@
   window.refresh = now => { if (now || device.stamp() !== stamp) changed(); };
   /** Back: out of what's open over the calendar, then the calendar, and on a phone from a chapter to the list. */
   window.goBack = () => { if (last && backOut()) return true; if (!last || innerWidth > 640 || document.body.classList.contains('atlist')) return false; document.body.classList.add('atlist'); return true; };
-  window.synced = () => { top(); if (last) tools.draw(); }; // how it's going, while it syncs
+  window.synced = () => { top(); if (!last) return; tools.draw(); colors.load().then(is => is && redraw()); }; // how it's going, while it syncs
   setInterval(() => { if (!document.hidden) device.look(); }, 60000); // anything new in OneDrive? Sync says so when there is
 })();

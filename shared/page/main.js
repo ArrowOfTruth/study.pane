@@ -40,13 +40,13 @@ function show(course, s, unit) {
   const last = at.last || {}, k = `${course}|${s}`;
   if (unit) last[k] = unit;
   at = { ...at, course, side: s, unit: unit || last[k], last };
-  tab = 'reading';
+  tab = '';
   past = false;
   keep();
   draw();
   document.querySelector('main').scrollTop = 0;
 }
-let tab = 'reading', past = false; // on a phone: which part of the chapter shows. And whether the sections you've read do
+let tab = '', past = false; // on a phone: which part of the chapter shows, or '' for its first. And whether the sections you've read do
 
 /** An exam or practical folds, and stays the way you left it on this device. */
 const isOpen = (c, g) => (at.open || {})[`${c.code}|${g.id}`] ?? true;
@@ -54,7 +54,7 @@ function fold(c, g) { (at.open ||= {})[`${c.code}|${g.id}`] = !isOpen(c, g); kee
 
 /** One of a chapter's parts, as all of them are: its name, what's left of it at the right, and one pane with everything in it (body: one list). It folds from its name, and stays the way you left it on
  *  this device, for that chapter. On a phone, the ones that are tabs don't fold. `more`: what else its heading has. */
-const TABS = ['reading', 'deck', 'vids'];
+const TABS = ['vids', 'reading', 'deck'];
 const isShut = (u, id) => !!(at.shut || {})[`${u.path}|${id}`];
 function folds(u, id, name, says, shut = isShut(u, id)) {
   const k = `${u.path}|${id}`;
@@ -126,7 +126,7 @@ const label = (() => {
 function draw() {
   label();
   const focus = document.activeElement && document.activeElement.dataset.k;
-  problems.replaceChildren(...[...data.problems, ...parts.all.flatMap(p => p.problems?.() || [])].map(p => el('p', p)));
+  problems.replaceChildren(...[...data.problems, ...colors.problems(), ...parts.all.flatMap(p => p.problems?.() || [])].map(p => el('p', p)));
   const c = data.courses.find(x => x.code === at.course) || data.courses[0];
   if (!c) { tools.draw(); body.replaceChildren(el('p', 'No course folders were found next to the pane.')); return; }
   const sides = sidesOf(c), was = at.side || (/\/lab\//.test(at.unit) ? 'lab' : ''), s = sides.includes(was) ? was : sides.includes('lec') ? 'lec' : sides[0] || '';
@@ -243,7 +243,7 @@ function unit(c, g, u, wide) {
   const files = [...links(c, u.path, u.links, 'l', ['wksht.answers', 'concept.map', 'study.guide']), ...links(c, g.id, g.links, g.id)];
   const more = files.length ? el('div.links', ...files) : null;
 
-  if (tab === 'deck' && !its1.cards) tab = 'reading';
+  if (!tab || tab === 'deck' && !its1.cards || tab === 'vids' && !vids) tab = vids ? 'vids' : 'reading';
   document.querySelector('main').dataset.tab = tab;
   const pick = (id, text, n) => el('button.btn', { 'aria-pressed': tab === id, 'data-k': `tab${id}`, onclick: () => { tab = id; draw(); } }, text, n ? el('span.num', ` ${n}`) : null);
   const go = unfinished(), ends = calendar.until(c, g);
@@ -252,8 +252,8 @@ function unit(c, g, u, wide) {
       ...['concept.map', 'study.guide'].map(parts.of).map(p => its(p.id) < 0 ? null : el('button.btn.icon', { 'data-k': `top${p.id}`, 'aria-label': p.name, onclick: () => tools.open(p.id) }, icon(p.icon)))),
     el('div.head', el('div', el('div.where', el('p.soft', [`${c.name} ${SIDES[g.side] || ''}`.trim(), u.label, !ends && g.label].filter(Boolean).join(', '))), el('h1', u.title), u.notTested && el('p.soft', `Not on the tests: ${u.notTested}`)), all ? arc(n, all) : null),
     going(ends ? el('button.btn.until', { 'data-k': 'until', title: `The calendar${hintOf(hot, 'cal')}`, onclick: () => act('cal') }, icon(calendar.icon), el('span', ends.split(', ')[0], ends.includes(', ') ? el('span.aday', ends.slice(ends.indexOf(', '))) : null)) : null),
-    el('div.phone.tabs', pick('reading', 'Reading', main.filter(i => !i.done).length), its1.cards ? pick('deck', 'Flashcards', study.ready(c, u)) : null, v.length ? pick('vids', 'Vids', v.filter(i => !i.done).length) : null, files.length || where ? pick('files', 'Files') : null),
-    wide || !(vids || where) ? el('div.cols', more, reading, its1.cards, vids, its1.notes) : el('div.cols.two', el('div', more, reading, its1.cards), el('div', vids, where, its1.notes)),
+    el('div.phone.tabs', v.length ? pick('vids', 'Vids', v.filter(i => !i.done).length) : null, pick('reading', 'Reading', main.filter(i => !i.done).length), its1.cards ? pick('deck', 'Flashcards', study.ready(c, u)) : null, files.length || where ? pick('files', 'Files') : null),
+    wide || !where ? el('div.cols', more, vids, reading, its1.cards, its1.notes) : el('div.cols.two', el('div', more, vids, reading, its1.cards), el('div', where, its1.notes)), // always in this order (the user's, 2026.12.26)
     u.notMade.length ? el('p.missing', `Not made yet: ${u.notMade.join(', ').toLowerCase()}`) : null,
     go ? el('div.phone.float', el('div.what', el('b', go.i.title), el('span.small.num', [go.x !== u && go.x.label, go.i.minutes && `${hours(minutesLeft(go.i))} left`].filter(Boolean).join(', '))),
       el('button.btn.film', { 'data-k': 'goin', 'aria-label': `Resume at ${clock(go.i.at)}`, onclick: () => open(go.c, go.i) }, icon(PLAY), clock(go.i.at))) : null];
@@ -287,7 +287,7 @@ async function load(again) {
     try {
       if (!back) throw e;
       ({ at, looks } = from);
-      [tab, big, lately] = ['reading', false, {}];
+      [tab, big, lately] = ['', false, {}];
       document.body.classList.remove('big');
       await readAll(again);
     } catch (x) { problems.replaceChildren(el('p', `This can't be shown: ${x.message}.`), el('button.btn.main', { 'data-k': 'over', onclick: () => location.reload() }, 'Try again')); }
@@ -298,13 +298,16 @@ async function readAll(again, back) {
   if (back) { ({ at, looks } = back); lately = Object(back.lately); }
   hot = await pane.keys();
   data = await pane.view(again);
+  await colors.load();
   data.asked = ++asked;
-  if (pressed) late = true; else draw();
-  for (const p of parts.all) if (await p.load?.()) { if (pressed) late = true; else draw(); } // your notes and the flashcards, when they or your answers changed
+  redraw();
+  for (const p of parts.all) if (await p.load?.()) redraw(); // your notes and the flashcards, when they or your answers changed
   if (back) comeBack(back);
 }
 let asked = 0;
 
+/** Draw it again, or as soon as the button that's down is up. */
+function redraw() { if (pressed) late = true; else draw(); }
 // Drawing again puts new buttons in place of the old ones, so a click that has only begun would be lost. That's every click that
 // also brings the window back to the front. So the list waits until the button or key is up.
 let pressed = false, late = false, up = 0;

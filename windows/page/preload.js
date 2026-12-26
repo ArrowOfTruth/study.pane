@@ -29,11 +29,13 @@ contextBridge.exposeInMainWorld('pane', {
   watched: (key, report) => ipcRenderer.invoke('watched', key, report),
   fullscreen: () => ipcRenderer.invoke('fullscreen'),
   onFull: f => ipcRenderer.on('full', (e, on) => f(on)),
+  onMouse: f => ipcRenderer.on('mouse', () => f()),
   spread: (page, load, two) => ipcRenderer.invoke('pdf.spread', page, load, two),
   page: (page, load) => ipcRenderer.invoke('pdf.page', page, load),
   marks: (load, page, marks, colors) => ipcRenderer.invoke('pdf.marks', load, page, marks, colors), // what stands out on a page of the PDF, or nothing
   onGo: f => ipcRenderer.on('go', (e, to) => f(to)), // the book that's open is asked for at another place: { key, page, marks, turned }
   full: () => ipcRenderer.invoke('pdf.full'),
+  quit: () => ipcRenderer.invoke('quit'), // every window
   answers: key => ipcRenderer.invoke('answers', key),
   openAnswers: (key, quietly) => ipcRenderer.invoke('answers.open', key, quietly),
   jump: (key, t) => ipcRenderer.invoke('jump', key, t),
@@ -52,6 +54,7 @@ contextBridge.exposeInMainWorld('pane', {
   was: async () => { version = await ipcRenderer.invoke('version'); const h = JSON.parse(localStorage.getItem('here') || 'null'); return h && h.version !== version ? h.text : ''; }, // and where you were, if the pane was updated since
   whole: () => {}, // the Android app puts its device's own bars away here. A window has none, and keeps its title bar until you press F
   settings: () => ipcRenderer.invoke('settings'),
+  github: () => ipcRenderer.invoke('github'), // the pane's own page there, in your browser
   update: go => ipcRenderer.invoke('update', go), // { version, newer, said }, or null where it isn't installed. go: look for a newer one, or install the one that's here
   asOf: () => ipcRenderer.invoke('asOf'), // when the course folders were last read
   onTime: f => ipcRenderer.on('time', (e, t) => f(t)),

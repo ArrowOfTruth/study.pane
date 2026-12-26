@@ -3,7 +3,7 @@
 const assert = require('node:assert'), fs = require('fs'), os = require('os'), path = require('path'), vm = require('vm');
 const { HOME, PANE } = require('../../windows/where.js');
 const read = f => fs.readFileSync(path.join(PANE, f), 'utf8');
-const rules = require('../../shared/page/rules.js'), dates = require('../../shared/page/dates.js'), cards = require('../../shared/page/cards.js'), notes = require('../../shared/page/notes.js'), YOURS = require('../../shared/page/yours.js'), { Progress } = require('../../windows/progress.js');
+const rules = require('../../shared/page/rules.js'), dates = require('../../shared/page/dates.js'), cards = require('../../shared/page/cards.js'), notes = require('../../shared/page/notes.js'), colors = require('../../shared/page/colors.js'), YOURS = require('../../shared/page/yours.js'), { Progress } = require('../../windows/progress.js');
 const C = 'kite.101', V = 'vid:madeup01801', R = 'read:ch.18:hale:18-1', WAS = 'read:ch.18:18-1';
 
 const folder = t => { const d = fs.mkdtempSync(path.join(os.tmpdir(), 'pane.')); t.after(() => fs.rmSync(d, { recursive: true, force: true })); return d; };
@@ -23,7 +23,7 @@ function tablet(first) {
     marks: () => JSON.stringify(dev.marked), marked: (k, was) => { if (dev.marked[k] === was) delete dev.marked[k]; }, wksht: (...a) => said.push(a.join(' ')) } };
   const box = vm.createContext({ CSSStyleSheet: class { replaceSync() {} }, localStorage: { getItem: () => null }, matchMedia() {}, visualViewport: null, device: dev.device, setInterval() {}, addEventListener() {}, document: { adoptedStyleSheets: [], getElementById: () => bar, createElement: node, addEventListener() {}, querySelector: () => ({ classList: { toggle() {} } }), documentElement: { style: { setProperty() {} } } }, console });
   box.window = box;
-  vm.runInContext(['shared/page/yours.js', 'shared/page/rules.js', 'shared/page/dates.js', 'shared/page/cards.js', 'shared/page/notes.js', 'android/page/kept.js', 'android/page/tablet.js'].map(read).join('\n'), box);
+  vm.runInContext(['shared/page/yours.js', 'shared/page/rules.js', 'shared/page/dates.js', 'shared/page/colors.js', 'shared/page/cards.js', 'shared/page/notes.js', 'android/page/kept.js', 'android/page/tablet.js'].map(read).join('\n'), box);
   dev.pane = box.window.pane;
   dev.item = async () => (await dev.pane.view()).courses[0].groups[0].units[0].items[0];
   return dev;
@@ -38,4 +38,4 @@ const unitOf = (exam, done = [1, 1]) => ({ code: C, name: 'KITE 101', dates: { d
 const every = (n, exam, lines = [], at = NOON, done) => cards.all(deck(n), [unitOf(exam, done)], { [C]: cards.replay(lines) }, at);
 const key = k => `ch.18:C-${k}`;
 
-module.exports = { assert, fs, os, path, vm, HOME, PANE, read, rules, dates, cards, notes, YOURS, Progress, C, V, R, WAS, folder, put, mark, done, snapshot, tablet, DAY, NOON, deck, unitOf, every, key };
+module.exports = { assert, fs, os, path, vm, HOME, PANE, read, rules, dates, cards, notes, colors, YOURS, Progress, C, V, R, WAS, folder, put, mark, done, snapshot, tablet, DAY, NOON, deck, unitOf, every, key };

@@ -35,4 +35,9 @@ module.exports=async t=>{ const {say,wait,calm,until,byKind,js,shot}=t;
  await K(a2,'f',900); say(a2.isFullScreen()&&!v.isFullScreen(),'F in the answers window is for that window'); await K(a2,'F11',900); say(!a2.isFullScreen(),'F11 leaves it'); await K(v,'F11',900); say(v.isFullScreen(),'F11 in the vid'); await K(v,'f',900); say(!v.isFullScreen(),'F leaves it'); 
  // a global hotkey, as Windows would call it (hotkeys.js presses the real one)
  const {globalShortcut}=require('electron'), real=globalShortcut.register, took={}; globalShortcut.register=function(k,f){took[k]=f;return real.call(this,k,f)}; await js(m,"pane.keys().then(k=>pane.setKeys({...k,'global.clear':['Ctrl+Alt+F19']}))"); const c0=await label(a2); /* not the blur itself: it's off while the real mouse is over the window */ say(typeof took['Ctrl+Alt+F19']==='function','Unblur can be a global hotkey'); took['Ctrl+Alt+F19']?.(); say(!!await until(async()=>await label(a2)!==c0,3000),'and it works on the vid used last');
- await js(m,"localStorage.removeItem('answers')"); t.app.exit(0); };
+ await js(m,"localStorage.removeItem('answers')");
+ // X twice closes everything, but not once, not slowly, and not while you type
+ const app=t.app, size=()=>js(v,"document.getElementById('captions').value"), had=await size(); let gone=false; app.once('will-quit',()=>{gone=true;say(true,'X twice, in the vid, closes the whole pane')});
+ await js(v,"said.open(true);document.querySelector('#words input').focus()"); await calm(); if(v.typing){v.webContents.sendInputEvent({type:'keyDown',keyCode:'x'});v.webContents.sendInputEvent({type:'keyDown',keyCode:'x'});await t.wait(700)} say(!gone,'typing it does nothing'); await js(v,"document.activeElement.blur();said.open(false)"); await calm();
+ await K(v,'x'); await t.wait(700); await K(v,'x'); await t.wait(700); say(!gone&&await size()===had,'slowly, it only switches the captions off and on',[had,await size()]);
+ for(let n=0;n<2;n++)for(const type of ['keyDown','keyUp'])v.webContents.sendInputEvent({type,keyCode:'x'}); await t.wait(4000); say(false,'should have quit'); app.exit(1); };

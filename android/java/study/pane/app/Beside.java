@@ -26,7 +26,7 @@ abstract class Beside extends FrameLayout {
     interface Room { void room(int left, int top, int right, boolean settled); void close(); }
 
     final Activity a;
-    final Room home; // null: by itself on the whole screen
+    final Room home;
     final Handler main = new Handler(Looper.getMainLooper());
     private final String what;
     private final int rows; // how many bars it has
@@ -45,14 +45,12 @@ abstract class Beside extends FrameLayout {
         this.rows = rows;
         d = a.getResources().getDisplayMetrics().density;
         SharedPreferences p = saved();
-        this.mode = home == null ? FLOAT : p.getInt("mode", mode);
+        this.mode = p.getInt("mode", mode);
         left = p.getFloat("left", 0.58f); top = p.getFloat("top", 0.03f); width = p.getFloat("width", 0.4f); this.side = p.getFloat("side", side);
-        if (home != null) { // by itself, it's on the light that's behind every screen (Look.whole)
-            setBackground(Look.glow(a));
-            float round = a.getResources().getDimension(R.dimen.round);
-            setOutlineProvider(new android.view.ViewOutlineProvider() { @Override public void getOutline(View v, android.graphics.Outline o) { o.setRoundRect(0, 0, v.getWidth(), v.getHeight(), round); } });
-            setClipToOutline(true);
-        }
+        setBackground(Look.glow(a));
+        float round = a.getResources().getDimension(R.dimen.round);
+        setOutlineProvider(new android.view.ViewOutlineProvider() { @Override public void getOutline(View v, android.graphics.Outline o) { o.setRoundRect(0, 0, v.getWidth(), v.getHeight(), round); } });
+        setClipToOutline(true);
         setClickable(true); // nothing here is for the page under it
         setContentDescription(what.substring(0, 1).toUpperCase(java.util.Locale.ROOT) + what.substring(1) + " window");
     }
@@ -61,7 +59,8 @@ abstract class Beside extends FrameLayout {
     abstract float shape();
     /** Whether its pages and the wksht's can go together. */
     abstract boolean turns();
-    abstract boolean key(KeyEvent e);
+    /** A headset's button, for what plays. */
+    boolean headset(KeyEvent e) { return false; }
     abstract void close();
     void pause() { }
 
@@ -121,7 +120,7 @@ abstract class Beside extends FrameLayout {
     void lay(int w, int h, int bar) { aw = w; ah = h - bar; up = bar; lay(true); }
 
     void lay(boolean settled) {
-        if (home == null || aw <= 0 || ah <= 0) return;
+        if (aw <= 0 || ah <= 0) return;
         LayoutParams p = new LayoutParams(-1, -1), e = new LayoutParams(-1, -1);
         int mode = place();
         boolean small = Look.small(getResources().getConfiguration());

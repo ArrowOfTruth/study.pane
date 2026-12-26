@@ -2,7 +2,6 @@ package study.pane.app;
 
 import android.net.Uri;
 import android.os.Bundle;
-import android.view.KeyEvent;
 import android.view.View;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
@@ -66,7 +65,6 @@ public final class ReadActivity extends AppCompatActivity {
         all.addView(line, new LinearLayout.LayoutParams(-1, -2));
         all.addView(box, new LinearLayout.LayoutParams(-1, 0, 1));
         setContentView(all);
-        Look.keys(name);
         marked();
         page.first = getIntent().getIntExtra("page", 0);
         page.name = f.getName();
@@ -117,22 +115,6 @@ public final class ReadActivity extends AppCompatActivity {
     }
     private void marked() { if (mark != null) { mark.setText(small ? "\u2713" : done ? "\u2713 Completed" : "Completed"); mark.setContentDescription(done ? "Completed" : "Mark completed"); Look.press(mark, done, R.color.done); } }
 
-    @Override public boolean dispatchKeyEvent(KeyEvent e) {
-        int k = e.getKeyCode();
-        Runnable r = null;
-        if (e.isCtrlPressed() && k == KeyEvent.KEYCODE_F) r = () -> page.setTextSearchActive(true);
-        else if (k == KeyEvent.KEYCODE_ESCAPE) r = this::onBackPressed;
-        else if (page.isTextSearchActive()) return super.dispatchKeyEvent(e); // the keys are for what you type
-        else if (k == KeyEvent.KEYCODE_D && key != null) r = this::mark;
-        else if (k == KeyEvent.KEYCODE_H && light != null) r = this::light;
-        else if (k == KeyEvent.KEYCODE_P && wksht != null) r = this::wksht; // the same key closes the book there
-        else if (k == KeyEvent.KEYCODE_PAGE_DOWN || k == KeyEvent.KEYCODE_DPAD_RIGHT) r = () -> page.by(1);
-        else if (k == KeyEvent.KEYCODE_PAGE_UP || k == KeyEvent.KEYCODE_DPAD_LEFT) r = () -> page.by(-1);
-        if (r == null) return super.dispatchKeyEvent(e);
-        if (e.getAction() == KeyEvent.ACTION_DOWN) r.run();
-        return true;
-    }
-
     @Override public void onBackPressed() { if (page != null && page.isTextSearchActive()) page.setTextSearchActive(false); else finish(); }
     @Override public void finish() { super.finish(); overridePendingTransition(0, 0); }
     @Override protected void onPause() { if (page != null) { page.keep(); spot(); } super.onPause(); }
@@ -141,7 +123,6 @@ public final class ReadActivity extends AppCompatActivity {
         private PdfView pdf;
         Grip grip;
         private int first, pages, now, aim;
-        private long aimed; // when a page was asked for last: it takes a moment to be there, and the next key press counts from it
         private String name; // to remember the page by, if it should
         Runnable turned; // told when another page shows
         int now() { return now; }
@@ -171,7 +152,12 @@ public final class ReadActivity extends AppCompatActivity {
             return !spots.isEmpty();
         }
         /** Hide them, or show them again: then it goes back to them too. */
-        void light(boolean on) { lit = on; there = false; light(); if (on && now != spotOn) { aim = spotOn; jump(spotOn); } }
+        void light(boolean on) { lit = on; there = false; light(); if (on && !seen()) { aim = spotOn; jump(spotOn); } }
+        /** Whether the first of them is on the screen. */
+        private boolean seen() {
+            android.graphics.RectF r = shown == null ? null : shown.get(spotOn);
+            return r != null && r.top + spots.get(0).top * r.height() >= 0 && r.top + spots.get(0).bottom * r.height() <= pdf.getHeight();
+        }
         /** Give them to the library, in the page's own measure, once the page shows: only then its size is known. */
         private void light() {
             android.graphics.RectF r = shown == null || spotOn < 0 || there || searching ? null : shown.get(spotOn);
@@ -253,13 +239,6 @@ public final class ReadActivity extends AppCompatActivity {
         }
         private android.content.SharedPreferences place() { return requireContext().getSharedPreferences("read.pages", android.content.Context.MODE_PRIVATE); }
         void keep() { if (pages > 0 && name != null) place().edit().putInt(name, now).apply(); }
-        void by(int n) {
-            if (pages == 0) return;
-            long t = android.os.SystemClock.uptimeMillis();
-            aim = Math.max(0, Math.min(pages - 1, (t - aimed < 1_000 ? aim : now) + n));
-            aimed = t;
-            jump(aim);
-        }
         @Override public void onLoadDocumentSuccess(PdfDocument d) {
             super.onLoadDocumentSuccess(d);
             pages = d.getPageCount();

@@ -5,7 +5,6 @@ import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
-import android.content.SharedPreferences;
 import android.graphics.Color;
 import android.graphics.SurfaceTexture;
 import android.graphics.drawable.Drawable;
@@ -14,11 +13,8 @@ import android.media.AudioFocusRequest;
 import android.media.AudioManager;
 import android.media.MediaPlayer;
 import android.media.PlaybackParams;
-import android.os.Handler;
-import android.os.Looper;
 import android.view.Gravity;
 import android.view.KeyEvent;
-import android.view.MotionEvent;
 import android.view.Surface;
 import android.view.TextureView;
 import android.view.View;
@@ -34,18 +30,14 @@ import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
-/** A vid in a window over the wksht, or beside it (Beside), or by itself on the whole screen. It plays the copy on this device, or straight from OneDrive when there is none. How far you got goes to the pane's progress (Store.spot). */
+/** A vid in a window over the wksht, or beside it (Beside). By itself, on the whole screen, it's the pane's own page (VidActivity). It plays the copy on this device, or straight from OneDrive when there is none. How far you got goes to the pane's progress (Store.spot). */
 final class Vid extends Beside implements TextureView.SurfaceTextureListener {
     private static final float[] SPEEDS = { 0.75f, 1, 1.25f, 1.5f, 1.75f, 2 };
 
     private final String key;
     private final TextureView picture;
-    private final TextView say, time, speed, mark;
+    private final TextView say, time, speed;
     private final Said said;
-    private Said.Words words; // the transcript, once you've asked for it
-    private TextView script;
-    private LinearLayout middle;
-    private boolean done;
     private final ImageView play;
     private final SeekBar bar;
     private final Track track;
@@ -70,23 +62,12 @@ final class Vid extends Beside implements TextureView.SurfaceTextureListener {
         try { seen(new JSONObject(Store.spot(a, key)).optJSONArray("pieces")); } catch (JSONException e) { /* none waiting */ }
         try { double at = new JSONObject(Store.spot(a, key)).getDouble("at"); from = at > 5 ? (int) (1000 * at) : 0; } catch (JSONException e) { /* the list has the newest */ }
 
-        done = v.optBoolean("done");
         LinearLayout all = new LinearLayout(a), head = row(), foot = row();
         all.setOrientation(LinearLayout.VERTICAL);
         TextView title = Look.title(a, v.optString("title", "Vid"));
         head.addView(title, new LinearLayout.LayoutParams(0, -1, 1));
-        if (home != null) places(head, title);
-        mark = home != null ? null : Look.word(a, "", x -> mark()); // beside a wksht, the bar over it has these two
-        if (home == null) { // as over a wksht: the way back, what it is, and the buttons in a bar of glass
-            head.addView(Look.back(a, "Done", x -> a.finish()), 0, new LinearLayout.LayoutParams(px(ROW), px(ROW)));
-            LinearLayout bar = Look.bar(a);
-            if (Opener.wkshtOf(a, key) != null) bar.addView(Look.word(a, "Wksht", x -> Opener.beside(a, key, 0)));
-            said = new Said(a, v.optString("captions"));
-            if (said.any()) bar.addView(script = Look.word(a, "Transcript", x -> words()));
-            bar.addView(mark);
-            head.addView(bar, new LinearLayout.LayoutParams(-2, px(ROW)));
-            marked();
-        } else said = new Said(a, v.optString("captions"));
+        places(head, title);
+        said = new Said(a, v.optString("captions"));
         FrameLayout stage = new FrameLayout(a);
         stage.setBackgroundColor(Color.BLACK);
         picture = new TextureView(a);
@@ -124,64 +105,22 @@ final class Vid extends Beside implements TextureView.SurfaceTextureListener {
         foot.addView(speed);
         if (said.any()) foot.addView(word("CC", "Captions", x -> captions()));
         Look.floats(foot);
-        int gap = home == null ? Look.gap(a) : 0;
-        middle = new LinearLayout(a); // the vid, and its transcript beside it, or under it where there's more room there
-        middle.addView(stage, new LinearLayout.LayoutParams(0, -1, 1));
-        for (View x : new View[] { head, middle, foot }) {
-            LinearLayout.LayoutParams p = x == middle ? new LinearLayout.LayoutParams(-1, 0, 1) : new LinearLayout.LayoutParams(-1, px(ROW));
-            if (x != middle) p.setMargins(gap, gap, gap, gap);
-            all.addView(x, p);
-        }
+        for (View x : new View[] { head, stage, foot }) all.addView(x, x == stage ? new LinearLayout.LayoutParams(-1, 0, 1) : new LinearLayout.LayoutParams(-1, px(ROW)));
         addView(all, new LayoutParams(-1, -1));
-        if (home != null) grips();
+        grips();
         showSpeed();
-        if (home == null) Look.keys(title);
-        middle.addOnLayoutChangeListener((x, l, t, r, b, l2, t2, r2, b2) -> { if (r - l != r2 - l2 || b - t != b2 - t2) post(this::share); });
-        if (home == null && said.any() && saved().getBoolean("words", false)) words();
         setKeepScreenOn(true);
-        a.getSystemService(android.net.ConnectivityManager.class).registerDefaultNetworkCallback(costs);
+        costs = Playing.costs(a, this::costs);
         a.registerReceiver(unplugged, new IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY));
         open();
         main.post(tick);
     }
-
-
-    /** Mark it completed, or not. The main screen writes it down. */
-    void mark() {
-        done = !done;
-        Store.mark(a, key, done);
-        MainActivity.poke();
-        Opener.say(a, "The vid is " + (done ? "marked completed." : "not marked completed now."));
-        marked();
-    }
-    private void marked() { mark.setText(done ? "\u2713 Completed" : "Completed"); Look.press(mark, done, R.color.done); }
 
     // ---- what is said (Said)
 
     /** How large the captions are, or off. */
     private void captions() {
         Opener.still(new android.app.AlertDialog.Builder(a).setTitle("Captions").setSingleChoiceItems(Said.NAMES, said.size(), (d, i) -> { said.size(i); d.dismiss(); }).setNegativeButton("Close", null).create());
-    }
-    /** The transcript, or put it away. Only where the vid has the whole screen: beside a wksht there's no room to read it. */
-    private void words() {
-        boolean on = words == null || words.getVisibility() != VISIBLE;
-        if (words == null) middle.addView(words = said.words(this::to, this::words), new LinearLayout.LayoutParams(0, -1, 0));
-        if (!on) words.quiet();
-        words.setVisibility(on ? VISIBLE : GONE);
-        saved().edit().putBoolean("words", on).apply();
-        Look.press(script, on, R.color.accent);
-        share();
-        if (on) words.post(() -> words.follow(true));
-    }
-    private void share() {
-        if (words == null) return;
-        boolean under = middle.getHeight() > middle.getWidth();
-        View stage = middle.getChildAt(0);
-        middle.setOrientation(under ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
-        boolean on = words.getVisibility() == VISIBLE;
-        int high = on && under ? Math.min(middle.getHeight() * 45 / 100, Math.round(middle.getWidth() / shape())) : 0; // the picture's own height, and the rest is for the words
-        stage.setLayoutParams(under ? on ? new LinearLayout.LayoutParams(-1, high) : new LinearLayout.LayoutParams(-1, 0, 1) : new LinearLayout.LayoutParams(0, -1, 1));
-        words.setLayoutParams(under ? new LinearLayout.LayoutParams(-1, 0, 1) : new LinearLayout.LayoutParams(Math.min(px(400), Math.max(px(260), middle.getWidth() * 3 / 10)), -1));
     }
 
     // ---- its parts
@@ -210,29 +149,13 @@ final class Vid extends Beside implements TextureView.SurfaceTextureListener {
     // ---- playing
 
     private void open() {
-        JSONObject v = Store.vid(a, key);
-        String path = v == null ? "" : v.optString("file");
-        File here = Store.file(a, path);
+        File here = Playing.here(a, key);
         streams = here == null;
         if (here != null) { load(here.getPath()); return; }
-        if (path.isEmpty()) { trouble("There's no saved copy of this vid."); return; }
-        if (!Drive.signedIn(a)) { trouble("This vid isn't on this device. Sign in to OneDrive in Settings to play it from there, or to download it."); return; }
-        android.net.ConnectivityManager net = a.getSystemService(android.net.ConnectivityManager.class);
-        if (net.getActiveNetwork() == null) { trouble("This vid isn't on this device, and there's no connection. Settings can download the vids while you have one."); return; }
-        if (net.isActiveNetworkMetered()) { trouble("This vid isn't on this device, and this connection may charge for data. It plays on Wi-Fi."); return; }
         say.setText("Opening it from OneDrive.");
-        new Thread(() -> {
-            String at = null, wrong = "";
-            try {
-                JSONObject i = Sync.seen(a, path);
-                if (i == null) wrong = "This vid isn't in your OneDrive.";
-                else at = Drive.address(a, i.optString("id"));
-            } catch (IOException e) { wrong = Sync.plain(e); }
-            String to = at, w = wrong;
-            main.post(() -> { if (closed) return; if (to == null) trouble(w); else if (net.isActiveNetworkMetered()) open(); else load(to); }); // it can have changed meanwhile, and open says so
-        }).start();
+        say.setVisibility(VISIBLE);
+        Playing.far(a, key, (at, wrong) -> { if (!closed) { if (at == null) trouble(wrong); else load(at); } });
     }
-
     private void trouble(String s) { say.setText(s); say.setVisibility(VISIBLE); showPlay(); }
 
     private void load(String at) {
@@ -282,20 +205,16 @@ final class Vid extends Beside implements TextureView.SurfaceTextureListener {
             else if (n == AudioManager.AUDIOFOCUS_GAIN && held) start();
         }).build();
     private final BroadcastReceiver unplugged = new BroadcastReceiver() { @Override public void onReceive(Context c, Intent i) { pause(); } }; // the headphones
-    /** The Wi-Fi went in the middle of a vid that comes from OneDrive: the player would go on over the phone's data by itself. */
-    private final android.net.ConnectivityManager.NetworkCallback costs = new android.net.ConnectivityManager.NetworkCallback() {
-        @Override public void onCapabilitiesChanged(android.net.Network n, android.net.NetworkCapabilities can) {
-            if (!Drive.free(can)) main.post(() -> {
-                if (closed || !streams || player == null) return;
-                from = now();
-                pause();
-                player.release();
-                player = null;
-                ready = false;
-                trouble("This connection may charge for data, so the vid stopped. It goes on from here on Wi-Fi.");
-            });
-        }
-    };
+    private final android.net.ConnectivityManager.NetworkCallback costs;
+    private void costs() {
+        if (closed || !streams || player == null) return;
+        from = now();
+        pause();
+        player.release();
+        player = null;
+        ready = false;
+        trouble(Playing.COSTS);
+    }
 
     private int now() { try { return player == null || !ready ? from : player.getCurrentPosition(); } catch (IllegalStateException e) { return from; } }
     boolean playing() { return player != null && ready && player.isPlaying(); }
@@ -365,7 +284,7 @@ final class Vid extends Beside implements TextureView.SurfaceTextureListener {
 
     // ---- how far you got
 
-    /** The same rule as on the computer (windows/page/vid.js): only what was really played counts, not what was skipped. */
+    /** The same rule as on the computer (shared/page/vid.js): only what was really played counts, not what was skipped. */
     private void note() {
         double t = now() / 1000.0;
         if (last >= 0 && t > last && t - last < 2 * rate() + 1) {
@@ -407,17 +326,12 @@ final class Vid extends Beside implements TextureView.SurfaceTextureListener {
     private void report() {
         told = System.currentTimeMillis();
         if (!ready && fresh.length() == 0 || fresh.length() == 0 && last < 0 && !ended && !moved) return;
-        try {
-            JSONArray pieces = new JSONArray();
-            try { pieces = new JSONObject(Store.spot(a, key)).getJSONArray("pieces"); } catch (JSONException e) { /* none waiting */ }
-            for (int i = 0; i < fresh.length(); i++) pieces.put(fresh.get(i));
-            int all = player.getDuration();
-            if (all <= 0) return;
-            fresh = new JSONArray();
-            moved = false;
-            Store.spot(a, key, new JSONObject().put("at", ended ? 0 : Math.round(now() / 100.0) / 10.0).put("length", Math.round(all / 100.0) / 10.0).put("pieces", pieces).put("when", told).toString());
-        } catch (JSONException | IllegalStateException e) { /* the next one */ }
-        MainActivity.poke();
+        int all = player.getDuration();
+        if (all <= 0) return;
+        JSONArray pieces = fresh;
+        fresh = new JSONArray();
+        moved = false;
+        Playing.told(a, key, ended ? 0 : now() / 1000.0, all / 1000.0, pieces);
     }
 
     /** The page of the wksht that goes with where the vid is, from 1, or 0 if it has none. */
@@ -439,29 +353,12 @@ final class Vid extends Beside implements TextureView.SurfaceTextureListener {
         }
     };
 
-    /** The keys of the pane on the computer, but for L, which is the lasso here: ahead is Shift+L too, and by itself where there's no lasso. */
-    @Override boolean key(KeyEvent e) {
-        Runnable r;
-        if (words != null && words.getVisibility() == VISIBLE && words.typing()) return e.getKeyCode() == KeyEvent.KEYCODE_ESCAPE && (e.getAction() != KeyEvent.ACTION_DOWN || words.back());
-        switch (e.getKeyCode()) {
-            case KeyEvent.KEYCODE_X: if (!said.any() || e.isShiftPressed() && home != null) return false; r = e.isShiftPressed() ? this::words : said::flip; break;
-            case KeyEvent.KEYCODE_MINUS: if (!said.any()) return false; r = () -> said.size(said.size() - 1); break;
-            case KeyEvent.KEYCODE_EQUALS: case KeyEvent.KEYCODE_PLUS: if (!said.any()) return false; r = () -> said.size(said.size() + 1); break;
-            case KeyEvent.KEYCODE_SPACE: case KeyEvent.KEYCODE_K: case KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE: r = this::toggle; break;
-            case KeyEvent.KEYCODE_MEDIA_PLAY: r = this::start; break;
-            case KeyEvent.KEYCODE_MEDIA_PAUSE: r = this::pause; break;
-            case KeyEvent.KEYCODE_J: r = () -> skip(-10); break;
-            case KeyEvent.KEYCODE_P: if (home != null) return false; r = () -> Opener.beside(a, key, 0); break; // the same key closes it there
-            case KeyEvent.KEYCODE_D: if (home != null) return false; r = this::mark; break; // the wksht's own
-            case KeyEvent.KEYCODE_L: if (home != null && !e.isShiftPressed()) return false; r = () -> skip(10); break;
-            case KeyEvent.KEYCODE_DPAD_LEFT: if (home != null) return false; r = () -> skip(-10); break;
-            case KeyEvent.KEYCODE_DPAD_RIGHT: if (home != null) return false; r = () -> skip(10); break;
-            case KeyEvent.KEYCODE_COMMA: if (!e.isShiftPressed()) return false; r = () -> faster(-1); break;
-            case KeyEvent.KEYCODE_PERIOD: if (!e.isShiftPressed()) return false; r = () -> faster(1); break;
-            default: return false;
-        }
-        if (e.getAction() == KeyEvent.ACTION_DOWN && (e.getRepeatCount() == 0 || e.getKeyCode() == KeyEvent.KEYCODE_J || e.getKeyCode() == KeyEvent.KEYCODE_L)) r.run();
-        return true;
+    /** A headset's button. */
+    @Override boolean headset(KeyEvent e) {
+        int k = e.getKeyCode();
+        Runnable r = k == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE || k == KeyEvent.KEYCODE_HEADSETHOOK ? this::toggle : k == KeyEvent.KEYCODE_MEDIA_PLAY ? this::start : k == KeyEvent.KEYCODE_MEDIA_PAUSE ? this::pause : null;
+        if (r != null && e.getAction() == KeyEvent.ACTION_DOWN && e.getRepeatCount() == 0) r.run();
+        return r != null;
     }
 
     @Override void close() {

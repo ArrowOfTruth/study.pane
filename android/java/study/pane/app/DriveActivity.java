@@ -25,6 +25,7 @@ public final class DriveActivity extends Activity {
     private String note = ""; // what to say instead of how syncing is going
     private String old = ""; // why looking for an update didn't work
     private boolean busy, looking;
+    private Colors colors;
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
@@ -36,6 +37,12 @@ public final class DriveActivity extends Activity {
         title.setTypeface(android.graphics.Typeface.create("sans-serif-light", android.graphics.Typeface.NORMAL));
         title.setAccessibilityHeading(true);
         top.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
+        TextView github = Look.button(this, "GitHub", false, v -> Opener.web(this, Update.REPO)); // the pane's own page there, as on the computer
+        github.setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.github, 0, 0, 0);
+        github.setCompoundDrawablePadding(Look.px(this, 8));
+        LinearLayout.LayoutParams beside = new LinearLayout.LayoutParams(-2, -2);
+        beside.rightMargin = Look.px(this, 8);
+        top.addView(github, beside);
         top.addView(Look.button(this, "Done", false, v -> leave()));
         all.addView(top);
 
@@ -64,6 +71,8 @@ public final class DriveActivity extends Activity {
         keep.addView(list(books, vids), under(8));
         keep.addView(room = Look.soft(this, ""), under(6));
         all.addView(keep);
+
+        all.addView(colors = new Colors(this), under(10));
 
         part(all, "The vid or book on your computer");
         follow = Look.check(this, v -> { Follow.want(this, follow.isChecked()); show(); });
@@ -94,6 +103,7 @@ public final class DriveActivity extends Activity {
     @Override protected void onNewIntent(Intent i) { super.onNewIntent(i); setIntent(i); back(i); }
     @Override protected void onResume() { super.onResume(); Sync.watch = () -> runOnUiThread(this::show); Sync.look(this); show(); }
     @Override protected void onPause() { Sync.watch = null; super.onPause(); }
+    @Override protected void onDestroy() { colors.close(); super.onDestroy(); }
 
     // ---- signing in and out
 
@@ -240,6 +250,7 @@ public final class DriveActivity extends Activity {
         label(books, Sync.BOOKS);
         label(vids, Sync.VIDS);
         version();
+        colors.again();
         room.setText("Free on this device: " + Sync.mb(Sync.free(this)));
         asks.removeAllViews();
         org.json.JSONObject q = Sync.asks(this);
@@ -272,11 +283,4 @@ public final class DriveActivity extends Activity {
         return l;
     }
     private LinearLayout.LayoutParams under(int gap) { LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, -2); p.topMargin = Look.px(this, gap); return p; }
-    @Override public boolean dispatchKeyEvent(android.view.KeyEvent e) {
-        int k = e.getKeyCode();
-        Runnable f = k == android.view.KeyEvent.KEYCODE_ESCAPE ? this::leave : k == android.view.KeyEvent.KEYCODE_U ? this::update : null;
-        if (f == null) return super.dispatchKeyEvent(e);
-        if (e.getAction() == android.view.KeyEvent.ACTION_DOWN && e.getRepeatCount() == 0) f.run();
-        return true;
-    }
 }

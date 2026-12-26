@@ -12,12 +12,14 @@ const [clear, full] = ['Unblur', 'Full screen'].map(text => {
   return b;
 });
 fullButton(full);
+const act = a => { if (a === 'bar') pullBar(); }; // main.js calls this for keys
 clear.onclick = () => pane.unblur(key);
 sheet.oncleared = on => { clear.textContent = on ? 'Blur' : 'Unblur'; clear.setAttribute('aria-pressed', on); };
 pane.onClear(on => sheet.clear(on));
 const hint = async () => {
   const k = await pane.keys(), of = a => hintOf(k, a);
   full.title = `Full screen, on or off${of('full')}`;
+  pullHint(k);
   clear.title = `Read the answers without the mouse over them, or blur them again${of('over')}`;
   sheet.seg.title = `Switch between the answers and the slides${of('slides')}`;
 };

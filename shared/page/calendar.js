@@ -43,7 +43,7 @@ const calendar = (() => {
   const quizzes = xs => { const n = xs.flatMap(x => x.quiz ? [`${/\d+/.exec(x.quiz)[0]}`] : []); return n.length ? `Quiz ${n.sort((a, b) => a - b).join(', ')}` : ''; };
 
   /** What's on a day: a bar in two colors with a black line between them, the course by its number, then what it is. On a phone the number has no room, and its color stays. */
-  const bar = (kind, c, ...says) => el(`span.entry.${kind}`, { 'data-course': dates.colors(data.courses)[c.code] }, el('b.co', short(c)), ' ', el('span.words1', ...says));
+  const bar = (kind, c, ...says) => el(`span.entry.${kind}`, { 'data-course': colors.of(data.courses)[c.code] }, el('b.co', short(c)), ' ', el('span.words1', ...says));
   /** "Practical 1", which is "Prac 1" where a day is narrow. */
   const test = t => t.replace(/ (?=\d)/, '\u00a0').split('tical').flatMap((x, n) => n ? [el('i', 'tical'), x] : [x]);
   const sort = i => i.done ? 'done' : i.type === 'vid' ? 'vid' : 'read';
@@ -78,7 +78,7 @@ const calendar = (() => {
     if (data.courses.length < 2) return null;
     const on = c => only.includes(c.code), none = !data.courses.some(on), turns = f => () => { f(); again(); };
     return el('div.filter', { role: 'group', 'aria-label': 'Courses that show' }, el('button.btn', { 'data-k': 'byall', 'aria-pressed': none, title: `Every course${hintOf(hot, 'calcourse')}`, onclick: turns(() => keep([])) }, 'All'),
-      ...data.courses.map(c => el('button.btn', { 'data-k': `by${c.code}`, 'data-course': dates.colors(data.courses)[c.code], 'aria-pressed': on(c), onclick: turns(() => keep(on(c) ? only.filter(x => x !== c.code) : [...only, c.code])) }, el('i'), c.name)));
+      ...data.courses.map(c => el('button.btn', { 'data-k': `by${c.code}`, 'data-course': colors.of(data.courses)[c.code], 'aria-pressed': on(c), onclick: turns(() => keep(on(c) ? only.filter(x => x !== c.code) : [...only, c.code])) }, el('i'), c.name)));
   }
   /** Its key: the first course by itself, then the next, then all of them again. */
   function nextCourse() { const at = data.courses.findIndex(c => only.includes(c.code)), c = data.courses[at + 1]; keep(c ? [c.code] : []); again(); }
@@ -108,7 +108,7 @@ const calendar = (() => {
   /** A class under the calendar, a card of its own: a band across its top like its bar in the month, what it covers, its buttons, each section at its page, and the professor's slides. */
   function covers(x, d) {
     const { c } = x, units = x.units.map(p => find(c, p)).filter(Boolean), k = `${c.code}${x.side}`, book = u => `${x.side === 'lab' ? 'Lab manual' : 'Txtbk'}, ${u.label}`;
-    const card = (kind, says, ...its) => el('section.class2', el(`div.entry.band.${kind}`, { 'data-course': dates.colors(data.courses)[c.code] }, el('b.co', c.name), ' ', el('span.words1', el('b', says), ' ', el('span.num', [x.time, room(x)].filter(Boolean).join(', ')))), x.quiz ? el('p.quiz2', x.quiz) : null, ...its);
+    const card = (kind, says, ...its) => el('section.class2', el(`div.entry.band.${kind}`, { 'data-course': colors.of(data.courses)[c.code] }, el('b.co', c.name), ' ', el('span.words1', el('b', says), ' ', el('span.num', [x.time, room(x)].filter(Boolean).join(', ')))), x.quiz ? el('p.quiz2', x.quiz) : null, ...its);
     if (x.test) {
       const g = c.groups.find(y => y.id === x.id), cards = study.exam(c, g);
       return card('test', x.test, x.title !== x.test || cards ? el('div.in2', x.title !== x.test ? el('h3', x.title) : null, cards) : null, ...(g ? g.units.filter(u => !u.notTested) : []).map(u => el('button.row.line', { 'data-k': `t${c.code}${u.path}`, onclick: () => leave(c, x.side, u) }, el('strong.num', u.label), el('span.t', u.title), el('span.soft.num', counts(u).join(' of ')))));
@@ -194,7 +194,7 @@ const calendar = (() => {
       return row(el('strong', t.test), `e${t.c.code}${t.id}`, t.day, when(t.day), what || (g && g.units.some(u => !u.notTested && u.items.length) ? 'Nothing left' : ''));
     };
     return el('section.left2', el('div.left3.over5', el('h2', 'Still left'), ' ', el('span.small.soft', 'Date'), ' ', el('span.small.soft', 'Days')),
-      ...seen().map(c => [c, all.filter(t => t.c === c)]).filter(([, its]) => its.length).map(([c, its]) => el('div.group2', el('h3', { 'data-course': dates.colors(data.courses)[c.code] }, el('i'), c.name), ...its.map(exam))),
+      ...seen().map(c => [c, all.filter(t => t.c === c)]).filter(([, its]) => its.length).map(([c, its]) => el('div.group2', el('h3', { 'data-course': colors.of(data.courses)[c.code] }, el('i'), c.name), ...its.map(exam))),
       breaks.length ? el('div.group2.breaks', ...breaks.map(([d, to, off]) => row(el('span', off), `f${d}${off}`, d, when(d) + (to !== d ? `–${to.slice(0, 7) === d.slice(0, 7) ? +to.slice(8) : when(to)}` : '')))) : null);
   }
 
@@ -233,7 +233,7 @@ const calendar = (() => {
           return el(`button.num${d.slice(0, 7) !== shown.slice(0, 7) ? '.out' : ''}${d === on ? '.on' : ''}`, { 'data-k': `md${d}`, 'aria-pressed': d === to, 'aria-label': dates.long(d) + (t ? `, ${t.c.name} ${t.test}` : ''), onclick: () => { to = d; menus.fill(); }, ondblclick: () => { put(key, d); menus.close(); } }, `${+d.slice(8)}`, t ? el('small', t.test.startsWith('Exam') ? 'exam' : 'lab') : null);
         })),
         el('div.end2', on ? el('button.btn', { 'data-k': 'off', onclick: () => { put(key, null); menus.close(); } }, 'Take it off') : null, el('button.btn.main', { 'data-k': 'to', onclick: () => { put(key, to); menus.close(); } }, icon('M5 12h14M13 6l6 6-6 6'), dates.short(to))),
-        el('p.soft.small.keys', 'Or drag it, or press ← or → to move it a day.')];
+        el('p.soft.small.keys', `Or drag it${keyTip('') && ', or press ← or →'} to move it a day.`)];
     });
   }
 

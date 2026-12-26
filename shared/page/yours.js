@@ -1,4 +1,4 @@
-// What's yours, one line for each kind of it: your progress (rules.js), your answers to the flashcards (cards.js), and your notes (notes.js). Each of those puts its own kind in here.
+// What's yours, one line for each kind of it: your progress (rules.js), your answers to the flashcards (cards.js), your notes (notes.js), and the calendar's colors (colors.js). Each of those puts its own kind in here.
 // Everything that reads, saves, and syncs goes by this list: progress.js on a computer, and android/page/kept.js in the Android app. So a new kind is an entry here, in the file it belongs to, and nothing else.
 //   Each device writes only its own files, so two of them can never overwrite each other. A kind has:
 //   what               what to call it, in a message: "Some of your notes ..."
@@ -10,6 +10,7 @@
 //   add(waits, change) what waits to be written, with one more change. waits is undefined at first
 //   join(d, waits, me) put what waits in this device's file. me: the device. Doing it twice is the same as once
 //   safe               the file on this computer that has what waits, in case it stops. Without it, there's none: it's saved every few seconds
+//   whole              for a kind that isn't about one course: the name that stands in for one, in its file's name too
 //   mark(d)            what tells one state of this device's file from another
 'use strict';
 const YOURS = {};

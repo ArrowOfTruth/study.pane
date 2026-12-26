@@ -1,9 +1,7 @@
 package study.pane.app;
 
 import android.app.Activity;
-import android.view.KeyEvent;
 import android.view.View;
-import android.webkit.JavascriptInterface;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
@@ -39,7 +37,7 @@ final class Typed extends Beside {
         web.getSettings().setJavaScriptEnabled(true);
         web.getSettings().setBlockNetworkLoads(true);
         web.getSettings().setSupportZoom(false); // only a PDF's pages zoom
-        web.addJavascriptInterface(new Kept(), "device");
+        web.addJavascriptInterface(new Yours(a), "device");
         web.setWebViewClient(new WebViewClient() {
             @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) { return true; }
             @Override public boolean onRenderProcessGone(WebView v, android.webkit.RenderProcessGoneDetail d) { // Android ended what draws it: it starts over, with all you typed, which is kept as you type
@@ -54,23 +52,11 @@ final class Typed extends Beside {
 
     @Override float shape() { return 0.8f; }
     @Override boolean turns() { return false; }
-    /** While you type, every key is a letter, and Esc goes back to the pen's page. */
-    @Override boolean key(KeyEvent e) { return false; }
-    boolean typing() { return web.hasFocus(); }
 
     @Override void pause() { web.evaluateJavascript("window.leaving && leaving()", null); }
     @Override void close() {
         if (closed) return;
         closed = true;
         web.evaluateJavascript("window.leaving && leaving()", x -> web.destroy());
-    }
-
-    private final class Kept {
-        @JavascriptInterface public String files(String course, String ext) { return Store.files(a, course, ext); }
-        @JavascriptInterface public String name() { return Store.device(); }
-        @JavascriptInterface public String mine(String course) { try { return Store.mine(a, course); } catch (java.io.IOException e) { return null; } }
-        @JavascriptInterface public boolean keep(String course, String text) { try { Store.keep(a, course, text); return true; } catch (java.io.IOException e) { return false; } }
-        @JavascriptInterface public void send(String course) { Sync.changed(a, Store.MINE + Store.device() + "/" + course + ".json"); }
-        @JavascriptInterface public void say(String text) { Opener.say(a, text); }
     }
 }

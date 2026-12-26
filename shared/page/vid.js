@@ -1,7 +1,7 @@
 'use strict';
 const key = new URLSearchParams(location.search).get('key'), course = key.split('|')[0];
 const v = document.querySelector('video'), done = document.getElementById('done'), speed = document.getElementById('speed');
-const seen = document.getElementById('seen'), track = document.getElementById('track');
+const seen = document.getElementById('seen'), track = document.getElementById('track'), touch = !!pane.touch; // touch: no keys and no mouse, as in the Android app
 let watched = [], fresh = [], last = null, sentAt = null, info, said = null; // said: the captions and the transcript, if it has them
 
 function drawTrack() {
@@ -42,9 +42,10 @@ async function report() {
 setInterval(() => { if (!v.paused) report(); }, 1000);
 async function pauseAndReport() { if (!v.paused) { note(); v.pause(); last = null; } await report(); } // main.js calls this before closing
 
-function setSpeed(r) { v.playbackRate = Math.min(3, Math.max(0.5, Math.round(r * 4) / 4)); }
+function setSpeed(r) { v.playbackRate = v.defaultPlaybackRate = Math.min(3, Math.max(0.5, Math.round(r * 4) / 4)); } // the default is what it has after it's loaded again
 v.addEventListener('ratechange', () => { speed.textContent = `${v.playbackRate}×`; localStorage.setItem('speed', v.playbackRate); });
-speed.onclick = () => setSpeed(1);
+speed.onclick = () => setSpeed(!touch ? 1 : v.playbackRate >= 2 ? 0.75 : v.playbackRate + 0.25); // without keys for slower and faster, each tap is a step
+if (touch) speed.title = 'Speed: tap for the next one';
 
 // ------------------------------------------------------------ the controls at the top
 
@@ -77,20 +78,14 @@ v.addEventListener('volumechange', () => {
 volume.oninput = () => { v.muted = false; v.volume = +volume.value; };
 $('mute').onclick = () => { if (!v.volume) { v.volume = 0.5; v.muted = false; } else v.muted = !v.muted; };
 $('play').onclick = () => act('play'); // a click on the picture only brings the window to the front
-for (const a of ['back', 'ahead']) $(a).onclick = () => act(a);
-v.ondblclick = () => act('full');
-fullButton($('full'));
-
-// In full screen the controls show only while the mouse is where they are (style.css). A mouse that rests goes away too.
-let still = null;
-function awake() {
-  $('view').classList.remove('still');
-  clearTimeout(still);
-  still = setTimeout(() => $('view').classList.add('still'), 2500);
+if (touch) { // there, a tap on it plays or pauses. In full screen, one while the tab is away only brings the tab
+  let woke = false;
+  addEventListener('pointerdown', () => { woke = root.classList.contains('full') && root.classList.contains('still'); }, true);
+  v.onclick = () => { if (!woke) act('play'); };
 }
-addEventListener('mousemove', awake);
-pane.onFull(awake);
-new ResizeObserver(() => $('view').style.setProperty('--bars', `${$('bars').offsetHeight}px`)).observe($('bars')); // the answers' own bar goes under them
+for (const a of ['back', 'ahead']) $(a).onclick = () => act(a);
+if (!touch) v.ondblclick = () => act('full');
+fullButton($('full'));
 
 // ------------------------------------------------------------ the answers: over the vid, in this window, or in a window of their own, but never in both
 
@@ -103,6 +98,7 @@ function toggleSheet() {
   if (!sheet) { sheet = new Sheet($('sheet'), key, jump); sheet.now = v.currentTime; }
   $('sheet').classList.toggle('off', !sheetOn);
   $('view').classList.toggle('covered', sheetOn);
+  hang();
   $('over')?.setAttribute('aria-pressed', sheetOn);
   loadKeys();
   pane.sheet(sheetOn).catch(() => {}); // the keys go through main.js while the PDF can have the keyboard
@@ -130,10 +126,10 @@ function drawClear() {
 
 const jump = t => { v.currentTime = Math.min(v.duration || 0, Math.max(0, t)); }; // main.js calls this for a slide clicked in the answers window
 const skip = by => jump(v.currentTime + by);
-const acts = { play: () => v.paused ? v.play() : v.pause(), back: () => skip(-10), ahead: () => skip(10),
+const acts = { play: () => !v.getAttribute('src') || v.error ? load(true) : v.paused ? v.play() : v.pause(), back: () => skip(-10), ahead: () => skip(10),
   slower: () => setSpeed(v.playbackRate - 0.25), faster: () => setSpeed(v.playbackRate + 0.25),
   captions: () => said?.flip(), smaller: () => said?.step(-1), larger: () => said?.step(1), words: () => said?.open(),
-  full: () => pane.fullscreen(), over: answersKey, clear: unblur,
+  full: () => pane.fullscreen(), bar: () => pullBar(), over: answersKey, clear: unblur,
   slides: () => sheetOn ? sheet.flip() : pane.flip(key) };
 const act = a => acts[a] && acts[a](); // main.js calls this for keys pressed in the answers
 let keys = defaults();
@@ -146,6 +142,7 @@ async function loadKeys() {
   hint('captions', 'Captions: how large, or off', 'captions', 'smaller', 'larger');
   hint('transcript', 'Everything that is said, beside the vid', 'words');
   hint('full', 'Full screen, on or off', 'full');
+  pullHint(keys);
   hint('over', 'Show or hide the answers over the vid', 'over');
   hint('clear', 'Read the answers without the mouse over them, or blur them again', 'over', 'clear');
   if (sheet) sheet.seg.title = 'Switch between the answers and the slides' + (keys.slides.length ? ` (${shown(keys.slides[0])})` : '');
@@ -158,6 +155,9 @@ addEventListener('keydown', e => {
 }, true);
 $('transcript').onclick = () => act('words');
 $('settings').onclick = () => pane.settings();
+$('settings').hidden = touch;
+$('leave').hidden = !pane.leave; // a window has its own X
+$('leave').onclick = () => pane.leave();
 
 pane.onAnswersClosed(() => localStorage.setItem('answers', 'closed')); // so the next vid opens without them
 
@@ -175,6 +175,7 @@ pane.onChange(async () => { loadKeys(); const i = await pane.vid(key); if (i) do
   watched = info.watched;
   const links = document.getElementById('links');
   const add = (text, f) => { const b = document.createElement('button'); b.className = 'btn'; b.textContent = text; b.onclick = f; links.append(b, ' '); return b; };
+  for (const [text, f] of info.more || []) add(text, f);
   info.links.forEach((l, n) => { if (l === 'Concept map') add(l, () => pane.link(course, info.unitPath, n)); });
   if (info.bookKey) add('Book', () => pane.open(`${course}|${info.bookKey}`));
   if (info.wksht) {
@@ -190,14 +191,62 @@ pane.onChange(async () => { loadKeys(); const i = await pane.vid(key); if (i) do
     said = new Said(v, info.captions, jump);
     for (const id of ['captions', 'transcript']) $(id).hidden = false;
   }
-  v.src = info.src;
-  v.addEventListener('loadedmetadata', () => {
-    if (info.at > 5 && info.at < v.duration - 5) v.currentTime = info.at;
-    setSpeed(+localStorage.getItem('speed') || 1);
-    v.volume = +(localStorage.getItem('volume') ?? 1);
-    volume.value = v.volume;
-    drawTrack();
-    v.focus();
-  }, { once: true });
-  v.addEventListener('error', () => { seen.textContent = `This vid can't be played: ${v.error.message || 'the file may not be downloaded yet'}`; });
+  from = info.at;
+  load();
 })();
+
+// ------------------------------------------------------------ where it plays from: the saved copy, or, in the app, OneDrive
+
+let from = 0, goes = false, retried = false; // from: where to go on. goes: play as soon as it can. retried: OneDrive's address was asked for again already
+const say = text => { $('say').textContent = text; $('say').hidden = !text; };
+/** Load it, and go on from where it was. In OneDrive its address is only good for a while, so it's asked for each time (pane.source). */
+async function load(play = false) {
+  goes = play;
+  if (info.src) { say(''); v.src = info.src; return; }
+  if (!pane.source) return;
+  say('Opening it from OneDrive.');
+  const { at, wrong } = await pane.source();
+  say(wrong || 'Loading');
+  if (at) v.src = at;
+}
+/** Stop, and say why. Play goes on from there. The app calls it when the Wi-Fi went (VidActivity.java). */
+async function halt(why) {
+  if (!info || info.src || !v.getAttribute('src')) return;
+  from = v.currentTime;
+  await pauseAndReport();
+  v.removeAttribute('src');
+  v.load();
+  say(why);
+}
+/** Android shows no picture until the vid plays or goes somewhere, and a slow device not always then: it's sent to the same place again until there is one. */
+function picture() {
+  let there = false, tries = 0;
+  v.requestVideoFrameCallback(() => { there = true; });
+  const look = () => {
+    if (there || !v.paused || goes || ++tries > 10) return;
+    if (!v.seeking) v.currentTime += 0.01;
+    setTimeout(look, 500);
+  };
+  if (v.seeking) setTimeout(look, 500); else look();
+}
+v.addEventListener('loadedmetadata', () => {
+  if (from > 5 && from < v.duration - 5 || from && goes) v.currentTime = from;
+  if (touch) picture();
+  setSpeed(+localStorage.getItem('speed') || 1);
+  v.volume = +(localStorage.getItem('volume') ?? 1);
+  volume.value = v.volume;
+  say('');
+  drawTrack();
+  v.focus();
+  if (goes) v.play();
+});
+v.addEventListener('timeupdate', () => { if (v.currentTime) from = v.currentTime; if (!v.paused) retried = false; });
+v.addEventListener('emptied', () => { last = null; });
+v.addEventListener('waiting', () => { if (info && !info.src) say('Loading'); });
+for (const e of ['playing', 'seeked', 'canplay']) v.addEventListener(e, () => { if (!v.error) say(''); });
+v.addEventListener('error', () => {
+  const was = goes || $('view').classList.contains('playing');
+  drawPlaying();
+  if (!info.src && !retried) { retried = true; load(was); return; } // the address may be too old: get another, once
+  say(`This vid can't be played: ${v.error?.message || 'the file may not be downloaded yet'}`);
+});

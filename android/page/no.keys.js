@@ -1,0 +1,8 @@
+// There are no keys to press in the app: they're only on Windows (the user, 2026.12.26). This is first on every page of it, so what the shared pages do with a key never comes to it.
+// What Android and its keyboard do by themselves stays: typing, and Enter on a button.
+'use strict';
+const KEYLESS = true; // so no tip says one (keys.js)
+addEventListener('keydown', e => { if (e.ctrlKey && /^[biu]$/i.test(e.key)) e.preventDefault(); }, true); // the browser's own, in what you type
+for (const type of ['keydown', 'keyup']) addEventListener(type, e => { if (e.key !== 'Enter') e.stopImmediatePropagation(); }, true);
+/** Every action, with no key. */
+const noKeys = () => Object.fromEntries(ACTIONS.map(([a]) => [a, []]));

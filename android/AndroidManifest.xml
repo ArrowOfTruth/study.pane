@@ -27,7 +27,7 @@
         android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|density|fontScale|uiMode" />
     <activity android:name=".CompareActivity" android:exported="false" android:theme="@style/Wksht"
         android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|density|fontScale|uiMode" />
-    <activity android:name=".VidActivity" android:exported="false" android:theme="@style/Wksht"
+    <activity android:name=".VidActivity" android:exported="false" android:theme="@style/Wksht" android:windowSoftInputMode="adjustResize"
         android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|density|fontScale|uiMode" />
     <service android:name=".SyncJob" android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE" />
     <activity android:name=".WkshtActivity" android:exported="false" android:theme="@style/Wksht"

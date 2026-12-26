@@ -239,7 +239,7 @@ const study = (() => {
 
   function card() {
     const { scope, how, done, again } = run, { o, shown, g: said } = on() || {}, name = scope.kind === 'all' ? 'Every course' : scope.kind === 'group' ? `${scope.c.name} ${scope.g.label}` : scope.kind === 'topic' ? topicName(scope.topic) : `${scope.u.label}: ${scope.u.title}`;
-    const head = el('div.calhead.now2', el('button.btn.icon', { 'data-k': 'stop', 'aria-label': 'Stop, back to all flashcards', title: 'Stop (Esc)', onclick: end }, icon(STOP)),
+    const head = el('div.calhead.now2', el('button.btn.icon', { 'data-k': 'stop', 'aria-label': 'Stop, back to all flashcards', title: `Stop${keyTip('Esc')}`, onclick: end }, icon(STOP)),
       el('div.what', el('p.small', name), el('p.soft.small.num', o ? `${run.left} left${how === 'ready' ? '' : `, ${HOW[how].toLowerCase()}`}` : '')),
       answered().length ? el('button.btn.icon', { 'data-k': 'undo', 'aria-label': 'Take the last answer back', title: `Take the last answer back${hintOf(hot, 'card.undo')}`, onclick: () => undo() }, icon(UNDO)) : null,
       el('button.btn.icon', { 'data-k': 'before', 'aria-label': 'The flashcard before', title: `The one before${hintOf(hot, 'card.before')}`, onclick: () => step(-1), ...(!run.at && { disabled: '' }) }, icon(BACK)),

@@ -5,6 +5,7 @@ const CARD = 'card.';     // these work while a flashcard is asked, in study.js
 const GROUPS = [ // as Settings shows them: [its name, whether they can be global too, [action, what Settings calls it, its keys at first] ...]
   ['General', false,
     ['full', 'Full screen, in any window', ['F', 'F11']],
+    ['bar', 'The bar of a vid, a PDF, or the answers in full screen: show it, or put it away', ['Shift+F']],
     ['classes', 'All your classes', ['G']],
     ['menu', 'The menu, with the calendar, the flashcards, and everything else', ['T']],
     ['cal', 'Calendar', ['C']],
@@ -22,7 +23,8 @@ const GROUPS = [ // as Settings shows them: [its name, whether they can be globa
     ['syllabus', 'Syllabus', ['Y']],
     ['marks', 'Hide or show the highlight in the book', ['H']],
     ['sync', 'Sync', ['R']],
-    ['settings', 'Settings, from any window but a vid', ['P', ',']]],
+    ['settings', 'Settings, from any window but a vid', ['P', ',']],
+    ['quit', 'Close the whole pane, with every window', ['X X']]],
   ['Vids', true,
     ['play', 'Play or pause', ['Space', 'K']],
     ['back', '10 seconds back', ['J', 'ArrowLeft']],
@@ -61,6 +63,16 @@ function keyName(e) {
   const letter = key.length > 1 || key !== e.key.toLowerCase(); // with a sign, Shift is already part of it: "<" is Shift and a comma
   return `${ctrl ? 'Ctrl+' : ''}${alt ? 'Alt+' : ''}${shift && letter ? 'Shift+' : ''}${key}`;
 }
+/** For a key that's pressed twice, saved as "X X": gives that when a press is the second one of the same key within a bit more than half a second. */
+const pressedTwice = () => {
+  let last = null, at = 0;
+  return (name, now = Date.now()) => {
+    const two = !!name && name === last && now - at < 600;
+    last = two ? null : name;
+    at = now;
+    return two ? `${name} ${name}` : null;
+  };
+};
 const defaults = () => Object.fromEntries(ACTIONS.map(([a, , k]) => [a, [...k]]));
 const actionOf = (keys, name) => name && (ACTIONS.find(([a]) => !a.startsWith(GLOBAL) && !a.startsWith(CARD) && keys[a].includes(name)) || [null])[0];
 /** The same for a flashcard: 'show', '1' and so on. */
@@ -87,9 +99,11 @@ function clean(saved) {
   for (const mine of [true, false]) for (const [a] of ACTIONS) if (!!yours(a) === mine) out[a] = out[a].filter(k => !used.has(claim(a, k)) && used.add(claim(a, k)));
   return out;
 }
-const shown = k => k.replace('ArrowLeft', 'Left arrow').replace('ArrowRight', 'Right arrow').replace('ArrowUp', 'Up arrow').replace('ArrowDown', 'Down arrow');
+const shown = k => k.replace(/^(\S+) \1$/, '$1 twice').replace('ArrowLeft', 'Left arrow').replace('ArrowRight', 'Right arrow').replace('ArrowUp', 'Up arrow').replace('ArrowDown', 'Down arrow');
 /** An action's keys, to read: "Space or K". */
 const readKeys = its => its.map(shown).join(' or ');
 /** The same, after what a button does: " (Space or K)", or nothing. */
 const hintOf = (keys, a) => keys[a].length ? ` (${readKeys(keys[a])})` : '';
-if (typeof module !== 'undefined') module.exports = { ACTIONS, GLOBAL, GROUPS, keyName, defaults, actionOf, cardOf, claim, readKeys, accelerator, clean };
+/** For a key that's always the same. Nothing in the Android app, which has no keys (no.keys.js there). */
+const keyTip = key => typeof KEYLESS === 'undefined' ? ` (${key})` : '';
+if (typeof module !== 'undefined') module.exports = { ACTIONS, GLOBAL, GROUPS, keyName, defaults, actionOf, cardOf, claim, readKeys, accelerator, clean, pressedTwice };

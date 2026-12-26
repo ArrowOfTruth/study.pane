@@ -54,7 +54,7 @@ public final class WkshtActivity extends AppCompatActivity {
     private static final int BOTH = 1, THE_BOOK = 2, THE_WKSHT = 3;
     private long sentAt;
     private boolean aside; // the touch under way is in that window, not on the wksht
-    View keys; // has the focus, always: without one, Android takes the first arrow key after a touch to look for something to give it to
+    View quiet; // has the focus, unless you type: otherwise Android gives it to a button or a box
     private View[] tools;
     private View eye;
     private View more;
@@ -110,10 +110,10 @@ public final class WkshtActivity extends AppCompatActivity {
         state.setVisibility(View.GONE);
         FrameLayout all = new FrameLayout(this);
         all.addView(box, new FrameLayout.LayoutParams(-1, -1));
-        keys = new View(this);
-        keys.setFocusableInTouchMode(true);
-        keys.setDefaultFocusHighlightEnabled(false);
-        all.addView(keys, new FrameLayout.LayoutParams(1, 1));
+        quiet = new View(this);
+        quiet.setFocusableInTouchMode(true);
+        quiet.setDefaultFocusHighlightEnabled(false);
+        all.addView(quiet, new FrameLayout.LayoutParams(1, 1));
         FrameLayout.LayoutParams low = new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.START);
         low.setMargins(d, d, d, d);
         all.addView(state, low);
@@ -267,20 +267,34 @@ public final class WkshtActivity extends AppCompatActivity {
     }
 
     /** What isn't for writing, and what the bar had no room for. */
-    private void more() { bar.drop(this, this::dispatchKeyEvent); }
+    private void more() { bar.drop(this); }
 
     private void lasso() {
         if (lasso.on()) { lasso.on(false); pens.back(); } else { lasso.on(true); pens.none(); }
         look();
     }
 
+    /** Undo and Redo look on when there's something to undo or redo. Every tap counts either way, and each is done in its turn (Sheet.step). Neither looks off while that isn't settled: a save
+     *  makes the library forget, until it's put back (History), and a step that waits its turn will leave something for the other button. */
+    void able() {
+        main.removeCallbacks(able);
+        if (tools == null || isDestroyed()) return;
+        boolean waits = sheet.waits(), soon = waits || writing || sheet.undo != null && sheet.undo.busy();
+        for (int i = 0; i < 2; i++) {
+            Bar.Tool t = (Bar.Tool) tools[i];
+            t.off(!(sheet.undo != null && sheet.undo.can(i == 1) || waits || soon && !t.off()));
+        }
+        if (soon) main.postDelayed(able, 100);
+    }
+    private final Runnable able = this::able;
+
     private void look() {
         boolean[] on = { false, false, lasso.on() };
         for (int i = 0; i < tools.length; i++) {
             Look.press(tools[i], on[i], R.color.accent);
-            tools[i].setEnabled(i > 1 || pens.undo(i == 1));
             tools[i].invalidate();
         }
+        able();
         inside();
         follow.there = playing() || film != null && film.turns();
         for (Bar.Item i : words) { Look.press(i.v, i.on.getAsBoolean(), i.color); }
@@ -405,59 +419,9 @@ public final class WkshtActivity extends AppCompatActivity {
         look();
     }
 
+    /** There are no keys to press here (the user, 2026.12.26): only the pen's own button, which can come as a key, and a headset's. */
     @Override public boolean dispatchKeyEvent(KeyEvent e) {
-        int k = e.getKeyCode();
-        if (film instanceof Typed && ((Typed) film).typing() && k != KeyEvent.KEYCODE_BACK) {
-            if (k != KeyEvent.KEYCODE_ESCAPE) return super.dispatchKeyEvent(e);
-            if (e.getAction() == KeyEvent.ACTION_UP) keys.requestFocus();
-            return true;
-        }
-        if (hand != null && hand.key(k, e.getAction() == KeyEvent.ACTION_DOWN)) return true;
-        if (film != null && !e.isCtrlPressed() && film.key(e)) return true;
-        Runnable r = null;
-        if (e.isCtrlPressed()) r = k == KeyEvent.KEYCODE_Z && !e.isShiftPressed() ? () -> sheet.step(false) : k == KeyEvent.KEYCODE_Y || k == KeyEvent.KEYCODE_Z ? () -> sheet.step(true) : null;
-        else if (k >= KeyEvent.KEYCODE_0 && k <= KeyEvent.KEYCODE_9) r = () -> pens.use((k == KeyEvent.KEYCODE_0 ? 9 : k - KeyEvent.KEYCODE_1) + (e.isShiftPressed() ? 10 : 0));
-        else if (k == KeyEvent.KEYCODE_E) r = pens::eraser;
-        else if (k == KeyEvent.KEYCODE_T) r = () -> sheet.fit(true);
-        else if (k == KeyEvent.KEYCODE_W) r = () -> sheet.fit(false);
-        else if (k == KeyEvent.KEYCODE_L) r = this::lasso;
-        else if (k == KeyEvent.KEYCODE_RIGHT_BRACKET) r = () -> pens.next(1);
-        else if (k == KeyEvent.KEYCODE_LEFT_BRACKET) r = () -> pens.next(-1);
-        else if (k == KeyEvent.KEYCODE_H) r = pens::hide;
-        else if (k == KeyEvent.KEYCODE_C) r = pens::change;
-        else if (k == KeyEvent.KEYCODE_B) r = e.isShiftPressed() ? pens::bars : pens::swap;
-        else if (k == KeyEvent.KEYCODE_A) r = this::answers; // the same key as on the computer
-        else if (k == KeyEvent.KEYCODE_G) r = this::contents;
-        else if (k == KeyEvent.KEYCODE_V && follow != null && (playing() || film != null && film.turns())) r = this::follow;
-        else if (k == KeyEvent.KEYCODE_P && filmed != null) r = this::film;
-        else if (k == KeyEvent.KEYCODE_D) r = this::mark;
-        else if (k == KeyEvent.KEYCODE_I && bar != null) r = () -> bring(!bar.pens());
-        else if (k == KeyEvent.KEYCODE_M && bar != null) r = this::more;
-        else if (k == KeyEvent.KEYCODE_ESCAPE) r = this::onBackPressed;
-        else if (k == KeyEvent.KEYCODE_PAGE_DOWN || k == KeyEvent.KEYCODE_DPAD_RIGHT) r = () -> sheet.by(1);
-        else if (k == KeyEvent.KEYCODE_PAGE_UP || k == KeyEvent.KEYCODE_DPAD_LEFT) r = () -> sheet.by(-1);
-        if (r == null) return super.dispatchKeyEvent(e);
-        if (e.getAction() == KeyEvent.ACTION_DOWN && e.getRepeatCount() == 0) {
-            if (bar != null && !bar.pens() && !e.isCtrlPressed() && (k >= KeyEvent.KEYCODE_0 && k <= KeyEvent.KEYCODE_9 || TOOLS.contains(k))) bring(true); // a pen or a tool was asked for
-            r.run();
-        }
-        return true;
-    }
-    private static final java.util.Set<Integer> TOOLS = java.util.Set.of(KeyEvent.KEYCODE_E, KeyEvent.KEYCODE_L, KeyEvent.KEYCODE_B, KeyEvent.KEYCODE_C, KeyEvent.KEYCODE_LEFT_BRACKET, KeyEvent.KEYCODE_RIGHT_BRACKET);
-
-    /** The list Android shows for a keyboard's own help key (Search and /). */
-    @Override public void onProvideKeyboardShortcuts(List<android.view.KeyboardShortcutGroup> data, android.view.Menu menu, int device) {
-        super.onProvideKeyboardShortcuts(data, menu, device);
-        android.view.KeyboardShortcutGroup g = new android.view.KeyboardShortcutGroup("On a wksht");
-        Object[][] all = { { "Your favorite pens, in order (1 to 9, then 0)", KeyEvent.KEYCODE_1, 0 }, { "The ten after those", KeyEvent.KEYCODE_1, KeyEvent.META_SHIFT_ON }, { "Next favorite", KeyEvent.KEYCODE_RIGHT_BRACKET, 0 }, { "Favorite before", KeyEvent.KEYCODE_LEFT_BRACKET, 0 },
-            { "Swap favorites bars", KeyEvent.KEYCODE_B, 0 }, { "Go to, add, or remove a bar", KeyEvent.KEYCODE_B, KeyEvent.META_SHIFT_ON }, { "Change the pen in use", KeyEvent.KEYCODE_C, 0 }, { "Eraser", KeyEvent.KEYCODE_E, 0 }, { "Lasso", KeyEvent.KEYCODE_L, 0 }, { "Undo", KeyEvent.KEYCODE_Z, KeyEvent.META_CTRL_ON }, { "Redo", KeyEvent.KEYCODE_Y, KeyEvent.META_CTRL_ON },
-            { "Fit the page's height (tall)", KeyEvent.KEYCODE_T, 0 }, { "Fit the page's width", KeyEvent.KEYCODE_W, 0 },
-            { "Answers", KeyEvent.KEYCODE_A, 0 }, { "Pages", KeyEvent.KEYCODE_G, 0 }, { "Next page", KeyEvent.KEYCODE_DPAD_RIGHT, 0 }, { "Page before", KeyEvent.KEYCODE_DPAD_LEFT, 0 }, { "Follow the vid or book", KeyEvent.KEYCODE_V, 0 },
-            { "Open its vid or book here, or close it", KeyEvent.KEYCODE_P, 0 }, { "The book's next page", KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.META_SHIFT_ON }, { "The book's page before", KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.META_SHIFT_ON }, { "Mark the book's section completed", KeyEvent.KEYCODE_D, KeyEvent.META_SHIFT_ON }, { "Play or pause the vid", KeyEvent.KEYCODE_SPACE, 0 }, { "10 seconds back", KeyEvent.KEYCODE_J, 0 }, { "10 seconds ahead", KeyEvent.KEYCODE_L, KeyEvent.META_SHIFT_ON },
-            { "Slower", KeyEvent.KEYCODE_COMMA, KeyEvent.META_SHIFT_ON }, { "Faster", KeyEvent.KEYCODE_PERIOD, KeyEvent.META_SHIFT_ON }, { "Captions, on or off", KeyEvent.KEYCODE_X, 0 }, { "Smaller captions", KeyEvent.KEYCODE_MINUS, 0 }, { "Larger captions", KeyEvent.KEYCODE_EQUALS, 0 },
-            { "Completed", KeyEvent.KEYCODE_D, 0 }, { "Hide what I wrote", KeyEvent.KEYCODE_H, 0 }, { "Bring out the pens, or put them away (in a small window)", KeyEvent.KEYCODE_I, 0 }, { "Menu", KeyEvent.KEYCODE_M, 0 }, { "Done: save and close", KeyEvent.KEYCODE_ESCAPE, 0 } };
-        for (Object[] k : all) g.addItem(new android.view.KeyboardShortcutInfo((String) k[0], (int) k[1], (int) k[2]));
-        data.add(g);
+        return hand != null && hand.key(e.getKeyCode(), e.getAction() == KeyEvent.ACTION_DOWN) || film != null && film.headset(e) || super.dispatchKeyEvent(e);
     }
 
     /** No animations: with a length of 0, each one is at its end at once. */
@@ -539,7 +503,7 @@ public final class WkshtActivity extends AppCompatActivity {
         if (a == MotionEvent.ACTION_DOWN) { down = true; aside = film != null && inside(film, e); }
         if (a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL) {
             down = false;
-            if (keys != null && !(aside && film instanceof Typed)) keys.requestFocus();
+            if (quiet != null && !(aside && film instanceof Typed)) quiet.requestFocus();
         }
         if (!aside) lastPen = SystemClock.uptimeMillis(); // turning the book or moving the vid isn't writing: the wksht may follow at once
         if (!down) soon();

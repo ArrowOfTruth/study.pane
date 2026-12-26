@@ -57,7 +57,7 @@ const tools = (() => {
     menus.ask(() => [el('div.over3', from ? menus.BACK(() => menus.open('menu')) : null, el('h2', t.name)), el('div.pickfrom', ...all.map(([text, f], n) => f ? el('button.row.line', { 'data-k': `menu${n}`, onclick: () => { menus.close(); f(); } }, el('span.t', text)) : el('p.soft.says', text)))]);
   }
   /** What leaves the whole window, at its upper right. */
-  const leave = () => el('button.btn.icon.leave', { 'data-k': 'close', 'aria-label': 'Close', title: 'Close (Esc)', onclick: () => enlarge(false) }, icon(LEAVE));
+  const leave = () => el('button.btn.icon.leave', { 'data-k': 'close', 'aria-label': 'Close', title: `Close${keyTip('Esc')}`, onclick: () => enlarge(false) }, icon(LEAVE));
 
   return { phone, draw, lines, mark, leave, open, sync, plan, menu };
 })();

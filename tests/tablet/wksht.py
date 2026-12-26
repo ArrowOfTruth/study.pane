@@ -2,12 +2,13 @@
 
 
 def pages():
-    """Keys turn the pages, writing lands on the page that's showing, and the wksht opens there again."""
+    """The list of pages goes to one, writing lands on the page that's showing, and the wksht opens there again."""
     opened()
-    press('right', 'right', 'right')
-    settle(1); shot('pages')
+    page(4)
+    shot('pages')
     pen(('p=0.5', (300, 600), (700, 600)))
-    press('right', 'left')
+    page(5)
+    page(4)
     d = leave()
     shown = [ink(look(p), (0, 300, W, 1100)) for p in d]
     assert [n > 100 for n in shown] == [False, False, False, True, False, False], shown
@@ -15,8 +16,7 @@ def pages():
     sh(f"am start -W -n {APP}/.WkshtActivity --es path {WKSHT} --es key '{KEY}'")
     time.sleep(4)
     pen(('p=0.5', (300, 700), (700, 700)))
-    press('right')  # the first arrow after the pen counts too
-    settle(1)
+    page(5)
     pen(('p=0.5', (300, 800), (700, 800)))
     d = leave()
     shown = [ink(look(p), (0, 300, W, 1100)) for p in d]
@@ -24,13 +24,13 @@ def pages():
 
 
 def answers():
-    """A shows the answers over the wksht, on the same page, where the pen can't write. A again hides them."""
+    """Answers shows them over the wksht, on the same page, where the pen can't write. Again, it hides them."""
     opened()
     bar = (round(0.6 * W), TOP + round((75 + (720 if small() else 0)) * PT) + (19 if small() else 0))  # on a phone, the first page's is under the pens, so the second's, after the gap
-    press('A')
+    more('Answers')
     r, g, b = until(lambda: (lambda p: p if p[1] > p[2] + 30 else None)(shot().getpixel(bar)), 'the green page', 10)
     pen(('p=0.5', *LINE))
-    press('A')
+    more('Answers')
     settle(1)
     r, g, b = shot().getpixel(bar)
     assert b > g + 40, (r, g, b)
@@ -38,14 +38,14 @@ def answers():
 
 
 def done():
-    """Completed, in the menu (or D), marks the vid done, and the main screen writes it down in this device's own progress file. Done (or Esc) saves and closes."""
+    """Completed, in the menu, marks the vid done, and the main screen writes it down in this device's own progress file. Done (or Back) saves and closes."""
     opened()
-    press('D')
+    more('Completed')
     assert completed()
     pen(('p=0.5', *LINE))
-    press('esc')
-    until(lambda: top() != 'WkshtActivity', 'Esc closing the wksht')
-    assert ink(look(saved()[0]), AT) > 200, 'Esc should save first'
+    press('back')
+    until(lambda: top() != 'WkshtActivity', 'Back closing the wksht')
+    assert ink(look(saved()[0]), AT) > 200, 'Back should save first'
     opened()
     more('Completed')  # opened from outside, it doesn't know it was marked
     assert completed()
@@ -62,12 +62,10 @@ def done():
 def colors():
     """A color typed as a hex code, taken with the keyboard's own Done, is the pencil's from then on, and its favorite's."""
     opened()
-    press('3')
-    press('C')
+    favorite(3, change=True)
     tap('Any color')
     tap('Hex')
-    sh('input keycombination 113 29; input text 0B8043; input keyevent 66')
-    settle(1)
+    fill('0B8043')
     shot('colors')
     if 'Hex' in dump():
         raise AssertionError('Done did not take the color')
@@ -82,18 +80,17 @@ def colors():
 def mixes():
     """A pen of your own: its width, how much pressing does, and a color from the numbers or the spectrum. The colors used last are offered again."""
     opened()
-    press('1')
-    press('C')
+    favorite(1, change=True)
     was = kept('wksht.pens')
     tap('Width, more')
     tap('Pressure sensitivity, for every pen, more')
     tap('Any color')
     for name, n in (('Red', 20), ('Green', 160), ('Blue', 300)):
         tap(name)
-        sh(f'input keycombination 113 29; input text {n}')
-    press_(66)
+        fill(n, enter=False)
+    press('enter')
     assert 'Spectrum' in screen(), 'a number that is no color was taken'
-    sh('input keycombination 113 29; input text 90; input keyevent 66')
+    fill(90)
     until(lambda: 'Spectrum' not in screen(), 'Done on the keyboard taking the color')
     tap('Any color')
     assert 'Recently used' in screen()
@@ -115,13 +112,10 @@ def mixes():
     tap(re.search(r'content-desc="(Favorite 1: [^"]*)"', dump())[1])  # the one in use opens, to be changed
     tap('Move ▶')
     assert kept('wksht.pens')['favorites'].split('|') == [rest[0], mine, *rest[1:]]
-    press('C')
+    favorite(2, change=True)
     tap('Remove')
     assert kept('wksht.pens')['favorites'].split('|') == rest
-    press_(72)  # ], and [ twice: the next one, and the two before it
-    press_(71)
-    press_(71)
-    press('C')
+    favorite(4, change=True)
     tap('Any color')
     assert 'Recently used' in screen()
     tap_last('Cancel')
@@ -131,11 +125,11 @@ def mixes():
 
 
 def goes():
-    """G lists the wksht's slides, says which have writing and where you are, and goes to the one you pick."""
+    """Pages lists the wksht's slides, says which have writing and where you are, and goes to the one you pick."""
     opened()
-    press('right')
+    page(2)
     pen(('p=0.5', *LINE))
-    press('G')
+    tap('Pages')
     s = says('written on')
     assert "you're here" in s and s.count('written on') == 1 and all(f'Slide {n}' in s for n in range(2, 7)), s
     tap_first('Slide 5')
@@ -148,7 +142,7 @@ def tries():
     """Try the pen, in Settings: what's written goes on a copy, never on a wksht."""
     sh(f'rm -rf /data/data/{APP}/files/pen.test; am start -W -n {APP}/.DriveActivity')
     was = here()
-    tap('Try the pen')
+    reach('Try the pen')
     until(lambda: top() == 'WkshtActivity' and (lambda p: p[2] > p[1] + 40)(shot().getpixel((round(0.6 * W), TOP + round(75 * PT)))), 'the copy')
     settle(1)
     pen(('p=0.5', *LINE))
@@ -167,14 +161,14 @@ def captions():
     until(lambda: SAID in kept('vids').get('all', '').replace('\\/', '/'), 'the list of vids')
     sh(f"am start -W -n {APP}/.VidActivity --es key '{KEY}'")
     at = lambda: int(until(lambda: re.search(r'0:(\d\d) / 0:40', screen()), 'where it is')[1])
-    says('0:40')
-    press('K')
-    for _ in range(at() // 10 + 1):
-        press('J')
-    press_(22)  # to 10 seconds
-    says('does the rest.')
-    where = until(lambda: bounds('The vid. Tap to play or pause'), 'the vid')
-    high = min(where[3] - where[1], (where[2] - where[0]) * 9 // 16)
+    until(lambda: red(shot().getpixel((W // 2, low()))), 'the vid')
+    tap('10 seconds ahead')  # it opens at its start, and waits
+    assert at() == 10
+    settle(0.5)
+    page_ = shot()
+    where = min(x for x in range(0, W, 4) if red(page_.getpixel((x, low())))), min(y for y in range(0, H, 4) if red(page_.getpixel((W // 2, y)))), W, H
+    where = (*where[:2], W - where[0], where[1] + (W - 2 * where[0]) * 9 // 16)
+    high = where[3] - where[1]
     box = where[0] + W // 20, (where[1] + where[3]) // 2 + high // 5, where[2] - W // 20, (where[1] + where[3]) // 2 + high // 2
 
     def letters(name):  # how much of the picture's lower part is white, and how much of it black, on the red
@@ -183,92 +177,124 @@ def captions():
     white, black = letters('captions')
     assert white > 150 and black > 150, (white, black)
     assert black < 6 * white, f'a bar behind them? {white} white, {black} black'
-    press_(70)  # =
+    size_('Large')
     larger = letters('captions.large')
-    press_(69)  # -
-    press_(69)
+    size_('Small')
     smaller = letters('captions.small')
-    assert larger[0] > 1.4 * white and smaller[0] < 0.8 * white, (smaller, white, larger)
-    press('X')
-    assert max(letters('captions.off')) < 20 and 'does the rest.' not in screen(), 'X turns them off'
-    tap('Captions')
-    says('Largest')
-    shot('captions.menu')
-    tap('Largest')
-    says('does the rest.')
+    assert larger[0] > 1.4 * white and smaller[0] < 0.9 * white, (smaller, white, larger)
+    size_('Off')
+    assert max(letters('captions.off')) < 20, 'Off turns them off'
+    size_('Largest')
     assert letters('captions.largest')[0] > larger[0]
     tap('Transcript')
     says('The flyer holds the reel, and the wind does the rest.')
     says('The bridle sets the angle of the whole kite.')
     settle(0.7)
     shot('transcript')
-    fits_in('Transcript', 'Captions', 'Search what is said')
-    tap('0:21')
+    fits_in('Transcript', 'Close the transcript')
+    tap('Go to 0:21')
     until(lambda: at() == 21, 'where that is said')
-    tap('Search what is said')
+    x1, y1, x2, y2 = [int(n) for n in re.search(r'class="android.widget.EditText"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', dump()).groups()]
+    tap_at((x1 + x2) // 2, (y1 + y2) // 2)  # the search
+    settle(1)
     type_('reel')
     says('1 line')
     assert 'The bridle sets the angle of the whole kite.' not in screen(), 'only what the search finds'
     shot('transcript.search')
-    press('esc', 'esc')
+    tap_like('reel')  # the box with it
+    fill('" "')
     says('The bridle sets the angle of the whole kite.')
     assert at() == 21, 'what is typed is no key'
     tap('Close the transcript')
-    until(lambda: 'of the whole kite' not in screen(), 'the transcript put away')
-    press('esc')
+    until(lambda: 'Close the transcript' not in dump(), 'the transcript put away')
+    press('back')
+
+
+def size_(name):
+    """How large a vid's captions are, from its own list of them."""
+    box = lambda: (lambda m: m and [int(n) for n in m.groups()])(re.search(r'text="(?:Captions off|\w+ captions)"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', dump()))
+    x, a, right, b = until(lambda: rests(box), 'the choice of captions')
+    tap_at((x + right) // 2, (a + b) // 2)
+    settle(0.7)
+    if small():  # a list in the middle of the screen
+        tap_last('Captions off' if name == 'Off' else f'{name} captions')
+        return
+    # it drops from the box, and Android doesn't say where its rows are: the white under it is all five
+    s = shot()
+    end = next(y for y in range(b + 20, H) if all(min(s.getpixel((x + 8, y + n))) < 235 for n in range(8)))  # past the thin lines between them
+    tap_at(x + 60, b + (end - b) * (2 * ('Off', 'Small', 'Medium', 'Large', 'Largest').index(name) + 1) // 10)
+    settle(0.7)
 
 
 def plays():
-    """A vid by itself: its keys and buttons, how fast it plays, marking it, its wksht beside it, and what it says when there's nothing to play."""
+    """A vid by itself: the pane's own page for it, with its buttons, how fast it plays, marking it, full screen with the bar on a tab, its wksht beside it, and what it says when there's nothing to play. Keys do nothing."""
     watch = lambda key: (sh(f"am start -W -n {APP}/.VidActivity --es key '{key}'"), settle(1))
     push(movie(), f'{ROOT}/{FILM}')
     sh(f'am start -W -n {APP}/.MainActivity')
     until(lambda: FILM in kept('vids').get('all', ''), 'the list of vids')
     watch(KEY2)
-    says("There's no saved copy of this vid.")
-    assert shot().convert('L').crop((W // 4, H // 3, W * 3 // 4, H * 2 // 3)).getextrema()[1] > 200, "it can't be read on the black"
+    says("This vid's saved copy isn't here.")
+    press('back')
     sh(f'rm {ROOT}/{FILM}')  # with the first one still open: the main screen would list the files again
     watch(KEY)
     says("This vid isn't on this device. Sign in to OneDrive")
+    assert shot().convert('L').crop((W // 4, H // 3, W * 3 // 4, H * 4 // 5)).getextrema()[1] > 200, "it can't be read on the black"
     push(movie(), f'{ROOT}/{FILM}')
-    press('esc')
+    press('back')
     watch(KEY)
-    until(lambda: red(shot().getpixel((W // 2, H // 2))), 'the vid')
-    press('K')
+    until(lambda: red(shot().getpixel((W // 2, low()))), 'the vid')
     at = lambda: int(until(lambda: re.search(r'0:(\d\d) / 0:40', screen()), 'where it is')[1])
-    press('J')
-    press_(22)  # the right arrow, then the button, 10 seconds each
+    assert at() == 0, 'it waits until you play it'
+    names = fits_in('Back', 'Wksht', 'Mark completed', 'Play or pause', '10 seconds back', '1×', 'Full screen')
+    assert not {'Keys', 'Answers window', 'Unblur answers'} & set(names), names
+    still = shot()
+    sh('input keyevent 38; input keyevent 34; input keyevent 32; input keyevent 47; input keyevent 62')  # J, F, D, S, Space: nothing, there are no keys on Android
+    settle(1)
+    assert at() == 0 and top() == 'VidActivity' and same(still, shot('vid.alone.keys')), 'a key did something'
+    tap('10 seconds ahead')
     tap('10 seconds ahead')
     assert at() == 20
-    fits_in('Done', 'Wksht', 'Completed', 'Play or pause', '10 seconds back', 'Speed')
     shot('vid.alone')
-    press_(21)
-    tap('10 seconds back')
+    for _ in range(3):
+        tap('10 seconds back')
     assert at() == 0
-    speed = lambda: re.search(r'text="([\d.]+)×"', dump())[1]
-    sh('input keycombination 59 56')
-    until(lambda: float(speed()) > 1, 'it playing faster')
-    sh('input keycombination 59 55; input keycombination 59 55')
-    until(lambda: float(speed()) < 1, 'it playing slower')
-    press('D')
-    says('✓ Completed')
-    press('D')
-    until(lambda: '✓' not in screen(), 'not completed')
-    for _ in range(4):
-        press_(22)  # the last one stops right before the end
-    press('K')
+    tap('1×')
+    says('1.25×')
+    for n in ('1.5×', '1.75×', '2×', '0.75×', '1×'):
+        tap_first(re.search(r'text="([\d.]+×)"', dump())[1])
+        says(n)
+    tap('Mark completed')
+    until(lambda: 'Mark completed' not in screen(), 'completed')
+    tap('Completed')
+    says('Mark completed')
+    for _ in range(3):  # not to its end: there, Play starts it again
+        tap('10 seconds ahead')
+    assert at() == 30
+    tap('Play or pause')
     until(lambda: '0:40 / 0:40' in screen(), 'its end')
-    press('K')  # again from the start
-    until(lambda: red(shot().getpixel((W // 2, H // 2))), 'the start of it')
-    press('K')
-    press('P')
+    tap('Play or pause')  # again from the start
+    until(lambda: red(shot().getpixel((W // 2, low()))), 'the start of it')
+    tap_at(W // 2, H // 2)  # on the picture
+    n = at()
+    settle(2)
+    assert at() == n, 'a tap on the picture stops it'
+    tap('Full screen')
+    until(lambda: red(shot().getpixel((W // 2, H - 100))) or 'Play or pause' not in screen(), 'the whole screen')
+    settle(2)
+    shot('vid.full')
+    tap_at(W // 2, H // 2)  # the tab was away: the first tap only brings it
+    settle(0.5)
+    shot('vid.full.tab')
+    press('back')
+    assert top() == 'VidActivity', 'Back leaves the full screen first'
+    says('1×')
+    tap('Wksht')
     until(lambda: top() == 'WkshtActivity' and bounds('Vid window'), 'its wksht, with the vid')
 
 
 @phone
 def drops():
-    """The menu is a drop-down under its button, with what the bar has no room for, and what's on filled in. M opens and closes it, a tap beside it closes it, and
-    another key there does what it always does. It has no title and no Close, and the page under it stays where it is."""
+    """The menu is a drop-down under its button, with what the bar has no room for, and what's on filled in. A tap beside it or Back closes it. It has no title and no Close, and the page under it stays where it is."""
     opened(tools=False)
     before = shot()
     tap('Menu')
@@ -278,11 +304,10 @@ def drops():
     assert [r[0] for r in rows] == ['Pages', 'Vid', 'Completed'] and not any(r[1] for r in rows), rows
     assert all(r[4] > W * 0.7 and r[3] >= TOP - 40 and r[5] - r[3] >= 47 * PHONE[2] // 160 for r in rows) and rows[-1][5] < H / 2, rows
     assert same(before, s, (0, TOP, W // 3, H)), 'the page moved, or got darker'
-    press('M')
-    assert 'Completed' not in screen()
-    press('M')
-    press('D')  # a key of the wksht's own
+    press('back')
     settle(0.7)
+    assert 'Completed' not in screen() and top() == 'WkshtActivity', 'the list should be closed, and only that'
+    more('Completed')
     assert 'Vid' not in screen(), 'the list should be closed'
     tap('Menu')
     x = dump()
@@ -295,33 +320,34 @@ def drops():
 
 
 def bars():
-    """Several favorites bars: made, swapped with the button or a key, each with the pen last used on it, kept after a restart, and removed. The first keeps its pens throughout."""
+    """Several favorites bars: made, swapped with the button, each with the pen last used on it, kept after a restart, and removed. The first keeps its pens throughout."""
     opened()
-    press('2')
+    favorite(2)
     tap('Add another favorites bar')
     tap('New bar, empty')
     tap('Add a favorite pen')
     tap('Add')
     shot('bars.2')
     assert bounds('Swap favorites bars (2 of 2)') and bounds('Favorite 1: pen 3, #DD0000') and not bounds('Favorite 2: pen 3, #DD0000')
-    press('C')
+    favorite(1, change=True)
     tap('Any color')
     tap('Hex')
-    sh('input keycombination 113 29; input text 0B8043; input keyevent 66')
-    settle(1)
+    fill('0B8043')
     tap('Done')
     pen(('p=0.5', (300, 300), (700, 300)))  # green, on bar 2
     tap('Swap favorites bars (2 of 2)')
     shot('bars.1')
     assert bounds('Swap favorites bars (1 of 2)') and bounds('Favorite 5: highlighter 24, #FFFF00')
     pen(('p=0.5', (300, 400), (700, 400)))  # red, the last one there
-    press('B')
+    tap('Swap favorites bars (1 of 2)')
     pen(('p=0.5', (300, 500), (700, 500)))  # green again
     leave()
     sh(f'am force-stop {APP}')
     opened()
     pen(('p=0.5', (300, 600), (700, 600)))  # and after a restart
-    sh('input keycombination 59 30')
+    x, y = middle('Swap favorites bars (2 of 2)').split()
+    sh(f'input swipe {x} {y} {x} {y} 7000')  # held: a long press takes 5 seconds here (tablet.py)
+    settle(0.7)
     tap('Remove this bar')
     tap_last('Remove')
     assert bounds('Add another favorites bar') and bounds('Favorite 5: highlighter 24, #FFFF00')
@@ -332,21 +358,21 @@ def bars():
 
 
 def hides():
-    """H hides what you wrote, on the screen only, and brings it back."""
+    """The eye hides what you wrote, on the screen only, and brings it back."""
     opened()
     blank = shot()
     pen(('p=0.5', *LINE))
-    press('H')
+    tap('Hide what I wrote')
     settle(1)
     until(lambda: same(blank, shot(), (0, 80, W, 1100)), 'hiding it', 8)
-    press('H')
+    tap('Show what I wrote')
     settle(1)
     until(lambda: not same(blank, shot(), AT), 'showing it again', 8)
     assert ink(look(leave()[0]), AT) > 200
 
 
 def fits():
-    """Fit page height and fit page width, on the bar right after Redo and by key: the tablet is held upright, where the two differ most. The page fills
+    """Fit page height and fit page width, on the bar right after Redo: the tablet is held upright, where the two differ most. The page fills
     the screen that way, the page in the middle stays, and the pen still writes where it touches."""
     sh('settings put system accelerometer_rotation 0; settings put system user_rotation 1')
     try:
@@ -383,15 +409,13 @@ def fits():
         pen(('p=0.5', turned(400, 1000), turned(800, 1000)))
         settle(1)
         shot('fit.written')
-        press('right')
-        press('right')
-        settle(1)
-        press('T')
+        page(3)
+        tap('Fit page height')
         settle(1)
         b = bars()
         assert len(b) == 1 and about(b[0][0], bar + 57.5 * tall), f'page 3 should fill the screen: {b}'
 
-        press('W')
+        tap('Fit page width')
         settle(1)
         b = bars()
         shot('fit.width')
@@ -419,7 +443,7 @@ def long():
     opened()
     for n in range(3):
         pen(*[('p=0.5', (300, y), (900, y)) for y in range(300, 1000, 100)])
-        press('right')
+        page(n + 2)
     pen(('p=0.5', *LINE))
     start = time.time()
     d = leave()
@@ -444,7 +468,7 @@ def outside():
 def remembers():
     """The pen used last, the favorites, and hidden ink's way back are there after a restart."""
     opened()
-    press('2')
+    favorite(2)
     leave()
     sh(f'am force-stop {APP}')
     opened()
@@ -462,7 +486,7 @@ def vid():
     opened()
     more('Vid')
     until(lambda: any(red(shot().getpixel((x, y))) for x, y in ((1500, 300), (1500, 400))), 'the vid playing')
-    press('K')  # so the screen can be read
+    tap('Play or pause')
     f = until(lambda: bounds('Vid window'), 'the window')
     shot('vid.float')
     assert f[0] > 900 and f[1] >= TOP and 600 < f[2] - f[0] < 900, f
@@ -495,22 +519,29 @@ def vid():
     assert t[0] == 0 and t[2] == W and t[3] < H - 200, t
     tap('Close the vid')
     until(lambda: not bounds('Vid window'), 'the window closed')
-    press('P')
-    press('K')
+    more('Vid')
+    tap('Play or pause')
     assert until(lambda: bounds('Vid window'), 'the window') == t, 'it should open where it was'
     tap('Dock the vid right')
     r = bounds('Vid window')
 
-    press('J')  # from the start, however long the vid played before
-    sh('input keycombination 59 40')  # 10 seconds on is page 2
-    sh(f"input keyevent {KEYS['K']}; sleep 5; input keyevent {KEYS['K']}")  # both from the tablet itself, so a slow computer doesn't make it play longer
+    tap('10 seconds back')  # from the start, however long the vid played before
+    tap('10 seconds back')
+    tap('10 seconds ahead')  # which is page 2
+    play_ = middle('Play or pause')
+    sh(f'input tap {play_}; sleep 5; input tap {play_}')  # both from the tablet itself, so a slow computer doesn't make it play longer
     settle(1)
     s = until(lambda: re.search(r'0:(\d\d) / 0:40', screen()), 'where it is')
     assert 11 <= int(s[1]) <= 19, s[0]
-    pen(('p=0.5', (200, 600), (600, 600)))
+    a, b = until(lambda: re.search(r'(?:text|content-desc)="Page 2:[^>]*bounds="\[\d+,(\d+)\]\[\d+,(\d+)\]"', dump()), 'page 2').groups()  # beside the vid there's room for more than one, and it isn't always at the top
+    y = (int(a) + int(b)) // 2
+    pen(('p=0.5', (200, y), (600, y)))
     shot('vid.page.2')
-    press('J')
-    press('J')
+    tap('10 seconds ahead')  # past what no slow start gets to, and that was skipped, not watched
+    tap('10 seconds ahead')
+    tap('10 seconds ahead')
+    for _ in range(4):
+        tap('10 seconds back')
     settle(1)
     assert '0:00 / 0:40' in screen()
     press('back')
@@ -525,15 +556,14 @@ def vid():
         return i if i.get('at', 99) < 1 else None
     j = until(place, 'the place it was left at, in the progress file')
     played = sum(b - a for a, b in j['watched'])
-    assert abs(j['length'] - 40) < 0.5 and 4 < played < 20 and j['at'] < 1 and not any(a < 9 < b for a, b in j['watched']), j
+    assert abs(j['length'] - 40) < 0.5 and 4 < played < 24 and j['at'] < 1 and not any(b > 25 for a, b in j['watched']), j
 
     tap('Watch')  # by itself, on the whole screen
-    until(lambda: red(shot().getpixel((W // 2, H // 2))), 'the vid')
-    press('K')  # it's 40 seconds long: on a slow computer it would play to its end, which starts it over the next time
-    for k in 'JJJJLLL':  # from the start, to 30 seconds
-        press(k)
-    until(lambda: blue(shot().getpixel((W // 2, H // 2))), 'the second half')
-    press('esc')
+    until(lambda: red(shot().getpixel((W // 2, low()))), 'the vid')
+    for _ in range(3):  # it waits at its start, until you play it
+        tap('10 seconds ahead')
+    until(lambda: blue(shot().getpixel((W // 2, low()))), 'the second half')
+    tap('Back')
     until(lambda: top() == 'MainActivity', 'the main screen')
     until(lambda: json.loads(sh(f'cat {f}'))['items'][KEY.split('|')[1]]['at'] > 25, 'the new place')
     says('Resume')

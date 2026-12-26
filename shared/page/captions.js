@@ -1,5 +1,6 @@
 // What is said in a vid: its captions over the picture, and its transcript beside it. Both are made from the transcript's word times (windows/captions.js).
 'use strict';
+const HOVERS = matchMedia('(hover: hover)'); // a finger leaves nothing where it was
 class Said {
   /** `all`: [[from, to, what is said, 1 where a paragraph starts], ...]. `go(seconds)` goes to a place in the vid. */
   constructor(v, all, go) {
@@ -56,7 +57,7 @@ class Said {
       one.dataset.n = n;
       this.made.push(one);
       if (starts || !parts.length) {
-        const time = make('button', 'num small', rules.clock(from, this.v.duration >= 3600));
+        const time = make('button', 'num small', rules.clock(from, this.all.at(-1)[0] >= 3600));
         time.dataset.n = n;
         time.setAttribute('aria-label', `Go to ${time.textContent}`);
         parts.push(make('div', 'said1', time, make('p', '')));
@@ -65,16 +66,17 @@ class Said {
     });
     this.list = this.panel.querySelector('.list1');
     this.list.replaceChildren(...parts);
-    this.list.onclick = e => { const x = e.target.closest('[data-n]'); if (x && !String(getSelection())) this.go(this.all[x.dataset.n][0] + 0.01); }; // a drag picks words to copy
+    for (const e of ['touchstart', 'touchmove']) this.list.addEventListener(e, () => { this.moved = performance.now(); }, { passive: true });
+    this.list.onclick = e => { const x = e.target.closest('[data-n]'); this.moved = 0; if (x && !String(getSelection())) this.go(this.all[x.dataset.n][0] + 0.01); }; // a drag picks words to copy
   }
-  /** Mark what's being said, and keep it in sight, unless you're looking elsewhere: the mouse is over the transcript, or you're searching it. */
+  /** Mark what's being said, and keep it in sight, unless you're looking elsewhere: the mouse is over the transcript, a finger moved it in the last 5 seconds, or you're searching it. */
   follow(anyway) {
     if (this.panel.hidden || !this.made) return;
     this.list.querySelector('.now')?.classList.remove('now');
     const one = this.made[this.now];
     if (!one) return;
     one.classList.add('now');
-    if (!anyway && (this.list.matches(':hover') || this.find.value)) return;
+    if (!anyway && (HOVERS.matches && this.list.matches(':hover') || performance.now() - (this.moved || -5000) < 5000 || this.find.value)) return;
     const a = one.getBoundingClientRect(), b = this.list.getBoundingClientRect();
     if (anyway || a.top < b.top + 10 || a.bottom > b.bottom - 50) this.list.scrollTop += a.top - b.top - b.height / 4;
   }

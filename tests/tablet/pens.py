@@ -22,7 +22,7 @@ def pressure():
     for level in (0, 5, 10):
         fresh(pressure=level)
         opened()
-        press('2')
+        favorite(2)
         pen(*[(f'p={p}', (300, y), (900, y)) for p, y in ((0.12, 300), (0.35, 400), (0.8, 500))])
         i = look(leave()[0])
         got[level] = [ink(i, (290, y - 40, 910, y + 40)) for y in (300, 400, 500)]
@@ -35,9 +35,9 @@ def pressure():
 def pencil():
     """Upright, a pencil draws a thin line. Leaning, it shades: wide, grainy, darker with pressure and with each pass, and in its own color."""
     opened()
-    press('3')
+    favorite(3)
     pen(('p=0.4 t=15', (300, 300), (800, 300)), ('p=0.15 t=66', (300, 400), (800, 400)), ('p=0.7 t=66', (300, 500), (800, 500)))
-    press('4')
+    favorite(4)
     pen(('p=0.6 t=66', (300, 600), (800, 600)))
     shot('pencil')
     i = look(leave()[0])
@@ -57,25 +57,26 @@ def shading():
     """A large shaded block, in many pieces: one undo takes it all away, also just when a save ends, and redo brings back the same picture."""
     block, page = (900, 400, 1500, 600), (0, 250, W, 1100)  # below where the page's number shows for a while
     opened()
-    press('3')
+    favorite(3)
     blank = shot()
     empty = lambda: same(blank, shot(), page)
     pen(shade('p=0.4 t=66', *block))
     until(lambda: not empty(), 'the shading')
     drawn = still('shading')
-    press('^Z')
+    undo, redo = middle('Undo'), middle('Redo')
+    tap('Undo')
     until(empty, 'undo taking all of it away', 30)
-    press('^Y')
+    tap('Redo')
     until(lambda: stamps(saved()) > 1, 'a save by itself', 40)
-    press('^Z')
+    tap('Undo')
     until(empty, 'undo just after a save taking all of it away', 30)
-    sh('; '.join(f'/system/bin/input keycombination 113 {KEYS[k]}' for k in 'YZY'))  # quicker than they can be done, so each has to wait for the one before
+    sh('; '.join(f'/system/bin/input tap {at}' for at in (redo, undo, redo)))  # quicker than they can be done, so each has to wait for the one before
     small_ = lambda i: i.crop(page).convert('L').resize((W // 8, 128), Image.BOX)  # the grain moves by part of a pixel, since saving rounds
     until(lambda: ImageChops.difference(small_(drawn), small_(shot('shading.back'))).getextrema()[1] < 40, 'redo bringing back the same picture', 40)
     d = leave()
     assert ink(look(d[0]), block) > 20_000
     opened()  # and one that isn't finished yet when you leave
-    press('3')
+    favorite(3)
     low = (300, 700, 900, 900)
     pen(shade('p=0.4 t=66', *low))
     assert ink(look(leave()[0]), low) > 20_000, 'the last stroke was lost'
@@ -85,13 +86,14 @@ def presses():
     """Undo pressed again and again while a large save goes on, and as it ends: each press takes away one stroke, and none is lost."""
     many, there = 20, (250, 740, 1750, 860)
     opened()
-    press('3')
+    favorite(3)
     pen(shade('p=0.4 t=66', 900, 400, 1500, 600))
     before = still('presses')
     pen(*(('p=0.5', (300 + 70 * i, 750), (300 + 70 * i, 850)) for i in range(many)), rest=0.1)
     assert not same(before, shot(), there)
+    undo = middle('Undo')
     began = "for i in $(seq 3000); do cat /proc/$(pidof study.pane.app)/task/*/comm | grep -qx save && break; sleep 0.01; done; "  # the save's slow step has a thread of its own (Saver)
-    sh(began + '; '.join([f'input keycombination 113 {KEYS["Z"]}'] * many))
+    sh(began + '; '.join([f'input tap {undo}'] * many))
     until(lambda: same(before, shot(), there), 'every stroke undone', 20)
     d = leave()
     left = ink(look(d[0]), there), ink(look(d[0]), (900, 400, 1500, 600)), stamps(d)
@@ -102,10 +104,10 @@ def meanwhile():
     """What's written while a large save goes on is all there after it: strokes that start before, during, and after it."""
     many, block = 16, (900, 400, 1500, 600)
     opened()
-    press('3')
+    favorite(3)
     pen(shade('p=0.4 t=66', *block))
     until(lambda: stamps(saved()) > 1, 'a save by itself', 40)
-    press('^Z')  # taking it out of the PDF again starts within a second
+    tap('Undo')  # taking it out of the PDF again starts within a second
     pen(*(('p=0.5', (300 + 40 * i, 750), (300 + 40 * i, 850)) for i in range(many)), rest=0.1)
     whole()
     page = look(leave()[0])
@@ -123,7 +125,7 @@ def button():
     assert [n > 200 for n in got] == [False, True, True], got
     opened()
     pen(('p=0.5 b', (500, 660), (500, 740)))  # one that was saved
-    press('^Z')
+    tap('Undo')
     settle(1)
     pen(('p=0.5 b', (500, 760), (500, 840)))
     i = look(leave()[0])
@@ -132,23 +134,23 @@ def button():
 
 
 def eraser():
-    """The eraser (E) takes away pencil shading too, straight after it's drawn and after a save, and never crashes on what's gone already."""
+    """The eraser takes away pencil shading too, straight after it's drawn and after a save, and never crashes on what's gone already."""
     opened()
-    press('3')
+    favorite(3)
     pen(shade('p=0.4 t=66', 400, 400, 700, 520))
-    press('E')
+    tap('Eraser')
     rub = shade('p=0.5', 380, 390, 720, 560, 12)
     pen(rub)
     pen(rub)
     d = leave()
     assert ink(look(d[0]), (380, 380, 720, 560)) == 0
     opened()
-    press('3')
+    favorite(3)
     pen(shade('p=0.4 t=66', 400, 400, 700, 520))
     was = sh(f'stat -c %Y.%s {ROOT}/{WKSHT}')
     until(lambda: sh(f'stat -c %Y.%s {ROOT}/{WKSHT}') != was, 'a save by itself', 30)
     settle(2)
-    press('E')
+    tap('Eraser')
     pen(rub)
     assert ink(look(leave()[0]), (380, 380, 720, 560)) == 0
 
@@ -157,12 +159,12 @@ def rub():
     """A quick flick of the eraser takes everything it crosses, a large pencil stroke whole even after the wksht was closed, and one undo brings it all back."""
     opened()
     pen(('p=0.5', (300, 300), (1700, 300)), ('p=0.5', (300, 340), (1700, 340)))
-    press('3')
+    favorite(3)
     pen(shade('p=0.4 t=66', *BLOCK))
     leave()
     opened()
     parts = [(290, 290, 1710, 310), (290, 330, 1710, 350), BLOCK]
-    press('E')
+    tap('Eraser')
     pen(('p=0.5 v=90', (1000, 250), (1000, 500)))
     d = leave()
     got = [ink(look(d[0]), p) for p in parts]
@@ -171,11 +173,11 @@ def rub():
     sh(f'am force-stop {APP}')
     opened()
     pen(('p=0.5', (300, 300), (1700, 300)))
-    press('3')
+    favorite(3)
     pen(shade('p=0.4 t=66', *BLOCK))
-    press('E')
+    tap('Eraser')
     pen(('p=0.5 v=90', (1000, 250), (1000, 500)))
-    press('^Z')
+    tap('Undo')
     settle(1.5)
     d = leave()
     assert ink(look(d[0]), parts[0]) > 500 and ink(look(d[0]), BLOCK) > 40_000
@@ -186,7 +188,7 @@ def flick():
     since it depends on the moment."""
     opened()
     pen(('p=0.5', (300, 300), (1700, 300)))
-    press('3')
+    favorite(3)
     pen(shade('p=0.4 t=66', *BLOCK))
     leave()
     full = adb('exec-out', f"cat '{ROOT}/{WKSHT}'")
@@ -196,7 +198,7 @@ def flick():
         sh(f'am force-stop {APP}')
         push(full, f'{ROOT}/{WKSHT}')
         opened()
-        press('E')
+        tap('Eraser')
         pen(('p=0.5 v=90', (1000, 250), (1000, 500)), rest=0)
         d = leave()
         left.append([ink(look(d[0]), p) for p in ((290, 290, 1710, 310), BLOCK)])
@@ -207,7 +209,7 @@ def edge():
     """A stroke that goes past the page's edge goes on when it's back, and a wide highlighter works right beside it."""
     opened()
     pen(('p=0.5', (300, 300), (0, 300), (0, 600), (300, 600)), ('p=0.5', (1700, 300), (1919, 300), (1919, 600), (1700, 600)))
-    press('5')
+    favorite(5)
     pen(('p=0.5', (4, 750), (4, 1000)))
     shot('edge')
     i = look(leave()[0])
@@ -216,19 +218,19 @@ def edge():
 
 
 def lasso():
-    """The lasso (L) moves what it goes round, pen and pencil together. Undo puts it back, and redo moves it again."""
+    """The lasso moves what it goes round, pen and pencil together. Undo puts it back, and redo moves it again."""
     opened()
     pen(('p=0.5', (420, 450), (580, 450)))
-    press('3')
+    favorite(3)
     pen(shade('p=0.5 t=66', 430, 500, 570, 560))
-    press('1')
+    favorite(1)
     pen(('p=0.5', (300, 800), (700, 800)))
-    press('L')
+    tap('Lasso')
     pen(('p=0.5', (380, 400), (640, 400), (640, 620), (380, 620), (380, 400)), ('p=0.5', (500, 520), (1200, 620)))
     shot('lasso')
-    press('^Z')
+    tap('Undo')
     settle(1)
-    press('^Y')
+    tap('Redo')
     settle(1)
     i = look(leave()[0])
     old, new, other = ink(i, (380, 400, 640, 620)), ink(i, (1080, 500, 1340, 720)), ink(i, (290, 780, 710, 820))
@@ -240,12 +242,12 @@ def around():
     whose end laps over its start still picks what's in the middle."""
     opened()
     pen(('p=0.5', (400, 400), (600, 400)), ('p=0.5', (400, 480), (760, 480)), ('p=0.5', (400, 560), (600, 560)))
-    press('L')
+    tap('Lasso')
     pen(('p=0.5', (360, 360), (700, 360), (700, 600), (360, 600), (360, 360), (520, 360), (520, 590)), ('p=0.5', (500, 440), (1300, 440)))
     shot('around')
-    press('1')
+    favorite(1)
     pen(('p=0.5', (400, 800), (600, 800)), ('p=0.5', (400, 900), (600, 900)))
-    press('L')  # left open on the right, where a straight line from its end to its start cuts the lower stroke
+    tap('Lasso')  # left open on the right, where a straight line from its end to its start cuts the lower stroke
     pen(('p=0.5', (640, 760), (360, 760), (360, 940), (500, 940)), ('p=0.5', (450, 800), (1250, 800)))
     i = look(leave()[0])
     spots = {'first': (400, 400), 'long': (400, 480), 'third': (400, 560), 'upper': (400, 800), 'lower': (400, 900)}
@@ -279,7 +281,7 @@ NEW = ['pen 1, #000000', 'pen 1, #E63938', 'highlighter 24, #C9D131', 'highlight
 
 
 def starts():
-    """The bar the first time: undo, redo, the two fits, lasso, then what scrolls: the eraser, the 14 pens to begin with, each a key away, and the +. A second bar has the same with pens
+    """The bar the first time: undo, redo, the two fits, lasso, then what scrolls: the eraser, the 14 pens to begin with, and the +. A second bar has the same with pens
     for its pencils. Favorites from before those came get both once, with your own pens after them. The pen in use is always one of them, also when it's removed."""
     def names():
         x = dump()
@@ -303,8 +305,9 @@ def starts():
     shot('starts.pens')
     tap('Swap favorites bars (2 of 2)')
     shot('starts')
-    sh('input keycombination 59 8')  # Shift+1: the eleventh, pink
-    settle(0.5)
+    sh('input swipe 1100 30 500 30 400')  # to the eleventh, pink
+    settle(0.8)
+    favorite(11)
     pen(('p=0.9 t=66', (300, 600), (900, 600)))
     y = round((600 - TOP) / PT)
     r, g, b = (sum(p[k] for p in pixels(look(leave()[0]).crop((200, y - 12, 560, y + 13)))) for k in range(3))
@@ -314,11 +317,11 @@ def starts():
     prefs('wksht.pens', favorites='PEN 1 #000000|PEN 1 #DD0000|PENCIL 1.5 #2B2B2B|PENCIL 1.5 #D62828|PENCIL 1.5 #1F5FD1|HIGHLIGHTER 24 #FFFF00|PEN 2 #123456', tool='PEN', PEN='PEN 1 #DD0000')
     opened()
     assert pens() == NEW + ['pen 2, #123456'], pens()
-    press('B')
+    tap('Swap favorites bars (1 of 2)')
     assert pens() == [n.replace('pencil', 'pen') for n in NEW] + ['pen 2, #123456'], pens()
-    press('B')
-    press('1')
-    press('C')
+    tap('Swap favorites bars (2 of 2)')
+    assert pens() == NEW + ['pen 2, #123456'], pens()
+    favorite(1, change=True)
     tap('Remove')
     assert pens() == NEW[1:] + ['pen 2, #123456'], pens()
     pen(('p=0.5', (300, 800), (700, 800)))

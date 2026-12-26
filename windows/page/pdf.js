@@ -73,6 +73,7 @@ function toggleSheet() {
   sheetOn = !sheetOn;
   if (!sheet) { sheet = new Sheet(document.getElementById('sheet'), lead, () => {}); sheet.now = now; }
   document.getElementById('sheet').classList.toggle('off', !sheetOn);
+  hang();
   over.setAttribute('aria-pressed', sheetOn);
   pane.sheet(sheetOn).catch(() => {});
   if (!sheetOn) { document.activeElement?.blur(); frame.focus(); } else if (now) sheet.time(now);
@@ -110,7 +111,7 @@ async function toggleAnswers() {
   answers.classList.remove('off');
   answers.focus(); // the arrow keys turn its pages now
 }
-const acts = lead ? { over: answersKey, clear: unblur, back: () => turn(-2), ahead: () => turn(2), marks: () => marksKey.click() } : { over: toggleAnswers, marks: () => marksKey.click() }, act = a => acts[a] && acts[a](); // main.js calls this for keys
+const acts = { bar: () => pullBar(), ...lead ? { over: answersKey, clear: unblur, back: () => turn(-2), ahead: () => turn(2), marks: () => marksKey.click() } : { over: toggleAnswers, marks: () => marksKey.click() } }, act = a => acts[a] && acts[a](); // main.js calls this for keys
 over.hidden = !q.get('answers');
 over.onclick = () => act('over');
 function drawWindow() {
@@ -134,6 +135,7 @@ if (lead && q.get('answers')) {
 async function hints() {
   const k = await pane.keys(), of = a => hintOf(k, a);
   document.getElementById('full').title = `Full screen, on or off${of('full')}`;
+  pullHint(k);
   over.title = `Show or hide the answers ${lead ? 'over the book' : 'for this page'}${of('over')}`;
   marksKey.title = `Hide the highlight, or show it again${of('marks')}`;
   document.getElementById('clear').title = `Read the answers without the mouse over them, or blur them again${of('over')}`;

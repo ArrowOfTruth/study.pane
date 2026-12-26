@@ -28,7 +28,7 @@ def pinches():
     """Two fingers zoom a PDF's pages, and nothing else: not the main screen, Settings, or a study guide's page. A wksht, its answers, and the txtbk do."""
     path = 'test.999/product/study.guides/lec/ch.01/test.999.ch.01.study.guide.html'
     push((MADE_UP / 'kite.101.ch.18.study.guide.html').read_bytes(), f'{ROOT}/{path}')
-    below = (0, 60, W, H)  # the clock
+    below = (0, 60, W - 12, H)  # not the clock, or a scroll bar on its way out
 
     def moves(name):
         was = shot(f'pinches.{name}')
@@ -48,7 +48,7 @@ def pinches():
     settle(1)
     assert moves('wksht'), 'a wksht has to zoom'
     opened()
-    press('A')
+    tap('Answers')
     settle(1)
     assert moves('answers'), 'the answers over it have to zoom'
     push(rainbow(), f'{ROOT}/{BOOK}')
@@ -114,6 +114,9 @@ def notes():
     path, key = f'test.999/product/notes/lec/{today:%Y.%m.%d}/test.999.lec.{today:%Y.%m.%d}.notes.pdf', f'lec/{today:%Y-%m-%d}'
     there = lambda: 'yes' in sh(f'[ -e {ROOT}/{path} ] && echo yes')
     typed = lambda: json.loads(sh(f'cat {ROOT}/study.pane/cloud.sync/progress/devices/*/test.999.notes.json 2>/dev/null') or '{"notes":{}}')['notes'].get(key, {}).get('html', '')
+    def again():
+        """The button of the class that's on now."""
+        until(lambda: tap_like('Go on with notes') or tap_like('Start notes') or small() and press('back'), 'the button of the class that is on')
     sh(f'am start -W -n {APP}/.MainActivity')
     says('Exam 1')
     says('Start notes')  # the class that's on now has its button on the main screen, which opens its page to write on
@@ -126,7 +129,7 @@ def notes():
     press('back')
     until(lambda: top() == 'MainActivity', 'back')
     assert not there(), 'only looking makes no file'
-    press('N')
+    again()
     until(lambda: top() == 'WkshtActivity' and (lambda p: p.getpixel((W // 2, H * 3 // 4)) == (255, 255, 255))(shot()), 'the first page')
     settle(1.5)
     pen(('p=0.6', (W * 0.3, H * 0.45), (W * 0.5, H * 0.5), (W * 0.6, H * 0.42)))
@@ -136,7 +139,7 @@ def notes():
     marks = [drawn(p) for p in d]
     assert marks[0] > 100 and not any(marks[1:]) and d.page_count == 40, marks
     assert 'TEST 999 LEC' in d[7].get_text() and f'{today.year}' in d[7].get_text(), d[7].get_text()
-    press('N')  # and again, in the same file, with the typed part beside it
+    again()  # in the same file, with the typed part beside it
     until(lambda: top() == 'WkshtActivity' and (lambda p: p.getpixel((W // 2, H * 3 // 4)) == (255, 255, 255))(shot()), 'the first page')
     settle(1.5)
     pen(('p=0.6', (W * 0.3, H * 0.6), (W * 0.5, H * 0.65)))
@@ -159,8 +162,9 @@ def notes():
     assert sum(map(drawn, saved(path))) > marks[0] + 60, 'the second stroke, in the same file'
     says('Your notes') if not small() else None
     if small():
-        tap_like('Ch 01') or tap_like('Exam 1')
-        press('C')
+        settle(1)
+        until(lambda: 'text="Calendar"' in dump() or (press('back'), settle(1)) and None, 'the main page')  # a chapter's own page has no calendar
+        tap_first('Calendar')
     reach('Typed notes')
     until(lambda: 'beside the pen' in screen().lower(), 'it shows on the main screen')
     settle(1)
@@ -185,8 +189,33 @@ def notes():
     press('back')
     until(lambda: top() == 'MainActivity', 'back')
     until(lambda: 'beside the pen' in screen().lower(), 'all of them again')  # some keyboards begin with a capital
-    press('N')  # typing was used last, but a class's notes open to the pen here
+    again()  # typing was used last, but a class's notes open to the pen here
     until(lambda: top() == 'WkshtActivity', 'the pen page again')
+
+
+def recolors():
+    """The calendar's colors, in Settings: one that's taken trades places, it's in this device's own file, the main screen has it, and a newer choice from another device shows."""
+    mine = lambda: json.loads(sh(f'cat {ROOT}/study.pane/cloud.sync/progress/devices/*/all.colors.json 2>/dev/null') or '{}')
+    red, purple = (0xd0, 0x14, 0x2c), (0x7b, 0x3a, 0x94)
+    many = lambda i, c: sum(max(abs(a - b) for a, b in zip(p, c)) < 12 for p in pixels(i))
+    chapter()
+    if small():
+        press('back')  # to the list, which has the menu
+    pick('Settings')
+    until(lambda: top() == 'DriveActivity', 'Settings')
+    until(lambda: 'Calendar colors' in screen(), 'the colors')
+    reach('Red: Quiz has it, so they trade places')  # of the first row that offers it: Lecture and reading
+    until(lambda: mine().get('items', {}).get('is') == [3, 2, 1, 4, 5, 6], 'the two trading places')
+    until(lambda: 'Blue: Quiz has it, so they trade places' in screen(), 'the rows showing it')
+    shot('recolors')
+    fits_in()
+    push(json.dumps({'version': 1, 'items': {'is': [2, 1, 3, 4, 5, 6], 'at': int(time.time() * 1000) + 86400000}}), f'{ROOT}/study.pane/cloud.sync/progress/devices/other/all.colors.json')
+    press('back')
+    until(lambda: top() == 'MainActivity', 'the main screen')
+    pick('Settings')
+    until(lambda: top() == 'DriveActivity', 'Settings')
+    until(lambda: 'Purple: Lab has it' not in screen() and 'Blue: Lab has it, so they trade places' in screen(), "the other device's choice")
+    sh(f'rm -r {ROOT}/study.pane/cloud.sync/progress/devices/other')
 
 
 def dates_say(n):
@@ -319,22 +348,21 @@ def marked():
     assert abs((a[0] - r[0]) / wide - 0.03 / 0.56) < 0.02 and abs((r[2] - a[2]) / wide - 0.03 / 0.56) < 0.02 and abs(a[1] - r[1]) < 12 and abs(a[3] - r[3]) < 12, (a, r)
     assert TOP < a[1] and a[3] < H - 60, a
     fits_in('Highlight')
-    press('H')
-    until(lambda: not yellow(shot()), 'H putting it away')
-    press('H')
+    tap('Highlight')
+    until(lambda: not yellow(shot()), 'Highlight putting it away')
+    tap('Highlight')
     until(lambda: yellow(shot()), 'and bringing it back')
-    sh('input keycombination 113 34')
+    tap('Search')
     settle(1.5)
     type_('zebra')
     settle(1.5)
-    press('esc')
+    closes()
     until(lambda: 'Highlight' in screen() and top() == 'ReadActivity' and yellow(shot('marked.after')), 'it is still there after a search')
-    press('left')
-    until(lambda: not yellow(shot()), 'the page before')
-    press('H')
-    press('H')
-    until(lambda: yellow(shot()), 'H going back to it')
-    press('esc')
+    scroll(lambda: not yellow(shot()), up=False)
+    tap('Highlight')
+    tap('Highlight')
+    until(lambda: yellow(shot()), 'Highlight going back to it')
+    press('back')
     until(lambda: top() == 'MainActivity', 'back at the flashcard')
     tap_first('Good')
     says('And this?')

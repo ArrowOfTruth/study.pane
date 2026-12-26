@@ -1,7 +1,6 @@
 package study.pane.app;
 
 import android.net.Uri;
-import android.view.KeyEvent;
 import android.view.View;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
@@ -150,20 +149,6 @@ final class Book extends Beside {
         MainActivity.poke();
         Opener.say(a, "This section is " + (done ? "marked completed." : "not marked completed now."));
         inside();
-    }
-
-    /** With Shift, the wksht's own keys are the book's: the arrows turn it, and D marks its section. */
-    @Override boolean key(KeyEvent e) {
-        if (!e.isShiftPressed()) return false;
-        Runnable r;
-        switch (e.getKeyCode()) {
-            case KeyEvent.KEYCODE_DPAD_RIGHT: case KeyEvent.KEYCODE_PAGE_DOWN: r = () -> page.by(1); break;
-            case KeyEvent.KEYCODE_DPAD_LEFT: case KeyEvent.KEYCODE_PAGE_UP: r = () -> page.by(-1); break;
-            case KeyEvent.KEYCODE_D: r = this::mark; break;
-            default: return false;
-        }
-        if (e.getAction() == KeyEvent.ACTION_DOWN) r.run();
-        return true;
     }
 
     @Override void close() {

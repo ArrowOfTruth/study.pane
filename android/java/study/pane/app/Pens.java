@@ -149,7 +149,6 @@ final class Pens {
     Ink now() { return any() && !ERASER.equals(state().getSelectedTool()) ? own.get(kind) : null; }
     private AnnotationToolbarState state() { return tools.getState().getValue(); }
     boolean on(String tool) { return tool.equals(ERASER) ? ERASER.equals(state().getSelectedTool()) : now() != null && kind.equals(tool); }
-    boolean undo(boolean forward) { return forward ? state().getCanRedo() : state().getCanUndo(); }
     /** Hide all ink, or show it again. */
     void hide() {
         AnnotationToolbarState s = state();
@@ -160,14 +159,6 @@ final class Pens {
     }
     boolean any() { return tools.getState().getValue().getSelectedTool() != null; }
     boolean visible() { return tools.getState().getValue().isAnnotationVisible(); }
-
-    void use(int i) { if (i < favorites.size()) use(favorites.get(i)); }
-    /** The favorite after the one in use, or before it. */
-    void next(int by) {
-        if (favorites.isEmpty()) return;
-        int i = favorites.indexOf(now());
-        use(favorites.get(i < 0 ? by > 0 ? 0 : favorites.size() - 1 : (i + by + favorites.size()) % favorites.size()));
-    }
 
     // ---- more than one bar
 
@@ -217,7 +208,7 @@ final class Pens {
         if (favorites.contains(i) && !i.equals(last.get(bar))) { last.set(bar, i); save(); }
         kept.edit().putString(i.kind, i.toString()).putString("tool", i.kind).apply();
         select(i.light ? Ink.LIGHT : Ink.PEN);
-        row.post(() -> { View v = row.getChildAt(1 + favorites.indexOf(i)); if (v != null) scroll.see(v); }); // one scrolled out of sight, picked by its key
+        row.post(() -> { View v = row.getChildAt(1 + favorites.indexOf(i)); if (v != null) scroll.see(v); }); // one that is scrolled out of sight
     }
 
     private void select(String tool) {
@@ -309,8 +300,13 @@ final class Pens {
             row.addView(v, new LinearLayout.LayoutParams(px(Bar.Scroll.MOST), px(Look.HIGH)));
         }
         for (View v : new View[] { swap, add }) row.addView(v, new LinearLayout.LayoutParams(px(END), px(Look.HIGH)));
+        if (began) look(); // these are new ones
     }
 
-    /** Raise the one in use. */
-    void look() { rubber.setSelected(on(ERASER)); if (began) for (int i = 0; i < row.getChildCount(); i++) row.getChildAt(i).invalidate(); }
+    /** Raise the one in use, and tell a screen reader which it is. */
+    void look() {
+        rubber.setSelected(on(ERASER));
+        if (began) for (int i = 0; i < row.getChildCount(); i++) row.getChildAt(i).invalidate();
+        for (int n = 0; began && n < favorites.size() && n + 1 < row.getChildCount(); n++) row.getChildAt(n + 1).setSelected(favorites.get(n).equals(now()));
+    }
 }

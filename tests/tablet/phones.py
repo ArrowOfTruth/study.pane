@@ -28,9 +28,10 @@ def phone_pen():
     shot('phone.pen')
     d = leave()
     assert stamps(d) == 1 and ink(look(d[0]), AT) > 100, f'the pen acted as a finger: {stamps(d)} strokes'
-    for n, tool in enumerate('EL', 2):
-        opened(tools=False)
-        press(tool, 'I')  # its key brings the tools out, then they're put away with it still in use
+    for n, tool in enumerate(('Eraser', 'Lasso'), 2):
+        opened()
+        tap(tool)
+        tap('Pens')  # put away with it still in use
         settle(0.6)
         pen(('p=0.5', *LINE))  # over what's there: the eraser would take that away
         d = leave()
@@ -68,9 +69,9 @@ def phone_wksht():
     assert stamps(d) == 2 and ink(look(d[0]), AT) > 100, stamps(d)
 
     opened(tools=False)
-    press('right', 'right', 'right')  # several pages fit on the screen: each press still goes one on
-    settle(1)
-    press('2')  # a pen's own key brings them out too
+    page(4)
+    tap('Pens')
+    favorite(2)
     settle(1)
     mid = (H + TOP) // 2 + 60
     pen(('p=0.5', (300, mid), (700, mid)))
@@ -79,7 +80,8 @@ def phone_wksht():
     assert [stamps_on(p) for p in d] == [2, 0, 0, 1, 0, 0], [stamps_on(p) for p in d]
     sh(f"am start -W -n {APP}/.WkshtActivity --es path {WKSHT} --es key '{KEY}' --ez vid true")
     settle(3)
-    press('right', 'I')
+    page(5)
+    tap('Pens')
     settle(1)
     pen(('p=0.5', (300, mid), (700, mid)))
     size(*PHONE, wide=True)
@@ -90,7 +92,7 @@ def phone_wksht():
     fits_in('Fit page height', 'Fit page width', 'Hide what I wrote', 'Pens', 'Menu')
     tap('Menu')
     fits_in('Pages')
-    press('M')
+    press('back')
     d = leave()
     assert [stamps_on(p) for p in d] == [2, 0, 0, 1, 1, 0], [stamps_on(p) for p in d]
 
@@ -105,7 +107,7 @@ def phone_vid():
     opened(tools=False)
     more('Vid')
     until(lambda: red(shot().getpixel((W // 2, TOP * 3))), 'the vid playing')
-    press('K')
+    tap('Play or pause')
     v = until(lambda: bounds('Vid window'), 'the window')
     shot('phone.vid')
     assert v[0] == 0 and v[2] == W and abs(v[1] - TOP) < 4 and v[3] < H * 0.6, v
@@ -131,10 +133,14 @@ def phone_vid():
     fits_in()
     tap_first('Vids')
     until(lambda: tap_like('Resume at') or tap_like('Watch'), 'the vid\'s button')  # by itself, on the whole screen. Where the vid had come to 5 seconds, it goes on from there
-    until(lambda: red(shot().getpixel((W // 2, H // 2))), 'the vid')
-    press('K')
+    until(lambda: any(red(shot().getpixel((W // 2, y))) for y in range(H // 5, H, H // 10)), 'the vid')
+    settle(1)
     shot('phone.vid.whole')
-    fits_in()
+    fits_in('Back', 'Wksht', 'Play or pause', '10 seconds back', '10 seconds ahead', 'Full screen')
+    size(*PHONE, wide=True)
+    settle(1.5)
+    shot('phone.vid.whole.wide')
+    fits_in('Back', 'Play or pause', 'Full screen')
 
 
 @phone
@@ -148,13 +154,9 @@ def phone_reads():
     says('P.3/6')
     assert near(shot('phone.reads').getpixel((W // 2, (H + TOP) // 2)), PAINT[2])
     fits_in('Search', 'Mark completed', 'Done')
-    press('right')
-    says('P.4/6')
-    press('left')
-    settle(1.2)
-    press('left')
-    says('P.2/6')
-    press('esc')
+    scroll(lambda: 'P.4/6' in screen())
+    scroll(lambda: 'P.3/6' in screen(), up=False)
+    press('back')
     drive()
     shot('phone.settings')
     fits_in('Done')
@@ -166,8 +168,7 @@ def phone_book():
     with_book()
     opened(BWKSHT, BKEY, tools=False, vid=False)
     fits_in('Pens', 'Menu')
-    press('right')
-    settle(1)
+    page(2)
     more('Book')
     b = book_at(3)
     shot('phone.book')

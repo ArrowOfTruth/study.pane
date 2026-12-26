@@ -32,6 +32,7 @@ const wins=()=>BrowserWindow.getAllWindows(); const byKind=k=>wins().filter(w=>w
 // A hidden window can hand over the frame from before the last change, and draws the new one only then: so it's asked until two are the same (2026.12.25). A vid that plays never is.
 const shot=async(w,n)=>{try{let i=null,b=null; for(let k=0;k<6;k++){i=await w.webContents.capturePage(undefined,{stayHidden:true}); const was=b; b=i.toBitmap(); if(was&&was.equals(b))break; await wait(60)} fs.writeFileSync(path.join(path.dirname(process.env.PT_LOG),n+'.png'),i.toPNG())}catch(e){say(false,'shot '+n,String(e))}};
 module.exports={AT:process.env.STUDY_PANE_COURSES,app,dialog,say,wait,calm,until,wins,byKind,js,shot,J,D,asked:()=>asked,clearAsked:()=>{asked=[]},answer:(...a)=>{answers=a},second:()=>second,spawn:()=>cp.spawn(process.execPath,[],{env:{...process.env,PT_CHILD:'1'},stdio:'ignore'})};
+if(process.env.PT_CHILD!=='1')app.on('will-quit',()=>{if(app.listenerCount('will-quit')<3)say(false,'the pane closed in the middle of the test')}); // the pane and this listen, and so does a test that means it to. app.exit(), as the others end, doesn't come here
 const its=process.env.PT_CHILD==='1'?null:require(process.env.PT_CASE); its?.before?.(module.exports); // what has to be there before the pane starts
 require(P);
 if (its) app.whenReady().then(()=>its(module.exports)).catch(e=>{say(false,'case',e.stack);app.exit(2)}).finally(()=>{});

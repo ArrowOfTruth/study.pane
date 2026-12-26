@@ -180,8 +180,8 @@ final class Bar extends LinearLayout {
         return i;
     }
 
-    /** The drop-down under it. The same key closes it, and any other key there does what it does on the wksht. */
-    void drop(Activity a, java.util.function.Predicate<android.view.KeyEvent> keys) {
+    /** The drop-down under it. */
+    void drop(Activity a) {
         if (out().isEmpty()) return;
         android.app.Dialog d = new android.app.Dialog(a, R.style.Drop);
         LinearLayout all = Look.column(a);
@@ -199,12 +199,6 @@ final class Bar extends LinearLayout {
         s.addView(all);
         all.setMinimumWidth(px(190));
         d.setContentView(s);
-        d.setOnKeyListener((x, k, e) -> {
-            if (k == android.view.KeyEvent.KEYCODE_M || k == android.view.KeyEvent.KEYCODE_ESCAPE) { if (e.getAction() == android.view.KeyEvent.ACTION_DOWN) d.dismiss(); return true; }
-            if (k < android.view.KeyEvent.KEYCODE_A || k > android.view.KeyEvent.KEYCODE_Z || e.getAction() != android.view.KeyEvent.ACTION_DOWN) return false;
-            d.dismiss();
-            return keys.test(e);
-        });
         int[] at = new int[2];
         more.getLocationInWindow(at);
         android.view.Window w = d.getWindow();
@@ -238,12 +232,26 @@ final class Bar extends LinearLayout {
     static final class Tool extends View {
         private final Drawable icon;
         int ink = R.color.text;
+        private boolean off;
+        /** Make it look off, and say so to a screen reader. It still takes a tap: Android throws one away on a button that's really off, also when what's pressed just before it is about to turn it on. */
+        void off(boolean o) { if (off != o) { off = o; invalidate(); } }
+        boolean off() { return off; }
+        @Override public void onInitializeAccessibilityNodeInfo(android.view.accessibility.AccessibilityNodeInfo i) { super.onInitializeAccessibilityNodeInfo(i); i.setEnabled(!off); }
         Tool(Context c, Drawable icon) { super(c); this.icon = icon.mutate(); }
+        private boolean held; // pressed, and the finger is still on it
+        /** Every tap counts. When the tablet was busy for a moment, two taps come at once, and Android then ends the second press along with the first, so that tap would do nothing. */
+        @android.annotation.SuppressLint("ClickableViewAccessibility") @Override public boolean onTouchEvent(android.view.MotionEvent e) {
+            int a = e.getActionMasked(), far = android.view.ViewConfiguration.get(getContext()).getScaledTouchSlop();
+            if (a == android.view.MotionEvent.ACTION_DOWN) held = true;
+            if (a == android.view.MotionEvent.ACTION_CANCEL || e.getX() < -far || e.getY() < -far || e.getX() > getWidth() + far || e.getY() > getHeight() + far) held = false;
+            if (a == android.view.MotionEvent.ACTION_UP && held) { held = false; if (!isPressed()) setPressed(true); }
+            return super.onTouchEvent(e);
+        }
         @Override protected void onDraw(Canvas c) {
             int s = Look.px(getContext(), 22), x = (getWidth() - s) / 2, y = (getHeight() - s) / 2;
             icon.setBounds(x, y, x + s, y + s);
-            icon.setTint(Look.color(getContext(), isSelected() ? R.color.card : isEnabled() ? ink : R.color.soft));
-            icon.setAlpha(isEnabled() ? 255 : 120);
+            icon.setTint(Look.color(getContext(), isSelected() ? R.color.card : !off ? ink : R.color.soft));
+            icon.setAlpha(off ? 120 : 255);
             icon.draw(c);
         }
     }
@@ -389,7 +397,7 @@ final class Bar extends LinearLayout {
     /** The favorites' own scrolling: it goes where it's dragged and stops when let go, with nothing gliding on by itself. */
     static final class Scroll extends HorizontalScrollView {
         static final String PEN = "pen";
-        static final int LEAST = 20, MOST = 36; // dp: a pen is as wide as there's room for, so as many as can show do
+        static final float LEAST = 20, MOST = 29.5f; // dp: how far it is from one pen to the next. They're 10 wide, so that's 19.5 between them (the user's choice, 2026.12.26). Where that's too much for all of them to show, it's less
         @Override protected void onMeasure(int w, int h) {
             LinearLayout row = (LinearLayout) getChildAt(0);
             float d = getResources().getDisplayMetrics().density;

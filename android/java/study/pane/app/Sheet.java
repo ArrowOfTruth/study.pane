@@ -28,16 +28,13 @@ public final class Sheet extends EditablePdfViewerFragment implements Lasso.Home
     <T extends View> T part(int id) { return requireView().findViewById(id); }
     /** Whether anything was written or changed since the last save. */
     boolean changed() { return undo == null ? hasUnsavedChanges() : undo.changed(); }
-    private int aim; // the page asked for last, and when: it takes a moment to be there, and the next key press counts from it
-    private long aimed;
+    private int aim; // the page asked for last: it takes a moment to be there
     void go(int p) {
         if (!ready) return;
         aim = Math.max(0, Math.min(pages - 1, p));
-        aimed = SystemClock.uptimeMillis();
         if (home().next >= 0) home().next = aim;
         Guard.sized(pdf, () -> pdf.scrollToPage(aim));
     }
-    void by(int n) { go((SystemClock.uptimeMillis() - aimed < 1_000 ? aim : page()) + n); }
     /** Make the page as high as the screen, or as wide. What's in the middle stays there, as far as the page's edges allow. */
     void fit(boolean high) { fit(high, -1); }
     /** And go to this page, unless it's higher than the screen: then the part you were at counts. */
@@ -67,18 +64,21 @@ public final class Sheet extends EditablePdfViewerFragment implements Lasso.Home
         steps.add(forward);
         if (steps.size() == 1) next();
         pause();
+        if (home() != null) home().able();
     }
     private final java.util.ArrayDeque<Boolean> steps = new java.util.ArrayDeque<>();
     private void next() {
         if (!isAdded()) { steps.clear(); return; }
         if (undo.busy() || home().writing || drawing() || home().rub.busy()) { pdf.postDelayed(this::next, 40); return; } // a save, or the last step, goes first
-        home().lasso.clear();
-        undo.step(steps.remove());
+        boolean forward = steps.remove();
+        if (undo.can(forward)) { home().lasso.clear(); undo.step(forward); }
         if (steps.isEmpty()) pause(); else next();
     }
     private boolean beside; // a save goes on, beside the screen's own work: see apply()
     private void pause() { if (home() != null && home().hand != null) home().hand.hold(beside || !steps.isEmpty()); }
     private void saving(boolean on) { beside = on; pause(); }
+    /** Whether a step waits its turn. */
+    boolean waits() { return !steps.isEmpty(); }
     /** Whether one is about to be done: a save before then would be of the page without it. */
     boolean stepping() { return !steps.isEmpty() && !drawing() && !home().rub.busy(); }
     @Override public History undo() { return undo; }
@@ -133,7 +133,7 @@ public final class Sheet extends EditablePdfViewerFragment implements Lasso.Home
         ready = true;
         home().sections = new Sections(d);
         home().paged();
-        home().keys.requestFocus();
+        home().quiet.requestFocus();
         android.content.Intent i = home().getIntent();
         int p = i.getBooleanExtra("beside", false) || i.getIntExtra("page", 0) < 1 ? home().place().getInt(home().paper.file().getName(), 0) : i.getIntExtra("page", 0) - 1; // a section's part of it, or where you were
         if (p > 0 && p < d.getPageCount()) { aim = p; pdf.post(() -> Guard.sized(pdf, () -> pdf.scrollToPage(p))); }

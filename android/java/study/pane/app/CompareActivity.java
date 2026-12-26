@@ -6,7 +6,6 @@ import android.content.res.Configuration;
 import android.graphics.Bitmap;
 import android.net.Uri;
 import android.os.Bundle;
-import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.View;
 import android.widget.FrameLayout;
@@ -78,7 +77,6 @@ public final class CompareActivity extends AppCompatActivity {
         all.addView(pair, new LinearLayout.LayoutParams(-1, 0, 1));
         setContentView(all);
         turned(getResources().getConfiguration());
-        Look.keys(pair);
         tell();
         if (kept != null) { open(here, kept.file); return; }
         where.setText("Getting OneDrive's");
@@ -243,25 +241,6 @@ public final class CompareActivity extends AppCompatActivity {
 
     private void back() { if (kept != null) { Opener.back(this, kept); finish(); } }
 
-    @Override public boolean dispatchKeyEvent(KeyEvent e) {
-        Runnable r = null;
-        switch (e.getKeyCode()) {
-            case KeyEvent.KEYCODE_ESCAPE: r = this::finish; break;
-            case KeyEvent.KEYCODE_LEFT_BRACKET: r = () -> step(-1); break;
-            case KeyEvent.KEYCODE_RIGHT_BRACKET: r = () -> step(1); break;
-            case KeyEvent.KEYCODE_DPAD_LEFT: case KeyEvent.KEYCODE_PAGE_UP: r = () -> by(-1); break;
-            case KeyEvent.KEYCODE_DPAD_RIGHT: case KeyEvent.KEYCODE_PAGE_DOWN: r = () -> by(1); break;
-            case KeyEvent.KEYCODE_1: r = () -> pick("mine"); break;
-            case KeyEvent.KEYCODE_2: r = () -> { if (ask != null) pick("theirs"); else back(); }; break;
-            case KeyEvent.KEYCODE_S: r = () -> { if (pair != null && pair.how == Pair.ONE) flip(1 - shown); }; break;
-            case KeyEvent.KEYCODE_B: r = () -> pick("both"); break;
-            default:
-        }
-        if (r == null) return super.dispatchKeyEvent(e);
-        if (e.getAction() == KeyEvent.ACTION_DOWN && e.getRepeatCount() == 0) r.run();
-        return true;
-    }
-    private void by(int n) { for (ReadActivity.Page s : sides) if (s != null) s.by(n); }
 
     @Override public void finish() { super.finish(); overridePendingTransition(0, 0); }
 }

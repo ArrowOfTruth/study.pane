@@ -50,15 +50,24 @@ addEventListener('keydown', async e => {
   e.stopPropagation();
   const { a, first } = waiting, k = keyName(e);
   if (['Control', 'Alt', 'AltGraph', 'Shift', 'Meta'].includes(e.key) || e.repeat) return; // more is coming
-  if (e.key === 'Escape' || e.key === 'Enter' && first) { waiting = null; return draw(); }
+  if (e.key === 'Escape' || e.key === 'Enter' && first) { waiting = null; if (a === 'quit' && first && e.key === 'Enter') await set(a, [first]); return draw(); }
   if (e.key === 'Backspace') { waiting = null; await set(a, []); return draw(); }
   if (k === null) { said.textContent = "That key can't be used. Try another."; return; }
   if (a.startsWith(GLOBAL) && !canBeGlobal(k)) { said.textContent = 'A global hotkey needs Ctrl or Alt with it, or has to be a function key. Try another.'; return; }
+  if (a === 'quit' && first === k) { waiting = null; await set(a, [`${k} ${k}`]); return draw(); }
   waiting = first || slots(a) < 2 ? null : { a, first: k };
+  if (a === 'quit' && !first) { said.textContent = 'Press the same key again to need it twice, or Enter to need it once.'; return draw(); } // nothing is taken from another action until it's known
   await set(a, first && first !== k ? [first, k] : [k]);
   if (waiting && waiting.first === k) said.textContent = `${said.textContent} Press a second key for it, or Enter to finish.`.trim();
   draw();
 }, true);
+// The calendar's colors, now and whenever another device's come
+const palette = colors.choices();
+document.getElementById('colors').append(palette.root);
+const recolor = async () => { const { courses } = await pane.view(false); await colors.load(); palette.draw(courses); };
+pane.onChange(recolor);
+recolor();
+
 // Newer versions, where the pane was installed. The same as in the Android app's Settings, with its key.
 const button = document.getElementById('update');
 async function version(go) {
@@ -75,6 +84,16 @@ async function version(go) {
 button.onclick = () => version(true);
 addEventListener('keydown', e => { if (!waiting && !e.repeat && !button.disabled && keyName(e) === 'U') { e.preventDefault(); button.click(); } });
 version();
+
+document.getElementById('github').onclick = () => pane.github();
+addEventListener('keydown', e => { if (!waiting && !e.repeat && keyName(e) === 'G') { e.preventDefault(); pane.github(); } });
+
+const second = pressedTwice();
+addEventListener('keydown', e => { // the pane's own key for closing it works here too
+  if (waiting || e.repeat) return;
+  const name = keyName(e), two = second(name);
+  if (name && keys.quit.includes(name) || two && keys.quit.includes(two)) pane.quit();
+});
 
 addEventListener('blur', () => { if (waiting) { waiting = null; draw(); } });
 

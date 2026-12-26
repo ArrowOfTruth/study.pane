@@ -325,7 +325,7 @@ const notes = (() => {
   }
   function fill() { page.innerHTML = live(on.html) || '<div><br></div>'; }
 
-  const bar1 = () => el('div.marks', { role: 'toolbar', 'aria-label': 'Formatting' }, ...TOOLS.map(([id, name, sign, f, state, key, less]) => el(`button.btn.icon.${id}${less ? '.less' : ''}`, { 'data-k': `nt${id}`, 'aria-label': name, title: `${name} (${key})`, ...(state && { 'aria-pressed': 'false' }),
+  const bar1 = () => el('div.marks', { role: 'toolbar', 'aria-label': 'Formatting' }, ...TOOLS.map(([id, name, sign, f, state, key, less]) => el(`button.btn.icon.${id}${less ? '.less' : ''}`, { 'data-k': `nt${id}`, 'aria-label': name, title: `${name}${keyTip(key)}`, ...(state && { 'aria-pressed': 'false' }),
     onpointerdown: e => e.preventDefault(), /* the place you type at stays */ onclick: () => { f(); pressed1(); } }, sign.length > 3 ? icon(sign) : sign)),
     el('button.btn.icon.phone.moretools', { 'data-k': 'ntmore', 'aria-label': 'More formatting', onpointerdown: e => e.preventDefault(), onclick: e => e.currentTarget.parentElement.classList.toggle('all') }, icon('M6 12h.010M12 12h.010M18 12h.010')));
 
@@ -336,7 +336,7 @@ const notes = (() => {
     const { c, side, day, key } = on, either = (id, text, more) => el('button.btn', { 'data-k': `as${id}`, 'aria-pressed': id === 'typed', ...more }, text);
     const head = parts.head('notes', [title(c, side), el('span.kept1')], roomy.matches ? dates.long(day) : dates.short(day),
       el('div.either', { role: 'group', 'aria-label': 'Which part of the notes' }, ...written(c.code, key).slice(1).map((p, n) => either(`pen${n + 2}`, `Written ${n + 2}`, { onclick: () => write(c, key, p) })), either('pen', 'Written', { onclick: () => write(c, key), ...(!pane.can.pen && !written(c.code, key).length && { disabled: '', title: 'Nothing is written with the pen yet' }) }), either('typed', 'Typed', { onclick: () => localStorage.setItem('notes.as', 'typed') })));
-    head.prepend(el('button.btn.icon', { 'data-k': 'today1', 'aria-label': came ? 'Back to all class notes' : 'Back to the calendar', title: `${came ? 'Back to all class notes' : 'Back to the calendar'} (Esc)`, onclick: back }, icon(BACK)));
+    head.prepend(el('button.btn.icon', { 'data-k': 'today1', 'aria-label': came ? 'Back to all class notes' : 'Back to the calendar', title: `${came ? 'Back to all class notes' : 'Back to the calendar'}${keyTip('Esc')}`, onclick: back }, icon(BACK)));
     root.prepend(head);
     return root;
   }

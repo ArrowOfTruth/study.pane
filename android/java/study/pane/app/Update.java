@@ -19,7 +19,8 @@ import org.json.JSONObject;
 /** Newer versions of this app. They come from GitHub, where the newest one is for everyone, without a sign-in: a sync looks for one, also with the app closed (SyncJob), and Settings can
  *  look right away. Only Android installs it, once you say so, and only when it's signed with the same key as this one. */
 final class Update {
-    private static final String LATEST = "https://github.com/ArrowOfTruth/study.pane/releases/latest/download"; // version.json says what's there: its version, size, and SHA-256
+    static final String REPO = "https://github.com/ArrowOfTruth/study.pane";
+    private static final String LATEST = REPO + "/releases/latest/download"; // version.json says what's there: its version, size, and SHA-256
     static final String OURS = "update/study.pane.apk"; // where it's kept until it's installed: not in what syncs
     private static final long OFTEN = 1_800_000, MOST = 300_000_000;
 

@@ -36,8 +36,8 @@ FILM, BOOK = 'test.999/_untracked/source/vids/lec/ch.01/extracurricular.test/tes
 BKEY, BWKSHT = 'test.999|wksht:ch.01:test', 'test.999/product/wkshts/lec/ch.01/test.999.ch.01.test.wksht.pdf'  # the book's
 SAID = 'study.pane/cloud.sync/tablet/captions/test.999.json'  # what the vid says, as the pane on the computer puts it there
 KEY, KEY2 = 'test.999|vid:aaaaaaaaaaa', 'test.999|vid:bbbbbbbbbbb'
-PENS = 'PEN 1 #000000|PEN 3 #DD0000|PENCIL 1.5 #2B2B2B|PENCIL 1.5 #1F5FD1|HIGHLIGHTER 24 #FFFF00'  # keys 1 to 5
-KEYS = {**{str(n): 7 + n for n in range(10)}, **{c: 29 + i for i, c in enumerate('ABCDEFGHIJKLMNOPQRSTUVWXYZ')}, 'back': 4, 'left': 21, 'right': 22, 'esc': 111}
+PENS = 'PEN 1 #000000|PEN 3 #DD0000|PENCIL 1.5 #2B2B2B|PENCIL 1.5 #1F5FD1|HIGHLIGHTER 24 #FFFF00'
+KEYS = {'back': 4, 'enter': 66}  # Android's own. The app itself has no keys (the user, 2026.12.26)
 PT, TOP = 1920 / 1224, 72  # screen pixels to a point of the page, and where the first page starts under the bar
 args = out = None
 PHONE = 1080, 2400, 420  # 411 x 914 dp, an ordinary one
@@ -166,11 +166,11 @@ def timed(name, f):
     return g
 
 
-for _f, _name in (('settle', 'coming to rest'), ('press', 'keys'), ('press_', 'keys'), ('tap_at', 'taps'), ('play', 'the pen'), ('look_now', 'reading the screen'), ('shot', 'pictures'), ('until', 'waiting for something'), ('fresh', 'starting over'), ('push', 'files'), ('look', 'looking at pages'), ('type_', 'typing')):
+for _f, _name in (('settle', 'coming to rest'), ('press', 'keys'), ('tap_at', 'taps'), ('play', 'the pen'), ('look_now', 'reading the screen'), ('shot', 'pictures'), ('until', 'waiting for something'), ('fresh', 'starting over'), ('push', 'files'), ('look', 'looking at pages'), ('type_', 'typing')):
     globals()[_f] = timed(_name, globals()[_f])
 
-TESTS = [writes, pressure, pencil, shading, presses, meanwhile, button, eraser, rub, flick, edge, lasso, around, starts, room, pages, answers, done, colors, mixes, goes, tries, plays, captions, drops, bars, hides, fits, long, outside, remembers, follows, vid, reads, book, sections, follows_book, guides, opens, beside, notes, studies, marked, onedrive, folder, troubles, syncs, replaces, untouched, updates, returns, theme, front, downloads, costs,
-         phone_pen, phone_wksht, phone_vid, phone_reads, phone_book, wakes, pinches, semester, *map(phone, [captions, semester, answers, colors, beside, notes, studies, marked, onedrive, theme, front])]  # only what looks or works another way there: tools/coverage.py says what a test reaches that no other does
+TESTS = [writes, pressure, pencil, shading, presses, meanwhile, button, eraser, rub, flick, edge, lasso, around, starts, room, pages, answers, done, colors, mixes, goes, tries, plays, captions, drops, bars, hides, fits, long, outside, remembers, follows, vid, reads, book, sections, follows_book, guides, opens, beside, notes, studies, marked, onedrive, folder, troubles, syncs, replaces, untouched, updates, returns, theme, front, recolors, downloads, costs,
+         phone_pen, phone_wksht, phone_vid, phone_reads, phone_book, wakes, pinches, semester, *map(phone, [captions, semester, answers, colors, beside, notes, studies, marked, onedrive, theme, front, recolors])]  # only what looks or works another way there: tools/coverage.py says what a test reaches that no other does
 
 
 def rules():
@@ -434,6 +434,7 @@ def one(t, name):
         wrong = f'{type(e).__name__}: {e}'
         system = sh("logcat -b all -d -v time | grep -vE 'SettingsToPropertiesMapper|gs.intelligence|PrefCtrlListHelper|CredManRegistration' | tail -n 20000")  # what Android itself says: whether it closed the app, and why
         shot(f'{t.__name__}.failed')
+        (out / f'{t.__name__}.failed.txt').write_text(look_now() or '', encoding='utf-8')  # and what a screen reader would read on it
     log = sh('logcat -d -s AndroidRuntime:E pane:W')
     if 'the ink was still being drawn' in log and not wrong:
         wrong = "the ink library's drawing thread didn't stop in time (Guard)"

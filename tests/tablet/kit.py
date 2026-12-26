@@ -19,7 +19,11 @@ def paper(pages=6, title='WKSHT Q', color=(0.36, 0.2, 0.6)):
 
 
 def saved(path=WKSHT):
-    return pymupdf.open(stream=adb('exec-out', f'cat {ROOT}/{path}'), filetype='pdf')
+    data = adb('exec-out', f'cat {ROOT}/{path}')
+    try:
+        return pymupdf.open(stream=data, filetype='pdf')
+    except pymupdf.FileDataError:
+        raise AssertionError(f'{path} is no PDF: {len(data)} bytes, from {data[:120]} to {data[-40:]}. In its folder: ' + sh(f'ls -la {os.path.dirname(f"{ROOT}/{path}")}')) from None
 
 
 def look(page):
@@ -74,7 +78,7 @@ def opened(path=WKSHT, key=KEY, tools=True, vid=True):
     until(lambda: 'purple' if (lambda p: p[2] > p[1] + 40)(shot().getpixel((round(0.6 * W), TOP + round(75 * PT)))) else None, 'the wksht on the screen')
     settle(1)
     if small() and tools:
-        press('I')
+        tap('Pens')
         settle(0.6)
 
 
@@ -115,9 +119,60 @@ def still(name):
 
 
 def press(*keys):
+    """What Android itself has a key for: back, and the keyboard's Enter."""
     for k in keys:
-        sh('input keycombination 113 %d' % KEYS[k[1:]] if k[0] == '^' else f'input keyevent {KEYS[k]}')  # ^Z: with Ctrl
+        sh(f'input keyevent {KEYS[k]}')
         time.sleep(0.15 * SLOW)  # to draw it. The next one waits by itself until this one was taken in (READY)
+
+
+def fill(text, enter=True):
+    """Type this in the box that's in use, in place of what's there."""
+    sh(f"input keycombination 113 29; input text {text}{'; input keyevent 66' if enter else ''}")
+    settle(1)
+
+
+def favorite(n, change=False):
+    """Take this pen of the favorites bar, or open it to change it: a tap on the one in use does that."""
+    def at():
+        return re.search(r'content-desc="Favorite %d: [^"]*"[^>]* selected="(\w+)"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"' % n, dump())
+    on, a, b, c, d = until(lambda: (lambda m: m and m.groups())(rests(lambda: (lambda m: m and m[0])(at())) and at()), f'favorite {n} on the bar')
+    if on != 'true':
+        tap_at((int(a) + int(c)) // 2, (int(b) + int(d)) // 2)
+        until(lambda: at()[1] == 'true', f'favorite {n} in use')
+    if change:
+        m = until(at, f'favorite {n}')
+        tap_at((int(m[2]) + int(m[4])) // 2, (int(m[3]) + int(m[5])) // 2)
+        says('Change favorite pen')
+    settle(0.5)
+
+
+def page(n):
+    """Go to this page of the wksht, from the list of them."""
+    more('Pages')
+    tap_first('First page' if n == 1 else f'Slide {n}')
+    until(lambda: 'Go to' not in screen(), 'the list closing')
+    settle(1)
+
+
+def scroll(there, up=True, x=None):
+    """A finger moves the page, up or down, until this is so."""
+    for _ in range(20):
+        if there():
+            return
+        a, b = (H * 2 // 3, H // 3) if up else (H // 3, H * 2 // 3)
+        drag(x or W // 2, a, x or W // 2, b)
+    raise AssertionError('never came there, however far a finger moved it')
+
+
+def low():
+    """How far down the middle of a vid by itself is: under its bar, which takes more of a phone's screen."""
+    return H * 13 // 20
+
+
+def middle(name):
+    """The middle of what has this name, to tap it from the tablet itself, as fast as it can."""
+    a, b, c, d = until(lambda: bounds(name), f'"{name}" on the screen')
+    return f'{(a + c) // 2} {(b + d) // 2}'
 
 
 def type_(text):
@@ -362,13 +417,14 @@ def chapter():
         if 'The first section' in screen():
             settle(1)
             return 'The first section' in screen()  # still: a phone that's turning upright shows it first as it was on its side
-        tap_like('Ch 01') or tap_like('Exam 1')  # nothing in it is started, so the exam is folded. One tap for each look: a second would go by where things were
+        small() and tap_like('Reading') or tap_like('Ch 01') or tap_like('Exam 1')  # nothing in it is started, so the exam is folded. One tap for each look: a second would go by where things were
     until(there, 'the chapter', 60)  # a busy tablet can take 8 seconds to say what is on its screen
 
 
 def more(name):
     """Pick this from the bar, or from its menu."""
-    if not re.search(r'(text|content-desc)="%s"' % re.escape(name), dump()):
+    m = re.search(r'(?:text|content-desc)="%s"[^>]*bounds="\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\]"' % re.escape(name), dump())
+    if not m or int(m[1]) >= W or int(m[3]) <= int(m[1]):  # the bar can have it further on than a phone's screen goes
         tap('Menu')
     tap(name)
 
@@ -377,7 +433,8 @@ def completed():
     """Whether the wksht's menu says it's completed. The menu is closed again."""
     tap('Menu')
     x = until(lambda: (lambda x: re.search(r'text="Completed"[^>]* selected="(\w+)"', x))(dump()), 'Completed in the menu')
-    press('M')
+    press('back')
+    settle(0.5)
     return x[1] == 'true'
 
 
@@ -415,21 +472,29 @@ def tap_first(start):
 
 
 def reach(name, x=0.75):
-    """Tap this after moving the page up until all of it shows. x: where across the screen the finger moves it."""
-    def all_of_it():
+    """Tap this after moving the page up until all of it shows, and is still there once the page has come to rest. x: where across the screen the finger moves it."""
+    was = [None]  # where it was before the page was last moved up
+
+    def shows():
         b = [[int(v) for v in m] for m in re.findall(r'(?:text|content-desc)="%s"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"' % re.escape(name), dump())]
-        if any(d - t >= min(r - l, H // 30) and d < H * 0.95 for l, t, r, d in b):
-            return True
-        sh(f'input swipe {int(W * x)} {H * 3 // 4} {int(W * x)} {H // 2} 400')
+        return next((tuple(x) for x in b if x[3] - x[1] >= min(x[2] - x[0], H // 30) and x[3] < H), None)
+
+    def all_of_it():
+        at = shows()
+        if at:
+            settle(0.7)
+            now = shows()
+            if now == at and (at[3] < H * 0.95 or at == was[0]):  # clear of the bottom edge, or the page has ended there
+                return True
+        past = at and not now  # it was still sliding, and went by: back a little
+        was[0] = at
+        sh(f'input swipe {int(W * x)} {H // 2 if past else H * 3 // 4} {int(W * x)} {H * 3 // 4 if past else H // 2} 400')
         settle(0.7)
-    until(all_of_it, f'all of "{name}"')
+    if top() == 'DriveActivity':  # the first time, the calendar's colors in Settings push what's under them down once they're drawn
+        with contextlib.suppress(AssertionError):
+            until(lambda: 'Each color is used once' in screen(), 'the colors', 10)
+    until(all_of_it, f'all of "{name}"', 40)
     tap(name)
-
-
-def press_(code):
-    """A key by Android's own number."""
-    sh(f'input keyevent {code}')
-    settle(0.6)
 
 
 def movie():

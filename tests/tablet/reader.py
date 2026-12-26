@@ -59,31 +59,35 @@ def book():
     b = book_at(1)
     shot('book')
     assert b[0] == 0 and abs(b[2] - W / 2) < 4 and b[3] == H, b
-    press('right')
+    page(2)
     book_at(3)
-    press('right')
+    page(3)
     book_at(3)  # still about page 3
-    press('right')
-    time.sleep(0.6)  # the book is on its way when the next one comes
-    press('right')
+    page(5)
     book_at(5)
-    press('left')
-    press('left')
+    page(3)
     book_at(3)
-    sh('input keycombination 59 22')  # Shift: the book's
+
+    def on(n):  # a finger moves the book, until this page is in its middle
+        x = (b[0] + b[2]) // 2
+        for _ in range(20):
+            if near(shot().getpixel((x, (b[1] + b[3]) // 2)), PAINT[n - 1]):
+                return
+            drag(x, b[3] - 300, x, b[3] - 480)
+    on(4)
     book_at(4)
     says('P.4/6')  # the wksht comes after it, once the book rests
     line = ('p=0.5', (1150, 640), (1500, 640))  # on the page in the middle
     pen(line)
-    press('left')
+    page(3)
     book_at(3)
-    press('V')  # not following: each stays
-    sh('input keycombination 59 22')
+    more('Follow the book')  # not following: each stays
+    on(4)
     book_at(4)
     time.sleep(1.5)  # longer than the wksht would take to come
     pen(line)
-    press('V')
-    sh('input keycombination 59 32')  # Shift+D: the section
+    more('Follow the book')
+    tap('Completed')  # the section, in the book's window
     says('✓ Completed')
     shot('book.section')
     tap('Dock the book right')
@@ -130,7 +134,7 @@ def sections():
     shot('sections')
     more('Completed')
     assert completed()
-    press('left', 'left')
+    page(2)
     assert not completed()  # the first section's part
     press('back')
     until(lambda: top() == 'MainActivity', 'the main screen')
@@ -146,14 +150,13 @@ def sections():
     until(lambda: top() == 'ReadActivity', 'the book')
     says('P.3/6')
     settle(1)
-    press('right')
-    says('P.4/6')
-    press('esc')
+    scroll(lambda: 'P.4/6' in screen())
+    press('back')
     until(lambda: its('r1').get('at') == 4, 'the page it was left at')
     says('Resume')
     tap_first('Resume')
     says('P.4/6')
-    press('esc')
+    press('back')
 
 
 def follows_book():
@@ -167,7 +170,7 @@ def follows_book():
         assert not bounds('Book window'), 'the book is on the computer already'
         tap('Menu')
         says('Follow the book')
-        press('esc')
+        press('back')
         pen(('p=0.5', (300, 600), (700, 600)))
         say(BKEY, BWKSHT, 0)
         time.sleep(5)
@@ -182,26 +185,28 @@ def follows_book():
         assert top() == 'MainActivity', 'it came back after you left it'
 
 
+def closes():
+    """Back closes the search of a book, and the on-screen keyboard before it if that's there, but not the book."""
+    until(lambda: 'EditText' in dump(), 'the search')
+    until(lambda: 'EditText' not in dump() or press('back'), 'the search closing')
+    assert top() == 'ReadActivity', 'Back closes the search first'
+
+
 def reads():
-    """A book opens in the app at the page of its section, and goes page by page. Escape closes what's open: the search first, then the book."""
+    """A book opens in the app at the page of its section, and a finger moves it on. Back closes what's open: the search first, then the book."""
     push(rainbow(), f'{ROOT}/{BOOK}')
     on = lambda n: any(near(i.getpixel((1500, y)), PAINT[n - 1]) for i in [shot()] for y in (130, 200, 300))
     sh(f'am start -W -n {APP}/.MainActivity')
     tap('Start at p. 3')
     until(lambda: on(3), 'page 3')
     shot('reads')
-    press('right')
-    until(lambda: on(4), 'page 4')
-    press('left')
-    press('left')
-    until(lambda: on(2), 'page 2')
-    sh('input keycombination 113 34')
+    scroll(lambda: on(4))
+    scroll(lambda: on(2), up=False)
+    tap('Search')
     settle(2)
     shot('reads.search')
-    press('esc')
-    settle(1)
-    assert top() == 'ReadActivity', 'Escape closes the search first'
-    press('esc')
+    closes()
+    press('back')
     until(lambda: top() == 'MainActivity', 'the main screen')
     assert here()[BOOK] == md5(rainbow())
 
@@ -240,8 +245,10 @@ def opens():
     tap('Another page')
     says('The other page')
     show()
+    asked = lambda: sum('dat=https://nothing.invalid' in line and f'({APP})' in line for line in sh('logcat -d -s ActivityTaskManager:I').splitlines())
+    n = asked()
     tap('A website')
-    until(lambda: APP not in re.search(r'topResumedActivity.*', sh('dumpsys activity activities'))[0], 'the website in another app')
+    until(lambda: asked() > n, 'the website in another app')  # what Android was asked for: the browser itself can crash on a virtual tablet
     uri = f'content://study.pane.app.files/{word}'  # what that other app gets
     assert adb('exec-out', f'content read --uri {uri}') == body
     s = sh(f'content query --uri {uri}')

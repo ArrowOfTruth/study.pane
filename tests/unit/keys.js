@@ -2,6 +2,16 @@
 'use strict';
 const test = require('node:test'), { assert, key } = require('../runners/unit.kit.js');
 
+test('X twice closes the pane: two presses close together, and nothing between them', () => {
+  const { pressedTwice, defaults, readKeys, actionOf } = require('../../shared/page/keys.js');
+  const second = pressedTwice();
+  assert.deepEqual(['X', 'X', 'X', 'K', 'X', 'X'].map((k, n) => second(k, 1000 + n * 100)), [null, 'X X', null, null, null, 'X X'], 'a third press starts over');
+  assert.equal(second('X', 9000), null);
+  assert.equal(second('X', 9700), null, 'too slow');
+  assert.equal(second(null, 9750), null);
+  assert.deepEqual([defaults().quit, readKeys(defaults().quit), actionOf(defaults(), 'X')], [['X X'], 'X twice', 'captions']);
+});
+
 test('your own keys last when the actions change', () => {
   const { clean, defaults, actionOf, cardOf, readKeys, GROUPS, ACTIONS, claim } = require('../../shared/page/keys.js');
   assert.deepEqual(clean(null), defaults());

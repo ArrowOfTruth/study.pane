@@ -8,7 +8,7 @@ const os = require('os');
 const path = require('path');
 const { pathToFileURL } = require('url');
 const { scan, answers, answersPdf, slidesPdf } = require('./courses.js');
-const { ACTIONS, GLOBAL, accelerator, actionOf, clean, keyName } = require('../shared/page/keys.js');
+const { ACTIONS, GLOBAL, accelerator, actionOf, clean, keyName, pressedTwice } = require('../shared/page/keys.js');
 const { Progress } = require('./progress.js');
 const { Follow } = require('./follow.js');
 const snapshot = require('./snapshot.js');
@@ -17,7 +17,7 @@ const maps = require('../shared/page/maps.js');
 const rules = require('../shared/page/rules.js');
 const notes = require('../shared/page/notes.js');
 const where = require('./where.js');
-const { Update } = require('./update.js');
+const { REPO, Update } = require('./update.js');
 const { viewer, COLORS } = require('./viewer.js');
 
 const LOCAL = process.env.STUDY_PANE_LOCAL || where.DEV && path.join(where.AWAY, 'pane.trial', 'local'); // a copy for working on the code has settings, progress, and a lock of its own
@@ -30,7 +30,7 @@ const TABLET = DIR && path.resolve(DIR, '..', 'tablet');               // what t
 const OLD = DIR && path.resolve(DIR, '..', '..', 'progress');           // where progress was until 2026.12.22. Read if it's there, never written
 const PAGES = [path.join(__dirname, 'page'), path.join(__dirname, '../shared/page')], PAGE = f => path.join(PAGES[0], f); // the pages only Windows has, and the main screen, which the Android app has too
 const FINISHED = 0.9;   // share of a vid played before closing it asks whether it's finished
-const SAVE_EVERY = { progress: 10, cards: 180, notes: 60 }; // seconds between saves of each kind of what's yours, while there's something to save
+const SAVE_EVERY = { progress: 10, cards: 180, notes: 60, colors: 10 }; // seconds between saves of each kind of what's yours, while there's something to save
 const TELL_TABLET = 60; // seconds between snapshots for the Android app, at least
 
 const NOTES = !ROOT ? null : LOCAL ? path.join(LOCAL, 'notes') : ROOT; // where class notes go, in each course's product/notes/. A test, or a copy for working on the code, never puts one with yours
@@ -217,6 +217,18 @@ function start() {
     });
     const tellFull = () => { if (!win.isDestroyed()) win.webContents.send('full', win.isFullScreen()); };
     for (const e of ['enter-full-screen', 'leave-full-screen']) win.on(e, tellFull);
+    if (['vid', 'pages', 'answers'].includes(kind)) { // in full screen the page has to know when the mouse moves, and a PDF doesn't tell it (sheet.js)
+      let mouse = null, was = '';
+      const over = () => {
+        const { x, y } = require('electron').screen.getCursorScreenPoint(), b = win.getBounds(), now = `${x} ${y}`;
+        if (now !== was && was && x >= b.x && x < b.x + b.width && y >= b.y && y < b.y + b.height) win.webContents.send('mouse');
+        was = now;
+      };
+      const stop = () => { clearInterval(mouse); was = ''; };
+      win.on('enter-full-screen', () => { stop(); mouse = setInterval(over, 200); });
+      win.on('leave-full-screen', stop);
+      win.on('closed', stop);
+    }
     win.webContents.on('did-finish-load', tellFull);
     if (['main', 'settings', 'vid'].includes(kind)) win.webContents.on('did-finish-load', () => win.webContents.setVisualZoomLevelLimits(1, 1)); // two fingers on the touchpad: a PDF's pages zoom, in the viewer's own way
     win.on('maximize', () => { win.wasMax = true; });
@@ -228,6 +240,12 @@ function start() {
       win.on(e, () => { clearTimeout(soon); soon = setTimeout(remember, 500, win); }); // in case the computer stops
     }
     if (kind !== 'vid' && kind !== 'settings') listen(win); // a vid has its own; Settings has to be able to catch any key
+    const second = pressedTwice(); // X twice closes the pane from every window. Settings looks for it itself, since it can be waiting for a new key
+    if (kind !== 'settings') win.webContents.on('before-input-event', (e, k) => {
+      if (k.type !== 'keyDown' || k.isAutoRepeat || win.typing) return;
+      const name = keyName(k), two = second(name);
+      if (name && keys.quit.includes(name) || two && keys.quit.includes(two)) setImmediate(() => main.close()); // after what else the key does: X shows the captions again that the first one put away
+    });
     win.on('page-title-updated', e => e.preventDefault());
     win.on('closed', () => windows.delete(key));
     win.on('close', () => { clearTimeout(soon); remember(win); });
@@ -256,6 +274,7 @@ function start() {
       const own = win.vid && windows.get(win.vid);
       if (k.key === 'Escape') { if (win.sheet) once(() => act(win, 'over')); else if (win.isFullScreen()) once(full); }
       else if (a === 'full') once(full);
+      else if (a === 'bar') { if (['pages', 'answers'].includes(win.kind)) once(() => act(win, a)); }
       else if (['classes', 'menu', 'cal', 'cards', 'calview', 'calcourse', 'map', 'mapkey', 'guidekey', 'coursekey', 'folds', 'notes', 'allnotes', 'big', 'sync', 'syllabus'].includes(a) && win.kind === 'main') once(() => act(win, a));
       else if (a === 'settings') once(openSettings);
       else if (a === 'marks') { if (win.kind === 'pages') once(() => act(win, a)); }
@@ -303,7 +322,7 @@ function start() {
       if (win.sheet) toVid(win, e, k, k.key === 'Escape' ? 'over' : actionOf(keys, keyName(k)));
       else if (k.key === 'Escape' && win.isFullScreen()) { e.preventDefault(); fill(win, false); }
     });
-    win.loadFile(PAGE('vid.html'), { query: { key: `${course}|${item.id}` } });
+    win.loadFile(path.join(PAGES[1], 'vid.html'), { query: { key: `${course}|${item.id}` } });
     win.on('close', e => {
       if (win.asked) return;
       e.preventDefault();
@@ -746,12 +765,13 @@ function start() {
     },
     notes: () => { const its = Object.fromEntries(courses.map(c => [c.code, written(c)])); return { stamp: its, read: () => ({ written: its }) }; }, // which classes have something written with the pen
   };
+  const about = kind => progress.kept[kind].kind.whole ? [progress.kept[kind].kind.whole] : courses.map(c => c.code); // what there's a file for: each course, or all of them together
   handle('yours', (e, kind, stamp) => { // one kind of it, from every device
     if (!Object.hasOwn(progress.kept, kind)) return null;
-    const its = courses.map(c => [c.code, progress.kept[kind].all(c.code)]), more = WITH[kind]?.(), now = JSON.stringify([more?.stamp, its.map(([, x]) => x.stamp)]);
+    const its = about(kind).map(c => [c, progress.kept[kind].all(c)]), more = WITH[kind]?.(), now = JSON.stringify([more?.stamp, its.map(([, x]) => x.stamp)]);
     return now === stamp ? null : { stamp: now, files: Object.fromEntries(its.map(([c, x]) => [c, x.files])), problems: [], ...more?.read() };
   });
-  handle('keep', (e, kind, course, change) => Object.hasOwn(progress.kept, kind) && courses.some(c => c.code === course) ? progress.kept[kind].keep(course, change) : 'no such course');
+  handle('keep', (e, kind, course, change) => Object.hasOwn(progress.kept, kind) && about(kind).includes(course) ? progress.kept[kind].keep(course, change) : 'no such course');
   handle('stopped', (e, kind) => Object.hasOwn(progress.kept, kind) ? save(kind)[0] || '' : '');
   handle('picture', (e, name) => /^[\w.-]+\.jpg$/.test(name) ? pathToFileURL(path.join(DECK, name)).href : '');
   handle('write', (e, course, at) => {
@@ -822,6 +842,7 @@ function start() {
   });
   ipcMain.on('typing', (e, on) => { const win = BrowserWindow.fromWebContents(e.sender); if (win) win.typing = !!on; }); // from the main screen's search box, or a map's
   handle('settings', () => openSettings());
+  handle('github', () => web(REPO));
   handle('following', (e, on) => {
     if (typeof on === 'boolean' && on !== own.follow) {
       own.follow = on;
@@ -896,6 +917,7 @@ function start() {
   });
   handle('pdf.page', (e, page, load) => showPage(from(e), +page || 1, +load || 0));
   handle('pdf.marks', (e, load, page, marks, colors) => markPdf(from(e), +load || 0, +page || 0, Array.isArray(marks) ? marks : [], colors));
+  handle('quit', () => { setImmediate(() => main.close()); });
   handle('pdf.full', e => fullPdf(from(e)));
   handle('pdf.now', (e, load) => inViewer(from(e), load => { // the page showing, from 1, in the PDF with this number in its address
     const v = document.querySelector('pdf-viewer');
