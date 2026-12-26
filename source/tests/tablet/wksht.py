@@ -100,7 +100,7 @@ def mixes():
     tap('Spectrum')
     a, d = bounds('Hex'), next(tuple(map(int, m)) for m in re.findall(r'text="Spectrum"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', dump()))
     left, right = 2 * d[0] - d[2], d[2]  # it's the right one of two that are as wide
-    sh(f'input tap {left + (right - left) // 3} {d[3] + 40}')  # a third of the way across is green, and near its top it's strong
+    touch(left + (right - left) // 3, d[3] + 40)  # a third of the way across is green, and near its top it's strong
     settle(0.7)
     g = until(lambda: re.search(r'text="#([0-9A-F]{6})"[^>]*content-desc="Hex"', dump()), 'its number')[1]
     r, g, b = (int(g[i:i + 2], 16) for i in (0, 2, 4))
@@ -225,7 +225,7 @@ def drops():
     tap('More')
     x = dump()
     assert re.search(r'text="✓ Completed"[^>]* selected="true"', x), 'it is completed'
-    sh(f'input tap 300 {H // 2}')
+    touch(300, H // 2)
     settle(0.7)
     assert 'Vid' not in screen() and top() == 'WkshtActivity'
     d = leave()

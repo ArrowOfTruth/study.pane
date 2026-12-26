@@ -257,7 +257,9 @@ class Microsoft:
         prefs('onedrive', **{'test.server': f'http://127.0.0.1:{self.port}'})
         return self
 
-    def __exit__(self, *a):
+    def __exit__(self, wrong, *a):
+        if wrong:
+            shot('before.the.app.was.closed.failed')
         sh(f'am force-stop {APP}')
         adb('reverse', '--remove', f'tcp:{self.port}', check=False)
         self.web.shutdown()
@@ -370,7 +372,7 @@ def onedrive():
         until(lambda: ('GET', '/authorize') in m.asked, "the browser opening Microsoft's page", 60)
         settle(3)
         shot('onedrive.browser')
-        sh(f'input tap {W // 2} {H // 2}')
+        touch(W // 2, H // 2)
         until(lambda: kept('sync').get('moved') == 'true', 'the first sync', 60)
         until(settled, 'the end of it', 60)
         s = says('Last synced')

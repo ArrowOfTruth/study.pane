@@ -124,7 +124,7 @@ def sections():
     assert len(b) >= 2, x[:3000]
     y = int(re.search(r'text="[^"]*The second section"[^>]*bounds="\[\d+,(\d+)\]', x)[1])
     b = min(b, key=lambda t: abs(t[1] - y))  # the second section's
-    sh(f'input tap {(b[0] + b[2]) // 2} {(b[1] + b[3]) // 2}')
+    touch((b[0] + b[2]) // 2, (b[1] + b[3]) // 2)
     until(lambda: top() == 'WkshtActivity', 'its part of the wksht')
     says('Page 4 of 6')
     shot('sections')
@@ -295,7 +295,7 @@ def beside():
     shot('choose')
     x = dump()
     m = re.findall(r'text="[^"]*The second section[^"]*"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', x)[-1]
-    sh(f'input tap {(int(m[0]) + int(m[2])) // 2} {(int(m[1]) + int(m[3])) // 2}')
+    touch((int(m[0]) + int(m[2])) // 2, (int(m[1]) + int(m[3])) // 2)
     tap('Done')
     own = lambda: json.loads(sh(f'cat {ROOT}/study.pane/cloud.sync/progress/devices/*/test.999.json 2>/dev/null') or '{"items":{}}')['items'].get('r2', {}).get('planned')
     until(lambda: own() == day(0), 'the day in your progress')

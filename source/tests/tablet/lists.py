@@ -108,7 +108,7 @@ def notes():
 
     def touch():
         m = [int(n) for n in re.findall(r'class="android.widget.EditText"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', dump())[-1]]
-        sh(f'input tap {(m[0] + m[2]) // 2} {m[1] + 60}')
+        touch((m[0] + m[2]) // 2, m[1] + 60)
         settle(1.5)
     touch()
     sh('input text "beside%sthe%spen"')
@@ -204,7 +204,7 @@ def studies():
     says('Which is it?')
     assert lines() == [['ch.01:A-1', 3]], lines()
     m = re.search(r'text="[^"]*this one"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', dump())
-    sh(f'input tap {(int(m[1]) + int(m[3])) // 2} {(int(m[2]) + int(m[4])) // 2}')
+    touch((int(m[1]) + int(m[3])) // 2, (int(m[2]) + int(m[4])) // 2)
     says('Your pick')
     shot('cards.pick')
     tap_like('Again')
