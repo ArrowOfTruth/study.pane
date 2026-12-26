@@ -55,7 +55,7 @@ def pencil():
 
 def shading():
     """A large shaded block, in many pieces: one undo takes it all away, also just when a save ends, and redo brings back the same picture."""
-    block, page = (900, 400, 1500, 600), (0, 80, W, 1100)
+    block, page = (900, 400, 1500, 600), (0, 250, W, 1100)  # below where the page's number shows for a while
     opened()
     press('3')
     blank = shot()
@@ -70,9 +70,8 @@ def shading():
     press('^Z')
     until(empty, 'undo just after a save taking all of it away', 30)
     sh('; '.join(f'input keycombination 113 {KEYS[k]}' for k in 'YZY'))  # quicker than they can be done, so each has to wait for the one before
-    until(lambda: not empty(), 'redo bringing it back', 30)
-    a, b = (i.crop((0, 80, W, 1100)).convert('L').resize((W // 8, 128), Image.BOX) for i in (drawn, still('shading.back')))  # the grain moves by part of a pixel, since saving rounds
-    assert max(ImageChops.difference(a, b).getdata() if not hasattr(a, 'get_flattened_data') else ImageChops.difference(a, b).get_flattened_data()) < 40, 'redo is not the same picture'
+    small_ = lambda i: i.crop(page).convert('L').resize((W // 8, 128), Image.BOX)  # the grain moves by part of a pixel, since saving rounds
+    until(lambda: ImageChops.difference(small_(drawn), small_(shot('shading.back'))).getextrema()[1] < 40, 'redo bringing back the same picture', 40)
     d = leave()
     assert ink(look(d[0]), block) > 20_000
     opened()  # and one that isn't finished yet when you leave

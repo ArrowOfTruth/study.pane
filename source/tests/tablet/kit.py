@@ -106,15 +106,15 @@ def settle(most):
 
 
 def still(name):
-    """The screen once nothing on it changes anymore: the pencil finishes a large stroke beside everything else."""
+    """The screen once the stroke is finished: the pencil does a large one beside everything else, and Undo is there when it's done. Then once nothing changes anymore."""
+    until(lambda: re.search(r'content-desc="Undo"[^>]* enabled="true"', dump()), 'the pencil finishing', 30)
     was = [None]
-    time.sleep(2.5)
 
     def done():
         time.sleep(0.8)
         was.append(shot(name))
         return was[-2] and same(was[-2], was[-1], (0, 80, W, 1100)) and was[-1]
-    return until(done, 'the pencil finishing')
+    return until(done, 'nothing changing anymore')
 
 
 def press(*keys):
