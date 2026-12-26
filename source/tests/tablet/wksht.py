@@ -79,6 +79,130 @@ def colors():
     assert '#0B8043' in sh(f'cat /data/data/{APP}/shared_prefs/wksht.pens.xml').upper()
 
 
+def mixes():
+    """A pen of your own: its width, how much pressing does, and a color from the numbers or the spectrum. The colors used last are offered again."""
+    opened()
+    press('1')
+    press('C')
+    was = kept('wksht.pens')
+    tap('Width, more')
+    tap('Pressure sensitivity, for every pen, more')
+    tap('Any color')
+    for name, n in (('Red', 20), ('Green', 160), ('Blue', 300)):
+        tap(name)
+        sh(f'input keycombination 113 29; input text {n}')
+    press_(66)
+    assert 'Spectrum' in screen(), 'a number that is no color was taken'
+    sh('input keycombination 113 29; input text 90; input keyevent 66')
+    until(lambda: 'Spectrum' not in screen(), 'Done on the keyboard taking the color')
+    tap('Any color')
+    assert 'Recently used' in screen()
+    tap('Spectrum')
+    a, d = bounds('Hex'), next(tuple(map(int, m)) for m in re.findall(r'text="Spectrum"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', dump()))
+    left, right = 2 * d[0] - d[2], d[2]  # it's the right one of two that are as wide
+    sh(f'input tap {left + (right - left) // 3} {d[3] + 40}')  # a third of the way across is green, and near its top it's strong
+    settle(0.7)
+    g = until(lambda: re.search(r'text="#([0-9A-F]{6})"[^>]*content-desc="Hex"', dump()), 'its number')[1]
+    r, g, b = (int(g[i:i + 2], 16) for i in (0, 2, 4))
+    assert a and g > r + 60 and g > b + 60, (r, g, b)
+    tap_last('Done')
+    tap_last('Done')
+    now = kept('wksht.pens')
+    assert now['favorites'].split('|')[0] != was['favorites'].split('|')[0] and now['favorites'].split('|')[1:] == was['favorites'].split('|')[1:], now['favorites']
+    assert now['recent'].split()[1] == '#14A05A' and now['spectrum'] == 'true', now
+    pen(('p=0.5', *LINE))
+    mine, rest = now['favorites'].split('|')[0], now['favorites'].split('|')[1:]
+    tap(re.search(r'content-desc="(Favorite 1: [^"]*)"', dump())[1])  # the one in use opens, to be changed
+    tap('Move ▶')
+    assert kept('wksht.pens')['favorites'].split('|') == [rest[0], mine, *rest[1:]]
+    press('C')
+    tap('Remove')
+    assert kept('wksht.pens')['favorites'].split('|') == rest
+    press_(72)  # ], and [ twice: the next one, and the two before it
+    press_(71)
+    press_(71)
+    press('C')
+    tap('Any color')
+    assert 'Recently used' in screen()
+    tap_last('Cancel')
+    tap_last('Cancel')
+    assert kept('wksht.pens')['favorites'].split('|') == rest, 'Cancel changed something'
+    assert ink(look(leave()[0]), AT) > 200
+
+
+def goes():
+    """G lists the wksht's slides, says which have writing and where you are, and goes to the one you pick."""
+    opened()
+    press('right')
+    pen(('p=0.5', *LINE))
+    press('G')
+    s = says('written on')
+    assert "you're here" in s and s.count('written on') == 1 and all(f'Slide {n}' in s for n in range(2, 7)), s
+    tap_like('Slide 5')
+    until(lambda: 'Go to' not in screen(), 'the list closing')
+    pen(('p=0.5', *LINE))
+    assert [stamps_on(p) for p in leave()] == [0, 1, 0, 0, 1, 0]
+
+
+def tries():
+    """Try the pen, in Settings: what's written goes on a copy, never on a wksht."""
+    sh(f'rm -rf /data/data/{APP}/files/pen.test; am start -W -n {APP}/.DriveActivity')
+    was = here()
+    tap('Try the pen')
+    until(lambda: top() == 'WkshtActivity' and (lambda p: p[2] > p[1] + 40)(shot().getpixel((round(0.6 * W), TOP + round(75 * PT)))), 'the copy')
+    settle(1)
+    pen(('p=0.5', *LINE))
+    press('back')
+    until(lambda: top() != 'WkshtActivity', 'leaving it')
+    d = pymupdf.open(stream=adb('exec-out', f'cat /data/data/{APP}/files/pen.test/pen.test.wksht.pdf'), filetype='pdf')
+    assert stamps(d) == 1 and {k: v for k, v in here().items() if k.endswith('.pdf')} == {k: v for k, v in was.items() if k.endswith('.pdf')}, 'a real wksht changed'
+
+
+def plays():
+    """A vid by itself: its keys and buttons, how fast it plays, marking it, its wksht beside it, and what it says when there's nothing to play."""
+    watch = lambda key: (sh(f"am start -W -n {APP}/.VidActivity --es key '{key}'"), settle(1))
+    push(movie(), f'{ROOT}/{FILM}')
+    sh(f'am start -W -n {APP}/.MainActivity')
+    until(lambda: FILM in kept('vids').get('all', ''), 'the list of vids')
+    watch(KEY2)
+    says("There's no saved copy of this vid.")
+    assert shot().convert('L').crop((W // 4, H // 3, W * 3 // 4, H * 2 // 3)).getextrema()[1] > 200, "it can't be read on the black"
+    sh(f'rm {ROOT}/{FILM}')  # with the first one still open: the main screen would list the files again
+    watch(KEY)
+    says("This vid isn't on this device. Sign in to OneDrive")
+    push(movie(), f'{ROOT}/{FILM}')
+    press('esc')
+    watch(KEY)
+    until(lambda: red(shot().getpixel((W // 2, H // 2))), 'the vid')
+    press('K')
+    at = lambda: int(until(lambda: re.search(r'0:(\d\d) / 0:40', screen()), 'where it is')[1])
+    press('J')
+    press_(22)  # the right arrow, then the button, 10 seconds each
+    tap('10 seconds ahead')
+    assert at() == 20
+    press_(21)
+    tap('10 seconds back')
+    assert at() == 0
+    speed = lambda: re.search(r'text="([\d.]+)×"', dump())[1]
+    sh('input keycombination 59 56')
+    faster = speed()
+    sh('input keycombination 59 55; input keycombination 59 55')
+    assert float(faster) > 1 > float(speed()), (faster, speed())
+    press('D')
+    says('✓ Completed')
+    press('D')
+    says('Mark completed')
+    for _ in range(4):
+        press_(22)  # the last one stops right before the end
+    press('K')
+    until(lambda: '0:40 / 0:40' in screen(), 'its end')
+    press('K')  # again from the start
+    until(lambda: red(shot().getpixel((W // 2, H // 2))), 'the start of it')
+    press('K')
+    press('P')
+    until(lambda: top() == 'WkshtActivity' and bounds('Vid window'), 'its wksht, with the vid')
+
+
 @phone
 def drops():
     """More is a drop-down under its button, with what the bar has no room for, and what's on filled in. M opens and closes it, a tap beside it closes it, and

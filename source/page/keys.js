@@ -10,6 +10,7 @@ const GROUPS = [ // as Settings shows them: [its name, whether they can be globa
     ['cards', 'Flashcards', ['Q']],
     ['map', 'Concept map, study guide, and course map, in turn', ['M']],
     ['notes', "Notes of the class that's on, or was last", ['N']],
+    ['allnotes', 'All your class notes, by date', ['B']],
     ['big', 'What the panel shows, on the whole window', ['W']],
     ['marks', 'Hide or show the highlight in the book', ['H']],
     ['sync', 'Sync', ['R']],

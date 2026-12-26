@@ -11,7 +11,7 @@
 'use strict';
 const cp = require('child_process'), fs = require('fs'), os = require('os'), path = require('path');
 const { PANE, DEV, PROGRAM } = require('../where.js');
-const EXE = process.env.STUDY_PANE_EXE || path.join(PROGRAM, 'study.pane.exe'); // another one, when updates.py tries a newer Electron
+const EXE = process.env.STUDY_PANE_EXE || path.join(PROGRAM, 'study.pane.exe'); // or another one
 const REAL = { places: true };        // shown for real, but see-through: hidden windows have no place
 const PAUSED = { focus: true, keys: true, places: true, slides: true, hotkeys: true }; // vids don't start by themselves
 const TWICE = { places: true };       // again in the same folder, as a new start

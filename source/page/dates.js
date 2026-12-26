@@ -50,6 +50,15 @@ const dates = (() => {
     return null;
   }
 
+  const hour = m => `${(Math.floor(m / 60) + 11) % 12 + 1}:${two(m % 60)} ${m < 720 ? 'AM' : 'PM'}`, AFTER = 15;
+  /** The class to offer notes for now, from 10 minutes before it begins until 15 after it ends: { c, side, day, says: "until 11:45 AM" }. Nothing at any other time. */
+  function classNow(courses, now) {
+    const x = classAt(courses, now), min = now.getHours() * 60 + now.getMinutes();
+    if (!x || x.day !== iso(now)) return null;
+    const [from, to] = span(on(courses, x.day).classes.find(y => y.c === x.c && y.side === x.side).time);
+    return !to || min > to + AFTER ? null : { ...x, says: min < from ? `at ${hour(from)}` : min <= to ? `until ${hour(to)}` : `ended at ${hour(to)}` };
+  }
+
   /** Every exam and practical, by date: { c, id, test, day }. */
   const tests = courses => courses.flatMap(c => (c.dates || { days: [] }).days.flatMap(d => ['lec', 'lab'].filter(s => d[s] && d[s].test).map(s => ({ c, id: d[s].id, test: d[s].test, day: d.day })))).sort((a, b) => a.day < b.day ? -1 : a.day > b.day ? 1 : 0);
 
@@ -74,6 +83,6 @@ const dates = (() => {
   /** What's left before a test, spread evenly over the days until it: "about 1 h a day". Nothing on the day itself, or when nothing's left. */
   const aDay = (its, today, day) => { const n = between(today, day); return n > 0 && its.minutes ? `${about(its.minutes / n)} a day` : ''; };
 
-  return { iso, at, plus, between, say, long, short, week, month, nextMonth, starts, span, on, classAt, tests, left, about, days, aDay };
+  return { iso, at, plus, between, say, long, short, week, month, nextMonth, starts, span, on, classAt, classNow, tests, left, about, days, aDay };
 })();
 if (typeof module !== 'undefined') { globalThis.rules ||= require('./rules.js'); module.exports = dates; }

@@ -252,7 +252,7 @@ function start() {
       const own = win.vid && windows.get(win.vid);
       if (k.key === 'Escape') { if (win.sheet) once(() => act(win, 'over')); else if (win.isFullScreen()) once(full); }
       else if (a === 'full') once(full);
-      else if (['cal', 'cards', 'calview', 'map', 'notes', 'big', 'sync'].includes(a) && win.kind === 'main') once(() => act(win, a));
+      else if (['cal', 'cards', 'calview', 'map', 'notes', 'allnotes', 'big', 'sync'].includes(a) && win.kind === 'main') once(() => act(win, a));
       else if (a === 'settings') once(openSettings);
       else if (a === 'marks') { if (win.kind === 'pages') once(() => act(win, a)); }
       else if (a === 'slides' && win.kind === 'answers') once(() => flip(win));
@@ -754,6 +754,40 @@ function start() {
     const c = courses.find(x => x.code === course), m = c && written(c).includes(at) && at.split('/');
     if (m) openPdf(`file|${path.join(NOTES, c.folder, at)}`, path.join(NOTES, c.folder, at), `${c.name} ${m[2].toUpperCase()}, ${m[3]}: notes`, 1);
   });
+
+  /** A small picture of the first page of what's written in a class: its address, or nothing. The PDF viewer draws it in a window that never shows, once for each time the file changes, one at a time. */
+  const PICTURES = path.join(app.getPath('userData'), 'notes.pictures');
+  let drawn = Promise.resolve();
+  handle('note', (e, course, at) => {
+    const c = courses.find(x => x.code === course);
+    if (!c || !written(c).includes(at)) return '';
+    const file = path.join(NOTES, c.folder, at), s = fs.statSync(file), name = path.basename(at), to = path.join(PICTURES, `${name}.${Math.round(s.mtimeMs)}.${s.size}.jpg`);
+    return drawn = drawn.then(async () => {
+      if (!fs.existsSync(to)) {
+        const picture = await firstPage(file);
+        if (!picture) return '';
+        fs.mkdirSync(PICTURES, { recursive: true });
+        for (const old of fs.readdirSync(PICTURES)) if (old.startsWith(`${name}.`)) fs.rmSync(path.join(PICTURES, old), { force: true });
+        fs.writeFileSync(to, picture);
+      }
+      return pathToFileURL(to).href;
+    }).catch(() => '');
+  });
+  /** Drawn off the screen: a hidden window's own picture may never come. It's there once the page itself is, which is white, and not only the viewer's dark ground. */
+  function firstPage(file) {
+    const win = new BrowserWindow({ show: false, width: 425, height: 550, webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, offscreen: true } });
+    return new Promise(done => {
+      let dark = false, last = null;
+      const late = setTimeout(() => done(last), 8000);
+      win.webContents.on('paint', (e, part, p) => {
+        const { width, height } = p.getSize(), bits = p.toBitmap(), at = (x, y) => bits[4 * (Math.round(y * height) * width + Math.round(x * width))];
+        const white = [[.2, .3], [.5, .3], [.8, .3], [.2, .6], [.5, .6], [.8, .6], [.5, .85]].filter(([x, y]) => at(x, y) > 245).length;
+        if (white < 2) dark = true; else if (dark) last = p;
+        if (dark && white > 4) { clearTimeout(late); setTimeout(() => done(last), 150); } // and what's drawn right after it
+      });
+      win.loadURL(`${pathToFileURL(file).href}#toolbar=0&navpanes=0&view=Fit`).catch(() => done(null));
+    }).then(p => p && p.resize({ width: 360 }).toJPEG(80)).finally(() => win.destroy());
+  }
 
   handle('vid', (e, key) => {
     const f = find(key);

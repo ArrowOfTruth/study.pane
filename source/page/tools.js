@@ -1,5 +1,5 @@
-// The one row of buttons, for the calendar, the flashcards, the maps, and the app itself: at the top of the panel beside a chapter, in the line along the top where there's
-// no room for a panel, and on a phone under its chapters. It's the same list everywhere, so nothing shows twice, and a button never moves: one whose map isn't made yet is dim.
+// The one row of buttons, for the calendar, the flashcards, the maps, and the app itself: in the line along the top, above the panel when there's one,
+// and on a phone under its chapters. It's the same list everywhere, so nothing shows twice, and a button never moves: one whose map isn't made yet is dim.
 //   A long press, a right click, or the Menu key gives a button's menu. A menu is only a shortcut: all of it can be reached without one.
 'use strict';
 let hot = defaults(); // the keys as you've set them (keys.js); load() in main.js asks for them
@@ -28,7 +28,7 @@ const tools = (() => {
     const { c } = it, plans = c.links.map((l, n) => ({ l, n })).filter(({ l }) => l.kind === 'syllabus' && !l.gone && (!l.side || !it.s || l.side === it.s));
     const s = pane.status(), sy = syncs(s);
     return [ // the parts between them are in the order of main.html, which is the one the user asked for (2026.12.25)
-      roomy.matches ? { id: 'big', name: 'Full screen', key: 'big', icon: WHOLE, act: () => enlarge(true) } : null,
+      !phone.matches ? { id: 'big', name: 'Full screen', key: 'big', icon: WHOLE, act: () => enlarge(true) } : null,
       ...parts.all.filter(p => p.row !== false).map(p => ({ id: p.k, name: p.name, key: p.key, icon: p.icon, on: !fit.hidden && it.tab === p.id, off: !there(p), n: p.count?.(), act: () => open(p.id), menu: menuOf(p) })),
       { id: 'plan', name: 'Syllabus', icon: PLAN, off: !plans.length, leaves: true, act: () => pane.link(c.code, null, plans[0].n), menu: () => plans.length < 2 ? [] : plans.map(({ l, n }) => [[l.label, WHOLE1[l.side]].filter(Boolean).join(', '), () => pane.link(c.code, null, n)]) },
       { id: 'sync', ...sy, key: 'sync', icon: SYNC, title: s.how, act: sync, menu: () => [[[s.asOf && `This list is from ${rules.when(s.asOf)}.`, s.more].filter(Boolean).join(' ')], ...(s.state === 'off' ? [['Sign in', () => pane.signIn()]] : [['Sync now', () => pane.sync(true)]]), ['Settings', () => pane.settings()]] },
@@ -38,13 +38,13 @@ const tools = (() => {
     onclick: t.act, oncontextmenu: e => { e.preventDefault(); menu(t.id); } }, icon(t.icon), el('span.name', t.name), t.n ? el('span.num.count', `${t.n}`) : null);
   const row = () => el('div.tools', { role: 'toolbar', 'aria-label': 'Calendar, flashcards, maps, and the app' }, ...list().map(button));
 
-  /** Put the row where it goes now. The panel's own is put there by frame() (panel.js). */
+  phone.onchange = () => draw();
+  /** Put the row where it goes now. */
   function draw() {
     if (!it) return;
-    const beside1 = !fit.hidden && !big, top = document.querySelector('.ribbon .files'), low = document.querySelector('nav .files'), focus = document.activeElement?.closest?.('.tools') && document.activeElement.dataset.k;
-    top.replaceChildren(...(beside1 || phone.matches ? [] : [row()]));
+    const top = document.querySelector('.ribbon .files'), low = document.querySelector('nav .files'), focus = document.activeElement?.closest?.('.tools') && document.activeElement.dataset.k;
+    top.replaceChildren(...(phone.matches ? [] : [row()]));
     low?.replaceChildren(...(phone.matches ? [row()] : []));
-    if (beside1) fit.querySelector('.tools')?.replaceWith(row());
     if (focus) document.querySelector(`.tools [data-k="${focus}"]`)?.focus({ preventScroll: true });
   }
 
@@ -58,5 +58,5 @@ const tools = (() => {
   /** What leaves the whole window, at its upper right. */
   const leave = () => el('button.btn.icon.leave', { 'data-k': 'close', 'aria-label': 'Close', title: 'Close (Esc)', onclick: () => enlarge(false) }, icon(LEAVE));
 
-  return { row, draw, leave, open, sync, menu };
+  return { draw, leave, open, sync, menu };
 })();

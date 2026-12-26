@@ -1,17 +1,19 @@
 """The study pane's tests and its Android app, on GitHub's computers.
 
-    python tools/github.py check                 send the code as it is, and wait for what's left to be tested. All of it passed: the app comes back
-    python tools/github.py check --all           every test again
-    python tools/github.py check front lasso     only these
+    python tools/github.py check "<what changed>"                send the code as it is, and wait for what's left to be tested. All of it passed: the app comes back
+    python tools/github.py check "<what changed>" --all          every test again
+    python tools/github.py check "<what changed>" front lasso    only these
 
     python tools/github.py plan                  on GitHub: what this push needs, for .github/workflows/tests.yml
     python tools/github.py own                   the tools' own tests
     python tools/github.py hash                  one name for this very code
     python tools/github.py test
 
-times.json has how long each test took there, so the virtual tablets all end at about the same time.
+seconds.per.test.json has how long each test took there, so the virtual tablets all end at about the same time.
 
-A check goes to the branch test, with .github/ask.json saying which tests are left (tested.py), once look.py has found nothing private. What comes back is written down here as if
+What changed is the title of the run on GitHub, so say it in words that still mean something months from now: "class notes by date, and the course map with a column for each exam".
+
+A check goes to the branch tests-before-release, with .github/tests.to.run.json saying which tests are left (tested.py), once look.py has found nothing private. What comes back is written down here as if
 they had run here, so it's the same rule wherever a test ran. main isn't touched. A push to main runs whatever hasn't passed on that very code yet.
 
 Only GitHub's standard computers, which are free for a public repo. Never a larger one, and never this computer as one of them: anyone could have it run something.
@@ -30,25 +32,20 @@ import look
 import tested
 from repo import DEV, PANE, REPO, commit, git
 
-ABOUT = {'pens': 'pens and erasing', 'wksht': 'the wksht screen', 'reader': 'txtbk and study guides', 'lists': 'main screen and class notes', 'drive': 'OneDrive and updates'}  # source/tests/tablet/<this>.py
-ASK, TIMES = '.github/ask.json', '.github/times.json'
+ABOUT = {'pens': 'pens and erasing', 'wksht': 'the wksht screen', 'reader': 'txtbk and study guides', 'lists': 'main screen and class notes', 'drive': 'OneDrive and updates', 'semester': 'six courses in the middle of a semester'}  # source/tests/tablet/<this>.py
+ASK, TIMES = '.github/tests.to.run.json', '.github/seconds.per.test.json'
 TABLET = True  # whether the virtual tablet runs there too. It needs a public repo's computers, with 4 processors and 16 GB: with 2 and 8 it froze
-TABLETS, SHORT = 12, 240  # virtual tablets at once, each on a computer of its own (GitHub gives 20 at a time), and how many seconds of tests are worth another one
-MESSAGE = '''chore: test this
+TABLETS, SHORT = 16, 150  # virtual tablets at once, each on a computer of its own, and how many seconds of tests are worth another one. GitHub gives 20 computers at a time (docs.github.com, Actions limits): the app, syncing, the windows, and the installer have the other four
+PASSED = 'android-app-that-passed-every-test'  # what the run leaves then
+BRANCH = 'tests-before-release'  # every check replaces the one before
+MESSAGE = '''test: {}
+
+The code as it was on the computer that asked, to run every test it still needs before a release. Never merged: once all of them pass, the same code goes to main.
 
 Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>'''
 
 
 # ---- on both sides
-
-def shares(names, took, most):
-    """These tests, shared out so that all of these tablets end at about the same time: the longest ones first, each to the one with the least to do."""
-    t = lambda n: took.get(n, 90)
-    out = [[] for _ in range(max(1, min(most, len(names))))] if names else []
-    for n in sorted(names, key=lambda n: (-t(n), n)):
-        min(out, key=lambda x: sum(map(t, x))).append(n)
-    return out
-
 
 def about(name):
     """What a test is about: the file it's in. One at a phone's size (phone_) goes with the same one at a tablet's, or its name says it."""
@@ -58,17 +55,25 @@ def about(name):
 
 
 def tablets(names, took, most=TABLETS):
-    """A virtual tablet for the tests about one thing, and more than one where they'd take long. Each has a name that says what's tested on it."""
-    kinds = {k: [n for n in names if about(n) == k] for k in ABOUT}
-    long = {k: sum(took.get(n, 90) for n in v) for k, v in kinds.items()}
-    each = SHORT
-    while sum(-(-long[k] // each) for k in kinds) > most:
-        each += 20
-    out = []
-    for k, v in kinds.items():
-        its = shares(v, took, -(-long[k] // each)) if v else []
-        out += [{'name': f"tablet: {ABOUT[k]}{f' {i + 1}' if len(its) > 1 else ''} ({', '.join(x)})", 'names': ' '.join(x)} for i, x in enumerate(its)]
-    return [{'n': i + 1, **x} for i, x in enumerate(out)]
+    """Virtual tablets that all end at about the same time. The tests go in the order of what they're about, so each tablet has one or two things, and a name that says what's tested on it."""
+    t = lambda n: took.get(n, 90)
+    line = [n for k in ABOUT for n in sorted((n for n in names if about(n) == k), key=lambda n: (-t(n), n))]
+
+    def cut(each):
+        """That line, in pieces that take no longer than this."""
+        out, now = [], 0
+        for n in line:
+            if not out or now + t(n) > each:
+                out.append([])
+                now = 0
+            out[-1].append(n)
+            now += t(n)
+        return out
+    want, each = min(most, -(-sum(map(t, line)) // SHORT)), max(map(t, line), default=0)
+    while len(cut(each)) > want:
+        each += 5
+    says = lambda its: ', '.join(dict.fromkeys(ABOUT[about(n)] for n in its))
+    return [{'n': i + 1, 'name': f"Android tablet {i + 1}: {says(x)} ({', '.join(x)})", 'names': ' '.join(x)} for i, x in enumerate(cut(each))]
 
 
 def ask(now, left, took, final=True):
@@ -102,7 +107,7 @@ def plan():
 def own():
     """The tools' own tests. All of them, then an error if one found a fault."""
     bad = 0
-    for f in ('tools/github.py', 'tools/tested.py', 'tools/look.py', 'tools/package.py', 'source/cards.py', 'source/places.py', 'source/updates.py'):
+    for f in ('tools/github.py', 'tools/tested.py', 'tools/look.py', 'tools/package.py', 'tools/coverage.py', 'tools/pictures.py', 'source/cards.py', 'source/places.py', 'source/answer_times.py', 'source/updates.py'):
         p = subprocess.run([sys.executable, '-X', 'utf8', str(PANE / f), 'test'], cwd=PANE, capture_output=True, text=True, encoding='utf-8', errors='replace')
         print(f"{'ERROR' if p.returncode else 'ok   '} {f}", flush=True)
         if p.returncode:
@@ -176,10 +181,13 @@ def yours():
     return 0
 
 
-def check(names):
-    """Test the code as it is there. names: only these, or --all."""
+def check(changed, names):
+    """Test the code as it is there. changed: what's new in it, in words. names: only these tests, or --all."""
+    if ' ' not in changed.strip():
+        sys.exit('Say what changed first, in words: it is the title of the run on GitHub, and of its commit.')
     if not DEV:
         sys.exit('Only from a copy for working on the code (source/where.py).')
+    subprocess.run([sys.executable, '-X', 'utf8', str(PANE / 'source/updates.py'), 'latest'], check=True)  # GitHub does the same first: a run is always on the newest of everything
     now, record, build = {k: tested.code(k) for k in tested.RUN}, tested.read(), tested.builder()
     left = {k: list(now[k]['tests']) if names else tested.left(k, record.get(k, {}), now[k]) for k in now}
     final = True
@@ -197,16 +205,16 @@ def check(names):
         left = {**left, 'tablet': []}
     for k, v in left.items():
         print(f'{k}: {len(v)} of {len(now[k]["tests"])}' + (f" ({', '.join(v)})" if 0 < len(v) < 12 else ''))
-    sent = commit(BRANCH, MESSAGE, {ASK: json.dumps(ask({k: v['app'] for k, v in now.items()}, left, times(), final), indent=1) + '\n'})
+    sent = commit(BRANCH, MESSAGE.format(changed.strip()), {ASK: json.dumps(ask({k: v['app'] for k, v in now.items()}, left, times(), final), indent=1) + '\n'})
     look.stop()
     git('push', '-q', '--force', '--no-verify', 'origin', BRANCH)  # it has just been looked through
     run, ok = wait(sent)
     with tempfile.TemporaryDirectory() as t:
         t = Path(t)
         for a in api(f'actions/runs/{run}/artifacts?per_page=100')['artifacts']:
-            if a['name'].startswith(('results.', 'signed')):
+            if a['name'].startswith(('test-results.', PASSED)):
                 gh('run', 'download', str(run), '-R', REPO, '-n', a['name'], '-D', str(t / a['name']))
-        lines = [x for f in sorted(t.glob('results.*/*')) for x in f.read_text(encoding='utf-8').splitlines()]
+        lines = [x for f in sorted(t.glob('test-results.*/*')) for x in f.read_text(encoding='utf-8').splitlines()]
         other = tested.take(lines)
         if other:
             print(f"The code here changed meanwhile, so {len(other)} results don't count.")
@@ -215,7 +223,7 @@ def check(names):
         if took != times():
             (PANE / TIMES).write_text(json.dumps(took, indent=1, sort_keys=True) + '\n', encoding='utf-8', newline='\n')
         for name in ('study.pane.apk', 'unsigned.apk'):
-            f = t / 'signed' / name
+            f = t / PASSED / name
             if f.exists() and tested.contents() != build.contents(f):  # what's here already has been tested on
                 tested.APK.parent.mkdir(parents=True, exist_ok=True)
                 if name == 'unsigned.apk':  # GitHub doesn't have the key yet
@@ -235,18 +243,15 @@ def check(names):
     return 1
 
 
-BRANCH = 'test'
-
-
 def test():
-    s = shares(['a', 'b', 'c', 'd'], {'a': 500, 'b': 300, 'c': 300, 'd': 10}, 2)
-    assert sorted(map(sorted, s)) == [['a', 'd'], ['b', 'c']], s
-    assert shares([], {}, 3) == [] and shares(['a'], {}, 3) == [['a']]
     all = list(tested.code('tablet')['tests'])
     t = tablets(all, {})
     assert tablets([], {}) == [] and len(t) <= TABLETS and sorted(n for x in t for n in x['names'].split()) == sorted(all), 'each test once'
     assert [about(n) for n in ('rub', 'phone_pen', 'phone_downloads', 'phone_vid', 'phone_book', 'front', 'phone_front', 'drops')] == ['pens', 'pens', 'drive', 'wksht', 'reader', 'lists', 'lists', 'wksht']
-    assert tablets(['rub', 'flick'], {'rub': 9, 'flick': 8}) == [{'n': 1, 'name': 'tablet: pens and erasing (rub, flick)', 'names': 'rub flick'}]
+    assert tablets(['rub', 'flick'], {'rub': 9, 'flick': 8}) == [{'n': 1, 'name': 'Android tablet 1: pens and erasing (rub, flick)', 'names': 'rub flick'}]
+    took = {n: 20 + i * 37 % 150 for i, n in enumerate(sorted(all))}
+    each = [sum(took[n] for n in x['names'].split()) for x in tablets(all, took)]
+    assert len(each) <= TABLETS and max(each) < sum(took.values()) / TABLETS + max(took.values()), 'none has much more to do than the others'
     a = ask({'windows': 'w', 'tablet': 't'}, {'windows': ['x'], 'tablet': []}, {})
     assert a['app'] and a['tablet'] == [] and a['windows'] == ['x'], 'the app is signed at the end, whatever was left'
     print('github.py: all right')
@@ -256,7 +261,7 @@ if __name__ == '__main__':
     sys.stdout.reconfigure(encoding='utf-8')
     a = sys.argv[1:]
     if a[:1] == ['check']:
-        sys.exit(check(a[1:]))
+        sys.exit(check((a + [''])[1], a[2:]))
     if a in (['plan'], ['test'], ['hash'], ['own']):
         {'plan': plan, 'own': own, 'test': test, 'hash': lambda: print(code_hash())}[a[0]]()
     else:

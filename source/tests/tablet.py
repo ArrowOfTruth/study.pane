@@ -51,7 +51,11 @@ def size(w=1920, h=1200, density=240, wide=False):
     def turned():  # asked again each time: while the size is still changing, Android can miss it
         sh(f'wm user-rotation lock {int(wide)}')
         return shot().size == (W, H)
-    until(turned, 'the screen in its new size')
+    try:
+        until(turned, 'the screen in its new size')
+    except AssertionError:  # it stayed as it was, or on its side: from the start
+        sh(f'wm size reset; wm user-rotation free; wm size {w}x{h}; wm density {density}')
+        until(turned, 'the screen in its new size')
 
 
 def small():
@@ -128,12 +132,12 @@ def push(data, to):
         own(f'/data/data/{APP}/files')
 
 
-PARTS = ('kit', 'pens', 'wksht', 'reader', 'drive', 'lists', 'phones')  # tablet/, by screen. They all share this file's names, as if they were in it
+PARTS = ('kit', 'pens', 'wksht', 'reader', 'drive', 'lists', 'phones', 'semester')  # tablet/, by screen. They all share this file's names, as if they were in it
 for part in PARTS:
     exec(compile((Path(__file__).parent / f'tablet/{part}.py').read_text(encoding='utf-8'), f'tablet/{part}.py', 'exec'))
 
-TESTS = [writes, pressure, pencil, shading, button, eraser, rub, flick, edge, lasso, around, starts, pages, answers, done, colors, drops, bars, hides, fits, long, outside, remembers, follows, vid, reads, book, sections, follows_book, guides, beside, notes, studies, marked, onedrive, folder, troubles, syncs, replaces, untouched, updates, returns, theme, front, downloads,
-         phone_pen, phone_wksht, phone_vid, phone_reads, phone_book, *map(phone, [writes, answers, colors, guides, beside, notes, studies, marked, onedrive, theme, front, downloads])]  # how it syncs is the same at every size, so that runs once
+TESTS = [writes, pressure, pencil, shading, button, eraser, rub, flick, edge, lasso, around, starts, pages, answers, done, colors, mixes, goes, tries, plays, drops, bars, hides, fits, long, outside, remembers, follows, vid, reads, book, sections, follows_book, guides, opens, beside, notes, studies, marked, onedrive, folder, troubles, syncs, replaces, untouched, updates, returns, theme, front, downloads,
+         phone_pen, phone_wksht, phone_vid, phone_reads, phone_book, semester, *map(phone, [semester, answers, colors, beside, notes, studies, marked, onedrive, theme, front])]  # only what looks or works another way there: tools/coverage.py says what a test reaches that no other does
 
 
 def rules():
@@ -338,11 +342,21 @@ def main():
     each(todo)
 
 
+def uncovered():
+    """Close Android's box about another program that froze, such as the home screen: it covers the app, and every test after it would fail (2026.12.25: all eight on one tablet). It goes away with its program. One about the app itself stays."""
+    for p in set(re.findall(r'Application Not Responding: ([\w.]+)', sh('dumpsys window windows'))) - {APP}:
+        print(f'  {p} froze, so it was closed', flush=True)
+        sh(f'am force-stop {p}; am kill {p}')
+
+
 def one(t, name):
     """Run one test, and say how it went. name: what it's written down as."""
     start, wrong, system = time.time(), None, ''
     try:
         for again in range(3, -1, -1):
+            uncovered()
+            if small() or shot().size != (W, H):
+                size()  # the test before couldn't put it back
             fresh()
             try:
                 t()
@@ -383,6 +397,7 @@ def each(todo):
     (tested.py): it can be a fault that shows only now and then."""
     until(lambda: adb('root', check=False) and time.sleep(2) is None and sh('id -u').strip() == '0', 'the virtual tablet letting the tests in', 60)
     until(lambda: adb('shell', 'touch /sdcard/ready && sleep 2 && rm /sdcard/ready && echo yes', check=False).strip() == b'yes', "the virtual tablet's storage", 90)  # it's put in place again after starting
+    sh('settings put global hide_error_dialogs 1')  # before anything else is asked of it: while it's still starting is when its own programs freeze
     adb('uninstall', APP, check=False)
     adb('install', '-r', args.apk)
     adb('push', eyes(), '/data/local/tmp/eyes.jar')

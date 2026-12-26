@@ -4,6 +4,7 @@ manual wksht goes with, for the study pane's answers window and the tablet.
     python source/answer_times.py [<wksht.pdf> ...]    make or update the times of every wksht, or only these
     python source/answer_times.py --check      only say which are missing or out of date
     python source/answer_times.py --score      how well the times agree with words they weren't made from
+    python source/answer_times.py test
 
 Run it with an environment that has pymupdf. It writes one file per wksht, beside the wksht's draft in the course's agent/:
 <wksht name>.pdf.times.json. Nothing else in the course is touched. A copy for working on the code only says what it would do (--check, --score).
@@ -462,5 +463,88 @@ def main():
         sys.exit(1)
 
 
+def test():
+    """Both kinds of wksht, in a made-up course in a temporary folder: when each page goes with its vid, and which page of its book each goes with."""
+    import contextlib
+    import io
+    import tempfile
+
+    import pymupdf
+
+    def pdf(at, *pages):
+        """A page is lines of text. One that is a number is printed as an answer's page in the book is."""
+        at.parent.mkdir(parents=True, exist_ok=True)
+        with pymupdf.open() as doc:
+            for lines in pages:
+                page = doc.new_page()
+                for i, x in enumerate(lines):
+                    w = pymupdf.TextWriter(page.rect)
+                    w.append((50, 60 + 20 * i), str(x), fontsize=CITED[0] if isinstance(x, int) else 12)
+                    w.write_text(page, color=tuple((CITED[1] >> s & 255) / 255 for s in (16, 8, 0)) if isinstance(x, int) else (0, 0, 0))
+            doc.save(at)
+
+    def run(*args):
+        global ROOT
+        was, sys.argv, ROOT, out, bad = (sys.argv, ROOT), ['answer_times.py', *args], home, io.TextIOWrapper(io.BytesIO(), encoding='utf-8'), 0
+        try:
+            with contextlib.redirect_stdout(out):
+                main()
+        except SystemExit as e:
+            bad = e.code
+        finally:
+            sys.argv, ROOT = was
+        out.flush()
+        return bad, out.buffer.getvalue().decode('utf-8')
+
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
+        home = Path(d)
+        c = home / 'kite.101'
+        vid, own = c / 'agent/lec/ch.01/wkshts/extracurricular.moss', c / 'agent/lec/ch.01/wkshts/hale'
+        words_, book = c / 'agent/lec/ch.01/vids/extracurricular.moss', c / 'source/reading/hale'
+        for x in (vid, own, words_, book, c / 'agent/course'):
+            x.mkdir(parents=True)
+        (c / 'agent/course/course.json').write_text('{}', encoding='utf-8')
+        at = lambda name: c / f'product/wkshts/lec/ch.01/{name}.wksht.pdf'
+        for data, name in ((vid, 'moss'), (own, 'hale')):
+            (data / f'{name}.wksht.md').write_text('a draft\n', encoding='utf-8')
+            (data / f'{name}.wksht.answers.pdf.sha256').write_text('abc  it\n', encoding='utf-8')
+        # a vid: its second page is what is said first, and its third is only practice
+        title = lambda kind, n, says: f'Slide 1: WKSHT {kind} {n}: {says} (0:00:00–0:01:59)'
+        pdf(at('moss'), [title('Q', 1, 'Tails'), 'What steadies it?'], [title('Q', 2, 'Spars'), 'What is the frame?'], [title('Q', 3, 'More')])
+        pdf(answers_of(at('moss')), [title('A', 1, 'Tails'), 'What steadies it?', 'ribbon knots streamer'], [title('A', 2, 'Spars'), 'What is the frame?', 'wooden bamboo dowel'],
+            [title('A', 3, 'More'), 'PRACTICE', 'ribbon'])
+        pdf(slides_of(at('moss')), ['Slide 1: Slide: A kite (0:00:00–0:01:59)'], ['no title'])
+        (words_ / 'moss.transcript.words.md').write_text(''.join(f'0:{s // 60:02}:{s % 60:02}.50 {w}\n' for s, w in
+                                                         [*zip(range(2, 58, 5), ['wooden', 'bamboo', 'dowel'] * 4), *zip(range(62, 118, 5), ['ribbon', 'knots', 'streamer'] * 4)]), encoding='utf-8')
+        # a book: two sections that share a page, and a table of its own that goes with the one it leads to
+        (book / 'readme.md').write_text('## ch.01: Kites\n\n`chapters/01.pdf`\n\n| Section | Title | Printed | PDF |\n|---|---|---|---|\n| 1-1 | Sails | 10-12 | 1-3 |\n| 1-2 | Lines | 12-15 | 3-6 |\n', encoding='utf-8')
+        says = ('canvas', 'nylon', 'paper', 'thread', 'reels', 'swivel')
+        pdf(book / 'chapters/01.pdf', *([w, 'kite'] for w in says))
+        pdf(at('hale'), ['the questions'])
+        pdf(answers_of(at('hale')), ['the first page'], ['1-1: WKSHT A 1/2: Cloth (p. 10)', 'canvas', 10], ['1-1: WKSHT A 2/2: Paper (p. 12)', 'paper', 12],
+            ['Table 1: WKSHT A 1: Kinds (p. 13)', 'thread', 13], ['1-2: WKSHT A 1/2: Reels (p. 14)', 'reels', 14], ['1-2: WKSHT A 2/2: More (p. 15)', 'PRACTICE'])
+
+        bad, out = run('--check')
+        assert bad == 1 and out.count('missing') == 2, out
+        bad, out = run()
+        assert bad == 1 and 'SLIDE PAGES WITH NO TIMES  [2]' in out and '3 answer pages, 1 for after their slide, 1 slides' in out, out
+        got = json.loads((vid / 'moss.wksht.pdf.times.json').read_text(encoding='utf-8'))
+        one, two, three = got['pages']
+        assert two['at'][0] == 0 and one['at'][1] == 120 and two['at'][1] == one['at'][0] and abs(one['at'][0] - 60) <= STEP, got
+        assert three['after'] and 'at' not in three and got['built'] == 'abc' and got['slides'] == [{'page': 1, 'label': 'Slide 1: A kite', 'at': [0, 120]}], got
+        got = json.loads((own / 'hale.wksht.pdf.times.json').read_text(encoding='utf-8'))['pages']
+        assert [(p['page'], p['section']) for p in got] == [(2, '1-1'), (3, '1-1'), (4, '1-2'), (5, '1-2'), (6, '1-2')], got
+        assert [int(p['at'][0]) for p in got] == [1, 3, 4, 5, 6] and got[-1]['at'][1] == 7 and all(p['at'][1] <= q['at'][0] for p, q in zip(got, got[1:])), got
+        assert run('--check')[0] == 0
+        bad, out = run('--score')
+        assert not bad and re.search(r'^(\d+) of \1 answer words are said', out, re.M) and re.search(r"^(\d+) of \1 pages are where the book's words", out, re.M), out
+        (own / 'hale.wksht.answers.pdf.sha256').write_text('def\n', encoding='utf-8')
+        bad, out = run('--check', 'hale.wksht.pdf')
+        assert bad == 1 and out.split()[:3] == ['out', 'of', 'date'] and out.count('\n') == 1, out
+        answers_of(at('moss')).unlink()
+        assert 'NO ANSWERS PDF  moss' in run()[1]
+    print('answer_times.py: all right')
+
+
 if __name__ == '__main__':
-    main()
+    test() if sys.argv[1:] == ['test'] else main()

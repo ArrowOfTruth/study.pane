@@ -88,7 +88,7 @@ def shot(name=None):
                 raise
             time.sleep(1)
     if name:
-        i.save(out / f'{name}.png')
+        i.save(out / f"{'phone.' if small() and not name.startswith('phone') else ''}{name}.png")
     return i
 
 
@@ -342,9 +342,10 @@ def more(name):
 
 def tap_like(start):
     """Tap what starts with this, where it was at the last look. Whether it was there."""
-    m = re.search(r'text="%s[^"]*"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"' % re.escape(start), dump())
+    its = [[int(v) for v in m] for m in re.findall(r'text="%s[^"]*"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"' % re.escape(start), dump())]
+    m = next((i for i in its if i[2] > i[0] and i[3] > i[1]), None)  # one out of sight has no size
     if m:
-        a, b, c, d = map(int, m.groups())
+        a, b, c, d = m
         sh(f'input tap {(a + c) // 2} {(b + d) // 2}')
         settle(0.7)
     return bool(m)

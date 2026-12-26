@@ -136,7 +136,7 @@ def test():
     for old, new, want in (('A = 1', 'A = 2', {'one'}), ('return low()', 'return low() + 1', {'one'}), ('def two():\n    pass', 'def two():\n    1', {'two', 'phone_two'}), ('return f', 'return f or 1', {'phone_two', 'phone_three'}),
                            ('def fresh():\n    pass', 'def fresh():\n    1', {'one', 'two', 'phone_two', 'phone_three'}), ('import os', 'import re', set()), ('TESTS = [one, two,', 'TESTS = [two, one,', set())):
         assert small.count(old) == 1 and {t for t, h in pieces(small.replace(old, new)).items() if h != was[t]} == want, f'{old}: a change to it is one for {want}'
-    assert len(tests('tablet')) > 55 and 'phone_writes' in tests('tablet') and 'phone_pen' in tests('tablet')
+    assert len(tests('tablet')) > 55 and 'phone_colors' in tests('tablet') and 'phone_pen' in tests('tablet')
     print('all passed')
 
 

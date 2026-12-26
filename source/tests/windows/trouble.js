@@ -1,0 +1,27 @@
+// what the panel says when something can't be shown, how to go on from there, and the menus of its buttons
+module.exports=async t=>{ const {say,until,byKind,js,calm}=t; const {ipcMain}=require('electron'), U='kite.101/lec/ch.18';
+ const m=await until(()=>byKind('main')[0]); await until(()=>js(m,"!!document.querySelector('.row')")); m.setBounds({x:60,y:60,width:1400,height:900}); await js(m,`show('kite.101','lec','${U}')`); await calm();
+ const now=(name,f)=>{ipcMain.removeHandler(name); ipcMain.handle(name,f)}, fails=()=>{throw new Error('the file is damaged')}, says=()=>js(m,"fit.querySelector('.sorry p')?.textContent||''"), press=k=>js(m,`fit.querySelector('[data-k="${k}"]').click()`);
+ const real={map:await js(m,`pane.map('kite.101','${U}')`),courseMap:await js(m,"pane.courseMap('kite.101')")}; say(real.map.panels.length>1&&real.courseMap.length>0,'the maps are there');
+ // each map: it can't be read, then it can't be drawn, then it's back
+ for (const [part,name,shows] of [['concept.map','map','.inmap .box, .inmap table'],['course.map','courseMap','.course .chap']]) {
+  now(name,fails); await js(m,`look('${part}')`); say(!!await until(async()=>/^This map can't be read: .*the file is damaged/.test(await says())),'it says what is wrong: '+part,await says());
+  now(name,()=>({wrong:'It was made for an older pane.'})); await press('retry'); say(!!await until(async()=>await says()==='It was made for an older pane.'),'Try again tries again',await says());
+  now(name,()=>null); await press('retry'); say(!!await until(async()=>/can't be drawn here/.test(await says())),'nothing at all is said too',await says());
+  now(name,()=>real[name]); await press('retry'); say(!!await until(()=>js(m,`!!fit.querySelector('${shows}')&&!fit.querySelector('.sorry')`)),'and once it is there, it shows'); }
+ // or as the page it was built as
+ now('map',fails); await js(m,"for (const p of parts.all) p.forget?.(); look('concept.map')"); await until(async()=>/damaged/.test(await says())); await press('aspage'); say(!!await until(()=>byKind('map')[0]),'Open it as a page opens its own window'); byKind('map')[0]?.close(); now('map',()=>real.map);
+ // finding on the course map
+ await js(m,"look('course.map')"); await until(()=>js(m,"!!fit.querySelector('.course .chap')")); const all=await js(m,"fit.querySelectorAll('.chap').length");
+ const type=x=>js(m,`(()=>{const f=fit.querySelector('.find');f.value='${x}';f.dispatchEvent(new Event('input',{bubbles:true}))})()`); await type('zzzz'); say(/^Nothing on this map has "zzzz"/.test(await js(m,"fit.querySelector('.courses3').textContent")),'nothing found is said');
+ await js(m,"fit.querySelector('.find').dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))"); say(await js(m,"fit.querySelector('.find').value===''&&fit.querySelectorAll('.chap').length")===all,'Esc shows all of it again');
+ const fold=()=>js(m,"(()=>{const b=fit.querySelector('.chap [aria-expanded]');b.focus();b.click();return fit.querySelector('.chap [aria-expanded]').getAttribute('aria-expanded')+(document.activeElement.dataset.k===b.dataset.k)})()"); const a=await fold(), b=await fold(); say(a!==b&&/true$/.test(a)&&/true$/.test(b),'a chapter folds and unfolds, and the keyboard stays on it',[a,b]);
+ // the menus
+ const menu=k=>js(m,`document.querySelector('.tools [data-k="${k}"]').dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true}))`), lines=()=>js(m,"[...document.querySelectorAll('dialog button.line')].map(b=>b.textContent)"), arrow=k=>js(m,`(()=>{(document.activeElement.closest('dialog .pickfrom')?document.activeElement:document.querySelector('dialog .pickfrom')).dispatchEvent(new KeyboardEvent('keydown',{key:'${k}',bubbles:true,cancelable:true}));return document.activeElement.textContent})()`);
+ await menu('map'); let its=await until(async()=>{const l=await lines();return l.length&&l}); say(its&&its.join()===real.map.panels.map(p=>p.title).join(),"the concept map's menu has its parts",its);
+ await js(m,"document.querySelector('dialog button.line').focus()"); say(await arrow('ArrowDown')===its[1]&&await arrow('ArrowUp')===its[0]&&await arrow('ArrowUp')===its[its.length-1],'the arrows go through it, and around');
+ await js(m,"document.querySelectorAll('dialog button.line')[1].click()"); say(!!await until(()=>js(m,"!document.querySelector('dialog')&&fit.querySelector('.picks select')?.value==='1'")),'and one opens the map there');
+ await menu('sync'); its=await until(async()=>{const l=await lines();return l.length&&l}); say(its&&its.join()==='Sync now,Settings'&&/^This list is from .*OneDrive takes what you save/.test(await js(m,"document.querySelector('dialog .says').textContent")),"Sync's menu says how new the list is",its);
+ await js(m,"document.querySelector('dialog button.line').click()"); say(!!await until(()=>js(m,"!document.querySelector('dialog')")),'Sync now');
+ await menu('sync'); await until(async()=>(await lines()).length); await js(m,"[...document.querySelectorAll('dialog button.line')].pop().click()"); say(!!await until(()=>byKind('settings')[0]),'Settings');
+ t.app.exit(0); };

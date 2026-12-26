@@ -15,7 +15,7 @@ test('every part of the panel has the whole shape, a key, and a line in main.htm
   const { parts, defaults } = screenless(), keys = defaults(), files = fs.readdirSync(path.join(SOURCE, 'page')).filter(f => f.endsWith('.js') && /\bparts\.add\(/.test(read(`page/${f}`)) && f !== 'parts.js');
   assert.deepEqual(files.filter(f => !PAGE.includes(f)), [], 'a part that main.html leaves out');
   assert.equal(parts.all.length, files.length);
-  assert.deepEqual(parts.all.filter(p => p.row !== false).map(p => p.name), ['Calendar', 'Flashcards', 'Study guide', 'Course map', 'Concept map']);
+  assert.deepEqual(parts.all.filter(p => p.row !== false).map(p => p.name), ['Calendar', 'Flashcards', 'Study guide', 'Course map', 'Concept map', 'Class notes']);
   for (const p of parts.all) {
     assert.ok(keys[p.key] && keys[p.key].length, `${p.id} has no key`);
     for (const a of Object.keys(p.acts || {})) assert.ok(keys[a], `${p.id}: ${a} isn't in keys.js`);

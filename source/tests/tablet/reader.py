@@ -224,6 +224,33 @@ def guides():
     until(lambda: top() != 'MapActivity', 'its X leaving it')
 
 
+def opens():
+    """What a page links to: another page opens here, a readme and a file that's gone don't, and a website or a Word file goes to another app, which can read that file and nothing else."""
+    d = 'test.999/product/study.guides/lec/ch.01'
+    word, body = f'{d}/a.docx', os.urandom(5000)
+    push(body, f'{ROOT}/{word}')
+    push('<body style="font-size:40px"><p>The other page</p></body>', f'{ROOT}/{d}/other.html')
+    links = {'Another page': 'other.html', 'Its readme': 'readme.md', 'A lost file': 'lost.pdf', 'A Word file': 'a.docx', 'A website': 'https://nothing.invalid/'}
+    push('<body style="font-size:40px">' + ''.join(f'<p><a href="{a}">{n}</a></p>' for n, a in links.items()) + '</body>', f'{ROOT}/{d}/links.html')
+    show = lambda: (sh(f'am force-stop {APP}; am start -W -n {APP}/.MapActivity --es path {d}/links.html'), says('A website'))
+    show()
+    for n in ('Its readme', 'A lost file', 'A Word file'):  # nothing on the virtual tablet opens a Word file
+        tap(n)
+        assert top() == 'MapActivity' and 'A website' in screen(), f'{n} left the page'
+    tap('Another page')
+    says('The other page')
+    show()
+    tap('A website')
+    until(lambda: APP not in re.search(r'topResumedActivity.*', sh('dumpsys activity activities'))[0], 'the website in another app')
+    uri = f'content://study.pane.app.files/{word}'  # what that other app gets
+    assert adb('exec-out', f'content read --uri {uri}') == body
+    s = sh(f'content query --uri {uri}')
+    assert '_display_name=a.docx' in s and '_size=5000' in s and 'wordprocessingml' in s, s
+    sh(f'echo no | content write --uri {uri}')
+    assert local(word) == body, 'another app could write in it'
+    assert 'FileNotFound' in sh('content read --uri content://study.pane.app.files/test.999/lost.pdf 2>&1')
+
+
 def beside():
     """The calendar is the first thing beside a chapter, or a screen of its own on a phone: its month, its week, and a class day that Back leaves again. On a tablet, the map and the guide
     are there too, and the guide's buttons work. A section put on a day is kept in this device's own progress."""
@@ -235,6 +262,7 @@ def beside():
     c['dates'] = {'tentative': True, 'by': 'Dr. Test', 'lec': {'time': '9:00-10:00 AM', 'room': 'Hall 7'}, 'lab': None,
                   'days': [{'day': day(0), 'lec': {'units': ['lec/ch.01'], 'title': 'Beginnings'}}, {'day': day(9), 'lec': {'test': 'Exam 1', 'id': 'lec/exam.01', 'title': 'Exam 1', 'units': []}}]}
     u = c['groups'][0]['units'][0]
+    u['fits'] = {'1-1': {'panel': 1, 'title': 'The second part', 'main': [0], 'words': {'id': 'RQ-01', 'q': 'What fits here?', 'a': 'The first section'}}}  # as the computer's list says it
     for kind, label, file in (('concept.map', 'Concept map', 'maps/lec/ch.18/kite.101.ch.18.concept.map.html'), ('study.guide', 'Study guide', 'study.guides/lec/ch.18/kite.101.ch.18.study.guide.html')):
         push((real / Path(file).name).read_bytes(), f'{ROOT}/test.999/product/{file}')
         u['links'].append({'kind': kind, 'label': label, 'file': f'test.999/product/{file}'})
@@ -285,7 +313,7 @@ def beside():
     says('Weather Signs')
     shot('course')
     tap('Concept map')
-    until(lambda: 'Pick a part of the map' in screen(), 'the map')
+    until(lambda: 'Where 1-1 fits' in screen(), 'the map, at the part of the section you are on')
     shot('map')
     tap('Study guide')
     settle(3)

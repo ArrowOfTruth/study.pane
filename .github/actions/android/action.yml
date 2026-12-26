@@ -1,4 +1,4 @@
-name: Android
+name: "set up Java and Android's tools"
 description: The JDK and the parts of Android's SDK that the app is built with, and the virtual tablet if it's asked for
 inputs:
   tablet: { description: the virtual tablet too, default: 'false' }
@@ -6,9 +6,15 @@ inputs:
 runs:
   using: composite
   steps:
-    - uses: actions/setup-java@v5
-      with: { distribution: temurin, java-version: '20' }
-    - id: what # the versions build_app.py names. The emulator's own has no number here, so a newer one comes with each new month
+    - name: ask which Java
+      id: ask # it comes after ./.github/actions/latest, which has Python
+      shell: bash
+      run: python source/updates.py names >> "$GITHUB_OUTPUT"
+    - name: set up Java
+      uses: actions/setup-java@v6
+      with: { distribution: temurin, java-version: "${{ steps.ask.outputs.java }}", check-latest: true }
+    - name: list the parts of Android's tools this job needs
+      id: what # the versions build_app.py names. The emulator's own has no number here, so a newer one comes with each new month
       shell: bash
       run: |
         tools=$(grep -oE "build-tools/[0-9.]+" source/android/build_app.py | tail -1) platform=$(grep -oE "platforms/android-[0-9.]+" source/android/build_app.py | tail -1)
@@ -19,29 +25,35 @@ runs:
         fi
         { echo "key=$key"; echo "parts=$parts"; echo "paths<<END"; printf '%s\n' "${paths[@]}"; echo END; } >> $GITHUB_OUTPUT
         echo "PANE_AWAY=$RUNNER_TEMP/away" >> $GITHUB_ENV
-    - if: inputs.tablet == 'true'
+    - name: make room and rights for the virtual tablet
+      if: inputs.tablet == 'true'
       shell: bash
       run: | # its disk needs the room that other tools take up on GitHub's computers
         echo "TMPDIR=$RUNNER_TEMP/shots" >> $GITHUB_ENV; mkdir -p $RUNNER_TEMP/shots
         sudo rm -rf $ANDROID_HOME/ndk $ANDROID_HOME/cmake /usr/share/dotnet /opt/ghc /usr/local/.ghcup > /dev/null 2>&1 & # it goes on while the next steps run (11 to 44 seconds)
         echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules > /dev/null
         sudo udevadm control --reload-rules; sudo udevadm trigger --name-match=kvm
-    - shell: bash # this too: the last step waits for it
+    - name: begin to install what the tests need (pymupdf and pillow)
+      shell: bash # this too: the last step waits for it
       run: (pip install -q -r source/tests/needs.txt > $RUNNER_TEMP/pip.txt 2>&1; echo $? > $RUNNER_TEMP/pip.over) &
-    - id: kept # from an earlier run, in GitHub's free storage, so a slow download from Google holds nothing up
-      uses: actions/cache/restore@v5
+    - name: get Android's tools from an earlier run
+      id: kept # from an earlier run, in GitHub's free storage, so a slow download from Google holds nothing up
+      uses: actions/cache/restore@v6
       with: { path: "${{ steps.what.outputs.paths }}", key: "${{ steps.what.outputs.key }}" }
-    - if: steps.kept.outputs.cache-hit != 'true'
+    - name: get them from Google, if they weren't there
+      if: steps.kept.outputs.cache-hit != 'true'
       shell: bash
       env: { PARTS: "${{ steps.what.outputs.parts }}" }
       run: | # the licenses are agreed to on GitHub's computers already; it stops if a new one comes up
         read -ra parts <<< "$PARTS"
         $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "${parts[@]}" < /dev/null | tail -1
         [ '${{ inputs.tablet }}' = true ] || python3 source/android/build_app.py --libs
-    - if: steps.kept.outputs.cache-hit != 'true' && inputs.keep == 'true'
-      uses: actions/cache/save@v5
+    - name: keep them for later runs
+      if: steps.kept.outputs.cache-hit != 'true' && inputs.keep == 'true'
+      uses: actions/cache/save@v6
       with: { path: "${{ steps.what.outputs.paths }}", key: "${{ steps.what.outputs.key }}" }
-    - shell: bash
+    - name: wait until what the tests need is installed
+      shell: bash
       run: |
         until [ -s $RUNNER_TEMP/pip.over ]; do sleep 0.5; done
         cat $RUNNER_TEMP/pip.txt; exit $(cat $RUNNER_TEMP/pip.over)

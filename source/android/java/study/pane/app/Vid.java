@@ -76,6 +76,7 @@ final class Vid extends Beside implements TextureView.SurfaceTextureListener {
         picture.setSurfaceTextureListener(this);
         stage.addView(picture, new LayoutParams(-1, -1, Gravity.CENTER));
         say = text("", 14);
+        say.setTextColor(Color.WHITE); // the stage is black
         say.setGravity(Gravity.CENTER);
         say.setPadding(px(16), 0, px(16), 0);
         stage.addView(say, new LayoutParams(-1, -1));
@@ -199,7 +200,7 @@ final class Vid extends Beside implements TextureView.SurfaceTextureListener {
             return false;
         });
         m.setOnSeekCompleteListener(x -> { last = -1; clock(x.getCurrentPosition()); });
-        m.setOnCompletionListener(x -> { if (x != player || !ready) return; note(); ended = true; wanted = false; report(); showPlay(); });
+        m.setOnCompletionListener(x -> { if (x != player || !ready) return; note(); ended = true; wanted = false; report(); showPlay(); clock(x.getDuration()); });
         m.setOnErrorListener((x, what, extra) -> {
             if (x != player) return true;
             from = ready ? now() : from;

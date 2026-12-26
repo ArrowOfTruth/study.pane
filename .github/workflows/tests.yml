@@ -1,19 +1,20 @@
 # The study pane's tests and its Android app. tools/github.py says how it works, and `tools/github.py check` starts it.
-name: tests
-run-name: "${{ github.ref_name == 'main' && 'Test and release' || 'Try out changes' }}"
+name: "test every part of the study pane, and release it from main"
+# a run goes by its commit's title, which says what changed
 on:
-  push: { branches: [main, test] }
+  push: { branches: [main, tests-before-release] }
   workflow_dispatch:
 concurrency:
   group: tests-${{ github.ref }}
   cancel-in-progress: true
 permissions: { contents: read, actions: read }
+# Everything is the newest there is, at every run, ON PURPOSE: keep it so, and put no version on anything. source/updates.py says why, and what to do when a new version breaks something
 env: { PYTHONUTF8: 1 }
 
 jobs:
   plan:
-    name: "choose what to test"
-    runs-on: ubuntu-24.04
+    name: "choose which tests this push still needs"
+    runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
       windows: ${{ steps.plan.outputs.windows }}
@@ -23,68 +24,93 @@ jobs:
       made: ${{ steps.plan.outputs.made }}
       hash: ${{ steps.hash.outputs.hash }}
     steps:
-      - uses: actions/checkout@v6
-      - id: hash
+      - name: get the code
+        uses: actions/checkout@v7
+      - name: take the newest version of everything
+        uses: ./.github/actions/latest
+        with: { first: 'true' }
+      - name: work out the name of this very code
+        id: hash
         run: echo "hash=$(python3 tools/github.py hash)" >> $GITHUB_OUTPUT
-      - id: passed
-        uses: actions/cache/restore@v5
+      - name: look whether every test has passed on it before
+        id: passed
+        uses: actions/cache/restore@v6
         with: { path: passed.txt, key: "passed-${{ steps.hash.outputs.hash }}", lookup-only: true }
-      - id: plan
+      - name: choose the tests, and divide them among the virtual tablets
+        id: plan
         env: { PASSED: "${{ steps.passed.outputs.cache-hit }}" }
         run: python3 tools/github.py plan
 
   own: # the tools' own tests
-    name: "the tools' own tests"
-    runs-on: ubuntu-24.04
+    name: "test the scripts that test, package, and update the pane"
+    needs: plan
+    runs-on: ubuntu-latest
     timeout-minutes: 12
     steps:
-      - uses: actions/checkout@v6
-      - run: pip install -q -r source/tests/needs.txt
-      - env: { PANE_AWAY: "${{ runner.temp }}/away" }
+      - name: get the code
+        uses: actions/checkout@v7
+      - name: use the versions that the first job took
+        uses: ./.github/actions/latest
+      - name: install what the tests need (pymupdf and pillow)
+        run: pip install -q -r source/tests/needs.txt
+      - name: run each script's own test
+        env: { PANE_AWAY: "${{ runner.temp }}/away" }
         run: python3 tools/github.py own
 
   app:
     name: "build the Android app"
     needs: plan
     if: needs.plan.outputs.app == 'true'
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-latest
     timeout-minutes: 12
     steps:
-      - uses: actions/checkout@v6
-      - name: get Android's tools
+      - name: get the code
+        uses: actions/checkout@v7
+      - name: use the versions that the first job took
+        uses: ./.github/actions/latest
+      - name: set up Java and Android's tools
         uses: ./.github/actions/android
         with: { keep: 'true' }
-      - run: python3 source/android/build_app.py --unsigned --out app
-      - uses: actions/upload-artifact@v5
+      - name: build the app, not signed yet
+        run: python3 source/android/build_app.py --unsigned --out app
+      - name: hand the app to the virtual tablets
+        uses: actions/upload-artifact@v7
         with:
-          name: app
+          name: android-app-unsigned
           retention-days: 2
           path: app/unsigned.apk
 
   sync: # made-up rounds of syncing
-    name: "syncing: 300 made-up rounds of three devices"
+    name: "syncing: 300 random rounds of three devices and a computer, with no stroke lost"
     needs: plan
     if: needs.plan.outputs.app == 'true'
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-latest
     timeout-minutes: 12
     steps:
-      - uses: actions/checkout@v6
-      - name: get Android's tools
+      - name: get the code
+        uses: actions/checkout@v7
+      - name: use the versions that the first job took
+        uses: ./.github/actions/latest
+      - name: set up Java and Android's tools
         uses: ./.github/actions/android
-      - run: python3 source/tests/sync/run.py ${{ github.run_number }}000 300 # other rounds each time
+      - name: write, sync, fail, and stop at random, and look for every stroke
+        run: python3 source/tests/sync/run.py ${{ github.run_number }}000 300 # other rounds each time
 
   tablet: # each gets its virtual tablet ready while the app is being built
     needs: plan
     if: needs.plan.outputs.tablet != '[]'
     name: ${{ matrix.its.name }}
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-latest
     timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix: { its: "${{ fromJSON(needs.plan.outputs.tablet) }}" }
     steps:
-      - uses: actions/checkout@v6
-      - name: get Android's tools
+      - name: get the code
+        uses: actions/checkout@v7
+      - name: use the versions that the first job took
+        uses: ./.github/actions/latest
+      - name: set up Java and Android's tools
         uses: ./.github/actions/android
         with: { tablet: 'true', keep: "${{ matrix.its.n == 1 }}" }
       - name: start the virtual tablet, and run its tests once the app is built
@@ -92,22 +118,31 @@ jobs:
         run: |
           mkdir app
           app() { # meanwhile. It's signed with a key of its own: the real one is only in the last step
-            for i in $(seq 110); do
-              gh run download ${{ github.run_id }} -n app -D got 2> /dev/null && python3 source/android/build_app.py --sign got/unsigned.apk --out signed && mv signed/study.pane.apk app/ && return
-              [ "$(gh api 'repos/${{ github.repository }}/actions/runs/${{ github.run_id }}/jobs?per_page=100' -q '.jobs[] | select(.name == "build the Android app") | .conclusion')" = failure ] && break
-              sleep 5
+            for i in $(seq 60); do # it's asked for sparingly: all the tablets together have 1,000 questions an hour
+              sleep 8
+              if [ "$(gh api 'repos/${{ github.repository }}/actions/runs/${{ github.run_id }}/artifacts?name=android-app-unsigned' -q .total_count)" = 1 ]; then
+                gh run download ${{ github.run_id }} -n android-app-unsigned -D got && python3 source/android/build_app.py --sign got/unsigned.apk --out signed && mv signed/study.pane.apk app/ && return
+              fi
+              [ $((i % 8)) = 0 ] && [ "$(gh api 'repos/${{ github.repository }}/actions/runs/${{ github.run_id }}/jobs?per_page=100' -q '.jobs[] | select(.name == "build the Android app") | .conclusion')" = failure ] && break
             done
             touch app/none
           }
           app &
           python3 source/tests/tablet.py --tablets 1 --apk app/study.pane.apk ${{ matrix.its.names }}
-      - if: always()
-        uses: actions/upload-artifact@v5
-        with: { name: "results.tablet.${{ matrix.its.n }}", path: "${{ runner.temp }}/results.jsonl", retention-days: 2 }
-      - if: always() # also of a test that passed the second time: why it didn't the first is worth knowing
-        uses: actions/upload-artifact@v5
+      - name: keep which tests passed, and how long each took
+        if: always()
+        uses: actions/upload-artifact@v7
+        with: { name: "test-results.tablet.${{ matrix.its.n }}", path: "${{ runner.temp }}/results.jsonl", retention-days: 2 }
+      - name: pick out the pictures that the readme shows
+        run: python3 tools/pictures.py keep $RUNNER_TEMP/shots show
+      - name: keep them for the release
+        uses: actions/upload-artifact@v7
+        with: { name: "readme-pictures.tablet.${{ matrix.its.n }}", path: show, if-no-files-found: ignore, retention-days: 7 }
+      - name: keep the pictures and logs of tests that failed
+        if: always() # also of a test that passed the second time: why it didn't the first is worth knowing
+        uses: actions/upload-artifact@v7
         with:
-          name: pictures.tablet.${{ matrix.its.n }}
+          name: failed-tests.tablet.${{ matrix.its.n }}
           if-no-files-found: ignore
           retention-days: 2
           path: |
@@ -115,98 +150,134 @@ jobs:
             ${{ runner.temp }}/shots/**/*.log
 
   made-up: # the courses the windows are tested on. They need ffmpeg, and only a change to them needs them again
-    name: "make the made-up courses"
+    name: "make the made-up courses that the windows are tested on"
     needs: plan
     if: needs.plan.outputs.windows != ''
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-latest
     timeout-minutes: 15
     env: { PANE_MADE_UP: made.up }
     steps:
-      - uses: actions/checkout@v6
-      - uses: actions/cache@v5
+      - name: get the code
+        uses: actions/checkout@v7
+      - name: use the versions that the first job took
+        uses: ./.github/actions/latest
+      - name: use the ones from an earlier run, if nothing in them changed
+        uses: actions/cache@v6
         id: kept
         with: { path: made.up, key: "made-up-${{ needs.plan.outputs.made }}", enableCrossOsArchive: true }
-      - if: steps.kept.outputs.cache-hit != 'true'
+      - name: make them (PDFs, vids, and maps)
+        if: steps.kept.outputs.cache-hit != 'true'
         run: |
           (sudo apt-get update -q; sudo apt-get install -y -q ffmpeg) > /dev/null; pip install -q -r source/tests/needs.txt
           python3 source/tests/made_up.py
 
   windows:
-    name: "computer: every window of the study pane"
+    name: "Windows: test every window of the pane, and its unit tests"
     needs: [plan, made-up]
-    runs-on: windows-2025
+    runs-on: windows-latest
     timeout-minutes: 30
     env: { PANE_AWAY: "${{ github.workspace }}/../away", PANE_MADE_UP: made.up } # on the same disk, or the pane's program can't be moved into place
     defaults: { run: { shell: bash } }
     steps:
-      - run: git config --global core.autocrlf false
-      - { shell: pwsh, run: Set-DisplayResolution -Width 1920 -Height 1080 -Force }
-      - uses: actions/checkout@v6
-      - uses: actions/cache/restore@v5
+      - name: keep line endings as they are in the repo
+        run: git config --global core.autocrlf false
+      - name: give the screen 1920 by 1080
+        shell: pwsh
+        run: Set-DisplayResolution -Width 1920 -Height 1080 -Force
+      - name: get the code
+        uses: actions/checkout@v7
+      - name: use the versions that the first job took
+        uses: ./.github/actions/latest
+      - name: get the made-up courses
+        uses: actions/cache/restore@v6
         with: { path: made.up, key: "made-up-${{ needs.plan.outputs.made }}", enableCrossOsArchive: true, fail-on-cache-miss: true }
-      - run: |
+      - name: get Electron, which runs the pane
+        run: |
           python source/get_program.py "$RUNNER_TEMP" > get.txt 2>&1 || { cat get.txt; exit 1; }
           mkdir -p "$RUNNER_TEMP/pane"
-      - run: |
+      - name: run the unit tests, and each window's test in hidden windows
+        run: |
           export PANE_RESULTS="$RUNNER_TEMP\\results.jsonl" TMP="$RUNNER_TEMP\\pane" TEMP="$RUNNER_TEMP\\pane"
           names=$(echo '${{ needs.plan.outputs.windows }}' | sed 's/\bunit\b//' | xargs) # those always run
           node source/tests/run.js ${names:+--windows $names}
-      - if: always()
-        uses: actions/upload-artifact@v5
-        with: { name: results.windows, path: "${{ runner.temp }}/results.jsonl", retention-days: 2 }
-      - if: failure()
-        uses: actions/upload-artifact@v5
-        with: { name: pictures.windows, path: "${{ runner.temp }}/pane/**", retention-days: 2 }
+      - name: keep which tests passed, and how long each took
+        if: always()
+        uses: actions/upload-artifact@v7
+        with: { name: test-results.windows, path: "${{ runner.temp }}/results.jsonl", retention-days: 2 }
+      - name: pick out the pictures that the readme shows
+        run: pip install -q pillow && python tools/pictures.py keep "$RUNNER_TEMP/pane" show
+      - name: keep them for the release
+        uses: actions/upload-artifact@v7
+        with: { name: readme-pictures.windows, path: show, if-no-files-found: ignore, retention-days: 7 }
+      - name: keep the pictures and logs of tests that failed
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with: { name: failed-tests.windows, path: "${{ runner.temp }}/pane/**", retention-days: 2 }
 
   installer: # the pane as an installer. It's tried for real: an older one is installed, updates itself to this one, and is uninstalled
-    name: "computer: install, update itself, uninstall"
+    name: "Windows: install the pane, let it update itself, uninstall it"
     needs: [plan, made-up]
-    runs-on: windows-2025
+    runs-on: windows-latest
     timeout-minutes: 25
     env: { PANE_AWAY: "${{ github.workspace }}/../away", PANE_MADE_UP: made.up }
     defaults: { run: { shell: bash } }
     steps:
-      - run: git config --global core.autocrlf false
-      - uses: actions/checkout@v6
-      - uses: actions/cache/restore@v5
+      - name: keep line endings as they are in the repo
+        run: git config --global core.autocrlf false
+      - name: get the code
+        uses: actions/checkout@v7
+      - name: use the versions that the first job took
+        uses: ./.github/actions/latest
+      - name: get the made-up courses
+        uses: actions/cache/restore@v6
         with: { path: made.up, key: "made-up-${{ needs.plan.outputs.made }}", enableCrossOsArchive: true, fail-on-cache-miss: true }
-      - run: |
+      - name: build the installer, and try it for real
+        run: |
           python source/get_program.py "$RUNNER_TEMP" > get.txt 2>&1 || { cat get.txt; exit 1; }
           python tools/package.py windows packages
           python tools/package.py try packages
-      - if: github.ref == 'refs/heads/main'
-        uses: actions/upload-artifact@v5
-        with: { name: windows, path: "packages/study.pane.setup.exe\npackages/windows.json", retention-days: 1, compression-level: 0 }
+      - name: keep the installer for the release
+        if: github.ref == 'refs/heads/main'
+        uses: actions/upload-artifact@v7
+        with: { name: windows-installer, path: "packages/study.pane.setup.exe\npackages/windows.json", retention-days: 1, compression-level: 0 }
 
   all: # every test has passed on this very code, and here's the app they ran on. tools/github.py check signs it on the computer that asked
-    name: "every test passed: keep the app"
+    name: "every test passed: keep the Android app they ran on"
     needs: [plan, own, app, sync, tablet, windows]
     if: ${{ !cancelled() && !failure() && needs.plan.outputs.final == 'true' && needs.app.result == 'success' && needs.own.result == 'success' }}
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: actions/download-artifact@v6
-        with: { name: app, path: signed }
-      - uses: actions/upload-artifact@v5
-        with: { name: signed, path: signed, retention-days: 7 }
+      - name: get the app that the virtual tablets ran
+        uses: actions/download-artifact@v8
+        with: { name: android-app-unsigned, path: signed }
+      - name: keep it as the one that passed
+        uses: actions/upload-artifact@v7
+        with: { name: android-app-that-passed-every-test, path: signed, retention-days: 7 }
 
   package: # only for main, and only here is the key that tablets know the app by: the environment gives it to no other branch
-    name: "sign and release the new version"
+    name: "sign the app, release the new version, and renew the readme's pictures"
     needs: [plan, own, app, sync, tablet, windows, installer]
     if: ${{ !cancelled() && !failure() && github.ref == 'refs/heads/main' && needs.app.result == 'success' && needs.own.result == 'success' && needs.windows.result == 'success' && needs.installer.result == 'success' }}
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-latest
     timeout-minutes: 12
     environment: packages
     permissions: { contents: write }
     steps:
-      - uses: actions/checkout@v6
-      - name: get Android's tools
+      - name: get the code
+        uses: actions/checkout@v7
+      - name: use the versions that the first job took
+        uses: ./.github/actions/latest
+      - name: set up Java and Android's tools
         uses: ./.github/actions/android
-      - uses: actions/download-artifact@v6
-        with: { name: app, path: app }
-      - uses: actions/download-artifact@v6
-        with: { name: windows, path: packages }
-      - env:
+      - name: get the app that passed
+        uses: actions/download-artifact@v8
+        with: { name: android-app-unsigned, path: app }
+      - name: get the installer that was tried
+        uses: actions/download-artifact@v8
+        with: { name: windows-installer, path: packages }
+      - name: sign the app, and release both
+        env:
           KEY: ${{ secrets.PANE_KEY }}
           PASSWORD: ${{ secrets.PANE_KEY_PASSWORD }}
           PANE_KEYS: ${{ runner.temp }}/keys
@@ -217,6 +288,13 @@ jobs:
           python3 source/android/build_app.py --sign app/unsigned.apk --out packages
           rm -rf $PANE_KEYS
           python3 tools/package.py release packages
-      - run: echo '${{ github.sha }}' > passed.txt
-      - uses: actions/cache/save@v5
+      - name: get the readme's pictures from the tests
+        uses: actions/download-artifact@v8
+        with: { pattern: 'readme-pictures.*', merge-multiple: true, path: show }
+      - name: put them in the branch readme-pictures, in place of the last version's
+        run: python3 tools/pictures.py send show
+      - name: note that every test passed on this very code
+        run: echo '${{ github.sha }}' > passed.txt
+      - name: keep that note, so the same code isn't tested twice
+        uses: actions/cache/save@v6
         with: { path: passed.txt, key: "passed-${{ needs.plan.outputs.hash }}" }

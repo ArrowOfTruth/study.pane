@@ -145,6 +145,8 @@ public final class MainActivity extends Activity {
         @JavascriptInterface public String written(String folder) { return Note.written(MainActivity.this, folder); }
         /** Write in one, with this at the top of its pages. */
         @JavascriptInterface public void pen(String path, String head) { runOnUiThread(() -> Note.open(MainActivity.this, path, head)); }
+        /** A small picture of the first page of one, as an address that has all of it, or nothing. */
+        @JavascriptInterface public String note(String path) { return Sheets.picture(MainActivity.this, path); }
         @JavascriptInterface public String name() { return Store.device(); }
         /** Save one of this device's own files, without telling OneDrive yet, and then tell it. */
         @JavascriptInterface public boolean keep(String course, String text) {

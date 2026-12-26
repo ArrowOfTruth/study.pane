@@ -196,6 +196,7 @@
     stopped: async kind => keptHere.stopped(kind),
     picture: async name => device.picture(CARDS + name),
     write: (course, path, head) => { const c = last.courses.find(x => x.code === course); device.pen(`${c.folder || c.code}/${path}`, head); },
+    note: async (course, path) => { const c = last.courses.find(x => x.code === course); return device.note(`${c.folder || c.code}/${path}`); }, // a small picture of it
     guide: async (course, at) => { // its study guide. Its own script can't run in here, so its buttons are given what they do
       const [, f] = fileOf(course, at, 'study.guide');
       return f ? away(f) || { html: device.text(f), ready: d => { for (const b of d.querySelectorAll('nav button')) b.onclick = () => d.getElementById(b.dataset.to).scrollIntoView(); } } : null;

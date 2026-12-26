@@ -1,4 +1,4 @@
-// What's beside a chapter on the main screen: one of the parts (parts.js), under the one row of buttons (tools.js). Where there's no room for it, or you ask for it, it has the whole window.
+// What's beside a chapter on the main screen: one of the parts (parts.js), and above it the one row of buttons (tools.js). Where there's no room for it, or you ask for it, it has the whole window.
 'use strict';
 const fit = document.getElementById('fit');
 let it = null, shows = '', big = false, looks = 'calendar', lately = {}; // it: the chapter that's on, with its section, and the part that shows (tab). looks: the part you picked; the calendar first, each time. lately: for a key with more parts, the last one
@@ -15,11 +15,11 @@ function beside(to) {
   if (!fit.hidden) frame(); else { shows = ''; tools.draw(); bars(); }
 }
 
-/** The buttons along its top, or on the whole window only the X, and under them what you picked. What's there already stays as it was, unless it's about something else. */
+/** What you picked, and on the whole window the X that leaves it. What's there already stays as it was, unless it's about something else. */
 async function frame() {
   const me = it, p = parts.of(it.tab), key = `${p.id}|${p.about ? p.about() : it.key}`, focus = document.activeElement && fit.contains(document.activeElement) && document.activeElement.dataset.k;
   for (const x of parts.all) if (x !== p) x.shut?.();
-  const head = big ? tools.leave() : tools.row();
+  const head = big ? tools.leave() : el('i', { hidden: '' }); // the row of buttons is above it (tools.js)
   if (shows === key && p.refresh) { fit.firstChild.replaceWith(head); p.refresh(); } else {
     shows = key;
     let e = p.draw();
@@ -30,7 +30,7 @@ async function frame() {
       fit.append(e.wrong ? sorry(e.wrong, p.id, e.of) : e);
       if (e.wrong) shows = ''; // the next time, it's tried again
     } else fit.replaceChildren(head, e);
-    p.drawn?.();
+    try { p.drawn?.(); } catch (x) { fit.replaceChildren(fit.firstChild, sorry(`This can't be shown: ${x.message}.`, p.id, it.u)); shows = ''; }
   }
   tools.draw();
   bars();

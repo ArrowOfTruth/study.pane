@@ -57,7 +57,7 @@ def pane(at=PANE, without=()):
     h, top = hashlib.sha256(), at / SOURCE
     for f in sorted((p for p in top.rglob('*') if p.is_file()), key=lambda p: p.relative_to(top).as_posix()):  # the same order on every computer
         n = f.relative_to(top)
-        if not {'signing', '__pycache__'} & set(n.parts) and n.name != 'updates.skipped.json' and n.parts[0] not in without:
+        if not {'signing', '__pycache__'} & set(n.parts) and n.name != 'updates.held.json' and n.parts[0] not in without:
             h.update(f'{n.as_posix()}\n'.encode() + f.read_bytes().replace(b'\r\n', b'\n'))
     return h.hexdigest()
 
@@ -192,14 +192,14 @@ def test():
         assert list(read(r)) == ['windows']
         lines = [json.dumps({'kind': 'tablet', 'before': n if x != 'old' else {**n, 'app': 'old'}, 'how': {t_: x is True}, 'apk': 'z'}) for t_, x in (('c', False), ('d', True), ('c', True), ('d', 'old'))]
         assert take(lines, r, now) == ['d'] and rest() == [] and read(r)['tablet']['again'] == ['c'], "GitHub's results, in order, without the ones of other code"
-        for n, s in (('page/a.js', 'a\n'), ('android/signing/k', 'k'), ('updates.skipped.json', '{}')):
+        for n, s in (('page/a.js', 'a\n'), ('android/signing/k', 'k'), ('updates.held.json', '{}')):
             f = t / SOURCE / n
             f.parent.mkdir(parents=True, exist_ok=True)
             f.write_bytes(s.encode())
         was = pane(t)
         (t / SOURCE / 'page/a.js').write_bytes(b'a\r\n')
         (t / SOURCE / 'android/signing/k').write_bytes(b'k2')
-        (t / SOURCE / 'updates.skipped.json').write_bytes(b'{"x": 1}')
+        (t / SOURCE / 'updates.held.json').write_bytes(b'{"x": 1}')
         assert pane(t) == was, 'line endings, the key, and what failed before are not the code'
         (t / SOURCE / 'page/a.js').write_bytes(b'b\n')
         assert pane(t) != was and pane(t, ('page',)) == pane(t, ('page', 'tests')) != pane(t)

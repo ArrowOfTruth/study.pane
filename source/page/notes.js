@@ -54,13 +54,26 @@ const notes = (() => {
     for (const { device, text } of files) try { for (const [k, n] of Object.entries(parse(text).notes)) (by[k] ||= []).push({ device, ...n }); } catch (e) { problems.push(`${device} (${e.message})`); }
     return { notes: Object.fromEntries(Object.entries(by).map(([k, all]) => [k, best(all)])), problems };
   }
-  /** A note as Markdown, so it can be read without the pane. Its lists are Markdown's own, 1. and -, which every reader numbers its own way. */
+  const COUNT = { 'upper-roman': 'I', decimal: '1', 'upper-alpha': 'A', 'lower-alpha': 'a', 'lower-roman': 'i' }; // LEVELS' names, as a page's own list says them
+  /** A note as Markdown, so it can be read without the pane, on GitHub too. Markdown can only count 1, 2, 3, so a list with numbers in it is written as a page's own list, which counts by LEVELS at every level, the way it does here. */
   function markdown(html) {
-    const plain = s => s.replace(/&nbsp;|\u00a0/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&'), lists = [], marks = { b: '**', i: '*', s: '~~' };
-    let out = '';
+    const spaces = s => s.replace(/&nbsp;|\u00a0/g, ' '), plain = s => spaces(s).replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&'), lists = [], marks = { b: '**', i: '*', s: '~~' };
+    let out = '', page = 0; // page: how many lists in, in one that's written as a page's own
+    const deep = (from, n = 1) => { for (const m of html.slice(from).matchAll(/<(\/?)([uo])l\b[^>]*>/g)) { n += m[1] ? -1 : 1; if (n < 1) return false; if (!m[1] && m[2] === 'o') return true; } return false; }; // whether there's one with numbers in this one
     const line = () => { if (out && !out.endsWith('\n')) out += '\n'; };
-    for (const [, close, tag, text] of html.matchAll(/<(\/?)([a-z0-9]+)[^>]*>|([^<]+)/g)) {
-      if (text !== undefined) out += plain(text);
+    for (const { 0: all, 1: close, 2: tag, 3: text, index } of html.matchAll(/<(\/?)([a-z0-9]+)[^>]*>|([^<]+)/g)) {
+      if (page || (tag === 'ol' || tag === 'ul' && !lists.length && deep(index + all.length)) && !close) {
+        const list = tag === 'ul' || tag === 'ol', pad = () => '  '.repeat(page);
+        if (text !== undefined) out += spaces(text);
+        else if (list && close) { page--; line(); out += `${pad()}</${lists.pop().as}>\n${page ? '' : '\n'}`; } else if (list) {
+          line();
+          if (!page && out && !out.endsWith('\n\n')) out += '\n';
+          const look = LEVELS[tag][lists.filter(x => x.tag === tag).length], as = COUNT[look] ? 'ol' : 'ul';
+          lists.push({ tag, as });
+          out += `${pad()}<${as}${as === 'ol' ? ` type="${COUNT[look]}"` : ''}>\n`;
+          page++;
+        } else if (tag === 'li') { if (close) out = `${out.trimEnd()}</li>\n`; else { line(); out += `${pad()}<li>`; } } else if (tag === 'br') out += '<br>'; else if (marks[tag] || ['u', 'mark', 'sub', 'sup'].includes(tag)) out += `<${close}${tag}>`;
+      } else if (text !== undefined) out += plain(text);
       else if (marks[tag]) out += marks[tag];
       else if (['u', 'mark', 'sub', 'sup'].includes(tag)) out += `<${close}${tag}>`;
       else if (tag === 'ul' || tag === 'ol') { line(); if (close) lists.pop(); else lists.push(tag === 'ol' ? 1 : 0); }
@@ -131,7 +144,8 @@ const notes = (() => {
 
   // ------------------------------------------------------------ the notes there are
 
-  let list = null, on = null, root = null; // list: { stamp, by: { course: { key: best } }, written: { course: [key] }, problems }. on: the one that's open: { c, side, day, key, html, at, saw }
+  let list = null, on = null, root = null, came = ''; // came: the list of all of them, when you came from there.
+  // list: { stamp, by: { course: { key: best } }, written: { course: [key] }, problems }. on: the one that's open: { c, side, day, key, html, at, saw }
   /** Read them again. False when nothing changed. */
   async function load() {
     const d = await pane.yours('notes', list && list.stamp);
@@ -158,6 +172,7 @@ const notes = (() => {
     const n = list && (list.by[c.code] || {})[key];
     on = { c, side, day, key, html: n ? n.html : '', at: n ? n.at : 0, saw: n ? n.saw : {} };
     root = null; since = 0;
+    if (it && it.tab !== 'notes') came = it.tab === 'class.notes' ? it.tab : '';
     tools.open('notes');
     if (roomy.matches) focus();
   }
@@ -172,6 +187,15 @@ const notes = (() => {
     const x = dates.classAt(data.courses, new Date());
     if (x) open(x.c, x.side, x.day); else if (it) open(it.c, it.s || 'lec', dates.iso(new Date()));
   }
+  /** The class that's on, about to begin, or just over: its button at the top of the main screen. */
+  function top() {
+    const x = dates.classNow(data.courses, new Date());
+    if (!x) return null;
+    return el('button.btn.main.now3', { 'data-k': 'classnow', title: `${title(x.c, x.side)}, ${dates.long(x.day)}${hintOf(hot, 'notes')}`, onclick: () => open(x.c, x.side, x.day) }, icon(PEN), has(x.c, x.side, x.day) ? 'Go on with notes' : 'Start notes', el('span.num', `${title(x.c, x.side)}, ${x.says}`));
+  }
+  /** Every class with notes, the newest first: { c, side, day, typed: the note, or null, written: its files }. */
+  const all = () => !list ? [] : data.courses.flatMap(c => [...new Set([...Object.keys(list.by[c.code] || {}), ...(list.written[c.code] || []).map(p => p.split('/').slice(2, 4).join('/').replace(/\./g, '-'))])]
+    .map(key => ({ c, side: key.slice(0, 3), day: key.slice(4), typed: typed(c.code, key), written: written(c.code, key) })).filter(n => n.typed || n.written.length)).sort((a, b) => a.day < b.day ? 1 : a.day > b.day ? -1 : 0);
   /** The buttons for a class: where there's a pen, one to write and one to type. Named, when it isn't clear which class: it's one that isn't in the schedule. */
   function button(c, side, day, name) {
     const key = `${side}/${day}`, one = (as, there, text) => el('button.btn', { 'data-k': `n${as || ''}${c.code}${side}${day}`, title: `${title(c, side)}, ${dates.short(day)}`, onclick: () => open(c, side, day, as) }, icon(as === 'typed' ? TYPE : PEN), `${there ? text[1] : text[0]}${name ? `: ${name}` : ''}`);
@@ -312,7 +336,7 @@ const notes = (() => {
   function draw() {
     root = typing();
     const { c, side, day, key } = on, either = (id, text, more) => el('button.btn', { 'data-k': `as${id}`, 'aria-pressed': id === 'typed', ...more }, text);
-    root.prepend(el('div.calhead', el('button.btn.icon', { 'data-k': 'today1', 'aria-label': 'Back to the calendar', title: 'Back to the calendar (Esc)', onclick: back }, icon(BACK)), el('div.what', el('p.soft.small', title(c, side), el('span.kept1')), el('h2', roomy.matches ? dates.long(day) : dates.short(day))),
+    root.prepend(el('div.calhead', el('button.btn.icon', { 'data-k': 'today1', 'aria-label': came ? 'Back to all class notes' : 'Back to the calendar', title: `${came ? 'Back to all class notes' : 'Back to the calendar'} (Esc)`, onclick: back }, icon(BACK)), el('div.what', el('p.soft.small', title(c, side), el('span.kept1')), el('h2', roomy.matches ? dates.long(day) : dates.short(day))),
       el('div.either', { role: 'group', 'aria-label': 'Which part of the notes' }, ...written(c.code, key).slice(1).map((p, n) => either(`pen${n + 2}`, `Written ${n + 2}`, { onclick: () => write(c, key, p) })), either('pen', 'Written', { onclick: () => write(c, key), ...(!pane.can.pen && !written(c.code, key).length && { disabled: '', title: 'Nothing is written with the pen yet' }) }), either('typed', 'Typed', { onclick: () => localStorage.setItem('notes.as', 'typed') }))));
     return root;
   }
@@ -325,17 +349,17 @@ const notes = (() => {
     if (pen && !pane.can.pen) pen.toggleAttribute('disabled', !written(on.c.code, on.key).length);
     rule();
   }
-  /** Back to the class's day in the calendar. */
-  function back() { if (!on) return false; const { day } = on; shut(); calendar.at(day); return true; }
+  /** Back to the class's day in the calendar, or to all of them. */
+  function back() { if (!on) return false; const { day } = on; shut(); if (came) tools.open(came); else calendar.at(day); return true; }
   function shut() { done(); on = null; page = root = null; }
   addEventListener('resize', () => { rule(); if (page && document.activeElement === page) seen(); });
   visualViewport?.addEventListener('resize', () => { if (page && document.activeElement === page) seen(); });
 
   const now = () => on;
   return { id: 'notes', k: 'notes', name: 'Notes', key: 'notes', icon: PEN, row: false, there: now, about: () => `${on.c.code}|${on.key}`, start: current, // its buttons are in the calendar and on a chapter's page
-    load, draw, refresh, back, shut, done, line, problems: () => list ? list.problems : [],
+    load, draw, refresh, back, shut, done, line, top, problems: () => list ? list.problems : [],
     where: () => on ? [on.c.code, on.key] : null, resume: ([code, key]) => { const c = data.courses.find(x => x.code === code); if (c) open(c, ...key.split('/'), 'typed'); },
-    open, button, small, has, typing, begin: x => { on = x; }, now, best, put, gather, clean, live, place, blank, parse, TOOLS };
+    open, all, write: (c, path) => write(c, path.split('/').slice(2, 4).join('/').replace(/\./g, '-'), path), button, small, has, typing, begin: x => { on = x; }, now, best, put, gather, clean, live, place, blank, parse, TOOLS };
 })();
 if (typeof module !== 'undefined') module.exports = notes;
 else if (typeof parts !== 'undefined') parts.add(notes); // not on the typed page beside the written one, which has only this

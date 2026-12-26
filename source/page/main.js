@@ -29,7 +29,19 @@ const groupsOf = (c, s) => c.groups.filter(g => !s || g.side === s);
 
 const roomy = matchMedia('(min-width: 1100px)'); // whether there's room for the calendar, the map, or the guide beside a chapter
 roomy.onchange = () => draw();
-function side(list) { document.body.classList.toggle('atlist', list); } // a phone has room for the list or the chapter, not both
+function side(list) { document.body.classList.toggle('atlist', list); sight(); } // a phone has room for the list or the chapter, not both
+
+let picked = ''; // the course that was last brought into view
+/** On a phone, many courses are wider than the screen. The row stays where you slid it (`from`), and the one you're in comes into view when you pick it, or come back to the list. */
+function sight(from) {
+  const row = document.querySelector('.courses'), mine = row.querySelector('[aria-pressed=true]')?.parentNode;
+  if (!row.clientWidth) picked = ''; // it's out of sight, and forgets where it was
+  if (!mine || !row.clientWidth) return;
+  if (from !== undefined) row.scrollLeft = from;
+  if (picked === mine.textContent) return;
+  picked = mine.textContent;
+  if (mine.offsetLeft < row.scrollLeft || mine.offsetLeft + mine.offsetWidth > row.scrollLeft + row.clientWidth) row.scrollLeft = mine.offsetLeft + mine.offsetWidth / 2 - row.clientWidth / 2;
+}
 function keep() { localStorage.setItem('at', JSON.stringify(at)); }
 /** Go to a course's lab or lecture, where you were in it last, or to one of its chapters. */
 function show(course, s, unit) {
@@ -57,8 +69,16 @@ function unfinished() {
 const minutesLeft = i => (i.minutes || 0) * (1 - i.share);
 let now = null; // the chapter that shows
 
-/** The line along the top: the courses, a vid to go on with that isn't in this chapter, and where there's no panel, the row of buttons (tools.js). */
+/** What the parts have for you right now, such as the notes of the class that's on. As time goes by it's asked again, and only something new is drawn. */
+function soon(always) {
+  const box = document.querySelector('.soon'), its = parts.all.map(p => p.top?.()).filter(Boolean), as = all => all.map(e => e.outerHTML).join('');
+  if (always || as(its) !== as([...box.children])) box.replaceChildren(...its);
+}
+setInterval(() => { if (!document.hidden && !pressed) soon(); }, 20e3);
+
+/** The line along the top: the courses, a vid to go on with that isn't in this chapter, what there is to do right now, and the row of buttons (tools.js). */
 function ribbon() {
+  soon(true);
   const go = document.getElementById('resume'), it = unfinished();
   go.hidden = !it || it.x === now;
   if (go.hidden) return;
@@ -78,11 +98,13 @@ function draw() {
   const u = now = units.find(x => x.path === at.unit) || units[0] || null, g = groups.find(x => x.units.includes(u));
   ribbon();
 
-  document.querySelector('.courses').replaceChildren(...data.courses.flatMap(x => {
-    const has = sidesOf(x);
-    return (has.length ? has : ['']).map(y => el('button.btn', { 'aria-pressed': x === c && y === s, 'data-k': `${x.code}|${y}`, title: x.title || x.name, onclick: () => show(x.code, y) },
-      [x.name, SIDES[y]].filter(Boolean).join(' ')));
+  // a line for each course: its name, and then its lab and its lecture. This is the one place to pick them
+  const row = document.querySelector('.courses'), from = row.scrollLeft;
+  row.replaceChildren(...data.courses.map(x => {
+    const has = sidesOf(x), pick = (y, text) => el(`button.btn${y ? `.${y}` : ''}`, { 'aria-pressed': x === c && y === s, 'aria-label': [x.name, SIDES[y]].filter(Boolean).join(' '), 'data-k': `${x.code}|${y}`, title: x.title || x.name, onclick: () => show(x.code, y) }, text);
+    return el('div.course1', ...(has.length ? [el('span.name1', x.name), ...has.map(y => pick(y, SIDES[y]))] : [pick('', x.name)]));
   }));
+  sight(from);
 
   // the chapters: round numbers in a strip, or on a phone a list with their names
   const it = unfinished();
@@ -211,7 +233,7 @@ function whereabouts() {
   return { at, tab, looks, lately, big, list: document.body.classList.contains('atlist'), down: document.querySelector('main').scrollTop, parts: Object.fromEntries(parts.all.filter(p => p.where).map(p => [p.id, p.where()])) };
 }
 function leave() { for (const p of parts.all) p.done?.(); if (asked) pane.here(JSON.stringify(whereabouts())); }
-document.addEventListener('visibilitychange', () => { if (document.hidden) leave(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) leave(); else soon(); });
 addEventListener('pagehide', leave);
 /** Back to where you were, once everything has been read. */
 function comeBack(w) {

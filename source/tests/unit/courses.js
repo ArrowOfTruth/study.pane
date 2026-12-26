@@ -1,6 +1,6 @@
 // What the pane needs of a course's files. Here they're the made-up ones; tools/github.py check runs this on your own, and so can each course's repo.
 'use strict';
-const test = require('node:test'), { assert, fs, path, HOME, dates } = require('../kit.js');
+const test = require('node:test'), { assert, fs, path, HOME, dates, folder } = require('../kit.js');
 const where = require('../../where.js'), { scan, answers } = require('../../courses.js'), { courses } = scan(HOME);
 
 test('there are courses, each with something to do', () => {
@@ -39,4 +39,11 @@ test("every txtbk and lab manual wksht knows its book's pages: in order, with no
 test('every concept map there is can be shown', () => {
   const maps = require('../../page/maps.js'); // git doesn't have them, so a clone may have none
   for (const f of fs.globSync('*/product/maps/*/*/*.concept.map.html', { cwd: HOME })) assert.ok(maps.load(path.join(HOME, f))?.panels.length, `${path.basename(f)}: maps.js doesn't know how it was made`);
+});
+
+test("the tablet's list has all that the concept map asks of a section's place on it", t => {
+  const { view } = require('../../snapshot.js'), { Progress } = require('../../progress.js');
+  const all = view(HOME, scan(HOME), new Progress(folder(t), 'pc'), true).courses.flatMap(c => c.groups).flatMap(g => g.units).flatMap(u => Object.values(u.fits || {}));
+  for (const f of all) assert.ok(f.panel >= 0 && f.title && Array.isArray(f.main) && (!f.chain || Array.isArray(f.lit) && Array.isArray(f.arrows)), JSON.stringify(f).slice(0, 200));
+  if (HOME.includes('made.up')) assert.ok(all.length);
 });

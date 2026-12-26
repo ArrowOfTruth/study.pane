@@ -69,14 +69,16 @@ def notes():
     """Class notes: plain pages with the date and the class at the top, which are a file only once something is written, and lines to type on, by themselves or beside those."""
     f = f'{ROOT}/study.pane/cloud.sync/tablet/snapshot.json'
     s, today = json.loads(sh(f'cat {f}')), datetime.date.today()
-    s['courses'][0]['dates'] = {'tentative': False, 'by': 'Dr. Test', 'lec': {'time': '12:00-11:59 PM', 'room': 'Hall 7'}, 'lab': None, 'days': [{'day': f'{today:%Y-%m-%d}', 'lec': {'units': ['lec/ch.01'], 'title': 'Beginnings'}}]}
+    s['courses'][0]['dates'] = {'tentative': False, 'by': 'Dr. Test', 'lec': {'time': f"12:00-11:59 {sh('date +%p').strip()}", 'room': 'Hall 7'}, 'lab': None, 'days': [{'day': f'{today:%Y-%m-%d}', 'lec': {'units': ['lec/ch.01'], 'title': 'Beginnings'}}]}
     push(json.dumps(s), f)
     path, key = f'test.999/product/notes/lec/{today:%Y.%m.%d}/test.999.lec.{today:%Y.%m.%d}.notes.pdf', f'lec/{today:%Y-%m-%d}'
     there = lambda: 'yes' in sh(f'[ -e {ROOT}/{path} ] && echo yes')
     typed = lambda: json.loads(sh(f'cat {ROOT}/study.pane/cloud.sync/progress/devices/*/test.999.notes.json 2>/dev/null') or '{"notes":{}}')['notes'].get(key, {}).get('html', '')
     sh(f'am start -W -n {APP}/.MainActivity')
     says('Exam 1')
-    press('N')
+    says('Start notes')  # the class that's on now has its button on the main screen, which opens its page to write on
+    shot('notes.now')
+    tap_like('Start notes')
     until(lambda: top() == 'WkshtActivity', 'the page to write on')
     until(lambda: top() == 'WkshtActivity' and (lambda p: p.getpixel((W // 2, H * 3 // 4)) == (255, 255, 255))(shot()), 'the first page')
     settle(1.5)
@@ -135,7 +137,18 @@ def notes():
     sh(f'am force-stop {APP}')
     assert 'beside the pen' in typed().lower() and 'and here.' in typed().lower()
     sh(f'am start -W -n {APP}/.MainActivity')
-    says('Exam 1')
+    says('Go on with notes')
+    tap('Class notes')  # every class's, by date
+    until(lambda: 'beside the pen' in screen().lower() and f'{today:%B} {today.year}' in screen(), 'the note under its month')
+    until(lambda: 'yes' in sh(f'ls /data/data/{APP}/cache/notes.pictures/*.jpg >/dev/null 2>&1 && echo yes'), 'the picture of its first page')
+    settle(1)
+    shot('notes.all')
+    fits_in()
+    tap(f"Written notes, {dates_say(0)}")
+    until(lambda: top() == 'WkshtActivity', 'the written part')
+    press('back')
+    until(lambda: top() == 'MainActivity', 'back')
+    until(lambda: 'beside the pen' in screen().lower(), 'all of them again')  # some keyboards begin with a capital
     press('N')  # typing was used last, but a class's notes open to the pen here
     until(lambda: top() == 'WkshtActivity', 'the pen page again')
 

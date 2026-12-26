@@ -69,4 +69,9 @@ test('the class N opens: the one that is on, about to begin, or was last', () =>
   for (const [h, m] of [[12, 50], [13, 0], [23, 0]]) assert.equal(at('01.19', h, m), 'lab 2027-01-19', `${h}:${m}`);
   assert.equal(at('01.21', 11, 0), 'lab 2027-01-19', 'a day off');
   assert.equal(at('02.11', 11, 0), 'lab 2027-01-19', 'an exam has no notes');
+  // the button at the top: only around the class itself
+  const now = (d, h, m) => { const x = dates.classNow(courses, new Date(2027, +d.slice(0, 2) - 1, +d.slice(3), h, m)); return x && `${x.side} ${x.says}`; };
+  assert.deepEqual([[10, 19], [10, 20], [10, 30], [11, 45], [12, 0], [12, 1], [12, 50], [13, 0], [15, 45], [16, 1]].map(([h, m]) => now('01.19', h, m)),
+    [null, 'lec at 10:30 AM', 'lec until 11:45 AM', 'lec until 11:45 AM', 'lec ended at 11:45 AM', null, 'lab at 1:00 PM', 'lab until 3:45 PM', 'lab until 3:45 PM', null]);
+  assert.deepEqual([now('01.20', 11, 0), now('01.21', 11, 0), now('02.11', 11, 0)], [null, null, null], 'on another day, a day off, or an exam');
 });

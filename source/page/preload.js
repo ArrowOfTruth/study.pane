@@ -23,6 +23,7 @@ contextBridge.exposeInMainWorld('pane', {
   stopped: kind => ipcRenderer.invoke('stopped', kind), // you stopped for now: put it where the other devices get it. The same
   picture: async name => ipcRenderer.invoke('picture', name), // the address of a card's picture
   write: (course, path) => ipcRenderer.invoke('write', course, path), // the part written with the pen, by its place in the course's folder: to read, here
+  note: async (course, path) => ipcRenderer.invoke('note', course, path), // the address of a small picture of it, or nothing
   link: (course, unit, n) => ipcRenderer.invoke('link', course, unit, n),
   vid: key => ipcRenderer.invoke('vid', key),
   watched: (key, report) => ipcRenderer.invoke('watched', key, report),

@@ -17,10 +17,12 @@ import concurrent.futures as cf, datetime, hashlib, html, json, os, random, re, 
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE.parent))
+sys.path[:0] = [str(HERE.parent), str(HERE)]
 from where import AWAY  # noqa: E402
+import semester  # noqa: E402
 
 PAGES = HERE / 'made.up'
+STILL = HERE / 'tablet/kite.mkv'  # an hour of a still picture of a kite. ffmpeg -loop 1 -framerate 1 -i <clip()'s picture> -t 3984 -c:v libx264 -tune stillimage -g 300 -pix_fmt yuv420p
 OUT = Path(os.environ.get('PANE_MADE_UP') or AWAY / 'made.up').resolve()
 KINDS = HERE.parent / 'kinds.json'
 WIDE = (1224, 720)  # a wksht's page
@@ -231,14 +233,61 @@ def pdf(to, pages, size, lines=lambda n: ('', ''), title=''):
         d.save(to, no_new_id=True)
 
 
+ASKED = {'says': ('What does the book say about the {0}?', '{1}'), 'with': ('Which part works together with the {0}?', 'The one right before it in this chapter.'), 'without': ('What would go wrong without the {0}?', 'Everything next to it comes loose.'),
+         'when': ('When do you check the {0}?', 'Before anything else, and once more at the end.'), 'friend': ('How would you explain the {0} to a friend?', 'It is the part that everyone forgets first.'), 'draw': ('Draw the {0}, and label each part.', '')}
+
+
+def asking(to, title, pages, about, how, inked=0):
+    """A wksht: three questions on each page after the first, with lines to write on. how: 'wksht', or 'answers' with what goes there. inked: how many of its pages are written on already."""
+    import pymupdf
+    with pymupdf.open() as d:
+        for n in range(1, len(pages) + 2):
+            x = pages[n - 2] if n > 1 else None
+            p = d.new_page(width=WIDE[0], height=WIDE[1])
+            p.insert_text((54, 60), f"{x['label']} ({x['n']} of {x['of']})" if x else f'{title}: {how}', fontsize=26)
+            if x:
+                name, says = about(x)
+                for k, ask in enumerate(('says' if x['n'] == 1 else 'with', ('without', 'when', 'friend')[n % 3], 'draw')):
+                    y, (q, a) = 124 + 170 * k, ASKED[ask]
+                    p.insert_text((54, y), f'{k + 1}.  {q.format(name.lower())}', fontsize=19)
+                    if ask == 'draw':
+                        p.draw_rect((82, y + 18, 1140, 700), color=(.75, .75, .75), width=1)
+                        if how == 'answers' or n <= inked + 1:
+                            semester.kite(p, 330, y + 34, 175, **({'color': (.1, .3, .65)} if how == 'answers' else {}))
+                        continue
+                    for line in (54, 100):
+                        p.draw_line((82, y + line), (1140, y + line), color=(.75, .75, .75), width=1)
+                    if how == 'answers':
+                        p.insert_text((88, y + 47), a.format('', says), fontsize=19, color=(.1, .3, .65))
+                    elif n <= inked + 1:
+                        semester.hand(p, a.format('', says), 90, y + 48, 2.5)
+                        if not k:
+                            semester.lit(p, 54, 34, 330, 70)
+            p.insert_text((WIDE[0] / 2, WIDE[1] - 8), str(n), fontsize=9)
+        d.set_metadata({'title': title})
+        to.parent.mkdir(parents=True, exist_ok=True)
+        d.save(to, no_new_id=True)
+
+
 def put(to, text):
     to.parent.mkdir(parents=True, exist_ok=True)
     to.write_text(text if isinstance(text, str) else json.dumps(text, ensure_ascii=False, indent=1), encoding='utf-8', newline='\n')
 
 
 def clip(d, k):
-    f = d / ('.'.join(map(str, k)) + '.mkv')
-    subprocess.run(['ffmpeg', '-v', 'error', '-y', '-f', 'lavfi', '-i', f'color=0x336699:size={k[2]}x{k[3]}:rate=10:duration=10', '-f', 'lavfi', '-i', 'sine=frequency=220:sample_rate=48000:duration=10', *ENCODE[k[0]], '-pix_fmt', k[1], *ENCODE[k[4]], str(f)], check=True, env={**os.environ, 'SVT_LOG': '1'})  # the encoder says a lot otherwise
+    import pymupdf
+    f, w, h = d / ('.'.join(map(str, k)) + '.mkv'), k[2], k[3]
+    at = lambda *xy: [pymupdf.Point(w * x, h * y) for x, y in xy]
+    with pymupdf.open() as doc:  # a kite in the sky, with its parts named
+        p = doc.new_page(width=w, height=h)
+        p.draw_rect(p.rect, fill=(0.2, 0.4, 0.6), color=None)
+        p.draw_polyline(at((0.5, 0.72), (0.54, 0.8), (0.47, 0.87), (0.52, 0.95)), color=(1, 1, 1), width=h / 150)
+        for points, color in ((at((0.5, 0.1), (0.62, 0.32), (0.5, 0.72)), (0.95, 0.6, 0.3)), (at((0.5, 0.1), (0.38, 0.32), (0.5, 0.72)), (1, 0.8, 0.35))):
+            p.draw_polyline(points, fill=color, color=(1, 1, 1), width=h / 200, closePath=True)
+        for (x, y), says in (((0.66, 0.33), 'Paper skin'), ((0.24, 0.33), 'Spars'), ((0.57, 0.9), 'Long tail')):
+            p.insert_text((w * x, h * y), says, fontsize=h / 22, color=(1, 1, 1))
+        p.get_pixmap().save(f.with_suffix('.png'))
+    subprocess.run(['ffmpeg', '-v', 'error', '-y', '-loop', '1', '-framerate', '10', '-t', '10', '-i', str(f.with_suffix('.png')), '-f', 'lavfi', '-i', 'sine=frequency=220:sample_rate=48000:duration=10', *ENCODE[k[0]], '-pix_fmt', k[1], *ENCODE[k[4]], str(f)], check=True, env={**os.environ, 'SVT_LOG': '1'})  # the encoder says a lot otherwise
     return f
 
 
@@ -318,7 +367,7 @@ def course(root, code, c, clips, jobs):
     for s, u in c['units'].items():
         side, b, word = sides[s[:2]]
         at, name = f'{side}/{s}', f'{code}.{s}'
-        put(r / f'agent/{at}/readme.md', '\n'.join([f'# {s}', '', f"{word} {int(s[3:])}: {u['title']} ({b[1]}).", '', '## Topics', '', 'Made up for the tests.', '', '| Topic | Book sections | Covers |', '|---|---|---|', *(f'| {k + 1:02} {n} | {w} | {n.lower()} |' for k, (n, w) in enumerate(topics(s, u))), '', '## Work done', '']))
+        put(r / f'agent/{at}/readme.md', '\n'.join([f'# {s}', '', f"{word} {int(s[3:])}: {u['title']} ({b[1]}).", '', '## Topics', '', 'Made up for the tests.', '', *(['- **Part 1, On the ground:** 01–04', f'- **Part 2, In the air:** 05–{len(topics(s, u)):02}', ''] if len(topics(s, u)) > 7 else []), '| Topic | Book sections | Covers |', '|---|---|---|', *(f'| {k + 1:02} {n} | {w} | {n.lower()} |' for k, (n, w) in enumerate(topics(s, u))), '', '## Work done', '']))
         by = {}
         for v in u['vids']:
             by.setdefault(v['by'], []).append(v)
@@ -334,7 +383,7 @@ def course(root, code, c, clips, jobs):
                     jobs.append((film, r / f'_untracked/source/vids/{at}/extracurricular.{who}/{stem}.mkv', clips, v['saved'], seconds))
                 if v['wksht']:
                     pages, slides = vid_times(v, seconds - 8)
-                    jobs.append((wksht, r, at, f'extracurricular.{who}', stem, pages, slides, v['title']))
+                    jobs.append((wksht, r, at, f'extracurricular.{who}', stem, pages, slides, v['title'], s, u))
             put(r / f'source/vids/{at}/extracurricular.{who}/readme.md', '\n'.join(lines) + '\n')
         if not u['ready']:
             continue
@@ -342,33 +391,41 @@ def course(root, code, c, clips, jobs):
         put(r / f'agent/{at}/maps/course/{name}.concept.map.md', concept(c, s, u))
         put(r / f'agent/{at}/study.guides/course/{name}.study.guide.md', guide(c, s, u))
         put(r / f'agent/{at}/flashcards/course/{name}.flashcards.md', cards(c, s, u, code))
-        jobs.append((wksht, r, at, b[0], f'{name}.{b[0]}', reading_times(s, u), None, f"{u['title']} wksht"))
+        jobs.append((wksht, r, at, b[0], f'{name}.{b[0]}', reading_times(s, u), None, f"{u['title']} wksht", s, u))
 
 
 def film(to, clips, kind, seconds):
     to.parent.mkdir(parents=True, exist_ok=True)
+    if not clips:  # a tablet's test plays only one of them, and that computer has no ffmpeg
+        return shutil.copyfile(STILL, to)
     subprocess.run(['ffmpeg', '-v', 'error', '-y', '-stream_loop', '-1', '-i', str(clips[kind]), '-t', str(seconds), '-c', 'copy', str(to)], check=True)
 
 
-def wksht(r, at, who, stem, pages, slides, title):
-    """A wksht, its answers, a vid's slides, and what's kept beside its draft: each one's hash, and its times."""
+def wksht(r, at, who, stem, pages, slides, title, scope, u):
+    """A wksht, its answers, a vid's slides, and what's kept beside its draft: each one's hash, and its times. The first pages of the parts of a kite are written on."""
     draft, sha = r / f'agent/{at}/wkshts/{who}', lambda f: hashlib.sha256(f.read_bytes()).hexdigest()
-    label = lambda what: lambda n: (f'{title}: {what}' if n == 1 else f"{pages[n - 2]['label']} ({pages[n - 2]['n']} of {pages[n - 2]['of']})", sentences(f'{stem}{n}', what, 16) if what == 'answers' else '')
-    files = {'wksht': (r / f'product/wkshts/{at}/{stem}.wksht.pdf', len(pages) + 1, label('wksht')), 'answers': (r / f'product/wksht.answers/{at}/{stem}.wksht.answers.pdf', len(pages) + 1, label('answers'))}
+    names = [subject(u, i) for i in range(len(u['sections']))]
+
+    def about(x):
+        i = next((i for i, n in enumerate(names) if x['label'].endswith(f': {n}')), pages.index(x) // 3 % len(names))
+        return names[i], f'{titled(scope, u, i)}.'
+    files = {'wksht': r / f'product/wkshts/{at}/{stem}.wksht.pdf', 'answers': r / f'product/wksht.answers/{at}/{stem}.wksht.answers.pdf'}
+    for how, f in files.items():
+        asking(f, title, pages, about, how, 34 if scope == 'ch.18' and how == 'wksht' else 0)
     if slides:
-        files['slides'] = (r / f'product/wksht.slides/{at}/{stem}.wksht.slides.pdf', len(slides), lambda n: (slides[n - 1]['label'], ''))
-    for f, n, lines in files.values():
-        pdf(f, n, WIDE, lines, title)
+        files['slides'] = r / f'product/wksht.slides/{at}/{stem}.wksht.slides.pdf'
+        pdf(files['slides'], len(slides), WIDE, lambda n: (slides[n - 1]['label'], ''), title)
+    for f in files.values():
         put(draft / f'{f.name}.sha256', f'{sha(f)}  {f.name}\n')
-    put(draft / f'{stem}.wksht.pdf.times.json', {'built': sha(files['answers'][0]), 'pages': pages, **({'slides_built': sha(files['slides'][0]), 'slides': slides} if slides else {})})
+    put(draft / f'{stem}.wksht.pdf.times.json', {'built': sha(files['answers']), 'pages': pages, **({'slides_built': sha(files['slides']), 'slides': slides} if slides else {})})
 
 
 def stamp():
-    return hashlib.sha256(b''.join(f.read_bytes() for f in [Path(__file__), *sorted(PAGES.glob('*')), KINDS])).hexdigest()
+    return hashlib.sha256(b''.join(f.read_bytes() for f in [Path(__file__), HERE / 'semester.py', HERE.parent / 'cards.py', *sorted(PAGES.glob('*')), KINDS])).hexdigest()
 
 
-def make(to=OUT, maps=True):
-    """Where they are. They're made in a folder beside it, which takes its place once it's all there."""
+def make(to=OUT, maps=True, films=True):
+    """Where they are. films: False for a tablet's test, which has one short still vid in place of each. They're made in a folder beside it, which takes its place once it's all there."""
     done, new = to / 'made', to.with_name(f'{to.name}.{os.getpid()}')
     if maps and done.exists() and done.read_text(encoding='utf-8') == stamp():
         return to
@@ -376,7 +433,7 @@ def make(to=OUT, maps=True):
     kinds = sorted({v['saved'] for c in COURSES.values() for u in c['units'].values() for v in u['vids'] if v['saved']})
     (new / 'clips').mkdir(parents=True)
     with cf.ThreadPoolExecutor(min(6, os.cpu_count())) as x:
-        clips, jobs = dict(zip(kinds, x.map(lambda k: clip(new / 'clips', k), kinds))), []
+        clips, jobs = dict(zip(kinds, x.map(lambda k: clip(new / 'clips', k), kinds))) if films else {}, []
         for code, c in COURSES.items():
             course(new, code, c, clips, jobs)
         films = [x.submit(*j) for j in jobs if j[0] is film]
@@ -395,6 +452,7 @@ def make(to=OUT, maps=True):
             to_ = new / code / 'product' / ('study.guides' if 'study.guide' in rest else 'maps') / (f"{'lec' if m[1] == 'ch' else 'lab'}/{m[0]}" if m else '') / f.name
             to_.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(f, to_)
+        semester.make(new, COURSES, section)
         put(new / 'made', stamp())
     old = to.with_name(f'{to.name}.old.{os.getpid()}')
     if to.exists():

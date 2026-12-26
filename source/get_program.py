@@ -6,8 +6,8 @@
 
 Needs Node.js. Electron's own installer checks the download against its published checksums. Close the pane first.
 
-The version is fixed (VERSION), because two-page view and full screen use parts of Electron's PDF viewer that can change with any
-version. `updates.py apply` moves it to a newer one: it tries that beside this one, runs every test on it, and only then swaps them.
+VERSION is the newest there was at the last build: `updates.py latest` moves it, and every test runs on it before a release. Two-page view and full screen use parts of Electron's PDF viewer that
+can change with any version, so a new one can break them: then there's no release until that's put right.
 
 The new copy is made outside OneDrive (2026.12.24), and moved in whole only once it is complete, so OneDrive sends only a version that's kept. The old one
 moves out the same way.

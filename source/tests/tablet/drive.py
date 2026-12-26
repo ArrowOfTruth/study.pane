@@ -777,6 +777,9 @@ def syncs():
         compare()
         shot('compare')
         assert 'Page 1 differs (1 of ' in screen(), screen()
+        for k in (72, 71, 22, 21, 47, 47):  # ], [, the arrows, and S twice
+            press_(k)
+        assert 'Page 1 differs (1 of ' in screen(), screen()
         keep("OneDrive's")
         until(lambda: local() == theirs, "OneDrive's", 40)
         assert replaced()[0] == ('t', md5(mine)) and len(replaced()) == 2, 'your writing is gone for good'  # the other is from when the newer one came, above
@@ -791,7 +794,7 @@ def syncs():
             sync('Choose: ')
             tap('Choose: ' + os.path.basename(WKSHT))
             compare()
-            keep("This device's")
+            press('1')  # the same as its button
         until(lambda: m.get(WKSHT) == mine and local() == mine, 'your writing whole in OneDrive', 40)
 
         until(settled, 'the end of it')  # and one that comes here damaged never takes a good one's place
@@ -840,8 +843,6 @@ def downloads():
         assert not [p for p in here() if '/source/' in p]
         press('esc')
         until(lambda: top() == 'MainActivity', 'the main screen')
-        if small():
-            tap_like('Vids')  # reading and vids each have a tab there
         tap('Watch')
         until(lambda: red(shot().getpixel((W // 2, H // 2))), 'the vid from OneDrive', 40)
         assert top() == 'VidActivity'

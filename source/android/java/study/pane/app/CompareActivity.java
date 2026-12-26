@@ -4,13 +4,8 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.res.Configuration;
 import android.graphics.Bitmap;
-import android.graphics.pdf.PdfRenderer;
-import android.graphics.pdf.PdfRendererPreV;
-import android.graphics.pdf.RenderParams;
 import android.net.Uri;
-import android.os.Build;
 import android.os.Bundle;
-import android.os.ParcelFileDescriptor;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.View;
@@ -185,34 +180,10 @@ public final class CompareActivity extends AppCompatActivity {
 
     // ---- which pages differ
 
-    /** A PDF whose pages can be drawn with what's written on them. Android 15 changed the name of what does it. */
-    private interface Sheets extends AutoCloseable { int pages(); void draw(int page, Bitmap on); int[] size(int page); void close(); }
-    private static Sheets sheets(File f) throws IOException {
-        ParcelFileDescriptor d = ParcelFileDescriptor.open(f, ParcelFileDescriptor.MODE_READ_ONLY);
-        RenderParams all = new RenderParams.Builder(RenderParams.RENDER_MODE_FOR_DISPLAY)
-            .setRenderFlags(RenderParams.FLAG_RENDER_STAMP_ANNOTATIONS | RenderParams.FLAG_RENDER_HIGHLIGHT_ANNOTATIONS | RenderParams.FLAG_RENDER_TEXT_ANNOTATIONS | RenderParams.FLAG_RENDER_FREETEXT_ANNOTATIONS).build();
-        if (Build.VERSION.SDK_INT >= 35) {
-            PdfRenderer r = new PdfRenderer(d);
-            return new Sheets() {
-                public int pages() { return r.getPageCount(); }
-                public int[] size(int p) { try (PdfRenderer.Page x = r.openPage(p)) { return new int[] { x.getWidth(), x.getHeight() }; } }
-                public void draw(int p, Bitmap b) { try (PdfRenderer.Page x = r.openPage(p)) { x.render(b, null, null, all); } }
-                public void close() { r.close(); }
-            };
-        }
-        PdfRendererPreV r = new PdfRendererPreV(d);
-        return new Sheets() {
-            public int pages() { return r.getPageCount(); }
-            public int[] size(int p) { try (PdfRendererPreV.Page x = r.openPage(p)) { return new int[] { x.getWidth(), x.getHeight() }; } }
-            public void draw(int p, Bitmap b) { try (PdfRendererPreV.Page x = r.openPage(p)) { x.render(b, null, null, all); } }
-            public void close() { r.close(); }
-        };
-    }
-
     /** Go through both, page by page, and say which look different. Not on the main thread. */
     private void look(File a, File b) {
         String wrong = null;
-        try (Sheets x = sheets(a); Sheets y = sheets(b)) {
+        try (Sheets x = Sheets.of(a); Sheets y = Sheets.of(b)) {
             int both = Math.min(x.pages(), y.pages()), most = Math.max(x.pages(), y.pages());
             Bitmap one = null, two = null;
             for (int p = 0; p < most && !isDestroyed(); p++) {

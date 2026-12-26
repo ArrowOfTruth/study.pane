@@ -30,7 +30,7 @@ function view(root, { courses, problems: missing }, progress, paths) {
     };
     return { ...c, links: c.links.map(shown),
              groups: c.groups.map(g => ({ ...g, links: g.links.map(shown), units: g.units.map(u => ({
-               ...u, ...(paths && u.fits && { fits: Object.fromEntries(Object.entries(u.fits).map(([k, { title, chain, words }]) => [k, { title, chain, words }])) }), items: u.items.map(i => state(i, u.items.find(w => w.type === 'wksht' && w.book === i.book && w.file))), links: u.links.map(shown) })) })) };
+               ...u, items: u.items.map(i => state(i, u.items.find(w => w.type === 'wksht' && w.book === i.book && w.file))), links: u.links.map(shown) })) })) };
   });
   for (const f of progress.conflicts(courses.map(c => c.code))) {
     problems.push(`OneDrive made a second copy of your progress: ${f}. The pane isn't reading it.`);

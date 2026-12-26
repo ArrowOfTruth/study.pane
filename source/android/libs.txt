@@ -1,6 +1,6 @@
 # What the wksht screen is built with: Google's PDF library and what it needs, from Google's and Maven's own servers.
 # group:name:version type sha256. build_app.py gets them once, checks each one, and keeps them in C:/Android/pane.libs.
-# updates.py rewrites this list when something is newer and passes every test. Change it only that way.
+# What the last build had. updates.py writes this list, with the newest of everything, at every build. Change it only that way.
 androidx.activity:activity:1.8.1 aar 66bc2c13bd91fb8ea09e445b21f784d3e5d3a9ec9b180cd07e0e9208c2f939c6
 androidx.activity:activity-ktx:1.8.1 aar 9f77caa2bbec7ceefa5c931e2f223c2b386a594ee0442d168dfeaf1c850aeb9d
 androidx.annotation:annotation-experimental:1.5.1 aar 323a119b32e91d44e932fb97ed28eb568ca2a9d3ba57ec09392074b5c5e24ad4

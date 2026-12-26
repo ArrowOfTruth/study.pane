@@ -17,11 +17,12 @@
 //   shut()     something else shows now. done(): you stopped, or went to another app: save
 //   load()     read its data again. True if anything changed. forget(): the course folders were read again
 //   problems() what's wrong with its data. line(c, u): what a chapter's page says about it
+//   top()      a button for the top of the main screen, whatever chapter is on, when there's something to do right now. It's asked again as time goes by
 //   where()    where you are in it, by names only, and resume(w): go back there. Nothing, when it's the same as at first
 'use strict';
 const parts = (() => {
   const all = [], SHAPE = { id: 'string', k: 'string', name: 'string', icon: 'string', key: 'string', turn: 'number', row: 'boolean', keeps: 'boolean', acts: 'object',
-    ...Object.fromEntries(['there', 'about', 'draw', 'drawn', 'refresh', 'start', 'count', 'menu', 'back', 'whole', 'shut', 'done', 'load', 'forget', 'problems', 'line', 'where', 'resume'].map(k => [k, 'function'])) };
+    ...Object.fromEntries(['there', 'about', 'draw', 'drawn', 'refresh', 'start', 'count', 'menu', 'back', 'whole', 'shut', 'done', 'load', 'forget', 'problems', 'line', 'top', 'where', 'resume'].map(k => [k, 'function'])) };
   return {
     all,
     /** Add one. It says at once when something in it has the wrong shape. */

@@ -5,7 +5,7 @@ const concept = (() => {
   let known = {}, map = null, root = null, at = { panel: 0, part: null }; // known: the maps read before. at: where you are in the one that's on, for { key: a chapter, place: its section }
   /** Where you are in it: a chapter or a section you go on to starts at its own part. `of`: the section that's lit up. */
   function here() {
-    const { key, place, u } = it, own = () => (u && u.fits || {})[at.of] || null;
+    const { key, place, u } = it, own = () => { const f = (u && u.fits || {})[at.of]; return f && f.panel >= 0 && f.main ? f : null; }; // a list from before 2026.12.26 says only its words
     if (at.key !== key || at.place !== place) { at = { key, place, of: place, panel: at.key === key ? at.panel : 0, part: null }; at.panel = own() ? own().panel : at.panel; }
     return { at, own: own() };
   }
@@ -45,6 +45,7 @@ const concept = (() => {
     if (!root || !map) return;
     const { own: its } = here();
     if (at.fact) sought();
+    if (!map.panels[at.panel]) at.panel = 0; // the map was built again, with fewer parts
     const p = map.panels[at.panel], own = its && its.panel === at.panel ? its : null;
     const go = n => { at.panel = (n + map.panels.length) % map.panels.length; at.part = null; panel(); };
     const pick = el('select', { 'aria-label': 'Part of the map', 'data-k': 'panel', onchange: e => go(+e.target.value) }, ...map.panels.map((x, n) => el('option', { value: n }, x.title)));
@@ -130,7 +131,7 @@ const concept = (() => {
     menu: async () => ((await read(it)).panels || []).map((p, n) => [p.title, () => { here(); at.panel = n; at.part = null; panel(); }]),
     where: () => at, resume: w => { at = w; },
     /** To where a section is on it, or to the part that says a fact. */
-    find(place, fact) { const { key, u } = it; at = { key, place: it.place, of: place, panel: u.fits[place].panel, part: null, fact }; tools.open('concept.map'); } };
+    find(place, fact) { const { key, u } = it; at = { key, place: it.place, of: place, panel: u.fits[place].panel || 0, part: null, fact }; tools.open('concept.map'); } };
 })();
 parts.add(concept);
 

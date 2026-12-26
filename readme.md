@@ -1,10 +1,150 @@
 # Study Pane
 
-One place to see and do what your courses ask for: a window on a Windows computer, and an Android app for a tablet or a phone that syncs with your own OneDrive.
+**Open it, and start studying.** Study Pane puts everything a course asks of you in one place, on your computer, tablet, and phone, and takes away the steps between you and the work.
 
-It shows each chapter's reading, vids, and worksheets, plays the vids beside the worksheet they go with, keeps your progress on every device, and has a calendar, flashcards (scheduled with FSRS), concept maps, and class notes. On the tablet, you write on the worksheets with a pen.
+A course is a textbook, hours of vids, worksheets, flashcards, notes from class, and a syllabus full of dates. Each lives somewhere else, and each time you sit down you first have to find the file, the page, and the minute where you stopped. Those small steps are
+what makes it hard to start. Study Pane does them for you: it knows what's next, opens it at the right spot, with whatever goes with it beside it, and remembers how far you got on every device.
 
-It's made for one person's own courses, kept as plain folders and Markdown files. The code is here to look at. It has no license, so all rights are reserved.
+<!-- pictures: Main screen -->
+<p><a href="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/readme-pictures/main.screen.computer.webp"><img src="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/readme-pictures/main.screen.computer.webp" width="42%" alt="Main screen, computer"></a>
+<a href="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/readme-pictures/main.screen.tablet.webp"><img src="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/readme-pictures/main.screen.tablet.webp" width="42%" alt="Main screen, tablet"></a>
+<a href="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/readme-pictures/main.screen.phone.webp"><img src="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/readme-pictures/main.screen.phone.webp" width="12%" alt="Main screen, phone"></a></p>
+<!-- end -->
+
+<sub>Computer, tablet, and phone. The tests of the newest version take these pictures, on made-up courses, so they always show the pane as it is now. Pick one to see it larger.</sub>
+
+## What it does for you
+
+### "What should I do now?"
+
+The main screen answers that. It has each chapter's reading, vids, and worksheets, sorted by exam, with what's done, what's next, and how much is left. One button goes on with what you were in the middle of. Marking something done takes one key or tap, and every device knows.
+
+### Watch a vid without losing your place
+
+<!-- pictures: Vid player -->
+<p><a href="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/readme-pictures/vid.player.computer.webp"><img src="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/readme-pictures/vid.player.computer.webp" width="42%" alt="Vid player, computer"></a>
+<a href="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/readme-pictures/vid.player.tablet.webp"><img src="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/readme-pictures/vid.player.tablet.webp" width="42%" alt="Vid player, tablet"></a>
+<a href="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/readme-pictures/vid.player.phone.webp"><img src="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/readme-pictures/vid.player.phone.webp" width="12%" alt="Vid player, phone"></a></p>
+<!-- end -->
+
+- It starts where you stopped, and counts only what you really watched.
+- The worksheet's answers, or the lecture's slides, turn along with the vid, in a window of their own or over the picture. Answers stay blurred until you want them.
+- Pick a slide, and the vid goes to where it's explained.
+- On the tablet, the vid floats or docks beside the worksheet, and the page turns by itself as the vid goes on.
+- Play it on the computer, and the tablet next to you opens the right worksheet and keeps up with it over Wi-Fi.
+- Its keys work from every window, and if you like, from any other program too.
+
+### Write on worksheets like on paper
+
+<!-- pictures: Worksheet -->
+<p><a href="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/readme-pictures/worksheet.computer.webp"><img src="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/readme-pictures/worksheet.computer.webp" width="42%" alt="Worksheet, computer"></a>
+<a href="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/readme-pictures/worksheet.tablet.webp"><img src="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/readme-pictures/worksheet.tablet.webp" width="42%" alt="Worksheet, tablet"></a>
+<a href="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/readme-pictures/worksheet.phone.webp"><img src="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/readme-pictures/worksheet.phone.webp" width="12%" alt="Worksheet, phone"></a></p>
+<!-- end -->
+
+- Pens, highlighters, and a pencil that shades when it leans, with pressure, in any color, and as many favorites as you want.
+- The pen's button erases. A lasso picks up what you wrote and moves it. Undo works even after a save.
+- What you write is saved into the PDF itself, so it's yours in any program.
+- Your handwriting is looked after: when a worksheet changed in two places, you see both side by side and choose, and a version that was replaced stays for 30 days.
+
+### Read the section, not the whole book
+
+<!-- pictures: Textbook -->
+<p><a href="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/readme-pictures/textbook.computer.webp"><img src="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/readme-pictures/textbook.computer.webp" width="42%" alt="Textbook, computer"></a>
+<a href="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/readme-pictures/textbook.tablet.webp"><img src="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/readme-pictures/textbook.tablet.webp" width="42%" alt="Textbook, tablet"></a>
+<a href="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/readme-pictures/textbook.phone.webp"><img src="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/readme-pictures/textbook.phone.webp" width="12%" alt="Textbook, phone"></a></p>
+<!-- end -->
+
+A section opens at its first page, or where you stopped, two pages at a time. Its worksheet and answers follow the page you're on, and marking the section done covers both.
+
+### Flashcards that come back at the right time
+
+<!-- pictures: Flashcards -->
+<p><a href="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/readme-pictures/flashcards.computer.webp"><img src="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/readme-pictures/flashcards.computer.webp" width="42%" alt="Flashcards, computer"></a>
+<a href="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/readme-pictures/flashcards.tablet.webp"><img src="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/readme-pictures/flashcards.tablet.webp" width="42%" alt="Flashcards, tablet"></a>
+<a href="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/readme-pictures/flashcards.phone.webp"><img src="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/readme-pictures/flashcards.phone.webp" width="12%" alt="Flashcards, phone"></a></p>
+<!-- end -->
+
+- They're scheduled with FSRS and by the date of your exam, and show how much you'd be expected to remember on that day.
+- New ones join as you finish the section they're about, so you're never asked what you haven't read.
+- Not sure about an answer? One button opens the book with the exact lines highlighted, or the place on the concept map.
+- Answer with a tap or a key, go through them with a swipe, or sketch the answer with the pen first.
+
+### Class notes that are ready when class is
+
+<!-- pictures: Typed class notes -->
+<p><a href="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/readme-pictures/typed.class.notes.computer.webp"><img src="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/readme-pictures/typed.class.notes.computer.webp" width="42%" alt="Typed class notes, computer"></a>
+<a href="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/readme-pictures/typed.class.notes.tablet.webp"><img src="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/readme-pictures/typed.class.notes.tablet.webp" width="42%" alt="Typed class notes, tablet"></a>
+<a href="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/readme-pictures/typed.class.notes.phone.webp"><img src="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/readme-pictures/typed.class.notes.phone.webp" width="12%" alt="Typed class notes, phone"></a></p>
+<!-- end -->
+
+When it's time for a class, a button for its notes is at the top of the main screen. Type them, with an outline that numbers itself (I, 1, A, a), or write them with the pen, or both, one beside the other.
+
+<!-- pictures: Written class notes -->
+<p><a href="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/readme-pictures/written.class.notes.computer.webp"><img src="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/readme-pictures/written.class.notes.computer.webp" width="42%" alt="Written class notes, computer"></a>
+<a href="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/readme-pictures/written.class.notes.tablet.webp"><img src="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/readme-pictures/written.class.notes.tablet.webp" width="42%" alt="Written class notes, tablet"></a>
+<a href="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/readme-pictures/written.class.notes.phone.webp"><img src="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/readme-pictures/written.class.notes.phone.webp" width="12%" alt="Written class notes, phone"></a></p>
+<!-- end -->
+
+<!-- pictures: Class notes by date -->
+<p><a href="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/readme-pictures/class.notes.by.date.computer.webp"><img src="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/readme-pictures/class.notes.by.date.computer.webp" width="42%" alt="Class notes by date, computer"></a>
+<a href="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/readme-pictures/class.notes.by.date.tablet.webp"><img src="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/readme-pictures/class.notes.by.date.tablet.webp" width="42%" alt="Class notes by date, tablet"></a>
+<a href="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/readme-pictures/class.notes.by.date.phone.webp"><img src="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/readme-pictures/class.notes.by.date.phone.webp" width="12%" alt="Class notes by date, phone"></a></p>
+<!-- end -->
+
+All of them are in one list by date, and a chapter shows the notes of the classes that covered it.
+
+### See how it fits together
+
+<!-- pictures: Concept map -->
+<p><a href="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/readme-pictures/concept.map.computer.webp"><img src="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/readme-pictures/concept.map.computer.webp" width="42%" alt="Concept map, computer"></a>
+<a href="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/readme-pictures/concept.map.tablet.webp"><img src="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/readme-pictures/concept.map.tablet.webp" width="42%" alt="Concept map, tablet"></a>
+<a href="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/readme-pictures/concept.map.phone.webp"><img src="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/readme-pictures/concept.map.phone.webp" width="12%" alt="Concept map, phone"></a></p>
+<!-- end -->
+
+The concept map shows a chapter's parts and how they're connected, with the section you're reading lit up. Pick a part to see what the book says about it, and go to that page.
+
+<!-- pictures: Course map -->
+<p><a href="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/readme-pictures/course.map.computer.webp"><img src="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/readme-pictures/course.map.computer.webp" width="42%" alt="Course map, computer"></a>
+<a href="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/readme-pictures/course.map.tablet.webp"><img src="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/readme-pictures/course.map.tablet.webp" width="42%" alt="Course map, tablet"></a>
+<a href="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/readme-pictures/course.map.phone.webp"><img src="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/readme-pictures/course.map.phone.webp" width="12%" alt="Course map, phone"></a></p>
+<!-- end -->
+
+The course map has every topic of the course, under the exam that covers it. Search it, and go right to a topic.
+
+<!-- pictures: Study guide -->
+<p><a href="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/readme-pictures/study.guide.computer.webp"><img src="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/readme-pictures/study.guide.computer.webp" width="42%" alt="Study guide, computer"></a>
+<a href="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/readme-pictures/study.guide.tablet.webp"><img src="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/readme-pictures/study.guide.tablet.webp" width="42%" alt="Study guide, tablet"></a>
+<a href="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/readme-pictures/study.guide.phone.webp"><img src="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/readme-pictures/study.guide.phone.webp" width="12%" alt="Study guide, phone"></a></p>
+<!-- end -->
+
+The study guide has what to know by topic, with questions whose answers stay hidden until you ask.
+
+### Never surprised by an exam
+
+<!-- pictures: Calendar -->
+<p><a href="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/readme-pictures/calendar.computer.webp"><img src="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/readme-pictures/calendar.computer.webp" width="42%" alt="Calendar, computer"></a>
+<a href="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/readme-pictures/calendar.tablet.webp"><img src="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/readme-pictures/calendar.tablet.webp" width="42%" alt="Calendar, tablet"></a>
+<a href="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/readme-pictures/calendar.phone.webp"><img src="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/readme-pictures/calendar.phone.webp" width="12%" alt="Calendar, phone"></a></p>
+<!-- end -->
+
+The calendar has your classes, quizzes, and exams, and how much is left before each. Put a section or a vid on a day if you like to plan, or don't. The course's syllabus is one button away.
+
+### It stays out of your way
+
+- **One app everywhere.** The computer, the tablet, and the phone look and work the same, and everything syncs through your own OneDrive. It works without a connection too, and catches up later.
+- **The keyboard does everything.** Each feature has a key, the same one in every window, and you can change it.
+- **It's calm.** No animations, no ads, no streaks, and no nagging.
+- **It costs nothing.** There's no subscription, no account with us, and no server: your files are in your own folders, as PDFs and plain text.
+- **It keeps itself new.** Each device offers the next version by itself, and only a version that passed every test is ever released.
+
+## Who it's for
+
+It's made for one person's own courses, and grows with them. The pane shows and connects course materials; it doesn't make the worksheets, maps, or flashcards. Those are PDFs, pages, and Markdown files in a course's folder. The code is here to look at. It has no license, so all rights are reserved.
+
+# How it works
+
+Study Pane is a window on a Windows computer (Electron), and an Android app for a tablet or a phone that syncs with your own OneDrive. Both show the same pages and go by the same rules, from the same files.
 
 ## What's here
 
@@ -13,7 +153,7 @@ It's made for one person's own courses, kept as plain folders and Markdown files
 | `source/` | the pane: `main.js` has the windows, `courses.js` reads the courses, and `page/` has what you see |
 | `source/android/` | the Android app, in Java, built without Gradle by `build_app.py`. Its main screen is the pane's own `page/` |
 | `source/tests/` | the tests: each part's rules (`unit/`), the windows (`windows/`), the Android app on a virtual tablet (`tablet/`), and syncing (`sync/`) |
-| `tools/` | testing on GitHub, the record of what passed, putting a tested version in use, and the packages, with the Windows installer (`installer/`) |
+| `tools/` | testing on GitHub, the record of what passed, what the tests reach (`coverage.py`), the pictures above (`pictures.py`), and the packages, with the Windows installer (`installer/`) |
 
 ## What a course looks like
 
@@ -44,7 +184,13 @@ python source/tests/tablet.py           the Android app, on virtual tablets
 python source/tests/sync/run.py         syncing
 ```
 
-GitHub runs them at every push to `main`.
+GitHub runs them at every push to `main`, on up to 20 computers at once: the windows on Windows, the installer on another, and the Android app on up to 16 virtual tablets, some at a phone's size. Only when all of them pass is there a new release.
+
+`python tools/coverage.py github` and `report` show which branches of the code each kind of test reaches, on which platform, and what only one test reaches.
+
+## Always the newest
+
+On purpose, nothing is fixed to a version. Each run starts by taking the newest of everything: GitHub's computers, Java, Python, and Node by name, and Electron, Google's libraries, and the build tools with `source/updates.py`. All the tests then run on just that, so a new version that breaks something stops the release, and what's in use stays as it is. If the pane can't be made to work with it, just that version is left out until there's a newer one (`updates.py hold`).
 
 ## Other people's work
 
