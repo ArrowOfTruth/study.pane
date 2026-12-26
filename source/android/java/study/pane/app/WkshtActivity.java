@@ -42,7 +42,8 @@ public final class WkshtActivity extends AppCompatActivity {
     TextView state;
     Paper paper; // its file
     boolean down, writing, unsaved, asked; // unsaved: ink that is in the open PDF but not in the file yet
-    private long lastPen, lastHover, firstInk;
+    long lastPen;
+    private long lastHover, firstInk;
     private String key; // key: what Done marks, the vid's for a vid wksht
     private boolean done, ofVid, note; // note: it's what you write in a class (Note), not a wksht
     private Bar bar;
@@ -568,11 +569,11 @@ public final class WkshtActivity extends AppCompatActivity {
         main.removeCallbacks(again);
         if ((sheet.drawing() || rub.busy()) && waits++ < 200) { main.postDelayed(again, 50); return; } // at most 10 seconds, on a device that slow
         waits = 0;
-        if (sheet.undo != null && sheet.undo.busy()) { main.postDelayed(again, 50); return; }
+        if (sheet.undo != null && (sheet.undo.busy() || sheet.stepping())) { main.postDelayed(again, 50); return; }
         if (!sheet.changed() && !unsaved) { done(); return; }
         writing = unsaved = true;
         show(getString(R.string.saving));
-        Runnable go = () -> { try { sheet.applyDraftEdits(); } catch (RuntimeException e) { failed(e); } };
+        Runnable go = () -> { try { sheet.apply(); } catch (RuntimeException e) { failed(e); } };
         if (sheet.undo == null) go.run(); else sheet.undo.before(go);
     }
 

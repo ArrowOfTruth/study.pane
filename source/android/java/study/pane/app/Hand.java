@@ -50,7 +50,17 @@ final class Hand implements View.OnTouchListener {
         x.recycle();
     }
 
+    // ---- while a save goes on beside the screen, what the pen does is kept, and done right after
+
+    private final java.util.ArrayDeque<MotionEvent> kept = new java.util.ArrayDeque<>();
+    private boolean holding;
+    void hold(boolean on) {
+        holding = on;
+        if (!on) for (MotionEvent e; (e = kept.poll()) != null; e.recycle()) onTouch(sheet.part(androidx.pdf.viewer.fragment.R.id.pdfContentLayout), e);
+    }
+
     @Override public boolean onTouch(View v, MotionEvent e) {
+        if (holding && pen(e)) { kept.add(MotionEvent.obtain(e)); return true; }
         int a = e.getActionMasked();
         Lasso lasso = sheet.home().lasso;
         if (a == MotionEvent.ACTION_DOWN) {

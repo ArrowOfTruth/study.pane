@@ -23,7 +23,7 @@
  "tablet": {
   "groups": {
    "main": ["semester", "front", "beside", "notes", "studies", "marked", "guides", "returns", "theme", "done", "sections", "reads", "onedrive", "troubles", "downloads"],
-   "ink": ["mixes", "goes", "tries", "writes", "pressure", "pencil", "shading", "button", "eraser", "rub", "flick", "edge", "lasso", "around", "starts", "colors", "drops", "bars", "hides", "fits", "long", "outside", "remembers", "untouched", "pen", "wksht"],
+   "ink": ["mixes", "goes", "tries", "writes", "pressure", "pencil", "shading", "presses", "meanwhile", "button", "eraser", "rub", "flick", "edge", "lasso", "around", "starts", "colors", "drops", "bars", "hides", "fits", "long", "outside", "remembers", "untouched", "pen", "wksht"],
    "wksht": ["+ink", "pages", "answers", "done", "follows", "vid", "book", "sections", "follows_book", "notes", "syncs", "replaces", "returns", "theme"],
    "book": ["book", "sections", "follows_book", "reads", "marked"],
    "vid": ["plays", "vid", "follows", "done", "downloads"],

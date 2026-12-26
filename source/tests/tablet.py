@@ -136,7 +136,7 @@ PARTS = ('kit', 'pens', 'wksht', 'reader', 'drive', 'lists', 'phones', 'semester
 for part in PARTS:
     exec(compile((Path(__file__).parent / f'tablet/{part}.py').read_text(encoding='utf-8'), f'tablet/{part}.py', 'exec'))
 
-TESTS = [writes, pressure, pencil, shading, button, eraser, rub, flick, edge, lasso, around, starts, pages, answers, done, colors, mixes, goes, tries, plays, drops, bars, hides, fits, long, outside, remembers, follows, vid, reads, book, sections, follows_book, guides, opens, beside, notes, studies, marked, onedrive, folder, troubles, syncs, replaces, untouched, updates, returns, theme, front, downloads,
+TESTS = [writes, pressure, pencil, shading, presses, meanwhile, button, eraser, rub, flick, edge, lasso, around, starts, pages, answers, done, colors, mixes, goes, tries, plays, drops, bars, hides, fits, long, outside, remembers, follows, vid, reads, book, sections, follows_book, guides, opens, beside, notes, studies, marked, onedrive, folder, troubles, syncs, replaces, untouched, updates, returns, theme, front, downloads,
          phone_pen, phone_wksht, phone_vid, phone_reads, phone_book, semester, *map(phone, [semester, answers, colors, beside, notes, studies, marked, onedrive, theme, front])]  # only what looks or works another way there: tools/coverage.py says what a test reaches that no other does
 
 
@@ -402,13 +402,14 @@ def each(todo):
     adb('install', '-r', args.apk)
     adb('push', eyes(), '/data/local/tmp/eyes.jar')
     sh(f'settings put system screen_off_timeout 1800000; settings put global stay_on_while_plugged_in 7; wm dismiss-keyguard')
-    busy = subprocess.Popen([str(SDK / f'platform-tools/adb{EXE}'), '-s', args.device, 'shell', 'for i in 1 2 3 4 5 6; do while :; do :; done & done; wait'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) if args.slow else None
+    busy = subprocess.Popen([str(SDK / f'platform-tools/adb{EXE}'), '-s', args.device, 'shell', 'for i in 1 2 3 4 5 6; do while :; do :; done & done; wait # makes.it.slow'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) if args.slow else None
     failed = {k: t for k, t in enumerate(todo) if mine(k) and not one(t, k)}
     if failed:
         print(f"Once more: {', '.join(t.__name__ for t in failed.values())}", flush=True)
     bad = sum(not one(t, f'{k}.again') for k, t in failed.items())
     if busy:
         busy.kill()
+        sh('pkill -f makes.it.slo[w]')  # they go on by themselves, and a tablet that's kept got slower with every run
     if EYES:
         EYES.kill()
     print('all passed' if not bad else f'{bad} failed')

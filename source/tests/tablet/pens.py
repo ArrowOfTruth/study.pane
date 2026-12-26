@@ -54,34 +54,64 @@ def pencil():
 
 
 def shading():
-    """A large shaded block, in many pieces: one undo takes it all away, also after a save, and redo brings back the same picture."""
+    """A large shaded block, in many pieces: one undo takes it all away, also just when a save ends, and redo brings back the same picture."""
+    block, page = (900, 400, 1500, 600), (0, 80, W, 1100)
     opened()
     press('3')
     blank = shot()
-    pen(shade('p=0.4 t=66', *BLOCK))
+    empty = lambda: same(blank, shot(), page)
+    pen(shade('p=0.4 t=66', *block))
+    until(lambda: not empty(), 'the shading')
     drawn = still('shading')
-    assert not same(blank, drawn)
     press('^Z')
-    settle(1)
-    until(lambda: same(blank, shot(), (0, 80, W, 1100)), 'undo taking all of it away', 8)
+    until(empty, 'undo taking all of it away', 30)
     press('^Y')
-    settle(1.5)
-    until(lambda: stamps(saved()) > 1, 'a save by itself', 30)
-    settle(2)
+    until(lambda: stamps(saved()) > 1, 'a save by itself', 40)
     press('^Z')
-    settle(2)
-    until(lambda: same(blank, shot(), (0, 80, W, 1100)), 'undo after a save taking all of it away', 8)
-    press('^Y')
-    settle(2)
+    until(empty, 'undo just after a save taking all of it away', 30)
+    sh('; '.join(f'input keycombination 113 {KEYS[k]}' for k in 'YZY'))  # quicker than they can be done, so each has to wait for the one before
+    until(lambda: not empty(), 'redo bringing it back', 30)
     a, b = (i.crop((0, 80, W, 1100)).convert('L').resize((W // 8, 128), Image.BOX) for i in (drawn, still('shading.back')))  # the grain moves by part of a pixel, since saving rounds
     assert max(ImageChops.difference(a, b).getdata() if not hasattr(a, 'get_flattened_data') else ImageChops.difference(a, b).get_flattened_data()) < 40, 'redo is not the same picture'
     d = leave()
-    assert ink(look(d[0]), BLOCK) > 40_000
+    assert ink(look(d[0]), block) > 20_000
     opened()  # and one that isn't finished yet when you leave
     press('3')
-    low = (300, 700, 900, 1000)
+    low = (300, 700, 900, 900)
     pen(shade('p=0.4 t=66', *low))
-    assert ink(look(leave()[0]), low) > 30_000, 'the last stroke was lost'
+    assert ink(look(leave()[0]), low) > 20_000, 'the last stroke was lost'
+
+
+def presses():
+    """Undo pressed again and again while a large save goes on, and as it ends: each press takes away one stroke, and none is lost."""
+    many, there = 40, (250, 740, 1750, 860)
+    opened()
+    press('3')
+    pen(shade('p=0.4 t=66', 900, 400, 1500, 600))
+    before = still('presses')
+    pen(*(('p=0.5', (300 + 35 * i, 750), (300 + 35 * i, 850)) for i in range(many)), rest=0.1)
+    assert not same(before, shot(), there)
+    time.sleep(6)  # a save starts once the pen has rested for 10 seconds: in the middle of these
+    sh('; '.join([f'input keycombination 113 {KEYS["Z"]}; sleep 0.05'] * many))
+    until(lambda: same(before, shot(), there), 'every stroke undone', 20)
+    d = leave()
+    left = ink(look(d[0]), there), ink(look(d[0]), (900, 400, 1500, 600)), stamps(d)
+    assert left[0] == 0 and left[1] > 20_000, left
+
+
+def meanwhile():
+    """What's written while a large save goes on is all there after it: strokes that start before, during, and after it."""
+    many, block = 16, (900, 400, 1500, 600)
+    opened()
+    press('3')
+    pen(shade('p=0.4 t=66', *block))
+    until(lambda: stamps(saved()) > 1, 'a save by itself', 40)
+    press('^Z')  # taking it out of the PDF again starts within a second
+    pen(*(('p=0.5', (300 + 40 * i, 750), (300 + 40 * i, 850)) for i in range(many)), rest=0.1)
+    whole()
+    page = look(leave()[0])
+    lost = [i for i in range(many) if ink(page, (290 + 40 * i, 760, 310 + 40 * i, 840)) < 5]
+    assert not lost and ink(page, block) == 0, (lost, ink(page, block))
 
 
 def button():

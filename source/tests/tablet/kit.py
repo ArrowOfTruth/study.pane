@@ -184,7 +184,7 @@ def top():
 def leave(path=WKSHT):
     """Go back, which saves. Then what the file holds."""
     press('back')
-    until(lambda: top() != 'WkshtActivity', 'leaving the wksht')
+    until(lambda: top() != 'WkshtActivity', 'leaving the wksht', 90)  # a large pencil stroke is still being made into shapes: seconds here, and many more on a busy tablet
     return saved(path)
 
 

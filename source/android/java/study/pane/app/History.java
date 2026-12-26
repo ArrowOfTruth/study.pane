@@ -170,6 +170,7 @@ final class History {
     void after() {
         saves++;
         saved = new ArrayList<>();
+        busy = true; // until it's put back, there is nothing to undo or redo, and one pressed now would be lost
         fresh(this::back);
     }
 
@@ -181,13 +182,14 @@ final class History {
         kotlin.ranges.IntRange r = (kotlin.ranges.IntRange) get(EditableDocumentViewModel.class, "visiblePageRange", model);
         int other = r.getFirst() > 0 ? r.getFirst() - 1 : r.getLast() + 1;
         Later.call(k -> d.getAnnotationsForPage(other, (kotlin.coroutines.Continuation<? super List<KeyedPdfAnnotation>>) (Object) k), (v, wrong) -> {
-            ((androidx.pdf.annotation.repository.AnnotationsRepository) get(MANAGER, "annotationsRepository", m)).clear();
+            try { ((androidx.pdf.annotation.repository.AnnotationsRepository) get(MANAGER, "annotationsRepository", m)).clear(); }
+            catch (RuntimeException e) { android.util.Log.e("pane", "undo", e); } // nothing may be saved until what's next has run
             then.run();
         });
     }
 
     private void back() {
-        if (undo == null) { moves.clear(); renamed.accept(null); draw(); return; }
+        if (undo == null) { busy = false; moves.clear(); renamed.accept(null); draw(); return; }
         List<KeyedAnnotationRecord> u = undo, r = redo;
         undo = redo = null;
         busy = true;

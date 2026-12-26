@@ -21,3 +21,6 @@
 -keep class androidx.pdf.annotation.manager.PdfAnnotationsManager { *; }
 -keep class androidx.pdf.ink.WetStrokesViewTouchHandler { *; }
 -keep class androidx.pdf.annotation.repository.** { *; }
+# and for a save beside the screen (Saver), which stands in for the PDF
+-keep interface androidx.pdf.EditablePdfDocument { *; }
+-keep interface androidx.pdf.PdfDocument { *; }
