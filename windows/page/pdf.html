@@ -4,7 +4,7 @@
 <body>
 <div class="view">
   <div class="top bars" id="bar"><button class="btn sec" id="prev" hidden>Previous</button><h1></h1><span class="soft small num sec" id="pages" hidden></span>
-    <label class="mark sec" hidden><input type="checkbox" id="done"> Completed</label><button class="btn sec" id="next" hidden>Next</button>
+    <label class="mark sec" hidden><input type="checkbox" id="done"><span class="not">Mark completed</span><span class="yes">Completed</span></label><button class="btn sec" id="next" hidden>Next</button>
     <span class="soft small" id="unmarked" hidden>The exact spot isn't marked for this one.</span><button class="btn" id="marks" aria-pressed="true" hidden>Highlight</button><button class="btn" id="window" hidden>Answers window</button><button class="btn" id="over" aria-pressed="false" hidden>Answers</button><button class="btn" id="clear" aria-pressed="false" hidden>Unblur answers</button><button class="btn" id="full">Full screen</button></div>
   <div class="stage"><iframe title="The PDF" allow="fullscreen *"></iframe><iframe id="answers" class="off" title="The answers for this page"></iframe><section id="sheet" class="off" aria-label="Answers"></section></div>
 </div>

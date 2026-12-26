@@ -77,6 +77,7 @@ v.addEventListener('volumechange', () => {
 volume.oninput = () => { v.muted = false; v.volume = +volume.value; };
 $('mute').onclick = () => { if (!v.volume) { v.volume = 0.5; v.muted = false; } else v.muted = !v.muted; };
 $('play').onclick = () => act('play'); // a click on the picture only brings the window to the front
+for (const a of ['back', 'ahead']) $(a).onclick = () => act(a);
 v.ondblclick = () => act('full');
 fullButton($('full'));
 
@@ -139,6 +140,8 @@ async function loadKeys() {
   keys = await pane.keys();
   const hint = (id, text, ...as) => { const k = as.flatMap(a => keys[a].slice(0, 1)).map(shown); if ($(id)) $(id).title = text + (k.length ? ` (${k.join(', ')})` : ''); };
   hint('play', 'Play or pause', 'play');
+  hint('back', '10 seconds back', 'back');
+  hint('ahead', '10 seconds ahead', 'ahead');
   hint('full', 'Full screen, on or off', 'full');
   hint('over', 'Show or hide the answers over the vid', 'over');
   hint('clear', 'Read the answers without the mouse over them, or blur them again', 'over', 'clear');
@@ -160,8 +163,9 @@ pane.onChange(async () => { loadKeys(); const i = await pane.vid(key); if (i) do
   info = await pane.vid(key);
   loadKeys();
   if (!info) { document.querySelector('h1').textContent = "This vid's saved copy isn't here."; return; }
-  document.querySelector('h1').textContent = `${info.unit}: ${info.title}`;
-  if (info.by) document.querySelector('h1').after(tag(info.by));
+  document.querySelector('h1').textContent = info.title;
+  $('unit').textContent = info.unit;
+  if (info.by) $('unit').append(' ', tag(info.by));
   done.checked = !!info.done;
   watched = info.watched;
   const links = document.getElementById('links');

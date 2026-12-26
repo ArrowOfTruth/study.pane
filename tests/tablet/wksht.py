@@ -180,6 +180,8 @@ def plays():
     press_(22)  # the right arrow, then the button, 10 seconds each
     tap('10 seconds ahead')
     assert at() == 20
+    fits_in('Done', 'Wksht', 'Mark completed', 'Play or pause', '10 seconds back', 'Speed')
+    shot('vid.alone')
     press_(21)
     tap('10 seconds back')
     assert at() == 0

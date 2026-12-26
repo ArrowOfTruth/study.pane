@@ -187,7 +187,7 @@ const notes = (() => {
     const x = dates.classAt(data.courses, new Date());
     if (x) open(x.c, x.side, x.day); else if (it) open(it.c, it.s || 'lec', dates.iso(new Date()));
   }
-  /** The class that's on, about to begin, or just over: its button at the top of the main screen. */
+  /** The class that's on, about to begin, or just over: its button on the main screen. */
   function top() {
     const x = dates.classNow(data.courses, new Date());
     if (!x) return null;

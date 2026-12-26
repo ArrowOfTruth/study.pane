@@ -459,6 +459,10 @@ def troubles():
         m.line(False)
         drive()  # a new start forgets the wait
         sync("can't be reached")
+        sh(f'am start -W -n {APP}/.MainActivity')
+        until(lambda: 'Menu, not synced' in dump(), "the menu's button saying so while the menu is closed")
+        shot('troubles.menu')
+        drive()
         m.line(True)
         wifi = re.search(r'SSID: "([^"]+)"', sh('dumpsys wifi | grep "mWifiInfo"'))[1]
         n = len(m.asked)
@@ -660,7 +664,7 @@ def returns():
         {'id': f'A-{n}', 't': 0, 'q': f'Question {n}?', 'a': f'**Reply {n}**', 's': 'Test 1e, p. 3'} for n in (1, 2, 3)]}}}}), f'{at}/cards.json')
     sh(f'am start -W -n {APP}/.MainActivity')
     says('Flashcards: 3 ready') if small() else says('3 ready')
-    tap_like('Flashcards: 3 ready') if small() else tap('Flashcards 3')
+    tap_like('Flashcards: 3 ready') if small() else pick('Flashcards 3')
     says('Study 3 flashcards')
     tap('Study 3 flashcards')
     says('Question 1?')
@@ -684,7 +688,7 @@ def returns():
         says('Question 3?')
         sh(f'am force-stop {APP}')
         sh(f'am start -W -n {APP}/.MainActivity')
-        says('Ch 01') if small() else says('Calendar')
+        says('Ch 01') if small() else says('Every course')
         settle(1.5)
         assert 'Question 3?' not in screen(), 'closed for good, it starts over'
     finally:

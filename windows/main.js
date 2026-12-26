@@ -17,6 +17,7 @@ const rules = require('../shared/page/rules.js');
 const notes = require('../shared/page/notes.js');
 const where = require('./where.js');
 const { Update } = require('./update.js');
+const { viewer, COLORS } = require('./viewer.js');
 
 const LOCAL = process.env.STUDY_PANE_LOCAL || where.DEV && path.join(where.AWAY, 'pane.trial', 'local'); // a copy for working on the code has settings, progress, and a lock of its own
 if (LOCAL) app.setPath('userData', LOCAL);
@@ -152,7 +153,7 @@ function start() {
   const saveOwn = () => { try { fs.writeFileSync(ownFile, JSON.stringify(own, null, 1)); } catch { /* it still counts until the pane closes */ } };
 
   nativeTheme.themeSource = 'light'; // the one theme there is, for title bars, menus, and Chrome's PDF viewer too
-  const BEHIND = '#e3dfd4'; // what's behind a window's page, before it's there: --bg in page/style.css
+  const BEHIND = COLORS.bg; // what's behind a window's page, before it's there
 
   function onScreen(b) {
     const { screen } = require('electron');
@@ -200,6 +201,7 @@ function start() {
       webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, ...prefs } });
     win.kind = kind;
     win.key = key;
+    viewer(win.webContents);
     win.place = place;
     win.toFull = kind === 'pages' && full; // a PDF has to load first
     win.removeMenu();
@@ -252,7 +254,7 @@ function start() {
       const own = win.vid && windows.get(win.vid);
       if (k.key === 'Escape') { if (win.sheet) once(() => act(win, 'over')); else if (win.isFullScreen()) once(full); }
       else if (a === 'full') once(full);
-      else if (['cal', 'cards', 'calview', 'map', 'notes', 'allnotes', 'big', 'sync'].includes(a) && win.kind === 'main') once(() => act(win, a));
+      else if (['classes', 'menu', 'cal', 'cards', 'calview', 'map', 'notes', 'allnotes', 'big', 'sync'].includes(a) && win.kind === 'main') once(() => act(win, a));
       else if (a === 'settings') once(openSettings);
       else if (a === 'marks') { if (win.kind === 'pages') once(() => act(win, a)); }
       else if (a === 'slides' && win.kind === 'answers') once(() => flip(win));

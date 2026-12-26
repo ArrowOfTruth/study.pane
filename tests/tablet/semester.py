@@ -15,35 +15,14 @@ def courses6():
 
 
 def apart():
-    """Nothing along the top is over another, or cut off: the courses, the button for the class that's on, and the row of buttons. A few pixels are only rounding: Android rounds each box up to whole ones."""
+    """Nothing at the top is over another, or cut off: the two round buttons, the button for the class that's on, what's above the reading, and the panel's own. A few pixels are only rounding: Android rounds each box up to whole ones."""
     its = [(n, *map(int, b)) for n, *b in re.findall(r'<node[^>]* text="([^"]+)"[^>]*clickable="true"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', dump())]
     its = [i for i in its if i[2] < H * 0.25 and i[3] > i[1] and i[4] > i[2]]
-    assert len(its) > 12, its
+    assert len(its) > 4, its
     for k, (n, a, b, c, d) in enumerate(its):
         assert a >= 0 and c <= W, f'{n} is cut off'
         for m, e, f, g, h in its[k + 1:]:
             assert min(c, g) - max(a, e) < 5 or min(d, h) - max(b, f) < 5, f'{n} is over {m}'
-
-
-def place(n):
-    m = re.search(r'<node[^>]* (?:text|content-desc)="%s"[^>]*bounds="\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\]"' % re.escape(n), dump())
-    return m and [int(v) for v in m.groups()]
-
-
-def in_view(at):
-    assert at and at[0] >= 0 and at[2] <= W and at[2] - at[0] > 40, f'the course you are in is out of view in the bar: {at}'
-
-
-def along(name, beside):
-    """Slide the bar that `beside` is on until this shows whole: on a phone, six courses are longer than the screen is wide."""
-    _, y, _, b = place(beside)
-    for _ in range(6):
-        at = place(name)
-        if at and at[0] >= 0 and at[2] <= W and at[2] - at[0] > 40:
-            return
-        sh(f'input swipe {W * 3 // 4} {(y + b) // 2} {W // 4} {(y + b) // 2} 400')
-        settle(1)
-    raise AssertionError(f'{name} never came into view')
 
 
 def semester():
@@ -71,29 +50,25 @@ def semester():
             sh(f'am force-stop {APP}')
             home()
             says('Start notes')
+            pick('KITE 101 LEC', 'Classes')
+            settle(1)
             if small():
-                along('KITE 101 LEC', 'CLAY 110 LEC')
-            tap('KITE 101 LEC')
-            if small():
-                in_view(place('KITE 101 LEC'))
                 shot('semester.main')
                 tap_like('Ch 18')
             says('Resume at p. 657')
             settle(2)
-            down = lambda: [(sh(f'input swipe {W // 2} {H * 3 // 5} {W // 2} {H // 5} 150'), settle(0.5)) for _ in range(3)] if small() else None  # on a phone, the buttons are under the chapters
-            look = lambda name, what, want: (down(), tap(name), until(lambda: re.search(want, screen()), what), settle(3), shot(f'semester.{what}'))
+            look = lambda name, what, want: (pick(name), until(lambda: re.search(want, screen()), what), settle(3), shot(f'semester.{what}'))
             if small():
                 shot('semester.chapter')
                 press('back')
                 settle(1)
-                in_view(place('KITE 101 LEC'))  # and so when you come back to the list
                 close = lambda: (tap('Close'), settle(1))
             else:
                 apart()
-                tap('Calendar')
+                pick('Calendar')
                 settle(2)
                 shot('semester.main')
-                tap('Full screen')
+                pick('Full screen')
                 close = lambda: None
             if small():
                 tap_like('Exam 1 in')
@@ -128,7 +103,7 @@ def semester():
             if small():
                 sh(f'am force-stop {APP}')
                 home()
-            until(lambda: tap_like('Flashcards: ' if small() else 'Flashcards'), 'the way to the flashcards')
+            until(lambda: tap_like('Flashcards: '), 'the way to the flashcards') if small() else (unfold(), until(lambda: tap_like('Flashcards'), 'the flashcards in the menu'))
             tap(until(lambda: (m := re.search(r'Study \d+ flashcards', screen())) and m[0], 'the flashcards that are ready'))
             tap('Show the answer')
             says('Good')

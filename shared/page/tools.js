@@ -1,5 +1,4 @@
-// The one row of buttons, for the calendar, the flashcards, the maps, and the app itself: in the line along the top, above the panel when there's one,
-// and on a phone under its chapters. It's the same list everywhere, so nothing shows twice, and a button never moves: one whose map isn't made yet is dim.
+// What the menu with the three lines has (menus.js): the calendar, the flashcards, the maps, and the app itself. It's the same list on every device, and nothing in it ever moves: one whose map isn't made yet is dim.
 //   A long press, a right click, or the Menu key gives a button's menu. A menu is only a shortcut: all of it can be reached without one.
 'use strict';
 let hot = defaults(); // the keys as you've set them (keys.js); load() in main.js asks for them
@@ -25,38 +24,37 @@ const tools = (() => {
   const syncs = s => told ? { name: told, dim: told === 'Syncing' } : { busy: { name: 'Syncing', dim: true }, trouble: { name: 'Not synced', warns: true }, off: { name: 'Signed out', warns: true }, waits: { name: 'Sync', n: s.n } }[s.state] || { name: 'Sync' };
 
   function list() {
-    const { c } = it, plans = c.links.map((l, n) => ({ l, n })).filter(({ l }) => l.kind === 'syllabus' && !l.gone && (!l.side || !it.s || l.side === it.s));
+    const plans = !it ? [] : it.c.links.map((l, n) => ({ l, n })).filter(({ l }) => l.kind === 'syllabus' && !l.gone && (!l.side || !it.s || l.side === it.s));
     const s = pane.status(), sy = syncs(s);
     return [ // the parts between them are in the order of main.html, which is the one the user asked for (2026.12.25)
-      !phone.matches ? { id: 'big', name: 'Full screen', key: 'big', icon: WHOLE, act: () => enlarge(true) } : null,
-      ...parts.all.filter(p => p.row !== false).map(p => ({ id: p.k, name: p.name, key: p.key, icon: p.icon, on: !fit.hidden && it.tab === p.id, off: !there(p), n: p.count?.(), act: () => open(p.id), menu: menuOf(p) })),
-      { id: 'plan', name: 'Syllabus', icon: PLAN, off: !plans.length, leaves: true, act: () => pane.link(c.code, null, plans[0].n), menu: () => plans.length < 2 ? [] : plans.map(({ l, n }) => [[l.label, WHOLE1[l.side]].filter(Boolean).join(', '), () => pane.link(c.code, null, n)]) },
+      it && !phone.matches ? { id: 'big', name: 'Full screen', key: 'big', icon: WHOLE, act: () => enlarge(true) } : null,
+      ...parts.all.filter(p => it && p.row !== false).map(p => ({ id: p.k, name: p.name, key: p.key, icon: p.icon, on: !fit.hidden && it.tab === p.id, off: !there(p), n: p.count?.(), act: () => open(p.id), menu: menuOf(p) })),
+      it && { id: 'plan', name: 'Syllabus', icon: PLAN, off: !plans.length, leaves: true, act: () => pane.link(it.c.code, null, plans[0].n), menu: () => plans.length < 2 ? [] : plans.map(({ l, n }) => [[l.label, WHOLE1[l.side]].filter(Boolean).join(', '), () => pane.link(it.c.code, null, n)]) },
       { id: 'sync', ...sy, key: 'sync', icon: SYNC, title: s.how, act: sync, menu: () => [[[s.asOf && `This list is from ${rules.when(s.asOf)}.`, s.more].filter(Boolean).join(' ')], ...(s.state === 'off' ? [['Sign in', () => pane.signIn()]] : [['Sync now', () => pane.sync(true)]]), ['Settings', () => pane.settings()]] },
       { id: 'set', name: 'Settings', key: 'settings', icon: SETS, act: () => pane.settings() }].filter(Boolean);
   }
-  const button = t => el(`button.tool${t.warns ? '.warns' : ''}`, { 'data-k': t.id, ...('on' in t && { 'aria-pressed': t.on }), ...((t.off || t.dim) && { disabled: '' }), title: t.off ? `${t.name}: not made yet` : `${t.title || t.name}${t.key ? hintOf(hot, t.key) : ''}`,
-    onclick: t.act, oncontextmenu: e => { e.preventDefault(); menu(t.id); } }, icon(t.icon), el('span.name', t.name), t.n ? el('span.num.count', `${t.n}`) : null);
-  const row = () => el('div.tools', { role: 'toolbar', 'aria-label': 'Calendar, flashcards, maps, and the app' }, ...list().map(button));
-
-  phone.onchange = () => draw();
-  /** Put the row where it goes now. */
-  function draw() {
-    if (!it) return;
-    const top = document.querySelector('.ribbon .files'), low = document.querySelector('nav .files'), focus = document.activeElement?.closest?.('.tools') && document.activeElement.dataset.k;
-    top.replaceChildren(...(phone.matches ? [] : [row()]));
-    low?.replaceChildren(...(phone.matches ? [row()] : []));
-    if (focus) document.querySelector(`.tools [data-k="${focus}"]`)?.focus({ preventScroll: true });
+  /** One line of the menu: its icon, its name, and its key. The Sync button stays in sight, since it says how it goes. */
+  const line = t => el(`button.tool.row.line${t.warns ? '.warns' : ''}`, { 'data-k': t.id, ...('on' in t && { 'aria-pressed': t.on }), ...((t.off || t.dim) && { disabled: '' }), title: t.off ? `${t.name}: not made yet` : t.title || t.name,
+    onclick: () => { if (t.id !== 'sync') menus.close(); t.act(); }, oncontextmenu: e => { e.preventDefault(); menu(t.id); } }, icon(t.icon), el('span.name.t', t.name), t.n ? el('span.num.count', `${t.n}`) : null, hot[t.key]?.length ? el('kbd.keys', { 'aria-hidden': 'true' }, readKeys(hot[t.key])) : null);
+  const lines = () => [el('h2', 'Menu'), el('div.pickfrom.tools', { role: 'group', 'aria-label': 'Calendar, flashcards, maps, and the app' }, ...list().map(line))];
+  /** What the menu's own button has to say while the menu is closed: that something didn't sync, or else how many flashcards are ready. */
+  function mark() {
+    const all = list(), sync = all.find(t => t.id === 'sync'), some = all.find(t => t.id !== 'sync' && t.n);
+    return sync.warns ? { warns: true, says: sync.name.toLowerCase() } : some ? { n: some.n, says: `${some.n} ${some.name.toLowerCase()} ready` } : {};
   }
 
-  /** A button's menu: what it does, one under the other. The arrows, Enter, and Esc work in it. A line with nothing to do is only words. */
+  phone.onchange = () => { soon(true); draw(); };
+  /** Show how things are now, on the menu's button, and in the menu while it's open. */
+  function draw() { menus.dock(); }
+
+  /** A button's menu: what it does, one under the other. A line with nothing to do is only words. */
   async function menu(id) {
-    const t = list().find(x => x.id === id), all = t && !t.off && t.menu ? (await t.menu()).filter(([text]) => text) : [];
-    if (!all.length || document.querySelector('dialog')) return;
-    calendar.ask(() => [el('h2', t.name), el('div.pickfrom', { onkeydown: e => { const by = { ArrowDown: 1, ArrowUp: -1 }[e.key], its = [...e.currentTarget.querySelectorAll('button')]; if (by) { e.preventDefault(); its[(its.indexOf(document.activeElement) + by + its.length) % its.length].focus(); } } },
-      ...all.map(([text, f], n) => f ? el('button.row.line', { 'data-k': `menu${n}`, onclick: () => { calendar.back(); f(); } }, el('span.t', text)) : el('p.soft.says', text)))]);
+    const t = list().find(x => x.id === id), all = t && !t.off && t.menu ? (await t.menu()).filter(([text]) => text) : [], from = menus.kind === 'menu';
+    if (!all.length || menus.on && !from) return;
+    menus.ask(() => [el('div.over3', from ? menus.BACK(() => menus.open('menu')) : null, el('h2', t.name)), el('div.pickfrom', ...all.map(([text, f], n) => f ? el('button.row.line', { 'data-k': `menu${n}`, onclick: () => { menus.close(); f(); } }, el('span.t', text)) : el('p.soft.says', text)))]);
   }
   /** What leaves the whole window, at its upper right. */
   const leave = () => el('button.btn.icon.leave', { 'data-k': 'close', 'aria-label': 'Close', title: 'Close (Esc)', onclick: () => enlarge(false) }, icon(LEAVE));
 
-  return { draw, leave, open, sync, menu };
+  return { phone, draw, lines, mark, leave, open, sync, menu };
 })();

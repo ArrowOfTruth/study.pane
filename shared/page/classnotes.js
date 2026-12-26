@@ -28,7 +28,7 @@
     return el('div.cal.allnotes', el('div.calhead', el('div.what', el('h2', 'Class notes')),
       its.length > 1 ? el('div.either', { role: 'group', 'aria-label': 'Whose notes show' }, ...[['', 'All'], ...its.map(c => [c.code, c.name])].map(([k, text]) => el('button.btn', { 'aria-pressed': of === k, 'data-k': `nof${k}`, onclick: () => { of = k; frame(); } }, text))) : null),
       months.length ? el('div.courses3.one3', { 'data-scroll': 'classnotes' }, ...months.map(({ m, ns }) => el('section', el('h3', m), el('div.list', ...ns.map(row)))))
-        : el('p.soft.says', `None yet. Notes begin from the button that shows at the top of the main screen when a class is on, from a class's day in the calendar${hintOf(hot, 'notes') ? `, or with ${readKeys(hot.notes)}` : ''}.`));
+        : el('p.soft.says', `None yet. Notes begin from the button that shows on the main screen when a class is on, from a class's day in the calendar${hintOf(hot, 'notes') ? `, or with ${readKeys(hot.notes)}` : ''}.`));
   }
   parts.add({ id: 'class.notes', k: 'allnotes', name: 'Class notes', key: 'allnotes', icon: 'M7 4h11.500v16H7a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zM5 17.500A2 2 0 0 1 7 16h11.500M9 8h6M9 11.500h4', draw,
     about: () => 'all', shut: () => watch?.disconnect() });

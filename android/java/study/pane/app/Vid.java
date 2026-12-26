@@ -69,7 +69,14 @@ final class Vid extends Beside implements TextureView.SurfaceTextureListener {
         head.addView(title, new LinearLayout.LayoutParams(0, -1, 1));
         if (home != null) places(head, title);
         mark = home != null ? null : Look.word(a, "", x -> mark()); // beside a wksht, the bar over it has these two
-        if (home == null) { head.addView(Look.back(a, "Done", x -> a.finish()), 0, new LinearLayout.LayoutParams(px(ROW), px(ROW))); if (Opener.wkshtOf(a, key) != null) head.addView(Look.word(a, "Wksht", x -> Opener.beside(a, key, 0))); head.addView(mark); marked(); }
+        if (home == null) { // as over a wksht: the way back, what it is, and the buttons in a bar of glass
+            head.addView(Look.back(a, "Done", x -> a.finish()), 0, new LinearLayout.LayoutParams(px(ROW), px(ROW)));
+            LinearLayout bar = Look.bar(a);
+            if (Opener.wkshtOf(a, key) != null) bar.addView(Look.word(a, "Wksht", x -> Opener.beside(a, key, 0)));
+            bar.addView(mark);
+            head.addView(bar, new LinearLayout.LayoutParams(-2, px(ROW)));
+            marked();
+        }
         FrameLayout stage = new FrameLayout(a);
         stage.setBackgroundColor(Color.BLACK);
         picture = new TextureView(a);
@@ -105,9 +112,13 @@ final class Vid extends Beside implements TextureView.SurfaceTextureListener {
         foot.addView(time);
         speed = word("", "Speed", x -> faster(0));
         foot.addView(speed);
-        all.addView(head, new LinearLayout.LayoutParams(-1, px(ROW)));
-        all.addView(stage, new LinearLayout.LayoutParams(-1, 0, 1));
-        all.addView(foot, new LinearLayout.LayoutParams(-1, px(ROW)));
+        Look.floats(foot);
+        int gap = home == null ? Look.gap(a) : 0;
+        for (View x : new View[] { head, stage, foot }) {
+            LinearLayout.LayoutParams p = x == stage ? new LinearLayout.LayoutParams(-1, 0, 1) : new LinearLayout.LayoutParams(-1, px(ROW));
+            if (x != stage) p.setMargins(gap, gap, gap, gap);
+            all.addView(x, p);
+        }
         addView(all, new LayoutParams(-1, -1));
         if (home != null) grips();
         showSpeed();
@@ -278,12 +289,12 @@ final class Vid extends Beside implements TextureView.SurfaceTextureListener {
         if (playing()) try { player.setPlaybackParams(new PlaybackParams().setSpeed(SPEEDS[i])); } catch (IllegalStateException | IllegalArgumentException e) { /* it stays */ }
     }
     private void showSpeed() { String s = String.valueOf(rate()); speed.setText(s.replaceFirst("\\.0$", "") + "\u00d7"); }
-    private void showPlay() { Drawable i = Bar.play(playing()); i.setTint(Look.color(a, R.color.text)); play.setImageDrawable(i); play.setSelected(playing()); }
+    private void showPlay() { Drawable i = Bar.play(playing()); play.setImageDrawable(i); Look.main(play); play.setSelected(playing()); }
 
     private static String clock(long s, boolean hours) { return hours ? String.format(java.util.Locale.ROOT, "%d:%02d:%02d", s / 3600, s / 60 % 60, s % 60) : String.format(java.util.Locale.ROOT, "%d:%02d", s / 60, s % 60); }
     private void clock(int ms) {
         int all = ready ? player.getDuration() : 0;
-        time.setText(all == 0 ? "" : clock(ms / 1000, all >= 3_600_000) + " / " + clock(all / 1000, all >= 3_600_000));
+        time.setText(all == 0 ? "" : clock(ms / 1000, all >= 3_600_000) + (getWidth() > 0 && getWidth() < px(290) ? "" : " / " + clock(all / 1000, all >= 3_600_000))); // a narrow one keeps the room for its timeline
         if (!dragging) bar.setProgress(ms / 100);
     }
 

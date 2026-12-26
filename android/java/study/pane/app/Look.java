@@ -169,6 +169,18 @@ final class Look {
         l.setClickable(true); // a touch between two buttons isn't for the page
         return l;
     }
+    /** The same pill of glass around a row that is part of a window: a little smaller than the row, so nothing moves. */
+    static void floats(View row) {
+        Context c = row.getContext();
+        row.setBackground(new Inset(pane(c), px(c, 4), px(c, 2), px(c, 4), px(c, 2)));
+        row.setPadding(px(c, 7), 0, px(c, 10), 0);
+    }
+    /** A round button filled in: the main one of a screen, as on the computer. Its icon is an ImageView's. */
+    static void main(android.widget.ImageView b) {
+        Context c = b.getContext();
+        b.setBackground(new Inset(pill(c, color(c, R.color.accent), 0), px(c, 1), px(c, 4), px(c, 1), px(c, 4)));
+        b.getDrawable().setTint(color(c, R.color.card));
+    }
     private static Drawable pane(Context c) { return pill(c, mix(color(c, R.color.pill), GLASS), mix(color(c, R.color.shine), RIM)); }
     private static Typeface medium() { return Typeface.create("sans-serif-medium", Typeface.NORMAL); }
 

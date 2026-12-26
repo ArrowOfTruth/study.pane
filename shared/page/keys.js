@@ -5,6 +5,8 @@ const CARD = 'card.';     // these work while a flashcard is asked, in study.js
 const GROUPS = [ // as Settings shows them: [its name, whether they can be global too, [action, what Settings calls it, its keys at first] ...]
   ['General', false,
     ['full', 'Full screen, in any window', ['F', 'F11']],
+    ['classes', 'All your classes', ['G']],
+    ['menu', 'The menu, with the calendar, the flashcards, and everything else', ['T']],
     ['cal', 'Calendar', ['C']],
     ['calview', 'Switch the calendar between the month and the week', ['V']],
     ['cards', 'Flashcards', ['Q']],

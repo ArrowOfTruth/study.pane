@@ -8,7 +8,7 @@ def theme():
     def near_():
         """The light behind it is this color where none of the soft colors is strong, and they're there too."""
         i = shot('theme')
-        a, b = i.getpixel((8, H - 100)), i.getpixel((W - 100, H // 2 - 60))
+        a, b = i.getpixel((8, H - 100)), i.getpixel((W - 8, H // 2 - 60))  # beside the panel, which is lighter
         return max(abs(x - y) for x, y in zip(a, light)) < 30 and b[0] > b[2] + 30
     try:
         sh('cmd uimode night yes')
@@ -25,7 +25,7 @@ def theme():
 
 
 def front():
-    """The main screen: an exam folds, and stays that way on this device. Lab and lecture are apart. Its last button opens Settings."""
+    """The main screen: an exam folds, and stays that way on this device. Lab and lecture are apart. The last line of the menu opens Settings."""
     f = f'{ROOT}/study.pane/cloud.sync/tablet/snapshot.json'
     s = json.loads(sh(f'cat {f}'))
     lab = json.loads(json.dumps(s['courses'][0]['groups'][0]))
@@ -35,18 +35,17 @@ def front():
     s['courses'][0]['groups'].append(lab)
     push(json.dumps(s), f)
     start = lambda: (sh(f'am force-stop {APP}; am start -W -n {APP}/.MainActivity'), says('Exam 1'))[1]
-    see = start()
-    assert 'TEST 999 LAB' in see and 'TEST 999 LEC' in see, see
+    start()
     out = lambda: 'Ch 01: Test, 0 of 3' in screen()  # a chapter in the list says how much of it is completed
     until(out, 'the exam folded out')
-    fits_in('Settings')
+    fits_in()
     shot('front')
     tap_like('Exam 1')
     until(lambda: not out(), 'the exam folded')
     time.sleep(6)  # the page's own storage reaches the disk some seconds later, and start() ends the app at once
     start()
     assert not out(), 'it folded out again at a new start'
-    tap('TEST 999 LAB')
+    pick('TEST 999 LAB', 'Classes')
     see = says('Practical 1')
     assert 'Exam 1' not in see, see
     says('Ex 01: Test, 0 of 1')
@@ -54,14 +53,19 @@ def front():
     says('The lab section')
     if small():
         press('back')
-    fits_in('Settings')
     shot('front.lab')
-    tap('TEST 999 LEC')
+    pick('TEST 999 LEC', 'Classes')
     assert 'Practical 1' not in says('Exam 1') and not out()  # still folded
     screen()
     tap_like('Exam 1')
     until(out, 'the exam folded out again')
-    tap('Settings')
+    unfold()
+    fits_in('Settings')
+    shot('front.menu')
+    press('back')
+    until(lambda: 'Syllabus' not in screen(), 'Back closing the menu')
+    assert top() == 'MainActivity', 'and only that'
+    pick('Settings')
     until(lambda: top() == 'DriveActivity', 'Settings')
 
 
@@ -138,7 +142,7 @@ def notes():
     assert 'beside the pen' in typed().lower() and 'and here.' in typed().lower()
     sh(f'am start -W -n {APP}/.MainActivity')
     says('Go on with notes')
-    tap('Class notes')  # every class's, by date
+    pick('Class notes')  # every class's, by date
     until(lambda: 'beside the pen' in screen().lower() and f'{today:%B} {today.year}' in screen(), 'the note under its month')
     until(lambda: 'yes' in sh(f'ls /data/data/{APP}/cache/notes.pictures/*.jpg >/dev/null 2>&1 && echo yes'), 'the picture of its first page')
     settle(1)
@@ -178,7 +182,7 @@ def studies():
         tap_like('Flashcards: 3 ready')
     else:
         says('3 ready')
-        tap('Flashcards 3')
+        pick('Flashcards 3')
     see = says('Study 3 flashcards')
     assert '0 of 3 started' in see, see
     shot('cards.home')
@@ -240,7 +244,7 @@ def marked():
     push(d.tobytes(no_new_id=True), f'{ROOT}/{BOOK}')
     sh(f'am start -W -n {APP}/.MainActivity')
     says('Flashcards: 2 ready') if small() else says('2 ready')
-    tap_like('Flashcards: 2 ready') if small() else tap('Flashcards 2')
+    tap_like('Flashcards: 2 ready') if small() else pick('Flashcards 2')
     says('Study 2 flashcards')
     tap('Study 2 flashcards')
     says('Where is it?')

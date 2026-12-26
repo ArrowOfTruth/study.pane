@@ -5,8 +5,8 @@ const test = require('node:test'), { assert, key } = require('../runners/unit.ki
 test('your own keys last when the actions change', () => {
   const { clean, defaults, actionOf, cardOf, readKeys, GROUPS, ACTIONS, claim } = require('../../shared/page/keys.js');
   assert.deepEqual(clean(null), defaults());
-  const old = { ...defaults(), full: ['G'], pdfFull: ['F9'] };
-  assert.deepEqual(clean(old).full, ['G', 'F9'], 'the two full screen actions from before are one now');
+  const old = { ...defaults(), full: ['X'], pdfFull: ['F9'] };
+  assert.deepEqual(clean(old).full, ['X', 'F9'], 'the two full screen actions from before are one now');
   assert.equal(clean(old).pdfFull, undefined);
   const mine = { play: ['U'], full: ['F'], pdfFull: ['F11'] }; // U was free before there was an Unblur
   assert.deepEqual(clean(mine).play, ['U']);
@@ -17,7 +17,7 @@ test('your own keys last when the actions change', () => {
   assert.deepEqual([actionOf(defaults(), 'Space'), cardOf(defaults(), 'Space'), cardOf(defaults(), '3'), actionOf(defaults(), '3'), cardOf(defaults(), 'K'), cardOf(defaults(), null)], ['play', 'show', '3', null, null, null]);
   const all = ACTIONS.flatMap(([a, , ks]) => ks.map(k => claim(a, k)));
   assert.equal(new Set(all).size, all.length);
-  assert.deepEqual(clean({ ...defaults(), play: ['1'], 'card.1': ['1', 'G'] })['card.1'], ['G']);
+  assert.deepEqual(clean({ ...defaults(), play: ['1'], 'card.1': ['1', 'X'] })['card.1'], ['X']);
   assert.equal(readKeys(defaults().play), 'Space or K');
   assert.deepEqual(GROUPS.map(g => g[0]), ['General', 'Vids', 'Answers and slides', 'Flashcards']);
 });

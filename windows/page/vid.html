@@ -4,9 +4,11 @@
 <body>
 <div class="view" id="view">
   <header class="bars" id="bars">
-    <div class="top"><h1></h1><span id="links"></span><label class="mark"><input type="checkbox" id="done"> Completed</label></div>
+    <div class="top"><div class="name"><p class="small soft" id="unit"></p><h1></h1></div><span id="links"></span><label class="mark"><input type="checkbox" id="done"><span class="not">Mark completed</span><span class="yes">Completed</span></label></div>
     <div class="top controls">
-      <button class="btn icon" id="play"><svg viewBox="0 0 16 16" aria-hidden="true"><path class="if-paused" d="M4 2.5v11l9-5.5z"/><path class="if-playing" d="M3.5 2.5h3v11h-3zM9.5 2.5h3v11h-3z"/></svg></button>
+      <button class="btn main icon" id="play"><svg viewBox="0 0 16 16" aria-hidden="true"><path class="if-paused" d="M4 2.5v11l9-5.5z"/><path class="if-playing" d="M3.5 2.5h3v11h-3zM9.5 2.5h3v11h-3z"/></svg></button>
+      <button class="btn num" id="back" aria-label="10 seconds back">−10</button>
+      <button class="btn num" id="ahead" aria-label="10 seconds ahead">+10</button>
       <span id="clock" class="num small"></span>
       <span class="line"><span class="track" id="track"></span><input type="range" id="seek" min="0" max="1" step="0.1" value="0" aria-label="Place in the vid"></span>
       <span id="seen" class="num small"></span>

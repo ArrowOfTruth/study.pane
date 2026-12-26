@@ -29,19 +29,8 @@ const groupsOf = (c, s) => c.groups.filter(g => !s || g.side === s);
 
 const roomy = matchMedia('(min-width: 1100px)'); // whether there's room for the calendar, the map, or the guide beside a chapter
 roomy.onchange = () => draw();
-function side(list) { document.body.classList.toggle('atlist', list); sight(); } // a phone has room for the list or the chapter, not both
+function side(list) { document.body.classList.toggle('atlist', list); } // a phone has room for the list or the chapter, not both
 
-let picked = ''; // the course that was last brought into view
-/** On a phone, many courses are wider than the screen. The row stays where you slid it (`from`), and the one you're in comes into view when you pick it, or come back to the list. */
-function sight(from) {
-  const row = document.querySelector('.courses'), mine = row.querySelector('[aria-pressed=true]')?.parentNode;
-  if (!row.clientWidth) picked = ''; // it's out of sight, and forgets where it was
-  if (!mine || !row.clientWidth) return;
-  if (from !== undefined) row.scrollLeft = from;
-  if (picked === mine.textContent) return;
-  picked = mine.textContent;
-  if (mine.offsetLeft < row.scrollLeft || mine.offsetLeft + mine.offsetWidth > row.scrollLeft + row.clientWidth) row.scrollLeft = mine.offsetLeft + mine.offsetWidth / 2 - row.clientWidth / 2;
-}
 function keep() { localStorage.setItem('at', JSON.stringify(at)); }
 /** Go to a course's lab or lecture, where you were in it last, or to one of its chapters. */
 function show(course, s, unit) {
@@ -71,40 +60,26 @@ let now = null; // the chapter that shows
 
 /** What the parts have for you right now, such as the notes of the class that's on. As time goes by it's asked again, and only something new is drawn. */
 function soon(always) {
-  const box = document.querySelector('.soon'), its = parts.all.map(p => p.top?.()).filter(Boolean), as = all => all.map(e => e.outerHTML).join('');
-  if (always || as(its) !== as([...box.children])) box.replaceChildren(...its);
+  const its = parts.all.map(p => p.top?.()).filter(Boolean), as = all => all.map(e => e.outerHTML).join(''), mine = tools.phone.matches ? '.soon.above' : '#body .soon'; // on a phone it's over the list too
+  for (const box of document.querySelectorAll('.soon')) { const want = box.matches(mine) ? its : []; if (always || as(want) !== as([...box.children])) box.replaceChildren(...want); }
 }
 setInterval(() => { if (!document.hidden && !pressed) soon(); }, 20e3);
 
-/** The line along the top: the courses, a vid to go on with that isn't in this chapter, what there is to do right now, and the row of buttons (tools.js). */
-function ribbon() {
-  soon(true);
-  const go = document.getElementById('resume'), it = unfinished();
-  go.hidden = !it || it.x === now;
-  if (go.hidden) return;
-  go.textContent = `Resume ${it.i.title}`;
-  go.append(el('span.num', ` ${it.x.label}, ${plays(it.i) ? `at ${clock(it.i.at)}` : 'on YouTube'}`));
-  go.title = `${it.c.name}, ${it.x.label} ${it.x.title}, stopped at ${clock(it.i.at)}`;
-  go.onclick = () => open(it.c, it.i);
+/** What there is to do right now, and a vid to go on with that isn't in this chapter: above the chapter's reading. soon() fills in the first. */
+function going() {
+  const it = unfinished();
+  return el('div.going', el('div.soon'), !it || it.x === now ? null : el('button.btn.film', { id: 'resume', 'data-k': 'go', title: `${it.c.name}, ${it.x.label} ${it.x.title}, stopped at ${clock(it.i.at)}`, onclick: () => open(it.c, it.i) },
+    `Resume ${it.i.title}`, el('span.num', ` ${it.x.label}, ${plays(it.i) ? `at ${clock(it.i.at)}` : 'on YouTube'}`)));
 }
 
 function draw() {
   const focus = document.activeElement && document.activeElement.dataset.k;
   problems.replaceChildren(...[...data.problems, ...parts.all.flatMap(p => p.problems?.() || [])].map(p => el('p', p)));
   const c = data.courses.find(x => x.code === at.course) || data.courses[0];
-  if (!c) { ribbon(); body.replaceChildren(el('p', 'No course folders were found next to the pane.')); return; }
+  if (!c) { tools.draw(); body.replaceChildren(el('p', 'No course folders were found next to the pane.')); return; }
   const sides = sidesOf(c), was = at.side || (/\/lab\//.test(at.unit) ? 'lab' : ''), s = sides.includes(was) ? was : sides.includes('lec') ? 'lec' : sides[0] || '';
   const groups = groupsOf(c, s), units = groups.flatMap(g => g.units);
   const u = now = units.find(x => x.path === at.unit) || units[0] || null, g = groups.find(x => x.units.includes(u));
-  ribbon();
-
-  // a line for each course: its name, and then its lab and its lecture. This is the one place to pick them
-  const row = document.querySelector('.courses'), from = row.scrollLeft;
-  row.replaceChildren(...data.courses.map(x => {
-    const has = sidesOf(x), pick = (y, text) => el(`button.btn${y ? `.${y}` : ''}`, { 'aria-pressed': x === c && y === s, 'aria-label': [x.name, SIDES[y]].filter(Boolean).join(' '), 'data-k': `${x.code}|${y}`, title: x.title || x.name, onclick: () => show(x.code, y) }, text);
-    return el('div.course1', ...(has.length ? [el('span.name1', x.name), ...has.map(y => pick(y, SIDES[y]))] : [pick('', x.name)]));
-  }));
-  sight(from);
 
   // the chapters: round numbers in a strip, or on a phone a list with their names
   const it = unfinished();
@@ -122,11 +97,11 @@ function draw() {
           return el('button.unit', { 'aria-current': y === u, title: `${y.label}: ${y.title}, ${n} of ${m} completed`, 'aria-label': `${y.label}: ${y.title}, ${n} of ${m} completed`, 'data-k': y.path, onclick: () => show(c.code, s, y.path) },
             el('span.no.num', { style: `--part:${m ? 100 * n / m : 0}%` }, y.label.replace(/^\D+/, '') || y.label), el('span.t', y.title), el('span.n.num', `${n} of ${m}`));
         })) : null];
-    }),
-    el('div.files.phone')].filter(Boolean));
+    })].filter(Boolean));
 
   const wide = roomy.matches;
-  body.replaceChildren(...[...(u ? unit(c, g, u, wide) : []), toAdd(units)].filter(Boolean));
+  body.replaceChildren(...[...(u ? unit(c, g, u, wide) : [el('div.head', el('h1', c.name)), going()]), toAdd(units)].filter(Boolean));
+  soon(true);
   beside({ c, u, s, section: u && rules.current(sectionsOf(u)) });
   if (focus) document.querySelector(`[data-k="${CSS.escape(focus)}"]`)?.focus({ preventScroll: true });
 }
@@ -220,7 +195,8 @@ function unit(c, g, u, wide) {
   return [
     el('div.phone.over', el('button.btn.icon.tolist', { 'data-k': 'list', 'aria-label': 'All chapters', onclick: () => side(true) }, icon(BACK)), el('p.soft', `${u.label}, ${g.label}`),
       ...['concept.map', 'study.guide'].map(parts.of).map(p => its(p.id) < 0 ? null : el('button.btn.icon', { 'data-k': `top${p.id}`, 'aria-label': p.name, onclick: () => tools.open(p.id) }, icon(p.icon)))),
-    el('div.head', el('div', el('div.where', el('p.soft', ends ? u.label : `${u.label}, ${g.label}`), ends ? el('button.btn.until', { 'data-k': 'until', title: `The calendar${hintOf(hot, 'cal')}`, onclick: () => act('cal') }, icon(calendar.icon), ends) : null), el('h1', u.title), u.notTested && el('p.soft', `Not on the tests: ${u.notTested}`)), all ? arc(n, all) : null),
+    el('div.head', el('div', el('div.where', el('p.soft', [`${c.name} ${SIDES[g.side] || ''}`.trim(), u.label, !ends && g.label].filter(Boolean).join(', ')), ends ? el('button.btn.until', { 'data-k': 'until', title: `The calendar${hintOf(hot, 'cal')}`, onclick: () => act('cal') }, icon(calendar.icon), ends) : null), el('h1', u.title), u.notTested && el('p.soft', `Not on the tests: ${u.notTested}`)), all ? arc(n, all) : null),
+    going(),
     el('div.phone.tabs', pick('reading', 'Reading', main.filter(i => !i.done).length), v.length ? pick('vids', 'Vids', v.filter(i => !i.done).length) : null, files.length || where ? pick('files', 'Files') : null),
     wide || !(vids || where) ? el('div.cols', more, reading, vids) : el('div.cols.two', el('div', more, reading), el('div', vids, where)),
     u.notMade.length ? el('p.missing', `Not made yet: ${u.notMade.join(', ').toLowerCase()}`) : null,

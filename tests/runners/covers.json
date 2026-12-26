@@ -6,7 +6,7 @@
    "saved": ["calendar", "cards", "focus", "here", "list", "notes", "read", "slides", "vids"]
   },
   "files": {
-   "shared/page/parts.js": ["+panel"], "shared/page/panel.js": ["+panel"], "shared/page/tools.js": ["+panel"],
+   "shared/page/parts.js": ["+panel"], "shared/page/panel.js": ["+panel"], "shared/page/menus.js": ["+panel"], "shared/page/tools.js": ["+panel"],
    "shared/page/calendar.js": ["calendar", "cards", "here", "home", "look", "notes"],
    "shared/page/dates.js": ["calendar", "cards", "here", "home", "notes", "semester"],
    "shared/page/study.js": ["cards", "here", "home", "list", "look", "marks"], "shared/page/cards.js": ["cards", "here", "look", "marks"],
@@ -14,6 +14,7 @@
    "shared/page/guide.js": ["list", "look"], "shared/page/course.js": ["here", "look", "trouble"], "shared/page/map.js": ["cards", "here", "list", "look", "trouble"], "shared/page/maps.js": ["cards", "here", "list", "look", "trouble"], "windows/page/typing.js": ["keys", "list"],
    "windows/page/answers.html": ["answers", "follow", "keys", "over.vid", "read", "slides"], "windows/page/answers.js": ["answers", "follow", "keys", "over.vid", "read", "slides"],
    "windows/page/sheet.js": ["answers", "books", "follow", "keys", "marks", "over.vid", "read", "slides", "vids"],
+   "windows/viewer.js": ["answers", "books", "calendar", "cards", "focus", "follow", "keys", "list", "look", "marks", "over.vid", "read", "slides"],
    "windows/page/pdf.html": ["books", "calendar", "cards", "focus", "keys", "list", "look", "marks", "read"], "windows/page/pdf.js": ["books", "calendar", "cards", "focus", "keys", "list", "look", "marks", "read"],
    "windows/page/vid.html": ["answers", "focus", "follow", "home", "keys", "over.vid", "read", "slides", "vids"], "windows/page/vid.js": ["answers", "focus", "follow", "home", "keys", "over.vid", "read", "slides", "vids"],
    "windows/page/settings.html": ["home", "keys", "over.vid", "settings"], "windows/page/settings.js": ["home", "keys", "over.vid", "settings"],
@@ -30,7 +31,7 @@
    "sync": ["onedrive", "folder", "troubles", "syncs", "replaces", "outside", "untouched", "updates", "downloads", "notes", "studies"]
   },
   "files": {
-   "shared/page/main.html": ["+main"], "shared/page/el.js": ["+main"], "shared/page/main.js": ["+main"], "shared/page/parts.js": ["+main"], "shared/page/panel.js": ["+main"], "shared/page/tools.js": ["+main"], "shared/page/keys.js": ["+main"],
+   "shared/page/main.html": ["+main"], "shared/page/el.js": ["+main"], "shared/page/main.js": ["+main"], "shared/page/parts.js": ["+main"], "shared/page/panel.js": ["+main"], "shared/page/menus.js": ["+main"], "shared/page/tools.js": ["+main"], "shared/page/keys.js": ["+main"],
    "shared/page/calendar.js": ["beside", "front", "notes", "returns", "studies"], "shared/page/dates.js": ["beside", "notes", "returns", "studies"],
    "shared/page/study.js": ["beside", "marked", "returns", "studies"], "shared/page/cards.js": ["marked", "returns", "studies"],
    "shared/page/notes.js": ["beside", "notes"], "shared/page/classnotes.js": ["beside", "notes", "semester"], "android/page/typed.html": ["notes"], "android/page/typed.js": ["notes"],

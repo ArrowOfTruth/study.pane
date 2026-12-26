@@ -300,7 +300,7 @@ const study = (() => {
   function topic(c, u, name) { tools.open('cards'); if (inUnit(c, u).some(o => o.topic === name)) start({ kind: 'topic', c, u, topic: name }); }
 
   addEventListener('keydown', e => {
-    if (!run || !root || !fit.contains(root) || fit.hidden || document.querySelector('dialog')) return;
+    if (!run || !root || !fit.contains(root) || fit.hidden || menus.on) return;
     const has = document.activeElement, k = cardOf(hot, keyName(e)), it1 = on();
     if (has !== document.body && !fit.contains(has) || has.tagName === 'SELECT') return;
     const main1 = has.tagName !== 'BUTTON' || /^(show|g\d)$/.test(has.dataset.k || ''), open1 = it1 && !it1.g;

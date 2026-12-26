@@ -4,7 +4,7 @@
 const calendar = (() => {
   const two = { month: 'Month', week: 'Week' }, ON = 'M6 5.500h12a1.500 1.500 0 0 1 1.500 1.500v11a1.500 1.500 0 0 1-1.500 1.500H6A1.500 1.500 0 0 1 4.500 18V7A1.500 1.500 0 0 1 6 5.500zM4.500 10h15M8.500 3.500v4M15.500 3.500v4';
   const PLUS = 'M12 5.500v13M5.500 12h13', TICK = 'M5.500 12.500l4 4 9-9.500', SCREEN = 'M4 5h16v11H4zM12 16v3.500M8.500 19.500h7';
-  let view = localStorage.getItem('calendar') === 'week' ? 'week' : 'month', today = dates.iso(new Date()), day = today, open = false, dialog = null; // open: the class day that a class in the week opened
+  let view = localStorage.getItem('calendar') === 'week' ? 'week' : 'month', today = dates.iso(new Date()), day = today, open = false; // open: the class day that a class in the week opened
   const side = { lec: 'LEC', lab: 'LAB' }, short = c => c.name.split(' ').pop(), find = (c, path) => c.groups.flatMap(g => g.units).find(u => u.path.endsWith(path));
   /** Midnight can pass while the pane is open. */
   function fresh() { const t = dates.iso(new Date()); if (t !== today) { if (day === today) day = t; today = t; } }
@@ -66,7 +66,7 @@ const calendar = (() => {
   const takes = (e, d) => Object.assign(e, { ondragover: ev => { ev.preventDefault(); e.classList.add('drop'); }, ondragleave: () => e.classList.remove('drop'),
     ondrop: ev => { ev.preventDefault(); e.classList.remove('drop'); const key = ev.dataTransfer.getData('text/plain'); if (every().some(o => o.key === key)) put(key, d); } });
   addEventListener('keydown', e => {
-    if (dialog || !fit.querySelector('.cal') || !(big || fit.contains(document.activeElement)) || e.ctrlKey || e.altKey || e.metaKey) return;
+    if (menus.on || !fit.querySelector('.cal') || !(big || fit.contains(document.activeElement)) || e.ctrlKey || e.altKey || e.metaKey) return;
     const f = { PageUp: () => turn(-1), PageDown: () => turn(1), Home: now1 }[e.key];
     if (f) { e.preventDefault(); f(); }
   });
@@ -168,44 +168,29 @@ const calendar = (() => {
     const cal = el(`div.cal.${open ? 'one' : view}`, head, open ? el('div.calbody', { 'data-scroll': 'one' }, whole(day, planned, false))
       : view === 'month' ? el('div.calbody', monthOf(planned), el('div.under', { 'data-scroll': `m${day}` }, whole(day, planned), stillLeft())) : el('div.calbody', weekOf(planned), stillLeft()));
     if (!open && view === 'week') cal.querySelector('.days').dataset.scroll = `w${week[0]}`;
-    queueMicrotask(() => { for (const [k, y] of was) { const e = cal.querySelector(`[data-scroll="${k}"]`); if (e) e.scrollTop = y; } if (dialog) dialog.fill(); });
+    queueMicrotask(() => { for (const [k, y] of was) { const e = cal.querySelector(`[data-scroll="${k}"]`); if (e) e.scrollTop = y; } menus.fill(); });
     return cal;
   }
   /** To a day, from the notes of a class on it. */
   function at(d) { day = d; tools.open('calendar'); }
   /** Back: out of a class day to the week. False when there was none open. */
-  function back() { if (dialog) { dialog.close(); return true; } if (!open) return false; open = false; again(); top(); return true; }
+  function back() { if (!open) return false; open = false; again(); top(); return true; }
 
   // ------------------------------------------------------------ putting something on a day
-
-  /** A panel over the page: `build` gives what's in it, now and after each change. */
-  function ask(build) {
-    if (dialog) dialog.close();
-    const d = el('dialog.ask'), from = document.activeElement && document.activeElement.dataset.k;
-    d.fill = () => { const f = d.contains(document.activeElement) && document.activeElement.dataset.k, y = d.querySelector('.pickfrom')?.scrollTop; d.replaceChildren(...build().filter(Boolean)); if (y) d.querySelector('.pickfrom').scrollTop = y; if (f) d.querySelector(`[data-k="${CSS.escape(f)}"]`)?.focus({ preventScroll: true }); };
-    d.onclose = () => { d.remove(); if (dialog === d) dialog = null; if (from) document.querySelector(`[data-k="${CSS.escape(from)}"]`)?.focus({ preventScroll: true }); };
-    d.onclick = e => { if (e.target === d) d.close(); }; // beside it
-    document.body.append(d);
-    dialog = d;
-    d.fill();
-    d.showModal();
-    const f = fit.getBoundingClientRect();
-    if (innerWidth > 640 && !fit.hidden) d.style.marginRight = `${Math.max(12, innerWidth - f.right + (f.width - d.offsetWidth) / 2)}px`;
-  }
 
   /** Move a section or a vid to another day, or take it off. */
   function move(key) {
     const get = () => every().find(o => o.key === key), first = get().i.planned;
     let to = first ? dates.plus(first, 1) : today, shown = to;
-    ask(() => {
-      const o = get(), on = o.i.planned, tests = dates.tests(data.courses), step = (d, n, says) => el('button.btn.icon', { 'data-k': `mt${n}`, 'aria-label': says, title: says, onclick: () => { shown = dates.nextMonth(shown, n); dialog.fill(); } }, icon(d));
+    menus.ask(() => {
+      const o = get(), on = o.i.planned, tests = dates.tests(data.courses), step = (d, n, says) => el('button.btn.icon', { 'data-k': `mt${n}`, 'aria-label': says, title: says, onclick: () => { shown = dates.nextMonth(shown, n); menus.fill(); } }, icon(d));
       return [el('h2', on ? `Move ${name(o)}` : `Put ${name(o)} on a day`), el('p.soft', on ? `Now on ${dates.long(on)}` : o.i.title),
         el('div.over3', step(BACK, -1, 'The month before'), el('h3', dates.say(shown, { month: 'long', year: 'numeric' })), step(NEXT, 1, 'The next month')),
         el('div.small3', ...dates.month(shown)[0].map(d => el('span.soft', dates.say(d, { weekday: 'short' })[0])), ...dates.month(shown).flat().map(d => {
           const t = tests.find(x => x.day === d);
-          return el(`button.num${d.slice(0, 7) !== shown.slice(0, 7) ? '.out' : ''}${d === on ? '.on' : ''}`, { 'data-k': `md${d}`, 'aria-pressed': d === to, 'aria-label': dates.long(d) + (t ? `, ${t.c.name} ${t.test}` : ''), onclick: () => { to = d; dialog.fill(); }, ondblclick: () => { put(key, d); dialog.close(); } }, `${+d.slice(8)}`, t ? el('small', t.test.startsWith('Exam') ? 'exam' : 'lab') : null);
+          return el(`button.num${d.slice(0, 7) !== shown.slice(0, 7) ? '.out' : ''}${d === on ? '.on' : ''}`, { 'data-k': `md${d}`, 'aria-pressed': d === to, 'aria-label': dates.long(d) + (t ? `, ${t.c.name} ${t.test}` : ''), onclick: () => { to = d; menus.fill(); }, ondblclick: () => { put(key, d); menus.close(); } }, `${+d.slice(8)}`, t ? el('small', t.test.startsWith('Exam') ? 'exam' : 'lab') : null);
         })),
-        el('div.end2', on ? el('button.btn', { 'data-k': 'off', onclick: () => { put(key, null); dialog.close(); } }, 'Take it off') : null, el('button.btn.main', { 'data-k': 'to', onclick: () => { put(key, to); dialog.close(); } }, icon('M5 12h14M13 6l6 6-6 6'), dates.short(to))),
+        el('div.end2', on ? el('button.btn', { 'data-k': 'off', onclick: () => { put(key, null); menus.close(); } }, 'Take it off') : null, el('button.btn.main', { 'data-k': 'to', onclick: () => { put(key, to); menus.close(); } }, icon('M5 12h14M13 6l6 6-6 6'), dates.short(to))),
         el('p.soft.small.keys', 'Or drag it, or press ← or → to move it a day.')];
     });
   }
@@ -214,15 +199,15 @@ const calendar = (() => {
   function choose(d) {
     const places = data.courses.flatMap(c => sidesOf(c).flatMap(s => groupsOf(c, s).flatMap(g => g.units.map(u => ({ c, s, id: `${c.code}|${u.path}`, text: `${u.label}: ${u.title}` })))));
     let from = now && (places.find(p => p.id === `${(it || {}).c?.code}|${now.path}`) || places.find(p => p.id.endsWith(`|${now.path}`)) || {}).id || (places[0] || {}).id;
-    ask(() => {
+    menus.ask(() => {
       const all = every().filter(o => `${o.c.code}|${o.u.path}` === from && !o.i.optional && (!o.i.done || o.i.planned === d)), groups = [...new Set(places.map(p => `${p.c.name} ${side[p.s] || ''}`))];
-      const pickFrom = el('select', { 'aria-label': 'Chapter', 'data-k': 'from', onchange: e => { from = e.target.value; dialog.fill(); } }, ...groups.map(g => { const e = el('optgroup', { label: g }); e.append(...places.filter(p => `${p.c.name} ${side[p.s] || ''}` === g).map(p => el('option', { value: p.id }, p.text))); return e; }));
+      const pickFrom = el('select', { 'aria-label': 'Chapter', 'data-k': 'from', onchange: e => { from = e.target.value; menus.fill(); } }, ...groups.map(g => { const e = el('optgroup', { label: g }); e.append(...places.filter(p => `${p.c.name} ${side[p.s] || ''}` === g).map(p => el('option', { value: p.id }, p.text))); return e; }));
       pickFrom.value = from;
       return [el('h2', `Put on ${dates.short(d)}`), pickFrom, el('div.pickfrom', ...all.map(o => {
         const here = o.i.planned === d;
         return el('button.row.line', { 'aria-pressed': here, 'data-k': `f${o.key}`, onclick: () => put(o.key, here ? null : d) }, here ? icon(TICK) : icon(o.i.type === 'vid' ? PLAY : PLUS), el('strong.num', o.i.type === 'vid' ? '' : o.i.section.replace(/^Activity /, '')), el('span.t', o.i.title), el('span.soft.num', o.i.planned && !here ? dates.short(o.i.planned) : size(o.i)));
       }), all.length ? null : el('p.soft', 'Everything here is completed.')),
-        el('div.over3.other', el('span.soft', 'Or take notes:'), el('div.acts', ...data.courses.flatMap(c => sidesOf(c).filter(s => !dates.on([c], d).classes.some(x => x.side === s && !x.test)).map(s => el('button.btn', { 'data-k': `on${c.code}${s}`, onclick: () => { dialog.close(); notes.open(c, s, d); } }, `${short(c)} ${side[s]}`))))), el('div.end2', el('button.btn.main', { 'data-k': 'okay', onclick: () => dialog.close() }, 'Done'))];
+        el('div.over3.other', el('span.soft', 'Or take notes:'), el('div.acts', ...data.courses.flatMap(c => sidesOf(c).filter(s => !dates.on([c], d).classes.some(x => x.side === s && !x.test)).map(s => el('button.btn', { 'data-k': `on${c.code}${s}`, onclick: () => { menus.close(); notes.open(c, s, d); } }, `${short(c)} ${side[s]}`))))), el('div.end2', el('button.btn.main', { 'data-k': 'okay', onclick: () => menus.close() }, 'Done'))];
     });
   }
 
@@ -231,6 +216,6 @@ const calendar = (() => {
   const main = { open: (...a) => window.open(...a), show: (...a) => window.show(...a) }; // main.js's own
   return { id: 'calendar', k: 'cal', name: 'Calendar', key: 'cal', icon: ON, draw, back, where, resume, acts: { calview: flip },
     menu: () => [['Month', () => show('month')], ['Week', () => show('week')], ['Today', now1]],
-    until, drags, at, move, ask, show };
+    until, drags, at, move, show };
 })();
 parts.add(calendar);

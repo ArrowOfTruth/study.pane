@@ -78,7 +78,7 @@ A section opens at its first page, or where you stopped, two pages at a time. It
 <a href="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/readme-pictures/typed.class.notes.phone.webp"><img src="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/readme-pictures/typed.class.notes.phone.webp" width="12%" alt="Typed class notes, phone"></a></p>
 <!-- end -->
 
-When it's time for a class, a button for its notes is at the top of the main screen. Type them, with an outline that numbers itself (I, 1, A, a), or write them with the pen, or both, one beside the other.
+When it's time for a class, a button for its notes is on the main screen, right above what you were reading. Type them, with an outline that numbers itself (I, 1, A, a), or write them with the pen, or both, one beside the other.
 
 <!-- pictures: Written class notes -->
 <p><a href="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/readme-pictures/written.class.notes.computer.webp"><img src="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/readme-pictures/written.class.notes.computer.webp" width="42%" alt="Written class notes, computer"></a>

@@ -47,8 +47,12 @@ abstract class Beside extends FrameLayout {
         SharedPreferences p = saved();
         this.mode = home == null ? FLOAT : p.getInt("mode", mode);
         left = p.getFloat("left", 0.58f); top = p.getFloat("top", 0.03f); width = p.getFloat("width", 0.4f); this.side = p.getFloat("side", side);
-        if (home == null) setBackgroundColor(Look.color(a, R.color.card));
-        else { setBackground(Look.shape(a, Look.color(a, R.color.card), 0)); setClipToOutline(true); }
+        if (home != null) { // by itself, it's on the light that's behind every screen (Look.whole)
+            setBackground(Look.glow(a));
+            float round = a.getResources().getDimension(R.dimen.round);
+            setOutlineProvider(new android.view.ViewOutlineProvider() { @Override public void getOutline(View v, android.graphics.Outline o) { o.setRoundRect(0, 0, v.getWidth(), v.getHeight(), round); } });
+            setClipToOutline(true);
+        }
         setClickable(true); // nothing here is for the page under it
         setContentDescription(what.substring(0, 1).toUpperCase(java.util.Locale.ROOT) + what.substring(1) + " window");
     }

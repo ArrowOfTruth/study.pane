@@ -1,4 +1,4 @@
-// What's beside a chapter on the main screen: one of the parts (parts.js), and above it the one row of buttons (tools.js). Where there's no room for it, or you ask for it, it has the whole window.
+// What's beside a chapter on the main screen: one of the parts (parts.js), and the menu it's picked from (tools.js). Where there's no room for it, or you ask for it, it has the whole window.
 'use strict';
 const fit = document.getElementById('fit');
 let it = null, shows = '', big = false, looks = 'calendar', lately = {}; // it: the chapter that's on, with its section, and the part that shows (tab). looks: the part you picked; the calendar first, each time. lately: for a key with more parts, the last one
@@ -19,7 +19,7 @@ function beside(to) {
 async function frame() {
   const me = it, p = parts.of(it.tab), key = `${p.id}|${p.about ? p.about() : it.key}`, focus = document.activeElement && fit.contains(document.activeElement) && document.activeElement.dataset.k;
   for (const x of parts.all) if (x !== p) x.shut?.();
-  const head = big ? tools.leave() : el('i', { hidden: '' }); // the row of buttons is above it (tools.js)
+  const head = big ? tools.leave() : el('i', { hidden: '' });
   if (shows === key && p.refresh) { fit.firstChild.replaceWith(head); p.refresh(); } else {
     shows = key;
     let e = p.draw();
@@ -46,7 +46,9 @@ function look(id) { const { key } = parts.of(id); if (parts.by(key).length > 1) 
 
 /** What the keys do here (main.js sends them). */
 function act(what, stay) { // stay: only show it, never the other way around
-  if (!it || document.querySelector('dialog')) return;
+  if (what === 'classes' || what === 'menu') { if (menus.kind || !menus.on) menus.open(what); return; }
+  if (!it || menus.on && !menus.kind) return; // a question is open
+  menus.close(); // a key works while a menu is open too
   const its = parts.by(what), on = !fit.hidden && its.some(p => p.id === it.tab);
   if (what === 'big') enlarge();
   else if (what === 'sync') tools.sync();
@@ -62,6 +64,7 @@ function bars() { if (pane.whole) pane.whole(big && (roomy.matches || !!parts.of
 addEventListener('keydown', e => { if (e.key === 'Escape') backOut(); });
 /** Esc, and Android's Back: a step back in what shows, and then out of the whole window. False when there's nothing to go back from. */
 function backOut() {
+  if (menus.close()) return true;
   if (!it || fit.hidden) return false;
   const p = parts.of(it.tab);
   if (!(big && roomy.matches && p.keeps) && p.back?.()) return true;

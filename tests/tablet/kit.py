@@ -345,9 +345,24 @@ def more(name):
     tap(name)
 
 
-def tap_like(start):
+def unfold(menu='Menu'):
+    """Open one of the two menus of the main screen: the one with the three lines, or 'Classes'."""
+    last = {'Menu': 'Settings', 'Classes': 'LEC'}[menu]  # a line of it, which shows only while it's open
+    there = lambda: re.search(r'(text|content-desc)="[^"]*%s"' % last, dump())
+    if not there():
+        until(lambda: tap_like(menu, 'content-desc') or tap_like(menu), f'the button of {menu}')  # it says more while there's something to say (Menu, 3 flashcards ready)
+        until(there, menu)
+
+
+def pick(name, menu='Menu'):
+    """Something in one of the two menus of the main screen."""
+    unfold(menu)
+    tap(name)
+
+
+def tap_like(start, what='text'):
     """Tap what starts with this, where it was at the last look. Whether it was there."""
-    its = [[int(v) for v in m] for m in re.findall(r'text="%s[^"]*"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"' % re.escape(start), dump())]
+    its = [[int(v) for v in m] for m in re.findall(r'%s="%s[^"]*"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"' % (what, re.escape(start)), dump())]
     m = next((i for i in its if i[2] > i[0] and i[3] > i[1]), None)  # one out of sight has no size
     if m:
         a, b, c, d = m
