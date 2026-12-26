@@ -138,7 +138,7 @@ def goes():
     press('G')
     s = says('written on')
     assert "you're here" in s and s.count('written on') == 1 and all(f'Slide {n}' in s for n in range(2, 7)), s
-    tap_like('Slide 5')
+    tap_first('Slide 5')
     until(lambda: 'Go to' not in screen(), 'the list closing')
     pen(('p=0.5', *LINE))
     assert [stamps_on(p) for p in leave()] == [0, 1, 0, 0, 1, 0]
@@ -206,7 +206,7 @@ def captions():
     tap('0:21')
     until(lambda: at() == 21, 'where that is said')
     tap('Search what is said')
-    sh('input text reel')
+    type_('reel')
     says('1 line')
     assert 'The bridle sets the angle of the whole kite.' not in screen(), 'only what the search finds'
     shot('transcript.search')
@@ -247,9 +247,9 @@ def plays():
     assert at() == 0
     speed = lambda: re.search(r'text="([\d.]+)×"', dump())[1]
     sh('input keycombination 59 56')
-    faster = speed()
+    until(lambda: float(speed()) > 1, 'it playing faster')
     sh('input keycombination 59 55; input keycombination 59 55')
-    assert float(faster) > 1 > float(speed()), (faster, speed())
+    until(lambda: float(speed()) < 1, 'it playing slower')
     press('D')
     says('✓ Completed')
     press('D')
@@ -527,7 +527,6 @@ def vid():
     played = sum(b - a for a, b in j['watched'])
     assert abs(j['length'] - 40) < 0.5 and 4 < played < 20 and j['at'] < 1 and not any(a < 9 < b for a, b in j['watched']), j
 
-    tap_like('Vids')
     tap('Watch')  # by itself, on the whole screen
     until(lambda: red(shot().getpixel((W // 2, H // 2))), 'the vid')
     press('K')  # it's 40 seconds long: on a slow computer it would play to its end, which starts it over the next time

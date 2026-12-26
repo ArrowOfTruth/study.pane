@@ -13,18 +13,27 @@
   --soft: #50514a; /* text that matters less */
   --accent: #27323d; /* the main button, what is picked, and where the keyboard is */
   --accent-soft: #d3d6d2; /* behind what is picked */
-  --vid: #993f06; /* vids, and extracurricular */
+  --vid: #85490a; /* vids, and extracurricular */
   --vid-soft: #f8dfcd;
-  --done: #1b6234; /* completed */
+  --done: #17693a; /* completed */
   --done-soft: #cfe5cf;
   --warn-bg: #fbe6a8; /* something needs you */
   --warn: #5c4100;
-  --read: #1a5fc0; /* each kind of material has its own color, with --card on it (the user's, 2026.12.24): what there is to read, */
-  --guide: #7b3a94; /* the study guide, */
+  --read: #1a5fc0; /* each kind of material has its own color, with --card on it (the user's, 2026.12.24): what there is to read, and a lecture, */
+  --lab: #7b3a94; /* a lab, */
+  --quiz: #d0142c; /* a quiz (an exam or practical has --accent), */
+  --guide: #5f6412; /* the study guide, */
   --map: #0b7078; /* the concept map, */
   --course: #5145a8; /* the course map, */
   --flash: #b82e62; /* flashcards, */
   --plan: #65584a; /* and the syllabus. Vids have --vid */
+  --course-1: #a6e22e; /* each course has its own too, light, with --ink on it (dates.colors): six that can be told from each other and from all of those above (the user's, 2026.12.26). Never change one without comparing it with the rest */
+  --course-2: #fa63c4;
+  --course-3: #4cabfd;
+  --course-4: #ceaafd;
+  --course-5: #5de4d3;
+  --course-6: #4dbf74;
+  --split: #000000; /* the line between a course's color and that of what it is */
   --now: #faff5c; /* what to read next, with --ink on it, as the next one has */
   --film: #ff9a57; /* the vid to go on with */
   --ink: #23241f; /* on those two */
@@ -321,10 +330,6 @@ select { flex: 1; min-width: 0; min-height: 38px; padding: 4px 14px; background:
 .row.group svg { margin-bottom: 0; }
 .list > .note2 { padding: 10px 16px; }
 .film1 .t .small { display: block; }
-.lesson1 { position: relative; }
-.lesson1 .btn.icon { position: absolute; right: 6px; top: 0; bottom: 0; margin: auto 0; background: none; color: inherit; } /* part of the class's own line, as the calendar is on what you put there */
-.lesson1 .btn.icon[aria-pressed=true] .wire { fill: currentColor; } /* it has notes: filled in, as in the month */
-.lesson1 .lesson { padding-right: 50px; }
 .other { flex-wrap: wrap; margin-top: 12px; }
 /* the typed page by itself, beside the written one (android/page/typed.html) */
 .alone { height: 100vh; margin: 0; background: var(--bg); }
@@ -375,7 +380,7 @@ button.topic:hover, button.what:hover { text-decoration: underline; text-decorat
 .calhead h2 { font-size: 27px; font-weight: 300; line-height: 1.12; letter-spacing: -.01em; }
 .calhead .btn { min-height: 38px; }
 .calhead .picks { flex: 1 1 290px; }
-/* each part's own color: its icon, its line in the menu, and a thin line along the panel's top */
+/* each part's own color: its icon and its line in the menu */
 [data-its] { --its: var(--accent); }
 [data-its="cards"] { --its: var(--flash); }
 [data-its="study.guide"] { --its: var(--guide); }
@@ -385,21 +390,29 @@ button.topic:hover, button.what:hover { text-decoration: underline; text-decorat
 .sign { display: flex; align-items: center; gap: 6px; }
 .sign svg { flex: none; width: 16px; height: 16px; color: var(--its); }
 .sign .wire { stroke-width: 2.2; }
-body:not(.big) #fit { box-shadow: inset 0 4px 0 var(--its), var(--lift); }
 .either { display: flex; gap: 3px; padding: 3px; border-radius: 99px; background: color-mix(in srgb, var(--pill) 30%, transparent); }
 .either .btn { min-height: 32px; }
 .either .btn:not([aria-pressed=true]) { background: none; }
 .calbody { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 14px; }
-.under, .one > .calbody { min-height: 0; overflow-y: auto; padding: 2px 4px 8px 2px; }
-.under { flex: 1; }
-.month > .calbody { overflow-y: auto; scrollbar-gutter: stable; } /* beside a chapter the month and its day move as one, so the month has the room to show what's on each day */
-.month .under { flex: none; overflow: visible; }
+.cal:is(.month, .week) > .calbody { overflow-y: auto; scrollbar-gutter: stable; padding: 2px 4px 8px 2px; } /* the calendar and the day under it move as one, so nothing has to be cut off to make room */
+[data-course="1"] { --of: var(--course-1); }
+[data-course="2"] { --of: var(--course-2); }
+[data-course="3"] { --of: var(--course-3); }
+[data-course="4"] { --of: var(--course-4); }
+[data-course="5"] { --of: var(--course-5); }
+[data-course="6"] { --of: var(--course-6); }
+/* which courses show */
+.filter { flex: none; display: flex; flex-wrap: wrap; gap: 6px; }
+.filter .btn { min-height: 34px; gap: 8px; }
+.filter i, .group2 h3 i { flex: none; width: 12px; height: 12px; border-radius: 50%; background: var(--of); }
+.filter .btn[data-course][aria-pressed=true] { background: var(--of); color: var(--ink); }
+.filter .btn[aria-pressed=true] i { display: none; }
 .wholemonth { --week: 140px; flex: none; display: flex; flex-direction: column; gap: 6px; }
 .wholemonth.six { --week: 122px; }
 .grid { flex: 1; min-height: 0; display: grid; grid-template: auto var(--weeks, ) / repeat(7, minmax(0, 1fr)); grid-auto-rows: var(--week); }
 .grid .name { padding: 0 0 5px; font-size: 12.5px; color: var(--soft); text-align: center; }
 .grid .name abbr { display: none; }
-.day { container: day / inline-size; position: relative; display: flex; flex-direction: column; align-items: stretch; gap: 2px; min-width: 0; min-height: 0; padding: 3px 2px 2px; text-align: left; background: none; border: 0 solid var(--hair); border-top-width: 1px; border-radius: 0; }
+.day { container: day / inline-size; position: relative; display: flex; flex-direction: column; align-items: stretch; gap: 2px; min-width: 0; min-height: 0; padding: 4px 4px 5px; text-align: left; background: none; border: 0 solid var(--hair); border-top-width: 1px; border-radius: 0; }
 .day:not(:nth-child(7n + 1)) { border-left-width: 1px; }
 .day:hover { background: color-mix(in srgb, var(--card) 45%, transparent); }
 .day[aria-pressed=true] { background: color-mix(in srgb, var(--card) 75%, transparent); box-shadow: inset 0 0 0 2px var(--accent); border-radius: 10px; }
@@ -407,34 +420,30 @@ body:not(.big) #fit { box-shadow: inset 0 4px 0 var(--its), var(--lift); }
 .day.today .no { background: var(--accent); color: var(--card); font-weight: 600; }
 .day.out .no { color: var(--soft); }
 .day.out .entries { opacity: .75; }
-.entries { flex: 1; min-height: 0; overflow: hidden; display: flex; flex-direction: column; gap: 1px; }
-.entry { flex: none; display: flex; font-weight: 400; align-items: flex-start; gap: 3px; min-width: 0; padding: 0 4px; border-radius: 5px; font-size: 11.5px; line-height: 15px; }
-.entry .words1 { min-width: 0; overflow-wrap: anywhere; }
+.entries { flex: 1; min-height: 0; overflow: hidden; display: flex; flex-direction: column; gap: 2px; }
+/* what's on a day: a bar over its whole width, the course's color, a black line, and the color of what it is */
+.entry { flex: none; display: flex; align-items: stretch; min-width: 0; overflow: hidden; font-weight: 500; border-radius: 5px; font-size: 12.5px; line-height: 18px; color: var(--card); background: var(--accent); }
+.entry .co { flex: none; padding: 0 5px; font-weight: 600; color: var(--ink); background: var(--of); border-right: 2px solid var(--split); }
+.entry .words1 { flex: 1; min-width: 0; padding: 0 5px; overflow-wrap: anywhere; }
 .entry b { font-weight: 600; }
 .entry i { font-style: normal; }
-.entry svg { flex: none; width: 9px; height: 15px; }
-.entry .wire { stroke-width: 3; }
-.entry:is(.test, .read, .vid, .done) { color: var(--card); font-weight: 500; }
-.entry.test { background: var(--accent); }
-.entry.read { background: var(--read); }
+.entry:is(.read, .lec) { background: var(--read); }
+.entry.lab { background: var(--lab); }
+.entry.quiz1 { background: var(--quiz); }
 .entry.vid { background: var(--vid); }
 .entry.done { background: var(--done); }
-.entry.vid .wire, .entry.noted .wire, .entry.quiz1 .wire { fill: currentColor; }
-.entry:is(.class, .noted) svg { color: var(--accent); }
-.entry:is(.off, .more) { color: var(--soft); }
-.entry.more { font-weight: 600; }
-@container day (max-width: 156px) { .entry:is(.class, .noted) i { display: none; } } /* what a class covers stays on one line */
-@container day (max-width: 128px) { .entry :is(.when, i) { display: none; } }
-@container day (max-width: 86px) { .entry { padding: 0 2px; gap: 2px; letter-spacing: -.02em; } .entry:is(.class, .noted) b { display: none; } }
-.legend { flex: none; display: flex; flex-wrap: wrap; gap: 4px 6px; }
-.legend .entry { padding: 0 7px 0 5px; }
+.entry:is(.off, .more) { color: var(--soft); background: none; font-weight: 400; }
+.entry.more { padding: 0 5px; font-weight: 600; }
+@container day (max-width: 108px) { .entry { font-size: 11px; line-height: 17px; letter-spacing: -.02em; } .entry .co { padding: 0 2px; font-size: 10.5px; } .entry .words1 { padding: 0 0 0 3px; } }
+@container day (max-width: 90px) { .entry { font-size: 10.5px; } .entry .co { font-size: 10px; } }
+@container day (max-width: 78px) { .entry .words1 i { display: none; } } /* "Prac 1" */
+@container day (max-width: 68px) { .entry { letter-spacing: -.03em; } .entry .co { width: 6px; padding: 0; font-size: 0; border-right-width: 1.5px; } .entry .words1 { padding-left: 2px; } .entry.more { padding: 0; } } /* no room for the number: its color says which course it is */
 .drop { outline: 2px dashed var(--accent); outline-offset: -2px; border-radius: 12px; }
 .over3 { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
-.whole, .yours, .classes1 { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
-.whole > .left > * { margin-top: 0; }
-.whole h2, .left h2 { font-size: 19px; font-weight: 500; margin: 0; }
-.whole section > *, .whole section > div > * + * { margin-top: 7px; }
-.whole section > :is(p.soft:first-child, .over3) { margin-top: 0; }
+.whole, .day1 { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.whole h2 { font-size: 19px; font-weight: 500; margin: 0; }
+.study .whole section > *, .study .whole section > div > * + * { margin-top: 7px; }
+.study .whole section > :is(p.soft:first-child, .over3) { margin-top: 0; }
 .whole h3 { font-size: 17px; font-weight: 500; margin: 0; }
 .whole .list { border-radius: 18px; background: color-mix(in srgb, var(--card) 62%, transparent); box-shadow: none; }
 .row.line { width: 100%; min-height: 36px; padding: 5px 14px; background: none; border: 0; text-align: left; border-radius: 0; }
@@ -444,107 +453,98 @@ body:not(.big) #fit { box-shadow: inset 0 4px 0 var(--its), var(--lift); }
 .row.line .soft { font-size: 12.5px; }
 .row.line svg { width: 17px; height: 17px; flex: none; }
 .row.line[aria-pressed=true] { background: color-mix(in srgb, var(--done) 16%, transparent); }
-.tag2 { padding: 3px 12px; font-size: 12.5px; background: var(--tint); border-radius: 99px; }
-.none2 { display: flex; align-items: center; gap: 10px; padding: 9px 14px; font-size: 13.5px; color: var(--soft); border: 1px dashed color-mix(in srgb, var(--soft) 60%, transparent); border-radius: 18px; }
-.none2 svg { width: 18px; height: 18px; flex: none; }
 .nextclass { align-self: flex-start; }
-.mine { display: flex; flex-direction: column; gap: 7px; }
-.own, .lesson { width: 100%; min-width: 0; background: color-mix(in srgb, var(--card) 70%, transparent); border: 1px solid var(--rim); border-radius: 16px; color: var(--text); text-align: left; }
+/* under the calendar: the day you picked, its classes at the left, and what's still left at the right, or last */
+.under { container: under / inline-size; flex: none; }
+.dayrow { grid-area: head; display: flex; align-items: center; gap: 10px; }
+.dayrow .btn { width: 30px; min-width: 30px; min-height: 30px; }
+.dayrow .btn svg { width: 16px; height: 16px; }
+.class2, .own, .group2 { min-width: 0; overflow: hidden; background: color-mix(in srgb, var(--card) 62%, transparent); border: 1px solid var(--rim); border-radius: 18px; }
 .own { display: flex; align-items: center; gap: 10px; padding: 5px 6px 5px 12px; }
-.own strong, .lesson strong { font-weight: 600; margin-right: 8px; }
 .own.now { background: var(--now); color: var(--ink); }
 .own.film { background: var(--film); color: var(--ink); }
 .own:is(.now, .film) :is(.small, .tick) { color: var(--ink); }
-.own.done { background: none; border-color: var(--hair); }
-.own.read { box-shadow: inset 5px 0 0 var(--read); }
-.own.vid { box-shadow: inset 5px 0 0 var(--vid); }
-.own.done { box-shadow: inset 5px 0 0 var(--done); }
+.own .what { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 10px; }
+.own .entry { min-width: 104px; }
+.own .t { flex: 1 1 110px; -webkit-line-clamp: 8; }
 .own .small { color: var(--soft); }
 .own .btn.icon { background: none; color: inherit; }
-.own .t { -webkit-line-clamp: 1; }
-.lesson { display: block; padding: 7px 12px; }
-.lesson .small { color: var(--soft); margin-right: 8px; }
-.lesson b { font-weight: 600; font-size: 12.5px; }
-.lesson .t { font-size: 13px; }
+.entry.band { border-radius: 0; font-size: 13.5px; line-height: 34px; letter-spacing: 0; }
+.band .co { padding: 0 12px 0 14px; }
+.band .words1 { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 10px; padding: 0 14px 0 12px; overflow-wrap: normal; }
+.quiz2 { padding: 0 14px; font-size: 13.5px; line-height: 28px; font-weight: 600; color: var(--card); background: var(--quiz); border-top: 2px solid var(--split); }
+.in2 { display: flex; flex-direction: column; gap: 9px; padding: 12px 14px 13px; }
+.in2 h3 { display: block; }
+.in2 .acts { align-items: center; }
+.class2 .row.line, .unit2 { height: auto; border-top: 1px solid var(--hair); }
+.class2 .row.line { padding-block: 7px; }
+.class2 .row.line strong { min-width: 40px; }
+.class2 .row.line .t { -webkit-line-clamp: 5; }
+.unit2 { padding: 9px 14px 5px; font-weight: 600; }
+.unit2 + .row.line { border-top: 0; }
+.left2 { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.left3 { display: grid; grid-template-columns: minmax(0, 1fr) auto 34px; align-items: baseline; gap: 0 12px; width: 100%; min-height: 36px; padding: 7px 14px; text-align: left; background: none; border: 0; border-radius: 0; }
+.left3 > :nth-child(n + 2) { text-align: right; }
+.left3 > .small:nth-child(4) { grid-column: 1 / -1; text-align: left; }
+.left3 strong { font-weight: 500; }
+.left3 b { font-size: 16px; font-weight: 600; }
+button.left3:hover { background: color-mix(in srgb, var(--card) 60%, transparent); }
+.left3 + .left3 { border-top: 1px solid var(--hair); }
+.over5 { min-height: 0; padding: 0 14px 0 0; }
+.group2 { background: color-mix(in srgb, var(--card) 45%, transparent); }
+.group2 h3 { display: flex; justify-content: flex-start; align-items: center; gap: 9px; margin: 0; padding: 9px 14px 5px; font: inherit; font-weight: 600; }
+.breaks { background: none; border-color: var(--hair); }
+@container under (min-width: 500px) {
+  .under2 { display: grid; grid-template: "head head" "day left" / minmax(0, 1fr) minmax(0, 1fr); gap: 14px 22px; align-items: start; }
+  .day1 { grid-area: day; }
+  .left2 { grid-area: left; }
+}
+@container under (max-width: 800px) { .own .t { order: 1; flex-basis: 100%; } .in2 .acts .btn { padding: 3px 10px; gap: 5px; font-size: 13px; letter-spacing: -.01em; } }
+@container under (max-width: 640px) { .entry.band { font-size: 12.5px; } .band .co { padding: 0 7px 0 10px; } .band .words1 { padding: 0 9px 0 8px; letter-spacing: -.02em; } .in2 { padding-inline: 12px; } }
+/* the week: a column for each day, and on a phone a row */
+.days { flex: none; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); border: 0 solid var(--hair); border-width: 1px 0; }
+.oneday { container: day / inline-size; display: flex; flex-direction: column; gap: 5px; min-width: 0; padding: 4px 4px 10px; cursor: pointer; }
+.oneday + .oneday { border-left: 1px solid var(--hair); }
+.oneday:hover { background: color-mix(in srgb, var(--card) 45%, transparent); }
+.oneday.picked { background: color-mix(in srgb, var(--card) 75%, transparent); box-shadow: inset 0 0 0 2px var(--accent); border-radius: 12px; }
+.dayname { flex: none; display: flex; flex-direction: column; align-items: center; padding: 2px 0 3px; font-size: 12.5px; line-height: 1.25; background: none; border: 0; border-radius: 8px; }
+.dayname .no { display: grid; place-items: center; min-width: 28px; height: 28px; font-size: 18px; font-weight: 400; border-radius: 50%; }
+.today .dayname .no { background: var(--accent); color: var(--card); font-size: 16px; font-weight: 600; }
+.its2 { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+.lesson { display: flex; flex-direction: column; min-width: 0; padding: 0; overflow: hidden; text-align: left; background: color-mix(in srgb, var(--card) 70%, transparent); border: 1px solid var(--rim); border-radius: 10px; color: var(--text); }
 .lesson:hover { border-color: var(--soft); }
-.lesson.test { background: var(--accent); color: var(--card); }
-.lesson.test .small { color: inherit; }
-.plus { display: grid; place-items: center; width: 100%; min-height: 34px; background: none; border: 1px dashed color-mix(in srgb, var(--soft) 60%, transparent); border-radius: 99px; color: var(--soft); }
-.plus:hover { color: var(--text); border-color: var(--text); }
-.plus svg { width: 16px; height: 16px; }
-.days { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 16px; padding: 2px 4px 8px 2px; }
-.oneday { display: flex; flex-direction: column; gap: 7px; }
-.oneday hr { display: none; }
-.dayname { display: flex; justify-content: space-between; align-items: center; padding: 0 2px; background: none; border: 0; border-radius: 8px; font-size: 17px; font-weight: 500; }
-.dayname .num { font-size: 13px; font-weight: 400; color: var(--soft); }
-.dayname i { font-style: normal; }
-.dayname b { font-weight: inherit; }
-.left { flex: none; display: flex; flex-direction: column; gap: 8px; }
-.whole > .left { margin-top: 6px; }
-.under { container: under / inline-size; }
-@container under (min-width: 500px) { /* two halves: yours and what's still left, then the classes. With no class that day, what's still left has the right half */
-  .whole { display: grid; grid-template: "head head" "yours classes" "left classes" 1fr / minmax(0, 1fr) minmax(0, 1fr); gap: 14px 22px; align-items: start; }
-  .whole:not(:has(> .classes1)) { grid-template: "head head" "yours left" / minmax(0, 1fr) minmax(0, 1fr); }
-  .whole > .over3 { grid-area: head; }
-  .yours { grid-area: yours; }
-  .classes1 { grid-area: classes; }
-  .whole > .left { grid-area: left; margin-top: 0; }
-  .whole .row.line .t, .whole .own .t { -webkit-line-clamp: 2; }
-  .whole .row.line { padding-block: 7px; }
+.lesson .entry { border-radius: 0; line-height: 24px; }
+.lesson .in2 { gap: 2px; padding: 6px 8px 8px; }
+.lesson strong { font-weight: 600; }
+.lesson .t { font-size: 12.5px; -webkit-line-clamp: 5; }
+.lesson .in2 .soft { display: flex; flex-wrap: wrap; gap: 0 8px; margin-top: 2px; }
+.lesson i { font-style: normal; }
+.lesson .quiz2 { padding: 0 8px; font-size: 12.5px; line-height: 22px; }
+.row2 { display: none !important; }
+@container day (max-width: 108px) { .lesson :is(.t, .soft i) { display: none; } .lesson .in2 { padding: 5px 6px 6px; } .lesson .quiz2 { padding: 0 6px; font-size: 11.5px; } }
+@container fit (max-width: 480px) {
+  .days { display: block; border-top: 0; }
+  .oneday { display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: 8px; align-items: center; min-height: 52px; padding: 5px 6px 5px 2px; border: 0 solid var(--hair); border-top-width: 1px; }
+  .oneday + .oneday { border-left: 0; }
+  .its2, .lesson { gap: 3px; }
+  .lesson { background: none; border: 0; border-radius: 0; }
+  .its2 .entry { border-radius: 5px; line-height: 23px; }
+  .its2 .entry .co { padding: 0 7px; }
+  .its2 .entry .words1 { display: flex; justify-content: space-between; gap: 0 8px; padding: 0 8px; }
+  .its2 .words1 > i { margin-left: -8px; }
+  .row2 { display: flex !important; }
+  .words1 .row2 { display: inline !important; }
+  .col2 { display: none !important; }
 }
 .test2 { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 14px; align-items: center; width: 100%; padding: 9px 16px 10px; text-align: left; background: color-mix(in srgb, var(--card) 45%, transparent); border: 1px solid var(--rim); border-radius: 18px; }
 .test2:hover { border-color: var(--soft); }
 .test2 strong { font-weight: 600; }
 .test2 .big2 { grid-column: 2; grid-row: 1 / 3; font-size: 22px; font-weight: 300; }
-.test2 .on2 { display: none; }
-.test2 .what2 > .soft::before { content: ', '; }
-.later { display: flex; justify-content: space-between; padding: 0 6px; font-size: 13.5px; }
-.week .calbody > .left { flex-direction: row; align-items: stretch; padding-top: 14px; border-top: 1px solid var(--hair); } /* the days end here */
-.week .calbody > .left :is(h2, .later) { display: none; }
-.week .calbody > .left .test2 { display: block; flex: 1 1 0; width: auto; min-width: 0; padding: 7px 12px; }
-.week .calbody > .left .test2 > * { display: block; }
-.week .calbody > .left .test2 :is(.on2, .what2 > :not(.soft)) { display: none; }
-.week .calbody > .left .test2 .big2 { font-size: 17px; }
-.week .calbody > .left .test2 .what2 { font-size: 0; }
-.week .calbody > .left .test2 .what2 > .soft { font-size: 12.5px; }
-.week .calbody > .left .test2 .what2 > .soft::before { content: none; }
-@container fit (min-width: 960px) { /* the whole window: the month with the day beside it, and the week in seven columns */
-  .calhead h2 { font-size: 40px; }
-  .month > .calbody { flex-direction: row; gap: 20px; }
-  .month > .calbody { overflow: visible; }
-  .month .under { overflow-y: auto; }
-  .wholemonth { flex: 1 1 0; min-height: 0; min-width: 0; }
-  .wholemonth .grid { grid-template-rows: auto; grid-auto-rows: minmax(0, 1fr); }
-  .entries { gap: 2px; }
-  .month .under { flex: 0 1 400px; }
-  .day { padding: 5px 4px 4px; }
-  .entry { font-size: 12.5px; line-height: 18px; padding: 0 6px; gap: 5px; }
-  .entry svg { height: 18px; width: 10px; }
-  .days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 9px; align-items: stretch; }
-  .oneday { overflow-y: auto; scrollbar-width: none; padding: 9px; background: color-mix(in srgb, var(--pill) 14%, transparent); border: 1px solid var(--rim); border-radius: 22px; }
-  .oneday hr { display: block; width: 90%; height: 1px; margin: 4px auto; background: var(--hair); border: 0; }
-  .dayname { font-size: 14px; font-weight: 400; }
-  .dayname i { display: none; }
-  .dayname b { display: grid; place-items: center; width: 30px; height: 30px; font-size: 15px; font-weight: 600; color: var(--text); border-radius: 50%; }
-  .today .dayname { font-weight: 600; }
-  .today .dayname b { background: var(--accent); color: var(--card); }
-  .lesson > *, .oneday .own .what > * { display: block; margin: 0; }
-  .lesson .t, .oneday .own .t { display: -webkit-box; -webkit-line-clamp: 3; font-size: 13px; }
-  .oneday .own { align-items: flex-start; flex-wrap: wrap; gap: 4px 8px; padding: 9px 8px 9px 10px; }
-  .oneday .own .btn.icon { min-width: 28px; width: 28px; min-height: 28px; margin-left: auto; }
-  .oneday .own .what { flex: 1 1 60%; padding: 0; }
-  .week .calbody > .left .test2 { display: grid; padding: 9px 18px; }
-  .week .calbody > .left .test2 .big2 { font-size: 24px; }
-  .week .calbody > .left .test2 .what2 { display: block; font-size: 12.5px; }
-  .week .calbody > .left .test2 .what2 > .soft { display: block; }
-  .one .whole { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px 26px; align-items: start; }
-  .one .yours { grid-column: 1 / -1; }
-  .one .classes1 { display: contents; }
-}
+@container fit (min-width: 960px) { .calhead h2 { font-size: 40px; } } /* the whole window */
 /* the flashcards: what there is to study, then one card at a time. The question and its answer lie on a solid card, and the four buttons stay in one place */
 .study .whole { gap: 22px; }
 .ways { display: flex; flex-wrap: wrap; gap: 7px; }
-.whole section > :is(.ways, .exams) > * + * { margin-top: 0; }
+.study .whole section > :is(.ways, .exams) > * + * { margin-top: 0; }
 .exams { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 8px; }
 .exams .test2 .big2 { grid-row: 1 / 3; }
 .card.deck1 { display: flex; flex-direction: column; gap: 12px; margin: 6px; border-radius: 20px; padding: 14px 16px; color: var(--ink); background: color-mix(in srgb, var(--flash) 24%, var(--card)); }
@@ -778,11 +778,13 @@ input[type=range]:focus-visible { outline: 2px solid var(--accent); outline-offs
   input[type=checkbox]:checked::before { left: 8px; top: 4px; width: 5px; height: 11px; }
   nav .fold { min-height: 36px; }
   .head h1 { font-size: 38px; }
-  .calhead .btn, .ask .btn, .plus { min-height: 46px; }
+  .calhead .btn, .ask .btn { min-height: 46px; }
+  .filter .btn, .in2 .btn { min-height: 40px; }
+  .dayrow .btn { width: 40px; min-width: 40px; min-height: 40px; }
+  .left3:not(.over5) { min-height: 44px; }
   .either .btn { min-height: 40px; }
   .row.line { min-height: 48px; }
   .small3 button { width: 46px; height: 46px; }
-  .dayname { min-height: 40px; }
   .ask .keys { display: none; }
 }
 #tabletbar div { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 10px; padding: 8px 10px 8px 18px; background: var(--glass); border: 1px solid var(--rim); border-radius: var(--big); }
@@ -848,7 +850,7 @@ input[type=range]:focus-visible { outline: 2px solid var(--accent); outline-offs
   .leave { top: 10px; right: 14px; }
   .stage2 table { min-width: 560px; }
   .big .cal { overflow-y: auto; margin: 0 -16px; padding: 0 16px 104px; }
-  .big :is(.calbody, .under, .days, .one > .calbody) { flex: none; overflow: visible; padding: 0; }
+  .big .cal > .calbody { flex: none; overflow: visible; padding: 0; }
   .big .study.asks { height: 100%; padding-bottom: 14px; overflow: hidden; }
   .face { padding: 18px 18px 22px; }
   .grades .btn { min-height: 64px; }
@@ -856,7 +858,6 @@ input[type=range]:focus-visible { outline: 2px solid var(--accent); outline-offs
   .calhead h2 { font-size: 30px; }
   .big .either { position: fixed; z-index: 5; left: 14px; right: 14px; bottom: 16px; min-height: 64px; padding: 6px; border-radius: 32px; background: color-mix(in srgb, var(--card) 72%, transparent); border: 1px solid var(--rim); box-shadow: var(--lift); backdrop-filter: var(--frost); }
   .either .btn { flex: 1; min-height: 50px; }
-  .one .either { display: none; }
   .calhead { flex-wrap: nowrap; }
   :is(.course, .inmap) .calhead { flex-wrap: wrap; }
   .big .now2 { padding-right: 52px; }
@@ -868,15 +869,7 @@ input[type=range]:focus-visible { outline: 2px solid var(--accent); outline-offs
   .wholemonth { flex: none; margin: 0 -10px; }
   .grid .name span { display: none; }
   .grid .name abbr { display: inline; }
-  .day { padding: 2px 1px 1px; }
-  .entry { padding: 0 3px; font-size: 11px; line-height: 14px; gap: 2px; border-radius: 4px; }
-  .entry svg { width: 8px; height: 14px; }
-  .legend { padding: 0 10px; }
-  .legend .entry { font-size: 12px; line-height: 18px; }
-  .legend .entry svg { height: 18px; }
-  .lesson .t, .own .t { -webkit-line-clamp: 1; }
-  .week .calbody > .left { flex-direction: column; }
-  .week .calbody > .left .test2 { display: grid; }
+  .day { padding: 3px 2px 4px; }
   .ask { width: 100vw; max-width: 100vw; margin: auto 0 0; padding: 22px 20px 26px; border-radius: 30px 30px 0 0; border-width: 1px 0 0; }
   nav .btn.until { display: flex !important; justify-content: flex-start; width: 100%; min-height: 48px; margin-bottom: 14px; background: var(--glass); border-color: var(--rim); box-shadow: var(--lift); }
   .until .what { text-align: left; font-weight: 400; }

@@ -1,11 +1,15 @@
 // The calendar: the first view beside a chapter, or a screen of its own where there's no room for that (map.js puts it there). A month or a week of every
-// course: its classes, quizzes, and exams from schedule.md, and the sections and vids you put on a day yourself. It shows what's left, and never says when to do it.
+// course, or of the ones you pick: its classes, quizzes, and exams from schedule.md, and the sections and vids you put on a day yourself. Under it is the day you picked, the same in both: what's on it at the left,
+// and what's still left at the right. Everything on a day is a bar in two colors, the course's and that of what it is (style.css). It shows what's left, and never says when to do it.
 'use strict';
 const calendar = (() => {
   const two = { month: 'Month', week: 'Week' }, ON = 'M6 5.500h12a1.500 1.500 0 0 1 1.500 1.500v11a1.500 1.500 0 0 1-1.500 1.500H6A1.500 1.500 0 0 1 4.500 18V7A1.500 1.500 0 0 1 6 5.500zM4.500 10h15M8.500 3.500v4M15.500 3.500v4';
-  const PLUS = 'M12 5.500v13M5.500 12h13', RING = 'M12 5a7 7 0 1 0 0 14a7 7 0 0 0 0-14z', DIAMOND = 'M12 4.500l7.500 7.500-7.500 7.500-7.500-7.500z', TICK = 'M5.500 12.500l4 4 9-9.500', SCREEN = 'M4 5h16v11H4zM12 16v3.500M8.500 19.500h7';
-  let view = localStorage.getItem('calendar') === 'week' ? 'week' : 'month', today = dates.iso(new Date()), day = today, open = false; // open: the class day that a class in the week opened
+  const PLUS = 'M12 5.500v13M5.500 12h13', TICK = 'M5.500 12.500l4 4 9-9.500', SCREEN = 'M4 5h16v11H4zM12 16v3.500M8.500 19.500h7';
+  let view = localStorage.getItem('calendar') === 'week' ? 'week' : 'month', today = dates.iso(new Date()), day = today, only = chosen(); // only: the courses you picked to see, by their codes. None: all of them
   const side = { lec: 'LEC', lab: 'LAB' }, short = c => c.name.split(' ').pop(), find = (c, path) => c.groups.flatMap(g => g.units).find(u => u.path.endsWith(path));
+  function chosen() { try { const its = JSON.parse(localStorage.getItem('calendar.courses')); return Array.isArray(its) ? its : []; } catch { return []; } }
+  /** The courses that show. One that's finished since doesn't leave the calendar empty. */
+  const seen = () => { const its = data.courses.filter(c => only.includes(c.code)); return its.length ? its : data.courses; };
   /** Midnight can pass while the pane is open. */
   function fresh() { const t = dates.iso(new Date()); if (t !== today) { if (day === today) day = t; today = t; } }
   const every = () => data.courses.flatMap(c => c.groups.flatMap(g => g.units.flatMap(u => u.items.filter(i => i.type === 'vid' || i.type === 'reading').map(i => ({ c, g, u, i, key: `${c.code}|${i.id}` })))));
@@ -15,7 +19,8 @@ const calendar = (() => {
     frame();
     if (had && !fit.contains(document.activeElement)) (fit.querySelector(`[data-k="d${day}"]`) || fit.querySelector('.calhead button'))?.focus({ preventScroll: true });
   }
-  const put = (key, to) => pane.plan(key, to);
+  /** Put something on a day, or take it off. One of a course that doesn't show brings its course along, or it would seem lost. */
+  const put = (key, to) => { const code = key.split('|')[0]; if (to && !seen().some(c => c.code === code)) keep([...only, code]); return pane.plan(key, to); };
 
   // ------------------------------------------------------------ in a few words
 
@@ -32,10 +37,16 @@ const calendar = (() => {
     return `${m[1].split(' ').pop()}${m[2] ? ` ${m[2]}` : ''}`;
   }
   const size = i => i.type === 'reading' ? pagesOf(i) : i.done ? 'Watched' : i.share > 0 ? `${hours(minutesLeft(i))} left` : i.minutes ? hours(i.minutes) : '';
-  const time = x => (x.time || '').replace(/-.*/, ''), room = x => (x.room || '').split(' ').pop();
+  const time = x => (x.time || '').replace(/-.*/, ''), ends = x => (x.time || '').replace(/^[^-]*|( [AP]M)?$/g, ''), room = x => (x.room || '').split(' ').pop();
   const lower = s => s.replace(/(^|; )([A-Z])(?=[a-z])/g, (m, a, b) => a + b.toLowerCase()), plainly = s => s.toLowerCase().replace(/\bthe /g, '');
   const said = d => d === today ? 'Today' : d === dates.plus(today, 1) ? 'Tomorrow' : dates.say(d, { weekday: 'long' });
   const quizzes = xs => { const n = xs.flatMap(x => x.quiz ? [`${/\d+/.exec(x.quiz)[0]}`] : []); return n.length ? `Quiz ${n.sort((a, b) => a - b).join(', ')}` : ''; };
+
+  /** What's on a day: a bar in two colors with a black line between them, the course by its number, then what it is. On a phone the number has no room, and its color stays. */
+  const bar = (kind, c, ...says) => el(`span.entry.${kind}`, { 'data-course': dates.colors(data.courses)[c.code] }, el('b.co', short(c)), ' ', el('span.words1', ...says));
+  /** "Practical 1", which is "Prac 1" where a day is narrow. */
+  const test = t => t.replace(/ (?=\d)/, '\u00a0').split('tical').flatMap((x, n) => n ? [el('i', 'tical'), x] : [x]);
+  const sort = i => i.done ? 'done' : i.type === 'vid' ? 'vid' : 'read';
 
   /** Yellow for what to read next, orange for the vid to go on with, green for what's completed: the same as in the chapter. */
   let next = null, film = null;
@@ -53,14 +64,25 @@ const calendar = (() => {
   // ------------------------------------------------------------ going around
 
   function pick(d, focus) { day = d; again(); if (focus) fit.querySelector(`[data-k="d${d}"]`)?.focus({ preventScroll: true }); }
-  function turn(n) { day = open ? dates.plus(day, n) : view === 'week' ? dates.plus(day, 7 * n) : dates.nextMonth(day, n); again(); top(); }
-  function now1() { day = today; again(); top(); }
-  function show(v) { view = v; open = false; localStorage.setItem('calendar', v); again(); top(); }
-  /** The week's list starts at today, or at the day you came from. */
-  function top() {
-    const list = fit.querySelector('.days'), its = list && list.querySelector(`[data-day="${day}"]`);
-    if (its && list.scrollHeight > list.clientHeight) list.scrollTop = its.offsetTop - list.offsetTop;
+  function turn(n) { day = view === 'week' ? dates.plus(day, 7 * n) : dates.nextMonth(day, n); again(); }
+  function now1() { day = today; again(); }
+  function show(v) { view = v; localStorage.setItem('calendar', v); again(); }
+  /** To a day from under the calendar, with its name in sight. */
+  function go(d) { pick(d); fit.querySelector('.dayrow')?.scrollIntoView({ block: 'nearest' }); }
+  /** The arrow keys, from day to day. */
+  const steps = d => ({ onkeydown: e => { const n = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 }[e.key]; if (n) { e.preventDefault(); pick(dates.plus(d, n), true); } } });
+
+  function keep(codes) { only = codes.filter((c, n) => codes.indexOf(c) === n && data.courses.some(x => x.code === c)); localStorage.setItem('calendar.courses', JSON.stringify(only)); }
+  /** Which courses show: all, or the ones you pick, as many as you want. With the last one off, it's all of them again. */
+  function filter() {
+    if (data.courses.length < 2) return null;
+    const on = c => only.includes(c.code), none = !data.courses.some(on), turns = f => () => { f(); again(); };
+    return el('div.filter', { role: 'group', 'aria-label': 'Courses that show' }, el('button.btn', { 'data-k': 'byall', 'aria-pressed': none, title: `Every course${hintOf(hot, 'calcourse')}`, onclick: turns(() => keep([])) }, 'All'),
+      ...data.courses.map(c => el('button.btn', { 'data-k': `by${c.code}`, 'data-course': dates.colors(data.courses)[c.code], 'aria-pressed': on(c), onclick: turns(() => keep(on(c) ? only.filter(x => x !== c.code) : [...only, c.code])) }, el('i'), c.name)));
   }
+  /** Its key: the first course by itself, then the next, then all of them again. */
+  function nextCourse() { const at = data.courses.findIndex(c => only.includes(c.code)), c = data.courses[at + 1]; keep(c ? [c.code] : []); again(); }
+
   /** Drag a section or a vid onto a day, from the chapter too. */
   const drags = (e, key) => Object.assign(e, { draggable: true, ondragstart: ev => { ev.dataTransfer.setData('text/plain', key); ev.dataTransfer.effectAllowed = 'move'; ev.stopPropagation(); } });
   const takes = (e, d) => Object.assign(e, { ondragover: ev => { ev.preventDefault(); e.classList.add('drop'); }, ondragleave: () => e.classList.remove('drop'),
@@ -76,76 +98,67 @@ const calendar = (() => {
   /** A section or a vid you put on a day. The arrow keys move it to the day before or after. */
   function own(o) {
     const { c, u, i, key } = o, k = kind(i), by = { ArrowLeft: -1, ArrowRight: 1 };
-    return drags(el(`div.own.${i.type === 'vid' ? 'vid' : 'read'}${k ? `.${k}` : ''}`, { tabindex: 0, 'data-k': `w${key}`, role: 'group', 'aria-label': `${name(o)}: ${i.title}. Left and right arrow move it a day.`,
+    return drags(el(`div.own${k ? `.${k}` : ''}`, { tabindex: 0, 'data-k': `w${key}`, role: 'group', 'aria-label': `${c.name}, ${name(o)}: ${i.title}. Left and right arrow move it a day.`,
       onkeydown: async e => { const n = by[e.key]; if (!n || !i.planned) return; e.preventDefault(); day = dates.plus(i.planned, n); await put(key, day); fit.querySelector(`[data-k="w${CSS.escape(key)}"]`)?.focus(); } },
     el('label.tick', el('input', { type: 'checkbox', checked: !!i.done, 'data-k': `ct${key}`, 'aria-label': `Completed: ${name(o)}`, onchange: e => pane.mark(key, e.target.checked) })),
-    el('button.what', { 'data-k': `co${key}`, title: `${u.label}: ${i.title}`, onclick: () => main.open(c, i) }, el('strong', i.type === 'vid' ? i.title.replace(/^([^:]+): .*/, '$1') : name(o)), el('span.small.num', size(i)), i.type === 'vid' && !/: /.test(i.title) ? null : el('span.t', i.title.replace(/^[^:]{1,20}: /, i.type === 'vid' ? '' : '$&'))),
+    el('button.what', { 'data-k': `co${key}`, title: `${u.label}: ${i.title}`, onclick: () => main.open(c, i) }, bar(sort(i), c, name(o)), i.type === 'vid' && !/: /.test(i.title) ? null : el('span.t', i.title.replace(/^[^:]{1,20}: /, i.type === 'vid' ? '' : '$&')), el('span.small.num', size(i))),
     el('button.btn.icon', { 'data-k': `cm${key}`, 'aria-label': `Move ${name(o)} to another day`, title: 'Move it to another day', onclick: () => move(key) }, icon(ON))), key);
   }
-  const add = d => el('button.plus', { 'data-k': `a${d}`, 'aria-label': `Put something on ${dates.long(d)}`, title: 'Put a section or a vid here', onclick: () => choose(d) }, icon(PLUS));
 
-  /** A class in the week: a click opens what it covers. */
-  const lesson = (x, d) => el(`button.lesson${x.test ? '.test' : ''}`, { 'data-k': `l${d}${x.c.code}${x.side}`, onclick: () => { day = d; open = true; again(); } },
-    el('span.small.num', [time(x), room(x)].filter(Boolean).join(', ')), el('strong', `${short(x.c)} ${x.test || side[x.side]}`), x.test ? null : el('span.t', x.units.length ? `${brief(x)}, ${lower(x.title)}` : x.title), x.quiz ? el('b', x.quiz.split(',')[0]) : null);
-
-  /** What a class covers: its chapter in the txtbk or the lab manual, each section at its page, and the professor's slides. */
+  /** A class under the calendar, a card of its own: a band across its top like its bar in the month, what it covers, its buttons, each section at its page, and the professor's slides. */
   function covers(x, d) {
-    const { c } = x, units = x.units.map(p => find(c, p)).filter(Boolean), g = x.test && c.groups.find(y => y.id === x.id);
-    const head = [el('p.soft.small.num', [`${c.name} ${side[x.side]}`, x.time, room(x)].filter(Boolean).join(', ')),
-      el('div.over3', el('h3', units.length ? units.map(u => u.title).join('; ') : x.title), x.quiz ? el('span.tag2', x.quiz) : null)], own1 = x.test ? null : notes.button(c, x.side, d);
-    if (x.test) return el('section', ...head, g ? el('div.list', ...g.units.filter(u => !u.notTested).map(u => el('button.row.line', { 'data-k': `t${c.code}${u.path}`, onclick: () => leave(c, x.side, u) }, el('strong.num', u.label), el('span.t', u.title), el('span.soft.num', counts(u).join(' of '))))) : null, study.exam(c, g));
-    return el('section', ...head, own1, units.length && !plainly(x.title).split('; ').every(p => units.some(u => plainly(u.title).includes(p))) ? el('p.soft', x.title) : null, ...units.map(u => {
-      const main1 = sectionsOf(u), slides = u.links.map((l, n) => ({ l, n })).filter(({ l }) => l.kind === 'lecture' && !l.gone), k = `${c.code}${x.side}`;
-      return el('div', main1.length ? el('div.list', el('div.row', el('strong.what', `${x.side === 'lab' ? 'Lab manual' : 'Txtbk'}, ${u.label}`), main1[0].file ? el('button.btn.main', { 'data-k': `b${k}${u.path}`, onclick: () => main.open(c, main1[0], { page: main1[0].first }) }, icon(GO), 'Open') : null),
-        ...main1.map(i => el(i.file ? 'button.row.line' : 'div.row.line', { 'data-k': `s${k}${i.id}`, title: `Open the book at ${pagesOf(i)}`, onclick: i.file && (() => main.open(c, i, { page: i.first })) }, el('strong.num', i.section.replace(/^Activity /, '')), el('span.t', i.title), el('span.soft.num', i.printed)))) : null,
-      ...(slides.length ? slides.map(({ l, n }) => el('button.btn.slides', { 'data-k': `p${k}${u.path}${n}`, onclick: () => pane.link(c.code, u.path, n) }, icon(SCREEN), l.label)) : [el('p.none2', icon(SCREEN), `${c.dates.by || 'The professor'}'s slides: not added yet`)]));
-    }));
+    const { c } = x, units = x.units.map(p => find(c, p)).filter(Boolean), k = `${c.code}${x.side}`, book = u => `${x.side === 'lab' ? 'Lab manual' : 'Txtbk'}, ${u.label}`;
+    const card = (kind, says, ...its) => el('section.class2', el(`div.entry.band.${kind}`, { 'data-course': dates.colors(data.courses)[c.code] }, el('b.co', c.name), ' ', el('span.words1', el('b', says), ' ', el('span.num', [x.time, room(x)].filter(Boolean).join(', ')))), x.quiz ? el('p.quiz2', x.quiz) : null, ...its);
+    if (x.test) {
+      const g = c.groups.find(y => y.id === x.id), cards = study.exam(c, g);
+      return card('test', x.test, x.title !== x.test || cards ? el('div.in2', x.title !== x.test ? el('h3', x.title) : null, cards) : null, ...(g ? g.units.filter(u => !u.notTested) : []).map(u => el('button.row.line', { 'data-k': `t${c.code}${u.path}`, onclick: () => leave(c, x.side, u) }, el('strong.num', u.label), el('span.t', u.title), el('span.soft.num', counts(u).join(' of ')))));
+    }
+    const firsts = units.map(u => [u, sectionsOf(u)]).filter(([, its]) => its.length), none = [];
+    const slides = units.flatMap(u => { const its = u.links.map((l, n) => ({ l, n })).filter(({ l }) => l.kind === 'lecture' && !l.gone); if (!its.length) none.push(u.label); return its.map(({ l, n }) => el('button.row.line', { 'data-k': `p${k}${u.path}${n}`, onclick: () => pane.link(c.code, u.path, n) }, icon(SCREEN), el('span.t', l.label))); });
+    return card(x.side, side[x.side], el('div.in2', x.extra ? null : el('h3', units.length ? units.map(u => u.title).join('; ') : x.title), units.length && !plainly(x.title).split('; ').every(p => units.some(u => plainly(u.title).includes(p))) ? el('p.soft', x.title) : null,
+      el('div.acts', notes.button(c, x.side, d), ...firsts.map(([u, [i]]) => i.file ? el('button.btn.main', { 'data-k': `b${k}${u.path}`, title: 'Open the book there', onclick: () => main.open(c, i, { page: i.first }) }, icon(GO), book(u)) : el('span.soft', book(u))))),
+    ...firsts.flatMap(([u, its]) => [firsts.length > 1 ? el('p.unit2', `${u.label}: ${u.title}`) : null, ...its.map(i => el(i.file ? 'button.row.line' : 'div.row.line', { 'data-k': `s${k}${i.id}`, title: `Open the book at ${pagesOf(i)}`, onclick: i.file && (() => main.open(c, i, { page: i.first })) }, el('strong.num', i.section.replace(/^Activity /, '')), el('span.t', i.title), el('span.soft.num', i.printed)))]),
+    ...slides, none.length ? el('p.row.line.soft', icon(SCREEN), el('span.t', `${c.dates.by || 'The professor'}'s slides${slides.length ? ` for ${none.join(', ')}` : ''}: not added yet`)) : null);
   }
   /** To a chapter, from an exam's list of them. */
   function leave(c, s, u) { if (!roomy.matches) enlarge(false); main.show(c.code, s, u.path); }
 
-  /** All of one day: what you put on it, its classes, and `last`, what's still left. Where it's wide enough, in two halves: what's yours at the left, and the classes at the right. */
-  function whole(d, all, head = true, last = null) {
-    const { classes, off } = dates.on(data.courses, d), its = all.filter(o => o.i.planned === d);
-    const extra = data.courses.flatMap(c => ['lec', 'lab'].filter(s => notes.has(c, s, d) && !classes.some(x => x.c === c && x.side === s && !x.test)).map(s => ({ c, side: s }))); // notes of a class that isn't in the schedule
-    const after = classes.length ? null : data.courses.flatMap(c => (c.dates || { days: [] }).days.filter(x => !x.off && x.day > d).map(x => x.day)).sort()[0];
-    const its1 = [...classes.map(x => covers(x, d)), ...extra.map(o => notes.button(o.c, o.side, d, `${short(o.c)} ${side[o.side]}`))];
-    return el('div.whole', head ? el('div.over3', el('h2', dates.long(d)), el('span.soft.small', d === today ? 'Today' : dates.days(dates.between(today, d)).replace(/^in -(\d+) days$/, (m, n) => n === '1' ? 'yesterday' : `${n} days ago`))) : null,
-      el('div.yours', off ? el('p', off) : null, el('div.mine', ...its.map(own), add(d)), after && !off ? el('button.btn.nextclass', { 'data-k': 'nextclass', onclick: () => { day = after; again(); } }, `Next class: ${dates.short(after)}`, icon(NEXT)) : null), its1.length ? el('div.classes1', ...its1) : null, last);
+  /** Under the calendar, the day you picked. Where it's wide enough, in two halves: what's yours and the classes at the left, and what's still left at the right. */
+  function whole(d, all) {
+    const { classes, off } = dates.on(seen(), d), its = all.filter(o => o.i.planned === d);
+    const extra = seen().flatMap(c => ['lec', 'lab'].filter(s => notes.has(c, s, d) && !classes.some(x => x.c === c && x.side === s && !x.test)).map(s => ({ c, side: s, units: [], title: '', extra: true }))); // notes of a class that isn't in the schedule
+    const after = classes.length || off ? null : seen().flatMap(c => (c.dates || { days: [] }).days.filter(x => !x.off && x.day > d).map(x => x.day)).sort()[0];
+    return el('div.whole.under2', el('div.dayrow', el('h2', dates.long(d)), el('button.btn.icon', { 'data-k': `a${d}`, 'aria-label': `Put something on ${dates.long(d)}`, title: 'Put a section or a vid here', onclick: () => choose(d) }, icon(PLUS)),
+      el('span.soft', d === today ? 'Today' : dates.days(dates.between(today, d)).replace(/^in -(\d+) days$/, (m, n) => n === '1' ? 'yesterday' : `${n} days ago`))),
+    el('div.day1', off ? el('p', off) : null, ...its.map(own), ...[...classes, ...extra].map(x => covers(x, d)), after ? el('button.btn.nextclass', { 'data-k': 'nextclass', onclick: () => pick(after) }, `Next class: ${dates.short(after)}`, icon(NEXT)) : null), stillLeft());
   }
 
   // ------------------------------------------------------------ the month, the week, and what's still left
 
-  /** The kinds of things there are on a day, in the order they stand in, each with its shape, and what the key under the month calls it. What can be told by its color can be told by its shape too. */
-  const KINDS = { off: ['', ''], test: ['', 'Exam or practical'], quiz1: [DIAMOND, 'Quiz'], read: [RING, 'To read'], vid: [PLAY, 'Vid'], class: [RING, 'Class'], noted: [RING, 'Class with notes'], done: [TICK, 'Completed'] };
-  const sort = i => i.done ? 'done' : i.type === 'vid' ? 'vid' : 'read';
-  /** One thing on a day, on a line of its own over the day's whole width. */
-  const entry = (kind, ...says) => { const [shape] = KINDS[kind]; return el(`span.entry.${kind}`, shape && icon(shape), el('span.words1', ...says)); };
+  /** The kinds of things there are on a day, in the order they stand in. */
+  const KINDS = { off: 0, test: 1, quiz1: 2, read: 3, vid: 4, lec: 5, lab: 5, done: 6 }; // classes by when they begin
 
   function monthOf(all) {
-    const step = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 }, weeks = dates.month(day), label = d => dates.say(d, { weekday: 'short' }), used = new Set();
+    const weeks = dates.month(day), label = d => dates.say(d, { weekday: 'short' });
     const cell = d => {
-      const { classes, off } = dates.on(data.courses, d), its = all.filter(o => o.i.planned === d), noted = x => notes.has(x.c, x.side, d);
+      const { classes, off } = dates.on(seen(), d), its = all.filter(o => o.i.planned === d), noted = x => notes.has(x.c, x.side, d);
       const byCourse = [...new Set(classes.map(x => x.c))].map(c => [c, quizzes(classes.filter(x => x.c === c))]).filter(([, q]) => q);
       const full = [dates.long(d), off, ...classes.map(x => `${x.c.name} ${x.test || `${side[x.side]} ${brief(x)}`}`), ...byCourse.map(([c, q]) => `${short(c)} ${q}`), classes.some(noted) && 'with notes', ...its.map(o => o.i.done ? `${name(o)}, completed` : name(o))].filter(Boolean).join(', ');
-      const on = [off && ['off', off], ...classes.map(x => x.test ? ['test', el('b', short(x.c)), ' ', ...x.test.replace(/ (?=\d)/, '\u00a0').split('tical').flatMap((t, n) => n ? [el('i', 'tical'), t] : [t])] : [noted(x) ? 'noted' : 'class', el('span.when', `${time(x)} `), el('b', short(x.c), ' '), el('i', `${side[x.side]} `), brief(x)]),
-        ...byCourse.map(([c, q]) => ['quiz1', el('b', short(c), ' '), q.replace(/ (?=\d)/g, '\u00a0')]), ...its.map(o => [sort(o.i), name(o)])].filter(Boolean), order = Object.keys(KINDS);
-      on.sort((x, y) => order.indexOf(x[0]) - order.indexOf(y[0]));
-      for (const [k] of on) used.add(k);
-      return takes(el(`button.day${d.slice(0, 7) !== day.slice(0, 7) ? '.out' : ''}${d === today ? '.today' : ''}`, { 'data-k': `d${d}`, 'data-day': d, 'aria-pressed': d === day, 'aria-label': full, onclick: () => pick(d),
-        onkeydown: e => { const n = step[e.key]; if (n) { e.preventDefault(); pick(dates.plus(d, n), true); } } },
-      el('span.no.num', `${+d.slice(8)}`), el('span.entries', ...on.map(x => entry(...x)), el('span.entry.more', ''))), d);
+      const on = [off && ['off', el('span.entry.off', el('span.words1', off))], ...classes.map(x => x.test ? ['test', bar('test', x.c, ...test(x.test))] : [x.side, bar(x.side, x.c, brief(x))]),
+        ...byCourse.map(([c, q]) => ['quiz1', bar('quiz1', c, q.replace(/ (?=\d)/, '\u00a0'))]), ...its.map(o => [sort(o.i), bar(sort(o.i), o.c, name(o))])].filter(Boolean);
+      on.sort((x, y) => KINDS[x[0]] - KINDS[y[0]]);
+      return takes(el(`button.day${d.slice(0, 7) !== day.slice(0, 7) ? '.out' : ''}${d === today ? '.today' : ''}`, { 'data-k': `d${d}`, 'data-day': d, 'aria-pressed': d === day, 'aria-label': full, onclick: () => pick(d), ...steps(d) },
+      el('span.no.num', `${+d.slice(8)}`), el('span.entries', ...on.map(([, e]) => e), el('span.entry.more', ''))), d);
     };
     const grid = el('div.grid', { role: 'group', 'aria-label': dates.say(day, { month: 'long', year: 'numeric' }) }, ...weeks[0].map(d => el('span.name', el('span', label(d)), el('abbr', { 'aria-hidden': 'true' }, label(d)[0]))), ...weeks.flat().map(cell));
     new ResizeObserver(() => crowd(grid)).observe(grid.firstElementChild); // the days' names: they're as wide as the month, and unlike it aren't made higher or lower by crowd()
-    return el(`div.wholemonth${weeks.length > 5 ? '.six' : ''}`, grid, el('div.legend', { 'aria-hidden': 'true' }, ...Object.entries(KINDS).filter(([k, [, says]]) => says && used.has(k)).map(([k, [, says]]) => entry(k, says))));
+    return el(`div.wholemonth${weeks.length > 5 ? '.six' : ''}`, grid);
   }
-  addEventListener('resize', () => { const grid = document.querySelector('.wholemonth .grid'); if (grid) crowd(grid); }); // on the whole window it's as high as there's room for
   /** Each week is as high as its fullest day needs, up to a limit (style.css), so the day you pick isn't pushed out of sight by empty ones. A day shows as many of its lines as it has room for, whole ones, and says how many more there are. All of them are under the month when you pick the day. */
   function crowd(grid) {
     const boxes = [...grid.querySelectorAll('.entries')].map(box => ({ box, its: [...box.children].slice(0, -1), more: box.lastChild }));
     for (const { its, more } of boxes) { more.textContent = '0 more'; for (const e of [...its, more]) e.hidden = false; }
-    const sizes = boxes.map(({ box, its, more }) => ({ over: box.offsetTop + 4, ends: its.map(e => e.offsetTop + e.offsetHeight - box.offsetTop), line: more.offsetHeight + 2 })), needs = [];
+    const sizes = boxes.map(({ box, its, more }) => ({ over: box.offsetTop + 7 /* the day's own edge and what's under its last bar */, ends: its.map(e => e.offsetTop + e.offsetHeight - box.offsetTop), line: more.offsetHeight + 2 })), needs = [];
     sizes.forEach((x, n) => { const w = Math.floor(n / 7); needs[w] = Math.max(needs[w] || 0, x.over + (x.ends.at(-1) || 0)); });
     grid.style.setProperty('--weeks', needs.map(n => `clamp(50px, ${Math.ceil(n)}px, var(--week))`).join(' '));
     boxes.forEach(({ box }, n) => { sizes[n].room = box.clientHeight; });
@@ -157,50 +170,53 @@ const calendar = (() => {
     });
   }
 
+  /** A class in the week. In a column it's a small card with a band like its bar, and in a row (a phone, style.css) only bars: what's in .row2 shows only there, and what's in .col2 only in a column. */
+  const lesson = (x, d) => el('button.lesson', { 'data-k': `l${d}${x.c.code}${x.side}`, title: x.title, onclick: () => pick(d) },
+    ...(x.quiz ? [bar('quiz1', x.c, x.quiz.split(',')[0], ' ', el('span.num', time(x)))].map(e => { e.classList.add('row2'); return e; }) : []),
+    bar(x.side, x.c, el('span', side[x.side], el('span.row2', `, ${brief(x)}`)), ' ', el('span.num.row2', [time(x), room(x)].filter(Boolean).join(', '))),
+    el('span.in2.col2', el('strong', brief(x)), el('span.t', x.title), el('span.soft.small.num', el('span', time(x), el('i', ends(x))), ' ', el('span', room(x)))), x.quiz ? el('span.quiz2.col2', x.quiz.split(',')[0]) : null);
   const weekOf = all => el('div.days', ...dates.week(day).map(d => {
-    const { classes, off } = dates.on(data.courses, d), its = all.filter(o => o.i.planned === d);
-    return takes(el(`section.oneday${d === today ? '.today' : ''}`, { 'data-day': d }, el('button.dayname', { 'data-k': `d${d}`, title: 'Open the day', onclick: () => { day = d; open = true; again(); } }, el('span', said(d)), el('span.num', el('i', `${dates.say(d, { month: 'short' })} `), el('b', `${+d.slice(8)}`))),
-      off ? el('p.soft', off) : null, ...classes.map(x => x.test ? lesson(x, d) : el('div.lesson1', lesson(x, d), notes.small(x.c, x.side, d))), classes.length ? el('hr') : null, ...its.map(own), add(d)), d);
+    const { classes, off } = dates.on(seen(), d), its = all.filter(o => o.i.planned === d);
+    return takes(el(`section.oneday${d === today ? '.today' : ''}${d === day ? '.picked' : ''}`, { 'data-day': d, onclick: e => { if (!e.target.closest('button')) pick(d); } },
+      el('button.dayname', { 'data-k': `d${d}`, 'aria-pressed': d === day, 'aria-label': dates.long(d), onclick: () => pick(d), ...steps(d) }, el('span.soft', dates.say(d, { weekday: 'short' })), ' ', el('b.no.num', `${+d.slice(8)}`)),
+      el('div.its2', off ? el('span.entry.off', el('span.words1', off)) : null, ...classes.map(x => x.test ? bar('test', x.c, ...test(x.test)) : lesson(x, d)), ...its.map(o => drags(bar(sort(o.i), o.c, name(o)), o.key)))), d);
   }));
 
+  /** Every exam and practical ahead, each course by itself: its date, how many days that is, and what's still left before it. Then the breaks. */
   function stillLeft() {
-    const all = dates.tests(data.courses).filter(t => t.day >= today), breaks = [...new Set(data.courses.flatMap(c => (c.dates || { days: [] }).days.filter(d => d.off && d.to >= today).map(d => `${d.day}|${d.to}|${d.off}`)))];
-    if (!all.length) return null;
-    const card = t => {
-      const g = t.c.groups.find(x => x.id === t.id), its = g && dates.left(g.units), a = its && dates.aDay(its, today, t.day);
-      const what = its && [its.sections && plural(its.sections, 'section'), its.film >= 1 && `${its.film < 60 ? hours(its.film) : `${(its.film / 60).toFixed(1).replace('.0', '')} h`} of vids`].filter(Boolean).join(', ');
-      return el('button.test2', { 'data-k': `e${t.c.code}${t.id}`, onclick: () => { view === 'month' ? pick(t.day) : (day = t.day, open = true, again()); } }, el('strong', `${t.c.name} ${t.test}`), el('span.soft.small.num.on2', dates.short(t.day)), el('span.big2.num', dates.days(dates.between(today, t.day))),
-        el('span.small.num.what2', its ? what || 'Nothing left' : '', a ? el('span.soft', a) : null));
+    const all = dates.tests(seen()).filter(t => t.day >= today), when = d => dates.say(d, { month: 'short', day: 'numeric' }), far = d => Math.max(0, dates.between(today, d));
+    const breaks = [...new Set(seen().flatMap(c => (c.dates || { days: [] }).days.filter(d => d.off && d.to >= today).map(d => `${d.day}|${d.to}|${d.off}`)))].sort().map(b => b.split('|'));
+    if (!all.length && !breaks.length) return null;
+    const row = (says, k, d, date, what) => el('button.left3', { 'data-k': k, onclick: () => go(d) }, says, ' ', el('span.soft.num', date), ' ', el('b.num', { title: dates.days(far(d)) }, `${far(d)}`), what ? el('span.soft.small.num', what) : null);
+    const exam = t => {
+      const g = t.c.groups.find(x => x.id === t.id), its = g && dates.left(g.units);
+      const what = its && [its.sections && plural(its.sections, 'section'), its.film >= 1 && `${its.film < 60 ? hours(its.film) : `${(its.film / 60).toFixed(1).replace('.0', '')} h`} of vids`, dates.aDay(its, today, t.day)].filter(Boolean).join(', ');
+      return row(el('strong', t.test), `e${t.c.code}${t.id}`, t.day, when(t.day), what || (g && g.units.some(u => !u.notTested && u.items.length) ? 'Nothing left' : ''));
     };
-    const line = (text, d, to) => ({ d, e: el('div.later', el('span', text), el('span.soft.num', dates.say(d, { month: 'short', day: 'numeric' }) + (to ? `–${+to.slice(8)}` : ''))) });
-    const later = [...all.slice(3, 6).map(t => line(`${t.c.name} ${t.test}`, t.day)), ...breaks.map(b => b.split('|')).map(([d, to, off]) => line(off, d, to))].sort((a, b) => a.d < b.d ? -1 : 1);
-    return el('section.left', el('h2', 'Still left'), ...all.slice(0, 3).map(card), ...later.map(x => x.e));
+    return el('section.left2', el('div.left3.over5', el('h2', 'Still left'), ' ', el('span.small.soft', 'Date'), ' ', el('span.small.soft', 'Days')),
+      ...seen().map(c => [c, all.filter(t => t.c === c)]).filter(([, its]) => its.length).map(([c, its]) => el('div.group2', el('h3', { 'data-course': dates.colors(data.courses)[c.code] }, el('i'), c.name), ...its.map(exam))),
+      breaks.length ? el('div.group2.breaks', ...breaks.map(([d, to, off]) => row(el('span', off), `f${d}${off}`, d, when(d) + (to !== d ? `–${to.slice(0, 7) === d.slice(0, 7) ? +to.slice(8) : when(to)}` : '')))) : null);
   }
 
   /** The calendar as it is now, for the panel. */
   function draw() {
     fresh();
-    const was = [...fit.querySelectorAll('.cal [data-scroll]')].map(e => [e.dataset.scroll, e.scrollTop]);
+    const was = [...fit.querySelectorAll('.cal[data-scroll], .cal [data-scroll]')].map(e => [e.dataset.scroll, e.scrollTop]);
     next = now && rules.current(sectionsOf(now));
     film = (unfinished() || {}).i || now && rules.current(now.items.filter(i => i.type === 'vid'));
-    const all = every(), planned = all.filter(o => o.i.planned), week = dates.week(day), shown = open ? [day] : view === 'month' ? dates.month(day).flat() : week;
-    const tentative = data.courses.some(c => c.dates && c.dates.tentative && c.dates.days.some(d => d.day >= today && shown.includes(d.day))); // only what's still to come can change
-    const month = d => dates.say(d, { month: 'long' }), title = open ? (roomy.matches ? dates.long(day) : dates.short(day)) : view === 'month' ? dates.say(day, { month: 'long', year: 'numeric' }) : week.includes(today) && !(big && roomy.matches) ? 'This week' : `${month(week[0])} ${+week[0].slice(8)} to ${month(week[6]) === month(week[0]) ? '' : `${month(week[6])} `}${+week[6].slice(8)}`;
-    const step = (d, n, says) => el('button.btn.icon', { 'data-k': `turn${n}`, 'aria-label': says, title: `${says} (${n < 0 ? 'Page Up' : 'Page Down'})`, onclick: () => turn(n) }, icon(d)), unit = open ? 'day' : view;
-    const seg = el('div.either', { role: 'group', 'aria-label': 'The calendar shows' }, ...Object.entries(two).map(([v, text]) => el('button.btn', { 'aria-pressed': view === v && !open, 'data-k': `v${v}`, title: 'V switches between them', onclick: () => show(v) }, text)), el('button.btn.phone', { 'data-k': 'today2', onclick: now1 }, 'Today'));
-    const head = parts.head('calendar', open ? `In class${tentative ? ', tentative' : ''}` : tentative ? 'Dates are tentative' : 'Every course', title,
-      step(BACK, -1, `The ${unit} before`), el('button.btn', { 'data-k': 'today', title: 'Today (Home)', onclick: now1 }, 'Today'), step(NEXT, 1, `The next ${unit}`), seg);
-    if (open) head.prepend(el('button.btn.icon', { 'data-k': 'toweek', 'aria-label': 'Back to the week', title: 'Back (Esc)', onclick: back }, icon(BACK)));
-    const cal = el(`div.cal.${open ? 'one' : view}`, head, open ? el('div.calbody', { 'data-scroll': 'one' }, whole(day, planned, false))
-      : view === 'month' ? el('div.calbody', { 'data-scroll': 'month' }, monthOf(planned), el('div.under', { 'data-scroll': `m${day}` }, whole(day, planned, true, stillLeft()))) : el('div.calbody', weekOf(planned), stillLeft()));
-    if (!open && view === 'week') cal.querySelector('.days').dataset.scroll = `w${week[0]}`;
-    queueMicrotask(() => { for (const [k, y] of was) { const e = cal.querySelector(`[data-scroll="${k}"]`); if (e) e.scrollTop = y; } menus.fill(); });
+    const planned = every().filter(o => o.i.planned && seen().includes(o.c)), week = dates.week(day), shown = view === 'month' ? dates.month(day).flat() : week;
+    const tentative = seen().some(c => c.dates && c.dates.tentative && c.dates.days.some(d => d.day >= today && shown.includes(d.day))); // only what's still to come can change
+    const month = d => dates.say(d, { month: 'long' }), title = view === 'month' ? dates.say(day, { month: 'long', year: 'numeric' }) : week.includes(today) && !(big && roomy.matches) ? 'This week' : `${month(week[0])} ${+week[0].slice(8)} to ${month(week[6]) === month(week[0]) ? '' : `${month(week[6])} `}${+week[6].slice(8)}`;
+    const step = (d, n, says) => el('button.btn.icon', { 'data-k': `turn${n}`, 'aria-label': says, title: `${says} (${n < 0 ? 'Page Up' : 'Page Down'})`, onclick: () => turn(n) }, icon(d));
+    const seg = el('div.either', { role: 'group', 'aria-label': 'The calendar shows' }, ...Object.entries(two).map(([v, text]) => el('button.btn', { 'aria-pressed': view === v, 'data-k': `v${v}`, title: 'V switches between them', onclick: () => show(v) }, text)), el('button.btn.phone', { 'data-k': 'today2', onclick: now1 }, 'Today'));
+    const head = parts.head('calendar', tentative ? 'Dates are tentative' : seen().length === data.courses.length ? 'Every course' : seen().map(c => c.name).join(', '), title,
+      step(BACK, -1, `The ${view} before`), el('button.btn', { 'data-k': 'today', title: 'Today (Home)', onclick: now1 }, 'Today'), step(NEXT, 1, `The next ${view}`), seg);
+    const cal = el(`div.cal.${view}`, { 'data-scroll': `all${view}` }, head, filter(), el('div.calbody', { 'data-scroll': view }, view === 'month' ? monthOf(planned) : weekOf(planned), el('div.under', whole(day, planned))));
+    queueMicrotask(() => { for (const [k, y] of was) { const e = [cal, ...cal.querySelectorAll('[data-scroll]')].find(x => x.dataset.scroll === k); if (e) e.scrollTop = y; } menus.fill(); });
     return cal;
   }
   /** To a day, from the notes of a class on it. */
   function at(d) { day = d; tools.open('calendar'); }
-  /** Back: out of a class day to the week. False when there was none open. */
-  function back() { if (!open) return false; open = false; again(); top(); return true; }
 
   // ------------------------------------------------------------ putting something on a day
 
@@ -237,10 +253,10 @@ const calendar = (() => {
     });
   }
 
-  const where = () => ({ on: today, day, open }), resume = w => { if (w.on === today) ({ day, open } = w); }; // on another day, it starts at that one
+  const where = () => ({ on: today, day }), resume = w => { if (w.on === today) ({ day } = w); }; // on another day, it starts at that one
   const flip = () => show(view === 'month' ? 'week' : 'month');
   const main = { open: (...a) => window.open(...a), show: (...a) => window.show(...a) }; // main.js's own
-  return { id: 'calendar', k: 'cal', name: 'Calendar', key: 'cal', icon: ON, draw, back, where, resume, acts: { calview: flip },
+  return { id: 'calendar', k: 'cal', name: 'Calendar', key: 'cal', icon: ON, draw, where, resume, acts: { calview: flip, calcourse: nextCourse },
     menu: () => [['Month', () => show('month')], ['Week', () => show('week')], ['Today', now1]],
     until, drags, at, move, show };
 })();

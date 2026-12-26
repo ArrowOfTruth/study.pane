@@ -35,6 +35,15 @@ test('the calendar reads each class day from schedule.md', () => {
   assert.equal(days('## Exam 1\n'), null, 'a course without dates has none');
 });
 
+test('each course has a color of its own, and keeps it', () => {
+  const c = (code, color) => ({ code, color });
+  assert.deepEqual(dates.colors([c('a'), c('b'), c('c')]), { a: 1, b: 2, c: 3 });
+  assert.deepEqual(dates.colors([c('new'), c('a', 1), c('b', 2)]), { a: 1, b: 2, new: 3 }, 'a new one takes none that is given');
+  assert.deepEqual(dates.colors([c('b', 2)]), { b: 2 }, 'and a finished one changes nothing');
+  assert.deepEqual(dates.colors([c('a', 9), c('b', 1), c('c', 1)]), { b: 1, a: 2, c: 3 }, 'one that is wrong, or given twice, is left out');
+  assert.deepEqual(Object.values(dates.colors('abcdefg'.split('').map(x => c(x)))), [1, 2, 3, 4, 5, 6, 1], 'a seventh shares one');
+});
+
 test('days, weeks, and months', () => {
   assert.deepEqual(dates.week('2027-02-02'), ['2027-01-31', '2027-02-01', '2027-02-02', '2027-02-03', '2027-02-04', '2027-02-05', '2027-02-06']);
   assert.equal(dates.month('2027-02-15').length, 5);

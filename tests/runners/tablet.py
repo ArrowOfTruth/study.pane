@@ -16,7 +16,7 @@ folder it names. What it can't tell: how the pen feels, and whether a resting ha
 
 Needs the Android SDK in C:/Android with its emulator and a system image, and pymupdf and pillow. The virtual tablet is kept in C:/Android/pane.avd.
 """
-import argparse, base64, contextlib, datetime, hashlib, html, http.server, io, itertools, json, math, os, re, shutil, subprocess, sys, tempfile, threading, time, urllib.parse
+import argparse, base64, contextlib, datetime, functools, hashlib, html, http.server, io, itertools, json, math, os, random, re, shutil, struct, subprocess, sys, tempfile, threading, time, urllib.parse, zlib
 from pathlib import Path
 import pymupdf
 from PIL import Image, ImageChops
@@ -90,9 +90,9 @@ class Frozen(BaseException):
 def adb(*a, data=None, check=True):
     for left in range(6, -1, -1):
         try:
-            p = subprocess.run([str(SDK / f'platform-tools/adb{EXE}'), '-s', args.device, *map(str, a)], input=data, capture_output=True, timeout=90 * SLOW)
+            p = subprocess.run([str(SDK / f'platform-tools/adb{EXE}'), '-s', args.device, *map(str, a)], input=data, capture_output=True, timeout=90 + 15 * SLOW)
         except subprocess.TimeoutExpired:
-            raise Frozen(f'{args.device} has not answered for {90 * SLOW:.0f} seconds') from None
+            raise Frozen(f'{args.device} has not answered for {90 + 15 * SLOW:.0f} seconds') from None
         if not check or not p.returncode or not re.search(rb"device offline|device '[^']*' not found", p.stderr):
             break
         if not left:
@@ -103,7 +103,14 @@ def adb(*a, data=None, check=True):
     return p.stdout
 
 
+# A press, a tap, or typing waits until a window can take it, and until the one before has been dealt with. Android throws away what a window that's just opening gets, and whatever has waited for 10 seconds on a slow tablet.
+# A test that wants to be quicker than that says /system/bin/input.
+READY = '''input() { for i in $(seq 200); do dumpsys input | sed '/time of last ANR/q' | grep -qE 'FocusedWindows: <none>|(Inbound|Outbound|Wait)Queue: length' || break; sleep 0.05; done; /system/bin/input "$@"; }; '''
+
+
 def sh(c):
+    if re.search(r'(^|[;{ ])input (tap|swipe|text|key)', c):
+        c = READY + c
     return adb('shell', c, check=False).decode(errors='replace').replace('\r', '')
 
 
@@ -141,7 +148,28 @@ for part in PARTS:
         sys.exit(f'tests/tablet/{part}.py gives a name that is taken to something else: {_twice}')
     exec(compile(_text, f'tablet/{part}.py', 'exec'))
 
-TESTS = [writes, pressure, pencil, shading, presses, meanwhile, button, eraser, rub, flick, edge, lasso, around, starts, room, pages, answers, done, colors, mixes, goes, tries, plays, captions, drops, bars, hides, fits, long, outside, remembers, follows, vid, reads, book, sections, follows_book, guides, opens, beside, notes, studies, marked, onedrive, folder, troubles, syncs, replaces, untouched, updates, returns, theme, front, downloads,
+SPENT, INSIDE = {}, []  # the seconds a test spent on each of these, without what they used of each other: where a quicker test has to come from
+
+
+def timed(name, f):
+    @functools.wraps(f)
+    def g(*a, **k):
+        start = time.time()
+        INSIDE.append(0)
+        try:
+            return f(*a, **k)
+        finally:
+            whole_ = time.time() - start
+            SPENT[name] = SPENT.get(name, 0) + whole_ - INSIDE.pop()
+            if INSIDE:
+                INSIDE[-1] += whole_
+    return g
+
+
+for _f, _name in (('settle', 'coming to rest'), ('press', 'keys'), ('press_', 'keys'), ('tap_at', 'taps'), ('play', 'the pen'), ('look_now', 'reading the screen'), ('shot', 'pictures'), ('until', 'waiting for something'), ('fresh', 'starting over'), ('push', 'files'), ('look', 'looking at pages'), ('type_', 'typing')):
+    globals()[_f] = timed(_name, globals()[_f])
+
+TESTS = [writes, pressure, pencil, shading, presses, meanwhile, button, eraser, rub, flick, edge, lasso, around, starts, room, pages, answers, done, colors, mixes, goes, tries, plays, captions, drops, bars, hides, fits, long, outside, remembers, follows, vid, reads, book, sections, follows_book, guides, opens, beside, notes, studies, marked, onedrive, folder, troubles, syncs, replaces, untouched, updates, returns, theme, front, downloads, costs,
          phone_pen, phone_wksht, phone_vid, phone_reads, phone_book, wakes, pinches, semester, *map(phone, [captions, semester, answers, colors, beside, notes, studies, marked, onedrive, theme, front])]  # only what looks or works another way there: tools/coverage.py says what a test reaches that no other does
 
 
@@ -211,11 +239,13 @@ def share(todo, n, ready, tell, again=True):
             tablets.append(boot(first + 2 * i))
         apk = ready()
         for i in range(n):
-            args.device = f'emulator-{first + 2 * i}'
+            args.device, off = f'emulator-{first + 2 * i}', []
 
             def up():
                 if tablets[i].poll() is not None:
                     raise RuntimeError(f"a virtual tablet stopped by itself: {out / f'emulator.{first + 2 * i}.log'}")
+                if not off and quiet():
+                    off.append(1)
                 return sh('getprop sys.boot_completed').strip() == '1'
             until(up, 'the virtual tablet starting', 300)
             runs.append(subprocess.Popen([sys.executable, '-X', 'utf8', __file__, '--device', args.device, '--apk', str(apk), '--each', *(['--slow'] if args.slow else []), *(t.__name__ for t in todo)],
@@ -255,6 +285,34 @@ def share(todo, n, ready, tell, again=True):
     for t in left:
         print(f'FAIL {t.__name__}: it never ended', flush=True)
     return bad + len(left)
+
+
+# Google's own apps and services that a new virtual tablet is busy with for minutes, and no test uses. gms, its services, is the busiest by far
+BUSY = 'gms deskclock apps.messaging tts googlequicksearchbox gm calendar apps.photos youtube apps.youtube.music apps.maps apps.wellbeing apps.safetyhub projection.gearhead'
+
+
+def quiet():
+    """Switch those off, and notices that come down over a test. Whether Android has come far enough to do it: the sooner, the less they've begun."""
+    return 'gms new state' in sh('; '.join(f'pm disable-user --user 0 com.google.android.{p}' for p in BUSY.split()) + '; settings put global heads_up_notifications_enabled 0')
+
+
+def rested():
+    """Wait until a tablet that has just started is done with itself. Of 14 tests that failed once and then passed (2026.12.26), 8 were the first one on their tablet."""
+    quiet()
+    start, calm = time.time(), 0
+
+    def idle():
+        v = [int(x) for x in sh('head -1 /proc/stat').split()[1:9]]
+        return sum(v), v[3] + v[4]
+    was = idle()
+    while calm < 3 and time.time() - start < 150:
+        time.sleep(2)
+        now = idle()
+        calm = calm + 1 if now[1] - was[1] > 0.7 * (now[0] - was[0]) else 0
+        was = now
+    if time.time() - start > 25:
+        print('  busy until then:', '; '.join(' '.join(x.split()) for x in sh('top -b -n 1 -m 6 -q -o TIME+,NAME -s 1').strip().splitlines()), flush=True)
+    print(f"The virtual tablet {'came to rest' if calm == 3 else 'was still busy'} after {time.time() - start:.0f} s", flush=True)
 
 
 def mine(k):
@@ -357,11 +415,12 @@ def uncovered():
 def one(t, name):
     """Run one test, and say how it went. name: what it's written down as."""
     start, wrong, system = time.time(), None, ''
+    SPENT.clear()
     try:
         for again in range(3, -1, -1):
             uncovered()
-            if small() or shot().size != (W, H):
-                size()  # the test before couldn't put it back
+            if (W, H) != (1920, 1200) or shot().size != (W, H):
+                size()  # the test before made it another size, or couldn't put it back
             fresh()
             try:
                 t()
@@ -389,7 +448,8 @@ def one(t, name):
         slow = f' [the tablet took {time.time() - asked:.1f} s to answer, and usually 0.1]'  # how busy this computer was
         (out / f'{t.__name__}.log').write_text(log, encoding='utf-8')
         (out / f'{t.__name__}.android.log').write_text(system, encoding='utf-8')
-    print(f"{'PASS' if ok else 'FAIL'} {t.__name__} ({time.time() - start:.0f} s){': ' + str(wrong)[:600] if wrong else ''}{' THE APP CRASHED' if crash else ''}{slow}", flush=True)
+    spent = ', '.join(f'{n} {s:.0f}' for n, s in sorted(SPENT.items(), key=lambda x: -x[1]) if s >= 1)
+    print(f"{'PASS' if ok else 'FAIL'} {t.__name__} ({time.time() - start:.0f} s: {spent}){': ' + str(wrong)[:600] if wrong else ''}{' THE APP CRASHED' if crash else ''}{slow}", flush=True)
     if os.environ.get('PANE_LINE'):
         f = Path(os.environ['PANE_LINE']) / f'{name}.part'
         f.write_text(json.dumps({'ok': ok, 'took': round(time.time() - start)}))
@@ -408,6 +468,7 @@ def each(todo):
     adb('push', eyes(), '/data/local/tmp/eyes.jar')
     sh('settings put secure long_press_timeout 5000')  # a tap on a slow tablet can last over half a second, which is a long press otherwise: it selects a button's word and doesn't press it
     sh(f'settings put system screen_off_timeout 1800000; settings put global stay_on_while_plugged_in 7; wm dismiss-keyguard')
+    rested()
     busy = subprocess.Popen([str(SDK / f'platform-tools/adb{EXE}'), '-s', args.device, 'shell', 'for i in 1 2 3 4 5 6; do while :; do :; done & done; wait # makes.it.slow'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) if args.slow else None
     failed = {k: t for k, t in enumerate(todo) if mine(k) and not one(t, k)}
     if failed:

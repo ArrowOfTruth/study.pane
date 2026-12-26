@@ -55,25 +55,15 @@ def about(name):
 
 
 def tablets(names, took, most=TABLETS):
-    """Virtual tablets that all end at about the same time. The tests go in the order of what they're about, so each tablet has one or two things, and a name that says what's tested on it."""
-    t = lambda n: took.get(n, 90)
-    line = [n for k in ABOUT for n in sorted((n for n in names if about(n) == k), key=lambda n: (-t(n), n))]
-
-    def cut(each):
-        """That line, in pieces that take no longer than this."""
-        out, now = [], 0
-        for n in line:
-            if not out or now + t(n) > each:
-                out.append([])
-                now = 0
-            out[-1].append(n)
-            now += t(n)
-        return out
-    want, each = min(most, -(-sum(map(t, line)) // SHORT)), max(map(t, line), default=0)
-    while len(cut(each)) > want:
-        each += 5
+    """Virtual tablets that all end at about the same time: the longest test first, each to the tablet with the least to do. On a tablet they go in the order of what they're about, and its name says what's tested on it."""
+    t, kinds = lambda n: took.get(n, 90), list(ABOUT)
+    line = sorted(names, key=lambda n: (-t(n), n))
+    on = [[] for _ in range(min(most, len(line), -(-sum(map(t, line)) // SHORT)))]
+    for n in line:
+        min(on, key=lambda its: sum(map(t, its))).append(n)
+    on = sorted((sorted(its, key=lambda n: (kinds.index(about(n)), -t(n), n)) for its in on), key=lambda its: (kinds.index(about(its[0])), its))
     says = lambda its: ', '.join(dict.fromkeys(ABOUT[about(n)] for n in its))
-    return [{'n': i + 1, 'name': f"Android tablet {i + 1}: {says(x)} ({', '.join(x)})", 'names': ' '.join(x)} for i, x in enumerate(cut(each))]
+    return [{'n': i + 1, 'name': f"Android tablet {i + 1}: {says(x)} ({', '.join(x)})", 'names': ' '.join(x)} for i, x in enumerate(on)]
 
 
 def ask(now, left, took, final=True):

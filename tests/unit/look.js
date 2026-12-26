@@ -6,7 +6,7 @@ test('one list of colors: readable, and the only one', () => {
   const css = read('shared/page/style.css'), c = Object.fromEntries([...css.matchAll(/^\s*--([\w-]+): (#[0-9a-f]{6});/gm)].map(([, n, a]) => [n, a]));
   const light = h => { const [r, g, b] = [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255).map(x => x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
   const contrast = (a, b) => { const [x, y] = [light(a), light(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
-  const on = { 'ink-red': 'card mark', 'ink-blue': 'card mark', 'ink-green': 'card mark', text: 'mark bg side card accent-soft vid-soft done-soft', soft: 'bg side card accent-soft vid-soft done-soft', accent: 'bg side card accent-soft vid-soft done-soft', vid: 'bg card vid-soft accent-soft done-soft', done: 'bg side card done-soft accent-soft vid-soft', warn: 'warn-bg card' };
+  const on = { 'ink-red': 'card mark', 'ink-blue': 'card mark', 'ink-green': 'card mark', text: 'mark bg side card accent-soft vid-soft done-soft', soft: 'bg side card accent-soft vid-soft done-soft', accent: 'bg side card accent-soft vid-soft done-soft', vid: 'bg card vid-soft accent-soft done-soft', done: 'bg side card done-soft accent-soft vid-soft', warn: 'warn-bg card', card: 'read lab quiz guide accent vid done', ink: 'course-1 course-2 course-3 course-4 course-5 course-6' };
   for (const [ink, backs] of Object.entries(on)) for (const back of backs.split(' ')) {
     const k = contrast(c[ink], c[back]);
     assert.ok(k >= 4.5, `${ink} on ${back}: ${k.toFixed(1)} to 1`); // WCAG AA

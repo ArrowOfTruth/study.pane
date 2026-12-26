@@ -66,10 +66,10 @@ final class Update {
         if (have != null) newest = have.code; else to.delete(); // it was installed
         String at = Drive.server(c, LATEST);
         try {
-            get(at + "/version.json", part, 10_000);
+            get(c, at + "/version.json", part, 10_000);
             JSONObject o = new JSONObject(new String(Files.readAllBytes(part.toPath()), java.nio.charset.StandardCharsets.UTF_8));
             if (o.getLong("version") > newest) {
-                get(at + "/study.pane.apk", part, MOST);
+                get(c, at + "/study.pane.apk", part, MOST);
                 if (part.length() != o.getLong("size") || !sha(part).equals(o.getString("sha256"))) throw new IOException("The new version came through damaged. Try again in a moment.");
                 Files.createDirectories(to.toPath().getParent());
                 Files.move(part.toPath(), to.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
@@ -79,8 +79,9 @@ final class Update {
         finally { part.delete(); }
     }
 
-    private static void get(String from, File to, long most) throws IOException {
-        HttpURLConnection h = (HttpURLConnection) new URL(from).openConnection(); // it goes on where GitHub points, only ever encrypted
+    private static void get(Context c, String from, File to, long most) throws IOException {
+        android.net.Network on = Drive.free(c);
+        HttpURLConnection h = (HttpURLConnection) on.openConnection(new URL(from)); // it goes on where GitHub points, only ever encrypted
         try (java.io.OutputStream out = new java.io.FileOutputStream(to)) {
             h.setConnectTimeout(15_000);
             h.setReadTimeout(30_000);
@@ -89,7 +90,7 @@ final class Update {
             try (InputStream in = h.getInputStream()) {
                 byte[] b = new byte[1 << 16];
                 long all = 0;
-                for (int n; (n = in.read(b)) > 0; ) { if ((all += n) > most) throw new IOException("GitHub's answer is too big."); out.write(b, 0, n); }
+                for (int n; (n = in.read(b)) > 0; ) { if ((all += n) > most) throw new IOException("GitHub's answer is too big."); Drive.stay(c, on); out.write(b, 0, n); }
             }
         } catch (java.net.UnknownHostException | java.net.SocketException | java.net.SocketTimeoutException e) { throw new IOException("GitHub can't be reached now. Try again later."); }
         finally { h.disconnect(); }

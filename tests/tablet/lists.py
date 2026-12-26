@@ -76,7 +76,7 @@ def front():
     until(out, 'the exam folded out')
     fits_in()
     shot('front')
-    tap_like('Exam 1')
+    tap_first('Exam 1')
     until(lambda: not out(), 'the exam folded')
     time.sleep(6)  # the page's own storage reaches the disk some seconds later, and start() ends the app at once
     start()
@@ -85,7 +85,7 @@ def front():
     see = says('Practical 1')
     assert 'Exam 1' not in see, see
     says('Ex 01: Test, 0 of 1')
-    tap_like('Ex 01: Test, 0 of 1')
+    tap_first('Ex 01: Test, 0 of 1')
     says('The lab section')
     if small():
         press('back')
@@ -93,7 +93,7 @@ def front():
     pick('TEST 999 LEC', 'Classes')
     assert 'Practical 1' not in says('Exam 1') and not out()  # still folded
     screen()
-    tap_like('Exam 1')
+    tap_first('Exam 1')
     until(out, 'the exam folded out again')
     unfold()
     fits_in('Settings')
@@ -118,7 +118,7 @@ def notes():
     says('Exam 1')
     says('Start notes')  # the class that's on now has its button on the main screen, which opens its page to write on
     shot('notes.now')
-    tap_like('Start notes')
+    tap_first('Start notes')
     until(lambda: top() == 'WkshtActivity', 'the page to write on')
     until(lambda: top() == 'WkshtActivity' and (lambda p: p.getpixel((W // 2, H * 3 // 4)) == (255, 255, 255))(shot()), 'the first page')
     settle(1.5)
@@ -148,7 +148,7 @@ def notes():
         tap_at((m[0] + m[2]) // 2, m[1] + 60)
         settle(1.5)
     touch()
-    sh('input text "beside%sthe%spen"')
+    type_('beside the pen')
     until(lambda: 'beside the pen' in typed().lower(), 'what is typed being kept')
     shot('notes.both')
     press('back')  # the keyboard, if it's there
@@ -166,7 +166,7 @@ def notes():
     settle(1)
     if small():  # there, the keyboard waits until you touch the page
         touch()
-    sh('input text "And%shere.%s"')
+    type_('And here. ')
     until(lambda: 'and here.' in typed().lower(), 'typing there')
     shot('notes.typed')
     fits_in('Bold')
@@ -209,7 +209,7 @@ def wakes():
     says('The first section')
     shot('wakes')
     assert sh(f'pidof {APP}').strip() == app, 'the whole app started over'
-    tap_like('Ch 01')
+    until(lambda: tap_like('Ch 01') or tap_like('Exam 1') and None, 'the chapter, to tap')  # its exam is folded when the chapter showed by itself at first
     says('The first section')
     sh(f'am force-stop {APP}')
     prefs('here', at='{"at":5,"parts":[')  # as if kept by an older version
@@ -233,7 +233,7 @@ def studies():
     if small():
         says('Flashcards: 3 ready')
         shot('cards.list')
-        tap_like('Flashcards: 3 ready')
+        tap_first('Flashcards: 3 ready')
     else:
         says('3 ready')
         pick('Flashcards 3')
@@ -258,14 +258,14 @@ def studies():
     tap('Show the answer')
     says('blue')
     shot('cards.answer')
-    tap_like('Good')
+    tap_first('Good')
     says('Which is it?')
     assert lines() == [['ch.01:A-1', 3]], lines()
     m = re.search(r'text="[^"]*this one"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', dump())
     tap_at((int(m[1]) + int(m[3])) // 2, (int(m[2]) + int(m[4])) // 2)
     says('Your pick')
     shot('cards.pick')
-    tap_like('Again')
+    tap_first('Again')
     says('And last?')
     tap('Take the last answer back')
     says('Which is it?')
@@ -325,7 +325,7 @@ def marked():
     until(lambda: yellow(shot()), 'and bringing it back')
     sh('input keycombination 113 34')
     settle(1.5)
-    sh('input text zebra')
+    type_('zebra')
     settle(1.5)
     press('esc')
     until(lambda: 'Highlight' in screen() and top() == 'ReadActivity' and yellow(shot('marked.after')), 'it is still there after a search')
@@ -336,7 +336,7 @@ def marked():
     until(lambda: yellow(shot()), 'H going back to it')
     press('esc')
     until(lambda: top() == 'MainActivity', 'back at the flashcard')
-    tap_like('Good')
+    tap_first('Good')
     says('And this?')
     tap('Show the answer')
     says('Nowhere')

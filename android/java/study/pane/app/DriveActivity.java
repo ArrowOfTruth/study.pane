@@ -223,7 +223,7 @@ public final class DriveActivity extends Activity {
     private void show() {
         if (isDestroyed()) return;
         boolean on = Drive.signedIn(this);
-        what.setText(!note.isEmpty() ? note : on ? going(this) : "Signing in opens Microsoft's own page. The app never sees your password. It asks to read and change your files, because it uploads the wkshts you write on and your progress. "
+        what.setText(!note.isEmpty() ? note : on ? going(this) : Sync.trouble(this).startsWith(Drive.AGAIN) ? Sync.trouble(this) : "Signing in opens Microsoft's own page. The app never sees your password. It asks to read and change your files, because it uploads the wkshts you write on and your progress. "
             + "It only ever looks in your courses' folder, uploads nothing else, and has no way to delete anything there.");
         in.setVisibility(on ? View.GONE : View.VISIBLE);
         in.setEnabled(!busy);

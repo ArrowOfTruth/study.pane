@@ -129,7 +129,7 @@ def phone_vid():
     size(*PHONE)
     chapter()
     fits_in()
-    tap_like('Vids')
+    tap_first('Vids')
     until(lambda: tap_like('Resume at') or tap_like('Watch'), 'the vid\'s button')  # by itself, on the whole screen. Where the vid had come to 5 seconds, it goes on from there
     until(lambda: red(shot().getpixel((W // 2, H // 2))), 'the vid')
     press('K')

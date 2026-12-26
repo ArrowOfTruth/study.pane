@@ -7,7 +7,7 @@
   },
   "files": {
    "shared/page/parts.js": ["+panel"], "shared/page/panel.js": ["+panel"], "shared/page/menus.js": ["+panel"], "shared/page/tools.js": ["+panel"],
-   "shared/page/calendar.js": ["calendar", "cards", "here", "home", "look", "notes"],
+   "shared/page/calendar.js": ["calendar", "cards", "here", "home", "look", "notes", "semester"],
    "shared/page/dates.js": ["calendar", "cards", "here", "home", "notes", "semester"],
    "shared/page/study.js": ["cards", "here", "home", "list", "look", "marks"], "shared/page/cards.js": ["cards", "here", "look", "marks"],
    "shared/page/notes.js": ["calendar", "notes"], "shared/page/classnotes.js": ["notes", "semester"],
@@ -23,12 +23,12 @@
  },
  "tablet": {
   "groups": {
-   "main": ["semester", "front", "beside", "notes", "studies", "marked", "guides", "returns", "theme", "done", "sections", "reads", "onedrive", "troubles", "downloads", "wakes", "pinches"],
+   "main": ["semester", "front", "beside", "notes", "studies", "marked", "guides", "returns", "theme", "done", "sections", "reads", "onedrive", "troubles", "downloads", "costs", "wakes", "pinches"],
    "ink": ["mixes", "goes", "tries", "writes", "pressure", "pencil", "shading", "presses", "meanwhile", "button", "eraser", "rub", "flick", "edge", "lasso", "around", "starts", "room", "colors", "drops", "bars", "hides", "fits", "long", "outside", "remembers", "untouched", "pen", "wksht"],
    "wksht": ["+ink", "pages", "answers", "done", "follows", "vid", "book", "sections", "follows_book", "notes", "syncs", "replaces", "returns", "theme"],
    "book": ["book", "sections", "follows_book", "reads", "marked"],
-   "vid": ["plays", "captions", "vid", "follows", "done", "downloads"],
-   "sync": ["onedrive", "folder", "troubles", "syncs", "replaces", "outside", "untouched", "updates", "downloads", "notes", "studies"]
+   "vid": ["plays", "captions", "vid", "follows", "done", "downloads", "costs"],
+   "sync": ["onedrive", "folder", "troubles", "syncs", "replaces", "outside", "untouched", "updates", "downloads", "costs", "notes", "studies"]
   },
   "files": {
    "shared/page/main.html": ["+main"], "shared/page/el.js": ["+main"], "shared/page/main.js": ["+main"], "shared/page/parts.js": ["+main"], "shared/page/panel.js": ["+main"], "shared/page/menus.js": ["+main"], "shared/page/tools.js": ["+main"], "shared/page/keys.js": ["+main"],

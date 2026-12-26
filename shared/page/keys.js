@@ -9,6 +9,7 @@ const GROUPS = [ // as Settings shows them: [its name, whether they can be globa
     ['menu', 'The menu, with the calendar, the flashcards, and everything else', ['T']],
     ['cal', 'Calendar', ['C']],
     ['calview', 'Switch the calendar between the month and the week', ['V']],
+    ['calcourse', 'One course at a time in the calendar, then all of them again', ['D']],
     ['cards', 'Flashcards', ['Q']],
     ['map', 'Concept map, study guide, and course map, in turn', ['M']],
     ['mapkey', 'Concept map', ['Shift+M']],

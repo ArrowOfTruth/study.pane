@@ -72,7 +72,7 @@ def book():
     book_at(3)
     sh('input keycombination 59 22')  # Shift: the book's
     book_at(4)
-    settle(1.5)
+    says('P.4/6')  # the wksht comes after it, once the book rests
     line = ('p=0.5', (1150, 640), (1500, 640))  # on the page in the middle
     pen(line)
     press('left')
@@ -80,7 +80,7 @@ def book():
     press('V')  # not following: each stays
     sh('input keycombination 59 22')
     book_at(4)
-    settle(2)
+    time.sleep(1.5)  # longer than the wksht would take to come
     pen(line)
     press('V')
     sh('input keycombination 59 32')  # Shift+D: the section
@@ -151,7 +151,7 @@ def sections():
     press('esc')
     until(lambda: its('r1').get('at') == 4, 'the page it was left at')
     says('Resume')
-    tap_like('Resume')
+    tap_first('Resume')
     says('P.4/6')
     press('esc')
 
@@ -252,7 +252,7 @@ def opens():
 
 
 def beside():
-    """The calendar is the first thing beside a chapter, or a screen of its own on a phone: its month, its week, and a class day that Back leaves again. On a tablet, the map and the guide
+    """The calendar is the first thing beside a chapter, or a screen of its own on a phone: its month, its week, and under both the day you pick, with its classes and what's still left. On a tablet, the map and the guide
     are there too, and the guide's buttons work. A section put on a day is kept in this device's own progress."""
     f, real = f'{ROOT}/study.pane/cloud.sync/tablet/snapshot.json', MADE_UP
     day = lambda n: f'{datetime.date.today() + datetime.timedelta(n):%Y-%m-%d}'
@@ -273,24 +273,24 @@ def beside():
     see = says('Exam 1 in 9 days')
     if small():
         shot('list')
-        tap_like('Exam 1 in 9 days')
+        tap_first('Exam 1 in 9 days')
     see = says('Dates are tentative')
     assert 'Test' in see and dates_say(0) in see, see
     shot('month')
     tap('Week')
     says('Today')
-    tap_like('9:00')
+    tap_first('9:00')
     see = says('Dr. Test\'s slides: not added yet')
-    assert 'The first section' in see, see
-    shot('class')
-    press('back')
-    until(lambda: 'Dr. Test' not in screen(), 'the week again')
-    assert top() == 'MainActivity'
+    assert 'The first section' in see and 'Still left' in see, see
     shot('week')
-    if small():
-        sh('input swipe 540 1500 540 500 250')  # late in the week it's under the bar
-        settle(1)
-    tap(f'Put something on {dates_say(0)}')
+    if small():  # the class is under the day's name, which can be out of sight above it
+        def back_up():
+            if tap_like(f'Put something on {dates_say(0)}', '(?:text|content-desc)'):
+                return True
+            sh(f'input swipe {W // 2} {H // 3} {W // 2} {H * 2 // 3} 250')
+        until(back_up, "the + beside the day's name")
+    else:
+        tap(f'Put something on {dates_say(0)}')
     until(lambda: 'Put on ' in screen(), 'what can go there')
     shot('choose')
     x = dump()

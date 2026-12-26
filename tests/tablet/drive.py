@@ -187,7 +187,10 @@ class Microsoft:
                 a, z = int(r[1]), min(int(r[2] or len(b) - 1), len(b) - 1)
                 self.answer(206, b[a:z + 1], Content_Type='application/octet-stream', Content_Range=f'bytes {a}-{z}/{len(b)}', Accept_Ranges='bytes')
 
-        self.web = http.server.ThreadingHTTPServer(('127.0.0.1', 0), Page)
+        while True:  # below the numbers that the tablet and this computer hand out by themselves: the tablet could be using one of those already
+            with contextlib.suppress(OSError):
+                self.web = http.server.ThreadingHTTPServer(('127.0.0.1', random.randrange(20_000, 30_000)), Page)
+                break
         self.web.daemon_threads = True
         self.port = self.web.server_address[1]
         threading.Thread(target=self.web.serve_forever, daemon=True).start()
@@ -350,6 +353,14 @@ def scribble(y=500, path=WKSHT, key=KEY):
     return leave(path)
 
 
+def allow(m, name):
+    """On Microsoft's page: let the app in, once the browser has drawn it. The first time, it can show an empty page for a while."""
+    until(lambda: ('GET', '/authorize') in m.asked, "the browser opening Microsoft's page", 60)
+    until(lambda: any(p[2] > 180 and p[0] < 60 and p[1] < 60 for p in pixels(shot(name).crop((0, H // 20, W, H // 2)))), "Microsoft's page, drawn", 60)
+    settle(1)
+    tap_at(W // 2, H // 2)
+
+
 def onedrive():
     """The first time, from signing in on Microsoft's page: everything comes from OneDrive, with this tablet's own progress from before, the sign-in is locked away, and it's still known after a restart."""
     sh('echo "_ --disable-fre --no-default-browser-check --no-first-run" > /data/local/tmp/chrome-command-line; am set-debug-app --persistent com.android.chrome')
@@ -369,10 +380,7 @@ def onedrive():
         s = says('Sign in to OneDrive')
         assert 'no way to delete' in s and 'Sync now' not in s and 'Keep on this device' not in s, s
         tap('Sign in to OneDrive')
-        until(lambda: ('GET', '/authorize') in m.asked, "the browser opening Microsoft's page", 60)
-        settle(3)
-        shot('onedrive.browser')
-        tap_at(W // 2, H // 2)
+        allow(m, 'onedrive.browser')
         until(lambda: kept('sync').get('moved') == 'true', 'the first sync', 60)
         until(settled, 'the end of it', 60)
         s = says('Last synced')
@@ -462,29 +470,18 @@ def troubles():
         sh(f'am start -W -n {APP}/.MainActivity')
         until(lambda: 'Menu, not synced' in dump(), "the menu's button saying so while the menu is closed")
         shot('troubles.menu')
-        drive()
-        m.line(True)
-        wifi = re.search(r'SSID: "([^"]+)"', sh('dumpsys wifi | grep "mWifiInfo"'))[1]
-        n = len(m.asked)
-        sh(f'cmd netpolicy set metered-network {wifi} true; svc data disable')
-        costs = lambda: (lambda w: w and not re.search(r'\bNOT_METERED', w[0]))(re.search(r'WIFI CONNECTED.*VALIDATED.*', sh('dumpsys connectivity')))
-        try:
-            until(costs, 'the Wi-Fi back, as one that can cost money', 90)  # Android drops it for a moment first
-            settle(1)
-            sync('may charge for data')
-            assert len(m.asked) == n, 'it used a connection that can cost money'
-        finally:
-            sh(f'cmd netpolicy set metered-network {wifi} false; svc data enable')
-        settle(3)
-        now = here()
-        assert {p: h for p, h in now.items() if '/link/' not in p} == {p: h for p, h in was.items() if '/link/' not in p}, 'a sync that failed changed something'
+        now = here()  # while there's no connection yet: the app syncs by itself once it can
+        changed = sorted(p for p in now.keys() | was.keys() if '/link/' not in p and now.get(p) != was.get(p))
+        assert not changed, f'a sync that failed changed something: {changed}'
         m.wait = [(429, 1), (503, 0), (500, 0)]  # these only take patience
+        m.line(True)
+        drive()
         sync()
         assert here()[WKSHT] == md5(m.get(WKSHT)) and here()['test.999/product/maps/lec/ch.01/7.html'] == md5(b'x')
         m.over = True
         drive()
-        s = says('Microsoft needs you to sign in again') if 'Sign in to OneDrive' not in screen() else screen()
-        assert 'Sign in to OneDrive' in says('Sign in to OneDrive') and 'name="token"' not in m.kept(), s
+        says('Microsoft needs you to sign in again')  # and it stays there, with the button
+        assert 'Microsoft needs you to sign in again' in says('Sign in to OneDrive') and 'name="token"' not in m.kept()
         assert here()[WKSHT] == md5(m.get(WKSHT)), 'the files stay'
         assert not m.wrong, m.wrong
 
@@ -670,7 +667,7 @@ def returns():
     says('Question 1?')
     tap('Show the answer')
     says('Reply 1')
-    tap_like('Good')
+    tap_first('Good')
     says('Question 2?')
     tap('Show the answer')
     says('Reply 2')
@@ -684,7 +681,7 @@ def returns():
         assert 'Question 2?' in see, see
         settle(1)
         shot('returns')
-        tap_like('Good')
+        tap_first('Good')
         says('Question 3?')
         sh(f'am force-stop {APP}')
         sh(f'am start -W -n {APP}/.MainActivity')
@@ -828,6 +825,55 @@ def syncs():
         until(lambda: m.get(WKSHT) == mine, 'it back in OneDrive', 40)
         assert not sh(f'find {ROOT} /data/data/{APP}/cache -name "*.part" -o -name "*.tmp"').strip(), 'a half file was left'
         assert not m.wrong, m.wrong
+
+
+def costs():
+    """Nothing goes over a connection that can cost money: no sync begins on one, and one that has begun stops when the Wi-Fi turns into one, and so does a vid that comes from OneDrive."""
+    wifi = re.search(r'SSID: "([^"]+)"', sh('dumpsys wifi | grep "mWifiInfo"'))[1]
+
+    def charge(on):
+        sh(f'cmd netpolicy set metered-network {wifi} {str(on).lower()}; svc data {"disable" if on else "enable"}')
+        free = lambda: re.search(r'WIFI CONNECTED.*VALIDATED.*', sh('dumpsys connectivity'))
+        until(lambda: (lambda w: w and bool(re.search(r'\bNOT_METERED', w[0])) != on)(free()), f"the Wi-Fi back, as one that {'can cost money' if on else 'is free'}", 90)  # Android drops it for a moment first
+        settle(1)
+    more = {f'test.999/product/maps/lec/ch.01/{n}.html': b'x' for n in range(40)}
+    with Microsoft(cloud(**{FILM: movie()})) as m:
+        try:
+            drive()
+            m.sign_in()
+            says('Last synced')
+            until(settled, 'the first sync', 60)
+            sh(f'am start -W -n {APP}/.MainActivity')
+            until(lambda: FILM in kept('vids').get('all', ''), 'the list of vids')
+            sh(f"am start -W -n {APP}/.VidActivity --es key '{KEY}'")
+            until(lambda: red(shot().getpixel((W // 2, H // 2))), 'the vid from OneDrive', 40)
+            charge(True)
+            says('so the vid stopped')
+            n = len(m.asked)
+            press('K')
+            says('It plays on Wi-Fi')
+            press('esc')
+            sync('may charge for data')
+            assert len(m.asked) == n, 'it used a connection that can cost money'
+            charge(False)
+            for p, b in more.items():
+                m.put(p, b)
+            m.slow = 3
+            sh(f'am start -W -n {APP}/.DriveActivity')
+            until(settled, 'Settings at rest')
+            tap('Sync now')
+            until(lambda: any(p in here() for p in more), 'the first of the new files', 60)
+            charge(True)
+            until(settled, 'the sync ending', 60)
+            n = len(m.asked)
+            assert sum(p in here() for p in more) < len(more), 'it went on over a connection that can cost money'
+            sync('may charge for data')
+            assert len(m.asked) == n, 'it used a connection that can cost money'
+        finally:
+            m.slow = 0
+            charge(False)
+        sync()
+        assert all(p in here() for p in more), 'the rest never came'
 
 
 def downloads():

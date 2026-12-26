@@ -317,7 +317,7 @@ function scan(root) {
         problems.push(`${name}'s schedule.md doesn't list ${side}/${d}, so it isn't shown.`);
       }
     }
-    courses.push({ code: c.code, folder, name, title: about.title || '', groups, links: general(c), dates: dates(text) });
+    courses.push({ code: c.code, folder, name, title: about.title || '', color: about.color, groups, links: general(c), dates: dates(text) });
   }
   return { courses, problems };
 }

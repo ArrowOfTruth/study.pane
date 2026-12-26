@@ -256,7 +256,7 @@ function start() {
       const own = win.vid && windows.get(win.vid);
       if (k.key === 'Escape') { if (win.sheet) once(() => act(win, 'over')); else if (win.isFullScreen()) once(full); }
       else if (a === 'full') once(full);
-      else if (['classes', 'menu', 'cal', 'cards', 'calview', 'map', 'mapkey', 'guidekey', 'coursekey', 'folds', 'notes', 'allnotes', 'big', 'sync', 'syllabus'].includes(a) && win.kind === 'main') once(() => act(win, a));
+      else if (['classes', 'menu', 'cal', 'cards', 'calview', 'calcourse', 'map', 'mapkey', 'guidekey', 'coursekey', 'folds', 'notes', 'allnotes', 'big', 'sync', 'syllabus'].includes(a) && win.kind === 'main') once(() => act(win, a));
       else if (a === 'settings') once(openSettings);
       else if (a === 'marks') { if (win.kind === 'pages') once(() => act(win, a)); }
       else if (a === 'slides' && win.kind === 'answers') once(() => flip(win));

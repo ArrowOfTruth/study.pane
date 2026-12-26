@@ -112,17 +112,19 @@ final class Drive {
         try { KeyStore k = KeyStore.getInstance("AndroidKeyStore"); k.load(null); k.deleteEntry(KEY); } catch (GeneralSecurityException | IOException e) { /* nothing is locked with it anymore */ }
     }
 
+    static final String AGAIN = "Microsoft needs you to sign in again";
+
     /** Trade a code, or the token from last time, for a new pass. */
     private static void token(Context c, String... with) throws IOException {
         StringBuilder b = new StringBuilder("client_id=" + ID + "&scope=" + Uri.encode(MAY));
         for (int i = 0; i < with.length; i += 2) b.append('&').append(with[i]).append('=').append(Uri.encode(with[i + 1]));
-        Answer a = call("POST", server(c, LOGIN) + "/token", null, "application/x-www-form-urlencoded", b.toString().getBytes(StandardCharsets.US_ASCII), null, null);
+        Answer a = call(null, "POST", server(c, LOGIN) + "/token", null, "application/x-www-form-urlencoded", b.toString().getBytes(StandardCharsets.US_ASCII), null, null);
         if (a.status != 200) {
             String e = a.body.optString("error");
             if (a.status == 429 || a.status >= 500) throw new Trouble("Microsoft's sign-in is busy. Try again in a few minutes.");
             boolean over = e.equals("invalid_grant") || e.equals("interaction_required") || e.equals("consent_required");
             if (over) signOut(c);
-            throw new Trouble((over ? "Microsoft needs you to sign in again: " : "Microsoft didn't sign you in: ") + first(a.body.optString("error_description"), e));
+            throw new Trouble((over ? AGAIN + ": " : "Microsoft didn't sign you in: ") + first(a.body.optString("error_description"), e));
         }
         String again = a.body.optString("refresh_token");
         try { if (!again.isEmpty()) saved(c).edit().putString(TOKEN, lock(again)).putString(GAVE, MAY).commit(); }
@@ -137,7 +139,7 @@ final class Drive {
         if (pass != null && !pass.equals(refused) && System.currentTimeMillis() < until) return pass;
         String t = saved(c).getString(TOKEN, null);
         if (t == null) throw new Trouble("Sign in first.");
-        try { t = unlock(t); } catch (GeneralSecurityException | RuntimeException e) { signOut(c); throw new Trouble("The sign-in kept on this device can't be read anymore. Sign in again."); }
+        try { t = unlock(t); } catch (GeneralSecurityException | RuntimeException e) { signOut(c); throw new Trouble(AGAIN + ": the sign-in kept on this device can't be read anymore."); }
         token(c, "grant_type", "refresh_token", "refresh_token", t);
         return pass;
     }
@@ -219,7 +221,8 @@ final class Drive {
 
     /** Write what's in a file to a place on this device. OneDrive answers with an address that's good for a few minutes, and gets no pass. */
     static void download(Context c, String id, java.io.File to, Stop stop) throws IOException {
-        HttpURLConnection h = (HttpURLConnection) new URL(address(c, id)).openConnection();
+        android.net.Network on = free(c);
+        HttpURLConnection h = (HttpURLConnection) on.openConnection(new URL(address(c, id)));
         try (java.io.OutputStream out = new java.io.FileOutputStream(to)) {
             h.setConnectTimeout(15_000);
             h.setReadTimeout(30_000);
@@ -228,9 +231,9 @@ final class Drive {
             if (h.getResponseCode() != 200) { Answer a = new Answer(); a.status = h.getResponseCode(); a.wait = h.getHeaderField("Retry-After"); a.body = new JSONObject(); throw no(a); }
             try (InputStream in = h.getInputStream()) {
                 byte[] part = new byte[1 << 16];
-                for (int n; (n = in.read(part)) > 0 && !stop.now(); ) out.write(part, 0, n);
+                for (int n; (n = in.read(part)) > 0 && !stop.now(); ) { out.write(part, 0, n); stay(c, on); }
             }
-        } catch (java.net.UnknownHostException | java.net.ConnectException e) { throw offline(); }
+        } catch (java.net.UnknownHostException | java.net.SocketException e) { throw offline(); }
         finally { h.disconnect(); }
     }
 
@@ -251,19 +254,19 @@ final class Drive {
             while (done < all) {
                 byte[] b = new byte[(int) Math.min(PIECE, all - done)];
                 in.readFully(b);
-                if (stop.now()) { cancel(to); throw new IOException("Stopped."); }
-                Answer x = call("PUT", to, null, null, b, "bytes " + done + "-" + (done + b.length - 1) + "/" + all, null); // this address gets no pass
+                if (stop.now()) { cancel(c, to); throw new IOException("Stopped."); }
+                Answer x = call(free(c), "PUT", to, null, null, b, "bytes " + done + "-" + (done + b.length - 1) + "/" + all, null); // this address gets no pass
                 done += b.length;
                 if (done < all && x.status == 202) continue;
                 if (done == all && (x.status == 200 || x.status == 201)) { Item i = new Item(x.body); return i.hash.isEmpty() ? item(c, i.id) : i; }
                 if (x.status == 409 || x.status == 412) throw new Changed();
-                cancel(to);
+                cancel(c, to);
                 throw no(x);
             }
         }
         throw new IOException("the file is empty");
     }
-    private static void cancel(String to) { try { call("DELETE", to, null, null, null, null, null); } catch (IOException e) { /* OneDrive clears it away by itself later */ } }
+    private static void cancel(Context c, String to) { try { call(free(c), "DELETE", to, null, null, null, null, null); } catch (IOException e) { /* OneDrive clears it away by itself later */ } }
 
     /** The id of a folder, made if it isn't there. */
     private static String folder(Context c, String path) throws IOException {
@@ -286,8 +289,8 @@ final class Drive {
         if (left > 0) throw busy((int) (left / 1000) + 1);
         String p = pass(c, null), how = json == null ? "GET" : "POST", type = json == null ? null : "application/json";
         byte[] b = json == null ? null : json.getBytes(StandardCharsets.UTF_8);
-        Answer a = call(how, url, p, type, b, null, only);
-        if (a.status == 401) a = call(how, url, pass(c, p), type, b, null, only);
+        Answer a = call(free(c), how, url, p, type, b, null, only);
+        if (a.status == 401) a = call(free(c), how, url, pass(c, p), type, b, null, only);
         if (a.status == 200 || a.status == 201 || a.status == 302) return a;
         if (a.status == 409 || a.status == 412) throw new Changed();
         if (a.status == 410) throw new Over();
@@ -314,9 +317,29 @@ final class Drive {
 
     private static Trouble offline() { return new Trouble("Microsoft can't be reached. Check that this device is online."); }
 
-    /** Ask Microsoft. Only: the version it's for, or OneDrive refuses. Range: which part of a file this is. */
-    private static Answer call(String how, String url, String pass, String type, byte[] body, String range, String only) throws IOException {
-        HttpURLConnection h = (HttpURLConnection) new URL(url).openConnection();
+    // ---- never over a connection that can cost money. Everything the app fetches or sends asks here first, each time, since the Wi-Fi can go in the middle of a sync
+
+    /** The connection to use now, if it's free. What's opened on it stays on it: it ends with it, and never goes on over the phone's data. */
+    static android.net.Network free(Context c) throws IOException {
+        android.net.Network n = c.getSystemService(android.net.ConnectivityManager.class).getActiveNetwork();
+        if (n == null) throw offline();
+        stay(c, n);
+        return n;
+    }
+    /** In the middle of something long: it ends here when that connection is gone, or may cost something by now. */
+    static void stay(Context c, android.net.Network n) throws IOException {
+        android.net.NetworkCapabilities can = c.getSystemService(android.net.ConnectivityManager.class).getNetworkCapabilities(n);
+        if (can == null) throw offline();
+        if (!free(can)) throw costs();
+    }
+    static boolean free(android.net.NetworkCapabilities can) {
+        return can.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_NOT_METERED) || can.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_TEMPORARILY_NOT_METERED);
+    }
+    private static Trouble costs() { return new Trouble("This connection may charge for data, so syncing waits for Wi-Fi."); }
+
+    /** Ask Microsoft. On: the connection to use, or null for signing in, which is a few KB and only when you ask for it. Only: the version it's for, or OneDrive refuses. Range: which part of a file this is. */
+    private static Answer call(android.net.Network on, String how, String url, String pass, String type, byte[] body, String range, String only) throws IOException {
+        HttpURLConnection h = (HttpURLConnection) (on == null ? new URL(url).openConnection() : on.openConnection(new URL(url)));
         try {
             h.setConnectTimeout(15_000);
             h.setReadTimeout(30_000);
@@ -345,7 +368,7 @@ final class Drive {
             try { a.body = new JSONObject(b.toString("UTF-8")); }
             catch (JSONException e) { if (a.status == 200) throw new IOException("This Wi-Fi may need you to sign in to it first: something else answered for Microsoft."); a.body = new JSONObject(); }
             return a;
-        } catch (java.net.UnknownHostException | java.net.ConnectException | java.net.SocketTimeoutException e) {
+        } catch (java.net.UnknownHostException | java.net.SocketException | java.net.SocketTimeoutException e) {
             throw offline();
         } finally { h.disconnect(); }
     }

@@ -101,7 +101,7 @@ jobs:
     if: needs.plan.outputs.tablet != '[]'
     name: ${{ matrix.its.name }}
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 20 # it takes 6 to 9. Now and then one of GitHub's computers hangs, and says nothing more (2026.12.26)
     strategy:
       fail-fast: false
       matrix: { its: "${{ fromJSON(needs.plan.outputs.tablet) }}" }
@@ -128,7 +128,8 @@ jobs:
             touch app/none
           }
           app &
-          python3 tests/run.py tablet --tablets 1 --apk app/study.pane.apk ${{ matrix.its.names }}
+          (while sleep 30; do echo "  this computer: $(free -m | awk '/Mem/ {print $7}') MB free memory, $(df -m --output=avail / | tail -1) MB free disk, load $(cut -d' ' -f1 /proc/loadavg)"; done) & # two of them hung on 2026.12.26
+          timeout -k 20 900 python3 tests/run.py tablet --tablets 1 --apk app/study.pane.apk ${{ matrix.its.names }}
       - name: keep which tests passed, and how long each took
         if: always()
         uses: actions/upload-artifact@v7
@@ -231,11 +232,16 @@ jobs:
       - name: get the made-up courses
         uses: actions/cache/restore@v6
         with: { path: made.up, key: "made-up-${{ needs.plan.outputs.made }}", enableCrossOsArchive: true, fail-on-cache-miss: true }
+      - name: use the parts of the installer maker from an earlier run
+        uses: actions/cache@v6 # downloading them took 2 1/2 of this job's 7 minutes (2026.12.26)
+        with: { path: "~/AppData/Local/electron-builder/Cache\n~/AppData/Local/npm-cache", key: "installer-maker-${{ hashFiles('tools/installer/package-lock.json') }}" }
       - name: build the installer, and try it for real
         run: |
           python windows/get_program.py "$RUNNER_TEMP" > get.txt 2>&1 || { cat get.txt; exit 1; }
+          python tools/package.py older older > older.txt 2>&1 & older=$!
           python tools/package.py windows packages
-          python tools/package.py try-installer packages
+          wait $older || { cat older.txt; exit 1; }
+          python tools/package.py try-installer packages older
       - name: keep the installer for the release
         if: github.ref == 'refs/heads/main'
         uses: actions/upload-artifact@v7

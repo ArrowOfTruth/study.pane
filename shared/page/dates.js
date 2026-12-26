@@ -83,6 +83,14 @@ const dates = (() => {
   /** What's left before a test, spread evenly over the days until it: "about 1 h a day". Nothing on the day itself, or when nothing's left. */
   const aDay = (its, today, day) => { const n = between(today, day); return n > 0 && its.minutes ? `${about(its.minutes / n)} a day` : ''; };
 
-  return { iso, at, plus, between, say, long, short, week, month, nextMonth, starts, span, on, classAt, classNow, tests, left, about, days, aDay };
+  /** Which of the six colors (--course-1 to 6 in style.css) each course has: { "kite.101": 1 }. It's the one its course.json gives it as "color", so it keeps it when another course begins or ends, and else the first that's free. A seventh course has to share. */
+  function colors(courses) {
+    const out = {}, all = [1, 2, 3, 4, 5, 6], free = n => !Object.values(out).includes(n);
+    for (const c of courses) if (all.includes(c.color) && free(c.color)) out[c.code] = c.color;
+    courses.forEach((c, n) => { out[c.code] ||= all.find(free) || n % 6 + 1; });
+    return out;
+  }
+
+  return { iso, at, plus, between, say, long, short, week, month, nextMonth, starts, span, on, classAt, classNow, tests, left, about, days, aDay, colors };
 })();
 if (typeof module !== 'undefined') { globalThis.rules ||= require('./rules.js'); module.exports = dates; }

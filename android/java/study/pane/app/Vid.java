@@ -139,6 +139,7 @@ final class Vid extends Beside implements TextureView.SurfaceTextureListener {
         middle.addOnLayoutChangeListener((x, l, t, r, b, l2, t2, r2, b2) -> { if (r - l != r2 - l2 || b - t != b2 - t2) post(this::share); });
         if (home == null && said.any() && saved().getBoolean("words", false)) words();
         setKeepScreenOn(true);
+        a.getSystemService(android.net.ConnectivityManager.class).registerDefaultNetworkCallback(costs);
         a.registerReceiver(unplugged, new IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY));
         open();
         main.post(tick);
@@ -228,7 +229,7 @@ final class Vid extends Beside implements TextureView.SurfaceTextureListener {
                 else at = Drive.address(a, i.optString("id"));
             } catch (IOException e) { wrong = Sync.plain(e); }
             String to = at, w = wrong;
-            main.post(() -> { if (closed) return; if (to == null) trouble(w); else load(to); });
+            main.post(() -> { if (closed) return; if (to == null) trouble(w); else if (net.isActiveNetworkMetered()) open(); else load(to); }); // it can have changed meanwhile, and open says so
         }).start();
     }
 
@@ -281,6 +282,20 @@ final class Vid extends Beside implements TextureView.SurfaceTextureListener {
             else if (n == AudioManager.AUDIOFOCUS_GAIN && held) start();
         }).build();
     private final BroadcastReceiver unplugged = new BroadcastReceiver() { @Override public void onReceive(Context c, Intent i) { pause(); } }; // the headphones
+    /** The Wi-Fi went in the middle of a vid that comes from OneDrive: the player would go on over the phone's data by itself. */
+    private final android.net.ConnectivityManager.NetworkCallback costs = new android.net.ConnectivityManager.NetworkCallback() {
+        @Override public void onCapabilitiesChanged(android.net.Network n, android.net.NetworkCapabilities can) {
+            if (!Drive.free(can)) main.post(() -> {
+                if (closed || !streams || player == null) return;
+                from = now();
+                pause();
+                player.release();
+                player = null;
+                ready = false;
+                trouble("This connection may charge for data, so the vid stopped. It goes on from here on Wi-Fi.");
+            });
+        }
+    };
 
     private int now() { try { return player == null || !ready ? from : player.getCurrentPosition(); } catch (IllegalStateException e) { return from; } }
     boolean playing() { return player != null && ready && player.isPlaying(); }
@@ -454,6 +469,7 @@ final class Vid extends Beside implements TextureView.SurfaceTextureListener {
         pause();
         closed = true;
         a.unregisterReceiver(unplugged);
+        a.getSystemService(android.net.ConnectivityManager.class).unregisterNetworkCallback(costs);
         main.removeCallbacks(tick);
         if (player != null) player.release();
         player = null;

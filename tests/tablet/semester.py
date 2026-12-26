@@ -54,7 +54,7 @@ def semester():
             settle(1)
             if small():
                 shot('semester.main')
-                tap_like('Ch 18')
+                tap_first('Ch 18')
             says('Resume at p. 657')
             settle(2)
             look = lambda name, what, want: (pick(name), until(lambda: re.search(want, screen()), what), settle(3), shot(f'semester.{what}'))
@@ -71,7 +71,7 @@ def semester():
                 pick('Full screen')
                 close = lambda: None
             if small():
-                tap_like('Exam 1 in')
+                tap_first('Exam 1 in')
             settle(2)
             says('February 2027')
             shot('semester.calendar')
@@ -86,7 +86,7 @@ def semester():
             until(lambda: 'yes' in sh(f'[ $(ls /data/data/{APP}/cache/notes.pictures/*.jpg 2>/dev/null | wc -l) -gt 0 ] && echo yes'), 'the picture of a written one')
             settle(2)
             shot('semester.class.notes')
-            tap_like('Thu, Jan 28 KITE 101 LEC')
+            tap_first('Thu, Jan 28 KITE 101 LEC')
             says('Bold')
             settle(1.5)
             shot('semester.typed.notes')

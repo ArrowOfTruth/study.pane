@@ -1,7 +1,9 @@
 """The packages anyone can get from GitHub: the pane for Windows as an installer, and the Android app. Only the latest ones of main are kept; every version's code stays marked with a tag.
 
     python tools/package.py windows <folder>          study.pane.setup.exe: the pane, with Electron in it (get_program.py first), and windows.json, which says what it is
-    python tools/package.py try-installer <folder>    on GitHub's Windows: install an older one, let it update itself to that one, and uninstall it (installer/install.update.uninstall.js)
+    python tools/package.py older <folder>            the same as an older version, packed quickly: only for the next one. Both can be made at once
+    python tools/package.py try-installer <folder> <folder of the older one>
+                                                      on GitHub's Windows: install the older one, let it update itself to the other, and uninstall it (installer/install.update.uninstall.js)
     python tools/package.py release <folder>          on GitHub: that installer, the signed app, and version.json, which the installed pane and the app look at, as the newest
                                                       release. Only when something in them changed since the last one
 
@@ -101,17 +103,20 @@ def windows(to):
     (to / 'windows.json').write_text(json.dumps(setup(to, now(), made()['pane'], PROGRAM)) + '\n')
 
 
-def attempt(at):
+def older(to):
+    setup(to, '2020.101.1', 'an older one', PROGRAM, quick=True)
+
+
+def attempt(at, old):
     """An older one, installed, that updates itself to the one in this folder."""
     if not os.environ.get('GITHUB_ACTIONS'):
         sys.exit("This installs and uninstalls the pane, so it's only for GitHub's computers.")
     with tempfile.TemporaryDirectory() as t:
         t = Path(t)
-        setup(t / 'old', '2020.101.1', 'an older one', PROGRAM, quick=True)
         (t / 'new').mkdir()
         shutil.copyfile(at / NAMES[0], t / 'new' / NAMES[0])
         (t / 'new/version.json').write_text(json.dumps({'version': 1, 'windows': json.loads((at / 'windows.json').read_text())}))
-        subprocess.run(['node', str(INSTALLER / 'install.update.uninstall.js'), str(t / 'old' / NAMES[0]), str(t / 'new')], check=True)
+        subprocess.run(['node', str(INSTALLER / 'install.update.uninstall.js'), str(old / NAMES[0]), str(t / 'new')], check=True)
 
 
 def about(apk):
@@ -176,7 +181,9 @@ if __name__ == '__main__':
         test()
     elif len(a) == 2 and a[0] == 'lock':
         lock(a[1])
-    elif len(a) == 2 and a[0] in ('windows', 'try-installer', 'release'):
-        {'windows': windows, 'try-installer': attempt, 'release': release}[a[0]](Path(a[1]).resolve())
+    elif len(a) == 3 and a[0] == 'try-installer':
+        attempt(Path(a[1]).resolve(), Path(a[2]).resolve())
+    elif len(a) == 2 and a[0] in ('windows', 'older', 'release'):
+        {'windows': windows, 'older': older, 'release': release}[a[0]](Path(a[1]).resolve())
     else:
         sys.exit(__doc__)

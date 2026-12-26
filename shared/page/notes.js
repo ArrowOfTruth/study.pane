@@ -196,13 +196,11 @@ const notes = (() => {
   /** Every class with notes, the newest first: { c, side, day, typed: the note, or null, written: its files }. */
   const all = () => !list ? [] : data.courses.flatMap(c => [...new Set([...Object.keys(list.by[c.code] || {}), ...(list.written[c.code] || []).map(p => p.split('/').slice(2, 4).join('/').replace(/\./g, '-'))])]
     .map(key => ({ c, side: key.slice(0, 3), day: key.slice(4), typed: typed(c.code, key), written: written(c.code, key) })).filter(n => n.typed || n.written.length)).sort((a, b) => a.day < b.day ? 1 : a.day > b.day ? -1 : 0);
-  /** The buttons for a class: where there's a pen, one to write and one to type. Named, when it isn't clear which class: it's one that isn't in the schedule. */
-  function button(c, side, day, name) {
-    const key = `${side}/${day}`, one = (as, there, text) => el('button.btn', { 'data-k': `n${as || ''}${c.code}${side}${day}`, title: `${title(c, side)}, ${dates.short(day)}`, onclick: () => open(c, side, day, as) }, icon(as === 'typed' ? TYPE : PEN), `${there ? text[1] : text[0]}${name ? `: ${name}` : ''}`);
+  /** The buttons for a class: where there's a pen, one to write and one to type. */
+  function button(c, side, day) {
+    const key = `${side}/${day}`, one = (as, there, text) => el('button.btn', { 'data-k': `n${as || ''}${c.code}${side}${day}`, title: `${title(c, side)}, ${dates.short(day)}`, onclick: () => open(c, side, day, as) }, icon(as === 'typed' ? TYPE : PEN), there ? text[1] : text[0]);
     return pane.can.pen ? el('div.acts', one('pen', written(c.code, key).length, ['Write notes', 'Written notes']), one('typed', typed(c.code, key), ['Type notes', 'Typed notes'])) : one(null, has(c, side, day), ['Take notes', 'Notes']);
   }
-  /** The small one, on a class in the week: filled in when it has some. */
-  const small = (c, side, day) => el('button.btn.icon', { 'data-k': `n${c.code}${side}${day}`, title: 'Notes', 'aria-label': `${has(c, side, day) ? 'Notes' : 'Take notes'}: ${title(c, side)}, ${dates.short(day)}`, 'aria-pressed': has(c, side, day), onclick: () => open(c, side, day) }, icon(PEN));
   /** A chapter's own part of the main screen: the classes that covered it and have notes. */
   function section(c, u) {
     const days = (c.dates || { days: [] }).days.flatMap(d => ['lec', 'lab'].filter(s => d[s] && (d[s].units || []).some(p => u.path.endsWith(p)) && has(c, s, d.day)).map(s => [s, d.day]));
@@ -361,7 +359,7 @@ const notes = (() => {
   return { id: 'notes', k: 'notes', name: 'Notes', key: 'notes', icon: PEN, row: false, there: now, about: () => `${on.c.code}|${on.key}`, start: current, // its buttons are in the calendar and on a chapter's page
     load, draw, refresh, back, shut, done, section, top, problems: () => list ? list.problems : [],
     where: () => on ? [on.c.code, on.key] : null, resume: ([code, key]) => { const c = data.courses.find(x => x.code === code); if (c) open(c, ...key.split('/'), 'typed'); },
-    open, all, write: (c, path) => write(c, path.split('/').slice(2, 4).join('/').replace(/\./g, '-'), path), button, small, has, typing, begin: x => { on = x; }, now, best, put, gather, clean, live, place, blank, parse, TOOLS };
+    open, all, write: (c, path) => write(c, path.split('/').slice(2, 4).join('/').replace(/\./g, '-'), path), button, has, typing, begin: x => { on = x; }, now, best, put, gather, clean, live, place, blank, parse, TOOLS };
 })();
 if (typeof module !== 'undefined') module.exports = notes;
 else if (typeof parts !== 'undefined') parts.add(notes); // not on the typed page beside the written one, which has only this

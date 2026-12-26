@@ -81,9 +81,12 @@ def opened(path=WKSHT, key=KEY, tools=True, vid=True):
 def shot(name=None):
     for left in (2, 1, 0):
         try:
-            i = Image.open(io.BytesIO(adb('exec-out', 'screencap -p'))).convert('RGB')
+            raw = zlib.decompress(adb('exec-out', 'screencap | gzip -1'), 31)  # as a PNG, it takes a busy tablet much longer
+            w, h, kind = struct.unpack('<3I', raw[:12])
+            assert kind == 1, f'the screen comes in another form: {kind}'
+            i = Image.frombytes('RGBA', (w, h), raw[16:]).convert('RGB')
             break
-        except OSError:  # only part of the picture came
+        except (zlib.error, struct.error, ValueError):  # only part of the picture came
             if not left:
                 raise
             time.sleep(1)
@@ -94,15 +97,9 @@ def shot(name=None):
 
 def settle(most):
     """Wait until nothing moves on the screen anymore. most: how long that takes when the tablet is busy, which is as long as it waits for something that never stops, like a vid."""
-    end = time.time() + most * 2 * SLOW
-    time.sleep(min(most, 0.4) * SLOW)
-    was = shot()
-    while time.time() < end:
-        time.sleep(0.15)
-        now = shot()
-        if now.size == was.size and now.tobytes() == was.tobytes():
-            return
-        was = now
+    # first, time for what a tap or key starts to begin: the input itself was taken in before this (READY). The tablet compares its own pictures, so none has to be sent
+    sh(f'''end=$(($(date +%s%3N) + {round(most * 2000 * SLOW)})); sleep {min(most, 0.2) * SLOW:.2f}; was=$(screencap | md5sum)
+        while [ $(date +%s%3N) -lt $end ]; do sleep 0.15; now=$(screencap | md5sum); [ "$now" = "$was" ] && break; was=$now; done''')
 
 
 def still(name):
@@ -120,7 +117,12 @@ def still(name):
 def press(*keys):
     for k in keys:
         sh('input keycombination 113 %d' % KEYS[k[1:]] if k[0] == '^' else f'input keyevent {KEYS[k]}')  # ^Z: with Ctrl
-        time.sleep(0.4 * SLOW)
+        time.sleep(0.15 * SLOW)  # to draw it. The next one waits by itself until this one was taken in (READY)
+
+
+def type_(text):
+    """Type this, each letter once the one before has been taken in: all at once, a busy tablet's on-screen keyboard can lose one."""
+    sh('; '.join(f"input text '{'%s' if c == ' ' else c}'" for c in text))
 
 
 EYES = None  # what reads the screen (Eyes.java), while it runs
@@ -166,8 +168,13 @@ def dump():
 
 
 def tap_at(x, y):
-    """Tap there, once a window can take it: one that is just opening shows a moment before it does, and a tap until then goes nowhere."""
-    sh(f"for i in $(seq 100); do dumpsys input | grep -q 'FocusedWindows: <none>' || break; sleep 0.05; done; input tap {x} {y}")
+    sh(f'input tap {x} {y}')
+
+
+def rests(at):
+    """Where something is, once two looks find it at the same place: a tap goes wrong when the thing is still moving there."""
+    was = at()
+    return was if was and at() == was else None
 
 
 def tap(name):
@@ -176,7 +183,7 @@ def tap(name):
         x = dump()
         m = next(filter(None, (re.search(r'<node[^>]* %s="%s"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"' % (what, re.escape(name)), x) for what in ('content-desc', 'text'))), None)  # a box before its label
         return m and [(int(m[1]) + int(m[3])) // 2, (int(m[2]) + int(m[4])) // 2]
-    x, y = until(at, f'"{name}" on the screen')
+    x, y = until(lambda: rests(at), f'"{name}" on the screen')
     tap_at(x, y)
     settle(0.7)
 
@@ -219,6 +226,7 @@ def pen(*strokes, rest=1.2):
         send((3, 0, round(way[0][0])), (3, 1, round(way[0][1])), (3, 0x1a, 0), (3, 0x1b, tilt), (1, 0x140, 1), (1, 0x14b, button))
         wait(30)
         send((1, 0x14a, 1), (3, 0x18, round(force * 4095)))
+        wait(20)  # as a real pen: when the next place has the very same time as the touch, which a slow tablet can make of it, the start of the line is lost
         for i, (x, y) in enumerate(way[1:]):
             send((3, 0, round(x)), (3, 1, round(y)), (3, 0x18, round(force * 4095) - i % 2))
             wait(6)
@@ -340,7 +348,7 @@ def tap_last(name):
     def at():
         x = dump()
         return [b for t, *b in re.findall(r'<node[^>]* text="([^"]*)"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', x) if t.lower() == name.lower()][-1:]
-    m = until(at, f'"{name}" on the screen')[0]
+    m = until(lambda: rests(at), f'"{name}" on the screen')[0]
     a, b, c, d = map(int, m)
     tap_at((a + c) // 2, (b + d) // 2)
     settle(0.7)
@@ -375,7 +383,7 @@ def completed():
 
 def unfold(menu='Menu'):
     """Open one of the two menus of the main screen: the one with the three lines, or 'Classes'."""
-    last = {'Menu': 'Settings', 'Classes': 'LEC'}[menu]  # a line of it, which shows only while it's open
+    last = {'Menu': 'Settings', 'Classes': r'\d LEC'}[menu]  # a line of it, which shows only while it's open. The calendar has a plain LEC
     there = lambda: re.search(r'(text|content-desc)="[^"]*%s"' % last, dump())
     if not there():
         until(lambda: tap_like(menu, 'content-desc') or tap_like(menu), f'the button of {menu}')  # it says more while there's something to say (Menu, 3 flashcards ready)
@@ -390,13 +398,20 @@ def pick(name, menu='Menu'):
 
 def tap_like(start, what='text'):
     """Tap what starts with this, where it was at the last look. Whether it was there."""
-    its = [[int(v) for v in m] for m in re.findall(r'%s="%s[^"]*"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"' % (what, re.escape(start)), dump())]
-    m = next((i for i in its if i[2] > i[0] and i[3] > i[1]), None)  # one out of sight has no size
+    def at():
+        its = [[int(v) for v in m] for m in re.findall(r'%s="%s[^"]*"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"' % (what, re.escape(start)), dump())]
+        return next((i for i in its if i[2] > i[0] and i[3] > i[1]), None)  # one out of sight has no size
+    m = rests(at)
     if m:
         a, b, c, d = m
         tap_at((a + c) // 2, (b + d) // 2)
         settle(0.7)
     return bool(m)
+
+
+def tap_first(start):
+    """Tap what starts with this, as soon as it's there."""
+    until(lambda: tap_like(start), f'something to tap that starts with "{start}"')
 
 
 def reach(name, x=0.75):
@@ -425,7 +440,7 @@ def movie():
 
 def drag(x, y, to_x, to_y):
     """A finger that drags, and lifts just where it stopped. "input swipe" sends its places by the clock, so on a slow tablet the last one can be far from the end."""
-    steps = [(x + (to_x - x) * i // 6, y + (to_y - y) * i // 6) for i in range(1, 7)]
+    steps = [(x + (to_x - x) * i // 6, y + (to_y - y) * i // 6) for i in range(1, 7)] + [(to_x + 1, to_y), (to_x, to_y)]  # nearly still before it lifts, as a real one: Android guesses where a moving one goes next (15 pixels too far), and keeps to its guess when the next place is the very same
     sh('; '.join([f'input motionevent DOWN {x} {y}', *(f'input motionevent MOVE {a} {b}' for a, b in steps), f'input motionevent UP {to_x} {to_y}']))
     settle(0.7)
 

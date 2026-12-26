@@ -69,7 +69,7 @@ def shading():
     until(lambda: stamps(saved()) > 1, 'a save by itself', 40)
     press('^Z')
     until(empty, 'undo just after a save taking all of it away', 30)
-    sh('; '.join(f'input keycombination 113 {KEYS[k]}' for k in 'YZY'))  # quicker than they can be done, so each has to wait for the one before
+    sh('; '.join(f'/system/bin/input keycombination 113 {KEYS[k]}' for k in 'YZY'))  # quicker than they can be done, so each has to wait for the one before
     small_ = lambda i: i.crop(page).convert('L').resize((W // 8, 128), Image.BOX)  # the grain moves by part of a pixel, since saving rounds
     until(lambda: ImageChops.difference(small_(drawn), small_(shot('shading.back'))).getextrema()[1] < 40, 'redo bringing back the same picture', 40)
     d = leave()
@@ -91,7 +91,7 @@ def presses():
     pen(*(('p=0.5', (300 + 70 * i, 750), (300 + 70 * i, 850)) for i in range(many)), rest=0.1)
     assert not same(before, shot(), there)
     began = "for i in $(seq 3000); do cat /proc/$(pidof study.pane.app)/task/*/comm | grep -qx save && break; sleep 0.01; done; "  # the save's slow step has a thread of its own (Saver)
-    sh(began + '; '.join([f'input keycombination 113 {KEYS["Z"]}; sleep 0.35'] * many))  # not quicker than the slowest tablet draws: Android throws away a press that has waited for 10 seconds
+    sh(began + '; '.join([f'input keycombination 113 {KEYS["Z"]}'] * many))
     until(lambda: same(before, shot(), there), 'every stroke undone', 20)
     d = leave()
     left = ink(look(d[0]), there), ink(look(d[0]), (900, 400, 1500, 600)), stamps(d)
