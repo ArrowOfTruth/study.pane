@@ -372,7 +372,7 @@ def onedrive():
         until(lambda: ('GET', '/authorize') in m.asked, "the browser opening Microsoft's page", 60)
         settle(3)
         shot('onedrive.browser')
-        touch(W // 2, H // 2)
+        tap_at(W // 2, H // 2)
         until(lambda: kept('sync').get('moved') == 'true', 'the first sync', 60)
         until(settled, 'the end of it', 60)
         s = says('Last synced')

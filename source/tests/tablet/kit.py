@@ -165,7 +165,7 @@ def dump():
     return until(look_now, 'Android saying what is on the screen', 60)
 
 
-def touch(x, y):
+def tap_at(x, y):
     """Tap there, once a window can take it: one that is just opening shows a moment before it does, and a tap until then goes nowhere."""
     sh(f"for i in $(seq 100); do dumpsys input | grep -q 'FocusedWindows: <none>' || break; sleep 0.05; done; input tap {x} {y}")
 
@@ -177,7 +177,7 @@ def tap(name):
         m = next(filter(None, (re.search(r'<node[^>]* %s="%s"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"' % (what, re.escape(name)), x) for what in ('content-desc', 'text'))), None)  # a box before its label
         return m and [(int(m[1]) + int(m[3])) // 2, (int(m[2]) + int(m[4])) // 2]
     x, y = until(at, f'"{name}" on the screen')
-    touch(x, y)
+    tap_at(x, y)
     settle(0.7)
 
 
@@ -322,7 +322,7 @@ def tap_last(name):
         return [b for t, *b in re.findall(r'<node[^>]* text="([^"]*)"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', x) if t.lower() == name.lower()][-1:]
     m = until(at, f'"{name}" on the screen')[0]
     a, b, c, d = map(int, m)
-    touch((a + c) // 2, (b + d) // 2)
+    tap_at((a + c) // 2, (b + d) // 2)
     settle(0.7)
 
 
@@ -351,7 +351,7 @@ def tap_like(start):
     m = next((i for i in its if i[2] > i[0] and i[3] > i[1]), None)  # one out of sight has no size
     if m:
         a, b, c, d = m
-        touch((a + c) // 2, (b + d) // 2)
+        tap_at((a + c) // 2, (b + d) // 2)
         settle(0.7)
     return bool(m)
 
