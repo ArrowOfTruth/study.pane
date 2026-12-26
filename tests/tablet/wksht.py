@@ -470,8 +470,9 @@ def vid():
     tap_like('Vids')
     tap('Watch')  # by itself, on the whole screen
     until(lambda: red(shot().getpixel((W // 2, H // 2))), 'the vid')
-    for _ in range(3):
-        press('L')
+    press('K')  # it's 40 seconds long: on a slow computer it would play to its end, which starts it over the next time
+    for k in 'JJJJLLL':  # from the start, to 30 seconds
+        press(k)
     until(lambda: blue(shot().getpixel((W // 2, H // 2))), 'the second half')
     press('esc')
     until(lambda: top() == 'MainActivity', 'the main screen')
