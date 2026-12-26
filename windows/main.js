@@ -1,0 +1,959 @@
+// The study pane: one place to see and do what every one of your courses asks for.
+// This is the part with the windows. It scans the course folders (courses.js), keeps your progress (progress.js),
+// and is the only part that touches files: the pages in page/ name an item, and this decides what to open.
+'use strict';
+const { app, BrowserWindow, dialog, globalShortcut, ipcMain, nativeTheme, shell } = require('electron');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const { pathToFileURL } = require('url');
+const { scan, answers, answersPdf, slidesPdf } = require('./courses.js');
+const { ACTIONS, GLOBAL, accelerator, actionOf, clean, keyName } = require('../shared/page/keys.js');
+const { Progress } = require('./progress.js');
+const { Follow } = require('./follow.js');
+const snapshot = require('./snapshot.js');
+const maps = require('../shared/page/maps.js');
+const rules = require('../shared/page/rules.js');
+const notes = require('../shared/page/notes.js');
+const where = require('./where.js');
+const { Update } = require('./update.js');
+
+const LOCAL = process.env.STUDY_PANE_LOCAL || where.DEV && path.join(where.AWAY, 'pane.trial', 'local'); // a copy for working on the code has settings, progress, and a lock of its own
+if (LOCAL) app.setPath('userData', LOCAL);
+const PICKED = path.join(app.getPath('userData'), 'courses.txt'); // the folder you picked, when the pane isn't in the one with your courses
+const picked = () => { try { const at = fs.readFileSync(PICKED, 'utf8').trim(); return where.courses(at) ? at : null; } catch { return null; } };
+const ROOT = where.HOME || picked();                            // the folder with a folder for each course
+const DIR = process.env.STUDY_PANE_PROGRESS || ROOT && path.join(where.sync(ROOT), 'progress'); // the variable is for tests
+const TABLET = DIR && path.resolve(DIR, '..', 'tablet');               // what the Android app shows, next to it: the app syncs cloud.sync/
+const OLD = DIR && path.resolve(DIR, '..', '..', 'progress');           // where progress was until 2026.12.22. Read if it's there, never written
+const PAGES = [path.join(__dirname, 'page'), path.join(__dirname, '../shared/page')], PAGE = f => path.join(PAGES[0], f); // the pages only Windows has, and the main screen, which the Android app has too
+const FINISHED = 0.9;   // share of a vid played before closing it asks whether it's finished
+const SAVE_EVERY = { progress: 10, cards: 180, notes: 60 }; // seconds between saves of each kind of what's yours, while there's something to save
+const TELL_TABLET = 60; // seconds between snapshots for the Android app, at least
+
+const NOTES = !ROOT ? null : LOCAL ? path.join(LOCAL, 'notes') : ROOT; // where class notes go, in each course's product/notes/. A test, or a copy for working on the code, never puts one with yours
+
+// One pane per computer: the lock is Windows' own, not a synced file, so the other computer is never locked out.
+if (!app.requestSingleInstanceLock()) app.quit();
+else if (ROOT) start();
+else app.whenReady().then(pick);
+
+/** The first start, somewhere that isn't beside the courses: ask where they are, and start again with that. */
+async function pick() {
+  const { response } = await dialog.showMessageBox({ type: 'question', title: 'Study Pane', message: 'Where are your courses?', buttons: ['Pick the folder', 'Close'], cancelId: 1, noLink: true,
+    detail: 'Pick the folder that has a folder for each course in it. Your progress goes there too, in study.pane.' });
+  const { filePaths: [at] } = response ? { filePaths: [] } : await dialog.showOpenDialog({ title: 'The folder with your courses', properties: ['openDirectory'] });
+  if (!at) return app.quit();
+  if (!where.courses(at)) {
+    await dialog.showMessageBox({ type: 'info', title: 'Study Pane', message: 'There is no course in that folder.', detail: 'A course is a folder with agent/course/course.json in it. Pick the folder that your courses are in.', buttons: ['OK'] });
+    return pick();
+  }
+  fs.mkdirSync(path.dirname(PICKED), { recursive: true });
+  fs.writeFileSync(PICKED, at);
+  app.relaunch();
+  app.quit();
+}
+
+function start() {
+  app.setAppUserModelId('study.pane'); // one taskbar button for all its windows
+  const progress = new Progress(DIR, process.env.STUDY_PANE_DEVICE || os.hostname(), OLD);
+  for (const k of Object.values(progress.kept)) k.keepIn(app.getPath('userData'));
+  let courses = [];
+  let missing = [];           // what the scan couldn't find, in plain words
+  let main = null;
+  let quitting = false;
+  const update = new Update(path.join(app.getPath('userData'), 'update')); // newer versions, where the pane was installed
+  let offered = '', installing = false;
+  const windows = new Map();  // key -> window: a vid, a book section's chapter, a map, a wksht
+  const playing = new Map();  // webContents id -> { course, item, start, seconds }
+  const index = new Map();    // "kite.101|vid:madeup01801" -> { course, unit, item }
+
+  // ------------------------------------------------------------ what there is to do
+
+  let scanned = 0;
+  function rescan() {
+    scanned = Date.now();
+    ({ courses, problems: missing } = scan(ROOT));
+    index.clear();
+    for (const c of courses) {
+      for (const g of c.groups) for (const u of g.units) {
+        for (const i of u.items) index.set(`${c.code}|${i.id}`, { course: c.code, unit: u, item: i });
+      }
+    }
+  }
+
+  function view() {
+    const v = snapshot.view(ROOT, { courses, problems: missing }, progress);
+    return { ...v, problems: [...v.problems, ...Object.values(unsaved).flat()] };
+  }
+
+  // The Android app shows this same list, from a snapshot that the app gets from OneDrive (android/).
+  let sentAt = 0, sending = null;
+  function tellTablet(now) {
+    clearTimeout(sending);
+    sending = null;
+    const rest = sentAt + TELL_TABLET * 1000 - Date.now();
+    if (!now && rest > 0) { sending = setTimeout(tellTablet, rest); return; }
+    try {
+      if (snapshot.write(ROOT, path.join(TABLET, 'snapshot.json'), progress, unsaved.progress)) sentAt = Date.now();
+    } catch { /* the tablet keeps the last one; the next save tries again */ }
+  }
+
+  /** What's yours (shared/page/yours.js) is kept on this computer at once, and put in OneDrive when you stop, or after a while. `which`: only this kind of it. Gives what couldn't be saved. */
+  const unsaved = {}; // for each kind, what went wrong the last time
+  function save(which) {
+    const now = Object.entries(progress.kept).filter(([k, x]) => (!which || k === which) && x.busy);
+    for (const [k, x] of now) unsaved[k] = x.save().map(p => `Couldn't save your ${x.kind.what} (${p}). ${x.safe ? "They're kept on this computer, and the pane" : 'The pane'} will try again.`);
+    if (now.length) tellAll();
+    return now.flatMap(([k]) => unsaved[k]);
+  }
+
+  /** Each typed note is a page to read too, in the course's product/notes/. */
+  const noteFile = (c, key, ext) => path.join(NOTES, c.folder, `${notes.place(c.code, key)}.${ext}`);
+  let paged = {};
+  function writePages() {
+    for (const c of courses) try {
+      const { files, stamp } = progress.kept.notes.all(c.code);
+      if (paged[c.code] === stamp) continue;
+      for (const [key, n] of Object.entries(notes.gather(files).notes)) {
+        const to = noteFile(c, key, 'md'), [side, day] = key.split('/'), there = fs.existsSync(to);
+        if (notes.empty(n.html) && !there) continue;
+        const text = `# ${c.name} ${side.toUpperCase()}, ${day.replace(/-/g, '.')}: typed notes\n\n${notes.markdown(n.html)}\n`;
+        if (there && fs.readFileSync(to, 'utf8') === text) continue;
+        fs.mkdirSync(path.dirname(to), { recursive: true });
+        fs.writeFileSync(to, text);
+      }
+      paged[c.code] = stamp;
+    } catch { /* the notes themselves are safe: the next change tries again */ }
+  }
+  /** What's written with the pen: each file's place in the course's folder. */
+  function written(c) {
+    const dirs = d => { try { return fs.readdirSync(d).sort(); } catch { return []; } }, top = 'product/notes';
+    return ['lec', 'lab'].flatMap(s => dirs(path.join(NOTES, c.folder, top, s)).flatMap(d => dirs(path.join(NOTES, c.folder, top, s, d)).filter(f => f.endsWith('.notes.pdf')).map(f => `${top}/${s}/${d}/${f}`)));
+  }
+
+  function tellAll() {
+    writePages();
+    tellTablet();
+    for (const w of BrowserWindow.getAllWindows()) w.webContents.send('changed');
+  }
+
+  // ------------------------------------------------------------ windows
+
+  const boundsFile = path.join(app.getPath('userData'), 'windows.json'); // sizes and places, kept per computer
+  const bounds = (() => { try { return JSON.parse(fs.readFileSync(boundsFile, 'utf8')); } catch { return {}; } })();
+
+  const keysFile = path.join(app.getPath('userData'), 'keys.json'); // the keys you changed, kept per computer too
+  let keys = clean((() => { try { return JSON.parse(fs.readFileSync(keysFile, 'utf8')); } catch { return null; } })());
+
+  const ownFile = path.join(app.getPath('userData'), 'settings.json'); // the other settings, kept per computer as well
+  let own = { follow: true };
+  try { own = { ...own, ...JSON.parse(fs.readFileSync(ownFile, 'utf8')) }; } catch { /* none changed yet */ }
+  const saveOwn = () => { try { fs.writeFileSync(ownFile, JSON.stringify(own, null, 1)); } catch { /* it still counts until the pane closes */ } };
+
+  nativeTheme.themeSource = 'light'; // the one theme there is, for title bars, menus, and Chrome's PDF viewer too
+  const BEHIND = '#e3dfd4'; // what's behind a window's page, before it's there: --bg in page/style.css
+
+  function onScreen(b) {
+    const { screen } = require('electron');
+    return b && screen.getAllDisplays().some(({ workArea: a }) =>
+      b.x < a.x + a.width - 80 && b.x + b.width > a.x + 80 && b.y >= a.y - 10 && b.y < a.y + a.height - 80);
+  }
+
+  /** Where a kind of window was when it last closed, and whether it filled the screen. A second one of the kind goes a
+   *  little below the first. Nothing if it was on a screen that isn't there now. */
+  function placeFor(place, kind) {
+    const s = bounds[place] || bounds[kind];
+    if (!onScreen(s)) return {};
+    const { x, y, width, height, max, full } = s, n = [...windows.values()].filter(w => w.place === place).length;
+    if (!n) return { b: { x, y, width, height }, max, full };
+    const b = { x: x + 32 * n, y: y + 32 * n, width, height };
+    return { b: onScreen(b) ? b : { x, y, width, height } };
+  }
+
+  /** Save where a window is now: its size and place when it doesn't fill the screen, and whether it does. */
+  function remember(win) {
+    if (win.isDestroyed() || !win.settled) return; // still on its way to where it was
+    const { screen } = require('electron');
+    const full = win.isFullScreen(), small = win.isMinimized(), max = full || small ? !!win.wasMax : win.isMaximized();
+    let b = win.getNormalBounds();
+    if ((full || max) && !small) { // that place can be on another screen than the one it fills
+      const here = screen.getDisplayMatching(win.getBounds()).workArea, there = screen.getDisplayMatching(b).workArea;
+      if (here.x !== there.x || here.y !== there.y) b = { ...b, x: b.x - there.x + here.x, y: b.y - there.y + here.y };
+    }
+    bounds[win.place] = { ...b, max, full };
+    try { fs.writeFileSync(boundsFile, JSON.stringify(bounds)); } catch { /* only the window's place is lost */ }
+  }
+
+  /** Full screen on or off. A PDF needs more than this: fullPdf(). */
+  function fill(win, on = !win.isFullScreen()) {
+    if (on) win.wasMax = win.isMaximized();
+    win.setFullScreen(on);
+  }
+
+  function open(key, kind, size, title, prefs = {}, place = kind) {
+    const old = windows.get(key);
+    if (old) { if (old.isMinimized()) old.restore(); if (!old.isVisible()) old.show(); old.focus(); return { win: old, isNew: false }; }
+    const { b, max, full } = placeFor(place, kind);
+    const win = new BrowserWindow({ ...size, ...b, title, show: false, autoHideMenuBar: true,
+      backgroundColor: BEHIND,
+      webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, ...prefs } });
+    win.kind = kind;
+    win.key = key;
+    win.place = place;
+    win.toFull = kind === 'pages' && full; // a PDF has to load first
+    win.removeMenu();
+    windows.set(key, win);
+    win.once('ready-to-show', () => {
+      const before = win.quietly && BrowserWindow.getFocusedWindow();
+      if (win.quietly) win.showInactive(); else win.show();
+      if (max) { win.maximize(); win.wasMax = true; }
+      if (full && !win.toFull) fill(win, true);
+      if (before && !before.isDestroyed()) before.focus(); // filling the screen takes the keyboard
+      win.settled = !win.toFull;
+    });
+    const tellFull = () => { if (!win.isDestroyed()) win.webContents.send('full', win.isFullScreen()); };
+    for (const e of ['enter-full-screen', 'leave-full-screen']) win.on(e, tellFull);
+    win.webContents.on('did-finish-load', tellFull);
+    win.on('maximize', () => { win.wasMax = true; });
+    win.on('unmaximize', () => setTimeout(() => { // going to full screen or the taskbar can say this too
+      if (!win.isDestroyed() && !win.isFullScreen() && !win.isMinimized()) win.wasMax = win.isMaximized();
+    }, 300));
+    let soon = null;
+    for (const e of ['move', 'resize', 'maximize', 'unmaximize', 'enter-full-screen', 'leave-full-screen']) {
+      win.on(e, () => { clearTimeout(soon); soon = setTimeout(remember, 500, win); }); // in case the computer stops
+    }
+    if (kind !== 'vid' && kind !== 'settings') listen(win); // a vid has its own; Settings has to be able to catch any key
+    win.on('page-title-updated', e => e.preventDefault());
+    win.on('closed', () => windows.delete(key));
+    win.on('close', () => { clearTimeout(soon); remember(win); });
+    win.webContents.setWindowOpenHandler(({ url }) => { web(url); return { action: 'deny' }; });
+    win.webContents.on('will-navigate', (e, url) => { // the pages stay put; a map's links open their own way
+      if (url.split('#')[0] === win.webContents.getURL().split('#')[0]) return;
+      e.preventDefault();
+      if (/^https?:/.test(url)) web(url);
+      else if (/^file:.*\.html(#|$)/i.test(url)) {
+        const p = require('url').fileURLToPath(url.split('#')[0]);
+        if (p.startsWith(ROOT) && fs.existsSync(p)) openMap(p, path.basename(p));
+      }
+    });
+    return { win, isNew: true };
+  }
+
+  function web(url) { if (/^https?:\/\//i.test(url)) shell.openExternal(url); }
+
+  /** The keys, the same in every window. They're caught here first, so they work with the keyboard inside a PDF too. A key works on
+   *  the window you're in if it can do that. If not, it goes to a vid: the window's own, or the one you used last. */
+  function listen(win) {
+    win.webContents.on('before-input-event', (e, k) => {
+      if (k.type !== 'keyDown' || win.typing) return;
+      const a = actionOf(keys, keyName(k)), once = f => { e.preventDefault(); if (!k.isAutoRepeat) f(); };
+      const full = () => win.kind === 'pages' ? fullPdf(win) : fill(win);
+      const own = win.vid && windows.get(win.vid);
+      if (k.key === 'Escape') { if (win.sheet) once(() => act(win, 'over')); else if (win.isFullScreen()) once(full); }
+      else if (a === 'full') once(full);
+      else if (['cal', 'cards', 'calview', 'map', 'notes', 'allnotes', 'big', 'sync'].includes(a) && win.kind === 'main') once(() => act(win, a));
+      else if (a === 'settings') once(openSettings);
+      else if (a === 'marks') { if (win.kind === 'pages') once(() => act(win, a)); }
+      else if (a === 'slides' && win.kind === 'answers') once(() => flip(win));
+      else if (a === 'over' && win.hasAnswers || a === 'clear' && win.hasAnswers && win.leads) once(() => act(win, a));
+      else if (/^Arrow/.test(k.key) && win.kind !== 'answers') return; // they turn a PDF's pages, and scroll the others
+      else if (k.key === ' ' && !own) return;                          // presses a button, or goes down a page
+      else if (own || latest()) toVid(own || latest(), e, k, a);
+    });
+  }
+  const act = (win, action) => win.webContents.executeJavaScript(`act(${JSON.stringify(action)})`, true).catch(() => {}); // true: as if you pressed it there
+
+  function openMain() {
+    const { win, isNew } = open('main', 'main', { width: 1440, height: 960, minWidth: 720, minHeight: 480 }, 'Study Pane',
+                                { preload: PAGE('preload.js') });
+    main = win;
+    if (!isNew) return;
+    win.loadFile(path.join(PAGES[1], 'main.html'));
+    win.on('focus', tellAll); // OneDrive may have brought newer progress
+    win.on('close', async e => { // closing the pane closes every window, so an open vid can still ask
+      if (quitting) return;
+      e.preventDefault();
+      for (const w of [...windows.values()]) if (w !== win && !(await finish(w))) { installing = false; return; }
+      quitting = true;
+      save();
+      app.quit();
+    });
+  }
+
+  function openVid(course, unit, item) {
+    const { win, isNew } = open(`vid|${course}|${item.id}`, 'vid', { width: 1280, height: 860, minWidth: 560, minHeight: 400 },
+      `${unit.label}: ${item.title}`, { preload: PAGE('preload.js'), autoplayPolicy: 'no-user-gesture-required', plugins: true });
+    if (!isNew) return;
+    win.item = { course, id: item.id };
+    const its = wkshtOf(`${course}|${item.id}`);
+    if (its) win.wksht = { path: path.relative(ROOT, its.file).split(path.sep).join('/'), title: its.title, pages: answers(ROOT, its.file).pages };
+    win.time = progress.get(course).of(item.id).at || 0;
+    win.leads = `${course}|${item.id}`;
+    lastVid = win;
+    lead(win);
+    win.on('focus', () => { lastVid = win; lead(win); });
+    takeKeys();
+    win.webContents.on('before-input-event', (e, k) => { // with the answers over the vid, the PDF can have the keyboard
+      if (k.type !== 'keyDown') return;
+      if (win.sheet) toVid(win, e, k, k.key === 'Escape' ? 'over' : actionOf(keys, keyName(k)));
+      else if (k.key === 'Escape' && win.isFullScreen()) { e.preventDefault(); fill(win, false); }
+    });
+    win.loadFile(PAGE('vid.html'), { query: { key: `${course}|${item.id}` } });
+    win.on('close', e => {
+      if (win.asked) return;
+      e.preventDefault();
+      finish(win);
+    });
+    win.on('closed', () => { closeAnswers(win); takeKeys(); });
+  }
+
+  /** A book at one of its sections, with its wksht to go along: the tablet's and the answers' pages turn with the book's, as with a vid's
+   *  (2026.12.23). `aside`: opened from a vid, to look something up, so the tablet stays with the vid. */
+  function openBook(course, unit, item, aside, page, marks) {
+    const w = unit.items.find(i => i.type === 'wksht' && i.book === item.book && i.file), key = w ? `${course}|${w.id}` : '';
+    const its = w && fs.existsSync(answersPdf(w.file)), pages = w ? answers(ROOT, w.file).pages : [];
+    const { win, isNew } = openPdf(`book|${unit.path}|${item.doc}`, item.file, `${unit.label}: ${unit.title}${item.optional ? `, ${item.bookName}` : ''}`,
+      page || item.first, `${course}|${item.id}`, 'book', '', { lead: key, answers: its && answersPdf(w.file), quiet: aside || !pages.length, turned: !!page && page !== item.first, marks });
+    win.leads = key;
+    win.wksht = w && { path: path.relative(ROOT, w.file).split(path.sep).join('/'), title: w.title, pages };
+    win.time = page || rules.startOf(pages, item.section, item.first);
+    win.aside = !!aside && (isNew || win.aside);
+    lead(win);
+    if (!isNew) { passOn(win); return; }
+    win.on('focus', () => lead(win));
+    win.on('closed', () => closeAnswers(win));
+  }
+
+  /** The answers of a vid or book close with it. */
+  function closeAnswers(win) {
+    const a = win.leads && windows.get(`answers|${win.leads}`);
+    if (a) { a.withVid = true; a.close(); }
+    tellFollower();
+  }
+
+  // The tablet's wksht follows the vid or book used last (follow.js). A book opened from a vid only does once no vid is open.
+  let led = null;
+  const lead = win => { if (!win.aside || !vids().length) led = win; tellFollower(); };
+  function leader() {
+    const open = [...windows.values()].filter(w => !w.isDestroyed()), all = open.filter(w => w.kind === 'vid' || w.leads && !(w.aside && vids().length));
+    return all.includes(led) ? led : all.pop();
+  }
+  const pageOf = win => win.wksht ? rules.turnTo(win.wksht.pages, win.time || 0, win.kind !== 'vid') : 0;
+  const follow = new Follow(path.join(TABLET, 'link'), () => {
+    const win = own.follow && leader(), f = win && win.wksht && find(win.leads);
+    if (!f) return null;
+    return { key: win.leads, path: win.wksht.path, title: win.wksht.title, page: pageOf(win), done: !!progress.get(f.course).of(f.item.id, f.item.was).done };
+  });
+  const tellFollower = () => { if (own.follow || follow.timer) follow.start(); };
+
+  /** It moved: turn the tablet's page, and the answers'. */
+  function passOn(win) {
+    if (win === leader()) follow.moved(`${win.leads} ${pageOf(win)}`);
+    const a = windows.get(`answers|${win.leads}`);
+    if (a && !a.isDestroyed()) a.webContents.send('time', win.time);
+  }
+
+  /** The wksht of a vid, by the vid's key, or of a book, by the wksht's own. */
+  function wkshtOf(key) {
+    const f = find(key);
+    const w = f && (f.item.type === 'wksht' ? f.item : f.unit.items.find(i => i.type === 'vidwksht' && i.of === f.item.id));
+    return w && w.file ? w : null;
+  }
+  /** The vid or book that's open with that key. */
+  const hostOf = key => [...windows.values()].find(w => w.leads === key && !w.isDestroyed());
+
+  /** The answers window of a vid or book that's open. "Quietly" leaves you in it, and leaves the answers blurred: when you ask for them yourself, they're there to be read. */
+  function openAnswers(key, quietly) {
+    const vid = hostOf(key), w = wkshtOf(key);
+    if (!vid || !w || quietly && windows.has(`answers|${key}`)) return;
+    const place = vid.kind === 'vid' ? 'answers' : 'answers.book'; // a book's starts out where the vid's was
+    const { win, isNew } = open(`answers|${key}`, 'answers', { width: 1000, height: 720, minWidth: 420, minHeight: 320 },
+      `${vid.kind === 'vid' ? 'Answers and slides' : 'Answers'}: ${w.title}`, { preload: PAGE('preload.js'), plugins: true }, place);
+    if (!quietly) setClear(key, true);
+    if (!isNew) return;
+    win.quietly = quietly;
+    win.vid = vid.key;
+    vid.webContents.send('answers.window', true); // which puts them away there: never in two places
+    if (!onScreen(bounds[place] || bounds.answers)) besides(vid, win);
+    win.loadFile(PAGE('answers.html'), { query: { key } });
+    win.on('close', () => {
+      if (vid.isDestroyed()) return;
+      vid.webContents.send('answers.window', false);
+      if (!win.withVid && !quitting) vid.webContents.send('answers.closed');
+      if (!vid.sheet) setClear(key, false);
+    });
+  }
+
+  /** Unblur a vid's or book's answers, in their window and over it, or blur them again. They're blurred the next time they're opened. */
+  function setClear(key, on) {
+    for (const w of [hostOf(key), windows.get(`answers|${key}`)]) {
+      if (w && !w.isDestroyed()) { w.clear = on; w.webContents.send('clear', on); }
+    }
+  }
+
+  /** Switch an answers window between the answers and the slides. */
+  const flip = win => win.webContents.executeJavaScript('sheet.flip()').catch(() => {});
+
+  /** Do what a key does in a vid, wherever the keyboard is. */
+  function toVid(vid, e, k, action) {
+    if (!action) return;
+    e?.preventDefault();
+    if (k.isAutoRepeat && action !== 'back' && action !== 'ahead') return;
+    act(vid, action);
+  }
+
+  // Global hotkeys: they reach the vid used last from any program. They're only taken from Windows while a vid is open, and
+  // not while Settings is in front, where pressing one has to reach the page.
+  let lastVid = null, struck = {};
+  const vids = () => [...windows.values()].filter(w => w.kind === 'vid' && !w.isDestroyed());
+  const latest = () => vids().includes(lastVid) ? lastVid : vids().pop();
+  const taking = () => ACTIONS.filter(([a]) => a.startsWith(GLOBAL) && keys[a][0]).map(([a]) => [a, accelerator(keys[a][0])]);
+  const take = (key, f) => { try { return globalShortcut.register(key, f); } catch { return false; } };
+  function takeKeys(pause = false) {
+    globalShortcut.unregisterAll();
+    if (pause || !vids().length) return;
+    for (const [a, key] of taking()) take(key, () => strike(a.slice(GLOBAL.length)));
+  }
+  function strike(action) {
+    const vid = latest(), now = Date.now(), held = now - (struck[action] || 0) < 200;
+    struck[action] = now;
+    if (vid && !(held && action !== 'back' && action !== 'ahead')) toVid(vid, null, {}, action);
+  }
+
+  function openSettings() {
+    const { win, isNew } = open('settings', 'settings', { width: 760, height: 860, minWidth: 560, minHeight: 360 }, 'Study Pane: Settings',
+      { preload: PAGE('preload.js') });
+    if (!isNew) return;
+    win.loadFile(PAGE('settings.html'));
+    win.on('focus', () => takeKeys(true));
+    win.on('blur', () => takeKeys());
+    win.on('closed', () => takeKeys());
+  }
+
+  /** The first time: the answers on the other screen, or the two next to each other if there's only one. */
+  function besides(vid, win) {
+    const { screen } = require('electron');
+    const here = screen.getDisplayMatching(vid.getBounds()), other = screen.getAllDisplays().find(d => d.id !== here.id);
+    if (other) {
+      const a = other.workArea, width = Math.min(1400, a.width), height = Math.min(900, a.height);
+      win.setBounds({ x: a.x + Math.round((a.width - width) / 2), y: a.y + Math.round((a.height - height) / 2), width, height });
+      return;
+    }
+    const a = here.workArea, left = Math.round(a.width * 0.5);
+    if (vid.isFullScreen()) return;
+    if (vid.isMaximized()) vid.unmaximize();
+    const height = Math.min(a.height, 900), y = a.y + Math.round((a.height - height) / 2);
+    vid.setBounds({ x: a.x, y, width: left, height });
+    win.setBounds({ x: a.x + left, y, width: a.width - left, height });
+  }
+
+  /** A PDF in a window of its own: a book with two pages side by side, anything else one page at a time. */
+  function openPdf(key, file, title, page, item, place, by, { answers, vid, lead, quiet, turned, marks } = {}) {
+    const room = require('electron').screen.getPrimaryDisplay().workAreaSize; // two pages, or one wide wksht page, need the width
+    const { win, isNew } = open(key, 'pages', { width: Math.min(1500, room.width), height: Math.min(1000, room.height),
+      minWidth: 480, minHeight: 400 }, title, { preload: PAGE('preload.js'), plugins: true }, place);
+    win.setTitle(title);
+    if (!isNew && place === 'book' && win.file === file && !win.webContents.isLoading()) { // it's there: only turn to the page
+      win.webContents.send('go', { key: item, page: page || 1, marks, turned });
+      return { win, isNew };
+    }
+    win.file = file;
+    win.vid = vid;
+    win.hasAnswers = !!answers;
+    win.sheet = false;
+    const query = { file: pathToFileURL(file).href, page: String(page || 1), title, key: item || '', by: by || '', two: place === 'book' ? '1' : '',
+      answers: answers ? pathToFileURL(answers).href : '', lead: lead || '', quiet: quiet ? '1' : '', marks: marks === undefined ? '' : JSON.stringify(marks), of: vid ? vid.slice('vid|'.length) : '' }; // lead: the wksht that follows a book
+    win.loadFile(PAGE('pdf.html'), { query });
+    return { win, isNew };
+  }
+
+  function openMap(file, title) {
+    const ofCourse = courses.some(c => c.links.some(l => l.file === file)); // the course map has a place of its own
+    const { win, isNew } = open(`map|${file}`, 'map', { width: 1200, height: 900 }, title, { preload: PAGE('typing.js') }, ofCourse ? 'map.course' : 'map');
+    if (isNew) win.loadFile(file);
+  }
+
+  // ------------------------------------------------------------ the PDF viewer
+
+  // Electron's PDF viewer has no setting for two pages, so these use its own commands. It sits in a frame inside
+  // pdf.html that only this part of the pane can reach. Its insides can change with a new Electron: then these
+  // return false, and the PDF still opens, one page at a time.
+
+  /** Run a function in a window's PDF viewer. False if the viewer isn't there or doesn't work this way. */
+  async function inViewer(win, f, ...args) {
+    for (const frame of win.webContents.mainFrame.framesInSubtree.filter(x => x.url.startsWith('chrome-extension:'))) {
+      try { // the answers and the slides have a viewer each: the first one this works in is the one
+        const got = await frame.executeJavaScript(`(${f})(...${JSON.stringify(args)})`, true);
+        if (got !== false) return got;
+      } catch { /* try the next one */ }
+    }
+    return false;
+  }
+
+  /** One page or two, fitted to the window, with this page showing. Waits for the PDF to load: the one with this number in its address. */
+  async function showSpread(win, page, load, two) {
+    for (let i = 0; i < 300 && !win.isDestroyed(); i++) {
+      const ready = await inViewer(win, async (page, load, two) => {
+        const v = document.querySelector('pdf-viewer');
+        if (!v || v.loadState_ !== 'success' || !String(v.originalUrl).includes(`?${load}#`)) return false;
+        const n = v.documentDimensions.pageDimensions.length;
+        const until = async (f, ms) => { for (let t = 0; t < ms && !f(); t += 20) await new Promise(r => setTimeout(r, 20)); return f(); };
+        window.wanted = Math.min(page, n) - 1;
+        const fit = () => v.viewport.fitToPage({ page: window.wanted });
+        if (two && n > 1 && !v.viewport.twoUpViewEnabled()) {
+          // Up to a second after the change, the viewer calls this once to go to a page it works out, often the wrong one.
+          const stop = () => { delete v.viewport.goToPage; };
+          v.viewport.goToPage = () => { stop(); fit(); };
+          setTimeout(stop, 5000);
+          v.shadowRoot.querySelector('#toolbar').shadowRoot.querySelector('#twoPageViewButton').click();
+          if (!await until(() => v.viewport.twoUpViewEnabled(), 3000)) { stop(); return false; }
+        }
+        fit();
+        v.forceFit('fit-to-page'); // the viewer's own Fit button now offers the other choice
+        v.shadowRoot.querySelector('#plugin').focus();
+        return true;
+      }, page, load, two);
+      if (ready) {
+        if (!win.isDestroyed() && win.isFullScreen()) await dress(win, true, page - 1); // opened again in full screen
+        return true;
+      }
+      await new Promise(r => setTimeout(r, 100));
+    }
+    return false;
+  }
+
+  /** Go to a page in the PDF that's open, and leave the view as it is. With several open: the one with `load` in its address. */
+  const showPage = (win, page, load) => inViewer(win, (page, load) => {
+    const v = document.querySelector('pdf-viewer');
+    if (!v || load && !String(v.originalUrl).includes(`?${load}#`)) return false;
+    if (v.loadState_ !== 'success' || v.showErrorDialog) return false; // so pdf.js loads it again
+    const viewport = v.viewport; // only once it has loaded: there's none before that
+    page = Math.min(page, v.documentDimensions.pageDimensions.length);
+    window.wanted = page - 1;
+    if (viewport.fittingType === 'fit-to-page') viewport.fitToPage({ page: page - 1 });
+    else viewport.goToPage(page - 1);
+    return true;
+  }, page, load);
+
+  /** Boxes over a page, so what you came for stands out: [[left, top, right, bottom], ...], as parts of the page. None takes them away. They stay on
+   *  their page however it's scrolled and zoomed, and are only drawn over it: the PDF isn't touched. */
+  const markPdf = (win, load, page, marks, colors) => inViewer(win, (load, page, marks, [fill, edge]) => {
+    const v = document.querySelector('pdf-viewer');
+    if (!v || !String(v.originalUrl).includes(`?${load}#`) || v.loadState_ !== 'success') return false;
+    const view = v.viewport, over = v.shadowRoot.querySelector('#main');
+    window.spots?.away();
+    if (!marks.length || page > v.documentDimensions.pageDimensions.length) return true;
+    const boxes = marks.map(() => Object.assign(document.createElement('div'), { className: 'spot' }));
+    for (const b of boxes) b.style.cssText = `position:fixed;pointer-events:none;box-sizing:border-box;mix-blend-mode:multiply;background:${fill};border-radius:3px;outline:1.5px solid ${edge}`;
+    let zoom = view.getZoom(), wait = 0;
+    const draw = () => {
+      const r = view.getPageScreenRect(page - 1);
+      marks.forEach(([a, b, c, d], n) => Object.assign(boxes[n].style, { left: `${r.x + a * r.width - 2}px`, top: `${r.y + b * r.height - 1}px`, width: `${(c - a) * r.width + 4}px`, height: `${(d - b) * r.height + 2}px`, visibility: wait ? 'hidden' : '' }));
+    };
+    const was = view.viewportChangedCallback_, mine = (...a) => {
+      was?.(...a);
+      if (view.getZoom() !== zoom) { // the page is drawn at its new size a moment later: away until then
+        zoom = view.getZoom();
+        clearTimeout(wait);
+        wait = setTimeout(() => { wait = 0; draw(); }, 250);
+      }
+      draw();
+    };
+    view.viewportChangedCallback_ = mine;
+    addEventListener('resize', draw);
+    window.spots = { away() { for (const b of boxes) b.remove(); clearTimeout(wait); removeEventListener('resize', draw); if (view.viewportChangedCallback_ === mine) view.viewportChangedCallback_ = was; window.spots = null; } };
+    over.append(...boxes);
+    const r = view.getPageScreenRect(page - 1), top = r.y + marks[0][1] * r.height, left = r.x + marks[0][0] * r.width; // zoomed in, the page can be there and the spot not
+    if (view.fittingType !== 'fit-to-page' && (top < 80 || top > innerHeight - 120 || left < 0 || left > innerWidth - 120)) {
+      const z = view.getZoom(), p = v.documentDimensions.pageDimensions[page - 1];
+      view.goToPageAndXy(page - 1, Math.max(0, marks[0][0] * p.width - 30 / z), Math.max(0, marks[0][1] * p.height - innerHeight / 4 / z));
+    }
+    draw();
+    return true;
+  }, load, page, marks, colors);
+
+  /** Full screen on or off: nothing but the pages, fitted to the screen. It's the window that fills the screen, never the
+   *  viewer's own Present command: that one lifts the PDF out of its page and puts it back, which can start the PDF
+   *  engine again with nothing left to load ("Failed to load PDF document"). Hiding the PDF with display: none always does. */
+  async function fullPdf(win) {
+    const on = !win.isFullScreen();
+    const page = await inViewer(win, () => { const v = document.querySelector('pdf-viewer'); return v.loadState_ === 'success' && v.viewport.getMostVisiblePage(); });
+    fill(win, on);
+    if (page !== false) await dress(win, on, page);
+  }
+
+  /** The viewer for full screen: its bars hidden, the pages fitted, and the wheel and arrow keys turning them. Or as it was. */
+  const dress = (win, on, page) => inViewer(win, async (on, page) => {
+    const v = document.querySelector('pdf-viewer');
+    if (v.loadState_ !== 'success' || v.showErrorDialog) return false;
+    const view = v.viewport;
+    if (on && view.savedZoom_ === null) view.saveZoomState();
+    for (const id of ['toolbar', 'sidenav-container']) v.shadowRoot.getElementById(id).style.display = on ? 'none' : '';
+    view.gestureDetector_.setPresentationMode(on); // the wheel turns pages
+    v.pluginController_.setPresentationMode(on);
+    if (on) {
+      view.arrowUpDownHandler_ = (e, typing) => {
+        if (typing || e.shiftKey || e.ctrlKey || e.altKey || e.metaKey) return;
+        if (e.key === 'ArrowDown') view.goToNextPage(); else view.goToPreviousPage();
+        e.preventDefault();
+      };
+    } else delete view.arrowUpDownHandler_;
+    for (let same = 0, was = '', n = 0; same < 4 && n < 60; n++) { // until the window has its new size
+      await new Promise(r => setTimeout(r, 25));
+      const now = `${innerWidth} ${innerHeight}`;
+      same = now === was ? same + 1 : 0;
+      was = now;
+    }
+    if (!on && view.savedZoom_ !== null) view.restoreZoomState();
+    if (on || view.fittingType === 'fit-to-page') view.fitToPage({ page }); else view.goToPage(page);
+    v.shadowRoot.querySelector('#plugin').focus(); // so the arrow keys turn the pages
+    return true;
+  }, on, page);
+
+  // ------------------------------------------------------------ closing a vid
+
+  /** Save a window's vid, ask about finishing it, and close it. False if you went back to the vid. */
+  async function finish(win) {
+    if (win.isDestroyed()) return true;
+    if (win.item) {
+      if (win.asking) return false;
+      const { course, id } = win.item;
+      await Promise.race([win.webContents.executeJavaScript('pauseAndReport()').catch(() => {}),
+                          new Promise(r => setTimeout(r, 1000))]);
+      const s = progress.get(course).of(id);
+      if (!s.done && rules.share(s) >= FINISHED) {
+        win.asking = true;
+        if (win.isMinimized()) win.restore();
+        const { response } = await dialog.showMessageBox(win, {
+          type: 'question', title: 'Study Pane', message: 'Mark this vid completed?',
+          detail: `${win.getTitle()}\nYou've watched ${Math.floor(rules.share(s) * 100)}% of it.`,
+          buttons: ['Mark completed', 'Not yet', 'Keep watching'], defaultId: 0, cancelId: 2, noLink: true });
+        win.asking = false;
+        if (response === 2) return false;
+        if (response === 0) progress.change(course, id, { done: new Date().toISOString() });
+      }
+      const p = playing.get(win.webContents.id);
+      if (p && p.seconds >= 5) {
+        progress.record(course, { id, start: p.start, seconds: Math.round(p.seconds) });
+      }
+      playing.delete(win.webContents.id);
+      const its = windows.get(`answers|${course}|${id}`);
+      if (its) its.withVid = true; // closing with the vid isn't you closing it
+      win.asked = true;
+      save('progress');
+    }
+    win.destroyOnClose = true;
+    win.close();
+    return true;
+  }
+
+  // ------------------------------------------------------------ what the pages can ask for
+
+  const find = key => index.get(String(key));
+  const unitAt = (course, at) => (courses.find(c => c.code === course)?.groups || []).flatMap(g => g.units).find(u => u.path === at);
+  const ours = e => e.senderFrame && PAGES.some(p => e.senderFrame.url.startsWith(`${pathToFileURL(p).href}/`));
+  const handle = (name, f) => ipcMain.handle(name, (e, ...a) => { if (ours(e)) return f(e, ...a); });
+
+  handle('view', (e, again) => { if (again) rescan(); return view(); });
+
+  handle('mark', (e, key, done) => {
+    const f = find(key);
+    if (!f) return;
+    progress.change(f.course, f.item.id, { done: done ? new Date().toISOString() : null }, f.item.was);
+    save();
+  });
+
+  handle('plan', (e, key, day) => { // put it on a day of the calendar, or take it off
+    const f = find(key);
+    if (!f) return;
+    progress.change(f.course, f.item.id, { planned: /^\d{4}-\d\d-\d\d$/.test(day) ? day : null }, f.item.was);
+    save();
+  });
+
+  /** Open an item where you left off. `page`: at this page of its PDF, where `marks` stand out (null: there are none, and it says so). `part`: not a section of a book but its part of the wksht, or of the wksht's answers. */
+  handle('open', async (e, key, { page, part, marks } = {}) => {
+    const f = find(key);
+    if (!f) return;
+    const { course, unit, item } = f;
+    if (part && item.type === 'reading') {
+      const w = unit.items.find(i => i.type === 'wksht' && i.book === item.book && i.file), its = w && answersPdf(w.file), at = w && rules.partOf(answers(ROOT, w.file).pages, item.section) || 1;
+      if (!w) return;
+      if (part === 'answers') { if (fs.existsSync(its)) openPdf(`file|${its}`, its, `${unit.label}: ${w.title}, answers`, at, '', undefined, w.by); return; }
+      openPdf(`wksht|${course}|${w.id}`, w.file, `${unit.label}: ${w.title}`, at, '', 'wksht', w.by, { answers: fs.existsSync(its) && its });
+      return;
+    }
+    if (item.type === 'vid') {
+      if (item.file) openVid(course, unit, item);
+      else web(rules.watchUrl({ ...item, ...progress.get(course).of(item.id) }));
+    } else if (item.file && item.type === 'reading') {
+      openBook(course, unit, item, from(e).kind === 'vid', +page || rules.pageOf({ ...item, ...progress.get(course).of(item.id, item.was) }), marks);
+    } else if (item.file && /\.pdf$/i.test(item.file)) {
+      const its = answersPdf(item.file);
+      openPdf(`wksht|${course}|${item.id}`, item.file, `${unit.label}: ${item.title}`, 1, '', 'wksht', item.by,
+        { answers: fs.existsSync(its) && its, vid: item.of && `vid|${course}|${item.of}` });
+    } else if (item.file) await openFile(item.file, `${unit.label}: ${item.title}`, item.title);
+  });
+
+  /** Open a file the way its kind opens: a map or a PDF in the pane, a Word file in its own program. */
+  async function openFile(file, title, name, by) {
+    if (/\.html$/i.test(file)) return openMap(file, title);
+    if (/\.pdf$/i.test(file)) return openPdf(`file|${file}`, file, title, 1, '', undefined, by);
+    const problem = await shell.openPath(file);
+    if (problem) dialog.showMessageBox(main, { type: 'warning', title: 'Study Pane', message: `Couldn't open the ${name.toLowerCase()}.`, detail: problem });
+  }
+
+  handle('link', async (e, course, at, n) => { // at: a unit's path, an exam's or practical's id, or nothing for the course
+    const c = courses.find(x => x.code === course);
+    const from = !c || !at ? c : c.groups.find(g => g.id === at) || c.groups.flatMap(g => g.units).find(u => u.path === at);
+    const l = from && from.links[n];
+    if (l) await openFile(l.file, `${at ? from.label : c.name}: ${l.label}`, l.label, l.by);
+  });
+
+  handle('map', (e, course, at) => { // a chapter's whole concept map, for the main screen to draw
+    const u = unitAt(course, at), l = u && u.links.find(x => x.kind === 'concept.map');
+    return l ? maps.whole(maps.load(l.file), u.items.filter(i => i.type === 'reading' && !i.optional)) : null;
+  });
+  handle('courseMap', (e, course) => {
+    const l = (courses.find(c => c.code === course) || { links: [] }).links.find(x => x.kind === 'course.map');
+    return l ? maps.course(fs.readFileSync(l.file, 'utf8')) : null;
+  });
+  handle('sync', () => { // OneDrive does the syncing: this gives it everything there is, and reads what it brought
+    rescan();
+    save();
+    tellAll();
+    tellTablet(true);
+    return Object.values(unsaved).flat().length ? 'Not saved' : 'Saved';
+  });
+  handle('asOf', () => scanned);
+  handle('guide', (e, course, at) => { // its study guide's page
+    const u = unitAt(course, at), l = u && u.links.find(x => x.kind === 'study.guide');
+    return l ? pathToFileURL(l.file).href : null;
+  });
+
+  const DECK = path.join(TABLET, 'cards'); // made by cards.py
+  /** What the pane itself has to go with a kind of what's yours. `stamp` changes when it does. */
+  const WITH = {
+    cards: () => { // the list of them
+      let list = { courses: {} }, stamp = '';
+      const problems = [];
+      try { stamp = fs.statSync(path.join(DECK, 'cards.json')).mtimeMs; } catch { /* none made yet */ }
+      return { stamp, read: () => { if (stamp) try { list = JSON.parse(fs.readFileSync(path.join(DECK, 'cards.json'), 'utf8')); } catch (x) { problems.push(`The list of flashcards can't be read (${x.message}).`); } return { list, problems }; } };
+    },
+    notes: () => { const its = Object.fromEntries(courses.map(c => [c.code, written(c)])); return { stamp: its, read: () => ({ written: its }) }; }, // which classes have something written with the pen
+  };
+  handle('yours', (e, kind, stamp) => { // one kind of it, from every device
+    if (!Object.hasOwn(progress.kept, kind)) return null;
+    const its = courses.map(c => [c.code, progress.kept[kind].all(c.code)]), more = WITH[kind]?.(), now = JSON.stringify([more?.stamp, its.map(([, x]) => x.stamp)]);
+    return now === stamp ? null : { stamp: now, files: Object.fromEntries(its.map(([c, x]) => [c, x.files])), problems: [], ...more?.read() };
+  });
+  handle('keep', (e, kind, course, change) => Object.hasOwn(progress.kept, kind) && courses.some(c => c.code === course) ? progress.kept[kind].keep(course, change) : 'no such course');
+  handle('stopped', (e, kind) => Object.hasOwn(progress.kept, kind) ? save(kind)[0] || '' : '');
+  handle('picture', (e, name) => /^[\w.-]+\.jpg$/.test(name) ? pathToFileURL(path.join(DECK, name)).href : '');
+  handle('write', (e, course, at) => {
+    const c = courses.find(x => x.code === course), m = c && written(c).includes(at) && at.split('/');
+    if (m) openPdf(`file|${path.join(NOTES, c.folder, at)}`, path.join(NOTES, c.folder, at), `${c.name} ${m[2].toUpperCase()}, ${m[3]}: notes`, 1);
+  });
+
+  /** A small picture of the first page of what's written in a class: its address, or nothing. The PDF viewer draws it in a window that never shows, once for each time the file changes, one at a time. */
+  const PICTURES = path.join(app.getPath('userData'), 'notes.pictures');
+  let drawn = Promise.resolve();
+  handle('note', (e, course, at) => {
+    const c = courses.find(x => x.code === course);
+    if (!c || !written(c).includes(at)) return '';
+    const file = path.join(NOTES, c.folder, at), s = fs.statSync(file), name = path.basename(at), to = path.join(PICTURES, `${name}.${Math.round(s.mtimeMs)}.${s.size}.jpg`);
+    return drawn = drawn.then(async () => {
+      if (!fs.existsSync(to)) {
+        const picture = await firstPage(file);
+        if (!picture) return '';
+        fs.mkdirSync(PICTURES, { recursive: true });
+        for (const old of fs.readdirSync(PICTURES)) if (old.startsWith(`${name}.`)) fs.rmSync(path.join(PICTURES, old), { force: true });
+        fs.writeFileSync(to, picture);
+      }
+      return pathToFileURL(to).href;
+    }).catch(() => '');
+  });
+  /** Drawn off the screen: a hidden window's own picture may never come. It's there once the page itself is, which is white, and not only the viewer's dark ground. */
+  function firstPage(file) {
+    const win = new BrowserWindow({ show: false, width: 425, height: 550, webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, offscreen: true } });
+    return new Promise(done => {
+      let dark = false, last = null;
+      const late = setTimeout(() => done(last), 8000);
+      win.webContents.on('paint', (e, part, p) => {
+        const { width, height } = p.getSize(), bits = p.toBitmap(), at = (x, y) => bits[4 * (Math.round(y * height) * width + Math.round(x * width))];
+        const white = [[.2, .3], [.5, .3], [.8, .3], [.2, .6], [.5, .6], [.8, .6], [.5, .85]].filter(([x, y]) => at(x, y) > 245).length;
+        if (white < 2) dark = true; else if (dark) last = p;
+        if (dark && white > 4) { clearTimeout(late); setTimeout(() => done(last), 150); } // and what's drawn right after it
+      });
+      win.loadURL(`${pathToFileURL(file).href}#toolbar=0&navpanes=0&view=Fit`).catch(() => done(null));
+    }).then(p => p && p.resize({ width: 360 }).toJPEG(80)).finally(() => win.destroy());
+  }
+
+  handle('vid', (e, key) => {
+    const f = find(key);
+    if (!f || !f.item.file) return null;
+    const s = progress.get(f.course).of(f.item.id);
+    const w = wkshtOf(key);
+    return { wksht: w && (answers(ROOT, w.file).pages.length ? 'timed' : 'untimed'),
+             src: pathToFileURL(f.item.file).href, title: f.item.title, unit: `${f.unit.label} ${f.unit.title}`,
+             unitPath: f.unit.path, course: f.course, at: s.at || 0, done: s.done || null, watched: s.watched || [],
+             by: f.item.by, links: f.unit.links.map(l => l.label),
+             bookKey: (f.unit.items.find(i => i.type === 'reading' && i.file) || {}).id || null };
+  });
+
+  handle('answers.open', (e, key, quietly) => { openAnswers(String(key), !!quietly); });
+  handle('sheet', (e, on) => { // whether the answers are over the vid or wksht in this window
+    const win = from(e);
+    win.sheet = !!on;
+    if (win.leads && (on || !windows.has(`answers|${win.leads}`))) setClear(win.leads, win.sheet); // you asked for them, so they can be read
+  });
+  handle('answers.window', (e, key) => windows.has(`answers|${key}`));
+  handle('unblur', (e, key) => {
+    const vid = hostOf(key);
+    if (!vid) return;
+    const open = vid.sheet || windows.has(`answers|${key}`);
+    if (!open) openAnswers(String(key), true);
+    setClear(String(key), !open || !vid.clear);
+    return open ? 'changed' : 'opened';
+  });
+  ipcMain.on('typing', (e, on) => { const win = BrowserWindow.fromWebContents(e.sender); if (win) win.typing = !!on; }); // from the main screen's search box, or a map's
+  handle('settings', () => openSettings());
+  handle('following', (e, on) => {
+    if (typeof on === 'boolean' && on !== own.follow) {
+      own.follow = on;
+      saveOwn();
+      follow.start(); // with it off, this says nothing is open, and stops
+    }
+    return own.follow;
+  });
+  handle('keys', () => keys);
+  handle('keys.set', (e, k) => {
+    keys = clean(k);
+    try { fs.writeFileSync(keysFile, JSON.stringify(keys, null, 1)); } catch { /* they still work until the pane closes */ }
+    takeKeys(BrowserWindow.getFocusedWindow()?.kind === 'settings');
+    tellAll();
+    return keys;
+  });
+  handle('keys.taken', () => taking().filter(([, key]) => { // tried for a moment, since Windows has no other way to tell
+    if (globalShortcut.isRegistered(key)) return false;
+    const free = take(key, () => {});
+    if (free) globalShortcut.unregister(key);
+    return !free;
+  }).map(([a]) => a));
+  handle('answers', (e, key) => {
+    const w = wkshtOf(key);
+    if (!w) return null;
+    const vid = hostOf(key);
+    const file = answersPdf(w.file), slides = slidesPdf(w.file);
+    if (!fs.existsSync(file)) return null;
+    return { ...answers(ROOT, w.file), src: pathToFileURL(file).href, slidesSrc: fs.existsSync(slides) ? pathToFileURL(slides).href : null, title: w.title, by: w.by, of: w.type === 'wksht' ? 'book' : 'vid', at: vid && vid.time || 0, clear: !!(vid && vid.clear) };
+  });
+  handle('jump', (e, key, t) => { // a slide clicked in the answers window
+    const vid = windows.get(`vid|${key}`);
+    if (vid && !vid.isDestroyed()) vid.webContents.executeJavaScript(`jump(${+t || 0})`, true).catch(() => {});
+  });
+  handle('flip', (e, key) => { const a = windows.get(`answers|${key}`); if (a && !a.isDestroyed()) flip(a); });
+  handle('time', (e, key, t) => {
+    const vid = from(e);
+    vid.time = +t || 0;
+    passOn(vid);
+  });
+  handle('place', (e, page, section, turned) => { // a book went to a section (no page), or was turned to a page of the section it says
+    const win = from(e), its = section && find(section), f = !turned && its;
+    if (turned && its && its.item.type === 'reading' && page >= its.item.first && page <= its.item.last) { // where you are in it, to go on from
+      if (progress.get(its.course).of(its.item.id, its.item.was).at !== +page) progress.change(its.course, its.item.id, { at: +page }, its.item.was);
+    }
+    if (!win.leads) return +page || 1;
+    win.time = f ? rules.startOf(win.wksht.pages, f.item.section, f.item.first) : +page || 1;
+    passOn(win);
+    return win.time;
+  });
+
+  handle('watched', (e, key, r) => {
+    const f = find(key);
+    if (!f || !(r.length > 0) || !(r.at >= 0)) return;
+    const pieces = (r.pieces || []).filter(p => p[0] >= 0 && p[1] > p[0] && p[1] <= r.length + 1);
+    progress.change(f.course, f.item.id, { at: Math.round(r.at * 10) / 10, length: Math.round(r.length * 10) / 10, watched: pieces });
+    const id = e.sender.id;
+    if (!playing.has(id)) playing.set(id, { start: new Date().toISOString(), seconds: 0 });
+    playing.get(id).seconds += pieces.reduce((n, [a, b]) => n + b - a, 0);
+  });
+
+  handle('version', () => [__dirname, ...PAGES].flatMap(d => fs.readdirSync(d).filter(f => /\.(js|html|css)$/.test(f)).map(f => Math.round(fs.statSync(path.join(d, f)).mtimeMs))).reduce((n, t) => Math.max(n, t), 0)); // when its newest file was put there
+  handle('fullscreen', e => fill(from(e)));
+
+  const from = e => BrowserWindow.fromWebContents(e.sender);
+  handle('pdf.spread', async (e, page, load, two) => {
+    const win = from(e), done = await showSpread(win, +page || 1, +load, !!two);
+    if (win.isDestroyed()) return done;
+    if (win.toFull) { win.toFull = false; await fullPdf(win); } // it was in full screen when it closed
+    win.settled = true;
+    return done;
+  });
+  handle('pdf.page', (e, page, load) => showPage(from(e), +page || 1, +load || 0));
+  handle('pdf.marks', (e, load, page, marks, colors) => markPdf(from(e), +load || 0, +page || 0, Array.isArray(marks) ? marks : [], colors));
+  handle('pdf.full', e => fullPdf(from(e)));
+  handle('pdf.now', (e, load) => inViewer(from(e), load => { // the page showing, from 1, in the PDF with this number in its address
+    const v = document.querySelector('pdf-viewer');
+    return v && v.loadState_ === 'success' && String(v.originalUrl).includes(`?${load}#`) && v.viewport.getMostVisiblePage() + 1;
+  }, +load || 0));
+
+  // ------------------------------------------------------------ newer versions (update.js)
+
+  /** Ask whether to install the newer version that's here, as the Android app does. The pane closes for it, and opens again by itself. */
+  async function install() {
+    const n = update.newer;
+    if (!n) return;
+    offered = n.version;
+    const { response } = await dialog.showMessageBox(main, { type: 'question', title: 'Study Pane', message: 'Update Study Pane?', buttons: ['Install', 'Later'], defaultId: 0, cancelId: 1, noLink: true,
+      detail: `A newer version is here: ${n.version}\nYou have: ${update.mine.version}\n\nThe pane closes for it, and opens again by itself. Your progress stays.` });
+    if (response !== 0) return;
+    if (!update.whole()) return dialog.showMessageBox(main, { type: 'warning', title: 'Study Pane', message: "The newer version can't be used.", detail: 'Its file changed since it came. Check for update gets it again.', buttons: ['OK'] });
+    installing = true;
+    main.close();
+  }
+
+  /** By itself: look, and ask once for each newer version, only while nothing else is open. When looking doesn't work, nothing is said. */
+  async function lookForUpdate() {
+    try { await update.look(); } catch { /* the next look tries again */ }
+    if (update.newer && offered !== update.newer.version && [...windows.values()].every(w => w === main)) install();
+  }
+
+  /** For Settings: which version this is, and whether a newer one is here. go: look for one now, or install the one that's here. */
+  handle('update', async (e, go) => {
+    let said = '';
+    if (go && update.newer) install();
+    else if (go) try { await update.look(); said = update.newer ? '' : 'You have the newest version.'; } catch (x) { said = x.message; }
+    return update.mine && { version: update.mine.version, newer: update.newer && update.newer.version, said };
+  });
+
+  // ------------------------------------------------------------ start and stop
+
+  app.on('second-instance', () => {
+    if (!main || main.isDestroyed()) return;
+    if (main.isMinimized()) main.restore();
+    main.show();
+    main.focus();
+  });
+  app.on('window-all-closed', () => app.quit());
+  app.on('will-quit', () => globalShortcut.unregisterAll());
+  app.on('before-quit', () => { progress.save(); writePages(); tellTablet(true); });
+  app.on('quit', () => { if (installing) update.install(); }); // everything is saved and closed by now
+
+  app.whenReady().then(() => {
+    rescan();
+    openMain();
+    tellTablet();
+    main.on('session-end', () => { progress.save(); }); // Windows is shutting down
+    for (const [k, seconds] of Object.entries(SAVE_EVERY)) setInterval(save, seconds * 1000, k); // in case the page couldn't say that you stopped
+    save(); // what was kept last, if the computer stopped then
+    writePages();
+    if (update.mine) { setTimeout(lookForUpdate, 15_000); setInterval(lookForUpdate, 3_600_000); }
+    let soon = null;
+    fs.watch(DIR, { recursive: true }, (_, f) => { // OneDrive brought newer progress, from the other computer or the tablet
+      if (!f || !f.endsWith('.json')) return;
+      clearTimeout(soon);
+      soon = setTimeout(tellAll, 500);
+    });
+  });
+}

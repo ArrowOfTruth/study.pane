@@ -1,0 +1,20 @@
+// One list of colors, readable everywhere (shared/page/style.css).
+'use strict';
+const test = require('node:test'), { assert, fs, path, PANE, read, mark, done, tablet } = require('../runners/unit.kit.js');
+
+test('one list of colors: readable, and the only one', () => {
+  const css = read('shared/page/style.css'), c = Object.fromEntries([...css.matchAll(/^\s*--([\w-]+): (#[0-9a-f]{6});/gm)].map(([, n, a]) => [n, a]));
+  const light = h => { const [r, g, b] = [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255).map(x => x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+  const contrast = (a, b) => { const [x, y] = [light(a), light(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
+  const on = { 'ink-red': 'card mark', 'ink-blue': 'card mark', 'ink-green': 'card mark', text: 'mark bg side card accent-soft vid-soft done-soft', soft: 'bg side card accent-soft vid-soft done-soft', accent: 'bg side card accent-soft vid-soft done-soft', vid: 'bg card vid-soft accent-soft done-soft', done: 'bg side card done-soft accent-soft vid-soft', warn: 'warn-bg card' };
+  for (const [ink, backs] of Object.entries(on)) for (const back of backs.split(' ')) {
+    const k = contrast(c[ink], c[back]);
+    assert.ok(k >= 4.5, `${ink} on ${back}: ${k.toFixed(1)} to 1`); // WCAG AA
+  }
+  const rest = css.replace(/^\s*--[\w-]+: #.*$/gm, '').replace('background: #000', ''); // a vid's own black
+  assert.doesNotMatch(rest, /#[0-9a-f]{3,8}\b/i, 'a color that is not on the list');
+  for (const f of ['shared/page/main.js', 'windows/page/vid.js', 'windows/page/pdf.js', 'windows/page/sheet.js', 'windows/page/settings.js', 'android/page/tablet.js']) assert.doesNotMatch(read(f), /['"`: ]#[0-9a-f]{6}\b|rgba?\(/i, f);
+  assert.match(read('windows/main.js'), new RegExp(`BEHIND = '${c.bg}'`), 'the color a window has before its page is there');
+  const java = path.join(PANE, 'android/java/study/pane/app'), own = ['Ink.java', 'Pens.java', 'PenDialog.java', 'Pencil.java']; // the pens' colors
+  for (const f of fs.readdirSync(java)) if (!own.includes(f)) assert.doesNotMatch(fs.readFileSync(path.join(java, f), 'utf8'), /0xff[0-9a-f]{6}\b(?!00L)/i, `${f} has a color of its own: use Look`);
+});

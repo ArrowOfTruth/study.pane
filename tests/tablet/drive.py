@@ -1,0 +1,876 @@
+"""OneDrive: signing in, syncing, what to do when both sides changed, copies that are kept, updates, and downloads. Microsoft stands in for the real one. Part of tablet.py, which runs it."""
+
+
+# from rclone's own tests of it
+for a, b in {'': 'AAAAAAAAAAAAAAAAAAAAAAAAAAA=', 'Sg==': 'SgAAAAAAAAAAAAAAAQAAAAAAAAA=', '2fuxhBJXtpWFe8dOfdGeHw==': 'O9tHLAghgSvYohKFyMMxnNCHaHg=',
+             'YnF4smoy9hox2jBlJ3VUa4qyCRhOZbWcmFGIiszTT4zAdYHsqJazyg==': 'arkIn+ELddmE8N34J9ydyFKW+9w='}.items():
+    assert quick(base64.b64decode(a)) == b, a
+
+
+class Microsoft:
+    """Stands in for Microsoft's sign-in and OneDrive, on this computer. It has folders and files with ids and versions, says what changed, and takes uploads in
+    pieces, by the same rules as the real one. It keeps what the app asked, and lists anything the app must never do."""
+    TOP = 'My files/courses'
+    ID = re.search(r'ID = "([0-9a-f-]{36})"', (PANE / 'android/java/study/pane/app/Drive.java').read_text(encoding='utf-8'))[1]
+
+    def __init__(self, files=None):
+        self.asked, self.wrong, self.tokens, self.good, self.code, self.hash = [], [], 0, None, None, None
+        self.over = self.away = self.no = self.lost = False  # the sign-in ended; a list goes on somewhere else; you said no; the log of changes is gone
+        self.wait, self.damaged, self.garble, self.slow = [], set(), 0, 0  # answers to give first (429, 503); files that come through wrong; uploads that arrive wrong; seconds a file takes
+        self.cut = False  # no connection
+        self.github = {}  # what GitHub has: { its name: what's in it }
+        self.meanwhile = None  # done right after an upload has begun
+        self.items, self.log, self.ups, self.n, self.lock = {'R': {'name': 'root', 'up': None}}, [], {}, 0, threading.RLock()
+        for p, b in (files or {}).items():
+            self.put(p, b)
+        me = self
+
+        class Page(http.server.BaseHTTPRequestHandler):
+            protocol_version = 'HTTP/1.1'
+
+            def log_message(self, *a):
+                pass
+
+            def answer(self, status, body, **head):
+                b = body if isinstance(body, bytes) else json.dumps(body).encode()
+                self.send_response(status)
+                for k, v in {'Content-Type': 'application/json', 'Content-Length': str(len(b)), **head}.items():
+                    self.send_header(k.replace('_', '-'), v)
+                self.end_headers()
+                try:
+                    self.wfile.write(b)
+                except OSError:
+                    self.close_connection = True  # a player that has enough hangs up
+
+            def do(self):
+                u = urllib.parse.urlsplit(self.path)
+                q, path = dict(urllib.parse.parse_qsl(u.query)), urllib.parse.unquote(u.path)
+                body = self.rfile.read(int(self.headers.get('Content-Length') or 0))
+                if me.cut:
+                    self.close_connection = True  # a connection that was open already ends too
+                    return
+                me.asked.append((self.command, path))
+                if path in ('/version.json', '/study.pane.apk'):
+                    return self.answer(200, me.github[path[1:]]) if path[1:] in me.github else self.answer(404, {})
+                if path.startswith('/file/'):
+                    return self.file(me.items.get(path[6:]))
+                if path.startswith('/up/'):
+                    return self.piece(path[4:], body)
+                if self.command not in ('GET', 'POST'):
+                    me.wrong.append(f'{self.command} {path}')  # nothing may be deleted, moved, or renamed
+                    return self.answer(405, {})
+                if path == '/authorize':
+                    return self.authorize(q)
+                if path == '/token':
+                    return self.token(dict(urllib.parse.parse_qsl(body.decode())))
+                if path == '/favicon.ico':
+                    return self.answer(404, {})
+                if self.headers.get('Authorization') != f'Bearer pass.{me.tokens}':
+                    return self.answer(401, {'error': {'code': 'InvalidAuthenticationToken', 'message': 'expired'}})
+                if me.wait:
+                    status, seconds = me.wait.pop(0)
+                    return self.answer(status, {'error': {'code': 'activityLimitReached'}}, **({'Retry_After': str(seconds)} if seconds else {}))
+                with me.lock:
+                    self.graph(path, q, json.loads(body) if body else None)
+            do_GET = do_POST = do_PUT = do_PATCH = do_DELETE = do
+
+            def authorize(self, q):
+                want = {'client_id': me.ID, 'response_type': 'code', 'redirect_uri': f'msal{me.ID}://auth', 'scope': 'Files.ReadWrite offline_access', 'code_challenge_method': 'S256'}
+                me.wrong += [f'{k}={q.get(k)}' for k, v in want.items() if q.get(k) != v]
+                me.code, me.hash = f'code.{len(me.asked)}', q['code_challenge']
+                back = {'error': 'access_denied', 'error_description': 'The user has denied access'} if me.no else {'code': me.code}
+                to = f"msal{me.ID}://auth?{urllib.parse.urlencode({**back, 'state': q['state']})}"
+                self.answer(200, f'<body style="margin:0"><a href="{html.escape(to)}" style="display:block;height:100vh;font-size:60px">Allow the test</a>'.encode(), Content_Type='text/html')
+
+            def token(self, q):
+                if q.get('grant_type') == 'authorization_code':
+                    hashed = base64.urlsafe_b64encode(hashlib.sha256(q['code_verifier'].encode()).digest()).rstrip(b'=').decode()
+                    ok = q['code'] in (me.code, 'good') and hashed == me.hash and q['redirect_uri'] == f'msal{me.ID}://auth'
+                    me.code = None  # good once
+                else:
+                    ok = q.get('refresh_token') == me.good and not me.over
+                if not ok or q.get('client_id') != me.ID or 'client_secret' in q:
+                    return self.answer(400, {'error': 'invalid_grant', 'error_description': 'AADSTS70000: The grant is not good. Trace ID: 1234 Correlation ID: 5678'})
+                me.tokens += 1
+                me.good = f'refresh.{me.tokens}'
+                self.answer(200, {'token_type': 'Bearer', 'expires_in': 3600, 'access_token': f'pass.{me.tokens}', 'refresh_token': me.good})
+
+            def graph(self, path, q, body):
+                at = f'http://127.0.0.1:{me.port}'
+                gone = lambda: self.answer(404, {'error': {'code': 'itemNotFound', 'message': 'not found'}})
+                if path == '/me/drive/root/delta':
+                    since = len(me.log) if q['token'] == 'latest' else int(q['token'])
+                    if me.lost and q['token'] != 'latest':
+                        me.lost = False
+                        return self.answer(410, {'error': {'code': 'resyncRequired'}})
+                    ids = list(dict.fromkeys(me.log[since:]))
+                    return self.answer(200, {'value': [me.show(i) if i in me.items else {'id': i, 'deleted': {}} for i in ids], '@odata.deltaLink': f'{at}/me/drive/root/delta?token={len(me.log)}'})
+                if s := re.fullmatch(r"/me/drive/root/search\(q='([^']+)'\)", path):  # it finds the word in other names too, and doesn't say where
+                    return self.answer(200, {'value': [{k: v for k, v in me.show(i).items() if k != 'parentReference'} for i, x in me.items.items() if s[1].split('.')[0] in x['name']]})
+                m = re.fullmatch(r'/me/drive/(?:root:/(?P<path>[^:]+)|items/(?P<id>[^/:]+)(?::/(?P<new>[^:]+):)?)(?P<what>/\w+)?', path)
+                i = m and (me.find(m['path']) if m['path'] else m['id'])
+                if not m or i not in me.items:
+                    return gone()
+                x, what = me.items[i], m['what']
+                if self.command == 'GET' and not what:
+                    return self.answer(200, me.show(i))
+                if self.command == 'GET' and what == '/children':
+                    all, n = sorted(k for k, v in me.items.items() if v['up'] == i), int(q.get('skip', 0))
+                    more = {'@odata.nextLink': 'http://127.0.0.1:9/elsewhere' if me.away else f'{at}{urllib.parse.quote(path)}?skip={n + 5}'} if len(all) > n + 5 else {}
+                    return self.answer(200, {'value': [me.show(k) for k in all[n:n + 5]], **more})
+                if self.command == 'GET' and what == '/content' and 'data' in x:
+                    return self.answer(302, {}, Location=f'{at}/file/{i}')
+                if self.command == 'POST' and what == '/children' and 'data' not in x:
+                    if me.find(body['name'], i):
+                        return self.answer(409, {'error': {'code': 'nameAlreadyExists'}})
+                    return self.answer(201, me.show(me.add(i, body['name'])))
+                if self.command == 'POST' and what == '/createUploadSession':
+                    how, only = body['item']['@microsoft.graph.conflictBehavior'], self.headers.get('If-Match')
+                    if m['new']:
+                        if how != 'fail':
+                            me.wrong.append(f'a new file that would {how} another')
+                        if me.find(m['new'], i):
+                            return self.answer(409, {'error': {'code': 'nameAlreadyExists'}})
+                    else:
+                        if not only:
+                            me.wrong.append('an upload over a file, whatever its version')
+                        if only != me.show(i)['eTag']:
+                            return self.answer(412, {'error': {'code': 'preconditionFailed'}})
+                    k = str(len(me.ups))
+                    me.ups[k] = {'to': i, 'new': m['new'], 'tag': only, 'data': b''}
+                    if me.meanwhile:
+                        me.meanwhile, f = None, me.meanwhile
+                        f()
+                    return self.answer(200, {'uploadUrl': f'{at}/up/{k}'})
+                me.wrong.append(f'{self.command} {path}')
+                gone()
+
+            def piece(self, k, body):
+                if self.headers.get('Authorization'):
+                    me.wrong.append('the pass was sent along with an upload')
+                s = me.ups.get(k)
+                if self.command == 'DELETE' or not s:
+                    me.ups.pop(k, None)
+                    return self.answer(204 if s else 404, b'')
+                time.sleep(me.slow)
+                a, b, all = map(int, re.fullmatch(r'bytes (\d+)-(\d+)/(\d+)', self.headers['Content-Range']).groups())
+                if a != len(s['data']) or b - a + 1 != len(body) or b + 1 < all and len(body) % 327_680 or len(body) >= 60 << 20:
+                    me.wrong.append(f'a piece that is not right: {a}-{b}/{all}, {len(body)}')
+                    return self.answer(416, {})
+                s['data'] += body
+                if b + 1 < all:
+                    return self.answer(202, {'nextExpectedRanges': [f'{b + 1}-']})
+                with me.lock:
+                    del me.ups[k]
+                    if s['new'] and me.find(s['new'], s['to']):
+                        return self.answer(409, {'error': {'code': 'nameAlreadyExists'}})
+                    if not s['new'] and (s['to'] not in me.items or me.show(s['to'])['eTag'] != s['tag']):
+                        return self.answer(412, {'error': {'code': 'preconditionFailed'}})
+                    data = s['data']
+                    if me.garble:
+                        me.garble -= 1
+                        data = data[:-1] + b'?'
+                    i = me.add(s['to'], s['new']) if s['new'] else s['to']
+                    me.change(i, data)
+                    self.answer(201 if s['new'] else 200, me.show(i))
+
+            def file(self, x):
+                if self.headers.get('Authorization'):
+                    me.wrong.append('the pass was sent along with a download')
+                if not x:
+                    return self.answer(404, b'')
+                time.sleep(me.slow)
+                b = b'?' * len(x['data']) if x['name'] in me.damaged else x['data']
+                r = re.fullmatch(r'bytes=(\d+)-(\d*)', self.headers.get('Range') or '')
+                if not r:
+                    return self.answer(200, b, Content_Type='application/octet-stream', Accept_Ranges='bytes')
+                a, z = int(r[1]), min(int(r[2] or len(b) - 1), len(b) - 1)
+                self.answer(206, b[a:z + 1], Content_Type='application/octet-stream', Content_Range=f'bytes {a}-{z}/{len(b)}', Accept_Ranges='bytes')
+
+        self.web = http.server.ThreadingHTTPServer(('127.0.0.1', 0), Page)
+        self.web.daemon_threads = True
+        self.port = self.web.server_address[1]
+        threading.Thread(target=self.web.serve_forever, daemon=True).start()
+
+    # what's in it
+
+    def show(self, i):
+        x = self.items[i]
+        o = {'id': i, 'name': x['name'], 'eTag': f'"{{{i}}},{x.get("v", 1)}"', 'lastModifiedDateTime': '2026-12-23T12:00:00Z', 'parentReference': {'id': x['up'], 'path': '/drive/root:' + urllib.parse.quote(self.path(x['up']))}}
+        return {**o, 'size': len(x['data']), 'file': {'hashes': {'quickXorHash': x['hash']}}} if 'data' in x else {**o, 'folder': {}, 'size': 1}
+
+    def path(self, i):
+        return '' if i == 'R' else f"{self.path(self.items[i]['up'])}/{self.items[i]['name']}"
+
+    def find(self, path, at='R'):
+        for n in path.split('/'):
+            at = next((k for k, v in self.items.items() if v['up'] == at and v['name'].lower() == n.lower()), None)
+        return at
+
+    def add(self, up, name):
+        self.n += 1
+        i = f'T!{self.n}'
+        self.items[i] = {'name': name, 'up': up}
+        self.log += [i]
+        return i
+
+    def change(self, i, data):
+        x = self.items[i]
+        x.update(data=data, hash=quick(data), v=x.get('v', 0) + 1)
+        self.log += [i]
+
+    def put(self, path, data):
+        with self.lock:
+            at = 'R'
+            for n in f'{self.TOP}/{path}'.split('/'):
+                at = self.find(n, at) or self.add(at, n)
+            self.change(at, data)
+
+    def remove(self, path):
+        with self.lock:
+            i = self.find(f'{self.TOP}/{path}')
+            self.log += [self.items[i]['up'], i]
+            del self.items[i]
+
+    def get(self, path):
+        with self.lock:
+            i = self.find(f'{self.TOP}/{path}')
+            return i and self.items[i].get('data')
+
+    def files(self):
+        def place(i):
+            x = self.items[i]
+            return (place(x['up']) + '/' if x['up'] else '') + x['name']
+        with self.lock:
+            return {place(i)[len(f'root/{self.TOP}/'):]: x['data'] for i, x in self.items.items() if 'data' in x}
+
+    def onedrive(self):
+        """How often it asked OneDrive for anything. The app looks for its updates on GitHub, which this stands in for too, and what OneDrive says about waiting isn't about that."""
+        return sum(1 for _, p in self.asked if p not in ('/version.json', '/study.pane.apk'))
+
+    def count(self, how, start):
+        return sum(1 for h, p in self.asked if h == how and p.startswith(start))
+
+    def __enter__(self):
+        adb('reverse', f'tcp:{self.port}', f'tcp:{self.port}')
+        sh(f'am force-stop {APP}')
+        prefs('onedrive', **{'test.server': f'http://127.0.0.1:{self.port}'})
+        return self
+
+    def __exit__(self, wrong, *a):
+        if wrong:
+            shot('before.the.app.was.closed.failed')
+        sh(f'am force-stop {APP}')
+        adb('reverse', '--remove', f'tcp:{self.port}', check=False)
+        self.web.shutdown()
+
+    def kept(self):
+        return sh(f'cat /data/data/{APP}/shared_prefs/onedrive.xml')
+
+    def line(self, on):
+        """The connection comes and goes."""
+        self.cut = not on
+        adb('reverse', *([f'tcp:{self.port}', f'tcp:{self.port}'] if on else ['--remove', f'tcp:{self.port}']))
+
+    def sign_in(self):
+        """From the OneDrive screen, without the browser."""
+        ask()
+        proof = re.search(r'name="proof">([^<]+)', self.kept())[1]
+        self.hash = base64.urlsafe_b64encode(hashlib.sha256(proof.encode()).digest()).rstrip(b'=').decode()
+        time.sleep(2)
+        answer(code='good')
+
+
+def drive():
+    sh(f'am force-stop {APP}; am start -W -n {APP}/.DriveActivity')
+
+
+def question():
+    """What the app has asked Microsoft and has no answer to yet: its state, or None."""
+    m = re.search(r'name="state">([^<]+)', sh(f'cat /data/data/{APP}/shared_prefs/onedrive.xml'))
+    return m and m[1]
+
+
+def ask():
+    """Sign in to OneDrive, up to the question to Microsoft. Right after the browser closed, the screen is still coming back, and a tap then lands nowhere: so it's tapped again."""
+    for last in (False, False, True):
+        tap('Sign in to OneDrive')
+        try:
+            return until(question, 'the question to Microsoft', 8)
+        except AssertionError:
+            if last:
+                raise
+
+
+def answer(**q):
+    """What the browser brings back, without the browser. To the app's own question, unless it says otherwise."""
+    if 'state' not in q:
+        q['state'] = until(question, 'the question to Microsoft')
+    u = f'msal{Microsoft.ID}://auth?{urllib.parse.urlencode(q)}'
+    sh(f"am start -W -a android.intent.action.VIEW -c android.intent.category.BROWSABLE -d '{u}'")
+
+
+def sync(what='Last synced', seconds=60):
+    """Sync now, from the OneDrive screen, and what it says once it's done."""
+    if top() != 'DriveActivity':
+        sh(f'am start -W -n {APP}/.DriveActivity')
+        time.sleep(1)
+        until(settled, 'the sync before this one', seconds)
+    until(lambda: settled() and screen() == screen(), 'Settings at rest', seconds)  # a shorter line above moves the buttons up, and the tap would land on Choose
+    was = kept('sync').get('last', '0'), kept('sync').get('trouble', '')
+    tap('Sync now')
+    if what == 'Last synced':  # it worked, and not only ended
+        def good():
+            if not settled():
+                return False
+            if kept('sync').get('trouble', ''):
+                tap('Sync now')  # e.g. the connection wasn't back yet
+                time.sleep(1)
+                return False
+            return kept('sync').get('last', '0') != was[0]
+        until(good, 'a sync that works', seconds)
+        return says(what)
+    until(lambda: settled() and (kept('sync').get('last', '0'), kept('sync').get('trouble', '')) != was or what != 'Last synced' and what in screen(), 'a sync', seconds)
+    return says(what)
+
+
+def settled():
+    return 'Looking' not in (s := screen()) and 'loading: ' not in s and 'Signing in.' not in s
+
+
+def cloud(**more):
+    """What fresh() put on the tablet, as it is in OneDrive."""
+    return {**{p: local(p) for p in here()}, **more}
+
+
+def scribble(y=500, path=WKSHT, key=KEY):
+    """Write a line on a wksht, and close it."""
+    opened(path, key)
+    pen(('p=0.5', (300, y), (700, y)))
+    return leave(path)
+
+
+def onedrive():
+    """The first time, from signing in on Microsoft's page: everything comes from OneDrive, with this tablet's own progress from before, the sign-in is locked away, and it's still known after a restart."""
+    sh('echo "_ --disable-fre --no-default-browser-check --no-first-run" > /data/local/tmp/chrome-command-line; am set-debug-app --persistent com.android.chrome')
+    odd = "test.999/product/maps/lec/ch.01/b & c #1 50%é.html"
+    device = re.sub('[^a-z0-9]+', '.', sh('getprop ro.product.model').strip().lower()).strip('.')
+    progress, was = f'study.pane/cloud.sync/progress/devices/{device}/test.999.json', b'{"version": 1, "course": "test.999", "items": {}}'
+    files = cloud(**{odd: b'<p>map', progress: was, 'test.999/agent/x.md': b'x', 'AGENTS.md': b'x', 'test.999/product/maps/empty.html': b''},
+                  **{f'test.999/product/study.guides/lec/ch.{n:02}/g.docx': os.urandom(1000 + n) for n in range(1, 21)})
+    wanted = {p: b for p, b in files.items() if not re.search('agent|AGENTS', p)}
+    sh(f'rm -rf {ROOT}')
+    prefs('sync')  # nothing has come yet
+    assert 'MANAGE_EXTERNAL_STORAGE' not in sh(f'dumpsys package {APP}'), 'it asks for all your files'
+    with Microsoft(files) as m:
+        sh(f'am start -W -n {APP}/.MainActivity')
+        says('Sign in to begin')
+        tap('Sign in')
+        s = says('Sign in to OneDrive')
+        assert 'no way to delete' in s and 'Sync now' not in s and 'Keep on this device' not in s, s
+        tap('Sign in to OneDrive')
+        until(lambda: ('GET', '/authorize') in m.asked, "the browser opening Microsoft's page", 60)
+        settle(3)
+        shot('onedrive.browser')
+        tap_at(W // 2, H // 2)
+        until(lambda: kept('sync').get('moved') == 'true', 'the first sync', 60)
+        until(settled, 'the end of it', 60)
+        s = says('Last synced')
+        shot('onedrive')
+        assert 'Your courses are in My files/courses.' in s, 'it looks for the folder by itself'
+        assert 'Keep on this device too' in s and 'Choose: ' not in s and 'Replaced wkshts' not in s, s
+        now = here()
+        assert {p: h for p, h in now.items() if '/link/' not in p} == {p: md5(b) for p, b in wanted.items()}, 'not what is in OneDrive'
+        assert m.get(progress) == was, 'progress from before was written over'
+        assert m.good not in m.kept() and 'name="token"' in m.kept() and 'name="state"' not in m.kept(), 'the sign-in is not locked away'
+        had = m.tokens
+        drive()  # the app starts anew
+        says('Last synced')
+        m.tokens += 1  # the pass stops counting before its hour is over
+        sync()
+        assert m.tokens >= had + 2, 'it should get a new pass with the kept sign-in'
+        tap('Sign out')
+        until(lambda: 'Sign out of OneDrive?' in screen(), 'the question')
+        tap_last('Sign out')
+        says('Sign in to OneDrive')
+        assert 'name="token"' not in m.kept() and here()[WKSHT] == md5(files[WKSHT]), 'signing out only signs out'
+        assert not m.wrong, m.wrong
+
+
+def folder():
+    """The courses' folder was moved in OneDrive: nothing changes here until you say where it is, and with the place left empty it's looked for."""
+    with Microsoft(cloud()) as m:
+        drive()
+        m.sign_in()
+        says('Your courses are in My files/courses.')
+        until(settled, 'the first sync', 60)
+        was, i = here(), m.find('My files/courses')
+        m.items[i]['name'] = 'studies'
+        m.log += [i]  # OneDrive says so
+        m.TOP = 'My files/studies'
+        sync('no folder My files/courses')
+        assert here() == was, 'something changed here'
+        tap('Change folder')
+        says('Leave it empty')
+        shot('folder')
+        field = lambda: re.search(r'<node[^>]*text="([^"]*)"[^>]*class="android.widget.EditText"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', dump())
+        a = field()
+        assert a[1] == 'My files/courses', a[1]
+        sh(f'input tap {int(a[4]) - 20} {(int(a[3]) + int(a[5])) // 2}; input keyevent 123; input keyevent {" ".join(["67"] * len(a[1]))}')  # to its end, and back
+        until(lambda: 'courses' not in field()[1], 'the place left empty')
+        tap('Save')
+        says('Your courses are in My files/studies.', 60)
+        says('Last synced')
+        assert here() == was, 'something changed here'
+
+
+def troubles():
+    """What can go wrong with OneDrive is said in plain words and changes nothing here, and an answer nobody asked for does nothing."""
+    with Microsoft(cloud()) as m:
+        drive()
+        answer(code='made.up', state='made.up')
+        settle(2)
+        assert 'Signing in opens' in screen() and not m.count('POST', '/'), 'it took an answer it never asked for'
+        ask()
+        settle(2)
+        answer(error='access_denied', error_description='The user has denied access')
+        assert 'Sign in to OneDrive' in says("You didn't let the app in")
+        ask()
+        settle(2)
+        answer(code='not.the.code')
+        s = says('Microsoft needs you to sign in again')
+        assert 'AADSTS70000' in s and 'Trace' not in s, s
+        m.sign_in()
+        says('Last synced')
+        until(settled, 'the first sync', 60)
+        was = here()
+        for p in list(m.files()):
+            if '/link/' not in p:
+                m.put(p, b'changed ' + p.encode())  # so there's always something it could do wrong
+        for n in range(8):
+            m.put(f'test.999/product/maps/lec/ch.01/{n}.html', b'x')
+        m.away = m.lost = True
+        assert 'pointed somewhere else' in sync('pointed somewhere else')
+        m.away, m.wait = False, [(429, 100)]
+        sync('wait 100 seconds')
+        n = m.onedrive()
+        sync('asked the app to wait')
+        assert m.onedrive() == n, 'it asked again before the time was up'
+        m.line(False)
+        drive()  # a new start forgets the wait
+        sync("can't be reached")
+        m.line(True)
+        wifi = re.search(r'SSID: "([^"]+)"', sh('dumpsys wifi | grep "mWifiInfo"'))[1]
+        n = len(m.asked)
+        sh(f'cmd netpolicy set metered-network {wifi} true; svc data disable')
+        costs = lambda: (lambda w: w and not re.search(r'\bNOT_METERED', w[0]))(re.search(r'WIFI CONNECTED.*VALIDATED.*', sh('dumpsys connectivity')))
+        try:
+            until(costs, 'the Wi-Fi back, as one that can cost money', 90)  # Android drops it for a moment first
+            settle(1)
+            sync('may charge for data')
+            assert len(m.asked) == n, 'it used a connection that can cost money'
+        finally:
+            sh(f'cmd netpolicy set metered-network {wifi} false; svc data enable')
+        settle(3)
+        now = here()
+        assert {p: h for p, h in now.items() if '/link/' not in p} == {p: h for p, h in was.items() if '/link/' not in p}, 'a sync that failed changed something'
+        m.wait = [(429, 1), (503, 0), (500, 0)]  # these only take patience
+        sync()
+        assert here()[WKSHT] == md5(m.get(WKSHT)) and here()['test.999/product/maps/lec/ch.01/7.html'] == md5(b'x')
+        m.over = True
+        drive()
+        s = says('Microsoft needs you to sign in again') if 'Sign in to OneDrive' not in screen() else screen()
+        assert 'Sign in to OneDrive' in says('Sign in to OneDrive') and 'name="token"' not in m.kept(), s
+        assert here()[WKSHT] == md5(m.get(WKSHT)), 'the files stay'
+        assert not m.wrong, m.wrong
+
+
+def keep(whose):
+    """Choose one of the two versions. On a phone, only one of them shows, with its button."""
+    if small():
+        tap(whose)
+    tap(f'Keep this one: {whose[0].lower() + whose[1:] if whose[0] == "T" else whose}')
+
+
+def compare():
+    """From the question about two versions, to both of them side by side."""
+    says('Nothing happens to either one until you choose')
+    tap_last('Compare')
+    until(lambda: re.search(r'\(\d+ of \d+\)|No page looks different', screen()), 'what differs', 40)
+
+
+def replaced():
+    """The wkshts that were replaced and are kept a while: whose each was, and its MD5. Newest first."""
+    return [(n.split('.')[1], h) for h, n in sorted((l.split('  ', 1) for l in sh(f'cd {KEPT} 2>/dev/null && md5sum *').splitlines()), key=lambda x: x[1], reverse=True)]
+
+
+def replaces():
+    """A wksht with writing on it is never replaced for good, whichever way it goes: a copy stays 30 days, and Settings puts it back, here and in OneDrive. Comparing finds the one page that differs."""
+    six = pymupdf.open(stream=local())
+    six[3].draw_line((200, 300), (500, 300), width=1)
+    theirs = six.tobytes()
+    with Microsoft(cloud()) as m:
+        drive()
+        m.sign_in()
+        says('Last synced')
+        until(settled, 'the first sync')
+
+        scribble()  # your writing goes up, and then the computer builds that wksht again: only OneDrive's changed, so it comes down
+        until(lambda: m.get(WKSHT) == local(), 'your writing in OneDrive', 40)
+        mine = local()
+        m.put(WKSHT, theirs)
+        sync()
+        until(lambda: local() == theirs, 'the new one', 40)
+        assert replaced() == [('t', md5(mine))], replaced()
+        name = next(t for t in re.findall(r'text="([^"]*)"', html.unescape(dump())) if t.startswith(os.path.basename(WKSHT))) if 'Replaced wkshts' in screen() else ''
+        assert name, 'Settings does not show it'
+        tap(name)
+        says('Put this wksht back?')
+        tap_last('Compare')
+        s = says('Page 4 differs') if 'Page 1 differs' not in until(lambda: ' of 2)' in (x := screen()) and x, 'both pages that differ', 40) else screen()
+        assert 'Page 1 differs (1 of 2)' in s, s
+        press_('72')  # ]: the next one
+        s = says('Page 4 differs (2 of 2)')
+        settle(1)
+        shot('replaces')
+        if small():  # one at a time: the other one takes its place, at the same page
+            line = lambda: sum(1 for x in range(190, 430, 7) if any(max(i.getpixel((x, y))) < 200 for y in range(H // 2 + 100, H // 2 + 200))) if (i := shot('replaces.one')) else 0
+            assert 'On this device now' in s and 'Put it back' not in s and line() > 10, (s, line())
+            press_('47')  # S
+            s = says('Put it back')
+            settle(1)
+            assert 'On this device now' not in s and 'Page 4 differs (2 of 2)' in s and line() == 0, (s, line())
+            tap("This device's")
+            assert 'On this device now' in screen() and line() > 10
+        press_('9')  # 2: put it back
+        until(lambda: m.get(WKSHT) == mine and local() == mine, 'your writing back in both places', 40)
+        assert replaced() == [], 'one without writing is not kept'
+
+        until(settled, 'the end of it')  # you choose this tablet's: OneDrive's stays a while, since it has writing too
+        m.line(False)
+        scribble(700)
+        mine, ink_ = local(), pymupdf.open(stream=theirs)
+        ink_[2].add_highlight_annot((100, 200, 300, 230))
+        ink_ = ink_.tobytes()
+        m.put(WKSHT, ink_)
+        m.line(True)
+        sync('Choose: ')
+        tap('Choose: ' + os.path.basename(WKSHT))
+        compare()
+        press_('8')  # 1: this tablet's
+        until(lambda: m.get(WKSHT) == mine, "this tablet's in OneDrive", 40)
+        assert local() == mine and replaced() == [('o', md5(ink_))], replaced()
+
+        until(settled, 'the end of it')
+        m.remove(WKSHT)  # it's removed on the computer: gone here too, but not for good
+        sync()
+        assert WKSHT not in here() and replaced()[0] == ('t', md5(mine)), replaced()
+        old = sh(f'ls {KEPT}').split()
+        for n in old:  # 31 days later
+            sh(f"mv '{KEPT}/{n}' '{KEPT}/{int(n.split('.')[0]) - 31 * 86_400_000}.{n.split('.', 1)[1]}'")
+        sync()
+        assert replaced() == [], 'they stay for ever'
+        assert not m.wrong, m.wrong
+
+
+def updates():
+    """A newer version of the app comes from GitHub, without a sign-in, and only when it's whole. A sync brings it too, also with the app closed, and it's offered. One in OneDrive counts for nothing."""
+    code = int(re.search(r'versionCode=(\d+)', sh(f'dumpsys package {APP}'))[1])
+    folder = out / f'newer.{threading.get_ident()}'
+    p = subprocess.run([sys.executable, '-X', 'utf8', str(PANE / 'android/build_app.py'), '--out', str(folder), '--version', str(code + 1)], capture_output=True, text=True, encoding='utf-8')
+    assert not p.returncode, p.stderr[-1000:]
+    newer, at, apk = (folder / 'study.pane.apk').read_bytes(), f'/data/data/{APP}/files/update/study.pane.apk', 'study.pane/cloud.sync/tablet/study.pane.apk'
+    about = lambda n: json.dumps({'version': n, 'size': len(newer), 'sha256': hashlib.sha256(newer).hexdigest()}).encode()
+    has = lambda: sh(f'ls {at} 2>/dev/null').strip()
+    line = lambda s: s[s.index('This app'):]
+
+    def find():  # it's at the end of the screen
+        for _ in range(3):
+            sh(f'input swipe {W // 2} {H - 200} {W // 2} 200 200')
+        settle(1)
+    with Microsoft(cloud()) as m:
+        drive()
+        find()
+        press('U')
+        says('GitHub has no newer version to give now')
+        m.github = {'version.json': about(code), 'study.pane.apk': newer}
+        tap('Check for update')
+        s = says('None was newer on')
+        assert 'Install update' not in s and ('GET', '/study.pane.apk') not in m.asked and not has(), line(s)
+        m.github = {'version.json': about(code + 1), 'study.pane.apk': newer[:-1] + b'x'}
+        press('U')
+        says('came through damaged')
+        assert not has(), 'a damaged one was kept'
+        m.line(False)
+        tap('Check for update')
+        says("That check didn't work")
+        m.line(True)
+        settle(3)
+
+        m.github['study.pane.apk'] = newer
+        press('U')
+        says('Update Study Pane?')
+        tap_last('Later')
+        s = says('is ready to install')
+        assert 'Install update' in s, line(s)
+        shot('updates')
+        tap('Install update')
+        says('Update Study Pane?')
+        tap_last('Install')
+        until(lambda: re.search(r'topResumedActivity.*packageinstaller', sh('dumpsys activity activities')), "Android's own installer")
+        press('back')
+
+        sh(f'rm {at}')
+        m.github = {}
+        m.put(apk, newer)
+        drive()
+        m.sign_in()
+        says('Last synced')
+        until(settled, 'the first sync')
+        assert apk not in here() and not has(), 'it took the one in OneDrive'
+        m.github = {'version.json': about(code + 1), 'study.pane.apk': newer}  # and by itself: the hourly job, with the app closed
+        sh('input keyevent HOME')
+        settle(1)
+        was = sh(f'pidof {APP}').split()
+        sh(f"kill -9 {' '.join(was)}; sed -i '/name=.github./d' /data/data/{APP}/shared_prefs/sync.xml")  # as Android does when it needs the room (force-stop would take its jobs away too), and the last look at GitHub is long ago
+        until(lambda: not set(was) & set(sh(f'pidof {APP}').split()), 'the app closing')
+        sh(f'cmd jobscheduler run -f {APP} 2')
+        until(has, 'the newer one, with the app closed', 60)
+        sh(f'am start -W -n {APP}/.MainActivity')
+        says('Update Study Pane?')
+        tap_last('Later')
+        says('A newer version of this app is here')
+        tap('Update')
+        until(lambda: re.search(r'topResumedActivity.*packageinstaller', sh('dumpsys activity activities')), "Android's own installer, from the main screen")
+        press('back')
+        assert not m.wrong, m.wrong
+
+
+def returns():
+    """After an update, the app opens where you were: a flashcard with its answer showing. Closed by you, it opens on the calendar as always."""
+    code = int(re.search(r'versionCode=(\d+)', sh(f'dumpsys package {APP}'))[1])
+    folder = out / f'after.{threading.get_ident()}'
+    p = subprocess.run([sys.executable, '-X', 'utf8', str(PANE / 'android/build_app.py'), '--out', str(folder), '--version', str(code + 1)], capture_output=True, text=True, encoding='utf-8')
+    assert not p.returncode, p.stderr[-1000:]
+    f, at = f'{ROOT}/study.pane/cloud.sync/tablet/snapshot.json', f'{ROOT}/study.pane/cloud.sync/tablet/cards'
+    s = json.loads(sh(f'cat {f}'))
+    s['courses'][0]['groups'][0]['units'][0]['items'][0]['done'] = '2026-12-20T00:00:00.000Z'
+    push(json.dumps(s), f)
+    push(json.dumps({'format': 1, 'courses': {'test.999': {'test.999/lec/ch.01': {'topics': [['01 Beginnings', '1-1']], 'cards': [
+        {'id': f'A-{n}', 't': 0, 'q': f'Question {n}?', 'a': f'**Reply {n}**', 's': 'Test 1e, p. 3'} for n in (1, 2, 3)]}}}}), f'{at}/cards.json')
+    sh(f'am start -W -n {APP}/.MainActivity')
+    says('Flashcards: 3 ready') if small() else says('3 ready')
+    tap_like('Flashcards: 3 ready') if small() else tap('Flashcards 3')
+    says('Study 3 flashcards')
+    tap('Study 3 flashcards')
+    says('Question 1?')
+    tap('Show the answer')
+    says('Reply 1')
+    tap_like('Good')
+    says('Question 2?')
+    tap('Show the answer')
+    says('Reply 2')
+    shot('returns.before')
+    sh('input keyevent HOME')
+    settle(1)
+    adb('install', '-r', str(folder / 'study.pane.apk'))
+    try:
+        sh(f'am start -W -n {APP}/.MainActivity')
+        see = says('Reply 2')
+        assert 'Question 2?' in see, see
+        settle(1)
+        shot('returns')
+        tap_like('Good')
+        says('Question 3?')
+        sh(f'am force-stop {APP}')
+        sh(f'am start -W -n {APP}/.MainActivity')
+        says('Ch 01') if small() else says('Calendar')
+        settle(1.5)
+        assert 'Question 3?' not in screen(), 'closed for good, it starts over'
+    finally:
+        adb('install', '-r', '-d', args.apk)
+
+
+def untouched():
+    """A wksht you only looked at isn't saved. One you wrote on and erased again is what it was, to the letter, also after a save, and what you write after that is there."""
+    was = local()
+    opened()
+    press('right')
+    leave()
+    assert local() == was, 'it was saved without any writing'
+    opened()
+    pen(('p=0.5', *LINE))
+    until(lambda: local() != was, 'a save by itself', 30)
+    settle(2)
+    press('E')
+    pen(('p=0.5', (500, 440), (500, 560)))
+    until(lambda: local() == was, 'the wksht as it was', 30)
+    press('1')
+    pen(('p=0.5', (300, 700), (700, 700)))
+    d = leave()
+    assert stamps_on(d[1]) == 1 and ink(look(d[1]), (290, 680, 710, 720)) > 200 and ink(look(d[1]), AT) == 0, stamps_on(d[1])  # on page 2, where it was left. An erased one can stay in the file, with no page pointing to it
+
+
+def syncs():
+    """What you write is never lost: changed only here, it goes up. Changed only in OneDrive, it comes down, but never under a wksht that's open. Changed in both, even while it's on its way up,
+    nothing is touched until you choose."""
+    new = lambda t: paper(title=t)
+    with Microsoft(cloud()) as m:
+        drive()
+        m.sign_in()
+        says('Last synced')
+        until(settled, 'the first sync')
+        n = m.count('PUT', '/up/')
+
+        scribble()  # only here: it goes up by itself
+        until(lambda: m.get(WKSHT) == local(), 'your writing in OneDrive', 40)
+        assert stamps(pymupdf.open(stream=m.get(WKSHT))) == 1 and m.get(VID2) == local(VID2)
+        assert m.count('PUT', '/up/') - n <= 2, 'something else went up'
+
+        m.put(VID2, new('NEWER'))  # only there: it comes down
+        sync()
+        assert local(VID2) == m.get(VID2)
+
+        tap('Done')  # Settings is opened over the wksht below. If it were there already, Android would close the wksht to get back to it
+        until(lambda: top() != 'DriveActivity', 'Settings closing')
+        sh(f'am start -W -n {APP}/.MainActivity')
+        opened()  # only there, while it's open and nothing is written: it comes once it's closed
+        m.put(WKSHT, new('WHILE OPEN'))
+        before = local()
+        sh(f'am start -W -n {APP}/.DriveActivity')
+        assert sh('dumpsys activity activities').count('.WkshtActivity') > 0, 'the wksht has to be open for this'
+        sync()
+        assert 'WkshtActivity' in sh('dumpsys activity activities') and local() == before, 'the open wksht was replaced'
+        press('back')
+        until(lambda: top() == 'WkshtActivity', 'the wksht again')
+        press('back')
+        until(lambda: local() == m.get(WKSHT), 'the newer one, once it was closed', 40)
+
+        m.line(False)  # both, while offline
+        scribble()
+        mine, theirs = local(), new('THEIRS')
+        m.put(WKSHT, theirs)
+        s = sync("can't be reached")
+        assert '1 file waits' in s, s
+        m.line(True)
+        s = sync('Choose: ')
+        assert local() == mine and m.get(WKSHT) == theirs, 'it chose for you'
+        sync('Choose: ')
+        assert local() == mine and m.get(WKSHT) == theirs, 'it chose for you the second time'
+        tap('Choose: ' + os.path.basename(WKSHT))
+        s = says('changed in two places')
+        tap_last('Keep both')
+        until(lambda: local() == theirs, "OneDrive's in its place", 40)
+        other = until(lambda: next((p for p, b in m.files().items() if b == mine), None), "this tablet's beside it", 40)
+        assert re.fullmatch(re.escape(WKSHT[:-len('.wksht.pdf')]) + r'\.[a-z0-9.]+\.\d{4}(\.\d\d){4}\.wksht\.pdf', other) and local(other) == mine, other
+        until(settled, 'the end of it')
+
+        scribble(600)  # it changes there just as it goes up
+        until(lambda: m.get(WKSHT) == local(), 'your writing in OneDrive', 40)
+        theirs = new('AT THE SAME MOMENT')
+        m.meanwhile = lambda: m.put(WKSHT, theirs)
+        scribble(700)
+        until(lambda: m.meanwhile is None, 'the upload', 40)
+        sh(f'am start -W -n {APP}/.DriveActivity')
+        says('Choose: ', 40)
+        assert m.get(WKSHT) == theirs and stamps(saved()) == 2, 'one was written over'
+        tap('Choose: ' + os.path.basename(WKSHT))
+        mine = local()
+        compare()
+        shot('compare')
+        assert 'Page 1 differs (1 of ' in screen(), screen()
+        for k in (72, 71, 22, 21, 47, 47):  # ], [, the arrows, and S twice
+            press_(k)
+        assert 'Page 1 differs (1 of ' in screen(), screen()
+        keep("OneDrive's")
+        until(lambda: local() == theirs, "OneDrive's", 40)
+        assert replaced()[0] == ('t', md5(mine)) and len(replaced()) == 2, 'your writing is gone for good'  # the other is from when the newer one came, above
+
+        until(settled, 'the end of it')
+        m.garble = 1  # it arrives there damaged: what's here is still what counts
+        scribble()
+        mine = local()
+        until(lambda: not m.garble, 'the upload', 40)
+        sync() if 'damaged' not in screen() else None
+        if m.get(WKSHT) != mine:
+            sync('Choose: ')
+            tap('Choose: ' + os.path.basename(WKSHT))
+            compare()
+            press('1')  # the same as its button
+        until(lambda: m.get(WKSHT) == mine and local() == mine, 'your writing whole in OneDrive', 40)
+
+        until(settled, 'the end of it')  # and one that comes here damaged never takes a good one's place
+        good, m.damaged = local(VID2), {os.path.basename(VID2)}
+        m.put(VID2, new('DAMAGED'))
+        sync('came through damaged')
+        assert local(VID2) == good
+        m.damaged = set()
+        sync()
+        assert local(VID2) == m.get(VID2)
+
+        m.remove(VID2)  # gone there, and nothing new here: it goes here too. With new writing, you choose
+        sync()
+        assert VID2 not in here()
+        m.line(False)
+        scribble(650)
+        mine = local()
+        m.remove(WKSHT)
+        m.line(True)
+        sync('Choose: ')
+        assert local() == mine
+        tap('Choose: ' + os.path.basename(WKSHT))
+        says('is gone from OneDrive')
+        tap_last('Keep it')
+        until(lambda: m.get(WKSHT) == mine, 'it back in OneDrive', 40)
+        assert not sh(f'find {ROOT} /data/data/{APP}/cache -name "*.part" -o -name "*.tmp"').strip(), 'a half file was left'
+        assert not m.wrong, m.wrong
+
+
+def downloads():
+    """Books and vids: only if you want them, with how much room they take, and gone again when you don't. Without them, a book is fetched when you open it, and a vid plays from OneDrive."""
+    book, vid = os.urandom(3_000_000), movie()
+    more = {BOOK: rainbow(), 'test.999/source/reading/test/original.pdf': book, 'test.999/source/slides/lec/ch.01/professor/p.pptx': book, FILM: vid, 'test.999/_untracked/source/reading/x.pdf': book}
+    with Microsoft(cloud(**more)) as m:
+        drive()
+        m.sign_in()
+        until(settled, 'the first sync')
+        s = says('Books and other source files: 3.0 MB, 2 files')
+        assert f'Vids: {len(vid) // 1000} KB, 1 file' in s and 'Free on this device: ' in s, s
+        assert not [p for p in here() if '/source/' in p], 'they came without being asked for'
+
+        chapter()  # opened without being here
+        tap('Start at p. 3')
+        until(lambda: top() == 'ReadActivity', 'the book', 30)
+        until(lambda: any(near(shot().getpixel((W // 2, y)), PAINT[2]) for y in (100, 200, H // 2)), 'page 3, where its section starts')
+        assert not [p for p in here() if '/source/' in p]
+        press('esc')
+        until(lambda: top() == 'MainActivity', 'the main screen')
+        tap('Watch')
+        until(lambda: red(shot().getpixel((W // 2, H // 2))), 'the vid from OneDrive', 40)
+        assert top() == 'VidActivity'
+        press('K')
+        press('esc')
+
+        sh(f'am start -W -n {APP}/.DriveActivity')
+        until(settled, 'syncing')
+        tap(until(lambda: next((t for t in re.findall(r'text="([^"]*)"', dump()) if t.startswith('Books')), None), 'the choice to keep the books'))
+        s = says('Download the books')
+        assert re.search(r'They take 3\.0 MB\. This device has [\d.]+ GB free now, and would have [\d.]+ GB left', s), s
+        tap_last('Cancel')
+        assert not [p for p in here() if '/source/' in p]
+        tap('Books and other source files: 3.0 MB, 2 files')
+        tap_last('Download')
+        says('3.0 MB, 2 files, all here', 60)
+        got = {p for p in here() if '/source/' in p}
+        assert got == {BOOK, 'test.999/source/slides/lec/ch.01/professor/p.pptx'} and here()[BOOK] == md5(more[BOOK]), got
+        shot('downloads')
+        tap(f'Vids: {len(vid) // 1000} KB, 1 file')
+        tap_last('Download')
+        until(lambda: here().get(FILM) == md5(vid), 'the vid', 60)
+        until(settled, 'the end of it')
+        tap('Books and other source files: 3.0 MB, 2 files, all here')
+        says('They stay in OneDrive')
+        tap_last('Take them off')
+        until(lambda: BOOK not in here(), 'the books gone', 40)
+        assert FILM in here() and m.get(BOOK) == more[BOOK]
+        assert not m.wrong, m.wrong

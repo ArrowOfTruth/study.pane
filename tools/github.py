@@ -32,7 +32,7 @@ import look
 import tested
 from repo import DEV, PANE, REPO, commit, git
 
-ABOUT = {'pens': 'pens and erasing', 'wksht': 'the wksht screen', 'reader': 'txtbk and study guides', 'lists': 'main screen and class notes', 'drive': 'OneDrive and updates', 'semester': 'six courses in the middle of a semester'}  # source/tests/tablet/<this>.py
+ABOUT = {'pens': 'pens and erasing', 'wksht': 'the wksht screen', 'reader': 'txtbk and study guides', 'lists': 'main screen and class notes', 'drive': 'OneDrive and updates', 'semester': 'six courses in the middle of a semester'}  # tests/tablet/<this>.py
 ASK, TIMES = '.github/tests.to.run.json', '.github/seconds.per.test.json'
 TABLET = True  # whether the virtual tablet runs there too. It needs a public repo's computers, with 4 processors and 16 GB: with 2 and 8 it froze
 TABLETS, SHORT = 16, 150  # virtual tablets at once, each on a computer of its own, and how many seconds of tests are worth another one. GitHub gives 20 computers at a time (docs.github.com, Actions limits): the app, syncing, the windows, and the installer have the other four
@@ -50,7 +50,7 @@ Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>'''
 def about(name):
     """What a test is about: the file it's in. One at a phone's size (phone_) goes with the same one at a tablet's, or its name says it."""
     n = name.removeprefix('phone_')
-    at = {m: f.stem for f in sorted((PANE / 'source/tests/tablet').glob('*.py')) for m in re.findall(r'(?m)^def (\w+)\(\)', f.read_text(encoding='utf-8'))}
+    at = {m: f.stem for f in sorted((PANE / 'tests/tablet').glob('*.py')) for m in re.findall(r'(?m)^def (\w+)\(\)', f.read_text(encoding='utf-8'))}
     return {'pen': 'pens', 'book': 'reader'}.get(n) or next((k for k in ABOUT if k == n or at.get(n) == k), 'wksht')
 
 
@@ -98,7 +98,7 @@ def plan():
         a = ask({k: v['app'] for k, v in now.items()}, {k: [] if done or k == 'tablet' and not TABLET else list(v['tests']) for k, v in now.items()}, times(), False)
         a['app'] = not done
     out = {'windows': ' '.join(a['windows']), 'tablet': json.dumps(a['tablet']), 'app': str(a['app']).lower(), 'final': str(a['final']).lower(),
-           'made': tested.load('tests/made_up.py', PANE).stamp()[:32]}  # which made-up courses
+           'made': tested.load('tests/made.up/made_up.py', PANE).stamp()[:32]}  # which made-up courses
     with open(os.environ['GITHUB_OUTPUT'], 'a', encoding='utf-8') as g:
         g.write(''.join(f'{k}={v}\n' for k, v in out.items()))
     print(json.dumps(out, indent=1))
@@ -107,7 +107,7 @@ def plan():
 def own():
     """The tools' own tests. All of them, then an error if one found a fault."""
     bad = 0
-    for f in ('tools/github.py', 'tools/tested.py', 'tools/look.py', 'tools/package.py', 'tools/coverage.py', 'tools/pictures.py', 'source/cards.py', 'source/places.py', 'source/answer_times.py', 'source/updates.py'):
+    for f in ('tools/github.py', 'tools/tested.py', 'tools/look.py', 'tools/package.py', 'tools/coverage.py', 'tools/pictures.py', 'course.tools/cards.py', 'course.tools/places.py', 'course.tools/answer_times.py', 'tools/updates.py'):
         p = subprocess.run([sys.executable, '-X', 'utf8', str(PANE / f), 'test'], cwd=PANE, capture_output=True, text=True, encoding='utf-8', errors='replace')
         print(f"{'ERROR' if p.returncode else 'ok   '} {f}", flush=True)
         if p.returncode:
@@ -186,8 +186,8 @@ def check(changed, names):
     if ' ' not in changed.strip():
         sys.exit('Say what changed first, in words: it is the title of the run on GitHub, and of its commit.')
     if not DEV:
-        sys.exit('Only from a copy for working on the code (source/where.py).')
-    subprocess.run([sys.executable, '-X', 'utf8', str(PANE / 'source/updates.py'), 'latest'], check=True)  # GitHub does the same first: a run is always on the newest of everything
+        sys.exit('Only from a copy for working on the code (course.tools/where.py).')
+    subprocess.run([sys.executable, '-X', 'utf8', str(PANE / 'tools/updates.py'), 'latest'], check=True)  # GitHub does the same first: a run is always on the newest of everything
     now, record, build = {k: tested.code(k) for k in tested.RUN}, tested.read(), tested.builder()
     left = {k: list(now[k]['tests']) if names else tested.left(k, record.get(k, {}), now[k]) for k in now}
     final = True

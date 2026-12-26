@@ -9,7 +9,7 @@ runs:
     - name: ask which Java
       id: ask # it comes after ./.github/actions/latest, which has Python
       shell: bash
-      run: python source/updates.py names >> "$GITHUB_OUTPUT"
+      run: python tools/updates.py names >> "$GITHUB_OUTPUT"
     - name: set up Java
       uses: actions/setup-java@v6
       with: { distribution: temurin, java-version: "${{ steps.ask.outputs.java }}", check-latest: true }
@@ -17,8 +17,8 @@ runs:
       id: what # the versions build_app.py names. The emulator's own has no number here, so a newer one comes with each new month
       shell: bash
       run: |
-        tools=$(grep -oE "build-tools/[0-9.]+" source/android/build_app.py | tail -1) platform=$(grep -oE "platforms/android-[0-9.]+" source/android/build_app.py | tail -1)
-        paths=("$ANDROID_HOME/$tools" "$ANDROID_HOME/$platform" "$ANDROID_HOME/pane.libs") parts="${tools/\//;} ${platform/\//;}" key="android-$(echo "$tools-$platform" | tr / .)-${{ hashFiles('source/android/libs.txt') }}"
+        tools=$(grep -oE "build-tools/[0-9.]+" android/build_app.py | tail -1) platform=$(grep -oE "platforms/android-[0-9.]+" android/build_app.py | tail -1)
+        paths=("$ANDROID_HOME/$tools" "$ANDROID_HOME/$platform" "$ANDROID_HOME/pane.libs") parts="${tools/\//;} ${platform/\//;}" key="android-$(echo "$tools-$platform" | tr / .)-${{ hashFiles('android/libs.txt') }}"
         if [ '${{ inputs.tablet }}' = true ]; then
           image='system-images;android-36.1;google_apis;x86_64'
           paths=("$ANDROID_HOME/$tools" "$ANDROID_HOME/$platform" "$ANDROID_HOME/platform-tools" "$ANDROID_HOME/emulator" "$ANDROID_HOME/system-images"); parts="$parts platform-tools emulator $image"; key="tablet-$(echo "$tools-$platform-$image" | tr '/;' ..)-$(date +%Y.%m)"
@@ -35,7 +35,7 @@ runs:
         sudo udevadm control --reload-rules; sudo udevadm trigger --name-match=kvm
     - name: begin to install what the tests need (pymupdf and pillow)
       shell: bash # this too: the last step waits for it
-      run: (pip install -q -r source/tests/needs.txt > $RUNNER_TEMP/pip.txt 2>&1; echo $? > $RUNNER_TEMP/pip.over) &
+      run: (pip install -q -r tests/needs.txt > $RUNNER_TEMP/pip.txt 2>&1; echo $? > $RUNNER_TEMP/pip.over) &
     - name: get Android's tools from an earlier run
       id: kept # from an earlier run, in GitHub's free storage, so a slow download from Google holds nothing up
       uses: actions/cache/restore@v6
@@ -47,7 +47,7 @@ runs:
       run: | # the licenses are agreed to on GitHub's computers already; it stops if a new one comes up
         read -ra parts <<< "$PARTS"
         $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "${parts[@]}" < /dev/null | tail -1
-        [ '${{ inputs.tablet }}' = true ] || python3 source/android/build_app.py --libs
+        [ '${{ inputs.tablet }}' = true ] || python3 android/build_app.py --libs
     - name: keep them for later runs
       if: steps.kept.outputs.cache-hit != 'true' && inputs.keep == 'true'
       uses: actions/cache/save@v6

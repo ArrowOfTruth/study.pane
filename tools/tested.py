@@ -4,7 +4,7 @@ The rule (the user's, 2026.12.25): every test has to have passed on the very app
 the tests themselves, only those run again, and so does any test whose own code, or a helper it uses, changed since. A change to the app or the pane
 makes them all due again. A test that failed and then passed with nothing changed counts, but it's named each time, since it can be a fault that shows only now and then.
 
-run.js and tablet.py write down each test in pane.trial/tested.json, in the folder for what is tried (AWAY in source/where.py), as soon as it has ended, so a run that's stopped loses nothing:
+windows.js and tablet.py (tests/runners/) write down each test in pane.trial/tested.json, in the folder for what is tried (AWAY in course.tools/where.py), as soon as it has ended, so a run that's stopped loses nothing:
 
     { "windows": { "app": a hash of the pane's code, "passed": { test: a hash of what it's made of }, "failed": the same, "again": [the ones that failed, and then passed unchanged] },
       "tablet":  { the same, with "apk": the hash of what's in the app (contents in build_app.py), which is APK here } }
@@ -12,7 +12,7 @@ run.js and tablet.py write down each test in pane.trial/tested.json, in the fold
 On GitHub's computers (.github/workflows/tests.yml) each test is written in the file PANE_RESULTS names instead, and `tools/github.py check` takes that up here. It's the same rule, wherever a test ran.
 
     python tools/tested.py                  what has passed on the code as it is now, and what is left
-    python tools/tested.py before windows   what is to be tested, and what's left of it, for run.js to ask before it starts
+    python tools/tested.py before windows   what is to be tested, and what's left of it, for windows.js to ask before it starts
     python tools/tested.py went windows     and how it went, on the standard input: { before, went: { test: whether it passed } }
     python tools/tested.py test
 """
@@ -27,17 +27,18 @@ from pathlib import Path
 
 from repo import DEV, PANE, SYNC, TRIAL
 
-SOURCE = 'source/'
+PARTS = ('android', 'course.tools', 'shared', 'tests', 'windows')  # the folders with the pane's code
+PANE_ONLY = ('course.tools', 'shared', 'windows')  # what the windows are tested on
 APK = SYNC / 'tablet/study.pane.apk'  # the app that the tests have been running on
-YOURS = 'source/tests/unit/courses.js'  # what the pane needs of a course's files
+YOURS = 'tests/unit/courses.js'  # what the pane needs of a course's files
 RECORD = TRIAL / 'tested.json'
 RESULTS = os.environ.get('PANE_RESULTS')
-RUN = {'windows': 'node source/tests/run.js --windows --left', 'tablet': 'python source/tests/tablet.py --left'}
+RUN = {'windows': 'python tests/run.py windows --left', 'tablet': 'python tests/run.py tablet --left'}
 
 
 def load(name, at):
-    """A script of that copy's pane, by its path in source/."""
-    s = importlib.util.spec_from_file_location(Path(name).stem, at / SOURCE / name)
+    """A script of that copy's pane, by its path."""
+    s = importlib.util.spec_from_file_location(Path(name).stem, at / name)
     m = importlib.util.module_from_spec(s)
     s.loader.exec_module(m)
     return m
@@ -52,24 +53,24 @@ def sha(f):
     return hashlib.sha256(Path(f).read_bytes()).hexdigest()
 
 
-def pane(at=PANE, without=()):
-    """One hash of all the pane's code, the app's and the tests' too, unless it's without those folders. Line endings don't count: git can change them."""
-    h, top = hashlib.sha256(), at / SOURCE
-    for f in sorted((p for p in top.rglob('*') if p.is_file()), key=lambda p: p.relative_to(top).as_posix()):  # the same order on every computer
-        n = f.relative_to(top)
-        if not {'signing', '__pycache__'} & set(n.parts) and n.name != 'updates.held.json' and n.parts[0] not in without:
+def pane(at=PANE, parts=PARTS):
+    """One hash of all the pane's code, the app's and the tests' too, or only of these folders. Line endings don't count: git can change them."""
+    h = hashlib.sha256()
+    for f in sorted((p for d in parts for p in (at / d).rglob('*') if p.is_file()), key=lambda p: p.relative_to(at).as_posix()):  # the same order on every computer
+        n = f.relative_to(at)
+        if not {'signing', '__pycache__'} & set(n.parts):
             h.update(f'{n.as_posix()}\n'.encode() + f.read_bytes().replace(b'\r\n', b'\n'))
     return h.hexdigest()
 
 
 def code(kind, at=PANE):
     """What's to be tested, as it is now: { app: a hash of it, tests: { test: a hash of what it's made of } }."""
-    its = load('tests/covers.py', at).tests(kind)
+    its = load('tests/runners/covers.py', at).tests(kind)
     if kind == 'tablet':
         return {'app': builder(at).fingerprint(), 'tests': its}
-    around = b''.join((at / SOURCE / 'tests' / f).read_bytes().replace(b'\r\n', b'\n') for f in ('harness.js', 'run.js'))
+    around = b''.join((at / 'tests/runners' / f).read_bytes().replace(b'\r\n', b'\n') for f in ('inside.the.pane.js', 'windows.js'))
     its = {t: hashlib.sha256(h.encode() + around).hexdigest() for t, h in its.items() if t != 'hotkeys'}  # that one presses a real key, so it runs only when it's named
-    return {'app': pane(at, ('android', 'tests')), 'tests': {**its, 'unit': pane(at)}}  # the unit tests are one: they take a second, and read the tests and the Android app too
+    return {'app': pane(at, PANE_ONLY), 'tests': {**its, 'unit': pane(at)}}  # the unit tests are one: they take a second, and read the tests and the Android app too
 
 
 def read(record=RECORD):
@@ -161,7 +162,7 @@ def again(r):
 
 def report():
     if not DEV:
-        sys.exit('The tests are only recorded in a copy for working on the code (source/where.py).')
+        sys.exit('The tests are only recorded in a copy for working on the code (course.tools/where.py).')
     for k, run in RUN.items():
         r = read().get(k, {}) if k != 'tablet' or kept() else {}
         print(f"{run}\n    {say(k, r)}")
@@ -192,17 +193,17 @@ def test():
         assert list(read(r)) == ['windows']
         lines = [json.dumps({'kind': 'tablet', 'before': n if x != 'old' else {**n, 'app': 'old'}, 'how': {t_: x is True}, 'apk': 'z'}) for t_, x in (('c', False), ('d', True), ('c', True), ('d', 'old'))]
         assert take(lines, r, now) == ['d'] and rest() == [] and read(r)['tablet']['again'] == ['c'], "GitHub's results, in order, without the ones of other code"
-        for n, s in (('page/a.js', 'a\n'), ('android/signing/k', 'k'), ('updates.held.json', '{}')):
-            f = t / SOURCE / n
+        for n, s in (('shared/a.js', 'a\n'), ('windows/b.js', 'b'), ('android/signing/k', 'k'), ('tools/updates.held.json', '{}')):
+            f = t / n
             f.parent.mkdir(parents=True, exist_ok=True)
             f.write_bytes(s.encode())
         was = pane(t)
-        (t / SOURCE / 'page/a.js').write_bytes(b'a\r\n')
-        (t / SOURCE / 'android/signing/k').write_bytes(b'k2')
-        (t / SOURCE / 'updates.held.json').write_bytes(b'{"x": 1}')
+        (t / 'shared/a.js').write_bytes(b'a\r\n')
+        (t / 'android/signing/k').write_bytes(b'k2')
+        (t / 'tools/updates.held.json').write_bytes(b'{"x": 1}')
         assert pane(t) == was, 'line endings, the key, and what failed before are not the code'
-        (t / SOURCE / 'page/a.js').write_bytes(b'b\n')
-        assert pane(t) != was and pane(t, ('page',)) == pane(t, ('page', 'tests')) != pane(t)
+        (t / 'shared/a.js').write_bytes(b'b\n')
+        assert pane(t) != was and pane(t, ('windows',)) == pane(t, ('windows', 'tests')) != pane(t)
     print('tested.py: all right')
 
 

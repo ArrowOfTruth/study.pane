@@ -1,5 +1,5 @@
 name: "use the newest version of everything"
-description: The newest of everything, on purpose (source/updates.py says why, and what happens when a new version breaks something). Python and Node here, and what the pane is made of as this run's first job found it, so every computer of the run has the same
+description: The newest of everything, on purpose (tools/updates.py says why, and what happens when a new version breaks something). Python and Node here, and what the pane is made of as this run's first job found it, so every computer of the run has the same
 inputs:
   first: { description: whether this is the run's first job, which takes the newest, default: 'false' }
 runs:
@@ -8,7 +8,7 @@ runs:
     - name: ask which Python and Node
       id: ask # "latest", or any but one that broke something
       shell: bash
-      run: $(command -v python3 || command -v python) source/updates.py names | tr -d '\r' >> "$GITHUB_OUTPUT"
+      run: $(command -v python3 || command -v python) tools/updates.py names | tr -d '\r' >> "$GITHUB_OUTPUT"
     - name: set up Python
       uses: actions/setup-python@v7
       with: { python-version: "${{ steps.ask.outputs.python }}", check-latest: true }
@@ -20,7 +20,7 @@ runs:
       shell: bash
       env: { GH_TOKEN: "${{ github.token }}" }
       run: |
-        python source/updates.py latest
+        python tools/updates.py latest
         git diff > "$RUNNER_TEMP/latest.patch"; git diff --stat
     - name: hand them to the other jobs
       if: inputs.first == 'true'

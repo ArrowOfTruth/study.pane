@@ -8,7 +8,7 @@ concurrency:
   group: tests-${{ github.ref }}
   cancel-in-progress: true
 permissions: { contents: read, actions: read }
-# Everything is the newest there is, at every run, ON PURPOSE: keep it so, and put no version on anything. source/updates.py says why, and what to do when a new version breaks something
+# Everything is the newest there is, at every run, ON PURPOSE: keep it so, and put no version on anything. tools/updates.py says why, and what to do when a new version breaks something
 env: { PYTHONUTF8: 1 }
 
 jobs:
@@ -52,7 +52,7 @@ jobs:
       - name: use the versions that the first job took
         uses: ./.github/actions/latest
       - name: install what the tests need (pymupdf and pillow)
-        run: pip install -q -r source/tests/needs.txt
+        run: pip install -q -r tests/needs.txt
       - name: run each script's own test
         env: { PANE_AWAY: "${{ runner.temp }}/away" }
         run: python3 tools/github.py own
@@ -72,7 +72,7 @@ jobs:
         uses: ./.github/actions/android
         with: { keep: 'true' }
       - name: build the app, not signed yet
-        run: python3 source/android/build_app.py --unsigned --out app
+        run: python3 android/build_app.py --unsigned --out app
       - name: hand the app to the virtual tablets
         uses: actions/upload-artifact@v7
         with:
@@ -94,7 +94,7 @@ jobs:
       - name: set up Java and Android's tools
         uses: ./.github/actions/android
       - name: write, sync, fail, and stop at random, and look for every stroke
-        run: python3 source/tests/sync/run.py ${{ github.run_number }}000 300 # other rounds each time
+        run: python3 tests/run.py sync ${{ github.run_number }}000 300 # other rounds each time
 
   tablet: # each gets its virtual tablet ready while the app is being built
     needs: plan
@@ -121,14 +121,14 @@ jobs:
             for i in $(seq 60); do # it's asked for sparingly: all the tablets together have 1,000 questions an hour
               sleep 8
               if [ "$(gh api 'repos/${{ github.repository }}/actions/runs/${{ github.run_id }}/artifacts?name=android-app-unsigned' -q .total_count)" = 1 ]; then
-                gh run download ${{ github.run_id }} -n android-app-unsigned -D got && python3 source/android/build_app.py --sign got/unsigned.apk --out signed && mv signed/study.pane.apk app/ && return
+                gh run download ${{ github.run_id }} -n android-app-unsigned -D got && python3 android/build_app.py --sign got/unsigned.apk --out signed && mv signed/study.pane.apk app/ && return
               fi
               [ $((i % 8)) = 0 ] && [ "$(gh api 'repos/${{ github.repository }}/actions/runs/${{ github.run_id }}/jobs?per_page=100' -q '.jobs[] | select(.name == "build the Android app") | .conclusion')" = failure ] && break
             done
             touch app/none
           }
           app &
-          python3 source/tests/tablet.py --tablets 1 --apk app/study.pane.apk ${{ matrix.its.names }}
+          python3 tests/run.py tablet --tablets 1 --apk app/study.pane.apk ${{ matrix.its.names }}
       - name: keep which tests passed, and how long each took
         if: always()
         uses: actions/upload-artifact@v7
@@ -168,8 +168,8 @@ jobs:
       - name: make them (PDFs, vids, and maps)
         if: steps.kept.outputs.cache-hit != 'true'
         run: |
-          (sudo apt-get update -q; sudo apt-get install -y -q ffmpeg) > /dev/null; pip install -q -r source/tests/needs.txt
-          python3 source/tests/made_up.py
+          (sudo apt-get update -q; sudo apt-get install -y -q ffmpeg) > /dev/null; pip install -q -r tests/needs.txt
+          python3 tests/made.up/made_up.py
 
   windows:
     name: "Windows: test every window of the pane, and its unit tests"
@@ -193,13 +193,13 @@ jobs:
         with: { path: made.up, key: "made-up-${{ needs.plan.outputs.made }}", enableCrossOsArchive: true, fail-on-cache-miss: true }
       - name: get Electron, which runs the pane
         run: |
-          python source/get_program.py "$RUNNER_TEMP" > get.txt 2>&1 || { cat get.txt; exit 1; }
+          python windows/get_program.py "$RUNNER_TEMP" > get.txt 2>&1 || { cat get.txt; exit 1; }
           mkdir -p "$RUNNER_TEMP/pane"
       - name: run the unit tests, and each window's test in hidden windows
         run: |
           export PANE_RESULTS="$RUNNER_TEMP\\results.jsonl" TMP="$RUNNER_TEMP\\pane" TEMP="$RUNNER_TEMP\\pane"
           names=$(echo '${{ needs.plan.outputs.windows }}' | sed 's/\bunit\b//' | xargs) # those always run
-          node source/tests/run.js ${names:+--windows $names}
+          python tests/run.py ${names:+windows $names}
       - name: keep which tests passed, and how long each took
         if: always()
         uses: actions/upload-artifact@v7
@@ -233,9 +233,9 @@ jobs:
         with: { path: made.up, key: "made-up-${{ needs.plan.outputs.made }}", enableCrossOsArchive: true, fail-on-cache-miss: true }
       - name: build the installer, and try it for real
         run: |
-          python source/get_program.py "$RUNNER_TEMP" > get.txt 2>&1 || { cat get.txt; exit 1; }
+          python windows/get_program.py "$RUNNER_TEMP" > get.txt 2>&1 || { cat get.txt; exit 1; }
           python tools/package.py windows packages
-          python tools/package.py try packages
+          python tools/package.py try-installer packages
       - name: keep the installer for the release
         if: github.ref == 'refs/heads/main'
         uses: actions/upload-artifact@v7
@@ -285,7 +285,7 @@ jobs:
         run: |
           if [ -z "$KEY" ]; then echo "The key isn't on GitHub, so there are no packages."; exit; fi
           umask 077; mkdir $PANE_KEYS; printf %s "$KEY" | base64 -d > $PANE_KEYS/study.pane.jks; printf %s "$PASSWORD" > $PANE_KEYS/password.txt
-          python3 source/android/build_app.py --sign app/unsigned.apk --out packages
+          python3 android/build_app.py --sign app/unsigned.apk --out packages
           rm -rf $PANE_KEYS
           python3 tools/package.py release packages
       - name: get the readme's pictures from the tests

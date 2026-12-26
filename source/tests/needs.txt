@@ -1,3 +1,0 @@
-# what the tests need of Python, besides itself, always the newest: python -m pip install -r source/tests/needs.txt
-pymupdf
-pillow

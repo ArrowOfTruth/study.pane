@@ -19,7 +19,7 @@ from repo import PANE, git
 BRANCH = 'readme-pictures'
 WHERE = f'https://raw.githubusercontent.com/{repo.REPO}/{BRANCH}'
 KINDS = ('Computer', 'Tablet', 'Phone')
-# what it shows, and the picture's name. One test takes all of them, on each kind of screen: the same day in the same made-up semester (source/tests/semester.py)
+# what it shows, and the picture's name. One test takes all of them, on each kind of screen: the same day in the same made-up semester (tests/made.up/semester.py)
 SHOW = {'Main screen': 'main', 'Vid player': 'vid', 'Worksheet': 'worksheet', 'Textbook': 'textbook', 'Flashcards': 'flashcards', 'Typed class notes': 'typed.notes', 'Written class notes': 'written.notes', 'Class notes by date': 'class.notes',
         'Concept map': 'concept.map', 'Course map': 'course.map', 'Study guide': 'study.guide', 'Calendar': 'calendar'}
 AT = {'Computer': 'semester/{}', 'Tablet': 'semester.{}', 'Phone': 'phone.semester.{}'}  # its file: on the computer, <test>/<picture>
@@ -68,7 +68,7 @@ def send(at):
 
 
 def test():
-    says = {k: (PANE / 'source/tests' / f).read_text(encoding='utf-8') for k, f in (('Computer', 'windows/semester.js'), ('Tablet', 'tablet/semester.py'))}
+    says = {k: (PANE / 'tests' / f).read_text(encoding='utf-8') for k, f in (('Computer', 'windows/semester.js'), ('Tablet', 'tablet/semester.py'))}
     for what, n in SHOW.items():
         assert not (gone := [k for k, t in says.items() if f"'{n}'" not in t and f"'semester.{n}'" not in t]), f'{what}: no test takes {n} on a {gone}'
     text = (PANE / 'readme.md').read_text(encoding='utf-8')
