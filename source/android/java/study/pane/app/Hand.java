@@ -50,7 +50,7 @@ final class Hand implements View.OnTouchListener {
         x.recycle();
     }
 
-    // ---- while a save goes on beside the screen, what the pen does is kept, and done right after
+    // ---- while a save goes on beside the screen, or an Undo waits its turn, what the pen starts is kept, and done right after
 
     private final java.util.ArrayDeque<MotionEvent> kept = new java.util.ArrayDeque<>();
     private boolean holding;
@@ -60,7 +60,7 @@ final class Hand implements View.OnTouchListener {
     }
 
     @Override public boolean onTouch(View v, MotionEvent e) {
-        if (holding && pen(e)) { kept.add(MotionEvent.obtain(e)); return true; }
+        if (holding && pen(e) && (!kept.isEmpty() || e.getActionMasked() == MotionEvent.ACTION_DOWN)) { kept.add(MotionEvent.obtain(e)); return true; }
         int a = e.getActionMasked();
         Lasso lasso = sheet.home().lasso;
         if (a == MotionEvent.ACTION_DOWN) {

@@ -60,11 +60,12 @@ public final class Sheet extends EditablePdfViewerFragment implements Lasso.Home
     private static float along(float page, float size, float room, float spot) {
         return size <= room + 1 ? page - (room - size) / 2 : Math.max(page, Math.min(page + size - room, page + spot * size - room / 2));
     }
-    /** Undo, or redo. Each waits its turn, so they're done in the order they were pressed. */
+    /** Undo, or redo. Each waits its turn, so they're done in the order they were pressed. What the pen starts after one waits for it too, or that would be what's undone. */
     void step(boolean forward) {
         if (undo == null) return;
         steps.add(forward);
         if (steps.size() == 1) next();
+        pause();
     }
     private final java.util.ArrayDeque<Boolean> steps = new java.util.ArrayDeque<>();
     private void next() {
@@ -72,8 +73,11 @@ public final class Sheet extends EditablePdfViewerFragment implements Lasso.Home
         if (undo.busy() || home().writing || drawing() || home().rub.busy()) { pdf.postDelayed(this::next, 40); return; } // a save, or the last step, goes first
         home().lasso.clear();
         undo.step(steps.remove());
-        if (!steps.isEmpty()) next();
+        if (steps.isEmpty()) pause(); else next();
     }
+    private boolean beside; // a save goes on, beside the screen's own work: see apply()
+    private void pause() { if (home() != null && home().hand != null) home().hand.hold(beside || !steps.isEmpty()); }
+    private void saving(boolean on) { beside = on; pause(); }
     /** Whether one is about to be done: a save before then would be of the page without it. */
     boolean stepping() { return !steps.isEmpty() && !drawing() && !home().rub.busy(); }
     @Override public History undo() { return undo; }
@@ -159,10 +163,10 @@ public final class Sheet extends EditablePdfViewerFragment implements Lasso.Home
     void apply() {
         WkshtActivity h = home();
         if (h.hand == null || h.down || drawing() || !isResumed() || SystemClock.uptimeMillis() - h.lastPen < 2_000) { applyDraftEdits(); return; }
-        h.hand.hold(true);
-        try { Saver.run(getDocumentViewModel(), this::applyDraftEdits); } catch (RuntimeException e) { h.hand.hold(false); throw e; }
+        saving(true);
+        try { Saver.run(getDocumentViewModel(), this::applyDraftEdits); } catch (RuntimeException e) { saving(false); throw e; }
     }
 
-    @Override public void onApplyEditsSuccess(PdfWriteHandle h) { if (undo != null) undo.after(); home().hand.hold(false); home().write(h); }
-    @Override public void onApplyEditsFailed(Throwable e) { home().hand.hold(false); home().failed(e); }
+    @Override public void onApplyEditsSuccess(PdfWriteHandle h) { if (undo != null) undo.after(); saving(false); home().write(h); }
+    @Override public void onApplyEditsFailed(Throwable e) { saving(false); home().failed(e); }
 }
