@@ -150,18 +150,20 @@ Study Pane is a window on a Windows computer (Electron), and an Android app for 
 
 | Folder | What it has |
 |---|---|
-| `source/` | the pane: `main.js` has the windows, `courses.js` reads the courses, and `page/` has what you see |
-| `source/android/` | the Android app, in Java, built without Gradle by `build_app.py`. Its main screen is the pane's own `page/` |
-| `source/tests/` | the tests: each part's rules (`unit/`), the windows (`windows/`), the Android app on a virtual tablet (`tablet/`), and syncing (`sync/`) |
+| `windows/` | the computer's app, in Electron: `main.js` has the windows, `courses.js` reads the courses, and `page/` has the pages that only it has (vids, PDFs, answers, settings) |
+| `android/` | the tablet's and phone's app, in Java, built without Gradle by `build_app.py`, and the pages that only it has |
+| `shared/` | what both are made of: the main screen (`page/`), with its calendar, flashcards, maps, and class notes, the rules both go by, one list of colors, and the kinds of files a course can have |
+| `course.tools/` | scripts that get a course's files ready for the pane: its flashcards, where each one is in the book, and when each page of a wksht goes with its vid |
+| `tests/` | the tests, all started by `run.py`: each part's rules (`unit/`), the windows (`windows/`), the Android app on a virtual tablet (`tablet/`), and syncing (`sync/`). `made.up/` makes the courses they run on, and `runners/` runs them |
 | `tools/` | testing on GitHub, the record of what passed, what the tests reach (`coverage.py`), the pictures above (`pictures.py`), and the packages, with the Windows installer (`installer/`) |
 
 ## What a course looks like
 
-A course is a folder with `agent/course/course.json` in it, beside the other courses. `source/kinds.json` says what kinds of files it can have, and where. To see one, make the six made-up courses that the tests use (needs Python and FFmpeg):
+A course is a folder with `agent/course/course.json` in it, beside the other courses. `shared/kinds.json` says what kinds of files it can have, and where. To see one, make the six made-up courses that the tests use (needs Python and FFmpeg):
 
 ```
-python -m pip install -r source/tests/needs.txt
-python source/tests/made_up.py
+python -m pip install -r tests/needs.txt
+python tests/made.up/made_up.py
 ```
 
 ## Trying it
@@ -169,7 +171,7 @@ python source/tests/made_up.py
 The newest [release](https://github.com/ArrowOfTruth/study.pane/releases/latest) has an installer for Windows and the Android app. Both offer later versions by themselves. Or from the code, on Windows, with Node.js and Python:
 
 ```
-python source/get_program.py <an empty folder>
+python windows/get_program.py <an empty folder>
 program\study.pane.exe
 ```
 
@@ -178,10 +180,10 @@ The first time, it asks for the folder that has your courses.
 ## Tests
 
 ```
-node source/tests/run.js                each part's own rules
-node source/tests/run.js --windows      the windows
-python source/tests/tablet.py           the Android app, on virtual tablets
-python source/tests/sync/run.py         syncing
+python tests/run.py            each part's own rules
+python tests/run.py windows    those, and the windows
+python tests/run.py tablet     the Android app, on virtual tablets
+python tests/run.py sync       syncing
 ```
 
 GitHub runs them at every push to `main`, on up to 20 computers at once: the windows on Windows, the installer on another, and the Android app on up to 16 virtual tablets, some at a phone's size. Only when all of them pass is there a new release.
@@ -190,7 +192,7 @@ GitHub runs them at every push to `main`, on up to 20 computers at once: the win
 
 ## Always the newest
 
-On purpose, nothing is fixed to a version. Each run starts by taking the newest of everything: GitHub's computers, Java, Python, and Node by name, and Electron, Google's libraries, and the build tools with `source/updates.py`. All the tests then run on just that, so a new version that breaks something stops the release, and what's in use stays as it is. If the pane can't be made to work with it, just that version is left out until there's a newer one (`updates.py hold`).
+On purpose, nothing is fixed to a version. Each run starts by taking the newest of everything: GitHub's computers, Java, Python, and Node by name, and Electron, Google's libraries, and the build tools with `tools/updates.py`. All the tests then run on just that, so a new version that breaks something stops the release, and what's in use stays as it is. If the pane can't be made to work with it, just that version is left out until there's a newer one (`updates.py hold`).
 
 ## Other people's work
 

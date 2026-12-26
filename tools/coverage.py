@@ -1,6 +1,6 @@
 """What the tests really run, on every platform: which branches of the code no test reaches, and which tests reach nothing that another one doesn't (2026.12.25).
 
-    python tools/coverage.py make           a copy of the code with a numbered mark in every branch, in pane.cover/ of the folder for what is tried (AWAY in source/where.py)
+    python tools/coverage.py make           a copy of the code with a numbered mark in every branch, in pane.cover/ of the folder for what is tried (AWAY in course.tools/where.py)
     python tools/coverage.py here           make it, and run on it what this computer can: the unit tests, the tools' own tests, and the rounds of syncing
     python tools/coverage.py github         make it, and have GitHub run the windows and the virtual tablets on it (branch measure-test-coverage), then take up what they reached
     python tools/coverage.py report [FILE]  what isn't reached, file by file, and each test's own share. FILE: every branch of that one
@@ -28,10 +28,10 @@ HERE = Path(__file__).resolve().parent / 'coverage.marks'
 BRANCH = 'measure-test-coverage'
 TOP = AWAY / 'pane.cover'
 COPY, HITS = TOP / 'study.pane', TOP / 'hits'
-SCRIPTS, JAVA = ('source/*.js', 'source/page/*.js', 'source/android/page/*.js'), 'source/android/java/study/pane/app/*.java'
+SCRIPTS, JAVA = ('windows/*.js', 'windows/page/*.js', 'shared/page/*.js', 'android/page/*.js'), 'android/java/study/pane/app/*.java'
 FIRST = 100000  # the Android app's marks begin here
-NOT = ('source/tests', 'source/android/signing')
-PYTHON = ('source/*.py', 'source/android/*.py', 'tools/*.py')
+NOT = ('tests', 'android/signing')
+PYTHON = ('course.tools/*.py', 'windows/*.py', 'android/*.py', 'tools/*.py')
 
 
 def change(name, *pairs):
@@ -59,13 +59,13 @@ def make():
     for x in run('java', HERE / 'Marks.java', FIRST, *java).splitlines():
         n, f, line, says = x.split('\t', 3)
         marks[int(n)] = (f, int(line), says)
-    shutil.copyfile(HERE / 'Cov.java', COPY / 'source/android/java/study/pane/app/Cov.java')
+    shutil.copyfile(HERE / 'Cov.java', COPY / 'android/java/study/pane/app/Cov.java')
     for f, at in (('MainActivity', 'final class Bridge {'), ('Typed', 'final class Kept {')):  # the pages in the app tell it theirs
-        change(f'source/android/java/study/pane/app/{f}.java', (at, f'{at} @android.webkit.JavascriptInterface public void cover(int n) {{ Cov.at(n); }}'))
-    change('source/main.js', ('`(${f})(...${JSON.stringify(args)})`', "`globalThis.cover??=n=>console.debug('cover '+n);(${f})(...${JSON.stringify(args)})`"))  # what it sends into Chrome's PDF viewer has marks too
-    change('source/tests/sync/run.py', ("'Note', 'Paper')", "'Note', 'Paper', 'Cov')"))
-    change('source/tests/harness.js', ("const out=[]; const T0", "app.on('web-contents-created',(e,w)=>w.on('console-message',d=>{const m=/^cover (\\d+)$/.exec(d.message);if(m)fs.appendFileSync(path.join(process.env.PANE_COVER,'windows.'+path.basename(process.env.PT_CASE,'.js')+'.txt'),m[1]+'\\n')}));\nconst out=[]; const T0"))
-    change('source/tests/tablet.py', ("    log = sh('logcat -d -s AndroidRuntime:E pane:W')\n", "    log = sh('logcat -d -s AndroidRuntime:E pane:W')\n    if os.environ.get('PANE_COVER'):\n        its = f'/data/data/{APP}/cover.txt'\n"
+        change(f'android/java/study/pane/app/{f}.java', (at, f'{at} @android.webkit.JavascriptInterface public void cover(int n) {{ Cov.at(n); }}'))
+    change('windows/main.js', ('`(${f})(...${JSON.stringify(args)})`', "`globalThis.cover??=n=>console.debug('cover '+n);(${f})(...${JSON.stringify(args)})`"))  # what it sends into Chrome's PDF viewer has marks too
+    change('tests/runners/sync.py', ("'Note', 'Paper')", "'Note', 'Paper', 'Cov')"))
+    change('tests/runners/inside.the.pane.js', ("const out=[]; const T0", "app.on('web-contents-created',(e,w)=>w.on('console-message',d=>{const m=/^cover (\\d+)$/.exec(d.message);if(m)fs.appendFileSync(path.join(process.env.PANE_COVER,'windows.'+path.basename(process.env.PT_CASE,'.js')+'.txt'),m[1]+'\\n')}));\nconst out=[]; const T0"))
+    change('tests/runners/tablet.py', ("    log = sh('logcat -d -s AndroidRuntime:E pane:W')\n", "    log = sh('logcat -d -s AndroidRuntime:E pane:W')\n    if os.environ.get('PANE_COVER'):\n        its = f'/data/data/{APP}/cover.txt'\n"
            "        with open(Path(os.environ['PANE_COVER']) / f'tablet.{t.__name__}.txt', 'a') as f:\n            f.write(sh(f'cat {its} 2>/dev/null; rm -f {its}'))\n"))
     flow = COPY / '.github/workflows/tests.yml'
     t = flow.read_text(encoding='utf-8')
@@ -90,9 +90,9 @@ def here():
         if not f.name.startswith(('windows.', 'tablet.')):
             f.unlink()
     env = {**os.environ, 'PANE_COVER': str(HITS), 'PANE_COVER_TOP': str(COPY), 'PYTHONPATH': str(HERE), 'PYTHONUTF8': '1', 'PANE_RESULTS': str(TOP / 'results.jsonl')}
-    made = subprocess.run([sys.executable, str(COPY / 'source/tests/made_up.py')], env=env, capture_output=True, text=True, check=True).stdout.strip()
-    each = {'unit': ['node', '--test', *map(str, sorted((COPY / 'source/tests/unit').glob('*.js')))], 'own': [sys.executable, str(COPY / 'tools/github.py'), 'own'],
-            'sync': [sys.executable, str(COPY / 'source/tests/sync/run.py'), '0', '40'], 'covers': [sys.executable, str(COPY / 'source/tests/covers.py'), 'test']}
+    made = subprocess.run([sys.executable, str(COPY / 'tests/made.up/made_up.py')], env=env, capture_output=True, text=True, check=True).stdout.strip()
+    each = {'unit': ['node', '--test', *map(str, sorted((COPY / 'tests/unit').glob('*.js')))], 'own': [sys.executable, str(COPY / 'tools/github.py'), 'own'],
+            'sync': [sys.executable, str(COPY / 'tests/runners/sync.py'), '0', '40'], 'covers': [sys.executable, str(COPY / 'tests/runners/covers.py'), 'test']}
     runs = {k: subprocess.Popen(a, env={**env, 'STUDY_PANE_COURSES': made}, stdout=subprocess.PIPE, stderr=subprocess.STDOUT) for k, a in each.items()}
     for k, p in runs.items():
         says = p.communicate()[0].decode('utf-8', 'replace')
@@ -179,7 +179,7 @@ def report(only=None):
         some = sum(bool(who[n]) for n in its)
         all_[0] += len(its)
         all_[1] += some
-        print(f"{f.replace('source/', '').replace('android/java/study/pane/app/', 'app: '):52}{len(its):9}{some * 100 // max(1, len(its)):8}% {got['unit']:6}{got['computer']:10}{got['tablet']:8}{got['sync']:6}")
+        print(f"{f.replace('android/java/study/pane/app/', 'app: '):52}{len(its):9}{some * 100 // max(1, len(its)):8}% {got['unit']:6}{got['computer']:10}{got['tablet']:8}{got['sync']:6}")
     print(f"{'all of it':52}{all_[0]:9}{all_[1] * 100 / all_[0]:8.1f}%\n")
     for f, (can, ran) in lines().items():
         print(f"{f:52}{len(can):9}{len(ran) * 100 // max(1, len(can)):8}% lines")

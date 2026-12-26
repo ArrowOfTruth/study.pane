@@ -4,7 +4,7 @@
     python tools/look.py hook       have Git do that before each push, in this copy of the repo
     python tools/look.py test
 
-It looks for email addresses, keys, and folders of someone's own, and for the words in private.txt, which is in the folder for what is tried (AWAY in source/where.py) and never
+It looks for email addresses, keys, and folders of someone's own, and for the words in private.txt, which is in the folder for what is tried (AWAY in course.tools/where.py) and never
 here: people, courses, books, and computers. Each course in the courses folder adds its own names by itself. A push stops when it finds one, or when there is no private.txt.
 """
 import json
@@ -91,7 +91,7 @@ def test():
     at = '@'
     assert hits(f'me{at}example.com') and not hits(f'1+x{at}users.noreply.github.com') and not hits(f'noreply{at}noreply.github.com')
     assert hits('C:' + '/' + 'Users/x') and hits('-----BEGIN ' + 'RSA PRIVATE KEY') and not hits('C:/Android/x')
-    assert FILES.search('a/study.pane.jks') and FILES.search('source/android/signing/x') and FILES.search('b.pdf') and not FILES.search('source/page/pdf.js') and not FILES.search('source/progress.js')
+    assert FILES.search('a/study.pane.jks') and FILES.search('android/signing/x') and FILES.search('b.pdf') and not FILES.search('windows/page/pdf.js') and not FILES.search('windows/progress.js')
     print('look.py: all right')
 
 

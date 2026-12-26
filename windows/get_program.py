@@ -1,0 +1,79 @@
+"""Download Electron and put it in the folder program/ (PROGRAM in where.py), ready to run the pane.
+
+    python windows/get_program.py <scratchpad folder> [<version>, or latest]
+    python windows/get_program.py <scratchpad folder> <version> --try     only get it ready, in electron/program.new/ of the folder for what is tried (AWAY in where.py)
+    python windows/get_program.py <scratchpad folder> <version> --swap    use the one that was tried
+
+Needs Node.js. Electron's own installer checks the download against its published checksums. Close the pane first.
+
+VERSION is the newest there was at the last build: `updates.py latest` moves it, and every test runs on it before a release. Two-page view and full screen use parts of Electron's PDF viewer that
+can change with any version, so a new one can break them: then there's no release until that's put right.
+
+The new copy is made outside OneDrive (2026.12.24), and moved in whole only once it is complete, so OneDrive sends only a version that's kept. The old one
+moves out the same way.
+"""
+import os, re, shutil, subprocess, sys
+from pathlib import Path
+
+PANE = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(PANE / 'course.tools'))
+from where import AWAY, PROGRAM  # noqa: E402
+
+VERSION = '45.8.2'
+APP = {'package.json': '{ "name": "study.pane", "productName": "Study Pane", "version": "0.1.0", "main": "index.js" }\n',
+       'index.js': "require(process.env.STUDY_PANE_TEST || '%s'); // the pane itself is in windows/, so a change there needs no rebuild. The variable is for its tests\n"
+       % os.path.relpath(PANE / 'windows/main.js', PROGRAM / 'resources/app').replace(os.sep, '/')}
+
+
+TRIAL = AWAY / 'electron'
+NEW, NOW, OLD = TRIAL / 'program.new', PROGRAM, TRIAL / 'program.old'
+
+
+def swap():
+    shutil.rmtree(OLD, ignore_errors=True)
+    if NOW.exists():
+        os.rename(NOW, OLD)  # fails while the pane is open, with nothing changed
+    try:
+        os.rename(NEW, NOW)
+    except OSError:
+        if OLD.exists():
+            os.rename(OLD, NOW)  # the old one again
+        raise
+    shutil.rmtree(OLD, ignore_errors=True)
+    v = (NOW / 'version').read_text().strip()
+    me = Path(__file__)
+    me.write_text(re.sub(r"^VERSION = '[^']+'", f"VERSION = '{v.lstrip('v')}'", me.read_text(encoding='utf-8'), flags=re.M), encoding='utf-8', newline='\n')
+    print('Electron', v, 'is in', NOW)
+
+
+def main():
+    if len(sys.argv) < 2:
+        sys.exit(__doc__)
+    if sys.argv[3:] == ['--swap']:
+        if not NEW.exists() or (NEW / 'version').read_text().strip().lstrip('v') != sys.argv[2]:
+            sys.exit(f'{NEW} does not hold Electron {sys.argv[2]}: run it with --try first')
+        return swap()
+    work = Path(sys.argv[1]).resolve() / 'electron.download'
+    work.mkdir(parents=True, exist_ok=True)
+    (work / 'package.json').write_text('{ "name": "download", "private": true }')
+    npm = shutil.which('npm')
+    if not npm:
+        sys.exit('Node.js is not installed (npm not found)')
+    subprocess.run([npm, 'install', '--save-exact', 'electron@' + (sys.argv[2] if len(sys.argv) > 2 else VERSION)], cwd=work, check=True)
+    subprocess.run(['node', 'node_modules/electron/install.js'], cwd=work, check=True)
+    dist = work / 'node_modules/electron/dist'
+    shutil.rmtree(NEW, ignore_errors=True)
+    shutil.copytree(dist, NEW)
+    os.rename(NEW / 'electron.exe', NEW / 'study.pane.exe')
+    (NEW / 'resources/default_app.asar').unlink(missing_ok=True)
+    (NEW / 'resources/app').mkdir()
+    for name, text in APP.items():
+        (NEW / 'resources/app' / name).write_text(text)
+    if sys.argv[3:] == ['--try']:
+        print('Electron', (NEW / 'version').read_text().strip(), 'is in', NEW, 'to try')
+    else:
+        swap()
+
+
+if __name__ == '__main__':
+    main()

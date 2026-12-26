@@ -1,13 +1,13 @@
 """The packages anyone can get from GitHub: the pane for Windows as an installer, and the Android app. Only the latest ones of main are kept; every version's code stays marked with a tag.
 
     python tools/package.py windows <folder>          study.pane.setup.exe: the pane, with Electron in it (get_program.py first), and windows.json, which says what it is
-    python tools/package.py try <folder>              on GitHub's Windows: install an older one, let it update itself to that one, and uninstall it (installer/try.js)
+    python tools/package.py try-installer <folder>    on GitHub's Windows: install an older one, let it update itself to that one, and uninstall it (installer/install.update.uninstall.js)
     python tools/package.py release <folder>          on GitHub: that installer, the signed app, and version.json, which the installed pane and the app look at, as the newest
                                                       release. Only when something in them changed since the last one
 
 electron-builder makes the installer (MIT license, free). installer/ has what it's told, and package-lock.json the fingerprint of every part of it (without npm's "deprecated" lines, which can have someone's address in them). It installs for one person, so Windows asks for
 no administrator. Courses and progress stay in the courses' folder, and settings in the user's own folder, also when it's uninstalled.
-    python tools/package.py lock <version>            another electron-builder: only what it's made of is looked up, nothing is installed (source/updates.py)
+    python tools/package.py lock <version>            another electron-builder: only what it's made of is looked up, nothing is installed (tools/updates.py)
     python tools/package.py test
 
 The workflow (.github/workflows/tests.yml) does this after a push to main that passed every test.
@@ -26,7 +26,7 @@ import tested
 from repo import PANE, PROGRAM, REPO
 
 NAMES = ('study.pane.setup.exe', 'study.pane.apk', 'version.json')
-LEFT_OUT = {'tests', 'android', '__pycache__'}  # what the pane doesn't need to run, and every .py
+CODE = ('windows', 'shared')  # what the pane needs to run, without any .py
 INSTALLER = PANE / 'tools/installer'
 NOTES = '''Study Pane for Windows, and its Android app.
 
@@ -37,22 +37,22 @@ NOTES = '''Study Pane for Windows, and its Android app.
 
 def made():
     """What the packages are made of, as hashes: a new release only comes when one of them changed."""
-    return {'pane': tested.pane(without=('tests', 'android')), 'app': tested.builder().fingerprint()}
+    return {'pane': tested.pane(parts=CODE), 'app': tested.builder().fingerprint()}
 
 
 def folder(at, version, pane, program):
     """The installed pane, as a folder: Electron, and in resources/app/ the pane's code, other people's licenses, and which version it is."""
     if not (program / 'study.pane.exe').exists():
-        sys.exit(f'{program} has no program in it: source/get_program.py gets it.')
+        sys.exit(f'{program} has no program in it: windows/get_program.py gets it.')
     shutil.copytree(program, at, ignore=lambda d, names: ['app'] if Path(d) == program / 'resources' else [])
     app = at / 'resources/app'
-    for f in [*sorted((PANE / 'source').rglob('*')), *sorted((PANE / 'notices').glob('*'))]:
+    for f in sorted(f for d in (*CODE, 'notices') for f in (PANE / d).rglob('*')):
         n = f.relative_to(PANE)
-        if f.is_file() and f.suffix not in ('.py', '.pyc') and not LEFT_OUT & set(n.parts[1:]):
+        if f.is_file() and f.suffix not in ('.py', '.pyc'):
             (app / n).parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(f, app / n)
     (app / 'package.json').write_text(json.dumps({'name': 'study.pane', 'productName': 'Study Pane', 'version': version, 'main': 'index.js'}) + '\n')  # the same names as in get_program.py: they say where its settings are
-    (app / 'index.js').write_text("require(process.env.STUDY_PANE_TEST || './source/main.js'); // the variable is for its tests\n")
+    (app / 'index.js').write_text("require(process.env.STUDY_PANE_TEST || './windows/main.js'); // the variable is for its tests\n")
     (app / 'version.json').write_text(json.dumps({'version': version, 'pane': pane}) + '\n')
 
 
@@ -111,7 +111,7 @@ def attempt(at):
         (t / 'new').mkdir()
         shutil.copyfile(at / NAMES[0], t / 'new' / NAMES[0])
         (t / 'new/version.json').write_text(json.dumps({'version': 1, 'windows': json.loads((at / 'windows.json').read_text())}))
-        subprocess.run(['node', str(INSTALLER / 'try.js'), str(t / 'old' / NAMES[0]), str(t / 'new')], check=True)
+        subprocess.run(['node', str(INSTALLER / 'install.update.uninstall.js'), str(t / 'old' / NAMES[0]), str(t / 'new')], check=True)
 
 
 def about(apk):
@@ -160,8 +160,8 @@ def test():
         folder(t / 'out', '2026.1225.930', 'abc', t / 'program')
         has = {f.relative_to(t / 'out').as_posix() for f in (t / 'out').rglob('*')}
         app = 'resources/app/'
-        assert {'study.pane.exe', app + 'index.js', app + 'package.json', app + 'version.json', app + 'source/main.js', app + 'source/page/main.html', app + 'source/kinds.json', app + 'notices/readme.md'} <= has, has
-        assert not [n for n in has if '/tests' in n or '/android' in n or 'signing' in n or n.endswith('.py')]
+        assert {'study.pane.exe', app + 'index.js', app + 'package.json', app + 'version.json', app + 'windows/main.js', app + 'shared/page/main.html', app + 'shared/kinds.json', app + 'notices/readme.md'} <= has, has
+        assert not [n for n in has if '/tests' in n or '/android' in n or '/course.tools' in n or 'signing' in n or n.endswith('.py')]
         assert (t / 'out/resources/app/index.js').read_text() != 'old'
     assert re.fullmatch(r'20\d\d\.[1-9]\d{2,3}\.\d{1,4}', now())
     lock, said = (json.loads((INSTALLER / n).read_text(encoding='utf-8')) for n in ('package-lock.json', 'package.json'))
@@ -176,7 +176,7 @@ if __name__ == '__main__':
         test()
     elif len(a) == 2 and a[0] == 'lock':
         lock(a[1])
-    elif len(a) == 2 and a[0] in ('windows', 'try', 'release'):
-        {'windows': windows, 'try': attempt, 'release': release}[a[0]](Path(a[1]).resolve())
+    elif len(a) == 2 and a[0] in ('windows', 'try-installer', 'release'):
+        {'windows': windows, 'try-installer': attempt, 'release': release}[a[0]](Path(a[1]).resolve())
     else:
         sys.exit(__doc__)

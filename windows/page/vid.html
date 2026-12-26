@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src file:; style-src file: 'unsafe-inline'; media-src file:; frame-src file:; object-src file:"><title>Vid</title><link rel="stylesheet" href="../../shared/page/style.css"></head>
+<body>
+<div class="view" id="view">
+  <header class="bars" id="bars">
+    <div class="top"><h1></h1><span id="links"></span><label class="mark"><input type="checkbox" id="done"> Completed</label></div>
+    <div class="top controls">
+      <button class="btn icon" id="play"><svg viewBox="0 0 16 16" aria-hidden="true"><path class="if-paused" d="M4 2.5v11l9-5.5z"/><path class="if-playing" d="M3.5 2.5h3v11h-3zM9.5 2.5h3v11h-3z"/></svg></button>
+      <span id="clock" class="num small"></span>
+      <span class="line"><span class="track" id="track"></span><input type="range" id="seek" min="0" max="1" step="0.1" value="0" aria-label="Place in the vid"></span>
+      <span id="seen" class="num small"></span>
+      <button class="btn icon" id="mute"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 5.5h2.8L8.5 2.5v11L4.8 10.5H2z"/><path class="if-loud" d="M10.5 5.2a4 4 0 0 1 0 5.6M12.4 3.4a6.5 6.5 0 0 1 0 9.2" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/><path class="if-muted" d="M10.8 6l4 4M14.8 6l-4 4" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg></button>
+      <input type="range" id="volume" min="0" max="1" step="0.05" aria-label="Volume" title="Volume">
+      <button class="btn num" id="speed" title="Back to normal speed">1×</button>
+      <button class="btn" id="settings" title="Change the keys">Keys</button>
+      <button class="btn" id="full">Full screen</button>
+    </div>
+  </header>
+  <div id="far" aria-hidden="true"><i></i></div>
+  <div class="stage"><video disablepictureinpicture preload="auto"></video><section id="sheet" class="off" aria-label="Answers"></section></div>
+</div>
+<script src="../../shared/page/keys.js"></script><script src="../../shared/page/yours.js"></script><script src="../../shared/page/rules.js"></script><script src="sheet.js"></script><script src="vid.js"></script>
+</body>
+</html>
