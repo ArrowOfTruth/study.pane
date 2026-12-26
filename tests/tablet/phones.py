@@ -39,28 +39,28 @@ def phone_pen():
 
 @phone
 def phone_wksht():
-    """On a phone the pen writes as soon as a wksht opens, and a finger moves the page. Pens brings out the tools, and More has what the bar has no room for."""
+    """On a phone the pen writes as soon as a wksht opens, and a finger moves the page. Pens brings out the tools, and its menu has what the bar has no room for."""
     was = local()
     opened(tools=False)
     shot('phone.wksht')
-    bar = fits_in('Fit page height', 'Fit page width', 'Pens', 'More', 'Hide what I wrote')
-    assert not {'Undo', 'Eraser', 'Lasso', 'Vid', 'Mark completed'} & set(bar) and {'Done', 'Answers'} <= set(bar), bar
+    bar = fits_in('Fit page height', 'Fit page width', 'Pens', 'Menu', 'Hide what I wrote')
+    assert not {'Undo', 'Eraser', 'Lasso', 'Vid', 'Completed'} & set(bar) and {'Done', 'Answers'} <= set(bar), bar
     leave()
     assert local() == was, 'opening it changed it'
 
     opened(tools=False)
-    tap('More')
+    tap('Menu')
     s = shot('phone.more') and screen()
-    assert all(w in s for w in ('Pages', 'Vid', 'Mark completed')) and 'Follow' not in s, s
-    tap('Mark completed')
-    press('M')
-    assert '✓ Completed' in screen() and 'Mark completed' not in screen(), screen()
-    tap('✓ Completed')
+    assert all(w in s for w in ('Pages', 'Vid', 'Completed')) and 'Follow' not in s, s
+    tap('Completed')
+    assert completed()
+    more('Completed')
+    assert not completed()
 
     tap('Pens')
     settle(0.6)
     shot('phone.write')
-    bar = fits_in('Undo', 'Redo', 'Eraser', 'Lasso', 'Pens', 'More', 'Hide what I wrote', 'Favorite 1: pen 1, #000000')
+    bar = fits_in('Undo', 'Redo', 'Eraser', 'Lasso', 'Pens', 'Menu', 'Hide what I wrote', 'Favorite 1: pen 1, #000000')
     pen(('p=0.5', *LINE))
     tap('Pens')
     pen(('p=0.5', (300, 600), (700, 600)))  # put away again, it still writes
@@ -85,10 +85,10 @@ def phone_wksht():
     size(*PHONE, wide=True)
     settle(1.5)
     shot('phone.wide')
-    fits_in('Undo', 'Redo', 'Eraser', 'Lasso', 'Pens', 'More', 'Hide what I wrote', 'Favorite 1: pen 1, #000000')
+    fits_in('Undo', 'Redo', 'Eraser', 'Lasso', 'Pens', 'Menu', 'Hide what I wrote', 'Favorite 1: pen 1, #000000')
     tap('Pens')
-    fits_in('Fit page height', 'Fit page width', 'Hide what I wrote', 'Pens', 'More', 'Mark completed')  # lying on its side, there's room for it
-    tap('More')
+    fits_in('Fit page height', 'Fit page width', 'Hide what I wrote', 'Pens', 'Menu')
+    tap('Menu')
     fits_in('Pages')
     press('M')
     d = leave()
@@ -109,7 +109,7 @@ def phone_vid():
     v = until(lambda: bounds('Vid window'), 'the window')
     shot('phone.vid')
     assert v[0] == 0 and v[2] == W and abs(v[1] - TOP) < 4 and v[3] < H * 0.6, v
-    fits_in('Pens', 'More', 'Close the vid')
+    fits_in('Pens', 'Menu', 'Close the vid')
     assert not bounds('Dock the vid left') and not bounds('Float the vid'), 'there is no other place for it'
     sh(f'input swipe 300 {v[1] + 40} 300 {v[1] + 700} 500')
     assert bounds('Vid window') == v, 'it moved'
@@ -145,15 +145,15 @@ def phone_reads():
     shot('phone.chapter')
     fits_in()
     tap('Start at p. 3')
-    says('3 / 6')
+    says('P.3/6')
     assert near(shot('phone.reads').getpixel((W // 2, (H + TOP) // 2)), PAINT[2])
     fits_in('Search', 'Mark completed', 'Done')
     press('right')
-    says('4 / 6')
+    says('P.4/6')
     press('left')
     settle(1.2)
     press('left')
-    says('2 / 6')
+    says('P.2/6')
     press('esc')
     drive()
     shot('phone.settings')
@@ -165,14 +165,14 @@ def phone_book():
     """On a phone the book is over the page, or beside it when the phone lies on its side."""
     with_book()
     opened(BWKSHT, BKEY, tools=False, vid=False)
-    fits_in('Pens', 'More')
+    fits_in('Pens', 'Menu')
     press('right')
     settle(1)
     more('Book')
     b = book_at(3)
     shot('phone.book')
     assert b[0] == 0 and b[2] == W and abs(b[1] - TOP) < 4 and b[3] < H * 0.6, b
-    fits_in('Pens', 'More', 'Close the book')
+    fits_in('Pens', 'Menu', 'Close the book')
     size(*PHONE, wide=True)
     settle(1.5)
     r = until(lambda: bounds('Book window'), 'the window')

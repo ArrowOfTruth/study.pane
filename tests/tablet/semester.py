@@ -112,7 +112,7 @@ def semester():
             # what a section and a vid open, with what goes with each beside it
             wksht = lambda path, key, page, vid: (sh(f"am force-stop {APP}; am start -W -n {APP}/.MainActivity; am start -W -n {APP}/.WkshtActivity --es path {path} --es key '{key}' --ei page {page} --ez vid {vid}"), until(lambda: top() == 'WkshtActivity', 'the wksht'), settle(3))
             wksht(paper1, K, 33, 'false')
-            says('Answers')
+            until(lambda: bounds('Answers'), 'the bar')
             if small():
                 press('I')
                 settle(1)

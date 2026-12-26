@@ -23,11 +23,11 @@ public final class MapActivity extends Activity {
         web.getSettings().setJavaScriptEnabled(true);
         web.getSettings().setAllowFileAccess(true);
         web.getSettings().setBlockNetworkLoads(true); // the maps need nothing from the web
-        web.getSettings().setBuiltInZoomControls(true);
-        web.getSettings().setDisplayZoomControls(false);
+        web.getSettings().setSupportZoom(false); // only a PDF's pages zoom
         web.setWebViewClient(new WebViewClient() {
             @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) { return follow(r.getUrl()); }
-            @Override public void onPageFinished(WebView v, String url) { v.evaluateJavascript("(()=>{const h=document.querySelector('header');if(h)h.style.paddingRight='68px';scrollTo(0,0)})()", null); } // or the X would cover it. And it starts at its top: now and then one opened partway down
+            @Override public boolean onRenderProcessGone(WebView v, android.webkit.RenderProcessGoneDetail d) { recreate(); return true; } // Android ended what draws it: the map is opened again, and the app stays
+            @Override public void onPageFinished(WebView v, String url) { v.evaluateJavascript("(()=>{document.documentElement.style.touchAction='pan-x pan-y';const h=document.querySelector('header');if(h)h.style.paddingRight='68px';scrollTo(0,0)})()", null); } // or the X would cover it. And it starts at its top: now and then one opened partway down
         });
         android.widget.FrameLayout all = new android.widget.FrameLayout(this);
         all.addView(web);

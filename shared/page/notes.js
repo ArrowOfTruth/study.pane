@@ -203,10 +203,10 @@ const notes = (() => {
   }
   /** The small one, on a class in the week: filled in when it has some. */
   const small = (c, side, day) => el('button.btn.icon', { 'data-k': `n${c.code}${side}${day}`, title: 'Notes', 'aria-label': `${has(c, side, day) ? 'Notes' : 'Take notes'}: ${title(c, side)}, ${dates.short(day)}`, 'aria-pressed': has(c, side, day), onclick: () => open(c, side, day) }, icon(PEN));
-  /** A chapter's line on the main screen: the classes that covered it and have notes. */
-  function line(c, u) {
+  /** A chapter's own part of the main screen: the classes that covered it and have notes. */
+  function section(c, u) {
     const days = (c.dates || { days: [] }).days.flatMap(d => ['lec', 'lab'].filter(s => d[s] && (d[s].units || []).some(p => u.path.endsWith(p)) && has(c, s, d.day)).map(s => [s, d.day]));
-    return days.length ? el('div.card.vid.cards1.mynotes', icon(PEN), el('strong', 'Your notes'), el('span.acts', ...days.map(([s, d]) => el('button.btn', { 'data-k': `u${s}${d}`, onclick: () => open(c, s, d) }, dates.short(d))))) : null;
+    return days.length ? { id: 'mynotes', name: 'Your notes', says: el('span.soft.num', days.length === 1 ? '1 class' : `${days.length} classes`), body: [el('div.list.secs', el('div.row.acts', ...days.map(([s, d]) => el('button.btn', { 'data-k': `u${s}${d}`, onclick: () => open(c, s, d) }, icon(PEN), dates.short(d)))))] } : null;
   }
 
   // ------------------------------------------------------------ typing
@@ -336,8 +336,10 @@ const notes = (() => {
   function draw() {
     root = typing();
     const { c, side, day, key } = on, either = (id, text, more) => el('button.btn', { 'data-k': `as${id}`, 'aria-pressed': id === 'typed', ...more }, text);
-    root.prepend(el('div.calhead', el('button.btn.icon', { 'data-k': 'today1', 'aria-label': came ? 'Back to all class notes' : 'Back to the calendar', title: `${came ? 'Back to all class notes' : 'Back to the calendar'} (Esc)`, onclick: back }, icon(BACK)), el('div.what', el('p.soft.small', title(c, side), el('span.kept1')), el('h2', roomy.matches ? dates.long(day) : dates.short(day))),
-      el('div.either', { role: 'group', 'aria-label': 'Which part of the notes' }, ...written(c.code, key).slice(1).map((p, n) => either(`pen${n + 2}`, `Written ${n + 2}`, { onclick: () => write(c, key, p) })), either('pen', 'Written', { onclick: () => write(c, key), ...(!pane.can.pen && !written(c.code, key).length && { disabled: '', title: 'Nothing is written with the pen yet' }) }), either('typed', 'Typed', { onclick: () => localStorage.setItem('notes.as', 'typed') }))));
+    const head = parts.head('notes', [title(c, side), el('span.kept1')], roomy.matches ? dates.long(day) : dates.short(day),
+      el('div.either', { role: 'group', 'aria-label': 'Which part of the notes' }, ...written(c.code, key).slice(1).map((p, n) => either(`pen${n + 2}`, `Written ${n + 2}`, { onclick: () => write(c, key, p) })), either('pen', 'Written', { onclick: () => write(c, key), ...(!pane.can.pen && !written(c.code, key).length && { disabled: '', title: 'Nothing is written with the pen yet' }) }), either('typed', 'Typed', { onclick: () => localStorage.setItem('notes.as', 'typed') })));
+    head.prepend(el('button.btn.icon', { 'data-k': 'today1', 'aria-label': came ? 'Back to all class notes' : 'Back to the calendar', title: `${came ? 'Back to all class notes' : 'Back to the calendar'} (Esc)`, onclick: back }, icon(BACK)));
+    root.prepend(head);
     return root;
   }
   /** Something changed around it. What you're typing stays; a newer version from another device shows when nothing here is waiting. */
@@ -357,7 +359,7 @@ const notes = (() => {
 
   const now = () => on;
   return { id: 'notes', k: 'notes', name: 'Notes', key: 'notes', icon: PEN, row: false, there: now, about: () => `${on.c.code}|${on.key}`, start: current, // its buttons are in the calendar and on a chapter's page
-    load, draw, refresh, back, shut, done, line, top, problems: () => list ? list.problems : [],
+    load, draw, refresh, back, shut, done, section, top, problems: () => list ? list.problems : [],
     where: () => on ? [on.c.code, on.key] : null, resume: ([code, key]) => { const c = data.courses.find(x => x.code === code); if (c) open(c, ...key.split('/'), 'typed'); },
     open, all, write: (c, path) => write(c, path.split('/').slice(2, 4).join('/').replace(/\./g, '-'), path), button, small, has, typing, begin: x => { on = x; }, now, best, put, gather, clean, live, place, blank, parse, TOOLS };
 })();

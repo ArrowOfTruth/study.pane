@@ -1,4 +1,4 @@
-// Newer versions of the pane, where it was installed (tools/installer/). They come from GitHub, as the Android app's do (Update.java): the pane looks when it starts and once an hour, and
+// Newer versions of the pane, where it was installed (tools/installer/). They come from GitHub, as the Android app's do (Update.java): the pane looks first thing as it opens and once an hour, and
 // Settings can look right away. One is installed once you say so, with the pane closed. Beside an installed pane's windows/ is a version.json. Without it nothing is looked for: that's a folder someone works on.
 'use strict';
 const fs = require('fs'), path = require('path'), crypto = require('crypto'), { spawn } = require('child_process');
@@ -16,24 +16,28 @@ const sha = f => crypto.createHash('sha256').update(fs.readFileSync(f)).digest('
 
 class Update {
   /** at: the folder a newer one is kept in until it's installed. mine: what this one says of itself. */
-  constructor(at, mine = path.join(__dirname, '..', 'version.json')) {
+  constructor(at, mine = process.env.STUDY_PANE_VERSION || path.join(__dirname, '..', 'version.json')) {
     this.at = at;
     this.mine = read(mine);
+    this.got = 0; // how much of a newer one has come so far, from 0 to 1
     this.setup = path.join(at, SETUP);
     const had = this.mine && read(path.join(at, 'version.json'));
     this.newer = had && later(had, this.mine) && fs.existsSync(this.setup) ? had : null; // the newer version that's here
     if (this.mine && !this.newer) this.clear(); // it was installed
   }
 
-  clear() { this.newer = null; fs.rmSync(this.at, { recursive: true, force: true }); }
+  /** Its installer opens the pane before it's quite over itself, and Windows deletes no program that runs. What's left does no harm, and goes at a later look, or the next time the pane starts. */
+  clear() { this.newer = null; try { fs.rmSync(this.at, { recursive: true, force: true }); } catch { /* the next time */ } }
 
-  /** Look now, and get the newer version if there is one. Throws, in words to show, when that didn't work. */
-  look() { return !this.mine ? Promise.resolve() : this.going ||= this.get().finally(() => { this.going = null; }); }
+  /** Look now, and get the newer version if there is one. found: hears of it at once, and it comes meanwhile. Throws, in words to show, when that didn't work. */
+  look(found) { return !this.mine ? Promise.resolve() : this.going ||= this.get(found).finally(() => { this.going = null; }); }
 
-  async get() {
+  async get(found) {
     const o = await this.ask('version.json').then(r => r.json()).catch(e => { throw e.said ? e : new Error("GitHub's answer couldn't be read."); });
-    if (!later(o.windows, this.newer || this.mine)) return;
+    if (!later(o.windows, this.newer || this.mine)) return this.newer ? undefined : this.clear();
     const { version, pane, size, sha256 } = o.windows, part = `${this.setup}.part`, h = crypto.createHash('sha256');
+    this.got = 0;
+    found?.(o.windows);
     fs.mkdirSync(this.at, { recursive: true });
     let n = 0;
     const to = await fs.promises.open(part, 'w');
@@ -42,6 +46,7 @@ class Update {
         if ((n += b.length) > Math.min(size, MOST)) break;
         h.update(b);
         await to.write(b);
+        this.got = n / size;
       }
     } catch (e) { throw e.said ? e : Object.assign(new Error("GitHub can't be reached now. Try again later."), { said: true }); } finally { await to.close(); }
     if (n !== size || h.digest('hex') !== sha256) { fs.rmSync(part, { force: true }); throw new Error('The new version came through damaged. Try again in a moment.'); }

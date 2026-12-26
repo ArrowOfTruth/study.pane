@@ -137,7 +137,7 @@ def unpack(t):
 def page(to):
     """The pane's own main page, for Android."""
     html = SHARED[0].read_text(encoding='utf-8')
-    html, a = re.subn(r'(<meta charset="utf-8">)', r'\1<meta name="viewport" content="width=device-width, initial-scale=1">', html)
+    html, a = re.subn(r'(<meta charset="utf-8">)', r'\1<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">', html)
     html, b = re.subn(r'<div class="app">([\s\S]*?<div class="notices">)', r'<div class="app bare">\1<div id="tabletbar"></div>', html)
     html, c = re.subn(r'<script src="main.js">', '<script src="maps.js"></script><script src="kept.js"></script><script src="tablet.js"></script><script src="main.js">', html)
     if (a, b, c) != (1, 1, 1):

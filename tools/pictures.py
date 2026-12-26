@@ -2,7 +2,7 @@
 
     python tools/pictures.py readme                 put them in readme.md again, each at its place, after a change to SHOW
     python tools/pictures.py keep <folder> <to>     on GitHub: the ones in SHOW, from what a job's tests left in that folder. The other jobs have none
-    python tools/pictures.py send <folder>          on GitHub, after a release: all of them together, to the branch `readme-pictures`, in place of the ones before
+    python tools/pictures.py send <folder>          on GitHub, after a release: all of them together, to the branch `main.pictures`, in place of the ones before
     python tools/pictures.py test
 
 The test called semester takes them, on the made-up courses, while it checks that all of it is there and nothing is over another thing. So nothing runs only for them. The branch has a single commit, so the repo doesn't grow with each release.
@@ -16,7 +16,7 @@ from pathlib import Path
 import repo
 from repo import PANE, git
 
-BRANCH = 'readme-pictures'
+BRANCH = 'main.pictures'
 WHERE = f'https://raw.githubusercontent.com/{repo.REPO}/{BRANCH}'
 KINDS = ('Computer', 'Tablet', 'Phone')
 # what it shows, and the picture's name. One test takes all of them, on each kind of screen: the same day in the same made-up semester (tests/made.up/semester.py)

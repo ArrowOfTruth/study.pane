@@ -136,7 +136,7 @@ final class Book extends Beside {
         mark.setVisibility(VISIBLE);
         if (!title.getText().toString().equals(s.optString("title"))) title.setText(s.optString("title"));
         boolean done = s.optBoolean("done");
-        String says = done ? "\u2713 Completed" : "Mark completed";
+        String says = done ? "\u2713 Completed" : "Completed";
         if (!mark.getText().toString().equals(says)) mark.setText(says);
         mark.setContentDescription(done ? "This section is completed" : "Mark this section completed");
         Look.press(mark, done, R.color.done);

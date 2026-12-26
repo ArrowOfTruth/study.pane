@@ -7,7 +7,7 @@ const box = e => !!e.target.matches?.('textarea, [contenteditable], input:not([t
 addEventListener('focusin', e => ipcRenderer.send('typing', box(e)));
 addEventListener('focusout', () => ipcRenderer.send('typing', false));
 contextBridge.exposeInMainWorld('pane', {
-  can: { vids: true, pen: false }, // what the main screen may offer here, beyond a list to mark done. The Android app has its own (android/page/tablet.js).
+  can: { vids: true, pen: false, window: true }, // what the main screen may offer here, beyond a list to mark done. window: it's in a window, which can be full screen. The Android app has its own (android/page/tablet.js).
   view: async again => { const v = await ipcRenderer.invoke('view', again); read = Date.now(); return v; },
   status: () => ({ asOf: read, state: 'ok', how: "Save everything now, and look for what's new. OneDrive sends it", more: 'OneDrive takes what you save to your other devices.' }), // for the Sync button (tools.js)
   sync: () => ipcRenderer.invoke('sync'), // gives what the button says after it

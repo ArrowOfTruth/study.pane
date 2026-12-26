@@ -4,8 +4,9 @@
 {
   let of = '', watch = null; // of: the course whose notes show, or every one's
   const seen = new Map(); // the pictures there were, so one doesn't go away while it's asked for again
-  /** The first words of a typed note, on one line. */
-  const start = html => { const d = new DOMParser().parseFromString(html.replace(/<\/?(div|li|h2|h3)>|<br>/g, ' $&'), 'text/html').body.textContent.replace(/\s+/g, ' ').trim(); return d.length > 220 ? `${d.slice(0, 220)}\u2026` : d; };
+  /** The first lines of a typed note, each on one of its own, and a heading as one. */
+  const start = html => new DOMParser().parseFromString(html.replace(/<h[23]\b[^>]*>/g, '\n\u0001').replace(/<\/?(div|li|ul|ol|h2|h3|br)\b[^>]*>/g, '\n'), 'text/html').body.textContent.split('\n').map(x => x.replace(/\s+/g, ' ').trim())
+    .filter(x => x.replace('\u0001', '').trim()).slice(0, 4).map(x => x[0] === '\u0001' ? el('b', x.slice(1).trim()) : el('span', x));
   const covered = (c, side, day) => { const x = ((c.dates || { days: [] }).days.find(d => d.day === day) || {})[side]; return x ? x.test || x.title : ''; };
   function picture(c, day, path) {
     const key = `${c.code}|${path}`, b = el('button.page1', { 'data-k': `np${key}`, title: 'What you wrote', 'aria-label': `Written notes, ${dates.long(day)}`, onclick: () => notes.write(c, path) }, icon(notes.icon));
@@ -23,9 +24,9 @@
     for (const n of all.filter(x => !of || x.c.code === of)) { const m = dates.say(n.day, { month: 'long', year: 'numeric' }); if (months.at(-1)?.m !== m) months.push({ m, ns: [] }); months.at(-1).ns.push(n); }
     const row = ({ c, side, day, typed, written }) => el('div.note1',
       el('button.what', { 'data-k': `nn${c.code}${side}${day}`, onclick: () => typed ? notes.open(c, side, day, 'typed') : notes.write(c, written[0]) },
-        el('strong', dates.short(day)), el('span.soft.small', [`${c.name} ${SIDES[side]}`, covered(c, side, day)].filter(Boolean).join(': ')), typed ? el('span.start', start(typed.html)) : el('span.start.soft', 'Written with the pen')),
+        el('strong', dates.short(day)), el('span.soft.small', [`${c.name} ${SIDES[side]}`, covered(c, side, day)].filter(Boolean).join(': ')), typed ? el('span.start', ...start(typed.html)) : el('span.start.soft', 'Written with the pen')),
       ...written.map(p => picture(c, day, p)));
-    return el('div.cal.allnotes', el('div.calhead', el('div.what', el('h2', 'Class notes')),
+    return el('div.cal.allnotes', parts.head('class.notes', 'Every course', 'Class notes',
       its.length > 1 ? el('div.either', { role: 'group', 'aria-label': 'Whose notes show' }, ...[['', 'All'], ...its.map(c => [c.code, c.name])].map(([k, text]) => el('button.btn', { 'aria-pressed': of === k, 'data-k': `nof${k}`, onclick: () => { of = k; frame(); } }, text))) : null),
       months.length ? el('div.courses3.one3', { 'data-scroll': 'classnotes' }, ...months.map(({ m, ns }) => el('section', el('h3', m), el('div.list', ...ns.map(row)))))
         : el('p.soft.says', `None yet. Notes begin from the button that shows on the main screen when a class is on, from a class's day in the calendar${hintOf(hot, 'notes') ? `, or with ${readKeys(hot.notes)}` : ''}.`));

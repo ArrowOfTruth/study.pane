@@ -2,10 +2,18 @@ package study.pane.app;
 
 import android.app.Activity;
 import android.content.Intent;
-import android.net.Uri;
+import android.graphics.Bitmap;
+import android.graphics.Color;
+import android.graphics.Rect;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.util.Log;
+import android.view.PixelCopy;
 import android.view.View;
+import android.view.ViewGroup;
 import android.webkit.JavascriptInterface;
+import android.webkit.RenderProcessGoneDetail;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
@@ -25,17 +33,26 @@ public final class MainActivity extends Activity {
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
         ended = state != null;
-        web = new WebView(this);
+        web = page();
+        Look.behind(this, web);
+        web.loadUrl(PAGE);
+        fresh = true;
+    }
+
+    /** What shows the page. A new one each time it starts over (again). */
+    private WebView page() {
+        WebView web = new WebView(this);
         web.setOverScrollMode(View.OVER_SCROLL_NEVER);
         web.getSettings().setJavaScriptEnabled(true);
         web.getSettings().setDomStorageEnabled(true); // the chapter shown last
         web.getSettings().setBlockNetworkLoads(true);
+        web.getSettings().setSupportZoom(false); // only a PDF's pages zoom
         web.addJavascriptInterface(new Bridge(), "device");
         web.setWebViewClient(new WebViewClient() {
             @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) { return true; } // only ever this page
+            @Override public boolean onRenderProcessGone(WebView v, RenderProcessGoneDetail d) { if (v == MainActivity.this.web) again("Android ended what draws it"); return true; } // or the whole app would end with it
         });
         web.setBackgroundColor(getColor(R.color.bg)); // not see-through: that is slow to draw, and stops a virtual tablet
-        Look.behind(this, web);
         web.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
             float d = getResources().getDisplayMetrics().density;
             String now = "[" + t / d + "," + (((View) v.getParent()).getHeight() - b) / d + "]";
@@ -43,7 +60,54 @@ public final class MainActivity extends Activity {
             edges = now;
             web.evaluateJavascript("window.edges && edges()", null);
         });
-        web.loadUrl(PAGE);
+        return web;
+    }
+
+    // Now and then nothing of the page was on the screen after a long time in the background, only the light behind it, until the app was closed for good (the user, 2026.12.26). Android can take away
+    // what draws it, or what it drew, without saying so. So each time you come back, what's really on the screen is looked at, and when that's nothing, the page starts over.
+    private final Handler later = new Handler(Looper.getMainLooper());
+    private final Runnable look = this::look;
+    private boolean on, fresh; // on: it's in front. fresh: the page only began to load, so it may take a while
+    private int tries; // how often it started over since it could last be seen
+
+    private void soon() { later.removeCallbacks(look); later.postDelayed(look, fresh ? 12_000 : 2_500); fresh = false; }
+
+    /** Start the page over, where you were. The second time from the start, in case the place itself is what's wrong. */
+    private void again(String why) {
+        Log.w("pane", "the page starts over: " + why);
+        ended = ++tries < 2;
+        ViewGroup all = (ViewGroup) web.getParent();
+        WebView old = web;
+        web = page();
+        all.removeView(old);
+        old.destroy();
+        all.addView(web, new ViewGroup.LayoutParams(-1, -1));
+        fresh = true;
+        if (on) { web.loadUrl(PAGE); soon(); } else unread = true; // in the background Android would only end it again
+    }
+    private boolean unread;
+
+    private void look() {
+        int[] at = new int[2];
+        web.getLocationInWindow(at);
+        Rect r = new Rect(at[0], at[1], at[0] + web.getWidth(), at[1] + web.getHeight());
+        if (!on || r.width() < 9 || r.height() < 9) return;
+        Bitmap b = Bitmap.createBitmap(r.width() / 2, r.height() / 2, Bitmap.Config.ARGB_8888);
+        PixelCopy.request(getWindow(), r, b, code -> {
+            boolean there = code != PixelCopy.SUCCESS || drawn(b);
+            b.recycle();
+            if (there) tries = 0; else if (on && tries < 2) again("nothing of it was on the screen");
+        }, later);
+    }
+    /** Whether there are words or buttons on it. The light behind them has nothing dark in it. */
+    private static boolean drawn(Bitmap b) {
+        int[] row = new int[b.getWidth()];
+        int dark = 0;
+        for (int y = 0; y < b.getHeight(); y += 2) {
+            b.getPixels(row, 0, row.length, 0, y, row.length, 1);
+            for (int c : row) if (Color.red(c) + Color.green(c) + Color.blue(c) < 400 && ++dark > 40) return true;
+        }
+        return false;
     }
 
     private static java.lang.ref.WeakReference<MainActivity> last = new java.lang.ref.WeakReference<>(null);
@@ -52,13 +116,15 @@ public final class MainActivity extends Activity {
         super.onResume();
         last = new java.lang.ref.WeakReference<>(this);
         Look.bars(this, !whole);
-        refresh();
+        on = true;
+        if (unread) { unread = false; web.loadUrl(PAGE); } else refresh();
+        soon();
         Sync.watch = this::synced;
         Sync.look(this);
         Follow.start(this, vid);
     }
     private final Runnable vid = () -> Opener.follow(this, Follow.vid()); // a vid was opened on the computer: bring up its wksht
-    @Override protected void onPause() { web.evaluateJavascript("window.leaving && leaving()", null); Follow.stop(vid); Sync.watch = null; super.onPause(); }
+    @Override protected void onPause() { on = false; later.removeCallbacks(look); web.evaluateJavascript("window.leaving && leaving()", null); Follow.stop(vid); Sync.watch = null; super.onPause(); }
     private void synced() { runOnUiThread(() -> { if (!isDestroyed()) web.evaluateJavascript("window.synced && synced()", null); }); }
     @Override protected void onDestroy() {
         if (last.get() == this) last.clear();

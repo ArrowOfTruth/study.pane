@@ -3,8 +3,9 @@
 <head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src file:; style-src file: 'unsafe-inline'; media-src file:; frame-src file:; object-src file:"><title>Reading</title><link rel="stylesheet" href="../../shared/page/style.css"></head>
 <body>
 <div class="view">
-  <div class="top bars" id="bar"><button class="btn sec" id="prev" hidden>Previous</button><h1></h1><span class="soft small num sec" id="pages" hidden></span>
-    <label class="mark sec" hidden><input type="checkbox" id="done"><span class="not">Mark completed</span><span class="yes">Completed</span></label><button class="btn sec" id="next" hidden>Next</button>
+  <div class="top bars" id="bar"><button class="btn icon sec" id="prev" aria-label="Previous section" title="Previous section" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path class="wire" d="M14.5 5.5L8 12l6.5 6.5"/></svg></button><button class="btn icon sec" id="next" aria-label="Next section" title="Next section" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path class="wire" d="M9.5 5.5L16 12l-6.5 6.5"/></svg></button>
+    <div class="name"><p class="soft small num sec" id="pages" hidden></p><h1></h1></div>
+    <label class="mark sec" hidden><input type="checkbox" id="done"><span class="not">Mark completed</span><span class="yes">Completed</span></label>
     <span class="soft small" id="unmarked" hidden>The exact spot isn't marked for this one.</span><button class="btn" id="marks" aria-pressed="true" hidden>Highlight</button><button class="btn" id="window" hidden>Answers window</button><button class="btn" id="over" aria-pressed="false" hidden>Answers</button><button class="btn" id="clear" aria-pressed="false" hidden>Unblur answers</button><button class="btn" id="full">Full screen</button></div>
   <div class="stage"><iframe title="The PDF" allow="fullscreen *"></iframe><iframe id="answers" class="off" title="The answers for this page"></iframe><section id="sheet" class="off" aria-label="Answers"></section></div>
 </div>

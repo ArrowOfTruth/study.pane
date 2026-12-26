@@ -17,7 +17,7 @@ test('your own keys last when the actions change', () => {
   assert.deepEqual([actionOf(defaults(), 'Space'), cardOf(defaults(), 'Space'), cardOf(defaults(), '3'), actionOf(defaults(), '3'), cardOf(defaults(), 'K'), cardOf(defaults(), null)], ['play', 'show', '3', null, null, null]);
   const all = ACTIONS.flatMap(([a, , ks]) => ks.map(k => claim(a, k)));
   assert.equal(new Set(all).size, all.length);
-  assert.deepEqual(clean({ ...defaults(), play: ['1'], 'card.1': ['1', 'X'] })['card.1'], ['X']);
+  assert.deepEqual(clean({ ...defaults(), play: ['1'], 'card.1': ['1', 'F9'] })['card.1'], ['F9']);
   assert.equal(readKeys(defaults().play), 'Space or K');
   assert.deepEqual(GROUPS.map(g => g[0]), ['General', 'Vids', 'Answers and slides', 'Flashcards']);
 });

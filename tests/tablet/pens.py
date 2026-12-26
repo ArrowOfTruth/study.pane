@@ -255,6 +255,26 @@ def around():
     assert there == {n: not v for n, v in here.items()}, there
 
 
+def room():
+    """On the user's own tablet all 18 favorites show at once, each as far from the next, then the button for the next bar and the +. Nothing is over the bar, and the page starts right under it."""
+    size(2560, 1600, 340)
+    favorites = '|'.join(f'{k} {w} #{c}' for c in ('000000', 'E63938', 'FFFF00') for k, w in (('PEN', 1), ('PENCIL', 1.5), ('HIGHLIGHTER', 24), ('PEN', 6), ('PENCIL', 5), ('HIGHLIGHTER', 60)))
+    sh(f'am force-stop {APP}')
+    prefs('wksht.pens', favorites=f'{favorites}/PEN 2 #123456', set=3, tool='PEN')
+    sh(f"am start -W -n {APP}/.WkshtActivity --es path {WKSHT} --es key '{KEY}' --ez vid true")
+    until(lambda: bounds('Eraser'), 'the bar')
+    settle(1)
+    shot('room')
+    x = dump()
+    at = {html.unescape(n): [int(v) for v in b] for n, *b in re.findall(r'content-desc="([^"]+)"[^>]*bounds="\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\]"', x)}
+    its = [next(b for n, b in at.items() if n.startswith(f'Favorite {k}: ')) for k in range(1, 19)]
+    row = [at['Undo'], at['Redo'], at['Fit page height'], at['Fit page width'], at['Lasso'], at['Eraser'], *its, at['Swap favorites bars (1 of 2)'], at['Add a favorite pen'], at['Answers'], at['Hide what I wrote'], at['Menu'], at['Pages']]
+    assert all(p[2] <= q[0] + 1 for p, q in zip(row, row[1:])) and row[-1][2] <= W, row
+    wide = [b[2] - b[0] for b in its]
+    assert min(wide) >= 20 * 340 // 160 and max(wide) - min(wide) <= 1, wide
+    assert all(b[1] == 0 and abs(b[3] - TOP) <= 1 for b in row), (TOP, row)
+
+
 NEW = ['pen 1, #000000', 'pen 1, #E63938', 'highlighter 24, #C9D131', 'highlighter 24, #4ABEB0'] + [f'pencil 1.5, #{c}' for c in 'CB3439 CF973C C9D131 34CE38 3533CC 7F37C1 C974A1 855C3F 5C8585 A58C35'.split()]
 
 
@@ -275,8 +295,8 @@ def starts():
     sh(f'am force-stop {APP}; rm -f /data/data/{APP}/shared_prefs/wksht.pens.xml')
     opened()
     all_ = names()
-    want = ['Undo', 'Redo', 'Fit page height', 'Fit page width', 'Lasso', 'Swap favorites bars (1 of 2)', 'Eraser', 'Favorite 1: pen 1, #000000', 'Hide what I wrote', 'Pages']
-    assert all_[0] == 'Done' and [n for n in all_ if n in want] == want and 'More' not in all_ and 'Page 1 of 6' in screen(), all_
+    want = ['Undo', 'Redo', 'Fit page height', 'Fit page width', 'Lasso', 'Eraser', 'Favorite 1: pen 1, #000000', 'Swap favorites bars (1 of 2)', 'Add a favorite pen', 'Hide what I wrote', 'Menu', 'Pages']
+    assert all_[0] == 'Done' and [n for n in all_ if n in want] == want and 'P.1/6' in screen(), all_
     assert pens() == NEW, pens()
     tap('Swap favorites bars (1 of 2)')
     assert pens() == [n.replace('pencil', 'pen') for n in NEW], pens()

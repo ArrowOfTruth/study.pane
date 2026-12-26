@@ -4,7 +4,7 @@
 let hot = defaults(); // the keys as you've set them (keys.js); load() in main.js asks for them
 const tools = (() => {
   const PLAN = 'M7 4h10v16H7zM10 8h4M10 11.500h4M10 15h2.500', WHOLE1 = { lec: 'Lecture', lab: 'Lab' };
-  const SYNC = 'M18.900 9.500A7.500 7.500 0 0 0 5.500 8.300M5.100 14.500a7.500 7.500 0 0 0 13.400 1.200M5.500 4.500v4h4M18.500 19.500v-4h-4', SETS = 'M4 7h9M17 7h3M4 17h3M11 17h9M15 4.500v5M9 14.500v5', WHOLE = 'M4.500 9V4.500H9M15 4.500h4.500V9M19.500 15v4.500H15M9 19.500H4.500V15';
+  const SYNC = 'M18.900 9.500A7.500 7.500 0 0 0 5.500 8.300M5.100 14.500a7.500 7.500 0 0 0 13.400 1.200M5.500 4.500v4h4M18.500 19.500v-4h-4', SETS = 'M4 7h9M17 7h3M4 17h3M11 17h9M15 4.500v5M9 14.500v5', WHOLE = 'M4.500 9V4.500H9M15 4.500h4.500V9M19.500 15v4.500H15M9 19.500H4.500V15', LARGER = 'M4 5h16v14H4zM11 5v14M17.500 12h-3.500M15.500 10l-2 2 2 2';
   const LEAVE = 'M6.500 6.500l11 11M17.500 6.500l-11 11', phone = matchMedia('(max-width: 640px)');
   let told = ''; // what the Sync button says right after you press it
 
@@ -20,6 +20,8 @@ const tools = (() => {
     draw();
     Promise.resolve(pane.sync()).then(says => { told = says || ''; draw(); if (told) setTimeout(() => { told = ''; draw(); }, 4000); });
   }
+  /** The syllabus, for its key. */
+  function plan() { const t = list().find(x => x.id === 'plan'); if (t && !t.off) t.act(); }
   /** How the Sync button looks: its word, and a number of files that wait. */
   const syncs = s => told ? { name: told, dim: told === 'Syncing' } : { busy: { name: 'Syncing', dim: true }, trouble: { name: 'Not synced', warns: true }, off: { name: 'Signed out', warns: true }, waits: { name: 'Sync', n: s.n } }[s.state] || { name: 'Sync' };
 
@@ -27,15 +29,16 @@ const tools = (() => {
     const plans = !it ? [] : it.c.links.map((l, n) => ({ l, n })).filter(({ l }) => l.kind === 'syllabus' && !l.gone && (!l.side || !it.s || l.side === it.s));
     const s = pane.status(), sy = syncs(s);
     return [ // the parts between them are in the order of main.html, which is the one the user asked for (2026.12.25)
-      it && !phone.matches ? { id: 'big', name: 'Full screen', key: 'big', icon: WHOLE, act: () => enlarge(true) } : null,
-      ...parts.all.filter(p => it && p.row !== false).map(p => ({ id: p.k, name: p.name, key: p.key, icon: p.icon, on: !fit.hidden && it.tab === p.id, off: !there(p), n: p.count?.(), act: () => open(p.id), menu: menuOf(p) })),
-      it && { id: 'plan', name: 'Syllabus', icon: PLAN, off: !plans.length, leaves: true, act: () => pane.link(it.c.code, null, plans[0].n), menu: () => plans.length < 2 ? [] : plans.map(({ l, n }) => [[l.label, WHOLE1[l.side]].filter(Boolean).join(', '), () => pane.link(it.c.code, null, n)]) },
+      !phone.matches && (it || pane.can.window) ? { id: 'full', name: 'Full screen', key: 'full', icon: WHOLE, act: () => act('full') } : null, // named and done as in every other window
+      it && !phone.matches && pane.can.window ? { id: 'big', name: 'Whole window', key: 'big', icon: LARGER, title: 'What the right half shows, on the whole window', act: () => enlarge(true) } : null, // the Android app has only the one: there, that is full screen
+      ...parts.all.filter(p => it && p.row !== false && !(phone.matches && ['calendar', 'cards'].includes(p.id))).map(p => ({ id: p.k, name: p.name, key: { 'concept.map': 'mapkey', 'study.guide': 'guidekey', 'course.map': 'coursekey' }[p.id] || p.key, its: p.id, icon: p.icon, on: !fit.hidden && it.tab === p.id, off: !there(p), n: p.count?.(), act: () => open(p.id), menu: menuOf(p) })),
+      it && { id: 'plan', name: 'Syllabus', its: 'syllabus', key: 'syllabus', icon: PLAN, off: !plans.length, leaves: true, act: () => pane.link(it.c.code, null, plans[0].n), menu: () => plans.length < 2 ? [] : plans.map(({ l, n }) => [[l.label, WHOLE1[l.side]].filter(Boolean).join(', '), () => pane.link(it.c.code, null, n)]) },
       { id: 'sync', ...sy, key: 'sync', icon: SYNC, title: s.how, act: sync, menu: () => [[[s.asOf && `This list is from ${rules.when(s.asOf)}.`, s.more].filter(Boolean).join(' ')], ...(s.state === 'off' ? [['Sign in', () => pane.signIn()]] : [['Sync now', () => pane.sync(true)]]), ['Settings', () => pane.settings()]] },
       { id: 'set', name: 'Settings', key: 'settings', icon: SETS, act: () => pane.settings() }].filter(Boolean);
   }
   /** One line of the menu: its icon, its name, and its key. The Sync button stays in sight, since it says how it goes. */
-  const line = t => el(`button.tool.row.line${t.warns ? '.warns' : ''}`, { 'data-k': t.id, ...('on' in t && { 'aria-pressed': t.on }), ...((t.off || t.dim) && { disabled: '' }), title: t.off ? `${t.name}: not made yet` : t.title || t.name,
-    onclick: () => { if (t.id !== 'sync') menus.close(); t.act(); }, oncontextmenu: e => { e.preventDefault(); menu(t.id); } }, icon(t.icon), el('span.name.t', t.name), t.n ? el('span.num.count', `${t.n}`) : null, hot[t.key]?.length ? el('kbd.keys', { 'aria-hidden': 'true' }, readKeys(hot[t.key])) : null);
+  const line = t => el(`button.tool.row.line${t.warns ? '.warns' : ''}`, { 'data-k': t.id, ...(t.its && { 'data-its': t.its }), ...('on' in t && { 'aria-pressed': t.on }), ...((t.off || t.dim) && { disabled: '' }), title: t.off ? `${t.name}: not made yet` : t.title || t.name,
+    onclick: () => { if (t.id !== 'sync') menus.close(); t.act(); }, oncontextmenu: e => { e.preventDefault(); menu(t.id); } }, icon(t.icon), el('span.name.t', t.name), t.n ? el('span.num.count', `${t.n}`) : null, t.off ? el('span.soft.small.yet', 'not made yet') : hot[t.key]?.length ? el('kbd.keys', { 'aria-hidden': 'true' }, readKeys(hot[t.key].slice(0, 1))) : null); // the first one. Settings has both
   const lines = () => [el('h2', 'Menu'), el('div.pickfrom.tools', { role: 'group', 'aria-label': 'Calendar, flashcards, maps, and the app' }, ...list().map(line))];
   /** What the menu's own button has to say while the menu is closed: that something didn't sync, or else how many flashcards are ready. */
   function mark() {
@@ -56,5 +59,5 @@ const tools = (() => {
   /** What leaves the whole window, at its upper right. */
   const leave = () => el('button.btn.icon.leave', { 'data-k': 'close', 'aria-label': 'Close', title: 'Close (Esc)', onclick: () => enlarge(false) }, icon(LEAVE));
 
-  return { phone, draw, lines, mark, leave, open, sync, menu };
+  return { phone, draw, lines, mark, leave, open, sync, plan, menu };
 })();

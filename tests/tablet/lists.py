@@ -24,6 +24,42 @@ def theme():
         sh('cmd uimode night no')
 
 
+def pinches():
+    """Two fingers zoom a PDF's pages, and nothing else: not the main screen, Settings, or a study guide's page. A wksht, its answers, and the txtbk do."""
+    path = 'test.999/product/study.guides/lec/ch.01/test.999.ch.01.study.guide.html'
+    push((MADE_UP / 'kite.101.ch.18.study.guide.html').read_bytes(), f'{ROOT}/{path}')
+    below = (0, 60, W, H)  # the clock
+
+    def moves(name):
+        was = shot(f'pinches.{name}')
+        spread(W // 2, H // 2)
+        return not same(was, shot(f'pinches.{name}.after'), below)
+    chapter()
+    settle(1)
+    assert not moves('main'), 'the main screen zoomed'
+    drive()
+    settle(1)
+    assert not moves('settings'), 'Settings zoomed'
+    sh(f'am start -W -n {APP}/.MapActivity --es path {path}')
+    says('Structure')
+    settle(1)
+    assert not moves('guide'), "a study guide's page zoomed"
+    opened()
+    settle(1)
+    assert moves('wksht'), 'a wksht has to zoom'
+    opened()
+    press('A')
+    settle(1)
+    assert moves('answers'), 'the answers over it have to zoom'
+    push(rainbow(), f'{ROOT}/{BOOK}')
+    sh(f'am force-stop {APP}')
+    chapter()
+    tap('Start at p. 3')
+    until(lambda: any(near(shot().getpixel((W * 3 // 4, y)), PAINT[2]) for y in (130, 200, 300)), 'the txtbk')
+    settle(1)
+    assert moves('txtbk'), 'the txtbk has to zoom'
+
+
 def front():
     """The main screen: an exam folds, and stays that way on this device. Lab and lecture are apart. The last line of the menu opens Settings."""
     f = f'{ROOT}/study.pane/cloud.sync/tablet/snapshot.json'
@@ -104,10 +140,7 @@ def notes():
     until(lambda: top() == 'WkshtActivity' and (lambda p: p.getpixel((W // 2, H * 3 // 4)) == (255, 255, 255))(shot()), 'the first page')
     settle(1.5)
     pen(('p=0.6', (W * 0.3, H * 0.6), (W * 0.5, H * 0.65)))
-    if small():
-        more('Typed')
-    else:
-        tap('Typed')
+    more('Typed')
     says('Bold')
 
     def touch():
@@ -128,8 +161,7 @@ def notes():
     if small():
         tap_like('Ch 01') or tap_like('Exam 1')
         press('C')
-    says('Typed notes')
-    tap('Typed notes')
+    reach('Typed notes')
     until(lambda: 'beside the pen' in screen().lower(), 'it shows on the main screen')
     settle(1)
     if small():  # there, the keyboard waits until you touch the page
@@ -160,6 +192,28 @@ def notes():
 def dates_say(n):
     d = datetime.date.today() + datetime.timedelta(n)
     return f'{d:%A}, {d:%B} {d.day}'
+
+
+def wakes():
+    """Left in the background until Android ends the page's own process: the app comes back by itself as it was, with everything drawn, and it's still the same app. A place that can't be read is only left out."""
+    chapter()
+    app = sh(f'pidof {APP}').strip()
+    sh('input keyevent HOME')
+    until(lambda: top() != 'MainActivity', 'the home screen')
+    drawn = lambda: sh("ps -A -o PID,NAME | grep -E 'sandboxed_process|webview_service' | grep -v zygote").split()[::2]
+    was = drawn()
+    assert was, 'the page has no process of its own here'
+    sh('kill -9 ' + ' '.join(was))
+    until(lambda: not set(was) & set(drawn()), 'its process gone')
+    sh(f'am start -W -n {APP}/.MainActivity')
+    says('The first section')
+    shot('wakes')
+    assert sh(f'pidof {APP}').strip() == app, 'the whole app started over'
+    tap_like('Ch 01')
+    says('The first section')
+    sh(f'am force-stop {APP}')
+    prefs('here', at='{"at":5,"parts":[')  # as if kept by an older version
+    chapter()
 
 
 def studies():

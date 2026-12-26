@@ -28,6 +28,8 @@ public final class ReadActivity extends AppCompatActivity {
 
     static boolean can() { return WkshtActivity.has() >= 13; } // what Google's viewer needs
 
+    @Override public boolean dispatchTouchEvent(android.view.MotionEvent e) { if (page != null && page.grip != null) page.grip.touch(e); return super.dispatchTouchEvent(e); }
+
     @Override protected void onCreate(Bundle old) {
         WkshtActivity.still();
         super.onCreate(null);
@@ -68,7 +70,7 @@ public final class ReadActivity extends AppCompatActivity {
         marked();
         page.first = getIntent().getIntExtra("page", 0);
         page.name = f.getName();
-        page.turned = () -> { at.setText(small ? (page.now + 1) + " / " + page.pages : "Page " + (page.now + 1) + " of " + page.pages); inside(); spot(); };
+        page.turned = () -> { at.setText("P." + (page.now + 1) + "/" + page.pages); inside(); spot(); };
         getSupportFragmentManager().beginTransaction().replace(box.getId(), page).commitNow();
         page.setDocumentUri(Uri.fromFile(f));
     }
@@ -113,7 +115,7 @@ public final class ReadActivity extends AppCompatActivity {
         Opener.say(this, "This section is " + (done ? "marked completed." : "not marked completed now."));
         marked();
     }
-    private void marked() { if (mark != null) { mark.setText(small ? "\u2713" : done ? "\u2713 Completed" : "Mark completed"); mark.setContentDescription(done ? "Completed" : "Mark completed"); Look.press(mark, done, R.color.done); } }
+    private void marked() { if (mark != null) { mark.setText(small ? "\u2713" : done ? "\u2713 Completed" : "Completed"); mark.setContentDescription(done ? "Completed" : "Mark completed"); Look.press(mark, done, R.color.done); } }
 
     @Override public boolean dispatchKeyEvent(KeyEvent e) {
         int k = e.getKeyCode();
@@ -137,6 +139,7 @@ public final class ReadActivity extends AppCompatActivity {
 
     public static final class Page extends PdfViewerFragment {
         private PdfView pdf;
+        Grip grip;
         private int first, pages, now, aim;
         private long aimed; // when a page was asked for last: it takes a moment to be there, and the next key press counts from it
         private String name; // to remember the page by, if it should
@@ -220,7 +223,7 @@ public final class ReadActivity extends AppCompatActivity {
         private android.util.SparseArray<android.graphics.RectF> shown; // where the pages were, and how far down the book, when that last changed
         private int shownY;
 
-        @Override public void onPdfViewCreated(PdfView v) { super.onPdfViewCreated(v); pdf = v; Guard.watch(v);
+        @Override public void onPdfViewCreated(PdfView v) { super.onPdfViewCreated(v); pdf = v; grip = new Grip(v); Guard.watch(v);
             v.addOnLayoutChangeListener((x, l, t, r, b, ol, ot, or, ob) -> sized(r - l, b - t));
             v.addOnViewportChangedListener((first, count, at, zoom) -> { now = most(at, first, v.getHeight(), aim); shown = at.clone(); shownY = v.getScrollY(); light(); if (topOf >= 0) v.post(this::top); else moved(); if (pages > 0 && turned != null) turned.run(); });
         }

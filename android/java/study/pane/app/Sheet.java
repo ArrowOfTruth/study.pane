@@ -16,6 +16,7 @@ import androidx.test.espresso.idling.CountingIdlingResource;
 /** The PDF itself: the library's own screen, with the app's undo, pencil, and page keys. */
 public final class Sheet extends EditablePdfViewerFragment implements Lasso.Home {
     PdfView pdf;
+    Grip grip;
     private final CountingIdlingResource strokes = new CountingIdlingResource("strokes"); // counts those started and not handed over
 
     History undo;
@@ -96,7 +97,7 @@ public final class Sheet extends EditablePdfViewerFragment implements Lasso.Home
     }
     private int here; // the last it was with a real size: while a phone turns, nothing shows for a moment
 
-    @Override public void onPdfViewCreated(PdfView v) { super.onPdfViewCreated(v); pdf = v; Guard.watch(v);
+    @Override public void onPdfViewCreated(PdfView v) { super.onPdfViewCreated(v); pdf = v; grip = new Grip(v); Guard.watch(v);
         v.addOnViewportChangedListener((first, count, at, zoom) -> { WkshtActivity h = home(); if (h == null || h.lasso == null) return;
             h.lasso.place(at, first, count, zoom);
             if (h.over != null) h.over.place(at, first, count);

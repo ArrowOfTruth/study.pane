@@ -207,12 +207,13 @@ function unit(c, side, row) {
 
   // the vids, by speaker, and what is made from each
   const ofVid = c.kinds.filter(k => k.units.includes('vid') && k.level === 'product');
-  const without = new Map();
+  const words = c.kinds.find(k => k.id === 'vid.words'), without = new Map();
   for (const from of c.speakers(dirs(path.join(c.repo, 'source', 'vids', row.unit)))) {
     const by = from.startsWith(X) ? c.who(from) : '';
     for (const v of vids(read(path.join(c.repo, 'source', 'vids', row.unit, from, 'readme.md')))) {
       const saved = v.saved && path.join(c.repo, '_untracked', 'source', 'vids', row.unit, from, v.saved);
-      u.items.push({ type: 'vid', id: `vid:${v.key}`, title: v.title, url: v.url, minutes: v.minutes, by, file: saved && fs.existsSync(saved) ? saved : null });
+      const said = words && v.stem && path.join(c.repo, words.level, row.unit, words.folder, from, `${v.stem}${words.file}.${words.ext[0]}`); // each word's time
+      u.items.push({ type: 'vid', id: `vid:${v.key}`, title: v.title, url: v.url, minutes: v.minutes, by, file: saved && fs.existsSync(saved) ? saved : null, words: said && fs.existsSync(said) ? said : null });
       for (const k of ofVid) {
         const file = v.stem && k.ext.map(e => path.join(c.repo, k.level, k.folder, row.unit, `${v.stem}${k.file}.${e}`)).find(f => fs.existsSync(f));
         const what = k.label.replace(/^vid /i, '');

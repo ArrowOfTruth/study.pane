@@ -12,11 +12,11 @@ import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
-/** The line along the top: the way back, a floating bar, and which page it is. The bar has the tools, then the eraser and your favorite pens, which scroll, then what isn't for writing
- *  (what there's no room for is in More, a drop-down), and the eye. The page starts under it. In a small window, as on a phone, the tools and the pens are put away until Pens brings them
- *  out, on a second line of the same bar, and what doesn't fit goes to More too. The pen writes either way. */
+/** The line along the top: the way back, a floating bar, and which page it is. The bar has the tools, then the eraser and your favorite pens, which get
+ *  slimmer to fit and then scroll, then the answers, the eye, and the menu: a drop-down with what isn't for writing, and what there's no room for. The bar is as high as it can be: any more would cover the page (the user, 2026.12.26). The page starts under it. In a small window, as on a phone, the tools and the pens are put away until Pens brings them
+ *  out, on a second line of the same bar, and what doesn't fit goes to the menu too. The pen writes either way. */
 final class Bar extends LinearLayout {
-    static final int HIGH = Look.HIGH, WIDE = 38; // dp: each line, and each tool
+    static final int HIGH = Look.HIGH, WIDE = 36; // dp: each line, and each tool
     private final float d;
     private final LinearLayout line, top, pens; // the line: the way back, the bar (top), and the page. The pens have a bar of their own under it on a phone
     private final View home;
@@ -26,13 +26,13 @@ final class Bar extends LinearLayout {
     private boolean wanted; // the tools, in a small window
     Runnable resized, hidden; // hidden: the tools were just put away
 
-    /** What the bar offers. `v`: its button, or null for what is only in More. `goes`: how soon it leaves for More when there's no room, 1 first, or 0 for never. */
+    /** What the bar offers. `v`: its button, or null for what is only in the menu. `goes`: how soon it leaves for the menu when there's no room, 1 first, or 0 for never. */
     static final class Item {
         final View v;
         final int goes;
         final Runnable does;
         boolean there = true, tool;
-        java.util.function.Supplier<String> says; // in More
+        java.util.function.Supplier<String> says; // in the menu
         java.util.function.BooleanSupplier on = () -> false; // and whether it's filled in there, with this color
         int color = R.color.accent;
         Item(View v, int goes, Runnable does) { this.v = v; this.goes = goes; this.does = does; }
@@ -40,9 +40,9 @@ final class Bar extends LinearLayout {
     }
     private final java.util.List<Item> items = new java.util.ArrayList<>();
     private Item bring;
-    private TextView more;
+    private View more;
 
-    Bar(Activity a, View swap, View pens, View home, TextView place) {
+    Bar(Activity a, View pens, View home, TextView place) {
         super(a);
         d = a.getResources().getDisplayMetrics().density;
         setOrientation(VERTICAL);
@@ -57,7 +57,6 @@ final class Bar extends LinearLayout {
         this.pens = new LinearLayout(a);
         for (LinearLayout l : new LinearLayout[] { line, top, tools, rest, this.pens }) l.setGravity(Gravity.CENTER_VERTICAL);
         this.pens.setPadding(px(2), 0, px(2), 0);
-        this.pens.addView(swap);
         this.pens.addView(pens, new LayoutParams(-2, -1, 1)); // as wide as its pens, or as there is room for
         tools.setPadding(px(2), 0, 0, 0);
         rest.setPadding(0, 0, px(2), 0);
@@ -77,7 +76,7 @@ final class Bar extends LinearLayout {
 
     private int px(float dp) { return Math.round(dp * d); }
     private int gap() { return Look.gap(getContext()); }
-    int high() { return 2 * gap() + px(HIGH) + (two != null && two && pens() ? px(HIGH) + gap() : 0); }
+    int high() { return px(HIGH) * (two != null && two && pens() ? 2 : 1); } // nothing over it or under it: that room is the page's (the user, 2026.12.26)
     /** Whether the tools and the pens are out. It says nothing about the pen itself, which always writes. */
     boolean pens() { return small == null || !small || wanted; }
     boolean small() { return small != null && small; }
@@ -98,13 +97,14 @@ final class Bar extends LinearLayout {
         boolean low = small && c.screenWidthDp > c.screenHeightDp, t = small && !low; // lying on its side, one line is all it can spare
         java.util.List<Item> on = new java.util.ArrayList<>();
         for (Item i : items) if (i.there && i.v != null && (i != bring || small) && (i != placed || !small) && i.v != more && (pens() || !i.tool)) on.add(i);
-        Item extra = null; // More, which is there only when it has something in it
+        Item extra = null; // the menu, which is there only when it has something in it
         boolean always = small;
         for (Item i : items) { if (i.v == more) extra = i; if (i.there && i.v == null && i.says != null) always = true; }
         int g = gap(), full = 0;
-        setPadding(g, g, g, g);
+        setPadding(g, 0, g, 0);
+        for (Item i : items) if (i.v instanceof Tool) i.v.getLayoutParams().width = px(small || w >= px(900) ? WIDE : 32); // held upright, the pens need it more
         if (pens()) { this.pens.measure(0, 0); full = this.pens.getMeasuredWidth(); }
-        int row = w - 2 * g - px(HIGH) - px(8), room = row - px(10) - (small ? 0 : px(16)) - (t || !pens() ? 0 : Math.min(full, px(low ? 260 : w < px(900) ? 230 : 440)));
+        int row = w - 2 * g - px(HIGH) - px(8), room = row - px(10) - (small ? 0 : px(16)) - (t || !pens() ? 0 : Math.min(full, px(low ? 260 : w < px(900) ? 230 : 18 * Scroll.LEAST + 100)));
         if (extra != null && (always || wide(on) > room)) on.add(extra);
         while (wide(on) > room) { // the first to go
             Item go = null;
@@ -117,7 +117,7 @@ final class Bar extends LinearLayout {
         if (two == null || two != t) {
             two = t;
             ((LinearLayout) pens.getParent()).removeView(pens);
-            if (t) { LayoutParams under = new LayoutParams(-1, px(HIGH)); under.topMargin = g; addView(pens, under); } else top.addView(pens, 1, new LayoutParams(0, -1, 1));
+            if (t) addView(pens, new LayoutParams(-1, px(HIGH))); else top.addView(pens, 1, new LayoutParams(0, -1, 1));
             pens.setBackground(t ? Look.bar(getContext()).getBackground() : null);
             top.setGravity(Gravity.CENTER_VERTICAL);
             rest.setGravity(Gravity.CENTER_VERTICAL | Gravity.END);
@@ -147,23 +147,23 @@ final class Bar extends LinearLayout {
     }
 
     private Item item(View v, int goes, OnClickListener then) { Item i = new Item(v, goes, () -> then.onClick(v)); items.add(i); return i; }
-    /** What its line in More says. */
+    /** What its line in the menu says. */
     void says(View v, java.util.function.Supplier<String> s) { for (Item i : items) if (i.v == v) i.says = s; }
-    /** One that is always in More, filled in while it's on. */
+    /** One that is always in the menu, filled in while it's on. */
     Item menu(java.util.function.Supplier<String> says, int color, java.util.function.BooleanSupplier on, Runnable does) {
         Item i = new Item(null, 0, does);
         i.says = says; i.color = color; i.on = on;
         items.add(i);
         return i;
     }
-    /** One that is a word in the bar while there's room, and in More when there isn't, filled in while it's on. */
+    /** One that is a word in the bar while there's room, and in the menu when there isn't, filled in while it's on. */
     Item word(java.util.function.Supplier<String> says, int goes, int color, java.util.function.BooleanSupplier on, Runnable does) {
         word(says.get(), goes, v -> does.run());
         Item i = items.get(items.size() - 1);
         i.says = says; i.color = color; i.on = on;
         return i;
     }
-    /** What More has now: what had no room, and what is always there. */
+    /** What the menu has now: what had no room, and what is always there. */
     java.util.List<Item> out() { java.util.List<Item> l = new java.util.ArrayList<>(); for (Item i : items) if (i.out()) l.add(i); return l; }
 
     /** A tool for writing, which goes with the pens. */
@@ -171,9 +171,16 @@ final class Bar extends LinearLayout {
     View fit(String name, Drawable icon, int goes, OnClickListener then) { View v = add(tools, new Tool(getContext(), icon), name, then); item(v, goes, then); return v; }
     View eye(String name, Drawable icon, int goes, OnClickListener then) { View v = add(rest, new Tool(getContext(), icon), name, then); item(v, goes, then); return v; }
     TextView bring(OnClickListener then) { TextView b = word("Pens", 0, then); bring = items.get(items.size() - 1); return b; }
-    TextView more(OnClickListener then) { return more = word("More", 0, then); }
+    View more(OnClickListener then) { return more = eye("Menu", lines(), 0, then); }
+    /** A picture that is on or off, and in the menu when there's no room. */
+    Item eye(String name, Drawable icon, int goes, int color, java.util.function.BooleanSupplier on, Runnable does) {
+        eye(name, icon, goes, v -> does.run());
+        Item i = items.get(items.size() - 1);
+        i.says = () -> name; i.color = color; i.on = on;
+        return i;
+    }
 
-    /** The drop-down under More. The same key closes it, and any other key there does what it does on the wksht. */
+    /** The drop-down under it. The same key closes it, and any other key there does what it does on the wksht. */
     void drop(Activity a, java.util.function.Predicate<android.view.KeyEvent> keys) {
         if (out().isEmpty()) return;
         android.app.Dialog d = new android.app.Dialog(a, R.style.Drop);
@@ -230,11 +237,12 @@ final class Bar extends LinearLayout {
     /** A tool's picture. */
     static final class Tool extends View {
         private final Drawable icon;
+        int ink = R.color.text;
         Tool(Context c, Drawable icon) { super(c); this.icon = icon.mutate(); }
         @Override protected void onDraw(Canvas c) {
             int s = Look.px(getContext(), 22), x = (getWidth() - s) / 2, y = (getHeight() - s) / 2;
             icon.setBounds(x, y, x + s, y + s);
-            icon.setTint(Look.color(getContext(), isSelected() ? R.color.card : isEnabled() ? R.color.text : R.color.soft));
+            icon.setTint(Look.color(getContext(), isSelected() ? R.color.card : isEnabled() ? ink : R.color.soft));
             icon.setAlpha(isEnabled() ? 255 : 120);
             icon.draw(c);
         }
@@ -299,6 +307,30 @@ final class Bar extends LinearLayout {
             }
         };
     }
+    /** Three lines: the menu, as on the main screen. */
+    static Drawable lines() {
+        return new Sketch() {
+            @Override void draw(Canvas c, Paint p, float x, float y, float w) {
+                p.setStrokeWidth(w * 0.085f);
+                for (float at : new float[] { 0.24f, 0.5f, 0.76f }) c.drawLine(x + w * 0.12f, y + w * at, x + w * 0.88f, y + w * at, p);
+            }
+        };
+    }
+    /** A page with a check mark: the answers, as on the main screen. */
+    static Drawable answers() {
+        return new Sketch() {
+            @Override void draw(Canvas c, Paint p, float x, float y, float w) {
+                p.setStrokeWidth(w * 0.08f);
+                p.setStrokeJoin(Paint.Join.ROUND);
+                Path s = new Path();
+                s.moveTo(x + w * 0.2f, y + w * 0.06f); s.lineTo(x + w * 0.58f, y + w * 0.06f); s.lineTo(x + w * 0.8f, y + w * 0.28f); s.lineTo(x + w * 0.8f, y + w * 0.94f); s.lineTo(x + w * 0.2f, y + w * 0.94f);
+                s.close();
+                s.moveTo(x + w * 0.58f, y + w * 0.06f); s.lineTo(x + w * 0.58f, y + w * 0.28f); s.lineTo(x + w * 0.8f, y + w * 0.28f);
+                s.moveTo(x + w * 0.36f, y + w * 0.62f); s.lineTo(x + w * 0.46f, y + w * 0.72f); s.lineTo(x + w * 0.65f, y + w * 0.5f);
+                c.drawPath(s, p);
+            }
+        };
+    }
     /** An arrow's head: the way back. */
     static Drawable back() {
         return new Sketch() {
@@ -317,6 +349,15 @@ final class Bar extends LinearLayout {
                 float l = x + w * 0.08f, r = x + w * 0.92f, a = w * 0.2f, t = y + w * 0.3f, b = y + w * 0.7f;
                 c.drawLine(l, t, r, t, p); c.drawLine(r, t, r - a, t - a, p); c.drawLine(r, t, r - a, t + a, p);
                 c.drawLine(l, b, r, b, p); c.drawLine(l, b, l + a, b - a, p); c.drawLine(l, b, l + a, b + a, p);
+            }
+        };
+    }
+    static Drawable plus() {
+        return new Sketch() {
+            @Override void draw(Canvas c, Paint p, float x, float y, float w) {
+                p.setStrokeWidth(w * 0.085f);
+                c.drawLine(x + w * 0.5f, y + w * 0.2f, x + w * 0.5f, y + w * 0.8f, p);
+                c.drawLine(x + w * 0.2f, y + w * 0.5f, x + w * 0.8f, y + w * 0.5f, p);
             }
         };
     }
@@ -347,6 +388,18 @@ final class Bar extends LinearLayout {
 
     /** The favorites' own scrolling: it goes where it's dragged and stops when let go, with nothing gliding on by itself. */
     static final class Scroll extends HorizontalScrollView {
+        static final String PEN = "pen";
+        static final int LEAST = 20, MOST = 36; // dp: a pen is as wide as there's room for, so as many as can show do
+        @Override protected void onMeasure(int w, int h) {
+            LinearLayout row = (LinearLayout) getChildAt(0);
+            float d = getResources().getDisplayMetrics().density;
+            int pens = 0, room = MeasureSpec.getSize(w);
+            for (int i = 0; i < row.getChildCount(); i++) if (PEN.equals(row.getChildAt(i).getTag())) pens++; else room -= row.getChildAt(i).getLayoutParams().width;
+            int each = MeasureSpec.getMode(w) == MeasureSpec.UNSPECIFIED || pens == 0 ? Math.round(MOST * d) : Math.max(Math.round(LEAST * d), Math.min(Math.round(MOST * d), room / pens));
+            for (int i = 0; i < row.getChildCount(); i++) if (PEN.equals(row.getChildAt(i).getTag())) row.getChildAt(i).getLayoutParams().width = each;
+            row.forceLayout();
+            super.onMeasure(w, h);
+        }
         Scroll(Context c) {
             super(c);
             setHorizontalScrollBarEnabled(false);

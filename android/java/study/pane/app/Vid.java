@@ -41,9 +41,15 @@ final class Vid extends Beside implements TextureView.SurfaceTextureListener {
     private final String key;
     private final TextureView picture;
     private final TextView say, time, speed, mark;
+    private final Said said;
+    private Said.Words words; // the transcript, once you've asked for it
+    private TextView script;
+    private LinearLayout middle;
     private boolean done;
     private final ImageView play;
     private final SeekBar bar;
+    private final Track track;
+    private final java.util.BitSet seen = new java.util.BitSet(); // the seconds that were played, on any device
     private MediaPlayer player;
     private Surface surface;
     private boolean ready, wanted = true, streams, asked, ended, closed, dragging, held, moved; // held: a call stopped it; moved: to another place, since the last save
@@ -60,6 +66,8 @@ final class Vid extends Beside implements TextureView.SurfaceTextureListener {
         if (v == null) v = new JSONObject();
         turns = v.optJSONArray("turns");
         from = (int) (1000 * v.optDouble("at", 0));
+        seen(v.optJSONArray("watched"));
+        try { seen(new JSONObject(Store.spot(a, key)).optJSONArray("pieces")); } catch (JSONException e) { /* none waiting */ }
         try { double at = new JSONObject(Store.spot(a, key)).getDouble("at"); from = at > 5 ? (int) (1000 * at) : 0; } catch (JSONException e) { /* the list has the newest */ }
 
         done = v.optBoolean("done");
@@ -73,15 +81,18 @@ final class Vid extends Beside implements TextureView.SurfaceTextureListener {
             head.addView(Look.back(a, "Done", x -> a.finish()), 0, new LinearLayout.LayoutParams(px(ROW), px(ROW)));
             LinearLayout bar = Look.bar(a);
             if (Opener.wkshtOf(a, key) != null) bar.addView(Look.word(a, "Wksht", x -> Opener.beside(a, key, 0)));
+            said = new Said(a, v.optString("captions"));
+            if (said.any()) bar.addView(script = Look.word(a, "Transcript", x -> words()));
             bar.addView(mark);
             head.addView(bar, new LinearLayout.LayoutParams(-2, px(ROW)));
             marked();
-        }
+        } else said = new Said(a, v.optString("captions"));
         FrameLayout stage = new FrameLayout(a);
         stage.setBackgroundColor(Color.BLACK);
         picture = new TextureView(a);
         picture.setSurfaceTextureListener(this);
         stage.addView(picture, new LayoutParams(-1, -1, Gravity.CENTER));
+        stage.addView(said, new LayoutParams(-1, -1, Gravity.CENTER));
         say = text("", 14);
         say.setTextColor(Color.WHITE); // the stage is black
         say.setGravity(Gravity.CENTER);
@@ -97,9 +108,8 @@ final class Vid extends Beside implements TextureView.SurfaceTextureListener {
         bar = new SeekBar(a);
         bar.setBackground(null); // no ripple
         android.content.res.ColorStateList purple = android.content.res.ColorStateList.valueOf(Look.color(a, R.color.vid));
-        bar.setProgressTintList(purple);
+        bar.setProgressDrawable(track = new Track());
         bar.setThumbTintList(purple);
-        bar.setProgressBackgroundTintList(android.content.res.ColorStateList.valueOf(Look.color(a, R.color.soft)));
         bar.setFocusable(false);
         bar.setContentDescription("Place in the vid");
         bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
@@ -112,17 +122,22 @@ final class Vid extends Beside implements TextureView.SurfaceTextureListener {
         foot.addView(time);
         speed = word("", "Speed", x -> faster(0));
         foot.addView(speed);
+        if (said.any()) foot.addView(word("CC", "Captions", x -> captions()));
         Look.floats(foot);
         int gap = home == null ? Look.gap(a) : 0;
-        for (View x : new View[] { head, stage, foot }) {
-            LinearLayout.LayoutParams p = x == stage ? new LinearLayout.LayoutParams(-1, 0, 1) : new LinearLayout.LayoutParams(-1, px(ROW));
-            if (x != stage) p.setMargins(gap, gap, gap, gap);
+        middle = new LinearLayout(a); // the vid, and its transcript beside it, or under it where there's more room there
+        middle.addView(stage, new LinearLayout.LayoutParams(0, -1, 1));
+        for (View x : new View[] { head, middle, foot }) {
+            LinearLayout.LayoutParams p = x == middle ? new LinearLayout.LayoutParams(-1, 0, 1) : new LinearLayout.LayoutParams(-1, px(ROW));
+            if (x != middle) p.setMargins(gap, gap, gap, gap);
             all.addView(x, p);
         }
         addView(all, new LayoutParams(-1, -1));
         if (home != null) grips();
         showSpeed();
         if (home == null) Look.keys(title);
+        middle.addOnLayoutChangeListener((x, l, t, r, b, l2, t2, r2, b2) -> { if (r - l != r2 - l2 || b - t != b2 - t2) post(this::share); });
+        if (home == null && said.any() && saved().getBoolean("words", false)) words();
         setKeepScreenOn(true);
         a.registerReceiver(unplugged, new IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY));
         open();
@@ -138,7 +153,35 @@ final class Vid extends Beside implements TextureView.SurfaceTextureListener {
         Opener.say(a, "The vid is " + (done ? "marked completed." : "not marked completed now."));
         marked();
     }
-    private void marked() { mark.setText(done ? "\u2713 Completed" : "Mark completed"); Look.press(mark, done, R.color.done); }
+    private void marked() { mark.setText(done ? "\u2713 Completed" : "Completed"); Look.press(mark, done, R.color.done); }
+
+    // ---- what is said (Said)
+
+    /** How large the captions are, or off. */
+    private void captions() {
+        Opener.still(new android.app.AlertDialog.Builder(a).setTitle("Captions").setSingleChoiceItems(Said.NAMES, said.size(), (d, i) -> { said.size(i); d.dismiss(); }).setNegativeButton("Close", null).create());
+    }
+    /** The transcript, or put it away. Only where the vid has the whole screen: beside a wksht there's no room to read it. */
+    private void words() {
+        boolean on = words == null || words.getVisibility() != VISIBLE;
+        if (words == null) middle.addView(words = said.words(this::to, this::words), new LinearLayout.LayoutParams(0, -1, 0));
+        if (!on) words.quiet();
+        words.setVisibility(on ? VISIBLE : GONE);
+        saved().edit().putBoolean("words", on).apply();
+        Look.press(script, on, R.color.accent);
+        share();
+        if (on) words.post(() -> words.follow(true));
+    }
+    private void share() {
+        if (words == null) return;
+        boolean under = middle.getHeight() > middle.getWidth();
+        View stage = middle.getChildAt(0);
+        middle.setOrientation(under ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
+        boolean on = words.getVisibility() == VISIBLE;
+        int high = on && under ? Math.min(middle.getHeight() * 45 / 100, Math.round(middle.getWidth() / shape())) : 0; // the picture's own height, and the rest is for the words
+        stage.setLayoutParams(under ? on ? new LinearLayout.LayoutParams(-1, high) : new LinearLayout.LayoutParams(-1, 0, 1) : new LinearLayout.LayoutParams(0, -1, 1));
+        words.setLayoutParams(under ? new LinearLayout.LayoutParams(-1, 0, 1) : new LinearLayout.LayoutParams(Math.min(px(400), Math.max(px(260), middle.getWidth() * 3 / 10)), -1));
+    }
 
     // ---- its parts
 
@@ -157,6 +200,8 @@ final class Vid extends Beside implements TextureView.SurfaceTextureListener {
             int pw = Math.min(w, Math.round(h * s)), ph = Math.min(h, Math.round(w / s));
             ViewGroup.LayoutParams p = picture.getLayoutParams();
             if (p.width != pw || p.height != ph) { p.width = pw; p.height = ph; picture.requestLayout(); }
+            ViewGroup.LayoutParams s2 = said.getLayoutParams(); // the captions go on the picture, not on the black around it
+            if (s2.width != pw || s2.height != ph) { s2.width = pw; s2.height = ph; said.requestLayout(); }
         }
         return s;
     }
@@ -293,9 +338,14 @@ final class Vid extends Beside implements TextureView.SurfaceTextureListener {
 
     private static String clock(long s, boolean hours) { return hours ? String.format(java.util.Locale.ROOT, "%d:%02d:%02d", s / 3600, s / 60 % 60, s % 60) : String.format(java.util.Locale.ROOT, "%d:%02d", s / 60, s % 60); }
     private void clock(int ms) {
+        said.at(ms);
         int all = ready ? player.getDuration() : 0;
         time.setText(all == 0 ? "" : clock(ms / 1000, all >= 3_600_000) + (getWidth() > 0 && getWidth() < px(290) ? "" : " / " + clock(all / 1000, all >= 3_600_000))); // a narrow one keeps the room for its timeline
+        int part = all < 1000 ? 0 : Math.min(100, 100 * seen.cardinality() / (all / 1000));
+        if (part > 0 && getWidth() >= px(620)) time.append(", " + part + "% watched");
+        bar.setContentDescription("Place in the vid" + (part > 0 ? ", " + part + "% watched" : ""));
         if (!dragging) bar.setProgress(ms / 100);
+        track.invalidateSelf();
     }
 
     // ---- how far you got
@@ -309,7 +359,34 @@ final class Vid extends Beside implements TextureView.SurfaceTextureListener {
                 if (p != null && p.getDouble(1) == last) p.put(1, t); else fresh.put(new JSONArray().put(last).put(t));
             } catch (JSONException e) { /* it can't be */ }
         }
+        if (last >= 0 && t > last && t - last < 2 * rate() + 1) seen.set((int) last, (int) t + 1);
         last = t;
+    }
+    private void seen(JSONArray pieces) { for (int i = 0; pieces != null && i < pieces.length(); i++) { JSONArray p = pieces.optJSONArray(i); if (p != null && p.optDouble(1) > p.optDouble(0)) seen.set((int) p.optDouble(0), (int) Math.ceil(p.optDouble(1))); } }
+
+    /** The timeline: the parts you've watched are filled in, as on the computer. */
+    private final class Track extends Drawable {
+        private final android.graphics.Paint paint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+        @Override public void draw(android.graphics.Canvas c) {
+            android.graphics.Rect b = getBounds();
+            float half = px(5), mid = b.exactCenterY(), all = ready ? player.getDuration() / 1000f : 0;
+            android.graphics.Path round = new android.graphics.Path();
+            round.addRoundRect(b.left, mid - half, b.right, mid + half, half, half, android.graphics.Path.Direction.CW);
+            c.save();
+            c.clipPath(round);
+            int soft = Look.color(a, R.color.soft);
+            c.drawColor(Color.argb(66, Color.red(soft), Color.green(soft), Color.blue(soft)));
+            paint.setColor(Look.color(a, R.color.vid));
+            for (int from = seen.nextSetBit(0); from >= 0 && all > 0; ) {
+                int to = seen.nextClearBit(from);
+                c.drawRect(b.left + b.width() * Math.min(1, from / all), mid - half, b.left + b.width() * Math.min(1, to / all), mid + half, paint);
+                from = seen.nextSetBit(to);
+            }
+            c.restore();
+        }
+        @Override public void setAlpha(int n) { }
+        @Override public void setColorFilter(android.graphics.ColorFilter f) { }
+        @Override public int getOpacity() { return android.graphics.PixelFormat.TRANSLUCENT; }
     }
 
     private void report() {
@@ -343,14 +420,18 @@ final class Vid extends Beside implements TextureView.SurfaceTextureListener {
                 if (!dragging) clock(now());
                 if (System.currentTimeMillis() - told > 5_000) report();
             }
-            main.postDelayed(this, 250);
+            main.postDelayed(this, playing() ? Math.max(15, Math.min(250, (long) (said.next(now()) / rate()) + 5)) : 250); // sooner when a caption is due
         }
     };
 
     /** The keys of the pane on the computer, but for L, which is the lasso here: ahead is Shift+L too, and by itself where there's no lasso. */
     @Override boolean key(KeyEvent e) {
         Runnable r;
+        if (words != null && words.getVisibility() == VISIBLE && words.typing()) return e.getKeyCode() == KeyEvent.KEYCODE_ESCAPE && (e.getAction() != KeyEvent.ACTION_DOWN || words.back());
         switch (e.getKeyCode()) {
+            case KeyEvent.KEYCODE_X: if (!said.any() || e.isShiftPressed() && home != null) return false; r = e.isShiftPressed() ? this::words : said::flip; break;
+            case KeyEvent.KEYCODE_MINUS: if (!said.any()) return false; r = () -> said.size(said.size() - 1); break;
+            case KeyEvent.KEYCODE_EQUALS: case KeyEvent.KEYCODE_PLUS: if (!said.any()) return false; r = () -> said.size(said.size() + 1); break;
             case KeyEvent.KEYCODE_SPACE: case KeyEvent.KEYCODE_K: case KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE: r = this::toggle; break;
             case KeyEvent.KEYCODE_MEDIA_PLAY: r = this::start; break;
             case KeyEvent.KEYCODE_MEDIA_PAUSE: r = this::pause; break;

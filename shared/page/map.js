@@ -59,7 +59,7 @@ const concept = (() => {
       detail.replaceChildren(...[part ? el('h3', part.name) : own ? el('h3', `Where ${at.of} fits`) : null, ...facts.map(f => words(it.c, it.u, f)), facts.length ? null : el('p.soft', part ? 'The book has no question about this one.' : 'Pick a part of the map to see what the book says about it.')].filter(Boolean));
       detail.scrollTop = 0;
     };
-    root.replaceChildren(el('div.over2.picks', step('M14.5 5.5L8 12l6.500 6.500', -1, 'The part before'), pick, step('M9.500 5.500L16 12l-6.500 6.500', 1, 'The next part')), p.note ? el('p.soft.small', p.note) : '', stage, detail);
+    root.replaceChildren(parts.head('concept.map', `${it.c.name}, ${it.u.label}`, 'Concept map', el('div.over2.picks', step('M14.5 5.5L8 12l6.500 6.500', -1, 'The part before'), pick, step('M9.500 5.500L16 12l-6.500 6.500', 1, 'The next part'))), p.note ? el('p.soft.small', p.note) : '', stage, detail);
     if (p.type === 'table') table(stage, p, own, show); else boxes(stage, p, own, show);
     show(at.part);
     const lit = stage.querySelector('.picked') || stage.querySelector('.on');

@@ -38,17 +38,17 @@ def answers():
 
 
 def done():
-    """Mark completed (or D) marks the vid done, and the main screen writes it down in this device's own progress file. Done (or Esc) saves and closes."""
+    """Completed, in the menu (or D), marks the vid done, and the main screen writes it down in this device's own progress file. Done (or Esc) saves and closes."""
     opened()
     press('D')
-    until(lambda: '✓ Completed' in screen(), 'the bar saying it is completed')
+    assert completed()
     pen(('p=0.5', *LINE))
     press('esc')
     until(lambda: top() != 'WkshtActivity', 'Esc closing the wksht')
     assert ink(look(saved()[0]), AT) > 200, 'Esc should save first'
     opened()
-    more('Mark completed')  # opened from outside, it doesn't know it was marked
-    until(lambda: '✓ Completed' in screen(), 'the bar saying it is completed')
+    more('Completed')  # opened from outside, it doesn't know it was marked
+    assert completed()
     pen(('p=0.5', (300, 700), (700, 700)))
     more('Done')
     until(lambda: top() != 'WkshtActivity', 'Done closing the wksht')
@@ -158,6 +158,66 @@ def tries():
     assert stamps(d) == 1 and {k: v for k, v in here().items() if k.endswith('.pdf')} == {k: v for k, v in was.items() if k.endswith('.pdf')}, 'a real wksht changed'
 
 
+def captions():
+    """What a vid says: captions straight on the picture, white with a black edge, as large as you choose or off, and the transcript beside it, where a tap goes to that line and the search finds one."""
+    lines = [[1, 9, 'The flyer holds the reel, and the wind', 1], [9, 19, 'does the rest.'], [21, 30, 'The bridle sets the angle', 1], [30, 39, 'of the whole kite.']]
+    push(json.dumps({'format': 1, 'captions': lines}), f'{ROOT}/{SAID}')
+    push(movie(), f'{ROOT}/{FILM}')
+    sh(f'am start -W -n {APP}/.MainActivity')
+    until(lambda: SAID in kept('vids').get('all', '').replace('\\/', '/'), 'the list of vids')
+    sh(f"am start -W -n {APP}/.VidActivity --es key '{KEY}'")
+    at = lambda: int(until(lambda: re.search(r'0:(\d\d) / 0:40', screen()), 'where it is')[1])
+    says('0:40')
+    press('K')
+    for _ in range(at() // 10 + 1):
+        press('J')
+    press_(22)  # to 10 seconds
+    says('does the rest.')
+    where = until(lambda: bounds('The vid. Tap to play or pause'), 'the vid')
+    high = min(where[3] - where[1], (where[2] - where[0]) * 9 // 16)
+    box = where[0] + W // 20, (where[1] + where[3]) // 2 + high // 5, where[2] - W // 20, (where[1] + where[3]) // 2 + high // 2
+
+    def letters(name):  # how much of the picture's lower part is white, and how much of it black, on the red
+        px = list(shot(name).crop(box).get_flattened_data())
+        return sum(min(p[:3]) > 225 for p in px), sum(max(p[:3]) < 40 for p in px)
+    white, black = letters('captions')
+    assert white > 150 and black > 150, (white, black)
+    assert black < 6 * white, f'a bar behind them? {white} white, {black} black'
+    press_(70)  # =
+    larger = letters('captions.large')
+    press_(69)  # -
+    press_(69)
+    smaller = letters('captions.small')
+    assert larger[0] > 1.4 * white and smaller[0] < 0.8 * white, (smaller, white, larger)
+    press('X')
+    assert max(letters('captions.off')) < 20 and 'does the rest.' not in screen(), 'X turns them off'
+    tap('Captions')
+    says('Largest')
+    shot('captions.menu')
+    tap('Largest')
+    says('does the rest.')
+    assert letters('captions.largest')[0] > larger[0]
+    tap('Transcript')
+    says('The flyer holds the reel, and the wind does the rest.')
+    says('The bridle sets the angle of the whole kite.')
+    settle(0.7)
+    shot('transcript')
+    fits_in('Transcript', 'Captions', 'Search what is said')
+    tap('0:21')
+    until(lambda: at() == 21, 'where that is said')
+    tap('Search what is said')
+    sh('input text reel')
+    says('1 line')
+    assert 'The bridle sets the angle of the whole kite.' not in screen(), 'only what the search finds'
+    shot('transcript.search')
+    press('esc', 'esc')
+    says('The bridle sets the angle of the whole kite.')
+    assert at() == 21, 'what is typed is no key'
+    tap('Close the transcript')
+    until(lambda: 'of the whole kite' not in screen(), 'the transcript put away')
+    press('esc')
+
+
 def plays():
     """A vid by itself: its keys and buttons, how fast it plays, marking it, its wksht beside it, and what it says when there's nothing to play."""
     watch = lambda key: (sh(f"am start -W -n {APP}/.VidActivity --es key '{key}'"), settle(1))
@@ -180,7 +240,7 @@ def plays():
     press_(22)  # the right arrow, then the button, 10 seconds each
     tap('10 seconds ahead')
     assert at() == 20
-    fits_in('Done', 'Wksht', 'Mark completed', 'Play or pause', '10 seconds back', 'Speed')
+    fits_in('Done', 'Wksht', 'Completed', 'Play or pause', '10 seconds back', 'Speed')
     shot('vid.alone')
     press_(21)
     tap('10 seconds back')
@@ -193,7 +253,7 @@ def plays():
     press('D')
     says('✓ Completed')
     press('D')
-    says('Mark completed')
+    until(lambda: '✓' not in screen(), 'not completed')
     for _ in range(4):
         press_(22)  # the last one stops right before the end
     press('K')
@@ -207,26 +267,26 @@ def plays():
 
 @phone
 def drops():
-    """More is a drop-down under its button, with what the bar has no room for, and what's on filled in. M opens and closes it, a tap beside it closes it, and
+    """The menu is a drop-down under its button, with what the bar has no room for, and what's on filled in. M opens and closes it, a tap beside it closes it, and
     another key there does what it always does. It has no title and no Close, and the page under it stays where it is."""
     opened(tools=False)
     before = shot()
-    tap('More')
+    tap('Menu')
     s = shot('more')
     x = dump()
     rows = [(html.unescape(t), on == 'true', *map(int, b)) for t, on, *b in re.findall(r'<node[^>]* text="([^"]+)"[^>]* selected="(\w+)"[^>]*bounds="\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\]"', x)]
-    assert [r[0] for r in rows] == ['Pages', 'Vid', 'Mark completed'] and not any(r[1] for r in rows), rows
+    assert [r[0] for r in rows] == ['Pages', 'Vid', 'Completed'] and not any(r[1] for r in rows), rows
     assert all(r[4] > W * 0.7 and r[3] >= TOP - 40 and r[5] - r[3] >= 47 * PHONE[2] // 160 for r in rows) and rows[-1][5] < H / 2, rows
     assert same(before, s, (0, TOP, W // 3, H)), 'the page moved, or got darker'
     press('M')
-    assert 'Mark completed' not in screen()
+    assert 'Completed' not in screen()
     press('M')
     press('D')  # a key of the wksht's own
-    says('More ✓')
+    settle(0.7)
     assert 'Vid' not in screen(), 'the list should be closed'
-    tap('More')
+    tap('Menu')
     x = dump()
-    assert re.search(r'text="✓ Completed"[^>]* selected="true"', x), 'it is completed'
+    assert re.search(r'text="Completed"[^>]* selected="true"', x), 'it is completed'
     tap_at(300, H // 2)
     settle(0.7)
     assert 'Vid' not in screen() and top() == 'WkshtActivity'

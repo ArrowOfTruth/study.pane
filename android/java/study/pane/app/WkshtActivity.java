@@ -57,9 +57,10 @@ public final class WkshtActivity extends AppCompatActivity {
     View keys; // has the focus, always: without one, Android takes the first arrow key after a touch to look for something to give it to
     private View[] tools;
     private View eye;
-    private TextView more, bring;
+    private View more;
+    private TextView bring;
     private Bar.Item follow, filmed, marks;
-    private final List<Bar.Item> words = new java.util.ArrayList<>(); // the bar's words that can be on
+    private final List<Bar.Item> words = new java.util.ArrayList<>(); // what in the bar can be on
     private org.json.JSONArray parts; // a book's sections: Mark completed is for the one this page goes with, as the wksht has no mark of its own
     private org.json.JSONObject part;
     private int turned; // the page the vid last turned to
@@ -133,27 +134,26 @@ public final class WkshtActivity extends AppCompatActivity {
         pages.addView(rub, new FrameLayout.LayoutParams(-1, -1));
         pages.addView(lasso, new FrameLayout.LayoutParams(-1, -1));
         pens = new Pens(this, sheet.annotationToolbar, () -> { if (bar == null) return; if (lasso.on() && pens.any()) lasso.on(false); look(); });
-        Bar b = new Bar(this, pens.swap, pens.scroll, Look.back(this, "Done", v -> onBackPressed()), Look.place(this, v -> contents())); // going back saves and closes
+        Bar b = new Bar(this, pens.scroll, Look.back(this, "Done", v -> onBackPressed()), Look.place(this, v -> contents())); // going back saves and closes
         View undo = b.tool("Undo", getDrawable(androidx.pdf.R.drawable.undo_drawable), v -> sheet.step(false)), redo = b.tool("Redo", getDrawable(androidx.pdf.R.drawable.redo_drawable), v -> sheet.step(true));
         b.says(b.fit("Fit page height", Bar.fit(true), 4, v -> sheet.fit(true)), () -> "Fit page height");
         b.says(b.fit("Fit page width", Bar.fit(false), 4, v -> sheet.fit(false)), () -> "Fit page width");
-        tools = new View[] { undo, redo, pens.rubber, b.tool("Lasso", Bar.loop(), v -> lasso()) }; // the pens are your favorites
+        tools = new View[] { undo, redo, b.tool("Lasso", Bar.loop(), v -> lasso()) }; // the pens are your favorites
         File its = paper.path() == null ? null : Store.file(this, Store.answersOf(paper.path()));
         if (its != null) {
             over = new Over(this, its);
             pages.addView(over, new FrameLayout.LayoutParams(-1, -1));
-            words.add(b.word(() -> "Answers", 3, R.color.accent, over::on, this::answers));
+            words.add(b.eye("Answers", Bar.answers(), 3, R.color.accent, over::on, this::answers));
         }
-        if (note) words.add(filmed = b.word(() -> "Typed", 2, R.color.accent, () -> film != null, this::film));
+        if (note) filmed = b.menu(() -> "Typed", R.color.accent, () -> film != null, this::film);
         follow = b.menu(() -> "Follow the " + what(), R.color.accent, () -> Follow.wanted(this), this::follow);
-        if (key != null && (ofVid || hasBook())) words.add(filmed = b.word(() -> ofVid ? "Vid" : "Book", 2, R.color.vid, () -> film != null, this::film));
+        if (key != null && (ofVid || hasBook())) filmed = b.menu(() -> ofVid ? "Vid" : "Book", R.color.vid, () -> film != null, this::film);
         org.json.JSONObject its2 = ofVid || key == null ? null : Store.vid(this, key);
         parts = its2 == null ? null : its2.optJSONArray("sections");
-        if (key != null) words.add(marks = b.word(() -> done ? "\u2713 Completed" : "Mark completed", 1, R.color.done, () -> done, this::mark));
+        if (key != null) marks = b.menu(() -> "Completed", R.color.done, () -> done, this::mark);
         bring = b.bring(v -> bring(!bar.pens()));
-        more = b.more(v -> more());
-        more.setContentDescription("More");
         eye = b.eye("Hide what I wrote", getDrawable(androidx.pdf.R.drawable.hide_annotation_drawable), 0, v -> pens.hide());
+        more = b.more(v -> more());
         b.resized = this::rooms;
         b.hidden = () -> { if (lasso.on() || pens.on(Pens.ERASER)) pens.back(); }; // out of sight, neither may go on having the pen: it would erase with nothing to show it
         all.addOnLayoutChangeListener((v, l, t, r, e, l2, t2, r2, e2) -> { if (r - l != r2 - l2 || e - t != e2 - t2) main.post(this::rooms); });
@@ -275,7 +275,7 @@ public final class WkshtActivity extends AppCompatActivity {
     }
 
     private void look() {
-        boolean[] on = { false, false, pens.on(Pens.ERASER), lasso.on() };
+        boolean[] on = { false, false, lasso.on() };
         for (int i = 0; i < tools.length; i++) {
             Look.press(tools[i], on[i], R.color.accent);
             tools[i].setEnabled(i > 1 || pens.undo(i == 1));
@@ -283,14 +283,14 @@ public final class WkshtActivity extends AppCompatActivity {
         }
         inside();
         follow.there = playing() || film != null && film.turns();
-        for (Bar.Item i : words) { ((TextView) i.v).setText(i.says.get()); Look.press(i.v, i.on.getAsBoolean(), i.color); }
+        for (Bar.Item i : words) { Look.press(i.v, i.on.getAsBoolean(), i.color); }
         Look.press(eye, !pens.visible(), R.color.accent);
         eye.setContentDescription(pens.visible() ? "Hide what I wrote" : "Show what I wrote");
         pens.look();
         bar.arrange();
         boolean out = done && marks != null && marks.out(); // completed, seen without opening it
-        more.setText(out ? "More \u2713" : "More");
-        more.setTextColor(Look.color(this, out ? R.color.done : R.color.text));
+        ((Bar.Tool) more).ink = out ? R.color.done : R.color.text;
+        more.invalidate();
         more.setStateDescription(out ? "Completed" : null);
         Look.press(bring, bar.pens(), R.color.accent);
     }
@@ -298,7 +298,7 @@ public final class WkshtActivity extends AppCompatActivity {
     /** Another page shows: say so, and go by the section it's in. */
     void paged() {
         if (bar == null || !sheet.ready) return;
-        String s = "Page " + (sheet.page() + 1) + (note ? "" : " of " + paper.pages()); // of notes there are always more
+        String s = "P." + (sheet.page() + 1) + (note ? "" : "/" + paper.pages()); // of notes there are always more
         if (s.contentEquals(bar.place.getText())) return;
         bar.place.setText(s);
         if (parts != null) { org.json.JSONObject was = part; inside(); if (part != was) { look(); return; } }
@@ -454,8 +454,8 @@ public final class WkshtActivity extends AppCompatActivity {
             { "Fit the page's height (tall)", KeyEvent.KEYCODE_T, 0 }, { "Fit the page's width", KeyEvent.KEYCODE_W, 0 },
             { "Answers", KeyEvent.KEYCODE_A, 0 }, { "Pages", KeyEvent.KEYCODE_G, 0 }, { "Next page", KeyEvent.KEYCODE_DPAD_RIGHT, 0 }, { "Page before", KeyEvent.KEYCODE_DPAD_LEFT, 0 }, { "Follow the vid or book", KeyEvent.KEYCODE_V, 0 },
             { "Open its vid or book here, or close it", KeyEvent.KEYCODE_P, 0 }, { "The book's next page", KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.META_SHIFT_ON }, { "The book's page before", KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.META_SHIFT_ON }, { "Mark the book's section completed", KeyEvent.KEYCODE_D, KeyEvent.META_SHIFT_ON }, { "Play or pause the vid", KeyEvent.KEYCODE_SPACE, 0 }, { "10 seconds back", KeyEvent.KEYCODE_J, 0 }, { "10 seconds ahead", KeyEvent.KEYCODE_L, KeyEvent.META_SHIFT_ON },
-            { "Slower", KeyEvent.KEYCODE_COMMA, KeyEvent.META_SHIFT_ON }, { "Faster", KeyEvent.KEYCODE_PERIOD, KeyEvent.META_SHIFT_ON },
-            { "Mark completed", KeyEvent.KEYCODE_D, 0 }, { "Hide what I wrote", KeyEvent.KEYCODE_H, 0 }, { "Bring out the pens, or put them away (in a small window)", KeyEvent.KEYCODE_I, 0 }, { "More", KeyEvent.KEYCODE_M, 0 }, { "Done: save and close", KeyEvent.KEYCODE_ESCAPE, 0 } };
+            { "Slower", KeyEvent.KEYCODE_COMMA, KeyEvent.META_SHIFT_ON }, { "Faster", KeyEvent.KEYCODE_PERIOD, KeyEvent.META_SHIFT_ON }, { "Captions, on or off", KeyEvent.KEYCODE_X, 0 }, { "Smaller captions", KeyEvent.KEYCODE_MINUS, 0 }, { "Larger captions", KeyEvent.KEYCODE_EQUALS, 0 },
+            { "Completed", KeyEvent.KEYCODE_D, 0 }, { "Hide what I wrote", KeyEvent.KEYCODE_H, 0 }, { "Bring out the pens, or put them away (in a small window)", KeyEvent.KEYCODE_I, 0 }, { "Menu", KeyEvent.KEYCODE_M, 0 }, { "Done: save and close", KeyEvent.KEYCODE_ESCAPE, 0 } };
         for (Object[] k : all) g.addItem(new android.view.KeyboardShortcutInfo((String) k[0], (int) k[1], (int) k[2]));
         data.add(g);
     }
@@ -543,6 +543,7 @@ public final class WkshtActivity extends AppCompatActivity {
         }
         if (!aside) lastPen = SystemClock.uptimeMillis(); // turning the book or moving the vid isn't writing: the wksht may follow at once
         if (!down) soon();
+        if (sheet != null && sheet.grip != null) sheet.grip.touch(e);
         return super.dispatchTouchEvent(e);
     }
     private static boolean inside(View v, MotionEvent e) {

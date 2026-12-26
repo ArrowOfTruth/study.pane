@@ -311,6 +311,18 @@ def reading_times(scope, u):
     return out
 
 
+def spoken(title, seconds):
+    """Each word of a vid with its time, as cstm-transcripts-make writes them. It says the same few sentences over and over, with a pause of four seconds after each round."""
+    says = "Welcome back, everyone. Today we look at how a kite stays in the air, what the bridle does, and why the long tail matters more than its size. The flyer holds the reel ? and the wind does the rest."
+    out, t = [f'# Word times: {title}', '', 'Made up for the tests.', ''], 1.0
+    while t < seconds - 20:
+        for w in says.replace(' ?', '?').split():
+            out.append(f"{int(t // 3600)}:{int(t // 60 % 60):02}:{t % 60:05.2f} {w.rstrip('?')}{' ?' if w.endswith('?') else ''}")
+            t += 0.4
+        t += 4
+    return '\n'.join(out) + '\n'
+
+
 def vid_times(v, seconds):
     """The same for a vid's: { pages, slides }. A slide has one to four pages of answers."""
     n = v['slides'] or 6
@@ -382,6 +394,8 @@ def course(root, code, c, clips, jobs):
                 seconds = v['minutes'] * 60 + 24 + k
                 if v['saved']:
                     jobs.append((film, r / f'_untracked/source/vids/{at}/extracurricular.{who}/{stem}.mkv', clips, v['saved'], seconds))
+                if v['saved'] and v['wksht']:
+                    put(r / f'agent/{at}/vids/extracurricular.{who}/{stem}.transcript.words.md', spoken(v['title'], seconds))
                 if v['wksht']:
                     pages, slides = vid_times(v, seconds - 8)
                     jobs.append((wksht, r, at, f'extracurricular.{who}', stem, pages, slides, v['title'], s, u))

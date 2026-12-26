@@ -30,7 +30,7 @@
       root.querySelector('.courses3').replaceChildren(...cols.map(({ g, chs }) => el('section', el('h3', g.h), ...chs.map(card))), ...(cols.length ? [] : [el('p.soft', `Nothing on this map has "${find}".`)]));
       if (at) root.querySelector(`[data-k="${CSS.escape(at)}"]`)?.focus({ preventScroll: true });
     };
-    root.append(el('div.calhead', el('div.what', el('p.soft.small.side3'), el('h2', 'Course map')), el('input.find', { type: 'search', placeholder: 'Find a topic', 'aria-label': 'Find a topic', 'data-k': 'find', oninput: e => { find = e.target.value; body(); }, onkeydown: e => { if (e.key === 'Escape' && find) { e.stopPropagation(); e.target.value = find = ''; body(); } } })), el('div.over3'), el('div.courses3', { 'data-scroll': 'course' }));
+    root.append(parts.head('course.map', el('span.side3'), 'Course map', el('input.find', { type: 'search', placeholder: 'Find a topic', 'aria-label': 'Find a topic', 'data-k': 'find', oninput: e => { find = e.target.value; body(); }, onkeydown: e => { if (e.key === 'Escape' && find) { e.stopPropagation(); e.target.value = find = ''; body(); } } })), el('div.over3'), el('div.courses3', { 'data-scroll': 'course' }));
     let was = '';
     again = () => {
       const now1 = it.key;

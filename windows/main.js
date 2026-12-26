@@ -12,6 +12,7 @@ const { ACTIONS, GLOBAL, accelerator, actionOf, clean, keyName } = require('../s
 const { Progress } = require('./progress.js');
 const { Follow } = require('./follow.js');
 const snapshot = require('./snapshot.js');
+const captions = require('./captions.js');
 const maps = require('../shared/page/maps.js');
 const rules = require('../shared/page/rules.js');
 const notes = require('../shared/page/notes.js');
@@ -217,6 +218,7 @@ function start() {
     const tellFull = () => { if (!win.isDestroyed()) win.webContents.send('full', win.isFullScreen()); };
     for (const e of ['enter-full-screen', 'leave-full-screen']) win.on(e, tellFull);
     win.webContents.on('did-finish-load', tellFull);
+    if (['main', 'settings', 'vid'].includes(kind)) win.webContents.on('did-finish-load', () => win.webContents.setVisualZoomLevelLimits(1, 1)); // two fingers on the touchpad: a PDF's pages zoom, in the viewer's own way
     win.on('maximize', () => { win.wasMax = true; });
     win.on('unmaximize', () => setTimeout(() => { // going to full screen or the taskbar can say this too
       if (!win.isDestroyed() && !win.isFullScreen() && !win.isMinimized()) win.wasMax = win.isMaximized();
@@ -254,7 +256,7 @@ function start() {
       const own = win.vid && windows.get(win.vid);
       if (k.key === 'Escape') { if (win.sheet) once(() => act(win, 'over')); else if (win.isFullScreen()) once(full); }
       else if (a === 'full') once(full);
-      else if (['classes', 'menu', 'cal', 'cards', 'calview', 'map', 'notes', 'allnotes', 'big', 'sync'].includes(a) && win.kind === 'main') once(() => act(win, a));
+      else if (['classes', 'menu', 'cal', 'cards', 'calview', 'map', 'mapkey', 'guidekey', 'coursekey', 'folds', 'notes', 'allnotes', 'big', 'sync', 'syllabus'].includes(a) && win.kind === 'main') once(() => act(win, a));
       else if (a === 'settings') once(openSettings);
       else if (a === 'marks') { if (win.kind === 'pages') once(() => act(win, a)); }
       else if (a === 'slides' && win.kind === 'answers') once(() => flip(win));
@@ -730,7 +732,7 @@ function start() {
   handle('asOf', () => scanned);
   handle('guide', (e, course, at) => { // its study guide's page
     const u = unitAt(course, at), l = u && u.links.find(x => x.kind === 'study.guide');
-    return l ? pathToFileURL(l.file).href : null;
+    return l ? { html: fs.readFileSync(l.file, 'utf8') } : null;
   });
 
   const DECK = path.join(TABLET, 'cards'); // made by cards.py
@@ -799,7 +801,7 @@ function start() {
     return { wksht: w && (answers(ROOT, w.file).pages.length ? 'timed' : 'untimed'),
              src: pathToFileURL(f.item.file).href, title: f.item.title, unit: `${f.unit.label} ${f.unit.title}`,
              unitPath: f.unit.path, course: f.course, at: s.at || 0, done: s.done || null, watched: s.watched || [],
-             by: f.item.by, links: f.unit.links.map(l => l.label),
+             by: f.item.by, links: f.unit.links.map(l => l.label), captions: f.item.words ? captions.read(f.item.words) : [],
              bookKey: (f.unit.items.find(i => i.type === 'reading' && i.file) || {}).id || null };
   });
 
@@ -902,23 +904,29 @@ function start() {
 
   // ------------------------------------------------------------ newer versions (update.js)
 
-  /** Ask whether to install the newer version that's here, as the Android app does. The pane closes for it, and opens again by itself. */
-  async function install() {
-    const n = update.newer;
+  /** Ask whether to install a newer version, as the Android app does. The pane closes for it, and opens again by itself. When it hasn't all come yet, the title says how far it is. */
+  async function install(n = update.newer) {
     if (!n) return;
     offered = n.version;
     const { response } = await dialog.showMessageBox(main, { type: 'question', title: 'Study Pane', message: 'Update Study Pane?', buttons: ['Install', 'Later'], defaultId: 0, cancelId: 1, noLink: true,
       detail: `A newer version is here: ${n.version}\nYou have: ${update.mine.version}\n\nThe pane closes for it, and opens again by itself. Your progress stays.` });
     if (response !== 0) return;
-    if (!update.whole()) return dialog.showMessageBox(main, { type: 'warning', title: 'Study Pane', message: "The newer version can't be used.", detail: 'Its file changed since it came. Check for update gets it again.', buttons: ['OK'] });
+    const warn = (message, detail) => dialog.showMessageBox(main, { type: 'warning', title: 'Study Pane', message, detail, buttons: ['OK'] });
+    if (update.newer?.version !== n.version) {
+      const say = () => { if (main.isDestroyed()) return; main.setTitle(`Study Pane: getting the update, ${Math.floor(100 * update.got)}%`); main.setProgressBar(update.got); }, going = setInterval(say, 500);
+      say();
+      try { await update.look(); } catch (x) { return warn("The update didn't come.", x.message); } finally { clearInterval(going); if (!main.isDestroyed()) { main.setTitle('Study Pane'); main.setProgressBar(-1); } }
+    }
+    if (!update.whole()) return warn("The newer version can't be used.", 'Its file changed since it came. Check for update gets it again.');
     installing = true;
     main.close();
   }
 
-  /** By itself: look, and ask once for each newer version, only while nothing else is open. When looking doesn't work, nothing is said. */
+  /** By itself, first thing as the pane opens and once an hour: look, and ask once for each newer version as soon as it's known, only while nothing else is open. When looking doesn't work, nothing is said. */
   async function lookForUpdate() {
-    try { await update.look(); } catch { /* the next look tries again */ }
-    if (update.newer && offered !== update.newer.version && [...windows.values()].every(w => w === main)) install();
+    const ask = n => { if (n && offered !== n.version && [...windows.values()].every(w => w === main)) install(n); };
+    try { await update.look(ask); } catch { /* the next look tries again */ }
+    ask(update.newer);
   }
 
   /** For Settings: which version this is, and whether a newer one is here. go: look for one now, or install the one that's here. */
@@ -950,7 +958,7 @@ function start() {
     for (const [k, seconds] of Object.entries(SAVE_EVERY)) setInterval(save, seconds * 1000, k); // in case the page couldn't say that you stopped
     save(); // what was kept last, if the computer stopped then
     writePages();
-    if (update.mine) { setTimeout(lookForUpdate, 15_000); setInterval(lookForUpdate, 3_600_000); }
+    if (update.mine) { main.webContents.once('did-finish-load', lookForUpdate); setInterval(lookForUpdate, 3_600_000); }
     let soon = null;
     fs.watch(DIR, { recursive: true }, (_, f) => { // OneDrive brought newer progress, from the other computer or the tablet
       if (!f || !f.endsWith('.json')) return;

@@ -102,7 +102,7 @@ def book():
     until(lambda: top() == 'MainActivity', 'the main screen')
     tap('Start at p. 3')  # from the book
     until(lambda: top() == 'ReadActivity', 'the book')
-    says('Page 3 of 6')
+    says('P.3/6')
     tap('Wksht')
     until(lambda: top() == 'WkshtActivity', 'its wksht')
     book_at(3)
@@ -115,23 +115,23 @@ def book():
 
 
 def sections():
-    """A book's section has its own part of the wksht: it opens there, and Mark completed there is the section's. The book opens again at the page you stopped at."""
+    """A book's section has its own part of the wksht: it opens there, and Completed in its menu is the section's. The book opens again at the page you stopped at."""
     with_book()
     chapter()
     says('The second section')
     x = dump()
-    b = [tuple(map(int, m)) for m in re.findall(r'text="Wksht"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', x)]
+    b = [tuple(map(int, m)) for m in re.findall(r'(?:text|content-desc)="Wksht"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', x)]
     assert len(b) >= 2, x[:3000]
     y = int(re.search(r'text="[^"]*The second section"[^>]*bounds="\[\d+,(\d+)\]', x)[1])
     b = min(b, key=lambda t: abs(t[1] - y))  # the second section's
     tap_at((b[0] + b[2]) // 2, (b[1] + b[3]) // 2)
     until(lambda: top() == 'WkshtActivity', 'its part of the wksht')
-    says('Page 4 of 6')
+    says('P.4/6')
     shot('sections')
-    tap('Mark completed')
-    says('✓ Completed')
+    more('Completed')
+    assert completed()
     press('left', 'left')
-    says('Mark completed')  # the first section's part
+    assert not completed()  # the first section's part
     press('back')
     until(lambda: top() == 'MainActivity', 'the main screen')
     f = f'{ROOT}/study.pane/cloud.sync/progress/devices/*/test.999.json'
@@ -144,15 +144,15 @@ def sections():
     chapter()
     tap('Start at p. 3')
     until(lambda: top() == 'ReadActivity', 'the book')
-    says('Page 3 of 6')
+    says('P.3/6')
     settle(1)
     press('right')
-    says('Page 4 of 6')
+    says('P.4/6')
     press('esc')
     until(lambda: its('r1').get('at') == 4, 'the page it was left at')
     says('Resume')
     tap_like('Resume')
-    says('Page 4 of 6')
+    says('P.4/6')
     press('esc')
 
 
@@ -165,7 +165,7 @@ def follows_book():
         until(lambda: top() == 'WkshtActivity', "the book's wksht")
         time.sleep(4)
         assert not bounds('Book window'), 'the book is on the computer already'
-        tap('More')
+        tap('Menu')
         says('Follow the book')
         press('esc')
         pen(('p=0.5', (300, 600), (700, 600)))

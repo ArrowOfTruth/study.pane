@@ -34,10 +34,11 @@ ROOT, KEPT = f'/data/data/{APP}/files/onedrive', f'/data/data/{APP}/files/kept' 
 WKSHT, VID2 = (f'test.999/product/wkshts/lec/ch.01/test.999.ch.01.extracurricular.test.part.{n}.wksht.pdf' for n in ('01', '02'))
 FILM, BOOK = 'test.999/_untracked/source/vids/lec/ch.01/extracurricular.test/test.999.ch.01.extracurricular.test.part.01.mkv', 'test.999/source/reading/test/chapters/ch.01.test.pdf'
 BKEY, BWKSHT = 'test.999|wksht:ch.01:test', 'test.999/product/wkshts/lec/ch.01/test.999.ch.01.test.wksht.pdf'  # the book's
+SAID = 'study.pane/cloud.sync/tablet/captions/test.999.json'  # what the vid says, as the pane on the computer puts it there
 KEY, KEY2 = 'test.999|vid:aaaaaaaaaaa', 'test.999|vid:bbbbbbbbbbb'
 PENS = 'PEN 1 #000000|PEN 3 #DD0000|PENCIL 1.5 #2B2B2B|PENCIL 1.5 #1F5FD1|HIGHLIGHTER 24 #FFFF00'  # keys 1 to 5
 KEYS = {**{str(n): 7 + n for n in range(10)}, **{c: 29 + i for i, c in enumerate('ABCDEFGHIJKLMNOPQRSTUVWXYZ')}, 'back': 4, 'left': 21, 'right': 22, 'esc': 111}
-PT, TOP = 1920 / 1224, 96  # screen pixels to a point of the page, and where the first page starts under the bar
+PT, TOP = 1920 / 1224, 72  # screen pixels to a point of the page, and where the first page starts under the bar
 args = out = None
 PHONE = 1080, 2400, 420  # 411 x 914 dp, an ordinary one
 
@@ -47,7 +48,7 @@ def size(w=1920, h=1200, density=240, wide=False):
     global W, H, PT, TOP
     sh(f'wm size {w}x{h}; wm density {density}')
     W, H = (h, w) if wide else (w, h)
-    PT, TOP = W / 1224, round((56 if min(w, h) == PHONE[0] else 64) * density / 160)  # the gap around the bar is smaller on a phone
+    PT, TOP = W / 1224, round(48 * density / 160)  # the bar has nothing over it or under it
 
     def turned():  # asked again each time: while the size is still changing, Android can miss it
         sh(f'wm user-rotation lock {int(wide)}')
@@ -135,10 +136,13 @@ def push(data, to):
 
 PARTS = ('kit', 'pens', 'wksht', 'reader', 'drive', 'lists', 'phones', 'semester')  # tablet/, by screen. They all share this file's names, as if they were in it
 for part in PARTS:
-    exec(compile((PANE / f'tests/tablet/{part}.py').read_text(encoding='utf-8'), f'tablet/{part}.py', 'exec'))
+    _text = (PANE / f'tests/tablet/{part}.py').read_text(encoding='utf-8')
+    if _twice := [n for n in re.findall(r'^def (\w+)', _text, re.M) if n in globals()]:
+        sys.exit(f'tests/tablet/{part}.py gives a name that is taken to something else: {_twice}')
+    exec(compile(_text, f'tablet/{part}.py', 'exec'))
 
-TESTS = [writes, pressure, pencil, shading, presses, meanwhile, button, eraser, rub, flick, edge, lasso, around, starts, pages, answers, done, colors, mixes, goes, tries, plays, drops, bars, hides, fits, long, outside, remembers, follows, vid, reads, book, sections, follows_book, guides, opens, beside, notes, studies, marked, onedrive, folder, troubles, syncs, replaces, untouched, updates, returns, theme, front, downloads,
-         phone_pen, phone_wksht, phone_vid, phone_reads, phone_book, semester, *map(phone, [semester, answers, colors, beside, notes, studies, marked, onedrive, theme, front])]  # only what looks or works another way there: tools/coverage.py says what a test reaches that no other does
+TESTS = [writes, pressure, pencil, shading, presses, meanwhile, button, eraser, rub, flick, edge, lasso, around, starts, room, pages, answers, done, colors, mixes, goes, tries, plays, captions, drops, bars, hides, fits, long, outside, remembers, follows, vid, reads, book, sections, follows_book, guides, opens, beside, notes, studies, marked, onedrive, folder, troubles, syncs, replaces, untouched, updates, returns, theme, front, downloads,
+         phone_pen, phone_wksht, phone_vid, phone_reads, phone_book, wakes, pinches, semester, *map(phone, [captions, semester, answers, colors, beside, notes, studies, marked, onedrive, theme, front])]  # only what looks or works another way there: tools/coverage.py says what a test reaches that no other does
 
 
 def rules():

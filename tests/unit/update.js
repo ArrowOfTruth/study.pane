@@ -1,6 +1,6 @@
 // Updates of the installed pane: only a later one, only a whole one, and nothing at all for a folder someone works on.
 'use strict';
-const test = require('node:test'), assert = require('node:assert'), fs = require('fs'), os = require('os'), path = require('path'), http = require('http'), crypto = require('crypto');
+const test = require('node:test'), assert = require('node:assert'), fs = require('fs'), os = require('os'), path = require('path'), http = require('http'), crypto = require('crypto'), { spawn } = require('child_process');
 
 const at = fs.mkdtempSync(path.join(os.tmpdir(), 'pane.update.')), mine = path.join(at, 'mine.json'), kept = path.join(at, 'update');
 const files = {};
@@ -38,6 +38,28 @@ test('a later one comes down, is still there after a restart, and goes once it i
   fs.writeFileSync(path.join(at, 'then.json'), JSON.stringify({ version: '2026.1226.1', pane: 'b' }));
   assert.equal(new Update(kept, path.join(at, 'then.json')).newer, null);
   assert.ok(!fs.existsSync(kept));
+});
+
+test('its installer still runs as the pane opens again: the pane starts, and the folder goes at a later look', { skip: process.platform !== 'win32' && 'only Windows keeps a program that runs from being deleted' }, async () => {
+  const own = path.join(at, 'own.json');
+  fs.writeFileSync(own, JSON.stringify({ version: '2026.1226.1', pane: 'b' }));
+  fs.mkdirSync(kept, { recursive: true });
+  fs.writeFileSync(path.join(kept, 'version.json'), JSON.stringify({ version: '2026.1226.1', pane: 'b' }));
+  fs.copyFileSync(process.execPath, path.join(kept, setup)); // a program that goes on until it's stopped
+  const runs = spawn(path.join(kept, setup), ['-e', 'console.log(1); setInterval(() => {}, 1000)'], { stdio: ['ignore', 'pipe', 'ignore'] });
+  const over = new Promise(done => runs.once('close', done));
+  try {
+    await new Promise((done, no) => { runs.stdout.once('data', done); runs.once('error', no); over.then(() => no(new Error('it never ran'))); });
+    const u = new Update(kept, own);
+    assert.ok(!u.newer && fs.existsSync(path.join(kept, setup)));
+    there('2026.1226.1', 'b');
+    await u.look();
+    assert.ok(!u.newer);
+    runs.kill();
+    await over;
+    await u.look();
+    assert.ok(!fs.existsSync(kept));
+  } finally { runs.kill(); }
 });
 
 test('one that is damaged, too long, missing, or gone meanwhile is never installed', async () => {

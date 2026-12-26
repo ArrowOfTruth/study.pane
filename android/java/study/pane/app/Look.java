@@ -190,7 +190,7 @@ final class Look {
     static LinearLayout strip(Context c, View back, View bar) {
         LinearLayout l = new LinearLayout(c);
         int g = gap(c);
-        l.setPadding(g, g, g, g);
+        l.setPadding(g, 0, g, 0);
         l.setClickable(true);
         l.addView(back, new LinearLayout.LayoutParams(px(c, HIGH), px(c, HIGH)));
         LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, px(c, HIGH), 1);
@@ -211,7 +211,7 @@ final class Look {
     static TextView place(Context c, View.OnClickListener f) {
         TextView t = word(c, "", f);
         t.setBackground(pane(c));
-        t.setPadding(px(c, 16), 0, px(c, 16), 0);
+        t.setPadding(px(c, 12), 0, px(c, 12), 0);
         t.setSingleLine();
         return t;
     }

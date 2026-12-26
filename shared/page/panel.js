@@ -32,6 +32,7 @@ async function frame() {
     } else fit.replaceChildren(head, e);
     try { p.drawn?.(); } catch (x) { fit.replaceChildren(fit.firstChild, sorry(`This can't be shown: ${x.message}.`, p.id, it.u)); shows = ''; }
   }
+  fit.dataset.its = p.id;
   tools.draw();
   bars();
   if (focus && document.activeElement?.dataset.k !== focus) fit.querySelector(`[data-k="${CSS.escape(focus)}"]`)?.focus({ preventScroll: true });
@@ -44,14 +45,19 @@ function sorry(says, kind, u) {
 /** Show a part. */
 function look(id) { const { key } = parts.of(id); if (parts.by(key).length > 1) lately[key] = id; looks = it.tab = id; frame(); }
 
+const ONE = { mapkey: 'concept.map', guidekey: 'study.guide', coursekey: 'course.map' }; // each map's own key, besides the one they share
 /** What the keys do here (main.js sends them). */
 function act(what, stay) { // stay: only show it, never the other way around
   if (what === 'classes' || what === 'menu') { if (menus.kind || !menus.on) menus.open(what); return; }
+  if (what === 'full' && pane.can.window) { menus.close(); pane.fullscreen(); return; }
   if (!it || menus.on && !menus.kind) return; // a question is open
   menus.close(); // a key works while a menu is open too
   const its = parts.by(what), on = !fit.hidden && its.some(p => p.id === it.tab);
-  if (what === 'big') enlarge();
+  if (what === 'big' || what === 'full') enlarge();
+  else if (what === 'folds') { if (!big) foldAll(); }
+  else if (ONE[what]) { const p = parts.of(ONE[what]); if (there(p)) { if (!fit.hidden && it.tab === p.id) enlarge(); else tools.open(p.id); } }
   else if (what === 'sync') tools.sync();
+  else if (what === 'syllabus') tools.plan();
   else if (its.length === 1) { if (!on) (its[0].start || (() => tools.open(its[0].id)))(); else if (!stay) enlarge(); }
   else if (its.length) {
     const all = its.filter(there).map(p => p.id);

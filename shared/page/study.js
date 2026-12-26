@@ -27,7 +27,7 @@ const study = (() => {
     return list ? its : [];
   }
   const count = some => { const r = cards.ready(some, now()); return r.due.length + r.fresh.length + r.soon.length; };
-  const ready = () => count(gather());
+  const ready = (c, u) => count(u ? inUnit(c, u) : gather());
 
   // ------------------------------------------------------------ what to study
 
@@ -64,16 +64,17 @@ const study = (() => {
   const share = x => `${Math.round(100 * x)}%`;
   const topicName = t => t.replace(/^\d\d /, '');
   /** The ways to go on beyond what's ready. */
-  const more = scope => ['new', 'weak', 'unread'].map(h => [h, cards.extra(scoped(scope), h, now()).length]).filter(([h, n], i, all) => n && !(h === 'unread' && all[0][1] === n))
-    .map(([h, n]) => el('button.btn', { 'data-k': `h${h}`, title: { new: "New ones from sections you've completed", weak: "Those you've started, the weakest first", unread: "Every new one, also from sections you haven't completed" }[h], onclick: () => start(scope, h) }, HOW[h], el('span.num', `${n}`)));
+  const more = (scope, begin = start, k = 'h') => ['new', 'weak', 'unread'].map(h => [h, cards.extra(scoped(scope), h, now()).length]).filter(([h, n], i, all) => n && !(h === 'unread' && all[0][1] === n))
+    .map(([h, n]) => el('button.btn', { 'data-k': `${k}${h}`, title: { new: "New ones from sections you've completed", weak: "Those you've started, the weakest first", unread: "Every new one, also from sections you haven't completed" }[h], onclick: () => begin(scope, h) }, HOW[h], el('span.num', `${n}`)));
+
+  const byTopic = mine => [...new Set(mine.map(o => o.topic))].map(t => { const own = mine.filter(o => o.topic === t); return { t, all: own.length, n: count(own), on: own.filter(o => o.s).length }; });
 
   function home() {
     const every1 = gather(), c = data.courses.find(x => x.code === (it || {}).c?.code), u = it && it.u, mine = c && u ? inUnit(c, u) : [], n = ready(), today = dates.iso(new Date());
-    const head = el('div.calhead', el('div.what', el('p.soft.small', 'Every course'), el('h2', 'Flashcards')),
+    const head = parts.head('cards', 'Every course', 'Flashcards',
       n ? el('button.btn.dot', { 'data-k': 'all', onclick: () => start({ kind: 'all' }, 'ready') }, icon(PLAY), `Study ${plural(n, 'flashcard')}`) : null);
     if (!list || !every1.length) return [head, el('p.soft', list ? 'No chapter has flashcards yet.' : "The list of flashcards isn't here yet. It comes from the computer.")];
     const here = { kind: 'unit', c, u }, k = mine.length ? count(mine) : 0, on = mine.filter(o => o.s).length, wait = mine.filter(o => !o.s && !o.read).length;
-    const topics = [...new Set(mine.map(o => o.topic))];
     const groups = data.courses.flatMap(x => x.groups.map(g => ({ c: x, g, own: inGroup(x, g) }))).filter(x => x.own.length).map(x => ({ ...x, ...cards.stand(x.own, now()), n: count(x.own), day: x.own.find(o => o.exam)?.exam || null }));
     const aside = every1.filter(o => o.aside), courses = data.courses.filter(x => every1.some(o => o.c === x));
     return [head, el('div.calbody', { 'data-scroll': 'cards' }, el('div.whole',
@@ -82,8 +83,7 @@ const study = (() => {
       mine.length ? el('section', el('div.over3', el('h3', `${u.label}: ${u.title}`), el('span.soft.num.small', `${on} of ${mine.length} started`)),
         el('div.acts.ways', k ? el('button.btn.main', { 'data-k': 'here', onclick: () => start(here, 'ready') }, `Study ${k}`) : null, ...more(here)),
         wait ? el('p.soft.small', `${plural(wait, 'flashcard')} ${wait === 1 ? 'waits' : 'wait'} for ${wait === 1 ? 'its section' : 'their sections'} to be completed.`) : null,
-        el('div.list', ...topics.map(t => { const own = mine.filter(o => o.topic === t), r = count(own), s = own.filter(o => o.s).length;
-          return el('button.row.line', { 'data-k': `t${t}`, title: `Study ${topicName(t)}`, onclick: () => start({ kind: 'topic', c, u, topic: t }) }, el('strong.num', t.slice(0, 2)), el('span.t', topicName(t)), el('span.soft.num', [r && `${r} ready`, `${s} of ${own.length}`].filter(Boolean).join(', '))); }))) : null,
+        el('div.list', ...byTopic(mine).map(x => el('button.row.line', { 'data-k': `t${x.t}`, title: `Study ${topicName(x.t)}`, onclick: () => start({ kind: 'topic', c, u, topic: x.t }) }, el('strong.num', x.t.slice(0, 2)), el('span.t', topicName(x.t)), el('span.soft.num', [x.n && `${x.n} ready`, `${x.on} of ${x.all}`].filter(Boolean).join(', ')))))) : null,
       el('section', el('h3', 'By exam'), el('p.soft.small', "The number is how much of it you'd be expected to recall that day, with no more study."), el('div.exams', ...groups.map(x => el('button.test2', { 'data-k': `g${x.c.code}${x.g.id}`, onclick: () => start({ kind: 'group', c: x.c, g: x.g }) },
         el('strong', `${x.c.name} ${x.g.label}`), el('span.big2.num', x.day && x.day < today ? 'Past' : share(x.recall)),
         el('span.small.num.soft', [x.day && dates.short(x.day), `${x.started} of ${x.all} started`, x.n && `${x.n} ready`].filter(Boolean).join(', ')))))),
@@ -200,12 +200,13 @@ const study = (() => {
 
   function face() {
     const { o, shown, pick } = on(), { card } = o, side = o.card.o;
-    const body = el('div.face', el('p.soft.small', `${o.u.label}, ${topicName(o.topic)}${o.s ? '' : ', new'}`), ...(card.f || []).map(x => picture(x, 'The picture this flashcard asks about')), el('div.ask1', ...rich(card.q)),
+    const size = t => t.length < 70 && !/\n.*\n/.test(t) ? '.short' : t.length < 150 ? '.mid' : ''; // a short one has larger letters, so it fills the flashcard
+    const body = el(`div.face${shown || side ? '' : '.unanswered'}`, el('p.soft.small', `${o.u.label}, ${topicName(o.topic)}${o.s ? '' : ', new'}`), ...(card.f || []).map(x => picture(x, 'The picture this flashcard asks about')), el(`div.ask1${side || card.f ? '' : size(card.q)}`, ...rich(card.q)),
       side ? el('div.choices', { role: 'group', 'aria-label': 'Choices' }, ...side.map((x, n) => el(`button.choice${shown && n === card.r ? '.right' : shown && n === pick ? '.wrong' : ''}`, { 'data-k': `c${n}`, onclick: () => reveal(n), ...(shown && { 'aria-disabled': 'true' }) },
         el('b', 'abcdefgh'[n]), el('span.what', x), shown && n === card.r ? el('span.small', 'Right') : shown && n === pick ? el('span.small', 'Your pick') : null))) : null);
     if (shown) {
       const place = placeOf(o), map = place && o.u.links.some(l => l.kind === 'concept.map' && !l.gone);
-      body.append(el('hr'), el('div.answer', ...rich(card.a)), ...(card.n ? rich(card.n, 'p.soft') : []), ...(card.b || []).map(x => picture(x, 'A picture for the answer')),
+      body.append(el('hr'), el(`div.answer${side || card.b ? '' : size(card.a)}`, ...rich(card.a)), ...(card.n ? rich(card.n, 'p.soft') : []), ...(card.b || []).map(x => picture(x, 'A picture for the answer')),
         el('div.acts.ways', el('button.btn', { 'data-k': 'book', title: `Open the book where this is${hintOf(hot, 'card.book')}`, onclick: book }, icon(BOOK), 'Open the book'), map ? el('button.btn', { 'data-k': 'onmap', onclick: onMap }, icon(MAP), 'On the map') : null), el('p.soft.small', card.s));
     }
     if (pane.can.pen) body.append(el('p.soft.small.hint', shown ? '' : 'You can write your answer here with the pen. It isn’t kept.'));
@@ -278,7 +279,7 @@ const study = (() => {
   /** Put it in the panel, as it was. */
   function draw() {
     if (!root) {
-      root = el('div.cal.study');
+      root = el('div.cal.study', { role: 'group', 'aria-label': 'Flashcards' }); // with a name, Android's reader follows it from the list to the first flashcard
       let from = null; // a finger's swipe to the side. The pen always writes, and up or down moves the page
       root.addEventListener('pointerdown', e => { from = run && e.pointerType === 'touch' && e.clientX > 30 && e.clientX < innerWidth - 30 ? [e.clientX, e.clientY] : null; }); // at the screen's edge it's Android's Back
       root.addEventListener('pointercancel', () => { from = null; });
@@ -309,13 +310,18 @@ const study = (() => {
     if (f) { e.preventDefault(); if (!e.repeat) f(); }
   });
 
-  /** A chapter's line on the main screen: how many of its cards are ready. */
-  function line(c, u) {
+  /** A chapter's own part of the main screen, as its reading and its vids have: what's ready and the ways to study, and each topic with how far you are. */
+  function section(c, u) {
     const mine = inUnit(c, u);
     if (!mine.length) return null;
-    const n = count(mine);
-    return el('button.card.vid.cards1', { 'data-k': 'cards1', title: `Its flashcards${hintOf(hot, 'cards')}`, onclick: () => { if (n) { act('cards', true); start({ kind: 'unit', c, u }, 'ready'); } else { run = null; act('cards', true); draw1(); } } }, icon(ICON), el('strong', 'Flashcards'),
-      el('span.what.soft.num', [n && `${n} ready`, `${mine.filter(o => o.s).length} of ${mine.length} started`].filter(Boolean).join(', ')), icon(NEXT));
+    const n = count(mine), on = mine.filter(o => o.s).length, wait = mine.filter(o => !o.s && !o.read).length, here = { kind: 'unit', c, u };
+    const begin = (scope, how) => { act('cards', true); start(scope, how); }, ways = more(here, begin, 'sh');
+    return { id: 'deck', name: 'Flashcards', says: el('span.soft.num', `${on} of ${mine.length} started`), body: [el('div.list.secs',
+      el('div.card.deck1', el('div.top2', icon(ICON), el('div.what', el('h3', n ? `${n} ready, ${min(n)}` : 'Nothing is ready now'), el('p.num', wait ? `${plural(wait, 'flashcard')} ${wait === 1 ? 'waits' : 'wait'} for ${wait === 1 ? 'its section' : 'their sections'} to be completed` : 'Every section with flashcards is completed'))),
+        bar(on / mine.length, `${on} of ${plural(mine.length, 'flashcard')} started`),
+        el('div.end', ways.length ? el('div.acts', ...ways) : null, n ? el('button.btn.dot', { 'data-k': 'cards1', title: `Study what's ready${hintOf(hot, 'cards')}`, onclick: () => begin(here, 'ready') }, icon(PLAY), `Study ${n}`) : null)),
+      ...byTopic(mine).map(x => el('button.row.sec.topic', { 'data-k': `st${x.t}`, title: `Study ${topicName(x.t)}`, onclick: () => begin({ kind: 'topic', c, u, topic: x.t }) }, el('strong.num', x.t.slice(0, 2)), el('span.t', topicName(x.t)),
+        el('span.how1.num', el('span', x.n ? el('b', `${x.n} ready, `) : null, `${x.on} of ${x.all}`), bar(x.on / x.all, `${x.on} of ${x.all} started`)))))] };
   }
   /** The same for an exam, on its day in the calendar. */
   function exam(c, g) {
@@ -325,6 +331,6 @@ const study = (() => {
     return el('button.btn.nextclass', { 'data-k': `xc${c.code}${g.id}`, title: 'Study its flashcards', onclick: () => { act('cards', true); start({ kind: 'group', c, g }); } }, icon(ICON), `Flashcards: ${s.started} of ${s.all} started, ${share(s.recall)} expected that day`);
   }
   return { id: 'cards', k: 'cards', name: 'Flashcards', key: 'cards', icon: ICON, keeps: true, about: () => '', count: ready, whole: () => !!run, done: () => { if (list) pane.stopped('cards'); }, back: end,
-    load, draw, refresh, menu, line, where, resume, ready, exam, topic, spot, now: () => run };
+    load, draw, refresh, menu, section, where, resume, ready, exam, topic, spot, now: () => run };
 })();
 parts.add(study);

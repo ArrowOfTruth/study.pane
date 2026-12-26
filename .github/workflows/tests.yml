@@ -137,7 +137,7 @@ jobs:
         run: python3 tools/pictures.py keep $RUNNER_TEMP/shots show
       - name: keep them for the release
         uses: actions/upload-artifact@v7
-        with: { name: "readme-pictures.tablet.${{ matrix.its.n }}", path: show, if-no-files-found: ignore, retention-days: 7 }
+        with: { name: "main.pictures.tablet.${{ matrix.its.n }}", path: show, if-no-files-found: ignore, retention-days: 7 }
       - name: keep the pictures and logs of tests that failed
         if: always() # also of a test that passed the second time: why it didn't the first is worth knowing
         uses: actions/upload-artifact@v7
@@ -208,7 +208,7 @@ jobs:
         run: pip install -q pillow && python tools/pictures.py keep "$RUNNER_TEMP/pane" show
       - name: keep them for the release
         uses: actions/upload-artifact@v7
-        with: { name: readme-pictures.windows, path: show, if-no-files-found: ignore, retention-days: 7 }
+        with: { name: main.pictures.windows, path: show, if-no-files-found: ignore, retention-days: 7 }
       - name: keep the pictures and logs of tests that failed
         if: failure()
         uses: actions/upload-artifact@v7
@@ -290,8 +290,8 @@ jobs:
           python3 tools/package.py release packages
       - name: get the readme's pictures from the tests
         uses: actions/download-artifact@v8
-        with: { pattern: 'readme-pictures.*', merge-multiple: true, path: show }
-      - name: put them in the branch readme-pictures, in place of the last version's
+        with: { pattern: 'main.pictures.*', merge-multiple: true, path: show }
+      - name: put them in the branch main.pictures, in place of the last version's
         run: python3 tools/pictures.py send show
       - name: note that every test passed on this very code
         run: echo '${{ github.sha }}' > passed.txt

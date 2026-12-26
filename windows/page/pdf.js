@@ -20,9 +20,9 @@ async function load() {
   rows = u.items.filter(i => i.type === 'reading' && i.doc === doc);
   n = rows.findIndex(i => i.id === id);
   const r = rows[n];
-  document.querySelector('h1').textContent = `${r.section}  ${r.title}`;
+  document.querySelector('h1').textContent = r.title;
   document.querySelector('h1').title = r.title;
-  document.getElementById('pages').textContent = /^\d+$/.test(r.printed) ? `p. ${r.printed}` : `pp. ${r.printed}`;
+  document.getElementById('pages').textContent = `${r.section}, ${/^\d+$/.test(r.printed) ? 'p.' : 'pp.'} ${r.printed}`;
   document.getElementById('done').checked = !!r.done;
   document.getElementById('prev').disabled = n === 0;
   document.getElementById('next').disabled = n === rows.length - 1;
@@ -143,7 +143,7 @@ pane.onChange(hints);
 fullButton(document.getElementById('full'), () => pane.full());
 
 document.querySelector('h1').textContent = q.get('title');
-if (q.get('by')) document.querySelector('h1').after(tag(q.get('by')));
+if (q.get('by')) document.querySelector('.name').after(tag(q.get('by')));
 const opened = settle(open(+q.get('page')));
 if (q.get('marks')) opened.then(() => marks(+q.get('page'), JSON.parse(q.get('marks')))); // "null": there are none
 pane.onGo(async to => { // asked for at another place while it's open

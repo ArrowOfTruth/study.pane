@@ -5,6 +5,8 @@ let at = JSON.parse(localStorage.getItem('at') || '{}'); // on this device: the 
 
 const { clock, counts, resumeAt, pageOf } = rules;
 const hours = m => (m = Math.round(m), m >= 60 ? `${Math.floor(m / 60)} h ${m % 60 ? `${m % 60} min` : ''}`.trim() : `${m} min`);
+const WKSHT = 'M11 20.500H6.500v-17h8l3.500 3.500v3.500M14 3.500v4h4M9.500 11.500h4M13.500 20.500l.5-2.700 5-5 2.200 2.200-5 5z', ANSWERS = 'M6.500 3.500h8l3.500 3.500v13.500H6.500zM14 3.500v4h4M9.500 14l2 2 3.500-4';
+const DOWN = 'M7 10l5 5 5-5', SLIDES = 'M3.500 5h17v11h-17zM12 16v4M8.500 20h7', HAS_ICON = { Wksht: WKSHT, Answers: ANSWERS, Slides: SLIDES };
 const plural = (n, one) => `${n} ${one}${n === 1 ? '' : 's'}`;
 
 const tag = by => by ? el('span.tag', `Extracurricular: ${by}`) : null;
@@ -39,15 +41,39 @@ function show(course, s, unit) {
   if (unit) last[k] = unit;
   at = { ...at, course, side: s, unit: unit || last[k], last };
   tab = 'reading';
+  past = false;
   keep();
   draw();
   document.querySelector('main').scrollTop = 0;
 }
-let tab = 'reading', past = false; // on a phone: which part of the chapter shows, and whether the sections you've read do
+let tab = 'reading', past = false; // on a phone: which part of the chapter shows. And whether the sections you've read do
 
 /** An exam or practical folds, and stays the way you left it on this device. */
 const isOpen = (c, g) => (at.open || {})[`${c.code}|${g.id}`] ?? true;
 function fold(c, g) { (at.open ||= {})[`${c.code}|${g.id}`] = !isOpen(c, g); keep(); draw(); }
+
+/** One of a chapter's parts, as all of them are: its name, what's left of it at the right, and one pane with everything in it (body: one list). It folds from its name, and stays the way you left it on
+ *  this device, for that chapter. On a phone, the ones that are tabs don't fold. `more`: what else its heading has. */
+const TABS = ['reading', 'deck', 'vids'];
+const isShut = (u, id) => !!(at.shut || {})[`${u.path}|${id}`];
+function folds(u, id, name, says, shut = isShut(u, id)) {
+  const k = `${u.path}|${id}`;
+  return el('button.folds', { 'aria-expanded': !shut, 'data-k': `p${id}`, 'data-fold': k, onclick: () => { if (shut) delete at.shut[k]; else (at.shut ||= {})[k] = 1; keep(); draw(); } }, el('span.its1', name, icon(DOWN)), says);
+}
+function piece(u, id, name, says, body, more = null) {
+  const can = !(tools.phone.matches && TABS.includes(id)), shut = can && isShut(u, id);
+  return el(`section.${id}`, el(`h2${shut ? '.shut' : ''}`, can ? folds(u, id, name, says) : el('span.folds', el('span.its1', name), says), more), ...(shut ? [] : body));
+}
+/** Some of a pane's lines under a name of their own, such as one source's vids or an optional book. It folds too. */
+const group = (u, id, name, says, lines) => [el(`div.row.group${isShut(u, id) ? '.shut' : ''}`, folds(u, id, name, says)), ...(isShut(u, id) ? [] : lines)];
+/** Fold all of a chapter's parts, or when they all are, show them again. */
+function foldAll() {
+  const all = [...document.querySelectorAll('#body h2 [data-fold]')], open = all.filter(b => b.getAttribute('aria-expanded') === 'true');
+  if (!all.length) return;
+  for (const b of all) if (open.length) (at.shut ||= {})[b.dataset.fold] = 1; else delete at.shut[b.dataset.fold];
+  keep();
+  draw();
+}
 
 /** The vid to go on with: the one played last here, or else one of this course's. */
 function unfinished() {
@@ -66,13 +92,39 @@ function soon(always) {
 setInterval(() => { if (!document.hidden && !pressed) soon(); }, 20e3);
 
 /** What there is to do right now, and a vid to go on with that isn't in this chapter: above the chapter's reading. soon() fills in the first. */
-function going() {
+function going(...first) {
   const it = unfinished();
-  return el('div.going', el('div.soon'), !it || it.x === now ? null : el('button.btn.film', { id: 'resume', 'data-k': 'go', title: `${it.c.name}, ${it.x.label} ${it.x.title}, stopped at ${clock(it.i.at)}`, onclick: () => open(it.c, it.i) },
+  return el('div.going', ...first, el('div.soon'), !it || it.x === now ? null : el('button.btn.film', { id: 'resume', 'data-k': 'go', title: `${it.c.name}, ${it.x.label} ${it.x.title}, stopped at ${clock(it.i.at)}`, onclick: () => open(it.c, it.i) },
     `Resume ${it.i.title}`, el('span.num', ` ${it.x.label}, ${plays(it.i) ? `at ${clock(it.i.at)}` : 'on YouTube'}`)));
 }
 
+/** A chapter's name, beside its number in the strip: while the mouse is over it or the keyboard on it, or after a long press, which doesn't also open the chapter. */
+const label = (() => {
+  const tip = el('div.tip', { hidden: '', 'aria-hidden': 'true' }), of = e => e.target.closest?.('.unit');
+  let hold = 0, held = false;
+  document.body.append(tip);
+  function label(b) {
+    tip.hidden = !b || tools.phone.matches;
+    if (tip.hidden) return;
+    tip.replaceChildren(el('b', b.dataset.t), el('span.num', b.dataset.n));
+    const r = b.getBoundingClientRect();
+    tip.style.left = `${r.right + 10}px`;
+    tip.style.top = `${Math.max(6, Math.min(innerHeight - tip.offsetHeight - 6, r.top + (r.height - tip.offsetHeight) / 2))}px`;
+  }
+  nav.addEventListener('pointerover', e => { if (e.pointerType === 'mouse') label(of(e)); });
+  nav.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse') label(); });
+  nav.addEventListener('focusin', e => { if (e.target.matches(':focus-visible')) label(of(e)); });
+  for (const e of ['focusout', 'scroll']) nav.addEventListener(e, () => label());
+  addEventListener('pointerdown', () => { held = false; label(); }, true); // what a long press showed stays until the next touch
+  nav.addEventListener('pointerdown', e => { const b = of(e); if (b && e.pointerType !== 'mouse') hold = setTimeout(() => { held = true; label(b); }, 450); });
+  for (const e of ['pointerup', 'pointercancel']) addEventListener(e, () => clearTimeout(hold), true);
+  nav.addEventListener('click', e => { if (held) { held = false; e.stopPropagation(); e.preventDefault(); } }, true);
+  nav.addEventListener('contextmenu', e => { if (held || hold) e.preventDefault(); });
+  return label;
+})();
+
 function draw() {
+  label();
   const focus = document.activeElement && document.activeElement.dataset.k;
   problems.replaceChildren(...[...data.problems, ...parts.all.flatMap(p => p.problems?.() || [])].map(p => el('p', p)));
   const c = data.courses.find(x => x.code === at.course) || data.courses[0];
@@ -86,7 +138,7 @@ function draw() {
   nav.replaceChildren(...[
     el('h1.phone', c.name, el('span', WHOLE[s] || '')),
     el('button.btn.phone.until', { 'data-k': 'untill', onclick: () => act('cal') }, icon(calendar.icon), el('span.what', g && calendar.until(c, g) || 'Calendar'), icon(NEXT)),
-    study.ready() ? el('button.btn.phone.until', { 'data-k': 'cardsl', onclick: () => act('cards') }, icon(study.icon), el('span.what', `Flashcards: ${study.ready()} ready`), icon(NEXT)) : null,
+    el('button.btn.phone.until', { 'data-k': 'cardsl', onclick: () => act('cards') }, icon(study.icon), el('span.what', `Flashcards: ${study.ready() || 'none'} ready`), icon(NEXT)),
     u && nowCard(c, s, g, u),
     it && el('div.card.film.phone', el('div.what', el('div', it.i.title), el('p.small.num', `${it.x.label}, stopped at ${clock(it.i.at)}`)), el('button.btn.dot', { 'data-k': 'goon', onclick: () => open(it.c, it.i) }, icon(PLAY), 'Resume')),
     ...groups.flatMap(x => {
@@ -94,7 +146,7 @@ function draw() {
       return [el('h2', el('button.fold', { 'aria-expanded': on, 'data-k': `g${x.id}`, title: `${x.label}: ${d} of ${t} completed`, onclick: () => fold(c, x) }, el('span', x.label), t ? el('span.num', `${d} of ${t}`) : null)),
         on && x.units.length ? el('div.units', ...x.units.map(y => {
           const [n, m] = counts(y);
-          return el('button.unit', { 'aria-current': y === u, title: `${y.label}: ${y.title}, ${n} of ${m} completed`, 'aria-label': `${y.label}: ${y.title}, ${n} of ${m} completed`, 'data-k': y.path, onclick: () => show(c.code, s, y.path) },
+          return el('button.unit', { 'aria-current': y === u, 'data-t': y.title, 'data-n': n < m ? `${m - n} of ${m} left` : m ? 'All completed' : 'Nothing in it yet', 'aria-label': `${y.label}: ${y.title}, ${n} of ${m} completed`, 'data-k': y.path, onclick: () => show(c.code, s, y.path) },
             el('span.no.num', { style: `--part:${m ? 100 * n / m : 0}%` }, y.label.replace(/^\D+/, '') || y.label), el('span.t', y.title), el('span.n.num', `${n} of ${m}`));
         })) : null];
     })].filter(Boolean));
@@ -148,10 +200,10 @@ function unit(c, g, u, wide) {
 
   // A section's part of the wksht goes with it, the way a vid's wksht goes with the vid
   const books = u.items.filter(i => i.type === 'reading'), main = books.filter(i => !i.optional), here = rules.current(main), film = rules.current(v);
-  const itsWksht = i => { const w = i.part && u.items.find(x => x.type === 'wksht' && x.book === i.book);
-    return w ? el('div.acts', button(i, 'Wksht', { part: 'wksht' }, '', 'w'), w.answers ? button(i, 'Answers', { part: 'answers' }, '', 'a') : null) : null; };
+  const itsWksht = (i, small) => { const w = i.part && u.items.find(x => x.type === 'wksht' && x.book === i.book);
+    return w ? el('div.acts', ...[['Wksht', WKSHT, 'wksht', 'w'], w.answers && ['Answers', ANSWERS, 'answers', 'a']].filter(Boolean).map(([text, d, part, k]) => { const b = button(i, small ? icon(d) : text, { part }, small ? '.icon' : '', k); if (small) for (const a of ['aria-label', 'title']) b.setAttribute(a, text); return b; })) : null; };
   const drag = (e, i) => calendar.drags(e, `${c.code}|${i.id}`); // onto a day of the calendar
-  const line = (i, first) => drag(el(`div.row.sec${i.done ? '.isdone' : ''}${first ? '.past' : ''}`, box(i), title(i, el('span.at.num', el('strong', i.section), el('span', pagesOf(i))), el('span.t', i.title)), itsWksht(i)), i);
+  const line = (i, first) => drag(el(`div.row.sec${i.done ? '.isdone' : ''}${first ? '.past' : ''}`, box(i), title(i, el('span.at.num', el('strong', i.section), el('span', pagesOf(i))), el('span.t', i.title)), itsWksht(i, true)), i);
   const card = i => {
     const size = i.last - i.first + 1, to = i.last - (pageOf(i) || i.first) + 1;
     return drag(el('div.card.now', el('div.top2', box(i), el('div.what', el('h3', i.title), el('p.num', `${i.section}, ${pagesOf(i)}, ${pageOf(i) ? `${plural(to, 'page')} left of ${size}` : plural(size, 'page')}`))),
@@ -159,46 +211,49 @@ function unit(c, g, u, wide) {
       el('div.end', itsWksht(i), i.file ? button(i, [icon(GO), `${pageOf(i) ? 'Resume' : 'Start'} at p. ${rules.printedAt(i, pageOf(i) || i.first)}`], undefined, '.dot') : null)), i);
   };
   const left = all => { const n = all.filter(i => !i.done).length; return el('span.soft.num', all.length ? (n ? `${n} of ${plural(all.length, 'section')} left` : 'All read') : ''); };
-  const read = main.findIndex(i => !i.done), first = read < 0 ? main.length : read; // the ones before the first you haven't read: on a phone, one line until you ask
+  const read = main.findIndex(i => !i.done), first = read < 0 ? main.length : read; // the ones before the first you haven't read: one line, until you ask
   const others = [...new Set(books.filter(i => i.optional).map(i => i.book))].map(b => books.filter(i => i.optional && i.book === b));
   const loose = u.items.filter(i => i.type === 'wksht' && i.file && !books.some(r => r.book === i.book && r.part)); // one that goes with no section
-  const reading = el('section.reading', el('h2', 'Reading', left(main)), u.note && el('p.soft.note2', u.note),
-    main.length || loose.length ? el(`div.list.secs${first > 1 && !past ? '.folded' : ''}`,
-      first > 1 ? el('div.row.sum', el('span.what', `${main[0].section} to ${main[first - 1].section} read`), el('button.btn', { 'data-k': 'past', 'aria-expanded': past, onclick: () => { past = !past; draw(); } }, past ? 'Hide' : 'Show')) : null,
-      ...main.map((i, n) => i === here ? card(i) : line(i, first > 1 && n < first)), ...loose.map(i => el('div.row.sec', el('span'), title(i, el('span.t', i.title)), el('div.acts', button(i, 'Wksht'))))) : null,
-    ...others.flatMap(all => [el('h3', `Optional: ${all[0].bookName}`, left(all)), el('div.list.secs', ...all.map(i => line(i)))]), ...parts.all.map(p => p.line?.(c, u)));
+  const reading = piece(u, 'reading', 'Reading', left(main), [
+    books.length || loose.length || u.note ? el(`div.list.secs${first > 1 && !past ? '.folded' : ''}`, u.note && el('p.soft.note2', u.note),
+      first > 1 ? el('div.row.sum', el('span.tick', icon('M5 12.500l4.500 4.500L19 7.500')), el('span.what', `${main[0].section} to ${main[first - 1].section} read`), el('button.btn', { 'data-k': 'past', 'aria-expanded': past, onclick: () => { past = !past; draw(); } }, past ? 'Hide' : 'Show')) : null,
+      ...main.map((i, n) => i === here ? card(i) : line(i, first > 1 && n < first)), ...loose.map(i => el('div.row.sec', el('span'), title(i, el('span.t', i.title)), el('div.acts', button(i, 'Wksht')))),
+      ...others.flatMap(all => group(u, `optional ${all[0].book}`, `Optional: ${all[0].bookName}`, left(all), all.map(i => line(i))))) : null].filter(Boolean));
+  const its1 = Object.fromEntries(parts.all.map(p => [p.id, p.section?.(c, u)]).filter(([, s]) => s).map(([id, s]) => [id, piece(u, s.id, s.name, s.says, s.body)])); // what the other parts have for this chapter: its flashcards, and your notes
 
-  const min = v.filter(i => !i.done).reduce((n, i) => n + minutesLeft(i), 0);
+  const toWatch = all => { const min = all.filter(i => !i.done).reduce((n, i) => n + minutesLeft(i), 0); return el('span.soft.num', min >= 1 ? `${hours(min)} left` : all.every(i => i.done) ? 'All watched' : `${all.filter(i => !i.done).length} left`); };
   const watch = i => !plays(i) ? 'YouTube' : i.done ? 'Watch again' : resumeAt(i) ? `Resume at ${clock(i.at)}` : 'Watch';
+  const small = (b, d, text) => { b.classList.add('icon'); b.replaceChildren(icon(d)); b.title = text; b.setAttribute('aria-label', text); return b; };
   const vid = i => {
-    const pc = Math.floor(i.share * 100), on = i === film, its = u.items.filter(x => x.of === i.id && x.file).map(w => button(w, w.label.replace(/^Wksht (.)/, (m, a) => a.toUpperCase())));
-    const how = [i.minutes && hours(i.minutes), !kept(i) && 'no saved copy, opens on YouTube', kept(i) && pc > 0 && !i.done && `${pc}% watched`].filter(Boolean).join(', ');
-    const says = [el('span.t', i.title), el('span.small.num', tag(i.by), el('span.how', how))];
-    if (!on) return drag(el(`div.card.vid${i.done ? '.isdone' : ''}`, box(i), title(i, ...says), el('div.acts', ...its, i.done ? null : button(i, watch(i)))), i);
-    return drag(el('div.card.film', el('div.top2', box(i), el('div.what', ...says)), kept(i) ? bar(i.share, `${pc}% watched`) : null,
-      el('div.end', its.length ? el('div.acts', ...its) : null, button(i, [icon(PLAY), watch(i)], undefined, '.dot'))), i);
+    const pc = Math.floor(i.share * 100), on = i === film, its = u.items.filter(x => x.of === i.id && x.file).map(w => [w, w.label.replace(/^Wksht (.)/, (m, a) => a.toUpperCase())]);
+    const seen = kept(i) && pc > 0 && !i.done && `${pc}% watched`, copy = !kept(i) && 'No saved copy, opens on YouTube';
+    if (!on) return drag(el(`div.row.sec.film1${i.done ? '.isdone' : ''}`, box(i), title(i, el('span.at.num', el('strong', i.minutes ? hours(i.minutes) : 'Vid'), seen && el('span', seen)), el('span.t', i.title, copy && el('span.small.soft', copy))),
+      el('div.acts', ...its.map(([w, text]) => HAS_ICON[text] ? small(button(w, text), HAS_ICON[text], text) : button(w, text)), i.done ? null : small(button(i, watch(i)), PLAY, watch(i)))), i);
+    return drag(el('div.card.film', el('div.top2', box(i), el('div.what', el('span.t', i.title), el('span.small.num', [i.minutes && hours(i.minutes), copy, seen].filter(Boolean).join(', ')))), kept(i) ? bar(i.share, `${pc}% watched`) : null,
+      el('div.end', its.length ? el('div.acts', ...its.map(([w, text]) => button(w, text))) : null, button(i, [icon(PLAY), watch(i)], undefined, '.dot'))), i);
   };
-  const vids = v.length ? el('section.vids', el('h2', 'Vids', el('span.soft.num', min >= 1 ? `${hours(min)} left` : v.every(i => i.done) ? 'All watched' : `${v.filter(i => !i.done).length} left`)), ...v.map(vid)) : null;
+  const from = [...new Set(v.map(i => i.by || ''))].map(by => [by, v.filter(i => (i.by || '') === by)]); // each source's vids together
+  const vids = v.length ? piece(u, 'vids', 'Vids', toWatch(v), [el('div.list.secs', ...from.flatMap(([by, all]) => by || from.length > 1 ? group(u, `by ${by}`, tag(by) || 'From the course', from.length > 1 ? toWatch(all) : el('span.soft.num', plural(all.length, 'vid')), all.map(vid)) : all.map(vid)))]) : null;
 
   // Where the section you're on fits: beside the chapter when there's room for the whole map, else its part of it here
   const fit = !wide && here && (u.fits || {})[here.section], own = fit && (fit.chain || fit.words);
   const its = kind => u.links.findIndex(l => l.kind === kind && !l.gone), opens = (kind, text) => its(kind) < 0 ? null : el('button.btn', { 'data-k': `f${kind}`, onclick: () => tools.open(kind) }, text);
-  const where = own ? el('section.fits', el('h2', `Where ${here.section} fits`, el('div.acts', opens('study.guide', 'Study guide'), opens('concept.map', 'Concept map'))),
-    el('div.card.vid.chain', fit.chain ? el('div.steps', ...fit.chain.map(([t, s, on]) => el(`div${on ? '.on' : ''}`, el('b', t), s ? el('span', s) : null))) : null,
-      fit.words ? words(c, u, fit.words) : null)) : null;
+  const where = own ? piece(u, 'fits', `Where ${here.section} fits`, null, [el('div.card.vid.chain', fit.chain ? el('div.steps', ...fit.chain.map(([t, s, on]) => el(`div${on ? '.on' : ''}`, el('b', t), s ? el('span', s) : null))) : null,
+      fit.words ? words(c, u, fit.words) : null)], el('div.acts', opens('study.guide', 'Study guide'), opens('concept.map', 'Concept map'))) : null;
   const files = [...links(c, u.path, u.links, 'l', ['wksht.answers', 'concept.map', 'study.guide']), ...links(c, g.id, g.links, g.id)];
   const more = files.length ? el('div.links', ...files) : null;
 
+  if (tab === 'deck' && !its1.cards) tab = 'reading';
   document.querySelector('main').dataset.tab = tab;
-  const pick = (id, text, n) => el('button.btn', { 'aria-pressed': tab === id, 'data-k': `tab${id}`, onclick: () => { tab = id; draw(); } }, text, n ? el('span.num', ` ${n} left`) : null);
+  const pick = (id, text, n) => el('button.btn', { 'aria-pressed': tab === id, 'data-k': `tab${id}`, onclick: () => { tab = id; draw(); } }, text, n ? el('span.num', ` ${n}`) : null);
   const go = unfinished(), ends = calendar.until(c, g);
   return [
     el('div.phone.over', el('button.btn.icon.tolist', { 'data-k': 'list', 'aria-label': 'All chapters', onclick: () => side(true) }, icon(BACK)), el('p.soft', `${u.label}, ${g.label}`),
       ...['concept.map', 'study.guide'].map(parts.of).map(p => its(p.id) < 0 ? null : el('button.btn.icon', { 'data-k': `top${p.id}`, 'aria-label': p.name, onclick: () => tools.open(p.id) }, icon(p.icon)))),
-    el('div.head', el('div', el('div.where', el('p.soft', [`${c.name} ${SIDES[g.side] || ''}`.trim(), u.label, !ends && g.label].filter(Boolean).join(', ')), ends ? el('button.btn.until', { 'data-k': 'until', title: `The calendar${hintOf(hot, 'cal')}`, onclick: () => act('cal') }, icon(calendar.icon), ends) : null), el('h1', u.title), u.notTested && el('p.soft', `Not on the tests: ${u.notTested}`)), all ? arc(n, all) : null),
-    going(),
-    el('div.phone.tabs', pick('reading', 'Reading', main.filter(i => !i.done).length), v.length ? pick('vids', 'Vids', v.filter(i => !i.done).length) : null, files.length || where ? pick('files', 'Files') : null),
-    wide || !(vids || where) ? el('div.cols', more, reading, vids) : el('div.cols.two', el('div', more, reading), el('div', vids, where)),
+    el('div.head', el('div', el('div.where', el('p.soft', [`${c.name} ${SIDES[g.side] || ''}`.trim(), u.label, !ends && g.label].filter(Boolean).join(', '))), el('h1', u.title), u.notTested && el('p.soft', `Not on the tests: ${u.notTested}`)), all ? arc(n, all) : null),
+    going(ends ? el('button.btn.until', { 'data-k': 'until', title: `The calendar${hintOf(hot, 'cal')}`, onclick: () => act('cal') }, icon(calendar.icon), el('span', ends.split(', ')[0], ends.includes(', ') ? el('span.aday', ends.slice(ends.indexOf(', '))) : null)) : null),
+    el('div.phone.tabs', pick('reading', 'Reading', main.filter(i => !i.done).length), its1.cards ? pick('deck', 'Flashcards', study.ready(c, u)) : null, v.length ? pick('vids', 'Vids', v.filter(i => !i.done).length) : null, files.length || where ? pick('files', 'Files') : null),
+    wide || !(vids || where) ? el('div.cols', more, reading, its1.cards, vids, its1.notes) : el('div.cols.two', el('div', more, reading, its1.cards), el('div', vids, where, its1.notes)),
     u.notMade.length ? el('p.missing', `Not made yet: ${u.notMade.join(', ').toLowerCase()}`) : null,
     go ? el('div.phone.float', el('div.what', el('b', go.i.title), el('span.small.num', [go.x !== u && go.x.label, go.i.minutes && `${hours(minutesLeft(go.i))} left`].filter(Boolean).join(', '))),
       el('button.btn.film', { 'data-k': 'goin', 'aria-label': `Resume at ${clock(go.i.at)}`, onclick: () => open(go.c, go.i) }, icon(PLAY), clock(go.i.at))) : null];
@@ -222,10 +277,24 @@ function comeBack(w) {
   document.querySelector('main').scrollTop = w.down;
 }
 
+/** Read everything, and show it. When it can't be shown where you were, it opens as it always does, and when it can't be shown at all, it says why: never only an empty window. */
 async function load(again) {
-  if (again) for (const p of parts.all) p.forget?.();
   let back = null;
   if (!asked) try { back = JSON.parse(await pane.was() || 'null'); } catch { /* then it opens as it always does */ }
+  const from = { at, looks };
+  try { await readAll(again, back); } catch (e) {
+    console.error(e);
+    try {
+      if (!back) throw e;
+      ({ at, looks } = from);
+      [tab, big, lately] = ['reading', false, {}];
+      document.body.classList.remove('big');
+      await readAll(again);
+    } catch (x) { problems.replaceChildren(el('p', `This can't be shown: ${x.message}.`), el('button.btn.main', { 'data-k': 'over', onclick: () => location.reload() }, 'Try again')); }
+  }
+}
+async function readAll(again, back) {
+  if (again) for (const p of parts.all) p.forget?.();
   if (back) { ({ at, looks } = back); lately = Object(back.lately); }
   hot = await pane.keys();
   data = await pane.view(again);

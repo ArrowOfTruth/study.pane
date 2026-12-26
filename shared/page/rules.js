@@ -163,6 +163,9 @@ const rules = (() => {
     return yt ? `https://www.youtube.com/watch?v=${yt[1]}${at ? `&t=${at}s` : ''}` : i.url;
   }
 
+  /** How large a vid's captions can be: [its id, its name, how much of the usual size]. The Android app has the same (Said.java). */
+  const CAPTIONS = [['', 'Captions off', 0], ['small', 'Small', 0.75], ['medium', 'Medium', 1], ['large', 'Large', 1.35], ['largest', 'Largest', 1.75]];
+
   /** 75 -> "1:15". With hours when it's that long, or when `long` says so. */
   function clock(s, long = s >= 3600) {
     s = Math.floor(s || 0);
@@ -170,6 +173,6 @@ const rules = (() => {
     return long ? `${h}:${two(m)}:${two(s % 60)}` : `${m}:${two(s % 60)}`;
   }
 
-  return { SNAPSHOT, PROGRESS, when, join, share, merge, change, absorb, blank, parse, counts, resumeAt, pageOf, readShare, begun, current, printedAt, pdfPage, partOf, pageAt, turnTo, turns, startOf, watchUrl, clock };
+  return { SNAPSHOT, PROGRESS, CAPTIONS, when, join, share, merge, change, absorb, blank, parse, counts, resumeAt, pageOf, readShare, begun, current, printedAt, pdfPage, partOf, pageAt, turnTo, turns, startOf, watchUrl, clock };
 })();
 if (typeof module !== 'undefined') module.exports = rules;

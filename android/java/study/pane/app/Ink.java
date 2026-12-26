@@ -45,60 +45,62 @@ final class Ink {
     @Override public boolean equals(Object o) { return o instanceof Ink && o.toString().equals(toString()); }
     @Override public int hashCode() { return toString().hashCode(); }
 
-    /** The pen standing in a box, with a bit of its line at the top. The one in use stands higher. */
+    /** The pen standing in a box, as slim as the box can be (24 dp), with a bit of its line over it. Every kind has the same body, in its own color, and a tip of its own: a pen's fine point, a
+     *  pencil's wooden cone, a highlighter's slanted felt. The one in use stands higher, on a light ground. */
     void draw(Canvas c, float w, float h, float dp, boolean up) {
         Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
-        float x = w * 0.42f, top = up ? h * 0.24f : h * 0.42f, half = Math.min(w * 0.21f, 8.5f * dp), tip = 11 * dp;
-        Path s = new Path();
-        s.moveTo(x, top);
-        if (light) {
-            p.setColor(color);
-            p.setAlpha(150);
-            c.drawRect(x, top - 7 * dp, x + Math.min(w * 0.5f, 19 * dp), top - 7 * dp + Math.min(8, 3 + width / 12) * dp, p);
-        } else {
-            s.cubicTo(x + 4 * dp, top - 15 * dp, x + 14 * dp, top - 11 * dp, x + 9 * dp, top - 5 * dp);
-            s.cubicTo(x + 7 * dp, top - 1 * dp, x + 15 * dp, top - 1 * dp, x + 18 * dp, top - 5 * dp);
-            p.setStyle(Paint.Style.STROKE);
-            p.setStrokeCap(Paint.Cap.ROUND);
-            p.setStrokeWidth(Math.min(4, 0.9f + width * 0.5f) * dp);
-            if (pale()) { // its edges, or it can't be told from the bar
-                float wide = p.getStrokeWidth();
-                p.setStrokeWidth(wide + 1.8f * dp);
-                p.setColor(EDGE);
-                c.drawPath(s, p);
-                p.setStrokeWidth(wide);
-            }
-            p.setColor(color);
-            if (kind.equals(LEAD)) p.setPathEffect(new android.graphics.DashPathEffect(new float[] { 1.6f * dp, 2.1f * dp }, 0)); // grainy
-            c.drawPath(s, p);
-            p.setPathEffect(null);
-        }
+        float x = w / 2, half = HALF * dp, top = stand(c, p, w, h, dp, up), body = top + 11 * dp, y = 7 * dp, wide = light ? Math.min(7, 3 + width / 16) * dp : Math.min(4, 0.9f + width * 0.5f) * dp;
+        p.setStyle(Paint.Style.STROKE); // its line
+        p.setStrokeCap(light ? Paint.Cap.BUTT : Paint.Cap.ROUND);
+        float side = light ? 8 * dp : 6.5f * dp;
+        if (pale()) { p.setStrokeWidth(wide + 1.6f * dp); p.setColor(EDGE); c.drawLine(x - side - (light ? 0.8f * dp : 0), y, x + side + (light ? 0.8f * dp : 0), y, p); }
+        p.setStrokeWidth(wide);
+        p.setColor(light ? soft(color) : color);
+        if (kind.equals(LEAD)) { p.setStrokeCap(Paint.Cap.BUTT); p.setPathEffect(new android.graphics.DashPathEffect(new float[] { 1.6f * dp, 1.3f * dp }, 0)); } // grainy
+        c.drawLine(x - side, y, x + side, y, p);
+        p.setPathEffect(null);
         p.setStyle(Paint.Style.FILL);
-        p.setColor(color);
-        s.reset(); // the nib
-        if (light) { s.moveTo(x - 4 * dp, top + 4 * dp); s.lineTo(x + 4 * dp, top); s.lineTo(x + 4 * dp, top + tip); s.lineTo(x - 4 * dp, top + tip); }
-        else { s.moveTo(x, top); s.lineTo(x + 2.6f * dp, top + 6 * dp); s.lineTo(x - 2.6f * dp, top + 6 * dp); }
-        s.close();
-        c.drawPath(s, p);
-        if (pale()) edge(c, s, p, dp);
-        p.setColor(kind.equals(LEAD) ? 0xffe3b778 : 0xff8d9096); // a pencil has a wooden cone
-        s.reset(); // the shoulder
-        float neck = light ? top + tip - 1 : top + 5 * dp;
-        s.moveTo(x - (light ? 5 : 2.6f) * dp, neck);
-        s.lineTo(x + (light ? 5 : 2.6f) * dp, neck);
-        s.lineTo(x + half, top + tip + 7 * dp);
-        s.lineTo(x - half, top + tip + 7 * dp);
-        s.close();
-        c.drawPath(s, p);
-        c.drawRect(x - half, top + tip + 7 * dp, x + half, h, p);
-        p.setColor(color);
-        s.reset();
-        s.addRect(x - half, top + tip + (kind.equals(LEAD) ? 7 : 10) * dp, x + half, up || kind.equals(LEAD) ? h : Math.min(h, top + tip + 19 * dp), Path.Direction.CW);
-        c.drawPath(s, p);
-        if (pale()) edge(c, s, p, dp);
-        p.setColor(0x33ffffff); // a shine, which also shows a black one
-        c.drawRect(x - half * 0.55f, top + tip + 7 * dp, x - half * 0.1f, h, p);
+
+        Path s = new Path();
+        if (light) shape(c, p, s, color, dp, x - 2.8f * dp, top + 3.5f * dp, x + 2.8f * dp, top, x + 2.8f * dp, top + 7 * dp, x - 2.8f * dp, top + 7 * dp);
+        shape(c, p, s, kind.equals(LEAD) ? WOOD : METAL, 0, light ? new float[] { x - 3.4f * dp, top + 6 * dp, x + 3.4f * dp, top + 6 * dp, x + half, body, x - half, body } : new float[] { x, top, x + half, body, x - half, body });
+        if (!light) { float n = kind.equals(LEAD) ? 4.6f : 3.6f, k = half * n / 11; shape(c, p, s, color, dp, x, top, x + k, top + n * dp, x - k, top + n * dp); } // the point
+        shape(c, p, s, color, dp, x - half, body, x + half, body, x + half, h, x - half, h);
+        p.setColor(0x38ffffff); // a shine, which also shows a black one
+        c.drawRect(x - half * 0.5f, body, x - half * 0.05f, h, p);
     }
+
+    /** The eraser, drawn the same way: a rubber block in its sleeve. */
+    static void rubber(Canvas c, float w, float h, float dp, boolean up) {
+        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        float x = w / 2, half = HALF * dp, top = stand(c, p, w, h, dp, up);
+        p.setColor(0xffe79aa6);
+        c.drawRoundRect(x - half, top, x + half, top + 14 * dp, 2.5f * dp, 2.5f * dp, p);
+        p.setColor(0xff5d6b7a);
+        c.drawRect(x - half, top + 9 * dp, x + half, h, p);
+        p.setColor(0x38ffffff);
+        c.drawRect(x - half * 0.5f, top + 9 * dp, x - half * 0.05f, h, p);
+    }
+
+    private static final float HALF = 5; // dp: half of what each is wide
+    private static final int WOOD = 0xffe3b778, METAL = 0xff9a9da3;
+    /** Where its tip is, with the ground under the one in use. */
+    private static float stand(Canvas c, Paint p, float w, float h, float dp, boolean up) {
+        p.setColor(0x2427323d);
+        if (up) c.drawRoundRect(w / 2 - Math.min(w / 2, 13 * dp), 1.5f * dp, w / 2 + Math.min(w / 2, 13 * dp), h - 1.5f * dp, 8 * dp, 8 * dp, p);
+        return up ? 14 * dp : 23 * dp;
+    }
+    /** One part of it. `edge`: how thick the line around a pale one is, or 0 for none. */
+    private void shape(Canvas c, Paint p, Path s, int fill, float edge, float... at) {
+        s.reset();
+        s.moveTo(at[0], at[1]);
+        for (int i = 2; i < at.length; i += 2) s.lineTo(at[i], at[i + 1]);
+        s.close();
+        p.setColor(fill);
+        c.drawPath(s, p);
+        if (edge > 0 && pale()) edge(c, s, p, edge);
+    }
+    private static int soft(int c) { return Color.argb(170, Color.red(c), Color.green(c), Color.blue(c)); }
 
     private static final int EDGE = 0xff8d9096;
     /** Whether it's nearly as light as the bar it's on: white, or yellow. */

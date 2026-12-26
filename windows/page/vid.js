@@ -2,7 +2,7 @@
 const key = new URLSearchParams(location.search).get('key'), course = key.split('|')[0];
 const v = document.querySelector('video'), done = document.getElementById('done'), speed = document.getElementById('speed');
 const seen = document.getElementById('seen'), track = document.getElementById('track');
-let watched = [], fresh = [], last = null, sentAt = null, info;
+let watched = [], fresh = [], last = null, sentAt = null, info, said = null; // said: the captions and the transcript, if it has them
 
 function drawTrack() {
   const n = watched.reduce((s, [a, b]) => s + b - a, 0), d = v.duration;
@@ -132,6 +132,7 @@ const jump = t => { v.currentTime = Math.min(v.duration || 0, Math.max(0, t)); }
 const skip = by => jump(v.currentTime + by);
 const acts = { play: () => v.paused ? v.play() : v.pause(), back: () => skip(-10), ahead: () => skip(10),
   slower: () => setSpeed(v.playbackRate - 0.25), faster: () => setSpeed(v.playbackRate + 0.25),
+  captions: () => said?.flip(), smaller: () => said?.step(-1), larger: () => said?.step(1), words: () => said?.open(),
   full: () => pane.fullscreen(), over: answersKey, clear: unblur,
   slides: () => sheetOn ? sheet.flip() : pane.flip(key) };
 const act = a => acts[a] && acts[a](); // main.js calls this for keys pressed in the answers
@@ -142,16 +143,20 @@ async function loadKeys() {
   hint('play', 'Play or pause', 'play');
   hint('back', '10 seconds back', 'back');
   hint('ahead', '10 seconds ahead', 'ahead');
+  hint('captions', 'Captions: how large, or off', 'captions', 'smaller', 'larger');
+  hint('transcript', 'Everything that is said, beside the vid', 'words');
   hint('full', 'Full screen, on or off', 'full');
   hint('over', 'Show or hide the answers over the vid', 'over');
   hint('clear', 'Read the answers without the mouse over them, or blur them again', 'over', 'clear');
   if (sheet) sheet.seg.title = 'Switch between the answers and the slides' + (keys.slides.length ? ` (${shown(keys.slides[0])})` : '');
 }
 addEventListener('keydown', e => {
-  if (e.target.matches('button, input') && (e.key === ' ' || e.key === 'Enter')) return;
+  if (e.target.matches('input[type=search]')) return; // you're typing
+  if (e.target.matches('button, input, select') && (e.key === ' ' || e.key === 'Enter')) return;
   const a = actionOf(keys, keyName(e));
   if (acts[a]) { e.preventDefault(); e.stopPropagation(); if (!e.repeat || a === 'back' || a === 'ahead') act(a); }
 }, true);
+$('transcript').onclick = () => act('words');
 $('settings').onclick = () => pane.settings();
 
 pane.onAnswersClosed(() => localStorage.setItem('answers', 'closed')); // so the next vid opens without them
@@ -181,6 +186,10 @@ pane.onChange(async () => { loadKeys(); const i = await pane.vid(key); if (i) do
     loadKeys();
   }
   if (info.wksht === 'timed' && localStorage.getItem('answers') !== 'closed') pane.openAnswers(key, true);
+  if (info.captions.length) {
+    said = new Said(v, info.captions, jump);
+    for (const id of ['captions', 'transcript']) $(id).hidden = false;
+  }
   v.src = info.src;
   v.addEventListener('loadedmetadata', () => {
     if (info.at > 5 && info.at < v.duration - 5) v.currentTime = info.at;

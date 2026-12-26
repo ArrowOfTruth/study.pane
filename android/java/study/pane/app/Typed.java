@@ -13,29 +13,42 @@ import android.widget.TextView;
 
 /** What you type in a class, beside what you write: the pane's own page for it (shared/page/notes.js), with only its tools. */
 final class Typed extends Beside {
-    private final WebView web;
+    private final LinearLayout all;
+    private final String of;
+    private WebView web;
     private boolean closed;
 
     /** Of: the course and the class, "kite.101|lec/2027-01-19". */
     Typed(Activity a, String of, Room home) {
         super(a, home, "typed notes", 1, RIGHT, 0.4f);
-        LinearLayout all = Look.column(a), head = row();
+        this.of = of;
+        all = Look.column(a);
+        LinearLayout head = row();
         TextView title = Look.title(a, "Typed");
         head.addView(title, new LinearLayout.LayoutParams(0, -1, 1));
         places(head, title);
+        all.addView(head, new LinearLayout.LayoutParams(-1, px(ROW)));
+        show();
+        addView(all, new FrameLayout.LayoutParams(-1, -1));
+        grips();
+    }
+
+    private void show() {
         web = new WebView(a);
         web.setOverScrollMode(View.OVER_SCROLL_NEVER);
         web.getSettings().setJavaScriptEnabled(true);
         web.getSettings().setBlockNetworkLoads(true);
+        web.getSettings().setSupportZoom(false); // only a PDF's pages zoom
         web.addJavascriptInterface(new Kept(), "device");
         web.setWebViewClient(new WebViewClient() {
             @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) { return true; }
+            @Override public boolean onRenderProcessGone(WebView v, android.webkit.RenderProcessGoneDetail d) { // Android ended what draws it: it starts over, with all you typed, which is kept as you type
+                if (v == web && !closed) { all.removeView(v); v.destroy(); show(); }
+                return true;
+            }
         });
         web.setBackgroundColor(Look.color(a, R.color.card));
-        all.addView(head, new LinearLayout.LayoutParams(-1, px(ROW)));
         all.addView(web, new LinearLayout.LayoutParams(-1, 0, 1));
-        addView(all, new FrameLayout.LayoutParams(-1, -1));
-        grips();
         web.loadUrl("file:///android_asset/page/typed.html#" + android.net.Uri.encode(of));
     }
 

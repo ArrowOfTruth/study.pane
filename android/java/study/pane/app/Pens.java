@@ -24,7 +24,7 @@ import java.util.Arrays;
 import java.util.List;
 
 /** The pens: the one in use, with any width and color, and your favorites, as many as you like, in a bar that scrolls, after the eraser. There can be several
- *  bars, which take each other's place, each with the pen you last used on it. */
+ *  bars, which take each other's place, each with the pen you last used on it. At the end of each are the button for the next bar, and the +. */
 final class Pens {
     static final String ERASER = "ERASER";
     /** The favorites there are to begin with (the user's choice, 2026.12.23). Raise SET when they change: favorites kept from before then get the new ones too (start). */
@@ -43,8 +43,8 @@ final class Pens {
     private final LinearLayout row;
     final Bar.Scroll scroll;
     final View rubber; // the eraser, first in the row
-    private final TextView add; // and the +, last
-    final TextView swap;
+    private final TextView swap; // and last, the next bar,
+    private final View add; // then the +
     private final Color like;
     private final float d;
     private final Runnable changed;
@@ -79,33 +79,25 @@ final class Pens {
         Later.call(k -> tools.getState().collect((s, x) -> { changed.run(); return kotlin.Unit.INSTANCE; }, k), (v, wrong) -> { }); // it goes on for as long as the wksht is open
 
         row = new LinearLayout(a);
-        row.setPadding(0, 0, px(4), 0);
         scroll = new Bar.Scroll(a);
         scroll.addView(row);
-        TextView t = new TextView(a);
-        t.setText("+");
-        t.setTextSize(22);
-        t.setTextColor(Look.color(a, R.color.text));
-        t.setGravity(Gravity.CENTER);
-        t.setContentDescription("Add a favorite pen");
-        t.setOnClickListener(v -> add(null));
-        add = t;
-        rubber = new Bar.Tool(a, a.getDrawable(androidx.pdf.R.drawable.eraser_drawable));
+        add = new Bar.Tool(a, Bar.plus());
+        add.setContentDescription("Add a favorite pen");
+        add.setOnClickListener(v -> add(null));
+        rubber = new View(a) { @Override protected void onDraw(Canvas c) { Ink.rubber(c, getWidth(), getHeight(), d, isSelected()); } };
         rubber.setContentDescription("Eraser");
         rubber.setOnClickListener(v -> eraser());
         swap = new TextView(a);
-        swap.setTextSize(13);
+        swap.setTextSize(11);
+        swap.setIncludeFontPadding(false);
         swap.setTextColor(Look.color(a, R.color.text));
-        swap.setGravity(Gravity.CENTER_VERTICAL);
-        swap.setPadding(px(10), 0, px(8), 0);
+        swap.setGravity(Gravity.CENTER_HORIZONTAL);
         android.graphics.drawable.Drawable arrows = Bar.swap();
         arrows.setTint(Look.color(a, R.color.text));
         arrows.setBounds(0, 0, px(17), px(17));
-        swap.setCompoundDrawables(arrows, null, null, null);
-        swap.setCompoundDrawablePadding(px(5));
+        swap.setCompoundDrawables(null, arrows, null, null);
         swap.setOnClickListener(v -> swap());
         swap.setOnLongClickListener(v -> { bars(); return true; });
-        swap.setLayoutParams(new LinearLayout.LayoutParams(-2, px(Look.HIGH)));
         fill();
     }
 
@@ -139,6 +131,7 @@ final class Pens {
         save();
     }
 
+    private static final int END = 30; // dp: the eraser, and the two at the end
     private int px(float dp) { return Math.round(dp * d); }
     private static AnnotationToolInfo tool(Ink i) { return i.light ? new Highlighter(i.width, i.color, null) : new Pen(i.width, i.color); }
 
@@ -301,9 +294,9 @@ final class Pens {
 
     private void fill() {
         row.removeAllViews();
-        row.addView(rubber, new LinearLayout.LayoutParams(px(Bar.WIDE), px(Look.HIGH)));
+        row.addView(rubber, new LinearLayout.LayoutParams(px(END), px(Look.HIGH)));
         swap.setText(bars.size() < 2 ? "" : String.valueOf(bar + 1));
-        swap.setCompoundDrawablePadding(bars.size() < 2 ? 0 : px(5));
+        swap.setPadding(0, px(bars.size() < 2 ? 15.5f : 9), 0, 0);
         swap.setContentDescription(bars.size() < 2 ? "Add another favorites bar" : "Swap favorites bars (" + (bar + 1) + " of " + bars.size() + ")");
         for (int n = 0; n < favorites.size(); n++) {
             int me = n;
@@ -312,11 +305,12 @@ final class Pens {
             v.setContentDescription("Favorite " + (n + 1) + ": " + Ink.name(i.kind).toLowerCase(java.util.Locale.ROOT) + " " + Ink.size(i.width) + ", " + Ink.hex(i.color));
             v.setOnClickListener(x -> { if (i.equals(now())) change(me); else use(i); }); // the one in use opens, to be changed
             v.setOnLongClickListener(x -> { change(me); return true; });
-            row.addView(v, new LinearLayout.LayoutParams(px(39), px(Look.HIGH)));
+            v.setTag(Bar.Scroll.PEN);
+            row.addView(v, new LinearLayout.LayoutParams(px(Bar.Scroll.MOST), px(Look.HIGH)));
         }
-        row.addView(add, new LinearLayout.LayoutParams(px(Bar.WIDE), px(Look.HIGH)));
+        for (View v : new View[] { swap, add }) row.addView(v, new LinearLayout.LayoutParams(px(END), px(Look.HIGH)));
     }
 
     /** Raise the one in use. */
-    void look() { if (began) for (int i = 0; i < row.getChildCount(); i++) row.getChildAt(i).invalidate(); }
+    void look() { rubber.setSelected(on(ERASER)); if (began) for (int i = 0; i < row.getChildCount(); i++) row.getChildAt(i).invalidate(); }
 }

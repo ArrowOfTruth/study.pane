@@ -56,7 +56,7 @@ def fresh(tool='PEN', **more):
     sh(f'am force-stop {APP}; rm -rf {KEPT} /data/data/{APP}/shared_prefs /data/data/{APP}/files/onedrive* /data/data/{APP}/files/update /data/data/{APP}/cache/* /data/data/{APP}/app_webview*')  # the last: what the main screen folded out
     item = lambda i, t, **x: {'id': i, 'type': t, 'title': i, 'done': None, 'set': 0, 'at': 0, 'share': 0, 'due': None, **x}
     v = [item('r1', 'reading', section='1-1', title='The first section', printed='3', first=3, last=4, book='test', bookName='Test', optional=False, file=BOOK),
-         item(KEY.split('|')[1], 'vid', file=FILM, title='Test, part 1'), item('w1', 'vidwksht', of=KEY.split('|')[1], file=WKSHT, label='Wksht', turns=[[0, 1], [10, 2], [20, 4]]), item(KEY2.split('|')[1], 'vid', file=None), item('w2', 'vidwksht', of=KEY2.split('|')[1], file=VID2, label='Wksht')]
+         item(KEY.split('|')[1], 'vid', file=FILM, title='Test, part 1', captions=SAID), item('w1', 'vidwksht', of=KEY.split('|')[1], file=WKSHT, label='Wksht', turns=[[0, 1], [10, 2], [20, 4]]), item(KEY2.split('|')[1], 'vid', file=None), item('w2', 'vidwksht', of=KEY2.split('|')[1], file=VID2, label='Wksht')]
     snap = {'format': int(re.search(r'SNAPSHOT = (\d+)', (PANE / 'shared/page/rules.js').read_text(encoding='utf-8'))[1]), 'saved': '2026-12-22T00:00:00.000Z', 'problems': [], 'courses': [{'code': 'test.999', 'name': 'TEST 999',
             'title': 'Test', 'links': [], 'groups': [{'id': 'lec/exam.01', 'label': 'Exam 1', 'side': 'lec', 'links': [], 'units': [{'path': 'test.999/lec/ch.01', 'scope': 'ch.01', 'kind': 'lec', 'label': 'Ch 01', 'title': 'Test', 'tested': True, 'waiting': [], 'notMade': [], 'links': [], 'items': v}]}]}]}
     push(json.dumps(snap), f'{ROOT}/study.pane/cloud.sync/tablet/snapshot.json')
@@ -228,14 +228,34 @@ def pen(*strokes, rest=1.2):
         wait(350)
     if rest:
         wait(300)
+    play(name, ev)
+    time.sleep(rest)
+    if rest:
+        whole()
+
+
+def play(name, ev):
+    """What a virtual pen or fingers do, once Android knows them."""
     push(json.dumps(ev[0]), '/data/local/tmp/pen.new.json')
     push('\n'.join(map(json.dumps, [{'id': 1, 'command': 'updateTimeBase'}, *ev[1:]])), '/data/local/tmp/pen.json')
     # Android drops what a pen does before it knows the pen, which can take a while on a busy tablet. Its delays count from the new time base
     said = sh(f'''{{ (cat /data/local/tmp/pen.new.json; echo; n=0; until dumpsys input | grep -q '{name}$' || [ $n -gt 100 ]; do n=$((n+1)); sleep 0.1; done; [ $n -gt 100 ] && echo 'no pen' >&2; sleep 0.8; cat /data/local/tmp/pen.json) | uinput -; }} 2>&1''')
     assert 'no pen' not in said, 'Android never knew the virtual pen'
-    time.sleep(rest)
-    if rest:
-        whole()
+
+
+def spread(x, y, a=60, b=420):
+    """Two fingers there, moving apart from each other."""
+    name = f'Test Fingers {next(PENS_MADE)}'
+    ev = [{'id': 1, 'command': 'register', 'name': name, 'vid': 0x2d1f, 'pid': 0x1112, 'bus': 'usb',
+           'configuration': [{'type': 100, 'data': [1, 3]}, {'type': 101, 'data': [0x14a]}, {'type': 103, 'data': [0x2f, 0x35, 0x36, 0x39]}, {'type': 110, 'data': [1]}],
+           'abs_info': [{'code': c, 'info': {'value': 0, 'minimum': 0, 'maximum': m, 'fuzz': 0, 'flat': 0, 'resolution': 0}} for c, m in ((0x2f, 1), (0x35, W - 1), (0x36, H - 1), (0x39, 65535))]}]
+    for i in range(26):
+        d = a + (b - a) * i // 25
+        both = [t for s, at in ((0, x - d), (1, x + d)) for t in ((3, 0x2f, s), *([(3, 0x39, 50 + s)] if not i else []), (3, 0x35, at), (3, 0x36, y))]
+        ev += [{'id': 1, 'command': 'inject', 'events': [v for t in both + ([(1, 0x14a, 1)] if not i else []) for v in t] + [0, 0, 0]}, {'id': 1, 'command': 'delay', 'duration': 12}]
+    ev += [{'id': 1, 'command': 'inject', 'events': [v for t in ((3, 0x2f, 0), (3, 0x39, -1), (3, 0x2f, 1), (3, 0x39, -1), (1, 0x14a, 0)) for v in t] + [0, 0, 0]}, {'id': 1, 'command': 'delay', 'duration': 400}]
+    play(name, ev)
+    settle(0.7)
 
 
 def whole():
@@ -339,10 +359,18 @@ def chapter():
 
 
 def more(name):
-    """Pick this from the bar, or from More, its drop-down, when there's no room for it in the bar."""
+    """Pick this from the bar, or from its menu."""
     if not re.search(r'(text|content-desc)="%s"' % re.escape(name), dump()):
-        tap('More')
+        tap('Menu')
     tap(name)
+
+
+def completed():
+    """Whether the wksht's menu says it's completed. The menu is closed again."""
+    tap('Menu')
+    x = until(lambda: (lambda x: re.search(r'text="Completed"[^>]* selected="(\w+)"', x))(dump()), 'Completed in the menu')
+    press('M')
+    return x[1] == 'true'
 
 
 def unfold(menu='Menu'):
@@ -369,6 +397,18 @@ def tap_like(start, what='text'):
         tap_at((a + c) // 2, (b + d) // 2)
         settle(0.7)
     return bool(m)
+
+
+def reach(name, x=0.75):
+    """Tap this after moving the page up until all of it shows. x: where across the screen the finger moves it."""
+    def all_of_it():
+        b = [[int(v) for v in m] for m in re.findall(r'(?:text|content-desc)="%s"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"' % re.escape(name), dump())]
+        if any(d - t >= min(r - l, H // 30) and d < H * 0.95 for l, t, r, d in b):
+            return True
+        sh(f'input swipe {int(W * x)} {H * 3 // 4} {int(W * x)} {H // 2} 400')
+        settle(0.7)
+    until(all_of_it, f'all of "{name}"')
+    tap(name)
 
 
 def press_(code):

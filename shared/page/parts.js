@@ -16,13 +16,13 @@
 //   whole()    whether it takes the whole screen of a phone, Android's own bars too
 //   shut()     something else shows now. done(): you stopped, or went to another app: save
 //   load()     read its data again. True if anything changed. forget(): the course folders were read again
-//   problems() what's wrong with its data. line(c, u): what a chapter's page says about it
+//   problems() what's wrong with its data. section(c, u): its own part of a chapter's page, { id, name, says: at the right of its heading, body: [...] }, which folds as they all do
 //   top()      a button above the chapter's reading (on a phone, at the top), whatever chapter is on, when there's something to do right now. It's asked again as time goes by
 //   where()    where you are in it, by names only, and resume(w): go back there. Nothing, when it's the same as at first
 'use strict';
 const parts = (() => {
   const all = [], SHAPE = { id: 'string', k: 'string', name: 'string', icon: 'string', key: 'string', turn: 'number', row: 'boolean', keeps: 'boolean', acts: 'object',
-    ...Object.fromEntries(['there', 'about', 'draw', 'drawn', 'refresh', 'start', 'count', 'menu', 'back', 'whole', 'shut', 'done', 'load', 'forget', 'problems', 'line', 'top', 'where', 'resume'].map(k => [k, 'function'])) };
+    ...Object.fromEntries(['there', 'about', 'draw', 'drawn', 'refresh', 'start', 'count', 'menu', 'back', 'whole', 'shut', 'done', 'load', 'forget', 'problems', 'section', 'top', 'where', 'resume'].map(k => [k, 'function'])) };
   return {
     all,
     /** Add one. It says at once when something in it has the wrong shape. */
@@ -34,6 +34,8 @@ const parts = (() => {
       all.push(p);
     },
     of: id => all.find(p => p.id === id),
+    /** What's over every part: a small line with its icon in the part's own color (--its, in style.css), its name or what shows in large light letters, and what to press at the right. */
+    head: (id, small, title, ...more) => el('div.calhead', el('div.what', el('p.soft.small.sign', { 'data-its': id }, icon(all.find(p => p.id === id).icon), el('span', ...[].concat(small))), el('h2', title)), ...more),
     /** Those a key shows, in the order it does. */
     by: key => all.filter(p => p.key === key).sort((a, b) => (a.turn || 0) - (b.turn || 0)),
   };

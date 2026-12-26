@@ -5,6 +5,14 @@
   let last = null, changed = () => {}, stamp = '', tooNew = false, waiting = 0, problem = '';
   const { when } = rules;
 
+  /** The parts of a vid watched here add to those the snapshot has. */
+  function seen(i, e) {
+    if (!e.watched) return;
+    i.length ||= e.length;
+    i.watched = rules.join([...(i.watched || []), ...e.watched]);
+    i.share = Math.max(i.share, rules.share(i));
+  }
+
   /** Put the progress made here over the snapshot's: a change made here counts at once, and until the computer has a newer one. */
   function overlay(d) {
     waiting = 0;
@@ -14,7 +22,8 @@
       for (const i of c.groups.flatMap(g => g.units).flatMap(u => u.items)) {
         const e = own[i.id];
         if (!e || !e.set) continue;
-        if (e.set.at > (i.atSet || 0)) Object.assign(i, { at: e.at, atSet: e.set.at, share: Math.max(i.share, rules.share(e)) });
+        seen(i, e);
+        if (e.set.at > (i.atSet || 0)) Object.assign(i, { at: e.at, atSet: e.set.at });
         if (e.set.planned > (i.plannedSet || 0)) Object.assign(i, { planned: e.planned, plannedSet: e.set.planned });
         if (!(e.set.done > (i.set || 0))) continue;
         i.done = e.done;
@@ -57,7 +66,7 @@
     const out = {};
     for (const c of last.courses) for (const u of c.groups.flatMap(g => g.units)) for (const i of u.items) {
       const key = x => `${c.code}|${x.id}`;
-      if (i.type === 'vid' && i.file) { const w = u.items.find(x => x.type === 'vidwksht' && x.of === i.id); out[key(i)] = { file: i.file, title: i.title, done: !!i.done, at: rules.resumeAt(i), turns: w?.turns || [], wksht: w?.file || '' }; }
+      if (i.type === 'vid' && i.file) { const w = u.items.find(x => x.type === 'vidwksht' && x.of === i.id); out[key(i)] = { file: i.file, title: i.title, done: !!i.done, at: rules.resumeAt(i), watched: i.watched || [], captions: i.captions || '', turns: w?.turns || [], wksht: w?.file || '' }; }
       if (i.type !== 'wksht' || !i.file) continue;
       const all = u.items.filter(x => x.type === 'reading' && x.book === i.book && x.file), its = all.filter(x => x.file === all[0].file);
       if (!its.length) continue;
@@ -90,6 +99,7 @@
     if (v) { line(`A newer version of this app is here (${v}).`, button('Update', () => device.install())); device.offer(); }
     if (tooNew) line(`This version of the app is too old to show your newest list. ${v ? 'Update it.' : 'The update comes with the next sync.'}`);
     if (s.asks) { line(`${s.asks} ${s.asks === 1 ? 'wksht' : 'wkshts'} changed both here and in OneDrive. Nothing happens to ${s.asks === 1 ? 'it' : 'them'} until you choose.`, button('Choose', () => device.choose(true))); device.choose(false); }
+    if (s.on && !last && !tooNew && s.doing) line(s.doing); // the first sync: or there would be nothing on the screen at all
     if (s.on && !last && !tooNew && !s.doing) line('The list from your computer isn\'t in OneDrive yet. Open the study pane there once.');
     if (problem) line(problem);
     finish();
@@ -126,7 +136,8 @@
       try {
         if (i) {
           const s = JSON.parse(was), e = put(key, i, i.type === 'reading' ? { at: s.at } : { at: s.at, length: s.length, watched: s.pieces }, s.when, i.atSet);
-          Object.assign(i, { at: e.at, atSet: e.set.at, share: Math.max(i.share, rules.share(e)) });
+          Object.assign(i, { at: e.at, atSet: e.set.at });
+          seen(i, e);
         }
         device.spotted(key, was);
       } catch (e) { problem = `Your place in a vid or a book couldn't be saved yet: ${e.message}.`; }
@@ -156,7 +167,7 @@
     if (a === 'settings') device.settings(); else if (a) act(a); // panel.js knows which of them do something here
   });
   window.pane = {
-    can: { vids: true, pen: true }, // vids from this device, or OneDrive, and a pen to write an answer with
+    can: { vids: true, pen: true, window: false }, // vids from this device, or OneDrive, and a pen to write an answer with
     status: () => status(),
     keys: async () => defaults(),
     view: async () => { stamp = device.stamp(); const d = read(); takeMarks(); takeSpots(); top(); return d || { courses: [], problems: [] }; },
@@ -178,6 +189,7 @@
     },
     sync: async () => { device.syncNow(); return ''; },
     signIn: () => device.drive(),
+    fullscreen: () => {}, // it has the whole screen already
     whole: on => device.whole(on), // Android's own bars, away or back
     map: async (course, at) => { // a chapter's whole concept map
       const [u, f] = fileOf(course, at, 'concept.map');
@@ -197,9 +209,9 @@
     picture: async name => device.picture(CARDS + name),
     write: (course, path, head) => { const c = last.courses.find(x => x.code === course); device.pen(`${c.folder || c.code}/${path}`, head); },
     note: async (course, path) => { const c = last.courses.find(x => x.code === course); return device.note(`${c.folder || c.code}/${path}`); }, // a small picture of it
-    guide: async (course, at) => { // its study guide. Its own script can't run in here, so its buttons are given what they do
+    guide: async (course, at) => { // its study guide's page
       const [, f] = fileOf(course, at, 'study.guide');
-      return f ? away(f) || { html: device.text(f), ready: d => { for (const b of d.querySelectorAll('nav button')) b.onclick = () => d.getElementById(b.dataset.to).scrollIntoView(); } } : null;
+      return f ? away(f) || { html: device.text(f) } : null;
     },
     open: (key, { page, part, marks } = {}) => { // part: the section's of its wksht, or of the answers
       const i = items().find(([k]) => k === key)?.[1];
