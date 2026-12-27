@@ -2,7 +2,6 @@
   "name": "study.pane.standards",
   "private": true,
   "description": "What checks and builds the code: tools/standards.py. None of it is in the pane or the app",
-  "type": "module",
   "devDependencies": {
     "@types/node": "26.6.12",
     "axe-core": "4.14.1",
