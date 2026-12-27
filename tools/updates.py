@@ -22,7 +22,7 @@ libraries the app itself uses are in ROOTS; everything else in libs.txt is what 
 
 Everything comes from the maker's own server: dl.google.com, repo1.maven.org, npm, and github.com.
 """
-import concurrent.futures as cf, functools, hashlib, json, os, re, subprocess, sys, tempfile, time, urllib.error, urllib.request, xml.etree.ElementTree as ET
+import concurrent.futures as cf, functools, hashlib, io, json, os, re, subprocess, sys, tempfile, time, urllib.error, urllib.request, xml.etree.ElementTree as ET
 from pathlib import Path
 
 PANE = Path(__file__).resolve().parents[1]
@@ -43,17 +43,39 @@ GOOGLE, MAVEN = 'https://dl.google.com/android/maven2/', 'https://repo1.maven.or
 
 
 def get(url):
-    for left in (2, 1, 0):  # a connection can drop now and then
+    for left in (3, 2, 1, 0):  # a connection can drop now and then, and a site can be asked too often: GitHub's computers share their addresses with everyone's
         try:
             token = os.environ.get('GH_TOKEN') if url.startswith('https://api.github.com/') else None  # GitHub's computers share an address, and with it how often it can be asked
             with urllib.request.urlopen(urllib.request.Request(url, headers={'Authorization': f'Bearer {token}'} if token else {}), timeout=120) as r:
                 return r.read()
-        except urllib.error.HTTPError:
-            raise
+        except urllib.error.HTTPError as e:
+            if not left or e.code not in (429, 500, 502, 503, 504):
+                raise
+            said = e.headers.get('Retry-After') or ''
+            time.sleep(min(60, int(said)) if said.isdigit() else 45 // left)  # 15, 22, and 45 seconds
         except OSError:
             if not left:
                 raise
             time.sleep(3)
+
+
+def patient(code, times):
+    """For the test: what get() gives, and how long it waited, when a site says `code` so many times. The second time the site itself says to wait 7 seconds."""
+    waits, n, was = [], 0, (urllib.request.urlopen, time.sleep)
+
+    def urlopen(r, timeout):
+        nonlocal n
+        n += 1
+        if n <= times:
+            raise urllib.error.HTTPError(r.full_url, code, '', {'Retry-After': '7'} if n > 1 else {}, None)
+        return io.BytesIO(b'there')
+    urllib.request.urlopen, time.sleep = urlopen, waits.append
+    try:
+        return get('https://example.com/').decode(), waits
+    except urllib.error.HTTPError as e:
+        return e.code, waits
+    finally:
+        urllib.request.urlopen, time.sleep = was
 
 
 def host(g):
@@ -406,6 +428,7 @@ def test():
              'a 1.1': ([('g', 'c', '1.0'), ('g', 'd-all', '2')], [], 'jar'), 'c 1.0': ([('g', 'old', '1')], [], 'jar'), 'c 1.2': ([], [], 'jar'), 'd-all 2': ([('g', 'd-android', '2')], [], None), 'd-android 2': ([], [], 'aar'), 'old 1': ([], [], 'jar')}
     same(resolve({('g', 'app'): '1'}, lambda g, a, v: books[f'{a} {v}']), {('g', 'app'): ('1', 'aar'), ('g', 'a'): ('1.1', 'jar'), ('g', 'b'): ('1.0', 'jar'), ('g', 'c'): ('1.2', 'jar'), ('g', 'd-android'): ('2', 'aar')},
          'the highest version asked for, what that one needs, and nothing left over from the lower one')
+    same([patient(429, 2), patient(503, 9), patient(404, 1)], [('there', [15, 7]), (503, [15, 7, 7]), (404, [])], 'a site that is asked too often is asked again after a while, and one that has nothing is not')
     same(*trials(), 'only that version, and nothing that begins like it')
     same([n for n, _ in actions() if not n.startswith('actions/')] + [f.name for f in FLOWS if re.search(r'\buses: (?!actions/|\./)', f.read_text(encoding='utf-8'))], [], "only GitHub's own steps")
     have = listed()
