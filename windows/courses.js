@@ -30,6 +30,8 @@ const SIDES = { lec: { unit: 'chapter', label: 'Ch', test: 'Exam', book: 'lectur
 
 // ------------------------------------------------------------ the readmes and the schedule
 
+let away = new Set();
+const there = f => fs.existsSync(f) || away.has(f);
 /** Each unit's sections of a book's readme ("## ch.18: Long tails"): the unit's scope, the PDF it names, by its place
  *  in the book's folder, and its rows (section, title, printed and PDF pages). */
 function readings(text) {
@@ -189,7 +191,7 @@ function unit(c, side, row) {
   for (const book of books) {
     const own = { book, bookName: c.who(book), optional: book !== main };
     (c.readings.get(book) || []).filter(r => r.scope === scope).forEach(({ pdf, rows }, n) => {
-      const file = pdf && path.join(c.repo, 'source', 'reading', book, pdf), here = file && fs.existsSync(file) ? file : null;
+      const file = pdf && path.join(c.repo, 'source', 'reading', book, pdf), here = file && there(file) ? file : null;
       for (const r of rows) {
         u.items.push({ type: 'reading', id: `read:${scope}:${book}:${r.section}`, was: own.optional ? null : `read:${scope}:${r.section}`,
                        ...r, ...own, doc: `${book}:${n}`, file: here });
@@ -213,7 +215,7 @@ function unit(c, side, row) {
     for (const v of vids(read(path.join(c.repo, 'source', 'vids', row.unit, from, 'readme.md')))) {
       const saved = v.saved && path.join(c.repo, '_untracked', 'source', 'vids', row.unit, from, v.saved);
       const said = words && v.stem && path.join(c.repo, words.level, row.unit, words.folder, from, `${v.stem}${words.file}.${words.ext[0]}`); // each word's time
-      u.items.push({ type: 'vid', id: `vid:${v.key}`, title: v.title, url: v.url, minutes: v.minutes, by, from: from.startsWith(X) ? from.slice(X.length) : from, stem: v.stem, file: saved && fs.existsSync(saved) ? saved : null, words: said && fs.existsSync(said) ? said : null });
+      u.items.push({ type: 'vid', id: `vid:${v.key}`, title: v.title, url: v.url, minutes: v.minutes, by, from: from.startsWith(X) ? from.slice(X.length) : from, stem: v.stem, file: saved && there(saved) ? saved : null, words: said && fs.existsSync(said) ? said : null });
       for (const k of ofVid) {
         const file = v.stem && k.ext.map(e => path.join(c.repo, k.level, k.folder, row.unit, `${v.stem}${k.file}.${e}`)).find(f => fs.existsSync(f));
         const what = k.label.replace(/^vid /i, '');
@@ -282,7 +284,8 @@ function general(c) {
 }
 
 /** Every course folder (one with a course.json), its exams and practicals, and their units. Also what's wrong, in plain words. */
-function scan(root) {
+function scan(root, elsewhere = new Set()) { // elsewhere: files that are only in OneDrive (syncing.js). They count as there, and are fetched when they're opened
+  away = elsewhere;
   const courses = [], problems = [];
   const { kinds } = JSON.parse(read(where.KINDS));
   for (const folder of dirs(root)) {

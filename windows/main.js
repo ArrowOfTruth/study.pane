@@ -2,7 +2,7 @@
 // This is the part with the windows. It scans the course folders (courses.js), keeps your progress (progress.js),
 // and is the only part that touches files: the pages in page/ name an item, and this decides what to open.
 'use strict';
-const { app, BrowserWindow, dialog, globalShortcut, ipcMain, nativeTheme, shell } = require('electron');
+const { app, BrowserWindow, dialog, globalShortcut, ipcMain, nativeTheme, safeStorage, shell } = require('electron');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -14,6 +14,9 @@ const { Follow } = require('./follow.js');
 const pages = require('./pages.js');
 const snapshot = require('./snapshot.js');
 const adding = require('./adding.js');
+const { Drive, SCHEME } = require('./onedrive.js');
+const { Live } = require('./live.js');
+const { Syncing } = require('./syncing.js');
 const captions = require('./captions.js');
 const maps = require('../shared/page/maps.js');
 const rules = require('../shared/page/rules.js');
@@ -76,10 +79,46 @@ function start() {
 
   // ------------------------------------------------------------ what there is to do
 
+  // ------------------------------------------------------------ the computer's own syncing (syncing.js)
+
+  const SIGN = path.join(app.getPath('userData'), 'onedrive.sign.in'); // locked by Windows for you alone
+  const kept = { get: () => { try { return safeStorage.decryptString(fs.readFileSync(SIGN)); } catch { return null; } },
+    set: t => { if (t === null) return fs.rmSync(SIGN, { force: true }); if (!safeStorage.isEncryptionAvailable()) throw new Error("Windows can't lock the sign-in, so it isn't kept."); fs.writeFileSync(SIGN, safeStorage.encryptString(t)); } };
+  const near = process.env.STUDY_PANE_ONEDRIVE, may = !where.DEV || !!near; // near: the tests' stand-in. A copy for working on the code never syncs your files
+  const me = process.env.STUDY_PANE_DEVICE || os.hostname(), OURS = 'study.pane/cloud.sync/';
+  let syncing = null, toldAt = 0, telling = null, fresh = null;
+  const tellSettings = () => { clearTimeout(telling); telling = setTimeout(() => { toldAt = Date.now(); for (const w of BrowserWindow.getAllWindows()) if (w.kind === 'settings') w.webContents.send('syncing'); }, Math.max(0, toldAt + 250 - Date.now())); };
+  function startSyncing() {
+    if (!may) return;
+    const drive = new Drive({ fetch, kept, test: near ? JSON.parse(near) : null });
+    syncing = new Syncing({ drive, live: o => new Live(o), keep: path.join(app.getPath('userData'), 'syncing'), old: ROOT, told: tellSettings,
+      ...(near && { mine: path.join(LOCAL, 'courses'), setting: path.join(LOCAL, 'courses.folder.json') }),
+      came: () => { if (!shown) return; clearTimeout(fresh); fresh = setTimeout(() => { rescan(); tellAll(); }, 300); },
+      rules: { its: p => p.startsWith(`${OURS}progress/devices/${me}/`), made: p => p.startsWith(`${OURS}tablet/`) && !p.startsWith(`${OURS}tablet/link/`) } });
+    if (syncing.s.was) syncing.clear(f => shell.trashItem(f)).catch(() => {});
+    syncing.start();
+  }
+  /** The browser came back from Microsoft's page. */
+  async function signedIn(address) {
+    try { if (!await syncing?.drive.finish(address)) return; syncing.trouble = ''; syncing.start(); } catch (e) { if (syncing) syncing.trouble = e.message; }
+    openSettings();
+    tellSettings();
+  }
+  /** A file that may be only in OneDrive, to open it now. */
+  const got = async f => { if (!f || fs.existsSync(f) || !syncing?.away().has(f)) return f; try { return await syncing.lend(f); } catch (e) { dialog.showMessageBox(main, { type: 'info', title: 'Study Pane', message: "It couldn't be fetched from OneDrive.", detail: e.message }); return null; } };
+  const again = () => { anew = true; app.relaunch(); app.quit(); };
+  let anew = false; // it starts again by itself
+  // With the pane closed it goes on syncing, as OneDrive's own program does: as it closes, it starts again with ONLY_SYNC, which shows no window and only syncs. Windows starts it that way too.
+  // Opening the pane is then that same one, which opens its windows (second-instance).
+  const ONLY_SYNC = '--syncing';
+  let shown = false, wanted = false; // shown: it has its windows. wanted: you opened it again while it was closing
+  const syncs = () => !!syncing?.goesOn;
+  const withWindows = on => near ? app.emit('with-windows', on) : app.setLoginItemSettings({ openAtLogin: on, args: [ONLY_SYNC] }); // only when you begin, go back, or say so in Settings, so what you turn off in Windows' own list stays off
+  const list = (no, n) => `${no.slice(0, 5).join('\n')}${no.length > 5 ? `\nand ${n > 49 ? 'more' : no.length - 5 + ' more'}` : ''}`;
   let scanned = 0;
   function rescan() {
     scanned = Date.now();
-    ({ courses, problems: missing } = scan(ROOT));
+    ({ courses, problems: missing } = scan(ROOT, syncing?.away()));
     index.clear();
     for (const c of courses) {
       for (const g of c.groups) for (const u of g.units) {
@@ -818,10 +857,11 @@ function start() {
       return;
     }
     if (item.type === 'vid') {
-      if (item.file) openVid(course, unit, item, at > 0 ? at : null);
+      if (item.file) { const file = await got(item.file); if (file) openVid(course, unit, { ...item, file }, at > 0 ? at : null); }
       else web(rules.watchUrl({ ...item, ...progress.get(course).of(item.id) }, at));
     } else if (item.file && item.type === 'reading') {
-      openBook(course, unit, item, from(e).kind === 'vid', +page || rules.pageOf({ ...item, ...progress.get(course).of(item.id, item.was) }), marks);
+      const file = await got(item.file);
+      if (file) openBook(course, unit, { ...item, file }, from(e).kind === 'vid', +page || rules.pageOf({ ...item, ...progress.get(course).of(item.id, item.was) }), marks);
     } else if (item.file && /\.pdf$/i.test(item.file)) {
       const its = answersPdf(item.file);
       openPdf(`wksht|${course}|${item.id}`, item.file, `${unit.label}: ${item.title}`, 1, '', 'wksht', item.by,
@@ -841,7 +881,8 @@ function start() {
     const c = courses.find(x => x.code === course);
     const from = !c || !at ? c : c.groups.find(g => g.id === at) || c.groups.flatMap(g => g.units).find(u => u.path === at);
     const l = from && from.links[n];
-    if (l) await openFile(l.file, `${at ? from.label : c.name}: ${l.label}`, l.label, l.by, page > 0 ? +page : 1);
+    const file = l && await got(l.file);
+    if (file) await openFile(file, `${at ? from.label : c.name}: ${l.label}`, l.label, l.by, page > 0 ? +page : 1);
   });
 
   handle('map', (e, course, at) => { // a chapter's whole concept map, for the main screen to draw
@@ -852,11 +893,57 @@ function start() {
     const l = (courses.find(c => c.code === course) || { links: [] }).links.find(x => x.kind === 'course.map');
     return l ? maps.course(fs.readFileSync(l.file, 'utf8')) : null;
   });
+  handle('syncing', async (e, what, ...a) => {
+    const s = syncing, sure = async o => (await dialog.showMessageBox(BrowserWindow.fromWebContents(e.sender), { type: 'question', title: 'Study Pane', cancelId: 1, noLink: true, ...o })).response === 0;
+    if (!s) return what === 'status' ? { step: 'none', asks: [], many: null, off: [] } : '';
+    const title = p => { const f = path.join(ROOT, ...p.split('/')), i = [...index.values()].find(x => x.item.file === f); return i ? `${i.unit.label}: ${i.item.title}` : p; };
+    switch (what) {
+      case 'status': { const t = s.status(); const its = t.many?.files || [], c = courses.find(x => its.length && its.every(p => p.startsWith(`${x.folder}/`)));
+        const u = c && c.groups.flatMap(g => g.units).find(x => its.every(p => p.includes(`/${x.path.split('/').slice(1).join('/')}/`)));
+        return { ...t, asks: t.asks.map(q => ({ ...q, title: title(q.path) })), many: t.many && { ...t.many, of: c ? `${c.name}${u ? `, ${u.label}` : ''}` : '' } }; }
+      case 'signIn': if (!near) app.setAsDefaultProtocolClient(SCHEME); /* so the browser can come back here. A test never changes that */ web(s.drive.signIn()); return 'Sign in on the page that opened in your browser. It comes back here by itself.';
+      case 'signOut': if (await sure({ message: 'Sign out of OneDrive?', detail: 'Nothing syncs on this computer until you sign in again. Every file stays where it is.', buttons: ['Sign out', 'Cancel'] })) s.signOut(); return '';
+      case 'fill': s.fill(); return '';
+      case 'pause': s.pause(!!a[0]); return '';
+      case 'use': { save(); writePages(); tellTablet(true); const no = await s.use(); if (no.length) return `Not yet: these aren't the same in both folders. Let OneDrive finish, and try again.\n${list(no, no.length)}`; withWindows(s.goesOn); again(); return ''; }
+      case 'closed': s.whileClosed(!!a[0]); withWindows(s.goesOn); return '';
+      case 'back': { save(); writePages(); tellTablet(true); const no = await s.back(); if (no.length) return `Not yet: these haven't reached the old folder. Let OneDrive finish, and try again.\n${list(no, no.length)}`; withWindows(false); again(); return ''; }
+      case 'open': shell.openPath(s.s.mine); return '';
+      case 'move': {
+        const { filePaths: [at] } = await dialog.showOpenDialog(BrowserWindow.fromWebContents(e.sender), { title: 'An empty folder for your courses', properties: ['openDirectory', 'createDirectory'] });
+        if (!at) return '';
+        const no = await s.move(at);
+        if (!no) again();
+        return no;
+      }
+      case 'want': {
+        const { Menu } = require('electron');
+        Menu.buildFromTemplate([['books', 'Books and other source files'], ['vids', 'Saved vids']].map(([k, label]) => ({ label, type: 'checkbox', checked: !s.s.off.includes(k), click: i => s.want(k, i.checked) }))).popup({ window: BrowserWindow.fromWebContents(e.sender) });
+        return '';
+      }
+      case 'older': { const f = path.join(s.keep, 'older'); fs.mkdirSync(f, { recursive: true }); shell.openPath(f); return ''; }
+      case 'program': shell.openExternal('odopen://settings'); return '';
+      case 'choose': return s.choose(...a.map(String)) ? '' : 'It changed again meanwhile. Look at it once more.';
+      case 'compare': {
+        const [p] = a.map(String), q = s.status().asks.find(x => x.path === p);
+        if (!q) return '';
+        const mine = path.join(ROOT, ...p.split('/')), theirs = await s.cloud.lend(p, path.join(s.keep, 'lent'));
+        await openFile(mine, `This computer: ${title(p)}`, title(p));
+        await openFile(theirs, `OneDrive: ${title(p)}`, title(p));
+        return '';
+      }
+      case 'many': s.chooseMany(a[0] === 'yes' ? 'yes' : 'no'); return '';
+      case 'many.show': { const m = s.status().many; if (m) await dialog.showMessageBox(BrowserWindow.fromWebContents(e.sender), { type: 'info', title: 'Study Pane', message: `${m.files.length} files`, detail: m.files.slice(0, 40).join('\n') + (m.files.length > 40 ? `\nand ${m.files.length - 40} more` : ''), buttons: ['OK'] }); return ''; }
+      default: return '';
+    }
+  });
+
   handle('sync', () => { // OneDrive does the syncing: this gives it everything there is, and reads what it brought
     rescan();
     save();
     tellAll();
     tellTablet(true);
+    syncing?.soon(0);
     return Object.values(unsaved).flat().length ? 'Not saved' : 'Saved';
   });
   handle('asOf', () => scanned);
@@ -1090,7 +1177,11 @@ function start() {
 
   // ------------------------------------------------------------ start and stop
 
-  app.on('second-instance', () => {
+  app.on('second-instance', (e, argv) => {
+    if (quitting) { wanted = true; return; }
+    if (!shown) return app.whenReady().then(show);
+    const back = argv.find(a => a.startsWith(`${SCHEME}:`));
+    if (back) signedIn(back);
     if (!main || main.isDestroyed()) return;
     if (main.isMinimized()) main.restore();
     main.show();
@@ -1098,10 +1189,26 @@ function start() {
   });
   app.on('window-all-closed', () => app.quit());
   app.on('will-quit', () => globalShortcut.unregisterAll());
-  app.on('before-quit', () => { progress.save(); writePages(); tellTablet(true); });
+  let ended = false;
+  app.on('before-quit', e => {
+    if (shown) { progress.save(); writePages(); tellTablet(true); }
+    if (!syncing || ended || anew || installing) return syncing?.stop();
+    e.preventDefault(); // what you did last goes up first, for a few seconds. The one that starts after it takes up the rest
+    quitting = true;
+    for (const w of BrowserWindow.getAllWindows()) w.hide();
+    syncing.end(3000).catch(() => {}).finally(() => { ended = true; if (wanted || shown && syncs()) app.relaunch({ args: wanted ? [] : [ONLY_SYNC] }); app.quit(); });
+  });
   app.on('quit', () => { if (installing) update.install(); }); // everything is saved and closed by now
 
   app.whenReady().then(() => {
+    startSyncing();
+    if (!process.argv.includes(ONLY_SYNC)) show();
+    else if (!syncs()) app.quit(); // you went back, signed out, or turned it off
+  });
+  /** The pane itself, once. */
+  function show() {
+    if (shown) return;
+    shown = true;
     rescan();
     openMain();
     tellTablet();
@@ -1117,5 +1224,5 @@ function start() {
       clearTimeout(soon);
       soon = setTimeout(tellAll, 500);
     });
-  });
+  }
 }

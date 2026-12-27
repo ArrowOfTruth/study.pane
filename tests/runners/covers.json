@@ -7,6 +7,11 @@
    "saved": ["calendar", "cards", "focus", "here", "list", "notes", "read", "slides", "vids"]
   },
   "files": {
+   "windows/cloud.js": ["syncing"],
+   "windows/onedrive.js": ["syncing"],
+   "windows/live.js": ["syncing"],
+   "windows/syncing.js": ["syncing"],
+   "windows/page/syncing.js": ["settings", "syncing"],
    "shared/page/shape.js": ["+panel"], "shared/page/apart.js": ["+panel"], "shared/page/parts.js": ["+panel"], "shared/page/panel.js": ["+panel"], "shared/page/menus.js": ["+panel"], "shared/page/tools.js": ["+panel"],
    "shared/page/calendar.js": ["calendar", "cards", "here", "home", "look", "notes", "semester"],
    "shared/page/dates.js": ["calendar", "cards", "here", "home", "notes", "semester"],

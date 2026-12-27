@@ -762,6 +762,9 @@ button.left3:hover { background: color-mix(in srgb, var(--card) 60%, transparent
 .settings .bad { color: var(--warn); }
 .settings .list { margin: 8px 0 6px; }
 .settings .row { padding-left: 9px; }
+.syncrow { display: flex; align-items: center; gap: 14px; padding: 12px 14px; min-height: 62px; .what { flex: 1; min-width: 0; overflow-wrap: anywhere; } .about { display: block; } &.dim > * { opacity: .55; } }
+.syncrow .n { flex: none; width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; background: var(--side); font-weight: 600; &.now { background: var(--accent); color: var(--card); } &.ok { background: var(--done); color: var(--card); } svg { width: 17px; height: 17px; } }
+.much { display: block; height: 6px; border-radius: 3px; background: var(--side); margin-top: 8px; overflow: hidden; i { display: block; height: 100%; background: var(--accent); } }
 .settings #said { min-height: 1.4em; margin-bottom: 4px; }
 .settings .group h2 { margin: 0; }
 /* the calendar's colors in Settings (colors.js): a week as it looks, and a row of six to pick from for each course and each kind of item */

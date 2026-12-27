@@ -14,7 +14,8 @@ const { PANE, DEV, PROGRAM } = require('../../windows/where.js'), TESTS = path.r
 const EXE = process.env.STUDY_PANE_EXE || path.join(PROGRAM, 'study.pane.exe'); // or another one
 const REAL = { places: true };        // shown for real, but see-through: hidden windows have no place
 const PAUSED = { focus: true, keys: true, places: true, slides: true, hotkeys: true }; // vids don't start by themselves
-const TWICE = { places: true };       // again in the same folder, as a new start
+const TWICE = { places: true, syncing: true }; // again in the same folder, as a new start
+const ARGS = { syncing: ['--syncing'] };       // what that new start is given: here, to sync without a window
 const AT_ONCE = 3, LONGEST = 100;     // tests side by side, and seconds for one
 
 const made = cp.spawnSync('python', [path.join(TESTS, 'made.up/made_up.py')], { encoding: 'utf8' });
@@ -42,7 +43,7 @@ const start = (name, again) => new Promise(done => {
   const env = { ...process.env, STUDY_PANE_TEST: path.join(__dirname, 'inside.the.pane.js'), STUDY_PANE_PROGRESS: path.join(dir, 'cloud.sync', 'progress'), STUDY_PANE_LOCAL: path.join(dir, 'local'),
     STUDY_PANE_DEVICE: 'test', STUDY_PANE_FOLLOW: `127.0.0.1:${47410 + all.indexOf(name)}`, /* each its own, or one hears the others */ PT_CASE: path.join(TESTS, 'windows', `${name}.js`), PT_LOG: log, PT_MAX: String((LONGEST - 10) * 1000),
     PT_REAL: REAL[name] ? '1' : '0', PT_PLAY: PAUSED[name] ? '0' : '1', PT_AGAIN: again ? '1' : '0' };
-  const p = cp.spawn(EXE, [], { env, stdio: 'ignore' }), stop = setTimeout(() => p.kill(), LONGEST * 1000);
+  const p = cp.spawn(EXE, again && ARGS[name] || [], { env, stdio: 'ignore' }), stop = setTimeout(() => p.kill(), LONGEST * 1000);
   p.on('exit', code => {
     clearTimeout(stop);
     const lines = fs.existsSync(log) ? fs.readFileSync(log, 'utf8').trim().split('\n') : [], wrong = lines.filter(l => l.includes('s FAIL '));

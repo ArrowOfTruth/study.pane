@@ -22,6 +22,7 @@
  },
  "tests": {
   "unit": {
+   "syncing": ["integration", "functional", "reliability", "security"],
    "adding": ["unit", "functional", "reliability"],
    "calendar": ["unit", "functional"],
    "captions": ["unit", "functional"],
@@ -47,6 +48,7 @@
    "update": ["unit", "functional"]
   },
   "windows": {
+   "syncing": ["system", "functional", "reliability"],
    "adding": ["system", "functional", "reliability", "usability"],
    "answers": ["system", "functional"],
    "apart": ["system", "functional", "reliability", "usability"],

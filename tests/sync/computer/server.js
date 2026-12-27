@@ -1,0 +1,92 @@
+// A stand-in for Microsoft on this computer, for the tests of the computer's own syncing: signing in, and a OneDrive in memory (Fake, fuzz.js) that answers as the real one does.
+'use strict';
+const http = require('http'), crypto = require('crypto');
+const { Fake, quick } = require('./fuzz.js');
+const { Changed, Missing } = require('../../../windows/cloud.js');
+
+async function server({ page = 200, port = 0 } = {}) {
+  const fake = new Fake(() => 0.9), s = { fake, asked: [], passes: new Set(), refresh: 'first', codes: new Map(), sockets: new Set(), say: null, up: new Map() };
+  const give = x => { const i = fake.give(x); return { id: i.id, name: i.name, size: i.size, eTag: i.tag, lastModifiedDateTime: new Date(i.time).toISOString(), fileSystemInfo: { lastModifiedDateTime: new Date(i.time).toISOString() },
+    ...(i.folder ? { folder: {} } : { file: { hashes: { quickXorHash: i.hash } } }), parentReference: { id: x.up } }; };
+  const web = http.createServer(async (q, r) => {
+    const body = await new Promise(done => { const b = []; q.on('data', x => b.push(x)).on('end', () => done(Buffer.concat(b))); });
+    const u = new URL(q.url, 'http://x'), p = decodeURIComponent(u.pathname), at = `http://127.0.0.1:${web.address().port}`;
+    const say = (n, o, h = {}) => { r.writeHead(n, { 'content-type': 'application/json', ...h }); r.end(o === undefined ? '' : Buffer.isBuffer(o) ? o : JSON.stringify(o)); };
+    s.asked.push(`${q.method} ${p}`);
+    if (s.say) { const no = s.say(q, p); if (no) return say(no[0], no[1] || {}, no[2]); }
+    if (p === '/token') {
+      const b = new URLSearchParams(body.toString());
+      if (b.get('grant_type') === 'authorization_code') { if (s.codes.get(b.get('code')) !== crypto.createHash('sha256').update(b.get('code_verifier')).digest('base64url')) return say(400, { error: 'invalid_grant', error_description: 'wrong proof' }); }
+      else if (!s.any && b.get('refresh_token') !== s.refresh) return say(400, { error: 'invalid_grant', error_description: 'It is over.\r\nTrace ID: 1' });
+      const pass = crypto.randomUUID();
+      s.passes.add(pass);
+      return say(200, { access_token: pass, refresh_token: s.refresh = crypto.randomUUID(), expires_in: 3600 });
+    }
+    if (p.startsWith('/data/')) { if (q.headers.authorization) return say(400, { error: { message: 'the pass came along' } }); const x = fake.items.get(p.slice(6)); return x ? say(200, x.data, { 'content-type': 'x' }) : say(404); }
+    if (p.startsWith('/put/')) {
+      if (q.headers.authorization) return say(400, { error: { message: 'the pass came along' } });
+      const id = p.slice(5), w = s.up.get(id);
+      if (q.method === 'DELETE') { s.up.delete(id); return say(204); }
+      const [, a, b, all] = /bytes (\d+)-(\d+)\/(\d+)/.exec(q.headers['content-range']).map(Number);
+      if (a !== w.data.length || b - a + 1 !== body.length || b + 1 < all && body.length % 327680) return say(416, { error: { message: 'a wrong piece' } });
+      w.data = Buffer.concat([w.data, body]);
+      if (w.data.length < all) return say(202, {});
+      s.up.delete(id);
+      const x = fake.look(w.p);
+      if (w.was ? !x || fake.give(x).tag !== w.was : x) return say(409);
+      return say(201, give(fake.put(w.p, w.data, w.time)));
+    }
+    if (!s.passes.has((q.headers.authorization || '').slice(7))) return say(401, { error: { code: 'InvalidAuthenticationToken' } });
+    const place = x => { const out = []; for (; x.up; x = fake.items.get(x.up)) out.unshift(x.name); return out.join('/'); };
+    const m = /^\/me\/drive\/items\/([^/:]+)(?::\/([^:]+):)?(?:\/(.*))?$/.exec(p), only = q.headers['if-match'], json = () => JSON.parse(body.toString() || '{}');
+    if (p.startsWith('/me/drive/root:/')) { const x = fake.look(p.slice(16)); return x ? say(200, give(x)) : say(404); }
+    if (p === '/me/drive/root/delta') {
+      const from = u.searchParams.get('from'), end = fake.log.length;
+      if (from === 'old') return say(410);
+      return say(200, { value: from === null ? [] : [...new Set(fake.log.slice(+from))].map(id => ({ id, parentReference: { id: fake.items.get(id)?.up } })), '@odata.deltaLink': `${at}/me/drive/root/delta?from=${end}` });
+    }
+    if (p === '/me/drive/root/subscriptions/socketIo') return say(200, { notificationUrl: `${at}/note?token=a`, expirationDateTime: new Date(Date.now() + 3600e3).toISOString() });
+    if (/^\/me\/drive\/root\/search/.test(p)) { const n = /q='(.*)'/.exec(p)[1]; return say(200, { value: [...fake.items.values()].filter(x => x.name.includes(n)).map(give) }); }
+    if (!m) return say(400, { error: { message: `what? ${p}` } });
+    const [, id, name, what] = m, x = fake.items.get(id);
+    if (!x) return say(404);
+    if (only && fake.give(x).tag !== only) return say(412);
+    if (what === 'children' && q.method === 'GET') {
+      const all = fake.kids(id).map(give), skip = +(u.searchParams.get('skip') || 0);
+      return say(200, { value: all.slice(skip, skip + page), ...(all.length > skip + page ? { '@odata.nextLink': `${at}/me/drive/items/${id}/children?skip=${skip + page}` } : {}) });
+    }
+    if (what === 'children') { const b = json(); if (fake.kids(id).some(k => k.name === b.name)) return say(409); fake.dir(`${place(x)}/${b.name}`); return say(201, {}); }
+    if (what === 'createUploadSession' || what?.startsWith('content') && q.method === 'PUT') {
+      const w = { p: name ? `${place(x)}/${name}` : place(x), was: name ? null : fake.give(x).tag, time: 0, data: Buffer.alloc(0) };
+      if (name && fake.look(w.p)) return say(409);
+      if (what.startsWith('content')) return say(201, give(fake.put(w.p, body, 1)));
+      w.time = Date.parse(json().item.fileSystemInfo?.lastModifiedDateTime) || 0;
+      const k = crypto.randomUUID(); s.up.set(k, w);
+      return say(200, { uploadUrl: `${at}/put/${k}` });
+    }
+    if (what === 'content') return say(302, undefined, { location: `${at}/data/${id}` });
+    if (q.method === 'DELETE') { if (!only) return say(400); fake.gone(x); return say(204); }
+    if (q.method === 'PATCH') { const b = json(); if (fake.kids(b.parentReference.id).some(k => k.name === b.name)) return say(409); fake.log.push(x.up); x.up = b.parentReference.id; x.name = b.name; x.v = ++fake.n; fake.log.push(x.id); return say(200, give(x)); }
+    const o = give(x); o.parentReference.path = `/drive/root:/${place(fake.items.get(x.up) || x)}`;
+    return say(200, o);
+  });
+  web.on('upgrade', (q, sock) => { // the line that says something changed: only what's needed of a WebSocket
+    sock.write(`HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${crypto.createHash('sha1').update(`${q.headers['sec-websocket-key']}258EAFA5-E914-47DA-95CA-C5AB0DC85B11`).digest('base64')}\r\n\r\n`);
+    const send = t => { const b = Buffer.from(t); sock.write(Buffer.concat([Buffer.from([0x81, b.length]), b])); };
+    sock.heard = [];
+    sock.on('data', b => { while (b.length > 5) { const n = b[1] & 127, k = b.subarray(2, 6), t = Buffer.from(b.subarray(6, 6 + n)); for (let i = 0; i < n; i++) t[i] ^= k[i & 3]; if ((b[0] & 15) === 1) { sock.heard.push(t.toString()); if (t.toString() === '40/note,') send('40/note,{}'); } b = b.subarray(6 + n); } });
+    sock.on('error', () => {}).on('close', () => s.sockets.delete(sock));
+    sock.send1 = send;
+    s.sockets.add(sock);
+    send('0{"pingInterval":25000,"pingTimeout":60000}');
+  });
+  await new Promise(r => web.listen(port, '127.0.0.1', r));
+  s.at = `http://127.0.0.1:${web.address().port}`;
+  s.test = { login: s.at, files: s.at };
+  s.tell = () => { for (const k of s.sockets) k.send1('42/note,["notification",{}]'); };
+  s.close = () => { for (const k of s.sockets) k.destroy(); web.closeAllConnections(); web.close(); };
+  /** What Microsoft's page does once you've said yes: the address the browser goes back to. */
+  s.yes = page => { const q = new URL(page).searchParams, code = crypto.randomUUID(); s.codes.set(code, q.get('code_challenge')); return `${q.get('redirect_uri')}?code=${code}&state=${q.get('state')}`; };
+  return s;
+}
+module.exports = { server, quick, Changed, Missing };

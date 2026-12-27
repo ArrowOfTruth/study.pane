@@ -1,0 +1,193 @@
+// When the computer syncs, and the move from the folder OneDrive's own program keeps to the pane's own (2026.12.27). How a file is synced is in cloud.js, and how OneDrive is asked in drive.js.
+//   off     OneDrive's own program does it, as until now. The pane does nothing
+//   filling the pane fills its own folder, from what's on this computer already. Everything still works from the old folder
+//   ready   its folder has every file, each compared with OneDrive's, and keeps up. Everything still works from the old one
+//   on      the pane, the agent's scripts, and Git work from its own folder. Nothing writes in the old one anymore
+// Moved to another folder: everything is copied there and compared, and only then is that one used. The one before goes to Windows' recycle bin.
+// Two programs never write in the same folder, and each step can be undone. The one place that says which folder is used is SETTING, which where.js, where.py, and the workspace's home.py read.
+'use strict';
+const fs = require('fs'), path = require('path'), os = require('os');
+const { Cloud, hash, Trouble, passed, mb } = require('./cloud.js');
+
+const LOOK = 60_000, REST = 3_000, GATHER = 1_000; // ms: how often it looks by itself; after the last change here; for several messages at once
+const BACK = 14 * 86_400_000; // ms: how long you can go back to the old folder
+const HOME = path.join(os.homedir(), 'study.pane'), SETTING = path.join(HOME, 'courses.folder.json');
+
+/** Which of the files that are only wanted if you say so this one is: 'books' (the source files), 'vids' (the saved ones), or '' for all the rest, which is always here. As in the Android app (Sync.kind), but this computer has all the rest too. */
+const kind = p => /^[^/]+\/source\//.test(p) && !/\.(md|url)$/.test(p) && !p.startsWith('study.pane/') ? 'books' : /^[^/]+\/_untracked\/source\/vids\//.test(p) ? 'vids' : '';
+
+const read = f => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return null; } };
+function write(f, o) { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(`${f}.tmp`, JSON.stringify(o, null, 1) + '\n'); fs.renameSync(`${f}.tmp`, f); }
+
+/** drive: drive.js. live: makes the line that says when something changed (live.js). keep: this computer's own folder for it. old: the folder OneDrive's program keeps. mine: the pane's own.
+ *  told(): something to show changed. came(paths): files came down. rules: its, made, held, written (cloud.js). */
+class Syncing {
+  constructor({ drive, live, keep, old, mine = path.join(HOME, 'courses'), setting = SETTING, snapshot = 'study.pane/cloud.sync/tablet/snapshot.json', told = () => {}, came = () => {}, rules = {}, now = Date.now }) {
+    Object.assign(this, { drive, keep, setting, snapshot, told, came, rules, now });
+    this.file = path.join(keep, 'syncing.json');
+    this.s = { step: 'off', old, mine, off: [], ...read(this.file) }; // off: what isn't to be on this computer: 'books', 'vids'
+    this.doing = '';
+    this.line = live({ address: () => drive.live(), news: () => this.soon(GATHER), state: () => told() });
+  }
+  save() { write(this.file, this.s); this.told(); }
+
+  // ---- what you do
+
+  /** Fill the pane's own folder, or go on with it. */
+  fill() { if (this.s.step !== 'off' || !this.drive.signedIn) return; this.s.step = 'filling'; this.s.paused = false; this.save(); this.start(); }
+  pause(on) { this.s.paused = on; this.save(); if (on) this.cloud?.stop(); else this.soon(0); }
+  /** Whether it goes on while the pane is closed (main.js). It does, until you say otherwise. */
+  whileClosed(on) { this.s.closed = !!on; this.save(); }
+  get goesOn() { return this.s.step === 'on' && this.drive.signedIn && this.s.closed !== false; }
+  /** Work from the pane's own folder from now on. Gives the files that aren't the same yet, and then nothing was changed. */
+  async use() {
+    if (this.s.step !== 'ready') return ['the folder is still being filled'];
+    await this.run();
+    const no = this.trouble ? [this.trouble] : await this.differs();
+    if (no.length) return no;
+    this.s = { ...this.s, step: 'on', since: this.now() };
+    write(this.setting, { courses: this.s.mine });
+    this.save();
+    return [];
+  }
+  /** Work from the old one again. Gives the files that haven't reached it yet, and then nothing was changed. */
+  async back() {
+    if (this.s.step !== 'on') return [];
+    if (!this.canGoBack) return ['the two weeks are over'];
+    await this.run();
+    const no = this.trouble ? [this.trouble] : fs.existsSync(this.s.old) ? await this.differs() : ["the old folder isn't there anymore"];
+    if (no.length) return no;
+    fs.rmSync(this.setting, { force: true });
+    this.s.step = 'ready';
+    this.save();
+    return [];
+  }
+  /** Have the books, or the saved vids, on this computer, or only in OneDrive. */
+  want(which, on) { if (!['books', 'vids'].includes(which)) return; this.s.off = this.s.off.filter(x => x !== which).concat(on ? [] : [which]); this.save(); this.soon(0); }
+  /** What's only in OneDrive: each file's full path here, as if it were. */
+  away() { return new Set(Object.keys(this.cloud?.off || {}).map(p => path.join(this.s.mine, ...p.split('/')))); }
+  /** One of those, fetched to open it now. */
+  async lend(file) { if (!this.cloud) throw new Trouble("The pane hasn't looked in your OneDrive yet. Try again in a moment."); return this.cloud.lend(path.relative(this.s.mine, file).split(path.sep).join('/'), path.join(this.keep, 'lent')); }
+
+  /** Move the courses to another folder, an empty one. Gives what's wrong, or nothing once it's done: then the pane starts again with it. */
+  async move(to) {
+    if (this.s.step !== 'on') return 'The pane has no folder of its own yet.';
+    const from = this.s.mine, inside = (a, b) => !path.relative(a, b).startsWith('..') && !path.isAbsolute(path.relative(a, b));
+    if (inside(from, to) || inside(to, from)) return 'Pick a folder that isn\'t in the one they are in now, or around it.';
+    if (fs.existsSync(to) && fs.readdirSync(to).length) return 'Pick an empty folder.';
+    await this.run();
+    if (this.trouble) return this.trouble;
+    this.stop();
+    try {
+      let size = 0, done = 0;
+      const all = [], go = rel => { for (const d of fs.readdirSync(path.join(from, ...rel), { withFileTypes: true })) { const p = [...rel, d.name]; if (d.isDirectory()) go(p); else if (d.isFile() && !passed(d.name)) { const s = fs.statSync(path.join(from, ...p)); all.push([p, s]); size += s.size; } } };
+      go([]);
+      fs.mkdirSync(to, { recursive: true });
+      const room = fs.statfsSync(to);
+      if (room.bavail * room.bsize < size + 2e9) return `There isn't enough free space there for ${mb(size)}.`;
+      for (const [p, s] of all) {
+        const f = path.join(to, ...p);
+        fs.mkdirSync(path.dirname(f), { recursive: true });
+        await fs.promises.copyFile(path.join(from, ...p), f);
+        fs.utimesSync(f, s.atime, s.mtime);
+        this.doing = `Moving: ${mb(done += s.size)} of ${mb(size)}.`;
+        this.told();
+      }
+      const no = await this.differs(from, to, true);
+      if (no.length) return `Not everything arrived the same, so the pane stays where it is: ${no.slice(0, 3).join(', ')}.`;
+      write(this.setting, { courses: to });
+      this.s = { ...this.s, mine: to, was: from };
+      this.save();
+      return '';
+    } catch (e) { return `It couldn't be moved, so the pane stays where it is: ${e.message}`; }
+    finally { this.doing = ''; if (this.s.mine === from) this.start(); this.told(); }
+  }
+  /** After a move, once the pane works from the new folder: the one before goes to the recycle bin. trash(folder). */
+  async clear(trash) { const { was, mine } = this.s; if (!was || was === mine) return; if (fs.existsSync(was)) await trash(was); delete this.s.was; this.save(); }
+
+  get canGoBack() { return this.s.step === 'on' && this.now() < this.s.since + BACK && fs.existsSync(this.s.old); }
+  signOut() { this.stop(); this.drive.signOut(); this.trouble = ''; this.told(); }
+
+  /** The files that aren't the same in the old folder and the pane's own. */
+  async differs(old = this.s.old, mine = this.s.mine, all = false) {
+    const look = at => { const all = new Map(), go = rel => { for (const d of fs.readdirSync(path.join(at, ...rel), { withFileTypes: true })) { if (passed(d.name) || d.name === '.git') continue; const p = [...rel, d.name]; if (d.isDirectory()) go(p); else all.set(p.join('/'), path.join(at, ...p)); } }; go([]); return all; };
+    const a = look(old), b = look(mine), out = [];
+    for (const p of new Set([...a.keys(), ...b.keys()])) {
+      if (!all && (this.rules.made?.(p) || !this.kept(p))) continue; // it's made again anyway, or it's only in OneDrive
+      const f = a.get(p), g = b.get(p);
+      if (!f || !g || fs.statSync(f).size !== fs.statSync(g).size || (!all && this.cloud?.state.files[p]?.h || await hash(g)) !== await hash(f)) out.push(p);
+      if (out.length >= 50) break;
+    }
+    return out;
+  }
+
+  kept(p) { return !this.s.off.includes(kind(p)); }
+
+  // ---- when
+
+  start() {
+    if (this.s.step === 'off' || !this.drive.signedIn || this.timer) return;
+    fs.mkdirSync(this.s.mine, { recursive: true });
+    this.timer = setInterval(() => this.soon(0), LOOK);
+    this.timer.unref?.();
+    try { this.watch = fs.watch(this.s.mine, { recursive: true }, (_, f) => { if (!f || !passed(path.basename(f))) this.soon(REST); }); this.watch.on('error', () => {}); } catch { /* the look each minute finds it */ }
+    this.line.start();
+    this.soon(0);
+  }
+  /** Before the pane closes: what was written goes up first, for at most this long. */
+  async end(ms = 20_000) { if (this.timer && this.s.step === 'on') await Promise.race([this.run(), new Promise(r => setTimeout(r, ms))]); this.stop(); }
+  stop() { clearInterval(this.timer); clearTimeout(this.next); this.timer = this.next = null; this.watch?.close(); this.watch = null; this.line.end(); this.cloud?.stop(); }
+  soon(ms) { const at = this.now() + ms; if (this.next && this.at <= at && ms) return; clearTimeout(this.next); this.at = at; this.next = setTimeout(() => { this.next = null; this.run(); }, ms); }
+
+  /** One at a time. One that's asked for meanwhile comes after it. */
+  run(all = false) {
+    if (this.going) { this.more = true; this.every ||= all; return this.going; }
+    return this.going = (async () => {
+      do { this.more = false; const every = all || this.every; this.every = all = false; await this.once(every); } while (this.more && !this.trouble && !this.s.paused);
+    })().finally(() => { this.going = null; });
+  }
+  async once(all) {
+    if (this.s.step === 'off' || this.s.paused || !this.drive.signedIn) return;
+    this.running = true;
+    this.told();
+    try {
+      this.s.where ||= await this.place();
+      if (!this.cloud || this.cloud.root !== this.s.mine) this.cloud = new Cloud({ root: this.s.mine, keep: this.keep, drive: this.drive, where: this.s.where, near: this.s.step === 'on' ? null : this.s.old, tell: t => { this.doing = t; this.told(); }, now: this.now, kept: p => this.kept(p), ...this.rules });
+      const r = await this.cloud.run(all);
+      this.trouble = '';
+      this.waits = r.waits.length;
+      this.last = this.now();
+      if (r.came) this.came(r.came);
+      if (this.s.step === 'filling') { this.s.step = 'ready'; this.save(); }
+    } catch (e) { if (!this.cloud?.stopped) this.trouble = e instanceof Trouble ? e.message : `Syncing stopped: ${e.message}`; }
+    this.running = false;
+    this.doing = '';
+    this.told();
+  }
+  /** Where the courses are in OneDrive: the folder with the pane's own list for the tablet in it. */
+  async place() {
+    const end = `/${this.snapshot}`, all = (await this.drive.named(path.posix.basename(end))).filter(p => p.endsWith(end)).map(p => p.slice(0, -end.length));
+    if (!all.length) throw new Trouble("Your courses' folder wasn't found in your OneDrive. Let OneDrive finish on this computer first.");
+    if (all.length > 1) throw new Trouble(`There's more than one folder with study.pane in your OneDrive: ${all.join(', ')}.`);
+    return all[0];
+  }
+
+  /** How much there is in the folder it works from now, to say so before it fills its own. Looked at once. */
+  async measure() {
+    if (this.much !== undefined) return;
+    this.much = 0;
+    let n = 0;
+    const go = async at => { for (const d of await fs.promises.readdir(at, { withFileTypes: true })) { const f = path.join(at, d.name); if (d.isDirectory()) await go(f); else if (d.isFile() && !passed(d.name)) n += (await fs.promises.stat(f)).size; } };
+    try { await go(this.s.old); this.much = n; this.told(); } catch { /* one went away meanwhile: it isn't said */ }
+  }
+  /** For Settings, and the menu's button. */
+  status() {
+    const { step, paused, mine, old, since, off } = this.s, c = this.cloud;
+    if (step === 'off' || step === 'filling' || step === 'ready') this.measure();
+    return { much: this.much || 0, step, paused: !!paused, signedIn: this.drive.signedIn, closed: this.s.closed !== false, mine, old, since, off, until: this.canGoBack ? since + BACK : 0, late: c?.late || null, share: c?.share ?? null, size: Object.values(c?.state.files || {}).reduce((n, f) => n + (f.s || 0), 0), running: !!this.running, doing: this.doing, trouble: this.trouble || '', last: this.last || 0, waits: this.waits || 0, line: this.line.on,
+      asks: Object.entries(c?.state.asks || {}).filter(([, q]) => !q.pick).map(([p, q]) => ({ path: p, ...q })), many: c?.state.many ? { which: c.state.many.which, files: c.state.many.files } : null };
+  }
+  choose(p, pick, here, there) { const ok = !!this.cloud?.choose(p, pick, here, there); if (ok) this.soon(0); return ok; }
+  chooseMany(pick) { const ok = !!this.cloud?.chooseMany(pick); if (ok) this.soon(0); return ok; }
+}
+module.exports = { Syncing, SETTING, kind };

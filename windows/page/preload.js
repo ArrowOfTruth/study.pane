@@ -85,5 +85,7 @@ contextBridge.exposeInMainWorld('pane', {
   onAnswersClosed: f => ipcRenderer.on('answers.closed', () => f()),
   adding: (what, ...a) => ipcRenderer.invoke('add', what, ...a), // files for your courses (adding.js): 'choose', 'dropped', 'waiting', 'one', 'guess', 'put', or 'clear'
   onDrop: f => { dropped = f; },
+  syncing: (what, ...a) => ipcRenderer.invoke('syncing', what, ...a), // the computer's own syncing, for Settings: 'status', or what you chose (main.js)
+  onSyncing: f => ipcRenderer.on('syncing', () => f()),
   onChange: f => ipcRenderer.on('changed', () => f()),
 });

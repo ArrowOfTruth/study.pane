@@ -20,7 +20,9 @@ const its = (course, name) => [path.join(course, 'agent', 'course', name), path.
 /** Whether there's a course in this folder: a folder with a course.json. */
 const courses = at => { try { return fs.readdirSync(at).some(d => its(path.join(at, d), 'course.json')); } catch { return false; } };
 const DEV = LIVE !== PANE;
-const told = process.env.STUDY_PANE_COURSES || said.courses, around = path.dirname(LIVE);
+/** The folder you had the pane use for its own syncing (syncing.js), if there's a course in it. where.py and the workspace's home.py read the same file. */
+const chosen = (() => { try { const at = JSON.parse(fs.readFileSync(path.join(require('os').homedir(), 'study.pane', 'courses.folder.json'), 'utf8')).courses; return courses(at) ? at : null; } catch { return null; } })();
+const told = process.env.STUDY_PANE_COURSES || chosen || said.courses, around = path.dirname(LIVE);
 const HOME = told ? path.resolve(told) : courses(around) ? around : null;
 const AWAY = path.resolve(process.env.PANE_AWAY || said.away || path.join(require('os').homedir(), '.study.pane'));
 /** What syncs, for the courses in this folder. */

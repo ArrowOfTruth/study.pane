@@ -20,7 +20,10 @@ _f = PANE.with_name(f'{PANE.name}.places.json')
 _said = json.loads(_f.read_text(encoding='utf-8')) if _f.exists() else {}
 LIVE = Path(_said.get('live') or PANE)
 DEV = LIVE != PANE
-HOME = Path(os.environ.get('STUDY_PANE_COURSES') or _said.get('courses') or LIVE.parent)
+_c = Path.home() / 'study.pane/courses.folder.json'  # the folder the pane keeps in step with OneDrive by itself, once you have it do that (windows/syncing.js)
+_chosen = json.loads(_c.read_text(encoding='utf-8')).get('courses') if _c.exists() else None
+_chosen = _chosen if _chosen and any(Path(_chosen).glob('*/agent/course/course.json')) else None
+HOME = Path(os.environ.get('STUDY_PANE_COURSES') or _chosen or _said.get('courses') or LIVE.parent)
 AWAY = Path(os.environ.get('PANE_AWAY') or _said.get('away') or Path.home() / '.study.pane')
 SYNC = (AWAY / 'pane.trial' if DEV else HOME / 'study.pane') / 'cloud.sync'
 YOURS = HOME / 'study.pane/cloud.sync'
