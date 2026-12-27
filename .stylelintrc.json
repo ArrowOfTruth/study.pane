@@ -1,0 +1,6 @@
+{
+  "extends": "stylelint-config-standard",
+  "reportNeedlessDisables": true,
+  "reportDescriptionlessDisables": true,
+  "reportInvalidScopeDisables": true
+}

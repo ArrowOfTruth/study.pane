@@ -1,0 +1,7 @@
+# The user wants the newest of everything (tools/updates.py), so an action has its newest version
+# there and no fingerprint. Only GitHub's own are used, which updates.py checks.
+rules:
+  unpinned-uses:
+    config:
+      policies:
+        "actions/*": ref-pin

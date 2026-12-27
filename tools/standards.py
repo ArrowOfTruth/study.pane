@@ -1,0 +1,551 @@
+"""Check the code against the published standards, with the tools everyone uses for that.
+
+    python tools/standards.py get              install the tools that are missing
+    python tools/standards.py check [FOLDER]   every check on that repo. Without a name: this one
+    python tools/standards.py check --only ruff ty    only these checks
+    python tools/standards.py fix [FOLDER]     the layout, and what a tool can correct safely
+    python tools/standards.py test             plant a fault for each check, which has to find it
+
+Which standard each language goes by, and which rules are off and why, is in the shared rules'
+standards.md. The settings are at the top of this repo: ruff.toml, .oxlintrc.json,
+.prettierrc.json, .stylelintrc.json, .htmlvalidate.json, and zizmor.yml. The other repos are
+checked with the same ones.
+
+Nothing counts as only a warning. An exception is one line, with its reason beside it.
+
+The tools are never part of what goes out. npm's are in node_modules/ (package.json), Python's in
+an environment of their own (standards.txt), and the rest in the folder for what is only here
+(standards.lock.json has where each comes from, and its fingerprint).
+"""
+
+import argparse
+import concurrent.futures
+import dataclasses
+import hashlib
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tarfile
+import tempfile
+import urllib.request
+import zipfile
+from pathlib import Path
+from typing import TYPE_CHECKING, cast
+
+from repo import AWAY, PANE
+
+if TYPE_CHECKING:
+    from collections.abc import Callable, Sequence
+
+HERE = Path(__file__).resolve().parent
+WINDOWS = os.name == 'nt'
+MODULES = PANE / 'node_modules'
+ENVIRONMENT = AWAY / 'envs/standards'
+SCRIPTS = ENVIRONMENT / ('Scripts' if WINDOWS else 'bin')
+OTHERS = AWAY / 'standards'
+LOCK = HERE / 'standards.lock.json'
+NEEDS = HERE / 'standards.txt'
+STAMP = '.made.from'
+
+# Files that others made, or that a tool writes. Nobody here can correct them.
+NOT_OURS = re.compile(r'(^|/)(package-lock|seconds\.per\.test|updates\.held)\.json$|^notices/')
+
+# What javac has to open up for Error Prone, by Error Prone's own instructions.
+EXPORTS = ('api', 'file', 'main', 'model', 'parser', 'processing', 'tree', 'util')
+OPENS = ('code', 'comp')
+
+# How each tool is told that a line is an exception, and what a reason looks like after it.
+EXCEPTIONS = re.compile(
+    r"""
+      (?P<python>\#\s*(?:noqa|ty:\s*ignore|type:\s*ignore|pragma:\s*no\s+cover)[^#\n]*)
+    | (?P<script>(?:oxlint|eslint)-disable[\w-]*[^\n*]*)
+    | (?P<types>@ts-expect-error[^\n]*)
+    | (?P<style>stylelint-disable[\w-]*[^\n*]*)
+    | (?P<page>\[html-validate-disable[^\]]*\])
+    | (?P<layout>prettier-ignore[^\n]*)
+    | (?P<java>@SuppressWarnings\([^)]*\)[^\n]*)
+    """,
+    re.VERBOSE,
+)
+REASON = re.compile(r'(--|//|:\s*[^\d\s]|\#|\().*\w{3,}.*\s+\w+')
+
+
+@dataclasses.dataclass(frozen=True)
+class Check:
+    """One tool, the files it looks at, and how it's started."""
+
+    name: str
+    standard: str
+    files: re.Pattern[str]
+    command: Callable[[Path, list[str]], list[list[str]]]
+    fix: Callable[[Path, list[str]], list[list[str]]] | None = None
+
+
+def fingerprint(file: Path) -> str:
+    """Give a file's SHA-256."""
+    return hashlib.sha256(file.read_bytes()).hexdigest()
+
+
+def run(command: Sequence[str | Path], at: Path) -> tuple[int, str]:
+    """Run a command in a folder. Give how it ended, and all it said."""
+    ended = subprocess.run(
+        [str(part) for part in command],
+        cwd=at,
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+        encoding='utf-8',
+        errors='replace',
+        env={**os.environ, 'NO_COLOR': '1', 'PYTHONUTF8': '1'},
+        check=False,
+    )
+    return ended.returncode, ended.stdout
+
+
+# ---- where each tool is
+
+
+def lock() -> dict[str, dict[str, str]]:
+    """Read where the tools come from that are in neither npm nor PyPI."""
+    return cast('dict[str, dict[str, str]]', json.loads(LOCK.read_text(encoding='utf-8')))
+
+
+def other(name: str) -> Path:
+    """Give where such a tool's file is kept."""
+    said = lock()[name]
+    return OTHERS / said['url'].format(version=said['version']).rsplit('/', 1)[1]
+
+
+def actionlint() -> Path:
+    """Give actionlint's program, which comes packed."""
+    return OTHERS / ('actionlint.exe' if WINDOWS else 'actionlint')
+
+
+def npm(package: str, script: str) -> list[str]:
+    """Give the command for a tool from npm: its own script, started by Node."""
+    return ['node', str(MODULES / package / script)]
+
+
+def python(name: str) -> str:
+    """Give a program of the tools' own Python environment."""
+    return str(SCRIPTS / (f'{name}.exe' if WINDOWS else name))
+
+
+# ---- getting them
+
+
+def stale(folder: Path, *made_from: Path) -> str:
+    """Give the fingerprint a folder should have been made from, or nothing if it was."""
+    wanted = '\n'.join(fingerprint(file) for file in made_from)
+    stamp = folder / STAMP
+    same = stamp.is_file() and stamp.read_text(encoding='ascii') == wanted
+    return '' if same else wanted
+
+
+def finish(code: int, said: str, what: str) -> None:
+    """Stop with an error if getting something failed."""
+    if code:
+        sys.exit(f'{what} could not be installed:\n{said[-2000:]}')
+
+
+def get_npm() -> None:
+    """Install npm's, exactly as package-lock.json has them. None of their scripts are run."""
+    wanted = stale(MODULES, PANE / 'package-lock.json')
+    if wanted:
+        program = shutil.which('npm')
+        if program is None:
+            sys.exit('npm is missing. It comes with Node.js.')
+        quiet = ('--ignore-scripts', '--no-audit', '--no-fund')
+        finish(*run([program, 'ci', *quiet], PANE), 'The tools from npm')
+        (MODULES / STAMP).write_text(wanted, encoding='ascii')
+
+
+def get_python() -> None:
+    """Install Python's in an environment of their own."""
+    wanted = stale(ENVIRONMENT, NEEDS)
+    if wanted:
+        finish(*run([sys.executable, '-m', 'venv', ENVIRONMENT], PANE), "The tools' environment")
+        install = [python('python'), '-m', 'pip', 'install', '-q', '--disable-pip-version-check']
+        finish(*run([*install, '-r', NEEDS], PANE), "Python's tools")
+        (ENVIRONMENT / STAMP).write_text(wanted, encoding='ascii')
+
+
+def get_other(name: str) -> None:
+    """Download one of the rest, unless the right one is here already."""
+    said, file = lock()[name], other(name)
+    if not file.is_file() or fingerprint(file) != said['sha256']:
+        url = said['url'].format(version=said['version'])
+        with urllib.request.urlopen(url, timeout=120) as answer:  # noqa: S310 -- https, from the lock
+            content = answer.read()
+        if hashlib.sha256(content).hexdigest() != said['sha256']:
+            sys.exit(f"{url} isn't the file that standards.lock.json names")
+        part = file.with_suffix('.part')
+        part.write_bytes(content)
+        part.replace(file)
+    if name.startswith('actionlint'):
+        program = actionlint()
+        if file.suffix == '.zip':
+            with zipfile.ZipFile(file) as packed:
+                program.write_bytes(packed.read(program.name))
+        else:
+            with tarfile.open(file) as packed:
+                packed.extract(program.name, OTHERS, filter='data')
+
+
+def get() -> None:
+    """Install what's missing, all at once."""
+    OTHERS.mkdir(parents=True, exist_ok=True)
+    not_here = 'actionlint-linux' if WINDOWS else 'actionlint-windows'
+    names = [name for name in lock() if name != not_here]
+    with concurrent.futures.ThreadPoolExecutor(8) as pool:
+        jobs = [pool.submit(get_npm), pool.submit(get_python)]
+        jobs += [pool.submit(get_other, name) for name in names]
+        for job in jobs:
+            job.result()
+
+
+# ---- what each check runs
+
+
+def places(at: Path) -> list[str]:
+    """Give the folders a repo's scripts import each other from, for ty."""
+    found = sorted({file.parent for file in ours(at, re.compile(r'\.py$'))})
+    shared = [PANE / 'course.tools', PANE / 'tools'] if at != PANE else []
+    return [part for folder in [*found, *shared] for part in ('--extra-search-path', str(folder))]
+
+
+def javac(files: Sequence[str | Path], classpath: str, to: Path) -> list[str]:
+    """Give the command that compiles Java with every warning of javac's and Error Prone's."""
+    tools = 'jdk.compiler/com.sun.tools.javac'
+    return [
+        'javac',
+        *(f'-J--add-exports={tools}.{name}=ALL-UNNAMED' for name in EXPORTS),
+        *(f'-J--add-opens={tools}.{name}=ALL-UNNAMED' for name in OPENS),
+        '-XDcompilePolicy=simple',
+        '--should-stop=ifError=FLOW',
+        '-processorpath',
+        os.pathsep.join(str(other(name)) for name in ('error-prone', 'dataflow-errorprone')),
+        '-Xplugin:ErrorProne',
+        '-Xlint:all',
+        '-Werror',
+        '-encoding',
+        'utf-8',
+        *(['-cp', classpath] if classpath else []),
+        '-d',
+        str(to),
+        *map(str, files),
+    ]
+
+
+def java(name: str, *a: str) -> list[str]:
+    """Give the command for a tool that's one .jar."""
+    return ['java', *a, '-jar', str(other(name))]
+
+
+def prettier() -> list[str]:
+    """Give the command for Prettier with its settings."""
+    settings = ('--config', str(PANE / '.prettierrc.json'), '--ignore-path', os.devnull)
+    return [*npm('prettier', 'bin/prettier.cjs'), '--log-level=warn', *settings]
+
+
+RUFF = ('--config', str(PANE / 'ruff.toml'))
+CHECKS = (
+    Check(
+        'ruff',
+        'PEP 8 and PEP 257: mistakes and descriptions',
+        re.compile(r'\.py$'),
+        lambda _, files: [[python('ruff'), 'check', *RUFF, *files]],
+        lambda _, files: [[python('ruff'), 'check', '--fix', *RUFF, *files]],
+    ),
+    Check(
+        'ruff-format',
+        'PEP 8: layout',
+        re.compile(r'\.py$'),
+        lambda _, files: [[python('ruff'), 'format', '--check', *RUFF, *files]],
+        lambda _, files: [[python('ruff'), 'format', *RUFF, *files]],
+    ),
+    Check(
+        'ty',
+        'PEP 484: types',
+        re.compile(r'\.py$'),
+        lambda at, files: [
+            [python('ty'), 'check', '--error-on-warning', '--error', 'all', *places(at), *files]
+        ],
+    ),
+    Check(
+        'typescript',
+        'types, in the strict mode',
+        re.compile(r'(^|/)tsconfig[^/]*\.json$'),
+        lambda _, files: [[*npm('typescript', 'bin/tsc'), '-p', file] for file in files],
+    ),
+    Check(
+        'oxlint',
+        "Google's TypeScript guide: mistakes",
+        re.compile(r'\.(ts|js|mjs|cjs)$'),
+        lambda _, files: [
+            [
+                *npm('oxlint', 'bin/oxlint'),
+                *('-c', str(PANE / '.oxlintrc.json')),
+                *('--type-aware', '--deny-warnings', '--report-unused-disable-directives'),
+                *files,
+            ]
+        ],
+        lambda _, files: [
+            [
+                *npm('oxlint', 'bin/oxlint'),
+                *('-c', str(PANE / '.oxlintrc.json'), '--type-aware', '--fix'),
+                *files,
+            ]
+        ],
+    ),
+    Check(
+        'prettier',
+        "Google's TypeScript, HTML, and CSS guides: layout",
+        re.compile(r'\.(ts|js|mjs|cjs|css|html|json|ya?ml)$'),
+        lambda _, files: [[*prettier(), '--check', *files]],
+        lambda _, files: [[*prettier(), '--write', *files]],
+    ),
+    Check(
+        'stylelint',
+        "Google's CSS guide",
+        re.compile(r'\.css$'),
+        lambda _, files: [
+            [
+                *npm('stylelint', 'bin/stylelint.mjs'),
+                *('--config', str(PANE / '.stylelintrc.json'), '--max-warnings=0'),
+                *files,
+            ]
+        ],
+        lambda _, files: [
+            [
+                *npm('stylelint', 'bin/stylelint.mjs'),
+                *('--config', str(PANE / '.stylelintrc.json'), '--fix'),
+                *files,
+            ]
+        ],
+    ),
+    Check(
+        'html-validate',
+        "Google's HTML guide, and WHATWG's standard",
+        re.compile(r'\.html$'),
+        lambda _, files: [
+            [
+                *npm('html-validate', 'bin/html-validate.mjs'),
+                *('--config', str(PANE / '.htmlvalidate.json'), '--max-warnings=0'),
+                *files,
+            ]
+        ],
+    ),
+    Check(
+        'google-java-format',
+        "Google's Java guide: layout",
+        re.compile(r'\.java$'),
+        lambda _, files: [
+            [*java('google-java-format'), '--dry-run', '--set-exit-if-changed', *files]
+        ],
+        lambda _, files: [[*java('google-java-format'), '--replace', *files]],
+    ),
+    Check(
+        'checkstyle',
+        "Google's Java guide: names and descriptions",
+        re.compile(r'\.java$'),
+        lambda _, files: [
+            [
+                *java('checkstyle', '-Dorg.checkstyle.google.severity=error'),
+                *('-c', '/google_checks.xml'),
+                *files,
+            ]
+        ],
+    ),
+    Check(
+        'actionlint',
+        "GitHub's workflow syntax",
+        re.compile(r'^\.github/workflows/[^/]+\.ya?ml$'),
+        lambda _, files: [[str(actionlint()), '-no-color', *files]],
+    ),
+    Check(
+        'zizmor',
+        "security of GitHub's workflows",
+        re.compile(r'^\.github/(workflows|actions/.+)/[^/]+\.ya?ml$'),
+        lambda _, files: [
+            [
+                python('zizmor'),
+                *('--offline', '--no-progress', '--persona', 'pedantic'),
+                *('--config', str(PANE / 'zizmor.yml')),
+                *files,
+            ]
+        ],
+    ),
+)
+REASONS = 'reasons'  # the one check that no tool has
+
+
+# ---- checking
+
+
+def ours(at: Path, which: re.Pattern[str]) -> list[Path]:
+    """Give the files of a repo that were written here and have such a name."""
+    listed = ('ls-files', '-z', '-co', '--exclude-standard')
+    code, said = run(['git', '-c', 'core.quotepath=off', *listed], at)
+    if code:
+        sys.exit(f'{at} is not a repo: {said}')
+    names = sorted({name for name in said.split('\0') if name and not NOT_OURS.search(name)})
+    top = Path(run(['git', 'rev-parse', '--show-toplevel'], at)[1].strip())
+    return [top / name for name in names if which.search(name) and (top / name).is_file()]
+
+
+def named(at: Path, files: list[Path]) -> list[str]:
+    """Give files as the tools are told them: from the repo's top, with forward slashes."""
+    return [file.relative_to(at).as_posix() for file in files]
+
+
+def unexplained(at: Path) -> str:
+    """Find every exception without a reason."""
+    wrong = []
+    for file in ours(at, re.compile(r'\.(py|ts|js|mjs|css|html|java|ya?ml)$')):
+        if file == Path(__file__).resolve():
+            continue  # it has the patterns themselves
+        for number, line in enumerate(file.read_text(encoding='utf-8').splitlines(), 1):
+            found = EXCEPTIONS.search(line)
+            if found and not REASON.search(line[found.start() + 1 :]):
+                name = file.relative_to(at).as_posix()
+                wrong.append(f'{name}:{number}: an exception without its reason: {line.strip()}')
+    return '\n'.join(wrong)
+
+
+def look(check: Check, at: Path) -> tuple[bool, str]:
+    """Run one check on a repo. Give whether all is well, and what was said if not."""
+    files = named(at, ours(at, check.files))
+    said = []
+    for command in check.command(at, files) if files else []:
+        code, text = run(command, at)
+        if code:
+            said.append(text)
+    return not said, '\n'.join(said)
+
+
+def check_all(at: Path, only: Sequence[str]) -> bool:
+    """Run the checks on a repo, all at once, and say how each went."""
+    chosen = [check for check in CHECKS if not only or check.name in only]
+    wrong = 0
+    with concurrent.futures.ThreadPoolExecutor(os.cpu_count() or 4) as pool:
+        jobs = [(check, pool.submit(look, check, at)) for check in chosen]
+        for check, job in jobs:
+            well, said = job.result()
+            print(f'{"ok   " if well else "ERROR"} {check.name}: {check.standard}', flush=True)
+            if not well:
+                wrong += 1
+                print('\n'.join(f'    {line}' for line in said.splitlines()), flush=True)
+    if not only or REASONS in only:
+        said = unexplained(at)
+        wrong += bool(said)
+        print(f'{"ERROR" if said else "ok   "} {REASONS}: every exception says why')
+        if said:
+            print('\n'.join(f'    {line}' for line in said.splitlines()))
+    return not wrong
+
+
+def fix_all(at: Path, only: Sequence[str]) -> None:
+    """Have the tools correct what they can. One after the other: they write the same files."""
+    for check in CHECKS:
+        if check.fix and (not only or check.name in only):
+            files = named(at, ours(at, check.files))
+            for command in check.fix(at, files) if files else []:
+                run(command, at)
+            print(f'done  {check.name}')
+
+
+# ---- its own test
+
+INJECTED = """name: a
+on: pull_request_target
+jobs:
+  a:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo ${{ github.event.pull_request.title }}
+"""
+COMPARED = """class A {
+  static boolean same(String a) {
+    return a == new String("a");
+  }
+}
+"""
+PLANTED = {
+    'ruff': ('a.py', 'import os\n'),
+    'ruff-format': ('a.py', '"""A."""\n\nx = {  "a":1 }\n'),
+    'ty': ('a.py', '"""A."""\n\nx: int = "a"\n'),
+    'oxlint': ('a.js', 'var a = 1;\nif (a == 2) debugger;\n'),
+    'prettier': ('a.css', 'a{color:red}\n'),
+    'stylelint': ('a.css', 'a {\n  colr: red;\n}\n'),
+    'html-validate': ('a.html', '<!DOCTYPE html>\n<html><body><img src="a.png"></body></html>\n'),
+    'google-java-format': ('A.java', 'class A { int  a; }\n'),
+    'checkstyle': ('A.java', 'class A {\n  int bad_name;\n}\n'),
+    'actionlint': ('.github/workflows/a.yml', 'on: push\njobs:\n  a:\n    runs-on: nowhere\n'),
+    'zizmor': (
+        '.github/workflows/a.yml',
+        INJECTED,
+    ),
+    REASONS: ('a.py', '"""A."""\n\nx = 1  # noqa: E501\n'),
+}
+TYPES = {
+    'tsconfig.json': '{"compilerOptions": {"strict": true, "noEmit": true, "types": []}}\n',
+    'a.ts': 'export const a: number = "a";\n',
+}
+
+
+def planted(name: str, files: dict[str, str]) -> str:
+    """Give what's wrong when a check doesn't find the fault that was planted for it."""
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
+        at = Path(folder).resolve()
+        run(['git', 'init', '-q'], at)
+        for file, text in files.items():
+            (at / file).parent.mkdir(parents=True, exist_ok=True)
+            (at / file).write_text(text, encoding='utf-8', newline='\n')
+        if name == 'error-prone':
+            code, said = run(javac(['A.java'], '', at / 'out'), at)
+            return '' if code and 'errorprone' in said else f'{name} found nothing: {said}'
+        if name == REASONS:
+            return '' if unexplained(at) else f'{name} found nothing'
+        well, said = look(next(check for check in CHECKS if check.name == name), at)
+        broken = re.search(r'(?i)cannot find module|traceback|no such file|panic', said)
+        return f'{name} found nothing, or did not start: {said}' if well or broken else ''
+
+
+def test() -> None:
+    """Plant one fault for each check, and see that it's found."""
+    get()
+    faults = {name: {file: text} for name, (file, text) in PLANTED.items()}
+    faults |= {'typescript': TYPES, 'error-prone': {'A.java': COMPARED}}
+    missing = {check.name for check in CHECKS} - set(faults)
+    wrong = [f'no fault is planted for {name}' for name in sorted(missing)]
+    with concurrent.futures.ThreadPoolExecutor(6) as pool:
+        wrong += [said for said in pool.map(planted, faults, faults.values()) if said]
+    print('\n'.join(wrong) or f'standards.py: each of {len(faults)} planted faults was found')
+    sys.exit(1 if wrong else 0)
+
+
+def main() -> None:
+    """Do what the command line asks for."""
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
+    parser.add_argument('what', choices=['get', 'check', 'fix', 'test'])
+    parser.add_argument('folder', nargs='?', type=Path, default=PANE)
+    parser.add_argument('--only', nargs='+', default=[])
+    asked = parser.parse_args()
+    if asked.what == 'test':
+        test()
+    get()
+    if asked.what == 'check' and not check_all(asked.folder.resolve(), asked.only):
+        sys.exit(1)
+    if asked.what == 'fix':
+        fix_all(asked.folder.resolve(), asked.only)
+
+
+if __name__ == '__main__':
+    main()

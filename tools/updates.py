@@ -1,5 +1,5 @@
 """The study pane is made of the newest of everything, like an image that says `latest` (the user's choice, 2026.12.25): Electron, what makes its installer, Google's libraries in the
-Android app, the Android build tools, and the ready-made steps GitHub runs (actions).
+Android app, the Android build tools, what checks its code (standards.py), and the ready-made steps GitHub runs (actions).
 
 KEEP IT THIS WAY. It's on purpose, and it's the rule here even where fixed versions are thought of as better practice: don't put a version, a range, or a lock on anything "to be safe".
 
@@ -22,7 +22,7 @@ libraries the app itself uses are in ROOTS; everything else in libs.txt is what 
 
 Everything comes from the maker's own server: dl.google.com, repo1.maven.org, npm, and github.com.
 """
-import concurrent.futures as cf, functools, hashlib, io, json, os, re, subprocess, sys, tempfile, time, urllib.error, urllib.request, xml.etree.ElementTree as ET
+import concurrent.futures as cf, functools, hashlib, io, json, os, re, shutil, subprocess, sys, tempfile, time, urllib.error, urllib.request, xml.etree.ElementTree as ET
 from pathlib import Path
 
 PANE = Path(__file__).resolve().parents[1]
@@ -35,6 +35,7 @@ PACKAGE, INSTALLER = PANE / 'tools/package.py', PANE / 'tools/installer'
 HELD = PANE / 'tools/updates.held.json'  # { name: { version: what it broke } }
 NAMES = {'Java': 'latest', 'Python': '3.x', 'Node': 'latest'}  # what .github asks for
 NEEDS = PANE / 'tests/needs.txt'
+CHECKERS, CHECKERS_LOCK = PANE / 'tools/standards.txt', PANE / 'tools/standards.lock.json'  # what checks the code (standards.py). npm's are in package.json
 ON_GITHUB = bool(os.environ.get('GITHUB_ACTIONS'))
 SDK = Path(os.environ.get('ANDROID_HOME', 'C:/Android'))
 ROOTS = ('androidx.pdf:pdf-ink', 'androidx.pdf:pdf-viewer-fragment', 'androidx.ink:ink-authoring', 'androidx.appcompat:appcompat', 'com.google.android.material:material')
@@ -295,13 +296,46 @@ def versions():
         return 'actions', name, now, list(map(str, range(1, int(re.match(r'v(\d+)', json.loads(get(f'https://api.github.com/repos/{name}/releases/latest'))['tag_name'])[1]) + 1)))
     out, wrong = [], []
     with cf.ThreadPoolExecutor(8) as x:
-        for f in [x.submit(electron), x.submit(installer), *(x.submit(root, r) for r in ROOTS), x.submit(tools), x.submit(platform), *(x.submit(action, *a) for a in actions())]:
+        for f in [*(x.submit(checker, *c) for c in checkers()), x.submit(electron), x.submit(installer), *(x.submit(root, r) for r in ROOTS), x.submit(tools), x.submit(platform), *(x.submit(action, *a) for a in actions())]:
             try:
                 part, name, now, all = f.result()
                 out.append((part, name, now, newest(now, all, skip.get(name, {}))))
             except (OSError, KeyError, ValueError) as e:
                 wrong.append(f'{type(e).__name__}: {e}')
     return out, wrong
+
+
+def checkers():
+    """Give what checks the code (standards.py), with the versions it has now: [(part, name, version)]."""
+    node = json.loads((PANE / 'package.json').read_text(encoding='utf-8'))['devDependencies']
+    python = re.findall(r'(?m)^([\w-]+)==(\S+)', CHECKERS.read_text(encoding='utf-8'))
+    others = json.loads(CHECKERS_LOCK.read_text(encoding='utf-8'))
+    return [
+        *(('checkers from npm', *x) for x in node.items()),
+        *(('checkers from PyPI', *x) for x in python),
+        *(('checkers', name, said['version']) for name, said in others.items()),
+    ]
+
+
+def checker(part, name, now):
+    """Look up the versions there are of one of them."""
+    skip = held().get(name)
+    if part == 'checkers from npm':
+        found = json.loads(get(f'https://registry.npmjs.org/{name}' + ('' if skip else '/latest')))  # all of them is many megabytes
+        versions = list(found['versions']) if skip else [found['version']]
+    elif part == 'checkers from PyPI':
+        found = json.loads(get(f'https://pypi.org/pypi/{name}/json'))
+        versions = list(found['releases']) if skip else [found['info']['version']]
+    else:
+        url = json.loads(CHECKERS_LOCK.read_text(encoding='utf-8'))[name]['url']
+        if url.startswith(MAVEN):
+            listed_at = url.split('/{version}/')[0] + '/maven-metadata.xml'
+            versions = re.findall(r'<version>([^<]+)', get(listed_at).decode())
+        else:
+            repo = '/'.join(url.split('/')[3:5])
+            tag = json.loads(get(f'https://api.github.com/repos/{repo}/releases/latest'))['tag_name']
+            versions = [re.sub(r'^\D+', '', tag)]
+    return part, name, now, versions
 
 
 def report():
@@ -387,10 +421,47 @@ def steps(new):
             swap(FLOWS, rf'(uses: {name}(?:/[\w-]+)?@v)\d+', rf'\g<1>{v}')
 
 
+def npm_checkers(new):
+    """Take newer checkers from npm, and write down every part of them with its fingerprint."""
+    file = PANE / 'package.json'
+    said = json.loads(file.read_text(encoding='utf-8'))
+    said['devDependencies'].update({name: version for _, name, _, version in new})
+    with tempfile.TemporaryDirectory() as t:
+        at = Path(t) / 'package.json'
+        at.write_text(json.dumps(said, indent=2) + '\n', encoding='utf-8', newline='\n')
+        program = shutil.which('npm')
+        run('cmd' if os.name == 'nt' else 'env', *(['/c'] if os.name == 'nt' else []), program,
+            '--prefix', t, 'install', '--package-lock-only', '--ignore-scripts', '--no-audit', '--no-fund')
+        parts = json.loads((Path(t) / 'package-lock.json').read_text(encoding='utf-8'))
+        for p in parts['packages'].values():
+            p.pop('deprecated', None)
+            p.pop('funding', None)
+        shutil.copyfile(at, file)
+    lock = json.dumps(parts, indent=1) + '\n'
+    (PANE / 'package-lock.json').write_text(lock, encoding='utf-8', newline='\n')
+
+
+def python_checkers(new):
+    """Take newer checkers from PyPI."""
+    for _, name, _, version in new:
+        swap([CHECKERS], rf'^{re.escape(name)}==.*', f'{name}=={version}')
+
+
+def other_checkers(new):
+    """Take newer checkers from Maven and GitHub, each with its fingerprint."""
+    lock = json.loads(CHECKERS_LOCK.read_text(encoding='utf-8'))
+    for _, name, _, version in new:
+        its = lock[name]
+        its['sha256'] = hashlib.sha256(get(its['url'].format(version=version))).hexdigest()
+        its['version'] = version
+    CHECKERS_LOCK.write_text(json.dumps(lock, indent=2) + '\n', encoding='utf-8', newline='\n')
+
+
 def latest():
     """Take the newest of everything. What can't be had now stays as it was, and that's said: a build never waits for it."""
     new = report()
-    for part, take in (('electron', electron), ('installer', installer), ('libraries', libraries), ('tools', tools), ('actions', steps)):
+    for part, take in (('electron', electron), ('installer', installer), ('libraries', libraries), ('tools', tools), ('actions', steps),
+                       ('checkers from npm', npm_checkers), ('checkers from PyPI', python_checkers), ('checkers', other_checkers)):
         some = [x for x in new if x[0] == part]
         if some:
             try:

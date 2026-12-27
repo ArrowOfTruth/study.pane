@@ -1,0 +1,30 @@
+# How Python is checked and laid out, in every repo (tools/standards.py). Each rule that is off
+# has its reason here, and the user sees this list.
+line-length = 99 # PEP 8 lets a team choose up to 99
+target-version = "py315"
+
+[lint]
+select = ["ALL"]
+ignore = [
+  # Ruff's own list of rules that contradict its layout
+  "W191", "E111", "E114", "E117", "D203", "D206", "D213", "D300",
+  "Q000", "Q001", "Q002", "Q003", "Q004", "COM812", "COM819", "ISC002",
+  # About libraries that aren't used here
+  "PT",      # pytest: the tests have runners of their own
+  "INP001",  # packages: these are scripts, started by their path
+  "CPY001",  # a copyright notice in every file: license.txt has the one there is
+  # Not in PEP 8, PEP 257, or PEP 484, and against what these scripts are for
+  "S101",    # assert is how the scripts' own tests check
+  "T201",    # print is how a command answers
+  "S603", "S607", # starting git, gh, adb, java, and node by name is most of what they do
+  "PLR2004", # numbers: status codes, sizes of pages, and places on a screen
+  "FBT",     # True and False as arguments
+  "EM", "TRY003", # where the text of an error stands
+  "C901", "PLR0911", "PLR0912", "PLR0913", "PLR0914", "PLR0915", "PLR0917", # how long and branched
+]
+
+[lint.pydocstyle]
+convention = "pep257"
+
+[format]
+quote-style = "single" # as the code has always had it, and as Google's TypeScript guide has it
