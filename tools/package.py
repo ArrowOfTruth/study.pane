@@ -89,7 +89,7 @@ def setup(to, version, pane, program, quick=False):
     with tempfile.TemporaryDirectory() as t:
         work = Path(t)
         folder(work / 'pane', version, pane, program)
-        for n in ('package.json', 'package-lock.json'):
+        for n in ('package.json', 'package-lock.json', 'uninstall.nsh'):
             shutil.copyfile(INSTALLER / n, work / n)
         said = json.loads((work / 'package.json').read_text(encoding='utf-8'))
         said['version'] = version

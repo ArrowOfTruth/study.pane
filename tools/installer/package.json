@@ -12,6 +12,7 @@
     "publish": null,
     "win": { "target": "nsis" },
     "nsis": {
+      "include": "uninstall.nsh",
       "oneClick": true,
       "perMachine": false,
       "artifactName": "study.pane.setup.exe",

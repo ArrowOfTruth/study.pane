@@ -35,12 +35,19 @@ async function go() {
   await until(() => version() === '2020.101.1' && fs.existsSync(exe), 'the older one is installed, without an administrator');
   for (const at of [path.join(os.homedir(), 'Desktop'), path.join(process.env.APPDATA, 'Microsoft/Windows/Start Menu/Programs')]) await until(() => fs.existsSync(path.join(at, 'Study Pane.lnk')), `it has a shortcut in ${path.basename(at)}`, 10);
 
+  // what the pane has Windows do once it syncs by itself: an update keeps it, and uninstalling takes it away
+  const RUN = 'HKCU:/Software/Microsoft/Windows/CurrentVersion/Run', BACK = 'HKCU:/Software/Classes/msal4207a0e2-a0a3-4e2b-8bf5-628398b72dfc';
+  ps(`Set-ItemProperty ${RUN} study.pane '"${exe}" --syncing'; New-Item ${BACK}/shell/open/command -Force -Value x`);
+  const told = () => ps(`[bool](Get-ItemProperty ${RUN}).'study.pane'; Test-Path ${BACK}`).split(/\s+/).join();
+  assert.equal(told(), 'True,True');
+
   const asked = path.join(t, 'asked.txt');
   spawn(exe, [], { detached: true, stdio: 'ignore', env: { ...process.env, STUDY_PANE_LATEST: `http://127.0.0.1:${server.address().port}`, STUDY_PANE_TEST: __filename, PANE_ASKED: asked } }).unref();
   await until(() => fs.existsSync(list), 'it opens, with the courses that were picked before');
   await until(() => fs.readFileSync(asked, 'utf8').includes(`Update Study Pane? A newer version is here: ${next} You have: 2020.101.1`), 'it finds the newer one by itself, and asks');
   await until(() => version() === next && fs.existsSync(exe), 'the newer one is installed', 180);
   await until(running, 'and opens again by itself');
+  assert.equal(told(), 'True,True', 'an update keeps what Windows was told');
   assert.equal(fs.readFileSync(asked, 'utf8').trim().split('\n').length, 1, 'it asked once');
 
   ps('Get-Process study.pane -ErrorAction SilentlyContinue | Stop-Process -Force');
@@ -54,6 +61,7 @@ async function go() {
 
   spawnSync(path.join(pane, 'Uninstall study.pane.exe'), ['/S']);
   await until(() => !fs.existsSync(exe), 'uninstalled');
+  await until(() => told() === 'False,False', 'and Windows no longer starts it');
   assert.equal(fs.readFileSync(kept, 'utf8'), '{"version":1,"items":{}}');
   assert.equal(fs.readFileSync(path.join(mine, 'courses.txt'), 'utf8'), courses);
   console.log('ok    progress, courses, and settings are still there');
