@@ -265,18 +265,23 @@ jobs:
         uses: actions/upload-artifact@v7
         with: { name: android-app-that-passed-every-test, path: signed, retention-days: 7 }
 
-  gate: # GitHub lets main have a commit only once this has passed on it. It always runs, since a job that's left out would count as passed
+  gate: # GitHub lets main have a commit only once this has marked it as tested. A mark (a commit status), since GitHub doesn't count the jobs of a run that was asked for (workflow_dispatch) toward a protected branch
     name: "${{ (needs.plan.outputs.final == 'true' || github.ref == 'refs/heads/main') && 'every test has passed on this very commit' || 'only some of the tests were asked for' }}"
     needs: [plan, own, app, sync, tablet, made-up, windows, installer]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 2
+    permissions: { statuses: write }
     steps:
       - name: stop if any part failed or was stopped
         env: { WENT: "${{ join(needs.*.result, ' ') }}" }
         run: |
           echo "$WENT"
           case " $WENT " in *failure*|*cancelled*) exit 1;; esac
+      - name: mark this commit as tested, so main can have it
+        if: needs.plan.outputs.final == 'true'
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: gh api 'repos/${{ github.repository }}/statuses/${{ github.sha }}' -f state=success -f context='tested, so main can have it' -f description='every test has passed on this very commit' -f target_url='${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}'
 
   package: # only for main, and only here is the key that tablets know the app by: the environment gives it to no other branch
     name: "sign the app, release the new version, and renew the readme's pictures"

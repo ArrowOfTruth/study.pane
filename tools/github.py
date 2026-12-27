@@ -20,7 +20,7 @@ goes on. A name that only says it's a test or a try is refused (named).
 
 Commit first, on main here, in small commits. A check sends those very commits to the branch, and starts the tests on them, once look.py has found nothing private. It never overwrites the branch: a
 correction is one more commit. What comes back is written down here as if they had run here, so it's the same rule wherever a test ran. When every test has passed on the last commit, GitHub lets main
-have it: push main, and the branch can go. GitHub refuses a push to main of any commit it hasn't seen pass (the last job of .github/workflows/tests.yml, GATE). The push runs whatever hasn't passed on
+have it: push main, and the branch can go. GitHub refuses a push to main of any commit that hasn't been marked as tested (GATE, by the last job of .github/workflows/tests.yml). The push runs whatever hasn't passed on
 that very code yet, and then releases it. A push to a branch alone tests nothing: it's how unfinished work is kept safe.
 
 Only GitHub's standard computers, which are free for a public repo. Never a larger one, and never this computer as one of them: anyone could have it run something.
@@ -41,7 +41,7 @@ from repo import DEV, PANE, REPO, git
 
 ABOUT = {'pens': 'pens and erasing', 'wksht': 'the wksht screen', 'reader': 'txtbk and study guides', 'lists': 'main screen and class notes', 'drive': 'OneDrive and updates', 'semester': 'six courses in the middle of a semester'}  # tests/tablet/<this>.py
 TIMES = '.github/seconds.per.test.json'
-GATE = 'every test has passed on this very commit'  # the job that main waits for: this name is in main's protection on GitHub too
+GATE = 'tested, so main can have it'  # the mark that main waits for: this name is in main's protection on GitHub too
 TABLET = True  # whether the virtual tablet runs there too. It needs a public repo's computers, with 4 processors and 16 GB: with 2 and 8 it froze
 TABLETS, SHORT = 16, 150  # virtual tablets at once, each on a computer of its own, and how many seconds of tests are worth another one. GitHub gives 20 computers at a time (docs.github.com, Actions limits): the app, syncing, the windows, and the installer have the other four
 PASSED = 'android-app-that-passed-every-test'  # what the run leaves then
@@ -218,8 +218,8 @@ def keep(message):
 
 def passed(sha):
     """Whether GitHub has seen this very commit pass, so that main can have it."""
-    said = gh('api', f'repos/{REPO}/commits/{sha}/check-runs?check_name={GATE.replace(" ", "%20")}', check=False)  # nothing, for one that GitHub doesn't have
-    return any(c['conclusion'] == 'success' for c in json.loads(said or '{}').get('check_runs', []))
+    said = gh('api', f'repos/{REPO}/commits/{sha}/status', check=False)  # nothing, for one that GitHub doesn't have
+    return any(c['context'] == GATE and c['state'] == 'success' for c in json.loads(said or '{}').get('statuses', []))
 
 
 def check(branch, changed, names):
@@ -311,7 +311,7 @@ def test():
     each = [sum(took[n] for n in x['names'].split()) for x in tablets(all, took)]
     assert len(each) <= TABLETS and max(each) < sum(took.values()) / TABLETS + max(took.values()), 'none has much more to do than the others'
     flow = (PANE / '.github/workflows/tests.yml').read_text(encoding='utf-8')
-    assert flow.count(GATE) == 1, 'the last job of tests.yml has that name'
+    assert flow.count(f"-f context='{GATE}'") == 1, 'the last job of tests.yml gives that mark'
     jobs = re.findall(r'(?m)^  ([\w-]+):(?: *#.*)?\n    (?:name|needs):', flow)
     gate = re.search(r'(?ms)^  gate:.*?needs: \[(.*?)\]', flow)[1].split(', ')
     assert set(jobs) - {'gate', 'all', 'package'} == set(gate), 'it waits for every part that tests something'
