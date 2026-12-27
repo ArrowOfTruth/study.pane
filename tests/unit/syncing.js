@@ -81,23 +81,171 @@ test('signing in, large and empty files, a rename as a move, being told to wait,
  s.close(); fs.rmSync(dir,{recursive:true}); 
 });
 
-test('from the old folder to the new one and back, many files gone at once, and moved to another folder', async () => { const s=await server(),d=fs.mkdtempSync(path.join(os.tmpdir(),'syncing.')),old=path.join(d,'old'),mine=path.join(d,'mine'),setting=path.join(d,'set.json'); let tok=null;
- const T='edu/current',put=(p,x)=>{s.fake.put(`${T}/${p}`,Buffer.from(x),1.7e12);fs.mkdirSync(path.dirname(path.join(old,p)),{recursive:true});fs.writeFileSync(path.join(old,p),x);};
- put('study.pane/cloud.sync/tablet/snapshot.json','{}'); for(let i=0;i<40;i++)put(`k/product/f${i}.md`,`t${i}`);
- const drive=new Drive({fetch,kept:{get:()=>tok,set:t=>{tok=t}},test:s.test}); const make=()=>new Syncing({drive,live:o=>new Live({...o,first:50}),keep:path.join(d,'keep'),old,mine,setting,rules:{made:p=>p.endsWith('snapshot.json')}}); let y=make();
- y.fill(); assert.equal(y.s.step,'off'); await drive.finish(s.yes(drive.signIn())); y.fill(); await until(()=>y.s.step==='ready','filled'); assert.equal(s.asked.filter(a=>a.startsWith('GET /data')).length,0);
- fs.writeFileSync(path.join(old,'k/product/late.md'),'not up yet'); assert.deepEqual(await y.use(),['k/product/late.md']); assert.ok(!fs.existsSync(setting)); s.fake.put(`${T}/k/product/late.md`,Buffer.from('not up yet'),1.7e12);
- assert.deepEqual(await y.use(),[]); assert.equal(JSON.parse(fs.readFileSync(setting)).courses,mine);
- fs.writeFileSync(path.join(mine,'k/product/new.md'),'mine'); const t=Date.now(); await until(()=>s.fake.look(`${T}/k/product/new.md`),'up');  await until(()=>!y.going&&y.line.on,'rest');
- s.fake.put(`${T}/k/product/f1.md`,Buffer.from('tablet'),1.7e12); const u=Date.now(); s.tell(); await until(()=>fs.readFileSync(path.join(mine,'k/product/f1.md'),'utf8')==='tablet','down'); 
- await until(()=>!y.going,'rest'); for(let i=2;i<40;i++) fs.rmSync(path.join(mine,`k/product/f${i}.md`)); await until(()=>y.status().many,'asked'); assert.equal(y.status().many.files.length,38); assert.ok(s.fake.look(`${T}/k/product/f5.md`)); y.chooseMany('no'); await until(()=>fs.existsSync(path.join(mine,'k/product/f39.md'))&&!y.going,'back'); assert.equal(y.status().many,null);
- assert.deepEqual((await y.back()).sort(),['k/product/f1.md','k/product/new.md']); fs.cpSync(mine,old,{recursive:true}); assert.deepEqual(await y.back(),[]); assert.ok(!fs.existsSync(setting));
- assert.deepEqual(await y.use(),[]); y.want('books',false); assert.equal(y.s.off.join(),'books'); y.want('books',true); const to=path.join(d,'other'); assert.match(await y.move(path.join(mine,'in')),/isn't in/); assert.equal(await y.move(to),''); assert.equal(JSON.parse(fs.readFileSync(setting)).courses,to); assert.equal(fs.readFileSync(path.join(to,'k/product/f1.md'),'utf8'),'tablet'); y=make(); assert.equal(y.s.mine,to); await y.clear(async f=>fs.rmSync(f,{recursive:true})); assert.ok(!fs.existsSync(mine)); y.start(); await until(()=>y.last&&!y.going,'after the move'); assert.equal(y.trouble,''); assert.equal(s.fake.look(`${T}/k/product/f1.md`)!=null,true); y.s.since-=15*864e5; assert.deepEqual(await y.back(),['the two weeks are over']); y.stop(); y=make(); assert.equal(y.s.step,'on'); y.start(); await until(()=>y.last,'again'); await y.end(); s.close(); await new Promise(r=>setTimeout(r,200)); fs.rmSync(d,{recursive:true,force:true});  
+/** A stand-in OneDrive with a course in it, and what makes a Syncing for it. Everything ends with the test, also when that fails. */
+async function ground(t) {
+  const s = await server(), d = fs.mkdtempSync(path.join(os.tmpdir(), 'syncing.')), T = 'edu/current', mine = path.join(d, 'mine'), setting = path.join(d, 'set.json');
+  let tok = null;
+  const put = (p, x) => s.fake.put(`${T}/${p}`, Buffer.from(x), 1.7e12);
+  put('kite.101/agent/course/course.json', '{}');
+  put('study.pane/cloud.sync/tablet/snapshot.json', '{}');
+  for (let i = 0; i < 40; i++) put(`kite.101/product/f${i}.md`, `t${i}`);
+  const drive = new Drive({ fetch, kept: { get: () => tok, set: x => { tok = x; } }, test: s.test });
+  const made = [], make = (using = null, more = {}) => { const y = new Syncing({ drive, live: o => new Live({ ...o, first: 50 }), keep: path.join(d, 'keep'), using, mine, setting, rules: { made: p => p.endsWith('snapshot.json') }, ...more }); made.push(y); return y; };
+  const used = () => JSON.parse(fs.readFileSync(setting, 'utf8')).courses;
+  t.after(async () => { for (const y of made) y.stop(); s.close(); await new Promise(r => setTimeout(r, 100)); fs.rmSync(d, { recursive: true, force: true, maxRetries: 5 }); });
+  return { s, d, T, mine, setting, put, drive, make, used, signIn: () => drive.finish(s.yes(drive.signIn())) };
+}
+
+test('a new computer: nothing until you sign in, then every file comes, and only then is the folder used', async t => {
+  const { s, T, mine, setting, make, used, signIn } = await ground(t), y = make();
+  y.start();
+  assert.equal(y.timer, undefined);
+  assert.equal(y.s.step, 'filling');
+  await signIn();
+  let early = false;
+  y.told = () => { early ||= fs.existsSync(setting) && fs.readdirSync(path.join(mine, 'kite.101/product')).length < 40; };
+  y.start();
+  await until(() => y.s.step === 'on', 'full');
+  assert.equal(early, false);
+  assert.equal(used(), mine);
+  assert.equal(fs.readFileSync(path.join(mine, 'kite.101/product/f39.md'), 'utf8'), 't39');
+  assert.equal(s.asked.some(a => /^(PUT|PATCH|DELETE)/.test(a)), false, 'nothing in OneDrive was changed');
+  assert.equal(y.status().off.length, 0);
+  assert.ok(s.fake.look(`${T}/kite.101/product/f1.md`));
+});
+
+test('stopped halfway, and its folder emptied or gone meanwhile: it goes on, and never takes anything away in OneDrive', async t => {
+  for (const lost of ['nothing', 'some', 'everything']) {
+    const { s, T, mine, setting, make, used, signIn } = await ground(t), y = make();
+    await signIn();
+    fs.mkdirSync(mine);
+    const fetch = y.drive.download.bind(y.drive);
+    let n = 0;
+    y.drive.download = (...a) => { if (++n === 30) y.cloud.stop(); return fetch(...a); };
+    await y.run();
+    assert.equal(y.s.step, 'filling');
+    assert.ok(!fs.existsSync(setting));
+    y.cloud.write(); // as it is every few seconds of a longer one
+    y.stop();
+    const here = path.join(mine, 'kite.101/product'), got = fs.readdirSync(here);
+    assert.ok(got.length > 5 && got.length < 40);
+    if (lost === 'some') for (const f of got.slice(0, 4)) fs.rmSync(path.join(here, f));
+    if (lost === 'everything') fs.rmSync(mine, { recursive: true });
+    const z = make();
+    z.start();
+    await until(() => z.s.step === 'on', `full, with ${lost} lost`);
+    assert.equal(used(), mine);
+    assert.equal(fs.readdirSync(here).length, 40);
+    for (let i = 0; i < 40; i++) assert.ok(s.fake.look(`${T}/kite.101/product/f${i}.md`));
+    assert.equal(s.asked.some(a => a.startsWith('DELETE')), false);
+  }
+});
+
+test('the folder it worked from is gone: the pane is set up again, and OneDrive keeps everything', async t => {
+  const { s, T, mine, make, signIn } = await ground(t), y = make();
+  await signIn();
+  y.start();
+  await until(() => y.s.step === 'on', 'full');
+  await y.end();
+  fs.rmSync(mine, { recursive: true });
+  const z = make(); // where.js finds no course there, so there's no folder in use
+  assert.equal(z.s.step, 'filling');
+  z.start();
+  await until(() => z.s.step === 'on', 'full again');
+  assert.equal(fs.readdirSync(path.join(mine, 'kite.101/product')).length, 40);
+  assert.ok(s.fake.look(`${T}/kite.101/product/f7.md`));
+});
+
+test("what OneDrive's own program has here is copied, only read, only when it's the same, and never once the folder is used", async t => {
+  const { s, d, T, mine, make, signIn } = await ground(t), theirs = path.join(d, 'theirs'), asked = [];
+  const put = (p, x) => { fs.mkdirSync(path.dirname(path.join(theirs, p)), { recursive: true }); fs.writeFileSync(path.join(theirs, p), x); };
+  for (let i = 1; i < 40; i++) put(`kite.101/product/f${i}.md`, i === 5 ? 'x5' : `t${i}`); // one isn't there, and one is another version
+  put('kite.101/product/only.there.md', 'x');
+  const near = at => { asked.push(at); return theirs; }, y = make(null, { near });
+  await signIn();
+  y.start();
+  await until(() => y.s.step === 'on', 'full');
+  assert.deepEqual(asked, [T]);
+  assert.equal(s.asked.filter(a => a.startsWith('GET /data')).length, 4); // those two, the list, and course.json
+  assert.equal(fs.readFileSync(path.join(mine, 'kite.101/product/f5.md'), 'utf8'), 't5');
+  assert.ok(!fs.existsSync(path.join(mine, 'kite.101/product/only.there.md')));
+  assert.equal(fs.readdirSync(path.join(theirs, 'kite.101/product')).length, 40);
+  await y.end();
+  fs.rmSync(theirs, { recursive: true });
+  const z = make(mine, { near });
+  z.start();
+  await until(() => z.last, 'again');
+  assert.equal(z.trouble, '');
+  assert.equal(z.cloud.near, null);
+  assert.equal(asked.length, 1);
+});
+
+test('where the courses are in OneDrive, also before any device has made the list, and what is said when that is not clear', async t => {
+  const { s, T, put, make, signIn } = await ground(t), y = make();
+  await signIn();
+  assert.equal(await y.place(), T);
+  s.fake.del(`${T}/study.pane/cloud.sync/tablet/snapshot.json`);
+  assert.equal(await y.place(), T);
+  put('tide.102/agent/course/course.json', '{}');
+  assert.equal(await y.place(), T);
+  s.fake.put('elsewhere/kite.101/agent/course/course.json', Buffer.from('{}'), 1.7e12);
+  await assert.rejects(y.place(), /more than one folder with courses/);
+  for (const p of [`${T}/kite.101`, `${T}/tide.102`, 'elsewhere/kite.101']) s.fake.del(`${p}/agent/course/course.json`);
+  await assert.rejects(y.place(), /weren't found/);
+});
+
+test('what is written goes up, what is written elsewhere comes down, many files gone at once are asked about, and the folder can be moved', async t => {
+  const { s, d, T, mine, make, used, signIn } = await ground(t), at = p => path.join(mine, 'kite.101/product', p), there = p => s.fake.look(`${T}/kite.101/product/${p}`);
+  await signIn();
+  const first = make();
+  first.start();
+  await until(() => first.s.step === 'on', 'full');
+  await first.end();
+  let y = make(mine);
+  y.start();
+  await until(() => y.last, 'the first look');
+  fs.writeFileSync(at('new.md'), 'mine');
+  await until(() => there('new.md'), 'up');
+  await until(() => !y.going && y.line.on, 'rest');
+  s.fake.put(`${T}/kite.101/product/f1.md`, Buffer.from('tablet'), 1.7e12);
+  s.tell();
+  await until(() => fs.readFileSync(at('f1.md'), 'utf8') === 'tablet', 'down');
+  await until(() => !y.going, 'rest');
+  for (let i = 2; i < 40; i++) fs.rmSync(at(`f${i}.md`));
+  await until(() => y.status().many, 'asked');
+  assert.equal(y.status().many.files.length, 38);
+  assert.ok(there('f5.md'));
+  y.chooseMany('no');
+  await until(() => fs.existsSync(at('f39.md')) && !y.going, 'back');
+  assert.equal(y.status().many, null);
+  y.want('books', false);
+  assert.equal(y.s.off.join(), 'books');
+  y.want('books', true);
+  const to = path.join(d, 'other');
+  assert.match(await y.move(path.join(mine, 'in')), /isn't in/);
+  assert.equal(await y.move(to), '');
+  assert.equal(used(), to);
+  assert.equal(fs.readFileSync(path.join(to, 'kite.101/product/f1.md'), 'utf8'), 'tablet');
+  y = make(to);
+  assert.equal(y.s.mine, to);
+  await y.clear(async f => fs.rmSync(f, { recursive: true }));
+  assert.ok(!fs.existsSync(mine));
+  y.start();
+  await until(() => y.last && !y.going, 'after the move');
+  assert.equal(y.trouble, '');
+  assert.ok(there('f1.md'));
+});
+
+test('nothing is left of the old folder and the way back to it', () => {
+  for (const f of ['windows/syncing.js', 'windows/main.js', 'windows/page/syncing.js', 'windows/where.js', 'course.tools/where.py']) {
+    assert.doesNotMatch(fs.readFileSync(path.join(PANE, f), 'utf8'), /courses\.txt|canGoBack|go back to the old|old folder|two weeks/i, f);
+  }
 });
 
 test('the folder you chose is the one the pane and its scripts use, and one with no course in it never is', () => {
   const cp = require('child_process'), d = fs.mkdtempSync(path.join(os.tmpdir(), 'chosen.')), at = path.join(d, 'courses'), env = { ...process.env, USERPROFILE: d, HOME: d };
   delete env.STUDY_PANE_COURSES;
+  delete env.STUDY_PANE_OWN;
   fs.mkdirSync(path.join(d, 'study.pane'));
   fs.writeFileSync(path.join(d, 'study.pane/courses.folder.json'), JSON.stringify({ courses: at }));
   const js = () => cp.execFileSync(process.execPath, ['-e', `process.stdout.write(String(require(${JSON.stringify(path.join(PANE, 'windows/where.js'))}).HOME))`], { env, encoding: 'utf8' });

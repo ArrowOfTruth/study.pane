@@ -48,6 +48,7 @@
    "update": ["unit", "functional"]
   },
   "windows": {
+   "setup": ["system", "functional", "reliability", "usability"],
    "syncing": ["system", "functional", "reliability"],
    "adding": ["system", "functional", "reliability", "usability"],
    "answers": ["system", "functional"],

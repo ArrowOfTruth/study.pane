@@ -28,9 +28,7 @@ const { which, ready: showsKeys } = require('./which.js');
 
 const LOCAL = process.env.STUDY_PANE_LOCAL || where.DEV && path.join(where.AWAY, 'pane.trial', 'local'); // a copy for working on the code has settings, progress, and a lock of its own
 if (LOCAL) app.setPath('userData', LOCAL);
-const PICKED = path.join(app.getPath('userData'), 'courses.txt'); // the folder you picked, when the pane isn't in the one with your courses
-const picked = () => { try { const at = fs.readFileSync(PICKED, 'utf8').trim(); return where.courses(at) ? at : null; } catch { return null; } };
-const ROOT = where.HOME || picked();                            // the folder with a folder for each course
+const ROOT = where.HOME;                                        // the folder with a folder for each course. None yet: the first start fills it
 const DIR = process.env.STUDY_PANE_PROGRESS || ROOT && path.join(where.sync(ROOT), 'progress'); // the variable is for tests
 const ADDED = DIR && path.resolve(DIR, '..', 'added');                  // what was added, and what still gets made from it (adding.js)
 const TABLET = DIR && path.resolve(DIR, '..', 'tablet');               // what the Android app shows, next to it: the app syncs cloud.sync/
@@ -42,25 +40,72 @@ const TELL_TABLET = 60; // seconds between snapshots for the Android app, at lea
 
 const NOTES = !ROOT ? null : LOCAL ? path.join(LOCAL, 'notes') : ROOT; // where class notes go, in each course's product/notes/. A test, or a copy for working on the code, never puts one with yours
 
-// One pane per computer: the lock is Windows' own, not a synced file, so the other computer is never locked out.
-if (!app.requestSingleInstanceLock()) app.quit();
-else if (ROOT) start();
-else app.whenReady().then(pick);
+const BEHIND = COLORS.bg; // what's behind a window's page, before it's there
+function web(url) { if (/^https?:\/\//i.test(url)) shell.openExternal(url); }
 
-/** The first start, somewhere that isn't beside the courses: ask where they are, and start again with that. */
-async function pick() {
-  const { response } = await dialog.showMessageBox({ type: 'question', title: 'Study Pane', message: 'Where are your courses?', buttons: ['Pick the folder', 'Close'], cancelId: 1, noLink: true,
-    detail: 'Pick the folder that has a folder for each course in it. Your progress goes there too, in study.pane.' });
-  const { filePaths: [at] } = response ? { filePaths: [] } : await dialog.showOpenDialog({ title: 'The folder with your courses', properties: ['openDirectory'] });
-  if (!at) return app.quit();
-  if (!where.courses(at)) {
-    await dialog.showMessageBox({ type: 'info', title: 'Study Pane', message: 'There is no course in that folder.', detail: 'A course is a folder with agent/course/course.json in it. Pick the folder that your courses are in.', buttons: ['OK'] });
-    return pick();
+// ------------------------------------------------------------ the computer's own syncing (syncing.js)
+
+const SIGN = path.join(app.getPath('userData'), 'onedrive.sign.in'); // locked by Windows for you alone
+const kept = { get: () => { try { return safeStorage.decryptString(fs.readFileSync(SIGN)); } catch { return null; } },
+  set: t => { if (t === null) return fs.rmSync(SIGN, { force: true }); if (!safeStorage.isEncryptionAvailable()) throw new Error("Windows can't lock the sign-in, so it isn't kept."); fs.writeFileSync(SIGN, safeStorage.encryptString(t)); } };
+const near = process.env.STUDY_PANE_ONEDRIVE, may = !where.DEV || !!near; // near: the tests' stand-in. A copy for working on the code never syncs your files
+const me = process.env.STUDY_PANE_DEVICE || os.hostname(), OURS = 'study.pane/cloud.sync/';
+/** Where OneDrive's own program may have the courses on this computer. They're copied from there, when they're the same, instead of downloaded. */
+const beside = at => { const top = process.env.OneDriveConsumer || process.env.OneDrive; return top ? path.join(top, ...at.split('/')) : null; };
+const makeSyncing = more => new Syncing({ drive: new Drive({ fetch, kept, test: near ? JSON.parse(near) : null }), live: o => new Live(o), keep: path.join(app.getPath('userData'), 'syncing'), using: ROOT, near: beside,
+  rules: { its: p => p.startsWith(`${OURS}progress/devices/${me}/`), made: p => p.startsWith(`${OURS}tablet/`) && !p.startsWith(`${OURS}tablet/link/`) }, ...more });
+const ours = e => e.senderFrame && PAGES.some(p => e.senderFrame.url.startsWith(`${pathToFileURL(p).href}/`));
+/** Tell a window that syncing went on, four times a second at most. to: which windows. */
+const teller = to => { let at = 0, next = null; return () => { clearTimeout(next); next = setTimeout(() => { at = Date.now(); for (const w of BrowserWindow.getAllWindows()) if (w.kind === to) w.webContents.send('syncing'); }, Math.max(0, at + 250 - Date.now())); }; };
+/** What the first start and Settings both ask for. Gives undefined for anything else. */
+async function syncingAsked(s, e, what, a) {
+  const win = BrowserWindow.fromWebContents(e.sender);
+  const sure = async o => (await dialog.showMessageBox(win, { type: 'question', title: 'Study Pane', cancelId: 1, noLink: true, ...o })).response === 0;
+  switch (what) {
+    case 'signIn': if (!near) app.setAsDefaultProtocolClient(SCHEME); /* so the browser can come back here. A test never changes that */ web(s.drive.signIn()); return 'Sign in on the page that opened in your browser. It comes back here by itself.';
+    case 'signOut': if (await sure({ message: 'Sign out of OneDrive?', detail: 'Nothing syncs on this computer until you sign in again. Every file stays where it is.', buttons: ['Sign out', 'Cancel'] })) s.signOut(); return '';
+    case 'pause': s.pause(!!a[0]); return '';
+    case 'want': {
+      const { Menu } = require('electron');
+      Menu.buildFromTemplate([['books', 'Books and other source files'], ['vids', 'Saved vids']].map(([k, label]) => ({ label, type: 'checkbox', checked: !s.s.off.includes(k), click: i => s.want(k, i.checked) }))).popup({ window: win });
+      return '';
+    }
+    default: return undefined;
   }
-  fs.mkdirSync(path.dirname(PICKED), { recursive: true });
-  fs.writeFileSync(PICKED, at);
-  app.relaunch();
-  app.quit();
+}
+
+/** The first start on this computer: you sign in, and the courses come. Once every file is here, the pane opens by itself. */
+function setUp() {
+  if (!may) { dialog.showErrorBox('Study Pane', 'A copy for working on the code needs a folder with courses: STUDY_PANE_COURSES, or its places file.'); return app.quit(); }
+  let syncing = null, win = null, over = false;
+  const tell = teller('setup');
+  const told = () => {
+    tell();
+    if (over || syncing?.s.step !== 'on') return;
+    over = true; // it's full, and written down as the one to use: the pane starts with it
+    if (!near) app.setLoginItemSettings({ openAtLogin: true, args: ['--syncing'] });
+    app.relaunch({ args: [] });
+    app.quit();
+  };
+  app.setAppUserModelId('study.pane');
+  app.on('second-instance', async (e, argv) => {
+    const back = argv.find(x => x.startsWith(`${SCHEME}:`));
+    if (back && syncing) { try { if (await syncing.drive.finish(back)) { syncing.trouble = ''; syncing.start(); } } catch (x) { syncing.trouble = x.message; } told(); }
+    if (win && !win.isDestroyed()) { if (win.isMinimized()) win.restore(); win.show(); win.focus(); }
+  });
+  app.on('window-all-closed', () => app.quit());
+  app.on('before-quit', () => syncing?.stop()); // it goes on from there the next time
+  ipcMain.handle('syncing', async (e, what, ...a) => !ours(e) ? undefined : what === 'status' ? { ...syncing.status(), first: true } : await syncingAsked(syncing, e, String(what), a));
+  app.whenReady().then(() => {
+    syncing = makeSyncing({ told });
+    win = new BrowserWindow({ width: 760, height: 560, minWidth: 560, minHeight: 360, title: 'Study Pane', show: false, autoHideMenuBar: true, backgroundColor: BEHIND,
+      webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, preload: PAGE('preload.js') } });
+    win.kind = 'setup';
+    win.removeMenu();
+    win.once('ready-to-show', () => win.show());
+    win.loadFile(PAGE('setup.html'));
+    syncing.start();
+  });
 }
 
 function start() {
@@ -79,22 +124,11 @@ function start() {
 
   // ------------------------------------------------------------ what there is to do
 
-  // ------------------------------------------------------------ the computer's own syncing (syncing.js)
-
-  const SIGN = path.join(app.getPath('userData'), 'onedrive.sign.in'); // locked by Windows for you alone
-  const kept = { get: () => { try { return safeStorage.decryptString(fs.readFileSync(SIGN)); } catch { return null; } },
-    set: t => { if (t === null) return fs.rmSync(SIGN, { force: true }); if (!safeStorage.isEncryptionAvailable()) throw new Error("Windows can't lock the sign-in, so it isn't kept."); fs.writeFileSync(SIGN, safeStorage.encryptString(t)); } };
-  const near = process.env.STUDY_PANE_ONEDRIVE, may = !where.DEV || !!near; // near: the tests' stand-in. A copy for working on the code never syncs your files
-  const me = process.env.STUDY_PANE_DEVICE || os.hostname(), OURS = 'study.pane/cloud.sync/';
-  let syncing = null, toldAt = 0, telling = null, fresh = null;
-  const tellSettings = () => { clearTimeout(telling); telling = setTimeout(() => { toldAt = Date.now(); for (const w of BrowserWindow.getAllWindows()) if (w.kind === 'settings') w.webContents.send('syncing'); }, Math.max(0, toldAt + 250 - Date.now())); };
+  let syncing = null, fresh = null;
+  const tellSettings = teller('settings');
   function startSyncing() {
     if (!may) return;
-    const drive = new Drive({ fetch, kept, test: near ? JSON.parse(near) : null });
-    syncing = new Syncing({ drive, live: o => new Live(o), keep: path.join(app.getPath('userData'), 'syncing'), old: ROOT, told: tellSettings,
-      ...(near && { mine: path.join(LOCAL, 'courses'), setting: path.join(LOCAL, 'courses.folder.json') }),
-      came: () => { if (!shown) return; clearTimeout(fresh); fresh = setTimeout(() => { rescan(); tellAll(); }, 300); },
-      rules: { its: p => p.startsWith(`${OURS}progress/devices/${me}/`), made: p => p.startsWith(`${OURS}tablet/`) && !p.startsWith(`${OURS}tablet/link/`) } });
+    syncing = makeSyncing({ told: tellSettings, came: () => { if (!shown) return; clearTimeout(fresh); fresh = setTimeout(() => { rescan(); tellAll(); }, 300); } });
     if (syncing.s.was) syncing.clear(f => shell.trashItem(f)).catch(() => {});
     syncing.start();
   }
@@ -113,8 +147,7 @@ function start() {
   const ONLY_SYNC = '--syncing';
   let shown = false, wanted = false; // shown: it has its windows. wanted: you opened it again while it was closing
   const syncs = () => !!syncing?.goesOn;
-  const withWindows = on => near ? app.emit('with-windows', on) : app.setLoginItemSettings({ openAtLogin: on, args: [ONLY_SYNC] }); // only when you begin, go back, or say so in Settings, so what you turn off in Windows' own list stays off
-  const list = (no, n) => `${no.slice(0, 5).join('\n')}${no.length > 5 ? `\nand ${n > 49 ? 'more' : no.length - 5 + ' more'}` : ''}`;
+  const withWindows = on => near ? app.emit('with-windows', on) : app.setLoginItemSettings({ openAtLogin: on, args: [ONLY_SYNC] }); // only when you say so in Settings, so what you turn off in Windows' own list stays off
   let scanned = 0;
   function rescan() {
     scanned = Date.now();
@@ -201,7 +234,6 @@ function start() {
   const saveOwn = () => { try { fs.writeFileSync(ownFile, JSON.stringify(own, null, 1)); } catch { /* it still counts until the pane closes */ } };
 
   nativeTheme.themeSource = 'light'; // the one theme there is, for title bars, menus, and Chrome's PDF viewer too
-  const BEHIND = COLORS.bg; // what's behind a window's page, before it's there
 
   function onScreen(b) {
     const { screen } = require('electron');
@@ -304,7 +336,6 @@ function start() {
     return { win, isNew: true };
   }
 
-  function web(url) { if (/^https?:\/\//i.test(url)) shell.openExternal(url); }
 
   /** The keys, the same in every window. They're caught here first, so they work with the keyboard inside a PDF too. What a window can't do itself goes to where it belongs: the main window, or a vid,
    *  the window's own or the one you used last. A vid and the flashcards take what's one press by themselves. */
@@ -762,7 +793,6 @@ function start() {
 
   const find = key => index.get(String(key));
   const unitAt = (course, at) => (courses.find(c => c.code === course)?.groups || []).flatMap(g => g.units).find(u => u.path === at);
-  const ours = e => e.senderFrame && PAGES.some(p => e.senderFrame.url.startsWith(`${pathToFileURL(p).href}/`));
   const handle = (name, f) => ipcMain.handle(name, (e, ...a) => { if (ours(e)) return f(e, ...a); });
 
   handle('view', (e, again) => { if (again) { rescan(); readyPages(); } return view(); });
@@ -894,20 +924,14 @@ function start() {
     return l ? maps.course(fs.readFileSync(l.file, 'utf8')) : null;
   });
   handle('syncing', async (e, what, ...a) => {
-    const s = syncing, sure = async o => (await dialog.showMessageBox(BrowserWindow.fromWebContents(e.sender), { type: 'question', title: 'Study Pane', cancelId: 1, noLink: true, ...o })).response === 0;
+    const s = syncing;
     if (!s) return what === 'status' ? { step: 'none', asks: [], many: null, off: [] } : '';
     const title = p => { const f = path.join(ROOT, ...p.split('/')), i = [...index.values()].find(x => x.item.file === f); return i ? `${i.unit.label}: ${i.item.title}` : p; };
     switch (what) {
       case 'status': { const t = s.status(); const its = t.many?.files || [], c = courses.find(x => its.length && its.every(p => p.startsWith(`${x.folder}/`)));
         const u = c && c.groups.flatMap(g => g.units).find(x => its.every(p => p.includes(`/${x.path.split('/').slice(1).join('/')}/`)));
         return { ...t, asks: t.asks.map(q => ({ ...q, title: title(q.path) })), many: t.many && { ...t.many, of: c ? `${c.name}${u ? `, ${u.label}` : ''}` : '' } }; }
-      case 'signIn': if (!near) app.setAsDefaultProtocolClient(SCHEME); /* so the browser can come back here. A test never changes that */ web(s.drive.signIn()); return 'Sign in on the page that opened in your browser. It comes back here by itself.';
-      case 'signOut': if (await sure({ message: 'Sign out of OneDrive?', detail: 'Nothing syncs on this computer until you sign in again. Every file stays where it is.', buttons: ['Sign out', 'Cancel'] })) s.signOut(); return '';
-      case 'fill': s.fill(); return '';
-      case 'pause': s.pause(!!a[0]); return '';
-      case 'use': { save(); writePages(); tellTablet(true); const no = await s.use(); if (no.length) return `Not yet: these aren't the same in both folders. Let OneDrive finish, and try again.\n${list(no, no.length)}`; withWindows(s.goesOn); again(); return ''; }
       case 'closed': s.whileClosed(!!a[0]); withWindows(s.goesOn); return '';
-      case 'back': { save(); writePages(); tellTablet(true); const no = await s.back(); if (no.length) return `Not yet: these haven't reached the old folder. Let OneDrive finish, and try again.\n${list(no, no.length)}`; withWindows(false); again(); return ''; }
       case 'open': shell.openPath(s.s.mine); return '';
       case 'move': {
         const { filePaths: [at] } = await dialog.showOpenDialog(BrowserWindow.fromWebContents(e.sender), { title: 'An empty folder for your courses', properties: ['openDirectory', 'createDirectory'] });
@@ -916,13 +940,7 @@ function start() {
         if (!no) again();
         return no;
       }
-      case 'want': {
-        const { Menu } = require('electron');
-        Menu.buildFromTemplate([['books', 'Books and other source files'], ['vids', 'Saved vids']].map(([k, label]) => ({ label, type: 'checkbox', checked: !s.s.off.includes(k), click: i => s.want(k, i.checked) }))).popup({ window: BrowserWindow.fromWebContents(e.sender) });
-        return '';
-      }
       case 'older': { const f = path.join(s.keep, 'older'); fs.mkdirSync(f, { recursive: true }); shell.openPath(f); return ''; }
-      case 'program': shell.openExternal('odopen://settings'); return '';
       case 'choose': return s.choose(...a.map(String)) ? '' : 'It changed again meanwhile. Look at it once more.';
       case 'compare': {
         const [p] = a.map(String), q = s.status().asks.find(x => x.path === p);
@@ -934,11 +952,11 @@ function start() {
       }
       case 'many': s.chooseMany(a[0] === 'yes' ? 'yes' : 'no'); return '';
       case 'many.show': { const m = s.status().many; if (m) await dialog.showMessageBox(BrowserWindow.fromWebContents(e.sender), { type: 'info', title: 'Study Pane', message: `${m.files.length} files`, detail: m.files.slice(0, 40).join('\n') + (m.files.length > 40 ? `\nand ${m.files.length - 40} more` : ''), buttons: ['OK'] }); return ''; }
-      default: return '';
+      default: return await syncingAsked(s, e, String(what), a) ?? '';
     }
   });
 
-  handle('sync', () => { // OneDrive does the syncing: this gives it everything there is, and reads what it brought
+  handle('sync', () => { // this gives it everything there is, and reads what came
     rescan();
     save();
     tellAll();
@@ -1203,7 +1221,7 @@ function start() {
   app.whenReady().then(() => {
     startSyncing();
     if (!process.argv.includes(ONLY_SYNC)) show();
-    else if (!syncs()) app.quit(); // you went back, signed out, or turned it off
+    else if (!syncs()) app.quit(); // you signed out, or turned it off
   });
   /** The pane itself, once. */
   function show() {
@@ -1226,3 +1244,8 @@ function start() {
     });
   }
 }
+
+// One pane per computer: the lock is Windows' own, not a synced file, so the other computer is never locked out.
+if (!app.requestSingleInstanceLock()) app.quit();
+else if (ROOT) start();
+else setUp();

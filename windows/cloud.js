@@ -72,11 +72,12 @@ class Over extends Error { constructor() { super("OneDrive's list of what change
 /** root: the courses' folder here. keep: a folder of this computer's own, for what's known and the replaced files. drive: OneDrive (drive.js). where: the folder there, from its top.
  *  its(path): whether this computer alone writes that file, so its own always counts. made(path): whether it's made again anyway, so the newer one counts.
  *  near: another folder on this computer that may already have the files (the one OneDrive's own program keeps). It's only read, and a file from it counts only if it's exactly OneDrive's.
+ *  first: this folder is being filled for the first time. A file that isn't here then comes down, whatever was known of it: it never counts as removed.
  *  kept(path): whether it's to be on this computer. One that isn't stays in OneDrive only: it isn't fetched, and its not being here never takes it away there.
  *  held(path): whether it's open and being written on, so it's left for the next time. tell(what it's doing). now(): the time. */
 class Cloud {
-  constructor({ root, keep, drive, where, its = () => false, made = () => false, held = () => false, tell = () => {}, near = null, kept = () => true, now = Date.now, written = async () => true }) {
-    Object.assign(this, { root, keep, drive, where, its, made, held, tell, near, kept, now, written });
+  constructor({ root, keep, drive, where, its = () => false, made = () => false, held = () => false, tell = () => {}, near = null, first = false, kept = () => true, now = Date.now, written = async () => true }) {
+    Object.assign(this, { root, keep, drive, where, its, made, held, tell, near, first, kept, now, written });
     this.stopped = false;
     this.began = now();
     this.at = path.join(keep, 'onedrive.json');
@@ -112,6 +113,7 @@ class Cloud {
     const every = all || Math.abs(this.now() - (this.state.full || 0)) > ALL, there = await this.find(every);
     if (!there.size) throw new Trouble(`There was nothing in ${this.where} in your OneDrive, so nothing was changed.`);
     const here = this.list();
+    if (this.first) for (const [p, f] of Object.entries(this.state.files)) if (!here.has(p)) delete f.b;
     if (!here.size && Object.values(this.state.files).some(f => f.b)) throw new Trouble(`There's nothing in ${this.root} anymore, so nothing was changed in OneDrive.`);
     if (every) this.state.full = this.now();
     const paths = [...new Set([...there.keys(), ...here.keys(), ...Object.keys(this.state.files)])].sort();
@@ -169,7 +171,7 @@ class Cloud {
       if (free < size + ROOM) throw new Trouble(`There isn't enough free space for ${mb(size)} from OneDrive.`);
       let got = 0;
       this.share = 0;
-      try { await each(todo.down.map(p => async () => { if (this.stopped) throw stopped(); await this.fetch(p, there.get(p), was[p]); this.share = (got += there.get(p).size) / size; this.tell(`${mb(got)} of ${mb(size)}. Every file is compared with OneDrive's own. You can go on using the pane`); this.soon(); })); }
+      try { await each(todo.down.map(p => async () => { if (this.stopped) throw stopped(); await this.fetch(p, there.get(p), was[p]); this.share = (got += there.get(p).size) / size; this.tell(`${mb(got)} of ${mb(size)}. ${this.first ? 'The pane opens by itself once every file is here' : "Every file is compared with OneDrive's own. You can go on using the pane"}`); this.soon(); })); }
       finally { this.share = null; }
     } else for (const p of todo.down) await this.fetch(p, there.get(p), was[p]);
     for (const p of off) if (!this.held(p) && await this.still(p, was[p])) { fs.rmSync(this.file(p)); delete this.state.files[p]; }

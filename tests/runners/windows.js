@@ -14,7 +14,7 @@ const { PANE, DEV, PROGRAM } = require('../../windows/where.js'), TESTS = path.r
 const EXE = process.env.STUDY_PANE_EXE || path.join(PROGRAM, 'study.pane.exe'); // or another one
 const REAL = { places: true };        // shown for real, but see-through: hidden windows have no place
 const PAUSED = { focus: true, keys: true, places: true, slides: true, hotkeys: true }; // vids don't start by themselves
-const TWICE = { places: true, syncing: true }; // again in the same folder, as a new start
+const TWICE = { places: true, setup: true, syncing: true }; // again in the same folder, as a new start
 const ARGS = { syncing: ['--syncing'] };       // what that new start is given: here, to sync without a window
 const AT_ONCE = 3, LONGEST = 100;     // tests side by side, and seconds for one
 
