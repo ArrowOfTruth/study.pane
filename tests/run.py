@@ -10,12 +10,21 @@
 
 windows and tablet can also take --changed (only what's due) or --left (what a release still asks for). What runs each of them is in runners/, and says more: a file there has the same name as here.
 """
+
 import subprocess
 import sys
 from pathlib import Path
 
 RUNNERS = Path(__file__).resolve().parent / 'runners'
-HOW = {'unit': ['node', 'windows.js'], 'windows': ['node', 'windows.js', '--windows'], 'tablet': [sys.executable, 'tablet.py'], 'sync': [sys.executable, 'sync.py'], 'due': [sys.executable, 'covers.py'], 'kinds': [sys.executable, 'kinds.py'], 'clear': [sys.executable, 'clear.py']}
+HOW = {
+    'unit': ['node', 'windows.js'],
+    'windows': ['node', 'windows.js', '--windows'],
+    'tablet': [sys.executable, 'tablet.py'],
+    'sync': [sys.executable, 'sync.py'],
+    'due': [sys.executable, 'covers.py'],
+    'kinds': [sys.executable, 'kinds.py'],
+    'clear': [sys.executable, 'clear.py'],
+}
 
 if __name__ == '__main__':
     what, *rest = sys.argv[1:] or ['unit']

@@ -14,6 +14,7 @@ no administrator. Courses and progress stay in the courses' folder, and settings
 
 The workflow (.github/workflows/tests.yml) does this after a push to main that passed every test.
 """
+
 import json
 import os
 import re
@@ -30,13 +31,18 @@ from repo import PANE, PROGRAM, REPO, git
 NAMES = ('study.pane.setup.exe', 'study.pane.apk', 'version.json')
 CODE = ('windows', 'shared')  # what the pane needs to run, without any .py
 INSTALLER = PANE / 'tools/installer'
-NOTES = '''Study Pane for Windows, and its Android app.
+NOTES = """Study Pane for Windows, and its Android app.
 
 - **Windows:** open `study.pane.setup.exe`. Windows may warn that it doesn't know who made it. The first time, you sign in to your OneDrive, and your courses come to this computer by themselves: it needs a OneDrive account. Later versions are offered inside it.
 - **Android** (11 or newer): open `study.pane.apk` on the tablet or phone. Later versions are offered inside the app.
-'''
+"""
 
-KINDS = {'Added': ('feat',), 'Changed': ('perf',), 'Fixed': ('fix',), 'Removed': ('revert',)}  # what of https://keepachangelog.com/en/1.1.0/ a commit's type says. The other types change nothing for whoever uses it
+KINDS = {
+    'Added': ('feat',),
+    'Changed': ('perf',),
+    'Fixed': ('fix',),
+    'Removed': ('revert',),
+}  # what of https://keepachangelog.com/en/1.1.0/ a commit's type says. The other types change nothing for whoever uses it
 
 
 def changes(titles):
@@ -46,18 +52,28 @@ def changes(titles):
         m = re.match(r'(\w+)(?:\((.+?)\))?(!)?: (.+)', x)
         kind = next((k for k, types in KINDS.items() if m and m[1].lower() in types), None)
         if m and (kind or m[3]):
-            (first if m[3] else its[kind]).append(f"- {m[2] + ': ' if m[2] else ''}{m[4][0].upper() + m[4][1:]}")
-    return '\n\n'.join('\n'.join([f'### {k}', '', *v]) for k, v in {'Changed, and works another way now': first, **its}.items() if v)
+            (first if m[3] else its[kind]).append(
+                f'- {m[2] + ": " if m[2] else ""}{m[4][0].upper() + m[4][1:]}'
+            )
+    return '\n\n'.join(
+        '\n'.join([f'### {k}', '', *v])
+        for k, v in {'Changed, and works another way now': first, **its}.items()
+        if v
+    )
 
 
 def history(tag, git=git):
     """Every version so far, the newest first, with what changed in each. tag: this one."""
-    tags = [x for x in git('tag', '--list', 'v2*', '--sort=-refname', '--merged', 'HEAD').split() if x != tag]
+    tags = [
+        x
+        for x in git('tag', '--list', 'v2*', '--sort=-refname', '--merged', 'HEAD').split()
+        if x != tag
+    ]
     out = []
     for new, old in zip([tag, *tags], [*tags, None]):
         at = 'HEAD' if new == tag else new
         says = changes(git('log', '--format=%s', f'{old}..{at}' if old else at).splitlines())
-        out.append(f"## {new[1:]}\n\n{says or 'Nothing that you would notice.'}")
+        out.append(f'## {new[1:]}\n\n{says or "Nothing that you would notice."}')
     return '\n\n'.join(out)
 
 
@@ -70,7 +86,9 @@ def folder(at, version, pane, program):
     """The installed pane, as a folder: Electron, and in resources/app/ the pane's code, other people's licenses, and which version it is."""
     if not (program / 'study.pane.exe').exists():
         sys.exit(f'{program} has no program in it: windows/get_program.py gets it.')
-    shutil.copytree(program, at, ignore=lambda d, names: ['app'] if Path(d) == program / 'resources' else [])
+    shutil.copytree(
+        program, at, ignore=lambda d, names: ['app'] if Path(d) == program / 'resources' else []
+    )
     app = at / 'resources/app'
     for f in sorted(f for d in (*CODE, 'notices') for f in (PANE / d).rglob('*')):
         n = f.relative_to(PANE)
@@ -78,8 +96,20 @@ def folder(at, version, pane, program):
             (app / n).parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(f, app / n)
     shutil.copyfile(PANE / 'license.txt', app / 'license.txt')
-    (app / 'package.json').write_text(json.dumps({'name': 'study.pane', 'productName': 'Study Pane', 'version': version, 'main': 'index.js'}) + '\n')  # the same names as in get_program.py: they say where its settings are
-    (app / 'index.js').write_text("require(process.env.STUDY_PANE_TEST || './windows/main.js'); // the variable is for its tests\n")
+    (app / 'package.json').write_text(
+        json.dumps(
+            {
+                'name': 'study.pane',
+                'productName': 'Study Pane',
+                'version': version,
+                'main': 'index.js',
+            }
+        )
+        + '\n'
+    )  # the same names as in get_program.py: they say where its settings are
+    (app / 'index.js').write_text(
+        "require(process.env.STUDY_PANE_TEST || './windows/main.js'); // the variable is for its tests\n"
+    )
     (app / 'version.json').write_text(json.dumps({'version': version, 'pane': pane}) + '\n')
 
 
@@ -93,11 +123,31 @@ def setup(to, version, pane, program, quick=False):
             shutil.copyfile(INSTALLER / n, work / n)
         said = json.loads((work / 'package.json').read_text(encoding='utf-8'))
         said['version'] = version
-        said['build'].update(electronVersion=(program / 'version').read_text().strip().lstrip('v'), compression='store' if quick else 'normal', directories={'output': str(to)})
+        said['build'].update(
+            electronVersion=(program / 'version').read_text().strip().lstrip('v'),
+            compression='store' if quick else 'normal',
+            directories={'output': str(to)},
+        )
         (work / 'package.json').write_text(json.dumps(said))
         npm = shutil.which('npm')
-        subprocess.run([npm, 'ci', '--ignore-scripts', '--no-audit', '--no-fund'], cwd=work, check=True)
-        subprocess.run(['node', 'node_modules/electron-builder/cli.js', '--win', 'nsis', '--x64', '--prepackaged', str(work / 'pane'), '--publish', 'never'], cwd=work, check=True)
+        subprocess.run(
+            [npm, 'ci', '--ignore-scripts', '--no-audit', '--no-fund'], cwd=work, check=True
+        )
+        subprocess.run(
+            [
+                'node',
+                'node_modules/electron-builder/cli.js',
+                '--win',
+                'nsis',
+                '--x64',
+                '--prepackaged',
+                str(work / 'pane'),
+                '--publish',
+                'never',
+            ],
+            cwd=work,
+            check=True,
+        )
     f = to / NAMES[0]
     print(f'{f}: {f.stat().st_size >> 20} MB, {version}')
     return {'version': version, 'pane': pane, 'size': f.stat().st_size, 'sha256': tested.sha(f)}
@@ -107,15 +157,32 @@ def lock(version):
     """Use this electron-builder, and write down every part of it with its fingerprint."""
     with tempfile.TemporaryDirectory() as t:
         at = Path(t) / 'package.json'
-        text = re.sub(r'("electron-builder": )"[^"]+"', rf'\1"{version}"', (INSTALLER / 'package.json').read_text(encoding='utf-8'))
+        text = re.sub(
+            r'("electron-builder": )"[^"]+"',
+            rf'\1"{version}"',
+            (INSTALLER / 'package.json').read_text(encoding='utf-8'),
+        )
         at.write_text(text, encoding='utf-8', newline='\n')
-        subprocess.run([shutil.which('npm'), 'install', '--package-lock-only', '--ignore-scripts', '--no-audit', '--no-fund'], cwd=t, check=True)
+        subprocess.run(
+            [
+                shutil.which('npm'),
+                'install',
+                '--package-lock-only',
+                '--ignore-scripts',
+                '--no-audit',
+                '--no-fund',
+            ],
+            cwd=t,
+            check=True,
+        )
         parts = json.loads((Path(t) / 'package-lock.json').read_text(encoding='utf-8'))
         for p in parts['packages'].values():
             p.pop('deprecated', None)
             p.pop('funding', None)
         (INSTALLER / 'package.json').write_text(text, encoding='utf-8', newline='\n')
-        (INSTALLER / 'package-lock.json').write_text(json.dumps(parts, indent=1) + '\n', encoding='utf-8', newline='\n')
+        (INSTALLER / 'package-lock.json').write_text(
+            json.dumps(parts, indent=1) + '\n', encoding='utf-8', newline='\n'
+        )
 
 
 def now():
@@ -140,22 +207,39 @@ def attempt(at, old):
         t = Path(t)
         (t / 'new').mkdir()
         shutil.copyfile(at / NAMES[0], t / 'new' / NAMES[0])
-        (t / 'new/version.json').write_text(json.dumps({'version': 1, 'windows': json.loads((at / 'windows.json').read_text())}))
-        subprocess.run(['node', str(INSTALLER / 'install.update.uninstall.js'), str(old / NAMES[0]), str(t / 'new')], check=True)
+        (t / 'new/version.json').write_text(
+            json.dumps({'version': 1, 'windows': json.loads((at / 'windows.json').read_text())})
+        )
+        subprocess.run(
+            [
+                'node',
+                str(INSTALLER / 'install.update.uninstall.js'),
+                str(old / NAMES[0]),
+                str(t / 'new'),
+            ],
+            check=True,
+        )
 
 
 def about(apk):
     """version.json, for an app."""
     b = tested.builder()
     if b.signer(apk) != b.SIGNER:
-        sys.exit('The app is signed with another key than the one in use, so no tablet would take it. Nothing was released.')
-    return {'version': b.version(apk), 'size': apk.stat().st_size, 'sha256': tested.sha(apk), **made()}
+        sys.exit(
+            'The app is signed with another key than the one in use, so no tablet would take it. Nothing was released.'
+        )
+    return {
+        'version': b.version(apk),
+        'size': apk.stat().st_size,
+        'sha256': tested.sha(apk),
+        **made(),
+    }
 
 
 def gh(*a, check=True):
     p = subprocess.run(['gh', *a, '-R', REPO], capture_output=True, text=True, encoding='utf-8')
     if check and p.returncode:
-        sys.exit(f"gh {' '.join(a[:2])}: {p.stderr.strip()[:400]}")
+        sys.exit(f'gh {" ".join(a[:2])}: {p.stderr.strip()[:400]}')
     return p.stdout if not p.returncode else ''
 
 
@@ -173,12 +257,30 @@ def release(at):
     if all(had.get(k) == now[k] for k in made()):
         return print('Nothing in the packages changed, so the last ones stay.')
     (at / NAMES[2]).write_text(json.dumps(now, indent=1) + '\n', encoding='utf-8')
-    tag, old = time.strftime('v%Y.%m.%d.%H%M'), [x['tagName'] for x in json.loads(gh('release', 'list', '--json', 'tagName', '-L', '100') or '[]')]
+    tag, old = (
+        time.strftime('v%Y.%m.%d.%H%M'),
+        [
+            x['tagName']
+            for x in json.loads(gh('release', 'list', '--json', 'tagName', '-L', '100') or '[]')
+        ],
+    )
     (at / 'notes.md').write_text(f'{NOTES}\n{history(tag)}\n', encoding='utf-8')
-    gh('release', 'create', tag, *(str(at / n) for n in NAMES), '--target', os.environ['GITHUB_SHA'], '--title', tag[1:], '--notes-file', str(at / 'notes.md'), '--latest')
+    gh(
+        'release',
+        'create',
+        tag,
+        *(str(at / n) for n in NAMES),
+        '--target',
+        os.environ['GITHUB_SHA'],
+        '--title',
+        tag[1:],
+        '--notes-file',
+        str(at / 'notes.md'),
+        '--latest',
+    )
     for x in old:
         gh('release', 'delete', x, '--yes')  # its tag stays
-    print(f'{tag} is the latest now.' + (f" Gone: {', '.join(old)}" if old else ''))
+    print(f'{tag} is the latest now.' + (f' Gone: {", ".join(old)}' if old else ''))
 
 
 def test():
@@ -190,18 +292,64 @@ def test():
         folder(t / 'out', '2026.1225.930', 'abc', t / 'program')
         has = {f.relative_to(t / 'out').as_posix() for f in (t / 'out').rglob('*')}
         app = 'resources/app/'
-        assert {'study.pane.exe', app + 'index.js', app + 'package.json', app + 'version.json', app + 'windows/main.js', app + 'shared/page/main.html', app + 'shared/kinds.json', app + 'notices/readme.md'} <= has, has
-        assert not [n for n in has if '/tests' in n or '/android' in n or '/course.tools' in n or 'signing' in n or n.endswith('.py')]
+        assert {
+            'study.pane.exe',
+            app + 'index.js',
+            app + 'package.json',
+            app + 'version.json',
+            app + 'windows/main.js',
+            app + 'shared/page/main.html',
+            app + 'shared/kinds.json',
+            app + 'notices/readme.md',
+        } <= has, has
+        assert not [
+            n
+            for n in has
+            if '/tests' in n
+            or '/android' in n
+            or '/course.tools' in n
+            or 'signing' in n
+            or n.endswith('.py')
+        ]
         assert (t / 'out/resources/app/index.js').read_text() != 'old'
-    said = changes(['feat(notes): a lined page', 'docs: x', 'fix: the pen', 'feat!: files are kept elsewhere', 'chore: y'])
-    assert said == '### Changed, and works another way now\n\n- Files are kept elsewhere\n\n### Added\n\n- notes: A lined page\n\n### Fixed\n\n- The pen', said
-    fake = {'tag': 'v2026.01.02.0300\nv2026.01.01.0300', 'v2026.01.02.0300..HEAD': 'fix: c', 'v2026.01.01.0300..v2026.01.02.0300': 'docs: b', 'v2026.01.01.0300': 'feat: a'}
+    said = changes(
+        [
+            'feat(notes): a lined page',
+            'docs: x',
+            'fix: the pen',
+            'feat!: files are kept elsewhere',
+            'chore: y',
+        ]
+    )
+    assert (
+        said
+        == '### Changed, and works another way now\n\n- Files are kept elsewhere\n\n### Added\n\n- notes: A lined page\n\n### Fixed\n\n- The pen'
+    ), said
+    fake = {
+        'tag': 'v2026.01.02.0300\nv2026.01.01.0300',
+        'v2026.01.02.0300..HEAD': 'fix: c',
+        'v2026.01.01.0300..v2026.01.02.0300': 'docs: b',
+        'v2026.01.01.0300': 'feat: a',
+    }
     said = history('v2026.01.03.0300', lambda *a: fake[a[0] if a[0] == 'tag' else a[-1]])
-    assert [x for x in said.splitlines() if x[:3] == '## '] == ['## 2026.01.03.0300', '## 2026.01.02.0300', '## 2026.01.01.0300'] and '- C' in said and 'Nothing that' in said and '- A' in said, said
+    assert (
+        [x for x in said.splitlines() if x[:3] == '## ']
+        == ['## 2026.01.03.0300', '## 2026.01.02.0300', '## 2026.01.01.0300']
+        and '- C' in said
+        and 'Nothing that' in said
+        and '- A' in said
+    ), said
     assert re.fullmatch(r'20\d\d\.[1-9]\d{2,3}\.\d{1,4}', now())
-    lock, said = (json.loads((INSTALLER / n).read_text(encoding='utf-8')) for n in ('package-lock.json', 'package.json'))
-    assert lock['packages']['']['devDependencies'] == said['devDependencies'], 'package-lock.json is for another electron-builder'
-    assert all(p.get('integrity') for n, p in lock['packages'].items() if n), 'a part of it has no fingerprint'
+    lock, said = (
+        json.loads((INSTALLER / n).read_text(encoding='utf-8'))
+        for n in ('package-lock.json', 'package.json')
+    )
+    assert lock['packages']['']['devDependencies'] == said['devDependencies'], (
+        'package-lock.json is for another electron-builder'
+    )
+    assert all(p.get('integrity') for n, p in lock['packages'].items() if n), (
+        'a part of it has no fingerprint'
+    )
     print('package.py: all right')
 
 

@@ -4,10 +4,19 @@
 def fits_in(*names):
     """Nothing on the screen goes past its sides, and what's on the same bar doesn't overlap. These are on it."""
     x = dump()
-    got = [(html.unescape(d or t), *map(int, b)) for t, d, *b in re.findall(r'<node[^>]* text="([^"]*)"[^>]* content-desc="([^"]*)"[^>]*bounds="\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\]"', x) if t or d]
+    got = [
+        (html.unescape(d or t), *map(int, b))
+        for t, d, *b in re.findall(
+            r'<node[^>]* text="([^"]*)"[^>]* content-desc="([^"]*)"[^>]*bounds="\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\]"',
+            x,
+        )
+        if t or d
+    ]
     bar = sorted((g for g in got if g[4] <= TOP + 3), key=lambda g: g[1])
     got = [g for g in got if any(g[1:])]  # nothing of it shows: it's further down
-    assert all(a >= 0 and c <= W and c > a for _, a, _, c, _ in got), [g for g in got if g[1] < 0 or g[3] > W or g[3] <= g[1]]
+    assert all(a >= 0 and c <= W and c > a for _, a, _, c, _ in got), [
+        g for g in got if g[1] < 0 or g[3] > W or g[3] <= g[1]
+    ]
     assert all(p[3] <= q[1] + 1 for p, q in zip(bar, bar[1:])), bar
     missing = set(names) - {g[0] for g in got}
     assert not missing, (missing, [g[0] for g in got])
@@ -27,7 +36,9 @@ def phone_pen():
     pen(('p=0.5', *LINE))
     shot('phone.pen')
     d = leave()
-    assert stamps(d) == 1 and ink(look(d[0]), AT) > 100, f'the pen acted as a finger: {stamps(d)} strokes'
+    assert stamps(d) == 1 and ink(look(d[0]), AT) > 100, (
+        f'the pen acted as a finger: {stamps(d)} strokes'
+    )
     for n, tool in enumerate(('Eraser', 'Lasso'), 2):
         opened()
         tap(tool)
@@ -45,7 +56,10 @@ def phone_wksht():
     opened(tools=False)
     shot('phone.wksht')
     bar = fits_in('Fit page height', 'Fit page width', 'Pens', 'Menu', 'Hide what I wrote')
-    assert not {'Undo', 'Eraser', 'Lasso', 'Vid', 'Completed'} & set(bar) and {'Done', 'Answers'} <= set(bar), bar
+    assert not {'Undo', 'Eraser', 'Lasso', 'Vid', 'Completed'} & set(bar) and {
+        'Done',
+        'Answers',
+    } <= set(bar), bar
     leave()
     assert local() == was, 'opening it changed it'
 
@@ -61,7 +75,16 @@ def phone_wksht():
     tap('Pens')
     settle(0.6)
     shot('phone.write')
-    bar = fits_in('Undo', 'Redo', 'Eraser', 'Lasso', 'Pens', 'Menu', 'Hide what I wrote', 'Favorite 1: pen 1, #000000')
+    bar = fits_in(
+        'Undo',
+        'Redo',
+        'Eraser',
+        'Lasso',
+        'Pens',
+        'Menu',
+        'Hide what I wrote',
+        'Favorite 1: pen 1, #000000',
+    )
     pen(('p=0.5', *LINE))
     tap('Pens')
     pen(('p=0.5', (300, 600), (700, 600)))  # put away again, it still writes
@@ -87,7 +110,16 @@ def phone_wksht():
     size(*PHONE, wide=True)
     settle(1.5)
     shot('phone.wide')
-    fits_in('Undo', 'Redo', 'Eraser', 'Lasso', 'Pens', 'Menu', 'Hide what I wrote', 'Favorite 1: pen 1, #000000')
+    fits_in(
+        'Undo',
+        'Redo',
+        'Eraser',
+        'Lasso',
+        'Pens',
+        'Menu',
+        'Hide what I wrote',
+        'Favorite 1: pen 1, #000000',
+    )
     tap('Pens')
     fits_in('Fit page height', 'Fit page width', 'Hide what I wrote', 'Pens', 'Menu')
     tap('Menu')
@@ -112,7 +144,9 @@ def phone_vid():
     shot('phone.vid')
     assert v[0] == 0 and v[2] == W and abs(v[1] - TOP) < 4 and v[3] < H * 0.6, v
     fits_in('Pens', 'Menu', 'Close the vid')
-    assert not bounds('Dock the vid left') and not bounds('Float the vid'), 'there is no other place for it'
+    assert not bounds('Dock the vid left') and not bounds('Float the vid'), (
+        'there is no other place for it'
+    )
     sh(f'input swipe 300 {v[1] + 40} 300 {v[1] + 700} 500')
     assert bounds('Vid window') == v, 'it moved'
     e = bounds('Resize the vid')
@@ -132,8 +166,13 @@ def phone_vid():
     chapter()
     fits_in()
     tap_first('Vids')
-    until(lambda: tap_like('Resume at') or tap_like('Watch'), 'the vid\'s button')  # by itself, on the whole screen. Where the vid had come to 5 seconds, it goes on from there
-    until(lambda: any(red(shot().getpixel((W // 2, y))) for y in range(H // 5, H, H // 10)), 'the vid')
+    until(
+        lambda: tap_like('Resume at') or tap_like('Watch'), "the vid's button"
+    )  # by itself, on the whole screen. Where the vid had come to 5 seconds, it goes on from there
+    until(
+        lambda: any(red(shot().getpixel((W // 2, y))) for y in range(H // 5, H, H // 10)),
+        'the vid',
+    )
     settle(1)
     shot('phone.vid.whole')
     fits_in('Back', 'Wksht', 'Play or pause', '10 seconds back', '10 seconds ahead', 'Full screen')
@@ -181,10 +220,15 @@ def phone_book():
 
     def middle():  # once the page has its new size, which takes a busy tablet a moment
         i = shot('phone.book.wide')
-        return any(i.getpixel((x, y))[2] > 140 > i.getpixel((x, y))[1] + 60 for y in range(180, H // 2))
-    until(middle, "page 2 in the middle", 8)
+        return any(
+            i.getpixel((x, y))[2] > 140 > i.getpixel((x, y))[1] + 60 for y in range(180, H // 2)
+        )
+
+    until(middle, 'page 2 in the middle', 8)
     book_at(3)
     assert r[3] == H and (r[0] == 0 or r[2] == W) and r[2] - r[0] < 0.6 * W, r
     leave(BWKSHT)
     kept = sh(f'cat /data/data/{APP}/shared_prefs/wksht.pages.xml')
-    assert re.search(re.escape(os.path.basename(BWKSHT)) + r'" value="1"', kept), f'turning the phone went to another page: {kept}'
+    assert re.search(re.escape(os.path.basename(BWKSHT)) + r'" value="1"', kept), (
+        f'turning the phone went to another page: {kept}'
+    )

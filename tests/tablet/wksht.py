@@ -26,9 +26,16 @@ def pages():
 def answers():
     """Answers shows them over the wksht, on the same page, where the pen can't write. Again, it hides them."""
     opened()
-    bar = (round(0.6 * W), TOP + round((75 + (720 if small() else 0)) * PT) + (19 if small() else 0))  # on a phone, the first page's is under the pens, so the second's, after the gap
+    bar = (
+        round(0.6 * W),
+        TOP + round((75 + (720 if small() else 0)) * PT) + (19 if small() else 0),
+    )  # on a phone, the first page's is under the pens, so the second's, after the gap
     more('Answers')
-    r, g, b = until(lambda: (lambda p: p if p[1] > p[2] + 30 else None)(shot().getpixel(bar)), 'the green page', 10)
+    r, g, b = until(
+        lambda: (lambda p: p if p[1] > p[2] + 30 else None)(shot().getpixel(bar)),
+        'the green page',
+        10,
+    )
     pen(('p=0.5', *LINE))
     more('Answers')
     settle(1)
@@ -71,7 +78,14 @@ def colors():
         raise AssertionError('Done did not take the color')
     tap('Done')  # the pen's own box
     pen(('p=0.8 t=66', (300, 600), (900, 600)))
-    i = look(leave()[0]).crop((round(314 / PT), round((600 - TOP) / PT) - 12, round(878 / PT), round((600 - TOP) / PT) + 13))
+    i = look(leave()[0]).crop(
+        (
+            round(314 / PT),
+            round((600 - TOP) / PT) - 12,
+            round(878 / PT),
+            round((600 - TOP) / PT) + 13,
+        )
+    )
     r, g, b = (sum(p[k] for p in pixels(i)) / (i.width * i.height) for k in range(3))
     assert g > r + 15 and g > b + 8, (r, g, b)
     assert '#0B8043' in sh(f'cat /data/data/{APP}/shared_prefs/wksht.pens.xml').upper()
@@ -95,21 +109,38 @@ def mixes():
     tap('Any color')
     assert 'Recently used' in screen()
     tap('Spectrum')
-    a, d = bounds('Hex'), next(tuple(map(int, m)) for m in re.findall(r'text="Spectrum"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', dump()))
+    a, d = (
+        bounds('Hex'),
+        next(
+            tuple(map(int, m))
+            for m in re.findall(
+                r'text="Spectrum"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', dump()
+            )
+        ),
+    )
     left, right = 2 * d[0] - d[2], d[2]  # it's the right one of two that are as wide
-    tap_at(left + (right - left) // 3, d[3] + 40)  # a third of the way across is green, and near its top it's strong
+    tap_at(
+        left + (right - left) // 3, d[3] + 40
+    )  # a third of the way across is green, and near its top it's strong
     settle(0.7)
-    g = until(lambda: re.search(r'text="#([0-9A-F]{6})"[^>]*content-desc="Hex"', dump()), 'its number')[1]
-    r, g, b = (int(g[i:i + 2], 16) for i in (0, 2, 4))
+    g = until(
+        lambda: re.search(r'text="#([0-9A-F]{6})"[^>]*content-desc="Hex"', dump()), 'its number'
+    )[1]
+    r, g, b = (int(g[i : i + 2], 16) for i in (0, 2, 4))
     assert a and g > r + 60 and g > b + 60, (r, g, b)
     tap_last('Done')
     tap_last('Done')
     now = kept('wksht.pens')
-    assert now['favorites'].split('|')[0] != was['favorites'].split('|')[0] and now['favorites'].split('|')[1:] == was['favorites'].split('|')[1:], now['favorites']
+    assert (
+        now['favorites'].split('|')[0] != was['favorites'].split('|')[0]
+        and now['favorites'].split('|')[1:] == was['favorites'].split('|')[1:]
+    ), now['favorites']
     assert now['recent'].split()[1] == '#14A05A' and now['spectrum'] == 'true', now
     pen(('p=0.5', *LINE))
     mine, rest = now['favorites'].split('|')[0], now['favorites'].split('|')[1:]
-    tap(re.search(r'content-desc="(Favorite 1: [^"]*)"', dump())[1])  # the one in use opens, to be changed
+    tap(
+        re.search(r'content-desc="(Favorite 1: [^"]*)"', dump())[1]
+    )  # the one in use opens, to be changed
     tap('Move ▶')
     assert kept('wksht.pens')['favorites'].split('|') == [rest[0], mine, *rest[1:]]
     favorite(2, change=True)
@@ -131,7 +162,11 @@ def goes():
     pen(('p=0.5', *LINE))
     tap('Pages')
     s = says('written on')
-    assert "you're here" in s and s.count('written on') == 1 and all(f'Slide {n}' in s for n in range(2, 7)), s
+    assert (
+        "you're here" in s
+        and s.count('written on') == 1
+        and all(f'Slide {n}' in s for n in range(2, 7))
+    ), s
     tap_first('Slide 5')
     until(lambda: 'Go to' not in screen(), 'the list closing')
     pen(('p=0.5', *LINE))
@@ -143,18 +178,36 @@ def tries():
     sh(f'rm -rf /data/data/{APP}/files/pen.test; am start -W -n {APP}/.DriveActivity')
     was = here()
     reach('Try the pen')
-    until(lambda: top() == 'WkshtActivity' and (lambda p: p[2] > p[1] + 40)(shot().getpixel((round(0.6 * W), TOP + round(75 * PT)))), 'the copy')
+    until(
+        lambda: (
+            top() == 'WkshtActivity'
+            and (lambda p: p[2] > p[1] + 40)(
+                shot().getpixel((round(0.6 * W), TOP + round(75 * PT)))
+            )
+        ),
+        'the copy',
+    )
     settle(1)
     pen(('p=0.5', *LINE))
     press('back')
     until(lambda: top() != 'WkshtActivity', 'leaving it')
-    d = pymupdf.open(stream=adb('exec-out', f'cat /data/data/{APP}/files/pen.test/pen.test.wksht.pdf'), filetype='pdf')
-    assert stamps(d) == 1 and {k: v for k, v in here().items() if k.endswith('.pdf')} == {k: v for k, v in was.items() if k.endswith('.pdf')}, 'a real wksht changed'
+    d = pymupdf.open(
+        stream=adb('exec-out', f'cat /data/data/{APP}/files/pen.test/pen.test.wksht.pdf'),
+        filetype='pdf',
+    )
+    assert stamps(d) == 1 and {k: v for k, v in here().items() if k.endswith('.pdf')} == {
+        k: v for k, v in was.items() if k.endswith('.pdf')
+    }, 'a real wksht changed'
 
 
 def captions():
     """What a vid says: captions straight on the picture, white with a black edge, as large as you choose or off, and the transcript beside it, where a tap goes to that line and the search finds one."""
-    lines = [[1, 9, 'The flyer holds the reel, and the wind', 1], [9, 19, 'does the rest.'], [21, 30, 'The bridle sets the angle', 1], [30, 39, 'of the whole kite.']]
+    lines = [
+        [1, 9, 'The flyer holds the reel, and the wind', 1],
+        [9, 19, 'does the rest.'],
+        [21, 30, 'The bridle sets the angle', 1],
+        [30, 39, 'of the whole kite.'],
+    ]
     push(json.dumps({'format': 1, 'captions': lines}), f'{ROOT}/{SAID}')
     push(movie(), f'{ROOT}/{FILM}')
     sh(f'am start -W -n {APP}/.MainActivity')
@@ -166,14 +219,27 @@ def captions():
     assert at() == 10
     settle(0.5)
     page_ = shot()
-    where = min(x for x in range(0, W, 4) if red(page_.getpixel((x, low())))), min(y for y in range(0, H, 4) if red(page_.getpixel((W // 2, y)))), W, H
+    where = (
+        min(x for x in range(0, W, 4) if red(page_.getpixel((x, low())))),
+        min(y for y in range(0, H, 4) if red(page_.getpixel((W // 2, y)))),
+        W,
+        H,
+    )
     where = (*where[:2], W - where[0], where[1] + (W - 2 * where[0]) * 9 // 16)
     high = where[3] - where[1]
-    box = where[0] + W // 20, (where[1] + where[3]) // 2 + high // 5, where[2] - W // 20, (where[1] + where[3]) // 2 + high // 2
+    box = (
+        where[0] + W // 20,
+        (where[1] + where[3]) // 2 + high // 5,
+        where[2] - W // 20,
+        (where[1] + where[3]) // 2 + high // 2,
+    )
 
-    def letters(name):  # how much of the picture's lower part is white, and how much of it black, on the red
+    def letters(
+        name,
+    ):  # how much of the picture's lower part is white, and how much of it black, on the red
         px = list(shot(name).crop(box).get_flattened_data())
         return sum(min(p[:3]) > 225 for p in px), sum(max(p[:3]) < 40 for p in px)
+
     white, black = letters('captions')
     assert white > 150 and black > 150, (white, black)
     assert black < 6 * white, f'a bar behind them? {white} white, {black} black'
@@ -194,12 +260,19 @@ def captions():
     fits_in('Transcript', 'Close the transcript')
     tap('Go to 0:21')
     until(lambda: at() == 21, 'where that is said')
-    x1, y1, x2, y2 = [int(n) for n in re.search(r'class="android.widget.EditText"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', dump()).groups()]
+    x1, y1, x2, y2 = [
+        int(n)
+        for n in re.search(
+            r'class="android.widget.EditText"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', dump()
+        ).groups()
+    ]
     tap_at((x1 + x2) // 2, (y1 + y2) // 2)  # the search
     settle(1)
     type_('reel')
     says('1 line')
-    assert 'The bridle sets the angle of the whole kite.' not in screen(), 'only what the search finds'
+    assert 'The bridle sets the angle of the whole kite.' not in screen(), (
+        'only what the search finds'
+    )
     shot('transcript.search')
     tap_like('reel')  # the box with it
     fill('" "')
@@ -212,7 +285,12 @@ def captions():
 
 def size_(name):
     """How large a vid's captions are, from its own list of them."""
-    box = lambda: (lambda m: m and [int(n) for n in m.groups()])(re.search(r'text="(?:Captions off|\w+ captions)"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', dump()))
+    box = lambda: (lambda m: m and [int(n) for n in m.groups()])(
+        re.search(
+            r'text="(?:Captions off|\w+ captions)"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"',
+            dump(),
+        )
+    )
     x, a, right, b = until(lambda: rests(box), 'the choice of captions')
     tap_at((x + right) // 2, (a + b) // 2)
     settle(0.7)
@@ -221,8 +299,13 @@ def size_(name):
         return
     # it drops from the box, and Android doesn't say where its rows are: the white under it is all five
     s = shot()
-    end = next(y for y in range(b + 20, H) if all(min(s.getpixel((x + 8, y + n))) < 235 for n in range(8)))  # past the thin lines between them
-    tap_at(x + 60, b + (end - b) * (2 * ('Off', 'Small', 'Medium', 'Large', 'Largest').index(name) + 1) // 10)
+    end = next(
+        y for y in range(b + 20, H) if all(min(s.getpixel((x + 8, y + n))) < 235 for n in range(8))
+    )  # past the thin lines between them
+    tap_at(
+        x + 60,
+        b + (end - b) * (2 * ('Off', 'Small', 'Medium', 'Large', 'Largest').index(name) + 1) // 10,
+    )
     settle(0.7)
 
 
@@ -235,22 +318,32 @@ def plays():
     watch(KEY2)
     says("This vid's saved copy isn't here.")
     press('back')
-    sh(f'rm {ROOT}/{FILM}')  # with the first one still open: the main screen would list the files again
+    sh(
+        f'rm {ROOT}/{FILM}'
+    )  # with the first one still open: the main screen would list the files again
     watch(KEY)
     says("This vid isn't on this device. Sign in to OneDrive")
-    assert shot().convert('L').crop((W // 4, H // 3, W * 3 // 4, H * 4 // 5)).getextrema()[1] > 200, "it can't be read on the black"
+    assert (
+        shot().convert('L').crop((W // 4, H // 3, W * 3 // 4, H * 4 // 5)).getextrema()[1] > 200
+    ), "it can't be read on the black"
     push(movie(), f'{ROOT}/{FILM}')
     press('back')
     watch(KEY)
     until(lambda: red(shot().getpixel((W // 2, low()))), 'the vid')
     at = lambda: int(until(lambda: re.search(r'0:(\d\d) / 0:40', screen()), 'where it is')[1])
     assert at() == 0, 'it waits until you play it'
-    names = fits_in('Back', 'Wksht', 'Mark completed', 'Play or pause', '10 seconds back', '1×', 'Full screen')
+    names = fits_in(
+        'Back', 'Wksht', 'Mark completed', 'Play or pause', '10 seconds back', '1×', 'Full screen'
+    )
     assert not {'Keys', 'Answers window', 'Unblur answers'} & set(names), names
     still = shot()
-    sh('input keyevent 38; input keyevent 34; input keyevent 32; input keyevent 47; input keyevent 62')  # J, F, D, S, Space: nothing, there are no keys on Android
+    sh(
+        'input keyevent 38; input keyevent 34; input keyevent 32; input keyevent 47; input keyevent 62'
+    )  # J, F, D, S, Space: nothing, there are no keys on Android
     settle(1)
-    assert at() == 0 and top() == 'VidActivity' and same(still, shot('vid.alone.keys')), 'a key did something'
+    assert at() == 0 and top() == 'VidActivity' and same(still, shot('vid.alone.keys')), (
+        'a key did something'
+    )
     tap('10 seconds ahead')
     tap('10 seconds ahead')
     assert at() == 20
@@ -280,10 +373,14 @@ def plays():
         n = at()
         time.sleep(1.5)
         return at() == n
+
     until(stopped, 'a tap on the picture stops it', 15)
     assert at() < 40, 'it only came to its end'
     tap('Full screen')
-    until(lambda: red(shot().getpixel((W // 2, H - 100))) or 'Play or pause' not in screen(), 'the whole screen')
+    until(
+        lambda: red(shot().getpixel((W // 2, H - 100))) or 'Play or pause' not in screen(),
+        'the whole screen',
+    )
     settle(2)
     shot('vid.full')
     tap_at(W // 2, H // 2)  # the tab was away: the first tap only brings it
@@ -304,13 +401,29 @@ def drops():
     tap('Menu')
     s = shot('more')
     x = dump()
-    rows = [(html.unescape(t), on == 'true', *map(int, b)) for t, on, *b in re.findall(r'<node[^>]* text="([^"]+)"[^>]* selected="(\w+)"[^>]*bounds="\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\]"', x)]
-    assert [r[0] for r in rows] == ['Pages', 'Vid', 'Completed'] and not any(r[1] for r in rows), rows
-    assert all(r[4] > W * 0.7 and r[3] >= TOP - 40 and r[5] - r[3] >= 47 * PHONE[2] // 160 for r in rows) and rows[-1][5] < H / 2, rows
+    rows = [
+        (html.unescape(t), on == 'true', *map(int, b))
+        for t, on, *b in re.findall(
+            r'<node[^>]* text="([^"]+)"[^>]* selected="(\w+)"[^>]*bounds="\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\]"',
+            x,
+        )
+    ]
+    assert [r[0] for r in rows] == ['Pages', 'Vid', 'Completed'] and not any(r[1] for r in rows), (
+        rows
+    )
+    assert (
+        all(
+            r[4] > W * 0.7 and r[3] >= TOP - 40 and r[5] - r[3] >= 47 * PHONE[2] // 160
+            for r in rows
+        )
+        and rows[-1][5] < H / 2
+    ), rows
     assert same(before, s, (0, TOP, W // 3, H)), 'the page moved, or got darker'
     press('back')
     settle(0.7)
-    assert 'Completed' not in screen() and top() == 'WkshtActivity', 'the list should be closed, and only that'
+    assert 'Completed' not in screen() and top() == 'WkshtActivity', (
+        'the list should be closed, and only that'
+    )
     more('Completed')
     assert 'Vid' not in screen(), 'the list should be closed'
     tap('Menu')
@@ -332,7 +445,11 @@ def bars():
     tap('Add a favorite pen')
     tap('Add')
     shot('bars.2')
-    assert bounds('Swap favorites bars (2 of 2)') and bounds('Favorite 1: pen 3, #DD0000') and not bounds('Favorite 2: pen 3, #DD0000')
+    assert (
+        bounds('Swap favorites bars (2 of 2)')
+        and bounds('Favorite 1: pen 3, #DD0000')
+        and not bounds('Favorite 2: pen 3, #DD0000')
+    )
     favorite(1, change=True)
     tap('Any color')
     tap('Hex')
@@ -357,8 +474,15 @@ def bars():
     assert bounds('Add another favorites bar') and bounds('Favorite 5: highlighter 24, #FFFF00')
     pen(('p=0.5', (300, 700), (700, 700)))
     i = look(leave()[0])
-    got = [min((i.getpixel((round(500 / PT), round((y - TOP) / PT) + k)) for k in (-1, 0, 1)), key=sum) for y in (300, 400, 500, 600, 700)]
-    assert [('g' if g > r + 40 else 'r' if r > g + 40 else '?') for r, g, b in got] == list('grggr'), got
+    got = [
+        min(
+            (i.getpixel((round(500 / PT), round((y - TOP) / PT) + k)) for k in (-1, 0, 1)), key=sum
+        )
+        for y in (300, 400, 500, 600, 700)
+    ]
+    assert [('g' if g > r + 40 else 'r' if r > g + 40 else '?') for r, g, b in got] == list(
+        'grggr'
+    ), got
 
 
 def hides():
@@ -368,7 +492,9 @@ def hides():
     pen(('p=0.5', *LINE))
     tap('Hide what I wrote')
     settle(1)
-    until(lambda: same(blank, shot(), (0, 80, W - 80, 1100)), 'hiding it', 8)  # not the right edge: the page's handle comes and goes there
+    until(
+        lambda: same(blank, shot(), (0, 80, W - 80, 1100)), 'hiding it', 8
+    )  # not the right edge: the page's handle comes and goes there
     tap('Show what I wrote')
     settle(1)
     until(lambda: not same(blank, shot(), AT), 'showing it again', 8)
@@ -396,12 +522,27 @@ def fits():
                     else:
                         runs.append([y, 1])
             return [b for b in runs if b[1] > 20]
+
         about = lambda a, b, by=3: abs(a - b) <= by
         until(bars, 'the wksht on the screen')
         settle(1)
-        spots = {n: [int(v) for v in b] for n, *b in re.findall(r'content-desc="(Undo|Redo|Fit page height|Fit page width|Eraser)"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', dump())}
-        assert sorted(spots, key=lambda n: spots[n][0]) == ['Undo', 'Redo', 'Fit page height', 'Fit page width', 'Eraser'] and len({b[1] for b in spots.values()}) == 1, spots
-        room, wide, tall = W - bar, H / 1224, (W - bar) / 720  # what's under the bar, and how big a point is for each fit
+        spots = {
+            n: [int(v) for v in b]
+            for n, *b in re.findall(
+                r'content-desc="(Undo|Redo|Fit page height|Fit page width|Eraser)"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"',
+                dump(),
+            )
+        }
+        assert (
+            sorted(spots, key=lambda n: spots[n][0])
+            == ['Undo', 'Redo', 'Fit page height', 'Fit page width', 'Eraser']
+            and len({b[1] for b in spots.values()}) == 1
+        ), spots
+        room, wide, tall = (
+            W - bar,
+            H / 1224,
+            (W - bar) / 720,
+        )  # what's under the bar, and how big a point is for each fit
 
         tap('Fit page height')
         settle(1)
@@ -417,24 +558,42 @@ def fits():
         tap('Fit page height')
         settle(1)
         b = bars()
-        assert len(b) == 1 and about(b[0][0], bar + 57.5 * tall), f'page 3 should fill the screen: {b}'
+        assert len(b) == 1 and about(b[0][0], bar + 57.5 * tall), (
+            f'page 3 should fill the screen: {b}'
+        )
 
         tap('Fit page width')
         settle(1)
         b = bars()
         shot('fit.width')
-        assert all(about(x[1], 35 * wide) for x in b) and any(about(x[0], bar + (room - 720 * wide) / 2 + 57.5 * wide) for x in b), b
+        assert all(about(x[1], 35 * wide) for x in b) and any(
+            about(x[0], bar + (room - 720 * wide) / 2 + 57.5 * wide) for x in b
+        ), b
         i = shot()
-        assert all(min(i.getpixel((x, W // 2 + 60))) > 240 for x in (3, H - 4)), 'the page should reach both sides'
+        assert all(min(i.getpixel((x, W // 2 + 60))) > 240 for x in (3, H - 4)), (
+            'the page should reach both sides'
+        )
         tap('Fit page width')
         settle(1)
         assert bars() == b, 'fitting again changes nothing'
         d = leave()
         i = look(d[0])
-        left = (1224 * tall - H) / 2  # fitted by height, the middle of the page is in the middle of the screen
+        left = (
+            1224 * tall - H
+        ) / 2  # fitted by height, the middle of the page is in the middle of the screen
         x1, x2, y = (400 + left) / tall, (800 + left) / tall, (1000 - bar) / tall
-        dark = [(x, yy) for yy in range(100, 720) for x in range(1224) if min(i.getpixel((x, yy))) < 200]
-        assert dark and about(min(p[0] for p in dark), x1, 5) and about(max(p[0] for p in dark), x2, 5) and all(about(p[1], y, 5) for p in dark), (min(dark), max(dark), x1, x2, y)
+        dark = [
+            (x, yy)
+            for yy in range(100, 720)
+            for x in range(1224)
+            if min(i.getpixel((x, yy))) < 200
+        ]
+        assert (
+            dark
+            and about(min(p[0] for p in dark), x1, 5)
+            and about(max(p[0] for p in dark), x2, 5)
+            and all(about(p[1], y, 5) for p in dark)
+        ), (min(dark), max(dark), x1, x2, y)
         assert not stamps_on(d[2]), 'nothing else was written'
     finally:
         sh('settings put system user_rotation 0')
@@ -452,7 +611,11 @@ def long():
     start = time.time()
     d = leave()
     took = time.time() - start
-    assert len(d) == 80 and stamps(d) == 22 and [bool(ink(look(d[n]), (0, 300, W, 1100))) for n in range(5)] == [True] * 4 + [False], stamps(d)
+    assert (
+        len(d) == 80
+        and stamps(d) == 22
+        and [bool(ink(look(d[n]), (0, 300, W, 1100))) for n in range(5)] == [True] * 4 + [False]
+    ), stamps(d)
     assert took < 6, f'leaving took {took:.1f} s'
 
 
@@ -489,19 +652,28 @@ def vid():
     until(lambda: FILM in kept('vids').get('all', ''), 'the list of vids')
     opened()
     more('Vid')
-    until(lambda: any(red(shot().getpixel((x, y))) for x, y in ((1500, 300), (1500, 400))), 'the vid playing')
+    until(
+        lambda: any(red(shot().getpixel((x, y))) for x, y in ((1500, 300), (1500, 400))),
+        'the vid playing',
+    )
     tap('Play or pause')
     f = until(lambda: bounds('Vid window'), 'the window')
     shot('vid.float')
     assert f[0] > 900 and f[1] >= TOP and 600 < f[2] - f[0] < 900, f
-    assert abs((f[2] - f[0]) * 9 / 16 + 144 - (f[3] - f[1])) < 6, f'it should keep the shape of the vid: {f}'
+    assert abs((f[2] - f[0]) * 9 / 16 + 144 - (f[3] - f[1])) < 6, (
+        f'it should keep the shape of the vid: {f}'
+    )
 
     x, y = f[0] + 100, f[1] + 30
     drag(x, y, x - 700, y + 300)
     g = until(lambda: bounds('Vid window'), 'the window')
-    assert abs(g[0] - f[0] + 700) < 12 and abs(g[1] - f[1] - 300) < 12 and g[2] - g[0] == f[2] - f[0], (f, g)
+    assert (
+        abs(g[0] - f[0] + 700) < 12 and abs(g[1] - f[1] - 300) < 12 and g[2] - g[0] == f[2] - f[0]
+    ), (f, g)
     c = bounds('Resize the vid')
-    drag((c[0] + c[2]) // 2, (c[1] + c[3]) // 2, (c[0] + c[2]) // 2 - 200, (c[1] + c[3]) // 2 - 110)
+    drag(
+        (c[0] + c[2]) // 2, (c[1] + c[3]) // 2, (c[0] + c[2]) // 2 - 200, (c[1] + c[3]) // 2 - 110
+    )
     h = until(lambda: bounds('Vid window'), 'the window')
     assert abs(g[2] - g[0] - 200 - (h[2] - h[0])) < 12 and h[:2] == g[:2], (g, h)
 
@@ -509,7 +681,9 @@ def vid():
     settle(1)
     d = bounds('Vid window')
     shot('vid.left')
-    assert d[0] == 0 and d[1] in range(TOP - 3, TOP + 4) and abs(d[2] - 0.4 * W) < 4 and d[3] == H, d
+    assert (
+        d[0] == 0 and d[1] in range(TOP - 3, TOP + 4) and abs(d[2] - 0.4 * W) < 4 and d[3] == H
+    ), d
     e = bounds('Resize the vid')
     drag((e[0] + e[2]) // 2, 700, (e[0] + e[2]) // 2 + 190, 700)
     d2 = until(lambda: bounds('Vid window'), 'the window')
@@ -533,11 +707,18 @@ def vid():
     tap('10 seconds back')
     tap('10 seconds ahead')  # which is page 2
     play_ = middle('Play or pause')
-    sh(f'input tap {play_}; sleep 5; input tap {play_}')  # both from the tablet itself, so a slow computer doesn't make it play longer
+    sh(
+        f'input tap {play_}; sleep 5; input tap {play_}'
+    )  # both from the tablet itself, so a slow computer doesn't make it play longer
     settle(1)
     s = until(lambda: re.search(r'0:(\d\d) / 0:40', screen()), 'where it is')
     assert 11 <= int(s[1]) <= 19, s[0]
-    a, b = until(lambda: re.search(r'(?:text|content-desc)="Page 2:[^>]*bounds="\[\d+,(\d+)\]\[\d+,(\d+)\]"', dump()), 'page 2').groups()  # beside the vid there's room for more than one, and it isn't always at the top
+    a, b = until(
+        lambda: re.search(
+            r'(?:text|content-desc)="Page 2:[^>]*bounds="\[\d+,(\d+)\]\[\d+,(\d+)\]"', dump()
+        ),
+        'page 2',
+    ).groups()  # beside the vid there's room for more than one, and it isn't always at the top
     y = (int(a) + int(b)) // 2
     pen(('p=0.5', (200, y), (600, y)))
     shot('vid.page.2')
@@ -554,13 +735,20 @@ def vid():
     d.save(out / 'vid.pdf')
     assert [stamps_on(p) for p in d][:3] == [0, 1, 0], [stamps_on(p) for p in d]
     f = f'{ROOT}/study.pane/cloud.sync/progress/devices/*/test.999.json'
+
     def place():
         t = sh(f'cat {f} 2>/dev/null').strip()
         i = json.loads(t)['items'].get(KEY.split('|')[1], {}) if t else {}
         return i if i.get('at', 99) < 1 else None
+
     j = until(place, 'the place it was left at, in the progress file')
     played = sum(b - a for a, b in j['watched'])
-    assert abs(j['length'] - 40) < 0.5 and 4 < played < 24 and j['at'] < 1 and not any(b > 25 for a, b in j['watched']), j
+    assert (
+        abs(j['length'] - 40) < 0.5
+        and 4 < played < 24
+        and j['at'] < 1
+        and not any(b > 25 for a, b in j['watched'])
+    ), j
 
     tap('Watch')  # by itself, on the whole screen
     until(lambda: red(shot().getpixel((W // 2, low()))), 'the vid')
@@ -569,5 +757,7 @@ def vid():
     until(lambda: blue(shot().getpixel((W // 2, low()))), 'the second half')
     tap('Back')
     until(lambda: top() == 'MainActivity', 'the main screen')
-    until(lambda: json.loads(sh(f'cat {f}'))['items'][KEY.split('|')[1]]['at'] > 25, 'the new place')
+    until(
+        lambda: json.loads(sh(f'cat {f}'))['items'][KEY.split('|')[1]]['at'] > 25, 'the new place'
+    )
     says('Resume')

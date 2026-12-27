@@ -15,6 +15,7 @@ They're kept beside the flashcards, in agent/<unit>/flashcards/course/<course>.<
 
 "at" is in parts of the page as it shows, 0 to 1: a book's pages can have a wider hidden edge. cards.py brings them to the pane.
 """
+
 import hashlib
 import json
 import math
@@ -29,8 +30,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import where  # noqa: E402
 from where import HOME as ROOT  # noqa: E402
 
-SMALL = set('a an the of to in is are was were be been and or not that this these those it its by for with from as at on which what how why who when where do does did can may would will has have had each into than then '
-            'if they their them there also only one two three four five name define identify describe list following between called because during through most more other both all any such some'.split())
+SMALL = set(
+    'a an the of to in is are was were be been and or not that this these those it its by for with from as at on which what how why who when where do does did can may would will has have had each into than then '
+    'if they their them there also only one two three four five name define identify describe list following between called because during through most more other both all any such some'.split()
+)
 
 
 def words(text):
@@ -39,9 +42,22 @@ def words(text):
 
 
 def stem(w):
-    for end in ('ization', 'ations', 'ation', 'ings', 'ing', 'ies', 'ied', 'es', 'ed', 's', 'ly', 'e'):
+    for end in (
+        'ization',
+        'ations',
+        'ation',
+        'ings',
+        'ing',
+        'ies',
+        'ied',
+        'es',
+        'ed',
+        's',
+        'ly',
+        'e',
+    ):
         if w.endswith(end) and len(w) - len(end) > 3:
-            return w[:-len(end)]
+            return w[: -len(end)]
     return w
 
 
@@ -50,18 +66,24 @@ def telling(text):
 
 
 def of(c):
-    return hashlib.sha256(f"{c['q']}\n{c['a']}\n{c.get('o', '')}".encode()).hexdigest()[:10]
+    return hashlib.sha256(f'{c["q"]}\n{c["a"]}\n{c.get("o", "")}'.encode()).hexdigest()[:10]
 
 
 class Bit:
     """A paragraph, a cell of a table, or a label: lines right under each other that start at the same place."""
+
     def __init__(self, page, line):
         self.page, self.lines = page, [line]
 
     def takes(self, line):
         b, t = self.lines[-1][0], line[0]
         high = b[3] - b[1]
-        return abs(t[0] - self.lines[0][0][0]) < 14 and -3 < t[1] - b[3] < 0.22 * high and abs((t[3] - t[1]) - high) < 2.5 and t[2] > b[0]
+        return (
+            abs(t[0] - self.lines[0][0][0]) < 14
+            and -3 < t[1] - b[3] < 0.22 * high
+            and abs((t[3] - t[1]) - high) < 2.5
+            and t[2] > b[0]
+        )
 
     @property
     def text(self):
@@ -73,13 +95,19 @@ class Bit:
 
     @property
     def box(self):
-        return [min(x[0][0] for x in self.lines), min(x[0][1] for x in self.lines), max(x[0][2] for x in self.lines), max(x[0][3] for x in self.lines)]
+        return [
+            min(x[0][0] for x in self.lines),
+            min(x[0][1] for x in self.lines),
+            max(x[0][2] for x in self.lines),
+            max(x[0][3] for x in self.lines),
+        ]
 
 
 @lru_cache(None)
 def book(file):
     """Its pages' size, and the bits on them."""
     import pymupdf
+
     d, size, bits = pymupdf.open(file), [], []
     for n, p in enumerate(d):
         size.append((p.rect.width, p.rect.height))
@@ -88,7 +116,17 @@ def book(file):
             for x in b.get('lines', []):
                 t = ''.join(s['text'] for s in x['spans'])
                 if t.strip() and abs(x['dir'][0]) > 0.9:
-                    lines.append([list(x['bbox']), t, ' '.join(s['text'] for s in x['spans'] if s['flags'] & 16 or re.search('Bold|Black|Heavy|Semi', s['font']))])
+                    lines.append(
+                        [
+                            list(x['bbox']),
+                            t,
+                            ' '.join(
+                                s['text']
+                                for s in x['spans']
+                                if s['flags'] & 16 or re.search('Bold|Black|Heavy|Semi', s['font'])
+                            ),
+                        ]
+                    )
         joined = []  # parts of one line that touch: a word in bold is a line of its own in some books
         for x in lines:
             y = joined[-1] if joined else None
@@ -118,38 +156,93 @@ def row(bits, b):
 class Chapter:
     def __init__(self, unit, root=ROOT):
         import cards
+
         self.course, self.side, self.name = unit.strip('/').split('/')
         self.at = Path(root) / self.course / 'agent' / self.side / self.name
         deck = self.at / 'flashcards/course' / f'{self.course}.{self.name}.flashcards.md'
         self.file = deck.with_name(deck.name.replace('.flashcards.md', '.places.json'))
-        info = json.loads(where.its(Path(root) / self.course, 'course.json').read_text(encoding='utf-8'))
-        self.book = next(p for p in sorted((Path(root) / self.course / 'source/reading').glob(f'*/chapters/{self.name}.*.pdf')) if p.parts[-3] not in info.get('other_books', {}))
+        info = json.loads(
+            where.its(Path(root) / self.course, 'course.json').read_text(encoding='utf-8')
+        )
+        self.book = next(
+            p
+            for p in sorted(
+                (Path(root) / self.course / 'source/reading').glob(f'*/chapters/{self.name}.*.pdf')
+            )
+            if p.parts[-3] not in info.get('other_books', {})
+        )
         topics = cards.topics_of(deck.read_text(encoding='utf-8'))
         sections = cards.where((self.at / 'readme.md').read_text(encoding='utf-8'))
-        self.cards = [{**cards.one(c, n, lambda x: x), 'topic': name} for n, (name, its) in enumerate(topics) for c in its]
+        self.cards = [
+            {**cards.one(c, n, lambda x: x), 'topic': name}
+            for n, (name, its) in enumerate(topics)
+            for c in its
+        ]
         readme = (self.book.parents[1] / 'readme.md').read_text(encoding='utf-8')
         self.rows = {}  # a section's pages, printed and in the PDF
-        part = next(p for p in re.split(r'^## ', readme, flags=re.M) if p.startswith(f'{self.name}: '))
-        for m in re.finditer(r'^\| *([^|]+?) *\| *[^|]+\| *(\d+)(?:-(\d+))? *\| *(\d+)(?:-(\d+))? *\|', part, re.M):
+        part = next(
+            p for p in re.split(r'^## ', readme, flags=re.M) if p.startswith(f'{self.name}: ')
+        )
+        for m in re.finditer(
+            r'^\| *([^|]+?) *\| *[^|]+\| *(\d+)(?:-(\d+))? *\| *(\d+)(?:-(\d+))? *\|', part, re.M
+        ):
             self.rows[m[1]] = [int(m[k] or m[k - 1]) for k in (2, 3, 4, 5)]
         first = next(iter(self.rows.values()))
         self.off = first[2] - first[0]  # from a printed page to the PDF's
-        self.sections = {name: {p for s, r in self.rows.items() if re.search(rf'(?<![\w-]){re.escape(s)}(?![\w-])', sections.get(name, '')) for p in range(r[2], r[3] + 1)} for name, _ in topics}
+        self.sections = {
+            name: {
+                p
+                for s, r in self.rows.items()
+                if re.search(rf'(?<![\w-]){re.escape(s)}(?![\w-])', sections.get(name, ''))
+                for p in range(r[2], r[3] + 1)
+            }
+            for name, _ in topics
+        }
 
     @cached_property
     def asked(self):
         """The pages of its questions, and what else is at its end."""
         size, bits = book(str(self.book))
-        return set(range(min([b.page for b in bits if re.search('Questions for Review|Reviewing Facts and Terms', b.text, re.I)] or [len(size) + 1]), len(size) + 1))
+        return set(
+            range(
+                min(
+                    [
+                        b.page
+                        for b in bits
+                        if re.search(
+                            'Questions for Review|Reviewing Facts and Terms', b.text, re.I
+                        )
+                    ]
+                    or [len(size) + 1]
+                ),
+                len(size) + 1,
+            )
+        )
 
     def pages(self, c):
         """The PDF's pages its source names, and whether they are where the answer is, not only the question."""
         s = c['s']
         ans = re.search(r'answers?\b(.*)', s)
         size = len(book(str(self.book))[0])
-        find = lambda t: {p + self.off for a, b in re.findall(r'pp?\. (\d+)(?:-(\d+))?', t) for p in range(int(a), int(b or a) + 1) if 0 < p + self.off <= size}
+        find = lambda t: {
+            p + self.off
+            for a, b in re.findall(r'pp?\. (\d+)(?:-(\d+))?', t)
+            for p in range(int(a), int(b or a) + 1)
+            if 0 < p + self.off <= size
+        }
         own = find(ans[1]) if ans else set()
-        return (own, True) if own else (find(s), not ans and not re.search(r'Checkpoint|Question|choice|Matching|blanks|Visualize|Mapping|false|Wrap-Up', s))
+        return (
+            (own, True)
+            if own
+            else (
+                find(s),
+                not ans
+                and not re.search(
+                    r'Checkpoint|Question|choice|Matching|blanks|Visualize|Mapping|false|Wrap-Up',
+                    s,
+                ),
+            )
+        )
 
     def suggest(self, c):
         """The likeliest spots, best first: [how sure, bits, whether it can be taken as it is]."""
@@ -161,7 +254,11 @@ class Chapter:
         rare = self.rare()
         weigh = lambda ws: sum(rare.get(w, 0) for w in ws)
         full_a, full = weigh(a) or 1, weigh(a | q) or 1
-        pages = said if there else (self.sections.get(c['topic']) or set(range(1, len(size) + 1))) - self.asked
+        pages = (
+            said
+            if there
+            else (self.sections.get(c['topic']) or set(range(1, len(size) + 1))) - self.asked
+        )
         out = []
         flat, asks = ' '.join(words(plain)), words(c['q'])
         for b in bits:
@@ -171,31 +268,69 @@ class Chapter:
             own = telling(t)
             if not own & (a | q):
                 continue
-            exact = len(flat) > 3 and f' {flat} ' in f" {' '.join(words(t))} "
+            exact = len(flat) > 3 and f' {flat} ' in f' {" ".join(words(t))} '
             beside = row(bits, b) if there else []
             all_ = own.union(*(telling(o.text) for o in beside)) if beside else own
-            term = exact and (f' {flat} ' in f" {' '.join(words(b.bold))} " or f" {flat}s " in f" {' '.join(words(b.bold))} ") and len(own) > 6 and not re.match(r'^(Figure|Table)', t)  # where the book says what it is
+            term = (
+                exact
+                and (
+                    f' {flat} ' in f' {" ".join(words(b.bold))} '
+                    or f' {flat}s ' in f' {" ".join(words(b.bold))} '
+                )
+                and len(own) > 6
+                and not re.match(r'^(Figure|Table)', t)
+            )  # where the book says what it is
             got = 0.62 * weigh(a & own) / full_a + 0.38 * weigh((a | q) & all_) / full
             if exact:
                 got += 0.25
             if term:
                 got += 0.2
-            if '?' in t[-3:] or re.search(r'^\(?[a-e1-9]\)|^[A-Oa-e]\. |^_+|^\d+\.\s*[A-Z]|Learning Outcome|\b([Dd]escribe|[Cc]ompare|[Ee]xplain|[Ii]dentify|[Ll]ist|[Dd]iscuss|[Dd]efine) (the|and|how|what|each|a|two|three|four|five)\b', t):  # a question, not what explains it
+            if '?' in t[-3:] or re.search(
+                r'^\(?[a-e1-9]\)|^[A-Oa-e]\. |^_+|^\d+\.\s*[A-Z]|Learning Outcome|\b([Dd]escribe|[Cc]ompare|[Ee]xplain|[Ii]dentify|[Ll]ist|[Dd]iscuss|[Dd]efine) (the|and|how|what|each|a|two|three|four|five)\b',
+                t,
+            ):  # a question, not what explains it
                 got -= 0.3
-            if any(f' {" ".join(asks[i:i + 6])} ' in f" {' '.join(words(t))} " for i in range(len(asks) - 5)):  # it is the question
+            if any(
+                f' {" ".join(asks[i : i + 6])} ' in f' {" ".join(words(t))} '
+                for i in range(len(asks) - 5)
+            ):  # it is the question
                 got -= 0.6
             if len(own) < 3 and not there:
                 got -= 0.25
             got -= min(0.15, len(own) / 900)
             who = [o for o in beside if telling(o.text) & q] if beside else []
-            cell = there and bool(who) and flat == ' '.join(words(t))  # a table's cell that is the answer, in the row the question is about
+            cell = (
+                there and bool(who) and flat == ' '.join(words(t))
+            )  # a table's cell that is the answer, in the row the question is about
             if there and who and re.search('Table', c['s']):
                 got += 0.12
             if cell:
                 got += 0.15
-            label = re.match(r'(Name|On) the .*\b(letter|structure|gland|tissue|membrane)\b', c['q']) and exact and got > 1 and len(own) > 5
-            most = bool(label) or len(a) >= 4 and got >= 0.62 and weigh(a & own) > 0.7 * full_a and b.page not in self.asked  # nearly all of a longer answer
-            out.append([round(got, 3), [b, *who[:1]] if len(who) else [b], exact, bool(weigh(q & all_) > 0.45 * (weigh(q) or 1)) and (len(a) > 2 or bool(who)) or bool(term), cell, most])
+            label = (
+                re.match(r'(Name|On) the .*\b(letter|structure|gland|tissue|membrane)\b', c['q'])
+                and exact
+                and got > 1
+                and len(own) > 5
+            )
+            most = (
+                bool(label)
+                or len(a) >= 4
+                and got >= 0.62
+                and weigh(a & own) > 0.7 * full_a
+                and b.page not in self.asked
+            )  # nearly all of a longer answer
+            out.append(
+                [
+                    round(got, 3),
+                    [b, *who[:1]] if len(who) else [b],
+                    exact,
+                    bool(weigh(q & all_) > 0.45 * (weigh(q) or 1))
+                    and (len(a) > 2 or bool(who))
+                    or bool(term),
+                    cell,
+                    most,
+                ]
+            )
         out.sort(key=lambda x: -x[0])
         best = out[0] if out else None
         if best:  # to be taken as it is, or to be read first
@@ -219,20 +354,45 @@ class Chapter:
         w, h = size[page - 1]
         for b in bits:
             for x, *_ in self.sentences(b, c):
-                boxes.append([round(max(0, min(1, v / k)), 4) for v, k in zip((x[0] - 2, x[1] - 1, x[2] + 2, x[3] + 1), (w, h, w, h))])
-        return {'of': of(c), 'page': page, 'at': boxes, 'words': ' / '.join(' '.join(x[1].strip() for x in self.sentences(b, c)) for b in bits)[:400]}
+                boxes.append(
+                    [
+                        round(max(0, min(1, v / k)), 4)
+                        for v, k in zip((x[0] - 2, x[1] - 1, x[2] + 2, x[3] + 1), (w, h, w, h))
+                    ]
+                )
+        return {
+            'of': of(c),
+            'page': page,
+            'at': boxes,
+            'words': ' / '.join(
+                ' '.join(x[1].strip() for x in self.sentences(b, c)) for b in bits
+            )[:400],
+        }
 
     def sentences(self, b, c):
         want, rare = telling(c['a'] + ' ' + c['q']), self.rare()
         flat = ' '.join(words(re.sub(r'[*_]', '', c['a'])))
-        say = lambda i, j: ' '.join(words(re.sub(r'(\w)- (?=[a-z])', r'\1', ' '.join(x[1].strip() for x in b.lines[i:j]))))
-        value = lambda i, j: sum(rare.get(w, 0) for w in telling(re.sub(r'(\w)- (?=[a-z])', r'\1', ' '.join(x[1].strip() for x in b.lines[i:j]))) & want)
+        say = lambda i, j: ' '.join(
+            words(re.sub(r'(\w)- (?=[a-z])', r'\1', ' '.join(x[1].strip() for x in b.lines[i:j])))
+        )
+        value = lambda i, j: sum(
+            rare.get(w, 0)
+            for w in telling(
+                re.sub(r'(\w)- (?=[a-z])', r'\1', ' '.join(x[1].strip() for x in b.lines[i:j]))
+            )
+            & want
+        )
         whole, n = value(0, len(b.lines)) or 1, len(b.lines)
         for far in range(1, n):  # the fewest lines that say it
-            fits = [i for i in range(n - far + 1) if value(i, i + far) >= (0.97 if n < 6 else 0.8) * whole and (flat not in say(0, n) or flat in say(i, i + far))]
+            fits = [
+                i
+                for i in range(n - far + 1)
+                if value(i, i + far) >= (0.97 if n < 6 else 0.8) * whole
+                and (flat not in say(0, n) or flat in say(i, i + far))
+            ]
             if fits:
                 i = max(fits, key=lambda i: value(i, i + far))
-                return b.lines[i:i + far]
+                return b.lines[i : i + far]
         return b.lines
 
     def had(self):
@@ -240,14 +400,20 @@ class Chapter:
 
     def write(self, places):
         order = [c['id'] for c in self.cards if c['id'] in places]
-        text = '{\n' + ',\n'.join(f'{json.dumps(i)}: {json.dumps(places[i], ensure_ascii=False)}' for i in order) + '\n}\n'
+        text = (
+            '{\n'
+            + ',\n'.join(
+                f'{json.dumps(i)}: {json.dumps(places[i], ensure_ascii=False)}' for i in order
+            )
+            + '\n}\n'
+        )
         if not self.file.exists() or self.file.read_text(encoding='utf-8') != text:
             self.file.write_text(text, encoding='utf-8', newline='\n')
 
 
 def brief(text, n):
     text = ' '.join(text.split())
-    return text if len(text) <= n else text[:n - 1] + '…'
+    return text if len(text) <= n else text[: n - 1] + '…'
 
 
 def suggest(unit, every=False, root=ROOT):
@@ -266,12 +432,14 @@ def suggest(unit, every=False, root=ROOT):
         if not got or got[0][0] < 0.34:  # hardly any of its words are together anywhere
             now[c['id']] = {'of': of(c), 'none': 'no passage says it in one place'}
             continue
-        print(f"{c['id']} | {brief(c['q'], 90)} | {brief(re.sub('[*]', '', c['a']), 90)}")
+        print(f'{c["id"]} | {brief(c["q"], 90)} | {brief(re.sub("[*]", "", c["a"]), 90)}')
         for n, x in enumerate(got[:2], 1):
             s = ch.spot(x[1], c)
-            print(f"   {n}: {x[0]} p{s['page']} {brief(s['words'], 150 if n == 1 else 90)}")
+            print(f'   {n}: {x[0]} p{s["page"]} {brief(s["words"], 150 if n == 1 else 90)}')
     ch.write(now)
-    print(f'{unit}: {took} taken because the words are there and nowhere else, {len(now) - took} had one or have none, {len(ch.cards) - len(now)} to read')
+    print(
+        f'{unit}: {took} taken because the words are there and nowhere else, {len(now) - took} had one or have none, {len(ch.cards) - len(now)} to read'
+    )
 
 
 def settle(unit, file, root=ROOT):
@@ -292,14 +460,19 @@ def settle(unit, file, root=ROOT):
         else:
             got = ch.suggest(c)
             its = [got[int(n) - 1][1] for n in ('1' if how == 'yes' else how).split('+')]
-            had[i] = ch.spot(list(dict.fromkeys(b for bits in its for b in bits if b.page == its[0][0].page)), c)
+            had[i] = ch.spot(
+                list(dict.fromkeys(b for bits in its for b in bits if b.page == its[0][0].page)), c
+            )
     ch.write(had)
-    print(f'{unit}: {sum("at" in v for v in had.values())} spots, {sum("none" in v for v in had.values())} without one, {len(ch.cards) - len(had)} not looked at')
+    print(
+        f'{unit}: {sum("at" in v for v in had.values())} spots, {sum("none" in v for v in had.values())} without one, {len(ch.cards) - len(had)} not looked at'
+    )
 
 
 def check(root=ROOT):
     """What's wrong, a line for each chapter or exercise. Nothing when all is well."""
     import pymupdf
+
     wrong = []
     for deck in sorted(Path(root).glob('*/agent/*/*/flashcards/course/*.flashcards.md')):
         course, _, side, name = deck.relative_to(root).parts[:4]
@@ -313,14 +486,32 @@ def check(root=ROOT):
                 new.append(c['id'])
             elif 'at' in s:
                 w, h = d[s['page'] - 1].rect.br if s['page'] <= len(d) else (0, 0)
-                there = Counter(x for b in s['at'] for x in words(d[s['page'] - 1].get_text(clip=(b[0] * w, b[1] * h, b[2] * w, b[3] * h)))) if w else Counter()
+                there = (
+                    Counter(
+                        x
+                        for b in s['at']
+                        for x in words(
+                            d[s['page'] - 1].get_text(
+                                clip=(b[0] * w, b[1] * h, b[2] * w, b[3] * h)
+                            )
+                        )
+                    )
+                    if w
+                    else Counter()
+                )
                 want = Counter(words(s['words']))
                 if sum((want & there).values()) < 0.8 * sum(want.values()):
                     moved.append(c['id'])
         gone = sorted(set(had) - {c['id'] for c in ch.cards})
-        for ids, what in ((new, 'have no spot looked for yet, or were reworded: places.py suggest'), (moved, "'s spot isn't where it says"), (gone, 'are no flashcards now')):
+        for ids, what in (
+            (new, 'have no spot looked for yet, or were reworded: places.py suggest'),
+            (moved, "'s spot isn't where it says"),
+            (gone, 'are no flashcards now'),
+        ):
             if ids:
-                wrong.append(f"{ch.course}/{ch.side}/{ch.name}: {', '.join(ids[:8])}{f' and {len(ids) - 8} more' if len(ids) > 8 else ''} {what}")
+                wrong.append(
+                    f'{ch.course}/{ch.side}/{ch.name}: {", ".join(ids[:8])}{f" and {len(ids) - 8} more" if len(ids) > 8 else ""} {what}'
+                )
     return wrong
 
 
@@ -330,30 +521,52 @@ def test():
     import tempfile
 
     import pymupdf
+
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
         c = Path(d) / 'test.1'
-        cards_, chapters = c / 'agent/lec/ch.01/flashcards/course', c / 'source/reading/test/chapters'
+        cards_, chapters = (
+            c / 'agent/lec/ch.01/flashcards/course',
+            c / 'source/reading/test/chapters',
+        )
         for x in (cards_, chapters, c / '.claude'):
             x.mkdir(parents=True)
         (c / 'agent/course').mkdir(parents=True)
         (c / 'agent/course/course.json').write_text('{}', encoding='utf-8')
-        (c / 'agent/lec/ch.01/readme.md').write_text('## Topics\n\n| Topic | Book sections | Covers |\n|---|---|---|\n| 01 One | 1-1 | x |\n', encoding='utf-8')
-        (chapters.parent / 'readme.md').write_text('## ch.01: One\n\n| Section | Title | Pages | PDF pages |\n|---|---|---|---|\n| 1-1 | All | 10-11 | 1-2 |\n', encoding='utf-8')
+        (c / 'agent/lec/ch.01/readme.md').write_text(
+            '## Topics\n\n| Topic | Book sections | Covers |\n|---|---|---|\n| 01 One | 1-1 | x |\n',
+            encoding='utf-8',
+        )
+        (chapters.parent / 'readme.md').write_text(
+            '## ch.01: One\n\n| Section | Title | Pages | PDF pages |\n|---|---|---|---|\n| 1-1 | All | 10-11 | 1-2 |\n',
+            encoding='utf-8',
+        )
         pdf = pymupdf.open()
         pdf.new_page(width=612, height=792)
         pdf.new_page(width=612, height=792)
         a, b = pdf[0], pdf[1]
-        for n, t in enumerate(['The river runs past the old mill in spring.', 'Farmers grow barley on both of its banks.']):
+        for n, t in enumerate(
+            [
+                'The river runs past the old mill in spring.',
+                'Farmers grow barley on both of its banks.',
+            ]
+        ):
             a.insert_text((72, 100 + 13 * n), t)
-        for n, t in enumerate(['The zorble gland secretes blinkin, a juice', 'that slows the heartbeat during deep sleep.']):
+        for n, t in enumerate(
+            [
+                'The zorble gland secretes blinkin, a juice',
+                'that slows the heartbeat during deep sleep.',
+            ]
+        ):
             b.insert_text((72, 300 + 13 * n), t)
         a.set_mediabox((-20, -20, 632, 812))  # a wider edge than what shows, as some books have
         a.set_cropbox(pymupdf.Rect(0, 0, 612, 792))
         pdf.save(chapters / 'ch.01.one.pdf')
         pdf.close()
         deck = cards_ / 'test.1.ch.01.flashcards.md'
-        text = ('## 01 One\n\n### SA-01\nQ: What does blinkin do, and what secretes it?\nA: The **zorble gland** secretes it, and it slows the heartbeat during sleep\nSource: Test 1e, Checkpoint 1, p. 10\n\n'
-                '### SA-02\nQ: What is a quasar?\nA: A bright **galaxy**\nSource: General\n')
+        text = (
+            '## 01 One\n\n### SA-01\nQ: What does blinkin do, and what secretes it?\nA: The **zorble gland** secretes it, and it slows the heartbeat during sleep\nSource: Test 1e, Checkpoint 1, p. 10\n\n'
+            '### SA-02\nQ: What is a quasar?\nA: A bright **galaxy**\nSource: General\n'
+        )
         deck.write_text(text, encoding='utf-8')
         said, unit, file = io.StringIO(), 'test.1/lec/ch.01', Path(d) / 'how.txt'
         file.write_text('* yes\n', encoding='utf-8')
@@ -366,7 +579,12 @@ def test():
         assert s['page'] == 2 and len(s['at']) == 2 and 'zorble gland' in s['words'], s
         assert abs(s['at'][0][0] - 70 / 612) < 0.005 and 280 / 792 < s['at'][0][1] < 300 / 792, s
         assert 'none' in got['SA-02'] and check(d) == [], (got, check(d))
-        deck.write_text(text.replace('deep sleep', 'sleep').replace('What is a quasar', 'Say what a quasar is'), encoding='utf-8')
+        deck.write_text(
+            text.replace('deep sleep', 'sleep').replace(
+                'What is a quasar', 'Say what a quasar is'
+            ),
+            encoding='utf-8',
+        )
         assert 'SA-02' in check(d)[0] and 'SA-01' not in check(d)[0], check(d)
         deck.write_text(text, encoding='utf-8')
         s['at'] = [[0.1, 0.1, 0.5, 0.12]]

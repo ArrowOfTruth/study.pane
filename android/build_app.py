@@ -17,6 +17,7 @@ build carries a fingerprint of everything it was made from, which check compares
 The app is signed with the key in the keys/ folder of the pane in use, made the first time. Android only installs an update signed with the same key, so if
 that folder is lost, the app has to be removed from the tablet and installed again. It stays out of git, and off the tablet.
 """
+
 import argparse, concurrent.futures, hashlib, os, re, secrets, shutil, subprocess, sys, tempfile, time, urllib.request, zipfile
 from pathlib import Path
 
@@ -24,15 +25,34 @@ HERE = Path(__file__).resolve().parent
 PANE = HERE.parent
 sys.path[:0] = [str(PANE / 'course.tools'), str(PANE / 'tools')]
 from where import AWAY, EXE, LIVE  # noqa: E402
+
 SDK = Path(os.environ.get('ANDROID_HOME', 'C:/Android'))
 TOOLS, PLATFORM = SDK / 'build-tools/37.0.0', SDK / 'platforms/android-37.2/android.jar'
-KEYS = Path(os.environ.get('PANE_KEYS') or LIVE / 'keys')  # the one key, also for a copy for working on the code. On GitHub's computers the tests make one of their own, and only the last step has this one
+KEYS = Path(
+    os.environ.get('PANE_KEYS') or LIVE / 'keys'
+)  # the one key, also for a copy for working on the code. On GitHub's computers the tests make one of their own, and only the last step has this one
 SIGNER = '17a73818e58abf29c271c6dac5ce4599cea76c040d4c5b36a9bb5b537eddfe9b'  # which key that is: the fingerprint Android goes by, and no secret
 LIBS = SDK / 'pane.libs'  # not in the repo or OneDrive: got again from libs.txt when it's missing
 ABIS = ('arm64-v8a', 'x86_64')  # the tablet, and the emulator the app is tested on
 _page = PANE / 'shared/page'
 PAGES = ('main.html', 'vid.html')  # the ones the app has too
-SHARED = [_page / f for f in dict.fromkeys((*PAGES, *(s for p in PAGES for s in re.findall(r'<script src="([^"]+)"', (_page / p).read_text(encoding='utf-8'))), 'maps.js', 'style.css'))]  # what they have, so a new part comes along by itself
+SHARED = [
+    _page / f
+    for f in dict.fromkeys(
+        (
+            *PAGES,
+            *(
+                s
+                for p in PAGES
+                for s in re.findall(
+                    r'<script src="([^"]+)"', (_page / p).read_text(encoding='utf-8')
+                )
+            ),
+            'maps.js',
+            'style.css',
+        )
+    )
+]  # what they have, so a new part comes along by itself
 
 
 def run(*a):
@@ -44,7 +64,9 @@ def run(*a):
 
 def jdk(name):
     """A program of the JDK that `java` belongs to."""
-    p = subprocess.run(['java', '-XshowSettings:properties', '-version'], capture_output=True, text=True)
+    p = subprocess.run(
+        ['java', '-XshowSettings:properties', '-version'], capture_output=True, text=True
+    )
     return Path(re.search(r'java\.home = (.+)', p.stderr)[1].strip()) / 'bin' / f'{name}{EXE}'
 
 
@@ -52,13 +74,31 @@ def key():
     """The signing key and the file with its password. Made once, and never replaced."""
     store, pw = KEYS / 'study.pane.jks', KEYS / 'password.txt'
     if store.exists() != pw.exists():
-        sys.exit(f'{KEYS} has only half of the key. Restore the other file from OneDrive; a new key could not update the app.')
+        sys.exit(
+            f'{KEYS} has only half of the key. Restore the other file from OneDrive; a new key could not update the app.'
+        )
     if not store.exists():
         KEYS.mkdir(exist_ok=True)
         pw.write_text(secrets.token_urlsafe(24), encoding='ascii')
         try:
-            run(jdk('keytool'), '-genkeypair', '-keystore', store, '-storepass:file', pw, '-alias', 'pane', '-keyalg', 'RSA', '-keysize', '3072',
-                '-validity', '18250', '-dname', 'CN=Study Pane')
+            run(
+                jdk('keytool'),
+                '-genkeypair',
+                '-keystore',
+                store,
+                '-storepass:file',
+                pw,
+                '-alias',
+                'pane',
+                '-keyalg',
+                'RSA',
+                '-keysize',
+                '3072',
+                '-validity',
+                '18250',
+                '-dname',
+                'CN=Study Pane',
+            )
         except SystemExit:
             pw.unlink()  # no key was made, so its password is no use
             raise
@@ -73,10 +113,16 @@ def lib(line):
     f = LIBS / f'{g}.{n}-{v}.{ext}'
     if not f.exists():
         LIBS.mkdir(parents=True, exist_ok=True)
-        host = 'https://dl.google.com/android/maven2' if g.startswith(('androidx', 'com.google.android')) else 'https://repo1.maven.org/maven2'
+        host = (
+            'https://dl.google.com/android/maven2'
+            if g.startswith(('androidx', 'com.google.android'))
+            else 'https://repo1.maven.org/maven2'
+        )
         for wait in (5, 15, 45, 0):  # Google can say for a moment that it's asked too much
             try:
-                with urllib.request.urlopen(f"{host}/{g.replace('.', '/')}/{n}/{v}/{n}-{v}.{ext}", timeout=120) as r:
+                with urllib.request.urlopen(
+                    f'{host}/{g.replace(".", "/")}/{n}/{v}/{n}-{v}.{ext}', timeout=120
+                ) as r:
                     b = r.read()
                 break
             except OSError:
@@ -94,7 +140,11 @@ def lib(line):
 
 def libs():
     """Every part of it, got if it isn't here yet."""
-    lines = [x for x in (HERE / 'libs.txt').read_text(encoding='utf-8').splitlines() if x and not x.startswith('#')]
+    lines = [
+        x
+        for x in (HERE / 'libs.txt').read_text(encoding='utf-8').splitlines()
+        if x and not x.startswith('#')
+    ]
     with concurrent.futures.ThreadPoolExecutor(8) as x:
         return list(x.map(lib, lines))
 
@@ -106,14 +156,27 @@ def unpack(t):
     for i, f in enumerate(files):
         with zipfile.ZipFile(f) as z:
             names = z.namelist()
-            inner = [n for n in names if n == 'classes.jar' or re.fullmatch(r'libs/[^/]+\.jar', n)] if f.suffix == '.aar' else [None]
+            inner = (
+                [n for n in names if n == 'classes.jar' or re.fullmatch(r'libs/[^/]+\.jar', n)]
+                if f.suffix == '.aar'
+                else [None]
+            )
             for k, n in enumerate(inner):
                 j = t / f'jars/{i:03}.{k}.jar'
                 j.parent.mkdir(exist_ok=True)
                 j.write_bytes(z.read(n) if n else f.read_bytes())
                 jars.append(j)
-                with zipfile.ZipFile(j) as y:  # what each part asks R8 to leave alone; the ones for this R8 have no "upto"
-                    rules += [y.read(m).decode() for m in y.namelist() if re.match(r'META-INF/(proguard|com\.android\.tools/r8(?!.*upto)[^/]*)/.+\.pro$', m)]
+                with (
+                    zipfile.ZipFile(j) as y
+                ):  # what each part asks R8 to leave alone; the ones for this R8 have no "upto"
+                    rules += [
+                        y.read(m).decode()
+                        for m in y.namelist()
+                        if re.match(
+                            r'META-INF/(proguard|com\.android\.tools/r8(?!.*upto)[^/]*)/.+\.pro$',
+                            m,
+                        )
+                    ]
             if f.suffix == '.jar':
                 continue
             rules += [z.read(n).decode() for n in names if n == 'proguard.txt']
@@ -128,7 +191,9 @@ def unpack(t):
             if inres:
                 d = t / f'res/{i:03}'
                 for n in inres:
-                    if re.match(r'res/values-(?!v\d|land|sw|w\d|h\d|large|small|xlarge|port|ldrtl)', n):
+                    if re.match(
+                        r'res/values-(?!v\d|land|sw|w\d|h\d|large|small|xlarge|port|ldrtl)', n
+                    ):
                         continue  # other languages, and dark
                     (d / n).parent.mkdir(parents=True, exist_ok=True)
                     (d / n).write_bytes(z.read(n))
@@ -138,22 +203,61 @@ def unpack(t):
 
 def page(to):
     """The pane's own main page, and a vid's, for Android: with what stands in for preload.js there, and no keys."""
+
     def change(html, *changes):
-        for a, b in ((r'(<meta charset="utf-8">)', r'\1<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">'), (r'(<script )', r'<script src="no.keys.js"></script>\1'), *changes):
+        for a, b in (
+            (
+                r'(<meta charset="utf-8">)',
+                r'\1<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">',
+            ),
+            (r'(<script )', r'<script src="no.keys.js"></script>\1'),
+            *changes,
+        ):
             html, n = re.subn(a, b, html, count=1)
             if not n:
                 sys.exit(f"a page of the app changed: page() here can't find {a}")
         return html
+
     main, vid = (f.read_text(encoding='utf-8') for f in SHARED[:2])
     to.mkdir(parents=True)
-    for name, html in (('app.html', change(main, (r'<div class="app">([\s\S]*?<div class="notices">)', r'<div class="app bare">\1<div id="tabletbar"></div>'), (r'<body class="home">', '<body class="home tablet atlist">'),
-                            (r'<script src="main.js">', '<script src="maps.js"></script><script src="kept.js"></script><script src="tablet.js"></script><script src="main.js">'))),
-                       ('vid.html', change(vid, (r'<body>', '<body class="tablet">'), (r'media-src file:;', 'media-src file: https: http://127.0.0.1:*;'),  # from OneDrive, or the tests' stand-in for it, which is all that network.xml lets through
-                            (r'<script src="sheet.js">', '<script src="in.vid.js"></script><script src="sheet.js">')))):
+    for name, html in (
+        (
+            'app.html',
+            change(
+                main,
+                (
+                    r'<div class="app">([\s\S]*?<div class="notices">)',
+                    r'<div class="app bare">\1<div id="tabletbar"></div>',
+                ),
+                (r'<body class="home">', '<body class="home tablet atlist">'),
+                (
+                    r'<script src="main.js">',
+                    '<script src="maps.js"></script><script src="kept.js"></script><script src="tablet.js"></script><script src="main.js">',
+                ),
+            ),
+        ),
+        (
+            'vid.html',
+            change(
+                vid,
+                (r'<body>', '<body class="tablet">'),
+                (
+                    r'media-src file:;',
+                    'media-src file: https: http://127.0.0.1:*;',
+                ),  # from OneDrive, or the tests' stand-in for it, which is all that network.xml lets through
+                (
+                    r'<script src="sheet.js">',
+                    '<script src="in.vid.js"></script><script src="sheet.js">',
+                ),
+            ),
+        ),
+    ):
         (to / name).write_text(html, encoding='utf-8', newline='\n')
     for f in (*SHARED[2:], *sorted((HERE / 'page').glob('*.*'))):
         b = f.read_bytes()
-        (to / f.name).write_bytes(b if b'\0' in b else b.replace(b'\r\n', b'\n'))  # git can change the line endings, and the same code has to make the same app everywhere
+        (to / f.name).write_bytes(
+            b if b'\0' in b else b.replace(b'\r\n', b'\n')
+        )  # git can change the line endings, and the same code has to make the same app everywhere
     (to / 'made.from').write_text(fingerprint(), encoding='ascii')
 
 
@@ -164,15 +268,34 @@ def look(res):
     corners = re.findall(r'^\s*--(round|big): (\d+)px;', css, re.M)
     if len(colors) < 10 or len(corners) != 2:
         sys.exit("shared/page/style.css changed: look() here can't read its colors")
-    lines = [f'  <color name="{n.replace("-", "_")}">{color}</color>' for n, color in colors] + [f'  <dimen name="{n}">{px}dp</dimen>' for n, px in corners]
-    (res / 'values/look.xml').write_text('<?xml version="1.0" encoding="utf-8"?>\n<resources>\n' + '\n'.join(lines) + '\n</resources>\n', encoding='utf-8')
+    lines = [f'  <color name="{n.replace("-", "_")}">{color}</color>' for n, color in colors] + [
+        f'  <dimen name="{n}">{px}dp</dimen>' for n, px in corners
+    ]
+    (res / 'values/look.xml').write_text(
+        '<?xml version="1.0" encoding="utf-8"?>\n<resources>\n'
+        + '\n'.join(lines)
+        + '\n</resources>\n',
+        encoding='utf-8',
+    )
 
 
 def fingerprint():
     """One hash of everything the app is made from. Line endings don't count: git can change them."""
     h = hashlib.sha256()
-    for f in [*SHARED, *sorted((p for p in HERE.rglob('*') if p.is_file() and not {'signing', '__pycache__'} & set(p.relative_to(HERE).parts)), key=lambda p: p.relative_to(HERE).as_posix())]:
-        h.update(f'{f.relative_to(PANE).as_posix()}\n'.encode() + f.read_bytes().replace(b'\r\n', b'\n'))
+    for f in [
+        *SHARED,
+        *sorted(
+            (
+                p
+                for p in HERE.rglob('*')
+                if p.is_file() and not {'signing', '__pycache__'} & set(p.relative_to(HERE).parts)
+            ),
+            key=lambda p: p.relative_to(HERE).as_posix(),
+        ),
+    ]:
+        h.update(
+            f'{f.relative_to(PANE).as_posix()}\n'.encode() + f.read_bytes().replace(b'\r\n', b'\n')
+        )
     return h.hexdigest()
 
 
@@ -183,7 +306,7 @@ def check(apk):
     try:
         with zipfile.ZipFile(apk) as z:
             made = z.read('assets/page/made.from').decode()
-    except (KeyError, zipfile.BadZipFile):
+    except KeyError, zipfile.BadZipFile:
         return 'is from before the check, or damaged'
     return '' if made == fingerprint() else 'is older than its code'
 
@@ -197,23 +320,32 @@ def parts(apk):
             if not re.fullmatch(r'META-INF/[^/]+\.(MF|SF|RSA|EC)', n):
                 out[n] = hashlib.sha256(z.read(n)).hexdigest()
     says = run(TOOLS / f'aapt2{EXE}', 'dump', 'xmltree', '--file', 'AndroidManifest.xml', apk)
-    out['AndroidManifest.xml'] = hashlib.sha256(re.sub(r'(?m)^.*:version(Code|Name)\(.*\n', '', says).encode()).hexdigest()
+    out['AndroidManifest.xml'] = hashlib.sha256(
+        re.sub(r'(?m)^.*:version(Code|Name)\(.*\n', '', says).encode()
+    ).hexdigest()
     return out
 
 
 def contents(apk):
     """One hash of all its parts."""
-    return hashlib.sha256('\n'.join(f'{n} {h}' for n, h in sorted(parts(apk).items())).encode()).hexdigest()
+    return hashlib.sha256(
+        '\n'.join(f'{n} {h}' for n, h in sorted(parts(apk).items())).encode()
+    ).hexdigest()
 
 
 def version(apk):
     """An app's version number."""
-    return int(re.search(r"versionCode='(\d+)'", run(TOOLS / f'aapt2{EXE}', 'dump', 'badging', apk))[1])
+    return int(
+        re.search(r"versionCode='(\d+)'", run(TOOLS / f'aapt2{EXE}', 'dump', 'badging', apk))[1]
+    )
 
 
 def signer(apk):
     """Which key an app is signed with."""
-    return re.search(r'certificate SHA-256 digest: (\w+)', run(jdk('java'), '-jar', TOOLS / 'lib/apksigner.jar', 'verify', '--print-certs', apk))[1]
+    return re.search(
+        r'certificate SHA-256 digest: (\w+)',
+        run(jdk('java'), '-jar', TOOLS / 'lib/apksigner.jar', 'verify', '--print-certs', apk),
+    )[1]
 
 
 def sign(plain, to):
@@ -221,7 +353,19 @@ def sign(plain, to):
     store, pw = key()
     with tempfile.TemporaryDirectory() as t:
         new = Path(t) / 'signed.apk'
-        run(jdk('java'), '-jar', TOOLS / 'lib/apksigner.jar', 'sign', '--ks', store, '--ks-pass', f'file:{pw}', '--out', new, plain)
+        run(
+            jdk('java'),
+            '-jar',
+            TOOLS / 'lib/apksigner.jar',
+            'sign',
+            '--ks',
+            store,
+            '--ks-pass',
+            f'file:{pw}',
+            '--out',
+            new,
+            plain,
+        )
         run(jdk('java'), '-jar', TOOLS / 'lib/apksigner.jar', 'verify', '--Werr', new)
         shutil.copyfile(new, to)
 
@@ -229,6 +373,7 @@ def sign(plain, to):
 def measured(t, jars, to):
     """Have the app's classes write down what runs (JaCoCo), and keep them as they were in `to`: the numbers are read with those."""
     import standards  # only here: an app that goes out needs none of its tools
+
     agent, cli = standards.other('jacoco-agent'), standards.other('jacoco-cli')
     for name in ('jacoco-agent', 'jacoco-cli'):
         standards.get_other(name)
@@ -237,7 +382,19 @@ def measured(t, jars, to):
     run(jdk('java'), '-jar', cli, 'instrument', to, '--dest', t / 'measured')
     shutil.rmtree(t / 'classes')
     (t / 'measured').replace(t / 'classes')
-    run(jdk('javac'), '--release', '17', '-Xlint:-options', '-encoding', 'utf-8', '-cp', os.pathsep.join(map(str, [PLATFORM, agent])), '-d', t / 'classes', *(HERE / 'measure').rglob('*.java'))
+    run(
+        jdk('javac'),
+        '--release',
+        '17',
+        '-Xlint:-options',
+        '-encoding',
+        'utf-8',
+        '-cp',
+        os.pathsep.join(map(str, [PLATFORM, agent])),
+        '-d',
+        t / 'classes',
+        *(HERE / 'measure').rglob('*.java'),
+    )
     jars.append(agent)
     return ['-keep class study.pane.measure.** { *; }', '-keep class org.jacoco.** { *; }']
 
@@ -250,11 +407,33 @@ def dex(t, jars):
         h.update(f.relative_to(t / 'classes').as_posix().encode() + f.read_bytes())
     for f in [HERE / 'keep.pro', t / 'libs.pro', t / 'views.pro', *jars]:
         b = f.read_bytes()
-        h.update(hashlib.sha256(re.sub(rb'(?m)^#.*$', b'', b) if f.suffix == '.pro' else b).digest())  # its remarks name the folder of this build
+        h.update(
+            hashlib.sha256(re.sub(rb'(?m)^#.*$', b'', b) if f.suffix == '.pro' else b).digest()
+        )  # its remarks name the folder of this build
     kept = AWAY / 'build/dex' / f'{h.hexdigest()[:32]}.zip'
     if not kept.exists():
-        run(jdk('java'), '-Xmx3g', '-cp', TOOLS / 'lib/d8.jar', 'com.android.tools.r8.R8', '--release', '--min-api', '30', '--lib', PLATFORM, '--output', t / 'dex.zip',
-            '--pg-conf', HERE / 'keep.pro', '--pg-conf', t / 'libs.pro', '--pg-conf', t / 'views.pro', t / 'app.jar', *jars)
+        run(
+            jdk('java'),
+            '-Xmx3g',
+            '-cp',
+            TOOLS / 'lib/d8.jar',
+            'com.android.tools.r8.R8',
+            '--release',
+            '--min-api',
+            '30',
+            '--lib',
+            PLATFORM,
+            '--output',
+            t / 'dex.zip',
+            '--pg-conf',
+            HERE / 'keep.pro',
+            '--pg-conf',
+            t / 'libs.pro',
+            '--pg-conf',
+            t / 'views.pro',
+            t / 'app.jar',
+            *jars,
+        )
         kept.parent.mkdir(parents=True, exist_ok=True)
         for old in sorted(kept.parent.glob('*.zip'), key=lambda f: -f.stat().st_mtime)[4:]:
             old.unlink(missing_ok=True)
@@ -266,9 +445,13 @@ def dex(t, jars):
 
 
 def main():
-    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
     p.add_argument('--out', type=Path)
-    p.add_argument('--version', type=int, default=int(time.time() // 60))  # minutes, so each build is newer than the last
+    p.add_argument(
+        '--version', type=int, default=int(time.time() // 60)
+    )  # minutes, so each build is newer than the last
     p.add_argument('--parts', type=Path)
     p.add_argument('--unsigned', action='store_true')
     p.add_argument('--measured', action='store_true')
@@ -278,7 +461,10 @@ def main():
     if a.libs:
         return print(len(libs()), 'parts of the library are here')
     if a.parts:
-        print('\n'.join(f'{h} {n}' for n, h in sorted(parts(a.parts).items())) + f'\nall of it: {contents(a.parts)}')
+        print(
+            '\n'.join(f'{h} {n}' for n, h in sorted(parts(a.parts).items()))
+            + f'\nall of it: {contents(a.parts)}'
+        )
         return
     a.out = (a.out or AWAY / 'build').resolve()
     if a.measured:
@@ -289,7 +475,9 @@ def main():
         return sign(a.sign, a.out / 'study.pane.apk')
     for f in (TOOLS, PLATFORM):
         if not f.exists():
-            sys.exit(f'{f} is missing: install the Android SDK packages named at the top of this file')
+            sys.exit(
+                f'{f} is missing: install the Android SDK packages named at the top of this file'
+            )
     if not a.unsigned:
         key()
     with tempfile.TemporaryDirectory() as t:
@@ -298,21 +486,75 @@ def main():
         jars, res, packages, rules, native = unpack(t)
         compiled = [t / f'{d.name}.zip' for d in res]
         with concurrent.futures.ThreadPoolExecutor(6) as x:
-            list(x.map(lambda d: run(TOOLS / f'aapt2{EXE}', 'compile', '--dir', d / 'res', '-o', t / f'{d.name}.zip'), res))
+            list(
+                x.map(
+                    lambda d: run(
+                        TOOLS / f'aapt2{EXE}',
+                        'compile',
+                        '--dir',
+                        d / 'res',
+                        '-o',
+                        t / f'{d.name}.zip',
+                    ),
+                    res,
+                )
+            )
         shutil.copytree(HERE / 'res', t / 'ours')
         look(t / 'ours')
         run(TOOLS / f'aapt2{EXE}', 'compile', '--dir', t / 'ours', '-o', t / 'res.zip')
         manifest = HERE / 'AndroidManifest.xml'
         if a.measured:
             its = '<provider android:name="study.pane.measure.Measure" android:authorities="study.pane.app.measure" android:exported="false" />\n  </application>'
-            (t / 'AndroidManifest.xml').write_text(manifest.read_text(encoding='utf-8').replace('</application>', its), encoding='utf-8')
+            (t / 'AndroidManifest.xml').write_text(
+                manifest.read_text(encoding='utf-8').replace('</application>', its),
+                encoding='utf-8',
+            )
             manifest = t / 'AndroidManifest.xml'
-        run(TOOLS / f'aapt2{EXE}', 'link', '-I', PLATFORM, '--manifest', manifest, '-A', t / 'assets', '-o', t / 'a.apk',
-            '--version-code', a.version, '--version-name', time.strftime('%Y.%m.%d %H:%M'), '--auto-add-overlay', '--java', t / 'gen',
-            '--extra-packages', ':'.join(sorted(set(packages))), '--proguard', t / 'views.pro', *(x for c in [*compiled, t / 'res.zip'] for x in ('-R', c)))
-        (t / 'src.txt').write_text('\n'.join(f'"{f.as_posix()}"' for f in [*(HERE / 'java').rglob('*.java'), *(t / 'gen').rglob('*.java')]), encoding='utf-8')
-        run(jdk('javac'), '--release', '17', '-nowarn', '-Xlint:-options', '-encoding', 'utf-8', '-cp', os.pathsep.join(map(str, [PLATFORM, *jars])),
-            '-d', t / 'classes', f"@{t / 'src.txt'}")
+        run(
+            TOOLS / f'aapt2{EXE}',
+            'link',
+            '-I',
+            PLATFORM,
+            '--manifest',
+            manifest,
+            '-A',
+            t / 'assets',
+            '-o',
+            t / 'a.apk',
+            '--version-code',
+            a.version,
+            '--version-name',
+            time.strftime('%Y.%m.%d %H:%M'),
+            '--auto-add-overlay',
+            '--java',
+            t / 'gen',
+            '--extra-packages',
+            ':'.join(sorted(set(packages))),
+            '--proguard',
+            t / 'views.pro',
+            *(x for c in [*compiled, t / 'res.zip'] for x in ('-R', c)),
+        )
+        (t / 'src.txt').write_text(
+            '\n'.join(
+                f'"{f.as_posix()}"'
+                for f in [*(HERE / 'java').rglob('*.java'), *(t / 'gen').rglob('*.java')]
+            ),
+            encoding='utf-8',
+        )
+        run(
+            jdk('javac'),
+            '--release',
+            '17',
+            '-nowarn',
+            '-Xlint:-options',
+            '-encoding',
+            'utf-8',
+            '-cp',
+            os.pathsep.join(map(str, [PLATFORM, *jars])),
+            '-d',
+            t / 'classes',
+            f'@{t / "src.txt"}',
+        )
         if a.measured:
             rules += measured(t, jars, a.out / 'measured.classes')
         with zipfile.ZipFile(t / 'app.jar', 'w') as z:
@@ -323,7 +565,9 @@ def main():
         with zipfile.ZipFile(t / 'a.apk', 'a', zipfile.ZIP_DEFLATED) as z:
             with zipfile.ZipFile(t / 'dex.zip') as y:
                 for n in y.namelist():
-                    if n.endswith('.dex') or n.startswith('META-INF/services/'):  # the services are how Kotlin finds Android's main thread
+                    if n.endswith('.dex') or n.startswith(
+                        'META-INF/services/'
+                    ):  # the services are how Kotlin finds Android's main thread
                         z.writestr(n, y.read(n))
             if a.measured:
                 z.writestr('jacoco-agent.properties', 'output=none\nsessionid=app\n')
@@ -331,7 +575,9 @@ def main():
                 z.writestr(n, so)
         run(TOOLS / f'zipalign{EXE}', '-f', '-P', '16', '4', t / 'a.apk', t / 'b.apk')
         a.out.mkdir(parents=True, exist_ok=True)
-        to = a.out / ('unsigned.apk' if a.unsigned else 'measured.apk' if a.measured else 'study.pane.apk')
+        to = a.out / (
+            'unsigned.apk' if a.unsigned else 'measured.apk' if a.measured else 'study.pane.apk'
+        )
         if a.unsigned:
             shutil.copyfile(t / 'b.apk', to)
         else:

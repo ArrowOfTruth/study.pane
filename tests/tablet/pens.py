@@ -29,20 +29,30 @@ def pressure():
     a, b, c = got[5]
     assert b > a * 1.15 and c > b * 1.15, got
     assert max(got[0]) < min(got[0]) * 1.1, got  # 0: always the same
-    assert got[10][1] / got[10][0] > 1.15 and got[10][1] > got[5][1], got  # 10: a light touch is enough
+    assert got[10][1] / got[10][0] > 1.15 and got[10][1] > got[5][1], (
+        got
+    )  # 10: a light touch is enough
 
 
 def pencil():
     """Upright, a pencil draws a thin line. Leaning, it shades: wide, grainy, darker with pressure and with each pass, and in its own color."""
     opened()
     favorite(3)
-    pen(('p=0.4 t=15', (300, 300), (800, 300)), ('p=0.15 t=66', (300, 400), (800, 400)), ('p=0.7 t=66', (300, 500), (800, 500)))
+    pen(
+        ('p=0.4 t=15', (300, 300), (800, 300)),
+        ('p=0.15 t=66', (300, 400), (800, 400)),
+        ('p=0.7 t=66', (300, 500), (800, 500)),
+    )
     favorite(4)
     pen(('p=0.6 t=66', (300, 600), (800, 600)))
     shot('pencil')
     i = look(leave()[0])
-    row = lambda y: i.crop((round(320 / PT), round((y - 45 - TOP) / PT), round(780 / PT), round((y + 45 - TOP) / PT)))
-    high = lambda c: sum(1 for y in range(c.height) if any(min(c.getpixel((x, y))) < 235 for x in range(c.width)))
+    row = lambda y: i.crop(
+        (round(320 / PT), round((y - 45 - TOP) / PT), round(780 / PT), round((y + 45 - TOP) / PT))
+    )
+    high = lambda c: sum(
+        1 for y in range(c.height) if any(min(c.getpixel((x, y))) < 235 for x in range(c.width))
+    )
     dark = lambda c: sum(255 - sum(p) / 3 for p in pixels(c))
     thin, light, hard, blue = map(row, (300, 400, 500, 600))
     assert high(thin) <= 5 and high(light) >= 10, (high(thin), high(light))
@@ -55,7 +65,10 @@ def pencil():
 
 def shading():
     """A large shaded block, in many pieces: one undo takes it all away, also just when a save ends, and redo brings back the same picture."""
-    block, page = (900, 400, 1500, 600), (0, 250, W, 1100)  # below where the page's number shows for a while
+    block, page = (
+        (900, 400, 1500, 600),
+        (0, 250, W, 1100),
+    )  # below where the page's number shows for a while
     opened()
     favorite(3)
     blank = shot()
@@ -70,9 +83,19 @@ def shading():
     until(lambda: stamps(saved()) > 1, 'a save by itself', 40)
     tap('Undo')
     until(empty, 'undo just after a save taking all of it away', 30)
-    sh('; '.join(f'/system/bin/input tap {at}' for at in (redo, undo, redo)))  # quicker than they can be done, so each has to wait for the one before
-    small_ = lambda i: i.crop(page).convert('L').resize((W // 8, 128), Image.BOX)  # the grain moves by part of a pixel, since saving rounds
-    until(lambda: ImageChops.difference(small_(drawn), small_(shot('shading.back'))).getextrema()[1] < 40, 'redo bringing back the same picture', 40)
+    sh(
+        '; '.join(f'/system/bin/input tap {at}' for at in (redo, undo, redo))
+    )  # quicker than they can be done, so each has to wait for the one before
+    small_ = lambda i: (
+        i.crop(page).convert('L').resize((W // 8, 128), Image.BOX)
+    )  # the grain moves by part of a pixel, since saving rounds
+    until(
+        lambda: (
+            ImageChops.difference(small_(drawn), small_(shot('shading.back'))).getextrema()[1] < 40
+        ),
+        'redo bringing back the same picture',
+        40,
+    )
     d = leave()
     assert ink(look(d[0]), block) > 20_000
     opened()  # and one that isn't finished yet when you leave
@@ -92,7 +115,7 @@ def presses():
     pen(*(('p=0.5', (300 + 70 * i, 750), (300 + 70 * i, 850)) for i in range(many)), rest=0.1)
     assert not same(before, shot(), there)
     undo = middle('Undo')
-    began = "for i in $(seq 3000); do cat /proc/$(pidof study.pane.app)/task/*/comm | grep -qx save && break; sleep 0.01; done; "  # the save's slow step has a thread of its own (Saver)
+    began = 'for i in $(seq 3000); do cat /proc/$(pidof study.pane.app)/task/*/comm | grep -qx save && break; sleep 0.01; done; '  # the save's slow step has a thread of its own (Saver)
     sh(began + '; '.join([f'input tap {undo}'] * many))
     until(lambda: same(before, shot(), there), 'every stroke undone', 20)
     d = leave()
@@ -118,7 +141,12 @@ def meanwhile():
 def button():
     """The pen's button erases while it's held, before and after a save, and the pen writes again after. Undo brings it back."""
     opened()
-    pen(('p=0.5', *LINE), ('p=0.5', (300, 700), (700, 700)), ('p=0.5 b', (500, 440), (500, 560)), ('p=0.5', (300, 800), (700, 800)))
+    pen(
+        ('p=0.5', *LINE),
+        ('p=0.5', (300, 700), (700, 700)),
+        ('p=0.5 b', (500, 440), (500, 560)),
+        ('p=0.5', (300, 800), (700, 800)),
+    )
     shot('button')
     i = look(leave()[0])
     got = [ink(i, (290, y - 20, 710, y + 20)) for y in (500, 700, 800)]
@@ -208,7 +236,10 @@ def flick():
 def edge():
     """A stroke that goes past the page's edge goes on when it's back, and a wide highlighter works right beside it."""
     opened()
-    pen(('p=0.5', (300, 300), (0, 300), (0, 600), (300, 600)), ('p=0.5', (1700, 300), (1919, 300), (1919, 600), (1700, 600)))
+    pen(
+        ('p=0.5', (300, 300), (0, 300), (0, 600), (300, 600)),
+        ('p=0.5', (1700, 300), (1919, 300), (1919, 600), (1700, 600)),
+    )
     favorite(5)
     pen(('p=0.5', (4, 750), (4, 1000)))
     shot('edge')
@@ -226,14 +257,21 @@ def lasso():
     favorite(1)
     pen(('p=0.5', (300, 800), (700, 800)))
     tap('Lasso')
-    pen(('p=0.5', (380, 400), (640, 400), (640, 620), (380, 620), (380, 400)), ('p=0.5', (500, 520), (1200, 620)))
+    pen(
+        ('p=0.5', (380, 400), (640, 400), (640, 620), (380, 620), (380, 400)),
+        ('p=0.5', (500, 520), (1200, 620)),
+    )
     shot('lasso')
     tap('Undo')
     settle(1)
     tap('Redo')
     settle(1)
     i = look(leave()[0])
-    old, new, other = ink(i, (380, 400, 640, 620)), ink(i, (1080, 500, 1340, 720)), ink(i, (290, 780, 710, 820))
+    old, new, other = (
+        ink(i, (380, 400, 640, 620)),
+        ink(i, (1080, 500, 1340, 720)),
+        ink(i, (290, 780, 710, 820)),
+    )
     assert old == 0 and new > 1000 and other > 200, (old, new, other)
 
 
@@ -241,26 +279,66 @@ def around():
     """The lasso picks only what it goes all the way around: not a stroke it cuts through, even by its tip, and not one the open end leaves out. A loop
     whose end laps over its start still picks what's in the middle."""
     opened()
-    pen(('p=0.5', (400, 400), (600, 400)), ('p=0.5', (400, 480), (760, 480)), ('p=0.5', (400, 560), (600, 560)))
+    pen(
+        ('p=0.5', (400, 400), (600, 400)),
+        ('p=0.5', (400, 480), (760, 480)),
+        ('p=0.5', (400, 560), (600, 560)),
+    )
     tap('Lasso')
-    pen(('p=0.5', (360, 360), (700, 360), (700, 600), (360, 600), (360, 360), (520, 360), (520, 590)), ('p=0.5', (500, 440), (1300, 440)))
+    pen(
+        (
+            'p=0.5',
+            (360, 360),
+            (700, 360),
+            (700, 600),
+            (360, 600),
+            (360, 360),
+            (520, 360),
+            (520, 590),
+        ),
+        ('p=0.5', (500, 440), (1300, 440)),
+    )
     shot('around')
     favorite(1)
     pen(('p=0.5', (400, 800), (600, 800)), ('p=0.5', (400, 900), (600, 900)))
-    tap('Lasso')  # left open on the right, where a straight line from its end to its start cuts the lower stroke
-    pen(('p=0.5', (640, 760), (360, 760), (360, 940), (500, 940)), ('p=0.5', (450, 800), (1250, 800)))
+    tap(
+        'Lasso'
+    )  # left open on the right, where a straight line from its end to its start cuts the lower stroke
+    pen(
+        ('p=0.5', (640, 760), (360, 760), (360, 940), (500, 940)),
+        ('p=0.5', (450, 800), (1250, 800)),
+    )
     i = look(leave()[0])
-    spots = {'first': (400, 400), 'long': (400, 480), 'third': (400, 560), 'upper': (400, 800), 'lower': (400, 900)}
+    spots = {
+        'first': (400, 400),
+        'long': (400, 480),
+        'third': (400, 560),
+        'upper': (400, 800),
+        'lower': (400, 900),
+    }
     here = {n: ink(i, (x - 15, y - 15, x + 100, y + 15)) > 50 for n, (x, y) in spots.items()}
     there = {n: ink(i, (x + 785, y - 15, x + 900, y + 15)) > 50 for n, (x, y) in spots.items()}
-    assert here == {'first': False, 'long': True, 'third': False, 'upper': False, 'lower': True}, here
+    assert here == {'first': False, 'long': True, 'third': False, 'upper': False, 'lower': True}, (
+        here
+    )
     assert there == {n: not v for n, v in here.items()}, there
 
 
 def room():
     """On the user's own tablet all 18 favorites show at once, each as far from the next, then the button for the next bar and the +. Nothing is over the bar, and the page starts right under it."""
     size(2560, 1600, 340)
-    favorites = '|'.join(f'{k} {w} #{c}' for c in ('000000', 'E63938', 'FFFF00') for k, w in (('PEN', 1), ('PENCIL', 1.5), ('HIGHLIGHTER', 24), ('PEN', 6), ('PENCIL', 5), ('HIGHLIGHTER', 60)))
+    favorites = '|'.join(
+        f'{k} {w} #{c}'
+        for c in ('000000', 'E63938', 'FFFF00')
+        for k, w in (
+            ('PEN', 1),
+            ('PENCIL', 1.5),
+            ('HIGHLIGHTER', 24),
+            ('PEN', 6),
+            ('PENCIL', 5),
+            ('HIGHLIGHTER', 60),
+        )
+    )
     sh(f'am force-stop {APP}')
     prefs('wksht.pens', favorites=f'{favorites}/PEN 2 #123456', set=3, tool='PEN')
     sh(f"am start -W -n {APP}/.WkshtActivity --es path {WKSHT} --es key '{KEY}' --ez vid true")
@@ -268,37 +346,88 @@ def room():
     settle(1)
     shot('room')
     x = dump()
-    at = {html.unescape(n): [int(v) for v in b] for n, *b in re.findall(r'content-desc="([^"]+)"[^>]*bounds="\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\]"', x)}
+    at = {
+        html.unescape(n): [int(v) for v in b]
+        for n, *b in re.findall(
+            r'content-desc="([^"]+)"[^>]*bounds="\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\]"', x
+        )
+    }
     its = [next(b for n, b in at.items() if n.startswith(f'Favorite {k}: ')) for k in range(1, 19)]
-    row = [at['Undo'], at['Redo'], at['Fit page height'], at['Fit page width'], at['Lasso'], at['Eraser'], *its, at['Swap favorites bars (1 of 2)'], at['Add a favorite pen'], at['Answers'], at['Hide what I wrote'], at['Menu'], at['Pages']]
+    row = [
+        at['Undo'],
+        at['Redo'],
+        at['Fit page height'],
+        at['Fit page width'],
+        at['Lasso'],
+        at['Eraser'],
+        *its,
+        at['Swap favorites bars (1 of 2)'],
+        at['Add a favorite pen'],
+        at['Answers'],
+        at['Hide what I wrote'],
+        at['Menu'],
+        at['Pages'],
+    ]
     assert all(p[2] <= q[0] + 1 for p, q in zip(row, row[1:])) and row[-1][2] <= W, row
     wide = [b[2] - b[0] for b in its]
     assert min(wide) >= 20 * 340 // 160 and max(wide) - min(wide) <= 1, wide
     assert all(b[1] == 0 and abs(b[3] - TOP) <= 1 for b in row), (TOP, row)
 
 
-NEW = ['pen 1, #000000', 'pen 1, #E63938', 'highlighter 24, #C9D131', 'highlighter 24, #4ABEB0'] + [f'pencil 1.5, #{c}' for c in 'CB3439 CF973C C9D131 34CE38 3533CC 7F37C1 C974A1 855C3F 5C8585 A58C35'.split()]
+NEW = [
+    'pen 1, #000000',
+    'pen 1, #E63938',
+    'highlighter 24, #C9D131',
+    'highlighter 24, #4ABEB0',
+] + [
+    f'pencil 1.5, #{c}'
+    for c in 'CB3439 CF973C C9D131 34CE38 3533CC 7F37C1 C974A1 855C3F 5C8585 A58C35'.split()
+]
 
 
 def starts():
     """The bar the first time: undo, redo, the two fits, lasso, then what scrolls: the eraser, the 14 pens to begin with, and the +. A second bar has the same with pens
     for its pencils. Favorites from before those came get both once, with your own pens after them. The pen in use is always one of them, also when it's removed."""
+
     def names():
         x = dump()
         return [html.unescape(n) for n in re.findall(r'content-desc="([^"]+)"', x)]
+
     def pens():
         got = {}
-        for x in (900, 1100), (1100, 500), (500, 1100):  # the bar scrolls: its start, its end, and back
+        for x in (
+            (900, 1100),
+            (1100, 500),
+            (500, 1100),
+        ):  # the bar scrolls: its start, its end, and back
             sh(f'input swipe {x[0]} 30 {x[1]} 30 400')
             settle(0.8)
-            got.update((int(m[1]), m[2]) for n in names() if (m := re.match(r'Favorite (\d+): (.*)', n)))
+            got.update(
+                (int(m[1]), m[2]) for n in names() if (m := re.match(r'Favorite (\d+): (.*)', n))
+            )
         assert sorted(got) == list(range(1, len(got) + 1)), got
         return [got[n] for n in sorted(got)]
+
     sh(f'am force-stop {APP}; rm -f /data/data/{APP}/shared_prefs/wksht.pens.xml')
     opened()
     all_ = names()
-    want = ['Undo', 'Redo', 'Fit page height', 'Fit page width', 'Lasso', 'Eraser', 'Favorite 1: pen 1, #000000', 'Swap favorites bars (1 of 2)', 'Add a favorite pen', 'Hide what I wrote', 'Menu', 'Pages']
-    assert all_[0] == 'Done' and [n for n in all_ if n in want] == want and 'P.1/6' in screen(), all_
+    want = [
+        'Undo',
+        'Redo',
+        'Fit page height',
+        'Fit page width',
+        'Lasso',
+        'Eraser',
+        'Favorite 1: pen 1, #000000',
+        'Swap favorites bars (1 of 2)',
+        'Add a favorite pen',
+        'Hide what I wrote',
+        'Menu',
+        'Pages',
+    ]
+    assert all_[0] == 'Done' and [n for n in all_ if n in want] == want and 'P.1/6' in screen(), (
+        all_
+    )
     assert pens() == NEW, pens()
     tap('Swap favorites bars (1 of 2)')
     assert pens() == [n.replace('pencil', 'pen') for n in NEW], pens()
@@ -310,11 +439,19 @@ def starts():
     favorite(11)
     pen(('p=0.9 t=66', (300, 600), (900, 600)))
     y = round((600 - TOP) / PT)
-    r, g, b = (sum(p[k] for p in pixels(look(leave()[0]).crop((200, y - 12, 560, y + 13)))) for k in range(3))
+    r, g, b = (
+        sum(p[k] for p in pixels(look(leave()[0]).crop((200, y - 12, 560, y + 13))))
+        for k in range(3)
+    )
     assert r > b > g, (r, g, b)
 
     sh(f'am force-stop {APP}')
-    prefs('wksht.pens', favorites='PEN 1 #000000|PEN 1 #DD0000|PENCIL 1.5 #2B2B2B|PENCIL 1.5 #D62828|PENCIL 1.5 #1F5FD1|HIGHLIGHTER 24 #FFFF00|PEN 2 #123456', tool='PEN', PEN='PEN 1 #DD0000')
+    prefs(
+        'wksht.pens',
+        favorites='PEN 1 #000000|PEN 1 #DD0000|PENCIL 1.5 #2B2B2B|PENCIL 1.5 #D62828|PENCIL 1.5 #1F5FD1|HIGHLIGHTER 24 #FFFF00|PEN 2 #123456',
+        tool='PEN',
+        PEN='PEN 1 #DD0000',
+    )
     opened()
     assert pens() == NEW + ['pen 2, #123456'], pens()
     tap('Swap favorites bars (1 of 2)')
@@ -330,5 +467,7 @@ def starts():
     opened()
     assert pens() == NEW[1:] + ['pen 2, #123456'], 'the removed pen came back'
     i = look(leave()[0])
-    r, g, b = min((i.getpixel((round(500 / PT), round((800 - TOP) / PT) + k)) for k in (-1, 0, 1)), key=sum)  # a line this thin can fall between two
+    r, g, b = min(
+        (i.getpixel((round(500 / PT), round((800 - TOP) / PT) + k)) for k in (-1, 0, 1)), key=sum
+    )  # a line this thin can fall between two
     assert r > 180 and g < 110, (r, g, b)

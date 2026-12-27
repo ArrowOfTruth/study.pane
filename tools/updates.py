@@ -22,6 +22,7 @@ libraries the app itself uses are in ROOTS; everything else in libs.txt is what 
 
 Everything comes from the maker's own server: dl.google.com, repo1.maven.org, npm, and github.com.
 """
+
 import concurrent.futures as cf, functools, hashlib, io, json, os, re, shutil, subprocess, sys, tempfile, time, urllib.error, urllib.request, xml.etree.ElementTree as ET
 from pathlib import Path
 
@@ -29,31 +30,62 @@ PANE = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(PANE / d) for d in ('tools', 'course.tools')]
 from where import AWAY, PROGRAM  # noqa: E402
 
-LIBS, BUILD, GET = PANE / 'android/libs.txt', PANE / 'android/build_app.py', PANE / 'windows/get_program.py'
+LIBS, BUILD, GET = (
+    PANE / 'android/libs.txt',
+    PANE / 'android/build_app.py',
+    PANE / 'windows/get_program.py',
+)
 FLOWS = sorted((PANE / '.github').rglob('*.yml'))
 PACKAGE, INSTALLER = PANE / 'tools/package.py', PANE / 'tools/installer'
 HELD = PANE / 'tools/updates.held.json'  # { name: { version: what it broke } }
 NAMES = {'Java': 'latest', 'Python': '3.x', 'Node': 'latest'}  # what .github asks for
 NEEDS = PANE / 'tests/needs.txt'
-CHECKERS, CHECKERS_LOCK = PANE / 'tools/standards.txt', PANE / 'tools/standards.lock.json'  # what checks the code (standards.py). npm's are in package.json
+CHECKERS, CHECKERS_LOCK = (
+    PANE / 'tools/standards.txt',
+    PANE / 'tools/standards.lock.json',
+)  # what checks the code (standards.py). npm's are in package.json
 ON_GITHUB = bool(os.environ.get('GITHUB_ACTIONS'))
 SDK = Path(os.environ.get('ANDROID_HOME', 'C:/Android'))
-ROOTS = ('androidx.pdf:pdf-ink', 'androidx.pdf:pdf-viewer-fragment', 'androidx.ink:ink-authoring', 'androidx.appcompat:appcompat', 'com.google.android.material:material')
-EMPTY = ('org.jetbrains.kotlin:kotlin-stdlib-jdk7', 'org.jetbrains.kotlin:kotlin-stdlib-jdk8', 'org.jetbrains.kotlin:kotlin-stdlib-common')  # nothing in them anymore
+ROOTS = (
+    'androidx.pdf:pdf-ink',
+    'androidx.pdf:pdf-viewer-fragment',
+    'androidx.ink:ink-authoring',
+    'androidx.appcompat:appcompat',
+    'com.google.android.material:material',
+)
+EMPTY = (
+    'org.jetbrains.kotlin:kotlin-stdlib-jdk7',
+    'org.jetbrains.kotlin:kotlin-stdlib-jdk8',
+    'org.jetbrains.kotlin:kotlin-stdlib-common',
+)  # nothing in them anymore
 GOOGLE, MAVEN = 'https://dl.google.com/android/maven2/', 'https://repo1.maven.org/maven2/'
 
 
 def get(url):
-    for left in (3, 2, 1, 0):  # a connection can drop now and then, and a site can be asked too often: GitHub's computers share their addresses with everyone's
+    for left in (
+        3,
+        2,
+        1,
+        0,
+    ):  # a connection can drop now and then, and a site can be asked too often: GitHub's computers share their addresses with everyone's
         try:
-            token = os.environ.get('GH_TOKEN') if url.startswith('https://api.github.com/') else None  # GitHub's computers share an address, and with it how often it can be asked
-            with urllib.request.urlopen(urllib.request.Request(url, headers={'Authorization': f'Bearer {token}'} if token else {}), timeout=120) as r:
+            token = (
+                os.environ.get('GH_TOKEN') if url.startswith('https://api.github.com/') else None
+            )  # GitHub's computers share an address, and with it how often it can be asked
+            with urllib.request.urlopen(
+                urllib.request.Request(
+                    url, headers={'Authorization': f'Bearer {token}'} if token else {}
+                ),
+                timeout=120,
+            ) as r:
                 return r.read()
         except urllib.error.HTTPError as e:
             if not left or e.code not in (429, 500, 502, 503, 504):
                 raise
             said = e.headers.get('Retry-After') or ''
-            time.sleep(min(60, int(said)) if said.isdigit() else 45 // left)  # 15, 22, and 45 seconds
+            time.sleep(
+                min(60, int(said)) if said.isdigit() else 45 // left
+            )  # 15, 22, and 45 seconds
         except OSError:
             if not left:
                 raise
@@ -68,8 +100,11 @@ def patient(code, times):
         nonlocal n
         n += 1
         if n <= times:
-            raise urllib.error.HTTPError(r.full_url, code, '', {'Retry-After': '7'} if n > 1 else {}, None)
+            raise urllib.error.HTTPError(
+                r.full_url, code, '', {'Retry-After': '7'} if n > 1 else {}, None
+            )
         return io.BytesIO(b'there')
+
     urllib.request.urlopen, time.sleep = urlopen, waits.append
     try:
         return get('https://example.com/').decode(), waits
@@ -84,14 +119,18 @@ def host(g):
 
 
 def place(g, a, v=None):
-    return f"{host(g)}{g.replace('.', '/')}/{a}/" + (f'{v}/{a}-{v}' if v else '')
+    return f'{host(g)}{g.replace(".", "/")}/{a}/' + (f'{v}/{a}-{v}' if v else '')
 
 
 # ---- versions
 
+
 def order(v):
     """For sorting: 1.10 is after 1.9, and alpha, beta, rc come before the finished one."""
-    return [(1, int(t)) if t.isdigit() else (0, {'alpha': -4, 'beta': -3, 'rc': -2}.get(t, -5)) for t in re.findall(r'\d+|[a-z]+', v.lower())] + [(0, 0)]
+    return [
+        (1, int(t)) if t.isdigit() else (0, {'alpha': -4, 'beta': -3, 'rc': -2}.get(t, -5))
+        for t in re.findall(r'\d+|[a-z]+', v.lower())
+    ] + [(0, 0)]
 
 
 def finished(v):
@@ -113,6 +152,7 @@ def newest(now, all, broken=()):
 
 # ---- what a library needs, as Gradle works it out
 
+
 @functools.lru_cache(None)
 def module(g, a, v):
     """(what it needs, what it insists on for others, the file's kind or None). Both lists: (group, name, version)."""
@@ -123,15 +163,33 @@ def module(g, a, v):
         if e.code not in (403, 404):
             raise
         return pom(g, a, v)
-    ver = lambda x: next((x['version'][k] for k in ('strictly', 'requires', 'prefers') if k in x.get('version', {})), '')
+    ver = lambda x: next(
+        (
+            x['version'][k]
+            for k in ('strictly', 'requires', 'prefers')
+            if k in x.get('version', {})
+        ),
+        '',
+    )
     good = []
     for x in d['variants']:
         t = x.get('attributes', {})
         kind = t.get('org.jetbrains.kotlin.platform.type', 'jvm')
         if t.get('org.gradle.category') == 'platform':
             good.append((0, x))
-        elif t.get('org.gradle.category', 'library') == 'library' and t.get('org.gradle.usage') == 'java-runtime' and kind in ('androidJvm', 'jvm'):
-            good.append(((kind == 'androidJvm') * 2 + (t.get('org.gradle.jvm.environment') == 'android') + 1, x))
+        elif (
+            t.get('org.gradle.category', 'library') == 'library'
+            and t.get('org.gradle.usage') == 'java-runtime'
+            and kind in ('androidJvm', 'jvm')
+        ):
+            good.append(
+                (
+                    (kind == 'androidJvm') * 2
+                    + (t.get('org.gradle.jvm.environment') == 'android')
+                    + 1,
+                    x,
+                )
+            )
     if not good:
         return pom(g, a, v)
     x = max(good, key=lambda y: y[0])[1]
@@ -164,15 +222,23 @@ def raw(g, a, v):
             man.update(raw(*k)[1])
         else:
             man[k[:2]] = k[2]
-    needs = [tuple(text(d.findtext(t)) for t in ('groupId', 'artifactId', 'version')) for d in x.findall('dependencies/dependency')
-             if (d.findtext('scope') or 'compile').strip() in ('compile', 'runtime') and (d.findtext('optional') or '').strip() != 'true']
+    needs = [
+        tuple(text(d.findtext(t)) for t in ('groupId', 'artifactId', 'version'))
+        for d in x.findall('dependencies/dependency')
+        if (d.findtext('scope') or 'compile').strip() in ('compile', 'runtime')
+        and (d.findtext('optional') or '').strip() != 'true'
+    ]
     return props, man, needs, (x.findtext('packaging') or 'jar').strip()
 
 
 def pom(g, a, v):
     _, man, needs, kind = raw(g, a, v)
     needs = [(x, y, (z or man.get((x, y), '')).strip('[]').split(',')[0]) for x, y, z in needs]
-    return needs, [(*k, z) for k, z in man.items()] if kind == 'pom' else [], None if kind == 'pom' else kind if kind == 'aar' else 'jar'  # a pom with no file is a list of versions that go together
+    return (
+        needs,
+        [(*k, z) for k, z in man.items()] if kind == 'pom' else [],
+        None if kind == 'pom' else kind if kind == 'aar' else 'jar',
+    )  # a pom with no file is a list of versions that go together
 
 
 def resolve(roots, about=module):
@@ -223,14 +289,19 @@ def listed():
 
 def in_use(have):
     """{root: its version}. Some have nothing in them but a pointer to their Android part, and then only that one is in the list."""
-    return {(g, a): next(have[g, a + x][0] for x in ('', '-android') if (g, a + x) in have) for g, a in (r.split(':') for r in ROOTS)}
+    return {
+        (g, a): next(have[g, a + x][0] for x in ('', '-android') if (g, a + x) in have)
+        for g, a in (r.split(':') for r in ROOTS)
+    }
 
 
 def write_libs(roots):
     found = resolve(roots)
+
     def line(k):
         v, kind = found[k]
-        return f"{k[0]}:{k[1]}:{v} {kind} {hashlib.sha256(get(place(*k, v) + '.' + kind)).hexdigest()}"
+        return f'{k[0]}:{k[1]}:{v} {kind} {hashlib.sha256(get(place(*k, v) + "." + kind)).hexdigest()}'
+
     with cf.ThreadPoolExecutor(8) as x:
         lines = list(x.map(line, sorted(found)))
     head = [x for x in LIBS.read_text(encoding='utf-8').splitlines() if x.startswith('#')]
@@ -245,27 +316,41 @@ LIST = 'https://dl.google.com/android/repository/repository2-3.xml'  # Google's 
 def packages():
     """The finished build tools and platforms in Google's list."""
     x = get(LIST).decode()
-    return (re.findall(r'remotePackage path="build-tools;(\d+\.\d+\.\d+)"', x), re.findall(r'remotePackage path="platforms;android-(\d+(?:\.\d+)?)"', x))
+    return (
+        re.findall(r'remotePackage path="build-tools;(\d+\.\d+\.\d+)"', x),
+        re.findall(r'remotePackage path="platforms;android-(\d+(?:\.\d+)?)"', x),
+    )
 
 
 def agreed(names):
     """What's wrong when one of these packages has a license nobody has agreed to on this computer. Agreeing is yours to do, never the script's.
     Google keeps an agreed license as the fingerprint of its text, with the spaces tidied like this."""
     x = ET.fromstring(get(LIST))
-    text = {l.get('id'): re.sub(r' +', ' ', re.sub(r'(?<!\n)\n(?!\n)', ' ', re.sub(r'(?<=\s)[ \t]*', '', l.text.replace('\r', '')))).strip() for l in x.iter('license')}
+    text = {
+        l.get('id'): re.sub(
+            r' +',
+            ' ',
+            re.sub(
+                r'(?<!\n)\n(?!\n)', ' ', re.sub(r'(?<=\s)[ \t]*', '', l.text.replace('\r', ''))
+            ),
+        ).strip()
+        for l in x.iter('license')
+    }
     yes = set(' '.join(f.read_text() for f in (SDK / 'licenses').glob('*')).split())
     for p in x.iter('remotePackage'):
         if p.get('path') in names:
             for u in p.iter('uses-license'):
                 if hashlib.sha1(text[u.get('ref')].encode()).hexdigest() not in yes:
-                    return f"{p.get('path')} has a license to agree to first: run {SDK / 'cmdline-tools/latest/bin/sdkmanager.bat'} --licenses"
+                    return f'{p.get("path")} has a license to agree to first: run {SDK / "cmdline-tools/latest/bin/sdkmanager.bat"} --licenses'
 
 
 def actions():
     """{ (each ready-made step GitHub runs, its version) }. The lowest one, if two files differ."""
     found = {}
     for f in FLOWS:
-        for name, v in re.findall(r'uses: (actions/[\w-]+)[\w/-]*@v(\d+)', f.read_text(encoding='utf-8')):
+        for name, v in re.findall(
+            r'uses: (actions/[\w-]+)[\w/-]*@v(\d+)', f.read_text(encoding='utf-8')
+        ):
             found[name] = min(v, found.get(name, v), key=int)
     return sorted(found.items())
 
@@ -278,25 +363,93 @@ def versions():
     """[(part, its name, now, newest)] for everything, and a list of what couldn't be looked up."""
     skip = held()
     have, build = in_use(listed()), BUILD.read_text(encoding='utf-8')
+
     def root(r):
         g, a = r.split(':')
-        return 'libraries', r, have[g, a], re.findall(r'<version>([^<]+)', get(place(g, a) + 'maven-metadata.xml').decode())
+        return (
+            'libraries',
+            r,
+            have[g, a],
+            re.findall(r'<version>([^<]+)', get(place(g, a) + 'maven-metadata.xml').decode()),
+        )
+
     def npm(name):
         """Its newest, and all the others only when one is left out: that's a long list."""
-        return [json.loads(get(f'https://registry.npmjs.org/-/package/{name}/dist-tags'))['latest']] if name.capitalize() not in skip and name not in skip else list(json.loads(get(f'https://registry.npmjs.org/{name}'))['versions'])
+        return (
+            [json.loads(get(f'https://registry.npmjs.org/-/package/{name}/dist-tags'))['latest']]
+            if name.capitalize() not in skip and name not in skip
+            else list(json.loads(get(f'https://registry.npmjs.org/{name}'))['versions'])
+        )
+
     def electron():
-        return 'electron', 'Electron', re.search(r"^VERSION = '([^']+)'", GET.read_text(encoding='utf-8'), re.M)[1], npm('electron')
+        return (
+            'electron',
+            'Electron',
+            re.search(r"^VERSION = '([^']+)'", GET.read_text(encoding='utf-8'), re.M)[1],
+            npm('electron'),
+        )
+
     def installer():
-        return 'installer', 'electron-builder', json.loads((INSTALLER / 'package.json').read_text(encoding='utf-8'))['devDependencies']['electron-builder'], npm('electron-builder')
+        return (
+            'installer',
+            'electron-builder',
+            json.loads((INSTALLER / 'package.json').read_text(encoding='utf-8'))[
+                'devDependencies'
+            ]['electron-builder'],
+            npm('electron-builder'),
+        )
+
     def tools():
-        return 'tools', 'Android build tools', re.search(r'build-tools/([\d.]+)', build.split('TOOLS, PLATFORM', 1)[1])[1], packages()[0]
+        return (
+            'tools',
+            'Android build tools',
+            re.search(r'build-tools/([\d.]+)', build.split('TOOLS, PLATFORM', 1)[1])[1],
+            packages()[0],
+        )
+
     def platform():
-        return 'tools', 'Android platform', re.search(r'platforms/android-([\d.]+)', build.split('TOOLS, PLATFORM', 1)[1])[1], packages()[1]
+        return (
+            'tools',
+            'Android platform',
+            re.search(r'platforms/android-([\d.]+)', build.split('TOOLS, PLATFORM', 1)[1])[1],
+            packages()[1],
+        )
+
     def action(name, now):
-        return 'actions', name, now, list(map(str, range(1, int(re.match(r'v(\d+)', json.loads(get(f'https://api.github.com/repos/{name}/releases/latest'))['tag_name'])[1]) + 1)))
+        return (
+            'actions',
+            name,
+            now,
+            list(
+                map(
+                    str,
+                    range(
+                        1,
+                        int(
+                            re.match(
+                                r'v(\d+)',
+                                json.loads(
+                                    get(f'https://api.github.com/repos/{name}/releases/latest')
+                                )['tag_name'],
+                            )[1]
+                        )
+                        + 1,
+                    ),
+                )
+            ),
+        )
+
     out, wrong = [], []
     with cf.ThreadPoolExecutor(8) as x:
-        for f in [*(x.submit(checker, *c) for c in checkers()), x.submit(electron), x.submit(installer), *(x.submit(root, r) for r in ROOTS), x.submit(tools), x.submit(platform), *(x.submit(action, *a) for a in actions())]:
+        for f in [
+            *(x.submit(checker, *c) for c in checkers()),
+            x.submit(electron),
+            x.submit(installer),
+            *(x.submit(root, r) for r in ROOTS),
+            x.submit(tools),
+            x.submit(platform),
+            *(x.submit(action, *a) for a in actions()),
+        ]:
             try:
                 part, name, now, all = f.result()
                 out.append((part, name, now, newest(now, all, skip.get(name, {}))))
@@ -321,7 +474,9 @@ def checker(part, name, now):
     """Look up the versions there are of one of them."""
     skip = held().get(name)
     if part == 'checkers from npm':
-        found = json.loads(get(f'https://registry.npmjs.org/{name}' + ('' if skip else '/latest')))  # all of them is many megabytes
+        found = json.loads(
+            get(f'https://registry.npmjs.org/{name}' + ('' if skip else '/latest'))
+        )  # all of them is many megabytes
         versions = list(found['versions']) if skip else [found['version']]
     elif part == 'checkers from PyPI':
         found = json.loads(get(f'https://pypi.org/pypi/{name}/json'))
@@ -333,7 +488,9 @@ def checker(part, name, now):
             versions = re.findall(r'<version>([^<]+)', get(listed_at).decode())
         else:
             repo = '/'.join(url.split('/')[3:5])
-            tag = json.loads(get(f'https://api.github.com/repos/{repo}/releases/latest'))['tag_name']
+            tag = json.loads(get(f'https://api.github.com/repos/{repo}/releases/latest'))[
+                'tag_name'
+            ]
             versions = [re.sub(r'^\D+', '', tag)]
     return part, name, now, versions
 
@@ -355,6 +512,7 @@ def report():
 
 # ---- a version that breaks something
 
+
 def around(name, broken):
     """What to ask GitHub's steps for: the newest, or any but these. The newest of what's left is taken, so a newer one than those counts at once."""
     said, was = [], None
@@ -369,13 +527,26 @@ def hold(name, version, why):
     all.setdefault(name, {})[version] = why
     HELD.write_text(json.dumps(all, indent=1) + '\n', encoding='utf-8', newline='\n')
     if re.search(rf'(?m)^{name}\b', NEEDS.read_text(encoding='utf-8')):
-        swap([NEEDS], rf'^{name}\b.*', name + ','.join(f'!={v}' for v in sorted(all[name], key=order)))
+        swap(
+            [NEEDS],
+            rf'^{name}\b.*',
+            name + ','.join(f'!={v}' for v in sorted(all[name], key=order)),
+        )
 
 
 # ---- taking it
 
+
 def run(*a):
-    p = subprocess.run([str(x) for x in a], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, text=True, encoding='utf-8', errors='replace')
+    p = subprocess.run(
+        [str(x) for x in a],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        stdin=subprocess.DEVNULL,
+        text=True,
+        encoding='utf-8',
+        errors='replace',
+    )
     if p.returncode:
         raise ValueError(' | '.join(p.stdout.splitlines()[-5:])[:500])
 
@@ -389,7 +560,9 @@ def swap(files, old, new):
 
 def electron(new):
     swap([GET], r"^VERSION = '[^']+'", f"VERSION = '{new[0][3]}'")
-    if not ON_GITHUB and (PROGRAM / 'version').exists():  # the one for trying the pane from here. Close that pane first
+    if (
+        not ON_GITHUB and (PROGRAM / 'version').exists()
+    ):  # the one for trying the pane from here. Close that pane first
         run(sys.executable, GET, AWAY / 'electron')
 
 
@@ -402,12 +575,18 @@ def libraries(new):
 
 
 def tools(new):
-    want = [f"build-tools;{v}" if 'build' in n else f'platforms;android-{v}' for _, n, _, v in new]
+    want = [f'build-tools;{v}' if 'build' in n else f'platforms;android-{v}' for _, n, _, v in new]
     wrong = agreed(want)
     if wrong:
         raise ValueError(wrong)
     if not ON_GITHUB:  # there, what gets the app's parts goes by build_app.py
-        run(SDK / 'cmdline-tools/latest/bin/android.exe', f'--sdk={SDK}', 'sdk', 'install', *(w.replace(';', '/') for w in want))
+        run(
+            SDK / 'cmdline-tools/latest/bin/android.exe',
+            f'--sdk={SDK}',
+            'sdk',
+            'install',
+            *(w.replace(';', '/') for w in want),
+        )
     for _, n, now, v in new:
         folder = ('build-tools/', 'platforms/android-')['platform' in n]
         if not ON_GITHUB and not (SDK / (folder + v)).exists():
@@ -430,8 +609,18 @@ def npm_checkers(new):
         at = Path(t) / 'package.json'
         at.write_text(json.dumps(said, indent=2) + '\n', encoding='utf-8', newline='\n')
         program = shutil.which('npm')
-        run('cmd' if os.name == 'nt' else 'env', *(['/c'] if os.name == 'nt' else []), program,
-            '--prefix', t, 'install', '--package-lock-only', '--ignore-scripts', '--no-audit', '--no-fund')
+        run(
+            'cmd' if os.name == 'nt' else 'env',
+            *(['/c'] if os.name == 'nt' else []),
+            program,
+            '--prefix',
+            t,
+            'install',
+            '--package-lock-only',
+            '--ignore-scripts',
+            '--no-audit',
+            '--no-fund',
+        )
         parts = json.loads((Path(t) / 'package-lock.json').read_text(encoding='utf-8'))
         for p in parts['packages'].values():
             p.pop('deprecated', None)
@@ -460,8 +649,16 @@ def other_checkers(new):
 def latest():
     """Take the newest of everything. What can't be had now stays as it was, and that's said: a build never waits for it."""
     new = report()
-    for part, take in (('electron', electron), ('installer', installer), ('libraries', libraries), ('tools', tools), ('actions', steps),
-                       ('checkers from npm', npm_checkers), ('checkers from PyPI', python_checkers), ('checkers', other_checkers)):
+    for part, take in (
+        ('electron', electron),
+        ('installer', installer),
+        ('libraries', libraries),
+        ('tools', tools),
+        ('actions', steps),
+        ('checkers from npm', npm_checkers),
+        ('checkers from PyPI', python_checkers),
+        ('checkers', other_checkers),
+    ):
         some = [x for x in new if x[0] == part]
         if some:
             try:
@@ -472,42 +669,116 @@ def latest():
 
 # ---- its own tests
 
+
 def trials():
     """What taking a newer version changes, on copies."""
     with tempfile.TemporaryDirectory() as d:
         f = Path(d) / 'a.txt'
-        f.write_text("TOOLS = SDK / 'build-tools/37.0.0', 'build-tools/37.0.01'\n      - uses: actions/cache/restore@v5\n      - uses: actions/cached@v5\n", encoding='utf-8')
+        f.write_text(
+            "TOOLS = SDK / 'build-tools/37.0.0', 'build-tools/37.0.01'\n      - uses: actions/cache/restore@v5\n      - uses: actions/cached@v5\n",
+            encoding='utf-8',
+        )
         swap([f], re.escape('build-tools/37.0.0') + r'\b', 'build-tools/38.0.0')
         swap([f], r'(uses: actions/cache(?:/[\w-]+)?@v)\d+', r'\g<1>6')
-        return f.read_text(encoding='utf-8'), "TOOLS = SDK / 'build-tools/38.0.0', 'build-tools/37.0.01'\n      - uses: actions/cache/restore@v6\n      - uses: actions/cached@v5\n"
+        return (
+            f.read_text(encoding='utf-8'),
+            "TOOLS = SDK / 'build-tools/38.0.0', 'build-tools/37.0.01'\n      - uses: actions/cache/restore@v6\n      - uses: actions/cached@v5\n",
+        )
 
 
 def test():
     bad = []
+
     def same(a, b, what):
         if a != b:
             bad.append(f'{what}: {a!r}, not {b!r}')
-    same(newest('1.7.0', ['1.7.0', '1.7.1', '1.8.0-rc01', '1.10.0']), '1.10.0', 'the newest finished one')
-    same(newest('1.0.0', ['1.0.0', '1.1.0-alpha14']), '1.0.0', 'a finished one never moves to a test version')
-    same(newest('1.0.0-beta01', ['1.0.0-alpha19', '1.0.0-beta01', '1.0.0-beta02', '1.1.0-alpha01']), '1.1.0-alpha01', 'a test version moves to the newest one')
-    same(newest('1.0.0-beta01', ['1.0.0', '1.1.0-alpha01']), '1.0.0', 'and to a finished one as soon as there is one')
+
+    same(
+        newest('1.7.0', ['1.7.0', '1.7.1', '1.8.0-rc01', '1.10.0']),
+        '1.10.0',
+        'the newest finished one',
+    )
+    same(
+        newest('1.0.0', ['1.0.0', '1.1.0-alpha14']),
+        '1.0.0',
+        'a finished one never moves to a test version',
+    )
+    same(
+        newest('1.0.0-beta01', ['1.0.0-alpha19', '1.0.0-beta01', '1.0.0-beta02', '1.1.0-alpha01']),
+        '1.1.0-alpha01',
+        'a test version moves to the newest one',
+    )
+    same(
+        newest('1.0.0-beta01', ['1.0.0', '1.1.0-alpha01']),
+        '1.0.0',
+        'and to a finished one as soon as there is one',
+    )
     same(newest('36', ['36', '37.0', '37.2']), '37.2', 'platforms')
     all = ['1.0', '1.1', '2.0-beta1', '2.0']
-    same([newest('1.1', all, {'2.0'}), newest('2.0', all, {'2.0'}), newest('2.0', [*all, '2.1'], {'2.0'}), newest('1.1', [*all, '2.1'], {'2.0'})], ['1.1', '1.1', '2.1', '2.1'], 'one that broke something is left out, and the next one is taken again')
-    same([around('Node', {}), around('Python', {}), around('Node', {'27.0.0': 'x'}), around('Java', {'27.0.2': 'x', '27.0.0': 'y'})], ['latest', '3.x', '<27.0.0 || >27.0.0', '<27.0.0 || >27.0.0 <27.0.2 || >27.0.2'], 'what GitHub is asked for')
-    books = {'app 1': ([('g', 'a', '1.0'), ('g', 'b', '1.0')], [], 'aar'), 'a 1.0': ([('g', 'c', '1.0')], [], 'jar'), 'b 1.0': ([('g', 'c', '1.2')], [('g', 'a', '1.1'), ('g', 'unused', '9')], 'jar'),
-             'a 1.1': ([('g', 'c', '1.0'), ('g', 'd-all', '2')], [], 'jar'), 'c 1.0': ([('g', 'old', '1')], [], 'jar'), 'c 1.2': ([], [], 'jar'), 'd-all 2': ([('g', 'd-android', '2')], [], None), 'd-android 2': ([], [], 'aar'), 'old 1': ([], [], 'jar')}
-    same(resolve({('g', 'app'): '1'}, lambda g, a, v: books[f'{a} {v}']), {('g', 'app'): ('1', 'aar'), ('g', 'a'): ('1.1', 'jar'), ('g', 'b'): ('1.0', 'jar'), ('g', 'c'): ('1.2', 'jar'), ('g', 'd-android'): ('2', 'aar')},
-         'the highest version asked for, what that one needs, and nothing left over from the lower one')
-    same([patient(429, 2), patient(503, 9), patient(404, 1)], [('there', [15, 7]), (503, [15, 7, 7]), (404, [])], 'a site that is asked too often is asked again after a while, and one that has nothing is not')
+    same(
+        [
+            newest('1.1', all, {'2.0'}),
+            newest('2.0', all, {'2.0'}),
+            newest('2.0', [*all, '2.1'], {'2.0'}),
+            newest('1.1', [*all, '2.1'], {'2.0'}),
+        ],
+        ['1.1', '1.1', '2.1', '2.1'],
+        'one that broke something is left out, and the next one is taken again',
+    )
+    same(
+        [
+            around('Node', {}),
+            around('Python', {}),
+            around('Node', {'27.0.0': 'x'}),
+            around('Java', {'27.0.2': 'x', '27.0.0': 'y'}),
+        ],
+        ['latest', '3.x', '<27.0.0 || >27.0.0', '<27.0.0 || >27.0.0 <27.0.2 || >27.0.2'],
+        'what GitHub is asked for',
+    )
+    books = {
+        'app 1': ([('g', 'a', '1.0'), ('g', 'b', '1.0')], [], 'aar'),
+        'a 1.0': ([('g', 'c', '1.0')], [], 'jar'),
+        'b 1.0': ([('g', 'c', '1.2')], [('g', 'a', '1.1'), ('g', 'unused', '9')], 'jar'),
+        'a 1.1': ([('g', 'c', '1.0'), ('g', 'd-all', '2')], [], 'jar'),
+        'c 1.0': ([('g', 'old', '1')], [], 'jar'),
+        'c 1.2': ([], [], 'jar'),
+        'd-all 2': ([('g', 'd-android', '2')], [], None),
+        'd-android 2': ([], [], 'aar'),
+        'old 1': ([], [], 'jar'),
+    }
+    same(
+        resolve({('g', 'app'): '1'}, lambda g, a, v: books[f'{a} {v}']),
+        {
+            ('g', 'app'): ('1', 'aar'),
+            ('g', 'a'): ('1.1', 'jar'),
+            ('g', 'b'): ('1.0', 'jar'),
+            ('g', 'c'): ('1.2', 'jar'),
+            ('g', 'd-android'): ('2', 'aar'),
+        },
+        'the highest version asked for, what that one needs, and nothing left over from the lower one',
+    )
+    same(
+        [patient(429, 2), patient(503, 9), patient(404, 1)],
+        [('there', [15, 7]), (503, [15, 7, 7]), (404, [])],
+        'a site that is asked too often is asked again after a while, and one that has nothing is not',
+    )
     same(*trials(), 'only that version, and nothing that begins like it')
-    same([n for n, _ in actions() if not n.startswith('actions/')] + [f.name for f in FLOWS if re.search(r'\buses: (?!actions/|\./)', f.read_text(encoding='utf-8'))], [], "only GitHub's own steps")
+    same(
+        [n for n, _ in actions() if not n.startswith('actions/')]
+        + [
+            f.name
+            for f in FLOWS
+            if re.search(r'\buses: (?!actions/|\./)', f.read_text(encoding='utf-8'))
+        ],
+        [],
+        "only GitHub's own steps",
+    )
     have = listed()
     now = {k: v[:2] for k, v in have.items()}
     found = resolve(in_use(have))
     for k in sorted(set(found) | set(now)):
         if found.get(k) != now.get(k):
-            bad.append(f"{':'.join(k)}: libs.txt has {now.get(k)}, worked out {found.get(k)}")
+            bad.append(f'{":".join(k)}: libs.txt has {now.get(k)}, worked out {found.get(k)}')
     print('\n'.join(bad) or 'updates.py: all passed')
     sys.exit(1 if bad else 0)
 

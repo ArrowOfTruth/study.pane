@@ -8,13 +8,22 @@ def computer():
       const f=new Follow(process.argv[1],()=>{{try{{return JSON.parse(fs.readFileSync(process.argv[2],'utf8'))}}catch{{return null}}}});f.start();setInterval(()=>f.tell(),500)"""
     link, now = out / 'link', out / 'now.json'
     now.write_text('null')
-    port = 40000 + int(args.device.split('-')[1])  # one for each virtual tablet, since several are tested at once
+    port = 40000 + int(
+        args.device.split('-')[1]
+    )  # one for each virtual tablet, since several are tested at once
     adb('emu', 'redir', 'add', f'udp:{port}:47402', check=False)
-    pane = subprocess.Popen(['node', '-e', js, str(link), str(now)], env={**os.environ, 'STUDY_PANE_FOLLOW': f'127.0.0.1:{port}'})
+    pane = subprocess.Popen(
+        ['node', '-e', js, str(link), str(now)],
+        env={**os.environ, 'STUDY_PANE_FOLLOW': f'127.0.0.1:{port}'},
+    )
     try:
         until((link / 'key.json').exists, 'a key')
-        push((link / 'key.json').read_bytes(), f'{ROOT}/study.pane/cloud.sync/tablet/link/key.json')
-        yield lambda key, path, page: now.write_text(json.dumps({'key': key, 'path': path, 'page': page, 'done': False}))
+        push(
+            (link / 'key.json').read_bytes(), f'{ROOT}/study.pane/cloud.sync/tablet/link/key.json'
+        )
+        yield lambda key, path, page: now.write_text(
+            json.dumps({'key': key, 'path': path, 'page': page, 'done': False})
+        )
     finally:
         pane.kill()
         adb('emu', 'redir', 'del', f'udp:{port}', check=False)
@@ -31,7 +40,9 @@ def follows():
         time.sleep(4)
         pen(('p=0.5', (300, 600), (700, 600)))
         threading.Timer(3, say, (KEY, WKSHT, 5)).start()
-        pen(*[('p=0.5', (300, y), (1300, y)) for y in range(640, 1000, 30)])  # the pen is at work: the page waits
+        pen(
+            *[('p=0.5', (300, y), (1300, y)) for y in range(640, 1000, 30)]
+        )  # the pen is at work: the page waits
         shot('follows.writing')
         time.sleep(5)
         pen(('p=0.5', (300, 600), (700, 600)))
@@ -40,7 +51,14 @@ def follows():
         say(KEY2, VID2, 2)
         until(lambda: stamps(saved()) == 14, 'the first wksht saved')
         d = saved()
-        assert [ink(look(p), (0, 300, W, 1100)) > 100 for p in d] == [False, False, True, False, True, False]
+        assert [ink(look(p), (0, 300, W, 1100)) > 100 for p in d] == [
+            False,
+            False,
+            True,
+            False,
+            True,
+            False,
+        ]
         assert ink(look(d[4]), (0, 300, W, 1100)) < 700, 'the page turned under the pen'
         time.sleep(4)
         pen(('p=0.5', (300, 600), (700, 600)))
@@ -48,7 +66,9 @@ def follows():
         assert ink(look(d[1]), (0, 300, W, 1100)) > 100
         time.sleep(3)
         assert top() == 'MainActivity', 'it came back after you left it'
-        assert re.search(r'"\d+\.\d+\.\d+\.\d+"', sh(f'cat {ROOT}/study.pane/cloud.sync/tablet/link/at.*.json')), 'no address left for the computer'
+        assert re.search(
+            r'"\d+\.\d+\.\d+\.\d+"', sh(f'cat {ROOT}/study.pane/cloud.sync/tablet/link/at.*.json')
+        ), 'no address left for the computer'
 
 
 def book():
@@ -74,6 +94,7 @@ def book():
             if near(shot().getpixel((x, (b[1] + b[3]) // 2)), PAINT[n - 1]):
                 return
             drag(x, b[3] - 300, x, b[3] - 480)
+
     on(4)
     book_at(4)
     says('P.4/6')  # the wksht comes after it, once the book rests
@@ -96,7 +117,14 @@ def book():
     d = leave(BWKSHT)
     assert [stamps_on(p) for p in d] == [0, 0, 1, 1, 0, 0], [stamps_on(p) for p in d]
     f = f'{ROOT}/study.pane/cloud.sync/progress/devices/*/test.999.json'
-    until(lambda: json.loads(sh(f'cat {f} 2>/dev/null') or '{"items":{}}')['items'].get('r2', {}).get('done'), 'the section marked completed')
+    until(
+        lambda: (
+            json.loads(sh(f'cat {f} 2>/dev/null') or '{"items":{}}')['items']
+            .get('r2', {})
+            .get('done')
+        ),
+        'the section marked completed',
+    )
 
     sh(f"am start -W -n {APP}/.WkshtActivity --es path {BWKSHT} --es key '{BKEY}' --ez vid false")
     assert until(lambda: bounds('Book window'), 'the book, still there') == b
@@ -125,7 +153,12 @@ def sections():
     chapter()
     says('The second section')
     x = dump()
-    b = [tuple(map(int, m)) for m in re.findall(r'(?:text|content-desc)="Wksht"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', x)]
+    b = [
+        tuple(map(int, m))
+        for m in re.findall(
+            r'(?:text|content-desc)="Wksht"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', x
+        )
+    ]
     assert len(b) >= 2, x[:3000]
     y = int(re.search(r'text="[^"]*The second section"[^>]*bounds="\[\d+,(\d+)\]', x)[1])
     b = min(b, key=lambda t: abs(t[1] - y))  # the second section's
@@ -141,9 +174,14 @@ def sections():
     until(lambda: top() == 'MainActivity', 'the main screen')
     f = f'{ROOT}/study.pane/cloud.sync/progress/devices/*/test.999.json'
     its = lambda i: json.loads(sh(f'cat {f} 2>/dev/null') or '{"items":{}}')['items'].get(i, {})
-    until(lambda: its('r2').get('done') and not its('r1').get('done'), 'only the second section marked completed')
+    until(
+        lambda: its('r2').get('done') and not its('r1').get('done'),
+        'only the second section marked completed',
+    )
     snap = json.loads(sh(f'cat {ROOT}/study.pane/cloud.sync/tablet/snapshot.json'))
-    snap['courses'][0]['groups'][0]['units'][0]['items'][0]['last'] = 5  # the first section, with pages to turn
+    snap['courses'][0]['groups'][0]['units'][0]['items'][0]['last'] = (
+        5  # the first section, with pages to turn
+    )
     push(json.dumps(snap), f'{ROOT}/study.pane/cloud.sync/tablet/snapshot.json')
     sh(f'am force-stop {APP}')
     chapter()
@@ -196,7 +234,9 @@ def closes():
 def reads():
     """A book opens in the app at the page of its section, and a finger moves it on. Back closes what's open: the search first, then the book."""
     push(rainbow(), f'{ROOT}/{BOOK}')
-    on = lambda n: any(near(i.getpixel((1500, y)), PAINT[n - 1]) for i in [shot()] for y in (130, 200, 300))
+    on = lambda n: any(
+        near(i.getpixel((1500, y)), PAINT[n - 1]) for i in [shot()] for y in (130, 200, 300)
+    )
     sh(f'am start -W -n {APP}/.MainActivity')
     tap('Start at p. 3')
     until(lambda: on(3), 'page 3')
@@ -215,12 +255,22 @@ def reads():
 def guides():
     """A study guide opens in the app, its topic buttons go there, and an answer shows only when asked for."""
     guide = (MADE_UP / 'kite.101.ch.18.study.guide.html').read_text(encoding='utf-8')
-    path, last = 'test.999/product/study.guides/lec/ch.01/test.999.ch.01.study.guide.html', 'Zorbles at the end'
+    path, last = (
+        'test.999/product/study.guides/lec/ch.01/test.999.ch.01.study.guide.html',
+        'Zorbles at the end',
+    )
     end = f'<section id="t99"><h2>{last}</h2><p class="q"><b>99.</b>What do zorbles do?</p><details><summary>Answer 99</summary><p>They blink.</p></details><div style="height:2000px"></div></section></main>'
-    push(guide.replace('</nav>', f'<button data-to="t99">{last}</button></nav>', 1).replace('</main>', end, 1), f'{ROOT}/{path}')
-    sh(f"am start -W -n {APP}/.MapActivity --es path {path}")
+    push(
+        guide.replace('</nav>', f'<button data-to="t99">{last}</button></nav>', 1).replace(
+            '</main>', end, 1
+        ),
+        f'{ROOT}/{path}',
+    )
+    sh(f'am start -W -n {APP}/.MapActivity --es path {path}')
     until(lambda: last in screen(), 'the study guide')
-    assert top() == 'MapActivity' and 'They blink' not in screen(), 'the answer shows by itself'  # what's below the screen is read out too
+    assert top() == 'MapActivity' and 'They blink' not in screen(), (
+        'the answer shows by itself'
+    )  # what's below the screen is read out too
     was = shot('guide')
     tap(last)
     until(lambda: not same(was, shot('guide.end')), 'the topic button going there')
@@ -236,27 +286,52 @@ def opens():
     word, body = f'{d}/a.docx', os.urandom(5000)
     push(body, f'{ROOT}/{word}')
     push('<body style="font-size:40px"><p>The other page</p></body>', f'{ROOT}/{d}/other.html')
-    links = {'Another page': 'other.html', 'Its readme': 'readme.md', 'A lost file': 'lost.pdf', 'A Word file': 'a.docx', 'A website': 'https://nothing.invalid/'}
-    push('<body style="font-size:40px">' + ''.join(f'<p><a href="{a}">{n}</a></p>' for n, a in links.items()) + '</body>', f'{ROOT}/{d}/links.html')
-    show = lambda: (sh(f'am force-stop {APP}; am start -W -n {APP}/.MapActivity --es path {d}/links.html'), says('A website'))
+    links = {
+        'Another page': 'other.html',
+        'Its readme': 'readme.md',
+        'A lost file': 'lost.pdf',
+        'A Word file': 'a.docx',
+        'A website': 'https://nothing.invalid/',
+    }
+    push(
+        '<body style="font-size:40px">'
+        + ''.join(f'<p><a href="{a}">{n}</a></p>' for n, a in links.items())
+        + '</body>',
+        f'{ROOT}/{d}/links.html',
+    )
+    show = lambda: (
+        sh(f'am force-stop {APP}; am start -W -n {APP}/.MapActivity --es path {d}/links.html'),
+        says('A website'),
+    )
     show()
-    for n in ('Its readme', 'A lost file', 'A Word file'):  # nothing on the virtual tablet opens a Word file
+    for n in (
+        'Its readme',
+        'A lost file',
+        'A Word file',
+    ):  # nothing on the virtual tablet opens a Word file
         tap(n)
         assert top() == 'MapActivity' and 'A website' in screen(), f'{n} left the page'
     tap('Another page')
     says('The other page')
     show()
-    asked = lambda: sum('dat=https://nothing.invalid' in line and f'({APP})' in line for line in sh('logcat -d -s ActivityTaskManager:I').splitlines())
+    asked = lambda: sum(
+        'dat=https://nothing.invalid' in line and f'({APP})' in line
+        for line in sh('logcat -d -s ActivityTaskManager:I').splitlines()
+    )
     n = asked()
     tap('A website')
-    until(lambda: asked() > n, 'the website in another app')  # what Android was asked for: the browser itself can crash on a virtual tablet
+    until(
+        lambda: asked() > n, 'the website in another app'
+    )  # what Android was asked for: the browser itself can crash on a virtual tablet
     uri = f'content://study.pane.app.files/{word}'  # what that other app gets
     assert adb('exec-out', f'content read --uri {uri}') == body
     s = sh(f'content query --uri {uri}')
     assert '_display_name=a.docx' in s and '_size=5000' in s and 'wordprocessingml' in s, s
     sh(f'echo no | content write --uri {uri}')
     assert local(word) == body, 'another app could write in it'
-    assert 'FileNotFound' in sh('content read --uri content://study.pane.app.files/test.999/lost.pdf 2>&1')
+    assert 'FileNotFound' in sh(
+        'content read --uri content://study.pane.app.files/test.999/lost.pdf 2>&1'
+    )
 
 
 def beside():
@@ -267,15 +342,45 @@ def beside():
     with_book()
     s = json.loads(sh(f'cat {f}'))
     c = s['courses'][0]
-    c['dates'] = {'tentative': True, 'by': 'Dr. Test', 'lec': {'time': '9:00-10:00 AM', 'room': 'Hall 7'}, 'lab': None,
-                  'days': [{'day': day(0), 'lec': {'units': ['lec/ch.01'], 'title': 'Beginnings'}}, {'day': day(9), 'lec': {'test': 'Exam 1', 'id': 'lec/exam.01', 'title': 'Exam 1', 'units': []}}]}
+    c['dates'] = {
+        'tentative': True,
+        'by': 'Dr. Test',
+        'lec': {'time': '9:00-10:00 AM', 'room': 'Hall 7'},
+        'lab': None,
+        'days': [
+            {'day': day(0), 'lec': {'units': ['lec/ch.01'], 'title': 'Beginnings'}},
+            {
+                'day': day(9),
+                'lec': {'test': 'Exam 1', 'id': 'lec/exam.01', 'title': 'Exam 1', 'units': []},
+            },
+        ],
+    }
     u = c['groups'][0]['units'][0]
-    u['fits'] = {'1-1': {'panel': 1, 'title': 'The second part', 'main': [0], 'words': {'id': 'RQ-01', 'q': 'What fits here?', 'a': 'The first section'}}}  # as the computer's list says it
-    for kind, label, file in (('concept.map', 'Concept map', 'maps/lec/ch.18/kite.101.ch.18.concept.map.html'), ('study.guide', 'Study guide', 'study.guides/lec/ch.18/kite.101.ch.18.study.guide.html')):
+    u['fits'] = {
+        '1-1': {
+            'panel': 1,
+            'title': 'The second part',
+            'main': [0],
+            'words': {'id': 'RQ-01', 'q': 'What fits here?', 'a': 'The first section'},
+        }
+    }  # as the computer's list says it
+    for kind, label, file in (
+        ('concept.map', 'Concept map', 'maps/lec/ch.18/kite.101.ch.18.concept.map.html'),
+        ('study.guide', 'Study guide', 'study.guides/lec/ch.18/kite.101.ch.18.study.guide.html'),
+    ):
         push((real / Path(file).name).read_bytes(), f'{ROOT}/test.999/product/{file}')
         u['links'].append({'kind': kind, 'label': label, 'file': f'test.999/product/{file}'})
-    push((real / 'kite.101.course.map.html').read_bytes(), f'{ROOT}/test.999/product/maps/test.999.course.map.html')
-    c['links'].append({'kind': 'course.map', 'label': 'Course map', 'file': 'test.999/product/maps/test.999.course.map.html'})
+    push(
+        (real / 'kite.101.course.map.html').read_bytes(),
+        f'{ROOT}/test.999/product/maps/test.999.course.map.html',
+    )
+    c['links'].append(
+        {
+            'kind': 'course.map',
+            'label': 'Course map',
+            'file': 'test.999/product/maps/test.999.course.map.html',
+        }
+    )
     push(json.dumps(s), f)
     sh(f'am start -W -n {APP}/.MainActivity')
     see = says('Exam 1 in 9 days')
@@ -288,24 +393,35 @@ def beside():
     tap('Week')
     says('Today')
     tap_first('9:00')
-    see = says('Dr. Test\'s slides: not added yet')
+    see = says("Dr. Test's slides: not added yet")
     assert 'The first section' in see and 'Still left' in see, see
     shot('week')
     if small():  # the class is under the day's name, which can be out of sight above it
+
         def back_up():
             if tap_like(f'Put something on {dates_say(0)}', '(?:text|content-desc)'):
                 return True
             sh(f'input swipe {W // 2} {H // 3} {W // 2} {H * 2 // 3} 250')
+
         until(back_up, "the + beside the day's name")
     else:
         tap(f'Put something on {dates_say(0)}')
     until(lambda: 'Put on ' in screen(), 'what can go there')
     shot('choose')
     x = dump()
-    m = re.findall(r'text="[^"]*The second section[^"]*"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', x)[-1]
+    m = re.findall(
+        r'text="[^"]*The second section[^"]*"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', x
+    )[-1]
     tap_at((int(m[0]) + int(m[2])) // 2, (int(m[1]) + int(m[3])) // 2)
     tap('Done')
-    own = lambda: json.loads(sh(f'cat {ROOT}/study.pane/cloud.sync/progress/devices/*/test.999.json 2>/dev/null') or '{"items":{}}')['items'].get('r2', {}).get('planned')
+    own = lambda: (
+        json.loads(
+            sh(f'cat {ROOT}/study.pane/cloud.sync/progress/devices/*/test.999.json 2>/dev/null')
+            or '{"items":{}}'
+        )['items']
+        .get('r2', {})
+        .get('planned')
+    )
     until(lambda: own() == day(0), 'the day in your progress')
     if small():
         press('back')
@@ -326,13 +442,22 @@ def beside():
     pick('Study guide')
     settle(3)
     was = shot('guide.panel')
-    name = html.unescape(re.findall(r'<button data-to="[^"]+">([^<]+)</button>', (real / 'kite.101.ch.18.study.guide.html').read_text(encoding='utf-8'))[4])
+    name = html.unescape(
+        re.findall(
+            r'<button data-to="[^"]+">([^<]+)</button>',
+            (real / 'kite.101.ch.18.study.guide.html').read_text(encoding='utf-8'),
+        )[4]
+    )
     tap(name)
     until(lambda: not same(was, shot('guide.panel.on')), 'its topic button going there')
     pick('Full screen')
-    until(lambda: 'text="Close"' in (x := dump()) or 'content-desc="Close"' in x, 'the whole window')
+    until(
+        lambda: 'text="Close"' in (x := dump()) or 'content-desc="Close"' in x, 'the whole window'
+    )
     settle(1)
     i = shot('guide.big')
-    assert 'statusBars' not in sh("dumpsys window | grep -E 'mCurrentFocus|requestedVisibleTypes' ") or i.size == (W, H)
+    assert 'statusBars' not in sh(
+        "dumpsys window | grep -E 'mCurrentFocus|requestedVisibleTypes' "
+    ) or i.size == (W, H)
     tap('Close')
     until(lambda: 'The first section' in screen(), 'the chapter beside it again')

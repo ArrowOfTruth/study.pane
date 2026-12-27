@@ -6,6 +6,7 @@
 
 What only a tablet can show is tested there (tablet.py): signing in, the network, asking you, and Android starting a sync by itself.
 """
+
 import os
 import subprocess
 import sys
@@ -17,18 +18,51 @@ HERE = PANE / 'tests/sync'
 sys.path.insert(0, str(PANE / 'android'))
 import build_app as b  # noqa: E402
 
-APP = [PANE / 'android/java/study/pane/app' / f'{n}.java' for n in ('Sync', 'Store', 'Kept', 'Note', 'Paper')]
+APP = [
+    PANE / 'android/java/study/pane/app' / f'{n}.java'
+    for n in ('Sync', 'Store', 'Kept', 'Note', 'Paper')
+]
 
 
 def main(first='0', rounds='100'):
     """Whether it all went well."""
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as t:
         t = Path(t)
-        javac = lambda to, on, files: b.run(b.jdk('javac'), '-nowarn', '-Xlint:-options', '-encoding', 'utf-8', '-cp', os.pathsep.join(map(str, on)), '-d', to, *files)
+        javac = lambda to, on, files: b.run(
+            b.jdk('javac'),
+            '-nowarn',
+            '-Xlint:-options',
+            '-encoding',
+            'utf-8',
+            '-cp',
+            os.pathsep.join(map(str, on)),
+            '-d',
+            to,
+            *files,
+        )
         javac(t / 'shared', [t], sorted((HERE / 'shared').glob('*.java')))
-        javac(t / 'device', [t / 'shared', b.PLATFORM], [*sorted((HERE / 'device').rglob('*.java')), *APP])
+        javac(
+            t / 'device',
+            [t / 'shared', b.PLATFORM],
+            [*sorted((HERE / 'device').rglob('*.java')), *APP],
+        )
         (t / 'work').mkdir()
-        return subprocess.run([str(b.jdk('java')), f"-Djava.io.tmpdir={t / 'work'}", '-cp', str(t / 'shared'), 'study.pane.app.Devices', str(t / 'device'), str(b.PLATFORM), first, rounds]).returncode == 0
+        return (
+            subprocess.run(
+                [
+                    str(b.jdk('java')),
+                    f'-Djava.io.tmpdir={t / "work"}',
+                    '-cp',
+                    str(t / 'shared'),
+                    'study.pane.app.Devices',
+                    str(t / 'device'),
+                    str(b.PLATFORM),
+                    first,
+                    rounds,
+                ]
+            ).returncode
+            == 0
+        )
 
 
 if __name__ == '__main__':

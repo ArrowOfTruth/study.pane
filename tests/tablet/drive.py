@@ -1,27 +1,58 @@
 """OneDrive: signing in, syncing, what to do when both sides changed, copies that are kept, updates, and downloads. Microsoft stands in for the real one. Part of tablet.py, which runs it."""
 
-
 # from rclone's own tests of it
-for a, b in {'': 'AAAAAAAAAAAAAAAAAAAAAAAAAAA=', 'Sg==': 'SgAAAAAAAAAAAAAAAQAAAAAAAAA=', '2fuxhBJXtpWFe8dOfdGeHw==': 'O9tHLAghgSvYohKFyMMxnNCHaHg=',
-             'YnF4smoy9hox2jBlJ3VUa4qyCRhOZbWcmFGIiszTT4zAdYHsqJazyg==': 'arkIn+ELddmE8N34J9ydyFKW+9w='}.items():
+for a, b in {
+    '': 'AAAAAAAAAAAAAAAAAAAAAAAAAAA=',
+    'Sg==': 'SgAAAAAAAAAAAAAAAQAAAAAAAAA=',
+    '2fuxhBJXtpWFe8dOfdGeHw==': 'O9tHLAghgSvYohKFyMMxnNCHaHg=',
+    'YnF4smoy9hox2jBlJ3VUa4qyCRhOZbWcmFGIiszTT4zAdYHsqJazyg==': 'arkIn+ELddmE8N34J9ydyFKW+9w=',
+}.items():
     assert quick(base64.b64decode(a)) == b, a
 
 
 class Microsoft:
     """Stands in for Microsoft's sign-in and OneDrive, on this computer. It has folders and files with ids and versions, says what changed, and takes uploads in
     pieces, by the same rules as the real one. It keeps what the app asked, and lists anything the app must never do."""
+
     TOP = 'My files/courses'
-    ID = re.search(r'ID = "([0-9a-f-]{36})"', (PANE / 'android/java/study/pane/app/Drive.java').read_text(encoding='utf-8'))[1]
+    ID = re.search(
+        r'ID = "([0-9a-f-]{36})"',
+        (PANE / 'android/java/study/pane/app/Drive.java').read_text(encoding='utf-8'),
+    )[1]
 
     def __init__(self, files=None):
-        self.asked, self.wrong, self.tokens, self.good, self.code, self.hash = [], [], 0, None, None, None
-        self.over = self.away = self.no = self.lost = False  # the sign-in ended; a list goes on somewhere else; you said no; the log of changes is gone
-        self.wait, self.damaged, self.garble, self.slow = [], set(), 0, 0  # answers to give first (429, 503); files that come through wrong; uploads that arrive wrong; seconds a file takes
+        self.asked, self.wrong, self.tokens, self.good, self.code, self.hash = (
+            [],
+            [],
+            0,
+            None,
+            None,
+            None,
+        )
+        self.over = self.away = self.no = self.lost = (
+            False  # the sign-in ended; a list goes on somewhere else; you said no; the log of changes is gone
+        )
+        self.wait, self.damaged, self.garble, self.slow = (
+            [],
+            set(),
+            0,
+            0,
+        )  # answers to give first (429, 503); files that come through wrong; uploads that arrive wrong; seconds a file takes
         self.cut = False  # no connection
         self.github = {}  # what GitHub has: { its name: what's in it }
         self.meanwhile = None  # done right after an upload has begun
-        self.live, self.lines, self.heard = False, [], []  # it says when something changed; to whom; and what they said
-        self.items, self.log, self.ups, self.n, self.lock = {'R': {'name': 'root', 'up': None}}, [], {}, 0, threading.RLock()
+        self.live, self.lines, self.heard = (
+            False,
+            [],
+            [],
+        )  # it says when something changed; to whom; and what they said
+        self.items, self.log, self.ups, self.n, self.lock = (
+            {'R': {'name': 'root', 'up': None}},
+            [],
+            {},
+            0,
+            threading.RLock(),
+        )
         for p, b in (files or {}).items():
             self.put(p, b)
         me = self
@@ -35,7 +66,11 @@ class Microsoft:
             def answer(self, status, body, **head):
                 b = body if isinstance(body, bytes) else json.dumps(body).encode()
                 self.send_response(status)
-                for k, v in {'Content-Type': 'application/json', 'Content-Length': str(len(b)), **head}.items():
+                for k, v in {
+                    'Content-Type': 'application/json',
+                    'Content-Length': str(len(b)),
+                    **head,
+                }.items():
                     self.send_header(k.replace('_', '-'), v)
                 self.end_headers()
                 try:
@@ -52,7 +87,11 @@ class Microsoft:
                     return
                 me.asked.append((self.command, path))
                 if path in ('/version.json', '/study.pane.apk'):
-                    return self.answer(200, me.github[path[1:]]) if path[1:] in me.github else self.answer(404, {})
+                    return (
+                        self.answer(200, me.github[path[1:]])
+                        if path[1:] in me.github
+                        else self.answer(404, {})
+                    )
                 if path == '/socket.io/':
                     return self.talk(q)
                 if path.startswith('/file/'):
@@ -60,7 +99,9 @@ class Microsoft:
                 if path.startswith('/up/'):
                     return self.piece(path[4:], body)
                 if self.command not in ('GET', 'POST'):
-                    me.wrong.append(f'{self.command} {path}')  # nothing may be deleted, moved, or renamed
+                    me.wrong.append(
+                        f'{self.command} {path}'
+                    )  # nothing may be deleted, moved, or renamed
                     return self.answer(405, {})
                 if path == '/authorize':
                     return self.authorize(q)
@@ -69,50 +110,124 @@ class Microsoft:
                 if path == '/favicon.ico':
                     return self.answer(404, {})
                 if self.headers.get('Authorization') != f'Bearer pass.{me.tokens}':
-                    return self.answer(401, {'error': {'code': 'InvalidAuthenticationToken', 'message': 'expired'}})
+                    return self.answer(
+                        401,
+                        {'error': {'code': 'InvalidAuthenticationToken', 'message': 'expired'}},
+                    )
                 if me.wait:
                     status, seconds = me.wait.pop(0)
-                    return self.answer(status, {'error': {'code': 'activityLimitReached'}}, **({'Retry_After': str(seconds)} if seconds else {}))
+                    return self.answer(
+                        status,
+                        {'error': {'code': 'activityLimitReached'}},
+                        **({'Retry_After': str(seconds)} if seconds else {}),
+                    )
                 with me.lock:
                     self.graph(path, q, json.loads(body) if body else None)
+
             do_GET = do_POST = do_PUT = do_PATCH = do_DELETE = do
 
             def authorize(self, q):
-                want = {'client_id': me.ID, 'response_type': 'code', 'redirect_uri': f'msal{me.ID}://auth', 'scope': 'Files.ReadWrite offline_access', 'code_challenge_method': 'S256'}
+                want = {
+                    'client_id': me.ID,
+                    'response_type': 'code',
+                    'redirect_uri': f'msal{me.ID}://auth',
+                    'scope': 'Files.ReadWrite offline_access',
+                    'code_challenge_method': 'S256',
+                }
                 me.wrong += [f'{k}={q.get(k)}' for k, v in want.items() if q.get(k) != v]
                 me.code, me.hash = f'code.{len(me.asked)}', q['code_challenge']
-                back = {'error': 'access_denied', 'error_description': 'The user has denied access'} if me.no else {'code': me.code}
-                to = f"msal{me.ID}://auth?{urllib.parse.urlencode({**back, 'state': q['state']})}"
-                self.answer(200, f'<body style="margin:0"><a href="{html.escape(to)}" style="display:block;height:100vh;font-size:60px">Allow the test</a>'.encode(), Content_Type='text/html')
+                back = (
+                    {'error': 'access_denied', 'error_description': 'The user has denied access'}
+                    if me.no
+                    else {'code': me.code}
+                )
+                to = f'msal{me.ID}://auth?{urllib.parse.urlencode({**back, "state": q["state"]})}'
+                self.answer(
+                    200,
+                    f'<body style="margin:0"><a href="{html.escape(to)}" style="display:block;height:100vh;font-size:60px">Allow the test</a>'.encode(),
+                    Content_Type='text/html',
+                )
 
             def token(self, q):
                 if q.get('grant_type') == 'authorization_code':
-                    hashed = base64.urlsafe_b64encode(hashlib.sha256(q['code_verifier'].encode()).digest()).rstrip(b'=').decode()
-                    ok = q['code'] in (me.code, 'good') and hashed == me.hash and q['redirect_uri'] == f'msal{me.ID}://auth'
+                    hashed = (
+                        base64.urlsafe_b64encode(
+                            hashlib.sha256(q['code_verifier'].encode()).digest()
+                        )
+                        .rstrip(b'=')
+                        .decode()
+                    )
+                    ok = (
+                        q['code'] in (me.code, 'good')
+                        and hashed == me.hash
+                        and q['redirect_uri'] == f'msal{me.ID}://auth'
+                    )
                     me.code = None  # good once
                 else:
                     ok = q.get('refresh_token') == me.good and not me.over
                 if not ok or q.get('client_id') != me.ID or 'client_secret' in q:
-                    return self.answer(400, {'error': 'invalid_grant', 'error_description': 'AADSTS70000: The grant is not good. Trace ID: 1234 Correlation ID: 5678'})
+                    return self.answer(
+                        400,
+                        {
+                            'error': 'invalid_grant',
+                            'error_description': 'AADSTS70000: The grant is not good. Trace ID: 1234 Correlation ID: 5678',
+                        },
+                    )
                 me.tokens += 1
                 me.good = f'refresh.{me.tokens}'
-                self.answer(200, {'token_type': 'Bearer', 'expires_in': 3600, 'access_token': f'pass.{me.tokens}', 'refresh_token': me.good})
+                self.answer(
+                    200,
+                    {
+                        'token_type': 'Bearer',
+                        'expires_in': 3600,
+                        'access_token': f'pass.{me.tokens}',
+                        'refresh_token': me.good,
+                    },
+                )
 
             def graph(self, path, q, body):
                 at = f'http://127.0.0.1:{me.port}'
-                gone = lambda: self.answer(404, {'error': {'code': 'itemNotFound', 'message': 'not found'}})
+                gone = lambda: self.answer(
+                    404, {'error': {'code': 'itemNotFound', 'message': 'not found'}}
+                )
                 if path == '/me/drive/root/subscriptions/socketIo' and me.live:
-                    return self.answer(200, {'id': 'one', 'notificationUrl': f'{at}/notifications?token=applink.1'})
+                    return self.answer(
+                        200,
+                        {'id': 'one', 'notificationUrl': f'{at}/notifications?token=applink.1'},
+                    )
                 if path == '/me/drive/root/delta':
                     since = len(me.log) if q['token'] == 'latest' else int(q['token'])
                     if me.lost and q['token'] != 'latest':
                         me.lost = False
                         return self.answer(410, {'error': {'code': 'resyncRequired'}})
                     ids = list(dict.fromkeys(me.log[since:]))
-                    return self.answer(200, {'value': [me.show(i) if i in me.items else {'id': i, 'deleted': {}} for i in ids], '@odata.deltaLink': f'{at}/me/drive/root/delta?token={len(me.log)}'})
-                if s := re.fullmatch(r"/me/drive/root/search\(q='([^']+)'\)", path):  # it finds the word in other names too, and doesn't say where
-                    return self.answer(200, {'value': [{k: v for k, v in me.show(i).items() if k != 'parentReference'} for i, x in me.items.items() if s[1].split('.')[0] in x['name']]})
-                m = re.fullmatch(r'/me/drive/(?:root:/(?P<path>[^:]+)|items/(?P<id>[^/:]+)(?::/(?P<new>[^:]+):)?)(?P<what>/\w+)?', path)
+                    return self.answer(
+                        200,
+                        {
+                            'value': [
+                                me.show(i) if i in me.items else {'id': i, 'deleted': {}}
+                                for i in ids
+                            ],
+                            '@odata.deltaLink': f'{at}/me/drive/root/delta?token={len(me.log)}',
+                        },
+                    )
+                if s := re.fullmatch(
+                    r"/me/drive/root/search\(q='([^']+)'\)", path
+                ):  # it finds the word in other names too, and doesn't say where
+                    return self.answer(
+                        200,
+                        {
+                            'value': [
+                                {k: v for k, v in me.show(i).items() if k != 'parentReference'}
+                                for i, x in me.items.items()
+                                if s[1].split('.')[0] in x['name']
+                            ]
+                        },
+                    )
+                m = re.fullmatch(
+                    r'/me/drive/(?:root:/(?P<path>[^:]+)|items/(?P<id>[^/:]+)(?::/(?P<new>[^:]+):)?)(?P<what>/\w+)?',
+                    path,
+                )
                 i = m and (me.find(m['path']) if m['path'] else m['id'])
                 if not m or i not in me.items:
                     return gone()
@@ -120,9 +235,22 @@ class Microsoft:
                 if self.command == 'GET' and not what:
                     return self.answer(200, me.show(i))
                 if self.command == 'GET' and what == '/children':
-                    all, n = sorted(k for k, v in me.items.items() if v['up'] == i), int(q.get('skip', 0))
-                    more = {'@odata.nextLink': 'http://127.0.0.1:9/elsewhere' if me.away else f'{at}{urllib.parse.quote(path)}?skip={n + 5}'} if len(all) > n + 5 else {}
-                    return self.answer(200, {'value': [me.show(k) for k in all[n:n + 5]], **more})
+                    all, n = (
+                        sorted(k for k, v in me.items.items() if v['up'] == i),
+                        int(q.get('skip', 0)),
+                    )
+                    more = (
+                        {
+                            '@odata.nextLink': 'http://127.0.0.1:9/elsewhere'
+                            if me.away
+                            else f'{at}{urllib.parse.quote(path)}?skip={n + 5}'
+                        }
+                        if len(all) > n + 5
+                        else {}
+                    )
+                    return self.answer(
+                        200, {'value': [me.show(k) for k in all[n : n + 5]], **more}
+                    )
                 if self.command == 'GET' and what == '/content' and 'data' in x:
                     return self.answer(302, {}, Location=f'{at}/file/{i}')
                 if self.command == 'POST' and what == '/children' and 'data' not in x:
@@ -130,7 +258,10 @@ class Microsoft:
                         return self.answer(409, {'error': {'code': 'nameAlreadyExists'}})
                     return self.answer(201, me.show(me.add(i, body['name'])))
                 if self.command == 'POST' and what == '/createUploadSession':
-                    how, only = body['item']['@microsoft.graph.conflictBehavior'], self.headers.get('If-Match')
+                    how, only = (
+                        body['item']['@microsoft.graph.conflictBehavior'],
+                        self.headers.get('If-Match'),
+                    )
                     if m['new']:
                         if how != 'fail':
                             me.wrong.append(f'a new file that would {how} another')
@@ -152,12 +283,24 @@ class Microsoft:
 
             def talk(self, q):
                 """A line that stays open, and says when something changed: Socket.IO 4 over a WebSocket, as the real one."""
-                if self.headers.get('Authorization') or q != {'token': 'applink.1', 'EIO': '4', 'transport': 'websocket'}:
+                if self.headers.get('Authorization') or q != {
+                    'token': 'applink.1',
+                    'EIO': '4',
+                    'transport': 'websocket',
+                }:
                     me.wrong.append(f'the line for news was opened with {q}, or the pass')
                 self.close_connection = True
                 self.send_response(101)
-                key = hashlib.sha1((self.headers['Sec-WebSocket-Key'] + '258EAFA5-E914-47DA-95CA-C5AB0DC85B11').encode()).digest()
-                for k, v in {'Upgrade': 'websocket', 'Connection': 'Upgrade', 'Sec-WebSocket-Accept': base64.b64encode(key).decode()}.items():
+                key = hashlib.sha1(
+                    (
+                        self.headers['Sec-WebSocket-Key'] + '258EAFA5-E914-47DA-95CA-C5AB0DC85B11'
+                    ).encode()
+                ).digest()
+                for k, v in {
+                    'Upgrade': 'websocket',
+                    'Connection': 'Upgrade',
+                    'Sec-WebSocket-Accept': base64.b64encode(key).decode(),
+                }.items():
                     self.send_header(k, v)
                 self.end_headers()
                 me.say(self, '0{"sid":"a","upgrades":[],"pingInterval":25000,"pingTimeout":60000}')
@@ -166,7 +309,11 @@ class Microsoft:
                         a, n = struct.unpack('BB', self.rfile.read(2))
                         if not n & 128:
                             me.wrong.append('words that are not masked')
-                        n = n & 127 if n & 127 != 126 else struct.unpack('>H', self.rfile.read(2))[0]
+                        n = (
+                            n & 127
+                            if n & 127 != 126
+                            else struct.unpack('>H', self.rfile.read(2))[0]
+                        )
                         mask, b = self.rfile.read(4), self.rfile.read(n)
                         s = bytes(x ^ mask[i & 3] for i, x in enumerate(b)).decode()
                         me.heard.append(s)
@@ -186,8 +333,19 @@ class Microsoft:
                     me.ups.pop(k, None)
                     return self.answer(204 if s else 404, b'')
                 time.sleep(me.slow)
-                a, b, all = map(int, re.fullmatch(r'bytes (\d+)-(\d+)/(\d+)', self.headers['Content-Range']).groups())
-                if a != len(s['data']) or b - a + 1 != len(body) or b + 1 < all and len(body) % 327_680 or len(body) >= 60 << 20:
+                a, b, all = map(
+                    int,
+                    re.fullmatch(
+                        r'bytes (\d+)-(\d+)/(\d+)', self.headers['Content-Range']
+                    ).groups(),
+                )
+                if (
+                    a != len(s['data'])
+                    or b - a + 1 != len(body)
+                    or b + 1 < all
+                    and len(body) % 327_680
+                    or len(body) >= 60 << 20
+                ):
                     me.wrong.append(f'a piece that is not right: {a}-{b}/{all}, {len(body)}')
                     return self.answer(416, {})
                 s['data'] += body
@@ -197,7 +355,9 @@ class Microsoft:
                     del me.ups[k]
                     if s['new'] and me.find(s['new'], s['to']):
                         return self.answer(409, {'error': {'code': 'nameAlreadyExists'}})
-                    if not s['new'] and (s['to'] not in me.items or me.show(s['to'])['eTag'] != s['tag']):
+                    if not s['new'] and (
+                        s['to'] not in me.items or me.show(s['to'])['eTag'] != s['tag']
+                    ):
                         return self.answer(412, {'error': {'code': 'preconditionFailed'}})
                     data = s['data']
                     if me.garble:
@@ -216,13 +376,23 @@ class Microsoft:
                 b = b'?' * len(x['data']) if x['name'] in me.damaged else x['data']
                 r = re.fullmatch(r'bytes=(\d+)-(\d*)', self.headers.get('Range') or '')
                 if not r:
-                    return self.answer(200, b, Content_Type='application/octet-stream', Accept_Ranges='bytes')
+                    return self.answer(
+                        200, b, Content_Type='application/octet-stream', Accept_Ranges='bytes'
+                    )
                 a, z = int(r[1]), min(int(r[2] or len(b) - 1), len(b) - 1)
-                self.answer(206, b[a:z + 1], Content_Type='application/octet-stream', Content_Range=f'bytes {a}-{z}/{len(b)}', Accept_Ranges='bytes')
+                self.answer(
+                    206,
+                    b[a : z + 1],
+                    Content_Type='application/octet-stream',
+                    Content_Range=f'bytes {a}-{z}/{len(b)}',
+                    Accept_Ranges='bytes',
+                )
 
         while True:  # below the numbers that the tablet and this computer hand out by themselves: the tablet could be using one of those already
             with contextlib.suppress(OSError):
-                self.web = http.server.ThreadingHTTPServer(('127.0.0.1', random.randrange(20_000, 30_000)), Page)
+                self.web = http.server.ThreadingHTTPServer(
+                    ('127.0.0.1', random.randrange(20_000, 30_000)), Page
+                )
                 break
         self.web.daemon_threads = True
         self.port = self.web.server_address[1]
@@ -231,7 +401,11 @@ class Microsoft:
     @staticmethod
     def say(page, s):
         b = s.encode()
-        page.wfile.write(bytes([129, len(b)]) + b if len(b) < 126 else bytes([129, 126]) + struct.pack('>H', len(b)) + b)
+        page.wfile.write(
+            bytes([129, len(b)]) + b
+            if len(b) < 126
+            else bytes([129, 126]) + struct.pack('>H', len(b)) + b
+        )
 
     def tell(self):
         """Something changed."""
@@ -242,15 +416,35 @@ class Microsoft:
 
     def show(self, i):
         x = self.items[i]
-        o = {'id': i, 'name': x['name'], 'eTag': f'"{{{i}}},{x.get("v", 1)}"', 'lastModifiedDateTime': '2026-12-23T12:00:00Z', 'parentReference': {'id': x['up'], 'path': '/drive/root:' + urllib.parse.quote(self.path(x['up']))}}
-        return {**o, 'size': len(x['data']), 'file': {'hashes': {'quickXorHash': x['hash']}}} if 'data' in x else {**o, 'folder': {}, 'size': 1}
+        o = {
+            'id': i,
+            'name': x['name'],
+            'eTag': f'"{{{i}}},{x.get("v", 1)}"',
+            'lastModifiedDateTime': '2026-12-23T12:00:00Z',
+            'parentReference': {
+                'id': x['up'],
+                'path': '/drive/root:' + urllib.parse.quote(self.path(x['up'])),
+            },
+        }
+        return (
+            {**o, 'size': len(x['data']), 'file': {'hashes': {'quickXorHash': x['hash']}}}
+            if 'data' in x
+            else {**o, 'folder': {}, 'size': 1}
+        )
 
     def path(self, i):
-        return '' if i == 'R' else f"{self.path(self.items[i]['up'])}/{self.items[i]['name']}"
+        return '' if i == 'R' else f'{self.path(self.items[i]["up"])}/{self.items[i]["name"]}'
 
     def find(self, path, at='R'):
         for n in path.split('/'):
-            at = next((k for k, v in self.items.items() if v['up'] == at and v['name'].lower() == n.lower()), None)
+            at = next(
+                (
+                    k
+                    for k, v in self.items.items()
+                    if v['up'] == at and v['name'].lower() == n.lower()
+                ),
+                None,
+            )
         return at
 
     def add(self, up, name):
@@ -287,8 +481,13 @@ class Microsoft:
         def place(i):
             x = self.items[i]
             return (place(x['up']) + '/' if x['up'] else '') + x['name']
+
         with self.lock:
-            return {place(i)[len(f'root/{self.TOP}/'):]: x['data'] for i, x in self.items.items() if 'data' in x}
+            return {
+                place(i)[len(f'root/{self.TOP}/') :]: x['data']
+                for i, x in self.items.items()
+                if 'data' in x
+            }
 
     def onedrive(self):
         """How often it asked OneDrive for anything. The app looks for its updates on GitHub, which this stands in for too, and what OneDrive says about waiting isn't about that."""
@@ -316,13 +515,22 @@ class Microsoft:
     def line(self, on):
         """The connection comes and goes."""
         self.cut = not on
-        adb('reverse', *([f'tcp:{self.port}', f'tcp:{self.port}'] if on else ['--remove', f'tcp:{self.port}']))
+        adb(
+            'reverse',
+            *(
+                [f'tcp:{self.port}', f'tcp:{self.port}']
+                if on
+                else ['--remove', f'tcp:{self.port}']
+            ),
+        )
 
     def sign_in(self):
         """From the OneDrive screen, without the browser."""
         ask()
         proof = re.search(r'name="proof">([^<]+)', self.kept())[1]
-        self.hash = base64.urlsafe_b64encode(hashlib.sha256(proof.encode()).digest()).rstrip(b'=').decode()
+        self.hash = (
+            base64.urlsafe_b64encode(hashlib.sha256(proof.encode()).digest()).rstrip(b'=').decode()
+        )
         time.sleep(2)
         answer(code='good')
 
@@ -353,8 +561,12 @@ def answer(**q):
     if 'state' not in q:
         try:
             q['state'] = until(question, 'the question to Microsoft')
-        except AssertionError as e:  # it was there when it was asked: say what is there now, without what it says
-            raise AssertionError(f"{e}. What the app has kept: {sorted(kept('onedrive'))}, {sh(f'ls -la /data/data/{APP}/shared_prefs')}") from e
+        except (
+            AssertionError
+        ) as e:  # it was there when it was asked: say what is there now, without what it says
+            raise AssertionError(
+                f'{e}. What the app has kept: {sorted(kept("onedrive"))}, {sh(f"ls -la /data/data/{APP}/shared_prefs")}'
+            ) from e
     u = f'msal{Microsoft.ID}://auth?{urllib.parse.urlencode(q)}'
     sh(f"am start -W -a android.intent.action.VIEW -c android.intent.category.BROWSABLE -d '{u}'")
 
@@ -365,10 +577,13 @@ def sync(what='just now', seconds=60, button='Sync now'):
         sh(f'am start -W -n {APP}/.DriveActivity')
         time.sleep(1)
         until(settled, 'the sync before this one', seconds)
-    until(lambda: settled() and screen() == screen(), 'Settings at rest', seconds)  # a shorter line above moves the buttons up, and the tap would land on Choose
+    until(
+        lambda: settled() and screen() == screen(), 'Settings at rest', seconds
+    )  # a shorter line above moves the buttons up, and the tap would land on Choose
     was = kept('sync').get('last', '0'), kept('sync').get('trouble', '')
     tap(button)
     if what == 'just now':  # it worked, and not only ended
+
         def good():
             if not settled():
                 return False
@@ -377,9 +592,19 @@ def sync(what='just now', seconds=60, button='Sync now'):
                 time.sleep(1)
                 return False
             return kept('sync').get('last', '0') != was[0]
+
         until(good, 'a sync that works', seconds)
         return says(what)
-    until(lambda: settled() and (kept('sync').get('last', '0'), kept('sync').get('trouble', '')) != was or what != 'just now' and what in screen(), 'a sync', seconds)
+    until(
+        lambda: (
+            settled()
+            and (kept('sync').get('last', '0'), kept('sync').get('trouble', '')) != was
+            or what != 'just now'
+            and what in screen()
+        ),
+        'a sync',
+        seconds,
+    )
     return says(what)
 
 
@@ -402,29 +627,56 @@ def scribble(y=500, path=WKSHT, key=KEY):
 def allow(m, name):
     """On Microsoft's page: let the app in, once the browser has drawn it. The first time, it can show an empty page for a while."""
     until(lambda: ('GET', '/authorize') in m.asked, "the browser opening Microsoft's page", 60)
-    until(lambda: any(p[2] > 180 and p[0] < 60 and p[1] < 60 for p in pixels(shot(name).crop((0, H // 20, W, H // 2)))), "Microsoft's page, drawn", 60)
+    until(
+        lambda: any(
+            p[2] > 180 and p[0] < 60 and p[1] < 60
+            for p in pixels(shot(name).crop((0, H // 20, W, H // 2)))
+        ),
+        "Microsoft's page, drawn",
+        60,
+    )
     settle(1)
     tap_at(W // 2, H // 2)
 
 
 def onedrive():
     """The first time, from signing in on Microsoft's page: everything comes from OneDrive, with this tablet's own progress from before, the sign-in is locked away, and it's still known after a restart."""
-    sh('echo "_ --disable-fre --no-default-browser-check --no-first-run" > /data/local/tmp/chrome-command-line; am set-debug-app --persistent com.android.chrome')
-    odd = "test.999/product/maps/lec/ch.01/b & c #1 50%é.html"
+    sh(
+        'echo "_ --disable-fre --no-default-browser-check --no-first-run" > /data/local/tmp/chrome-command-line; am set-debug-app --persistent com.android.chrome'
+    )
+    odd = 'test.999/product/maps/lec/ch.01/b & c #1 50%é.html'
     device = re.sub('[^a-z0-9]+', '.', sh('getprop ro.product.model').strip().lower()).strip('.')
-    progress, was = f'study.pane/cloud.sync/progress/devices/{device}/test.999.json', b'{"version": 1, "course": "test.999", "items": {}}'
-    files = cloud(**{odd: b'<p>map', progress: was, 'test.999/agent/x.md': b'x', 'AGENTS.md': b'x', 'test.999/product/maps/empty.html': b''},
-                  **{f'test.999/product/study.guides/lec/ch.{n:02}/g.docx': os.urandom(1000 + n) for n in range(1, 21)})
+    progress, was = (
+        f'study.pane/cloud.sync/progress/devices/{device}/test.999.json',
+        b'{"version": 1, "course": "test.999", "items": {}}',
+    )
+    files = cloud(
+        **{
+            odd: b'<p>map',
+            progress: was,
+            'test.999/agent/x.md': b'x',
+            'AGENTS.md': b'x',
+            'test.999/product/maps/empty.html': b'',
+        },
+        **{
+            f'test.999/product/study.guides/lec/ch.{n:02}/g.docx': os.urandom(1000 + n)
+            for n in range(1, 21)
+        },
+    )
     wanted = {p: b for p, b in files.items() if not re.search('agent|AGENTS', p)}
     sh(f'rm -rf {ROOT}')
     prefs('sync')  # nothing has come yet
-    assert 'MANAGE_EXTERNAL_STORAGE' not in sh(f'dumpsys package {APP}'), 'it asks for all your files'
+    assert 'MANAGE_EXTERNAL_STORAGE' not in sh(f'dumpsys package {APP}'), (
+        'it asks for all your files'
+    )
     with Microsoft(files) as m:
         sh(f'am start -W -n {APP}/.MainActivity')
         says('Sign in to begin')
         tap('Sign in')
         s = says('Sign in to OneDrive')
-        assert 'no way to delete' in s and 'Sync now' not in s and 'Keep on this device' not in s, s
+        assert (
+            'no way to delete' in s and 'Sync now' not in s and 'Keep on this device' not in s
+        ), s
         tap('Sign in to OneDrive')
         allow(m, 'onedrive.browser')
         until(lambda: kept('sync').get('moved') == 'true', 'the first sync', 60)
@@ -432,11 +684,19 @@ def onedrive():
         s = says('just now')
         shot('onedrive')
         assert 'Your courses are in My files/courses.' in s, 'it looks for the folder by itself'
-        assert 'Keep on this device too' in s and 'Choose: ' not in s and 'Replaced wkshts' not in s, s
+        assert (
+            'Keep on this device too' in s and 'Choose: ' not in s and 'Replaced wkshts' not in s
+        ), s
         now = here()
-        assert {p: h for p, h in now.items() if '/link/' not in p} == {p: md5(b) for p, b in wanted.items()}, 'not what is in OneDrive'
+        assert {p: h for p, h in now.items() if '/link/' not in p} == {
+            p: md5(b) for p, b in wanted.items()
+        }, 'not what is in OneDrive'
         assert m.get(progress) == was, 'progress from before was written over'
-        assert m.good not in m.kept() and 'name="token"' in m.kept() and 'name="state"' not in m.kept(), 'the sign-in is not locked away'
+        assert (
+            m.good not in m.kept()
+            and 'name="token"' in m.kept()
+            and 'name="state"' not in m.kept()
+        ), 'the sign-in is not locked away'
         had = m.tokens
         drive()  # the app starts anew
         says('just now')
@@ -447,7 +707,9 @@ def onedrive():
         until(lambda: 'Sign out of OneDrive?' in screen(), 'the question')
         tap_last('Sign out')
         says('Sign in to OneDrive')
-        assert 'name="token"' not in m.kept() and here()[WKSHT] == md5(files[WKSHT]), 'signing out only signs out'
+        assert 'name="token"' not in m.kept() and here()[WKSHT] == md5(files[WKSHT]), (
+            'signing out only signs out'
+        )
         assert not m.wrong, m.wrong
 
 
@@ -469,10 +731,15 @@ def folder():
         tap('Change folder')
         says('Leave it empty')
         shot('folder')
-        field = lambda: re.search(r'<node[^>]*text="([^"]*)"[^>]*class="android.widget.EditText"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', dump())
+        field = lambda: re.search(
+            r'<node[^>]*text="([^"]*)"[^>]*class="android.widget.EditText"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"',
+            dump(),
+        )
         a = field()
         assert a[1] == 'My files/courses', a[1]
-        sh(f'input tap {int(a[4]) - 20} {(int(a[3]) + int(a[5])) // 2}; input keyevent 123; input keyevent {" ".join(["67"] * len(a[1]))}')  # to its end, and back
+        sh(
+            f'input tap {int(a[4]) - 20} {(int(a[3]) + int(a[5])) // 2}; input keyevent 123; input keyevent {" ".join(["67"] * len(a[1]))}'
+        )  # to its end, and back
         until(lambda: 'courses' not in field()[1], 'the place left empty')
         tap('Save')
         says('Your courses are in My files/studies.', 60)
@@ -486,7 +753,9 @@ def troubles():
         drive()
         answer(code='made.up', state='made.up')
         settle(2)
-        assert 'Signing in opens' in screen() and not m.count('POST', '/'), 'it took an answer it never asked for'
+        assert 'Signing in opens' in screen() and not m.count('POST', '/'), (
+            'it took an answer it never asked for'
+        )
         ask()
         settle(2)
         answer(error='access_denied', error_description='The user has denied access')
@@ -516,20 +785,30 @@ def troubles():
         drive()  # a new start forgets the wait
         sync("can't be reached")
         sh(f'am start -W -n {APP}/.MainActivity')
-        until(lambda: 'Menu, not synced' in dump(), "the menu's button saying so while the menu is closed")
+        until(
+            lambda: 'Menu, not synced' in dump(),
+            "the menu's button saying so while the menu is closed",
+        )
         shot('troubles.menu')
         now = here()  # while there's no connection yet: the app syncs by itself once it can
-        changed = sorted(p for p in now.keys() | was.keys() if '/link/' not in p and now.get(p) != was.get(p))
+        changed = sorted(
+            p for p in now.keys() | was.keys() if '/link/' not in p and now.get(p) != was.get(p)
+        )
         assert not changed, f'a sync that failed changed something: {changed}'
         m.wait = [(429, 1), (503, 0), (500, 0)]  # these only take patience
         m.line(True)
         drive()
         sync()
-        assert here()[WKSHT] == md5(m.get(WKSHT)) and here()['test.999/product/maps/lec/ch.01/7.html'] == md5(b'x')
+        assert here()[WKSHT] == md5(m.get(WKSHT)) and here()[
+            'test.999/product/maps/lec/ch.01/7.html'
+        ] == md5(b'x')
         m.over = True
         drive()
         says('Microsoft needs you to sign in again')  # and it stays there, with the button
-        assert 'Microsoft needs you to sign in again' in says('Sign in to OneDrive') and 'name="token"' not in m.kept()
+        assert (
+            'Microsoft needs you to sign in again' in says('Sign in to OneDrive')
+            and 'name="token"' not in m.kept()
+        )
         assert here()[WKSHT] == md5(m.get(WKSHT)), 'the files stay'
         assert not m.wrong, m.wrong
 
@@ -545,12 +824,21 @@ def compare():
     """From the question about two versions, to both of them side by side."""
     says('Nothing happens to either one until you choose')
     tap_last('Compare')
-    until(lambda: re.search(r'\(\d+ of \d+\)|No page looks different', screen()), 'what differs', 40)
+    until(
+        lambda: re.search(r'\(\d+ of \d+\)|No page looks different', screen()), 'what differs', 40
+    )
 
 
 def replaced():
     """The wkshts that were replaced and are kept a while: whose each was, and its MD5. Newest first."""
-    return [(n.split('.')[1], h) for h, n in sorted((l.split('  ', 1) for l in sh(f'cd {KEPT} 2>/dev/null && md5sum *').splitlines()), key=lambda x: x[1], reverse=True)]
+    return [
+        (n.split('.')[1], h)
+        for h, n in sorted(
+            (l.split('  ', 1) for l in sh(f'cd {KEPT} 2>/dev/null && md5sum *').splitlines()),
+            key=lambda x: x[1],
+            reverse=True,
+        )
+    ]
 
 
 def replaces():
@@ -571,33 +859,67 @@ def replaces():
         sync()
         until(lambda: local() == theirs, 'the new one', 40)
         assert replaced() == [('t', md5(mine))], replaced()
-        name = next(t for t in re.findall(r'text="([^"]*)"', html.unescape(dump())) if t.startswith(os.path.basename(WKSHT))) if 'Replaced wkshts' in screen() else ''
+        name = (
+            next(
+                t
+                for t in re.findall(r'text="([^"]*)"', html.unescape(dump()))
+                if t.startswith(os.path.basename(WKSHT))
+            )
+            if 'Replaced wkshts' in screen()
+            else ''
+        )
         assert name, 'Settings does not show it'
         tap(name)
         says('Put this wksht back?')
         tap_last('Compare')
-        s = says('Page 4 differs') if 'Page 1 differs' not in until(lambda: ' of 2)' in (x := screen()) and x, 'both pages that differ', 40) else screen()
+        s = (
+            says('Page 4 differs')
+            if 'Page 1 differs'
+            not in until(lambda: ' of 2)' in (x := screen()) and x, 'both pages that differ', 40)
+            else screen()
+        )
         assert 'Page 1 differs (1 of 2)' in s, s
         tap('Next')
         s = says('Page 4 differs (2 of 2)')
         settle(1)
         shot('replaces')
         if small():  # one at a time: the other one takes its place, at the same page
-            line = lambda: sum(1 for x in range(190, 430, 7) if any(max(i.getpixel((x, y))) < 200 for y in range(H // 2 + 100, H // 2 + 200))) if (i := shot('replaces.one')) else 0
-            assert 'On this device now' in s and 'Put it back' not in s and line() > 10, (s, line())
+            line = lambda: (
+                sum(
+                    1
+                    for x in range(190, 430, 7)
+                    if any(
+                        max(i.getpixel((x, y))) < 200 for y in range(H // 2 + 100, H // 2 + 200)
+                    )
+                )
+                if (i := shot('replaces.one'))
+                else 0
+            )
+            assert 'On this device now' in s and 'Put it back' not in s and line() > 10, (
+                s,
+                line(),
+            )
             tap('Replaced')
             s = says('Put it back')
             settle(1)
-            assert 'On this device now' not in s and 'Page 4 differs (2 of 2)' in s and line() == 0, (s, line())
+            assert (
+                'On this device now' not in s and 'Page 4 differs (2 of 2)' in s and line() == 0
+            ), (s, line())
             tap("This device's")
             assert 'On this device now' in screen() and line() > 10
         if small():
             tap('Replaced')
         tap('Put it back')
-        until(lambda: m.get(WKSHT) == mine and local() == mine, 'your writing back in both places', 40)
+        until(
+            lambda: m.get(WKSHT) == mine and local() == mine,
+            'your writing back in both places',
+            40,
+        )
         assert replaced() == [], 'one without writing is not kept'
 
-        until(settled, 'the end of it')  # you choose this tablet's: OneDrive's stays a while, since it has writing too
+        until(
+            settled, 'the end of it'
+        )  # you choose this tablet's: OneDrive's stays a while, since it has writing too
         m.line(False)
         scribble(700)
         mine, ink_ = local(), pymupdf.open(stream=theirs)
@@ -618,7 +940,9 @@ def replaces():
         assert WKSHT not in here() and replaced()[0] == ('t', md5(mine)), replaced()
         old = sh(f'ls {KEPT}').split()
         for n in old:  # 31 days later
-            sh(f"mv '{KEPT}/{n}' '{KEPT}/{int(n.split('.')[0]) - 31 * 86_400_000}.{n.split('.', 1)[1]}'")
+            sh(
+                f"mv '{KEPT}/{n}' '{KEPT}/{int(n.split('.')[0]) - 31 * 86_400_000}.{n.split('.', 1)[1]}'"
+            )
         sync()
         assert replaced() == [], 'they stay for ever'
         assert not m.wrong, m.wrong
@@ -628,12 +952,32 @@ def updates():
     """A newer version of the app comes from GitHub, without a sign-in, and only when it's whole. A sync brings it too, also with the app closed, and it's offered. One in OneDrive counts for nothing."""
     code = int(re.search(r'versionCode=(\d+)', sh(f'dumpsys package {APP}'))[1])
     folder = out / f'newer.{threading.get_ident()}'
-    p = subprocess.run([sys.executable, '-X', 'utf8', str(PANE / 'android/build_app.py'), '--out', str(folder), '--version', str(code + 1)], capture_output=True, text=True, encoding='utf-8')
+    p = subprocess.run(
+        [
+            sys.executable,
+            '-X',
+            'utf8',
+            str(PANE / 'android/build_app.py'),
+            '--out',
+            str(folder),
+            '--version',
+            str(code + 1),
+        ],
+        capture_output=True,
+        text=True,
+        encoding='utf-8',
+    )
     assert not p.returncode, p.stderr[-1000:]
-    newer, at, apk = (folder / 'study.pane.apk').read_bytes(), f'/data/data/{APP}/files/update/study.pane.apk', 'study.pane/cloud.sync/tablet/study.pane.apk'
-    about = lambda n: json.dumps({'version': n, 'size': len(newer), 'sha256': hashlib.sha256(newer).hexdigest()}).encode()
+    newer, at, apk = (
+        (folder / 'study.pane.apk').read_bytes(),
+        f'/data/data/{APP}/files/update/study.pane.apk',
+        'study.pane/cloud.sync/tablet/study.pane.apk',
+    )
+    about = lambda n: json.dumps(
+        {'version': n, 'size': len(newer), 'sha256': hashlib.sha256(newer).hexdigest()}
+    ).encode()
     has = lambda: sh(f'ls {at} 2>/dev/null').strip()
-    line = lambda s: s[s.index('This app'):]
+    line = lambda s: s[s.index('This app') :]
 
     with Microsoft(cloud()) as m:
         drive()
@@ -642,7 +986,9 @@ def updates():
         m.github = {'version.json': about(code), 'study.pane.apk': newer}
         tap('Check for update')
         s = says('None was newer on')
-        assert 'Install update' not in s and ('GET', '/study.pane.apk') not in m.asked and not has(), line(s)
+        assert (
+            'Install update' not in s and ('GET', '/study.pane.apk') not in m.asked and not has()
+        ), line(s)
         m.github = {'version.json': about(code + 1), 'study.pane.apk': newer[:-1] + b'x'}
         tap('Check for update')
         says('came through damaged')
@@ -663,7 +1009,12 @@ def updates():
         tap('Install update')
         says('Update Study Pane?')
         tap_last('Install')
-        until(lambda: re.search(r'topResumedActivity.*packageinstaller', sh('dumpsys activity activities')), "Android's own installer")
+        until(
+            lambda: re.search(
+                r'topResumedActivity.*packageinstaller', sh('dumpsys activity activities')
+            ),
+            "Android's own installer",
+        )
         press('back')
 
         sh(f'rm {at}')
@@ -674,11 +1025,16 @@ def updates():
         says('just now')
         until(settled, 'the first sync')
         assert apk not in here() and not has(), 'it took the one in OneDrive'
-        m.github = {'version.json': about(code + 1), 'study.pane.apk': newer}  # and by itself: the hourly job, with the app closed
+        m.github = {
+            'version.json': about(code + 1),
+            'study.pane.apk': newer,
+        }  # and by itself: the hourly job, with the app closed
         sh('input keyevent HOME')
         settle(1)
         was = sh(f'pidof {APP}').split()
-        sh(f"kill -9 {' '.join(was)}; sed -i '/name=.github./d' /data/data/{APP}/shared_prefs/sync.xml")  # as Android does when it needs the room (force-stop would take its jobs away too), and the last look at GitHub is long ago
+        sh(
+            f"kill -9 {' '.join(was)}; sed -i '/name=.github./d' /data/data/{APP}/shared_prefs/sync.xml"
+        )  # as Android does when it needs the room (force-stop would take its jobs away too), and the last look at GitHub is long ago
         until(lambda: not set(was) & set(sh(f'pidof {APP}').split()), 'the app closing')
         sh(f'cmd jobscheduler run -f {APP} 2')
         until(has, 'the newer one, with the app closed', 60)
@@ -687,7 +1043,12 @@ def updates():
         tap_last('Later')
         says('A newer version of this app is here')
         tap('Update')
-        until(lambda: re.search(r'topResumedActivity.*packageinstaller', sh('dumpsys activity activities')), "Android's own installer, from the main screen")
+        until(
+            lambda: re.search(
+                r'topResumedActivity.*packageinstaller', sh('dumpsys activity activities')
+            ),
+            "Android's own installer, from the main screen",
+        )
         press('back')
         assert not m.wrong, m.wrong
 
@@ -696,14 +1057,54 @@ def returns():
     """After an update, the app opens where you were: a flashcard with its answer showing. Closed by you, it opens on the calendar as always."""
     code = int(re.search(r'versionCode=(\d+)', sh(f'dumpsys package {APP}'))[1])
     folder = out / f'after.{threading.get_ident()}'
-    p = subprocess.run([sys.executable, '-X', 'utf8', str(PANE / 'android/build_app.py'), '--out', str(folder), '--version', str(code + 1)], capture_output=True, text=True, encoding='utf-8')
+    p = subprocess.run(
+        [
+            sys.executable,
+            '-X',
+            'utf8',
+            str(PANE / 'android/build_app.py'),
+            '--out',
+            str(folder),
+            '--version',
+            str(code + 1),
+        ],
+        capture_output=True,
+        text=True,
+        encoding='utf-8',
+    )
     assert not p.returncode, p.stderr[-1000:]
-    f, at = f'{ROOT}/study.pane/cloud.sync/tablet/snapshot.json', f'{ROOT}/study.pane/cloud.sync/tablet/cards'
+    f, at = (
+        f'{ROOT}/study.pane/cloud.sync/tablet/snapshot.json',
+        f'{ROOT}/study.pane/cloud.sync/tablet/cards',
+    )
     s = json.loads(sh(f'cat {f}'))
     s['courses'][0]['groups'][0]['units'][0]['items'][0]['done'] = '2026-12-20T00:00:00.000Z'
     push(json.dumps(s), f)
-    push(json.dumps({'format': 1, 'courses': {'test.999': {'test.999/lec/ch.01': {'topics': [['01 Beginnings', '1-1']], 'cards': [
-        {'id': f'A-{n}', 't': 0, 'q': f'Question {n}?', 'a': f'**Reply {n}**', 's': 'Test 1e, p. 3'} for n in (1, 2, 3)]}}}}), f'{at}/cards.json')
+    push(
+        json.dumps(
+            {
+                'format': 1,
+                'courses': {
+                    'test.999': {
+                        'test.999/lec/ch.01': {
+                            'topics': [['01 Beginnings', '1-1']],
+                            'cards': [
+                                {
+                                    'id': f'A-{n}',
+                                    't': 0,
+                                    'q': f'Question {n}?',
+                                    'a': f'**Reply {n}**',
+                                    's': 'Test 1e, p. 3',
+                                }
+                                for n in (1, 2, 3)
+                            ],
+                        }
+                    }
+                },
+            }
+        ),
+        f'{at}/cards.json',
+    )
     sh(f'am start -W -n {APP}/.MainActivity')
     says('Flashcards: 3 ready') if small() else says('3 ready')
     tap_like('Flashcards: 3 ready') if small() else pick('Flashcards 3')
@@ -754,7 +1155,13 @@ def untouched():
     favorite(1)
     pen(('p=0.5', (300, 700), (700, 700)))
     d = leave()
-    assert stamps_on(d[1]) == 1 and ink(look(d[1]), (290, 680, 710, 720)) > 200 and ink(look(d[1]), AT) == 0, stamps_on(d[1])  # on page 2, where it was left. An erased one can stay in the file, with no page pointing to it
+    assert (
+        stamps_on(d[1]) == 1
+        and ink(look(d[1]), (290, 680, 710, 720)) > 200
+        and ink(look(d[1]), AT) == 0
+    ), (
+        stamps_on(d[1])
+    )  # on page 2, where it was left. An erased one can stay in the file, with no page pointing to it
 
 
 def syncs():
@@ -777,16 +1184,22 @@ def syncs():
         sync()
         assert local(VID2) == m.get(VID2)
 
-        tap('Done')  # Settings is opened over the wksht below. If it were there already, Android would close the wksht to get back to it
+        tap(
+            'Done'
+        )  # Settings is opened over the wksht below. If it were there already, Android would close the wksht to get back to it
         until(lambda: top() != 'DriveActivity', 'Settings closing')
         sh(f'am start -W -n {APP}/.MainActivity')
         opened()  # only there, while it's open and nothing is written: it comes once it's closed
         m.put(WKSHT, new('WHILE OPEN'))
         before = local()
         sh(f'am start -W -n {APP}/.DriveActivity')
-        assert sh('dumpsys activity activities').count('.WkshtActivity') > 0, 'the wksht has to be open for this'
+        assert sh('dumpsys activity activities').count('.WkshtActivity') > 0, (
+            'the wksht has to be open for this'
+        )
         sync()
-        assert 'WkshtActivity' in sh('dumpsys activity activities') and local() == before, 'the open wksht was replaced'
+        assert 'WkshtActivity' in sh('dumpsys activity activities') and local() == before, (
+            'the open wksht was replaced'
+        )
         press('back')
         until(lambda: top() == 'WkshtActivity', 'the wksht again')
         press('back')
@@ -807,8 +1220,19 @@ def syncs():
         s = says('changed in two places')
         tap_last('Keep both')
         until(lambda: local() == theirs, "OneDrive's in its place", 40)
-        other = until(lambda: next((p for p, b in m.files().items() if b == mine), None), "this tablet's beside it", 40)
-        assert re.fullmatch(re.escape(WKSHT[:-len('.wksht.pdf')]) + r'\.[a-z0-9.]+\.\d{4}(\.\d\d){4}\.wksht\.pdf', other) and local(other) == mine, other
+        other = until(
+            lambda: next((p for p, b in m.files().items() if b == mine), None),
+            "this tablet's beside it",
+            40,
+        )
+        assert (
+            re.fullmatch(
+                re.escape(WKSHT[: -len('.wksht.pdf')])
+                + r'\.[a-z0-9.]+\.\d{4}(\.\d\d){4}\.wksht\.pdf',
+                other,
+            )
+            and local(other) == mine
+        ), other
         until(settled, 'the end of it')
 
         scribble(600)  # it changes there just as it goes up
@@ -834,7 +1258,9 @@ def syncs():
         assert 'Page 1 differs (1 of ' in screen(), screen()
         keep("OneDrive's")
         until(lambda: local() == theirs, "OneDrive's", 40)
-        assert replaced()[0] == ('t', md5(mine)) and len(replaced()) == 2, 'your writing is gone for good'  # the other is from when the newer one came, above
+        assert replaced()[0] == ('t', md5(mine)) and len(replaced()) == 2, (
+            'your writing is gone for good'
+        )  # the other is from when the newer one came, above
 
         until(settled, 'the end of it')
         m.garble = 1  # it arrives there damaged: what's here is still what counts
@@ -847,9 +1273,13 @@ def syncs():
             tap('Choose: ' + os.path.basename(WKSHT))
             compare()
             keep("This device's")
-        until(lambda: m.get(WKSHT) == mine and local() == mine, 'your writing whole in OneDrive', 40)
+        until(
+            lambda: m.get(WKSHT) == mine and local() == mine, 'your writing whole in OneDrive', 40
+        )
 
-        until(settled, 'the end of it')  # and one that comes here damaged never takes a good one's place
+        until(
+            settled, 'the end of it'
+        )  # and one that comes here damaged never takes a good one's place
         good, m.damaged = local(VID2), {os.path.basename(VID2)}
         m.put(VID2, new('DAMAGED'))
         sync('came through damaged')
@@ -858,7 +1288,9 @@ def syncs():
         sync()
         assert local(VID2) == m.get(VID2)
 
-        m.remove(VID2)  # gone there, and nothing new here: it goes here too. With new writing, you choose
+        m.remove(
+            VID2
+        )  # gone there, and nothing new here: it goes here too. With new writing, you choose
         sync()
         assert VID2 not in here()
         m.line(False)
@@ -872,19 +1304,27 @@ def syncs():
         says('is gone from OneDrive')
         tap_last('Keep it')
         until(lambda: m.get(WKSHT) == mine, 'it back in OneDrive', 40)
-        assert not sh(f'find {ROOT} /data/data/{APP}/cache -name "*.part" -o -name "*.tmp"').strip(), 'a half file was left'
+        assert not sh(
+            f'find {ROOT} /data/data/{APP}/cache -name "*.part" -o -name "*.tmp"'
+        ).strip(), 'a half file was left'
         assert not m.wrong, m.wrong
 
 
 def lives():
     """While the app is in front, OneDrive says at once when something changed. A newer copy of the wksht that's open takes its place by itself, at the same spot, once you've stopped writing and all of yours is in OneDrive.
     What you write goes up 10 seconds after the pen rests, without closing it. When it comes while you write, nothing of yours is touched, and you choose."""
+
     def line(b, y):
         """The same wksht, with a line on its third page."""
         d = pymupdf.open(stream=b)
         d[2].draw_line((250, y), (950, y), width=6, color=(1, 0, 0))
         return d.tobytes()
-    red = lambda i: sum(1 for y in range(TOP + 60, H - 60, 2) if (lambda p: p[0] > 180 and p[1] < 90 and p[2] < 90)(i.getpixel((W // 2, y))))
+
+    red = lambda i: sum(
+        1
+        for y in range(TOP + 60, H - 60, 2)
+        if (lambda p: p[0] > 180 and p[1] < 90 and p[2] < 90)(i.getpixel((W // 2, y)))
+    )
     m = Microsoft(cloud())
     m.live = True
     with m:
@@ -905,7 +1345,9 @@ def lives():
         until(lambda: top() != 'DriveActivity', 'Settings closing')
         opened()  # nobody writes on it: the newer one comes, and you're still where you were
         scroll(lambda: 'P.3/6' in screen())  # a slow tablet scrolls less far with the same swipe
-        sh(f'input swipe {W // 3} {H * 3 // 4} {W // 3} {H // 2} 800')  # and not at the top of a page, where it would stop by itself
+        sh(
+            f'input swipe {W // 3} {H * 3 // 4} {W // 3} {H // 2} 800'
+        )  # and not at the top of a page, where it would stop by itself
         settle(2)
         until(lambda: m.lines, 'the line, with a wksht open', 40)
         before = shot('lives.before')
@@ -917,7 +1359,10 @@ def lives():
         settle(2)
         after = shot('lives.after')
         assert top() == 'WkshtActivity'
-        same = lambda i: [[max(p) > 128 for p in i.crop((x, TOP + 60, x + 1, H - 60)).get_flattened_data()] for x in (W // 5, W * 4 // 5)]
+        same = lambda i: [
+            [max(p) > 128 for p in i.crop((x, TOP + 60, x + 1, H - 60)).get_flattened_data()]
+            for x in (W // 5, W * 4 // 5)
+        ]
         differ = sum(a != b for x, y in zip(same(before), same(after)) for a, b in zip(x, y))
         assert differ < 40, f'it is at another spot now: {differ}'
 
@@ -926,7 +1371,9 @@ def lives():
         t = time.time()
         until(lambda: stamps(pymupdf.open(stream=local())) == 1, 'the save', 40)
         until(lambda: m.get(WKSHT) == local(), 'your writing in OneDrive', 60)
-        assert time.time() - t > 7 and m.count('PUT', '/up/') - n >= 1 and top() == 'WkshtActivity', f'after {time.time() - t:.0f} s'
+        assert (
+            time.time() - t > 7 and m.count('PUT', '/up/') - n >= 1 and top() == 'WkshtActivity'
+        ), f'after {time.time() - t:.0f} s'
 
         until(lambda: m.lines, 'the line')  # it comes while you write
         pen(('p=0.5', (W * 0.3, H * 0.5), (W * 0.6, H * 0.5)))
@@ -946,10 +1393,20 @@ def lives():
 
 def charge(on):
     """Have the Wi-Fi be one that may cost something, as a phone's data does, or a free one again."""
-    wifi = until(lambda: re.search(r'SSID: "([^"]+)"', sh('dumpsys wifi | grep "mWifiInfo"')), 'the Wi-Fi', 60)[1]  # right after it's turned on, it has none yet
-    sh(f'cmd netpolicy set metered-network {wifi} {str(on).lower()}; svc data {"disable" if on else "enable"}')
+    wifi = until(
+        lambda: re.search(r'SSID: "([^"]+)"', sh('dumpsys wifi | grep "mWifiInfo"')),
+        'the Wi-Fi',
+        60,
+    )[1]  # right after it's turned on, it has none yet
+    sh(
+        f'cmd netpolicy set metered-network {wifi} {str(on).lower()}; svc data {"disable" if on else "enable"}'
+    )
     free = lambda: re.search(r'WIFI CONNECTED.*VALIDATED.*', sh('dumpsys connectivity'))
-    until(lambda: (lambda w: w and bool(re.search(r'\bNOT_METERED', w[0])) != on)(free()), f"the Wi-Fi back, as one that {'can cost money' if on else 'is free'}", 90)  # Android drops it for a moment first
+    until(
+        lambda: (lambda w: w and bool(re.search(r'\bNOT_METERED', w[0])) != on)(free()),
+        f'the Wi-Fi back, as one that {"can cost money" if on else "is free"}',
+        90,
+    )  # Android drops it for a moment first
     settle(1)
 
 
@@ -994,7 +1451,9 @@ def costs():
             charge(True)
             until(settled, 'the sync ending', 60)
             n = len(m.asked)
-            assert sum(p in here() for p in more) < len(more), 'it went on over a connection that can cost money'
+            assert sum(p in here() for p in more) < len(more), (
+                'it went on over a connection that can cost money'
+            )
             sync('may charge for data')
             assert len(m.asked) == n, 'it used a connection that can cost money'
         finally:
@@ -1006,22 +1465,33 @@ def costs():
 
 def mobile():
     """Syncing over mobile data too, as it's set at first: a new device's first sync, what changes, a book's chapter you open, and a large file you share, and it's counted. Only the books you chose to keep here wait for Wi-Fi, and everything while roaming."""
-    small, FIRST = 'test.999/product/maps/lec/ch.01/small.html', 'test.999/product/maps/lec/ch.01/first.html'
+    small, FIRST = (
+        'test.999/product/maps/lec/ch.01/small.html',
+        'test.999/product/maps/lec/ch.01/first.html',
+    )
     with Microsoft(cloud(**{BOOK: rainbow(), FIRST: b'x' * 20_000})) as m:
         try:
             charge(True)
-            sh(f'am force-stop {APP}; rm -rf {ROOT} /data/data/{APP}/shared_prefs/sync.xml')  # nothing here yet, as on a new device
+            sh(
+                f'am force-stop {APP}; rm -rf {ROOT} /data/data/{APP}/shared_prefs/sync.xml'
+            )  # nothing here yet, as on a new device
             drive()
             m.sign_in()
             until(lambda: kept('sync').get('last'), 'the first sync, over mobile data', 90)
             until(settled, 'the end of it', 60)
             assert FIRST in here(), 'a new device fills over it too'
-            assert 'Used this month: none' not in says('Mobile data counts against your plan'), 'it counts'
-            me = re.sub(r'[^a-z0-9]+', '.', sh('getprop ro.product.model').strip().lower()).strip('.')
+            assert 'Used this month: none' not in says('Mobile data counts against your plan'), (
+                'it counts'
+            )
+            me = re.sub(r'[^a-z0-9]+', '.', sh('getprop ro.product.model').strip().lower()).strip(
+                '.'
+            )
             shared = f'study.pane/cloud.sync/added/files/{me}.20270101.000000/large.pdf'
             push(os.urandom(21_000_000), f'{ROOT}/{shared}')
             sync()
-            assert len(m.get(shared) or b'') == 21_000_000, 'a large file you shared goes up over it'
+            assert len(m.get(shared) or b'') == 21_000_000, (
+                'a large file you shared goes up over it'
+            )
             chapter()
             tap('Start at p. 3')
             until(lambda: top() == 'ReadActivity', "a book's chapter that isn't here, over it", 30)
@@ -1031,7 +1501,10 @@ def mobile():
             m.put(small, b'x' * 40_000)
             was = int(kept('sync').get('used', 0))
             sync()
-            assert small in here() and 40_000 < int(kept('sync')['used']) - was < 400_000, (was, kept('sync').get('used'))
+            assert small in here() and 40_000 < int(kept('sync')['used']) - was < 400_000, (
+                was,
+                kept('sync').get('used'),
+            )
             shot('mobile')
             scroll(lambda: 'Books and other source files' in screen())
             tap_like('Books and other source files')
@@ -1043,18 +1516,37 @@ def mobile():
             until(lambda: BOOK in here(), 'the books, on Wi-Fi', 90)
 
             sh('svc wifi disable')  # and now what a phone really has
-            until(lambda: 'MOBILE' in sh('dumpsys connectivity | grep "Active default network" -A3; dumpsys connectivity | grep "CONNECTED" | head -5'), 'mobile data', 60)
+            until(
+                lambda: (
+                    'MOBILE'
+                    in sh(
+                        'dumpsys connectivity | grep "Active default network" -A3; dumpsys connectivity | grep "CONNECTED" | head -5'
+                    )
+                ),
+                'mobile data',
+                60,
+            )
             settle(2)
             sync()
             says('Over mobile data, just now')
             shot('mobile.data')
-            sh('settings put global data_roaming 1; settings put global data_roaming1 1')  # or Android has no data at all there
-            sh('cmd phone cc set-value roaming_operator_string_array 310260')  # its operator's name is the home one's, so Android would call it no roaming
+            sh(
+                'settings put global data_roaming 1; settings put global data_roaming1 1'
+            )  # or Android has no data at all there
+            sh(
+                'cmd phone cc set-value roaming_operator_string_array 310260'
+            )  # its operator's name is the home one's, so Android would call it no roaming
             adb('emu', 'gsm', 'data', 'roaming')
             adb('emu', 'gsm', 'voice', 'roaming')
+
             def abroad():
-                w = [x for x in sh('dumpsys connectivity').splitlines() if 'MOBILE' in x and 'Capabilities' in x and 'INTERNET' in x]
+                w = [
+                    x
+                    for x in sh('dumpsys connectivity').splitlines()
+                    if 'MOBILE' in x and 'Capabilities' in x and 'INTERNET' in x
+                ]
                 return w and all('NOT_ROAMING' not in x for x in w)
+
             until(abroad, 'roaming', 40)
             n = len(m.asked)
             sync('roaming, so syncing waits')
@@ -1068,7 +1560,10 @@ def mobile():
 
 def shares():
     """What another app shares with this one goes to OneDrive, waits there for the computer, and leaves here once that has given it its place. What another device was given isn't fetched."""
-    added, other = 'study.pane/cloud.sync/added/files/', 'study.pane/cloud.sync/added/files/other.20270101.000000/x.pdf'
+    added, other = (
+        'study.pane/cloud.sync/added/files/',
+        'study.pane/cloud.sync/added/files/other.20270101.000000/x.pdf',
+    )
     media, name = 'content://media/external/downloads', 'KITE 101 Ch 18 slides.pdf'
     try:
         with Microsoft(cloud(**{other: b'x' * 900})) as m:
@@ -1076,40 +1571,75 @@ def shares():
             m.sign_in()
             until(settled, 'the first sync')
             assert other not in here(), 'another device was given that one'
-            sh(f"content insert --uri {media} --bind _display_name:s:'{name}' --bind mime_type:s:application/pdf")
-            its = until(lambda: re.search(r'_id=(\d+)', sh(f"content query --uri {media} --projection _id --where \"_display_name='{name}'\"")), 'the file of another app')[1]
+            sh(
+                f"content insert --uri {media} --bind _display_name:s:'{name}' --bind mime_type:s:application/pdf"
+            )
+            its = until(
+                lambda: re.search(
+                    r'_id=(\d+)',
+                    sh(
+                        f'content query --uri {media} --projection _id --where "_display_name=\'{name}\'"'
+                    ),
+                ),
+                'the file of another app',
+            )[1]
             sh(f'content write --uri {media}/{its} < {ROOT}/{WKSHT}')
             share = f'su shell am start -W -a android.intent.action.SEND -n {APP}/.ShareActivity --grant-read-uri-permission'
-            mine = lambda end: next((p for p in m.files() if p.startswith(added) and p.endswith(end) and p != other), None)
-            sh(f'{share} -d {media}/{its} -t application/pdf --eu android.intent.extra.STREAM {media}/{its}')  # as its data too, and not as root: another app's own share passes on the right to read it, and am does it only this way
+            mine = lambda end: next(
+                (p for p in m.files() if p.startswith(added) and p.endswith(end) and p != other),
+                None,
+            )
+            sh(
+                f'{share} -d {media}/{its} -t application/pdf --eu android.intent.extra.STREAM {media}/{its}'
+            )  # as its data too, and not as root: another app's own share passes on the right to read it, and am does it only this way
             at = until(lambda: mine(f'/{name}'), 'the file in OneDrive', 40)
             assert m.get(at) == local(), 'every byte of it'
             assert top() != 'ShareActivity', 'it ends by itself'
-            sh(f"{share} -t text/plain --es android.intent.extra.SUBJECT 'Lark: kites 3' --es android.intent.extra.TEXT 'Watch https://youtu.be/madeup01801'")
+            sh(
+                f"{share} -t text/plain --es android.intent.extra.SUBJECT 'Lark: kites 3' --es android.intent.extra.TEXT 'Watch https://youtu.be/madeup01801'"
+            )
             link = until(lambda: mine('.url'), 'the link in OneDrive', 40)
-            assert link.endswith('/Lark kites 3.url') and b'URL=https://youtu.be/madeup01801' in m.get(link), link
+            assert link.endswith(
+                '/Lark kites 3.url'
+            ) and b'URL=https://youtu.be/madeup01801' in m.get(link), link
             n = len([p for p in here() if p.startswith(added)])
-            sh(f'{share} -t application/pdf --eu android.intent.extra.STREAM content://{APP}.files/x.pdf')
-            sh(f'{share} -t application/pdf --eu android.intent.extra.STREAM file:///data/data/{APP}/shared_prefs/onedrive.xml')
+            sh(
+                f'{share} -t application/pdf --eu android.intent.extra.STREAM content://{APP}.files/x.pdf'
+            )
+            sh(
+                f'{share} -t application/pdf --eu android.intent.extra.STREAM file:///data/data/{APP}/shared_prefs/onedrive.xml'
+            )
             settle(2)
-            assert len([p for p in here() if p.startswith(added)]) == n, 'it took a file of its own'
+            assert len([p for p in here() if p.startswith(added)]) == n, (
+                'it took a file of its own'
+            )
             m.remove(at)  # the computer gave it its place
             sync()
             assert at not in here() and link in here()
             assert not m.wrong, m.wrong
     finally:
-        sh(f"content delete --uri {media} --where \"_display_name='{name}'\"")
+        sh(f'content delete --uri {media} --where "_display_name=\'{name}\'"')
 
 
 def downloads():
     """Books and vids: only if you want them, with how much room they take, and gone again when you don't. Without them, a book is fetched when you open it, and a vid plays from OneDrive."""
     book, vid = os.urandom(3_000_000), movie()
-    more = {BOOK: rainbow(), 'test.999/source/reading/test/original.pdf': book, 'test.999/source/slides/lec/ch.01/professor/p.pptx': book, FILM: vid, 'test.999/_untracked/source/reading/x.pdf': book}
+    more = {
+        BOOK: rainbow(),
+        'test.999/source/reading/test/original.pdf': book,
+        'test.999/source/slides/lec/ch.01/professor/p.pptx': book,
+        FILM: vid,
+        'test.999/_untracked/source/reading/x.pdf': book,
+    }
     with Microsoft(cloud(**more)) as m:
         drive()
         m.sign_in()
         until(settled, 'the first sync')
-        lists = lambda: scroll(lambda: 'Books and other source files' in screen() and 'Free on this device: ' in screen())  # under everything about syncing
+        lists = lambda: scroll(
+            lambda: (
+                'Books and other source files' in screen() and 'Free on this device: ' in screen()
+            )
+        )  # under everything about syncing
         lists()
         s = says('Books and other source files: 3.0 MB, 2 files')
         assert f'Vids: {len(vid) // 1000} KB, 1 file' in s and 'Free on this device: ' in s, s
@@ -1118,7 +1648,10 @@ def downloads():
         chapter()  # opened without being here
         tap('Start at p. 3')
         until(lambda: top() == 'ReadActivity', 'the book', 30)
-        until(lambda: any(near(shot().getpixel((W // 2, y)), PAINT[2]) for y in (100, 200, H // 2)), 'page 3, where its section starts')
+        until(
+            lambda: any(near(shot().getpixel((W // 2, y)), PAINT[2]) for y in (100, 200, H // 2)),
+            'page 3, where its section starts',
+        )
         assert not [p for p in here() if '/source/' in p]
         press('back')
         until(lambda: top() == 'MainActivity', 'the main screen')
@@ -1131,16 +1664,33 @@ def downloads():
         sh(f'am start -W -n {APP}/.DriveActivity')
         until(settled, 'syncing')
         lists()
-        tap(until(lambda: next((t for t in re.findall(r'text="([^"]*)"', dump()) if t.startswith('Books and other')), None), 'the choice to keep the books'))
+        tap(
+            until(
+                lambda: next(
+                    (
+                        t
+                        for t in re.findall(r'text="([^"]*)"', dump())
+                        if t.startswith('Books and other')
+                    ),
+                    None,
+                ),
+                'the choice to keep the books',
+            )
+        )
         s = says('Download the books')
-        assert re.search(r'They take 3\.0 MB\. This device has [\d.]+ GB free now, and would have [\d.]+ GB left', s), s
+        assert re.search(
+            r'They take 3\.0 MB\. This device has [\d.]+ GB free now, and would have [\d.]+ GB left',
+            s,
+        ), s
         tap_last('Cancel')
         assert not [p for p in here() if '/source/' in p]
         tap('Books and other source files: 3.0 MB, 2 files')
         tap_last('Download')
         says('3.0 MB, 2 files, all here', 60)
         got = {p for p in here() if '/source/' in p}
-        assert got == {BOOK, 'test.999/source/slides/lec/ch.01/professor/p.pptx'} and here()[BOOK] == md5(more[BOOK]), got
+        assert got == {BOOK, 'test.999/source/slides/lec/ch.01/professor/p.pptx'} and here()[
+            BOOK
+        ] == md5(more[BOOK]), got
         shot('downloads')
         tap(f'Vids: {len(vid) // 1000} KB, 1 file')
         tap_last('Download')

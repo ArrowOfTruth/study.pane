@@ -1,4 +1,5 @@
 """What the tools here share: this repo, and Git in it."""
+
 import hashlib
 import os
 import subprocess
@@ -9,13 +10,17 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'course.tools'))
 from where import AWAY, DEV, HOME, LIVE, PANE, PROGRAM, SYNC  # noqa: E402,F401
 
 REPO = 'ArrowOfTruth/study.pane'
-TRIAL = AWAY / 'pane.trial'  # what working on the code leaves: the record of the tests, the app they ran on, and what the pane shows meanwhile
+TRIAL = (
+    AWAY / 'pane.trial'
+)  # what working on the code leaves: the record of the tests, the app they ran on, and what the pane shows meanwhile
 
 
 def git(*a, env=None, check=True):
-    p = subprocess.run(['git', '-C', str(PANE), *a], capture_output=True, env={**os.environ, **(env or {})})
+    p = subprocess.run(
+        ['git', '-C', str(PANE), *a], capture_output=True, env={**os.environ, **(env or {})}
+    )
     if check and p.returncode:
-        sys.exit(f"git {' '.join(a[:2])}: {p.stderr.decode('utf-8', 'replace').strip()}")
+        sys.exit(f'git {" ".join(a[:2])}: {p.stderr.decode("utf-8", "replace").strip()}')
     return p.stdout.decode('utf-8', 'replace').strip()
 
 
@@ -27,5 +32,7 @@ def digest(f):
 
 def files():
     """Every file that's in the repo, or would be after a commit."""
-    names = git('-c', 'core.quotepath=off', 'ls-files', '-z', '-co', '--exclude-standard').split('\0')
+    names = git('-c', 'core.quotepath=off', 'ls-files', '-z', '-co', '--exclude-standard').split(
+        '\0'
+    )
     return sorted({n for n in names if n and (PANE / n).is_file()})

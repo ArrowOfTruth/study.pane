@@ -14,7 +14,12 @@ def paper(pages=6, title='WKSHT Q', color=(0.36, 0.2, 0.6)):
     for n in range(1, pages + 1):
         p = d.new_page(width=1224, height=720)
         p.draw_rect((0, 58, 1224, 92), fill=color, color=color)
-        p.insert_text((10, 82), f'Slide {n}: {title} 1: Page {n} (0:0{n}:00-0:0{n + 1}:00)', fontsize=18, color=(1, 1, 1))
+        p.insert_text(
+            (10, 82),
+            f'Slide {n}: {title} 1: Page {n} (0:0{n}:00-0:0{n + 1}:00)',
+            fontsize=18,
+            color=(1, 1, 1),
+        )
     return d.tobytes()
 
 
@@ -23,7 +28,10 @@ def saved(path=WKSHT):
     try:
         return pymupdf.open(stream=data, filetype='pdf')
     except pymupdf.FileDataError:
-        raise AssertionError(f'{path} is no PDF: {len(data)} bytes, from {data[:120]} to {data[-40:]}. In its folder: ' + sh(f'ls -la {os.path.dirname(f"{ROOT}/{path}")}')) from None
+        raise AssertionError(
+            f'{path} is no PDF: {len(data)} bytes, from {data[:120]} to {data[-40:]}. In its folder: '
+            + sh(f'ls -la {os.path.dirname(f"{ROOT}/{path}")}')
+        ) from None
 
 
 def look(page):
@@ -35,12 +43,16 @@ def look(page):
 def ink(image, box, dark=250):
     """How many pixels in a part of a page have ink, given in the screen's own places on the first page."""
     x1, y1, x2, y2 = box
-    c = image.crop((round(x1 / PT), round((y1 - TOP) / PT), round(x2 / PT), round((y2 - TOP) / PT)))
+    c = image.crop(
+        (round(x1 / PT), round((y1 - TOP) / PT), round(x2 / PT), round((y2 - TOP) / PT))
+    )
     return sum(1 for p in pixels(c) if min(p) < dark)
 
 
 def pixels(i):
-    return i.get_flattened_data() if hasattr(i, 'get_flattened_data') else i.getdata()  # Pillow renamed it
+    return (
+        i.get_flattened_data() if hasattr(i, 'get_flattened_data') else i.getdata()
+    )  # Pillow renamed it
 
 
 def stamps(d):
@@ -48,8 +60,16 @@ def stamps(d):
 
 
 def prefs(name, **v):
-    x = ''.join(f'<string name="{k}">{s}</string>' if isinstance(s, str) else f'<{"boolean" if isinstance(s, bool) else "int"} name="{k}" value="{str(s).lower()}" />' for k, s in v.items())
-    push(f"<?xml version='1.0' encoding='utf-8' standalone='yes' ?>\n<map>{x}</map>", f'/data/local/tmp/{name}.xml')
+    x = ''.join(
+        f'<string name="{k}">{s}</string>'
+        if isinstance(s, str)
+        else f'<{"boolean" if isinstance(s, bool) else "int"} name="{k}" value="{str(s).lower()}" />'
+        for k, s in v.items()
+    )
+    push(
+        f"<?xml version='1.0' encoding='utf-8' standalone='yes' ?>\n<map>{x}</map>",
+        f'/data/local/tmp/{name}.xml',
+    )
     d = f'/data/data/{APP}/shared_prefs'
     sh(f'mkdir -p {d}; cp /data/local/tmp/{name}.xml {d}/; chmod 771 {d}; chmod 660 {d}/*')
     own(d)
@@ -57,16 +77,92 @@ def prefs(name, **v):
 
 def fresh(tool='PEN', **more):
     """The app as it is the first time, with the test's files and pens."""
-    sh(f'am force-stop {APP}; rm -rf {KEPT} /data/data/{APP}/shared_prefs /data/data/{APP}/files/onedrive* /data/data/{APP}/files/update /data/data/{APP}/cache/* /data/data/{APP}/app_webview*')  # the last: what the main screen folded out
-    item = lambda i, t, **x: {'id': i, 'type': t, 'title': i, 'done': None, 'set': 0, 'at': 0, 'share': 0, 'due': None, **x}
-    v = [item('r1', 'reading', section='1-1', title='The first section', printed='3', first=3, last=4, book='test', bookName='Test', optional=False, file=BOOK),
-         item(KEY.split('|')[1], 'vid', file=FILM, title='Test, part 1', captions=SAID), item('w1', 'vidwksht', of=KEY.split('|')[1], file=WKSHT, label='Wksht', turns=[[0, 1], [10, 2], [20, 4]]), item(KEY2.split('|')[1], 'vid', file=None), item('w2', 'vidwksht', of=KEY2.split('|')[1], file=VID2, label='Wksht')]
-    snap = {'format': int(re.search(r'SNAPSHOT = (\d+)', (PANE / 'shared/page/rules.js').read_text(encoding='utf-8'))[1]), 'saved': '2026-12-22T00:00:00.000Z', 'problems': [], 'courses': [{'code': 'test.999', 'name': 'TEST 999',
-            'title': 'Test', 'links': [], 'groups': [{'id': 'lec/exam.01', 'label': 'Exam 1', 'side': 'lec', 'links': [], 'units': [{'path': 'test.999/lec/ch.01', 'scope': 'ch.01', 'kind': 'lec', 'label': 'Ch 01', 'title': 'Test', 'tested': True, 'waiting': [], 'notMade': [], 'links': [], 'items': v}]}]}]}
+    sh(
+        f'am force-stop {APP}; rm -rf {KEPT} /data/data/{APP}/shared_prefs /data/data/{APP}/files/onedrive* /data/data/{APP}/files/update /data/data/{APP}/cache/* /data/data/{APP}/app_webview*'
+    )  # the last: what the main screen folded out
+    item = lambda i, t, **x: {
+        'id': i,
+        'type': t,
+        'title': i,
+        'done': None,
+        'set': 0,
+        'at': 0,
+        'share': 0,
+        'due': None,
+        **x,
+    }
+    v = [
+        item(
+            'r1',
+            'reading',
+            section='1-1',
+            title='The first section',
+            printed='3',
+            first=3,
+            last=4,
+            book='test',
+            bookName='Test',
+            optional=False,
+            file=BOOK,
+        ),
+        item(KEY.split('|')[1], 'vid', file=FILM, title='Test, part 1', captions=SAID),
+        item(
+            'w1',
+            'vidwksht',
+            of=KEY.split('|')[1],
+            file=WKSHT,
+            label='Wksht',
+            turns=[[0, 1], [10, 2], [20, 4]],
+        ),
+        item(KEY2.split('|')[1], 'vid', file=None),
+        item('w2', 'vidwksht', of=KEY2.split('|')[1], file=VID2, label='Wksht'),
+    ]
+    snap = {
+        'format': int(
+            re.search(
+                r'SNAPSHOT = (\d+)', (PANE / 'shared/page/rules.js').read_text(encoding='utf-8')
+            )[1]
+        ),
+        'saved': '2026-12-22T00:00:00.000Z',
+        'problems': [],
+        'courses': [
+            {
+                'code': 'test.999',
+                'name': 'TEST 999',
+                'title': 'Test',
+                'links': [],
+                'groups': [
+                    {
+                        'id': 'lec/exam.01',
+                        'label': 'Exam 1',
+                        'side': 'lec',
+                        'links': [],
+                        'units': [
+                            {
+                                'path': 'test.999/lec/ch.01',
+                                'scope': 'ch.01',
+                                'kind': 'lec',
+                                'label': 'Ch 01',
+                                'title': 'Test',
+                                'tested': True,
+                                'waiting': [],
+                                'notMade': [],
+                                'links': [],
+                                'items': v,
+                            }
+                        ],
+                    }
+                ],
+            }
+        ],
+    }
     push(json.dumps(snap), f'{ROOT}/study.pane/cloud.sync/tablet/snapshot.json')
     for f in (WKSHT, VID2):
         push(paper(), f'{ROOT}/{f}')
-    push(paper(title='WKSHT A', color=(0.1, 0.5, 0.25)), f"{ROOT}/{WKSHT.replace('wkshts', 'wksht.answers').replace('.pdf', '.answers.pdf')}")
+    push(
+        paper(title='WKSHT A', color=(0.1, 0.5, 0.25)),
+        f'{ROOT}/{WKSHT.replace("wkshts", "wksht.answers").replace(".pdf", ".answers.pdf")}',
+    )
     prefs('sync', moved=True, where='My files/courses')
     prefs('wksht.pens', favorites=PENS, set=3, tool=tool, **more)
     sh('logcat -b all -c')
@@ -74,8 +170,19 @@ def fresh(tool='PEN', **more):
 
 def opened(path=WKSHT, key=KEY, tools=True, vid=True):
     """Open a wksht. On a phone the tools are put away at first, so bring them out too. The page stays where it was, partly under them."""
-    sh(f"am start -W -n {APP}/.WkshtActivity --es path {path} --es key '{key}' --ez vid {str(vid).lower()}")
-    until(lambda: 'purple' if (lambda p: p[2] > p[1] + 40)(shot().getpixel((round(0.6 * W), TOP + round(75 * PT)))) else None, 'the wksht on the screen')
+    sh(
+        f"am start -W -n {APP}/.WkshtActivity --es path {path} --es key '{key}' --ez vid {str(vid).lower()}"
+    )
+    until(
+        lambda: (
+            'purple'
+            if (lambda p: p[2] > p[1] + 40)(
+                shot().getpixel((round(0.6 * W), TOP + round(75 * PT)))
+            )
+            else None
+        ),
+        'the wksht on the screen',
+    )
     settle(1)
     if small() and tools:
         tap('Pens')
@@ -85,36 +192,43 @@ def opened(path=WKSHT, key=KEY, tools=True, vid=True):
 def shot(name=None):
     for left in (2, 1, 0):
         try:
-            raw = zlib.decompress(adb('exec-out', 'screencap | gzip -1'), 31)  # as a PNG, it takes a busy tablet much longer
+            raw = zlib.decompress(
+                adb('exec-out', 'screencap | gzip -1'), 31
+            )  # as a PNG, it takes a busy tablet much longer
             w, h, kind = struct.unpack('<3I', raw[:12])
             assert kind == 1, f'the screen comes in another form: {kind}'
             i = Image.frombytes('RGBA', (w, h), raw[16:]).convert('RGB')
             break
-        except (zlib.error, struct.error, ValueError):  # only part of the picture came
+        except zlib.error, struct.error, ValueError:  # only part of the picture came
             if not left:
                 raise
             time.sleep(1)
     if name:
-        i.save(out / f"{'phone.' if small() and not name.startswith('phone') else ''}{name}.png")
+        i.save(out / f'{"phone." if small() and not name.startswith("phone") else ""}{name}.png')
     return i
 
 
 def settle(most):
     """Wait until nothing moves on the screen anymore. most: how long that takes when the tablet is busy, which is as long as it waits for something that never stops, like a vid."""
     # first, time for what a tap or key starts to begin: the input itself was taken in before this (READY). The tablet compares its own pictures, so none has to be sent
-    sh(f'''end=$(($(date +%s%3N) + {round(most * 2000 * SLOW)})); sleep {min(most, 0.2) * SLOW:.2f}; was=$(screencap | md5sum)
-        while [ $(date +%s%3N) -lt $end ]; do sleep 0.15; now=$(screencap | md5sum); [ "$now" = "$was" ] && break; was=$now; done''')
+    sh(f"""end=$(($(date +%s%3N) + {round(most * 2000 * SLOW)})); sleep {min(most, 0.2) * SLOW:.2f}; was=$(screencap | md5sum)
+        while [ $(date +%s%3N) -lt $end ]; do sleep 0.15; now=$(screencap | md5sum); [ "$now" = "$was" ] && break; was=$now; done""")
 
 
 def still(name):
     """The screen once the stroke is finished: the pencil does a large one beside everything else, and Undo is there when it's done. Then once nothing changes anymore."""
-    until(lambda: re.search(r'content-desc="Undo"[^>]* enabled="true"', dump()), 'the pencil finishing', 30)
+    until(
+        lambda: re.search(r'content-desc="Undo"[^>]* enabled="true"', dump()),
+        'the pencil finishing',
+        30,
+    )
     was = [None]
 
     def done():
         time.sleep(0.8)
         was.append(shot(name))
         return was[-2] and same(was[-2], was[-1], (0, 80, W, 1100)) and was[-1]
+
     return until(done, 'nothing changing anymore')
 
 
@@ -122,20 +236,31 @@ def press(*keys):
     """What Android itself has a key for: back, and the keyboard's Enter."""
     for k in keys:
         sh(f'input keyevent {KEYS[k]}')
-        time.sleep(0.15 * SLOW)  # to draw it. The next one waits by itself until this one was taken in (READY)
+        time.sleep(
+            0.15 * SLOW
+        )  # to draw it. The next one waits by itself until this one was taken in (READY)
 
 
 def fill(text, enter=True):
     """Type this in the box that's in use, in place of what's there."""
-    sh(f"input keycombination 113 29; input text {text}{'; input keyevent 66' if enter else ''}")
+    sh(f'input keycombination 113 29; input text {text}{"; input keyevent 66" if enter else ""}')
     settle(1)
 
 
 def favorite(n, change=False):
     """Take this pen of the favorites bar, or open it to change it: a tap on the one in use does that."""
+
     def at():
-        return re.search(r'content-desc="Favorite %d: [^"]*"[^>]* selected="(\w+)"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"' % n, dump())
-    on, a, b, c, d = until(lambda: (lambda m: m and m.groups())(rests(lambda: (lambda m: m and m[0])(at())) and at()), f'favorite {n} on the bar')
+        return re.search(
+            r'content-desc="Favorite %d: [^"]*"[^>]* selected="(\w+)"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"'
+            % n,
+            dump(),
+        )
+
+    on, a, b, c, d = until(
+        lambda: (lambda m: m and m.groups())(rests(lambda: (lambda m: m and m[0])(at())) and at()),
+        f'favorite {n} on the bar',
+    )
     if on != 'true':
         tap_at((int(a) + int(c)) // 2, (int(b) + int(d)) // 2)
         until(lambda: at()[1] == 'true', f'favorite {n} in use')
@@ -189,16 +314,49 @@ def eyes():
     if not dex.exists():
         with tempfile.TemporaryDirectory() as d:
             b = tested.builder()
-            b.run(b.jdk('javac'), '--release', '17', '-nowarn', '-Xlint:-options', '-cp', b.PLATFORM, '-d', d, HERE / 'Eyes.java')
-            b.run(b.jdk('java'), '-cp', b.TOOLS / 'lib/d8.jar', 'com.android.tools.r8.D8', '--min-api', '30', '--lib', b.PLATFORM, '--output', dex, *Path(d).glob('*.class'))
+            b.run(
+                b.jdk('javac'),
+                '--release',
+                '17',
+                '-nowarn',
+                '-Xlint:-options',
+                '-cp',
+                b.PLATFORM,
+                '-d',
+                d,
+                HERE / 'Eyes.java',
+            )
+            b.run(
+                b.jdk('java'),
+                '-cp',
+                b.TOOLS / 'lib/d8.jar',
+                'com.android.tools.r8.D8',
+                '--min-api',
+                '30',
+                '--lib',
+                b.PLATFORM,
+                '--output',
+                dex,
+                *Path(d).glob('*.class'),
+            )
     return dex
 
 
 def look_now():
     global EYES
     if EYES is None or EYES.poll() is not None:
-        EYES = subprocess.Popen([str(SDK / f'platform-tools/adb{EXE}'), '-s', args.device, 'shell', 'CLASSPATH=/data/local/tmp/eyes.jar:/system/framework/uiautomator.jar exec app_process / Eyes 2>/data/local/tmp/eyes.txt'],
-                                stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+        EYES = subprocess.Popen(
+            [
+                str(SDK / f'platform-tools/adb{EXE}'),
+                '-s',
+                args.device,
+                'shell',
+                'CLASSPATH=/data/local/tmp/eyes.jar:/system/framework/uiautomator.jar exec app_process / Eyes 2>/data/local/tmp/eyes.txt',
+            ],
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+        )
     slow = threading.Timer(60, EYES.kill)  # it can't say anymore: another one is started
     slow.start()
     says = []
@@ -234,10 +392,25 @@ def rests(at):
 
 def tap(name):
     """Tap what has this name on the screen, as a screen reader would read it."""
+
     def at():
         x = dump()
-        m = next(filter(None, (re.search(r'<node[^>]* %s="%s"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"' % (what, re.escape(name)), x) for what in ('content-desc', 'text'))), None)  # a box before its label
+        m = next(
+            filter(
+                None,
+                (
+                    re.search(
+                        r'<node[^>]* %s="%s"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"'
+                        % (what, re.escape(name)),
+                        x,
+                    )
+                    for what in ('content-desc', 'text')
+                ),
+            ),
+            None,
+        )  # a box before its label
         return m and [(int(m[1]) + int(m[3])) // 2, (int(m[2]) + int(m[4])) // 2]
+
     x, y = until(lambda: rests(at), f'"{name}" on the screen')
     tap_at(x, y)
     settle(0.7)
@@ -251,7 +424,9 @@ def top():
 def leave(path=WKSHT):
     """Go back, which saves. Then what the file holds."""
     press('back')
-    until(lambda: top() != 'WkshtActivity', 'leaving the wksht', 90)  # a large pencil stroke is still being made into shapes: seconds here, and many more on a busy tablet
+    until(
+        lambda: top() != 'WkshtActivity', 'leaving the wksht', 90
+    )  # a large pencil stroke is still being made into shapes: seconds here, and many more on a busy tablet
     return saved(path)
 
 
@@ -265,11 +440,46 @@ PENS_MADE = itertools.count(1)
 def pen(*strokes, rest=1.2):
     """A virtual pen. A stroke: 'p=0.5 t=20 b' (pressure, tilt in degrees, button held; v: pixels between samples), then the places it goes through."""
     name = f'Test Pen {next(PENS_MADE)}'
-    ev = [{'id': 1, 'command': 'register', 'name': name, 'vid': 0x2d1f, 'pid': 0x1111, 'bus': 'usb',
-           'configuration': [{'type': 100, 'data': [1, 3]}, {'type': 101, 'data': [0x140, 0x141, 0x14a, 0x14b]}, {'type': 103, 'data': [0, 1, 0x18, 0x1a, 0x1b]}, {'type': 110, 'data': [1]}],
-           'abs_info': [{'code': c, 'info': {'value': 0, 'minimum': a, 'maximum': b, 'fuzz': 0, 'flat': 0, 'resolution': 0}} for c, a, b in ((0, 0, W - 1), (1, 0, H - 1), (0x18, 0, 4095), (0x1a, -90, 90), (0x1b, -90, 90))]}]
+    ev = [
+        {
+            'id': 1,
+            'command': 'register',
+            'name': name,
+            'vid': 0x2D1F,
+            'pid': 0x1111,
+            'bus': 'usb',
+            'configuration': [
+                {'type': 100, 'data': [1, 3]},
+                {'type': 101, 'data': [0x140, 0x141, 0x14A, 0x14B]},
+                {'type': 103, 'data': [0, 1, 0x18, 0x1A, 0x1B]},
+                {'type': 110, 'data': [1]},
+            ],
+            'abs_info': [
+                {
+                    'code': c,
+                    'info': {
+                        'value': 0,
+                        'minimum': a,
+                        'maximum': b,
+                        'fuzz': 0,
+                        'flat': 0,
+                        'resolution': 0,
+                    },
+                }
+                for c, a, b in (
+                    (0, 0, W - 1),
+                    (1, 0, H - 1),
+                    (0x18, 0, 4095),
+                    (0x1A, -90, 90),
+                    (0x1B, -90, 90),
+                )
+            ],
+        }
+    ]
     wait = lambda ms: ev.append({'id': 1, 'command': 'delay', 'duration': ms})
-    send = lambda *e: ev.append({'id': 1, 'command': 'inject', 'events': [x for t in e for x in t] + [0, 0, 0]})
+    send = lambda *e: ev.append(
+        {'id': 1, 'command': 'inject', 'events': [x for t in e for x in t] + [0, 0, 0]}
+    )
     for how, *at in strokes:
         o = dict(w.split('=') if '=' in w else (w, 1) for w in how.split())
         force, tilt, button = float(o.get('p', 0.5)), round(float(o.get('t', 20))), int('b' in o)
@@ -277,17 +487,29 @@ def pen(*strokes, rest=1.2):
         far = float(o.get('v', 14))
         for a, b in zip(at, at[1:]):
             n = max(1, round(math.dist(a, b) / far))
-            way += [(a[0] + (b[0] - a[0]) * i / n, a[1] + (b[1] - a[1]) * i / n) for i in range(1, n + 1)]
-        send((3, 0, round(way[0][0])), (3, 1, round(way[0][1])), (3, 0x1a, 0), (3, 0x1b, tilt), (1, 0x140, 1), (1, 0x14b, button))
+            way += [
+                (a[0] + (b[0] - a[0]) * i / n, a[1] + (b[1] - a[1]) * i / n)
+                for i in range(1, n + 1)
+            ]
+        send(
+            (3, 0, round(way[0][0])),
+            (3, 1, round(way[0][1])),
+            (3, 0x1A, 0),
+            (3, 0x1B, tilt),
+            (1, 0x140, 1),
+            (1, 0x14B, button),
+        )
         wait(30)
-        send((1, 0x14a, 1), (3, 0x18, round(force * 4095)))
-        wait(20)  # as a real pen: when the next place has the very same time as the touch, which a slow tablet can make of it, the start of the line is lost
+        send((1, 0x14A, 1), (3, 0x18, round(force * 4095)))
+        wait(
+            20
+        )  # as a real pen: when the next place has the very same time as the touch, which a slow tablet can make of it, the start of the line is lost
         for i, (x, y) in enumerate(way[1:]):
             send((3, 0, round(x)), (3, 1, round(y)), (3, 0x18, round(force * 4095) - i % 2))
             wait(6)
-        send((1, 0x14a, 0), (3, 0x18, 0))
+        send((1, 0x14A, 0), (3, 0x18, 0))
         wait(30)
-        send((1, 0x14b, 0), (1, 0x140, 0))
+        send((1, 0x14B, 0), (1, 0x140, 0))
         wait(350)
     if rest:
         wait(300)
@@ -300,23 +522,84 @@ def pen(*strokes, rest=1.2):
 def play(name, ev):
     """What a virtual pen or fingers do, once Android knows them."""
     push(json.dumps(ev[0]), '/data/local/tmp/pen.new.json')
-    push('\n'.join(map(json.dumps, [{'id': 1, 'command': 'updateTimeBase'}, *ev[1:]])), '/data/local/tmp/pen.json')
+    push(
+        '\n'.join(map(json.dumps, [{'id': 1, 'command': 'updateTimeBase'}, *ev[1:]])),
+        '/data/local/tmp/pen.json',
+    )
     # Android drops what a pen does before it knows the pen, which can take a while on a busy tablet. Its delays count from the new time base
-    said = sh(f'''{{ (cat /data/local/tmp/pen.new.json; echo; n=0; until dumpsys input | grep -q '{name}$' || [ $n -gt 100 ]; do n=$((n+1)); sleep 0.1; done; [ $n -gt 100 ] && echo 'no pen' >&2; sleep 0.8; cat /data/local/tmp/pen.json) | uinput -; }} 2>&1''')
+    said = sh(
+        f"""{{ (cat /data/local/tmp/pen.new.json; echo; n=0; until dumpsys input | grep -q '{name}$' || [ $n -gt 100 ]; do n=$((n+1)); sleep 0.1; done; [ $n -gt 100 ] && echo 'no pen' >&2; sleep 0.8; cat /data/local/tmp/pen.json) | uinput -; }} 2>&1"""
+    )
     assert 'no pen' not in said, 'Android never knew the virtual pen'
 
 
 def spread(x, y, a=60, b=420):
     """Two fingers there, moving apart from each other."""
     name = f'Test Fingers {next(PENS_MADE)}'
-    ev = [{'id': 1, 'command': 'register', 'name': name, 'vid': 0x2d1f, 'pid': 0x1112, 'bus': 'usb',
-           'configuration': [{'type': 100, 'data': [1, 3]}, {'type': 101, 'data': [0x14a]}, {'type': 103, 'data': [0x2f, 0x35, 0x36, 0x39]}, {'type': 110, 'data': [1]}],
-           'abs_info': [{'code': c, 'info': {'value': 0, 'minimum': 0, 'maximum': m, 'fuzz': 0, 'flat': 0, 'resolution': 0}} for c, m in ((0x2f, 1), (0x35, W - 1), (0x36, H - 1), (0x39, 65535))]}]
+    ev = [
+        {
+            'id': 1,
+            'command': 'register',
+            'name': name,
+            'vid': 0x2D1F,
+            'pid': 0x1112,
+            'bus': 'usb',
+            'configuration': [
+                {'type': 100, 'data': [1, 3]},
+                {'type': 101, 'data': [0x14A]},
+                {'type': 103, 'data': [0x2F, 0x35, 0x36, 0x39]},
+                {'type': 110, 'data': [1]},
+            ],
+            'abs_info': [
+                {
+                    'code': c,
+                    'info': {
+                        'value': 0,
+                        'minimum': 0,
+                        'maximum': m,
+                        'fuzz': 0,
+                        'flat': 0,
+                        'resolution': 0,
+                    },
+                }
+                for c, m in ((0x2F, 1), (0x35, W - 1), (0x36, H - 1), (0x39, 65535))
+            ],
+        }
+    ]
     for i in range(26):
         d = a + (b - a) * i // 25
-        both = [t for s, at in ((0, x - d), (1, x + d)) for t in ((3, 0x2f, s), *([(3, 0x39, 50 + s)] if not i else []), (3, 0x35, at), (3, 0x36, y))]
-        ev += [{'id': 1, 'command': 'inject', 'events': [v for t in both + ([(1, 0x14a, 1)] if not i else []) for v in t] + [0, 0, 0]}, {'id': 1, 'command': 'delay', 'duration': 12}]
-    ev += [{'id': 1, 'command': 'inject', 'events': [v for t in ((3, 0x2f, 0), (3, 0x39, -1), (3, 0x2f, 1), (3, 0x39, -1), (1, 0x14a, 0)) for v in t] + [0, 0, 0]}, {'id': 1, 'command': 'delay', 'duration': 400}]
+        both = [
+            t
+            for s, at in ((0, x - d), (1, x + d))
+            for t in (
+                (3, 0x2F, s),
+                *([(3, 0x39, 50 + s)] if not i else []),
+                (3, 0x35, at),
+                (3, 0x36, y),
+            )
+        ]
+        ev += [
+            {
+                'id': 1,
+                'command': 'inject',
+                'events': [v for t in both + ([(1, 0x14A, 1)] if not i else []) for v in t]
+                + [0, 0, 0],
+            },
+            {'id': 1, 'command': 'delay', 'duration': 12},
+        ]
+    ev += [
+        {
+            'id': 1,
+            'command': 'inject',
+            'events': [
+                v
+                for t in ((3, 0x2F, 0), (3, 0x39, -1), (3, 0x2F, 1), (3, 0x39, -1), (1, 0x14A, 0))
+                for v in t
+            ]
+            + [0, 0, 0],
+        },
+        {'id': 1, 'command': 'delay', 'duration': 400},
+    ]
     play(name, ev)
     settle(0.7)
 
@@ -335,7 +618,11 @@ def shade(how, x1, y1, x2, y2, step=18):
 
 
 def same(a, b, box=None):
-    d = ImageChops.difference(a.crop(box) if box else a, b.crop(box) if box else b).convert('L').point(lambda v: 255 if v > 24 else 0)
+    d = (
+        ImageChops.difference(a.crop(box) if box else a, b.crop(box) if box else b)
+        .convert('L')
+        .point(lambda v: 255 if v > 24 else 0)
+    )
     return sum(d.histogram()[255:]) < 60
 
 
@@ -349,8 +636,26 @@ def with_book():
     snap = json.loads(sh(f'cat {ROOT}/study.pane/cloud.sync/tablet/snapshot.json'))
     v = snap['courses'][0]['groups'][0]['units'][0]['items']
     v[0].update(last=3, turn=2, part=2)
-    v[1:1] = [{**v[0], 'id': 'r2', 'section': '1-2', 'title': 'The second section', 'first': 4, 'last': 6, 'turn': 4, 'part': 4},
-              {**v[0], 'id': BKEY.split('|')[1], 'type': 'wksht', 'title': 'Txtbk wksht', 'file': BWKSHT, 'turns': [[0, 0], [3, 2], [3.5, 3], [4, 4], [5, 5], [6, 0]]}]
+    v[1:1] = [
+        {
+            **v[0],
+            'id': 'r2',
+            'section': '1-2',
+            'title': 'The second section',
+            'first': 4,
+            'last': 6,
+            'turn': 4,
+            'part': 4,
+        },
+        {
+            **v[0],
+            'id': BKEY.split('|')[1],
+            'type': 'wksht',
+            'title': 'Txtbk wksht',
+            'file': BWKSHT,
+            'turns': [[0, 0], [3, 2], [3.5, 3], [4, 4], [5, 5], [6, 0]],
+        },
+    ]
     push(json.dumps(snap), f'{ROOT}/study.pane/cloud.sync/tablet/snapshot.json')
     push(rainbow(612, 792), f'{ROOT}/{BOOK}')
     push(paper(), f'{ROOT}/{BWKSHT}')
@@ -361,7 +666,10 @@ def with_book():
 def book_at(n, x=None):
     """Wait until the book's window shows this page."""
     b = until(lambda: bounds('Book window'), 'the book')
-    until(lambda: near(shot().getpixel((x or (b[0] + b[2]) // 2, (b[1] + b[3]) // 2)), PAINT[n - 1]), f'page {n} of the book')
+    until(
+        lambda: near(shot().getpixel((x or (b[0] + b[2]) // 2, (b[1] + b[3]) // 2)), PAINT[n - 1]),
+        f'page {n} of the book',
+    )
     settle(1.2)
     i = shot()
     top = [y for y in range(b[1], b[3]) if max(i.getpixel(((b[0] + b[2]) // 2, y))) < 12]
@@ -390,19 +698,38 @@ def says(what, seconds=30):
 def kept(name):
     """What the app has in one of its small stores."""
     x = sh(f'cat /data/data/{APP}/shared_prefs/{name}.xml 2>/dev/null')
-    return {k: html.unescape(v or w) for k, v, w in re.findall(r'<\w+ name="([^"]+)"(?: value="([^"]*)" ?/)?>([^<]*)', x)}
+    return {
+        k: html.unescape(v or w)
+        for k, v, w in re.findall(r'<\w+ name="([^"]+)"(?: value="([^"]*)" ?/)?>([^<]*)', x)
+    }
 
 
 def here(at=None):
     """Every file the app keeps, by its place, with its MD5."""
-    return {p[2:]: h for h, p in (l.split('  ', 1) for l in sh(f'cd {at or ROOT} 2>/dev/null && find . -type f -exec md5sum {{}} +').splitlines())}
+    return {
+        p[2:]: h
+        for h, p in (
+            l.split('  ', 1)
+            for l in sh(
+                f'cd {at or ROOT} 2>/dev/null && find . -type f -exec md5sum {{}} +'
+            ).splitlines()
+        )
+    }
 
 
 def tap_last(name):
     """The last thing of this name: a dialog's button, not the one under it."""
+
     def at():
         x = dump()
-        return [b for t, *b in re.findall(r'<node[^>]* text="([^"]*)"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', x) if t.lower() == name.lower()][-1:]
+        return [
+            b
+            for t, *b in re.findall(
+                r'<node[^>]* text="([^"]*)"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', x
+            )
+            if t.lower() == name.lower()
+        ][-1:]
+
     m = until(lambda: rests(at), f'"{name}" on the screen')[0]
     a, b, c, d = map(int, m)
     tap_at((a + c) // 2, (b + d) // 2)
@@ -416,15 +743,28 @@ def chapter():
     def there():
         if 'The first section' in screen():
             settle(1)
-            return 'The first section' in screen()  # still: a phone that's turning upright shows it first as it was on its side
-        small() and tap_like('Reading') or tap_like('Ch 01') or tap_like('Exam 1')  # nothing in it is started, so the exam is folded. One tap for each look: a second would go by where things were
-    until(there, 'the chapter', 60)  # a busy tablet can take 8 seconds to say what is on its screen
+            return (
+                'The first section' in screen()
+            )  # still: a phone that's turning upright shows it first as it was on its side
+        small() and tap_like('Reading') or tap_like('Ch 01') or tap_like(
+            'Exam 1'
+        )  # nothing in it is started, so the exam is folded. One tap for each look: a second would go by where things were
+
+    until(
+        there, 'the chapter', 60
+    )  # a busy tablet can take 8 seconds to say what is on its screen
 
 
 def more(name):
     """Pick this from the bar, or from its menu."""
-    m = re.search(r'(?:text|content-desc)="%s"[^>]*bounds="\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\]"' % re.escape(name), dump())
-    if not m or int(m[1]) >= W or int(m[3]) <= int(m[1]):  # the bar can have it further on than a phone's screen goes
+    m = re.search(
+        r'(?:text|content-desc)="%s"[^>]*bounds="\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\]"'
+        % re.escape(name),
+        dump(),
+    )
+    if (
+        not m or int(m[1]) >= W or int(m[3]) <= int(m[1])
+    ):  # the bar can have it further on than a phone's screen goes
         tap('Menu')
     tap(name)
 
@@ -432,7 +772,10 @@ def more(name):
 def completed():
     """Whether the wksht's menu says it's completed. The menu is closed again."""
     tap('Menu')
-    x = until(lambda: (lambda x: re.search(r'text="Completed"[^>]* selected="(\w+)"', x))(dump()), 'Completed in the menu')
+    x = until(
+        lambda: (lambda x: re.search(r'text="Completed"[^>]* selected="(\w+)"', x))(dump()),
+        'Completed in the menu',
+    )
     press('back')
     settle(0.5)
     return x[1] == 'true'
@@ -440,10 +783,14 @@ def completed():
 
 def unfold(menu='Menu'):
     """Open one of the two menus of the main screen: the one with the three lines, or 'Classes'."""
-    last = {'Menu': 'Settings', 'Classes': r'\d LEC'}[menu]  # a line of it, which shows only while it's open. The calendar has a plain LEC
+    last = {'Menu': 'Settings', 'Classes': r'\d LEC'}[
+        menu
+    ]  # a line of it, which shows only while it's open. The calendar has a plain LEC
     there = lambda: re.search(r'(text|content-desc)="[^"]*%s"' % last, dump())
     if not there():
-        until(lambda: tap_like(menu, 'content-desc') or tap_like(menu), f'the button of {menu}')  # it says more while there's something to say (Menu, 3 flashcards ready)
+        until(
+            lambda: tap_like(menu, 'content-desc') or tap_like(menu), f'the button of {menu}'
+        )  # it says more while there's something to say (Menu, 3 flashcards ready)
         until(there, menu)
 
 
@@ -455,9 +802,20 @@ def pick(name, menu='Menu'):
 
 def tap_like(start, what='text'):
     """Tap what starts with this, where it was at the last look. Whether it was there."""
+
     def at():
-        its = [[int(v) for v in m] for m in re.findall(r'%s="%s[^"]*"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"' % (what, re.escape(start)), dump())]
-        return next((i for i in its if i[2] > i[0] and i[3] > i[1]), None)  # one out of sight has no size
+        its = [
+            [int(v) for v in m]
+            for m in re.findall(
+                r'%s="%s[^"]*"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"'
+                % (what, re.escape(start)),
+                dump(),
+            )
+        ]
+        return next(
+            (i for i in its if i[2] > i[0] and i[3] > i[1]), None
+        )  # one out of sight has no size
+
     m = rests(at)
     if m:
         a, b, c, d = m
@@ -476,21 +834,37 @@ def reach(name, x=0.75):
     was = [None]  # where it was before the page was last moved up
 
     def shows():
-        b = [[int(v) for v in m] for m in re.findall(r'(?:text|content-desc)="%s"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"' % re.escape(name), dump())]
-        return next((tuple(x) for x in b if x[3] - x[1] >= min(x[2] - x[0], H // 30) and x[3] < H), None)
+        b = [
+            [int(v) for v in m]
+            for m in re.findall(
+                r'(?:text|content-desc)="%s"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"'
+                % re.escape(name),
+                dump(),
+            )
+        ]
+        return next(
+            (tuple(x) for x in b if x[3] - x[1] >= min(x[2] - x[0], H // 30) and x[3] < H), None
+        )
 
     def all_of_it():
         at = shows()
         if at:
             settle(0.7)
             now = shows()
-            if now == at and (at[3] < H * 0.95 or at == was[0]):  # clear of the bottom edge, or the page has ended there
+            if now == at and (
+                at[3] < H * 0.95 or at == was[0]
+            ):  # clear of the bottom edge, or the page has ended there
                 return True
         past = at and not now  # it was still sliding, and went by: back a little
         was[0] = at
-        sh(f'input swipe {int(W * x)} {H // 2 if past else H * 3 // 4} {int(W * x)} {H * 3 // 4 if past else H // 2} 400')
+        sh(
+            f'input swipe {int(W * x)} {H // 2 if past else H * 3 // 4} {int(W * x)} {H * 3 // 4 if past else H // 2} 400'
+        )
         settle(0.7)
-    if top() == 'DriveActivity':  # the first time, the calendar's colors in Settings push what's under them down once they're drawn
+
+    if (
+        top() == 'DriveActivity'
+    ):  # the first time, the calendar's colors in Settings push what's under them down once they're drawn
         with contextlib.suppress(AssertionError):
             until(lambda: 'Each color is used once' in screen(), 'the colors', 10)
     until(all_of_it, f'all of "{name}"', 40)
@@ -505,21 +879,43 @@ def movie():
 
 def drag(x, y, to_x, to_y):
     """A finger that drags, and lifts just where it stopped. "input swipe" sends its places by the clock, so on a slow tablet the last one can be far from the end."""
-    steps = [(x + (to_x - x) * i // 6, y + (to_y - y) * i // 6) for i in range(1, 7)] + [(to_x + 1, to_y), (to_x, to_y)]  # nearly still before it lifts, as a real one: Android guesses where a moving one goes next (15 pixels too far), and keeps to its guess when the next place is the very same
-    sh('; '.join([f'input motionevent DOWN {x} {y}', *(f'input motionevent MOVE {a} {b}' for a, b in steps), f'input motionevent UP {to_x} {to_y}']))
+    steps = (
+        [(x + (to_x - x) * i // 6, y + (to_y - y) * i // 6) for i in range(1, 7)]
+        + [(to_x + 1, to_y), (to_x, to_y)]
+    )  # nearly still before it lifts, as a real one: Android guesses where a moving one goes next (15 pixels too far), and keeps to its guess when the next place is the very same
+    sh(
+        '; '.join(
+            [
+                f'input motionevent DOWN {x} {y}',
+                *(f'input motionevent MOVE {a} {b}' for a, b in steps),
+                f'input motionevent UP {to_x} {to_y}',
+            ]
+        )
+    )
     settle(0.7)
 
 
 def bounds(name):
-    m = re.search(r'content-desc="%s"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"' % re.escape(name), dump())
+    m = re.search(
+        r'content-desc="%s"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"' % re.escape(name), dump()
+    )
     return m and [int(v) for v in m.groups()]
 
 
 def stamps_on(page):
-    return sum(1 for a in page.annots() if a.type[1] == 'Stamp') + page.parent.xref_object(page.xref).count('/Stamp')  # annots() leaves out one that is written into the page itself
+    return sum(1 for a in page.annots() if a.type[1] == 'Stamp') + page.parent.xref_object(
+        page.xref
+    ).count('/Stamp')  # annots() leaves out one that is written into the page itself
 
 
-PAINT = [(0.9, 0.1, 0.1), (0.1, 0.6, 0.1), (0.1, 0.1, 0.9), (0.9, 0.6, 0.1), (0.6, 0.1, 0.6), (0.1, 0.6, 0.6)]
+PAINT = [
+    (0.9, 0.1, 0.1),
+    (0.1, 0.6, 0.1),
+    (0.1, 0.1, 0.9),
+    (0.9, 0.6, 0.1),
+    (0.6, 0.1, 0.6),
+    (0.1, 0.6, 0.6),
+]
 
 
 def rainbow(w=1224, h=720):

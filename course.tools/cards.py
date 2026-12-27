@@ -36,6 +36,7 @@ It reads every one and writes study.pane/cloud.sync/tablet/cards/:
 
 A card's ID never changes, and your answers are kept by it, so a card can be reworded without losing them.
 """
+
 import hashlib
 import io
 import json
@@ -49,7 +50,7 @@ from pathlib import Path
 from where import HOME as ROOT, YOURS  # noqa: E402
 
 OUT = YOURS / 'tablet' / 'cards'
-FORMAT = 1      # add one when an older app couldn't show it
+FORMAT = 1  # add one when an older app couldn't show it
 LONGEST = 1400  # a picture's longer side, in pixels
 FIELD = re.compile(r'^(Q|A|Front image|Back image|Note|Source): ?(.*)$')
 PICTURE = re.compile(r'^\[.*\]\((.+)\)$')
@@ -87,9 +88,9 @@ def wrong(file):
         elif line.startswith('### '):
             card, field = {'id': line[4:].strip()}, None
             if not topics:
-                out.append(f"line {n}: {card['id']} is under no topic")
+                out.append(f'line {n}: {card["id"]} is under no topic')
             if card['id'] in seen:
-                out.append(f"line {n}: {card['id']} is there twice")
+                out.append(f'line {n}: {card["id"]} is there twice')
             seen[card['id']] = card
         elif card is not None and line.strip():
             m = FIELD.match(line)
@@ -101,21 +102,31 @@ def wrong(file):
             elif field:
                 card[field].append(line)
             else:
-                out.append(f"line {n}: {card['id']} has text before its question")
+                out.append(f'line {n}: {card["id"]} has text before its question')
     for c in seen.values():
         if not c.get('Q') or not c.get('A'):
-            out.append(f"{c['id']} needs a question and an answer")
+            out.append(f'{c["id"]} needs a question and an answer')
         for x in c.get('Front image', []) + c.get('Back image', []):
             m = PICTURE.match(x)
             if not m or not (file.parent / m[1]).is_file():
                 out.append(f"{c['id']}'s picture isn't there: {x}")
-    out += [f'{name} has no flashcards' for name, its in topics_of(file.read_text(encoding='utf-8')) if not its]
+    out += [
+        f'{name} has no flashcards'
+        for name, its in topics_of(file.read_text(encoding='utf-8'))
+        if not its
+    ]
     readme = chapter / 'readme.md'
     want = list(where(readme.read_text(encoding='utf-8'))) if readme.exists() else []
-    questions = {q: q.read_text(encoding='utf-8') for q in sorted(chapter.glob('reading/*/*.questions.md'))}
-    for name, used in [(file.name, topics)] + [(q.name, re.findall(r'^## (\d\d .+)$', t, re.M)) for q, t in questions.items()]:
+    questions = {
+        q: q.read_text(encoding='utf-8') for q in sorted(chapter.glob('reading/*/*.questions.md'))
+    }
+    for name, used in [(file.name, topics)] + [
+        (q.name, re.findall(r'^## (\d\d .+)$', t, re.M)) for q, t in questions.items()
+    ]:
         if not want or used != [t for t in want if t in used]:
-            out.append(f"{name}: its topics aren't those of the Topics table in the chapter's readme.md: {', '.join(t for t in used if t not in want) or 'another order'}")
+            out.append(
+                f"{name}: its topics aren't those of the Topics table in the chapter's readme.md: {', '.join(t for t in used if t not in want) or 'another order'}"
+            )
     if questions:
         plain = lambda s: re.sub(r'\s+', ' ', re.sub(r'\*\*|__', '', s)).strip().lower()
         entries = {}
@@ -128,7 +139,7 @@ def wrong(file):
                 e = e.rsplit('.', 1)[0]
             for b in re.findall(r'\*\*(.+?)\*\*', '\n'.join(c.get('A', []))):
                 if e not in entries:
-                    out.append(f"{c['id']}: no such question in {next(iter(questions)).name}")
+                    out.append(f'{c["id"]}: no such question in {next(iter(questions)).name}')
                     break
                 if plain(b) not in entries[e]:
                     out.append(f"{c['id']}: **{b}** isn't in the answer of {e}")
@@ -152,7 +163,10 @@ def check(units=(), root=ROOT):
 def where(readme):
     """Each topic's sections in the book, from the chapter's Topics table: {"01 Parts": "18-1, 18-2"}."""
     m = re.search(r'^## Topics\n(.*?)(?=^## |\Z)', readme, re.M | re.S)
-    return dict((a.strip(), b.strip()) for a, b in re.findall(r'^\| (\d\d [^|]+?) \| ([^|]*?) \|', m[1] if m else '', re.M))
+    return dict(
+        (a.strip(), b.strip())
+        for a, b in re.findall(r'^\| (\d\d [^|]+?) \| ([^|]*?) \|', m[1] if m else '', re.M)
+    )
 
 
 def one(c, topic, picture):
@@ -165,7 +179,13 @@ def one(c, topic, picture):
         else:
             lines.append(x)
     a = '\n'.join(c['A'])
-    out = {'id': c['id'], 't': topic, 'q': '\n'.join(lines), 'a': a, 's': ' '.join(c.get('Source', []))}
+    out = {
+        'id': c['id'],
+        't': topic,
+        'q': '\n'.join(lines),
+        'a': a,
+        's': ' '.join(c.get('Source', [])),
+    }
     right = CHOICE.match(a)
     letters = [m[1] for m in choices]
     if len(choices) > 1 and right and right[1] in letters:
@@ -189,7 +209,7 @@ def alike(cards):
         key = re.sub(r'\W+', ' ', key).strip().lower()
         if len(key) > 2:  # not the letter of a choice
             same['a ' + key].append(c)
-        same[f"q {re.sub(r'[^a-z]+', ' ', c['q'].lower())} {c.get('f')}"].append(c)
+        same[f'q {re.sub(r"[^a-z]+", " ", c["q"].lower())} {c.get("f")}'].append(c)
     n = 0
     for group in same.values():
         if 1 < len(group):
@@ -203,6 +223,7 @@ def alike(cards):
 
 def small(file):
     from PIL import Image
+
     i = Image.open(file)
     if i.mode != 'RGB':
         i = i.convert('RGBA')
@@ -223,13 +244,18 @@ def make(root=ROOT, out=OUT, check=False):
         if course.startswith('_'):
             continue
         topics = topics_of(f.read_text(encoding='utf-8'))
-        places = where((f.parents[2] / 'readme.md').read_text(encoding='utf-8')) if (f.parents[2] / 'readme.md').exists() else {}
+        places = (
+            where((f.parents[2] / 'readme.md').read_text(encoding='utf-8'))
+            if (f.parents[2] / 'readme.md').exists()
+            else {}
+        )
 
         def picture(link):
             file = (f.parent / link).resolve()
             name = f'{file.stem}.{hashlib.sha256(file.read_bytes()).hexdigest()[:8]}.jpg'
             pictures[name] = file
             return name
+
         cards = [one(c, n, picture) for n, (_, its) in enumerate(topics) for c in its]
         spots = f.with_name(f.name.replace('.flashcards.md', '.places.json'))
         spots = json.loads(spots.read_text(encoding='utf-8')) if spots.exists() else {}
@@ -239,13 +265,29 @@ def make(root=ROOT, out=OUT, check=False):
         moments = f.with_name(f.name.replace('.flashcards.md', '.moments.json'))
         moments = json.loads(moments.read_text(encoding='utf-8')) if moments.exists() else {}
         for c in cards:
-            c.update({k: its[kind] for k, kind in (('v', 'vid'), ('p', 'slide')) if (its := moments.get(c['id'], {})).get(kind)})
+            c.update(
+                {
+                    k: its[kind]
+                    for k, kind in (('v', 'vid'), ('p', 'slide'))
+                    if (its := moments.get(c['id'], {})).get(kind)
+                }
+            )
         alike(cards)
-        courses.setdefault(course, {})[f'{course}/{side}/{unit}'] = {'topics': [[name, places.get(name, '')] for name, _ in topics], 'cards': cards}
-    text = json.dumps({'format': FORMAT, 'courses': courses}, ensure_ascii=False, separators=(',', ':')) + '\n'
+        courses.setdefault(course, {})[f'{course}/{side}/{unit}'] = {
+            'topics': [[name, places.get(name, '')] for name, _ in topics],
+            'cards': cards,
+        }
+    text = (
+        json.dumps(
+            {'format': FORMAT, 'courses': courses}, ensure_ascii=False, separators=(',', ':')
+        )
+        + '\n'
+    )
     list_, out = Path(out) / 'cards.json', Path(out)
     had = {p.name for p in out.glob('*.jpg')} if out.exists() else set()
-    changed = not list_.exists() or list_.read_text(encoding='utf-8') != text or had != set(pictures)
+    changed = (
+        not list_.exists() or list_.read_text(encoding='utf-8') != text or had != set(pictures)
+    )
     if check or not changed:
         return changed
     out.mkdir(parents=True, exist_ok=True)
@@ -254,35 +296,58 @@ def make(root=ROOT, out=OUT, check=False):
     part = out / f'cards.{os.getpid()}.tmp'
     part.write_text(text, encoding='utf-8', newline='\n')
     os.replace(part, list_)
-    for name in had - set(pictures):  # its card has another picture now, or none. It can be made again
+    for name in had - set(
+        pictures
+    ):  # its card has another picture now, or none. It can be made again
         (out / name).unlink()
     return True
 
 
 def test():
     from PIL import Image
+
     with tempfile.TemporaryDirectory() as d:
         d = Path(d)
         home = d / 'test.1/agent/lec/ch.01'
         cards = home / 'flashcards/course'
         cards.mkdir(parents=True)
         Image.new('RGBA', (3000, 1000), (255, 0, 0, 0)).save(home / 'a.png')
-        (home / 'readme.md').write_text('# x\n\n## Topics\n\n| Topic | Book sections | Covers |\n|---|---|---|\n| 01 One | 1-1, 1-2 | x |\n| 02 Two | pp. 4-9 | y |\n\n## Work done\n', encoding='utf-8')
+        (home / 'readme.md').write_text(
+            '# x\n\n## Topics\n\n| Topic | Book sections | Covers |\n|---|---|---|\n| 01 One | 1-1, 1-2 | x |\n| 02 Two | pp. 4-9 | y |\n\n## Work done\n',
+            encoding='utf-8',
+        )
         file = cards / 'test.1.ch.01.flashcards.md'
-        text = ('# Cards\n\n## 01 One\n\n### MC-01\nQ: Which?\n- (a) this\n- (b) that\nA: (b) **that**\nSource: Book, p. 3\n\n'
-                '### CP-01\nQ: Name it.\nA: It is **that**\nFront image: [a](../../a.png)\nNote: Careful.\n\n## 02 Two\n\n### SA-01\nQ: Give two:\n- one\n- two\nA: First\nSecond\n')
+        text = (
+            '# Cards\n\n## 01 One\n\n### MC-01\nQ: Which?\n- (a) this\n- (b) that\nA: (b) **that**\nSource: Book, p. 3\n\n'
+            '### CP-01\nQ: Name it.\nA: It is **that**\nFront image: [a](../../a.png)\nNote: Careful.\n\n## 02 Two\n\n### SA-01\nQ: Give two:\n- one\n- two\nA: First\nSecond\n'
+        )
         file.write_text(text, encoding='utf-8')
-        (cards / 'test.1.ch.01.places.json').write_text('{"MC-01": {"of": "x", "page": 3, "at": [[0.1, 0.2, 0.5, 0.25]], "words": "this"}, "CP-01": {"of": "x", "none": "why"}}', encoding='utf-8')
-        (cards / 'test.1.ch.01.moments.json').write_text('{"_from": [], "MC-01": {"of": "x"}, "CP-01": {"of": "x", "vid": ["vid:a", 61.5, "it is that"], "slide": ["a.pdf", 2, "That"]}}', encoding='utf-8')
+        (cards / 'test.1.ch.01.places.json').write_text(
+            '{"MC-01": {"of": "x", "page": 3, "at": [[0.1, 0.2, 0.5, 0.25]], "words": "this"}, "CP-01": {"of": "x", "none": "why"}}',
+            encoding='utf-8',
+        )
+        (cards / 'test.1.ch.01.moments.json').write_text(
+            '{"_from": [], "MC-01": {"of": "x"}, "CP-01": {"of": "x", "vid": ["vid:a", 61.5, "it is that"], "slide": ["a.pdf", 2, "That"]}}',
+            encoding='utf-8',
+        )
         assert check((), d) == (3, []), check((), d)
         assert check(['test.1/lec/ch.09'], d)[1] == ['test.1/lec/ch.09: it has no flashcard file']
         asked = home / 'reading/book/test.1.ch.01.book.questions.md'
         asked.parent.mkdir(parents=True)
-        asked.write_text('## 01 One\n\n### MC-01 | 1-1\nQ: Which?\nA: (b) that\n\n### CP-01 | 1-1\nQ: Name it.\nA: It is that\n', encoding='utf-8')
+        asked.write_text(
+            '## 01 One\n\n### MC-01 | 1-1\nQ: Which?\nA: (b) that\n\n### CP-01 | 1-1\nQ: Name it.\nA: It is that\n',
+            encoding='utf-8',
+        )
         assert check((), d)[1] == [], 'the bold words are in the answers'
-        for old, new, what in (('**that**\nSource', '**those**\nSource', "**those** isn't in the answer of MC-01"), ('### CP-01', '### MC-01', 'MC-01 is there twice'), ('A: First', 'Q: First', "has two 'Q'"),
-                               ('../../a.png', '../../c.png', "picture isn't there"), ('## 02 Two', '## 02 Too', "aren't those of the Topics table"), ('Q: Name it.\n', '', 'needs a question'),
-                               ('### SA-01\n', '### SA-01\nWell\n', 'text before its question')):
+        for old, new, what in (
+            ('**that**\nSource', '**those**\nSource', "**those** isn't in the answer of MC-01"),
+            ('### CP-01', '### MC-01', 'MC-01 is there twice'),
+            ('A: First', 'Q: First', "has two 'Q'"),
+            ('../../a.png', '../../c.png', "picture isn't there"),
+            ('## 02 Two', '## 02 Too', "aren't those of the Topics table"),
+            ('Q: Name it.\n', '', 'needs a question'),
+            ('### SA-01\n', '### SA-01\nWell\n', 'text before its question'),
+        ):
             assert old in text
             file.write_text(text.replace(old, new), encoding='utf-8')
             assert any(what in x for x in check((), d)[1]), (what, check((), d))
@@ -295,17 +360,32 @@ def test():
         assert u['topics'] == [['01 One', '1-1, 1-2'], ['02 Two', 'pp. 4-9']], u['topics']
         a, b, c = u['cards']
         assert (a['q'], a['o'], a['r'], a['a']) == ('Which?', ['this', 'that'], 1, '**that**'), a
-        assert a['at'] == [3, [[0.1, 0.2, 0.5, 0.25]]] and 'at' not in b, 'the spot in the book, if there is one'
-        assert b['v'] == ['vid:a', 61.5, 'it is that'] and b['p'] == ['a.pdf', 2, 'That'] and 'v' not in a, 'when a vid says it, and its slide'
+        assert a['at'] == [3, [[0.1, 0.2, 0.5, 0.25]]] and 'at' not in b, (
+            'the spot in the book, if there is one'
+        )
+        assert (
+            b['v'] == ['vid:a', 61.5, 'it is that']
+            and b['p'] == ['a.pdf', 2, 'That']
+            and 'v' not in a
+        ), 'when a vid says it, and its slide'
         assert b['n'] == 'Careful.' and b['like'] == a['like'], 'the same answer'
-        assert (c['q'], c['a'], c['t'], 'like' in c) == ('Give two:\none\ntwo', 'First\nSecond', 1, False), c
+        assert (c['q'], c['a'], c['t'], 'like' in c) == (
+            'Give two:\none\ntwo',
+            'First\nSecond',
+            1,
+            False,
+        ), c
         first = b['f'][0]
         i = Image.open(out / first)
-        assert i.size == (1400, 467) and i.getpixel((5, 5))[1] > 250, 'small, and white where it could be seen through'
+        assert i.size == (1400, 467) and i.getpixel((5, 5))[1] > 250, (
+            'small, and white where it could be seen through'
+        )
         i.close()
         Image.new('RGB', (10, 10)).save(home / 'a.png')
         assert make(d, out)
-        assert [p.name for p in out.glob('*.jpg')] != [first] and len(list(out.glob('*.jpg'))) == 1, 'a new picture takes the place of the old one'
+        assert [p.name for p in out.glob('*.jpg')] != [first] and len(
+            list(out.glob('*.jpg'))
+        ) == 1, 'a new picture takes the place of the old one'
     print('cards.py: all right')
 
 
@@ -314,10 +394,17 @@ if __name__ == '__main__':
         test()
     elif sys.argv[1:2] == ['check']:
         n, bad = check(sys.argv[2:])
-        print(*bad, f"{n} flashcards: {f'{len(bad)} to fix' if bad else 'all right'}.", sep='\n')
+        print(*bad, f'{n} flashcards: {f"{len(bad)} to fix" if bad else "all right"}.', sep='\n')
         sys.exit(1 if bad else 0)
     elif sys.argv[1:] in ([], ['--check']):
         changed = make(check=bool(sys.argv[1:]))
-        print('The flashcards: ' + (('out of date.' if sys.argv[1:] else 'updated.') if changed else 'nothing in them changed.'))
+        print(
+            'The flashcards: '
+            + (
+                ('out of date.' if sys.argv[1:] else 'updated.')
+                if changed
+                else 'nothing in them changed.'
+            )
+        )
     else:
         sys.exit(__doc__)

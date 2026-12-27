@@ -16,6 +16,7 @@ On GitHub's computers (.github/workflows/tests.yml) each test is written in the 
     python tools/tested.py went windows     and how it went, on the standard input: { before, went: { test: whether it passed } }
     python tools/tested.py test
 """
+
 import hashlib
 import importlib.util
 import json
@@ -27,13 +28,22 @@ from pathlib import Path
 
 from repo import DEV, PANE, SYNC, TRIAL
 
-PARTS = ('android', 'course.tools', 'shared', 'tests', 'windows')  # the folders with the pane's code
+PARTS = (
+    'android',
+    'course.tools',
+    'shared',
+    'tests',
+    'windows',
+)  # the folders with the pane's code
 PANE_ONLY = ('course.tools', 'shared', 'windows')  # what the windows are tested on
 APK = SYNC / 'tablet/study.pane.apk'  # the app that the tests have been running on
 YOURS = 'tests/unit/courses.js'  # what the pane needs of a course's files
 RECORD = TRIAL / 'tested.json'
 RESULTS = os.environ.get('PANE_RESULTS')
-RUN = {'windows': 'python tests/run.py windows --left', 'tablet': 'python tests/run.py tablet --left'}
+RUN = {
+    'windows': 'python tests/run.py windows --left',
+    'tablet': 'python tests/run.py tablet --left',
+}
 
 
 def load(name, at):
@@ -56,7 +66,10 @@ def sha(f):
 def pane(at=PANE, parts=PARTS):
     """One hash of all the pane's code, the app's and the tests' too, or only of these folders. Line endings don't count: git can change them."""
     h = hashlib.sha256()
-    for f in sorted((p for d in parts for p in (at / d).rglob('*') if p.is_file()), key=lambda p: p.relative_to(at).as_posix()):  # the same order on every computer
+    for f in sorted(
+        (p for d in parts for p in (at / d).rglob('*') if p.is_file()),
+        key=lambda p: p.relative_to(at).as_posix(),
+    ):  # the same order on every computer
         n = f.relative_to(at)
         if not {'signing', '__pycache__'} & set(n.parts):
             h.update(f'{n.as_posix()}\n'.encode() + f.read_bytes().replace(b'\r\n', b'\n'))
@@ -68,9 +81,19 @@ def code(kind, at=PANE):
     its = load('tests/runners/covers.py', at).tests(kind)
     if kind == 'tablet':
         return {'app': builder(at).fingerprint(), 'tests': its}
-    around = b''.join((at / 'tests/runners' / f).read_bytes().replace(b'\r\n', b'\n') for f in ('inside.the.pane.js', 'windows.js'))
-    its = {t: hashlib.sha256(h.encode() + around).hexdigest() for t, h in its.items() if t != 'hotkeys'}  # that one presses a real key, so it runs only when it's named
-    return {'app': pane(at, PANE_ONLY), 'tests': {**its, 'unit': pane(at)}}  # the unit tests are one: they take a second, and read the tests and the Android app too
+    around = b''.join(
+        (at / 'tests/runners' / f).read_bytes().replace(b'\r\n', b'\n')
+        for f in ('inside.the.pane.js', 'windows.js')
+    )
+    its = {
+        t: hashlib.sha256(h.encode() + around).hexdigest()
+        for t, h in its.items()
+        if t != 'hotkeys'
+    }  # that one presses a real key, so it runs only when it's named
+    return {
+        'app': pane(at, PANE_ONLY),
+        'tests': {**its, 'unit': pane(at)},
+    }  # the unit tests are one: they take a second, and read the tests and the Android app too
 
 
 def read(record=RECORD):
@@ -96,7 +119,13 @@ def went(kind, before, how, record=RECORD, now=None, apk=None):
         return False
     r = read(record).get(kind, {})
     if r.get('app') != before['app'] or r.get('apk') != apk:
-        r = {'app': before['app'], **({'apk': apk} if apk else {}), 'passed': {}, 'failed': {}, 'again': []}  # another app: nothing has passed on it yet
+        r = {
+            'app': before['app'],
+            **({'apk': apk} if apk else {}),
+            'passed': {},
+            'failed': {},
+            'again': [],
+        }  # another app: nothing has passed on it yet
     for t, ok in how.items():
         h = before['tests'].get(t)
         if not h or now['tests'].get(t) != h:
@@ -116,7 +145,12 @@ def tell(kind, before, how, apk=None, took=None):
     """How some tests went, just now: into the record here, or into GitHub's results. False when the code changed meanwhile."""
     if RESULTS:
         with open(RESULTS, 'a', encoding='utf-8') as f:
-            f.write(json.dumps({'kind': kind, 'before': before, 'how': how, 'apk': apk, 'took': took or {}}) + '\n')
+            f.write(
+                json.dumps(
+                    {'kind': kind, 'before': before, 'how': how, 'apk': apk, 'took': took or {}}
+                )
+                + '\n'
+            )
         return True
     return went(kind, before, how, apk=apk)
 
@@ -145,55 +179,105 @@ def contents():
 def kept():
     """That app, if it's still the one the code makes: the rest of the tests run on the same one."""
     r = read().get('tablet', {})
-    return APK if r.get('apk') and r.get('app') == builder().fingerprint() and contents() == r['apk'] else None
+    return (
+        APK
+        if r.get('apk') and r.get('app') == builder().fingerprint() and contents() == r['apk']
+        else None
+    )
 
 
 def say(kind, r=None, now=None):
     """Where it stands, in a line or two."""
     r, now = read().get(kind, {}) if r is None else r, now or code(kind)
     rest = left(kind, r, now)
-    out = f"For a release, {len(now['tests']) - len(rest)} of {len(now['tests'])} have passed on {'this app' if kind == 'tablet' else 'the pane as it is'}." + (f" Left: {', '.join(rest)}" if rest else '')
+    out = (
+        f'For a release, {len(now["tests"]) - len(rest)} of {len(now["tests"])} have passed on {"this app" if kind == "tablet" else "the pane as it is"}.'
+        + (f' Left: {", ".join(rest)}' if rest else '')
+    )
     return out + ('\n' + again(r) if r.get('app') == now['app'] and r.get('again') else '')
 
 
 def again(r):
-    return f"FAILED ONCE, then passed with nothing changed: {', '.join(r['again'])}. Look at why: it can be a fault that shows only now and then."
+    return f'FAILED ONCE, then passed with nothing changed: {", ".join(r["again"])}. Look at why: it can be a fault that shows only now and then.'
 
 
 def report():
     if not DEV:
-        sys.exit('The tests are only recorded in a copy for working on the code (course.tools/where.py).')
+        sys.exit(
+            'The tests are only recorded in a copy for working on the code (course.tools/where.py).'
+        )
     for k, run in RUN.items():
         r = read().get(k, {}) if k != 'tablet' or kept() else {}
-        print(f"{run}\n    {say(k, r)}")
+        print(f'{run}\n    {say(k, r)}')
 
 
 def test():
-    now = {'windows': {'app': 'w', 'tests': {'a': '1', 'b': '2'}}, 'tablet': {'app': 't', 'tests': {'c': '3', 'd': '4'}}}
+    now = {
+        'windows': {'app': 'w', 'tests': {'a': '1', 'b': '2'}},
+        'tablet': {'app': 't', 'tests': {'c': '3', 'd': '4'}},
+    }
     passed = {'app': 't', 'passed': {'c': '3', 'd': '4'}}
-    assert left('tablet', passed, now['tablet']) == [] and left('tablet', {**passed, 'app': 'old'}, now['tablet']) == left('tablet', {}, now['tablet']) == ['c', 'd'], 'the app changed since: all of them'
-    assert left('tablet', {**passed, 'passed': {'c': '3', 'd': 'old'}}, now['tablet']) == ['d'], 'only that test changed since'
+    assert left('tablet', passed, now['tablet']) == [] and left(
+        'tablet', {**passed, 'app': 'old'}, now['tablet']
+    ) == left('tablet', {}, now['tablet']) == ['c', 'd'], 'the app changed since: all of them'
+    assert left('tablet', {**passed, 'passed': {'c': '3', 'd': 'old'}}, now['tablet']) == ['d'], (
+        'only that test changed since'
+    )
     with tempfile.TemporaryDirectory() as t:
         t = Path(t)
         r = t / 'r.json'
         n = now['tablet']
         go = lambda how, before=n, after=n, apk='x': went('tablet', before, how, r, after, apk)
         rest = lambda after=n: left('tablet', read(r).get('tablet', {}), after)
-        assert not go({'c': True}, after={**n, 'app': 'new'}) and not r.exists(), 'the app changed while they ran'
+        assert not go({'c': True}, after={**n, 'app': 'new'}) and not r.exists(), (
+            'the app changed while they ran'
+        )
         assert go({'c': True, 'd': False}) and rest() == ['d'] and read(r)['tablet']['again'] == []
-        assert go({'d': True}) and rest() == [] and read(r)['tablet']['again'] == ['d'], 'failed, then passed with nothing changed: told'
-        assert 'd' in say('tablet', read(r)['tablet'], n) and '2 of 2' in say('tablet', read(r)['tablet'], n)
+        assert go({'d': True}) and rest() == [] and read(r)['tablet']['again'] == ['d'], (
+            'failed, then passed with nothing changed: told'
+        )
+        assert 'd' in say('tablet', read(r)['tablet'], n) and '2 of 2' in say(
+            'tablet', read(r)['tablet'], n
+        )
         assert go({'c': False}) and rest() == ['c'], 'a failure takes back what passed before'
         fixed = {**n, 'tests': {**n['tests'], 'c': '3b'}}
-        assert rest(fixed) == ['c'] and go({'c': True}, fixed, fixed) and rest(fixed) == [] and read(r)['tablet']['again'] == ['d'], 'that test was put right, so it is not told'
-        assert go({'c': True}, n, fixed) and rest(fixed) == [], 'a test that changed while it ran is not written down'
-        assert go({'c': True}, apk='y') and rest() == ['d'], 'another file of the app: from the start'
-        assert went('windows', now['windows'], {'a': True, 'hotkeys': True}, r, now['windows']) and list(read(r)['windows']['passed']) == ['a']
+        assert (
+            rest(fixed) == ['c']
+            and go({'c': True}, fixed, fixed)
+            and rest(fixed) == []
+            and read(r)['tablet']['again'] == ['d']
+        ), 'that test was put right, so it is not told'
+        assert go({'c': True}, n, fixed) and rest(fixed) == [], (
+            'a test that changed while it ran is not written down'
+        )
+        assert go({'c': True}, apk='y') and rest() == ['d'], (
+            'another file of the app: from the start'
+        )
+        assert went(
+            'windows', now['windows'], {'a': True, 'hotkeys': True}, r, now['windows']
+        ) and list(read(r)['windows']['passed']) == ['a']
         write('tablet', None, r)
         assert list(read(r)) == ['windows']
-        lines = [json.dumps({'kind': 'tablet', 'before': n if x != 'old' else {**n, 'app': 'old'}, 'how': {t_: x is True}, 'apk': 'z'}) for t_, x in (('c', False), ('d', True), ('c', True), ('d', 'old'))]
-        assert take(lines, r, now) == ['d'] and rest() == [] and read(r)['tablet']['again'] == ['c'], "GitHub's results, in order, without the ones of other code"
-        for n, s in (('shared/a.js', 'a\n'), ('windows/b.js', 'b'), ('android/signing/k', 'k'), ('tools/updates.held.json', '{}')):
+        lines = [
+            json.dumps(
+                {
+                    'kind': 'tablet',
+                    'before': n if x != 'old' else {**n, 'app': 'old'},
+                    'how': {t_: x is True},
+                    'apk': 'z',
+                }
+            )
+            for t_, x in (('c', False), ('d', True), ('c', True), ('d', 'old'))
+        ]
+        assert (
+            take(lines, r, now) == ['d'] and rest() == [] and read(r)['tablet']['again'] == ['c']
+        ), "GitHub's results, in order, without the ones of other code"
+        for n, s in (
+            ('shared/a.js', 'a\n'),
+            ('windows/b.js', 'b'),
+            ('android/signing/k', 'k'),
+            ('tools/updates.held.json', '{}'),
+        ):
             f = t / n
             f.parent.mkdir(parents=True, exist_ok=True)
             f.write_bytes(s.encode())
@@ -217,7 +301,13 @@ if __name__ == '__main__':
         x = json.load(sys.stdin)
         if DEV or RESULTS:
             ok = all([tell('windows', x['before'], {k: v}) for k, v in x['went'].items()])
-            print('' if RESULTS else say('windows') if ok else 'The code changed while the tests ran, so this run does not count for a release.')
+            print(
+                ''
+                if RESULTS
+                else say('windows')
+                if ok
+                else 'The code changed while the tests ran, so this run does not count for a release.'
+            )
     elif not a:
         report()
     else:

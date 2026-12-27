@@ -12,6 +12,7 @@ can change with any version, so a new one can break them: then there's no releas
 The new copy is made outside OneDrive (2026.12.24), and moved in whole only once it is complete, so OneDrive sends only a version that's kept. The old one
 moves out the same way.
 """
+
 import os, re, shutil, subprocess, sys
 from pathlib import Path
 
@@ -20,9 +21,11 @@ sys.path.insert(0, str(PANE / 'course.tools'))
 from where import AWAY, PROGRAM  # noqa: E402
 
 VERSION = '45.8.2'
-APP = {'package.json': '{ "name": "study.pane", "productName": "Study Pane", "version": "0.1.0", "main": "index.js" }\n',
-       'index.js': "require(process.env.STUDY_PANE_TEST || '%s'); // the pane itself is in windows/, so a change there needs no rebuild. The variable is for its tests\n"
-       % os.path.relpath(PANE / 'windows/main.js', PROGRAM / 'resources/app').replace(os.sep, '/')}
+APP = {
+    'package.json': '{ "name": "study.pane", "productName": "Study Pane", "version": "0.1.0", "main": "index.js" }\n',
+    'index.js': "require(process.env.STUDY_PANE_TEST || '%s'); // the pane itself is in windows/, so a change there needs no rebuild. The variable is for its tests\n"
+    % os.path.relpath(PANE / 'windows/main.js', PROGRAM / 'resources/app').replace(os.sep, '/'),
+}
 
 
 TRIAL = AWAY / 'electron'
@@ -42,7 +45,16 @@ def swap():
     shutil.rmtree(OLD, ignore_errors=True)
     v = (NOW / 'version').read_text().strip()
     me = Path(__file__)
-    me.write_text(re.sub(r"^VERSION = '[^']+'", f"VERSION = '{v.lstrip('v')}'", me.read_text(encoding='utf-8'), flags=re.M), encoding='utf-8', newline='\n')
+    me.write_text(
+        re.sub(
+            r"^VERSION = '[^']+'",
+            f"VERSION = '{v.lstrip('v')}'",
+            me.read_text(encoding='utf-8'),
+            flags=re.M,
+        ),
+        encoding='utf-8',
+        newline='\n',
+    )
     print('Electron', v, 'is in', NOW)
 
 
@@ -59,7 +71,16 @@ def main():
     npm = shutil.which('npm')
     if not npm:
         sys.exit('Node.js is not installed (npm not found)')
-    subprocess.run([npm, 'install', '--save-exact', 'electron@' + (sys.argv[2] if len(sys.argv) > 2 else VERSION)], cwd=work, check=True)
+    subprocess.run(
+        [
+            npm,
+            'install',
+            '--save-exact',
+            'electron@' + (sys.argv[2] if len(sys.argv) > 2 else VERSION),
+        ],
+        cwd=work,
+        check=True,
+    )
     subprocess.run(['node', 'node_modules/electron/install.js'], cwd=work, check=True)
     dist = work / 'node_modules/electron/dist'
     shutil.rmtree(NEW, ignore_errors=True)

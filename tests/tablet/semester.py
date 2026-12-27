@@ -7,21 +7,42 @@ def courses6():
     top = out / 'made.up'
     sys.path.insert(0, str(PANE / 'tests/made.up'))
     import made_up
+
     if not (top / 'made').exists():
         made_up.make(top, films=False)
-        subprocess.run(['node', str(PANE / 'windows/snapshot.js')], check=True, stdout=subprocess.DEVNULL, env={**os.environ, 'STUDY_PANE_COURSES': str(top)})
-    of = lambda folder: {f.relative_to(folder).as_posix(): f.read_bytes() for f in folder.rglob('*') if f.is_file()}
-    return {**{p: b for p, b in of(top).items() if re.match(r'[a-z]+\.\d+/(product|source)/|study\.pane/cloud\.sync/', p)}, **of(top / 'study.pane/written')}, of(top / 'kite.101/_untracked')
+        subprocess.run(
+            ['node', str(PANE / 'windows/snapshot.js')],
+            check=True,
+            stdout=subprocess.DEVNULL,
+            env={**os.environ, 'STUDY_PANE_COURSES': str(top)},
+        )
+    of = lambda folder: {
+        f.relative_to(folder).as_posix(): f.read_bytes() for f in folder.rglob('*') if f.is_file()
+    }
+    return {
+        **{
+            p: b
+            for p, b in of(top).items()
+            if re.match(r'[a-z]+\.\d+/(product|source)/|study\.pane/cloud\.sync/', p)
+        },
+        **of(top / 'study.pane/written'),
+    }, of(top / 'kite.101/_untracked')
 
 
 def apart():
     """Nothing at the top is over another, or cut off: the two round buttons, the button for the class that's on, what's above the reading, and the panel's own. A few pixels are only rounding: Android rounds each box up to whole ones."""
-    its = [(n, *map(int, b)) for n, *b in re.findall(r'<node[^>]* text="([^"]+)"[^>]*clickable="true"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', dump())]
+    its = [
+        (n, *map(int, b))
+        for n, *b in re.findall(
+            r'<node[^>]* text="([^"]+)"[^>]*clickable="true"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"',
+            dump(),
+        )
+    ]
     its = [i for i in its if i[2] < H * 0.25 and i[3] > i[1] and i[4] > i[2]]
     assert len(its) > 4, its
     for k, (n, a, b, c, d) in enumerate(its):
         assert a >= 0 and c <= W, f'{n} is cut off'
-        for m, e, f, g, h in its[k + 1:]:
+        for m, e, f, g, h in its[k + 1 :]:
             assert min(c, g) - max(a, e) < 5 or min(d, h) - max(b, f) < 5, f'{n} is over {m}'
 
 
@@ -32,8 +53,13 @@ def semester():
     film = 'kite.101/_untracked/source/vids/lec/ch.18/extracurricular.dr.lark/kite.101.ch.18.extracurricular.dr.lark.part.02.mkv'
     book = 'kite.101/source/reading/hale/chapters/ch.18.the.parts.of.a.kite.pdf'
     K, V = 'kite.101|wksht:ch.18:hale', 'kite.101|vid:madeup01802'
-    files[film] = films[film.removeprefix('kite.101/_untracked/')]  # it stays in OneDrive, and plays from there
-    paper1, paper2 = 'kite.101/product/wkshts/lec/ch.18/kite.101.ch.18.hale.wksht.pdf', 'kite.101/product/wkshts/lec/ch.18/kite.101.ch.18.extracurricular.dr.lark.part.02.wksht.pdf'
+    files[film] = films[
+        film.removeprefix('kite.101/_untracked/')
+    ]  # it stays in OneDrive, and plays from there
+    paper1, paper2 = (
+        'kite.101/product/wkshts/lec/ch.18/kite.101.ch.18.hale.wksht.pdf',
+        'kite.101/product/wkshts/lec/ch.18/kite.101.ch.18.extracurricular.dr.lark.part.02.wksht.pdf',
+    )
     sh(f'rm -rf {ROOT}')
     prefs('sync')  # nothing has come yet
     home = lambda: (sh(f'am start -W -n {APP}/.MainActivity'), settle(2))
@@ -44,8 +70,12 @@ def semester():
             until(lambda: kept('sync').get('moved') == 'true', 'the first sync', 120)
             until(settled, 'the end of it', 120)
             got = here()
-            all = [p for p in files if '/source/' not in p]  # books and vids come when you open one, or choose to keep them
-            assert not (gone := [p for p in all if got.get(p) != md5(files[p])]), f'{len(gone)} of {len(all)} did not come: {gone[:3]}'
+            all = [
+                p for p in files if '/source/' not in p
+            ]  # books and vids come when you open one, or choose to keep them
+            assert not (gone := [p for p in all if got.get(p) != md5(files[p])]), (
+                f'{len(gone)} of {len(all)} did not come: {gone[:3]}'
+            )
             push(files[book], f'{ROOT}/{book}')
             sh(f'am force-stop {APP}')
             home()
@@ -58,7 +88,12 @@ def semester():
                 tap_first('Reading')  # the vids come first
             says('Resume at p. 657')
             settle(2)
-            look = lambda name, what, want: (pick(name), until(lambda: re.search(want, screen()), what), settle(3), shot(f'semester.{what}'))
+            look = lambda name, what, want: (
+                pick(name),
+                until(lambda: re.search(want, screen()), what),
+                settle(3),
+                shot(f'semester.{what}'),
+            )
             if small():
                 shot('semester.chapter')
                 press('back')
@@ -84,7 +119,15 @@ def semester():
             look('Study guide', 'study.guide', 'Chapter 18')
             close()
             look('Class notes', 'class.notes', 'How a tail makes drag')
-            until(lambda: 'yes' in sh(f'[ $(ls /data/data/{APP}/cache/notes.pictures/*.jpg 2>/dev/null | wc -l) -gt 0 ] && echo yes'), 'the picture of a written one')
+            until(
+                lambda: (
+                    'yes'
+                    in sh(
+                        f'[ $(ls /data/data/{APP}/cache/notes.pictures/*.jpg 2>/dev/null | wc -l) -gt 0 ] && echo yes'
+                    )
+                ),
+                'the picture of a written one',
+            )
             settle(2)
             shot('semester.class.notes')
             tap_first('Thu, Jan 28 KITE 101 LEC')
@@ -104,14 +147,28 @@ def semester():
             if small():
                 sh(f'am force-stop {APP}')
                 home()
-            until(lambda: tap_like('Flashcards: '), 'the way to the flashcards') if small() else (unfold(), until(lambda: tap_like('Flashcards'), 'the flashcards in the menu'))
-            tap(until(lambda: (m := re.search(r'Study \d+ flashcards', screen())) and m[0], 'the flashcards that are ready'))
+            until(lambda: tap_like('Flashcards: '), 'the way to the flashcards') if small() else (
+                unfold(),
+                until(lambda: tap_like('Flashcards'), 'the flashcards in the menu'),
+            )
+            tap(
+                until(
+                    lambda: (m := re.search(r'Study \d+ flashcards', screen())) and m[0],
+                    'the flashcards that are ready',
+                )
+            )
             tap('Show the answer')
             says('Good')
             settle(1.5)
             shot('semester.flashcards')
             # what a section and a vid open, with what goes with each beside it
-            wksht = lambda path, key, page, vid: (sh(f"am force-stop {APP}; am start -W -n {APP}/.MainActivity; am start -W -n {APP}/.WkshtActivity --es path {path} --es key '{key}' --ei page {page} --ez vid {vid}"), until(lambda: top() == 'WkshtActivity', 'the wksht'), settle(3))
+            wksht = lambda path, key, page, vid: (
+                sh(
+                    f"am force-stop {APP}; am start -W -n {APP}/.MainActivity; am start -W -n {APP}/.WkshtActivity --es path {path} --es key '{key}' --ei page {page} --ez vid {vid}"
+                ),
+                until(lambda: top() == 'WkshtActivity', 'the wksht'),
+                settle(3),
+            )
             wksht(paper1, K, 33, 'false')
             until(lambda: bounds('Answers'), 'the bar')
             if small():
@@ -131,11 +188,15 @@ def semester():
                 tap('Dock the vid left')
             settle(3)
             assert 'saved copy' not in screen()
-            until(lambda: '0:' in screen() or re.search(r'\d:\d\d', screen()), 'the time in the vid')
+            until(
+                lambda: '0:' in screen() or re.search(r'\d:\d\d', screen()), 'the time in the vid'
+            )
             shot('semester.vid')
             assert not m.wrong, m.wrong
     except Exception:
         shot('semester.where.it.stopped')  # before the date and the app are put back
         raise
     finally:
-        sh(f"date {datetime.datetime.now(datetime.timezone.utc):%m%d%H%M%Y.%S}; settings put global auto_time 1")
+        sh(
+            f'date {datetime.datetime.now(datetime.timezone.utc):%m%d%H%M%Y.%S}; settings put global auto_time 1'
+        )

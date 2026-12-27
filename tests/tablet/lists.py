@@ -3,13 +3,17 @@
 
 def theme():
     """One look, light, whatever the device is set to: the main screen, Settings, and a wksht's bar."""
-    light = (0xe3, 0xdf, 0xd4)  # --bg in page/style.css
+    light = (0xE3, 0xDF, 0xD4)  # --bg in page/style.css
 
     def near_():
         """The light behind it is this color where none of the soft colors is strong, and they're there too."""
         i = shot('theme')
-        a, b = i.getpixel((8, H - 100)), i.getpixel((W - 8, H // 2 - 60))  # beside the panel, which is lighter
+        a, b = (
+            i.getpixel((8, H - 100)),
+            i.getpixel((W - 8, H // 2 - 60)),
+        )  # beside the panel, which is lighter
         return max(abs(x - y) for x, y in zip(a, light)) < 30 and b[0] > b[2] + 30
+
     try:
         sh('cmd uimode night yes')
         chapter()
@@ -34,6 +38,7 @@ def pinches():
         was = shot(f'pinches.{name}')
         spread(W // 2, H // 2)
         return not same(was, shot(f'pinches.{name}.after'), below)
+
     chapter()
     settle(1)
     assert not moves('main'), 'the main screen zoomed'
@@ -55,7 +60,10 @@ def pinches():
     sh(f'am force-stop {APP}')
     chapter()
     tap('Start at p. 3')
-    until(lambda: any(near(shot().getpixel((W * 3 // 4, y)), PAINT[2]) for y in (130, 200, 300)), 'the txtbk')
+    until(
+        lambda: any(near(shot().getpixel((W * 3 // 4, y)), PAINT[2]) for y in (130, 200, 300)),
+        'the txtbk',
+    )
     settle(1)
     assert moves('txtbk'), 'the txtbk has to zoom'
 
@@ -67,18 +75,27 @@ def front():
     lab = json.loads(json.dumps(s['courses'][0]['groups'][0]))
     lab.update(id='lab/practical.01', label='Practical 1', side='lab')
     lab['units'][0].update(path='test.999/lab/ex.01', scope='ex.01', kind='lab', label='Ex 01')
-    lab['units'][0]['items'] = [{**lab['units'][0]['items'][0], 'id': 'r9', 'title': 'The lab section'}]
+    lab['units'][0]['items'] = [
+        {**lab['units'][0]['items'][0], 'id': 'r9', 'title': 'The lab section'}
+    ]
     s['courses'][0]['groups'].append(lab)
     push(json.dumps(s), f)
-    start = lambda: (sh(f'am force-stop {APP}; am start -W -n {APP}/.MainActivity'), says('Exam 1'))[1]
+    start = lambda: (
+        sh(f'am force-stop {APP}; am start -W -n {APP}/.MainActivity'),
+        says('Exam 1'),
+    )[1]
     start()
-    out = lambda: 'Ch 01: Test, 0 of 3' in screen()  # a chapter in the list says how much of it is completed
+    out = lambda: (
+        'Ch 01: Test, 0 of 3' in screen()
+    )  # a chapter in the list says how much of it is completed
     until(out, 'the exam folded out')
     fits_in()
     shot('front')
     tap_first('Exam 1')
     until(lambda: not out(), 'the exam folded')
-    time.sleep(6)  # the page's own storage reaches the disk some seconds later, and start() ends the app at once
+    time.sleep(
+        6
+    )  # the page's own storage reaches the disk some seconds later, and start() ends the app at once
     start()
     assert not out(), 'it folded out again at a new start'
     pick('TEST 999 LAB', 'Classes')
@@ -109,58 +126,123 @@ def notes():
     """Class notes: plain pages with the date and the class at the top, which are a file only once something is written, and lines to type on, by themselves or beside those."""
     f = f'{ROOT}/study.pane/cloud.sync/tablet/snapshot.json'
     s, today = json.loads(sh(f'cat {f}')), datetime.date.today()
-    s['courses'][0]['dates'] = {'tentative': False, 'by': 'Dr. Test', 'lec': {'time': f"12:00-11:59 {sh('date +%p').strip()}", 'room': 'Hall 7'}, 'lab': None, 'days': [{'day': f'{today:%Y-%m-%d}', 'lec': {'units': ['lec/ch.01'], 'title': 'Beginnings'}}]}
+    s['courses'][0]['dates'] = {
+        'tentative': False,
+        'by': 'Dr. Test',
+        'lec': {'time': f'12:00-11:59 {sh("date +%p").strip()}', 'room': 'Hall 7'},
+        'lab': None,
+        'days': [
+            {'day': f'{today:%Y-%m-%d}', 'lec': {'units': ['lec/ch.01'], 'title': 'Beginnings'}}
+        ],
+    }
     push(json.dumps(s), f)
-    path, key = f'test.999/product/notes/lec/{today:%Y.%m.%d}/test.999.lec.{today:%Y.%m.%d}.notes.pdf', f'lec/{today:%Y-%m-%d}'
+    path, key = (
+        f'test.999/product/notes/lec/{today:%Y.%m.%d}/test.999.lec.{today:%Y.%m.%d}.notes.pdf',
+        f'lec/{today:%Y-%m-%d}',
+    )
     there = lambda: 'yes' in sh(f'[ -e {ROOT}/{path} ] && echo yes')
-    typed = lambda: json.loads(sh(f'cat {ROOT}/study.pane/cloud.sync/progress/devices/*/test.999.notes.json 2>/dev/null') or '{"notes":{}}')['notes'].get(key, {}).get('html', '')
+    typed = lambda: (
+        json.loads(
+            sh(
+                f'cat {ROOT}/study.pane/cloud.sync/progress/devices/*/test.999.notes.json 2>/dev/null'
+            )
+            or '{"notes":{}}'
+        )['notes']
+        .get(key, {})
+        .get('html', '')
+    )
+
     def again():
         """The button of the class that's on now."""
-        until(lambda: tap_like('Go on with notes') or tap_like('Start notes') or small() and press('back'), 'the button of the class that is on')
+        until(
+            lambda: (
+                tap_like('Go on with notes')
+                or tap_like('Start notes')
+                or small()
+                and press('back')
+            ),
+            'the button of the class that is on',
+        )
+
     sh(f'am start -W -n {APP}/.MainActivity')
     says('Exam 1')
-    says('Start notes')  # the class that's on now has its button on the main screen, which opens its page to write on
+    says(
+        'Start notes'
+    )  # the class that's on now has its button on the main screen, which opens its page to write on
     shot('notes.now')
     tap_first('Start notes')
     until(lambda: top() == 'WkshtActivity', 'the page to write on')
-    until(lambda: top() == 'WkshtActivity' and (lambda p: p.getpixel((W // 2, H * 3 // 4)) == (255, 255, 255))(shot()), 'the first page')
+    until(
+        lambda: (
+            top() == 'WkshtActivity'
+            and (lambda p: p.getpixel((W // 2, H * 3 // 4)) == (255, 255, 255))(shot())
+        ),
+        'the first page',
+    )
     settle(1.5)
     shot('notes.blank')
     sh(f'cp /data/data/{APP}/cache/notes/{os.path.basename(path)} /data/local/tmp/blank.pages')
     press('back')
     until(lambda: top() == 'MainActivity', 'back')
     assert not there(), 'only looking makes no file'
-    sh(f'am force-stop {APP}; mkdir -p {os.path.dirname(f"{ROOT}/{path}")}; mv /data/local/tmp/blank.pages {ROOT}/{path}')  # the computer makes the very same pages for every class ahead of time: with nothing on them, they're no notes yet
+    sh(
+        f'am force-stop {APP}; mkdir -p {os.path.dirname(f"{ROOT}/{path}")}; mv /data/local/tmp/blank.pages {ROOT}/{path}'
+    )  # the computer makes the very same pages for every class ahead of time: with nothing on them, they're no notes yet
     own(f'/data/data/{APP}/files')
     sh(f'am start -W -n {APP}/.MainActivity')
     says('Start notes')
     again()
-    until(lambda: top() == 'WkshtActivity' and (lambda p: p.getpixel((W // 2, H * 3 // 4)) == (255, 255, 255))(shot()), 'the first page')
+    until(
+        lambda: (
+            top() == 'WkshtActivity'
+            and (lambda p: p.getpixel((W // 2, H * 3 // 4)) == (255, 255, 255))(shot())
+        ),
+        'the first page',
+    )
     settle(1.5)
     pen(('p=0.6', (W * 0.3, H * 0.45), (W * 0.5, H * 0.5), (W * 0.6, H * 0.42)))
     shot('notes.written')
     d = leave(path)
-    drawn = lambda p: sum(b < 90 for b in p.get_pixmap(clip=(40, 80, 612, 792), colorspace='gray').samples)
+    drawn = lambda p: sum(
+        b < 90 for b in p.get_pixmap(clip=(40, 80, 612, 792), colorspace='gray').samples
+    )
     marks = [drawn(p) for p in d]
     assert marks[0] > 100 and not any(marks[1:]) and d.page_count == 40, marks
-    assert 'TEST 999 LEC' in d[7].get_text() and f'{today.year}' in d[7].get_text(), d[7].get_text()
+    assert 'TEST 999 LEC' in d[7].get_text() and f'{today.year}' in d[7].get_text(), d[
+        7
+    ].get_text()
     again()  # in the same file, with the typed part beside it
-    until(lambda: top() == 'WkshtActivity' and (lambda p: p.getpixel((W // 2, H * 3 // 4)) == (255, 255, 255))(shot()), 'the first page')
+    until(
+        lambda: (
+            top() == 'WkshtActivity'
+            and (lambda p: p.getpixel((W // 2, H * 3 // 4)) == (255, 255, 255))(shot())
+        ),
+        'the first page',
+    )
     settle(1.5)
     pen(('p=0.6', (W * 0.3, H * 0.6), (W * 0.5, H * 0.65)))
     more('Typed')
     says('Bold')
 
     def touch():
-        m = [int(n) for n in re.findall(r'class="android.widget.EditText"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', dump())[-1]]
+        m = [
+            int(n)
+            for n in re.findall(
+                r'class="android.widget.EditText"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"',
+                dump(),
+            )[-1]
+        ]
         tap_at((m[0] + m[2]) // 2, m[1] + 60)
         settle(1.5)
+
     touch()
     type_('beside the pen')
     until(lambda: 'beside the pen' in typed().lower(), 'what is typed being kept')
     shot('notes.both')
     press('back')  # the keyboard, if it's there
-    until(lambda: 'mInputShown=true' not in sh('dumpsys input_method'), 'the keyboard gone')  # while it's still going, it takes the next one too
+    until(
+        lambda: 'mInputShown=true' not in sh('dumpsys input_method'), 'the keyboard gone'
+    )  # while it's still going, it takes the next one too
     if top() == 'WkshtActivity':
         press('back')
     until(lambda: top() == 'MainActivity', 'back')
@@ -168,7 +250,10 @@ def notes():
     says('Your notes') if not small() else None
     if small():
         settle(1)
-        until(lambda: 'text="Calendar"' in dump() or (press('back'), settle(1)) and None, 'the main page')  # a chapter's own page has no calendar
+        until(
+            lambda: 'text="Calendar"' in dump() or (press('back'), settle(1)) and None,
+            'the main page',
+        )  # a chapter's own page has no calendar
         tap_first('Calendar')
     reach('Typed notes')
     until(lambda: 'beside the pen' in screen().lower(), 'it shows on the main screen')
@@ -184,24 +269,38 @@ def notes():
     sh(f'am start -W -n {APP}/.MainActivity')
     says('Go on with notes')
     pick('Class notes')  # every class's, by date
-    until(lambda: 'beside the pen' in screen().lower() and f'{today:%B} {today.year}' in screen(), 'the note under its month')
-    until(lambda: 'yes' in sh(f'ls /data/data/{APP}/cache/notes.pictures/*.jpg >/dev/null 2>&1 && echo yes'), 'the picture of its first page')
+    until(
+        lambda: 'beside the pen' in screen().lower() and f'{today:%B} {today.year}' in screen(),
+        'the note under its month',
+    )
+    until(
+        lambda: (
+            'yes'
+            in sh(f'ls /data/data/{APP}/cache/notes.pictures/*.jpg >/dev/null 2>&1 && echo yes')
+        ),
+        'the picture of its first page',
+    )
     settle(1)
     shot('notes.all')
     fits_in()
-    tap(f"Written notes, {dates_say(0)}")
+    tap(f'Written notes, {dates_say(0)}')
     until(lambda: top() == 'WkshtActivity', 'the written part')
     press('back')
     until(lambda: top() == 'MainActivity', 'back')
-    until(lambda: 'beside the pen' in screen().lower(), 'all of them again')  # some keyboards begin with a capital
+    until(
+        lambda: 'beside the pen' in screen().lower(), 'all of them again'
+    )  # some keyboards begin with a capital
     again()  # typing was used last, but a class's notes open to the pen here
     until(lambda: top() == 'WkshtActivity', 'the pen page again')
 
 
 def recolors():
     """The calendar's colors, in Settings: one that's taken trades places, it's in this device's own file, the main screen has it, and a newer choice from another device shows."""
-    mine = lambda: json.loads(sh(f'cat {ROOT}/study.pane/cloud.sync/progress/devices/*/all.colors.json 2>/dev/null') or '{}')
-    red, purple = (0xd0, 0x14, 0x2c), (0x7b, 0x3a, 0x94)
+    mine = lambda: json.loads(
+        sh(f'cat {ROOT}/study.pane/cloud.sync/progress/devices/*/all.colors.json 2>/dev/null')
+        or '{}'
+    )
+    red, purple = (0xD0, 0x14, 0x2C), (0x7B, 0x3A, 0x94)
     many = lambda i, c: sum(max(abs(a - b) for a, b in zip(p, c)) < 12 for p in pixels(i))
     chapter()
     if small():
@@ -209,17 +308,35 @@ def recolors():
     pick('Settings')
     until(lambda: top() == 'DriveActivity', 'Settings')
     until(lambda: 'Calendar colors' in screen(), 'the colors')
-    reach('Red: Quiz has it, so they trade places')  # of the first row that offers it: Lecture and reading
-    until(lambda: mine().get('items', {}).get('is') == [3, 2, 1, 4, 5, 6], 'the two trading places')
+    reach(
+        'Red: Quiz has it, so they trade places'
+    )  # of the first row that offers it: Lecture and reading
+    until(
+        lambda: mine().get('items', {}).get('is') == [3, 2, 1, 4, 5, 6], 'the two trading places'
+    )
     until(lambda: 'Blue: Quiz has it, so they trade places' in screen(), 'the rows showing it')
     shot('recolors')
     fits_in()
-    push(json.dumps({'version': 1, 'items': {'is': [2, 1, 3, 4, 5, 6], 'at': int(time.time() * 1000) + 86400000}}), f'{ROOT}/study.pane/cloud.sync/progress/devices/other/all.colors.json')
+    push(
+        json.dumps(
+            {
+                'version': 1,
+                'items': {'is': [2, 1, 3, 4, 5, 6], 'at': int(time.time() * 1000) + 86400000},
+            }
+        ),
+        f'{ROOT}/study.pane/cloud.sync/progress/devices/other/all.colors.json',
+    )
     press('back')
     until(lambda: top() == 'MainActivity', 'the main screen')
     pick('Settings')
     until(lambda: top() == 'DriveActivity', 'Settings')
-    until(lambda: 'Purple: Lab has it' not in screen() and 'Blue: Lab has it, so they trade places' in screen(), "the other device's choice")
+    until(
+        lambda: (
+            'Purple: Lab has it' not in screen()
+            and 'Blue: Lab has it, so they trade places' in screen()
+        ),
+        "the other device's choice",
+    )
     sh(f'rm -r {ROOT}/study.pane/cloud.sync/progress/devices/other')
 
 
@@ -234,7 +351,9 @@ def wakes():
     app = sh(f'pidof {APP}').strip()
     sh('input keyevent HOME')
     until(lambda: top() != 'MainActivity', 'the home screen')
-    drawn = lambda: sh("ps -A -o PID,NAME | grep -E 'sandboxed_process|webview_service' | grep -v zygote").split()[::2]
+    drawn = lambda: sh(
+        "ps -A -o PID,NAME | grep -E 'sandboxed_process|webview_service' | grep -v zygote"
+    ).split()[::2]
     was = drawn()
     assert was, 'the page has no process of its own here'
     sh('kill -9 ' + ' '.join(was))
@@ -243,7 +362,9 @@ def wakes():
     says('The first section')
     shot('wakes')
     assert sh(f'pidof {APP}').strip() == app, 'the whole app started over'
-    until(lambda: tap_like('Ch 01') or tap_like('Exam 1') and None, 'the chapter, to tap')  # its exam is folded when the chapter showed by itself at first
+    until(
+        lambda: tap_like('Ch 01') or tap_like('Exam 1') and None, 'the chapter, to tap'
+    )  # its exam is folded when the chapter showed by itself at first
     says('The first section')
     sh(f'am force-stop {APP}')
     prefs('here', at='{"at":5,"parts":[')  # as if kept by an older version
@@ -252,17 +373,52 @@ def wakes():
 
 def studies():
     """The flashcards: what's ready, a card with its picture, writing on it with the pen, choices, the four buttons, and taking one back. Every answer is in this device's own file at once."""
-    f, at = f'{ROOT}/study.pane/cloud.sync/tablet/snapshot.json', f'{ROOT}/study.pane/cloud.sync/tablet/cards'
+    f, at = (
+        f'{ROOT}/study.pane/cloud.sync/tablet/snapshot.json',
+        f'{ROOT}/study.pane/cloud.sync/tablet/cards',
+    )
     s = json.loads(sh(f'cat {f}'))
     s['courses'][0]['groups'][0]['units'][0]['items'][0]['done'] = '2026-12-20T00:00:00.000Z'
     push(json.dumps(s), f)
     card = lambda i, q, a, **x: {'id': i, 't': 0, 'q': q, 'a': a, 's': 'Test 1e, p. 3', **x}
-    push(json.dumps({'format': 1, 'courses': {'test.999': {'test.999/lec/ch.01': {'topics': [['01 Beginnings', '1-1']], 'cards': [
-        card('A-1', 'What is pictured?', 'A **blue** box', f=['box.jpg']), card('A-2', 'Which is it?', '**that one**', o=['this one', 'that one'], r=1), card('A-3', 'And last?', 'The **end**')]}}}}), f'{at}/cards.json')
+    push(
+        json.dumps(
+            {
+                'format': 1,
+                'courses': {
+                    'test.999': {
+                        'test.999/lec/ch.01': {
+                            'topics': [['01 Beginnings', '1-1']],
+                            'cards': [
+                                card('A-1', 'What is pictured?', 'A **blue** box', f=['box.jpg']),
+                                card(
+                                    'A-2',
+                                    'Which is it?',
+                                    '**that one**',
+                                    o=['this one', 'that one'],
+                                    r=1,
+                                ),
+                                card('A-3', 'And last?', 'The **end**'),
+                            ],
+                        }
+                    }
+                },
+            }
+        ),
+        f'{at}/cards.json',
+    )
     b = io.BytesIO()
     Image.new('RGB', (900, 500), (40, 60, 230)).save(b, 'JPEG')
     push(b.getvalue(), f'{at}/box.jpg')
-    lines = lambda: [x[:2] for x in json.loads(sh(f'cat {ROOT}/study.pane/cloud.sync/progress/devices/*/test.999.cards.json 2>/dev/null') or '{"answers":[]}')['answers']]
+    lines = lambda: [
+        x[:2]
+        for x in json.loads(
+            sh(
+                f'cat {ROOT}/study.pane/cloud.sync/progress/devices/*/test.999.cards.json 2>/dev/null'
+            )
+            or '{"answers":[]}'
+        )['answers']
+    ]
     sh(f'am start -W -n {APP}/.MainActivity')
     if small():
         says('Flashcards: 3 ready')
@@ -276,16 +432,31 @@ def studies():
     shot('cards.home')
     tap('Study 3 flashcards')
     says('What is pictured?')
-    i = until(lambda: (lambda i: any(p[2] > 180 and p[0] < 90 for p in pixels(i.resize((96, 96)))) and i)(shot('cards.picture')), 'the picture')
+    i = until(
+        lambda: (
+            lambda i: any(p[2] > 180 and p[0] < 90 for p in pixels(i.resize((96, 96)))) and i
+        )(shot('cards.picture')),
+        'the picture',
+    )
     a, b, y = (800, 300, H // 2) if small() else (W - 200, W - 700, H * 3 // 4)
     sh(f'input swipe {a} {y} {b} {y} 150')
     says('Which is it?')
     sh(f'input swipe {b} {y} {a} {y} 150')
     says('What is pictured?')
     assert lines() == [], 'going by one saves nothing'
-    x = [int(n) for n in re.search(r'text="What is pictured\?"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', dump()).groups()]
+    x = [
+        int(n)
+        for n in re.search(
+            r'text="What is pictured\?"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', dump()
+        ).groups()
+    ]
     y = x[1] - 160  # on the picture
-    pen(('p=0.6', *(((540, y), (600, y + 60)) if small() else ((x[0] + 140, y), (x[0] + 400, y + 60)))))  # a virtual phone stretches a virtual pen's way sideways, from the middle
+    pen(
+        (
+            'p=0.6',
+            *(((540, y), (600, y + 60)) if small() else ((x[0] + 140, y), (x[0] + 400, y + 60))),
+        )
+    )  # a virtual phone stretches a virtual pen's way sideways, from the middle
     j = shot('cards.ink')
     says('Clear')
     assert not same(i, j) and 'What is pictured?' in screen(), 'the pen writes on the card'
@@ -309,18 +480,47 @@ def studies():
     assert '1 of 3 started' in screen(), screen()
     sh(f'am force-stop {APP}')
     sh(f'am start -W -n {APP}/.MainActivity')
-    says('Flashcards: 3 ready' if small() else '1 of 3 started')  # the first one is ready once more, in 10 minutes
+    says(
+        'Flashcards: 3 ready' if small() else '1 of 3 started'
+    )  # the first one is ready once more, in 10 minutes
 
 
 def marked():
     """From a flashcard, the book opens where it says the answer, which stands out there: exactly on it, away and back with H, and still there after a search. One with no spot marks nothing."""
-    f, at = f'{ROOT}/study.pane/cloud.sync/tablet/snapshot.json', f'{ROOT}/study.pane/cloud.sync/tablet/cards'
+    f, at = (
+        f'{ROOT}/study.pane/cloud.sync/tablet/snapshot.json',
+        f'{ROOT}/study.pane/cloud.sync/tablet/cards',
+    )
     s = json.loads(sh(f'cat {f}'))
-    s['courses'][0]['groups'][0]['units'][0]['items'][0].update(done='2026-12-20T00:00:00.000Z', last=5, printed='3-5')
+    s['courses'][0]['groups'][0]['units'][0]['items'][0].update(
+        done='2026-12-20T00:00:00.000Z', last=5, printed='3-5'
+    )
     push(json.dumps(s), f)
     card = lambda i, q, a, **x: {'id': i, 't': 0, 'q': q, 'a': a, 's': 'Test 1e, p. 3', **x}
-    push(json.dumps({'format': 1, 'courses': {'test.999': {'test.999/lec/ch.01': {'topics': [['01 Beginnings', '1-1']], 'cards': [
-        card('A-1', 'Where is it?', '**Here**', at=[4, [[0.3, 0.7, 0.8, 0.73]]]), card('A-2', 'And this?', '**Nowhere**')]}}}}), f'{at}/cards.json')
+    push(
+        json.dumps(
+            {
+                'format': 1,
+                'courses': {
+                    'test.999': {
+                        'test.999/lec/ch.01': {
+                            'topics': [['01 Beginnings', '1-1']],
+                            'cards': [
+                                card(
+                                    'A-1',
+                                    'Where is it?',
+                                    '**Here**',
+                                    at=[4, [[0.3, 0.7, 0.8, 0.73]]],
+                                ),
+                                card('A-2', 'And this?', '**Nowhere**'),
+                            ],
+                        }
+                    }
+                },
+            }
+        ),
+        f'{at}/cards.json',
+    )
     d = pymupdf.open()
     for n in range(6):  # a red bar on each side of the spot, on page 4 only
         p = d.new_page(width=612, height=792)
@@ -328,7 +528,11 @@ def marked():
         if n == 3:
             p.insert_text((160, 0.68 * 792), 'zebra')
         for x in (0.27, 0.8) if n == 3 else ():
-            p.draw_rect((x * 612 + 2, 0.7 * 792, (x + 0.03) * 612 - 2, 0.73 * 792), fill=(1, 0, 0), color=None)
+            p.draw_rect(
+                (x * 612 + 2, 0.7 * 792, (x + 0.03) * 612 - 2, 0.73 * 792),
+                fill=(1, 0, 0),
+                color=None,
+            )
     push(d.tobytes(no_new_id=True), f'{ROOT}/{BOOK}')
     sh(f'am start -W -n {APP}/.MainActivity')
     says('Flashcards: 2 ready') if small() else says('2 ready')
@@ -342,15 +546,33 @@ def marked():
     until(lambda: top() == 'ReadActivity', 'the book')
 
     def yellow(i, is_=lambda p: p[0] > 225 and p[1] > 225 and p[2] < 140):
-        its = [(x, y) for y in range(TOP + 4, H - 40, 2) for x in range(0, W, 2) if is_(i.getpixel((x, y)))]
-        return its and (min(x for x, _ in its), min(y for _, y in its), max(x for x, _ in its), max(y for _, y in its))
+        its = [
+            (x, y)
+            for y in range(TOP + 4, H - 40, 2)
+            for x in range(0, W, 2)
+            if is_(i.getpixel((x, y)))
+        ]
+        return its and (
+            min(x for x, _ in its),
+            min(y for _, y in its),
+            max(x for x, _ in its),
+            max(y for _, y in its),
+        )
+
     a = until(lambda: yellow(shot('marked')), 'the spot standing out')
     settle(1)
     i = shot('marked')
     a, r = yellow(i), yellow(i, lambda p: p[0] > 200 and p[1] < 60 and p[2] < 60)
     assert a[2] - a[0] > 8 * (a[3] - a[1]) and r, (a, r)
-    wide = r[2] - r[0]  # from the start of one bar to the end of the other: 0.27 to 0.83 of the page
-    assert abs((a[0] - r[0]) / wide - 0.03 / 0.56) < 0.02 and abs((r[2] - a[2]) / wide - 0.03 / 0.56) < 0.02 and abs(a[1] - r[1]) < 12 and abs(a[3] - r[3]) < 12, (a, r)
+    wide = (
+        r[2] - r[0]
+    )  # from the start of one bar to the end of the other: 0.27 to 0.83 of the page
+    assert (
+        abs((a[0] - r[0]) / wide - 0.03 / 0.56) < 0.02
+        and abs((r[2] - a[2]) / wide - 0.03 / 0.56) < 0.02
+        and abs(a[1] - r[1]) < 12
+        and abs(a[3] - r[3]) < 12
+    ), (a, r)
     assert TOP < a[1] and a[3] < H - 60, a
     fits_in('Highlight')
     tap('Highlight')
@@ -362,7 +584,12 @@ def marked():
     type_('zebra')
     settle(1.5)
     closes()
-    until(lambda: 'Highlight' in screen() and top() == 'ReadActivity' and yellow(shot('marked.after')), 'it is still there after a search')
+    until(
+        lambda: (
+            'Highlight' in screen() and top() == 'ReadActivity' and yellow(shot('marked.after'))
+        ),
+        'it is still there after a search',
+    )
     scroll(lambda: not yellow(shot()), up=False)
     tap('Highlight')
     tap('Highlight')
@@ -376,15 +603,33 @@ def marked():
     tap_first('Book')
     until(lambda: top() == 'ReadActivity', 'the book again')
     settle(2)
-    assert not yellow(shot('marked.none')) and 'Highlight' not in screen(), 'nothing is marked when nothing is known'
+    assert not yellow(shot('marked.none')) and 'Highlight' not in screen(), (
+        'nothing is marked when nothing is known'
+    )
     assert here()[BOOK] == md5(d.tobytes(no_new_id=True)), 'the book itself is untouched'
 
 
 def popped():
     """A part of the panel on a screen of its own, beside the main one: Android's split screen has both, the main one goes on without it, notes typed there are here again after it closes, and there's one of each at most."""
-    parts = lambda: len(set(re.findall(r'ActivityRecord\{\w+ \w+ \S+/\.PartActivity t(\d+)', sh('dumpsys activity activities'))))
-    front = lambda: {a for a, state in re.findall(r'\* Hist +#\d+: ActivityRecord\{\w+ \w+ \S+/\.(\w+) [\s\S]*?\bstate=(\w+)', sh('dumpsys activity activities')) if state == 'RESUMED'}
-    both = lambda: until(lambda: {'MainActivity', 'PartActivity'} <= front(), 'both beside each other')
+    parts = lambda: len(
+        set(
+            re.findall(
+                r'ActivityRecord\{\w+ \w+ \S+/\.PartActivity t(\d+)',
+                sh('dumpsys activity activities'),
+            )
+        )
+    )
+    front = lambda: {
+        a
+        for a, state in re.findall(
+            r'\* Hist +#\d+: ActivityRecord\{\w+ \w+ \S+/\.(\w+) [\s\S]*?\bstate=(\w+)',
+            sh('dumpsys activity activities'),
+        )
+        if state == 'RESUMED'
+    }
+    both = lambda: until(
+        lambda: {'MainActivity', 'PartActivity'} <= front(), 'both beside each other'
+    )
     chapter()
     pick('Calendar')
     tap('Calendar in a window of its own')
@@ -392,7 +637,9 @@ def popped():
     settle(3)
     shot('popped.calendar')
     assert parts() == 1
-    sh(f'am start -W -n {APP}/.MainActivity')  # as when it's opened from its picture again: what's typed or tapped is for it then
+    sh(
+        f'am start -W -n {APP}/.MainActivity'
+    )  # as when it's opened from its picture again: what's typed or tapped is for it then
     settle(2)
     both()
     tap_first('Reading')  # half a tablet is as narrow as a phone

@@ -9,6 +9,7 @@ a half-made copy of the made-up courses (made.up.<number>), what coverage.py mad
 What stays: made.up, build, program, and what has passed (tests/passed.json, pane.trial/tested.json). Nothing is ever removed by a guess: only by these names, and nothing that changed in the last 5 minutes,
 since a run may still be writing there.
 """
+
 import re
 import shutil
 import sys
@@ -27,9 +28,15 @@ BUSY = 5 * 60
 def found(temp, away, home):
     out = [d for d in temp.iterdir() if LEFT.fullmatch(d.name)]
     if away.is_dir():
-        out += [d for d in away.iterdir() if re.fullmatch(r'made\.up\.\d+', d.name) or d.name == 'pane.cover']
+        out += [
+            d
+            for d in away.iterdir()
+            if re.fullmatch(r'made\.up\.\d+', d.name) or d.name == 'pane.cover'
+        ]
     if home.is_dir() and home.resolve() != away.resolve():
-        out += [home / n for n in ('made.up', 'tests', 'build', 'pane.cover') if (home / n).is_dir()]
+        out += [
+            home / n for n in ('made.up', 'tests', 'build', 'pane.cover') if (home / n).is_dir()
+        ]
     return [d for d in out if d.is_dir() and not d.is_symlink()]
 
 
@@ -55,25 +62,54 @@ def clear(temp, away, home, look=False, now=None):
         go = [d for d in all_ if d not in busy]
         if not look:
             list(pool.map(lambda d: shutil.rmtree(d, ignore_errors=True), go))
-    return go, sum(n for d, (n, _) in zip(all_, sizes) if d in go), busy + ([] if look else [d for d in go if d.exists()])
+    return (
+        go,
+        sum(n for d, (n, _) in zip(all_, sizes) if d in go),
+        busy + ([] if look else [d for d in go if d.exists()]),
+    )
 
 
 def test():
     with tempfile.TemporaryDirectory() as t:
         temp, away, home = (Path(t) / n for n in ('temp', 'away', 'home'))
-        goes = [temp / 'tablet.tests.a1', temp / 'pane.tests.b2.first', away / 'made.up.77', away / 'pane.cover', home / 'made.up']
-        stays = [temp / 'tablet.tests', temp / 'my.tablet.tests.a1', temp / 'someone.else', away / 'made.up', away / 'made.up.pages', away / 'pane.trial', away / 'tests', home / 'more']
+        goes = [
+            temp / 'tablet.tests.a1',
+            temp / 'pane.tests.b2.first',
+            away / 'made.up.77',
+            away / 'pane.cover',
+            home / 'made.up',
+        ]
+        stays = [
+            temp / 'tablet.tests',
+            temp / 'my.tablet.tests.a1',
+            temp / 'someone.else',
+            away / 'made.up',
+            away / 'made.up.pages',
+            away / 'pane.trial',
+            away / 'tests',
+            home / 'more',
+        ]
         for d in goes + stays:
             (d / 'in').mkdir(parents=True)
             (d / 'in/a.txt').write_bytes(b'12345')
         (temp / 'pane.tests.file').write_text('a file, not a folder')
         soon = time.time() + BUSY + 60
-        assert clear(temp, away, home)[0] == [] and all(d.exists() for d in goes), 'something a run may still be writing was removed'
-        assert clear(temp, away, home, look=True, now=soon)[1] == 25 and all(d.exists() for d in goes), 'looking removed something'
-        assert clear(temp, away, home, now=soon)[2] == [] and not any(d.exists() for d in goes), 'something is still there'
-        assert all((d / 'in/a.txt').exists() for d in stays) and (temp / 'pane.tests.file').exists(), 'something else was removed'
+        assert clear(temp, away, home)[0] == [] and all(d.exists() for d in goes), (
+            'something a run may still be writing was removed'
+        )
+        assert clear(temp, away, home, look=True, now=soon)[1] == 25 and all(
+            d.exists() for d in goes
+        ), 'looking removed something'
+        assert clear(temp, away, home, now=soon)[2] == [] and not any(d.exists() for d in goes), (
+            'something is still there'
+        )
+        assert (
+            all((d / 'in/a.txt').exists() for d in stays) and (temp / 'pane.tests.file').exists()
+        ), 'something else was removed'
         (away / 'made.up.5').mkdir()
-        assert clear(temp, away, away, now=soon)[2] == [] and (away / 'made.up').exists(), 'AWAY is .study.pane itself: its own courses were removed'
+        assert clear(temp, away, away, now=soon)[2] == [] and (away / 'made.up').exists(), (
+            'AWAY is .study.pane itself: its own courses were removed'
+        )
     print('What the tests leave behind: found, and only that.')
 
 
@@ -83,6 +119,8 @@ if __name__ == '__main__':
         sys.exit()
     look = '--look' in sys.argv[1:]
     gone, room, left = clear(Path(tempfile.gettempdir()), AWAY, Path.home() / '.study.pane', look)
-    print(f"{'There are' if look else 'Removed'} {len(gone)} folders the tests left behind, {room / 1e9:.1f} GB.")
+    print(
+        f'{"There are" if look else "Removed"} {len(gone)} folders the tests left behind, {room / 1e9:.1f} GB.'
+    )
     for d in left:
         print(f'  Still in use, so left alone: {d}')
