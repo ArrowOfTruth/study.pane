@@ -250,7 +250,7 @@ def share(todo, n, ready, tell, again=True):
                     off.append(1)
                 return sh('getprop sys.boot_completed').strip() == '1'
             until(up, 'the virtual tablet starting', 300)
-            runs.append(subprocess.Popen([sys.executable, '-X', 'utf8', __file__, '--device', args.device, '--apk', str(apk), '--each', *(['--slow'] if args.slow else []), *(t.__name__ for t in todo)],
+            runs.append(subprocess.Popen([sys.executable, '-X', 'utf8', __file__, '--device', args.device, '--apk', str(apk), '--each', *(['--measured', args.measured] if args.measured else []), *(['--slow'] if args.slow else []), *(t.__name__ for t in todo)],
                                          env={**os.environ, 'PANE_LINE': str(line), 'PANE_EYES': str(eyes())}))
         heard = set()
         while True:
@@ -332,6 +332,7 @@ def main():
     global args, out
     a = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     a.add_argument('names', nargs='*')
+    a.add_argument('--measured', help='write down there which lines of the app run, with the app of build_app.py --measured (give that as --apk)')
     a.add_argument('--each', action='store_true', help=argparse.SUPPRESS)  # the names just as given, twice if they're there twice
     a.add_argument('--device')
     a.add_argument('--apk')
@@ -383,6 +384,8 @@ def main():
             until(lambda: app.exists() or app.with_name('none').exists(), 'the app being built', 200)  # on GitHub another computer builds it meanwhile
             if not app.exists():
                 sys.exit("There's no app to test: it couldn't be built.")
+            if args.measured:
+                return app  # it isn't the one that goes out, so nothing it passes counts for a release
             if (DEV or tested.RESULTS) and not tested.builder().check(app):
                 to = tested.APK
                 if DEV and (not to.exists() or tested.sha(to) != tested.sha(app)):
@@ -438,6 +441,8 @@ def one(t, name):
         shot(f'{t.__name__}.failed')
         (out / f'{t.__name__}.failed.txt').write_text(look_now() or '', encoding='utf-8')  # and what a screen reader would read on it
     log = sh('logcat -d -s AndroidRuntime:E pane:W')
+    if args.measured:
+        collected(name)
     if 'the ink was still being drawn' in log and not wrong:
         wrong = "the ink library's drawing thread didn't stop in time (Guard)"
     crash = 'FATAL EXCEPTION: ' in log and f'Process: {APP}' in log or re.search(r'am_crash.*\b' + re.escape(APP), sh('logcat -b events -d -s am_crash:I'))  # the second: also one in native code, as in a library that draws
@@ -460,6 +465,28 @@ def one(t, name):
     return ok
 
 
+MEASURED = f'/data/data/{APP}/files/measured'
+
+
+def measures():
+    """Have the app wait at each start until its pages are measured, and start what does that."""
+    to = Path(args.measured)
+    to.mkdir(parents=True, exist_ok=True)
+    sh(f'mkdir -p {MEASURED}; touch {MEASURED}/wait')
+    own(f'/data/data/{APP}/files')
+    return subprocess.Popen(['node', str(HERE / 'measure.pages.ts'), str(SDK / f'platform-tools/adb{EXE}'), args.device, APP, str(to / 'pages')], stderr=(to / f'pages.{args.device}.log').open('w'))
+
+
+def collected(name):
+    """Get what the app wrote down while a test ran. It's written twice a second, so the last bit has to be waited for."""
+    time.sleep(1)
+    to = Path(args.measured) / 'java'
+    to.mkdir(exist_ok=True)
+    for f in sh(f'cd {MEASURED} && ls *.exec').split():
+        (to / f'{name}.{args.device}.{f}').write_bytes(adb('exec-out', f'cat {MEASURED}/{f}'))
+    sh(f'am force-stop {APP}; cd {MEASURED} && rm -f *.exec *.part here.*')
+
+
 def each(todo):
     """Run these on the virtual tablet that's there (--device): the ones no other tablet has taken. One that fails runs once more at the end. If it passes then, that counts, and it's named
     (tested.py): it can be a fault that shows only now and then."""
@@ -473,10 +500,13 @@ def each(todo):
     sh(f'settings put system screen_off_timeout 1800000; settings put global stay_on_while_plugged_in 7; wm dismiss-keyguard')
     rested()
     busy = subprocess.Popen([str(SDK / f'platform-tools/adb{EXE}'), '-s', args.device, 'shell', 'for i in 1 2 3 4 5 6; do while :; do :; done & done; wait # makes.it.slow'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) if args.slow else None
+    pages = measures() if args.measured else None
     failed = {k: t for k, t in enumerate(todo) if mine(k) and not one(t, k)}
     if failed:
         print(f"Once more: {', '.join(t.__name__ for t in failed.values())}", flush=True)
     bad = sum(not one(t, f'{k}.again') for k, t in failed.items())
+    if pages:
+        pages.kill()
     if busy:
         busy.kill()
         sh('pkill -f makes.it.slo[w]')  # they go on by themselves, and a tablet that's kept got slower with every run

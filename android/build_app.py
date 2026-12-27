@@ -5,6 +5,7 @@
     python build_app.py --version N  with this version number (for tests)
     python build_app.py --unsigned    without signing it: unsigned.apk
     python build_app.py --sign FILE   sign that one: study.pane.apk
+    python build_app.py --measured    one that writes down which of its lines run, for measuring the tests: measured.apk, with measured.classes/ beside it. It never goes out
     python build_app.py --parts FILE  what a built app has in it, for comparing two (see parts)
 
 Needs the Android SDK in C:/Android (platforms/android-37.2, build-tools/37.0.0) and a JDK 17 or newer on the path. No Gradle:
@@ -21,7 +22,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 PANE = HERE.parent
-sys.path.insert(0, str(PANE / 'course.tools'))
+sys.path[:0] = [str(PANE / 'course.tools'), str(PANE / 'tools')]
 from where import AWAY, EXE, LIVE  # noqa: E402
 SDK = Path(os.environ.get('ANDROID_HOME', 'C:/Android'))
 TOOLS, PLATFORM = SDK / 'build-tools/37.0.0', SDK / 'platforms/android-37.2/android.jar'
@@ -225,6 +226,22 @@ def sign(plain, to):
         shutil.copyfile(new, to)
 
 
+def measured(t, jars, to):
+    """Have the app's classes write down what runs (JaCoCo), and keep them as they were in `to`: the numbers are read with those."""
+    import standards  # only here: an app that goes out needs none of its tools
+    agent, cli = standards.other('jacoco-agent'), standards.other('jacoco-cli')
+    for name in ('jacoco-agent', 'jacoco-cli'):
+        standards.get_other(name)
+    shutil.rmtree(to, ignore_errors=True)
+    shutil.copytree(t / 'classes', to)
+    run(jdk('java'), '-jar', cli, 'instrument', to, '--dest', t / 'measured')
+    shutil.rmtree(t / 'classes')
+    (t / 'measured').replace(t / 'classes')
+    run(jdk('javac'), '--release', '17', '-Xlint:-options', '-encoding', 'utf-8', '-cp', os.pathsep.join(map(str, [PLATFORM, agent])), '-d', t / 'classes', *(HERE / 'measure').rglob('*.java'))
+    jars.append(agent)
+    return ['-keep class study.pane.measure.** { *; }', '-keep class org.jacoco.** { *; }']
+
+
 def dex(t, jars):
     """The app's code as Android runs it, made small by R8. That takes most of a build, and gives the same thing for the same code, so what it made last is kept: with only a page
     changed, it isn't made again. What it's kept by is everything R8 is given."""
@@ -254,6 +271,7 @@ def main():
     p.add_argument('--version', type=int, default=int(time.time() // 60))  # minutes, so each build is newer than the last
     p.add_argument('--parts', type=Path)
     p.add_argument('--unsigned', action='store_true')
+    p.add_argument('--measured', action='store_true')
     p.add_argument('--sign', type=Path)
     p.add_argument('--libs', action='store_true')  # only get Google's library
     a = p.parse_args()
@@ -263,6 +281,9 @@ def main():
         print('\n'.join(f'{h} {n}' for n, h in sorted(parts(a.parts).items())) + f'\nall of it: {contents(a.parts)}')
         return
     a.out = (a.out or AWAY / 'build').resolve()
+    if a.measured:
+        global KEYS
+        KEYS = AWAY / 'measure.keys'  # never yours: this app can be looked into
     if a.sign:
         a.out.mkdir(parents=True, exist_ok=True)
         return sign(a.sign, a.out / 'study.pane.apk')
@@ -281,12 +302,19 @@ def main():
         shutil.copytree(HERE / 'res', t / 'ours')
         look(t / 'ours')
         run(TOOLS / f'aapt2{EXE}', 'compile', '--dir', t / 'ours', '-o', t / 'res.zip')
-        run(TOOLS / f'aapt2{EXE}', 'link', '-I', PLATFORM, '--manifest', HERE / 'AndroidManifest.xml', '-A', t / 'assets', '-o', t / 'a.apk',
+        manifest = HERE / 'AndroidManifest.xml'
+        if a.measured:
+            its = '<provider android:name="study.pane.measure.Measure" android:authorities="study.pane.app.measure" android:exported="false" />\n  </application>'
+            (t / 'AndroidManifest.xml').write_text(manifest.read_text(encoding='utf-8').replace('</application>', its), encoding='utf-8')
+            manifest = t / 'AndroidManifest.xml'
+        run(TOOLS / f'aapt2{EXE}', 'link', '-I', PLATFORM, '--manifest', manifest, '-A', t / 'assets', '-o', t / 'a.apk',
             '--version-code', a.version, '--version-name', time.strftime('%Y.%m.%d %H:%M'), '--auto-add-overlay', '--java', t / 'gen',
             '--extra-packages', ':'.join(sorted(set(packages))), '--proguard', t / 'views.pro', *(x for c in [*compiled, t / 'res.zip'] for x in ('-R', c)))
         (t / 'src.txt').write_text('\n'.join(f'"{f.as_posix()}"' for f in [*(HERE / 'java').rglob('*.java'), *(t / 'gen').rglob('*.java')]), encoding='utf-8')
         run(jdk('javac'), '--release', '17', '-nowarn', '-Xlint:-options', '-encoding', 'utf-8', '-cp', os.pathsep.join(map(str, [PLATFORM, *jars])),
             '-d', t / 'classes', f"@{t / 'src.txt'}")
+        if a.measured:
+            rules += measured(t, jars, a.out / 'measured.classes')
         with zipfile.ZipFile(t / 'app.jar', 'w') as z:
             for f in (t / 'classes').rglob('*.class'):
                 z.write(f, f.relative_to(t / 'classes').as_posix())
@@ -297,11 +325,13 @@ def main():
                 for n in y.namelist():
                     if n.endswith('.dex') or n.startswith('META-INF/services/'):  # the services are how Kotlin finds Android's main thread
                         z.writestr(n, y.read(n))
+            if a.measured:
+                z.writestr('jacoco-agent.properties', 'output=none\nsessionid=app\n')
             for n, so in sorted(native.items()):
                 z.writestr(n, so)
         run(TOOLS / f'zipalign{EXE}', '-f', '-P', '16', '4', t / 'a.apk', t / 'b.apk')
         a.out.mkdir(parents=True, exist_ok=True)
-        to = a.out / ('unsigned.apk' if a.unsigned else 'study.pane.apk')
+        to = a.out / ('unsigned.apk' if a.unsigned else 'measured.apk' if a.measured else 'study.pane.apk')
         if a.unsigned:
             shutil.copyfile(t / 'b.apk', to)
         else:
