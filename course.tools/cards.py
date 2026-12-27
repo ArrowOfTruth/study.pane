@@ -30,7 +30,8 @@ It reads every one and writes study.pane/cloud.sync/tablet/cards/:
     cards.json     { format, courses: { "<course>": { "<unit>": { topics: [[name, its sections in the book]], cards: [...] } } } }
                    A card: id, t (its topic, from 0), q, a, s (where it's from), and if it has them o (the choices), r (the right one, from 0), n (a note),
                    f and b (the pictures on its front and back), like (cards with the same number are look-alikes: the same answer, or the same question),
-                   and at (where the book says it: [the page of the chapter's PDF, from 1, [[left, top, right, bottom], ...] as parts of that page], from places.py).
+                   at (where the book says it: [the page of the chapter's PDF, from 1, [[left, top, right, bottom], ...] as parts of that page], from places.py),
+                   v (when a vid says it: [the vid's ID in the pane, the second, the words]) and p (which of the professor's slides has it: [the file's name, its page, its title]), from moments.py.
     *.jpg          the pictures, made small enough for a tablet. The name has a hash of the one it was made from.
 
 A card's ID never changes, and your answers are kept by it, so a card can be reworded without losing them.
@@ -235,6 +236,10 @@ def make(root=ROOT, out=OUT, check=False):
         for c in cards:
             if (spots.get(c['id']) or {}).get('at'):  # none is marked: the page still opens
                 c['at'] = [spots[c['id']]['page'], spots[c['id']]['at']]
+        moments = f.with_name(f.name.replace('.flashcards.md', '.moments.json'))
+        moments = json.loads(moments.read_text(encoding='utf-8')) if moments.exists() else {}
+        for c in cards:
+            c.update({k: its[kind] for k, kind in (('v', 'vid'), ('p', 'slide')) if (its := moments.get(c['id'], {})).get(kind)})
         alike(cards)
         courses.setdefault(course, {})[f'{course}/{side}/{unit}'] = {'topics': [[name, places.get(name, '')] for name, _ in topics], 'cards': cards}
     text = json.dumps({'format': FORMAT, 'courses': courses}, ensure_ascii=False, separators=(',', ':')) + '\n'
@@ -268,6 +273,7 @@ def test():
                 '### CP-01\nQ: Name it.\nA: It is **that**\nFront image: [a](../../a.png)\nNote: Careful.\n\n## 02 Two\n\n### SA-01\nQ: Give two:\n- one\n- two\nA: First\nSecond\n')
         file.write_text(text, encoding='utf-8')
         (cards / 'test.1.ch.01.places.json').write_text('{"MC-01": {"of": "x", "page": 3, "at": [[0.1, 0.2, 0.5, 0.25]], "words": "this"}, "CP-01": {"of": "x", "none": "why"}}', encoding='utf-8')
+        (cards / 'test.1.ch.01.moments.json').write_text('{"_from": [], "MC-01": {"of": "x"}, "CP-01": {"of": "x", "vid": ["vid:a", 61.5, "it is that"], "slide": ["a.pdf", 2, "That"]}}', encoding='utf-8')
         assert check((), d) == (3, []), check((), d)
         assert check(['test.1/lec/ch.09'], d)[1] == ['test.1/lec/ch.09: it has no flashcard file']
         asked = home / 'reading/book/test.1.ch.01.book.questions.md'
@@ -290,6 +296,7 @@ def test():
         a, b, c = u['cards']
         assert (a['q'], a['o'], a['r'], a['a']) == ('Which?', ['this', 'that'], 1, '**that**'), a
         assert a['at'] == [3, [[0.1, 0.2, 0.5, 0.25]]] and 'at' not in b, 'the spot in the book, if there is one'
+        assert b['v'] == ['vid:a', 61.5, 'it is that'] and b['p'] == ['a.pdf', 2, 'That'] and 'v' not in a, 'when a vid says it, and its slide'
         assert b['n'] == 'Careful.' and b['like'] == a['like'], 'the same answer'
         assert (c['q'], c['a'], c['t'], 'like' in c) == ('Give two:\none\ntwo', 'First\nSecond', 1, False), c
         first = b['f'][0]

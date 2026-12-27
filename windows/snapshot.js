@@ -27,10 +27,11 @@ function view(root, { courses, problems: missing }, progress, paths) {
       const s = saved.of(i.id, i.was);
       const part = i.type === 'reading' && of && { part: rules.partOf(timed(of), i.section) || (timed(of).length ? 0 : 1) }; // where its part of the wksht starts
       const more = paths && { ...(['vidwksht', 'wksht'].includes(i.type) && i.file && { turns: rules.turns(timed(i), i.type === 'wksht') }), ...(i.type === 'reading' && of && { turn: rules.turnTo(timed(of), rules.startOf(timed(of), i.section, i.first), true) }) }; // to play vids and read beside a wksht there
-      const { words, ...its } = i;
+      const { words, from, stem, ...its } = i;
       return { ...its, ...(paths && words && { captions: `study.pane/cloud.sync/tablet/captions/${captions.name(words)}` }), file: at(i.file), ...(i.answers !== undefined && { answers: at(i.answers) }), done: s.done || null, set: s.set.done || 0, at: s.at || 0, atSet: s.set.at || 0, ...part, share: rules.share(s), ...(i.type === 'vid' && s.watched?.length && { watched: s.watched, length: s.length }), planned: s.planned || null, plannedSet: s.set.planned || 0, ...more };
     };
-    return { ...c, links: c.links.map(shown),
+    const { by, speakers, ...its } = c; // these are only for adding files (adding.js)
+    return { ...its, links: c.links.map(shown),
              groups: c.groups.map(g => ({ ...g, links: g.links.map(shown), units: g.units.map(u => ({
                ...u, items: u.items.map(i => state(i, u.items.find(w => w.type === 'wksht' && w.book === i.book && w.file))), links: u.links.map(shown) })) })) };
   });

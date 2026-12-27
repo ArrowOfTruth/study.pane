@@ -213,7 +213,7 @@ function unit(c, side, row) {
     for (const v of vids(read(path.join(c.repo, 'source', 'vids', row.unit, from, 'readme.md')))) {
       const saved = v.saved && path.join(c.repo, '_untracked', 'source', 'vids', row.unit, from, v.saved);
       const said = words && v.stem && path.join(c.repo, words.level, row.unit, words.folder, from, `${v.stem}${words.file}.${words.ext[0]}`); // each word's time
-      u.items.push({ type: 'vid', id: `vid:${v.key}`, title: v.title, url: v.url, minutes: v.minutes, by, file: saved && fs.existsSync(saved) ? saved : null, words: said && fs.existsSync(said) ? said : null });
+      u.items.push({ type: 'vid', id: `vid:${v.key}`, title: v.title, url: v.url, minutes: v.minutes, by, from: from.startsWith(X) ? from.slice(X.length) : from, stem: v.stem, file: saved && fs.existsSync(saved) ? saved : null, words: said && fs.existsSync(said) ? said : null });
       for (const k of ofVid) {
         const file = v.stem && k.ext.map(e => path.join(c.repo, k.level, k.folder, row.unit, `${v.stem}${k.file}.${e}`)).find(f => fs.existsSync(f));
         const what = k.label.replace(/^vid /i, '');
@@ -317,7 +317,7 @@ function scan(root) {
         problems.push(`${name}'s schedule.md doesn't list ${side}/${d}, so it isn't shown.`);
       }
     }
-    courses.push({ code: c.code, folder, name, title: about.title || '', color: about.color, groups, links: general(c), dates: dates(text) });
+    courses.push({ code: c.code, folder, name, title: about.title || '', color: about.color, by: about.professor || '', speakers, groups, links: general(c), dates: dates(text) });
   }
   return { courses, problems };
 }
@@ -342,4 +342,4 @@ function answers(root, wksht) {
   return { pages: same ? t.pages : [], slides: slides ? t.slides : [], old: !same || !!t.slides_built && !slides };
 }
 
-module.exports = { scan, readings, vids, schedule, dates, answers, answersPdf, slidesPdf };
+module.exports = { scan, readings, vids, schedule, dates, answers, answersPdf, slidesPdf, named };

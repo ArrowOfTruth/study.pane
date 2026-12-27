@@ -146,6 +146,37 @@ final class Look {
         return b;
     }
 
+    /** One of a few, side by side: the one that's picked is filled in, as on the computer. */
+    static LinearLayout pick(Context c, String[] names, java.util.function.IntConsumer f) {
+        LinearLayout l = new LinearLayout(c);
+        l.setBackground(pill(c, color(c, R.color.side), 0));
+        l.setPadding(px(c, 4), px(c, 4), px(c, 4), px(c, 4));
+        for (int i = 0; i < names.length; i++) { int n = i; l.addView(button(c, names[i], false, v -> f.accept(n)), new LinearLayout.LayoutParams(0, -2, 1)); }
+        return l;
+    }
+    static void picked(LinearLayout l, int on) {
+        for (int i = 0; i < l.getChildCount(); i++) {
+            TextView b = (TextView) l.getChildAt(i);
+            Context c = b.getContext();
+            GradientDrawable here = pill(c, i == on ? color(c, R.color.accent) : 0, 0), at = pill(c, i == on ? color(c, R.color.accent) : 0, 0);
+            at.setStroke(px(c, 3), color(c, i == on ? R.color.text : R.color.accent));
+            StateListDrawable all = new StateListDrawable();
+            all.addState(new int[] { android.R.attr.state_focused }, at);
+            all.addState(new int[0], here);
+            b.setBackground(all);
+            b.setTextColor(color(c, i == on ? R.color.card : R.color.text));
+            b.setSelected(i == on);
+        }
+    }
+    /** A row of a list that says something: what, and more about it below. */
+    static LinearLayout row(Context c, TextView what, TextView more) {
+        LinearLayout l = column(c);
+        l.setPadding(px(c, 8), px(c, 10), px(c, 8), px(c, 10));
+        l.addView(what);
+        l.addView(more);
+        return l;
+    }
+
     static CheckBox check(Context c, View.OnClickListener f) {
         CheckBox b = new CheckBox(c);
         b.setTextSize(15);

@@ -338,7 +338,7 @@ def marked():
     says('Where is it?')
     tap('Show the answer')
     says('Here')
-    tap('Open the book')
+    tap_first('Book')
     until(lambda: top() == 'ReadActivity', 'the book')
 
     def yellow(i, is_=lambda p: p[0] > 225 and p[1] > 225 and p[2] < 140):
@@ -373,8 +373,40 @@ def marked():
     says('And this?')
     tap('Show the answer')
     says('Nowhere')
-    tap('Open the book')
+    tap_first('Book')
     until(lambda: top() == 'ReadActivity', 'the book again')
     settle(2)
     assert not yellow(shot('marked.none')) and 'Highlight' not in screen(), 'nothing is marked when nothing is known'
     assert here()[BOOK] == md5(d.tobytes(no_new_id=True)), 'the book itself is untouched'
+
+
+def popped():
+    """A part of the panel on a screen of its own, beside the main one: Android's split screen has both, the main one goes on without it, notes typed there are here again after it closes, and there's one of each at most."""
+    parts = lambda: len(set(re.findall(r'ActivityRecord\{\w+ \w+ \S+/\.PartActivity t(\d+)', sh('dumpsys activity activities'))))
+    front = lambda: {a for a, state in re.findall(r'\* Hist +#\d+: ActivityRecord\{\w+ \w+ \S+/\.(\w+) [\s\S]*?\bstate=(\w+)', sh('dumpsys activity activities')) if state == 'RESUMED'}
+    both = lambda: until(lambda: {'MainActivity', 'PartActivity'} <= front(), 'both beside each other')
+    chapter()
+    pick('Calendar')
+    tap('Calendar in a window of its own')
+    both()
+    settle(3)
+    shot('popped.calendar')
+    assert parts() == 1
+    sh(f'am start -W -n {APP}/.MainActivity')  # as when it's opened from its picture again: what's typed or tapped is for it then
+    settle(2)
+    both()
+    tap_first('Reading')  # half a tablet is as narrow as a phone
+    says('The first section')
+    press('back')  # to the list, which has a row for it
+    tap('Calendar')
+    settle(2)
+    shot('popped.main')
+    assert parts() == 1, 'the one it has is shown, not a second one'
+    tap_at(W * 3 // 4, H * 7 // 10)
+    settle(1)
+    press('back')
+    until(lambda: parts() == 0, 'closing it')
+    until(lambda: top() == 'MainActivity', 'the main screen by itself')
+    settle(3)
+    shot('popped.back')
+    assert parts() == 0

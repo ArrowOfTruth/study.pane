@@ -42,7 +42,7 @@ final class Sync {
     private static final int AT_ONCE = 4, TRIES = 3, LONGEST = 60; // seconds to wait when OneDrive says so
     static final long ROOM = 200_000_000L; // left free on the device
     private static final long ALL = 6 * 3_600_000L; // how often every folder is read, changed or not
-    private static final int SOON = 1, HOURLY = 2, BIG = 3; // its jobs
+    private static final int SOON = 1, HOURLY = 2, BIG = 3, LARGE = 4; // its jobs
 
     // ---- what to do with a file
 
@@ -64,8 +64,11 @@ final class Sync {
     static boolean own(String path) { return path.startsWith(Store.MINE + Store.device() + "/") && path.endsWith(".json"); }
     /** This device's address, for the vid on the computer to reach it (Follow). */
     private static boolean address(String path) { return path.equals(Follow.LINK + "/at." + Store.device() + ".json"); }
+    /** What another app shared with this one (ShareActivity). It leaves here once the computer has given it its place. */
+    static final String ADDED = "study.pane/cloud.sync/added/files/";
+    static boolean added(String path) { return path.startsWith(ADDED + Store.device() + ".") && !path.contains("/../"); }
     /** The only files that ever go up. */
-    static boolean yours(String path) { return own(path) || address(path) || path.matches("[^/]+/product/wkshts/.+\\.wksht\\.pdf") && !path.contains("/../") || Note.is(path); }
+    static boolean yours(String path) { return own(path) || address(path) || added(path) || path.matches("[^/]+/product/wkshts/.+\\.wksht\\.pdf") && !path.contains("/../") || Note.is(path); }
 
     // ---- where in your OneDrive
 
@@ -96,11 +99,11 @@ final class Sync {
     private static volatile String doing = "";
     private static volatile long ran;
     static volatile String newer; // OneDrive has a newer copy of the wksht that's open. It asks for it again once you've stopped writing
-    static volatile Runnable watch; // told on any thread, when there's something new to show
+    static final java.util.Set<Runnable> watch = java.util.concurrent.ConcurrentHashMap.newKeySet(); // told on any thread, when there's something new to show
 
     private static SharedPreferences saved(Context c) { return c.getSharedPreferences("sync", Context.MODE_PRIVATE); }
 
-    /** Something was written here. It goes up right away, or as soon as there's Wi-Fi, even with the app closed. */
+    /** Something was written here. It goes up right away, or as soon as there's a connection to use, even with the app closed. */
     static void changed(Context c, String path) {
         if (!Store.ready(c) || path == null || !yours(path)) return;
         waiting(c, path, true);
@@ -117,18 +120,25 @@ final class Sync {
         line.execute(() -> { queued.set(false); run(a, all, false); });
     }
 
-    /** Have Android start it when there's Wi-Fi, and once an hour. */
+    /** Have Android start it when there's a connection to sync over, and once an hour. */
     private static void schedule(Context c) {
         JobScheduler s = c.getSystemService(JobScheduler.class);
         ComponentName job = new ComponentName(c, SyncJob.class);
-        if (s.getPendingJob(HOURLY) == null) s.schedule(new JobInfo.Builder(HOURLY, job).setRequiredNetworkType(JobInfo.NETWORK_TYPE_UNMETERED).setPeriodic(3_600_000).setPersisted(true).build());
-        if (more(c) && s.getPendingJob(SOON) == null) s.schedule(new JobInfo.Builder(SOON, job).setRequiredNetworkType(JobInfo.NETWORK_TYPE_UNMETERED).setMinimumLatency(5_000).setPersisted(true).build());
+        JobInfo h = s.getPendingJob(HOURLY), n = s.getPendingJob(SOON);
+        if (h == null || h.getNetworkType() != Net.job(c)) s.schedule(new JobInfo.Builder(HOURLY, job).setRequiredNetworkType(Net.job(c)).setPeriodic(3_600_000).setPersisted(true).build());
+        if (waits(c) && (n == null || n.getNetworkType() != Net.job(c))) s.schedule(new JobInfo.Builder(SOON, job).setRequiredNetworkType(Net.job(c)).setMinimumLatency(5_000).setPersisted(true).build());
+        if (left(c) && s.getPendingJob(LARGE) == null) s.schedule(new JobInfo.Builder(LARGE, job).setRequiredNetworkType(JobInfo.NETWORK_TYPE_UNMETERED).setMinimumLatency(5_000).setPersisted(true).build());
     }
+    /** You chose what it syncs over. */
+    static void over(Context c) { if (Drive.signedIn(c)) schedule(c); Live.again(); if (Net.may(c, false)) kick(c, false); }
     static void job(Context c, Runnable then) { line.execute(() -> { run(c, false, true); then.run(); }); }
     static void stop() { stop = true; }
-    /** Whether there's something left to do that only needs Wi-Fi. */
-    static boolean more(Context c) { return Drive.signedIn(c) && (saved(c).getInt("left", 0) > 0 || waiting(c).stream().anyMatch(p -> !asks(c).has(p))); }
-    static void forget(Context c) { JobScheduler s = c.getSystemService(JobScheduler.class); s.cancel(SOON); s.cancel(HOURLY); s.cancel(BIG); }
+    /** Whether there's something left to do that only needs a connection: what you wrote, or something large, which needs Wi-Fi. */
+    private static boolean waits(Context c) { return Drive.signedIn(c) && waiting(c).stream().anyMatch(p -> !asks(c).has(p)); }
+    private static boolean left(Context c) { return Drive.signedIn(c) && saved(c).getInt("left", 0) > 0; }
+    /** Whether Android should start this one again. */
+    static boolean more(Context c, int job) { return job == HOURLY ? false : job == SOON ? waits(c) : left(c); }
+    static void forget(Context c) { JobScheduler s = c.getSystemService(JobScheduler.class); s.cancel(SOON); s.cancel(HOURLY); s.cancel(BIG); s.cancel(LARGE); }
 
     // ---- what comes down only if you want it
 
@@ -148,10 +158,11 @@ final class Sync {
 
     // ---- what to show
 
-    private static void tell(String s) { doing = s; Runnable w = watch; if (w != null) w.run(); }
+    private static void tell(String s) { doing = s; for (Runnable w : watch) w.run(); }
     static boolean running() { return running; }
     static String doing() { return doing; }
     static long last(Context c) { return saved(c).getLong("last", 0); }
+    static String via(Context c) { return saved(c).getString("via", ""); }
     static String trouble(Context c) { return saved(c).getString("trouble", ""); }
 
     /** Written here, and not in OneDrive yet. */
@@ -200,18 +211,19 @@ final class Sync {
         try {
             android.net.ConnectivityManager net = c.getSystemService(android.net.ConnectivityManager.class);
             if (net.getActiveNetwork() == null) throw new IOException("This device is offline.");
-            if (net.isActiveNetworkMetered()) throw new IOException("This connection may charge for data, so syncing waits for Wi-Fi.");
+            Net.use(c, false);
             Update.quietly(c);
             tell("Looking through your OneDrive.");
             int n = 0;
             while (n < 4 && new Sync(c).pass(all && n == 0)) n++; // again after the first time, or when a file changed meanwhile
             if (n == 4) throw new IOException("Your OneDrive kept changing meanwhile. It's tried again soon.");
-            saved(c).edit().putLong("last", System.currentTimeMillis()).commit();
+            saved(c).edit().putLong("last", System.currentTimeMillis()).putString("via", Net.name(c)).commit();
             Kept.tidy(c);
         } catch (IOException e) { wrong = plain(e); }
         catch (JSONException | RuntimeException e) { android.util.Log.e("pane", "sync", e); wrong = "Syncing stopped: " + e; }
         if (!stop) saved(c).edit().putString("trouble", wrong).commit();
-        if (!job && !more(c)) c.getSystemService(JobScheduler.class).cancel(SOON);
+        if (!job && !waits(c)) c.getSystemService(JobScheduler.class).cancel(SOON);
+        if (!job && !left(c)) c.getSystemService(JobScheduler.class).cancel(LARGE);
         if (!job) schedule(c);
         running = false;
         ran = android.os.SystemClock.elapsedRealtime();
@@ -315,7 +327,7 @@ final class Sync {
             if (ready) {
                 long room = free(c);
                 if (more > 0 && room < more + ROOM) failed.add("the books or vids you chose (" + mb(more) + ", and this device has " + mb(room) + " free)");
-                else if (more > 0) { saved(c).edit().putInt("left", extra.size()).commit(); fetch(pool, extra, there, mb(more), true); }
+                else if (more > 0) { saved(c).edit().putInt("left", extra.size()).commit(); if (Net.may(c, true)) fetch(pool, extra, there, mb(more), true); }
                 int left = 0;
                 for (String p : extra.keySet()) if (!new File(root, p).isFile()) left++;
                 saved(c).edit().putInt("left", room < more + ROOM ? 0 : left).commit();
@@ -363,7 +375,7 @@ final class Sync {
                 if (over) throw stopped();
                 try {
                     Drive.Item now = n == 0 ? i : patient(() -> Drive.item(c, i.id)); // it may have been saved again since
-                    patient(() -> { Drive.download(c, now.id, part, () -> stop || over); return null; });
+                    patient(() -> { Drive.download(c, now.id, part, !kind(path).isEmpty(), () -> stop || over); return null; });
                     if (part.length() != now.size || !hash(part).equals(now.hash)) { why = "came through damaged"; continue; }
                     if (ready && path.equals(WkshtActivity.open())) { if (!WkshtActivity.take(path, () -> swap(path, was, part, now.hash))) newer = path; }
                     else synchronized (Store.class) { if (free(path, was)) swap(path, was, part, now.hash); }
@@ -402,13 +414,13 @@ final class Sync {
         if (i.size > 50_000) return false;
         File part = part("empty " + path);
         try {
-            patient(() -> { Drive.download(c, i.id, part, () -> stop); return null; });
+            patient(() -> { Drive.download(c, i.id, part, false, () -> stop); return null; });
             return hash(part).equals(i.hash) && Note.empty(part);
         } catch (Drive.Missing e) { return false; }
         finally { part.delete(); }
     }
 
-    private void drop(String path, String was) throws IOException { synchronized (Store.class) { if (free(path, was)) { keep(path); new File(root, path).delete(); synchronized (this) { files.remove(path); } settled(path); } } }
+    private void drop(String path, String was) throws IOException { synchronized (Store.class) { if (free(path, was)) { if (!added(path)) keep(path); new File(root, path).delete(); synchronized (this) { files.remove(path); } settled(path); } } }
 
     /** OneDrive's took the place of the one here, or it's gone from both: nothing of this one is waiting anymore. */
     private void settled(String path) {
@@ -430,7 +442,7 @@ final class Sync {
     private void keepTheirs(String path, Drive.Item i) throws IOException {
         File part = part("theirs " + path);
         try {
-            patient(() -> { Drive.download(c, i.id, part, () -> stop); return null; });
+            patient(() -> { Drive.download(c, i.id, part, false, () -> stop); return null; });
             if (!hash(part).equals(i.hash)) throw new Drive.Changed();
             if (Store.written(part)) Kept.put(c, path, part, true);
         } finally { part.delete(); }
@@ -481,6 +493,7 @@ final class Sync {
 
     /** What a file is: "" for what always comes, BOOKS, VIDS, or null for what never does. */
     static String kind(String path) {
+        if (path.startsWith(SYNC + "/added/")) return added(path) ? "" : null; // another device's are for the computer only
         if (path.startsWith(SYNC + "/")) return path.endsWith(".apk") ? null : ""; // the app comes from GitHub (Update)
         String[] p = path.split("/", 4);
         if (p.length < 3 || p[0].equals(PANE)) return null;
@@ -569,30 +582,30 @@ final class Sync {
     static File lend(Context c, String path) throws IOException {
         JSONObject i = seen(c, path);
         if (i == null) throw new IOException("That file isn't on this device yet.");
-        return lend(c, i);
+        return lend(c, i, VIDS.equals(kind(path))); // a book's chapter that you open comes over whatever you chose to sync over
     }
 
     /** OneDrive's version of a wksht that changed in both places, to look at. Only the one you're asked about, by its check value. Never on the main thread. */
     static File theirs(Context c, String path, String hash) throws IOException {
-        if (c.getSystemService(android.net.ConnectivityManager.class).isActiveNetworkMetered()) throw new IOException("OneDrive's version isn't on this device, and this connection may charge for data. You can compare them on Wi-Fi.");
+        if (!Net.may(c, false) && c.getSystemService(android.net.ConnectivityManager.class).isActiveNetworkMetered()) throw new IOException("OneDrive's version isn't on this device, and it can't come over this connection. You can compare them on Wi-Fi.");
         Drive.Item i;
         try { i = Drive.at(c, where(c) + "/" + path); } catch (Drive.Missing e) { i = null; }
         if (i == null || !i.hash.equals(hash)) { kick(c, false); throw new IOException("It changed in OneDrive again. You're asked again in a moment."); }
         return lend(c, i);
     }
     static File lend(Context c, Drive.Item i) throws IOException {
-        try { return lend(c, new JSONObject().put("id", i.id).put("name", i.name).put("size", i.size).put("hash", i.hash)); } catch (JSONException e) { throw new IOException(e); }
+        try { return lend(c, new JSONObject().put("id", i.id).put("name", i.name).put("size", i.size).put("hash", i.hash), false); } catch (JSONException e) { throw new IOException(e); }
     }
 
-    private static File lend(Context c, JSONObject i) throws IOException {
+    private static File lend(Context c, JSONObject i, boolean large) throws IOException {
         if (!Drive.signedIn(c)) throw new IOException("Sign in to OneDrive first, in Settings.");
         File to = new File(c.getCacheDir(), "lent/" + i.optString("hash").replaceAll("[^A-Za-z0-9]", "_") + "/" + i.optString("name"));
         if (to.isFile()) return to;
-        if (c.getSystemService(android.net.ConnectivityManager.class).isActiveNetworkMetered()) throw new IOException("That file isn't on this device, and this connection may charge for data. It opens on Wi-Fi.");
+        if (c.getSystemService(android.net.ConnectivityManager.class).isActiveNetworkMetered() && !Net.may(c, large)) throw new IOException("That file isn't on this device, and this connection may charge for data. It opens on Wi-Fi.");
         to.getParentFile().mkdirs();
         File part = File.createTempFile("lent", ".part", c.getCacheDir());
         try {
-            Drive.download(c, i.optString("id"), part, () -> false);
+            Drive.download(c, i.optString("id"), part, large, () -> false);
             if (part.length() != i.optLong("size") || !hash(part).equals(i.optString("hash"))) { kick(c, false); throw new IOException("That file changed in OneDrive, or came through damaged. Try again in a moment."); }
             Files.move(part.toPath(), to.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
             return to;

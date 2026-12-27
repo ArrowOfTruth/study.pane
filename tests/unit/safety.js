@@ -1,0 +1,44 @@
+// What keeps the pane and the app safe, as it's written in the code: what a page may load, what other apps may open, and what may leave the device.
+'use strict';
+const test = require('node:test'), { assert, fs, path, PANE, read } = require('../runners/unit.kit.js');
+const files = (dir, ends) => fs.readdirSync(path.join(PANE, dir), { recursive: true }).filter(f => f.endsWith(ends)).map(f => `${dir}/${f.replace(/\\/g, '/')}`);
+
+test('every page of ours loads only what comes with it: nothing from the internet, and no script written into a page', () => {
+  const pages = [...files('shared/page', '.html'), ...files('windows/page', '.html')];
+  assert.ok(pages.length >= 5);
+  for (const f of pages) {
+    const html = read(f), rule = /Content-Security-Policy" content="([^"]+)"/.exec(html)?.[1];
+    assert.ok(rule, `${f} has no rule for what it may load`);
+    assert.match(rule, /default-src 'none'/, f);
+    assert.match(rule, /script-src file:(;|$)/, `${f}: scripts only from the pane's own files`);
+    assert.doesNotMatch(rule, /https?:|\*|unsafe-eval/, f);
+    assert.doesNotMatch(html, /\son(click|load|error)=|<script(?![^>]*\bsrc=)[^>]*>|src="(https?:)?\/\//i, `${f} has a script or an address in it`);
+  }
+});
+
+test('every window of the pane is shut off from the computer: a page never gets Node', () => {
+  const main = read('windows/main.js'), made = main.split('new BrowserWindow(').slice(1);
+  assert.ok(made.length >= 2);
+  for (const m of made) assert.match(m.slice(0, 700), /sandbox: true, contextIsolation: true, nodeIntegration: false/, 'a window without them');
+  for (const f of [...files('windows', '.js'), ...files('shared', '.js')]) assert.doesNotMatch(read(f), /nodeIntegration: true|contextIsolation: false|sandbox: false|webSecurity: false|\beval\(|new Function\(/, f);
+  assert.match(main, /setWindowOpenHandler\([^\n]*action: 'deny'/);
+});
+
+test('the Android app: other apps can open only its three front doors, nothing is copied by Android\'s backup, and everything it asks the internet for is encrypted', () => {
+  const m = read(files('android', 'AndroidManifest.xml')[0]);
+  const open = [...m.matchAll(/<(activity|service|provider|receiver)\b[^>]*android:name="([^"]+)"[^>]*>/g)].filter(([all]) => /exported="true"/.test(all)).map(([, , n]) => n);
+  assert.deepEqual(open.filter(n => !/Start|Boot/.test(n)).sort(), ['.DriveActivity', '.MainActivity', '.ShareActivity']);
+  const share = read(files('android', 'ShareActivity.java')[0]);
+  assert.ok(share.includes('!"content".equals(u.getScheme()) || (getPackageName() + ".files").equals(u.getAuthority())') && /private static String clean/.test(share), 'what is shared: only what the other app lets it read, never a file of its own, and never a way out of its folder');
+  assert.match(m, /android:allowBackup="false"/);
+  assert.doesNotMatch(m, /READ_CONTACTS|ACCESS_FINE|ACCESS_COARSE|CAMERA|RECORD_AUDIO|MANAGE_EXTERNAL|READ_EXTERNAL|READ_MEDIA/, 'it asks for more than it needs');
+  const net = read('android/res/xml/network.xml');
+  assert.match(net, /<base-config cleartextTrafficPermitted="false"/);
+  assert.deepEqual([...net.matchAll(/<domain[^>]*>([^<]+)</g)].map(x => x[1]), ['127.0.0.1'], 'only the stand-in for Microsoft, on the device itself');
+  for (const f of files('android/java', '.java')) assert.doesNotMatch(read(f).replace('http://127\\\\.0\\\\.0\\\\.1', ''), /"http:\/\//, `${f} asks for something without encryption`);
+});
+
+test('no key, password, or sign-in is written in the code', () => {
+  for (const f of ['windows', 'shared', 'android/java', 'android/page', 'tools', 'course.tools'].flatMap(d => [...files(d, '.js'), ...files(d, '.py'), ...files(d, '.java')]))
+    assert.doesNotMatch(read(f), /client_secret["'\s]*[:=]\s*["'][^"']|BEGIN (RSA |EC )?PRIVATE KEY|gh[pousr]_[A-Za-z0-9]{30}|refresh_token["'\s]*[:=]\s*["'][A-Za-z0-9._-]{20}/, f);
+});

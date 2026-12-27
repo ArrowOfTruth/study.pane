@@ -8,7 +8,7 @@ function ready(d) {
   d.head.append(s);
   for (const b of d.querySelectorAll('nav button')) b.onclick = () => d.getElementById(b.dataset.to).scrollIntoView();
 }
-parts.add({ id: 'study.guide', k: 'guide', name: 'Study guide', key: 'map', turn: 2, icon: 'M6.500 3.500h8l3.500 3.500v13.500h-11.500zM14 3.500v4h4M9.500 12h5.500M9.500 15.500h5.500',
+parts.add({ id: 'study.guide', k: 'guide', name: 'Study guide', key: 'guidekey', icon: 'M6.500 3.500h8l3.500 3.500v13.500h-11.500zM14 3.500v4h4M9.500 12h5.500M9.500 15.500h5.500',
   there: () => it.u && it.u.links.some(l => l.kind === 'study.guide' && !l.gone),
   refresh: () => {}, // it stays where you are in it
   async draw() {

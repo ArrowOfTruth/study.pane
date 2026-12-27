@@ -97,7 +97,7 @@ def plan():
 def own():
     """The tools' own tests. All of them, then an error if one found a fault."""
     bad = 0
-    for f in ('tools/github.py', 'tools/tested.py', 'tools/look.py', 'tools/package.py', 'tools/coverage.py', 'tools/pictures.py', 'course.tools/cards.py', 'course.tools/places.py', 'course.tools/answer_times.py', 'tools/updates.py'):
+    for f in ('tools/github.py', 'tools/tested.py', 'tools/look.py', 'tools/package.py', 'tools/coverage.py', 'tools/pictures.py', 'course.tools/cards.py', 'course.tools/places.py', 'course.tools/moments.py', 'course.tools/answer_times.py', 'tools/updates.py', 'tests/runners/clear.py'):
         p = subprocess.run([sys.executable, '-X', 'utf8', str(PANE / f), 'test'], cwd=PANE, capture_output=True, text=True, encoding='utf-8', errors='replace')
         print(f"{'ERROR' if p.returncode else 'ok   '} {f}", flush=True)
         if p.returncode:

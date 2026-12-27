@@ -53,7 +53,7 @@ final class Drive {
     static Item at(Context c, String path) throws IOException { return ask("at", () -> new Item(json(cloud.at(path)))); }
     static java.util.List<String> named(Context c, String name) throws IOException { return ask("named", () -> cloud.named(name)); }
     static String since(Context c, String mark, java.util.Set<String> changed) throws IOException { return ask("since", () -> cloud.since(mark, changed)); }
-    static void download(Context c, String id, File to, Stop stop) throws IOException { ask("download " + cloud.path(id), () -> Files.write(to.toPath(), cloud.item(id).in)); }
+    static void download(Context c, String id, File to, boolean large, Stop stop) throws IOException { ask("download " + cloud.path(id), () -> Files.write(to.toPath(), cloud.item(id).in)); }
     static Item upload(Context c, String path, Item was, File from, Stop stop) throws IOException {
         byte[] b = Files.readAllBytes(from.toPath());
         return ask("upload " + path.substring(Cloud.TOP.length()), () -> new Item(json(was == null ? cloud.add(path, b) : cloud.replace(was.id, was.tag, b))));

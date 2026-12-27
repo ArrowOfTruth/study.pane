@@ -125,13 +125,13 @@ const concept = (() => {
     new ResizeObserver(lines).observe(flow);
   }
 
-  return { id: 'concept.map', k: 'map', name: 'Concept map', key: 'map', turn: 1, icon: MAP, draw, drawn: panel, refresh: panel,
+  return { id: 'concept.map', k: 'map', name: 'Concept map', key: 'mapkey', icon: MAP, draw, drawn: panel, refresh: panel,
     there: () => it.u && it.u.links.some(l => l.kind === 'concept.map' && !l.gone),
     forget: () => { known = {}; },
     menu: async () => ((await read(it)).panels || []).map((p, n) => [p.title, () => { here(); at.panel = n; at.part = null; panel(); }]),
     where: () => at, resume: w => { at = w; },
     /** To where a section is on it, or to the part that says a fact. */
-    find(place, fact) { const { key, u } = it; at = { key, place: it.place, of: place, panel: u.fits[place].panel || 0, part: null, fact }; tools.open('concept.map'); } };
+    find(place, fact) { if (apart.away('concept.map', 'place', place, fact)) return; const { key, u } = it; at = { key, place: it.place, of: place, panel: u.fits[place].panel || 0, part: null, fact }; tools.open('concept.map'); } };
 })();
 parts.add(concept);
 

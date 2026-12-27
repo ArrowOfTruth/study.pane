@@ -19,8 +19,8 @@ import java.util.concurrent.Executors;
 /** Settings: OneDrive (signing in, how syncing is going, and what else to keep on this device, with how much room it takes), following the vid or book, trying the pen, light or dark (T), and newer versions of the app (U). */
 public final class DriveActivity extends Activity {
     private static final ExecutorService net = Executors.newSingleThreadExecutor();
-    private TextView what, folder, room, in, now, every, out, wifi, version, update;
-    private LinearLayout place, keep, asks, kept;
+    private TextView what, via, used, folder, room, in, now, every, out, wifi, version, update;
+    private LinearLayout over, pick, card, place, keep, asks, kept;
     private String listed; // what the last two show
     private CheckBox books, vids, follow;
     private String note = ""; // what to say instead of how syncing is going
@@ -47,8 +47,19 @@ public final class DriveActivity extends Activity {
         top.addView(Look.button(this, "Done", false, v -> leave()));
         all.addView(top);
 
+        over = Look.column(this);
+        part(over, "Sync over");
+        over.addView(pick = Look.pick(this, new String[] { "Mobile + Wi-Fi", "Wi-Fi only" }, i -> { Net.mobile(this, i == 0); note = ""; show(); }), under(4));
+        over.addView(used = Look.soft(this, ""), under(6));
+        over.addView(list(Look.row(this, Look.text(this, "Books and vids to keep on this device", 15, R.color.text), Look.soft(this, "Large, so these always wait for Wi-Fi")),
+            Look.row(this, Look.text(this, "New versions of the app", 15, R.color.text), Look.soft(this, "About 9 MB, over either one"))), under(10));
+        all.addView(over);
+        card = Look.column(this);
+        part(card, "Now");
+        card.addView(list(Look.row(this, what = Look.text(this, "", 15, R.color.text), via = Look.soft(this, ""))));
+        all.addView(card);
+
         part(all, "OneDrive");
-        all.addView(what = Look.text(this, "", 15, R.color.text));
         LinearLayout row = new LinearLayout(this);
         in = Look.button(this, "Sign in to OneDrive", true, v -> signIn());
         now = Look.button(this, "Sync now", true, v -> { note = ""; Sync.kick(this, false); show(); });
@@ -70,7 +81,7 @@ public final class DriveActivity extends Activity {
 
         keep = Look.column(this);
         part(keep, "Keep on this device too");
-        keep.addView(Look.soft(this, "Wkshts, answers, slides, study guides, and maps are always here. These are extra. Without them, a book chapter is fetched when you open it, and a vid plays straight from OneDrive, so both need Wi-Fi."));
+        keep.addView(Look.soft(this, "Wkshts, answers, slides, study guides, and maps are always here. These are extra. Without them, a book chapter is fetched when you open it, and a vid plays straight from OneDrive, on Wi-Fi."));
         books = box(Sync.BOOKS);
         vids = box(Sync.VIDS);
         keep.addView(list(books, vids), under(8));
@@ -106,8 +117,9 @@ public final class DriveActivity extends Activity {
     }
 
     @Override protected void onNewIntent(Intent i) { super.onNewIntent(i); setIntent(i); back(i); }
-    @Override protected void onResume() { super.onResume(); Sync.watch = () -> runOnUiThread(this::show); Sync.look(this); show(); }
-    @Override protected void onPause() { Sync.watch = null; super.onPause(); }
+    @Override protected void onResume() { super.onResume(); Sync.watch.add(shows); Sync.look(this); show(); }
+    @Override protected void onPause() { Sync.watch.remove(shows); super.onPause(); }
+    private final Runnable shows = () -> runOnUiThread(this::show);
     @Override protected void onDestroy() { colors.close(); super.onDestroy(); }
 
     // ---- signing in and out
@@ -221,9 +233,16 @@ public final class DriveActivity extends Activity {
         int n = Sync.waiting(c).size();
         if (!Drive.signedIn(c)) return "not signed in, so nothing syncs.";
         if (Sync.running() && !Sync.doing().isEmpty()) return Sync.doing();
-        java.text.DateFormat f = java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT);
-        String t = Sync.trouble(c), last = Sync.last(c) == 0 ? "" : "Last synced " + f.format(new java.util.Date(Sync.last(c))) + ".";
-        return (t.isEmpty() ? "" : t + " ") + (n == 0 ? "" : n + (n == 1 ? " file waits" : " files wait") + " to go to OneDrive. ") + last + list(c) + Live.going(c);
+        String t = Sync.trouble(c);
+        if (t.isEmpty() && n == 0) return Sync.last(c) == 0 ? "Nothing has synced yet" : "Everything is up to date";
+        return (t.isEmpty() ? "" : t + " ") + (n == 0 ? "" : n + (n == 1 ? " file waits" : " files wait") + " to go to OneDrive.");
+    }
+    /** When it last did, and over what. */
+    private static String via(Context c) {
+        long t = Sync.last(c), min = (System.currentTimeMillis() - t) / 60_000;
+        if (t == 0) return "";
+        String v = Sync.via(c), when = min < 1 ? "just now" : min < 60 ? min + " min ago" : "last synced on " + Kept.One.time(t);
+        return v.isEmpty() ? when.substring(0, 1).toUpperCase(java.util.Locale.ROOT) + when.substring(1) : "Over " + v + ", " + when;
     }
     /** How new the list from the computer is: its first few words say so (snapshot.js). */
     private static String list(Context c) {
@@ -240,13 +259,19 @@ public final class DriveActivity extends Activity {
         boolean on = Drive.signedIn(this);
         what.setText(!note.isEmpty() ? note : on ? going(this) : Sync.trouble(this).startsWith(Drive.AGAIN) ? Sync.trouble(this) : "Signing in opens Microsoft's own page. The app never sees your password. It asks to read and change your files, because it uploads the wkshts you write on and your progress. "
             + "It only ever looks in your courses' folder, uploads nothing else, and has no way to delete anything there.");
+        over.setVisibility(on ? View.VISIBLE : View.GONE);
+        Look.picked(pick, Net.mobile(this) ? 0 : 1);
+        used.setText(Net.mobile(this) ? "Mobile data counts against your plan. Used this month: " + (Net.used(this) == 0 ? "none" : Sync.mb(Net.used(this))) + ". While roaming, it waits for Wi-Fi." : "Nothing goes over mobile data. What you write waits here until there's Wi-Fi.");
+        String last = on && note.isEmpty() ? via(this) : "";
+        via.setText(last);
+        via.setVisibility(last.isEmpty() ? View.GONE : View.VISIBLE);
         in.setVisibility(on ? View.GONE : View.VISIBLE);
         in.setEnabled(!busy);
         now.setVisibility(on ? View.VISIBLE : View.GONE);
         for (TextView b : new TextView[] { now, every }) b.setEnabled(!Sync.running());
         for (TextView b : new TextView[] { in, now, every }) b.setAlpha(b.isEnabled() ? 1 : 0.5f);
         place.setVisibility(on ? View.VISIBLE : View.GONE);
-        folder.setText(Sync.where(this).isEmpty() ? "Your courses' folder isn't known yet." : "Your courses are in " + Sync.where(this) + ".");
+        folder.setText(Sync.where(this).isEmpty() ? "Your courses' folder isn't known yet." : "Your courses are in " + Sync.where(this) + "." + list(this) + Live.going(this));
         follow.setChecked(Follow.wanted(this));
         String how = Follow.wanted(this) ? Follow.going(this) : "Off. While one is open, its wksht has a Follow button.";
         wifi.setText(how.substring(0, 1).toUpperCase(java.util.Locale.ROOT) + how.substring(1));

@@ -21,6 +21,9 @@
         <category android:name="android.intent.category.LAUNCHER" />
       </intent-filter>
     </activity>
+    <!-- a part of the panel on a screen of its own, one for each at most -->
+    <activity android:name=".PartActivity" android:exported="false" android:documentLaunchMode="intoExisting" android:taskAffinity="" android:autoRemoveFromRecents="true" android:windowSoftInputMode="adjustResize"
+        android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|density|fontScale|uiMode" />
     <activity android:name=".MapActivity" android:exported="false"
         android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|density|fontScale|uiMode" />
     <activity android:name=".ReadActivity" android:exported="false" android:theme="@style/Wksht" android:windowSoftInputMode="adjustResize"
@@ -29,6 +32,22 @@
         android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|density|fontScale|uiMode" />
     <activity android:name=".VidActivity" android:exported="false" android:theme="@style/Wksht" android:windowSoftInputMode="adjustResize"
         android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|density|fontScale|uiMode" />
+    <!-- open to other apps, because they share files with it. It only keeps a copy, which waits on the computer until you say what it is -->
+    <activity android:name=".ShareActivity" android:exported="true" android:theme="@style/Share" android:excludeFromRecents="true" android:taskAffinity="">
+      <intent-filter>
+        <action android:name="android.intent.action.SEND" />
+        <category android:name="android.intent.category.DEFAULT" />
+        <data android:mimeType="application/*" />
+        <data android:mimeType="image/*" />
+        <data android:mimeType="video/*" />
+        <data android:mimeType="text/plain" />
+      </intent-filter>
+      <intent-filter>
+        <action android:name="android.intent.action.SEND_MULTIPLE" />
+        <category android:name="android.intent.category.DEFAULT" />
+        <data android:mimeType="*/*" />
+      </intent-filter>
+    </activity>
     <service android:name=".SyncJob" android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE" />
     <activity android:name=".WkshtActivity" android:exported="false" android:theme="@style/Wksht"
         android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|density|fontScale|uiMode" />

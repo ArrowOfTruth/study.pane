@@ -91,6 +91,7 @@
 
   /** What's above that: a newer app, or what needs you or is still to be set up. */
   function top() {
+    if (apart.OWN) return; // the main page says it
     const bar = document.getElementById('tabletbar'), out = [];
     const button = (text, f) => { const b = document.createElement('button'); b.className = 'btn main'; b.textContent = text; b.onclick = f; return b; };
     const line = (text, b) => { const d = document.createElement('div'), s = document.createElement('span'); s.textContent = text; d.append(s); if (b) d.append(b); out.push(d); };
@@ -166,7 +167,9 @@
   const unitOf = key => last.courses.find(c => c.code === key.split('|')[0]).groups.flatMap(g => g.units).find(u => u.items.some(x => `${key.split('|')[0]}|${x.id}` === key));
   const fileOf = (course, at, kind) => { const u = last.courses.find(c => c.code === course).groups.flatMap(g => g.units).find(x => x.path === at); return [u, u.links.find(l => l.kind === kind && !l.gone)?.file]; };
   window.pane = {
-    can: { vids: true, pen: true, window: false }, // vids from this device, or OneDrive, and a pen to write an answer with
+    can: { vids: true, pen: true, window: false, apart: device.tablet(), add: false }, // vids from this device, or OneDrive, and a pen to write an answer with
+    onDrop: () => {},
+    adding: async () => null, // files are added on the computer. What another app shares with this one waits there (ShareActivity.java)
     status: () => status(),
     keys: async () => noKeys(),
     view: async () => { stamp = device.stamp(); const d = read(); takeMarks(); takeSpots(); top(); return d || { courses: [], problems: [] }; },
@@ -189,6 +192,17 @@
     sync: async () => { device.syncNow(); return ''; },
     signIn: () => device.drive(),
     fullscreen: () => {}, // it has the whole screen already
+    also: () => {}, // it has no keys
+    // a part of the panel on a screen of its own (apart.js, PartActivity.java)
+    pop: async (id, where) => device.pop(id, JSON.stringify(where || null)),
+    back: async id => { if (apart.OWN === id) device.left(await apart.leaving()); else device.shut(id); },
+    tell: async (id, what, args, at) => device.tell(id, JSON.stringify([what, args, at]).slice(1, -1)),
+    at: at => device.at(JSON.stringify(at)),
+    mine: async () => JSON.parse(device.place()),
+    began: () => device.began(),
+    onApart: f => { window.apartNow = f; f(JSON.parse(device.parts())); }, // some can be open already, as after an update
+    onCall: f => { window.called = f; },
+    onAt: f => { window.atNow = f; },
     whole: on => device.whole(on), // Android's own bars, away or back
     map: async (course, at) => { // a chapter's whole concept map
       const [u, f] = fileOf(course, at, 'concept.map');
@@ -212,7 +226,7 @@
       const [, f] = fileOf(course, at, 'study.guide');
       return f ? away(f) || { html: device.text(f) } : null;
     },
-    open: (key, { page, part, marks } = {}) => { // part: the section's of its wksht, or of the answers
+    open: (key, { page, part, marks, at } = {}) => { // part: the section's of its wksht, or of the answers
       const i = items().find(([k]) => k === key)?.[1];
       if (!i) return;
       if (part && i.type === 'reading') {
@@ -227,23 +241,24 @@
         if (i.file) device.wksht(i.file, of ? its : null, !!of?.done, !!i.of, 0);
         return;
       }
-      if (i.type === 'vid') { if (i.file) device.vid(key); else device.web(rules.watchUrl(i)); return; }
+      if (i.type === 'vid') { if (i.file) device.vid(key, at > 0 ? at : -1); else device.web(rules.watchUrl(i, at)); return; }
       if (i.file && marks === null) device.say("The exact spot isn't marked for this one.");
       if (i.file) device.read(i.file, i.type === 'reading' ? page || rules.pageOf(i) || i.first || 0 : 0, key, i.section ? `${i.section} ${i.title}` : i.title, !!i.done, marks ? JSON.stringify(marks) : '');
     },
-    link: (course, at, n) => {
+    link: (course, at, n, beside, page) => {
       const c = last.courses.find(x => x.code === course);
       const of = at == null ? c : c.groups.find(g => g.id === at) || c.groups.flatMap(g => g.units).find(u => u.path === at);
-      if (of && of.links[n].file) device.open(of.links[n].file);
+      if (of && of.links[n].file && page > 0 && /\.pdf$/i.test(of.links[n].file)) device.read(of.links[n].file, page, '', of.links[n].label, false, '');
+      else if (of && of.links[n].file) device[beside ? 'openBeside' : 'open'](of.links[n].file);
     },
     settings: () => device.settings(),
     here: text => device.here(text), // where you are, each time you leave
     was: async () => device.was(), // and where you were, after an update, or when Android needed the room
     onChange: f => { changed = f; },
   };
-  window.leaving = () => { leave(); for (const kind of Object.keys(YOURS)) keptHere.stopped(kind); }; // another app comes in front
+  window.leaving = () => { leave(); if (apart.OWN) device.where(JSON.stringify(apart.where(apart.OWN))); for (const kind of Object.keys(YOURS)) keptHere.stopped(kind); }; // another app comes in front
   window.refresh = now => { if (now || device.stamp() !== stamp) changed(); };
   /** Back: out of what's open over the calendar, then the calendar, and on a phone from a chapter to the list. */
-  window.goBack = () => { if (last && backOut()) return true; if (!last || innerWidth > 640 || document.body.classList.contains('atlist')) return false; document.body.classList.add('atlist'); return true; };
+  window.goBack = () => { if (last && backOut()) return true; if (!last || apart.OWN || shape.is !== 'small' || document.body.classList.contains('atlist')) return false; document.body.classList.add('atlist'); return true; };
   window.synced = () => { top(); if (!last) return; tools.draw(); colors.load().then(is => is && redraw()); }; // how it's going, while it syncs
 })();

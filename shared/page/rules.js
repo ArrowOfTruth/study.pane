@@ -158,8 +158,8 @@ const rules = (() => {
   };
 
   /** A vid's page on YouTube, at the place you stopped. */
-  function watchUrl(i) {
-    const yt = /^vid:([\w-]{11})$/.exec(i.id), at = Math.floor(resumeAt(i));
+  function watchUrl(i, to) { // to: this second, wherever you were
+    const yt = /^vid:([\w-]{11})$/.exec(i.id), at = Math.floor(to ?? resumeAt(i));
     return yt ? `https://www.youtube.com/watch?v=${yt[1]}${at ? `&t=${at}s` : ''}` : i.url;
   }
 

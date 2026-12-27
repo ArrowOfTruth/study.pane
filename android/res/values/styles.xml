@@ -34,6 +34,13 @@
     <item name="android:textColorPrimary">@color/text</item>
     <item name="android:textColorSecondary">@color/soft</item>
   </style>
+  <!-- nothing of its own shows: what another app shares is taken in over it (ShareActivity) -->
+  <style name="Share" parent="android:Theme.Material.Light.NoActionBar">
+    <item name="android:windowAnimationStyle">@null</item>
+    <item name="android:windowIsTranslucent">true</item>
+    <item name="android:windowBackground">@android:color/transparent</item>
+    <item name="android:backgroundDimEnabled">false</item>
+  </style>
   <!-- your work gets the whole screen -->
   <style name="Wksht" parent="Pane">
     <item name="android:windowLayoutInDisplayCutoutMode">shortEdges</item>

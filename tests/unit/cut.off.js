@@ -1,0 +1,39 @@
+// The pane ends in the middle of saving, as when the power goes: really ended, again and again, at any moment. What it said was kept is there, and no file is half of one.
+'use strict';
+const test = require('node:test'), cp = require('node:child_process'), { assert, fs, path, PANE, Progress, C, folder } = require('../runners/unit.kit.js');
+
+const WRITER = `const { Progress } = require(${JSON.stringify(path.join(PANE, 'windows/progress.js'))}); const [dir, here] = process.argv.slice(1);
+const p = new Progress(dir, 'one'); for (const k of Object.values(p.kept)) k.keepIn(here);
+for (let n = 1; ; n++) {
+  p.change('${C}', 'vid:' + n, { done: new Date().toISOString() });
+  const typed = p.kept.notes.keep('${C}', { key: 'lec/2027-01-19', last: 0, note: { html: '<div>' + 'line '.repeat(2000) + n + '</div>', at: n, saw: {} } });
+  if (!typed) process.stdout.write('typed ' + n + '\\n');
+  if (n % 3 === 0 && !p.save().length) process.stdout.write('saved ' + n + '\\n');
+}`;
+
+test('ended at any moment while it saves: everything it said was saved is there, and what was typed too', { timeout: 60000 }, async t => {
+  const once = async k => {
+    const top = folder(t), dir = path.join(top, 'progress'), here = path.join(top, 'local');
+    fs.mkdirSync(here, { recursive: true });
+    const p = cp.spawn(process.execPath, ['-e', WRITER, dir, here], { stdio: ['ignore', 'pipe', 'pipe'] });
+    let said = '', wrong = '';
+    p.stdout.on('data', d => { said += d; }); p.stderr.on('data', d => { wrong += d; });
+    while (!/saved/.test(said) && !wrong && p.exitCode === null) await new Promise(r => setTimeout(r, 5));
+    await new Promise(r => setTimeout(r, 20 + 37 * k));
+    const over = new Promise(r => p.on('close', r));
+    p.kill('SIGKILL'); // Windows ends it at once, as Task Manager would
+    await over;
+    assert.equal(wrong, '');
+    const last = w => Math.max(0, ...[...said.matchAll(new RegExp(`${w} (\\d+)\\n`, 'g'))].map(m => +m[1])), saved = last('saved'), typed = last('typed');
+    assert.ok(saved >= 3, 'it was ended before it saved anything');
+    const now = new Progress(dir, 'one'), its = now.get(C);
+    for (const kept of Object.values(now.kept)) kept.keepIn(here);
+    assert.deepEqual(its.problems, []);
+    for (let n = 1; n <= saved; n++) assert.ok(its.of(`vid:${n}`).done, `${n} of ${saved} is gone`);
+    const note = now.kept.notes.own(C).notes['lec/2027-01-19'];
+    assert.ok(note && +/(\d+)<\/div>/.exec(note.html)[1] >= typed, `typed up to ${typed}, and there is only ${note && note.html.slice(-20)}`);
+    assert.deepEqual(now.save(), [], 'and it goes on from there');
+    return saved;
+  };
+  await Promise.all(Array.from({ length: 6 }, (_, k) => once(k)));
+});

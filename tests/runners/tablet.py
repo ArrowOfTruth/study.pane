@@ -16,7 +16,7 @@ folder it names. What it can't tell: how the pen feels, and whether a resting ha
 
 Needs the Android SDK in C:/Android with its emulator and a system image, and pymupdf and pillow. The virtual tablet is kept in C:/Android/pane.avd.
 """
-import argparse, base64, contextlib, datetime, functools, hashlib, html, http.server, io, itertools, json, math, os, random, re, shutil, struct, subprocess, sys, tempfile, threading, time, urllib.parse, zlib
+import argparse, base64, contextlib, datetime, functools, hashlib, html, http.server, io, itertools, json, math, os, random, re, shutil, socket, struct, subprocess, sys, tempfile, threading, time, urllib.parse, zlib
 from pathlib import Path
 import pymupdf
 from PIL import Image, ImageChops
@@ -141,7 +141,7 @@ def push(data, to):
         own(f'/data/data/{APP}/files')
 
 
-PARTS = ('kit', 'pens', 'wksht', 'reader', 'drive', 'lists', 'phones', 'semester')  # tablet/, by screen. They all share this file's names, as if they were in it
+PARTS = ('kit', 'pens', 'wksht', 'reader', 'drive', 'lists', 'phones', 'semester', 'whole')  # tablet/, by screen. They all share this file's names, as if they were in it
 for part in PARTS:
     _text = (PANE / f'tests/tablet/{part}.py').read_text(encoding='utf-8')
     if _twice := [n for n in re.findall(r'^def (\w+)', _text, re.M) if n in globals()]:
@@ -169,8 +169,8 @@ def timed(name, f):
 for _f, _name in (('settle', 'coming to rest'), ('press', 'keys'), ('tap_at', 'taps'), ('play', 'the pen'), ('look_now', 'reading the screen'), ('shot', 'pictures'), ('until', 'waiting for something'), ('fresh', 'starting over'), ('push', 'files'), ('look', 'looking at pages'), ('type_', 'typing')):
     globals()[_f] = timed(_name, globals()[_f])
 
-TESTS = [writes, pressure, pencil, shading, presses, meanwhile, button, eraser, rub, flick, edge, lasso, around, starts, room, pages, answers, done, colors, mixes, goes, tries, plays, captions, drops, bars, hides, fits, long, outside, remembers, follows, vid, reads, book, sections, follows_book, guides, opens, beside, notes, studies, marked, onedrive, folder, troubles, syncs, lives, replaces, untouched, updates, returns, theme, front, recolors, downloads, costs,
-         phone_pen, phone_wksht, phone_vid, phone_reads, phone_book, wakes, pinches, semester, *map(phone, [captions, semester, answers, colors, beside, notes, studies, marked, onedrive, theme, front, recolors])]  # only what looks or works another way there: tools/coverage.py says what a test reaches that no other does
+TESTS = [writes, pressure, pencil, shading, presses, meanwhile, button, eraser, rub, flick, edge, lasso, around, starts, room, pages, answers, done, colors, mixes, goes, tries, plays, captions, drops, bars, hides, fits, long, outside, remembers, follows, vid, reads, book, sections, follows_book, guides, opens, beside, notes, studies, marked, popped, onedrive, folder, troubles, syncs, lives, replaces, untouched, updates, returns, theme, front, recolors, downloads, costs, mobile, shares,
+         phone_pen, phone_wksht, phone_vid, phone_reads, phone_book, wakes, pinches, semester, spoken, evening, *map(phone, [spoken, captions, semester, answers, colors, beside, notes, studies, marked, onedrive, theme, front, recolors])]  # only what looks or works another way there: tools/coverage.py says what a test reaches that no other does
 
 
 def rules():
@@ -192,6 +192,8 @@ def boot(port):
     home = SDK / 'pane.avd'
     name = f'pane.{port}'  # each its own disk: two that start on one at the same moment can end up with neither
     d = home / f'{name}.avd'
+    with contextlib.suppress(OSError), socket.create_connection(('127.0.0.1', port), 1):  # before its disk is removed: two runs at once ruin each other
+        sys.exit(f'Another run is using the virtual tablet at {port}. Wait for it, or stop it, and start this one again.')
     shutil.rmtree(d, ignore_errors=True)  # a new one each time, removed again at the end (about 4 GB)
     d.mkdir(parents=True)
     (home / f'{name}.ini').write_text(f'avd.ini.encoding=UTF-8\npath={d}\ntarget=android-36\n')

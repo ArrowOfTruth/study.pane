@@ -5,11 +5,11 @@ let hot = defaults(); // the keys as you've set them (keys.js); load() in main.j
 const tools = (() => {
   const PLAN = 'M7 4h10v16H7zM10 8h4M10 11.500h4M10 15h2.500', WHOLE1 = { lec: 'Lecture', lab: 'Lab' };
   const SYNC = 'M18.900 9.500A7.500 7.500 0 0 0 5.500 8.300M5.100 14.500a7.500 7.500 0 0 0 13.400 1.200M5.500 4.500v4h4M18.500 19.500v-4h-4', SETS = 'M4 7h9M17 7h3M4 17h3M11 17h9M15 4.500v5M9 14.500v5', WHOLE = 'M4.500 9V4.500H9M15 4.500h4.500V9M19.500 15v4.500H15M9 19.500H4.500V15', LARGER = 'M4 5h16v14H4zM11 5v14M17.500 12h-3.500M15.500 10l-2 2 2 2';
-  const LEAVE = 'M6.500 6.500l11 11M17.500 6.500l-11 11', phone = matchMedia('(max-width: 640px)');
+  const PLUS1 = 'M12 5v14M5 12h14', LEAVE = 'M6.500 6.500l11 11M17.500 6.500l-11 11';
   let told = ''; // what the Sync button says right after you press it
 
   /** What shows it beside the chapter, or on the whole window where there's no room for that. */
-  const open = id => { if (fit.hidden) { looks = id; enlarge(true); } else look(id); };
+  const open = id => { if (apart.away(id, 'open', id)) return; const { alone } = parts.of(id); if (alone && looks !== id) before = looks; if (fit.hidden || alone) { looks = id; enlarge(true); } else look(id); };
   /** A part's menu: what's in it happens there, so it's shown first. */
   const menuOf = p => p.menu && (async () => (await p.menu()).map(([text, f]) => [text, f && (() => { open(p.id); f(); })]));
 
@@ -29,24 +29,25 @@ const tools = (() => {
     const plans = !it ? [] : it.c.links.map((l, n) => ({ l, n })).filter(({ l }) => l.kind === 'syllabus' && !l.gone && (!l.side || !it.s || l.side === it.s));
     const s = pane.status(), sy = syncs(s);
     return [ // the parts between them are in the order of main.html, which is the one the user asked for (2026.12.25)
-      !phone.matches && (it || pane.can.window) ? { id: 'full', name: 'Full screen', key: 'full', icon: WHOLE, act: () => act('full') } : null, // named and done as in every other window
-      it && !phone.matches && pane.can.window ? { id: 'big', name: 'Whole window', key: 'big', icon: LARGER, title: 'What the right half shows, on the whole window', act: () => enlarge(true) } : null, // the Android app has only the one: there, that is full screen
-      ...parts.all.filter(p => it && p.row !== false && !(phone.matches && ['calendar', 'cards'].includes(p.id))).map(p => ({ id: p.k, name: p.name, key: { 'concept.map': 'mapkey', 'study.guide': 'guidekey', 'course.map': 'coursekey' }[p.id] || p.key, its: p.id, icon: p.icon, on: !fit.hidden && it.tab === p.id, off: !there(p), n: p.count?.(), act: () => open(p.id), menu: menuOf(p) })),
-      it && { id: 'plan', name: 'Syllabus', its: 'syllabus', key: 'syllabus', icon: PLAN, off: !plans.length, leaves: true, act: () => pane.link(it.c.code, null, plans[0].n), menu: () => plans.length < 2 ? [] : plans.map(({ l, n }) => [[l.label, WHOLE1[l.side]].filter(Boolean).join(', '), () => pane.link(it.c.code, null, n)]) },
+      shape.is !== 'small' && (it || pane.can.window) ? { id: 'full', name: 'Full screen', key: 'full', icon: WHOLE, act: () => act('full') } : null, // named and done as in every other window
+      it && shape.is !== 'small' && pane.can.window ? { id: 'big', name: 'Whole window', key: 'big', icon: LARGER, title: 'What the right half shows, on the whole window', act: () => enlarge(true) } : null, // the Android app has only the one: there, that is full screen
+      ...parts.all.filter(p => it && p.row !== false && !(shape.is === 'small' && ['calendar', 'cards'].includes(p.id))).map(p => ({ id: p.k, name: p.name, key: p.key, its: p.id, icon: p.icon, on: !fit.hidden && it.tab === p.id, pop: p.id, off: !there(p), n: p.count?.(), act: () => open(p.id), menu: menuOf(p) })),
+      it && { id: 'plan', name: 'Syllabus', its: 'syllabus', key: 'syllabus', icon: PLAN, off: !plans.length, leaves: true, act: beside => pane.link(it.c.code, null, plans[0].n, beside === 'beside'), menu: () => plans.length < 2 ? [] : plans.map(({ l, n }) => [[l.label, WHOLE1[l.side]].filter(Boolean).join(', '), () => pane.link(it.c.code, null, n)]) },
+      it && pane.can.add ? { id: 'add', name: 'Add files', key: 'add', icon: PLUS1, n: data.adds, act: () => open('adding') } : null,
       { id: 'sync', ...sy, key: 'sync', icon: SYNC, title: s.how, act: sync, menu: () => [[[s.asOf && `This list is from ${rules.when(s.asOf)}.`, s.more].filter(Boolean).join(' ')], ...(s.state === 'off' ? [['Sign in', () => pane.signIn()]] : [['Sync now', () => pane.sync(true)]]), ['Settings', () => pane.settings()]] },
       { id: 'set', name: 'Settings', key: 'settings', icon: SETS, act: () => pane.settings() }].filter(Boolean);
   }
   /** One line of the menu: its icon, its name, and its key. The Sync button stays in sight, since it says how it goes. */
   const line = t => el(`button.tool.row.line${t.warns ? '.warns' : ''}`, { 'data-k': t.id, ...(t.its && { 'data-its': t.its }), ...('on' in t && { 'aria-pressed': t.on }), ...((t.off || t.dim) && { disabled: '' }), title: t.off ? `${t.name}: not made yet` : t.title || t.name,
     onclick: () => { if (t.id !== 'sync') menus.close(); t.act(); }, oncontextmenu: e => { e.preventDefault(); menu(t.id); } }, icon(t.icon), el('span.name.t', t.name), t.n ? el('span.num.count', `${t.n}`) : null, t.off ? el('span.soft.small.yet', 'not made yet') : hot[t.key]?.length ? el('kbd.keys', { 'aria-hidden': 'true' }, readKeys(hot[t.key].slice(0, 1))) : null); // the first one. Settings has both
-  const lines = () => [el('h2', 'Menu'), el('div.pickfrom.tools', { role: 'group', 'aria-label': 'Calendar, flashcards, maps, and the app' }, ...list().map(line))];
+  const popped = t => { const b = !t.off && (t.pop ? apart.button(t.pop) : t.id === 'plan' ? apart.button('syllabus', t.name, t.act) : null); return b ? el('div.toolrow', line(t), b) : line(t); };
+  const lines = () => [el('h2', 'Menu'), el('div.pickfrom.tools', { role: 'group', 'aria-label': 'Calendar, flashcards, maps, and the app' }, ...list().map(popped))];
   /** What the menu's own button has to say while the menu is closed: that something didn't sync, or else how many flashcards are ready. */
   function mark() {
     const all = list(), sync = all.find(t => t.id === 'sync'), some = all.find(t => t.id !== 'sync' && t.n);
-    return sync.warns ? { warns: true, says: sync.name.toLowerCase() } : some ? { n: some.n, says: `${some.n} ${some.name.toLowerCase()} ready` } : {};
+    return sync.warns ? { warns: true, says: sync.name.toLowerCase() } : some && some.id === 'add' ? { n: some.n, says: `${plural(some.n, 'file')} to add` } : some ? { n: some.n, says: `${some.n} ${some.name.toLowerCase()} ready` } : {};
   }
 
-  phone.onchange = () => { soon(true); draw(); };
   /** Show how things are now, on the menu's button, and in the menu while it's open. */
   function draw() { menus.dock(); }
 
@@ -57,7 +58,7 @@ const tools = (() => {
     menus.ask(() => [el('div.over3', from ? menus.BACK(() => menus.open('menu')) : null, el('h2', t.name)), el('div.pickfrom', ...all.map(([text, f], n) => f ? el('button.row.line', { 'data-k': `menu${n}`, onclick: () => { menus.close(); f(); } }, el('span.t', text)) : el('p.soft.says', text)))]);
   }
   /** What leaves the whole window, at its upper right. */
-  const leave = () => el('button.btn.icon.leave', { 'data-k': 'close', 'aria-label': 'Close', title: `Close${keyTip('Esc')}`, onclick: () => enlarge(false) }, icon(LEAVE));
+  const leave = () => el('button.btn.icon.leave', { 'data-k': 'close', 'aria-label': 'Close', title: apart.OWN ? 'Close: it goes back beside the chapter' : `Close${keyTip('Esc')}`, onclick: () => apart.OWN ? pane.back(apart.OWN) : enlarge(false) }, icon(LEAVE));
 
-  return { phone, draw, lines, mark, leave, open, sync, plan, menu };
+  return { draw, lines, mark, leave, open, sync, plan, menu };
 })();

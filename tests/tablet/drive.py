@@ -351,12 +351,15 @@ def ask():
 def answer(**q):
     """What the browser brings back, without the browser. To the app's own question, unless it says otherwise."""
     if 'state' not in q:
-        q['state'] = until(question, 'the question to Microsoft')
+        try:
+            q['state'] = until(question, 'the question to Microsoft')
+        except AssertionError as e:  # it was there when it was asked: say what is there now, without what it says
+            raise AssertionError(f"{e}. What the app has kept: {sorted(kept('onedrive'))}, {sh(f'ls -la /data/data/{APP}/shared_prefs')}") from e
     u = f'msal{Microsoft.ID}://auth?{urllib.parse.urlencode(q)}'
     sh(f"am start -W -a android.intent.action.VIEW -c android.intent.category.BROWSABLE -d '{u}'")
 
 
-def sync(what='Last synced', seconds=60, button='Sync now'):
+def sync(what='just now', seconds=60, button='Sync now'):
     """Sync now, from the OneDrive screen, and what it says once it's done."""
     if top() != 'DriveActivity':
         sh(f'am start -W -n {APP}/.DriveActivity')
@@ -365,7 +368,7 @@ def sync(what='Last synced', seconds=60, button='Sync now'):
     until(lambda: settled() and screen() == screen(), 'Settings at rest', seconds)  # a shorter line above moves the buttons up, and the tap would land on Choose
     was = kept('sync').get('last', '0'), kept('sync').get('trouble', '')
     tap(button)
-    if what == 'Last synced':  # it worked, and not only ended
+    if what == 'just now':  # it worked, and not only ended
         def good():
             if not settled():
                 return False
@@ -376,7 +379,7 @@ def sync(what='Last synced', seconds=60, button='Sync now'):
             return kept('sync').get('last', '0') != was[0]
         until(good, 'a sync that works', seconds)
         return says(what)
-    until(lambda: settled() and (kept('sync').get('last', '0'), kept('sync').get('trouble', '')) != was or what != 'Last synced' and what in screen(), 'a sync', seconds)
+    until(lambda: settled() and (kept('sync').get('last', '0'), kept('sync').get('trouble', '')) != was or what != 'just now' and what in screen(), 'a sync', seconds)
     return says(what)
 
 
@@ -426,7 +429,7 @@ def onedrive():
         allow(m, 'onedrive.browser')
         until(lambda: kept('sync').get('moved') == 'true', 'the first sync', 60)
         until(settled, 'the end of it', 60)
-        s = says('Last synced')
+        s = says('just now')
         shot('onedrive')
         assert 'Your courses are in My files/courses.' in s, 'it looks for the folder by itself'
         assert 'Keep on this device too' in s and 'Choose: ' not in s and 'Replaced wkshts' not in s, s
@@ -436,7 +439,7 @@ def onedrive():
         assert m.good not in m.kept() and 'name="token"' in m.kept() and 'name="state"' not in m.kept(), 'the sign-in is not locked away'
         had = m.tokens
         drive()  # the app starts anew
-        says('Last synced')
+        says('just now')
         m.tokens += 1  # the pass stops counting before its hour is over
         sync()
         assert m.tokens >= had + 2, 'it should get a new pass with the kept sign-in'
@@ -473,7 +476,7 @@ def folder():
         until(lambda: 'courses' not in field()[1], 'the place left empty')
         tap('Save')
         says('Your courses are in My files/studies.', 60)
-        says('Last synced')
+        says('just now')
         assert here() == was, 'something changed here'
 
 
@@ -494,7 +497,7 @@ def troubles():
         s = says('Microsoft needs you to sign in again')
         assert 'AADSTS70000' in s and 'Trace' not in s, s
         m.sign_in()
-        says('Last synced')
+        says('just now')
         until(settled, 'the first sync', 60)
         was = here()
         for p in list(m.files()):
@@ -558,7 +561,7 @@ def replaces():
     with Microsoft(cloud()) as m:
         drive()
         m.sign_in()
-        says('Last synced')
+        says('just now')
         until(settled, 'the first sync')
 
         scribble()  # your writing goes up, and then the computer builds that wksht again: only OneDrive's changed, so it comes down
@@ -668,7 +671,7 @@ def updates():
         m.put(apk, newer)
         drive()
         m.sign_in()
-        says('Last synced')
+        says('just now')
         until(settled, 'the first sync')
         assert apk not in here() and not has(), 'it took the one in OneDrive'
         m.github = {'version.json': about(code + 1), 'study.pane.apk': newer}  # and by itself: the hourly job, with the app closed
@@ -761,7 +764,7 @@ def syncs():
     with Microsoft(cloud()) as m:
         drive()
         m.sign_in()
-        says('Last synced')
+        says('just now')
         until(settled, 'the first sync')
         n = m.count('PUT', '/up/')
 
@@ -887,7 +890,7 @@ def lives():
     with m:
         drive()
         m.sign_in()
-        says('Last synced')
+        says('just now')
         until(settled, 'the first sync')
         until(lambda: m.lines and '3' in m.heard, 'the line to OneDrive', 40)
         says('OneDrive tells this device when something changes')
@@ -941,21 +944,23 @@ def lives():
         assert not m.wrong, m.wrong
 
 
-def costs():
-    """Nothing goes over a connection that can cost money: no sync begins on one, and one that has begun stops when the Wi-Fi turns into one, and so does a vid that comes from OneDrive."""
-    wifi = re.search(r'SSID: "([^"]+)"', sh('dumpsys wifi | grep "mWifiInfo"'))[1]
+def charge(on):
+    """Have the Wi-Fi be one that may cost something, as a phone's data does, or a free one again."""
+    wifi = until(lambda: re.search(r'SSID: "([^"]+)"', sh('dumpsys wifi | grep "mWifiInfo"')), 'the Wi-Fi', 60)[1]  # right after it's turned on, it has none yet
+    sh(f'cmd netpolicy set metered-network {wifi} {str(on).lower()}; svc data {"disable" if on else "enable"}')
+    free = lambda: re.search(r'WIFI CONNECTED.*VALIDATED.*', sh('dumpsys connectivity'))
+    until(lambda: (lambda w: w and bool(re.search(r'\bNOT_METERED', w[0])) != on)(free()), f"the Wi-Fi back, as one that {'can cost money' if on else 'is free'}", 90)  # Android drops it for a moment first
+    settle(1)
 
-    def charge(on):
-        sh(f'cmd netpolicy set metered-network {wifi} {str(on).lower()}; svc data {"disable" if on else "enable"}')
-        free = lambda: re.search(r'WIFI CONNECTED.*VALIDATED.*', sh('dumpsys connectivity'))
-        until(lambda: (lambda w: w and bool(re.search(r'\bNOT_METERED', w[0])) != on)(free()), f"the Wi-Fi back, as one that {'can cost money' if on else 'is free'}", 90)  # Android drops it for a moment first
-        settle(1)
+
+def costs():
+    """Set to Wi-Fi only, nothing goes over a connection that can cost money: no sync begins on one, and one that has begun stops when the Wi-Fi turns into one. A vid that comes from OneDrive does so either way."""
     more = {f'test.999/product/maps/lec/ch.01/{n}.html': b'x' for n in range(40)}
-    with Microsoft(cloud(**{FILM: movie()})) as m:
+    with Microsoft(cloud(**{FILM: movie(), BOOK: rainbow()})) as m:
         try:
             drive()
             m.sign_in()
-            says('Last synced')
+            says('just now')
             until(settled, 'the first sync', 60)
             sh(f'am start -W -n {APP}/.MainActivity')
             until(lambda: FILM in kept('vids').get('all', ''), 'the list of vids')
@@ -964,11 +969,19 @@ def costs():
             tap('Play or pause')
             charge(True)
             says('so the vid stopped')
-            n = len(m.asked)
             tap('Play or pause')
             says('It plays on Wi-Fi')
             press('back')
+            sh(f'am start -W -n {APP}/.DriveActivity')
+            tap('Wi-Fi only')
+            says('Nothing goes over mobile data')
+            until(settled, 'the sync before it', 60)
+            n = len(m.asked)
             sync('may charge for data')
+            chapter()
+            tap('Start at p. 3')
+            settle(3)  # it says why in a line that goes by itself, which can't be read here
+            assert top() == 'MainActivity', "the book's chapter came"
             assert len(m.asked) == n, 'it used a connection that can cost money'
             charge(False)
             for p, b in more.items():
@@ -991,6 +1004,103 @@ def costs():
         assert all(p in here() for p in more), 'the rest never came'
 
 
+def mobile():
+    """Syncing over mobile data too, as it's set at first: a new device's first sync, what changes, a book's chapter you open, and a large file you share, and it's counted. Only the books you chose to keep here wait for Wi-Fi, and everything while roaming."""
+    small, FIRST = 'test.999/product/maps/lec/ch.01/small.html', 'test.999/product/maps/lec/ch.01/first.html'
+    with Microsoft(cloud(**{BOOK: rainbow(), FIRST: b'x' * 20_000})) as m:
+        try:
+            charge(True)
+            sh(f'am force-stop {APP}; rm -rf {ROOT} /data/data/{APP}/shared_prefs/sync.xml')  # nothing here yet, as on a new device
+            drive()
+            m.sign_in()
+            until(lambda: kept('sync').get('last'), 'the first sync, over mobile data', 90)
+            until(settled, 'the end of it', 60)
+            assert FIRST in here(), 'a new device fills over it too'
+            assert 'Used this month: none' not in says('Mobile data counts against your plan'), 'it counts'
+            me = re.sub(r'[^a-z0-9]+', '.', sh('getprop ro.product.model').strip().lower()).strip('.')
+            shared = f'study.pane/cloud.sync/added/files/{me}.20270101.000000/large.pdf'
+            push(os.urandom(21_000_000), f'{ROOT}/{shared}')
+            sync()
+            assert len(m.get(shared) or b'') == 21_000_000, 'a large file you shared goes up over it'
+            chapter()
+            tap('Start at p. 3')
+            until(lambda: top() == 'ReadActivity', "a book's chapter that isn't here, over it", 30)
+            press('back')
+            sh(f'am start -W -n {APP}/.DriveActivity')
+            until(settled, 'Settings at rest', 60)
+            m.put(small, b'x' * 40_000)
+            was = int(kept('sync').get('used', 0))
+            sync()
+            assert small in here() and 40_000 < int(kept('sync')['used']) - was < 400_000, (was, kept('sync').get('used'))
+            shot('mobile')
+            scroll(lambda: 'Books and other source files' in screen())
+            tap_like('Books and other source files')
+            tap_last('Download')
+            until(lambda: kept('sync').get('left') not in (None, '0'), 'the books waiting', 40)
+            until(settled, 'the sync', 60)
+            assert not [p for p in here() if '/source/' in p], 'books came over it'
+            charge(False)
+            until(lambda: BOOK in here(), 'the books, on Wi-Fi', 90)
+
+            sh('svc wifi disable')  # and now what a phone really has
+            until(lambda: 'MOBILE' in sh('dumpsys connectivity | grep "Active default network" -A3; dumpsys connectivity | grep "CONNECTED" | head -5'), 'mobile data', 60)
+            settle(2)
+            sync()
+            says('Over mobile data, just now')
+            shot('mobile.data')
+            sh('settings put global data_roaming 1; settings put global data_roaming1 1')  # or Android has no data at all there
+            sh('cmd phone cc set-value roaming_operator_string_array 310260')  # its operator's name is the home one's, so Android would call it no roaming
+            adb('emu', 'gsm', 'data', 'roaming')
+            adb('emu', 'gsm', 'voice', 'roaming')
+            def abroad():
+                w = [x for x in sh('dumpsys connectivity').splitlines() if 'MOBILE' in x and 'Capabilities' in x and 'INTERNET' in x]
+                return w and all('NOT_ROAMING' not in x for x in w)
+            until(abroad, 'roaming', 40)
+            n = len(m.asked)
+            sync('roaming, so syncing waits')
+            assert len(m.asked) == n, 'it used it while roaming'
+        finally:
+            adb('emu', 'gsm', 'data', 'home')
+            adb('emu', 'gsm', 'voice', 'home')
+            sh('svc wifi enable')
+            charge(False)
+
+
+def shares():
+    """What another app shares with this one goes to OneDrive, waits there for the computer, and leaves here once that has given it its place. What another device was given isn't fetched."""
+    added, other = 'study.pane/cloud.sync/added/files/', 'study.pane/cloud.sync/added/files/other.20270101.000000/x.pdf'
+    media, name = 'content://media/external/downloads', 'KITE 101 Ch 18 slides.pdf'
+    try:
+        with Microsoft(cloud(**{other: b'x' * 900})) as m:
+            drive()
+            m.sign_in()
+            until(settled, 'the first sync')
+            assert other not in here(), 'another device was given that one'
+            sh(f"content insert --uri {media} --bind _display_name:s:'{name}' --bind mime_type:s:application/pdf")
+            its = until(lambda: re.search(r'_id=(\d+)', sh(f"content query --uri {media} --projection _id --where \"_display_name='{name}'\"")), 'the file of another app')[1]
+            sh(f'content write --uri {media}/{its} < {ROOT}/{WKSHT}')
+            share = f'su shell am start -W -a android.intent.action.SEND -n {APP}/.ShareActivity --grant-read-uri-permission'
+            mine = lambda end: next((p for p in m.files() if p.startswith(added) and p.endswith(end) and p != other), None)
+            sh(f'{share} -d {media}/{its} -t application/pdf --eu android.intent.extra.STREAM {media}/{its}')  # as its data too, and not as root: another app's own share passes on the right to read it, and am does it only this way
+            at = until(lambda: mine(f'/{name}'), 'the file in OneDrive', 40)
+            assert m.get(at) == local(), 'every byte of it'
+            assert top() != 'ShareActivity', 'it ends by itself'
+            sh(f"{share} -t text/plain --es android.intent.extra.SUBJECT 'Lark: kites 3' --es android.intent.extra.TEXT 'Watch https://youtu.be/madeup01801'")
+            link = until(lambda: mine('.url'), 'the link in OneDrive', 40)
+            assert link.endswith('/Lark kites 3.url') and b'URL=https://youtu.be/madeup01801' in m.get(link), link
+            n = len([p for p in here() if p.startswith(added)])
+            sh(f'{share} -t application/pdf --eu android.intent.extra.STREAM content://{APP}.files/x.pdf')
+            sh(f'{share} -t application/pdf --eu android.intent.extra.STREAM file:///data/data/{APP}/shared_prefs/onedrive.xml')
+            settle(2)
+            assert len([p for p in here() if p.startswith(added)]) == n, 'it took a file of its own'
+            m.remove(at)  # the computer gave it its place
+            sync()
+            assert at not in here() and link in here()
+            assert not m.wrong, m.wrong
+    finally:
+        sh(f"content delete --uri {media} --where \"_display_name='{name}'\"")
+
+
 def downloads():
     """Books and vids: only if you want them, with how much room they take, and gone again when you don't. Without them, a book is fetched when you open it, and a vid plays from OneDrive."""
     book, vid = os.urandom(3_000_000), movie()
@@ -999,6 +1109,8 @@ def downloads():
         drive()
         m.sign_in()
         until(settled, 'the first sync')
+        lists = lambda: scroll(lambda: 'Books and other source files' in screen() and 'Free on this device: ' in screen())  # under everything about syncing
+        lists()
         s = says('Books and other source files: 3.0 MB, 2 files')
         assert f'Vids: {len(vid) // 1000} KB, 1 file' in s and 'Free on this device: ' in s, s
         assert not [p for p in here() if '/source/' in p], 'they came without being asked for'
@@ -1018,7 +1130,8 @@ def downloads():
 
         sh(f'am start -W -n {APP}/.DriveActivity')
         until(settled, 'syncing')
-        tap(until(lambda: next((t for t in re.findall(r'text="([^"]*)"', dump()) if t.startswith('Books')), None), 'the choice to keep the books'))
+        lists()
+        tap(until(lambda: next((t for t in re.findall(r'text="([^"]*)"', dump()) if t.startswith('Books and other')), None), 'the choice to keep the books'))
         s = says('Download the books')
         assert re.search(r'They take 3\.0 MB\. This device has [\d.]+ GB free now, and would have [\d.]+ GB left', s), s
         tap_last('Cancel')

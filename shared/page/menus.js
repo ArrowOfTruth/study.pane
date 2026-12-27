@@ -17,7 +17,7 @@ const menus = (() => {
     fill();
     d.showModal();
     if (kind) d.querySelector('[aria-pressed=true]:not(:disabled)')?.focus();
-    if (innerWidth <= 640) return; // a phone has it at the bottom, by its style
+    if (shape.is === 'small') return; // a phone has it at the bottom, by its style
     const b = kind && document.querySelector(`.dock [data-k="${kind}"]`).getBoundingClientRect(), f = fit.getBoundingClientRect();
     if (b) Object.assign(d.style, { margin: '0', left: `${b.right + 14}px`, top: `${Math.max(12, Math.min(b.top - 8, innerHeight - d.offsetHeight - 12))}px` });
     else if (!fit.hidden) d.style.marginRight = `${Math.max(12, innerWidth - f.right + (f.width - d.offsetWidth) / 2)}px`;

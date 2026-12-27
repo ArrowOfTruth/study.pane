@@ -130,6 +130,15 @@ body:not(.big) .app:has(> #fit:not([hidden])) { grid-template-columns: 74px minm
 .notices > :first-child:not(:empty) { margin-top: 16px; }
 main { grid-area: 2 / 2; }
 #fit { grid-area: 1 / 3 / 3 / 4; }
+/* the large shape: taller than wide, with room (shape.js). The chapter above, with its vids and its reading side by side, and the panel under it */
+#split { display: none; }
+[data-shape=large]:not(.big) .app:has(> #fit:not([hidden])) { grid-template: auto calc(var(--upper, 44) * 1%) minmax(0, 1fr) / 74px minmax(0, 1fr);
+  > .rail { grid-area: 1 / 1 / 4 / 2; } > main { grid-area: 2 / 2; padding-bottom: 14px; } > #fit { grid-area: 3 / 2; margin: 14px 0 18px; }
+  > #split { display: block; grid-area: 3 / 2; align-self: start; justify-self: center; z-index: 2; width: 120px; height: 24px; margin-top: -8px; cursor: ns-resize; touch-action: none; border-radius: 12px; }
+  > #split::after { content: ''; display: block; width: 70px; height: 5px; margin: 9px auto 0; border-radius: 3px; background: color-mix(in srgb, var(--soft) 60%, transparent); }
+  > #split:hover::after { background: var(--soft); } }
+@container main (min-width: 600px) { [data-shape=large] .cols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 18px; align-items: start; > .links { grid-column: 1 / -1; } } }
+[data-shape=large] .cols > section { container: piece / inline-size; min-width: 0; }
 .dock, nav { background: var(--glass); border: 1px solid var(--rim); border-radius: 37px; box-shadow: var(--lift); }
 .dock { flex: none; display: grid; justify-items: center; gap: 6px; padding: 8px 0; }
 .dock .btn { position: relative; width: 44px; min-width: 44px; height: 44px; min-height: 44px; }
@@ -289,6 +298,12 @@ select { flex: 1; min-width: 0; min-height: 38px; padding: 4px 14px; background:
 .big .notices > :not(:empty) { padding-top: 12px; }
 .big :is(.rail, .soon, main) { display: none; }
 .big #fit { flex: 1; min-height: 0; margin: 0; padding: 16px 22px 18px; border: 0; border-radius: 0; box-shadow: none; }
+.popb svg { width: 18px; height: 18px; }
+.toolrow { display: flex; align-items: center; gap: 2px; }
+.toolrow > .tool { flex: 1; min-width: 0; }
+.toolrow > .popb { width: 34px; min-width: 34px; min-height: 30px; height: 30px; background: var(--tint); }
+.apart .acts { margin-top: 6px; }
+.popped .notices { display: none; }
 .leave { position: absolute; z-index: 4; top: 16px; right: 18px; }
 .big .calhead { padding-right: 58px; }
 /* class notes: a lined page. A line is as high as the text on it, and a heading takes two or one, so the letters never leave the lines (rule() in notes.js) */
@@ -571,6 +586,44 @@ button.left3:hover { background: color-mix(in srgb, var(--card) 60%, transparent
 .face canvas { position: absolute; left: 0; top: 0; pointer-events: none; }
 .ask1 { font-size: 21px; line-height: 1.38; font-weight: 400; }
 .ask1 p + p { margin-top: 6px; }
+.where1 { margin: 26px 0 8px; font-size: 14px; }
+.places1 { padding: 0; }
+.place1 { display: grid; grid-template-columns: 58px minmax(0, 1fr) auto; gap: 12px; align-items: center; width: 100%; min-height: 58px; padding: 8px 16px; font: inherit; font-size: 14px; color: inherit; text-align: left; background: none; border: 0; cursor: pointer; }
+.places1 > * + * { border-top: 1px solid var(--line); }
+.place1 .what { display: grid; gap: 1px; }
+.kind1 { padding: 3px 0; border-radius: 7px; background: var(--accent); color: var(--card); font-size: 13px; font-weight: 600; text-align: center; }
+.kind1.vid { background: var(--vid); }
+.kind1.book { background: var(--read); }
+.kind1.slide { background: var(--plan); }
+.kind1.map { background: var(--map); }
+
+/* Adding files */
+.files { display: grid; gap: 14px; max-width: 1300px; margin-top: 14px; container-type: inline-size; }
+.files > p { margin: 0 4px; }
+.drop1 { display: flex; align-items: center; gap: 14px; padding: 16px 20px; border: 1.5px dashed var(--soft); border-radius: 18px; background: var(--tint); }
+.drop1 svg { width: 24px; height: 24px; flex: none; }
+.drop1 > span { flex: 1; }
+.ft { background: var(--card); border: 1px solid var(--line); border-radius: 18px; overflow: hidden; }
+.fr { display: grid; grid-template-columns: 34px 1.35fr 1.15fr 108px 1.2fr 1.5fr; gap: 14px; align-items: center; padding: 11px 16px; font-size: 14px; }
+.fr + .fr { border-top: 1px solid var(--line); }
+.fr.heads { padding: 9px 16px; color: var(--soft); font-size: 12.5px; }
+.fr.unsure { background: var(--warn-bg); }
+.fr select { width: 100%; }
+.fr:not(.unsure) select { background: none; padding-left: 0; }
+.name2 { display: grid; font-weight: 500; overflow-wrap: anywhere; }
+.kind2 { justify-self: start; padding: 3px 9px; border-radius: 7px; background: var(--read); color: var(--card); font-size: 12.5px; font-weight: 600; white-space: nowrap; }
+.kind2.own { background: var(--guide); }
+.kind2.unknown { background: var(--warn); }
+@container (max-width: 900px) { /* no room for a table: each file is two lines or three */
+  .fr { grid-template-columns: 34px minmax(0, 1fr) auto; gap: 6px 10px; }
+  .fr.heads { display: none; }
+  .fr > .name2 { grid-column: 2; }
+  .fr > .kind2 { grid-column: 3; grid-row: 1; }
+  .fr > select, .fr > .makes { grid-column: 2 / 4; }
+}
+.class2 .row.line.missrow { width: auto; margin: 6px; border: 1.5px dashed var(--soft); border-radius: 14px; }
+.addone { min-height: 30px; padding: 2px 12px; }
+.addone svg { width: 16px; height: 16px; }
 .answer { font-size: 18px; line-height: 1.45; }
 .ask1.mid, .answer.mid { font-size: clamp(21px, 4.6cqi, 29px); line-height: 1.32; }
 .ask1.short, .answer.short { font-size: clamp(27px, 6.4cqi, 40px); line-height: 1.22; font-weight: 300; text-wrap: pretty; }
@@ -739,12 +792,23 @@ button.left3:hover { background: color-mix(in srgb, var(--card) 60%, transparent
   .sample .entry .co { width: 6px; padding: 0; font-size: 0; }
   .sample .entry .words1 { padding: 0 0 0 3px; }
 }
-.keyrow { display: grid; grid-template-columns: minmax(0, 1fr) 150px 150px 44px; gap: 10px; align-items: center; }
-.group > .keyrow { margin-top: 20px; padding: 0 14px 0 0; text-align: center; }
-.group > .keyrow h2 { text-align: left; }
-.settings .row.keyrow { padding: 5px 14px 5px 12px; }
-.keyrow > .btn.icon { justify-self: center; }
+/* Settings: every key, in two halves. A line opens to change its keys */
+#keys { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 22px; align-items: start; }
+#keys h3 { margin: 16px 4px 6px; }
+.settings .row.keyrow { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 38px; padding: 4px 12px; font: inherit; color: inherit; text-align: left; background: none; border-width: 0; }
+.settings .list > * + .keyrow { border-top: 1px solid var(--line); }
+button.keyrow { cursor: pointer; }
+.keyrow[aria-expanded=true] { font-weight: 600; }
+.keyrow .what { flex: 1; min-width: 0; }
+.krow { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px 10px; }
+.caps { display: inline-flex; gap: 4px; }
+.krow kbd { display: grid; place-items: center; min-width: 26px; height: 26px; padding: 0 7px; border-radius: 7px; background: var(--side); font: 600 13px/1 inherit; font-family: inherit; }
+.change { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 44px; gap: 6px 10px; align-items: end; padding: 2px 12px 10px; }
+.change p { grid-column: 1 / -1; margin: 0; }
+.change p:empty { display: none; }
+.change label { display: grid; gap: 3px; }
 .key { width: 100%; min-width: 0; padding-inline: 8px; }
+@media (max-width: 640px) { #keys { grid-template-columns: minmax(0, 1fr); } }
 
 /* a vid's controls, over its timeline: the parts you've watched are filled in */
 .controls { margin: 0 10px 8px; }
@@ -861,6 +925,12 @@ input[type=range]:focus-visible { outline: 2px solid var(--accent); outline-offs
   .row.line { min-height: 48px; }
   .small3 button { width: 46px; height: 46px; }
   .ask .keys { display: none; }
+}
+@container piece (max-width: 440px) { /* half of a tablet held upright: a line's title under its number, as on a phone */
+  .row.sec { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 0 10px; }
+  .sec .what { grid-template-columns: minmax(0, 1fr); gap: 3px 0; }
+  .sec .at > * { display: inline; margin-right: 8px; }
+  .row.sec .acts { gap: 4px; flex-wrap: nowrap; }
 }
 #tabletbar div { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 10px; padding: 8px 10px 8px 18px; background: var(--glass); border: 1px solid var(--rim); border-radius: var(--big); }
 /* a phone: the chapters with their names, or one chapter, and a bar that floats at the bottom */

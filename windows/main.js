@@ -8,11 +8,12 @@ const os = require('os');
 const path = require('path');
 const { pathToFileURL } = require('url');
 const { scan, answers, answersPdf, slidesPdf } = require('./courses.js');
-const { ACTIONS, GLOBAL, accelerator, actionOf, clean, keyName, pressedTwice } = require('../shared/page/keys.js');
+const { ACTIONS, CARD, GLOBAL, GROUPS, accelerator, actionOf, clean, keyName, pairs, single } = require('../shared/page/keys.js');
 const { Progress } = require('./progress.js');
 const { Follow } = require('./follow.js');
 const pages = require('./pages.js');
 const snapshot = require('./snapshot.js');
+const adding = require('./adding.js');
 const captions = require('./captions.js');
 const maps = require('../shared/page/maps.js');
 const rules = require('../shared/page/rules.js');
@@ -20,6 +21,7 @@ const notes = require('../shared/page/notes.js');
 const where = require('./where.js');
 const { REPO, Update } = require('./update.js');
 const { viewer, COLORS } = require('./viewer.js');
+const { which, ready: showsKeys } = require('./which.js');
 
 const LOCAL = process.env.STUDY_PANE_LOCAL || where.DEV && path.join(where.AWAY, 'pane.trial', 'local'); // a copy for working on the code has settings, progress, and a lock of its own
 if (LOCAL) app.setPath('userData', LOCAL);
@@ -27,6 +29,7 @@ const PICKED = path.join(app.getPath('userData'), 'courses.txt'); // the folder 
 const picked = () => { try { const at = fs.readFileSync(PICKED, 'utf8').trim(); return where.courses(at) ? at : null; } catch { return null; } };
 const ROOT = where.HOME || picked();                            // the folder with a folder for each course
 const DIR = process.env.STUDY_PANE_PROGRESS || ROOT && path.join(where.sync(ROOT), 'progress'); // the variable is for tests
+const ADDED = DIR && path.resolve(DIR, '..', 'added');                  // what was added, and what still gets made from it (adding.js)
 const TABLET = DIR && path.resolve(DIR, '..', 'tablet');               // what the Android app shows, next to it: the app syncs cloud.sync/
 const OLD = DIR && path.resolve(DIR, '..', '..', 'progress');           // where progress was until 2026.12.22. Read if it's there, never written
 const PAGES = [path.join(__dirname, 'page'), path.join(__dirname, '../shared/page')], PAGE = f => path.join(PAGES[0], f); // the pages only Windows has, and the main screen, which the Android app has too
@@ -87,7 +90,7 @@ function start() {
 
   function view() {
     const v = snapshot.view(ROOT, { courses, problems: missing }, progress);
-    return { ...v, problems: [...v.problems, ...Object.values(unsaved).flat()] };
+    return { ...v, adds: adding.waiting(ADDED).length, problems: [...v.problems, ...Object.values(unsaved).flat()] };
   }
 
   // The Android app shows this same list, from a snapshot that the app gets from OneDrive (android/).
@@ -235,7 +238,7 @@ function start() {
       win.on('closed', stop);
     }
     win.webContents.on('did-finish-load', tellFull);
-    if (['main', 'settings', 'vid'].includes(kind)) win.webContents.on('did-finish-load', () => win.webContents.setVisualZoomLevelLimits(1, 1)); // two fingers on the touchpad: a PDF's pages zoom, in the viewer's own way
+    if (['main', 'part', 'settings', 'vid'].includes(kind)) win.webContents.on('did-finish-load', () => win.webContents.setVisualZoomLevelLimits(1, 1)); // two fingers on the touchpad: a PDF's pages zoom, in the viewer's own way
     win.on('maximize', () => { win.wasMax = true; });
     win.on('unmaximize', () => setTimeout(() => { // going to full screen or the taskbar can say this too
       if (!win.isDestroyed() && !win.isFullScreen() && !win.isMinimized()) win.wasMax = win.isMaximized();
@@ -244,13 +247,8 @@ function start() {
     for (const e of ['move', 'resize', 'maximize', 'unmaximize', 'enter-full-screen', 'leave-full-screen']) {
       win.on(e, () => { clearTimeout(soon); soon = setTimeout(remember, 500, win); }); // in case the computer stops
     }
-    if (kind !== 'vid' && kind !== 'settings') listen(win); // a vid has its own; Settings has to be able to catch any key
-    const second = pressedTwice(); // X twice closes the pane from every window. Settings looks for it itself, since it can be waiting for a new key
-    if (kind !== 'settings') win.webContents.on('before-input-event', (e, k) => {
-      if (k.type !== 'keyDown' || k.isAutoRepeat || win.typing) return;
-      const name = keyName(k), two = second(name);
-      if (name && keys.quit.includes(name) || two && keys.quit.includes(two)) setImmediate(() => main.close()); // after what else the key does: X shows the captions again that the first one put away
-    });
+    listen(win);
+    showsKeys(win);
     win.on('page-title-updated', e => e.preventDefault());
     win.on('closed', () => windows.delete(key));
     win.on('close', () => { clearTimeout(soon); remember(win); });
@@ -269,22 +267,45 @@ function start() {
 
   function web(url) { if (/^https?:\/\//i.test(url)) shell.openExternal(url); }
 
-  /** The keys, the same in every window. They're caught here first, so they work with the keyboard inside a PDF too. A key works on
-   *  the window you're in if it can do that. If not, it goes to a vid: the window's own, or the one you used last. */
+  /** The keys, the same in every window. They're caught here first, so they work with the keyboard inside a PDF too. What a window can't do itself goes to where it belongs: the main window, or a vid,
+   *  the window's own or the one you used last. A vid and the flashcards take what's one press by themselves. */
+  const HERE = ['full', 'settings', 'quit'], APART = { calendar: ['cal', 'calview', 'calcourse'], cards: ['cards'], 'class.notes': ['allnotes', 'notes'] }, // a part's own window does what's about that part
+    ONLY = { update: 'settings', github: 'settings', marks: 'pages' }, VID = ['captions', 'words', 'over', 'clear', 'slides'];
   function listen(win) {
+    const two = pairs(), its = () => win.vid && windows.get(win.vid);
+    const itself = a => win.part ? !!APART[win.part]?.includes(a) || a === `pop.${win.part}` : win.kind === 'vid' ? [...VID, 'bar'].includes(a) : a === 'bar' ? ['pages', 'answers'].includes(win.kind) : a === 'slides' ? win.kind === 'answers' : a === 'over' ? !!win.hasAnswers : a === 'clear' && !!win.hasAnswers && !!win.leads;
+    /** Whether two letters do something here. */
+    const can = a => HERE.includes(a) || (ONLY[a] ? win.kind === ONLY[a] : a.startsWith(CARD) ? !!win.also?.includes(a) : VID.includes(a) || a === 'bar' ? itself(a) || VID.includes(a) && !!(its() || latest()) : !!GROUPS.slice(0, 3).some(([, , ...all]) => all.some(([x]) => x === a)));
+    const full = () => win.kind === 'pages' ? fullPdf(win) : fill(win);
+    function go(a) {
+      if (a === 'quit') setImmediate(() => main.close());
+      else if (a === 'full') full();
+      else if (a === 'settings') openSettings();
+      else if (a === 'slides' && win.kind === 'answers') flip(win);
+      else if (ONLY[a] || a.startsWith(CARD) || itself(a)) act(win, a);
+      else if (VID.includes(a)) act(its() || latest(), a);
+      else { if (win !== main) { if (main.isMinimized()) main.restore(); main.show(); main.focus(); } act(main, a); }
+    }
+    const letGo = () => { if (two.stop()) which(win); };
+    win.on('blur', letGo);
+    win.webContents.on('before-mouse-event', (e, m) => { if (m.type === 'mouseDown') letGo(); });
     win.webContents.on('before-input-event', (e, k) => {
-      if (k.type !== 'keyDown' || win.typing) return;
-      const a = actionOf(keys, keyName(k)), once = f => { e.preventDefault(); if (!k.isAutoRepeat) f(); };
-      const full = () => win.kind === 'pages' ? fullPdf(win) : fill(win);
-      const own = win.vid && windows.get(win.vid);
+      if (k.type !== 'keyDown' || ['Shift', 'Control', 'Alt', 'AltGraph', 'Meta'].includes(k.key)) return;
+      if (win.typing || win.catching) return letGo(); // you're typing, or Settings waits for a new key
+      const name = keyName(k), began = !!two.first;
+      if (k.isAutoRepeat && (began || name && !single(name))) return e.preventDefault(); // a letter held down is one press
+      const hit = two.press(keys, name, can);
+      if (hit) {
+        e.preventDefault();
+        which(win, hit.next && hit);
+        if (hit.a) go(hit.a);
+        return;
+      }
+      const a = actionOf(keys, name), own = its(), once = f => { e.preventDefault(); if (!k.isAutoRepeat) f(); };
+      if (win.kind === 'settings') { if (a && can(a)) once(() => go(a)); return; }
       if (k.key === 'Escape') { if (win.sheet) once(() => act(win, 'over')); else if (win.isFullScreen()) once(full); }
-      else if (a === 'full') once(full);
-      else if (a === 'bar') { if (['pages', 'answers'].includes(win.kind)) once(() => act(win, a)); }
-      else if (['classes', 'menu', 'cal', 'cards', 'calview', 'calcourse', 'map', 'mapkey', 'guidekey', 'coursekey', 'folds', 'notes', 'allnotes', 'big', 'sync', 'syllabus'].includes(a) && win.kind === 'main') once(() => act(win, a));
-      else if (a === 'settings') once(openSettings);
-      else if (a === 'marks') { if (win.kind === 'pages') once(() => act(win, a)); }
-      else if (a === 'slides' && win.kind === 'answers') once(() => flip(win));
-      else if (a === 'over' && win.hasAnswers || a === 'clear' && win.hasAnswers && win.leads) once(() => act(win, a));
+      else if (a && can(a)) once(() => go(a)); // F11, or a key you chose
+      else if (win.kind === 'vid') { if (win.sheet) toVid(win, e, k, a); } // with the answers over it, the PDF can have the keyboard
       else if (/^Arrow/.test(k.key) && win.kind !== 'answers') return; // they turn a PDF's pages, and scroll the others
       else if (k.key === ' ' && !own) return;                          // presses a button, or goes down a page
       else if (own || latest()) toVid(own || latest(), e, k, a);
@@ -298,6 +319,7 @@ function start() {
     main = win;
     if (!isNew) return;
     win.loadFile(path.join(PAGES[1], 'main.html'));
+    win.webContents.on('did-finish-load', () => tellApart()); // also after it starts over
     win.on('focus', tellAll); // OneDrive may have brought newer progress
     win.on('close', async e => { // closing the pane closes every window, so an open vid can still ask
       if (quitting) return;
@@ -309,10 +331,36 @@ function start() {
     });
   }
 
-  function openVid(course, unit, item) {
+  /** A part of the panel in a window of its own: the main page again, with only that part on it (apart.js). */
+  const PARTS = { 'concept.map': ['Concept map', 900, 860], 'study.guide': ['Study guide', 820, 900], 'course.map': ['Course map', 1100, 860], calendar: ['Calendar', 1000, 900], cards: ['Flashcards', 640, 800], 'class.notes': ['Class notes', 820, 900] };
+  const partOf = id => windows.get(`part|${id}`), tellApart = back => { if (!main.isDestroyed()) main.webContents.send('apart', Object.keys(PARTS).filter(partOf), back); };
+  function openPart(id, where) {
+    const [name, width, height] = PARTS[id];
+    const { win, isNew } = open(`part|${id}`, 'part', { width, height, minWidth: 420, minHeight: 420 }, name, { preload: PAGE('preload.js') }, `part.${id}`);
+    if (!isNew) return;
+    Object.assign(win, { part: id, was: where, calls: [] });
+    win.loadFile(path.join(PAGES[1], 'main.html'), { query: { part: id } });
+    win.on('close', async e => { // it says first where you are in it, so the panel goes on from there
+      if (win.left || quitting) return;
+      e.preventDefault();
+      await leftPart(win);
+      win.close();
+    });
+    win.on('closed', () => { if (!quitting) tellApart({ id, where: win.left }); });
+    tellApart();
+  }
+  /** Everything in it is saved, and it's known where you are in it. */
+  async function leftPart(win) {
+    if (win.left || win.isDestroyed()) return;
+    const w = await Promise.race([win.webContents.executeJavaScript('apart.leaving()').catch(() => ''), new Promise(r => setTimeout(r, 1500, ''))]);
+    try { win.left = JSON.parse(w || '{}'); } catch { win.left = {}; }
+  }
+
+  /** at: a flashcard's place in it, to look at. */
+  function openVid(course, unit, item, at) {
     const { win, isNew } = open(`vid|${course}|${item.id}`, 'vid', { width: 1280, height: 860, minWidth: 560, minHeight: 400 },
       `${unit.label}: ${item.title}`, { preload: PAGE('preload.js'), autoplayPolicy: 'no-user-gesture-required', plugins: true });
-    if (!isNew) return;
+    if (!isNew) { if (at != null) win.webContents.executeJavaScript(`lookAt(${+at})`).catch(() => {}); return; }
     win.item = { course, id: item.id };
     const its = wkshtOf(`${course}|${item.id}`);
     if (its) win.wksht = { path: path.relative(ROOT, its.file).split(path.sep).join('/'), title: its.title, pages: answers(ROOT, its.file).pages };
@@ -322,12 +370,7 @@ function start() {
     lead(win);
     win.on('focus', () => { lastVid = win; lead(win); });
     takeKeys();
-    win.webContents.on('before-input-event', (e, k) => { // with the answers over the vid, the PDF can have the keyboard
-      if (k.type !== 'keyDown') return;
-      if (win.sheet) toVid(win, e, k, k.key === 'Escape' ? 'over' : actionOf(keys, keyName(k)));
-      else if (k.key === 'Escape' && win.isFullScreen()) { e.preventDefault(); fill(win, false); }
-    });
-    win.loadFile(path.join(PAGES[1], 'vid.html'), { query: { key: `${course}|${item.id}` } });
+    win.loadFile(path.join(PAGES[1], 'vid.html'), { query: { key: `${course}|${item.id}`, ...(at != null && { look: String(+at) }) } });
     win.on('close', e => {
       if (win.asked) return;
       e.preventDefault();
@@ -644,13 +687,14 @@ function start() {
   /** Save a window's vid, ask about finishing it, and close it. False if you went back to the vid. */
   async function finish(win) {
     if (win.isDestroyed()) return true;
+    if (win.part) await leftPart(win);
     if (win.item) {
       if (win.asking) return false;
-      const { course, id } = win.item;
+      const { course, id } = win.item, page = win.webContents.id; // the window can be gone after the wait, as when the whole pane closes: what you did is still saved
       await Promise.race([win.webContents.executeJavaScript('pauseAndReport()').catch(() => {}),
                           new Promise(r => setTimeout(r, 1000))]);
       const s = progress.get(course).of(id);
-      if (!s.done && rules.share(s) >= FINISHED) {
+      if (!s.done && rules.share(s) >= FINISHED && !win.isDestroyed()) {
         win.asking = true;
         if (win.isMinimized()) win.restore();
         const { response } = await dialog.showMessageBox(win, {
@@ -661,18 +705,17 @@ function start() {
         if (response === 2) return false;
         if (response === 0) progress.change(course, id, { done: new Date().toISOString() });
       }
-      const p = playing.get(win.webContents.id);
+      const p = playing.get(page);
       if (p && p.seconds >= 5) {
         progress.record(course, { id, start: p.start, seconds: Math.round(p.seconds) });
       }
-      playing.delete(win.webContents.id);
+      playing.delete(page);
       const its = windows.get(`answers|${course}|${id}`);
       if (its) its.withVid = true; // closing with the vid isn't you closing it
       win.asked = true;
       save('progress');
     }
-    win.destroyOnClose = true;
-    win.close();
+    if (!win.isDestroyed()) { win.destroyOnClose = true; win.close(); }
     return true;
   }
 
@@ -684,6 +727,69 @@ function start() {
   const handle = (name, f) => ipcMain.handle(name, (e, ...a) => { if (ours(e)) return f(e, ...a); });
 
   handle('view', (e, again) => { if (again) { rescan(); readyPages(); } return view(); });
+
+  // Files you add to your courses (adding.js). A page has a number for each, and never where it is
+  const added = new Map(); // number -> { file, stem }
+  let nth = 0;
+  const today = () => { const d = new Date(); return [d.getFullYear(), d.getMonth() + 1, d.getDate()].map(n => String(n).padStart(2, '0')).join('-'); };
+  const taken = paths => adding.all(paths).map(file => { const has = [...added].find(([, x]) => x.file === file); if (has) return has[0]; added.set(++nth, { file }); return nth; });
+  const addLines = ids => ({ places: adding.places(courses), rows: ids.filter(id => added.has(id)).map(id => { const { file } = added.get(id); return { id, name: path.basename(file), from: file.startsWith(ADDED) ? 'From your tablet or phone' : '', choices: adding.choices(file, courses) }; }) });
+  const pickFiles = async (e, more) => taken((await dialog.showOpenDialog(from(e), { title: 'Files for your courses', ...more })).filePaths);
+  /** The words in a PDF, from Electron's own viewer: a window nobody sees opens it. */
+  async function pdfWords(file) {
+    const w = new BrowserWindow({ show: false, webPreferences: { plugins: true, sandbox: true, contextIsolation: true, nodeIntegration: false } });
+    try {
+      w.loadURL(pathToFileURL(file).href).catch(() => {});
+      for (const end = Date.now() + 15000; Date.now() < end && !w.isDestroyed();) {
+        const got = await inViewer(w, async () => {
+          const v = document.querySelector('pdf-viewer');
+          if (!v || v.loadState_ !== 'success') return false;
+          if (v.documentDimensions.pageDimensions.length > 150) return { text: '' }; // a whole book: its name says enough
+          const p = v.pluginController_ || v.pluginController;
+          p.selectAll();
+          return { text: (await p.getSelectedText()).selectedText || '' };
+        });
+        if (got) return got.text;
+        await new Promise(r => setTimeout(r, 60));
+      }
+      return '';
+    } finally { if (!w.isDestroyed()) w.destroy(); }
+  }
+  const ADD = {
+    choose: async e => addLines(await pickFiles(e, { properties: ['openFile', 'multiSelections'] })),
+    dropped: (e, ids) => addLines(ids),
+    waiting: () => addLines(taken(adding.waiting(ADDED))),
+    async guess(e, id) {
+      const a = added.get(id);
+      if (!a) return {};
+      const g = adding.guess(a.file, await adding.words(a.file, pdfWords), courses, today());
+      a.stem = g.stem;
+      if (!g.sure) return g;
+      const t = await adding.target(ROOT, a.file, g.what, g.where, courses, g.stem);
+      return { ...g, there: !!t.there, wrong: t.wrong || '' };
+    },
+    /** One file for a line that says it's missing: "kite.101/lec/ch.18|slides". */
+    async one(e, at, ids) {
+      const [unit, what] = String(at).split('|'), c = courses.find(x => unit.startsWith(`${x.folder}/`)), where = c && `${c.code}|${unit.slice(c.folder.length + 1)}`;
+      if (!c || !unitAt(c.code, unit)) return null;
+      const its = ids || await pickFiles(e, { properties: ['openFile'], filters: [{ name: 'What it can be', extensions: adding.extsFor(what, where.split('|')[1]) }] });
+      if (!its.length) return null;
+      const got = its.length > 1 ? null : (await ADD.put(e, [{ id: its[0], what, where }]))[0];
+      if (got && got.ok) return got;
+      const l = addLines(its);
+      return { ...l, rows: l.rows.map(r => ({ ...r, what, where, on: !got, looked: true, wrong: got ? got.wrong : '' })) };
+    },
+    async put(e, rows) {
+      const got = await adding.put(ROOT, ADDED, rows.filter(r => added.has(r.id)).map(r => ({ ...added.get(r.id), id: r.id, what: String(r.what), where: String(r.where) })), courses, process.env.STUDY_PANE_DEVICE || os.hostname());
+      for (const x of got) if (x.ok) added.delete(x.id);
+      rescan();
+      tellAll();
+      return got;
+    },
+    clear: (e, ids) => { for (const id of ids) added.delete(id); },
+  };
+  handle('add', (e, what, ...a) => Object.hasOwn(ADD, what) ? ADD[what](e, ...a) : null);
+  handle('add.these', (e, paths) => taken(paths.map(String)));
 
   handle('mark', (e, key, done) => {
     const f = find(key);
@@ -700,7 +806,7 @@ function start() {
   });
 
   /** Open an item where you left off. `page`: at this page of its PDF, where `marks` stand out (null: there are none, and it says so). `part`: not a section of a book but its part of the wksht, or of the wksht's answers. */
-  handle('open', async (e, key, { page, part, marks } = {}) => {
+  handle('open', async (e, key, { page, part, marks, at } = {}) => {
     const f = find(key);
     if (!f) return;
     const { course, unit, item } = f;
@@ -712,8 +818,8 @@ function start() {
       return;
     }
     if (item.type === 'vid') {
-      if (item.file) openVid(course, unit, item);
-      else web(rules.watchUrl({ ...item, ...progress.get(course).of(item.id) }));
+      if (item.file) openVid(course, unit, item, at > 0 ? at : null);
+      else web(rules.watchUrl({ ...item, ...progress.get(course).of(item.id) }, at));
     } else if (item.file && item.type === 'reading') {
       openBook(course, unit, item, from(e).kind === 'vid', +page || rules.pageOf({ ...item, ...progress.get(course).of(item.id, item.was) }), marks);
     } else if (item.file && /\.pdf$/i.test(item.file)) {
@@ -724,18 +830,18 @@ function start() {
   });
 
   /** Open a file the way its kind opens: a map or a PDF in the pane, a Word file in its own program. */
-  async function openFile(file, title, name, by) {
+  async function openFile(file, title, name, by, page = 1) {
     if (/\.html$/i.test(file)) return openMap(file, title);
-    if (/\.pdf$/i.test(file)) return openPdf(`file|${file}`, file, title, 1, '', undefined, by);
+    if (/\.pdf$/i.test(file)) return openPdf(`file|${file}`, file, title, page, '', undefined, by);
     const problem = await shell.openPath(file);
     if (problem) dialog.showMessageBox(main, { type: 'warning', title: 'Study Pane', message: `Couldn't open the ${name.toLowerCase()}.`, detail: problem });
   }
 
-  handle('link', async (e, course, at, n) => { // at: a unit's path, an exam's or practical's id, or nothing for the course
+  handle('link', async (e, course, at, n, beside, page) => { // at: a unit's path, an exam's or practical's id, or nothing for the course
     const c = courses.find(x => x.code === course);
     const from = !c || !at ? c : c.groups.find(g => g.id === at) || c.groups.flatMap(g => g.units).find(u => u.path === at);
     const l = from && from.links[n];
-    if (l) await openFile(l.file, `${at ? from.label : c.name}: ${l.label}`, l.label, l.by);
+    if (l) await openFile(l.file, `${at ? from.label : c.name}: ${l.label}`, l.label, l.by, page > 0 ? +page : 1);
   });
 
   handle('map', (e, course, at) => { // a chapter's whole concept map, for the main screen to draw
@@ -849,6 +955,8 @@ function start() {
     return open ? 'changed' : 'opened';
   });
   ipcMain.on('typing', (e, on) => { const win = BrowserWindow.fromWebContents(e.sender); if (win) win.typing = !!on; }); // from the main screen's search box, or a map's
+  ipcMain.on('catching', (e, on) => { const win = BrowserWindow.fromWebContents(e.sender); if (win) win.catching = !!on; }); // Settings waits for a new key: none of them is one of the pane's
+  ipcMain.on('also', (e, all) => { const win = BrowserWindow.fromWebContents(e.sender); if (win) win.also = Array.isArray(all) ? all.map(String) : []; }); // the keys that work only with what shows there now, as a flashcard's
   handle('settings', () => openSettings());
   handle('github', () => web(REPO));
   handle('following', (e, on) => {
@@ -914,6 +1022,19 @@ function start() {
 
   handle('version', () => [__dirname, ...PAGES].flatMap(d => fs.readdirSync(d).filter(f => /\.(js|html|css)$/.test(f)).map(f => Math.round(fs.statSync(path.join(d, f)).mtimeMs))).reduce((n, t) => Math.max(n, t), 0)); // when its newest file was put there
   handle('fullscreen', e => fill(from(e)));
+  handle('part.open', (e, id, where) => { if (Object.hasOwn(PARTS, id)) openPart(id, where); });
+  handle('part.shut', (e, id) => { partOf(id)?.close(); });
+  handle('part.mine', e => { const w = from(e); const was = w.was; w.was = null; return was || null; });
+  handle('part.tell', (e, id, what, args, at) => {
+    const win = id ? partOf(id) : main;
+    if (!win || win.isDestroyed()) return;
+    if (win.isMinimized()) win.restore();
+    win.show(); win.focus();
+    const call = [String(what), Array.isArray(args) ? args : [], at];
+    if (win.calls) win.calls.push(call); else win.webContents.send('call', ...call);
+  });
+  ipcMain.on('part.began', e => { const w = from(e), all = w.calls || []; w.calls = null; for (const x of all) w.webContents.send('call', ...x); });
+  ipcMain.on('part.at', (e, at) => { if (from(e) === main) for (const id in PARTS) partOf(id)?.webContents.send('at', at); });
 
   const from = e => BrowserWindow.fromWebContents(e.sender);
   handle('pdf.spread', async (e, page, load, two) => {

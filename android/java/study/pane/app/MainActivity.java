@@ -22,7 +22,7 @@ import java.io.IOException;
 
 /** The study pane's main screen, drawn by the pane's own page from the snapshot the computer writes. Progress made here
  *  go in this device's own progress file. */
-public final class MainActivity extends Activity {
+public class MainActivity extends Activity {
     private static final String PAGE = "file:///android_asset/page/app.html";
     private WebView web;
     private volatile String edges = "[0,0]"; // how high Android's own bars are above the page and under it, where the light goes on
@@ -35,9 +35,32 @@ public final class MainActivity extends Activity {
         ended = state != null;
         web = page();
         Look.behind(this, web);
-        web.loadUrl(PAGE);
+        web.loadUrl(url());
         fresh = true;
+        all.add(this);
     }
+
+    // ---- a part of the panel on a screen of its own (PartActivity): what's different there
+
+    private static final java.util.Set<MainActivity> all = java.util.concurrent.ConcurrentHashMap.newKeySet(); // every one there is, the parts' too
+    /** The part this screen is for, or nothing: then it's the main one. */
+    String part() { return ""; }
+    private String url() { return part().isEmpty() ? PAGE : PAGE + "?part=" + part(); }
+    boolean on() { return on; }
+    static MainActivity main() { return last.get(); }
+    void run(String js) { runOnUiThread(() -> { if (!isDestroyed()) web.evaluateJavascript(js, null); }); }
+    void began() { }
+    String mine() { return "null"; }
+    void where(String at) { }
+    void left(String at) { }
+    void away() { finish(); }
+    /** Whether the whole screen is a tablet's, however little of it this one has now. */
+    private boolean tablet() {
+        Rect r = getWindowManager().getMaximumWindowMetrics().getBounds();
+        return Math.min(r.width(), r.height()) >= Look.px(this, Look.SMALL);
+    }
+    /** Something was kept from here: the others show it too. */
+    private final Runnable others = () -> { for (MainActivity a : all) if (a != this && !a.isDestroyed()) a.refresh(); };
 
     /** What shows the page. A new one each time it starts over (again). */
     private WebView page() {
@@ -83,7 +106,7 @@ public final class MainActivity extends Activity {
         old.destroy();
         all.addView(web, new ViewGroup.LayoutParams(-1, -1));
         fresh = true;
-        if (on) { web.loadUrl(PAGE); soon(); } else unread = true; // in the background Android would only end it again
+        if (on) { web.loadUrl(url()); soon(); } else unread = true; // in the background Android would only end it again
     }
     private boolean unread;
 
@@ -114,19 +137,21 @@ public final class MainActivity extends Activity {
 
     @Override protected void onResume() {
         super.onResume();
-        last = new java.lang.ref.WeakReference<>(this);
+        if (part().isEmpty()) last = new java.lang.ref.WeakReference<>(this);
         Look.bars(this, !whole);
         on = true;
-        if (unread) { unread = false; web.loadUrl(PAGE); } else refresh();
+        if (unread) { unread = false; web.loadUrl(url()); } else refresh();
         soon();
-        Sync.watch = this::synced;
+        Sync.watch.add(synced);
         Sync.look(this);
-        Follow.start(this, vid);
+        if (part().isEmpty()) Follow.start(this, vid);
     }
     private final Runnable vid = () -> Opener.follow(this, Follow.vid()); // a vid was opened on the computer: bring up its wksht
-    @Override protected void onPause() { on = false; later.removeCallbacks(look); web.evaluateJavascript("window.leaving && leaving()", null); Follow.stop(vid); Sync.watch = null; super.onPause(); }
-    private void synced() { runOnUiThread(() -> { if (!isDestroyed()) web.evaluateJavascript("window.synced && synced()", null); }); }
+    @Override protected void onPause() { on = false; later.removeCallbacks(look); web.evaluateJavascript("window.leaving && leaving()", null); if (part().isEmpty()) Follow.stop(vid); Sync.watch.remove(synced); super.onPause(); }
+    private final Runnable synced = () -> run("window.synced && synced()");
     @Override protected void onDestroy() {
+        all.remove(this);
+        later.removeCallbacks(others);
         if (last.get() == this) last.clear();
         web.destroy();
         super.onDestroy();
@@ -135,10 +160,10 @@ public final class MainActivity extends Activity {
     private void refresh() { web.evaluateJavascript("window.refresh && refresh(true)", null); }
 
     /** Have the page write down what was just marked on the wksht screen. If it isn't there, it does when it next opens. */
-    static void poke() { MainActivity a = last.get(); if (a != null) a.runOnUiThread(() -> { if (!a.isDestroyed()) a.refresh(); }); }
+    static void poke() { for (MainActivity a : all) a.runOnUiThread(() -> { if (!a.isDestroyed()) a.refresh(); }); }
 
     @Override public void onBackPressed() { // on a phone, from a chapter to the list first
-        web.evaluateJavascript("!!(window.goBack && goBack())", did -> { if (!"true".equals(did)) finish(); });
+        web.evaluateJavascript("!!(window.goBack && goBack())", did -> { if (!"true".equals(did)) away(); });
     }
 
     /** Ask whether to install the newer version that's here. The page's Update button stays for later. */
@@ -175,6 +200,28 @@ public final class MainActivity extends Activity {
         @JavascriptInterface public void syncNow() { Sync.kick(MainActivity.this, false); }
         /** Android's own bars go away, for something on the whole screen, or come back. */
         @JavascriptInterface public void whole(boolean on) { if (on != whole) { whole = on; runOnUiThread(() -> Look.bars(MainActivity.this, !on)); } }
+        // a part of the panel on a screen of its own
+        @JavascriptInterface public boolean tablet() { return MainActivity.this.tablet(); }
+        @JavascriptInterface public String parts() { return PartActivity.parts(); }
+        @JavascriptInterface public void pop(String id, String where) { runOnUiThread(() -> PartActivity.show(MainActivity.this, id, where)); }
+        @JavascriptInterface public void shut(String id) { PartActivity.shut(id); }
+        @JavascriptInterface public void tell(String id, String what) {
+            runOnUiThread(() -> {
+                if (!id.isEmpty()) { PartActivity.call(MainActivity.this, id, what); return; }
+                MainActivity m = main();
+                if (m == null || !m.on) startActivity(new Intent(MainActivity.this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_LAUNCH_ADJACENT | Intent.FLAG_ACTIVITY_NO_ANIMATION));
+                if (m != null) m.run("window.called && called(" + what + ")");
+            });
+        }
+        /** The main page went to another chapter. */
+        @JavascriptInterface public void at(String at) { if (part().isEmpty()) PartActivity.all("window.atNow && atNow(" + at + ")"); }
+        @JavascriptInterface public String place() { return MainActivity.this.mine(); }
+        @JavascriptInterface public void began() { runOnUiThread(MainActivity.this::began); }
+        @JavascriptInterface public void where(String at) { MainActivity.this.where(at); }
+        @JavascriptInterface public void left(String at) { runOnUiThread(() -> MainActivity.this.left(at)); }
+        /** Open a file on a screen of its own, beside this one. */
+        @JavascriptInterface public void openBeside(String path) { runOnUiThread(() -> Opener.open(MainActivity.this, path, new Intent().putExtra("apart", true))); }
+
         @JavascriptInterface public void drive() { runOnUiThread(MainActivity.this::drive); }
         @JavascriptInterface public void choose(boolean again) { runOnUiThread(() -> MainActivity.this.choose(again)); }
 
@@ -215,7 +262,7 @@ public final class MainActivity extends Activity {
         @JavascriptInterface public String name() { return Store.device(); }
         /** Save one of this device's own files, without telling OneDrive yet, and then tell it. */
         @JavascriptInterface public boolean keep(String course, String text) {
-            try { Store.keep(MainActivity.this, course, text); return true; } catch (IOException e) { return false; }
+            try { Store.keep(MainActivity.this, course, text); later.removeCallbacks(others); later.postDelayed(others, 250); return true; } catch (IOException e) { return false; }
         }
         @JavascriptInterface public void send(String course) { Sync.changed(MainActivity.this, Store.MINE + Store.device() + "/" + course + ".json"); }
 
@@ -225,7 +272,7 @@ public final class MainActivity extends Activity {
             runOnUiThread(() -> Opener.open(MainActivity.this, path, new Intent().putExtra("page", page).putExtra("key", key).putExtra("title", title).putExtra("done", done).putExtra("marks", marks)));
         }
         @JavascriptInterface public void vids(String all) { Store.vids(MainActivity.this, all); }
-        @JavascriptInterface public void vid(String key) { runOnUiThread(() -> Opener.vid(MainActivity.this, key)); }
+        @JavascriptInterface public void vid(String key, double at) { runOnUiThread(() -> Opener.vid(MainActivity.this, key, at)); }
         /** How far you got in the vids played here, and isn't written down yet: {"<key>": "{at, length, pieces, when}"}. */
         @JavascriptInterface public String spots() { return Store.spotted(MainActivity.this); }
         @JavascriptInterface public void spotted(String key, String was) { Store.spotted(MainActivity.this, key, was); }

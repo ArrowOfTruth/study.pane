@@ -43,7 +43,7 @@ final class Playing {
     /** The Wi-Fi went in the middle of a vid that comes from OneDrive: the player would go on over the phone's data by itself. */
     static ConnectivityManager.NetworkCallback costs(Activity a, Runnable stop) {
         ConnectivityManager.NetworkCallback c = new ConnectivityManager.NetworkCallback() {
-            @Override public void onCapabilitiesChanged(Network n, NetworkCapabilities can) { if (!Drive.free(can)) a.runOnUiThread(stop); }
+            @Override public void onCapabilitiesChanged(Network n, NetworkCapabilities can) { if (!Net.free(can)) a.runOnUiThread(stop); }
         };
         a.getSystemService(ConnectivityManager.class).registerDefaultNetworkCallback(c);
         return c;

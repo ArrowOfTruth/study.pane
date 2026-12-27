@@ -26,7 +26,7 @@ import org.json.JSONException;
 import org.json.JSONObject;
 
 /** What goes on by itself while any screen of the app is in front (App). It looks for news once a minute. And it keeps a line open to OneDrive, which says on it that something changed, as soon as it did.
- *  It doesn't say what, so the same look as always follows. The line is only a quicker sign: nothing depends on it, and one that breaks is opened again. Only on a connection that's free.
+ *  It doesn't say what, so the same look as always follows. The line is only a quicker sign: nothing depends on it, and one that breaks is opened again. Only on a connection it may use (Net).
  *  It's Microsoft's own offer for this (/me/drive/root/subscriptions/socketIo), and speaks Socket.IO 4 over a WebSocket, of which this is the little that's needed. */
 final class Live {
     private static final int LOOK = 15_000, LEAVING = 3_000, GATHER = 1_000; // ms: how often it's seen whether the minute is over; between two screens of the app; for several messages at once
@@ -49,6 +49,8 @@ final class Live {
         line.start();
         main.post(look);
     }
+    /** You chose what it syncs over: the line ends if it may not go on, and one that waited tries again. */
+    static void again() { main.post(() -> { if (line == null) return; line.stay(); line.interrupt(); }); }
     private static final Runnable away = () -> { main.removeCallbacks(Live.look); if (line != null) line.end(); line = null; };
     private static final Runnable look = new Runnable() {
         @Override public void run() {
@@ -81,7 +83,7 @@ final class Live {
         void end() { over = true; close(); interrupt(); }
         private void close() { on = false; Socket s = socket; socket = null; if (s != null) new Thread(() -> { try { s.close(); } catch (IOException e) { /* it's gone */ } }, "live ends").start(); } // it can wait for the network
         /** It ends when its connection may cost something by now. */
-        void stay() { Network n = net; if (n != null && socket != null) try { Drive.stay(c, n); } catch (IOException e) { close(); } }
+        void stay() { Network n = net; if (n != null && socket != null) try { Net.stay(c, n, false); } catch (IOException e) { close(); } }
 
         @Override public void run() {
             int wait = FIRST;
@@ -93,11 +95,11 @@ final class Live {
                 catch (IOException | JSONException | RuntimeException e) { if (!over) android.util.Log.i("pane", "the line to OneDrive ended: " + e); }
                 close();
                 if (SystemClock.elapsedRealtime() - began > MOST) wait = FIRST; // it worked for a while
-                try { if (!over) Thread.sleep(no ? LATER : wait); } catch (InterruptedException e) { return; }
+                try { if (!over) Thread.sleep(no ? LATER : wait); } catch (InterruptedException e) { if (over) return; wait = FIRST; continue; }
                 wait = Math.min(MOST, 2 * wait);
             }
         }
-        private boolean online() { try { Drive.free(c); return true; } catch (IOException e) { return false; } }
+        private boolean online() { return Net.may(c, false); }
 
         /** Open it, and hear what comes, until its address is about to end or something breaks. */
         private void listen() throws IOException, JSONException {
@@ -106,7 +108,7 @@ final class Live {
             long now = SystemClock.elapsedRealtime(), left = ANEW;
             try { left = Math.min(left, java.time.Instant.parse(its.optString("expirationDateTime")).toEpochMilli() - System.currentTimeMillis() - EARLY); } catch (java.time.DateTimeException e) { /* it didn't say */ }
             long end = now + Math.max(left, EARLY);
-            net = Drive.free(c);
+            net = Net.use(c, false);
             Wire w = new Wire(net, at, s -> { socket = s; if (over) close(); });
             String space = at.getRawPath() == null || at.getRawPath().isEmpty() ? "/" : at.getRawPath();
             while (!over && SystemClock.elapsedRealtime() < end) {
@@ -118,7 +120,7 @@ final class Live {
                     w.patience(o.optInt("pingInterval", 25_000) + o.optInt("pingTimeout", 60_000));
                     w.write("40");
                     if (!space.equals("/")) w.write("40" + space + ",");
-                } else if (k == '2') w.write("3" + s.substring(1)); // still here
+                } else if (k == '2') { w.write("3" + s.substring(1)); Net.count(c, net, 200); } // still here
                 else if (k == '1' || s.startsWith("41") || s.startsWith("44" + space)) throw new IOException("OneDrive closed it: " + s);
                 else if (s.startsWith("40" + (space.equals("/") ? "" : space))) { on = true; main.post(news); tell(); } // what came meanwhile is looked for now
                 else if (s.startsWith("42")) {
@@ -128,7 +130,7 @@ final class Live {
                 }
             }
         }
-        private static void tell() { Runnable r = Sync.watch; if (r != null) r.run(); }
+        private static void tell() { for (Runnable r : Sync.watch) r.run(); }
     }
 
     private interface Opened { void now(Socket s); }

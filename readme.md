@@ -185,9 +185,13 @@ python tests/run.py            each part's own rules
 python tests/run.py windows    those, and the windows
 python tests/run.py tablet     the Android app, on virtual tablets
 python tests/run.py sync       syncing
+python tests/run.py kinds      what each test is for
+python tests/run.py clear      remove what they left behind
 ```
 
 GitHub runs them at every push to `main`, on up to 20 computers at once: the windows on Windows, the installer on another, and the Android app on up to 16 virtual tablets, some at a phone's size. Only when all of them pass is there a new release.
+
+Every test has a level (unit, integration, system, acceptance) and its purposes (functional, security, performance, accessibility, and so on), in `tests/runners/kinds.json`. A new one can't be added without them, and no purpose may be left without a test.
 
 `python tools/coverage.py github` and `report` show which branches of the code each kind of test reaches, on which platform, and what only one test reaches.
 

@@ -1,13 +1,23 @@
 // The only things a page can ask the pane for.
 'use strict';
-const { contextBridge, ipcRenderer } = require('electron');
+const { contextBridge, ipcRenderer, webUtils } = require('electron');
 let read = 0, version = 0; // when the list was last read, and which pane this is: when it was last changed
 // While you type, a letter is a letter and not a key (listen in main.js). The maps' own windows have the same (typing.js).
 const box = e => !!e.target.matches?.('textarea, [contenteditable], input:not([type=checkbox], [type=radio], [type=button], [type=range])');
 addEventListener('focusin', e => ipcRenderer.send('typing', box(e)));
 addEventListener('focusout', () => ipcRenderer.send('typing', false));
+// Files dropped anywhere on the main screen. The page never learns where they are: it gets a number for each.
+let dropped = null;
+const holds = e => !!dropped && [...e.dataTransfer?.types || []].includes('Files');
+addEventListener('dragover', e => { if (holds(e)) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; } });
+addEventListener('drop', async e => {
+  if (!holds(e)) return;
+  e.preventDefault();
+  const at = e.target.closest?.('[data-add]')?.dataset.add, ids = await ipcRenderer.invoke('add.these', [...e.dataTransfer.files].map(f => webUtils.getPathForFile(f)).filter(Boolean));
+  if (ids.length) dropped(ids, at);
+});
 contextBridge.exposeInMainWorld('pane', {
-  can: { vids: true, pen: false, window: true }, // what the main screen may offer here, beyond a list to mark done. window: it's in a window, which can be full screen. The Android app has its own (android/page/tablet.js).
+  can: { vids: true, pen: false, window: true, apart: true, add: true }, // what the main screen may offer here, beyond a list to mark done. window: it's in a window, which can be full screen. The Android app has its own (android/page/tablet.js).
   view: async again => { const v = await ipcRenderer.invoke('view', again); read = Date.now(); return v; },
   status: () => ({ asOf: read, state: 'ok', how: "Save everything now, and look for what's new. OneDrive sends it", more: 'OneDrive takes what you save to your other devices.' }), // for the Sync button (tools.js)
   sync: () => ipcRenderer.invoke('sync'), // gives what the button says after it
@@ -24,7 +34,7 @@ contextBridge.exposeInMainWorld('pane', {
   picture: async name => ipcRenderer.invoke('picture', name), // the address of a card's picture
   write: (course, path) => ipcRenderer.invoke('write', course, path), // the part written with the pen, by its place in the course's folder: to read, here
   note: async (course, path) => ipcRenderer.invoke('note', course, path), // the address of a small picture of it, or nothing
-  link: (course, unit, n) => ipcRenderer.invoke('link', course, unit, n),
+  link: (...a) => ipcRenderer.invoke('link', ...a), // course, unit, which of its links, beside (only Android's), and the page of a PDF
   vid: key => ipcRenderer.invoke('vid', key),
   watched: (key, report) => ipcRenderer.invoke('watched', key, report),
   fullscreen: () => ipcRenderer.invoke('fullscreen'),
@@ -49,6 +59,18 @@ contextBridge.exposeInMainWorld('pane', {
   keys: () => ipcRenderer.invoke('keys'),
   setKeys: keys => ipcRenderer.invoke('keys.set', keys),
   takenKeys: () => ipcRenderer.invoke('keys.taken'),
+  catching: on => ipcRenderer.send('catching', on), // Settings waits for a new key
+  also: all => ipcRenderer.send('also', all), // the keys that work with what shows now, and only then: a flashcard's
+  // A part of the panel in a window of its own (apart.js)
+  pop: (id, where) => ipcRenderer.invoke('part.open', id, where), // give it one, where you are in it, or go to the one it has
+  back: id => ipcRenderer.invoke('part.shut', id), // close it: the panel has it again
+  tell: (id, what, args, at) => ipcRenderer.invoke('part.tell', id, what, args, at), // ask something of a part's window, or of the main one ('')
+  at: at => ipcRenderer.send('part.at', at), // which chapter is on in the main window
+  mine: () => ipcRenderer.invoke('part.mine'), // in a part's window: where you were in it
+  began: () => ipcRenderer.send('part.began'), // it has everything, and can be asked
+  onApart: f => ipcRenderer.on('apart', (e, all, back) => f(all, back)),
+  onCall: f => ipcRenderer.on('call', (e, what, args, at) => f(what, args, at)),
+  onAt: f => ipcRenderer.on('at', (e, at) => f(at)),
   following: on => ipcRenderer.invoke('following', on), // whether the tablet is told which vid is open. With a value, it's changed
   here: text => localStorage.setItem('here', JSON.stringify({ text, version })), // where you are on the main screen, each time it's left
   was: async () => { version = await ipcRenderer.invoke('version'); const h = JSON.parse(localStorage.getItem('here') || 'null'); return h && h.version !== version ? h.text : ''; }, // and where you were, if the pane was updated since
@@ -61,5 +83,7 @@ contextBridge.exposeInMainWorld('pane', {
   hasWindow: key => ipcRenderer.invoke('answers.window', key), // whether the answers are in a window of their own, now and whenever that changes
   onWindow: f => ipcRenderer.on('answers.window', (e, on) => f(on)),
   onAnswersClosed: f => ipcRenderer.on('answers.closed', () => f()),
+  adding: (what, ...a) => ipcRenderer.invoke('add', what, ...a), // files for your courses (adding.js): 'choose', 'dropped', 'waiting', 'one', 'guess', 'put', or 'clear'
+  onDrop: f => { dropped = f; },
   onChange: f => ipcRenderer.on('changed', () => f()),
 });

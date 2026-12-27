@@ -3,11 +3,12 @@
 const test = require('node:test'), { assert, fs, path, vm, HOME, PANE, read } = require('../runners/unit.kit.js');
 
 const PAGE = [...read('shared/page/main.html').matchAll(/<script src="([^"]+)"/g)].map(m => m[1]), text = Object.fromEntries(PAGE.map(f => [f, read(`shared/page/${f}`)]));
-/** The main screen's scripts, up to main.js, run without a screen: whatever they ask of one gives nothing. What they made is there to look at. */
+/** The main screen's scripts, up to main.js, run without a screen: whatever they ask of one gives nothing. What they made is there to look at. pane comes after them, as in the Android app, so one that asks it for something while it loads fails here. */
 function screenless(pane) {
   const nothing = new Proxy(function () {}, { get: (_, k) => k === Symbol.toPrimitive ? () => '' : k === Symbol.iterator ? function* () {} : k === 'then' ? undefined : nothing, set: () => true, apply: () => nothing, construct: () => nothing });
-  const box = vm.createContext({ console, document: nothing, matchMedia: () => nothing, addEventListener() {}, localStorage: { getItem: () => null, setItem() {} }, CSSStyleSheet: class { replaceSync() {} }, setTimeout() {}, clearTimeout() {}, setInterval() {}, visualViewport: nothing, Node: class {}, pane: pane || nothing });
+  const box = vm.createContext({ console, URLSearchParams, location: { search: '' }, document: nothing, innerWidth: 1440, innerHeight: 900, matchMedia: () => nothing, addEventListener() {}, localStorage: { getItem: () => null, setItem() {} }, CSSStyleSheet: class { replaceSync() {} }, setTimeout() {}, clearTimeout() {}, setInterval() {}, visualViewport: nothing, Node: class {} });
   vm.runInContext(PAGE.filter(f => f !== 'main.js').map(f => text[f]).join('\n').replace(/^'use strict';/gm, '') + '\nthis.its = { parts, tools, calendar, study, concept, notes, rules, dates, colors, cards, YOURS, defaults };', box);
+  box.pane = pane || nothing;
   return box.its;
 }
 

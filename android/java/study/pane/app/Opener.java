@@ -43,7 +43,10 @@ final class Opener {
         }).start();
     }
 
-    private static void read(Activity a, String path, Intent more) { a.startActivity(new Intent(a, ReadActivity.class).putExtras(more).putExtra("path", path).addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION)); }
+    private static void read(Activity a, String path, Intent more) {
+        int own = more.getBooleanExtra("apart", false) ? Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NEW_DOCUMENT | Intent.FLAG_ACTIVITY_MULTIPLE_TASK | Intent.FLAG_ACTIVITY_LAUNCH_ADJACENT : 0; // beside this one
+        a.startActivity(new Intent(a, ReadActivity.class).putExtras(more).putExtra("path", path).addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION | own));
+    }
     private static void here(Activity a, Class<?> screen, String path) { a.startActivity(new Intent(a, screen).putExtra("path", path).addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION)); }
 
     /** Open a wksht to write on: the item its Mark completed button marks, whether that's done now, and whether it's the vid it goes with. */
@@ -71,7 +74,9 @@ final class Opener {
     }
 
     /** Play a vid by itself, on the whole screen. */
-    static void vid(Activity a, String key) { a.startActivity(new Intent(a, VidActivity.class).putExtra("key", key).addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION)); }
+    static void vid(Activity a, String key) { vid(a, key, -1); }
+    /** at: a flashcard's place in it, to look at, or -1: where you were. */
+    static void vid(Activity a, String key, double at) { a.startActivity(new Intent(a, VidActivity.class).putExtra("key", key).putExtra("look", at).addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION)); }
 
     /** The wksht of the vid or book that was opened on the computer. */
     static boolean follow(Activity a, Follow.Vid v) {

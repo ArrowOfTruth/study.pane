@@ -43,7 +43,7 @@
     again();
     return root;
   }
-  parts.add({ id: 'course.map', k: 'course', name: 'Course map', key: 'map', turn: 3, icon: 'M4 6.500l5-2 6 2 5-2v13l-5 2-6-2-5 2zM9 4.500v13M15 6.500v13', draw,
+  parts.add({ id: 'course.map', k: 'course', name: 'Course map', key: 'coursekey', icon: 'M4 6.500l5-2 6 2 5-2v13l-5 2-6-2-5 2zM9 4.500v13M15 6.500v13', draw,
     there: () => it.c.links.some(l => l.kind === 'course.map' && !l.gone),
     about: () => it.c.code,
     drawn: () => fit.querySelector('.chap.on')?.scrollIntoView({ block: 'nearest' }),

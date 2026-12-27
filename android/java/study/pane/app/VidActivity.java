@@ -54,7 +54,7 @@ public final class VidActivity extends Activity {
         setContentView(web);
         costs = Playing.costs(this, () -> run("window.halt && halt(" + JSONObject.quote(Playing.COSTS) + ")"));
         registerReceiver(unplugged, new IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY));
-        web.loadUrl("file:///android_asset/page/vid.html?key=" + Uri.encode(key));
+        web.loadUrl("file:///android_asset/page/vid.html?key=" + Uri.encode(key) + (getIntent().getDoubleExtra("look", -1) > 0 ? "&look=" + getIntent().getDoubleExtra("look", -1) : ""));
         web.requestFocus();
     }
     private void run(String s) { if (web != null) web.evaluateJavascript(s, null); }

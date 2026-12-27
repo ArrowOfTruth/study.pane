@@ -172,6 +172,8 @@ public final class Devices {
             settled = true;
             for (String n : NAMES) {
                 String said = sync(n);
+                // Only on Windows, where this can run too: its virus scanner holds a file that was just written, and a file can't take its place. Android and GitHub's computers never do that. The app says so and goes on with the next sync, as here.
+                for (int k = 0; k < 5 && said.contains("AccessDeniedException") && java.io.File.separatorChar == '\\'; k++) { Thread.sleep(100); said = sync(n); }
                 no(!said.isEmpty(), n + " says, with nothing in its way: " + said);
                 if (!on.get(n).asks().isEmpty()) { answer(n); settled = false; }
                 if (on.get(n).waiting() > 0) settled = false;

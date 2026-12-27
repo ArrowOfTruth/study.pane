@@ -1,6 +1,6 @@
 'use strict';
 const said = document.getElementById('said');
-let keys = defaults(), taken = [], waiting = null; // the action whose new key it's waiting for, and the first one it got: { a, first }
+let keys = defaults(), taken = [], waiting = null, opened = null; // waiting: the action whose new key it waits for, with its first one, and the first letter of two: { a, first, half }. opened: the line that's open, by its first action
 
 const part = (tag, look, text, ...its) => { const e = document.createElement(tag); e.className = look; e.textContent = text; e.append(...its); return e; };
 
@@ -13,24 +13,48 @@ const reset = (a, label) => {
   b.setAttribute('aria-label', `Reset the keys for "${label}"`);
   b.dataset.k = `reset.${a}`;
   b.disabled = !its.length;
-  b.onclick = async () => { waiting = null; let says = ''; for (const x of its) { await set(x, first[x]); says ||= said.textContent; } said.textContent = says || `Back to how it started: ${label}.`; draw(); };
+  b.onclick = async () => { wait(null); let says = ''; for (const x of its) { await set(x, first[x]); says ||= said.textContent; } said.textContent = says || `Back to how it started: ${label}.`; draw(); };
   return b;
 };
+/** Wait for a new key, or stop. While it waits, none is one of the pane's own. */
+function wait(to) { waiting = to; pane.catching(!!to); }
 
-/** Every group: what it does, its keys in the app, its global one, and a button to reset them, side by side. */
-function draw() {
-  const bubble = (a, label) => {
-    const on = waiting && waiting.a === a, b = part('button', `btn key${on ? ' main' : keys[a].length ? '' : ' soft'}`, on ? waiting.first ? `${shown(waiting.first)} or ...` : 'Press a key' : readKeys(keys[a]) || 'None');
-    b.setAttribute('aria-label', `${label}, ${a.startsWith(GLOBAL) ? 'global' : 'in app'}: ${b.textContent}`);
-    b.dataset.k = a;
-    b.onclick = () => { waiting = { a }; said.textContent = ''; draw(); };
+const CAP = { ArrowLeft: '\u2190', ArrowRight: '\u2192', ArrowUp: '\u2191', ArrowDown: '\u2193' };
+/** A key as its caps: two for two letters. */
+const caps = k => part('span', 'caps', '', ...k.split(' ').map(x => part('kbd', '', CAP[x] || shown(x))));
+// Actions that share a line, by the first one's name: what the line says, and the others on it
+const TOGETHER = { back: ['10 seconds back, ahead', 'ahead'], slower: ['Slower, faster', 'faster'], smaller: ['Smaller, larger captions', 'larger'], 'card.1': ['Again to Easy, or the choices', 'card.2', 'card.3', 'card.4'], 'card.before': ['The flashcard before, after', 'card.after'] };
+const RIGHT = ['In a window of its own', 'Vids and wkshts', 'While a flashcard shows', 'One press']; // the groups in the right half
+const about = Object.fromEntries(GROUPS.flatMap(([, , ...its]) => its.map(([a, label, , more]) => [a, { label, more }])));
+
+/** What a line opens: each of its actions with its keys in the app, its global one, and a button to reset them. */
+function change(a, any, alone) {
+  const bubble = x => {
+    const on = waiting && waiting.a === x, b = part('button', `btn key${on ? ' main' : keys[x].length ? '' : ' soft'}`, on ? waiting.half ? `${waiting.half} and ...` : waiting.first ? `${shown(waiting.first)} or ...` : 'Press it' : readKeys(keys[x]) || 'None');
+    b.setAttribute('aria-label', `${about[a].label}, ${x === a ? 'in app' : 'global'}: ${b.textContent}`);
+    b.dataset.k = x;
+    b.onclick = () => { wait({ a: x }); said.textContent = ''; draw(); };
     return b;
   };
-  document.getElementById('keys').replaceChildren(...GROUPS.map(([name, any, ...its]) => part('section', 'group', '',
-    part('div', 'keyrow', '', part('h2', '', name), part('span', 'soft', 'In app'), part('span', 'soft', any ? 'Global' : ''), part('span', 'soft', 'Reset')),
-    part('div', 'list', '', ...its.map(([a, label]) => part('div', 'row keyrow', '', part('div', 'what', label, ...(taken.includes(GLOBAL + a) ? [part('span', 'small bad', ' Another program uses its global key')] : [])),
-      bubble(a, label), any ? bubble(GLOBAL + a, label) : part('span', '', ''), reset(a, label)))))));
-  if (waiting) document.querySelector(`[data-k="${waiting.a}"]`).focus();
+  return part('div', 'change', '', part('p', 'soft small', [alone ? '' : `${about[a].label}.`, about[a].more ? `${about[a].more}.` : ''].filter(Boolean).join(' ')),
+    part('label', 'small', 'In app', bubble(a)), any ? part('label', 'small', 'Global', bubble(GLOBAL + a)) : part('span', '', ''), reset(a, about[a].label));
+}
+/** Every group, in two halves: what each line does, with its keys at the right. A click on one opens it, to change them. */
+function draw() {
+  const line = (any, [a, label]) => {
+    const [name, ...more] = TOGETHER[a] || [label], its = [a, ...more], open = opened === a, extra = its.filter(x => keys[GLOBAL + x]?.length);
+    const b = part('button', 'row keyrow', '', part('span', 'what', name, ...(its.some(x => taken.includes(GLOBAL + x)) ? [part('span', 'small bad', ' Another program uses its global key')] : extra.length ? [part('span', 'small soft', ` ${extra.map(x => readKeys(keys[GLOBAL + x])).join(', ')} anywhere`)] : [])),
+      part('span', 'krow', '', ...its.flatMap(x => (its.length > 1 ? keys[x].slice(0, 1) : keys[x]).map(caps)), ...(its.some(x => keys[x].length) ? [] : [part('span', 'small soft', 'None')])));
+    b.setAttribute('aria-expanded', open);
+    b.dataset.k = `line.${a}`;
+    b.onclick = () => { wait(null); opened = open ? null : a; said.textContent = ''; draw(); };
+    return [b, ...(open ? its.map(x => change(x, any && !x.startsWith(CARD), its.length === 1)) : [])];
+  };
+  const shared = new Set(Object.values(TOGETHER).flatMap(([, ...more]) => more)), has = document.activeElement?.dataset.k;
+  const group = ([name, any, ...its]) => part('section', 'group', '', part('h3', '', name), part('div', 'list', '', ...its.filter(([a]) => !shared.has(a)).flatMap(x => line(any, x)),
+    ...(name === 'One press' ? [part('div', 'row keyrow', '', part('span', 'what', 'Back, close'), part('span', 'krow', '', part('kbd', '', 'Esc')))] : [])));
+  document.getElementById('keys').replaceChildren(...[false, true].map(right => part('div', '', '', ...GROUPS.filter(([name]) => RIGHT.includes(name) === right).map(group))));
+  document.querySelector(`[data-k="${waiting ? waiting.a : has}"]`)?.focus({ preventScroll: true });
 }
 
 /** Give an action these keys, and take them from any other that had one. */
@@ -48,17 +72,18 @@ addEventListener('keydown', async e => {
   if (!waiting) return;
   e.preventDefault();
   e.stopPropagation();
-  const { a, first } = waiting, k = keyName(e);
+  const { a, first, half } = waiting, k = keyName(e), global = a.startsWith(GLOBAL);
   if (['Control', 'Alt', 'AltGraph', 'Shift', 'Meta'].includes(e.key) || e.repeat) return; // more is coming
-  if (e.key === 'Escape' || e.key === 'Enter' && first) { waiting = null; if (a === 'quit' && first && e.key === 'Enter') await set(a, [first]); return draw(); }
-  if (e.key === 'Backspace') { waiting = null; await set(a, []); return draw(); }
+  if (e.key === 'Escape' || e.key === 'Enter' && first && !half) { wait(null); return draw(); }
+  if (e.key === 'Backspace') { wait(null); await set(a, []); return draw(); }
   if (k === null) { said.textContent = "That key can't be used. Try another."; return; }
-  if (a.startsWith(GLOBAL) && !canBeGlobal(k)) { said.textContent = 'A global hotkey needs Ctrl or Alt with it, or has to be a function key. Try another.'; return; }
-  if (a === 'quit' && first === k) { waiting = null; await set(a, [`${k} ${k}`]); return draw(); }
-  waiting = first || slots(a) < 2 ? null : { a, first: k };
-  if (a === 'quit' && !first) { said.textContent = 'Press the same key again to need it twice, or Enter to need it once.'; return draw(); } // nothing is taken from another action until it's known
-  await set(a, first && first !== k ? [first, k] : [k]);
-  if (waiting && waiting.first === k) said.textContent = `${said.textContent} Press a second key for it, or Enter to finish.`.trim();
+  if (global && !canBeGlobal(k)) { said.textContent = 'A global hotkey needs Ctrl or Alt with it, or has to be a function key. Try another.'; return; }
+  if (half && single(k)) { said.textContent = `After ${half} comes a letter. Try another.`; return; }
+  if (!half && !single(k)) { waiting.half = k; said.textContent = 'Now the second letter.'; return draw(); }
+  const got = half ? `${half} ${k}` : k;
+  wait(first || slots(a) < 2 ? null : { a, first: got });
+  await set(a, first && first !== got ? [first, got] : [got]);
+  if (waiting && waiting.first === got) said.textContent = `${said.textContent} Press another one for it, or Enter to finish.`.trim();
   draw();
 }, true);
 // The calendar's colors, now and whenever another device's come
@@ -78,26 +103,18 @@ async function version(go) {
   button.disabled = false;
   if (!v) return;
   document.getElementById('has').textContent = `You have ${v.version}.${v.newer ? ` A newer version is here: ${v.newer}.` : ' The pane looks for a newer one by itself, once an hour.'}`;
-  button.textContent = `${v.newer ? 'Install update' : 'Check for update'} (U)`;
+  button.textContent = `${v.newer ? 'Install update' : 'Check for update'}${hintOf(keys, 'update')}`;
   says.textContent = v.said;
 }
 button.onclick = () => version(true);
-addEventListener('keydown', e => { if (!waiting && !e.repeat && !button.disabled && keyName(e) === 'U') { e.preventDefault(); button.click(); } });
-version();
 
 document.getElementById('github').onclick = () => pane.github();
-addEventListener('keydown', e => { if (!waiting && !e.repeat && keyName(e) === 'G') { e.preventDefault(); pane.github(); } });
+/** What the keys do in this window (main.js sends them). */
+const act = a => { if (a === 'update' && !document.getElementById('version').hidden && !button.disabled) button.click(); else if (a === 'github') pane.github(); };
 
-const second = pressedTwice();
-addEventListener('keydown', e => { // the pane's own key for closing it works here too
-  if (waiting || e.repeat) return;
-  const name = keyName(e), two = second(name);
-  if (name && keys.quit.includes(name) || two && keys.quit.includes(two)) pane.quit();
-});
-
-addEventListener('blur', () => { if (waiting) { waiting = null; draw(); } });
+addEventListener('blur', () => { if (waiting) { wait(null); draw(); } });
 
 const follow = document.getElementById('follow');
 follow.onchange = async () => { follow.checked = await pane.following(follow.checked); };
 
-(async () => { document.getElementById('asof').textContent = `The course folders were read ${rules.when(await pane.asOf())}. Progress, answers, and notes are saved here by themselves, and OneDrive takes them to your other devices. Sync on the main screen does both now.`; follow.checked = await pane.following(); keys = await pane.keys(); taken = await pane.takenKeys(); draw(); })();
+(async () => { document.getElementById('asof').textContent = `The course folders were read ${rules.when(await pane.asOf())}. Progress, answers, and notes are saved here by themselves, and OneDrive takes them to your other devices. Sync on the main screen does both now.`; follow.checked = await pane.following(); keys = await pane.keys(); taken = await pane.takenKeys(); draw(); version(); })();

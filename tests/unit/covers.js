@@ -6,3 +6,8 @@ test('covers.json is right about which tests a file can break', () => {
   const r = cp.spawnSync('python', [path.join(__dirname, '../runners/covers.py'), 'test'], { encoding: 'utf8' });
   assert.equal(r.status, 0, r.stderr);
 });
+
+test('kinds.json says what every test is for: its level and its purposes, and no purpose is left without a test', () => {
+  const r = cp.spawnSync('python', ['-X', 'utf8', path.join(__dirname, '../runners/kinds.py'), 'test'], { encoding: 'utf8' });
+  assert.equal(r.status, 0, r.stderr);
+});

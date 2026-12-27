@@ -31,12 +31,18 @@ v.addEventListener('play', () => { last = v.currentTime; });
 v.addEventListener('pause', () => { if (!v.seeking) note(); last = null; report(); });
 v.addEventListener('ended', () => report());
 
+// From a flashcard it opens where that's said. That's only a look: where you were in the vid stays, until you've played a minute there.
+let look = null; // { was: where you were, n: the seconds played since }
+function lookAt(t) { look ??= { was: v.currentTime, n: 0 }; v.pause(); jump(t); } // main.js calls this when the vid is open already
+
 async function report() {
   if (!info || !v.duration || (sentAt === v.currentTime && !fresh.length)) return;
   const pieces = rules.join(fresh);
+  if (look && (look.n += pieces.reduce((n, [a, b]) => n + b - a, 0)) > 60) look = null;
+  if (look && !pieces.length) return;
   fresh = [];
   sentAt = v.currentTime;
-  await pane.watched(key, { at: v.ended ? 0 : v.currentTime, length: v.duration, pieces });
+  await pane.watched(key, { at: look ? look.was : v.ended ? 0 : v.currentTime, length: v.duration, pieces });
   drawTrack();
 }
 setInterval(() => { if (!v.paused) report(); }, 1000);
@@ -73,6 +79,7 @@ v.addEventListener('pause', drawPlaying);
 v.addEventListener('volumechange', () => {
   volume.value = v.muted ? 0 : v.volume;
   $('view').classList.toggle('muted', v.muted || !v.volume);
+  $('mute').setAttribute('aria-pressed', !(v.muted || !v.volume));
   localStorage.setItem('volume', v.volume);
 });
 volume.oninput = () => { v.muted = false; v.volume = +volume.value; };
@@ -192,6 +199,8 @@ pane.onChange(async () => { loadKeys(); const i = await pane.vid(key); if (i) do
     for (const id of ['captions', 'transcript']) $(id).hidden = false;
   }
   from = info.at;
+  const to = new URLSearchParams(location.search).get('look');
+  if (to) { look = { was: from, n: 0 }; from = +to; }
   load();
 })();
 

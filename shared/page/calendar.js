@@ -114,14 +114,14 @@ const calendar = (() => {
       return card('test', x.test, x.title !== x.test || cards ? el('div.in2', x.title !== x.test ? el('h3', x.title) : null, cards) : null, ...(g ? g.units.filter(u => !u.notTested) : []).map(u => el('button.row.line', { 'data-k': `t${c.code}${u.path}`, onclick: () => leave(c, x.side, u) }, el('strong.num', u.label), el('span.t', u.title), el('span.soft.num', counts(u).join(' of ')))));
     }
     const firsts = units.map(u => [u, sectionsOf(u)]).filter(([, its]) => its.length), none = [];
-    const slides = units.flatMap(u => { const its = u.links.map((l, n) => ({ l, n })).filter(({ l }) => l.kind === 'lecture' && !l.gone); if (!its.length) none.push(u.label); return its.map(({ l, n }) => el('button.row.line', { 'data-k': `p${k}${u.path}${n}`, onclick: () => pane.link(c.code, u.path, n) }, icon(SCREEN), el('span.t', l.label))); });
+    const slides = units.flatMap(u => { const its = u.links.map((l, n) => ({ l, n })).filter(({ l }) => l.kind === 'lecture' && !l.gone); if (!its.length) none.push(u); return its.map(({ l, n }) => el('button.row.line', { 'data-k': `p${k}${u.path}${n}`, onclick: () => pane.link(c.code, u.path, n) }, icon(SCREEN), el('span.t', l.label))); });
     return card(x.side, side[x.side], el('div.in2', x.extra ? null : el('h3', units.length ? units.map(u => u.title).join('; ') : x.title), units.length && !plainly(x.title).split('; ').every(p => units.some(u => plainly(u.title).includes(p))) ? el('p.soft', x.title) : null,
       el('div.acts', notes.button(c, x.side, d), ...firsts.map(([u, [i]]) => i.file ? el('button.btn.main', { 'data-k': `b${k}${u.path}`, title: 'Open the book there', onclick: () => main.open(c, i, { page: i.first }) }, icon(GO), book(u)) : el('span.soft', book(u))))),
     ...firsts.flatMap(([u, its]) => [firsts.length > 1 ? el('p.unit2', `${u.label}: ${u.title}`) : null, ...its.map(i => el(i.file ? 'button.row.line' : 'div.row.line', { 'data-k': `s${k}${i.id}`, title: `Open the book at ${pagesOf(i)}`, onclick: i.file && (() => main.open(c, i, { page: i.first })) }, el('strong.num', i.section.replace(/^Activity /, '')), el('span.t', i.title), el('span.soft.num', i.printed)))]),
-    ...slides, none.length ? el('p.row.line.soft', icon(SCREEN), el('span.t', `${c.dates.by || 'The professor'}'s slides${slides.length ? ` for ${none.join(', ')}` : ''}: not added yet`)) : null);
+    ...slides, ...none.map(u => el('p.row.line.soft.missrow', { 'data-add': `${u.path}|slides` }, icon(SCREEN), el('span.t', `${c.dates.by || 'The professor'}'s slides${units.length > 1 ? ` for ${u.label}` : ''}: not added yet`), adding.button(c, u, 'slides'))));
   }
   /** To a chapter, from an exam's list of them. */
-  function leave(c, s, u) { if (!roomy.matches) enlarge(false); main.show(c.code, s, u.path); }
+  function leave(c, s, u) { if (!shape.roomy) enlarge(false); main.show(c.code, s, u.path); }
 
   /** Under the calendar, the day you picked. Where it's wide enough, in two halves: what's yours and the classes at the left, and what's still left at the right. */
   function whole(d, all) {
@@ -206,9 +206,9 @@ const calendar = (() => {
     film = (unfinished() || {}).i || now && rules.current(now.items.filter(i => i.type === 'vid'));
     const planned = every().filter(o => o.i.planned && seen().includes(o.c)), week = dates.week(day), shown = view === 'month' ? dates.month(day).flat() : week;
     const tentative = seen().some(c => c.dates && c.dates.tentative && c.dates.days.some(d => d.day >= today && shown.includes(d.day))); // only what's still to come can change
-    const month = d => dates.say(d, { month: 'long' }), title = view === 'month' ? dates.say(day, { month: 'long', year: 'numeric' }) : week.includes(today) && !(big && roomy.matches) ? 'This week' : `${month(week[0])} ${+week[0].slice(8)} to ${month(week[6]) === month(week[0]) ? '' : `${month(week[6])} `}${+week[6].slice(8)}`;
+    const month = d => dates.say(d, { month: 'long' }), title = view === 'month' ? dates.say(day, { month: 'long', year: 'numeric' }) : week.includes(today) && !(big && shape.roomy) ? 'This week' : `${month(week[0])} ${+week[0].slice(8)} to ${month(week[6]) === month(week[0]) ? '' : `${month(week[6])} `}${+week[6].slice(8)}`;
     const step = (d, n, says) => el('button.btn.icon', { 'data-k': `turn${n}`, 'aria-label': says, title: `${says} (${n < 0 ? 'Page Up' : 'Page Down'})`, onclick: () => turn(n) }, icon(d));
-    const seg = el('div.either', { role: 'group', 'aria-label': 'The calendar shows' }, ...Object.entries(two).map(([v, text]) => el('button.btn', { 'aria-pressed': view === v, 'data-k': `v${v}`, title: 'V switches between them', onclick: () => show(v) }, text)), el('button.btn.phone', { 'data-k': 'today2', onclick: now1 }, 'Today'));
+    const seg = el('div.either', { role: 'group', 'aria-label': 'The calendar shows' }, ...Object.entries(two).map(([v, text]) => el('button.btn', { 'aria-pressed': view === v, 'data-k': `v${v}`, title: `Month or week${hintOf(hot, 'calview')}`, onclick: () => show(v) }, text)), el('button.btn.phone', { 'data-k': 'today2', onclick: now1 }, 'Today'));
     const head = parts.head('calendar', tentative ? 'Dates are tentative' : seen().length === data.courses.length ? 'Every course' : seen().map(c => c.name).join(', '), title,
       step(BACK, -1, `The ${view} before`), el('button.btn', { 'data-k': 'today', title: 'Today (Home)', onclick: now1 }, 'Today'), step(NEXT, 1, `The next ${view}`), seg);
     const cal = el(`div.cal.${view}`, { 'data-scroll': `all${view}` }, head, filter(), el('div.calbody', { 'data-scroll': view }, view === 'month' ? monthOf(planned) : weekOf(planned), el('div.under', whole(day, planned))));
@@ -216,7 +216,7 @@ const calendar = (() => {
     return cal;
   }
   /** To a day, from the notes of a class on it. */
-  function at(d) { day = d; tools.open('calendar'); }
+  function at(d) { if (apart.away('calendar', 'day', d)) return; day = d; tools.open('calendar'); }
 
   // ------------------------------------------------------------ putting something on a day
 

@@ -2,56 +2,74 @@
 'use strict';
 const GLOBAL = 'global.'; // 'global.play' and so on: these work in any program, on the vid used last. None has a key until you choose one.
 const CARD = 'card.';     // these work while a flashcard is asked, in study.js
-const GROUPS = [ // as Settings shows them: [its name, whether they can be global too, [action, what Settings calls it, its keys at first] ...]
-  ['General', false,
-    ['full', 'Full screen, in any window', ['F', 'F11']],
-    ['bar', 'The bar of a vid, a PDF, or the answers in full screen: show it, or put it away', ['Shift+F']],
-    ['classes', 'All your classes', ['G']],
-    ['menu', 'The menu, with the calendar, the flashcards, and everything else', ['T']],
-    ['cal', 'Calendar', ['C']],
-    ['calview', 'Switch the calendar between the month and the week', ['V']],
-    ['calcourse', 'One course at a time in the calendar, then all of them again', ['D']],
-    ['cards', 'Flashcards', ['Q']],
-    ['map', 'Concept map, study guide, and course map, in turn', ['M']],
-    ['mapkey', 'Concept map', ['Shift+M']],
-    ['guidekey', 'Study guide', ['Shift+S']],
-    ['coursekey', 'Course map', ['Shift+C']],
-    ['folds', "Fold a chapter's parts, or show them all again", ['E']],
-    ['notes', "Notes of the class that's on, or was last", ['N']],
-    ['allnotes', 'All your class notes, by date', ['B']],
-    ['big', 'What the panel shows, on the whole window', ['W']],
-    ['syllabus', 'Syllabus', ['Y']],
-    ['marks', 'Hide or show the highlight in the book', ['H']],
-    ['sync', 'Sync', ['R']],
-    ['settings', 'Settings, from any window but a vid', ['P', ',']],
-    ['quit', 'Close the whole pane, with every window', ['X X']]],
-  ['Vids', true,
-    ['play', 'Play or pause', ['Space', 'K']],
-    ['back', '10 seconds back', ['J', 'ArrowLeft']],
-    ['ahead', '10 seconds ahead', ['L', 'ArrowRight']],
+// Two letters, one after the other, for everything but what you press again and again (the user, 2026.12.27). "M M" is M twice, and shows as MM. After the first, the window says what can follow (windows/which.js).
+const GROUPS = [ // as Settings shows them: [its name, whether they can be global too, [action, what it is, its keys at first, more about it] ...]
+  ['Show', false,
+    ['mapkey', 'Concept map', ['M M']],
+    ['guidekey', 'Study guide', ['S S']],
+    ['coursekey', 'Course map', ['C C']],
+    ['cal', 'Calendar', ['K K']],
+    ['cards', 'Flashcards', ['F F']],
+    ['notes', 'Notes of this class', ['N N'], "The class that's on, or was last"],
+    ['allnotes', 'All class notes', ['N A'], 'By date'],
+    ['syllabus', 'Syllabus', ['Y Y']],
+    ['classes', 'Classes', ['G G']],
+    ['menu', 'Menu', ['T T'], 'The calendar, the flashcards, and everything else'],
+    ['settings', 'Settings', ['O O']],
+    ['calview', 'Month or week', ['K V'], 'In the calendar'],
+    ['calcourse', 'One course at a time', ['K C'], 'In the calendar, then all of them again'],
+    ['marks', 'Highlight in the book', ['H H'], 'Hide it, or show it']],
+  ['The pane', false,
+    ['full', 'Full screen', ['F S', 'F11'], 'In any window'],
+    ['big', 'Only the panel', ['F P'], 'What the right half shows, on the whole window'],
+    ['folds', 'Fold the parts', ['F O'], "A chapter's parts, or show them all again"],
+    ['bar', 'Bar of a vid or PDF', ['F B'], 'In full screen: show it, or put it away'],
+    ['add', 'Add files', ['A F']],
+    ['sync', 'Sync', ['R R']],
+    ['update', 'Check for update', ['U U'], 'In Settings'],
+    ['github', 'Page on GitHub', ['G H'], 'In Settings'],
+    ['quit', 'Close the pane', ['X X'], 'With every window']],
+  ['In a window of its own', false,
+    ['pop.concept.map', 'Concept map', ['P M'], 'On any of your screens. Again, in that window, and it goes back beside the chapter'],
+    ['pop.study.guide', 'Study guide', ['P S']],
+    ['pop.course.map', 'Course map', ['P C']],
+    ['pop.calendar', 'Calendar', ['P K']],
+    ['pop.cards', 'Flashcards', ['P F']],
+    ['pop.class.notes', 'Class notes', ['P N']],
+    ['pop.syllabus', 'Syllabus', ['P Y'], 'It always has one']],
+  ['Vids and wkshts', true,
+    ['captions', 'Captions', ['V C'], 'On or off'],
+    ['words', 'Transcript', ['V T'], 'Beside the vid'],
+    ['over', 'Answers', ['V A'], 'Show or hide them, or unblur them in their own window'],
+    ['clear', 'Unblur the answers', ['V U'], 'Or blur them again'],
+    ['slides', 'Answers or slides', ['V S']]],
+  ['While a flashcard shows', false,
+    [CARD + 'vid', 'To the vid', ['G V'], 'When it says this'],
+    [CARD + 'book', 'To the book', ['G B']],
+    [CARD + 'slide', 'To the slide', ['G S']],
+    [CARD + 'map', 'To the map', ['G M']],
+    [CARD + 'undo', 'Take the last answer back', ['Z Z']]],
+  ['One press', true,
+    ['play', 'Play or pause', ['Space']],
+    ['back', '10 seconds back', ['ArrowLeft']],
+    ['ahead', '10 seconds ahead', ['ArrowRight']],
     ['slower', 'Slower', ['<']],
     ['faster', 'Faster', ['>']],
-    ['captions', 'Captions, on or off', ['X']],
     ['smaller', 'Smaller captions', ['-']],
     ['larger', 'Larger captions', ['+', '=']],
-    ['words', 'Transcript, beside the vid', ['Shift+X']]],
-  ['Answers and slides', true,
-    ['over', 'Show or hide the answers, or unblur them in their own window', ['A']],
-    ['clear', 'Unblur the answers, or blur them again', ['U']],
-    ['slides', 'Switch between the answers and the slides', ['S']]],
-  ['Flashcards', false,
-    [CARD + 'show', 'Show the answer, then take the button that stands out', ['Space']],
     [CARD + '1', 'Again, or the first choice', ['1']],
     [CARD + '2', 'Hard, or the second choice', ['2']],
     [CARD + '3', 'Good, or the third choice', ['3']],
     [CARD + '4', 'Easy, or the fourth choice', ['4']],
+    [CARD + 'show', 'Show the answer, then the button that stands out', ['Space']],
     [CARD + 'before', 'The one before', ['ArrowLeft']],
-    [CARD + 'after', 'The next one', ['ArrowRight']],
-    [CARD + 'undo', 'Take the last answer back', ['Z']],
-    [CARD + 'book', 'Open the book where this is', ['O']]],
+    [CARD + 'after', 'The next one', ['ArrowRight']]],
 ];
+// Until 2026.12.27 most were one letter. Saved keys still like these weren't chosen by you, so they become today's.
+const BEFORE = { full: 'F,F11', bar: 'Shift+F', classes: 'G', menu: 'T', cal: 'C', calview: 'V', calcourse: 'D', cards: 'Q', mapkey: 'Shift+M', guidekey: 'Shift+S', coursekey: 'Shift+C', folds: 'E', notes: 'N', allnotes: 'B', big: 'W', syllabus: 'Y', marks: 'H', sync: 'R',
+  settings: 'P,,', play: 'Space,K', back: 'J,ArrowLeft', ahead: 'L,ArrowRight', captions: 'X', words: 'Shift+X', over: 'A', clear: 'U', slides: 'S', [CARD + 'undo']: 'Z', [CARD + 'book']: 'O' };
 const ACTIONS = GROUPS.flatMap(([, , ...its]) => its);
-for (const [, any, ...its] of GROUPS) if (any) for (const [a, label] of its) ACTIONS.push([GLOBAL + a, label, []]);
+for (const [, any, ...its] of GROUPS) if (any) for (const [a, label] of its) if (!a.startsWith(CARD)) ACTIONS.push([GLOBAL + a, label, []]);
 const slots = a => a.startsWith(GLOBAL) ? 1 : 2; // keys an action can have
 
 /** A key's name, like "Ctrl+Shift+A" or "<". Takes a page's key event or one from Electron. Null if it can't be used. */
@@ -63,14 +81,28 @@ function keyName(e) {
   const letter = key.length > 1 || key !== e.key.toLowerCase(); // with a sign, Shift is already part of it: "<" is Shift and a comma
   return `${ctrl ? 'Ctrl+' : ''}${alt ? 'Alt+' : ''}${shift && letter ? 'Shift+' : ''}${key}`;
 }
-/** For a key that's pressed twice, saved as "X X": gives that when a press is the second one of the same key within a bit more than half a second. */
-const pressedTwice = () => {
-  let last = null, at = 0;
-  return (name, now = Date.now()) => {
-    const two = !!name && name === last && now - at < 600;
-    last = two ? null : name;
-    at = now;
-    return two ? `${name} ${name}` : null;
+/** Whether a press is a key by itself: Space, an arrow, a sign, a digit, F11, or one with Ctrl or Alt. A letter is only the first or the second of two. */
+const single = k => !/^(Shift\+)?[A-Z]$/.test(k);
+/** The presses in one window: `press` gives { a } for what to do, { first, next: [[second, action] ...] } when it waits for a second one, { lost } when the two are nothing, or null when it isn't the start of anything.
+ *  `can(action)`: whether it does something where you are. */
+const pairs = () => {
+  let first = null;
+  return {
+    get first() { return first; },
+    /** Let go of the first letter. False when there was none. */
+    stop() { const was = first; first = null; return !!was; },
+    press(keys, name, can) {
+      if (first) {
+        const two = `${first} ${name}`, hit = ACTIONS.find(([a]) => !a.startsWith(GLOBAL) && keys[a].includes(two) && can(a));
+        first = null;
+        return hit ? { a: hit[0] } : { lost: true };
+      }
+      if (!name || ACTIONS.some(([a]) => !a.startsWith(GLOBAL) && keys[a].includes(name) && can(a))) return null; // it's a key by itself
+      const next = ACTIONS.flatMap(([a]) => a.startsWith(GLOBAL) || !can(a) ? [] : keys[a].filter(k => k.startsWith(`${name} `)).map(k => [k.slice(name.length + 1), a]));
+      if (!next.length) return null;
+      first = name;
+      return { first, next };
+    },
   };
 };
 const defaults = () => Object.fromEntries(ACTIONS.map(([a, , k]) => [a, [...k]]));
@@ -95,15 +127,16 @@ function clean(saved) {
     const [f, ...f2] = saved.full, [p, ...p2] = saved.pdfFull;
     saved = { ...saved, full: [f, p, ...f2, ...p2].filter(Boolean) };
   }
+  if (yours('map')) saved = Object.fromEntries(Object.entries(saved).filter(([a, its]) => Array.isArray(its) && its.join() !== BEFORE[a])); // saved before there were two letters
   for (const [a] of ACTIONS) if (yours(a)) out[a] = saved[a].filter(k => typeof k === 'string' && k && k.length < 40 && (!a.startsWith(GLOBAL) || canBeGlobal(k))).slice(0, slots(a));
   for (const mine of [true, false]) for (const [a] of ACTIONS) if (!!yours(a) === mine) out[a] = out[a].filter(k => !used.has(claim(a, k)) && used.add(claim(a, k)));
   return out;
 }
-const shown = k => k.replace(/^(\S+) \1$/, '$1 twice').replace('ArrowLeft', 'Left arrow').replace('ArrowRight', 'Right arrow').replace('ArrowUp', 'Up arrow').replace('ArrowDown', 'Down arrow');
-/** An action's keys, to read: "Space or K". */
+const shown = k => k.replace(/^(\S) (\S)$/, '$1$2').replace('ArrowLeft', 'Left arrow').replace('ArrowRight', 'Right arrow').replace('ArrowUp', 'Up arrow').replace('ArrowDown', 'Down arrow');
+/** An action's keys, to read: "FS or F11". */
 const readKeys = its => its.map(shown).join(' or ');
-/** The same, after what a button does: " (Space or K)", or nothing. */
+/** The same, after what a button does: " (FS or F11)", or nothing. */
 const hintOf = (keys, a) => keys[a].length ? ` (${readKeys(keys[a])})` : '';
 /** For a key that's always the same. Nothing in the Android app, which has no keys (no.keys.js there). */
 const keyTip = key => typeof KEYLESS === 'undefined' ? ` (${key})` : '';
-if (typeof module !== 'undefined') module.exports = { ACTIONS, GLOBAL, GROUPS, keyName, defaults, actionOf, cardOf, claim, readKeys, accelerator, clean, pressedTwice };
+if (typeof module !== 'undefined') module.exports = { ACTIONS, CARD, GLOBAL, GROUPS, keyName, defaults, actionOf, cardOf, claim, readKeys, accelerator, clean, pairs, single, shown, slots };

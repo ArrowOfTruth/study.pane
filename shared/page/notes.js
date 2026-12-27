@@ -169,6 +169,7 @@ const notes = (() => {
   function open(c, side, day, as = pane.can.pen ? 'pen' : 'typed') {
     const key = `${side}/${day}`;
     if (as === 'pen') return write(c, key);
+    if (apart.away('notes', 'note', c.code, side, day, as)) return;
     if (on && on.key === key && on.c.code === c.code && page && page.isConnected) return focus();
     done();
     const n = list && (list.by[c.code] || {})[key];
@@ -176,10 +177,12 @@ const notes = (() => {
     root = null; since = 0;
     if (it && it.tab !== 'notes') came = it.tab === 'class.notes' ? it.tab : '';
     tools.open('notes');
-    if (roomy.matches) focus();
+    if (shape.roomy) focus();
   }
   /** The written part. Where there's no pen, it's there to read. */
-  function write(c, key, path = written(c.code, key)[0] || `${place(c.code, key)}.pdf`) {
+  const pages = (code, key) => written(code, key).find(p => !p.includes('.added.')) || `${place(code, key)}.pdf`; // one you added from somewhere else (adding.js) never takes the place of the class's own pages
+  const rest = (code, key) => written(code, key).filter(p => p !== pages(code, key));
+  function write(c, key, path = pages(c.code, key)) {
     done();
     document.activeElement?.blur(); // what's typed beside the written part shows here when you're back
     pane.write(c.code, path, head(c, key));
@@ -336,8 +339,8 @@ const notes = (() => {
   function draw() {
     root = typing();
     const { c, side, day, key } = on, either = (id, text, more) => el('button.btn', { 'data-k': `as${id}`, 'aria-pressed': id === 'typed', ...more }, text);
-    const head = parts.head('notes', [title(c, side), el('span.kept1')], roomy.matches ? dates.long(day) : dates.short(day),
-      el('div.either', { role: 'group', 'aria-label': 'Which part of the notes' }, ...written(c.code, key).slice(1).map((p, n) => either(`pen${n + 2}`, `Written ${n + 2}`, { onclick: () => write(c, key, p) })), either('pen', 'Written', { onclick: () => write(c, key) }), either('typed', 'Typed', { onclick: () => localStorage.setItem('notes.as', 'typed') })));
+    const head = parts.head('notes', [title(c, side), el('span.kept1')], shape.roomy ? dates.long(day) : dates.short(day),
+      el('div.either', { role: 'group', 'aria-label': 'Which part of the notes' }, ...rest(c.code, key).map((p, n) => either(`pen${n + 2}`, `Written ${n + 2}`, { onclick: () => write(c, key, p) })), either('pen', 'Written', { onclick: () => write(c, key) }), either('typed', 'Typed', { onclick: () => localStorage.setItem('notes.as', 'typed') })));
     head.prepend(el('button.btn.icon', { 'data-k': 'today1', 'aria-label': came ? 'Back to all class notes' : 'Back to the calendar', title: `${came ? 'Back to all class notes' : 'Back to the calendar'}${keyTip('Esc')}`, onclick: back }, icon(BACK)));
     root.prepend(head);
     return root;

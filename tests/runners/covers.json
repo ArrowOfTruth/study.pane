@@ -1,18 +1,20 @@
 {
- "about": "Which tests a file can break. covers.py goes by it. A file that isn't here is one that everything uses, so all the tests run: leave it out when in doubt. In 'windows' a name is a file in windows/, in 'tablet' a test in tablet.py, with the one on a phone's screen (phone_...) too. +name is one of the groups.",
+ "about": "Which tests a file can break. covers.py goes by it. A file that isn't here is one that everything uses, so all the tests run: leave it out when in doubt. In 'windows' a name is a file in windows/, in 'tablet' a test in tablet.py, with the one on a phone's screen (phone_...) too. +name is one of the groups. always: what every file can break.",
  "windows": {
+  "always": ["safety", "names", "speed", "long"],
   "groups": {
-   "panel": ["calendar", "cards", "fold", "here", "home", "keys", "list", "look", "marks", "notes", "semester", "settings", "trouble"],
+   "panel": ["adding", "apart", "calendar", "cards", "fold", "here", "home", "keys", "list", "look", "marks", "notes", "semester", "settings", "shapes", "trouble"],
    "saved": ["calendar", "cards", "focus", "here", "list", "notes", "read", "slides", "vids"]
   },
   "files": {
-   "shared/page/parts.js": ["+panel"], "shared/page/panel.js": ["+panel"], "shared/page/menus.js": ["+panel"], "shared/page/tools.js": ["+panel"],
+   "shared/page/shape.js": ["+panel"], "shared/page/apart.js": ["+panel"], "shared/page/parts.js": ["+panel"], "shared/page/panel.js": ["+panel"], "shared/page/menus.js": ["+panel"], "shared/page/tools.js": ["+panel"],
    "shared/page/calendar.js": ["calendar", "cards", "here", "home", "look", "notes", "semester"],
    "shared/page/dates.js": ["calendar", "cards", "here", "home", "notes", "semester"],
    "shared/page/colors.js": ["calendar", "home", "semester", "settings"],
    "shared/page/study.js": ["cards", "here", "home", "list", "look", "marks"], "shared/page/cards.js": ["cards", "here", "look", "marks"],
    "shared/page/notes.js": ["calendar", "notes"], "shared/page/classnotes.js": ["notes", "semester"],
    "shared/page/guide.js": ["list", "look"], "shared/page/course.js": ["here", "look", "trouble"], "shared/page/map.js": ["cards", "here", "list", "look", "trouble"], "shared/page/maps.js": ["cards", "here", "list", "look", "trouble"], "windows/page/typing.js": ["keys", "list"],
+   "shared/page/adding.js": ["adding"], "windows/adding.js": ["adding"],
    "windows/page/answers.html": ["answers", "follow", "keys", "over.vid", "read", "slides"], "windows/page/answers.js": ["answers", "follow", "keys", "over.vid", "read", "slides"],
    "shared/page/sheet.js": ["answers", "books", "follow", "keys", "marks", "over.vid", "read", "slides", "vids"],
    "windows/viewer.js": ["answers", "books", "calendar", "cards", "focus", "follow", "keys", "list", "look", "marks", "over.vid", "read", "slides"],
@@ -23,16 +25,17 @@
   }
  },
  "tablet": {
+  "always": ["spoken", "evening"],
   "groups": {
    "main": ["semester", "front", "beside", "notes", "studies", "marked", "guides", "returns", "theme", "done", "sections", "reads", "onedrive", "troubles", "downloads", "costs", "wakes", "pinches"],
    "ink": ["mixes", "goes", "tries", "writes", "pressure", "pencil", "shading", "presses", "meanwhile", "button", "eraser", "rub", "flick", "edge", "lasso", "around", "starts", "room", "colors", "drops", "bars", "hides", "fits", "long", "outside", "remembers", "untouched", "pen", "wksht"],
    "wksht": ["+ink", "pages", "answers", "done", "follows", "vid", "book", "sections", "follows_book", "notes", "syncs", "lives", "replaces", "returns", "theme"],
    "book": ["book", "sections", "follows_book", "reads", "marked"],
    "vid": ["plays", "captions", "vid", "follows", "done", "downloads", "costs"],
-   "sync": ["onedrive", "folder", "troubles", "syncs", "lives", "replaces", "outside", "untouched", "updates", "downloads", "costs", "notes", "studies"]
+   "sync": ["onedrive", "folder", "troubles", "syncs", "lives", "replaces", "outside", "untouched", "updates", "downloads", "costs", "mobile", "shares", "notes", "studies"]
   },
   "files": {
-   "shared/page/main.html": ["+main"], "shared/page/el.js": ["+main"], "shared/page/main.js": ["+main"], "shared/page/parts.js": ["+main"], "shared/page/panel.js": ["+main"], "shared/page/menus.js": ["+main"], "shared/page/tools.js": ["+main"], "shared/page/keys.js": ["+main"],
+   "shared/page/main.html": ["+main"], "shared/page/el.js": ["+main"], "shared/page/shape.js": ["+main"], "shared/page/apart.js": ["+main"], "shared/page/main.js": ["+main"], "shared/page/parts.js": ["+main"], "shared/page/panel.js": ["+main"], "shared/page/menus.js": ["+main"], "shared/page/tools.js": ["+main"], "shared/page/keys.js": ["+main"],
    "shared/page/calendar.js": ["beside", "front", "notes", "returns", "studies"], "shared/page/dates.js": ["beside", "notes", "returns", "studies"],
    "shared/page/study.js": ["beside", "marked", "returns", "studies"], "shared/page/cards.js": ["marked", "returns", "studies"],
    "shared/page/notes.js": ["beside", "notes"], "shared/page/classnotes.js": ["beside", "notes", "semester"], "shared/page/colors.js": ["front", "notes", "recolors"], "android/page/colors.html": ["recolors"], "android/page/in.settings.js": ["recolors"], "android/java/study/pane/app/Colors.java": ["+sync", "front", "recolors"], "android/java/study/pane/app/Yours.java": ["notes", "recolors"],
@@ -44,7 +47,7 @@
    "android/java/study/pane/app/Bar.java": ["+wksht", "reads", "marked"], "android/java/study/pane/app/Guard.java": ["+wksht", "+book"],
    "android/java/study/pane/app/Pens.java": ["+ink", "notes"], "android/java/study/pane/app/Ink.java": ["+ink", "notes"], "android/java/study/pane/app/Pencil.java": ["+ink"], "android/java/study/pane/app/PenDialog.java": ["+ink"], "android/java/study/pane/app/Press.java": ["+ink"],
    "android/java/study/pane/app/Edge.java": ["+ink"], "android/java/study/pane/app/History.java": ["+ink"], "android/java/study/pane/app/Lasso.java": ["+ink"], "android/java/study/pane/app/Rub.java": ["+ink"],
-   "android/java/study/pane/app/Over.java": ["answers", "vid", "book"], "android/java/study/pane/app/Sections.java": ["goes", "+book", "+vid", "answers", "pages"],
+   "android/java/study/pane/app/PartActivity.java": ["popped"], "android/java/study/pane/app/Net.java": ["+sync"], "android/java/study/pane/app/ShareActivity.java": ["shares"], "android/java/study/pane/app/Over.java": ["answers", "vid", "book"], "android/java/study/pane/app/Sections.java": ["goes", "+book", "+vid", "answers", "pages"],
    "android/java/study/pane/app/Beside.java": ["+book", "+vid", "notes"], "android/java/study/pane/app/Book.java": ["+book"], "android/java/study/pane/app/ReadActivity.java": ["+book", "guides", "downloads", "answers"],
    "shared/page/vid.html": ["+vid"], "shared/page/vid.js": ["+vid"], "shared/page/captions.js": ["+vid"], "shared/page/sheet.js": ["+vid"], "android/page/in.vid.js": ["+vid"], "android/java/study/pane/app/Playing.java": ["+vid"],
    "android/java/study/pane/app/Vid.java": ["+vid"], "android/java/study/pane/app/Said.java": ["captions"], "android/java/study/pane/app/VidActivity.java": ["+vid"], "android/java/study/pane/app/Follow.java": ["follows", "follows_book"],

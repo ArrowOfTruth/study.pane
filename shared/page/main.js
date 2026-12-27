@@ -21,7 +21,7 @@ function toAdd(units) {
   const n = {};
   for (const w of units.flatMap(u => u.waiting)) n[w] = (n[w] || 0) + 1;
   const all = Object.entries(n).map(([w, k]) => `${w.toLowerCase()} (${k})`);
-  return all.length ? el('p.missing.add', `Files only you can add: ${all.join(', ')}`) : null;
+  return all.length ? el('p.missing.add', `Files only you can add: ${all.join(', ')}`, pane.can.add ? el('button.btn.addone', { 'data-k': 'addsome', onclick: () => adding.start() }, 'Add') : null) : null;
 }
 
 const SIDES = { lab: 'LAB', lec: 'LEC' }, WHOLE = { lab: 'Lab', lec: 'Lecture' }; // the lab and the lecture of a course are two separate views, always in this order
@@ -29,13 +29,13 @@ const sidesOf = c => Object.keys(SIDES).filter(s => c.groups.some(g => g.side ==
 /** The view a side has: only its exams or practicals. A course with nothing yet has one view, with no side. */
 const groupsOf = (c, s) => c.groups.filter(g => !s || g.side === s);
 
-const roomy = matchMedia('(min-width: 1100px)'); // whether there's room for the calendar, the map, or the guide beside a chapter
-roomy.onchange = () => draw();
+shape.onchange = () => { soon(true); draw(); };
 function side(list) { document.body.classList.toggle('atlist', list); } // a phone has room for the list or the chapter, not both
 
-function keep() { localStorage.setItem('at', JSON.stringify(at)); }
+function keep() { if (apart.OWN) return; localStorage.setItem('at', JSON.stringify(at)); if (pane.can.apart) pane.at(at); } // the windows of the maps and the study guide go along
 /** Go to a course's lab or lecture, where you were in it last, or to one of its chapters. */
 function show(course, s, unit) {
+  if (apart.OWN) return apart.main('show', course, s, unit);
   side(!unit);
   const last = at.last || {}, k = `${course}|${s}`;
   if (unit) last[k] = unit;
@@ -61,7 +61,7 @@ function folds(u, id, name, says, shut = isShut(u, id)) {
   return el('button.folds', { 'aria-expanded': !shut, 'data-k': `p${id}`, 'data-fold': k, onclick: () => { if (shut) delete at.shut[k]; else (at.shut ||= {})[k] = 1; keep(); draw(); } }, el('span.its1', name, icon(DOWN)), says);
 }
 function piece(u, id, name, says, body, more = null) {
-  const can = !(tools.phone.matches && TABS.includes(id)), shut = can && isShut(u, id);
+  const can = !(shape.is === 'small' && TABS.includes(id)), shut = can && isShut(u, id);
   return el(`section.${id}`, el(`h2${shut ? '.shut' : ''}`, can ? folds(u, id, name, says) : el('span.folds', el('span.its1', name), says), more), ...(shut ? [] : body));
 }
 /** Some of a pane's lines under a name of their own, such as one source's vids or an optional book. It folds too. */
@@ -86,7 +86,7 @@ let now = null; // the chapter that shows
 
 /** What the parts have for you right now, such as the notes of the class that's on. As time goes by it's asked again, and only something new is drawn. */
 function soon(always) {
-  const its = parts.all.map(p => p.top?.()).filter(Boolean), as = all => all.map(e => e.outerHTML).join(''), mine = tools.phone.matches ? '.soon.above' : '#body .soon'; // on a phone it's over the list too
+  const its = parts.all.map(p => p.top?.()).filter(Boolean), as = all => all.map(e => e.outerHTML).join(''), mine = (shape.is === 'small') ? '.soon.above' : '#body .soon'; // on a phone it's over the list too
   for (const box of document.querySelectorAll('.soon')) { const want = box.matches(mine) ? its : []; if (always || as(want) !== as([...box.children])) box.replaceChildren(...want); }
 }
 setInterval(() => { if (!document.hidden && !pressed) soon(); }, 20e3);
@@ -104,7 +104,7 @@ const label = (() => {
   let hold = 0, held = false;
   document.body.append(tip);
   function label(b) {
-    tip.hidden = !b || tools.phone.matches;
+    tip.hidden = !b || (shape.is === 'small');
     if (tip.hidden) return;
     tip.replaceChildren(el('b', b.dataset.t), el('span.num', b.dataset.n));
     const r = b.getBoundingClientRect();
@@ -151,7 +151,7 @@ function draw() {
         })) : null];
     })].filter(Boolean));
 
-  const wide = roomy.matches;
+  const wide = shape.roomy;
   body.replaceChildren(...[...(u ? unit(c, g, u, wide) : [el('div.head', el('h1', c.name)), going()]), toAdd(units)].filter(Boolean));
   soon(true);
   beside({ c, u, s, section: u && rules.current(sectionsOf(u)) });
@@ -261,9 +261,9 @@ function unit(c, g, u, wide) {
 
 /** Where you are, for coming back to it (pane.here): the page starts over when an update is installed, or when Android needed the room. Everything by its name, since the lists are read again. */
 function whereabouts() {
-  return { at, tab, looks, lately, big, list: document.body.classList.contains('atlist'), down: document.querySelector('main').scrollTop, parts: Object.fromEntries(parts.all.filter(p => p.where).map(p => [p.id, p.where()])) };
+  return { at, tab, looks, big, list: document.body.classList.contains('atlist'), down: document.querySelector('main').scrollTop, parts: Object.fromEntries(parts.all.filter(p => p.where).map(p => [p.id, p.where()])) };
 }
-function leave() { for (const p of parts.all) p.done?.(); if (asked) pane.here(JSON.stringify(whereabouts())); }
+function leave() { for (const p of parts.all) p.done?.(); if (asked && !apart.OWN) pane.here(JSON.stringify(whereabouts())); }
 document.addEventListener('visibilitychange', () => { if (document.hidden) leave(); else soon(); });
 addEventListener('pagehide', leave);
 /** Back to where you were, once everything has been read. */
@@ -280,14 +280,14 @@ function comeBack(w) {
 /** Read everything, and show it. When it can't be shown where you were, it opens as it always does, and when it can't be shown at all, it says why: never only an empty window. */
 async function load(again) {
   let back = null;
-  if (!asked) try { back = JSON.parse(await pane.was() || 'null'); } catch { /* then it opens as it always does */ }
+  if (!asked && !apart.OWN) try { back = JSON.parse(await pane.was() || 'null'); } catch { /* then it opens as it always does */ }
   const from = { at, looks };
   try { await readAll(again, back); } catch (e) {
     console.error(e);
     try {
       if (!back) throw e;
       ({ at, looks } = from);
-      [tab, big, lately] = ['', false, {}];
+      [tab, big] = ['', false];
       document.body.classList.remove('big');
       await readAll(again);
     } catch (x) { problems.replaceChildren(el('p', `This can't be shown: ${x.message}.`), el('button.btn.main', { 'data-k': 'over', onclick: () => location.reload() }, 'Try again')); }
@@ -295,14 +295,16 @@ async function load(again) {
 }
 async function readAll(again, back) {
   if (again) for (const p of parts.all) p.forget?.();
-  if (back) { ({ at, looks } = back); lately = Object(back.lately); }
+  if (back) { ({ at, looks } = back); }
   hot = await pane.keys();
   data = await pane.view(again);
   await colors.load();
   data.asked = ++asked;
+  if (asked === 1 && shape.is !== 'small') side(false); // it opens on the chapter, so that's what stays when the window gets narrow
   redraw();
   for (const p of parts.all) if (await p.load?.()) redraw(); // your notes and the flashcards, when they or your answers changed
   if (back) comeBack(back);
+  if (apart.OWN && asked === 1) { const w = await pane.mine(); if (w) { apart.resume(w); looks = w.tab; redraw(); } pane.began(); } // on from where you were in the panel, and then what was asked of it meanwhile
 }
 let asked = 0;
 
@@ -316,6 +318,8 @@ for (const e of ['pointerdown', 'keydown']) addEventListener(e, () => press(true
 for (const e of ['pointerup', 'pointercancel', 'keyup', 'click']) addEventListener(e, x => { clearTimeout(up); up = setTimeout(press, x.type === 'pointerup' && x.pointerType !== 'mouse' ? 350 : 0, false); }, true); // the click comes right after, or for a finger or a pen, a moment later
 addEventListener('blur', () => press(false)); // the window's own, so not with true: pressing a button also takes the focus from the one used last
 pane.onChange(() => load(false));
+pane.onDrop?.(adding.dropped);
+apart.begin();
 let seen = Date.now();
 addEventListener('focus', () => { if (Date.now() - seen > 60000) { seen = Date.now(); load(true); } }); // new files in the course folders
 load(true);

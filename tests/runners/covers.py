@@ -33,7 +33,7 @@ def table(kind):
 
     def flat(names):
         return {x for n in names for x in (flat(t['groups'][n[1:]]) if n[0] == '+' else {n})}
-    return {f: flat(names) for f, names in t['files'].items()}
+    return {f: flat(names) | set(t.get('always', [])) for f, names in t['files'].items()}
 
 
 def files(kind):

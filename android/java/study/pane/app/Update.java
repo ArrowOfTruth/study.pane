@@ -49,7 +49,7 @@ final class Update {
     static void look(Context c) throws IOException {
         android.net.ConnectivityManager net = c.getSystemService(android.net.ConnectivityManager.class);
         if (net.getActiveNetwork() == null) throw new IOException("This device is offline.");
-        if (net.isActiveNetworkMetered()) throw new IOException("This connection may charge for data, so checking waits for Wi-Fi.");
+        Net.use(c, false);
         github(c);
     }
 
@@ -81,7 +81,8 @@ final class Update {
     }
 
     private static void get(Context c, String from, File to, long most) throws IOException {
-        android.net.Network on = Drive.free(c);
+        android.net.Network on = Net.use(c, false);
+        long all = 0;
         HttpURLConnection h = (HttpURLConnection) on.openConnection(new URL(from)); // it goes on where GitHub points, only ever encrypted
         try (java.io.OutputStream out = new java.io.FileOutputStream(to)) {
             h.setConnectTimeout(15_000);
@@ -90,11 +91,10 @@ final class Update {
             if (h.getResponseCode() != 200) throw new IOException("GitHub has no newer version to give now (" + h.getResponseCode() + ").");
             try (InputStream in = h.getInputStream()) {
                 byte[] b = new byte[1 << 16];
-                long all = 0;
-                for (int n; (n = in.read(b)) > 0; ) { if ((all += n) > most) throw new IOException("GitHub's answer is too big."); Drive.stay(c, on); out.write(b, 0, n); }
+                for (int n; (n = in.read(b)) > 0; ) { if ((all += n) > most) throw new IOException("GitHub's answer is too big."); Net.stay(c, on, false); out.write(b, 0, n); }
             }
         } catch (java.net.UnknownHostException | java.net.SocketException | java.net.SocketTimeoutException e) { throw new IOException("GitHub can't be reached now. Try again later."); }
-        finally { h.disconnect(); }
+        finally { h.disconnect(); Net.count(c, on, all); }
     }
 
     private static String sha(File f) throws IOException {
