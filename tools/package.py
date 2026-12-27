@@ -25,7 +25,7 @@ import time
 from pathlib import Path
 
 import tested
-from repo import PANE, PROGRAM, REPO
+from repo import PANE, PROGRAM, REPO, git
 
 NAMES = ('study.pane.setup.exe', 'study.pane.apk', 'version.json')
 CODE = ('windows', 'shared')  # what the pane needs to run, without any .py
@@ -35,6 +35,30 @@ NOTES = '''Study Pane for Windows, and its Android app.
 - **Windows:** open `study.pane.setup.exe`. Windows may warn that it doesn't know who made it. The first time, the pane asks where your courses are. Later versions are offered inside it.
 - **Android** (11 or newer): open `study.pane.apk` on the tablet or phone. Later versions are offered inside the app.
 '''
+
+KINDS = {'Added': ('feat',), 'Changed': ('perf',), 'Fixed': ('fix',), 'Removed': ('revert',)}  # what of https://keepachangelog.com/en/1.1.0/ a commit's type says. The other types change nothing for whoever uses it
+
+
+def changes(titles):
+    """What changed, for people, from the commits' titles (Conventional Commits). One that breaks something comes first."""
+    its, first = {k: [] for k in KINDS}, []
+    for x in titles:
+        m = re.match(r'(\w+)(?:\((.+?)\))?(!)?: (.+)', x)
+        kind = next((k for k, types in KINDS.items() if m and m[1].lower() in types), None)
+        if m and (kind or m[3]):
+            (first if m[3] else its[kind]).append(f"- {m[2] + ': ' if m[2] else ''}{m[4][0].upper() + m[4][1:]}")
+    return '\n\n'.join('\n'.join([f'### {k}', '', *v]) for k, v in {'Changed, and works another way now': first, **its}.items() if v)
+
+
+def history(tag, git=git):
+    """Every version so far, the newest first, with what changed in each. tag: this one."""
+    tags = [x for x in git('tag', '--list', 'v2*', '--sort=-refname', '--merged', 'HEAD').split() if x != tag]
+    out = []
+    for new, old in zip([tag, *tags], [*tags, None]):
+        at = 'HEAD' if new == tag else new
+        says = changes(git('log', '--format=%s', f'{old}..{at}' if old else at).splitlines())
+        out.append(f"## {new[1:]}\n\n{says or 'Nothing that you would notice.'}")
+    return '\n\n'.join(out)
 
 
 def made():
@@ -53,6 +77,7 @@ def folder(at, version, pane, program):
         if f.is_file() and f.suffix not in ('.py', '.pyc'):
             (app / n).parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(f, app / n)
+    shutil.copyfile(PANE / 'license.txt', app / 'license.txt')
     (app / 'package.json').write_text(json.dumps({'name': 'study.pane', 'productName': 'Study Pane', 'version': version, 'main': 'index.js'}) + '\n')  # the same names as in get_program.py: they say where its settings are
     (app / 'index.js').write_text("require(process.env.STUDY_PANE_TEST || './windows/main.js'); // the variable is for its tests\n")
     (app / 'version.json').write_text(json.dumps({'version': version, 'pane': pane}) + '\n')
@@ -148,8 +173,8 @@ def release(at):
     if all(had.get(k) == now[k] for k in made()):
         return print('Nothing in the packages changed, so the last ones stay.')
     (at / NAMES[2]).write_text(json.dumps(now, indent=1) + '\n', encoding='utf-8')
-    (at / 'notes.md').write_text(NOTES, encoding='utf-8')
     tag, old = time.strftime('v%Y.%m.%d.%H%M'), [x['tagName'] for x in json.loads(gh('release', 'list', '--json', 'tagName', '-L', '100') or '[]')]
+    (at / 'notes.md').write_text(f'{NOTES}\n{history(tag)}\n', encoding='utf-8')
     gh('release', 'create', tag, *(str(at / n) for n in NAMES), '--target', os.environ['GITHUB_SHA'], '--title', tag[1:], '--notes-file', str(at / 'notes.md'), '--latest')
     for x in old:
         gh('release', 'delete', x, '--yes')  # its tag stays
@@ -168,6 +193,11 @@ def test():
         assert {'study.pane.exe', app + 'index.js', app + 'package.json', app + 'version.json', app + 'windows/main.js', app + 'shared/page/main.html', app + 'shared/kinds.json', app + 'notices/readme.md'} <= has, has
         assert not [n for n in has if '/tests' in n or '/android' in n or '/course.tools' in n or 'signing' in n or n.endswith('.py')]
         assert (t / 'out/resources/app/index.js').read_text() != 'old'
+    said = changes(['feat(notes): a lined page', 'docs: x', 'fix: the pen', 'feat!: files are kept elsewhere', 'chore: y'])
+    assert said == '### Changed, and works another way now\n\n- Files are kept elsewhere\n\n### Added\n\n- notes: A lined page\n\n### Fixed\n\n- The pen', said
+    fake = {'tag': 'v2026.01.02.0300\nv2026.01.01.0300', 'v2026.01.02.0300..HEAD': 'fix: c', 'v2026.01.01.0300..v2026.01.02.0300': 'docs: b', 'v2026.01.01.0300': 'feat: a'}
+    said = history('v2026.01.03.0300', lambda *a: fake[a[0] if a[0] == 'tag' else a[-1]])
+    assert [x for x in said.splitlines() if x[:3] == '## '] == ['## 2026.01.03.0300', '## 2026.01.02.0300', '## 2026.01.01.0300'] and '- C' in said and 'Nothing that' in said and '- A' in said, said
     assert re.fullmatch(r'20\d\d\.[1-9]\d{2,3}\.\d{1,4}', now())
     lock, said = (json.loads((INSTALLER / n).read_text(encoding='utf-8')) for n in ('package-lock.json', 'package.json'))
     assert lock['packages']['']['devDependencies'] == said['devDependencies'], 'package-lock.json is for another electron-builder'
