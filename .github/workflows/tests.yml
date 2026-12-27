@@ -1,8 +1,8 @@
 # The study pane's tests and its Android app. tools/github.py says how it works, and `tools/github.py check` starts it.
 name: "test every part of the study pane, and release it from main"
-# a run goes by its commit's title, which says what changed
+# a run goes by its commit's title, which says what changed. A branch for work is named <type>/<what-it-does> (tools/github.py); main-readme-pictures only holds pictures, so nothing runs for it
 on:
-  push: { branches: [main, tests-before-release] }
+  push: { branches: [main, '*/**'] }
   workflow_dispatch:
 concurrency:
   group: tests-${{ github.ref }}

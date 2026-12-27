@@ -1,8 +1,8 @@
 """The study pane's tests and its Android app, on GitHub's computers.
 
-    python tools/github.py check "<what changed>"                send the code as it is, and wait for what's left to be tested. All of it passed: the app comes back
-    python tools/github.py check "<what changed>" --all          every test again
-    python tools/github.py check "<what changed>" front lasso    only these
+    python tools/github.py check <branch> "<what changed>"                send the code as it is, and wait for what's left to be tested. All of it passed: the app comes back
+    python tools/github.py check <branch> "<what changed>" --all          every test again
+    python tools/github.py check <branch> "<what changed>" front lasso    only these
 
     python tools/github.py plan                  on GitHub: what this push needs, for .github/workflows/tests.yml
     python tools/github.py own                   the tools' own tests
@@ -13,7 +13,10 @@ seconds.per.test.json has how long each test took there, so the virtual tablets 
 
 What changed is the title of the run on GitHub, so say it in words that still mean something months from now: "class notes by date, and the course map with a column for each exam".
 
-A check goes to the branch tests-before-release, with .github/tests.to.run.json saying which tests are left (tested.py), once look.py has found nothing private. What comes back is written down here as if
+The branch is named for the work that's on it, as <type>/<what-it-does>, such as feat/computer-syncs-without-onedrives-program: the types are those of the commits (TYPES), and it's the same branch for as long as that work
+goes on. A name that only says it's a test or a try is refused (named). Once the work is out, delete the branch, on GitHub and here.
+
+A check goes to that branch, with .github/tests.to.run.json saying which tests are left (tested.py), once look.py has found nothing private. What comes back is written down here as if
 they had run here, so it's the same rule wherever a test ran. main isn't touched. A push to main runs whatever hasn't passed on that very code yet.
 
 Only GitHub's standard computers, which are free for a public repo. Never a larger one, and never this computer as one of them: anyone could have it run something.
@@ -37,7 +40,8 @@ ASK, TIMES = '.github/tests.to.run.json', '.github/seconds.per.test.json'
 TABLET = True  # whether the virtual tablet runs there too. It needs a public repo's computers, with 4 processors and 16 GB: with 2 and 8 it froze
 TABLETS, SHORT = 16, 150  # virtual tablets at once, each on a computer of its own, and how many seconds of tests are worth another one. GitHub gives 20 computers at a time (docs.github.com, Actions limits): the app, syncing, the windows, and the installer have the other four
 PASSED = 'android-app-that-passed-every-test'  # what the run leaves then
-BRANCH = 'tests-before-release'  # every check replaces the one before
+TYPES = 'feat fix refactor perf docs test build ci chore'.split()  # the same as a commit's
+VAGUE = set('test tests testing try trial check release before after update updates change changes misc work wip stuff new fix fixes temp'.split())  # say nothing about the work by themselves
 MESSAGE = '''test: {}
 
 The code as it was on the computer that asked, to run every test it still needs before a release. Never merged: once all of them pass, the same code goes to main.
@@ -171,8 +175,20 @@ def yours():
     return 0
 
 
-def check(changed, names):
-    """Test the code as it is there. changed: what's new in it, in words. names: only these tests, or --all."""
+def named(branch):
+    """What's wrong with a branch's name, or ''. Whoever reads only that, in a list, months from now, has to know what the work was."""
+    m = re.fullmatch(rf"({'|'.join(TYPES)})/([a-z0-9]+(?:-[a-z0-9]+)*)", branch)
+    if not m or len(branch) > 70:
+        return f"A branch is named <type>/<what-it-does>, in lowercase with hyphens, at most 70 characters. Types: {', '.join(TYPES)}."
+    if len(words := m[2].split('-')) < 3 or len(set(words) - VAGUE) < 2:
+        return "That doesn't say what the work is. Name what it does, and to what, such as feat/computer-syncs-without-onedrives-program."
+    return ''
+
+
+def check(branch, changed, names):
+    """Test the code as it is there. branch: named for the work (named). Every check replaces the one before on it. changed: what's new in it, in words. names: only these tests, or --all."""
+    if wrong := named(branch):
+        sys.exit(wrong)
     if ' ' not in changed.strip():
         sys.exit('Say what changed first, in words: it is the title of the run on GitHub, and of its commit.')
     if not DEV:
@@ -195,9 +211,9 @@ def check(changed, names):
         left = {**left, 'tablet': []}
     for k, v in left.items():
         print(f'{k}: {len(v)} of {len(now[k]["tests"])}' + (f" ({', '.join(v)})" if 0 < len(v) < 12 else ''))
-    sent = commit(BRANCH, MESSAGE.format(changed.strip()), {ASK: json.dumps(ask({k: v['app'] for k, v in now.items()}, left, times(), final), indent=1) + '\n'})
+    sent = commit(branch, MESSAGE.format(changed.strip()), {ASK: json.dumps(ask({k: v['app'] for k, v in now.items()}, left, times(), final), indent=1) + '\n'})
     look.stop()
-    git('push', '-q', '--force', '--no-verify', 'origin', BRANCH)  # it has just been looked through
+    git('push', '-q', '--force', '--no-verify', 'origin', branch)  # it has just been looked through
     run, ok = wait(sent)
     with tempfile.TemporaryDirectory() as t:
         t = Path(t)
@@ -234,6 +250,10 @@ def check(changed, names):
 
 
 def test():
+    for good in ('feat/computer-syncs-without-onedrives-program', 'fix/calendar-opens-again-on-android', 'test/measure-code-no-test-reaches'):
+        assert not named(good), good
+    for bad in ('tests-before-release', 'main', 'test/tests-before-release', 'feat/update', 'feat/new-changes-test', 'Feat/Computer-syncs-by-itself', 'feat/computer syncs itself', 'feat/' + 'a-' * 40 + 'b'):
+        assert named(bad), bad
     all = list(tested.code('tablet')['tests'])
     t = tablets(all, {})
     assert tablets([], {}) == [] and len(t) <= TABLETS and sorted(n for x in t for n in x['names'].split()) == sorted(all), 'each test once'
@@ -251,7 +271,7 @@ if __name__ == '__main__':
     sys.stdout.reconfigure(encoding='utf-8')
     a = sys.argv[1:]
     if a[:1] == ['check']:
-        sys.exit(check((a + [''])[1], a[2:]))
+        sys.exit(check(*(a + ['', ''])[1:3], a[3:]))
     if a in (['plan'], ['test'], ['hash'], ['own']):
         {'plan': plan, 'own': own, 'test': test, 'hash': lambda: print(code_hash())}[a[0]]()
     else:

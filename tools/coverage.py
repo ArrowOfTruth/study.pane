@@ -2,7 +2,7 @@
 
     python tools/coverage.py make           a copy of the code with a numbered mark in every branch, in pane.cover/ of the folder for what is tried (AWAY in course.tools/where.py)
     python tools/coverage.py here           make it, and run on it what this computer can: the unit tests, the tools' own tests, and the rounds of syncing
-    python tools/coverage.py github         make it, and have GitHub run the windows and the virtual tablets on it (branch measure-test-coverage), then take up what they reached
+    python tools/coverage.py github         make it, and have GitHub run the windows and the virtual tablets on it (branch test/measure-code-no-test-reaches), then take up what they reached
     python tools/coverage.py report [FILE]  what isn't reached, file by file, and each test's own share. FILE: every branch of that one
     python tools/coverage.py test
 
@@ -25,7 +25,7 @@ import repo
 from repo import AWAY, PANE
 
 HERE = Path(__file__).resolve().parent / 'coverage.marks'
-BRANCH = 'measure-test-coverage'
+BRANCH = 'test/measure-code-no-test-reaches'
 TOP = AWAY / 'pane.cover'
 COPY, HITS = TOP / 'study.pane', TOP / 'hits'
 SCRIPTS, JAVA = ('windows/*.js', 'windows/page/*.js', 'shared/page/*.js', 'android/page/*.js'), 'android/java/study/pane/app/*.java'
@@ -69,7 +69,7 @@ def make():
            "        with open(Path(os.environ['PANE_COVER']) / f'tablet.{t.__name__}.txt', 'a') as f:\n            f.write(sh(f'cat {its} 2>/dev/null; rm -f {its}'))\n"))
     flow = COPY / '.github/workflows/tests.yml'
     t = flow.read_text(encoding='utf-8')
-    t, a = re.subn(r'branches: \[main, tests-before-release\]', f'branches: [{BRANCH}]', t)
+    t, a = re.subn(r"branches: \[main, '\*/\*\*'\]", f'branches: [{BRANCH}]', t)
     t, b = re.subn(r'(?m)^env: \{ PYTHONUTF8: 1 \}', 'env: { PYTHONUTF8: 1, PANE_COVER: "${{ github.workspace }}/hits" }', t)
     t, c = re.subn(r'path: "\$\{\{ runner\.temp \}\}/results\.jsonl"', 'path: "${{ github.workspace }}/hits/*.txt"', t)
     if (a, b, c) != (1, 1, 2):
