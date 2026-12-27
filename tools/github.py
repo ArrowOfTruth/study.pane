@@ -4,6 +4,8 @@
     python tools/github.py check <branch> "<what changed>" --all          every test again
     python tools/github.py check <branch> "<what changed>" front lasso    only these
 
+    python tools/github.py repeat <branch> <test> [times]                 one of the virtual tablet's tests, this many times on each of 16 of them, to catch what fails only now and then
+
     python tools/github.py plan                  on GitHub: what this push needs, for .github/workflows/tests.yml
     python tools/github.py own                   the tools' own tests
     python tools/github.py hash                  one name for this very code
@@ -168,6 +170,20 @@ def start(branch, sha, changed, asks):
         time.sleep(15)
 
 
+def repeat(branch, name, times=8):
+    """One test, over and over on every virtual tablet there. How it went counts for nothing but itself."""
+    if wrong := named(branch):
+        sys.exit(wrong)
+    if name not in tested.code('tablet')['tests']:
+        sys.exit(f"No such test: {name}")
+    look.stop()
+    git('push', '-q', 'origin', f'HEAD:refs/heads/{branch}')
+    each = [{'n': n, 'name': f'Android tablet {n}: {name}, {times} times', 'names': f'{name} --times {int(times)}'} for n in range(1, TABLETS + 1)]
+    run, ok = start(branch, git('rev-parse', 'HEAD'), f'look for what makes the test {name} fail now and then: {TABLETS * int(times)} times', {'windows': '', 'tablet': each, 'app': True, 'final': False})
+    print('It never failed.' if ok else f'What it left: gh run download {run} -R {REPO} -p "failed-tests*"')
+    return not ok
+
+
 def yours():
     """The tests run on made-up courses, so look last whether the pane gets along with your own."""
     env = {k: v for k, v in os.environ.items() if k != 'STUDY_PANE_COURSES'}
@@ -309,6 +325,8 @@ if __name__ == '__main__':
     a = sys.argv[1:]
     if a[:1] == ['check']:
         sys.exit(check(*(a + ['', ''])[1:3], a[3:]))
+    if a[:1] == ['repeat'] and len(a) in (3, 4):
+        sys.exit(repeat(*a[1:]))
     if a in (['plan'], ['test'], ['hash'], ['own']):
         {'plan': plan, 'own': own, 'test': test, 'hash': lambda: print(code_hash())}[a[0]]()
     else:
