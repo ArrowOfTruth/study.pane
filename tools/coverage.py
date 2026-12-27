@@ -69,10 +69,9 @@ def make():
            "        with open(Path(os.environ['PANE_COVER']) / f'tablet.{t.__name__}.txt', 'a') as f:\n            f.write(sh(f'cat {its} 2>/dev/null; rm -f {its}'))\n"))
     flow = COPY / '.github/workflows/tests.yml'
     t = flow.read_text(encoding='utf-8')
-    t, a = re.subn(r"branches: \[main, '\*/\*\*'\]", f'branches: [{BRANCH}]', t)
     t, b = re.subn(r'(?m)^env: \{ PYTHONUTF8: 1 \}', 'env: { PYTHONUTF8: 1, PANE_COVER: "${{ github.workspace }}/hits" }', t)
     t, c = re.subn(r'path: "\$\{\{ runner\.temp \}\}/results\.jsonl"', 'path: "${{ github.workspace }}/hits/*.txt"', t)
-    if (a, b, c) != (1, 1, 2):
+    if (b, c) != (1, 2):
         sys.exit('tests.yml changed: coverage.py no longer knows it')
     flow.write_text(t, encoding='utf-8', newline='\n')
     (COPY / 'hits').mkdir()
@@ -104,17 +103,18 @@ def github():
     import github as g
     make()
     now = {k: g.tested.code(k) for k in g.tested.RUN}
-    f = COPY / g.ASK
-    f.write_text(json.dumps(g.ask({k: v['app'] for k, v in now.items()}, {k: list(v['tests']) for k, v in now.items()}, g.times(), False), indent=1) + '\n', encoding='utf-8')
     look.stop()  # the copy is this same code
     with tempfile.TemporaryDirectory() as t:
         env = {'GIT_INDEX_FILE': str(Path(t) / 'index'), 'GIT_WORK_TREE': str(COPY), 'GIT_DIR': repo.git('rev-parse', '--absolute-git-dir')}
         git = lambda *a: subprocess.run(['git', *a], cwd=COPY, env={**os.environ, **env}, check=True, capture_output=True, text=True).stdout.strip()
         git('add', '-A', '-f', '.')
         sent = git('commit-tree', git('write-tree'), '-p', repo.git('rev-parse', 'origin/main'), '-m', 'test: measure which code no test reaches\n\nA copy of the code with a mark in every branch of it. Never merged or released: tools/coverage.py says how it works.\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>')
-    repo.git('push', '-q', '--force', '--no-verify', 'origin', f'{sent}:refs/heads/{BRANCH}')
-    run, _ = g.wait(sent)
-    take(run)
+    repo.git('push', '-q', 'origin', f'{sent}:refs/heads/{BRANCH}')
+    try:
+        run, _ = g.start(BRANCH, sent, 'measure which code no test reaches', g.ask({k: v['app'] for k, v in now.items()}, {k: list(v['tests']) for k, v in now.items()}, g.times(), False))
+        take(run)
+    finally:
+        repo.git('push', '-q', 'origin', '--delete', BRANCH)
 
 
 def take(run):

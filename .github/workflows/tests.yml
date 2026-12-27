@@ -1,9 +1,13 @@
 # The study pane's tests and its Android app. tools/github.py says how it works, and `tools/github.py check` starts it.
 name: "test every part of the study pane, and release it from main"
-# a run goes by its commit's title, which says what changed. A branch for work is named <type>/<what-it-does> (tools/github.py); main-readme-pictures only holds pictures, so nothing runs for it
+# a run on main goes by its commit's title, and one on a branch by what tools/github.py check was told is new. A push to a branch runs nothing by itself
+run-name: ${{ inputs.what }}
 on:
-  push: { branches: [main, '*/**'] }
+  push: { branches: [main] }
   workflow_dispatch:
+    inputs:
+      what: { description: "what changed, in words that still mean something months from now", type: string }
+      ask: { description: "which tests to run, as tools/github.py check writes it. Nothing: all that haven't passed on this very code", type: string }
 concurrency:
   group: tests-${{ github.ref }}
   cancel-in-progress: true
@@ -38,7 +42,7 @@ jobs:
         with: { path: passed.txt, key: "passed-${{ steps.hash.outputs.hash }}", lookup-only: true }
       - name: choose the tests, and divide them among the virtual tablets
         id: plan
-        env: { PASSED: "${{ steps.passed.outputs.cache-hit }}" }
+        env: { PASSED: "${{ steps.passed.outputs.cache-hit }}", ASK: "${{ inputs.ask }}" }
         run: python3 tools/github.py plan
 
   own: # the tools' own tests
@@ -261,6 +265,19 @@ jobs:
         uses: actions/upload-artifact@v7
         with: { name: android-app-that-passed-every-test, path: signed, retention-days: 7 }
 
+  gate: # GitHub lets main have a commit only once this has passed on it. It always runs, since a job that's left out would count as passed
+    name: "${{ (needs.plan.outputs.final == 'true' || github.ref == 'refs/heads/main') && 'every test has passed on this very commit' || 'only some of the tests were asked for' }}"
+    needs: [plan, own, app, sync, tablet, made-up, windows, installer]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: stop if any part failed or was stopped
+        env: { WENT: "${{ join(needs.*.result, ' ') }}" }
+        run: |
+          echo "$WENT"
+          case " $WENT " in *failure*|*cancelled*) exit 1;; esac
+
   package: # only for main, and only here is the key that tablets know the app by: the environment gives it to no other branch
     name: "sign the app, release the new version, and renew the readme's pictures"
     needs: [plan, own, app, sync, tablet, windows, installer]
@@ -270,8 +287,9 @@ jobs:
     environment: packages
     permissions: { contents: write }
     steps:
-      - name: get the code
+      - name: get the code, with every commit, to say what changed in the release
         uses: actions/checkout@v7
+        with: { fetch-depth: 0 }
       - name: use the versions that the first job took
         uses: ./.github/actions/latest
       - name: set up Java and Android's tools
