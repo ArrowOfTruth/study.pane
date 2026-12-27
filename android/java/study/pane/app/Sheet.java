@@ -37,6 +37,8 @@ public final class Sheet extends EditablePdfViewerFragment implements Lasso.Home
     }
     /** Make the page as high as the screen, or as wide. What's in the middle stays there, as far as the page's edges allow. */
     void fit(boolean high) { fit(high, -1); }
+    /** Where you are in it, for opening it again there. */
+    void spot(android.content.Intent i) { i.putExtra("zoom", pdf.getZoom()).putExtra("x", pdf.getScrollX()).putExtra("y", pdf.getScrollY()); }
     /** And go to this page, unless it's higher than the screen: then the part you were at counts. */
     void fit(boolean high, int to) {
         if (!ready) return;
@@ -137,6 +139,15 @@ public final class Sheet extends EditablePdfViewerFragment implements Lasso.Home
         android.content.Intent i = home().getIntent();
         int p = i.getBooleanExtra("beside", false) || i.getIntExtra("page", 0) < 1 ? home().place().getInt(home().paper.file().getName(), 0) : i.getIntExtra("page", 0) - 1; // a section's part of it, or where you were
         if (p > 0 && p < d.getPageCount()) { aim = p; pdf.post(() -> Guard.sized(pdf, () -> pdf.scrollToPage(p))); }
+        if (i.hasExtra("zoom")) { // it opened again by itself, for a newer copy: everything as it was
+            float z = i.getFloatExtra("zoom", 1);
+            int x = i.getIntExtra("x", 0), y = i.getIntExtra("y", 0);
+            if (i.hasExtra("high")) home().fitted = i.getBooleanExtra("high", false);
+            if (home().film == null) pdf.post(() -> Guard.sized(pdf, () -> { pdf.setZoom(z); pdf.scrollTo(x, y); }));
+            if (i.getBooleanExtra("hidden", false)) home().pens.hide();
+            if (i.getBooleanExtra("answers", false)) home().answers();
+            for (String n : new String[] { "zoom", "x", "y", "high", "hidden", "answers" }) i.removeExtra(n);
+        }
         pdf.post(this::hideTools);
         pdf.post(() -> { if (isAdded() && home() != null) home().begin(p > 0 && p < pages ? p : 0); });
     }

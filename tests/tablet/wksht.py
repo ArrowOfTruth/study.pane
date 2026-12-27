@@ -275,9 +275,13 @@ def plays():
     tap('Play or pause')  # again from the start
     until(lambda: red(shot().getpixel((W // 2, low()))), 'the start of it')
     tap_at(W // 2, H // 2)  # on the picture
-    n = at()
-    settle(2)
-    assert at() == n, 'a tap on the picture stops it'
+
+    def stopped():  # a slow tablet takes a moment to get to the tap
+        n = at()
+        time.sleep(1.5)
+        return at() == n
+    until(stopped, 'a tap on the picture stops it', 15)
+    assert at() < 40, 'it only came to its end'
     tap('Full screen')
     until(lambda: red(shot().getpixel((W // 2, H - 100))) or 'Play or pause' not in screen(), 'the whole screen')
     settle(2)
@@ -364,7 +368,7 @@ def hides():
     pen(('p=0.5', *LINE))
     tap('Hide what I wrote')
     settle(1)
-    until(lambda: same(blank, shot(), (0, 80, W, 1100)), 'hiding it', 8)
+    until(lambda: same(blank, shot(), (0, 80, W - 80, 1100)), 'hiding it', 8)  # not the right edge: the page's handle comes and goes there
     tap('Show what I wrote')
     settle(1)
     until(lambda: not same(blank, shot(), AT), 'showing it again', 8)

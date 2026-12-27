@@ -86,7 +86,11 @@ const notes = (() => {
   /** Where a note's files are, from the course's folder: "product/notes/lec/2027.01.19/kite.101.lec.2027.01.19.notes" and .pdf or .md. */
   function place(course, key) { const [side, day] = key.split('/'), d = day.replace(/-/g, '.'); return `product/notes/${side}/${d}/${course}.${side}.${d}.notes`; }
 
-  if (typeof document === 'undefined') return { FORMAT, KEY, blank, parse, fits, put, best, gather, markdown, place, empty, LEVELS, levels };
+  const NAMES = { lec: 'LEC', lab: 'LAB' }, title = (c, side) => `${c.name} ${NAMES[side]}`;
+  /** What's at the top of a class's pages for writing on. */
+  const head = (c, key) => `${dates.say(key.slice(4), { weekday: 'short', month: 'long', day: 'numeric', year: 'numeric' })}      ${title(c, key.slice(0, 3))}`;
+
+  if (typeof document === 'undefined') return { FORMAT, KEY, blank, parse, fits, put, best, gather, markdown, place, head, empty, LEVELS, levels };
 
   // ------------------------------------------------------------ what may be in one
 
@@ -159,8 +163,6 @@ const notes = (() => {
   /** What's written with the pen in a class: usually one file, or more when two devices began one. */
   const written = (code, key) => ((list && list.written[code]) || []).filter(p => p.startsWith(`product/notes/${key.replace(/-/g, '.')}/`)).sort((a, b) => a.length - b.length);
   const has = (c, side, day) => !!typed(c.code, `${side}/${day}`) || written(c.code, `${side}/${day}`).length > 0;
-  const NAMES = { lec: 'LEC', lab: 'LAB' }, title = (c, side) => `${c.name} ${NAMES[side]}`;
-
   const TYPE = 'M4 6.500h16v11H4zM7 10h.010M10.300 10h.010M13.700 10h.010M17 10h.010M8 14h8';
   const PEN = 'M5 19l1-4L16 5l3 3L9 18zM14 7l3 3';
   /** Open a class's notes: the page to write on where there's a pen, and the one to type on where there isn't, whichever part you used last (the user's choice, 2026.12.25). The other is a button away. */
@@ -180,7 +182,7 @@ const notes = (() => {
   function write(c, key, path = written(c.code, key)[0] || `${place(c.code, key)}.pdf`) {
     done();
     document.activeElement?.blur(); // what's typed beside the written part shows here when you're back
-    pane.write(c.code, path, `${dates.say(key.slice(4), { weekday: 'short', month: 'long', day: 'numeric', year: 'numeric' })}      ${title(c, key.slice(0, 3))}`);
+    pane.write(c.code, path, head(c, key));
   }
   /** The notes of the class that's on now, or was last. Before there was any: today's, for the course that shows. */
   function current() {
@@ -335,7 +337,7 @@ const notes = (() => {
     root = typing();
     const { c, side, day, key } = on, either = (id, text, more) => el('button.btn', { 'data-k': `as${id}`, 'aria-pressed': id === 'typed', ...more }, text);
     const head = parts.head('notes', [title(c, side), el('span.kept1')], roomy.matches ? dates.long(day) : dates.short(day),
-      el('div.either', { role: 'group', 'aria-label': 'Which part of the notes' }, ...written(c.code, key).slice(1).map((p, n) => either(`pen${n + 2}`, `Written ${n + 2}`, { onclick: () => write(c, key, p) })), either('pen', 'Written', { onclick: () => write(c, key), ...(!pane.can.pen && !written(c.code, key).length && { disabled: '', title: 'Nothing is written with the pen yet' }) }), either('typed', 'Typed', { onclick: () => localStorage.setItem('notes.as', 'typed') })));
+      el('div.either', { role: 'group', 'aria-label': 'Which part of the notes' }, ...written(c.code, key).slice(1).map((p, n) => either(`pen${n + 2}`, `Written ${n + 2}`, { onclick: () => write(c, key, p) })), either('pen', 'Written', { onclick: () => write(c, key) }), either('typed', 'Typed', { onclick: () => localStorage.setItem('notes.as', 'typed') })));
     head.prepend(el('button.btn.icon', { 'data-k': 'today1', 'aria-label': came ? 'Back to all class notes' : 'Back to the calendar', title: `${came ? 'Back to all class notes' : 'Back to the calendar'}${keyTip('Esc')}`, onclick: back }, icon(BACK)));
     root.prepend(head);
     return root;
@@ -345,8 +347,6 @@ const notes = (() => {
     if (!on || !page) return;
     const n = list && (list.by[on.c.code] || {})[on.key];
     if (n && n.html !== on.html && !since && clean(page.innerHTML) === (on.html || '<div><br></div>') && document.activeElement !== page) { Object.assign(on, n); fill(); }
-    const pen = root.querySelector('[data-k=aspen]');
-    if (pen && !pane.can.pen) pen.toggleAttribute('disabled', !written(on.c.code, on.key).length);
     rule();
   }
   /** Back to the class's day in the calendar, or to all of them. */

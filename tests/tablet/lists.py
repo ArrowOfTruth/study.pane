@@ -126,9 +126,14 @@ def notes():
     until(lambda: top() == 'WkshtActivity' and (lambda p: p.getpixel((W // 2, H * 3 // 4)) == (255, 255, 255))(shot()), 'the first page')
     settle(1.5)
     shot('notes.blank')
+    sh(f'cp /data/data/{APP}/cache/notes/{os.path.basename(path)} /data/local/tmp/blank.pages')
     press('back')
     until(lambda: top() == 'MainActivity', 'back')
     assert not there(), 'only looking makes no file'
+    sh(f'am force-stop {APP}; mkdir -p {os.path.dirname(f"{ROOT}/{path}")}; mv /data/local/tmp/blank.pages {ROOT}/{path}')  # the computer makes the very same pages for every class ahead of time: with nothing on them, they're no notes yet
+    own(f'/data/data/{APP}/files')
+    sh(f'am start -W -n {APP}/.MainActivity')
+    says('Start notes')
     again()
     until(lambda: top() == 'WkshtActivity' and (lambda p: p.getpixel((W // 2, H * 3 // 4)) == (255, 255, 255))(shot()), 'the first page')
     settle(1.5)

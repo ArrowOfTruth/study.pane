@@ -115,7 +115,8 @@ def book():
     shot('book.from.it')
     d = leave(BWKSHT)
     assert [stamps_on(p) for p in d] == [0, 1, 1, 1, 0, 0], [stamps_on(p) for p in d]
-    assert top() == 'MainActivity' and here()[BOOK] == md5(rainbow(612, 792))
+    until(lambda: top() == 'MainActivity', 'the main screen')
+    assert here()[BOOK] == md5(rainbow(612, 792))
 
 
 def sections():

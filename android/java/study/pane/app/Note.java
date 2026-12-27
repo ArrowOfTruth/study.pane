@@ -57,6 +57,13 @@ final class Note {
         put(out, "xref\n0 " + (its.size() + 1) + "\n" + at + "trailer\n<</Size " + (its.size() + 1) + "/Root 1 0 R>>\nstartxref\n" + start + "\n%%EOF\n");
         return out.toByteArray();
     }
+    /** Whether nothing was ever written on them: they're the pages with their own first line, and not one letter more. The computer goes by the same (windows/pages.js). */
+    static boolean empty(File f) throws IOException {
+        if (f.length() > 20_000) return false;
+        byte[] b = Files.readAllBytes(f.toPath());
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("\\(((?:[^\\\\()]|\\\\.)*)\\) Tj ET").matcher(new String(b, StandardCharsets.ISO_8859_1));
+        return m.find() && java.util.Arrays.equals(blank(m.group(1).replaceAll("\\\\(.)", "$1")), b);
+    }
     private static void put(ByteArrayOutputStream out, String s) throws IOException { out.write(s.getBytes(StandardCharsets.ISO_8859_1)); }
 
     // ---- for the page (android/page/tablet.js)
@@ -65,8 +72,13 @@ final class Note {
     static String written(Context c, String folder) {
         JSONArray out = new JSONArray();
         File top = Store.root(c) == null ? null : new File(Store.root(c), folder + "/product/notes");
-        for (File side : in(top)) for (File day : in(side)) for (File f : in(day)) if (f.getName().endsWith(".notes.pdf")) out.put("product/notes/" + side.getName() + "/" + day.getName() + "/" + f.getName());
+        for (File side : in(top)) for (File day : in(side)) for (File f : in(day)) if (f.getName().endsWith(".notes.pdf") && written(f)) out.put("product/notes/" + side.getName() + "/" + day.getName() + "/" + f.getName());
         return out.toString();
+    }
+    private static final java.util.Map<String, Boolean> known = new java.util.concurrent.ConcurrentHashMap<>();
+    /** The computer makes the pages of every class ahead of time, so that one is there says nothing. */
+    private static boolean written(File f) {
+        return known.computeIfAbsent(f.getPath() + "|" + f.lastModified() + "|" + f.length(), k -> { try { return !empty(f); } catch (IOException e) { return true; } });
     }
     private static File[] in(File d) { File[] all = d == null ? null : d.listFiles(); if (all == null) return new File[0]; java.util.Arrays.sort(all); return all; }
 }
