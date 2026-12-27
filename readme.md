@@ -199,6 +199,10 @@ Every test has a level (unit, integration, system, acceptance) and its purposes 
 
 On purpose, nothing is fixed to a version. Each run starts by taking the newest of everything: GitHub's computers, Java, Python, and Node by name, and Electron, Google's libraries, and the build tools with `tools/updates.py`. All the tests then run on just that, so a new version that breaks something stops the release, and what's in use stays as it is. If the pane can't be made to work with it, just that version is left out until there's a newer one (`updates.py hold`).
 
+## License
+
+Study Pane is free to use, change, and share: see [license.txt](license.txt) (MIT). Courses, books, and vids aren't part of it, and keep their own owners' terms.
+
 ## Other people's work
 
 `notices/` names what the pane and the app are built with, and has their licenses.
