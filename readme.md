@@ -176,7 +176,7 @@ python windows/get_program.py <an empty folder>
 program\study.pane.exe
 ```
 
-The first time, it asks for the folder that has your courses.
+The first time, you sign in to your OneDrive, on Microsoft's own page. The pane finds your courses there and brings them to a folder of its own on this computer, `study.pane/courses` in yours, and opens once every file is there. From then on it keeps both the same. That's the only way, so it needs a OneDrive account. A course is a folder with `agent/course/course.json` in it, and all of them are beside each other in one folder.
 
 ## Tests
 

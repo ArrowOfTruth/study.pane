@@ -32,7 +32,7 @@ CODE = ('windows', 'shared')  # what the pane needs to run, without any .py
 INSTALLER = PANE / 'tools/installer'
 NOTES = '''Study Pane for Windows, and its Android app.
 
-- **Windows:** open `study.pane.setup.exe`. Windows may warn that it doesn't know who made it. The first time, the pane asks where your courses are. Later versions are offered inside it.
+- **Windows:** open `study.pane.setup.exe`. Windows may warn that it doesn't know who made it. The first time, you sign in to your OneDrive, and your courses come to this computer by themselves: it needs a OneDrive account. Later versions are offered inside it.
 - **Android** (11 or newer): open `study.pane.apk` on the tablet or phone. Later versions are offered inside the app.
 '''
 

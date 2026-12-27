@@ -20,13 +20,15 @@ async function go() {
   const running = () => ps('(Get-Process study.pane -ErrorAction SilentlyContinue | Measure-Object).Count') !== '0';
   const version = () => JSON.parse(fs.readFileSync(path.join(pane, 'resources/app/version.json'), 'utf8')).version, next = JSON.parse(fs.readFileSync(path.join(from, 'version.json'), 'utf8')).windows.version;
 
-  // the courses, picked before, with progress from another device
+  // the folder the pane fills, full already, with progress from another device
   const courses = path.join(t, 'courses'), list = path.join(courses, 'study.pane/cloud.sync/tablet/snapshot.json'), kept = path.join(courses, 'study.pane/cloud.sync/progress/devices/another/kite.101.json');
   fs.cpSync(path.resolve(process.env.PANE_MADE_UP), courses, { recursive: true });
   fs.mkdirSync(path.dirname(kept), { recursive: true });
   fs.writeFileSync(kept, '{"version":1,"items":{}}');
   fs.mkdirSync(mine, { recursive: true });
-  fs.writeFileSync(path.join(mine, 'courses.txt'), courses);
+  const own = path.join(os.homedir(), 'study.pane'), setting = path.join(own, 'courses.folder.json');
+  fs.mkdirSync(own, { recursive: true });
+  fs.writeFileSync(setting, JSON.stringify({ courses }));
 
   const server = http.createServer((q, r) => { const f = path.join(from, path.basename(q.url)); if (!fs.existsSync(f)) { r.writeHead(404); return r.end(); } r.writeHead(200); fs.createReadStream(f).pipe(r); });
   await new Promise(done => server.listen(0, '127.0.0.1', done));
@@ -43,7 +45,7 @@ async function go() {
 
   const asked = path.join(t, 'asked.txt');
   spawn(exe, [], { detached: true, stdio: 'ignore', env: { ...process.env, STUDY_PANE_LATEST: `http://127.0.0.1:${server.address().port}`, STUDY_PANE_TEST: __filename, PANE_ASKED: asked } }).unref();
-  await until(() => fs.existsSync(list), 'it opens, with the courses that were picked before');
+  await until(() => fs.existsSync(list), 'it opens, with the courses that are here');
   await until(() => fs.readFileSync(asked, 'utf8').includes(`Update Study Pane? A newer version is here: ${next} You have: 2020.101.1`), 'it finds the newer one by itself, and asks');
   await until(() => version() === next && fs.existsSync(exe), 'the newer one is installed', 180);
   await until(running, 'and opens again by itself');
@@ -63,6 +65,6 @@ async function go() {
   await until(() => !fs.existsSync(exe), 'uninstalled');
   await until(() => told() === 'False,False', 'and Windows no longer starts it');
   assert.equal(fs.readFileSync(kept, 'utf8'), '{"version":1,"items":{}}');
-  assert.equal(fs.readFileSync(path.join(mine, 'courses.txt'), 'utf8'), courses);
+  assert.equal(JSON.parse(fs.readFileSync(setting, 'utf8')).courses, courses);
   console.log('ok    progress, courses, and settings are still there');
 }
