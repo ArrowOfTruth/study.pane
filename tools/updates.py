@@ -407,7 +407,7 @@ def test():
     same(resolve({('g', 'app'): '1'}, lambda g, a, v: books[f'{a} {v}']), {('g', 'app'): ('1', 'aar'), ('g', 'a'): ('1.1', 'jar'), ('g', 'b'): ('1.0', 'jar'), ('g', 'c'): ('1.2', 'jar'), ('g', 'd-android'): ('2', 'aar')},
          'the highest version asked for, what that one needs, and nothing left over from the lower one')
     same(*trials(), 'only that version, and nothing that begins like it')
-    same([n for n, _ in actions() if not n.startswith('actions/')] + [f.name for f in FLOWS if re.search(r'uses: (?!actions/|\./)', f.read_text(encoding='utf-8'))], [], "only GitHub's own steps")
+    same([n for n, _ in actions() if not n.startswith('actions/')] + [f.name for f in FLOWS if re.search(r'\buses: (?!actions/|\./)', f.read_text(encoding='utf-8'))], [], "only GitHub's own steps")
     have = listed()
     now = {k: v[:2] for k, v in have.items()}
     found = resolve(in_use(have))
