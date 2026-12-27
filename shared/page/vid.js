@@ -2,6 +2,10 @@
 const key = new URLSearchParams(location.search).get('key'), course = key.split('|')[0];
 const v = document.querySelector('video'), done = document.getElementById('done'), speed = document.getElementById('speed');
 const seen = document.getElementById('seen'), track = document.getElementById('track'), touch = !!pane.touch; // touch: no keys and no mouse, as in the Android app
+/** Where the vid is to go once its first picture is there, or null. Sent there sooner, Android's web view got stuck on the way in half of the tries, black for good, and Play didn't help (2026.12.27: 27 of 53 on GitHub's
+ * tablets, and none of the 27 that waited). Until then the vid itself is at 0, so whatever needs to know where you are asks spot(). */
+let waits = null;
+const spot = () => waits ?? v.currentTime;
 let watched = [], fresh = [], last = null, sentAt = null, info, said = null; // said: the captions and the transcript, if it has them
 
 function drawTrack() {
@@ -33,10 +37,10 @@ v.addEventListener('ended', () => report());
 
 // From a flashcard it opens where that's said. That's only a look: where you were in the vid stays, until you've played a minute there.
 let look = null; // { was: where you were, n: the seconds played since }
-function lookAt(t) { look ??= { was: v.currentTime, n: 0 }; v.pause(); jump(t); } // main.js calls this when the vid is open already
+function lookAt(t) { look ??= { was: spot(), n: 0 }; v.pause(); jump(t); } // main.js calls this when the vid is open already
 
 async function report() {
-  if (!info || !v.duration || (sentAt === v.currentTime && !fresh.length)) return;
+  if (!info || !v.duration || waits != null || (sentAt === v.currentTime && !fresh.length)) return;
   const pieces = rules.join(fresh);
   if (look && (look.n += pieces.reduce((n, [a, b]) => n + b - a, 0)) > 60) look = null;
   if (look && !pieces.length) return;
@@ -60,14 +64,14 @@ const clock = s => rules.clock(s, v.duration >= 3600);
 let dragging = false;
 function drawPlace() {
   if (!v.duration) return;
-  if (!dragging) seek.value = v.currentTime;
-  $('clock').textContent = `${clock(v.currentTime)} / ${clock(v.duration)}`;
-  $('far').firstElementChild.style.width = `${100 * v.currentTime / v.duration}%`; // the thin line in full screen
-  seek.setAttribute('aria-valuetext', clock(v.currentTime));
+  if (!dragging) seek.value = spot();
+  $('clock').textContent = `${clock(spot())} / ${clock(v.duration)}`;
+  $('far').firstElementChild.style.width = `${100 * spot() / v.duration}%`; // the thin line in full screen
+  seek.setAttribute('aria-valuetext', clock(spot()));
 }
 for (const e of ['timeupdate', 'seeking', 'seeked', 'durationchange']) v.addEventListener(e, drawPlace);
 v.addEventListener('durationchange', () => { seek.max = v.duration || 1; drawPlace(); drawTrack(); });
-seek.addEventListener('input', () => { dragging = true; v.currentTime = +seek.value; });
+seek.addEventListener('input', () => { dragging = true; jump(+seek.value); });
 seek.addEventListener('change', () => { dragging = false; });
 seek.addEventListener('mousemove', e => { // the time under the mouse; the handle is 16 px wide
   const b = seek.getBoundingClientRect(), part = (e.clientX - b.left - 8) / (b.width - 16);
@@ -131,8 +135,11 @@ function drawClear() {
   $('window').setAttribute('aria-pressed', windowOn);
 }
 
-const jump = t => { v.currentTime = Math.min(v.duration || 0, Math.max(0, t)); }; // main.js calls this for a slide clicked in the answers window
-const skip = by => jump(v.currentTime + by);
+const jump = t => {
+  t = Math.min(v.duration || 0, Math.max(0, t));
+  if (waits == null) v.currentTime = t; else { waits = t; drawPlace(); }
+}; // main.js calls this for a slide clicked in the answers window
+const skip = by => jump(spot() + by);
 const acts = { play: () => !v.getAttribute('src') || v.error ? load(true) : v.paused ? v.play() : v.pause(), back: () => skip(-10), ahead: () => skip(10),
   slower: () => setSpeed(v.playbackRate - 0.25), faster: () => setSpeed(v.playbackRate + 0.25),
   captions: () => said?.flip(), smaller: () => said?.step(-1), larger: () => said?.step(1), words: () => said?.open(),
@@ -221,13 +228,13 @@ async function load(play = false) {
 /** Stop, and say why. Play goes on from there. The app calls it when the Wi-Fi went (VidActivity.java). */
 async function halt(why) {
   if (!info || info.src || !v.getAttribute('src')) return;
-  from = v.currentTime;
+  from = spot();
   await pauseAndReport();
   v.removeAttribute('src');
   v.load();
   say(why);
 }
-/** Android shows no picture until the vid plays or goes somewhere, and a slow device not always then: it's sent to the same place again until there is one. */
+/** A slow device doesn't always show the picture it has: the vid is sent to the same place again until there is one. */
 function picture() {
   let there = false, tries = 0;
   v.requestVideoFrameCallback(() => { there = true; });
@@ -239,8 +246,9 @@ function picture() {
   if (v.seeking) setTimeout(look, 500); else look();
 }
 v.addEventListener('loadedmetadata', () => {
-  if (from > 5 && from < v.duration - 5 || from && goes) v.currentTime = from;
-  if (touch) picture();
+  const to = from > 5 && from < v.duration - 5 || from && goes ? from : 0;
+  if (touch) waits = to; else if (to) v.currentTime = to;
+  drawPlace();
   setSpeed(+localStorage.getItem('speed') || 1);
   v.volume = +(localStorage.getItem('volume') ?? 1);
   volume.value = v.volume;
@@ -249,8 +257,15 @@ v.addEventListener('loadedmetadata', () => {
   v.focus();
   if (goes) v.play();
 });
+v.addEventListener('loadeddata', () => { // its first picture is there
+  if (waits == null) return;
+  const to = waits;
+  waits = null;
+  if (to) v.currentTime = to;
+  picture();
+});
 v.addEventListener('timeupdate', () => { if (v.currentTime) from = v.currentTime; if (!v.paused) retried = false; });
-v.addEventListener('emptied', () => { last = null; });
+v.addEventListener('emptied', () => { last = waits = null; });
 v.addEventListener('waiting', () => { if (info && !info.src) say('Loading'); });
 for (const e of ['playing', 'seeked', 'canplay']) v.addEventListener(e, () => { if (!v.error) say(''); });
 v.addEventListener('error', () => {

@@ -2,7 +2,7 @@
 'use strict';
 const pane = (() => {
   const nothing = () => {}, SIZES = rules.CAPTIONS.map(x => x[0]);
-  let its, last = null, pieces = [], sent = 0, place = null, full = false, told = nothing, changed = nothing, answer = nothing;
+  let its, last = null, pieces = [], sent = 0, written = null, full = false, told = nothing, changed = nothing, answer = nothing;
 
   // How large the captions are, how fast it plays, and whether the transcript is open are the same as in the small window with a wksht, which keeps them for the app
   const kept = JSON.parse(device.kept());
@@ -13,11 +13,11 @@ const pane = (() => {
   const go = f => async () => { await leaving(); f(); };
   function send() {
     device.told(last.at, last.length, JSON.stringify(pieces));
-    [sent, place, pieces] = [Date.now(), last.at, []];
+    [sent, written, pieces] = [Date.now(), last.at, []];
     keep();
   }
   /** The page of its answers for the part of the vid you're on. */
-  const page = () => { const t = v.currentTime; return (its.turns.findLast(([at]) => at <= t) || its.turns[0] || [0, 1])[1]; };
+  const page = () => { const t = spot(); return (its.turns.findLast(([at]) => at <= t) || its.turns[0] || [0, 1])[1]; };
 
   window.leaving = async () => { await pauseAndReport(); if (pieces.length) send(); keep(); }; // another app comes in front
   window.far = (at, wrong) => answer({ at, wrong }); // VidActivity gives the address, or what's wrong
@@ -39,9 +39,9 @@ const pane = (() => {
     /** How far you got. It's written down at most every 5 seconds while it plays, and nothing is when it only opened. */
     async watched(key, r) {
       last = r;
-      place ??= r.at;
+      written ??= r.at;
       pieces = rules.join([...pieces, ...r.pieces]);
-      if (!v.paused && Date.now() - sent < 5000 || !pieces.length && Math.abs(r.at - place) < 0.5) return;
+      if (!v.paused && Date.now() - sent < 5000 || !pieces.length && Math.abs(r.at - written) < 0.5) return;
       send();
     },
     mark: (key, done) => device.mark(done),
