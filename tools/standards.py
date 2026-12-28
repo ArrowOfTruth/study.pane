@@ -7,9 +7,8 @@
     python tools/standards.py test             plant a fault for each check, which has to find it
 
 Which standard each language goes by, and which rules are off and why, is in the shared rules'
-standards.md. The settings are at the top of this repo: ruff.toml, .oxlintrc.json,
-.prettierrc.json, .stylelintrc.json, .htmlvalidate.json, ty.toml, detekt.yml, lint.xml,
-and zizmor.yml. The other repos are checked with the same ones.
+standards.md. The settings are in tools/code.standards/settings/, a file for each tool. The other
+repos are checked with the same ones.
 
 Nothing counts as only a warning. An exception is one line, with its reason beside it.
 
@@ -51,6 +50,7 @@ SCRIPTS = ENVIRONMENT / ('Scripts' if WINDOWS else 'bin')
 OTHERS = AWAY / 'standards'
 LOCK = HERE / 'standards.lock.json'
 NEEDS = HERE / 'standards.txt'
+SETTINGS = HERE / 'code.standards/settings'  # each tool is given the path of its own
 STAMP = '.made.from'
 COMPILING = threading.Lock()  # two checks read the compiled app, and only one may make it
 
@@ -326,7 +326,7 @@ def lint(at: Path, files: list[str]) -> list[list[str]]:
     ET.ElementTree(root).write(listed, encoding='utf-8')
     program = app.SDK / 'cmdline-tools/latest/bin' / ('lint.bat' if WINDOWS else 'lint')
     options = ('-Wall', '-Werror', '--exitcode', '--offline', '--quiet', '--nolines')
-    settings = ('--config', str(PANE / 'lint.xml'))
+    settings = ('--config', str(SETTINGS / 'lint.xml'))
     return [[str(program), '--project', str(listed), *settings, *options]]
 
 
@@ -337,7 +337,7 @@ def detekt(at: Path, files: list[str]) -> list[list[str]]:
         with COMPILING:
             app = builder().compiled()
         classpath = [other('junit'), other('jacoco-agent'), *app]
-    settings = PANE / 'detekt.yml'
+    settings = SETTINGS / 'detekt.yml'
     friends = with_friends(classpath)
     # The tests' stand-ins would be taken for the real classes everywhere else. The app's tests use
     # Android's of the syncing's, and not the app's own parts of those
@@ -381,12 +381,12 @@ def measuring(what: str) -> list[str]:
 
 def prettier() -> list[str]:
     """Give the command for Prettier with its settings."""
-    settings = ('--config', str(PANE / '.prettierrc.json'), '--ignore-path', os.devnull)
+    settings = ('--config', str(SETTINGS / 'prettier.json'), '--ignore-path', os.devnull)
     return [*npm('prettier', 'bin/prettier.cjs'), '--log-level=warn', *settings]
 
 
-RUFF = ('--config', str(PANE / 'ruff.toml'))
-TY = ('--config-file', str(PANE / 'ty.toml'))
+RUFF = ('--config', str(SETTINGS / 'ruff.toml'))
+TY = ('--config-file', str(SETTINGS / 'ty.toml'))
 CHECKS = (
     Check(
         'ruff',
@@ -423,7 +423,7 @@ CHECKS = (
         lambda _, files: [
             [
                 *npm('oxlint', 'bin/oxlint'),
-                *('-c', str(PANE / '.oxlintrc.json')),
+                *('-c', str(SETTINGS / 'oxlint.json')),
                 *('--deny-warnings', '--report-unused-disable-directives'),
                 *files,
             ]
@@ -431,7 +431,7 @@ CHECKS = (
         lambda _, files: [
             [
                 *npm('oxlint', 'bin/oxlint'),
-                *('-c', str(PANE / '.oxlintrc.json'), '--fix'),
+                *('-c', str(SETTINGS / 'oxlint.json'), '--fix'),
                 *files,
             ]
         ],
@@ -451,14 +451,14 @@ CHECKS = (
         lambda _, files: [
             [
                 *npm('stylelint', 'bin/stylelint.mjs'),
-                *('--config', str(PANE / '.stylelintrc.json'), '--max-warnings=0'),
+                *('--config', str(SETTINGS / 'stylelint.json'), '--max-warnings=0'),
                 *files,
             ]
         ],
         lambda _, files: [
             [
                 *npm('stylelint', 'bin/stylelint.mjs'),
-                *('--config', str(PANE / '.stylelintrc.json'), '--fix'),
+                *('--config', str(SETTINGS / 'stylelint.json'), '--fix'),
                 *files,
             ]
         ],
@@ -470,7 +470,7 @@ CHECKS = (
         lambda _, files: [
             [
                 *npm('html-validate', 'bin/html-validate.mjs'),
-                *('--config', str(PANE / '.htmlvalidate.json'), '--max-warnings=0'),
+                *('--config', str(SETTINGS / 'html.validate.json'), '--max-warnings=0'),
                 *files,
             ]
         ],
@@ -510,7 +510,7 @@ CHECKS = (
             [
                 python('zizmor'),
                 *('--offline', '--no-progress', '--persona', 'pedantic'),
-                *('--config', str(PANE / 'zizmor.yml')),
+                *('--config', str(SETTINGS / 'zizmor.yml')),
                 *files,
             ]
         ],

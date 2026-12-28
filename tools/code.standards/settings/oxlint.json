@@ -20,7 +20,6 @@
     "restriction": "error"
   },
   "env": {"browser": true, "node": true, "es2025": true},
-  "ignorePatterns": ["built/**", "notices/**"],
   "rules": {
     // On, the way the guide has them
     "promise/always-return": ["error", {"ignoreLastCallback": true}],
