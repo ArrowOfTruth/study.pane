@@ -274,6 +274,15 @@
       "evening": ["tablet", "endurance"],
       "long": ["tablet"]
     },
+    "smoke/android": {
+      "a new install opens": ["tablet", "installation"],
+      "an update keeps what was written": [
+        "tablet",
+        "installation",
+        "reliability"
+      ],
+      "it is uninstalled": ["tablet", "installation"]
+    },
     "smoke/windows": {
       "install, update, uninstall": ["clean windows", "installation"],
       "the installed pane opens": ["clean windows"]

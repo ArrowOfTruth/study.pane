@@ -11,7 +11,8 @@
     python tests/run.py functional windows calendar notes    the pane itself, in hidden windows
     python tests/run.py functional android writes            the app, on virtual tablets
     python tests/run.py functional android phone             the same, only at a phone's size
-    python tests/run.py performance, end.to.end, smoke       as the others
+    python tests/run.py performance, end.to.end              as the others
+    python tests/run.py smoke android            whether the app installs and opens at all
 
     python tests/run.py local                    everything that this computer may run, one kind
         after the other. With what a test needs after it, only those: local linux. With --look it
@@ -60,6 +61,8 @@ def waits(folder: str, options: list[str]) -> str:
     """Say why a folder's tests can't run now, or ''."""
     if folder == 'smoke/windows' and 'GITHUB_ACTIONS' not in os.environ:
         return "it installs and uninstalls the pane, so it's only for GitHub's computers"
+    if folder == 'smoke/android' and 'PANE_MEASURED' in os.environ:
+        return "the app that's made for measuring can't take the place of the released one"
     if folder == 'integration/android' and not (
         'PANE_MEASURED' in os.environ and '--apk' in options
     ):
@@ -142,12 +145,16 @@ def commands(asked: Asked, options: list[str], *, just: bool = False) -> list[li
     node: list[str] = []
     tablet: list[str] = []
     out: list[list[str]] = []
+    smoke = [str(PANE / 'tests/smoke/android/install_update_uninstall.py')]
     for folder, its in asked:
         part = folder.split('/')[1]
         if folder == 'smoke/windows':
             out.append(
                 [sys.executable, str(PANE / 'tools/build/package.py'), 'try-installer', *its]
             )
+        elif folder == 'smoke/android':  # all of it: each part goes on from the one before
+            at = options.index('--apk') if '--apk' in options else len(options)
+            out.append([sys.executable, *smoke, *options[at : at + 2]])
         elif folder == 'unit/android':
             out.append([sys.executable, str(HELPERS / 'app.py'), *its])
         elif folder == 'unit/tools':
@@ -174,7 +181,7 @@ def commands(asked: Asked, options: list[str], *, just: bool = False) -> list[li
         out.insert(0, ['node', str(HELPERS / 'windows.js'), *node, *more])
     if tablet:
         out.append([sys.executable, str(HELPERS / 'tablet.py'), *tablet, *options])
-    elif any(x not in SOME for x in options):
+    elif any(x not in SOME for x in options) and not any(x[1:2] == smoke for x in out):
         sys.exit(f'Only tests on a tablet take this: {" ".join(options)}')
     return out
 

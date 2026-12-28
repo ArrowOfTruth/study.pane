@@ -263,7 +263,7 @@ GPU = os.environ.get(
 
 
 def boot(port: int) -> subprocess.Popen[bytes]:
-    """Start a virtual tablet, and return once it can be used."""
+    """Start a virtual tablet. It can be used once `started` returns."""
     images = sorted(
         SDK.glob('system-images/android-*/google_apis/x86_64')
     )  # one that lets adb be root
@@ -332,6 +332,47 @@ tag.id = google_apis
     )
 
 
+def started(running: subprocess.Popen[bytes], port: int) -> None:
+    """Wait until a virtual tablet that boot started can be used."""
+    tablet.device = f'emulator-{port}'
+    off: list[int] = []
+
+    def up() -> bool:
+        if running.poll() is not None:
+            raise RuntimeError(
+                f'a virtual tablet stopped by itself: {tablet.out / f"emulator.{port}.log"}'
+            )
+        if not off and quiet():
+            off.append(1)
+        return sh('getprop sys.boot_completed').strip() == '1'
+
+    until(up, 'the virtual tablet starting', 300)
+
+
+def end(running: subprocess.Popen[bytes], port: int) -> None:
+    """Stop a virtual tablet that boot started, and remove its disk."""
+    tablet.device = f'emulator-{port}'
+    try:
+        adb('emu', 'kill', check=False)
+        running.wait(60)
+    except (Frozen, subprocess.TimeoutExpired):
+        subprocess.run(
+            ['taskkill', '/F', '/T', '/PID', str(running.pid)]
+            if EXE
+            else ['pkill', '-9', '-P', str(running.pid)],
+            capture_output=True,
+            check=False,
+            # what it started too: that's the tablet itself, and the next run needs its place
+        )
+        with contextlib.suppress(subprocess.TimeoutExpired):
+            running.wait(30)
+    home = SDK / 'pane.avd'
+    shutil.rmtree(home / f'pane.{port}.avd', ignore_errors=True)
+    (home / f'pane.{port}.ini').unlink(missing_ok=True)
+    with contextlib.suppress(OSError):  # another one's disk is still there
+        home.rmdir()
+
+
 TIMES = AWAY / 'tests/tablet.times.json'  # how long each test took the last time
 
 
@@ -363,19 +404,7 @@ def share(
         tablets.extend(boot(first + 2 * i) for i in range(n))
         apk = ready()
         for i in range(n):
-            tablet.device, off = f'emulator-{first + 2 * i}', []
-
-            def up(i: int = i, off: list[int] = off) -> bool:
-                if tablets[i].poll() is not None:
-                    raise RuntimeError(
-                        'a virtual tablet stopped by itself: '
-                        f'{tablet.out / f"emulator.{first + 2 * i}.log"}'
-                    )
-                if not off and quiet():
-                    off.append(1)
-                return sh('getprop sys.boot_completed').strip() == '1'
-
-            until(up, 'the virtual tablet starting', 300)
+            started(tablets[i], first + 2 * i)
             runs.append(
                 subprocess.Popen(
                     [
@@ -411,23 +440,7 @@ def share(
         for r in runs:
             r.kill()
         for i, t in enumerate(tablets):
-            tablet.device = f'emulator-{first + 2 * i}'
-            try:
-                adb('emu', 'kill', check=False)
-                t.wait(60)
-            except (Frozen, subprocess.TimeoutExpired):
-                subprocess.run(
-                    ['taskkill', '/F', '/T', '/PID', str(t.pid)]
-                    if EXE
-                    else ['pkill', '-9', '-P', str(t.pid)],
-                    capture_output=True,
-                    check=False,
-                    # what it started too: that's the tablet itself, and the next run needs its
-                    # place
-                )
-                with contextlib.suppress(subprocess.TimeoutExpired):
-                    t.wait(30)
-        shutil.rmtree(SDK / 'pane.avd', ignore_errors=True)
+            end(t, first + 2 * i)
     went = {
         int(f.stem.split('.')[0]): json.loads(f.read_text())
         for f in sorted(line.glob('*.json'), key=lambda f: len(f.name))
@@ -777,12 +790,8 @@ def collected(name: int | str) -> None:
     sh(f'am force-stop {APP}; cd {MEASURED} && rm -f *.exec *.part here.*')
 
 
-def each(todo: list[FunctionType]) -> None:
-    """Run these on the virtual tablet that's there (--device): the ones no other tablet has taken.
-
-    One that fails runs once more at the end. If it passes then, that counts, and it's named
-    (passed_tests.py): it can be a fault that shows only now and then.
-    """
+def prepare() -> None:
+    """Get a virtual tablet that has just started ready for a test."""
     until(
         lambda: adb('root', check=False) and time.sleep(2) is None and sh('id -u').strip() == '0',
         'the virtual tablet letting the tests in',
@@ -805,8 +814,6 @@ def each(todo: list[FunctionType]) -> None:
         # before anything else is asked of it: while it's still starting is when its own programs
         # freeze
     )
-    adb('uninstall', APP, check=False)
-    adb('install', '-r', sure(tablet.apk))
     adb('push', eyes(), '/data/local/tmp/eyes.jar')
     sh(
         'settings put secure long_press_timeout 5000'
@@ -818,6 +825,17 @@ def each(todo: list[FunctionType]) -> None:
         'stay_on_while_plugged_in 7; wm dismiss-keyguard'
     )
     rested()
+
+
+def each(todo: list[FunctionType]) -> None:
+    """Run these on the virtual tablet that's there (--device): the ones no other tablet has taken.
+
+    One that fails runs once more at the end. If it passes then, that counts, and it's named
+    (passed_tests.py): it can be a fault that shows only now and then.
+    """
+    prepare()
+    adb('uninstall', APP, check=False)
+    adb('install', '-r', sure(tablet.apk))
     busy = (
         subprocess.Popen(
             [

@@ -47,6 +47,18 @@ class Run(Case):
         its = self.started('integration', 'syncing', '4000', '50')
         self.assertEqual(its, [['sync.py', '4000', '50']])
 
+    def test_whether_the_app_installs_at_all(self) -> None:
+        """Whether the app installs at all: before the slow ones, and with the app that's given."""
+        self.enterContext(mock.patch.dict(os.environ))
+        os.environ.pop('PANE_MEASURED', None)
+        script = 'install_update_uninstall.py'
+        its = self.started('smoke', 'android', '--apk', 'x.apk')
+        self.assertEqual(its, [[script, '--apk', 'x.apk']])
+        its = self.started('functional', 'android', 'front', 'smoke', 'android', '--tablets', '1')
+        self.assertEqual(its, [[script], ['tablet.py', 'front', '--tablets', '1']])
+        os.environ['PANE_MEASURED'] = 'x'
+        self.stops('made for measuring', run.main, ['smoke', 'android'])
+
     def test_phone(self) -> None:
         """Every test at a phone's size."""
         ((_, *names),) = self.started('functional', 'android', 'phone')
@@ -62,7 +74,7 @@ class Run(Case):
         self.stops('has no test nope', run.main, ['functional', 'windows', 'nope'])
         self.stops('has no part nope', run.main, ['unit', 'nope'])
         self.stops('Never here', run.main, ['local', 'clean', 'windows'])
-        self.assertEqual(self.started('smoke'), [])
+        self.assertEqual(self.started('smoke'), [['install_update_uninstall.py']])
 
     def test_local_names_every_test_that_can_run_here(self) -> None:
         """Local names every test but those for a clean Windows, and each once."""

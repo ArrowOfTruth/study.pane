@@ -32,6 +32,11 @@ TESTS = cast('dict[str, dict[str, list[str]]]', ALL['tests'])
 NONE = 'acceptance'  # the one type that no program does
 SEVERAL = {  # a program with more than one test in it
     'integration/syncing/sync': ('rounds', 'rules'),
+    'smoke/android/install_update_uninstall': (
+        'a new install opens',
+        'an update keeps what was written',
+        'it is uninstalled',
+    ),
     'smoke/windows/install.update.uninstall': (
         'install, update, uninstall',
         'the installed pane opens',
@@ -74,9 +79,9 @@ def names(folder: str) -> set[str]:
     if folder == 'unit/tools':  # and what each tool tests of itself, which its list has
         own = {n for n in TESTS[folder] if '/' in n and (AT.parent / n).is_file()}
         return own | {f.stem.removeprefix('test_') for f in (AT / folder).glob('test_*.py')}
-    if part == 'android':
+    if part == 'android' and kind != 'smoke':
         return inside() if kind == 'integration' else on_a_tablet(folder)
-    its = {f.stem for f in (AT / folder).glob('*.js')}
+    its = {f.stem for f in (AT / folder).glob('*.py' if part == 'android' else '*.js')}
     several = {k.rsplit('/', 1)[1]: v for k, v in SEVERAL.items() if k.startswith(f'{folder}/')}
     return (its - set(several)) | {name for more in several.values() for name in more}
 
