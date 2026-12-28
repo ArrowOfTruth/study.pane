@@ -44,6 +44,9 @@ internal class Pass(private val context: Context) {
 
   /** The questions there were before. */
   private val before = Asks.all(context)
+
+  /** The places of what waited before. */
+  private val waited = Asks.waiting(context)
   private var there: Map<String, Drive.Item> = emptyMap()
 
   /** Whether it should go again right away. */
@@ -132,9 +135,13 @@ internal class Pass(private val context: Context) {
 
   private fun sizeOf(down: Map<String, String?>): Long = down.keys.sumOf { there[it]?.size ?: 0 }
 
-  /** Gives the place of every file there is, there or here, that you want. */
+  /**
+   * Gives the place of every file there is, there or here, that you want.
+   *
+   * And of what waited: if there's nothing in it anymore, nothing waits.
+   */
   private fun paths(): Set<String> {
-    val all = there.keys.filterTo(sortedSetOf()) { isWanted(Rules.kind(it)) }
+    val all = (there.keys + waited).filterTo(sortedSetOf()) { isWanted(Rules.kind(it)) }
     for (path in files(root).keys) {
       val kind = Rules.kind(path)
       if (isWanted(kind)) {
@@ -173,20 +180,34 @@ internal class Pass(private val context: Context) {
       val choice = ask(path = path, here = here, item = item, work = work) ?: return
       does(path = path, act = choice.act, here = choice.here, work = work)
     } else {
+      if (isYours && path in waited && act != Rules.Act.UP) rests(path, here)
       does(path = path, act = act, here = here, work = work)
     }
   }
 
   /** Gives the check value of the file here, if there is one. */
   private fun here(path: String, isYours: Boolean): String? {
-    // Before it's looked at: written again after this, it waits again
-    if (isYours) Asks.waits(context, path, on = false)
     val file = File(root, path)
     try {
       return if (file.isFile) known.hash(path, file) else null
     } catch (e: IOException) {
       if (isYours) Asks.waits(context, path, on = true)
       throw e
+    }
+  }
+
+  /**
+   * Hears that OneDrive has all that was written here, with this check value: it waits no longer.
+   *
+   * Unless it was written on since. A save has the lock too, so none comes in between the last look
+   * and that. The file is read before it, and a save never waits for that.
+   */
+  private fun rests(path: String, was: String?) {
+    val file = File(root, path)
+    val seen = file.length() to file.lastModified()
+    if (!isStill(path, was)) return
+    synchronized(Store.lock) {
+      if (file.length() to file.lastModified() == seen) Asks.waits(context, path, on = false)
     }
   }
 
@@ -489,7 +510,7 @@ internal class Pass(private val context: Context) {
       known.base(path, hash)
       WkshtActivity.went(path)
       known.reread(path) // what was seen there is the version before this one
-      if (Hash.of(file) == hash) Asks.waits(context, path, on = false)
+      rests(path, hash)
     } catch (_: Drive.Changed) {
       isAgain = true
       known.reread(path)

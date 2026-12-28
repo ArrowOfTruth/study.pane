@@ -46,11 +46,19 @@ internal class Answers(folder: File) : AutoCloseable {
     /** How much is free on it, in bytes. */
     @Volatile var free: Long = Long.MAX_VALUE
 
+    /** Told each time the app is about to look in its settings, or to change them. */
+    @Volatile var asked: () -> Unit = {}
+
     override val filesDir: File
       get() =
         object : File(super.filesDir.path) {
           override fun getUsableSpace() = free
         }
+
+    override fun getSharedPreferences(name: String, mode: Int): SharedPreferences {
+      asked()
+      return super.getSharedPreferences(name, mode)
+    }
   }
 
   /** The settings of the device that have to do with signing in. */

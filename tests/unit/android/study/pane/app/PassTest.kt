@@ -2,7 +2,10 @@ package study.pane.app
 
 import android.net.ConnectivityManager
 import android.net.Network
+import android.net.Uri
 import java.io.File
+import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.concurrent.CountDownLatch
 import kotlin.concurrent.thread
 import org.json.JSONObject
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -66,7 +69,7 @@ internal class PassTest : Answered() {
     synchronized(Store.lock) {
       place.makeFolder()
       sync.start()
-      while (sync.isAlive && !isWaiting()) sync.join(5)
+      while (sync.isAlive && !isWaiting(Pass::class.java)) sync.join(5)
       Store.put(from = part, to = place)
     }
     sync.join()
@@ -74,11 +77,85 @@ internal class PassTest : Answered() {
     assertEquals("a class", place.readText())
   }
 
-  /** Says whether the sync waits for the lock that a save has. */
-  private fun isWaiting() =
+  /** Notes that something waits, as a save does, but with no sync that starts by itself. */
+  private fun waits(path: String) {
+    Asks.waits(its.context, path, on = true)
+  }
+
+  /**
+   * Holds the app right before it notes that a wksht is in OneDrive, and saves it once more then.
+   *
+   * The save has all the time it can use. What it can't do until the app goes on comes after that.
+   */
+  @Test
+  fun `a save that comes right as the one before it counts as there still waits`() {
+    synced()
+    here(WKSHT).writeText(WRITTEN)
+    waits(WKSHT)
+    val up = CountDownLatch(1)
+    val held = CountDownLatch(1)
+    there.odd[UP] = { line, heads ->
+      there.odd -= UP
+      up.countDown()
+      held.await()
+      checkNotNull(its.always("PUT $UP${Uri.encode(WKSHT)}"))(line, heads)
+    }
+    val sync = thread { synced() }
+    up.await()
+    val part = here("study.pane/a.wksht.pdf.tmp").apply { writeText("written, and more") }
+    val save =
+      thread(start = false) {
+        synchronized(Store.lock) { Store.put(from = part, to = here(WKSHT)) }
+      }
+    val isIn =
+      synchronized(Asks) {
+        held.countDown()
+        while (sync.isAlive && !isWaiting(Asks::class.java)) sync.join(5)
+        save.start()
+        while (save.isAlive && save.state != Thread.State.BLOCKED) save.join(5)
+        (!save.isAlive).also { if (it) waits(WKSHT) }
+      }
+    save.join()
+    if (!isIn) waits(WKSHT)
+    sync.join()
+    assertEquals("written, and more", here(WKSHT).readText())
+    assertEquals(WRITTEN, there.files[WKSHT])
+    assertEquals(setOf(WKSHT), Asks.waiting(its.context))
+  }
+
+  @Test
+  fun `what isn't there yet waits at every moment of a sync`() {
+    synced()
+    here(WKSHT).writeText(WRITTEN)
+    waits(WKSHT)
+    val said = ConcurrentLinkedQueue<Set<String>>()
+    var isLooking = false
+    its.context.asked = {
+      if (!isLooking && there.files[WKSHT] != WRITTEN) {
+        isLooking = true
+        said += Asks.waiting(its.context)
+        isLooking = false
+      }
+    }
+    synced()
+    assertEquals(setOf(setOf(WKSHT)), said.toSet())
+    assertTrue(Asks.waiting(its.context).isEmpty())
+  }
+
+  @Test
+  fun `a place that waits stops waiting once there's nothing in it anywhere`() {
+    synced()
+    waits(NOTES)
+    assertEquals(setOf(NOTES), Asks.waiting(its.context))
+    synced()
+    assertTrue(Asks.waiting(its.context).isEmpty())
+  }
+
+  /** Says whether the sync waits in this part of the app, for something the test holds. */
+  private fun isWaiting(part: Class<*>) =
     Thread.getAllStackTraces().any { (thread, at) ->
       thread.state == Thread.State.BLOCKED &&
-        at.firstOrNull()?.className?.startsWith(Pass::class.java.name) == true
+        at.firstOrNull()?.className?.startsWith(part.name) == true
     }
 
   /** Has every folder read again the next time. */
@@ -171,11 +248,11 @@ internal class PassTest : Answered() {
     synced()
     write(WKSHT, text = "")
     assertEquals("1 file couldn't be synced: $WKSHT (it's empty)", its.sync())
-    write(WKSHT, text = "written")
+    write(WKSHT, text = WRITTEN)
     there.lies[WKSHT] = { put("file", JSONObject("""{"hashes": {"quickXorHash": "x"}}""")) }
     assertEquals("1 file couldn't be synced: $WKSHT (came through damaged)", its.sync())
     assertEquals(setOf(WKSHT), Asks.waiting(its.context))
-    assertEquals("written", here(WKSHT).readText())
+    assertEquals(WRITTEN, here(WKSHT).readText())
   }
 
   @ParameterizedTest
@@ -287,6 +364,8 @@ internal class PassTest : Answered() {
     val NAME = LIST.substringAfterLast('/')
     const val STATE = "onedrive.json"
     const val THERE = "there"
+    const val UP = "/up/"
+    const val WRITTEN = "written"
     const val WKSHT = "kite.101/product/wkshts/lec/ch.03/a.wksht.pdf"
     const val OTHER = "kite.101/product/wkshts/lec/ch.03/b.wksht.pdf"
     const val VID = "kite.101/_untracked/source/vids/lec/ch.03/moss/a.mkv"
