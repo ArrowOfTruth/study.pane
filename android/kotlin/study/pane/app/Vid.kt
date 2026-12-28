@@ -118,7 +118,7 @@ internal class Vid(activity: Activity, private val key: String, home: Room) :
 
   init {
     play = button("Play or pause", Icons.play(false)) { toggle() }
-    speed = word(words = "", name = "Speed") { faster(0) }
+    speed = word(words = "", name = "Speed") { faster() }
     begin()
     val head = row()
     val title = Look.title(activity, its.optString("title", "Vid"))
@@ -498,12 +498,11 @@ internal class Vid(activity: Activity, private val key: String, home: Room) :
 
   private fun rate(): Float = saved().getFloat("speed", 1f)
 
-  /** Goes slower (-1), faster (1), or to the next one, and from the fastest to the slowest (0). */
-  fun faster(by: Int) {
+  /** Goes to the next speed, and from the fastest to the slowest. */
+  private fun faster() {
     val now = max(0, SPEEDS.indexOfLast { abs(it - rate()) < 0.01f })
-    val to = if (by == 0) (now + 1) % SPEEDS.size else (now + by).coerceIn(SPEEDS.indices)
     saved().edit {
-      putFloat("speed", SPEEDS[to])
+      putFloat("speed", SPEEDS[(now + 1) % SPEEDS.size])
     }
     showSpeed()
     if (isPlaying()) player?.let(::rate)

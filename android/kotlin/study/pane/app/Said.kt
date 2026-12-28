@@ -83,11 +83,6 @@ internal class Said(activity: Activity, path: String) : View(activity) {
     show()
   }
 
-  /** Turns them on or off. */
-  fun flip() {
-    size(if (size > 0) 0 else kept.getInt(ON, USUAL))
-  }
-
   /** Hears where the vid is now, in ms. */
   fun at(ms: Int) {
     val time = ms / 1000f
