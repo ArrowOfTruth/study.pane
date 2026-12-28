@@ -24,7 +24,7 @@ internal class RubTest {
 
   /** Moves the eraser from one place to another, and says whether it took the stroke. */
   private fun PdfAnnotation.hitFrom(x: Float, y: Float, toX: Float, toY: Float): Boolean =
-    Rub.hit(this, floatArrayOf(0f, x, y, toX, toY), near)
+    Rub.hit(this, Rub.Way(page = 0, x = x, y = y, toX = toX, toY = toY), near)
 
   /** The same, for a tap. */
   private fun PdfAnnotation.hitAt(x: Float, y: Float): Boolean =

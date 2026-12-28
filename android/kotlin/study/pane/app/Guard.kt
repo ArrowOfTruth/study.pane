@@ -104,10 +104,11 @@ internal object Guard {
 
   @OptIn(ExperimentalCustomShapeWorkflowApi::class)
   private fun hold(shapes: View) {
-    val now = History.get(InProgressShapesView::class.java, "initializedState", shapes) ?: return
-    val draws = checkNotNull(History.get(now.javaClass, "renderHelper", now))
+    val now = History.find(InProgressShapesView::class.java, "initializedState", shapes) ?: return
+    val draws = History.get(type = now.javaClass, field = "renderHelper", of = now)
     if (!draws.javaClass.simpleName.endsWith("V33")) return // another Android's works otherwise
-    val thread = History.get(draws.javaClass, "renderThreadExecutor", draws) as Executor
+    val thread =
+      History.get(type = draws.javaClass, field = "renderThreadExecutor", of = draws) as Executor
     val here = CountDownLatch(1)
     val over = CountDownLatch(1)
     thread.execute {

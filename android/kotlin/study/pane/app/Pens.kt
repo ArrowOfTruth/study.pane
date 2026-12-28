@@ -1,312 +1,452 @@
-package study.pane.app;
+package study.pane.app
 
-import android.app.Activity;
-import android.content.Context;
-import android.content.SharedPreferences;
-import android.graphics.Canvas;
-import android.view.Gravity;
-import android.view.View;
-import android.widget.LinearLayout;
-import android.widget.TextView;
-import androidx.pdf.view.annotation.AnnotationToolbarView;
-import androidx.pdf.view.annotation.AnnotationToolbarViewModel;
-import androidx.pdf.view.annotation.brush.model.BrushSizes;
-import androidx.pdf.view.annotation.colorpalette.model.Color;
-import androidx.pdf.view.annotation.colorpalette.model.ColorsKt;
-import androidx.pdf.view.annotation.colorpalette.model.PaletteItem;
-import androidx.pdf.view.annotation.state.AnnotationToolbarState;
-import androidx.pdf.view.annotation.state.ToolAttributes;
-import androidx.pdf.view.annotation.tool.AnnotationToolInfo;
-import androidx.pdf.view.annotation.tool.Highlighter;
-import androidx.pdf.view.annotation.tool.Pen;
-import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.List;
+import android.annotation.SuppressLint
+import android.app.AlertDialog
+import android.content.Context
+import android.graphics.Canvas
+import android.util.Log
+import android.view.Gravity
+import android.view.View
+import android.widget.LinearLayout
+import androidx.appcompat.app.AppCompatActivity
+import androidx.lifecycle.lifecycleScope
+import androidx.pdf.view.annotation.AnnotationToolbarView
+import androidx.pdf.view.annotation.AnnotationToolbarView.AnnotationToolbarListener
+import androidx.pdf.view.annotation.AnnotationToolbarViewModel
+import androidx.pdf.view.annotation.brush.model.BrushSizes
+import androidx.pdf.view.annotation.colorpalette.model.Color
+import androidx.pdf.view.annotation.colorpalette.model.getPenPaletteItems
+import androidx.pdf.view.annotation.state.AnnotationToolbarState
+import androidx.pdf.view.annotation.state.ToolAttributes
+import androidx.pdf.view.annotation.tool.AnnotationToolInfo
+import androidx.pdf.view.annotation.tool.Highlighter
+import androidx.pdf.view.annotation.tool.Pen
+import java.util.Locale
+import kotlin.math.abs
+import kotlin.math.min
+import kotlin.math.roundToInt
+import kotlinx.coroutines.launch
 
-/** The pens: the one in use, with any width and color, and your favorites, as many as you like, in a bar that scrolls, after the eraser. There can be several
- *  bars, which take each other's place, each with the pen you last used on it. At the end of each are the button for the next bar, and the +. */
-final class Pens {
-    static final String ERASER = "ERASER";
-    /** The favorites there are to begin with (the user's choice, 2026.12.23). Raise SET when they change: favorites kept from before then get the new ones too (start). */
-    private static final String FIRST = "PEN 1 #000000|PEN 1 #E63938|HIGHLIGHTER 24 #C9D131|HIGHLIGHTER 24 #4ABEB0|PENCIL 1.5 #CB3439|PENCIL 1.5 #CF973C|PENCIL 1.5 #C9D131|PENCIL 1.5 #34CE38"
-        + "|PENCIL 1.5 #3533CC|PENCIL 1.5 #7F37C1|PENCIL 1.5 #C974A1|PENCIL 1.5 #855C3F|PENCIL 1.5 #5C8585|PENCIL 1.5 #A58C35";
-    private static final String BEFORE = "PEN 1 #000000|PEN 1 #DD0000|PENCIL 1.5 #2B2B2B|PENCIL 1.5 #D62828|PENCIL 1.5 #1F5FD1|HIGHLIGHTER 24 #FFFF00"; // set 1
-    private static final int SET = 3; // 3: a second bar comes with it, the first one with pens for its pencils (the user's choice, 2026.12.23)
-    private final Activity a;
-    private final AnnotationToolbarViewModel tools;
-    private final AnnotationToolbarView.AnnotationToolbarListener theirs;
-    private final SharedPreferences kept;
-    private final List<List<Ink>> bars = new ArrayList<>(); // every favorites bar there is
-    private final List<Ink> last = new ArrayList<>(); // the pen last used on each, or null
-    private int bar;
-    private List<Ink> favorites; // the bar that shows
-    private final LinearLayout row;
-    final Scroll scroll;
-    final View rubber; // the eraser, first in the row
-    private final TextView swap; // and last, the next bar,
-    private final View add; // then the +
-    private final Color like;
-    private final float d;
-    private final Runnable changed;
-    private final java.util.Map<String, Ink> own = new java.util.HashMap<>(); // each kind as it was last used
-    private String kind = Ink.PEN; // the one in use, or the one before the eraser or the lasso
-    private boolean began;
+/**
+ * The pens: the one in use, with any width and color, and your favorites, in a bar that scrolls.
+ *
+ * The eraser is first in it. At its end are the button for the next bar, and the +. The library's
+ * own row does the work out of sight, so it and the PDF always agree. `changed` hears that another
+ * tool is picked, and that there's something else to undo or redo.
+ */
+internal class Pens(
+  private val screen: AppCompatActivity,
+  toolbar: AnnotationToolbarView,
+  private val changed: () -> Unit,
+) {
+  /** The bar. */
+  val scroll: Scroll = Scroll(screen)
 
-    /** `changed` is run when another tool is picked, and when there is something else to undo or redo. */
-    Pens(Activity a, AnnotationToolbarView toolbar, Runnable changed) {
-        this.a = a;
-        this.changed = changed;
-        d = a.getResources().getDisplayMetrics().density;
-        tools = (AnnotationToolbarViewModel) History.get(AnnotationToolbarView.class, "viewModel", toolbar);
-        theirs = (AnnotationToolbarView.AnnotationToolbarListener) History.get(AnnotationToolbarView.class, "annotationToolbarListener", toolbar);
-        like = (Color) ColorsKt.getPenPaletteItems(a).get(0);
-        kept = a.getSharedPreferences("wksht.pens", Context.MODE_PRIVATE);
-        Press.load(kept);
-        new Thread(Pencil::picture).start(); // the pencil's paper, ready before it's used
-        for (String k : Ink.KINDS) {
-            Ink i = Ink.of(kept.getString(k, ""));
-            own.put(k, i == null ? Ink.first(k) : i);
+  private val density = screen.resources.displayMetrics.density
+  private val kept = screen.getSharedPreferences("wksht.pens", Context.MODE_PRIVATE)
+  private val favorites = Favorites(kept)
+
+  /** Each kind as it was last used. */
+  private val own =
+    Ink.KINDS.associateWithTo(mutableMapOf()) {
+      Ink.of(kept.getString(it, null).orEmpty()) ?: Ink.first(it)
+    }
+
+  /** The kind in use, or the one before the eraser or the lasso. */
+  private var kind = Ink.PEN
+  private var hasBegun = false
+
+  private val tools = its(toolbar, "viewModel") as AnnotationToolbarViewModel
+  private val theirs = its(toolbar, "annotationToolbarListener") as AnnotationToolbarListener
+  private val like = getPenPaletteItems(screen).first() as Color
+
+  private val state: AnnotationToolbarState
+    get() = tools.state.value
+
+  private val row = LinearLayout(screen)
+  private val rubber = Rubber()
+  private val swap =
+    Look.text(context = screen, words = "", size = 11f, color = R.color.text).apply {
+      includeFontPadding = false
+      gravity = Gravity.CENTER_HORIZONTAL
+    }
+  private val plus = Tool(screen, Icons.plus())
+
+  init {
+    Press.load(kept)
+    toolbar.setAnnotationToolbarListener(Listener())
+    scroll.addView(row)
+    rubber.contentDescription = "Eraser"
+    rubber.setOnClickListener { erase() }
+    plus.contentDescription = "Add a favorite pen"
+    plus.setOnClickListener {
+      PenDialog(screen, "New favorite pen", mine()).show("Add", ::add)
+    }
+    val arrows = Icons.swap()
+    arrows.setTint(Look.color(screen, R.color.text))
+    arrows.setBounds(0, 0, px(17f), px(17f))
+    swap.setCompoundDrawables(null, arrows, null, null)
+    swap.setOnClickListener { swap() }
+    swap.setOnLongClickListener {
+      bars()
+      true
+    }
+    fill()
+    screen.lifecycleScope.launch { tools.state.collect { changed() } }
+  }
+
+  private fun its(toolbar: AnnotationToolbarView, name: String) =
+    History.get(AnnotationToolbarView::class.java, name, toolbar)
+
+  private fun px(dp: Float): Int = (dp * density).roundToInt()
+
+  /** Has the library use the pen's own width, since its row knows only five. */
+  private inner class Listener : AnnotationToolbarListener {
+    override fun onToolChanged(toolInfo: AnnotationToolInfo) {
+      val isPen = toolInfo is Pen || toolInfo is Highlighter
+      theirs.onToolChanged(if (isPen) tool(mine()) else toolInfo)
+    }
+
+    override fun onUndo() {
+      // the bar has its own
+    }
+
+    override fun onRedo() {
+      // the bar has its own
+    }
+
+    override fun onAnnotationVisibilityChanged(isVisible: Boolean) {
+      theirs.onAnnotationVisibilityChanged(isVisible)
+    }
+  }
+
+  private fun tool(pen: Ink): AnnotationToolInfo =
+    if (pen.isLight) Highlighter(pen.width, pen.color, null) else Pen(pen.width, pen.color)
+
+  // ---- the one in use
+
+  private fun mine() = own.getValue(kind)
+
+  /** Hears that the PDF is open: takes up the last pen again. */
+  fun begin() {
+    hasBegun = true
+    val last = own[kept.getString("tool", null)] ?: own.getValue(Ink.PEN)
+    use(shown(last))
+  }
+
+  /**
+   * Gives this pen when it's a favorite, and otherwise the first favorite like it.
+   *
+   * Only the favorites show which pen is in use.
+   */
+  private fun shown(pen: Ink): Ink {
+    val all = favorites.pens
+    if (all.isEmpty() || pen in all) return pen
+    return all.find { it.kind == pen.kind } ?: all.first()
+  }
+
+  /** Gives the pen in use, or nothing for the eraser and the lasso. */
+  fun now(): Ink? = if (isAny() && !isErasing()) mine() else null
+
+  /** Says whether the eraser is in use. */
+  fun isErasing(): Boolean = state.selectedTool == ERASER
+
+  /** Says whether a pen or the eraser is in use, and not the lasso. */
+  fun isAny(): Boolean = state.selectedTool != null
+
+  /** Says whether what you wrote shows. */
+  fun isVisible(): Boolean = state.isAnnotationVisible
+
+  /** Hides all ink, or shows it again. */
+  fun hide() {
+    update(state.copy(isAnnotationVisible = !isVisible()))
+    theirs.onAnnotationVisibilityChanged(isVisible())
+    changed()
+  }
+
+  private fun use(pen: Ink) {
+    take(pen)
+    favorites.use(pen)
+    kept.edit().putString(pen.kind, pen.toString()).putString("tool", pen.kind).apply()
+    select(if (pen.isLight) Ink.LIGHT else Ink.PEN)
+    // One that is scrolled out of sight
+    row.post { row.getChildAt(1 + favorites.pens.indexOf(pen))?.let(scroll::see) }
+  }
+
+  private fun take(pen: Ink) {
+    kind = pen.kind
+    own[kind] = pen
+  }
+
+  private fun select(tool: String?) {
+    val hasColors = tool != null && tool != ERASER
+    update(state.copy(selectedTool = tool, isColorPaletteEnabled = hasColors))
+    changed()
+  }
+
+  private fun update(to: AnnotationToolbarState) {
+    val pen = if (kind == Ink.LIGHT) Ink.PEN else kind
+    tools.updateState(
+      to.copy(
+        showBrushSizeSlider = false,
+        showColorPalette = false,
+        penState = attributes(own.getValue(pen)),
+        highlighterState = attributes(own.getValue(Ink.LIGHT)),
+      ),
+    )
+  }
+
+  /** Gives a pen as the library's row keeps it, for its color there. */
+  private fun attributes(pen: Ink): ToolAttributes {
+    val sizes = if (pen.isLight) BrushSizes.highlightBrushSizes else BrushSizes.penBrushSizes
+    val near = sizes.indices.minBy { abs(sizes[it] - pen.width) }
+    val color = like.copy(color = pen.color, contentDescription = Ink.hex(pen.color))
+    return ToolAttributes(
+      selectedBrushSizeIndex = near,
+      selectedColorIndex = 0,
+      paletteItem = color,
+    )
+  }
+
+  /** Takes up the eraser, or goes back to the pen before it. */
+  private fun erase() {
+    if (isErasing()) {
+      back()
+    } else {
+      select(ERASER)
+      scroll.see(rubber)
+    }
+  }
+
+  /** Takes up no pen: the lasso has the page. */
+  fun none() {
+    select(null)
+  }
+
+  /** Takes up the pen before the eraser or the lasso. */
+  fun back() {
+    use(mine())
+  }
+
+  // ---- more than one bar
+
+  /** Has the next bar take this one's place. With only one, it's to make another. */
+  private fun swap() {
+    if (favorites.count < 2) bars() else show((favorites.at + 1) % favorites.count)
+  }
+
+  private fun show(bar: Int) {
+    favorites.show(bar)
+    arrive()
+  }
+
+  /**
+   * Shows the bar there is now, with the pen last used on it.
+   *
+   * The eraser or the lasso stays on, and that pen is the one after it.
+   */
+  private fun arrive() {
+    fill()
+    val pen = favorites.last ?: shown(mine())
+    scroll.scrollTo(0, 0)
+    if (now() == null) take(pen) else use(pen)
+  }
+
+  /** Goes to a bar, makes one, or removes the one that shows. */
+  private fun bars() {
+    val at = favorites.at
+    val all =
+      (0 until favorites.count)
+        .filter { it != at }
+        .mapTo(mutableListOf<Pair<String, () -> Unit>>()) { bar ->
+          "Go to bar ${bar + 1} (${count(favorites.size(bar))})" to { show(bar) }
         }
-        start();
+    all.add("New bar, empty" to { make(emptyList()) })
+    all.add("New bar, a copy of this one" to { make(favorites.pens) })
+    if (favorites.count > 1) all.add("Remove this bar" to ::ask)
+    val names = all.map { it.first }.toTypedArray()
+    Opener.still(
+      AlertDialog.Builder(screen)
+        .setTitle("Favorites bar ${at + 1} of ${favorites.count}")
+        .setItems(names) { _, which -> all[which].second() }
+        .setNegativeButton("Close", null)
+        .create(),
+    )
+  }
 
-        // The library's row does the work out of sight, so it and the PDF always agree. It knows five widths; a pen has its own.
-        toolbar.setAnnotationToolbarListener(new AnnotationToolbarView.AnnotationToolbarListener() {
-            @Override public void onToolChanged(AnnotationToolInfo t) { theirs.onToolChanged(t instanceof Pen || t instanceof Highlighter ? tool(own.get(kind)) : t); }
-            @Override public void onUndo() { }
-            @Override public void onRedo() { }
-            @Override public void onAnnotationVisibilityChanged(boolean v) { theirs.onAnnotationVisibilityChanged(v); }
-        });
-        Later.call(k -> tools.getState().collect((s, x) -> { changed.run(); return kotlin.Unit.INSTANCE; }, k), (v, wrong) -> { }); // it goes on for as long as the wksht is open
+  private fun count(pens: Int) = if (pens == 1) "1 pen" else "$pens pens"
 
-        row = new LinearLayout(a);
-        scroll = new Scroll(a);
-        scroll.addView(row);
-        add = new Tool(a, Icons.plus());
-        add.setContentDescription("Add a favorite pen");
-        add.setOnClickListener(v -> add(null));
-        rubber = new View(a) { @Override protected void onDraw(Canvas c) { Ink.rubber(c, getWidth(), getHeight(), d, isSelected()); } };
-        rubber.setContentDescription("Eraser");
-        rubber.setOnClickListener(v -> eraser());
-        swap = new TextView(a);
-        swap.setTextSize(11);
-        swap.setIncludeFontPadding(false);
-        swap.setTextColor(Look.color(a, R.color.text));
-        swap.setGravity(Gravity.CENTER_HORIZONTAL);
-        android.graphics.drawable.Drawable arrows = Icons.swap();
-        arrows.setTint(Look.color(a, R.color.text));
-        arrows.setBounds(0, 0, px(17), px(17));
-        swap.setCompoundDrawables(null, arrows, null, null);
-        swap.setOnClickListener(v -> swap());
-        swap.setOnLongClickListener(v -> { bars(); return true; });
-        fill();
-    }
-
-    private static List<Ink> list(String s) {
-        List<Ink> l = new ArrayList<>();
-        for (String x : s.split("\\|")) { Ink i = Ink.of(x); if (i != null) l.add(i); }
-        return l;
-    }
-
-    /** The favorites as they were left. When there is a newer set to begin with, that comes first, once, then the pens you added yourself. */
-    private void start() {
-        String s = kept.getString("favorites", null);
-        int set = s == null ? 0 : kept.getInt("set", 1);
-        if (s != null) for (String x : s.split("/", -1)) bars.add(list(x));
-        if (set < 2) {
-            List<Ink> first = list(FIRST);
-            if (s != null) for (Ink i : bars.remove(0)) if (!first.contains(i) && !list(BEFORE).contains(i)) first.add(i);
-            bars.add(0, first);
+  private fun ask() {
+    val pens = favorites.pens.size
+    val go = if (pens == 1) "goes" else "go"
+    Opener.still(
+      AlertDialog.Builder(screen)
+        .setTitle("Remove bar ${favorites.at + 1}?")
+        .setMessage("Its ${count(pens)} $go with it. What you wrote stays.")
+        .setPositiveButton("Remove") { _, _ ->
+          favorites.drop()
+          arrive()
         }
-        for (String x : kept.getString("bars.last", "").split("/", -1)) if (last.size() < bars.size()) last.add(Ink.of(x));
-        while (last.size() < bars.size()) last.add(null);
-        bar = Math.max(0, Math.min(bars.size() - 1, kept.getInt("bar", 0)));
-        if (set < 3) {
-            List<Ink> pens = new ArrayList<>();
-            for (Ink i : bars.get(0)) { Ink p = i.kind.equals(Ink.LEAD) ? new Ink(Ink.PEN, i.width, i.color) : i; if (!pens.contains(p)) pens.add(p); }
-            bars.add(1, pens);
-            last.add(1, null);
-            if (bar > 0) bar++; // the one you were on is one further now
-        }
-        favorites = bars.get(bar);
-        save();
+        .setNegativeButton("Cancel", null)
+        .create(),
+    )
+  }
+
+  private fun make(pens: List<Ink>) {
+    favorites.make(pens)
+    arrive()
+    if (pens.isEmpty()) Opener.say(screen, "Add pens to it with the +.")
+  }
+
+  // ---- your favorites
+
+  private fun add(pen: Ink) {
+    if (pen in favorites.pens) {
+      Opener.say(screen, "That pen is in your favorites already.")
+    } else {
+      favorites.add(pen)
+      fill()
+    }
+    use(pen)
+  }
+
+  /** Changes the one in this place. */
+  private fun change(place: Int) {
+    val more =
+      listOf<Pair<String, (Ink) -> Unit>>(
+        "◀ Move" to { move(from = place, to = place - 1, pen = it) },
+        "Move ▶" to { move(from = place, to = place + 1, pen = it) },
+        "Remove" to { remove(place) },
+      )
+    val dialog =
+      PenDialog(
+        activity = screen,
+        title = "Change favorite pen",
+        from = favorites.pens[place],
+        more = more,
+      )
+    dialog.show("Done") { pen ->
+      favorites.set(place, pen)
+      fill()
+      use(pen)
+    }
+  }
+
+  private fun move(from: Int, to: Int, pen: Ink) {
+    favorites.move(from = from, to = to, pen = pen)
+    fill()
+  }
+
+  /** Takes one out. If it's the pen in use, the one that takes its place there is next. */
+  private fun remove(place: Int) {
+    val was = favorites.pens[place]
+    favorites.remove(place)
+    fill()
+    val pens = favorites.pens
+    if (pens.isEmpty() || was in pens || was != own[was.kind]) return
+    val next = pens[min(place, pens.size - 1)]
+    if (was == now()) {
+      use(next)
+    } else if (kind == was.kind) { // the eraser or the lasso is on: this is the pen after it
+      take(next)
+    }
+  }
+
+  // ---- how it looks
+
+  /** The eraser. */
+  @SuppressLint("ViewConstructor") // only this app's code makes one
+  private inner class Rubber : View(screen) {
+    override fun onDraw(canvas: Canvas) {
+      Ink.rubber(
+        canvas = canvas,
+        width = width.toFloat(),
+        height = height.toFloat(),
+        dp = density,
+        up = isSelected,
+      )
+    }
+  }
+
+  /** A favorite. The one in use opens when it's tapped, to be changed. */
+  @SuppressLint("ViewConstructor") // only this app's code makes one
+  private inner class Favorite(private val pen: Ink, private val place: Int) : View(screen) {
+    init {
+      val name = Ink.name(pen.kind).lowercase(Locale.ROOT)
+      contentDescription =
+        "Favorite ${place + 1}: $name ${Ink.size(pen.width)}, ${Ink.hex(pen.color)}"
+      tag = Scroll.PEN
+      setOnClickListener { if (pen == now()) change(place) else use(pen) }
+      setOnLongClickListener {
+        change(place)
+        true
+      }
     }
 
-    private static final int END = 30; // dp: the eraser, and the two at the end
-    private int px(float dp) { return Math.round(dp * d); }
-    private static AnnotationToolInfo tool(Ink i) { return i.light ? new Highlighter(i.width, i.color, null) : new Pen(i.width, i.color); }
-
-    /** The PDF is open: take up the last pen again. */
-    void begin() { began = true; use(shown(own.getOrDefault(kept.getString("tool", Ink.PEN), own.get(Ink.PEN)))); }
-
-    /** This pen when it's a favorite. Otherwise the first favorite like it, since only the favorites show which pen is in use. */
-    private Ink shown(Ink i) {
-        if (favorites.isEmpty() || favorites.contains(i)) return i;
-        for (Ink f : favorites) if (f.kind.equals(i.kind)) return f;
-        return favorites.get(0);
+    fun look() {
+      isSelected = pen == now()
+      invalidate()
     }
 
-    /** The pen in use, or null for the eraser and the lasso. */
-    Ink now() { return any() && !ERASER.equals(state().getSelectedTool()) ? own.get(kind) : null; }
-    private AnnotationToolbarState state() { return tools.getState().getValue(); }
-    boolean on(String tool) { return tool.equals(ERASER) ? ERASER.equals(state().getSelectedTool()) : now() != null && kind.equals(tool); }
-    /** Hide all ink, or show it again. */
-    void hide() {
-        AnnotationToolbarState s = state();
-        tools.updateState(new AnnotationToolbarState(s.getSelectedTool(), !s.isAnnotationVisible(), s.getCanUndo(), s.getCanRedo(), false, s.isColorPaletteEnabled(), false,
-            row(kind.equals(Ink.LIGHT) ? Ink.PEN : kind), row(Ink.LIGHT), s.getDockedState(), s.isExpanded()));
-        theirs.onAnnotationVisibilityChanged(visible());
-        changed.run();
+    override fun onDraw(canvas: Canvas) {
+      pen.draw(
+        canvas = canvas,
+        width = width.toFloat(),
+        height = height.toFloat(),
+        dp = density,
+        up = pen == now(),
+      )
     }
-    boolean any() { return tools.getState().getValue().getSelectedTool() != null; }
-    boolean visible() { return tools.getState().getValue().isAnnotationVisible(); }
+  }
 
-    // ---- more than one bar
-
-    /** The next bar takes this one's place. With only one, make another. */
-    void swap() { if (bars.size() < 2) bars(); else show((bar + 1) % bars.size()); }
-
-    /** Show a bar, with the pen last used on it. The eraser or the lasso stays on, and that pen is the one after it. */
-    private void show(int n) {
-        bar = n;
-        favorites = bars.get(n);
-        keep();
-        Ink l = last.get(n), i = favorites.contains(l) ? l : shown(own.get(kind));
-        scroll.scrollTo(0, 0);
-        if (now() != null) use(i); else own.put(kind = i.kind, i);
+  private fun fill() {
+    row.removeAllViews()
+    val high = px(Look.HIGH.toFloat())
+    row.addView(rubber, LinearLayout.LayoutParams(px(END), high))
+    val bars = favorites.count
+    val isOne = bars < 2
+    swap.text = if (isOne) "" else "${favorites.at + 1}"
+    swap.setPadding(0, px(if (isOne) 15.5f else 9f), 0, 0)
+    swap.contentDescription =
+      if (isOne) {
+        "Add another favorites bar"
+      } else {
+        "Swap favorites bars (${favorites.at + 1} of $bars)"
+      }
+    favorites.pens.forEachIndexed { place, pen ->
+      row.addView(Favorite(pen, place), LinearLayout.LayoutParams(px(Scroll.MOST), high))
     }
+    for (view in listOf(swap, plus)) row.addView(view, LinearLayout.LayoutParams(px(END), high))
+    look() // these are new ones
+  }
 
-    /** Go to a bar, make one, or remove the one that shows. */
-    void bars() {
-        List<String> names = new ArrayList<>();
-        List<Runnable> does = new ArrayList<>();
-        for (int n = 0; n < bars.size(); n++) if (n != bar) {
-            int to = n;
-            names.add("Go to bar " + (n + 1) + " (" + bars.get(n).size() + (bars.get(n).size() == 1 ? " pen)" : " pens)"));
-            does.add(() -> show(to));
-        }
-        names.add("New bar, empty");
-        does.add(() -> make(new ArrayList<>()));
-        names.add("New bar, a copy of this one");
-        does.add(() -> make(new ArrayList<>(favorites)));
-        if (bars.size() > 1) {
-            names.add("Remove this bar");
-            does.add(() -> Opener.still(new android.app.AlertDialog.Builder(a).setTitle("Remove bar " + (bar + 1) + "?").setMessage("Its " + favorites.size() + (favorites.size() == 1 ? " pen goes" : " pens go") + " with it. What you wrote stays.")
-                .setPositiveButton("Remove", (x, i) -> { bars.remove(bar); last.remove(bar); show(Math.min(bar, bars.size() - 1)); }).setNegativeButton("Cancel", null).create()));
-        }
-        Opener.still(new android.app.AlertDialog.Builder(a).setTitle("Favorites bar " + (bar + 1) + " of " + bars.size()).setItems(names.toArray(new String[0]), (x, i) -> does.get(i).run()).setNegativeButton("Close", null).create());
+  /** Raises the one in use, and tells a screen reader which it is. */
+  fun look() {
+    if (!hasBegun) return
+    rubber.isSelected = isErasing()
+    rubber.invalidate()
+    for (i in 0 until row.childCount) (row.getChildAt(i) as? Favorite)?.look()
+  }
+
+  companion object {
+    private const val ERASER = "ERASER" // the library's name for it
+
+    /** How wide the eraser is, and the two at the end, in dp. */
+    private const val END = 30f
+
+    /**
+     * Gives the library's row widths for handwriting, in points.
+     *
+     * Its own start at 3, and it begins with the second one.
+     */
+    @Suppress("DontDowncastCollectionTypes") // the library's own list has to change, not a copy
+    fun thin() {
+      try {
+        val sizes = BrushSizes.penBrushSizes as MutableList<Int>
+        listOf(1, 2, 3, 5, 8).forEachIndexed(sizes::set)
+      } catch (e: UnsupportedOperationException) {
+        Log.w("pane", "the pen keeps the library's widths", e)
+      }
     }
-
-    private void make(List<Ink> pens) {
-        bars.add(bar + 1, pens);
-        last.add(bar + 1, null);
-        show(bar + 1);
-        if (pens.isEmpty()) Opener.say(a, "Add pens to it with the +.");
-    }
-
-    void use(Ink i) {
-        own.put(kind = i.kind, i);
-        if (favorites.contains(i) && !i.equals(last.get(bar))) { last.set(bar, i); save(); }
-        kept.edit().putString(i.kind, i.toString()).putString("tool", i.kind).apply();
-        select(i.light ? Ink.LIGHT : Ink.PEN);
-        row.post(() -> { View v = row.getChildAt(1 + favorites.indexOf(i)); if (v != null) scroll.see(v); }); // one that is scrolled out of sight
-    }
-
-    private void select(String tool) {
-        AnnotationToolbarState s = tools.getState().getValue();
-        tools.updateState(new AnnotationToolbarState(tool, s.isAnnotationVisible(), s.getCanUndo(), s.getCanRedo(), false, tool != null && !tool.equals(ERASER), false,
-            row(kind.equals(Ink.LIGHT) ? Ink.PEN : kind), row(Ink.LIGHT), s.getDockedState(), s.isExpanded()));
-        changed.run();
-    }
-
-    /** A pen as the library's row keeps it, for its color there. */
-    private ToolAttributes row(String k) {
-        Ink i = own.get(k);
-        List<Integer> sizes = i.light ? BrushSizes.INSTANCE.getHighlightBrushSizes$pdf_viewer() : BrushSizes.INSTANCE.getPenBrushSizes$pdf_viewer();
-        int near = 0;
-        for (int n = 0; n < sizes.size(); n++) if (Math.abs(sizes.get(n) - i.width) < Math.abs(sizes.get(near) - i.width)) near = n;
-        PaletteItem c = new Color(i.color, like.getOutlineColor(), like.getTickColor(), Ink.hex(i.color));
-        return new ToolAttributes(near, 0, c);
-    }
-
-    /** The eraser, or back to the pen before it. */
-    void eraser() {
-        if (on(ERASER)) back(); else { select(ERASER); scroll.see(rubber); }
-    }
-    /** No pen: the lasso has the page. */
-    void none() { select(null); }
-    void back() { use(own.get(kind)); }
-
-    /** Change the pen in use. */
-    void change() {
-        Ink i = own.get(kind);
-        if (favorites.contains(i)) { change(favorites.indexOf(i)); return; }
-        new PenDialog(a).pen(Ink.name(i.kind), i, "Done", this::use, new String[] { "Add to favorites" }, Arrays.asList(this::add));
-    }
-
-    private void add(Ink i) {
-        if (i == null) { new PenDialog(a).pen("New favorite pen", own.get(kind), "Add", this::add, null, null); return; }
-        if (favorites.contains(i)) Opener.say(a, "That pen is in your favorites already."); else { favorites.add(i); keep(); }
-        use(i);
-    }
-
-    private void change(int n) {
-        Ink was = favorites.get(n);
-        new PenDialog(a).pen("Change favorite pen", was, "Done", i -> { favorites.set(n, i); keep(); use(i); }, new String[] { "◀ Move", "Move ▶", "Remove" }, Arrays.asList(
-            i -> move(n, n - 1, i), i -> move(n, n + 1, i), i -> remove(n)));
-    }
-
-    /** Take one out. If it's the pen in use, the one that takes its place there is next. */
-    private void remove(int n) {
-        Ink was = favorites.remove(n);
-        keep();
-        if (favorites.isEmpty() || favorites.contains(was) || !was.equals(own.get(was.kind))) return;
-        Ink next = favorites.get(Math.min(n, favorites.size() - 1));
-        if (was.equals(now())) use(next);
-        else if (kind.equals(was.kind)) own.put(kind = next.kind, next); // the eraser or the lasso is on: this is the pen after it
-    }
-
-    private void move(int from, int to, Ink i) {
-        favorites.remove(from);
-        favorites.add(Math.max(0, Math.min(favorites.size(), to)), i);
-        keep();
-    }
-
-    private void keep() { save(); fill(); }
-
-    private void save() {
-        StringBuilder b = new StringBuilder();
-        StringBuilder l = new StringBuilder();
-        for (int n = 0; n < bars.size(); n++) {
-            b.append(n == 0 ? "" : "/").append(bars.get(n).stream().map(Ink::toString).collect(java.util.stream.Collectors.joining("|")));
-            l.append(n == 0 ? "" : "/").append(last.get(n) == null ? "" : last.get(n).toString());
-        }
-        kept.edit().putString("favorites", b.toString()).putString("bars.last", l.toString()).putInt("bar", bar).putInt("set", SET).apply();
-    }
-
-    private void fill() {
-        row.removeAllViews();
-        row.addView(rubber, new LinearLayout.LayoutParams(px(END), px(Look.HIGH)));
-        swap.setText(bars.size() < 2 ? "" : String.valueOf(bar + 1));
-        swap.setPadding(0, px(bars.size() < 2 ? 15.5f : 9), 0, 0);
-        swap.setContentDescription(bars.size() < 2 ? "Add another favorites bar" : "Swap favorites bars (" + (bar + 1) + " of " + bars.size() + ")");
-        for (int n = 0; n < favorites.size(); n++) {
-            int me = n;
-            Ink i = favorites.get(n);
-            View v = new View(a) { @Override protected void onDraw(Canvas c) { i.draw(c, getWidth(), getHeight(), d, i.equals(now())); } };
-            v.setContentDescription("Favorite " + (n + 1) + ": " + Ink.name(i.kind).toLowerCase(java.util.Locale.ROOT) + " " + Ink.size(i.width) + ", " + Ink.hex(i.color));
-            v.setOnClickListener(x -> { if (i.equals(now())) change(me); else use(i); }); // the one in use opens, to be changed
-            v.setOnLongClickListener(x -> { change(me); return true; });
-            v.setTag(Scroll.PEN);
-            row.addView(v, new LinearLayout.LayoutParams(px(Scroll.MOST), px(Look.HIGH)));
-        }
-        for (View v : new View[] { swap, add }) row.addView(v, new LinearLayout.LayoutParams(px(END), px(Look.HIGH)));
-        if (began) look(); // these are new ones
-    }
-
-    /** Raise the one in use, and tell a screen reader which it is. */
-    void look() {
-        rubber.setSelected(on(ERASER));
-        if (began) for (int i = 0; i < row.getChildCount(); i++) row.getChildAt(i).invalidate();
-        for (int n = 0; began && n < favorites.size() && n + 1 < row.getChildCount(); n++) row.getChildAt(n + 1).setSelected(favorites.get(n).equals(now()));
-    }
+  }
 }

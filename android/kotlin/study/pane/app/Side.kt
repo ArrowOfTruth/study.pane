@@ -1,0 +1,237 @@
+package study.pane.app
+
+import android.content.Context
+import android.content.Intent
+import android.content.SharedPreferences
+import android.os.Handler
+import android.os.Looper
+import android.view.MotionEvent
+import android.view.WindowManager
+import android.widget.FrameLayout
+import kotlin.math.max
+
+/**
+ * The window beside the page, while it's open, and the room it leaves for the page.
+ *
+ * The window is the wksht's vid or book, or what you type in a class.
+ */
+internal class Side(private val desk: Desk, private val ground: Ground, private val bar: Bar) :
+  Beside.Room {
+  /** What a docked one takes from the page. */
+  private data class Taken(val left: Int = 0, val top: Int = 0, val right: Int = 0)
+
+  /** The window, or nothing. */
+  var film: Beside? = null
+    private set
+
+  /** Whether the last fit was by height, or nothing if there was none. */
+  var isHigh: Boolean? = null
+
+  private val screen = desk.screen
+  private val sheet = desk.sheet
+  private val main = Handler(Looper.getMainLooper())
+  private val fits = Runnable(::fit)
+  private var room = Taken()
+
+  /** The room it took when the page was last fitted to it. */
+  private var had = Taken()
+
+  /** The page you're on while the room for it changes: it's still that one after it. */
+  private var held = -1
+
+  /** The page to show once it fits its new room, unless another is asked for meanwhile. */
+  private var next = -1
+
+  private fun saved(): SharedPreferences {
+    val name = if (desk.isNote) "typed notes.window" else "book.window"
+    return screen.getSharedPreferences(name, Context.MODE_PRIVATE)
+  }
+
+  /** Hears that a page was asked for. */
+  fun asked(page: Int) {
+    if (next >= 0) next = page
+  }
+
+  /** Says whether a touch is on the window. */
+  fun has(event: MotionEvent): Boolean {
+    val its = film ?: return false
+    val (left, top) = IntArray(2).also(its::getLocationInWindow)
+    return event.x >= left &&
+      event.x < left + its.width &&
+      event.y >= top &&
+      event.y < top + its.height
+  }
+
+  /** Puts everything where there's room for it. The page starts under the bar. */
+  fun place() {
+    make()
+    film?.lay(width = ground.width, height = ground.height, bar = bar.high())
+  }
+
+  private fun make() {
+    val its = ground.pages.layoutParams as FrameLayout.LayoutParams
+    its.setMargins(room.left, bar.high() + room.top, room.right, 0)
+    ground.pages.requestLayout()
+  }
+
+  override fun room(left: Int, top: Int, right: Int, settled: Boolean) {
+    if (held < 0) held = if (next >= 0) next else sheet.page()
+    room = Taken(left, top, right)
+    make()
+    if (!settled) return
+    if (had == room) {
+      held = -1
+    } else {
+      had = room
+      refit()
+    }
+  }
+
+  override fun close() {
+    toggle()
+  }
+
+  // ---- opening and closing it
+
+  /**
+   * Opens the window or closes it: the vid plays, and the book is at the wksht's page.
+   *
+   * What's typed, and the book, are there again the next time if you leave them open.
+   */
+  fun toggle() {
+    if (desk.isNote || !desk.isVid) saved().edit().putBoolean(OPEN, film == null).apply()
+    if (film == null) open(0) else shut()
+  }
+
+  /**
+   * Hears that the wksht has just opened, at this page, from 0.
+   *
+   * Its vid or book opens too if you came from there. So does the book if it was open last time,
+   * and it isn't on the computer now.
+   */
+  fun begin(at: Int) {
+    if (film != null) return
+    val isAgain = saved().getBoolean(OPEN, false)
+    if (desk.isNote) {
+      if (isAgain) open(at = 0, page = at)
+      return
+    }
+    val intent = screen.intent
+    val isLeft = isAgain && !desk.isVid && !intent.getBooleanExtra(FOLLOWED, false)
+    val isWanted = intent.getBooleanExtra(BESIDE, false) || isLeft && !desk.together.isPlaying()
+    if (!desk.hasFilm || !isWanted) return
+    val from = intent.getIntExtra(BOOK, 0)
+    open(at = from, page = at)
+    val its = film
+    if (its is Vid && intent.getBooleanExtra(STILL, false)) its.pause()
+    if (from == 0 || its !is Book) return
+    saved().edit().putBoolean(OPEN, true).apply()
+    val asked = intent.getIntExtra("page", 0)
+    val isThere = its.isTogether(book = from, wksht = at + 1)
+    val to = if (asked > 0 || isThere) asked else its.wksht(from)
+    if (to > 0) sheet.go(to - 1)
+  }
+
+  /** Opens it at this page of the book. The wksht's page may not be there yet. */
+  private fun open(at: Int, page: Int) {
+    held = page
+    open(at)
+  }
+
+  private fun open(at: Int) {
+    had = Taken()
+    val its =
+      when {
+        desk.isNote -> typed()
+        desk.isVid -> Vid(screen, desk.key.orEmpty(), this)
+        else -> book(at)
+      }
+    film = its
+    ground.addView(its, ground.indexOfChild(bar))
+    place()
+    desk.together.begin()
+    desk.look()
+  }
+
+  private fun book(at: Int): Book {
+    val key = desk.key.orEmpty()
+    val book = Book(screen = screen, key = key, at = at, home = this) { desk.together.soon() }
+    if (at == 0) book.go(max(1, book.start(sheet.page() + 1)))
+    desk.together.sent()
+    return book
+  }
+
+  private fun typed(): Typed {
+    // Only what's typed makes room for the keyboard: for the code of a pen's color, the page would
+    // turn
+    @Suppress("DEPRECATION") // what's newer wants the whole screen laid out another way
+    screen.window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+    return Typed(screen, Note.of(desk.paper.path.orEmpty()), this)
+  }
+
+  private fun shut() {
+    val its = film ?: return
+    held = sheet.page()
+    its.close()
+    ground.removeView(its)
+    film = null
+    screen.window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_UNSPECIFIED)
+    val was = room
+    room = Taken()
+    place()
+    if (was == room) held = -1 else refit()
+    desk.together.begin()
+    desk.look()
+  }
+
+  /** Fits the page to its new room, the way it was fitted last, or by width. */
+  private fun refit() {
+    if (film is Book) desk.together.sent()
+    next = held
+    held = -1
+    main.removeCallbacks(fits)
+    main.postDelayed(fits, FITS)
+  }
+
+  /**
+   * Does so, but not before the page has the size that goes with the new room.
+   *
+   * While a phone turns, it can have no height for a moment.
+   */
+  private fun fit() {
+    if (screen.isDestroyed) return
+    if (sheet.isReady && (!sheet.isSized() || ground.isLayoutRequested)) {
+      main.postDelayed(fits, SOON)
+      return
+    }
+    val to = next
+    next = -1
+    if (sheet.isReady) sheet.fit(isHigh == true, to)
+  }
+
+  /** Has the screen open again as it is. */
+  fun keep(intent: Intent) {
+    val its = film
+    intent
+      .putExtra(BESIDE, its != null && !desk.isNote)
+      .putExtra(BOOK, if (its is Book) its.now() else 0)
+      .putExtra(FOLLOWED, its == null)
+      .putExtra(STILL, its is Vid && !its.isPlaying())
+    isHigh?.let { intent.putExtra(Sheet.HIGH, it) }
+  }
+
+  private companion object {
+    /** What the screen's intent has. */
+    const val BESIDE = "beside"
+    const val BOOK = "book"
+    const val FOLLOWED = "followed"
+    const val STILL = "still"
+
+    /** Whether the window was left open. */
+    const val OPEN = "open"
+
+    /** How long until the page is fitted, and until it looks again, in ms. */
+    const val FITS = 100L
+    const val SOON = 40L
+  }
+}

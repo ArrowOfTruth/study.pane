@@ -18,6 +18,9 @@ test('one list of colors: readable, and the only one', () => {
   assert.equal(COLORS.bg, c.bg);
   assert.deepEqual([...read('windows/viewer.js').matchAll(/\bc(?:\.([a-z]\w*)|\[['"]([\w-]+)['"]\])/g)].map(m => m[1] || m[2]).filter(n => !COLORS[n]), [], 'a color the viewer asks for is not on the list');
   assert.deepEqual([...read('windows/viewer.js').matchAll(/mix\('([\w-]+)'/g)].map(m => m[1]).filter(n => !COLORS[n]), []);
-  const app = ['java', 'kotlin'].map(d => path.join(PANE, 'android', d, 'study/pane/app')), own = ['Ink', 'Pens', 'PenDialog', 'Pencil']; // the pens' colors
-  for (const d of app) for (const f of fs.readdirSync(d)) if (!own.includes(path.parse(f).name)) assert.doesNotMatch(fs.readFileSync(path.join(d, f), 'utf8'), /0xff[0-9a-f]{6}\b(?!00L)/i, `${f} has a color of its own: use Look`);
+  const app = path.join(PANE, 'android/kotlin/study/pane/app'), own = ['Favorites', 'PenDialog', 'Wheel']; // the pens' colors
+  for (const f of fs.readdirSync(app)) if (!own.includes(path.parse(f).name)) {
+    const code = fs.readFileSync(path.join(app, f), 'utf8').replace(/^\s*\/?\*.*$/gm, '');
+    assert.doesNotMatch(code, /0xff[0-9a-f]{6}\b(?!00L)|"#[0-9a-f]{6}\b/i, `${f} has a color of its own: use Look`);
+  }
 });

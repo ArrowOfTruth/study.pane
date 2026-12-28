@@ -24,7 +24,7 @@ internal class InkTest {
 
   @Test
   fun `a kind nobody knows is a pen`() {
-    assertEquals("PEN 2 #000000", Ink.of("CRAYON 2 #000000").toString())
+    assertEquals("PEN 2 #000000", Ink.of("CRAYON 2 #000000")?.toString())
   }
 
   @Test

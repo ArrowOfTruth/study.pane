@@ -1,184 +1,409 @@
-package study.pane.app;
+package study.pane.app
 
-import android.os.Bundle;
-import android.os.SystemClock;
-import android.view.View;
-import android.view.ViewGroup;
-import android.widget.ProgressBar;
-import androidx.ink.authoring.InProgressStrokesView;
-import androidx.pdf.PdfDocument;
-import androidx.pdf.PdfWriteHandle;
-import androidx.pdf.ink.EditableDocumentViewModel;
-import androidx.pdf.ink.EditablePdfViewerFragment;
-import androidx.pdf.view.PdfView;
-import androidx.test.espresso.idling.CountingIdlingResource;
+import android.content.Intent
+import android.graphics.RectF
+import android.os.Bundle
+import android.util.SparseArray
+import android.view.View
+import android.view.ViewGroup
+import android.widget.ProgressBar
+import androidx.ink.authoring.InProgressStrokeId
+import androidx.ink.authoring.InProgressStrokesFinishedListener
+import androidx.ink.authoring.InProgressStrokesView
+import androidx.pdf.PdfDocument
+import androidx.pdf.PdfWriteHandle
+import androidx.pdf.R as PdfR
+import androidx.pdf.annotation.AnnotationsView
+import androidx.pdf.ink.EditableDocumentViewModel
+import androidx.pdf.ink.EditablePdfViewerFragment
+import androidx.pdf.view.PdfView
+import androidx.pdf.viewer.fragment.R as ViewerR
+import androidx.test.espresso.idling.CountingIdlingResource
+import kotlin.math.roundToInt
 
 /** The PDF itself: the library's own screen, with the app's undo, pencil, and page keys. */
-public final class Sheet extends EditablePdfViewerFragment implements Lasso.Home {
-    PdfView pdf;
-    Grip grip;
-    private final CountingIdlingResource strokes = new CountingIdlingResource("strokes"); // counts those started and not handed over
+internal class Sheet : EditablePdfViewerFragment(), Lasso.Home {
+  /** The library's view of the pages, once it's there. */
+  var pdf: PdfView? = null
+    private set
 
-    History undo;
-    Pencil lead;
-    boolean ready;
-    private int pages;
+  /** Hears each touch, for the handle at the side. */
+  var grip: Grip? = null
+    private set
 
-    EditableDocumentViewModel model() { return getDocumentViewModel(); }
-    <T extends View> T part(int id) { return requireView().findViewById(id); }
-    /** Whether anything was written or changed since the last save. */
-    boolean changed() { return undo == null ? hasUnsavedChanges() : undo.changed(); }
-    private int aim; // the page asked for last: it takes a moment to be there
-    void go(int p) {
-        if (!ready) return;
-        aim = Math.max(0, Math.min(pages - 1, p));
-        if (home().next >= 0) home().next = aim;
-        Guard.sized(pdf, () -> pdf.scrollToPage(aim));
-    }
-    /** Make the page as high as the screen, or as wide. What's in the middle stays there, as far as the page's edges allow. */
-    void fit(boolean high) { fit(high, -1); }
-    /** Where you are in it, for opening it again there. */
-    void spot(android.content.Intent i) { i.putExtra("zoom", pdf.getZoom()).putExtra("x", pdf.getScrollX()).putExtra("y", pdf.getScrollY()); }
-    /** And go to this page, unless it's higher than the screen: then the part you were at counts. */
-    void fit(boolean high, int to) {
-        if (!ready) return;
-        if (drawing()) { pdf.postDelayed(() -> { if (isAdded()) fit(high, to); }, 40); return; } // the last stroke gets to its page first
-        android.graphics.RectF r = home().lasso.page(page());
-        float w = pdf.getWidth(), h = pdf.getHeight(), z = pdf.getZoom();
-        if (r == null || r.isEmpty() || w == 0 || h == 0) return;
-        float zoom = Math.max(pdf.getMinZoom(), Math.min(pdf.getMaxZoom(), z * (high ? h / r.height() : w / r.width()))), k = zoom / z;
-        float x = along((r.left + pdf.getScrollX()) * k, r.width() * k, w, (w / 2 - r.left) / r.width()), y = along((r.top + pdf.getScrollY()) * k, r.height() * k, h, (h / 2 - r.top) / r.height());
-        home().fitted = high;
-        home().lasso.clear();
-        pdf.setZoom(zoom);
-        pdf.scrollTo(Math.round(x), Math.round(y));
-        if (to >= 0 && r.height() * k <= h + 1) go(to);
-    }
-    /** Whether it has its size, and no other is on its way. */
-    boolean sized() { return pdf.getWidth() > 0 && pdf.getHeight() > 0 && !((View) home().state.getParent()).isLayoutRequested() && !pdf.isLayoutRequested(); }
-    /** Where to scroll to: a page that fits in the middle, and a longer one with the same spot of it in the middle. */
-    private static float along(float page, float size, float room, float spot) {
-        return size <= room + 1 ? page - (room - size) / 2 : Math.max(page, Math.min(page + size - room, page + spot * size - room / 2));
-    }
-    /** Undo, or redo. Each waits its turn, so they're done in the order they were pressed. What the pen starts after one waits for it too, or that would be what's undone. */
-    void step(boolean forward) {
-        if (undo == null) return;
-        steps.add(forward);
-        if (steps.size() == 1) next();
-        pause();
-        if (home() != null) home().able();
-    }
-    private final java.util.ArrayDeque<Boolean> steps = new java.util.ArrayDeque<>();
-    private void next() {
-        if (!isAdded()) { steps.clear(); return; }
-        if (undo.busy() || home().writing || drawing() || home().rub.busy()) { pdf.postDelayed(this::next, 40); return; } // a save, or the last step, goes first
-        boolean forward = steps.remove();
-        if (undo.can(forward)) { home().lasso.clear(); undo.step(forward); }
-        if (steps.isEmpty()) pause(); else next();
-    }
-    private boolean beside; // a save goes on, beside the screen's own work: see apply()
-    private void pause() { if (home() != null && home().hand != null) home().hand.hold(beside || !steps.isEmpty()); }
-    private void saving(boolean on) { beside = on; pause(); }
-    /** Whether a step waits its turn. */
-    boolean waits() { return !steps.isEmpty(); }
-    /** Whether one is about to be done: a save before then would be of the page without it. */
-    boolean stepping() { return !steps.isEmpty() && !drawing() && !home().rub.busy(); }
-    @Override public History undo() { return undo; }
-    @Override public androidx.pdf.annotation.AnnotationsView ink() { return (androidx.pdf.annotation.AnnotationsView) History.get(EditablePdfViewerFragment.class, "annotationView", this); }
-    @Override public boolean saving() { return home() == null || home().writing || drawing(); }
+  override var undo: History? = null
+    private set
 
-    WkshtActivity home() { return (WkshtActivity) getActivity(); }
-    /** Whether strokes are still in the live layer. The library hands them to the PDF a moment after the pen lifts, and a save
-     *  before then would lose them. (Its flush() does it at once, but can crash the pen's drawing.) */
-    boolean drawing() { return !strokes.isIdleNow() || lead != null && lead.busy(); }
+  /** Whether the PDF is open. */
+  var isReady: Boolean = false
+    private set
 
-    /** The page that shows the most, and the first of them when some show as much. */
-    int page() {
-        if (pdf != null && pdf.getHeight() > 0) here = Page.most(home().lasso.at, pdf.getFirstVisiblePage(), pdf.getHeight(), aim);
-        return here;
+  /** What the library knows about it. */
+  val model: EditableDocumentViewModel
+    get() = documentViewModel
+
+  override val ink: AnnotationsView?
+    get() = History.find(TYPE, "annotationView", this) as? AnnotationsView
+
+  private val desk: Desk?
+    get() = (activity as? WkshtActivity)?.desk
+
+  /** Counts the strokes that were started and aren't handed over yet. */
+  private val strokes = CountingIdlingResource("strokes")
+  private var pencil: Pencil? = null
+  private var pages = 0
+
+  /** The page asked for last: it takes a moment to be there. */
+  private var aim = 0
+
+  /** The last page with a real size: while a phone turns, nothing shows for a moment. */
+  private var here = 0
+
+  /** The steps that wait: whether each is a Redo. */
+  private val steps = ArrayDeque<Boolean>()
+
+  /** Whether a save goes on, beside the screen's own work (apply). */
+  private var isBeside = false
+
+  private fun its(name: String) = History.get(TYPE, name, this)
+
+  /** Gives a part of the library's screen. */
+  fun <T : View> part(id: Int): T = requireView().findViewById(id)
+
+  /** Says whether anything was written or changed since the last save. */
+  fun isChanged(): Boolean = undo?.isChanged() ?: hasUnsavedChanges
+
+  /**
+   * Says whether strokes are still in the live layer.
+   *
+   * The library hands them to the PDF a moment after the pen lifts, and a save before then would
+   * lose them. (Its flush() does it at once, but can crash the pen's drawing.)
+   */
+  fun isDrawing(): Boolean = !strokes.isIdleNow || pencil?.isBusy() == true
+
+  override fun isSaving(): Boolean = desk?.run { saves.isWriting } != false || isDrawing()
+
+  // ---- its pages
+
+  /** Goes to a page, from 0. */
+  fun go(to: Int) {
+    val pdf = pdf
+    if (!isReady || pdf == null) return
+    aim = to.coerceIn(0, pages - 1)
+    desk?.run { side.asked(aim) }
+    Guard.sized(pdf) { pdf.scrollToPage(aim) }
+  }
+
+  /** Gives the page that shows the most, and the first of them when some show as much. */
+  fun page(): Int {
+    val pdf = pdf
+    val places = desk?.run { lasso.at }
+    if (pdf != null && places != null && pdf.height > 0) {
+      here = Page.most(places = places, first = pdf.firstVisiblePage, high = pdf.height, aim = aim)
     }
-    private int here; // the last it was with a real size: while a phone turns, nothing shows for a moment
+    return here
+  }
 
-    @Override public void onPdfViewCreated(PdfView v) { super.onPdfViewCreated(v); pdf = v; grip = new Grip(v); Guard.watch(v);
-        v.addOnViewportChangedListener((first, count, at, zoom) -> { WkshtActivity h = home(); if (h == null || h.lasso == null) return;
-            h.lasso.place(at, first, count, zoom);
-            if (h.over != null) h.over.place(at, first, count);
-            h.soon();
-            h.paged();
-        });
+  /**
+   * Makes the page as high as the screen, or as wide.
+   *
+   * What's in the middle stays there, as far as the page's edges allow. Then it goes to a page, if
+   * there's one to go to, unless it's higher than the screen: then the part you were at counts.
+   */
+  fun fit(high: Boolean, to: Int = -1) {
+    val pdf = pdf
+    val desk = desk
+    if (!isReady || pdf == null || desk == null) return
+    if (isDrawing()) { // the last stroke gets to its page first
+      pdf.postDelayed({ fit(high, to) }, SOON)
+      return
     }
+    val place = desk.lasso.page(page())
+    val wide = pdf.width.toFloat()
+    val tall = pdf.height.toFloat()
+    if (place == null || place.isEmpty || wide == 0f || tall == 0f) return
+    val by = if (high) tall / place.height() else wide / place.width()
+    val zoom = (pdf.zoom * by).coerceIn(pdf.minZoom, pdf.maxZoom)
+    val more = zoom / pdf.zoom
+    val x =
+      along(
+        page = (place.left + pdf.scrollX) * more,
+        size = place.width() * more,
+        room = wide,
+        spot = (wide / 2 - place.left) / place.width(),
+      )
+    val y =
+      along(
+        page = (place.top + pdf.scrollY) * more,
+        size = place.height() * more,
+        room = tall,
+        spot = (tall / 2 - place.top) / place.height(),
+      )
+    val isWhole = place.height() * more <= tall + 1
+    desk.side.isHigh = high
+    desk.lasso.clear()
+    pdf.zoom = zoom
+    pdf.scrollTo(x = x.roundToInt(), y = y.roundToInt())
+    if (to >= 0 && isWhole) go(to)
+  }
 
-    @Override public void onViewCreated(View v, Bundle old) {
-        super.onViewCreated(v, old);
-        v.<InProgressStrokesView>findViewById(androidx.pdf.R.id.pdf_wet_strokes_view).setInProgressStrokeCounter(strokes);
-        Guard.still(v.findViewById(androidx.pdf.R.id.pdf_wet_strokes_view));
-        annotationToolbar.setAreAnimationsEnabled$pdf_viewer(false);
-        @SuppressWarnings("unchecked") java.util.Map<androidx.ink.authoring.InProgressStrokeId, Integer> on = (java.util.Map<androidx.ink.authoring.InProgressStrokeId, Integer>) History.get(EditablePdfViewerFragment.class, "strokeIdToPageNumMap", this);
-        lead = new Pencil(v.findViewById(androidx.pdf.R.id.pdf_wet_strokes_view), (androidx.ink.authoring.InProgressStrokesFinishedListener) History.get(EditablePdfViewerFragment.class, "wetStrokesOnFinishedListener", this), on,
-            (pieces, stroke) -> { if (undo != null) undo.add(pieces); });
-        for (int id : new int[] { androidx.pdf.viewer.fragment.R.id.pdfLoadingProgressBar, androidx.pdf.viewer.fragment.R.id.savingProgressBar }) {
-            ProgressBar b = v.findViewById(id);
-            if (b != null) b.setIndeterminateDrawable(null); // a spinner
+  /** Says whether it has its size, and no other is on its way. */
+  fun isSized(): Boolean =
+    pdf?.let { it.width > 0 && it.height > 0 && !it.isLayoutRequested } == true
+
+  /** Keeps where you are in it, for opening it again there. */
+  fun spot(intent: Intent) {
+    val pdf = pdf ?: return
+    intent.putExtra(ZOOM, pdf.zoom).putExtra(X, pdf.scrollX).putExtra(Y, pdf.scrollY)
+  }
+
+  // ---- Undo and Redo
+
+  /**
+   * Undoes, or redoes.
+   *
+   * Each waits its turn, so they're done in the order they were pressed. What the pen starts after
+   * one waits for it too, or that would be what's undone.
+   */
+  fun step(forward: Boolean) {
+    if (undo == null) return
+    steps.add(forward)
+    if (steps.size == 1) next()
+    pause()
+    desk?.able()
+  }
+
+  private fun next() {
+    val desk = desk
+    val undo = undo
+    if (desk == null || undo == null) {
+      steps.clear()
+      return
+    }
+    // A save, or the last step, goes first
+    if (undo.isBusy || desk.saves.isWriting || isDrawing() || desk.rub.isBusy()) {
+      pdf?.postDelayed(::next, SOON)
+      return
+    }
+    val isRedo = steps.removeFirst()
+    if (undo.can(isRedo)) {
+      desk.lasso.clear()
+      undo.step(isRedo)
+    }
+    if (steps.isEmpty()) pause() else next()
+  }
+
+  private fun pause() {
+    desk?.run { hand.hold(isBeside || steps.isNotEmpty()) }
+  }
+
+  /** Says whether a step waits its turn. */
+  fun isWaiting(): Boolean = steps.isNotEmpty()
+
+  /**
+   * Says whether one is about to be done.
+   *
+   * A save before then would be of the page without it.
+   */
+  fun isStepping(): Boolean =
+    steps.isNotEmpty() && !isDrawing() && desk?.run { rub.isBusy() } != true
+
+  // ---- what the library tells
+
+  override fun onPdfViewCreated(pdfView: PdfView) {
+    super.onPdfViewCreated(pdfView)
+    pdf = pdfView
+    grip = Grip(pdfView)
+    Guard.watch(pdfView)
+    pdfView.addOnViewportChangedListener(Viewport())
+  }
+
+  private inner class Viewport : PdfView.OnViewportChangedListener {
+    override fun onViewportChanged(
+      firstVisiblePage: Int,
+      visiblePagesCount: Int,
+      pageLocations: SparseArray<RectF>,
+      zoomLevel: Float,
+    ) {
+      val desk = desk ?: return
+      desk.lasso.place(
+        pages = pageLocations,
+        first = firstVisiblePage,
+        count = visiblePagesCount,
+        zoom = zoomLevel,
+      )
+      desk.over?.place(
+        pages = pageLocations,
+        first = firstVisiblePage,
+        count = visiblePagesCount,
+      )
+      desk.together.soon()
+      desk.paged()
+    }
+  }
+
+  override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
+    super.onViewCreated(view, savedInstanceState)
+    val live = part<InProgressStrokesView>(PdfR.id.pdf_wet_strokes_view)
+    live.inProgressStrokeCounter = strokes
+    Guard.still(live)
+    annotationToolbar.areAnimationsEnabled = false
+    @Suppress("UNCHECKED_CAST") // that's what it's a map of
+    val pages = its("strokeIdToPageNumMap") as Map<InProgressStrokeId, Int>
+    val theirs = its("wetStrokesOnFinishedListener") as InProgressStrokesFinishedListener
+    pencil = Pencil(view = live, theirs = theirs, pages = pages) { undo?.add(it) }
+    for (id in SPINNERS) view.findViewById<ProgressBar>(id)?.indeterminateDrawable = null
+    (requireActivity() as WkshtActivity).begin(this)
+  }
+
+  override fun onLoadDocumentSuccess(document: PdfDocument) {
+    super.onLoadDocumentSuccess(document)
+    isEditModeEnabled = true
+    val desk = desk ?: return
+    val pdf = pdf ?: return
+    val undo = History(model)
+    undo.also = desk.lasso::page
+    undo.renamed = desk.lasso::renamed
+    this.undo = undo
+    desk.pens.begin()
+    pages = document.pageCount
+    isReady = true
+    desk.opened(document)
+    val intent = desk.screen.intent
+    val asked = if (intent.getBooleanExtra("beside", false)) 0 else intent.getIntExtra("page", 0)
+    // A section's part of it, or where you were
+    val at = if (asked > 0) asked - 1 else desk.place()
+    val to = if (at in 1 until pages) at else 0
+    if (to > 0) {
+      aim = to
+      pdf.post { Guard.sized(pdf) { pdf.scrollToPage(to) } }
+    }
+    if (intent.hasExtra(ZOOM)) again(desk, pdf, intent)
+    pdf.post(::hideTools)
+    pdf.post { if (isAdded) desk.side.begin(to) }
+  }
+
+  /** Hears that it opened again by itself, for a newer copy: everything is as it was. */
+  private fun again(desk: Desk, pdf: PdfView, intent: Intent) {
+    val zoom = intent.getFloatExtra(ZOOM, 1f)
+    val x = intent.getIntExtra(X, 0)
+    val y = intent.getIntExtra(Y, 0)
+    if (intent.hasExtra(HIGH)) desk.side.isHigh = intent.getBooleanExtra(HIGH, false)
+    if (desk.side.film == null) {
+      pdf.post {
+        Guard.sized(pdf) {
+          pdf.zoom = zoom
+          pdf.scrollTo(x = x, y = y)
         }
-        v.findViewById(androidx.pdf.viewer.fragment.R.id.pdfContentLayout).setOnTouchListener(home().hand = new Hand(this));
-        home().buttons();
+      }
     }
+    if (intent.getBooleanExtra(HIDDEN, false)) desk.pens.hide()
+    if (intent.getBooleanExtra(ANSWERS, false)) desk.cover()
+    for (name in listOf(ZOOM, X, Y, HIGH, HIDDEN, ANSWERS)) intent.removeExtra(name)
+  }
 
-    @Override public void onLoadDocumentSuccess(PdfDocument d) {
-        super.onLoadDocumentSuccess(d);
-        setEditModeEnabled(true);
-        undo = new History(getDocumentViewModel());
-        undo.also = home().lasso::page;
-        undo.renamed = home().lasso::renamed;
-        home().pens.begin();
-        pages = d.getPageCount();
-        ready = true;
-        home().sections = new Sections(home(), d);
-        home().paged();
-        home().quiet.requestFocus();
-        android.content.Intent i = home().getIntent();
-        int p = i.getBooleanExtra("beside", false) || i.getIntExtra("page", 0) < 1 ? home().place().getInt(home().paper.getFile().getName(), 0) : i.getIntExtra("page", 0) - 1; // a section's part of it, or where you were
-        if (p > 0 && p < d.getPageCount()) { aim = p; pdf.post(() -> Guard.sized(pdf, () -> pdf.scrollToPage(p))); }
-        if (i.hasExtra("zoom")) { // it opened again by itself, for a newer copy: everything as it was
-            float z = i.getFloatExtra("zoom", 1);
-            int x = i.getIntExtra("x", 0), y = i.getIntExtra("y", 0);
-            if (i.hasExtra("high")) home().fitted = i.getBooleanExtra("high", false);
-            if (home().film == null) pdf.post(() -> Guard.sized(pdf, () -> { pdf.setZoom(z); pdf.scrollTo(x, y); }));
-            if (i.getBooleanExtra("hidden", false)) home().pens.hide();
-            if (i.getBooleanExtra("answers", false)) home().answers();
-            for (String n : new String[] { "zoom", "x", "y", "high", "hidden", "answers" }) i.removeExtra(n);
-        }
-        pdf.post(this::hideTools);
-        pdf.post(() -> { if (isAdded() && home() != null) home().begin(p > 0 && p < pages ? p : 0); });
+  /**
+   * Puts the library's own tool row out of sight, off the screen: the bar works it.
+   *
+   * And no view turns gray when a key is pressed.
+   */
+  private fun hideTools() {
+    val its = view ?: return
+    annotationToolbar.translationY = -20_000f
+    annotationToolbar.descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
+    annotationToolbar.importantForAccessibility =
+      View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+    plain(its)
+  }
+
+  override fun onLoadDocumentError(error: Throwable) {
+    super.onLoadDocumentError(error)
+    activity?.let { Opener.say(it, "That wksht can't be opened: ${error.message.orEmpty()}") }
+  }
+
+  // ---- saving
+
+  /**
+   * Puts what was written into the PDF, beside the screen's own work.
+   *
+   * It isn't when the pen has only just been here, or when the wksht is put aside. Then the library
+   * does it at once and everything waits, so nothing that is still on its way can be lost.
+   */
+  fun apply() {
+    val isStill = desk?.run { rest.isStill(NEAR) } == true
+    if (!isStill || isDrawing() || !isResumed) {
+      applyDraftEdits()
+      return
     }
-
-    /** The library's own tool row goes out of sight, off the screen: the bar works it. And no view turns gray when a key is pressed. */
-    private void hideTools() {
-        annotationToolbar.setTranslationY(-20_000);
-        annotationToolbar.setDescendantFocusability(ViewGroup.FOCUS_BLOCK_DESCENDANTS);
-        annotationToolbar.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
-        plain(requireView());
+    beside(on = true)
+    var hasBegun = false
+    try {
+      Saver.run(model, ::applyDraftEdits)
+      hasBegun = true
+    } finally {
+      if (!hasBegun) beside(on = false)
     }
+  }
 
-    static void plain(View v) {
-        v.setDefaultFocusHighlightEnabled(false);
-        if (v instanceof ViewGroup) for (int i = 0; i < ((ViewGroup) v).getChildCount(); i++) plain(((ViewGroup) v).getChildAt(i));
+  private fun beside(on: Boolean) {
+    isBeside = on
+    pause()
+  }
+
+  override fun onApplyEditsSuccess(handle: PdfWriteHandle) {
+    undo?.after()
+    beside(on = false)
+    desk?.run { saves.write(handle) }
+  }
+
+  override fun onApplyEditsFailed(error: Throwable) {
+    beside(on = false)
+    desk?.run { saves.failed(error) }
+  }
+
+  /** Lets go of what it had. */
+  fun close() {
+    pencil?.close()
+  }
+
+  companion object {
+    private val TYPE = EditablePdfViewerFragment::class.java
+    /** What the screen's intent has, when it opens again where you were. */
+    const val HIGH: String = "high"
+    const val HIDDEN: String = "hidden"
+    const val ANSWERS: String = "answers"
+    private const val ZOOM = "zoom"
+    private const val X = "x"
+    private const val Y = "y"
+
+    /** How long until it looks again, in ms. */
+    private const val SOON = 40L
+
+    /** How long ago the pen has to be for a save beside the screen, in ms. */
+    private const val NEAR = 2000L
+
+    private val SPINNERS =
+      listOf(
+        ViewerR.id.pdfLoadingProgressBar,
+        ViewerR.id.savingProgressBar,
+      )
+
+    /**
+     * Gives where to scroll to.
+     *
+     * A page that fits is in the middle. Of a longer one, the same spot stays in the middle.
+     */
+    private fun along(page: Float, size: Float, room: Float, spot: Float) =
+      if (size <= room + 1) {
+        page - (room - size) / 2
+      } else {
+        (page + spot * size - room / 2).coerceIn(page, page + size - room)
+      }
+
+    /** Sees that no view turns gray when a key is pressed. */
+    fun plain(view: View) {
+      view.defaultFocusHighlightEnabled = false
+      if (view is ViewGroup) for (i in 0 until view.childCount) plain(view.getChildAt(i))
     }
-
-    @Override public void onLoadDocumentError(Throwable e) {
-        super.onLoadDocumentError(e);
-        Opener.say(home(), "That wksht can't be opened: " + e.getMessage());
-    }
-
-    /** Put what was written into the PDF. Beside the screen's own work, unless the pen has only just been here or the wksht is put
-     *  aside: then the library does it at once, and everything waits, so nothing that is still on its way can be lost. */
-    void apply() {
-        WkshtActivity h = home();
-        if (h.hand == null || h.down || drawing() || !isResumed() || SystemClock.uptimeMillis() - h.lastPen < 2_000) { applyDraftEdits(); return; }
-        saving(true);
-        try { Saver.run(getDocumentViewModel(), this::applyDraftEdits); } catch (RuntimeException e) { saving(false); throw e; }
-    }
-
-    @Override public void onApplyEditsSuccess(PdfWriteHandle h) { if (undo != null) undo.after(); saving(false); home().write(h); }
-    @Override public void onApplyEditsFailed(Throwable e) { saving(false); home().failed(e); }
+  }
 }

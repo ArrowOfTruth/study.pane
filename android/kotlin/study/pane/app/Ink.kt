@@ -1,90 +1,196 @@
-package study.pane.app;
+package study.pane.app
 
-import android.graphics.Canvas;
-import android.graphics.Color;
-import android.graphics.Paint;
-import android.graphics.Path;
-import java.util.Locale;
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Path
+import java.util.Locale
+import kotlin.math.min
+import kotlin.math.roundToInt
 
 /** A pen: what it is, its width in points, and its color. Kept as text: "PEN 1.5 #FF3636". */
-final class Ink {
-    static final String PEN = "PEN", LIGHT = "HIGHLIGHTER", LEAD = "PENCIL"; // the library has the first two; the pencil is Pencil's
+internal class Ink(val kind: String, val width: Float, color: Int) {
+  /** Its color, which is never see-through. */
+  val color: Int = color or OPAQUE
+
+  /** Whether it's a highlighter. */
+  val isLight: Boolean = kind == LIGHT
+
+  private val isLead = kind == LEAD
+
+  /** Gives which of its kind's widths it has, from 0. */
+  fun step(): Int =
+    if (isLight) (width / LIGHT_STEP).roundToInt() - 2 else (width / PEN_STEP).roundToInt() - 1
+
+  /** Gives the same with another of those widths. */
+  fun step(to: Int): Ink =
+    Ink(kind, if (isLight) (to + 2) * LIGHT_STEP else (to + 1) * PEN_STEP, color)
+
+  /** Gives how many widths its kind has. */
+  fun steps(): Int = if (isLight) LIGHT_STEPS else PEN_STEPS
+
+  /** Gives the same in another color. */
+  fun color(to: Int): Ink = Ink(kind, width, to)
+
+  override fun toString(): String = "$kind ${size(width)} ${hex(color)}"
+
+  override fun equals(other: Any?): Boolean = other is Ink && other.toString() == toString()
+
+  override fun hashCode(): Int = toString().hashCode()
+
+  /**
+   * Draws the pen standing in a box.
+   *
+   * Every kind has one shape, whatever its color and width (the user's rule, 2026.12.26): the same
+   * body, in its own color, and a tip of its own, which is a pen's fine point, a pencil's wooden
+   * cone, or a highlighter's slanted felt. The one in use stands higher, on a light ground.
+   */
+  fun draw(canvas: Canvas, width: Float, height: Float, dp: Float, up: Boolean) {
+    val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    val x = width / 2
+    val half = HALF * dp
+    val top = canvas.stand(paint = paint, width = width, height = height, dp = dp, up = up)
+    val body = top + 11 * dp
+    if (isLight) {
+      val felt = 2.8f * dp
+      val end = top + 7 * dp
+      canvas.shape(
+        paint,
+        color,
+        x - felt,
+        top + 3.5f * dp,
+        x + felt,
+        top,
+        x + felt,
+        end,
+        x - felt,
+        end,
+      )
+      val holder = 3.4f * dp
+      val from = top + 6 * dp
+      canvas.shape(paint, METAL, x - holder, from, x + holder, from, x + half, body, x - half, body)
+    } else {
+      canvas.shape(paint, if (isLead) WOOD else METAL, x, top, x + half, body, x - half, body)
+      val long = if (isLead) 4.6f else 3.6f
+      val wide = half * long / 11
+      canvas.shape(paint, color, x, top, x + wide, top + long * dp, x - wide, top + long * dp)
+    }
+    canvas.shape(paint, color, x - half, body, x + half, body, x + half, height, x - half, height)
+    canvas.shine(paint = paint, x = x, half = half, top = body, height = height)
+  }
+
+  companion object {
+    /** The kinds. The library has the first two; the pencil is Pencil's. */
+    const val PEN: String = "PEN"
+    const val LIGHT: String = "HIGHLIGHTER"
+    const val LEAD: String = "PENCIL"
+
+    /** All of them, in the order they're shown. */
+    val KINDS: List<String> = listOf(PEN, LEAD, LIGHT)
+
     /** The widths there are: 0.5 to 10 by halves, and 8 to 80 by fours. */
-    static final float PEN_STEP = 0.5f, LIGHT_STEP = 4;
-    static final int PEN_STEPS = 20, LIGHT_STEPS = 19;
+    private const val PEN_STEP = 0.5f
+    private const val LIGHT_STEP = 4f
+    private const val PEN_STEPS = 20
+    private const val LIGHT_STEPS = 19
 
-    static final String[] KINDS = { PEN, LEAD, LIGHT };
+    private const val OPAQUE = 0xff shl 24
 
-    final String kind;
-    final boolean light;
-    final float width;
-    final int color;
+    /** Half of how wide each is drawn, in dp. */
+    private const val HALF = 5f
 
-    Ink(String kind, float width, int color) { this.kind = kind; light = kind.equals(LIGHT); this.width = width; this.color = color | 0xff000000; }
+    private val WOOD = Color.rgb(0xe3, 0xb7, 0x78)
+    private val METAL = Color.rgb(0x9a, 0x9d, 0xa3)
+    private val RUBBER = Color.rgb(0xe7, 0x9a, 0xa6)
+    private val SLEEVE = Color.rgb(0x5d, 0x6b, 0x7a)
+    private val GROUND = Color.argb(0x24, 0x27, 0x32, 0x3d)
+    private val SHINE = Color.argb(0x38, 0xff, 0xff, 0xff)
 
-    static Ink of(String s) {
-        try {
-            String[] p = s.split(" ");
-            return new Ink(p[0].equals(LIGHT) ? LIGHT : p[0].equals(LEAD) ? LEAD : PEN, Float.parseFloat(p[1]), Color.parseColor(p[2]));
-        } catch (RuntimeException e) { return null; }
+    /** Reads one, or gives nothing when that isn't one. */
+    fun of(text: String): Ink? {
+      val parts = text.split(' ')
+      val width = parts.getOrNull(1)?.toFloatOrNull()
+      val color = parts.getOrNull(2).orEmpty()
+      if (width == null || color.isEmpty()) return null
+      val kind = parts.first().takeIf { it in KINDS } ?: PEN
+      return try {
+        Ink(kind, width, Color.parseColor(color))
+      } catch (_: IllegalArgumentException) {
+        null
+      }
     }
 
-    static String hex(int color) { return String.format(Locale.ROOT, "#%06X", color & 0xffffff); }
-    static String size(float w) { return w == Math.round(w) ? String.valueOf(Math.round(w)) : String.valueOf(w); }
+    /** Writes a color as its code. */
+    fun hex(color: Int): String = String.format(Locale.ROOT, "#%06X", color and 0xffffff)
 
-    static String name(String kind) { return kind.equals(LIGHT) ? "Highlighter" : kind.equals(LEAD) ? "Pencil" : "Pen"; }
-    /** One of this kind to start with. */
-    static Ink first(String kind) { return kind.equals(LIGHT) ? new Ink(kind, 24, 0xffffff00) : kind.equals(LEAD) ? new Ink(kind, 1.5f, 0xff2b2b2b) : new Ink(kind, 1, 0xff000000); }
+    /** Writes a width as short as it goes: 2, or 1.5. */
+    fun size(width: Float): String =
+      if (width == width.roundToInt().toFloat()) "${width.roundToInt()}" else "$width"
 
-    int step() { return light ? Math.round(width / LIGHT_STEP) - 2 : Math.round(width / PEN_STEP) - 1; }
-    Ink step(int n) { return new Ink(kind, light ? (n + 2) * LIGHT_STEP : (n + 1) * PEN_STEP, color); }
-    int steps() { return light ? LIGHT_STEPS : PEN_STEPS; }
-    Ink color(int c) { return new Ink(kind, width, c); }
+    /** Gives what a kind is called. */
+    fun name(kind: String): String =
+      when (kind) {
+        LIGHT -> "Highlighter"
+        LEAD -> "Pencil"
+        else -> "Pen"
+      }
 
-    @Override public String toString() { return kind + " " + size(width) + " " + hex(color); }
-    @Override public boolean equals(Object o) { return o instanceof Ink && o.toString().equals(toString()); }
-    @Override public int hashCode() { return toString().hashCode(); }
+    /** Gives one of this kind to start with. */
+    fun first(kind: String): Ink =
+      when (kind) {
+        LIGHT -> Ink(kind, width = 24f, color = 0xffff00)
+        LEAD -> Ink(kind, width = 1.5f, color = 0x2b2b2b)
+        else -> Ink(kind, width = 1f, color = 0)
+      }
 
-    /** The pen standing in a box. Every kind has one shape, whatever its color and width (the user's rule, 2026.12.26): the same body, in its own color, and a tip of its own, which is a pen's fine
-     *  point, a pencil's wooden cone, or a highlighter's slanted felt. The one in use stands higher, on a light ground. */
-    void draw(Canvas c, float w, float h, float dp, boolean up) {
-        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
-        float x = w / 2, half = HALF * dp, top = stand(c, p, w, h, dp, up), body = top + 11 * dp;
-        Path s = new Path();
-        if (light) shape(c, p, s, color, x - 2.8f * dp, top + 3.5f * dp, x + 2.8f * dp, top, x + 2.8f * dp, top + 7 * dp, x - 2.8f * dp, top + 7 * dp);
-        shape(c, p, s, kind.equals(LEAD) ? WOOD : METAL, light ? new float[] { x - 3.4f * dp, top + 6 * dp, x + 3.4f * dp, top + 6 * dp, x + half, body, x - half, body } : new float[] { x, top, x + half, body, x - half, body });
-        if (!light) { float n = kind.equals(LEAD) ? 4.6f : 3.6f, k = half * n / 11; shape(c, p, s, color, x, top, x + k, top + n * dp, x - k, top + n * dp); } // the point
-        shape(c, p, s, color, x - half, body, x + half, body, x + half, h, x - half, h);
-        p.setColor(0x38ffffff); // a shine, which also shows a black one
-        c.drawRect(x - half * 0.5f, body, x - half * 0.05f, h, p);
+    /** Draws the eraser the same way: a rubber block in its sleeve. */
+    fun rubber(canvas: Canvas, width: Float, height: Float, dp: Float, up: Boolean) {
+      val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+      val x = width / 2
+      val half = HALF * dp
+      val top = canvas.stand(paint = paint, width = width, height = height, dp = dp, up = up)
+      val round = 2.5f * dp
+      paint.color = RUBBER
+      canvas.drawRoundRect(x - half, top, x + half, top + 14 * dp, round, round, paint)
+      paint.color = SLEEVE
+      canvas.drawRect(x - half, top + 9 * dp, x + half, height, paint)
+      canvas.shine(paint = paint, x = x, half = half, top = top + 9 * dp, height = height)
     }
 
-    /** The eraser, drawn the same way: a rubber block in its sleeve. */
-    static void rubber(Canvas c, float w, float h, float dp, boolean up) {
-        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
-        float x = w / 2, half = HALF * dp, top = stand(c, p, w, h, dp, up);
-        p.setColor(0xffe79aa6);
-        c.drawRoundRect(x - half, top, x + half, top + 14 * dp, 2.5f * dp, 2.5f * dp, p);
-        p.setColor(0xff5d6b7a);
-        c.drawRect(x - half, top + 9 * dp, x + half, h, p);
-        p.setColor(0x38ffffff);
-        c.drawRect(x - half * 0.5f, top + 9 * dp, x - half * 0.05f, h, p);
+    /**
+     * Gives where its tip is, and draws the ground under the one in use.
+     *
+     * That goes from the bar's top edge to its bottom (the user's choice, 2026.12.26).
+     */
+    private fun Canvas.stand(
+      paint: Paint,
+      width: Float,
+      height: Float,
+      dp: Float,
+      up: Boolean,
+    ): Float {
+      if (!up) return 15 * dp
+      val x = width / 2
+      val half = min(x, 13 * dp)
+      paint.color = GROUND
+      drawRoundRect(x - half, 0f, x + half, height, 8 * dp, 8 * dp, paint)
+      return 7 * dp
     }
 
-    private static final float HALF = 5; // dp: half of what each is wide
-    private static final int WOOD = 0xffe3b778, METAL = 0xff9a9da3;
-    /** Where its tip is, with the ground under the one in use, which goes from the bar's top edge to its bottom (the user's choice, 2026.12.26). */
-    private static float stand(Canvas c, Paint p, float w, float h, float dp, boolean up) {
-        p.setColor(0x2427323d);
-        if (up) c.drawRoundRect(w / 2 - Math.min(w / 2, 13 * dp), 0, w / 2 + Math.min(w / 2, 13 * dp), h, 8 * dp, 8 * dp, p);
-        return up ? 7 * dp : 15 * dp;
+    /** Draws a shine down the body, which also shows a black one. */
+    private fun Canvas.shine(paint: Paint, x: Float, half: Float, top: Float, height: Float) {
+      paint.color = SHINE
+      drawRect(x - half * 0.5f, top, x - half * 0.05f, height, paint)
     }
-    private static void shape(Canvas c, Paint p, Path s, int fill, float... at) {
-        s.reset();
-        s.moveTo(at[0], at[1]);
-        for (int i = 2; i < at.length; i += 2) s.lineTo(at[i], at[i + 1]);
-        s.close();
-        p.setColor(fill);
-        c.drawPath(s, p);
+
+    /** Fills a shape, from its corners: x, y, x, y, and so on. */
+    private fun Canvas.shape(paint: Paint, fill: Int, vararg at: Float) {
+      val path = Path()
+      path.moveTo(at[0], at[1])
+      for (i in 2 until at.size step 2) path.lineTo(at[i], at[i + 1])
+      path.close()
+      paint.color = fill
+      drawPath(path, paint)
     }
+  }
 }

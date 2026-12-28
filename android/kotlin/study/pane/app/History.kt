@@ -1,314 +1,464 @@
-package study.pane.app;
+package study.pane.app
 
-import android.graphics.RectF;
-import androidx.pdf.annotation.content.HighlightAnnotation;
-import androidx.pdf.annotation.content.KeyedPdfAnnotation;
-import androidx.pdf.annotation.content.PdfAnnotation;
-import androidx.pdf.annotation.content.StampAnnotation;
-import androidx.pdf.annotation.history.AnnotationRecordsHistoryImpl;
-import androidx.pdf.annotation.history.AnnotationRecordsHistoryManager;
-import androidx.pdf.annotation.manager.PdfAnnotationsManager;
-import androidx.pdf.annotation.models.KeyedAnnotationRecord;
-import androidx.pdf.annotation.operations.AnnotationOperationsTracker;
-import androidx.pdf.annotation.registry.AnnotationHandleRegistry;
-import androidx.pdf.ink.EditableDocumentViewModel;
-import java.lang.reflect.Field;
-import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.IdentityHashMap;
-import java.util.Iterator;
-import java.util.LinkedList;
-import java.util.List;
-import java.util.Map;
-import java.util.TreeSet;
-import java.util.function.Consumer;
-import java.util.function.IntSupplier;
-import kotlinx.coroutines.flow.MutableStateFlow;
+import android.graphics.RectF
+import android.util.Log
+import androidx.pdf.annotation.content.HighlightAnnotation
+import androidx.pdf.annotation.content.KeyedPdfAnnotation
+import androidx.pdf.annotation.content.PdfAnnotation
+import androidx.pdf.annotation.content.StampAnnotation
+import androidx.pdf.annotation.history.AnnotationRecordsHistoryImpl
+import androidx.pdf.annotation.history.AnnotationRecordsHistoryManager
+import androidx.pdf.annotation.manager.PdfAnnotationsManager
+import androidx.pdf.annotation.manager.PdfDocumentAnnotationsManager
+import androidx.pdf.annotation.models.KeyedAnnotationRecord
+import androidx.pdf.annotation.operations.AnnotationOperationsTracker
+import androidx.pdf.annotation.registry.AnnotationHandleRegistry
+import androidx.pdf.annotation.repository.AnnotationsRepository
+import androidx.pdf.ink.EditableDocumentViewModel
+import java.util.IdentityHashMap
+import java.util.LinkedList
+import kotlin.math.abs
+import kotlin.math.max
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 
-/** Undo and Redo that outlast a save. Google's library forgets both at each one, because a saved stroke gets a new name. So what
- *  could be undone is kept aside, and put back under the new names: a page's strokes are in the same order before and after. If
- *  they ever don't match, nothing is put back, and Undo starts over, as the library has it. Undo and Redo themselves are done here too:
- *  the library's lose a move, and put back an erased stroke that was already saved a second time. */
-final class History {
-    private static final int MOST = AnnotationRecordsHistoryManager.MAX_STACK_SIZE;
-    private final EditableDocumentViewModel model;
-    private List<KeyedAnnotationRecord> undo, redo, saved = new ArrayList<>(); // saved: what could be undone when the file was last right
-    private Map<Integer, List<KeyedPdfAnnotation>> was;
-    private final IdentityHashMap<KeyedAnnotationRecord, Move> moves = new IdentityHashMap<>();
-    private boolean busy;
-    private int saves;
-    IntSupplier also = () -> -1; // a page whose strokes' new names someone else needs too
-    Consumer<Map<String, String>> renamed = n -> { }; // told them after each save, or null when they aren't known
+/** The strokes on some pages, by the page. */
+internal typealias Strokes = Map<Int, List<KeyedPdfAnnotation>>
 
-    /** Strokes moved together: each one before and after. Or drawn together, the pieces of one large pencil stroke: then there is no before. Or erased in one rub: no after. */
-    private static final class Move { final List<KeyedPdfAnnotation> from, to; Move(List<KeyedPdfAnnotation> f, List<KeyedPdfAnnotation> t) { from = f; to = t; } }
+/**
+ * Undo and Redo that outlast a save.
+ *
+ * Google's library forgets both at each one, because a saved stroke gets a new name. So what could
+ * be undone is kept aside, and put back under the new names: a page's strokes are in the same order
+ * before and after. If they ever don't match, nothing is put back, and Undo starts over, as the
+ * library has it.
+ *
+ * Undo and Redo themselves are done here too: the library's lose a move, and put back an erased
+ * stroke that was already saved a second time.
+ */
+internal class History(private val model: EditableDocumentViewModel) {
+  /**
+   * Strokes moved together: each one before and after.
+   *
+   * Or drawn together, the pieces of one large pencil stroke: then there's no before. Or erased in
+   * one rub: no after.
+   */
+  private data class Move(val from: List<KeyedPdfAnnotation>, val to: List<KeyedPdfAnnotation>)
 
-    History(EditableDocumentViewModel m) { model = m; }
+  /** What could be undone and redone just before a save, and the strokes on those pages. */
+  private data class Noted(
+    val undo: List<KeyedAnnotationRecord>,
+    val redo: List<KeyedAnnotationRecord>,
+    val was: Strokes,
+  )
 
-    /** Whether anything was written, erased, undone, or redone since the last save. */
-    boolean changed() { return !same(stack("undoStack"), saved); }
-    boolean busy() { return busy; }
-    /** Whether there's something to undo, or to redo, right now. The library tells its buttons a moment later, and a tap in that moment would be lost. */
-    boolean can(boolean forward) { return !stack(forward ? "redoStack" : "undoStack").isEmpty(); }
-    int saves() { return saves; }
+  /** A page whose strokes' new names someone else needs too, or -1. */
+  var also: () -> Int = { -1 }
 
-    /** Undo, or redo. */
-    void step(boolean forward) {
-        LinkedList<KeyedAnnotationRecord> from = stack(forward ? "redoStack" : "undoStack"), to = stack(forward ? "undoStack" : "redoStack");
-        if (busy || from.isEmpty()) return;
-        KeyedAnnotationRecord x = from.pop();
-        to.push(x);
-        flags();
-        Move m = moves.get(x);
-        KeyedPdfAnnotation a = x.getKeyedAnnotation();
-        busy = true;
-        Consumer<Boolean> then = ok -> { busy = false; draw(); };
-        if (m != null && m.from.isEmpty()) all(m.to, 0, forward, then);
-        else if (m != null && m.to.isEmpty()) all(m.from, 0, !forward, then);
-        else if (m != null) change(forward ? m.to : m.from, 0, then);
-        else if (x.getRecordType() == KeyedAnnotationRecord.Add.INSTANCE == forward) back(a, then);
-        else Later.call(k -> manager().removeAnnotation(a.getKey(), (kotlin.coroutines.Continuation<? super PdfAnnotation>) (Object) k), (v, wrong) -> { if (wrong != null) android.util.Log.e("pane", "undo", wrong); then.accept(wrong == null); });
+  /** Told the names after each save, or nothing when they aren't known. */
+  var renamed: (Map<String, String>?) -> Unit = {}
+
+  /** Whether a step, a save's last part, or a rub is under way. */
+  var isBusy: Boolean = false
+    private set
+
+  /** How many saves there were. */
+  var saves: Int = 0
+    private set
+
+  /** It goes on when the wksht is left: a save waits for it. */
+  private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+  private var noted: Noted? = null
+
+  /** What could be undone when the file was last right. */
+  private var saved = emptyList<KeyedAnnotationRecord>()
+
+  /** What each step did when it's more than one stroke. Two steps can look the same. */
+  private val moves = IdentityHashMap<KeyedAnnotationRecord, Move>()
+
+  /** What this rub has erased, how many strokes are still on their way out, and if it's ending. */
+  private var rubbed: List<KeyedPdfAnnotation>? = null
+  private var going = 0
+  private var isEnding = false
+
+  /** Does this now, up to where it has to wait for the library. */
+  private fun begin(work: suspend CoroutineScope.() -> Unit) {
+    scope.launch(start = CoroutineStart.UNDISPATCHED, block = work)
+  }
+
+  /** Says whether anything was written, erased, undone, or redone since the last save. */
+  fun isChanged(): Boolean = !isSame(one = stack(forward = false), other = saved)
+
+  /**
+   * Says whether there's something to undo, or to redo, right now.
+   *
+   * The library tells its buttons a moment later, and a tap in that moment would be lost.
+   */
+  fun can(forward: Boolean): Boolean = stack(forward).isNotEmpty()
+
+  /** Undoes, or redoes. */
+  fun step(forward: Boolean) {
+    val from = stack(forward)
+    if (isBusy || from.isEmpty()) return
+    val record = from.pop()
+    stack(!forward).push(record)
+    flags()
+    isBusy = true
+    begin {
+      redo(record, forward)
+      isBusy = false
+      draw()
+    }
+  }
+
+  private suspend fun redo(record: KeyedAnnotationRecord, forward: Boolean) {
+    val move = moves[record]
+    val stroke = record.keyedAnnotation
+    when {
+      move == null -> {
+        val isAdded = record.recordType == KeyedAnnotationRecord.Add
+        if (isAdded == forward) back(stroke) else remove(stroke)
+      }
+      move.from.isEmpty() -> all(move.to, back = forward)
+      move.to.isEmpty() -> all(move.from, back = !forward)
+      else -> change(if (forward) move.to else move.from)
+    }
+  }
+
+  /**
+   * Moves strokes, as one step for Undo.
+   *
+   * `from` is each as it is, `to` as it should be, under the same names.
+   */
+  fun move(
+    from: List<KeyedPdfAnnotation>,
+    to: List<KeyedPdfAnnotation>,
+    then: (Boolean) -> Unit,
+  ) {
+    isBusy = true
+    begin {
+      val isMoved = change(to)
+      isBusy = false
+      if (isMoved) {
+        records()?.recordUpdate(from.first())
+        remember(from, to)
+      }
+      draw()
+      then(isMoved)
+    }
+  }
+
+  /** Adds a stroke that comes in one piece or several, as one step for Undo. */
+  fun add(pieces: List<PdfAnnotation>) {
+    val manager = manager() ?: return
+    val strokes = pieces.map { KeyedPdfAnnotation(manager.addAnnotation(it), it) }
+    records()?.recordAdd(strokes.first())
+    if (strokes.size > 1) remember(from = emptyList(), to = strokes)
+    draw()
+  }
+
+  /** Notes what the step that was just recorded did. */
+  private fun remember(from: List<KeyedPdfAnnotation>, to: List<KeyedPdfAnnotation>) {
+    stack(forward = false).peek()?.let { moves[it] = Move(from = from.toList(), to = to.toList()) }
+  }
+
+  // ---- the eraser. One rub, whatever it takes away, is one step for Undo, and nothing is saved or
+  // undone until it ends
+
+  /** Hears that a rub begins, or ends. */
+  fun rubbing(on: Boolean) {
+    if (on) {
+      if (rubbed == null) rubbed = emptyList()
+      isBusy = true
+      return
+    }
+    val strokes = rubbed ?: return
+    isEnding = going > 0
+    if (isEnding) return
+    rubbed = null
+    isBusy = false
+    if (strokes.isEmpty()) return
+    records()?.recordRemove(strokes.first())
+    if (strokes.size > 1) remember(from = strokes, to = emptyList())
+  }
+
+  /** Erases these, as part of the rub. */
+  fun erase(strokes: List<KeyedPdfAnnotation>) {
+    going++
+    rubbed = rubbed?.plus(strokes)
+    begin {
+      all(strokes, back = false)
+      going--
+      draw()
+      if (isEnding) rubbing(on = false)
+    }
+  }
+
+  // ---- what it asks of the library
+
+  /**
+   * Asks the library for something, and gives nothing when that goes wrong.
+   *
+   * It can in any way at all, and nothing may keep a save from going on.
+   */
+  @Suppress("TooGenericExceptionCaught") // see above
+  private inline fun <T> asked(what: String, ask: () -> T): T? =
+    try {
+      ask()
+    } catch (e: Throwable) {
+      Log.e(TAG, what, e)
+      null
     }
 
-    /** Move strokes: `from` is each as it is, `to` as it should be, under the same names. One step for Undo. */
-    void move(List<KeyedPdfAnnotation> from, List<KeyedPdfAnnotation> to, Consumer<Boolean> then) {
-        busy = true;
-        change(to, 0, ok -> {
-            busy = false;
-            if (ok) {
-                ((AnnotationRecordsHistoryManager) get(EditableDocumentViewModel.class, "recordsHistoryManager", model)).recordUpdate(from.get(0));
-                moves.put(stack("undoStack").peek(), new Move(new ArrayList<>(from), new ArrayList<>(to)));
-            }
-            draw();
-            then.accept(ok);
-        });
+  /** Puts all of these back, or takes them away. */
+  private suspend fun all(strokes: List<KeyedPdfAnnotation>, back: Boolean) {
+    for (stroke in strokes) if (back) back(stroke) else remove(stroke)
+  }
+
+  private suspend fun remove(stroke: KeyedPdfAnnotation) {
+    asked("undo") { manager()?.removeAnnotation(stroke.key) }
+  }
+
+  /** Gives each stroke the shape it has in the list, and says whether that went well. */
+  private suspend fun change(strokes: List<KeyedPdfAnnotation>): Boolean = strokes.all { stroke ->
+    asked("move") {
+      checkNotNull(manager()).updateAnnotation(stroke.key, stroke.annotation)
+      true
+    } == true
+  }
+
+  /** Puts a stroke back. One that's in the saved PDF is only no longer removed, never added. */
+  private suspend fun back(stroke: KeyedPdfAnnotation) {
+    val manager = manager() ?: return
+    val names = part("handleRegistry") as AnnotationHandleRegistry
+    if (names.getSourceId(stroke.key) == null) {
+      manager.addAnnotation(stroke)
+      return
+    }
+    (part("operationsTracker") as AnnotationOperationsTracker).removeEntry(stroke.key)
+    change(listOf(stroke)) // it may have been moved before it was erased
+  }
+
+  /** Shows the pages as they are now. */
+  private fun draw() {
+    val pages = model.visiblePageRange
+    model.fetchAnnotationsForPageRange(startPage = pages.first, endPage = pages.last)
+  }
+
+  /**
+   * Reads everything written on these pages, saved or not. It gives nothing if it can't be read.
+   */
+  fun strokes(pages: Iterable<Int>, then: (Strokes?) -> Unit) {
+    begin { then(strokes(pages)) }
+  }
+
+  private suspend fun strokes(pages: Iterable<Int>): Strokes? {
+    val all = mutableMapOf<Int, List<KeyedPdfAnnotation>>()
+    for (page in pages) {
+      all[page] =
+        asked("strokes") { manager()?.run { getAnnotations(page).toList() } } ?: return null
+    }
+    return all.takeIf { manager() != null }
+  }
+
+  // ---- around a save
+
+  /** Notes what can be undone, then saves. */
+  fun before(save: () -> Unit) {
+    begin {
+      noted = note()
+      save()
+    }
+  }
+
+  /** Notes it, and once more if something is written meanwhile. */
+  private suspend fun note(): Noted? {
+    repeat(TIMES) {
+      val undo = stack(forward = false).toList()
+      val redo = stack(forward = true).toList()
+      val pages =
+        (undo + redo).mapTo(sortedSetOf()) { step -> step.keyedAnnotation.annotation.pageNum }
+      val more = also()
+      if (more >= 0) pages.add(more)
+      val now = strokes(pages) ?: return null
+      val isSame =
+        isSame(one = undo, other = stack(forward = false)) &&
+          isSame(one = redo, other = stack(forward = true))
+      if (isSame) return Noted(undo, redo, now)
+    }
+    return null
+  }
+
+  /** Hears that the library has saved, and forgotten: puts back what could be undone. */
+  fun after() {
+    saves++
+    saved = emptyList()
+    // Until it's put back, there's nothing to undo or redo, and one pressed now would be lost
+    isBusy = true
+    begin {
+      fresh()
+      back()
+    }
+  }
+
+  /**
+   * Has the library read the pages again.
+   *
+   * It keeps a page's strokes as they were before the save, until another page's are asked for. So
+   * this asks for another's.
+   */
+  private suspend fun fresh() {
+    val document = model.editablePdfDocument
+    if (document == null || manager() == null) return
+    val pages = model.visiblePageRange
+    val other = if (pages.first > 0) pages.first - 1 else pages.last + 1
+    asked("another page") { document.getAnnotationsForPage(other) }
+    asked("undo") { (part("annotationsRepository") as AnnotationsRepository).clear() }
+  }
+
+  private suspend fun back() {
+    val its = noted
+    noted = null
+    val now = its?.let { strokes(it.was.keys) }
+    isBusy = false
+    val names = if (its == null || now == null) null else names(its.was, now)
+    val old = IdentityHashMap(moves)
+    moves.clear()
+    renamed(names)
+    draw() // the screen still has the old names, and the eraser would look for them
+    if (its == null) return
+    if (names == null) {
+      Log.w(TAG, "undo starts over")
+      return
+    }
+    val undo = stack(forward = false)
+    val redo = stack(forward = true)
+    val isFresh = undo.isNotEmpty() || redo.isNotEmpty() // something was written since
+    val room = max(0, AnnotationRecordsHistoryManager.MAX_STACK_SIZE - undo.size)
+    val again = { record: KeyedAnnotationRecord -> named(record, names, old[record]) }
+    saved = its.undo.take(room).map(again)
+    undo.addAll(saved)
+    if (!isFresh) redo.addAll(its.redo.map(again))
+    flags()
+  }
+
+  private fun named(
+    record: KeyedAnnotationRecord,
+    names: Map<String, String>,
+    move: Move?,
+  ): KeyedAnnotationRecord {
+    val now = KeyedAnnotationRecord(record.recordType, named(record.keyedAnnotation, names))
+    if (move != null) {
+      moves[now] =
+        Move(from = move.from.map { named(it, names) }, to = move.to.map { named(it, names) })
+    }
+    return now
+  }
+
+  private fun named(stroke: KeyedPdfAnnotation, names: Map<String, String>) =
+    KeyedPdfAnnotation(names[stroke.key] ?: stroke.key, stroke.annotation)
+
+  // ---- the library's own lists, which it keeps to itself
+
+  private fun manager(): PdfAnnotationsManager? =
+    find(MODEL, "annotationsManager", model) as? PdfAnnotationsManager
+
+  private fun part(name: String): Any =
+    get(PdfDocumentAnnotationsManager::class.java, name, checkNotNull(manager()))
+
+  private fun records(): AnnotationRecordsHistoryManager? =
+    find(MODEL, "recordsHistoryManager", model) as? AnnotationRecordsHistoryManager
+
+  private fun lists(): Any? =
+    records()?.let {
+      get(AnnotationRecordsHistoryManager::class.java, "annotationRecordsHistory", it)
     }
 
-    /** Add a stroke that comes in one piece or several. One step for Undo. */
-    void add(List<PdfAnnotation> pieces) {
-        List<KeyedPdfAnnotation> l = new ArrayList<>();
-        for (PdfAnnotation a : pieces) l.add(new KeyedPdfAnnotation(manager().addAnnotation(a), a));
-        ((AnnotationRecordsHistoryManager) get(EditableDocumentViewModel.class, "recordsHistoryManager", model)).recordAdd(l.get(0));
-        if (l.size() > 1) moves.put(stack("undoStack").peek(), new Move(new ArrayList<>(), l));
-        draw();
+  /** Gives the library's list of what can be undone, or redone. */
+  private fun stack(forward: Boolean): LinkedList<KeyedAnnotationRecord> {
+    val lists = lists() ?: return LinkedList()
+    val name = if (forward) "redoStack" else "undoStack"
+    @Suppress("UNCHECKED_CAST") // that's what it's a list of
+    return get(type = LISTS, field = name, of = lists) as LinkedList<KeyedAnnotationRecord>
+  }
+
+  /** Tells the library's buttons. */
+  private fun flags() {
+    show("_canUndo", can(forward = false))
+    show("_canRedo", can(forward = true))
+  }
+
+  private fun show(name: String, on: Boolean) {
+    val lists = lists() ?: return
+    @Suppress("UNCHECKED_CAST") // both are
+    (get(type = LISTS, field = name, of = lists) as MutableStateFlow<Boolean>).value = on
+  }
+
+  companion object {
+    private const val TAG = "pane"
+
+    /** How often it notes what can be undone, at most. */
+    private const val TIMES = 5
+
+    /** How far a stroke's middle may be from where it was, in points: saving rounds it. */
+    private const val NEAR = 3
+    private val MODEL = EditableDocumentViewModel::class.java
+    private val LISTS = AnnotationRecordsHistoryImpl::class.java
+
+    /**
+     * Gives each stroke's name after a save by the one before it, or nothing if they don't match.
+     */
+    fun names(was: Strokes, now: Strokes): Map<String, String>? {
+      val names = mutableMapOf<String, String>()
+      for ((page, before) in was) {
+        val after = now[page].orEmpty()
+        val pairs = before.zip(after)
+        val isMatch =
+          after.size >= before.size && pairs.all { (old, new) -> isAlike(one = old, other = new) }
+        if (!isMatch) return null
+        pairs.associateTo(names) { (old, new) -> old.key to new.key }
+      }
+      return names
     }
 
-    /** Put all of these back, or take them away. */
-    private void all(List<KeyedPdfAnnotation> l, int i, boolean back, Consumer<Boolean> then) {
-        if (i == l.size()) { then.accept(true); return; }
-        Consumer<Boolean> next = ok -> all(l, i + 1, back, then);
-        if (back) back(l.get(i), next);
-        else Later.call(k -> manager().removeAnnotation(l.get(i).getKey(), (kotlin.coroutines.Continuation<? super PdfAnnotation>) (Object) k), (v, wrong) -> next.accept(wrong == null));
+    private fun isAlike(one: KeyedPdfAnnotation, other: KeyedPdfAnnotation): Boolean {
+      if (one.annotation.javaClass != other.annotation.javaClass) return false
+      val here = bounds(one.annotation)
+      val there = bounds(other.annotation)
+      return here == null ||
+        there == null ||
+        abs(here.centerX() - there.centerX()) < NEAR && abs(here.centerY() - there.centerY()) < NEAR
     }
 
-    // ---- the eraser. One rub, whatever it takes away, is one step for Undo, and nothing is saved or undone until it ends
+    private fun bounds(annotation: PdfAnnotation): RectF? =
+      when (annotation) {
+        is StampAnnotation -> annotation.bounds
+        is HighlightAnnotation -> RectF().also { all -> annotation.bounds.forEach(all::union) }
+        else -> null
+      }
 
-    private List<KeyedPdfAnnotation> rubbed;
-    private int going; // strokes on their way out
+    /** Says whether both have the very same ones, in the same order. */
+    private fun isSame(one: List<Any>, other: List<Any>): Boolean =
+      one.size == other.size && one.zip(other).all { (a, b) -> a === b }
 
-    void rubbing(boolean on) {
-        if (on) { if (rubbed == null) rubbed = new ArrayList<>(); busy = true; return; }
-        if (rubbed == null || going > 0) { if (going > 0) ending = true; return; }
-        ending = false;
-        List<KeyedPdfAnnotation> l = rubbed;
-        rubbed = null;
-        busy = false;
-        if (l.isEmpty()) return;
-        ((AnnotationRecordsHistoryManager) get(EditableDocumentViewModel.class, "recordsHistoryManager", model)).recordRemove(l.get(0));
-        if (l.size() > 1) moves.put(stack("undoStack").peek(), new Move(l, new ArrayList<>()));
-    }
+    /** Reads what one of Google's classes keeps to itself, which is always there. */
+    fun get(type: Class<*>, field: String, of: Any): Any =
+      checkNotNull(find(type = type, field = field, of = of)) {
+        "Google's PDF library has no $field"
+      }
 
-    private boolean ending;
-    void erase(List<KeyedPdfAnnotation> l) {
-        going++;
-        rubbed.addAll(l);
-        all(l, 0, false, ok -> { going--; draw(); if (ending) rubbing(false); });
-    }
-
-    /** Give each stroke the shape it has in the list. */
-    private void change(List<KeyedPdfAnnotation> list, int i, Consumer<Boolean> then) {
-        if (i == list.size()) { then.accept(true); return; }
-        KeyedPdfAnnotation a = list.get(i);
-        Later.call(k -> manager().updateAnnotation(a.getKey(), a.getAnnotation(), (kotlin.coroutines.Continuation<? super PdfAnnotation>) (Object) k), (v, wrong) -> {
-            if (wrong != null) { android.util.Log.e("pane", "move", wrong); then.accept(false); return; }
-            change(list, i + 1, then);
-        });
-    }
-
-    /** Put a stroke back. One that's in the saved PDF is only no longer removed, and never added again. */
-    private void back(KeyedPdfAnnotation a, Consumer<Boolean> then) {
-        AnnotationHandleRegistry names = (AnnotationHandleRegistry) get(MANAGER, "handleRegistry", manager());
-        if (names.getSourceId(a.getKey()) == null) { manager().addAnnotation(a); then.accept(true); return; }
-        ((AnnotationOperationsTracker) get(MANAGER, "operationsTracker", manager())).removeEntry(a.getKey());
-        change(java.util.Collections.singletonList(a), 0, then); // it may have been moved before it was erased
-    }
-
-    /** Show the pages as they are now. */
-    private void draw() {
-        kotlin.ranges.IntRange r = (kotlin.ranges.IntRange) get(EditableDocumentViewModel.class, "visiblePageRange", model);
-        model.fetchAnnotationsForPageRange$pdf_ink(r.getFirst(), r.getLast());
-    }
-
-    /** Note what can be undone, then save. If something is written meanwhile, note it again. */
-    void before(Runnable save) { before(save, 5); }
-
-    private void before(Runnable save, int tries) {
-        List<KeyedAnnotationRecord> u = new ArrayList<>(stack("undoStack")), r = new ArrayList<>(stack("redoStack"));
-        TreeSet<Integer> pages = new TreeSet<>();
-        for (KeyedAnnotationRecord x : u) pages.add(x.getKeyedAnnotation().getAnnotation().getPageNum());
-        for (KeyedAnnotationRecord x : r) pages.add(x.getKeyedAnnotation().getAnnotation().getPageNum());
-        if (also.getAsInt() >= 0) pages.add(also.getAsInt());
-        strokes(pages, now -> {
-            if (now != null && tries > 0 && !(same(u, stack("undoStack")) && same(r, stack("redoStack")))) { before(save, tries - 1); return; }
-            boolean ok = now != null && tries > 0;
-            undo = ok ? u : null;
-            redo = ok ? r : null;
-            was = ok ? now : null;
-            save.run();
-        });
-    }
-
-    /** The library has saved, and forgotten: put back what could be undone. */
-    void after() {
-        saves++;
-        saved = new ArrayList<>();
-        busy = true; // until it's put back, there is nothing to undo or redo, and one pressed now would be lost
-        fresh(this::back);
-    }
-
-    /** Google's library keeps a page's strokes as they were before the save, until another page's are asked for. So ask for another's. */
-    private void fresh(Runnable then) {
-        androidx.pdf.PdfDocument d = (androidx.pdf.PdfDocument) get(EditableDocumentViewModel.class, "editablePdfDocument", model);
-        PdfAnnotationsManager m = manager();
-        if (d == null || m == null) { then.run(); return; }
-        kotlin.ranges.IntRange r = (kotlin.ranges.IntRange) get(EditableDocumentViewModel.class, "visiblePageRange", model);
-        int other = r.getFirst() > 0 ? r.getFirst() - 1 : r.getLast() + 1;
-        Later.call(k -> d.getAnnotationsForPage(other, (kotlin.coroutines.Continuation<? super List<KeyedPdfAnnotation>>) (Object) k), (v, wrong) -> {
-            try { ((androidx.pdf.annotation.repository.AnnotationsRepository) get(MANAGER, "annotationsRepository", m)).clear(); }
-            catch (RuntimeException e) { android.util.Log.e("pane", "undo", e); } // nothing may be saved until what's next has run
-            then.run();
-        });
-    }
-
-    private void back() {
-        if (undo == null) { busy = false; moves.clear(); renamed.accept(null); draw(); return; }
-        List<KeyedAnnotationRecord> u = undo, r = redo;
-        undo = redo = null;
-        busy = true;
-        strokes(was.keySet(), now -> {
-            busy = false;
-            Map<String, String> names = now == null ? null : names(was, now);
-            was = null;
-            IdentityHashMap<KeyedAnnotationRecord, Move> old = new IdentityHashMap<>(moves);
-            moves.clear();
-            renamed.accept(names);
-            draw(); // the screen still has the old names, and the eraser would look for them
-            if (names == null) { android.util.Log.w("pane", "undo starts over"); return; }
-            LinkedList<KeyedAnnotationRecord> undos = stack("undoStack"), redos = stack("redoStack");
-            boolean fresh = !undos.isEmpty() || !redos.isEmpty(); // something was written since
-            int room = Math.max(0, MOST - undos.size());
-            for (KeyedAnnotationRecord x : u.subList(0, Math.min(room, u.size()))) saved.add(renamed(x, names, old));
-            undos.addAll(saved);
-            if (!fresh) for (KeyedAnnotationRecord x : r) redos.add(renamed(x, names, old));
-            flags();
-        });
-    }
-
-    private KeyedAnnotationRecord renamed(KeyedAnnotationRecord x, Map<String, String> names, Map<KeyedAnnotationRecord, Move> old) {
-        KeyedAnnotationRecord y = new KeyedAnnotationRecord(x.getRecordType(), renamed(x.getKeyedAnnotation(), names));
-        Move m = old.get(x);
-        if (m != null) moves.put(y, new Move(renamed(m.from, names), renamed(m.to, names)));
-        return y;
-    }
-
-    private static List<KeyedPdfAnnotation> renamed(List<KeyedPdfAnnotation> l, Map<String, String> names) {
-        List<KeyedPdfAnnotation> out = new ArrayList<>();
-        for (KeyedPdfAnnotation a : l) out.add(renamed(a, names));
-        return out;
-    }
-
-    private static KeyedPdfAnnotation renamed(KeyedPdfAnnotation a, Map<String, String> names) { return new KeyedPdfAnnotation(names.getOrDefault(a.getKey(), a.getKey()), a.getAnnotation()); }
-
-    /** Each stroke's name before the save -> after it. Null if they don't match up. */
-    static Map<String, String> names(Map<Integer, List<KeyedPdfAnnotation>> was, Map<Integer, List<KeyedPdfAnnotation>> now) {
-        Map<String, String> out = new HashMap<>();
-        for (Integer p : was.keySet()) {
-            List<KeyedPdfAnnotation> a = was.get(p), b = now.get(p);
-            if (b.size() < a.size()) return null;
-            for (int i = 0; i < a.size(); i++) {
-                if (!alike(a.get(i).getAnnotation(), b.get(i).getAnnotation())) return null;
-                out.put(a.get(i).getKey(), b.get(i).getKey());
-            }
-        }
-        return out;
-    }
-
-    private static boolean alike(PdfAnnotation a, PdfAnnotation b) {
-        if (a.getClass() != b.getClass()) return false;
-        RectF x = bounds(a), y = bounds(b);
-        return x == null || y == null || Math.abs(x.centerX() - y.centerX()) < 3 && Math.abs(x.centerY() - y.centerY()) < 3; // points; saving rounds them
-    }
-
-    private static RectF bounds(PdfAnnotation a) {
-        if (a instanceof StampAnnotation) return ((StampAnnotation) a).getBounds();
-        if (!(a instanceof HighlightAnnotation)) return null;
-        RectF all = new RectF();
-        for (RectF r : ((HighlightAnnotation) a).getBounds()) all.union(r);
-        return all;
-    }
-
-    /** Everything written on these pages, saved or not. Null if it can't be read. */
-    void strokes(Iterable<Integer> pages, Consumer<Map<Integer, List<KeyedPdfAnnotation>>> then) { next(pages.iterator(), new HashMap<>(), then); }
-
-    @SuppressWarnings("unchecked")
-    private void next(Iterator<Integer> pages, Map<Integer, List<KeyedPdfAnnotation>> out, Consumer<Map<Integer, List<KeyedPdfAnnotation>>> then) {
-        PdfAnnotationsManager m = manager();
-        if (m == null) { then.accept(null); return; }
-        if (!pages.hasNext()) { then.accept(out); return; }
-        int p = pages.next();
-        Later.call(k -> m.getAnnotations(p, (kotlin.coroutines.Continuation<? super List<KeyedPdfAnnotation>>) (Object) k), (v, wrong) -> {
-            if (wrong != null) { android.util.Log.w("pane", "strokes", wrong); then.accept(null); return; }
-            out.put(p, new ArrayList<>((List<KeyedPdfAnnotation>) v));
-            next(pages, out, then);
-        });
-    }
-
-    // ---- the library's own lists, which it keeps to itself
-
-    private static final Class<?> MANAGER = androidx.pdf.annotation.manager.PdfDocumentAnnotationsManager.class;
-    private PdfAnnotationsManager manager() { return (PdfAnnotationsManager) get(EditableDocumentViewModel.class, "annotationsManager", model); }
-
-    private Object lists() {
-        Object h = get(EditableDocumentViewModel.class, "recordsHistoryManager", model);
-        return h == null ? null : get(AnnotationRecordsHistoryManager.class, "annotationRecordsHistory", h);
-    }
-
-    @SuppressWarnings("unchecked")
-    private LinkedList<KeyedAnnotationRecord> stack(String name) {
-        Object l = lists();
-        return l == null ? new LinkedList<>() : (LinkedList<KeyedAnnotationRecord>) get(AnnotationRecordsHistoryImpl.class, name, l);
-    }
-
-    private void flags() {
-        show("_canUndo", !stack("undoStack").isEmpty());
-        show("_canRedo", !stack("redoStack").isEmpty());
-    }
-
-    @SuppressWarnings("unchecked")
-    private void show(String name, boolean on) { ((MutableStateFlow<Boolean>) get(AnnotationRecordsHistoryImpl.class, name, lists())).setValue(on); }
-
-    private static boolean same(List<?> a, List<?> b) {
-        if (a.size() != b.size()) return false;
-        Iterator<?> j = b.iterator();
-        for (Object x : a) if (x != j.next()) return false;
-        return true;
-    }
-
-    static Object get(Class<?> c, String field, Object of) {
-        try {
-            Field f = c.getDeclaredField(field);
-            f.setAccessible(true);
-            return f.get(of);
-        } catch (ReflectiveOperationException e) { throw new IllegalStateException("Google's PDF library changed", e); }
-    }
+    /** Reads that, or gives nothing while it has none. */
+    fun find(type: Class<*>, field: String, of: Any): Any? =
+      try {
+        val its = type.getDeclaredField(field)
+        its.isAccessible = true
+        its.get(of)
+      } catch (e: ReflectiveOperationException) {
+        throw IllegalStateException("Google's PDF library changed", e)
+      }
+  }
 }

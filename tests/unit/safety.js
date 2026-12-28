@@ -35,7 +35,7 @@ test('the Android app: other apps can open only its three front doors, nothing i
   const net = read('android/res/xml/network.xml');
   assert.match(net, /<base-config cleartextTrafficPermitted="false"/);
   assert.deepEqual([...net.matchAll(/<domain[^>]*>([^<]+)</g)].map(x => x[1]), ['127.0.0.1'], 'only the stand-in for Microsoft, on the device itself');
-  for (const f of [...files('android/java', '.java'), ...files('android/kotlin', '.kt')]) assert.doesNotMatch(read(f).replace(String.raw`http://127\.0\.0\.1`, ''), /"http:\/\//, `${f} asks for something without encryption`);
+  for (const f of files('android/kotlin', '.kt')) assert.doesNotMatch(read(f).replace(String.raw`http://127\.0\.0\.1`, ''), /"http:\/\//, `${f} asks for something without encryption`);
 });
 
 test('no key, password, or sign-in is written in the code', () => {

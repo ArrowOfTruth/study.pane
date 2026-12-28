@@ -92,7 +92,7 @@ internal class Edge(private val where: Lasso) {
 
   /** Gives where the middle of a line this wide may be, or nothing where that's no room. */
   private fun room(event: MotionEvent, width: Float): RectF? {
-    val room = RectF(where.pageAround(event.x, event.y) ?: return null)
+    val room = RectF(where.pageAround(x = event.x, y = event.y) ?: return null)
     val half = width / 2 * where.zoom() + 1
     room.inset(half, half)
     return room.takeIf { it.width() >= 2 && it.height() >= 2 }
