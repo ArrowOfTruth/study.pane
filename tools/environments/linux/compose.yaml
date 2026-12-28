@@ -1,0 +1,30 @@
+# What a container of ours may do, and what it's handed. container.py starts it, and fills in the
+# names in capitals. Each task has a container of its own, which is gone once the task has ended
+name: study-pane-tools
+services:
+  tools:
+    image: '${IMAGE}'
+    build: # the only time it has the internet
+      context: '${CODE}'
+      dockerfile: '${RECIPE}'
+      labels:
+        study.pane.tools: image
+    labels:
+      study.pane.tools: container
+    init: true # so that stopping it ends all that runs in it
+    network_mode: none
+    user: worker
+    cap_drop: [ALL]
+    security_opt: ['no-new-privileges:true']
+    cpus: 6
+    mem_limit: 12g
+    memswap_limit: 12g # the same number: nothing more on the disk
+    pids_limit: 4096
+    volumes:
+      - type: bind
+        source: '${CODE}'
+        target: /code
+        read_only: true
+      - type: bind
+        source: '${OUT}'
+        target: /out

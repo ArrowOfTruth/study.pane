@@ -81,6 +81,7 @@
     },
     "unit/tools": {
       "build_app": ["linux", "security"],
+      "container": ["linux", "security"],
       "covered": ["linux"],
       "find_private": ["linux", "security"],
       "get_program": ["linux", "installation"],

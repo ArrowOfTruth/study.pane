@@ -1,0 +1,205 @@
+"""Check, test, and build in a Linux container, which is gone afterwards.
+
+    python tools/environments/container.py image            make the image: the only one with the
+                                                            internet
+    python tools/environments/container.py checks           standards.py check
+    python tools/environments/container.py unit             the unit tests that need only the tools
+    python tools/environments/container.py integration      the integration tests that do
+    python tools/environments/container.py performance      and the ones for speed and size
+    python tools/environments/container.py build windows    the pages
+    python tools/environments/container.py build android    the app, never signed
+    python tools/environments/container.py clear            remove our old images, and what stayed
+                                                            behind
+
+linux/Dockerfile has the tools, and linux/compose.yaml the limits. The container gets a copy of the
+files that are in the repo, or would be after a commit, and can't change it. What it made is in
+containers/<task>/ of the folder for what is tried (AWAY in where.py), and what it said in log.txt.
+
+An image is named after the lists it was made from. When one of those changes, make it again.
+"""
+
+import argparse
+import hashlib
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'release'))
+import find_private  # it puts the folder of the next two on the path
+import repo
+from where import AWAY, PANE, utf8
+
+HERE = Path(__file__).resolve().parent
+LINUX = HERE / 'linux'
+LABEL = 'study.pane.tools'
+OUTSIDE = AWAY / 'containers'
+LONGEST = '30m'  # then a task that hangs is ended, also when nobody waits for it anymore
+LISTS = (
+    'package-lock.json',
+    'tools/code.standards/standards.txt',
+    'tools/code.standards/standards.lock.json',
+    'tests/helpers/requirements.txt',
+    'apps/android/libs.txt',
+)
+# Never handed over, and neither is what find_private.py keeps out of the repo: signing/,
+# cloud.sync/, and every file that a key could be in
+NEVER = {'.git', 'keys', 'node_modules', 'built', '__pycache__'}
+# What stands before each task: its own copy of the code, as Git has it: a file from Windows would
+# come as a program. And some tools ask Git which files there are
+READY = 'cp -r --no-preserve=mode /code/. . && git init -q && '
+TASKS = {
+    'checks': 'python tools/code.standards/standards.py check',
+    'unit': 'python tests/run.py {tests}',
+    'integration': 'python tests/run.py {tests}',
+    'performance': 'python tests/run.py {tests}',
+    'build windows': 'python tools/build/build_pages.py && cp -r built/. /out',
+    'build android': 'python tools/build/build_app.py --unsigned --out /out',
+}
+
+
+def docker(*a: str) -> list[str]:
+    """Ask Docker something, and return the lines of its answer."""
+    p = subprocess.run(['docker', *a], capture_output=True, text=True, check=False)
+    if p.returncode:
+        sys.exit(f'docker {a[0]}: {p.stderr.strip()}')
+    return p.stdout.split()
+
+
+def image() -> str:
+    """Return the name of the image that belongs to the lists as they are now."""
+    h = hashlib.sha256()
+    for file in (LINUX / 'Dockerfile', *(PANE / name for name in LISTS)):
+        h.update(repo.digest(file).encode())
+    builder = (PANE / 'tools/build/build_app.py').read_text(encoding='utf-8')
+    h.update(''.join(re.findall(r'(?:build-tools|platforms)/[\w.-]+', builder)).encode())
+    return f'study-pane-tools:{h.hexdigest()[:12]}'
+
+
+def compose(code: Path, out: Path, *a: str) -> subprocess.Popen[str]:
+    """Start docker compose with what compose.yaml leaves open."""
+    its = {'IMAGE': image(), 'CODE': str(code), 'OUT': str(out)}
+    return subprocess.Popen(
+        ['docker', 'compose', '-f', str(LINUX / 'compose.yaml'), *a],
+        env={**os.environ, **its, 'RECIPE': str(LINUX / 'Dockerfile')},
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+        encoding='utf-8',
+        errors='replace',
+    )
+
+
+def told(p: subprocess.Popen[str], log: Path) -> int:
+    """Print what a program says, and keep it. Return how it ended."""
+    with log.open('w', encoding='utf-8', newline='\n') as kept:
+        for line in p.stdout or ():
+            print(line, end='', flush=True)
+            kept.write(line)
+    return p.wait()
+
+
+def tests(kind: str) -> str:
+    """Return what run.py is asked for: that type's tests that need nothing but the tools."""
+    said = json.loads((PANE / 'tests/helpers/kinds.json').read_text(encoding='utf-8'))
+    words: list[str] = []
+    for folder, its in said['tests'].items():
+        some = [name for name, (need, *_) in its.items() if need == 'linux']
+        if some and folder.startswith(f'{kind}/'):
+            words += [*folder.split('/'), *([] if len(some) == len(its) else some)]
+    return ' '.join(words)
+
+
+def hand_over(to: Path) -> None:
+    """Copy the code to where the container reads it, and nothing that isn't code."""
+    if (PANE / '.git').exists():
+        names = repo.files()
+    else:
+        names = [f.relative_to(PANE).as_posix() for f in PANE.rglob('*') if f.is_file()]
+    for name in names:
+        if not NEVER & set(Path(name).parts) and not find_private.FILES.search(name):
+            (to / name).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(PANE / name, to / name)
+
+
+def empty(folder: Path) -> Path:
+    """Return this folder, new and empty."""
+    shutil.rmtree(folder, ignore_errors=True)
+    folder.mkdir(parents=True)
+    return folder
+
+
+def run(task: str) -> int:
+    """Do one task in a container of its own. Return how it ended."""
+    if not docker('images', '-q', image()):
+        sys.exit('There is no image for these lists yet: container.py image')
+    name = f'study-pane-{task.replace(" ", "-")}'
+    if docker('ps', '-aq', '--filter', f'name=^{name}$'):
+        sys.exit(f'{task} is running already. If it was left behind: container.py clear')
+    out, code = empty(OUTSIDE / task.replace(' ', '.')), empty(OUTSIDE / f'code.{os.getpid()}')
+    kind = task.split(maxsplit=1)[0]
+    command = READY + TASKS[task].format(tests=tests(kind))
+    try:
+        hand_over(code)
+        within = ('timeout', LONGEST, 'bash', '-c', command)
+        p = compose(code, out, 'run', '--rm', '-T', '--name', name, 'tools', *within)
+        return told(p, out / 'log.txt')
+    finally:  # also when it's stopped: docker's own --rm does the rest
+        subprocess.run(['docker', 'rm', '-f', name], capture_output=True, check=False)
+        shutil.rmtree(code, ignore_errors=True)
+
+
+def make() -> int:
+    """Make the image from the lists, with the newest of what has no list."""
+    OUTSIDE.mkdir(parents=True, exist_ok=True)
+    ended = told(compose(PANE, OUTSIDE, 'build', '--pull', 'tools'), OUTSIDE / 'image.txt')
+    if not ended:
+        old_images()
+    return ended
+
+
+def old_images() -> None:
+    """Remove our images, by our own label, but for the one that's used now."""
+    now = docker('images', '-q', '--no-trunc', image())
+    ours = docker('images', '-q', '--no-trunc', '--filter', f'label={LABEL}')
+    if old := sorted(set(ours) - set(now)):
+        docker('rmi', '-f', *old)
+    print(f'removed {len(old)} old images of ours')
+
+
+def clear() -> int:
+    """Remove what stayed behind: our containers, also one that's still at work, and old images."""
+    if left := docker('ps', '-aq', '--filter', f'label={LABEL}'):
+        docker('rm', '-f', *left)
+    print(f'removed {len(left)} containers of ours')
+    for code in OUTSIDE.glob('code.*'):
+        shutil.rmtree(code, ignore_errors=True)
+    old_images()
+    return 0
+
+
+def main() -> int:
+    """Do what the command line asks for."""
+    p = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
+    p.add_argument('task', nargs='+', help='the name of a task, never a command')
+    task = ' '.join(p.parse_args().task)
+    if shutil.which('docker') is None:
+        sys.exit('Docker is missing: https://docs.docker.com/get-started/get-docker/')
+    if task == 'image':
+        return make()
+    if task == 'clear':
+        return clear()
+    if task not in TASKS:
+        sys.exit(f'There is no task {task}. There are: image, clear, {", ".join(TASKS)}')
+    return run(task)
+
+
+if __name__ == '__main__':
+    utf8()
+    sys.exit(main())

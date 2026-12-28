@@ -1,0 +1,99 @@
+# Everything that checks, tests, and builds the pane and its Android app, in one Linux image.
+# tools/environments/container.py makes it and uses it: python tools/environments/container.py image
+#
+# Always the newest, ON PURPOSE: no version is written here. What has one is in the lists there are:
+# package-lock.json, standards.txt, standards.lock.json, requirements.txt, libs.txt, and the two
+# Android names in build_app.py. Everyone can read this file, so nothing private goes in it.
+FROM ubuntu:latest
+
+# Ubuntu's own packages, with the newest Java it has
+RUN apt-get update -q \
+ && export DEBIAN_FRONTEND=noninteractive \
+ && java=$(apt-cache search --names-only '^openjdk-[0-9]+-jdk-headless$' | cut -d' ' -f1 | sort -V | tail -1) \
+ && apt-get install -y -q --no-install-recommends \
+      ca-certificates curl ffmpeg git "$java" python3 python3-venv unzip xz-utils \
+ && rm -rf /var/lib/apt/lists/*
+SHELL ["/bin/bash", "-euo", "pipefail", "-c"]
+
+# Node: the first in its own list that's finished (27.0.0-alpha isn't) is the newest. The list is
+# asked for each time, so a new one shows
+ADD https://nodejs.org/dist/index.json /tmp/node.json
+RUN version=$(python3 -c 'import json; print(next(v for n in json.load(open("/tmp/node.json")) if "-" not in (v := n["version"])))') \
+ && file="node-$version-linux-x64.tar.xz" \
+ && cd /tmp \
+ && curl -fsSLO --retry 3 "https://nodejs.org/dist/$version/$file" \
+ && curl -fsSL --retry 3 "https://nodejs.org/dist/$version/SHASUMS256.txt" | grep " $file\$" | sha256sum -c - \
+ && tar -xJf "$file" -C /usr/local --strip-components=1 --no-same-owner \
+ && rm -f "$file" node.json
+
+# Python's packages for the tests
+COPY tests/helpers/requirements.txt /tmp/requirements.txt
+RUN python3 -m venv /opt/python \
+ && /opt/python/bin/pip install -q --no-cache-dir -r /tmp/requirements.txt
+
+# Whoever works in it isn't the administrator, and has these folders
+RUN useradd --home-dir /work --create-home --shell /bin/bash worker \
+ && mkdir /opt/android \
+ && chown worker:worker /opt/android
+USER worker
+WORKDIR /work/sources/study.pane
+ENV ANDROID_HOME=/opt/android \
+    PANE_AWAY=/work/away \
+    PATH=/opt/python/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
+    PYTHONUTF8=1
+
+# Android's build tools and platform, and the program with Android Lint, from Google's own list. Its
+# license is the one with this fingerprint, which was read and accepted. With another text this stops
+# until somebody has read that. Not by sdkmanager: it gets one more program, which reports to Google
+COPY --chown=worker:worker tools/build/build_app.py tools/build/
+ADD --chown=worker:worker https://dl.google.com/android/repository/repository2-3.xml /tmp/android.xml
+RUN python - <<'END'
+import hashlib
+import os
+import re
+import urllib.request
+import subprocess
+from pathlib import Path
+from xml.etree import ElementTree as ET
+
+ACCEPTED = '24333f8a63b6825ea9c5514f83c2829b004d1fee'
+sdk = Path(os.environ['ANDROID_HOME'])
+every = ET.parse('/tmp/android.xml').getroot()
+licenses = {
+    its.get('id'): re.sub(  # laid out as Google's own tools do before they take its fingerprint
+        r'(?<!\n)\n(?!\n)', ' ', re.sub(r'(?<=\s)[ \t]*', '', its.text)
+    ).strip()
+    for its in every.iter('license')
+}
+builder = Path('tools/build/build_app.py').read_text()
+wanted = sorted(set(re.findall(r'(?:build-tools|platforms)/[a-z0-9.-]*[a-z0-9]', builder)))
+for name in ('cmdline-tools/latest', *wanted):
+    path = name.replace('/', ';')
+    its = [p for p in every.iter('remotePackage') if p.get('path') == path][-1]
+    text = licenses[its.find('uses-license').get('ref')]
+    if hashlib.sha1(text.encode()).hexdigest() != ACCEPTED:
+        raise SystemExit(f"{path} has a license that nobody has accepted yet:\n{text}")
+    file = next(a for a in its.iter('archive') if a.findtext('host-os') in (None, 'linux'))
+    zipped, new = Path('/tmp/part.zip'), Path('/tmp/part')
+    url = f'https://dl.google.com/android/repository/{file.findtext("complete/url")}'
+    urllib.request.urlretrieve(url, zipped)
+    if hashlib.sha1(zipped.read_bytes()).hexdigest() != file.findtext('complete/checksum'):
+        raise SystemExit(f"{url} isn't the file that Google's list names")
+    subprocess.run(['unzip', '-q', zipped, '-d', new], check=True)
+    (sdk / name).parent.mkdir(exist_ok=True)
+    subprocess.run(['mv', next(new.iterdir()), sdk / name], check=True)
+    new.rmdir()
+    zipped.unlink()
+    print(name, url)
+END
+
+# The rest, by the lists and fingerprints of the scripts that use them. They're got with those scripts
+COPY --chown=worker:worker package.json package-lock.json ./
+COPY --chown=worker:worker tools/code.standards/standards.py tools/code.standards/standards.txt tools/code.standards/standards.lock.json tools/code.standards/
+COPY --chown=worker:worker tools/common/ tools/common/
+RUN python tools/code.standards/standards.py get && rm -rf ~/.npm ~/.cache
+COPY --chown=worker:worker tools/build/build_pages.py tools/build/
+COPY --chown=worker:worker apps/android/libs.txt apps/android/
+# and nothing of the code stays: each task brings its own
+RUN mkdir -p apps/shared/page apps/shared/rules && python tools/build/build_app.py --libs \
+ && find . -mindepth 1 -maxdepth 1 ! -name node_modules -exec rm -r {} +

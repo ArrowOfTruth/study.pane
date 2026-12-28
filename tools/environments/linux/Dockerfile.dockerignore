@@ -1,0 +1,12 @@
+# Only the lists, and the scripts that read them, are handed over to make the image. Never the rest
+**
+!package.json
+!package-lock.json
+!apps/android/libs.txt
+!tests/helpers/requirements.txt
+!tools/build/build_app.py
+!tools/build/build_pages.py
+!tools/code.standards/standards.lock.json
+!tools/code.standards/standards.py
+!tools/code.standards/standards.txt
+!tools/common/*.py

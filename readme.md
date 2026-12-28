@@ -157,7 +157,7 @@ Each folder has a readme that says what belongs in it.
   - [`shared/`](apps/shared/readme.md): what both use
 - [`course.data/`](course.data/readme.md): scripts that make data for the pane from the courses
 - [`tests/`](tests/readme.md): the tests, a folder for each type
-- [`tools/`](tools/readme.md): building the apps, checking the code, and releasing
+- [`tools/`](tools/readme.md): building the apps, checking the code, releasing, and a container to do that in
 - `notices/`: what the pane is built with, and their licenses
 
 ## What a course looks like
@@ -191,6 +191,8 @@ python tests/run.py local                 all that can run on this computer
 python tests/run.py kinds                 what each test is for
 python tests/run.py clear                 remove what they left behind
 ```
+
+The ones that need no window or tablet also run in a container, which needs only Docker and Python: [`tools/environments/`](tools/environments/readme.md) says how.
 
 GitHub runs them at every push to `main`, on up to 20 computers at once: the windows on Windows, the installer on another, and the Android app on up to 16 virtual tablets, some at a phone's size. Only when all of them pass is there a new release.
 

@@ -18,6 +18,7 @@ TOOLS = (
     'tools/build',
     'tools/code.standards',
     'tools/common',
+    'tools/environments',
     'tools/release',
     'course.data',
     'tests/helpers',

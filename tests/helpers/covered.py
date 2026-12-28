@@ -53,6 +53,7 @@ PYTHON = (
     'tools/build',
     'tools/code.standards',
     'tools/common',
+    'tools/environments',
     'tools/release',
     'tests/helpers',
 )  # each by itself: a script that nothing ran is only looked for in the folder named
