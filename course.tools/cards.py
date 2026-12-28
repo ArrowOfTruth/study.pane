@@ -1,11 +1,15 @@
-"""The flashcards for the study pane: one list of every course's cards, for the computer and the Android app both.
+"""The flashcards for the study pane.
+
+One list of every course's cards, for the computer and the Android app both.
 
     python course.tools/cards.py            make it again, if anything in it changed
     python course.tools/cards.py --check    only say whether it's out of date
-    python course.tools/cards.py check [<course>/<unit> ...]    what's wrong in the flashcard files (all of them, or those), before they're used
+    python course.tools/cards.py check [<course>/<unit> ...]    what's wrong in the flashcard files
+        (all of them, or those), before they're used
     python course.tools/cards.py test       try it on cards made up for it
 
-Run it with an environment that has pillow (envs/whispervenv); check needs nothing but Python. deps.py runs it after a flashcard file is stamped, and cstm-git-commit-and-sync too.
+Run it with an environment that has pillow (envs/whispervenv); check needs nothing but Python.
+deps.py runs it after a flashcard file is stamped, and cstm-git-commit-and-sync too.
 
 A flashcard file is agent/<unit>/flashcards/course/<course>.<scope>.flashcards.md:
 
@@ -22,19 +26,28 @@ A flashcard file is agent/<unit>/flashcards/course/<course>.<scope>.flashcards.m
     Note: small text under the answer        if it has one
     Source: where it came from               if it has one, small text on the back
 
-A field runs until the next field's name, so an answer can take several lines. **X** is bold and __X__ is underlined; all else is plain text, a ______ blank too.
-**Bold** is the part to recall, so check makes sure that it's in the answer of the question it came from (RQ-08.A is checked against RQ-08), word for word: never something the book doesn't say.
+A field runs until the next field's name, so an answer can take several lines. **X** is bold and
+__X__ is underlined; all else is plain text, a ______ blank too. **Bold** is the part to recall, so
+check makes sure that it's in the answer of the question it came from (RQ-08.A is checked against
+RQ-08), word for word: never something the book doesn't say.
 
 It reads every one and writes study.pane/cloud.sync/tablet/cards/:
 
-    cards.json     { format, courses: { "<course>": { "<unit>": { topics: [[name, its sections in the book]], cards: [...] } } } }
-                   A card: id, t (its topic, from 0), q, a, s (where it's from), and if it has them o (the choices), r (the right one, from 0), n (a note),
-                   f and b (the pictures on its front and back), like (cards with the same number are look-alikes: the same answer, or the same question),
-                   at (where the book says it: [the page of the chapter's PDF, from 1, [[left, top, right, bottom], ...] as parts of that page], from places.py),
-                   v (when a vid says it: [the vid's ID in the pane, the second, the words]) and p (which of the professor's slides has it: [the file's name, its page, its title]), from moments.py.
-    *.jpg          the pictures, made small enough for a tablet. The name has a hash of the one it was made from.
+    cards.json     { format, courses: { "<course>": { "<unit>": { topics: [[name, its sections in
+                   the book]], cards: [...] } } } } A card: id, t (its topic, from 0), q, a, s
+                   (where it's from), and if it has them o (the choices), r (the right one, from
+                   0), n (a note), f and b (the pictures on its front and back), like (cards with
+                   the same number are look-alikes: the same answer, or the same question), at
+                   (where the book says it: [the page of the chapter's PDF, from 1, [[left, top,
+                   right, bottom], ...] as parts of that page], from places.py), v (when a vid says
+                   it: [the vid's ID in the pane, the second, the words]) and p (which of the
+                   professor's slides has it: [the file's name, its page, its title]), from
+                   moments.py.
+    *.jpg          the pictures, made small enough for a tablet. The name has a hash of the one it
+                   was made from.
 
-A card's ID never changes, and your answers are kept by it, so a card can be reworded without losing them.
+A card's ID never changes, and your answers are kept by it, so a card can be reworded without
+losing them.
 """
 
 import hashlib
@@ -60,7 +73,11 @@ CHOICE = re.compile(r'^\(([a-z])\) ?(.*)$')
 
 
 def topics_of(text):
-    """A card file's topics: [[name, [card, ...]], ...], each card with its fields as lists of lines. wrong() checks the file; this only reads it."""
+    """Return a card file's topics.
+
+    [[name, [card, ...]], ...], each card with its fields as lists of lines. wrong() checks the
+    file; this only reads it.
+    """
     out, card, field = [], None, None
     for line in text.splitlines():
         if line.startswith('## '):
@@ -131,7 +148,10 @@ def wrong(file):
                 f'{", ".join(t for t in used if t not in want) or "another order"}'
             )
     if questions:
-        plain = lambda s: re.sub(r'\s+', ' ', re.sub(r'\*\*|__', '', s)).strip().lower()
+
+        def plain(s):
+            return re.sub(r'\s+', ' ', re.sub(r'\*\*|__', '', s)).strip().lower()
+
         entries = {}
         for part in re.split(r'^### ', next(iter(questions.values())), flags=re.MULTILINE)[1:]:
             a = re.search(r'^A:(.*?)(?=^#|\Z)', part, re.MULTILINE | re.DOTALL)
@@ -164,7 +184,10 @@ def check(units=(), root=ROOT):
 
 
 def where(readme):
-    """Each topic's sections in the book, from the chapter's Topics table: {"01 Parts": "18-1, 18-2"}."""
+    """Each topic's sections in the book, from the chapter's Topics table.
+
+    {"01 Parts": "18-1, 18-2"}.
+    """
     m = re.search(r'^## Topics\n(.*?)(?=^## |\Z)', readme, re.MULTILINE | re.DOTALL)
     return {
         a.strip(): b.strip()
@@ -175,7 +198,7 @@ def where(readme):
 
 
 def one(c, topic, picture):
-    """A card as the pane has it."""
+    """Return a card as the pane has it."""
     lines, choices = [], []
     for x in c['Q']:
         m = CHOICE.match(x)
@@ -207,7 +230,10 @@ def one(c, topic, picture):
 
 
 def alike(cards):
-    """Number the look-alikes: the same answer, or the same question about the same picture."""
+    """Give the flashcards that look alike a number.
+
+    Those have the same answer, or the same question about the same picture.
+    """
     same = defaultdict(list)
     for c in cards:
         key = ' '.join(sorted(re.findall(r'\*\*(.+?)\*\*', c['a']))) or c['a']
@@ -227,7 +253,8 @@ def alike(cards):
 
 
 def small(file):
-    from PIL import Image
+    """Return a picture as small as it can be without looking different."""
+    from PIL import Image  # noqa: PLC0415 - not every environment has it
 
     i = Image.open(file)
     if i.mode != 'RGB':
@@ -242,7 +269,7 @@ def small(file):
 
 
 def make(root=ROOT, out=OUT, check=False):
-    """True if anything changed."""
+    """Return True if anything changed."""
     courses, pictures = {}, {}
     for f in sorted(Path(root).glob(FILES)):
         course, _, side, unit = f.relative_to(root).parts[:4]
@@ -309,7 +336,8 @@ def make(root=ROOT, out=OUT, check=False):
 
 
 def test():
-    from PIL import Image
+    """Check this script on made-up cases."""
+    from PIL import Image  # noqa: PLC0415 - not every environment has it
 
     with tempfile.TemporaryDirectory() as temporary:
         d = Path(temporary)

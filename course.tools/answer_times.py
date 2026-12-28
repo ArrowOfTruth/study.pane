@@ -1,37 +1,51 @@
-"""When each answer page and slide page of a vid wksht goes with its vid, and which page of its book each page of a txtbk or lab
-manual wksht goes with, for the study pane's answers window and the tablet.
+"""Match the pages of answers with their vids and books.
 
-    python course.tools/answer_times.py [<wksht.pdf> ...]    make or update the times of every wksht, or only these
+When each answer page and slide page of a vid wksht goes with its vid, and which page of its book
+each page of a txtbk or lab manual wksht goes with, for the study pane's answers window and the
+tablet.
+
+    python course.tools/answer_times.py [<wksht.pdf> ...]    make or update the times of every
+        wksht, or only these
     python course.tools/answer_times.py --check      only say which are missing or out of date
-    python course.tools/answer_times.py --score      how well the times agree with words they weren't made from
+    python course.tools/answer_times.py --score      how well the times agree with words they
+        weren't made from
     python course.tools/answer_times.py test
 
-Run it with an environment that has pymupdf. It writes one file per wksht, beside the wksht's draft in the course's agent/:
-<wksht name>.pdf.times.json. Nothing else in the course is touched. A copy for working on the code only says what it would do (--check, --score).
+Run it with an environment that has pymupdf. It writes one file per wksht, beside the wksht's draft
+in the course's agent/: <wksht name>.pdf.times.json. Nothing else in the course is touched. A copy
+for working on the code only says what it would do (--check, --score).
 
-    built   the hash of the answers PDF the builder made (its .pdf.sha256), so the pane can tell when a rebuild made
-            these old.
-    pages   one per answer page: its page in the answers PDF (….wksht.answers.pdf), its label, and the seconds it is for. One with "after" instead has
-            nothing on it that is said (e.g. only practice questions): it's for after the slide.
-    slides_built, slides    the same for the slides PDF (….wksht.slides.pdf), if there is one: each page's slide and the
-            seconds it was on screen, both from the page's title. Only the slides the speaker wrote or drew on have a page.
+    built   the hash of the answers PDF the builder made (its .pdf.sha256), so the pane can tell
+            when a rebuild made these old.
+    pages   one per answer page: its page in the answers PDF (….wksht.answers.pdf), its label, and
+            the seconds it is for. One with "after" instead has nothing on it that is said (e.g.
+            only practice questions): it's for after the slide.
+    slides_built, slides    the same for the slides PDF (….wksht.slides.pdf), if there is one: each
+                            page's slide and the seconds it was on screen, both from the page's
+                            title. Only the slides the speaker wrote or drew on have a page.
 
-Every answer page's title gives its slide's times. A slide with one answer page needs no more. For a slide with several,
-this finds the order and the moments to turn the page that fit best: where the words said match the words on the page,
-answers counting most. The order is nearly always the wksht's, but a figure on page 1 is sometimes explained last. A figure's
-labels are part of its picture, so those come from the wksht's source and its chapter's figures spec.
+Every answer page's title gives its slide's times. A slide with one answer page needs no more. For
+a slide with several, this finds the order and the moments to turn the page that fit best: where
+the words said match the words on the page, answers counting most. The order is nearly always the
+wksht's, but a figure on page 1 is sometimes explained last. A figure's labels are part of its
+picture, so those come from the wksht's source and its chapter's figures spec.
 
-A book's wksht (2026.12.23) works the same way, with the book's pages in place of seconds: "at" is in pages of the chapter's PDF, where
-page 5 is from 5 to 6. Several wksht pages for one book page share it, in the wksht's order. "section" is the section in the book's
-Reading table, and "reading" the hash of that table, so a change to it shows as out of date. Each page goes with the book page its answers
-cite (the small gray number after each), in the order that fits them best without ever going back. Practice questions go at the section's end.
+A book's wksht (2026.12.23) works the same way, with the book's pages in place of seconds: "at" is
+in pages of the chapter's PDF, where page 5 is from 5 to 6. Several wksht pages for one book page
+share it, in the wksht's order. "section" is the section in the book's Reading table, and "reading"
+the hash of that table, so a change to it shows as out of date. Each page goes with the book page
+its answers cite (the small gray number after each), in the order that fits them best without ever
+going back. Practice questions go at the section's end.
 """
 
+import contextlib
 import hashlib
+import io
 import json
 import math
 import re
 import sys
+import tempfile
 from collections import Counter
 from itertools import accumulate, pairwise, permutations
 from pathlib import Path
@@ -141,12 +155,13 @@ COMMON = {
 
 
 def seconds(t):
+    """Return h:mm:ss as seconds."""
     h, m, s = t.split(':')
     return int(h) * 3600 + int(m) * 60 + float(s)
 
 
 def words(text):
-    """The words worth matching, without their endings, so "secretes" matches "secreted"."""
+    """Return the words worth matching, without their endings, so "secretes" matches "secreted"."""
     return [
         re.sub(r'(ations?|ating|ated|ates?|ings?|ed|es|s|e)$', '', part)
         if len(part) > 5
@@ -168,8 +183,12 @@ def said(path):
 
 
 def figure_labels(pdf, data):
-    """{second a slide starts: [(figure number, [the covered labels of each part])]}, in the wksht's order."""
-    import pymupdf
+    """Return the covered labels of each slide's figures.
+
+    { second a slide starts: [(figure number, [the covered labels of each part])] }, in the wksht's
+    order.
+    """
+    import pymupdf  # noqa: PLC0415 - not every environment has it
 
     source = data / f'{pdf.stem}.md'
     specs = list(
@@ -205,8 +224,11 @@ def figure_labels(pdf, data):
 
 
 def answer_pages(pdf, labels):
-    """Every answer page: its place, its slide, and its words. "new" are the ones its question page doesn't have."""
-    import pymupdf
+    """Every answer page: its place, its slide, and its words.
+
+    "new" are the ones its question page doesn't have.
+    """
+    import pymupdf  # noqa: PLC0415 - not every environment has it
 
     out, asked = [], {}
     with pymupdf.open(pdf) as doc:  # the questions: each page's words, by its slide and number
@@ -258,7 +280,10 @@ def answer_pages(pdf, labels):
 
 
 def split(pages, spoken, hide=lambda _: False):
-    """[(page, from, to)] for one slide's pages, in the order that fits what is said best. Every page gets one turn."""
+    """[(page, from, to)] for one slide's pages, in the order that fits what is said best.
+
+    Every page gets one turn.
+    """
     a, b, k = pages[0]['from'], pages[0]['to'], len(pages)
     bins = max(1, math.ceil((b - a) / STEP))
     least = max(1, min(SHORTEST // STEP, bins // k))
@@ -310,7 +335,10 @@ def split(pages, spoken, hide=lambda _: False):
 
 
 def timed(pages, spoken, hide=lambda _: False):
-    """Give every page its seconds, or mark it for after its slide: only practice questions, or nothing on it is said."""
+    """Give every page its seconds, or mark it for after its slide.
+
+    Only practice questions, or nothing on it is said.
+    """
     slides = {}
     for p in pages:
         slides.setdefault((p['slide'], p['from']), []).append(p)
@@ -352,7 +380,10 @@ CITED = 10.5, 0x8A8494  # how build_worksheet_pdf.py prints an answer's page: it
 
 
 def reading(book, scope):
-    """The rows of a chapter's Reading table: its sections, with their pages in the chapter's PDF, and the PDF. Only its first PDF."""
+    """Return the rows of a chapter's Reading table.
+
+    Its sections, with their pages in the chapter's PDF, and the PDF. Only its first PDF.
+    """
     text = (book / 'readme.md').read_text(encoding='utf-8')
     part = re.search(
         rf'^## {re.escape(scope)}: .*?\n(.*?)(?=^## |\Z)', text, re.MULTILINE | re.DOTALL
@@ -379,7 +410,10 @@ def reading(book, scope):
 
 
 def cited(page, body):
-    """The book's pages that an answer page cites: after its answers, or else at its figures, or else anywhere on it."""
+    """Return the book's pages that an answer page cites.
+
+    After its answers, or else at its figures, or else anywhere on it.
+    """
     after = [
         int(n)
         for b in page.get_text('dict')['blocks']
@@ -396,8 +430,11 @@ def cited(page, body):
 
 
 def book_pages(pdf, rows):
-    """Every answer page of a book's wksht, with its section and the pages of the chapter's PDF it cites."""
-    import pymupdf
+    """Return every answer page of a book's wksht.
+
+    Each with its section and the pages of the chapter's PDF it cites.
+    """
+    import pymupdf  # noqa: PLC0415 - not every environment has it
 
     named, out = {r['section']: r for r in rows}, []
     with pymupdf.open(answers_of(pdf)) as doc:
@@ -449,7 +486,10 @@ def book_pages(pdf, rows):
 
 
 def placed(pages):
-    """Give every page of a book's wksht its place in the book: [from, to], in pages of the chapter's PDF."""
+    """Give every page of a book's wksht its place in the book.
+
+    [from, to], in pages of the chapter's PDF.
+    """
     groups = {}
     for p in pages:
         groups.setdefault(p['row']['section'], []).append(p)
@@ -499,8 +539,11 @@ def placed(pages):
 
 
 def book_score(pages, book):
-    """How many pages are placed where the book's own words fit them best, or next to it. The words had no part in placing them."""
-    import pymupdf
+    """How many pages are placed where the book's own words fit them best, or next to it.
+
+    The words had no part in placing them.
+    """
+    import pymupdf  # noqa: PLC0415 - not every environment has it
 
     with pymupdf.open(book) as doc:
         text = [Counter(words(p.get_text())) for p in doc]
@@ -528,7 +571,10 @@ def book_score(pages, book):
 
 
 def book_wkshts():
-    """(PDF, the folder of its draft and hash, its book's folder, its chapter) for every txtbk and lab manual wksht."""
+    """Return where every txtbk and lab manual wksht's files are.
+
+    For each: (PDF, the folder of its draft and hash, its book's folder, its chapter).
+    """
     for repo in where.courses(ROOT):
         for draft in sorted(repo.glob('agent/l[ea][cb]/*/wkshts/*/*.wksht.md')):
             data, unit = draft.parent, draft.parents[2]
@@ -606,7 +652,10 @@ def books(only, check, score):
 
 
 def beside(pdf, what):
-    """A wksht's other PDFs: product/wkshts/lec/ch.18/x.pdf -> product/wksht.answers/lec/ch.18/x.answers.pdf"""
+    """Return a wksht's other PDFs.
+
+    Product/wkshts/lec/ch.18/x.pdf -> product/wksht.answers/lec/ch.18/x.answers.pdf.
+    """
     return (
         pdf.parents[3]
         / f'wksht.{what}'
@@ -617,16 +666,18 @@ def beside(pdf, what):
 
 
 def answers_of(pdf):
+    """Return the path of a wksht's answers."""
     return beside(pdf, 'answers')
 
 
 def slides_of(pdf):
+    """Return the path of a wksht's slides."""
     return beside(pdf, 'slides')
 
 
 def slide_pages(pdf):
     """[{page, label, at}] for the slides PDF, and the pages whose title can't be read."""
-    import pymupdf
+    import pymupdf  # noqa: PLC0415 - not every environment has it
 
     out, lost = [], []
     if slides_of(pdf).exists():
@@ -647,12 +698,13 @@ def slide_pages(pdf):
 
 
 def built(made, data):
-    """The hash of a PDF the builder made, or '' if there is none."""
+    """Return the hash of a PDF the builder made, or '' if there is none."""
     f = data / (made.name + '.sha256')
     return f.read_text(encoding='utf-8').split()[0] if f.exists() else ''
 
 
 def main():
+    """Do what the command line asks for."""
     sys.stdout.reconfigure(encoding='utf-8')
     check, score = '--check' in sys.argv, '--score' in sys.argv
     late, only = 0, {Path(a).stem for a in sys.argv[1:] if not a.startswith('--')}
@@ -684,7 +736,10 @@ def main():
                 0,
                 1,
             ):  # place the pages without half of the answers, then see when those are said
-                hide = lambda w, half=half: sum(map(ord, w)) % 2 == half
+
+                def hide(w, half=half):
+                    return sum(map(ord, w)) % 2 == half
+
                 for p in timed(pages, spoken, hide):
                     same = [
                         x
@@ -739,15 +794,17 @@ def main():
 
 
 def test():
-    """Both kinds of wksht, in a made-up course in a temporary folder: when each page goes with its vid, and which page of its book each goes with."""
-    import contextlib
-    import io
-    import tempfile
+    """Both kinds of wksht, in a made-up course in a temporary folder.
 
-    import pymupdf
+    When each page goes with its vid, and which page of its book each goes with.
+    """
+    import pymupdf  # noqa: PLC0415 - not every environment has it
 
     def pdf(at, *pages):
-        """A page is lines of text. One that is a number is printed as an answer's page in the book is."""
+        """Return a page is lines of text.
+
+        One that is a number is printed as an answer's page in the book is.
+        """
         at.parent.mkdir(parents=True, exist_ok=True)
         with pymupdf.open() as doc:
             for lines in pages:
@@ -795,12 +852,18 @@ def test():
         for x in (vid, own, words_, book, c / 'agent/course'):
             x.mkdir(parents=True)
         (c / 'agent/course/course.json').write_text('{}', encoding='utf-8')
-        at = lambda name: c / f'product/wkshts/lec/ch.01/{name}.wksht.pdf'
+
+        def at(name):
+            return c / f'product/wkshts/lec/ch.01/{name}.wksht.pdf'
+
         for data, name in ((vid, 'moss'), (own, 'hale')):
             (data / f'{name}.wksht.md').write_text('a draft\n', encoding='utf-8')
             (data / f'{name}.wksht.answers.pdf.sha256').write_text('abc  it\n', encoding='utf-8')
+
         # a vid: its second page is what is said first, and its third is only practice
-        title = lambda kind, n, says: f'Slide 1: WKSHT {kind} {n}: {says} (0:00:00–0:01:59)'
+        def title(kind, n, says):
+            return f'Slide 1: WKSHT {kind} {n}: {says} (0:00:00–0:01:59)'
+
         pdf(
             at('moss'),
             [title('Q', 1, 'Tails'), 'What steadies it?'],

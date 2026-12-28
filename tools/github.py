@@ -1,31 +1,45 @@
 """The study pane's tests and its Android app, on GitHub's computers.
 
-    python tools/github.py check <branch> "<what changed>"                send the commits here to that branch, and have what's left tested on them. All of it passed: the app comes back
+    python tools/github.py check <branch> "<what changed>"                send the commits here to
+        that branch, and have what's left tested on them. All of it passed: the app comes back
     python tools/github.py check <branch> "<what changed>" --all          every test again
     python tools/github.py check <branch> "<what changed>" front lasso    only these
 
-    python tools/github.py repeat <branch> <test> [times]                 one of the virtual tablet's tests, this many times on each of 16 of them, to catch what fails only now and then
+    python tools/github.py repeat <branch> <test> [times]                 one of the virtual
+        tablet's tests, this many times on each of 16 of them, to catch what fails only now and
+        then
 
-    python tools/github.py plan                  on GitHub: what this push needs, for .github/workflows/tests.yml
+    python tools/github.py plan                  on GitHub: what this push needs, for
+        .github/workflows/tests.yml
     python tools/github.py own                   the tools' own tests
     python tools/github.py hash                  one name for this very code
     python tools/github.py test
 
-seconds.per.test.json has how long each test took there, so the virtual tablets all end at about the same time.
+seconds.per.test.json has how long each test took there, so the virtual tablets all end at about
+the same time.
 
-What changed is the title of the run on GitHub, so say it in words that still mean something months from now: "class notes by date, and the course map with a column for each exam".
+What changed is the title of the run on GitHub, so say it in words that still mean something months
+from now: "class notes by date, and the course map with a column for each exam".
 
-The branch is named for the work that's on it, as <type>/<what-it-does>, such as feat/computer-syncs-without-onedrives-program: the types are those of the commits (TYPES), and it's the same branch for as long as that work
-goes on. A name that only says it's a test or a try is refused (named).
+The branch is named for the work that's on it, as <type>/<what-it-does>, such as
+feat/computer-syncs-without-onedrives-program: the types are those of the commits (TYPES), and it's
+the same branch for as long as that work goes on. A name that only says it's a test or a try is
+refused (named).
 
-Commit first, on main here, in small commits. A check sends those very commits to the branch, and starts the tests on them, once look.py has found nothing private. It never overwrites the branch: a
-correction is one more commit. What comes back is written down here as if they had run here, so it's the same rule wherever a test ran. When every test has passed on the last commit, GitHub lets main
-have it: push main, and the branch can go. GitHub refuses a push to main of any commit that hasn't been marked as tested (GATE, by the last job of .github/workflows/tests.yml). The push runs whatever hasn't passed on
-that very code yet, and then releases it. A push to a branch alone tests nothing: it's how unfinished work is kept safe.
+Commit first, on main here, in small commits. A check sends those very commits to the branch, and
+starts the tests on them, once look.py has found nothing private. It never overwrites the branch: a
+correction is one more commit. What comes back is written down here as if they had run here, so
+it's the same rule wherever a test ran. When every test has passed on the last commit, GitHub lets
+main have it: push main, and the branch can go. GitHub refuses a push to main of any commit that
+hasn't been marked as tested (GATE, by the last job of .github/workflows/tests.yml). The push runs
+whatever hasn't passed on that very code yet, and then releases it. A push to a branch alone tests
+nothing: it's how unfinished work is kept safe.
 
-Only GitHub's standard computers, which are free for a public repo. Never a larger one, and never this computer as one of them: anyone could have it run something.
+Only GitHub's standard computers, which are free for a public repo. Never a larger one, and never
+this computer as one of them: anyone could have it run something.
 """
 
+import hashlib
 import json
 import os
 import re
@@ -105,7 +119,10 @@ SIGNED = '\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>'
 
 
 def about(name):
-    """What a test is about: the file it's in. One at a phone's size (phone_) goes with the same one at a tablet's, or its name says it."""
+    """Return what a test is about: the file it's in.
+
+    One at a phone's size (phone_) goes with the same one at a tablet's, or its name says it.
+    """
     n = name.removeprefix('phone_')
     at = {
         m: f.stem
@@ -118,7 +135,11 @@ def about(name):
 
 
 def tablets(names, took, most=TABLETS):
-    """Virtual tablets that all end at about the same time: the longest test first, each to the tablet with the least to do. On a tablet they go in the order of what they're about, and its name says what's tested on it."""
+    """Virtual tablets that all end at about the same time.
+
+    The longest test first, each to the tablet with the least to do. On a tablet they go in the
+    order of what they're about, and its name says what's tested on it.
+    """
     t, kinds = lambda n: took.get(n, 90), list(ABOUT)
     line = sorted(names, key=lambda n: (-t(n), n))
     on = [[] for _ in range(min(most, len(line), -(-sum(map(t, line)) // SHORT)))]
@@ -128,7 +149,10 @@ def tablets(names, took, most=TABLETS):
         (sorted(its, key=lambda n: (kinds.index(about(n)), -t(n), n)) for its in on),
         key=lambda its: (kinds.index(about(its[0])), its),
     )
-    says = lambda its: ', '.join(dict.fromkeys(ABOUT[about(n)] for n in its))
+
+    def says(its):
+        return ', '.join(dict.fromkeys(ABOUT[about(n)] for n in its))
+
     return [
         {
             'n': i + 1,
@@ -140,7 +164,10 @@ def tablets(names, took, most=TABLETS):
 
 
 def ask(now, left, took, final=True):
-    """What to have tested. final: with these, everything has passed, so the app is signed at the end."""
+    """Return what to have tested. final.
+
+    With these, everything has passed, so the app is signed at the end.
+    """
     return {
         'windows': left['windows'],
         'tablet': tablets(left['tablet'], took),
@@ -151,6 +178,7 @@ def ask(now, left, took, final=True):
 
 
 def times():
+    """Return how long each test took."""
     f = PANE / TIMES
     return json.loads(f.read_text(encoding='utf-8')) if f.exists() else {}
 
@@ -159,6 +187,7 @@ def times():
 
 
 def plan():
+    """Say what a run has to test, and share it out over the computers."""
     if asked := os.environ.get('ASK'):
         a = json.loads(asked)
     else:  # a push to main: nothing, if this very code has passed
@@ -187,7 +216,10 @@ def plan():
 
 
 def own():
-    """The tools' own tests. All of them, then an error if one found a fault."""
+    """Return the tools' own tests.
+
+    All of them, then an error if one found a fault.
+    """
     bad = 0
     for f in (
         'tools/github.py',
@@ -221,8 +253,6 @@ def own():
 
 def code_hash():
     """One name for this very code, all the tests with it."""
-    import hashlib
-
     return hashlib.sha256(
         json.dumps({k: tested.code(k) for k in tested.RUN}, sort_keys=True).encode()
     ).hexdigest()[:32]
@@ -232,6 +262,7 @@ def code_hash():
 
 
 def gh(*a, check=True):
+    """Run GitHub's own program, and return what it says."""
     p = subprocess.run(['gh', *a], capture_output=True, check=False)
     if check and p.returncode:
         sys.exit(f'gh {" ".join(a[:2])}: {p.stderr.decode("utf-8", "replace").strip()[:400]}')
@@ -239,6 +270,7 @@ def gh(*a, check=True):
 
 
 def api(path):
+    """Ask GitHub, again if it's gone for a moment."""
     for left in range(5, -1, -1):  # it can be gone for a moment
         got = gh('api', f'repos/{REPO}/{path}', check=not left)
         if got:
@@ -248,7 +280,7 @@ def api(path):
 
 
 def wrong(job):
-    """What a job's log says went wrong."""
+    """Return what a job's log says went wrong."""
     log = re.sub(
         r'\x1b\[[0-9;]*m',
         '',
@@ -265,6 +297,7 @@ def wrong(job):
 
 
 def runs(sha):
+    """Return the runs of the tests on a commit."""
     return [
         r
         for r in api(f'actions/runs?head_sha={sha}')['workflow_runs']
@@ -273,7 +306,11 @@ def runs(sha):
 
 
 def start(branch, sha, changed, asks):
-    """Have these tests (ask) run on that commit, which is on the branch there, and wait for them, saying how each part went as soon as it has ended. (the run's id, whether all of it passed)."""
+    """Have these tests (ask) run on that commit, and wait for them.
+
+    The commit is on the branch there. Each part is told as soon as it has ended. Returns (the
+    run's id, whether all of it passed).
+    """
     had, run = {r['id'] for r in runs(sha)}, None
     gh(
         'workflow',
@@ -325,7 +362,10 @@ def start(branch, sha, changed, asks):
 
 
 def repeat(branch, name, times=8):
-    """One test, over and over on every virtual tablet there. How it went counts for nothing but itself."""
+    """One test, over and over on every virtual tablet there.
+
+    How it went counts for nothing but itself.
+    """
     if wrong := named(branch):
         sys.exit(wrong)
     if name not in tested.code('tablet')['tests']:
@@ -355,7 +395,10 @@ def repeat(branch, name, times=8):
 
 
 def yours():
-    """The tests run on made-up courses, so look last whether the pane gets along with your own."""
+    """Look last whether the pane gets along with your own courses.
+
+    The tests run on made-up ones.
+    """
     env = {k: v for k, v in os.environ.items() if k != 'STUDY_PANE_COURSES'}
     if subprocess.run(
         ['node', '--test', str(PANE / tested.YOURS)],
@@ -373,7 +416,10 @@ def yours():
 
 
 def named(branch):
-    """What's wrong with a branch's name, or ''. Whoever reads only that, in a list, months from now, has to know what the work was."""
+    """What's wrong with a branch's name, or ''.
+
+    Whoever reads only that, in a list, months from now, has to know what the work was.
+    """
     m = re.fullmatch(rf'({"|".join(TYPES)})/([a-z0-9]+(?:-[a-z0-9]+)*)', branch)
     if not m or len(branch) > 70:
         return (
@@ -389,7 +435,7 @@ def named(branch):
 
 
 def changes():
-    """The files here that aren't committed as they are."""
+    """Return the files here that aren't committed as they are."""
     return [
         *git('diff', '--name-only', 'HEAD').splitlines(),
         *git('ls-files', '-o', '--exclude-standard').splitlines(),
@@ -415,7 +461,11 @@ def passed(sha):
 
 
 def check(branch, changed, names):
-    """Test the code as it is there. branch: named for the work (named). changed: what's new in it, in words. names: only these tests, or --all."""
+    """Test the code as it is there. branch.
+
+    Named for the work (named). changed: what's new in it, in words. names: only these tests, or
+    --all.
+    """
     if wrong := named(branch):
         sys.exit(wrong)
     if ' ' not in changed.strip():
@@ -528,6 +578,7 @@ def check(branch, changed, names):
 
 
 def test():
+    """Check this script on made-up cases."""
     for good in (
         'feat/computer-syncs-without-onedrives-program',
         'fix/calendar-opens-again-on-android',

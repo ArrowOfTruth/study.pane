@@ -1,15 +1,19 @@
 """Look for anything private before it goes to GitHub, where everyone can read it.
 
-    python tools/look.py            in every file, and in every commit that GitHub doesn't have yet: its files, its message, and who it says made it
+    python tools/look.py            in every file, and in every commit that GitHub doesn't have
+                                    yet: its files, its message, and who it says made it
     python tools/look.py hook       have Git do that before each push, in this copy of the repo
     python tools/look.py test
 
-It looks for email addresses, keys, and folders of someone's own, and for the words in private.txt, which is in the folder for what is tried (AWAY in course.tools/where.py) and never
-here: people, courses, books, and computers. Each course in the courses folder adds its own names by itself. A push stops when it finds one, or when there is no private.txt.
+It looks for email addresses, keys, and folders of someone's own, and for the words in private.txt,
+which is in the folder for what is tried (AWAY in course.tools/where.py) and never here: people,
+courses, books, and computers. Each course in the courses folder adds its own names by itself. A
+push stops when it finds one, or when there is no private.txt.
 """
 
 import json
 import re
+import subprocess
 import sys
 
 import repo
@@ -39,7 +43,7 @@ FILES = re.compile(
 
 
 def words():
-    """What nobody else should read: the list, and every course's own names."""
+    """Return what nobody else should read: the list, and every course's own names."""
     if not WORDS.exists():
         sys.exit(
             f'There is no list of private words ({WORDS}), so nothing can be pushed from here.'
@@ -70,7 +74,10 @@ def words():
 
 
 def finder(some):
-    """A pattern for all of these words, whole and in any case, with a dot, a space, or nothing between their parts."""
+    """Return a pattern for all of these words, whole and in any case.
+
+    With a dot, a space, or nothing between their parts.
+    """
     return re.compile(
         '|'.join(
             r'(?<![a-z0-9])'
@@ -106,8 +113,6 @@ def look():
         for line in git('-c', 'core.quotepath=off', 'ls-tree', '-r', c).splitlines():
             (_, _, h), n = line.split('\t')[0].split(), line.split('\t')[1]
             if h not in seen:
-                import subprocess
-
                 seen[h] = (
                     f'{n} ({c[:7]})',
                     subprocess.run(
@@ -144,8 +149,12 @@ def stop():
 
 
 def test():
+    """Check this script on made-up cases."""
     f = finder(['dr.lark', 'KITE 101', 'Ox'])
-    hits = lambda t: [w.split(': ', 1)[1] for _, w in found(t, f)]
+
+    def hits(t):
+        return [w.split(': ', 1)[1] for _, w in found(t, f)]
+
     assert hits('by Dr. Lark') == ['Dr. Lark'] or hits('by dr lark') == ['dr lark']
     assert (
         hits('kite.101.ch.01') == ['kite.101']

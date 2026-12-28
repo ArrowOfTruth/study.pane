@@ -1,26 +1,42 @@
 """Where in the book each flashcard's answer is, so "Open the book" can mark the very spot.
 
-    python course.tools/places.py suggest <course>/lec/ch.NN [--all]     find a spot for each flashcard that has none yet (--all: for every one), and print them to be read
-    python course.tools/places.py settle  <course>/lec/ch.NN <file>      write down what was decided: a line for each, "<id> yes", "<id> 2" (the second suggestion), "<id> 1+2" (both, on one page), or "* yes" (every other one that was printed; last), or "<id> none <why>"
-    python course.tools/places.py check                                  every spot's words are still there, and every flashcard is still the one it was found for
-    python course.tools/places.py test                                   try it on a page made up for it
+    python course.tools/places.py suggest <course>/lec/ch.NN [--all]     find a spot for each
+        flashcard that has none yet (--all: for every one), and print them to be read
+    python course.tools/places.py settle  <course>/lec/ch.NN <file>      write down what was
+                                          decided: a line for each, "<id> yes", "<id> 2" (the
+                                          second suggestion), "<id> 1+2" (both, on one page), or "*
+                                          yes" (every other one that was printed; last), or "<id>
+                                          none <why>"
+    python course.tools/places.py check                                  every spot's words are
+        still there, and every flashcard is still the one it was found for
+    python course.tools/places.py test                                   try it on a page made up
+        for it
 
-Run it with an environment that has pymupdf (envs/whispervenv). A script can find where the words are, but not whether that passage explains the flashcard: a wrong spot is worse than none, because it's
-believed. So a suggestion is only taken by itself when the answer is there word for word and nowhere else (a row of a table, a definition). Every other one is read first, by an agent, and settled.
+Run it with an environment that has pymupdf (envs/whispervenv). A script can find where the words
+are, but not whether that passage explains the flashcard: a wrong spot is worse than none, because
+it's believed. So a suggestion is only taken by itself when the answer is there word for word and
+nowhere else (a row of a table, a definition). Every other one is read first, by an agent, and
+settled.
 
-They're kept beside the flashcards, in agent/<unit>/flashcards/course/<course>.<scope>.places.json, one line for each:
+They're kept beside the flashcards, in agent/<unit>/flashcards/course/<course>.<scope>.places.json,
+one line for each:
 
-    "<id>": { "of": a hash of the question and the answer, "page": the page of the book's chapter in its PDF, from 1, "at": [[left, top, right, bottom], ...], "words": what is there }
+    "<id>": { "of": a hash of the question and the answer, "page": the page of the book's chapter
+        in its PDF, from 1, "at": [[left, top, right, bottom], ...], "words": what is there }
     "<id>": { "of": ..., "none": why there is none }
 
-"at" is in parts of the page as it shows, 0 to 1: a book's pages can have a wider hidden edge. cards.py brings them to the pane.
+"at" is in parts of the page as it shows, 0 to 1: a book's pages can have a wider hidden edge.
+cards.py brings them to the pane.
 """
 
+import contextlib
 import hashlib
+import io
 import json
 import math
 import re
 import sys
+import tempfile
 import unicodedata
 from collections import Counter
 from functools import cached_property, lru_cache
@@ -115,11 +131,13 @@ SMALL = {
 
 
 def words(text):
+    """Return a text's words, in small letters and without accents."""
     text = unicodedata.normalize('NFKD', text.replace('\u00ad', '')).lower()
     return list(re.findall(r'[a-z0-9]+', re.sub(r'[\u0300-\u036f\u2070-\u209f]', '', text)))
 
 
 def stem(w):
+    """Return a word without its ending."""
     for end in (
         'ization',
         'ations',
@@ -140,20 +158,27 @@ def stem(w):
 
 
 def telling(text):
+    """Return the words of a text that say something, without their endings."""
     return {stem(w) for w in words(text) if w not in SMALL and (len(w) > 1 or w.isdigit())}
 
 
 def of(c):
+    """Return a hash of a flashcard's text, which says whether it was reworded."""
     return hashlib.sha256(f'{c["q"]}\n{c["a"]}\n{c.get("o", "")}'.encode()).hexdigest()[:10]
 
 
 class Bit:
-    """A paragraph, a cell of a table, or a label: lines right under each other that start at the same place."""
+    """A paragraph, a cell of a table, or a label.
+
+    Lines right under each other that start at the same place.
+    """
 
     def __init__(self, page, line):
+        """Start a paragraph with its first line."""
         self.page, self.lines = page, [line]
 
     def takes(self, line):
+        """Say whether a line belongs to this paragraph too."""
         b, t = self.lines[-1][0], line[0]
         high = b[3] - b[1]
         return (
@@ -165,14 +190,17 @@ class Bit:
 
     @property
     def text(self):
+        """Return its words, with the ones cut at a line's end put together."""
         return re.sub(r'(\w)- (?=[a-z])', r'\1', ' '.join(x[1].strip() for x in self.lines))
 
     @property
     def bold(self):
+        """Return the words in it that are bold."""
         return ' '.join(x[2].strip() for x in self.lines)
 
     @property
     def box(self):
+        """Return the rectangle around all its lines."""
         return [
             min(x[0][0] for x in self.lines),
             min(x[0][1] for x in self.lines),
@@ -184,7 +212,7 @@ class Bit:
 @lru_cache(None)
 def book(file):
     """Its pages' size, and the bits on them."""
-    import pymupdf
+    import pymupdf  # noqa: PLC0415 - not every environment has it
 
     d, size, bits = pymupdf.open(file), [], []
     for n, p in enumerate(d):
@@ -227,14 +255,17 @@ def book(file):
 
 
 def row(bits, b):
-    """What is beside a cell, at its height: the table's row."""
+    """Return what is beside a cell, at its height: the table's row."""
     x = b.box
     return [o for o in bits if o.page == b.page and o is not b and abs(o.box[1] - x[1]) < 4]
 
 
 class Chapter:
+    """A chapter or exercise: its flashcards, and its book's pages."""
+
     def __init__(self, unit, root=ROOT):
-        import cards
+        """Read the flashcards, and find the book."""
+        import cards  # noqa: PLC0415 - these two use each other, or few runs need it
 
         self.course, self.side, self.name = unit.strip('/').split('/')
         self.at = Path(root) / self.course / 'agent' / self.side / self.name
@@ -303,16 +334,22 @@ class Chapter:
         )
 
     def pages(self, c):
-        """The PDF's pages its source names, and whether they are where the answer is, not only the question."""
+        """Return the PDF's pages its source names.
+
+        And whether they are where the answer is, not only the question.
+        """
         s = c['s']
         ans = re.search(r'answers?\b(.*)', s)
         size = len(book(str(self.book))[0])
-        find = lambda t: {
-            p + self.off
-            for a, b in re.findall(r'pp?\. (\d+)(?:-(\d+))?', t)
-            for p in range(int(a), int(b or a) + 1)
-            if 0 < p + self.off <= size
-        }
+
+        def find(t):
+            return {
+                p + self.off
+                for a, b in re.findall(r'pp?\. (\d+)(?:-(\d+))?', t)
+                for p in range(int(a), int(b or a) + 1)
+                if 0 < p + self.off <= size
+            }
+
         own = find(ans[1]) if ans else set()
         return (
             (own, True)
@@ -328,13 +365,19 @@ class Chapter:
         )
 
     def suggest(self, c):
-        """The likeliest spots, best first: [how sure, bits, whether it can be taken as it is]."""
+        """Return the likeliest spots, best first.
+
+        [how sure, bits, whether it can be taken as it is].
+        """
         size, bits = book(str(self.book))
         said, there = self.pages(c)
         plain = re.sub(r'[*_]', '', c['a'])
         a, q = telling(plain), telling(c['q'])
         rare = self.rare
-        weigh = lambda ws: sum(rare.get(w, 0) for w in ws)
+
+        def weigh(ws):
+            return sum(rare.get(w, 0) for w in ws)
+
         full_a, full = weigh(a) or 1, weigh(a | q) or 1
         pages = (
             said
@@ -425,12 +468,16 @@ class Chapter:
 
     @cached_property
     def rare(self):
+        """Return how rare each word of the book is."""
         n = Counter(w for b in book(str(self.book))[1] for w in telling(b.text))
         total = len(book(str(self.book))[1])
         return Counter({w: math.log(1 + total / k) for w, k in n.items()})
 
     def spot(self, bits, c):
-        """What is kept: the lines that say it. Of a long paragraph only the sentences that do."""
+        """Return what is kept: the lines that say it.
+
+        Of a long paragraph only the sentences that do.
+        """
         size, _ = book(str(self.book))
         page, boxes = bits[0].page, []
         w, h = size[page - 1]
@@ -454,18 +501,26 @@ class Chapter:
         }
 
     def sentences(self, b, c):
+        """Return the sentences of a long paragraph that say the answer."""
         want, rare = telling(c['a'] + ' ' + c['q']), self.rare
         flat = ' '.join(words(re.sub(r'[*_]', '', c['a'])))
-        say = lambda i, j: ' '.join(
-            words(re.sub(r'(\w)- (?=[a-z])', r'\1', ' '.join(x[1].strip() for x in b.lines[i:j])))
-        )
-        value = lambda i, j: sum(
-            rare.get(w, 0)
-            for w in telling(
-                re.sub(r'(\w)- (?=[a-z])', r'\1', ' '.join(x[1].strip() for x in b.lines[i:j]))
+
+        def say(i, j):
+            return ' '.join(
+                words(
+                    re.sub(r'(\w)- (?=[a-z])', r'\1', ' '.join(x[1].strip() for x in b.lines[i:j]))
+                )
             )
-            & want
-        )
+
+        def value(i, j):
+            return sum(
+                rare.get(w, 0)
+                for w in telling(
+                    re.sub(r'(\w)- (?=[a-z])', r'\1', ' '.join(x[1].strip() for x in b.lines[i:j]))
+                )
+                & want
+            )
+
         whole, n = value(0, len(b.lines)) or 1, len(b.lines)
         for far in range(1, n):  # the fewest lines that say it
             fits = [
@@ -480,9 +535,11 @@ class Chapter:
         return b.lines
 
     def had(self):
+        """Return what was found before."""
         return json.loads(self.file.read_text(encoding='utf-8')) if self.file.exists() else {}
 
     def write(self, places):
+        """Write down where each flashcard's spot is, one on a line."""
         order = [c['id'] for c in self.cards if c['id'] in places]
         text = (
             '{\n'
@@ -496,17 +553,19 @@ class Chapter:
 
 
 def some(ids, most=8):
-    """The first few of these, and how many more there are."""
+    """Return the first few of these, and how many more there are."""
     more = f' and {len(ids) - most} more' if len(ids) > most else ''
     return ', '.join(ids[:most]) + more
 
 
 def brief(text, n):
+    """Return a text on one line, cut to n characters."""
     text = ' '.join(text.split())
     return text if len(text) <= n else text[: n - 1] + '…'
 
 
 def suggest(unit, every=False, root=ROOT):
+    """List the likeliest spots of each flashcard, and take the plain ones."""
     ch = Chapter(unit, root)
     had, now, took = ch.had(), {}, 0
     for c in ch.cards:
@@ -534,6 +593,7 @@ def suggest(unit, every=False, root=ROOT):
 
 
 def settle(unit, file, root=ROOT):
+    """Take the places picked by hand, or none for the rest."""
     ch = Chapter(unit, root)
     had, by = ch.had(), {c['id']: c for c in ch.cards}
     for line in Path(file).read_text(encoding='utf-8').splitlines():
@@ -564,7 +624,7 @@ def settle(unit, file, root=ROOT):
 
 def check(root=ROOT):
     """What's wrong, a line for each chapter or exercise. Nothing when all is well."""
-    import pymupdf
+    import pymupdf  # noqa: PLC0415 - not every environment has it
 
     wrong = []
     for deck in sorted(Path(root).glob('*/agent/*/*/flashcards/course/*.flashcards.md')):
@@ -607,11 +667,8 @@ def check(root=ROOT):
 
 
 def test():
-    import contextlib
-    import io
-    import tempfile
-
-    import pymupdf
+    """Check this script on made-up cases."""
+    import pymupdf  # noqa: PLC0415 - not every environment has it
 
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
         c = Path(d) / 'test.1'
@@ -690,6 +747,7 @@ def test():
 
 
 def main():
+    """Do what the command line asks for."""
     how, *rest = sys.argv[1:] or ['check']
     if how == 'suggest':
         suggest(rest[0], '--all' in rest)

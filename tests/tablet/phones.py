@@ -62,7 +62,11 @@ from kit import (
 
 @phone
 def phone_pen():
-    """On a phone too the pen writes as soon as a wksht opens, with nothing tapped first, and a finger only moves the page. The eraser and the lasso stop when they're put away."""
+    """Check that on a phone too the pen writes as soon as a wksht opens.
+
+    With nothing tapped first, and a finger only moves the page. The eraser and the lasso stop when
+    they're put away.
+    """
     was = local()
     opened(tools=False)
     sh('input swipe 300 1500 700 1300 400')  # a finger
@@ -88,7 +92,10 @@ def phone_pen():
 
 @phone
 def phone_wksht():
-    """On a phone the pen writes as soon as a wksht opens, and a finger moves the page. Pens brings out the tools, and its menu has what the bar has no room for."""
+    """On a phone the pen writes as soon as a wksht opens, and a finger moves the page.
+
+    Pens brings out the tools, and its menu has what the bar has no room for.
+    """
     was = local()
     opened(tools=False)
     shot('phone.wksht')
@@ -168,7 +175,10 @@ def phone_wksht():
 
 @phone
 def phone_vid():
-    """On a phone the vid is docked: on top when it stands, beside the page on its side. Where you had it on a larger screen is still kept."""
+    """On a phone the vid is docked: on top when it stands, beside the page on its side.
+
+    Where you had it on a larger screen is still kept.
+    """
     push(movie(), f'{ROOT}/{FILM}')
     prefs('vid.window', mode=0)
     sh(f'am start -W -n {APP}/.MainActivity')
@@ -229,7 +239,10 @@ def phone_vid():
 
 @phone
 def phone_reads():
-    """A book on a phone opens at its section, and says which page that is, though several fit on the screen."""
+    """Check that a book on a phone opens at its section.
+
+    It says which page that is, though several fit on the screen.
+    """
     push(rainbow(), f'{ROOT}/{BOOK}')
     chapter()
     shot('phone.chapter')

@@ -1,4 +1,7 @@
-"""The main screen: its lists, its look, class notes, the calendar, and flashcards. Part of tablet.py, which runs it."""
+"""The main screen: its lists, its look, class notes, the calendar, and flashcards.
+
+Part of tablet.py, which runs it.
+"""
 
 import datetime as dt
 import io
@@ -50,11 +53,17 @@ from PIL import Image
 
 
 def theme():
-    """One look, light, whatever the device is set to: the main screen, Settings, and a wksht's bar."""
+    """One look, light, whatever the device is set to.
+
+    The main screen, Settings, and a wksht's bar.
+    """
     light = (0xE3, 0xDF, 0xD4)  # --bg in page/style.css
 
     def near_():
-        """The light behind it is this color where none of the soft colors is strong, and they're there too."""
+        """Say whether the light behind it is this color.
+
+        Where none of the soft colors is strong, and they're there too.
+        """
         i = shot('theme')
         a, b = (
             i.getpixel((8, tablet.h - 100)),
@@ -79,7 +88,10 @@ def theme():
 
 
 def pinches():
-    """Two fingers zoom a PDF's pages, and nothing else: not the main screen, Settings, or a study guide's page. A wksht, its answers, and the txtbk do."""
+    """Two fingers zoom a PDF's pages, and nothing else.
+
+    Not the main screen, Settings, or a study guide's page. A wksht, its answers, and the txtbk do.
+    """
     path = 'test.999/product/study.guides/lec/ch.01/test.999.ch.01.study.guide.html'
     push((MADE_UP / 'kite.101.ch.18.study.guide.html').read_bytes(), f'{ROOT}/{path}')
     below = (0, 60, tablet.w - 12, tablet.h)  # not the clock, or a scroll bar on its way out
@@ -121,7 +133,10 @@ def pinches():
 
 
 def front():
-    """The main screen: an exam folds, and stays that way on this device. Lab and lecture are apart. The last line of the menu opens Settings."""
+    """Return the main screen: an exam folds, and stays that way on this device.
+
+    Lab and lecture are apart. The last line of the menu opens Settings.
+    """
     f = f'{ROOT}/study.pane/cloud.sync/tablet/snapshot.json'
     s = json.loads(sh(f'cat {f}'))
     lab = json.loads(json.dumps(s['courses'][0]['groups'][0]))
@@ -132,14 +147,20 @@ def front():
     ]
     s['courses'][0]['groups'].append(lab)
     push(json.dumps(s), f)
-    start = lambda: (
-        sh(f'am force-stop {APP}; am start -W -n {APP}/.MainActivity'),
-        says('Exam 1'),
-    )[1]
+
+    def start():
+        return (
+            sh(f'am force-stop {APP}; am start -W -n {APP}/.MainActivity'),
+            says('Exam 1'),
+        )[1]
+
     start()
-    out = lambda: (
-        'Ch 01: Test, 0 of 3' in screen()
-    )  # a chapter in the list says how much of it is completed
+
+    def out():
+        return (
+            'Ch 01: Test, 0 of 3' in screen()
+        )  # a chapter in the list says how much of it is completed
+
     until(out, 'the exam folded out')
     fits_in()
     shot('front')
@@ -177,7 +198,10 @@ def front():
 
 
 def calendar():
-    """Whether the calendar's button shows. When it doesn't, go back once: a chapter's own page has none."""
+    """Whether the calendar's button shows.
+
+    When it doesn't, go back once: a chapter's own page has none.
+    """
     if 'text="Calendar"' in dump():
         return True
     press('back')
@@ -186,7 +210,11 @@ def calendar():
 
 
 def notes():
-    """Class notes: plain pages with the date and the class at the top, which are a file only once something is written, and lines to type on, by themselves or beside those."""
+    """Check class notes: plain pages, and lines to type on.
+
+    The pages have the date and the class at the top, and are a file only once something is
+    written. The lines are by themselves or beside those.
+    """
     f = f'{ROOT}/study.pane/cloud.sync/tablet/snapshot.json'
     s, today = json.loads(sh(f'cat {f}')), dt.datetime.now().astimezone().date()
     s['courses'][0]['dates'] = {
@@ -203,21 +231,25 @@ def notes():
         f'test.999/product/notes/lec/{today:%Y.%m.%d}/test.999.lec.{today:%Y.%m.%d}.notes.pdf',
         f'lec/{today:%Y-%m-%d}',
     )
-    there = lambda: 'yes' in sh(f'[ -e {ROOT}/{path} ] && echo yes')
-    typed = lambda: (
-        json.loads(
-            sh(
-                f'cat {ROOT}/study.pane/cloud.sync/progress/devices/*/test.999.notes.json '
-                '2>/dev/null'
-            )
-            or '{"notes":{}}'
-        )['notes']
-        .get(key, {})
-        .get('html', '')
-    )
+
+    def there():
+        return 'yes' in sh(f'[ -e {ROOT}/{path} ] && echo yes')
+
+    def typed():
+        return (
+            json.loads(
+                sh(
+                    f'cat {ROOT}/study.pane/cloud.sync/progress/devices/*/test.999.notes.json '
+                    '2>/dev/null'
+                )
+                or '{"notes":{}}'
+            )['notes']
+            .get(key, {})
+            .get('html', '')
+        )
 
     def again():
-        """The button of the class that's on now."""
+        """Return the button of the class that's on now."""
         until(
             lambda: (
                 tap_like('Go on with notes')
@@ -272,9 +304,12 @@ def notes():
     )
     shot('notes.written')
     d = leave(path)
-    drawn = lambda p: sum(
-        b < 90 for b in p.get_pixmap(clip=(40, 80, 612, 792), colorspace='gray').samples
-    )
+
+    def drawn(p):
+        return sum(
+            b < 90 for b in p.get_pixmap(clip=(40, 80, 612, 792), colorspace='gray').samples
+        )
+
     marks = [drawn(p) for p in d]
     assert marks[0] > 100 and not any(marks[1:]) and d.page_count == 40, marks
     assert 'TEST 999 LEC' in d[7].get_text() and f'{today.year}' in d[7].get_text(), d[
@@ -361,11 +396,18 @@ def notes():
 
 
 def recolors():
-    """The calendar's colors, in Settings: one that's taken trades places, it's in this device's own file, the main screen has it, and a newer choice from another device shows."""
-    mine = lambda: json.loads(
-        sh(f'cat {ROOT}/study.pane/cloud.sync/progress/devices/*/all.colors.json 2>/dev/null')
-        or '{}'
-    )
+    """Return the calendar's colors, in Settings.
+
+    One that's taken trades places, it's in this device's own file, the main screen has it, and a
+    newer choice from another device shows.
+    """
+
+    def mine():
+        return json.loads(
+            sh(f'cat {ROOT}/study.pane/cloud.sync/progress/devices/*/all.colors.json 2>/dev/null')
+            or '{}'
+        )
+
     chapter()
     if small():
         press('back')  # to the list, which has the menu
@@ -405,14 +447,21 @@ def recolors():
 
 
 def wakes():
-    """Left in the background until Android ends the page's own process: the app comes back by itself as it was, with everything drawn, and it's still the same app. A place that can't be read is only left out."""
+    """Left in the background until Android ends the page's own process.
+
+    The app comes back by itself as it was, with everything drawn, and it's still the same app. A
+    place that can't be read is only left out.
+    """
     chapter()
     app = sh(f'pidof {APP}').strip()
     sh('input keyevent HOME')
     until(lambda: top() != 'MainActivity', 'the home screen')
-    drawn = lambda: sh(
-        "ps -A -o PID,NAME | grep -E 'sandboxed_process|webview_service' | grep -v zygote"
-    ).split()[::2]
+
+    def drawn():
+        return sh(
+            "ps -A -o PID,NAME | grep -E 'sandboxed_process|webview_service' | grep -v zygote"
+        ).split()[::2]
+
     was = drawn()
     assert was, 'the page has no process of its own here'
     sh('kill -9 ' + ' '.join(was))
@@ -431,7 +480,11 @@ def wakes():
 
 
 def studies():
-    """The flashcards: what's ready, a card with its picture, writing on it with the pen, choices, the four buttons, and taking one back. Every answer is in this device's own file at once."""
+    """Return the flashcards.
+
+    What's ready, a card with its picture, writing on it with the pen, choices, the four buttons,
+    and taking one back. Every answer is in this device's own file at once.
+    """
     f, at = (
         f'{ROOT}/study.pane/cloud.sync/tablet/snapshot.json',
         f'{ROOT}/study.pane/cloud.sync/tablet/cards',
@@ -439,7 +492,10 @@ def studies():
     s = json.loads(sh(f'cat {f}'))
     s['courses'][0]['groups'][0]['units'][0]['items'][0]['done'] = '2026-12-20T00:00:00.000Z'
     push(json.dumps(s), f)
-    card = lambda i, q, a, **x: {'id': i, 't': 0, 'q': q, 'a': a, 's': 'Test 1e, p. 3', **x}
+
+    def card(i, q, a, **x):
+        return {'id': i, 't': 0, 'q': q, 'a': a, 's': 'Test 1e, p. 3', **x}
+
     push(
         json.dumps(
             {
@@ -469,16 +525,19 @@ def studies():
     b = io.BytesIO()
     Image.new('RGB', (900, 500), (40, 60, 230)).save(b, 'JPEG')
     push(b.getvalue(), f'{at}/box.jpg')
-    lines = lambda: [
-        x[:2]
-        for x in json.loads(
-            sh(
-                f'cat {ROOT}/study.pane/cloud.sync/progress/devices/*/test.999.cards.json '
-                '2>/dev/null'
-            )
-            or '{"answers":[]}'
-        )['answers']
-    ]
+
+    def lines():
+        return [
+            x[:2]
+            for x in json.loads(
+                sh(
+                    f'cat {ROOT}/study.pane/cloud.sync/progress/devices/*/test.999.cards.json '
+                    '2>/dev/null'
+                )
+                or '{"answers":[]}'
+            )['answers']
+        ]
+
     sh(f'am start -W -n {APP}/.MainActivity')
     if small():
         says('Flashcards: 3 ready')
@@ -552,7 +611,11 @@ def studies():
 
 
 def marked():
-    """From a flashcard, the book opens where it says the answer, which stands out there: exactly on it, away and back with H, and still there after a search. One with no spot marks nothing."""
+    """From a flashcard, the book opens where it says the answer, which stands out there.
+
+    Exactly on it, away and back with H, and still there after a search. One with no spot marks
+    nothing.
+    """
     f, at = (
         f'{ROOT}/study.pane/cloud.sync/tablet/snapshot.json',
         f'{ROOT}/study.pane/cloud.sync/tablet/cards',
@@ -562,7 +625,10 @@ def marked():
         done='2026-12-20T00:00:00.000Z', last=5, printed='3-5'
     )
     push(json.dumps(s), f)
-    card = lambda i, q, a, **x: {'id': i, 't': 0, 'q': q, 'a': a, 's': 'Test 1e, p. 3', **x}
+
+    def card(i, q, a, **x):
+        return {'id': i, 't': 0, 'q': q, 'a': a, 's': 'Test 1e, p. 3', **x}
+
     push(
         json.dumps(
             {
@@ -676,26 +742,35 @@ def marked():
 
 
 def popped():
-    """A part of the panel on a screen of its own, beside the main one: Android's split screen has both, the main one goes on without it, notes typed there are here again after it closes, and there's one of each at most."""
-    parts = lambda: len(
-        set(
-            re.findall(
-                r'ActivityRecord\{\w+ \w+ \S+/\.PartActivity t(\d+)',
-                sh('dumpsys activity activities'),
+    """Return a part of the panel on a screen of its own, beside the main one.
+
+    Android's split screen has both, the main one goes on without it, notes typed there are here
+    again after it closes, and there's one of each at most.
+    """
+
+    def parts():
+        return len(
+            set(
+                re.findall(
+                    r'ActivityRecord\{\w+ \w+ \S+/\.PartActivity t(\d+)',
+                    sh('dumpsys activity activities'),
+                )
             )
         )
-    )
-    front = lambda: {
-        a
-        for a, state in re.findall(
-            r'\* Hist +#\d+: ActivityRecord\{\w+ \w+ \S+/\.(\w+) [\s\S]*?\bstate=(\w+)',
-            sh('dumpsys activity activities'),
-        )
-        if state == 'RESUMED'
-    }
-    both = lambda: until(
-        lambda: {'MainActivity', 'PartActivity'} <= front(), 'both beside each other'
-    )
+
+    def front():
+        return {
+            a
+            for a, state in re.findall(
+                r'\* Hist +#\d+: ActivityRecord\{\w+ \w+ \S+/\.(\w+) [\s\S]*?\bstate=(\w+)',
+                sh('dumpsys activity activities'),
+            )
+            if state == 'RESUMED'
+        }
+
+    def both():
+        return until(lambda: {'MainActivity', 'PartActivity'} <= front(), 'both beside each other')
+
     chapter()
     pick('Calendar')
     tap('Calendar in a window of its own')

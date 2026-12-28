@@ -1,15 +1,25 @@
-"""Where everything is: the study pane's code, the pane in use, and the courses. where.js is the same for the pane itself.
+"""Where everything is.
 
-A file beside the pane's folder can say so, named after it: study.pane.places.json. { courses, live, away }, each only when it isn't where it's expected:
+The study pane's code, the pane in use, and the courses. where.js is the same for the pane itself.
+
+A file beside the pane's folder can say so, named after it: study.pane.places.json. { courses,
+live, away }, each only when it isn't where it's expected:
 
     PANE   the study pane's folder that this code is in
-    LIVE   study.pane/ in the courses' folder ("live"), with what syncs and the keys: this same folder, unless it says otherwise
-    DEV    True where that's another one: this is where the code is worked on. The pane, run from here, has progress and a list for the tablet of its own
-    OWN    this computer's own folder for the pane, study.pane in yours: which folder the courses are in, and the courses, unless you moved them (STUDY_PANE_OWN, for tests)
-    HOME   the folder with the courses in it: the one the pane keeps in step with OneDrive (windows/syncing.js), or the variable STUDY_PANE_COURSES, for tests
-    SYNC   what syncs between your devices: study.pane/cloud.sync/ in the courses' folder. While working on the code it's another one, in AWAY
-    YOURS  the one your devices really use. The scripts that make something for them write there (snapshot.js, cards.py)
-    AWAY   a folder for what's downloaded, tried, or built ("away", or the variable PANE_AWAY): else .study.pane in your own
+    LIVE   study.pane/ in the courses' folder ("live"), with what syncs and the keys: this same
+           folder, unless it says otherwise
+    DEV    True where that's another one: this is where the code is worked on. The pane, run from
+           here, has progress and a list for the tablet of its own
+    OWN    this computer's own folder for the pane, study.pane in yours: which folder the courses
+           are in, and the courses, unless you moved them (STUDY_PANE_OWN, for tests)
+    HOME   the folder with the courses in it: the one the pane keeps in step with OneDrive
+           (windows/syncing.js), or the variable STUDY_PANE_COURSES, for tests
+    SYNC   what syncs between your devices: study.pane/cloud.sync/ in the courses' folder. While
+           working on the code it's another one, in AWAY
+    YOURS  the one your devices really use. The scripts that make something for them write there
+           (snapshot.js, cards.py)
+    AWAY   a folder for what's downloaded, tried, or built ("away", or the variable PANE_AWAY):
+           else .study.pane in your own
     PROGRAM  Electron, for running the pane from here (get_program.py)
 """
 
@@ -41,7 +51,10 @@ EXE = '.exe' if os.name == 'nt' else ''
 
 
 def its(course, name):
-    """A course's own file: course.json, or schedule.md. It's in agent/course/, or where it was until 2026.12.25. None: the course has none."""
+    """Return a course's own file: course.json, or schedule.md.
+
+    It's in agent/course/, or where it was until 2026.12.25. None: the course has none.
+    """
     return next(
         (
             f

@@ -1,4 +1,7 @@
-"""Writing: the pens, the pencil, erasing, the lasso, and the favorites. Part of tablet.py, which runs it."""
+"""Writing: the pens, the pencil, erasing, the lasso, and the favorites.
+
+Part of tablet.py, which runs it.
+"""
 
 import html
 import itertools
@@ -36,7 +39,10 @@ from PIL import Image, ImageChops
 
 
 def writes():
-    """A line is saved in the wksht, by itself after a pause and again on leaving, and nothing else is changed."""
+    """Check that a line is saved in the wksht, and nothing else is changed.
+
+    By itself after a pause, and again on leaving.
+    """
     opened()
     was = sh(f'stat -c %Y.%s {ROOT}/{WKSHT}')
     pen(('p=0.5', *LINE))
@@ -69,7 +75,11 @@ def pressure():
 
 
 def pencil():
-    """Upright, a pencil draws a thin line. Leaning, it shades: wide, grainy, darker with pressure and with each pass, and in its own color."""
+    """Upright, a pencil draws a thin line.
+
+    Leaning, it shades: wide, grainy, darker with pressure and with each pass, and in its own
+    color.
+    """
     opened()
     favorite(3)
     pen(
@@ -81,18 +91,27 @@ def pencil():
     pen(('p=0.6 t=66', (300, 600), (800, 600)))
     shot('pencil')
     i = look(leave()[0])
-    row = lambda y: i.crop(
-        (
-            round(320 / tablet.pt),
-            round((y - 45 - tablet.top) / tablet.pt),
-            round(780 / tablet.pt),
-            round((y + 45 - tablet.top) / tablet.pt),
+
+    def row(y):
+        return i.crop(
+            (
+                round(320 / tablet.pt),
+                round((y - 45 - tablet.top) / tablet.pt),
+                round(780 / tablet.pt),
+                round((y + 45 - tablet.top) / tablet.pt),
+            )
         )
-    )
-    high = lambda c: sum(
-        1 for y in range(c.height) if any(min(c.getpixel((x, y))) < 235 for x in range(c.width))
-    )
-    dark = lambda c: sum(255 - sum(p) / 3 for p in pixels(c))
+
+    def high(c):
+        return sum(
+            1
+            for y in range(c.height)
+            if any(min(c.getpixel((x, y))) < 235 for x in range(c.width))
+        )
+
+    def dark(c):
+        return sum(255 - sum(p) / 3 for p in pixels(c))
+
     thin, light, hard, blue = map(row, (300, 400, 500, 600))
     assert high(thin) <= 5 and high(light) >= 10, (high(thin), high(light))
     assert dark(hard) > dark(light) * 1.6, (dark(light), dark(hard))
@@ -103,7 +122,10 @@ def pencil():
 
 
 def shading():
-    """A large shaded block, in many pieces: one undo takes it all away, also just when a save ends, and redo brings back the same picture."""
+    """Return a large shaded block, in many pieces.
+
+    One undo takes it all away, also just when a save ends, and redo brings back the same picture.
+    """
     block, page = (
         (900, 400, 1500, 600),
         (0, 250, tablet.w, 1100),
@@ -111,7 +133,10 @@ def shading():
     opened()
     favorite(3)
     blank = shot()
-    empty = lambda: same(blank, shot(), page)
+
+    def empty():
+        return same(blank, shot(), page)
+
     pen(shade('p=0.4 t=66', *block))
     until(lambda: not empty(), 'the shading')
     drawn = still('shading')
@@ -125,9 +150,12 @@ def shading():
     sh(
         '; '.join(f'/system/bin/input tap {at}' for at in (redo, undo, redo))
     )  # quicker than they can be done, so each has to wait for the one before
-    small_ = lambda i: (
-        i.crop(page).convert('L').resize((tablet.w // 8, 128), Image.BOX)
-    )  # the grain moves by part of a pixel, since saving rounds
+
+    def small_(i):
+        return (
+            i.crop(page).convert('L').resize((tablet.w // 8, 128), Image.BOX)
+        )  # the grain moves by part of a pixel, since saving rounds
+
     until(
         lambda: (
             ImageChops.difference(small_(drawn), small_(shot('shading.back'))).getextrema()[1] < 40
@@ -145,7 +173,10 @@ def shading():
 
 
 def presses():
-    """Undo pressed again and again while a large save goes on, and as it ends: each press takes away one stroke, and none is lost."""
+    """Undo pressed again and again while a large save goes on, and as it ends.
+
+    Each press takes away one stroke, and none is lost.
+    """
     many, there = 20, (250, 740, 1750, 860)
     opened()
     favorite(3)
@@ -166,7 +197,10 @@ def presses():
 
 
 def meanwhile():
-    """What's written while a large save goes on is all there after it: strokes that start before, during, and after it."""
+    """What's written while a large save goes on is all there after it.
+
+    Strokes that start before, during, and after it.
+    """
     many, block = 16, (900, 400, 1500, 600)
     opened()
     favorite(3)
@@ -181,7 +215,10 @@ def meanwhile():
 
 
 def button():
-    """The pen's button erases while it's held, before and after a save, and the pen writes again after. Undo brings it back."""
+    """Check that the pen's button erases while it's held.
+
+    Before and after a save, and the pen writes again after. Undo brings it back.
+    """
     opened()
     pen(
         ('p=0.5', *LINE),
@@ -204,7 +241,10 @@ def button():
 
 
 def eraser():
-    """The eraser takes away pencil shading too, straight after it's drawn and after a save, and never crashes on what's gone already."""
+    """Check that the eraser takes away pencil shading too.
+
+    Straight after it's drawn and after a save, and it never crashes on what's gone already.
+    """
     opened()
     favorite(3)
     pen(shade('p=0.4 t=66', 400, 400, 700, 520))
@@ -226,7 +266,11 @@ def eraser():
 
 
 def rub():
-    """A quick flick of the eraser takes everything it crosses, a large pencil stroke whole even after the wksht was closed, and one undo brings it all back."""
+    """Check that a quick flick of the eraser takes everything it crosses.
+
+    A large pencil stroke goes whole even after the wksht was closed, and one undo brings it all
+    back.
+    """
     opened()
     pen(('p=0.5', (300, 300), (1700, 300)), ('p=0.5', (300, 340), (1700, 340)))
     favorite(3)
@@ -254,8 +298,10 @@ def rub():
 
 
 def flick():
-    """A flick of the eraser right before leaving still counts, however soon you leave, also on a page that takes a while to read. Several times,
-    since it depends on the moment.
+    """Check that a flick of the eraser right before leaving still counts.
+
+    However soon you leave, also on a page that takes a while to read. Several times, since it
+    depends on the moment.
     """
     opened()
     pen(('p=0.5', (300, 300), (1700, 300)))
@@ -277,7 +323,10 @@ def flick():
 
 
 def edge():
-    """A stroke that goes past the page's edge goes on when it's back, and a wide highlighter works right beside it."""
+    """Check that a stroke that goes past the page's edge goes on when it's back.
+
+    And that a wide highlighter works right beside it.
+    """
     opened()
     pen(
         ('p=0.5', (300, 300), (0, 300), (0, 600), (300, 600)),
@@ -292,7 +341,10 @@ def edge():
 
 
 def lasso():
-    """The lasso moves what it goes round, pen and pencil together. Undo puts it back, and redo moves it again."""
+    """Return the lasso moves what it goes round, pen and pencil together.
+
+    Undo puts it back, and redo moves it again.
+    """
     opened()
     pen(('p=0.5', (420, 450), (580, 450)))
     favorite(3)
@@ -319,7 +371,9 @@ def lasso():
 
 
 def around():
-    """The lasso picks only what it goes all the way around: not a stroke it cuts through, even by its tip, and not one the open end leaves out. A loop
+    """Return the lasso picks only what it goes all the way around.
+
+    Not a stroke it cuts through, even by its tip, and not one the open end leaves out. A loop
     whose end laps over its start still picks what's in the middle.
     """
     opened()
@@ -371,7 +425,11 @@ def around():
 
 
 def room():
-    """On the user's own tablet all 18 favorites show at once, each as far from the next, then the button for the next bar and the +. Nothing is over the bar, and the page starts right under it."""
+    """Check that all 18 favorites show at once on the user's own tablet.
+
+    Each is as far from the next, then come the button for the next bar and the +. Nothing is over
+    the bar, and the page starts right under it.
+    """
     size(2560, 1600, 340)
     favorites = '|'.join(
         f'{k} {w} #{c}'
@@ -445,8 +503,12 @@ NEW = [
 
 
 def starts():
-    """The bar the first time: undo, redo, the two fits, lasso, then what scrolls: the eraser, the 14 pens to begin with, and the +. A second bar has the same with pens
-    for its pencils. Favorites from before those came get both once, with your own pens after them. The pen in use is always one of them, also when it's removed.
+    """Return the bar the first time.
+
+    Undo, redo, the two fits, lasso, then what scrolls: the eraser, the 14 pens to begin with, and
+    the +. A second bar has the same with pens for its pencils. Favorites from before those came
+    get both once, with your own pens after them. The pen in use is always one of them, also when
+    it's removed.
     """
 
     def names():

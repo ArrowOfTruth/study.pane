@@ -1,21 +1,29 @@
-"""Build the study pane's Android app, to try it. What tablets get is the package on GitHub, made after every test has passed (tools/package.py).
+"""Build the study pane's Android app, to try it.
 
-    python build_app.py            build and sign it, in build/ of the folder for what is tried (AWAY in where.py)
+What tablets get is the package on GitHub, made after every test has passed (tools/package.py).
+
+    python build_app.py            build and sign it, in build/ of the folder for what is tried
+                                   (AWAY in where.py)
     python build_app.py --out DIR  build it somewhere else
     python build_app.py --version N  with this version number (for tests)
     python build_app.py --unsigned    without signing it: unsigned.apk
     python build_app.py --sign FILE   sign that one: study.pane.apk
-    python build_app.py --measured    one that writes down which of its lines run, for measuring the tests: measured.apk, with measured.classes/ beside it. It never goes out
+    python build_app.py --measured    one that writes down which of its lines run, for measuring
+                                      the tests: measured.apk, with measured.classes/ beside it. It
+                                      never goes out
     python build_app.py --parts FILE  what a built app has in it, for comparing two (see parts)
 
-Needs the Android SDK in C:/Android (platforms/android-37.2, build-tools/37.0.0) and a JDK 17 or newer on the path. No Gradle:
-it runs aapt2, javac, R8, zipalign, and apksigner itself. The wksht screen uses
-Google's PDF library: libs.txt names every part of it, with its fingerprint. The app's pages are the pane's own shared/page/main.html and vid.html, their scripts,
-and style.css, with android/page/tablet.js and in.vid.js in place of preload.js, so a change to the pane's main screen or its vid player shows in the app at its next build. Each
-build carries a fingerprint of everything it was made from, which check compares with the code as it is now.
+Needs the Android SDK in C:/Android (platforms/android-37.2, build-tools/37.0.0) and a JDK 17 or
+newer on the path. No Gradle: it runs aapt2, javac, R8, zipalign, and apksigner itself. The wksht
+screen uses Google's PDF library: libs.txt names every part of it, with its fingerprint. The app's
+pages are the pane's own shared/page/main.html and vid.html, their scripts, and style.css, with
+android/page/tablet.js and in.vid.js in place of preload.js, so a change to the pane's main screen
+or its vid player shows in the app at its next build. Each build carries a fingerprint of
+everything it was made from, which check compares with the code as it is now.
 
-The app is signed with the key in the keys/ folder of the pane in use, made the first time. Android only installs an update signed with the same key, so if
-that folder is lost, the app has to be removed from the tablet and installed again. It stays out of git, and off the tablet.
+The app is signed with the key in the keys/ folder of the pane in use, made the first time. Android
+only installs an update signed with the same key, so if that folder is lost, the app has to be
+removed from the tablet and installed again. It stays out of git, and off the tablet.
 """
 
 import argparse
@@ -36,7 +44,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 PANE = HERE.parent
 sys.path[:0] = [str(PANE / 'course.tools'), str(PANE / 'tools')]
-from where import AWAY, EXE, LIVE
+from where import AWAY, EXE, LIVE  # noqa: E402 - found once the path above is set
 
 SDK = Path(os.environ.get('ANDROID_HOME', 'C:/Android'))
 TOOLS, PLATFORM = SDK / 'build-tools/37.0.0', SDK / 'platforms/android-37.2/android.jar'
@@ -71,6 +79,7 @@ SHARED = [
 
 
 def run(*a):
+    """Run a program, and stop with what it said if it fails."""
     p = subprocess.run([str(x) for x in a], capture_output=True, text=True, check=False)
     if p.returncode:
         sys.exit(f'{Path(str(a[0])).name} failed:\n{p.stdout}{p.stderr}')
@@ -78,7 +87,7 @@ def run(*a):
 
 
 def jdk(name):
-    """A program of the JDK that `java` belongs to."""
+    """Return a program of the JDK that `java` belongs to."""
     p = subprocess.run(
         ['java', '-XshowSettings:properties', '-version'],
         capture_output=True,
@@ -89,7 +98,10 @@ def jdk(name):
 
 
 def key(keys):
-    """The signing key and the file with its password. Made once, and never replaced."""
+    """Return the signing key and the file with its password.
+
+    Made once, and never replaced.
+    """
     store, pw = keys / 'study.pane.jks', keys / 'password.txt'
     if store.exists() != pw.exists():
         sys.exit(
@@ -169,7 +181,7 @@ def libs():
 
 
 def unpack(t):
-    """The library's code, screens' parts, rules, and native code, ready for the build."""
+    """Return the library's code, screens' parts, rules, and native code, ready for the build."""
     files = libs()
     jars, res, packages, rules, native = [], [], [], [], {}
     for i, f in enumerate(files):
@@ -221,7 +233,10 @@ def unpack(t):
 
 
 def page(to):
-    """The pane's own main page, and a vid's, for Android: with what stands in for preload.js there, and no keys."""
+    """Return the pane's own main page, and a vid's, for Android.
+
+    With what stands in for preload.js there, and no keys.
+    """
 
     def change(html, *changes):
         for a, b in (
@@ -289,7 +304,10 @@ def page(to):
 
 
 def look(res):
-    """The pages' own colors, and corners as the app's resources, so there is one list of them (shared/page/style.css)."""
+    """Give the app the pages' own colors and corners as its resources.
+
+    So there is one list of them (shared/page/style.css).
+    """
     css = (PANE / 'shared/page/style.css').read_text(encoding='utf-8')
     colors = re.findall(r'^\s*--([\w-]+): (#[0-9a-f]{6});', css, re.MULTILINE)
     corners = re.findall(r'^\s*--(round|big): (\d+)px;', css, re.MULTILINE)
@@ -307,7 +325,10 @@ def look(res):
 
 
 def fingerprint():
-    """One hash of everything the app is made from. Line endings don't count: git can change them."""
+    """One hash of everything the app is made from.
+
+    Line endings don't count: git can change them.
+    """
     h = hashlib.sha256()
     for f in [
         *SHARED,
@@ -339,8 +360,10 @@ def check(apk):
 
 
 def parts(apk):
-    """{ each part of a built app: its hash }, without its signature, version, and the order they're in. The same code gives the same parts on every computer, so this says whether
-    two apps are the same one.
+    """Return { each part of a built app: its hash }.
+
+    Its signature, version, and the parts' order don't count. The same code gives the same parts on
+    every computer, so this says whether two apps are the same one.
     """
     out = {}
     with zipfile.ZipFile(apk) as z:
@@ -362,7 +385,7 @@ def contents(apk):
 
 
 def version(apk):
-    """An app's version number."""
+    """Return an app's version number."""
     return int(
         re.search(r"versionCode='(\d+)'", run(TOOLS / f'aapt2{EXE}', 'dump', 'badging', apk))[1]
     )
@@ -399,8 +422,11 @@ def sign(plain, to, keys=KEYS):
 
 
 def measured(t, jars, to):
-    """Have the app's classes write down what runs (JaCoCo), and keep them as they were in `to`: the numbers are read with those."""
-    import standards  # only here: an app that goes out needs none of its tools
+    """Have the app's classes write down what runs (JaCoCo), and keep them as they were in `to`.
+
+    The numbers are read with those.
+    """
+    import standards  # noqa: PLC0415 - these two use each other, or few runs need it. only here: an app that goes out needs none of its tools
 
     agent, cli = standards.other('jacoco-agent'), standards.other('jacoco-cli')
     for name in ('jacoco-agent', 'jacoco-cli'):
@@ -428,8 +454,11 @@ def measured(t, jars, to):
 
 
 def dex(t, jars):
-    """The app's code as Android runs it, made small by R8. That takes most of a build, and gives the same thing for the same code, so what it made last is kept: with only a page
-    changed, it isn't made again. What it's kept by is everything R8 is given.
+    """Return the app's code as Android runs it, made small by R8.
+
+    That takes most of a build, and gives the same thing for the same code, so what it made last is
+    kept: with only a page changed, it isn't made again. What it's kept by is everything R8 is
+    given.
     """
     h = hashlib.sha256(TOOLS.name.encode() + PLATFORM.read_bytes())
     for f in sorted((t / 'classes').rglob('*.class')):
@@ -474,6 +503,7 @@ def dex(t, jars):
 
 
 def main():
+    """Do what the command line asks for."""
     p = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )

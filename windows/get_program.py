@@ -1,16 +1,23 @@
-"""Download Electron and put it in the folder program/ (PROGRAM in where.py), ready to run the pane.
+"""Download Electron, ready to run the pane.
+
+It goes in the folder program/ (PROGRAM in where.py).
 
     python windows/get_program.py <scratchpad folder> [<version>, or latest]
-    python windows/get_program.py <scratchpad folder> <version> --try     only get it ready, in electron/program.new/ of the folder for what is tried (AWAY in where.py)
-    python windows/get_program.py <scratchpad folder> <version> --swap    use the one that was tried
+    python windows/get_program.py <scratchpad folder> <version> --try     only get it ready, in
+        electron/program.new/ of the folder for what is tried (AWAY in where.py)
+    python windows/get_program.py <scratchpad folder> <version> --swap    use the one that was
+        tried
 
-Needs Node.js. Electron's own installer checks the download against its published checksums. Close the pane first.
+Needs Node.js. Electron's own installer checks the download against its published checksums. Close
+the pane first.
 
-VERSION is the newest there was at the last build: `updates.py latest` moves it, and every test runs on it before a release. Two-page view and full screen use parts of Electron's PDF viewer that
-can change with any version, so a new one can break them: then there's no release until that's put right.
+VERSION is the newest there was at the last build: `updates.py latest` moves it, and every test
+runs on it before a release. Two-page view and full screen use parts of Electron's PDF viewer that
+can change with any version, so a new one can break them: then there's no release until that's put
+right.
 
-The new copy is made outside OneDrive (2026.12.24), and moved in whole only once it is complete, so OneDrive sends only a version that's kept. The old one
-moves out the same way.
+The new copy is made outside OneDrive (2026.12.24), and moved in whole only once it is complete, so
+OneDrive sends only a version that's kept. The old one moves out the same way.
 """
 
 import os
@@ -22,7 +29,7 @@ from pathlib import Path
 
 PANE = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PANE / 'course.tools'))
-from where import AWAY, PROGRAM
+from where import AWAY, PROGRAM  # noqa: E402 - found once the path above is set
 
 VERSION = '45.8.2'
 APP = {
@@ -44,6 +51,7 @@ NEW, NOW, OLD = TRIAL / 'program.new', PROGRAM, TRIAL / 'program.old'
 
 
 def swap():
+    """Put the new Electron in the place of the old one, or leave the old one there."""
     shutil.rmtree(OLD, ignore_errors=True)
     if NOW.exists():
         NOW.rename(OLD)  # fails while the pane is open, with nothing changed
@@ -70,6 +78,7 @@ def swap():
 
 
 def main():
+    """Do what the command line asks for."""
     if len(sys.argv) < 2:
         sys.exit(__doc__)
     if sys.argv[3:] == ['--swap']:

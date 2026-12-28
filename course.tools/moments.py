@@ -1,26 +1,43 @@
-"""When in the vids, and on which of the professor's slides, each flashcard's answer is, so "Where this is" under an answer can go right there.
+"""Find when in the vids, and on which slides, each flashcard's answer is.
 
-    python course.tools/moments.py suggest <course>/lec/ch.NN [--all]     find them for each flashcard that has none yet (--all: for every one), and print them to be read
-    python course.tools/moments.py settle  <course>/lec/ch.NN <file>      write down what was decided: a line for each, "<id> vid", "<id> vid 2" (the second suggestion), "<id> slide",
-                                                                          or "<id>" alone (none is right). "* vid" or "* slide" takes every other one that was printed; what isn't named has none
-    python course.tools/moments.py check                                  every moment's words are still said there, no vid or slides came since, and every flashcard is still the one it was found for
-    python course.tools/moments.py test                                   try it on a vid made up for it
+The slides are the professor's. So "Where this is" under an answer can go right there.
 
-A script can find where the words are said, but not whether that explains the flashcard: a wrong place is worse than none, because it's believed. So nothing is taken by itself: an agent reads every suggestion.
-Slides need an environment that has pymupdf (envs/whispervenv). A vid needs its word times (*.transcript.words.md).
+    python course.tools/moments.py suggest <course>/lec/ch.NN [--all]     find them for each
+        flashcard that has none yet (--all: for every one), and print them to be read
+    python course.tools/moments.py settle  <course>/lec/ch.NN <file>      write down what was
+                                           decided: a line for each, "<id> vid", "<id> vid 2" (the
+                                           second suggestion), "<id> slide", or "<id>" alone (none
+                                           is right). "* vid" or "* slide" takes every other one
+                                           that was printed; what isn't named has none
+    python course.tools/moments.py check                                  every moment's words are
+        still said there, no vid or slides came since, and every flashcard is still the one it was
+        found for
+    python course.tools/moments.py test                                   try it on a vid made up
+        for it
 
-They're kept beside the flashcards, in agent/<unit>/flashcards/course/<course>.<scope>.moments.json:
+A script can find where the words are said, but not whether that explains the flashcard: a wrong
+place is worse than none, because it's believed. So nothing is taken by itself: an agent reads
+every suggestion. Slides need an environment that has pymupdf (envs/whispervenv). A vid needs its
+word times (*.transcript.words.md).
+
+They're kept beside the flashcards, in
+agent/<unit>/flashcards/course/<course>.<scope>.moments.json:
 
     "_from": the vids and slides that were looked through
-    "<id>": { "of": a hash of the question and the answer, "vid": [its ID in the pane, the second it starts at, the words said there], "slide": [the file's name, its page from 1, its title] }
+    "<id>": { "of": a hash of the question and the answer, "vid": [its ID in the pane, the second
+        it starts at, the words said there], "slide": [the file's name, its page from 1, its title]
+        }
 
 What isn't known isn't there. cards.py brings them to the pane.
 """
 
+import contextlib
+import io
 import json
 import math
 import re
 import sys
+import tempfile
 from collections import Counter
 from functools import lru_cache
 from pathlib import Path
@@ -61,8 +78,8 @@ def said(file):
 
 @lru_cache(None)
 def pages(file):
-    """What each page of a PDF of slides says: [title, text]."""
-    import pymupdf
+    """Return what each page of a PDF of slides says: [title, text]."""
+    import pymupdf  # noqa: PLC0415 - not every environment has it
 
     out = []
     for p in pymupdf.open(file):
@@ -81,8 +98,11 @@ def pages(file):
 
 
 class Unit:
+    """A chapter or exercise: its flashcards, its vids' words, and the professor's slides."""
+
     def __init__(self, unit, root=ROOT):
-        import cards
+        """Read all of it from the course's files."""
+        import cards  # noqa: PLC0415 - these two use each other, or few runs need it
 
         self.name = unit.strip('/')
         course, side, scope = self.name.split('/')
@@ -116,13 +136,18 @@ class Unit:
 
     @property
     def sources(self):
+        """Return the names of the files that are looked through."""
         return [f.name for f in (*self.vids, *self.slides)]
 
     def weigh(self, ws):
+        """Return how much these words say together: the rarer, the more."""
         return sum(self.rare.get(w, 7) for w in ws)  # a word that's never said weighs most
 
     def suggest(self, c, kind):
-        """The likeliest places, best first: [how sure, what's kept of it, all that's said there]."""
+        """Return the likeliest places, best first.
+
+        [how sure, what's kept of it, all that's said there].
+        """
         a = telling(re.sub(r'[*_]', '', c['a']))
         q = telling(re.sub(r'_{3,}', ' ', c['q'])) - a
         if not a or (
@@ -157,13 +182,18 @@ class Unit:
         ]
 
     def moment(self, f, i, j, a, q):
-        """Of what's said there: the fewest words that have it, from the start of what comes before them."""
+        """Of what's said there.
+
+        The fewest words that have it, from the start of what comes before them.
+        """
         all_, vid = said(f)
         stems = [telling(w) for _, w in all_[i:j]]
-        value = lambda m, n: (
-            self.weigh(set().union(*stems[m:n]) & a)
-            + 0.4 * self.weigh(set().union(*stems[m:n]) & q)
-        )
+
+        def value(m, n):
+            return self.weigh(set().union(*stems[m:n]) & a) + 0.4 * self.weigh(
+                set().union(*stems[m:n]) & q
+            )
+
         whole, k = value(0, j - i), j - i
         for far in range(3, k):
             m = max(range(k - far + 1), key=lambda m: value(m, m + far))
@@ -186,9 +216,11 @@ class Unit:
         ], ' '.join(w for _, w in all_[start : max(j, start + 30)])
 
     def had(self):
+        """Return what was found before."""
         return json.loads(self.file.read_text(encoding='utf-8')) if self.file.exists() else {}
 
     def write(self, its):
+        """Write down where each flashcard's answer is."""
         rows = [f'"_from": {json.dumps(self.sources)}'] + [
             f'{json.dumps(c["id"])}: {json.dumps(its[c["id"]], ensure_ascii=False)}'
             for c in self.cards
@@ -199,6 +231,7 @@ class Unit:
             self.file.write_text(text, encoding='utf-8', newline='\n')
 
     def left(self, every=False):
+        """Return the flashcards still to look for."""
         had = self.had()
         return [
             c
@@ -207,10 +240,13 @@ class Unit:
         ]
 
 
-clock = lambda s: f'{int(s) // 60}:{int(s) % 60:02}'
+def clock(s):
+    """Return seconds as m:ss."""
+    return f'{int(s) // 60}:{int(s) % 60:02}'
 
 
 def suggest(unit, every=False, root=ROOT):
+    """List the likeliest places of each flashcard that has none yet."""
     u, n, nothing = Unit(unit, root), 0, 0
     if not u.sources:
         print(f'{unit}: no vid with word times, and no slides')
@@ -238,6 +274,7 @@ def suggest(unit, every=False, root=ROOT):
 
 
 def settle(unit, file, root=ROOT, every=False):
+    """Take the places picked by hand, or none for the rest."""
     u = Unit(unit, root)
     told, rest = {}, set()
     for line in Path(file).read_text(encoding='utf-8').splitlines():
@@ -314,10 +351,7 @@ def check(root=ROOT):
 
 
 def test():
-    import contextlib
-    import io
-    import tempfile
-
+    """Check this script on made-up cases."""
     with tempfile.TemporaryDirectory() as d:
         at = Path(d) / 'test.1/agent/lec/ch.01'
         (at / 'flashcards/course').mkdir(parents=True)
@@ -340,10 +374,13 @@ def test():
             )
             + 'Next we look at rivers and mills. ' * 30
         )
-        times = lambda s: ''.join(
-            f'{int(t // 3600)}:{int(t // 60 % 60):02}:{t % 60:05.2f} {w}\n'
-            for t, w in ((n * 0.4, w) for n, w in enumerate(s.split()))
-        )
+
+        def times(s):
+            return ''.join(
+                f'{int(t // 3600)}:{int(t // 60 % 60):02}:{t % 60:05.2f} {w}\n'
+                for t, w in ((n * 0.4, w) for n, w in enumerate(s.split()))
+            )
+
         words_ = Path(f'{stem}.transcript.words.md')
         words_.write_text('# Word times\n\n' + times(talk), encoding='utf-8')
         Path(f'{stem}.transcript.md').write_text(
@@ -385,6 +422,7 @@ def test():
 
 
 def main():
+    """Do what the command line asks for."""
     how, *rest = sys.argv[1:] or ['check']
     every = '--all' in rest
     rest = [r for r in rest if r != '--all']

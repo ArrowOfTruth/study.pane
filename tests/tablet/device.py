@@ -1,4 +1,7 @@
-"""The virtual tablet the tests run on: asking things of it, waiting for it, and what's on it. Part of tablet.py, which runs them."""
+"""The virtual tablet the tests run on: asking things of it, waiting for it, and what's on it.
+
+Part of tablet.py, which runs them.
+"""
 
 import functools
 import os
@@ -104,7 +107,10 @@ PHONE = 1080, 2400, 420  # 411 x 914 dp, an ordinary one
 
 
 def size(w=1920, h=1200, density=240, wide=False):
-    """Make the virtual tablet's screen as large as this, and a phone's lie on its side or stand."""
+    """Make the virtual tablet's screen as large as this.
+
+    A phone's can lie on its side or stand.
+    """
     sh(f'wm size {w}x{h}; wm density {density}')
     tablet.w, tablet.h = (h, w) if wide else (w, h)
     tablet.pt, tablet.top = (
@@ -124,11 +130,12 @@ def size(w=1920, h=1200, density=240, wide=False):
 
 
 def small():
+    """Say whether the screen has a phone's size."""
     return min(tablet.w, tablet.h) == PHONE[0]
 
 
 def phone(f):
-    """This test, on a screen the size of a phone's."""
+    """Return this test, on a screen the size of a phone's."""
 
     def g():
         size(*PHONE)
@@ -149,10 +156,14 @@ FROZE = 3  # what a share of the tests ends with then
 
 
 class Frozen(BaseException):
-    """The virtual tablet itself no longer answers, whatever it's asked. No test can go on, so none may catch it."""
+    """The virtual tablet itself no longer answers, whatever it's asked.
+
+    No test can go on, so none may catch it.
+    """
 
 
 def adb(*a, data=None, check=True):
+    """Have adb do something on the virtual tablet, again if it was too busy."""
     for left in range(6, -1, -1):
         try:
             p = subprocess.run(
@@ -192,6 +203,7 @@ READY = (
 
 
 def sh(c):
+    """Run a command on the virtual tablet, and return what it says."""
     if re.search(r'(^|[;{ ])input (tap|swipe|text|key)', c):
         c = READY + c
     return adb('shell', c, check=False).decode(errors='replace').replace('\r', '')
@@ -206,6 +218,7 @@ SLOW = float(
 
 @timed('waiting for something')
 def until(f, what, seconds=20):
+    """Wait until f gives something, and return that."""
     end = time.time() + seconds * SLOW
     while time.time() < end:
         v = f()
@@ -216,7 +229,10 @@ def until(f, what, seconds=20):
 
 
 def own(at):
-    """Make files in the app's own folder the app's: its user, and its label, which restorecon doesn't know right after an install."""
+    """Make files in the app's own folder the app's.
+
+    Its user, and its label, which restorecon doesn't know right after an install.
+    """
     sh(
         f'chown -R $(stat -c %u:%g /data/data/{APP}) {at}; chcon -R $(stat -c %C '
         f'/data/data/{APP}) {at}'
@@ -225,6 +241,7 @@ def own(at):
 
 @timed('files')
 def push(data, to):
+    """Put a file on the virtual tablet."""
     f = tablet.out / 'push.tmp'
     f.write_bytes(data if isinstance(data, bytes) else data.encode())
     sh(f'mkdir -p {PurePosixPath(to).parent}')
@@ -235,6 +252,7 @@ def push(data, to):
 
 @timed('pictures')
 def shot(name=None):
+    """Return the screen as a picture, and keep it by this name."""
     for left in (2, 1, 0):
         try:
             raw = zlib.decompress(

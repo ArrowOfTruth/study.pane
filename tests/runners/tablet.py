@@ -1,20 +1,33 @@
-"""Test the Android app on a virtual tablet, and at a phone's size: a pen with pressure, tilt, and its button writes on a wksht made for the test, and the saved PDF is checked.
+"""Test the Android app on a virtual tablet, and at a phone's size.
 
-    python tests/run.py tablet                          build the app, start three virtual tablets, have each take the next test, and stop them
+A pen with pressure, tilt, and its button writes on a wksht made for the test, and the saved PDF is
+checked.
+
+    python tests/run.py tablet                          build the app, start three virtual tablets,
+        have each take the next test, and stop them
     python tests/run.py tablet pencil lasso             only these
-    python tests/run.py tablet --changed                only those whose own part of the app changed since they passed last (covers.py)
-    python tests/run.py tablet --left                   only those that haven't passed yet on this very app: what a release still asks for
-    python tests/run.py tablet phone                    only the ones at a phone's size, whose names start with phone_
+    python tests/run.py tablet --changed                only those whose own part of the app
+        changed since they passed last (covers.py)
+    python tests/run.py tablet --left                   only those that haven't passed yet on this
+        very app: what a release still asks for
+    python tests/run.py tablet phone                    only the ones at a phone's size, whose
+        names start with phone_
     python tests/run.py tablet --apk FILE               test this build instead
-    python tests/run.py tablet --device emulator-5554   on a virtual tablet that's running already, which is left running
+    python tests/run.py tablet --device emulator-5554   on a virtual tablet that's running already,
+        which is left running
 
-In a copy for working on the code, how each test went is written down as soon as it has ended, with the very app it ran on. Until the app's code changes, every run takes that same app, and once all of them
-have passed on it, it's kept, with what passed (tested.py). So after a failure that was a test's own fault, only what's left has to run.
+In a copy for working on the code, how each test went is written down as soon as it has ended, with
+the very app it ran on. Until the app's code changes, every run takes that same app, and once all
+of them have passed on it, it's kept, with what passed (tested.py). So after a failure that was a
+test's own fault, only what's left has to run.
 
-Run it after changing the app, and before keeping a newer version of any library it's built with (updates.py). It takes about 15 minutes. --tablets 1 needs less memory (about 5 GB for each). It never uses a real tablet, your wkshts, or your progress. Pictures of the screen go in the
-folder it names. What it can't tell: how the pen feels, and whether a resting hand is ignored.
+Run it after changing the app, and before keeping a newer version of any library it's built with
+(updates.py). It takes about 15 minutes. --tablets 1 needs less memory (about 5 GB for each). It
+never uses a real tablet, your wkshts, or your progress. Pictures of the screen go in the folder it
+names. What it can't tell: how the pen feels, and whether a resting hand is ignored.
 
-Needs the Android SDK in C:/Android with its emulator and a system image, and pymupdf and pillow. The virtual tablet is kept in C:/Android/pane.avd.
+Needs the Android SDK in C:/Android with its emulator and a system image, and pymupdf and pillow.
+The virtual tablet is kept in C:/Android/pane.avd.
 """
 
 import argparse
@@ -33,10 +46,10 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 PANE = HERE.parents[1]
 sys.path[:0] = [str(PANE / d) for d in ('tests/tablet', 'tests/runners', 'course.tools', 'tools')]
-import covers
-import tested
-from device import APP, FROZE, SDK, SPENT, Frozen, adb, own, phone, sh, shot, size, tablet, until
-from drive import (
+import covers  # noqa: E402 - found once the path above is set
+import tested  # noqa: E402 - found once the path above is set
+from device import APP, FROZE, SDK, SPENT, Frozen, adb, own, phone, sh, shot, size, tablet, until  # noqa: E402 - found once the path above is set
+from drive import (  # noqa: E402 - found once the path above is set
     costs,
     downloads,
     folder,
@@ -51,9 +64,9 @@ from drive import (
     untouched,
     updates,
 )
-from kit import eyes, fresh, look_now, whole
-from lists import front, marked, notes, pinches, popped, recolors, studies, theme, wakes
-from pens import (
+from kit import eyes, fresh, look_now, whole  # noqa: E402 - found once the path above is set
+from lists import front, marked, notes, pinches, popped, recolors, studies, theme, wakes  # noqa: E402 - found once the path above is set
+from pens import (  # noqa: E402 - found once the path above is set
     around,
     button,
     edge,
@@ -70,12 +83,12 @@ from pens import (
     starts,
     writes,
 )
-from phones import phone_book, phone_pen, phone_reads, phone_vid, phone_wksht
-from reader import beside, book, follows, follows_book, guides, opens, reads, sections
-from semester import semester
-from where import AWAY, DEV, EXE
-from whole import evening, spoken
-from wksht import (
+from phones import phone_book, phone_pen, phone_reads, phone_vid, phone_wksht  # noqa: E402 - found once the path above is set
+from reader import beside, book, follows, follows_book, guides, opens, reads, sections  # noqa: E402 - found once the path above is set
+from semester import semester  # noqa: E402 - found once the path above is set
+from where import AWAY, DEV, EXE  # noqa: E402 - found once the path above is set
+from whole import evening, spoken  # noqa: E402 - found once the path above is set
+from wksht import (  # noqa: E402 - found once the path above is set
     answers,
     bars,
     captions,
@@ -192,7 +205,10 @@ TESTS = [
 
 
 def rules():
-    """How the app syncs, without a tablet: every rule, and three devices at once (sync.py). First, since it's quick. On GitHub's computers it runs once, beside the build."""
+    """How the app syncs, without a tablet: every rule, and three devices at once (sync.py).
+
+    First, since it's quick. On GitHub's computers it runs once, beside the build.
+    """
     if (
         not tested.RESULTS
         and subprocess.run(
@@ -215,6 +231,7 @@ GPU = os.environ.get(
 
 
 def boot(port):
+    """Start a virtual tablet, and return once it can be used."""
     images = sorted(
         SDK.glob('system-images/android-*/google_apis/x86_64')
     )  # one that lets adb be root
@@ -287,11 +304,15 @@ TIMES = AWAY / 'tests/tablet.times.json'  # how long each test took the last tim
 
 
 def share(todo, n, ready, tell, again=True):
-    """Start n virtual tablets. Whichever is free takes the next test, the longest ones first, so all of them end at about the same time. How many failed.
-    ready: gives the app to test, once it's built. tell: hears how each test went, as soon as it has ended.
+    """Start n virtual tablets.
 
-    A virtual tablet sometimes freezes after a quarter of an hour (2026.12.24: four times, each in another test, and all of those passed in other runs). Why isn't known. That says nothing about the
-    app, so what it hadn't finished runs on a new one, once. Freezing there too is a failure.
+    Whichever is free takes the next test, the longest ones first, so all of them end at about the
+    same time. How many failed. ready: gives the app to test, once it's built. tell: hears how each
+    test went, as soon as it has ended.
+
+    A virtual tablet sometimes freezes after a quarter of an hour (2026.12.24: four times, each in
+    another test, and all of those passed in other runs). Why isn't known. That says nothing about
+    the app, so what it hadn't finished runs on a new one, once. Freezing there too is a failure.
     """
     took = json.loads(TIMES.read_text()) if TIMES.exists() else {}
     todo = sorted(todo, key=lambda t: -took.get(t.__name__, 60))
@@ -402,7 +423,10 @@ BUSY = (
 
 
 def quiet():
-    """Switch those off, and notices that come down over a test. Whether Android has come far enough to do it: the sooner, the less they've begun."""
+    """Switch those off, and notices that come down over a test.
+
+    Whether Android has come far enough to do it: the sooner, the less they've begun.
+    """
     return 'gms new state' in sh(
         '; '.join(f'pm disable-user --user 0 com.google.android.{p}' for p in BUSY.split())
         + '; settings put global heads_up_notifications_enabled 0'
@@ -410,7 +434,11 @@ def quiet():
 
 
 def rested():
-    """Wait until a tablet that has just started is done with itself. Of 14 tests that failed once and then passed (2026.12.26), 8 were the first one on their tablet."""
+    """Wait until a tablet that has just started is done with itself.
+
+    Of 14 tests that failed once and then passed (2026.12.26), 8 were the first one on their
+    tablet.
+    """
     quiet()
     start, calm = time.time(), 0
 
@@ -452,6 +480,7 @@ def mine(k):
 
 
 def main():
+    """Do what the command line asks for."""
     a = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
@@ -596,7 +625,11 @@ def main():
 
 
 def uncovered():
-    """Close Android's box about another program that froze, such as the home screen: it covers the app, and every test after it would fail (2026.12.25: all eight on one tablet). It goes away with its program. One about the app itself stays."""
+    """Close Android's box about another program that froze, such as the home screen.
+
+    It covers the app, and every test after it would fail (2026.12.25: all eight on one tablet). It
+    goes away with its program. One about the app itself stays.
+    """
     for p in set(
         re.findall(r'Application Not Responding: ([\w.]+)', sh('dumpsys window windows'))
     ) - {APP}:
@@ -699,7 +732,10 @@ def measures():
 
 
 def collected(name):
-    """Get what the app wrote down while a test ran. It's written twice a second, so the last bit has to be waited for."""
+    """Get what the app wrote down while a test ran.
+
+    It's written twice a second, so the last bit has to be waited for.
+    """
     time.sleep(1)
     to = Path(args.measured) / 'java'
     to.mkdir(exist_ok=True)
@@ -709,7 +745,9 @@ def collected(name):
 
 
 def each(todo):
-    """Run these on the virtual tablet that's there (--device): the ones no other tablet has taken. One that fails runs once more at the end. If it passes then, that counts, and it's named
+    """Run these on the virtual tablet that's there (--device): the ones no other tablet has taken.
+
+    One that fails runs once more at the end. If it passes then, that counts, and it's named
     (tested.py): it can be a fault that shows only now and then.
     """
     until(

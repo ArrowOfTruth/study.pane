@@ -1,4 +1,8 @@
-"""OneDrive: signing in, syncing, what to do when both sides changed, copies that are kept, updates, and downloads. Microsoft stands in for the real one. Part of tablet.py, which runs it."""
+"""Test the app with OneDrive.
+
+Signing in, syncing, what to do when both sides changed, copies that are kept, updates, and
+downloads. Microsoft stands in for the real one. Part of tablet.py, which runs it.
+"""
 
 import base64
 import contextlib
@@ -91,8 +95,11 @@ for a, b in {
 
 
 class Microsoft:
-    """Stands in for Microsoft's sign-in and OneDrive, on this computer. It has folders and files with ids and versions, says what changed, and takes uploads in
-    pieces, by the same rules as the real one. It keeps what the app asked, and lists anything the app must never do.
+    """Stands in for Microsoft's sign-in and OneDrive, on this computer.
+
+    It has folders and files with ids and versions, says what changed, and takes uploads in pieces,
+    by the same rules as the real one. It keeps what the app asked, and lists anything the app must
+    never do.
     """
 
     TOP = 'My files/courses'
@@ -102,6 +109,7 @@ class Microsoft:
     )[1]
 
     def __init__(self, files=None):
+        """Start with these files in OneDrive."""
         self.asked, self.wrong, self.tokens, self.good, self.code, self.hash = (
             [],
             [],
@@ -281,9 +289,12 @@ class Microsoft:
 
             def graph(self, path, q, body):
                 at = f'http://127.0.0.1:{me.port}'
-                gone = lambda: self.answer(
-                    404, {'error': {'code': 'itemNotFound', 'message': 'not found'}}
-                )
+
+                def gone():
+                    return self.answer(
+                        404, {'error': {'code': 'itemNotFound', 'message': 'not found'}}
+                    )
+
                 if path == '/me/drive/root/subscriptions/socketIo' and me.live:
                     return self.answer(
                         200,
@@ -378,7 +389,10 @@ class Microsoft:
                 return None
 
             def talk(self, q):
-                """A line that stays open, and says when something changed: Socket.IO 4 over a WebSocket, as the real one."""
+                """Return a line that stays open, and says when something changed.
+
+                Socket.IO 4 over a WebSocket, as the real one.
+                """
                 if self.headers.get('Authorization') or q != {
                     'token': 'applink.1',
                     'EIO': '4',
@@ -501,6 +515,7 @@ class Microsoft:
 
     @staticmethod
     def say(page, s):
+        """Send a text over a WebSocket."""
         b = s.encode()
         page.wfile.write(
             bytes([129, len(b)]) + b
@@ -516,6 +531,7 @@ class Microsoft:
     # what's in it
 
     def show(self, i):
+        """Return a file or folder the way OneDrive describes it."""
         x = self.items[i]
         o = {
             'id': i,
@@ -534,9 +550,11 @@ class Microsoft:
         )
 
     def path(self, i):
+        """Return the path of a file or folder."""
         return '' if i == 'R' else f'{self.path(self.items[i]["up"])}/{self.items[i]["name"]}'
 
     def find(self, path, at='R'):
+        """Return the id of what's at this path, or None."""
         for n in path.split('/'):
             at = next(
                 (
@@ -549,6 +567,7 @@ class Microsoft:
         return at
 
     def add(self, up, name):
+        """Add an empty one, and return its id."""
         self.n += 1
         i = f'T!{self.n}'
         self.items[i] = {'name': name, 'up': up}
@@ -556,11 +575,13 @@ class Microsoft:
         return i
 
     def change(self, i, data):
+        """Give a file other contents."""
         x = self.items[i]
         x.update(data=data, hash=quick(data), v=x.get('v', 0) + 1)
         self.log += [i]
 
     def put(self, path, data):
+        """Write a file in the courses' folder, as another device would."""
         with self.lock:
             at = 'R'
             for n in f'{self.TOP}/{path}'.split('/'):
@@ -568,17 +589,21 @@ class Microsoft:
             self.change(at, data)
 
     def remove(self, path):
+        """Delete a file in the courses' folder."""
         with self.lock:
             i = self.find(f'{self.TOP}/{path}')
             self.log += [self.items[i]['up'], i]
             del self.items[i]
 
     def get(self, path):
+        """Return what a file in the courses' folder holds."""
         with self.lock:
             i = self.find(f'{self.TOP}/{path}')
             return i and self.items[i].get('data')
 
     def files(self):
+        """Return { path: contents } of the courses' folder."""
+
         def place(i):
             x = self.items[i]
             return (place(x['up']) + '/' if x['up'] else '') + x['name']
@@ -591,19 +616,26 @@ class Microsoft:
             }
 
     def onedrive(self):
-        """How often it asked OneDrive for anything. The app looks for its updates on GitHub, which this stands in for too, and what OneDrive says about waiting isn't about that."""
+        """How often it asked OneDrive for anything.
+
+        The app looks for its updates on GitHub, which this stands in for too, and what OneDrive
+        says about waiting isn't about that.
+        """
         return sum(1 for _, p in self.asked if p not in ('/version.json', '/study.pane.apk'))
 
     def count(self, how, start):
+        """Count how often the app asked for this."""
         return sum(1 for h, p in self.asked if h == how and p.startswith(start))
 
     def __enter__(self):
+        """Have the app sign in here instead of at Microsoft."""
         adb('reverse', f'tcp:{self.port}', f'tcp:{self.port}')
         sh(f'am force-stop {APP}')
         prefs('onedrive', **{'test.server': f'http://127.0.0.1:{self.port}'})
         return self
 
     def __exit__(self, wrong, *a):
+        """Close the app, with a picture of it if the test failed."""
         if wrong:
             shot('before.the.app.was.closed.failed')
         sh(f'am force-stop {APP}')
@@ -611,10 +643,11 @@ class Microsoft:
         self.web.shutdown()
 
     def kept(self):
+        """Return what the app keeps about the sign-in."""
         return sh(f'cat /data/data/{APP}/shared_prefs/onedrive.xml')
 
     def line(self, on):
-        """The connection comes and goes."""
+        """Return the connection comes and goes."""
         self.cut = not on
         adb(
             'reverse',
@@ -637,17 +670,22 @@ class Microsoft:
 
 
 def drive():
+    """Open the screen for OneDrive."""
     sh(f'am force-stop {APP}; am start -W -n {APP}/.DriveActivity')
 
 
 def question():
-    """What the app has asked Microsoft and has no answer to yet: its state, or None."""
+    """Return what the app has asked Microsoft and has no answer to yet: its state, or None."""
     m = re.search(r'name="state">([^<]+)', sh(f'cat /data/data/{APP}/shared_prefs/onedrive.xml'))
     return m and m[1]
 
 
 def ask():
-    """Sign in to OneDrive, up to the question to Microsoft. Right after the browser closed, the screen is still coming back, and a tap then lands nowhere: so it's tapped again."""
+    """Sign in to OneDrive, up to the question to Microsoft.
+
+    Right after the browser closed, the screen is still coming back, and a tap then lands nowhere:
+    so it's tapped again.
+    """
     for last in (False, False, True):
         tap('Sign in to OneDrive')
         try:
@@ -659,7 +697,10 @@ def ask():
 
 
 def answer(**q):
-    """What the browser brings back, without the browser. To the app's own question, unless it says otherwise."""
+    """Return what the browser brings back, without the browser.
+
+    To the app's own question, unless it says otherwise.
+    """
     if 'state' not in q:
         try:
             q['state'] = until(question, 'the question to Microsoft')
@@ -710,11 +751,12 @@ def sync(what='just now', seconds=60, button='Sync now'):
 
 
 def settled():
+    """Say whether that screen has finished looking."""
     return 'Looking' not in (s := screen()) and 'loading: ' not in s and 'Signing in.' not in s
 
 
 def cloud(**more):
-    """What fresh() put on the tablet, as it is in OneDrive."""
+    """Return what fresh() put on the tablet, as it is in OneDrive."""
     return {**{p: local(p) for p in here()}, **more}
 
 
@@ -726,7 +768,10 @@ def scribble(y=500, path=WKSHT, key=KEY):
 
 
 def allow(m, name):
-    """On Microsoft's page: let the app in, once the browser has drawn it. The first time, it can show an empty page for a while."""
+    """On Microsoft's page: let the app in, once the browser has drawn it.
+
+    The first time, it can show an empty page for a while.
+    """
     until(lambda: ('GET', '/authorize') in m.asked, "the browser opening Microsoft's page", 60)
     until(
         lambda: any(
@@ -741,7 +786,11 @@ def allow(m, name):
 
 
 def onedrive():
-    """The first time, from signing in on Microsoft's page: everything comes from OneDrive, with this tablet's own progress from before, the sign-in is locked away, and it's still known after a restart."""
+    """Return the first time, from signing in on Microsoft's page.
+
+    Everything comes from OneDrive, with this tablet's own progress from before, the sign-in is
+    locked away, and it's still known after a restart.
+    """
     sh(
         'echo "_ --disable-fre --no-default-browser-check --no-first-run" > '
         '/data/local/tmp/chrome-command-line; am set-debug-app --persistent '
@@ -817,7 +866,10 @@ def onedrive():
 
 
 def folder():
-    """The courses' folder was moved in OneDrive: nothing changes here until you say where it is, and with the place left empty it's looked for."""
+    """Return the courses' folder was moved in OneDrive.
+
+    Nothing changes here until you say where it is, and with the place left empty it's looked for.
+    """
     with Microsoft(cloud()) as m:
         drive()
         m.sign_in()
@@ -834,11 +886,14 @@ def folder():
         tap('Change folder')
         says('Leave it empty')
         shot('folder')
-        field = lambda: re.search(
-            r'<node[^>]*text="([^"]*)"[^>]*class="android.widget.EditText"[^>'
-            r']*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"',
-            dump(),
-        )
+
+        def field():
+            return re.search(
+                r'<node[^>]*text="([^"]*)"[^>]*class="android.widget.EditText"[^>'
+                r']*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"',
+                dump(),
+            )
+
         a = field()
         assert a[1] == 'My files/courses', a[1]
         sh(
@@ -853,7 +908,10 @@ def folder():
 
 
 def troubles():
-    """What can go wrong with OneDrive is said in plain words and changes nothing here, and an answer nobody asked for does nothing."""
+    """Check that what can go wrong with OneDrive is said in plain words.
+
+    It changes nothing here, and an answer nobody asked for does nothing.
+    """
     with Microsoft(cloud()) as m:
         drive()
         answer(code='made.up', state='made.up')
@@ -935,7 +993,10 @@ def compare():
 
 
 def replaced():
-    """The wkshts that were replaced and are kept a while: whose each was, and its MD5. Newest first."""
+    """Return the wkshts that were replaced and are kept a while: whose each was, and its MD5.
+
+    Newest first.
+    """
     return [
         (n.split('.')[1], h)
         for h, n in sorted(
@@ -947,7 +1008,11 @@ def replaced():
 
 
 def replaces():
-    """A wksht with writing on it is never replaced for good, whichever way it goes: a copy stays 30 days, and Settings puts it back, here and in OneDrive. Comparing finds the one page that differs."""
+    """Return a wksht with writing on it is never replaced for good, whichever way it goes.
+
+    A copy stays 30 days, and Settings puts it back, here and in OneDrive. Comparing finds the one
+    page that differs.
+    """
     six = pymupdf.open(stream=local())
     six[3].draw_line((200, 300), (500, 300), width=1)
     theirs = six.tobytes()
@@ -991,18 +1056,21 @@ def replaces():
         settle(1)
         shot('replaces')
         if small():  # one at a time: the other one takes its place, at the same page
-            line = lambda: (
-                sum(
-                    1
-                    for x in range(190, 430, 7)
-                    if any(
-                        max(i.getpixel((x, y))) < 200
-                        for y in range(tablet.h // 2 + 100, tablet.h // 2 + 200)
+
+            def line():
+                return (
+                    sum(
+                        1
+                        for x in range(190, 430, 7)
+                        if any(
+                            max(i.getpixel((x, y))) < 200
+                            for y in range(tablet.h // 2 + 100, tablet.h // 2 + 200)
+                        )
                     )
+                    if (i := shot('replaces.one'))
+                    else 0
                 )
-                if (i := shot('replaces.one'))
-                else 0
-            )
+
             assert 'On this device now' in s and 'Put it back' not in s and line() > 10, (
                 s,
                 line(),
@@ -1058,7 +1126,11 @@ def replaces():
 
 
 def updates():
-    """A newer version of the app comes from GitHub, without a sign-in, and only when it's whole. A sync brings it too, also with the app closed, and it's offered. One in OneDrive counts for nothing."""
+    """Check that a newer version of the app comes from GitHub.
+
+    Without a sign-in, and only when it's whole. A sync brings it too, also with the app closed,
+    and it's offered. One in OneDrive counts for nothing.
+    """
     code = int(re.search(r'versionCode=(\d+)', sh(f'dumpsys package {APP}'))[1])
     folder = tablet.out / f'newer.{threading.get_ident()}'
     p = subprocess.run(
@@ -1083,11 +1155,17 @@ def updates():
         f'/data/data/{APP}/files/update/study.pane.apk',
         'study.pane/cloud.sync/tablet/study.pane.apk',
     )
-    about = lambda n: json.dumps(
-        {'version': n, 'size': len(newer), 'sha256': hashlib.sha256(newer).hexdigest()}
-    ).encode()
-    has = lambda: sh(f'ls {at} 2>/dev/null').strip()
-    line = lambda s: s[s.index('This app') :]
+
+    def about(n):
+        return json.dumps(
+            {'version': n, 'size': len(newer), 'sha256': hashlib.sha256(newer).hexdigest()}
+        ).encode()
+
+    def has():
+        return sh(f'ls {at} 2>/dev/null').strip()
+
+    def line(s):
+        return s[s.index('This app') :]
 
     with Microsoft(cloud()) as m:
         drive()
@@ -1167,7 +1245,10 @@ def updates():
 
 
 def returns():
-    """After an update, the app opens where you were: a flashcard with its answer showing. Closed by you, it opens on the calendar as always."""
+    """After an update, the app opens where you were: a flashcard with its answer showing.
+
+    Closed by you, it opens on the calendar as always.
+    """
     code = int(re.search(r'versionCode=(\d+)', sh(f'dumpsys package {APP}'))[1])
     folder = tablet.out / f'after.{threading.get_ident()}'
     p = subprocess.run(
@@ -1253,7 +1334,11 @@ def returns():
 
 
 def untouched():
-    """A wksht you only looked at isn't saved. One you wrote on and erased again is what it was, to the letter, also after a save, and what you write after that is there."""
+    """Return a wksht you only looked at isn't saved.
+
+    One you wrote on and erased again is what it was, to the letter, also after a save, and what
+    you write after that is there.
+    """
     was = local()
     opened()
     page(2)
@@ -1281,10 +1366,15 @@ def untouched():
 
 
 def syncs():
-    """What you write is never lost: changed only here, it goes up. Changed only in OneDrive, it comes down, but never under a wksht that's open. Changed in both, even while it's on its way up,
-    nothing is touched until you choose.
+    """Return what you write is never lost: changed only here, it goes up.
+
+    Changed only in OneDrive, it comes down, but never under a wksht that's open. Changed in both,
+    even while it's on its way up, nothing is touched until you choose.
     """
-    new = lambda t: paper(title=t)
+
+    def new(t):
+        return paper(title=t)
+
     with Microsoft(cloud()) as m:
         drive()
         m.sign_in()
@@ -1430,19 +1520,27 @@ def syncs():
 
 
 def lives():
-    """While the app is in front, OneDrive says at once when something changed. A newer copy of the wksht that's open takes its place by itself, at the same spot, once you've stopped writing and all of yours is in OneDrive.
-    What you write goes up 10 seconds after the pen rests, without closing it. When it comes while you write, nothing of yours is touched, and you choose.
+    """While the app is in front, OneDrive says at once when something changed.
+
+    A newer copy of the wksht that's open takes its place by itself, at the same spot, once you've
+    stopped writing and all of yours is in OneDrive. What you write goes up 10 seconds after the
+    pen rests, without closing it. When it comes while you write, nothing of yours is touched, and
+    you choose.
     """
 
     def line(b, y):
-        """The same wksht, with a line on its third page."""
+        """Return the same wksht, with a line on its third page."""
         d = pymupdf.open(stream=b)
         d[2].draw_line((250, y), (950, y), width=6, color=(1, 0, 0))
         return d.tobytes()
 
-    reds = lambda i: sum(
-        1 for y in range(tablet.top + 60, tablet.h - 60, 2) if red(i.getpixel((tablet.w // 2, y)))
-    )
+    def reds(i):
+        return sum(
+            1
+            for y in range(tablet.top + 60, tablet.h - 60, 2)
+            if red(i.getpixel((tablet.w // 2, y)))
+        )
+
     m = Microsoft(cloud())
     m.live = True
     with m:
@@ -1477,13 +1575,18 @@ def lives():
         settle(2)
         after = shot('lives.after')
         assert top() == 'WkshtActivity'
-        same = lambda i: [
-            [
-                max(p) > 128
-                for p in i.crop((x, tablet.top + 60, x + 1, tablet.h - 60)).get_flattened_data()
+
+        def same(i):
+            return [
+                [
+                    max(p) > 128
+                    for p in i.crop(
+                        (x, tablet.top + 60, x + 1, tablet.h - 60)
+                    ).get_flattened_data()
+                ]
+                for x in (tablet.w // 5, tablet.w * 4 // 5)
             ]
-            for x in (tablet.w // 5, tablet.w * 4 // 5)
-        ]
+
         differ = sum(
             a != b
             for x, y in zip(same(before), same(after), strict=False)
@@ -1517,7 +1620,10 @@ def lives():
 
 
 def charge(on):
-    """Have the Wi-Fi be one that may cost something, as a phone's data does, or a free one again."""
+    """Have the Wi-Fi be one that may cost something, or a free one again.
+
+    As a phone's data may.
+    """
     wifi = until(
         lambda: re.search(r'SSID: "([^"]+)"', sh('dumpsys wifi | grep "mWifiInfo"')),
         'the Wi-Fi',
@@ -1527,7 +1633,10 @@ def charge(on):
         f'cmd netpolicy set metered-network {wifi} {str(on).lower()}; svc data '
         f'{"disable" if on else "enable"}'
     )
-    free = lambda: re.search(r'WIFI CONNECTED.*VALIDATED.*', sh('dumpsys connectivity'))
+
+    def free():
+        return re.search(r'WIFI CONNECTED.*VALIDATED.*', sh('dumpsys connectivity'))
+
     until(
         lambda: (w := free()) and bool(re.search(r'\bNOT_METERED', w[0])) != on,
         f'the Wi-Fi back, as one that {"can cost money" if on else "is free"}',
@@ -1537,7 +1646,11 @@ def charge(on):
 
 
 def costs():
-    """Set to Wi-Fi only, nothing goes over a connection that can cost money: no sync begins on one, and one that has begun stops when the Wi-Fi turns into one. A vid that comes from OneDrive does so either way."""
+    """Set to Wi-Fi only, nothing goes over a connection that can cost money.
+
+    No sync begins on one, and one that has begun stops when the Wi-Fi turns into one. A vid that
+    comes from OneDrive does so either way.
+    """
     more = {f'test.999/product/maps/lec/ch.01/{n}.html': b'x' for n in range(40)}
     with Microsoft(cloud(**{FILM: movie(), BOOK: rainbow()})) as m:
         try:
@@ -1594,7 +1707,12 @@ def costs():
 
 
 def mobile():
-    """Syncing over mobile data too, as it's set at first: a new device's first sync, what changes, a book's chapter you open, and a large file you share, and it's counted. Only the books you chose to keep here wait for Wi-Fi, and everything while roaming."""
+    """Check syncing over mobile data too, as it's set at first.
+
+    A new device's first sync, what changes, a book's chapter you open, and a large file you share,
+    and it's counted. Only the books you chose to keep here wait for Wi-Fi, and everything while
+    roaming.
+    """
     small, first = (
         'test.999/product/maps/lec/ch.01/small.html',
         'test.999/product/maps/lec/ch.01/first.html',
@@ -1690,7 +1808,11 @@ def mobile():
 
 
 def shares():
-    """What another app shares with this one goes to OneDrive, waits there for the computer, and leaves here once that has given it its place. What another device was given isn't fetched."""
+    """Check that what another app shares with this one goes to OneDrive.
+
+    It waits there for the computer, and leaves here once that has given it its place. What another
+    device was given isn't fetched.
+    """
     added, other = (
         'study.pane/cloud.sync/added/files/',
         'study.pane/cloud.sync/added/files/other.20270101.000000/x.pdf',
@@ -1721,10 +1843,17 @@ def shares():
                 'su shell am start -W -a android.intent.action.SEND -n '
                 f'{APP}/.ShareActivity --grant-read-uri-permission'
             )
-            mine = lambda end: next(
-                (p for p in m.files() if p.startswith(added) and p.endswith(end) and p != other),
-                None,
-            )
+
+            def mine(end):
+                return next(
+                    (
+                        p
+                        for p in m.files()
+                        if p.startswith(added) and p.endswith(end) and p != other
+                    ),
+                    None,
+                )
+
             sh(
                 f'{share} -d {media}/{its} -t application/pdf --eu '
                 f'android.intent.extra.STREAM {media}/{its}'
@@ -1764,7 +1893,11 @@ def shares():
 
 
 def downloads():
-    """Books and vids: only if you want them, with how much room they take, and gone again when you don't. Without them, a book is fetched when you open it, and a vid plays from OneDrive."""
+    """Check that books and vids come only if you want them.
+
+    It says how much room they take, and they're gone again when you don't. Without them, a book is
+    fetched when you open it, and a vid plays from OneDrive.
+    """
     book, vid = os.urandom(3_000_000), movie()
     more = {
         BOOK: rainbow(),
@@ -1777,11 +1910,15 @@ def downloads():
         drive()
         m.sign_in()
         until(settled, 'the first sync')
-        lists = lambda: scroll(
-            lambda: (
-                'Books and other source files' in screen() and 'Free on this device: ' in screen()
-            )
-        )  # under everything about syncing
+
+        def lists():
+            return scroll(
+                lambda: (
+                    'Books and other source files' in screen()
+                    and 'Free on this device: ' in screen()
+                )
+            )  # under everything about syncing
+
         lists()
         s = says('Books and other source files: 3.0 MB, 2 files')
         assert f'Vids: {len(vid) // 1000} KB, 1 file' in s and 'Free on this device: ' in s, s

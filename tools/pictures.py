@@ -1,11 +1,18 @@
-"""The readme's pictures of the pane, taken by the tests themselves, so they always show the version that was released last.
+"""Make the readme's pictures of the pane.
 
-    python tools/pictures.py readme                 put them in readme.md again, each at its place, after a change to SHOW
-    python tools/pictures.py keep <folder> <to>     on GitHub: the ones in SHOW, from what a job's tests left in that folder. The other jobs have none
-    python tools/pictures.py send <folder>          on GitHub, after a release: all of them together, to the branch `main-readme-pictures`, in place of the ones before
+The tests themselves take them, so they always show the version that was released last.
+
+    python tools/pictures.py readme                 put them in readme.md again, each at its place,
+        after a change to SHOW
+    python tools/pictures.py keep <folder> <to>     on GitHub: the ones in SHOW, from what a job's
+        tests left in that folder. The other jobs have none
+    python tools/pictures.py send <folder>          on GitHub, after a release: all of them
+        together, to the branch `main-readme-pictures`, in place of the ones before
     python tools/pictures.py test
 
-The test called semester takes them, on the made-up courses, while it checks that all of it is there and nothing is over another thing. So nothing runs only for them. The branch has a single commit, so the repo doesn't grow with each release.
+The test called semester takes them, on the made-up courses, while it checks that all of it is
+there and nothing is over another thing. So nothing runs only for them. The branch has a single
+commit, so the repo doesn't grow with each release.
 """
 
 import os
@@ -44,11 +51,12 @@ AT = {
 
 
 def name(what, kind):
+    """Return a picture's file name."""
     return f'{re.sub(r"[^a-z]+", ".", what.lower())}.{kind.lower()}.webp'
 
 
 def row(what):
-    """The three of them side by side, about as high as each other."""
+    """Return the three of them side by side, about as high as each other."""
     return (
         '<p>'
         + '\n'.join(
@@ -73,7 +81,7 @@ def readme(text):
 
 def keep(at, to):
     """Copy the ones a job took. A test that ran twice left two, and the later one counts."""
-    from PIL import Image
+    from PIL import Image  # noqa: PLC0415 - not every environment has it
 
     to.mkdir(parents=True, exist_ok=True)
     for what, its in SHOW.items():
@@ -87,6 +95,7 @@ def keep(at, to):
 
 
 def send(at):
+    """Put the pictures on their branch on GitHub."""
     want = {name(what, k) for what in SHOW for k in KINDS}
     if gone := sorted(want - {f.name for f in at.glob('*.webp')}):
         sys.exit(f'No test took these: {", ".join(gone)}')
@@ -122,6 +131,7 @@ def send(at):
 
 
 def test():
+    """Check this script on made-up cases."""
     says = {
         k: (PANE / 'tests' / f).read_text(encoding='utf-8')
         for k, f in (('Computer', 'windows/semester.js'), ('Tablet', 'tablet/semester.py'))

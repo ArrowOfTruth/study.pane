@@ -1,4 +1,7 @@
-"""The rest of the wksht screen: its pages, answers, bars, colors, sizes, and the vid beside it. Part of tablet.py, which runs it."""
+"""The rest of the wksht screen: its pages, answers, bars, colors, sizes, and the vid beside it.
+
+Part of tablet.py, which runs it.
+"""
 
 import html
 import json
@@ -73,7 +76,10 @@ from kit import (
 
 
 def pages():
-    """The list of pages goes to one, writing lands on the page that's showing, and the wksht opens there again."""
+    """Check that the list of pages goes to one, and writing lands on it.
+
+    The wksht opens there again.
+    """
     opened()
     page(4)
     shot('pages')
@@ -95,7 +101,10 @@ def pages():
 
 
 def answers():
-    """Answers shows them over the wksht, on the same page, where the pen can't write. Again, it hides them."""
+    """Answers shows them over the wksht, on the same page, where the pen can't write.
+
+    Again, it hides them.
+    """
     opened()
     bar = (
         round(0.6 * tablet.w),
@@ -116,7 +125,11 @@ def answers():
 
 
 def done():
-    """Completed, in the menu, marks the vid done, and the main screen writes it down in this device's own progress file. Done (or Back) saves and closes."""
+    """Check that Completed, in the menu, marks the vid done.
+
+    The main screen writes it down in this device's own progress file. Done (or Back) saves and
+    closes.
+    """
     opened()
     more('Completed')
     assert completed()
@@ -138,7 +151,10 @@ def done():
 
 
 def colors():
-    """A color typed as a hex code, taken with the keyboard's own Done, is the pencil's from then on, and its favorite's."""
+    """Check that a color typed as a hex code is the pencil's from then on.
+
+    It's taken with the keyboard's own Done, and is its favorite's too.
+    """
     opened()
     favorite(3, change=True)
     tap('Any color')
@@ -163,7 +179,11 @@ def colors():
 
 
 def mixes():
-    """A pen of your own: its width, how much pressing does, and a color from the numbers or the spectrum. The colors used last are offered again."""
+    """Return a pen of your own.
+
+    Its width, how much pressing does, and a color from the numbers or the spectrum. The colors
+    used last are offered again.
+    """
     opened()
     favorite(1, change=True)
     was = kept('wksht.pens')
@@ -227,7 +247,10 @@ def mixes():
 
 
 def goes():
-    """Pages lists the wksht's slides, says which have writing and where you are, and goes to the one you pick."""
+    """Check that Pages lists the wksht's slides, and goes to the one you pick.
+
+    It says which have writing and where you are.
+    """
     opened()
     page(2)
     pen(('p=0.5', *LINE))
@@ -267,7 +290,11 @@ def tries():
 
 
 def captions():
-    """What a vid says: captions straight on the picture, white with a black edge, as large as you choose or off, and the transcript beside it, where a tap goes to that line and the search finds one."""
+    """Return what a vid says.
+
+    Captions straight on the picture, white with a black edge, as large as you choose or off, and
+    the transcript beside it, where a tap goes to that line and the search finds one.
+    """
     lines = [
         [1, 9, 'The flyer holds the reel, and the wind', 1],
         [9, 19, 'does the rest.'],
@@ -279,7 +306,10 @@ def captions():
     sh(f'am start -W -n {APP}/.MainActivity')
     until(lambda: SAID in kept('vids').get('all', '').replace('\\/', '/'), 'the list of vids')
     sh(f"am start -W -n {APP}/.VidActivity --es key '{KEY}'")
-    at = lambda: int(until(lambda: re.search(r'0:(\d\d) / 0:40', screen()), 'where it is')[1])
+
+    def at():
+        return int(until(lambda: re.search(r'0:(\d\d) / 0:40', screen()), 'where it is')[1])
+
     until(lambda: red(shot().getpixel((tablet.w // 2, low()))), 'the vid')
     tap('10 seconds ahead')  # it opens at its start, and waits
     assert at() == 10
@@ -352,7 +382,10 @@ def captions():
 def size_(name):
     """How large a vid's captions are, from its own list of them."""
     of = r'text="(?:Captions off|\w+ captions)"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"'
-    box = lambda: (m := re.search(of, dump())) and [int(n) for n in m.groups()]
+
+    def box():
+        return (m := re.search(of, dump())) and [int(n) for n in m.groups()]
+
     x, a, right, b = until(lambda: rests(box), 'the choice of captions')
     tap_at((x + right) // 2, (a + b) // 2)
     settle(0.7)
@@ -375,8 +408,16 @@ def size_(name):
 
 
 def plays():
-    """A vid by itself: the pane's own page for it, with its buttons, how fast it plays, marking it, full screen with the bar on a tab, its wksht beside it, and what it says when there's nothing to play. Keys do nothing."""
-    watch = lambda key: (sh(f"am start -W -n {APP}/.VidActivity --es key '{key}'"), settle(1))
+    """Return a vid by itself.
+
+    The pane's own page for it, with its buttons, how fast it plays, marking it, full screen with
+    the bar on a tab, its wksht beside it, and what it says when there's nothing to play. Keys do
+    nothing.
+    """
+
+    def watch(key):
+        return (sh(f"am start -W -n {APP}/.VidActivity --es key '{key}'"), settle(1))
+
     push(movie(), f'{ROOT}/{FILM}')
     sh(f'am start -W -n {APP}/.MainActivity')
     until(lambda: FILM in kept('vids').get('all', ''), 'the list of vids')
@@ -399,7 +440,10 @@ def plays():
     press('back')
     watch(KEY)
     until(lambda: red(shot().getpixel((tablet.w // 2, low()))), 'the vid')
-    at = lambda: int(until(lambda: re.search(r'0:(\d\d) / 0:40', screen()), 'where it is')[1])
+
+    def at():
+        return int(until(lambda: re.search(r'0:(\d\d) / 0:40', screen()), 'where it is')[1])
+
     assert at() == 0, 'it waits until you play it'
     names = fits_in(
         'Back', 'Wksht', 'Mark completed', 'Play or pause', '10 seconds back', '1×', 'Full screen'
@@ -468,7 +512,11 @@ def plays():
 
 @phone
 def drops():
-    """The menu is a drop-down under its button, with what the bar has no room for, and what's on filled in. A tap beside it or Back closes it. It has no title and no Close, and the page under it stays where it is."""
+    """Check that the menu is a drop-down under its button.
+
+    It has what the bar has no room for, and what's on filled in. A tap beside it or Back closes
+    it. It has no title and no Close, and the page under it stays where it is.
+    """
     opened(tools=False)
     before = shot()
     tap('Menu')
@@ -515,7 +563,11 @@ def drops():
 
 
 def bars():
-    """Several favorites bars: made, swapped with the button, each with the pen last used on it, kept after a restart, and removed. The first keeps its pens throughout."""
+    """Several favorites bars.
+
+    Made, swapped with the button, each with the pen last used on it, kept after a restart, and
+    removed. The first keeps its pens throughout.
+    """
     opened()
     favorite(2)
     tap('Add another favorites bar')
@@ -568,7 +620,7 @@ def bars():
 
 
 def hides():
-    """The eye hides what you wrote, on the screen only, and brings it back."""
+    """Return the eye hides what you wrote, on the screen only, and brings it back."""
     opened()
     blank = shot()
     pen(('p=0.5', *LINE))
@@ -584,8 +636,10 @@ def hides():
 
 
 def fits():
-    """Fit page height and fit page width, on the bar right after Redo: the tablet is held upright, where the two differ most. The page fills
-    the screen that way, the page in the middle stays, and the pen still writes where it touches.
+    """Fit page height and fit page width, on the bar right after Redo.
+
+    The tablet is held upright, where the two differ most. The page fills the screen that way, the
+    page in the middle stays, and the pen still writes where it touches.
     """
     sh('settings put system accelerometer_rotation 0; settings put system user_rotation 1')
     try:
@@ -595,7 +649,10 @@ def fits():
         bar = tablet.top  # one line, upright too
 
         def bars(x=tablet.h // 2):
-            """The pages' purple title bars down the middle of the screen: where each starts, and how high it is."""
+            """Return the pages' purple title bars down the middle of the screen.
+
+            Where each starts, and how high it is.
+            """
             i, runs = shot(), []
             for y in range(bar, tablet.w):
                 p = i.getpixel((x, y))
@@ -606,7 +663,9 @@ def fits():
                         runs.append([y, 1])
             return [b for b in runs if b[1] > 20]
 
-        about = lambda a, b, by=3: abs(a - b) <= by
+        def about(a, b, by=3):
+            return abs(a - b) <= by
+
         until(bars, 'the wksht on the screen')
         settle(1)
         spots = {
@@ -633,9 +692,12 @@ def fits():
         b = bars()
         shot('fit.height')
         assert len(b) == 1 and about(b[0][0], bar + 57.5 * tall) and about(b[0][1], 35 * tall), b
+
         # a line from (px, py) on the upright screen, in the pen's own places, which don't turn
         # with it
-        turned = lambda x, y: (tablet.w - 1 - y, x)
+        def turned(x, y):
+            return (tablet.w - 1 - y, x)
+
         pen(('p=0.5', turned(400, 1000), turned(800, 1000)))
         settle(1)
         shot('fit.written')
@@ -686,7 +748,10 @@ def fits():
 
 
 def long():
-    """An 80-page wksht: what's written just before leaving is saved, page by page, and leaving is quick."""
+    """Return an 80-page wksht.
+
+    What's written just before leaving is saved, page by page, and leaving is quick.
+    """
     push(paper(80), f'{ROOT}/{WKSHT}')
     opened()
     for n in range(3):
@@ -706,7 +771,7 @@ def long():
 
 
 def outside():
-    """A wksht that changed on another device while it was open: both are kept."""
+    """Return a wksht that changed on another device while it was open: both are kept."""
     opened()
     pen(('p=0.5', *LINE))
     push(paper(title='CHANGED'), f'{ROOT}/{WKSHT}')
@@ -719,7 +784,7 @@ def outside():
 
 
 def remembers():
-    """The pen used last, the favorites, and hidden ink's way back are there after a restart."""
+    """Check that the pen, the favorites, and hidden ink's way back outlast a restart."""
     opened()
     favorite(2)
     leave()
@@ -732,7 +797,11 @@ def remembers():
 
 
 def vid():
-    """The vid's window on a wksht: it floats where you drag it, docks beside the page or over it, and gets larger and smaller. The page turns with it, and how far you got is kept."""
+    """Return the vid's window on a wksht.
+
+    It floats where you drag it, docks beside the page or over it, and gets larger and smaller. The
+    page turns with it, and how far you got is kept.
+    """
     push(movie(), f'{ROOT}/{FILM}')
     sh(f'am start -W -n {APP}/.MainActivity')
     until(lambda: FILM in kept('vids').get('all', ''), 'the list of vids')

@@ -1,24 +1,39 @@
-"""The study pane is made of the newest of everything, like an image that says `latest` (the user's choice, 2026.12.25): Electron, what makes its installer, Google's libraries in the
-Android app, the Android build tools, what checks its code (standards.py), and the ready-made steps GitHub runs (actions).
+"""Keep the study pane made of the newest of everything.
 
-KEEP IT THIS WAY. It's on purpose, and it's the rule here even where fixed versions are thought of as better practice: don't put a version, a range, or a lock on anything "to be safe".
+Like an image that says `latest` (the user's choice, 2026.12.25): Electron, what makes its
+installer, Google's libraries in the Android app, the Android build tools, what checks its code
+(standards.py), and the ready-made steps GitHub runs (actions).
 
-    python tools/updates.py                      what's newer than what the last build had (seconds; changes nothing)
-    python tools/updates.py latest               take the newest of everything. tools/github.py check does it first, and so does GitHub at every push to main
-    python tools/updates.py hold <name> <version> <why>     leave out one version that breaks something. <name> as this script says it, or Java, Python, Node, pymupdf, pillow
+KEEP IT THIS WAY. It's on purpose, and it's the rule here even where fixed versions are thought of
+as better practice: don't put a version, a range, or a lock on anything "to be safe".
+
+    python tools/updates.py                      what's newer than what the last build had
+        (seconds; changes nothing)
+    python tools/updates.py latest               take the newest of everything. tools/github.py
+        check does it first, and so does GitHub at every push to main
+    python tools/updates.py hold <name> <version> <why>     leave out one version that breaks
+        something. <name> as this script says it, or Java, Python, Node, pymupdf, pillow
     python tools/updates.py names                what .github asks for of Java, Python, and Node
-    python tools/updates.py test                 its own test cases, and that libs.txt can be worked out again as it is
+    python tools/updates.py test                 its own test cases, and that libs.txt can be
+        worked out again as it is
 
-Nobody picks a version. What a build got is written down (VERSION in get_program.py, libs.txt, build_app.py, installer/), with fingerprints, so all the computers of one run use the same, and it can
-be looked up what a release had in it. Every test runs on just that before it's released: when a new version breaks one, there's no release, and what's on your devices stays.
+Nobody picks a version. What a build got is written down (VERSION in get_program.py, libs.txt,
+build_app.py, installer/), with fingerprints, so all the computers of one run use the same, and it
+can be looked up what a release had in it. Every test runs on just that before it's released: when
+a new version breaks one, there's no release, and what's on your devices stays.
 
-When a new version breaks something: first try to make the pane work with it. If that can't be done, `hold` it, with why. updates.held.json is the note of which versions broke what. Only that very version
-is left out: builds go on with the newest one that works, look again every time, and take the newest again by themselves as soon as it's another one than the one that broke.
+When a new version breaks something: first try to make the pane work with it. If that can't be
+done, `hold` it, with why. updates.held.json is the note of which versions broke what. Only that
+very version is left out: builds go on with the newest one that works, look again every time, and
+take the newest again by themselves as soon as it's another one than the one that broke.
 
-GitHub's own computers, Java, Python, Node, and what the tests need of Python (tests/needs.txt) have no version written anywhere: .github asks for the newest at every run.
+GitHub's own computers, Java, Python, Node, and what the tests need of Python (tests/needs.txt)
+have no version written anywhere: .github asks for the newest at every run.
 
-What counts as the newest: the newest finished version. A library that has only test versions so far (Google's PDF library, for now) moves to its newest one, until it has a finished one. The
-libraries the app itself uses are in ROOTS; everything else in libs.txt is what those need, in the versions they ask for, worked out as Google's own build tool does.
+What counts as the newest: the newest finished version. A library that has only test versions so
+far (Google's PDF library, for now) moves to its newest one, until it has a finished one. The
+libraries the app itself uses are in ROOTS; everything else in libs.txt is what those need, in the
+versions they ask for, worked out as Google's own build tool does.
 
 Everything comes from the maker's own server: dl.google.com, repo1.maven.org, npm, and github.com.
 """
@@ -42,7 +57,7 @@ from pathlib import Path
 
 PANE = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(PANE / d) for d in ('tools', 'course.tools')]
-from where import AWAY, PROGRAM
+from where import AWAY, PROGRAM  # noqa: E402 - found once the path above is set
 
 LIBS, BUILD, GET = (
     PANE / 'android/libs.txt',
@@ -76,6 +91,7 @@ GOOGLE, MAVEN = 'https://dl.google.com/android/maven2/', 'https://repo1.maven.or
 
 
 def get(url):
+    """Return what's at an address, again if the connection drops."""
     for left in (
         3,
         2,
@@ -110,7 +126,10 @@ def get(url):
 
 
 def patient(code, times):
-    """For the test: what get() gives, and how long it waited, when a site says `code` so many times. The second time the site itself says to wait 7 seconds."""
+    """Return what get() gives, and how long it waited, when a site says `code` so often.
+
+    For the test. The second time the site itself says to wait 7 seconds.
+    """
     waits, n, was = [], 0, (urllib.request.urlopen, time.sleep)
 
     def urlopen(r, timeout):  # noqa: ARG001 - what stands in for it takes what it takes
@@ -132,10 +151,12 @@ def patient(code, times):
 
 
 def host(g):
+    """Return the site a library comes from."""
     return GOOGLE if g.startswith(('androidx', 'com.google.android')) else MAVEN
 
 
 def place(g, a, v=None):
+    """Return the address of a library, or of one version of it."""
     return f'{host(g)}{g.replace(".", "/")}/{a}/' + (f'{v}/{a}-{v}' if v else '')
 
 
@@ -151,11 +172,16 @@ def order(v):
 
 
 def finished(v):
+    """Say whether a version is a finished one."""
     return not re.search(r'[a-z]', v.lower())
 
 
 def newest(now, there, broken=()):
-    """The newest finished version, or for one that isn't finished itself, the newest of any kind until there is one. broken: the ones left out. If it's one of those now, it goes back."""
+    """Return the newest finished version.
+
+    For one that isn't finished itself, the newest of any kind until there is one. broken: the ones
+    left out. If it's one of those now, it goes back.
+    """
     there = [v for v in there if v not in broken]
     if now in broken:
         before = [v for v in there if order(v) < order(now) and (finished(v) or not finished(now))]
@@ -172,7 +198,10 @@ def newest(now, there, broken=()):
 
 @functools.lru_cache(None)
 def module(g, a, v):
-    """(what it needs, what it insists on for others, the file's kind or None). Both lists: (group, name, version)."""
+    """Return (what it needs, what it insists on for others, the file's kind or None).
+
+    Both lists: (group, name, version).
+    """
     base = place(g, a, v)
     try:
         d = json.loads(get(base + '.module'))
@@ -180,14 +209,17 @@ def module(g, a, v):
         if e.code not in (403, 404):
             raise
         return pom(g, a, v)
-    ver = lambda x: next(
-        (
-            x['version'][k]
-            for k in ('strictly', 'requires', 'prefers')
-            if k in x.get('version', {})
-        ),
-        '',
-    )
+
+    def ver(x):
+        return next(
+            (
+                x['version'][k]
+                for k in ('strictly', 'requires', 'prefers')
+                if k in x.get('version', {})
+            ),
+            '',
+        )
+
     good = []
     for x in d['variants']:
         t = x.get('attributes', {})
@@ -221,7 +253,7 @@ def module(g, a, v):
 
 @functools.lru_cache(None)
 def raw(g, a, v):
-    """A pom: its names for versions, the versions it gives others, and what it needs."""
+    """Return a pom: its names for versions, the versions it gives others, and what it needs."""
     pom = re.sub(rb'xmlns="[^"]+"', b'', get(place(g, a, v) + '.pom'), count=1)
     x = ET.fromstring(pom)  # noqa: S314 - from Google's and Maven's own places
     props, man = {}, {}
@@ -233,7 +265,10 @@ def raw(g, a, v):
     for e in x.find('properties') if x.find('properties') is not None else []:
         props[e.tag] = (e.text or '').strip()
     props.update({'project.version': v, 'project.groupId': g, 'version': v})
-    text = lambda s: re.sub(r'\$\{([^}]+)\}', lambda m: props.get(m[1], m[0]), (s or '').strip())
+
+    def text(s):
+        return re.sub(r'\$\{([^}]+)\}', lambda m: props.get(m[1], m[0]), (s or '').strip())
+
     for d in x.findall('dependencyManagement/dependencies/dependency'):
         k = tuple(text(d.findtext(t)) for t in ('groupId', 'artifactId', 'version'))
         if d.findtext('scope') == 'import':
@@ -250,6 +285,7 @@ def raw(g, a, v):
 
 
 def pom(g, a, v):
+    """Return what a library needs, by its pom."""
     _, man, needs, kind = raw(g, a, v)
     needs = [(x, y, (z or man.get((x, y), '')).strip('[]').split(',')[0]) for x, y, z in needs]
     return (
@@ -260,7 +296,10 @@ def pom(g, a, v):
 
 
 def resolve(roots, about=module):
-    """Every library the roots need, each in the highest version anything asks for: {(group, name): (version, kind)}."""
+    """Every library the roots need, each in the highest version anything asks for.
+
+    {(group, name): (version, kind)}.
+    """
     roots = dict(roots)
     want, must = dict(roots), {}
     while True:
@@ -306,7 +345,11 @@ def listed():
 
 
 def in_use(have):
-    """{root: its version}. Some have nothing in them but a pointer to their Android part, and then only that one is in the list."""
+    """{root: its version}.
+
+    Some have nothing in them but a pointer to their Android part, and then only that one is in the
+    list.
+    """
     return {
         (g, a): next(have[g, a + x][0] for x in ('', '-android') if (g, a + x) in have)
         for g, a in (r.split(':') for r in ROOTS)
@@ -314,6 +357,7 @@ def in_use(have):
 
 
 def write_libs(roots):
+    """Write libs.txt: these libraries and all they need, with their hashes."""
     found = resolve(roots)
 
     def line(k):
@@ -338,7 +382,7 @@ LIST = (
 
 
 def packages():
-    """The finished build tools and platforms in Google's list."""
+    """Return the finished build tools and platforms in Google's list."""
     x = get(LIST).decode()
     return (
         re.findall(r'remotePackage path="build-tools;(\d+\.\d+\.\d+)"', x),
@@ -347,8 +391,10 @@ def packages():
 
 
 def agreed(names):
-    """What's wrong when one of these packages has a license nobody has agreed to on this computer. Agreeing is yours to do, never the script's.
-    Google keeps an agreed license as the fingerprint of its text, with the spaces tidied like this.
+    """What's wrong when one of these packages has a license nobody has agreed to on this computer.
+
+    Agreeing is yours to do, never the script's. Google keeps an agreed license as the fingerprint
+    of its text, with the spaces tidied like this.
     """
     x = ET.fromstring(get(LIST))  # noqa: S314 - Google's own list
     text = {
@@ -388,6 +434,7 @@ def actions():
 
 
 def held():
+    """Return the versions that are left out, and why."""
     return json.loads(HELD.read_text(encoding='utf-8')) if HELD.exists() else {}
 
 
@@ -491,7 +538,10 @@ def versions():
 
 
 def checkers():
-    """Give what checks the code (standards.py), with the versions it has now: [(part, name, version)]."""
+    """Give what checks the code (standards.py), with the versions it has now.
+
+    [(part, name, version)].
+    """
     node = json.loads((PANE / 'package.json').read_text(encoding='utf-8'))['devDependencies']
     python = re.findall(r'(?m)^([\w-]+)==(\S+)', CHECKERS.read_text(encoding='utf-8'))
     others = json.loads(CHECKERS_LOCK.read_text(encoding='utf-8'))
@@ -528,6 +578,7 @@ def checker(part, name, now):
 
 
 def report():
+    """Say what is right, and what isn't."""
     out, wrong = versions()
     new = [x for x in out if x[2] != x[3]]
     for _, name, now, then in new:
@@ -546,7 +597,10 @@ def report():
 
 
 def around(name, broken):
-    """What to ask GitHub's steps for: the newest, or any but these. The newest of what's left is taken, so a newer one than those counts at once."""
+    """Return what to ask GitHub's steps for: the newest, or any but these.
+
+    The newest of what's left is taken, so a newer one than those counts at once.
+    """
     said, was = [], None
     for v in sorted(broken, key=order):
         said.append(f'>{was} <{v}' if was else f'<{v}')
@@ -555,6 +609,7 @@ def around(name, broken):
 
 
 def hold(name, version, why):
+    """Leave a version out, and write down why."""
     out = held()
     out.setdefault(name, {})[version] = why
     HELD.write_text(json.dumps(out, indent=1) + '\n', encoding='utf-8', newline='\n')
@@ -570,6 +625,7 @@ def hold(name, version, why):
 
 
 def run(*a):
+    """Run a program, and raise what it said if it fails."""
     p = subprocess.run(
         [str(x) for x in a],
         stdout=subprocess.PIPE,
@@ -585,6 +641,7 @@ def run(*a):
 
 
 def swap(files, old, new):
+    """Replace a pattern in these files."""
     for f in files:
         text = f.read_text(encoding='utf-8')
         if (changed := re.sub(old, new, text, flags=re.MULTILINE)) != text:
@@ -592,6 +649,7 @@ def swap(files, old, new):
 
 
 def electron(new):
+    """Take this version of Electron."""
     swap([GET], r"^VERSION = '[^']+'", f"VERSION = '{new[0][3]}'")
     if (
         not ON_GITHUB and (PROGRAM / 'version').exists()
@@ -600,14 +658,17 @@ def electron(new):
 
 
 def installer(new):
+    """Take this version of what makes the installer."""
     run(sys.executable, PACKAGE, 'lock', new[0][3])
 
 
 def libraries(new):
+    """Take these versions of the Android app's libraries."""
     write_libs({**in_use(listed()), **{tuple(n.split(':')): v for _, n, _, v in new}})
 
 
 def tools(new):
+    """Take these versions of the Android build tools."""
     want = [f'build-tools;{v}' if 'build' in n else f'platforms;android-{v}' for _, n, _, v in new]
     wrong = agreed(want)
     if wrong:
@@ -628,6 +689,7 @@ def tools(new):
 
 
 def steps(new):
+    """Take these versions of GitHub's steps."""
     if not ON_GITHUB:  # a run can't change its own steps
         for _, name, _, v in new:
             swap(FLOWS, rf'(uses: {name}(?:/[\w-]+)?@v)\d+', rf'\g<1>{v}')
@@ -680,7 +742,10 @@ def other_checkers(new):
 
 
 def latest():
-    """Take the newest of everything. What can't be had now stays as it was, and that's said: a build never waits for it."""
+    """Take the newest of everything.
+
+    What can't be had now stays as it was, and that's said: a build never waits for it.
+    """
     new = report()
     for part, take in (
         ('electron', electron),
@@ -704,7 +769,7 @@ def latest():
 
 
 def trials():
-    """What taking a newer version changes, on copies."""
+    """Return what taking a newer version changes, on copies."""
     with tempfile.TemporaryDirectory() as d:
         f = Path(d) / 'a.txt'
         f.write_text(
@@ -724,6 +789,7 @@ def trials():
 
 
 def test():
+    """Check this script on made-up cases."""
     bad = []
 
     def same(a, b, what):

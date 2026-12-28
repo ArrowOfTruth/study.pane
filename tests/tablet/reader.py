@@ -1,4 +1,7 @@
-"""Books, study guides, and maps: reading them, the pen in them, and following the computer. Part of tablet.py, which runs it."""
+"""Books, study guides, and maps: reading them, the pen in them, and following the computer.
+
+Part of tablet.py, which runs it.
+"""
 
 import contextlib
 import datetime as dt
@@ -77,12 +80,16 @@ PANE = Path(__file__).resolve().parents[2]
 
 @contextlib.contextmanager
 def computer():
-    """The pane on a computer, as far as the tablet can tell: what it says is open is sent the way follow.js does."""
+    """Return the pane on a computer, as far as the tablet can tell.
+
+    What it says is open is sent the way follow.js does.
+    """
     js = (
         "const fs = require('fs'); "
         f'const {{ Follow }} = require({json.dumps((PANE / "windows/follow.js").as_posix())}); '
         'const f = new Follow(process.argv[1], () => { '
-        "try { return JSON.parse(fs.readFileSync(process.argv[2], 'utf8')) } catch { return null } }); "
+        "try { return JSON.parse(fs.readFileSync(process.argv[2], 'utf8')) } "
+        'catch { return null } }); '
         'f.start(); setInterval(() => f.tell(), 500)'
     )
     link, now = tablet.out / 'link', tablet.out / 'now.json'
@@ -109,7 +116,10 @@ def computer():
 
 
 def follows():
-    """A vid opened on the computer brings up its wksht, pages turn with it, and another vid's wksht takes over once the pen rests."""
+    """Check that a vid opened on the computer brings up its wksht.
+
+    Pages turn with it, and another vid's wksht takes over once the pen rests.
+    """
     with computer() as say:
         sh(f'am start -W -n {APP}/.MainActivity')
         time.sleep(3)
@@ -151,7 +161,10 @@ def follows():
 
 
 def book():
-    """The book beside its wksht: turn either one, and the other goes to the same part. It's there again the next time, and opens from the book itself too."""
+    """Return the book beside its wksht: turn either one, and the other goes to the same part.
+
+    It's there again the next time, and opens from the book itself too.
+    """
     with_book()
     opened(BWKSHT, BKEY, vid=False)
     more('Book')
@@ -227,7 +240,11 @@ def book():
 
 
 def sections():
-    """A book's section has its own part of the wksht: it opens there, and Completed in its menu is the section's. The book opens again at the page you stopped at."""
+    """Return a book's section has its own part of the wksht.
+
+    It opens there, and Completed in its menu is the section's. The book opens again at the page
+    you stopped at.
+    """
     with_book()
     chapter()
     says('The second section')
@@ -252,7 +269,10 @@ def sections():
     press('back')
     until(lambda: top() == 'MainActivity', 'the main screen')
     f = f'{ROOT}/study.pane/cloud.sync/progress/devices/*/test.999.json'
-    its = lambda i: json.loads(sh(f'cat {f} 2>/dev/null') or '{"items":{}}')['items'].get(i, {})
+
+    def its(i):
+        return json.loads(sh(f'cat {f} 2>/dev/null') or '{"items":{}}')['items'].get(i, {})
+
     until(
         lambda: its('r2').get('done') and not its('r1').get('done'),
         'only the second section marked completed',
@@ -278,7 +298,10 @@ def sections():
 
 
 def follows_book():
-    """A book opened on the computer brings up its wksht, without the book, and pages turn with it. It stays where it is for a part the wksht leaves out."""
+    """Check that a book opened on the computer brings up its wksht.
+
+    Without the book, and pages turn with it. It stays where it is for a part the wksht leaves out.
+    """
     with_book()
     prefs('book.window', open=True)
     with computer() as say:
@@ -304,11 +327,17 @@ def follows_book():
 
 
 def reads():
-    """A book opens in the app at the page of its section, and a finger moves it on. Back closes what's open: the search first, then the book."""
+    """Return a book opens in the app at the page of its section, and a finger moves it on.
+
+    Back closes what's open: the search first, then the book.
+    """
     push(rainbow(), f'{ROOT}/{BOOK}')
-    on = lambda n: any(
-        near(i.getpixel((1500, y)), PAINT[n - 1]) for i in [shot()] for y in (130, 200, 300)
-    )
+
+    def on(n):
+        return any(
+            near(i.getpixel((1500, y)), PAINT[n - 1]) for i in [shot()] for y in (130, 200, 300)
+        )
+
     sh(f'am start -W -n {APP}/.MainActivity')
     tap('Start at p. 3')
     until(lambda: on(3), 'page 3')
@@ -325,7 +354,10 @@ def reads():
 
 
 def guides():
-    """A study guide opens in the app, its topic buttons go there, and an answer shows only when asked for."""
+    """Check that a study guide opens in the app.
+
+    Its topic buttons go there, and an answer shows only when asked for.
+    """
     guide = (MADE_UP / 'kite.101.ch.18.study.guide.html').read_text(encoding='utf-8')
     path, last = (
         'test.999/product/study.guides/lec/ch.01/test.999.ch.01.study.guide.html',
@@ -357,7 +389,11 @@ def guides():
 
 
 def opens():
-    """What a page links to: another page opens here, a readme and a file that's gone don't, and a website or a Word file goes to another app, which can read that file and nothing else."""
+    """Return what a page links to.
+
+    Another page opens here, a readme and a file that's gone don't, and a website or a Word file
+    goes to another app, which can read that file and nothing else.
+    """
     d = 'test.999/product/study.guides/lec/ch.01'
     word, body = f'{d}/a.docx', os.urandom(5000)
     push(body, f'{ROOT}/{word}')
@@ -375,10 +411,13 @@ def opens():
         + '</body>',
         f'{ROOT}/{d}/links.html',
     )
-    show = lambda: (
-        sh(f'am force-stop {APP}; am start -W -n {APP}/.MapActivity --es path {d}/links.html'),
-        says('A website'),
-    )
+
+    def show():
+        return (
+            sh(f'am force-stop {APP}; am start -W -n {APP}/.MapActivity --es path {d}/links.html'),
+            says('A website'),
+        )
+
     show()
     for n in (
         'Its readme',
@@ -390,10 +429,13 @@ def opens():
     tap('Another page')
     says('The other page')
     show()
-    asked = lambda: sum(
-        'dat=https://nothing.invalid' in line and f'({APP})' in line
-        for line in sh('logcat -d -s ActivityTaskManager:I').splitlines()
-    )
+
+    def asked():
+        return sum(
+            'dat=https://nothing.invalid' in line and f'({APP})' in line
+            for line in sh('logcat -d -s ActivityTaskManager:I').splitlines()
+        )
+
     n = asked()
     tap('A website')
     until(
@@ -411,11 +453,17 @@ def opens():
 
 
 def beside():
-    """The calendar is the first thing beside a chapter, or a screen of its own on a phone: its month, its week, and under both the day you pick, with its classes and what's still left. On a tablet, the map and the guide
-    are there too, and the guide's buttons work. A section put on a day is kept in this device's own progress.
+    """Return the calendar is the first thing beside a chapter, or a screen of its own on a phone.
+
+    Its month, its week, and under both the day you pick, with its classes and what's still left.
+    On a tablet, the map and the guide are there too, and the guide's buttons work. A section put
+    on a day is kept in this device's own progress.
     """
     f, real = f'{ROOT}/study.pane/cloud.sync/tablet/snapshot.json', MADE_UP
-    day = lambda n: f'{dt.datetime.now().astimezone().date() + dt.timedelta(n):%Y-%m-%d}'
+
+    def day(n):
+        return f'{dt.datetime.now().astimezone().date() + dt.timedelta(n):%Y-%m-%d}'
+
     with_book()
     s = json.loads(sh(f'cat {f}'))
     c = s['courses'][0]
@@ -495,14 +543,20 @@ def beside():
     )[-1]
     tap_at((int(m[0]) + int(m[2])) // 2, (int(m[1]) + int(m[3])) // 2)
     tap('Done')
-    own = lambda: (
-        json.loads(
-            sh(f'cat {ROOT}/study.pane/cloud.sync/progress/devices/*/test.999.json 2>/dev/null')
-            or '{"items":{}}'
-        )['items']
-        .get('r2', {})
-        .get('planned')
-    )
+
+    def own():
+        return (
+            json.loads(
+                sh(
+                    f'cat {ROOT}/study.pane/cloud.sync/progress/devices/*/test.999.json '
+                    '2>/dev/null'
+                )
+                or '{"items":{}}'
+            )['items']
+            .get('r2', {})
+            .get('planned')
+        )
+
     until(lambda: own() == day(0), 'the day in your progress')
     if small():
         press('back')

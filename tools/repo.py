@@ -18,6 +18,7 @@ TRIAL = (
 
 
 def git(*a, env=None, check=True):
+    """Run Git, and return what it says."""
     p = subprocess.run(
         ['git', '-C', str(PANE), *a],
         capture_output=True,
@@ -30,7 +31,10 @@ def git(*a, env=None, check=True):
 
 
 def digest(f):
-    """A file's hash. Line endings don't count: git can change them."""
+    """Return a file's hash.
+
+    Line endings don't count: git can change them.
+    """
     b = Path(f).read_bytes()
     return hashlib.sha256(b if b'\0' in b else b.replace(b'\r\n', b'\n')).hexdigest()
 

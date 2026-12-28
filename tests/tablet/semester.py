@@ -1,5 +1,8 @@
-"""The middle of a semester with six courses: the same made-up day as on the computer (made.up/made_semester.py, windows/semester.js), at a tablet's size and at a phone's. Part of tablet.py, which runs it.
-The readme's pictures of the app are taken here (tools/pictures.py).
+"""The middle of a semester with six courses.
+
+The same made-up day as on the computer (made.up/made_semester.py, windows/semester.js), at a
+tablet's size and at a phone's. Part of tablet.py, which runs it. The readme's pictures of the app
+are taken here (tools/pictures.py).
 """
 
 import datetime as dt
@@ -35,10 +38,13 @@ PANE = Path(__file__).resolve().parents[2]
 
 
 def courses6():
-    """Everything the app gets from OneDrive for the six made-up courses, as the computer leaves it there: { path: bytes }. Made once for all the tests of a run."""
+    """Return everything the app gets from OneDrive for the six made-up courses.
+
+    As the computer leaves it there: { path: bytes }. Made once for all the tests of a run.
+    """
     top = tablet.out / 'made.up'
     sys.path.insert(0, str(PANE / 'tests/made.up'))
-    import made_up
+    import made_up  # noqa: PLC0415 - these two use each other, or few runs need it
 
     if not (top / 'made').exists():
         made_up.make(top, films=False)
@@ -48,9 +54,14 @@ def courses6():
             stdout=subprocess.DEVNULL,
             env={**os.environ, 'STUDY_PANE_COURSES': str(top)},
         )
-    of = lambda folder: {
-        f.relative_to(folder).as_posix(): f.read_bytes() for f in folder.rglob('*') if f.is_file()
-    }
+
+    def of(folder):
+        return {
+            f.relative_to(folder).as_posix(): f.read_bytes()
+            for f in folder.rglob('*')
+            if f.is_file()
+        }
+
     return {
         **{
             p: b
@@ -62,7 +73,11 @@ def courses6():
 
 
 def apart():
-    """Nothing at the top is over another, or cut off: the two round buttons, the button for the class that's on, what's above the reading, and the panel's own. A few pixels are only rounding: Android rounds each box up to whole ones."""
+    """Nothing at the top is over another, or cut off.
+
+    The two round buttons, the button for the class that's on, what's above the reading, and the
+    panel's own. A few pixels are only rounding: Android rounds each box up to whole ones.
+    """
     its = [
         (n, *map(int, b))
         for n, *b in re.findall(
@@ -81,7 +96,10 @@ def apart():
 
 
 def semester():
-    """Six courses come from OneDrive, a few minutes before a lecture: what there is to do, seen, read, and written, with nothing over another thing."""
+    """Six courses come from OneDrive, a few minutes before a lecture.
+
+    What there is to do, seen, read, and written, with nothing over another thing.
+    """
     files, films = courses6()
     sh('settings put global auto_time 0; date 020209552027.00')
     film = (
@@ -102,7 +120,10 @@ def semester():
     )
     sh(f'rm -rf {ROOT}')
     prefs('sync')  # nothing has come yet
-    home = lambda: (sh(f'am start -W -n {APP}/.MainActivity'), settle(2))
+
+    def home():
+        return (sh(f'am start -W -n {APP}/.MainActivity'), settle(2))
+
     try:
         with Microsoft(files) as m:
             drive()
@@ -128,24 +149,32 @@ def semester():
                 tap_first('Reading')  # the vids come first
             says('Resume at p. 657')
             settle(2)
-            look = lambda name, what, want: (
-                pick(name),
-                until(lambda: re.search(want, screen()), what),
-                settle(3),
-                shot(f'semester.{what}'),
-            )
+
+            def look(name, what, want):
+                return (
+                    pick(name),
+                    until(lambda: re.search(want, screen()), what),
+                    settle(3),
+                    shot(f'semester.{what}'),
+                )
+
             if small():
                 shot('semester.chapter')
                 press('back')
                 settle(1)
-                close = lambda: (tap('Close'), settle(1))
+
+                def close():
+                    return (tap('Close'), settle(1))
             else:
                 apart()
                 pick('Calendar')
                 settle(2)
                 shot('semester.main')
                 pick('Full screen')
-                close = lambda: None
+
+                def close():
+                    return None
+
             if small():
                 tap_first('Exam 1 in')
             settle(2)
@@ -202,16 +231,19 @@ def semester():
             says('Good')
             settle(1.5)
             shot('semester.flashcards')
+
             # what a section and a vid open, with what goes with each beside it
-            wksht = lambda path, key, page, vid: (
-                sh(
-                    f'am force-stop {APP}; am start -W -n {APP}/.MainActivity; am start -W '
-                    f"-n {APP}/.WkshtActivity --es path {path} --es key '{key}' --ei page "
-                    f'{page} --ez vid {vid}'
-                ),
-                until(lambda: top() == 'WkshtActivity', 'the wksht'),
-                settle(3),
-            )
+            def wksht(path, key, page, vid):
+                return (
+                    sh(
+                        f'am force-stop {APP}; am start -W -n {APP}/.MainActivity; am start -W '
+                        f"-n {APP}/.WkshtActivity --es path {path} --es key '{key}' --ei page "
+                        f'{page} --ez vid {vid}'
+                    ),
+                    until(lambda: top() == 'WkshtActivity', 'the wksht'),
+                    settle(3),
+                )
+
             wksht(paper1, paper_key, 33, 'false')
             until(lambda: bounds('Answers'), 'the bar')
             if small():

@@ -1,15 +1,28 @@
-"""The packages anyone can get from GitHub: the pane for Windows as an installer, and the Android app. Only the latest ones of main are kept; every version's code stays marked with a tag.
+"""The packages anyone can get from GitHub.
 
-    python tools/package.py windows <folder>          study.pane.setup.exe: the pane, with Electron in it (get_program.py first), and windows.json, which says what it is
-    python tools/package.py older <folder>            the same as an older version, packed quickly: only for the next one. Both can be made at once
+The pane for Windows as an installer, and the Android app. Only the latest ones of main are kept;
+every version's code stays marked with a tag.
+
+    python tools/package.py windows <folder>          study.pane.setup.exe: the pane, with Electron
+        in it (get_program.py first), and windows.json, which says what it is
+    python tools/package.py older <folder>            the same as an older version, packed quickly:
+        only for the next one. Both can be made at once
     python tools/package.py try-installer <folder> <folder of the older one>
-                                                      on GitHub's Windows: install the older one, let it update itself to the other, and uninstall it (installer/install.update.uninstall.js)
-    python tools/package.py release <folder>          on GitHub: that installer, the signed app, and version.json, which the installed pane and the app look at, as the newest
-                                                      release. Only when something in them changed since the last one
+                                                      on GitHub's Windows: install the older one,
+                                                          let it update itself to the other, and
+                                                          uninstall it
+                                                          (installer/install.update.uninstall.js)
+    python tools/package.py release <folder>          on GitHub: that installer, the signed app,
+        and version.json, which the installed pane and the app look at, as the newest release. Only
+        when something in them changed since the last one
 
-electron-builder makes the installer (MIT license, free). installer/ has what it's told, and package-lock.json the fingerprint of every part of it (without npm's "deprecated" lines, which can have someone's address in them). It installs for one person, so Windows asks for
-no administrator. Courses and progress stay in the courses' folder, and settings in the user's own folder, also when it's uninstalled.
-    python tools/package.py lock <version>            another electron-builder: only what it's made of is looked up, nothing is installed (tools/updates.py)
+electron-builder makes the installer (MIT license, free). installer/ has what it's told, and
+    package-lock.json the fingerprint of every part of it (without npm's "deprecated" lines, which
+    can have someone's address in them). It installs for one person, so Windows asks for
+no administrator. Courses and progress stay in the courses' folder, and settings in the user's own
+    folder, also when it's uninstalled.
+    python tools/package.py lock <version>            another electron-builder: only what it's made
+        of is looked up, nothing is installed (tools/updates.py)
     python tools/package.py test
 
 The workflow (.github/workflows/tests.yml) does this after a push to main that passed every test.
@@ -51,7 +64,10 @@ KINDS = {
 
 
 def changes(titles):
-    """What changed, for people, from the commits' titles (Conventional Commits). One that breaks something comes first."""
+    """Return what changed, for people, from the commits' titles (Conventional Commits).
+
+    One that breaks something comes first.
+    """
     its, first = {k: [] for k in KINDS}, []
     for x in titles:
         m = re.match(r'(\w+)(?:\((.+?)\))?(!)?: (.+)', x)
@@ -83,12 +99,19 @@ def history(tag, git=git):
 
 
 def made():
-    """What the packages are made of, as hashes: a new release only comes when one of them changed."""
+    """Return what the packages are made of, as hashes.
+
+    A new release only comes when one of them changed.
+    """
     return {'pane': tested.pane(parts=CODE), 'app': tested.builder().fingerprint()}
 
 
 def folder(at, version, pane, program):
-    """The installed pane, as a folder: Electron, and in resources/app/ the pane's code, other people's licenses, and which version it is."""
+    """Return the installed pane, as a folder.
+
+    Electron, and in resources/app/ the pane's code, other people's licenses, and which version it
+    is.
+    """
     if not (program / 'study.pane.exe').exists():
         sys.exit(f'{program} has no program in it: windows/get_program.py gets it.')
     shutil.copytree(
@@ -120,7 +143,10 @@ def folder(at, version, pane, program):
 
 
 def setup(to, version, pane, program, quick=False):
-    """Its installer, and what version.json says of it. quick: bigger, for one that's only tried."""
+    """Its installer, and what version.json says of it. quick.
+
+    Bigger, for one that's only tried.
+    """
     to.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory() as t:
         work = Path(t)
@@ -192,21 +218,23 @@ def lock(version):
 
 
 def now():
-    """This version's number, which is when it was made: 2026.1225.930."""
+    """Return this version's number, which is when it was made: 2026.1225.930."""
     t = time.gmtime()
     return f'{t.tm_year}.{t.tm_mon * 100 + t.tm_mday}.{t.tm_hour * 100 + t.tm_min}'
 
 
 def windows(to):
+    """Make the installer for Windows."""
     (to / 'windows.json').write_text(json.dumps(setup(to, now(), made()['pane'], PROGRAM)) + '\n')
 
 
 def older(to):
+    """Make an older installer, to try an update from."""
     setup(to, '2020.101.1', 'an older one', PROGRAM, quick=True)
 
 
 def attempt(at, old):
-    """An older one, installed, that updates itself to the one in this folder."""
+    """Return an older one, installed, that updates itself to the one in this folder."""
     if not os.environ.get('GITHUB_ACTIONS'):
         sys.exit("This installs and uninstalls the pane, so it's only for GitHub's computers.")
     with tempfile.TemporaryDirectory() as temporary:
@@ -244,6 +272,7 @@ def about(apk):
 
 
 def gh(*a, check=True):
+    """Run GitHub's own program, and return what it says."""
     p = subprocess.run(
         ['gh', *a, '-R', REPO], capture_output=True, text=True, encoding='utf-8', check=False
     )
@@ -253,13 +282,14 @@ def gh(*a, check=True):
 
 
 def latest(to):
-    """What the newest release says of itself, or nothing."""
+    """Return what the newest release says of itself, or nothing."""
     gh('release', 'download', '-p', 'version.json', '-D', str(to), '--clobber', check=False)
     f = Path(to) / 'version.json'
     return json.loads(f.read_text(encoding='utf-8')) if f.exists() else {}
 
 
 def release(at):
+    """Release what's in this folder, unless nothing in it changed."""
     now = {**about(at / NAMES[1]), 'windows': json.loads((at / 'windows.json').read_text())}
     with tempfile.TemporaryDirectory() as t:
         had = latest(t)
@@ -294,6 +324,7 @@ def release(at):
 
 
 def test():
+    """Check this script on made-up cases."""
     with tempfile.TemporaryDirectory() as temporary:
         t = Path(temporary)
         (t / 'program/resources/app').mkdir(parents=True)

@@ -1,5 +1,9 @@
-"""The middle of a semester, for the made-up courses (made_up.py): what someone taking all six has done by Tuesday, February 2, 2027, a few minutes before a lecture. Progress, answers to the flashcards,
-typed notes, and pages written on by hand. The test called semester shows it on the computer (windows/semester.js), a tablet, and a phone (tablet/semester.py), and the readme's pictures are taken there.
+"""The middle of a semester, for the made-up courses (made_up.py).
+
+What someone taking all six has done by Tuesday, February 2, 2027, a few minutes before a lecture.
+Progress, answers to the flashcards, typed notes, and pages written on by hand. The test called
+semester shows it on the computer (windows/semester.js), a tablet, and a phone
+(tablet/semester.py), and the readme's pictures are taken there.
 """
 
 import datetime as dt
@@ -109,8 +113,11 @@ def hand(p, text, x, y, size=3.1, color=INK):
 
 
 def kite(p, x, y, h, color=INK, labels=True):
-    """A sketch of a kite, h high, with its parts named."""
-    at = lambda *xy: [(x + h * a, y + h * b) for a, b in xy]
+    """Return a sketch of a kite, h high, with its parts named."""
+
+    def at(*xy):
+        return [(x + h * a, y + h * b) for a, b in xy]
+
     for way in (
         ((0, 0), (0.27, 0.3), (0, 0.78), (-0.26, 0.31), (0.005, 0.01)),
         ((0, 0), (0.01, 0.78)),
@@ -134,12 +141,13 @@ def kite(p, x, y, h, color=INK, labels=True):
 
 
 def lit(p, x1, y1, x2, y2):
+    """Highlight a line of text."""
     p.draw_rect((x1, y1, x2, y2), fill=LIT, color=None, fill_opacity=0.45)
 
 
 def written(to, day, name, lines):
-    """A class's written notes: a file of plain pages, the first with this on it."""
-    import pymupdf
+    """Return a class's written notes: a file of plain pages, the first with this on it."""
+    import pymupdf  # noqa: PLC0415 - not every environment has it
 
     with pymupdf.open() as d:
         for _ in range(3):
@@ -201,7 +209,11 @@ NOTES = {
 
 
 def make(top, courses, section):
-    """Put it all in the made-up courses' folder: what syncs in study.pane/cloud.sync/, and the written notes in study.pane/written/, since most tests want courses without any."""
+    """Put it all in the made-up courses' folder.
+
+    What syncs in study.pane/cloud.sync/, and the written notes in study.pane/written/, since most
+    tests want courses without any.
+    """
     sync, ms = (
         top / 'study.pane/cloud.sync',
         lambda *d: int(dt.datetime(*d, tzinfo=dt.UTC).timestamp() * 1000),
@@ -229,9 +241,12 @@ def make(top, courses, section):
                 )
             ),
         )
-        done = lambda *ids, items=items: items.update(
-            {i: {'done': '2027-01-28T18:00:00.000Z', 'set': {'done': long_ago}} for i in ids}
-        )
+
+        def done(*ids, items=items):
+            return items.update(
+                {i: {'done': '2027-01-28T18:00:00.000Z', 'set': {'done': long_ago}} for i in ids}
+            )
+
         first = next(iter(c['units']))
         if code == 'kite.101':
             done(

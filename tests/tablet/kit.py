@@ -1,4 +1,8 @@
-"""What all the tests of the Android app use: the wksht made for them, the app as it is the first time, the pen, and reading the screen. Part of tablet.py, which runs it."""
+"""What all the tests of the Android app use.
+
+The wksht made for them, the app as it is the first time, the pen, and reading the screen. Part of
+tablet.py, which runs it.
+"""
 
 import base64
 import contextlib
@@ -51,16 +55,34 @@ from where import EXE
 PANE = Path(__file__).resolve().parents[2]
 HERE = PANE / 'tests/runners'
 
-md5 = lambda b: hashlib.md5(b, usedforsecurity=False).hexdigest()
-local = lambda path=WKSHT: adb('exec-out', f"cat '{ROOT}/{path}'")
+
+def md5(b):
+    """Return a file's MD5, as OneDrive has it."""
+    return hashlib.md5(b, usedforsecurity=False).hexdigest()
 
 
-red = lambda p: p[0] > 180 and p[1] < 90 and p[2] < 90
-blue = lambda p: p[2] > 180 and p[0] < 90 and p[1] < 90
-near = lambda p, c: all(abs(a - round(255 * b)) < 12 for a, b in zip(p, c, strict=False))
+def local(path=WKSHT):
+    """Return a file as it's on the virtual tablet."""
+    return adb('exec-out', f"cat '{ROOT}/{path}'")
+
+
+def red(p):
+    """Say whether a pixel is red."""
+    return p[0] > 180 and p[1] < 90 and p[2] < 90
+
+
+def blue(p):
+    """Say whether a pixel is blue."""
+    return p[2] > 180 and p[0] < 90 and p[1] < 90
+
+
+def near(p, c):
+    """Say whether a pixel is about this color."""
+    return all(abs(a - round(255 * b)) < 12 for a, b in zip(p, c, strict=False))
 
 
 def paper(pages=6, title='WKSHT Q', color=(0.36, 0.2, 0.6)):
+    """Return a wksht with this many pages."""
     d = pymupdf.open()
     for n in range(1, pages + 1):
         p = d.new_page(width=1224, height=720)
@@ -75,6 +97,7 @@ def paper(pages=6, title='WKSHT Q', color=(0.36, 0.2, 0.6)):
 
 
 def saved(path=WKSHT):
+    """Open the PDF as it's saved on the virtual tablet."""
     data = adb('exec-out', f'cat {ROOT}/{path}')
     try:
         return pymupdf.open(stream=data, filetype='pdf')
@@ -90,13 +113,16 @@ def saved(path=WKSHT):
 
 @timed('looking at pages')
 def look(page):
-    """The saved page as a picture, a pixel for each point."""
+    """Return the saved page as a picture, a pixel for each point."""
     p = page.get_pixmap(annots=True)
     return Image.frombytes('RGB', (p.width, p.height), p.samples)
 
 
 def ink(image, box, dark=250):
-    """How many pixels in a part of a page have ink, given in the screen's own places on the first page."""
+    """Count the pixels in a part of a page that have ink.
+
+    The part is given in the screen's own places on the first page.
+    """
     x1, y1, x2, y2 = box
     c = image.crop(
         (
@@ -110,16 +136,19 @@ def ink(image, box, dark=250):
 
 
 def pixels(i):
+    """Return the pixels of a picture."""
     return (
         i.get_flattened_data() if hasattr(i, 'get_flattened_data') else i.getdata()
     )  # Pillow renamed it
 
 
 def stamps(d):
+    """Count the pencil strokes in a PDF."""
     return sum(o.count('/Stamp') for o in (d.xref_object(x) for x in range(1, d.xref_length())))
 
 
 def prefs(name, **v):
+    """Write one of the app's small stores."""
     x = ''.join(
         f'<string name="{k}">{s}</string>'
         if isinstance(s, str)
@@ -140,23 +169,26 @@ def prefs(name, **v):
 
 @timed('starting over')
 def fresh(tool='PEN', **more):
-    """The app as it is the first time, with the test's files and pens."""
+    """Return the app as it is the first time, with the test's files and pens."""
     sh(
         f'am force-stop {APP}; rm -rf {KEPT} /data/data/{APP}/shared_prefs '
         f'/data/data/{APP}/files/onedrive* /data/data/{APP}/files/update '
         f'/data/data/{APP}/cache/* /data/data/{APP}/app_webview*'
     )  # the last: what the main screen folded out
-    item = lambda i, t, **x: {
-        'id': i,
-        'type': t,
-        'title': i,
-        'done': None,
-        'set': 0,
-        'at': 0,
-        'share': 0,
-        'due': None,
-        **x,
-    }
+
+    def item(i, t, **x):
+        return {
+            'id': i,
+            'type': t,
+            'title': i,
+            'done': None,
+            'set': 0,
+            'at': 0,
+            'share': 0,
+            'due': None,
+            **x,
+        }
+
     v = [
         item(
             'r1',
@@ -235,7 +267,11 @@ def fresh(tool='PEN', **more):
 
 
 def opened(path=WKSHT, key=KEY, tools=True, vid=True):
-    """Open a wksht. On a phone the tools are put away at first, so bring them out too. The page stays where it was, partly under them."""
+    """Open a wksht.
+
+    On a phone the tools are put away at first, so bring them out too. The page stays where it was,
+    partly under them.
+    """
     sh(
         f"am start -W -n {APP}/.WkshtActivity --es path {path} --es key '{key}' --ez vid "
         f'{str(vid).lower()}'
@@ -252,7 +288,11 @@ def opened(path=WKSHT, key=KEY, tools=True, vid=True):
 
 @timed('coming to rest')
 def settle(most):
-    """Wait until nothing moves on the screen anymore. most: how long that takes when the tablet is busy, which is as long as it waits for something that never stops, like a vid."""
+    """Wait until nothing moves on the screen anymore. most.
+
+    How long that takes when the tablet is busy, which is as long as it waits for something that
+    never stops, like a vid.
+    """
     # first, time for what a tap or key starts to begin: the input itself was taken in before this
     # (READY). The tablet compares its own pictures, so none has to be sent
     sh(
@@ -264,7 +304,11 @@ def settle(most):
 
 
 def still(name):
-    """The screen once the stroke is finished: the pencil does a large one beside everything else, and Undo is there when it's done. Then once nothing changes anymore."""
+    """Return the screen once the stroke is finished.
+
+    The pencil does a large one beside everything else, and Undo is there when it's done. Then once
+    nothing changes anymore.
+    """
     until(
         lambda: re.search(r'content-desc="Undo"[^>]* enabled="true"', dump()),
         'the pencil finishing',
@@ -282,7 +326,7 @@ def still(name):
 
 @timed('keys')
 def press(*keys):
-    """What Android itself has a key for: back, and the keyboard's Enter."""
+    """Return what Android itself has a key for: back, and the keyboard's Enter."""
     for k in keys:
         sh(f'input keyevent {KEYS[k]}')
         time.sleep(
@@ -309,7 +353,10 @@ def white():
 
 
 def favorite(n, change=False):
-    """Take this pen of the favorites bar, or open it to change it: a tap on the one in use does that."""
+    """Take this pen of the favorites bar, or open it to change it.
+
+    A tap on the one in use does that.
+    """
 
     def at():
         return re.search(
@@ -341,7 +388,7 @@ def page(n):
 
 
 def scroll(there, up=True, x=None):
-    """A finger moves the page, up or down, until this is so."""
+    """Return a finger moves the page, up or down, until this is so."""
     for _ in range(20):
         if there():
             return
@@ -351,19 +398,28 @@ def scroll(there, up=True, x=None):
 
 
 def low():
-    """How far down the middle of a vid by itself is: under its bar, which takes more of a phone's screen."""
+    """How far down the middle of a vid by itself is.
+
+    Under its bar, which takes more of a phone's screen.
+    """
     return tablet.h * 13 // 20
 
 
 def middle(name):
-    """The middle of what has this name, to tap it from the tablet itself, as fast as it can."""
+    """Return the middle of what has this name.
+
+    To tap it from the tablet itself, as fast as it can.
+    """
     a, b, c, d = until(lambda: bounds(name), f'"{name}" on the screen')
     return f'{(a + c) // 2} {(b + d) // 2}'
 
 
 @timed('typing')
 def type_(text):
-    """Type this, each letter once the one before has been taken in: all at once, a busy tablet's on-screen keyboard can lose one."""
+    """Type this, each letter once the one before has been taken in.
+
+    All at once, a busy tablet's on-screen keyboard can lose one.
+    """
     sh('; '.join(f"input text '{'%s' if c == ' ' else c}'" for c in text))
 
 
@@ -403,6 +459,7 @@ def eyes():
 
 @timed('reading the screen')
 def look_now():
+    """Return the names on the screen at once, by a program that stays open there."""
     if tablet.eyes is None or tablet.eyes.poll() is not None:
         tablet.eyes = subprocess.Popen(
             [
@@ -438,17 +495,25 @@ def look_now():
 
 
 def dump():
-    """What is on the screen now, as a screen reader would read it. Android can't always say, as when a screen is just opening: then it's asked again, and an old answer never counts."""
+    """Return what is on the screen now, as a screen reader would read it.
+
+    Android can't always say, as when a screen is just opening: then it's asked again, and an old
+    answer never counts.
+    """
     return until(look_now, 'Android saying what is on the screen', 60)
 
 
 @timed('taps')
 def tap_at(x, y):
+    """Tap this place on the screen."""
     sh(f'input tap {x} {y}')
 
 
 def rests(at):
-    """Where something is, once two looks find it at the same place: a tap goes wrong when the thing is still moving there."""
+    """Where something is, once two looks find it at the same place.
+
+    A tap goes wrong when the thing is still moving there.
+    """
     was = at()
     return was if was and at() == was else None
 
@@ -481,6 +546,7 @@ def tap(name):
 
 
 def top():
+    """Return the name of the app's screen that's in front."""
     m = re.search(r'topResumedActivity.*?/\.(\w+)', sh('dumpsys activity activities'))
     return m and m[1]
 
@@ -499,14 +565,21 @@ def leave(path=WKSHT):
 
 
 class DroppedError(Exception):
-    """The virtual tablet was too busy to take in all the pen did, so what the test sees means nothing."""
+    """The virtual tablet was too busy to take in all the pen did.
+
+    So what the test sees means nothing.
+    """
 
 
 PENS_MADE = itertools.count(1)
 
 
 def pen(*strokes, rest=1.2):
-    """A virtual pen. A stroke: 'p=0.5 t=20 b' (pressure, tilt in degrees, button held; v: pixels between samples), then the places it goes through."""
+    """Return a virtual pen.
+
+    A stroke: 'p=0.5 t=20 b' (pressure, tilt in degrees, button held; v: pixels between samples),
+    then the places it goes through.
+    """
     name = f'Test Pen {next(PENS_MADE)}'
     ev = [
         {
@@ -544,10 +617,15 @@ def pen(*strokes, rest=1.2):
             ],
         }
     ]
-    wait = lambda ms: ev.append({'id': 1, 'command': 'delay', 'duration': ms})
-    send = lambda *e: ev.append(
-        {'id': 1, 'command': 'inject', 'events': [x for t in e for x in t] + [0, 0, 0]}
-    )
+
+    def wait(ms):
+        return ev.append({'id': 1, 'command': 'delay', 'duration': ms})
+
+    def send(*e):
+        return ev.append(
+            {'id': 1, 'command': 'inject', 'events': [x for t in e for x in t] + [0, 0, 0]}
+        )
+
     for how, *at in strokes:
         o = dict(w.split('=') if '=' in w else (w, 1) for w in how.split())
         force, tilt, button = float(o.get('p', 0.5)), round(float(o.get('t', 20))), int('b' in o)
@@ -591,7 +669,7 @@ def pen(*strokes, rest=1.2):
 
 @timed('the pen')
 def play(name, ev):
-    """What a virtual pen or fingers do, once Android knows them."""
+    """Return what a virtual pen or fingers do, once Android knows them."""
     push(json.dumps(ev[0]), '/data/local/tmp/pen.new.json')
     push(
         '\n'.join(map(json.dumps, [{'id': 1, 'command': 'updateTimeBase'}, *ev[1:]])),
@@ -601,7 +679,8 @@ def play(name, ev):
     # tablet. Its delays count from the new time base
     said = sh(
         '{ (cat /data/local/tmp/pen.new.json; echo; n=0; '
-        f"until dumpsys input | grep -q '{name}$' || [ $n -gt 100 ]; do n=$((n+1)); sleep 0.1; done; "
+        f"until dumpsys input | grep -q '{name}$' || [ $n -gt 100 ]; do "
+        'n=$((n+1)); sleep 0.1; done; '
         "[ $n -gt 100 ] && echo 'no pen' >&2; sleep 0.8; "
         'cat /data/local/tmp/pen.json) | uinput -; } 2>&1'
     )
@@ -680,12 +759,16 @@ def spread(x, y, a=60, b=420):
 
 
 def whole():
-    """Android says so when it lost some of the pen's input. The log is cleared before each test."""
+    """Android says so when it lost some of the pen's input.
+
+    The log is cleared before each test.
+    """
     if 'buffer overrun for device Test Pen' in sh('logcat -d -s InputReader'):
         raise DroppedError
 
 
 def shade(how, x1, y1, x2, y2, step=18):
+    """Return a stroke that goes to and fro over a rectangle."""
     way = []
     for y in range(y1, y2, step):
         way += [(x1, y), (x2, y + step // 2)]
@@ -693,6 +776,7 @@ def shade(how, x1, y1, x2, y2, step=18):
 
 
 def same(a, b, box=None):
+    """Count the pixels that differ between two pictures."""
     d = (
         ImageChops.difference(a.crop(box) if box else a, b.crop(box) if box else b)
         .convert('L')
@@ -707,7 +791,11 @@ BLOCK = (900, 400, 1700, 700)
 
 
 def with_book():
-    """A book's wksht as well: its page 2 and 3 go with the book's page 3, 4 with 4, and 5 with 5. Section 1-1 starts at the wksht's page 2, and 1-2 at 4."""
+    """Return a book's wksht as well.
+
+    Its page 2 and 3 go with the book's page 3, 4 with 4, and 5 with 5. Section 1-1 starts at the
+    wksht's page 2, and 1-2 at 4.
+    """
     snap = json.loads(sh(f'cat {ROOT}/study.pane/cloud.sync/tablet/snapshot.json'))
     v = snap['courses'][0]['groups'][0]['units'][0]['items']
     v[0].update(last=3, turn=2, part=2)
@@ -753,7 +841,10 @@ def book_at(n, x=None):
 
 
 def quick(b):
-    """OneDrive's check value of a file (quickXorHash), written another way than the app's: one big number, a byte at a time."""
+    """OneDrive's check value of a file (quickXorHash), written another way than the app's.
+
+    One big number, a byte at a time.
+    """
     n = 0
     for i, x in enumerate(b):
         s = i * 11 % 160
@@ -763,15 +854,17 @@ def quick(b):
 
 
 def screen():
+    """Return all text on the screen."""
     return html.unescape(' '.join(re.findall(r' text="([^"]*)"', dump()))).replace('\n', ' ')
 
 
 def says(what, seconds=30):
+    """Wait until the screen says this, and return all it says."""
     return until(lambda: (s := screen()) and what in s and s, f'"{what}" on the screen', seconds)
 
 
 def kept(name):
-    """What the app has in one of its small stores."""
+    """Return what the app has in one of its small stores."""
     x = sh(f'cat /data/data/{APP}/shared_prefs/{name}.xml 2>/dev/null')
     return {
         k: html.unescape(v or w)
@@ -793,7 +886,7 @@ def here(at=None):
 
 
 def tap_last(name):
-    """The last thing of this name: a dialog's button, not the one under it."""
+    """Return the last thing of this name: a dialog's button, not the one under it."""
 
     def at():
         x = dump()
@@ -812,7 +905,7 @@ def tap_last(name):
 
 
 def chapter():
-    """The main screen, with the chapter open: on a phone, the list of them comes first."""
+    """Return the main screen, with the chapter open: on a phone, the list of them comes first."""
     sh(f'am start -W -n {APP}/.MainActivity')
 
     def there():
@@ -864,7 +957,10 @@ def unfold(menu='Menu'):
     last = {'Menu': 'Settings', 'Classes': r'\d LEC'}[
         menu
     ]  # a line of it, which shows only while it's open. The calendar has a plain LEC
-    there = lambda: re.search(rf'(text|content-desc)="[^"]*{last}"', dump())
+
+    def there():
+        return re.search(rf'(text|content-desc)="[^"]*{last}"', dump())
+
     if not there():
         until(
             lambda: tap_like(menu, 'content-desc') or tap_like(menu), f'the button of {menu}'
@@ -907,7 +1003,11 @@ def tap_first(start):
 
 
 def reach(name, x=0.75):
-    """Tap this after moving the page up until all of it shows, and is still there once the page has come to rest. x: where across the screen the finger moves it."""
+    """Tap this after moving the page up until all of it shows.
+
+    And is still there once the page has come to rest. x: where across the screen the finger moves
+    it.
+    """
     was = [None]  # where it was before the page was last moved up
 
     def shows():
@@ -957,14 +1057,22 @@ def reach(name, x=0.75):
 
 
 def movie():
-    """A vid of 40 seconds that is red for its first half, and blue after, with a tone. It's kept here, so that no tablet needs FFmpeg. It was made with
-    ffmpeg -f lavfi -i color=red:size=640x360:rate=24:duration=20 -f lavfi -i color=blue:size=640x360:rate=24:duration=20 -f lavfi -i sine=duration=40 -filter_complex [0][1]concat[v] -map [v] -map 2 -c:v libx264 -pix_fmt yuv420p -g 24 -c:a aac
+    """Return a vid of 40 seconds that is red for its first half, and blue after, with a tone.
+
+    It's kept here, so that no tablet needs FFmpeg. It was made with ffmpeg -f lavfi -i
+    color=red:size=640x360:rate=24:duration=20 -f lavfi -i
+    color=blue:size=640x360:rate=24:duration=20 -f lavfi -i sine=duration=40 -filter_complex
+    [0][1]concat[v] -map [v] -map 2 -c:v libx264 -pix_fmt yuv420p -g 24 -c:a aac
     """
     return (PANE / 'tests/tablet/movie.mkv').read_bytes()
 
 
 def drag(x, y, to_x, to_y):
-    """A finger that drags, and lifts just where it stopped. "input swipe" sends its places by the clock, so on a slow tablet the last one can be far from the end."""
+    """Return a finger that drags, and lifts just where it stopped.
+
+    "input swipe" sends its places by the clock, so on a slow tablet the last one can be far from
+    the end.
+    """
     steps = (
         [(x + (to_x - x) * i // 6, y + (to_y - y) * i // 6) for i in range(1, 7)]
         + [(to_x + 1, to_y), (to_x, to_y)]
@@ -984,6 +1092,7 @@ def drag(x, y, to_x, to_y):
 
 
 def bounds(name):
+    """Return the rectangle of what has this name, or None."""
     m = re.search(
         rf'content-desc="{re.escape(name)}"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"',
         dump(),
@@ -992,6 +1101,7 @@ def bounds(name):
 
 
 def stamps_on(page):
+    """Count the pencil strokes on a page."""
     return sum(1 for a in page.annots() if a.type[1] == 'Stamp') + page.parent.xref_object(
         page.xref
     ).count('/Stamp')  # annots() leaves out one that is written into the page itself
@@ -1008,7 +1118,10 @@ PAINT = [
 
 
 def rainbow(w=1224, h=720):
-    """A book whose pages can be told apart. Upright ones have a black band along the top."""
+    """Return a book whose pages can be told apart.
+
+    Upright ones have a black band along the top.
+    """
     d = pymupdf.open()
     for c in PAINT:
         p = d.new_page(width=w, height=h)
@@ -1019,7 +1132,10 @@ def rainbow(w=1224, h=720):
 
 
 def fits_in(*names):
-    """Nothing on the screen goes past its sides, and what's on the same bar doesn't overlap. These are on it."""
+    """Nothing on the screen goes past its sides, and what's on the same bar doesn't overlap.
+
+    These are on it.
+    """
     x = dump()
     got = [
         (html.unescape(d or t), *map(int, b))
@@ -1042,12 +1158,16 @@ def fits_in(*names):
 
 
 def dates_say(n):
+    """Return the date in n days, as the app writes it."""
     d = dt.datetime.now().astimezone().date() + dt.timedelta(n)
     return f'{d:%A}, {d:%B} {d.day}'
 
 
 def closes():
-    """Back closes the search of a book, and the on-screen keyboard before it if that's there, but not the book."""
+    """Go back from a book's search, but not from the book.
+
+    Back closes the on-screen keyboard before the search, if that's there.
+    """
     until(lambda: 'EditText' in dump(), 'the search')
     until(lambda: 'EditText' not in dump() or press('back'), 'the search closing')
     assert top() == 'ReadActivity', 'Back closes the search first'

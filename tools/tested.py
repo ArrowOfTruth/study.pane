@@ -1,19 +1,32 @@
-"""What the study pane's tests passed on, so only a tested pane, and only the very app that was tested, is put in use (2026.12.24).
+"""Keep what the study pane's tests passed on.
 
-The rule (the user's, 2026.12.25): every test has to have passed on the very app and code that go out. Not all in one run: when a few fail because of
-the tests themselves, only those run again, and so does any test whose own code, or a helper it uses, changed since. A change to the app or the pane
-makes them all due again. A test that failed and then passed with nothing changed counts, but it's named each time, since it can be a fault that shows only now and then.
+So only a tested pane, and only the very app that was tested, is put in use (2026.12.24).
 
-windows.js and tablet.py (tests/runners/) write down each test in pane.trial/tested.json, in the folder for what is tried (AWAY in course.tools/where.py), as soon as it has ended, so a run that's stopped loses nothing:
+The rule (the user's, 2026.12.25): every test has to have passed on the very app and code that go
+out. Not all in one run: when a few fail because of the tests themselves, only those run again, and
+so does any test whose own code, or a helper it uses, changed since. A change to the app or the
+pane makes them all due again. A test that failed and then passed with nothing changed counts, but
+it's named each time, since it can be a fault that shows only now and then.
 
-    { "windows": { "app": a hash of the pane's code, "passed": { test: a hash of what it's made of }, "failed": the same, "again": [the ones that failed, and then passed unchanged] },
-      "tablet":  { the same, with "apk": the hash of what's in the app (contents in build_app.py), which is APK here } }
+windows.js and tablet.py (tests/runners/) write down each test in pane.trial/tested.json, in the
+folder for what is tried (AWAY in course.tools/where.py), as soon as it has ended, so a run that's
+stopped loses nothing:
 
-On GitHub's computers (.github/workflows/tests.yml) each test is written in the file PANE_RESULTS names instead, and `tools/github.py check` takes that up here. It's the same rule, wherever a test ran.
+    { "windows": { "app": a hash of the pane's code, "passed": { test: a hash of what it's made of
+        }, "failed": the same, "again": [the ones that failed, and then passed unchanged] },
+      "tablet":  { the same, with "apk": the hash of what's in the app (contents in build_app.py),
+                 which is APK here } }
 
-    python tools/tested.py                  what has passed on the code as it is now, and what is left
-    python tools/tested.py before windows   what is to be tested, and what's left of it, for windows.js to ask before it starts
-    python tools/tested.py went windows     and how it went, on the standard input: { before, went: { test: whether it passed } }
+On GitHub's computers (.github/workflows/tests.yml) each test is written in the file PANE_RESULTS
+names instead, and `tools/github.py check` takes that up here. It's the same rule, wherever a test
+ran.
+
+    python tools/tested.py                  what has passed on the code as it is now, and what is
+                                            left
+    python tools/tested.py before windows   what is to be tested, and what's left of it, for
+                                            windows.js to ask before it starts
+    python tools/tested.py went windows     and how it went, on the standard input: { before, went:
+                                            { test: whether it passed } }
     python tools/tested.py test
 """
 
@@ -47,7 +60,7 @@ RUN = {
 
 
 def load(name, at):
-    """A script of that copy's pane, by its path."""
+    """Return a script of that copy's pane, by its path."""
     s = importlib.util.spec_from_file_location(Path(name).stem, at / name)
     m = importlib.util.module_from_spec(s)
     s.loader.exec_module(m)
@@ -55,16 +68,20 @@ def load(name, at):
 
 
 def builder(at=PANE):
-    """That copy's build_app.py."""
+    """Return that copy's build_app.py."""
     return load('android/build_app.py', at)
 
 
 def sha(f):
+    """Return a file's SHA-256."""
     return hashlib.sha256(Path(f).read_bytes()).hexdigest()
 
 
 def pane(at=PANE, parts=PARTS):
-    """One hash of all the pane's code, the app's and the tests' too, or only of these folders. Line endings don't count: git can change them."""
+    """One hash of all the pane's code, the app's and the tests' too, or only of these folders.
+
+    Line endings don't count: git can change them.
+    """
     h = hashlib.sha256()
     for f in sorted(
         (p for d in parts for p in (at / d).rglob('*') if p.is_file()),
@@ -77,7 +94,10 @@ def pane(at=PANE, parts=PARTS):
 
 
 def code(kind, at=PANE):
-    """What's to be tested, as it is now: { app: a hash of it, tests: { test: a hash of what it's made of } }."""
+    """What's to be tested, as it is now.
+
+    { app: a hash of it, tests: { test: a hash of what it's made of } }.
+    """
     its = load('tests/runners/covers.py', at).tests(kind)
     if kind == 'tablet':
         return {'app': builder(at).fingerprint(), 'tests': its}
@@ -97,10 +117,12 @@ def code(kind, at=PANE):
 
 
 def read(record=RECORD):
+    """Return what has passed."""
     return json.loads(record.read_text(encoding='utf-8')) if record.exists() else {}
 
 
 def write(what, entry, record=RECORD):
+    """Write down what has passed for the pane or the app."""
     r = read(record)
     r.pop(what, None)
     if entry:
@@ -112,8 +134,10 @@ def write(what, entry, record=RECORD):
 
 
 def went(kind, before, how, record=RECORD, now=None, apk=None):
-    """Write down how some tests went. before: code() when they began. how: { test: whether it passed }. apk: the hash of the app's file they ran on.
-    What changed while they ran isn't written down. False when that's the app itself.
+    """Write down how some tests went. before.
+
+    Code() when they began. how: { test: whether it passed }. apk: the hash of the app's file they
+    ran on. What changed while they ran isn't written down. False when that's the app itself.
     """
     now = now or code(kind)
     if now['app'] != before['app']:
@@ -143,7 +167,10 @@ def went(kind, before, how, record=RECORD, now=None, apk=None):
 
 
 def tell(kind, before, how, apk=None, took=None):
-    """How some tests went, just now: into the record here, or into GitHub's results. False when the code changed meanwhile."""
+    """How some tests went, just now: into the record here, or into GitHub's results.
+
+    False when the code changed meanwhile.
+    """
     if RESULTS:
         with Path(RESULTS).open('a', encoding='utf-8') as f:
             f.write(
@@ -157,7 +184,10 @@ def tell(kind, before, how, apk=None, took=None):
 
 
 def take(lines, record=RECORD, now=None):
-    """Take up results from GitHub, in the order they came. Which of them are of other code than what's here now: they don't count."""
+    """Take up results from GitHub, in the order they came.
+
+    Which of them are of other code than what's here now: they don't count.
+    """
     now, other = now or {k: code(k) for k in RUN}, []
     for x in map(json.loads, lines):
         if not went(x['kind'], x['before'], x['how'], record, now[x['kind']], x['apk']):
@@ -166,19 +196,22 @@ def take(lines, record=RECORD, now=None):
 
 
 def left(kind, r=None, now=None):
-    """The tests that haven't passed on the app and the code as they are."""
+    """Return the tests that haven't passed on the app and the code as they are."""
     r, now = read().get(kind, {}) if r is None else r, now or code(kind)
     had = r.get('passed', {}) if r.get('app') == now['app'] else {}
     return [t for t, h in now['tests'].items() if had.get(t) != h]
 
 
 def contents():
-    """The hash of what's in the app that's here, or None."""
+    """Return the hash of what's in the app that's here, or None."""
     return builder().contents(APK) if APK.exists() else None
 
 
 def kept():
-    """That app, if it's still the one the code makes: the rest of the tests run on the same one."""
+    """Return that app, if it's still the one the code makes.
+
+    The rest of the tests run on the same one.
+    """
     r = read().get('tablet', {})
     return (
         APK
@@ -199,6 +232,7 @@ def say(kind, r=None, now=None):
 
 
 def again(r):
+    """Return a line that names the tests that passed only the second time."""
     return (
         f'FAILED ONCE, then passed with nothing changed: {", ".join(r["again"])}. Look '
         'at why: it can be a fault that shows only now and then.'
@@ -206,6 +240,7 @@ def again(r):
 
 
 def report():
+    """Say what is right, and what isn't."""
     if not DEV:
         sys.exit(
             'The tests are only recorded in a copy for working on the code '
@@ -217,6 +252,7 @@ def report():
 
 
 def test():
+    """Check this script on made-up cases."""
     now = {
         'windows': {'app': 'w', 'tests': {'a': '1', 'b': '2'}},
         'tablet': {'app': 't', 'tests': {'c': '3', 'd': '4'}},
@@ -232,8 +268,13 @@ def test():
         t = Path(temporary)
         r = t / 'r.json'
         n = now['tablet']
-        go = lambda how, before=n, after=n, apk='x': went('tablet', before, how, r, after, apk)
-        rest = lambda after=n: left('tablet', read(r).get('tablet', {}), after)
+
+        def go(how, before=n, after=n, apk='x'):
+            return went('tablet', before, how, r, after, apk)
+
+        def rest(after=n):
+            return left('tablet', read(r).get('tablet', {}), after)
+
         assert not go({'c': True}, after={**n, 'app': 'new'}) and not r.exists(), (
             'the app changed while they ran'
         )

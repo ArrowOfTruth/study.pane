@@ -1,4 +1,8 @@
-"""What holds for every screen of the app: a screen reader can say each button, a finger can hit it, and a long evening leaves nothing behind. Part of tablet.py, which runs it."""
+"""What holds for every screen of the app.
+
+A screen reader can say each button, a finger can hit it, and a long evening leaves nothing behind.
+Part of tablet.py, which runs it.
+"""
 
 import re
 import xml.etree.ElementTree as ET
@@ -8,7 +12,11 @@ from kit import chapter, dump, leave, movie, opened, press, screen, settle, tap,
 
 
 def buttons(where):
-    """Every button on the screen: each has a name of its own or in it, and is large enough for a finger. Android's own bars don't count, nor what's cut off by the edge of what scrolls."""
+    """Every button on the screen.
+
+    Each has a name of its own or in it, and is large enough for a finger. Android's own bars don't
+    count, nor what's cut off by the edge of what scrolls.
+    """
     root = ET.fromstring(  # noqa: S314 - what the virtual tablet itself says is on it
         dump()[dump().index('<?xml') if '<?xml' in dump() else 0 :]
     )
@@ -52,7 +60,10 @@ def buttons(where):
 
 
 def spoken():
-    """Every button on the main screen, in Settings, on a wksht, in its menu, and on a vid and a book has a name a screen reader can say, and a finger can hit it."""
+    """Check that every button has a name a screen reader can say, and a finger can hit it.
+
+    On the main screen, in Settings, on a wksht, in its menu, and on a vid and a book.
+    """
     bad = []
     push(movie(), f'{ROOT}/{FILM}')
     sh(f'am start -W -n {APP}/.MainActivity')
@@ -77,7 +88,11 @@ def spoken():
 
 
 def evening():
-    """A long evening: a wksht, a vid, and the main screen, opened and closed again and again. Android holds no more of the app's screens after it than before."""
+    """Return a long evening.
+
+    A wksht, a vid, and the main screen, opened and closed again and again. Android holds no more
+    of the app's screens after it than before.
+    """
     push(movie(), f'{ROOT}/{FILM}')
 
     def round_():

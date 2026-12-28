@@ -1,17 +1,23 @@
-"""Which of the study pane's tests still have to run after a change (2026.12.25). A test that passed is written down with a hash of everything that can break it, so only the ones
-whose own files changed since are due again. It's by what's in the files, so it holds in any copy of the code, and one that failed is due until it passes.
+"""Which of the study pane's tests still have to run after a change (2026.12.25).
+
+A test that passed is written down with a hash of everything that can break it, so only the ones
+whose own files changed since are due again. It's by what's in the files, so it holds in any copy
+of the code, and one that failed is due until it passes.
 
     python tests/run.py windows --changed          the window tests that are due
     python tests/run.py tablet --changed               the Android app's
     python tests/run.py due                         what is due, of both
     python tests/run.py due test
 
-covers.json says which tests a file can break. A file it doesn't name is one that everything uses, so it makes every test due. The unit tests take a second, so all of them always run.
-This is only for the time in between. What a release asks for is every test, on the very app that goes out, and tested.py keeps that record (tools/tested.py). It asks here what each test is made of.
+covers.json says which tests a file can break. A file it doesn't name is one that everything uses,
+so it makes every test due. The unit tests take a second, so all of them always run. This is only
+for the time in between. What a release asks for is every test, on the very app that goes out, and
+tested.py keeps that record (tools/tested.py). It asks here what each test is made of.
 """
 
 import ast
 import hashlib
+import importlib.util
 import json
 import sys
 from pathlib import Path
@@ -19,12 +25,13 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 TESTS, PANE = HERE.parent, HERE.parents[1]
 sys.path.insert(0, str(PANE / 'course.tools'))
-from where import AWAY
+from where import AWAY  # noqa: E402 - found once the path above is set
 
 RECORD = AWAY / 'tests/passed.json'
 
 
 def sha(b):
+    """Return a hash. Line endings don't count."""
     return hashlib.sha256(b.replace(b'\r\n', b'\n')).hexdigest()
 
 
@@ -39,10 +46,11 @@ def table(kind):
 
 
 def files(kind):
-    """What the pane, or the Android app, is made from, without its tests: { its name: its hash }."""
-    if kind == 'tablet':
-        import importlib.util
+    """Return what the pane, or the Android app, is made from, without its tests.
 
+    { its name: its hash }.
+    """
+    if kind == 'tablet':
         s = importlib.util.spec_from_file_location('build_app', PANE / 'android/build_app.py')
         b = importlib.util.module_from_spec(s)
         s.loader.exec_module(b)
@@ -69,7 +77,11 @@ def files(kind):
 
 
 def pieces(text, runs=('each', 'fresh', 'whole'), stop=('TESTS',)):
-    """{ test: a hash of its own code and of every helper it uses, and what those use }, for a file of tests with a list TESTS. What runs around every test (runs) counts for each. Imports don't."""
+    """Return { test: a hash of all the code it uses }, for a file with a list TESTS.
+
+    That's its own code, every helper it uses, and what those use. What runs around every test
+    (runs) counts for each. Imports don't.
+    """
     tree, lines = ast.parse(text), text.split('\n')
     has, rest = (
         {},
@@ -112,16 +124,19 @@ def pieces(text, runs=('each', 'fresh', 'whole'), stop=('TESTS',)):
         )
 
     listed = has['TESTS'][0].value.elts
-    named = lambda t: '_'.join(
-        [
-            *(
-                d.id
-                for d in getattr(has[t][0], 'decorator_list', [])
-                if isinstance(d, ast.Name) and not t.startswith(f'{d.id}_')
-            ),
-            t,
-        ]
-    )  # @phone makes it phone_..., if it isn't called that already
+
+    def named(t):
+        return '_'.join(
+            [
+                *(
+                    d.id
+                    for d in getattr(has[t][0], 'decorator_list', [])
+                    if isinstance(d, ast.Name) and not t.startswith(f'{d.id}_')
+                ),
+                t,
+            ]
+        )  # @phone makes it phone_..., if it isn't called that already
+
     tests = {named(e.id): {e.id} for e in listed if isinstance(e, ast.Name)}
     tests.update(
         {
@@ -145,7 +160,10 @@ def pieces(text, runs=('each', 'fresh', 'whole'), stop=('TESTS',)):
 
 
 def tests(kind):
-    """Every test, and the hash of what it's made of: in windows/ its file, in tablet.py and tablet/ its function and the helpers it uses."""
+    """Every test, and the hash of what it's made of.
+
+    In windows/ its file, in tablet.py and tablet/ its function and the helpers it uses.
+    """
     if kind == 'windows':
         return {p.stem: sha(p.read_bytes()) for p in (TESTS / 'windows').glob('*.js')}
     return pieces(
@@ -177,17 +195,21 @@ def now(kind, its=None, parts=None, by=None):
 
 
 def read():
+    """Return which tests have passed, and on what."""
     return json.loads(RECORD.read_text(encoding='utf-8')) if RECORD.exists() else {}
 
 
 def due(kind, code=None, record=None):
-    """The tests that haven't passed on the code as it is."""
+    """Return the tests that haven't passed on the code as it is."""
     had = (read() if record is None else record).get(kind, {})
     return [t for t, h in (code or now(kind)).items() if had.get(t) != h]
 
 
 def passed(kind, names, before):
-    """Write down the ones that passed. before: now() when they began. A test whose code changed meanwhile isn't written down."""
+    """Write down the ones that passed. before: now() when they began.
+
+    A test whose code changed meanwhile isn't written down.
+    """
     code, r = now(kind), read()
     r.setdefault(kind, {}).update(
         {t: code[t] for t in names if code.get(t) and code[t] == before.get(t)}
@@ -198,6 +220,7 @@ def passed(kind, names, before):
 
 
 def test():
+    """Check this script on made-up cases."""
     for kind in ('windows', 'tablet'):
         its, parts, by = files(kind), tests(kind), table(kind)
         gone = [f for f in by if f not in its]

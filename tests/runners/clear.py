@@ -1,13 +1,18 @@
-"""What the tests left behind, on a computer where they ran: found, said, and removed. Run it when the work is finished, never while a test is running.
+"""What the tests left behind, on a computer where they ran: found, said, and removed.
+
+Run it when the work is finished, never while a test is running.
 
     python tests/run.py clear          remove it, and say how much room that gave back
     python tests/run.py clear --look   only say what there is
     python tests/run.py clear test
 
-What goes: the logs, pictures, and copies of the made-up courses that each run puts in a folder of its own (tablet.tests.*, pane.tests.*, in the computer's folder for temporary files),
-a half-made copy of the made-up courses (made.up.<number>), what coverage.py made (pane.cover), and, where AWAY is somewhere else (course.tools/where.py), the ones left in .study.pane from a run that didn't know that.
-What stays: made.up, build, program, and what has passed (tests/passed.json, pane.trial/tested.json). Nothing is ever removed by a guess: only by these names, and nothing that changed in the last 5 minutes,
-since a run may still be writing there.
+What goes: the logs, pictures, and copies of the made-up courses that each run puts in a folder of
+its own (tablet.tests.*, pane.tests.*, in the computer's folder for temporary files), a half-made
+copy of the made-up courses (made.up.<number>), what coverage.py made (pane.cover), and, where AWAY
+is somewhere else (course.tools/where.py), the ones left in .study.pane from a run that didn't know
+that. What stays: made.up, build, program, and what has passed (tests/passed.json,
+pane.trial/tested.json). Nothing is ever removed by a guess: only by these names, and nothing that
+changed in the last 5 minutes, since a run may still be writing there.
 """
 
 import re
@@ -26,6 +31,7 @@ BUSY = 5 * 60
 
 
 def found(temp, away, home):
+    """Return what the tests left behind, in these three folders."""
     out = [d for d in temp.iterdir() if LEFT.fullmatch(d.name)]
     if away.is_dir():
         out += [
@@ -54,7 +60,7 @@ def size(d):
 
 
 def clear(temp, away, home, look=False, now=None):
-    """(folders, bytes, the ones still in use)"""
+    """(folders, bytes, the ones still in use)."""
     now, all_ = now or time.time(), found(temp, away, home)
     with ThreadPoolExecutor(8) as pool:
         sizes = list(pool.map(size, all_))
@@ -70,6 +76,7 @@ def clear(temp, away, home, look=False, now=None):
 
 
 def test():
+    """Check this script on made-up cases."""
     with tempfile.TemporaryDirectory() as t:
         temp, away, home = (Path(t) / n for n in ('temp', 'away', 'home'))
         goes = [

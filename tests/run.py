@@ -1,14 +1,21 @@
 """Every test of the study pane starts here, whatever it tests.
 
     python tests/run.py                      every part's own rules, from unit/ (seconds)
-    python tests/run.py windows [<names>]    and the pane itself, with hidden windows: from windows/, or only these
-    python tests/run.py tablet [<names>]     the Android app, on virtual tablets: from tablet/, or only these
-    python tests/run.py sync [<first> <how many>]    how the app syncs, without a tablet: that many random rounds, from that one on
-    python tests/run.py due                  which tests a change since they last passed has made due
-    python tests/run.py kinds [<a purpose>]  what each test is for: how many there are of each level and purpose, or the ones for that purpose
-    python tests/run.py clear                remove what the tests left behind on this computer: once the work is finished
+    python tests/run.py windows [<names>]    and the pane itself, with hidden windows: from
+                                             windows/, or only these
+    python tests/run.py tablet [<names>]     the Android app, on virtual tablets: from tablet/, or
+                                             only these
+    python tests/run.py sync [<first> <how many>]    how the app syncs, without a tablet: that many
+        random rounds, from that one on
+    python tests/run.py due                  which tests a change since they last passed has made
+                                             due
+    python tests/run.py kinds [<a purpose>]  what each test is for: how many there are of each
+                                             level and purpose, or the ones for that purpose
+    python tests/run.py clear                remove what the tests left behind on this computer:
+                                             once the work is finished
 
-windows and tablet can also take --changed (only what's due) or --left (what a release still asks for). What runs each of them is in runners/, and says more: a file there has the same name as here.
+windows and tablet can also take --changed (only what's due) or --left (what a release still asks
+for). What runs each of them is in runners/, and says more: a file there has the same name as here.
 """
 
 import subprocess

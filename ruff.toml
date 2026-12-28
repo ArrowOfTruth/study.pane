@@ -23,6 +23,9 @@ ignore = [
   "C901", "PLR0911", "PLR0912", "PLR0913", "PLR0914", "PLR0915", "PLR0917", # how long and branched
 ]
 
+# Used on purpose in what people read: the dash of a range (1116–1118), an apostrophe as books print it, and the times sign of a zoom
+allowed-confusables = ["–", "’", "×"]
+
 [lint.pydocstyle]
 convention = "pep257"
 
