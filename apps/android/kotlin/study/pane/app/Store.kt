@@ -176,6 +176,30 @@ internal object Store {
     )
   }
 
+  /**
+   * Puts a new file in the folder, never over one that's there: then it gets a number.
+   *
+   * It gives the place it got.
+   */
+  fun add(context: Context, from: File, path: String): String {
+    val root = checkNotNull(root(context))
+    val place = free(root, path)
+    val to = File(root, place)
+    to.makeFolder()
+    put(from, to)
+    return place
+  }
+
+  /** Gives a path that isn't there yet: with a number, if need be. */
+  private fun free(root: File, path: String): String {
+    val name = path.substringAfterLast('/')
+    val dot = name.lastIndexOf('.')
+    val type = if (dot > 0) name.drop(dot) else ""
+    return generateSequence(1) { it + 1 }
+      .map { if (it == 1) path else "${path.removeSuffix(type)} $it$type" }
+      .first { !File(root, it).exists() }
+  }
+
   // ---- what's yours, from every device (apps/shared/rules/yours.js)
 
   /** Gives every device's files that end in this: ".cards.json". */

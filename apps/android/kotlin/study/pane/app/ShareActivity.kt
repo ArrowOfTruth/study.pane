@@ -11,7 +11,6 @@ import androidx.core.content.IntentCompat
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
-import java.nio.file.Files
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -84,34 +83,30 @@ internal class ShareActivity : Activity() {
     val time =
       LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd.HHmmss", Locale.ROOT))
     val at = "${Rules.ADDED}${Store.device()}.$time/"
-    val root = checkNotNull(Store.root(this))
     val files =
       files().count { file ->
-        val path = free(root, at, name(file))
-        contentResolver.openInputStream(file)?.use { put(root, path, it) } != null
+        val name = name(file)
+        contentResolver.openInputStream(file)?.use { put(at + name, it) } != null
       }
     val text = if (files == 0) intent.getCharSequenceExtra(Intent.EXTRA_TEXT) else null
     val link = Regex("""https://[^\s"<>]+""").find(text ?: "")?.value ?: return files
     // A vid on YouTube: a link, as Windows keeps one
     val title = intent.getStringExtra(Intent.EXTRA_SUBJECT).orEmpty().ifEmpty { "Link" }
     val shortcut = listOf("[InternetShortcut]", "URL=$link", "").joinToString("\r\n")
-    put(root, free(root, at, clean("$title.url")), shortcut.byteInputStream())
+    put(at + clean("$title.url"), shortcut.byteInputStream())
     return files + 1
   }
 
   /** Keeps all of it or nothing: it's written beside the folder that syncs, and moved there. */
-  private fun put(root: File, path: String, from: InputStream) {
+  private fun put(path: String, from: InputStream) {
     val part = File.createTempFile("shared", ".part", cacheDir)
-    val to = File(root, path)
     try {
       part.outputStream().use { from.copyTo(it) }
       if (part.length() == 0L) throw IOException("the file is empty.")
-      to.makeFolder()
-      Files.move(part.toPath(), to.toPath())
+      Sync.changed(this, Store.add(this, part, path))
     } finally {
       part.delete()
     }
-    Sync.changed(this, path)
   }
 
   /** Gives what the other app calls it, or else a name by its kind. */
@@ -144,16 +139,6 @@ internal class ShareActivity : Activity() {
         dot > its.length - 8 -> its.take(90) + its.drop(dot)
         else -> its.take(LONGEST).trim()
       }
-    }
-
-    /** Gives a path that isn't there yet: with a number, if need be. */
-    fun free(root: File, at: String, name: String): String {
-      val dot = name.lastIndexOf('.')
-      val first = if (dot > 0) name.take(dot) else name
-      val type = if (dot > 0) name.drop(dot) else ""
-      return generateSequence(1) { it + 1 }
-        .map { if (it == 1) at + name else "$at$first $it$type" }
-        .first { !File(root, it).exists() }
     }
   }
 }

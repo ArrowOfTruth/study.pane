@@ -144,6 +144,20 @@ internal class StoreTest {
   }
 
   @Test
+  fun `what's added never takes another one's place`() {
+    val context = Context(folder.toFile(), mutableMapOf())
+    Store.begin(context)
+    val add = { path: String, text: String ->
+      val from = folder.resolve("shared.part").apply { writeText(text) }.toFile()
+      Store.add(context, from, path).also { assertFalse(from.exists()) }
+    }
+    assertEquals(listOf(ONE, "$ADDED/one 2.pdf"), listOf(add(ONE, "1"), add(ONE, "2")))
+    assertEquals(listOf("$ADDED/a", "$ADDED/a 2"), List(2) { add("$ADDED/a", "3") })
+    val texts = listOf(ONE, "$ADDED/one 2.pdf").map { File(Store.here(context), it).readText() }
+    assertEquals(listOf("1", "2"), texts)
+  }
+
+  @Test
   fun `a mark stays until just that one was written down`() {
     val context = Context(folder.toFile(), mutableMapOf())
     Store.mark(context, key = "a", done = true)
@@ -177,5 +191,7 @@ internal class StoreTest {
     const val KITE = "kite.101"
     const val FILE = "a/b.md"
     const val WKSHT = "a.wksht.pdf"
+    const val ADDED = "study.pane/cloud.sync/added/files/android.1"
+    const val ONE = "$ADDED/one.pdf"
   }
 }
