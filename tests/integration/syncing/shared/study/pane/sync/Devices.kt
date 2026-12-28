@@ -115,18 +115,18 @@ internal open class Devices(private val name: String) {
     expect(never.isEmpty()) { "$who says all of it is in OneDrive, and $never never was" }
   }
 
-  /** Writes a new stroke on a wksht. */
+  /** Writes a new stroke on a wksht. Fails: its first save doesn't work, and the next one does. */
   @Synchronized
-  fun write(who: String, path: String) {
+  fun write(who: String, path: String, fails: Boolean = false) {
     val stroke = "${who.substringAfter('.')}x${++strokes}"
     written += stroke
     val device = this[who]
     val more = stamp(stroke)
     device.undisturbed {
-      device.write(path, more)
+      device.write(path, more, fails)
       if (path == device.current) opened[who] = opened[who].orEmpty() + more
     }
-    story += "$who writes $stroke on $path"
+    story += "$who writes $stroke on $path${if (fails) ", saved at the second try" else ""}"
   }
 
   /**

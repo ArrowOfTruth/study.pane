@@ -95,7 +95,7 @@ internal class Round(number: Long) : Devices("$number") {
     val device = this[who]
     val its = wkshts(device)
     val isNew = its.isEmpty() || chance(0.1) && NOTES !in its
-    write(who, device.current ?: if (isNew) NOTES else pick(its))
+    write(who, device.current ?: if (isNew) NOTES else pick(its), fails = chance(FAILS))
   }
 
   private fun answer(who: String) {
@@ -182,7 +182,7 @@ internal class Round(number: Long) : Devices("$number") {
     // the very file that's on its way
     if ("/product/" in path && this[who].isYours(path) && chance(0.25)) {
       if (chance(0.7)) {
-        write(who, path)
+        write(who, path, fails = chance(FAILS))
       } else if (this[who].current == null) {
         open(who, path)
       }
@@ -269,5 +269,8 @@ internal class Round(number: Long) : Devices("$number") {
 
   private companion object {
     const val WKSHTS = 3
+
+    /** How many of the saves have to be tried again. */
+    const val FAILS = 0.1
   }
 }

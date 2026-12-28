@@ -19,10 +19,14 @@ import study.pane.app.Rules
 import study.pane.app.Store
 import study.pane.app.Sync
 import study.pane.app.WkshtActivity
+import study.pane.app.makeFolder
 
 /** The app on one device, as the test reaches it. */
 internal class Phone(name: String, folder: File, disk: Disk, cloud: Cloud) : Device {
   private val context = Context(folder, disk)
+
+  /** Whether what's written beside its place is gone before it's moved there. */
+  private var isCut = false
 
   override val current: String?
     get() = WkshtActivity.open()
@@ -53,7 +57,7 @@ internal class Phone(name: String, folder: File, disk: Disk, cloud: Cloud) : Dev
       .joinToString("\n")
 
   /** Opened, written on, saved, and closed again if it wasn't open, as the wksht screen does it. */
-  override fun write(path: String, more: String) {
+  override fun write(path: String, more: String, fails: Boolean) {
     val isAtWork = WkshtActivity.isBusy
     val isOpen =
       synchronized(Store.lock) {
@@ -64,7 +68,11 @@ internal class Phone(name: String, folder: File, disk: Disk, cloud: Cloud) : Dev
     try {
       if (!isOpen) open(path)
       val paper = checkNotNull(WkshtActivity.paper)
-      val aside = saved(paper, more)
+      val aside =
+        synchronized(Store.lock) {
+          if (fails) fail(paper, more)
+          saved(paper, more)
+        }
       expect(aside == null) { "what was written on $path went to ${aside.orEmpty()}" }
       quietly { Sync.changed(context, paper.path) }
       isSaved = true
@@ -92,6 +100,28 @@ internal class Phone(name: String, folder: File, disk: Disk, cloud: Cloud) : Dev
         saved(paper, more, tries - 1)
       }
     }
+
+  /**
+   * Has one save fail, as on a full disk.
+   *
+   * On notes that have no file yet something is in the way of their folder, so it fails at the very
+   * end. On all others what was written is gone before it's moved.
+   */
+  private fun fail(paper: Paper, more: String) {
+    val folder = checkNotNull(File(Store.here(context), paper.path.orEmpty()).parentFile)
+    val isFirst = paper.isFresh && (folder.delete() || !folder.exists())
+    if (isFirst) {
+      folder.makeFolder()
+      expect(folder.createNewFile()) { "nothing is in the way of $folder" }
+    }
+    isCut = !isFirst
+    val wrong = runCatching { save(paper, more) }.exceptionOrNull()
+    isCut = false
+    expect(wrong is IOException) {
+      "a save that has to fail didn't, or in another way: ${wrong ?: "it worked"}"
+    }
+    if (isFirst) expect(isGone(folder)) { "something stays in the way of $folder" }
+  }
 
   /** Saves once, and leaves nothing beside it. */
   private fun save(paper: Paper, more: String): String? {
@@ -139,7 +169,10 @@ internal class Phone(name: String, folder: File, disk: Disk, cloud: Cloud) : Dev
   private fun paper(path: String): Paper {
     val file = Store.file(context, path) ?: fresh(path)
     val isFresh = file.parentFile == context.cacheDir
-    return Paper(context = context, file = file, path = path, isFresh = isFresh, count = { 1 })
+    return Paper(context = context, file = file, path = path, isFresh = isFresh) { its ->
+      if (isCut) its.delete()
+      1
+    }
   }
 
   /** Makes notes that aren't there yet. */
@@ -220,6 +253,9 @@ internal class Phone(name: String, folder: File, disk: Disk, cloud: Cloud) : Dev
     /** Says whether that's what went wrong. */
     fun isHeld(wrong: IOException): Boolean =
       File.separatorChar == '\\' && HELD.any { it in "$wrong" }
+
+    /** Takes a file away, and says whether it's gone. On Windows another program can hold it. */
+    fun isGone(file: File): Boolean = (1..TRIES).any { file.delete() || false.also { pause() } }
 
     /** Waits a little, also on a thread that the app has just told to end. */
     fun pause() {

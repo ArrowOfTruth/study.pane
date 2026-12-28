@@ -26,6 +26,7 @@ internal object Choices {
     asksWhenBoth()
     begunMeanwhile()
     closedMeanwhile()
+    for (path in listOf(Devices.NOTES, WKSHT)) savedAgain(path)
     notesGoUp(isFirst = true)
     notesGoUp(isFirst = false)
     notesGo()
@@ -292,6 +293,18 @@ internal object Choices {
     repeat(2) { sync(all, B) }
     expect(its.has() == setOf("a")) { "closed meanwhile: it has ${its.has()}" }
     nothingLeft(its, "closed meanwhile")
+    all.clear()
+  }
+
+  /** The first save fails, also of notes that have no file yet: the next one still goes up. */
+  private fun savedAgain(path: String) {
+    val all = devices(A)
+    all.write(who = A, path = path, fails = true)
+    sync(all, A)
+    expect(all[A].has(path) == all.written && all.there(path) == all.written) {
+      "saved at the second try: here is ${all[A].has(path)}, and there ${all.there(path)}"
+    }
+    nothingLeft(all[A], "saved at the second try")
     all.clear()
   }
 

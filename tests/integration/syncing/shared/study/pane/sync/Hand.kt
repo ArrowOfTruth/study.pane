@@ -8,8 +8,12 @@ internal interface Hand {
   /** Opens a wksht, or closes the one that's open. */
   fun open(path: String?)
 
-  /** Writes on a wksht, or on a page of notes that may not be there yet. */
-  fun write(path: String, more: String)
+  /**
+   * Writes on a wksht, or on a page of notes that may not be there yet.
+   *
+   * Fails: its first save doesn't work, and the next one does.
+   */
+  fun write(path: String, more: String, fails: Boolean = false)
 
   /** Has the pen at work, without a stroke yet, or puts it down for a while. */
   fun busy(on: Boolean)
