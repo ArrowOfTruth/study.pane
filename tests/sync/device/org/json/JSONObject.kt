@@ -3,7 +3,7 @@ package org.json
 /**
  * Android has this one built in.
  *
- * This is as much of it as the app's syncing uses, and it answers the same way.
+ * This is as much of it as what's tested without a tablet uses, and it answers the same way.
  */
 class JSONObject() {
   internal val all = linkedMapOf<String, Any>()
@@ -12,6 +12,11 @@ class JSONObject() {
   constructor(text: String) : this() {
     val its = JsonText(text).value() as? JSONObject ?: throw JSONException("not an object")
     all += its.all
+  }
+
+  /** Makes one from what's known. */
+  constructor(from: Map<String, *>) : this() {
+    for ((name, value) in from) if (value != null) all[name] = value
   }
 
   /** Says whether it has this. */
@@ -29,6 +34,9 @@ class JSONObject() {
   /** Puts a number in it. */
   fun put(name: String, value: Long): JSONObject = put(name, value as Any)
 
+  /** Puts a number in it. */
+  fun put(name: String, value: Double): JSONObject = put(name, value as Any)
+
   /** Puts yes or no in it. */
   fun put(name: String, value: Boolean): JSONObject = put(name, value as Any)
 
@@ -43,10 +51,19 @@ class JSONObject() {
     if (all.isEmpty()) null else JSONArray().also { names -> all.keys.forEach(names::put) }
 
   /** Gives it as text, or none. */
-  fun optString(name: String): String = all[name]?.toString().orEmpty()
+  fun optString(name: String): String = optString(name, "")
+
+  /** Gives it as text, or this. */
+  fun optString(name: String, or: String): String = all[name]?.toString() ?: or
 
   /** Gives a number, or 0. */
-  fun optLong(name: String): Long = (all[name] as? Number)?.toLong() ?: 0
+  fun optLong(name: String): Long = optLong(name, 0)
+
+  /** Gives a number, or this. */
+  fun optLong(name: String, or: Long): Long = (all[name] as? Number)?.toLong() ?: or
+
+  /** Gives a number, or this. */
+  fun optInt(name: String, or: Int): Int = (all[name] as? Number)?.toInt() ?: or
 
   /** Gives an object, or nothing. */
   fun optJSONObject(name: String): JSONObject? = all[name] as? JSONObject
@@ -56,6 +73,19 @@ class JSONObject() {
 
   /** Gives it as text. */
   fun getString(name: String): String = "${all[name] ?: throw JSONException("no $name")}"
+
+  /** Gives a number. */
+  fun getLong(name: String): Long = number(name).toLong()
+
+  /** Gives a number. */
+  fun getDouble(name: String): Double = number(name).toDouble()
+
+  private fun number(name: String): Number =
+    all[name] as? Number ?: throw JSONException("no number for $name")
+
+  /** Gives a list. */
+  fun getJSONArray(name: String): JSONArray =
+    optJSONArray(name) ?: throw JSONException("no list for $name")
 
   override fun toString(): String = JsonText.of(this)
 }

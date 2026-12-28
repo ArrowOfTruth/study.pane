@@ -49,6 +49,7 @@ internal class JsonText(private val text: String) {
     val word = text.substring(startIndex = from, endIndex = at)
     return word.toBooleanStrictOrNull()
       ?: word.toLongOrNull()
+      ?: word.toDoubleOrNull()
       ?: throw JSONException("what is $word")
   }
 
@@ -58,7 +59,11 @@ internal class JsonText(private val text: String) {
     at = its.range.last + 2
     return ESCAPED.replace(its.value) { found ->
       val (code, letter) = found.destructured
-      if (code.isEmpty()) letter else "${code.toInt(radix = 16).toChar()}"
+      when {
+        code.isNotEmpty() -> "${code.toInt(radix = 16).toChar()}"
+        letter == "n" -> "\n"
+        else -> letter
+      }
     }
   }
 

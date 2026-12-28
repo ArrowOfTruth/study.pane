@@ -1,5 +1,6 @@
 package android.content
 
+import android.content.pm.PackageManager
 import java.io.File
 
 /**
@@ -22,6 +23,14 @@ open class Context(
   /** The folder for what it can do without. */
   open val cacheDir: File
     get() = made("cache")
+
+  /** The app's name for Android. */
+  open val packageName: String
+    get() = "study.pane.app"
+
+  /** Which apps are on it. */
+  open val packageManager: PackageManager
+    get() = PackageManager()
 
   private fun made(name: String) = File(folder, name).also(File::mkdirs)
 

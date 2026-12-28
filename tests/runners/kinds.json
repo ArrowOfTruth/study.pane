@@ -158,17 +158,28 @@
       "writes": ["system", "functional"]
     },
     "app": {
+      "Account": ["unit", "functional", "security"],
+      "Asks": ["unit", "functional"],
+      "Drive": ["unit", "functional", "reliability"],
       "Favorites": ["unit", "functional", "reliability"],
       "Hash": ["unit", "reliability"],
       "History": ["unit", "reliability"],
       "Ink": ["unit", "functional"],
+      "Kept": ["unit", "functional", "reliability"],
       "Lasso": ["unit", "functional"],
+      "Lent": ["unit", "functional", "reliability"],
+      "Live": ["unit", "functional", "reliability"],
+      "Net": ["unit", "functional"],
+      "Patience": ["unit", "reliability"],
       "Pencil": ["unit", "reliability"],
       "Rub": ["unit", "functional", "reliability"],
       "Rules": ["unit", "functional", "reliability"],
       "Shade": ["unit", "functional"],
       "Store": ["unit", "reliability"],
-      "Sync": ["unit", "functional", "reliability"]
+      "Sync": ["unit", "functional", "reliability"],
+      "Update": ["unit", "functional", "security"],
+      "Watched": ["unit", "functional"],
+      "Wire": ["unit", "reliability", "security"]
     },
     "sync": {
       "rounds": ["integration", "reliability", "stress"],

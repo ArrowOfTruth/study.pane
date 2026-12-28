@@ -1,14 +1,21 @@
 package android.net
 
-/** The connections of a device: always the same free one. What costs is tested on a tablet. */
-@Suppress("UnusedParameter") // it has to be asked just as Android's is
+/** The connections of a device: one that's free, until a test says otherwise. */
 class ConnectivityManager {
   /** The one there is. */
-  val activeNetwork: Network = Network()
+  val activeNetwork: Network?
+    get() = now
 
   /** Whether it may cost something. */
-  val isActiveNetworkMetered: Boolean = false
+  val isActiveNetworkMetered: Boolean
+    get() = now?.can?.hasCapability(NetworkCapabilities.FREE) == false
 
-  /** Gives what it can. */
-  fun getNetworkCapabilities(network: Network?): NetworkCapabilities = NetworkCapabilities()
+  /** Gives what it can, or nothing when it's gone. */
+  fun getNetworkCapabilities(network: Network?): NetworkCapabilities? = network?.can
+
+  /** What a test says it's on. */
+  companion object {
+    /** The one there is, for every one of these. */
+    @Volatile var now: Network? = Network()
+  }
 }

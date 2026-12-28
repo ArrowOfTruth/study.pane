@@ -31,4 +31,13 @@ class JobInfo private constructor() {
     /** Makes it. */
     fun build(): JobInfo = JobInfo()
   }
+
+  /** Android's own numbers. */
+  companion object {
+    /** One that's free. */
+    const val NETWORK_TYPE_UNMETERED: Int = 2
+
+    /** Any, but not while roaming. */
+    const val NETWORK_TYPE_NOT_ROAMING: Int = 3
+  }
 }

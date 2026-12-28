@@ -16,6 +16,9 @@ object Log {
   /** Writes down a warning. */
   @JvmStatic fun w(tag: String?, words: String?, cause: Throwable?): Int = 0
 
+  /** Writes down a warning, without a fault. */
+  @JvmStatic fun w(tag: String?, words: String?): Int = 0
+
   /** Writes something down. */
   @JvmStatic fun i(tag: String?, words: String): Int = 0
 

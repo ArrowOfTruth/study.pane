@@ -1,4 +1,19 @@
 package android.net
 
-/** A connection. */
-class Network
+import java.net.InetAddress
+import java.net.URL
+import java.net.URLConnection
+import javax.net.SocketFactory
+
+/** A connection, and what it can. */
+class Network(@Volatile var can: NetworkCapabilities? = NetworkCapabilities()) {
+  /** Opens lines on it. */
+  val socketFactory: SocketFactory
+    get() = SocketFactory.getDefault()
+
+  /** Opens an address on it. */
+  fun openConnection(url: URL): URLConnection = url.openConnection()
+
+  /** Gives where a name is. */
+  fun getByName(host: String): InetAddress = InetAddress.getByName(host)
+}
