@@ -1,8 +1,8 @@
 // a long evening: windows opened and closed, chapters and screens gone through,
 // again and again. What it held is let go of, so it doesn't get slower or
 // larger
-const {ipcMain} = require('electron');
-module.exports = async t => {
+import {ipcMain} from 'electron';
+export default async t => {
   const {say, wait, calm, until, wins, byKind, js} = t;
   const m = await until(() => byKind('main')[0]);
   await until(() => js(m, "!!document.querySelector('.row')"));

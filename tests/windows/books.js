@@ -1,5 +1,5 @@
 // the PDF windows: two pages, fit to page, full screen
-module.exports = async t => {
+export default async t => {
   const {say, wait, calm, until, byKind, js, shot, dialog, app} = t;
   const m = await until(() => byKind('main')[0]);
   await until(() => js(m, "!!document.querySelector('.row')"));

@@ -1,10 +1,9 @@
 // The maps (shared/rules/maps.js).
-'use strict';
-const test = require('node:test');
-const {assert, every} = require('../runners/unit.kit.js');
+import test from 'node:test';
+import * as maps from '../../shared/rules/maps.js';
+import {assert, every} from '../runners/unit.kit.js';
 
 test('a section finds its part of the concept map', () => {
-  const maps = require('../../shared/rules/maps.js');
   const map = {
     panels: [
       {

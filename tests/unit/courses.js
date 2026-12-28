@@ -1,17 +1,12 @@
 // What the pane needs of a course's files. Here they're the made-up ones;
 // tools/github.py check runs this on your own, and so can each course's repo.
-'use strict';
-const test = require('node:test');
-const {
-  assert,
-  fs,
-  path,
-  HOME,
-  dates,
-  folder,
-} = require('../runners/unit.kit.js');
-const where = require('../../windows/where.js');
-const {scan, answers} = require('../../windows/courses.js');
+import test from 'node:test';
+import {answers, scan} from '../../windows/courses.js';
+import * as maps from '../../windows/maps.js';
+import {Progress} from '../../windows/progress.js';
+import {view} from '../../windows/snapshot.js';
+import * as where from '../../windows/where.js';
+import {HOME, assert, dates, folder, fs, path} from '../runners/unit.kit.js';
 const {courses} = scan(HOME);
 
 test('there are courses, each with something to do', () => {
@@ -100,7 +95,6 @@ test("every txtbk and lab manual wksht knows its book's pages: in order, with no
 
 test('every concept map there is can be shown', () => {
   // git doesn't have them, so a clone may have none
-  const maps = require('../../windows/maps.js');
   for (const f of fs.globSync('*/product/maps/*/*/*.concept.map.html', {
     cwd: HOME,
   })) {
@@ -112,8 +106,6 @@ test('every concept map there is can be shown', () => {
 });
 
 test("the tablet's list has all that the concept map asks of a section's place on it", t => {
-  const {view} = require('../../windows/snapshot.js');
-  const {Progress} = require('../../windows/progress.js');
   const all = view(HOME, scan(HOME), new Progress(folder(t), 'pc'), true)
     .courses.flatMap(c => c.groups)
     .flatMap(g => g.units)

@@ -3,12 +3,15 @@
 // Only your answers are kept, never the schedule: it's worked out from them,
 // the same on every device. The memory model is FSRS-6, with its standard
 // settings.
-//   An answer is one line:  ["ch.18:CP-01", 3, <when, in ms>, <seconds it
-//                           took>] 1 Again, 2 Hard, 3 Good, 4 Easy
-//   One taken back:         ["ch.18:CP-01", 0, <when>, <when that answer was>]
-//   Off the list to fix:    ["ch.18:CP-01", "back", <when>] A course's cards
-//                           rested, or not any more: ["", "rest" or "go",
-//                           <when>]
+//   An answer is one line:
+//     ["ch.18:CP-01", 3, <when, in ms>, <seconds it took>]
+//     1 Again, 2 Hard, 3 Good, 4 Easy
+//   One taken back:
+//     ["ch.18:CP-01", 0, <when>, <when that answer was>]
+//   Off the list to fix:
+//     ["ch.18:CP-01", "back", <when>]
+//   A course's cards rested, or not any more:
+//     ["", "rest" or "go", <when>]
 import * as dates from './dates.js';
 import {YOURS} from './yours.js';
 

@@ -5,9 +5,8 @@
 // (chrome-extension://...), so this is put in while that page opens, before it
 // draws the PDF. If a new Electron has another viewer inside, this does
 // nothing, and the PDF opens as it does anywhere else.
-'use strict';
-const fs = require('fs');
-const path = require('path');
+import fs from 'node:fs';
+import path from 'node:path';
 
 /**
  * The colors of the list in shared/page/style.css, by their names: { bg:
@@ -16,7 +15,10 @@ const path = require('path');
 const COLORS = Object.fromEntries(
   [
     ...fs
-      .readFileSync(path.join(__dirname, '../built/windows/style.css'), 'utf8')
+      .readFileSync(
+        path.join(import.meta.dirname, '../built/windows/style.css'),
+        'utf8',
+      )
       .matchAll(/^\s*--([\w-]+): (#[0-9a-f]{6});/gm),
   ].map(m => [m[1], m[2]]),
 );
@@ -98,4 +100,4 @@ function viewer(contents) {
     }),
   );
 }
-module.exports = {viewer, COLORS};
+export {viewer, COLORS};

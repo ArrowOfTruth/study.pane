@@ -1,5 +1,5 @@
 // five formats at once, tracking, closing question, second start
-module.exports = async t => {
+export default async t => {
   const {say, wait, calm, until, byKind, js, shot, J, wins} = t;
   const m = await until(() => byKind('main')[0]);
   await until(() => js(m, "!!document.querySelector('.row')"));

@@ -4,10 +4,9 @@
 // registration, address, and permission as the Android app (Account.kt), so
 // there's one sign-in to know about, and nothing more to set up at Microsoft.
 // It's free.
-'use strict';
-const fs = require('fs');
-const crypto = require('crypto');
-const {Trouble, Changed, Missing, Over} = require('./cloud.js');
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import {Changed, Missing, Over, Trouble} from './cloud.js';
 
 // the app's name at Microsoft. Not a secret: every app that signs in shows its
 // own
@@ -585,4 +584,4 @@ const offline = () =>
     "Microsoft can't be reached. Check that this computer is online.",
   );
 
-module.exports = {Drive, SCHEME, BACK, AGAIN};
+export {Drive, SCHEME, BACK, AGAIN};

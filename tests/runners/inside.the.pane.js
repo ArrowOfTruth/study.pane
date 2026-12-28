@@ -1,12 +1,13 @@
 // Runs the pane with its windows hidden, and one test from windows/ in it.
 // ../run.py and windows.js start it: see there.
-'use strict';
-const {app, BrowserWindow, dialog, ipcMain} = require('electron');
-const fs = require('fs');
-const path = require('path');
-const cp = require('child_process');
+import {BrowserWindow, app, dialog, ipcMain} from 'electron';
+import cp from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
+import {pathToFileURL} from 'node:url';
 const out = [];
 const T0 = Date.now();
+let one = null; // the test
 const say = (ok, m, x) => {
   const l =
     (ok ? 'PASS ' : 'FAIL ') +
@@ -62,7 +63,7 @@ app.on('web-contents-created', (e, w) => {
   w.on('console-message', d => {
     if (
       (d.level === 'error' || d.level === 'warning') &&
-      !(its?.refused && its.refused.test(d.message))
+      !(one?.refused && one.refused.test(d.message))
     ) {
       say(
         false,
@@ -237,7 +238,6 @@ const calm = async (most = 8000) => {
   }
   return false;
 };
-const P = path.resolve(__dirname, '../../windows/main.js');
 const D = process.env.STUDY_PANE_PROGRESS;
 const J = c => {
   try {
@@ -286,7 +286,8 @@ const shot = async (w, n) => {
     say(false, 'shot ' + n, String(e));
   }
 };
-module.exports = {
+// what each test is given
+const its = {
   AT: process.env.STUDY_PANE_COURSES,
   app,
   dialog,
@@ -325,13 +326,16 @@ if (process.env.PT_CHILD !== '1') {
   });
 }
 // what has to be there before the pane starts
-const its = process.env.PT_CHILD === '1' ? null : require(process.env.PT_CASE);
-its?.before?.(module.exports);
-require(P);
-if (its) {
+one =
+  process.env.PT_CHILD === '1'
+    ? null
+    : await import(pathToFileURL(process.env.PT_CASE));
+one?.before?.(its);
+await import('../../windows/main.js');
+if (one) {
   app
     .whenReady()
-    .then(() => its(module.exports))
+    .then(() => one.default(its))
     .catch(e => {
       say(false, 'case', e.stack);
       app.exit(2);

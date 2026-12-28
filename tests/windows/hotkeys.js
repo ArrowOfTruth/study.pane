@@ -1,9 +1,9 @@
-module.exports = async t => {
+import {globalShortcut} from 'electron';
+import cp from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
+export default async t => {
   const {say, wait, until, byKind, js, shot, app} = t;
-  const {globalShortcut} = require('electron');
-  const cp = require('child_process');
-  const fs = require('fs');
-  const path = require('path');
   const C = 'Ctrl+Alt+Shift+F20';
   const K = 'kite.101|vid:madeup01801';
   const press = () =>

@@ -1,22 +1,21 @@
 // The keys you can change (shared/rules/keys.js).
-'use strict';
-const test = require('node:test');
-const {assert} = require('../runners/unit.kit.js');
-const {
-  pairs,
-  single,
-  clean,
-  defaults,
-  actionOf,
-  cardOf,
-  readKeys,
-  shown,
-  claim,
-  slots,
+import test from 'node:test';
+import {
+  ACTIONS,
   GLOBAL,
   GROUPS,
-  ACTIONS,
-} = require('../../shared/rules/keys.js');
+  actionOf,
+  cardOf,
+  claim,
+  clean,
+  defaults,
+  pairs,
+  readKeys,
+  shown,
+  single,
+  slots,
+} from '../../shared/rules/keys.js';
+import {assert} from '../runners/unit.kit.js';
 const any = () => true;
 
 test('two letters, one after the other: the first says what can follow, and the second does it', () => {

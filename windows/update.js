@@ -4,11 +4,10 @@
 // installed once you say so, with the pane closed. Beside an installed pane's
 // windows/ is a version.json. Without it nothing is looked for: that's a folder
 // someone works on.
-'use strict';
-const fs = require('fs');
-const path = require('path');
-const crypto = require('crypto');
-const {spawn} = require('child_process');
+import {spawn} from 'node:child_process';
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
 // version.json says what's there: its version, size, and SHA-256. The variable
 // is for tests
 const REPO = 'https://github.com/ArrowOfTruth/study.pane';
@@ -45,7 +44,7 @@ class Update {
   constructor(
     at,
     mine = process.env.STUDY_PANE_VERSION ||
-      path.join(__dirname, '..', 'version.json'),
+      path.join(import.meta.dirname, '..', 'version.json'),
   ) {
     this.at = at;
     this.mine = read(mine);
@@ -180,4 +179,4 @@ class Update {
   }
 }
 
-module.exports = {REPO, Update, later};
+export {REPO, Update, later};

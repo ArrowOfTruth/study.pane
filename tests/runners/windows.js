@@ -1,28 +1,31 @@
 // The study pane's tests, on six made-up courses (made_up.py). They use
 // progress folders of their own and never touch yours.
-//   python tests/run.py every part's own rules, from unit/ (a second)
-//   python tests/run.py windows and the pane itself, with hidden windows (about
-//   two minutes)
-//   python tests/run.py windows list books    only these, from windows/
-//   python tests/run.py windows --changed only those whose own part of the pane
-//   changed since they passed last (covers.py)
-//   python tests/run.py windows hotkeys presses a real key, so only when you
-//   name it
-//   python tests/run.py windows --left only those that haven't passed yet on
-//   the pane as it is: what a release still asks for
+//   python tests/run.py unit
+//     every part's own rules, from unit/ (a second)
+//   python tests/run.py windows
+//     and the pane itself, with hidden windows (about two minutes)
+//   python tests/run.py windows list books
+//     only these, from windows/
+//   python tests/run.py windows --changed
+//     only those whose own part of the pane changed since they passed last
+//     (covers.py)
+//   python tests/run.py windows hotkeys
+//     presses a real key, so only when you name it
+//   python tests/run.py windows --left
+//     only those that haven't passed yet on the pane as it is: what a release
+//     still asks for
 // In a copy for working on the code, how each one went is written down as soon
 // as it has ended: a release goes by that (tools/tested.py). One that fails
 // runs once more at the end, by itself. If it passes then, that counts, and
 // it's named: it can be a fault that shows only now and then. Run it all after
 // changing the pane, or getting another version of Electron. Pictures and logs
 // go in the folder it names.
-'use strict';
-const cp = require('child_process');
-const fs = require('fs');
-const os = require('os');
-const path = require('path');
-const {PANE, DEV, PROGRAM} = require('../../windows/where.js');
-const TESTS = path.resolve(__dirname, '..');
+import cp from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import {DEV, PANE, PROGRAM} from '../../windows/where.js';
+const TESTS = path.resolve(import.meta.dirname, '..');
 // or another one
 const EXE = process.env.STUDY_PANE_EXE || path.join(PROGRAM, 'study.pane.exe');
 // shown for real, but see-through: hidden windows have no place
@@ -84,7 +87,7 @@ const all = fs
   .readdirSync(path.join(TESTS, 'windows'))
   .map(f => f.replace(/\.js$/, ''));
 const covers = (a, input) =>
-  cp.spawnSync('python', [path.join(__dirname, 'covers.py'), ...a], {
+  cp.spawnSync('python', [path.join(import.meta.dirname, 'covers.py'), ...a], {
     encoding: 'utf8',
     input,
   }).stdout;
@@ -116,7 +119,7 @@ const start = (name, again) =>
     }
     const env = {
       ...process.env,
-      STUDY_PANE_TEST: path.join(__dirname, 'inside.the.pane.js'),
+      STUDY_PANE_TEST: path.join(import.meta.dirname, 'inside.the.pane.js'),
       STUDY_PANE_PROGRESS: path.join(dir, 'cloud.sync', 'progress'),
       STUDY_PANE_LOCAL: path.join(dir, 'local'),
       STUDY_PANE_DEVICE: 'test',

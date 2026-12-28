@@ -1,10 +1,9 @@
 // A vid's captions, made from the time of each word (windows/captions.js).
-'use strict';
-const test = require('node:test');
-const {assert, fs, path, HOME, folder} = require('../runners/unit.kit.js');
-const {captions, name, write} = require('../../windows/captions.js');
-const rules = require('../../shared/rules/rules.js');
-const {scan} = require('../../windows/courses.js');
+import test from 'node:test';
+import * as rules from '../../shared/rules/rules.js';
+import {captions, name, write} from '../../windows/captions.js';
+import {scan} from '../../windows/courses.js';
+import {HOME, assert, folder, fs, path} from '../runners/unit.kit.js';
 const talk = (text, at = 0, each = 0.4) =>
   text
     .split(' ')
@@ -94,7 +93,10 @@ test('the tablet gets one file for each vid, written again only when its words c
 
 test('the Android app has the same sizes', () => {
   const kotlin = fs.readFileSync(
-    path.join(__dirname, '../../android/kotlin/study/pane/app/Said.kt'),
+    path.join(
+      import.meta.dirname,
+      '../../android/kotlin/study/pane/app/Said.kt',
+    ),
     'utf8',
   );
   const of = w =>

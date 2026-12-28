@@ -5,9 +5,10 @@
 //   Each device keeps what's typed on it in a file of its own,
 //   devices/<device>/<course>.notes.json, so two devices never write the same
 //   one:
-//     { version, course, notes: { "lec/2027-01-19": { html, at, saw: {
-//     <device>: <at> } } } } at: when, in ms. saw: the version of each device's
-//     that this one was made from
+//     { version, course,
+//       notes: { "lec/2027-01-19": { html, at, saw: { <device>: <at> } } } }
+//     at: when, in ms
+//     saw: the version of each device's that this one was made from
 //   A version that another one has seen has given way to it. When two haven't
 //   seen each other, both texts show, one under the other, so nothing is ever
 //   thrown away. html has only the tags in BLOCKS and MARKS. Everything else is

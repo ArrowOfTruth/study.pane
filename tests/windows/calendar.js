@@ -1,7 +1,7 @@
 // the calendar: the first view beside a chapter, the classes from schedule.md,
 // what you put on a day, moving it, and its screens without the room for a
 // panel
-module.exports = async t => {
+export default async t => {
   const {say, wait, calm, until, byKind, js, clock, shot, J} = t;
   const m = await until(() => byKind('main')[0]);
   await until(() => js(m, "!!document.querySelector('.row')"));

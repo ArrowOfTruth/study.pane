@@ -4,23 +4,23 @@
 // keeps your progress (progress.js), and is the only part that touches files:
 // the pages (shared/page/ and page/) name an item, and this decides what to
 // open.
-'use strict';
-const {
-  app,
+import {
   BrowserWindow,
+  Menu,
+  app,
   dialog,
   globalShortcut,
   ipcMain,
   nativeTheme,
   safeStorage,
+  screen,
   shell,
-} = require('electron');
-const fs = require('fs');
-const os = require('os');
-const path = require('path');
-const {pathToFileURL} = require('url');
-const {scan, answers, answersPdf, slidesPdf} = require('./courses.js');
-const {
+} from 'electron';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import {fileURLToPath, pathToFileURL} from 'node:url';
+import {
   ACTIONS,
   CARD,
   GLOBAL,
@@ -31,24 +31,25 @@ const {
   keyName,
   pairs,
   single,
-} = require('../shared/rules/keys.js');
-const {Progress} = require('./progress.js');
-const {Follow} = require('./follow.js');
-const pages = require('./pages.js');
-const snapshot = require('./snapshot.js');
-const adding = require('./adding.js');
-const {Drive, SCHEME} = require('./onedrive.js');
-const {Live} = require('./live.js');
-const {Syncing} = require('./syncing.js');
-const captions = require('./captions.js');
-const maps = require('../shared/rules/maps.js');
-const {load: mapOf} = require('./maps.js');
-const rules = require('../shared/rules/rules.js');
-const notes = require('../shared/rules/notebook.js');
-const where = require('./where.js');
-const {REPO, Update} = require('./update.js');
-const {viewer, COLORS} = require('./viewer.js');
-const {which, ready: showsKeys} = require('./which.js');
+} from '../shared/rules/keys.js';
+import * as maps from '../shared/rules/maps.js';
+import * as notes from '../shared/rules/notebook.js';
+import * as rules from '../shared/rules/rules.js';
+import * as adding from './adding.js';
+import * as captions from './captions.js';
+import {answers, answersPdf, scan, slidesPdf} from './courses.js';
+import {Follow} from './follow.js';
+import {Live} from './live.js';
+import {load as mapOf} from './maps.js';
+import {Drive, SCHEME} from './onedrive.js';
+import * as pages from './pages.js';
+import {Progress} from './progress.js';
+import * as snapshot from './snapshot.js';
+import {Syncing} from './syncing.js';
+import {REPO, Update} from './update.js';
+import {COLORS, viewer} from './viewer.js';
+import * as where from './where.js';
+import {ready as showsKeys, which} from './which.js';
 
 // a copy for working on the code has settings, progress, and a lock of its own
 const LOCAL =
@@ -68,7 +69,7 @@ const TABLET = DIR && path.resolve(DIR, '..', 'tablet');
 // where progress was until 2026.12.22. Read if it's there, never written
 const OLD = DIR && path.resolve(DIR, '..', '..', 'progress');
 // every page, as tools/build.py makes them from shared/page/ and page/
-const PAGES = path.join(__dirname, '../built/windows');
+const PAGES = path.join(import.meta.dirname, '../built/windows');
 const PAGE = f => path.join(PAGES, f);
 // share of a vid played before closing it asks whether it's finished
 const FINISHED = 0.9;
@@ -197,7 +198,6 @@ async function syncingAsked(s, e, what, a) {
       s.pause(!!a[0]);
       return '';
     case 'want': {
-      const {Menu} = require('electron');
       Menu.buildFromTemplate(
         [
           ['books', 'Books and other source files'],
@@ -572,7 +572,6 @@ function start() {
   nativeTheme.themeSource = 'light';
 
   function onScreen(b) {
-    const {screen} = require('electron');
     return (
       b &&
       screen
@@ -610,7 +609,6 @@ function start() {
   function remember(win) {
     // still on its way to where it was
     if (win.isDestroyed() || !win.settled) return;
-    const {screen} = require('electron');
     const full = win.isFullScreen();
     const small = win.isMinimized();
     const max = full || small ? !!win.wasMax : win.isMaximized();
@@ -695,7 +693,7 @@ function start() {
       let mouse = null;
       let was = '';
       const over = () => {
-        const {x, y} = require('electron').screen.getCursorScreenPoint();
+        const {x, y} = screen.getCursorScreenPoint();
         const b = win.getBounds();
         const now = `${x} ${y}`;
         if (
@@ -773,7 +771,7 @@ function start() {
       if (/^https?:/.test(url)) {
         web(url);
       } else if (/^file:.*\.html(#|$)/i.test(url)) {
-        const p = require('url').fileURLToPath(url.split('#')[0]);
+        const p = fileURLToPath(url.split('#')[0]);
         if (p.startsWith(ROOT) && fs.existsSync(p)) {
           openMap(p, path.basename(p));
         }
@@ -1287,7 +1285,6 @@ function start() {
    * other if there's only one.
    */
   function besides(vid, win) {
-    const {screen} = require('electron');
     const here = screen.getDisplayMatching(vid.getBounds());
     const other = screen.getAllDisplays().find(d => d.id !== here.id);
     if (other) {
@@ -1327,7 +1324,7 @@ function start() {
     {answers, vid, lead, quiet, turned, marks} = {},
   ) {
     // two pages, or one wide wksht page, need the width
-    const room = require('electron').screen.getPrimaryDisplay().workAreaSize;
+    const room = screen.getPrimaryDisplay().workAreaSize;
     const {win, isNew} = open(
       key,
       'pages',
@@ -2591,7 +2588,11 @@ function start() {
 
   // when its newest file was put there
   handle('version', () =>
-    [__dirname, path.join(__dirname, '../shared/rules'), PAGES]
+    [
+      import.meta.dirname,
+      path.join(import.meta.dirname, '../shared/rules'),
+      PAGES,
+    ]
       .flatMap(d =>
         fs
           .readdirSync(d)

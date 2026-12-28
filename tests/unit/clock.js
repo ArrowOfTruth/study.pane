@@ -1,12 +1,12 @@
 // The same day everywhere: the calendar and the flashcards in other time zones,
 // and over the nights when the clock changes. Each zone is a Node of its own,
 // since the clock is set as one starts.
-'use strict';
-const test = require('node:test');
-const cp = require('node:child_process');
-const {assert, path, PANE} = require('../runners/unit.kit.js');
+import test from 'node:test';
+import cp from 'node:child_process';
+import {pathToFileURL} from 'node:url';
+import {PANE, assert, path} from '../runners/unit.kit.js';
 
-const ASKS = `const dates = require(${JSON.stringify(path.join(PANE, 'shared/rules/dates.js'))}), cards = require(${JSON.stringify(path.join(PANE, 'shared/rules/cards.js'))});
+const ASKS = `import * as dates from '${pathToFileURL(path.join(PANE, 'shared/rules/dates.js'))}'; import * as cards from '${pathToFileURL(path.join(PANE, 'shared/rules/cards.js'))}';
 const DAY = 864e5, out = { days: [], weeks: [], months: [], cards: [], here: new Date(2027, 0, 1).getTimezoneOffset() };
 for (let d = '2026-12-20', n = 0; n < 400; n++, d = dates.plus(d, 1)) { out.days.push(d); if (dates.between('2026-12-20', d) !== n) throw new Error(d + ' is not ' + n + ' days on'); if (dates.plus(dates.plus(d, 45), -45) !== d) throw new Error(d); }
 for (const d of ['2027-03-14', '2027-03-28', '2027-10-31', '2027-11-07', '2027-04-04']) { out.weeks.push(dates.week(d)); out.months.push(dates.month(d).flat().join()); }
@@ -29,7 +29,7 @@ test('every time zone has the same days, weeks, and months, also when the clock 
         new Promise((ok, no) =>
           cp.execFile(
             process.execPath,
-            ['-e', ASKS],
+            ['--input-type=module', '-e', ASKS],
             {env: {...process.env, TZ}},
             (e, o, err) =>
               e

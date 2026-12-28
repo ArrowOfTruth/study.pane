@@ -22,11 +22,10 @@
 //   AWAY   a folder for what's only here: downloaded, tried, or built ("away",
 //          or the variable PANE_AWAY)
 //   PROGRAM  Electron, for running the pane from here (get_program.py)
-'use strict';
-const fs = require('fs');
-const os = require('os');
-const path = require('path');
-const PANE = path.resolve(__dirname, '..');
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+const PANE = path.resolve(import.meta.dirname, '..');
 let said = {};
 try {
   said = JSON.parse(fs.readFileSync(`${PANE}.places.json`, 'utf8'));
@@ -87,16 +86,19 @@ const sync = home =>
  * for whatever makes files for it.
  */
 const KINDS = path.join(PANE, 'shared/kinds.json');
-module.exports = {
+const SYNC = HOME && sync(HOME);
+const YOURS = HOME && path.join(HOME, 'study.pane', 'cloud.sync');
+const PROGRAM = path.join(DEV ? AWAY : LIVE, 'program');
+export {
   PANE,
   OWN,
   LIVE,
   HOME,
   AWAY,
   DEV,
-  SYNC: HOME && sync(HOME),
-  YOURS: HOME && path.join(HOME, 'study.pane', 'cloud.sync'),
-  PROGRAM: path.join(DEV ? AWAY : LIVE, 'program'),
+  SYNC,
+  YOURS,
+  PROGRAM,
   courses,
   its,
   KINDS,

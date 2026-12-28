@@ -1,26 +1,25 @@
 // The Android app's side of the main screen (android/page/).
-'use strict';
-const test = require('node:test');
-const {
-  assert,
-  fs,
-  path,
-  rules,
-  cards,
-  notes,
-  YOURS,
-  Progress,
+import test from 'node:test';
+import {
   C,
-  V,
+  Progress,
   R,
+  V,
+  YOURS,
+  assert,
+  cards,
+  deck,
   folder,
-  put,
+  fs,
+  key,
   mark,
+  notes,
+  path,
+  put,
+  rules,
   snapshot,
   tablet,
-  deck,
-  key,
-} = require('../runners/unit.kit.js');
+} from '../runners/unit.kit.js';
 
 test('something done on the tablet shows there at once, and reaches the computer', async t => {
   const tab = tablet(snapshot({}));

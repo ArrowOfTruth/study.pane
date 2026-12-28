@@ -1,35 +1,35 @@
 // Your progress, synced by OneDrive. Each device writes only its own files, so
 // two of them can never overwrite each other:
-//   cloud.sync/progress/devices/<device>/<course>.json what you did on that
-//   device. The Android app writes these too.
-//   cloud.sync/progress/<course>.json everything from before 2026.12.22. It
-//   still counts, and is never written again.
+//   cloud.sync/progress/devices/<device>/<course>.json
+//     what you did on that device. The Android app writes these too
+//   cloud.sync/progress/<course>.json
+//     everything from before 2026.12.22. It still counts, and is never written
+//     again
 // All of it was in study.pane/progress/ until 2026.12.22. A computer still
 // running the older pane can bring that folder back, so it's read as well
 // whenever it's there, and never written.
 // A device's file:
-//   items  { "<item id>": { done, at, length, watched: [[from, to], ...], set:
-//          { done, at, ... } } } times in a vid in seconds;
-//          "set" is when each one last changed, in ms, so the newest wins
-//          (shared/rules/rules.js puts them together)
-//   devices/<device>/<course>.cards.json and <course>.notes.json are the other
-//   kinds of what's yours (shared/rules/yours.js), each in a file of its own.
-//   devices/<device>/all.colors.json has the calendar's colors, for all the
-//   courses together.
-//   log    [ { id, start, seconds } ] each sitting with a vid, and how much of
-//          it was played
+//   items: { "<item id>": { done, at, length, watched: [[from, to], ...],
+//                           set: { done, at, ... } } }
+//     Times in a vid are in seconds. "set" is when each one last changed, in
+//     ms, so the newest wins (shared/rules/rules.js puts them together)
+//   log: [ { id, start, seconds } ]
+//     each sitting with a vid, and how much of it was played
+// devices/<device>/<course>.cards.json and <course>.notes.json are the other
+// kinds of what's yours (shared/rules/yours.js), each in a file of its own.
+// devices/<device>/all.colors.json has the calendar's colors, for all the
+// courses together.
 // A section's or book wksht's id names its book (read:ch.18:hale:18-4). Before
 // 2026.12.22 it didn't (read:ch.18:18-4): that entry still counts until the
 // item next changes.
-'use strict';
-const fs = require('fs');
-const path = require('path');
-const rules = require('../shared/rules/rules.js');
-const {YOURS} = require('../shared/rules/yours.js');
+import fs from 'node:fs';
+import path from 'node:path';
+import '../shared/rules/cards.js';
+import '../shared/rules/notebook.js';
+import '../shared/rules/palette.js';
+import * as rules from '../shared/rules/rules.js';
+import {YOURS} from '../shared/rules/yours.js';
 // these three put their own kind on that list
-require('../shared/rules/cards.js');
-require('../shared/rules/notebook.js');
-require('../shared/rules/palette.js');
 
 /** A computer's name as a folder name: MY-PC -> my.pc */
 const folderName = s =>
@@ -351,4 +351,4 @@ class Progress {
   }
 }
 
-module.exports = {Progress};
+export {Progress};

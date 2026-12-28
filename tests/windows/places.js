@@ -1,8 +1,8 @@
-module.exports = async t => {
+import {screen} from 'electron';
+import fs from 'node:fs';
+import path from 'node:path';
+export default async t => {
   const {say, wait, calm, until, byKind, js, shot, app, wins} = t;
-  const {screen} = require('electron');
-  const fs = require('fs');
-  const path = require('path');
   const F = path.join(process.env.STUDY_PANE_LOCAL, 'windows.json');
   const near = (a, b) =>
     ['x', 'y', 'width', 'height'].every(k => Math.abs(a[k] - b[k]) <= 2);

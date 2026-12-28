@@ -1,18 +1,17 @@
 // The computer's syncing (windows/cloud.js) against a OneDrive in memory:
 // people, builders, and other devices change, move, and remove files at random
 // on both sides, also while it runs. Nothing anyone wrote may be lost.
-'use strict';
-const fs = require('fs');
-const path = require('path');
-const os = require('os');
-const {
-  Cloud,
-  Quick,
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import {
   Changed,
+  Cloud,
   Missing,
   Over,
+  Quick,
   Trouble,
-} = require('../../../windows/cloud.js');
+} from '../../../windows/cloud.js';
 const quick = b => new Quick().add(b).end();
 
 /** A OneDrive in memory, with what drive.js has. */
@@ -351,8 +350,8 @@ async function round(seed) {
     fs.rmSync(dir, {recursive: true, force: true});
   }
 }
-module.exports = {Fake, round, quick};
-if (require.main === module) {
+export {Fake, round, quick};
+if (import.meta.main) {
   (async () => {
     const [first = 0, count = 200] = process.argv.slice(2).map(Number);
     const end = Date.now() + 55_000;

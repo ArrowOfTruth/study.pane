@@ -7,6 +7,7 @@ It goes in the folder program/ (PROGRAM in where.py).
         electron/program.new/ of the folder for what is tried (AWAY in where.py)
     python windows/get_program.py <scratchpad folder> <version> --swap    use the one that was
         tried
+    python windows/get_program.py --start    only write again how the one that's here starts
 
 Needs Node.js. Electron's own installer checks the download against its published checksums. Close
 the pane first.
@@ -35,17 +36,27 @@ VERSION = '45.8.2'
 APP = {
     'package.json': (
         '{ "name": "study.pane", "productName": "Study Pane", "version": "0.1.0", '
-        '"main": "index.js" }\n'
+        '"main": "index.js", "type": "module" }\n'
     ),
     'index.js': (
         '// The pane itself is in {0}/, so this never changes. Its pages are put together first\n'
-        'if (!process.env.STUDY_PANE_TEST) '
-        "require('child_process').execFileSync('python', "
-        "[require('path').join(__dirname, '{0}/tools/build.py')], {{ windowsHide: true }});\n"
-        "require(process.env.STUDY_PANE_TEST || '{0}/windows/main.js'); // the variable is for "
-        'its tests\n'
+        "import {{execFileSync}} from 'node:child_process';\n"
+        "import path from 'node:path';\n"
+        "import {{pathToFileURL}} from 'node:url';\n"
+        "const pane = path.join(import.meta.dirname, '{0}');\n"
+        'const test = process.env.STUDY_PANE_TEST; // for its tests\n'
+        "const build = path.join(pane, 'tools/build.py');\n"
+        "if (!test) execFileSync('python', [build], {{windowsHide: true}});\n"
+        "await import(pathToFileURL(test || path.join(pane, 'windows/main.js')));\n"
     ).format(os.path.relpath(PANE, PROGRAM / 'resources/app').replace(os.sep, '/')),
 }
+
+
+def start(program: Path) -> None:
+    """Write the two files that Electron starts with. They lead to the code in this folder."""
+    (program / 'resources/app').mkdir(exist_ok=True)
+    for name, text in APP.items():
+        (program / 'resources/app' / name).write_text(text, encoding='utf-8', newline='\n')
 
 
 TRIAL = AWAY / 'electron'
@@ -83,6 +94,8 @@ def main() -> None:
     """Do what the command line asks for."""
     if len(sys.argv) < 2:
         sys.exit(__doc__)
+    if sys.argv[1:] == ['--start']:
+        return start(NOW)
     if sys.argv[3:] == ['--swap']:
         if not NEW.exists() or (NEW / 'version').read_text().strip().lstrip('v') != sys.argv[2]:
             sys.exit(f'{NEW} does not hold Electron {sys.argv[2]}: run it with --try first')
@@ -109,9 +122,7 @@ def main() -> None:
     shutil.copytree(dist, NEW)
     (NEW / 'electron.exe').rename(NEW / 'study.pane.exe')
     (NEW / 'resources/default_app.asar').unlink(missing_ok=True)
-    (NEW / 'resources/app').mkdir()
-    for name, text in APP.items():
-        (NEW / 'resources/app' / name).write_text(text)
+    start(NEW)
     if sys.argv[3:] == ['--try']:
         print('Electron', (NEW / 'version').read_text().strip(), 'is in', NEW, 'to try')
     else:

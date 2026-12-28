@@ -1,6 +1,8 @@
 // a part of the panel in a window of its own: opened, used, and brought back,
 // always in one place at a time
-module.exports = async t => {
+import fs from 'node:fs';
+import path from 'node:path';
+export default async t => {
   const {say, until, byKind, js, shot, calm} = t;
   const C = 'kite.101';
   const m = await until(() => byKind('main')[0]);
@@ -130,8 +132,6 @@ module.exports = async t => {
     'and back',
   );
   // flashcards: the one you're on comes along both ways
-  const fs = require('fs');
-  const path = require('path');
   const deck = path.join(process.env.STUDY_PANE_PROGRESS, '../tablet/cards');
   fs.mkdirSync(deck, {recursive: true});
   fs.writeFileSync(

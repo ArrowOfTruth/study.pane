@@ -1,21 +1,20 @@
 // Adding files to a course (windows/adding.js): what each one looks like, where
 // it goes and under what name, and that nothing is ever written over.
-'use strict';
-const test = require('node:test');
-const zlib = require('node:zlib');
-const {assert, fs, path, HOME, folder} = require('../runners/unit.kit.js');
-const {
-  guess,
-  choices,
-  places,
-  target,
-  put,
-  waiting,
+import test from 'node:test';
+import zlib from 'node:zlib';
+import {
   all,
-  words,
+  choices,
   dayIn,
-} = require('../../windows/adding.js');
-const {scan} = require('../../windows/courses.js');
+  guess,
+  places,
+  put,
+  target,
+  waiting,
+  words,
+} from '../../windows/adding.js';
+import {scan} from '../../windows/courses.js';
+import {HOME, assert, folder, fs, path} from '../runners/unit.kit.js';
 const {courses} = scan(HOME);
 const TODAY = '2027-01-28';
 const kite = courses.find(c => c.code === 'kite.101');

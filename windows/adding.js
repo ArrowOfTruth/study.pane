@@ -8,15 +8,13 @@
 // each time you press Add: whoever makes it reads that, and takes it off once
 // it's made. What waits there itself is in added/files/: what the tablet or
 // phone was given by another app (Android's Share), and what nobody could tell.
-'use strict';
-const fs = require('fs');
-const path = require('path');
-const zlib = require('zlib');
-const crypto = require('crypto');
-const {named} = require('./courses.js');
-const KINDS = JSON.parse(
-  fs.readFileSync(require('./where.js').KINDS, 'utf8'),
-).kinds;
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import zlib from 'node:zlib';
+import {named} from './courses.js';
+import {KINDS as FILE_OF_KINDS} from './where.js';
+const KINDS = JSON.parse(fs.readFileSync(FILE_OF_KINDS, 'utf8')).kinds;
 const X = 'extracurricular.';
 const VIDS = KINDS.find(k => k.id === 'vid.saved').ext;
 
@@ -787,7 +785,20 @@ function all(paths, most = 500) {
   return out;
 }
 
-module.exports = {
+/** The types of file that this kind can be, in a chapter or an exercise. */
+const extsFor = (id, unit) => {
+  const w = WHAT.find(x => x.id === id);
+  return [
+    ...new Set(
+      KINDS.filter(
+        k =>
+          w.kinds.includes(k.id) &&
+          k.units.includes(sideOf(unit) === 'lec' ? 'chapter' : 'exercise'),
+      ).flatMap(k => k.ext),
+    ),
+  ];
+};
+export {
   WHAT,
   words,
   guess,
@@ -798,16 +809,5 @@ module.exports = {
   waiting,
   all,
   dayIn,
-  extsFor: (id, unit) => {
-    const w = WHAT.find(x => x.id === id);
-    return [
-      ...new Set(
-        KINDS.filter(
-          k =>
-            w.kinds.includes(k.id) &&
-            k.units.includes(sideOf(unit) === 'lec' ? 'chapter' : 'exercise'),
-        ).flatMap(k => k.ext),
-      ),
-    ];
-  },
+  extsFor,
 };

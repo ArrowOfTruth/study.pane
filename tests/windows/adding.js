@@ -1,11 +1,12 @@
 // adding files: many at once, one where it's missing, dropped on the pane, and
 // what the tablet was given
-module.exports = async t => {
+import {dialog, webContents} from 'electron';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import {HOME} from '../../windows/where.js';
+export default async t => {
   const {say, wait, calm, until, byKind, js, shot} = t;
-  const fs = require('fs');
-  const path = require('path');
-  const {dialog, webContents} = require('electron');
-  const {HOME} = require('../../windows/where.js');
   const m = await until(() => byKind('main')[0]);
   await until(() => js(m, "!!document.querySelector('.row')"));
   await js(m, "show('kite.101','lec','kite.101/lec/ch.18')");
@@ -16,9 +17,7 @@ module.exports = async t => {
     }
     await calm();
   };
-  const from = fs.mkdtempSync(
-    path.join(require('os').tmpdir(), 'pane.adding.'),
-  );
+  const from = fs.mkdtempSync(path.join(os.tmpdir(), 'pane.adding.'));
   const put = (n, b) => {
     const f = path.join(from, n);
     fs.mkdirSync(path.dirname(f), {recursive: true});

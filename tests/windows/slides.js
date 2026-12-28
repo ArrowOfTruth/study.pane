@@ -1,6 +1,6 @@
-module.exports = async t => {
+import {ipcMain} from 'electron';
+export default async t => {
   const {say, wait, calm, until, byKind, js, shot, J, wins, app} = t;
-  const {ipcMain} = require('electron');
   const K = 'kite.101|vid:madeup01801';
   const m = await until(() => byKind('main')[0]);
   await until(() => js(m, "!!document.querySelector('.row')"));

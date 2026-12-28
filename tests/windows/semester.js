@@ -3,9 +3,9 @@
 // at any width without one thing over another. The readme's pictures of the
 // computer are taken here (tools/pictures.py), and the ones of a tablet and a
 // phone in tablet/semester.py, of the same day.
-const fs = require('fs');
-const path = require('path');
-module.exports = async t => {
+import fs from 'node:fs';
+import path from 'node:path';
+export default async t => {
   const {app, say, wait, calm, until, byKind, js, clock, shot, D, AT} = t;
   const C = 'kite.101';
   const K = n => `read:ch.18:hale:18-${n}`;

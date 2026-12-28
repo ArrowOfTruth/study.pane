@@ -6,10 +6,9 @@
 // touched until you have. Unlike the app it also takes away in OneDrive what
 // was removed here, since this is where files are filed and renamed: into
 // OneDrive's own recycle bin, and never many at once without asking.
-'use strict';
-const fs = require('fs');
-const path = require('path');
-const crypto = require('crypto');
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
 
 // files at a time; how often one is tried; seconds to wait when OneDrive says
 // so
@@ -1107,7 +1106,7 @@ function whole(f, text) {
   fs.renameSync(`${f}.tmp`, f);
 }
 
-module.exports = {
+export {
   Cloud,
   day,
   dayOf,

@@ -1,9 +1,11 @@
-module.exports = async t => {
+import {screen} from 'electron';
+import fs from 'node:fs';
+import path from 'node:path';
+export default async t => {
   const {say, wait, calm, until, byKind, js, shot, wins} = t;
-  const fs = require('fs');
   const T = JSON.parse(
     fs.readFileSync(
-      require('path').join(
+      path.join(
         t.AT,
         'kite.101/agent/lec/ch.18/wkshts/extracurricular.dr.lark/kite.101.ch.18.extracurricular.dr.lark.part.01.wksht.pdf.times.json',
       ),
@@ -27,9 +29,7 @@ module.exports = async t => {
   say(true, 'windows', {
     vid: v.getBounds(),
     answers: a.getBounds(),
-    screens: require('electron')
-      .screen.getAllDisplays()
-      .map(d => d.workArea),
+    screens: screen.getAllDisplays().map(d => d.workArea),
   });
   const inside = f => {
     const fr = a.webContents.mainFrame.framesInSubtree.find(x =>

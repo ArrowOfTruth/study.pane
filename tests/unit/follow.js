@@ -1,19 +1,20 @@
 // The device follows the vid on the computer (follow.js).
-'use strict';
-const test = require('node:test');
-const {
-  assert,
-  fs,
-  path,
+import test from 'node:test';
+import crypto from 'node:crypto';
+import dgram from 'node:dgram';
+import {networks} from '../../windows/follow.js';
+import {
   C,
   V,
+  assert,
   folder,
-  tablet,
+  fs,
   key,
-} = require('../runners/unit.kit.js');
+  path,
+  tablet,
+} from '../runners/unit.kit.js';
 
 test('the tablet is told on home and school networks only, by the address that reaches everyone there', () => {
-  const {networks} = require('../../windows/follow.js');
   const i = (address, netmask, internal = false) => ({
     family: 'IPv4',
     address,
@@ -38,15 +39,13 @@ test('the tablet is told on home and school networks only, by the address that r
 });
 
 test('what the tablet hears is encrypted, new each second, says so when the vid closes, and then stops', async t => {
-  const crypto = require('crypto');
-  const dgram = require('dgram');
   const dir = folder(t);
   const got = [];
   const ear = dgram.createSocket('udp4');
   await new Promise(ok => ear.bind(0, '127.0.0.1', ok));
   process.env.STUDY_PANE_FOLLOW = `127.0.0.1:${ear.address().port}`;
-  delete require.cache[require.resolve('../../windows/follow.js')];
-  const {Follow} = require('../../windows/follow.js');
+  // a new one, which reads that address
+  const {Follow} = await import('../../windows/follow.js?another');
   let open = {key: `${C}|${V}`, path: 'a.wksht.pdf', page: 3, done: false};
   const f = new Follow(path.join(dir, 'link'), () => open);
   t.after(() => {

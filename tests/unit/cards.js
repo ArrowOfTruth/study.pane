@@ -1,18 +1,17 @@
 // The flashcards' rules (shared/rules/cards.js).
-'use strict';
-const test = require('node:test');
-const {
-  assert,
-  path,
-  read,
-  cards,
-  put,
-  done,
+import test from 'node:test';
+import {
   DAY,
   NOON,
+  assert,
+  cards,
+  done,
   every,
   key,
-} = require('../runners/unit.kit.js');
+  path,
+  put,
+  read,
+} from '../runners/unit.kit.js';
 
 test('a card comes back later each time you recall it, and soon when you miss it', () => {
   let s = null;

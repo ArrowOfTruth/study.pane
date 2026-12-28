@@ -4,7 +4,6 @@
 // again. Microsoft's own offer for this (/me/drive/root/subscriptions/socketIo)
 // speaks Socket.IO 4 over a WebSocket, of which this is the little that's
 // needed. The Android app has the same (Live.kt).
-'use strict';
 // ms before it's tried again: at first, at most, and after OneDrive said no
 const FIRST = 5_000;
 const MOST = 120_000;
@@ -151,4 +150,4 @@ class Live {
     });
   }
 }
-module.exports = {Live};
+export {Live};

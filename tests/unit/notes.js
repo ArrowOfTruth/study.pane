@@ -1,7 +1,11 @@
 // The typed notes (shared/rules/notebook.js).
-'use strict';
-const test = require('node:test');
-const {assert, notes, C, every} = require('../runners/unit.kit.js');
+import test from 'node:test';
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import * as pages from '../../windows/pages.js';
+import {C, assert, every, notes} from '../runners/unit.kit.js';
 
 test('a note typed on two devices: the one that has seen the other wins, else both stay, in every order', () => {
   const v = (device, html, at, saw = {}) => ({device, html, at, saw});
@@ -125,10 +129,6 @@ test('its numbered lists count the same way in Markdown as on the page: I, 1, A,
 });
 
 test("the pages for each class's notes: the same as the Android app makes, never over yours, and gone again when the class is", () => {
-  const pages = require('../../windows/pages.js');
-  const os = require('os');
-  const fs = require('fs');
-  const path = require('path');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pages.'));
   const c = {
     code: 'test.999',
@@ -151,7 +151,7 @@ test("the pages for each class's notes: the same as the Android app makes, never
     // tests/sync/shared/Basics.kt has OneDrive's check value of the same pages:
     // change both
     assert.equal(
-      require('crypto').createHash('sha256').update(b).digest('hex'),
+      crypto.createHash('sha256').update(b).digest('hex'),
       '3d5dbf6d9bf1bb70e6e8d42b393ef4a693b847be4e0d5e0cb1150ecd7415c322',
     );
     assert.ok(

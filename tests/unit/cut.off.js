@@ -1,20 +1,20 @@
 // The pane ends in the middle of saving, as when the power goes: really ended,
 // again and again, at any moment. What it said was kept is there, and no file
 // is half of one.
-'use strict';
-const test = require('node:test');
-const cp = require('node:child_process');
-const {
-  assert,
-  fs,
-  path,
+import test from 'node:test';
+import cp from 'node:child_process';
+import {pathToFileURL} from 'node:url';
+import {
+  C,
   PANE,
   Progress,
-  C,
+  assert,
   folder,
-} = require('../runners/unit.kit.js');
+  fs,
+  path,
+} from '../runners/unit.kit.js';
 
-const WRITER = `const { Progress } = require(${JSON.stringify(path.join(PANE, 'windows/progress.js'))}); const [dir, here] = process.argv.slice(1);
+const WRITER = `import { Progress } from '${pathToFileURL(path.join(PANE, 'windows/progress.js'))}'; const [dir, here] = process.argv.slice(1);
 const p = new Progress(dir, 'one'); for (const k of Object.values(p.kept)) k.keepIn(here);
 for (let n = 1; ; n++) {
   p.change('${C}', 'vid:' + n, { done: new Date().toISOString() });
@@ -32,9 +32,13 @@ test(
       const dir = path.join(top, 'progress');
       const here = path.join(top, 'local');
       fs.mkdirSync(here, {recursive: true});
-      const p = cp.spawn(process.execPath, ['-e', WRITER, dir, here], {
-        stdio: ['ignore', 'pipe', 'pipe'],
-      });
+      const p = cp.spawn(
+        process.execPath,
+        ['--input-type=module', '-e', WRITER, dir, here],
+        {
+          stdio: ['ignore', 'pipe', 'pipe'],
+        },
+      );
       let said = '';
       let wrong = '';
       p.stdout.on('data', d => {

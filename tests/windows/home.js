@@ -1,6 +1,6 @@
 // the main screen: the two menus, a course's lab and lecture apart, exams that
 // fold, and what's above the reading
-module.exports = async t => {
+export default async t => {
   const {say, wait, calm, until, byKind, js, shot} = t;
   const m = await until(() => byKind('main')[0]);
   await until(() => js(m, "!!document.querySelector('.row')"));

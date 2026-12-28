@@ -1,6 +1,6 @@
 // what a button is about stands out in the book: a flashcard's spot
 // (places.py), over its page however it's turned and zoomed, and away with H
-module.exports = async t => {
+export default async t => {
   const {say, wait, calm, until, byKind, js, shot} = t;
   const m = await until(() => byKind('main')[0]);
   await until(() => js(m, "!!document.querySelector('.row')"));

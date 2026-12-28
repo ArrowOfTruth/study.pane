@@ -1,8 +1,8 @@
 // the list: marking done, progress from the other computer and the tablet,
 // broken files, the snapshot, reading, maps
-const fs = require('fs');
-const path = require('path');
-module.exports = async t => {
+import fs from 'node:fs';
+import path from 'node:path';
+export default async t => {
   const {say, wait, calm, until, byKind, js, shot, J, wins, D} = t;
   const C = 'kite.101';
   const R = n => `read:ch.18:hale:18-${n}`;

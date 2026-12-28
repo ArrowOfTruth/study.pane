@@ -1,6 +1,6 @@
 // a window you come back to: one click works a button, and a click on a vid's
 // picture doesn't play it
-module.exports = async t => {
+export default async t => {
   const {say, wait, calm, until, byKind, js} = t;
   const m = await until(() => byKind('main')[0]);
   await until(() => js(m, "!!document.querySelector('.row')"));

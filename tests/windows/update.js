@@ -1,14 +1,15 @@
 // the pane opens while there's a newer version: it asks first thing, before all
 // of it has come, gets the rest, and installs it as it closes
-const fs = require('fs');
-const path = require('path');
-const http = require('http');
-const crypto = require('crypto');
-const cp = require('child_process');
+import cp from 'node:child_process';
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import http from 'node:http';
+import {syncBuiltinESMExports} from 'node:module';
+import path from 'node:path';
 const exe = Buffer.from('a newer pane'.repeat(9000));
 let hold = null;
 let ran = null;
-module.exports = async t => {
+export default async t => {
   const {say, until, asked, app} = t;
   const q = await until(
     () => asked().find(o => /^Update Study Pane/.test(o.message)),
@@ -40,7 +41,7 @@ module.exports = async t => {
   say(!!(await until(() => hold)), 'the first half of it came');
   hold();
 };
-module.exports.before = t => {
+export const before = t => {
   const dir = path.dirname(process.env.PT_LOG);
   const port = +process.env.STUDY_PANE_FOLLOW.split(':')[1] + 300;
   const mine = path.join(dir, 'version.json');
@@ -70,4 +71,6 @@ module.exports.before = t => {
     ran = a;
     return {unref() {}};
   };
+  // so that a module which imported it by name gets this one too
+  syncBuiltinESMExports();
 };

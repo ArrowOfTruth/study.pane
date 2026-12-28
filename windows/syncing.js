@@ -9,11 +9,10 @@
 // then is that one used. The one before goes to Windows' recycle bin. The one
 // place that says which folder is used is SETTING, which where.js, where.py,
 // and the workspace's home.py read.
-'use strict';
-const fs = require('fs');
-const path = require('path');
-const {Cloud, hash, Trouble, passed, mb} = require('./cloud.js');
-const {OWN, courses} = require('./where.js');
+import fs from 'node:fs';
+import path from 'node:path';
+import {Cloud, Trouble, hash, mb, passed} from './cloud.js';
+import {OWN, courses} from './where.js';
 
 // ms: how often it looks by itself; after the last change here; for several
 // messages at once
@@ -495,4 +494,4 @@ class Syncing {
     return ok;
   }
 }
-module.exports = {Syncing, kind};
+export {Syncing, kind};

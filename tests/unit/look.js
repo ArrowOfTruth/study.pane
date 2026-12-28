@@ -1,16 +1,16 @@
 // One list of colors, readable everywhere (shared/page/style.css).
-'use strict';
-const test = require('node:test');
-const {
-  assert,
-  fs,
-  path,
+import test from 'node:test';
+import {COLORS} from '../../windows/viewer.js';
+import {
   PANE,
-  read,
-  mark,
+  assert,
   done,
+  fs,
+  mark,
+  path,
+  read,
   tablet,
-} = require('../runners/unit.kit.js');
+} from '../runners/unit.kit.js';
 
 test('one list of colors: readable, and the only one', () => {
   const css = read('shared/page/style.css');
@@ -71,7 +71,6 @@ test('one list of colors: readable, and the only one', () => {
   }
   // the program reads the list itself, for a window before its page is there
   // and for the PDF viewer
-  const {COLORS} = require('../../windows/viewer.js');
   assert.equal(COLORS.bg, c.bg);
   assert.deepEqual(
     [

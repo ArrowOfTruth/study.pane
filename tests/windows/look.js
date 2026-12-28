@@ -1,6 +1,6 @@
 // the main screen's new look: the strip of chapters, the section and vid to go
 // on with, its wksht in the same line, and the map or the guide beside it
-module.exports = async t => {
+export default async t => {
   const {say, wait, calm, until, byKind, js, shot, J} = t;
   const m = await until(() => byKind('main')[0]);
   await until(() => js(m, "!!document.querySelector('.row')"));

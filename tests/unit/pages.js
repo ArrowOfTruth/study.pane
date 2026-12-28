@@ -1,17 +1,17 @@
 // The pages and what's around them fit together, on the computer and in the
 // Android app.
-'use strict';
-const test = require('node:test');
-const {
-  assert,
-  fs,
-  path,
-  vm,
+import test from 'node:test';
+import {PROGRAM} from '../../windows/where.js';
+import {
   HOME,
   PANE,
-  read,
+  assert,
   bundle,
-} = require('../runners/unit.kit.js');
+  fs,
+  path,
+  read,
+  vm,
+} from '../runners/unit.kit.js';
 
 const all = (dir, ends) =>
   fs.readdirSync(path.join(PANE, dir)).filter(f => f.endsWith(ends));
@@ -295,7 +295,7 @@ test("everything the app's pages ask the device for is there", () => {
 });
 
 test('Electron is the version the pane was tested with', t => {
-  const f = path.join(require('../../windows/where.js').PROGRAM, 'version');
+  const f = path.join(PROGRAM, 'version');
   if (!fs.existsSync(f)) return t.skip('program/ is not here');
   assert.equal(
     fs.readFileSync(f, 'utf8').trim(),

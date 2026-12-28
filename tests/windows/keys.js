@@ -1,6 +1,7 @@
 // the same keys in every window, the answers over a wksht, and unblurring them
 // from the vid
-module.exports = async t => {
+import {globalShortcut} from 'electron';
+export default async t => {
   const {say, wait, calm, until, byKind, js, shot} = t;
   const m = await until(() => byKind('main')[0]);
   await until(() => js(m, "!!document.querySelector('.row')"));
@@ -285,7 +286,6 @@ module.exports = async t => {
   await K(v, 'FS', 900);
   say(!v.isFullScreen(), 'FS leaves it');
   // a global hotkey, as Windows would call it (hotkeys.js presses the real one)
-  const {globalShortcut} = require('electron');
   const real = globalShortcut.register;
   const took = {};
   globalShortcut.register = function (k, f) {

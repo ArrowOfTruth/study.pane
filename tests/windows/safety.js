@@ -1,8 +1,8 @@
 // a page stays a page: it can't reach the computer, go somewhere else, or open
 // a program, and what comes from another device is only ever text
-const {shell} = require('electron');
-const fs = require('fs');
-const path = require('path');
+import {shell} from 'electron';
+import fs from 'node:fs';
+import path from 'node:path';
 const went = [];
 const ran = [];
 shell.openExternal = async u => {
@@ -14,7 +14,7 @@ shell.openPath = async f => {
 };
 const BAD =
   '<img src=x onerror="window.hit=1"><script>window.hit=1</script><a href="javascript:window.hit=1">here</a><iframe src="https://example.org"></iframe><b>kept</b>';
-module.exports = async t => {
+export default async t => {
   const {say, calm, until, wins, byKind, js} = t;
   const m = await until(() => byKind('main')[0]);
   await until(() => js(m, "!!document.querySelector('.row')"));
@@ -112,7 +112,7 @@ module.exports = async t => {
   );
   t.app.exit(0);
 };
-module.exports.before = t => {
+export const before = t => {
   const other = path.join(t.D, 'devices', 'other');
   fs.mkdirSync(other, {recursive: true});
   fs.writeFileSync(
@@ -131,5 +131,5 @@ module.exports.before = t => {
   );
 };
 // what this test tries is meant to be refused, and Chrome says so
-module.exports.refused =
+export const refused =
   /Content Security Policy|Not allowed to navigate top frame|Refused to connect/;

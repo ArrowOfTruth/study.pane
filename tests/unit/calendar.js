@@ -1,18 +1,17 @@
 // The calendar (shared/rules/dates.js), from each schedule.md.
-'use strict';
-const test = require('node:test');
-const {
-  assert,
-  fs,
-  path,
+import test from 'node:test';
+import {dates as days} from '../../windows/courses.js';
+import {
   HOME,
-  read,
+  assert,
   dates,
-  notes,
   done,
   every,
-} = require('../runners/unit.kit.js');
-const {dates: days} = require('../../windows/courses.js');
+  fs,
+  notes,
+  path,
+  read,
+} from '../runners/unit.kit.js';
 const SCHEDULE = `## Exam 1
 
 | Folder | Title | Tested |

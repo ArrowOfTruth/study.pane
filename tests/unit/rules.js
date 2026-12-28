@@ -1,8 +1,7 @@
 // The rules of vids, books, and wkshts (shared/rules/rules.js): what counts,
 // where you go on, and which page goes with what.
-'use strict';
-const test = require('node:test');
-const {assert, path, HOME, rules, V, put} = require('../runners/unit.kit.js');
+import test from 'node:test';
+import {HOME, V, assert, path, put, rules} from '../runners/unit.kit.js';
 
 test('watched parts join, and share counts only what was played', () => {
   assert.deepEqual(

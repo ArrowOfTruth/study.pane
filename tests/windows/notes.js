@@ -1,8 +1,11 @@
 // Class notes, typed: from the calendar's day, on lines the letters stay on,
 // with formatting; kept as you type, and together with another device's.
-const fs = require('fs');
-const path = require('path');
-module.exports = async t => {
+import {nativeImage} from 'electron';
+import fs from 'node:fs';
+import path from 'node:path';
+import {fileURLToPath} from 'node:url';
+import {empty} from '../../windows/pages.js';
+export default async t => {
   const {app, say, wait, calm, until, byKind, js, clock, shot, D} = t;
   const C = 'kite.101';
   const DAY = '2027-01-19';
@@ -98,9 +101,7 @@ module.exports = async t => {
   );
   say(
     !!(await until(() => fs.existsSync(ready))) &&
-      require(path.join(__dirname, '../../windows/pages.js')).empty(
-        fs.readFileSync(ready),
-      ),
+      empty(fs.readFileSync(ready)),
     'its pages for the pen are made ahead of time',
   );
   say(
@@ -393,9 +394,7 @@ module.exports = async t => {
       ),
     15000,
   );
-  const i1 = require('electron').nativeImage.createFromPath(
-    require('url').fileURLToPath(src),
-  );
+  const i1 = nativeImage.createFromPath(fileURLToPath(src));
   const z = i1.getSize();
   const px = (x, y) => [
     ...i1

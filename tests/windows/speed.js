@@ -1,7 +1,7 @@
 // how quick it is: from its start to the list, from chapter to chapter, each
 // screen beside it, a book, and a vid. The limits are far above what it takes,
 // for a busy computer: only something that got many times slower goes over them
-module.exports = async t => {
+export default async t => {
   const {say, calm, until, byKind, js} = t;
   const sure = (ms, most, what) =>
     say(ms <= most, `${what}: ${Math.round(ms)} ms, at most ${most}`);

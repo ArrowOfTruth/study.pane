@@ -1,23 +1,22 @@
 // Three years of studying: as much as the pane could ever hold, read and worked
 // out in a moment. The limits are many times what it takes now, so only
 // something that grows out of hand goes over them.
-'use strict';
-const test = require('node:test');
-const {
-  assert,
-  fs,
-  path,
-  Progress,
-  cards,
-  dates,
+import test from 'node:test';
+import {
   C,
-  folder,
-  put,
   DAY,
   NOON,
+  Progress,
+  assert,
+  cards,
+  dates,
   deck,
+  folder,
+  fs,
+  path,
+  put,
   unitOf,
-} = require('../runners/unit.kit.js');
+} from '../runners/unit.kit.js';
 const took = f => {
   const t = process.hrtime.bigint();
   const v = f();

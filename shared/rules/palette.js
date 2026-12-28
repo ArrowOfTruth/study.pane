@@ -7,8 +7,10 @@
 //   Each device keeps its own choice in devices/<device>/all.colors.json, one
 //   file for all the courses, and the newest choice of each list counts on
 //   every device:
-//     { version, courses: { is: { "kite.101": 1 }, at }, items: { is: [1, 2, 3,
-//     4, 5, 6], at } } is: null once it was put back. at: when, in ms
+//     { version, courses: { is: { "kite.101": 1 }, at },
+//       items: { is: [1, 2, 3, 4, 5, 6], at } }
+//     is: null once it was put back
+//     at: when, in ms
 import {YOURS} from './yours.js';
 
 const FORMAT = 1;

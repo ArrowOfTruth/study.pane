@@ -1,6 +1,6 @@
 // the layout goes by the shape of the window: small, large, and horizontal,
 // with the line between the chapter and the panel
-module.exports = async t => {
+export default async t => {
   const {say, until, byKind, js, shot, calm} = t;
   const m = await until(() => byKind('main')[0]);
   await until(() => js(m, "!!document.querySelector('.row')"));

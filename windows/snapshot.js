@@ -1,20 +1,19 @@
 // What there is to do, put together from the course folders (courses.js) and
 // your progress (progress.js), and the copy of it that the Android app shows:
 // cloud.sync/tablet/snapshot.json, which the app gets from OneDrive.
-//   node windows/snapshot.js write the app's copy again, if anything in it
-//   changed
+//   node windows/snapshot.js
+//     writes the app's copy again, if anything in it changed
 // The pane writes it while it's open. Everything that builds a wksht, study
 // guide, or map runs this too (deps.py), and so does cstm-git-commit-and-sync,
 // so a new file reaches the tablet without the pane being opened (2026.12.23).
-'use strict';
-const fs = require('fs');
-const os = require('os');
-const path = require('path');
-const {scan, answers} = require('./courses.js');
-const {Progress} = require('./progress.js');
-const captions = require('./captions.js');
-const rules = require('../shared/rules/rules.js');
-const {HOME, YOURS} = require('./where.js');
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import * as rules from '../shared/rules/rules.js';
+import * as captions from './captions.js';
+import {answers, scan} from './courses.js';
+import {Progress} from './progress.js';
+import {HOME, YOURS} from './where.js';
 
 /**
  * Everything a page shows, from a scan and your progress. Files go as true or
@@ -161,9 +160,9 @@ function write(root, file, progress, problems = []) {
   return true;
 }
 
-module.exports = {view, write};
+export {view, write};
 
-if (require.main === module) {
+if (import.meta.main) {
   const root = HOME;
   const sync = YOURS;
   const progress = new Progress(

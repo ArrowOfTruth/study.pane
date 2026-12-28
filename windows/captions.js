@@ -3,9 +3,8 @@
 // where a paragraph starts], ...], in seconds. The pane makes them when a vid
 // opens. The Android app gets them made, one file for each vid, in
 // cloud.sync/tablet/captions/ (snapshot.js).
-'use strict';
-const fs = require('fs');
-const path = require('path');
+import fs from 'node:fs';
+import path from 'node:path';
 // letters at once, which is two lines, and the seconds between two words that
 // end a caption
 const LONG = 80;
@@ -113,4 +112,4 @@ function write(files, folder) {
   }
 }
 
-module.exports = {captions, read, name, write};
+export {captions, read, name, write};

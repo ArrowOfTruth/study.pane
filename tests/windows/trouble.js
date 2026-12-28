@@ -1,8 +1,8 @@
 // what the panel says when something can't be shown, how to go on from there,
 // and the menus of its buttons
-module.exports = async t => {
+import {ipcMain} from 'electron';
+export default async t => {
   const {say, until, byKind, js, calm} = t;
-  const {ipcMain} = require('electron');
   const U = 'kite.101/lec/ch.18';
   const m = await until(() => byKind('main')[0]);
   await until(() => js(m, "!!document.querySelector('.row')"));

@@ -1,7 +1,7 @@
 // a chapter's parts: each with its name and one pane, which fold from the name
 // and stay so for that chapter; the chapters' names beside their numbers; and
 // the maps' own keys
-module.exports = async t => {
+export default async t => {
   const {say, calm, until, byKind, js, shot} = t;
   const m = await until(() => byKind('main')[0]);
   await until(() => js(m, "!!document.querySelector('.row')"));

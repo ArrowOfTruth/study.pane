@@ -1,9 +1,11 @@
 // the Settings window: the calendar's colors, a key that can't be used or that
 // something else has, a second one, putting them back, and a newer version. And
 // one look, light, whatever Windows is set to
-module.exports = async t => {
+import {ipcMain, nativeTheme, shell} from 'electron';
+import fs from 'node:fs';
+import path from 'node:path';
+export default async t => {
   const {say, until, byKind, js, shot, J, D} = t;
-  const {nativeTheme, ipcMain} = require('electron');
   const LIGHT = 'rgb(227, 223, 212)';
   // as where the pane was installed
   let v = {version: '2026.12.1', newer: '', said: ''};
@@ -242,8 +244,6 @@ module.exports = async t => {
     'the keyboard stays where it was',
   );
   await shot(s, 'colors');
-  const fs = require('fs');
-  const path = require('path');
   const other = path.join(D, 'devices/other/all.colors.json');
   fs.mkdirSync(path.dirname(other), {recursive: true});
   fs.writeFileSync(
@@ -324,7 +324,6 @@ module.exports = async t => {
     went,
   );
   // the pane's page on GitHub, by its button and by GH
-  const {shell} = require('electron');
   const opened = [];
   shell.openExternal = async u => {
     opened.push(u);

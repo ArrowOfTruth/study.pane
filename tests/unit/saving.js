@@ -1,28 +1,27 @@
 // What's yours (shared/rules/yours.js, progress.js): kept at once, saved to
 // this device's own files, put together from every device, and never written
 // over.
-'use strict';
-const test = require('node:test');
-const {
+import test from 'node:test';
+import {
+  C,
+  Progress,
+  R,
+  V,
+  WAS,
+  YOURS,
   assert,
+  cards,
+  done,
+  folder,
   fs,
+  key,
+  mark,
+  notes,
   os,
   path,
-  rules,
-  cards,
-  notes,
-  YOURS,
-  Progress,
-  C,
-  V,
-  R,
-  WAS,
-  folder,
   put,
-  mark,
-  done,
-  key,
-} = require('../runners/unit.kit.js');
+  rules,
+} from '../runners/unit.kit.js';
 
 test('two computers and a tablet: everything done counts, the newest wins, and no file is written by two devices', t => {
   const d = folder(t);

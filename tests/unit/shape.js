@@ -1,9 +1,8 @@
 // The screen's shape, which decides the layout (shared/rules/shapes.js),
 // whatever the device is.
-'use strict';
-const test = require('node:test');
-const {assert} = require('../runners/unit.kit.js');
-const {shapeOf} = require('../../shared/rules/shapes.js');
+import test from 'node:test';
+import {shapeOf} from '../../shared/rules/shapes.js';
+import {assert} from '../runners/unit.kit.js';
 const is = (w, h) => {
   const s = shapeOf(w, h);
   return `${s.is}${s.roomy ? ', roomy' : ''}`;

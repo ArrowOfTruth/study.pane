@@ -143,13 +143,15 @@ def folder(at: Path, version: str, pane: str, program: Path) -> None:
                 'productName': 'Study Pane',
                 'version': version,
                 'main': 'index.js',
+                'type': 'module',
             }
         )
         + '\n'
     )  # the same names as in get_program.py: they say where its settings are
     (app / 'index.js').write_text(
-        "require(process.env.STUDY_PANE_TEST || './windows/main.js'); // the variable is "
-        'for its tests\n'
+        "import {pathToFileURL} from 'node:url';\n"
+        'const test = process.env.STUDY_PANE_TEST;\n'
+        "await import(test ? pathToFileURL(test) : './windows/main.js');\n"
     )
     (app / 'version.json').write_text(json.dumps({'version': version, 'pane': pane}) + '\n')
 

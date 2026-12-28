@@ -5,12 +5,11 @@
 // packet to every device on the network, encrypted with a key that only the
 // synced folder has, and to the address the tablet left there, since Wi-Fi
 // drops packets meant for everyone more often.
-'use strict';
-const crypto = require('crypto');
-const dgram = require('dgram');
-const fs = require('fs');
-const os = require('os');
-const path = require('path');
+import crypto from 'node:crypto';
+import dgram from 'node:dgram';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 
 const PORT = 47402;
 const EVERY = 1000; // ms
@@ -204,4 +203,4 @@ class Follow {
     this.sockets.clear();
   }
 }
-module.exports = {Follow, networks, seal, PORT};
+export {Follow, networks, seal, PORT};

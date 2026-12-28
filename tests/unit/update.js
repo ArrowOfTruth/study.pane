@@ -1,14 +1,13 @@
 // Updates of the installed pane: only a later one, only a whole one, and
 // nothing at all for a folder someone works on.
-'use strict';
-const test = require('node:test');
-const assert = require('node:assert');
-const fs = require('fs');
-const os = require('os');
-const path = require('path');
-const http = require('http');
-const crypto = require('crypto');
-const {spawn} = require('child_process');
+import test from 'node:test';
+import assert from 'node:assert';
+import {spawn} from 'node:child_process';
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import http from 'node:http';
+import os from 'node:os';
+import path from 'node:path';
 
 const at = fs.mkdtempSync(path.join(os.tmpdir(), 'pane.update.'));
 const mine = path.join(at, 'mine.json');
@@ -39,7 +38,7 @@ let later;
 test.before(async () => {
   await new Promise(done => server.listen(0, '127.0.0.1', done));
   process.env.STUDY_PANE_LATEST = `http://127.0.0.1:${server.address().port}`;
-  ({Update, later} = require('../../windows/update.js'));
+  ({Update, later} = await import('../../windows/update.js'));
   fs.writeFileSync(mine, JSON.stringify({version: '2026.1225.900', pane: 'a'}));
 });
 test.after(() => {
@@ -64,7 +63,9 @@ test('later is by number, and the same pane released again is not', () => {
 
 test('a folder someone works on is never updated', () => {
   assert.equal(new Update(kept, path.join(at, 'none.json')).mine, null);
-  assert.ok(!fs.existsSync(path.join(__dirname, '../../version.json')));
+  assert.ok(
+    !fs.existsSync(path.join(import.meta.dirname, '../../version.json')),
+  );
 });
 
 test('a later one comes down, is still there after a restart, and goes once it is installed', async () => {

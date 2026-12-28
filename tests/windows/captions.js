@@ -1,5 +1,5 @@
 // a vid's captions, how large they are, and its transcript
-module.exports = async t => {
+export default async t => {
   const {say, calm, until, byKind, js, shot} = t;
   const C = 'kite.101';
   const m = await until(() => byKind('main')[0]);

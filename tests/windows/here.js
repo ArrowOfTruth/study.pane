@@ -1,9 +1,9 @@
 // after an update the pane opens where you were: a flashcard with its answer, a
 // part of the map, a class day. Without one, on the calendar
-module.exports = async t => {
+import fs from 'node:fs';
+import path from 'node:path';
+export default async t => {
   const {say, wait, calm, until, byKind, js, shot} = t;
-  const fs = require('fs');
-  const path = require('path');
   const m = await until(() => byKind('main')[0]);
   await until(() => js(m, "!!document.querySelector('.row')"));
   await js(m, "show('kite.101','lec','kite.101/lec/ch.18')");

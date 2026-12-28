@@ -1,11 +1,10 @@
 // A stand-in for Microsoft on this computer, for the tests of the computer's
 // own syncing: signing in, and a OneDrive in memory (Fake, fuzz.js) that
 // answers as the real one does.
-'use strict';
-const http = require('http');
-const crypto = require('crypto');
-const {Fake, quick} = require('./fuzz.js');
-const {Changed, Missing} = require('../../../windows/cloud.js');
+import crypto from 'node:crypto';
+import http from 'node:http';
+import {Changed, Missing} from '../../../windows/cloud.js';
+import {Fake, quick} from './fuzz.js';
 
 async function server({page = 200, port = 0} = {}) {
   const fake = new Fake(() => 0.9);
@@ -284,4 +283,4 @@ async function server({page = 200, port = 0} = {}) {
   };
   return s;
 }
-module.exports = {server, quick, Changed, Missing};
+export {server, quick, Changed, Missing};

@@ -3,10 +3,9 @@
 // 2026.12.26). They're the same, to the letter, as the ones the Android app
 // makes when you open a class's notes before these have come (Note.kt): the
 // same file twice is no conflict.
-'use strict';
-const fs = require('fs');
-const path = require('path');
-const notes = require('../shared/rules/notebook.js');
+import fs from 'node:fs';
+import path from 'node:path';
+import * as notes from '../shared/rules/notebook.js';
 
 const PAGES = 40;
 const W = 612;
@@ -148,4 +147,4 @@ function ready(dir, c, typed) {
   }
 }
 
-module.exports = {blank, empty, all, written, make, ready};
+export {blank, empty, all, written, make, ready};

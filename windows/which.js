@@ -3,9 +3,8 @@
 // 2026.12.27). It's the same bar in every window, also in one whose page isn't
 // ours (a map's own), so it brings its look with it. Nothing on the page is
 // touched otherwise.
-'use strict';
-const {ACTIONS} = require('../shared/rules/keys.js');
-const {COLORS: c} = require('./viewer.js');
+import {ACTIONS} from '../shared/rules/keys.js';
+import {COLORS as c} from './viewer.js';
 const NAMES = Object.fromEntries(ACTIONS.map(([a, name]) => [a, name]));
 const LOOK = `#which { position: fixed; left: 50%; bottom: 26px; transform: translateX(-50%); z-index: 2147483647; display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 8px; width: max-content; max-width: calc(100vw - 32px); box-sizing: border-box; margin: 0; padding: 10px 16px;
   color: ${c.text}; background: ${c.card}; border: 1px solid ${c.line}; border-radius: 24px; box-shadow: 0 10px 30px ${c.shade}40; font: 14px/1.3 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif; }
@@ -47,4 +46,4 @@ function which(win, hit) {
     )
     .catch(() => {});
 }
-module.exports = {which, ready};
+export {which, ready};

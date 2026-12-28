@@ -1,25 +1,30 @@
 // What there is to do, read from every course folder: its schedule, its
 // readmes, and which files exist. It never opens a PDF or a vid to find
 // anything out. What it reads:
-//   shared/kinds.json here every kind of file a course keeps: its folder, name,
-//   label, and how it's marked done
-//   <course>/agent/course/course.json the course's books and extracurricular
-//   speakers
-//   <course>/agent/course/schedule.md what each exam and practical covers, in
-//   study order, and the day of each class
-//   <course>/source/reading/<book>/readme.md a section for each unit ("##
-//   ch.18: …"): its PDF and its Reading table
-//   <course>/agent/<unit>/readme.md its Topics table, for which part of its
-//   concept map goes with a section (shared/rules/maps.js)
-//   <course>/source/vids/<unit>/<speaker>/readme.md one checkbox line per vid
-//   (title, link, length), then its files
+//   shared/kinds.json here
+//     every kind of file a course keeps: its folder, name, label, and how it's
+//     marked done
+//   <course>/agent/course/course.json
+//     the course's books and extracurricular speakers
+//   <course>/agent/course/schedule.md
+//     what each exam and practical covers, in study order, and the day of each
+//     class
+//   <course>/source/reading/<book>/readme.md
+//     a section for each unit ("## ch.18: …"): its PDF and its Reading table
+//   <course>/agent/<unit>/readme.md
+//     its Topics table, for which part of its concept map goes with a section
+//     (shared/rules/maps.js)
+//   <course>/source/vids/<unit>/<speaker>/readme.md
+//     one checkbox line per vid (title, link, length), then its files
 // A unit is a chapter or an exercise, by its name: lec/ch.18, lab/ex.27. Its
 // files are in source/<folder>/<unit>/<from>/ and product/<folder>/<unit>/,
 // where the file's name says who it's from; it is there when it has a folder in
 // agent/.
-'use strict';
-const fs = require('fs');
-const path = require('path');
+import fs from 'node:fs';
+import path from 'node:path';
+import * as maps from '../shared/rules/maps.js';
+import {load as mapOf} from './maps.js';
+import * as where from './where.js';
 
 const read = p => {
   try {
@@ -41,9 +46,6 @@ const list = (p, want) => {
 };
 const dirs = p => list(p, d => d.isDirectory());
 const files = p => list(p, d => d.isFile());
-const maps = require('../shared/rules/maps.js');
-const {load: mapOf} = require('./maps.js');
-const where = require('./where.js');
 const plain = s =>
   s
     .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
@@ -813,7 +815,7 @@ function answers(root, wksht) {
   };
 }
 
-module.exports = {
+export {
   scan,
   readings,
   vids,

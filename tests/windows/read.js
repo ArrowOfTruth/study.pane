@@ -1,11 +1,11 @@
 // A book and its wksht: the answers and the tablet turn with the book's pages,
 // and start where a section does.
-module.exports = async t => {
+import crypto from 'node:crypto';
+import dgram from 'node:dgram';
+import fs from 'node:fs';
+import path from 'node:path';
+export default async t => {
   const {say, wait, calm, until, byKind, js, shot, D, app} = t;
-  const dgram = require('dgram');
-  const crypto = require('crypto');
-  const fs = require('fs');
-  const path = require('path');
   const W = 'kite.101|wksht:ch.18:hale';
   const heard = [];
   const s = dgram.createSocket('udp4');
@@ -180,9 +180,7 @@ module.exports = async t => {
   a.close();
   await calm();
   const kinds = JSON.parse(
-    require('fs').readFileSync(
-      require('path').join(process.env.STUDY_PANE_LOCAL, 'windows.json'),
-    ),
+    fs.readFileSync(path.join(process.env.STUDY_PANE_LOCAL, 'windows.json')),
   );
   say(
     kinds['answers.book']?.width === 820 && !kinds.answers,

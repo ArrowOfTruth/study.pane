@@ -1,7 +1,7 @@
 // nothing on the main screen, in Settings, or in a vid's window zooms: not with
 // two fingers, not with Ctrl and the wheel, and not with Ctrl and + or -. A
 // PDF's pages still do (books.js)
-module.exports = async t => {
+export default async t => {
   const {say, calm, until, byKind, js} = t;
   const C = 'kite.101';
   const m = await until(() => byKind('main')[0]);

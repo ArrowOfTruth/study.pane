@@ -1,15 +1,16 @@
 // The computer's own syncing (windows/syncing.js, cloud.js, onedrive.js,
 // live.js), with a stand-in for Microsoft on this computer.
 // tests/sync/computer/fuzz.js does the same at random, for much longer.
-'use strict';
-const test = require('node:test');
-const {assert, fs, os, path, PANE} = require('../runners/unit.kit.js');
-const {Fake, round} = require('../sync/computer/fuzz.js');
-const {server} = require('../sync/computer/server.js');
-const {Cloud, Quick, decide, day, dayOf} = require('../../windows/cloud.js');
-const {Drive} = require('../../windows/onedrive.js');
-const {Live} = require('../../windows/live.js');
-const {Syncing, kind} = require('../../windows/syncing.js');
+import test from 'node:test';
+import cp from 'node:child_process';
+import {pathToFileURL} from 'node:url';
+import {Cloud, Quick, day, dayOf, decide} from '../../windows/cloud.js';
+import {Live} from '../../windows/live.js';
+import {Drive} from '../../windows/onedrive.js';
+import {Syncing, kind} from '../../windows/syncing.js';
+import {PANE, assert, fs, os, path} from '../runners/unit.kit.js';
+import {Fake, round} from '../sync/computer/fuzz.js';
+import {server} from '../sync/computer/server.js';
 const until = async (f, w) => {
   for (let i = 0; i < 200; i++) {
     if (await f()) return;
@@ -587,7 +588,6 @@ test('nothing is left of the old folder and the way back to it', () => {
 });
 
 test('the folder you chose is the one the pane and its scripts use, and one with no course in it never is', () => {
-  const cp = require('child_process');
   const d = fs.mkdtempSync(path.join(os.tmpdir(), 'chosen.'));
   const at = path.join(d, 'courses');
   const env = {...process.env, USERPROFILE: d, HOME: d};
@@ -602,8 +602,9 @@ test('the folder you chose is the one the pane and its scripts use, and one with
     cp.execFileSync(
       process.execPath,
       [
+        '--input-type=module',
         '-e',
-        `process.stdout.write(String(require(${JSON.stringify(path.join(PANE, 'windows/where.js'))}).HOME))`,
+        `import {HOME} from '${pathToFileURL(path.join(PANE, 'windows/where.js'))}'; process.stdout.write(String(HOME))`,
       ],
       {env, encoding: 'utf8'},
     );

@@ -1,10 +1,10 @@
 // The first start on a computer, from signing in to the pane itself, also
 // closed halfway. With a stand-in for Microsoft, and a folder of the test's
 // own.
-'use strict';
-const fs = require('fs');
-const path = require('path');
-const {server} = require('../sync/computer/server.js');
+import {shell} from 'electron';
+import fs from 'node:fs';
+import path from 'node:path';
+import {server} from '../sync/computer/server.js';
 const LOCAL = process.env.STUDY_PANE_LOCAL;
 const FROM = process.env.STUDY_PANE_COURSES;
 const OWN = path.join(LOCAL, 'own');
@@ -34,13 +34,12 @@ function files() {
   return all;
 }
 
-module.exports = async t => {
+export default async t => {
   const {app, say, until, byKind, js, calm, shot, wait, wins} = t;
   while (!s) {
     await wait(50);
   }
   if (process.env.PT_AGAIN === '1') return opened(t);
-  const {shell} = require('electron');
   const web = [];
   const all = files();
   shell.openExternal = async u => {
@@ -146,7 +145,7 @@ async function opened({app, say, until, byKind, js, calm, shot}) {
   app.exit(0);
 }
 
-module.exports.before = () => {
+export const before = () => {
   // the new start finds OneDrive where it was
   fs.writeFileSync(PORT, String(port));
   delete process.env.STUDY_PANE_COURSES;

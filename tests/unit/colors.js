@@ -1,17 +1,16 @@
 // The calendar's colors, chosen in Settings (shared/rules/palette.js).
-'use strict';
-const test = require('node:test');
-const {
+import test from 'node:test';
+import {
+  C,
+  Progress,
+  YOURS,
   assert,
-  path,
   colors,
   dates,
-  YOURS,
-  Progress,
-  C,
   folder,
+  path,
   put,
-} = require('../runners/unit.kit.js');
+} from '../runners/unit.kit.js';
 const {trade, gather, parse, ALL} = colors;
 const kind = YOURS.colors;
 const c = (code, color) => ({code, color});

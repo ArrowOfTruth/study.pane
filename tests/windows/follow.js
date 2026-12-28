@@ -1,11 +1,12 @@
 // The tablet is told which vid is open and which wksht page goes with it: heard
 // here as the tablet hears it.
-module.exports = async t => {
+import {BrowserWindow} from 'electron';
+import crypto from 'node:crypto';
+import dgram from 'node:dgram';
+import fs from 'node:fs';
+import path from 'node:path';
+export default async t => {
   const {say, wait, until, byKind, js, D, app} = t;
-  const dgram = require('dgram');
-  const crypto = require('crypto');
-  const fs = require('fs');
-  const path = require('path');
   const K = 'kite.101|vid:madeup01801';
   const link = path.join(D, '..', 'tablet', 'link');
   const heard = [];
@@ -91,7 +92,6 @@ module.exports = async t => {
   say(heard.length === q, 'then nothing is sent');
   say((await js(m, 'pane.following(true)')) === true, 'on again');
   say(!!(await until(() => last().key === K, 5000)), 'the vid again');
-  const {BrowserWindow} = require('electron');
   byKind('answers')[0]?.close();
   v.close();
   say(

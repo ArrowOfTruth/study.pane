@@ -1,20 +1,20 @@
 // What the unit tests share: files of their own, a course, the Android app's
 // page with a stand-in for the device, and a deck of flashcards.
-'use strict';
-const assert = require('node:assert');
-const fs = require('fs');
-const os = require('os');
-const path = require('path');
-const vm = require('vm');
-const {HOME, PANE} = require('../../windows/where.js');
+import esbuild from 'esbuild';
+import assert from 'node:assert';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import vm from 'node:vm';
+import * as cards from '../../shared/rules/cards.js';
+import * as dates from '../../shared/rules/dates.js';
+import * as notes from '../../shared/rules/notebook.js';
+import * as colors from '../../shared/rules/palette.js';
+import * as rules from '../../shared/rules/rules.js';
+import {YOURS} from '../../shared/rules/yours.js';
+import {Progress} from '../../windows/progress.js';
+import {HOME, PANE} from '../../windows/where.js';
 const read = f => fs.readFileSync(path.join(PANE, f), 'utf8');
-const rules = require('../../shared/rules/rules.js');
-const dates = require('../../shared/rules/dates.js');
-const cards = require('../../shared/rules/cards.js');
-const notes = require('../../shared/rules/notebook.js');
-const colors = require('../../shared/rules/palette.js');
-const {YOURS} = require('../../shared/rules/yours.js');
-const {Progress} = require('../../windows/progress.js');
 const C = 'kite.101';
 const V = 'vid:madeup01801';
 const R = 'read:ch.18:hale:18-1';
@@ -43,7 +43,7 @@ const kept = {};
  * `its`.
  */
 const bundle = lines =>
-  (kept[lines] ||= require('esbuild').buildSync({
+  (kept[lines] ||= esbuild.buildSync({
     stdin: {contents: lines, resolveDir: PANE},
     bundle: true,
     write: false,
@@ -263,7 +263,7 @@ const every = (n, exam, lines = [], at = NOON, done) =>
   cards.all(deck(n), [unitOf(exam, done)], {[C]: cards.replay(lines)}, at);
 const key = k => `ch.18:C-${k}`;
 
-module.exports = {
+export {
   assert,
   fs,
   os,

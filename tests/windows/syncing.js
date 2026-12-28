@@ -1,9 +1,10 @@
 // the computer's own syncing, from Settings: signing in, one that changed in
 // two places, and many gone at once. The first start is in setup.js. With a
 // stand-in for Microsoft, and a folder of the test's own
-const fs = require('fs');
-const path = require('path');
-const {server} = require('../sync/computer/server.js');
+import {dialog, shell} from 'electron';
+import fs from 'node:fs';
+import path from 'node:path';
+import {server} from '../sync/computer/server.js';
 const LOCAL = process.env.STUDY_PANE_LOCAL;
 const AT = process.env.STUDY_PANE_COURSES;
 const MINE = path.join(LOCAL, 'courses');
@@ -13,9 +14,8 @@ const port = fs.existsSync(PORT)
   : 21000 + (process.pid % 20000);
 const T = 'school/courses';
 let s = null;
-module.exports = async t => {
+export default async t => {
   const {app, say, until, byKind, js, calm, shot} = t;
-  const {shell, dialog} = require('electron');
   while (!s) {
     await t.wait(50);
   }
@@ -237,7 +237,7 @@ const behind = async t => {
   say(false, 'it goes on once it is closed');
   app.exit(1);
 };
-module.exports.before = () => {
+export const before = () => {
   if (process.env.PT_AGAIN !== '1') {
     fs.cpSync(AT, MINE, {recursive: true, preserveTimestamps: true});
   }

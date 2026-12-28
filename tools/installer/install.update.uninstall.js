@@ -4,12 +4,16 @@
 // this same file says yes to the question whether to install (STUDY_PANE_TEST).
 //    node install.update.uninstall.js <the older installer> <a folder with the
 //    newer one and its version.json>
-'use strict';
-const fs = require('fs');
-const path = require('path');
+import assert from 'node:assert';
+import {spawn, spawnSync} from 'node:child_process';
+import fs from 'node:fs';
+import http from 'node:http';
+import os from 'node:os';
+import path from 'node:path';
+import {pathToFileURL} from 'node:url';
 
 if (process.versions.electron) {
-  const {dialog} = require('electron');
+  const {dialog} = await import('electron');
   dialog.showMessageBox = async (w, o) => {
     const q = o || w;
     fs.appendFileSync(
@@ -18,7 +22,9 @@ if (process.versions.electron) {
     );
     return {response: 0};
   };
-  require(path.join(process.resourcesPath, 'app/windows/main.js'));
+  await import(
+    pathToFileURL(path.join(process.resourcesPath, 'app/windows/main.js'))
+  );
 } else {
   go().then(
     () => process.exit(0),
@@ -30,10 +36,6 @@ if (process.versions.electron) {
 }
 
 async function go() {
-  const assert = require('assert');
-  const os = require('os');
-  const http = require('http');
-  const {spawn, spawnSync} = require('child_process');
   if (!process.env.GITHUB_ACTIONS) {
     throw new Error(
       "This installs and uninstalls the pane, so it's only for GitHub's computers.",
@@ -143,7 +145,7 @@ async function go() {
     env: {
       ...process.env,
       STUDY_PANE_LATEST: `http://127.0.0.1:${server.address().port}`,
-      STUDY_PANE_TEST: __filename,
+      STUDY_PANE_TEST: import.meta.filename,
       PANE_ASKED: asked,
     },
   }).unref();

@@ -1,16 +1,17 @@
 // A course, read from its folders (courses.js).
-'use strict';
-const test = require('node:test');
-const {
+import test from 'node:test';
+import {answers, answersPdf, scan, slidesPdf} from '../../windows/courses.js';
+import * as where from '../../windows/where.js';
+import {
+  PANE,
+  V,
   assert,
+  folder,
   fs,
   path,
-  PANE,
-  read,
-  V,
-  folder,
   put,
-} = require('../runners/unit.kit.js');
+  read,
+} from '../runners/unit.kit.js';
 /**
  * A small course in the layout that readme.md describes: a chapter with two
  * books, a vid, and its wkshts, and an exercise.
@@ -95,8 +96,6 @@ function course(d) {
   return r;
 }
 test("a course's own files are read in agent/course/, and where they were before", t => {
-  const {scan} = require('../../windows/courses.js');
-  const where = require('../../windows/where.js');
   const d = folder(t);
   const r = course(d);
   const before = scan(d);
@@ -117,12 +116,6 @@ test("a course's own files are read in agent/course/, and where they were before
   assert.ok(where.courses(d) && before.courses[0].groups.length === 2);
 });
 test('a course is read from its source, product, and agent folders', t => {
-  const {
-    scan,
-    answers,
-    answersPdf,
-    slidesPdf,
-  } = require('../../windows/courses.js');
   const d = folder(t);
   const r = course(d);
   const {

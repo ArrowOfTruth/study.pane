@@ -1,10 +1,10 @@
-module.exports = async t => {
+import {screen} from 'electron';
+import fs from 'node:fs';
+import path from 'node:path';
+export default async t => {
   const {say, wait, calm, until, byKind, js, shot} = t;
-  const {screen} = require('electron');
   const p = screen.getPrimaryDisplay();
   screen.getAllDisplays = () => [p];
-  const fs = require('fs');
-  const path = require('path');
   const m = await until(() => byKind('main')[0]);
   await until(() => js(m, "!!document.querySelector('.row')"));
   await js(m, "show('kite.101','lec','kite.101/lec/ch.18')");
