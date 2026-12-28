@@ -554,11 +554,16 @@ internal class Pass(private val context: Context) {
       throw wrong.cause ?: wrong
     }
 
-    /** Takes away empty folders here. One with something in it stays. */
+    /**
+     * Takes away empty folders here. One with something in it stays.
+     *
+     * A save makes a folder and puts its file there under the same lock, so none goes in between.
+     * It's held for one folder at a time: a save never waits for all of them.
+     */
     fun empty(folder: File) {
       for (inside in folder.listFiles(File::isDirectory).orEmpty()) {
         empty(inside)
-        inside.delete()
+        synchronized(Store.lock) { inside.delete() }
       }
     }
   }

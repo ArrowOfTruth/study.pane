@@ -3,6 +3,7 @@ package study.pane.app
 import android.net.ConnectivityManager
 import android.net.Network
 import java.io.File
+import kotlin.concurrent.thread
 import org.json.JSONObject
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -54,6 +55,31 @@ internal class PassTest : Answered() {
     synced()
     assertFalse(here(WKSHT).parentFile?.exists() == true)
   }
+
+  @Test
+  fun `a folder that's still empty as a save puts its file there stays until it has`() {
+    synced()
+    val place = here(NOTES)
+    val part = here("study.pane/a.notes.pdf.tmp").apply { writeText("a class") }
+    var said = ""
+    val sync = thread(start = false) { said = its.sync() }
+    synchronized(Store.lock) {
+      place.makeFolder()
+      sync.start()
+      while (sync.isAlive && !isWaiting()) sync.join(5)
+      Store.put(from = part, to = place)
+    }
+    sync.join()
+    assertEquals("", said)
+    assertEquals("a class", place.readText())
+  }
+
+  /** Says whether the sync waits for the lock that a save has. */
+  private fun isWaiting() =
+    Thread.getAllStackTraces().any { (thread, at) ->
+      thread.state == Thread.State.BLOCKED &&
+        at.firstOrNull()?.className?.startsWith(Pass::class.java.name) == true
+    }
 
   /** Has every folder read again the next time. */
   private fun anew() {
@@ -257,6 +283,7 @@ internal class PassTest : Answered() {
     /** What a wksht has that was written on (Store). */
     const val MARK = " /ObjStm"
     const val TEXT = "a wksht"
+    const val NOTES = "kite.101/product/notes/lec/2026.12.28/a.notes.pdf"
     val NAME = LIST.substringAfterLast('/')
     const val STATE = "onedrive.json"
     const val THERE = "there"
