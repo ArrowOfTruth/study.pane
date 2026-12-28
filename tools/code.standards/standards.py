@@ -1,10 +1,13 @@
 """Check the code against the published standards, with the tools everyone uses for that.
 
-    python tools/standards.py get              install the tools that are missing
-    python tools/standards.py check [FOLDER]   every check on that repo. Without a name: this one
-    python tools/standards.py check --only ruff ty    only these checks
-    python tools/standards.py fix [FOLDER]     the layout, and what a tool can correct safely
-    python tools/standards.py test             plant a fault for each check, which has to find it
+    python tools/code.standards/standards.py get      install the tools that are missing
+    python tools/code.standards/standards.py check [FOLDER]    every check on that repo. Without a
+        name: this one
+    python tools/code.standards/standards.py check --only ruff ty    only these checks
+    python tools/code.standards/standards.py fix [FOLDER]    the layout, and what a tool can
+        correct safely
+    python tools/code.standards/standards.py test     plant a fault for each check, which has to
+        find it
 
 Which standard each language goes by, and which rules are off and why, is in the shared rules'
 standards.md. The settings are in tools/code.standards/settings/, a file for each tool. The other
@@ -40,6 +43,7 @@ from types import ModuleType
 from typing import cast
 from xml.etree import ElementTree as ET
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'common'))
 from repo import AWAY, PANE
 
 HERE = Path(__file__).resolve().parent
@@ -50,8 +54,16 @@ SCRIPTS = ENVIRONMENT / ('Scripts' if WINDOWS else 'bin')
 OTHERS = AWAY / 'standards'
 LOCK = HERE / 'standards.lock.json'
 NEEDS = HERE / 'standards.txt'
-SETTINGS = HERE / 'code.standards/settings'  # each tool is given the path of its own
+SETTINGS = HERE / 'settings'  # each tool is given the path of its own
 STAMP = '.made.from'
+SHARED = (  # the folders of this repo with a script that another repo's can use
+    'course.tools',
+    'tools/build',
+    'tools/code.standards',
+    'tools/common',
+    'tools/release',
+    'tools',
+)
 COMPILING = threading.Lock()  # two checks read the compiled app, and only one may make it
 
 # Kotlin's compiler and Android Lint still use a part of Java that will go one day
@@ -242,7 +254,7 @@ def get() -> None:
 def places(at: Path) -> list[str]:
     """Give the folders a repo's scripts import each other from, for ty."""
     found = sorted({file.parent for file in ours(at, re.compile(r'\.py$'))})
-    shared = [PANE / 'course.tools', PANE / 'tools'] if at != PANE else []
+    shared = [PANE / folder for folder in SHARED] if at != PANE else []
     if at != PANE:  # and a course's script uses the ones that all courses share
         shared += PANE.parent.glob('*/.claude/scripts')
     return [part for folder in [*found, *shared] for part in ('--extra-search-path', str(folder))]
@@ -296,7 +308,7 @@ def kotlin(files: Sequence[str | Path], classpath: Sequence[Path], to: Path) -> 
 
 def builder() -> ModuleType:
     """Give the script that builds the app. It uses this one too, so it's not at the top."""
-    sys.path.insert(0, str(PANE / 'apps/android'))
+    sys.path.insert(0, str(PANE / 'tools/build'))
     return importlib.import_module('build_app')
 
 

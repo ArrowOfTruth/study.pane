@@ -1,4 +1,4 @@
-"""Tests of tools/github.py: having the tests run on GitHub, and what comes back.
+"""Tests of tools/release/github.py: having the tests run on GitHub, and what comes back.
 
 GitHub, Git, and the app are all made up here.
 """
@@ -170,7 +170,7 @@ class Checking(GitHub):
             changes=lambda: self.open,
             passed=lambda _: True,
         )
-        self.instead(github.look, stop=lambda: None)
+        self.instead(github.find_private, stop=lambda: None)
         self.instead(
             github.tested,
             code=NOW.__getitem__,
@@ -326,9 +326,11 @@ class OnGitHub(Case):
 
     def test_its_own_tests(self) -> None:
         """Its own tests."""
-        self.instead(github.subprocess, run=Programs(lambda a: int('look.py' in a[3])).run)
+        self.instead(github.subprocess, run=Programs(lambda a: int('find_private.py' in a[3])).run)
         self.stops('1', github.own)
-        self.assertIn('ERROR tools/look.py\n    it failed', self.printed.getvalue())
+        self.assertIn(
+            'ERROR tools/release/find_private.py\n    it failed', self.printed.getvalue()
+        )
         self.instead(github.subprocess, run=Programs(lambda _: 0).run)
         self.stops('0', github.own)
 
@@ -343,7 +345,7 @@ class OnGitHub(Case):
         self.assertEqual(did, [(BRANCH, 'what', ['--all']), (BRANCH, 'front')])
         github.main(['hash'])
         self.assertRegex(self.printed.getvalue(), r'[0-9a-f]{32}\n$')
-        self.stops('python tools/github.py', github.main, [])
+        self.stops('python tools/release/github.py', github.main, [])
 
     def test_names_of_branches(self) -> None:
         """Names of branches."""

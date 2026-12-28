@@ -5,9 +5,9 @@
 //     node --expose-internals covered.js test
 //
 // Each number belongs to a place in a script. The pane's pages are put together
-// from many files (build.py), so what ran there is taken back to the files that
-// we write, word by word: a source map only knows the places roughly, and then
-// the same branch would count as two.
+// from many files (build_pages.py), so what ran there is taken back to the files
+// that we write, word by word: a source map only knows the places roughly, and
+// then the same branch would count as two.
 import fs from 'node:fs';
 import {createRequire} from 'node:module';
 import path from 'node:path';

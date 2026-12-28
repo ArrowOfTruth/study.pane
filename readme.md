@@ -152,11 +152,11 @@ Study Pane is a window on a Windows computer (Electron), and an Android app for 
 | Folder | What it has |
 |---|---|
 | `apps/windows/` | the computer's app, in Electron: `main.js` has the windows, `courses.js` reads the courses, and `page/` has the pages that only it has (vids, PDFs, answers, settings) |
-| `apps/android/` | the tablet's and phone's app, in Kotlin, built without Gradle by `build_app.py`, and the pages that only it has |
+| `apps/android/` | the tablet's and phone's app, in Kotlin, built without Gradle by `tools/build/build_app.py`, and the pages that only it has |
 | `apps/shared/` | what both are made of: the main screen (`page/`), with its calendar, flashcards, maps, and class notes, one list of colors, the rules both go by (`rules/`), and the kinds of files a course can have |
 | `course.tools/` | scripts that get a course's files ready for the pane: its flashcards, where each one is in the book, and when each page of a wksht goes with its vid |
 | `tests/` | the tests, all started by `run.py`: each part's rules (`unit/`), the windows (`windows/`), the Android app on a virtual tablet (`tablet/`), and syncing (`sync/`). `made.up/` makes the courses they run on, and `runners/` runs them |
-| `tools/` | putting the pages together (`build.py`, with esbuild, into `built/`), testing on GitHub, the record of what passed, what the tests reach (`covered.py`), the pictures above (`pictures.py`), and the packages, with the Windows installer (`installer/`) |
+| `tools/` | putting the pages together (`build/build_pages.py`, with esbuild, into `built/`), testing on GitHub, the record of what passed, what the tests reach (`covered.py`), the pictures above (`release/pictures.py`), and the packages, with the Windows installer (`build/installer/`) |
 
 ## What a course looks like
 
@@ -172,7 +172,7 @@ python tests/made.up/made_up.py
 The newest [release](https://github.com/ArrowOfTruth/study.pane/releases/latest) has an installer for Windows and the Android app. Both offer later versions by themselves. Or from the code, on Windows, with Node.js and Python:
 
 ```
-python apps/windows/get_program.py <an empty folder>
+python tools/build/get_program.py <an empty folder>
 program\study.pane.exe
 ```
 
@@ -197,7 +197,7 @@ Every test has a level (unit, integration, system, acceptance) and its purposes 
 
 ## Always the newest
 
-On purpose, nothing is fixed to a version. Each run starts by taking the newest of everything: GitHub's computers, Java, Python, and Node by name, and Electron, Google's libraries, and the build tools with `tools/updates.py`. All the tests then run on just that, so a new version that breaks something stops the release, and what's in use stays as it is. If the pane can't be made to work with it, just that version is left out until there's a newer one (`updates.py hold`).
+On purpose, nothing is fixed to a version. Each run starts by taking the newest of everything: GitHub's computers, Java, Python, and Node by name, and Electron, Google's libraries, and the build tools with `tools/build/updates.py`. All the tests then run on just that, so a new version that breaks something stops the release, and what's in use stays as it is. If the pane can't be made to work with it, just that version is left out until there's a newer one (`updates.py hold`).
 
 ## License
 

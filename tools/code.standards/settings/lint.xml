@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- Android Lint checks the app (tools/standards.py). Every rule is on, also those that Lint leaves
+<!-- Android Lint checks the app (tools/code.standards/standards.py). Every rule is on, also those that Lint leaves
      out by itself, but for the ones here, each with its reason. They're in the shared rules'
      standards.md too, and the user sees that list. -->
 <lint>

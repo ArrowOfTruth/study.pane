@@ -1,6 +1,6 @@
 """Build the study pane's Android app, to try it.
 
-What tablets get is the package on GitHub, made after every test has passed (tools/package.py).
+What tablets get is the package on GitHub, made after every test has passed (package.py).
 
     python build_app.py            build and sign it, in build/ of the folder for what is tried
                                    (AWAY in where.py)
@@ -15,12 +15,12 @@ What tablets get is the package on GitHub, made after every test has passed (too
 
 Needs the Android SDK in C:/Android (platforms/android-37.2, build-tools/37.0.0) and a JDK 24 or
 newer on the path. No Gradle: it runs aapt2, Kotlin's compiler, javac, R8, zipalign, and apksigner
-itself. Kotlin's compiler comes by itself: tools/standards.lock.json says which one. The wksht
-screen uses Google's PDF library: libs.txt names every part of it, with its fingerprint. The app's
-pages are the pane's own, put together by tools/build.py with apps/android/page/tablet.js and
-in.vid.js in place of preload.js, so a change to the pane's main screen or its vid player shows in
-the app at its next build. Each build carries a fingerprint of everything it was made from,
-which check compares with the code as it is now.
+itself. Kotlin's compiler comes by itself: standards.lock.json in tools/code.standards/ says which
+one. The wksht screen uses Google's PDF library: libs.txt names every part of it, with its
+fingerprint. The app's pages are the pane's own, put together by build_pages.py with
+apps/android/page/tablet.js and in.vid.js in place of preload.js, so a change to the pane's main
+screen or its vid player shows in the app at its next build. Each build carries a fingerprint of
+everything it was made from, which check compares with the code as it is now.
 
 The app is signed with the key in the keys/ folder of the pane in use, made the first time. Android
 only installs an update signed with the same key, so if that folder is lost, the app has to be
@@ -42,13 +42,12 @@ import urllib.request
 import zipfile
 from pathlib import Path
 
-HERE = Path(__file__).resolve().parent
-PANE = HERE.parents[1]
-sys.path[:0] = [str(PANE / 'course.tools'), str(PANE / 'tools')]
-import build  # noqa: E402 - found once the path above is set
-import standards  # noqa: E402 - the same
-from where import AWAY, EXE, LIVE, sure  # noqa: E402 - the same
+import build_pages  # it puts the folders of the next two on the path
+import standards
+from where import AWAY, EXE, LIVE, sure
 
+PANE = Path(__file__).resolve().parents[2]
+HERE = PANE / 'apps/android'  # the app's own folder
 SDK = Path(os.environ.get('ANDROID_HOME', 'C:/Android'))
 TOOLS, PLATFORM = SDK / 'build-tools/37.0.0', SDK / 'platforms/android-37.2/android.jar'
 KEYS = Path(
@@ -232,9 +231,9 @@ def unpack(t: Path) -> tuple[list[Path], list[Path], list[str], list[str], dict[
 
 
 def page(to: Path) -> None:
-    """Put the app's pages in it (tools/build.py), without their source maps."""
-    build.build(kinds=('android',))
-    shutil.copytree(build.BUILT / 'android', to, ignore=shutil.ignore_patterns('*.map'))
+    """Put the app's pages in it (tools/build/build_pages.py), without their source maps."""
+    build_pages.build(kinds=('android',))
+    shutil.copytree(build_pages.BUILT / 'android', to, ignore=shutil.ignore_patterns('*.map'))
     (to / 'made.from').write_text(fingerprint(), encoding='ascii')
 
 
@@ -264,9 +263,10 @@ def fingerprint() -> str:
 
     Line endings don't count: git can change them.
     """
-    h = hashlib.sha256(build.how().encode())
+    h = hashlib.sha256(build_pages.how().encode())
     for f in [
         *SHARED,
+        PANE / 'tools/build/build_app.py',
         *sorted(
             (
                 p

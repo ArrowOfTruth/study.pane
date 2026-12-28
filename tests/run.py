@@ -26,10 +26,10 @@ import subprocess
 import sys
 from pathlib import Path
 
-TESTS = Path(__file__).resolve().parent
-sys.path.insert(0, str(TESTS.parent / 'tools'))
-import build  # noqa: E402 - found once the path above is set
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'tools/build'))
+import build_pages
 
+TESTS = Path(__file__).resolve().parent
 RUNNERS = TESTS / 'runners'
 HOW = {
     'unit': ['node', 'windows.js'],
@@ -48,7 +48,7 @@ if __name__ == '__main__':
     if what not in HOW:
         sys.exit(__doc__)
     if what in ('unit', 'windows'):
-        build.build()  # the pages, as they are now
+        build_pages.build()  # the pages, as they are now
     program, runner, *first = HOW[what]
     sys.exit(
         subprocess.run([program, str(RUNNERS / runner), *first, *rest], check=False).returncode

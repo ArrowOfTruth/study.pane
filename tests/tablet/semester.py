@@ -2,7 +2,7 @@
 
 The same made-up day as on the computer (made.up/made_semester.py, windows/semester.js), at a
 tablet's size and at a phone's. Part of tablet.py, which runs it. The readme's pictures of the app
-are taken here (tools/pictures.py).
+are taken here (tools/release/pictures.py).
 """
 
 import datetime as dt

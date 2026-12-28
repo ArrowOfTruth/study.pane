@@ -13,7 +13,15 @@ from pathlib import Path
 
 PANE = Path(__file__).resolve().parents[2]
 HERE = PANE / 'tests/python'
-TOOLS = ('tools', 'course.tools', 'tests/runners', 'apps/android', 'apps/windows')
+TOOLS = (
+    'tools',
+    'tools/build',
+    'tools/code.standards',
+    'tools/common',
+    'tools/release',
+    'course.tools',
+    'tests/runners',
+)
 
 
 def main(names: list[str]) -> bool:

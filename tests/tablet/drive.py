@@ -1135,7 +1135,7 @@ def newer_app() -> tuple[int, Path]:
     folder = tablet.out / f'newer.{threading.get_ident()}.{code}'
     # one that's made for measuring only takes another of its kind in its place
     kind = ['--measured'] if 'measured' in sure(tablet.apk).name else []
-    builder = str(PANE / 'apps/android/build_app.py')
+    builder = str(PANE / 'tools/build/build_app.py')
     p = subprocess.run(
         [
             *(sys.executable, '-X', 'utf8', builder, *kind),

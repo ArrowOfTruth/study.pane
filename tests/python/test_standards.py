@@ -1,4 +1,4 @@
-"""Tests of tools/standards.py: getting the tools, and what it says of what they find.
+"""Tests of tools/code.standards/standards.py: getting the tools, and what it says of theirs.
 
 Whether each tool finds a fault is in its own test (standards.py test), which starts them all.
 """
@@ -215,8 +215,8 @@ class Commands(Case):
     def test_a_course_reaches_the_shared_scripts(self) -> None:
         """A course reaches the shared scripts."""
         self.instead(standards, ours=lambda *_: [self.folder / 'a.py'])
-        self.assertIn(str(PANE / 'tools'), standards.places(self.folder))
-        self.assertNotIn(str(PANE / 'tools'), standards.places(PANE))
+        self.assertIn(str(PANE / 'tools/common'), standards.places(self.folder))
+        self.assertNotIn(str(PANE / 'tools/common'), standards.places(PANE))
 
     def test_detekt_knows_what_the_app_is_compiled_with(self) -> None:
         """Detekt knows what the app is compiled with."""

@@ -1,19 +1,19 @@
 """The study pane's tests and its Android app, on GitHub's computers.
 
-    python tools/github.py check <branch> "<what changed>"                send the commits here to
+    python tools/release/github.py check <branch> "<what changed>"        send the commits here to
         that branch, and have what's left tested on them. All of it passed: the app comes back
-    python tools/github.py check <branch> "<what changed>" --all          every test again
-    python tools/github.py check <branch> "<what changed>" front lasso    only these
+    python tools/release/github.py check <branch> "<what changed>" --all  every test again
+    python tools/release/github.py check <branch> "<what changed>" front lasso    only these
 
-    python tools/github.py repeat <branch> <test> [times]                 one of the virtual
+    python tools/release/github.py repeat <branch> <test> [times]         one of the virtual
         tablet's tests, this many times on each of 16 of them, to catch what fails only now and
         then
 
-    python tools/github.py plan                  on GitHub: what this push needs, for
+    python tools/release/github.py plan          on GitHub: what this push needs, for
         .github/workflows/tests.yml
-    python tools/github.py own                   the tools' own tests
-    python tools/github.py hash                  one name for this very code
-    python tools/github.py test
+    python tools/release/github.py own           the tools' own tests
+    python tools/release/github.py hash          one name for this very code
+    python tools/release/github.py test
 
 seconds.per.test.json has how long each test took there, so the virtual tablets all end at about
 the same time.
@@ -27,13 +27,13 @@ the same branch for as long as that work goes on. A name that only says it's a t
 refused (named).
 
 Commit first, on main here, in small commits. A check sends those very commits to the branch, and
-starts the tests on them, once look.py has found nothing private. It never overwrites the branch: a
-correction is one more commit. What comes back is written down here as if they had run here, so
-it's the same rule wherever a test ran. When every test has passed on the last commit, GitHub lets
-main have it: push main, and the branch can go. GitHub refuses a push to main of any commit that
-hasn't been marked as tested (GATE, by the last job of .github/workflows/tests.yml). The push runs
-whatever hasn't passed on that very code yet, and then releases it. A push to a branch alone tests
-nothing: it's how unfinished work is kept safe.
+starts the tests on them, once find_private.py has found nothing private. It never overwrites the
+branch: a correction is one more commit. What comes back is written down here as if they had run
+here, so it's the same rule wherever a test ran. When every test has passed on the last commit,
+GitHub lets main have it: push main, and the branch can go. GitHub refuses a push to main of any
+commit that hasn't been marked as tested (GATE, by the last job of .github/workflows/tests.yml).
+The push runs whatever hasn't passed on that very code yet, and then releases it. A push to a
+branch alone tests nothing: it's how unfinished work is kept safe.
 
 Only GitHub's standard computers, which are free for a public repo. Never a larger one, and never
 this computer as one of them: anyone could have it run something.
@@ -51,7 +51,8 @@ import time
 from pathlib import Path
 from typing import Any
 
-import look
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'tools'))
+import find_private
 import tested
 from repo import DEV, PANE, REPO, git
 from where import sure, utf8
@@ -227,18 +228,18 @@ def own() -> None:
     bad = 0
     for f in (
         'tests/run.py',
-        'tools/github.py',
+        'tools/release/github.py',
         'tools/tested.py',
-        'tools/look.py',
-        'tools/build.py',
-        'tools/package.py',
+        'tools/release/find_private.py',
+        'tools/build/build_pages.py',
+        'tools/build/package.py',
         'tools/covered.py',
-        'tools/pictures.py',
+        'tools/release/pictures.py',
         'course.tools/cards.py',
         'course.tools/places.py',
         'course.tools/moments.py',
         'course.tools/answer_times.py',
-        'tools/updates.py',
+        'tools/build/updates.py',
         'tests/runners/clear.py',
     ):
         p = subprocess.run(
@@ -376,7 +377,7 @@ def repeat(branch: str, name: str, times: str = '8') -> bool:
         sys.exit(wrong)
     if name not in tested.code('tablet')['tests']:
         sys.exit(f'No such test: {name}')
-    look.stop()
+    find_private.stop()
     git('push', '-q', 'origin', f'HEAD:refs/heads/{branch}')
     each = [
         {
@@ -487,7 +488,7 @@ def check(branch: str, changed: str, names: list[str]) -> int:
         )
     keep('test: how long each test took on GitHub, so the tablets share them evenly')
     subprocess.run(
-        [sys.executable, '-X', 'utf8', str(PANE / 'tools/updates.py'), 'latest'], check=True
+        [sys.executable, '-X', 'utf8', str(PANE / 'tools/build/updates.py'), 'latest'], check=True
     )  # GitHub does the same first: a run is always on the newest of everything
     keep('build: the newest versions of what the pane is built with')
     git('fetch', '-q', 'origin')
@@ -522,7 +523,7 @@ def check(branch: str, changed: str, names: list[str]) -> int:
             f'{k}: {len(v)} of {len(now[k]["tests"])}'
             + (f' ({", ".join(v)})' if 0 < len(v) < 12 else '')
         )
-    look.stop()
+    find_private.stop()
     git('push', '-q', 'origin', f'HEAD:refs/heads/{branch}')
     todo = ask({k: v['app'] for k, v in now.items()}, left, times(), final)
     if done:  # only words changed, or a tool: its own tests, and then main can have it

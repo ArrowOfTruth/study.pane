@@ -1,9 +1,10 @@
 """Look for anything private before it goes to GitHub, where everyone can read it.
 
-    python tools/look.py            in every file, and in every commit that GitHub doesn't have
-                                    yet: its files, its message, and who it says made it
-    python tools/look.py hook       have Git do that before each push, in this copy of the repo
-    python tools/look.py test
+    python tools/release/find_private.py         in every file, and in every commit that
+        GitHub doesn't have yet: its files, its message, and who it says made it
+    python tools/release/find_private.py hook    have Git do that before each push, in this copy
+        of the repo
+    python tools/release/find_private.py test
 
 It looks for email addresses, keys, and folders of someone's own, and for the words in private.txt,
 which is in the folder for what is tried (AWAY in course.tools/where.py) and never here: people,
@@ -16,7 +17,9 @@ import re
 import subprocess
 import sys
 from collections.abc import Iterator
+from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'common'))
 import repo
 from repo import AWAY, HOME, PANE, git
 from where import courses, its, sure
@@ -185,7 +188,7 @@ def test() -> None:
         and not FILES.search('apps/windows/page/pdf.js')
         and not FILES.search('apps/windows/progress.js')
     )
-    print('look.py: all right')
+    print('find_private.py: all right')
 
 
 def main(a: list[str]) -> None:
@@ -195,7 +198,8 @@ def main(a: list[str]) -> None:
     elif a == ['hook']:
         f = PANE / '.git/hooks/pre-push'
         f.write_text(
-            f'#!/bin/sh\nexec "{sys.executable.replace(chr(92), "/")}" -X utf8 tools/look.py\n',
+            f'#!/bin/sh\nexec "{sys.executable.replace(chr(92), "/")}" -X utf8 '
+            'tools/release/find_private.py\n',
             encoding='utf-8',
             newline='\n',
         )

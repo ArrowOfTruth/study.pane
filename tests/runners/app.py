@@ -16,12 +16,13 @@ import sys
 import tempfile
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'tools/build'))
+import build_app as b
+import standards
+
 PANE = Path(__file__).resolve().parents[2]
 HERE = PANE / 'tests/app'
 DEVICE = [PANE / 'tests/sync/device' / name for name in ('android', 'org')]
-sys.path.insert(0, str(PANE / 'apps/android'))
-import build_app as b  # noqa: E402 - found once the path above is set
-import standards  # noqa: E402 - the same
 
 
 def main(*names: str) -> int:

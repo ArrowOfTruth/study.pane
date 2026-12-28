@@ -1,4 +1,4 @@
-"""Tests of tools/pictures.py: the pictures that the readme shows."""
+"""Tests of tools/release/pictures.py: the pictures that the readme shows."""
 
 import os
 from typing import override
@@ -63,4 +63,4 @@ class Pictures(Case):
         self.instead(pictures, PANE=self.folder)
         pictures.main(['readme'])
         self.assertIn(pictures.row(what), file.read_text())
-        self.stops('python tools/pictures.py', pictures.main, [])
+        self.stops('python tools/release/pictures.py', pictures.main, [])

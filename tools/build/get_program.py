@@ -2,12 +2,12 @@
 
 It goes in the folder program/ (PROGRAM in where.py).
 
-    python apps/windows/get_program.py <scratchpad folder> [<version>, or latest]
-    python apps/windows/get_program.py <scratchpad folder> <version> --try     only get it ready,
+    python tools/build/get_program.py <scratchpad folder> [<version>, or latest]
+    python tools/build/get_program.py <scratchpad folder> <version> --try     only get it ready,
         in electron/program.new/ of the folder for what is tried (AWAY in where.py)
-    python apps/windows/get_program.py <scratchpad folder> <version> --swap    use the one that was
+    python tools/build/get_program.py <scratchpad folder> <version> --swap    use the one that was
         tried
-    python apps/windows/get_program.py --start    only write again how the one that's here starts
+    python tools/build/get_program.py --start    only write again how the one that's here starts
 
 Needs Node.js. Electron's own installer checks the download against its published checksums. Close
 the pane first.
@@ -28,10 +28,10 @@ import subprocess
 import sys
 from pathlib import Path
 
-PANE = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(PANE / 'course.tools'))
-from where import AWAY, PROGRAM  # noqa: E402 - found once the path above is set
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'course.tools'))
+from where import AWAY, PROGRAM
 
+PANE = Path(__file__).resolve().parents[2]
 VERSION = '45.8.2'
 APP = {
     'package.json': (
@@ -45,7 +45,7 @@ APP = {
         "import {{pathToFileURL}} from 'node:url';\n"
         "const pane = path.join(import.meta.dirname, '{0}');\n"
         'const test = process.env.STUDY_PANE_TEST; // for its tests\n'
-        "const build = path.join(pane, 'tools/build.py');\n"
+        "const build = path.join(pane, 'tools/build/build_pages.py');\n"
         "if (!test) execFileSync('python', [build], {{windowsHide: true}});\n"
         "await import(pathToFileURL(test || path.join(pane, 'apps/windows/main.js')));\n"
     ).format(os.path.relpath(PANE, PROGRAM / 'resources/app').replace(os.sep, '/')),

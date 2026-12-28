@@ -1,4 +1,4 @@
-"""Tests of tools/package.py: the installer, and releases on GitHub."""
+"""Tests of tools/build/package.py: the installer, and releases on GitHub."""
 
 import json
 import os
@@ -177,5 +177,5 @@ class Words(Case):
 
     def test_commands(self) -> None:
         """Commands."""
-        self.stops('python tools/package.py', package.main, ['release'])
+        self.stops('python tools/build/package.py', package.main, ['release'])
         self.assertEqual(set(package.made()), {'pane', 'app'})

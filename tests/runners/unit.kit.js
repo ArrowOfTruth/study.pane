@@ -32,7 +32,7 @@ const mark = (p, id, done, was) => {
 };
 const done = (p, id, was) => !!p.get(C).of(id, was).done;
 
-// ---- the pages' own files, which a page loads as one script (tools/build.py)
+// ---- the pages' own files, which a page loads as one script (build_pages.py)
 
 const kept = {};
 /**

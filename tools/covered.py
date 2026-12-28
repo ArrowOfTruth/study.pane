@@ -17,7 +17,7 @@ What ran is written in PANE_MEASURED, or in covered/ of the folder for what is t
 course.tools/where.py). A part of it can come from another computer: names of files count from the
 repo's folder. The virtual tablets need an app that's made for measuring:
 
-    python apps/android/build_app.py --measured --out DIR
+    python tools/build/build_app.py --measured --out DIR
     python tools/covered.py run python tests/run.py tablet --apk DIR/measured.apk
 
 Code that no test can reach is marked with its reason, for coverage.py as "pragma: no cover", and
@@ -37,7 +37,8 @@ from collections.abc import Iterable
 from pathlib import Path
 from xml.etree import ElementTree as ET
 
-import build
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'tools/build'))
+import build_pages
 import standards
 from repo import AWAY, PANE
 from where import utf8
@@ -46,7 +47,14 @@ LEAST = 90  # of a hundred branches, in each language (the user, 2026.12.27)
 HERE = Path(__file__).resolve().parent
 STARTS = PANE / 'tests/runners/measured'  # Python loads what's in it at every start
 SCRIPTS = ('apps/windows/**/*.js', 'apps/shared/**/*.js', 'apps/android/page/*.js')
-PYTHON = ('course.tools', 'apps/windows', 'apps/android', 'tools')
+PYTHON = (
+    'course.tools',
+    'tools',
+    'tools/build',
+    'tools/code.standards',
+    'tools/common',
+    'tools/release',
+)  # each by itself: a script that nothing ran is only looked for in the folder named
 KOTLIN = 'apps/android/kotlin'
 
 
@@ -281,10 +289,10 @@ def here() -> bool:
         ['tests/run.py', 'windows'],
         ['tests/run.py', 'app'],
         ['tests/run.py', 'sync', '0', '300'],
-        ['tools/github.py', 'own'],
+        ['tools/release/github.py', 'own'],
         ['tests/runners/covers.py', 'test'],
         ['tests/runners/kinds.py', 'test'],
-        ['tools/standards.py', 'test'],
+        ['tools/code.standards/standards.py', 'test'],
     ]
     standards.builder().compiled()  # more than one of them needs it
     logs = where() / 'logs'
@@ -326,7 +334,7 @@ def test() -> None:
     assert len(read) == 1, read
     its = read[f'{KOTLIN}/study/pane/app/Ink.kt']
     assert (its.lines, its.branches) == ({4: True, 5: False}, {4: (3, 4)}), read
-    build.build()
+    build_pages.build()
     print(quiet('node', '--expose-internals', HERE / 'covered.js', 'test').strip())
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temporary:
         repo = Path(temporary) / 'repo'

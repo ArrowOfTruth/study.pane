@@ -9,7 +9,7 @@
 }
 
 /* The look of every screen, on the computer, the tablet, and the phone: one design, one theme (light, whatever the device is set to), and one list of colors, each with
-   one meaning everywhere. The Android build makes its own colors from these lines (apps/android/build_app.py, Look.kt), so change a color only here.
+   one meaning everywhere. The Android build makes its own colors from these lines (tools/build/build_app.py, Look.kt), so change a color only here.
    See "How it looks" in the pane's readme. */
 :root {
   color-scheme: light;

@@ -13,7 +13,7 @@ runs:
     - name: ask which Java
       id: ask # it comes after ./.github/actions/latest, which has Python
       shell: bash
-      run: python tools/updates.py names >> "$GITHUB_OUTPUT"
+      run: python tools/build/updates.py names >> "$GITHUB_OUTPUT"
     - name: set up Java
       uses: actions/setup-java@v6
       with:
@@ -25,10 +25,10 @@ runs:
       shell: bash
       env:
         TABLET: '${{ inputs.tablet }}'
-        LOCKS: "${{ hashFiles('apps/android/libs.txt', 'tools/standards.lock.json') }}"
+        LOCKS: "${{ hashFiles('apps/android/libs.txt', 'tools/code.standards/standards.lock.json') }}"
       run: |
-        tools=$(grep -oE "build-tools/[0-9.]+" apps/android/build_app.py | tail -1)
-        platform=$(grep -oE "platforms/android-[0-9.]+" apps/android/build_app.py | tail -1)
+        tools=$(grep -oE "build-tools/[0-9.]+" tools/build/build_app.py | tail -1)
+        platform=$(grep -oE "platforms/android-[0-9.]+" tools/build/build_app.py | tail -1)
         paths=("$ANDROID_HOME/$tools" "$ANDROID_HOME/$platform" "$ANDROID_HOME/pane.libs" "$RUNNER_TEMP/away/standards/kotlin-compiler-*.zip" "$RUNNER_TEMP/away/standards/junit-*.jar")
         parts="${tools/\//;} ${platform/\//;}"
         key="android-$(echo "$tools-$platform" | tr / .)-$LOCKS"
@@ -68,7 +68,7 @@ runs:
       run: |
         read -ra parts <<< "$PARTS"
         "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "${parts[@]}" < /dev/null | tail -1
-        [ "$TABLET" = true ] || python3 apps/android/build_app.py --libs
+        [ "$TABLET" = true ] || python3 tools/build/build_app.py --libs
     - name: keep them for later runs
       if: steps.kept.outputs.cache-hit != 'true' && inputs.keep == 'true'
       uses: actions/cache/save@v6

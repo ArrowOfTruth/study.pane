@@ -1,4 +1,4 @@
-# ty checks Python's types in every repo (tools/standards.py). Every rule is on, as an error.
+# ty checks Python's types in every repo (tools/code.standards/standards.py). Every rule is on, as an error.
 
 [rules]
 all = "error"

@@ -293,7 +293,7 @@ test('Electron is the version the pane was tested with', t => {
   if (!fs.existsSync(f)) return t.skip('program/ is not here');
   assert.equal(
     fs.readFileSync(f, 'utf8').trim(),
-    /VERSION = '([\d.]+)'/.exec(read('apps/windows/get_program.py'))[1],
+    /VERSION = '([\d.]+)'/.exec(read('tools/build/get_program.py'))[1],
   );
 });
 

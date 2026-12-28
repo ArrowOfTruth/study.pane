@@ -1,5 +1,5 @@
 {
-  // How JavaScript is checked (tools/standards.py), by Google's guide. Every rule is on, but for
+  // How JavaScript is checked (tools/code.standards/standards.py), by Google's guide. Every rule is on, but for
   // the ones here, each with its reason, and the user sees this list.
   "plugins": [
     "eslint",

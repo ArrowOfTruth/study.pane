@@ -1,4 +1,4 @@
-"""Tests of tools/repo.py and course.tools/where.py: this repo, Git in it, and what's where."""
+"""Tests of tools/common/repo.py and course.tools/where.py: this repo, Git in it."""
 
 import io
 import sys

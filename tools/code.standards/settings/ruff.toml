@@ -1,4 +1,4 @@
-# How Python is checked and laid out, in every repo (tools/standards.py). Each rule that is off
+# How Python is checked and laid out, in every repo (tools/code.standards/standards.py). Each rule that is off
 # has its reason here, and the user sees this list.
 line-length = 99 # PEP 8 lets a team choose up to 99
 target-version = "py313" # the oldest one that anything here runs on: the two environments of the shared scripts (work/envs)

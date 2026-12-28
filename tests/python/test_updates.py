@@ -1,4 +1,4 @@
-"""Tests of tools/updates.py: what's newer, taking it, and leaving one out."""
+"""Tests of tools/build/updates.py: what's newer, taking it, and leaving one out."""
 
 import hashlib
 import json
@@ -409,7 +409,7 @@ class Commands(Case):
             updates.main(command)
         self.assertEqual(did, ['latest', ('x', '1', 'why'), 'report', 'test'])
         self.assertEqual(self.printed.getvalue(), 'java=latest\npython=3.x\nnode=latest\n')
-        self.stops('python tools/updates.py', updates.main, ['what'])
+        self.stops('python tools/build/updates.py', updates.main, ['what'])
 
     def test_a_fault_in_its_own_cases_is_said(self) -> None:
         """A fault in its own cases is said."""

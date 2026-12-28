@@ -7,14 +7,14 @@ installer, Google's libraries in the Android app, the Android build tools, what 
 KEEP IT THIS WAY. It's on purpose, and it's the rule here even where fixed versions are thought of
 as better practice: don't put a version, a range, or a lock on anything "to be safe".
 
-    python tools/updates.py                      what's newer than what the last build had
+    python tools/build/updates.py                      what's newer than what the last build had
         (seconds; changes nothing)
-    python tools/updates.py latest               take the newest of everything. tools/github.py
-        check does it first, and so does GitHub at every push to main
-    python tools/updates.py hold <name> <version> <why>     leave out one version that breaks
+    python tools/build/updates.py latest         take the newest of everything.
+        tools/release/github.py check does it first, and so does GitHub at every push to main
+    python tools/build/updates.py hold <name> <version> <why>     leave out one version that breaks
         something. <name> as this script says it, or Java, Python, Node, pymupdf, pillow
-    python tools/updates.py names                what .github asks for of Java, Python, and Node
-    python tools/updates.py test                 its own test cases, and that libs.txt can be
+    python tools/build/updates.py names          what .github asks for of Java, Python, and Node
+    python tools/build/updates.py test           its own test cases, and that libs.txt can be
         worked out again as it is
 
 Nobody picks a version. What a build got is written down (VERSION in get_program.py, libs.txt,
@@ -60,23 +60,23 @@ from pathlib import Path
 from typing import Any
 from unittest import mock
 
-PANE = Path(__file__).resolve().parents[1]
-sys.path[:0] = [str(PANE / d) for d in ('tools', 'course.tools')]
-from where import AWAY, PROGRAM, sure, utf8  # noqa: E402 - found once the path above is set
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'course.tools'))
+from where import AWAY, PROGRAM, sure, utf8
 
+PANE = Path(__file__).resolve().parents[2]
 LIBS, BUILD, GET = (
     PANE / 'apps/android/libs.txt',
-    PANE / 'apps/android/build_app.py',
-    PANE / 'apps/windows/get_program.py',
+    PANE / 'tools/build/build_app.py',
+    PANE / 'tools/build/get_program.py',
 )
 FLOWS = sorted((PANE / '.github').rglob('*.yml'))
-PACKAGE, INSTALLER = PANE / 'tools/package.py', PANE / 'tools/installer'
-HELD = PANE / 'tools/updates.held.json'  # { name: { version: what it broke } }
+PACKAGE, INSTALLER = PANE / 'tools/build/package.py', PANE / 'tools/build/installer'
+HELD = PANE / 'tools/build/updates.held.json'  # { name: { version: what it broke } }
 NAMES = {'Java': 'latest', 'Python': '3.x', 'Node': 'latest'}  # what .github asks for
 NEEDS = PANE / 'tests/needs.txt'
 CHECKERS, CHECKERS_LOCK = (
-    PANE / 'tools/standards.txt',
-    PANE / 'tools/standards.lock.json',
+    PANE / 'tools/code.standards/standards.txt',
+    PANE / 'tools/code.standards/standards.lock.json',
 )  # what checks the code (standards.py). npm's are in package.json
 ON_GITHUB = bool(os.environ.get('GITHUB_ACTIONS'))
 SDK = Path(os.environ.get('ANDROID_HOME', 'C:/Android'))

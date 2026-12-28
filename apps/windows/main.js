@@ -68,7 +68,8 @@ const ADDED = DIR && path.resolve(DIR, '..', 'added');
 const TABLET = DIR && path.resolve(DIR, '..', 'tablet');
 // where progress was until 2026.12.22. Read if it's there, never written
 const OLD = DIR && path.resolve(DIR, '..', '..', 'progress');
-// every page, as tools/build.py makes them from apps/shared/page/ and page/
+// every page, as tools/build/build_pages.py makes them from page/ here and in
+// apps/shared/
 const PAGES = path.join(import.meta.dirname, '../../built/windows');
 const PAGE = f => path.join(PAGES, f);
 // share of a vid played before closing it asks whether it's finished

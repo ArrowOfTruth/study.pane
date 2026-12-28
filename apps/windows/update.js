@@ -1,9 +1,9 @@
-// Newer versions of the pane, where it was installed (tools/installer/). They
-// come from GitHub, as the Android app's do (Update.kt): the pane looks first
-// thing as it opens and once an hour, and Settings can look right away. One is
-// installed once you say so, with the pane closed. Beside an installed pane's
-// apps/windows/ is a version.json. Without it nothing is looked for: that's a
-// folder someone works on.
+// Newer versions of the pane, where it was installed (tools/build/installer/).
+// They come from GitHub, as the Android app's do (Update.kt): the pane looks
+// first thing as it opens and once an hour, and Settings can look right away.
+// One is installed once you say so, with the pane closed. Beside an installed
+// pane's apps/windows/ is a version.json. Without it nothing is looked for:
+// that's a folder someone works on.
 import {spawn} from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';

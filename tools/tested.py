@@ -18,8 +18,8 @@ stopped loses nothing:
                  which is APK here } }
 
 On GitHub's computers (.github/workflows/tests.yml) each test is written in the file PANE_RESULTS
-names instead, and `tools/github.py check` takes that up here. It's the same rule, wherever a test
-ran.
+names instead, and `tools/release/github.py check` takes that up here. It's the same rule, wherever
+a test ran.
 
     python tools/tested.py                  what has passed on the code as it is now, and what is
                                             left
@@ -41,7 +41,8 @@ from pathlib import Path
 from types import ModuleType
 from typing import Any
 
-import build
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'tools/build'))
+import build_pages
 from repo import DEV, PANE, SYNC, TRIAL
 from where import sure
 
@@ -51,8 +52,15 @@ PARTS = (
     'apps/windows',
     'course.tools',
     'tests',
-)  # the folders with the pane's code
-PANE_ONLY = ('apps/shared', 'apps/windows', 'course.tools')  # what the windows are tested on
+    'tools/build/build_app.py',
+    'tools/build/get_program.py',
+)  # the folders with the pane's code, and the scripts elsewhere that it's made with
+PANE_ONLY = (
+    'apps/shared',
+    'apps/windows',
+    'course.tools',
+    'tools/build/get_program.py',  # it names the Electron that they run in
+)  # what the windows are tested on
 APK = SYNC / 'tablet/study.pane.apk'  # the app that the tests have been running on
 YOURS = 'tests/unit/courses.js'  # what the pane needs of a course's files
 RECORD = TRIAL / 'tested.json'
@@ -73,7 +81,7 @@ def load(name: str, at: Path) -> ModuleType:
 
 def builder(at: Path = PANE) -> ModuleType:
     """Return that copy's build_app.py."""
-    return load('apps/android/build_app.py', at)
+    return load('tools/build/build_app.py', at)
 
 
 def sha(f: Path) -> str:
@@ -82,19 +90,19 @@ def sha(f: Path) -> str:
 
 
 def pane(at: Path = PANE, parts: tuple[str, ...] = PARTS) -> str:
-    """One hash of all the pane's code, the app's and the tests' too, or only of these folders.
+    """One hash of all the pane's code, the app's and the tests' too, or only of these.
 
     Line endings don't count: git can change them.
     """
     h = hashlib.sha256()
     for f in sorted(
-        (p for d in parts for p in (at / d).rglob('*') if p.is_file()),
+        (p for d in parts for p in (at / d, *(at / d).rglob('*')) if p.is_file()),
         key=lambda p: p.relative_to(at).as_posix(),
     ):  # the same order on every computer
         n = f.relative_to(at)
         if not {'signing', '__pycache__'} & set(n.parts):
             h.update(f'{n.as_posix()}\n'.encode() + f.read_bytes().replace(b'\r\n', b'\n'))
-    h.update(build.how(at).encode())
+    h.update(build_pages.how(at).encode())
     return h.hexdigest()
 
 
@@ -354,7 +362,7 @@ def test() -> None:
             ('apps/shared/a.js', 'a\n'),
             ('apps/windows/b.js', 'b'),
             ('apps/android/signing/k', 'k'),
-            ('tools/updates.held.json', '{}'),
+            ('tools/build/updates.held.json', '{}'),
         ):
             f = t / n
             f.parent.mkdir(parents=True, exist_ok=True)
@@ -362,7 +370,7 @@ def test() -> None:
         was = pane(t)
         (t / 'apps/shared/a.js').write_bytes(b'a\r\n')
         (t / 'apps/android/signing/k').write_bytes(b'k2')
-        (t / 'tools/updates.held.json').write_bytes(b'{"x": 1}')
+        (t / 'tools/build/updates.held.json').write_bytes(b'{"x": 1}')
         assert pane(t) == was, 'line endings, the key, and what failed before are not the code'
         (t / 'apps/shared/a.js').write_bytes(b'b\n')
         only = pane(t, ('apps/windows',))

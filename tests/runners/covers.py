@@ -23,12 +23,12 @@ import sys
 from pathlib import Path
 from typing import Any
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'tools/build'))
+import build_pages
+from where import AWAY, sure
+
 HERE = Path(__file__).resolve().parent
 TESTS, PANE = HERE.parent, HERE.parents[1]
-sys.path[:0] = [str(PANE / 'course.tools'), str(PANE / 'tools')]
-import build  # noqa: E402 - found once the path above is set
-from where import AWAY, sure  # noqa: E402 - the same
-
 RECORD = AWAY / 'tests/passed.json'
 
 
@@ -54,12 +54,13 @@ def files(kind: str) -> dict[str, str]:
     """
     if kind == 'tablet':
         s = sure(
-            importlib.util.spec_from_file_location('build_app', PANE / 'apps/android/build_app.py')
+            importlib.util.spec_from_file_location('build_app', PANE / 'tools/build/build_app.py')
         )
         b = importlib.util.module_from_spec(s)
         sure(s.loader).exec_module(b)
         its = [
             *b.SHARED,
+            PANE / 'tools/build/build_app.py',
             *(
                 p
                 for p in (PANE / 'apps/android').rglob('*')
@@ -83,7 +84,7 @@ def files(kind: str) -> dict[str, str]:
             HERE / 'inside.the.pane.js',
         ]
     return {p.relative_to(PANE).as_posix(): sha(p.read_bytes()) for p in its} | {
-        'tools/build.py': build.how()
+        'tools/build/build_pages.py': build_pages.how()
     }
 
 

@@ -1,8 +1,8 @@
 """Make the pages: complete sets of them, for Windows and for the Android app.
 
-    python build.py            into built/windows and built/android of this repo
-    python build.py --to DIR   somewhere else, as DIR/windows and DIR/android
-    python build.py test       whether it makes what it should, in a folder of its own
+    python build_pages.py            into built/windows and built/android of this repo
+    python build_pages.py --to DIR   somewhere else, as DIR/windows and DIR/android
+    python build_pages.py test       whether it makes what it should, in a folder of its own
 
 A page's code is in many files that load each other, and Android's web view can't load those from
 the app itself. So esbuild puts each page's together into one script, beside its html, style.css,
@@ -22,11 +22,11 @@ import sys
 import tempfile
 from pathlib import Path
 
-PANE = Path(__file__).resolve().parents[1]
-sys.path[:0] = [str(PANE / 'course.tools'), str(PANE / 'tools')]
-import standards  # noqa: E402 - found once the path above is set
-from where import utf8  # noqa: E402 - the same
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'code.standards'))
+import standards
+from where import utf8
 
+PANE = Path(__file__).resolve().parents[2]
 BUILT = PANE / 'built'
 ESBUILD = PANE / 'node_modules/esbuild'
 STYLE = 'apps/shared/page/style.css'
@@ -110,7 +110,7 @@ def how(at: Path = PANE) -> str:
 
     Nothing for a copy from before 2026.12.27, which had none.
     """
-    me, lock = at / 'tools/build.py', at / 'package-lock.json'
+    me, lock = at / 'tools/build/build_pages.py', at / 'package-lock.json'
     if not me.is_file():
         return ''
     esbuild = json.loads(lock.read_text(encoding='utf-8'))['packages']['node_modules/esbuild']
@@ -212,7 +212,7 @@ def test() -> None:
         now = {f: f.stat().st_mtime_ns for f in to.rglob('*') if f.is_file()}
         assert set(now) == set(when)
         assert [f.name for f in now if now[f] != when[f]] == ['main.js']
-    print('build.py makes the pages as it should')
+    print('build_pages.py makes the pages as it should')
 
 
 if __name__ == '__main__':

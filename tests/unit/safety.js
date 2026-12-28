@@ -108,6 +108,10 @@ test('no key, password, or sign-in is written in the code', () => {
     'apps/shared',
     'apps/android',
     'tools',
+    'tools/build',
+    'tools/code.standards',
+    'tools/common',
+    'tools/release',
     'course.tools',
   ].flatMap(d => ['.js', '.py', '.java', '.kt'].flatMap(e => files(d, e)))) {
     assert.doesNotMatch(

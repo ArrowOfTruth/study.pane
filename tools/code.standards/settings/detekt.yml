@@ -1,4 +1,4 @@
-# detekt checks the app's Kotlin (tools/standards.py). Every rule is on, but for the ones here, each
+# detekt checks the app's Kotlin (tools/code.standards/standards.py). Every rule is on, but for the ones here, each
 # with its reason. They're in the shared rules' standards.md too, and the user sees that list.
 
 config:

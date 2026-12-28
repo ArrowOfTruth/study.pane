@@ -194,13 +194,13 @@
       "course.tools/moments.py": ["unit", "functional"],
       "course.tools/places.py": ["unit", "functional"],
       "tests/runners/clear.py": ["unit", "functional"],
+      "tools/build/package.py": ["unit", "functional"],
+      "tools/build/updates.py": ["unit", "functional"],
       "tools/covered.py": ["unit", "functional"],
-      "tools/github.py": ["unit", "functional"],
-      "tools/look.py": ["unit", "security"],
-      "tools/package.py": ["unit", "functional"],
-      "tools/pictures.py": ["unit", "functional"],
-      "tools/tested.py": ["unit", "functional"],
-      "tools/updates.py": ["unit", "functional"]
+      "tools/release/find_private.py": ["unit", "security"],
+      "tools/release/github.py": ["unit", "functional"],
+      "tools/release/pictures.py": ["unit", "functional"],
+      "tools/tested.py": ["unit", "functional"]
     },
     "github": {
       "install, update, uninstall": ["system", "installation"],
@@ -209,9 +209,9 @@
     "python": {
       "build_app": ["unit", "functional", "security"],
       "covered": ["unit", "functional"],
+      "find_private": ["unit", "security"],
       "get_program": ["unit", "functional", "installation"],
       "github": ["unit", "functional", "reliability"],
-      "look": ["unit", "security"],
       "package": ["unit", "functional", "installation"],
       "pictures": ["unit", "functional"],
       "repo": ["unit", "functional"],

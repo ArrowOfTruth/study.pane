@@ -1,6 +1,6 @@
-# The study pane's tests and its Android app. tools/github.py says how it works, and `tools/github.py check` starts it.
+# The study pane's tests and its Android app. tools/release/github.py says how it works, and `tools/release/github.py check` starts it.
 name: 'test every part of the study pane, and release it from main'
-# a run on main goes by its commit's title, and one on a branch by what tools/github.py check was told is new. A push to a branch runs nothing by itself
+# a run on main goes by its commit's title, and one on a branch by what tools/release/github.py check was told is new. A push to a branch runs nothing by itself
 run-name: ${{ inputs.what }}
 on:
   push:
@@ -11,7 +11,7 @@ on:
         description: 'what changed, in words that still mean something months from now'
         type: string
       ask:
-        description: "which tests to run, as tools/github.py check writes it. Nothing: all that haven't passed on this very code"
+        description: "which tests to run, as tools/release/github.py check writes it. Nothing: all that haven't passed on this very code"
         type: string
 concurrency:
   group: tests-${{ github.ref }}
@@ -19,7 +19,7 @@ concurrency:
 permissions:
   contents: read # to get the code
   actions: read # to ask for the app that another job of the run has built
-# Everything is the newest there is, at every run, ON PURPOSE: keep it so, and put no version on anything. tools/updates.py says why, and what to do when a new version breaks something
+# Everything is the newest there is, at every run, ON PURPOSE: keep it so, and put no version on anything. tools/build/updates.py says why, and what to do when a new version breaks something
 env:
   PYTHONUTF8: 1
 
@@ -46,7 +46,7 @@ jobs:
           first: 'true'
       - name: work out the name of this very code
         id: hash
-        run: echo "hash=$(python3 tools/github.py hash)" >> "$GITHUB_OUTPUT"
+        run: echo "hash=$(python3 tools/release/github.py hash)" >> "$GITHUB_OUTPUT"
       - name: look whether every test has passed on it before
         id: passed
         uses: actions/cache/restore@v6
@@ -59,7 +59,7 @@ jobs:
         env:
           PASSED: '${{ steps.passed.outputs.cache-hit }}'
           ASK: '${{ inputs.ask }}'
-        run: python3 tools/github.py plan
+        run: python3 tools/release/github.py plan
 
   own: # the tools' own tests
     name: 'test the scripts that test, package, and update the pane'
@@ -78,7 +78,7 @@ jobs:
       - name: run each script's own test
         env:
           PANE_AWAY: '${{ runner.temp }}/away'
-        run: python3 tools/github.py own
+        run: python3 tools/release/github.py own
 
   app:
     name: 'build the Android app, and test its own rules one by one'
@@ -100,7 +100,7 @@ jobs:
       - name: build the app, not signed yet
         env:
           PANE_AWAY: '${{ runner.temp }}/away'
-        run: python3 apps/android/build_app.py --unsigned --out app
+        run: python3 tools/build/build_app.py --unsigned --out app
       - name: hand the app to the virtual tablets
         uses: actions/upload-artifact@v7
         with:
@@ -169,7 +169,7 @@ jobs:
             for i in $(seq 60); do # it's asked for sparingly: all the tablets together have 1,000 questions an hour
               sleep 8
               if [ "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?name=android-app-unsigned" -q .total_count)" = 1 ]; then
-                gh run download "$GITHUB_RUN_ID" -n android-app-unsigned -D got && python3 apps/android/build_app.py --sign got/unsigned.apk --out signed && mv signed/study.pane.apk app/ && return
+                gh run download "$GITHUB_RUN_ID" -n android-app-unsigned -D got && python3 tools/build/build_app.py --sign got/unsigned.apk --out signed && mv signed/study.pane.apk app/ && return
               fi
               [ $((i % 8)) = 0 ] && [ "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?per_page=100" -q '.jobs[] | select(.name == "build the Android app, and test its own rules one by one") | .conclusion')" = failure ] && break
             done
@@ -187,7 +187,7 @@ jobs:
           path: '${{ runner.temp }}/results.jsonl'
           retention-days: 2
       - name: pick out the pictures that the readme shows
-        run: python3 tools/pictures.py keep "$RUNNER_TEMP/shots" show
+        run: python3 tools/release/pictures.py keep "$RUNNER_TEMP/shots" show
       - name: keep them for the release
         uses: actions/upload-artifact@v7
         with:
@@ -266,7 +266,7 @@ jobs:
           fail-on-cache-miss: true
       - name: get Electron, which runs the pane
         run: |
-          python apps/windows/get_program.py "$RUNNER_TEMP" > get.txt 2>&1 || { cat get.txt; exit 1; }
+          python tools/build/get_program.py "$RUNNER_TEMP" > get.txt 2>&1 || { cat get.txt; exit 1; }
           mkdir -p "$RUNNER_TEMP/pane"
       - name: run the unit tests, and each window's test in hidden windows
         env:
@@ -283,7 +283,7 @@ jobs:
           path: '${{ runner.temp }}/results.jsonl'
           retention-days: 2
       - name: pick out the pictures that the readme shows
-        run: pip install -q pillow && python tools/pictures.py keep "$RUNNER_TEMP/pane" show
+        run: pip install -q pillow && python tools/release/pictures.py keep "$RUNNER_TEMP/pane" show
       - name: keep them for the release
         uses: actions/upload-artifact@v7
         with:
@@ -332,14 +332,14 @@ jobs:
           path: |
             ~/AppData/Local/electron-builder/Cache
             ~/AppData/Local/npm-cache
-          key: "installer-maker-${{ hashFiles('tools/installer/package-lock.json') }}"
+          key: "installer-maker-${{ hashFiles('tools/build/installer/package-lock.json') }}"
       - name: build the installer, and try it for real
         run: |
-          python apps/windows/get_program.py "$RUNNER_TEMP" > get.txt 2>&1 || { cat get.txt; exit 1; }
-          python tools/package.py older older > older.txt 2>&1 & older=$!
-          python tools/package.py windows packages
+          python tools/build/get_program.py "$RUNNER_TEMP" > get.txt 2>&1 || { cat get.txt; exit 1; }
+          python tools/build/package.py older older > older.txt 2>&1 & older=$!
+          python tools/build/package.py windows packages
           wait "$older" || { cat older.txt; exit 1; }
-          python tools/package.py try-installer packages older
+          python tools/build/package.py try-installer packages older
       - name: keep the installer for the release
         if: github.ref == 'refs/heads/main'
         uses: actions/upload-artifact@v7
@@ -351,7 +351,7 @@ jobs:
           retention-days: 1
           compression-level: 0
 
-  all: # every test has passed on this very code, and here's the app they ran on. tools/github.py check signs it on the computer that asked
+  all: # every test has passed on this very code, and here's the app they ran on. tools/release/github.py check signs it on the computer that asked
     name: 'every test passed: keep the Android app they ran on'
     needs: [plan, own, app, sync, tablet, windows]
     if: ${{ !cancelled() && !failure() && needs.plan.outputs.final == 'true' && needs.app.result == 'success' && needs.own.result == 'success' }}
@@ -433,9 +433,9 @@ jobs:
           mkdir "$PANE_KEYS"
           printf %s "$KEY" | base64 -d > "$PANE_KEYS/study.pane.jks"
           printf %s "$PASSWORD" > "$PANE_KEYS/password.txt"
-          python3 apps/android/build_app.py --sign app/unsigned.apk --out packages
+          python3 tools/build/build_app.py --sign app/unsigned.apk --out packages
           rm -rf "$PANE_KEYS"
-          python3 tools/package.py release packages
+          python3 tools/build/package.py release packages
       - name: get the readme's pictures from the tests
         uses: actions/download-artifact@v8
         with:
@@ -443,7 +443,7 @@ jobs:
           merge-multiple: true
           path: show
       - name: put them in the branch main-readme-pictures, in place of the last version's
-        run: python3 tools/pictures.py send show
+        run: python3 tools/release/pictures.py send show
       - name: note that every test passed on this very code
         run: echo "$GITHUB_SHA" > passed.txt
       - name: keep that note, so the same code isn't tested twice

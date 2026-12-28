@@ -1,5 +1,6 @@
 // What the pane needs of a course's files. Here they're the made-up ones;
-// tools/github.py check runs this on your own, and so can each course's repo.
+// tools/release/github.py check runs this on your own, and so can each course's
+// repo.
 import test from 'node:test';
 import {answers, scan} from '../../apps/windows/courses.js';
 import * as maps from '../../apps/windows/maps.js';

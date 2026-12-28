@@ -2,13 +2,13 @@
 
 The tests themselves take them, so they always show the version that was released last.
 
-    python tools/pictures.py readme                 put them in readme.md again, each at its place,
+    python tools/release/pictures.py readme         put them in readme.md again, each at its place,
         after a change to SHOW
-    python tools/pictures.py keep <folder> <to>     on GitHub: the ones in SHOW, from what a job's
-        tests left in that folder. The other jobs have none
-    python tools/pictures.py send <folder>          on GitHub, after a release: all of them
+    python tools/release/pictures.py keep <folder> <to>     on GitHub: the ones in SHOW, from what
+        a job's tests left in that folder. The other jobs have none
+    python tools/release/pictures.py send <folder>  on GitHub, after a release: all of them
         together, to the branch `main-readme-pictures`, in place of the ones before
-    python tools/pictures.py test
+    python tools/release/pictures.py test
 
 The test called semester takes them, on the made-up courses, while it checks that all of it is
 there and nothing is over another thing. So nothing runs only for them. The branch has a single
@@ -21,6 +21,7 @@ import sys
 import tempfile
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'common'))
 import repo
 from repo import PANE, git
 from where import utf8
@@ -148,7 +149,7 @@ def test() -> None:
         'readme.md has a place for each'
     )
     assert readme(text) == text, (
-        'the pictures in readme.md are an older list: python tools/pictures.py readme'
+        'the pictures in readme.md are an older list: python tools/release/pictures.py readme'
     )
     print('pictures.py: all right')
 

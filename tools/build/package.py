@@ -3,16 +3,16 @@
 The pane for Windows as an installer, and the Android app. Only the latest ones of main are kept;
 every version's code stays marked with a tag.
 
-    python tools/package.py windows <folder>          study.pane.setup.exe: the pane, with Electron
+    python tools/build/package.py windows <folder>    study.pane.setup.exe: the pane, with Electron
         in it (get_program.py first), and windows.json, which says what it is
-    python tools/package.py older <folder>            the same as an older version, packed quickly:
+    python tools/build/package.py older <folder>      the same as an older version, packed quickly:
         only for the next one. Both can be made at once
-    python tools/package.py try-installer <folder> <folder of the older one>
+    python tools/build/package.py try-installer <folder> <folder of the older one>
                                                       on GitHub's Windows: install the older one,
                                                           let it update itself to the other, and
                                                           uninstall it
                                                           (installer/install.update.uninstall.js)
-    python tools/package.py release <folder>          on GitHub: that installer, the signed app,
+    python tools/build/package.py release <folder>    on GitHub: that installer, the signed app,
         and version.json, which the installed pane and the app look at, as the newest release. Only
         when something in them changed since the last one
 
@@ -21,9 +21,9 @@ electron-builder makes the installer (MIT license, free). installer/ has what it
     can have someone's address in them). It installs for one person, so Windows asks for
 no administrator. Courses and progress stay in the courses' folder, and settings in the user's own
     folder, also when it's uninstalled.
-    python tools/package.py lock <version>            another electron-builder: only what it's made
-        of is looked up, nothing is installed (tools/updates.py)
-    python tools/package.py test
+    python tools/build/package.py lock <version>      another electron-builder: only what it's made
+        of is looked up, nothing is installed (tools/build/updates.py)
+    python tools/build/package.py test
 
 The workflow (.github/workflows/tests.yml) does this after a push to main that passed every test.
 """
@@ -40,14 +40,19 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-import build
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'tools'))
+import build_pages
 import tested
 from repo import PANE, PROGRAM, REPO, git
 from where import sure
 
 NAMES = ('study.pane.setup.exe', 'study.pane.apk', 'version.json')
-CODE = ('apps/windows', 'apps/shared')  # what the pane is made from, without any .py
-INSTALLER = PANE / 'tools/installer'
+CODE = (
+    'apps/windows',
+    'apps/shared',
+    'tools/build/get_program.py',  # it names the Electron that goes out
+)  # what the pane is made from
+INSTALLER = PANE / 'tools/build/installer'
 NOTES = """Study Pane for Windows, and its Android app.
 
 - **Windows:** open `study.pane.setup.exe`. Windows may warn that it doesn't know who made it. \
@@ -119,18 +124,18 @@ def folder(at: Path, version: str, pane: str, program: Path) -> None:
     is.
     """
     if not (program / 'study.pane.exe').exists():
-        sys.exit(f'{program} has no program in it: apps/windows/get_program.py gets it.')
+        sys.exit(f'{program} has no program in it: tools/build/get_program.py gets it.')
     shutil.copytree(
         program, at, ignore=lambda d, _: ['app'] if Path(d) == program / 'resources' else []
     )
-    build.build(kinds=('windows',))
+    build_pages.build(kinds=('windows',))
     app = at / 'resources/app'
     for f in (
         *(PANE / 'apps/windows').glob('*.js'),
         *(PANE / 'apps/windows/syncing').glob('*.js'),
         *(PANE / 'apps/shared/rules').glob('*.js'),
         PANE / 'apps/shared/kinds.json',
-        *(f for f in (build.BUILT / 'windows').iterdir() if f.suffix != '.map'),
+        *(f for f in (build_pages.BUILT / 'windows').iterdir() if f.suffix != '.map'),
         *(PANE / 'notices').iterdir(),
     ):
         n = f.relative_to(PANE)

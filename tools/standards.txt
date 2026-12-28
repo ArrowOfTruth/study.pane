@@ -1,6 +1,0 @@
-# The Python tools that check the code (tools/standards.py), in an environment of their own. tools/updates.py keeps them the newest.
-coverage==7.18.1
-diff-cover==12.0.0
-ruff==0.17.8
-ty==1.5.0
-zizmor==1.33.1
