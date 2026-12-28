@@ -436,24 +436,18 @@ def type_(text: str) -> None:
     sh('; '.join(f"input text '{'%s' if c == ' ' else c}'" for c in text))
 
 
+EYES = Path(__file__).parent / 'eyes'  # what reads the screen there
+
+
 def eyes() -> Path:
     """Its program, ready for the virtual tablet. Built once for all of them."""
     dex = Path(os.environ.get('PANE_EYES') or tablet.out / 'eyes.jar')
     if not dex.exists():
         with tempfile.TemporaryDirectory() as d:
             b = tested.builder()
-            b.run(
-                b.jdk('javac'),
-                '--release',
-                '17',
-                '-nowarn',
-                '-Xlint:-options',
-                '-cp',
-                b.PLATFORM,
-                '-d',
-                d,
-                HERE / 'Eyes.java',
-            )
+            b.standards.get_other('kotlin-compiler')
+            library, classes = b.standards.kotlinc() / 'lib/kotlin-stdlib.jar', Path(d) / 'eyes'
+            b.run(*b.standards.kotlin([*EYES.rglob('*.kt')], [b.PLATFORM, library], classes))
             b.run(
                 b.jdk('java'),
                 '-cp',
@@ -465,7 +459,8 @@ def eyes() -> Path:
                 b.PLATFORM,
                 '--output',
                 dex,
-                *Path(d).glob('*.class'),
+                library,
+                *classes.rglob('*.class'),
             )
     return dex
 
@@ -482,7 +477,7 @@ def look_now() -> str:
                 'shell',
                 (
                     'CLASSPATH=/data/local/tmp/eyes.jar:/system/framework/uiautomator.jar exec '
-                    'app_process / Eyes 2>/data/local/tmp/eyes.txt'
+                    'app_process / study.pane.eyes.EyesKt 2>/data/local/tmp/eyes.txt'
                 ),
             ],
             stdin=subprocess.PIPE,

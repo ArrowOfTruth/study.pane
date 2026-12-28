@@ -72,20 +72,18 @@ internal object Update {
     }
 
   /** Gives this version's number. */
-  @JvmStatic fun code(context: Context): Long = mine(context)?.longVersionCode ?: 0
+  fun code(context: Context): Long = mine(context)?.longVersionCode ?: 0
 
   /** Gives this version's name. */
-  @JvmStatic fun version(context: Context): String = mine(context)?.versionName ?: "?"
+  fun version(context: Context): String = mine(context)?.versionName ?: "?"
 
   private fun saved(context: Context): SharedPreferences =
     context.getSharedPreferences("sync", Context.MODE_PRIVATE)
 
   /** Gives when it was last looked for: by a sync, or from Settings. It's 0 when it never was. */
-  @JvmStatic fun looked(context: Context): Long = saved(context).getLong(LOOKED, 0)
+  fun looked(context: Context): Long = saved(context).getLong(LOOKED, 0)
 
   /** Looks now. Never on the main thread. */
-  @JvmStatic
-  @Throws(IOException::class)
   fun look(context: Context) {
     val net = context.getSystemService(ConnectivityManager::class.java)
     if (net.activeNetwork == null) throw IOException("This device is offline.")
@@ -99,7 +97,6 @@ internal object Update {
    * So a version that puts syncing right arrives even when syncing doesn't work. When this doesn't
    * work, nothing is said: the next sync tries again.
    */
-  @JvmStatic
   fun quietly(context: Context) {
     if (abs(System.currentTimeMillis() - looked(context)) < OFTEN) return
     try {
@@ -200,7 +197,6 @@ internal object Update {
   }
 
   /** Asks whether to install the newer version. */
-  @JvmStatic
   fun ask(activity: Activity) {
     val its = newer(activity)
     if (its == null || activity.isFinishing || activity.isDestroyed) return

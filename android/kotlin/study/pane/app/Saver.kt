@@ -18,7 +18,6 @@ import kotlinx.coroutines.withContext
  */
 internal object Saver {
   /** Runs the library's own save, with its PDF's slow step on another thread. */
-  @JvmStatic
   fun run(model: EditableDocumentViewModel, save: Runnable) {
     val real = model.editablePdfDocument
     if (real == null) {

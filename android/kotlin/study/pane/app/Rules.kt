@@ -70,12 +70,10 @@ internal object Rules {
   fun added(path: String): Boolean = path.startsWith("$ADDED${Store.device()}.") && "/../" !in path
 
   /** Says whether it ever goes up. Nothing else does. */
-  @JvmStatic
   fun yours(path: String): Boolean =
     own(path) || added(path) || path.matches(WKSHT) && "/../" !in path || Note.isNote(path)
 
   /** Says what a file is: "" for what always comes, BOOKS, VIDS, or nothing for what never does. */
-  @JvmStatic
   fun kind(path: String): String? {
     val parts = path.split("/", limit = 4)
     val name = path.substringAfterLast('/')

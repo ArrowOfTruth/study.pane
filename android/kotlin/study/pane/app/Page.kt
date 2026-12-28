@@ -311,7 +311,6 @@ internal class Page : PdfViewerFragment() {
      * When some show as much, as when a phone's screen has room for several, it's the one that was
      * gone to last, or else the first of them.
      */
-    @JvmStatic
     fun most(places: SparseArray<RectF>, first: Int, high: Int, aim: Int): Int {
       var most = places.get(aim)?.let { max(0f, shows(it, high)) } ?: 0f
       var best = if (most > 0) aim else first

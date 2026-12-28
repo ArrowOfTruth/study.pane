@@ -17,7 +17,6 @@ internal object Opener {
   private const val NO_APP = "No app on this device opens that kind of file."
 
   /** Opens a file, with nothing more to say about it. */
-  @JvmStatic
   fun open(activity: Activity, path: String) {
     open(activity, path, Intent())
   }
@@ -28,7 +27,6 @@ internal object Opener {
    * There can be more, for a PDF: its title, the page to start on, and the item its Mark completed
    * button marks, with whether that's done now.
    */
-  @JvmStatic
   fun open(activity: Activity, path: String, more: Intent) {
     when {
       Store.file(activity, path) == null -> lend(activity, path, more)
@@ -109,7 +107,6 @@ internal object Opener {
   }
 
   /** Gives the wksht of a vid, or of a book's wksht's own key, if it's on this device. */
-  @JvmStatic
   fun wkshtOf(activity: Activity, key: String): String? =
     Store.vid(activity, key)?.optString("wksht").orEmpty().takeIf {
       it.isNotEmpty() && Store.writable(it) && Store.file(activity, it) != null
@@ -120,7 +117,6 @@ internal object Opener {
    *
    * For a book there's the wksht's page, or 0 to go by the book's, and the book's page.
    */
-  @JvmStatic
   fun beside(activity: Activity, key: String, page: Int, book: Int) {
     val path = wkshtOf(activity, key)
     if (path == null) {
@@ -134,7 +130,6 @@ internal object Opener {
   }
 
   /** The same for a vid. */
-  @JvmStatic
   fun beside(activity: Activity, key: String, page: Int) {
     beside(activity = activity, key = key, page = page, book = 0)
   }
@@ -147,7 +142,6 @@ internal object Opener {
    * With the item its Mark completed button marks, whether that's done now, and whether it's the
    * vid it goes with. There can be more: the page to start on.
    */
-  @JvmStatic
   fun wksht(
     activity: Activity,
     path: String,
@@ -176,13 +170,11 @@ internal object Opener {
   }
 
   /** Plays a vid by itself, on the whole screen, from where you were. */
-  @JvmStatic
   fun vid(activity: Activity, key: String) {
     vid(activity, key, at = -1.0)
   }
 
   /** Plays it from a flashcard's place in it, to look at, or from where you were (-1). */
-  @JvmStatic
   fun vid(activity: Activity, key: String, at: Double) {
     activity.startActivity(
       Intent(activity, VidActivity::class.java)
@@ -193,7 +185,6 @@ internal object Opener {
   }
 
   /** Opens the wksht of the vid or book that was opened on the computer. */
-  @JvmStatic
   fun follow(activity: Activity, its: Follow.Vid?): Boolean {
     if (its == null || its.key == Follow.acted || !Follow.wanted(activity)) return false
     val isHere = Store.file(activity, its.path) != null && Store.writable(its.path)
@@ -212,7 +203,6 @@ internal object Opener {
   }
 
   /** Opens a page of the web in the browser. */
-  @JvmStatic
   fun web(activity: Activity, url: String) {
     if (!url.matches(Regex("(?i)https?://.*"))) return
     val flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION
@@ -230,7 +220,6 @@ internal object Opener {
   }
 
   /** Says that this device's Android can't do it yet. */
-  @JvmStatic
   fun old(activity: Activity) {
     still(
       AlertDialog.Builder(activity)
@@ -246,7 +235,6 @@ internal object Opener {
   }
 
   /** Has you try the pen on a copy of a wksht, kept in this app and never synced. */
-  @JvmStatic
   fun penTest(activity: Activity) {
     if (!WkshtActivity.can()) {
       old(activity)
@@ -282,7 +270,6 @@ internal object Opener {
    *
    * Nothing happens to either one until you choose. Going back leaves it for later.
    */
-  @JvmStatic
   fun choose(activity: Activity, path: String) {
     val question = Asks.all(activity).optJSONObject(path) ?: return
     if (question.has("pick")) return
@@ -331,7 +318,6 @@ internal object Opener {
   private fun whenIn(time: Long) = if (time > 0) " (${Kept.time(time)})" else ""
 
   /** Asks about a wksht that was replaced and is still kept (Kept). */
-  @JvmStatic
   fun kept(activity: Activity, one: Kept.One) {
     val isThere = Store.file(activity, one.path) != null
     val whose = if (one.isTheirs) "This was OneDrive's version" else "This was on this device"
@@ -360,7 +346,6 @@ internal object Opener {
   }
 
   /** Puts such a one back, and says how that went. */
-  @JvmStatic
   fun back(activity: Activity, one: Kept.One) {
     val said =
       try {
@@ -372,7 +357,6 @@ internal object Opener {
   }
 
   /** Shows a dialog with no animation. */
-  @JvmStatic
   fun still(dialog: AlertDialog) {
     val context = dialog.context
     still(
@@ -383,7 +367,6 @@ internal object Opener {
   }
 
   /** The same, in other colors. */
-  @JvmStatic
   fun still(dialog: AlertDialog, fill: Int, edge: Int) {
     dialog.window?.let { window ->
       window.setWindowAnimations(0)
@@ -393,7 +376,6 @@ internal object Opener {
   }
 
   /** Closes a screen with no animation: as the last thing it does. */
-  @JvmStatic
   fun still(activity: Activity) {
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
       activity.overrideActivityTransition(Activity.OVERRIDE_TRANSITION_CLOSE, 0, 0)
@@ -404,7 +386,6 @@ internal object Opener {
   }
 
   /** Says something at the bottom of the screen. */
-  @JvmStatic
   fun say(activity: Activity, text: String) {
     activity.runOnUiThread { Toast.makeText(activity, text, Toast.LENGTH_LONG).show() }
   }

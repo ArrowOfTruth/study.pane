@@ -14,22 +14,20 @@ internal class WkshtActivity {
     @Volatile var again: () -> Unit = {}
 
     /** Gives the open one's place. */
-    @JvmStatic fun open(): String? = paper?.path
+    fun open(): String? = paper?.path
 
     /** Says whether the open one may go up. */
-    @JvmStatic fun goes(): Boolean = paper == null || !isBusy
+    fun goes(): Boolean = paper == null || !isBusy
 
     /** Says whether a newer one may take its place. */
-    @JvmStatic fun rests(): Boolean = !isBusy
+    fun rests(): Boolean = !isBusy
 
     /** Hears that it went up. */
-    @JvmStatic
     fun went(path: String) {
       check(path.isNotEmpty()) { "something without a name went up" }
     }
 
     /** Puts a newer one in its place. The main thread has all of it for itself, and so has this. */
-    @JvmStatic
     fun take(path: String, swap: () -> Boolean): Boolean =
       synchronized(Store.lock) {
         val its = paper

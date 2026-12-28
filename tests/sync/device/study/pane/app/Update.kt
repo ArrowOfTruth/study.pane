@@ -6,7 +6,6 @@ import android.content.Context
 @Suppress("UnusedParameter") // it has to be asked just as the real one is
 internal object Update {
   /** Looks for one. */
-  @JvmStatic
   fun quietly(context: Context) {
     // there is none
   }

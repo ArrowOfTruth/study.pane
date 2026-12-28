@@ -68,22 +68,19 @@ internal object Look {
     )
 
   /** Gives one of the app's colors. */
-  @JvmStatic fun color(context: Context, id: Int): Int = context.getColor(id)
+  fun color(context: Context, id: Int): Int = context.getColor(id)
 
   /** Says whether this window is as small as a phone's, whichever way it's held. */
-  @JvmStatic
   fun small(configuration: Configuration): Boolean =
     min(configuration.screenWidthDp, configuration.screenHeightDp) < SMALL
 
   /** Turns dp into pixels. */
-  @JvmStatic
   fun px(context: Context, dp: Float): Int =
     (dp * context.resources.displayMetrics.density).roundToInt()
 
   private fun px(context: Context, dp: Int) = px(context, dp.toFloat())
 
   /** Makes a filled shape with the corners a box has, and an edge if there is one (0: none). */
-  @JvmStatic
   fun shape(context: Context, fill: Int, edge: Int): GradientDrawable =
     shape(
       context = context,
@@ -93,7 +90,6 @@ internal object Look {
     )
 
   /** Makes the same with the ends of a button or a bar: half circles. */
-  @JvmStatic
   fun pill(context: Context, fill: Int, edge: Int): GradientDrawable =
     shape(context = context, fill = fill, edge = edge, round = px(context, 99).toFloat())
 
@@ -128,7 +124,6 @@ internal object Look {
    *
    * It's drawn small once, and stretched, so it costs nothing while a page moves under the pen.
    */
-  @JvmStatic
   fun glow(context: Context): Drawable {
     val size = 96
     val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
@@ -162,7 +157,6 @@ internal object Look {
    *
    * The light goes behind Android's own bars too, and what's on it stays clear of them.
    */
-  @JvmStatic
   fun behind(activity: Activity, view: View) {
     val all = FrameLayout(activity)
     all.background = glow(activity)
@@ -195,7 +189,6 @@ internal object Look {
    * Where the device can't blur (Android 11, or a battery saver), it's solid, so the words are as
    * easy to read.
    */
-  @JvmStatic
   fun glass(window: Window, fill: Int, edge: Int) {
     val context = window.context
     window.decorView // before it has one, asking for a blur crashes
@@ -210,12 +203,10 @@ internal object Look {
   // ---- lists and settings
 
   /** Makes a column. */
-  @JvmStatic
   fun column(context: Context): LinearLayout =
     LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
 
   /** Makes a line of text, in one of the app's colors. */
-  @JvmStatic
   fun text(context: Context, words: String, size: Float, color: Int): TextView =
     TextView(context).apply {
       text = words
@@ -224,12 +215,10 @@ internal object Look {
     }
 
   /** Makes text that says more about something. */
-  @JvmStatic
   fun soft(context: Context, words: String): TextView =
     text(context = context, words = words, size = 14f, color = R.color.soft)
 
   /** Makes a heading, which a screen reader can go to. */
-  @JvmStatic
   fun heading(context: Context, words: String, size: Float, color: Int): TextView =
     text(context = context, words = words, size = size, color = color).apply {
       typeface = medium()
@@ -237,7 +226,6 @@ internal object Look {
     }
 
   /** Makes a list's own panel of glass. */
-  @JvmStatic
   fun list(context: Context): LinearLayout =
     column(context).apply {
       background =
@@ -251,7 +239,6 @@ internal object Look {
     }
 
   /** Makes a button: a pill of glass, as on the computer. The main one of a screen is filled in. */
-  @JvmStatic
   fun button(
     context: Context,
     words: String,
@@ -301,7 +288,6 @@ internal object Look {
   }
 
   /** Makes one of a few, side by side: the one that's picked is filled in, as on the computer. */
-  @JvmStatic
   fun pick(context: Context, names: Array<String>, then: IntConsumer): LinearLayout {
     val row = LinearLayout(context)
     row.background = pill(context = context, fill = color(context, R.color.side), edge = 0)
@@ -315,7 +301,6 @@ internal object Look {
   }
 
   /** Shows which one is picked. */
-  @JvmStatic
   fun picked(row: LinearLayout, which: Int) {
     val context = row.context
     for (i in 0 until row.childCount) {
@@ -335,7 +320,6 @@ internal object Look {
   }
 
   /** Makes a row of a list that says something: what, and more about it below. */
-  @JvmStatic
   fun row(context: Context, what: TextView, more: TextView): LinearLayout =
     column(context).apply {
       setPadding(px(context, 8), px(context, 10), px(context, 8), px(context, 10))
@@ -344,7 +328,6 @@ internal object Look {
     }
 
   /** Makes a checkbox. */
-  @JvmStatic
   fun check(context: Context, then: View.OnClickListener?): CheckBox =
     CheckBox(context).apply {
       textSize = 15f
@@ -363,7 +346,6 @@ internal object Look {
   // ---- the bars around your work
 
   /** Makes a bar of glass that floats on the light: its buttons go in it. */
-  @JvmStatic
   fun bar(context: Context): LinearLayout =
     LinearLayout(context).apply {
       gravity = Gravity.CENTER_VERTICAL
@@ -377,7 +359,6 @@ internal object Look {
    *
    * It's a little smaller than the row, so nothing moves.
    */
-  @JvmStatic
   fun floats(row: View) {
     val context = row.context
     row.background = Inset(shape = pane(context), side = px(context, 4), above = px(context, 2))
@@ -385,7 +366,6 @@ internal object Look {
   }
 
   /** Fills a round button in: the main one of a screen, as on the computer. */
-  @JvmStatic
   fun main(button: ImageView) {
     val context = button.context
     val round = pill(context = context, fill = color(context, R.color.accent), edge = 0)
@@ -401,11 +381,9 @@ internal object Look {
   private fun medium() = Typeface.create("sans-serif-medium", Typeface.NORMAL)
 
   /** Gives the gap around a bar, which is less on a phone. */
-  @JvmStatic
   fun gap(context: Context): Int = px(context, if (small(context.resources.configuration)) 4 else 8)
 
   /** Makes the line along the top of your work: the way back at the left, then the bar. */
-  @JvmStatic
   fun strip(context: Context, back: View, bar: View): LinearLayout {
     val strip = LinearLayout(context)
     val high = px(context, HIGH)
@@ -419,7 +397,6 @@ internal object Look {
   }
 
   /** Makes the round button that goes back. */
-  @JvmStatic
   fun back(context: Context, name: String, then: View.OnClickListener): View =
     Tool(context, Icons.back()).apply {
       background = pane(context)
@@ -429,7 +406,6 @@ internal object Look {
     }
 
   /** Makes what says where you are ("Page 3 of 6"): a pill of its own. */
-  @JvmStatic
   fun place(context: Context, then: View.OnClickListener?): TextView =
     word(context, "", then).apply {
       background = pane(context)
@@ -438,7 +414,6 @@ internal object Look {
     }
 
   /** Makes a bar's title. */
-  @JvmStatic
   fun title(context: Context, words: String): TextView =
     text(context = context, words = words, size = 15f, color = R.color.text).apply {
       typeface = medium()
@@ -453,7 +428,6 @@ internal object Look {
    *
    * With nothing to do, it's only words.
    */
-  @JvmStatic
   fun word(context: Context, words: String, then: View.OnClickListener?): TextView =
     text(context = context, words = words, size = 14f, color = R.color.text).apply {
       gravity = Gravity.CENTER
@@ -477,7 +451,6 @@ internal object Look {
    *
    * It's filled in with the color of what it's about (accent, vid, or done), as on the computer.
    */
-  @JvmStatic
   fun press(view: View, on: Boolean, color: Int) {
     val context = view.context
     val isWord = view is TextView
@@ -508,7 +481,6 @@ internal object Look {
   }
 
   /** Gives your work the whole screen. A swipe from the edge shows the clock and the battery. */
-  @JvmStatic
   fun whole(activity: Activity) {
     val all = activity.findViewById<View>(Android.id.content)
     if (all.background == null) all.background = glow(activity) // it shows between the pages too
@@ -523,7 +495,6 @@ internal object Look {
   }
 
   /** Shows Android's own bars (the clock, and Back), or puts them away. */
-  @JvmStatic
   fun bars(activity: Activity, there: Boolean) {
     val controller = activity.window.insetsController ?: return
     controller.systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE

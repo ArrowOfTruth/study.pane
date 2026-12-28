@@ -456,14 +456,13 @@ def resources(
 
 
 def code(t: Path, jars: list[Path]) -> None:
-    """Compile the app into classes/: Kotlin first, which reads the Java too, and then the Java."""
+    """Compile the app into classes/, and what aapt2 wrote: the names of the resources, in Java."""
     standards.get_other('kotlin-compiler')
     kotlin = sorted((HERE / 'kotlin').rglob('*.kt'))
-    java = [*sorted((HERE / 'java').rglob('*.java')), *(t / 'gen').rglob('*.java')]
+    names = [*(t / 'gen').rglob('*.java')]
     to, needs = t / 'classes', [PLATFORM, *jars]
-    if kotlin:
-        run(*standards.kotlin([*kotlin, *java], needs, to))
-    (t / 'src.txt').write_text('\n'.join(f'"{f.as_posix()}"' for f in java), encoding='utf-8')
+    run(*standards.kotlin([*kotlin, *names], needs, to))
+    (t / 'src.txt').write_text('\n'.join(f'"{f.as_posix()}"' for f in names), encoding='utf-8')
     run(
         *(jdk('javac'), '--release', '17', '-nowarn', '-Xlint:-options', '-encoding', 'utf-8'),
         *('-cp', os.pathsep.join(map(str, [*needs, to])), '-d', to, f'@{t / "src.txt"}'),
@@ -478,7 +477,7 @@ def compiled() -> list[Path]:
     h = hashlib.sha256(PLATFORM.as_posix().encode() + standards.LOCK.read_bytes())
     for f in sorted(
         f
-        for part in ('java', 'kotlin', 'res', 'AndroidManifest.xml', 'libs.txt')
+        for part in ('kotlin', 'res', 'AndroidManifest.xml', 'libs.txt')
         for f in (HERE / part, *(HERE / part).rglob('*'))
         if f.is_file()
     ):
@@ -514,19 +513,10 @@ def measured(t: Path, jars: list[Path], to: Path) -> list[str]:
     run(jdk('java'), '-jar', cli, 'instrument', to, '--dest', t / 'measured')
     shutil.rmtree(t / 'classes')
     (t / 'measured').replace(t / 'classes')
-    run(
-        jdk('javac'),
-        '--release',
-        '17',
-        '-Xlint:-options',
-        '-encoding',
-        'utf-8',
-        '-cp',
-        os.pathsep.join(map(str, [PLATFORM, agent])),
-        '-d',
-        t / 'classes',
-        *(HERE / 'measure').rglob('*.java'),
-    )
+    kotlin = [jar for jar in jars if 'kotlin-stdlib' in jar.name]
+    made = t / 'measure'
+    run(*standards.kotlin([*(HERE / 'measure').rglob('*.kt')], [PLATFORM, agent, *kotlin], made))
+    shutil.copytree(made, t / 'classes', dirs_exist_ok=True)
     jars.append(agent)
     return ['-keep class study.pane.measure.** { *; }', '-keep class org.jacoco.** { *; }']
 

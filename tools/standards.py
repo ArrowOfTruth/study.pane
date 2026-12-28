@@ -320,7 +320,8 @@ def detekt(at: Path, files: list[str]) -> list[list[str]]:
         sys.path.insert(0, str(PANE / 'android'))
         import build_app  # noqa: PLC0415 - these two use each other
 
-        classpath = [other('junit'), *build_app.compiled()]
+        needs = [other('junit'), other('jacoco-agent')]
+        classpath = [*needs, *build_app.compiled()]
     settings = PANE / 'detekt.yml'
     friends = with_friends(classpath)
     # The tests' stand-ins would be taken for the real classes everywhere else

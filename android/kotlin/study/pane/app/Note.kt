@@ -33,17 +33,16 @@ internal object Note {
   private val known = ConcurrentHashMap<String, Boolean>()
 
   /** Says whether it's the place of one. */
-  @JvmStatic fun isNote(path: String?): Boolean = path?.matches(PLACE) == true
+  fun isNote(path: String?): Boolean = path?.matches(PLACE) == true
 
   /** Gives the course and the class it's of, for the typed part: "kite.101|lec/2027-01-19". */
-  @JvmStatic
   fun of(path: String): String {
     val parts = path.split('/')
     return "${parts[0]}|${parts[3]}/${parts[4].replace(oldChar = '.', newChar = '-')}"
   }
 
   /** Says what to call one, in a question about it. */
-  @JvmStatic fun word(path: String?): String = if (isNote(path)) "notes page" else "wksht"
+  fun word(path: String?): String = if (isNote(path)) "notes page" else "wksht"
 
   /**
    * Opens a class's notes.
@@ -51,7 +50,6 @@ internal object Note {
    * If there are none yet, the pages are made outside the synced folder, and go to their place with
    * the first save.
    */
-  @JvmStatic
   fun open(activity: Activity, path: String, head: String) {
     if (!isNote(path) || !Store.ready(activity)) {
       Opener.say(activity, "This device has to sync once before it can keep notes.")
@@ -81,7 +79,6 @@ internal object Note {
    *
    * They share what's drawn on them, so the file is small.
    */
-  @JvmStatic
   fun blank(head: String): ByteArray {
     val said =
       head.replace(Regex("""[^\x20-\x7e]"""), " ").replace(Regex("""([\\()])"""), """\\$1""")
@@ -121,8 +118,6 @@ internal object Note {
    * Then they're the pages with their own first line, and not one letter more. The computer goes by
    * the same (windows/pages.js).
    */
-  @JvmStatic
-  @Throws(IOException::class)
   fun empty(file: File): Boolean {
     if (file.length() > LONGEST) return false
     val bytes = file.readBytes()
@@ -133,7 +128,6 @@ internal object Note {
   // ---- for the page (android/page/tablet.js)
 
   /** Gives the written ones of a course: each file's place, from the course's folder. */
-  @JvmStatic
   fun written(context: Context, folder: String): String {
     val top = Store.root(context)?.let { File(it, "$folder/product/notes") }
     val all = JSONArray()

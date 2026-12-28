@@ -83,7 +83,6 @@ internal interface Sheets : AutoCloseable {
 
     /** Opens one. */
     @Suppress("MissingUseCall") // whoever opens it closes it
-    @Throws(IOException::class)
     fun of(file: File): Sheets {
       val opened = ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)
       val isNew = Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM
@@ -96,7 +95,6 @@ internal interface Sheets : AutoCloseable {
      * It's drawn once for each time the file changes, and kept in the app's own cache. Without one,
      * it's an empty text.
      */
-    @JvmStatic
     fun picture(context: Context, path: String): String {
       val hasOne = Note.isNote(path) && WkshtActivity.can()
       val file = (if (hasOne) Store.file(context, path) else null) ?: return ""

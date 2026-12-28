@@ -31,17 +31,15 @@ internal object Net {
     context.getSystemService(ConnectivityManager::class.java)
 
   /** Says whether it syncs over mobile data too. */
-  @JvmStatic fun mobile(context: Context): Boolean = saved(context).getBoolean(MOBILE, true)
+  fun mobile(context: Context): Boolean = saved(context).getBoolean(MOBILE, true)
 
   /** Keeps that choice. */
-  @JvmStatic
   fun mobile(context: Context, on: Boolean) {
     saved(context).edit().putBoolean(MOBILE, on).commit()
     Sync.over(context)
   }
 
   /** Says whether nobody charges for this one. */
-  @JvmStatic
   fun free(can: NetworkCapabilities): Boolean =
     can.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED) ||
       can.hasCapability(NetworkCapabilities.NET_CAPABILITY_TEMPORARILY_NOT_METERED)
@@ -51,8 +49,6 @@ internal object Net {
    *
    * What's opened on it stays on it: it ends with it, and never goes on over another.
    */
-  @JvmStatic
-  @Throws(IOException::class)
   fun use(context: Context, large: Boolean): Network {
     val network = connections(context).activeNetwork ?: throw Drive.offline()
     stay(context, network, large)
@@ -60,8 +56,6 @@ internal object Net {
   }
 
   /** Ends something long when that connection is gone, or isn't one to use by now. */
-  @JvmStatic
-  @Throws(IOException::class)
   fun stay(context: Context, network: Network, large: Boolean) {
     val can = connections(context).getNetworkCapabilities(network) ?: throw Drive.offline()
     if (free(can)) return
@@ -77,7 +71,6 @@ internal object Net {
   }
 
   /** Says whether this may go over the connection there is. */
-  @JvmStatic
   fun may(context: Context, large: Boolean): Boolean =
     try {
       use(context, large)
@@ -87,12 +80,10 @@ internal object Net {
     }
 
   /** Gives the kind of connection Android has to wait for, when it starts a sync by itself. */
-  @JvmStatic
   fun job(context: Context): Int =
     if (mobile(context)) JobInfo.NETWORK_TYPE_NOT_ROAMING else JobInfo.NETWORK_TYPE_UNMETERED
 
   /** Says what it is, in a word or two. */
-  @JvmStatic
   fun name(context: Context): String {
     val can = connections(context).run { getNetworkCapabilities(activeNetwork) }
     return when {
@@ -106,7 +97,6 @@ internal object Net {
   private fun month() = YearMonth.now().toString()
 
   /** Counts what went over it, or came, where that may cost something. */
-  @JvmStatic
   @Synchronized
   fun count(context: Context, network: Network?, bytes: Long) {
     if (network == null || bytes <= 0) return
@@ -116,7 +106,6 @@ internal object Net {
   }
 
   /** Gives what this app used of it this month, in bytes. */
-  @JvmStatic
   @Synchronized
   fun used(context: Context): Long {
     val saved = saved(context)

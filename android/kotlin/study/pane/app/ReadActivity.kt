@@ -207,6 +207,6 @@ internal class ReadActivity : AppCompatActivity() {
     private const val NEEDS = 13
 
     /** Says whether this device's Android can show a PDF here. */
-    @JvmStatic fun can(): Boolean = WkshtActivity.has() >= NEEDS
+    fun can(): Boolean = WkshtActivity.has() >= NEEDS
   }
 }

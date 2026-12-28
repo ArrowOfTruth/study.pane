@@ -39,7 +39,6 @@ internal object Guard {
   private var times = 0
 
   /** Does this now, or as soon as the view has a size. */
-  @JvmStatic
   fun sized(view: PdfView, then: Runnable) {
     if (view.width > 0 && view.height > 0) {
       then.run()
@@ -74,7 +73,6 @@ internal object Guard {
    * and the wksht just opened with it. So that thread waits, from right before the library does
    * that until right after.
    */
-  @JvmStatic
   fun still(strokes: InProgressStrokesView) {
     val shapes =
       History.get(InProgressStrokesView::class.java, "inProgressShapesView", strokes) as ViewGroup
@@ -129,12 +127,10 @@ internal object Guard {
     }
 
   /** Says whether this is that error of the PDF library. */
-  @JvmStatic
   fun known(error: Throwable): Boolean =
     error is IllegalArgumentException && error.message == "width and height must be > 0"
 
   /** Looks after this one too. */
-  @JvmStatic
   fun watch(view: PdfView) {
     views.add(view)
     if (isWatching) return

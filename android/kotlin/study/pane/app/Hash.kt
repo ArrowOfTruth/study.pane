@@ -1,7 +1,6 @@
 package study.pane.app
 
 import java.io.File
-import java.io.IOException
 import java.util.Base64
 import kotlin.experimental.xor
 
@@ -14,8 +13,6 @@ internal object Hash {
   private const val LENGTH = 8
 
   /** Works it out: every byte, and the length at the end. */
-  @JvmStatic
-  @Throws(IOException::class)
   fun of(file: File): String {
     val ring = ByteArray(RING) // it comes round every 160 bytes
     var size = 0L

@@ -10,9 +10,7 @@ import java.io.IOException
  * It's written beside it first, checked, and then moved over it whole. Nothing of the screen is in
  * here, so tests/sync/ tries it with three devices at once.
  */
-internal class Paper
-@Throws(IOException::class)
-constructor(
+internal class Paper(
   private val context: Context,
   file: File,
   path: String?,
@@ -22,7 +20,7 @@ constructor(
   /** Counts a file's pages, and fails when it isn't whole. */
   fun interface Count {
     /** Counts them. */
-    @Throws(IOException::class) fun of(file: File): Int
+    fun of(file: File): Int
   }
 
   /** Where it is now. */
@@ -64,7 +62,6 @@ constructor(
    * If the wksht changed from outside meanwhile (a sync), that one stays, and this one goes beside
    * it. It gives its name then, and nothing when the wksht itself was saved.
    */
-  @Throws(IOException::class)
   fun keep(part: File): String? {
     if (count.of(part) != pages) throw IOException("the saved copy has the wrong number of pages")
     return synchronized(Store.lock) {

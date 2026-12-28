@@ -57,7 +57,7 @@ internal object Follow {
   private var now: Vid? = null
 
   /** The vid whose wksht was last opened for you, so leaving it doesn't bring it back. */
-  @JvmStatic var acted: String? = null
+  var acted: String? = null
 
   /** When the computer was last heard, by this device's clock. */
   @Volatile private var word = 0L
@@ -72,10 +72,9 @@ internal object Follow {
   }
 
   /** Gives what's open there now, or nothing. */
-  @JvmStatic fun vid(): Vid? = now
+  fun vid(): Vid? = now
 
   /** Says how it's going, in plain words, for Settings. */
-  @JvmStatic
   fun going(context: Context): String {
     val its = now
     return when {
@@ -92,16 +91,14 @@ internal object Follow {
     context.getSharedPreferences("settings", Context.MODE_PRIVATE)
 
   /** Says whether you want it. */
-  @JvmStatic fun wanted(context: Context): Boolean = settings(context).getBoolean(WANTED, true)
+  fun wanted(context: Context): Boolean = settings(context).getBoolean(WANTED, true)
 
   /** Turns it on or off. */
-  @JvmStatic
   fun want(context: Context, on: Boolean) {
     settings(context).edit().putBoolean(WANTED, on).apply()
   }
 
   /** Hears that a screen is in front: it's told whenever something changes. */
-  @JvmStatic
   fun start(activity: Activity, then: Runnable) {
     main.removeCallbacks(stop)
     heard = then
@@ -110,7 +107,6 @@ internal object Follow {
   }
 
   /** Hears that a screen went away. If no other one comes, it stops listening. */
-  @JvmStatic
   fun stop(then: Runnable) {
     if (heard === then) heard = null
     main.removeCallbacks(stop)

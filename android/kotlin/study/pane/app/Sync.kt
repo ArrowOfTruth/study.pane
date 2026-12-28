@@ -57,13 +57,11 @@ internal object Sync {
     private set
 
   /** Whether it's at work. */
-  @JvmStatic
   @Volatile
   var isRunning: Boolean = false
     private set
 
   /** What it's doing, in words. */
-  @JvmStatic
   @Volatile
   var doing: String = ""
     private set
@@ -76,7 +74,7 @@ internal object Sync {
    *
    * It asks for it again once you've stopped writing.
    */
-  @JvmStatic @Volatile var newer: String? = null
+  @Volatile var newer: String? = null
 
   /** Those who are told, on any thread, when there's something new to show. */
   val watch: MutableSet<Runnable> = ConcurrentHashMap.newKeySet()
@@ -137,7 +135,6 @@ internal object Sync {
    * one you write on goes 10 seconds after the pen rests, and every two minutes while it doesn't
    * (WkshtActivity).
    */
-  @JvmStatic
   fun changed(context: Context, path: String?) {
     if (path == null || !Store.ready(context) || !Rules.yours(path)) return
     Asks.waits(context, path, on = true)
@@ -151,7 +148,6 @@ internal object Sync {
   }
 
   /** Has it sync now. All: every folder is read. */
-  @JvmStatic
   fun kick(context: Context, all: Boolean) {
     val app = context.applicationContext
     if (!Drive.signedIn(app) || !all && !queued.compareAndSet(false, true)) return

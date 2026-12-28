@@ -27,7 +27,7 @@ class Tablet:
     device = ''  # its name for adb
     apk: Path | None = None  # the app that's tested
     out = Path()  # the folder for pictures
-    eyes: subprocess.Popen[bytes] | None = None  # what reads the screen (Eyes.java) while it runs
+    eyes: subprocess.Popen[bytes] | None = None  # what reads the screen (Eyes.kt) while it runs
     w, h = 1920, 1200
     pt, top = (
         1920 / 1224,

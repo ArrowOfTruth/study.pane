@@ -30,23 +30,21 @@ internal object Press {
   private var level = AT_FIRST
 
   /** Reads what you chose. */
-  @JvmStatic
   fun load(kept: SharedPreferences) {
     level = kept.getInt(KEY, AT_FIRST).coerceIn(0, MOST)
   }
 
   /** Keeps what you choose now. */
-  @JvmStatic
   fun set(kept: SharedPreferences, to: Int) {
     level = to
     kept.edit().putInt(KEY, to).apply()
   }
 
   /** Gives what you chose. */
-  @JvmStatic fun level(): Int = level
+  fun level(): Int = level
 
   /** Gives the force of the thickest, darkest line: all of it at 1, a fifth of it at 10. */
-  @JvmStatic fun full(level: Int): Float = 0.2.pow((max(1, level) - 1) / 9.0).toFloat()
+  fun full(level: Int): Float = 0.2.pow((max(1, level) - 1) / 9.0).toFloat()
 
   private fun thin(level: Int) = max(0.3f, 1 - 0.09f * level)
 
@@ -57,14 +55,12 @@ internal object Press {
    *
    * Ordinary writing is about 1.
    */
-  @JvmStatic
   fun width(level: Int, force: Float): Float {
     val share = ((force - TOUCH) / (full(level) - TOUCH)).coerceIn(0f, 1f)
     return thin(level) + (thick(level) - thin(level)) * share
   }
 
   /** Makes the library's brush for a pen. */
-  @JvmStatic
   fun pen(ink: Ink): Brush {
     val family = pens[level] ?: family(level).also { pens[level] = it }
     return Brush.createWithColorIntArgb(
@@ -98,7 +94,6 @@ internal object Press {
   }
 
   /** Makes a rule for a brush: over this range of the source, the target goes from a to b. */
-  @JvmStatic
   fun by(
     source: BrushBehavior.Source,
     from: Float,

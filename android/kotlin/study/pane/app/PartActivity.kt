@@ -102,10 +102,9 @@ internal class PartActivity : MainActivity() {
     }
 
     /** Gives the parts that have a screen. */
-    @JvmStatic fun parts(): String = JSONArray(open.keys).toString()
+    fun parts(): String = JSONArray(open.keys).toString()
 
     /** Gives a part its own screen, or goes to the one it has. */
-    @JvmStatic
     fun show(activity: Activity, id: String, at: String) {
       val its = open[id]
       if (its?.on() == true) return
@@ -122,14 +121,12 @@ internal class PartActivity : MainActivity() {
     }
 
     /** Closes a part's screen. */
-    @JvmStatic
     fun shut(id: String) {
       val its = open[id] ?: return
       its.runOnUiThread { its.away() }
     }
 
     /** Asks something of a part's page: { what, args, where the main one is }. */
-    @JvmStatic
     fun call(activity: Activity, id: String, what: String) {
       val its = open[id] ?: return
       if (!its.on()) show(activity, id, "null")
@@ -137,7 +134,6 @@ internal class PartActivity : MainActivity() {
     }
 
     /** Has every part's page run this. */
-    @JvmStatic
     fun all(script: String) {
       for (its in open.values) its.run(script)
     }

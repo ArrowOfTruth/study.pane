@@ -70,7 +70,6 @@ internal class Files : ContentProvider() {
     private val ALL = arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE, TYPE, CHANGED)
 
     /** Gives the address that another app can open such a file by. */
-    @JvmStatic
     fun uri(path: String): Uri =
       Uri.Builder().scheme("content").authority("study.pane.app.files").path(path).build()
 

@@ -29,7 +29,6 @@ internal object Playing {
     Store.vid(activity, key)?.optString("file").orEmpty()
 
   /** Gives the copy on this device, or nothing. */
-  @JvmStatic
   fun here(activity: Activity, key: String): File? = Store.file(activity, path(activity, key))
 
   /**
@@ -37,7 +36,6 @@ internal object Playing {
    *
    * Only where that's free.
    */
-  @JvmStatic
   fun far(activity: Activity, key: String, then: BiConsumer<String?, String?>) {
     val path = path(activity, key)
     val net = activity.getSystemService(ConnectivityManager::class.java)
@@ -90,7 +88,6 @@ internal object Playing {
    *
    * The player would go on over the phone's data by itself.
    */
-  @JvmStatic
   fun costs(activity: Activity, stop: Runnable): ConnectivityManager.NetworkCallback {
     val callback =
       object : ConnectivityManager.NetworkCallback() {
@@ -112,7 +109,6 @@ internal object Playing {
    *
    * The pieces are those that were played since the last time: [[from, to], ...], in seconds.
    */
-  @JvmStatic
   fun told(activity: Activity, key: String, at: Double, length: Double, pieces: JSONArray) {
     val all = waiting(activity, key)
     for (i in 0 until pieces.length()) all.put(pieces.get(i))

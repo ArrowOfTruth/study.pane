@@ -624,14 +624,13 @@ internal open class MainActivity : Activity() {
     private var last = WeakReference<MainActivity>(null)
 
     /** Gives the main one, if there is one. */
-    @JvmStatic fun main(): MainActivity? = last.get()
+    fun main(): MainActivity? = last.get()
 
     /**
      * Has the page write down what was just marked on the wksht screen.
      *
      * If it isn't there, it does when it next opens.
      */
-    @JvmStatic
     fun poke() {
       for (screen in all) screen.runOnUiThread { if (!screen.isDestroyed) screen.refresh() }
     }

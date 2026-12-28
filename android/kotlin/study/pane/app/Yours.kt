@@ -9,7 +9,7 @@ import java.io.IOException
  *
  * It's what's yours, from every device, and to keep it (android/page/kept.js).
  */
-internal open class Yours(@JvmField protected val activity: Activity) {
+internal open class Yours(protected val activity: Activity) {
   /** Gives one kind of what's yours in a course, from every device. */
   @JavascriptInterface
   fun files(course: String, ext: String): String = Store.files(activity, course, ext)

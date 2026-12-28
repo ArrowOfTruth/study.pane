@@ -130,7 +130,6 @@ internal object Drive {
    * It's only ever on the device itself. Only this app can write where it's kept, and nothing in it
    * does.
    */
-  @JvmStatic
   fun server(context: Context, real: String): String {
     val saved = context.getSharedPreferences("onedrive", Context.MODE_PRIVATE)
     val test = saved.getString("test.server", null).orEmpty()
@@ -143,10 +142,9 @@ internal object Drive {
     "${files(context)}/me/drive/items/${Uri.encode(id)}$more"
 
   /** Says whether you're signed in. */
-  @JvmStatic fun signedIn(context: Context): Boolean = Account.signedIn(context)
+  fun signedIn(context: Context): Boolean = Account.signedIn(context)
 
   /** Says that Microsoft can't be reached. */
-  @JvmStatic
   fun offline(cause: Throwable? = null): Trouble =
     Trouble("Microsoft can't be reached. Check that this device is online.", cause = cause)
 

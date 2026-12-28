@@ -65,7 +65,6 @@ internal object Icons {
   }
 
   /** Gives the lasso's own: a dashed loop with its end hanging down. */
-  @JvmStatic
   fun loop(): Drawable =
     Sketch(THIN) { paint ->
       paint.pathEffect = DashPathEffect(floatArrayOf(0.15f, 0.14f), 0f)
@@ -78,7 +77,6 @@ internal object Icons {
     }
 
   /** Gives a page between two edges, with an arrow to each: top and bottom, or the sides. */
-  @JvmStatic
   fun fit(high: Boolean): Drawable =
     Sketch(THIN) { paint ->
       if (!high) rotate(90f, 0.5f, 0.5f)
@@ -90,7 +88,6 @@ internal object Icons {
     }
 
   /** Gives a window with the place of what's beside the page filled in (Beside). */
-  @JvmStatic
   fun dock(dock: Beside.Dock): Drawable =
     Sketch(0.09f) { paint ->
       paint.strokeJoin = Paint.Join.MITER
@@ -105,14 +102,12 @@ internal object Icons {
     }
 
   /** Gives three lines: the menu, as on the main screen. */
-  @JvmStatic
   fun lines(): Drawable =
     Sketch(THIN) { paint ->
       for (y in floatArrayOf(0.24f, 0.5f, 0.76f)) line(paint, 0.12f, y, 0.88f, y)
     }
 
   /** Gives a page with a check mark: the answers, as on the main screen. */
-  @JvmStatic
   fun answers(): Drawable =
     Sketch(0.08f) { paint ->
       line(
@@ -124,11 +119,9 @@ internal object Icons {
     }
 
   /** Gives an arrow's head: the way back. */
-  @JvmStatic
   fun back(): Drawable = Sketch(THICK) { paint -> line(paint, 0.6f, 0.2f, 0.3f, 0.5f, 0.6f, 0.8f) }
 
   /** Gives two arrows, one each way. */
-  @JvmStatic
   fun swap(): Drawable =
     Sketch(THICK) { paint ->
       line(paint, 0.08f, 0.3f, 0.92f, 0.3f)
@@ -138,7 +131,6 @@ internal object Icons {
     }
 
   /** Gives a plus. */
-  @JvmStatic
   fun plus(): Drawable =
     Sketch(THIN) { paint ->
       line(paint, 0.5f, 0.2f, 0.5f, 0.8f)

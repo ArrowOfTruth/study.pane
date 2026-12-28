@@ -71,7 +71,6 @@ internal object Live {
   private val news = Runnable { app?.let { Sync.kick(it, all = false) } }
 
   /** Hears that a screen came to the front, or left it. On the main thread. */
-  @JvmStatic
   fun front(context: Context, on: Boolean) {
     app = context
     main.removeCallbacks(away)
@@ -88,7 +87,6 @@ internal object Live {
    *
    * The line ends if it may not go on, and one that waited tries again.
    */
-  @JvmStatic
   fun again() {
     main.post {
       line?.stay()
@@ -100,7 +98,6 @@ internal object Live {
     context.getSharedPreferences("sync", Context.MODE_PRIVATE)
 
   /** Says how it's going, for Settings. */
-  @JvmStatic
   fun going(context: Context): String {
     if (line?.isOn != true) return ""
     val told = saved(context).getLong(TOLD, 0)

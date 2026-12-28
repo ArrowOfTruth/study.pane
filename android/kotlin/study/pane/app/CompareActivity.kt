@@ -331,7 +331,6 @@ internal class CompareActivity : AppCompatActivity() {
     private const val FEW = 4
 
     /** Has you choose between the two versions of a wksht that changed in both places. */
-    @JvmStatic
     fun ask(context: Context, path: String) {
       context.startActivity(
         Intent(context, CompareActivity::class.java)
@@ -341,7 +340,6 @@ internal class CompareActivity : AppCompatActivity() {
     }
 
     /** Shows one that was replaced, beside the one there now. */
-    @JvmStatic
     fun look(context: Context, one: Kept.One) {
       context.startActivity(
         Intent(context, CompareActivity::class.java)

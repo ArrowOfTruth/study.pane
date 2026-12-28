@@ -42,13 +42,12 @@ internal object Store {
   private val TIME = DateTimeFormatter.ofPattern("yyyy.MM.dd.HH.mm", Locale.ROOT)
 
   /** Held by whoever puts a file of yours in its place, or needs one to stay as it is. */
-  @JvmField val lock: Any = Any()
+  val lock: Any = Any()
 
   private fun saved(context: Context, name: String): SharedPreferences =
     context.getSharedPreferences(name, Context.MODE_PRIVATE)
 
   /** Gives the app's own folder, where no other app can reach. */
-  @JvmStatic
   fun here(context: Context): File {
     val folder = File(context.filesDir, "onedrive")
     folder.mkdirs()
@@ -64,7 +63,6 @@ internal object Store {
    *
    * Until then nothing is shown from it or written in it, so nothing half there counts as yours.
    */
-  @JvmStatic
   fun ready(context: Context): Boolean = saved(context, "sync").getBoolean("moved", false)
 
   /** Hears that it has everything now. */
@@ -73,7 +71,7 @@ internal object Store {
   }
 
   /** Gives the folder, once it's ready. */
-  @JvmStatic fun root(context: Context): File? = if (ready(context)) here(context) else null
+  fun root(context: Context): File? = if (ready(context)) here(context) else null
 
   /**
    * Says whether something is written on a wksht.
@@ -82,8 +80,6 @@ internal object Store {
    * stroke can stay behind in a file with nothing pointing to it, and that doesn't count. Whatever
    * can't be told counts as written on.
    */
-  @JvmStatic
-  @Throws(IOException::class)
   fun written(file: File): Boolean {
     val text = file.readText(Charsets.ISO_8859_1)
     if ("/ObjStm" in text) return true
@@ -108,7 +104,6 @@ internal object Store {
   }
 
   /** Gives a file in the folder, or nothing when it isn't there or the path leads out of it. */
-  @JvmStatic
   fun file(context: Context, path: String?): File? {
     if (path.isNullOrEmpty()) return null
     val folder =
@@ -133,7 +128,6 @@ internal object Store {
    *
    * The computers name theirs the same way.
    */
-  @JvmStatic
   fun device(): String =
     Build.MODEL.lowercase(Locale.ROOT).replace(Regex("[^a-z0-9]+"), ".").trim('.').ifEmpty {
       "android"
@@ -148,16 +142,12 @@ internal object Store {
   }
 
   /** Gives this device's own progress in a course. */
-  @JvmStatic
-  @Throws(IOException::class)
   fun mine(context: Context, course: String): String {
     val file = mineFile(context, course)
     return if (file.exists()) text(file) else ""
   }
 
   /** Keeps it: written beside it first, then moved in whole, so there is never half a file. */
-  @JvmStatic
-  @Throws(IOException::class)
   fun keep(context: Context, course: String, text: String) {
     synchronized(lock) {
       val file = mineFile(context, course)
@@ -168,16 +158,12 @@ internal object Store {
   }
 
   /** Keeps it, and has it go to OneDrive. */
-  @JvmStatic
-  @Throws(IOException::class)
   fun save(context: Context, course: String, text: String) {
     keep(context, course, text)
     Sync.changed(context, "$MINE${device()}/$course.json")
   }
 
   /** Moves a file to its place whole, over the one that's there. */
-  @JvmStatic
-  @Throws(IOException::class)
   fun put(from: File, to: File) {
     Files.move(
       from.toPath(),
@@ -206,7 +192,6 @@ internal object Store {
    *
    * One that can't be read has no text.
    */
-  @JvmStatic
   fun files(context: Context, course: String, ext: String): String {
     val out = JSONArray()
     for (file in all(context, "$ext.json")) {
@@ -224,14 +209,12 @@ internal object Store {
   }
 
   /** Gives something that changes when any of those does. */
-  @JvmStatic
   fun stampOf(context: Context, ext: String): String =
     all(context, "$ext.json").joinToString(separator = "") { file ->
       "${file.parentFile?.name.orEmpty()}${file.name}${file.lastModified()},${file.length()} "
     }
 
   /** Gives something that changes when the list of flashcards does. */
-  @JvmStatic
   fun cardStamp(context: Context): String {
     val list = file(context, CARDS + "cards.json") ?: return ""
     return "${list.lastModified()},${list.length()}"
@@ -242,7 +225,6 @@ internal object Store {
    *
    * It has this device's name and the time, so it never takes the place of one.
    */
-  @JvmStatic
   fun beside(file: File): File {
     val time = LocalDateTime.now().format(TIME)
     val end = if (file.name.endsWith(Note.END)) Note.END else WKSHT
@@ -254,10 +236,9 @@ internal object Store {
   }
 
   /** Reads a file. */
-  @JvmStatic @Throws(IOException::class) fun text(file: File): String = file.readText()
+  fun text(file: File): String = file.readText()
 
   /** Gives the first wksht there is, for the pen test. */
-  @JvmStatic
   fun anyWksht(context: Context): File? =
     root(context)
       ?.listFiles()
@@ -275,7 +256,6 @@ internal object Store {
    * They're in product/wksht.answers/lec/ch.18/x.wksht.answers.pdf for
    * product/wkshts/lec/ch.18/x.wksht.pdf.
    */
-  @JvmStatic
   fun answersOf(wksht: String): String =
     wksht
       .replace(oldValue = "/product/wkshts/", newValue = "/product/wksht.answers/")
@@ -287,17 +267,15 @@ internal object Store {
   private fun marks(context: Context) = saved(context, "marks")
 
   /** Marks something done, or not. */
-  @JvmStatic
   fun mark(context: Context, key: String, done: Boolean) {
     val mark = "${if (done) 1 else 0} ${System.currentTimeMillis()}"
     marks(context).edit().putString(key, mark).commit()
   }
 
   /** Gives what's not written down yet. */
-  @JvmStatic fun waiting(context: Context): String = JSONObject(marks(context).all).toString()
+  fun waiting(context: Context): String = JSONObject(marks(context).all).toString()
 
   /** Hears that it was written down, as it was. */
-  @JvmStatic
   fun marked(context: Context, key: String, was: String) {
     written(marks(context), key, was)
   }
@@ -311,20 +289,17 @@ internal object Store {
   private fun spots(context: Context) = saved(context, "spots")
 
   /** Keeps how far you got in a vid. */
-  @JvmStatic
   fun spot(context: Context, key: String, what: String) {
     spots(context).edit().putString(key, what).commit()
   }
 
   /** Gives how far you got in a vid, if that's not written down yet. */
-  @JvmStatic
   fun spot(context: Context, key: String): String = spots(context).getString(key, "").orEmpty()
 
   /** Gives all of that. */
-  @JvmStatic fun spotted(context: Context): String = JSONObject(spots(context).all).toString()
+  fun spotted(context: Context): String = JSONObject(spots(context).all).toString()
 
   /** Hears that it was written down, as it was. */
-  @JvmStatic
   fun spotted(context: Context, key: String, was: String) {
     written(spots(context), key, was)
   }
@@ -332,13 +307,11 @@ internal object Store {
   /**
    * Keeps the vids of the main screen's list, by the page's own rules: {key: {file, title, at}}.
    */
-  @JvmStatic
   fun vids(context: Context, all: String) {
     saved(context, VIDS).edit().putString("all", all).commit()
   }
 
   /** Gives one of them. */
-  @JvmStatic
   fun vid(context: Context, key: String?): JSONObject? =
     try {
       key?.let(JSONObject(saved(context, VIDS).getString("all", null) ?: "{}")::optJSONObject)
@@ -347,10 +320,9 @@ internal object Store {
     }
 
   /** Says whether you write on it: on wkshts and notes, and on nothing else here. */
-  @JvmStatic fun writable(path: String): Boolean = path.endsWith(WKSHT) || Note.isNote(path)
+  fun writable(path: String): Boolean = path.endsWith(WKSHT) || Note.isNote(path)
 
   /** Gives what kind of file it is, for other apps. */
-  @JvmStatic
   fun type(path: String): String =
     when (val end = path.substringAfterLast('.').lowercase(Locale.ROOT)) {
       "pdf" -> "application/pdf"

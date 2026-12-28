@@ -39,16 +39,13 @@ internal object Kept {
   }
 
   /** Gives a time in words. */
-  @JvmStatic
   fun time(at: Long): String =
     DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(at))
 
   /** Gives the folder they're in. */
-  @JvmStatic fun dir(context: Context): File = File(context.filesDir, "kept")
+  fun dir(context: Context): File = File(context.filesDir, "kept")
 
   /** Keeps a copy. It fails when it can't, and then the wksht mustn't be replaced. */
-  @JvmStatic
-  @Throws(IOException::class)
   fun put(context: Context, path: String, from: File, theirs: Boolean) {
     synchronized(writing) {
       val hash = Hash.of(from)
@@ -72,7 +69,6 @@ internal object Kept {
   }
 
   /** Gives all of them, newest first. */
-  @JvmStatic
   fun all(context: Context): List<One> =
     dir(context)
       .list()
@@ -93,7 +89,6 @@ internal object Kept {
   }
 
   /** Finds one by its file's name. */
-  @JvmStatic
   fun find(context: Context, name: String): One? = all(context).find { it.file.name == name }
 
   /**
@@ -101,8 +96,6 @@ internal object Kept {
    *
    * What's there now is kept in turn, if there's writing on it. It says no when that wksht is open.
    */
-  @JvmStatic
-  @Throws(IOException::class)
   fun back(context: Context, one: One): Boolean {
     synchronized(Store.lock) { // so a sync isn't just putting a newer one in its place
       if (one.path == WkshtActivity.open()) return false
@@ -119,7 +112,6 @@ internal object Kept {
   }
 
   /** Lets go of the ones that are over 30 days old. */
-  @JvmStatic
   fun tidy(context: Context) {
     synchronized(writing) {
       val oldest = System.currentTimeMillis() - DAYS * DAY

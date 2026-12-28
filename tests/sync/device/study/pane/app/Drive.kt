@@ -69,7 +69,7 @@ internal object Drive {
   }
 
   /** Says whether it's signed in. */
-  @JvmStatic fun signedIn(context: Context): Boolean = !isOut
+  fun signedIn(context: Context): Boolean = !isOut
 
   /** Asks, with whatever may go wrong before the question arrives, and before the answer does. */
   private fun <T> ask(what: String, question: () -> T): T {
