@@ -39,7 +39,19 @@ internal class Answers(folder: File) : AutoCloseable {
   val at: String = "http://127.0.0.1:${server.localPort}"
 
   /** The device. */
-  val context: Context = Context(folder, mutableMapOf())
+  val context: Disk = Disk(folder)
+
+  /** The device's own disk, as large as a test says. */
+  class Disk(folder: File) : Context(folder, mutableMapOf()) {
+    /** How much is free on it, in bytes. */
+    @Volatile var free: Long = Long.MAX_VALUE
+
+    override val filesDir: File
+      get() =
+        object : File(super.filesDir.path) {
+          override fun getUsableSpace() = free
+        }
+  }
 
   /** The settings of the device that have to do with signing in. */
   val saved: SharedPreferences = context.getSharedPreferences("onedrive", 0)

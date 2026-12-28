@@ -1,6 +1,7 @@
 package study.pane.app
 
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.CsvSource
@@ -50,5 +51,38 @@ internal class RulesTest {
   )
   fun `the rest never does`(path: String) {
     assertNull(Rules.kind(path))
+  }
+
+  @ParameterizedTest
+  @ValueSource(
+    strings =
+      [
+        "study.pane/cloud.sync/progress/other/a.json",
+        "study.pane/cloud.sync/progress/android/a.txt",
+        "study.pane/cloud.sync/added/android.1/../../x",
+        "kite.101/product/wkshts/lec/../ch.03/a.wksht.pdf",
+        "kite.101/product/wkshts/lec/ch.03/a.pdf",
+      ],
+  )
+  fun `what isn't this device's to write never goes up`(path: String) {
+    assertFalse(Rules.yours(path))
+  }
+
+  @ParameterizedTest
+  @CsvSource(
+    "'', .git, false",
+    "'', kite.101, true",
+    "study.pane, cloud.sync, true",
+    "study.pane, keys, false",
+    "study.pane/cloud.sync, progress, true",
+    "kite.101, agent, false",
+    "kite.101, product, true",
+  )
+  fun `only the folders that something comes from are gone into`(
+    at: String,
+    name: String,
+    isSo: Boolean,
+  ) {
+    assertEquals(isSo, Rules.into(at, name))
   }
 }

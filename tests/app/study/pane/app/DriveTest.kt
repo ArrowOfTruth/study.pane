@@ -2,6 +2,7 @@ package study.pane.app
 
 import android.net.ConnectivityManager
 import java.io.File
+import java.io.RandomAccessFile
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -167,10 +168,25 @@ internal class DriveTest : Answered() {
 
   @Test
   fun `a file that goes up in its place`() {
-    its.next(to, say(201, """{"id": "i", "file": {"hashes": {"quickXorHash": "h"}}}"""))
+    its.next(to, say(201, THERE))
     assertEquals("h", up(item()).hash)
     its.next(to, say(200, """{"id": "i"}"""), say(200, """{"id": "i", "eTag": "new"}"""))
     assertEquals("new", up(item()).tag)
+  }
+
+  @Test
+  fun `a large one goes up in pieces, each only after the one before it`() {
+    val large = folder.resolve("large").toFile()
+    RandomAccessFile(large, "rw").use { it.setLength(PIECE + 1) }
+    val up = {
+      Drive.upload(context = its.context, path = "a/f", was = item(), from = large) { false }
+    }
+    its.next(to, say(202), say(201, THERE))
+    assertEquals("h", up().hash)
+    assertEquals(listOf("PUT /up", "PUT /up"), its.asked.toList().takeLast(2))
+    its.next(to, say(200)) // it can't have all of it yet
+    assertTrue("said no" in wrong(up))
+    assertEquals(TAKEN_BACK, its.asked.last())
   }
 
   @Test
@@ -183,17 +199,17 @@ internal class DriveTest : Answered() {
     }
     its.next(to, say(507), say(200))
     assertTrue("full" in wrong { up(item()) })
-    assertEquals("DELETE /up", its.asked.last())
+    assertEquals(TAKEN_BACK, its.asked.last())
     its.next(to, { line, _ -> line.close() })
     assertTrue("can't be reached" in wrong { up(item()) })
     its.next(to, say(200))
     assertEquals("Stopped.", wrong { up(item(), stop = true) })
-    assertEquals("DELETE /up", its.asked.last())
+    assertEquals(TAKEN_BACK, its.asked.last())
   }
 
   @Test
   fun `a folder that isn't there is made, unless another device just did`() {
-    val done = say(200, """{"id": "i", "file": {"hashes": {"quickXorHash": "h"}}}""")
+    val done = say(200, THERE)
     val upNew = { path: String ->
       Drive.upload(context = its.context, path = path, was = null, from = file("text")) { false }
     }
@@ -222,6 +238,11 @@ internal class DriveTest : Answered() {
 
   private companion object {
     const val LOCATION = "Location"
+    const val TAKEN_BACK = "DELETE /up"
+    const val THERE = """{"id": "i", "file": {"hashes": {"quickXorHash": "h"}}}"""
     const val ELSEWHERE = "where the file goes"
+
+    /** How large a piece is, in bytes. */
+    const val PIECE = 32 * 327_680L
   }
 }

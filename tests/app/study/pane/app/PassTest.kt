@@ -1,0 +1,267 @@
+package study.pane.app
+
+import android.net.ConnectivityManager
+import android.net.Network
+import java.io.File
+import org.json.JSONObject
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.ValueSource
+import study.pane.app.Answers.Companion.say
+
+/** One whole sync, and what it says when something is in its way. Nothing is ever lost by it. */
+internal class PassTest : Answered() {
+  private lateinit var there: Online
+
+  @BeforeEach
+  fun begin() {
+    its.signIn()
+    there = Online(its)
+    there.files[LIST] = """{"saved": 1}"""
+    there.files[WKSHT] = TEXT
+  }
+
+  private fun here(path: String) = File(Store.here(its.context), path)
+
+  private fun synced() {
+    assertEquals("", its.sync())
+  }
+
+  private fun write(path: String, text: String) {
+    here(path).makeFolder()
+    here(path).writeText(text)
+    Sync.changed(its.context, path)
+  }
+
+  @Test
+  fun `what's there comes, what you write goes, and what's gone goes here too`() {
+    synced()
+    assertEquals(TEXT, here(WKSHT).readText())
+    assertTrue(Store.ready(its.context))
+    write(WKSHT, text = "a wksht, written on")
+    synced()
+    assertEquals("a wksht, written on", there.files[WKSHT])
+    assertTrue(Asks.waiting(its.context).isEmpty())
+    there.files.remove(WKSHT)
+    anew()
+    synced()
+    assertFalse(here(WKSHT).exists())
+    anew()
+    synced()
+    assertFalse(here(WKSHT).parentFile?.exists() == true)
+  }
+
+  /** Has every folder read again the next time. */
+  private fun anew() {
+    val known = Known(its.context)
+    known.full = 0
+    known.write()
+  }
+
+  @Test
+  fun `an empty OneDrive empties nothing here`() {
+    synced()
+    there.files.clear()
+    anew()
+    assertEquals(
+      "There was nothing in courses in your OneDrive, so nothing was changed.",
+      its.sync(),
+    )
+    assertEquals(TEXT, here(WKSHT).readText())
+  }
+
+  @Test
+  fun `a file without a check value, or that comes damaged, is told`() {
+    there.lies[WKSHT] = { put("file", value = JSONObject()) }
+    assertEquals(
+      "1 file couldn't be synced: $WKSHT (OneDrive gave no check value)",
+      its.sync(),
+    )
+    there.lies[WKSHT] = { put("size", value = 1) }
+    there.files[OTHER] = "another"
+    there.lies[OTHER] = { put("size", value = 1) }
+    anew()
+    val said = its.sync()
+    assertTrue(said.startsWith("2 files couldn't be synced: "), said)
+    assertTrue("$WKSHT (came through damaged)" in said, said)
+    assertFalse(here(WKSHT).exists() || Store.ready(its.context))
+  }
+
+  @Test
+  fun `one that goes away meanwhile, again and again`() {
+    there.odd[GET] = say(404)
+    assertEquals("Your OneDrive kept changing meanwhile. It's tried again soon.", its.sync())
+    there.odd.clear()
+    there.odd[GET] = say(400)
+    val said = its.sync()
+    assertTrue("OneDrive said no (400)" in said, said)
+  }
+
+  @Test
+  fun `one that can't be fetched now is tried again, and told`() {
+    there.odd[GET] = { line, _ -> line.close() }
+    assertTrue("can't be reached" in its.sync())
+  }
+
+  @Test
+  fun `without room nothing comes, and it says how much that takes`() {
+    its.context.free = Sync.ROOM
+    assertEquals(
+      "There isn't enough free space on this device for 1 KB from OneDrive.",
+      its.sync(),
+    )
+    its.context.free = Long.MAX_VALUE
+    synced()
+    there.files[VID] = FILM
+    want(on = true)
+    its.context.free = Sync.ROOM
+    val said = its.sync()
+    assertTrue("the books or vids you chose (1 KB, and this device has 200 MB free)" in said, said)
+    assertFalse(here(VID).exists())
+    its.context.free = Long.MAX_VALUE
+    synced()
+    assertEquals(FILM, here(VID).readText())
+    assertEquals(listOf(5L, 5L), listOf(Sync.size(its.context, Rules.VIDS), have()))
+    want(on = false)
+    synced()
+    assertFalse(here(VID).exists())
+    assertEquals(FILM, there.files[VID])
+  }
+
+  private fun have() = Sync.have(its.context, Rules.VIDS)
+
+  private fun want(on: Boolean) {
+    val kept = its.context.getSharedPreferences("sync", 0)
+    kept.edit().putBoolean("want.vids", on).commit()
+    anew()
+  }
+
+  @Test
+  fun `one you wrote that's empty, or that arrives damaged, doesn't count as there`() {
+    synced()
+    write(WKSHT, text = "")
+    assertEquals("1 file couldn't be synced: $WKSHT (it's empty)", its.sync())
+    write(WKSHT, text = "written")
+    there.lies[WKSHT] = { put("file", JSONObject("""{"hashes": {"quickXorHash": "x"}}""")) }
+    assertEquals("1 file couldn't be synced: $WKSHT (came through damaged)", its.sync())
+    assertEquals(setOf(WKSHT), Asks.waiting(its.context))
+    assertEquals("written", here(WKSHT).readText())
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = ["", ".", "..", "a/b"])
+  fun `a name that this device can't use`(name: String) {
+    there.lies[WKSHT] = { put("name", value = name) }
+    assertEquals(
+      "OneDrive has a file with a name this device can't use, so nothing was changed.",
+      its.sync(),
+    )
+  }
+
+  @Test
+  fun `a folder that goes away while it's read, and one that isn't there at all`() {
+    there.odd["kite.101%2Fproduct/children"] = say(404)
+    assertEquals(
+      "A folder in your OneDrive went away meanwhile, so nothing was changed: kite.101/product",
+      its.sync(),
+    )
+    Sync.where(its.context, "\\other\\place/")
+    assertEquals(
+      "There's no folder other/place in your OneDrive, so nothing was changed. " +
+        "If you moved it, type its new place in Settings.",
+      its.sync(),
+    )
+  }
+
+  @Test
+  fun `the courses' folder is found by the list in it, when there's just one`() {
+    Sync.where(its.context, "")
+    there.odd["/search("] = say(200, """{"value": []}""")
+    assertTrue("wasn't found in your OneDrive" in its.sync())
+    there.odd["/search("] =
+      say(200, """{"value": [{"id": "1", "name": "$NAME"}, {"id": "2", "name": "$NAME"}]}""")
+    val top = LIST.substringBeforeLast('/')
+    for ((id, place) in listOf("1" to "a", "2" to "b")) {
+      val path = "/drive/root:/$place/$top"
+      there.odd["/items/$id?"] = say(200, """{"parentReference": {"path": "$path"}}""")
+    }
+    assertTrue("more than one folder with study.pane in your OneDrive: a, b" in its.sync())
+    there.odd["/items/1?"] = say(404)
+    val path = "/drive/root:/${Online.HERE}/$top"
+    there.odd["/items/2?"] = say(200, """{"parentReference": {"path": "$path"}}""")
+    synced()
+    assertEquals(Online.HERE, Sync.where(its.context))
+  }
+
+  @Test
+  fun `without a connection, and with something nobody thought of`() {
+    ConnectivityManager.now = null
+    assertEquals("This device is offline.", its.sync())
+    ConnectivityManager.now = Network()
+    synced()
+    val state = JSONObject(File(its.context.filesDir, STATE).readText())
+    state.optJSONObject("folders")?.put("", JSONObject())
+    File(its.context.filesDir, STATE).writeText(state.toString())
+    assertTrue(its.sync().startsWith("Syncing stopped: "))
+  }
+
+  @Test
+  fun `what was damaged here is read again, and what isn't yours never waits`() {
+    synced()
+    File(its.context.filesDir, STATE).writeText("cut off")
+    synced()
+    assertEquals(TEXT, here(WKSHT).readText())
+    for (path in listOf(null, "kite.101/schedule.md")) Sync.changed(its.context, path)
+    assertTrue(Asks.waiting(its.context).isEmpty())
+  }
+
+  @Test
+  fun `changed on both sides, you choose, and nothing is lost`() {
+    synced()
+    for ((pick, left) in listOf("mine" to "here", "theirs" to THERE, "both" to THERE)) {
+      there.files[WKSHT] = "$pick there$MARK"
+      write(WKSHT, text = "$pick here$MARK")
+      anew()
+      its.sync()
+      val question = checkNotNull(Asks.all(its.context).optJSONObject(WKSHT)) { "no question" }
+      assertEquals(1L, JSONObject(Sync.status(its.context)).optLong("asks"))
+      assertEquals("$pick here$MARK", here(WKSHT).readText())
+      val isTaken =
+        Asks.answer(
+          context = its.context,
+          path = WKSHT,
+          pick = pick,
+          here = question.getString("here"),
+          there = question.getString("there"),
+        )
+      assertTrue(isTaken)
+      synced()
+      assertEquals("$pick $left$MARK", here(WKSHT).readText())
+      assertEquals("$pick $left$MARK", there.files[WKSHT])
+      assertEquals(0L, JSONObject(Sync.status(its.context)).optLong("asks"))
+    }
+    val kept = Kept.all(its.context).map { it.file.readText() }
+    assertEquals(setOf("mine there$MARK", "theirs here$MARK"), kept.toSet())
+    assertTrue(there.files.values.any { it == "both here$MARK" }, "${there.files}")
+  }
+
+  private companion object {
+    const val FILM = "a vid"
+    const val GET = "/get/"
+    const val LIST = Store.SNAPSHOT
+
+    /** What a wksht has that was written on (Store). */
+    const val MARK = " /ObjStm"
+    const val TEXT = "a wksht"
+    val NAME = LIST.substringAfterLast('/')
+    const val STATE = "onedrive.json"
+    const val THERE = "there"
+    const val WKSHT = "kite.101/product/wkshts/lec/ch.03/a.wksht.pdf"
+    const val OTHER = "kite.101/product/wkshts/lec/ch.03/b.wksht.pdf"
+    const val VID = "kite.101/_untracked/source/vids/lec/ch.03/moss/a.mkv"
+  }
+}
