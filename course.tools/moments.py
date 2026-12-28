@@ -26,8 +26,8 @@ from functools import lru_cache
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from places import brief, of, telling, words  # noqa: E402
-from where import HOME as ROOT  # noqa: E402
+from places import brief, of, telling, words
+from where import HOME as ROOT
 
 LONG, STEP, BEFORE = (
     45,
@@ -42,14 +42,14 @@ def said(file):
     """Everything said in a vid: [[second, word], ...], and its ID in the pane."""
     out = []
     for m in re.finditer(
-        r'^(\d+):(\d\d):(\d\d\.\d+) (\S+)', Path(file).read_text(encoding='utf-8'), re.M
+        r'^(\d+):(\d\d):(\d\d\.\d+) (\S+)', Path(file).read_text(encoding='utf-8'), re.MULTILINE
     ):
         out.append((int(m[1]) * 3600 + int(m[2]) * 60 + float(m[3]), m[4]))
     t = Path(str(file).replace('.transcript.words.md', '.transcript.md'))
     m = re.search(
         r'youtube\.com/watch\?v=([\w-]{11})|youtu\.be/([\w-]{11})|^- Pane: (\S+)',
         t.read_text(encoding='utf-8') if t.exists() else '',
-        re.M,
+        re.MULTILINE,
     )
     return out, m and (m[3] or f'vid:{m[1] or m[2]}')
 
@@ -120,8 +120,8 @@ class Unit:
         """The likeliest places, best first: [how sure, what's kept of it, all that's said there]."""
         a = telling(re.sub(r'[*_]', '', c['a']))
         q = telling(re.sub(r'_{3,}', ' ', c['q'])) - a
-        if (
-            not a or kind == 'vid' and re.search(r'\b(letters?|numbers?) \(?[a-z0-9]\b', c['q'])
+        if not a or (
+            kind == 'vid' and re.search(r'\b(letters?|numbers?) \(?[a-z0-9]\b', c['q'])
         ):  # a part of a picture isn't said
             return []
         out = []

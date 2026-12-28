@@ -27,12 +27,92 @@ from functools import cached_property, lru_cache
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import where  # noqa: E402
-from where import HOME as ROOT  # noqa: E402
+import where
+from where import HOME as ROOT
 
 SMALL = set(
-    'a an the of to in is are was were be been and or not that this these those it its by for with from as at on which what how why who when where do does did can may would will has have had each into than then '
-    'if they their them there also only one two three four five name define identify describe list following between called because during through most more other both all any such some'.split()
+    [
+        'a',
+        'an',
+        'the',
+        'of',
+        'to',
+        'in',
+        'is',
+        'are',
+        'was',
+        'were',
+        'be',
+        'been',
+        'and',
+        'or',
+        'not',
+        'that',
+        'this',
+        'these',
+        'those',
+        'it',
+        'its',
+        'by',
+        'for',
+        'with',
+        'from',
+        'as',
+        'at',
+        'on',
+        'which',
+        'what',
+        'how',
+        'why',
+        'who',
+        'when',
+        'where',
+        'do',
+        'does',
+        'did',
+        'can',
+        'may',
+        'would',
+        'will',
+        'has',
+        'have',
+        'had',
+        'each',
+        'into',
+        'than',
+        'then',
+        'if',
+        'they',
+        'their',
+        'them',
+        'there',
+        'also',
+        'only',
+        'one',
+        'two',
+        'three',
+        'four',
+        'five',
+        'name',
+        'define',
+        'identify',
+        'describe',
+        'list',
+        'following',
+        'between',
+        'called',
+        'because',
+        'during',
+        'through',
+        'most',
+        'more',
+        'other',
+        'both',
+        'all',
+        'any',
+        'such',
+        'some',
+    ]
 )
 
 
@@ -181,10 +261,14 @@ class Chapter:
         readme = (self.book.parents[1] / 'readme.md').read_text(encoding='utf-8')
         self.rows = {}  # a section's pages, printed and in the PDF
         part = next(
-            p for p in re.split(r'^## ', readme, flags=re.M) if p.startswith(f'{self.name}: ')
+            p
+            for p in re.split(r'^## ', readme, flags=re.MULTILINE)
+            if p.startswith(f'{self.name}: ')
         )
         for m in re.finditer(
-            r'^\| *([^|]+?) *\| *[^|]+\| *(\d+)(?:-(\d+))? *\| *(\d+)(?:-(\d+))? *\|', part, re.M
+            r'^\| *([^|]+?) *\| *[^|]+\| *(\d+)(?:-(\d+))? *\| *(\d+)(?:-(\d+))? *\|',
+            part,
+            re.MULTILINE,
         ):
             self.rows[m[1]] = [int(m[k] or m[k - 1]) for k in (2, 3, 4, 5)]
         first = next(iter(self.rows.values()))
@@ -210,7 +294,7 @@ class Chapter:
                         b.page
                         for b in bits
                         if re.search(
-                            'Questions for Review|Reviewing Facts and Terms', b.text, re.I
+                            'Questions for Review|Reviewing Facts and Terms', b.text, re.IGNORECASE
                         )
                     ]
                     or [len(size) + 1]
@@ -250,7 +334,6 @@ class Chapter:
         said, there = self.pages(c)
         plain = re.sub(r'[*_]', '', c['a'])
         a, q = telling(plain), telling(c['q'])
-        table = re.search(r'(Table|Figure) (\d+[–.-]\d+)', c['s'])
         rare = self.rare()
         weigh = lambda ws: sum(rare.get(w, 0) for w in ws)
         full_a, full = weigh(a) or 1, weigh(a | q) or 1
@@ -312,9 +395,8 @@ class Chapter:
                 and got > 1
                 and len(own) > 5
             )
-            most = (
-                bool(label)
-                or len(a) >= 4
+            most = bool(label) or (
+                len(a) >= 4
                 and got >= 0.62
                 and weigh(a & own) > 0.7 * full_a
                 and b.page not in self.asked
@@ -322,10 +404,9 @@ class Chapter:
             out.append(
                 [
                     round(got, 3),
-                    [b, *who[:1]] if len(who) else [b],
+                    [b, *who[:1]] if who else [b],
                     exact,
-                    bool(weigh(q & all_) > 0.45 * (weigh(q) or 1))
-                    and (len(a) > 2 or bool(who))
+                    (bool(weigh(q & all_) > 0.45 * (weigh(q) or 1)) and (len(a) > 2 or bool(who)))
                     or bool(term),
                     cell,
                     most,
@@ -336,7 +417,7 @@ class Chapter:
         if best:  # to be taken as it is, or to be read first
             _, _, exact, fits, cell, most = best
             alone = not any(x[2] and x[3] and best[0] - x[0] < 0.12 for x in out[1:])
-            best.insert(4, bool(cell or most or exact and fits and there and alone))
+            best.insert(4, bool(cell or most or (exact and fits and there and alone)))
             for x in out[1:]:
                 x.insert(4, False)
         return out[:4]
@@ -444,7 +525,7 @@ def suggest(unit, every=False, root=ROOT):
 
 def settle(unit, file, root=ROOT):
     ch = Chapter(unit, root)
-    had, by, left = ch.had(), {c['id']: c for c in ch.cards}, 0
+    had, by = ch.had(), {c['id']: c for c in ch.cards}
     for line in Path(file).read_text(encoding='utf-8').splitlines():
         if not line.strip():
             continue

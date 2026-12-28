@@ -47,7 +47,8 @@ import tempfile
 from collections import defaultdict
 from pathlib import Path
 
-from where import HOME as ROOT, YOURS  # noqa: E402
+from where import HOME as ROOT
+from where import YOURS
 
 OUT = YOURS / 'tablet' / 'cards'
 FORMAT = 1  # add one when an older app couldn't show it
@@ -121,7 +122,7 @@ def wrong(file):
         q: q.read_text(encoding='utf-8') for q in sorted(chapter.glob('reading/*/*.questions.md'))
     }
     for name, used in [(file.name, topics)] + [
-        (q.name, re.findall(r'^## (\d\d .+)$', t, re.M)) for q, t in questions.items()
+        (q.name, re.findall(r'^## (\d\d .+)$', t, re.MULTILINE)) for q, t in questions.items()
     ]:
         if not want or used != [t for t in want if t in used]:
             out.append(
@@ -130,8 +131,8 @@ def wrong(file):
     if questions:
         plain = lambda s: re.sub(r'\s+', ' ', re.sub(r'\*\*|__', '', s)).strip().lower()
         entries = {}
-        for part in re.split(r'^### ', next(iter(questions.values())), flags=re.M)[1:]:
-            a = re.search(r'^A:(.*?)(?=^#|\Z)', part, re.M | re.S)
+        for part in re.split(r'^### ', next(iter(questions.values())), flags=re.MULTILINE)[1:]:
+            a = re.search(r'^A:(.*?)(?=^#|\Z)', part, re.MULTILINE | re.DOTALL)
             entries[re.split(r'[|\n]', part)[0].strip()] = plain(a[1] if a else part)
         for c in seen.values():
             e = c['id']
@@ -152,7 +153,7 @@ def check(units=(), root=ROOT):
     for f in sorted(Path(root).glob(FILES)):
         course, _, side, unit = f.relative_to(root).parts[:4]
         at = f'{course}/{side}/{unit}'
-        if course.startswith('_') or units and at not in left:
+        if course.startswith('_') or (units and at not in left):
             continue
         left.discard(at)
         n += sum(len(its) for _, its in topics_of(f.read_text(encoding='utf-8')))
@@ -162,10 +163,12 @@ def check(units=(), root=ROOT):
 
 def where(readme):
     """Each topic's sections in the book, from the chapter's Topics table: {"01 Parts": "18-1, 18-2"}."""
-    m = re.search(r'^## Topics\n(.*?)(?=^## |\Z)', readme, re.M | re.S)
+    m = re.search(r'^## Topics\n(.*?)(?=^## |\Z)', readme, re.MULTILINE | re.DOTALL)
     return dict(
         (a.strip(), b.strip())
-        for a, b in re.findall(r'^\| (\d\d [^|]+?) \| ([^|]*?) \|', m[1] if m else '', re.M)
+        for a, b in re.findall(
+            r'^\| (\d\d [^|]+?) \| ([^|]*?) \|', m[1] if m else '', re.MULTILINE
+        )
     )
 
 
@@ -212,7 +215,7 @@ def alike(cards):
         same[f'q {re.sub(r"[^a-z]+", " ", c["q"].lower())} {c.get("f")}'].append(c)
     n = 0
     for group in same.values():
-        if 1 < len(group):
+        if len(group) > 1:
             old = next((c['like'] for c in group if 'like' in c), None)
             if old is None:
                 n += 1

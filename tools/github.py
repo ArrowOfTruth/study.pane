@@ -56,11 +56,43 @@ TABLETS, SHORT = (
     150,
 )  # virtual tablets at once, each on a computer of its own, and how many seconds of tests are worth another one. GitHub gives 20 computers at a time (docs.github.com, Actions limits): the app, syncing, the windows, and the installer have the other four
 PASSED = 'android-app-that-passed-every-test'  # what the run leaves then
-TYPES = (
-    'feat fix build chore ci docs style refactor perf test revert'.split()
-)  # the same as a commit's
+TYPES = [
+    'feat',
+    'fix',
+    'build',
+    'chore',
+    'ci',
+    'docs',
+    'style',
+    'refactor',
+    'perf',
+    'test',
+    'revert',
+]  # the same as a commit's
 VAGUE = set(
-    'test tests testing try trial check release before after update updates change changes misc work wip stuff new fix fixes temp'.split()
+    [
+        'test',
+        'tests',
+        'testing',
+        'try',
+        'trial',
+        'check',
+        'release',
+        'before',
+        'after',
+        'update',
+        'updates',
+        'change',
+        'changes',
+        'misc',
+        'work',
+        'wip',
+        'stuff',
+        'new',
+        'fix',
+        'fixes',
+        'temp',
+    ]
 )  # say nothing about the work by themselves
 SIGNED = '\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>'
 
@@ -131,7 +163,7 @@ def plan():
         a = ask(
             {k: v['app'] for k, v in now.items()},
             {
-                k: [] if done or k == 'tablet' and not TABLET else list(v['tests'])
+                k: [] if done or (k == 'tablet' and not TABLET) else list(v['tests'])
                 for k, v in now.items()
             },
             times(),

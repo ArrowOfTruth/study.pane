@@ -18,13 +18,25 @@ The app is signed with the key in the keys/ folder of the pane in use, made the 
 that folder is lost, the app has to be removed from the tablet and installed again. It stays out of git, and off the tablet.
 """
 
-import argparse, concurrent.futures, hashlib, os, re, secrets, shutil, subprocess, sys, tempfile, time, urllib.request, zipfile
+import argparse
+import concurrent.futures
+import hashlib
+import os
+import re
+import secrets
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+import urllib.request
+import zipfile
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 PANE = HERE.parent
 sys.path[:0] = [str(PANE / 'course.tools'), str(PANE / 'tools')]
-from where import AWAY, EXE, LIVE  # noqa: E402
+from where import AWAY, EXE, LIVE
 
 SDK = Path(os.environ.get('ANDROID_HOME', 'C:/Android'))
 TOOLS, PLATFORM = SDK / 'build-tools/37.0.0', SDK / 'platforms/android-37.2/android.jar'
@@ -264,8 +276,8 @@ def page(to):
 def look(res):
     """The pages' own colors, and corners as the app's resources, so there is one list of them (shared/page/style.css)."""
     css = (PANE / 'shared/page/style.css').read_text(encoding='utf-8')
-    colors = re.findall(r'^\s*--([\w-]+): (#[0-9a-f]{6});', css, re.M)
-    corners = re.findall(r'^\s*--(round|big): (\d+)px;', css, re.M)
+    colors = re.findall(r'^\s*--([\w-]+): (#[0-9a-f]{6});', css, re.MULTILINE)
+    corners = re.findall(r'^\s*--(round|big): (\d+)px;', css, re.MULTILINE)
     if len(colors) < 10 or len(corners) != 2:
         sys.exit("shared/page/style.css changed: look() here can't read its colors")
     lines = [f'  <color name="{n.replace("-", "_")}">{color}</color>' for n, color in colors] + [
@@ -313,7 +325,8 @@ def check(apk):
 
 def parts(apk):
     """{ each part of a built app: its hash }, without its signature, version, and the order they're in. The same code gives the same parts on every computer, so this says whether
-    two apps are the same one."""
+    two apps are the same one.
+    """
     out = {}
     with zipfile.ZipFile(apk) as z:
         for n in z.namelist():
@@ -401,7 +414,8 @@ def measured(t, jars, to):
 
 def dex(t, jars):
     """The app's code as Android runs it, made small by R8. That takes most of a build, and gives the same thing for the same code, so what it made last is kept: with only a page
-    changed, it isn't made again. What it's kept by is everything R8 is given."""
+    changed, it isn't made again. What it's kept by is everything R8 is given.
+    """
     h = hashlib.sha256(TOOLS.name.encode() + PLATFORM.read_bytes())
     for f in sorted((t / 'classes').rglob('*.class')):
         h.update(f.relative_to(t / 'classes').as_posix().encode() + f.read_bytes())
@@ -465,7 +479,7 @@ def main():
             '\n'.join(f'{h} {n}' for n, h in sorted(parts(a.parts).items()))
             + f'\nall of it: {contents(a.parts)}'
         )
-        return
+        return None
     a.out = (a.out or AWAY / 'build').resolve()
     if a.measured:
         global KEYS

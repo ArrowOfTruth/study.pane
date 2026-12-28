@@ -14,7 +14,7 @@ import sys
 
 import repo
 from repo import AWAY, HOME, PANE, git
-from where import courses, its  # noqa: E402  (repo.py says where that is)
+from where import courses, its
 
 WORDS = AWAY / 'private.txt'  # one on each line. #: a remark
 SHAPES = {
@@ -68,7 +68,7 @@ def finder(some):
             for w in some
         )
         or r'(?!)',
-        re.I,
+        re.IGNORECASE,
     )
 
 

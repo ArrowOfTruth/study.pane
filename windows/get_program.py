@@ -13,12 +13,16 @@ The new copy is made outside OneDrive (2026.12.24), and moved in whole only once
 moves out the same way.
 """
 
-import os, re, shutil, subprocess, sys
+import os
+import re
+import shutil
+import subprocess
+import sys
 from pathlib import Path
 
 PANE = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PANE / 'course.tools'))
-from where import AWAY, PROGRAM  # noqa: E402
+from where import AWAY, PROGRAM
 
 VERSION = '45.8.2'
 APP = {
@@ -50,7 +54,7 @@ def swap():
             r"^VERSION = '[^']+'",
             f"VERSION = '{v.lstrip('v')}'",
             me.read_text(encoding='utf-8'),
-            flags=re.M,
+            flags=re.MULTILINE,
         ),
         encoding='utf-8',
         newline='\n',

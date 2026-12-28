@@ -7,7 +7,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'course.tools'))
-from where import AWAY, DEV, HOME, LIVE, PANE, PROGRAM, SYNC  # noqa: E402,F401
+from where import AWAY, DEV, HOME, LIVE, PANE, PROGRAM, SYNC  # noqa: F401
 
 REPO = 'ArrowOfTruth/study.pane'
 TRIAL = (

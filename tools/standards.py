@@ -179,7 +179,7 @@ def get_other(name: str) -> None:
     said, file = lock()[name], other(name)
     if not file.is_file() or fingerprint(file) != said['sha256']:
         url = said['url'].format(version=said['version'])
-        with urllib.request.urlopen(url, timeout=120) as answer:  # noqa: S310 -- https, from the lock
+        with urllib.request.urlopen(url, timeout=120) as answer:
             content = answer.read()
         if hashlib.sha256(content).hexdigest() != said['sha256']:
             sys.exit(f"{url} isn't the file that standards.lock.json names")

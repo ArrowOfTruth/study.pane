@@ -23,12 +23,26 @@ libraries the app itself uses are in ROOTS; everything else in libs.txt is what 
 Everything comes from the maker's own server: dl.google.com, repo1.maven.org, npm, and github.com.
 """
 
-import concurrent.futures as cf, functools, hashlib, io, json, os, re, shutil, subprocess, sys, tempfile, time, urllib.error, urllib.request, xml.etree.ElementTree as ET
+import concurrent.futures as cf
+import functools
+import hashlib
+import io
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+import urllib.error
+import urllib.request
+import xml.etree.ElementTree as ET
 from pathlib import Path
 
 PANE = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(PANE / d) for d in ('tools', 'course.tools')]
-from where import AWAY, PROGRAM  # noqa: E402
+from where import AWAY, PROGRAM
 
 LIBS, BUILD, GET = (
     PANE / 'android/libs.txt',
@@ -324,7 +338,8 @@ def packages():
 
 def agreed(names):
     """What's wrong when one of these packages has a license nobody has agreed to on this computer. Agreeing is yours to do, never the script's.
-    Google keeps an agreed license as the fingerprint of its text, with the spaces tidied like this."""
+    Google keeps an agreed license as the fingerprint of its text, with the spaces tidied like this.
+    """
     x = ET.fromstring(get(LIST))
     text = {
         l.get('id'): re.sub(
@@ -385,7 +400,7 @@ def versions():
         return (
             'electron',
             'Electron',
-            re.search(r"^VERSION = '([^']+)'", GET.read_text(encoding='utf-8'), re.M)[1],
+            re.search(r"^VERSION = '([^']+)'", GET.read_text(encoding='utf-8'), re.MULTILINE)[1],
             npm('electron'),
         )
 
@@ -554,7 +569,7 @@ def run(*a):
 def swap(files, old, new):
     for f in files:
         text = f.read_text(encoding='utf-8')
-        if (changed := re.sub(old, new, text, flags=re.M)) != text:
+        if (changed := re.sub(old, new, text, flags=re.MULTILINE)) != text:
             f.write_text(changed, encoding='utf-8', newline='\n')
 
 

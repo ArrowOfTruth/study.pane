@@ -36,8 +36,8 @@ from collections import Counter
 from itertools import accumulate, permutations
 from pathlib import Path
 
-import where  # noqa: E402
-from where import HOME as ROOT  # noqa: E402
+import where
+from where import HOME as ROOT
 
 STEP = 5  # seconds
 SHORTEST = 15  # a page shows at least this long, when its slide is long enough
@@ -45,18 +45,99 @@ SWAP = 6  # how much better a page order other than the wksht's has to fit, for 
 TITLE = re.compile(
     r'^\s*((?:Slides?|Views?) [\d–-]+): WKSHT ([QA]) (\d+)(?:/(\d+))?: (.*?)\s*'
     r'\((\d+:\d\d:\d\d)–(\d+:\d\d:\d\d)\)',
-    re.S,
+    re.DOTALL,
 )
 SLIDE = re.compile(
     r'^\s*((?:Slides?|Views?) [\d–-]+): Slide: (.*?)\s*\((\d+:\d\d:\d\d)–(\d+:\d\d:\d\d)\)\s*\n',
-    re.S,
+    re.DOTALL,
 )
-CAPTION = re.compile(r'Figure (\d+)[–-](\d+)\..*?\(p\.\s*\d+(?:,\s*part (\d+) of \d+)?\)', re.S)
+CAPTION = re.compile(
+    r'Figure (\d+)[–-](\d+)\..*?\(p\.\s*\d+(?:,\s*part (\d+) of \d+)?\)', re.DOTALL
+)
 COMMON = set(
-    """answer practice about after again also because been before being between both called cause could does down each even every
-from going gonna have here into it's just know like look made make many means more most much need only other over people
-really right same should show some something still such than that that's their them then there these they thing things
-this those through under very want well were what when where which while will with would your you're""".split()
+    [
+        'answer',
+        'practice',
+        'about',
+        'after',
+        'again',
+        'also',
+        'because',
+        'been',
+        'before',
+        'being',
+        'between',
+        'both',
+        'called',
+        'cause',
+        'could',
+        'does',
+        'down',
+        'each',
+        'even',
+        'every',
+        'from',
+        'going',
+        'gonna',
+        'have',
+        'here',
+        'into',
+        "it's",
+        'just',
+        'know',
+        'like',
+        'look',
+        'made',
+        'make',
+        'many',
+        'means',
+        'more',
+        'most',
+        'much',
+        'need',
+        'only',
+        'other',
+        'over',
+        'people',
+        'really',
+        'right',
+        'same',
+        'should',
+        'show',
+        'some',
+        'something',
+        'still',
+        'such',
+        'than',
+        'that',
+        "that's",
+        'their',
+        'them',
+        'then',
+        'there',
+        'these',
+        'they',
+        'thing',
+        'things',
+        'this',
+        'those',
+        'through',
+        'under',
+        'very',
+        'want',
+        'well',
+        'were',
+        'what',
+        'when',
+        'where',
+        'which',
+        'while',
+        'will',
+        'with',
+        'would',
+        'your',
+        "you're",
+    ]
 )
 
 
@@ -83,7 +164,7 @@ def said(path):
     """[(second, word)] from a transcript's word times."""
     out = []
     for t, w in re.findall(
-        r'^(\d+:\d\d:\d\d(?:\.\d+)?) (\S+)', path.read_text(encoding='utf-8'), re.M
+        r'^(\d+:\d\d:\d\d(?:\.\d+)?) (\S+)', path.read_text(encoding='utf-8'), re.MULTILINE
     ):
         out += [(seconds(t), x) for x in words(w)]
     return out
@@ -102,7 +183,9 @@ def figure_labels(pdf, data):
     spec = json.loads(specs[0].read_text(encoding='utf-8'))
     out = {}
     with pymupdf.open(data.parents[4] / spec['pdf']) as book:  # a path from the repo's root
-        for section in re.split(r'^## ', source.read_text(encoding='utf-8'), flags=re.M)[1:]:
+        for section in re.split(r'^## ', source.read_text(encoding='utf-8'), flags=re.MULTILINE)[
+            1:
+        ]:
             times = re.search(r'\((\d+:\d\d:\d\d)–', section.split('\n')[0])
             if not times:
                 continue
@@ -266,7 +349,7 @@ def wkshts():
 # ---- a book's wksht
 
 BOOK_TITLE = re.compile(
-    r'^\s*(.{1,60}?): WKSHT A (\d+)(?:/(\d+))?: (.*?)\s*\(([^()]*\d[^()]*)\)', re.S
+    r'^\s*(.{1,60}?): WKSHT A (\d+)(?:/(\d+))?: (.*?)\s*\(([^()]*\d[^()]*)\)', re.DOTALL
 )
 CITED = 10.5, 0x8A8494  # how build_worksheet_pdf.py prints an answer's page: its size and color
 
@@ -274,13 +357,17 @@ CITED = 10.5, 0x8A8494  # how build_worksheet_pdf.py prints an answer's page: it
 def reading(book, scope):
     """The rows of a chapter's Reading table: its sections, with their pages in the chapter's PDF, and the PDF. Only its first PDF."""
     text = (book / 'readme.md').read_text(encoding='utf-8')
-    part = re.search(rf'^## {re.escape(scope)}: .*?\n(.*?)(?=^## |\Z)', text, re.M | re.S)
+    part = re.search(
+        rf'^## {re.escape(scope)}: .*?\n(.*?)(?=^## |\Z)', text, re.MULTILINE | re.DOTALL
+    )
     pdf = part and re.search(r'`(chapters/[^`]+\.pdf)`', part[1])
     if not pdf:
         return [], None
     rows = []
     for r in re.findall(
-        r'^\| *([^|]+?) *\| *([^|]+?) *\| *([^|]+?) *\| *(\d+)(?:[-–](\d+))? *\|', part[1], re.M
+        r'^\| *([^|]+?) *\| *([^|]+?) *\| *([^|]+?) *\| *(\d+)(?:[-–](\d+))? *\|',
+        part[1],
+        re.MULTILINE,
     ):
         printed = re.match(r'\d+', r[2])  # PhysioEx pages have no plain number, and no wksht
         rows.append(
@@ -336,7 +423,7 @@ def book_pages(pdf, rows):
                     'label': f'{label}: {" ".join(m[4].split())}',
                     'row': row,
                     'cites': cited(page, body),
-                    'practice': bool(re.match(r'\s*PRACTICE\b', body, re.I)),
+                    'practice': bool(re.match(r'\s*PRACTICE\b', body, re.IGNORECASE)),
                     'words': Counter(words(body)),
                 }
             )
@@ -355,7 +442,7 @@ def book_pages(pdf, rows):
         p['go'] = (
             after
             if after
-            and (not before or mine and after['from'] and mine[len(mine) // 2] >= after['from'])
+            and (not before or (mine and after['from'] and mine[len(mine) // 2] >= after['from']))
             else before
         )
     for p in out:
@@ -789,8 +876,8 @@ def test():
         bad, out = run('--score')
         assert (
             not bad
-            and re.search(r'^(\d+) of \1 answer words are said', out, re.M)
-            and re.search(r"^(\d+) of \1 pages are where the book's words", out, re.M)
+            and re.search(r'^(\d+) of \1 answer words are said', out, re.MULTILINE)
+            and re.search(r"^(\d+) of \1 pages are where the book's words", out, re.MULTILINE)
         ), out
         (own / 'hale.wksht.answers.pdf.sha256').write_text('def\n', encoding='utf-8')
         bad, out = run('--check', 'hale.wksht.pdf')

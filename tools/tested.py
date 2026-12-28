@@ -113,7 +113,8 @@ def write(what, entry, record=RECORD):
 
 def went(kind, before, how, record=RECORD, now=None, apk=None):
     """Write down how some tests went. before: code() when they began. how: { test: whether it passed }. apk: the hash of the app's file they ran on.
-    What changed while they ran isn't written down. False when that's the app itself."""
+    What changed while they ran isn't written down. False when that's the app itself.
+    """
     now = now or code(kind)
     if now['app'] != before['app']:
         return False
