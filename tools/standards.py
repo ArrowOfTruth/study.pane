@@ -8,8 +8,8 @@
 
 Which standard each language goes by, and which rules are off and why, is in the shared rules'
 standards.md. The settings are at the top of this repo: ruff.toml, .oxlintrc.json,
-.prettierrc.json, .stylelintrc.json, .htmlvalidate.json, and zizmor.yml. The other repos are
-checked with the same ones.
+.prettierrc.json, .stylelintrc.json, .htmlvalidate.json, ty.toml, and zizmor.yml. The other
+repos are checked with the same ones.
 
 Nothing counts as only a warning. An exception is one line, with its reason beside it.
 
@@ -251,6 +251,7 @@ def prettier() -> list[str]:
 
 
 RUFF = ('--config', str(PANE / 'ruff.toml'))
+TY = ('--config-file', str(PANE / 'ty.toml'))
 CHECKS = (
     Check(
         'ruff',
@@ -271,7 +272,7 @@ CHECKS = (
         'PEP 484: types',
         re.compile(r'\.py$'),
         lambda at, files: [
-            [python('ty'), 'check', '--error-on-warning', '--error', 'all', *places(at), *files]
+            [python('ty'), 'check', '--error-on-warning', *TY, *places(at), *files]
         ],
     ),
     Check(
@@ -385,6 +386,14 @@ REASONS = 'reasons'  # the one check that no tool has
 # ---- checking
 
 
+def top(at: Path) -> Path:
+    """Give the folder a repo's files are in. A course's history is in another one."""
+    code, said = run(['git', 'rev-parse', '--show-toplevel'], at)
+    if code:
+        sys.exit(f'{at} is not a repo: {said}')
+    return Path(said.strip()).resolve()
+
+
 def ours(at: Path, which: re.Pattern[str]) -> list[Path]:
     """Give the files of a repo that were written here and have such a name."""
     listed = ('ls-files', '-z', '-co', '--exclude-standard')
@@ -392,8 +401,8 @@ def ours(at: Path, which: re.Pattern[str]) -> list[Path]:
     if code:
         sys.exit(f'{at} is not a repo: {said}')
     names = sorted({name for name in said.split('\0') if name and not NOT_OURS.search(name)})
-    top = Path(run(['git', 'rev-parse', '--show-toplevel'], at)[1].strip())
-    return [top / name for name in names if which.search(name) and (top / name).is_file()]
+    root = top(at)
+    return [root / name for name in names if which.search(name) and (root / name).is_file()]
 
 
 def named(at: Path, files: list[Path]) -> list[str]:
@@ -403,24 +412,26 @@ def named(at: Path, files: list[Path]) -> list[str]:
 
 def unexplained(at: Path) -> str:
     """Find every exception without a reason."""
-    wrong = []
+    wrong: list[str] = []
+    root = top(at)
     for file in ours(at, re.compile(r'\.(py|ts|js|mjs|css|html|java|ya?ml)$')):
         if file == Path(__file__).resolve():
             continue  # it has the patterns themselves
         for number, line in enumerate(file.read_text(encoding='utf-8').splitlines(), 1):
             found = EXCEPTIONS.search(line)
             if found and not REASON.search(line[found.start() + 1 :]):
-                name = file.relative_to(at).as_posix()
+                name = file.relative_to(root).as_posix()
                 wrong.append(f'{name}:{number}: an exception without its reason: {line.strip()}')
     return '\n'.join(wrong)
 
 
 def look(check: Check, at: Path) -> tuple[bool, str]:
     """Run one check on a repo. Give whether all is well, and what was said if not."""
-    files = named(at, ours(at, check.files))
+    root = top(at)
+    files = named(root, ours(at, check.files))
     said = []
     for command in check.command(at, files) if files else []:
-        code, text = run(command, at)
+        code, text = run(command, root)
         if code:
             said.append(text)
     return not said, '\n'.join(said)
@@ -449,11 +460,12 @@ def check_all(at: Path, only: Sequence[str]) -> bool:
 
 def fix_all(at: Path, only: Sequence[str]) -> None:
     """Have the tools correct what they can. One after the other: they write the same files."""
+    root = top(at)
     for check in CHECKS:
         if check.fix and (not only or check.name in only):
-            files = named(at, ours(at, check.files))
+            files = named(root, ours(at, check.files))
             for command in check.fix(at, files) if files else []:
-                run(command, at)
+                run(command, root)
             print(f'done  {check.name}')
 
 
@@ -509,7 +521,13 @@ def planted(name: str, files: dict[str, str]) -> str:
             return '' if code and 'errorprone' in said else f'{name} found nothing: {said}'
         if name == REASONS:
             return '' if unexplained(at) else f'{name} found nothing'
-        well, said = look(next(check for check in CHECKS if check.name == name), at)
+        its = next(check for check in CHECKS if check.name == name)
+        well, said = look(its, at)
+        if name == 'ruff' and not well:  # and with the history in one folder, the files in another
+            with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as history:
+                (at / '.git').rename(Path(history) / '.git')
+                run(['git', 'config', 'core.worktree', at.as_posix()], Path(history))
+                well, said = look(its, Path(history))
         broken = re.search(r'(?i)cannot find module|traceback|no such file|panic', said)
         return f'{name} found nothing, or did not start: {said}' if well or broken else ''
 

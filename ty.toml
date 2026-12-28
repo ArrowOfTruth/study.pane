@@ -1,0 +1,19 @@
+# ty checks Python's types in every repo (tools/standards.py). Every rule is on, as an error.
+
+[rules]
+all = "error"
+
+[analysis]
+# Big packages that only one computer's own environments have (work/envs), so it's the same here
+# and on GitHub: what they give isn't checked
+replace-imports-with-any = [
+  "cv2",
+  "faster_whisper",
+  "imagehash",
+  "numpy",
+  "onnxruntime.**",
+  "rapidocr_onnxruntime.**",
+  "scenedetect",
+  "tokenizers",
+  "yt_dlp",
+]
