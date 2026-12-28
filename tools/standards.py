@@ -213,6 +213,8 @@ def places(at: Path) -> list[str]:
     """Give the folders a repo's scripts import each other from, for ty."""
     found = sorted({file.parent for file in ours(at, re.compile(r'\.py$'))})
     shared = [PANE / 'course.tools', PANE / 'tools'] if at != PANE else []
+    if at != PANE:  # and a course's script uses the ones that all courses share
+        shared += PANE.parent.glob('*/.claude/scripts')
     return [part for folder in [*found, *shared] for part in ('--extra-search-path', str(folder))]
 
 
