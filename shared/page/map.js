@@ -134,7 +134,11 @@ function panel() {
       },
       icon(d),
     );
-  const stage = el('div.stage2', {tabindex: 0, 'aria-label': p.title});
+  const stage = el('div.stage2', {
+    tabindex: 0,
+    role: 'group',
+    'aria-label': p.title,
+  });
   const detail = el('div.card.vid.detail');
   const show = part => {
     at.part = part;

@@ -11,7 +11,7 @@
   </head>
   <body>
     <div class="view">
-      <div class="top bars" id="bar">
+      <header class="top bars" id="bar">
         <button
           type="button"
           class="btn icon sec"
@@ -73,8 +73,8 @@
         >
           Unblur answers</button
         ><button type="button" class="btn" id="full">Full screen</button>
-      </div>
-      <div class="stage">
+      </header>
+      <main class="stage">
         <iframe title="The PDF" allow="fullscreen *"></iframe
         ><iframe
           id="answers"
@@ -82,7 +82,7 @@
           title="The answers for this page"
         ></iframe>
         <section id="sheet" class="off" aria-label="Answers"></section>
-      </div>
+      </main>
     </div>
     <script src="pdf.js"></script>
   </body>

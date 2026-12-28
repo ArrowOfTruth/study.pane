@@ -679,7 +679,7 @@ nav .unit[aria-current='true'] .no {
 }
 
 /* a chapter: what to read, then the vids: under it beside the map, or to its right */
-main {
+main:where(.app > *, .settings) {
   grid-area: 2 / 2;
   container: main / inline-size;
   overflow-y: auto;
