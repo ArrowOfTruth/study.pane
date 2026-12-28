@@ -801,7 +801,7 @@ def test():
     import pymupdf  # noqa: PLC0415 - not every environment has it
 
     def pdf(at, *pages):
-        """Return a page is lines of text.
+        """Make a PDF whose pages are lines of text.
 
         One that is a number is printed as an answer's page in the book is.
         """

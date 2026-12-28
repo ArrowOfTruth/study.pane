@@ -107,7 +107,7 @@ def made():
 
 
 def folder(at, version, pane, program):
-    """Return the installed pane, as a folder.
+    """Make the installed pane, as a folder.
 
     Electron, and in resources/app/ the pane's code, other people's licenses, and which version it
     is.
@@ -143,9 +143,9 @@ def folder(at, version, pane, program):
 
 
 def setup(to, version, pane, program, quick=False):
-    """Its installer, and what version.json says of it. quick.
+    """Make its installer, and return what version.json says of it.
 
-    Bigger, for one that's only tried.
+    quick: bigger, for one that's only tried.
     """
     to.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory() as t:
@@ -234,7 +234,7 @@ def older(to):
 
 
 def attempt(at, old):
-    """Return an older one, installed, that updates itself to the one in this folder."""
+    """Install an older one, and have it update itself to the one in this folder."""
     if not os.environ.get('GITHUB_ACTIONS'):
         sys.exit("This installs and uninstalls the pane, so it's only for GitHub's computers.")
     with tempfile.TemporaryDirectory() as temporary:

@@ -345,7 +345,7 @@ def listed():
 
 
 def in_use(have):
-    """{root: its version}.
+    """Return {root: its version}.
 
     Some have nothing in them but a pointer to their Android part, and then only that one is in the
     list.

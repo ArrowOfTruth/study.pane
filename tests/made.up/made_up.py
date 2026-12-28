@@ -1467,10 +1467,10 @@ def stamp():
 
 
 def make(to=OUT, maps=True, films=True):
-    """Where they are. films.
+    """Make the courses, and return where they are.
 
-    False for a tablet's test, which has one short still vid in place of each. They're made in a
-    folder beside it, which takes its place once it's all there.
+    films: False for a tablet's test, which has one short still vid in place of each. They're made
+    in a folder beside it, which takes its place once it's all there.
     """
     done, new = to / 'made', to.with_name(f'{to.name}.{os.getpid()}')
     if maps and done.exists() and done.read_text(encoding='utf-8') == stamp():

@@ -161,9 +161,10 @@ def follows():
 
 
 def book():
-    """Return the book beside its wksht: turn either one, and the other goes to the same part.
+    """Check the book beside its wksht.
 
-    It's there again the next time, and opens from the book itself too.
+    Turn either one, and the other goes to the same part. It's there again the next time, and opens
+    from the book itself too.
     """
     with_book()
     opened(BWKSHT, BKEY, vid=False)

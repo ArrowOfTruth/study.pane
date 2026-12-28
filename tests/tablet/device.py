@@ -135,7 +135,7 @@ def small():
 
 
 def phone(f):
-    """Return this test, on a screen the size of a phone's."""
+    """Run this test on a screen the size of a phone's."""
 
     def g():
         size(*PHONE)

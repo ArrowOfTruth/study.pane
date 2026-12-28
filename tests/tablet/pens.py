@@ -341,7 +341,7 @@ def edge():
 
 
 def lasso():
-    """Return the lasso moves what it goes round, pen and pencil together.
+    """Check that the lasso moves what it goes round, pen and pencil together.
 
     Undo puts it back, and redo moves it again.
     """
@@ -371,7 +371,7 @@ def lasso():
 
 
 def around():
-    """Return the lasso picks only what it goes all the way around.
+    """Check that the lasso picks only what it goes all the way around.
 
     Not a stroke it cuts through, even by its tip, and not one the open end leaves out. A loop
     whose end laps over its start still picks what's in the middle.

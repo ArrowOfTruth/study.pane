@@ -288,10 +288,10 @@ def opened(path=WKSHT, key=KEY, tools=True, vid=True):
 
 @timed('coming to rest')
 def settle(most):
-    """Wait until nothing moves on the screen anymore. most.
+    """Wait until nothing moves on the screen anymore.
 
-    How long that takes when the tablet is busy, which is as long as it waits for something that
-    never stops, like a vid.
+    most: how long that takes when the tablet is busy, which is as long as it waits for something
+    that never stops, like a vid.
     """
     # first, time for what a tap or key starts to begin: the input itself was taken in before this
     # (READY). The tablet compares its own pictures, so none has to be sent
@@ -326,7 +326,7 @@ def still(name):
 
 @timed('keys')
 def press(*keys):
-    """Return what Android itself has a key for: back, and the keyboard's Enter."""
+    """Press what Android itself has a key for: back, and the keyboard's Enter."""
     for k in keys:
         sh(f'input keyevent {KEYS[k]}')
         time.sleep(
@@ -388,7 +388,7 @@ def page(n):
 
 
 def scroll(there, up=True, x=None):
-    """Return a finger moves the page, up or down, until this is so."""
+    """Move the page with a finger, up or down, until this is so."""
     for _ in range(20):
         if there():
             return
@@ -669,7 +669,7 @@ def pen(*strokes, rest=1.2):
 
 @timed('the pen')
 def play(name, ev):
-    """Return what a virtual pen or fingers do, once Android knows them."""
+    """Do what a virtual pen or fingers do, once Android knows them."""
     push(json.dumps(ev[0]), '/data/local/tmp/pen.new.json')
     push(
         '\n'.join(map(json.dumps, [{'id': 1, 'command': 'updateTimeBase'}, *ev[1:]])),
@@ -791,7 +791,7 @@ BLOCK = (900, 400, 1700, 700)
 
 
 def with_book():
-    """Return a book's wksht as well.
+    """Add a book's wksht as well.
 
     Its page 2 and 3 go with the book's page 3, 4 with 4, and 5 with 5. Section 1-1 starts at the
     wksht's page 2, and 1-2 at 4.
@@ -1068,7 +1068,7 @@ def movie():
 
 
 def drag(x, y, to_x, to_y):
-    """Return a finger that drags, and lifts just where it stopped.
+    """Drag a finger, and lift it just where it stopped.
 
     "input swipe" sends its places by the clock, so on a slow tablet the last one can be far from
     the end.

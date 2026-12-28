@@ -179,7 +179,7 @@ def colors():
 
 
 def mixes():
-    """Return a pen of your own.
+    """Check a pen of your own.
 
     Its width, how much pressing does, and a color from the numbers or the spectrum. The colors
     used last are offered again.
@@ -620,7 +620,7 @@ def bars():
 
 
 def hides():
-    """Return the eye hides what you wrote, on the screen only, and brings it back."""
+    """Check that the eye hides what you wrote, on the screen only, and brings it back."""
     opened()
     blank = shot()
     pen(('p=0.5', *LINE))
@@ -748,7 +748,7 @@ def fits():
 
 
 def long():
-    """Return an 80-page wksht.
+    """Check an 80-page wksht.
 
     What's written just before leaving is saved, page by page, and leaving is quick.
     """
@@ -771,7 +771,7 @@ def long():
 
 
 def outside():
-    """Return a wksht that changed on another device while it was open: both are kept."""
+    """Check that both are kept when a wksht changed on another device while it was open."""
     opened()
     pen(('p=0.5', *LINE))
     push(paper(title='CHANGED'), f'{ROOT}/{WKSHT}')

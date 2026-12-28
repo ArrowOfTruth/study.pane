@@ -389,7 +389,7 @@ class Microsoft:
                 return None
 
             def talk(self, q):
-                """Return a line that stays open, and says when something changed.
+                """Keep a line open, and say on it when something changed.
 
                 Socket.IO 4 over a WebSocket, as the real one.
                 """
@@ -647,7 +647,7 @@ class Microsoft:
         return sh(f'cat /data/data/{APP}/shared_prefs/onedrive.xml')
 
     def line(self, on):
-        """Return the connection comes and goes."""
+        """Have the connection come or go."""
         self.cut = not on
         adb(
             'reverse',
@@ -786,7 +786,7 @@ def allow(m, name):
 
 
 def onedrive():
-    """Return the first time, from signing in on Microsoft's page.
+    """Check the first time, from signing in on Microsoft's page.
 
     Everything comes from OneDrive, with this tablet's own progress from before, the sign-in is
     locked away, and it's still known after a restart.
@@ -1334,7 +1334,7 @@ def returns():
 
 
 def untouched():
-    """Return a wksht you only looked at isn't saved.
+    """Check that a wksht you only looked at isn't saved.
 
     One you wrote on and erased again is what it was, to the letter, also after a save, and what
     you write after that is there.

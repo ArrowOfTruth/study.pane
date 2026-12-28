@@ -164,9 +164,9 @@ def tablets(names, took, most=TABLETS):
 
 
 def ask(now, left, took, final=True):
-    """Return what to have tested. final.
+    """Return what to have tested.
 
-    With these, everything has passed, so the app is signed at the end.
+    final: with these, everything has passed, so the app is signed at the end.
     """
     return {
         'windows': left['windows'],
@@ -216,7 +216,7 @@ def plan():
 
 
 def own():
-    """Return the tools' own tests.
+    """Run the tools' own tests.
 
     All of them, then an error if one found a fault.
     """
@@ -461,10 +461,10 @@ def passed(sha):
 
 
 def check(branch, changed, names):
-    """Test the code as it is there. branch.
+    """Test the code as it is there.
 
-    Named for the work (named). changed: what's new in it, in words. names: only these tests, or
-    --all.
+    branch: named for the work (named). changed: what's new in it, in words. names: only these
+    tests, or --all.
     """
     if wrong := named(branch):
         sys.exit(wrong)
