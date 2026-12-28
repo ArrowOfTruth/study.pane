@@ -34,12 +34,12 @@
       ]
     },
     "files": {
-      "windows/cloud.js": ["setup", "syncing"],
-      "windows/onedrive.js": ["setup", "syncing"],
-      "windows/live.js": ["setup", "syncing"],
-      "windows/syncing.js": ["setup", "syncing"],
+      "windows/cloud.js": ["choices", "setup", "syncing"],
+      "windows/onedrive.js": ["choices", "setup", "syncing"],
+      "windows/live.js": ["choices", "setup", "syncing"],
+      "windows/syncing.js": ["choices", "setup", "syncing"],
       "windows/page/setup.html": ["setup"],
-      "windows/page/syncing.js": ["settings", "setup", "syncing"],
+      "windows/page/syncing.js": ["choices", "settings", "setup", "syncing"],
       "shared/page/shape.js": ["+panel"],
       "shared/rules/shapes.js": ["+panel"],
       "shared/page/apart.js": ["+panel"],
