@@ -3,10 +3,9 @@
 import os
 from typing import override
 
-from PIL import Image
-
-from kit import Case
 import pictures
+from PIL import Image
+from standins import Case
 
 WANT = sorted(pictures.name(what, kind) for what in pictures.SHOW for kind in pictures.KINDS)
 
@@ -29,6 +28,7 @@ class Pictures(Case):
         self.instead(pictures, git=git)
 
     def test_the_later_one_counts_and_is_made_smaller(self) -> None:
+        """The later one counts and is made smaller."""
         what, its = next(iter(pictures.SHOW.items()))
         kind = pictures.KINDS[0]
         file = f'{pictures.AT[kind].format(its)}.png'
@@ -46,6 +46,7 @@ class Pictures(Case):
         self.assertGreater(pixel[2], 200, 'the blue one')
 
     def test_they_are_sent_only_when_all_are_there(self) -> None:
+        """They are sent only when all are there."""
         self.stops('No test took these', pictures.main, ['send', str(self.folder)])
         self.assertEqual(self.did, [])
         for name in WANT:
@@ -56,6 +57,7 @@ class Pictures(Case):
         self.assertEqual(sum(a[0] == 'update-index' for a in self.did), len(WANT))
 
     def test_commands(self) -> None:
+        """Commands."""
         what = next(iter(pictures.SHOW))
         file = self.put('readme.md', f'<!-- pictures: {what} -->\nold\n<!-- end -->')
         self.instead(pictures, PANE=self.folder)

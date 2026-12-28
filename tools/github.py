@@ -226,6 +226,7 @@ def own() -> None:
     """
     bad = 0
     for f in (
+        'tests/run.py',
         'tools/github.py',
         'tools/tested.py',
         'tools/look.py',
@@ -241,7 +242,7 @@ def own() -> None:
         'tests/runners/clear.py',
     ):
         p = subprocess.run(
-            [sys.executable, '-X', 'utf8', str(PANE / f), 'test'],
+            [sys.executable, '-X', 'utf8', str(PANE / f), 'python' if 'run.py' in f else 'test'],
             cwd=PANE,
             capture_output=True,
             text=True,

@@ -137,7 +137,7 @@ def lcov(text: str, repo: Path = PANE) -> Files:
             number, ran = said.split(',')[:2]
             its.lines[int(number)] = ran != '0'
         elif what == 'BRDA':
-            number, _, _, ran = said.rsplit(',', 3) if said.count(',') == 3 else ('0', '', '', '0')
+            number, ran = said.split(',', 1)[0], said.rsplit(',', 1)[1]  # what's between is words
             counts[int(number)].append(ran not in {'0', '-'})
         elif line == 'end_of_record':
             its.branches = {n: (sum(rans), len(rans)) for n, rans in counts.items()}

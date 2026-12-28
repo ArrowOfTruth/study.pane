@@ -9,6 +9,8 @@
                                              tablet: from app/, or only these (seconds)
     python tests/run.py sync [<first> <how many>]    how the app syncs, without a tablet: that many
         random rounds, from that one on
+    python tests/run.py python [<names>]     the tools that are written in Python: from python/,
+                                             or only these (seconds)
     python tests/run.py due                  which tests a change since they last passed has made
                                              due
     python tests/run.py kinds [<a purpose>]  what each test is for: how many there are of each
@@ -35,6 +37,7 @@ HOW = {
     'tablet': [sys.executable, 'tablet.py'],
     'app': [sys.executable, 'app.py'],
     'sync': [sys.executable, 'sync.py'],
+    'python': [sys.executable, 'python.py'],
     'due': [sys.executable, 'covers.py'],
     'kinds': [sys.executable, 'kinds.py'],
     'clear': [sys.executable, 'clear.py'],

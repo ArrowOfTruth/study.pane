@@ -6,8 +6,8 @@ from pathlib import Path
 from typing import override
 from unittest import mock
 
-from kit import Case, Programs
 import get_program
+from standins import Case, Programs
 
 
 class Getting(Case):
@@ -42,6 +42,7 @@ class Getting(Case):
             get_program.main()
 
     def test_it_takes_the_place_of_the_old_one(self) -> None:
+        """It takes the place of the old one."""
         self.put('program/version', '45.0.0')
         self.go(str(self.folder / 'work'))
         self.assertTrue(self.programs.with_(f'electron@{get_program.VERSION}'))
@@ -53,6 +54,7 @@ class Getting(Case):
         self.assertEqual((self.folder / 'get_program.py').read_text(), "VERSION = '46.0.0'\n")
 
     def test_one_that_is_only_tried_can_be_used_later(self) -> None:
+        """One that is only tried can be used later."""
         work = str(self.folder / 'work')
         self.go(work, '46.0.0', '--try')
         self.assertFalse((self.folder / 'program').exists())
@@ -61,6 +63,7 @@ class Getting(Case):
         self.assertTrue((self.folder / 'program/study.pane.exe').exists())
 
     def test_the_old_one_comes_back_when_the_new_one_cannot_be_moved(self) -> None:
+        """The old one comes back when the new one cannot be moved."""
         self.put('program/version', '45.0.0')
         self.put('trial/program.new/version', '46.0.0')
         with self.moving(lambda at: at == get_program.NEW), self.assertRaises(OSError):
@@ -68,6 +71,7 @@ class Getting(Case):
         self.assertEqual((self.folder / 'program/version').read_text(), '45.0.0')
 
     def test_with_no_old_one_nothing_comes_back(self) -> None:
+        """With no old one nothing comes back."""
         self.put('trial/program.new/version', '46.0.0')
         with self.moving(lambda at: at == get_program.NEW), self.assertRaises(OSError):
             get_program.swap()
@@ -86,6 +90,7 @@ class Getting(Case):
         return mock.patch.object(Path, 'rename', rename)
 
     def test_commands(self) -> None:
+        """Commands."""
         (self.folder / 'program/resources').mkdir(parents=True)
         self.go('--start')
         self.assertTrue((self.folder / 'program/resources/app/package.json').exists())

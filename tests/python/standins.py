@@ -5,7 +5,6 @@ Nothing here reaches GitHub, a site, or a real file of the repo.
 
 import io
 import subprocess
-import sys
 import tempfile
 import unittest
 import urllib.error
@@ -18,9 +17,6 @@ from typing import Any, override
 from unittest import mock
 
 PANE = Path(__file__).resolve().parents[2]
-sys.path[:0] = [
-    str(PANE / d) for d in ('tools', 'course.tools', 'tests/runners', 'android', 'windows')
-]
 
 
 class Case(unittest.TestCase):
@@ -48,7 +44,8 @@ class Case(unittest.TestCase):
 
     def instead(self, where: object, **its: object) -> None:
         """Put these in place of what a module has, until the test is over."""
-        self.enterContext(mock.patch.multiple(where, **its))
+        for name, one in its.items():
+            self.enterContext(mock.patch.object(where, name, one))
 
     def stops(self, says: str, what: Callable[..., object], *a: object) -> None:
         """Check that this ends the program, and that it says why."""
@@ -85,7 +82,7 @@ class Programs:
         self.does = does
         self.ran: list[list[str]] = []
 
-    def run(self, a: list[Any], **how: Any) -> subprocess.CompletedProcess[Any]:
+    def run(self, a: list[Any], **how: object) -> subprocess.CompletedProcess[Any]:
         """Do as subprocess.run does."""
         words = [str(x) for x in a]
         self.ran.append(words)

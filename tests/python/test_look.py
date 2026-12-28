@@ -4,8 +4,8 @@ import json
 from collections.abc import Callable
 from typing import override
 
-from kit import Case, Programs
 import look
+from standins import Case, Programs
 
 BLOBS = {'h1': b'by Dr. Lark\n', 'h2': b'\0\0 by Dr. Lark \0', 'h3': b'fine'}
 
@@ -14,6 +14,7 @@ class Words(Case):
     """Which words are private."""
 
     def test_the_list_and_every_courses_own_names(self) -> None:
+        """The list and every courses' own names."""
         course = {
             'code': 'kite.101',
             'name': 'KITE 101',
@@ -40,10 +41,12 @@ class Words(Case):
         )
 
     def test_without_the_list_nothing_is_pushed(self) -> None:
+        """Without the list nothing is pushed."""
         self.instead(look, WORDS=self.folder / 'none.txt')
         self.stops('nothing can be pushed', look.words)
 
     def test_no_words_find_nothing(self) -> None:
+        """No words find nothing."""
         self.assertIsNone(look.finder([]).search('anything'))
 
 
@@ -68,10 +71,12 @@ class Looking(Case):
         self.put('a.txt', 'fine')
 
     def test_nothing_private(self) -> None:
+        """Nothing private."""
         look.main([])
         self.assertEqual(self.printed.getvalue(), 'Nothing private.\n')
 
     def test_a_word_in_a_file_and_in_its_name(self) -> None:
+        """A word in a file and in its name."""
         self.put('dr.lark.txt', 'x\nby dr lark\n')
         self.instead(look.repo, files=lambda: ['dr.lark.txt'])
         self.assertEqual(
@@ -83,11 +88,13 @@ class Looking(Case):
         )
 
     def test_a_kind_of_file_that_does_not_belong_here(self) -> None:
+        """A kind of file that does not belong here."""
         self.put('my.key', 'x')
         self.instead(look.repo, files=lambda: ['my.key'])
         self.assertEqual(look.look(), ["my.key: that kind of file doesn't belong here"])
 
     def test_what_only_a_commit_still_has(self) -> None:
+        """What only a commit still has."""
         self.said = {
             'rev-list': 'c1',
             'show': 'Dr. Lark <x>\nme <x>\nfix: what Dr Lark said',
@@ -105,6 +112,8 @@ class Looking(Case):
         )
 
     def test_it_stops_a_push(self) -> None:
+        """It stops a push."""
+
         def many(n: int) -> Callable[[], list[str]]:
             return lambda: [f'fault {i}' for i in range(n)]
 
@@ -114,6 +123,7 @@ class Looking(Case):
         self.stops('and 10 more', look.stop)
 
     def test_commands(self) -> None:
+        """Commands."""
         (self.folder / '.git/hooks').mkdir(parents=True)
         look.main(['hook'])
         self.assertIn('tools/look.py', (self.folder / '.git/hooks/pre-push').read_text())

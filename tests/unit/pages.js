@@ -58,7 +58,7 @@ function screenless(pane) {
     clearTimeout() {},
     setInterval() {},
     visualViewport: nothing,
-    // oxlint-disable-next-line typescript/no-extraneous-class -- a stand-in
+    // oxlint-disable-next-line typescript/no-extraneous-class -- it stands in for what a page has
     Node: class {},
   });
   vm.runInContext(

@@ -1,0 +1,360 @@
+"""Tests of tools/github.py: having the tests run on GitHub, and what comes back.
+
+GitHub, Git, and the app are all made up here.
+"""
+
+import json
+import os
+from pathlib import Path
+from types import SimpleNamespace
+from typing import Any, override
+from unittest import mock
+
+import github
+from standins import Case, Programs
+
+BRANCH = 'feat/computer-syncs-without-onedrives-program'
+NOW: dict[str, dict[str, Any]] = {
+    'windows': {'app': 'w', 'tests': {'a': '1', 'b': '2'}},
+    'tablet': {'app': 't', 'tests': {'front': '3', 'rub': '4'}},
+}
+DONE = {
+    'windows': {'app': 'w', 'passed': {'a': '1', 'b': '2'}},
+    'tablet': {'app': 't', 'apk': 'x', 'passed': {'front': '3', 'rub': '4'}},
+}
+
+
+def job(n: int, name: str, went: str, status: str = 'completed') -> dict[str, Any]:
+    """Return one part of a run, as GitHub says it."""
+    return {
+        'id': n,
+        'name': name,
+        'status': status,
+        'conclusion': went,
+        'started_at': '2026-12-28T10:00:00Z',
+        'completed_at': '2026-12-28T10:03:00Z',
+    }
+
+
+class GitHub(Case):
+    """A made-up GitHub: the runs it has, and what each says."""
+
+    @override
+    def setUp(self) -> None:
+        super().setUp()
+        self.started: list[list[str]] = []
+        self.never = False
+        self.went = 'success'
+        self.log = ''
+        self.lines: list[dict[str, Any]] = []
+        self.app = ''
+        self.waits: list[float] = []
+        self.looks = 0
+        self.programs = Programs(self.gh)
+        self.instead(github.subprocess, run=self.programs.run)
+        self.instead(github.time, sleep=self.waits.append)
+        self.enterContext(mock.patch.dict(os.environ))
+        os.environ.pop('ASK', None)
+
+    def gh(self, words: list[str]) -> str | int:
+        """Answer as GitHub's program does."""
+        if words[0] != 'gh':
+            return 0
+        if words[1:3] == ['workflow', 'run']:
+            self.started.append(words)
+        if words[1:3] == ['run', 'download']:
+            self.download(words[words.index('-n') + 1], Path(words[-1]))
+        if words[1] != 'api':
+            return ''
+        return self.api(words[-1])
+
+    def download(self, name: str, to: Path) -> None:
+        """Give what a run left."""
+        to.mkdir(parents=True)
+        if name == github.PASSED:
+            if self.app:
+                (to / self.app).write_text('the app')
+        else:
+            (to / 'results').write_text('\n'.join(map(json.dumps, self.lines)))
+
+    def api(self, path: str) -> str | int:
+        """Answer one question."""
+        if '/logs' in path:
+            return self.log
+        if 'head_sha' in path:
+            runs = [{'id': 1, 'path': '.github/workflows/other.yml@main'}]
+            if self.started and not self.never:
+                runs.append(
+                    {
+                        'id': 7,
+                        'path': '.github/workflows/tests.yml@main',
+                        'html_url': 'https://github.com/x/runs/7',
+                    }
+                )
+            return json.dumps({'workflow_runs': runs})
+        if path.endswith('/jobs?per_page=100'):
+            jobs = [
+                job(1, 'the windows', self.went),
+                job(2, 'not needed', 'skipped'),
+                job(3, 'the app', '', 'queued'),
+            ]
+            return json.dumps({'jobs': jobs})
+        if '/artifacts' in path:
+            names = ('test-results.windows', github.PASSED, 'failed-tests.x')
+            return json.dumps({'artifacts': [{'name': n} for n in names]})
+        if path.endswith('/actions/runs/7'):
+            self.looks += 1
+            status = 'completed' if self.looks > 1 else 'in_progress'
+            return json.dumps({'id': 7, 'status': status, 'conclusion': self.went})
+        return 1
+
+
+class Running(GitHub):
+    """Starting a run, and waiting for it."""
+
+    def test_it_tells_each_part_once(self) -> None:
+        """It tells each part once."""
+        self.assertEqual(github.start(BRANCH, 'abc', 'what changed', {}), (7, True))
+        said = self.printed.getvalue()
+        self.assertIn('https://github.com/x/runs/7', said)
+        self.assertEqual(said.count('success   the windows (3 min)'), 1)
+        self.assertNotIn('not needed', said)
+
+    def test_it_says_what_went_wrong(self) -> None:
+        """It says what went wrong."""
+        self.went = 'failure'
+        self.log = '2026-12-28T10:00:00.1Z \x1b[31mFAIL front: x\x1b[0m\n2026-12-28T10:00:00Z ok'
+        self.assertEqual(github.start(BRANCH, 'abc', 'what changed', {}), (7, False))
+        self.assertIn('    FAIL front: x\n', self.printed.getvalue())
+
+    def test_github_starts_nothing(self) -> None:
+        """Github starts nothing."""
+        self.never = True
+        self.stops('GitHub did not start the tests', github.start, BRANCH, 'abc', 'x', {})
+        self.assertEqual(len(self.waits), 30)
+
+    def test_github_is_gone_for_a_moment(self) -> None:
+        """Github is gone for a moment."""
+        said = iter([1, '{"a": 1}'])
+        self.programs.does = lambda _: next(said)
+        self.assertEqual(github.api('x'), {'a': 1})
+        self.programs.does = lambda _: 1
+        self.stops('gh api', github.api, 'x')
+
+    def test_whether_a_commit_has_passed(self) -> None:
+        """Whether a commit has passed."""
+        self.assertFalse(github.passed('abc'), 'GitHub does not have it')
+        its = {'statuses': [{'context': github.GATE, 'state': 'success'}]}
+        self.programs.does = lambda _: json.dumps(its)
+        self.assertTrue(github.passed('abc'))
+
+
+class Checking(GitHub):
+    """A check, from the commits here to the app that comes back."""
+
+    @override
+    def setUp(self) -> None:
+        super().setUp()
+        self.record: dict[str, Any] = {}
+        self.pushed: list[tuple[str, ...]] = []
+        self.open: list[str] = []
+        self.behind = False
+        self.signed: list[Path] = []
+        its = SimpleNamespace(contents=lambda _: 'new', sign=lambda f, _: self.signed.append(f))
+        self.put(github.TIMES, '{}')
+        self.instead(
+            github,
+            PANE=self.folder,
+            DEV=True,
+            git=self.git,
+            changes=lambda: self.open,
+            passed=lambda _: True,
+        )
+        self.instead(github.look, stop=lambda: None)
+        self.instead(
+            github.tested,
+            code=NOW.__getitem__,
+            read=lambda: self.record,
+            builder=lambda: its,
+            contents=lambda: 'x',
+            take=self.take,
+            APK=self.folder / 'here/study.pane.apk',
+        )
+
+    def git(self, *a: str) -> str:
+        """Answer as Git does."""
+        if a[0] == 'push':
+            self.pushed.append(a)
+        return 'behind' if self.behind and a[0] == 'merge-base' else 'abc'
+
+    def take(self, lines: list[str]) -> list[str]:
+        """Take up results."""
+        self.record = DONE if lines else self.record
+        return []
+
+    def asked(self) -> dict[str, Any]:
+        """Return what GitHub was asked to test."""
+        return json.loads(self.started[-1][-1].removeprefix('ask='))
+
+    def check(self, *names: str) -> int:
+        """Run it."""
+        return github.check(BRANCH, 'the computer syncs', list(names))
+
+    def test_everything_passes_and_the_app_comes_back(self) -> None:
+        """Everything passes and the app comes back."""
+        self.lines = [{'took': {'a': 12}}]
+        self.app = 'study.pane.apk'
+        self.assertEqual(self.check(), 0)
+        self.assertEqual(self.asked()['windows'], ['a', 'b'])
+        self.assertTrue(self.asked()['final'])
+        self.assertEqual(json.loads((self.folder / github.TIMES).read_text()), {'a': 12})
+        self.assertEqual((self.folder / 'here/study.pane.apk').read_text(), 'the app')
+        self.assertEqual(self.pushed[0][-1], f'HEAD:refs/heads/{BRANCH}')
+        self.assertIn('Next, unless there is more to do', self.printed.getvalue())
+
+    def test_an_app_that_is_not_signed_yet_is_signed_here(self) -> None:
+        """An app that is not signed yet is signed here."""
+        self.lines = [{}]
+        self.app = 'unsigned.apk'
+        self.assertEqual(self.check('--all'), 0)
+        self.assertEqual([f.name for f in self.signed], ['unsigned.apk'])
+
+    def test_some_tests_alone_are_not_enough(self) -> None:
+        """Some tests alone are not enough."""
+        self.assertEqual(self.check('a'), 1)
+        self.assertEqual((self.asked()['windows'], self.asked()['final']), (['a'], False))
+        self.stops('No such test: zz', self.check, 'zz')
+
+    def test_nothing_is_left(self) -> None:
+        """Nothing is left."""
+        self.record = DONE
+        self.assertEqual(self.check(), 0)
+        self.assertEqual(self.started, [])
+
+    def test_only_words_changed(self) -> None:
+        """Only words changed."""
+        self.record = DONE
+        self.instead(github, passed=lambda _: False)
+        self.assertEqual(self.check(), 0)
+        self.assertFalse(self.asked()['app'])
+
+    def test_the_tablets_can_be_tested_here(self) -> None:
+        """The tablets can be tested here."""
+        self.instead(github, TABLET=False)
+        done = {'windows': DONE['windows']}
+        self.instead(github.tested, take=lambda _: self.record.update(done) or ['x'])
+        self.assertEqual(self.check(), 0)
+        self.assertEqual(self.asked()['tablet'], [])
+        self.assertIn('The virtual tablet is tested here', self.printed.getvalue())
+        self.assertIn("so 1 results don't count", self.printed.getvalue())
+
+    def test_what_stops_it(self) -> None:
+        """What stops it."""
+        for branch, what, why in (
+            ('main', 'the computer syncs', 'A branch is named'),
+            (BRANCH, 'syncing', 'Say what changed first'),
+        ):
+            self.stops(why, github.check, branch, what, [])
+        self.behind = True
+        self.stops("commits that aren't here", self.check)
+        self.open = ['a.py']
+        self.stops('Commit it first', self.check)
+        self.instead(github, DEV=False)
+        self.stops('Only from a copy', self.check)
+        self.assertEqual(self.pushed, [])
+
+    def test_what_a_tool_wrote_is_committed(self) -> None:
+        """What a tool wrote is committed."""
+        did: list[tuple[str, ...]] = []
+        self.instead(github, git=lambda *a: did.append(a))
+        github.keep('build: x')
+        self.assertEqual(did, [])
+        self.open = [github.TIMES]
+        github.keep('build: x')
+        self.assertEqual([a[0] for a in did], ['add', 'commit'])
+
+    def test_your_own_courses_come_last(self) -> None:
+        """Your own courses come last."""
+        self.programs.does = lambda _: 1
+        self.assertEqual(github.yours(), 1)
+        self.assertIn('does not get along', self.printed.getvalue())
+
+    def test_one_test_again_and_again(self) -> None:
+        """One test again and again."""
+        self.assertFalse(github.repeat(BRANCH, 'front', '2'))
+        its = self.asked()['tablet']
+        self.assertEqual((len(its), its[0]['names']), (github.TABLETS, 'front --times 2'))
+        self.assertIn('It never failed', self.printed.getvalue())
+        self.went, self.looks = 'failure', 0
+        self.started.clear()
+        self.assertTrue(github.repeat(BRANCH, 'front'))
+        self.assertIn('What it left: gh run download 7', self.printed.getvalue())
+        self.stops('No such test', github.repeat, BRANCH, 'zz')
+        self.stops('A branch is named', github.repeat, 'main', 'front')
+
+
+class OnGitHub(Case):
+    """What a run there does first."""
+
+    @override
+    def setUp(self) -> None:
+        super().setUp()
+        self.instead(github.tested, code=NOW.__getitem__)
+        self.enterContext(mock.patch.dict(os.environ, GITHUB_OUTPUT=str(self.folder / 'out')))
+
+    def planned(self, **variables: str) -> dict[str, str]:
+        """Plan, with these variables, and return what it gives the other parts."""
+        (self.folder / 'out').unlink(missing_ok=True)
+        with mock.patch.dict(os.environ, variables):
+            github.main(['plan'])
+        lines = (self.folder / 'out').read_text().splitlines()
+        return {k: v for k, _, v in (x.partition('=') for x in lines)}
+
+    def test_what_a_check_asks_for(self) -> None:
+        """What a check asks for."""
+        asks = {'windows': ['a'], 'tablet': [], 'app': True, 'final': True}
+        its = self.planned(ASK=json.dumps(asks))
+        self.assertEqual((its['windows'], its['app'], its['final']), ('a', 'true', 'true'))
+
+    def test_a_push_to_main(self) -> None:
+        """A push to main."""
+        its = self.planned(PASSED='true')
+        self.assertEqual((its['windows'], its['tablet'], its['app']), ('', '[]', 'false'))
+        its = self.planned(PASSED='')
+        self.assertEqual((its['windows'], its['app']), ('a b', 'true'))
+        self.assertIn('front', its['tablet'])
+
+    def test_its_own_tests(self) -> None:
+        """Its own tests."""
+        self.instead(github.subprocess, run=Programs(lambda a: int('look.py' in a[3])).run)
+        self.stops('1', github.own)
+        self.assertIn('ERROR tools/look.py\n    it failed', self.printed.getvalue())
+        self.instead(github.subprocess, run=Programs(lambda _: 0).run)
+        self.stops('0', github.own)
+
+    def test_commands(self) -> None:
+        """Commands."""
+        did: list[object] = []
+        self.instead(
+            github, check=lambda *a: did.append(a) or 3, repeat=lambda *a: did.append(a) or False
+        )
+        self.stops('3', github.main, ['check', BRANCH, 'what', '--all'])
+        self.stops('False', github.main, ['repeat', BRANCH, 'front'])
+        self.assertEqual(did, [(BRANCH, 'what', ['--all']), (BRANCH, 'front')])
+        github.main(['hash'])
+        self.assertRegex(self.printed.getvalue(), r'[0-9a-f]{32}\n$')
+        self.stops('python tools/github.py', github.main, [])
+
+    def test_names_of_branches(self) -> None:
+        """Names of branches."""
+        self.assertIn("doesn't say what the work is", github.named('feat/new-changes-test'))
+
+    def test_what_is_not_committed(self) -> None:
+        """What is not committed."""
+        self.instead(github, git=lambda *a: 'a\nb' if a[0] == 'diff' else 'c')
+        self.assertEqual(github.changes(), ['a', 'b', 'c'])
+
+    def test_without_times_every_test_counts_the_same(self) -> None:
+        """Without times every test counts the same."""
+        self.instead(github, PANE=self.folder)
+        self.assertEqual(github.times(), {})

@@ -98,7 +98,7 @@ def key(keys: Path) -> tuple[Path, Path]:
             'key could not update the app.'
         )
     if not store.exists():
-        keys.mkdir(exist_ok=True)
+        keys.mkdir(parents=True, exist_ok=True)
         pw.write_text(secrets.token_urlsafe(24), encoding='ascii')
         try:
             run(

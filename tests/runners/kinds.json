@@ -188,6 +188,19 @@
     "github": {
       "install, update, uninstall": ["system", "installation"],
       "the installed pane opens": ["system", "smoke"]
+    },
+    "python": {
+      "build_app": ["unit", "functional", "security"],
+      "covered": ["unit", "functional"],
+      "get_program": ["unit", "functional", "installation"],
+      "github": ["unit", "functional", "reliability"],
+      "look": ["unit", "security"],
+      "package": ["unit", "functional", "installation"],
+      "pictures": ["unit", "functional"],
+      "repo": ["unit", "functional"],
+      "standards": ["unit", "functional", "reliability"],
+      "tested": ["unit", "functional"],
+      "updates": ["unit", "functional", "reliability"]
     }
   }
 }

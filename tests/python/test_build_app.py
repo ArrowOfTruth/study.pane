@@ -1,0 +1,242 @@
+"""Tests of android/build_app.py: what it does in which order, and what stops it.
+
+The Android tools are made up here, and so is every key: that a real build works, and what comes
+out of it, is what the virtual tablets test.
+"""
+
+import hashlib
+import io
+import shutil
+import sys
+import urllib.request
+import zipfile
+from pathlib import Path
+from typing import override
+from unittest import mock
+
+import build_app
+from standins import Case, Programs, Site
+
+BADGING = "package: name='study.pane.app' versionCode='7' versionName='x'"
+SIGNED = 'Signer #1 certificate SHA-256 digest: ab12\n'
+TREE = 'E: manifest\n  A: android:versionCode(0x1)=7\n  A: package="x"\n'
+
+
+def zipped(**its: str | bytes) -> bytes:
+    """Return a .zip with these, where __ in a name stands for a slash."""
+    b = io.BytesIO()
+    with zipfile.ZipFile(b, 'w') as z:
+        for name, text in its.items():
+            z.writestr(name.replace('__', '/'), text)
+    return b.getvalue()
+
+
+class Building(Case):
+    """A build with made-up tools, and a library of two parts."""
+
+    @override
+    def setUp(self) -> None:
+        super().setUp()
+        self.programs = Programs(self.does)
+        for name in ('tools/x', 'platform/android.jar'):
+            self.put(name)
+        inner = zipped(**{'META-INF__proguard__a.pro': '-keep class a'})
+        library = {
+            'classes.jar': inner,
+            'AndroidManifest.xml': '<manifest package="a.b">',
+            'R.txt': 'int a 1',
+            'proguard.txt': '-keep class b',
+            'jni__x86_64__a.so': 'code',
+            'jni__mips__a.so': 'code',
+            'res__values__a.xml': '<x/>',
+            'res__values-de__a.xml': '<x/>',
+        }
+        files = [
+            self.put('libs/a.aar', zipped(**library)),
+            self.put('libs/c.aar', zipped(**{'AndroidManifest.xml': '<manifest package="c">'})),
+            self.put('libs/kotlin-stdlib.jar', zipped(a='x')),
+        ]
+        self.keys = self.folder / 'keys'
+        self.instead(build_app.subprocess, run=self.programs.run)
+        self.instead(
+            build_app,
+            TOOLS=self.folder / 'tools',
+            PLATFORM=self.folder / 'platform/android.jar',
+            AWAY=self.folder / 'away',
+            KEYS=self.keys,
+            libs=lambda: files,
+            jdk=Path,
+        )
+        self.got: list[str] = []
+        self.instead(build_app.standards, get_other=self.got.append)
+
+    def does(self, words: list[str]) -> str | int:
+        """Do what the Android tools do."""
+
+        def after(option: str) -> Path:
+            return Path(words[words.index(option) + 1])
+
+        program = Path(words[0]).name
+        if program.startswith('aapt2') and words[1] == 'link':
+            after('-o').write_bytes(zipped(AndroidManifest='x'))
+            (after('--java') / 'a').mkdir(parents=True)
+            (after('--java') / 'a/R.java').write_text('class R {}')
+            after('--proguard').write_text('# made in a folder\n-keep class v')
+        elif program.startswith('aapt2') and words[1] == 'dump':
+            return TREE if 'xmltree' in words else BADGING
+        elif any('K2JVMCompiler' in w for w in words):
+            after('-d').mkdir()
+            (after('-d') / 'A.class').write_text(str(after('-d').name))
+        elif 'instrument' in words:
+            shutil.copytree(words[words.index('instrument') + 1], after('--dest'))
+        elif any('r8.R8' in w for w in words):
+            its = {'classes.dex': 'dex', 'META-INF__services__a': 's', 'other': 'x'}
+            after('--output').write_bytes(zipped(**its))
+        elif program.startswith('zipalign'):
+            shutil.copyfile(words[-2], words[-1])
+        elif 'sign' in words:
+            shutil.copyfile(words[-1], after('--out'))
+        elif program == 'keytool':
+            after('-keystore').write_text('a key')
+        return SIGNED if '--print-certs' in words else ''
+
+    def go(self, *a: str) -> None:
+        """Run it with these words."""
+        out = str(self.folder / 'out')
+        with mock.patch.object(sys, 'argv', ['build_app.py', '--out', out, *a]):
+            build_app.main()
+
+    def names(self, app: str) -> set[str]:
+        """Return what's in an app that was built."""
+        with zipfile.ZipFile(self.folder / 'out' / app) as z:
+            return set(z.namelist())
+
+    def test_a_build(self) -> None:
+        """A build."""
+        self.go('--version', '7')
+        has = self.names('study.pane.apk')
+        self.assertLessEqual({'classes.dex', 'META-INF/services/a', 'lib/x86_64/a.so'}, has)
+        self.assertFalse({'other', 'lib/mips/a.so', 'jacoco-agent.properties'} & has)
+        self.assertIn('version 7', self.printed.getvalue())
+        self.assertEqual(len(self.programs.with_('r8.R8')), 1)
+        for n in range(8):
+            self.put(f'away/build/dex/{n}.zip')
+        self.go('--unsigned')
+        self.assertEqual(len(self.programs.with_('r8.R8')), 1, 'the same code: R8 is not needed')
+        self.assertEqual(self.names('unsigned.apk'), has)
+        self.put('tools.2/x')
+        self.instead(build_app, TOOLS=self.folder / 'tools.2')
+        self.go()
+        self.assertEqual(len(self.programs.with_('r8.R8')), 2, 'another R8')
+        self.assertEqual(len(list((self.folder / 'away/build/dex').glob('*.zip'))), 5)
+
+    def test_one_for_measuring_never_has_your_key(self) -> None:
+        """One for measuring never has your key."""
+        self.go('--measured')
+        self.assertFalse(self.keys.exists())
+        self.assertIn('jacoco-agent.properties', self.names('measured.apk'))
+        self.assertTrue((self.folder / 'out/measured.classes/A.class').exists())
+        self.assertIn('jacoco-cli', self.got)
+        manifest = next(w for x in self.programs.with_('link') for w in x if 'Manifest' in w)
+        self.assertNotIn(str(build_app.HERE), manifest)
+
+    def test_a_key_is_made_once(self) -> None:
+        """A key is made once."""
+        self.keys.parent.mkdir(exist_ok=True)
+        plain = self.put('plain.apk', 'x')
+        self.go('--sign', str(plain))
+        self.assertEqual((self.folder / 'out/study.pane.apk').read_text(), 'x')
+        its = (self.keys / 'password.txt').read_text()
+        self.go('--sign', str(plain))
+        self.assertEqual((self.keys / 'password.txt').read_text(), its)
+        (self.keys / 'study.pane.jks').unlink()
+        self.stops('only half of the key', self.go, '--sign', str(plain))
+
+    def test_no_password_is_left_without_a_key(self) -> None:
+        """No password is left without a key."""
+        self.programs.does = lambda _: 1
+        self.stops('keytool failed', build_app.key, self.keys)
+        self.assertEqual(list(self.keys.iterdir()), [])
+
+    def test_the_classes_are_kept_until_something_changes(self) -> None:
+        """The classes are kept until something changes."""
+        for n in ('1' * 32, '2' * 32):
+            (self.folder / 'away/build/compiled' / n).mkdir(parents=True)
+        its = build_app.compiled()
+        self.assertTrue((its[-1] / 'A.class').exists())
+        ran = len(self.programs.ran)
+        self.assertEqual(build_app.compiled(), its)
+        self.assertEqual(len(self.programs.ran), ran)
+        self.assertEqual(len(list((self.folder / 'away/build/compiled').iterdir())), 2)
+
+    def test_what_is_in_an_app(self) -> None:
+        """What is in an app."""
+        its = {'a': '1', 'META-INF__X.RSA': 'key'}
+        one = self.put('one.apk', zipped(**its, AndroidManifest='x'))
+        self.assertEqual(
+            set(build_app.parts(one)), {'a', 'AndroidManifest', 'AndroidManifest.xml'}
+        )
+        other = self.put(
+            'other.apk', zipped(AndroidManifest='x', a='1', **{'META-INF__Y.SF': 'y'})
+        )
+        self.assertEqual(build_app.contents(one), build_app.contents(other), 'the same app')
+        self.assertEqual((build_app.version(one), build_app.signer(one)), (7, 'ab12'))
+        self.go('--parts', str(one))
+        self.assertIn(f'all of it: {build_app.contents(one)}', self.printed.getvalue())
+
+    def test_whether_an_app_is_the_one_the_code_makes(self) -> None:
+        """Whether an app is the one the code makes."""
+        self.assertEqual(build_app.check(self.folder / 'none.apk'), 'has not been built')
+        self.assertIn('damaged', build_app.check(self.put('a.apk', 'x')))
+        self.assertIn('before the check', build_app.check(self.put('a.apk', zipped(a='x'))))
+        for made, says in (('old', 'is older than its code'), (build_app.fingerprint(), '')):
+            app = self.put('a.apk', zipped(assets__page__made__from=made))
+            with mock.patch.object(zipfile.ZipFile, 'read', lambda *_, m=made: m.encode()):
+                self.assertEqual(build_app.check(app), says)
+
+    def test_what_stops_it(self) -> None:
+        """What stops it."""
+        self.instead(build_app, TOOLS=self.folder / 'none')
+        self.stops('is missing: install', self.go)
+        self.put('shared/page/style.css', ':root {}')
+        self.instead(build_app, PANE=self.folder)
+        self.stops("can't read its colors", build_app.look, self.folder)
+
+    def test_only_what_it_is_built_with(self) -> None:
+        """Only what it is built with."""
+        self.go('--libs')
+        self.assertEqual(self.got, ['kotlin-compiler', 'junit'])
+        self.assertIn('3 parts of the library', self.printed.getvalue())
+
+
+class Library(Case):
+    """Getting a part of Google's library."""
+
+    @override
+    def setUp(self) -> None:
+        super().setUp()
+        self.site = Site({'https://repo1.maven.org/maven2/g/x/a/1/a-1.jar': b'its file'})
+        self.waits: list[float] = []
+        self.instead(urllib.request, urlopen=self.site.urlopen)
+        self.instead(build_app.time, sleep=self.waits.append)
+        self.instead(build_app, LIBS=self.folder / 'libs')
+        self.line = f'g.x:a:1 jar {hashlib.sha256(b"its file").hexdigest()}'
+
+    def test_it_is_got_once(self) -> None:
+        """It is got once."""
+        file = build_app.lib(self.line)
+        self.assertEqual(file.read_bytes(), b'its file')
+        self.assertEqual(build_app.lib(self.line), file)
+        self.assertEqual(len(self.site.asked), 1)
+
+    def test_another_file_is_refused(self) -> None:
+        """Another file is refused."""
+        self.stops("isn't the file libs.txt names", build_app.lib, 'g.x:a:1 jar 0')
+        self.assertEqual(list((self.folder / 'libs').iterdir()), [])
+
+    def test_a_site_that_is_gone(self) -> None:
+        """A site that is gone."""
+        with self.assertRaises(OSError):
+            build_app.lib('androidx.a:a:1 jar 0')
+        self.assertEqual(self.waits, [5, 15, 45])
+        self.assertIn('dl.google.com', self.site.asked[0].full_url)

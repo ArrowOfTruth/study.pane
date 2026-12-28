@@ -8,8 +8,8 @@ from types import SimpleNamespace
 from typing import override
 from unittest import mock
 
-from kit import Case, Programs
 import package
+from standins import Case, Programs
 
 SETUP, APP, SAYS = package.NAMES
 
@@ -44,6 +44,7 @@ class Installer(Case):
         )
 
     def test_it_says_what_it_made(self) -> None:
+        """It says what it made."""
         package.main(['windows', str(self.folder / 'out')])
         said = json.loads((self.folder / 'out/windows.json').read_text())
         self.assertEqual((said['pane'], said['size']), ('p', len(b'the installer')))
@@ -51,15 +52,19 @@ class Installer(Case):
         self.assertTrue(self.programs.with_('ci', '--ignore-scripts'))
 
     def test_an_older_one_is_only_to_update_from(self) -> None:
+        """An older one is only to update from."""
         package.main(['older', str(self.folder / 'out')])
         self.assertIn('2020.101.1', self.printed.getvalue())
         self.assertFalse((self.folder / 'out/windows.json').exists())
 
     def test_it_needs_the_program(self) -> None:
+        """It needs the program."""
         self.enterContext(mock.patch.object(package, 'folder', wraps=REAL_FOLDER))
         self.stops('has no program in it', package.folder, self.folder, '1', 'p', self.program)
 
     def test_another_electron_builder(self) -> None:
+        """Another electron builder."""
+
         def does(words: list[str]) -> None:
             self.assertIn('--package-lock-only', words)
             parts = {'x': {'integrity': 'y', 'deprecated': 'z', 'funding': 'z'}}
@@ -82,6 +87,7 @@ class Installer(Case):
         )
 
     def test_it_is_tried_only_on_githubs_computers(self) -> None:
+        """It is tried only on GitHubs computers."""
         self.put(f'new/{SETUP}')
         self.put('new/windows.json', '{}')
         a = ['try-installer', str(self.folder / 'new'), str(self.folder / 'old')]
@@ -129,6 +135,7 @@ class Release(Case):
         self.enterContext(mock.patch.dict(os.environ, GITHUB_SHA='abc'))
 
     def test_the_first_one(self) -> None:
+        """The first one."""
         package.main(['release', str(self.folder)])
         said = json.loads((self.folder / SAYS).read_text())
         self.assertEqual((said['version'], said['windows']), (7, {'version': '1.2.3'}))
@@ -136,23 +143,27 @@ class Release(Case):
         self.assertTrue(re.search(r'is the latest now\.$', self.printed.getvalue().strip()))
 
     def test_the_one_before_goes(self) -> None:
+        """The one before goes."""
         self.last = {'pane': 'older', 'app': 'a'}
         package.main(['release', str(self.folder)])
         self.assertEqual(len(self.programs.with_('delete', 'v1')), 1)
         self.assertIn('Gone: v1', self.printed.getvalue())
 
     def test_nothing_changed(self) -> None:
+        """Nothing changed."""
         self.last = {'pane': 'p', 'app': 'a'}
         package.main(['release', str(self.folder)])
         self.assertFalse(self.programs.with_('create'))
 
     def test_an_app_with_another_key_is_never_released(self) -> None:
+        """An app with another key is never released."""
         its = SimpleNamespace(signer=lambda _: 'another', SIGNER='k')
         self.instead(package.tested, builder=lambda: its)
         self.stops('Nothing was released', package.main, ['release', str(self.folder)])
         self.assertEqual(self.programs.ran, [])
 
     def test_github_says_no(self) -> None:
+        """Github says no."""
         self.programs.does = lambda _: 1
         self.stops('gh release create: it failed', package.gh, 'release', 'create')
 
@@ -161,8 +172,10 @@ class Words(Case):
     """What the release says, and the commands."""
 
     def test_a_title_that_is_no_commit_of_ours_is_left_out(self) -> None:
+        """A title that is no commit of ours is left out."""
         self.assertEqual(package.changes(['Merge x', 'fix: y']), '### Fixed\n\n- Y')
 
     def test_commands(self) -> None:
+        """Commands."""
         self.stops('python tools/package.py', package.main, ['release'])
         self.assertEqual(set(package.made()), {'pane', 'app'})

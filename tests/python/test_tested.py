@@ -8,8 +8,8 @@ from types import SimpleNamespace
 from typing import Any, override
 from unittest import mock
 
-from kit import Case
 import tested
+from standins import Case
 
 NOW: dict[str, dict[str, Any]] = {
     'windows': {'app': 'w', 'tests': {'a': '1', 'b': '2'}},
@@ -55,14 +55,17 @@ class Record(Case):
         return self.printed.getvalue()
 
     def test_how_window_tests_went(self) -> None:
+        """How window tests went."""
         self.assertIn('0 of 2 have passed', self.tell())
         self.assertEqual(len(self.took), 2)
 
     def test_the_code_changed_meanwhile(self) -> None:
+        """The code changed meanwhile."""
         self.same = False
         self.assertIn('does not count for a release', self.tell())
 
     def test_on_github_it_goes_into_a_file(self) -> None:
+        """On GitHub it goes into a file."""
         self.instead(tested, RESULTS=str(self.folder / 'results'), DEV=False)
         self.assertEqual(self.tell(), '\n')
         lines = [json.loads(x) for x in Path(self.folder, 'results').read_text().splitlines()]
@@ -70,11 +73,13 @@ class Record(Case):
         self.assertEqual(self.took, [])
 
     def test_a_copy_that_is_only_used_keeps_no_record(self) -> None:
+        """A copy that is only used keeps no record."""
         self.instead(tested, DEV=False)
         self.assertEqual(self.tell(), '')
         self.stops('only recorded in a copy', tested.main, [])
 
     def test_what_is_left(self) -> None:
+        """What is left."""
         tested.main(['before', 'windows'])
         self.assertEqual(json.loads(self.printed.getvalue())['left'], ['a', 'b'])
         self.record = {'tablet': {'app': 't', 'apk': 'x', 'passed': {'c': '3'}, 'again': ['c']}}
@@ -87,4 +92,5 @@ class Record(Case):
         self.assertIn('FAILED ONCE', self.printed.getvalue())
 
     def test_commands(self) -> None:
+        """Commands."""
         self.stops('tested.py', tested.main, ['what'])

@@ -11,8 +11,8 @@ from pathlib import Path
 from typing import override
 from unittest import mock
 
-from kit import Case, Programs, Site
 import updates
+from standins import Case, Programs, Site
 
 NPM, PYPI = 'https://registry.npmjs.org', 'https://pypi.org/pypi'
 RELEASES = 'https://api.github.com/repos'
@@ -43,6 +43,7 @@ class Asking(Case):
     """What happens when a site doesn't answer well."""
 
     def test_a_dropped_connection_is_tried_again_three_times(self) -> None:
+        """A dropped connection is tried again three times."""
         site, waits = Site({'https://x/': OSError('gone')}), list[int]()
         self.instead(urllib.request, urlopen=site.urlopen)
         self.instead(updates.time, sleep=waits.append)
@@ -51,9 +52,10 @@ class Asking(Case):
         self.assertEqual((len(site.asked), waits), (4, [3, 3, 3]))
 
     def test_the_token_goes_to_github_and_nowhere_else(self) -> None:
+        """The token goes to GitHub and nowhere else."""
         site = Site({'https://api.github.com/a': 'one', 'https://x/': 'two'})
         self.instead(urllib.request, urlopen=site.urlopen)
-        self.enterContext(mock.patch.dict(os.environ, GH_TOKEN='made-up'))
+        self.enterContext(mock.patch.dict(os.environ, {'GH_TOKEN': 'made-up'}))
         updates.get('https://api.github.com/a')
         updates.get('https://x/')
         self.assertEqual(
@@ -77,6 +79,7 @@ class Libraries(Case):
         self.instead(updates.time, sleep=lambda _: None)
 
     def test_the_android_kind_goes_before_the_others(self) -> None:
+        """The android kind goes before the others."""
         its = [
             variant('jvm', files=[{'url': 'a.jar'}]),
             variant('androidJvm', ('g:b:2',), files=[{'url': 'a.aar'}]),
@@ -86,52 +89,68 @@ class Libraries(Case):
         self.assertEqual(updates.module('g', 'a', '1'), ([('g', 'b', '2')], [], 'aar'))
 
     def test_a_list_of_versions_has_no_file(self) -> None:
+        """A list of versions has no file."""
         its = variant('jvm', dependencyConstraints=[{'group': 'g', 'module': 'b'}])
         its['attributes'] = {'org.gradle.category': 'platform'}
         self.there({'g/a/1/a-1.module': json.dumps({'variants': [its]})})
         self.assertEqual(updates.module('g', 'a', '1'), ([], [('g', 'b', '')], None))
 
     def test_a_pointer_leads_to_the_other_one(self) -> None:
+        """A pointer leads to the other one."""
         far = {'group': 'g', 'module': 'a-android', 'version': '1'}
         its = variant('androidJvm', **{'available-at': far})
         self.there({'g/a/1/a-1.module': json.dumps({'variants': [its]})})
         self.assertEqual(updates.module('g', 'a', '1'), ([('g', 'a-android', '1')], [], None))
 
     def test_without_a_kind_for_this_its_pom_counts(self) -> None:
-        self.there({
-            'g/a/1/a-1.module': json.dumps({'variants': [variant('js')]}),
-            'g/a/1/a-1.pom': '<project><packaging>aar</packaging></project>',
-        })
+        """Without a kind for this its pom counts."""
+        self.there(
+            {
+                'g/a/1/a-1.module': json.dumps({'variants': [variant('js')]}),
+                'g/a/1/a-1.pom': '<project><packaging>aar</packaging></project>',
+            }
+        )
         self.assertEqual(updates.module('g', 'a', '1'), ([], [], 'aar'))
 
     def test_a_pom_takes_versions_from_its_parent_and_from_a_list(self) -> None:
-        parent = '<parent><groupId>g</groupId><artifactId>p</artifactId><version>1</version></parent>'
+        """A pom takes versions from its parent and from a list."""
+        parent = (
+            '<parent><groupId>g</groupId><artifactId>p</artifactId><version>1</version></parent>'
+        )
         need = '<dependency><groupId>g</groupId><artifactId>{}</artifactId>{}</dependency>'
         listed = '<dependencyManagement><dependencies>{}</dependencies></dependencyManagement>'
-        self.there({
-            'g/a/1/a-1.pom': '<project xmlns="x">' + parent
-            + '<dependencies>' + need.format('b', '') + need.format('c', '')
-            + need.format('d', '<scope>test</scope>')
-            + need.format('e', '<optional>true</optional>') + '</dependencies></project>',
-            'g/p/1/p-1.pom': '<project><properties><v>3</v><none/></properties>'
-            + listed.format(
-                need.format('b', '<version>${v}</version>')
-                + need.format('list', '<version>5</version><scope>import</scope>')
-            ) + '</project>',
-            'g/list/5/list-5.pom': '<project><packaging>pom</packaging>'
-            + listed.format(need.format('c', '<version>[4,5)</version>')) + '</project>',
-        })
+        self.there(
+            {
+                'g/a/1/a-1.pom': '<project xmlns="x">'
+                + parent
+                + '<dependencies>'
+                + need.format('b', '')
+                + need.format('c', '')
+                + need.format('d', '<scope>test</scope>')
+                + need.format('e', '<optional>true</optional>')
+                + '</dependencies></project>',
+                'g/p/1/p-1.pom': '<project><properties><v>3</v><none/></properties>'
+                + listed.format(
+                    need.format('b', '<version>${v}</version>')
+                    + need.format('list', '<version>5</version><scope>import</scope>')
+                )
+                + '</project>',
+                'g/list/5/list-5.pom': '<project><packaging>pom</packaging>'
+                + listed.format(need.format('c', '<version>[4,5)</version>'))
+                + '</project>',
+            }
+        )
         self.assertEqual(updates.pom('g', 'a', '1')[0], [('g', 'b', '3'), ('g', 'c', '4')])
         self.assertEqual(updates.pom('g', 'list', '5'), ([], [('g', 'c', '[4,5)')], None))
 
     def test_a_site_with_a_fault_stops_it(self) -> None:
-        self.there({
-            'g/a/1/a-1.module': urllib.error.HTTPError('x', 401, 'no', Message(), None)
-        })
+        """A site with a fault stops it."""
+        self.there({'g/a/1/a-1.module': urllib.error.HTTPError('x', 401, 'no', Message(), None)})
         with self.assertRaises(urllib.error.HTTPError):
             updates.module('g', 'a', '1')
 
     def test_a_version_that_only_a_list_gives(self) -> None:
+        """A version that only a list gives."""
         books: dict[str, updates.Needs] = {
             'app': ([('g', 'list', '1'), ('g', 'x', '1')], [], 'aar'),
             'x': ([('g', 'b', '')], [], None),
@@ -145,6 +164,7 @@ class Libraries(Case):
             updates.resolve({('g', 'app'): '1'}, lambda _, a, _v: books[a])
 
     def test_the_list_is_written_with_fingerprints(self) -> None:
+        """The list is written with fingerprints."""
         self.there({'g/a/1/a-1.jar': b'its file'})
         file = self.put('libs.txt', '# what this is\nold:old:1 jar 0\n')
         self.instead(updates, LIBS=file, resolve=lambda _: {('g', 'a'): ('1', 'jar')})
@@ -155,6 +175,7 @@ class Libraries(Case):
         )
 
     def test_one_that_is_left_out_without_another_is_a_fault(self) -> None:
+        """One that is left out without another is a fault."""
         with self.assertRaisesRegex(ValueError, 'no other'):
             updates.newest('1.0', ['1.0'], {'1.0'})
 
@@ -193,32 +214,36 @@ class Newer(Case):
         )
         have = updates.in_use(updates.listed())
         lock = json.loads(copies['CHECKERS_LOCK'].read_text())
-        self.site = Site({
-            updates.LIST: LIST,
-            f'{NPM}/-/package/electron/dist-tags': '{"latest": "999.0.0"}',
-            f'{NPM}/-/package/electron-builder/dist-tags': '{"latest": "1.0.0"}',
-            f'{NPM}/c8/latest': '{"version": "1.0.1"}',
-            f'{PYPI}/ruff/json': '{"info": {"version": "1.0"}, "releases": {"1.0": 1, "0.9": 1}}',
-            f'{RELEASES}/actions/cache/releases/latest': '{"tag_name": "v6.1"}',
-            **{
-                f'{updates.place(*k)}maven-metadata.xml': f'<version>{v}</version>'
-                for k, v in have.items()
-            },
-            **{
-                its['url'].split('/{version}/')[0] + '/maven-metadata.xml': (
-                    f'<version>{its["version"]}</version>'
-                )
-                if its['url'].startswith(updates.MAVEN)
-                else ''
-                for its in lock.values()
-            },
-            **{
-                f'{RELEASES}/{"/".join(its["url"].split("/")[3:5])}/releases?per_page=30': (
-                    json.dumps([{'tag_name': f'v{its["version"]}'}])
-                )
-                for its in lock.values()
-            },
-        })
+        self.site = Site(
+            {
+                updates.LIST: LIST,
+                f'{NPM}/-/package/electron/dist-tags': '{"latest": "999.0.0"}',
+                f'{NPM}/-/package/electron-builder/dist-tags': '{"latest": "1.0.0"}',
+                f'{NPM}/c8/latest': '{"version": "1.0.1"}',
+                f'{PYPI}/ruff/json': json.dumps(
+                    {'info': {'version': '1.0'}, 'releases': {'1.0': 1, '0.9': 1}}
+                ),
+                f'{RELEASES}/actions/cache/releases/latest': '{"tag_name": "v6.1"}',
+                **{
+                    f'{updates.place(*k)}maven-metadata.xml': f'<version>{v}</version>'
+                    for k, v in have.items()
+                },
+                **{
+                    its['url'].split('/{version}/')[0] + '/maven-metadata.xml': (
+                        f'<version>{its["version"]}</version>'
+                    )
+                    if its['url'].startswith(updates.MAVEN)
+                    else ''
+                    for its in lock.values()
+                },
+                **{
+                    f'{RELEASES}/{"/".join(its["url"].split("/")[3:5])}/releases?per_page=30': (
+                        json.dumps([{'tag_name': f'v{its["version"]}'}])
+                    )
+                    for its in lock.values()
+                },
+            }
+        )
         self.instead(urllib.request, urlopen=self.site.urlopen)
 
 
@@ -226,6 +251,7 @@ class Looking(Newer):
     """What's newer."""
 
     def test_it_says_what_is_newer(self) -> None:
+        """It says what is newer."""
         new = {x[1]: x[3] for x in updates.report()}
         self.assertEqual(
             new,
@@ -240,16 +266,19 @@ class Looking(Newer):
         self.assertIn('NEWER Electron: ', self.printed.getvalue())
 
     def test_what_could_not_be_looked_up_is_said(self) -> None:
+        """What could not be looked up is said."""
         del self.site.has[f'{NPM}/c8/latest']
         updates.report()
         self.assertIn('COULD NOT LOOK: HTTPError', self.printed.getvalue())
 
     def test_nothing_newer(self) -> None:
+        """Nothing newer."""
         self.instead(updates, versions=lambda: ([('a', 'b', '1', '1')], []))
         self.assertEqual(updates.report(), [])
         self.assertIn('newest of everything: 1 parts', self.printed.getvalue())
 
     def test_one_that_broke_something_is_left_out(self) -> None:
+        """One that broke something is left out."""
         updates.hold('electron', '999.0.0', 'pages stay white')
         updates.hold('c8', '1.0.1', 'counts wrong')
         updates.hold('ruff', '1.0', 'stops')
@@ -262,10 +291,13 @@ class Looking(Newer):
         new = {x[1]: x[3] for x in updates.report()}
         self.assertNotIn('c8', new)
         self.assertEqual(new['ruff'], '0.9')
-        self.assertIn('Left out: c8 1.0.1, which broke this: counts wrong', self.printed.getvalue())
+        self.assertIn(
+            'Left out: c8 1.0.1, which broke this: counts wrong', self.printed.getvalue()
+        )
         self.assertIn('\npymupdf!=2.9,!=2.10\npillow\n', updates.NEEDS.read_text())
 
     def test_a_license_that_nobody_agreed_to(self) -> None:
+        """A license that nobody agreed to."""
         said = updates.agreed(['build-tools;38.0.0'])
         self.assertIn('a license to agree to first', said or '')
         self.put('sdk/licenses/x', AGREED)
@@ -294,6 +326,7 @@ class Taking(Newer):
         self.put('sdk/licenses/x', AGREED)
 
     def test_everything_newer_is_taken(self) -> None:
+        """Everything newer is taken."""
         self.put('sdk/build-tools/38.0.0/x')
         self.put('sdk/platforms/android-38/x')
         self.put('program/version')
@@ -304,7 +337,8 @@ class Taking(Newer):
         self.assertIn('build-tools/38.0.0', updates.BUILD.read_text(encoding='utf-8'))
         self.assertIn('platforms/android-38', updates.BUILD.read_text(encoding='utf-8'))
         self.assertEqual(
-            updates.FLOWS[0].read_text(), '- uses: actions/cache@v6\n- uses: actions/cache/save@v6\n'
+            updates.FLOWS[0].read_text(),
+            '- uses: actions/cache@v6\n- uses: actions/cache/save@v6\n',
         )
         node = json.loads((self.folder / 'package.json').read_text())
         self.assertEqual(node, {'devDependencies': {'c8': '1.0.1'}})
@@ -314,6 +348,7 @@ class Taking(Newer):
         self.assertTrue(self.programs.with_('sdk', 'install', 'build-tools/38.0.0'))
 
     def test_on_github_nothing_is_installed(self) -> None:
+        """On GitHub nothing is installed."""
         self.instead(updates, ON_GITHUB=True)
         updates.latest()
         self.assertFalse(self.programs.with_('sdk', 'install'))
@@ -321,6 +356,7 @@ class Taking(Newer):
         self.assertIn('cache@v4', updates.FLOWS[0].read_text(), "a run can't change its own steps")
 
     def test_what_cannot_be_had_stays_as_it_was(self) -> None:
+        """What cannot be had stays as it was."""
         self.instead(updates, PROGRAM=self.folder / 'no.program')
         updates.latest()
         self.assertIn('STAYS AS IT WAS, tools: ', self.printed.getvalue())
@@ -331,6 +367,7 @@ class Taking(Newer):
         self.assertIn('a license to agree to first', self.printed.getvalue())
 
     def test_the_other_parts(self) -> None:
+        """The other parts."""
         updates.installer([('installer', 'electron-builder', '1.0.0', '2.0.0')])
         self.assertEqual(self.programs.ran[-1][-2:], ['lock', '2.0.0'])
         updates.python_checkers([('checkers from PyPI', 'ruff', '1.0', '2.0')])
@@ -348,6 +385,7 @@ class Taking(Newer):
         self.assertEqual(took[0]['androidx.pdf', 'pdf-ink'], '99')
 
     def test_a_program_that_fails_says_why(self) -> None:
+        """A program that fails says why."""
         self.programs.does = lambda _: 3
         with self.assertRaisesRegex(ValueError, 'it failed'):
             updates.run('x')
@@ -357,6 +395,7 @@ class Commands(Case):
     """What each command does."""
 
     def test_each(self) -> None:
+        """Each."""
         did: list[object] = []
         self.instead(
             updates,
@@ -366,16 +405,15 @@ class Commands(Case):
             test=lambda: did.append('test'),
             HELD=self.folder / 'none.json',
         )
-        for a in ('latest', 'hold x 1 why', '', 'test', 'names'):
-            updates.main(a.split())
+        for command in (['latest'], ['hold', 'x', '1', 'why'], [], ['test'], ['names']):
+            updates.main(command)
         self.assertEqual(did, ['latest', ('x', '1', 'why'), 'report', 'test'])
         self.assertEqual(self.printed.getvalue(), 'java=latest\npython=3.x\nnode=latest\n')
         self.stops('python tools/updates.py', updates.main, ['what'])
 
     def test_a_fault_in_its_own_cases_is_said(self) -> None:
+        """A fault in its own cases is said."""
         self.instead(updates, trials=lambda: ('one', 'other'), resolve=lambda *_: {})
         self.stops('1', updates.test)
         self.assertTrue(re.search("'one', not 'other'", self.printed.getvalue()))
         self.assertIn('libs.txt has', self.printed.getvalue())
-
-
