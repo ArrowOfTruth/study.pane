@@ -49,14 +49,10 @@ LOCK = HERE / 'standards.lock.json'
 NEEDS = HERE / 'standards.txt'
 STAMP = '.made.from'
 
-KOTLIN_TARGET = '17'  # which Java's classes Kotlin's are like: the same as the app's Java
+KOTLIN_TARGET = '17'  # which Java's classes Kotlin's are like
 
 # Files that others made, or that a tool writes. Nobody here can correct them.
 NOT_OURS = re.compile(r'(^|/)(package-lock|seconds\.per\.test|updates\.held)\.json$|^notices/')
-
-# What javac has to open up for Error Prone, by Error Prone's own instructions.
-EXPORTS = ('api', 'file', 'main', 'model', 'parser', 'processing', 'tree', 'util')
-OPENS = ('code', 'comp')
 
 # How each tool is told that a line is an exception, and what a reason looks like after it.
 EXCEPTIONS = re.compile(
@@ -67,7 +63,6 @@ EXCEPTIONS = re.compile(
     | (?P<style>stylelint-disable[\w-]*[^\n*]*)
     | (?P<page>\[html-validate-disable[^\]]*\])
     | (?P<layout>prettier-ignore[^\n]*)
-    | (?P<java>@SuppressWarnings\([^)]*\)[^\n]*)
     | (?P<kotlin>@(?:file:)?Suppress\([^)]*\)[^\n]*)
     """,
     re.VERBOSE,
@@ -244,29 +239,6 @@ def places(at: Path) -> list[str]:
     return [part for folder in [*found, *shared] for part in ('--extra-search-path', str(folder))]
 
 
-def javac(files: Sequence[str | Path], classpath: str, to: Path) -> list[str]:
-    """Give the command that compiles Java with every warning of javac's and Error Prone's."""
-    tools = 'jdk.compiler/com.sun.tools.javac'
-    return [
-        'javac',
-        *(f'-J--add-exports={tools}.{name}=ALL-UNNAMED' for name in EXPORTS),
-        *(f'-J--add-opens={tools}.{name}=ALL-UNNAMED' for name in OPENS),
-        '-XDcompilePolicy=simple',
-        '--should-stop=ifError=FLOW',
-        '-processorpath',
-        os.pathsep.join(str(other(name)) for name in ('error-prone', 'dataflow-errorprone')),
-        '-Xplugin:ErrorProne',
-        '-Xlint:all',
-        '-Werror',
-        '-encoding',
-        'utf-8',
-        *(['-cp', classpath] if classpath else []),
-        '-d',
-        str(to),
-        *map(str, files),
-    ]
-
-
 def with_friends(classpath: Sequence[Path]) -> list[str]:
     """Give the options for reaching into what others call internal.
 
@@ -286,7 +258,7 @@ def with_friends(classpath: Sequence[Path]) -> list[str]:
 def kotlin(files: Sequence[str | Path], classpath: Sequence[Path], to: Path) -> list[str]:
     """Give the command that compiles Kotlin, with every warning as an error.
 
-    The files can be Java's too: Kotlin reads those, and leaves compiling them to javac.
+    The files can be Java's too, as aapt2 writes them: those are read, and compiled by javac.
     """
     listed = to.with_suffix('.txt')  # a command can only be so long
     listed.write_text('\n'.join(f'"{Path(file).as_posix()}"' for file in files), encoding='utf-8')
@@ -442,27 +414,6 @@ CHECKS = (
         ],
     ),
     Check(
-        'google-java-format',
-        "Google's Java guide: layout",
-        re.compile(r'\.java$'),
-        lambda _, files: [
-            [*java('google-java-format'), '--dry-run', '--set-exit-if-changed', *files]
-        ],
-        lambda _, files: [[*java('google-java-format'), '--replace', *files]],
-    ),
-    Check(
-        'checkstyle',
-        "Google's Java guide: names and descriptions",
-        re.compile(r'\.java$'),
-        lambda _, files: [
-            [
-                *java('checkstyle', '-Dorg.checkstyle.google.severity=error'),
-                *('-c', '/google_checks.xml'),
-                *files,
-            ]
-        ],
-    ),
-    Check(
         'ktfmt',
         "Google's Kotlin guide: layout",
         re.compile(r'\.kts?$'),
@@ -531,7 +482,7 @@ def unexplained(at: Path) -> str:
     """Find every exception without a reason."""
     wrong: list[str] = []
     root = top(at)
-    for file in ours(at, re.compile(r'\.(py|ts|js|mjs|css|html|java|kts?|ya?ml)$')):
+    for file in ours(at, re.compile(r'\.(py|ts|js|mjs|css|html|kts?|ya?ml)$')):
         if file == Path(__file__).resolve():
             continue  # it has the patterns themselves
         for number, line in enumerate(file.read_text(encoding='utf-8').splitlines(), 1):
@@ -596,12 +547,6 @@ jobs:
     steps:
       - run: echo ${{ github.event.pull_request.title }}
 """
-COMPARED = """class A {
-  static boolean same(String a) {
-    return a == new String("a");
-  }
-}
-"""
 UNSAFE = """/** A. */
 fun a(b: String?): Int = b!!.length
 """
@@ -618,8 +563,6 @@ PLANTED = {
     'prettier': ('a.css', 'a{color:red}\n'),
     'stylelint': ('a.css', 'a {\n  colr: red;\n}\n'),
     'html-validate': ('a.html', '<!DOCTYPE html>\n<html><body><img src="a.png"></body></html>\n'),
-    'google-java-format': ('A.java', 'class A { int  a; }\n'),
-    'checkstyle': ('A.java', 'class A {\n  int bad_name;\n}\n'),
     'ktfmt': ('A.kt', 'class A { val  a = 1 }\n'),
     'detekt': ('A.kt', UNSAFE),
     'actionlint': ('.github/workflows/a.yml', 'on: push\njobs:\n  a:\n    runs-on: nowhere\n'),
@@ -643,9 +586,6 @@ def planted(name: str, files: dict[str, str]) -> str:
         for file, text in files.items():
             (at / file).parent.mkdir(parents=True, exist_ok=True)
             (at / file).write_text(text, encoding='utf-8', newline='\n')
-        if name == 'error-prone':
-            code, said = run(javac(['A.java'], '', at / 'out'), at)
-            return '' if code and 'errorprone' in said else f'{name} found nothing: {said}'
         if name == 'kotlin':
             library = kotlinc() / 'lib/kotlin-stdlib.jar'
             code, said = run(kotlin([at / 'A.kt'], [library], at / 'out'), at)
@@ -669,7 +609,6 @@ def test() -> None:
     faults = {name: {file: text} for name, (file, text) in PLANTED.items()}
     faults |= {
         'typescript': TYPES,
-        'error-prone': {'A.java': COMPARED},
         'kotlin': {'A.kt': UNUSED},
     }
     missing = {check.name for check in CHECKS} - set(faults)
