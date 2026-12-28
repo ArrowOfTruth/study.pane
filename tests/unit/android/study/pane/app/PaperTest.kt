@@ -2,10 +2,12 @@ package study.pane.app
 
 import android.content.Context
 import java.io.File
+import java.io.IOException
 import java.nio.file.Path
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -16,6 +18,7 @@ internal class PaperTest {
   @TempDir lateinit var folder: Path
   private lateinit var context: Context
   private val wksht by lazy { File(Store.here(context), WKSHT) }
+  private val place by lazy { File(Store.here(context), NOTES) }
 
   @BeforeEach
   fun begin() {
@@ -79,7 +82,6 @@ internal class PaperTest {
   fun `a new one is only there once something is written on it`() {
     val empty = { File(folder.toFile(), "new.pdf").apply { writeText(BLANK) } }
     val its = paper(file = empty(), path = NOTES, isFresh = true)
-    val place = File(Store.here(context), NOTES)
     assertNull(its.saves(BLANK))
     assertFalse(place.exists())
     assertTrue(its.isFresh)
@@ -88,6 +90,62 @@ internal class PaperTest {
     assertFalse(its.isFresh)
     val other = paper(file = empty(), path = NOTES, isFresh = true)
     assertTrue(other.saves("$WRITTEN here") != place.name)
+    assertEquals(WRITTEN, place.readText())
+  }
+
+  /** Opens new notes whose first save has just failed: something was in the way of their folder. */
+  private fun failedOnce(): Paper {
+    val file = File(folder.toFile(), "cache/notes/${place.name}")
+    file.makeFolder()
+    file.writeText(BLANK)
+    val its = paper(file = file, path = NOTES, isFresh = true)
+    val inTheWay = checkNotNull(place.parentFile)
+    inTheWay.makeFolder()
+    inTheWay.writeText("in the way")
+    val part = its.beside(copy = false).apply { makeFolder() }
+    part.writeText(WRITTEN)
+    assertThrows(IOException::class.java) { its.keep(part) }
+    assertTrue(part.delete() && inTheWay.delete())
+    return its
+  }
+
+  @Test
+  fun `a first save that fails is begun again, and what's written is there once it's closed`() {
+    val its = failedOnce()
+    assertNull(its.saves(WRITTEN))
+    assertFalse(its.isFresh)
+    its.close()
+    assertEquals(WRITTEN, place.readText())
+  }
+
+  @Test
+  fun `its folder is made again when a sync took it away since`() {
+    val its = failedOnce()
+    assertTrue(File(Store.here(context), NOTES.substringBefore("/lec/")).deleteRecursively())
+    assertNull(its.saves(WRITTEN))
+    its.close()
+    assertEquals(WRITTEN, place.readText())
+  }
+
+  @Test
+  fun `when the pages came since a first save that failed, it goes beside them, and says so`() {
+    val its = failedOnce()
+    place.makeFolder()
+    place.writeText(BLANK)
+    val name = checkNotNull(its.saves(WRITTEN))
+    its.close()
+    assertEquals(NOTES.replaceAfterLast('/', name), its.path)
+    assertEquals(listOf(BLANK, WRITTEN), listOf(place, its.file).map(File::readText))
+  }
+
+  @Test
+  fun `when all is erased since a first save that failed, there's still none`() {
+    val its = failedOnce()
+    assertNull(its.saves(BLANK))
+    assertTrue(its.isFresh)
+    assertFalse(place.exists())
+    assertNull(its.saves(WRITTEN))
+    its.close()
     assertEquals(WRITTEN, place.readText())
   }
 

@@ -90,7 +90,12 @@ internal class Paper(
     if (!isWritten && was.isFile && !Store.written(was)) was.copyTo(part, overwrite = true)
   }
 
-  /** Gives it its place, with its first save. */
+  /**
+   * Gives it its place, with its first save.
+   *
+   * Only once it's there does that count. Until then it's as new as it was, so after one that fails
+   * the next save begins here again, and what you wrote never goes into a file that's thrown away.
+   */
   private fun begin(part: File): String? {
     if (!Store.written(part)) {
       part.delete()
@@ -99,9 +104,11 @@ internal class Paper(
     val place = File(Store.root(context), path.orEmpty())
     val to = if (place.exists()) Store.beside(place) else place
     to.makeFolder()
-    blank = file
+    val empty = file
+    val name = into(to, part)
+    blank = empty
     isFresh = false
-    return into(to, part)
+    return name
   }
 
   /** Goes on in that one. */
