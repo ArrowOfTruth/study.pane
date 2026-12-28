@@ -16,7 +16,7 @@ services:
     user: worker
     cap_drop: [ALL]
     security_opt: ['no-new-privileges:true']
-    cpus: 6
+    cpus: '${PROCESSORS}' # container.py: 6, or fewer
     mem_limit: 12g
     memswap_limit: 12g # the same number: nothing more on the disk
     pids_limit: 4096

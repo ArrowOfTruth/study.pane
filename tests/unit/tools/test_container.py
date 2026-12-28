@@ -3,6 +3,7 @@
 Docker is made up here. That the tools in it give the same results is seen by running a task.
 """
 
+import os
 import re
 import subprocess
 import sys
@@ -34,7 +35,7 @@ LIMITS = (
     'user: worker',
     'cap_drop: [ALL]',
     "security_opt: ['no-new-privileges:true']",
-    'cpus: 6',
+    "cpus: '${PROCESSORS}'",
     'mem_limit: 12g',
     'memswap_limit: 12g',
     'pids_limit: 4096',
@@ -68,7 +69,7 @@ class Made(Case):
     def started(self, command: list[str], env: dict[str, str], **_: object) -> SimpleNamespace:
         """Do what docker compose does."""
         self.composed.append(command)
-        self.handed = {k: env[k] for k in ('IMAGE', 'CODE', 'OUT', 'RECIPE')}
+        self.handed = {k: env[k] for k in ('IMAGE', 'CODE', 'OUT', 'RECIPE', 'PROCESSORS')}
         code = Path(env['CODE'])
         self.given = {f.relative_to(code).as_posix() for f in code.rglob('*') if f.is_file()}
         return SimpleNamespace(stdout=['it says this\n'], wait=lambda: self.ends)
@@ -183,6 +184,13 @@ class Given(Made):
         self.given = set()
         self.stops('0', self.go, 'checks')
         self.assertEqual(self.given, wanted)
+
+    def test_it_can_ask_for_fewer_processors_and_never_for_more(self) -> None:
+        """It can ask for fewer processors, and never for more."""
+        for asked, gets in (('', '6'), ('4', '4'), ('24', '6'), ('0', '1'), ('-1', '1')):
+            with mock.patch.dict(os.environ, PANE_PROCESSORS=asked):
+                self.stops('0', self.go, 'checks')
+            self.assertEqual(self.handed['PROCESSORS'], gets, asked)
 
     def test_the_limits(self) -> None:
         """Every limit is there, and nothing that would lift one."""

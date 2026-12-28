@@ -16,6 +16,7 @@ files that are in the repo, or would be after a commit, and can't change it. Wha
 containers/<task>/ of the folder for what is tried (AWAY in where.py), and what it said in log.txt.
 
 An image is named after the lists it was made from. When one of those changes, make it again.
+A task uses 6 processors at most, or fewer with PANE_PROCESSORS=4.
 """
 
 import argparse
@@ -37,6 +38,7 @@ HERE = Path(__file__).resolve().parent
 LINUX = HERE / 'linux'
 LABEL = 'study.pane.tools'
 OUTSIDE = AWAY / 'containers'
+MOST = 6  # processors. PANE_PROCESSORS can ask for fewer, never for more
 LONGEST = '30m'  # then a task that hangs is ended, also when nobody waits for it anymore
 LISTS = (
     'package-lock.json',
@@ -79,9 +81,15 @@ def image() -> str:
     return f'study-pane-tools:{h.hexdigest()[:12]}'
 
 
+def processors() -> int:
+    """Return how many processors a container may use. Docker would take 0 as all of them."""
+    return max(1, min(MOST, int(os.environ.get('PANE_PROCESSORS') or MOST)))
+
+
 def compose(code: Path, out: Path, *a: str) -> subprocess.Popen[str]:
     """Start docker compose with what compose.yaml leaves open."""
     its = {'IMAGE': image(), 'CODE': str(code), 'OUT': str(out)}
+    its['PROCESSORS'] = str(processors())
     return subprocess.Popen(
         ['docker', 'compose', '-f', str(LINUX / 'compose.yaml'), *a],
         env={**os.environ, **its, 'RECIPE': str(LINUX / 'Dockerfile')},
