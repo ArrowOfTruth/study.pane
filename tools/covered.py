@@ -213,7 +213,10 @@ def jacoco(text: str) -> Files:
     files: Files = {}
     for package in ET.fromstring(text).iter('package'):  # noqa: S314 - JaCoCo just wrote it here
         for source in package.iter('sourcefile'):
-            its = files[f'{KOTLIN}/{package.get("name")}/{source.get("name")}'] = Reached()
+            file = f'{KOTLIN}/{package.get("name")}/{source.get("name")}'
+            if not (PANE / file).exists():
+                continue  # Kotlin's own library, where it's copied into the app's code
+            its = files[file] = Reached()
             for line in source.iter('line'):
                 number, missed, ran = (int(line.get(k, '0')) for k in ('nr', 'mb', 'cb'))
                 its.lines[number] = line.get('ci') != '0'
@@ -316,10 +319,12 @@ def test() -> None:
     assert read['a/b.js'].lines == {1: True, 2: False}, read
     assert share(read.values()) == (1, 2, 50), read
     read = jacoco(
-        '<report name="x"><package name="p"><sourcefile name="A.kt"><line nr="4" mi="0" ci="3" '
-        'mb="1" cb="3"/><line nr="5" mi="2" ci="0" mb="0" cb="0"/></sourcefile></package></report>'
+        '<report name="x"><package name="study/pane/app"><sourcefile name="Ink.kt"><line nr="4" '
+        'mi="0" ci="3" mb="1" cb="3"/><line nr="5" mi="2" ci="0" mb="0" cb="0"/></sourcefile>'
+        '<sourcefile name="NotOurs.kt"/></package></report>'
     )
-    its = read[f'{KOTLIN}/p/A.kt']
+    assert len(read) == 1, read
+    its = read[f'{KOTLIN}/study/pane/app/Ink.kt']
     assert (its.lines, its.branches) == ({4: True, 5: False}, {4: (3, 4)}), read
     build.build()
     print(quiet('node', '--expose-internals', HERE / 'covered.js', 'test').strip())
