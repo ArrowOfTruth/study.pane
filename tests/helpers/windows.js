@@ -81,11 +81,12 @@ let bad = cp.spawnSync(
   process.execPath,
   [
     '--test',
-    ...['unit/pane', 'integration/syncing', 'unit'].flatMap(folder =>
-      fs
-        .readdirSync(path.join(TESTS, folder))
-        .filter(f => f.endsWith('.js'))
-        .map(f => path.join(TESTS, folder, f)),
+    ...['unit/pane', 'integration/syncing', 'performance/pane'].flatMap(
+      folder =>
+        fs
+          .readdirSync(path.join(TESTS, folder))
+          .filter(f => f.endsWith('.js'))
+          .map(f => path.join(TESTS, folder, f)),
     ),
   ],
   {stdio: 'inherit'},
@@ -95,9 +96,15 @@ let bad = cp.spawnSync(
 const units = tell({unit: !bad});
 if (at === -1) process.exit(bad);
 
-const all = fs
-  .readdirSync(path.join(TESTS, 'windows'))
-  .map(f => f.replace(/\.js$/, ''));
+// { its name: its file }
+const files = Object.fromEntries(
+  ['functional', 'performance', 'end.to.end'].flatMap(type =>
+    fs
+      .readdirSync(path.join(TESTS, type, 'windows'))
+      .map(f => [f.replace(/\.js$/, ''), path.join(TESTS, type, 'windows', f)]),
+  ),
+);
+const all = Object.keys(files).toSorted();
 const covers = (a, input) =>
   cp.spawnSync('python', [path.join(import.meta.dirname, 'covers.py'), ...a], {
     encoding: 'utf8',
@@ -136,11 +143,7 @@ const start = (name, again) =>
       STUDY_PANE_LOCAL: path.join(dir, 'local'),
       STUDY_PANE_DEVICE: 'test',
       STUDY_PANE_FOLLOW: `127.0.0.1:${47_410 + all.indexOf(name)}`,
-      /* each its own, or one hears the others */ PT_CASE: path.join(
-        TESTS,
-        'windows',
-        `${name}.js`,
-      ),
+      /* each its own, or one hears the others */ PT_CASE: files[name],
       PT_LOG: log,
       PT_MAX: String((LONGEST - 10) * 1000),
       PT_REAL: REAL[name] ? '1' : '0',

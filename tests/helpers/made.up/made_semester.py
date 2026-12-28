@@ -2,8 +2,8 @@
 
 What someone taking all six has done by Tuesday, February 2, 2027, a few minutes before a lecture.
 Progress, answers to the flashcards, typed notes, and pages written on by hand. The test called
-semester shows it on the computer (windows/semester.js), a tablet, and a phone
-(tablet/semester.py), and the readme's pictures are taken there.
+semester shows it on the computer (end.to.end/windows/), a tablet, and a phone
+(end.to.end/android/), and the readme's pictures are taken there.
 """
 
 from __future__ import annotations

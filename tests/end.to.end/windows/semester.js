@@ -2,7 +2,7 @@
 // minutes before a lecture: everything there is to do, seen, read, and written,
 // at any width without one thing over another. The readme's pictures of the
 // computer are taken here (tools/release/pictures.py), and the ones of a tablet
-// and a phone in tablet/semester.py, of the same day.
+// and a phone in ../android/semester.py, of the same day.
 import fs from 'node:fs';
 import path from 'node:path';
 

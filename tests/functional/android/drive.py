@@ -86,7 +86,7 @@ from kit import (
 from PIL import Image
 from where import sure
 
-PANE = Path(__file__).resolve().parents[2]
+PANE = Path(__file__).resolve().parents[3]
 
 # from rclone's own tests of it
 for a, b in {

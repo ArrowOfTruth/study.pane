@@ -79,7 +79,7 @@ from kit import (
 )
 from where import sure
 
-PANE = Path(__file__).resolve().parents[2]
+PANE = Path(__file__).resolve().parents[3]
 
 
 @contextlib.contextmanager

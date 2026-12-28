@@ -1,4 +1,4 @@
-// Runs the pane with its windows hidden, and one test from windows/ in it.
+// Runs the pane with its windows hidden, and one test in it.
 // ../run.py and windows.js start it: see there.
 import {BrowserWindow, app, dialog, ipcMain} from 'electron';
 import cp from 'node:child_process';

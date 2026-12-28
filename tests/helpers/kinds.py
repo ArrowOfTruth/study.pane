@@ -29,7 +29,7 @@ def there() -> dict[str, set[str]]:
     return {
         'unit': {
             f.stem
-            for at in ('unit', 'unit/pane', 'integration/syncing')
+            for at in ('unit/pane', 'integration/syncing', 'performance/pane')
             for f in (HERE.parent / at).glob('*.js')
         },
         'app': {

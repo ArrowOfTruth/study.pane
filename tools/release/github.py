@@ -64,7 +64,7 @@ ABOUT = {
     'lists': 'main screen and class notes',
     'drive': 'OneDrive and updates',
     'semester': 'six courses in the middle of a semester',
-}  # tests/tablet/<this>.py
+}  # tests/<type>/android/<this>.py
 TIMES = '.github/seconds.per.test.json'
 # the mark that main waits for: this name is in main's protection on GitHub too
 GATE = 'tested, so main can have it'
@@ -129,7 +129,7 @@ def about(name: str) -> str:
     n = name.removeprefix('phone_')
     at = {
         m: f.stem
-        for f in sorted((PANE / 'tests/tablet').glob('*.py'))
+        for f in sorted((PANE / 'tests').glob('*/android/*.py'))
         for m in re.findall(r'(?m)^def (\w+)\(\)', f.read_text(encoding='utf-8'))
     }
     return {'pen': 'pens', 'book': 'reader'}.get(n) or next(

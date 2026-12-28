@@ -108,6 +108,7 @@ test('no key, password, or sign-in is written in the code', () => {
     'apps/shared',
     'apps/android',
     'tests/helpers',
+    'tests/smoke',
     'tools/build',
     'tools/code.standards',
     'tools/common',

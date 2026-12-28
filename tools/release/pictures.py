@@ -135,8 +135,8 @@ def send(at: Path) -> None:
 def test() -> None:
     """Check this script on made-up cases."""
     says = {
-        k: (PANE / 'tests' / f).read_text(encoding='utf-8')
-        for k, f in (('Computer', 'windows/semester.js'), ('Tablet', 'tablet/semester.py'))
+        k: (PANE / 'tests/end.to.end' / f).read_text(encoding='utf-8')
+        for k, f in (('Computer', 'windows/semester.js'), ('Tablet', 'android/semester.py'))
     }
     for what, n in SHOW.items():
         assert not (

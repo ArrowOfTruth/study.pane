@@ -1,6 +1,6 @@
 """The middle of a semester with six courses.
 
-The same made-up day as on the computer (made.up/made_semester.py, windows/semester.js), at a
+The same made-up day as on the computer (made.up/made_semester.py, ../windows/), at a
 tablet's size and at a phone's. Part of tablet.py, which runs it. The readme's pictures of the app
 are taken here (tools/release/pictures.py).
 """
@@ -35,7 +35,7 @@ from kit import (
     unfold,
 )
 
-PANE = Path(__file__).resolve().parents[2]
+PANE = Path(__file__).resolve().parents[3]
 
 
 def courses6() -> tuple[dict[str, bytes], dict[str, bytes]]:

@@ -11,7 +11,7 @@ every version's code stays marked with a tag.
                                                       on GitHub's Windows: install the older one,
                                                           let it update itself to the other, and
                                                           uninstall it
-                                                          (installer/install.update.uninstall.js)
+                                                          (tests/smoke/windows/)
     python tools/build/package.py release <folder>    on GitHub: that installer, the signed app,
         and version.json, which the installed pane and the app look at, as the newest release. Only
         when something in them changed since the last one
@@ -267,7 +267,7 @@ def attempt(at: Path, old: Path) -> None:
         subprocess.run(
             [
                 'node',
-                str(INSTALLER / 'install.update.uninstall.js'),
+                str(PANE / 'tests/smoke/windows/install.update.uninstall.js'),
                 str(old / NAMES[0]),
                 str(t / 'new'),
             ],

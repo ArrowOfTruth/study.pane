@@ -51,9 +51,10 @@ MEASURES = os.environ.get(
     'PANE_MEASURED', ''
 )  # the folder for what runs (tests/helpers/covered.py)
 PANE = HERE.parents[1]
+TYPES = ('functional', 'integration', 'performance', 'end.to.end')  # the folders with its tests
 sys.path[:0] = [
-    str(PANE / d)
-    for d in ('tests/tablet', 'tests/integration/android', 'tests/helpers', 'tools/common')
+    *(str(PANE / f'tests/{kind}/android') for kind in TYPES),
+    *(str(PANE / d) for d in ('tests/helpers', 'tools/common')),
 ]
 import covers  # noqa: E402 - found once the path above is set
 import passed_tests as tested  # noqa: E402 - found once the path above is set
@@ -73,9 +74,11 @@ from drive import (  # noqa: E402 - found once the path above is set
     untouched,
     updates,
 )
+from evening import evening  # noqa: E402 - found once the path above is set
 from inside import INSIDE  # noqa: E402 - found once the path above is set
 from kit import eyes, fresh, look_now, whole  # noqa: E402 - found once the path above is set
 from lists import front, marked, notes, pinches, popped, recolors, studies, theme, wakes  # noqa: E402 - found once the path above is set
+from long import long  # noqa: E402 - found once the path above is set
 from pens import (  # noqa: E402 - found once the path above is set
     around,
     button,
@@ -97,7 +100,7 @@ from phones import phone_book, phone_pen, phone_reads, phone_vid, phone_wksht  #
 from reader import beside, book, follows, follows_book, guides, opens, reads, sections  # noqa: E402 - found once the path above is set
 from semester import semester  # noqa: E402 - found once the path above is set
 from where import AWAY, DEV, EXE, sure  # noqa: E402 - found once the path above is set
-from whole import evening, spoken  # noqa: E402 - found once the path above is set
+from whole import spoken  # noqa: E402 - found once the path above is set
 from wksht import (  # noqa: E402 - found once the path above is set
     answers,
     bars,
@@ -108,7 +111,6 @@ from wksht import (  # noqa: E402 - found once the path above is set
     fits,
     goes,
     hides,
-    long,
     mixes,
     outside,
     pages,

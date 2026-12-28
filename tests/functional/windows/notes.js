@@ -4,7 +4,7 @@ import {nativeImage} from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {empty} from '../../apps/windows/pages.js';
+import {empty} from '../../../apps/windows/pages.js';
 
 export const run = async t => {
   const {app, say, wait, calm, until, byKind, js, clock, shot, D} = t;

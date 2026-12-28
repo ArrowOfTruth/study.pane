@@ -29,6 +29,7 @@ from where import AWAY, sure
 
 HERE = Path(__file__).resolve().parent
 TESTS, PANE = HERE.parent, HERE.parents[1]
+TYPES = ('functional', 'performance', 'end.to.end')  # the folders with a test of a whole app
 RECORD = AWAY / 'tests/passed.json'
 
 
@@ -181,16 +182,17 @@ def pieces(
 def tests(kind: str) -> dict[str, str]:
     """Every test, and the hash of what it's made of.
 
-    In windows/ its file, in tablet/ its function and the helpers it uses (device.py, kit.py).
+    On windows its file, on a tablet its function and the helpers it uses (device.py, kit.py).
     """
     if kind == 'windows':
-        return {p.stem: sha(p.read_bytes()) for p in (TESTS / 'windows').glob('*.js')}
+        its = [f for kind in TYPES for f in (TESTS / kind / 'windows').glob('*.js')]
+        return {f.stem: sha(f.read_bytes()) for f in its}
     return pieces(
         '\n'.join(
             f.read_text(encoding='utf-8')
             for f in [
                 *(HERE / name for name in ('tablet.py', 'device.py', 'kit.py')),
-                *sorted((TESTS / 'tablet').glob('*.py')),
+                *sorted(f for kind in TYPES for f in (TESTS / kind / 'android').glob('*.py')),
                 TESTS / 'integration/android/inside.py',
             ]
         )
