@@ -42,6 +42,7 @@ from typing import Any
 
 import tested
 from repo import PANE, PROGRAM, REPO, git
+from where import sure
 
 NAMES = ('study.pane.setup.exe', 'study.pane.apk', 'version.json')
 CODE = ('windows', 'shared')  # what the pane needs to run, without any .py
@@ -70,14 +71,16 @@ def changes(titles: list[str]) -> str:
 
     One that breaks something comes first.
     """
-    its, first = {k: [] for k in KINDS}, []
+    its: dict[str, list[str]] = {k: [] for k in KINDS}
+    first: list[str] = []
     for x in titles:
         m = re.match(r'(\w+)(?:\((.+?)\))?(!)?: (.+)', x)
-        kind = next((k for k, types in KINDS.items() if m and m[1].lower() in types), None)
-        if m and (kind or m[3]):
-            (first if m[3] else its[kind]).append(
-                f'- {m[2] + ": " if m[2] else ""}{m[4][0].upper() + m[4][1:]}'
-            )
+        if not m:
+            continue
+        kind = next((k for k, types in KINDS.items() if m[1].lower() in types), None)
+        to = first if m[3] else its[kind] if kind is not None else None
+        if to is not None:
+            to.append(f'- {m[2] + ": " if m[2] else ""}{m[4][0].upper() + m[4][1:]}')
     return '\n\n'.join(
         '\n'.join([f'### {k}', '', *v])
         for k, v in {'Changed, and works another way now': first, **its}.items()
@@ -163,7 +166,7 @@ def setup(to: Path, version: str, pane: str, program: Path, quick: bool = False)
             directories={'output': str(to)},
         )
         (work / 'package.json').write_text(json.dumps(said))
-        npm = shutil.which('npm')
+        npm = sure(shutil.which('npm'))
         subprocess.run(
             [npm, 'ci', '--ignore-scripts', '--no-audit', '--no-fund'], cwd=work, check=True
         )
@@ -199,7 +202,7 @@ def lock(version: str) -> None:
         at.write_text(text, encoding='utf-8', newline='\n')
         subprocess.run(
             [
-                shutil.which('npm'),
+                sure(shutil.which('npm')),
                 'install',
                 '--package-lock-only',
                 '--ignore-scripts',
@@ -235,9 +238,9 @@ def older(to: Path) -> None:
     setup(to, '2020.101.1', 'an older one', PROGRAM, quick=True)
 
 
-def attempt(at: Path, old: str | Path) -> None:
+def attempt(at: Path, old: Path) -> None:
     """Install an older one, and have it update itself to the one in this folder."""
-    if not os.environ.get('GITHUB_ACTIONS'):
+    if 'GITHUB_ACTIONS' not in os.environ:
         sys.exit("This installs and uninstalls the pane, so it's only for GitHub's computers.")
     with tempfile.TemporaryDirectory() as temporary:
         t = Path(temporary)

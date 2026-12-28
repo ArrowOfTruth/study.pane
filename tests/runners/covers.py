@@ -26,7 +26,7 @@ from typing import Any
 HERE = Path(__file__).resolve().parent
 TESTS, PANE = HERE.parent, HERE.parents[1]
 sys.path.insert(0, str(PANE / 'course.tools'))
-from where import AWAY  # noqa: E402 - found once the path above is set
+from where import AWAY, sure  # noqa: E402 - found once the path above is set
 
 RECORD = AWAY / 'tests/passed.json'
 
@@ -52,9 +52,11 @@ def files(kind: str) -> dict[str, str]:
     { its name: its hash }.
     """
     if kind == 'tablet':
-        s = importlib.util.spec_from_file_location('build_app', PANE / 'android/build_app.py')
+        s = sure(
+            importlib.util.spec_from_file_location('build_app', PANE / 'android/build_app.py')
+        )
         b = importlib.util.module_from_spec(s)
-        s.loader.exec_module(b)
+        sure(s.loader).exec_module(b)
         its = [
             *b.SHARED,
             *(
@@ -98,6 +100,8 @@ def pieces(
             if isinstance(n, (ast.FunctionDef, ast.ClassDef))
             else [x.id for t in n.targets for x in ast.walk(t) if isinstance(x, ast.Name)]
             if isinstance(n, ast.Assign)
+            else [n.target.id]
+            if isinstance(n, ast.AnnAssign) and isinstance(n.target, ast.Name)
             else []
         )
         if its:
@@ -114,7 +118,8 @@ def pieces(
     }
 
     def closure(names: set[str]) -> set[str]:
-        got, new = set(), {n for n in names if n in has}
+        got: set[str] = set()
+        new = {n for n in names if n in has}
         while new:
             got |= new
             new = {y for x in new for y in uses[x]} - got
@@ -128,7 +133,7 @@ def pieces(
             ]
         )
 
-    listed = has['TESTS'][0].value.elts
+    listed = has['TESTS'][0].value.elts  # written with its type or without
 
     def named(t: str) -> str:
         return '_'.join(
@@ -224,7 +229,7 @@ def passed(kind: str, names: list[str], before: dict[str, str]) -> None:
     """
     code, r = now(kind), read()
     r.setdefault(kind, {}).update(
-        {t: code[t] for t in names if code.get(t) and code[t] == before.get(t)}
+        {t: code[t] for t in names if t in code and code[t] == before.get(t)}
     )
     r[kind] = {t: h for t, h in r[kind].items() if t in code}
     RECORD.parent.mkdir(parents=True, exist_ok=True)

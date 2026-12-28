@@ -44,7 +44,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 PANE = HERE.parent
 sys.path[:0] = [str(PANE / 'course.tools'), str(PANE / 'tools')]
-from where import AWAY, EXE, LIVE  # noqa: E402 - found once the path above is set
+from where import AWAY, EXE, LIVE, sure  # noqa: E402 - found once the path above is set
 
 SDK = Path(os.environ.get('ANDROID_HOME', 'C:/Android'))
 TOOLS, PLATFORM = SDK / 'build-tools/37.0.0', SDK / 'platforms/android-37.2/android.jar'
@@ -94,7 +94,9 @@ def jdk(name: str) -> Path:
         text=True,
         check=False,
     )
-    return Path(re.search(r'java\.home = (.+)', p.stderr)[1].strip()) / 'bin' / f'{name}{EXE}'
+    return (
+        Path(sure(re.search(r'java\.home = (.+)', p.stderr))[1].strip()) / 'bin' / f'{name}{EXE}'
+    )
 
 
 def key(keys: Path) -> tuple[Path, Path]:
@@ -155,15 +157,16 @@ def lib(line: str) -> Path:
                     f'{host}/{g.replace(".", "/")}/{n}/{v}/{n}-{v}.{ext}', timeout=120
                 ) as r:
                     b = r.read()
-                break
             except OSError:
                 if not wait:
                     raise
                 time.sleep(wait)
-        if hashlib.sha256(b).hexdigest() == sha:
-            tmp = f.with_suffix('.tmp')
-            tmp.write_bytes(b)
-            tmp.replace(f)
+            else:
+                if hashlib.sha256(b).hexdigest() == sha:
+                    tmp = f.with_suffix('.tmp')
+                    tmp.write_bytes(b)
+                    tmp.replace(f)
+                break
     if not f.exists() or hashlib.sha256(f.read_bytes()).hexdigest() != sha:
         sys.exit(f"{coord} isn't the file libs.txt names")
     return f
@@ -183,14 +186,18 @@ def libs() -> list[Path]:
 def unpack(t: Path) -> tuple[list[Path], list[Path], list[str], list[str], dict[str, bytes]]:
     """Return the library's code, screens' parts, rules, and native code, ready for the build."""
     files = libs()
-    jars, res, packages, rules, native = [], [], [], [], {}
+    jars: list[Path] = []
+    res: list[Path] = []
+    packages: list[str] = []
+    rules: list[str] = []
+    native: dict[str, bytes] = {}
     for i, f in enumerate(files):
         with zipfile.ZipFile(f) as z:
             names = z.namelist()
             inner = (
                 [n for n in names if n == 'classes.jar' or re.fullmatch(r'libs/[^/]+\.jar', n)]
                 if f.suffix == '.aar'
-                else [None]
+                else ['']  # the file itself
             )
             for k, n in enumerate(inner):
                 j = t / f'jars/{i:03}.{k}.jar'
@@ -216,7 +223,9 @@ def unpack(t: Path) -> tuple[list[Path], list[Path], list[str], list[str], dict[
                 if m and m[1] in ABIS:
                     native[f'lib/{m[1]}/{m[2]}'] = z.read(n)
             inres = [n for n in names if n.startswith('res/') and not n.endswith('/')]
-            package = re.search(r'package="([^"]+)"', z.read('AndroidManifest.xml').decode())[1]
+            package = sure(
+                re.search(r'package="([^"]+)"', z.read('AndroidManifest.xml').decode())
+            )[1]
             if 'R.txt' in names and z.read('R.txt').strip():
                 packages.append(package)
             if inres:
@@ -387,16 +396,16 @@ def contents(apk: Path) -> str:
 def version(apk: Path) -> int:
     """Return an app's version number."""
     return int(
-        re.search(r"versionCode='(\d+)'", run(TOOLS / f'aapt2{EXE}', 'dump', 'badging', apk))[1]
+        sure(
+            re.search(r"versionCode='(\d+)'", run(TOOLS / f'aapt2{EXE}', 'dump', 'badging', apk))
+        )[1]
     )
 
 
 def signer(apk: Path) -> str:
     """Which key an app is signed with."""
-    return re.search(
-        r'certificate SHA-256 digest: (\w+)',
-        run(jdk('java'), '-jar', TOOLS / 'lib/apksigner.jar', 'verify', '--print-certs', apk),
-    )[1]
+    said = run(jdk('java'), '-jar', TOOLS / 'lib/apksigner.jar', 'verify', '--print-certs', apk)
+    return str(sure(re.search(r'certificate SHA-256 digest: (\w+)', said))[1])
 
 
 def sign(plain: Path, to: Path, keys: Path = KEYS) -> None:

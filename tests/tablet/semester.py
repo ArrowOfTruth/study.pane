@@ -164,8 +164,9 @@ def semester() -> None:
                 press('back')
                 settle(1)
 
-                def close() -> tuple[str | None, Any]:
-                    return (tap('Close'), settle(1))
+                def close() -> None:
+                    tap('Close')
+                    settle(1)
             else:
                 apart()
                 pick('Calendar')
@@ -173,8 +174,8 @@ def semester() -> None:
                 shot('semester.main')
                 pick('Full screen')
 
-                def close() -> tuple[str | None, Any]:
-                    return None
+                def close() -> None:
+                    pass
 
             if small():
                 tap_first('Exam 1 in')

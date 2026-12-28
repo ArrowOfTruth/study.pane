@@ -23,6 +23,7 @@ from pathlib import Path
 
 import repo
 from repo import PANE, git
+from where import utf8
 
 BRANCH = 'main-readme-pictures'
 WHERE = f'https://raw.githubusercontent.com/{repo.REPO}/{BRANCH}'
@@ -153,7 +154,7 @@ def test() -> None:
 
 
 if __name__ == '__main__':
-    sys.stdout.reconfigure(encoding='utf-8')
+    utf8()
     a = sys.argv[1:]
     if a == ['test']:
         test()

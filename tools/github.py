@@ -54,6 +54,7 @@ from typing import Any
 import look
 import tested
 from repo import DEV, PANE, REPO, git
+from where import sure, utf8
 
 ABOUT = {
     'pens': 'pens and erasing',
@@ -68,7 +69,7 @@ TIMES = '.github/seconds.per.test.json'
 GATE = 'tested, so main can have it'
 # whether the virtual tablet runs there too. It needs a public repo's computers, with 4 processors
 # and 16 GB: with 2 and 8 it froze
-TABLET = True
+TABLET: bool = True
 TABLETS, SHORT = (
     16,
     150,
@@ -191,8 +192,8 @@ def times() -> dict[str, Any]:
 
 def plan() -> None:
     """Say what a run has to test, and share it out over the computers."""
-    if asked := os.environ.get('ASK'):
-        a = json.loads(asked)
+    if 'ASK' in os.environ:
+        a = json.loads(os.environ['ASK'])
     else:  # a push to main: nothing, if this very code has passed
         now = {k: tested.code(k) for k in tested.RUN}
         done = os.environ.get('PASSED') == 'true'
@@ -308,7 +309,7 @@ def runs(sha: str) -> list[dict[str, Any]]:
     ]
 
 
-def start(branch: str, sha: str, changed: str, asks: list[dict[str, Any]]) -> tuple[int, bool]:
+def start(branch: str, sha: str, changed: str, asks: dict[str, Any]) -> tuple[int, bool]:
     """Have these tests (ask) run on that commit, and wait for them.
 
     The commit is on the branch there. Each part is told as soon as it has ended. Returns (the
@@ -330,10 +331,10 @@ def start(branch: str, sha: str, changed: str, asks: list[dict[str, Any]]) -> tu
     )
     for _ in range(30):
         run = next((r for r in runs(sha) if r['id'] not in had), None)
-        if run:
+        if run is not None:
             break
         time.sleep(4)
-    if not run:
+    if run is None:
         sys.exit(
             'GitHub did not start the tests. See https://www.githubstatus.com, and whether '
             'the free time of this month is used up: github.com, Settings, Billing.'
@@ -360,11 +361,11 @@ def start(branch: str, sha: str, changed: str, asks: list[dict[str, Any]]) -> tu
                         flush=True,
                     )
         if run['status'] == 'completed':
-            return run['id'], run['conclusion'] == 'success'
+            return int(run['id']), str(run['conclusion']) == 'success'
         time.sleep(15)
 
 
-def repeat(branch: str, name: str, times: int = 8) -> bool:
+def repeat(branch: str, name: str, times: str = '8') -> bool:
     """One test, over and over on every virtual tablet there.
 
     How it went counts for nothing but itself.
@@ -630,7 +631,7 @@ def test() -> None:
     flow = (PANE / '.github/workflows/tests.yml').read_text(encoding='utf-8')
     assert flow.count(f"-f context='{GATE}'") == 1, 'the last job of tests.yml gives that mark'
     jobs = re.findall(r'(?m)^  ([\w-]+):(?: *#.*)?\n    (?:name|needs):', flow)
-    gate = re.search(r'(?ms)^  gate:.*?needs: \[(.*?)\]', flow)[1].split(', ')
+    gate = sure(re.search(r'(?ms)^  gate:.*?needs: \[(.*?)\]', flow))[1].split(', ')
     assert set(jobs) - {'gate', 'all', 'package'} == set(gate), (
         'it waits for every part that tests something'
     )
@@ -642,7 +643,7 @@ def test() -> None:
 
 
 if __name__ == '__main__':
-    sys.stdout.reconfigure(encoding='utf-8')
+    utf8()
     a = sys.argv[1:]
     if a[:1] == ['check']:
         sys.exit(check(*([*a, '', ''])[1:3], a[3:]))

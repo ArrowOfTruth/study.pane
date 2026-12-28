@@ -61,7 +61,7 @@ LEAST = 0.62  # below this, the answer is hardly said
 def said(file: Path) -> tuple[list[tuple[float, str]], str | None]:
     """Everything said in a vid: [[second, word], ...], and its ID in the pane."""
     out = [
-        (int(m[1]) * 3600 + int(m[2]) * 60 + float(m[3]), m[4])
+        (int(m[1]) * 3600 + int(m[2]) * 60 + float(m[3]), str(m[4]))
         for m in re.finditer(
             r'^(\d+):(\d\d):(\d\d\.\d+) (\S+)',
             Path(file).read_text(encoding='utf-8'),
@@ -74,7 +74,7 @@ def said(file: Path) -> tuple[list[tuple[float, str]], str | None]:
         t.read_text(encoding='utf-8') if t.exists() else '',
         re.MULTILINE,
     )
-    return out, m and (m[3] or f'vid:{m[1] or m[2]}')
+    return out, str(m[3] or f'vid:{m[1] or m[2]}') if m else None
 
 
 @lru_cache(None)
@@ -82,7 +82,7 @@ def pages(file: Path) -> list[list[str]]:
     """Return what each page of a PDF of slides says: [title, text]."""
     import pymupdf  # noqa: PLC0415 - not every environment has it
 
-    out = []
+    out: list[list[str]] = []
     for p in pymupdf.open(file):
         spans = [
             (round(s['size']), s['text'].strip())
@@ -93,7 +93,7 @@ def pages(file: Path) -> list[list[str]]:
         ]
         top = max((z for z, _ in spans), default=0)
         out.append(
-            (brief(' '.join(t for z, t in spans if z == top), 70), ' '.join(t for _, t in spans))
+            [brief(' '.join(t for z, t in spans if z == top), 70), ' '.join(t for _, t in spans)]
         )
     return out
 
@@ -115,7 +115,11 @@ class Unit:
             for n, (_, its) in enumerate(cards.topics_of(deck.read_text(encoding='utf-8')))
             for c in its
         ]
-        self.vids = [f for f in sorted(self.at.glob('vids/*/*.transcript.words.md')) if said(f)[1]]
+        self.vids = [
+            f
+            for f in sorted(self.at.glob('vids/*/*.transcript.words.md'))
+            if said(f)[1] is not None
+        ]
         self.slides = sorted(
             p
             for p in (Path(root) / course / 'source/slides' / side / scope).glob('*/*.pdf')
@@ -144,7 +148,7 @@ class Unit:
         """Return how much these words say together: the rarer, the more."""
         return sum(self.rare.get(w, 7) for w in ws)  # a word that's never said weighs most
 
-    def suggest(self, c: dict[str, Any], kind: str) -> list[tuple[float, list[float | str], str]]:
+    def suggest(self, c: dict[str, Any], kind: str) -> list[tuple[float, list[Any], str]]:
         """Return the likeliest places, best first.
 
         [how sure, what's kept of it, all that's said there].
@@ -170,21 +174,17 @@ class Unit:
             if any(f == g and abs(i - m) < 2 * LONG for _, g, m, _ in best) and kind == 'vid':
                 continue
             best.append((got, f, i, j))
-        return [
-            (
-                round(got, 2),
-                *(
-                    self.moment(f, i, j, a, q)
-                    if kind == 'vid'
-                    else ([f.name, i + 1, pages(f)[i][0]], pages(f)[i][1])
-                ),
-            )
-            for got, f, i, j in best
-        ]
+        places: list[tuple[float, list[Any], str]] = []
+        for got, f, i, j in best:
+            if kind == 'vid':
+                kept, there = self.moment(f, i, j, a, q)
+            else:
+                title, there = pages(f)[i]
+                kept = [f.name, i + 1, title]
+            places.append((round(got, 2), kept, there))
+        return places
 
-    def moment(
-        self, f: Path, i: int, j: int, a: set[str], q: set[str]
-    ) -> tuple[list[float | str], str] | None:
+    def moment(self, f: Path, i: int, j: int, a: set[str], q: set[str]) -> tuple[list[Any], str]:
         """Of what's said there.
 
         The fewest words that have it, from the start of what comes before them.
@@ -276,13 +276,14 @@ def suggest(unit: str, every: bool = False, root: Path | str = ROOT) -> None:
     print(f'{unit}: {n} to read, {nothing} that nothing says')
 
 
-def settle(unit: str, file: Path, root: Path | str = ROOT, every: bool = False) -> None:
+def settle(unit: str, file: Path | str, root: Path | str = ROOT, every: bool = False) -> None:
     """Take the places picked by hand, or none for the rest."""
     u = Unit(unit, root)
     told, rest = {}, set()
     for line in Path(file).read_text(encoding='utf-8').splitlines():
         i, *its = line.split() or ['']
-        picks = {}
+        picks: dict[str, int] = {}
+        last = ''
         for x in its:
             if x in ('vid', 'slide'):
                 last = x

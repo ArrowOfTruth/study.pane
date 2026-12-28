@@ -58,7 +58,7 @@ import re
 import sys
 import tempfile
 from collections import defaultdict
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from pathlib import Path
 from typing import Any
 
@@ -74,39 +74,52 @@ FILES = '*/agent/*/*/flashcards/course/*.flashcards.md'
 CHOICE = re.compile(r'^\(([a-z])\) ?(.*)$')
 
 
-def topics_of(text: str) -> list[list[list[dict[str, Any]] | str]]:
+def started(line: str) -> dict[str, Any]:
+    """Return a new flashcard, from its heading."""
+    return {'id': line[4:].strip()}
+
+
+def topics_of(text: str) -> list[tuple[str, list[dict[str, Any]]]]:
     """Return a card file's topics.
 
-    [[name, [card, ...]], ...], each card with its fields as lists of lines. wrong() checks the
+    [(name, [card, ...]), ...], each card with its fields as lists of lines. wrong() checks the
     file; this only reads it.
     """
-    out, card, field = [], None, None
+    out: list[tuple[str, list[dict[str, Any]]]] = []
+    card: dict[str, Any] | None = None
+    field = ''
     for line in text.splitlines():
         if line.startswith('## '):
             card = None
-            out.append([line[3:].strip(), []])
+            out.append((line[3:].strip(), []))
         elif line.startswith('### ') and out:
-            card, field = {'id': line[4:].strip()}, None
+            field = ''
+            card = started(line)
             out[-1][1].append(card)
         elif card is not None and line.strip():
             m = FIELD.match(line)
             if m:
-                field = m[1]
+                field = str(m[1])
                 card[field] = [m[2]] if m[2] else []
-            elif field:
+            elif field != '':
                 card[field].append(re.sub(r'^- ', '', line.strip()))
     return out
 
 
 def wrong(file: Path) -> list[str]:
     """What's wrong in a flashcard file, a line for each. Nothing when it can be used."""
-    out, seen, card, field, topics, chapter = [], {}, None, None, [], file.parents[2]
+    out: list[str] = []
+    seen: dict[str, dict[str, Any]] = {}
+    card: dict[str, Any] | None = None
+    field, chapter = '', file.parents[2]
+    topics: list[str] = []
     for n, line in enumerate(file.read_text(encoding='utf-8').splitlines(), 1):
         if line.startswith('## '):
             topics.append(line[3:].strip())
             card = None
         elif line.startswith('### '):
-            card, field = {'id': line[4:].strip()}, None
+            field = ''
+            card = started(line)
             if not topics:
                 out.append(f'line {n}: {card["id"]} is under no topic')
             if card['id'] in seen:
@@ -117,9 +130,9 @@ def wrong(file: Path) -> list[str]:
             if m and m[1] in card:
                 out.append(f"line {n}: {card['id']} has two '{m[1]}'")
             elif m:
-                field = m[1]
+                field = str(m[1])
                 card[field] = [m[2]] if m[2] else []
-            elif field:
+            elif field != '':
                 card[field].append(line)
             else:
                 out.append(f'line {n}: {card["id"]} has text before its question')
@@ -171,9 +184,10 @@ def wrong(file: Path) -> list[str]:
     return out
 
 
-def check(units: list[str] | tuple[Any, ...] = (), root: Path = ROOT) -> tuple[int, list[str]]:
+def check(units: Collection[str] = (), root: Path = ROOT) -> tuple[int, list[str]]:
     """How many flashcards there are and what's wrong in their files, a line for each."""
-    n, out, left = 0, [], {u.strip('/') for u in units}
+    n, left = 0, {u.strip('/') for u in units}
+    out: list[str] = []
     for f in sorted(Path(root).glob(FILES)):
         course, _, side, unit = f.relative_to(root).parts[:4]
         at = f'{course}/{side}/{unit}'
@@ -199,7 +213,7 @@ def where(readme: str) -> dict[str, str]:
     }
 
 
-def one(c: dict[str, Any] | str, topic: int, picture: Callable[..., Any]) -> dict[str, Any]:
+def one(c: dict[str, Any], topic: int, picture: Callable[[str], str]) -> dict[str, Any]:
     """Return a card as the pane has it."""
     lines, choices = [], []
     for x in c['Q']:
@@ -264,7 +278,7 @@ def small(file: Path) -> bytes:
         white = Image.new('RGBA', i.size, 'white')
         white.alpha_composite(i)
         i = white.convert('RGB')
-    i.thumbnail((LONGEST, LONGEST), Image.LANCZOS)
+    i.thumbnail((LONGEST, LONGEST), Image.Resampling.LANCZOS)
     b = io.BytesIO()
     i.save(b, 'JPEG', quality=84, optimize=True)
     return b.getvalue()
@@ -419,7 +433,7 @@ def test() -> None:
         ), c
         first = b['f'][0]
         i = Image.open(out / first)
-        assert i.size == (1400, 467) and i.getpixel((5, 5))[1] > 250, (
+        assert i.size == (1400, 467) and i.crop((5, 5, 6, 6)).tobytes()[1] > 250, (
             'small, and white where it could be seen through'
         )
         i.close()

@@ -9,6 +9,7 @@ import xml.etree.ElementTree as ET
 
 from device import APP, FILM, KEY, ROOT, push, sh, tablet, until
 from kit import chapter, dump, leave, movie, opened, press, screen, settle, tap, top, unfold
+from where import sure
 
 
 def buttons(where: str) -> list[str]:
@@ -32,7 +33,7 @@ def buttons(where: str) -> list[str]:
             or not e.get('package', '').startswith(APP)
         ):
             continue
-        x1, y1, x2, y2 = map(int, re.findall(r'\d+', e.get('bounds')))
+        x1, y1, x2, y2 = map(int, re.findall(r'\d+', sure(e.get('bounds'))))
         if (
             x2 - x1 < 3 or y2 - y1 < 3 or (x1 <= 0 and x2 >= tablet.w and y2 - y1 > tablet.h / 3)
         ):  # not on the screen, or the page itself
@@ -41,7 +42,7 @@ def buttons(where: str) -> list[str]:
             t
             for x in e.iter('node')
             for t in (x.get('content-desc'), x.get('text'), x.get('hint'))
-            if t
+            if t is not None and t
         ).strip()
         n += 1
         if not name:
@@ -50,7 +51,7 @@ def buttons(where: str) -> list[str]:
             min(x2 - x1, y2 - y1) < 23.5 * dp
             and y1 > 0
             and y2 < tablet.h - 2
-            and 'SeekBar' not in e.get('class')
+            and 'SeekBar' not in e.get('class', '')
         ):  # 24 dp is the least that WCAG 2.2 asks for. A slider is dragged from beside it too
             bad.append(
                 f'"{name[:40]}" is only {round((x2 - x1) / dp)} by {round((y2 - y1) / dp)} dp'
@@ -107,7 +108,7 @@ def evening() -> None:
         sh(f'am send-trim-memory {APP} RUNNING_CRITICAL')
         s = sh(f'dumpsys meminfo {APP}')
         return {
-            k: int(re.search(rf'\b{k}:\s+(\d+)', s)[1])
+            k: int(sure(re.search(rf'\b{k}:\s+(\d+)', s))[1])
             for k in ('Activities', 'Views', 'ViewRootImpl')
         }
 

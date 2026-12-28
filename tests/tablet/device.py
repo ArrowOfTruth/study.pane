@@ -4,6 +4,7 @@ Part of tablet.py, which runs them.
 """
 
 import functools
+import itertools
 import os
 import re
 import struct
@@ -12,7 +13,7 @@ import time
 import zlib
 from collections.abc import Callable
 from pathlib import Path, PurePosixPath
-from typing import Any
+from types import FunctionType
 
 from PIL import Image
 from where import EXE
@@ -23,11 +24,10 @@ PANE = Path(__file__).resolve().parents[2]
 class Tablet:
     """The one these tests run on, as it is now: which it is, and its screen."""
 
-    device = apk = out = eyes = (
-        # its name for adb, the app that's tested, the folder for pictures, and what reads the
-        # screen (Eyes.java) while it runs
-        None
-    )
+    device = ''  # its name for adb
+    apk: Path | None = None  # the app that's tested
+    out = Path()  # the folder for pictures
+    eyes: subprocess.Popen[bytes] | None = None  # what reads the screen (Eyes.java) while it runs
     w, h = 1920, 1200
     pt, top = (
         1920 / 1224,
@@ -36,20 +36,18 @@ class Tablet:
 
 
 tablet = Tablet()
-SPENT, INSIDE = (
-    {},
-    [],
-    # the seconds a test spent on each of these, without what they used of each other: where a
-    # quicker test has to come from
-)
+# The seconds a test spent on each of these, without what they used of each other: where a quicker
+# test has to come from
+SPENT: dict[str, float] = {}
+INSIDE: list[float] = []
 
 
-def timed(name: str) -> Callable[..., Any]:
+def timed[**P, R](name: str) -> Callable[[Callable[P, R]], Callable[P, R]]:
     """Add how long each call takes to what the test spent on this."""
 
-    def around(f: Callable[..., Any]) -> Callable[..., Any]:
+    def around(f: Callable[P, R]) -> Callable[P, R]:
         @functools.wraps(f)
-        def g(*a: object, **k: object) -> object:
+        def g(*a: P.args, **k: P.kwargs) -> R:
             start = time.time()
             INSIDE.append(0)
             try:
@@ -138,7 +136,7 @@ def small() -> bool:
     return min(tablet.w, tablet.h) == PHONE[0]
 
 
-def phone(f: Callable[..., Any]) -> Callable[..., Any]:
+def phone(f: FunctionType) -> FunctionType:
     """Run this test on a screen the size of a phone's."""
 
     def g() -> None:
@@ -168,7 +166,7 @@ class Frozen(BaseException):
 
 def adb(*a: Path | str, data: bytes | None = None, check: bool = True) -> bytes:
     """Have adb do something on the virtual tablet, again if it was too busy."""
-    for left in range(6, -1, -1):
+    for left in itertools.count(6, -1):
         try:
             p = subprocess.run(
                 [str(SDK / f'platform-tools/adb{EXE}'), '-s', tablet.device, *map(str, a)],
@@ -186,13 +184,13 @@ def adb(*a: Path | str, data: bytes | None = None, check: bool = True) -> bytes:
             or not p.returncode
             or not re.search(rb"device offline|device '[^']*' not found", p.stderr)
         ):
-            break
+            if check and p.returncode:
+                raise RuntimeError(f'adb {a[:3]}: {p.stderr.decode(errors="replace")[:300]}')
+            return p.stdout
         if not left:
             raise Frozen(f'{tablet.device} has been gone for 30 seconds')
         time.sleep(5)
-    if check and p.returncode:
-        raise RuntimeError(f'adb {a[:3]}: {p.stderr.decode(errors="replace")[:300]}')
-    return p.stdout
+    raise AssertionError('it always answers or freezes')
 
 
 # A press, a tap, or typing waits until a window can take it, and until the one before has been
@@ -221,7 +219,7 @@ SLOW = float(
 
 
 @timed('waiting for something')
-def until[T](f: Callable[[], T], what: str, seconds: float = 20) -> T:
+def until[T](f: Callable[[], T | None], what: str, seconds: float = 20) -> T:
     """Wait until f gives something, and return that."""
     end = time.time() + seconds * SLOW
     while time.time() < end:
@@ -257,7 +255,7 @@ def push(data: bytes | str, to: str) -> None:
 @timed('pictures')
 def shot(name: str | None = None) -> Image.Image:
     """Return the screen as a picture, and keep it by this name."""
-    for left in (2, 1, 0):
+    for left in itertools.count(2, -1):
         try:
             raw = zlib.decompress(
                 adb('exec-out', 'screencap | gzip -1'), 31
@@ -265,14 +263,13 @@ def shot(name: str | None = None) -> Image.Image:
             w, h, kind = struct.unpack('<3I', raw[:12])
             assert kind == 1, f'the screen comes in another form: {kind}'
             i = Image.frombytes('RGBA', (w, h), raw[16:]).convert('RGB')
-            break
         except (zlib.error, struct.error, ValueError):  # only part of the picture came
             if not left:
                 raise
             time.sleep(1)
-    if name:
-        i.save(
-            tablet.out
-            / f'{"phone." if small() and not name.startswith("phone") else ""}{name}.png'
-        )
-    return i
+        else:
+            if name is not None:
+                first = 'phone.' if small() and not name.startswith('phone') else ''
+                i.save(tablet.out / f'{first}{name}.png')
+            return i
+    raise AssertionError('it always gives a picture or stops')

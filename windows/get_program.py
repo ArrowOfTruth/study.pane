@@ -89,7 +89,7 @@ def main() -> None:
     work.mkdir(parents=True, exist_ok=True)
     (work / 'package.json').write_text('{ "name": "download", "private": true }')
     npm = shutil.which('npm')
-    if not npm:
+    if npm is None:
         sys.exit('Node.js is not installed (npm not found)')
     subprocess.run(
         [

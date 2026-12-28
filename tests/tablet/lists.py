@@ -9,7 +9,7 @@ import json
 import re
 import time
 from collections.abc import Callable
-from pathlib import Path, PurePosixPath
+from pathlib import PurePosixPath
 from typing import Any
 
 import pymupdf
@@ -30,6 +30,7 @@ from kit import (
     opened,
     pen,
     pick,
+    pixel,
     pixels,
     prefs,
     press,
@@ -52,6 +53,7 @@ from kit import (
     white,
 )
 from PIL import Image
+from where import sure
 
 
 def theme() -> None:
@@ -68,8 +70,8 @@ def theme() -> None:
         """
         i = shot('theme')
         a, b = (
-            i.getpixel((8, tablet.h - 100)),
-            i.getpixel((tablet.w - 8, tablet.h // 2 - 60)),
+            pixel(i, (8, tablet.h - 100)),
+            pixel(i, (tablet.w - 8, tablet.h // 2 - 60)),
         )  # beside the panel, which is lighter
         return max(abs(x - y) for x, y in zip(a, light, strict=False)) < 30 and b[0] > b[2] + 30
 
@@ -82,8 +84,8 @@ def theme() -> None:
         assert 'Theme' not in screen()
         opened()
         i = shot('theme.wksht')
-        assert min(i.getpixel((tablet.w // 2, 12))) > 150, (
-            f'the bar is light: {i.getpixel((tablet.w // 2, 12))}'
+        assert min(pixel(i, (tablet.w // 2, 12))) > 150, (
+            f'the bar is light: {pixel(i, (tablet.w // 2, 12))}'
         )
     finally:
         sh('cmd uimode night no')
@@ -126,7 +128,7 @@ def pinches() -> None:
     tap('Start at p. 3')
     until(
         lambda: any(
-            near(shot().getpixel((tablet.w * 3 // 4, y)), PAINT[2]) for y in (130, 200, 300)
+            near(pixel(shot(), (tablet.w * 3 // 4, y)), PAINT[2]) for y in (130, 200, 300)
         ),
         'the txtbk',
     )
@@ -237,8 +239,8 @@ def notes() -> None:
     def there() -> bool:
         return 'yes' in sh(f'[ -e {ROOT}/{path} ] && echo yes')
 
-    def typed() -> dict[str, Any]:
-        return (
+    def typed() -> str:
+        return str(
             json.loads(
                 sh(
                     f'cat {ROOT}/study.pane/cloud.sync/progress/devices/*/test.999.notes.json '
@@ -307,9 +309,10 @@ def notes() -> None:
     shot('notes.written')
     d = leave(path)
 
-    def drawn(p: Path) -> int:
+    def drawn(p: pymupdf.Page) -> int:
         return sum(
-            b < 90 for b in p.get_pixmap(clip=(40, 80, 612, 792), colorspace='gray').samples
+            b < 90
+            for b in p.get_pixmap(clip=(40, 80, 612, 792), colorspace=pymupdf.csGRAY).samples
         )
 
     marks = [drawn(p) for p in d]
@@ -349,7 +352,9 @@ def notes() -> None:
     if top() == 'WkshtActivity':
         press('back')
     until(lambda: top() == 'MainActivity', 'back')
-    assert sum(map(drawn, saved(path))) > marks[0] + 60, 'the second stroke, in the same file'
+    assert sum(drawn(p) for p in saved(path)) > marks[0] + 60, (
+        'the second stroke, in the same file'
+    )
     says('Your notes') if not small() else None
     if small():
         settle(1)
@@ -495,7 +500,7 @@ def studies() -> None:
     s['courses'][0]['groups'][0]['units'][0]['items'][0]['done'] = '2026-12-20T00:00:00.000Z'
     push(json.dumps(s), f)
 
-    def card(i: int, q: str, a: float, **x: object) -> dict[str, Any]:
+    def card(i: str, q: str, a: str, **x: object) -> dict[str, Any]:
         return {'id': i, 't': 0, 'q': q, 'a': a, 's': 'Test 1e, p. 3', **x}
 
     push(
@@ -553,14 +558,13 @@ def studies() -> None:
     shot('cards.home')
     tap('Study 3 flashcards')
     says('What is pictured?')
-    i = until(
-        lambda: (
-            (i := shot('cards.picture'))
-            and any(p[2] > 180 and p[0] < 90 for p in pixels(i.resize((96, 96))))
-            and i
-        ),
-        'the picture',
-    )
+
+    def pictured() -> Image.Image | None:
+        i = shot('cards.picture')
+        blue = any(p[2] > 180 and p[0] < 90 for p in pixels(i.resize((96, 96))))
+        return i if blue else None
+
+    i = until(pictured, 'the picture')
     a, b, y = (
         (800, 300, tablet.h // 2)
         if small()
@@ -573,8 +577,10 @@ def studies() -> None:
     assert lines() == [], 'going by one saves nothing'
     x = [
         int(n)
-        for n in re.search(
-            r'text="What is pictured\?"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', dump()
+        for n in sure(
+            re.search(
+                r'text="What is pictured\?"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', dump()
+            )
         ).groups()
     ]
     y = x[1] - 160  # on the picture
@@ -593,7 +599,9 @@ def studies() -> None:
     tap_first('Good')
     says('Which is it?')
     assert lines() == [['ch.01:A-1', 3]], lines()
-    m = re.search(r'text="[^"]*this one"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', dump())
+    m = sure(
+        re.search(r'text="[^"]*this one"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', dump())
+    )
     tap_at((int(m[1]) + int(m[3])) // 2, (int(m[2]) + int(m[4])) // 2)
     says('Your pick')
     shot('cards.pick')
@@ -680,26 +688,26 @@ def marked() -> None:
     until(lambda: top() == 'ReadActivity', 'the book')
 
     def yellow(
-        i: int, is_: Callable[..., Any] = lambda p: p[0] > 225 and p[1] > 225 and p[2] < 140
+        i: Image.Image,
+        is_: Callable[[tuple[int, int, int]], bool] = lambda p: (
+            p[0] > 225 and p[1] > 225 and p[2] < 140
+        ),
     ) -> tuple[int, int, int, int] | None:
         its = [
             (x, y)
             for y in range(tablet.top + 4, tablet.h - 40, 2)
             for x in range(0, tablet.w, 2)
-            if is_(i.getpixel((x, y)))
+            if is_(pixel(i, (x, y)))
         ]
-        return its and (
-            min(x for x, _ in its),
-            min(y for _, y in its),
-            max(x for x, _ in its),
-            max(y for _, y in its),
-        )
+        across, down = [x for x, _ in its], [y for _, y in its]
+        return (min(across), min(down), max(across), max(down)) if its else None
 
-    a = until(lambda: yellow(shot('marked')), 'the spot standing out')
+    until(lambda: yellow(shot('marked')), 'the spot standing out')
     settle(1)
     i = shot('marked')
-    a, r = yellow(i), yellow(i, lambda p: p[0] > 200 and p[1] < 60 and p[2] < 60)
-    assert a[2] - a[0] > 8 * (a[3] - a[1]) and r, (a, r)
+    a = sure(yellow(i))
+    r = sure(yellow(i, lambda p: p[0] > 200 and p[1] < 60 and p[2] < 60))
+    assert a[2] - a[0] > 8 * (a[3] - a[1]), (a, r)
     wide = (
         r[2] - r[0]
     )  # from the start of one bar to the end of the other: 0.27 to 0.83 of the page
@@ -712,7 +720,7 @@ def marked() -> None:
     assert tablet.top < a[1] and a[3] < tablet.h - 60, a
     fits_in('Highlight')
     tap('Highlight')
-    until(lambda: not yellow(shot()), 'Highlight putting it away')
+    until(lambda: yellow(shot()) is None, 'Highlight putting it away')
     tap('Highlight')
     until(lambda: yellow(shot()), 'and bringing it back')
     tap('Search')
@@ -726,7 +734,7 @@ def marked() -> None:
         ),
         'it is still there after a search',
     )
-    scroll(lambda: not yellow(shot()), up=False)
+    scroll(lambda: yellow(shot()) is None, up=False)
     tap('Highlight')
     tap('Highlight')
     until(lambda: yellow(shot()), 'Highlight going back to it')
@@ -739,7 +747,7 @@ def marked() -> None:
     tap_first('Book')
     until(lambda: top() == 'ReadActivity', 'the book again')
     settle(2)
-    assert not yellow(shot('marked.none')) and 'Highlight' not in screen(), (
+    assert yellow(shot('marked.none')) is None and 'Highlight' not in screen(), (
         'nothing is marked when nothing is known'
     )
     assert here()[BOOK] == md5(d.tobytes(no_new_id=True)), 'the book itself is untouched'
@@ -772,7 +780,7 @@ def popped() -> None:
             if state == 'RESUMED'
         }
 
-    def both() -> set[str]:
+    def both() -> bool:
         return until(lambda: {'MainActivity', 'PartActivity'} <= front(), 'both beside each other')
 
     chapter()

@@ -55,6 +55,7 @@ from typing import TYPE_CHECKING, Any
 
 import where
 from where import HOME as ROOT
+from where import sure, utf8
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
@@ -182,7 +183,7 @@ def words(text: str) -> list[str]:
 
 def said(path: Path) -> list[tuple[float, str]]:
     """[(second, word)] from a transcript's word times."""
-    out = []
+    out: list[tuple[float, str]] = []
     for t, w in re.findall(
         r'^(\d+:\d\d:\d\d(?:\.\d+)?) (\S+)', path.read_text(encoding='utf-8'), re.MULTILINE
     ):
@@ -190,7 +191,11 @@ def said(path: Path) -> list[tuple[float, str]]:
     return out
 
 
-def figure_labels(pdf: Path, data: Path) -> dict[str, Any]:
+# second a slide starts: [(figure number, [the covered labels of each part])]
+type Labels = dict[float, list[tuple[str, list[list[str]]]]]
+
+
+def figure_labels(pdf: Path, data: Path) -> Labels:
     """Return the covered labels of each slide's figures.
 
     { second a slide starts: [(figure number, [the covered labels of each part])] }, in the wksht's
@@ -205,7 +210,7 @@ def figure_labels(pdf: Path, data: Path) -> dict[str, Any]:
     if not source.exists() or not specs:
         return {}
     spec = json.loads(specs[0].read_text(encoding='utf-8'))
-    out = {}
+    out: Labels = {}
     with pymupdf.open(data.parents[4] / spec['pdf']) as book:  # a path from the repo's root
         for section in re.split(r'^## ', source.read_text(encoding='utf-8'), flags=re.MULTILINE)[
             1:
@@ -226,12 +231,12 @@ def figure_labels(pdf: Path, data: Path) -> dict[str, Any]:
                 ]
                 number = re.match(r'\d+-\d+', name)
                 out.setdefault(seconds(times[1]), []).append(
-                    (number[0] if number else name, parts if any(parts) else [blank])
+                    (str(number[0]) if number else name, parts if any(parts) else [blank])
                 )
     return out
 
 
-def answer_pages(pdf: Path, labels: dict[str, Any]) -> list[dict[str, Any]]:
+def answer_pages(pdf: Path, labels: Labels) -> list[dict[str, Any]]:
     """Every answer page: its place, its slide, and its words.
 
     "new" are the ones its question page doesn't have.
@@ -317,13 +322,12 @@ def split(
             if a <= t < b:
                 line[min(bins - 1, int((t - a) / STEP))] += v.get(w, 0)
         total.append([0.0, *accumulate(line)])
-    winner = None
-    for order in permutations(range(k)):
-        best, backs = (
-            [0.0] + [-1e9] * bins,
-            [],
-        )  # best[e]: the pages so far, the last one ending at e
-        for x in order:
+    order, backs = tuple(range(k)), list[list[int]]()
+    most = -math.inf
+    for way in permutations(range(k)):
+        best = [0.0] + [-1e9] * bins  # best[e]: the pages so far, the last one ending at e
+        its: list[list[int]] = []
+        for x in way:
             now, back, top, at = [-1e9] * (bins + 1), [0] * (bins + 1), -1e9, 0
             for e in range(least, bins + 1):
                 if (
@@ -332,12 +336,11 @@ def split(
                     top, at = best[e - least] - total[x][e - least], e - least
                 now[e], back[e] = top + total[x][e], at
             best = now
-            backs.append(back)
-        swaps = sum(order[i] > order[j] for i in range(k) for j in range(i + 1, k))
+            its.append(back)
+        swaps = sum(way[i] > way[j] for i in range(k) for j in range(i + 1, k))
         got = best[bins] - SWAP * swaps  # another order than the wksht's has to be worth it
-        if winner is None or got > winner[0]:
-            winner = got, order, backs
-    _, order, backs = winner
+        if got > most:
+            most, order, backs = got, way, its
     out, e = [], bins
     for i in range(k - 1, -1, -1):
         s = backs[i][e]
@@ -549,7 +552,8 @@ def placed(pages: list[dict[str, Any]]) -> list[dict[str, Any]]:
             if p is groups[p['row']['section']][0]
             else p['start']
         )
-        ends = max(start, min(p['row']['last'] + 1, q['start']) if q else p['row']['last'] + 1)
+        last = p['row']['last'] + 1
+        ends = max(start, last if q is None else min(last, q['start']))
         p['at'] = [round(start, 3), round(ends, 3)]
     return pages
 
@@ -574,15 +578,11 @@ def book_score(pages: list[dict[str, Any]], book: Path) -> tuple[int, int, int]:
             x: sum(rare.get(w, 0) for w in p['words'] if w in text[x - 1])
             for x in range(r['first'], r['last'] + 1)
         }
-        best = max(fit, key=fit.get)
+        best = max(fit, key=lambda x: fit[x])
         n += 1
-        hit += abs(best - p['book']) <= 1
-        even += (
-            abs(
-                best - (r['first'] + int(same.index(p) * (r['last'] - r['first'] + 1) / len(same)))
-            )
-            <= 1
-        )
+        hit += int(abs(best - p['book']) <= 1)
+        shared = r['first'] + int(same.index(p) * (r['last'] - r['first'] + 1) / len(same))
+        even += int(abs(best - shared) <= 1)
     return hit, n, even
 
 
@@ -632,7 +632,7 @@ def books(only: set[str], check: bool, score: bool) -> int:
             continue
         pages = placed(book_pages(pdf, rows))
         if score:
-            hit, n, even = book_score(pages, chapter)
+            hit, n, even = book_score(pages, sure(chapter))
             print(
                 f"{hit} of {n} pages are where the book's words fit them best, within a "
                 f"page ({even} if a section's pages just shared it evenly)  {pdf.name}"
@@ -721,7 +721,7 @@ def built(made: Path, data: Path) -> str:
 
 def main() -> None:
     """Do what the command line asks for."""
-    sys.stdout.reconfigure(encoding='utf-8')
+    utf8()
     check, score = '--check' in sys.argv, '--score' in sys.argv
     late, only = 0, {Path(a).stem for a in sys.argv[1:] if not a.startswith('--')}
     for pdf, data, transcript in wkshts():
@@ -962,7 +962,7 @@ def test() -> None:
         assert run('--check')[0] == 0
         bad, out = run('--score')
         assert (
-            not bad
+            bad == 0
             and re.search(r'^(\d+) of \1 answer words are said', out, re.MULTILINE)
             and re.search(r"^(\d+) of \1 pages are where the book's words", out, re.MULTILINE)
         ), out

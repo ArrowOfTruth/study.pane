@@ -20,7 +20,7 @@ import threading
 import time
 import urllib.parse
 from pathlib import Path, PurePosixPath
-from typing import Any, Self
+from typing import Any, Self, cast, override
 
 import pymupdf
 from device import (
@@ -61,6 +61,7 @@ from kit import (
     paper,
     pen,
     pick,
+    pixel,
     pixels,
     prefs,
     press,
@@ -82,6 +83,8 @@ from kit import (
     tap_like,
     top,
 )
+from PIL import Image
+from where import sure
 
 PANE = Path(__file__).resolve().parents[2]
 
@@ -104,21 +107,21 @@ class Microsoft:
     """
 
     TOP = 'My files/courses'
-    ID = re.search(
-        r'ID = "([0-9a-f-]{36})"',
-        (PANE / 'android/java/study/pane/app/Drive.java').read_text(encoding='utf-8'),
+    ID = sure(
+        re.search(
+            r'ID = "([0-9a-f-]{36})"',
+            (PANE / 'android/java/study/pane/app/Drive.java').read_text(encoding='utf-8'),
+        )
     )[1]
 
     def __init__(self, files: dict[str, bytes] | None = None) -> None:
         """Start with these files in OneDrive."""
-        self.asked, self.wrong, self.tokens, self.good, self.code, self.hash = (
-            [],
-            [],
-            0,
-            None,
-            None,
-            None,
-        )
+        self.asked: list[tuple[str, str]] = []
+        self.wrong: list[str] = []
+        self.tokens = 0
+        self.good: str | None = None
+        self.code: str | None = None
+        self.hash: str | None = None
         self.over = self.away = self.no = self.lost = (
             # the sign-in ended; a list goes on somewhere else; you said no; the log of changes is
             # gone
@@ -140,13 +143,10 @@ class Microsoft:
             [],
             [],
         )  # it says when something changed; to whom; and what they said
-        self.items, self.log, self.ups, self.n, self.lock = (
-            {'R': {'name': 'root', 'up': None}},
-            [],
-            {},
-            0,
-            threading.RLock(),
-        )
+        self.items: dict[str, dict[str, Any]] = {'R': {'name': 'root', 'up': ''}}
+        self.log: list[str] = []
+        self.ups: dict[str, dict[str, Any]] = {}
+        self.n, self.lock = 0, threading.RLock()
         for p, b in (files or {}).items():
             self.put(p, b)
         me = self
@@ -154,7 +154,8 @@ class Microsoft:
         class Page(http.server.BaseHTTPRequestHandler):
             protocol_version = 'HTTP/1.1'
 
-            def log_message(self, *a: str) -> None:
+            @override
+            def log_message(self, format: str, *args: object) -> None:
                 pass
 
             def answer(self, status: int, body: bytes | dict[str, Any], **head: str) -> None:
@@ -216,7 +217,7 @@ class Microsoft:
                         **({'Retry_After': str(seconds)} if seconds else {}),
                     )
                 with me.lock:
-                    self.graph(path, q, json.loads(body) if body else None)
+                    self.graph(path, q, json.loads(body) if body else {})
                 return None
 
             do_GET = do_POST = do_PUT = do_PATCH = do_DELETE = do  # noqa: N815 - http.server's own names
@@ -288,9 +289,7 @@ class Microsoft:
                 )
                 return None
 
-            def graph(
-                self, path: str, q: dict[str, str], body: dict[str, dict[str, str]] | None
-            ) -> None:
+            def graph(self, path: str, q: dict[str, str], body: dict[str, Any]) -> None:
                 at = f'http://127.0.0.1:{me.port}'
 
                 def gone() -> None:
@@ -363,7 +362,7 @@ class Microsoft:
                 if self.command == 'GET' and what == '/content' and 'data' in x:
                     return self.answer(302, {}, Location=f'{at}/file/{i}')
                 if self.command == 'POST' and what == '/children' and 'data' not in x:
-                    if me.find(body['name'], i):
+                    if me.find(body['name'], i) is not None:
                         return self.answer(409, {'error': {'code': 'nameAlreadyExists'}})
                     return self.answer(201, me.show(me.add(i, body['name'])))
                 if self.command == 'POST' and what == '/createUploadSession':
@@ -374,10 +373,10 @@ class Microsoft:
                     if m['new']:
                         if how != 'fail':
                             me.wrong.append(f'a new file that would {how} another')
-                        if me.find(m['new'], i):
+                        if me.find(m['new'], i) is not None:
                             return self.answer(409, {'error': {'code': 'nameAlreadyExists'}})
                     else:
-                        if not only:
+                        if only is None:
                             me.wrong.append('an upload over a file, whatever its version')
                         if only != me.show(i)['eTag']:
                             return self.answer(412, {'error': {'code': 'preconditionFailed'}})
@@ -396,7 +395,7 @@ class Microsoft:
 
                 Socket.IO 4 over a WebSocket, as the real one.
                 """
-                if self.headers.get('Authorization') or q != {
+                if 'Authorization' in self.headers or q != {
                     'token': 'applink.1',
                     'EIO': '4',
                     'transport': 'websocket',
@@ -440,17 +439,17 @@ class Microsoft:
                     me.lines.remove(self)
 
             def piece(self, k: str, body: bytes) -> None:
-                if self.headers.get('Authorization'):
+                if 'Authorization' in self.headers:
                     me.wrong.append('the pass was sent along with an upload')
                 s = me.ups.get(k)
-                if self.command == 'DELETE' or not s:
+                if self.command == 'DELETE' or s is None:
                     me.ups.pop(k, None)
-                    return self.answer(204 if s else 404, b'')
+                    return self.answer(404 if s is None else 204, b'')
                 time.sleep(me.slow)
                 a, b, whole = map(
                     int,
-                    re.fullmatch(
-                        r'bytes (\d+)-(\d+)/(\d+)', self.headers['Content-Range']
+                    sure(
+                        re.fullmatch(r'bytes (\d+)-(\d+)/(\d+)', self.headers['Content-Range'])
                     ).groups(),
                 )
                 if (
@@ -466,7 +465,7 @@ class Microsoft:
                     return self.answer(202, {'nextExpectedRanges': [f'{b + 1}-']})
                 with me.lock:
                     del me.ups[k]
-                    if s['new'] and me.find(s['new'], s['to']):
+                    if s['new'] and me.find(s['new'], s['to']) is not None:
                         return self.answer(409, {'error': {'code': 'nameAlreadyExists'}})
                     if not s['new'] and (
                         s['to'] not in me.items or me.show(s['to'])['eTag'] != s['tag']
@@ -482,9 +481,9 @@ class Microsoft:
                 return None
 
             def file(self, x: dict[str, Any] | None) -> None:
-                if self.headers.get('Authorization'):
+                if 'Authorization' in self.headers:
                     me.wrong.append('the pass was sent along with a download')
-                if not x:
+                if x is None:
                     return self.answer(404, b'')
                 time.sleep(me.slow)
                 b = b'?' * len(x['data']) if x['name'] in me.damaged else x['data']
@@ -552,21 +551,21 @@ class Microsoft:
             else {**o, 'folder': {}, 'size': 1}
         )
 
-    def path(self, i: str | None) -> str:
+    def path(self, i: str) -> str:
         """Return the path of a file or folder."""
         return '' if i == 'R' else f'{self.path(self.items[i]["up"])}/{self.items[i]["name"]}'
 
     def find(self, path: str, at: str = 'R') -> str | None:
         """Return the id of what's at this path, or None."""
         for n in path.split('/'):
-            at = next(
-                (
-                    k
-                    for k, v in self.items.items()
-                    if v['up'] == at and v['name'].lower() == n.lower()
-                ),
-                None,
-            )
+            its = [
+                k
+                for k, v in self.items.items()
+                if v['up'] == at and v['name'].lower() == n.lower()
+            ]
+            if not its:
+                return None
+            at = its[0]
         return at
 
     def add(self, up: str, name: str) -> str:
@@ -594,7 +593,7 @@ class Microsoft:
     def remove(self, path: str) -> None:
         """Delete a file in the courses' folder."""
         with self.lock:
-            i = self.find(f'{self.TOP}/{path}')
+            i = sure(self.find(f'{self.TOP}/{path}'))
             self.log += [self.items[i]['up'], i]
             del self.items[i]
 
@@ -602,14 +601,14 @@ class Microsoft:
         """Return what a file in the courses' folder holds."""
         with self.lock:
             i = self.find(f'{self.TOP}/{path}')
-            return i and self.items[i].get('data')
+            return None if i is None else cast('bytes | None', self.items[i].get('data'))
 
-    def files(self) -> dict[str, str | None]:
+    def files(self) -> dict[str, bytes]:
         """Return { path: contents } of the courses' folder."""
 
         def place(i: str) -> str:
             x = self.items[i]
-            return (place(x['up']) + '/' if x['up'] else '') + x['name']
+            return f'{place(x["up"])}/{x["name"]}' if x['up'] else str(x['name'])
 
         with self.lock:
             return {
@@ -664,7 +663,7 @@ class Microsoft:
     def sign_in(self) -> None:
         """From the OneDrive screen, without the browser."""
         ask()
-        proof = re.search(r'name="proof">([^<]+)', self.kept())[1]
+        proof = sure(re.search(r'name="proof">([^<]+)', self.kept()))[1]
         self.hash = (
             base64.urlsafe_b64encode(hashlib.sha256(proof.encode()).digest()).rstrip(b'=').decode()
         )
@@ -680,7 +679,7 @@ def drive() -> None:
 def question() -> str | None:
     """Return what the app has asked Microsoft and has no answer to yet: its state, or None."""
     m = re.search(r'name="state">([^<]+)', sh(f'cat /data/data/{APP}/shared_prefs/onedrive.xml'))
-    return m and m[1]
+    return str(m[1]) if m else None
 
 
 def ask() -> str | None:
@@ -848,7 +847,7 @@ def onedrive() -> None:
         }, 'not what is in OneDrive'
         assert m.get(progress) == was, 'progress from before was written over'
         assert (
-            m.good not in m.kept()
+            sure(m.good) not in m.kept()
             and 'name="token"' in m.kept()
             and 'name="state"' not in m.kept()
         ), 'the sign-in is not locked away'
@@ -878,7 +877,7 @@ def folder() -> None:
         m.sign_in()
         says('Your courses are in My files/courses.')
         until(settled, 'the first sync', 60)
-        was, i = here(), m.find('My files/courses')
+        was, i = here(), sure(m.find('My files/courses'))
         m.items[i]['name'] = 'studies'
         m.log += [i]  # OneDrive says so
         m.TOP = 'My files/studies'
@@ -897,13 +896,13 @@ def folder() -> None:
                 dump(),
             )
 
-        a = field()
+        a = sure(field())
         assert a[1] == 'My files/courses', a[1]
         sh(
             f'input tap {int(a[4]) - 20} {(int(a[3]) + int(a[5])) // 2}; input keyevent '
             f'123; input keyevent {" ".join(["67"] * len(a[1]))}'
         )  # to its end, and back
-        until(lambda: 'courses' not in field()[1], 'the place left empty')
+        until(lambda: 'courses' not in sure(field())[1], 'the place left empty')
         tap('Save')
         says('Your courses are in My files/studies.', 60)
         says('just now')
@@ -965,7 +964,7 @@ def troubles() -> None:
         m.line(True)
         drive()
         sync()
-        assert here()[WKSHT] == md5(m.get(WKSHT)) and here()[
+        assert here()[WKSHT] == md5(sure(m.get(WKSHT))) and here()[
             'test.999/product/maps/lec/ch.01/7.html'
         ] == md5(b'x')
         m.over = True
@@ -975,7 +974,7 @@ def troubles() -> None:
             'Microsoft needs you to sign in again' in says('Sign in to OneDrive')
             and 'name="token"' not in m.kept()
         )
-        assert here()[WKSHT] == md5(m.get(WKSHT)), 'the files stay'
+        assert here()[WKSHT] == md5(sure(m.get(WKSHT))), 'the files stay'
         assert not m.wrong, m.wrong
 
 
@@ -1050,7 +1049,9 @@ def replaces() -> None:
         s = (
             says('Page 4 differs')
             if 'Page 1 differs'
-            not in until(lambda: ' of 2)' in (x := screen()) and x, 'both pages that differ', 40)
+            not in until(
+                lambda: x if ' of 2)' in (x := screen()) else '', 'both pages that differ', 40
+            )
             else screen()
         )
         assert 'Page 1 differs (1 of 2)' in s, s
@@ -1066,7 +1067,7 @@ def replaces() -> None:
                         1
                         for x in range(190, 430, 7)
                         if any(
-                            max(i.getpixel((x, y))) < 200
+                            max(pixel(i, (x, y))) < 200
                             for y in range(tablet.h // 2 + 100, tablet.h // 2 + 200)
                         )
                     )
@@ -1134,7 +1135,7 @@ def updates() -> None:
     Without a sign-in, and only when it's whole. A sync brings it too, also with the app closed,
     and it's offered. One in OneDrive counts for nothing.
     """
-    code = int(re.search(r'versionCode=(\d+)', sh(f'dumpsys package {APP}'))[1])
+    code = int(sure(re.search(r'versionCode=(\d+)', sh(f'dumpsys package {APP}')))[1])
     folder = tablet.out / f'newer.{threading.get_ident()}'
     p = subprocess.run(
         [
@@ -1252,7 +1253,7 @@ def returns() -> None:
 
     Closed by you, it opens on the calendar as always.
     """
-    code = int(re.search(r'versionCode=(\d+)', sh(f'dumpsys package {APP}'))[1])
+    code = int(sure(re.search(r'versionCode=(\d+)', sh(f'dumpsys package {APP}')))[1])
     folder = tablet.out / f'after.{threading.get_ident()}'
     p = subprocess.run(
         [
@@ -1333,7 +1334,7 @@ def returns() -> None:
         settle(1.5)
         assert 'Question 3?' not in screen(), 'closed for good, it starts over'
     finally:
-        adb('install', '-r', '-d', tablet.apk)
+        adb('install', '-r', '-d', sure(tablet.apk))
 
 
 def untouched() -> None:
@@ -1535,13 +1536,13 @@ def lives() -> None:
         """Return the same wksht, with a line on its third page."""
         d = pymupdf.open(stream=b)
         d[2].draw_line((250, y), (950, y), width=6, color=(1, 0, 0))
-        return d.tobytes()
+        return bytes(d.tobytes())
 
-    def reds(i: int) -> int:
+    def reds(i: Image.Image) -> int:
         return sum(
             1
             for y in range(tablet.top + 60, tablet.h - 60, 2)
-            if red(i.getpixel((tablet.w // 2, y)))
+            if red(pixel(i, (tablet.w // 2, y)))
         )
 
     m = Microsoft(cloud())
@@ -1579,14 +1580,9 @@ def lives() -> None:
         after = shot('lives.after')
         assert top() == 'WkshtActivity'
 
-        def same(i: int) -> list[list[bool]]:
+        def same(i: Image.Image) -> list[list[bool]]:
             return [
-                [
-                    max(p) > 128
-                    for p in i.crop(
-                        (x, tablet.top + 60, x + 1, tablet.h - 60)
-                    ).get_flattened_data()
-                ]
+                [max(p) > 128 for p in pixels(i.crop((x, tablet.top + 60, x + 1, tablet.h - 60)))]
                 for x in (tablet.w // 5, tablet.w * 4 // 5)
             ]
 
@@ -1665,7 +1661,7 @@ def costs() -> None:
             until(lambda: FILM in kept('vids').get('all', ''), 'the list of vids')
             sh(f"am start -W -n {APP}/.VidActivity --es key '{KEY}'")
             until(
-                lambda: red(shot().getpixel((tablet.w // 2, tablet.h // 2))),
+                lambda: red(pixel(shot(), (tablet.w // 2, tablet.h // 2))),
                 'the vid from OneDrive',
                 40,
             )
@@ -1797,7 +1793,7 @@ def mobile() -> None:
                     for x in sh('dumpsys connectivity').splitlines()
                     if 'MOBILE' in x and 'Capabilities' in x and 'INTERNET' in x
                 ]
-                return w and all('NOT_ROAMING' not in x for x in w)
+                return bool(w) and all('NOT_ROAMING' not in x for x in w)
 
             until(abroad, 'roaming', 40)
             n = len(m.asked)
@@ -1873,7 +1869,7 @@ def shares() -> None:
             link = until(lambda: mine('.url'), 'the link in OneDrive', 40)
             assert link.endswith(
                 '/Lark kites 3.url'
-            ) and b'URL=https://youtu.be/madeup01801' in m.get(link), link
+            ) and b'URL=https://youtu.be/madeup01801' in sure(m.get(link)), link
             n = len([p for p in here() if p.startswith(added)])
             sh(
                 f'{share} -t application/pdf --eu android.intent.extra.STREAM '
@@ -1932,7 +1928,7 @@ def downloads() -> None:
         until(lambda: top() == 'ReadActivity', 'the book', 30)
         until(
             lambda: any(
-                near(shot().getpixel((tablet.w // 2, y)), PAINT[2])
+                near(pixel(shot(), (tablet.w // 2, y)), PAINT[2])
                 for y in (100, 200, tablet.h // 2)
             ),
             'page 3, where its section starts',
@@ -1942,7 +1938,7 @@ def downloads() -> None:
         until(lambda: top() == 'MainActivity', 'the main screen')
         tap('Watch')
         until(
-            lambda: red(shot().getpixel((tablet.w // 2, tablet.h // 2))),
+            lambda: red(pixel(shot(), (tablet.w // 2, tablet.h // 2))),
             'the vid from OneDrive',
             40,
         )

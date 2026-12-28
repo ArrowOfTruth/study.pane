@@ -34,7 +34,7 @@ import shutil
 import subprocess
 import sys
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
@@ -47,7 +47,7 @@ sys.path[:0] = [str(PANE / 'course.tools'), str(HERE)]
 import itertools  # noqa: E402 - found once the path above is set
 
 import made_semester  # noqa: E402 - found once the path above is set
-from where import AWAY  # noqa: E402 - found once the path above is set
+from where import AWAY, sure  # noqa: E402 - found once the path above is set
 
 PAGES = HERE / 'pages'
 STILL = (
@@ -180,7 +180,7 @@ def unit(
     }
 
 
-COURSES = {
+COURSES: dict[str, dict[str, Any]] = {
     'kite.101': {
         'name': 'KITE 101',
         'title': 'Kites and Wind',
@@ -481,9 +481,9 @@ for n, (
     )
     week = [dt.date(2027, 1, first) + dt.timedelta(7 * w) for w in range(8)]
 
-    def side(text: str, lab: bool = lab) -> str:
+    def side(text: str, taught: bool = lab is not None) -> str:
         """Return what the schedule says of one side, lab or lecture."""
-        return text if lab else 'No class'
+        return text if taught else 'No class'
 
     COURSES[code] = {
         'name': name,
@@ -530,12 +530,12 @@ def section(scope: str, i: int, u: dict[str, Any]) -> str:
 
     18-4 in a chapter, Activity 4 in an exercise.
     """
-    return f'{int(scope[3:])}-{i + 1}' if scope.startswith('ch') else u['sections'][i][0]
+    return f'{int(scope[3:])}-{i + 1}' if scope.startswith('ch') else str(u['sections'][i][0])
 
 
 def subject(u: dict[str, Any], i: int) -> str:
     """Return what a section is about."""
-    n = u['sections'][i][0]
+    n = str(u['sections'][i][0])
     return n if not n.startswith('Activity') else f'{u["title"].split()[-1].lower()} {i + 1}'
 
 
@@ -543,7 +543,7 @@ def titled(scope: str, u: dict[str, Any], i: int) -> str:
     """Return a section's title."""
     _n, t, *_ = u['sections'][i]
     return (
-        t
+        str(t)
         if scope.startswith('ch')
         else (
             f'{("Looking", "Sorting", "Measuring", "Drawing")[i % 4]} '
@@ -561,7 +561,7 @@ def printed(scope: str, u: dict[str, Any], i: int) -> str:
 
 def topics(scope: str, u: dict[str, Any]) -> list[tuple[str, str]]:
     """Return the topics of a unit: its own, or one for each section."""
-    return u['topics'] or [
+    return cast('list[tuple[str, str]]', u['topics']) or [
         (
             f'{subject(u, i)}: First Look'.title()
             if scope.startswith('ch')
@@ -622,7 +622,7 @@ def concept(scope: str, u: dict[str, Any]) -> str:
     f, all_topics, n = facts(scope, u), topics(scope, u), len(u['sections'])
 
     def ids(i: int) -> str:
-        return ', '.join(x['id'] for x in f if x['of'] == i)
+        return ', '.join(str(x['id']) for x in f if x['of'] == i)
 
     def of(some: list[int]) -> list[int]:
         return [
@@ -828,7 +828,8 @@ WORDS = [
 
 def sentences(seed: str, about: str, n: int) -> str:
     """Return n made-up sentences about something, the same ones for the same seed."""
-    r, out = random.Random(seed), []  # noqa: S311 - the same made-up words each time
+    r = random.Random(seed)  # noqa: S311 - the same made-up words each time
+    out: list[str] = []
     for _ in range(n):
         w = r.sample(WORDS, r.randint(9, 14))
         w.insert(r.randint(1, len(w) - 1), about.lower())
@@ -902,10 +903,10 @@ def asking(
             p = d.new_page(width=WIDE[0], height=WIDE[1])
             p.insert_text(
                 (54, 60),
-                f'{x["label"]} ({x["n"]} of {x["of"]})' if x else f'{title}: {how}',
+                f'{x["label"]} ({x["n"]} of {x["of"]})' if x is not None else f'{title}: {how}',
                 fontsize=26,
             )
-            if x:
+            if x is not None:
                 name, says = about(x)
                 for k, ask in enumerate(
                     (
@@ -924,7 +925,7 @@ def asking(
                                 330,
                                 y + 34,
                                 175,
-                                **({'color': (0.1, 0.3, 0.65)} if how == 'answers' else {}),
+                                (0.1, 0.3, 0.65) if how == 'answers' else made_semester.INK,
                             )
                         continue
                     for line in (54, 100):
@@ -955,7 +956,10 @@ def put(to: Path, text: dict[str, Any] | str) -> None:
     )
 
 
-def clip(d: Path, k: int) -> Path:
+type Film = tuple[str, str, int, int, str]  # its picture's kind and form, size, and sound
+
+
+def clip(d: Path, k: Film) -> Path:
     """Make a short vid with a drawing on it, and return its path."""
     import pymupdf  # noqa: PLC0415 - not every environment has it
 
@@ -1024,13 +1028,15 @@ def reading_times(scope: str, u: dict[str, Any]) -> list[dict[str, Any]]:
 
     As answer_times.py works it out: a page that two sections share is parted between them.
     """
-    share, out, page = {}, [], 2
+    share: dict[int, list[int]] = {}  # a page of the book, and the sections on it
+    out: list[dict[str, Any]] = []
+    page = 2
     for i, (_, _, a, b) in enumerate(u['sections']):
         for p in range(a, b + 1):
             share.setdefault(p, []).append(i)
     for i, (_, _, a, b) in enumerate(u['sections']):
 
-        def at(p: Path, end: float, i: int = i) -> float:
+        def at(p: int, end: float, i: int = i) -> float:
             return p + (share[p].index(i) + end) / len(share[p])
 
         n = max(1, round((b - a + 1) * 1.6)) if len(u['sections']) > 8 else 2
@@ -1095,13 +1101,13 @@ def vid_times(
 
 
 def course(
-    root: Path, code: str, c: dict[str, Any], clips: dict[str, Any], jobs: list[tuple[Any, ...]]
+    root: Path, code: str, c: dict[str, Any], clips: dict[Film, Path], jobs: list[tuple[Any, ...]]
 ) -> None:
     """Make all files of one course."""
     r, year = root / code, '2026.12.25'
     sides = {'ch': ('lec', c['lec'], 'Chapter'), 'ex': ('lab', c['lab'], 'Exercise')}
 
-    def book(b: float) -> dict[str, Any]:
+    def book(b: tuple[str, str]) -> dict[str, Any]:
         return {
             'id': b[0],
             'cite': b[1],
@@ -1180,7 +1186,7 @@ def course(
             t,
         )
 
-    def when(d: pymupdf.Document) -> str:
+    def when(d: str) -> str:
         return f'Mon-Sun {d}' if '-' in d else f'{dt.date.strptime(d, "%Y.%m.%d"):%a} {d}'
 
     lec, lab = c['times']
@@ -1347,14 +1353,14 @@ def course(
         by = {}
         for v in u['vids']:
             by.setdefault(v['by'], []).append(v)
-        for who, its in by.items():
+        for who, theirs in by.items():
             lines = [
                 f'# {c["speakers"][who][0]}: extracurricular vids for {word} {int(s[3:])}',
                 '',
                 '## Vids',
                 '',
             ]
-            for k, v in enumerate(its):
+            for k, v in enumerate(theirs):
                 part = re.search(r'part (\d)$', v['title'])
                 about = re.sub(r'[^a-z]+', '.', v['title'].split(': ')[-1].lower())
                 which = f'part.{int(part[1]):02}' if part else about
@@ -1426,9 +1432,7 @@ def course(
         )
 
 
-def film(
-    to: Path, clips: dict[str, Any], kind: tuple[str, str, int, int, str], seconds: int
-) -> Path | None:
+def film(to: Path, clips: dict[Film, Path], kind: Film, seconds: int) -> Path | None:
     """Put a made-up vid's clips together."""
     to.parent.mkdir(parents=True, exist_ok=True)
     if not clips:  # a tablet's test plays only one of them, and that computer has no ffmpeg
@@ -1488,7 +1492,7 @@ def wksht(
     }
     for how, f in files.items():
         asking(f, title, pages, about, how, 34 if scope == 'ch.18' and how == 'wksht' else 0)
-    if slides:
+    if slides is not None and slides:
         files['slides'] = r / f'product/wksht.slides/{at}/{stem}.wksht.slides.pdf'
         pdf(files['slides'], len(slides), WIDE, lambda n: (slides[n - 1]['label'], ''), title)
     for f in files.values():
@@ -1498,7 +1502,11 @@ def wksht(
         {
             'built': sha(files['answers']),
             'pages': pages,
-            **({'slides_built': sha(files['slides']), 'slides': slides} if slides else {}),
+            **(
+                {'slides_built': sha(files['slides']), 'slides': slides}
+                if 'slides' in files
+                else {}
+            ),
         },
     )
 
@@ -1539,25 +1547,23 @@ def make(to: Path = OUT, maps: bool = True, films: bool = True) -> Path:
         }
     )
     (new / 'clips').mkdir(parents=True)
-    with cf.ThreadPoolExecutor(min(6, os.cpu_count())) as x:
-        clips, jobs = (
-            dict(zip(kinds, x.map(lambda k: clip(new / 'clips', k), kinds), strict=False))
-            if films
-            else {},
-            [],
-        )
+    with cf.ThreadPoolExecutor(min(6, os.cpu_count() or 1)) as x:
+        clips: dict[Film, Path] = {}
+        jobs: list[tuple[Any, ...]] = []
+        if films:
+            clips.update(zip(kinds, x.map(lambda k: clip(new / 'clips', k), kinds), strict=True))
         for code, c in COURSES.items():
             course(new, code, c, clips, jobs)
-        films = [x.submit(*j) for j in jobs if j[0] is film]
+        going = [x.submit(*j) for j in jobs if j[0] is film]
         for j in jobs:  # pymupdf can't do two at once
             if j[0] is not film:
                 j[0](*j[1:])
-        for f in films:
-            f.result()
+        for g in going:
+            g.result()
     shutil.rmtree(new / 'clips')
     if maps:
         for f in PAGES.glob('*.html'):
-            code, rest = re.match(r'(\w+\.\d+)\.(.+)', f.name).groups()
+            code, rest = sure(re.match(r'(\w+\.\d+)\.(.+)', f.name)).groups()
             m = re.match(r'(ch|ex)\.\d\d', rest)
             to_ = (
                 new

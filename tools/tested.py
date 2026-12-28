@@ -42,6 +42,7 @@ from types import ModuleType
 from typing import Any
 
 from repo import DEV, PANE, SYNC, TRIAL
+from where import sure
 
 PARTS = (
     'android',
@@ -54,7 +55,7 @@ PANE_ONLY = ('course.tools', 'shared', 'windows')  # what the windows are tested
 APK = SYNC / 'tablet/study.pane.apk'  # the app that the tests have been running on
 YOURS = 'tests/unit/courses.js'  # what the pane needs of a course's files
 RECORD = TRIAL / 'tested.json'
-RESULTS = os.environ.get('PANE_RESULTS')
+RESULTS = os.environ.get('PANE_RESULTS', '')
 RUN = {
     'windows': 'python tests/run.py windows --left',
     'tablet': 'python tests/run.py tablet --left',
@@ -63,9 +64,9 @@ RUN = {
 
 def load(name: str, at: Path) -> ModuleType:
     """Return a script of that copy's pane, by its path."""
-    s = importlib.util.spec_from_file_location(Path(name).stem, at / name)
+    s = sure(importlib.util.spec_from_file_location(Path(name).stem, at / name))
     m = importlib.util.module_from_spec(s)
-    s.loader.exec_module(m)
+    sure(s.loader).exec_module(m)
     return m
 
 
@@ -120,14 +121,17 @@ def code(kind: str, at: Path = PANE) -> dict[str, Any]:
 
 def read(record: Path = RECORD) -> dict[str, dict[str, Any]]:
     """Return what has passed."""
-    return json.loads(record.read_text(encoding='utf-8')) if record.exists() else {}
+    its: dict[str, dict[str, Any]] = {}
+    if record.exists():
+        its.update(json.loads(record.read_text(encoding='utf-8')))
+    return its
 
 
 def write(what: str, entry: dict[str, Any] | None, record: Path = RECORD) -> None:
     """Write down what has passed for the pane or the app."""
     r = read(record)
     r.pop(what, None)
-    if entry:
+    if entry is not None:
         r[what] = {**entry, 'when': time.strftime('%Y.%m.%d %H:%M')}
     record.parent.mkdir(parents=True, exist_ok=True)
     new = record.with_suffix('.new')
@@ -137,11 +141,11 @@ def write(what: str, entry: dict[str, Any] | None, record: Path = RECORD) -> Non
 
 def went(
     kind: str,
-    before: dict[str, Any] | None,
-    how: dict[str, bool] | list[str],
+    before: dict[str, Any],
+    how: dict[str, bool],
     record: Path = RECORD,
     now: dict[str, Any] | None = None,
-    apk: Path | str | None = None,
+    apk: str | None = None,
 ) -> bool:
     """Write down how some tests went.
 
@@ -152,11 +156,11 @@ def went(
     now = now or code(kind)
     if now['app'] != before['app']:
         return False
-    r = read(record).get(kind, {})
+    r: dict[str, Any] = read(record).get(kind, {})
     if r.get('app') != before['app'] or r.get('apk') != apk:
         r = {
             'app': before['app'],
-            **({'apk': apk} if apk else {}),
+            **({} if apk is None else {'apk': apk}),
             'passed': {},
             'failed': {},
             'again': [],
@@ -178,9 +182,9 @@ def went(
 
 def tell(
     kind: str,
-    before: dict[str, str],
+    before: dict[str, Any],
     how: dict[str, bool],
-    apk: Path | None = None,
+    apk: str | None = None,
     took: dict[str, float] | None = None,
 ) -> bool:
     """How some tests went, just now: into the record here, or into GitHub's results.
@@ -206,7 +210,8 @@ def take(
 
     Which of them are of other code than what's here now: they don't count.
     """
-    now, other = now or {k: code(k) for k in RUN}, []
+    now = now or {k: code(k) for k in RUN}
+    other: list[str] = []
     for x in map(json.loads, lines):
         if not went(x['kind'], x['before'], x['how'], record, now[x['kind']], x['apk']):
             other += x['how']
@@ -224,7 +229,7 @@ def left(
 
 def contents() -> str | None:
     """Return the hash of what's in the app that's here, or None."""
-    return builder().contents(APK) if APK.exists() else None
+    return str(builder().contents(APK)) if APK.exists() else None
 
 
 def kept() -> Path | None:
@@ -273,7 +278,7 @@ def report() -> None:
 
 def test() -> None:
     """Check this script on made-up cases."""
-    now = {
+    now: dict[str, dict[str, Any]] = {
         'windows': {'app': 'w', 'tests': {'a': '1', 'b': '2'}},
         'tablet': {'app': 't', 'tests': {'c': '3', 'd': '4'}},
     }
@@ -290,14 +295,14 @@ def test() -> None:
         n = now['tablet']
 
         def go(
-            how: dict[str, bool] | list[str],
-            before: dict[str, Any] | None = n,
-            after: dict[str, Any] | None = n,
+            how: dict[str, bool],
+            before: dict[str, Any] = n,
+            after: dict[str, Any] = n,
             apk: str = 'x',
         ) -> bool:
             return went('tablet', before, how, r, after, apk)
 
-        def rest(after: dict[str, Any] | None = n) -> list[str]:
+        def rest(after: dict[str, Any] = n) -> list[str]:
             return left('tablet', read(r).get('tablet', {}), after)
 
         assert not go({'c': True}, after={**n, 'app': 'new'}) and not r.exists(), (

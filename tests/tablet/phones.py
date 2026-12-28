@@ -43,6 +43,7 @@ from kit import (
     opened,
     page,
     pen,
+    pixel,
     prefs,
     press,
     rainbow,
@@ -58,6 +59,7 @@ from kit import (
     tap_like,
     with_book,
 )
+from where import sure
 
 
 @phone
@@ -109,7 +111,8 @@ def phone_wksht() -> None:
 
     opened(tools=False)
     tap('Menu')
-    s = shot('phone.more') and screen()
+    shot('phone.more')
+    s = screen()
     assert all(w in s for w in ('Pages', 'Vid', 'Completed')) and 'Follow' not in s, s
     tap('Completed')
     assert completed()
@@ -185,7 +188,7 @@ def phone_vid() -> None:
     until(lambda: FILM in kept('vids').get('all', ''), 'the list of vids')
     opened(tools=False)
     more('Vid')
-    until(lambda: red(shot().getpixel((tablet.w // 2, tablet.top * 3))), 'the vid playing')
+    until(lambda: red(pixel(shot(), (tablet.w // 2, tablet.top * 3))), 'the vid playing')
     tap('Play or pause')
     v = until(lambda: bounds('Vid window'), 'the window')
     shot('phone.vid')
@@ -193,18 +196,18 @@ def phone_vid() -> None:
         v[0] == 0 and v[2] == tablet.w and abs(v[1] - tablet.top) < 4 and v[3] < tablet.h * 0.6
     ), v
     fits_in('Pens', 'Menu', 'Close the vid')
-    assert not bounds('Dock the vid left') and not bounds('Float the vid'), (
+    assert bounds('Dock the vid left') is None and bounds('Float the vid') is None, (
         'there is no other place for it'
     )
     sh(f'input swipe 300 {v[1] + 40} 300 {v[1] + 700} 500')
     assert bounds('Vid window') == v, 'it moved'
-    e = bounds('Resize the vid')
+    e = sure(bounds('Resize the vid'))
     sh(
         f'input swipe {tablet.w // 2} {(e[1] + e[3]) // 2} {tablet.w // 2} '
         f'{(e[1] + e[3]) // 2 - 200} 600'
     )
     settle(0.5)
-    n = bounds('Vid window')
+    n = sure(bounds('Vid window'))
     assert n[:3] == v[:3] and n[3] < v[3] - 100, (v, n)
     size(*PHONE, wide=True)
     settle(1.5)
@@ -223,7 +226,7 @@ def phone_vid() -> None:
     )  # by itself, on the whole screen. Where the vid had come to 5 seconds, it goes on from there
     until(
         lambda: any(
-            red(shot().getpixel((tablet.w // 2, y)))
+            red(pixel(shot(), (tablet.w // 2, y)))
             for y in range(tablet.h // 5, tablet.h, tablet.h // 10)
         ),
         'the vid',
@@ -250,7 +253,7 @@ def phone_reads() -> None:
     tap('Start at p. 3')
     says('P.3/6')
     assert near(
-        shot('phone.reads').getpixel((tablet.w // 2, (tablet.h + tablet.top) // 2)), PAINT[2]
+        pixel(shot('phone.reads'), (tablet.w // 2, (tablet.h + tablet.top) // 2)), PAINT[2]
     )
     fits_in('Search', 'Mark completed', 'Done')
     scroll(lambda: 'P.4/6' in screen())
@@ -283,8 +286,7 @@ def phone_book() -> None:
     def middle() -> bool:  # once the page has its new size, which takes a busy tablet a moment
         i = shot('phone.book.wide')
         return any(
-            i.getpixel((x, y))[2] > 140 > i.getpixel((x, y))[1] + 60
-            for y in range(180, tablet.h // 2)
+            pixel(i, (x, y))[2] > 140 > pixel(i, (x, y))[1] + 60 for y in range(180, tablet.h // 2)
         )
 
     until(middle, 'page 2 in the middle', 8)

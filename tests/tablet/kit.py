@@ -52,7 +52,7 @@ from device import (
     until,
 )
 from PIL import Image, ImageChops
-from where import EXE
+from where import EXE, sure
 
 PANE = Path(__file__).resolve().parents[2]
 HERE = PANE / 'tests/runners'
@@ -78,9 +78,9 @@ def blue(p: tuple[int, int, int]) -> bool:
     return p[2] > 180 and p[0] < 90 and p[1] < 90
 
 
-def near(p: Path, c: tuple[float, float, float]) -> bool:
+def near(p: tuple[int, int, int], c: tuple[float, float, float]) -> bool:
     """Say whether a pixel is about this color."""
-    return all(abs(a - round(255 * b)) < 12 for a, b in zip(p, c, strict=False))
+    return all(abs(a - round(255 * b)) < 12 for a, b in zip(p, c, strict=True))
 
 
 def paper(
@@ -97,7 +97,7 @@ def paper(
             fontsize=18,
             color=(1, 1, 1),
         )
-    return d.tobytes()
+    return bytes(d.tobytes())
 
 
 def saved(path: str = WKSHT) -> pymupdf.Document:
@@ -141,9 +141,15 @@ def ink(image: Image.Image, box: tuple[int, int, int, int], dark: int = 250) -> 
 
 def pixels(i: Image.Image) -> tuple[tuple[int, int, int], ...]:
     """Return the pixels of a picture."""
-    return (
-        i.get_flattened_data() if hasattr(i, 'get_flattened_data') else i.getdata()
-    )  # Pillow renamed it
+    b = i.convert('RGB').tobytes()
+    return tuple(zip(b[::3], b[1::3], b[2::3], strict=True))
+
+
+def pixel(i: Image.Image, at: tuple[int, int]) -> tuple[int, int, int]:
+    """Return the color of one pixel of a picture."""
+    p = i.getpixel(at)
+    assert isinstance(p, tuple), 'the picture has no colors'
+    return int(p[0]), int(p[1]), int(p[2])
 
 
 def stamps(d: pymupdf.Document) -> int:
@@ -151,7 +157,7 @@ def stamps(d: pymupdf.Document) -> int:
     return sum(o.count('/Stamp') for o in (d.xref_object(x) for x in range(1, d.xref_length())))
 
 
-def prefs(name: str, **v: bool | int | str) -> None:
+def prefs(name: str, **v: object) -> None:
     """Write one of the app's small stores."""
     x = ''.join(
         f'<string name="{k}">{s}</string>'
@@ -221,8 +227,11 @@ def fresh(tool: str = 'PEN', **more: object) -> None:
     ]
     snap = {
         'format': int(
-            re.search(
-                r'SNAPSHOT = (\d+)', (PANE / 'shared/page/rules.js').read_text(encoding='utf-8')
+            sure(
+                re.search(
+                    r'SNAPSHOT = (\d+)',
+                    (PANE / 'shared/page/rules.js').read_text(encoding='utf-8'),
+                )
             )[1]
         ),
         'saved': '2026-12-22T00:00:00.000Z',
@@ -318,12 +327,12 @@ def still(name: str) -> Image.Image:
         'the pencil finishing',
         30,
     )
-    was = [None]
+    was = [shot(name)]
 
     def done() -> Image.Image | None:
         time.sleep(0.8)
         was.append(shot(name))
-        return was[-2] and same(was[-2], was[-1], (0, 80, tablet.w, 1100)) and was[-1]
+        return was[-1] if same(was[-2], was[-1], (0, 80, tablet.w, 1100)) else None
 
     return until(done, 'nothing changing anymore')
 
@@ -347,13 +356,13 @@ def fill(text: str, enter: bool = True) -> None:
 def purple() -> bool:
     """Whether the wksht's own color is where its first heading goes."""
     at = round(0.6 * tablet.w), tablet.top + round(75 * tablet.pt)
-    _, g, b = shot().getpixel(at)[:3]
+    _, g, b = pixel(shot(), at)
     return b > g + 40
 
 
 def white() -> bool:
     """Whether there's plain paper low on the screen."""
-    return shot().getpixel((tablet.w // 2, tablet.h * 3 // 4)) == (255, 255, 255)
+    return pixel(shot(), (tablet.w // 2, tablet.h * 3 // 4)) == (255, 255, 255)
 
 
 def favorite(n: int, change: bool = False) -> None:
@@ -375,7 +384,7 @@ def favorite(n: int, change: bool = False) -> None:
     )
     if on != 'true':
         tap_at((int(a) + int(c)) // 2, (int(b) + int(d)) // 2)
-        until(lambda: at()[1] == 'true', f'favorite {n} in use')
+        until(lambda: sure(at())[1] == 'true', f'favorite {n} in use')
     if change:
         m = until(at, f'favorite {n}')
         tap_at((int(m[2]) + int(m[4])) // 2, (int(m[3]) + int(m[5])) // 2)
@@ -484,9 +493,10 @@ def look_now() -> str:
     slow.start()
     says = []
     try:
-        tablet.eyes.stdin.write(b'\n')
-        tablet.eyes.stdin.flush()
-        for its in tablet.eyes.stdout:
+        ask, answer = sure(tablet.eyes.stdin), sure(tablet.eyes.stdout)
+        ask.write(b'\n')
+        ask.flush()
+        for its in answer:
             line = its.rstrip(b'\r\n')
             if line == b'end':
                 return b'\n'.join(says).decode(errors='replace').strip()
@@ -513,7 +523,7 @@ def tap_at(x: int, y: int) -> None:
     sh(f'input tap {x} {y}')
 
 
-def rests(at: Callable[..., Any]) -> list[int | list[str]] | str | None:
+def rests[T](at: Callable[[], T]) -> T | None:
     """Where something is, once two looks find it at the same place.
 
     A tap goes wrong when the thing is still moving there.
@@ -552,7 +562,7 @@ def tap(name: str) -> None:
 def top() -> str | None:
     """Return the name of the app's screen that's in front."""
     m = re.search(r'topResumedActivity.*?/\.(\w+)', sh('dumpsys activity activities'))
-    return m and m[1]
+    return str(m[1]) if m else None
 
 
 def leave(path: str = WKSHT) -> pymupdf.Document:
@@ -577,15 +587,18 @@ class DroppedError(Exception):
 
 PENS_MADE = itertools.count(1)
 
+# How the pen is held, then the places it goes through (pen)
+type Stroke = tuple[str, *tuple[tuple[float, float], ...]]
 
-def pen(*strokes: tuple[str | tuple[float, float], ...], rest: float = 1.2) -> None:
+
+def pen(*strokes: Stroke, rest: float = 1.2) -> None:
     """Return a virtual pen.
 
     A stroke: 'p=0.5 t=20 b' (pressure, tilt in degrees, button held; v: pixels between samples),
     then the places it goes through.
     """
     name = f'Test Pen {next(PENS_MADE)}'
-    ev = [
+    ev: list[dict[str, Any]] = [
         {
             'id': 1,
             'command': 'register',
@@ -623,15 +636,13 @@ def pen(*strokes: tuple[str | tuple[float, float], ...], rest: float = 1.2) -> N
     ]
 
     def wait(ms: int) -> None:
-        return ev.append({'id': 1, 'command': 'delay', 'duration': ms})
+        ev.append({'id': 1, 'command': 'delay', 'duration': ms})
 
     def send(*e: tuple[int, int, int]) -> None:
-        return ev.append(
-            {'id': 1, 'command': 'inject', 'events': [x for t in e for x in t] + [0, 0, 0]}
-        )
+        ev.append({'id': 1, 'command': 'inject', 'events': [x for t in e for x in t] + [0, 0, 0]})
 
     for how, *at in strokes:
-        o = dict(w.split('=') if '=' in w else (w, 1) for w in how.split())
+        o = {k: v for k, _, v in (w.partition('=') for w in how.split())}
         force, tilt, button = float(o.get('p', 0.5)), round(float(o.get('t', 20))), int('b' in o)
         way = [at[0]]
         far = float(o.get('v', 14))
@@ -694,7 +705,7 @@ def play(name: str, ev: list[dict[str, Any]]) -> None:
 def spread(x: float, y: int, a: int = 60, b: int = 420) -> None:
     """Two fingers there, moving apart from each other."""
     name = f'Test Fingers {next(PENS_MADE)}'
-    ev = [
+    ev: list[dict[str, Any]] = [
         {
             'id': 1,
             'command': 'register',
@@ -771,19 +782,15 @@ def whole() -> None:
         raise DroppedError
 
 
-def shade(
-    how: str, x1: int, y1: int, x2: int, y2: int, step: int = 18
-) -> tuple[str | tuple[int, int], ...]:
+def shade(how: str, x1: int, y1: int, x2: int, y2: int, step: int = 18) -> Stroke:
     """Return a stroke that goes to and fro over a rectangle."""
-    way = []
+    way: list[tuple[int, int]] = []
     for y in range(y1, y2, step):
         way += [(x1, y), (x2, y + step // 2)]
     return (how, *way)
 
 
-def same(
-    a: Image.Image | None, b: Image.Image | None, box: tuple[int, int, int, int] | None = None
-) -> bool:
+def same(a: Image.Image, b: Image.Image, box: tuple[int, int, int, int] | None = None) -> bool:
     """Count the pixels that differ between two pictures."""
     d = (
         ImageChops.difference(a.crop(box) if box else a, b.crop(box) if box else b)
@@ -834,16 +841,16 @@ def with_book() -> None:
     until(lambda: 'sections' in kept('vids').get('all', ''), 'the list')
 
 
-def book_at(n: int, x: float | None = None) -> list[int]:
+def book_at(n: int, x: int | None = None) -> list[int]:
     """Wait until the book's window shows this page."""
     b = until(lambda: bounds('Book window'), 'the book')
     until(
-        lambda: near(shot().getpixel((x or (b[0] + b[2]) // 2, (b[1] + b[3]) // 2)), PAINT[n - 1]),
+        lambda: near(pixel(shot(), (x or (b[0] + b[2]) // 2, (b[1] + b[3]) // 2)), PAINT[n - 1]),
         f'page {n} of the book',
     )
     settle(1.2)
     i = shot()
-    top = [y for y in range(b[1], b[3]) if max(i.getpixel(((b[0] + b[2]) // 2, y))) < 12]
+    top = [y for y in range(b[1], b[3]) if max(pixel(i, ((b[0] + b[2]) // 2, y))) < 12]
     assert len(top) > 20, 'the top of the page is cut off'
     return b
 
@@ -868,7 +875,7 @@ def screen() -> str:
 
 def says(what: str, seconds: int = 30) -> str:
     """Wait until the screen says this, and return all it says."""
-    return until(lambda: (s := screen()) and what in s and s, f'"{what}" on the screen', seconds)
+    return until(lambda: s if what in (s := screen()) else '', f'"{what}" on the screen', seconds)
 
 
 def kept(name: str) -> dict[str, str]:
@@ -897,14 +904,10 @@ def tap_last(name: str) -> None:
     """Return the last thing of this name: a dialog's button, not the one under it."""
 
     def at() -> list[list[str]]:
-        x = dump()
-        return [
-            b
-            for t, *b in re.findall(
-                r'<node[^>]* text="([^"]*)"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', x
-            )
-            if t.lower() == name.lower()
-        ][-1:]
+        its = re.findall(
+            r'<node[^>]* text="([^"]*)"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', dump()
+        )
+        return [[str(x) for x in b] for t, *b in its if t.lower() == name.lower()][-1:]
 
     m = until(lambda: rests(at), f'"{name}" on the screen')[0]
     a, b, c, d = map(int, m)
@@ -957,7 +960,7 @@ def completed() -> bool:
     )
     press('back')
     settle(0.5)
-    return x[1] == 'true'
+    return str(x[1]) == 'true'
 
 
 def unfold(menu: str = 'Menu') -> None:
@@ -998,11 +1001,11 @@ def tap_like(start: str, what: str = 'text') -> bool:
         )  # one out of sight has no size
 
     m = rests(at)
-    if m:
+    if m is not None:
         a, b, c, d = m
         tap_at((a + c) // 2, (b + d) // 2)
         settle(0.7)
-    return bool(m)
+    return m is not None
 
 
 def tap_first(start: str) -> None:
@@ -1016,7 +1019,7 @@ def reach(name: str, x: float = 0.75) -> None:
     And is still there once the page has come to rest. x: where across the screen the finger moves
     it.
     """
-    was = [None]  # where it was before the page was last moved up
+    was: list[tuple[int, ...] | None] = [None]  # where it was before the page last moved up
 
     def shows() -> tuple[int, ...] | None:
         b = [
@@ -1037,15 +1040,15 @@ def reach(name: str, x: float = 0.75) -> None:
         )
 
     def all_of_it() -> bool | None:
-        at = shows()
-        if at:
+        at = now = shows()
+        if at is not None:
             settle(0.7)
             now = shows()
             if now == at and (
                 at[3] < tablet.h * 0.95 or at == was[0]
             ):  # clear of the bottom edge, or the page has ended there
                 return True
-        past = at and not now  # it was still sliding, and went by: back a little
+        past = at is not None and now is None  # it was still sliding, and went by: back a little
         was[0] = at
         sh(
             f'input swipe {int(tablet.w * x)} '
@@ -1105,14 +1108,15 @@ def bounds(name: str) -> list[int] | None:
         rf'content-desc="{re.escape(name)}"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"',
         dump(),
     )
-    return m and [int(v) for v in m.groups()]
+    return [int(v) for v in m.groups()] if m else None
 
 
 def stamps_on(page: pymupdf.Page) -> int:
     """Count the pencil strokes on a page."""
-    return sum(1 for a in page.annots() if a.type[1] == 'Stamp') + page.parent.xref_object(
-        page.xref
-    ).count('/Stamp')  # annots() leaves out one that is written into the page itself
+    written = str(sure(page.parent).xref_object(page.xref)).count('/Stamp')
+    return written + sum(
+        1 for a in page.annots() if a.type[1] == 'Stamp'
+    )  # annots() leaves out one that is written into the page itself
 
 
 PAINT = [
@@ -1136,7 +1140,7 @@ def rainbow(w: int = 1224, h: int = 720) -> bytes:
         p.draw_rect((0, 0, w, h), fill=c, color=c)
         if h > w:
             p.draw_rect((0, 0, w, 40), fill=(0, 0, 0))
-    return d.tobytes(no_new_id=True)
+    return bytes(d.tobytes(no_new_id=True))
 
 
 def fits_in(*names: str) -> list[str]:

@@ -19,7 +19,7 @@ from collections.abc import Iterator
 
 import repo
 from repo import AWAY, HOME, PANE, git
-from where import courses, its
+from where import courses, its, sure
 
 WORDS = AWAY / 'private.txt'  # one on each line. #: a remark
 SHAPES = {
@@ -49,13 +49,13 @@ def words() -> list[str]:
         sys.exit(
             f'There is no list of private words ({WORDS}), so nothing can be pushed from here.'
         )
-    its_words = [
+    its_words: list[str | None] = [
         w
         for w in (x.split('#')[0].strip() for x in WORDS.read_text(encoding='utf-8').splitlines())
         if w
     ]
     for d in courses(HOME):
-        c = json.loads(its(d, 'course.json').read_text(encoding='utf-8'))
+        c = json.loads(sure(its(d, 'course.json')).read_text(encoding='utf-8'))
         books = [c[k] for k in ('lecture_book', 'lab_book') if isinstance(c.get(k), dict)]
         its_words += [
             d.name,
@@ -71,7 +71,9 @@ def words() -> list[str]:
                     *re.split(r'[()]', re.sub(r'^Professor ', '', s.get('name', ''))),
                 ]
         its_words += [c.get('professor')]
-    return sorted({w.strip() for w in its_words if w and len(w.strip()) > 2}, key=str.lower)
+    return sorted(
+        {w.strip() for w in its_words if w is not None and len(w.strip()) > 2}, key=str.lower
+    )
 
 
 def finder(some: list[str]) -> re.Pattern[str]:
@@ -103,7 +105,8 @@ def found(text: str, private: re.Pattern[str]) -> Iterator[tuple[int, str]]:
 
 def look() -> list[str]:
     """Everything that shouldn't be there, a line each."""
-    private, bad = finder(words()), []
+    private = finder(words())
+    bad: list[str] = []
     new = list(git('rev-list', '--all', '--not', '--remotes').splitlines())
     seen = {}
     for n in repo.files():

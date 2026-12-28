@@ -41,11 +41,12 @@ import unicodedata
 from collections import Counter
 from functools import cached_property, lru_cache
 from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import where
 from where import HOME as ROOT
+from where import sure
 
 SMALL = {
     'a',
@@ -168,22 +169,42 @@ def of(c: dict[str, Any]) -> str:
     return hashlib.sha256(f'{c["q"]}\n{c["a"]}\n{c.get("o", "")}'.encode()).hexdigest()[:10]
 
 
+class Line(NamedTuple):
+    """A line of a book's page: where it is, its text, and the words in it that are bold."""
+
+    box: tuple[float, float, float, float]
+    text: str
+    bold: str
+
+
+class Guess(NamedTuple):
+    """A spot that can say a flashcard's answer."""
+
+    sure: float
+    bits: list['Bit']
+    exact: bool  # the answer is there word for word
+    fits: bool
+    cell: bool  # a table's cell that is the answer
+    most: bool  # nearly all of a longer answer is there
+    take: bool = False  # it can be taken as it is, or else has to be read first
+
+
 class Bit:
     """A paragraph, a cell of a table, or a label.
 
     Lines right under each other that start at the same place.
     """
 
-    def __init__(self, page: int, line: list[list[float] | str]) -> None:
+    def __init__(self, page: int, line: Line) -> None:
         """Start a paragraph with its first line."""
         self.page, self.lines = page, [line]
 
-    def takes(self, line: list[list[float] | str]) -> bool:
+    def takes(self, line: Line) -> bool:
         """Say whether a line belongs to this paragraph too."""
-        b, t = self.lines[-1][0], line[0]
+        b, t = self.lines[-1].box, line.box
         high = b[3] - b[1]
         return (
-            abs(t[0] - self.lines[0][0][0]) < 14
+            abs(t[0] - self.lines[0].box[0]) < 14
             and -3 < t[1] - b[3] < 0.22 * high
             and abs((t[3] - t[1]) - high) < 2.5
             and t[2] > b[0]
@@ -192,22 +213,27 @@ class Bit:
     @property
     def text(self) -> str:
         """Return its words, with the ones cut at a line's end put together."""
-        return re.sub(r'(\w)- (?=[a-z])', r'\1', ' '.join(x[1].strip() for x in self.lines))
+        return joined(self.lines)
 
     @property
     def bold(self) -> str:
         """Return the words in it that are bold."""
-        return ' '.join(x[2].strip() for x in self.lines)
+        return ' '.join(x.bold.strip() for x in self.lines)
 
     @property
-    def box(self) -> list[Any]:
+    def box(self) -> tuple[float, float, float, float]:
         """Return the rectangle around all its lines."""
-        return [
-            min(x[0][0] for x in self.lines),
-            min(x[0][1] for x in self.lines),
-            max(x[0][2] for x in self.lines),
-            max(x[0][3] for x in self.lines),
-        ]
+        return (
+            min(x.box[0] for x in self.lines),
+            min(x.box[1] for x in self.lines),
+            max(x.box[2] for x in self.lines),
+            max(x.box[3] for x in self.lines),
+        )
+
+
+def joined(lines: list[Line]) -> str:
+    """Return the text of these lines, with the words cut at a line's end put together."""
+    return re.sub(r'(\w)- (?=[a-z])', r'\1', ' '.join(x.text.strip() for x in lines))
 
 
 @lru_cache(None)
@@ -215,39 +241,40 @@ def book(file: str) -> tuple[list[tuple[float, float]], list[Bit]]:
     """Its pages' size, and the bits on them."""
     import pymupdf  # noqa: PLC0415 - not every environment has it
 
-    d, size, bits = pymupdf.open(file), [], []
-    for n, p in enumerate(d):
+    d = pymupdf.open(file)
+    size: list[tuple[float, float]] = []
+    bits: list[Bit] = []
+    for n, p in enumerate(d.pages()):
         size.append((p.rect.width, p.rect.height))
-        lines = []
+        lines: list[Line] = []
         for b in p.get_text('dict')['blocks']:
             for x in b.get('lines', []):
                 t = ''.join(s['text'] for s in x['spans'])
                 if t.strip() and abs(x['dir'][0]) > 0.9:
                     lines.append(
-                        [
-                            list(x['bbox']),
+                        Line(
+                            tuple(x['bbox']),
                             t,
                             ' '.join(
                                 s['text']
                                 for s in x['spans']
                                 if s['flags'] & 16 or re.search('Bold|Black|Heavy|Semi', s['font'])
                             ),
-                        ]
+                        )
                     )
         # parts of one line that touch: a word in bold is a line of its own in some books
-        joined = []
+        whole: list[Line] = []
         for x in lines:
-            y = joined[-1] if joined else None
-            if y and abs(y[0][3] - x[0][3]) < 4 and -1 < x[0][0] - y[0][2] < 5:
-                y[1] += x[1]
-                y[2] += ' ' + x[2]
-                y[0] = [y[0][0], min(y[0][1], x[0][1]), x[0][2], max(y[0][3], x[0][3])]
-            else:
-                joined.append(x)
-        its = []
-        for x in joined:
+            y = whole[-1] if whole else None
+            if y is None or abs(y.box[3] - x.box[3]) >= 4 or not -1 < x.box[0] - y.box[2] < 5:
+                whole.append(x)
+                continue
+            box = y.box[0], min(y.box[1], x.box[1]), x.box[2], max(y.box[3], x.box[3])
+            whole[-1] = Line(box, y.text + x.text, f'{y.bold} {x.bold}')
+        its: list[Bit] = []
+        for x in whole:
             to = next((b for b in reversed(its[-12:]) if b.takes(x)), None)
-            if to:
+            if to is not None:
                 to.lines.append(x)
             else:
                 its.append(Bit(n + 1, x))
@@ -273,7 +300,7 @@ class Chapter:
         deck = self.at / 'flashcards/course' / f'{self.course}.{self.name}.flashcards.md'
         self.file = deck.with_name(deck.name.replace('.flashcards.md', '.places.json'))
         info = json.loads(
-            where.its(Path(root) / self.course, 'course.json').read_text(encoding='utf-8')
+            sure(where.its(Path(root) / self.course, 'course.json')).read_text(encoding='utf-8')
         )
         self.book = next(
             p
@@ -351,25 +378,14 @@ class Chapter:
                 if 0 < p + self.off <= size
             }
 
-        own = find(ans[1]) if ans else set()
-        return (
-            (own, True)
-            if own
-            else (
-                find(s),
-                not ans
-                and not re.search(
-                    r'Checkpoint|Question|choice|Matching|blanks|Visualize|Mapping|false|Wrap-Up',
-                    s,
-                ),
-            )
-        )
+        own = find(str(ans[1])) if ans else find('')
+        if own != set():
+            return own, True
+        asks = r'Checkpoint|Question|choice|Matching|blanks|Visualize|Mapping|false|Wrap-Up'
+        return find(s), not ans and not re.search(asks, s)
 
-    def suggest(self, c: dict[str, Any]) -> list[list[Any]]:
-        """Return the likeliest spots, best first.
-
-        [how sure, bits, whether it can be taken as it is].
-        """
+    def suggest(self, c: dict[str, Any]) -> list[Guess]:
+        """Return the likeliest spots, best first."""
         size, bits = book(str(self.book))
         said, there = self.pages(c)
         plain = re.sub(r'[*_]', '', c['a'])
@@ -385,7 +401,7 @@ class Chapter:
             if there
             else (self.sections.get(c['topic']) or set(range(1, len(size) + 1))) - self.asked
         )
-        out = []
+        out: list[Guess] = []
         flat, asks = ' '.join(words(plain)), words(c['q'])
         for b in bits:
             if b.page not in pages:
@@ -447,7 +463,7 @@ class Chapter:
                 and b.page not in self.asked
             )  # nearly all of a longer answer
             out.append(
-                [
+                Guess(
                     round(got, 3),
                     [b, *who[:1]] if who else [b],
                     exact,
@@ -455,16 +471,14 @@ class Chapter:
                     or bool(term),
                     cell,
                     most,
-                ]
+                )
             )
-        out.sort(key=lambda x: -x[0])
-        best = out[0] if out else None
-        if best:  # to be taken as it is, or to be read first
-            _, _, exact, fits, cell, most = best
-            alone = not any(x[2] and x[3] and best[0] - x[0] < 0.12 for x in out[1:])
-            best.insert(4, bool(cell or most or (exact and fits and there and alone)))
-            for x in out[1:]:
-                x.insert(4, False)
+        out.sort(key=lambda x: -x.sure)
+        if out:  # to be taken as it is, or to be read first
+            best = out[0]
+            alone = not any(x.exact and x.fits and best.sure - x.sure < 0.12 for x in out[1:])
+            take = best.cell or best.most or (best.exact and best.fits and there and alone)
+            out[0] = best._replace(take=take)
         return out[:4]
 
     @cached_property
@@ -483,44 +497,34 @@ class Chapter:
         page, boxes = bits[0].page, []
         w, h = size[page - 1]
         for b in bits:
-            for x, *_ in self.sentences(b, c):
-                boxes.append(
-                    [
-                        round(max(0, min(1, v / k)), 4)
-                        for v, k in zip(
-                            (x[0] - 2, x[1] - 1, x[2] + 2, x[3] + 1), (w, h, w, h), strict=False
-                        )
-                    ]
-                )
+            boxes.extend(
+                [
+                    round(max(0, min(1, v / k)), 4)
+                    for v, k in zip(
+                        (x[0] - 2, x[1] - 1, x[2] + 2, x[3] + 1), (w, h, w, h), strict=False
+                    )
+                ]
+                for x in (line.box for line in self.sentences(b, c))
+            )
         return {
             'of': of(c),
             'page': page,
             'at': boxes,
             'words': ' / '.join(
-                ' '.join(x[1].strip() for x in self.sentences(b, c)) for b in bits
+                ' '.join(x.text.strip() for x in self.sentences(b, c)) for b in bits
             )[:400],
         }
 
-    def sentences(self, b: Bit, c: dict[str, Any]) -> list[list[list[float] | str]]:
+    def sentences(self, b: Bit, c: dict[str, Any]) -> list[Line]:
         """Return the sentences of a long paragraph that say the answer."""
         want, rare = telling(c['a'] + ' ' + c['q']), self.rare
         flat = ' '.join(words(re.sub(r'[*_]', '', c['a'])))
 
         def say(i: int, j: int) -> str:
-            return ' '.join(
-                words(
-                    re.sub(r'(\w)- (?=[a-z])', r'\1', ' '.join(x[1].strip() for x in b.lines[i:j]))
-                )
-            )
+            return ' '.join(words(joined(b.lines[i:j])))
 
         def value(i: int, j: int) -> float:
-            return sum(
-                rare.get(w, 0)
-                for w in telling(
-                    re.sub(r'(\w)- (?=[a-z])', r'\1', ' '.join(x[1].strip() for x in b.lines[i:j]))
-                )
-                & want
-            )
+            return sum(rare.get(w, 0) for w in telling(joined(b.lines[i:j])) & want)
 
         whole, n = value(0, len(b.lines)) or 1, len(b.lines)
         for far in range(1, n):  # the fewest lines that say it
@@ -537,7 +541,10 @@ class Chapter:
 
     def had(self) -> dict[str, dict[str, Any]]:
         """Return what was found before."""
-        return json.loads(self.file.read_text(encoding='utf-8')) if self.file.exists() else {}
+        its: dict[str, dict[str, Any]] = {}
+        if self.file.exists():
+            its.update(json.loads(self.file.read_text(encoding='utf-8')))
+        return its
 
     def write(self, places: dict[str, dict[str, Any]]) -> None:
         """Write down where each flashcard's spot is, one on a line."""
@@ -559,7 +566,7 @@ def some(ids: list[str], most: int = 8) -> str:
     return ', '.join(ids[:most]) + more
 
 
-def brief(text: object, n: int) -> str:
+def brief(text: str, n: int) -> str:
     """Return a text on one line, cut to n characters."""
     text = ' '.join(text.split())
     return text if len(text) <= n else text[: n - 1] + '…'
@@ -568,24 +575,25 @@ def brief(text: object, n: int) -> str:
 def suggest(unit: str, every: bool = False, root: Path | str = ROOT) -> None:
     """List the likeliest spots of each flashcard, and take the plain ones."""
     ch = Chapter(unit, root)
-    had, now, took = ch.had(), {}, 0
+    had, took = ch.had(), 0
+    now: dict[str, dict[str, Any]] = {}
     for c in ch.cards:
         old = had.get(c['id'])
-        if old and old['of'] == of(c) and not every:
+        if old is not None and old['of'] == of(c) and not every:
             now[c['id']] = old
             continue
         got = ch.suggest(c)
-        if got and got[0][4]:
-            now[c['id']] = ch.spot(got[0][1], c)
+        if got and got[0].take:
+            now[c['id']] = ch.spot(got[0].bits, c)
             took += 1
             continue
-        if not got or got[0][0] < 0.34:  # hardly any of its words are together anywhere
+        if not got or got[0].sure < 0.34:  # hardly any of its words are together anywhere
             now[c['id']] = {'of': of(c), 'none': 'no passage says it in one place'}
             continue
         print(f'{c["id"]} | {brief(c["q"], 90)} | {brief(re.sub("[*]", "", c["a"]), 90)}')
         for n, x in enumerate(got[:2], 1):
-            s = ch.spot(x[1], c)
-            print(f'   {n}: {x[0]} p{s["page"]} {brief(s["words"], 150 if n == 1 else 90)}')
+            s = ch.spot(x.bits, c)
+            print(f'   {n}: {x.sure} p{s["page"]} {brief(s["words"], 150 if n == 1 else 90)}')
     ch.write(now)
     print(
         f'{unit}: {took} taken because the words are there and nowhere else, '
@@ -593,7 +601,7 @@ def suggest(unit: str, every: bool = False, root: Path | str = ROOT) -> None:
     )
 
 
-def settle(unit: str, file: Path, root: Path | str = ROOT) -> None:
+def settle(unit: str, file: Path | str, root: Path | str = ROOT) -> None:
     """Take the places picked by hand, or none for the rest."""
     ch = Chapter(unit, root)
     had, by = ch.had(), {c['id']: c for c in ch.cards}
@@ -604,14 +612,14 @@ def settle(unit: str, file: Path, root: Path | str = ROOT) -> None:
         if i == '*':  # every other one that was printed
             for c in ch.cards:
                 if c['id'] not in had:
-                    had[c['id']] = ch.spot(ch.suggest(c)[0][1], c)
+                    had[c['id']] = ch.spot(ch.suggest(c)[0].bits, c)
             continue
         c = by[i]
         if how == 'none':
             had[i] = {'of': of(c), 'none': why[0]}
         else:
             got = ch.suggest(c)
-            its = [got[int(n) - 1][1] for n in ('1' if how == 'yes' else how).split('+')]
+            its = [got[int(n) - 1].bits for n in ('1' if how == 'yes' else how).split('+')]
             had[i] = ch.spot(
                 list(dict.fromkeys(b for bits in its for b in bits if b.page == its[0][0].page)), c
             )
@@ -636,7 +644,7 @@ def check(root: Path | str = ROOT) -> list[str]:
         had, d = ch.had(), pymupdf.open(str(ch.book))
         for c in ch.cards:
             s = had.get(c['id'])
-            if not s or s['of'] != of(c):
+            if s is None or s['of'] != of(c):
                 new.append(c['id'])
             elif 'at' in s:
                 w, h = d[s['page'] - 1].rect.br if s['page'] <= len(d) else (0, 0)

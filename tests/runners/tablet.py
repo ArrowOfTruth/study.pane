@@ -43,6 +43,7 @@ import tempfile
 import time
 from collections.abc import Callable
 from pathlib import Path
+from types import FunctionType
 from typing import Any
 
 HERE = Path(__file__).resolve().parent
@@ -88,7 +89,7 @@ from pens import (  # noqa: E402 - found once the path above is set
 from phones import phone_book, phone_pen, phone_reads, phone_vid, phone_wksht  # noqa: E402 - found once the path above is set
 from reader import beside, book, follows, follows_book, guides, opens, reads, sections  # noqa: E402 - found once the path above is set
 from semester import semester  # noqa: E402 - found once the path above is set
-from where import AWAY, DEV, EXE  # noqa: E402 - found once the path above is set
+from where import AWAY, DEV, EXE, sure  # noqa: E402 - found once the path above is set
 from whole import evening, spoken  # noqa: E402 - found once the path above is set
 from wksht import (  # noqa: E402 - found once the path above is set
     answers,
@@ -112,7 +113,7 @@ from wksht import (  # noqa: E402 - found once the path above is set
 
 args = argparse.Namespace()  # what was asked for, once main has read it
 
-TESTS = [
+TESTS: list[FunctionType] = [
     writes,
     pressure,
     pencil,
@@ -232,7 +233,7 @@ GPU = os.environ.get(
 )
 
 
-def boot(port: int) -> subprocess.Popen:
+def boot(port: int) -> subprocess.Popen[bytes]:
     """Start a virtual tablet, and return once it can be used."""
     images = sorted(
         SDK.glob('system-images/android-*/google_apis/x86_64')
@@ -263,7 +264,7 @@ def boot(port: int) -> subprocess.Popen:
 PlayStore.enabled = false
 abi.type = x86_64
 hw.cpu.arch = x86_64
-hw.cpu.ncore = {min(4, os.cpu_count())}
+hw.cpu.ncore = {min(4, os.cpu_count() or 1)}
 hw.ramSize = 4096
 hw.lcd.width = {tablet.w}
 hw.lcd.height = {tablet.h}
@@ -306,7 +307,7 @@ TIMES = AWAY / 'tests/tablet.times.json'  # how long each test took the last tim
 
 
 def share(
-    todo: list[Callable[..., Any]],
+    todo: list[FunctionType],
     n: int,
     ready: Callable[..., Any],
     tell: Callable[..., Any],
@@ -479,7 +480,7 @@ def rested() -> None:
 def mine(k: int) -> bool:
     """Take a test, unless another tablet has it."""
     line = os.environ.get('PANE_LINE')
-    if line:
+    if line is not None:
         try:
             (Path(line) / f'{k}.taken').touch(exist_ok=False)
         except FileExistsError:
@@ -521,7 +522,8 @@ def main() -> None:
         '--times', type=int, default=1, help='to catch one that fails only now and then'
     )
     a.parse_args(namespace=args)
-    tablet.device, tablet.apk = args.device, args.apk
+    tablet.device = args.device or ''
+    tablet.apk = Path(args.apk) if args.apk else None
     if 'phone' in args.names:
         args.names = [n for n in args.names if n != 'phone'] + [
             t.__name__ for t in TESTS if t.__name__.startswith('phone_')
@@ -563,12 +565,12 @@ def main() -> None:
             # counts: the hash of the app's file, once it's sure that these tests count for a
             # release
         )
-        same = DEV and not tablet.apk and tested.kept()
-        if same:
+        same = tested.kept() if DEV and not tablet.apk else None
+        if same is not None:
             print(f'The app they ran on before: {same}', flush=True)
         build = (
             None
-            if tablet.apk or same
+            if tablet.apk is not None or same is not None
             else subprocess.Popen(
                 [
                     sys.executable,
@@ -590,7 +592,7 @@ def main() -> None:
                 says = build.communicate()[0]
                 if build.returncode:
                     sys.exit(says[-3000:])
-            app = Path(tablet.apk or same or tablet.out / 'study.pane.apk')
+            app = tablet.apk or same or tablet.out / 'study.pane.apk'
             until(
                 lambda: app.exists() or app.with_name('none').exists(), 'the app being built', 200
             )  # on GitHub another computer builds it meanwhile
@@ -645,9 +647,9 @@ def uncovered() -> None:
         sh(f'am force-stop {p}; am kill {p}')
 
 
-def one(t: Callable[..., Any], name: int | str) -> bool:
+def one(t: FunctionType, name: int | str) -> bool:
     """Run one test, and say how it went. name: what it's written down as."""
-    start, wrong, system = time.time(), None, ''
+    start, wrong, system = time.time(), '', ''
     SPENT.clear()
     try:
         for again in range(3, -1, -1):
@@ -710,7 +712,7 @@ def one(t: Callable[..., Any], name: int | str) -> bool:
         f'{": " + str(wrong)[:600] if wrong else ""}{" THE APP CRASHED" if crash else ""}{slow}',
         flush=True,
     )
-    if os.environ.get('PANE_LINE'):
+    if 'PANE_LINE' in os.environ:
         f = Path(os.environ['PANE_LINE']) / f'{name}.part'
         f.write_text(json.dumps({'ok': ok, 'took': round(time.time() - start)}))
         f.replace(f.with_suffix('.json'))  # whole at once: it's read right away
@@ -752,7 +754,7 @@ def collected(name: int | str) -> None:
     sh(f'am force-stop {APP}; cd {MEASURED} && rm -f *.exec *.part here.*')
 
 
-def each(todo: list[Callable[..., Any]]) -> None:
+def each(todo: list[FunctionType]) -> None:
     """Run these on the virtual tablet that's there (--device): the ones no other tablet has taken.
 
     One that fails runs once more at the end. If it passes then, that counts, and it's named
@@ -781,7 +783,7 @@ def each(todo: list[Callable[..., Any]]) -> None:
         # freeze
     )
     adb('uninstall', APP, check=False)
-    adb('install', '-r', tablet.apk)
+    adb('install', '-r', sure(tablet.apk))
     adb('push', eyes(), '/data/local/tmp/eyes.jar')
     sh(
         'settings put secure long_press_timeout 5000'

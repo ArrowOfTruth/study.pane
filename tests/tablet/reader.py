@@ -12,9 +12,9 @@ import re
 import subprocess
 import threading
 import time
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Generator
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 from device import (
     APP,
@@ -58,6 +58,7 @@ from kit import (
     page,
     pen,
     pick,
+    pixel,
     prefs,
     press,
     rainbow,
@@ -76,12 +77,13 @@ from kit import (
     top,
     with_book,
 )
+from where import sure
 
 PANE = Path(__file__).resolve().parents[2]
 
 
 @contextlib.contextmanager
-def computer() -> Iterator[Callable[..., Any]]:
+def computer() -> Generator[Callable[[str, str, int], object]]:
     """Return the pane on a computer, as far as the tablet can tell.
 
     What it says is open is sent the way follow.js does.
@@ -186,7 +188,7 @@ def book() -> None:
     def on(n: int) -> None:  # a finger moves the book, until this page is in its middle
         x = (b[0] + b[2]) // 2
         for _ in range(20):
-            if near(shot().getpixel((x, (b[1] + b[3]) // 2)), PAINT[n - 1]):
+            if near(pixel(shot(), (x, (b[1] + b[3]) // 2)), PAINT[n - 1]):
                 return
             drag(x, b[3] - 300, x, b[3] - 480)
 
@@ -224,7 +226,7 @@ def book() -> None:
     sh(f"am start -W -n {APP}/.WkshtActivity --es path {BWKSHT} --es key '{BKEY}' --ez vid false")
     assert until(lambda: bounds('Book window'), 'the book, still there') == b
     tap('Close the book')
-    until(lambda: not bounds('Book window'), 'the window closed')
+    until(lambda: bounds('Book window') is None, 'the window closed')
     press('back')
     until(lambda: top() == 'MainActivity', 'the main screen')
     tap('Start at p. 3')  # from the book
@@ -259,7 +261,7 @@ def sections() -> None:
         )
     ]
     assert len(b) >= 2, x[:3000]
-    y = int(re.search(r'text="[^"]*The second section"[^>]*bounds="\[\d+,(\d+)\]', x)[1])
+    y = int(sure(re.search(r'text="[^"]*The second section"[^>]*bounds="\[\d+,(\d+)\]', x))[1])
     b = min(b, key=lambda t: abs(t[1] - y))  # the second section's
     tap_at((b[0] + b[2]) // 2, (b[1] + b[3]) // 2)
     until(lambda: top() == 'WkshtActivity', 'its part of the wksht')
@@ -311,7 +313,7 @@ def follows_book() -> None:
         say(BKEY, BWKSHT, 3)
         until(lambda: top() == 'WkshtActivity', "the book's wksht")
         time.sleep(4)
-        assert not bounds('Book window'), 'the book is on the computer already'
+        assert bounds('Book window') is None, 'the book is on the computer already'
         tap('Menu')
         says('Follow the book')
         press('back')
@@ -338,7 +340,7 @@ def reads() -> None:
 
     def on(n: int) -> bool:
         return any(
-            near(i.getpixel((1500, y)), PAINT[n - 1]) for i in [shot()] for y in (130, 200, 300)
+            near(pixel(i, (1500, y)), PAINT[n - 1]) for i in [shot()] for y in (130, 200, 300)
         )
 
     sh(f'am start -W -n {APP}/.MainActivity')
@@ -548,17 +550,11 @@ def beside() -> None:
     tap('Done')
 
     def own() -> str | None:
-        return (
-            json.loads(
-                sh(
-                    f'cat {ROOT}/study.pane/cloud.sync/progress/devices/*/test.999.json '
-                    '2>/dev/null'
-                )
-                or '{"items":{}}'
-            )['items']
-            .get('r2', {})
-            .get('planned')
-        )
+        its = json.loads(
+            sh(f'cat {ROOT}/study.pane/cloud.sync/progress/devices/*/test.999.json 2>/dev/null')
+            or '{"items":{}}'
+        )['items']
+        return cast('str | None', its.get('r2', {}).get('planned'))
 
     until(lambda: own() == day(0), 'the day in your progress')
     if small():

@@ -23,6 +23,7 @@ from kit import (
     opened,
     paper,
     pen,
+    pixel,
     pixels,
     prefs,
     same,
@@ -104,9 +105,7 @@ def pencil() -> None:
 
     def high(c: Image.Image) -> int:
         return sum(
-            1
-            for y in range(c.height)
-            if any(min(c.getpixel((x, y))) < 235 for x in range(c.width))
+            1 for y in range(c.height) if any(min(pixel(c, (x, y))) < 235 for x in range(c.width))
         )
 
     def dark(c: Image.Image) -> float:
@@ -115,7 +114,7 @@ def pencil() -> None:
     thin, light, hard, blue = map(row, (300, 400, 500, 600))
     assert high(thin) <= 5 and high(light) >= 10, (high(thin), high(light))
     assert dark(hard) > dark(light) * 1.6, (dark(light), dark(hard))
-    mid = [light.getpixel((x, light.height // 2)) for x in range(light.width)]
+    mid = [pixel(light, (x, light.height // 2)) for x in range(light.width)]
     assert len({p[0] // 16 for p in mid}) >= 4, 'no grain'
     r, g, b = (sum(p[k] for p in pixels(blue)) / (blue.width * blue.height) for k in range(3))
     assert b > r + 15 and b > g + 8, (r, g, b)
@@ -153,12 +152,14 @@ def shading() -> None:
 
     def small_(i: Image.Image) -> Image.Image:
         return (
-            i.crop(page).convert('L').resize((tablet.w // 8, 128), Image.BOX)
+            i.crop(page).convert('L').resize((tablet.w // 8, 128), Image.Resampling.BOX)
         )  # the grain moves by part of a pixel, since saving rounds
 
     until(
         lambda: (
-            ImageChops.difference(small_(drawn), small_(shot('shading.back'))).getextrema()[1] < 40
+            not any(
+                ImageChops.difference(small_(drawn), small_(shot('shading.back'))).histogram()[40:]
+            )
         ),
         'redo bringing back the same picture',
         40,
@@ -592,7 +593,7 @@ def starts() -> None:
     i = look(leave()[0])
     r, g, b = min(
         (
-            i.getpixel((round(500 / tablet.pt), round((800 - tablet.top) / tablet.pt) + k))
+            pixel(i, (round(500 / tablet.pt), round((800 - tablet.top) / tablet.pt) + k))
             for k in (-1, 0, 1)
         ),
         key=sum,

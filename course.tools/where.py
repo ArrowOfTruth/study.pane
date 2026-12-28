@@ -23,8 +23,10 @@ live, away }, each only when it isn't where it's expected:
     PROGRAM  Electron, for running the pane from here (get_program.py)
 """
 
+import io
 import json
 import os
+import sys
 from pathlib import Path
 
 PANE = Path(__file__).resolve().parents[1]
@@ -34,13 +36,21 @@ DEV = bool(_said.get('live'))
 _test = os.environ.get('STUDY_PANE_OWN')
 OWN = Path(_test or Path.home() / 'study.pane')
 _c = OWN / 'courses.folder.json'
-_chosen = json.loads(_c.read_text(encoding='utf-8')).get('courses') if _c.exists() else None
-_chosen = _chosen if _chosen and any(Path(_chosen).glob('*/agent/course/course.json')) else None
-LIVE = PANE if not DEV else Path(_chosen) / 'study.pane' if _chosen else Path(_said['live'])
+_is: str = (
+    str(json.loads(_c.read_text(encoding='utf-8')).get('courses') or '') if _c.exists() else ''
+)
+_chosen = _is if _is and any(Path(_is).glob('*/agent/course/course.json')) else None
+LIVE = (
+    PANE
+    if not DEV
+    else Path(_chosen) / 'study.pane'
+    if _chosen is not None
+    else Path(_said['live'])
+)
 HOME = Path(
     os.environ.get('STUDY_PANE_COURSES')
     or _chosen
-    or (not _test and _said.get('courses'))
+    or (_said.get('courses') if _test is None else None)
     or OWN / 'courses'
 )
 AWAY = Path(os.environ.get('PANE_AWAY') or _said.get('away') or Path.home() / '.study.pane')
@@ -48,6 +58,19 @@ SYNC = (AWAY / 'pane.trial' if DEV else HOME / 'study.pane') / 'cloud.sync'
 YOURS = HOME / 'study.pane/cloud.sync'
 PROGRAM = (AWAY if DEV else LIVE) / 'program'
 EXE = '.exe' if os.name == 'nt' else ''
+
+
+def sure[T](x: T | None) -> T:
+    """Return this, which is always there. It stops with an error if it isn't after all."""
+    if x is None:
+        raise LookupError('something that always has to be there is missing')
+    return x
+
+
+def utf8(at_once: bool | None = None) -> None:
+    """Have what a command prints come out as UTF-8, on Windows too. at_once: line by line."""
+    if isinstance(sys.stdout, io.TextIOWrapper):
+        sys.stdout.reconfigure(encoding='utf-8', line_buffering=at_once)
 
 
 def its(course: Path, name: str) -> Path | None:

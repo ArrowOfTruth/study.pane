@@ -74,23 +74,24 @@ PEN = {
 }
 
 
-def curve(way: Sequence[tuple[float, float]], n: int = 6) -> Sequence[tuple[float, float]]:
+def curve(way: Sequence[tuple[float, float]], n: int = 6) -> list[tuple[float, float]]:
     """Points along a smooth line through these (Catmull-Rom)."""
     if len(way) < 3:
-        return way
-    p, out = [way[0], *way, way[-1]], []
+        return list(way)
+
+    def at(t: float, a: float, b: float, c: float, d: float) -> float:
+        return 0.5 * (
+            2 * b
+            + (c - a) * t
+            + (2 * a - 5 * b + 4 * c - d) * t * t
+            + (3 * b - a - 3 * c + d) * t**3
+        )
+
+    p = [way[0], *way, way[-1]]
+    out: list[tuple[float, float]] = []
     for a, b, c, d in zip(p, p[1:], p[2:], p[3:], strict=False):
         out += [
-            tuple(
-                0.5
-                * (
-                    2 * b[k]
-                    + (c[k] - a[k]) * t
-                    + (2 * a[k] - 5 * b[k] + 4 * c[k] - d[k]) * t * t
-                    + (3 * b[k] - a[k] - 3 * c[k] + d[k]) * t**3
-                )
-                for k in (0, 1)
-            )
+            (at(t, a[0], b[0], c[0], d[0]), at(t, a[1], b[1], c[1], d[1]))
             for t in (i / n for i in range(n))
         ]
     return [*out, way[-1]]
