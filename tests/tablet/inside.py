@@ -45,6 +45,7 @@ def begun() -> None:
 
 
 INSIDE = [
-    *(test(name, film) for name in ('alone', 'film')),
+    *(test(name, film) for name in ('alone', 'film', 'docked')),
     *(test(name, begun) for name in ('choosing', 'panel', 'reading', 'sharing', 'writing')),
+    *(test(name, begun) for name in ('hearing', 'toolbox', 'unlikely')),
 ]

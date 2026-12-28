@@ -148,6 +148,10 @@ internal class Inside : Instrumentation() {
         "reading" to { on -> Reading(on).run() },
         "sharing" to { on -> Sharing(on).run() },
         "writing" to { on -> Writing(on).run() },
+        "docked" to { on -> Docked(on).run() },
+        "hearing" to { on -> Hearing(on).run() },
+        "toolbox" to { on -> Toolbox(on).run() },
+        "unlikely" to { on -> Unlikely(on).run() },
       )
 
     /** Long enough for what ran to be written down (Measure). */
