@@ -156,5 +156,12 @@
 
     // One thing after the other, on purpose: files on their way to OneDrive, and steps of a test
     "eslint/no-await-in-loop": "off"
-  }
+  },
+  "overrides": [
+    {
+      // A script that a page of ours has in it as it is, and no module
+      "files": ["**/*.pages.js"],
+      "rules": {"import/unambiguous": "off"}
+    }
+  ]
 }
