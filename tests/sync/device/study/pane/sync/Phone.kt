@@ -1,109 +1,198 @@
-package study.pane.app;
+package study.pane.sync
 
-import android.content.Context;
-import java.io.File;
-import java.io.IOException;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
-import java.util.Map;
-import java.util.TreeMap;
-import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.TimeUnit;
-import java.util.stream.Stream;
-import org.json.JSONException;
-import org.json.JSONObject;
+import android.content.Context
+import android.os.Build
+import android.util.Log
+import java.io.File
+import java.io.FileNotFoundException
+import java.nio.file.NoSuchFileException
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import study.pane.app.Asks
+import study.pane.app.Drive
+import study.pane.app.Hash
+import study.pane.app.Kept
+import study.pane.app.Note
+import study.pane.app.Paper
+import study.pane.app.Rules
+import study.pane.app.Store
+import study.pane.app.Sync
+import study.pane.app.WkshtActivity
 
 /** The app on one device, as the test reaches it. */
-public final class Phone implements Device {
-    private final Context c;
+internal class Phone(name: String, folder: File, disk: Disk, cloud: Cloud) : Device {
+  private val context = Context(folder, disk)
 
-    public Phone(String name, File dir, Map<String, Map<String, Object>> disk, Cloud cloud) {
-        android.os.Build.MODEL = name;
-        c = new Context(dir, disk);
-        Drive.cloud = cloud;
-        Drive.me = name;
+  override val current: String?
+    get() = WkshtActivity.open()
+
+  init {
+    Build.MODEL = name
+    Drive.cloud = cloud
+    Drive.me = name
+  }
+
+  override fun sync(): String {
+    val over = CountDownLatch(1)
+    Sync.job(context, over::countDown)
+    var count = 0
+    while (!over.await(WAIT, TimeUnit.MILLISECONDS)) {
+      if (Drive.cloud.isDead(Drive.me)) return "it was ended" // by Android, in the middle
+      expect(++count < LONGEST) { "${Drive.me} never ended a sync:\n${stuck()}" }
     }
+    Log.wrong?.let { throw AssertionError("a fault in the app", it) }
+    return Sync.trouble(context)
+  }
 
-    public String sync() throws InterruptedException {
-        CountDownLatch over = new CountDownLatch(1);
-        Sync.job(c, over::countDown);
-        for (int i = 0; !over.await(20, TimeUnit.MILLISECONDS); i++) {
-            if (Drive.cloud.dead(Drive.me)) return "it was ended"; // by Android, in the middle
-            if (i > 3000) throw new AssertionError(Drive.me + " never ended a sync");
+  /** Says where every thread is that waits for another one. */
+  private fun stuck(): String =
+    Thread.getAllStackTraces()
+      .filterKeys { it.state == Thread.State.BLOCKED }
+      .map { (thread, at) -> "${thread.name}: ${at.take(DEEP).joinToString(" < ")}" }
+      .joinToString("\n")
+
+  /** Opened, written on, saved, and closed again if it wasn't open, as the wksht screen does it. */
+  override fun write(path: String, more: String) {
+    val isOpen =
+      synchronized(Store.lock) {
+        WkshtActivity.isBusy = true
+        path == WkshtActivity.open()
+      }
+    if (!isOpen) open(path)
+    val paper = checkNotNull(WkshtActivity.paper)
+    val part = paper.beside(copy = false)
+    part.parentFile?.mkdirs()
+    part.writeText(paper.file.readText(Charsets.ISO_8859_1) + more, Charsets.ISO_8859_1)
+    val aside = paper.keep(part)
+    expect(aside == null) { "what was written on $path went to ${aside.orEmpty()}" }
+    quietly { Sync.changed(context, paper.path) }
+    if (!isOpen) {
+      open(null)
+      busy(on = false)
+    }
+  }
+
+  override fun busy(on: Boolean) {
+    WkshtActivity.isBusy = on
+  }
+
+  override fun progress(course: String, text: String) {
+    quietly { Store.save(context, course, text) }
+  }
+
+  /** Does this without a sync that starts by itself. */
+  private fun <T> quietly(does: () -> T): T {
+    Drive.isOut = true
+    try {
+      return does()
+    } finally {
+      Drive.isOut = false
+    }
+  }
+
+  override fun open(path: String?) {
+    WkshtActivity.again = ::again
+    synchronized(Store.lock) {
+      val was = WkshtActivity.paper
+      WkshtActivity.paper = path?.let(::paper)
+      was?.close()
+    }
+  }
+
+  private fun paper(path: String): Paper {
+    val file = Store.file(context, path) ?: fresh(path)
+    val isFresh = file.parentFile == context.cacheDir
+    return Paper(context = context, file = file, path = path, isFresh = isFresh, count = { 1 })
+  }
+
+  /** Makes notes that aren't there yet. */
+  private fun fresh(path: String): File {
+    val file = File(context.cacheDir, path.substringAfterLast('/'))
+    file.writeText(Cloud.pages, Charsets.ISO_8859_1)
+    return file
+  }
+
+  private fun again() {
+    open(current)
+    val file = File(Store.here(context), current.orEmpty())
+    Drive.cloud.took(Drive.me, file.readText(Charsets.ISO_8859_1))
+  }
+
+  override fun asks(): Map<String, Device.Question> {
+    val all = Asks.all(context)
+    return all
+      .keys()
+      .asSequence()
+      .associateWith { checkNotNull(all.optJSONObject(it)) }
+      .filterValues { !it.has("pick") }
+      .mapValues { (_, its) ->
+        Device.Question(here = its.optString("here"), there = its.optString("there"))
+      }
+  }
+
+  override fun answer(path: String, pick: String, question: Device.Question): Boolean = quietly {
+    Sync.answer(
+      context = context,
+      path = path,
+      pick = pick,
+      here = question.here,
+      there = question.there,
+    )
+  }
+
+  override fun waiting(): Int = Asks.waiting(context).size
+
+  override fun files(): Map<String, String> = inside(Store.here(context))
+
+  override fun kept(): Map<String, String> = inside(Kept.dir(context))
+
+  override fun blank(head: String): ByteArray = Note.blank(head)
+
+  override fun empty(file: File): Boolean = Note.empty(file)
+
+  override fun hash(file: File): String = Hash.of(file)
+
+  override fun decide(
+    here: String?,
+    base: String?,
+    there: String?,
+    yours: Boolean,
+    own: Boolean,
+  ): String = Rules.decide(here = here, base = base, there = there, yours = yours, own = own).name
+
+  override fun kind(path: String): String {
+    val kind = Rules.kind(path)
+    return if (Rules.yours(path)) "up" else kind ?: "never"
+  }
+
+  private companion object {
+    /** In ms. */
+    const val WAIT = 20L
+    const val LONGEST = 3000
+
+    /** How much of where a thread is gets said. */
+    const val DEEP = 8
+
+    /** Gives every file in a folder. A save ends while they're listed: then it looks again. */
+    fun inside(folder: File): Map<String, String> {
+      repeat(5) {
+        try {
+          return read(folder)
+        } catch (_: NoSuchFileException) {
+          Thread.yield()
+        } catch (_: FileNotFoundException) {
+          Thread.yield()
         }
-        if (android.util.Log.wrong != null) throw new AssertionError("a fault in the app", android.util.Log.wrong);
-        return Sync.trouble(c);
+      }
+      return read(folder)
     }
 
-    /** Opened, written on, saved, and closed again if it wasn't open, the same way the wksht screen does it. */
-    public String write(String path, String more) throws IOException {
-        boolean was;
-        synchronized (Store.class) { was = path.equals(WkshtActivity.open()); WkshtActivity.busy = true; }
-        if (!was) open(path);
-        Paper p = WkshtActivity.open;
-        File tmp = p.beside(false);
-        Files.createDirectories(tmp.getParentFile().toPath());
-        Files.writeString(tmp.toPath(), Store.text(p.file()) + more, StandardCharsets.ISO_8859_1);
-        p.keep(tmp);
-        quietly(() -> Sync.changed(c, p.path()));
-        if (!was) { open(null); rest(); }
-        return p.path();
-    }
-    public void rest() { busy(false); }
-    public void busy(boolean on) { WkshtActivity.busy = on; }
-    public void progress(String course, String text) throws IOException {
-        Store.keep(c, course, text);
-        quietly(() -> Sync.changed(c, Store.MINE + Store.device() + "/" + course + ".json"));
-    }
-    /** Without a sync that starts by itself. */
-    private static void quietly(Runnable r) { Drive.out = true; try { r.run(); } finally { Drive.out = false; } }
-
-    public void open(String path) throws IOException {
-        WkshtActivity.again = () -> { try { String p = WkshtActivity.open(); open(p); Drive.cloud.took.now(Drive.me, Store.text(new File(Store.here(c), p))); } catch (IOException e) { throw new java.io.UncheckedIOException(e); } };
-        synchronized (Store.class) {
-            Paper was = WkshtActivity.open;
-            File f = path == null ? null : Store.file(c, path);
-            boolean fresh = path != null && f == null;
-            if (fresh) Files.writeString((f = new File(c.getCacheDir(), path.substring(path.lastIndexOf('/') + 1))).toPath(), Cloud.PAGES); // notes that aren't there yet
-            WkshtActivity.open = path == null ? null : new Paper(c, f, path, fresh, x -> 1);
-            if (was != null) was.close();
+    private fun read(folder: File): Map<String, String> =
+      folder
+        .walk()
+        .filter { it.isFile && it.extension != "tmp" } // not a save that's under way
+        .associate {
+          it.relativeTo(folder).invariantSeparatorsPath to it.readText(Charsets.ISO_8859_1)
         }
-    }
-    public String open() { return WkshtActivity.open(); }
-
-    public Map<String, String> asks() {
-        Map<String, String> all = new TreeMap<>();
-        JSONObject a = Sync.asks(c);
-        for (java.util.Iterator<String> i = a.keys(); i.hasNext(); ) { String p = i.next(); JSONObject q = a.optJSONObject(p); if (!q.has("pick")) all.put(p, q.optString("here") + " " + q.optString("there")); }
-        return all;
-    }
-    public boolean answer(String path, String which, String of) {
-        String[] v = of.split(" ", -1);
-        boolean[] ok = new boolean[1];
-        quietly(() -> ok[0] = Sync.answer(c, path, which, v[0], v[1]));
-        return ok[0];
-    }
-
-    public int waiting() { return Sync.waiting(c).size(); }
-    public Map<String, String> files() throws IOException { return in(Store.here(c)); }
-    public Map<String, String> kept() throws IOException { return in(Kept.dir(c)); }
-    private static Map<String, String> in(File dir) throws IOException {
-        for (int left = 5; ; left--) {
-            Map<String, String> all = new TreeMap<>();
-            if (!dir.isDirectory()) return all;
-            try (Stream<Path> s = Files.walk(dir.toPath())) {
-                for (Path p : s.filter(p -> !p.toString().endsWith(".tmp") && Files.isRegularFile(p)).toList()) // not a save that's under way
-                    all.put(dir.toPath().relativize(p).toString().replace('\\', '/'), Files.readString(p, StandardCharsets.ISO_8859_1));
-                return all;
-            } catch (java.io.UncheckedIOException | java.nio.file.NoSuchFileException e) { if (left == 0) throw e; } // that save ended while they were listed: look again
-        }
-    }
-    public byte[] blank(String head) throws IOException { return Note.blank(head); }
-    public boolean empty(File f) throws IOException { return Note.empty(f); }
-    public String hash(File f) throws IOException { return Sync.hash(f); }
-    public String decide(String here, String base, String there, boolean yours, boolean own) { return Sync.decide(here, base, there, yours, own).name(); }
-    public String kind(String path) { return Sync.kind(path); }
-    public boolean yours(String path) { return Sync.yours(path); }
+  }
 }

@@ -1,3 +1,4 @@
-package org.json;
+package org.json
 
-public class JSONException extends Exception { public JSONException(String s) { super(s); } }
+/** Something that isn't JSON, or isn't there. */
+class JSONException(message: String) : Exception(message)

@@ -1,7 +1,24 @@
-package android.util;
+package android.util
 
-/** Whatever the app would only write down here is a fault in the test. */
-public class Log {
-    public static volatile Throwable wrong;
-    public static int e(String tag, String what, Throwable t) { wrong = t; return 0; }
+/** What the app writes down for whoever builds it. What it calls an error is a fault here. */
+@Suppress("FunctionOnlyReturningConstant", "UnusedParameter") // asked as Android's is
+object Log {
+  /** The error. */
+  @JvmField @Volatile var wrong: Throwable? = null
+
+  /** Writes down an error. */
+  @JvmStatic
+  fun e(tag: String?, words: String?, cause: Throwable?): Int {
+    wrong = cause
+    return 0
+  }
+
+  /** Writes down a warning. */
+  @JvmStatic fun w(tag: String?, words: String?, cause: Throwable?): Int = 0
+
+  /** Writes something down. */
+  @JvmStatic fun i(tag: String?, words: String): Int = 0
+
+  /** Writes something down, with a fault that was meant to be possible. */
+  @JvmStatic fun i(tag: String?, words: String?, cause: Throwable?): Int = 0
 }

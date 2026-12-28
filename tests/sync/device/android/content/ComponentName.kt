@@ -1,3 +1,5 @@
-package android.content;
+package android.content
 
-public class ComponentName { public ComponentName(Context c, Class<?> of) { } }
+/** Which part of the app Android starts. */
+@Suppress("UnusedParameter") // it has to be made just as Android's is
+class ComponentName(context: Context, of: Class<*>)

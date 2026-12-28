@@ -1,3 +1,7 @@
-package android.os;
+package android.os
 
-public class SystemClock { public static long elapsedRealtime() { return System.nanoTime() / 1_000_000; } }
+/** The clock that only goes on. */
+object SystemClock {
+  /** Gives the time in ms. */
+  @JvmStatic fun elapsedRealtime(): Long = System.nanoTime() / 1_000_000
+}

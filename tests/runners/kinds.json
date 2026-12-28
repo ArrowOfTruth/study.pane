@@ -154,11 +154,13 @@
    "writes": ["system", "functional"]
   },
   "app": {
+   "Hash": ["unit", "reliability"],
    "History": ["unit", "reliability"],
    "Ink": ["unit", "functional"],
    "Lasso": ["unit", "functional"],
    "Pencil": ["unit", "reliability"],
    "Rub": ["unit", "functional", "reliability"],
+   "Rules": ["unit", "functional", "reliability"],
    "Store": ["unit", "reliability"],
    "Sync": ["unit", "functional", "reliability"]
   },

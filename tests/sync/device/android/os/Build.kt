@@ -1,6 +1,13 @@
-package android.os;
+package android.os
 
-public class Build {
-    public static String MODEL = "";
-    public static class VERSION { public static int SDK_INT = 36; }
+/** Which device it is. */
+object Build {
+  /** Its model. */
+  @JvmField var MODEL: String = ""
+
+  /** Its Android. */
+  object VERSION {
+    /** Its number. */
+    const val SDK_INT: Int = 36
+  }
 }

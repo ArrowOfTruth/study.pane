@@ -1,18 +1,34 @@
-package android.app.job;
+package android.app.job
 
-import android.content.ComponentName;
+import android.content.ComponentName
 
-public class JobInfo {
-    public static final int NETWORK_TYPE_UNMETERED = 2, NETWORK_TYPE_NOT_ROAMING = 3;
-    public int getNetworkType() { return NETWORK_TYPE_NOT_ROAMING; }
-    public static class Builder {
-        public Builder(int id, ComponentName its) { }
-        public Builder setRequiredNetworkType(int n) { return this; }
-        public Builder setPeriodic(long n) { return this; }
-        public Builder setPersisted(boolean b) { return this; }
-        public Builder setMinimumLatency(long n) { return this; }
-        public Builder setUserInitiated(boolean b) { return this; }
-        public Builder setEstimatedNetworkBytes(long down, long up) { return this; }
-        public JobInfo build() { return new JobInfo(); }
-    }
+/** What Android starts by itself, and when. */
+class JobInfo private constructor() {
+  /** The kind of connection it waits for. */
+  val networkType: Int = 0
+
+  /** Makes one. */
+  @Suppress("UnusedParameter") // it has to be made just as Android's is
+  class Builder(id: Int, its: ComponentName) {
+    /** Has it wait for a connection. */
+    fun setRequiredNetworkType(type: Int): Builder = this
+
+    /** Has it come again. */
+    fun setPeriodic(time: Long): Builder = this
+
+    /** Has it last when the device starts again. */
+    fun setPersisted(isPersisted: Boolean): Builder = this
+
+    /** Has it wait a while. */
+    fun setMinimumLatency(time: Long): Builder = this
+
+    /** Has it go on for long. */
+    fun setUserInitiated(isInitiated: Boolean): Builder = this
+
+    /** Says how much it is. */
+    fun setEstimatedNetworkBytes(down: Long, up: Long): Builder = this
+
+    /** Makes it. */
+    fun build(): JobInfo = JobInfo()
+  }
 }

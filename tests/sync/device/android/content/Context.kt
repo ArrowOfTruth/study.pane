@@ -1,21 +1,35 @@
-package android.content;
+package android.content
 
-import java.io.File;
-import java.util.Map;
-import java.util.TreeMap;
+import java.io.File
 
-/** As much of Android's as the app's syncing asks for. What it keeps outlives the app: disk is the device's own. */
-public class Context {
-    public static final int MODE_PRIVATE = 0;
-    private final File dir;
-    private final Map<String, Map<String, Object>> disk;
-    public Context() { this(null, null); }
-    public Context(File dir, Map<String, Map<String, Object>> disk) { this.dir = dir; this.disk = disk; }
+/**
+ * As much of Android's as the app's syncing asks for.
+ *
+ * What it keeps outlives the app: the disk is the device's own.
+ */
+open class Context(
+  private val folder: File,
+  private val disk: MutableMap<String, MutableMap<String, Any>>,
+) {
+  /** The app's own. */
+  open val applicationContext: Context
+    get() = this
 
-    public Context getApplicationContext() { return this; }
-    public File getFilesDir() { return made("files"); }
-    public File getCacheDir() { return made("cache"); }
-    private File made(String n) { File f = new File(dir, n); f.mkdirs(); return f; }
-    public SharedPreferences getSharedPreferences(String name, int mode) { synchronized (disk) { return new SharedPreferences(disk.computeIfAbsent(name, k -> new TreeMap<>())); } }
-    public <T> T getSystemService(Class<T> c) { try { return c.getDeclaredConstructor().newInstance(); } catch (ReflectiveOperationException e) { throw new IllegalStateException(e); } }
+  /** The folder for its files. */
+  open val filesDir: File
+    get() = made("files")
+
+  /** The folder for what it can do without. */
+  open val cacheDir: File
+    get() = made("cache")
+
+  private fun made(name: String) = File(folder, name).also(File::mkdirs)
+
+  /** Gives its settings of this name. */
+  @Suppress("UnusedParameter") // it has to be asked just as Android's is
+  open fun getSharedPreferences(name: String, mode: Int): SharedPreferences =
+    synchronized(disk) { Settings(disk.getOrPut(name, ::mutableMapOf)) }
+
+  /** Gives one of Android's own parts. */
+  open fun <T> getSystemService(type: Class<T>): T = type.getDeclaredConstructor().newInstance()
 }

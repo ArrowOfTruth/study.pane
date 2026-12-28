@@ -1,11 +1,11 @@
 """The app's syncing, tried without a tablet.
 
-The real Sync, Store, Kept, Note, and Paper (how a wksht is saved), on this computer's own Java,
-with stand-ins for Android and OneDrive (2026.12.25).
+The app's own classes for it (Sync and what it uses, and Paper: how a wksht is saved), on this
+computer's own Java, with stand-ins for Android and OneDrive (2026.12.25).
 
     python tests/run.py sync              the rules, your three choices, then 100 rounds of three
                                           devices and a computer changing the same files at random
-                                          (Devices.java)
+                                          (Round.kt)
     python tests/run.py sync 4000 5000    round 4000, and 5000 from there: after changing how the
                                           app syncs
     python tests/run.py sync 1234 1       one that went wrong, again
@@ -24,51 +24,28 @@ PANE = Path(__file__).resolve().parents[2]
 HERE = PANE / 'tests/sync'
 sys.path.insert(0, str(PANE / 'android'))
 import build_app as b  # noqa: E402 - found once the path above is set
-
-APP = [
-    PANE / 'android/java/study/pane/app' / f'{n}.java'
-    for n in ('Sync', 'Store', 'Kept', 'Note', 'Paper')
-]
+import standards  # noqa: E402 - the same
 
 
 def main(first: str = '0', rounds: str = '100') -> bool:
     """Whether it all went well."""
+    standards.get_other('kotlin-compiler')
+    app, kotlin = b.compiled(), standards.kotlinc() / 'lib/kotlin-stdlib.jar'
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temporary:
         t = Path(temporary)
-
-        def javac(to: Path, on: list[Path], files: list[Path]) -> str:
-            return b.run(
-                b.jdk('javac'),
-                '-nowarn',
-                '-Xlint:-options',
-                '-encoding',
-                'utf-8',
-                '-cp',
-                os.pathsep.join(map(str, on)),
-                '-d',
-                to,
-                *files,
-            )
-
-        javac(t / 'shared', [t], sorted((HERE / 'shared').glob('*.java')))
-        javac(
-            t / 'device',
-            [t / 'shared', b.PLATFORM],
-            [*sorted((HERE / 'device').rglob('*.java')), *APP],
-        )
-        (t / 'work').mkdir()
+        shared, device, work = t / 'shared', t / 'device', t / 'work'
+        for to, needs in ((shared, [b.PLATFORM, kotlin]), (device, [shared, *app])):
+            b.run(*standards.kotlin(sorted((HERE / to.name).rglob('*.kt')), needs, to))
+        work.mkdir()
+        # Each device loads these for itself. The stand-ins come first, or the real ones would be
+        # taken
+        of_a_device = [device, app[-1], *app[1:-1], app[0]]
         return (
             subprocess.run(
                 [
-                    str(b.jdk('java')),
-                    f'-Djava.io.tmpdir={t / "work"}',
-                    '-cp',
-                    str(t / 'shared'),
-                    'study.pane.app.Devices',
-                    str(t / 'device'),
-                    str(b.PLATFORM),
-                    first,
-                    rounds,
+                    *(str(b.jdk('java')), f'-Djava.io.tmpdir={work}'),
+                    *('-cp', os.pathsep.join(map(str, [shared, kotlin]))),
+                    *('study.pane.sync.MainKt', first, rounds, *map(str, of_a_device)),
                 ],
                 check=False,
             ).returncode
