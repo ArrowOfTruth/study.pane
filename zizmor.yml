@@ -5,3 +5,7 @@ rules:
     config:
       policies:
         'actions/*': ref-pin
+  # actionlint doesn't know GitHub's newer way to name an action of this repo, and that way would
+  # leave out the newer versions that a run's first job puts in the code (.github/actions/latest).
+  self-repository:
+    disable: true

@@ -2,11 +2,8 @@ name: 'use the newest version of everything'
 description: The newest of everything, on purpose (tools/updates.py says why, and what happens when a new version breaks something). Python and Node here, and what the pane is made of as this run's first job found it, so every computer of the run has the same
 inputs:
   first:
-    {
-      description: whether this is the run's first job,
-      which takes the newest,
-      default: 'false',
-    }
+    description: whether this is the run's first job and takes the newest
+    default: 'false'
 runs:
   using: composite
   steps:
@@ -17,14 +14,18 @@ runs:
     - name: set up Python
       uses: actions/setup-python@v7
       with:
-        {python-version: '${{ steps.ask.outputs.python }}', check-latest: true}
+        python-version: '${{ steps.ask.outputs.python }}'
+        check-latest: true
     - name: set up Node
       uses: actions/setup-node@v7
-      with: {node-version: '${{ steps.ask.outputs.node }}', check-latest: true}
+      with:
+        node-version: '${{ steps.ask.outputs.node }}'
+        check-latest: true
     - name: look for newer versions of what the pane is made of
       if: inputs.first == 'true'
       shell: bash
-      env: {GH_TOKEN: '${{ github.token }}'}
+      env:
+        GH_TOKEN: '${{ github.token }}'
       run: |
         python tools/updates.py latest
         git diff > "$RUNNER_TEMP/latest.patch"; git diff --stat
@@ -32,15 +33,15 @@ runs:
       if: inputs.first == 'true'
       uses: actions/upload-artifact@v7
       with:
-        {
-          name: newest-versions,
-          path: '${{ runner.temp }}/latest.patch',
-          retention-days: 90,
-        }
+        name: newest-versions
+        path: '${{ runner.temp }}/latest.patch'
+        retention-days: 90
     - name: get the versions that the first job took
       if: inputs.first != 'true'
       uses: actions/download-artifact@v8
-      with: {name: newest-versions, path: '${{ runner.temp }}/latest'}
+      with:
+        name: newest-versions
+        path: '${{ runner.temp }}/latest'
     - name: put them in the code
       if: inputs.first != 'true'
       shell: bash

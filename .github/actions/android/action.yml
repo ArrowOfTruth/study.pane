@@ -1,12 +1,12 @@
 name: "set up Java and Android's tools"
 description: The JDK and the parts of Android's SDK that the app is built with, and the virtual tablet if it's asked for
 inputs:
-  tablet: {description: the virtual tablet too, default: 'false'}
+  tablet:
+    description: the virtual tablet too
+    default: 'false'
   keep:
-    {
-      description: whether this computer is the one that keeps what it got for the next time,
-      default: 'false',
-    }
+    description: whether this computer is the one that keeps what it got for the next time
+    default: 'false'
 runs:
   using: composite
   steps:
@@ -17,62 +17,67 @@ runs:
     - name: set up Java
       uses: actions/setup-java@v6
       with:
-        {
-          distribution: temurin,
-          java-version: '${{ steps.ask.outputs.java }}',
-          check-latest: true,
-        }
+        distribution: temurin
+        java-version: '${{ steps.ask.outputs.java }}'
+        check-latest: true
     - name: list the parts of Android's tools this job needs
       id: what # the versions build_app.py names. The emulator's own has no number here, so a newer one comes with each new month
       shell: bash
+      env:
+        TABLET: '${{ inputs.tablet }}'
+        LOCKS: "${{ hashFiles('android/libs.txt', 'tools/standards.lock.json') }}"
       run: |
-        tools=$(grep -oE "build-tools/[0-9.]+" android/build_app.py | tail -1) platform=$(grep -oE "platforms/android-[0-9.]+" android/build_app.py | tail -1)
-        paths=("$ANDROID_HOME/$tools" "$ANDROID_HOME/$platform" "$ANDROID_HOME/pane.libs" "$RUNNER_TEMP/away/standards/kotlin-compiler-*.zip" "$RUNNER_TEMP/away/standards/junit-*.jar") parts="${tools/\//;} ${platform/\//;}" key="android-$(echo "$tools-$platform" | tr / .)-${{ hashFiles('android/libs.txt', 'tools/standards.lock.json') }}"
-        if [ '${{ inputs.tablet }}' = true ]; then
+        tools=$(grep -oE "build-tools/[0-9.]+" android/build_app.py | tail -1)
+        platform=$(grep -oE "platforms/android-[0-9.]+" android/build_app.py | tail -1)
+        paths=("$ANDROID_HOME/$tools" "$ANDROID_HOME/$platform" "$ANDROID_HOME/pane.libs" "$RUNNER_TEMP/away/standards/kotlin-compiler-*.zip" "$RUNNER_TEMP/away/standards/junit-*.jar")
+        parts="${tools/\//;} ${platform/\//;}"
+        key="android-$(echo "$tools-$platform" | tr / .)-$LOCKS"
+        if [ "$TABLET" = true ]; then
           image='system-images;android-36.1;google_apis;x86_64'
-          paths=("$ANDROID_HOME/$tools" "$ANDROID_HOME/$platform" "$ANDROID_HOME/platform-tools" "$ANDROID_HOME/emulator" "$ANDROID_HOME/system-images"); parts="$parts platform-tools emulator $image"; key="tablet-$(echo "$tools-$platform-$image" | tr '/;' ..)-$(date +%Y.%m)"
+          paths=("$ANDROID_HOME/$tools" "$ANDROID_HOME/$platform" "$ANDROID_HOME/platform-tools" "$ANDROID_HOME/emulator" "$ANDROID_HOME/system-images")
+          parts="$parts platform-tools emulator $image"
+          key="tablet-$(echo "$tools-$platform-$image" | tr '/;' ..)-$(date +%Y.%m)"
         fi
-        { echo "key=$key"; echo "parts=$parts"; echo "paths<<END"; printf '%s\n' "${paths[@]}"; echo END; } >> $GITHUB_OUTPUT
-        echo "PANE_AWAY=$RUNNER_TEMP/away" >> $GITHUB_ENV
+        { echo "key=$key"; echo "parts=$parts"; echo "paths<<END"; printf '%s\n' "${paths[@]}"; echo END; } >> "$GITHUB_OUTPUT"
     - name: make room and rights for the virtual tablet
       if: inputs.tablet == 'true'
       shell: bash
-      run:
-        | # its disk needs the room that other tools take up on GitHub's computers
-        echo "TMPDIR=$RUNNER_TEMP/shots" >> $GITHUB_ENV; mkdir -p $RUNNER_TEMP/shots
-        sudo rm -rf $ANDROID_HOME/ndk $ANDROID_HOME/cmake /usr/share/dotnet /opt/ghc /usr/local/.ghcup > /dev/null 2>&1 & # it goes on while the next steps run (11 to 44 seconds)
+      # its disk needs the room that other tools take up on GitHub's computers. Taking them away goes on while the next steps run (11 to 44 seconds)
+      run: |
+        mkdir -p "$RUNNER_TEMP/shots"
+        sudo rm -rf "$ANDROID_HOME/ndk" "$ANDROID_HOME/cmake" /usr/share/dotnet /opt/ghc /usr/local/.ghcup > /dev/null 2>&1 &
         echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules > /dev/null
         sudo udevadm control --reload-rules; sudo udevadm trigger --name-match=kvm
     - name: begin to install what the tests need (pymupdf and pillow)
       shell: bash # this too: the last step waits for it
-      run: (pip install -q -r tests/needs.txt > $RUNNER_TEMP/pip.txt 2>&1; echo $? > $RUNNER_TEMP/pip.over) &
+      run: (pip install -q -r tests/needs.txt > "$RUNNER_TEMP/pip.txt" 2>&1; echo $? > "$RUNNER_TEMP/pip.over") &
     - name: get Android's tools from an earlier run
       id: kept # from an earlier run, in GitHub's free storage, so a slow download from Google holds nothing up
       uses: actions/cache/restore@v6
       with:
-        {
-          path: '${{ steps.what.outputs.paths }}',
-          key: '${{ steps.what.outputs.key }}',
-        }
+        path: '${{ steps.what.outputs.paths }}'
+        key: '${{ steps.what.outputs.key }}'
     - name: get them from Google, if they weren't there
       if: steps.kept.outputs.cache-hit != 'true'
       shell: bash
-      env: {PARTS: '${{ steps.what.outputs.parts }}'}
-      run:
-        | # the licenses are agreed to on GitHub's computers already; it stops if a new one comes up
+      env:
+        PARTS: '${{ steps.what.outputs.parts }}'
+        TABLET: '${{ inputs.tablet }}'
+        PANE_AWAY: '${{ runner.temp }}/away'
+      # the licenses are agreed to on GitHub's computers already; it stops if a new one comes up
+      run: |
         read -ra parts <<< "$PARTS"
-        $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "${parts[@]}" < /dev/null | tail -1
-        [ '${{ inputs.tablet }}' = true ] || python3 android/build_app.py --libs
+        "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "${parts[@]}" < /dev/null | tail -1
+        [ "$TABLET" = true ] || python3 android/build_app.py --libs
     - name: keep them for later runs
       if: steps.kept.outputs.cache-hit != 'true' && inputs.keep == 'true'
       uses: actions/cache/save@v6
       with:
-        {
-          path: '${{ steps.what.outputs.paths }}',
-          key: '${{ steps.what.outputs.key }}',
-        }
+        path: '${{ steps.what.outputs.paths }}'
+        key: '${{ steps.what.outputs.key }}'
     - name: wait until what the tests need is installed
       shell: bash
       run: |
-        until [ -s $RUNNER_TEMP/pip.over ]; do sleep 0.5; done
-        cat $RUNNER_TEMP/pip.txt; exit $(cat $RUNNER_TEMP/pip.over)
+        until [ -s "$RUNNER_TEMP/pip.over" ]; do sleep 0.5; done
+        cat "$RUNNER_TEMP/pip.txt"
+        exit "$(cat "$RUNNER_TEMP/pip.over")"
