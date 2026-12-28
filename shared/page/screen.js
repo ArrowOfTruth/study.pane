@@ -1,4 +1,6 @@
-// Everything on the main screen but main.js, which starts it, in the order it starts. The order of the parts is their order in the menu, which is the one the user chose (2026.12.25). A new part is a line here.
+// Everything on the main screen but main.js, which starts it, in the order it
+// starts. The order of the parts is their order in the menu, which is the one
+// the user chose (2026.12.25). A new part is a line here.
 import './shape.js';
 import './parts.js';
 import './panel.js';

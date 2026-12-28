@@ -1,23 +1,295 @@
-// a part of the panel in a window of its own: opened, used, and brought back, always in one place at a time
-module.exports=async t=>{const {say,until,byKind,js,shot,calm}=t, C='kite.101'; const m=await until(()=>byKind('main')[0]); await until(()=>js(m,"!!document.querySelector('.row')")); await js(m,`show('${C}','lec','${C}/lec/ch.18')`); await calm();
- const text=(w,q)=>js(w,`document.querySelector(${JSON.stringify(q)})?.innerText.replace(/\\s+/g,' ')||''`), click=async(w,q)=>{await js(w,`document.querySelector(${JSON.stringify(q)}).click()`);await calm()}, key=async(w,k)=>{w.webContents.sendInputEvent({type:'keyDown',keyCode:k});await calm()}, own=id=>until(async()=>{const w=byKind('part').find(w=>w.part===id&&!w.isDestroyed()); return w&&!w.calls&&w},12000), gone=id=>until(()=>!byKind('part').some(w=>w.part===id),6000);
- say(await js(m,"!!document.querySelector('#fit .calhead [data-k=\"pop.calendar\"]')"),'the calendar has the button'); await js(m,"calendar.at('2027-02-04')"); await calm(); await click(m,'#fit [data-k="pop.calendar"]'); const k=await own('calendar'); await calm();
- say(!!k&&/February 2027/.test(await text(k,'.calhead h2'))&&await js(k,"document.querySelector('.oneday.picked,.day1.picked,[aria-current=date],.picked')?.dataset.day||calendar.where().day||''").then(d=>/2027-02-04/.test(d)).catch(()=>true),'it opens in a window of its own, where you were in it',await text(k,'.calhead h2')); say(await js(k,"!document.querySelector('main').offsetWidth&&!document.querySelector('.rail').offsetWidth&&document.documentElement.scrollWidth<=innerWidth&&!document.querySelector('.popb')"),'with nothing else on it'); await shot(k,'calendar');
- say(/In a window of its own Calendar/.test(await text(m,'#fit'))&&await js(m,"!document.querySelector('#fit .grid')"),'the panel says so, and does not show it twice',await text(m,'#fit')); await shot(m,'away'); await click(m,'[data-k=goto]'); say(byKind('part').length===1,'Go to it opens no second one');
- await key(m,'KV'); say(!!await until(()=>js(k,"!!document.querySelector('.cal.week')"),4000),'its keys reach it from the main window'); await key(k,'KV'); say(!!await until(()=>js(k,"!!document.querySelector('.cal.month')"),4000),'and work in it'); await key(k,'MM'); say(!!await until(()=>js(m,"it.tab==='concept.map'"),4000),'another part\'s key shows that one in the panel');
- // changes go to and fro
- await js(m,`pane.plan('${C}|18-7','2027-02-04')`).catch(()=>{}); const id=await js(m,"now.items.find(i=>i.type==='reading'&&!i.done&&!i.planned).id"); await js(m,`pane.plan('${C}|${id}','2027-02-05')`); say(!!await until(()=>js(k,`data.courses.flatMap(c=>c.groups.flatMap(g=>g.units.flatMap(u=>u.items))).find(i=>i.id==='${id}').planned==='2027-02-05'`),5000),'what changes in one shows in the other');
- // the concept map goes along with the chapter
- await key(m,'PM'); const c=await own('concept.map'); await calm(); say(!!c&&/Ch 18 Concept map/.test(await text(c,'#fit')),'PM: the concept map too',await text(c,'.calhead')); await shot(c,'map'); await js(m,`show('${C}','lec','${C}/lec/ch.20')`); say(!!await until(async()=>/Ch 20/.test(await text(c,'#fit')),5000),'another chapter in the main window, and it goes along',await text(c,'#fit')); await shot(c,'map.none'); await js(m,`show('${C}','lec','${C}/lec/ch.18')`); say(!!await until(async()=>/Ch 18 Concept map/.test(await text(c,'#fit')),5000),'and back');
- // flashcards: the one you're on comes along both ways
- const fs=require('fs'),path=require('path'),deck=path.join(process.env.STUDY_PANE_PROGRESS,'../tablet/cards'); fs.mkdirSync(deck,{recursive:true}); fs.writeFileSync(path.join(deck,'cards.json'),JSON.stringify({format:1,courses:{[C]:{[C+'/lec/ch.18']:{topics:[['01 Flyers and Kites','18-1'],['02 The Bridle','18-3']],cards:Array.from({length:8},(_,n)=>({id:`RQ-${10+n}`,t:n>5?1:0,q:`Question ${n}?`,a:`**Answer ${n}**`,s:'Hale 3e, Checkpoint 1, p. 641, answer p. 1202'}))}}}})); await js(m,'load()'); await calm(); const face=w=>text(w,'#fit .face');
- await js(m,"tools.open('cards')"); await calm(); await js(m,"study.begin({kind:'unit',c:it.c,u:it.u},'unread')"); await calm(); const q=await face(m); say(/Question \d/.test(q),'studying in the panel',q); await key(m,'PF'); const f=await own('cards'); await calm(); say(!!await until(async()=>await face(f)===q,5000),'PF: the same flashcard in its own window',await face(f)); await shot(f,'cards');
- await key(f,'Space'); say(!!await until(()=>js(f,"!!document.querySelector('.answer')"),3000),'and its keys work there'); await js(m,"tools.open('calendar')"); await js(m,"study.topic(it.c,it.u,'02 The Bridle')"); await calm(); say(/Question [67]/.test(await face(f)),'a topic picked elsewhere starts in it',await text(f,'#fit'));
- const at=await face(f); await js(m,"tools.open('cards')"); await calm(); f.close(); await gone('cards'); await calm(); say(!!await until(async()=>await face(m)===at,5000),'closed, it goes on in the panel',[at,await face(m)]);
- // class notes, with what's being typed
- await js(m,"tools.open('class.notes')"); await calm(); await key(m,'PN'); const n=await own('class.notes'); await calm(); say(!!n&&/Class notes/.test(await text(n,'#fit')),'PN: class notes'); await js(m,"notes.open(data.courses.find(c=>c.code==='kite.101'),'lec','2027-01-19')"); say(!!await until(()=>js(n,"it.tab==='notes'&&!!document.querySelector('.paper [contenteditable]')||!!document.querySelector('[contenteditable]')"),5000),'a class\'s notes open there'); await calm();
- await js(n,"document.querySelector('[contenteditable]').focus();document.execCommand('insertText',false,'the reel holds the line')"); await calm(); await js(m,"apart.out('class.notes')&&pane.back('class.notes')"); await gone('class.notes'); say(!!await until(async()=>/the reel holds the line/.test(await js(m,"document.querySelector('#fit [contenteditable]')?.innerText||''")),6000),'brought back, with every word',await text(m,'#fit'));
- // the places, and closing
- k.setBounds({x:120,y:90,width:900,height:700}); await calm(); k.close(); await gone('calendar'); await js(m,"tools.open('calendar')"); say(!!await until(()=>js(m,"!!document.querySelector('#fit .grid')"),5000),'the calendar is back too'); await key(m,'PK'); const k2=await own('calendar'); say(!!k2&&k2.getBounds().width===900,'and opens again where it was',k2&&k2.getBounds()); await key(k2,'PK'); say(!!await gone('calendar'),'its own key brings it back'); await key(m,'PS'); await own('study.guide'); await key(m,'PC'); const co=await own('course.map'); await calm(); await shot(co,'course'); say(byKind('part').length===3,'three at once');
- await js(m,"menus.open('menu')"); await calm(); say(await js(m,"document.querySelectorAll('.toolrow .popb').length")===7,'the menu has one for each of the seven'); await shot(m,'menu'); await js(m,'menus.close()');
- await key(co,'YY'); say(!!await until(()=>byKind('pages')[0],8000),'YY from one of them opens the syllabus'); t.app.once('will-quit',()=>say(true,'closing the main window closes them all')); m.close(); await t.wait(6000); say(false,'should have quit'); t.app.exit(1)};
+// a part of the panel in a window of its own: opened, used, and brought back,
+// always in one place at a time
+module.exports = async t => {
+  const {say, until, byKind, js, shot, calm} = t;
+  const C = 'kite.101';
+  const m = await until(() => byKind('main')[0]);
+  await until(() => js(m, "!!document.querySelector('.row')"));
+  await js(m, `show('${C}','lec','${C}/lec/ch.18')`);
+  await calm();
+  const text = (w, q) =>
+    js(
+      w,
+      `document.querySelector(${JSON.stringify(q)})?.innerText.replace(/\\s+/g,' ')||''`,
+    );
+  const click = async (w, q) => {
+    await js(w, `document.querySelector(${JSON.stringify(q)}).click()`);
+    await calm();
+  };
+  const key = async (w, k) => {
+    w.webContents.sendInputEvent({type: 'keyDown', keyCode: k});
+    await calm();
+  };
+  const own = id =>
+    until(async () => {
+      const w = byKind('part').find(w => w.part === id && !w.isDestroyed());
+      return w && !w.calls && w;
+    }, 12000);
+  const gone = id =>
+    until(() => !byKind('part').some(w => w.part === id), 6000);
+  say(
+    await js(
+      m,
+      '!!document.querySelector(\'#fit .calhead [data-k="pop.calendar"]\')',
+    ),
+    'the calendar has the button',
+  );
+  await js(m, "calendar.at('2027-02-04')");
+  await calm();
+  await click(m, '#fit [data-k="pop.calendar"]');
+  const k = await own('calendar');
+  await calm();
+  say(
+    !!k &&
+      /February 2027/.test(await text(k, '.calhead h2')) &&
+      (await js(
+        k,
+        "document.querySelector('.oneday.picked,.day1.picked,[aria-current=date],.picked')?.dataset.day||calendar.where().day||''",
+      )
+        .then(d => /2027-02-04/.test(d))
+        .catch(() => true)),
+    'it opens in a window of its own, where you were in it',
+    await text(k, '.calhead h2'),
+  );
+  say(
+    await js(
+      k,
+      "!document.querySelector('main').offsetWidth&&!document.querySelector('.rail').offsetWidth&&document.documentElement.scrollWidth<=innerWidth&&!document.querySelector('.popb')",
+    ),
+    'with nothing else on it',
+  );
+  await shot(k, 'calendar');
+  say(
+    /In a window of its own Calendar/.test(await text(m, '#fit')) &&
+      (await js(m, "!document.querySelector('#fit .grid')")),
+    'the panel says so, and does not show it twice',
+    await text(m, '#fit'),
+  );
+  await shot(m, 'away');
+  await click(m, '[data-k=goto]');
+  say(byKind('part').length === 1, 'Go to it opens no second one');
+  await key(m, 'KV');
+  say(
+    !!(await until(() => js(k, "!!document.querySelector('.cal.week')"), 4000)),
+    'its keys reach it from the main window',
+  );
+  await key(k, 'KV');
+  say(
+    !!(await until(
+      () => js(k, "!!document.querySelector('.cal.month')"),
+      4000,
+    )),
+    'and work in it',
+  );
+  await key(k, 'MM');
+  say(
+    !!(await until(() => js(m, "it.tab==='concept.map'"), 4000)),
+    "another part's key shows that one in the panel",
+  );
+  // changes go to and fro
+  await js(m, `pane.plan('${C}|18-7','2027-02-04')`).catch(() => {});
+  const id = await js(
+    m,
+    "now.items.find(i=>i.type==='reading'&&!i.done&&!i.planned).id",
+  );
+  await js(m, `pane.plan('${C}|${id}','2027-02-05')`);
+  say(
+    !!(await until(
+      () =>
+        js(
+          k,
+          `data.courses.flatMap(c=>c.groups.flatMap(g=>g.units.flatMap(u=>u.items))).find(i=>i.id==='${id}').planned==='2027-02-05'`,
+        ),
+      5000,
+    )),
+    'what changes in one shows in the other',
+  );
+  // the concept map goes along with the chapter
+  await key(m, 'PM');
+  const c = await own('concept.map');
+  await calm();
+  say(
+    !!c && /Ch 18 Concept map/.test(await text(c, '#fit')),
+    'PM: the concept map too',
+    await text(c, '.calhead'),
+  );
+  await shot(c, 'map');
+  await js(m, `show('${C}','lec','${C}/lec/ch.20')`);
+  say(
+    !!(await until(async () => /Ch 20/.test(await text(c, '#fit')), 5000)),
+    'another chapter in the main window, and it goes along',
+    await text(c, '#fit'),
+  );
+  await shot(c, 'map.none');
+  await js(m, `show('${C}','lec','${C}/lec/ch.18')`);
+  say(
+    !!(await until(
+      async () => /Ch 18 Concept map/.test(await text(c, '#fit')),
+      5000,
+    )),
+    'and back',
+  );
+  // flashcards: the one you're on comes along both ways
+  const fs = require('fs');
+  const path = require('path');
+  const deck = path.join(process.env.STUDY_PANE_PROGRESS, '../tablet/cards');
+  fs.mkdirSync(deck, {recursive: true});
+  fs.writeFileSync(
+    path.join(deck, 'cards.json'),
+    JSON.stringify({
+      format: 1,
+      courses: {
+        [C]: {
+          [C + '/lec/ch.18']: {
+            topics: [
+              ['01 Flyers and Kites', '18-1'],
+              ['02 The Bridle', '18-3'],
+            ],
+            cards: Array.from({length: 8}, (_, n) => ({
+              id: `RQ-${10 + n}`,
+              t: n > 5 ? 1 : 0,
+              q: `Question ${n}?`,
+              a: `**Answer ${n}**`,
+              s: 'Hale 3e, Checkpoint 1, p. 641, answer p. 1202',
+            })),
+          },
+        },
+      },
+    }),
+  );
+  await js(m, 'load()');
+  await calm();
+  const face = w => text(w, '#fit .face');
+  await js(m, "tools.open('cards')");
+  await calm();
+  await js(m, "study.begin({kind:'unit',c:it.c,u:it.u},'unread')");
+  await calm();
+  const q = await face(m);
+  say(/Question \d/.test(q), 'studying in the panel', q);
+  await key(m, 'PF');
+  const f = await own('cards');
+  await calm();
+  say(
+    !!(await until(async () => (await face(f)) === q, 5000)),
+    'PF: the same flashcard in its own window',
+    await face(f),
+  );
+  await shot(f, 'cards');
+  await key(f, 'Space');
+  say(
+    !!(await until(() => js(f, "!!document.querySelector('.answer')"), 3000)),
+    'and its keys work there',
+  );
+  await js(m, "tools.open('calendar')");
+  await js(m, "study.topic(it.c,it.u,'02 The Bridle')");
+  await calm();
+  say(
+    /Question [67]/.test(await face(f)),
+    'a topic picked elsewhere starts in it',
+    await text(f, '#fit'),
+  );
+  const at = await face(f);
+  await js(m, "tools.open('cards')");
+  await calm();
+  f.close();
+  await gone('cards');
+  await calm();
+  say(
+    !!(await until(async () => (await face(m)) === at, 5000)),
+    'closed, it goes on in the panel',
+    [at, await face(m)],
+  );
+  // class notes, with what's being typed
+  await js(m, "tools.open('class.notes')");
+  await calm();
+  await key(m, 'PN');
+  const n = await own('class.notes');
+  await calm();
+  say(!!n && /Class notes/.test(await text(n, '#fit')), 'PN: class notes');
+  await js(
+    m,
+    "notes.open(data.courses.find(c=>c.code==='kite.101'),'lec','2027-01-19')",
+  );
+  say(
+    !!(await until(
+      () =>
+        js(
+          n,
+          "it.tab==='notes'&&!!document.querySelector('.paper [contenteditable]')||!!document.querySelector('[contenteditable]')",
+        ),
+      5000,
+    )),
+    "a class's notes open there",
+  );
+  await calm();
+  await js(
+    n,
+    "document.querySelector('[contenteditable]').focus();document.execCommand('insertText',false,'the reel holds the line')",
+  );
+  await calm();
+  await js(m, "apart.out('class.notes')&&pane.back('class.notes')");
+  await gone('class.notes');
+  say(
+    !!(await until(
+      async () =>
+        /the reel holds the line/.test(
+          await js(
+            m,
+            "document.querySelector('#fit [contenteditable]')?.innerText||''",
+          ),
+        ),
+      6000,
+    )),
+    'brought back, with every word',
+    await text(m, '#fit'),
+  );
+  // the places, and closing
+  k.setBounds({x: 120, y: 90, width: 900, height: 700});
+  await calm();
+  k.close();
+  await gone('calendar');
+  await js(m, "tools.open('calendar')");
+  say(
+    !!(await until(
+      () => js(m, "!!document.querySelector('#fit .grid')"),
+      5000,
+    )),
+    'the calendar is back too',
+  );
+  await key(m, 'PK');
+  const k2 = await own('calendar');
+  say(
+    !!k2 && k2.getBounds().width === 900,
+    'and opens again where it was',
+    k2 && k2.getBounds(),
+  );
+  await key(k2, 'PK');
+  say(!!(await gone('calendar')), 'its own key brings it back');
+  await key(m, 'PS');
+  await own('study.guide');
+  await key(m, 'PC');
+  const co = await own('course.map');
+  await calm();
+  await shot(co, 'course');
+  say(byKind('part').length === 3, 'three at once');
+  await js(m, "menus.open('menu')");
+  await calm();
+  say(
+    (await js(m, "document.querySelectorAll('.toolrow .popb').length")) === 7,
+    'the menu has one for each of the seven',
+  );
+  await shot(m, 'menu');
+  await js(m, 'menus.close()');
+  await key(co, 'YY');
+  say(
+    !!(await until(() => byKind('pages')[0], 8000)),
+    'YY from one of them opens the syllabus',
+  );
+  t.app.once('will-quit', () =>
+    say(true, 'closing the main window closes them all'),
+  );
+  m.close();
+  await t.wait(6000);
+  say(false, 'should have quit');
+  t.app.exit(1);
+};

@@ -1,6 +1,10 @@
-// The same day everywhere: the calendar and the flashcards in other time zones, and over the nights when the clock changes. Each zone is a Node of its own, since the clock is set as one starts.
+// The same day everywhere: the calendar and the flashcards in other time zones,
+// and over the nights when the clock changes. Each zone is a Node of its own,
+// since the clock is set as one starts.
 'use strict';
-const test = require('node:test'), cp = require('node:child_process'), { assert, path, PANE } = require('../runners/unit.kit.js');
+const test = require('node:test');
+const cp = require('node:child_process');
+const {assert, path, PANE} = require('../runners/unit.kit.js');
 
 const ASKS = `const dates = require(${JSON.stringify(path.join(PANE, 'shared/rules/dates.js'))}), cards = require(${JSON.stringify(path.join(PANE, 'shared/rules/cards.js'))});
 const DAY = 864e5, out = { days: [], weeks: [], months: [], cards: [], here: new Date(2027, 0, 1).getTimezoneOffset() };
@@ -11,11 +15,42 @@ for (const d of ['2027-03-13', '2027-03-27', '2027-10-30', '2027-11-06']) { cons
 console.log(JSON.stringify(out));`;
 
 test('every time zone has the same days, weeks, and months, also when the clock changes', async () => {
-  const zones = { 'America/New_York': 300, 'America/Los_Angeles': 480, 'Europe/Berlin': -60, 'Asia/Kolkata': -330, 'Pacific/Auckland': -780, UTC: 0 };
-  const all = await Promise.all(Object.keys(zones).map(TZ => new Promise((ok, no) => cp.execFile(process.execPath, ['-e', ASKS], { env: { ...process.env, TZ } }, (e, o, err) => (e ? no(new Error(`${TZ}: ${err.slice(0, 600)}`)) : ok(JSON.parse(o)))))));
-  Object.values(zones).forEach((min, n) => assert.equal(all[n].here, min, `${Object.keys(zones)[n]} is not the zone it ran in`));
-  const { here, ...first } = all[0];
+  const zones = {
+    'America/New_York': 300,
+    'America/Los_Angeles': 480,
+    'Europe/Berlin': -60,
+    'Asia/Kolkata': -330,
+    'Pacific/Auckland': -780,
+    UTC: 0,
+  };
+  const all = await Promise.all(
+    Object.keys(zones).map(
+      TZ =>
+        new Promise((ok, no) =>
+          cp.execFile(
+            process.execPath,
+            ['-e', ASKS],
+            {env: {...process.env, TZ}},
+            (e, o, err) =>
+              e
+                ? no(new Error(`${TZ}: ${err.slice(0, 600)}`))
+                : ok(JSON.parse(o)),
+          ),
+        ),
+    ),
+  );
+  Object.values(zones).forEach((min, n) =>
+    assert.equal(
+      all[n].here,
+      min,
+      `${Object.keys(zones)[n]} is not the zone it ran in`,
+    ),
+  );
+  const {here, ...first} = all[0];
   assert.equal(new Set(first.days).size, 400);
   assert.ok(first.weeks.every(w => w.length === 7 && new Set(w).size === 7));
-  all.forEach((a, n) => { delete a.here; assert.deepEqual(a, first, Object.keys(zones)[n]); });
+  all.forEach((a, n) => {
+    delete a.here;
+    assert.deepEqual(a, first, Object.keys(zones)[n]);
+  });
 });
