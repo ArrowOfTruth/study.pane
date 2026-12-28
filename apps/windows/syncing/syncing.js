@@ -8,10 +8,11 @@
 // Moved to another folder: everything is copied there and compared, and only
 // then is that one used. The one before goes to Windows' recycle bin. The one
 // place that says which folder is used is SETTING, which where.js, where.py,
-// and the workspace's home.py read.
+// and the workspace's home.py read. What's still written in the one before
+// after that, such as what the pane saves as it closes, is brought over first.
 import fs from 'node:fs';
 import path from 'node:path';
-import {Cloud, Trouble, hash, mb, passed} from './cloud.js';
+import {Cloud, Trouble, beside, hash, mb, passed} from './cloud.js';
 import {OWN, courses} from '../where.js';
 
 // ms: how often it looks by itself; after the last change here; for several
@@ -43,6 +44,7 @@ const read = f => {
     return null;
   }
 };
+const stat = f => fs.statSync(f, {throwIfNoEntry: false});
 function write(f, o) {
   fs.mkdirSync(path.dirname(f), {recursive: true});
   fs.writeFileSync(`${f}.tmp`, `${JSON.stringify(o, null, 1)}\n`);
@@ -58,6 +60,26 @@ function write(f, o) {
  *  the folder is filled. told(): something to show changed. came(paths): files
  *  came down. rules: its, made, held, written (cloud.js).
  */
+/** The files in a folder, by their place in it. Not Git's own. */
+function list(at) {
+  const all = new Map();
+  const go = rel => {
+    for (const d of fs.readdirSync(path.join(at, ...rel), {
+      withFileTypes: true,
+    })) {
+      if (passed(d.name) || d.name === '.git') continue;
+      const p = [...rel, d.name];
+      if (d.isDirectory()) {
+        go(p);
+      } else {
+        all.set(p.join('/'), path.join(at, ...p));
+      }
+    }
+  };
+  go([]);
+  return all;
+}
+
 class Syncing {
   constructor({
     drive,
@@ -85,6 +107,8 @@ class Syncing {
       now,
     });
     this.file = path.join(keep, 'syncing.json');
+    this.copied = path.join(keep, 'moved.json');
+    this.left = []; // what couldn't be brought over after a move
     // off: what isn't to be on this computer: 'books', 'vids'
     const {
       off = [],
@@ -194,6 +218,7 @@ class Syncing {
     if (fs.existsSync(to) && fs.readdirSync(to).length) {
       return 'Pick an empty folder.';
     }
+    if (this.left.length) return this.leftOver();
     await this.run();
     if (this.trouble) return this.trouble;
     this.stop();
@@ -229,15 +254,24 @@ class Syncing {
         this.doing = `Moving: ${mb((done += s.size))} of ${mb(size)}.`;
         this.told();
       }
-      const no = await this.differs(from, to);
+      const same = {};
+      const no = await this.differs(from, to, same);
       if (no.length) {
         return `Not everything arrived the same, so the pane stays where it is: ${no.slice(0, 3).join(', ')}.`;
       }
-      write(this.setting, {courses: to});
+      // The setting comes last: up to then the pane stays where it is, and from
+      // then on it knows which files are still to come
+      write(this.copied, {from, to, files: same});
+      this.cloud?.movedTo(to, Object.keys(same));
       this.s = {...this.s, mine: to, was: from};
       this.save();
+      write(this.setting, {courses: to});
       return '';
     } catch (e) {
+      if (this.s.mine !== from) {
+        this.s = {...this.s, mine: from, was: undefined};
+        this.save();
+      }
       return `It couldn't be moved, so the pane stays where it is: ${e.message}`;
     } finally {
       this.doing = '';
@@ -246,14 +280,77 @@ class Syncing {
     }
   }
   /**
-   * After a move, once the pane works from the new folder: the one before goes
-   * to the recycle bin. trash(folder).
+   * After a move, before the pane works from the new folder: what was written in
+   * the one before since it was copied comes too. Never over something newer:
+   * then both are there. What can't come is tried again at the next start.
+   */
+  async bring() {
+    const {was, mine} = this.s;
+    this.left = [];
+    if (!was || was === mine || !courses(mine) || !fs.existsSync(was)) return;
+    const had = read(this.copied);
+    const files = had?.from === was && had.to === mine ? had.files : null;
+    // Moved by a version that noted nothing: what's from after the move
+    const since = files ? 0 : (stat(this.setting)?.mtimeMs ?? Infinity);
+    try {
+      for (const [p, f] of list(was)) {
+        try {
+          const s = fs.statSync(f);
+          const its = files?.[p];
+          const isOld = its
+            ? its.s === s.size && its.t === s.mtimeMs
+            : s.mtimeMs < since;
+          if (isOld) continue;
+          const h = await hash(f);
+          if (h !== its?.h) await this.brings(f, p, its?.h, h);
+          if (files) {
+            files[p] = {s: s.size, t: s.mtimeMs, h};
+            write(this.copied, had);
+          }
+        } catch {
+          this.left.push(p);
+        }
+      }
+    } catch (e) {
+      this.left.push(e.message);
+    }
+    this.told();
+  }
+  /** One of those. first: what was copied. h: what's in it now. */
+  async brings(f, p, first, h) {
+    const to = path.join(this.s.mine, ...p.split('/'));
+    const there = fs.existsSync(to) ? await hash(to) : null;
+    if (there === h) return;
+    const at = there === null || there === first ? to : beside(to);
+    fs.mkdirSync(path.dirname(at), {recursive: true});
+    const part = `${at}.tmp`;
+    try {
+      await fs.promises.copyFile(f, part);
+      if ((await hash(part)) !== h) throw new Error('it was written meanwhile');
+      const s = fs.statSync(f);
+      fs.utimesSync(part, s.atime, s.mtime);
+      fs.renameSync(part, at);
+    } finally {
+      fs.rmSync(part, {force: true});
+    }
+  }
+  leftOver() {
+    const n = this.left.length;
+    return `${n === 1 ? 'A file' : `${n} files`} couldn't be brought over from the folder your courses were in before, so that one stays: ${this.left.slice(0, 3).join(', ')}. It's in ${this.s.was}, and is tried again when the pane starts.`;
+  }
+  /**
+   * Once all of that is in the new folder, the one before goes to the recycle
+   * bin. trash(folder).
    */
   async clear(trash) {
     const {was, mine} = this.s;
-    if (!was || was === mine) return;
+    // Not while the new one isn't there, such as on a disk that's not plugged in
+    if (!was || was === mine || !courses(mine)) return;
+    await this.bring(); // right before it goes
+    if (this.left.length) return;
     if (fs.existsSync(was)) await trash(was);
     delete this.s.was;
+    fs.rmSync(this.copied, {force: true});
     this.save();
   }
 
@@ -264,40 +361,24 @@ class Syncing {
     this.told();
   }
 
-  /** The files that aren't the same in two folders. */
-  async differs(from, to) {
-    const look = at => {
-      const all = new Map();
-      const go = rel => {
-        for (const d of fs.readdirSync(path.join(at, ...rel), {
-          withFileTypes: true,
-        })) {
-          if (passed(d.name) || d.name === '.git') continue;
-          const p = [...rel, d.name];
-          if (d.isDirectory()) {
-            go(p);
-          } else {
-            all.set(p.join('/'), path.join(at, ...p));
-          }
-        }
-      };
-      go([]);
-      return all;
-    };
-    const a = look(from);
-    const b = look(to);
+  /**
+   * The files that aren't the same in two folders. same: gets the size, the
+   * time, and the check value of each one that is.
+   */
+  async differs(from, to, same) {
+    const a = list(from);
+    const b = list(to);
     const out = [];
     for (const p of new Set([...a.keys(), ...b.keys()])) {
       const f = a.get(p);
       const g = b.get(p);
-      if (
-        !f ||
-        !g ||
-        fs.statSync(f).size !== fs.statSync(g).size ||
-        (await hash(g)) !== (await hash(f))
-      ) {
-        out.push(p);
+      // Looked at first: what's written while it's read is newer than this
+      const s = f && fs.statSync(f);
+      if (f && g && s.size === fs.statSync(g).size) {
+        const h = await hash(g);
+        if (h === (await hash(f))) same[p] = {s: s.size, t: s.mtimeMs, h};
       }
+      if (!same[p]) out.push(p);
       if (out.length >= 50) break;
     }
     return out;
@@ -481,7 +562,7 @@ class Syncing {
       ),
       running: !!this.running,
       doing: this.doing,
-      trouble: this.trouble || '',
+      trouble: this.trouble || (this.left.length ? this.leftOver() : ''),
       last: this.last || 0,
       waits: this.waits || 0,
       line: this.line.on,

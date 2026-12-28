@@ -42,6 +42,7 @@
       "keys": ["linux"],
       "look": ["linux", "structure"],
       "maps": ["linux"],
+      "moving": ["linux", "reliability"],
       "notes": ["linux"],
       "onedrive": ["linux", "reliability", "security"],
       "pages": ["linux", "structure"],

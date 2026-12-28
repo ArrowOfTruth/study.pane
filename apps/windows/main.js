@@ -527,7 +527,7 @@ function start() {
   let syncing = null;
   let fresh = null;
   const tellSettings = teller('settings');
-  function startSyncing() {
+  async function startSyncing() {
     if (!may) return;
     syncing = makeSyncing({
       told: tellSettings,
@@ -540,7 +540,11 @@ function start() {
         }, 300);
       },
     });
-    if (syncing.s.was) syncing.clear(f => shell.trashItem(f)).catch(() => {});
+    if (syncing.s.was) {
+      // Before anything here is read: what was saved last may still be there
+      await syncing.bring();
+      syncing.clear(f => shell.trashItem(f)).catch(() => {});
+    }
     syncing.start();
   }
   /** The browser came back from Microsoft's page. */
@@ -2850,7 +2854,7 @@ function start() {
       wanted = true;
       return;
     }
-    if (!shown) return app.whenReady().then(show);
+    if (!shown) return begun.then(show);
     const back = argv.find(a => a.startsWith(`${SCHEME}:`));
     if (back) signedIn(back);
     if (!main || main.isDestroyed()) return;
@@ -2892,10 +2896,9 @@ function start() {
     if (installing) update.install();
   });
 
-  app
-    .whenReady()
+  const begun = app.whenReady().then(startSyncing);
+  begun
     .then(() => {
-      startSyncing();
       if (!process.argv.includes(ONLY_SYNC)) {
         show();
       } else if (!syncs()) {

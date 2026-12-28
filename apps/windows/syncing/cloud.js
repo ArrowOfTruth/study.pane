@@ -210,6 +210,18 @@ class Cloud {
       this.state[k] ||= {};
     }
   }
+  /**
+   * The same files are in another folder now, these ones: what both sides had is
+   * known there too, so what's written there since goes up without asking.
+   */
+  movedTo(root, paths) {
+    const files = {};
+    for (const p of paths) {
+      const b = this.base(p);
+      if (b !== null) files[p] = {b};
+    }
+    whole(this.at, JSON.stringify({root, where: this.where, files}));
+  }
   write() {
     whole(this.at, JSON.stringify(this.state));
     this.dirty = false;
@@ -1123,6 +1135,7 @@ function whole(f, text) {
 
 export {
   Cloud,
+  beside,
   day,
   dayOf,
   decide,

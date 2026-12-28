@@ -576,6 +576,7 @@ test('what is written goes up, what is written elsewhere comes down, many files 
     fs.readFileSync(path.join(to, 'kite.101/product/f1.md'), 'utf8'),
     'tablet',
   );
+  fs.writeFileSync(at('f2.md'), 'just after the move');
   y = make(to);
   assert.equal(y.s.mine, to);
   await y.clear(async f => fs.rmSync(f, {recursive: true}));
@@ -583,6 +584,8 @@ test('what is written goes up, what is written elsewhere comes down, many files 
   y.start();
   await until(() => y.last && !y.going, 'after the move');
   assert.equal(y.trouble, '');
+  assert.deepEqual(y.status().asks, []);
+  assert.equal(String(there('f2.md').data), 'just after the move');
   assert.ok(there('f1.md'));
 });
 
