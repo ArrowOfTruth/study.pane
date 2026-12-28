@@ -135,8 +135,55 @@ jobs:
           PANE_AWAY: '${{ runner.temp }}/away'
         run: python3 tests/run.py integration syncing "${GITHUB_RUN_NUMBER}000" 300 # other rounds each time
 
-  tablet: # each gets its virtual tablet ready while the app is being built
-    needs: plan
+  smoke: # before the slow ones: none of them starts when this fails
+    name: 'Android: install the app, update the released version to it, uninstall it'
+    needs: [plan, app]
+    if: needs.plan.outputs.tablet != '[]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: get the code, with every tag, to find the last released version
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: use the versions that the first job took
+        uses: ./.github/actions/latest
+      - name: set up Java and Android's tools
+        uses: ./.github/actions/android
+        with:
+          tablet: 'true'
+      - name: name the last released version
+        id: released
+        run: echo "tag=$(git describe --tags --abbrev=0 --match 'v2*')" >> "$GITHUB_OUTPUT"
+      - name: use its app from an earlier run, if it was built before
+        uses: actions/cache@v6
+        with:
+          path: '${{ runner.temp }}/away/smoke/*.apk'
+          key: 'released-android-app-${{ steps.released.outputs.tag }}'
+      - name: get the app that was just built
+        uses: actions/download-artifact@v8
+        with:
+          name: android-app-unsigned
+          path: app
+      - name: install, update, and uninstall it on a virtual tablet
+        env:
+          PANE_AWAY: '${{ runner.temp }}/away'
+          PANE_GPU: lavapipe
+          PANE_SLOW: '3'
+          TMPDIR: '${{ runner.temp }}/shots'
+        run: python3 tests/run.py smoke android --apk app/unsigned.apk
+      - name: keep the picture and log of what failed
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: failed-tests.smoke
+          path: '${{ runner.temp }}/shots/**/smoke.failed*'
+          if-no-files-found: ignore
+          retention-days: 2
+
+  tablet:
+    needs: [plan, smoke]
     if: needs.plan.outputs.tablet != '[]'
     name: ${{ matrix.its.name }}
     runs-on: ubuntu-latest
@@ -375,7 +422,7 @@ jobs:
 
   gate: # GitHub lets main have a commit only once this has marked it as tested. A mark (a commit status), since GitHub doesn't count the jobs of a run that was asked for (workflow_dispatch) toward a protected branch
     name: "${{ (needs.plan.outputs.final == 'true' || github.ref == 'refs/heads/main') && 'every test has passed on this very commit' || 'only some of the tests were asked for' }}"
-    needs: [plan, own, app, sync, tablet, made-up, windows, installer]
+    needs: [plan, own, app, sync, smoke, tablet, made-up, windows, installer]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 2
