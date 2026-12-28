@@ -1,8 +1,12 @@
 name: "set up Java and Android's tools"
 description: The JDK and the parts of Android's SDK that the app is built with, and the virtual tablet if it's asked for
 inputs:
-  tablet: { description: the virtual tablet too, default: 'false' }
-  keep: { description: whether this computer is the one that keeps what it got for the next time, default: 'false' }
+  tablet: {description: the virtual tablet too, default: 'false'}
+  keep:
+    {
+      description: whether this computer is the one that keeps what it got for the next time,
+      default: 'false',
+    }
 runs:
   using: composite
   steps:
@@ -12,7 +16,12 @@ runs:
       run: python tools/updates.py names >> "$GITHUB_OUTPUT"
     - name: set up Java
       uses: actions/setup-java@v6
-      with: { distribution: temurin, java-version: "${{ steps.ask.outputs.java }}", check-latest: true }
+      with:
+        {
+          distribution: temurin,
+          java-version: '${{ steps.ask.outputs.java }}',
+          check-latest: true,
+        }
     - name: list the parts of Android's tools this job needs
       id: what # the versions build_app.py names. The emulator's own has no number here, so a newer one comes with each new month
       shell: bash
@@ -28,7 +37,8 @@ runs:
     - name: make room and rights for the virtual tablet
       if: inputs.tablet == 'true'
       shell: bash
-      run: | # its disk needs the room that other tools take up on GitHub's computers
+      run:
+        | # its disk needs the room that other tools take up on GitHub's computers
         echo "TMPDIR=$RUNNER_TEMP/shots" >> $GITHUB_ENV; mkdir -p $RUNNER_TEMP/shots
         sudo rm -rf $ANDROID_HOME/ndk $ANDROID_HOME/cmake /usr/share/dotnet /opt/ghc /usr/local/.ghcup > /dev/null 2>&1 & # it goes on while the next steps run (11 to 44 seconds)
         echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules > /dev/null
@@ -39,19 +49,28 @@ runs:
     - name: get Android's tools from an earlier run
       id: kept # from an earlier run, in GitHub's free storage, so a slow download from Google holds nothing up
       uses: actions/cache/restore@v6
-      with: { path: "${{ steps.what.outputs.paths }}", key: "${{ steps.what.outputs.key }}" }
+      with:
+        {
+          path: '${{ steps.what.outputs.paths }}',
+          key: '${{ steps.what.outputs.key }}',
+        }
     - name: get them from Google, if they weren't there
       if: steps.kept.outputs.cache-hit != 'true'
       shell: bash
-      env: { PARTS: "${{ steps.what.outputs.parts }}" }
-      run: | # the licenses are agreed to on GitHub's computers already; it stops if a new one comes up
+      env: {PARTS: '${{ steps.what.outputs.parts }}'}
+      run:
+        | # the licenses are agreed to on GitHub's computers already; it stops if a new one comes up
         read -ra parts <<< "$PARTS"
         $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "${parts[@]}" < /dev/null | tail -1
         [ '${{ inputs.tablet }}' = true ] || python3 android/build_app.py --libs
     - name: keep them for later runs
       if: steps.kept.outputs.cache-hit != 'true' && inputs.keep == 'true'
       uses: actions/cache/save@v6
-      with: { path: "${{ steps.what.outputs.paths }}", key: "${{ steps.what.outputs.key }}" }
+      with:
+        {
+          path: '${{ steps.what.outputs.paths }}',
+          key: '${{ steps.what.outputs.key }}',
+        }
     - name: wait until what the tests need is installed
       shell: bash
       run: |

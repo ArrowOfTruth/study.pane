@@ -18,7 +18,7 @@ test('every page of ours loads only what comes with it: nothing from the interne
   assert.ok(pages.length >= 8);
   for (const f of pages) {
     const html = read(f);
-    const rule = /Content-Security-Policy" content="([^"]+)"/.exec(html)?.[1];
+    const rule = /Content-Security-Policy"\s+content="([^"]+)"/.exec(html)?.[1];
     assert.ok(rule, `${f} has no rule for what it may load`);
     assert.match(rule, /default-src 'none'/, f);
     assert.match(

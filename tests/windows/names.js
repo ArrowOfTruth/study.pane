@@ -2,7 +2,7 @@
 // has a name and can be reached, and no two on one screen say the same but do
 // something else
 const LOOK = `(()=>{const seen=e=>{const r=e.getBoundingClientRect();return r.width&&r.height&&getComputedStyle(e).visibility!=='hidden'&&!e.closest('[hidden],[inert]')},all=[...document.querySelectorAll('button,a[href],input,select,textarea,[role=button],[role=slider],[contenteditable]')].filter(seen);
- const name=e=>(e.getAttribute('aria-label')||(e.getAttribute('aria-labelledby')||'').split(' ').map(i=>document.getElementById(i)?.textContent||'').join(' ').trim()||[...(e.labels||[])].map(l=>l.textContent).join(' ').trim()||e.innerText||e.textContent||e.title||e.placeholder||'').trim();
+ const name=e=>(e.getAttribute('aria-label')||(e.getAttribute('aria-labelledby')||'').split(' ').map(i=>document.getElementById(i)?.textContent||'').join(' ').trim()||[...(e.labels||[])].map(l=>l.textContent).join(' ').trim()||(e.innerText||'').trim()||e.textContent.trim()||e.title||e.placeholder||'').trim();
  return {n:all.length,none:all.filter(e=>!/[\\p{L}\\p{N}+−–-]/u.test(name(e))).map(e=>e.outerHTML.slice(0,140)),unreached:all.filter(e=>e.tabIndex<0&&!e.disabled&&!e.closest('[role=radiogroup],[role=grid],[role=menu],[role=tablist],dialog,.month,.week')).map(e=>e.outerHTML.slice(0,140)),pics:[...document.querySelectorAll('img')].filter(e=>seen(e)&&!e.hasAttribute('alt')).map(e=>e.outerHTML.slice(0,140)),lang:document.documentElement.lang}})()`;
 export const run = async t => {
   const {say, calm, until, byKind, js} = t;

@@ -72,12 +72,12 @@ FOR = {'windows': 'esnext', 'android': 'chrome111'}
 
 VIEWPORT = (
     '<meta name="viewport" content="width=device-width, initial-scale=1, '
-    'maximum-scale=1, user-scalable=no">'
+    'maximum-scale=1, user-scalable=no" />'
 )
 # What the pane's own html has another way in the app
 CHANGES = {
     'app.html': (
-        (r'(<meta charset="utf-8">)', rf'\1{VIEWPORT}'),
+        (r'(<meta charset="utf-8" />)', rf'\1{VIEWPORT}'),
         (
             r'<div class="app">([\s\S]*?<div class="notices">)',
             r'<div class="app bare">\1<div id="tabletbar"></div>',
@@ -85,7 +85,7 @@ CHANGES = {
         (r'<body class="home">', '<body class="home tablet atlist">'),
     ),
     'vid.html': (
-        (r'(<meta charset="utf-8">)', rf'\1{VIEWPORT}'),
+        (r'(<meta charset="utf-8" />)', rf'\1{VIEWPORT}'),
         (r'<body>', '<body class="tablet">'),
         (
             r'media-src file:;',

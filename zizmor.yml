@@ -4,4 +4,4 @@ rules:
   unpinned-uses:
     config:
       policies:
-        "actions/*": ref-pin
+        'actions/*': ref-pin

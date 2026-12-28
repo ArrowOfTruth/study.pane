@@ -1,18 +1,39 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
-<head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src file:; style-src file: 'unsafe-inline'; media-src file:; img-src file: data:; frame-src file:; object-src file:"><title>Study Pane</title><link rel="stylesheet" href="style.css"></head>
-<body class="home">
-<div class="app">
-  <div class="notices"><div id="problems" role="status"></div></div>
-  <div class="soon above"></div>
-  <div class="rail">
-    <div class="dock" role="toolbar" aria-label="What to open"></div>
-    <nav aria-label="Chapters"></nav>
-  </div>
-  <main><div id="body"></div></main>
-  <div id="split" role="separator" aria-orientation="horizontal" aria-label="The line between the chapter and the panel" aria-valuemin="25" aria-valuemax="75" tabindex="0" title="Drag it, or press the up and down arrows"></div>
-  <aside id="fit" aria-label="Calendar, flashcards, and maps" hidden></aside>
-</div>
-<script src="main.js"></script>
-</body>
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src file:; style-src file: 'unsafe-inline'; media-src file:; img-src file: data:; frame-src file:; object-src file:"
+    />
+    <title>Study Pane</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body class="home">
+    <div class="app">
+      <div class="notices"><div id="problems" role="status"></div></div>
+      <div class="soon above"></div>
+      <div class="rail">
+        <div class="dock" role="toolbar" aria-label="What to open"></div>
+        <nav aria-label="Chapters"></nav>
+      </div>
+      <main><div id="body"></div></main>
+      <div
+        id="split"
+        role="separator"
+        aria-orientation="horizontal"
+        aria-label="The line between the chapter and the panel"
+        aria-valuemin="25"
+        aria-valuemax="75"
+        tabindex="0"
+        title="Drag it, or press the up and down arrows"
+      ></div>
+      <aside
+        id="fit"
+        aria-label="Calendar, flashcards, and maps"
+        hidden
+      ></aside>
+    </div>
+    <script src="main.js"></script>
+  </body>
 </html>

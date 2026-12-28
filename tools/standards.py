@@ -419,7 +419,8 @@ CHECKS = (
     Check(
         'prettier',
         "Google's guides for JavaScript, HTML, and CSS: layout",
-        re.compile(r'\.(ts|js|mjs|cjs|css|html|json|ya?ml)$'),
+        # the made-up courses' maps and guides stay as their builders write them
+        re.compile(r'^(?!.*made\.up/pages/).*\.(ts|js|mjs|cjs|css|html|json|ya?ml)$'),
         lambda _, files: [[*prettier(), '--check', *files]],
         lambda _, files: [[*prettier(), '--write', *files]],
     ),

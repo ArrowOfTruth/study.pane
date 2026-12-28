@@ -1,34 +1,148 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
-<head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src file:; style-src file: 'unsafe-inline'; media-src file:; frame-src file:; object-src file:"><title>Vid</title><link rel="stylesheet" href="style.css"></head>
-<body>
-<div class="view" id="view">
-  <header class="bars" id="bars">
-    <div class="top"><button class="btn icon" id="leave" aria-label="Back" title="Back" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path class="wire" d="M14.5 5.5L8 12l6.5 6.5"/></svg></button><div class="name"><p class="small soft" id="unit"></p><h1></h1></div><span id="links"></span><label class="mark"><input type="checkbox" id="done"><span class="not">Mark completed</span><span class="yes">Completed</span></label></div>
-    <div class="top controls">
-      <button class="btn main icon" id="play"><svg viewBox="0 0 16 16" aria-hidden="true"><path class="if-paused" d="M4 2.5v11l9-5.5z"/><path class="if-playing" d="M3.5 2.5h3v11h-3zM9.5 2.5h3v11h-3z"/></svg></button>
-      <button class="btn num" id="back" aria-label="10 seconds back">−10</button>
-      <button class="btn num" id="ahead" aria-label="10 seconds ahead">+10</button>
-      <span id="clock" class="num small"></span>
-      <span class="line"><span class="track" id="track"></span><input type="range" id="seek" min="0" max="1" step="0.1" value="0" aria-label="Place in the vid"></span>
-      <span id="seen" class="num small"></span>
-      <button class="btn icon" id="mute" aria-label="Sound"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 5.5h2.8L8.5 2.5v11L4.8 10.5H2z"/><path class="if-loud" d="M10.5 5.2a4 4 0 0 1 0 5.6M12.4 3.4a6.5 6.5 0 0 1 0 9.2" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/><path class="if-muted" d="M10.8 6l4 4M14.8 6l-4 4" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg></button>
-      <input type="range" id="volume" min="0" max="1" step="0.05" aria-label="Volume" title="Volume">
-      <button class="btn num" id="speed" title="Back to normal speed">1×</button>
-      <select id="captions" aria-label="Captions" hidden></select>
-      <button class="btn" id="transcript" aria-pressed="false" hidden>Transcript</button>
-      <button class="btn" id="settings" title="Change the keys">Keys</button>
-      <button class="btn" id="full">Full screen</button>
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src file:; style-src file: 'unsafe-inline'; media-src file:; frame-src file:; object-src file:"
+    />
+    <title>Vid</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <div class="view" id="view">
+      <header class="bars" id="bars">
+        <div class="top">
+          <button
+            class="btn icon"
+            id="leave"
+            aria-label="Back"
+            title="Back"
+            hidden
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path class="wire" d="M14.5 5.5L8 12l6.5 6.5" />
+            </svg>
+          </button>
+          <div class="name">
+            <p class="small soft" id="unit"></p>
+            <h1></h1>
+          </div>
+          <span id="links"></span
+          ><label class="mark"
+            ><input type="checkbox" id="done" /><span class="not"
+              >Mark completed</span
+            ><span class="yes">Completed</span></label
+          >
+        </div>
+        <div class="top controls">
+          <button class="btn main icon" id="play">
+            <svg viewBox="0 0 16 16" aria-hidden="true">
+              <path class="if-paused" d="M4 2.5v11l9-5.5z" />
+              <path class="if-playing" d="M3.5 2.5h3v11h-3zM9.5 2.5h3v11h-3z" />
+            </svg>
+          </button>
+          <button class="btn num" id="back" aria-label="10 seconds back">
+            −10
+          </button>
+          <button class="btn num" id="ahead" aria-label="10 seconds ahead">
+            +10
+          </button>
+          <span id="clock" class="num small"></span>
+          <span class="line"
+            ><span class="track" id="track"></span
+            ><input
+              type="range"
+              id="seek"
+              min="0"
+              max="1"
+              step="0.1"
+              value="0"
+              aria-label="Place in the vid"
+          /></span>
+          <span id="seen" class="num small"></span>
+          <button class="btn icon" id="mute" aria-label="Sound">
+            <svg viewBox="0 0 16 16" aria-hidden="true">
+              <path d="M2 5.5h2.8L8.5 2.5v11L4.8 10.5H2z" />
+              <path
+                class="if-loud"
+                d="M10.5 5.2a4 4 0 0 1 0 5.6M12.4 3.4a6.5 6.5 0 0 1 0 9.2"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.4"
+                stroke-linecap="round"
+              />
+              <path
+                class="if-muted"
+                d="M10.8 6l4 4M14.8 6l-4 4"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.4"
+                stroke-linecap="round"
+              />
+            </svg>
+          </button>
+          <input
+            type="range"
+            id="volume"
+            min="0"
+            max="1"
+            step="0.05"
+            aria-label="Volume"
+            title="Volume"
+          />
+          <button class="btn num" id="speed" title="Back to normal speed">
+            1×
+          </button>
+          <select id="captions" aria-label="Captions" hidden></select>
+          <button class="btn" id="transcript" aria-pressed="false" hidden>
+            Transcript
+          </button>
+          <button class="btn" id="settings" title="Change the keys">
+            Keys
+          </button>
+          <button class="btn" id="full">Full screen</button>
+        </div>
+      </header>
+      <div id="far" aria-hidden="true"><i></i></div>
+      <div class="beside1">
+        <div class="stage">
+          <video disablepictureinpicture preload="auto"></video>
+          <p id="said"><span></span></p>
+          <p id="say" role="status" hidden></p>
+          <section id="sheet" class="off" aria-label="Answers"></section>
+        </div>
+        <aside id="words" aria-label="Transcript" hidden>
+          <div class="top">
+            <h2>Transcript</h2>
+            <span class="many small soft" aria-live="polite"></span
+            ><button
+              class="btn icon"
+              id="shut"
+              aria-label="Close the transcript"
+            >
+              <svg viewBox="0 0 16 16" aria-hidden="true">
+                <path
+                  class="wire"
+                  d="M4 4l8 8M12 4l-8 8"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.5"
+                  stroke-linecap="round"
+                />
+              </svg>
+            </button>
+          </div>
+          <input
+            type="search"
+            placeholder="Search what is said"
+            aria-label="Search what is said"
+            spellcheck="false"
+          />
+          <div class="list1" tabindex="-1"></div>
+        </aside>
+      </div>
     </div>
-  </header>
-  <div id="far" aria-hidden="true"><i></i></div>
-  <div class="beside1"><div class="stage"><video disablepictureinpicture preload="auto"></video><p id="said"><span></span></p><p id="say" role="status" hidden></p><section id="sheet" class="off" aria-label="Answers"></section></div>
-  <aside id="words" aria-label="Transcript" hidden>
-    <div class="top"><h2>Transcript</h2><span class="many small soft" aria-live="polite"></span><button class="btn icon" id="shut" aria-label="Close the transcript"><svg viewBox="0 0 16 16" aria-hidden="true"><path class="wire" d="M4 4l8 8M12 4l-8 8" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></button></div>
-    <input type="search" placeholder="Search what is said" aria-label="Search what is said" spellcheck="false">
-    <div class="list1" tabindex="-1"></div>
-  </aside></div>
-</div>
-<script src="vid.js"></script>
-</body>
+    <script src="vid.js"></script>
+  </body>
 </html>

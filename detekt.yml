@@ -58,7 +58,8 @@ potential-bugs:
     excludes: ['**/tests/**']
   # Two that can be given in any order, and the range of a coerceIn
   UnnamedParameterUse:
-    ignoreFunctionCall: ['kotlin.math.max', 'kotlin.math.min', 'kotlin.ranges.coerceIn']
+    ignoreFunctionCall:
+      ['kotlin.math.max', 'kotlin.math.min', 'kotlin.ranges.coerceIn']
 
 style:
   # As the examples in Google's guide have it: braces only where a branch needs them

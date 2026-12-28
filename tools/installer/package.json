@@ -6,12 +6,16 @@
   "description": "Study Pane",
   "author": "Study Pane",
   "private": true,
-  "devDependencies": { "electron-builder": "26.18.0" },
+  "devDependencies": {
+    "electron-builder": "26.18.0"
+  },
   "build": {
     "appId": "study.pane",
     "executableName": "study.pane",
     "publish": null,
-    "win": { "target": "nsis" },
+    "win": {
+      "target": "nsis"
+    },
     "nsis": {
       "include": "uninstall.nsh",
       "oneClick": true,
