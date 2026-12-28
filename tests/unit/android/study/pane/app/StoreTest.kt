@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.Build
 import java.io.File
 import java.nio.file.Path
+import kotlin.concurrent.thread
 import kotlin.io.path.writeText
 import org.json.JSONObject
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -155,6 +156,23 @@ internal class StoreTest {
     assertEquals(listOf("$ADDED/a", "$ADDED/a 2"), List(2) { add("$ADDED/a", "3") })
     val texts = listOf(ONE, "$ADDED/one 2.pdf").map { File(Store.here(context), it).readText() }
     assertEquals(listOf("1", "2"), texts)
+  }
+
+  /** A sync holds the lock while it takes an empty folder away. */
+  @Test
+  fun `what's added makes no folder while a sync takes empty ones away`() {
+    val context = Context(folder.toFile(), mutableMapOf())
+    Store.begin(context)
+    val from = folder.resolve("shared.part").apply { writeText("x") }.toFile()
+    val adds = thread(start = false) { Store.add(context, from, ONE) }
+    val place = File(Store.here(context), ONE)
+    synchronized(Store.lock) {
+      adds.start()
+      while (adds.isAlive && adds.state != Thread.State.BLOCKED) adds.join(5)
+      assertFalse(place.parentFile?.exists() == true, "its folder could go before it's in it")
+    }
+    adds.join()
+    assertEquals("x", place.readText())
   }
 
   @Test

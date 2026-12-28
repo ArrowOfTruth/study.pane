@@ -179,15 +179,17 @@ internal object Store {
   /**
    * Puts a new file in the folder, never over one that's there: then it gets a number.
    *
-   * It gives the place it got.
+   * It gives the place it got. No sync takes its folder away before the file is in it.
    */
   fun add(context: Context, from: File, path: String): String {
     val root = checkNotNull(root(context))
-    val place = free(root, path)
-    val to = File(root, place)
-    to.makeFolder()
-    put(from, to)
-    return place
+    synchronized(lock) {
+      val place = free(root, path)
+      val to = File(root, place)
+      to.makeFolder()
+      put(from, to)
+      return place
+    }
   }
 
   /** Gives a path that isn't there yet: with a number, if need be. */
