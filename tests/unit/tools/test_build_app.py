@@ -68,7 +68,24 @@ class Building(Case):
             jdk=Path,
         )
         self.got: list[str] = []
-        self.instead(build_app.standards, get_other=self.got.append)
+        self.instead(build_app.standards, get_other=self.gets, other=self.other)
+        self.pages: list[tuple[str, ...]] = []
+        self.instead(build_app.build_pages, BUILT=self.folder / 'built', build=self.puts_together)
+
+    def other(self, name: str) -> Path:
+        """Return where one of the tools that come by themselves is kept."""
+        return self.folder / f'others/{name}.jar'
+
+    def gets(self, name: str) -> None:
+        """Get one of those."""
+        self.got.append(name)
+        self.put(f'others/{name}.jar', name)
+
+    def puts_together(self, *, kinds: tuple[str, ...]) -> None:
+        """Do what build_pages.py does, which needs esbuild and has a test of its own."""
+        self.pages.append(kinds)
+        for name in ('app.html', 'main.js', 'main.js.map'):
+            self.put(f'built/android/{name}', 'a page')
 
     def does(self, words: list[str]) -> str | int:
         """Do what the Android tools do."""
@@ -78,7 +95,13 @@ class Building(Case):
 
         program = Path(words[0]).name
         if program.startswith('aapt2') and words[1] == 'link':
-            after('-o').write_bytes(zipped(AndroidManifest='x'))
+            at = after('-A')
+            its = {
+                f'assets/{p.relative_to(at).as_posix()}': p.read_bytes()
+                for p in at.rglob('*')
+                if p.is_file()
+            }
+            after('-o').write_bytes(zipped(AndroidManifest='x', **its))
             (after('--java') / 'a').mkdir(parents=True)
             (after('--java') / 'a/R.java').write_text('class R {}')
             after('--proguard').write_text('# made in a folder\n-keep class v')
@@ -117,6 +140,9 @@ class Building(Case):
         has = self.names('study.pane.apk')
         self.assertLessEqual({'classes.dex', 'META-INF/services/a', 'lib/x86_64/a.so'}, has)
         self.assertFalse({'other', 'lib/mips/a.so', 'jacoco-agent.properties'} & has)
+        self.assertEqual(self.pages, [('android',)], 'its pages are put together first')
+        its = {n for n in has if n.startswith('assets/page/')}
+        self.assertEqual(its, {f'assets/page/{n}' for n in ('app.html', 'main.js', 'made.from')})
         self.assertIn('version 7', self.printed.getvalue())
         self.assertEqual(len(self.programs.with_('r8.R8')), 1)
         for n in range(8):

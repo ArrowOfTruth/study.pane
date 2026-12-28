@@ -92,6 +92,7 @@ def measuring(repo: Path = PANE) -> dict[str, str]:
     to = where()
     for part in ('javascript', 'kotlin', 'python'):
         (to / part).mkdir(parents=True, exist_ok=True)
+    standards.get_python()  # coverage.py, if it isn't here yet or standards.txt says another
     packages = subprocess.run(
         [standards.python('python'), '-c', 'import coverage; print(coverage.__path__[0])'],
         capture_output=True,

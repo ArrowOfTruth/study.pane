@@ -32,6 +32,8 @@ class Covered(Case):
         self.said = ''
         self.programs = Programs(self.does)
         self.instead(covered.subprocess, run=self.programs.run)
+        self.got: list[str] = []
+        self.instead(covered.standards, get_python=lambda: self.got.append('coverage.py'))
 
     def does(self, words: list[str]) -> str:
         """Do what c8, coverage.py, and JaCoCo do."""
@@ -135,6 +137,7 @@ class Covered(Case):
         """Commands."""
         self.stops('0', self.go, 'run', 'python', 'a.py')
         self.assertEqual(self.programs.ran[-1], [sys.executable, 'a.py'])
+        self.assertEqual(self.got, ['coverage.py'], 'got first, if it is missing')
         self.stops('0', self.go, 'run', 'node', 'a.js')
         self.assertTrue(Path(self.folder, 'ran').exists())
         self.go('clear')
