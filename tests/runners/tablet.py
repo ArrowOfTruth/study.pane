@@ -17,218 +17,85 @@ folder it names. What it can't tell: how the pen feels, and whether a resting ha
 Needs the Android SDK in C:/Android with its emulator and a system image, and pymupdf and pillow. The virtual tablet is kept in C:/Android/pane.avd.
 """
 
-import argparse, base64, contextlib, datetime, functools, hashlib, html, http.server, io, itertools, json, math, os, random, re, shutil, socket, struct, subprocess, sys, tempfile, threading, time, urllib.parse, zlib
+import argparse
+import contextlib
+import json
+import os
+import re
+import shutil
+import socket
+import subprocess
+import sys
+import tempfile
+import time
 from pathlib import Path
-import pymupdf
-from PIL import Image, ImageChops
 
 HERE = Path(__file__).resolve().parent
 PANE = HERE.parents[1]
-sys.path[:0] = [str(PANE / d) for d in ('tests/runners', 'course.tools', 'tools')]
-import covers  # noqa: E402
-import tested  # noqa: E402
-from where import AWAY, DEV, EXE  # noqa: E402
-
-SDK = Path(os.environ.get('ANDROID_HOME', 'C:/Android'))
-MADE_UP = PANE / 'tests/made.up/pages'  # maps and study guides of the made-up courses (made_up.py)
-APP, W, H = 'study.pane.app', 1920, 1200
-ROOT, KEPT = (
-    f'/data/data/{APP}/files/onedrive',
-    f'/data/data/{APP}/files/kept',
-)  # where the app keeps its files, and the wkshts that were replaced
-WKSHT, VID2 = (
-    f'test.999/product/wkshts/lec/ch.01/test.999.ch.01.extracurricular.test.part.{n}.wksht.pdf'
-    for n in ('01', '02')
+sys.path[:0] = [str(PANE / d) for d in ('tests/tablet', 'tests/runners', 'course.tools', 'tools')]
+import covers
+import tested
+from device import APP, FROZE, SDK, SPENT, Frozen, adb, own, phone, sh, shot, size, tablet, until
+from drive import (
+    costs,
+    downloads,
+    folder,
+    lives,
+    mobile,
+    onedrive,
+    replaces,
+    returns,
+    shares,
+    syncs,
+    troubles,
+    untouched,
+    updates,
 )
-FILM, BOOK = (
-    'test.999/_untracked/source/vids/lec/ch.01/extracurricular.test/test.999.ch.01.extracurricular.test.part.01.mkv',
-    'test.999/source/reading/test/chapters/ch.01.test.pdf',
+from kit import eyes, fresh, look_now, whole
+from lists import front, marked, notes, pinches, popped, recolors, studies, theme, wakes
+from pens import (
+    around,
+    button,
+    edge,
+    eraser,
+    flick,
+    lasso,
+    meanwhile,
+    pencil,
+    presses,
+    pressure,
+    room,
+    rub,
+    shading,
+    starts,
+    writes,
 )
-BKEY, BWKSHT = (
-    'test.999|wksht:ch.01:test',
-    'test.999/product/wkshts/lec/ch.01/test.999.ch.01.test.wksht.pdf',
-)  # the book's
-SAID = 'study.pane/cloud.sync/tablet/captions/test.999.json'  # what the vid says, as the pane on the computer puts it there
-KEY, KEY2 = 'test.999|vid:aaaaaaaaaaa', 'test.999|vid:bbbbbbbbbbb'
-PENS = 'PEN 1 #000000|PEN 3 #DD0000|PENCIL 1.5 #2B2B2B|PENCIL 1.5 #1F5FD1|HIGHLIGHTER 24 #FFFF00'
-KEYS = {'back': 4, 'enter': 66}  # Android's own. The app itself has no keys (the user, 2026.12.26)
-PT, TOP = (
-    1920 / 1224,
-    72,
-)  # screen pixels to a point of the page, and where the first page starts under the bar
-args = out = None
-PHONE = 1080, 2400, 420  # 411 x 914 dp, an ordinary one
+from phones import phone_book, phone_pen, phone_reads, phone_vid, phone_wksht
+from reader import beside, book, follows, follows_book, guides, opens, reads, sections
+from semester import semester
+from where import AWAY, DEV, EXE
+from whole import evening, spoken
+from wksht import (
+    answers,
+    bars,
+    captions,
+    colors,
+    done,
+    drops,
+    fits,
+    goes,
+    hides,
+    long,
+    mixes,
+    outside,
+    pages,
+    plays,
+    remembers,
+    tries,
+    vid,
+)
 
-
-def size(w=1920, h=1200, density=240, wide=False):
-    """Make the virtual tablet's screen as large as this, and a phone's lie on its side or stand."""
-    global W, H, PT, TOP
-    sh(f'wm size {w}x{h}; wm density {density}')
-    W, H = (h, w) if wide else (w, h)
-    PT, TOP = W / 1224, round(48 * density / 160)  # the bar has nothing over it or under it
-
-    def turned():  # asked again each time: while the size is still changing, Android can miss it
-        sh(f'wm user-rotation lock {int(wide)}')
-        return shot().size == (W, H)
-
-    try:
-        until(turned, 'the screen in its new size')
-    except AssertionError:  # it stayed as it was, or on its side: from the start
-        sh(f'wm size reset; wm user-rotation free; wm size {w}x{h}; wm density {density}')
-        until(turned, 'the screen in its new size')
-
-
-def small():
-    return min(W, H) == PHONE[0]
-
-
-def phone(f):
-    """This test, on a screen the size of a phone's."""
-
-    def g():
-        size(*PHONE)
-        try:
-            f()
-        except Exception:
-            shot(f'{g.__name__}.failed.phone')  # before the screen has its own size again
-            raise
-        finally:
-            size()
-
-    g.__name__ = f.__name__ if f.__name__.startswith('phone_') else f'phone_{f.__name__}'
-    g.__doc__ = f.__doc__
-    return g
-
-
-FROZE = 3  # what a share of the tests ends with then
-
-
-class Frozen(BaseException):
-    """The virtual tablet itself no longer answers, whatever it's asked. No test can go on, so none may catch it."""
-
-
-def adb(*a, data=None, check=True):
-    for left in range(6, -1, -1):
-        try:
-            p = subprocess.run(
-                [str(SDK / f'platform-tools/adb{EXE}'), '-s', args.device, *map(str, a)],
-                input=data,
-                capture_output=True,
-                timeout=90 + 15 * SLOW,
-            )
-        except subprocess.TimeoutExpired:
-            raise Frozen(
-                f'{args.device} has not answered for {90 + 15 * SLOW:.0f} seconds'
-            ) from None
-        if (
-            not check
-            or not p.returncode
-            or not re.search(rb"device offline|device '[^']*' not found", p.stderr)
-        ):
-            break
-        if not left:
-            raise Frozen(f'{args.device} has been gone for 30 seconds')
-        time.sleep(5)
-    if check and p.returncode:
-        raise RuntimeError(f'adb {a[:3]}: {p.stderr.decode(errors="replace")[:300]}')
-    return p.stdout
-
-
-# A press, a tap, or typing waits until a window can take it, and until the one before has been dealt with. Android throws away what a window that's just opening gets, and whatever has waited for 10 seconds on a slow tablet.
-# A test that wants to be quicker than that says /system/bin/input.
-READY = """input() { for i in $(seq 200); do dumpsys input | sed '/time of last ANR/q' | grep -qE 'FocusedWindows: <none>|(Inbound|Outbound|Wait)Queue: length' || break; sleep 0.05; done; /system/bin/input "$@"; }; """
-
-
-def sh(c):
-    if re.search(r'(^|[;{ ])input (tap|swipe|text|key)', c):
-        c = READY + c
-    return adb('shell', c, check=False).decode(errors='replace').replace('\r', '')
-
-
-SLOW = float(
-    os.environ.get('PANE_SLOW', 1)
-)  # how much longer than here everything may take. GitHub's computers have four processors, and no graphics card
-
-
-def until(f, what, seconds=20):
-    end = time.time() + seconds * SLOW
-    while time.time() < end:
-        v = f()
-        if v:
-            return v
-        time.sleep(0.4)
-    raise AssertionError(f'never happened: {what}')
-
-
-def own(at):
-    """Make files in the app's own folder the app's: its user, and its label, which restorecon doesn't know right after an install."""
-    sh(
-        f'chown -R $(stat -c %u:%g /data/data/{APP}) {at}; chcon -R $(stat -c %C /data/data/{APP}) {at}'
-    )
-
-
-def push(data, to):
-    f = out / 'push.tmp'
-    f.write_bytes(data if isinstance(data, bytes) else data.encode())
-    sh(f'mkdir -p {os.path.dirname(to)}')
-    adb('push', f, to)
-    if to.startswith(ROOT):
-        own(f'/data/data/{APP}/files')
-
-
-PARTS = (
-    'kit',
-    'pens',
-    'wksht',
-    'reader',
-    'drive',
-    'lists',
-    'phones',
-    'semester',
-    'whole',
-)  # tablet/, by screen. They all share this file's names, as if they were in it
-for part in PARTS:
-    _text = (PANE / f'tests/tablet/{part}.py').read_text(encoding='utf-8')
-    if _twice := [n for n in re.findall(r'^def (\w+)', _text, re.M) if n in globals()]:
-        sys.exit(f'tests/tablet/{part}.py gives a name that is taken to something else: {_twice}')
-    exec(compile(_text, f'tablet/{part}.py', 'exec'))
-
-SPENT, INSIDE = (
-    {},
-    [],
-)  # the seconds a test spent on each of these, without what they used of each other: where a quicker test has to come from
-
-
-def timed(name, f):
-    @functools.wraps(f)
-    def g(*a, **k):
-        start = time.time()
-        INSIDE.append(0)
-        try:
-            return f(*a, **k)
-        finally:
-            whole_ = time.time() - start
-            SPENT[name] = SPENT.get(name, 0) + whole_ - INSIDE.pop()
-            if INSIDE:
-                INSIDE[-1] += whole_
-
-    return g
-
-
-for _f, _name in (
-    ('settle', 'coming to rest'),
-    ('press', 'keys'),
-    ('tap_at', 'taps'),
-    ('play', 'the pen'),
-    ('look_now', 'reading the screen'),
-    ('shot', 'pictures'),
-    ('until', 'waiting for something'),
-    ('fresh', 'starting over'),
-    ('push', 'files'),
-    ('look', 'looking at pages'),
-    ('type_', 'typing'),
-):
-    globals()[_f] = timed(_name, globals()[_f])
+args = argparse.Namespace()  # what was asked for, once main has read it
 
 TESTS = [
     writes,
@@ -370,8 +237,8 @@ abi.type = x86_64
 hw.cpu.arch = x86_64
 hw.cpu.ncore = {min(4, os.cpu_count())}
 hw.ramSize = 4096
-hw.lcd.width = {W}
-hw.lcd.height = {H}
+hw.lcd.width = {tablet.w}
+hw.lcd.height = {tablet.h}
 hw.lcd.density = 240
 hw.keyboard = yes
 hw.gpu.enabled = yes
@@ -386,7 +253,7 @@ tag.id = google_apis
         'ANDROID_HOME': str(SDK),
         'ANDROID_SDK_ROOT': str(SDK),
     }
-    args.device = f'emulator-{port}'
+    tablet.device = f'emulator-{port}'
     p = subprocess.Popen(
         [
             str(SDK / f'emulator/emulator{EXE}'),
@@ -402,7 +269,7 @@ tag.id = google_apis
             GPU,
         ],
         env=env,
-        stdout=(out / f'emulator.{port}.log').open('w'),
+        stdout=(tablet.out / f'emulator.{port}.log').open('w'),
         stderr=subprocess.STDOUT,
     )
     return p
@@ -416,12 +283,13 @@ def share(todo, n, ready, tell, again=True):
     ready: gives the app to test, once it's built. tell: hears how each test went, as soon as it has ended.
 
     A virtual tablet sometimes freezes after a quarter of an hour (2026.12.24: four times, each in another test, and all of those passed in other runs). Why isn't known. That says nothing about the
-    app, so what it hadn't finished runs on a new one, once. Freezing there too is a failure."""
+    app, so what it hadn't finished runs on a new one, once. Freezing there too is a failure.
+    """
     took = json.loads(TIMES.read_text()) if TIMES.exists() else {}
     todo = sorted(todo, key=lambda t: -took.get(t.__name__, 60))
     n = min(n, len(todo))
     first = 5580 if again else 5600  # a new one never waits for what the frozen one still holds
-    line = out / f'line.{first}'  # which tests are taken, and how they went
+    line = tablet.out / f'line.{first}'  # which tests are taken, and how they went
     line.mkdir()
     tablets, runs, codes = [], [], []
     try:
@@ -429,12 +297,12 @@ def share(todo, n, ready, tell, again=True):
             tablets.append(boot(first + 2 * i))
         apk = ready()
         for i in range(n):
-            args.device, off = f'emulator-{first + 2 * i}', []
+            tablet.device, off = f'emulator-{first + 2 * i}', []
 
             def up():
                 if tablets[i].poll() is not None:
                     raise RuntimeError(
-                        f'a virtual tablet stopped by itself: {out / f"emulator.{first + 2 * i}.log"}'
+                        f'a virtual tablet stopped by itself: {tablet.out / f"emulator.{first + 2 * i}.log"}'
                     )
                 if not off and quiet():
                     off.append(1)
@@ -449,7 +317,7 @@ def share(todo, n, ready, tell, again=True):
                         'utf8',
                         __file__,
                         '--device',
-                        args.device,
+                        tablet.device,
                         '--apk',
                         str(apk),
                         '--each',
@@ -477,7 +345,7 @@ def share(todo, n, ready, tell, again=True):
         for r in runs:
             r.kill()
         for i, t in enumerate(tablets):
-            args.device = f'emulator-{first + 2 * i}'
+            tablet.device = f'emulator-{first + 2 * i}'
             try:
                 adb('emu', 'kill', check=False)
                 t.wait(60)
@@ -567,7 +435,6 @@ def mine(k):
 
 
 def main():
-    global args, out
     a = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
@@ -598,7 +465,8 @@ def main():
     a.add_argument(
         '--times', type=int, default=1, help='to catch one that fails only now and then'
     )
-    args = a.parse_args()
+    a.parse_args(namespace=args)
+    tablet.device, tablet.apk = args.device, args.apk
     if 'phone' in args.names:
         args.names = [n for n in args.names if n != 'phone'] + [
             t.__name__ for t in TESTS if t.__name__.startswith('phone_')
@@ -611,11 +479,11 @@ def main():
         sys.exit(
             f'no such test: {", ".join(sorted(unknown))}. There are: {", ".join(t.__name__ for t in TESTS)}'
         )
-    if args.device and not args.device.startswith('emulator-'):
+    if tablet.device and not tablet.device.startswith('emulator-'):
         sys.exit('only a virtual tablet: these tests remove files')
-    out = Path(tempfile.mkdtemp(prefix='tablet.tests.'))
-    print(f'Pictures: {out}', flush=True)
-    before = {} if args.device or args.apk else covers.now('tablet')
+    tablet.out = Path(tempfile.mkdtemp(prefix='tablet.tests.'))
+    print(f'Pictures: {tablet.out}', flush=True)
+    before = {} if tablet.device or tablet.apk else covers.now('tablet')
     if args.changed:
         want = set(covers.due('tablet', before))
         todo = [t for t in todo if t.__name__ in want]
@@ -631,18 +499,18 @@ def main():
         if not todo:
             sys.exit(print(tested.say('tablet')))
         print(f'Left: {", ".join(t.__name__ for t in todo)}', flush=True)
-    if not args.device:
+    if not tablet.device:
         rules()
         code, counts = (
             tested.code('tablet'),
             [],
         )  # counts: the hash of the app's file, once it's sure that these tests count for a release
-        same = DEV and not args.apk and tested.kept()
+        same = DEV and not tablet.apk and tested.kept()
         if same:
             print(f'The app they ran on before: {same}', flush=True)
         build = (
             None
-            if args.apk or same
+            if tablet.apk or same
             else subprocess.Popen(
                 [
                     sys.executable,
@@ -650,7 +518,7 @@ def main():
                     'utf8',
                     str(PANE / 'android/build_app.py'),
                     '--out',
-                    str(out),
+                    str(tablet.out),
                 ],
                 stdout=subprocess.PIPE,
                 stderr=subprocess.STDOUT,
@@ -664,7 +532,7 @@ def main():
                 says = build.communicate()[0]
                 if build.returncode:
                     sys.exit(says[-3000:])
-            app = Path(args.apk or same or out / 'study.pane.apk')
+            app = Path(tablet.apk or same or tablet.out / 'study.pane.apk')
             until(
                 lambda: app.exists() or app.with_name('none').exists(), 'the app being built', 200
             )  # on GitHub another computer builds it meanwhile
@@ -719,7 +587,7 @@ def one(t, name):
     try:
         for again in range(3, -1, -1):
             uncovered()
-            if (W, H) != (1920, 1200) or shot().size != (W, H):
+            if (tablet.w, tablet.h) != (1920, 1200) or shot().size != (tablet.w, tablet.h):
                 size()  # the test before made it another size, or couldn't put it back
             fresh()
             try:
@@ -742,7 +610,7 @@ def one(t, name):
             "logcat -b all -d -v time | grep -vE 'SettingsToPropertiesMapper|gs.intelligence|PrefCtrlListHelper|CredManRegistration' | tail -n 20000"
         )  # what Android itself says: whether it closed the app, and why
         shot(f'{t.__name__}.failed')
-        (out / f'{t.__name__}.failed.txt').write_text(
+        (tablet.out / f'{t.__name__}.failed.txt').write_text(
             look_now() or '', encoding='utf-8'
         )  # and what a screen reader would read on it
     log = sh('logcat -d -s AndroidRuntime:E pane:W')
@@ -750,10 +618,8 @@ def one(t, name):
         collected(name)
     if 'the ink was still being drawn' in log and not wrong:
         wrong = "the ink library's drawing thread didn't stop in time (Guard)"
-    crash = (
-        'FATAL EXCEPTION: ' in log
-        and f'Process: {APP}' in log
-        or re.search(r'am_crash.*\b' + re.escape(APP), sh('logcat -b events -d -s am_crash:I'))
+    crash = ('FATAL EXCEPTION: ' in log and f'Process: {APP}' in log) or re.search(
+        r'am_crash.*\b' + re.escape(APP), sh('logcat -b events -d -s am_crash:I')
     )  # the second: also one in native code, as in a library that draws
     if not wrong and 'picture had no size' in log:
         wrong = 'a page was gone to before its view had a size (Guard)'
@@ -763,8 +629,8 @@ def one(t, name):
         asked = time.time()
         sh(':')
         slow = f' [the tablet took {time.time() - asked:.1f} s to answer, and usually 0.1]'  # how busy this computer was
-        (out / f'{t.__name__}.log').write_text(log, encoding='utf-8')
-        (out / f'{t.__name__}.android.log').write_text(system, encoding='utf-8')
+        (tablet.out / f'{t.__name__}.log').write_text(log, encoding='utf-8')
+        (tablet.out / f'{t.__name__}.android.log').write_text(system, encoding='utf-8')
     spent = ', '.join(
         f'{n} {s:.0f}' for n, s in sorted(SPENT.items(), key=lambda x: -x[1]) if s >= 1
     )
@@ -793,11 +659,11 @@ def measures():
             'node',
             str(HERE / 'measure.pages.ts'),
             str(SDK / f'platform-tools/adb{EXE}'),
-            args.device,
+            tablet.device,
             APP,
             str(to / 'pages'),
         ],
-        stderr=(to / f'pages.{args.device}.log').open('w'),
+        stderr=(to / f'pages.{tablet.device}.log').open('w'),
     )
 
 
@@ -807,13 +673,14 @@ def collected(name):
     to = Path(args.measured) / 'java'
     to.mkdir(exist_ok=True)
     for f in sh(f'cd {MEASURED} && ls *.exec').split():
-        (to / f'{name}.{args.device}.{f}').write_bytes(adb('exec-out', f'cat {MEASURED}/{f}'))
+        (to / f'{name}.{tablet.device}.{f}').write_bytes(adb('exec-out', f'cat {MEASURED}/{f}'))
     sh(f'am force-stop {APP}; cd {MEASURED} && rm -f *.exec *.part here.*')
 
 
 def each(todo):
     """Run these on the virtual tablet that's there (--device): the ones no other tablet has taken. One that fails runs once more at the end. If it passes then, that counts, and it's named
-    (tested.py): it can be a fault that shows only now and then."""
+    (tested.py): it can be a fault that shows only now and then.
+    """
     until(
         lambda: adb('root', check=False) and time.sleep(2) is None and sh('id -u').strip() == '0',
         'the virtual tablet letting the tests in',
@@ -835,13 +702,13 @@ def each(todo):
         'settings put global hide_error_dialogs 1'
     )  # before anything else is asked of it: while it's still starting is when its own programs freeze
     adb('uninstall', APP, check=False)
-    adb('install', '-r', args.apk)
+    adb('install', '-r', tablet.apk)
     adb('push', eyes(), '/data/local/tmp/eyes.jar')
     sh(
         'settings put secure long_press_timeout 5000'
     )  # a tap on a slow tablet can last over half a second, which is a long press otherwise: it selects a button's word and doesn't press it
     sh(
-        f'settings put system screen_off_timeout 1800000; settings put global stay_on_while_plugged_in 7; wm dismiss-keyguard'
+        'settings put system screen_off_timeout 1800000; settings put global stay_on_while_plugged_in 7; wm dismiss-keyguard'
     )
     rested()
     busy = (
@@ -849,7 +716,7 @@ def each(todo):
             [
                 str(SDK / f'platform-tools/adb{EXE}'),
                 '-s',
-                args.device,
+                tablet.device,
                 'shell',
                 'for i in 1 2 3 4 5 6; do while :; do :; done & done; wait # makes.it.slow',
             ],
@@ -871,8 +738,8 @@ def each(todo):
         sh(
             'pkill -f makes.it.slo[w]'
         )  # they go on by themselves, and a tablet that's kept got slower with every run
-    if EYES:
-        EYES.kill()
+    if tablet.eyes:
+        tablet.eyes.kill()
     print('all passed' if not bad else f'{bad} failed')
     sys.exit(1 if bad else 0)
 

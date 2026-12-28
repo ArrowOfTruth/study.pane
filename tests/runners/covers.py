@@ -19,7 +19,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 TESTS, PANE = HERE.parent, HERE.parents[1]
 sys.path.insert(0, str(PANE / 'course.tools'))
-from where import AWAY  # noqa: E402
+from where import AWAY
 
 RECORD = AWAY / 'tests/passed.json'
 

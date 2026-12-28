@@ -16,7 +16,7 @@ from pathlib import Path
 PANE = Path(__file__).resolve().parents[2]
 HERE = PANE / 'tests/sync'
 sys.path.insert(0, str(PANE / 'android'))
-import build_app as b  # noqa: E402
+import build_app as b
 
 APP = [
     PANE / 'android/java/study/pane/app' / f'{n}.java'

@@ -1,26 +1,63 @@
 """What's only so at a phone's size. Part of tablet.py, which runs it."""
 
+import os
+import re
 
-def fits_in(*names):
-    """Nothing on the screen goes past its sides, and what's on the same bar doesn't overlap. These are on it."""
-    x = dump()
-    got = [
-        (html.unescape(d or t), *map(int, b))
-        for t, d, *b in re.findall(
-            r'<node[^>]* text="([^"]*)"[^>]* content-desc="([^"]*)"[^>]*bounds="\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\]"',
-            x,
-        )
-        if t or d
-    ]
-    bar = sorted((g for g in got if g[4] <= TOP + 3), key=lambda g: g[1])
-    got = [g for g in got if any(g[1:])]  # nothing of it shows: it's further down
-    assert all(a >= 0 and c <= W and c > a for _, a, _, c, _ in got), [
-        g for g in got if g[1] < 0 or g[3] > W or g[3] <= g[1]
-    ]
-    assert all(p[3] <= q[1] + 1 for p, q in zip(bar, bar[1:])), bar
-    missing = set(names) - {g[0] for g in got}
-    assert not missing, (missing, [g[0] for g in got])
-    return [g[0] for g in bar]
+from device import (
+    APP,
+    BKEY,
+    BOOK,
+    BWKSHT,
+    FILM,
+    KEY,
+    PHONE,
+    ROOT,
+    WKSHT,
+    phone,
+    push,
+    sh,
+    shot,
+    size,
+    tablet,
+    until,
+)
+from drive import drive
+from kit import (
+    AT,
+    LINE,
+    PAINT,
+    book_at,
+    bounds,
+    chapter,
+    completed,
+    favorite,
+    fits_in,
+    ink,
+    kept,
+    leave,
+    local,
+    look,
+    more,
+    movie,
+    near,
+    opened,
+    page,
+    pen,
+    prefs,
+    press,
+    rainbow,
+    red,
+    says,
+    screen,
+    scroll,
+    settle,
+    stamps,
+    stamps_on,
+    tap,
+    tap_first,
+    tap_like,
+    with_book,
+)
 
 
 @phone
@@ -96,7 +133,7 @@ def phone_wksht():
     tap('Pens')
     favorite(2)
     settle(1)
-    mid = (H + TOP) // 2 + 60
+    mid = (tablet.h + tablet.top) // 2 + 60
     pen(('p=0.5', (300, mid), (700, mid)))
     shot('phone.page.4')
     d = leave()
@@ -138,11 +175,13 @@ def phone_vid():
     until(lambda: FILM in kept('vids').get('all', ''), 'the list of vids')
     opened(tools=False)
     more('Vid')
-    until(lambda: red(shot().getpixel((W // 2, TOP * 3))), 'the vid playing')
+    until(lambda: red(shot().getpixel((tablet.w // 2, tablet.top * 3))), 'the vid playing')
     tap('Play or pause')
     v = until(lambda: bounds('Vid window'), 'the window')
     shot('phone.vid')
-    assert v[0] == 0 and v[2] == W and abs(v[1] - TOP) < 4 and v[3] < H * 0.6, v
+    assert (
+        v[0] == 0 and v[2] == tablet.w and abs(v[1] - tablet.top) < 4 and v[3] < tablet.h * 0.6
+    ), v
     fits_in('Pens', 'Menu', 'Close the vid')
     assert not bounds('Dock the vid left') and not bounds('Float the vid'), (
         'there is no other place for it'
@@ -150,7 +189,9 @@ def phone_vid():
     sh(f'input swipe 300 {v[1] + 40} 300 {v[1] + 700} 500')
     assert bounds('Vid window') == v, 'it moved'
     e = bounds('Resize the vid')
-    sh(f'input swipe {W // 2} {(e[1] + e[3]) // 2} {W // 2} {(e[1] + e[3]) // 2 - 200} 600')
+    sh(
+        f'input swipe {tablet.w // 2} {(e[1] + e[3]) // 2} {tablet.w // 2} {(e[1] + e[3]) // 2 - 200} 600'
+    )
     settle(0.5)
     n = bounds('Vid window')
     assert n[:3] == v[:3] and n[3] < v[3] - 100, (v, n)
@@ -158,7 +199,7 @@ def phone_vid():
     settle(1.5)
     shot('phone.vid.wide')
     r = until(lambda: bounds('Vid window'), 'the window')
-    assert r[2] == W and r[0] > W * 0.3 and r[3] == H, r
+    assert r[2] == tablet.w and r[0] > tablet.w * 0.3 and r[3] == tablet.h, r
     tap('Dock the vid left')
     assert until(lambda: bounds('Vid window'), 'the window')[0] == 0
     press('back')
@@ -170,7 +211,10 @@ def phone_vid():
         lambda: tap_like('Resume at') or tap_like('Watch'), "the vid's button"
     )  # by itself, on the whole screen. Where the vid had come to 5 seconds, it goes on from there
     until(
-        lambda: any(red(shot().getpixel((W // 2, y))) for y in range(H // 5, H, H // 10)),
+        lambda: any(
+            red(shot().getpixel((tablet.w // 2, y)))
+            for y in range(tablet.h // 5, tablet.h, tablet.h // 10)
+        ),
         'the vid',
     )
     settle(1)
@@ -191,7 +235,9 @@ def phone_reads():
     fits_in()
     tap('Start at p. 3')
     says('P.3/6')
-    assert near(shot('phone.reads').getpixel((W // 2, (H + TOP) // 2)), PAINT[2])
+    assert near(
+        shot('phone.reads').getpixel((tablet.w // 2, (tablet.h + tablet.top) // 2)), PAINT[2]
+    )
     fits_in('Search', 'Mark completed', 'Done')
     scroll(lambda: 'P.4/6' in screen())
     scroll(lambda: 'P.3/6' in screen(), up=False)
@@ -211,7 +257,9 @@ def phone_book():
     more('Book')
     b = book_at(3)
     shot('phone.book')
-    assert b[0] == 0 and b[2] == W and abs(b[1] - TOP) < 4 and b[3] < H * 0.6, b
+    assert (
+        b[0] == 0 and b[2] == tablet.w and abs(b[1] - tablet.top) < 4 and b[3] < tablet.h * 0.6
+    ), b
     fits_in('Pens', 'Menu', 'Close the book')
     size(*PHONE, wide=True)
     settle(1.5)
@@ -221,12 +269,13 @@ def phone_book():
     def middle():  # once the page has its new size, which takes a busy tablet a moment
         i = shot('phone.book.wide')
         return any(
-            i.getpixel((x, y))[2] > 140 > i.getpixel((x, y))[1] + 60 for y in range(180, H // 2)
+            i.getpixel((x, y))[2] > 140 > i.getpixel((x, y))[1] + 60
+            for y in range(180, tablet.h // 2)
         )
 
     until(middle, 'page 2 in the middle', 8)
     book_at(3)
-    assert r[3] == H and (r[0] == 0 or r[2] == W) and r[2] - r[0] < 0.6 * W, r
+    assert r[3] == tablet.h and (r[0] == 0 or r[2] == tablet.w) and r[2] - r[0] < 0.6 * tablet.w, r
     leave(BWKSHT)
     kept = sh(f'cat /data/data/{APP}/shared_prefs/wksht.pages.xml')
     assert re.search(re.escape(os.path.basename(BWKSHT)) + r'" value="1"', kept), (

@@ -19,7 +19,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'course.tools'))
-from where import AWAY  # noqa: E402
+from where import AWAY
 
 LEFT = re.compile(r'(tablet|pane)\.tests\.\w+(\.first)?')
 BUSY = 5 * 60

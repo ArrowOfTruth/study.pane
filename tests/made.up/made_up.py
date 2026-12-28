@@ -14,14 +14,23 @@ Six, because that's the most the user takes at once. What the pane reads is all 
 The vids are plain color with a tone, as long as a real one but small. The books are pages of made-up sentences.
 """
 
-import concurrent.futures as cf, datetime, hashlib, html, json, os, random, re, shutil, subprocess, sys
+import concurrent.futures as cf
+import datetime
+import hashlib
+import json
+import os
+import random
+import re
+import shutil
+import subprocess
+import sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 PANE = HERE.parents[1]
 sys.path[:0] = [str(PANE / 'course.tools'), str(HERE)]
-from where import AWAY  # noqa: E402
-import semester  # noqa: E402
+import made_semester
+from where import AWAY
 
 PAGES = HERE / 'pages'
 STILL = (
@@ -677,7 +686,46 @@ def questions(c, scope, u):
 
 # ---- making the files
 
-WORDS = 'the wind a line of paper and thin wood in slow turns over cold hills while someone holds on with both hands until it is late or the string runs out near an old gate by quiet water'.split()
+WORDS = [
+    'the',
+    'wind',
+    'a',
+    'line',
+    'of',
+    'paper',
+    'and',
+    'thin',
+    'wood',
+    'in',
+    'slow',
+    'turns',
+    'over',
+    'cold',
+    'hills',
+    'while',
+    'someone',
+    'holds',
+    'on',
+    'with',
+    'both',
+    'hands',
+    'until',
+    'it',
+    'is',
+    'late',
+    'or',
+    'the',
+    'string',
+    'runs',
+    'out',
+    'near',
+    'an',
+    'old',
+    'gate',
+    'by',
+    'quiet',
+    'water',
+]
 
 
 def sentences(seed, about, n):
@@ -755,7 +803,7 @@ def asking(to, title, pages, about, how, inked=0):
                     if ask == 'draw':
                         p.draw_rect((82, y + 18, 1140, 700), color=(0.75, 0.75, 0.75), width=1)
                         if how == 'answers' or n <= inked + 1:
-                            semester.kite(
+                            made_semester.kite(
                                 p,
                                 330,
                                 y + 34,
@@ -772,9 +820,9 @@ def asking(to, title, pages, about, how, inked=0):
                             (88, y + 47), a.format('', says), fontsize=19, color=(0.1, 0.3, 0.65)
                         )
                     elif n <= inked + 1:
-                        semester.hand(p, a.format('', says), 90, y + 48, 2.5)
+                        made_semester.hand(p, a.format('', says), 90, y + 48, 2.5)
                         if not k:
-                            semester.lit(p, 54, 34, 330, 70)
+                            made_semester.lit(p, 54, 34, 330, 70)
             p.insert_text((WIDE[0] / 2, WIDE[1] - 8), str(n), fontsize=9)
         d.set_metadata({'title': title})
         to.parent.mkdir(parents=True, exist_ok=True)
@@ -1269,7 +1317,7 @@ def stamp():
             f.read_bytes()
             for f in [
                 Path(__file__),
-                HERE / 'semester.py',
+                HERE / 'made_semester.py',
                 PANE / 'course.tools/cards.py',
                 *sorted(PAGES.glob('*')),
                 KINDS,
@@ -1322,7 +1370,7 @@ def make(to=OUT, maps=True, films=True):
             )
             to_.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(f, to_)
-        semester.make(new, COURSES, section)
+        made_semester.make(new, COURSES, section)
         put(new / 'made', stamp())
     old = to.with_name(f'{to.name}.old.{os.getpid()}')
     if to.exists():

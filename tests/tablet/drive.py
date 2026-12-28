@@ -1,5 +1,85 @@
 """OneDrive: signing in, syncing, what to do when both sides changed, copies that are kept, updates, and downloads. Microsoft stands in for the real one. Part of tablet.py, which runs it."""
 
+import base64
+import contextlib
+import hashlib
+import html
+import http.server
+import json
+import os
+import random
+import re
+import struct
+import subprocess
+import sys
+import threading
+import time
+import urllib.parse
+from pathlib import Path
+
+import pymupdf
+from device import (
+    APP,
+    BOOK,
+    FILM,
+    KEPT,
+    KEY,
+    ROOT,
+    VID2,
+    WKSHT,
+    adb,
+    push,
+    sh,
+    shot,
+    small,
+    tablet,
+    until,
+)
+from kit import (
+    AT,
+    LINE,
+    PAINT,
+    chapter,
+    dump,
+    favorite,
+    here,
+    ink,
+    kept,
+    leave,
+    local,
+    look,
+    md5,
+    movie,
+    near,
+    opened,
+    page,
+    paper,
+    pen,
+    pick,
+    pixels,
+    prefs,
+    press,
+    quick,
+    rainbow,
+    reach,
+    red,
+    saved,
+    says,
+    screen,
+    scroll,
+    settle,
+    stamps,
+    stamps_on,
+    tap,
+    tap_at,
+    tap_first,
+    tap_last,
+    tap_like,
+    top,
+)
+
+PANE = Path(__file__).resolve().parents[2]
+
 # from rclone's own tests of it
 for a, b in {
     '': 'AAAAAAAAAAAAAAAAAAAAAAAAAAA=',
@@ -12,7 +92,8 @@ for a, b in {
 
 class Microsoft:
     """Stands in for Microsoft's sign-in and OneDrive, on this computer. It has folders and files with ids and versions, says what changed, and takes uploads in
-    pieces, by the same rules as the real one. It keeps what the app asked, and lists anything the app must never do."""
+    pieces, by the same rules as the real one. It keeps what the app asked, and lists anything the app must never do.
+    """
 
     TOP = 'My files/courses'
     ID = re.search(
@@ -84,7 +165,7 @@ class Microsoft:
                 body = self.rfile.read(int(self.headers.get('Content-Length') or 0))
                 if me.cut:
                     self.close_connection = True  # a connection that was open already ends too
-                    return
+                    return None
                 me.asked.append((self.command, path))
                 if path in ('/version.json', '/study.pane.apk'):
                     return (
@@ -342,8 +423,7 @@ class Microsoft:
                 if (
                     a != len(s['data'])
                     or b - a + 1 != len(body)
-                    or b + 1 < all
-                    and len(body) % 327_680
+                    or (b + 1 < all and len(body) % 327_680)
                     or len(body) >= 60 << 20
                 ):
                     me.wrong.append(f'a piece that is not right: {a}-{b}/{all}, {len(body)}')
@@ -409,8 +489,8 @@ class Microsoft:
 
     def tell(self):
         """Something changed."""
-        for page in list(self.lines):
-            self.say(page, '42/notifications,["notification",{"subscriptionId":"one"}]')
+        for line in list(self.lines):
+            self.say(line, '42/notifications,["notification",{"subscriptionId":"one"}]')
 
     # what's in it
 
@@ -597,10 +677,8 @@ def sync(what='just now', seconds=60, button='Sync now'):
         return says(what)
     until(
         lambda: (
-            settled()
-            and (kept('sync').get('last', '0'), kept('sync').get('trouble', '')) != was
-            or what != 'just now'
-            and what in screen()
+            (settled() and (kept('sync').get('last', '0'), kept('sync').get('trouble', '')) != was)
+            or (what != 'just now' and what in screen())
         ),
         'a sync',
         seconds,
@@ -630,13 +708,13 @@ def allow(m, name):
     until(
         lambda: any(
             p[2] > 180 and p[0] < 60 and p[1] < 60
-            for p in pixels(shot(name).crop((0, H // 20, W, H // 2)))
+            for p in pixels(shot(name).crop((0, tablet.h // 20, tablet.w, tablet.h // 2)))
         ),
         "Microsoft's page, drawn",
         60,
     )
     settle(1)
-    tap_at(W // 2, H // 2)
+    tap_at(tablet.w // 2, tablet.h // 2)
 
 
 def onedrive():
@@ -889,7 +967,8 @@ def replaces():
                     1
                     for x in range(190, 430, 7)
                     if any(
-                        max(i.getpixel((x, y))) < 200 for y in range(H // 2 + 100, H // 2 + 200)
+                        max(i.getpixel((x, y))) < 200
+                        for y in range(tablet.h // 2 + 100, tablet.h // 2 + 200)
                     )
                 )
                 if (i := shot('replaces.one'))
@@ -951,7 +1030,7 @@ def replaces():
 def updates():
     """A newer version of the app comes from GitHub, without a sign-in, and only when it's whole. A sync brings it too, also with the app closed, and it's offered. One in OneDrive counts for nothing."""
     code = int(re.search(r'versionCode=(\d+)', sh(f'dumpsys package {APP}'))[1])
-    folder = out / f'newer.{threading.get_ident()}'
+    folder = tablet.out / f'newer.{threading.get_ident()}'
     p = subprocess.run(
         [
             sys.executable,
@@ -1056,7 +1135,7 @@ def updates():
 def returns():
     """After an update, the app opens where you were: a flashcard with its answer showing. Closed by you, it opens on the calendar as always."""
     code = int(re.search(r'versionCode=(\d+)', sh(f'dumpsys package {APP}'))[1])
-    folder = out / f'after.{threading.get_ident()}'
+    folder = tablet.out / f'after.{threading.get_ident()}'
     p = subprocess.run(
         [
             sys.executable,
@@ -1135,7 +1214,7 @@ def returns():
         settle(1.5)
         assert 'Question 3?' not in screen(), 'closed for good, it starts over'
     finally:
-        adb('install', '-r', '-d', args.apk)
+        adb('install', '-r', '-d', tablet.apk)
 
 
 def untouched():
@@ -1166,7 +1245,8 @@ def untouched():
 
 def syncs():
     """What you write is never lost: changed only here, it goes up. Changed only in OneDrive, it comes down, but never under a wksht that's open. Changed in both, even while it's on its way up,
-    nothing is touched until you choose."""
+    nothing is touched until you choose.
+    """
     new = lambda t: paper(title=t)
     with Microsoft(cloud()) as m:
         drive()
@@ -1312,7 +1392,8 @@ def syncs():
 
 def lives():
     """While the app is in front, OneDrive says at once when something changed. A newer copy of the wksht that's open takes its place by itself, at the same spot, once you've stopped writing and all of yours is in OneDrive.
-    What you write goes up 10 seconds after the pen rests, without closing it. When it comes while you write, nothing of yours is touched, and you choose."""
+    What you write goes up 10 seconds after the pen rests, without closing it. When it comes while you write, nothing of yours is touched, and you choose.
+    """
 
     def line(b, y):
         """The same wksht, with a line on its third page."""
@@ -1322,8 +1403,8 @@ def lives():
 
     red = lambda i: sum(
         1
-        for y in range(TOP + 60, H - 60, 2)
-        if (lambda p: p[0] > 180 and p[1] < 90 and p[2] < 90)(i.getpixel((W // 2, y)))
+        for y in range(tablet.top + 60, tablet.h - 60, 2)
+        if (lambda p: p[0] > 180 and p[1] < 90 and p[2] < 90)(i.getpixel((tablet.w // 2, y)))
     )
     m = Microsoft(cloud())
     m.live = True
@@ -1346,7 +1427,7 @@ def lives():
         opened()  # nobody writes on it: the newer one comes, and you're still where you were
         scroll(lambda: 'P.3/6' in screen())  # a slow tablet scrolls less far with the same swipe
         sh(
-            f'input swipe {W // 3} {H * 3 // 4} {W // 3} {H // 2} 800'
+            f'input swipe {tablet.w // 3} {tablet.h * 3 // 4} {tablet.w // 3} {tablet.h // 2} 800'
         )  # and not at the top of a page, where it would stop by itself
         settle(2)
         until(lambda: m.lines, 'the line, with a wksht open', 40)
@@ -1360,14 +1441,17 @@ def lives():
         after = shot('lives.after')
         assert top() == 'WkshtActivity'
         same = lambda i: [
-            [max(p) > 128 for p in i.crop((x, TOP + 60, x + 1, H - 60)).get_flattened_data()]
-            for x in (W // 5, W * 4 // 5)
+            [
+                max(p) > 128
+                for p in i.crop((x, tablet.top + 60, x + 1, tablet.h - 60)).get_flattened_data()
+            ]
+            for x in (tablet.w // 5, tablet.w * 4 // 5)
         ]
         differ = sum(a != b for x, y in zip(same(before), same(after)) for a, b in zip(x, y))
         assert differ < 40, f'it is at another spot now: {differ}'
 
         n = m.count('PUT', '/up/')  # what you write now goes up by itself, once the pen has rested
-        pen(('p=0.5', (W * 0.3, H * 0.4), (W * 0.6, H * 0.4)))
+        pen(('p=0.5', (tablet.w * 0.3, tablet.h * 0.4), (tablet.w * 0.6, tablet.h * 0.4)))
         t = time.time()
         until(lambda: stamps(pymupdf.open(stream=local())) == 1, 'the save', 40)
         until(lambda: m.get(WKSHT) == local(), 'your writing in OneDrive', 60)
@@ -1376,11 +1460,11 @@ def lives():
         ), f'after {time.time() - t:.0f} s'
 
         until(lambda: m.lines, 'the line')  # it comes while you write
-        pen(('p=0.5', (W * 0.3, H * 0.5), (W * 0.6, H * 0.5)))
+        pen(('p=0.5', (tablet.w * 0.3, tablet.h * 0.5), (tablet.w * 0.6, tablet.h * 0.5)))
         theirs = line(m.get(WKSHT), 400)
         m.put(WKSHT, theirs)
         m.tell()
-        pen(('p=0.5', (W * 0.3, H * 0.55), (W * 0.6, H * 0.55)))
+        pen(('p=0.5', (tablet.w * 0.3, tablet.h * 0.55), (tablet.w * 0.6, tablet.h * 0.55)))
         until(lambda: stamps(pymupdf.open(stream=local())) == 3, 'all three strokes', 40)
         mine = local()
         time.sleep(16)  # longer than the pen has to rest
@@ -1422,7 +1506,11 @@ def costs():
             sh(f'am start -W -n {APP}/.MainActivity')
             until(lambda: FILM in kept('vids').get('all', ''), 'the list of vids')
             sh(f"am start -W -n {APP}/.VidActivity --es key '{KEY}'")
-            until(lambda: red(shot().getpixel((W // 2, H // 2))), 'the vid from OneDrive', 40)
+            until(
+                lambda: red(shot().getpixel((tablet.w // 2, tablet.h // 2))),
+                'the vid from OneDrive',
+                40,
+            )
             tap('Play or pause')
             charge(True)
             says('so the vid stopped')
@@ -1649,14 +1737,21 @@ def downloads():
         tap('Start at p. 3')
         until(lambda: top() == 'ReadActivity', 'the book', 30)
         until(
-            lambda: any(near(shot().getpixel((W // 2, y)), PAINT[2]) for y in (100, 200, H // 2)),
+            lambda: any(
+                near(shot().getpixel((tablet.w // 2, y)), PAINT[2])
+                for y in (100, 200, tablet.h // 2)
+            ),
             'page 3, where its section starts',
         )
         assert not [p for p in here() if '/source/' in p]
         press('back')
         until(lambda: top() == 'MainActivity', 'the main screen')
         tap('Watch')
-        until(lambda: red(shot().getpixel((W // 2, H // 2))), 'the vid from OneDrive', 40)
+        until(
+            lambda: red(shot().getpixel((tablet.w // 2, tablet.h // 2))),
+            'the vid from OneDrive',
+            40,
+        )
         assert top() == 'VidActivity'
         tap('Play or pause')
         press('back')

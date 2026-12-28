@@ -1,4 +1,4 @@
-// The middle of a semester with six courses (semester.py), a few minutes before a lecture: everything there is to do, seen, read, and written, at any width without one thing over another.
+// The middle of a semester with six courses (made.up/made_semester.py), a few minutes before a lecture: everything there is to do, seen, read, and written, at any width without one thing over another.
 // The readme's pictures of the computer are taken here (tools/pictures.py), and the ones of a tablet and a phone in tablet/semester.py, of the same day.
 const fs=require('fs'),path=require('path');
 module.exports=async t=>{ const {app,say,wait,calm,until,byKind,js,shot,D,AT}=t; const C='kite.101', K=n=>`read:ch.18:hale:18-${n}`, FROM=path.join(AT,'study.pane');

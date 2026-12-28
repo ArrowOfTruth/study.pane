@@ -1,12 +1,21 @@
 """What holds for every screen of the app: a screen reader can say each button, a finger can hit it, and a long evening leaves nothing behind. Part of tablet.py, which runs it."""
 
+import re
+
+from device import APP, FILM, KEY, ROOT, push, sh, tablet, until
+from kit import chapter, dump, leave, movie, opened, press, screen, settle, tap, top, unfold
+
 
 def buttons(where):
     """Every button on the screen: each has a name of its own or in it, and is large enough for a finger. Android's own bars don't count, nor what's cut off by the edge of what scrolls."""
     import xml.etree.ElementTree as xml
 
     root = xml.fromstring(dump()[dump().index('<?xml') if '<?xml' in dump() else 0 :])
-    bad, n, dp = [], 0, min(W, H) / (750 if min(W, H) == 1200 else 411)  # pixels to a dp
+    bad, n, dp = (
+        [],
+        0,
+        min(tablet.w, tablet.h) / (750 if min(tablet.w, tablet.h) == 1200 else 411),
+    )  # pixels to a dp
     for e in root.iter('node'):
         if (
             e.get('clickable') != 'true'
@@ -16,7 +25,7 @@ def buttons(where):
             continue
         x1, y1, x2, y2 = map(int, re.findall(r'\d+', e.get('bounds')))
         if (
-            x2 - x1 < 3 or y2 - y1 < 3 or x1 <= 0 and x2 >= W and y2 - y1 > H / 3
+            x2 - x1 < 3 or y2 - y1 < 3 or (x1 <= 0 and x2 >= tablet.w and y2 - y1 > tablet.h / 3)
         ):  # not on the screen, or the page itself
             continue
         name = ' '.join(
@@ -31,7 +40,7 @@ def buttons(where):
         elif (
             min(x2 - x1, y2 - y1) < 23.5 * dp
             and y1 > 0
-            and y2 < H - 2
+            and y2 < tablet.h - 2
             and 'SeekBar' not in e.get('class')
         ):  # 24 dp is the least that WCAG 2.2 asks for. A slider is dragged from beside it too
             bad.append(

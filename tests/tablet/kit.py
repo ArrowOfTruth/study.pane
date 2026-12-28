@@ -1,5 +1,56 @@
 """What all the tests of the Android app use: the wksht made for them, the app as it is the first time, the pen, and reading the screen. Part of tablet.py, which runs it."""
 
+import base64
+import contextlib
+import datetime
+import hashlib
+import html
+import itertools
+import json
+import math
+import os
+import re
+import subprocess
+import tempfile
+import threading
+import time
+from pathlib import Path
+
+import pymupdf
+import tested
+from device import (
+    APP,
+    BKEY,
+    BOOK,
+    BWKSHT,
+    FILM,
+    KEPT,
+    KEY,
+    KEY2,
+    KEYS,
+    PENS,
+    ROOT,
+    SAID,
+    SDK,
+    SLOW,
+    VID2,
+    WKSHT,
+    adb,
+    own,
+    push,
+    sh,
+    shot,
+    small,
+    tablet,
+    timed,
+    until,
+)
+from PIL import Image, ImageChops
+from where import EXE
+
+PANE = Path(__file__).resolve().parents[2]
+HERE = PANE / 'tests/runners'
+
 md5 = lambda b: hashlib.md5(b).hexdigest()
 local = lambda path=WKSHT: adb('exec-out', f"cat '{ROOT}/{path}'")
 
@@ -34,6 +85,7 @@ def saved(path=WKSHT):
         ) from None
 
 
+@timed('looking at pages')
 def look(page):
     """The saved page as a picture, a pixel for each point."""
     p = page.get_pixmap(annots=True)
@@ -44,7 +96,12 @@ def ink(image, box, dark=250):
     """How many pixels in a part of a page have ink, given in the screen's own places on the first page."""
     x1, y1, x2, y2 = box
     c = image.crop(
-        (round(x1 / PT), round((y1 - TOP) / PT), round(x2 / PT), round((y2 - TOP) / PT))
+        (
+            round(x1 / tablet.pt),
+            round((y1 - tablet.top) / tablet.pt),
+            round(x2 / tablet.pt),
+            round((y2 - tablet.top) / tablet.pt),
+        )
     )
     return sum(1 for p in pixels(c) if min(p) < dark)
 
@@ -75,6 +132,7 @@ def prefs(name, **v):
     own(d)
 
 
+@timed('starting over')
 def fresh(tool='PEN', **more):
     """The app as it is the first time, with the test's files and pens."""
     sh(
@@ -177,7 +235,7 @@ def opened(path=WKSHT, key=KEY, tools=True, vid=True):
         lambda: (
             'purple'
             if (lambda p: p[2] > p[1] + 40)(
-                shot().getpixel((round(0.6 * W), TOP + round(75 * PT)))
+                shot().getpixel((round(0.6 * tablet.w), tablet.top + round(75 * tablet.pt)))
             )
             else None
         ),
@@ -189,25 +247,7 @@ def opened(path=WKSHT, key=KEY, tools=True, vid=True):
         settle(0.6)
 
 
-def shot(name=None):
-    for left in (2, 1, 0):
-        try:
-            raw = zlib.decompress(
-                adb('exec-out', 'screencap | gzip -1'), 31
-            )  # as a PNG, it takes a busy tablet much longer
-            w, h, kind = struct.unpack('<3I', raw[:12])
-            assert kind == 1, f'the screen comes in another form: {kind}'
-            i = Image.frombytes('RGBA', (w, h), raw[16:]).convert('RGB')
-            break
-        except zlib.error, struct.error, ValueError:  # only part of the picture came
-            if not left:
-                raise
-            time.sleep(1)
-    if name:
-        i.save(out / f'{"phone." if small() and not name.startswith("phone") else ""}{name}.png')
-    return i
-
-
+@timed('coming to rest')
 def settle(most):
     """Wait until nothing moves on the screen anymore. most: how long that takes when the tablet is busy, which is as long as it waits for something that never stops, like a vid."""
     # first, time for what a tap or key starts to begin: the input itself was taken in before this (READY). The tablet compares its own pictures, so none has to be sent
@@ -227,11 +267,12 @@ def still(name):
     def done():
         time.sleep(0.8)
         was.append(shot(name))
-        return was[-2] and same(was[-2], was[-1], (0, 80, W, 1100)) and was[-1]
+        return was[-2] and same(was[-2], was[-1], (0, 80, tablet.w, 1100)) and was[-1]
 
     return until(done, 'nothing changing anymore')
 
 
+@timed('keys')
 def press(*keys):
     """What Android itself has a key for: back, and the keyboard's Enter."""
     for k in keys:
@@ -284,14 +325,14 @@ def scroll(there, up=True, x=None):
     for _ in range(20):
         if there():
             return
-        a, b = (H * 2 // 3, H // 3) if up else (H // 3, H * 2 // 3)
-        drag(x or W // 2, a, x or W // 2, b)
+        a, b = (tablet.h * 2 // 3, tablet.h // 3) if up else (tablet.h // 3, tablet.h * 2 // 3)
+        drag(x or tablet.w // 2, a, x or tablet.w // 2, b)
     raise AssertionError('never came there, however far a finger moved it')
 
 
 def low():
     """How far down the middle of a vid by itself is: under its bar, which takes more of a phone's screen."""
-    return H * 13 // 20
+    return tablet.h * 13 // 20
 
 
 def middle(name):
@@ -300,17 +341,15 @@ def middle(name):
     return f'{(a + c) // 2} {(b + d) // 2}'
 
 
+@timed('typing')
 def type_(text):
     """Type this, each letter once the one before has been taken in: all at once, a busy tablet's on-screen keyboard can lose one."""
     sh('; '.join(f"input text '{'%s' if c == ' ' else c}'" for c in text))
 
 
-EYES = None  # what reads the screen (Eyes.java), while it runs
-
-
 def eyes():
     """Its program, ready for the virtual tablet. Built once for all of them."""
-    dex = Path(os.environ.get('PANE_EYES') or out / 'eyes.jar')
+    dex = Path(os.environ.get('PANE_EYES') or tablet.out / 'eyes.jar')
     if not dex.exists():
         with tempfile.TemporaryDirectory() as d:
             b = tested.builder()
@@ -342,14 +381,14 @@ def eyes():
     return dex
 
 
+@timed('reading the screen')
 def look_now():
-    global EYES
-    if EYES is None or EYES.poll() is not None:
-        EYES = subprocess.Popen(
+    if tablet.eyes is None or tablet.eyes.poll() is not None:
+        tablet.eyes = subprocess.Popen(
             [
                 str(SDK / f'platform-tools/adb{EXE}'),
                 '-s',
-                args.device,
+                tablet.device,
                 'shell',
                 'CLASSPATH=/data/local/tmp/eyes.jar:/system/framework/uiautomator.jar exec app_process / Eyes 2>/data/local/tmp/eyes.txt',
             ],
@@ -357,13 +396,13 @@ def look_now():
             stdout=subprocess.PIPE,
             stderr=subprocess.DEVNULL,
         )
-    slow = threading.Timer(60, EYES.kill)  # it can't say anymore: another one is started
+    slow = threading.Timer(60, tablet.eyes.kill)  # it can't say anymore: another one is started
     slow.start()
     says = []
     try:
-        EYES.stdin.write(b'\n')
-        EYES.stdin.flush()
-        for line in EYES.stdout:
+        tablet.eyes.stdin.write(b'\n')
+        tablet.eyes.stdin.flush()
+        for line in tablet.eyes.stdout:
             line = line.rstrip(b'\r\n')
             if line == b'end':
                 return b'\n'.join(says).decode(errors='replace').strip()
@@ -380,6 +419,7 @@ def dump():
     return until(look_now, 'Android saying what is on the screen', 60)
 
 
+@timed('taps')
 def tap_at(x, y):
     sh(f'input tap {x} {y}')
 
@@ -467,8 +507,8 @@ def pen(*strokes, rest=1.2):
                     },
                 }
                 for c, a, b in (
-                    (0, 0, W - 1),
-                    (1, 0, H - 1),
+                    (0, 0, tablet.w - 1),
+                    (1, 0, tablet.h - 1),
                     (0x18, 0, 4095),
                     (0x1A, -90, 90),
                     (0x1B, -90, 90),
@@ -519,6 +559,7 @@ def pen(*strokes, rest=1.2):
         whole()
 
 
+@timed('the pen')
 def play(name, ev):
     """What a virtual pen or fingers do, once Android knows them."""
     push(json.dumps(ev[0]), '/data/local/tmp/pen.new.json')
@@ -562,7 +603,7 @@ def spread(x, y, a=60, b=420):
                         'resolution': 0,
                     },
                 }
-                for c, m in ((0x2F, 1), (0x35, W - 1), (0x36, H - 1), (0x39, 65535))
+                for c, m in ((0x2F, 1), (0x35, tablet.w - 1), (0x36, tablet.h - 1), (0x39, 65535))
             ],
         }
     ]
@@ -746,7 +787,7 @@ def chapter():
             return (
                 'The first section' in screen()
             )  # still: a phone that's turning upright shows it first as it was on its side
-        small() and tap_like('Reading') or tap_like('Ch 01') or tap_like(
+        (small() and tap_like('Reading')) or tap_like('Ch 01') or tap_like(
             'Exam 1'
         )  # nothing in it is started, so the exam is folded. One tap for each look: a second would go by where things were
 
@@ -763,7 +804,7 @@ def more(name):
         dump(),
     )
     if (
-        not m or int(m[1]) >= W or int(m[3]) <= int(m[1])
+        not m or int(m[1]) >= tablet.w or int(m[3]) <= int(m[1])
     ):  # the bar can have it further on than a phone's screen goes
         tap('Menu')
     tap(name)
@@ -843,7 +884,12 @@ def reach(name, x=0.75):
             )
         ]
         return next(
-            (tuple(x) for x in b if x[3] - x[1] >= min(x[2] - x[0], H // 30) and x[3] < H), None
+            (
+                tuple(x)
+                for x in b
+                if x[3] - x[1] >= min(x[2] - x[0], tablet.h // 30) and x[3] < tablet.h
+            ),
+            None,
         )
 
     def all_of_it():
@@ -852,13 +898,13 @@ def reach(name, x=0.75):
             settle(0.7)
             now = shows()
             if now == at and (
-                at[3] < H * 0.95 or at == was[0]
+                at[3] < tablet.h * 0.95 or at == was[0]
             ):  # clear of the bottom edge, or the page has ended there
                 return True
         past = at and not now  # it was still sliding, and went by: back a little
         was[0] = at
         sh(
-            f'input swipe {int(W * x)} {H // 2 if past else H * 3 // 4} {int(W * x)} {H * 3 // 4 if past else H // 2} 400'
+            f'input swipe {int(tablet.w * x)} {tablet.h // 2 if past else tablet.h * 3 // 4} {int(tablet.w * x)} {tablet.h * 3 // 4 if past else tablet.h // 2} 400'
         )
         settle(0.7)
 
@@ -873,7 +919,8 @@ def reach(name, x=0.75):
 
 def movie():
     """A vid of 40 seconds that is red for its first half, and blue after, with a tone. It's kept here, so that no tablet needs FFmpeg. It was made with
-    ffmpeg -f lavfi -i color=red:size=640x360:rate=24:duration=20 -f lavfi -i color=blue:size=640x360:rate=24:duration=20 -f lavfi -i sine=duration=40 -filter_complex [0][1]concat[v] -map [v] -map 2 -c:v libx264 -pix_fmt yuv420p -g 24 -c:a aac"""
+    ffmpeg -f lavfi -i color=red:size=640x360:rate=24:duration=20 -f lavfi -i color=blue:size=640x360:rate=24:duration=20 -f lavfi -i sine=duration=40 -filter_complex [0][1]concat[v] -map [v] -map 2 -c:v libx264 -pix_fmt yuv420p -g 24 -c:a aac
+    """
     return (PANE / 'tests/tablet/movie.mkv').read_bytes()
 
 
@@ -927,3 +974,37 @@ def rainbow(w=1224, h=720):
         if h > w:
             p.draw_rect((0, 0, w, 40), fill=(0, 0, 0))
     return d.tobytes(no_new_id=True)
+
+
+def fits_in(*names):
+    """Nothing on the screen goes past its sides, and what's on the same bar doesn't overlap. These are on it."""
+    x = dump()
+    got = [
+        (html.unescape(d or t), *map(int, b))
+        for t, d, *b in re.findall(
+            r'<node[^>]* text="([^"]*)"[^>]* content-desc="([^"]*)"[^>]*bounds="\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\]"',
+            x,
+        )
+        if t or d
+    ]
+    bar = sorted((g for g in got if g[4] <= tablet.top + 3), key=lambda g: g[1])
+    got = [g for g in got if any(g[1:])]  # nothing of it shows: it's further down
+    assert all(a >= 0 and c <= tablet.w and c > a for _, a, _, c, _ in got), [
+        g for g in got if g[1] < 0 or g[3] > tablet.w or g[3] <= g[1]
+    ]
+    assert all(p[3] <= q[1] + 1 for p, q in zip(bar, bar[1:])), bar
+    missing = set(names) - {g[0] for g in got}
+    assert not missing, (missing, [g[0] for g in got])
+    return [g[0] for g in bar]
+
+
+def dates_say(n):
+    d = datetime.date.today() + datetime.timedelta(n)
+    return f'{d:%A}, {d:%B} {d.day}'
+
+
+def closes():
+    """Back closes the search of a book, and the on-screen keyboard before it if that's there, but not the book."""
+    until(lambda: 'EditText' in dump(), 'the search')
+    until(lambda: 'EditText' not in dump() or press('back'), 'the search closing')
+    assert top() == 'ReadActivity', 'Back closes the search first'

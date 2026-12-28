@@ -1,15 +1,89 @@
 """Books, study guides, and maps: reading them, the pen in them, and following the computer. Part of tablet.py, which runs it."""
 
+import contextlib
+import datetime
+import html
+import json
+import os
+import re
+import subprocess
+import threading
+import time
+from pathlib import Path
+
+from device import (
+    APP,
+    BKEY,
+    BOOK,
+    BWKSHT,
+    KEY,
+    KEY2,
+    MADE_UP,
+    ROOT,
+    VID2,
+    WKSHT,
+    adb,
+    push,
+    sh,
+    shot,
+    small,
+    tablet,
+    until,
+)
+from kit import (
+    PAINT,
+    book_at,
+    bounds,
+    chapter,
+    closes,
+    completed,
+    dates_say,
+    drag,
+    dump,
+    fits_in,
+    here,
+    ink,
+    leave,
+    local,
+    look,
+    md5,
+    more,
+    near,
+    opened,
+    page,
+    pen,
+    pick,
+    prefs,
+    press,
+    rainbow,
+    same,
+    saved,
+    says,
+    screen,
+    scroll,
+    settle,
+    stamps,
+    stamps_on,
+    tap,
+    tap_at,
+    tap_first,
+    tap_like,
+    top,
+    with_book,
+)
+
+PANE = Path(__file__).resolve().parents[2]
+
 
 @contextlib.contextmanager
 def computer():
     """The pane on a computer, as far as the tablet can tell: what it says is open is sent the way follow.js does."""
     js = f"""const fs=require('fs');const {{Follow}}=require({json.dumps((PANE / 'windows/follow.js').as_posix())});
       const f=new Follow(process.argv[1],()=>{{try{{return JSON.parse(fs.readFileSync(process.argv[2],'utf8'))}}catch{{return null}}}});f.start();setInterval(()=>f.tell(),500)"""
-    link, now = out / 'link', out / 'now.json'
+    link, now = tablet.out / 'link', tablet.out / 'now.json'
     now.write_text('null')
     port = 40000 + int(
-        args.device.split('-')[1]
+        tablet.device.split('-')[1]
     )  # one for each virtual tablet, since several are tested at once
     adb('emu', 'redir', 'add', f'udp:{port}:47402', check=False)
     pane = subprocess.Popen(
@@ -51,7 +125,7 @@ def follows():
         say(KEY2, VID2, 2)
         until(lambda: stamps(saved()) == 14, 'the first wksht saved')
         d = saved()
-        assert [ink(look(p), (0, 300, W, 1100)) > 100 for p in d] == [
+        assert [ink(look(p), (0, 300, tablet.w, 1100)) > 100 for p in d] == [
             False,
             False,
             True,
@@ -59,11 +133,11 @@ def follows():
             True,
             False,
         ]
-        assert ink(look(d[4]), (0, 300, W, 1100)) < 700, 'the page turned under the pen'
+        assert ink(look(d[4]), (0, 300, tablet.w, 1100)) < 700, 'the page turned under the pen'
         time.sleep(4)
         pen(('p=0.5', (300, 600), (700, 600)))
         d = leave(VID2)
-        assert ink(look(d[1]), (0, 300, W, 1100)) > 100
+        assert ink(look(d[1]), (0, 300, tablet.w, 1100)) > 100
         time.sleep(3)
         assert top() == 'MainActivity', 'it came back after you left it'
         assert re.search(
@@ -78,7 +152,7 @@ def book():
     more('Book')
     b = book_at(1)
     shot('book')
-    assert b[0] == 0 and abs(b[2] - W / 2) < 4 and b[3] == H, b
+    assert b[0] == 0 and abs(b[2] - tablet.w / 2) < 4 and b[3] == tablet.h, b
     page(2)
     book_at(3)
     page(3)
@@ -113,7 +187,7 @@ def book():
     shot('book.section')
     tap('Dock the book right')
     b = until(lambda: bounds('Book window'), 'the window')
-    assert b[2] == W and b[0] > 0.45 * W, b
+    assert b[2] == tablet.w and b[0] > 0.45 * tablet.w, b
     d = leave(BWKSHT)
     assert [stamps_on(p) for p in d] == [0, 0, 1, 1, 0, 0], [stamps_on(p) for p in d]
     f = f'{ROOT}/study.pane/cloud.sync/progress/devices/*/test.999.json'
@@ -224,13 +298,6 @@ def follows_book():
         assert top() == 'MainActivity', 'it came back after you left it'
 
 
-def closes():
-    """Back closes the search of a book, and the on-screen keyboard before it if that's there, but not the book."""
-    until(lambda: 'EditText' in dump(), 'the search')
-    until(lambda: 'EditText' not in dump() or press('back'), 'the search closing')
-    assert top() == 'ReadActivity', 'Back closes the search first'
-
-
 def reads():
     """A book opens in the app at the page of its section, and a finger moves it on. Back closes what's open: the search first, then the book."""
     push(rainbow(), f'{ROOT}/{BOOK}')
@@ -336,7 +403,8 @@ def opens():
 
 def beside():
     """The calendar is the first thing beside a chapter, or a screen of its own on a phone: its month, its week, and under both the day you pick, with its classes and what's still left. On a tablet, the map and the guide
-    are there too, and the guide's buttons work. A section put on a day is kept in this device's own progress."""
+    are there too, and the guide's buttons work. A section put on a day is kept in this device's own progress.
+    """
     f, real = f'{ROOT}/study.pane/cloud.sync/tablet/snapshot.json', MADE_UP
     day = lambda n: f'{datetime.date.today() + datetime.timedelta(n):%Y-%m-%d}'
     with_book()
@@ -401,7 +469,9 @@ def beside():
         def back_up():
             if tap_like(f'Put something on {dates_say(0)}', '(?:text|content-desc)'):
                 return True
-            sh(f'input swipe {W // 2} {H // 3} {W // 2} {H * 2 // 3} 250')
+            sh(
+                f'input swipe {tablet.w // 2} {tablet.h // 3} {tablet.w // 2} {tablet.h * 2 // 3} 250'
+            )
 
         until(back_up, "the + beside the day's name")
     else:
@@ -458,6 +528,6 @@ def beside():
     i = shot('guide.big')
     assert 'statusBars' not in sh(
         "dumpsys window | grep -E 'mCurrentFocus|requestedVisibleTypes' "
-    ) or i.size == (W, H)
+    ) or i.size == (tablet.w, tablet.h)
     tap('Close')
     until(lambda: 'The first section' in screen(), 'the chapter beside it again')

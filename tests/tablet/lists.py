@@ -1,5 +1,52 @@
 """The main screen: its lists, its look, class notes, the calendar, and flashcards. Part of tablet.py, which runs it."""
 
+import datetime
+import io
+import json
+import os
+import re
+import time
+
+import pymupdf
+from device import APP, BOOK, MADE_UP, ROOT, own, push, sh, shot, small, tablet, until
+from drive import drive
+from kit import (
+    PAINT,
+    chapter,
+    closes,
+    dates_say,
+    dump,
+    fits_in,
+    here,
+    leave,
+    md5,
+    more,
+    near,
+    opened,
+    pen,
+    pick,
+    pixels,
+    prefs,
+    press,
+    rainbow,
+    reach,
+    same,
+    saved,
+    says,
+    screen,
+    scroll,
+    settle,
+    spread,
+    tap,
+    tap_at,
+    tap_first,
+    tap_like,
+    top,
+    type_,
+    unfold,
+)
+from PIL import Image
+
 
 def theme():
     """One look, light, whatever the device is set to: the main screen, Settings, and a wksht's bar."""
@@ -9,8 +56,8 @@ def theme():
         """The light behind it is this color where none of the soft colors is strong, and they're there too."""
         i = shot('theme')
         a, b = (
-            i.getpixel((8, H - 100)),
-            i.getpixel((W - 8, H // 2 - 60)),
+            i.getpixel((8, tablet.h - 100)),
+            i.getpixel((tablet.w - 8, tablet.h // 2 - 60)),
         )  # beside the panel, which is lighter
         return max(abs(x - y) for x, y in zip(a, light)) < 30 and b[0] > b[2] + 30
 
@@ -23,7 +70,9 @@ def theme():
         assert 'Theme' not in screen()
         opened()
         i = shot('theme.wksht')
-        assert min(i.getpixel((W // 2, 12))) > 150, f'the bar is light: {i.getpixel((W // 2, 12))}'
+        assert min(i.getpixel((tablet.w // 2, 12))) > 150, (
+            f'the bar is light: {i.getpixel((tablet.w // 2, 12))}'
+        )
     finally:
         sh('cmd uimode night no')
 
@@ -32,11 +81,11 @@ def pinches():
     """Two fingers zoom a PDF's pages, and nothing else: not the main screen, Settings, or a study guide's page. A wksht, its answers, and the txtbk do."""
     path = 'test.999/product/study.guides/lec/ch.01/test.999.ch.01.study.guide.html'
     push((MADE_UP / 'kite.101.ch.18.study.guide.html').read_bytes(), f'{ROOT}/{path}')
-    below = (0, 60, W - 12, H)  # not the clock, or a scroll bar on its way out
+    below = (0, 60, tablet.w - 12, tablet.h)  # not the clock, or a scroll bar on its way out
 
     def moves(name):
         was = shot(f'pinches.{name}')
-        spread(W // 2, H // 2)
+        spread(tablet.w // 2, tablet.h // 2)
         return not same(was, shot(f'pinches.{name}.after'), below)
 
     chapter()
@@ -61,7 +110,9 @@ def pinches():
     chapter()
     tap('Start at p. 3')
     until(
-        lambda: any(near(shot().getpixel((W * 3 // 4, y)), PAINT[2]) for y in (130, 200, 300)),
+        lambda: any(
+            near(shot().getpixel((tablet.w * 3 // 4, y)), PAINT[2]) for y in (130, 200, 300)
+        ),
         'the txtbk',
     )
     settle(1)
@@ -158,8 +209,7 @@ def notes():
             lambda: (
                 tap_like('Go on with notes')
                 or tap_like('Start notes')
-                or small()
-                and press('back')
+                or (small() and press('back'))
             ),
             'the button of the class that is on',
         )
@@ -175,7 +225,9 @@ def notes():
     until(
         lambda: (
             top() == 'WkshtActivity'
-            and (lambda p: p.getpixel((W // 2, H * 3 // 4)) == (255, 255, 255))(shot())
+            and (lambda p: p.getpixel((tablet.w // 2, tablet.h * 3 // 4)) == (255, 255, 255))(
+                shot()
+            )
         ),
         'the first page',
     )
@@ -195,12 +247,21 @@ def notes():
     until(
         lambda: (
             top() == 'WkshtActivity'
-            and (lambda p: p.getpixel((W // 2, H * 3 // 4)) == (255, 255, 255))(shot())
+            and (lambda p: p.getpixel((tablet.w // 2, tablet.h * 3 // 4)) == (255, 255, 255))(
+                shot()
+            )
         ),
         'the first page',
     )
     settle(1.5)
-    pen(('p=0.6', (W * 0.3, H * 0.45), (W * 0.5, H * 0.5), (W * 0.6, H * 0.42)))
+    pen(
+        (
+            'p=0.6',
+            (tablet.w * 0.3, tablet.h * 0.45),
+            (tablet.w * 0.5, tablet.h * 0.5),
+            (tablet.w * 0.6, tablet.h * 0.42),
+        )
+    )
     shot('notes.written')
     d = leave(path)
     drawn = lambda p: sum(
@@ -215,12 +276,14 @@ def notes():
     until(
         lambda: (
             top() == 'WkshtActivity'
-            and (lambda p: p.getpixel((W // 2, H * 3 // 4)) == (255, 255, 255))(shot())
+            and (lambda p: p.getpixel((tablet.w // 2, tablet.h * 3 // 4)) == (255, 255, 255))(
+                shot()
+            )
         ),
         'the first page',
     )
     settle(1.5)
-    pen(('p=0.6', (W * 0.3, H * 0.6), (W * 0.5, H * 0.65)))
+    pen(('p=0.6', (tablet.w * 0.3, tablet.h * 0.6), (tablet.w * 0.5, tablet.h * 0.65)))
     more('Typed')
     says('Bold')
 
@@ -251,7 +314,7 @@ def notes():
     if small():
         settle(1)
         until(
-            lambda: 'text="Calendar"' in dump() or (press('back'), settle(1)) and None,
+            lambda: 'text="Calendar"' in dump() or ((press('back'), settle(1)) and None),
             'the main page',
         )  # a chapter's own page has no calendar
         tap_first('Calendar')
@@ -300,8 +363,6 @@ def recolors():
         sh(f'cat {ROOT}/study.pane/cloud.sync/progress/devices/*/all.colors.json 2>/dev/null')
         or '{}'
     )
-    red, purple = (0xD0, 0x14, 0x2C), (0x7B, 0x3A, 0x94)
-    many = lambda i, c: sum(max(abs(a - b) for a, b in zip(p, c)) < 12 for p in pixels(i))
     chapter()
     if small():
         press('back')  # to the list, which has the menu
@@ -340,11 +401,6 @@ def recolors():
     sh(f'rm -r {ROOT}/study.pane/cloud.sync/progress/devices/other')
 
 
-def dates_say(n):
-    d = datetime.date.today() + datetime.timedelta(n)
-    return f'{d:%A}, {d:%B} {d.day}'
-
-
 def wakes():
     """Left in the background until Android ends the page's own process: the app comes back by itself as it was, with everything drawn, and it's still the same app. A place that can't be read is only left out."""
     chapter()
@@ -363,7 +419,7 @@ def wakes():
     shot('wakes')
     assert sh(f'pidof {APP}').strip() == app, 'the whole app started over'
     until(
-        lambda: tap_like('Ch 01') or tap_like('Exam 1') and None, 'the chapter, to tap'
+        lambda: tap_like('Ch 01') or (tap_like('Exam 1') and None), 'the chapter, to tap'
     )  # its exam is folded when the chapter showed by itself at first
     says('The first section')
     sh(f'am force-stop {APP}')
@@ -438,7 +494,11 @@ def studies():
         )(shot('cards.picture')),
         'the picture',
     )
-    a, b, y = (800, 300, H // 2) if small() else (W - 200, W - 700, H * 3 // 4)
+    a, b, y = (
+        (800, 300, tablet.h // 2)
+        if small()
+        else (tablet.w - 200, tablet.w - 700, tablet.h * 3 // 4)
+    )
     sh(f'input swipe {a} {y} {b} {y} 150')
     says('Which is it?')
     sh(f'input swipe {b} {y} {a} {y} 150')
@@ -548,8 +608,8 @@ def marked():
     def yellow(i, is_=lambda p: p[0] > 225 and p[1] > 225 and p[2] < 140):
         its = [
             (x, y)
-            for y in range(TOP + 4, H - 40, 2)
-            for x in range(0, W, 2)
+            for y in range(tablet.top + 4, tablet.h - 40, 2)
+            for x in range(0, tablet.w, 2)
             if is_(i.getpixel((x, y)))
         ]
         return its and (
@@ -573,7 +633,7 @@ def marked():
         and abs(a[1] - r[1]) < 12
         and abs(a[3] - r[3]) < 12
     ), (a, r)
-    assert TOP < a[1] and a[3] < H - 60, a
+    assert tablet.top < a[1] and a[3] < tablet.h - 60, a
     fits_in('Highlight')
     tap('Highlight')
     until(lambda: not yellow(shot()), 'Highlight putting it away')
@@ -649,7 +709,7 @@ def popped():
     settle(2)
     shot('popped.main')
     assert parts() == 1, 'the one it has is shown, not a second one'
-    tap_at(W * 3 // 4, H * 7 // 10)
+    tap_at(tablet.w * 3 // 4, tablet.h * 7 // 10)
     settle(1)
     press('back')
     until(lambda: parts() == 0, 'closing it')

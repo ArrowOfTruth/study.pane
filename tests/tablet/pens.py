@@ -1,5 +1,38 @@
 """Writing: the pens, the pencil, erasing, the lasso, and the favorites. Part of tablet.py, which runs it."""
 
+import html
+import re
+
+from device import APP, KEY, ROOT, WKSHT, adb, push, sh, shot, size, tablet, until
+from kit import (
+    AT,
+    BLOCK,
+    LINE,
+    bounds,
+    dump,
+    favorite,
+    fresh,
+    ink,
+    leave,
+    look,
+    middle,
+    opened,
+    paper,
+    pen,
+    pixels,
+    prefs,
+    same,
+    saved,
+    screen,
+    settle,
+    shade,
+    stamps,
+    still,
+    tap,
+    whole,
+)
+from PIL import Image, ImageChops
+
 
 def writes():
     """A line is saved in the wksht, by itself after a pause and again on leaving, and nothing else is changed."""
@@ -48,7 +81,12 @@ def pencil():
     shot('pencil')
     i = look(leave()[0])
     row = lambda y: i.crop(
-        (round(320 / PT), round((y - 45 - TOP) / PT), round(780 / PT), round((y + 45 - TOP) / PT))
+        (
+            round(320 / tablet.pt),
+            round((y - 45 - tablet.top) / tablet.pt),
+            round(780 / tablet.pt),
+            round((y + 45 - tablet.top) / tablet.pt),
+        )
     )
     high = lambda c: sum(
         1 for y in range(c.height) if any(min(c.getpixel((x, y))) < 235 for x in range(c.width))
@@ -67,7 +105,7 @@ def shading():
     """A large shaded block, in many pieces: one undo takes it all away, also just when a save ends, and redo brings back the same picture."""
     block, page = (
         (900, 400, 1500, 600),
-        (0, 250, W, 1100),
+        (0, 250, tablet.w, 1100),
     )  # below where the page's number shows for a while
     opened()
     favorite(3)
@@ -87,7 +125,7 @@ def shading():
         '; '.join(f'/system/bin/input tap {at}' for at in (redo, undo, redo))
     )  # quicker than they can be done, so each has to wait for the one before
     small_ = lambda i: (
-        i.crop(page).convert('L').resize((W // 8, 128), Image.BOX)
+        i.crop(page).convert('L').resize((tablet.w // 8, 128), Image.BOX)
     )  # the grain moves by part of a pixel, since saving rounds
     until(
         lambda: (
@@ -213,14 +251,15 @@ def rub():
 
 def flick():
     """A flick of the eraser right before leaving still counts, however soon you leave, also on a page that takes a while to read. Several times,
-    since it depends on the moment."""
+    since it depends on the moment.
+    """
     opened()
     pen(('p=0.5', (300, 300), (1700, 300)))
     favorite(3)
     pen(shade('p=0.4 t=66', *BLOCK))
     leave()
     full = adb('exec-out', f"cat '{ROOT}/{WKSHT}'")
-    (out / 'flick.pdf').write_bytes(full)
+    (tablet.out / 'flick.pdf').write_bytes(full)
     left = []
     for n in range(6):
         sh(f'am force-stop {APP}')
@@ -277,7 +316,8 @@ def lasso():
 
 def around():
     """The lasso picks only what it goes all the way around: not a stroke it cuts through, even by its tip, and not one the open end leaves out. A loop
-    whose end laps over its start still picks what's in the middle."""
+    whose end laps over its start still picks what's in the middle.
+    """
     opened()
     pen(
         ('p=0.5', (400, 400), (600, 400)),
@@ -368,10 +408,10 @@ def room():
         at['Menu'],
         at['Pages'],
     ]
-    assert all(p[2] <= q[0] + 1 for p, q in zip(row, row[1:])) and row[-1][2] <= W, row
+    assert all(p[2] <= q[0] + 1 for p, q in zip(row, row[1:])) and row[-1][2] <= tablet.w, row
     wide = [b[2] - b[0] for b in its]
     assert min(wide) >= 20 * 340 // 160 and max(wide) - min(wide) <= 1, wide
-    assert all(b[1] == 0 and abs(b[3] - TOP) <= 1 for b in row), (TOP, row)
+    assert all(b[1] == 0 and abs(b[3] - tablet.top) <= 1 for b in row), (tablet.top, row)
 
 
 NEW = [
@@ -381,13 +421,25 @@ NEW = [
     'highlighter 24, #4ABEB0',
 ] + [
     f'pencil 1.5, #{c}'
-    for c in 'CB3439 CF973C C9D131 34CE38 3533CC 7F37C1 C974A1 855C3F 5C8585 A58C35'.split()
+    for c in [
+        'CB3439',
+        'CF973C',
+        'C9D131',
+        '34CE38',
+        '3533CC',
+        '7F37C1',
+        'C974A1',
+        '855C3F',
+        '5C8585',
+        'A58C35',
+    ]
 ]
 
 
 def starts():
     """The bar the first time: undo, redo, the two fits, lasso, then what scrolls: the eraser, the 14 pens to begin with, and the +. A second bar has the same with pens
-    for its pencils. Favorites from before those came get both once, with your own pens after them. The pen in use is always one of them, also when it's removed."""
+    for its pencils. Favorites from before those came get both once, with your own pens after them. The pen in use is always one of them, also when it's removed.
+    """
 
     def names():
         x = dump()
@@ -438,7 +490,7 @@ def starts():
     settle(0.8)
     favorite(11)
     pen(('p=0.9 t=66', (300, 600), (900, 600)))
-    y = round((600 - TOP) / PT)
+    y = round((600 - tablet.top) / tablet.pt)
     r, g, b = (
         sum(p[k] for p in pixels(look(leave()[0]).crop((200, y - 12, 560, y + 13))))
         for k in range(3)
@@ -468,6 +520,10 @@ def starts():
     assert pens() == NEW[1:] + ['pen 2, #123456'], 'the removed pen came back'
     i = look(leave()[0])
     r, g, b = min(
-        (i.getpixel((round(500 / PT), round((800 - TOP) / PT) + k)) for k in (-1, 0, 1)), key=sum
+        (
+            i.getpixel((round(500 / tablet.pt), round((800 - tablet.top) / tablet.pt) + k))
+            for k in (-1, 0, 1)
+        ),
+        key=sum,
     )  # a line this thin can fall between two
     assert r > 180 and g < 110, (r, g, b)

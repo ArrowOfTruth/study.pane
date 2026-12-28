@@ -1,10 +1,42 @@
-"""The middle of a semester with six courses: the same made-up day as on the computer (made.up/semester.py, windows/semester.js), at a tablet's size and at a phone's. Part of tablet.py, which runs it.
-The readme's pictures of the app are taken here (tools/pictures.py)."""
+"""The middle of a semester with six courses: the same made-up day as on the computer (made.up/made_semester.py, windows/semester.js), at a tablet's size and at a phone's. Part of tablet.py, which runs it.
+The readme's pictures of the app are taken here (tools/pictures.py).
+"""
+
+import datetime
+import os
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+from device import APP, ROOT, push, sh, shot, small, tablet, until
+from drive import Microsoft, drive, settled
+from kit import (
+    bounds,
+    dump,
+    here,
+    kept,
+    md5,
+    more,
+    pick,
+    prefs,
+    press,
+    says,
+    screen,
+    settle,
+    tap,
+    tap_first,
+    tap_like,
+    top,
+    unfold,
+)
+
+PANE = Path(__file__).resolve().parents[2]
 
 
 def courses6():
     """Everything the app gets from OneDrive for the six made-up courses, as the computer leaves it there: { path: bytes }. Made once for all the tests of a run."""
-    top = out / 'made.up'
+    top = tablet.out / 'made.up'
     sys.path.insert(0, str(PANE / 'tests/made.up'))
     import made_up
 
@@ -38,10 +70,10 @@ def apart():
             dump(),
         )
     ]
-    its = [i for i in its if i[2] < H * 0.25 and i[3] > i[1] and i[4] > i[2]]
+    its = [i for i in its if i[2] < tablet.h * 0.25 and i[3] > i[1] and i[4] > i[2]]
     assert len(its) > 4, its
     for k, (n, a, b, c, d) in enumerate(its):
-        assert a >= 0 and c <= W, f'{n} is cut off'
+        assert a >= 0 and c <= tablet.w, f'{n} is cut off'
         for m, e, f, g, h in its[k + 1 :]:
             assert min(c, g) - max(a, e) < 5 or min(d, h) - max(b, f) < 5, f'{n} is over {m}'
 
@@ -198,5 +230,5 @@ def semester():
         raise
     finally:
         sh(
-            f'date {datetime.datetime.now(datetime.timezone.utc):%m%d%H%M%Y.%S}; settings put global auto_time 1'
+            f'date {datetime.datetime.now(datetime.UTC):%m%d%H%M%Y.%S}; settings put global auto_time 1'
         )

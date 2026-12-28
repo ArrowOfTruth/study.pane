@@ -1,7 +1,13 @@
 """The middle of a semester, for the made-up courses (made_up.py): what someone taking all six has done by Tuesday, February 2, 2027, a few minutes before a lecture. Progress, answers to the flashcards,
-typed notes, and pages written on by hand. The test called semester shows it on the computer (windows/semester.js), a tablet, and a phone (tablet/semester.py), and the readme's pictures are taken there."""
+typed notes, and pages written on by hand. The test called semester shows it on the computer (windows/semester.js), a tablet, and a phone (tablet/semester.py), and the readme's pictures are taken there.
+"""
 
-import datetime, json, math, os, random, subprocess, sys
+import datetime
+import json
+import os
+import random
+import subprocess
+import sys
 from pathlib import Path
 
 NOW = datetime.datetime(2027, 2, 2, 9, 55)
@@ -173,7 +179,7 @@ def make(top, courses, section):
     """Put it all in the made-up courses' folder: what syncs in study.pane/cloud.sync/, and the written notes in study.pane/written/, since most tests want courses without any."""
     sync, ms = (
         top / 'study.pane/cloud.sync',
-        lambda *d: int(datetime.datetime(*d, tzinfo=datetime.timezone.utc).timestamp() * 1000),
+        lambda *d: int(datetime.datetime(*d, tzinfo=datetime.UTC).timestamp() * 1000),
     )
     long_ago = ms(
         2026, 12, 1
