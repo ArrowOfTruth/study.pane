@@ -65,7 +65,22 @@ internal class KeptTest {
     assertEquals(1, Kept.all(context).size)
   }
 
+  @Test
+  fun `one that's kept again stays for 30 days from then on`() {
+    put("one")
+    val first = Kept.all(context).single().file
+    val name = first.name.substringAfter('.')
+    val almost = System.currentTimeMillis() - 29 * DAY
+    assertTrue(first.renameTo(File(Kept.dir(context), "$almost.$name")))
+    val before = System.currentTimeMillis()
+    put("one", theirs = true)
+    val one = Kept.all(context).single()
+    assertTrue(one.since >= before, "it's from ${one.time}")
+    assertEquals(true to "one", one.isTheirs to one.file.readText())
+  }
+
   private companion object {
+    const val DAY = 86_400_000L
     const val PATH = "kite.101/product/wkshts/lec/ch.03/a b.wksht.pdf"
   }
 }

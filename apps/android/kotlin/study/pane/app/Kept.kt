@@ -45,15 +45,18 @@ internal object Kept {
   /** Gives the folder they're in. */
   fun dir(context: Context): File = File(context.filesDir, "kept")
 
-  /** Keeps a copy. It fails when it can't, and then the wksht mustn't be replaced. */
+  /**
+   * Keeps a copy. It fails when it can't, and then the wksht mustn't be replaced.
+   *
+   * The very same one is kept once, and its 30 days begin anew.
+   */
   fun put(context: Context, path: String, from: File, theirs: Boolean) {
     synchronized(writing) {
       val hash = Hash.of(from)
-      val isKept =
-        all(context).any {
+      val old =
+        all(context).find {
           it.path == path && it.file.length() == from.length() && Hash.of(it.file) == hash
         }
-      if (isKept) return
       val folder = dir(context)
       folder.mkdirs()
       val end = "${if (theirs) "o" else "t"}.${Uri.encode(path)}"
@@ -61,6 +64,10 @@ internal object Kept {
         generateSequence(System.currentTimeMillis()) { it + 1 }
           .map { File(folder, "$it.$end") }
           .first { !it.exists() }
+      if (old != null) {
+        Store.put(old.file, to)
+        return
+      }
       val part = File(folder, "new.tmp")
       from.copyTo(part, overwrite = true)
       if (Hash.of(part) != hash) throw IOException("a copy of what you wrote couldn't be kept")
