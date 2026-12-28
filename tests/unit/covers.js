@@ -2,12 +2,12 @@
 // and tests that are there, and a change to any file makes the right ones due.
 import test from 'node:test';
 import cp from 'node:child_process';
-import {assert, path} from '../runners/unit.kit.js';
+import {assert, path} from '../helpers/unit.kit.js';
 
 test('covers.json is right about which tests a file can break', () => {
   const r = cp.spawnSync(
     'python',
-    [path.join(import.meta.dirname, '../runners/covers.py'), 'test'],
+    [path.join(import.meta.dirname, '../helpers/covers.py'), 'test'],
     {encoding: 'utf8'},
   );
   assert.equal(r.status, 0, r.stderr);
@@ -19,7 +19,7 @@ test('kinds.json says what every test is for: its level and its purposes, and no
     [
       '-X',
       'utf8',
-      path.join(import.meta.dirname, '../runners/kinds.py'),
+      path.join(import.meta.dirname, '../helpers/kinds.py'),
       'test',
     ],
     {encoding: 'utf8'},

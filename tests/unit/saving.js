@@ -21,7 +21,7 @@ import {
   path,
   put,
   rules,
-} from '../runners/unit.kit.js';
+} from '../helpers/unit.kit.js';
 
 test('two computers and a tablet: everything done counts, the newest wins, and no file is written by two devices', t => {
   const d = folder(t);

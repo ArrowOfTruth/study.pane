@@ -1,5 +1,5 @@
 // Writes down which lines and branches of the pane run while a test uses it, in
-// the form that NODE_V8_COVERAGE has too (tools/covered.py puts them together).
+// the form that NODE_V8_COVERAGE has too (tests/helpers/covered.py puts them together).
 // inside.the.pane.js loads it, and only when the tests are measured.
 //
 // The computer's part is Node's to measure. A window is asked through Chrome's

@@ -16,7 +16,7 @@ import {
   path,
   put,
   unitOf,
-} from '../runners/unit.kit.js';
+} from '../helpers/unit.kit.js';
 
 const took = f => {
   const t = process.hrtime.bigint();

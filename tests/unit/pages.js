@@ -2,7 +2,7 @@
 // Android app.
 import test from 'node:test';
 import {PROGRAM} from '../../apps/windows/where.js';
-import {PANE, assert, bundle, fs, path, read, vm} from '../runners/unit.kit.js';
+import {PANE, assert, bundle, fs, path, read, vm} from '../helpers/unit.kit.js';
 
 /**
  * The main screen's files: every one of apps/shared/page/ that its start loads,

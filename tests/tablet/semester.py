@@ -44,7 +44,7 @@ def courses6() -> tuple[dict[str, bytes], dict[str, bytes]]:
     As the computer leaves it there: { path: bytes }. Made once for all the tests of a run.
     """
     top = tablet.out / 'made.up'
-    sys.path.insert(0, str(PANE / 'tests/made.up'))
+    sys.path.insert(0, str(PANE / 'tests/helpers/made.up'))
     import made_up  # noqa: PLC0415 - these two use each other, or few runs need it
 
     if not (top / 'made').exists():

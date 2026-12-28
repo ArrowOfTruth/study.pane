@@ -8,7 +8,7 @@ import {
   Over,
   Trouble,
 } from '../../apps/windows/syncing/cloud.js';
-import {assert, folder, fs, path} from '../runners/unit.kit.js';
+import {assert, folder, fs, path} from '../helpers/unit.kit.js';
 import {Fake} from '../sync/computer/fuzz.js';
 
 const T = 'T'; // the courses' folder there

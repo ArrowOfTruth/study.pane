@@ -1,7 +1,7 @@
 // One list of colors, readable everywhere (apps/shared/page/style.css).
 import test from 'node:test';
 import {COLORS} from '../../apps/windows/viewer.js';
-import {PANE, assert, fs, path, read} from '../runners/unit.kit.js';
+import {PANE, assert, fs, path, read} from '../helpers/unit.kit.js';
 
 test('one list of colors: readable, and the only one', () => {
   const css = read('apps/shared/page/style.css');

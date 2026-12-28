@@ -7,7 +7,7 @@ import {
   slidesPdf,
 } from '../../apps/windows/courses.js';
 import * as where from '../../apps/windows/where.js';
-import {V, assert, folder, fs, path, put} from '../runners/unit.kit.js';
+import {V, assert, folder, fs, path, put} from '../helpers/unit.kit.js';
 /**
  * A small course in the layout that readme.md describes: a chapter with two
  * books, a vid, and its wkshts, and an exercise.

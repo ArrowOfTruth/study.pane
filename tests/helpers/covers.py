@@ -12,7 +12,7 @@ of the code, and one that failed is due until it passes.
 covers.json says which tests a file can break. A file it doesn't name is one that everything uses,
 so it makes every test due. The unit tests take a second, so all of them always run. This is only
 for the time in between. What a release asks for is every test, on the very app that goes out, and
-tested.py keeps that record (tools/tested.py). It asks here what each test is made of.
+passed_tests.py keeps that record. It asks here what each test is made of.
 """
 
 import ast

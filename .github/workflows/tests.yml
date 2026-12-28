@@ -74,7 +74,7 @@ jobs:
       - name: use the versions that the first job took
         uses: ./.github/actions/latest
       - name: install what the tests need (pymupdf and pillow)
-        run: pip install -q -r tests/needs.txt
+        run: pip install -q -r tests/helpers/requirements.txt
       - name: run each script's own test
         env:
           PANE_AWAY: '${{ runner.temp }}/away'
@@ -231,8 +231,8 @@ jobs:
       - name: make them (PDFs, vids, and maps)
         if: steps.kept.outputs.cache-hit != 'true'
         run: |
-          (sudo apt-get update -q; sudo apt-get install -y -q ffmpeg) > /dev/null; pip install -q -r tests/needs.txt
-          python3 tests/made.up/made_up.py
+          (sudo apt-get update -q; sudo apt-get install -y -q ffmpeg) > /dev/null; pip install -q -r tests/helpers/requirements.txt
+          python3 tests/helpers/made.up/made_up.py
 
   windows:
     name: 'Windows: test every window of the pane, and its unit tests'

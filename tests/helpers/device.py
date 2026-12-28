@@ -65,7 +65,8 @@ def timed[**P, R](name: str) -> Callable[[Callable[P, R]], Callable[P, R]]:
 
 SDK = Path(os.environ.get('ANDROID_HOME', 'C:/Android'))
 
-MADE_UP = PANE / 'tests/made.up/pages'  # maps and study guides of the made-up courses (made_up.py)
+# maps and study guides of the made-up courses (made_up.py)
+MADE_UP = PANE / 'tests/helpers/made.up/pages'
 
 APP = 'study.pane.app'
 

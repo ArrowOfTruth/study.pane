@@ -50,7 +50,7 @@ runs:
         sudo udevadm control --reload-rules; sudo udevadm trigger --name-match=kvm
     - name: begin to install what the tests need (pymupdf and pillow)
       shell: bash # this too: the last step waits for it
-      run: (pip install -q -r tests/needs.txt > "$RUNNER_TEMP/pip.txt" 2>&1; echo $? > "$RUNNER_TEMP/pip.over") &
+      run: (pip install -q -r tests/helpers/requirements.txt > "$RUNNER_TEMP/pip.txt" 2>&1; echo $? > "$RUNNER_TEMP/pip.over") &
     - name: get Android's tools from an earlier run
       id: kept # from an earlier run, in GitHub's free storage, so a slow download from Google holds nothing up
       uses: actions/cache/restore@v6

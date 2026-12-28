@@ -14,13 +14,12 @@ from pathlib import Path
 PANE = Path(__file__).resolve().parents[2]
 HERE = PANE / 'tests/python'
 TOOLS = (
-    'tools',
     'tools/build',
     'tools/code.standards',
     'tools/common',
     'tools/release',
     'course.data',
-    'tests/runners',
+    'tests/helpers',
 )
 
 

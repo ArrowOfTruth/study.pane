@@ -40,9 +40,9 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'tools'))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'tests/helpers'))
 import build_pages
-import tested
+import passed_tests as tested
 from repo import PANE, PROGRAM, REPO, git
 from where import sure
 

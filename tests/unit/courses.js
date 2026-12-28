@@ -7,7 +7,7 @@ import * as maps from '../../apps/windows/maps.js';
 import {Progress} from '../../apps/windows/progress.js';
 import {view} from '../../apps/windows/snapshot.js';
 import * as where from '../../apps/windows/where.js';
-import {HOME, assert, dates, folder, fs, path} from '../runners/unit.kit.js';
+import {HOME, assert, dates, folder, fs, path} from '../helpers/unit.kit.js';
 
 const {courses} = scan(HOME);
 

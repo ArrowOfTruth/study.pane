@@ -30,7 +30,7 @@ BRANCH = 'main-readme-pictures'
 WHERE = f'https://raw.githubusercontent.com/{repo.REPO}/{BRANCH}'
 KINDS = ('Computer', 'Tablet', 'Phone')
 # what it shows, and the picture's name. One test takes all of them, on each kind of screen: the
-# same day in the same made-up semester (tests/made.up/made_semester.py)
+# same day in the same made-up semester (tests/helpers/made.up/made_semester.py)
 SHOW = {
     'Main screen': 'main',
     'Vid player': 'vid',

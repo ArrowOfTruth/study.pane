@@ -8,7 +8,7 @@ so does any test whose own code, or a helper it uses, changed since. A change to
 pane makes them all due again. A test that failed and then passed with nothing changed counts, but
 it's named each time, since it can be a fault that shows only now and then.
 
-windows.js and tablet.py (tests/runners/) write down each test in pane.trial/tested.json, in the
+windows.js and tablet.py (tests/helpers/) write down each test in pane.trial/tested.json, in the
 folder for what is tried (AWAY in tools/common/where.py), as soon as it has ended, so a run that's
 stopped loses nothing:
 
@@ -21,13 +21,13 @@ On GitHub's computers (.github/workflows/tests.yml) each test is written in the 
 names instead, and `tools/release/github.py check` takes that up here. It's the same rule, wherever
 a test ran.
 
-    python tools/tested.py                  what has passed on the code as it is now, and what is
-                                            left
-    python tools/tested.py before windows   what is to be tested, and what's left of it, for
-                                            windows.js to ask before it starts
-    python tools/tested.py went windows     and how it went, on the standard input: { before, went:
-                                            { test: whether it passed } }
-    python tools/tested.py test
+    python tests/helpers/passed_tests.py                  what has passed on the code as it is
+        now, and what is left
+    python tests/helpers/passed_tests.py before windows   what is to be tested, and what's left of
+        it, for windows.js to ask before it starts
+    python tests/helpers/passed_tests.py went windows     and how it went, on the standard input:
+        { before, went: { test: whether it passed } }
+    python tests/helpers/passed_tests.py test
 """
 
 import hashlib
@@ -41,7 +41,7 @@ from pathlib import Path
 from types import ModuleType
 from typing import Any
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'tools/build'))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'tools/build'))
 import build_pages
 from repo import DEV, PANE, SYNC, TRIAL
 from where import sure
@@ -113,11 +113,11 @@ def code(kind: str, at: Path = PANE) -> dict[str, Any]:
 
     { app: a hash of it, tests: { test: a hash of what it's made of } }.
     """
-    its = load('tests/runners/covers.py', at).tests(kind)
+    its = load('tests/helpers/covers.py', at).tests(kind)
     if kind == 'tablet':
         return {'app': builder(at).fingerprint(), 'tests': its}
     around = b''.join(
-        (at / 'tests/runners' / f).read_bytes().replace(b'\r\n', b'\n')
+        (at / 'tests/helpers' / f).read_bytes().replace(b'\r\n', b'\n')
         for f in ('inside.the.pane.js', 'windows.js')
     )
     its = {
@@ -377,7 +377,7 @@ def test() -> None:
         (t / 'apps/shared/a.js').write_bytes(b'b\n')
         only = pane(t, ('apps/windows',))
         assert pane(t) != was and only == pane(t, ('apps/windows', 'tests')) != pane(t)
-    print('tested.py: all right')
+    print('passed_tests.py: all right')
 
 
 def main(a: list[str]) -> None:

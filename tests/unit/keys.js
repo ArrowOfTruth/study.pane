@@ -15,7 +15,7 @@ import {
   single,
   slots,
 } from '../../apps/shared/rules/keys.js';
-import {assert} from '../runners/unit.kit.js';
+import {assert} from '../helpers/unit.kit.js';
 
 const any = () => true;
 

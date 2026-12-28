@@ -1,7 +1,7 @@
 // What keeps the pane and the app safe, as it's written in the code: what a
 // page may load, what other apps may open, and what may leave the device.
 import test from 'node:test';
-import {PANE, assert, fs, path, read} from '../runners/unit.kit.js';
+import {PANE, assert, fs, path, read} from '../helpers/unit.kit.js';
 
 const files = (dir, ends) =>
   fs
@@ -107,7 +107,7 @@ test('no key, password, or sign-in is written in the code', () => {
     'apps/windows',
     'apps/shared',
     'apps/android',
-    'tools',
+    'tests/helpers',
     'tools/build',
     'tools/code.standards',
     'tools/common',

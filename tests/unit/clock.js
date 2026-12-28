@@ -4,7 +4,7 @@
 import test from 'node:test';
 import cp from 'node:child_process';
 import {pathToFileURL} from 'node:url';
-import {PANE, assert, path} from '../runners/unit.kit.js';
+import {PANE, assert, path} from '../helpers/unit.kit.js';
 
 const ASKS = `import * as dates from '${pathToFileURL(path.join(PANE, 'apps/shared/rules/dates.js'))}'; import * as cards from '${pathToFileURL(path.join(PANE, 'apps/shared/rules/cards.js'))}';
 const DAY = 864e5, out = { days: [], weeks: [], months: [], cards: [], here: new Date(2027, 0, 1).getTimezoneOffset() };

@@ -13,7 +13,7 @@ import {
   words,
 } from '../../apps/windows/adding.js';
 import {scan} from '../../apps/windows/courses.js';
-import {HOME, assert, folder, fs, path} from '../runners/unit.kit.js';
+import {HOME, assert, folder, fs, path} from '../helpers/unit.kit.js';
 
 const {courses} = scan(HOME);
 const TODAY = '2027-01-28';

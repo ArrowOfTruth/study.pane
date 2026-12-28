@@ -19,7 +19,7 @@
                                              once the work is finished
 
 windows and tablet can also take --changed (only what's due) or --left (what a release still asks
-for). What runs each of them is in runners/, and says more: a file there has the same name as here.
+for). What runs each of them is in helpers/, and says more: a file there has the same name as here.
 """
 
 import subprocess
@@ -30,7 +30,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'tools/build'))
 import build_pages
 
 TESTS = Path(__file__).resolve().parent
-RUNNERS = TESTS / 'runners'
+RUNNERS = TESTS / 'helpers'
 HOW = {
     'unit': ['node', 'windows.js'],
     'windows': ['node', 'windows.js', '--windows'],

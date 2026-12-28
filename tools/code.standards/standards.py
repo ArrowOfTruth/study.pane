@@ -62,7 +62,7 @@ SHARED = (  # the folders of this repo with a script that another repo's can use
     'tools/code.standards',
     'tools/common',
     'tools/release',
-    'tools',
+    'tests/helpers',
 )
 COMPILING = threading.Lock()  # two checks read the compiled app, and only one may make it
 
@@ -354,9 +354,9 @@ def detekt(at: Path, files: list[str]) -> list[list[str]]:
     # The tests' stand-ins would be taken for the real classes everywhere else. The app's tests use
     # Android's of the syncing's, and not the app's own parts of those
     all_of = {file: file.replace('\\', '/') for file in files}
-    apart = re.compile(r'(^|/)tests/(app|sync)/')
-    app_too = re.compile(r'(^|/)tests/(app|sync/device/(android|org))/')
-    sync = re.compile(r'(^|/)tests/sync/')
+    apart = re.compile(r'(^|/)tests/(app|sync|helpers/android\.stand\.ins)/')
+    app_too = re.compile(r'(^|/)tests/(app|helpers/android\.stand\.ins)/')
+    sync = re.compile(r'(^|/)tests/(sync|helpers/android\.stand\.ins)/')
     parts = [
         [file for file, name in all_of.items() if not apart.search(name)],
         [file for file, name in all_of.items() if app_too.search(name)],

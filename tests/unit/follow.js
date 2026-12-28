@@ -3,7 +3,7 @@ import test from 'node:test';
 import crypto from 'node:crypto';
 import dgram from 'node:dgram';
 import {networks} from '../../apps/windows/follow.js';
-import {C, V, assert, folder, fs, path} from '../runners/unit.kit.js';
+import {C, V, assert, folder, fs, path} from '../helpers/unit.kit.js';
 
 test('the tablet is told on home and school networks only, by the address that reaches everyone there', () => {
   const i = (address, netmask, internal = false) => ({

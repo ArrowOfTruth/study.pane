@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import * as pages from '../../apps/windows/pages.js';
-import {assert, notes} from '../runners/unit.kit.js';
+import {assert, notes} from '../helpers/unit.kit.js';
 
 test('a note typed on two devices: the one that has seen the other wins, else both stay, in every order', () => {
   const v = (device, html, at, saw = {}) => ({device, html, at, saw});

@@ -15,7 +15,7 @@
 //     only those that haven't passed yet on the pane as it is: what a release
 //     still asks for
 // In a copy for working on the code, how each one went is written down as soon
-// as it has ended: a release goes by that (tools/tested.py). One that fails
+// as it has ended: a release goes by that (tests/helpers/passed_tests.py). One that fails
 // runs once more at the end, by itself. If it passes then, that counts, and
 // it's named: it can be a fault that shows only now and then. Run it all after
 // changing the pane, or getting another version of Electron. Pictures and logs
@@ -46,9 +46,13 @@ const ARGS = {syncing: ['--syncing']};
 const AT_ONCE = 3;
 const LONGEST = 100; // tests side by side, and seconds for one
 
-const made = cp.spawnSync('python', [path.join(TESTS, 'made.up/made_up.py')], {
-  encoding: 'utf8',
-});
+const made = cp.spawnSync(
+  'python',
+  [path.join(import.meta.dirname, 'made.up/made_up.py')],
+  {
+    encoding: 'utf8',
+  },
+);
 if (made.status) {
   console.log(`The made-up courses could not be made.\n${made.stderr}`);
   process.exit(1);
@@ -59,10 +63,14 @@ process.env.STUDY_PANE_COURSES = made.stdout.trim();
 const at = process.argv.indexOf('--windows');
 const tested = (a, input) =>
   cp
-    .spawnSync('python', [path.join(PANE, 'tools/tested.py'), a, 'windows'], {
-      encoding: 'utf8',
-      input,
-    })
+    .spawnSync(
+      'python',
+      [path.join(PANE, 'tests/helpers/passed_tests.py'), a, 'windows'],
+      {
+        encoding: 'utf8',
+        input,
+      },
+    )
     .stdout.trim();
 // on GitHub's computers, in a file of results
 const COUNTS = DEV || process.env.PANE_RESULTS;

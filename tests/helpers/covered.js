@@ -20,7 +20,7 @@ const {mergeProcessCovs} = createRequire(require.resolve('c8'))(
   '@bcoe/v8-coverage',
 );
 
-const PANE = path.resolve(import.meta.dirname, '..');
+const PANE = path.resolve(import.meta.dirname, '../..');
 const OURS = /^apps\/(windows|shared|android\/page)\/.*\.js$/;
 const BUILT = /^built\/(windows|android)\/[^/]+\.js$/;
 const AT_ONCE = 50; // files to add up at a time

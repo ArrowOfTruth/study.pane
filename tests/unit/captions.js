@@ -3,7 +3,7 @@ import test from 'node:test';
 import * as rules from '../../apps/shared/rules/rules.js';
 import {captions, name, write} from '../../apps/windows/captions.js';
 import {scan} from '../../apps/windows/courses.js';
-import {HOME, assert, folder, fs, path} from '../runners/unit.kit.js';
+import {HOME, assert, folder, fs, path} from '../helpers/unit.kit.js';
 
 const talk = (text, at = 0, each = 0.4) =>
   text

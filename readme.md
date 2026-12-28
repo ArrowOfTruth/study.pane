@@ -163,8 +163,8 @@ Study Pane is a window on a Windows computer (Electron), and an Android app for 
 A course is a folder with `agent/course/course.json` in it, beside the other courses. `apps/shared/kinds.json` says what kinds of files it can have, and where. To see one, make the six made-up courses that the tests use (needs Python and FFmpeg):
 
 ```
-python -m pip install -r tests/needs.txt
-python tests/made.up/made_up.py
+python -m pip install -r tests/helpers/requirements.txt
+python tests/helpers/made.up/made_up.py
 ```
 
 ## Trying it
@@ -191,9 +191,9 @@ python tests/run.py clear      remove what they left behind
 
 GitHub runs them at every push to `main`, on up to 20 computers at once: the windows on Windows, the installer on another, and the Android app on up to 16 virtual tablets, some at a phone's size. Only when all of them pass is there a new release.
 
-Every test has a level (unit, integration, system, acceptance) and its purposes (functional, security, performance, accessibility, and so on), in `tests/runners/kinds.json`. A new one can't be added without them, and no purpose may be left without a test.
+Every test has a level (unit, integration, system, acceptance) and its purposes (functional, security, performance, accessibility, and so on), in `tests/helpers/kinds.json`. A new one can't be added without them, and no purpose may be left without a test.
 
-`python tools/covered.py here` and `report` show how many of the branches the tests reach, file by file, and `missing <file>` which ones they don't. c8, JaCoCo, and coverage.py measure it.
+`python tests/helpers/covered.py here` and `report` show how many of the branches the tests reach, file by file, and `missing <file>` which ones they don't. c8, JaCoCo, and coverage.py measure it.
 
 ## Always the newest
 

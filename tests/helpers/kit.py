@@ -22,8 +22,8 @@ from collections.abc import Callable
 from pathlib import Path, PurePosixPath
 from typing import Any
 
+import passed_tests as tested
 import pymupdf
-import tested
 from device import (
     APP,
     BKEY,
@@ -55,7 +55,7 @@ from PIL import Image, ImageChops
 from where import EXE, sure
 
 PANE = Path(__file__).resolve().parents[2]
-HERE = PANE / 'tests/runners'
+HERE = PANE / 'tests/helpers'
 
 
 def md5(b: bytes) -> str:
@@ -1070,7 +1070,7 @@ def movie() -> bytes:
     color=blue:size=640x360:rate=24:duration=20 -f lavfi -i sine=duration=40 -filter_complex
     [0][1]concat[v] -map [v] -map 2 -c:v libx264 -pix_fmt yuv420p -g 24 -c:a aac
     """
-    return (PANE / 'tests/tablet/movie.mkv').read_bytes()
+    return (PANE / 'tests/helpers/movie.mkv').read_bytes()
 
 
 def drag(x: float, y: int, to_x: float, to_y: int) -> None:

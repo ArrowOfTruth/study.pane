@@ -26,6 +26,7 @@ import standards
 
 PANE = Path(__file__).resolve().parents[2]
 HERE = PANE / 'tests/sync'
+STAND_INS = PANE / 'tests/helpers/android.stand.ins'  # the app's own tests use them too
 
 
 def main(first: str = '0', rounds: str = '100') -> bool:
@@ -35,8 +36,12 @@ def main(first: str = '0', rounds: str = '100') -> bool:
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temporary:
         t = Path(temporary)
         shared, device, work = t / 'shared', t / 'device', t / 'work'
-        for to, needs in ((shared, [b.PLATFORM, kotlin]), (device, [shared, *app])):
-            b.run(*standards.kotlin(sorted((HERE / to.name).rglob('*.kt')), needs, to))
+        for to, needs, its in (
+            (shared, [b.PLATFORM, kotlin], [HERE / 'shared']),
+            (device, [shared, *app], [HERE / 'device', STAND_INS]),
+        ):
+            sources = sorted(file for at in its for file in at.rglob('*.kt'))
+            b.run(*standards.kotlin(sources, needs, to))
         work.mkdir()
         # Each device loads these for itself. The stand-ins come first, or the real ones would be
         # taken

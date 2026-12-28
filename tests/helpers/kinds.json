@@ -193,14 +193,14 @@
       "course.data/cards.py": ["unit", "functional"],
       "course.data/moments.py": ["unit", "functional"],
       "course.data/places.py": ["unit", "functional"],
-      "tests/runners/clear.py": ["unit", "functional"],
+      "tests/helpers/clear.py": ["unit", "functional"],
       "tools/build/package.py": ["unit", "functional"],
       "tools/build/updates.py": ["unit", "functional"],
-      "tools/covered.py": ["unit", "functional"],
+      "tests/helpers/covered.py": ["unit", "functional"],
       "tools/release/find_private.py": ["unit", "security"],
       "tools/release/github.py": ["unit", "functional"],
       "tools/release/pictures.py": ["unit", "functional"],
-      "tools/tested.py": ["unit", "functional"]
+      "tests/helpers/passed_tests.py": ["unit", "functional"]
     },
     "github": {
       "install, update, uninstall": ["system", "installation"],
@@ -216,7 +216,7 @@
       "pictures": ["unit", "functional"],
       "repo": ["unit", "functional"],
       "standards": ["unit", "functional", "reliability"],
-      "tested": ["unit", "functional"],
+      "passed_tests": ["unit", "functional"],
       "updates": ["unit", "functional", "reliability"]
     }
   }

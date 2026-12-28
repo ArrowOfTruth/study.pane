@@ -1,7 +1,7 @@
 // The calendar (apps/shared/rules/dates.js), from each schedule.md.
 import test from 'node:test';
 import {dates as days} from '../../apps/windows/courses.js';
-import {assert, dates} from '../runners/unit.kit.js';
+import {assert, dates} from '../helpers/unit.kit.js';
 
 const SCHEDULE = `## Exam 1
 

@@ -42,7 +42,7 @@ if TYPE_CHECKING:
     import pymupdf
 
 HERE = Path(__file__).resolve().parent
-PANE = HERE.parents[1]
+PANE = HERE.parents[2]
 sys.path[:0] = [str(PANE / 'tools/common'), str(HERE)]
 import itertools  # noqa: E402 - found once the path above is set
 

@@ -1,4 +1,4 @@
-"""Tests of tools/covered.py: putting together what the tests reach, and saying it."""
+"""Tests of tests/helpers/covered.py: putting together what the tests reach, and saying it."""
 
 import os
 import sys

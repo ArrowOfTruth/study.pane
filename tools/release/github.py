@@ -51,9 +51,9 @@ import time
 from pathlib import Path
 from typing import Any
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'tools'))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'tests/helpers'))
 import find_private
-import tested
+import passed_tests as tested
 from repo import DEV, PANE, REPO, git
 from where import sure, utf8
 
@@ -213,7 +213,7 @@ def plan() -> None:
         'tablet': json.dumps(a['tablet']),
         'app': str(a['app']).lower(),
         'final': str(a['final']).lower(),
-        'made': tested.load('tests/made.up/made_up.py', PANE).stamp()[:32],
+        'made': tested.load('tests/helpers/made.up/made_up.py', PANE).stamp()[:32],
     }  # which made-up courses
     with Path(os.environ['GITHUB_OUTPUT']).open('a', encoding='utf-8') as g:
         g.write(''.join(f'{k}={v}\n' for k, v in out.items()))
@@ -229,18 +229,18 @@ def own() -> None:
     for f in (
         'tests/run.py',
         'tools/release/github.py',
-        'tools/tested.py',
+        'tests/helpers/passed_tests.py',
         'tools/release/find_private.py',
         'tools/build/build_pages.py',
         'tools/build/package.py',
-        'tools/covered.py',
+        'tests/helpers/covered.py',
         'tools/release/pictures.py',
         'course.data/cards.py',
         'course.data/places.py',
         'course.data/moments.py',
         'course.data/answer_times.py',
         'tools/build/updates.py',
-        'tests/runners/clear.py',
+        'tests/helpers/clear.py',
     ):
         p = subprocess.run(
             [sys.executable, '-X', 'utf8', str(PANE / f), 'python' if 'run.py' in f else 'test'],

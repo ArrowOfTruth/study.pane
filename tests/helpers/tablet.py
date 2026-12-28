@@ -18,8 +18,8 @@ checked.
 
 In a copy for working on the code, how each test went is written down as soon as it has ended, with
 the very app it ran on. Until the app's code changes, every run takes that same app, and once all
-of them have passed on it, it's kept, with what passed (tested.py). So after a failure that was a
-test's own fault, only what's left has to run.
+of them have passed on it, it's kept, with what passed (passed_tests.py). So after a failure that
+was a test's own fault, only what's left has to run.
 
 Run it after changing the app, and before keeping a newer version of any library it's built with
 (updates.py). It takes about 15 minutes. --tablets 1 needs less memory (about 5 GB for each). It
@@ -47,11 +47,13 @@ from types import FunctionType
 from typing import Any
 
 HERE = Path(__file__).resolve().parent
-MEASURES = os.environ.get('PANE_MEASURED', '')  # the folder for what runs (tools/covered.py)
+MEASURES = os.environ.get(
+    'PANE_MEASURED', ''
+)  # the folder for what runs (tests/helpers/covered.py)
 PANE = HERE.parents[1]
-sys.path[:0] = [str(PANE / d) for d in ('tests/tablet', 'tests/runners', 'tools/common', 'tools')]
+sys.path[:0] = [str(PANE / d) for d in ('tests/tablet', 'tests/helpers', 'tools/common')]
 import covers  # noqa: E402 - found once the path above is set
-import tested  # noqa: E402 - found once the path above is set
+import passed_tests as tested  # noqa: E402 - found once the path above is set
 from device import APP, FROZE, SDK, SPENT, Frozen, adb, own, phone, sh, shot, size, tablet, until  # noqa: E402 - found once the path above is set
 from drive import (  # noqa: E402 - found once the path above is set
     costs,
@@ -204,8 +206,8 @@ TESTS: list[FunctionType] = [
             recolors,
         ],
     ),
-    # only what looks or works another way there: tools/covered.py says what a test reaches that
-    # no other does
+    # only what looks or works another way there: tests/helpers/covered.py says what a test reaches
+    # that no other does
 ]
 if MEASURES:
     TESTS.extend(INSIDE)  # only the app that's made for measuring has them
@@ -510,7 +512,7 @@ def main() -> None:
     a.add_argument(
         '--left',
         action='store_true',
-        help="only the tests that haven't passed yet on this very app (tested.py)",
+        help="only the tests that haven't passed yet on this very app (passed_tests.py)",
     )
     a.add_argument('--tablets', type=int, default=3)
     a.add_argument(
@@ -756,7 +758,7 @@ def each(todo: list[FunctionType]) -> None:
     """Run these on the virtual tablet that's there (--device): the ones no other tablet has taken.
 
     One that fails runs once more at the end. If it passes then, that counts, and it's named
-    (tested.py): it can be a fault that shows only now and then.
+    (passed_tests.py): it can be a fault that shows only now and then.
     """
     until(
         lambda: adb('root', check=False) and time.sleep(2) is None and sh('id -u').strip() == '0',

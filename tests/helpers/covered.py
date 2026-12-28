@@ -1,14 +1,14 @@
 """How much of the code the tests reach, with the tools everyone uses for that.
 
-    python tools/covered.py run <command>     run a command, such as python tests/run.py unit, and
-        write down which branches of the code it reaches, beside what's there already
-    python tools/covered.py here              what this computer can run: every test but the
-        virtual tablets'
-    python tools/covered.py report [FOLDER]   how much that comes to, file by file. Fewer than
-        LEAST in a hundred of the branches of any language: it fails
-    python tools/covered.py missing <FILE>    which branches of a file no test reaches
-    python tools/covered.py clear             forget what was measured
-    python tools/covered.py test
+    python tests/helpers/covered.py run <command>     run a command, such as python tests/run.py
+        unit, and write down which branches of the code it reaches, beside what's there already
+    python tests/helpers/covered.py here              what this computer can run: every test but
+        the virtual tablets'
+    python tests/helpers/covered.py report [FOLDER]   how much that comes to, file by file. Fewer
+        than LEAST in a hundred of the branches of any language: it fails
+    python tests/helpers/covered.py missing <FILE>    which branches of a file no test reaches
+    python tests/helpers/covered.py clear             forget what was measured
+    python tests/helpers/covered.py test
 
 c8 measures JavaScript, JaCoCo Kotlin, and coverage.py Python. All count branches: both ways of
 every if, and not only its line. FOLDER is another repo with scripts, to measure its Python.
@@ -18,7 +18,7 @@ tools/common/where.py). A part of it can come from another computer: names of fi
 repo's folder. The virtual tablets need an app that's made for measuring:
 
     python tools/build/build_app.py --measured --out DIR
-    python tools/covered.py run python tests/run.py tablet --apk DIR/measured.apk
+    python tests/helpers/covered.py run python tests/run.py tablet --apk DIR/measured.apk
 
 Code that no test can reach is marked with its reason, for coverage.py as "pragma: no cover", and
 for c8 as "c8 ignore next".
@@ -37,7 +37,7 @@ from collections.abc import Iterable
 from pathlib import Path
 from xml.etree import ElementTree as ET
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'tools/build'))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'tools/build'))
 import build_pages
 import standards
 from repo import AWAY, PANE
@@ -45,16 +45,17 @@ from where import utf8
 
 LEAST = 90  # of a hundred branches, in each language (the user, 2026.12.27)
 HERE = Path(__file__).resolve().parent
-STARTS = PANE / 'tests/runners/measured'  # Python loads what's in it at every start
+STARTS = PANE / 'tests/helpers/measured'  # Python loads what's in it at every start
 SCRIPTS = ('apps/windows/**/*.js', 'apps/shared/**/*.js', 'apps/android/page/*.js')
 PYTHON = (
     'course.data',
-    'tools',
     'tools/build',
     'tools/code.standards',
     'tools/common',
     'tools/release',
+    'tests/helpers',
 )  # each by itself: a script that nothing ran is only looked for in the folder named
+MEASURED = ('covered.py', 'passed_tests.py')  # of tests/helpers: the rest only runs the tests
 KOTLIN = 'apps/android/kotlin'
 
 
@@ -79,6 +80,12 @@ def where() -> Path:
     return Path(os.environ.get('PANE_MEASURED') or AWAY / 'covered').resolve()
 
 
+def left_out() -> list[str]:
+    """Return what of tests/helpers isn't measured: what only runs the tests."""
+    its = [file.name for file in HERE.glob('*.py') if file.name not in MEASURED]
+    return [f'{HERE.as_posix()}/{name}' for name in [*sorted(its), '*/*']]
+
+
 def measuring(repo: Path = PANE) -> dict[str, str]:
     """Return the environment in which everything that's started writes down what it runs."""
     to = where()
@@ -95,7 +102,10 @@ def measuring(repo: Path = PANE) -> dict[str, str]:
     settings.write_text(
         '[run]\nbranch = true\nparallel = true\n'
         f'data_file = {(to / "python/.coverage").as_posix()}\n'
-        'source =\n' + ''.join(f'    {(repo / part).as_posix()}\n' for part in measured),
+        'source =\n'
+        + ''.join(f'    {(repo / part).as_posix()}\n' for part in measured)
+        + 'omit =\n'
+        + ''.join(f'    {part}\n' for part in left_out()),
         encoding='utf-8',
     )
     return {
@@ -290,8 +300,8 @@ def here() -> bool:
         ['tests/run.py', 'app'],
         ['tests/run.py', 'sync', '0', '300'],
         ['tools/release/github.py', 'own'],
-        ['tests/runners/covers.py', 'test'],
-        ['tests/runners/kinds.py', 'test'],
+        ['tests/helpers/covers.py', 'test'],
+        ['tests/helpers/kinds.py', 'test'],
         ['tools/code.standards/standards.py', 'test'],
     ]
     standards.builder().compiled()  # more than one of them needs it

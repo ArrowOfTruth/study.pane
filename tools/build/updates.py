@@ -27,8 +27,9 @@ done, `hold` it, with why. updates.held.json is the note of which versions broke
 very version is left out: builds go on with the newest one that works, look again every time, and
 take the newest again by themselves as soon as it's another one than the one that broke.
 
-GitHub's own computers, Java, Python, Node, and what the tests need of Python (tests/needs.txt)
-have no version written anywhere: .github asks for the newest at every run.
+GitHub's own computers, Java, Python, Node, and what the tests need of Python
+(tests/helpers/requirements.txt) have no version written anywhere: .github asks for the newest at
+every run.
 
 What counts as the newest: the newest finished version. A library that has only test versions so
 far (Google's PDF library, for now) moves to its newest one, until it has a finished one. The
@@ -73,7 +74,7 @@ FLOWS = sorted((PANE / '.github').rglob('*.yml'))
 PACKAGE, INSTALLER = PANE / 'tools/build/package.py', PANE / 'tools/build/installer'
 HELD = PANE / 'tools/build/updates.held.json'  # { name: { version: what it broke } }
 NAMES = {'Java': 'latest', 'Python': '3.x', 'Node': 'latest'}  # what .github asks for
-NEEDS = PANE / 'tests/needs.txt'
+NEEDS = PANE / 'tests/helpers/requirements.txt'
 CHECKERS, CHECKERS_LOCK = (
     PANE / 'tools/code.standards/standards.txt',
     PANE / 'tools/code.standards/standards.lock.json',

@@ -8,7 +8,7 @@ import {Cloud, day, dayOf, decide} from '../../apps/windows/syncing/cloud.js';
 import {Live} from '../../apps/windows/syncing/live.js';
 import {Drive} from '../../apps/windows/syncing/onedrive.js';
 import {Syncing, kind} from '../../apps/windows/syncing/syncing.js';
-import {PANE, assert, fs, os, path} from '../runners/unit.kit.js';
+import {PANE, assert, fs, os, path} from '../helpers/unit.kit.js';
 import {Fake, round} from '../sync/computer/fuzz.js';
 import {server} from '../sync/computer/server.js';
 

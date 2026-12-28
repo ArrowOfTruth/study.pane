@@ -1,4 +1,4 @@
-"""Tests of tools/tested.py: the record of which tests have passed, and on what."""
+"""Tests of tests/helpers/passed_tests.py: the record of which tests have passed, and on what."""
 
 import io
 import json
@@ -8,7 +8,7 @@ from types import SimpleNamespace
 from typing import Any, override
 from unittest import mock
 
-import tested
+import passed_tests as tested
 from standins import Case
 
 NOW: dict[str, dict[str, Any]] = {
@@ -93,4 +93,4 @@ class Record(Case):
 
     def test_commands(self) -> None:
         """Commands."""
-        self.stops('tested.py', tested.main, ['what'])
+        self.stops('passed_tests.py', tested.main, ['what'])
