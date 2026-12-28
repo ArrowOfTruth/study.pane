@@ -86,6 +86,7 @@ ROOTS = (
     'androidx.ink:ink-authoring',
     'androidx.appcompat:appcompat',
     'com.google.android.material:material',
+    'org.jetbrains.kotlin:kotlin-stdlib',  # what every Kotlin program needs
 )
 EMPTY = (
     'org.jetbrains.kotlin:kotlin-stdlib-jdk7',
@@ -590,10 +591,9 @@ def checker(part: str, name: str, now: str) -> tuple[str, str, str, list[str]]:
             versions = every(r'<version>([^<]+)', get(listed_at).decode())
         else:
             repo = '/'.join(url.split('/')[3:5])
-            tag = json.loads(get(f'https://api.github.com/repos/{repo}/releases/latest'))[
-                'tag_name'
-            ]
-            versions = [re.sub(r'^\D+', '', tag)]
+            # not only "latest": GitHub never calls an unfinished one that, and detekt's is one
+            said = json.loads(get(f'https://api.github.com/repos/{repo}/releases?per_page=30'))
+            versions = [re.sub(r'^\D+', '', release['tag_name']) for release in said]
     return part, name, now, versions
 
 

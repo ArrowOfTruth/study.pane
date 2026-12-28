@@ -38,5 +38,25 @@
     "version": "1.7.12",
     "url": "https://github.com/rhysd/actionlint/releases/download/v{version}/actionlint_{version}_linux_amd64.tar.gz",
     "sha256": "8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8"
+  },
+  "kotlin-compiler": {
+    "version": "2.5.0",
+    "url": "https://github.com/JetBrains/kotlin/releases/download/v{version}/kotlin-compiler-{version}.zip",
+    "sha256": "eed3e0c994d7588d27f74e80c5623a97118006d78ed2c5bb756af97903815a27"
+  },
+  "ktfmt": {
+    "version": "0.65.1",
+    "url": "https://github.com/facebook/ktfmt/releases/download/v{version}/ktfmt-{version}-with-dependencies.jar",
+    "sha256": "97caf2a7f78fe4d129e96b53d6df238d00540c2fc35cb930a86548ebfeb36da1"
+  },
+  "detekt": {
+    "version": "2.0.0-alpha.8",
+    "url": "https://github.com/detekt/detekt/releases/download/v{version}/detekt-cli-{version}-all.jar",
+    "sha256": "ccd64e300167dea08270c51b67d5aee0cf1d5f89b1be9f03da8a9dfd4f7dcc4c"
+  },
+  "junit": {
+    "version": "6.1.3",
+    "url": "https://repo1.maven.org/maven2/org/junit/platform/junit-platform-console-standalone/{version}/junit-platform-console-standalone-{version}.jar",
+    "sha256": "e62b96ac475dbcde8599ea905d088f65d90778f86e259b856a49fa5c4ea256ec"
   }
 }

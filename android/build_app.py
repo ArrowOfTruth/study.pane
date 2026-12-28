@@ -13,8 +13,9 @@ What tablets get is the package on GitHub, made after every test has passed (too
                                       never goes out
     python build_app.py --parts FILE  what a built app has in it, for comparing two (see parts)
 
-Needs the Android SDK in C:/Android (platforms/android-37.2, build-tools/37.0.0) and a JDK 17 or
-newer on the path. No Gradle: it runs aapt2, javac, R8, zipalign, and apksigner itself. The wksht
+Needs the Android SDK in C:/Android (platforms/android-37.2, build-tools/37.0.0) and a JDK 24 or
+newer on the path. No Gradle: it runs aapt2, Kotlin's compiler, javac, R8, zipalign, and apksigner
+itself. Kotlin's compiler comes by itself: tools/standards.lock.json says which one. The wksht
 screen uses Google's PDF library: libs.txt names every part of it, with its fingerprint. The app's
 pages are the pane's own shared/page/main.html and vid.html, their scripts, and style.css, with
 android/page/tablet.js and in.vid.js in place of preload.js, so a change to the pane's main screen
@@ -44,7 +45,8 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 PANE = HERE.parent
 sys.path[:0] = [str(PANE / 'course.tools'), str(PANE / 'tools')]
-from where import AWAY, EXE, LIVE, sure  # noqa: E402 - found once the path above is set
+import standards  # noqa: E402 - found once the path above is set
+from where import AWAY, EXE, LIVE, sure  # noqa: E402 - the same
 
 SDK = Path(os.environ.get('ANDROID_HOME', 'C:/Android'))
 TOOLS, PLATFORM = SDK / 'build-tools/37.0.0', SDK / 'platforms/android-37.2/android.jar'
@@ -200,7 +202,7 @@ def unpack(t: Path) -> tuple[list[Path], list[Path], list[str], list[str], dict[
                 else ['']  # the file itself
             )
             for k, n in enumerate(inner):
-                j = t / f'jars/{i:03}.{k}.jar'
+                j = t / f'jars/{i:03}.{k}.{f.stem}.jar'
                 j.parent.mkdir(exist_ok=True)
                 j.write_bytes(z.read(n) if n else f.read_bytes())
                 jars.append(j)
@@ -430,13 +432,80 @@ def sign(plain: Path, to: Path, keys: Path = KEYS) -> None:
         shutil.copyfile(new, to)
 
 
+def resources(
+    t: Path, manifest: Path, number: int, extra: list[Path], packages: list[str]
+) -> None:
+    """Make the app's screens' parts, pages, and manifest into a.apk, still without its code.
+
+    What the code calls each of them by is put in gen/, and what R8 has to keep for them in
+    views.pro.
+    """
+    aapt = TOOLS / f'aapt2{EXE}'
+    shutil.copytree(HERE / 'res', t / 'ours')
+    look(t / 'ours')
+    folders = {t / f'{d.name}.zip': d / 'res' for d in extra} | {t / 'res.zip': t / 'ours'}
+    with concurrent.futures.ThreadPoolExecutor(6) as x:
+        list(x.map(lambda to: run(aapt, 'compile', '--dir', folders[to], '-o', to), folders))
+    run(
+        *(aapt, 'link', '-I', PLATFORM, '--manifest', manifest, '-A', t / 'assets'),
+        *('-o', t / 'a.apk', '--auto-add-overlay', '--java', t / 'gen'),
+        *('--version-code', number, '--version-name', time.strftime('%Y.%m.%d %H:%M')),
+        *('--extra-packages', ':'.join(sorted(set(packages))), '--proguard', t / 'views.pro'),
+        *(x for made in folders for x in ('-R', made)),
+    )
+
+
+def code(t: Path, jars: list[Path]) -> None:
+    """Compile the app into classes/: Kotlin first, which reads the Java too, and then the Java."""
+    standards.get_other('kotlin-compiler')
+    kotlin = sorted((HERE / 'kotlin').rglob('*.kt'))
+    java = [*sorted((HERE / 'java').rglob('*.java')), *(t / 'gen').rglob('*.java')]
+    to, needs = t / 'classes', [PLATFORM, *jars]
+    if kotlin:
+        run(*standards.kotlin([*kotlin, *java], needs, to))
+    (t / 'src.txt').write_text('\n'.join(f'"{f.as_posix()}"' for f in java), encoding='utf-8')
+    run(
+        *(jdk('javac'), '--release', '17', '-nowarn', '-Xlint:-options', '-encoding', 'utf-8'),
+        *('-cp', os.pathsep.join(map(str, [*needs, to])), '-d', to, f'@{t / "src.txt"}'),
+    )
+
+
+def compiled() -> list[Path]:
+    """Return what the app's code is compiled with, and its own classes: detekt reads those too.
+
+    It's kept until something it's made from changes.
+    """
+    h = hashlib.sha256(PLATFORM.as_posix().encode() + standards.LOCK.read_bytes())
+    for f in sorted(
+        f
+        for part in ('java', 'kotlin', 'res', 'AndroidManifest.xml', 'libs.txt')
+        for f in (HERE / part, *(HERE / part).rglob('*'))
+        if f.is_file()
+    ):
+        h.update(f.relative_to(HERE).as_posix().encode() + f.read_bytes())
+    kept = AWAY / 'build/compiled' / h.hexdigest()[:32]
+    if not kept.is_dir():
+        kept.parent.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=kept.parent, ignore_cleanup_errors=True) as temporary:
+            t, new = Path(temporary) / 'made', Path(temporary) / 'kept'
+            (t / 'assets').mkdir(parents=True)
+            jars, res, packages, _, _ = unpack(t)
+            resources(t, HERE / 'AndroidManifest.xml', 1, res, packages)
+            code(t, jars)
+            for old in sorted(kept.parent.glob('?' * 32), key=lambda f: -f.stat().st_mtime)[1:]:
+                shutil.rmtree(old, ignore_errors=True)
+            new.mkdir()
+            for part in ('jars', 'classes'):
+                (t / part).replace(new / part)
+            new.replace(kept)
+    return [PLATFORM, *sorted((kept / 'jars').glob('*.jar')), kept / 'classes']
+
+
 def measured(t: Path, jars: list[Path], to: Path) -> list[str]:
     """Have the app's classes write down what runs (JaCoCo), and keep them as they were in `to`.
 
     The numbers are read with those.
     """
-    import standards  # noqa: PLC0415 - these two use each other, or few runs need it. only here: an app that goes out needs none of its tools
-
     agent, cli = standards.other('jacoco-agent'), standards.other('jacoco-cli')
     for name in ('jacoco-agent', 'jacoco-cli'):
         standards.get_other(name)
@@ -524,10 +593,12 @@ def main() -> None:
     p.add_argument('--unsigned', action='store_true')
     p.add_argument('--measured', action='store_true')
     p.add_argument('--sign', type=Path)
-    p.add_argument('--libs', action='store_true')  # only get Google's library
+    p.add_argument('--libs', action='store_true')  # only get what it's built with
     a = p.parse_args()
     if a.libs:
-        return print(len(libs()), 'parts of the library are here')
+        for name in ('kotlin-compiler', 'junit'):
+            standards.get_other(name)
+        return print(len(libs()), "parts of the library are here, and Kotlin's compiler")
     if a.parts:
         print(
             '\n'.join(f'{h} {n}' for n, h in sorted(parts(a.parts).items()))
@@ -552,24 +623,6 @@ def main() -> None:
         t = Path(temporary)
         page(t / 'assets/page')
         jars, res, packages, rules, native = unpack(t)
-        compiled = [t / f'{d.name}.zip' for d in res]
-        with concurrent.futures.ThreadPoolExecutor(6) as x:
-            list(
-                x.map(
-                    lambda d: run(
-                        TOOLS / f'aapt2{EXE}',
-                        'compile',
-                        '--dir',
-                        d / 'res',
-                        '-o',
-                        t / f'{d.name}.zip',
-                    ),
-                    res,
-                )
-            )
-        shutil.copytree(HERE / 'res', t / 'ours')
-        look(t / 'ours')
-        run(TOOLS / f'aapt2{EXE}', 'compile', '--dir', t / 'ours', '-o', t / 'res.zip')
         manifest = HERE / 'AndroidManifest.xml'
         if a.measured:
             its = (
@@ -582,51 +635,8 @@ def main() -> None:
                 encoding='utf-8',
             )
             manifest = t / 'AndroidManifest.xml'
-        run(
-            TOOLS / f'aapt2{EXE}',
-            'link',
-            '-I',
-            PLATFORM,
-            '--manifest',
-            manifest,
-            '-A',
-            t / 'assets',
-            '-o',
-            t / 'a.apk',
-            '--version-code',
-            a.version,
-            '--version-name',
-            time.strftime('%Y.%m.%d %H:%M'),
-            '--auto-add-overlay',
-            '--java',
-            t / 'gen',
-            '--extra-packages',
-            ':'.join(sorted(set(packages))),
-            '--proguard',
-            t / 'views.pro',
-            *(x for c in [*compiled, t / 'res.zip'] for x in ('-R', c)),
-        )
-        (t / 'src.txt').write_text(
-            '\n'.join(
-                f'"{f.as_posix()}"'
-                for f in [*(HERE / 'java').rglob('*.java'), *(t / 'gen').rglob('*.java')]
-            ),
-            encoding='utf-8',
-        )
-        run(
-            jdk('javac'),
-            '--release',
-            '17',
-            '-nowarn',
-            '-Xlint:-options',
-            '-encoding',
-            'utf-8',
-            '-cp',
-            os.pathsep.join(map(str, [PLATFORM, *jars])),
-            '-d',
-            t / 'classes',
-            f'@{t / "src.txt"}',
-        )
+        resources(t, manifest, a.version, res, packages)
+        code(t, jars)
         if a.measured:
             rules += measured(t, jars, a.out / 'measured.classes')
         with zipfile.ZipFile(t / 'app.jar', 'w') as z:

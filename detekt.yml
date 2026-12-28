@@ -1,0 +1,39 @@
+# detekt checks the app's Kotlin (tools/standards.py). Every rule is on. The ones that are off, and
+# why, are in the shared rules' standards.md.
+
+config:
+  validation: true
+  warningsAsErrors: true
+
+# detekt leaves tests out of these by itself, but only in a folder called "test". Ours is "tests".
+# A test's name is a sentence that says what holds, so its length isn't limited either.
+comments:
+  UndocumentedPublicProperty:
+    excludes: ['**/tests/**']
+  # Google's guide has a description wherever one helps, also on what's private
+  DocumentationOverPrivateFunction:
+    active: false
+  DocumentationOverPrivateProperty:
+    active: false
+
+naming:
+  FunctionNaming:
+    excludes: ['**/tests/**']
+  FunctionNameMaxLength:
+    excludes: ['**/tests/**']
+
+performance:
+  SpreadOperator:
+    excludes: ['**/tests/**']
+
+potential-bugs:
+  LateinitUsage:
+    excludes: ['**/tests/**']
+
+style:
+  # As the examples in Google's guide have it: braces only where a branch needs them
+  BracesOnWhenStatements:
+    singleLine: 'necessary'
+    multiLine: 'necessary'
+  MagicNumber:
+    excludes: ['**/tests/**']

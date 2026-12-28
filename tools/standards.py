@@ -8,8 +8,8 @@
 
 Which standard each language goes by, and which rules are off and why, is in the shared rules'
 standards.md. The settings are at the top of this repo: ruff.toml, .oxlintrc.json,
-.prettierrc.json, .stylelintrc.json, .htmlvalidate.json, ty.toml, and zizmor.yml. The other
-repos are checked with the same ones.
+.prettierrc.json, .stylelintrc.json, .htmlvalidate.json, ty.toml, detekt.yml, and
+zizmor.yml. The other repos are checked with the same ones.
 
 Nothing counts as only a warning. An exception is one line, with its reason beside it.
 
@@ -30,6 +30,7 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+import time
 import urllib.request
 import zipfile
 from collections.abc import Callable, Sequence
@@ -48,6 +49,8 @@ LOCK = HERE / 'standards.lock.json'
 NEEDS = HERE / 'standards.txt'
 STAMP = '.made.from'
 
+KOTLIN_TARGET = '17'  # which Java's classes Kotlin's are like: the same as the app's Java
+
 # Files that others made, or that a tool writes. Nobody here can correct them.
 NOT_OURS = re.compile(r'(^|/)(package-lock|seconds\.per\.test|updates\.held)\.json$|^notices/')
 
@@ -65,6 +68,7 @@ EXCEPTIONS = re.compile(
     | (?P<page>\[html-validate-disable[^\]]*\])
     | (?P<layout>prettier-ignore[^\n]*)
     | (?P<java>@SuppressWarnings\([^)]*\)[^\n]*)
+    | (?P<kotlin>@(?:file:)?Suppress\([^)]*\)[^\n]*)
     """,
     re.VERBOSE,
 )
@@ -116,6 +120,11 @@ def other(name: str) -> Path:
     """Give where such a tool's file is kept."""
     said = lock()[name]
     return OTHERS / said['url'].format(version=said['version']).rsplit('/', 1)[1]
+
+
+def kotlinc() -> Path:
+    """Give the folder with Kotlin's compiler, which comes packed."""
+    return OTHERS / other('kotlin-compiler').stem
 
 
 def actionlint() -> Path:
@@ -172,18 +181,36 @@ def get_python() -> None:
         (ENVIRONMENT / STAMP).write_text(wanted, encoding='ascii')
 
 
+def download(url: str) -> bytes:
+    """Get what's at an address, again after a while if the connection fails."""
+    for wait in (5, 15, 45):
+        try:
+            with urllib.request.urlopen(url, timeout=120) as answer:  # noqa: S310 - only what standards.lock.json names
+                return bytes(answer.read())
+        except OSError as wrong:
+            print(f'{url}: {wrong}. Trying again in {wait} seconds', flush=True)
+            time.sleep(wait)
+    with urllib.request.urlopen(url, timeout=120) as answer:  # noqa: S310 - the same
+        return bytes(answer.read())
+
+
 def get_other(name: str) -> None:
     """Download one of the rest, unless the right one is here already."""
     said, file = lock()[name], other(name)
     if not file.is_file() or fingerprint(file) != said['sha256']:
         url = said['url'].format(version=said['version'])
-        with urllib.request.urlopen(url, timeout=120) as answer:  # noqa: S310 - only what standards.lock.json names
-            content = answer.read()
+        content = download(url)
         if hashlib.sha256(content).hexdigest() != said['sha256']:
             sys.exit(f"{url} isn't the file that standards.lock.json names")
+        OTHERS.mkdir(parents=True, exist_ok=True)
         part = file.with_suffix('.part')
         part.write_bytes(content)
         part.replace(file)
+    if name == 'kotlin-compiler' and not kotlinc().is_dir():
+        with tempfile.TemporaryDirectory(dir=OTHERS, ignore_cleanup_errors=True) as folder:
+            with zipfile.ZipFile(file) as packed:
+                packed.extractall(folder)  # noqa: S202 - its fingerprint was just checked
+            (Path(folder) / 'kotlinc').rename(kotlinc())
     if name.startswith('actionlint'):
         program = actionlint()
         if file.suffix == '.zip':
@@ -196,7 +223,6 @@ def get_other(name: str) -> None:
 
 def get() -> None:
     """Install what's missing, all at once."""
-    OTHERS.mkdir(parents=True, exist_ok=True)
     not_here = 'actionlint-linux' if WINDOWS else 'actionlint-windows'
     names = [name for name in lock() if name != not_here]
     with concurrent.futures.ThreadPoolExecutor(8) as pool:
@@ -238,6 +264,70 @@ def javac(files: Sequence[str | Path], classpath: str, to: Path) -> list[str]:
         '-d',
         str(to),
         *map(str, files),
+    ]
+
+
+def with_pdf(classpath: Sequence[Path]) -> list[str]:
+    """Give the options that Google's PDF library needs, if it's there.
+
+    The wksht screen reaches into a few parts that the library calls internal. Java never minded,
+    and Kotlin does, unless the library is named as a friend. All of it is marked as experimental,
+    and Kotlin wants to be told that this is known.
+    """
+    its = [str(jar) for jar in classpath if '.androidx.pdf.' in jar.name]
+    if not its:
+        return []
+    return [f'-Xfriend-paths={",".join(its)}', '-opt-in=androidx.pdf.ExperimentalPdfApi']
+
+
+def kotlin(files: Sequence[str | Path], classpath: Sequence[Path], to: Path) -> list[str]:
+    """Give the command that compiles Kotlin, with every warning as an error.
+
+    The files can be Java's too: Kotlin reads those, and leaves compiling them to javac.
+    """
+    listed = to.with_suffix('.txt')  # a command can only be so long
+    listed.write_text('\n'.join(f'"{Path(file).as_posix()}"' for file in files), encoding='utf-8')
+    return [
+        *(
+            'java',
+            '-Xmx2g',
+            '--sun-misc-unsafe-memory-access=allow',
+            '-cp',
+            str(kotlinc() / 'lib/kotlin-compiler.jar'),
+        ),
+        'org.jetbrains.kotlin.cli.jvm.K2JVMCompiler',
+        *('-Werror', '-Wextra', '-no-stdlib', '-no-reflect', '-no-jdk'),
+        *(
+            '-jvm-target',
+            KOTLIN_TARGET,
+            '-cp',
+            os.pathsep.join(map(str, classpath)),
+            '-d',
+            str(to),
+        ),
+        *with_pdf(classpath),
+        f'@{listed}',
+    ]
+
+
+def detekt(at: Path, files: list[str]) -> list[list[str]]:
+    """Give the command for detekt, which has to know what the code it reads is compiled with."""
+    classpath = [kotlinc() / 'lib/kotlin-stdlib.jar']
+    if at == PANE:
+        sys.path.insert(0, str(PANE / 'android'))
+        import build_app  # noqa: PLC0415 - these two use each other
+
+        classpath = [other('junit'), *build_app.compiled()]
+    settings = PANE / 'detekt.yml'
+    return [
+        [
+            *java('detekt'),
+            *('--all-rules', '--build-upon-default-config', '--config', str(settings)),
+            *('--fail-on-severity', 'info', '--analysis-mode', 'full', '--parallel'),
+            *('--jvm-target', KOTLIN_TARGET, '--classpath', os.pathsep.join(map(str, classpath))),
+            *('--input', os.pathsep.join(files)),
+            *(['--', *with_pdf(classpath)] if with_pdf(classpath) else []),
+        ]
     ]
 
 
@@ -363,6 +453,21 @@ CHECKS = (
         ],
     ),
     Check(
+        'ktfmt',
+        "Google's Kotlin guide: layout",
+        re.compile(r'\.kts?$'),
+        lambda _, files: [
+            [*java('ktfmt'), '--google-style', '--dry-run', '--set-exit-if-changed', *files]
+        ],
+        lambda _, files: [[*java('ktfmt'), '--google-style', *files]],
+    ),
+    Check(
+        'detekt',
+        "Google's Kotlin guide: mistakes, names, and descriptions",
+        re.compile(r'\.kts?$'),
+        detekt,
+    ),
+    Check(
         'actionlint',
         "GitHub's workflow syntax",
         re.compile(r'^\.github/workflows/[^/]+\.ya?ml$'),
@@ -416,7 +521,7 @@ def unexplained(at: Path) -> str:
     """Find every exception without a reason."""
     wrong: list[str] = []
     root = top(at)
-    for file in ours(at, re.compile(r'\.(py|ts|js|mjs|css|html|java|ya?ml)$')):
+    for file in ours(at, re.compile(r'\.(py|ts|js|mjs|css|html|java|kts?|ya?ml)$')):
         if file == Path(__file__).resolve():
             continue  # it has the patterns themselves
         for number, line in enumerate(file.read_text(encoding='utf-8').splitlines(), 1):
@@ -487,6 +592,14 @@ COMPARED = """class A {
   }
 }
 """
+UNSAFE = """/** A. */
+fun a(b: String?): Int = b!!.length
+"""
+UNUSED = """fun a(): Int {
+  val b = 1
+  return 2
+}
+"""
 PLANTED = {
     'ruff': ('a.py', 'import os\n'),
     'ruff-format': ('a.py', '"""A."""\n\nx = {  "a":1 }\n'),
@@ -497,6 +610,8 @@ PLANTED = {
     'html-validate': ('a.html', '<!DOCTYPE html>\n<html><body><img src="a.png"></body></html>\n'),
     'google-java-format': ('A.java', 'class A { int  a; }\n'),
     'checkstyle': ('A.java', 'class A {\n  int bad_name;\n}\n'),
+    'ktfmt': ('A.kt', 'class A { val  a = 1 }\n'),
+    'detekt': ('A.kt', UNSAFE),
     'actionlint': ('.github/workflows/a.yml', 'on: push\njobs:\n  a:\n    runs-on: nowhere\n'),
     'zizmor': (
         '.github/workflows/a.yml',
@@ -521,6 +636,10 @@ def planted(name: str, files: dict[str, str]) -> str:
         if name == 'error-prone':
             code, said = run(javac(['A.java'], '', at / 'out'), at)
             return '' if code and 'errorprone' in said else f'{name} found nothing: {said}'
+        if name == 'kotlin':
+            library = kotlinc() / 'lib/kotlin-stdlib.jar'
+            code, said = run(kotlin([at / 'A.kt'], [library], at / 'out'), at)
+            return '' if code and 'unused' in said else f'{name} found nothing: {said}'
         if name == REASONS:
             return '' if unexplained(at) else f'{name} found nothing'
         its = next(check for check in CHECKS if check.name == name)
@@ -538,7 +657,11 @@ def test() -> None:
     """Plant one fault for each check, and see that it's found."""
     get()
     faults = {name: {file: text} for name, (file, text) in PLANTED.items()}
-    faults |= {'typescript': TYPES, 'error-prone': {'A.java': COMPARED}}
+    faults |= {
+        'typescript': TYPES,
+        'error-prone': {'A.java': COMPARED},
+        'kotlin': {'A.kt': UNUSED},
+    }
     missing = {check.name for check in CHECKS} - set(faults)
     wrong = [f'no fault is planted for {name}' for name in sorted(missing)]
     with concurrent.futures.ThreadPoolExecutor(6) as pool:

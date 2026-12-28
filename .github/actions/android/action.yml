@@ -18,7 +18,7 @@ runs:
       shell: bash
       run: |
         tools=$(grep -oE "build-tools/[0-9.]+" android/build_app.py | tail -1) platform=$(grep -oE "platforms/android-[0-9.]+" android/build_app.py | tail -1)
-        paths=("$ANDROID_HOME/$tools" "$ANDROID_HOME/$platform" "$ANDROID_HOME/pane.libs") parts="${tools/\//;} ${platform/\//;}" key="android-$(echo "$tools-$platform" | tr / .)-${{ hashFiles('android/libs.txt') }}"
+        paths=("$ANDROID_HOME/$tools" "$ANDROID_HOME/$platform" "$ANDROID_HOME/pane.libs" "$RUNNER_TEMP/away/standards/kotlin-compiler-*.zip" "$RUNNER_TEMP/away/standards/junit-*.jar") parts="${tools/\//;} ${platform/\//;}" key="android-$(echo "$tools-$platform" | tr / .)-${{ hashFiles('android/libs.txt', 'tools/standards.lock.json') }}"
         if [ '${{ inputs.tablet }}' = true ]; then
           image='system-images;android-36.1;google_apis;x86_64'
           paths=("$ANDROID_HOME/$tools" "$ANDROID_HOME/$platform" "$ANDROID_HOME/platform-tools" "$ANDROID_HOME/emulator" "$ANDROID_HOME/system-images"); parts="$parts platform-tools emulator $image"; key="tablet-$(echo "$tools-$platform-$image" | tr '/;' ..)-$(date +%Y.%m)"
