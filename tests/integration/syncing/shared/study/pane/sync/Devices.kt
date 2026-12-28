@@ -122,19 +122,27 @@ internal open class Devices(private val name: String) {
     written += stroke
     val device = this[who]
     val more = stamp(stroke)
-    device.write(path, more)
-    if (path == device.current) opened[who] = opened[who].orEmpty() + more
+    device.undisturbed {
+      device.write(path, more)
+      if (path == device.current) opened[who] = opened[who].orEmpty() + more
+    }
     story += "$who writes $stroke on $path"
   }
 
-  /** Opens a wksht, or closes the one that's open. */
+  /**
+   * Opens a wksht, or closes the one that's open.
+   *
+   * What's in it is noted before a sync can put a newer copy in its place, which notes that itself.
+   */
   @Synchronized
   fun open(who: String, path: String?) {
     val device = this[who]
-    device.open(path) // from here on no sync touches it
-    if (path != null) {
-      val has = device.files()[path]
-      if (has == null) device.open(null) else opened[who] = has
+    device.undisturbed {
+      device.open(path)
+      if (path != null) {
+        val has = device.files()[path]
+        if (has == null) device.open(null) else opened[who] = has
+      }
     }
     story += "$who has open: ${device.current ?: "nothing"}"
   }

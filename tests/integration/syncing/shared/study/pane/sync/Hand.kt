@@ -14,6 +14,9 @@ internal interface Hand {
   /** Has the pen at work, without a stroke yet, or puts it down for a while. */
   fun busy(on: Boolean)
 
+  /** Does something with no sync putting a file in its place meanwhile. */
+  fun undisturbed(does: () -> Unit)
+
   /** Marks something done. */
   fun progress(course: String, text: String)
 }

@@ -5,6 +5,7 @@ import android.os.Build
 import android.util.Log
 import java.io.File
 import java.io.FileNotFoundException
+import java.io.IOException
 import java.nio.file.NoSuchFileException
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -53,23 +54,59 @@ internal class Phone(name: String, folder: File, disk: Disk, cloud: Cloud) : Dev
 
   /** Opened, written on, saved, and closed again if it wasn't open, as the wksht screen does it. */
   override fun write(path: String, more: String) {
+    val isAtWork = WkshtActivity.isBusy
     val isOpen =
       synchronized(Store.lock) {
         WkshtActivity.isBusy = true
         path == WkshtActivity.open()
       }
-    if (!isOpen) open(path)
-    val paper = checkNotNull(WkshtActivity.paper)
+    var isSaved = false
+    try {
+      if (!isOpen) open(path)
+      val paper = checkNotNull(WkshtActivity.paper)
+      val aside = saved(paper, more)
+      expect(aside == null) { "what was written on $path went to ${aside.orEmpty()}" }
+      quietly { Sync.changed(context, paper.path) }
+      isSaved = true
+    } finally {
+      if (!isOpen) open(null)
+      if (!isOpen || !isSaved) busy(isAtWork)
+    }
+  }
+
+  /**
+   * Saves, and tries it again when it fails, as the app does after a pause.
+   *
+   * On Windows its virus scanner can hold the file, and then nothing can take its place. Until it's
+   * saved no sync puts another one there: the app doesn't let it while writing is unsaved.
+   */
+  private fun saved(paper: Paper, more: String, tries: Int = TRIES): String? =
+    synchronized(Store.lock) {
+      try {
+        save(paper, more)
+      } catch (e: IOException) {
+        expect(tries > 1 && isHeld(e)) {
+          "what was written on ${paper.path.orEmpty()} wasn't saved: $e"
+        }
+        pause()
+        saved(paper, more, tries - 1)
+      }
+    }
+
+  /** Saves once, and leaves nothing beside it. */
+  private fun save(paper: Paper, more: String): String? {
     val part = paper.beside(copy = false)
     part.parentFile?.mkdirs()
-    part.writeText(paper.file.readText(Charsets.ISO_8859_1) + more, Charsets.ISO_8859_1)
-    val aside = paper.keep(part)
-    expect(aside == null) { "what was written on $path went to ${aside.orEmpty()}" }
-    quietly { Sync.changed(context, paper.path) }
-    if (!isOpen) {
-      open(null)
-      busy(on = false)
+    try {
+      part.writeText(paper.file.readText(Charsets.ISO_8859_1) + more, Charsets.ISO_8859_1)
+      return paper.keep(part)
+    } finally {
+      part.delete()
     }
+  }
+
+  override fun undisturbed(does: () -> Unit) {
+    synchronized(Store.lock) { does() }
   }
 
   override fun busy(on: Boolean) {
@@ -172,6 +209,23 @@ internal class Phone(name: String, folder: File, disk: Disk, cloud: Cloud) : Dev
 
     /** How much of where a thread is gets said. */
     const val DEEP = 8
+
+    /** How often a save is tried, and how long after the one before, in ms. */
+    const val TRIES = 6
+    const val PAUSE = 100L
+
+    /** What Windows says about a file that another program holds. */
+    val HELD = listOf("AccessDenied", "Access is denied", "another process")
+
+    /** Says whether that's what went wrong. */
+    fun isHeld(wrong: IOException): Boolean =
+      File.separatorChar == '\\' && HELD.any { it in "$wrong" }
+
+    /** Waits a little, also on a thread that the app has just told to end. */
+    fun pause() {
+      val until = System.currentTimeMillis() + PAUSE
+      while (System.currentTimeMillis() < until) Thread.yield()
+    }
 
     /** Gives every file in a folder. A save ends while they're listed: then it looks again. */
     fun inside(folder: File): Map<String, String> {
