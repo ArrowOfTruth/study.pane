@@ -75,6 +75,7 @@
       "Shade": ["linux"],
       "Store": ["linux", "reliability"],
       "Sync": ["linux", "reliability"],
+      "Unsaved": ["linux", "reliability"],
       "Update": ["linux", "security"],
       "Watched": ["linux"],
       "Wire": ["linux", "reliability", "security"]
@@ -224,6 +225,7 @@
       "theme": ["tablet", "usability"],
       "tries": ["tablet"],
       "troubles": ["tablet", "reliability"],
+      "unsaved": ["tablet", "reliability"],
       "untouched": ["tablet", "reliability"],
       "updates": ["tablet", "installation"],
       "vid": ["tablet"],

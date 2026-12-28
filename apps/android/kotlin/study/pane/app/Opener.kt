@@ -385,6 +385,20 @@ internal object Opener {
     }
   }
 
+  /** Says that what you wrote is beside a newer one, under this name. */
+  fun aside(activity: Activity, path: String?, name: String) {
+    say(
+      activity,
+      "This ${Note.word(path)} changed on another device while it was open. Your writing " +
+        "is in a copy beside it: $name",
+    )
+  }
+
+  /** Says the same of what only got there after its screen was gone (Unsaved). */
+  fun aside(activity: Activity) {
+    for (path in Unsaved.aside(activity)) aside(activity, path, path.substringAfterLast('/'))
+  }
+
   /** Says something at the bottom of the screen. */
   fun say(activity: Activity, text: String) {
     activity.runOnUiThread { Toast.makeText(activity, text, Toast.LENGTH_LONG).show() }

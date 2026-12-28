@@ -18,6 +18,7 @@ import study.pane.app.Paper
 import study.pane.app.Rules
 import study.pane.app.Store
 import study.pane.app.Sync
+import study.pane.app.Unsaved
 import study.pane.app.WkshtActivity
 import study.pane.app.makeFolder
 
@@ -123,15 +124,51 @@ internal class Phone(name: String, folder: File, disk: Disk, cloud: Cloud) : Dev
     if (isFirst) expect(isGone(folder)) { "something stays in the way of $folder" }
   }
 
-  /** Saves once, and leaves nothing beside it. */
-  private fun save(paper: Paper, more: String): String? {
+  /**
+   * Saves once, and leaves nothing beside it.
+   *
+   * Within: what goes on around the last step, once all of it is written.
+   */
+  private fun save(
+    paper: Paper,
+    more: String,
+    within: (() -> String?) -> String? = { it() },
+  ): String? {
     val part = paper.beside(copy = false)
     part.parentFile?.mkdirs()
     try {
       part.writeText(paper.file.readText(Charsets.ISO_8859_1) + more, Charsets.ISO_8859_1)
-      return paper.keep(part)
+      return within { paper.keep(part) }
     } finally {
       part.delete()
+    }
+  }
+
+  /** The folder it goes in is away for that moment, and something is where it was. */
+  override fun writeUnsaved(path: String, more: String) {
+    synchronized(Store.lock) {
+      if (path != current) open(path)
+      val paper = checkNotNull(WkshtActivity.paper)
+      val folder = checkNotNull(File(Store.here(context), paper.path.orEmpty()).parentFile)
+      val aside = File("${folder.path}.aside")
+      val wrong = runCatching {
+        save(paper, more) { keeps ->
+          val isThere = folder.exists()
+          if (isThere) expect(isMoved(folder, to = aside)) { "$folder can't be moved" }
+          folder.makeFolder()
+          expect(folder.createNewFile()) { "nothing is in the way of $folder" }
+          try {
+            keeps()
+          } finally {
+            expect(isGone(folder)) { "something stays in the way of $folder" }
+            if (isThere) expect(isMoved(aside, to = folder)) { "$folder can't be moved back" }
+          }
+        }
+      }
+        .exceptionOrNull()
+      expect(wrong is IOException && path in Asks.waiting(context)) {
+        "it has to fail, and to wait: ${wrong ?: "it worked"}"
+      }
     }
   }
 
@@ -161,8 +198,10 @@ internal class Phone(name: String, folder: File, disk: Disk, cloud: Cloud) : Dev
     WkshtActivity.again = ::again
     synchronized(Store.lock) {
       val was = WkshtActivity.paper
+      val saved = if (path == null) emptySet() else Unsaved.settle(context, path)
       WkshtActivity.paper = path?.let(::paper)
       was?.close()
+      quietly { for (its in saved) Sync.changed(context, its) }
     }
   }
 
@@ -216,6 +255,8 @@ internal class Phone(name: String, folder: File, disk: Disk, cloud: Cloud) : Dev
 
   override fun kept(): Map<String, String> = inside(Kept.dir(context))
 
+  override fun unsaved(): Map<String, String> = inside(File(context.filesDir, "unsaved"))
+
   override fun blank(head: String): ByteArray = Note.blank(head)
 
   override fun empty(file: File): Boolean = Note.empty(file)
@@ -254,10 +295,16 @@ internal class Phone(name: String, folder: File, disk: Disk, cloud: Cloud) : Dev
     fun isHeld(wrong: IOException): Boolean =
       File.separatorChar == '\\' && HELD.any { it in "$wrong" }
 
-    /** Takes a file away, and says whether it's gone. On Windows another program can hold it. */
-    fun isGone(file: File): Boolean {
+    /** Takes a file away, and says whether it's gone. */
+    fun isGone(file: File): Boolean = isDone(file::delete)
+
+    /** Gives a folder another name, and says whether it has it. */
+    fun isMoved(folder: File, to: File): Boolean = isDone { folder.renameTo(to) }
+
+    /** Tries this a few times: on Windows another program can hold a file. */
+    private fun isDone(does: () -> Boolean): Boolean {
       repeat(TRIES) {
-        if (file.delete()) return true
+        if (does()) return true
         pause()
       }
       return false

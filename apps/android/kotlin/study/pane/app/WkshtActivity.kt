@@ -70,7 +70,13 @@ internal class WkshtActivity : AppCompatActivity() {
     still()
     super.onCreate(null) // always opened anew from the file, which has everything
     onBackPressedDispatcher.addCallback(this, Back())
-    val its = synchronized(Store.lock) { file() } // so no sync is just putting a newer one there
+    val saved = sortedSetOf<String>()
+    val its =
+      synchronized(Store.lock) { // so no sync is just putting a newer one there
+        saved += save()
+        file()
+      }
+    for (path in saved) Sync.changed(this, path)
     if (its == null) {
       finish()
       return
@@ -81,6 +87,13 @@ internal class WkshtActivity : AppCompatActivity() {
     val sheet = Sheet()
     supportFragmentManager.beginTransaction().replace(ground.pages.id, sheet).commitNow()
     sheet.documentUri = Uri.fromFile(its.file)
+  }
+
+  /** Puts what couldn't be saved the last time in its place first, or says why it still can't. */
+  private fun save(): Set<String> {
+    val path = intent.getStringExtra("path")
+    if (path == null || intent.hasExtra("copy")) return emptySet()
+    return Unsaved.settle(this, path) { Opener.say(this, "NOT SAVED: ${it.words}") }
   }
 
   /** Takes the file it was opened for, or says why it can't. */
@@ -282,6 +295,9 @@ internal class WkshtActivity : AppCompatActivity() {
       } else {
         0
       }
+
+    /** Gives the file of the open wksht, if one is. */
+    fun paper(): Paper? = opened?.paper
 
     /** Gives the place of the open wksht, if one is. */
     fun open(): String? = opened?.paper?.path

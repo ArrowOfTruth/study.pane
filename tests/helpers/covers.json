@@ -276,6 +276,7 @@
         "notes",
         "syncs",
         "lives",
+        "unsaved",
         "replaces",
         "returns",
         "theme"
@@ -296,6 +297,7 @@
         "troubles",
         "syncs",
         "lives",
+        "unsaved",
         "replaces",
         "outside",
         "untouched",
@@ -387,6 +389,7 @@
       "apps/android/kotlin/study/pane/app/Side.kt": ["+vid", "+book", "+wksht"],
       "apps/android/kotlin/study/pane/app/Completed.kt": ["done", "+wksht"],
       "apps/android/kotlin/study/pane/app/Paper.kt": ["+wksht", "+sync"],
+      "apps/android/kotlin/study/pane/app/Unsaved.kt": ["+wksht", "+sync"],
       "apps/android/kotlin/study/pane/app/Icons.kt": [
         "+wksht",
         "reads",

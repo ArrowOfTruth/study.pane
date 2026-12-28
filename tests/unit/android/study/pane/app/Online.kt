@@ -12,6 +12,9 @@ internal class Online(private val its: Answers) {
   /** What's in each file, by its place in the courses' folder. */
   val files: MutableMap<String, String> = ConcurrentHashMap()
 
+  /** Folders that are there also with nothing in them. */
+  val folders: MutableSet<String> = ConcurrentHashMap.newKeySet()
+
   /** What it answers in place of what it should, for a question with these words in it. */
   val odd: MutableMap<String, Answer> = ConcurrentHashMap()
 
@@ -24,7 +27,7 @@ internal class Online(private val its: Answers) {
   }
 
   private fun folders() =
-    files.keys.flatMapTo(sortedSetOf("")) { path ->
+    (files.keys + folders.map { "$it/" }).flatMapTo(sortedSetOf("")) { path ->
       path.indices.filter { path[it] == '/' }.map(path::take)
     }
 

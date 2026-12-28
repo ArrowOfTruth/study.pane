@@ -26,7 +26,11 @@ internal object Choices {
     asksWhenBoth()
     begunMeanwhile()
     closedMeanwhile()
-    for (path in listOf(Devices.NOTES, WKSHT)) savedAgain(path)
+    for (path in listOf(Devices.NOTES, WKSHT)) {
+      savedAgain(path)
+      for (isOpened in listOf(true, false)) savedLater(path, isOpened)
+    }
+    savedBesideNewer()
     notesGoUp(isFirst = true)
     notesGoUp(isFirst = false)
     notesGo()
@@ -305,6 +309,47 @@ internal object Choices {
       "saved at the second try: here is ${all[A].has(path)}, and there ${all.there(path)}"
     }
     nothingLeft(all[A], "saved at the second try")
+    all.clear()
+  }
+
+  /** The save fails and the app is ended: it's there once it's opened again, or synced. */
+  private fun savedLater(path: String, isOpened: Boolean) {
+    val all = devices(B)
+    all.writeAndEnd(who = B, path = path)
+    val its = all[B] // as it's started again
+    expect(its.has(path).isEmpty() && its.waiting() == 1) { "it isn't saved, and it waits" }
+    if (isOpened) {
+      all.open(who = B, path = path)
+      expect(its.has(path) == setOf(STROKE) && its.waiting() == 1) {
+        "it's there when it's opened: ${its.has(path)}"
+      }
+    }
+    sync(all, B)
+    expect(its.has(path) == setOf(STROKE) && all.there(path) == setOf(STROKE)) {
+      "saved later: here is ${its.has(path)}, and there ${all.there(path)}"
+    }
+    expect(its.unsaved().isEmpty()) { "it's kept no longer" }
+    nothingLeft(its, "saved later")
+    all.clear()
+  }
+
+  /** The same, but there's a newer one in OneDrive by then: you're asked, and both can stay. */
+  private fun savedBesideNewer() {
+    val all = devices(A, B)
+    all.writeAndEnd(who = B, path = WKSHT)
+    val its = all[B]
+    all[A].write(path = WKSHT, more = Devices.stamp("a"))
+    syncAll(all)
+    expect(its.has() == setOf(STROKE) && all.there() == setOf("a") && its.asks().size == 1) {
+      "written on both: it has to ask, and touch neither"
+    }
+    its.choose(BOTH)
+    syncAll(all)
+    val there = all.cloud.files().values.map(::strokes)
+    expect(there.filterTo(mutableSetOf()) { it.isNotEmpty() } == setOf(setOf("a"), setOf(STROKE))) {
+      "both are in OneDrive: $there"
+    }
+    nothingLeft(its, "saved beside a newer one")
     all.clear()
   }
 

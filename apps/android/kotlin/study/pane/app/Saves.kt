@@ -159,13 +159,7 @@ internal class Saves(private val desk: Desk, private val ground: Ground) {
     }
     val time = DateFormat.getTimeFormat(screen).format(Date())
     ground.say(screen.getString(R.string.saved, time))
-    if (other != null) {
-      Opener.say(
-        screen,
-        "This ${Note.word(paper.path)} changed on another device while it was open. Your writing " +
-          "is in a copy beside it: $other",
-      )
-    }
+    if (other != null) Opener.aside(screen, path = paper.path, name = other)
     if (after != null) save() // anything written since, and then it's left
   }
 
@@ -176,6 +170,10 @@ internal class Saves(private val desk: Desk, private val ground: Ground) {
     firstInk = SystemClock.uptimeMillis()
     desk.rest.touch()
     ground.say("NOT SAVED: ${error.words}")
+    if (desk.paper.isHeld()) {
+      Sync.changed(screen, desk.paper.path) // it waits, and is tried again also without this screen
+      if (!screen.isFront) Sync.kick(screen, all = false)
+    }
     val isLeaving = after != null
     after = null
     if (isLeaving && !isAsking && !screen.isFinishing) ask(error)
@@ -192,7 +190,10 @@ internal class Saves(private val desk: Desk, private val ground: Ground) {
           save(screen::finish)
         }
         .setNeutralButton("Stay") { _, _ -> isAsking = false }
-        .setNegativeButton("Leave without it") { _, _ -> screen.finish() }
+        .setNegativeButton("Leave without it") { _, _ ->
+          desk.paper.leave()
+          screen.finish()
+        }
         .create()
     Opener.still(dialog)
   }

@@ -71,6 +71,7 @@ from drive import (  # noqa: E402 - found once the path above is set
     shares,
     syncs,
     troubles,
+    unsaved,
     untouched,
     updates,
 )
@@ -172,6 +173,7 @@ TESTS: list[FunctionType] = [
     troubles,
     syncs,
     lives,
+    unsaved,
     replaces,
     untouched,
     updates,

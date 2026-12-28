@@ -111,6 +111,9 @@ internal open class Devices(private val name: String) {
       "$who: the open wksht was changed under the pen"
     }
     if (device.waiting() > 0) return
+    expect(device.unsaved().isEmpty()) {
+      "$who says nothing waits, and ${device.unsaved().keys} still can't be saved"
+    }
     val never = has.filterKeys { device.isYours(it) }.values.flatMap(::strokes) - cloud.ever
     expect(never.isEmpty()) { "$who says all of it is in OneDrive, and $never never was" }
   }
@@ -127,6 +130,17 @@ internal open class Devices(private val name: String) {
       if (path == device.current) opened[who] = opened[who].orEmpty() + more
     }
     story += "$who writes $stroke on $path${if (fails) ", saved at the second try" else ""}"
+  }
+
+  /** Writes a new stroke on a wksht, whose save fails. Then the app is ended, and started again. */
+  @Synchronized
+  fun writeAndEnd(who: String, path: String) {
+    val stroke = "${who.substringAfter('.')}x${++strokes}"
+    written += stroke
+    this[who].writeUnsaved(path, stamp(stroke))
+    opened -= who
+    start(who)
+    story += "$who writes $stroke on $path, which can't be saved, and is ended"
   }
 
   /**

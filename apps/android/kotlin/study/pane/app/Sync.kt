@@ -334,6 +334,7 @@ internal object Sync {
 
   /** Makes both sides the same, as far as it can. There's only ever one at a time (line). */
   private fun run(context: Context, all: Boolean, isJob: Boolean) {
+    Unsaved.settle(context) // first, and also offline: it needs only this device
     if (!Drive.signedIn(context)) {
       tell("")
       return

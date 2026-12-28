@@ -71,7 +71,7 @@ internal class Round(number: Long) : Devices("$number") {
     val device = this[who]
     val what = percent()
     when {
-      what < 34 -> writeSomewhere(who)
+      what < 34 -> writeSomewhere(who, isAlone = who != during)
       what < 42 -> {
         val count = done.getOrDefault(who, 0) + 1
         done[who] = count
@@ -91,11 +91,17 @@ internal class Round(number: Long) : Devices("$number") {
   private fun wkshts(device: Device) =
     device.files().keys.filter { device.isYours(it) && it.endsWith(".pdf") }
 
-  private fun writeSomewhere(who: String) {
+  /** Alone: no sync of its own is under way, so the app can be ended right here. */
+  private fun writeSomewhere(who: String, isAlone: Boolean) {
     val device = this[who]
     val its = wkshts(device)
     val isNew = its.isEmpty() || chance(0.1) && NOTES !in its
-    write(who, device.current ?: if (isNew) NOTES else pick(its), fails = chance(FAILS))
+    val path = device.current ?: if (isNew) NOTES else pick(its)
+    if (isAlone && chance(ENDS)) {
+      writeAndEnd(who, path)
+    } else {
+      write(who, path, fails = chance(FAILS))
+    }
   }
 
   private fun answer(who: String) {
@@ -272,5 +278,8 @@ internal class Round(number: Long) : Devices("$number") {
 
     /** How many of the saves have to be tried again. */
     const val FAILS = 0.1
+
+    /** How many of them never are, since the app is ended before that. */
+    const val ENDS = 0.05
   }
 }

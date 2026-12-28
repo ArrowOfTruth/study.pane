@@ -22,15 +22,20 @@ internal object Asks {
   private fun saved(context: Context): SharedPreferences =
     context.getSharedPreferences("sync", Context.MODE_PRIVATE)
 
-  /** Gives the places of what was written here, and isn't in OneDrive yet. */
-  @Synchronized
-  fun waiting(context: Context): Set<String> =
+  /**
+   * Gives the places of what was written here, and isn't in OneDrive yet.
+   *
+   * Also of what couldn't be saved in its place yet (Unsaved).
+   */
+  @Synchronized fun waiting(context: Context): Set<String> = noted(context) + Unsaved.paths(context)
+
+  private fun noted(context: Context): Set<String> =
     saved(context).getStringSet(WAITING, null).orEmpty().toSortedSet()
 
   /** Hears that something waits, or that it doesn't anymore. */
   @Synchronized
   fun waits(context: Context, path: String, on: Boolean) {
-    val all = waiting(context)
+    val all = noted(context)
     if (path in all == on) return
     val now = if (on) all + path else all - path
     saved(context).edit(commit = true) {

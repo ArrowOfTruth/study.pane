@@ -4,7 +4,9 @@ import android.app.Activity
 import android.app.Application
 import android.os.Bundle
 
-/** Tells Live whether any screen of the app is in front. */
+/**
+ * Tells Live whether any screen of the app is in front, and says there what went on without one.
+ */
 internal class App : Application() {
   override fun onCreate() {
     super.onCreate()
@@ -18,6 +20,7 @@ internal class App : Application() {
     override fun onActivityResumed(activity: Activity) {
       count++
       if (count == 1) Live.front(this@App, true)
+      Opener.aside(activity)
     }
 
     override fun onActivityPaused(activity: Activity) {

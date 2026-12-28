@@ -105,7 +105,7 @@ internal class PaperTest {
     val part = its.beside(copy = false).apply { makeFolder() }
     part.writeText(WRITTEN)
     assertThrows(IOException::class.java) { its.keep(part) }
-    assertTrue(part.delete() && inTheWay.delete())
+    assertTrue(!part.exists() && inTheWay.delete())
     return its
   }
 

@@ -15,6 +15,13 @@ internal interface Hand {
    */
   fun write(path: String, more: String, fails: Boolean = false)
 
+  /**
+   * Writes on it as [write] does, but its save doesn't get into its place.
+   *
+   * There's no next one: the app is ended after this.
+   */
+  fun writeUnsaved(path: String, more: String)
+
   /** Has the pen at work, without a stroke yet, or puts it down for a while. */
   fun busy(on: Boolean)
 

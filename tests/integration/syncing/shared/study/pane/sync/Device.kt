@@ -24,6 +24,9 @@ internal interface Device : Hand, Judge {
   /** Gives the replaced ones that are kept. */
   fun kept(): Map<String, String>
 
+  /** Gives those that couldn't get into their place yet. */
+  fun unsaved(): Map<String, String>
+
   /** The two versions you're asked about, by their check values. */
   data class Question(val here: String, val there: String)
 }

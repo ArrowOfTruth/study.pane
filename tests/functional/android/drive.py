@@ -1508,6 +1508,48 @@ def syncs() -> None:
         assert not m.wrong, m.wrong
 
 
+def unsaved() -> None:
+    """Return what you wrote once its save failed, you went Home, and Android ended the app.
+
+    It waits meanwhile. It's in the wksht again once you open it, and goes to OneDrive from there.
+    """
+    at = PurePosixPath(f'{ROOT}/{WKSHT}').parent
+    keeps = f'ls /data/data/{APP}/files/unsaved'
+
+    def dark() -> int:
+        return ink(look(saved()[0]), (280, 470, 720, 530), 200)
+
+    with Microsoft(cloud()) as m:
+        drive()
+        m.sign_in()
+        says('just now')
+        until(settled, 'the first sync')
+        was, before = local(), dark()
+
+        opened()
+        pen(('p=0.5', (300, 500), (700, 500)))
+        m.line(False)  # so no sync puts it there first
+        # nothing can get into its folder: something else is where that was
+        sh(f"mv '{at}' '{at}.aside'; touch '{at}'")
+        sh('input keyevent HOME')
+        until(lambda: sh(keeps).strip(), 'what could not be saved, kept')
+        its = sh(f'pidof {APP}').split()
+        sh(f'kill -9 {" ".join(its)}')  # as Android does when it needs the room
+        until(lambda: not set(its) & set(sh(f'pidof {APP}').split()), 'the app closing')
+        sh(f"rm '{at}'; mv '{at}.aside' '{at}'")
+        assert local() == was, 'it was saved after all, so this shows nothing'
+
+        opened()
+        assert not sh(keeps).strip(), 'it is still kept'
+        assert dark() > before + 20, 'what was written is not in the wksht'
+        shot('unsaved')
+        assert m.get(WKSHT) == was
+        m.line(True)
+        leave()
+        until(lambda: m.get(WKSHT) == local(), 'your writing in OneDrive', 60)
+        assert not m.wrong, m.wrong
+
+
 def lives() -> None:
     """While the app is in front, OneDrive says at once when something changed.
 

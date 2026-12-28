@@ -13,6 +13,9 @@ internal class WkshtActivity {
     /** Opens it once more, from the file. */
     @Volatile var again: () -> Unit = {}
 
+    /** Gives the open one. */
+    fun paper(): Paper? = paper
+
     /** Gives the open one's place. */
     fun open(): String? = paper?.path
 

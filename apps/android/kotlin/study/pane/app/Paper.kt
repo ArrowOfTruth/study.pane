@@ -1,6 +1,7 @@
 package study.pane.app
 
 import android.content.Context
+import android.util.Log
 import java.io.File
 import java.io.IOException
 
@@ -24,6 +25,7 @@ internal class Paper(
   }
 
   /** Where it is now. */
+  @Volatile
   var file: File = file
     private set
 
@@ -33,6 +35,7 @@ internal class Paper(
     private set
 
   /** Whether there is no file of it yet: then it's empty pages outside the synced folder. */
+  @Volatile
   var isFresh: Boolean = isFresh
     private set
 
@@ -41,6 +44,12 @@ internal class Paper(
 
   /** A copy of the wksht from when nothing was written on it, if it was so when it was opened. */
   private var blank: File? = null
+
+  /** The last save, when it couldn't get into its place. */
+  @Volatile private var unsaved: Unsaved.One? = null
+
+  /** Whether you left without what couldn't be saved. */
+  private var isLeft = false
 
   // The file as last read or written here, to see a change from outside
   private var size = file.length()
@@ -61,19 +70,63 @@ internal class Paper(
    *
    * If the wksht changed from outside meanwhile (a sync), that one stays, and this one goes beside
    * it. It gives its name then, and nothing when the wksht itself was saved.
+   *
+   * One that can't get there is kept (Unsaved), and it fails all the same: it isn't saved yet.
    */
   fun keep(part: File): String? {
     if (count.of(part) != pages) throw IOException("the saved copy has the wrong number of pages")
-    return synchronized(Store.lock) {
-      when {
-        isFresh -> begin(part)
-        file.lastModified() == changed && file.length() == size -> {
-          erased(part)
-          into(file, part)
-        }
-        else -> into(Store.beside(file), part)
+    synchronized(Store.lock) {
+      var isIn = false
+      try {
+        return place(part).also { isIn = true }
+      } finally {
+        if (!isIn) hold(part)
       }
     }
+  }
+
+  private fun place(part: File): String? =
+    when {
+      isFresh -> begin(part)
+      file.lastModified() == changed && file.length() == size -> {
+        erased(part)
+        into(file, part)
+      }
+      else -> into(Store.beside(file), part)
+    }
+
+  /** Keeps a save that couldn't get into its place, in place of the one before it. */
+  private fun hold(part: File) {
+    val path = path
+    if (path == null || isLeft || !part.isFile) return
+    val old = unsaved
+    try {
+      if (old != null) {
+        Store.put(from = part, to = old.file)
+      } else {
+        val over = if (isFresh) 0L to 0L else size to changed
+        unsaved =
+          Unsaved.keep(context = context, part = part, paper = this, path = path, over = over)
+      }
+    } catch (e: IOException) {
+      Log.w("pane", "what couldn't be saved couldn't be kept either", e)
+    }
+  }
+
+  /** Says whether what couldn't be saved is kept. */
+  fun isHeld(): Boolean = unsaved != null
+
+  /** Lets go of what couldn't be saved, by your own choice. From now on nothing of it is kept. */
+  fun leave() {
+    synchronized(Store.lock) {
+      isLeft = true
+      drop()
+    }
+  }
+
+  private fun drop() {
+    unsaved?.let(Unsaved::forget)
+    unsaved = null
   }
 
   /**
@@ -87,7 +140,15 @@ internal class Paper(
       blank = file.copyTo(File.createTempFile("blank", ".pdf", context.cacheDir), overwrite = true)
     }
     val was = blank ?: file
-    if (!isWritten && was.isFile && !Store.written(was)) was.copyTo(part, overwrite = true)
+    if (isWritten || !was.isFile || Store.written(was)) return
+    // Not right over it: a copy that fails halfway would leave neither
+    val copy = File("${part.path}.tmp")
+    try {
+      was.copyTo(copy, overwrite = true)
+      Store.put(from = copy, to = part)
+    } finally {
+      copy.delete()
+    }
   }
 
   /**
@@ -99,27 +160,42 @@ internal class Paper(
   private fun begin(part: File): String? {
     if (!Store.written(part)) {
       part.delete()
+      drop()
       return null
     }
     val place = File(Store.root(context), path.orEmpty())
     val to = if (place.exists()) Store.beside(place) else place
     to.makeFolder()
-    val empty = file
-    val name = into(to, part)
-    blank = empty
-    isFresh = false
-    return name
+    return into(to, part)
   }
 
-  /** Goes on in that one. */
+  /**
+   * Moves it there, and goes on in that one.
+   *
+   * When an older one is kept, it takes that one's place first. So wherever the app is ended, there
+   * never is an older one that would come after this.
+   */
   private fun into(to: File, part: File): String? {
     val isSame = to.name == file.name
-    Store.put(part, to)
-    if (!isSame) path = path?.let { "${it.substringBeforeLast('/')}/${to.name}" }
+    val old = unsaved
+    if (old != null) Store.put(from = part, to = old.file)
+    Store.put(from = old?.file ?: part, to = to)
+    drop()
+    goesOn(to)
+    return if (isSame) null else to.name
+  }
+
+  /** Goes on in the file that it's in now. */
+  fun goesOn(to: File) {
+    if (isFresh) {
+      blank = file
+      isFresh = false
+    }
+    if (to.name != file.name) path = path?.let { "${it.substringBeforeLast('/')}/${to.name}" }
+    unsaved = null
     file = to
     size = to.length()
     changed = to.lastModified()
-    return if (isSame) null else to.name
   }
 
   /** Lets go of it. */

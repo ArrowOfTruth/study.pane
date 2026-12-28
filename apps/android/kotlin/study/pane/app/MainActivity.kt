@@ -633,7 +633,12 @@ internal open class MainActivity : Activity() {
      * If it isn't there, it does when it next opens.
      */
     fun poke() {
-      for (screen in all) screen.runOnUiThread { if (!screen.isDestroyed) screen.refresh() }
+      for (screen in all) {
+        screen.runOnUiThread {
+          if (!screen.isDestroyed) screen.refresh()
+          if (screen.on()) Opener.aside(screen)
+        }
+      }
     }
 
     /** Says whether there are words or buttons on it. The light behind has nothing dark in it. */
