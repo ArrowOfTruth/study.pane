@@ -23,7 +23,8 @@ async function draw() {
   const {c} = state.it;
   again = null;
   try {
-    all = known[c.code] ||= await pane.courseMap(c.code);
+    known[c.code] ||= await pane.courseMap(c.code);
+    all = known[c.code];
   } catch (e) {
     says = `This map can't be read: ${e.message}.`;
   }
@@ -41,7 +42,7 @@ async function draw() {
       state.it.c.groups
         .filter(g => g.side === side)
         .flatMap(g => g.units)
-        .find(u => +u.path.split('.').pop() === +ch.c);
+        .find(u => Number(u.path.split('.').pop()) === Number(ch.c));
     const keyOf = (ch, u) => (u ? u.path : `${side}${ch.c}`);
     const cols = group.cols
       .map(g => ({
@@ -130,7 +131,9 @@ async function draw() {
               .map((p, n) => ({
                 p,
                 n,
-                ts: topics.filter(t => +t.n >= p.a && +t.n <= p.b),
+                ts: topics.filter(
+                  t => Number(t.n) >= p.a && Number(t.n) <= p.b,
+                ),
               }))
               .filter(x => x.ts.length)
               .flatMap(({p, n, ts}) => [
@@ -179,7 +182,7 @@ async function draw() {
       .querySelector('.courses3')
       .replaceChildren(
         ...cols.map(({g, chs}) =>
-          el('section', el('h3', g.h), ...chs.map(card)),
+          el('section', el('h3', g.h), ...chs.map(x => card(x))),
         ),
         ...(cols.length
           ? []
@@ -208,7 +211,8 @@ async function draw() {
         onkeydown: e => {
           if (e.key === 'Escape' && find) {
             e.stopPropagation();
-            e.target.value = find = '';
+            find = '';
+            e.target.value = '';
             body();
           }
         },

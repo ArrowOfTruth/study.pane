@@ -2,7 +2,8 @@
 // always in one place at a time
 import fs from 'node:fs';
 import path from 'node:path';
-export default async t => {
+
+export const run = async t => {
   const {say, until, byKind, js, shot, calm} = t;
   const C = 'kite.101';
   const m = await until(() => byKind('main')[0]);
@@ -24,9 +25,9 @@ export default async t => {
   };
   const own = id =>
     until(async () => {
-      const w = byKind('part').find(w => w.part === id && !w.isDestroyed());
+      const w = byKind('part').find(x => x.part === id && !x.isDestroyed());
       return w && !w.calls && w;
-    }, 12000);
+    }, 12_000);
   const gone = id =>
     until(() => !byKind('part').some(w => w.part === id), 6000);
   say(
@@ -140,7 +141,7 @@ export default async t => {
       format: 1,
       courses: {
         [C]: {
-          [C + '/lec/ch.18']: {
+          [`${C}/lec/ch.18`]: {
             topics: [
               ['01 Flyers and Kites', '18-1'],
               ['02 The Bridle', '18-3'],

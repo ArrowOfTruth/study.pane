@@ -8,7 +8,7 @@ import {menus} from './menus.js';
 import {parts} from './parts.js';
 import {shape} from './shape.js';
 
-export const fit = document.getElementById('fit');
+export const fit = document.querySelector('#fit');
 // the calendar first, each time
 state.big = !!apart.OWN;
 state.looks = apart.OWN || 'calendar';
@@ -121,7 +121,7 @@ function sorry(says, kind, u) {
         },
         'Try again',
       ),
-      n < 0
+      n === -1
         ? null
         : el(
             'button.btn',
@@ -136,7 +136,8 @@ function sorry(says, kind, u) {
 }
 /** Show a part. */
 export function look(id) {
-  state.looks = state.it.tab = id;
+  state.it.tab = id;
+  state.looks = id;
   frame();
 }
 

@@ -1,6 +1,6 @@
 // the PDF windows: two pages, fit to page, full screen
-export default async t => {
-  const {say, wait, calm, until, byKind, js, shot, dialog, app} = t;
+export const run = async t => {
+  const {say, wait, calm, until, byKind, js, shot, app} = t;
   const m = await until(() => byKind('main')[0]);
   await until(() => js(m, "!!document.querySelector('.row')"));
   await js(m, "show('kite.101','lec','kite.101/lec/ch.18')");
@@ -52,7 +52,7 @@ export default async t => {
       5000,
     );
     await shot(w, n);
-    say(!!got, 'drawn: ' + n, got || (await light(w)));
+    say(!!got, `drawn: ${n}`, got || (await light(w)));
   };
   const key = async (w, k, vk) => {
     const d = w.webContents.debugger;

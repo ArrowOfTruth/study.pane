@@ -1,8 +1,9 @@
 // the same keys in every window, the answers over a wksht, and unblurring them
 // from the vid
 import {globalShortcut} from 'electron';
-export default async t => {
-  const {say, wait, calm, until, byKind, js, shot} = t;
+
+export const run = async t => {
+  const {say, calm, until, byKind, js, shot} = t;
   const m = await until(() => byKind('main')[0]);
   await until(() => js(m, "!!document.querySelector('.row')"));
   await js(m, "show('kite.101','lec','kite.101/lec/ch.18')");
@@ -10,10 +11,10 @@ export default async t => {
   const u = V.courses
     .find(c => c.code === 'kite.101')
     .groups.flatMap(g => g.units)
-    .find(u => u.scope === 'ch.18');
+    .find(x => x.scope === 'ch.18');
   const vid = u.items.find(i => i.type === 'vid' && /part 1/i.test(i.title));
   const sheet = u.items.find(i => i.of === vid.id);
-  const K = async (w, k, ms = 350) => {
+  const K = async (w, k) => {
     w.webContents.sendInputEvent({type: 'keyDown', keyCode: k});
     w.webContents.sendInputEvent({type: 'keyUp', keyCode: k});
     await calm();
@@ -35,8 +36,8 @@ export default async t => {
       )
     ).filter(Boolean);
   const answers = async w =>
-    (await look(w)).find(x => /answers\.pdf$/.test(x.f));
-  const wk = async w => (await look(w)).find(x => /wksht\.pdf$/.test(x.f));
+    (await look(w)).find(x => x.f.endsWith('answers.pdf'));
+  const wk = async w => (await look(w)).find(x => x.f.endsWith('wksht.pdf'));
   const turn = (w, re, p) =>
     Promise.all(
       viewers(w).map(f =>
@@ -60,14 +61,14 @@ export default async t => {
     'a wksht has an Answers button, with its key',
     await js(b, "document.getElementById('over').title"),
   );
-  await turn(b, '/wksht\\.pdf/', 37);
+  await turn(b, String.raw`/wksht\.pdf/`, 37);
   await calm();
   await shot(b, 'wksht');
   await K(b, 'VA');
   let x = await until(async () => {
     const a = await answers(b);
     return a && a.page === 37 && (await over(b)) && a;
-  }, 12000);
+  }, 12_000);
   say(!!x, 'VA shows its answers, on the same page', x);
   await calm();
   await shot(b, 'wksht.answers');
@@ -88,7 +89,7 @@ export default async t => {
     !(await over(b)) && (await wk(b)).page === 37,
     'VA puts them away, and the wksht is where it was',
   );
-  await turn(b, '/wksht\\.pdf/', 41);
+  await turn(b, String.raw`/wksht\.pdf/`, 41);
   await js(b, "document.getElementById('over').click()");
   say(
     !!(await until(
@@ -174,7 +175,7 @@ export default async t => {
       "[...document.querySelectorAll('button')].find(b=>/^(Unb|B)lur/.test(b.textContent)).textContent",
     );
   say(
-    /VU\)$/.test(await js(v, "document.getElementById('clear').title")),
+    (await js(v, "document.getElementById('clear').title")).endsWith('VU)'),
     'the vid has an Unblur button, with its key',
   );
   await K(v, 'VU');
@@ -184,7 +185,7 @@ export default async t => {
     'VU with no answers open opens them, unblurred',
   );
   say(
-    !!(await until(() => answers(a), 12000)) && (await paused()),
+    !!(await until(() => answers(a), 12_000)) && (await paused()),
     'the vid stays paused',
   );
   say(
@@ -223,15 +224,15 @@ export default async t => {
     'closing them starts over, blurred',
   );
   await js(m, `pane.open('kite.101|${sheet.id}')`);
-  const w = await until(() => byKind('pages').find(x => x !== b));
+  const w = await until(() => byKind('pages').find(p => p !== b));
   await until(() => wk(w));
   await calm();
-  await turn(w, '/wksht\\.pdf/', 5);
+  await turn(w, String.raw`/wksht\.pdf/`, 5);
   await K(w, 'VA');
   say(
     !!(await until(
       async () => (await over(w)) && (await answers(w))?.page === 5,
-      12000,
+      12_000,
     )),
     "a vid's wksht shows its answers the same way",
   );
@@ -244,7 +245,6 @@ export default async t => {
   );
   await K(w, 'Space');
   say(!!(await until(paused, 3000)), 'and pauses it');
-  const t0 = await at();
   await K(w, '>');
   say(
     (await js(v, "document.querySelector('video').playbackRate")) > 1,
@@ -288,7 +288,7 @@ export default async t => {
   // a global hotkey, as Windows would call it (hotkeys.js presses the real one)
   const real = globalShortcut.register;
   const took = {};
-  globalShortcut.register = function (k, f) {
+  globalShortcut.register = function register(k, f) {
     took[k] = f;
     return real.call(this, k, f);
   };
@@ -309,21 +309,21 @@ export default async t => {
   await js(m, "localStorage.removeItem('answers')");
   // after the first letter, a bar says what can follow, in any window, and it
   // goes with the second one, Esc, or a click
-  const bar = w =>
+  const bar = win =>
     js(
-      w,
-      "document.getElementById('which')?.innerText.replace(/\\s+/g,' ')||''",
+      win,
+      String.raw`document.getElementById('which')?.innerText.replace(/\s+/g,' ')||''`,
     );
-  const one = async (w, k) => {
+  const one = async (win, k) => {
     for (const type of ['keyDown', 'keyUp']) {
-      w.webContents.sendInputEvent({type, keyCode: k});
+      win.webContents.sendInputEvent({type, keyCode: k});
     }
     await calm();
   };
   await one(m, 'f');
   let b1 = await bar(m);
   say(
-    /^F then /.test(b1) &&
+    b1.startsWith('F then ') &&
       /F Flashcards/.test(b1) &&
       /S Full screen/.test(b1) &&
       /O Fold the parts/.test(b1) &&

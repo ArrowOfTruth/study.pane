@@ -4,7 +4,7 @@ import {Sheet, fullButton, pullBar, pullHint} from '../../shared/page/sheet.js';
 import {hintOf} from '../../shared/rules/keys.js';
 
 const key = new URLSearchParams(location.search).get('key');
-const sheet = new Sheet(document.getElementById('sheet'), key, t =>
+const sheet = new Sheet(document.querySelector('#sheet'), key, t =>
   pane.jump(key, t),
 );
 pane.onTime(t => sheet.time(t));

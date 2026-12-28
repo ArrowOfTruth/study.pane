@@ -77,7 +77,7 @@ async function take(got) {
   tools.open('adding');
   again();
   const left = [...more];
-  const one = async () => {
+  const read = async () => {
     for (let r; (r = left.shift());) {
       if (!r.looked) {
         const g = await pane.adding('guess', r.id);
@@ -86,7 +86,7 @@ async function take(got) {
       again();
     }
   };
-  await Promise.all([one(), one(), one()]);
+  await Promise.all([read(), read(), read()]);
 }
 /** Pick files, from anywhere on the computer. */
 const choose = async () => take(await pane.adding('choose'));
@@ -110,7 +110,7 @@ async function put() {
     (
       await pane.adding(
         'put',
-        go.map(({id, what, where}) => ({id, what, where})),
+        go.map(({id, what: kind, where}) => ({id, what: kind, where})),
       )
     ).map(x => [x.id, x]),
   );
@@ -246,7 +246,7 @@ function draw() {
         ? el(
             'div.ft',
             el('div.fr.heads', ...HEADS.map(h => el('span', h))),
-            ...rows.map(line),
+            ...rows.map(x => line(x)),
           )
         : null,
       el(

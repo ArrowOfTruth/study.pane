@@ -3,6 +3,7 @@
 import test from 'node:test';
 import {shapeOf} from '../../shared/rules/shapes.js';
 import {assert} from '../runners/unit.kit.js';
+
 const is = (w, h) => {
   const s = shapeOf(w, h);
   return `${s.is}${s.roomy ? ', roomy' : ''}`;

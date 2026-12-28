@@ -1,12 +1,13 @@
 // adding files: many at once, one where it's missing, dropped on the pane, and
 // what the tablet was given
-import {dialog, webContents} from 'electron';
+import {dialog} from 'electron';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {HOME} from '../../windows/where.js';
-export default async t => {
-  const {say, wait, calm, until, byKind, js, shot} = t;
+
+export const run = async t => {
+  const {say, calm, until, byKind, js, shot} = t;
   const m = await until(() => byKind('main')[0]);
   await until(() => js(m, "!!document.querySelector('.row')"));
   await js(m, "show('kite.101','lec','kite.101/lec/ch.18')");
@@ -40,7 +41,7 @@ export default async t => {
     until(async () => {
       const r = await rows();
       return r.length && r.every(x => x.makes !== 'Looking at it') && r;
-    }, 20000);
+    }, 20_000);
   try {
     // the screen, and many at once
     await K('AF');
@@ -79,7 +80,7 @@ export default async t => {
         'kite.101/product/wkshts/lec/ch.18',
         fs
           .readdirSync(path.join(HOME, 'kite.101/product/wkshts/lec/ch.18'))
-          .find(f => /hale\.wksht\.pdf$/.test(f)),
+          .find(f => f.endsWith('hale.wksht.pdf')),
       ),
     );
     t.pick = [
@@ -97,7 +98,7 @@ export default async t => {
     say(
       r.length === 5 &&
         of('slides').what.endsWith("'s slides") &&
-        !/^The/.test(of('slides').what) &&
+        !of('slides').what.startsWith('The') &&
         of('slides').where === 'KITE 101, Ch 18' &&
         of('slides').on &&
         of('slides').kind === 'Source',
@@ -114,7 +115,7 @@ export default async t => {
     );
     say(
       of('outline').kind === 'Your notes' &&
-        /^Nothing/.test(of('outline').makes) &&
+        of('outline').makes.startsWith('Nothing') &&
         /^KITE 101, L(EC|AB), /.test(of('outline').where),
       'your own notes',
       of('outline'),
@@ -179,7 +180,7 @@ export default async t => {
       "document.querySelector('.adds .sign').textContent",
     );
     say(
-      /^1 file added\. What gets made is on the list for Claude/.test(said),
+      said.startsWith('1 file added. What gets made is on the list for Claude'),
       'and it says so',
       said,
     );
@@ -251,7 +252,7 @@ export default async t => {
       js(m, "[...document.querySelectorAll('.missrow')].map(e=>e.dataset.add)");
     const at = (await miss())[0];
     say(
-      !!at && /\|slides$/.test(at),
+      !!at && at.endsWith('|slides'),
       'a line that says the slides are missing has Add',
       at,
     );

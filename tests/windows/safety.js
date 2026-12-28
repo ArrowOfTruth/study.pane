@@ -3,6 +3,7 @@
 import {shell} from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
+
 const went = [];
 const ran = [];
 shell.openExternal = async u => {
@@ -14,7 +15,7 @@ shell.openPath = async f => {
 };
 const BAD =
   '<img src=x onerror="window.hit=1"><script>window.hit=1</script><a href="javascript:window.hit=1">here</a><iframe src="https://example.org"></iframe><b>kept</b>';
-export default async t => {
+export const run = async t => {
   const {say, calm, until, wins, byKind, js} = t;
   const m = await until(() => byKind('main')[0]);
   await until(() => js(m, "!!document.querySelector('.row')"));
@@ -41,7 +42,7 @@ export default async t => {
   );
   await calm();
   say(
-    wins().length === n && went.join() === 'https://example.org/a',
+    wins().length === n && went.join(',') === 'https://example.org/a',
     'a website opens in the browser, never in a window of the pane, and nothing but a website goes out',
     went,
   );
@@ -49,6 +50,7 @@ export default async t => {
     'https://example.org/b',
     'file:///C:/Windows/win.ini',
     'file:///C:/Windows/System32/notepad.exe',
+    // oxlint-disable-next-line eslint/no-script-url -- what must never work
     'javascript:document.title="hit"',
     'data:text/html,hit',
   ]) {
@@ -59,7 +61,7 @@ export default async t => {
     await calm();
     say(
       here() && wins().length === n && !ran.length,
-      "a link can't take the pane away: " + to.slice(0, 40),
+      `a link can't take the pane away: ${to.slice(0, 40)}`,
     );
   }
   for (const f of [
@@ -79,7 +81,7 @@ export default async t => {
     await calm();
     say(
       !/win\.ini/i.test(r || '') && !ran.length && wins().length === n,
-      'it gets nothing it has no right to: ' + f,
+      `it gets nothing it has no right to: ${f}`,
       r,
     );
   }

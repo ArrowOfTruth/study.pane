@@ -5,14 +5,16 @@ import cp from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import {pathToFileURL} from 'node:url';
+
 const out = [];
 const T0 = Date.now();
 let one = null; // the test
+const nothing = () => {};
 const say = (ok, m, x) => {
   const l =
     (ok ? 'PASS ' : 'FAIL ') +
     m +
-    (x !== undefined ? '  ' + JSON.stringify(x) : '');
+    (x !== undefined ? `  ${JSON.stringify(x)}` : '');
   out.push(l);
   fs.appendFileSync(
     process.env.PT_LOG,
@@ -36,7 +38,7 @@ for (const s of [
 // really shown, but see-through, and never taking the mouse or the keyboard
 if (process.env.PT_REAL === '1') {
   BrowserWindow.prototype.show = BrowserWindow.prototype.showInactive;
-  BrowserWindow.prototype.focus = function () {};
+  BrowserWindow.prototype.focus = nothing;
   app.on('browser-window-created', (e, w) => {
     w.setOpacity(0);
     w.setIgnoreMouseEvents(true);
@@ -44,9 +46,9 @@ if (process.env.PT_REAL === '1') {
     w.setSkipTaskbar(true);
   });
 } else if (process.env.PT_VISIBLE !== '1') {
-  BrowserWindow.prototype.show = function () {};
-  BrowserWindow.prototype.showInactive = function () {};
-  BrowserWindow.prototype.focus = function () {};
+  BrowserWindow.prototype.show = nothing;
+  BrowserWindow.prototype.showInactive = nothing;
+  BrowserWindow.prototype.focus = nothing;
 }
 app.on('web-contents-created', (e, w) => {
   if (process.env.PT_PLAY !== '0') {
@@ -72,13 +74,13 @@ app.on('web-contents-created', (e, w) => {
       );
     }
   });
-  w.on('preload-error', (e, p, x) => say(false, 'preload', String(x)));
+  w.on('preload-error', (event, p, x) => say(false, 'preload', String(x)));
 });
 // where an error in Chrome's PDF viewer comes from
 app.on('web-contents-created', (e, w) =>
   w.on(
     'frame-created',
-    (e, {frame}) =>
+    (event, {frame}) =>
       frame &&
       frame.on('dom-ready', () => {
         if (frame.url.startsWith('chrome-extension:')) {
@@ -93,8 +95,8 @@ app.on('web-contents-created', (e, w) =>
 );
 app.on('web-contents-created', (e, w) =>
   w.on('console-message', d => {
-    if (/^viewer error/.test(d.message)) {
-      fs.appendFileSync(process.env.PT_LOG + '.viewer.txt', d.message + '\n');
+    if (d.message.startsWith('viewer error')) {
+      fs.appendFileSync(`${process.env.PT_LOG}.viewer.txt`, `${d.message}\n`);
     }
   }),
 );
@@ -110,7 +112,7 @@ dialog.showMessageBox = async (w, o) => {
 // the pane's keys are.
 app.on('web-contents-created', (e, w) => {
   const send = w.sendInputEvent;
-  w.sendInputEvent = function (k) {
+  w.sendInputEvent = function sendInputEvent(k) {
     if (!/^[A-Z]{2}$/.test(k.keyCode || '')) return send.call(this, k);
     if (k.type === 'keyDown') {
       for (const keyCode of k.keyCode) {
@@ -123,8 +125,11 @@ app.on('web-contents-created', (e, w) => {
 });
 let second = 0;
 app.on('second-instance', () => second++);
-const wait = ms => new Promise(r => setTimeout(r, ms));
-const until = async (f, ms = 15000) => {
+const wait = ms =>
+  new Promise(resolve => {
+    setTimeout(resolve, ms);
+  });
+const until = async (f, ms = 15_000) => {
   const t = Date.now();
   while (Date.now() - t < ms) {
     const v = await f();
@@ -158,7 +163,7 @@ const LOOK = `new Promise(done=>{const look=()=>{const p=document.querySelector(
 // (2026.12.26).
 const sizes = new Map();
 const resize = BrowserWindow.prototype.setContentSize;
-BrowserWindow.prototype.setContentSize = function (w, h, ...a) {
+BrowserWindow.prototype.setContentSize = function setContentSize(w, h, ...a) {
   sizes.set(this, [w, h, Date.now() + 5000]);
   return resize.call(this, w, h, ...a);
 };
@@ -209,7 +214,9 @@ const calm = async (most = 8000) => {
               w.webContents.mainFrame.framesInSubtree.map(f =>
                 Promise.race([
                   f.executeJavaScript(LOOK).catch(() => 'gone'),
-                  new Promise(r => setTimeout(r, 1500, 'no answer')),
+                  new Promise(resolve => {
+                    setTimeout(resolve, 1500, 'no answer');
+                  }),
                 ]),
               ),
             )),
@@ -232,7 +239,7 @@ const calm = async (most = 8000) => {
   }
   if (most > 1200) {
     fs.appendFileSync(
-      process.env.PT_LOG + '.calm.txt',
+      `${process.env.PT_LOG}.calm.txt`,
       `${((Date.now() - T0) / 1000).toFixed(1)}s, never quiet: ${busy} asked\n${before}\n${was}\n\n`,
     );
   }
@@ -243,7 +250,7 @@ const J = c => {
   try {
     return JSON.parse(
       fs.readFileSync(
-        path.join(D, 'devices', process.env.STUDY_PANE_DEVICE, c + '.json'),
+        path.join(D, 'devices', process.env.STUDY_PANE_DEVICE, `${c}.json`),
         'utf8',
       ),
     );
@@ -279,11 +286,11 @@ const shot = async (w, n) => {
       await wait(60);
     }
     fs.writeFileSync(
-      path.join(path.dirname(process.env.PT_LOG), n + '.png'),
+      path.join(path.dirname(process.env.PT_LOG), `${n}.png`),
       i.toPNG(),
     );
   } catch (e) {
-    say(false, 'shot ' + n, String(e));
+    say(false, `shot ${n}`, String(e));
   }
 };
 // what each test is given
@@ -335,14 +342,16 @@ await import('../../windows/main.js');
 if (one) {
   app
     .whenReady()
-    .then(() => one.default(its))
+    .then(() => one.run(its))
     .catch(e => {
       say(false, 'case', e.stack);
       app.exit(2);
-    })
-    .finally(() => {});
+    });
 }
-setTimeout(() => {
-  say(false, 'timed out');
-  app.exit(3);
-}, +process.env.PT_MAX || 80000);
+setTimeout(
+  () => {
+    say(false, 'timed out');
+    app.exit(3);
+  },
+  Number(process.env.PT_MAX) || 80_000,
+);

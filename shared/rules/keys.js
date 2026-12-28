@@ -106,11 +106,11 @@ export const GROUPS = [
   [
     'While a flashcard shows',
     false,
-    [CARD + 'vid', 'To the vid', ['G V'], 'When it says this'],
-    [CARD + 'book', 'To the book', ['G B']],
-    [CARD + 'slide', 'To the slide', ['G S']],
-    [CARD + 'map', 'To the map', ['G M']],
-    [CARD + 'undo', 'Take the last answer back', ['Z Z']],
+    [`${CARD}vid`, 'To the vid', ['G V'], 'When it says this'],
+    [`${CARD}book`, 'To the book', ['G B']],
+    [`${CARD}slide`, 'To the slide', ['G S']],
+    [`${CARD}map`, 'To the map', ['G M']],
+    [`${CARD}undo`, 'Take the last answer back', ['Z Z']],
   ],
   [
     'One press',
@@ -122,17 +122,17 @@ export const GROUPS = [
     ['faster', 'Faster', ['>']],
     ['smaller', 'Smaller captions', ['-']],
     ['larger', 'Larger captions', ['+', '=']],
-    [CARD + '1', 'Again, or the first choice', ['1']],
-    [CARD + '2', 'Hard, or the second choice', ['2']],
-    [CARD + '3', 'Good, or the third choice', ['3']],
-    [CARD + '4', 'Easy, or the fourth choice', ['4']],
+    [`${CARD}1`, 'Again, or the first choice', ['1']],
+    [`${CARD}2`, 'Hard, or the second choice', ['2']],
+    [`${CARD}3`, 'Good, or the third choice', ['3']],
+    [`${CARD}4`, 'Easy, or the fourth choice', ['4']],
     [
-      CARD + 'show',
+      `${CARD}show`,
       'Show the answer, then the button that stands out',
       ['Space'],
     ],
-    [CARD + 'before', 'The one before', ['ArrowLeft']],
-    [CARD + 'after', 'The next one', ['ArrowRight']],
+    [`${CARD}before`, 'The one before', ['ArrowLeft']],
+    [`${CARD}after`, 'The next one', ['ArrowRight']],
   ],
 ];
 // Until 2026.12.27 most were one letter. Saved keys still like these weren't
@@ -165,8 +165,8 @@ const BEFORE = {
   over: 'A',
   clear: 'U',
   slides: 'S',
-  [CARD + 'undo']: 'Z',
-  [CARD + 'book']: 'O',
+  [`${CARD}undo`]: 'Z',
+  [`${CARD}book`]: 'O',
 };
 export const ACTIONS = GROUPS.flatMap(([, , ...its]) => its);
 for (const [, any, ...its] of GROUPS) {
@@ -315,8 +315,8 @@ export function accelerator(k) {
   return (
     m[1] +
     (key ||
-      (m[2].length === 1 && on >= 0
-        ? 'Shift+' + "`1234567890-=[]\\;',./"[on]
+      (m[2].length === 1 && on !== -1
+        ? `Shift+${"`1234567890-=[]\\;',./"[on]}`
         : m[2]))
   );
 }
@@ -339,7 +339,7 @@ export function clean(saved) {
   if (yours('map')) {
     saved = Object.fromEntries(
       Object.entries(saved).filter(
-        ([a, its]) => Array.isArray(its) && its.join() !== BEFORE[a],
+        ([a, its]) => Array.isArray(its) && its.join(',') !== BEFORE[a],
       ),
     );
   }
@@ -375,7 +375,7 @@ export const shown = k =>
     .replace('ArrowUp', 'Up arrow')
     .replace('ArrowDown', 'Down arrow');
 /** An action's keys, to read: "FS or F11". */
-export const readKeys = its => its.map(shown).join(' or ');
+export const readKeys = its => its.map(x => shown(x)).join(' or ');
 /** The same, after what a button does: " (FS or F11)", or nothing. */
 export const hintOf = (keys, a) =>
   keys[a].length ? ` (${readKeys(keys[a])})` : '';

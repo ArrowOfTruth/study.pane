@@ -17,8 +17,8 @@ import {OWN, courses} from './where.js';
 // ms: how often it looks by itself; after the last change here; for several
 // messages at once
 const LOOK = 60_000;
-const REST = 3_000;
-const GATHER = 1_000;
+const REST = 3000;
+const GATHER = 1000;
 const SETTING = path.join(OWN, 'courses.folder.json');
 
 /**
@@ -45,7 +45,7 @@ const read = f => {
 };
 function write(f, o) {
   fs.mkdirSync(path.dirname(f), {recursive: true});
-  fs.writeFileSync(`${f}.tmp`, JSON.stringify(o, null, 1) + '\n');
+  fs.writeFileSync(`${f}.tmp`, `${JSON.stringify(o, null, 1)}\n`);
   fs.renameSync(`${f}.tmp`, f);
 }
 
@@ -151,7 +151,10 @@ class Syncing {
    */
   want(which, on) {
     if (!['books', 'vids'].includes(which)) return;
-    this.s.off = this.s.off.filter(x => x !== which).concat(on ? [] : [which]);
+    this.s.off = [
+      ...this.s.off.filter(x => x !== which),
+      ...(on ? [] : [which]),
+    ];
     this.save();
     this.soon(0);
   }
@@ -328,14 +331,20 @@ class Syncing {
    */
   async end(ms = 20_000) {
     if (this.timer && this.s.step === 'on') {
-      await Promise.race([this.run(), new Promise(r => setTimeout(r, ms))]);
+      await Promise.race([
+        this.run(),
+        new Promise(resolve => {
+          setTimeout(resolve, ms);
+        }),
+      ]);
     }
     this.stop();
   }
   stop() {
     clearInterval(this.timer);
     clearTimeout(this.next);
-    this.timer = this.next = null;
+    this.timer = null;
+    this.next = null;
     this.watch?.close();
     this.watch = null;
     this.line.end();
@@ -363,7 +372,8 @@ class Syncing {
       do {
         this.more = false;
         const every = all || this.every;
-        this.every = all = false;
+        this.every = false;
+        all = false;
         await this.once(every);
       } while (this.more && !this.trouble && !this.s.paused);
     })().finally(() => {

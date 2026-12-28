@@ -8,12 +8,9 @@ import path from 'node:path';
 import vm from 'node:vm';
 import * as cards from '../../shared/rules/cards.js';
 import * as dates from '../../shared/rules/dates.js';
-import * as notes from '../../shared/rules/notebook.js';
-import * as colors from '../../shared/rules/palette.js';
 import * as rules from '../../shared/rules/rules.js';
-import {YOURS} from '../../shared/rules/yours.js';
-import {Progress} from '../../windows/progress.js';
 import {HOME, PANE} from '../../windows/where.js';
+
 const read = f => fs.readFileSync(path.join(PANE, f), 'utf8');
 const C = 'kite.101';
 const V = 'vid:madeup01801';
@@ -188,10 +185,10 @@ function tablet(first) {
     addEventListener() {},
     document: {
       adoptedStyleSheets: [],
-      getElementById: () => bar,
       createElement: node,
       addEventListener() {},
-      querySelector: () => ({classList: {toggle() {}}}),
+      querySelector: q =>
+        q === '#tabletbar' ? bar : {classList: {toggle() {}}},
       documentElement: {style: {setProperty() {}}},
     },
     console,
@@ -212,7 +209,7 @@ function tablet(first) {
 // ---- the flashcards
 
 const DAY = 864e5;
-const NOON = +dates.at('2027-02-02');
+const NOON = Number(dates.at('2027-02-02'));
 const deck = n => ({
   courses: {
     [C]: {
@@ -232,7 +229,7 @@ const deck = n => ({
     },
   },
 });
-const unitOf = (exam, done = [1, 1]) => ({
+const unitOf = (exam, counts = [1, 1]) => ({
   code: C,
   name: 'KITE 101',
   dates: {
@@ -252,17 +249,21 @@ const unitOf = (exam, done = [1, 1]) => ({
             printed: `${600 + 5 * n}`,
             first: 1,
             last: 5,
-            done: done[n] ? 'x' : null,
+            done: counts[n] ? 'x' : null,
           })),
         },
       ],
     },
   ],
 });
-const every = (n, exam, lines = [], at = NOON, done) =>
-  cards.all(deck(n), [unitOf(exam, done)], {[C]: cards.replay(lines)}, at);
+const every = (n, exam, lines = [], at = NOON, counts = [1, 1]) =>
+  cards.all(deck(n), [unitOf(exam, counts)], {[C]: cards.replay(lines)}, at);
 const key = k => `ch.18:C-${k}`;
 
+export * as notes from '../../shared/rules/notebook.js';
+export * as colors from '../../shared/rules/palette.js';
+export {YOURS} from '../../shared/rules/yours.js';
+export {Progress} from '../../windows/progress.js';
 export {
   assert,
   fs,
@@ -276,10 +277,6 @@ export {
   rules,
   dates,
   cards,
-  notes,
-  colors,
-  YOURS,
-  Progress,
   C,
   V,
   R,

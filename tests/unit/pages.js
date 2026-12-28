@@ -2,19 +2,8 @@
 // Android app.
 import test from 'node:test';
 import {PROGRAM} from '../../windows/where.js';
-import {
-  HOME,
-  PANE,
-  assert,
-  bundle,
-  fs,
-  path,
-  read,
-  vm,
-} from '../runners/unit.kit.js';
+import {PANE, assert, bundle, fs, path, read, vm} from '../runners/unit.kit.js';
 
-const all = (dir, ends) =>
-  fs.readdirSync(path.join(PANE, dir)).filter(f => f.endsWith(ends));
 /**
  * The main screen's files: every one of shared/page/ that its start loads, and
  * what those load.
@@ -38,12 +27,13 @@ const text = Object.fromEntries(PAGE.map(f => [path.basename(f), read(f)]));
  * fails here.
  */
 function screenless(pane) {
-  const nothing = new Proxy(function () {}, {
+  const none = {*[Symbol.iterator]() {}}[Symbol.iterator];
+  const nothing = new Proxy(() => {}, {
     get: (_, k) =>
       k === Symbol.toPrimitive
         ? () => ''
         : k === Symbol.iterator
-          ? function* () {}
+          ? none
           : k === 'then'
             ? undefined
             : nothing,
@@ -68,6 +58,7 @@ function screenless(pane) {
     clearTimeout() {},
     setInterval() {},
     visualViewport: nothing,
+    // oxlint-disable-next-line typescript/no-extraneous-class -- a stand-in
     Node: class {},
   });
   vm.runInContext(
@@ -196,7 +187,7 @@ test("the vid's page is one page: everything it asks for is there in both apps, 
   );
   // only with its answers in their own window, or with keys: the app gives no
   // wksht, links, or keys
-  const WINDOWS = [
+  const WINDOWS = new Set([
     'time',
     'sheet',
     'unblur',
@@ -206,7 +197,7 @@ test("the vid's page is one page: everything it asks for is there in both apps, 
     'link',
     'open',
     'settings',
-  ];
+  ]);
   assert.ok(asked.size > 10);
   for (const a of asked) {
     if (!first.has(a)) {
@@ -216,7 +207,7 @@ test("the vid's page is one page: everything it asks for is there in both apps, 
         `preload.js has no ${a}`,
       );
     }
-    if (!WINDOWS.includes(a)) {
+    if (!WINDOWS.has(a)) {
       assert.ok(
         can(a).test(app) ||
           new RegExp(`on\\w+: nothing.*\\b${a}: nothing|\\b${a}: nothing`).test(
@@ -309,7 +300,7 @@ test("a class's notes open to the pen where there is one, and to typing where th
       const wrote = [];
       const C = 'test.999';
       const key = 'lec/2027-01-19';
-      const path = `product/notes/lec/2027.01.19/${C}.lec.2027.01.19.notes.pdf`;
+      const file = `product/notes/lec/2027.01.19/${C}.lec.2027.01.19.notes.pdf`;
       const {notes} = screenless({
         can: {pen},
         write: (...a) => wrote.push(a),
@@ -330,7 +321,7 @@ test("a class's notes open to the pen where there is one, and to typing where th
                 ]
               : [],
           },
-          written: {[C]: /written|both/.test(there) ? [path] : []},
+          written: {[C]: /written|both/.test(there) ? [file] : []},
         }),
       });
       await notes.load();

@@ -23,9 +23,10 @@ export function tag(who) {
 // the next one: the mouse near the top does nothing by itself.
 export const root = document.documentElement;
 export const pull = document.createElement('button');
-// hang: put the tab where it goes. pulled: when it was clicked last
-export let hang = () => {};
-export let pulled = -1e9;
+// hangs: puts the tab where it goes. pulled: when it was clicked last
+let hangs = () => {};
+let pulled = -1e9;
+export const hang = () => hangs();
 const bars = new ResizeObserver(() => hang());
 export function pullBar(down = !root.classList.contains('down')) {
   if (!root.classList.contains('full')) return;
@@ -45,7 +46,7 @@ export function fullButton(b, turn = () => pane.fullscreen()) {
     clearTimeout(still);
     still = setTimeout(() => root.classList.add('still'), 2500);
   };
-  hang = () => {
+  hangs = () => {
     const down = root.classList.contains('down');
     const shown = [...view.querySelectorAll('.bars')].filter(
       x => getComputedStyle(x).visibility !== 'hidden',
@@ -129,17 +130,17 @@ const place = s => {
 const slideOf = label => label.split(':')[0];
 
 export class Sheet {
-  constructor(root, key, jump) {
-    root.classList.add('view', 'sheet');
-    root.innerHTML =
+  constructor(box, key, jump) {
+    box.classList.add('view', 'sheet');
+    box.innerHTML =
       '<div class="bars"><div class="top"><span class="seg" role="group" aria-label="What to show" hidden>' +
       '<button class="btn" data-mode="answers">Answers</button><button class="btn" data-mode="slides">Slides</button></span>' +
       '<h1></h1><span class="chips num"></span><button class="btn follow"></button></div>' +
       '<div class="strip num" role="group" aria-label="Jump to a slide" hidden></div><p class="note small" hidden></p></div>' +
       '<div class="stage"><iframe title="The wksht\'s answers"></iframe><iframe class="off" title="The slides from the vid"></iframe>' +
       '<button class="hit" title="Go to the start of this slide in the vid" aria-label="Go to the start of this slide in the vid" hidden></button><p class="none" hidden></p></div>';
-    const $ = s => root.querySelector(s);
-    const [a, b] = root.querySelectorAll('iframe');
+    const $ = s => box.querySelector(s);
+    const [a, b] = box.querySelectorAll('iframe');
     const paper = frame => ({
       frame,
       src: null,
@@ -149,7 +150,7 @@ export class Sheet {
       going: false,
     });
     Object.assign(this, {
-      root,
+      root: box,
       h1: $('h1'),
       chips: $('.chips'),
       button: $('.follow'),
@@ -186,7 +187,8 @@ export class Sheet {
   }
 
   async start(key) {
-    const info = (this.info = await pane.answers(key));
+    const info = await pane.answers(key);
+    this.info = info;
     if (info && info.by) this.h1.after(tag(info.by));
     this.clear(!!info && info.clear);
     if (!info) {
@@ -202,7 +204,7 @@ export class Sheet {
       pages: info.slides,
     });
     this.seg.hidden = !info.slidesSrc;
-    this.now = this.now || info.at;
+    this.now ||= info.at;
     const slides = info.slides;
     const twice = s =>
       slides.filter(x => slideOf(x.label) === slideOf(s.label));
@@ -247,7 +249,8 @@ export class Sheet {
     const from = this.at;
     const p = this.papers[mode];
     this.mode = mode;
-    this.due = this.at = null;
+    this.due = null;
+    this.at = null;
     for (const b of this.seg.children) {
       b.setAttribute('aria-pressed', b.dataset.mode === mode);
     }
@@ -255,7 +258,8 @@ export class Sheet {
       x.frame.classList.toggle('off', m !== mode);
     }
     this.strip.hidden = mode !== 'slides' || !p.pages.length;
-    this.hit.hidden = this.none.hidden = true;
+    this.hit.hidden = true;
+    this.none.hidden = true;
     this.chips.replaceChildren();
     this.button.hidden = !p.pages.length;
     if (!p.pages.length) {
@@ -267,7 +271,7 @@ export class Sheet {
           ? `This wksht was made again since its times were, so its ${what} can't follow the ${this.what}. Ask Claude to update the answer times.`
           : `This wksht's ${what} have no times yet, so they can't follow the ${this.what}. Ask Claude to make them.`,
       );
-      p.page = p.page || 1;
+      p.page ||= 1;
     } else {
       this.say('');
       if (this.following || !from) {
@@ -316,10 +320,10 @@ export class Sheet {
     const {answers, slides} = this.papers;
     const on = p => p.at && t >= p.at[0] && t < p.at[1];
     if (this.mode === 'slides') {
-      const here = slides.pages.find(on);
+      const here = slides.pages.find(x => on(x));
       const label = here
         ? here.label
-        : (answers.pages.find(on) || {}).label || '';
+        : (answers.pages.find(x => on(x)) || {}).label || '';
       if (this.due !== (here || label)) {
         this.due = here || label;
         this.slide(here, label);
@@ -338,10 +342,16 @@ export class Sheet {
     }
   }
 
+  /** What's shown, at the top. */
+  name(text) {
+    this.h1.textContent = text;
+    this.h1.title = text;
+  }
+
   /** Show an answer page, with a number for each of its slide's pages. */
   show(p) {
     this.at = p;
-    this.h1.textContent = this.h1.title = p.label;
+    this.name(p.label);
     const all = this.info.pages.filter(
       x => x.label === p.label && x.page - x.n === p.page - p.n,
     );
@@ -367,12 +377,10 @@ export class Sheet {
     const p = this.papers.slides;
     const next = s ? null : p.pages.find(x => x.at[0] > this.now);
     this.at = s || (label ? {label, at: [this.now]} : null);
-    this.h1.textContent = this.h1.title = s
-      ? s.label
-      : label || 'No slide here';
-    p.pages.forEach((x, n) =>
-      this.strip.children[n].setAttribute('aria-pressed', x === s),
-    );
+    this.name(s ? s.label : label || 'No slide here');
+    for (const [n, x] of p.pages.entries()) {
+      this.strip.children[n].setAttribute('aria-pressed', x === s);
+    }
     p.frame.classList.toggle('off', !s);
     this.hit.hidden = !s;
     this.none.hidden = !!s;
@@ -409,7 +417,9 @@ export class Sheet {
         continue;
       }
       if (++tries % 50 === 0) this.load(p);
-      await new Promise(r => setTimeout(r, 200));
+      await new Promise(resolve => {
+        setTimeout(resolve, 200);
+      });
     }
     p.going = false;
   }

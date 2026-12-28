@@ -18,7 +18,7 @@ if (process.versions.electron) {
     const q = o || w;
     fs.appendFileSync(
       process.env.PANE_ASKED,
-      `${q.message} ${q.detail}`.replace(/\s+/g, ' ') + '\n',
+      `${`${q.message} ${q.detail}`.replaceAll(/\s+/g, ' ')}\n`,
     );
     return {response: 0};
   };
@@ -26,13 +26,13 @@ if (process.versions.electron) {
     pathToFileURL(path.join(process.resourcesPath, 'app/windows/main.js'))
   );
 } else {
-  go().then(
-    () => process.exit(0),
-    e => {
-      console.error(e);
-      process.exit(1);
-    },
-  );
+  try {
+    await go();
+    process.exit(0);
+  } catch (e) {
+    console.error(e);
+    process.exit(1);
+  }
 }
 
 async function go() {
@@ -50,7 +50,9 @@ async function go() {
     for (
       const end = Date.now() + seconds * 1000;
       Date.now() < end;
-      await new Promise(r => setTimeout(r, 500))
+      await new Promise(resolve => {
+        setTimeout(resolve, 500);
+      })
     ) {
       let v;
       try {
@@ -106,7 +108,9 @@ async function go() {
     r.writeHead(200);
     fs.createReadStream(f).pipe(r);
   });
-  await new Promise(done => server.listen(0, '127.0.0.1', done));
+  await new Promise(resolve => {
+    server.listen(0, '127.0.0.1', resolve);
+  });
 
   spawnSync(old, ['/S']);
   await until(
@@ -135,7 +139,7 @@ async function go() {
   const told = () =>
     ps(`[bool](Get-ItemProperty ${RUN}).'study.pane'; Test-Path ${BACK}`)
       .split(/\s+/)
-      .join();
+      .join(',');
   assert.equal(told(), 'True,True');
 
   const asked = path.join(t, 'asked.txt');

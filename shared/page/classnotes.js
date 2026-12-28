@@ -23,12 +23,12 @@ const start = html =>
   new DOMParser()
     .parseFromString(
       html
-        .replace(/<h[23]\b[^>]*>/g, '\n\u0001')
-        .replace(/<\/?(div|li|ul|ol|h2|h3|br)\b[^>]*>/g, '\n'),
+        .replaceAll(/<h[23]\b[^>]*>/g, '\n\u0001')
+        .replaceAll(/<\/?(div|li|ul|ol|h2|h3|br)\b[^>]*>/g, '\n'),
       'text/html',
     )
     .body.textContent.split('\n')
-    .map(x => x.replace(/\s+/g, ' ').trim())
+    .map(x => x.replaceAll(/\s+/g, ' ').trim())
     .filter(x => x.replace('\u0001', '').trim())
     .slice(0, 4)
     .map(x => (x[0] === '\u0001' ? el('b', x.slice(1).trim()) : el('span', x)));
@@ -140,7 +140,7 @@ function draw() {
           'div.courses3.one3',
           {'data-scroll': 'classnotes'},
           ...months.map(({m, ns}) =>
-            el('section', el('h3', m), el('div.list', ...ns.map(row))),
+            el('section', el('h3', m), el('div.list', ...ns.map(x => row(x)))),
           ),
         )
       : el(

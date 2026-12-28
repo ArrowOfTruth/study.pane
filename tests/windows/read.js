@@ -4,7 +4,8 @@ import crypto from 'node:crypto';
 import dgram from 'node:dgram';
 import fs from 'node:fs';
 import path from 'node:path';
-export default async t => {
+
+export const run = async t => {
   const {say, wait, calm, until, byKind, js, shot, D, app} = t;
   const W = 'kite.101|wksht:ch.18:hale';
   const heard = [];
@@ -34,10 +35,14 @@ export default async t => {
       say(false, 'a message that opens', String(e));
     }
   });
-  await new Promise(r =>
-    s.bind(+process.env.STUDY_PANE_FOLLOW.split(':')[1], '127.0.0.1', r),
-  );
-  const last = () => heard[heard.length - 1] || {};
+  await new Promise(resolve => {
+    s.bind(
+      Number(process.env.STUDY_PANE_FOLLOW.split(':')[1]),
+      '127.0.0.1',
+      resolve,
+    );
+  });
+  const last = () => heard.at(-1) || {};
   const T = JSON.parse(
     fs.readFileSync(
       path.join(
@@ -47,7 +52,8 @@ export default async t => {
       'utf8',
     ),
   ).pages;
-  const on = t => (T.find(p => t >= p.at[0] && t < p.at[1]) || {}).page || 0;
+  const on = sec =>
+    (T.find(p => sec >= p.at[0] && sec < p.at[1]) || {}).page || 0;
   const start = x => T.find(p => p.section === x).page;
   const vf = w =>
     w.webContents.mainFrame.framesInSubtree.find(f =>
@@ -83,7 +89,7 @@ export default async t => {
     {told: last(), page: start('18-4')},
   );
   say(
-    /\/ch\.18\/kite\.101\.ch\.18\.hale\.wksht\.pdf$/.test(last().path),
+    last().path.endsWith('/ch.18/kite.101.ch.18.hale.wksht.pdf'),
     'its place',
     last().path,
   );
@@ -105,11 +111,11 @@ export default async t => {
     );
   };
   await same(start('18-4'), 'the answers are there too');
-  await until(() => js(b, 'at>0'), 20000);
+  await until(() => js(b, 'at>0'), 20_000);
   await shot(b, 'book');
   await shot(a, 'answers');
   const now = () => js(b, 'at');
-  let p = await now();
+  const p = await now();
   await key(b, 'ArrowRight', 39);
   await until(async () => (await now()) !== p, 5000);
   say((await now()) === p + 2, 'the right arrow turns the book two pages', [
@@ -123,9 +129,11 @@ export default async t => {
   await until(async () => (await now()) === 27, 5000);
   await same(on(27), 'and when it is scrolled far');
   say(
-    /^18-6/.test(await js(b, "document.querySelector('#pages').textContent")) &&
-      /^The paired spars/.test(
-        await js(b, "document.querySelector('h1').textContent"),
+    (await js(b, "document.querySelector('#pages').textContent")).startsWith(
+      '18-6',
+    ) &&
+      (await js(b, "document.querySelector('h1').textContent")).startsWith(
+        'The paired spars',
       ),
     "the title is the section you're in",
     await js(b, "document.querySelector('h1').textContent"),
@@ -140,7 +148,7 @@ export default async t => {
   await same(on(q), 'the right arrow in the answers turns the book');
   await js(a, 'sheet.button.click()');
   say(
-    /^Follow the book/.test(await js(a, 'sheet.button.textContent')),
+    (await js(a, 'sheet.button.textContent')).startsWith('Follow the book'),
     'Unfollow the book',
   );
   const kept = await js(a, 'sheet.papers.answers.page');
@@ -229,7 +237,7 @@ export default async t => {
   await calm();
   await js(v, "pane.open('kite.101|read:ch.18:hale:18-1')");
   const c = await until(() => byKind('pages')[0]);
-  await until(() => js(c, 'at>0').catch(() => 0), 20000);
+  await until(() => js(c, 'at>0').catch(() => 0), 20_000);
   await wait(1500);
   say(
     last().key === 'kite.101|vid:madeup01801',
@@ -242,10 +250,10 @@ export default async t => {
     'opened from the list, the book is followed',
     last().key,
   );
-  byKind('answers').forEach(w => w.close());
+  for (const w of byKind('answers')) w.close();
   v.close();
   await calm();
-  await until(() => js(c, 'at>0').catch(() => 0), 20000);
+  await until(() => js(c, 'at>0').catch(() => 0), 20_000);
   c.close();
   say(!!(await until(() => !last().key, 6000)), 'closing it says so');
   s.close();

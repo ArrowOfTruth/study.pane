@@ -1,7 +1,7 @@
 // a chapter's parts: each with its name and one pane, which fold from the name
 // and stay so for that chapter; the chapters' names beside their numbers; and
 // the maps' own keys
-export default async t => {
+export const run = async t => {
   const {say, calm, until, byKind, js, shot} = t;
   const m = await until(() => byKind('main')[0]);
   await until(() => js(m, "!!document.querySelector('.row')"));
@@ -36,9 +36,9 @@ export default async t => {
   const open = await parts();
   say(
     open.length >= 2 &&
-      open.every(p => /,1,true$/.test(p)) &&
-      /^vids,Vids/.test(open[0]) &&
-      /^reading,Reading/.test(open[1]),
+      open.every(p => p.endsWith(',1,true')) &&
+      open[0].startsWith('vids,Vids') &&
+      open[1].startsWith('reading,Reading'),
     'each part has its name and one pane: the vids first, and then the reading',
     open,
   );
@@ -50,14 +50,14 @@ export default async t => {
         m,
         "(q=>q.vids<q.reading)(Object.fromEntries(['vids','reading'].map(c=>[c,document.querySelector('#body section.'+c).getBoundingClientRect().top])))",
       ),
-      'one under the other, at ' + w,
+      `one under the other, at ${w}`,
     );
   }
   await size(1440, 1000);
   say(
     await js(
       m,
-      "(g=>g.length===1&&/^Extracurricular: /.test(g[0].innerText))([...document.querySelectorAll('.vids .group')])&&document.querySelectorAll('.vids .tag').length===1",
+      "(g=>g.length===1&&g[0].innerText.startsWith('Extracurricular: '))([...document.querySelectorAll('.vids .group')])&&document.querySelectorAll('.vids .tag').length===1",
     ),
     'the vids are under their source, which is named once',
     await text('.vids'),
@@ -92,13 +92,13 @@ export default async t => {
   );
   await key('FO');
   say(
-    (await parts()).every(p => /,0,false$/.test(p)),
+    (await parts()).every(p => p.endsWith(',0,false')),
     'FO folds them all',
     await parts(),
   );
   await key('FO');
   say(
-    (await parts()).every(p => /,1,true$/.test(p)),
+    (await parts()).every(p => p.endsWith(',1,true')),
     'and shows them all again',
     await parts(),
   );
@@ -124,7 +124,7 @@ export default async t => {
   const tip = () =>
     js(
       m,
-      "(t=>t.hidden?'':t.innerText.replace(/\\s+/g,' '))(document.querySelector('.tip'))",
+      String.raw`(t=>t.hidden?'':t.innerText.replace(/\s+/g,' '))(document.querySelector('.tip'))`,
     );
   const at = () =>
     js(

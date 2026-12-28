@@ -1,7 +1,8 @@
 import {screen} from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
-export default async t => {
+
+export const run = async t => {
   const {say, wait, calm, until, byKind, js, shot, app, wins} = t;
   const F = path.join(process.env.STUDY_PANE_LOCAL, 'windows.json');
   const near = (a, b) =>
@@ -16,21 +17,20 @@ export default async t => {
   await js(m, "show('kite.101','lec','kite.101/lec/ch.18')");
   const V = await js(m, 'pane.view(false)');
   const C = V.courses.find(c => c.code === 'kite.101');
-  const u = C.groups.flatMap(g => g.units).find(u => u.scope === 'ch.18');
-  const key =
-    'kite.101|' +
-    u.items.find(i => i.type === 'vid' && /part 1/i.test(i.title)).id;
-  const book = 'kite.101|' + u.items.find(i => i.type === 'reading').id;
-  const wk = 'kite.101|' + u.items.find(i => i.type === 'wksht' && !i.of).id;
+  const u = C.groups.flatMap(g => g.units).find(x => x.scope === 'ch.18');
+  const key = `kite.101|${
+    u.items.find(i => i.type === 'vid' && /part 1/i.test(i.title)).id
+  }`;
+  const book = `kite.101|${u.items.find(i => i.type === 'reading').id}`;
   const cm = u.links.findIndex(l => l.label === 'Concept map');
   const course = C.links.findIndex(l => /map/i.test(l.label));
   const openAll = async () => {
     await js(m, `pane.open(${JSON.stringify(key)})`);
-    await js(m, "pane.link('kite.101',null," + course + ')');
+    await js(m, `pane.link('kite.101',null,${course})`);
     await js(m, `pane.link('kite.101',${JSON.stringify(u.path)},${cm})`);
     await js(m, `pane.open(${JSON.stringify(book)})`);
     const by = p =>
-      until(() => wins().find(w => w.place === p && w.settled), 20000);
+      until(() => wins().find(w => w.place === p && w.settled), 20_000);
     return {
       v: await by('vid'),
       a: await by('answers'),
@@ -67,32 +67,32 @@ export default async t => {
   const check = (x, when) => {
     say(
       near(m.getNormalBounds(), want.main) || !again,
-      when + ': main',
+      `${when}: main`,
       m.getNormalBounds(),
     );
     say(
       x.v.isFullScreen() && on(x.v) === P.id,
-      when + ': vid in full screen on its screen',
+      `${when}: vid in full screen on its screen`,
       x.v.getBounds(),
     );
     say(
       x.a.isMaximized() && on(x.a) === O.id && !x.a.isFullScreen(),
-      when + ': answers maximized on theirs',
+      `${when}: answers maximized on theirs`,
       x.a.getBounds(),
     );
     say(
       near(x.cc.getBounds(), want['map.course']) && !x.cc.isMaximized(),
-      when + ': course map',
+      `${when}: course map`,
       x.cc.getBounds(),
     );
     say(
       near(x.c.getBounds(), want.map),
-      when + ': concept map, apart from the course map',
+      `${when}: concept map, apart from the course map`,
       x.c.getBounds(),
     );
     say(
       x.b.isFullScreen() && on(x.b) === P.id,
-      when + ': book in full screen',
+      `${when}: book in full screen`,
       x.b.getBounds(),
     );
   };
@@ -153,11 +153,11 @@ export default async t => {
       w,
       "(()=>{const p=document.querySelector('.pull'),r=p.getBoundingClientRect(),s=getComputedStyle(p);return {on:s.display!=='none'&&+s.opacity===1,x:r.x,y:r.y,w:r.width,h:r.height,right:innerWidth-r.right,says:p.getAttribute('aria-label')}})()",
     );
-  const press = async (w, x, y, n = 1) => {
+  const press = async (w, px, y, n = 1) => {
     for (const type of ['mouseMove', 'mouseDown', 'mouseUp']) {
       w.webContents.sendInputEvent({
         type,
-        x: Math.round(x),
+        x: Math.round(px),
         y: Math.round(y),
         button: 'left',
         clickCount: n,
@@ -229,7 +229,7 @@ export default async t => {
     "a click on a button that can't be seen does nothing",
   );
   say(
-    await until(async () => !(await tab(x.v)).on, 15000),
+    await until(async () => !(await tab(x.v)).on, 15_000),
     'the tab goes when the mouse rests',
   );
   await mv(x.v, 900, 600);

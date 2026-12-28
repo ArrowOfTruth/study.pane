@@ -9,12 +9,12 @@ import {
   guess,
   places,
   put,
-  target,
   waiting,
   words,
 } from '../../windows/adding.js';
 import {scan} from '../../windows/courses.js';
 import {HOME, assert, folder, fs, path} from '../runners/unit.kit.js';
+
 const {courses} = scan(HOME);
 const TODAY = '2027-01-28';
 const kite = courses.find(c => c.code === 'kite.101');
@@ -87,7 +87,7 @@ test('what a file looks like, from its name and its words', () => {
     .find((s, n, a) => s.startsWith('ch.') && a.indexOf(s) !== n);
   assert.ok(twice);
   assert.equal(
-    like(`Chapter ${+twice.slice(3)}.pptx`),
+    like(`Chapter ${Number(twice.slice(3))}.pptx`),
     'slides  false',
     'more than one course has that chapter',
   );
@@ -145,7 +145,7 @@ test('the words of a Word or PowerPoint file, and none of a damaged one', async 
         ),
       )
     )
-      .replace(/\s+/g, ' ')
+      .replaceAll(/\s+/g, ' ')
       .trim(),
     'Long tails',
   );

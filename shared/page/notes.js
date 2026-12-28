@@ -49,8 +49,8 @@ const typed = (code, key) => {
  */
 const written = (code, key) =>
   ((list && list.written[code]) || [])
-    .filter(p => p.startsWith(`product/notes/${key.replace(/-/g, '.')}/`))
-    .sort((a, b) => a.length - b.length);
+    .filter(p => p.startsWith(`product/notes/${key.replaceAll('-', '.')}/`))
+    .toSorted((a, b) => a.length - b.length);
 const has = (c, side, day) =>
   !!typed(c.code, `${side}/${day}`) ||
   written(c.code, `${side}/${day}`).length > 0;
@@ -145,7 +145,7 @@ const all = () =>
             ...new Set([
               ...Object.keys(list.by[c.code] || {}),
               ...(list.written[c.code] || []).map(p =>
-                p.split('/').slice(2, 4).join('/').replace(/\./g, '-'),
+                p.split('/').slice(2, 4).join('/').replaceAll('.', '-'),
               ),
             ]),
           ]
@@ -158,7 +158,7 @@ const all = () =>
             }))
             .filter(n => n.typed || n.written.length),
         )
-        .sort((a, b) => (a.day < b.day ? 1 : a.day > b.day ? -1 : 0));
+        .toSorted((a, b) => (a.day < b.day ? 1 : a.day > b.day ? -1 : 0));
 /**
  * The buttons for a class: where there's a pen, one to write and one to type.
  */
@@ -238,7 +238,7 @@ function draw() {
       {'data-k': `as${id}`, 'aria-pressed': id === 'typed', ...more},
       text,
     );
-  const head = parts.head(
+  const heading = parts.head(
     'notes',
     [title(c, side), el('span.kept1')],
     shape.roomy ? dates.long(day) : dates.short(day),
@@ -256,7 +256,7 @@ function draw() {
       }),
     ),
   );
-  head.prepend(
+  heading.prepend(
     el(
       'button.btn.icon',
       {
@@ -268,7 +268,7 @@ function draw() {
       icon(BACK),
     ),
   );
-  root.prepend(head);
+  root.prepend(heading);
   return root;
 }
 /** Something changed around it. */
@@ -324,7 +324,7 @@ export const notes = {
   open,
   all,
   write: (c, path) =>
-    write(c, path.split('/').slice(2, 4).join('/').replace(/\./g, '-'), path),
+    write(c, path.split('/').slice(2, 4).join('/').replaceAll('.', '-'), path),
   button,
   has,
   now,

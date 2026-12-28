@@ -1,7 +1,7 @@
 // how quick it is: from its start to the list, from chapter to chapter, each
 // screen beside it, a book, and a vid. The limits are far above what it takes,
 // for a busy computer: only something that got many times slower goes over them
-export default async t => {
+export const run = async t => {
   const {say, calm, until, byKind, js} = t;
   const sure = (ms, most, what) =>
     say(ms <= most, `${what}: ${Math.round(ms)} ms, at most ${most}`);
@@ -9,12 +9,12 @@ export default async t => {
   await until(() => js(m, "!!document.querySelector('.row')").catch(() => 0));
   sure(
     process.uptime() * 1000,
-    15000,
+    15_000,
     'from the start to the list of what there is to do',
   );
   await calm();
   const DRAWN = 'new Promise(r=>requestAnimationFrame(()=>setTimeout(r)))';
-  const mid = a => a.sort((x, y) => x - y)[a.length >> 1];
+  const mid = a => a.toSorted((x, y) => x - y)[a.length >> 1];
   const many = async (f, n = 9) => {
     const a = [];
     for (let i = 0; i < n; i++) {
@@ -75,14 +75,14 @@ export default async t => {
     "i=>i.type==='reading'&&i.file",
     'pages',
     "document.readyState==='complete'",
-    10000,
+    10_000,
     'a book opens',
   );
   await open(
     "i=>i.type==='vid'&&i.file",
     'vid',
     "!!info&&document.querySelector('video').readyState>2",
-    10000,
+    10_000,
     'a vid opens',
   );
   t.app.exit(0);

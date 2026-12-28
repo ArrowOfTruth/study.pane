@@ -2,16 +2,7 @@
 import test from 'node:test';
 import {answers, answersPdf, scan, slidesPdf} from '../../windows/courses.js';
 import * as where from '../../windows/where.js';
-import {
-  PANE,
-  V,
-  assert,
-  folder,
-  fs,
-  path,
-  put,
-  read,
-} from '../runners/unit.kit.js';
+import {V, assert, folder, fs, path, put} from '../runners/unit.kit.js';
 /**
  * A small course in the layout that readme.md describes: a chapter with two
  * books, a vid, and its wkshts, and an exercise.
@@ -36,9 +27,11 @@ function course(d) {
   );
   put(
     path.join(r, 'source/reading/big/readme.md'),
-    '# big\n\n' +
-      table('ch.01', 'chapters/ch.01.one.pdf', row) +
-      table('ch.09', 'chapters/ch.09.nine.pdf', row),
+    `# big\n\n${table(
+      'ch.01',
+      'chapters/ch.01.one.pdf',
+      row,
+    )}${table('ch.09', 'chapters/ch.09.nine.pdf', row)}`,
   );
   put(
     path.join(r, 'source/reading/opt/readme.md'),
@@ -109,10 +102,7 @@ test("a course's own files are read in agent/course/, and where they were before
     path.join(r, 'schedule.md'),
     path.join(r, 'agent/course/schedule.md'),
   );
-  assert.deepEqual(
-    JSON.parse(JSON.stringify(scan(d))),
-    JSON.parse(JSON.stringify(before)),
-  );
+  assert.deepEqual(structuredClone(scan(d)), structuredClone(before));
   assert.ok(where.courses(d) && before.courses[0].groups.length === 2);
 });
 test('a course is read from its source, product, and agent folders', t => {

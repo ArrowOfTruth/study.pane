@@ -62,7 +62,7 @@ function sync() {
   }
   told = 'Syncing';
   draw();
-  Promise.resolve(pane.sync()).then(says => {
+  const say = says => {
     told = says || '';
     draw();
     if (told) {
@@ -71,7 +71,10 @@ function sync() {
         draw();
       }, 4000);
     }
-  });
+  };
+  Promise.resolve(pane.sync())
+    .then(say)
+    .catch(e => say(e.message));
 }
 /** The syllabus, for its key. */
 function plan() {
@@ -253,7 +256,7 @@ const lines = () => [
   el(
     'div.pickfrom.tools',
     {role: 'group', 'aria-label': 'Calendar, flashcards, maps, and the app'},
-    ...list().map(popped),
+    ...list().map(x => popped(x)),
   ),
 ];
 /**
@@ -262,10 +265,10 @@ const lines = () => [
  */
 function mark() {
   const all = list();
-  const sync = all.find(t => t.id === 'sync');
+  const syncing = all.find(t => t.id === 'sync');
   const some = all.find(t => t.id !== 'sync' && t.n);
-  return sync.warns
-    ? {warns: true, says: sync.name.toLowerCase()}
+  return syncing.warns
+    ? {warns: true, says: syncing.name.toLowerCase()}
     : some && some.id === 'add'
       ? {n: some.n, says: `${plural(some.n, 'file')} to add`}
       : some

@@ -398,27 +398,27 @@ CHECKS = (
     ),
     Check(
         'oxlint',
-        "Google's TypeScript guide: mistakes",
+        "Google's guide for JavaScript and TypeScript: mistakes",
         re.compile(r'\.(ts|js|mjs|cjs)$'),
         lambda _, files: [
             [
                 *npm('oxlint', 'bin/oxlint'),
                 *('-c', str(PANE / '.oxlintrc.json')),
-                *('--type-aware', '--deny-warnings', '--report-unused-disable-directives'),
+                *('--deny-warnings', '--report-unused-disable-directives'),
                 *files,
             ]
         ],
         lambda _, files: [
             [
                 *npm('oxlint', 'bin/oxlint'),
-                *('-c', str(PANE / '.oxlintrc.json'), '--type-aware', '--fix'),
+                *('-c', str(PANE / '.oxlintrc.json'), '--fix'),
                 *files,
             ]
         ],
     ),
     Check(
         'prettier',
-        "Google's TypeScript, HTML, and CSS guides: layout",
+        "Google's guides for JavaScript, HTML, and CSS: layout",
         re.compile(r'\.(ts|js|mjs|cjs|css|html|json|ya?ml)$'),
         lambda _, files: [[*prettier(), '--check', *files]],
         lambda _, files: [[*prettier(), '--write', *files]],

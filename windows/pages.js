@@ -16,26 +16,26 @@ const H = 792; // letter size, in points
  * else. They share what's drawn on them, so the file is small.
  */
 function blank(head) {
-  const said = head.replace(/[^\x20-\x7e]/g, ' ').replace(/[\\()]/g, '\\$&');
+  const said = head
+    .replaceAll(/[^ -~]/g, ' ')
+    .replaceAll(/[\\()]/g, String.raw`\$&`);
   const its = [];
   const draw = `BT /F 13 Tf 0.31 0.32 0.29 rg 40 ${H - 40} Td (${said}) Tj ET 0.79 0.77 0.71 RG 0.8 w 40 ${H - 50} m ${W - 40} ${H - 50} l S`;
-  its.push('<</Type/Catalog/Pages 2 0 R>>');
   its.push(
+    '<</Type/Catalog/Pages 2 0 R>>',
     `<</Type/Pages/Count ${PAGES}/Kids[${Array.from({length: PAGES}, (_, n) => `${n + 5} 0 R`).join(' ')}]/MediaBox[0 0 ${W} ${H}]/Resources<</Font<</F 3 0 R>>>>>>`,
-  );
-  its.push(
     '<</Type/Font/Subtype/Type1/BaseFont/Helvetica/Encoding/WinAnsiEncoding>>',
+    `<</Length ${draw.length}>>stream\n${draw}\nendstream`,
   );
-  its.push(`<</Length ${draw.length}>>stream\n${draw}\nendstream`);
   for (let n = 0; n < PAGES; n++) {
     its.push('<</Type/Page/Parent 2 0 R/Contents 4 0 R>>');
   }
   let out = '%PDF-1.7\n';
   let at = '0000000000 65535 f \n';
-  its.forEach((x, n) => {
+  for (const [n, x] of its.entries()) {
     at += `${String(out.length).padStart(10, '0')} 00000 n \n`;
     out += `${n + 1} 0 obj\n${x}\nendobj\n`;
-  });
+  }
   return Buffer.from(
     `${out}xref\n0 ${its.length + 1}\n${at}trailer\n<</Size ${its.length + 1}/Root 1 0 R>>\nstartxref\n${out.length}\n%%EOF\n`,
     'latin1',
@@ -48,9 +48,9 @@ function blank(head) {
  */
 function empty(b) {
   const m =
-    b.length < 20000 &&
+    b.length < 20_000 &&
     /\(((?:[^\\()]|\\.)*)\) Tj ET/.exec(b.toString('latin1'));
-  return !!m && blank(m[1].replace(/\\(.)/g, '$1')).equals(b);
+  return !!m && blank(m[1].replaceAll(/\\(.)/g, '$1')).equals(b);
 }
 
 /**
@@ -60,7 +60,7 @@ function empty(b) {
 function all(dir) {
   const its = d => {
     try {
-      return fs.readdirSync(d).sort();
+      return fs.readdirSync(d).toSorted();
     } catch {
       return [];
     }
@@ -131,7 +131,7 @@ function ready(dir, c, typed) {
   }
   for (const at of all(dir)) {
     const [, , side, day] = at.split('/');
-    const key = `${side}/${day.replace(/\./g, '-')}`;
+    const key = `${side}/${day.replaceAll('.', '-')}`;
     const f = path.join(dir, at);
     if (
       keys.has(key) ||

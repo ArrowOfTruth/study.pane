@@ -4,6 +4,7 @@ import * as rules from '../../shared/rules/rules.js';
 import {captions, name, write} from '../../windows/captions.js';
 import {scan} from '../../windows/courses.js';
 import {HOME, assert, folder, fs, path} from '../runners/unit.kit.js';
+
 const talk = (text, at = 0, each = 0.4) =>
   text
     .split(' ')
@@ -54,7 +55,7 @@ test('every made transcript gives captions in order, two lines at most, with par
     .courses.flatMap(c => c.groups)
     .flatMap(g => g.units)
     .flatMap(u => u.items)
-    .filter(i => i.words)) {
+    .filter(x => x.words)) {
     const all = captions(fs.readFileSync(i.words, 'utf8'));
     n++;
     assert.ok(all.length > 3 && all[0][3], i.words);
@@ -114,7 +115,7 @@ test('the Android app has the same sizes', () => {
     rules.CAPTIONS.map(x => x[1]),
   );
   assert.deepEqual(
-    of('SIZES').map(parseFloat),
+    of('SIZES').map(x => Number(x.replace(/[^\d.]+$/, ''))),
     rules.CAPTIONS.map(x => x[2]),
   );
 });

@@ -11,6 +11,7 @@ import {
   path,
   put,
 } from '../runners/unit.kit.js';
+
 const {trade, gather, parse, ALL} = colors;
 const kind = YOURS.colors;
 const c = (code, color) => ({code, color});
@@ -37,7 +38,7 @@ test('each color is used once: one that is taken trades places, and nothing else
   let is = [1, 2, 3, 4, 5, 6];
   for (let n = 0; n < 200; n++) {
     ({is} = trade(is, (n * 7) % 6, ((n * 5) % 6) + 1));
-    assert.deepEqual([...is].sort(), [1, 2, 3, 4, 5, 6]);
+    assert.deepEqual([...is].toSorted(), [1, 2, 3, 4, 5, 6]);
   }
 });
 

@@ -1,7 +1,7 @@
 // what a button is about stands out in the book: a flashcard's spot
 // (places.py), over its page however it's turned and zoomed, and away with H
-export default async t => {
-  const {say, wait, calm, until, byKind, js, shot} = t;
+export const run = async t => {
+  const {say, calm, until, byKind, js, shot} = t;
   const m = await until(() => byKind('main')[0]);
   await until(() => js(m, "!!document.querySelector('.row')"));
   await js(m, "show('kite.101','lec','kite.101/lec/ch.18')");
@@ -39,7 +39,7 @@ export default async t => {
     const s = W / z[0];
     const H = b.length / 4 / W;
     let l = 1e9;
-    let t = 1e9;
+    let top = 1e9;
     let r = -1;
     let d = -1;
     for (let y = 0; y < H; y++) {
@@ -47,14 +47,14 @@ export default async t => {
         const o = (y * W + x) * 4;
         if (b[o] < 130 && b[o + 1] > 225 && b[o + 2] > 225) {
           l = Math.min(l, x);
-          t = Math.min(t, y);
+          top = Math.min(top, y);
           r = Math.max(r, x);
           d = Math.max(d, y);
         }
       }
     }
-    return [l / s - f[0], t / s - f[1], r / s - f[0], d / s - f[1]].map(
-      Math.round,
+    return [l / s - f[0], top / s - f[1], r / s - f[0], d / s - f[1]].map(x =>
+      Math.round(x),
     );
   };
   const near = (a, b, by = 4) =>
@@ -76,9 +76,9 @@ export default async t => {
         await d.sendCommand('Input.dispatchKeyEvent', {
           type,
           key: x.toLowerCase(),
-          code: 'Key' + x,
-          windowsVirtualKeyCode: x.charCodeAt(0),
-          nativeVirtualKeyCode: x.charCodeAt(0),
+          code: `Key${x}`,
+          windowsVirtualKeyCode: x.codePointAt(0),
+          nativeVirtualKeyCode: x.codePointAt(0),
         });
       }
     }
@@ -113,8 +113,8 @@ export default async t => {
     } catch {
       return null;
     }
-  }, 20000);
-  await until(async () => (await spots(w)).length === 2 || null, 20000);
+  }, 20_000);
+  await until(async () => (await spots(w)).length === 2 || null, 20_000);
   const a = await seen(w, 'both lines are yellow, over their page', 2);
   await shot(w, 'spot');
   say(

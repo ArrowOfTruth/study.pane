@@ -11,7 +11,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-const PORT = 47402;
+const PORT = 47_402;
 const EVERY = 1000; // ms
 // a home or school network's own addresses
 const PRIVATE = /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)\d+(\.\d+)*$/;
@@ -23,7 +23,7 @@ const TO = process.env.STUDY_PANE_FOLLOW;
  * network.
  */
 function networks(all = os.networkInterfaces()) {
-  const n = a => a.split('.').reduce((t, x) => t * 256 + +x, 0);
+  const n = a => a.split('.').reduce((t, x) => t * 256 + Number(x), 0);
   const text = v =>
     [24, 16, 8, 0].map(s => Math.floor(v / 2 ** s) % 256).join('.');
   return Object.values(all)
@@ -121,26 +121,20 @@ class Follow {
           /* closed already */
         }
       });
-      s.ready = new Promise(ok =>
+      s.ready = new Promise(resolve => {
         s.bind(0, from, () => {
           try {
             s.setBroadcast(true);
           } catch {
             /* one address at a time still works */
           }
-          ok();
-        }),
-      );
+          resolve();
+        });
+      });
       s.unref();
       this.sockets.set(from, s);
     }
-    s.ready.then(() => {
-      try {
-        s.send(buffer, port, to, () => {});
-      } catch {
-        /* the network went away; the next one tries again */
-      }
-    });
+    s.ready.then(() => s.send(buffer, port, to, () => {})).catch(() => {}); // the network went away; the next one tries again
   }
 
   tell() {
@@ -155,7 +149,7 @@ class Follow {
       const b = seal(text, key);
       if (TO) {
         const [host, port] = TO.split(':');
-        this.send(b, '127.0.0.1', host, +port);
+        this.send(b, '127.0.0.1', host, Number(port));
         return;
       }
       for (const n of networks()) {

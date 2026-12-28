@@ -1,5 +1,5 @@
 // a vid's captions, how large they are, and its transcript
-export default async t => {
+export const run = async t => {
   const {say, calm, until, byKind, js, shot} = t;
   const C = 'kite.101';
   const m = await until(() => byKind('main')[0]);
@@ -22,7 +22,7 @@ export default async t => {
   const v = await until(() => byKind('vid')[0]);
   await until(
     () => js(v, "document.querySelector('video').readyState>2"),
-    20000,
+    20_000,
   );
   const K = async (k, mod) => {
     for (const type of ['keyDown', 'keyUp']) {
@@ -47,7 +47,7 @@ export default async t => {
   say(
     a.on &&
       a.pick === 'medium' &&
-      /^Welcome back, everyone\. Today/.test(a.text) &&
+      a.text.startsWith('Welcome back, everyone. Today') &&
       a.text.length <= 80,
     'they show without being asked, two lines at most',
     a,
@@ -248,7 +248,7 @@ export default async t => {
     const z = await until(() => byKind('vid').find(x => x !== v));
     await until(
       () => js(z, "document.querySelector('video').readyState>0"),
-      20000,
+      20_000,
     );
     say(
       await js(

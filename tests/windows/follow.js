@@ -1,11 +1,11 @@
 // The tablet is told which vid is open and which wksht page goes with it: heard
 // here as the tablet hears it.
-import {BrowserWindow} from 'electron';
 import crypto from 'node:crypto';
 import dgram from 'node:dgram';
 import fs from 'node:fs';
 import path from 'node:path';
-export default async t => {
+
+export const run = async t => {
   const {say, wait, until, byKind, js, D, app} = t;
   const K = 'kite.101|vid:madeup01801';
   const link = path.join(D, '..', 'tablet', 'link');
@@ -31,10 +31,14 @@ export default async t => {
       say(false, 'a message that opens with the synced key', String(e));
     }
   });
-  await new Promise(r =>
-    s.bind(+process.env.STUDY_PANE_FOLLOW.split(':')[1], '127.0.0.1', r),
-  );
-  const last = () => heard[heard.length - 1];
+  await new Promise(resolve => {
+    s.bind(
+      Number(process.env.STUDY_PANE_FOLLOW.split(':')[1]),
+      '127.0.0.1',
+      resolve,
+    );
+  });
+  const last = () => heard.at(-1);
   const m = await until(() => byKind('main')[0]);
   await until(() => js(m, "!!document.querySelector('.row')"));
   await js(m, "show('kite.101','lec','kite.101/lec/ch.18')");
@@ -62,11 +66,10 @@ export default async t => {
     last().path,
   );
   say(Math.abs(Date.now() - last().at) < 3000, 'with the time');
-  const info = await js(a, 'sheet.info');
-  const seek = s =>
+  const seek = sec =>
     js(
       v,
-      `new Promise(r=>{v.addEventListener('seeked',()=>setTimeout(r,150),{once:true});v.currentTime=${s}})`,
+      `new Promise(r=>{v.addEventListener('seeked',()=>setTimeout(r,150),{once:true});v.currentTime=${sec}})`,
     );
   for (const x of [900, 300, 1800]) {
     await seek(x);

@@ -1,5 +1,5 @@
 // five formats at once, tracking, closing question, second start
-export default async t => {
+export const run = async t => {
   const {say, wait, calm, until, byKind, js, shot, J, wins} = t;
   const m = await until(() => byKind('main')[0]);
   await until(() => js(m, "!!document.querySelector('.row')"));
@@ -22,19 +22,19 @@ export default async t => {
     .find(c => c.code === 'kite.101')
     .groups.flatMap(g => g.units);
   for (const [k, [s, n]] of Object.entries(pick)) {
-    const u = all.find(u => u.scope === s);
+    const u = all.find(x => x.scope === s);
     const i = u.items.find(
-      i => i.type === 'vid' && i.title.toLowerCase().includes(n.toLowerCase()),
+      x => x.type === 'vid' && x.title.toLowerCase().includes(n.toLowerCase()),
     );
     if (!i) {
       say(
         false,
-        'no vid for ' + k,
-        u.items.filter(i => i.type === 'vid').map(i => i.title),
+        `no vid for ${k}`,
+        u.items.filter(x => x.type === 'vid').map(x => x.title),
       );
       continue;
     }
-    keys[k] = 'kite.101|' + i.id;
+    keys[k] = `kite.101|${i.id}`;
     await js(m, `pane.open(${JSON.stringify(keys[k])})`);
   }
   await until(() => byKind('vid').length === 5);
@@ -46,25 +46,27 @@ export default async t => {
   const W = {};
   for (const [k, key] of Object.entries(keys)) {
     const w = byKind('vid').find(
-      w => w.item && 'kite.101|' + w.item.id === key,
+      x => x.item && `kite.101|${x.item.id}` === key,
     );
     W[k] = w;
     const ok = await until(
       () => js(w, "document.querySelector('video').currentTime>1"),
-      20000,
+      20_000,
     );
     const s = await js(
       w,
       "(()=>{const v=document.querySelector('video');return {t:+v.currentTime.toFixed(1),h:v.videoHeight,err:v.error&&v.error.message,fr:v.getVideoPlaybackQuality().totalVideoFrames,au:v.webkitAudioDecodedByteCount}})()",
     );
-    say(!!ok && s.h > 0 && s.au > 0, 'plays ' + k, s);
+    say(!!ok && s.h > 0 && s.au > 0, `plays ${k}`, s);
   }
   await js(m, `pane.open(${JSON.stringify(keys['vp9'])})`);
   await calm();
   say(byKind('vid').length === 5, 'opening a vid again reuses its window');
   const c = t.spawn();
   const code = await Promise.race([
-    new Promise(r => c.on('exit', r)),
+    new Promise(resolve => {
+      c.on('exit', resolve);
+    }),
     wait(9000).then(() => 'still running'),
   ]);
   say(code === 0 && t.second() === 1, 'second start hands over to the first', {
@@ -96,7 +98,7 @@ export default async t => {
         w,
         "(()=>{const v=document.querySelector('video');return v.currentTime>v.duration*0.93||v.ended})()",
       ),
-    45000,
+    45_000,
   );
   await js(w, "document.querySelector('video').pause()");
   await calm();

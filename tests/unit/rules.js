@@ -1,7 +1,7 @@
 // The rules of vids, books, and wkshts (shared/rules/rules.js): what counts,
 // where you go on, and which page goes with what.
 import test from 'node:test';
-import {HOME, V, assert, path, put, rules} from '../runners/unit.kit.js';
+import {V, assert, rules} from '../runners/unit.kit.js';
 
 test('watched parts join, and share counts only what was played', () => {
   assert.deepEqual(
@@ -86,18 +86,21 @@ test('the page of a wksht for a time in the vid: the one for that moment, or the
     {page: 5, at: [250, 300]},
   ];
   const due = t => {
-    const {here, due} = rules.pageAt(pages, t);
-    return [here && here.page, due.page];
+    const {here, due: next} = rules.pageAt(pages, t);
+    return [here && here.page, next.page];
   };
-  assert.deepEqual([0, 10, 99, 100, 220, 260, 999].map(due), [
-    [undefined, 2],
-    [2, 2],
-    [2, 2],
-    [4, 4],
-    [undefined, 4],
-    [5, 5],
-    [undefined, 5],
-  ]);
+  assert.deepEqual(
+    [0, 10, 99, 100, 220, 260, 999].map(x => due(x)),
+    [
+      [undefined, 2],
+      [2, 2],
+      [2, 2],
+      [4, 4],
+      [undefined, 4],
+      [5, 5],
+      [undefined, 5],
+    ],
+  );
   assert.deepEqual(rules.pageAt([], 5), {here: undefined, due: undefined});
 });
 

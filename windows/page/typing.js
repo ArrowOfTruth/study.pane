@@ -2,6 +2,7 @@
 // you're typing in one, so that a letter goes in its search box instead of
 // working as a key, and gives it an X to leave it.
 import {ipcRenderer} from 'electron';
+
 const box = e =>
   !!e.target.matches?.(
     'textarea, [contenteditable], input:not([type=checkbox], [type=radio], [type=button], [type=range])',

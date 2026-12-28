@@ -35,8 +35,8 @@ import {YOURS} from '../shared/rules/yours.js';
 const folderName = s =>
   s
     .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '.')
-    .replace(/^\.|\.$/g, '') || 'computer';
+    .replaceAll(/[^a-z0-9]+/g, '.')
+    .replaceAll(/^\.|\.$/g, '') || 'computer';
 
 /**
  * Put a file in place whole, so there's never half of one. OneDrive can hold it
@@ -148,7 +148,7 @@ class Kept {
           this.file(course),
           this.kind.text
             ? this.kind.text(d)
-            : JSON.stringify(d, null, 1) + '\n',
+            : `${JSON.stringify(d, null, 1)}\n`,
         );
         delete this.waits[course];
       } catch (e) {
@@ -194,7 +194,7 @@ class Kept {
       }
       files.push(its);
     }
-    return {files, stamp: stamp.join()};
+    return {files, stamp: stamp.join(',')};
   }
 }
 

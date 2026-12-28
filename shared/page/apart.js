@@ -173,12 +173,12 @@ apart.begin = () => {
         if (home(p.id) === back.id) await p.load?.();
       }
     }
-    const more = all.filter(x => !out.includes(x));
+    const more = new Set(all.filter(x => !out.includes(x)));
     out = all;
     if (!state.it) return;
     // Android can open one by itself
     for (const x of parts.all) {
-      if (more.includes(home(x.id))) {
+      if (more.has(home(x.id))) {
         x.done?.();
         x.shut?.();
       }
@@ -187,7 +187,8 @@ apart.begin = () => {
     if (back && home(state.it.tab) === back.id) {
       state.shows = '';
       resume(back.where || {});
-      state.looks = state.it.tab = back.where?.tab || back.id;
+      state.it.tab = back.where?.tab || back.id;
+      state.looks = state.it.tab;
     } else if (back) {
       resume({...back.where, tab: ''});
     }

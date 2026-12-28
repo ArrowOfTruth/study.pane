@@ -56,11 +56,11 @@ test('something done on the tablet shows there at once, and reaches the computer
 
 test('a wksht marked done on its own screen is written down once, at the time it was marked, and only when it can be', async () => {
   const tab = tablet(snapshot({}));
-  const key = `${C}|${R}`;
+  const item = `${C}|${R}`;
   tab.full = true;
-  tab.marked[key] = `1 ${Date.now() - 5000}`;
+  tab.marked[item] = `1 ${Date.now() - 5000}`;
   await tab.item();
-  assert.ok(tab.marked[key], 'it waits');
+  assert.ok(tab.marked[item], 'it waits');
   tab.full = false;
   await tab.item();
   const e = JSON.parse(tab.files[C]).items[R];
@@ -105,23 +105,23 @@ test('the tablet offers an update, and asks for one when the list is too new for
     'the last list it could read stays',
   );
   assert.equal(tab.offered, 1);
-  assert.match(tab.bar.lines.join(), /too old.*Update it/);
+  assert.match(tab.bar.lines.join(','), /too old.*Update it/);
 });
 
 test('how far you got in a vid on the tablet is written down once, adds to what is there, and the wksht screen is told', async () => {
   const tab = tablet(snapshot({id: V, type: 'vid', title: 'A', share: 0}));
-  const key = `${C}|${V}`;
+  const item = `${C}|${V}`;
   const spot = (at, pieces, when) =>
     JSON.stringify({at, length: 100, pieces, when});
   await tab.item();
   const now = Date.now();
-  tab.spots[key] = spot(30, [[0, 30]], now - 2000);
+  tab.spots[item] = spot(30, [[0, 30]], now - 2000);
   const i = await tab.item();
   assert.deepEqual(
-    [i.at, i.share, tab.spots, tab.vids[key].at, tab.vids[key].done],
+    [i.at, i.share, tab.spots, tab.vids[item].at, tab.vids[item].done],
     [30, 0.3, {}, 30, false],
   );
-  tab.spots[key] = spot(60, [[50, 60]], now - 1000);
+  tab.spots[item] = spot(60, [[50, 60]], now - 1000);
   await tab.item();
   const e = JSON.parse(tab.files[C]).items[V];
   assert.deepEqual(
@@ -135,9 +135,9 @@ test('how far you got in a vid on the tablet is written down once, adds to what 
     ],
   );
   tab.full = true;
-  tab.spots[key] = spot(70, [[60, 70]], now);
+  tab.spots[item] = spot(70, [[60, 70]], now);
   await tab.item();
-  assert.ok(tab.spots[key], 'it waits when it cannot be written');
+  assert.ok(tab.spots[item], 'it waits when it cannot be written');
 });
 
 test('what the tablet says about syncing', async () => {
@@ -175,7 +175,7 @@ test("a section's Wksht and Answers on the tablet open its book's wksht there, a
     part: 4,
   };
   const snap = snapshot(section);
-  const key = `${C}|${R}`;
+  const item = `${C}|${R}`;
   snap.courses[0].groups[0].units[0].items.push({
     id: 'wksht:ch.18:hale',
     type: 'wksht',
@@ -192,14 +192,14 @@ test("a section's Wksht and Answers on the tablet open its book's wksht there, a
     answers: f => f.replace('.pdf', '.answers.pdf'),
   });
   await tab.item();
-  tab.pane.open(key, {part: 'wksht'});
+  tab.pane.open(item, {part: 'wksht'});
   assert.deepEqual(tab.said, [`w.pdf ${C}|wksht:ch.18:hale false false 4`]);
-  tab.pane.open(key, {part: 'answers'});
-  tab.pane.open(key);
-  tab.spots[key] = JSON.stringify({at: 5, when: Date.now() - 1000});
+  tab.pane.open(item, {part: 'answers'});
+  tab.pane.open(item);
+  tab.spots[item] = JSON.stringify({at: 5, when: Date.now() - 1000});
   assert.equal((await tab.item()).at, 5);
   assert.deepEqual([JSON.parse(tab.files[C]).items[R].at, tab.spots], [5, {}]);
-  tab.pane.open(key);
+  tab.pane.open(item);
   assert.deepEqual(asked, [
     ['read', 'w.answers.pdf', 4],
     ['read', 'x.pdf', 3],
@@ -211,9 +211,9 @@ test('a day picked on the tablet shows there at once, reaches the computer, and 
   const tab = tablet(snapshot({}));
   const d = folder(t);
   const pc = new Progress(d, 'pc');
-  const key = `${C}|${R}`;
+  const item = `${C}|${R}`;
   await tab.item();
-  await tab.pane.plan(key, '2027-02-04');
+  await tab.pane.plan(item, '2027-02-04');
   assert.equal((await tab.item()).planned, '2027-02-04');
   put(path.join(d, 'devices/tab', `${C}.json`), tab.files[C]);
   assert.equal(pc.get(C).of(R).planned, '2027-02-04');
@@ -222,7 +222,7 @@ test('a day picked on the tablet shows there at once, reaches the computer, and 
   const s = pc.get(C).of(R);
   tab.snap = snapshot({planned: s.planned, plannedSet: s.set.planned});
   assert.equal((await tab.item()).planned, '2027-02-06');
-  await tab.pane.plan(key, null);
+  await tab.pane.plan(item, null);
   assert.equal((await tab.item()).planned, null, 'and off again');
 });
 
@@ -247,7 +247,7 @@ test('what is typed on the tablet is kept at once in its own file, goes up when 
       JSON.stringify([
         `product/notes/lec/2027.01.19/${f}.lec.2027.01.19.notes.pdf`,
       ]),
-    pen: (...a) => sent.push(a.join()),
+    pen: (...a) => sent.push(a.join(',')),
   });
   await tab.item();
   assert.equal(await note('<div>a</div>', 9, {pc: 4}, 0), '');

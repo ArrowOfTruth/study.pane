@@ -38,7 +38,7 @@ test('two computers and a tablet: everything done counts, the newest wins, and n
     version: 2,
     course: C,
     log: [],
-    items: {a: {done: null, set: {done: Date.now() + 3600000}}},
+    items: {a: {done: null, set: {done: Date.now() + 3_600_000}}},
   });
   assert.ok(
     !done(pc, 'a'),
@@ -49,7 +49,7 @@ test('two computers and a tablet: everything done counts, the newest wins, and n
     done(pc, 'a') && done(laptop, 'a'),
     'marking it done after seeing that still wins',
   );
-  assert.deepEqual(fs.readdirSync(path.join(d, 'devices')).sort(), [
+  assert.deepEqual(fs.readdirSync(path.join(d, 'devices')).toSorted(), [
     'other.pc',
     'sm.x910',
     'this.pc',
@@ -65,7 +65,9 @@ test('a vid watched in two places adds up, and picks up where it was last', asyn
   const lp = new Progress(d, 'lp');
   pc.change(C, V, {at: 60, length: 200, watched: [[0, 60]]});
   pc.save();
-  await new Promise(r => setTimeout(r, 5));
+  await new Promise(resolve => {
+    setTimeout(resolve, 5);
+  });
   lp.change(C, V, {at: 100, length: 200, watched: [[50, 100]]});
   lp.save();
   const s = pc.get(C).of(V);
@@ -136,7 +138,7 @@ test("OneDrive's second copies are named, in every folder", t => {
   const p = new Progress(d, 'pc');
   put(path.join(d, `${C}-OTHER-PC.json`), '{}');
   put(path.join(d, 'devices/tab', `${C}-OTHER-PC.json`), '{}');
-  assert.deepEqual(p.conflicts([C]).sort(), [
+  assert.deepEqual(p.conflicts([C]).toSorted(), [
     `${C}-OTHER-PC.json`,
     `tab/${C}-OTHER-PC.json`,
   ]);
@@ -242,7 +244,7 @@ test("answers are kept on this computer at once, saved to this device's own file
   assert.deepEqual(
     lines(a)
       .map(l => l[0])
-      .sort(),
+      .toSorted(),
     [key(1), key(2)],
     'once each',
   );
@@ -324,8 +326,8 @@ test('every kind of what is yours is kept at once, saved in a file of its own, r
     colors: {list: 'items', is: [2, 1, 3, 4, 5, 6], at: 5},
   };
   assert.deepEqual(
-    Object.keys(change).sort(),
-    Object.keys(YOURS).sort(),
+    Object.keys(change).toSorted(),
+    Object.keys(YOURS).toSorted(),
     'a new kind needs a change here',
   );
   assert.equal(

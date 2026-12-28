@@ -9,7 +9,12 @@ const iso = d =>
   `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`;
 // noon, so a clock change never moves it to another day
 const at = day =>
-  new Date(+day.slice(0, 4), day.slice(5, 7) - 1, +day.slice(8), 12);
+  new Date(
+    Number(day.slice(0, 4)),
+    day.slice(5, 7) - 1,
+    Number(day.slice(8)),
+    12,
+  );
 const plus = (day, n) => {
   const d = at(day);
   d.setDate(d.getDate() + n);
@@ -34,7 +39,7 @@ function month(day) {
   for (
     let d = `${day.slice(0, 8)}01`;
     d.slice(0, 7) <= day.slice(0, 7);
-    d = plus(out[out.length - 1][6], 1)
+    d = plus(out.at(-1)[6], 1)
   ) {
     out.push(week(d));
   }
@@ -54,8 +59,11 @@ const starts = time => span(time)[0];
 /** And when it ends too. */
 function span(time = '') {
   const m = /^(\d+):(\d+)(?: ([AP])M)?-(\d+):(\d+) ([AP])M/.exec(time);
-  const at = (h, min, half) => (h % 12) * 60 + +min + (half === 'P' ? 720 : 0);
-  return m ? [at(m[1], m[2], m[3] || m[6]), at(m[4], m[5], m[6])] : [0, 0];
+  const minute = (h, min, half) =>
+    (h % 12) * 60 + Number(min) + (half === 'P' ? 720 : 0);
+  return m
+    ? [minute(m[1], m[2], m[3] || m[6]), minute(m[4], m[5], m[6])]
+    : [0, 0];
 }
 
 /**
@@ -75,7 +83,7 @@ function on(courses, day) {
     }
   }
   return {
-    classes: classes.sort((a, b) => starts(a.time) - starts(b.time)),
+    classes: classes.toSorted((a, b) => starts(a.time) - starts(b.time)),
     off: [...off].join(', '),
   };
 }
@@ -95,17 +103,17 @@ function classAt(courses, now) {
         .map(d => d.day),
     )
     .filter((d, n, a) => a.indexOf(d) === n)
-    .sort()
-    .reverse();
+    .toSorted()
+    .toReversed();
   for (const day of all) {
     // the last one first
     const its = on(courses, day)
       .classes.filter(x => !x.test)
       .map(x => ({x, at: day === today ? span(x.time) : [-1, -1]}))
-      .reverse();
+      .toReversed();
     const hit =
-      its.find(({at}) => at[0] <= min && min <= at[1]) ||
-      its.find(({at}) => at[0] - SOON <= min);
+      its.find(({at: when}) => when[0] <= min && min <= when[1]) ||
+      its.find(({at: when}) => when[0] - SOON <= min);
     if (hit) return {c: hit.x.c, side: hit.x.side, day};
   }
   return null;
@@ -149,7 +157,7 @@ const tests = courses =>
           .map(s => ({c, id: d[s].id, test: d[s].test, day: d.day})),
       ),
     )
-    .sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0));
+    .toSorted((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0));
 
 /**
  * What's left to read and watch in some chapters: { sections, vids, minutes:
@@ -207,9 +215,9 @@ function colors(courses, chosen) {
       out[c.code] = c.color;
     }
   }
-  courses.forEach((c, n) => {
-    out[c.code] ||= all.find(free) || (n % 6) + 1;
-  });
+  for (const [n, c] of courses.entries()) {
+    out[c.code] ||= all.find(x => free(x)) || (n % 6) + 1;
+  }
   return out;
 }
 

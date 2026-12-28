@@ -44,15 +44,15 @@ const sideOf = u => (/\/lab\//.test(u.path) ? 'lab' : 'lec');
 async function load() {
   const d = await pane.yours('cards', stamp);
   if (!d) return false;
-  const its = Object.entries(d.files).map(([c, files]) => [
+  const read = Object.entries(d.files).map(([c, files]) => [
     c,
     cards.gather(files),
   ]);
   ({stamp, list} = d);
-  lines = Object.fromEntries(its.map(([c, x]) => [c, x.lines]));
+  lines = Object.fromEntries(read.map(([c, x]) => [c, x.lines]));
   problems = [
     ...d.problems,
-    ...its.flatMap(([c, x]) =>
+    ...read.flatMap(([c, x]) =>
       x.problems.map(
         p =>
           `Some of your answers for ${c} can't be read: ${p}. Nothing will be written over them.`,
@@ -234,7 +234,7 @@ function resume(w) {
 const share = x => `${Math.round(100 * x)}%`;
 const topicName = t => t.replace(/^\d\d /, '');
 /** The ways to go on beyond what's ready. */
-const more = (scope, begin = start, k = 'h') =>
+const more = (scope, go = start, k = 'h') =>
   ['new', 'weak', 'unread']
     .map(h => [h, cards.extra(scoped(scope), h, now()).length])
     .filter(([h, n], i, all) => n && !(h === 'unread' && all[0][1] === n))
@@ -248,7 +248,7 @@ const more = (scope, begin = start, k = 'h') =>
             weak: "Those you've started, the weakest first",
             unread: "Every new one, also from sections you haven't completed",
           }[h],
-          onclick: () => begin(scope, h),
+          onclick: () => go(scope, h),
         },
         HOW[h],
         el('span.num', `${n}`),
@@ -294,7 +294,7 @@ function home() {
   }
   const here = {kind: 'unit', c, u};
   const k = mine.length ? count(mine) : 0;
-  const on = mine.filter(o => o.s).length;
+  const begun = mine.filter(o => o.s).length;
   const wait = mine.filter(o => !o.s && !o.read).length;
   const groups = state.data.courses
     .flatMap(x => x.groups.map(g => ({c: x, g, own: inGroup(x, g)})))
@@ -326,7 +326,7 @@ function home() {
               el(
                 'div.over3',
                 el('h3', `${u.label}: ${u.title}`),
-                el('span.soft.num.small', `${on} of ${mine.length} started`),
+                el('span.soft.num.small', `${begun} of ${mine.length} started`),
               ),
               el(
                 'div.acts.ways',
@@ -419,7 +419,7 @@ function home() {
                     el('strong.num', `${o.u.label}, ${o.card.id}`),
                     el(
                       'span.what',
-                      o.card.q.split('\n')[0].replace(/\*\*|__/g, ''),
+                      o.card.q.split('\n')[0].replaceAll(/\*\*|__/g, ''),
                     ),
                     el(
                       'button.btn',
@@ -473,10 +473,10 @@ function home() {
 // ---- one card at a time
 
 /** Write an answer down, here and in this device's file. */
-function note(course, line, state) {
+function note(course, line, how) {
   (lines[course] ||= []).push(line);
-  if (state && known[course]) {
-    known[course].at.set(line[0], state);
+  if (how && known[course]) {
+    known[course].at.set(line[0], how);
   } else {
     known[course] = cards.replay(lines[course]);
   }
@@ -520,7 +520,7 @@ function arrive(at) {
  */
 function onward() {
   const later = run.trail.findIndex((e, n) => n > run.at && !e.g);
-  if (later >= 0) return arrive(later);
+  if (later !== -1) return arrive(later);
   const o = upcoming(true).o || upcoming().o;
   // one you went by is there only once
   if (o) run.trail = [...run.trail.filter(e => e.g || e.id !== o.id), seen(o)];
@@ -582,7 +582,7 @@ const answered = () => (run ? run.trail.filter(e => e.g) : []);
  * Take an answer back, and see its card again: the last one, or the one you're
  * on.
  */
-function undo(e = answered().sort((a, b) => b.when - a.when)[0]) {
+function undo(e = answered().toSorted((a, b) => b.when - a.when)[0]) {
   if (!e) return;
   note(e.o.c.code, [e.o.key, 0, now(), e.when]);
   run.done--;
@@ -628,9 +628,12 @@ const picture = (name, says) => {
     i,
   );
   i.onload = toAnswer;
-  pane.picture(name).then(src => {
-    i.src = src;
-  });
+  pane
+    .picture(name)
+    .then(src => {
+      i.src = src;
+    })
+    .catch(() => {}); // it stays empty
   shots.set(name, b);
   return b;
 };
@@ -701,7 +704,9 @@ const slideOf1 = o => {
   const n = name
     ? o.u.links.findIndex(
         l =>
-          !l.gone && l.file && l.file.replace(/\\/g, '/').endsWith(`/${name}`),
+          !l.gone &&
+          l.file &&
+          l.file.replaceAll('\\', '/').endsWith(`/${name}`),
       )
     : -1;
   return n < 0
@@ -731,6 +736,7 @@ function onMap() {
   const whole = state.big;
   if (state.it.u.path !== o.u.path) app.show(o.c.code, sideOf(o.u), o.u.path);
   if (whole && shape.roomy) enlarge(false);
+  // oxlint-disable-next-line unicorn/no-array-method-this-argument -- the concept map's own
   app.concept.find(place, o.card.id);
 }
 
@@ -803,7 +809,7 @@ function places(o) {
 
 function face() {
   const {o, shown, pick} = on();
-  const {card} = o;
+  const {card: asked} = o;
   const side = o.card.o;
   // a short one has larger letters, so it fills the flashcard
   const size = t =>
@@ -818,17 +824,17 @@ function face() {
       'p.soft.small',
       `${o.u.label}, ${topicName(o.topic)}${o.s ? '' : ', new'}`,
     ),
-    ...(card.f || []).map(x =>
+    ...(asked.f || []).map(x =>
       picture(x, 'The picture this flashcard asks about'),
     ),
-    el(`div.ask1${side || card.f ? '' : size(card.q)}`, ...rich(card.q)),
+    el(`div.ask1${side || asked.f ? '' : size(asked.q)}`, ...rich(asked.q)),
     side
       ? el(
           'div.choices',
           {role: 'group', 'aria-label': 'Choices'},
           ...side.map((x, n) =>
             el(
-              `button.choice${shown && n === card.r ? '.right' : shown && n === pick ? '.wrong' : ''}`,
+              `button.choice${shown && n === asked.r ? '.right' : shown && n === pick ? '.wrong' : ''}`,
               {
                 'data-k': `c${n}`,
                 onclick: () => reveal(n),
@@ -836,7 +842,7 @@ function face() {
               },
               el('b', 'abcdefgh'[n]),
               el('span.what', x),
-              shown && n === card.r
+              shown && n === asked.r
                 ? el('span.small', 'Right')
                 : shown && n === pick
                   ? el('span.small', 'Your pick')
@@ -847,14 +853,13 @@ function face() {
       : null,
   );
   if (shown) {
-    const map = mapped(o);
     body.append(
       el('hr'),
-      el(`div.answer${side || card.b ? '' : size(card.a)}`, ...rich(card.a)),
-      ...(card.n ? rich(card.n, 'p.soft') : []),
-      ...(card.b || []).map(x => picture(x, 'A picture for the answer')),
+      el(`div.answer${side || asked.b ? '' : size(asked.a)}`, ...rich(asked.a)),
+      ...(asked.n ? rich(asked.n, 'p.soft') : []),
+      ...(asked.b || []).map(x => picture(x, 'A picture for the answer')),
       ...places(o),
-      el('p.soft.small', card.s),
+      el('p.soft.small', asked.s),
     );
   }
   if (pane.can.pen) {
@@ -896,9 +901,9 @@ function pen(over) {
     });
     for (const s of me.ink) {
       g.beginPath();
-      s.forEach(([x, y], n) =>
-        n ? g.lineTo(x * k, y * k) : g.moveTo(x * k, y * k),
-      );
+      for (const [n, [x, y]] of s.entries()) {
+        g[n ? 'lineTo' : 'moveTo'](x * k, y * k);
+      }
       g.stroke();
     }
   };
@@ -1284,8 +1289,10 @@ addEventListener('keydown', e => {
           : /^[1-4]$/.test(k) && open1
             ? () =>
                 it1.shown
-                  ? grade(+k)
-                  : it1.o.card.o && +k <= it1.o.card.o.length && reveal(+k - 1)
+                  ? grade(Number(k))
+                  : it1.o.card.o &&
+                    Number(k) <= it1.o.card.o.length &&
+                    reveal(Number(k) - 1)
             : null;
   if (f) {
     e.preventDefault();
@@ -1301,14 +1308,14 @@ function section(c, u) {
   const mine = inUnit(c, u);
   if (!mine.length) return null;
   const n = count(mine);
-  const on = mine.filter(o => o.s).length;
+  const begun = mine.filter(o => o.s).length;
   const wait = mine.filter(o => !o.s && !o.read).length;
   const here = {kind: 'unit', c, u};
   const ways = more(here, begin, 'sh');
   return {
     id: 'deck',
     name: 'Flashcards',
-    says: el('span.soft.num', `${on} of ${mine.length} started`),
+    says: el('span.soft.num', `${begun} of ${mine.length} started`),
     body: [
       el(
         'div.list.secs',
@@ -1329,8 +1336,8 @@ function section(c, u) {
             ),
           ),
           bar(
-            on / mine.length,
-            `${on} of ${plural(mine.length, 'flashcard')} started`,
+            begun / mine.length,
+            `${begun} of ${plural(mine.length, 'flashcard')} started`,
           ),
           el(
             'div.end',

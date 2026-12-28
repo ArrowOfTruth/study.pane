@@ -5,6 +5,7 @@
 // touched otherwise.
 import {ACTIONS} from '../shared/rules/keys.js';
 import {COLORS as c} from './viewer.js';
+
 const NAMES = Object.fromEntries(ACTIONS.map(([a, name]) => [a, name]));
 const LOOK = `#which { position: fixed; left: 50%; bottom: 26px; transform: translateX(-50%); z-index: 2147483647; display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 8px; width: max-content; max-width: calc(100vw - 32px); box-sizing: border-box; margin: 0; padding: 10px 16px;
   color: ${c.text}; background: ${c.card}; border: 1px solid ${c.line}; border-radius: 24px; box-shadow: 0 10px 30px ${c.shade}40; font: 14px/1.3 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif; }
@@ -14,7 +15,7 @@ const LOOK = `#which { position: fixed; left: 50%; bottom: 26px; transform: tran
 
 /** Runs on the page: show it, or take it away. */
 const bar = to => {
-  document.getElementById('which')?.remove();
+  document.querySelector('#which')?.remove();
   if (!to) return;
   const make = (tag, text = '', its = []) => {
     const e = document.createElement(tag);

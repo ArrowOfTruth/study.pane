@@ -107,7 +107,7 @@ function answer(was, g, when) {
     };
   }
   const S = Math.min(
-    36500,
+    36_500,
     Math.max(0.001, nextS(was.D, was.S, apart(was.last, when), g)),
   );
   return {
@@ -158,7 +158,7 @@ function parse(text) {
   const d = JSON.parse(text);
   if (!d || !Array.isArray(d.answers)) throw new Error('not a file of answers');
   if (d.version > FORMAT) throw new Error('made by a newer version');
-  return {...d, answers: d.answers.filter(fits)};
+  return {...d, answers: d.answers.filter(x => fits(x))};
 }
 const fits = l =>
   Array.isArray(l) &&
@@ -183,7 +183,7 @@ YOURS.cards = {
   parse,
   text,
   fits,
-  add: (waits = [], line) => [...waits, line],
+  add: (waits, line) => [...(waits || []), line],
   join: (d, waits) => {
     const had = new Set(d.answers.map(l => l.join('|')));
     for (const l of waits) {
@@ -199,9 +199,9 @@ YOURS.cards = {
 function gather(files) {
   const lines = [];
   const problems = [];
-  for (const {device, text} of files) {
+  for (const {device, text: said} of files) {
     try {
-      lines.push(...parse(text).answers);
+      lines.push(...parse(said).answers);
     } catch (e) {
       problems.push(`${device} (${e.message})`);
     }
@@ -216,16 +216,16 @@ function gather(files) {
 function replay(lines) {
   const seen = new Set();
   const undone = new Set();
-  const all = [];
+  const found = [];
   for (const l of lines) {
     const k = l.slice(0, 3).join('|');
     if (!seen.has(k)) {
       seen.add(k);
-      all.push(l);
+      found.push(l);
     }
     if (l[1] === 0) undone.add(`${l[0]}|${l[3]}`);
   }
-  all.sort(
+  found.sort(
     (a, b) =>
       a[2] - b[2] ||
       (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0) ||
@@ -234,7 +234,7 @@ function replay(lines) {
   const at = new Map();
   const took = [];
   let rests = false;
-  for (const [k, g, when, s] of all) {
+  for (const [k, g, when, s] of found) {
     if (!k) {
       rests = g === 'rest';
     } else if (g === 'back') {
@@ -244,7 +244,7 @@ function replay(lines) {
       if (s > 0) took.push(Math.min(60, s));
     }
   }
-  const last = took.slice(-200).sort((a, b) => a - b);
+  const last = took.slice(-200).toSorted((a, b) => a - b);
   return {at, rests, took: last.length >= 20 ? last[last.length >> 1] : 12};
 }
 
@@ -259,14 +259,14 @@ const nameOf = (path, id) => `${path.split('/').pop()}:${id}`;
 function sections(where, items) {
   const out = new Set();
   const pages = /^pp?\. (\d+)(?:-(\d+))?$/.exec(where);
-  const from = i => +/\d+/.exec(i.printed || '') || 0;
+  const from = i => Number(/\d+/.exec(i.printed || '')) || 0;
   if (pages) {
-    const [a, b] = [+pages[1], +(pages[2] || pages[1])];
+    const [a, b] = [Number(pages[1]), Number(pages[2] || pages[1])];
     const its = items.filter(
       i => (from(i) >= a && from(i) < b) || from(i) === a,
     );
     // it starts inside this one
-    const before = items.filter(i => from(i) <= a).pop();
+    const before = items.findLast(i => from(i) <= a);
     if (
       before &&
       !its.some(i => from(i) === a) &&
@@ -274,7 +274,7 @@ function sections(where, items) {
     ) {
       its.push(before);
     }
-    its.forEach(i => out.add(i));
+    for (const i of its) out.add(i);
   } else {
     let word = '';
     for (const part of where.split(/[;,] */)) {
@@ -286,7 +286,11 @@ function sections(where, items) {
       }
       if (!m) continue;
       if (m[1]) word = m[1].replace(/^Activities$/, 'Activity');
-      for (let n = +m[2]; n <= +(m[4] || m[2]) && n < +m[2] + 40; n++) {
+      for (
+        let n = Number(m[2]);
+        n <= Number(m[4] || m[2]) && n < Number(m[2]) + 40;
+        n++
+      ) {
         for (const i of items) {
           if (new RegExp(`^${word} ${n}[A-Z]?$`).test(i.section)) out.add(i);
         }
@@ -386,7 +390,7 @@ function ready(its, now) {
         ? 0
         : Math.max(5, Math.ceil((left.length + began.length) / over));
     const mark = o => `${o.u.path}|${o.card.like}`;
-    const seen = new Set(began.filter(o => o.card.like).map(mark));
+    const seen = new Set(began.filter(o => o.card.like).map(x => mark(x)));
     let more = pace - began.length;
     for (const o of left) {
       if (more <= 0) break;
@@ -407,7 +411,7 @@ function ready(its, now) {
             day(o.s.last) !== today &&
             strength(o, now) < SURE,
         )
-        .sort((a, b) => strength(a, now) - strength(b, now));
+        .toSorted((a, b) => strength(a, now) - strength(b, now));
       const did = group.filter(
         o =>
           o.s &&
@@ -437,7 +441,7 @@ const extra = (its, how, now) => {
       ? use.filter(o => !o.s)
       : use
           .filter(o => o.s && !o.s.soon && day(o.s.last) !== day(now))
-          .sort((a, b) => strength(a, now) - strength(b, now));
+          .toSorted((a, b) => strength(a, now) - strength(b, now));
 };
 
 /**
@@ -457,7 +461,7 @@ function next(its, how, now, last, nth = 0, not = new Set()) {
             .filter(
               o => o.s && o.s.soon && !o.aside && day(o.s.last) === day(now),
             )
-            .sort((a, b) => back(a.s) - back(b.s)),
+            .toSorted((a, b) => back(a.s) - back(b.s)),
         };
   const [due, fresh, soon] = [r.due, r.fresh, r.soon].map(l =>
     l.filter(o => !not.has(o.id)),
@@ -494,9 +498,9 @@ function stand(its, now) {
 const pages = c => {
   const s = c.s || '';
   const at = s.search(/\banswers?\b/);
-  const all = x =>
-    [...x.matchAll(/\bpp?\. (\d+)(?!\d*-\d*[A-Z])/g)].map(m => +m[1]);
-  return at < 0 ? all(s) : [...all(s.slice(at)), ...all(s.slice(0, at))];
+  const inAll = x =>
+    [...x.matchAll(/\bpp?\. (\d+)(?!\d*-\d*[A-Z])/g)].map(m => Number(m[1]));
+  return at < 0 ? inAll(s) : [...inAll(s.slice(at)), ...inAll(s.slice(0, at))];
 };
 
 export {

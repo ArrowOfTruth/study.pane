@@ -1,17 +1,8 @@
 // The calendar (shared/rules/dates.js), from each schedule.md.
 import test from 'node:test';
 import {dates as days} from '../../windows/courses.js';
-import {
-  HOME,
-  assert,
-  dates,
-  done,
-  every,
-  fs,
-  notes,
-  path,
-  read,
-} from '../runners/unit.kit.js';
+import {assert, dates} from '../runners/unit.kit.js';
+
 const SCHEDULE = `## Exam 1
 
 | Folder | Title | Tested |
@@ -138,7 +129,7 @@ test('days, weeks, and months', () => {
   assert.equal(dates.nextMonth('2027-01-31', -1), '2026-12-01');
   assert.deepEqual(
     ['8:30-10:20 AM', '11:30 AM-12:45 PM', '1:00-2:50 PM', '12:15-1:00 PM'].map(
-      dates.starts,
+      x => dates.starts(x),
     ),
     [510, 690, 780, 735],
   );
@@ -187,19 +178,21 @@ test("what's left before an exam, and how much that is a day", () => {
     'nothing on the day itself',
   );
   assert.equal(dates.aDay({minutes: 0}, '2027-02-02', '2027-02-05'), '');
-  assert.deepEqual([2, 42, 58, 70, 118, 135].map(dates.about), [
-    'about 5 min',
-    'about 40 min',
-    'about 1 h',
-    'about 1 h 15 min',
-    'about 2 h',
-    'about 2 h 15 min',
-  ]);
-  assert.deepEqual([0, 1, 9].map(dates.days), [
-    'today',
-    'tomorrow',
-    'in 9 days',
-  ]);
+  assert.deepEqual(
+    [2, 42, 58, 70, 118, 135].map(x => dates.about(x)),
+    [
+      'about 5 min',
+      'about 40 min',
+      'about 1 h',
+      'about 1 h 15 min',
+      'about 2 h',
+      'about 2 h 15 min',
+    ],
+  );
+  assert.deepEqual(
+    [0, 1, 9].map(x => dates.days(x)),
+    ['today', 'tomorrow', 'in 9 days'],
+  );
 });
 
 test('the class N opens: the one that is on, about to begin, or was last', () => {
@@ -224,7 +217,7 @@ test('the class N opens: the one that is on, about to begin, or was last', () =>
   const at = (d, h, m) => {
     const x = dates.classAt(
       courses,
-      new Date(2027, +d.slice(0, 2) - 1, +d.slice(3), h, m),
+      new Date(2027, Number(d.slice(0, 2)) - 1, Number(d.slice(3)), h, m),
     );
     return x && `${x.side} ${x.day}`;
   };
@@ -251,7 +244,7 @@ test('the class N opens: the one that is on, about to begin, or was last', () =>
   const now = (d, h, m) => {
     const x = dates.classNow(
       courses,
-      new Date(2027, +d.slice(0, 2) - 1, +d.slice(3), h, m),
+      new Date(2027, Number(d.slice(0, 2)) - 1, Number(d.slice(3)), h, m),
     );
     return x && `${x.side} ${x.says}`;
   };

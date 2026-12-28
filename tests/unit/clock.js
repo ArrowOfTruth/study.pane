@@ -26,31 +26,31 @@ test('every time zone has the same days, weeks, and months, also when the clock 
   const all = await Promise.all(
     Object.keys(zones).map(
       TZ =>
-        new Promise((ok, no) =>
+        new Promise((resolve, reject) => {
           cp.execFile(
             process.execPath,
             ['--input-type=module', '-e', ASKS],
             {env: {...process.env, TZ}},
             (e, o, err) =>
               e
-                ? no(new Error(`${TZ}: ${err.slice(0, 600)}`))
-                : ok(JSON.parse(o)),
-          ),
-        ),
+                ? reject(new Error(`${TZ}: ${err.slice(0, 600)}`))
+                : resolve(JSON.parse(o)),
+          );
+        }),
     ),
   );
-  Object.values(zones).forEach((min, n) =>
+  for (const [n, min] of Object.values(zones).entries()) {
     assert.equal(
       all[n].here,
       min,
       `${Object.keys(zones)[n]} is not the zone it ran in`,
-    ),
-  );
+    );
+  }
   const {here, ...first} = all[0];
   assert.equal(new Set(first.days).size, 400);
   assert.ok(first.weeks.every(w => w.length === 7 && new Set(w).size === 7));
-  all.forEach((a, n) => {
+  for (const [n, a] of all.entries()) {
     delete a.here;
     assert.deepEqual(a, first, Object.keys(zones)[n]);
-  });
+  }
 });

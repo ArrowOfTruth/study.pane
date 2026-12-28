@@ -1,8 +1,9 @@
 import {screen} from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
-export default async t => {
-  const {say, wait, calm, until, byKind, js, shot, wins} = t;
+
+export const run = async t => {
+  const {say, wait, calm, until, byKind, js, shot} = t;
   const T = JSON.parse(
     fs.readFileSync(
       path.join(
@@ -19,9 +20,9 @@ export default async t => {
   const u = V.courses
     .find(c => c.code === 'kite.101')
     .groups.flatMap(g => g.units)
-    .find(u => u.scope === 'ch.18');
+    .find(x => x.scope === 'ch.18');
   const vids = u.items.filter(i => i.type === 'vid');
-  const key = 'kite.101|' + vids.find(i => /part 1/i.test(i.title)).id;
+  const key = `kite.101|${vids.find(i => /part 1/i.test(i.title)).id}`;
   await js(m, `pane.open(${JSON.stringify(key)})`);
   const v = await until(() => byKind('vid')[0]);
   const a = await until(() => byKind('answers')[0]);
@@ -49,9 +50,9 @@ export default async t => {
     );
   await until(
     () => js(v, "document.querySelector('video').currentTime>0.5"),
-    20000,
+    20_000,
   );
-  await until(at, 20000);
+  await until(at, 20_000);
   await js(v, "document.querySelector('video').pause()");
   await seek(30);
   await calm();
@@ -61,7 +62,7 @@ export default async t => {
     await h(),
   );
   let bad = 0;
-  for (const p of T.filter(p => p.at)) {
+  for (const p of T.filter(x => x.at)) {
     const s = (p.at[0] + p.at[1]) / 2;
     await seek(s);
     const ok = await until(async () => (await at()) === p.page, 6000);
@@ -162,12 +163,12 @@ export default async t => {
       !v.isDestroyed(),
     'closing the answers is remembered, and the vid stays',
   );
-  const p2 = 'kite.101|' + vids.find(i => /part 2/i.test(i.title)).id;
+  const p2 = `kite.101|${vids.find(i => /part 2/i.test(i.title)).id}`;
   await js(m, `pane.open(${JSON.stringify(p2)})`);
   const v2 = await until(() => byKind('vid').find(w => w !== v));
   await until(
     () => js(v2, "document.querySelector('video').currentTime>0.3"),
-    15000,
+    15_000,
   );
   await calm();
   say(byKind('answers').length === 0, 'so the next vid opens without them');
@@ -193,9 +194,9 @@ export default async t => {
   const lab = V.courses
     .find(c => c.code === 'kite.101')
     .groups.flatMap(g => g.units)
-    .find(u => u.scope === 'ex.40')
+    .find(x => x.scope === 'ex.40')
     .items.find(i => i.type === 'vid' && i.file);
-  await js(m, `pane.open(${JSON.stringify('kite.101|' + lab.id)})`);
+  await js(m, `pane.open(${JSON.stringify(`kite.101|${lab.id}`)})`);
   const v3 = await until(() => byKind('vid').find(w => w !== v));
   await until(
     () =>

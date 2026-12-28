@@ -3,7 +3,6 @@
 // answers as the real one does.
 import crypto from 'node:crypto';
 import http from 'node:http';
-import {Changed, Missing} from '../../../windows/cloud.js';
 import {Fake, quick} from './fuzz.js';
 
 async function server({page = 200, port = 0} = {}) {
@@ -32,9 +31,9 @@ async function server({page = 200, port = 0} = {}) {
     };
   };
   const web = http.createServer(async (q, r) => {
-    const body = await new Promise(done => {
+    const body = await new Promise(resolve => {
       const b = [];
-      q.on('data', x => b.push(x)).on('end', () => done(Buffer.concat(b)));
+      q.on('data', x => b.push(x)).on('end', () => resolve(Buffer.concat(b)));
     });
     const u = new URL(q.url, 'http://x');
     const p = decodeURIComponent(u.pathname);
@@ -100,7 +99,7 @@ async function server({page = 200, port = 0} = {}) {
       if (
         a !== w.data.length ||
         b - a + 1 !== body.length ||
-        (b + 1 < all && body.length % 327680)
+        (b + 1 < all && body.length % 327_680)
       ) {
         return say(416, {error: {message: 'a wrong piece'}});
       }
@@ -138,7 +137,7 @@ async function server({page = 200, port = 0} = {}) {
         value:
           from === null
             ? []
-            : [...new Set(fake.log.slice(+from))].map(id => ({
+            : [...new Set(fake.log.slice(Number(from)))].map(id => ({
                 id,
                 parentReference: {id: fake.items.get(id)?.up},
               })),
@@ -151,12 +150,12 @@ async function server({page = 200, port = 0} = {}) {
         expirationDateTime: new Date(Date.now() + 3600e3).toISOString(),
       });
     }
-    if (/^\/me\/drive\/root\/search/.test(p)) {
+    if (p.startsWith('/me/drive/root/search')) {
       const n = /q='(.*)'/.exec(p)[1];
       return say(200, {
         value: [...fake.items.values()]
           .filter(x => x.name.includes(n))
-          .map(give),
+          .map(x => give(x)),
       });
     }
     if (!m) return say(400, {error: {message: `what? ${p}`}});
@@ -165,8 +164,8 @@ async function server({page = 200, port = 0} = {}) {
     if (!x) return say(404);
     if (only && fake.give(x).tag !== only) return say(412);
     if (what === 'children' && q.method === 'GET') {
-      const all = fake.kids(id).map(give);
-      const skip = +(u.searchParams.get('skip') || 0);
+      const all = fake.kids(id).map(kid => give(kid));
+      const skip = Number(u.searchParams.get('skip') || 0);
       return say(200, {
         value: all.slice(skip, skip + page),
         ...(all.length > skip + page
@@ -256,7 +255,9 @@ async function server({page = 200, port = 0} = {}) {
     s.sockets.add(sock);
     send('0{"pingInterval":25000,"pingTimeout":60000}');
   });
-  await new Promise(r => web.listen(port, '127.0.0.1', r));
+  await new Promise(resolve => {
+    web.listen(port, '127.0.0.1', resolve);
+  });
   s.at = `http://127.0.0.1:${web.address().port}`;
   s.test = {login: s.at, files: s.at};
   s.tell = () => {
@@ -275,12 +276,13 @@ async function server({page = 200, port = 0} = {}) {
    * What Microsoft's page does once you've said yes: the address the browser
    * goes back to.
    */
-  s.yes = page => {
-    const q = new URL(page).searchParams;
+  s.yes = address => {
+    const q = new URL(address).searchParams;
     const code = crypto.randomUUID();
     s.codes.set(code, q.get('code_challenge'));
     return `${q.get('redirect_uri')}?code=${code}&state=${q.get('state')}`;
   };
   return s;
 }
-export {server, quick, Changed, Missing};
+export {Changed, Missing} from '../../../windows/cloud.js';
+export {server, quick};

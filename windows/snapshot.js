@@ -91,10 +91,10 @@ function view(root, {courses, problems: missing}, progress, paths) {
     const {by, speakers, ...its} = c;
     return {
       ...its,
-      links: c.links.map(shown),
+      links: c.links.map(x => shown(x)),
       groups: c.groups.map(g => ({
         ...g,
-        links: g.links.map(shown),
+        links: g.links.map(x => shown(x)),
         units: g.units.map(u => ({
           ...u,
           items: u.items.map(i =>
@@ -105,7 +105,7 @@ function view(root, {courses, problems: missing}, progress, paths) {
               ),
             ),
           ),
-          links: u.links.map(shown),
+          links: u.links.map(x => shown(x)),
         })),
       })),
     };

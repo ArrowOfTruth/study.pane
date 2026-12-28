@@ -6,13 +6,14 @@ import fs from 'node:fs';
 import http from 'node:http';
 import {syncBuiltinESMExports} from 'node:module';
 import path from 'node:path';
+
 const exe = Buffer.from('a newer pane'.repeat(9000));
 let hold = null;
 let ran = null;
-export default async t => {
+export const run = async t => {
   const {say, until, asked, app} = t;
   const q = await until(
-    () => asked().find(o => /^Update Study Pane/.test(o.message)),
+    () => asked().find(o => o.message.startsWith('Update Study Pane')),
     6000,
   );
   say(
@@ -30,7 +31,7 @@ export default async t => {
   app.on('quit', () => {
     say(
       !!ran &&
-        /study\.pane\.setup\.exe$/.test(ran[0]) &&
+        ran[0].endsWith('study.pane.setup.exe') &&
         fs.readFileSync(ran[0]).equals(exe) &&
         ran[1].includes('--force-run'),
       'once it is here, the pane closes and its installer runs',
@@ -43,7 +44,7 @@ export default async t => {
 };
 export const before = t => {
   const dir = path.dirname(process.env.PT_LOG);
-  const port = +process.env.STUDY_PANE_FOLLOW.split(':')[1] + 300;
+  const port = Number(process.env.STUDY_PANE_FOLLOW.split(':')[1]) + 300;
   const mine = path.join(dir, 'version.json');
   fs.writeFileSync(mine, JSON.stringify({version: '2026.1226.1', pane: 'a'}));
   process.env.STUDY_PANE_VERSION = mine;

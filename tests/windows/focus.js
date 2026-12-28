@@ -1,7 +1,7 @@
 // a window you come back to: one click works a button, and a click on a vid's
 // picture doesn't play it
-export default async t => {
-  const {say, wait, calm, until, byKind, js} = t;
+export const run = async t => {
+  const {say, calm, until, byKind, js} = t;
   const m = await until(() => byKind('main')[0]);
   await until(() => js(m, "!!document.querySelector('.row')"));
   await js(m, "show('kite.101','lec','kite.101/lec/ch.18')");

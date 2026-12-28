@@ -45,8 +45,12 @@ function here() {
 async function read({key, c, u}) {
   if (known[key]) return known[key];
   try {
+    // oxlint-disable-next-line unicorn/no-array-callback-reference, unicorn/no-array-method-this-argument -- a map's file, and no array
     const m = await pane.map(c.code, u.path);
-    if (m && m.panels) return (known[key] = m);
+    if (m && m.panels) {
+      known[key] = m;
+      return m;
+    }
     return {wrong: (m && m.wrong) || "This map can't be drawn here."};
   } catch (e) {
     return {wrong: `This map can't be read: ${e.message}.`};
@@ -54,7 +58,8 @@ async function read({key, c, u}) {
 }
 async function draw() {
   const {u} = state.it;
-  root = map = null;
+  root = null;
+  map = null;
   const m = await read(state.it);
   if (m.wrong) return {wrong: m.wrong, of: u};
   map = m;
@@ -77,7 +82,7 @@ function sought() {
       ]),
     ]);
     const i1 = its.findIndex(f => f.includes(id));
-    if (i1 < 0) continue;
+    if (i1 === -1) continue;
     at.panel = n;
     at.part = {
       n: i1,
@@ -110,7 +115,7 @@ function panel() {
     {
       'aria-label': 'Part of the map',
       'data-k': 'panel',
-      onchange: e => go(+e.target.value),
+      onchange: e => go(Number(e.target.value)),
     },
     ...map.panels.map((x, n) => el('option', {value: n}, x.title)),
   );
@@ -134,7 +139,7 @@ function panel() {
   const show = part => {
     at.part = part;
     for (const e of stage.querySelectorAll('[data-n]')) {
-      e.classList.toggle('picked', !!part && +e.dataset.n === part.n);
+      e.classList.toggle('picked', !!part && Number(e.dataset.n) === part.n);
     }
     const facts = part
       ? part.facts.map(f => map.facts[f]).filter(Boolean)
@@ -223,43 +228,43 @@ function table(stage, p, own, show) {
 function steps(p) {
   const on = p.arrows.filter(a => !a.inh && a.a !== a.b);
   const out = p.boxes.map((b, n) => on.filter(a => a.a === n).map(a => a.b));
-  const state = [];
+  const states = [];
   const order = [];
   const back = new Set();
   const visit = n => {
-    state[n] = 1;
+    states[n] = 1;
     for (const m of out[n]) {
-      if (state[m] === 1) {
+      if (states[m] === 1) {
         back.add(`${n}>${m}`);
-      } else if (!state[m]) {
+      } else if (!states[m]) {
         visit(m);
       }
     }
-    state[n] = 2;
+    states[n] = 2;
     order.unshift(n);
   };
   const led = new Set(on.map(a => a.b));
-  p.boxes.forEach((b, n) => {
-    if (!led.has(n) && !state[n]) visit(n);
-  });
-  p.boxes.forEach((b, n) => {
-    if (!state[n]) visit(n);
-  });
-  const at = p.boxes.map(() => 0);
-  const next = n => out[n].filter(m => !back.has(`${n}>${m}`));
+  for (const n of p.boxes.keys()) {
+    if (!led.has(n) && !states[n]) visit(n);
+  }
+  for (const n of p.boxes.keys()) {
+    if (!states[n]) visit(n);
+  }
+  const row = p.boxes.map(() => 0);
+  const leads = n => out[n].filter(m => !back.has(`${n}>${m}`));
   for (const n of order) {
-    for (const m of next(n)) {
-      at[m] = Math.max(at[m], at[n] + 1);
+    for (const m of leads(n)) {
+      row[m] = Math.max(row[m], row[n] + 1);
     }
   }
   // right before what it leads to
   for (const n of order) {
-    if (!led.has(n) && next(n).length) {
-      at[n] = Math.min(...next(n).map(m => at[m])) - 1;
+    if (!led.has(n) && leads(n).length) {
+      row[n] = Math.min(...leads(n).map(m => row[m])) - 1;
     }
   }
   const rows = [];
-  at.forEach((s, n) => (rows[s] ||= []).push(n));
+  for (const [n, s] of row.entries()) (rows[s] ||= []).push(n);
   const all = rows.filter(Boolean);
   const place = [];
   for (const r of all) {
@@ -277,9 +282,9 @@ function steps(p) {
         p.boxes[x].x - p.boxes[y].x ||
         p.boxes[x].y - p.boxes[y].y,
     );
-    r.forEach((n, i) => {
+    for (const [i, n] of r.entries()) {
       place[n] = (i + 0.5) / r.length;
-    });
+    }
   }
   return all;
 }
@@ -289,7 +294,7 @@ function boxes(stage, p, own, show) {
   const across = all.length <= Math.max(4, Math.floor(stage.clientWidth / 210));
   const lit = new Set(own && own.lit);
   const main = new Set(own && own.main);
-  const at = [];
+  const spots = [];
   const says = (n, inh) =>
     [
       ...new Set(
@@ -314,7 +319,7 @@ function boxes(stage, p, own, show) {
           const b = p.boxes[n];
           const by = says(n, false);
           const held = says(n, true);
-          return (at[n] = el(
+          return (spots[n] = el(
             `button.box${main.has(n) ? '.on' : lit.has(n) ? '.lit' : ''}`,
             {
               'data-n': n,
@@ -335,7 +340,7 @@ function boxes(stage, p, own, show) {
     // from edge to edge, once the boxes have their sizes
     const o = flow.getBoundingClientRect();
     const side = n => {
-      const r = at[n].getBoundingClientRect();
+      const r = spots[n].getBoundingClientRect();
       return {
         l: r.left - o.left,
         r: r.right - o.left,
@@ -349,7 +354,7 @@ function boxes(stage, p, own, show) {
     draws.replaceChildren(
       ...p.arrows
         .map((a, n) => ({a, on: !!own && (own.arrows || []).includes(n)}))
-        .sort((x, y) => x.on - y.on)
+        .toSorted((x, y) => x.on - y.on)
         .map(({a, on}) => {
           const f = side(a.a);
           const t = side(a.b);
@@ -374,7 +379,7 @@ function boxes(stage, p, own, show) {
           const w = e >= s ? -6 : 6;
           line.setAttribute(
             'd',
-            `${path}M${xy(tip + w + Math.sign(-w) * 1, d - 4)}L${xy(tip - Math.sign(w) * -1, d)}L${xy(tip + w + Math.sign(-w) * 1, d + 4)}`,
+            `${path}M${xy(tip + w + Math.sign(-w), d - 4)}L${xy(tip - Math.sign(w) * -1, d)}L${xy(tip + w + Math.sign(-w), d + 4)}`,
           );
           line.setAttribute(
             'class',
@@ -438,11 +443,11 @@ parts.add(concept);
  * where it stands out.
  */
 export function words(c, u, f) {
-  const at = study.spot(c, u, f.id);
+  const spot = study.spot(c, u, f.id);
   const i =
-    at &&
-    sectionsOf(u).find(x => x.file && at[0] >= x.first && at[0] <= x.last);
-  const page = i ? rules.printedAt(i, at[0]) : f.page;
+    spot &&
+    sectionsOf(u).find(x => x.file && spot[0] >= x.first && spot[0] <= x.last);
+  const page = i ? rules.printedAt(i, spot[0]) : f.page;
   return el(
     'div.words',
     el('div.what', el('p.soft.small', f.q), el('p', f.a)),
@@ -451,7 +456,7 @@ export function words(c, u, f) {
           'button.btn',
           {
             onclick: () =>
-              i ? app.openSpot(c, u, at) : app.openPage(c, u, f.page),
+              i ? app.openSpot(c, u, spot) : app.openPage(c, u, f.page),
           },
           `Open p. ${page}`,
         )

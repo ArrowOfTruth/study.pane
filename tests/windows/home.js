@@ -1,7 +1,7 @@
 // the main screen: the two menus, a course's lab and lecture apart, exams that
 // fold, and what's above the reading
-export default async t => {
-  const {say, wait, calm, until, byKind, js, shot} = t;
+export const run = async t => {
+  const {say, calm, until, byKind, js, shot} = t;
   const m = await until(() => byKind('main')[0]);
   await until(() => js(m, "!!document.querySelector('.row')"));
   await js(m, "show('kite.101','lec','kite.101/lec/ch.18')");
@@ -41,8 +41,8 @@ export default async t => {
       (n, i) => {
         const [a, b] = x.slice(2 * i, 2 * i + 2);
         return (
-          a.t === n + ' LAB' &&
-          b.t === n + ' LEC' &&
+          a.t === `${n} LAB` &&
+          b.t === `${n} LEC` &&
           a.y === b.y &&
           a.x < b.x &&
           (n === 'CLAY 110' ||
@@ -75,26 +75,25 @@ export default async t => {
   m.setBounds({x: 60, y: 60, width: 1440, height: 900});
   await calm();
   for (const side of ['lab', 'lec']) {
-    await click('kite.101|' + side);
+    await click(`kite.101|${side}`);
     const u = await units();
     const h = await heads();
     const g = V.courses
       .find(c => c.code === 'kite.101')
-      .groups.filter(g => g.side === side);
+      .groups.filter(y => y.side === side);
     say(
       (await tabs())
         .filter(q => q.on)
         .map(q => q.k)
-        .join() ===
-        'kite.101|' + side &&
+        .join(',') === `kite.101|${side}` &&
         h.length === g.length &&
         u.every(p => g.some(z => z.units.some(q => q.path === p))),
-      side + ': only its own exams or practicals',
+      `${side}: only its own exams or practicals`,
       {h, u},
     );
     const f = await files();
     say(
-      f.join() ===
+      f.join(',') ===
         'Full screen,Whole window,Calendar,Flashcards,Study guide,Course map,Concept map,Class notes,Syllabus,Add files,Sync,Settings',
       'one menu, always in this order',
       f,
@@ -102,7 +101,7 @@ export default async t => {
     await shot(m, side);
     await shut();
   }
-  const c = V.courses.find(c => c.code === 'kite.101');
+  const c = V.courses.find(y => y.code === 'kite.101');
   say(
     (await heads()).every(h => h.open) &&
       (await units()).length ===
@@ -110,17 +109,17 @@ export default async t => {
     'every chapter is in the strip',
   );
   const g = c.groups.find(
-    g => g.side === 'lec' && g.units.some(u => u.scope === 'ch.18'),
+    y => y.side === 'lec' && y.units.some(q => q.scope === 'ch.18'),
   );
-  const u = g.units.find(u => u.scope === 'ch.18');
+  const u = g.units.find(y => y.scope === 'ch.18');
   const other = c.groups.find(z => z.side === 'lec' && z !== g);
-  await click('g' + other.id);
+  await click(`g${other.id}`);
   say(
-    !(await heads()).find(h => h.k === 'g' + other.id).open &&
+    !(await heads()).find(h => h.k === `g${other.id}`).open &&
       !(await units()).some(p => other.units.some(q => q.path === p)),
     'a click on an exam folds it',
   );
-  await click('g' + other.id);
+  await click(`g${other.id}`);
   say(
     (await units()).includes(other.units[0].path),
     'and another folds it out again',
@@ -158,7 +157,7 @@ export default async t => {
     )) === u.path,
     'back on the lecture side, it is still there',
   );
-  await click('g' + g.id);
+  await click(`g${g.id}`);
   await click('kite.101|lab');
   await click('kite.101|lec');
   await js(m, 'location.reload()').catch(() => {});
@@ -167,8 +166,8 @@ export default async t => {
   );
   x = await heads();
   say(
-    !x.find(h => h.k === 'g' + g.id).open &&
-      x.find(h => h.k === 'g' + other.id).open,
+    !x.find(h => h.k === `g${g.id}`).open &&
+      x.find(h => h.k === `g${other.id}`).open,
     'what you folded stays that way, after a look at the lab and a new start',
     x,
   );
@@ -204,7 +203,7 @@ export default async t => {
           m,
           "/Resume at 12:31/.test(document.querySelector('.card.film:not(.phone)')?.textContent)",
         )) && !(await go()),
-      15000,
+      15_000,
     )),
     'the vid to go on with is the orange card, and not up there too',
   );
@@ -247,7 +246,7 @@ export default async t => {
   );
   await key('Down');
   say(
-    /^clay\.110\|/.test(await here()),
+    (await here()).startsWith('clay.110|'),
     'after the last comes the first',
     await here(),
   );
@@ -350,7 +349,7 @@ export default async t => {
   await calm();
   const up = await files();
   say(
-    up.join() ===
+    up.join(',') ===
       'Full screen,Whole window,Calendar,Flashcards,Study guide,Course map,Concept map,Class notes,Syllabus,Add files,Sync,Settings' &&
       (await js(
         m,
@@ -400,10 +399,9 @@ export default async t => {
   await calm();
   press('FS');
   say(
-    await until(() => !m.isFullScreen(), 4000).then(
-      () => true,
-      () => false,
-    ),
+    await until(() => !m.isFullScreen(), 4000)
+      .then(() => true)
+      .catch(() => false),
     'FS leaves it',
   );
   await calm();
@@ -420,7 +418,7 @@ export default async t => {
   press('OO');
   const set = await until(() => byKind('settings')[0], 8000).catch(() => 0);
   say(!!set, 'OO opens Settings');
-  set && set.close();
+  if (set) set.close();
   await calm();
   // a phone: the two in the bar at the bottom of the list, and no Full screen
   m.setContentSize(412, 890);
@@ -453,8 +451,8 @@ export default async t => {
   await click('tide.102|lec');
   await calm();
   say(
-    /^TIDE 102/.test(
-      await js(m, "document.querySelector('nav h1').innerText"),
+    (await js(m, "document.querySelector('nav h1').innerText")).startsWith(
+      'TIDE 102',
     ) && (await js(m, "document.body.classList.contains('atlist')")),
     'another class, from its list',
   );

@@ -4,7 +4,8 @@
 import {ipcMain, nativeTheme, shell} from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
-export default async t => {
+
+export const run = async t => {
   const {say, until, byKind, js, shot, J, D} = t;
   const LIGHT = 'rgb(227, 223, 212)';
   // as where the pane was installed
@@ -20,7 +21,7 @@ export default async t => {
   await js(m, 'pane.settings()');
   const s = await until(() => byKind('settings')[0]);
   await until(() =>
-    js(s, "!!document.querySelector('[data-k=\\'line.play\\']')").catch(
+    js(s, String.raw`!!document.querySelector('[data-k=\'line.play\']')`).catch(
       () => 0,
     ),
   );
@@ -88,28 +89,28 @@ export default async t => {
   );
   await press({key: 'f'});
   say(
-    !!(await until(async () => (await keys()).slides.join() === 'F F')) &&
+    !!(await until(async () => (await keys()).slides.join(',') === 'F F')) &&
       !(await keys()).cards.length,
     'two that another one had are taken from it',
     await keys(),
   );
   say(
-    /^FF was a key for "Flashcards"\. It isn't anymore\. Press another/.test(
-      await said(),
+    (await said()).startsWith(
+      `FF was a key for "Flashcards". It isn't anymore. Press another`,
     ),
     'and it says so',
     await said(),
   );
   await press({key: 'F7'});
   say(
-    !!(await until(async () => (await keys()).slides.join() === 'F F,F7')) &&
+    !!(await until(async () => (await keys()).slides.join(',') === 'F F,F7')) &&
       (await on()) === null,
     'and a second one',
   );
   await pick('slides');
   await real('FS');
   say(
-    !s.isFullScreen() && (await keys()).slides.join() === 'F S',
+    !s.isFullScreen() && (await keys()).slides.join(',') === 'F S',
     'while it waits, no key does what it does elsewhere',
     await keys(),
   );
@@ -129,19 +130,19 @@ export default async t => {
     await js(s, `document.querySelector('[data-k="reset.${a}"]').click()`);
     say(
       !!(await until(
-        async () => (await keys())[a].join() === first[a].join(),
+        async () => (await keys())[a].join(',') === first[a].join(','),
       )) &&
         !!(await until(() =>
           js(s, `document.querySelector('[data-k="reset.${a}"]').disabled`),
         )),
-      'Reset puts it back: ' + a,
+      `Reset puts it back: ${a}`,
     );
   }
   await pick('slides');
   await js(s, "dispatchEvent(new Event('blur'))");
   say(
     (await on()) === null &&
-      (await keys()).slides.join() === first.slides.join(),
+      (await keys()).slides.join(',') === first.slides.join(','),
     'going to another window stops the waiting',
   );
   // the calendar's colors: only the approved ones, each once in its list, kept
@@ -183,8 +184,8 @@ export default async t => {
   );
   const began = await all('courses');
   say(
-    (await all('items')).join() === '1,2,3,4,5,6' &&
-      [...began].sort().join() === '1,2,3,4,5,6' &&
+    (await all('items')).join(',') === '1,2,3,4,5,6' &&
+      [...began].toSorted().join(',') === '1,2,3,4,5,6' &&
       (await js(
         s,
         "document.querySelectorAll('.colors .sw').length===72&&!document.querySelector('.colors input')&&[...document.querySelectorAll('.headrow .btn')].every(b=>b.disabled)",
@@ -194,8 +195,8 @@ export default async t => {
   );
   await sw('items', 1, 3);
   say(
-    !!(await until(() => mine().items?.is.join() === '1,3,2,4,5,6')) &&
-      (await all('items')).join() === '1,3,2,4,5,6' &&
+    !!(await until(() => mine().items?.is.join(',') === '1,3,2,4,5,6')) &&
+      (await all('items')).join(',') === '1,3,2,4,5,6' &&
       (await says()) === 'Lab is red now, and Quiz is purple.',
     'one that is taken trades places, and it says so',
     [await says(), mine()],
@@ -254,14 +255,16 @@ export default async t => {
     }),
   );
   say(
-    !!(await until(async () => (await all('items')).join() === '6,5,4,3,2,1')),
+    !!(await until(
+      async () => (await all('items')).join(',') === '6,5,4,3,2,1',
+    )),
     'a newer choice from another device shows by itself',
     await all('items'),
   );
   await js(s, 'document.querySelector(\'[data-k="items.back"]\').click()');
   say(
     !!(await until(async () => mine().items?.is === null)) &&
-      (await all('items')).join() === '1,2,3,4,5,6' &&
+      (await all('items')).join(',') === '1,2,3,4,5,6' &&
       (await says()) === 'What it is: back to how they started.',
     'Put back brings the first ones, also over a device whose clock is ahead',
     mine(),
@@ -269,7 +272,7 @@ export default async t => {
   await js(s, 'document.querySelector(\'[data-k="courses.back"]\').click()');
   say(
     !!(await until(
-      async () => (await all('courses')).join() === began.join(),
+      async () => (await all('courses')).join(',') === began.join(','),
     )) &&
       !!(await until(() =>
         js(m, "!document.documentElement.style.getPropertyValue('--is-lab')"),
@@ -282,7 +285,7 @@ export default async t => {
     say(
       !!(await until(async () => (await js(m, 'pane.following()')) === to)) &&
         (await js(s, 'follow.checked')) === to,
-      'whether the tablet follows: ' + to,
+      `whether the tablet follows: ${to}`,
     );
   }
   // a newer version
@@ -294,7 +297,7 @@ export default async t => {
   let u = await update();
   say(
     u.shows &&
-      /^You have 2026\.12\.1\. The pane looks for a newer one/.test(u.has) &&
+      u.has.startsWith('You have 2026.12.1. The pane looks for a newer one') &&
       u.button === 'Check for update (UU)',
     'it says which version this is',
     u,
@@ -325,14 +328,14 @@ export default async t => {
   );
   // the pane's page on GitHub, by its button and by GH
   const opened = [];
-  shell.openExternal = async u => {
-    opened.push(u);
+  shell.openExternal = async url => {
+    opened.push(url);
   };
   await js(s, "document.getElementById('github').click()");
   await real('GH');
   say(
     !!(await until(() => opened.length === 2)) &&
-      opened.every(u => u === 'https://github.com/ArrowOfTruth/study.pane'),
+      opened.every(url => url === 'https://github.com/ArrowOfTruth/study.pane'),
     'the button, and GH, open its page on GitHub',
     opened,
   );

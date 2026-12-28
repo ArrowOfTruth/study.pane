@@ -17,8 +17,8 @@ function join(pieces) {
   const out = [];
   for (const [a, b] of pieces
     .filter(p => p[1] > p[0])
-    .sort((x, y) => x[0] - y[0])) {
-    const last = out[out.length - 1];
+    .toSorted((x, y) => x[0] - y[0])) {
+    const last = out.at(-1);
     if (last && a <= last[1] + 1) {
       last[1] = Math.max(last[1], b);
     } else {
@@ -88,7 +88,8 @@ function merge(entries) {
  *  comes after it, even if this device's clock is behind.
  */
 function change(items, id, patch, now, newest = 0) {
-  const e = (items[id] ||= {});
+  items[id] ||= {};
+  const e = items[id];
   e.set ||= {};
   for (const [k, v] of Object.entries(patch)) {
     if (k === 'watched') {
@@ -169,9 +170,10 @@ YOURS.progress = {
   ext: '',
   blank,
   parse,
-  text: d => JSON.stringify({...d, version: PROGRESS}, null, 1) + '\n',
+  text: d => `${JSON.stringify({...d, version: PROGRESS}, null, 1)}\n`,
   fits: x => !!x && (!!x.sitting || (typeof x.id === 'string' && !!x.patch)),
-  add: (waits = blank(), x) => {
+  add: (before, x) => {
+    const waits = before || blank();
     if (x.sitting) {
       waits.log.push(x.sitting);
     } else {
@@ -223,7 +225,9 @@ const begun = i =>
  */
 function current(items) {
   const left = items.filter(i => !i.done);
-  const on = left.filter(begun).sort((a, b) => (b.atSet || 0) - (a.atSet || 0));
+  const on = left
+    .filter(x => begun(x))
+    .toSorted((a, b) => (b.atSet || 0) - (a.atSet || 0));
   return on[0] || left[0] || null;
 }
 
@@ -233,7 +237,8 @@ function current(items) {
  */
 const label = i =>
   /^(.*?)(\d+)(?=\D*-|$)/.exec(i.printed || '') || ['', '', String(i.first)];
-const printedAt = (i, page) => label(i)[1] + (+label(i)[2] + page - i.first);
+const printedAt = (i, page) =>
+  label(i)[1] + (Number(label(i)[2]) + page - i.first);
 const pdfPage = (i, printed) => {
   const p = i.first + printed - label(i)[2];
   return !label(i)[1] && p >= i.first && p <= i.last ? p : 0;
@@ -251,9 +256,9 @@ const partOf = (pages, section) =>
  * `due`, that one or the last before it.
  */
 function pageAt(pages, t) {
-  const timed = pages.filter(p => p.at).sort((a, b) => a.at[0] - b.at[0]);
+  const timed = pages.filter(p => p.at).toSorted((a, b) => a.at[0] - b.at[0]);
   const here = timed.find(p => t >= p.at[0] && t < p.at[1]);
-  return {here, due: here || timed.filter(p => p.at[0] <= t).pop() || timed[0]};
+  return {here, due: here || timed.findLast(p => p.at[0] <= t) || timed[0]};
 }
 
 /**
@@ -272,10 +277,12 @@ const turnTo = (pages, t, ofBook) => {
 function turns(pages, ofBook) {
   const out = [];
   for (const t of pages.length
-    ? [...new Set([0, ...pages.flatMap(p => p.at || [])])].sort((a, b) => a - b)
+    ? [...new Set([0, ...pages.flatMap(p => p.at || [])])].toSorted(
+        (a, b) => a - b,
+      )
     : []) {
     const p = turnTo(pages, t, ofBook);
-    if ((p || ofBook) && (!out.length || out[out.length - 1][1] !== p)) {
+    if ((p || ofBook) && (!out.length || out.at(-1)[1] !== p)) {
       out.push([t, p]);
     }
   }

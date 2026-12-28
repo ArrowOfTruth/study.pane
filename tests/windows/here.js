@@ -2,13 +2,14 @@
 // part of the map, a class day. Without one, on the calendar
 import fs from 'node:fs';
 import path from 'node:path';
-export default async t => {
-  const {say, wait, calm, until, byKind, js, shot} = t;
+
+export const run = async t => {
+  const {say, calm, until, byKind, js, shot} = t;
   const m = await until(() => byKind('main')[0]);
   await until(() => js(m, "!!document.querySelector('.row')"));
   await js(m, "show('kite.101','lec','kite.101/lec/ch.18')");
   const C = 'kite.101';
-  const U = C + '/lec/ch.18';
+  const U = `${C}/lec/ch.18`;
   const deck = path.join(process.env.STUDY_PANE_PROGRESS, '../tablet/cards');
   const text = q =>
     js(
@@ -170,7 +171,7 @@ export default async t => {
   fs.writeFileSync(f, JSON.stringify(l));
   await again(true);
   say(
-    /^Every course Flashcards/.test(await text('.study')),
+    (await text('.study')).startsWith('Every course Flashcards'),
     'one that is gone: the list of flashcards',
     [q, await text('.study')],
   );

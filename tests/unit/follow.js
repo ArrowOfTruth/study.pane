@@ -3,16 +3,7 @@ import test from 'node:test';
 import crypto from 'node:crypto';
 import dgram from 'node:dgram';
 import {networks} from '../../windows/follow.js';
-import {
-  C,
-  V,
-  assert,
-  folder,
-  fs,
-  key,
-  path,
-  tablet,
-} from '../runners/unit.kit.js';
+import {C, V, assert, folder, fs, path} from '../runners/unit.kit.js';
 
 test('the tablet is told on home and school networks only, by the address that reaches everyone there', () => {
   const i = (address, netmask, internal = false) => ({
@@ -42,7 +33,9 @@ test('what the tablet hears is encrypted, new each second, says so when the vid 
   const dir = folder(t);
   const got = [];
   const ear = dgram.createSocket('udp4');
-  await new Promise(ok => ear.bind(0, '127.0.0.1', ok));
+  await new Promise(resolve => {
+    ear.bind(0, '127.0.0.1', resolve);
+  });
   process.env.STUDY_PANE_FOLLOW = `127.0.0.1:${ear.address().port}`;
   // a new one, which reads that address
   const {Follow} = await import('../../windows/follow.js?another');
@@ -68,11 +61,13 @@ test('what the tablet hears is encrypted, new each second, says so when the vid 
       ),
     );
   });
-  const until = async f => {
-    for (let i = 0; i < 100 && !f(); i++) {
-      await new Promise(r => setTimeout(r, 50));
+  const until = async so => {
+    for (let i = 0; i < 100 && !so(); i++) {
+      await new Promise(resolve => {
+        setTimeout(resolve, 50);
+      });
     }
-    assert.ok(f());
+    assert.ok(so());
   };
   f.start();
   await until(() => got.length === 1);

@@ -30,8 +30,8 @@ import {hintOf} from '../rules/keys.js';
 import * as rules from '../rules/rules.js';
 
 const nav = document.querySelector('nav');
-const body = document.getElementById('body');
-const problems = document.getElementById('problems');
+const body = document.querySelector('#body');
+const problems = document.querySelector('#problems');
 state.at = JSON.parse(localStorage.getItem('at') || '{}');
 
 const {clock, counts, resumeAt, pageOf} = rules;
@@ -105,13 +105,13 @@ function keep() {
  * Go to a course's lab or lecture, where you were in it last, or to one of its
  * chapters.
  */
-export function show(course, s, unit) {
-  if (apart.OWN) return apart.main('show', course, s, unit);
-  side(!unit);
+export function show(course, s, path) {
+  if (apart.OWN) return apart.main('show', course, s, path);
+  side(!path);
   const last = state.at.last || {};
   const k = `${course}|${s}`;
-  if (unit) last[k] = unit;
-  state.at = {...state.at, course, side: s, unit: unit || last[k], last};
+  if (path) last[k] = path;
+  state.at = {...state.at, course, side: s, unit: path || last[k], last};
   tab = '';
   past = false;
   keep();
@@ -138,7 +138,7 @@ function fold(c, g) {
  *  this device, for that chapter. On a phone, the ones that are tabs don't
  *  fold. `more`: what else its heading has.
  */
-const TABS = ['vids', 'reading', 'deck'];
+const TABS = new Set(['vids', 'reading', 'deck']);
 const isShut = (u, id) => !!(state.at.shut || {})[`${u.path}|${id}`];
 function folds(u, id, name, says, shut = isShut(u, id)) {
   const k = `${u.path}|${id}`;
@@ -162,8 +162,8 @@ function folds(u, id, name, says, shut = isShut(u, id)) {
     says,
   );
 }
-function piece(u, id, name, says, body, more = null) {
-  const can = !(shape.is === 'small' && TABS.includes(id));
+function piece(u, id, name, says, inside, more = null) {
+  const can = !(shape.is === 'small' && TABS.has(id));
   const shut = can && isShut(u, id);
   return el(
     `section.${id}`,
@@ -174,7 +174,7 @@ function piece(u, id, name, says, body, more = null) {
         : el('span.folds', el('span.its1', name), says),
       more,
     ),
-    ...(shut ? [] : body),
+    ...(shut ? [] : inside),
   );
 }
 /**
@@ -188,10 +188,10 @@ const group = (u, id, name, says, lines) => [
 /** Fold all of a chapter's parts, or when they all are, show them again. */
 function foldAll() {
   const all = [...document.querySelectorAll('#body h2 [data-fold]')];
-  const open = all.filter(b => b.getAttribute('aria-expanded') === 'true');
+  const unfolded = all.filter(b => b.getAttribute('aria-expanded') === 'true');
   if (!all.length) return;
   for (const b of all) {
-    if (open.length) {
+    if (unfolded.length) {
       (state.at.shut ||= {})[b.dataset.fold] = 1;
     } else {
       delete state.at.shut[b.dataset.fold];
@@ -261,7 +261,7 @@ const label = (() => {
   let hold = 0;
   let held = false;
   document.body.append(tip);
-  function label(b) {
+  function point(b) {
     tip.hidden = !b || shape.is === 'small';
     if (tip.hidden) return;
     tip.replaceChildren(el('b', b.dataset.t), el('span.num', b.dataset.n));
@@ -270,23 +270,23 @@ const label = (() => {
     tip.style.top = `${Math.max(6, Math.min(innerHeight - tip.offsetHeight - 6, r.top + (r.height - tip.offsetHeight) / 2))}px`;
   }
   nav.addEventListener('pointerover', e => {
-    if (e.pointerType === 'mouse') label(of(e));
+    if (e.pointerType === 'mouse') point(of(e));
   });
   nav.addEventListener('pointerleave', e => {
-    if (e.pointerType === 'mouse') label();
+    if (e.pointerType === 'mouse') point();
   });
   nav.addEventListener('focusin', e => {
-    if (e.target.matches(':focus-visible')) label(of(e));
+    if (e.target.matches(':focus-visible')) point(of(e));
   });
   for (const e of ['focusout', 'scroll']) {
-    nav.addEventListener(e, () => label());
+    nav.addEventListener(e, () => point());
   }
   // what a long press showed stays until the next touch
   addEventListener(
     'pointerdown',
     () => {
       held = false;
-      label();
+      point();
     },
     true,
   );
@@ -295,7 +295,7 @@ const label = (() => {
     if (b && e.pointerType !== 'mouse') {
       hold = setTimeout(() => {
         held = true;
-        label(b);
+        point(b);
       }, 450);
     }
   });
@@ -316,7 +316,7 @@ const label = (() => {
   nav.addEventListener('contextmenu', e => {
     if (held || hold) e.preventDefault();
   });
-  return label;
+  return point;
 })();
 
 export function draw() {
@@ -348,8 +348,8 @@ export function draw() {
       : sides[0] || '';
   const groups = groupsOf(c, s);
   const units = groups.flatMap(g => g.units);
-  const u = (state.now =
-    units.find(x => x.path === state.at.unit) || units[0] || null);
+  const u = units.find(x => x.path === state.at.unit) || units[0] || null;
+  state.now = u;
   const g = groups.find(x => x.units.includes(u));
 
   // the chapters: round numbers in a strip, or on a phone a list with their
@@ -389,7 +389,7 @@ export function draw() {
           ),
         ),
       ...groups.flatMap(x => {
-        const all = x.units.map(counts);
+        const all = x.units.map(y => counts(y));
         const d = all.reduce((n, y) => n + y[0], 0);
         const t = all.reduce((n, y) => n + y[1], 0);
         const on = isOpen(c, x);
@@ -552,7 +552,7 @@ function unit(c, g, u, wide) {
     el(
       `button.btn${cls}`,
       {'data-k': `o${k}${i.id}`, onclick: () => open(c, i, how)},
-      ...[].concat(text),
+      ...[text].flat(),
     );
   /** The title, which opens it. */
   const title = (i, ...what) =>
@@ -653,20 +653,20 @@ function unit(c, g, u, wide) {
       i,
     );
   };
-  const left = all => {
-    const n = all.filter(i => !i.done).length;
+  const left = some => {
+    const many = some.filter(i => !i.done).length;
     return el(
       'span.soft.num',
-      all.length
-        ? n
-          ? `${n} of ${plural(all.length, 'section')} left`
+      some.length
+        ? many
+          ? `${many} of ${plural(some.length, 'section')} left`
           : 'All read'
         : '',
     );
   };
   // the ones before the first you haven't read: one line, until you ask
   const read = main.findIndex(i => !i.done);
-  const first = read < 0 ? main.length : read;
+  const first = read === -1 ? main.length : read;
   const others = [
     ...new Set(books.filter(i => i.optional).map(i => i.book)),
   ].map(b => books.filter(i => i.optional && i.book === b));
@@ -709,8 +709,8 @@ function unit(c, g, u, wide) {
                   ),
                 )
               : null,
-            ...main.map((i, n) =>
-              i === here ? card(i) : line(i, first > 1 && n < first),
+            ...main.map((i, at) =>
+              i === here ? card(i) : line(i, first > 1 && at < first),
             ),
             ...loose.map(i =>
               el(
@@ -720,13 +720,13 @@ function unit(c, g, u, wide) {
                 el('div.acts', button(i, 'Wksht')),
               ),
             ),
-            ...others.flatMap(all =>
+            ...others.flatMap(some =>
               group(
                 u,
-                `optional ${all[0].book}`,
-                `Optional: ${all[0].bookName}`,
-                left(all),
-                all.map(i => line(i)),
+                `optional ${some[0].book}`,
+                `Optional: ${some[0].bookName}`,
+                left(some),
+                some.map(i => line(i)),
               ),
             ),
           )
@@ -741,17 +741,17 @@ function unit(c, g, u, wide) {
       .map(([id, s]) => [id, piece(u, s.id, s.name, s.says, s.body)]),
   );
 
-  const toWatch = all => {
-    const min = all
+  const toWatch = some => {
+    const min = some
       .filter(i => !i.done)
-      .reduce((n, i) => n + minutesLeft(i), 0);
+      .reduce((sum, i) => sum + minutesLeft(i), 0);
     return el(
       'span.soft.num',
       min >= 1
         ? `${hours(min)} left`
-        : all.every(i => i.done)
+        : some.every(i => i.done)
           ? 'All watched'
-          : `${all.filter(i => !i.done).length} left`,
+          : `${some.filter(i => !i.done).length} left`,
     );
   };
   const watch = i =>
@@ -842,18 +842,18 @@ function unit(c, g, u, wide) {
     ? piece(u, 'vids', 'Vids', toWatch(v), [
         el(
           'div.list.secs',
-          ...from.flatMap(([by, all]) =>
+          ...from.flatMap(([by, theirs]) =>
             by || from.length > 1
               ? group(
                   u,
                   `by ${by}`,
                   tag(by) || 'From the course',
                   from.length > 1
-                    ? toWatch(all)
-                    : el('span.soft.num', plural(all.length, 'vid')),
-                  all.map(vid),
+                    ? toWatch(theirs)
+                    : el('span.soft.num', plural(theirs.length, 'vid')),
+                  theirs.map(x => vid(x)),
                 )
-              : all.map(vid),
+              : theirs.map(x => vid(x)),
           ),
         ),
       ])
@@ -917,7 +917,7 @@ function unit(c, g, u, wide) {
     tab = vids ? 'vids' : 'reading';
   }
   document.querySelector('main').dataset.tab = tab;
-  const pick = (id, text, n) =>
+  const pick = (id, text, many) =>
     el(
       'button.btn',
       {
@@ -929,7 +929,7 @@ function unit(c, g, u, wide) {
         },
       },
       text,
-      n ? el('span.num', ` ${n}`) : null,
+      many ? el('span.num', ` ${many}`) : null,
     );
   const go = unfinished();
   const ends = calendar.until(c, g);
@@ -946,19 +946,21 @@ function unit(c, g, u, wide) {
         icon(BACK),
       ),
       el('p.soft', `${u.label}, ${g.label}`),
-      ...['concept.map', 'study.guide'].map(parts.of).map(p =>
-        its(p.id) < 0
-          ? null
-          : el(
-              'button.btn.icon',
-              {
-                'data-k': `top${p.id}`,
-                'aria-label': p.name,
-                onclick: () => tools.open(p.id),
-              },
-              icon(p.icon),
-            ),
-      ),
+      ...['concept.map', 'study.guide']
+        .map(x => parts.of(x))
+        .map(p =>
+          its(p.id) < 0
+            ? null
+            : el(
+                'button.btn.icon',
+                {
+                  'data-k': `top${p.id}`,
+                  'aria-label': p.name,
+                  onclick: () => tools.open(p.id),
+                },
+                icon(p.icon),
+              ),
+        ),
     ),
     el(
       'div.head',
@@ -1227,7 +1229,7 @@ apart.begin();
 let seen = Date.now();
 // new files in the course folders
 addEventListener('focus', () => {
-  if (Date.now() - seen > 60000) {
+  if (Date.now() - seen > 60_000) {
     seen = Date.now();
     load(true);
   }

@@ -5,6 +5,7 @@ import {shell} from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
 import {server} from '../sync/computer/server.js';
+
 const LOCAL = process.env.STUDY_PANE_LOCAL;
 const FROM = process.env.STUDY_PANE_COURSES;
 const OWN = path.join(LOCAL, 'own');
@@ -14,7 +15,7 @@ const T = 'school/courses';
 const PORT = path.join(LOCAL, 'port.txt');
 const port = fs.existsSync(PORT)
   ? Number(fs.readFileSync(PORT, 'utf8'))
-  : 23000 + (process.pid % 18000);
+  : 23_000 + (process.pid % 18_000);
 let s = null;
 
 /** Every file of the made-up courses, as [its place, its full path]. */
@@ -34,8 +35,9 @@ function files() {
   return all;
 }
 
-export default async t => {
+export const run = async t => {
   const {app, say, until, byKind, js, calm, shot, wait, wins} = t;
+  // oxlint-disable-next-line eslint/no-unmodified-loop-condition -- before() sets it
   while (!s) {
     await wait(50);
   }
@@ -155,7 +157,7 @@ export const before = () => {
     login: `http://127.0.0.1:${port}`,
     files: `http://127.0.0.1:${port}`,
   });
-  server({port}).then(x => {
+  const ready = x => {
     for (const [p, f] of files()) {
       x.fake.put(
         `${T}/${p}`,
@@ -172,8 +174,13 @@ export const before = () => {
     }
     if (process.env.PT_AGAIN === '1') {
       x.any = true;
-      x.fake.log.push(...Array(1e5).fill('R'));
+      x.fake.log.push(...Array.from({length: 1e5}, () => 'R'));
     }
     s = x;
-  });
+  };
+  server({port})
+    .then(ready)
+    .catch(e => {
+      throw e; // the runner writes it down
+    });
 };

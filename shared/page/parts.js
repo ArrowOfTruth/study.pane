@@ -95,7 +95,7 @@ export const parts = {
         throw new Error(`${p.id}: its ${k} isn't a ${SHAPE[k]}`);
       }
     }
-    if (!p.where !== !p.resume) {
+    if (Boolean(p.where) !== Boolean(p.resume)) {
       throw new Error(`${p.id} has only one of where and resume`);
     }
     if (all.some(x => x.id === p.id || x.k === p.k)) {
@@ -118,7 +118,7 @@ export const parts = {
           'p.soft.small.sign',
           {'data-its': id},
           icon(all.find(p => p.id === id).icon),
-          el('span', ...[].concat(small)),
+          el('span', ...[small].flat()),
         ),
         el('h2', title),
       ),

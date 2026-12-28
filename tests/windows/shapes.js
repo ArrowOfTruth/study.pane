@@ -1,6 +1,6 @@
 // the layout goes by the shape of the window: small, large, and horizontal,
 // with the line between the chapter and the panel
-export default async t => {
+export const run = async t => {
   const {say, until, byKind, js, shot, calm} = t;
   const m = await until(() => byKind('main')[0]);
   await until(() => js(m, "!!document.querySelector('.row')"));
@@ -21,8 +21,8 @@ export default async t => {
   await size(900, 1300);
   let c = await box('main');
   let p = await box('#fit');
-  let v = await box('.vids');
-  let r = await box('.reading');
+  const v = await box('.vids');
+  const r = await box('.reading');
   say(
     (await is()) === 'large, roomy' &&
       c.b <= p.y &&
@@ -59,7 +59,7 @@ export default async t => {
       `${k} shows under it`,
       p,
     );
-    await shot(m, 'large.' + k);
+    await shot(m, `large.${k}`);
   }
   await js(m, "tools.open('calendar')");
   // the line: by the mouse and by the keys, never too far, and it stays
@@ -91,10 +91,12 @@ export default async t => {
   const y1 = (await box('#fit')).y;
   say(
     y1 - y0 > 40 &&
-      +(await js(
-        m,
-        "document.getElementById('split').getAttribute('aria-valuenow')",
-      )) === 29,
+      Number(
+        await js(
+          m,
+          "document.getElementById('split').getAttribute('aria-valuenow')",
+        ),
+      ) === 29,
     'or moved with the arrow keys',
     [y0, y1],
   );

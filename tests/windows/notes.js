@@ -5,11 +5,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {empty} from '../../windows/pages.js';
-export default async t => {
+
+export const run = async t => {
   const {app, say, wait, calm, until, byKind, js, clock, shot, D} = t;
   const C = 'kite.101';
   const DAY = '2027-01-19';
-  const KEY = 'lec/' + DAY;
+  const KEY = `lec/${DAY}`;
   const m = await until(() => byKind('main')[0]);
   m.setContentSize(1440, 1000);
   await until(() => js(m, "!!document.querySelector('.row')&&!!notes.ICON"));
@@ -18,7 +19,7 @@ export default async t => {
     try {
       return JSON.parse(
         fs.readFileSync(
-          path.join(D, 'devices/test', C + '.notes.json'),
+          path.join(D, 'devices/test', `${C}.notes.json`),
           'utf8',
         ),
       ).notes[KEY];
@@ -65,7 +66,7 @@ export default async t => {
       "document.querySelector('.typed')&&document.activeElement===document.querySelector('.typed')",
     );
   await js(m, `show('${C}','lec','kite.101/lec/ch.18')`);
-  await js(m, "calendar.at('" + DAY + "')");
+  await js(m, `calendar.at('${DAY}')`);
   await calm();
   say(/Take notes/.test(await text('.under')), 'a class day has Take notes');
   await shot(m, 'day');
@@ -87,7 +88,7 @@ export default async t => {
   await typing();
   await calm();
   say(
-    !own() && !fs.existsSync(path.join(D, 'devices/test', C + '.notes.json')),
+    !own() && !fs.existsSync(path.join(D, 'devices/test', `${C}.notes.json`)),
     'only looking makes no file',
   );
   // the pages for the pen are there already, with nothing on them: Written
@@ -122,7 +123,7 @@ export default async t => {
   // letters are letters, and the marks
   await type('cq nmw first line\n');
   say(
-    /^cq nmw first line/.test(await text('.typed')) &&
+    (await text('.typed')).startsWith('cq nmw first line') &&
       (await js(
         m,
         "it.tab==='notes'&&!document.body.classList.contains('big')",
@@ -180,7 +181,7 @@ export default async t => {
   );
   say(
     !!(await until(() => fs.existsSync(md))) &&
-      /\*\*bold\*\* plain\n- one\n  - two/.test(fs.readFileSync(md, 'utf8')),
+      /\*\*bold\*\* plain\n- one\n {2}- two/.test(fs.readFileSync(md, 'utf8')),
     'and as a page to read',
     fs.existsSync(md) && fs.readFileSync(md, 'utf8'),
   );
@@ -211,7 +212,7 @@ export default async t => {
     );
   const L = await looks();
   say(
-    /^one upper-roman\|two decimal\|three upper-alpha\|four lower-alpha\|five "\u2022.*\|six "\u25e6.*\|back upper-roman$/.test(
+    /^one upper-roman\|two decimal\|three upper-alpha\|four lower-alpha\|five "\u2022.*\|six "\u25E6.*\|back upper-roman$/.test(
       L,
     ),
     'numbered by how far in it is',
@@ -227,7 +228,7 @@ export default async t => {
   await js(m, 'notes.done()');
   await calm();
   say(
-    /<ol type="I">\n  <li>one<\/li>\n  <ol type="1">\n    <li>two<\/li>\n    <ol type="A">\n      <li>three/.test(
+    /<ol type="I">\n {2}<li>one<\/li>\n {2}<ol type="1">\n {4}<li>two<\/li>\n {4}<ol type="A">\n {6}<li>three/.test(
       fs.readFileSync(md, 'utf8'),
     ),
     'and its page counts the same way',
@@ -245,7 +246,7 @@ export default async t => {
     );
   await paste(
     'text/html',
-    '<p style="font-size:40px;line-height:3" onclick="window.HACK=1">Word <b style="mso-x:1">stays</b><script>window.HACK=1<\/script><img src=x onerror="window.HACK=1"><a href="javascript:1">link</a></p><table><tr><td>one</td><td>two</td></tr></table>',
+    '<p style="font-size:40px;line-height:3" onclick="window.HACK=1">Word <b style="mso-x:1">stays</b><script>window.HACK=1</script><img src=x onerror="window.HACK=1"><a href="javascript:1">link</a></p><table><tr><td>one</td><td>two</td></tr></table>',
   );
   await calm();
   h = await js(m, "editor.clean(document.querySelector('.typed').innerHTML)");
@@ -297,7 +298,7 @@ export default async t => {
   fs.mkdirSync(path.join(D, 'devices/tab'), {recursive: true});
   const tab = n =>
     fs.writeFileSync(
-      path.join(D, 'devices/tab', C + '.notes.json'),
+      path.join(D, 'devices/tab', `${C}.notes.json`),
       JSON.stringify({version: 1, course: C, notes: {[KEY]: n}}),
     );
   await key('Escape', 400);
@@ -307,7 +308,7 @@ export default async t => {
     'Esc goes back to the day, which now says Notes',
   );
   tab({
-    html: '<div>from the tablet<script>window.HACK=1<\/script></div>',
+    html: '<div>from the tablet<script>window.HACK=1</script></div>',
     at: Date.now() + 5000,
     saw: {},
   });
@@ -318,7 +319,7 @@ export default async t => {
   await calm();
   await typing();
   say(
-    /^from the tablet/.test(await text('.typed')) &&
+    (await text('.typed')).startsWith('from the tablet') &&
       /Also typed on test/.test(await text('.typed')) &&
       /first line/.test(await text('.typed')) &&
       !(await js(m, '!!window.HACK')),
@@ -339,7 +340,7 @@ export default async t => {
   await js(m, 'soon()');
   say(
     /^Go on with notes KITE 101 LEC, until 11:15 AM$/.test(
-      (await text('#body .soon')).replace(/\s+/g, ' '),
+      (await text('#body .soon')).replaceAll(/\s+/g, ' '),
     ),
     'a class begins while the pane is open: its button is there',
     await text('#body .soon'),
@@ -349,7 +350,7 @@ export default async t => {
   await clock(m, '2027-01-21', 10, 30);
   await js(m, 'soon()');
   say(
-    /^Start notes/.test(await text('#body .soon')),
+    (await text('#body .soon')).startsWith('Start notes'),
     'and says Start when it has none',
   );
   await click('[data-k=classnow]');
@@ -374,11 +375,11 @@ export default async t => {
   fs.mkdirSync(pen, {recursive: true});
   const pdf =
     '%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Count 1/Kids[3 0 R]>>endobj\n3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 612 792]/Contents 4 0 R>>endobj\n4 0 obj<</Length 36>>stream\n0 0 1 rg 60 640 240 90 re f         \nendstream endobj\ntrailer<</Root 1 0 R>>\n%%EOF';
-  fs.writeFileSync(path.join(pen, C + '.lab.2027.01.19.notes.pdf'), pdf);
+  fs.writeFileSync(path.join(pen, `${C}.lab.2027.01.19.notes.pdf`), pdf);
   await js(m, 'load()');
   await calm();
   await key('NA');
-  let list1 = (await text('.allnotes')).replace(/\s+/g, ' ');
+  const list1 = (await text('.allnotes')).replaceAll(/\s+/g, ' ');
   say(
     /Class notes January 2027 Thu, Jan 21 KITE 101 LEC.*second class here.*Tue, Jan 19 KITE 101 L.*Tue, Jan 19 KITE 101 L/.test(
       list1,
@@ -392,7 +393,7 @@ export default async t => {
         m,
         "(i=>i&&i.naturalWidth?i.src:'')(document.querySelector('.page1 img'))",
       ),
-    15000,
+    15_000,
   );
   const i1 = nativeImage.createFromPath(fileURLToPath(src));
   const z = i1.getSize();
@@ -424,7 +425,7 @@ export default async t => {
     await js(m, "it.tab==='class.notes'"),
     'and Esc goes back to all of them',
   );
-  await js(m, "calendar.at('" + DAY + "')");
+  await js(m, `calendar.at('${DAY}')`);
   await calm();
   await click('.under [data-k^="nkite.101lec"]');
   await calm();
@@ -449,7 +450,7 @@ export default async t => {
   );
   await key('Escape', 400);
   await js(m, "calendar.show('week')");
-  await js(m, "calendar.at('" + DAY + "')");
+  await js(m, `calendar.at('${DAY}')`);
   await calm();
   say(
     /Notes/.test(await text('.under [data-k^="nkite.101lec"]')),

@@ -1,16 +1,7 @@
 // One list of colors, readable everywhere (shared/page/style.css).
 import test from 'node:test';
 import {COLORS} from '../../windows/viewer.js';
-import {
-  PANE,
-  assert,
-  done,
-  fs,
-  mark,
-  path,
-  read,
-  tablet,
-} from '../runners/unit.kit.js';
+import {PANE, assert, fs, path, read} from '../runners/unit.kit.js';
 
 test('one list of colors: readable, and the only one', () => {
   const css = read('shared/page/style.css');
@@ -22,12 +13,12 @@ test('one list of colors: readable, and the only one', () => {
   );
   const light = h => {
     const [r, g, b] = [1, 3, 5]
-      .map(i => parseInt(h.slice(i, i + 2), 16) / 255)
+      .map(i => Number.parseInt(h.slice(i, i + 2), 16) / 255)
       .map(x => (x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4));
     return 0.2126 * r + 0.7152 * g + 0.0722 * b;
   };
   const contrast = (a, b) => {
-    const [x, y] = [light(a), light(b)].sort((p, q) => q - p);
+    const [x, y] = [light(a), light(b)].toSorted((p, q) => q - p);
     return (x + 0.05) / (y + 0.05);
   };
   const on = {
@@ -51,7 +42,7 @@ test('one list of colors: readable, and the only one', () => {
   }
   // a vid's own black
   const rest = css
-    .replace(/^\s*--[\w-]+: #.*$/gm, '')
+    .replaceAll(/^\s*--[\w-]+: #.*$/gm, '')
     .replace('background: #000', '');
   assert.doesNotMatch(
     rest,
@@ -91,12 +82,12 @@ test('one list of colors: readable, and the only one', () => {
   );
   // the pens' colors
   const app = path.join(PANE, 'android/kotlin/study/pane/app');
-  const own = ['Favorites', 'PenDialog', 'Wheel'];
+  const own = new Set(['Favorites', 'PenDialog', 'Wheel']);
   for (const f of fs.readdirSync(app)) {
-    if (!own.includes(path.parse(f).name)) {
+    if (!own.has(path.parse(f).name)) {
       const code = fs
         .readFileSync(path.join(app, f), 'utf8')
-        .replace(/^\s*\/?\*.*$/gm, '');
+        .replaceAll(/^\s*\/?\*.*$/gm, '');
       assert.doesNotMatch(
         code,
         /0xff[0-9a-f]{6}\b(?!00L)|"#[0-9a-f]{6}\b/i,

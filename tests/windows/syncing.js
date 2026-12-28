@@ -1,21 +1,23 @@
 // the computer's own syncing, from Settings: signing in, one that changed in
 // two places, and many gone at once. The first start is in setup.js. With a
 // stand-in for Microsoft, and a folder of the test's own
-import {dialog, shell} from 'electron';
+import {shell} from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
 import {server} from '../sync/computer/server.js';
+
 const LOCAL = process.env.STUDY_PANE_LOCAL;
 const AT = process.env.STUDY_PANE_COURSES;
 const MINE = path.join(LOCAL, 'courses');
 const PORT = path.join(LOCAL, 'port.txt');
 const port = fs.existsSync(PORT)
-  ? +fs.readFileSync(PORT, 'utf8')
-  : 21000 + (process.pid % 20000);
+  ? Number(fs.readFileSync(PORT, 'utf8'))
+  : 21_000 + (process.pid % 20_000);
 const T = 'school/courses';
 let s = null;
-export default async t => {
+export const run = async t => {
   const {app, say, until, byKind, js, calm, shot} = t;
+  // oxlint-disable-next-line eslint/no-unmodified-loop-condition -- before() sets it
   while (!s) {
     await t.wait(50);
   }
@@ -104,7 +106,7 @@ export default async t => {
   await until(async () => !(await state()).closed);
   await until(() => has('closed'));
   say(
-    starts.join() === 'false' &&
+    starts.join(',') === 'false' &&
       !(await js(w, 'document.querySelector(\'[data-k="s.closed"]\').checked')),
     'unless you turn that off: then Windows no longer starts it',
     starts,
@@ -112,7 +114,7 @@ export default async t => {
   await click('closed');
   say(
     !!(await until(async () => (await state()).closed)) &&
-      starts.join() === 'false,true',
+      starts.join(',') === 'false,true',
     'and on again',
     starts,
   );
@@ -172,7 +174,7 @@ export default async t => {
     fs.rmSync(path.join(mine, p));
   }
   say(
-    !!(await until(() => has('many.no'), 20000)),
+    !!(await until(() => has('many.no'), 20_000)),
     'many gone at once: it asks',
     gone.length,
   );
@@ -185,7 +187,7 @@ export default async t => {
   say(
     !!(await until(
       () => gone.every(p => fs.existsSync(path.join(mine, p))),
-      20000,
+      20_000,
     )),
     'they are brought back',
   );
@@ -204,7 +206,7 @@ const behind = async t => {
       () =>
         fs.existsSync(here) &&
         fs.readFileSync(here, 'utf8') === 'from the tablet',
-      30000,
+      30_000,
     )),
     'with no window: what another device wrote comes down',
   );
@@ -212,7 +214,7 @@ const behind = async t => {
   say(
     !!(await until(
       () => String(s.fake.files(T).get(p)) === 'from here',
-      30000,
+      30_000,
     )),
     'and what is written here goes up',
   );
@@ -226,14 +228,14 @@ const behind = async t => {
   await calm();
   app.relaunch = o => {
     say(
-      o.args.join() === '--syncing',
+      o.args.join(',') === '--syncing',
       'closing it: it goes on without a window',
       o,
     );
     app.exit(0);
   };
   m.close();
-  await until(() => 0, 20000);
+  await until(() => 0, 20_000);
   say(false, 'it goes on once it is closed');
   app.exit(1);
 };
@@ -248,10 +250,14 @@ export const before = () => {
       login: `http://127.0.0.1:${port}`,
       files: `http://127.0.0.1:${port}`,
     });
-  server({port}).then(x => {
-    if (process.env.PT_AGAIN === '1') again(x);
-    s = x;
-  });
+  server({port})
+    .then(x => {
+      if (process.env.PT_AGAIN === '1') again(x);
+      s = x;
+    })
+    .catch(e => {
+      throw e; // the runner writes it down
+    });
 };
 // OneDrive as the first start left it, with the sign-in that's kept
 // its list of changes goes on from where the first one's ended
@@ -272,5 +278,5 @@ const again = x => {
   };
   go(path.join(LOCAL, 'courses'), []);
   x.any = true;
-  x.fake.log.push(...Array(1e5).fill('R'));
+  x.fake.log.push(...Array.from({length: 1e5}, () => 'R'));
 };

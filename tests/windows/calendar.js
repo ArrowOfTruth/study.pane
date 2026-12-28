@@ -1,8 +1,8 @@
 // the calendar: the first view beside a chapter, the classes from schedule.md,
 // what you put on a day, moving it, and its screens without the room for a
 // panel
-export default async t => {
-  const {say, wait, calm, until, byKind, js, clock, shot, J} = t;
+export const run = async t => {
+  const {say, calm, until, byKind, js, clock, shot, J} = t;
   const m = await until(() => byKind('main')[0]);
   await until(() => js(m, "!!document.querySelector('.row')"));
   await js(m, "show('kite.101','lec','kite.101/lec/ch.18')");
@@ -22,7 +22,7 @@ export default async t => {
   const click = q =>
     js(m, `document.querySelector(${JSON.stringify(q)}).click()`);
   // also what's behind "3 more"
-  const key = async (k, w = 400) => {
+  const key = async k => {
     m.webContents.sendInputEvent({type: 'keyDown', keyCode: k});
     m.webContents.sendInputEvent({type: 'keyUp', keyCode: k});
     await calm();
@@ -50,7 +50,7 @@ export default async t => {
   const u = V.courses
     .find(c => c.code === 'kite.101')
     .groups.flatMap(g => g.units)
-    .find(u => u.scope === 'ch.18');
+    .find(x => x.scope === 'ch.18');
   const vids = u.items.filter(i => i.type === 'vid');
   say(
     await js(
@@ -189,7 +189,7 @@ export default async t => {
     }
   }
   say(
-    turns.join() ===
+    turns.join(',') ===
       'CLAY 110,FERN 115,GEAR 120,KITE 101,TIDE 102,WOOL 130,All' &&
       turns.kept === '["tide.102"]',
     'KC: one at a time, then all of them again, and the choice is kept',
@@ -220,7 +220,7 @@ export default async t => {
       L.split('KITE 101').length === 2 &&
       L.split('TIDE 102').length === 2 &&
       !/in \d+ days/.test(L) &&
-      /Spring break Mar 15–21 41$/.test(L),
+      L.endsWith('Spring break Mar 15–21 41'),
     'still left names each course once, with the date and the days of each exam, and the break last',
     L,
   );
@@ -235,7 +235,7 @@ export default async t => {
   await click('[data-k="ekite.101lec/exam.01"]');
   await calm();
   say(
-    /^Thursday, February 11 in 9 days/.test(await text('.whole')) &&
+    (await text('.whole')).startsWith('Thursday, February 11 in 9 days') &&
       /KITE 101 Exam 1 /.test(await text('.day1')) &&
       /Ch 18/.test(await text('.day1')),
     'a click on an exam: its day, and its chapters',
@@ -245,7 +245,7 @@ export default async t => {
   await calm();
   const W = await text('.whole');
   say(
-    /^Thursday, February 4 in 2 days 101 18-6/.test(W) &&
+    W.startsWith('Thursday, February 4 in 2 days 101 18-6') &&
       /KITE 101 LAB 8:00-9:50 AM, 104 .*Lab manual, Ex 43/.test(W) &&
       /Txtbk, Ch 28 28-1 .* 1010/.test(W) &&
       W.indexOf('LAB') < W.indexOf('KITE 101 LEC') &&
@@ -261,17 +261,17 @@ export default async t => {
   await shot(m, 'class.day');
   await js(
     m,
-    `[...document.querySelectorAll('.whole .row.line')].find(b=>/^28-2/.test(b.innerText)).click()`,
+    `[...document.querySelectorAll('.whole .row.line')].find(b=>b.innerText.startsWith('28-2')).click()`,
   );
-  let w = await until(() => byKind('pages')[0]);
-  let q = await until(() => js(w, 'location.search').catch(() => 0));
+  const w = await until(() => byKind('pages')[0]);
+  const q = await until(() => js(w, 'location.search').catch(() => 0));
   const s282 = V.courses
     .find(c => c.code === 'kite.101')
     .groups.flatMap(g => g.units)
-    .find(u => u.scope === 'ch.28')
+    .find(x => x.scope === 'ch.28')
     .items.find(i => i.section === '28-2');
   say(
-    +new URLSearchParams(q).get('page') === s282.first,
+    Number(new URLSearchParams(q).get('page')) === s282.first,
     'its section opens the book there',
     q,
   );
@@ -294,7 +294,7 @@ export default async t => {
   await click(`[data-k="cm${C}|${K(6)}"]`);
   await calm();
   say(
-    /^Move 18-6 Now on Thursday, February 4/.test(await text('.ask')) &&
+    (await text('.ask')).startsWith('Move 18-6 Now on Thursday, February 4') &&
       /11 exam/.test(await text('.ask')) &&
       /Fri, Feb 5/.test(await text('.ask .end2')),
     'Move shows where it is, and the exams',
@@ -318,7 +318,7 @@ export default async t => {
   await click('[data-k="a2027-02-08"]');
   say(
     !!(await until(
-      async () => /^Put on Mon, Feb 8/.test(await text('.ask h2')),
+      async () => (await text('.ask h2')).startsWith('Put on Mon, Feb 8'),
       4000,
     )) &&
       (await js(m, "document.querySelector('.ask select').value")) ===
@@ -368,7 +368,7 @@ export default async t => {
   );
   await key('PageDown');
   say(
-    /^March 2027/.test(await text('.calhead h2')),
+    (await text('.calhead h2')).startsWith('March 2027'),
     'Page Down: the next month',
   );
   await key('Home');
@@ -456,7 +456,7 @@ export default async t => {
   await clock(m, '2026-12-24', 6);
   const day0 = await js(
     m,
-    "draw();document.querySelector('.whole').innerText.replace(/\\s+/g,' ')",
+    String.raw`draw();document.querySelector('.whole').innerText.replace(/\s+/g,' ')`,
   );
   say(
     /Next class: Tue, Jan 19/.test(day0),
@@ -471,9 +471,9 @@ export default async t => {
       m,
       `[...document.querySelectorAll('.cal .entry:not([hidden]) .words1, .cal .t, .cal h3, .cal .btn, .cal .lesson strong, .cal .quiz2, .cal .left3 > *')].filter(e=>e.offsetWidth&&(e.scrollWidth>e.clientWidth+1||e.matches('.t')&&e.scrollHeight>e.clientHeight+1||e.closest('.day, .oneday')&&e.getBoundingClientRect().right>e.closest('.day, .oneday').getBoundingClientRect().right)).map(e=>e.className+' '+e.textContent)`,
     );
-  for (const w of [1440, 1110, 1000, 680, 412]) {
-    await size(w, 1000);
-    if (w < 1100) await js(m, "tools.open('calendar')");
+  for (const width of [1440, 1110, 1000, 680, 412]) {
+    await size(width, 1000);
+    if (width < 1100) await js(m, "tools.open('calendar')");
     const bad = [];
     for (const v of ['month', 'week']) {
       for (const d of [
@@ -489,10 +489,10 @@ export default async t => {
     }
     say(
       !bad.length,
-      `${w} wide: nothing in the calendar is cut off`,
+      `${width} wide: nothing in the calendar is cut off`,
       bad.slice(0, 8),
     );
-    if (w === 680) await shot(m, 'tablet.week');
+    if (width === 680) await shot(m, 'tablet.week');
   }
   await js(
     m,
@@ -525,7 +525,7 @@ export default async t => {
   await calm();
   await shot(m, 'phone.list');
   say(
-    /^Exam 1 in 9 days/.test(await text('nav .until')),
+    (await text('nav .until')).startsWith('Exam 1 in 9 days'),
     'a phone: the line under the course',
     await text('nav .until'),
   );

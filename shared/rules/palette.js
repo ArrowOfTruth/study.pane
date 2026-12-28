@@ -54,7 +54,7 @@ const fits = x =>
       : !!x.is &&
         typeof x.is === 'object' &&
         !Array.isArray(x.is) &&
-        Object.values(x.is).every(one)));
+        Object.values(x.is).every(n => one(n))));
 /**
  * A device's file. It throws when it can't be read, or a newer version wrote
  * it, so it's never written over. A list that makes no sense is left out.
@@ -99,8 +99,8 @@ YOURS.colors = {
   fits,
   join,
   text: ({courses, items}) =>
-    JSON.stringify({version: FORMAT, courses, items}, null, 1) + '\n',
-  add: (waits = {}, {list, is, at}) => join(waits, {[list]: {is, at}}),
+    `${JSON.stringify({version: FORMAT, courses, items}, null, 1)}\n`,
+  add: (waits, {list, is, at}) => join(waits || {}, {[list]: {is, at}}),
   mark: d => LISTS.map(l => d[l] && d[l].at),
 };
 /**

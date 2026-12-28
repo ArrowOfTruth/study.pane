@@ -16,22 +16,22 @@ export class Said {
       all,
       go,
       now: -1,
-      line: document.getElementById('said'),
-      panel: document.getElementById('words'),
-      size: document.getElementById('captions'),
+      line: document.querySelector('#said'),
+      panel: document.querySelector('#words'),
+      size: document.querySelector('#captions'),
     });
     // the player says when each one starts and ends, to the frame. Its own look
     // for them is a black box, so they're drawn here
     const list = v.addTextTrack('metadata');
     list.mode = 'hidden';
-    all.forEach(([from, to, text], n) => {
+    for (const [n, [from, to, text]] of all.entries()) {
       const c = new VTTCue(from, to, text);
       c.id = String(n);
       list.addCue(c);
-    });
+    }
     list.oncuechange = () => {
-      const c = list.activeCues[list.activeCues.length - 1];
-      this.show(c ? +c.id : -1);
+      const c = [...(list.activeCues || [])].at(-1);
+      this.show(c ? Number(c.id) : -1);
     };
     const shape = () => {
       if (v.videoWidth) {
@@ -65,7 +65,7 @@ export class Said {
         }
       }
     };
-    document.getElementById('shut').onclick = () => this.open(false);
+    document.querySelector('#shut').onclick = () => this.open(false);
     this.pick(localStorage.getItem('captions') ?? 'medium');
     if (localStorage.getItem('transcript') === 'open') this.open(true);
   }
@@ -102,7 +102,7 @@ export class Said {
   // ---- the transcript
   open(on = this.panel.hidden) {
     this.panel.hidden = !on;
-    document.getElementById('transcript').setAttribute('aria-pressed', on);
+    document.querySelector('#transcript').setAttribute('aria-pressed', on);
     localStorage.setItem('transcript', on ? 'open' : 'closed');
     if (on && !this.made) this.make();
     if (on) {
@@ -120,7 +120,7 @@ export class Said {
     };
     this.made = [];
     const parts = [];
-    this.all.forEach(([from, , text, starts], n) => {
+    for (const [n, [from, , text, starts]] of this.all.entries()) {
       const one = make('span', '', text);
       one.dataset.n = n;
       this.made.push(one);
@@ -135,7 +135,7 @@ export class Said {
         parts.push(make('div', 'said1', time, make('p', '')));
       }
       parts.at(-1).lastChild.append(one, ' ');
-    });
+    }
     this.list = this.panel.querySelector('.list1');
     this.list.replaceChildren(...parts);
     for (const e of ['touchstart', 'touchmove']) {

@@ -1,7 +1,8 @@
 import {screen} from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
-export default async t => {
+
+export const run = async t => {
   const {say, wait, calm, until, byKind, js, shot} = t;
   const p = screen.getPrimaryDisplay();
   screen.getAllDisplays = () => [p];
@@ -12,16 +13,16 @@ export default async t => {
   const u = V.courses
     .find(c => c.code === 'kite.101')
     .groups.flatMap(g => g.units)
-    .find(u => u.scope === 'ch.18');
-  const key =
-    'kite.101|' +
-    u.items.find(i => i.type === 'vid' && /part 1/i.test(i.title)).id;
+    .find(x => x.scope === 'ch.18');
+  const key = `kite.101|${
+    u.items.find(i => i.type === 'vid' && /part 1/i.test(i.title)).id
+  }`;
   await js(m, "localStorage.setItem('answers','closed')");
   await js(m, `pane.open(${JSON.stringify(key)})`);
   const v = await until(() => byKind('vid')[0]);
   await until(
     () => js(v, "document.querySelector('video').currentTime>0.5"),
-    20000,
+    20_000,
   );
   say(byKind('answers').length === 0, 'starts without answers');
   const K = (w, k, mod) => {
@@ -37,11 +38,9 @@ export default async t => {
     });
   };
   const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
-  const vis = (w, on) => {};
   const hid = [];
   const BW = t.wins()[0].constructor;
-  const oh = BW.prototype.hide;
-  BW.prototype.hide = function () {
+  BW.prototype.hide = function hide() {
     hid.push(this.kind);
   };
   const st = () =>
@@ -85,7 +84,7 @@ export default async t => {
     await js(v, 'document.documentElement.scrollWidth<=innerWidth'),
     'nothing runs off the side',
   );
-  let x = await st();
+  const x = await st();
   await hit('#play');
   let y = await st();
   say(!x.paused && y.paused && !y.playing, 'the play button pauses');
@@ -130,7 +129,7 @@ export default async t => {
     'VA shows the answers inside the vid window, with no new window',
     await st(),
   );
-  say(await until(async () => (await at()) === 9, 15000), 'on the right page');
+  say(await until(async () => (await at()) === 9, 15_000), 'on the right page');
   const A = await rect('#sheet');
   say(
     Math.abs(A.y - V0.y) < 1 &&
@@ -169,8 +168,8 @@ export default async t => {
     ),
   ).pages;
   const s2 = (await st()).t;
-  const w2 = T2.filter(p => p.at && p.at[0] <= s2)
-    .sort((a, b) => a.at[0] - b.at[0])
+  const w2 = T2.filter(z => z.at && z.at[0] <= s2)
+    .toSorted((a, b) => a.at[0] - b.at[0])
     .pop();
   say(
     await until(async () => (await at()) === w2.page, 5000),
@@ -278,8 +277,8 @@ export default async t => {
       v,
       "(()=>{const f=document.getElementById('far'),r=f.getBoundingClientRect(),i=f.firstElementChild.getBoundingClientRect();return {on:getComputedStyle(f).display!=='none',y:r.y,h:r.height,w:r.width,part:i.width/(r.width||1),want:document.querySelector('video').currentTime/document.querySelector('video').duration}})()",
     );
-  const F = a => {
-    v.webContents.sendInputEvent({type: 'mouseMove', x: 400, y: a});
+  const F = answers => {
+    v.webContents.sendInputEvent({type: 'mouseMove', x: 400, y: answers});
   };
   F(500);
   await calm();
@@ -295,7 +294,7 @@ export default async t => {
     "document.querySelector('video').currentTime=document.querySelector('video').duration*0.4",
   );
   await calm();
-  let g = await far();
+  const g = await far();
   say(
     g.on &&
       g.y === 0 &&
@@ -361,7 +360,7 @@ export default async t => {
   say(
     await js(
       s,
-      "(()=>{const x=k=>Math.round(document.querySelector(`[data-k='line.${k}']`).getBoundingClientRect().x);return x('mapkey')===x('sync')&&x('pop.cards')===x('over')&&x('over')===x('play')&&x('mapkey')<x('over')&&[...document.querySelectorAll('#keys h3')].map(e=>e.textContent).join()==='Show,The pane,In a window of its own,Vids and wkshts,While a flashcard shows,One press'&&document.documentElement.scrollWidth<=innerWidth})()",
+      `(()=>{const x=k=>Math.round(document.querySelector("[data-k='line."+k+"']").getBoundingClientRect().x);return x('mapkey')===x('sync')&&x('pop.cards')===x('over')&&x('over')===x('play')&&x('mapkey')<x('over')&&[...document.querySelectorAll('#keys h3')].map(e=>e.textContent).join()==='Show,The pane,In a window of its own,Vids and wkshts,While a flashcard shows,One press'&&document.documentElement.scrollWidth<=innerWidth})()`,
     ),
     'in groups, in two halves',
   );
@@ -438,9 +437,12 @@ export default async t => {
     fs.readFileSync(path.join(process.env.STUDY_PANE_LOCAL, 'keys.json')),
   );
   say(same(f.over, ['Q Q', 'F8']), 'saved', f);
-  const back = async a => {
-    await open(a);
-    await js(s, `document.querySelector('[data-k="reset.${a}"]').click()`);
+  const back = async answers => {
+    await open(answers);
+    await js(
+      s,
+      `document.querySelector('[data-k="reset.${answers}"]').click()`,
+    );
     await calm();
   };
   say(

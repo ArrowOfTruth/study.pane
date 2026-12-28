@@ -5,7 +5,8 @@
 // phone in tablet/semester.py, of the same day.
 import fs from 'node:fs';
 import path from 'node:path';
-export default async t => {
+
+export const run = async t => {
   const {app, say, wait, calm, until, byKind, js, clock, shot, D, AT} = t;
   const C = 'kite.101';
   const K = n => `read:ch.18:hale:18-${n}`;
@@ -30,10 +31,6 @@ export default async t => {
       m,
       `document.querySelector(${JSON.stringify(q)})?.innerText.replace(/\\s+/g,' ')||''`,
     );
-  const click = async q => {
-    await js(m, `document.querySelector(${JSON.stringify(q)}).click()`);
-    await calm();
-  };
   const size = async (w, h) => {
     m.setMinimumSize(300, 300);
     m.setContentSize(w, h);
@@ -114,7 +111,7 @@ export default async t => {
     let x = await whole(k);
     say(
       x.beside && x.inside && !x.cut.length && !x.scrolls,
-      k + ': beside its button, and all of it shows',
+      `${k}: beside its button, and all of it shows`,
       x,
     );
     await calm();
@@ -124,7 +121,7 @@ export default async t => {
     x = await whole(k);
     say(
       x.beside && x.inside && !x.cut.length,
-      k + ': in the smallest window too',
+      `${k}: in the smallest window too`,
       x,
     );
     await js(m, 'menus.close()');
@@ -147,7 +144,7 @@ export default async t => {
       `${w} wide, beside the chapter: nothing on a day is cut off`,
       await cut(),
     );
-    await shot(m, 'month.' + w);
+    await shot(m, `month.${w}`);
   }
   await size(1440, 1000);
   await js(m, 'enlarge(true)');
@@ -207,7 +204,7 @@ export default async t => {
   say(
     !!(await until(
       () => js(m, "[...document.querySelectorAll('.page1 img')].length>1"),
-      20000,
+      20_000,
     )),
     'with a picture of each written one',
   );
@@ -235,12 +232,12 @@ export default async t => {
   );
   await js(
     m,
-    "[...document.querySelectorAll('#fit button')].find(b=>/^Study /.test(b.innerText)).click()",
+    "[...document.querySelectorAll('#fit button')].find(b=>b.innerText.startsWith('Study ')).click()",
   );
   await calm();
   await js(
     m,
-    "[...document.querySelectorAll('#fit button')].find(b=>/^Show the answer/.test(b.innerText)).click()",
+    "[...document.querySelectorAll('#fit button')].find(b=>b.innerText.startsWith('Show the answer')).click()",
   );
   await calm();
   say(

@@ -58,13 +58,12 @@ function overlay(d) {
   }
 }
 
-window.edges = () =>
-  JSON.parse(device.edges()).forEach((n, i) =>
-    document.documentElement.style.setProperty(
-      i ? '--below' : '--above',
-      `${n}px`,
-    ),
-  );
+window.edges = () => {
+  const [above, below] = JSON.parse(device.edges());
+  const {style} = document.documentElement;
+  style.setProperty('--above', `${above}px`);
+  style.setProperty('--below', `${below}px`);
+};
 edges();
 
 /**
@@ -97,12 +96,12 @@ function read() {
       l.gone = !l.file;
     };
     for (const c of d.courses) {
-      c.links.forEach(link);
+      for (const l of c.links) link(l);
       for (const g of c.groups) {
-        g.links.forEach(link);
+        for (const l of g.links) link(l);
         for (const u of g.units) {
-          u.links.forEach(link);
-          u.items.forEach(here);
+          for (const l of u.links) link(l);
+          for (const i of u.items) here(i);
         }
       }
     }
@@ -228,7 +227,7 @@ function status() {
  */
 function top() {
   if (app.apart.OWN) return; // the main page says it
-  const bar = document.getElementById('tabletbar');
+  const bar = document.querySelector('#tabletbar');
   const out = [];
   const button = (text, f) => {
     const b = document.createElement('button');
@@ -371,7 +370,7 @@ setInterval(() => {
   for (const kind of Object.keys(YOURS)) {
     keptHere.stopped(kind);
   }
-}, 180000);
+}, 180_000);
 /**
  * What this app itself has to go with a kind of what's yours. `stamp` changes
  * when it does.
@@ -384,7 +383,7 @@ const WITH = {
       let list = {courses: {}};
       const problems = [];
       try {
-        const text = device.text(CARDS + 'cards.json');
+        const text = device.text(`${CARDS}cards.json`);
         if (text) list = JSON.parse(text);
       } catch (e) {
         problems.push(`The list of flashcards can't be read (${e.message}).`);
@@ -571,8 +570,8 @@ window.pane = {
     if (part && i.type === 'reading') {
       const [k, w] =
         items().find(
-          ([k, x]) =>
-            k.startsWith(`${key.split('|')[0]}|`) &&
+          ([id, x]) =>
+            id.startsWith(`${key.split('|')[0]}|`) &&
             x.type === 'wksht' &&
             x.book === i.book &&
             x.file &&
@@ -684,5 +683,8 @@ window.synced = () => {
   top();
   if (!last) return;
   app.tools.draw();
-  app.colors.load().then(is => is && app.redraw());
+  app.colors
+    .load()
+    .then(is => is && app.redraw())
+    .catch(() => {}); // the old ones stay
 };

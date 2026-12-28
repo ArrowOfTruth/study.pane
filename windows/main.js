@@ -176,13 +176,14 @@ async function syncingAsked(s, e, what, a) {
       })
     ).response === 0;
   switch (what) {
-    case 'signIn':
+    case 'signIn': {
       if (!near) app.setAsDefaultProtocolClient(SCHEME);
       /* so the browser can come back here. A test never changes that */ web(
         s.drive.signIn(),
       );
       return 'Sign in on the page that opened in your browser. It comes back here by itself.';
-    case 'signOut':
+    }
+    case 'signOut': {
       if (
         await sure({
           message: 'Sign out of OneDrive?',
@@ -194,9 +195,11 @@ async function syncingAsked(s, e, what, a) {
         s.signOut();
       }
       return '';
-    case 'pause':
+    }
+    case 'pause': {
       s.pause(!!a[0]);
       return '';
+    }
     case 'want': {
       Menu.buildFromTemplate(
         [
@@ -211,8 +214,9 @@ async function syncingAsked(s, e, what, a) {
       ).popup({window: win});
       return '';
     }
-    default:
-      return undefined;
+    default: {
+      return null;
+    }
   }
 }
 
@@ -273,30 +277,223 @@ function setUp() {
         ? {...syncing.status(), first: true}
         : await syncingAsked(syncing, e, String(what), a),
   );
-  app.whenReady().then(() => {
-    syncing = makeSyncing({told});
-    win = new BrowserWindow({
-      width: 760,
-      height: 560,
-      minWidth: 560,
-      minHeight: 360,
-      title: 'Study Pane',
-      show: false,
-      autoHideMenuBar: true,
-      backgroundColor: BEHIND,
-      webPreferences: {
-        sandbox: true,
-        contextIsolation: true,
-        nodeIntegration: false,
-        preload: PAGE('preload.js'),
-      },
+  app
+    .whenReady()
+    .then(() => {
+      syncing = makeSyncing({told});
+      win = new BrowserWindow({
+        width: 760,
+        height: 560,
+        minWidth: 560,
+        minHeight: 360,
+        title: 'Study Pane',
+        show: false,
+        autoHideMenuBar: true,
+        backgroundColor: BEHIND,
+        webPreferences: {
+          sandbox: true,
+          contextIsolation: true,
+          nodeIntegration: false,
+          preload: PAGE('preload.js'),
+        },
+      });
+      win.kind = 'setup';
+      win.removeMenu();
+      win.once('ready-to-show', () => win.show());
+      win.loadFile(PAGE('setup.html'));
+      syncing.start();
+    })
+    .catch(failed);
+}
+
+/** A fault at the start is Electron's to report. */
+function failed(e) {
+  throw e;
+}
+
+function onScreen(b) {
+  return (
+    b &&
+    screen
+      .getAllDisplays()
+      .some(
+        ({workArea: a}) =>
+          b.x < a.x + a.width - 80 &&
+          b.x + b.width > a.x + 80 &&
+          b.y >= a.y - 10 &&
+          b.y < a.y + a.height - 80,
+      )
+  );
+}
+
+/** Full screen on or off. A PDF needs more than this: fullPdf(). */
+function fill(win, on = !win.isFullScreen()) {
+  if (on) win.wasMax = win.isMaximized();
+  win.setFullScreen(on);
+}
+
+/** Everything in it is saved, and it's known where you are in it. */
+async function leftPart(win) {
+  if (win.left || win.isDestroyed()) return;
+  const w = await Promise.race([
+    win.webContents.executeJavaScript('apart.leaving()').catch(() => ''),
+    new Promise(resolve => {
+      setTimeout(resolve, 1500, '');
+    }),
+  ]);
+  try {
+    win.left = JSON.parse(w || '{}');
+  } catch {
+    win.left = {};
+  }
+}
+
+/**
+ * The first time: the answers on the other screen, or the two next to each
+ * other if there's only one.
+ */
+function besides(vid, win) {
+  const here = screen.getDisplayMatching(vid.getBounds());
+  const other = screen.getAllDisplays().find(d => d.id !== here.id);
+  if (other) {
+    const a = other.workArea;
+    const width = Math.min(1400, a.width);
+    const height = Math.min(900, a.height);
+    win.setBounds({
+      x: a.x + Math.round((a.width - width) / 2),
+      y: a.y + Math.round((a.height - height) / 2),
+      width,
+      height,
     });
-    win.kind = 'setup';
-    win.removeMenu();
-    win.once('ready-to-show', () => win.show());
-    win.loadFile(PAGE('setup.html'));
-    syncing.start();
+    return;
+  }
+  const a = here.workArea;
+  const left = Math.round(a.width * 0.5);
+  if (vid.isFullScreen()) return;
+  if (vid.isMaximized()) vid.unmaximize();
+  const height = Math.min(a.height, 900);
+  const y = a.y + Math.round((a.height - height) / 2);
+  vid.setBounds({x: a.x, y, width: left, height});
+  win.setBounds({x: a.x + left, y, width: a.width - left, height});
+}
+
+/**
+ * Run a function in a window's PDF viewer. False if the viewer isn't there or
+ * doesn't work this way.
+ */
+async function inViewer(win, f, ...args) {
+  for (const frame of win.webContents.mainFrame.framesInSubtree.filter(x =>
+    x.url.startsWith('chrome-extension:'),
+  )) {
+    // the answers and the slides have a viewer each: the first one this works
+    // in is the one
+    try {
+      const there = await frame.executeJavaScript(
+        `(${f})(...${JSON.stringify(args)})`,
+        true,
+      );
+      if (there !== false) return there;
+    } catch {
+      /* try the next one */
+    }
+  }
+  return false;
+}
+
+/**
+ * Drawn off the screen: a hidden window's own picture may never come. It's
+ * there once the page itself is, which is white, and not only the viewer's
+ * dark ground.
+ */
+function firstPage(file) {
+  const win = new BrowserWindow({
+    show: false,
+    width: 425,
+    height: 550,
+    webPreferences: {
+      sandbox: true,
+      contextIsolation: true,
+      nodeIntegration: false,
+      offscreen: true,
+    },
   });
+  return new Promise(resolve => {
+    let dark = false;
+    let last = null;
+    const late = setTimeout(() => resolve(last), 8000);
+    win.webContents.on('paint', (e, part, p) => {
+      const {width, height} = p.getSize();
+      const bits = p.toBitmap();
+      const at = (x, y) =>
+        bits[4 * (Math.round(y * height) * width + Math.round(x * width))];
+      const white = [
+        [0.2, 0.3],
+        [0.5, 0.3],
+        [0.8, 0.3],
+        [0.2, 0.6],
+        [0.5, 0.6],
+        [0.8, 0.6],
+        [0.5, 0.85],
+      ].filter(([x, y]) => at(x, y) > 245).length;
+      if (white < 2) {
+        dark = true;
+      } else if (dark) {
+        last = p;
+      }
+      // and what's drawn right after it
+      if (dark && white > 4) {
+        clearTimeout(late);
+        setTimeout(() => resolve(last), 150);
+      }
+    });
+    win
+      .loadURL(`${pathToFileURL(file).href}#toolbar=0&navpanes=0&view=Fit`)
+      .catch(() => resolve(null));
+  })
+    .then(p => p && p.resize({width: 360}).toJPEG(80))
+    .finally(() => win.destroy());
+}
+
+/**
+ * The words in a PDF, from Electron's own viewer: a window nobody sees opens
+ * it.
+ */
+async function pdfWords(file) {
+  const w = new BrowserWindow({
+    show: false,
+    webPreferences: {
+      plugins: true,
+      sandbox: true,
+      contextIsolation: true,
+      nodeIntegration: false,
+    },
+  });
+  try {
+    w.loadURL(pathToFileURL(file).href).catch(() => {});
+    for (
+      const end = Date.now() + 15_000;
+      Date.now() < end && !w.isDestroyed();
+    ) {
+      const there = await inViewer(w, async () => {
+        const v = document.querySelector('pdf-viewer');
+        if (!v || v.loadState_ !== 'success') return false;
+        // a whole book: its name says enough
+        if (v.documentDimensions.pageDimensions.length > 150) {
+          return {text: ''};
+        }
+        const p = v.pluginController_ || v.pluginController;
+        p.selectAll();
+        return {text: (await p.getSelectedText()).selectedText || ''};
+      });
+      if (there) return there.text;
+      await new Promise(resolve => {
+        setTimeout(resolve, 60);
+      });
+    }
+    return '';
+  } finally {
+    if (!w.isDestroyed()) w.destroy();
+  }
 }
 
 function start() {
@@ -448,13 +645,13 @@ function start() {
 
   /**
    * What's yours (shared/rules/yours.js) is kept on this computer at once, and
-   * put in OneDrive when you stop, or after a while. `which`: only this kind of
+   * put in OneDrive when you stop, or after a while. `name`: only this kind of
    * it. Gives what couldn't be saved.
    */
   const unsaved = {}; // for each kind, what went wrong the last time
-  function save(which) {
+  function save(name) {
     const now = Object.entries(progress.kept).filter(
-      ([k, x]) => (!which || k === which) && x.busy,
+      ([k, x]) => (!name || k === name) && x.busy,
     );
     for (const [k, x] of now) {
       unsaved[k] = x
@@ -471,7 +668,7 @@ function start() {
   /** Each typed note is a page to read too, in the course's product/notes/. */
   const noteFile = (c, key, ext) =>
     path.join(NOTES, c.folder, `${notes.place(c.code, key)}.${ext}`);
-  let paged = {};
+  const paged = {};
   function writePages() {
     for (const c of courses) {
       try {
@@ -482,7 +679,7 @@ function start() {
           const [side, day] = key.split('/');
           const there = fs.existsSync(to);
           if (notes.empty(n.html) && !there) continue;
-          const text = `# ${c.name} ${side.toUpperCase()}, ${day.replace(/-/g, '.')}: typed notes\n\n${notes.markdown(n.html)}\n`;
+          const text = `# ${c.name} ${side.toUpperCase()}, ${day.replaceAll('-', '.')}: typed notes\n\n${notes.markdown(n.html)}\n`;
           if (there && fs.readFileSync(to, 'utf8') === text) continue;
           fs.mkdirSync(path.dirname(to), {recursive: true});
           fs.writeFileSync(to, text);
@@ -571,21 +768,6 @@ function start() {
   // the one theme there is, for title bars, menus, and Chrome's PDF viewer too
   nativeTheme.themeSource = 'light';
 
-  function onScreen(b) {
-    return (
-      b &&
-      screen
-        .getAllDisplays()
-        .some(
-          ({workArea: a}) =>
-            b.x < a.x + a.width - 80 &&
-            b.x + b.width > a.x + 80 &&
-            b.y >= a.y - 10 &&
-            b.y < a.y + a.height - 80,
-        )
-    );
-  }
-
   /**
    * Where a kind of window was when it last closed, and whether it filled the
    * screen. A second one of the kind goes a
@@ -627,12 +809,6 @@ function start() {
     } catch {
       /* only the window's place is lost */
     }
-  }
-
-  /** Full screen on or off. A PDF needs more than this: fullPdf(). */
-  function fill(win, on = !win.isFullScreen()) {
-    if (on) win.wasMax = win.isMaximized();
-    win.setFullScreen(on);
   }
 
   function open(key, kind, size, title, prefs = {}, place = kind) {
@@ -694,15 +870,15 @@ function start() {
       let was = '';
       const over = () => {
         const {x, y} = screen.getCursorScreenPoint();
-        const b = win.getBounds();
+        const box = win.getBounds();
         const now = `${x} ${y}`;
         if (
           now !== was &&
           was &&
-          x >= b.x &&
-          x < b.x + b.width &&
-          y >= b.y &&
-          y < b.y + b.height
+          x >= box.x &&
+          x < box.x + box.width &&
+          y >= box.y &&
+          y < box.y + box.height
         ) {
           win.webContents.send('mouse');
         }
@@ -788,7 +964,7 @@ function start() {
    *  what's one press by themselves.
    */
   // a part's own window does what's about that part
-  const HERE = ['full', 'settings', 'quit'];
+  const HERE = new Set(['full', 'settings', 'quit']);
   const APART = {
     calendar: ['cal', 'calview', 'calcourse'],
     cards: ['cards'],
@@ -813,7 +989,7 @@ function start() {
                 : a === 'clear' && !!win.hasAnswers && !!win.leads;
     /** Whether two letters do something here. */
     const can = a =>
-      HERE.includes(a) ||
+      HERE.has(a) ||
       (ONLY[a]
         ? win.kind === ONLY[a]
         : a.startsWith(CARD)
@@ -876,7 +1052,7 @@ function start() {
         return;
       }
       const a = actionOf(keys, name);
-      const own = its();
+      const mine = its();
       const once = f => {
         e.preventDefault();
         if (!k.isAutoRepeat) f();
@@ -898,15 +1074,14 @@ function start() {
       else if (win.kind === 'vid') {
         if (win.sheet) toVid(win, e, k, a);
       }
-      // they turn a PDF's pages, and scroll the others
-      else if (/^Arrow/.test(k.key) && win.kind !== 'answers') {
-        return;
-      }
-      // presses a button, or goes down a page
-      else if (k.key === ' ' && !own) {
-        return;
-      } else if (own || latest()) {
-        toVid(own || latest(), e, k, a);
+      // the arrows turn a PDF's pages, and scroll the others. A space presses a
+      // button, or goes down a page
+      else if (
+        !(k.key.startsWith('Arrow') && win.kind !== 'answers') &&
+        !(k.key === ' ' && !mine) &&
+        (mine || latest())
+      ) {
+        toVid(mine || latest(), e, k, a);
       }
     });
   }
@@ -934,7 +1109,7 @@ function start() {
     win.on('close', async e => {
       if (quitting) return;
       e.preventDefault();
-      for (const w of [...windows.values()]) {
+      for (const w of windows.values()) {
         if (w !== win && !(await finish(w))) {
           installing = false;
           return;
@@ -961,10 +1136,14 @@ function start() {
   const partOf = id => windows.get(`part|${id}`);
   const tellApart = back => {
     if (!main.isDestroyed()) {
-      main.webContents.send('apart', Object.keys(PARTS).filter(partOf), back);
+      main.webContents.send(
+        'apart',
+        Object.keys(PARTS).filter(x => partOf(x)),
+        back,
+      );
     }
   };
-  function openPart(id, where) {
+  function openPart(id, at) {
     const [name, width, height] = PARTS[id];
     const {win, isNew} = open(
       `part|${id}`,
@@ -975,7 +1154,7 @@ function start() {
       `part.${id}`,
     );
     if (!isNew) return;
-    Object.assign(win, {part: id, was: where, calls: []});
+    Object.assign(win, {part: id, was: at, calls: []});
     win.loadFile(PAGE('main.html'), {query: {part: id}});
     // it says first where you are in it, so the panel goes on from there
     win.on('close', async e => {
@@ -988,19 +1167,6 @@ function start() {
       if (!quitting) tellApart({id, where: win.left});
     });
     tellApart();
-  }
-  /** Everything in it is saved, and it's known where you are in it. */
-  async function leftPart(win) {
-    if (win.left || win.isDestroyed()) return;
-    const w = await Promise.race([
-      win.webContents.executeJavaScript('apart.leaving()').catch(() => ''),
-      new Promise(r => setTimeout(r, 1500, '')),
-    ]);
-    try {
-      win.left = JSON.parse(w || '{}');
-    } catch {
-      win.left = {};
-    }
   }
 
   /** at: a flashcard's place in it, to look at. */
@@ -1018,7 +1184,9 @@ function start() {
     );
     if (!isNew) {
       if (at != null) {
-        win.webContents.executeJavaScript(`lookAt(${+at})`).catch(() => {});
+        win.webContents
+          .executeJavaScript(`lookAt(${Number(at)})`)
+          .catch(() => {});
       }
       return;
     }
@@ -1043,7 +1211,7 @@ function start() {
     win.loadFile(PAGE('vid.html'), {
       query: {
         key: `${course}|${item.id}`,
-        ...(at != null && {look: String(+at)}),
+        ...(at != null && {look: String(Number(at))}),
       },
     });
     win.on('close', e => {
@@ -1069,7 +1237,7 @@ function start() {
     );
     const key = w ? `${course}|${w.id}` : '';
     const its = w && fs.existsSync(answersPdf(w.file));
-    const pages = w ? answers(ROOT, w.file).pages : [];
+    const timed = w ? answers(ROOT, w.file).pages : [];
     const {win, isNew} = openPdf(
       `book|${unit.path}|${item.doc}`,
       item.file,
@@ -1081,7 +1249,7 @@ function start() {
       {
         lead: key,
         answers: its && answersPdf(w.file),
-        quiet: aside || !pages.length,
+        quiet: aside || !timed.length,
         turned: !!page && page !== item.first,
         marks,
       },
@@ -1090,9 +1258,9 @@ function start() {
     win.wksht = w && {
       path: path.relative(ROOT, w.file).split(path.sep).join('/'),
       title: w.title,
-      pages,
+      pages: timed,
     };
-    win.time = page || rules.startOf(pages, item.section, item.first);
+    win.time = page || rules.startOf(timed, item.section, item.first);
     win.aside = !!aside && (isNew || win.aside);
     lead(win);
     if (!isNew) {
@@ -1121,8 +1289,8 @@ function start() {
     tellFollower();
   };
   function leader() {
-    const open = [...windows.values()].filter(w => !w.isDestroyed());
-    const all = open.filter(
+    const left = [...windows.values()].filter(w => !w.isDestroyed());
+    const all = left.filter(
       w => w.kind === 'vid' || (w.leads && !(w.aside && vids().length)),
     );
     return all.includes(led) ? led : all.pop();
@@ -1232,7 +1400,7 @@ function start() {
   // taken from Windows while a vid is open, and not while Settings is in front,
   // where pressing one has to reach the page.
   let lastVid = null;
-  let struck = {};
+  const struck = {};
   const vids = () =>
     [...windows.values()].filter(w => w.kind === 'vid' && !w.isDestroyed());
   const latest = () => (vids().includes(lastVid) ? lastVid : vids().pop());
@@ -1281,35 +1449,6 @@ function start() {
   }
 
   /**
-   * The first time: the answers on the other screen, or the two next to each
-   * other if there's only one.
-   */
-  function besides(vid, win) {
-    const here = screen.getDisplayMatching(vid.getBounds());
-    const other = screen.getAllDisplays().find(d => d.id !== here.id);
-    if (other) {
-      const a = other.workArea;
-      const width = Math.min(1400, a.width);
-      const height = Math.min(900, a.height);
-      win.setBounds({
-        x: a.x + Math.round((a.width - width) / 2),
-        y: a.y + Math.round((a.height - height) / 2),
-        width,
-        height,
-      });
-      return;
-    }
-    const a = here.workArea;
-    const left = Math.round(a.width * 0.5);
-    if (vid.isFullScreen()) return;
-    if (vid.isMaximized()) vid.unmaximize();
-    const height = Math.min(a.height, 900);
-    const y = a.y + Math.round((a.height - height) / 2);
-    vid.setBounds({x: a.x, y, width: left, height});
-    win.setBounds({x: a.x + left, y, width: a.width - left, height});
-  }
-
-  /**
    * A PDF in a window of its own: a book with two pages side by side, anything
    * else one page at a time.
    */
@@ -1321,7 +1460,7 @@ function start() {
     item,
     place,
     by,
-    {answers, vid, lead, quiet, turned, marks} = {},
+    {answers: itsAnswers, vid, lead: leads, quiet, turned, marks} = {},
   ) {
     // two pages, or one wide wksht page, need the width
     const room = screen.getPrimaryDisplay().workAreaSize;
@@ -1351,7 +1490,7 @@ function start() {
     }
     win.file = file;
     win.vid = vid;
-    win.hasAnswers = !!answers;
+    win.hasAnswers = !!itsAnswers;
     win.sheet = false;
     const query = {
       file: pathToFileURL(file).href,
@@ -1361,8 +1500,8 @@ function start() {
       by: by || '',
       two: place === 'book' ? '1' : '',
       // lead: the wksht that follows a book
-      answers: answers ? pathToFileURL(answers).href : '',
-      lead: lead || '',
+      answers: itsAnswers ? pathToFileURL(itsAnswers).href : '',
+      lead: leads || '',
       quiet: quiet ? '1' : '',
       marks: marks === undefined ? '' : JSON.stringify(marks),
       of: vid ? vid.slice('vid|'.length) : '',
@@ -1393,29 +1532,6 @@ function start() {
   // return false, and the PDF still opens, one page at a time.
 
   /**
-   * Run a function in a window's PDF viewer. False if the viewer isn't there or
-   * doesn't work this way.
-   */
-  async function inViewer(win, f, ...args) {
-    for (const frame of win.webContents.mainFrame.framesInSubtree.filter(x =>
-      x.url.startsWith('chrome-extension:'),
-    )) {
-      // the answers and the slides have a viewer each: the first one this works
-      // in is the one
-      try {
-        const got = await frame.executeJavaScript(
-          `(${f})(...${JSON.stringify(args)})`,
-          true,
-        );
-        if (got !== false) return got;
-      } catch {
-        /* try the next one */
-      }
-    }
-    return false;
-  }
-
-  /**
    * One page or two, fitted to the window, with this page showing. Waits for
    * the PDF to load: the one with this number in its address.
    */
@@ -1423,25 +1539,27 @@ function start() {
     for (let i = 0; i < 300 && !win.isDestroyed(); i++) {
       const ready = await inViewer(
         win,
-        async (page, load, two) => {
+        async (toPage, nth, spread) => {
           const v = document.querySelector('pdf-viewer');
           if (
             !v ||
             v.loadState_ !== 'success' ||
-            !String(v.originalUrl).includes(`?${load}#`)
+            !String(v.originalUrl).includes(`?${nth}#`)
           ) {
             return false;
           }
           const n = v.documentDimensions.pageDimensions.length;
           const until = async (f, ms) => {
             for (let t = 0; t < ms && !f(); t += 20) {
-              await new Promise(r => setTimeout(r, 20));
+              await new Promise(resolve => {
+                setTimeout(resolve, 20);
+              });
             }
             return f();
           };
-          window.wanted = Math.min(page, n) - 1;
+          window.wanted = Math.min(toPage, n) - 1;
           const fit = () => v.viewport.fitToPage({page: window.wanted});
-          if (two && n > 1 && !v.viewport.twoUpViewEnabled()) {
+          if (spread && n > 1 && !v.viewport.twoUpViewEnabled()) {
             // Up to a second after the change, the viewer calls this once to go
             // to a page it works out, often the wrong one.
             const stop = () => {
@@ -1478,7 +1596,9 @@ function start() {
         }
         return true;
       }
-      await new Promise(r => setTimeout(r, 100));
+      await new Promise(resolve => {
+        setTimeout(resolve, 100);
+      });
     }
     return false;
   }
@@ -1490,21 +1610,21 @@ function start() {
   const showPage = (win, page, load) =>
     inViewer(
       win,
-      (page, load) => {
+      (toPage, nth) => {
         const v = document.querySelector('pdf-viewer');
-        if (!v || (load && !String(v.originalUrl).includes(`?${load}#`))) {
+        if (!v || (nth && !String(v.originalUrl).includes(`?${nth}#`))) {
           return false;
         }
         // so pdf.js loads it again
         if (v.loadState_ !== 'success' || v.showErrorDialog) return false;
         // only once it has loaded: there's none before that
         const viewport = v.viewport;
-        page = Math.min(page, v.documentDimensions.pageDimensions.length);
-        window.wanted = page - 1;
+        toPage = Math.min(toPage, v.documentDimensions.pageDimensions.length);
+        window.wanted = toPage - 1;
         if (viewport.fittingType === 'fit-to-page') {
-          viewport.fitToPage({page: page - 1});
+          viewport.fitToPage({page: toPage - 1});
         } else {
-          viewport.goToPage(page - 1);
+          viewport.goToPage(toPage - 1);
         }
         return true;
       },
@@ -1521,50 +1641,50 @@ function start() {
   const markPdf = (win, load, page, marks, colors) =>
     inViewer(
       win,
-      (load, page, marks, [fill, edge]) => {
+      (nth, toPage, boxesOf, [inside, edge]) => {
         const v = document.querySelector('pdf-viewer');
         if (
           !v ||
-          !String(v.originalUrl).includes(`?${load}#`) ||
+          !String(v.originalUrl).includes(`?${nth}#`) ||
           v.loadState_ !== 'success'
         ) {
           return false;
         }
-        const view = v.viewport;
+        const port = v.viewport;
         const over = v.shadowRoot.querySelector('#main');
         window.spots?.away();
         if (
-          !marks.length ||
-          page > v.documentDimensions.pageDimensions.length
+          !boxesOf.length ||
+          toPage > v.documentDimensions.pageDimensions.length
         ) {
           return true;
         }
-        const boxes = marks.map(() =>
+        const boxes = boxesOf.map(() =>
           Object.assign(document.createElement('div'), {className: 'spot'}),
         );
         for (const b of boxes) {
-          b.style.cssText = `position:fixed;pointer-events:none;box-sizing:border-box;mix-blend-mode:multiply;background:${fill};border-radius:3px;outline:1.5px solid ${edge}`;
+          b.style.cssText = `position:fixed;pointer-events:none;box-sizing:border-box;mix-blend-mode:multiply;background:${inside};border-radius:3px;outline:1.5px solid ${edge}`;
         }
-        let zoom = view.getZoom();
+        let zoom = port.getZoom();
         let wait = 0;
         const draw = () => {
-          const r = view.getPageScreenRect(page - 1);
-          marks.forEach(([a, b, c, d], n) =>
+          const r = port.getPageScreenRect(toPage - 1);
+          for (const [n, [a, b, c, d]] of boxesOf.entries()) {
             Object.assign(boxes[n].style, {
               left: `${r.x + a * r.width - 2}px`,
               top: `${r.y + b * r.height - 1}px`,
               width: `${(c - a) * r.width + 4}px`,
               height: `${(d - b) * r.height + 2}px`,
               visibility: wait ? 'hidden' : '',
-            }),
-          );
+            });
+          }
         };
-        const was = view.viewportChangedCallback_;
+        const was = port.viewportChangedCallback_;
         const mine = (...a) => {
           was?.(...a);
           // the page is drawn at its new size a moment later: away until then
-          if (view.getZoom() !== zoom) {
-            zoom = view.getZoom();
+          if (port.getZoom() !== zoom) {
+            zoom = port.getZoom();
             clearTimeout(wait);
             wait = setTimeout(() => {
               wait = 0;
@@ -1573,7 +1693,7 @@ function start() {
           }
           draw();
         };
-        view.viewportChangedCallback_ = mine;
+        port.viewportChangedCallback_ = mine;
         addEventListener('resize', draw);
         window.spots = {
           away() {
@@ -1582,30 +1702,30 @@ function start() {
             }
             clearTimeout(wait);
             removeEventListener('resize', draw);
-            if (view.viewportChangedCallback_ === mine) {
-              view.viewportChangedCallback_ = was;
+            if (port.viewportChangedCallback_ === mine) {
+              port.viewportChangedCallback_ = was;
             }
             window.spots = null;
           },
         };
         over.append(...boxes);
         // zoomed in, the page can be there and the spot not
-        const r = view.getPageScreenRect(page - 1);
-        const top = r.y + marks[0][1] * r.height;
-        const left = r.x + marks[0][0] * r.width;
+        const r = port.getPageScreenRect(toPage - 1);
+        const top = r.y + boxesOf[0][1] * r.height;
+        const left = r.x + boxesOf[0][0] * r.width;
         if (
-          view.fittingType !== 'fit-to-page' &&
+          port.fittingType !== 'fit-to-page' &&
           (top < 80 ||
             top > innerHeight - 120 ||
             left < 0 ||
             left > innerWidth - 120)
         ) {
-          const z = view.getZoom();
-          const p = v.documentDimensions.pageDimensions[page - 1];
-          view.goToPageAndXy(
-            page - 1,
-            Math.max(0, marks[0][0] * p.width - 30 / z),
-            Math.max(0, marks[0][1] * p.height - innerHeight / 4 / z),
+          const z = port.getZoom();
+          const p = v.documentDimensions.pageDimensions[toPage - 1];
+          port.goToPageAndXy(
+            toPage - 1,
+            Math.max(0, boxesOf[0][0] * p.width - 30 / z),
+            Math.max(0, boxesOf[0][1] * p.height - innerHeight / 4 / z),
           );
         }
         draw();
@@ -1642,43 +1762,48 @@ function start() {
   const dress = (win, on, page) =>
     inViewer(
       win,
-      async (on, page) => {
+      async (isOn, toPage) => {
         const v = document.querySelector('pdf-viewer');
         if (v.loadState_ !== 'success' || v.showErrorDialog) return false;
-        const view = v.viewport;
-        if (on && view.savedZoom_ === null) view.saveZoomState();
+        const port = v.viewport;
+        if (isOn && port.savedZoom_ === null) port.saveZoomState();
         for (const id of ['toolbar', 'sidenav-container']) {
-          v.shadowRoot.getElementById(id).style.display = on ? 'none' : '';
+          v.shadowRoot.querySelector(`#${id}`).style.display = isOn
+            ? 'none'
+            : '';
         }
-        view.gestureDetector_.setPresentationMode(on); // the wheel turns pages
-        v.pluginController_.setPresentationMode(on);
-        if (on) {
-          view.arrowUpDownHandler_ = (e, typing) => {
+        // the wheel turns pages
+        port.gestureDetector_.setPresentationMode(isOn);
+        v.pluginController_.setPresentationMode(isOn);
+        if (isOn) {
+          port.arrowUpDownHandler_ = (e, typing) => {
             if (typing || e.shiftKey || e.ctrlKey || e.altKey || e.metaKey) {
               return;
             }
             if (e.key === 'ArrowDown') {
-              view.goToNextPage();
+              port.goToNextPage();
             } else {
-              view.goToPreviousPage();
+              port.goToPreviousPage();
             }
             e.preventDefault();
           };
         } else {
-          delete view.arrowUpDownHandler_;
+          delete port.arrowUpDownHandler_;
         }
         // until the window has its new size
         for (let same = 0, was = '', n = 0; same < 4 && n < 60; n++) {
-          await new Promise(r => setTimeout(r, 25));
+          await new Promise(resolve => {
+            setTimeout(resolve, 25);
+          });
           const now = `${innerWidth} ${innerHeight}`;
           same = now === was ? same + 1 : 0;
           was = now;
         }
-        if (!on && view.savedZoom_ !== null) view.restoreZoomState();
-        if (on || view.fittingType === 'fit-to-page') {
-          view.fitToPage({page});
+        if (!isOn && port.savedZoom_ !== null) port.restoreZoomState();
+        if (isOn || port.fittingType === 'fit-to-page') {
+          port.fitToPage({page: toPage});
         } else {
-          view.goToPage(page);
+          port.goToPage(toPage);
         }
         // so the arrow keys turn the pages
         v.shadowRoot.querySelector('#plugin').focus();
@@ -1705,7 +1830,9 @@ function start() {
       const page = win.webContents.id;
       await Promise.race([
         win.webContents.executeJavaScript('pauseAndReport()').catch(() => {}),
-        new Promise(r => setTimeout(r, 1000)),
+        new Promise(resolve => {
+          setTimeout(resolve, 1000);
+        }),
       ]);
       const s = progress.get(course).of(id);
       if (!s.done && rules.share(s) >= FINISHED && !win.isDestroyed()) {
@@ -1760,8 +1887,8 @@ function start() {
       if (ours(e)) return f(e, ...a);
     });
 
-  handle('view', (e, again) => {
-    if (again) {
+  handle('view', (e, afresh) => {
+    if (afresh) {
       rescan();
       readyPages();
     }
@@ -1808,45 +1935,6 @@ function start() {
         })
       ).filePaths,
     );
-  /**
-   * The words in a PDF, from Electron's own viewer: a window nobody sees opens
-   * it.
-   */
-  async function pdfWords(file) {
-    const w = new BrowserWindow({
-      show: false,
-      webPreferences: {
-        plugins: true,
-        sandbox: true,
-        contextIsolation: true,
-        nodeIntegration: false,
-      },
-    });
-    try {
-      w.loadURL(pathToFileURL(file).href).catch(() => {});
-      for (
-        const end = Date.now() + 15000;
-        Date.now() < end && !w.isDestroyed();
-      ) {
-        const got = await inViewer(w, async () => {
-          const v = document.querySelector('pdf-viewer');
-          if (!v || v.loadState_ !== 'success') return false;
-          // a whole book: its name says enough
-          if (v.documentDimensions.pageDimensions.length > 150) {
-            return {text: ''};
-          }
-          const p = v.pluginController_ || v.pluginController;
-          p.selectAll();
-          return {text: (await p.getSelectedText()).selectedText || ''};
-        });
-        if (got) return got.text;
-        await new Promise(r => setTimeout(r, 60));
-      }
-      return '';
-    } finally {
-      if (!w.isDestroyed()) w.destroy();
-    }
-  }
   const ADD = {
     choose: async e =>
       addLines(
@@ -1881,7 +1969,7 @@ function start() {
     async one(e, at, ids) {
       const [unit, what] = String(at).split('|');
       const c = courses.find(x => unit.startsWith(`${x.folder}/`));
-      const where = c && `${c.code}|${unit.slice(c.folder.length + 1)}`;
+      const place = c && `${c.code}|${unit.slice(c.folder.length + 1)}`;
       if (!c || !unitAt(c.code, unit)) return null;
       const its =
         ids ||
@@ -1890,31 +1978,31 @@ function start() {
           filters: [
             {
               name: 'What it can be',
-              extensions: adding.extsFor(what, where.split('|')[1]),
+              extensions: adding.extsFor(what, place.split('|')[1]),
             },
           ],
         }));
       if (!its.length) return null;
-      const got =
+      const file =
         its.length > 1
           ? null
-          : (await ADD.put(e, [{id: its[0], what, where}]))[0];
-      if (got && got.ok) return got;
+          : (await ADD.put(e, [{id: its[0], what, where: place}]))[0];
+      if (file && file.ok) return file;
       const l = addLines(its);
       return {
         ...l,
         rows: l.rows.map(r => ({
           ...r,
           what,
-          where,
-          on: !got,
+          where: place,
+          on: !file,
           looked: true,
-          wrong: got ? got.wrong : '',
+          wrong: file ? file.wrong : '',
         })),
       };
     },
     async put(e, rows) {
-      const got = await adding.put(
+      const filed = await adding.put(
         ROOT,
         ADDED,
         rows
@@ -1928,12 +2016,12 @@ function start() {
         courses,
         process.env.STUDY_PANE_DEVICE || os.hostname(),
       );
-      for (const x of got) {
+      for (const x of filed) {
         if (x.ok) added.delete(x.id);
       }
       rescan();
       tellAll();
-      return got;
+      return filed;
     },
     clear: (e, ids) => {
       for (const id of ids) {
@@ -1985,7 +2073,7 @@ function start() {
         i => i.type === 'wksht' && i.book === item.book && i.file,
       );
       const its = w && answersPdf(w.file);
-      const at =
+      const times =
         (w && rules.partOf(answers(ROOT, w.file).pages, item.section)) || 1;
       if (!w) return;
       if (part === 'answers') {
@@ -1994,7 +2082,7 @@ function start() {
             `file|${its}`,
             its,
             `${unit.label}: ${w.title}, answers`,
-            at,
+            times,
             '',
             undefined,
             w.by,
@@ -2006,7 +2094,7 @@ function start() {
         `wksht|${course}|${w.id}`,
         w.file,
         `${unit.label}: ${w.title}`,
-        at,
+        times,
         '',
         'wksht',
         w.by,
@@ -2029,7 +2117,7 @@ function start() {
           unit,
           {...item, file},
           from(e).kind === 'vid',
-          +page ||
+          Number(page) ||
             rules.pageOf({
               ...item,
               ...progress.get(course).of(item.id, item.was),
@@ -2078,7 +2166,7 @@ function start() {
   }
 
   // at: a unit's path, an exam's or practical's id, or nothing for the course
-  handle('link', async (e, course, at, n, beside, page) => {
+  handle('link', async (e, course, at, n, besideIt, page) => {
     const c = courses.find(x => x.code === course);
     const from =
       !c || !at
@@ -2093,7 +2181,7 @@ function start() {
         `${at ? from.label : c.name}: ${l.label}`,
         l.label,
         l.by,
-        page > 0 ? +page : 1,
+        page > 0 ? Number(page) : 1,
       );
     }
   });
@@ -2152,13 +2240,15 @@ function start() {
           },
         };
       }
-      case 'closed':
+      case 'closed': {
         s.whileClosed(!!a[0]);
         withWindows(s.goesOn);
         return '';
-      case 'open':
+      }
+      case 'open': {
         shell.openPath(s.s.mine);
         return '';
+      }
       case 'move': {
         const {
           filePaths: [at],
@@ -2180,10 +2270,11 @@ function start() {
         shell.openPath(f);
         return '';
       }
-      case 'choose':
+      case 'choose': {
         return s.choose(...a.map(String))
           ? ''
           : 'It changed again meanwhile. Look at it once more.';
+      }
       case 'compare': {
         const [p] = a.map(String);
         const q = s.status().asks.find(x => x.path === p);
@@ -2194,9 +2285,10 @@ function start() {
         await openFile(theirs, `OneDrive: ${title(p)}`, title(p));
         return '';
       }
-      case 'many':
+      case 'many': {
         s.chooseMany(a[0] === 'yes' ? 'yes' : 'no');
         return '';
+      }
       case 'many.show': {
         const m = s.status().many;
         if (m) {
@@ -2212,8 +2304,9 @@ function start() {
         }
         return '';
       }
-      default:
+      default: {
         return (await syncingAsked(s, e, String(what), a)) ?? '';
+      }
     }
   });
 
@@ -2311,7 +2404,7 @@ function start() {
     // to read here: there's no pen
     const c = courses.find(x => x.code === course);
     const [, , side, day] = c ? String(at).split('/') : [];
-    const key = `${side}/${String(day).replace(/\./g, '-')}`;
+    const key = `${side}/${String(day).replaceAll('.', '-')}`;
     if (!c || !notes.KEY.test(key)) return;
     const dir = path.join(NOTES, c.folder);
     if (at === `${notes.place(c.code, key)}.pdf`) pages.make(dir, c, key);
@@ -2359,59 +2452,6 @@ function start() {
       })
       .catch(() => ''));
   });
-  /**
-   * Drawn off the screen: a hidden window's own picture may never come. It's
-   * there once the page itself is, which is white, and not only the viewer's
-   * dark ground.
-   */
-  function firstPage(file) {
-    const win = new BrowserWindow({
-      show: false,
-      width: 425,
-      height: 550,
-      webPreferences: {
-        sandbox: true,
-        contextIsolation: true,
-        nodeIntegration: false,
-        offscreen: true,
-      },
-    });
-    return new Promise(done => {
-      let dark = false;
-      let last = null;
-      const late = setTimeout(() => done(last), 8000);
-      win.webContents.on('paint', (e, part, p) => {
-        const {width, height} = p.getSize();
-        const bits = p.toBitmap();
-        const at = (x, y) =>
-          bits[4 * (Math.round(y * height) * width + Math.round(x * width))];
-        const white = [
-          [0.2, 0.3],
-          [0.5, 0.3],
-          [0.8, 0.3],
-          [0.2, 0.6],
-          [0.5, 0.6],
-          [0.8, 0.6],
-          [0.5, 0.85],
-        ].filter(([x, y]) => at(x, y) > 245).length;
-        if (white < 2) {
-          dark = true;
-        } else if (dark) {
-          last = p;
-        }
-        // and what's drawn right after it
-        if (dark && white > 4) {
-          clearTimeout(late);
-          setTimeout(() => done(last), 150);
-        }
-      });
-      win
-        .loadURL(`${pathToFileURL(file).href}#toolbar=0&navpanes=0&view=Fit`)
-        .catch(() => done(null));
-    })
-      .then(p => p && p.resize({width: 360}).toJPEG(80))
-      .finally(() => win.destroy());
-  }
 
   handle('vid', (e, key) => {
     const f = find(key);
@@ -2453,10 +2493,10 @@ function start() {
   handle('unblur', (e, key) => {
     const vid = hostOf(key);
     if (!vid) return;
-    const open = vid.sheet || windows.has(`answers|${key}`);
-    if (!open) openAnswers(String(key), true);
-    setClear(String(key), !open || !vid.clear);
-    return open ? 'changed' : 'opened';
+    const isOpen = vid.sheet || windows.has(`answers|${key}`);
+    if (!isOpen) openAnswers(String(key), true);
+    setClear(String(key), !isOpen || !vid.clear);
+    return isOpen ? 'changed' : 'opened';
   });
   // from the main screen's search box, or a map's
   ipcMain.on('typing', (e, on) => {
@@ -2529,7 +2569,7 @@ function start() {
     const vid = windows.get(`vid|${key}`);
     if (vid && !vid.isDestroyed()) {
       vid.webContents
-        .executeJavaScript(`jump(${+t || 0})`, true)
+        .executeJavaScript(`jump(${Number(t) || 0})`, true)
         .catch(() => {});
     }
   });
@@ -2539,7 +2579,7 @@ function start() {
   });
   handle('time', (e, key, t) => {
     const vid = from(e);
-    vid.time = +t || 0;
+    vid.time = Number(t) || 0;
     passOn(vid);
   });
   // a book went to a section (no page), or was turned to a page of the section
@@ -2551,19 +2591,22 @@ function start() {
     // where you are in it, to go on from
     if (
       turned &&
-      its &&
-      its.item.type === 'reading' &&
+      its?.item.type === 'reading' &&
       page >= its.item.first &&
-      page <= its.item.last
+      page <= its.item.last &&
+      progress.get(its.course).of(its.item.id, its.item.was).at !== Number(page)
     ) {
-      if (progress.get(its.course).of(its.item.id, its.item.was).at !== +page) {
-        progress.change(its.course, its.item.id, {at: +page}, its.item.was);
-      }
+      progress.change(
+        its.course,
+        its.item.id,
+        {at: Number(page)},
+        its.item.was,
+      );
     }
-    if (!win.leads) return +page || 1;
+    if (!win.leads) return Number(page) || 1;
     win.time = f
       ? rules.startOf(win.wksht.pages, f.item.section, f.item.first)
-      : +page || 1;
+      : Number(page) || 1;
     passOn(win);
     return win.time;
   });
@@ -2588,22 +2631,22 @@ function start() {
 
   // when its newest file was put there
   handle('version', () =>
-    [
-      import.meta.dirname,
-      path.join(import.meta.dirname, '../shared/rules'),
-      PAGES,
-    ]
-      .flatMap(d =>
+    Math.max(
+      ...[
+        import.meta.dirname,
+        path.join(import.meta.dirname, '../shared/rules'),
+        PAGES,
+      ].flatMap(d =>
         fs
           .readdirSync(d)
           .filter(f => /\.(js|html|css)$/.test(f))
           .map(f => Math.round(fs.statSync(path.join(d, f)).mtimeMs)),
-      )
-      .reduce((n, t) => Math.max(n, t), 0),
+      ),
+    ),
   );
   handle('fullscreen', e => fill(from(e)));
-  handle('part.open', (e, id, where) => {
-    if (Object.hasOwn(PARTS, id)) openPart(id, where);
+  handle('part.open', (e, id, at) => {
+    if (Object.hasOwn(PARTS, id)) openPart(id, at);
   });
   handle('part.shut', (e, id) => {
     partOf(id)?.close();
@@ -2637,7 +2680,7 @@ function start() {
   });
   ipcMain.on('part.at', (e, at) => {
     if (from(e) === main) {
-      for (const id in PARTS) {
+      for (const id of Object.keys(PARTS)) {
         partOf(id)?.webContents.send('at', at);
       }
     }
@@ -2646,7 +2689,7 @@ function start() {
   const from = e => BrowserWindow.fromWebContents(e.sender);
   handle('pdf.spread', async (e, page, load, two) => {
     const win = from(e);
-    const done = await showSpread(win, +page || 1, +load, !!two);
+    const done = await showSpread(win, Number(page) || 1, Number(load), !!two);
     if (win.isDestroyed()) return done;
     // it was in full screen when it closed
     if (win.toFull) {
@@ -2657,13 +2700,13 @@ function start() {
     return done;
   });
   handle('pdf.page', (e, page, load) =>
-    showPage(from(e), +page || 1, +load || 0),
+    showPage(from(e), Number(page) || 1, Number(load) || 0),
   );
   handle('pdf.marks', (e, load, page, marks, colors) =>
     markPdf(
       from(e),
-      +load || 0,
-      +page || 0,
+      Number(load) || 0,
+      Number(page) || 0,
       Array.isArray(marks) ? marks : [],
       colors,
     ),
@@ -2676,16 +2719,16 @@ function start() {
   handle('pdf.now', (e, load) =>
     inViewer(
       from(e),
-      load => {
+      stamp => {
         const v = document.querySelector('pdf-viewer');
         return (
           v &&
           v.loadState_ === 'success' &&
-          String(v.originalUrl).includes(`?${load}#`) &&
+          String(v.originalUrl).includes(`?${stamp}#`) &&
           v.viewport.getMostVisiblePage() + 1
         );
       },
-      +load || 0,
+      Number(load) || 0,
     ),
   );
 
@@ -2839,21 +2882,25 @@ function start() {
           app.relaunch({args: wanted ? [] : [ONLY_SYNC]});
         }
         app.quit();
-      });
+      })
+      .catch(failed);
   });
   // everything is saved and closed by now
   app.on('quit', () => {
     if (installing) update.install();
   });
 
-  app.whenReady().then(() => {
-    startSyncing();
-    if (!process.argv.includes(ONLY_SYNC)) {
-      show();
-    } else if (!syncs()) {
-      app.quit();
-    } // you signed out, or turned it off
-  });
+  app
+    .whenReady()
+    .then(() => {
+      startSyncing();
+      if (!process.argv.includes(ONLY_SYNC)) {
+        show();
+      } else if (!syncs()) {
+        app.quit();
+      } // you signed out, or turned it off
+    })
+    .catch(failed);
   /** The pane itself, once. */
   function show() {
     if (shown) return;

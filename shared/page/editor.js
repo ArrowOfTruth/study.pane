@@ -68,7 +68,7 @@ const same = (css, name) => {
  */
 function clean(html, pasted) {
   const from = new DOMParser().parseFromString(
-    html.replace(/<[^>]+>/g, t => t.replace(/\son\w+\s*=/gi, ' data-x=')),
+    html.replaceAll(/<[^>]+>/g, t => t.replaceAll(/\son\w+\s*=/gi, ' data-x=')),
     'text/html',
   ).body;
   const out = document.createElement('div');
@@ -76,7 +76,7 @@ function clean(html, pasted) {
   const put1 = (what, to, has) => {
     const key = ORDER.filter(k => has[k])
       .map(k => (k === 'ink' ? has.ink : k))
-      .join();
+      .join(',');
     if (
       !last ||
       last.key !== key ||
@@ -101,7 +101,7 @@ function clean(html, pasted) {
   const walk = (a, to, has) => {
     for (const c of a.childNodes) {
       if (c.nodeType === 3) {
-        const s = pasted ? c.data.replace(/[ \t\r\n]+/g, ' ') : c.data;
+        const s = pasted ? c.data.replaceAll(/[ \t\r\n]+/g, ' ') : c.data;
         if (
           s &&
           !(
@@ -131,7 +131,7 @@ function clean(html, pasted) {
         if (own === 'sup') now.sub = false;
       }
       if (st.fontWeight) {
-        now.b = st.fontWeight === 'bold' || +st.fontWeight >= 600;
+        now.b = st.fontWeight === 'bold' || Number(st.fontWeight) >= 600;
       }
       if (st.fontStyle) now.i = st.fontStyle === 'italic';
       if (named) {
@@ -147,7 +147,7 @@ function clean(html, pasted) {
         const e = document.createElement(t);
         to.append(e);
         walk(c, e, now);
-        if (/^H/.test(c.tagName)) {
+        if (c.tagName.startsWith('H')) {
           for (const b of e.querySelectorAll('b')) {
             b.replaceWith(...b.childNodes);
           }
@@ -324,8 +324,8 @@ const TOOLS = [
   ],
   [
     'sup',
-    'Raised, as in Ca\u00b2\u207a',
-    'x\u00b2',
+    'Raised, as in Ca\u00B2\u207A',
+    'x\u00B2',
     () => run('superscript'),
     () => is('superscript'),
     'Ctrl+Shift+=',
@@ -399,7 +399,7 @@ function starts() {
   ) {
     return;
   }
-  const m = /^(?:([-*\u2022])|[1I][.)])[ \u00a0]$/.exec(
+  const m = /^(?:([-*\u2022])|[1I][.)])[ \u00A0]$/.exec(
     t.data.slice(0, s.anchorOffset),
   );
   if (
@@ -454,7 +454,7 @@ function seen() {
   const n = s.rangeCount && s.anchorNode;
   const all = page && page.parentElement;
   if (!n || !page.contains(n)) return;
-  let r =
+  const r =
     s.getRangeAt(0).getClientRects()[0] ||
     (n.nodeType === 1
       ? n.childNodes[s.anchorOffset] || n
@@ -579,7 +579,7 @@ function sheet() {
     'data-k': 'typed',
     oninput: e => {
       lines();
-      if (e.data && /[ \u00a0]$/.test(e.data)) starts();
+      if (e.data && /[ \u00A0]$/.test(e.data)) starts();
       changed();
       seen();
     },
@@ -687,7 +687,8 @@ function takes(n) {
 function shut() {
   done();
   on = null;
-  page = root = null;
+  page = null;
+  root = null;
 }
 addEventListener('resize', () => {
   rule();

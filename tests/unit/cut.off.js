@@ -25,7 +25,7 @@ for (let n = 1; ; n++) {
 
 test(
   'ended at any moment while it saves: everything it said was saved is there, and what was typed too',
-  {timeout: 60000},
+  {timeout: 60_000},
   async t => {
     const once = async k => {
       const top = folder(t);
@@ -47,19 +47,26 @@ test(
       p.stderr.on('data', d => {
         wrong += d;
       });
+      // oxlint-disable-next-line eslint/no-unmodified-loop-condition -- what it says sets them
       while (!/saved/.test(said) && !wrong && p.exitCode === null) {
-        await new Promise(r => setTimeout(r, 5));
+        await new Promise(resolve => {
+          setTimeout(resolve, 5);
+        });
       }
-      await new Promise(r => setTimeout(r, 20 + 37 * k));
-      const over = new Promise(r => p.on('close', r));
+      await new Promise(resolve => {
+        setTimeout(resolve, 20 + 37 * k);
+      });
+      const over = new Promise(resolve => {
+        p.on('close', resolve);
+      });
       p.kill('SIGKILL'); // Windows ends it at once, as Task Manager would
       await over;
       assert.equal(wrong, '');
       const last = w =>
         Math.max(
           0,
-          ...[...said.matchAll(new RegExp(`${w} (\\d+)\\n`, 'g'))].map(
-            m => +m[1],
+          ...[...said.matchAll(new RegExp(`${w} (\\d+)\\n`, 'g'))].map(m =>
+            Number(m[1]),
           ),
         );
       const saved = last('saved');
@@ -76,7 +83,7 @@ test(
       }
       const note = now.kept.notes.own(C).notes['lec/2027-01-19'];
       assert.ok(
-        note && +/(\d+)<\/div>/.exec(note.html)[1] >= typed,
+        note && Number(/(\d+)<\/div>/.exec(note.html)[1]) >= typed,
         `typed up to ${typed}, and there is only ${note && note.html.slice(-20)}`,
       );
       assert.deepEqual(now.save(), [], 'and it goes on from there');

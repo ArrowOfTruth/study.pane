@@ -16,14 +16,14 @@ const items = () => chosen.items?.is || FIRST;
  * colors.
  */
 function put() {
-  ITEMS.forEach(([id], n) => {
+  for (const [n, [id]] of ITEMS.entries()) {
     const s = document.documentElement.style;
     if (chosen.items?.is) {
       s.setProperty(`--is-${id}`, `var(--${DEEP[items()[n] - 1][1]})`);
     } else {
       s.removeProperty(`--is-${id}`);
     }
-  });
+  }
 }
 /** Read them again. True when any changed. */
 async function load() {
@@ -171,11 +171,11 @@ function choices() {
       el(
         'div.list.sample',
         {'aria-hidden': 'true'},
-        ...week.map(([d, ...its]) =>
+        ...week.map(([d, ...classes]) =>
           el(
             'div',
             el('span.no', d),
-            ...its.map(([k, c]) =>
+            ...classes.map(([k, c]) =>
               bar(KIND[k], c, ITEMS.find(x => x[0] === k)[2]),
             ),
           ),
@@ -200,7 +200,7 @@ function choices() {
       ...part(
         'items',
         'What it is',
-        items().join() === FIRST.join(),
+        items().join(',') === FIRST.join(','),
         ...ITEMS.map(([id, , text], n) =>
           row(
             'items',

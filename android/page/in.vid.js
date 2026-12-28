@@ -32,7 +32,7 @@ const keep = () =>
   device.keep(
     Math.max(0, SIZES.indexOf(localStorage.getItem('captions'))),
     Math.max(1, SIZES.indexOf(localStorage.getItem('captions.on'))),
-    +localStorage.getItem('speed') || 1,
+    Number(localStorage.getItem('speed')) || 1,
     localStorage.getItem('transcript') === 'open',
   );
 
@@ -121,8 +121,8 @@ window.pane = {
   },
   /** Where it is in OneDrive, or what's wrong. */
   source: () =>
-    new Promise(f => {
-      answer = f;
+    new Promise(resolve => {
+      answer = resolve;
       device.far();
     }),
   /**

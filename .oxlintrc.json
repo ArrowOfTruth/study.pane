@@ -1,9 +1,160 @@
 {
-  "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["eslint", "typescript", "unicorn", "oxc", "import", "jsdoc", "promise"],
+  // How JavaScript is checked (tools/standards.py), by Google's guide. Every rule is on, but for
+  // the ones here, each with its reason, and the user sees this list.
+  "plugins": [
+    "eslint",
+    "typescript",
+    "unicorn",
+    "oxc",
+    "import",
+    "jsdoc",
+    "promise",
+    "node"
+  ],
   "categories": {
     "correctness": "error",
     "suspicious": "error",
-    "perf": "error"
+    "perf": "error",
+    "pedantic": "error",
+    "style": "error",
+    "restriction": "error"
+  },
+  "env": {"browser": true, "node": true, "es2025": true},
+  "ignorePatterns": ["built/**", "notices/**"],
+  "rules": {
+    // On, the way the guide has them
+    "promise/always-return": ["error", {"ignoreLastCallback": true}],
+    "unicorn/numeric-separators-style": [
+      "error",
+      {"hexadecimal": {"onlyIfContainsSeparator": true}}
+    ],
+    "eslint/curly": ["error", "multi-line"], // a short if may stand on one line
+    "eslint/eqeqeq": ["error", "always", {"null": "ignore"}], // == null is for null and undefined
+    "eslint/func-style": [
+      "error",
+      "declaration",
+      {"allowArrowFunctions": true}
+    ],
+    "eslint/no-implicit-coercion": ["error", {"allow": ["!!"]}],
+    "eslint/no-use-before-define": [
+      "error",
+      {"functions": false, "classes": false, "variables": false}
+    ],
+    "eslint/new-cap": ["error", {"capIsNew": false}],
+    "eslint/no-shadow": ["error", {"hoist": "functions"}],
+    "eslint/no-unused-vars": [
+      "error",
+      {"args": "after-used", "caughtErrors": "all", "ignoreRestSiblings": true}
+    ],
+    // Names of Chrome's own PDF viewer
+    "eslint/no-underscore-dangle": [
+      "error",
+      {
+        "allow": [
+          "arrowUpDownHandler_",
+          "gestureDetector_",
+          "loadState_",
+          "pluginController_",
+          "savedZoom_",
+          "viewportChangedCallback_"
+        ]
+      }
+    ],
+    "unicorn/consistent-function-scoping": [
+      "error",
+      {"checkArrowFunctions": false}
+    ],
+    "unicorn/prefer-export-from": ["error", {"checkUsedVariables": false}],
+
+    // They contradict the guide, Prettier's layout, or another rule
+    "eslint/one-var": "off", // the guide: one variable a declaration
+    "eslint/sort-vars": "off",
+    "eslint/no-eq-null": "off", // the guide: == null
+    "eslint/init-declarations": "off", // no-undef-init has it the other way
+    "eslint/no-inline-comments": "off",
+    "eslint/no-nested-ternary": "off",
+    "unicorn/no-nested-ternary": "off", // wants the parentheses that Prettier takes out
+    "import/no-named-export": "off", // the guide: named exports only
+    "import/prefer-default-export": "off",
+    "import/group-exports": "off",
+    "import/exports-last": "off",
+
+    // They forbid a part of the language that the guide allows
+    "eslint/no-bitwise": "off",
+    "eslint/no-continue": "off",
+    "eslint/no-plusplus": "off",
+    "eslint/no-ternary": "off",
+    "eslint/no-undefined": "off",
+    "oxc/no-async-await": "off",
+    "oxc/no-optional-chaining": "off",
+    "oxc/no-rest-spread-properties": "off",
+    "import/no-namespace": "off",
+    "import/no-unassigned-import": "off", // a part of the pane adds itself when it's loaded
+    "unicorn/no-null": "off",
+
+    // How long and branched, and numbers: off for Python and Kotlin too
+    "eslint/complexity": "off",
+    "eslint/id-length": "off",
+    "eslint/max-classes-per-file": "off",
+    "eslint/max-depth": "off",
+    "eslint/max-lines": "off",
+    "eslint/max-lines-per-function": "off",
+    "eslint/max-params": "off",
+    "eslint/max-statements": "off",
+    "eslint/no-magic-numbers": "off",
+    "import/max-dependencies": "off",
+    "unicorn/max-nested-calls": "off",
+
+    // About another kind of program: a server, or a page that knows no files
+    "import/no-nodejs-modules": "off",
+    "import/no-relative-parent-imports": "off",
+    "node/no-process-env": "off",
+    "node/no-sync": "off",
+    "node/no-top-level-await": "off",
+
+    "eslint/no-console": "off", // how a command answers, as print in Python
+    "typescript/no-dynamic-delete": "off", // lists by name, as they stand in a file
+
+    // One that contradicts Prettier, which writes a hexadecimal number in small letters
+    "unicorn/number-literal-case": "off",
+
+    // Commands end with a number that says how it went
+    "unicorn/no-process-exit": "off",
+
+    // A page's script is one, as an old kind of script: nothing can wait at its top
+    "unicorn/prefer-top-level-await": "off",
+
+    // About functions of an older kind: one that's called back with an error first, and var in a loop
+    "node/callback-return": "off",
+    "eslint/no-loop-func": "off",
+
+    // Taste, which the guide leaves open
+    "eslint/capitalized-comments": "off",
+    "eslint/no-empty-function": "off", // a step that does nothing, on purpose
+    "eslint/class-methods-use-this": "off",
+    "eslint/no-negated-condition": "off",
+    "eslint/no-param-reassign": "off",
+    "eslint/prefer-destructuring": "off",
+    "eslint/prefer-named-capture-group": "off",
+    "eslint/require-unicode-regexp": "off",
+    "eslint/require-await": "off", // async, so that it answers as its twin in the other app does
+    "eslint/sort-imports": "off",
+    "eslint/sort-keys": "off",
+    "jsdoc/require-param": "off", // the guide: only where it says more than the name
+    "jsdoc/require-returns": "off",
+    "promise/avoid-new": "off",
+    "promise/prefer-await-to-then": "off",
+    "unicorn/catch-error-name": "off",
+    "unicorn/custom-error-definition": "off",
+    "unicorn/explicit-length-check": "off",
+    "unicorn/no-await-expression-member": "off",
+    "unicorn/no-negated-condition": "off",
+    "unicorn/no-unreadable-array-destructuring": "off",
+    "unicorn/prefer-add-event-listener": "off",
+    "unicorn/prefer-global-this": "off",
+    "oxc/no-map-spread": "off",
+
+    // One thing after the other, on purpose: files on their way to OneDrive, and steps of a test
+    "eslint/no-await-in-loop": "off"
   }
 }

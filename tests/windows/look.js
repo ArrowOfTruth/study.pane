@@ -1,7 +1,7 @@
 // the main screen's new look: the strip of chapters, the section and vid to go
 // on with, its wksht in the same line, and the map or the guide beside it
-export default async t => {
-  const {say, wait, calm, until, byKind, js, shot, J} = t;
+export const run = async t => {
+  const {say, calm, until, byKind, js, shot, J} = t;
   const m = await until(() => byKind('main')[0]);
   await until(() => js(m, "!!document.querySelector('.row')"));
   await js(m, "show('kite.101','lec','kite.101/lec/ch.18')");
@@ -11,7 +11,7 @@ export default async t => {
   const u = V.courses
     .find(c => c.code === 'kite.101')
     .groups.flatMap(g => g.units)
-    .find(u => u.scope === 'ch.18');
+    .find(x => x.scope === 'ch.18');
   const four = u.items.find(i => i.id === K(4));
   const vids = u.items.filter(i => i.type === 'vid');
   const size = async (w, h) => {
@@ -23,7 +23,7 @@ export default async t => {
     const w = await until(() => byKind('pages')[0]);
     const s = await until(() =>
       js(w, 'location.search')
-        .then(s => s.length > 5 && s)
+        .then(x => x.length > 5 && x)
         .catch(() => 0),
     );
     await calm();
@@ -82,10 +82,10 @@ export default async t => {
   );
   await js(b, `pane.place(${four.first + 2},'${C}|${K(4)}',true)`);
   say(
-    !!(await until(() => J(C).items[K(4)]?.at === four.first + 2, 12000)),
+    !!(await until(() => J(C).items[K(4)]?.at === four.first + 2, 12_000)),
     'the page you stopped at is saved',
   );
-  const p = +four.printed.split(/\D/)[0] + 2;
+  const p = Number(four.printed.split(/\D/)[0]) + 2;
   say(
     !!(await until(
       async () => (await text('#body .card.now')).includes(`Resume at p. ${p}`),
@@ -104,15 +104,17 @@ export default async t => {
   await until(() => b.isDestroyed());
   await js(m, "document.querySelector('#body .card.now .dot').click()");
   let x = await asked();
-  say(+x.q.get('page') === four.first + 2, 'the button opens the book there', [
-    ...x.q,
-  ]);
+  say(
+    Number(x.q.get('page')) === four.first + 2,
+    'the button opens the book there',
+    [...x.q],
+  );
   await shut(x.w);
   const five = u.items.find(i => i.id === K(5));
   await js(m, `document.querySelector('[data-k="ow${K(5)}"]').click()`);
   x = await asked();
   say(
-    +x.q.get('page') === five.part && five.part > 1,
+    Number(x.q.get('page')) === five.part && five.part > 1,
     'Wksht opens the wksht where the section starts',
     [x.q.get('page'), five.part],
   );
@@ -120,8 +122,8 @@ export default async t => {
   await js(m, `document.querySelector('[data-k="oa${K(5)}"]').click()`);
   x = await asked();
   say(
-    +x.q.get('page') === five.part &&
-      /answers\.pdf/.test(x.q.get('file') || [...x.q].join()),
+    Number(x.q.get('page')) === five.part &&
+      /answers\.pdf/.test(x.q.get('file') || [...x.q].join(',')),
     'Answers opens them at the same page',
     x.q.get('page'),
   );
@@ -179,7 +181,7 @@ export default async t => {
       "(()=>{const s=document.querySelector('.stage2');return s.scrollWidth-s.clientWidth})()",
     );
     say(over <= 1, `part ${n + 1} fits across`, over);
-    await shot(m, 'map.' + n);
+    await shot(m, `map.${n}`);
   }
   await key('FP');
   say(
@@ -215,7 +217,7 @@ export default async t => {
     !!(await until(() =>
       js(m, "!!document.querySelector('.course .chap.on')"),
     )) &&
-      /^Ch 18 The Parts of a Kite/.test(await text('.chap.on')) &&
+      (await text('.chap.on')).startsWith('Ch 18 The Parts of a Kite') &&
       (await js(
         m,
         "document.querySelector('.chap.on').parentElement.querySelectorAll('.topic').length===13&&[...document.querySelectorAll('.topic')].every(e=>e.scrollWidth<=e.clientWidth+1)&&document.querySelectorAll('.part3').length>1&&document.querySelectorAll('.course section').length>1&&(a=>a[0].top===a[1].top&&a[0].right<a[1].left)([...document.querySelectorAll('.course section')].map(e=>e.getBoundingClientRect()))",
@@ -259,7 +261,7 @@ export default async t => {
   await js(m, "menus.open('classes')");
   await click1('.courses [data-k="kite.101|lab"]');
   say(
-    /^Practical 1/.test(await text('.courses3')) &&
+    (await text('.courses3')).startsWith('Practical 1') &&
       /KITE 101 LAB/.test(await text('.course .calhead')),
     'LAB in the classes shows the lab here too',
     (await text('.courses3')).slice(0, 80),
@@ -272,7 +274,7 @@ export default async t => {
   );
   await calm();
   say(
-    /^Ch 20/.test(await text('.chap.on')) &&
+    (await text('.chap.on')).startsWith('Ch 20') &&
       /Box Kites/.test(await text('.head')),
     'a chapter on it opens beside it',
     await text('.chap.on'),
@@ -287,7 +289,7 @@ export default async t => {
   );
   await calm();
   say(
-    /^Calendar Month Week Today/.test(await text('dialog')),
+    (await text('dialog')).startsWith('Calendar Month Week Today'),
     'a right click or a long press gives a menu',
     await text('dialog'),
   );
@@ -343,7 +345,7 @@ export default async t => {
     (await js(
       m,
       "document.getElementById('fit').hidden&&!!document.querySelector('.fits .steps')",
-    )) && /^Where 18-4 fits/.test(await text('.fits')),
+    )) && (await text('.fits')).startsWith('Where 18-4 fits'),
     "in a smaller window, only the section's part of the map",
     await text('.fits'),
   );
@@ -356,7 +358,7 @@ export default async t => {
         m,
         "document.body.classList.contains('big')&&document.querySelector('#fit').children.length>1&&document.querySelector('.leave').getBoundingClientRect().right>innerWidth-40",
       ),
-      k + ' has the whole window, with an X at its upper right',
+      `${k} has the whole window, with an X at its upper right`,
     );
     await click1('[data-k=close]');
     say(
@@ -374,7 +376,7 @@ export default async t => {
   for (const k of ['vids', 'files']) {
     await js(m, `document.querySelector('[data-k=tab${k}]').click()`);
     await calm();
-    await shot(m, 'phone.' + k);
+    await shot(m, `phone.${k}`);
   }
   say(
     await js(m, 'document.documentElement.scrollWidth<=innerWidth'),

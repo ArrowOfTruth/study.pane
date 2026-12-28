@@ -2,11 +2,12 @@
 // page may load, what other apps may open, and what may leave the device.
 import test from 'node:test';
 import {PANE, assert, fs, path, read} from '../runners/unit.kit.js';
+
 const files = (dir, ends) =>
   fs
     .readdirSync(path.join(PANE, dir), {recursive: true})
     .filter(f => f.endsWith(ends))
-    .map(f => `${dir}/${f.replace(/\\/g, '/')}`);
+    .map(f => `${dir}/${f.replaceAll('\\', '/')}`);
 
 test('every page of ours loads only what comes with it: nothing from the internet, and no script written into a page', () => {
   const pages = [
@@ -64,7 +65,7 @@ test("the Android app: other apps can open only its three front doors, nothing i
   ]
     .filter(([all]) => /exported="true"/.test(all))
     .map(([, , n]) => n);
-  assert.deepEqual(open.filter(n => !/Start|Boot/.test(n)).sort(), [
+  assert.deepEqual(open.filter(n => !/Start|Boot/.test(n)).toSorted(), [
     '.DriveActivity',
     '.MainActivity',
     '.ShareActivity',

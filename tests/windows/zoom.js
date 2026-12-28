@@ -1,7 +1,7 @@
 // nothing on the main screen, in Settings, or in a vid's window zooms: not with
 // two fingers, not with Ctrl and the wheel, and not with Ctrl and + or -. A
 // PDF's pages still do (books.js)
-export default async t => {
+export const run = async t => {
   const {say, calm, until, byKind, js} = t;
   const C = 'kite.101';
   const m = await until(() => byKind('main')[0]);
@@ -20,7 +20,7 @@ export default async t => {
     const fingers = (type, ...xs) =>
       d.sendCommand('Input.dispatchTouchEvent', {
         type,
-        touchPoints: xs.map((x, id) => ({x, y, id})),
+        touchPoints: xs.map((px, id) => ({x: px, y, id})),
       });
     await fingers('touchStart', x - 20, x + 20);
     for (const n of [60, 110, 160]) {
@@ -30,7 +30,10 @@ export default async t => {
     await calm();
     {
       const n = await at();
-      say(n.join() === was.join(), `${name}: two fingers don't zoom`, [was, n]);
+      say(n.join(',') === was.join(','), `${name}: two fingers don't zoom`, [
+        was,
+        n,
+      ]);
     }
     c.sendInputEvent({
       type: 'mouseWheel',
@@ -49,7 +52,7 @@ export default async t => {
     await calm();
     const n = await at();
     say(
-      n.join() === was.join() && c.getZoomLevel() === 0,
+      n.join(',') === was.join(',') && c.getZoomLevel() === 0,
       `${name}: Ctrl with the wheel, +, or - doesn't either`,
       [was, n, c.getZoomLevel()],
     );
@@ -78,7 +81,7 @@ export default async t => {
   const v = await until(() => byKind('vid')[0]);
   await until(
     () => js(v, "document.querySelector('video').readyState>2"),
-    20000,
+    20_000,
   );
   await none(v, "a vid's window");
   t.app.exit(0);

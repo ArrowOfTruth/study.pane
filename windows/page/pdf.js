@@ -20,10 +20,11 @@ let wksht = 0;
 // Load the PDF, then have main.js fit it to the window, a book with two pages
 // side by side. Don't hide it meanwhile: a hidden PDF never finishes loading.
 function open(page) {
-  const load = (wksht = Date.now());
-  frame.src = `${q.get('file')}?${load}#page=${page}&view=Fit&navpanes=0`;
+  const nth = Date.now();
+  wksht = nth;
+  frame.src = `${q.get('file')}?${nth}#page=${page}&view=Fit&navpanes=0`;
   // without it the PDF is still there, one page at a time
-  return pane.spread(page, load, !!q.get('two')).catch(() => {});
+  return pane.spread(page, nth, !!q.get('two')).catch(() => {});
 }
 // The viewer goes to another page as it is, so a zoom you chose stays. If it
 // can't, the PDF is loaded again.
@@ -48,11 +49,11 @@ async function load() {
   const r = rows[n];
   document.querySelector('h1').textContent = r.title;
   document.querySelector('h1').title = r.title;
-  document.getElementById('pages').textContent =
+  document.querySelector('#pages').textContent =
     `${r.section}, ${/^\d+$/.test(r.printed) ? 'p.' : 'pp.'} ${r.printed}`;
-  document.getElementById('done').checked = !!r.done;
-  document.getElementById('prev').disabled = n === 0;
-  document.getElementById('next').disabled = n === rows.length - 1;
+  document.querySelector('#done').checked = !!r.done;
+  document.querySelector('#prev').disabled = n === 0;
+  document.querySelector('#next').disabled = n === rows.length - 1;
 }
 const keyOf = r => `${key.split('|')[0]}|${r.id}`;
 const move = by => {
@@ -61,9 +62,9 @@ const move = by => {
   load();
   jump(r);
 };
-document.getElementById('prev').onclick = () => move(-1);
-document.getElementById('next').onclick = () => move(1);
-document.getElementById('done').onchange = e =>
+document.querySelector('#prev').onclick = () => move(-1);
+document.querySelector('#next').onclick = () => move(1);
+document.querySelector('#done').onchange = e =>
   pane.mark(key, e.target.checked);
 
 // A book is at the page you turned it to, or at the section you went to: that
@@ -86,7 +87,8 @@ async function reached(page, section, turned) {
 async function settle(getting) {
   moving++;
   await getting;
-  seen = at = 0;
+  seen = 0;
+  at = 0;
   moving--;
 }
 function jump(r) {
@@ -97,9 +99,9 @@ function jump(r) {
 // What you came for stands out on its page (a flashcard's spot in the book,
 // from places.py), until you put it away. It's drawn over the page, never in
 // it.
-const marksKey = document.getElementById('marks');
-const color = n =>
-  getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const marksKey = document.querySelector('#marks');
+const color = kind =>
+  getComputedStyle(document.documentElement).getPropertyValue(kind).trim();
 // spot: { page, marks: [[left, top, right, bottom], ...], as parts of the page
 // }
 let spot = null;
@@ -119,7 +121,7 @@ function marks(page, its) {
   marking = true;
   marksKey.hidden = !spot;
   marksKey.setAttribute('aria-pressed', true);
-  document.getElementById('unmarked').hidden = its !== null;
+  document.querySelector('#unmarked').hidden = its !== null;
   return mark();
 }
 // shown again, it's also where you go
@@ -143,7 +145,8 @@ async function look() {
   const inside = r => page <= r.last && page + 1 >= r.first; // two pages show
   if (rows[n] && !inside(rows[n])) {
     const r =
-      rows.find(r => page >= r.first && page <= r.last) || rows.find(inside);
+      rows.find(x => page >= x.first && page <= x.last) ||
+      rows.find(x => inside(x));
     if (r) {
       key = keyOf(r);
       load();
@@ -165,10 +168,10 @@ function answersKey() {
 function toggleSheet() {
   sheetOn = !sheetOn;
   if (!sheet) {
-    sheet = new Sheet(document.getElementById('sheet'), lead, () => {});
+    sheet = new Sheet(document.querySelector('#sheet'), lead, () => {});
     sheet.now = now;
   }
-  document.getElementById('sheet').classList.toggle('off', !sheetOn);
+  document.querySelector('#sheet').classList.toggle('off', !sheetOn);
   hang();
   over.setAttribute('aria-pressed', sheetOn);
   pane.sheet(sheetOn).catch(() => {});
@@ -190,7 +193,8 @@ async function turn(by) {
   // from the answers window
   const from = goal || at || (await pane.pageNow(wksht).catch(() => 0));
   if (!from) return;
-  const page = (goal = Math.max(1, from + by));
+  const page = Math.max(1, from + by);
+  goal = page;
   await settle(go(page));
   if (goal !== page) return;
   goal = 0;
@@ -200,8 +204,8 @@ async function turn(by) {
 
 // A wksht's answers over it, on the page you're on: the two PDFs have the same
 // pages. They aren't blurred, since you asked for them.
-const over = document.getElementById('over');
-const answers = document.getElementById('answers');
+const over = document.querySelector('#over');
+const answers = document.querySelector('#answers');
 let on = false;
 let loaded = 0;
 async function toggleAnswers() {
@@ -246,36 +250,39 @@ over.hidden = !q.get('answers');
 over.onclick = () => act('over');
 function drawWindow() {
   // only what does something now
-  document.getElementById('clear').hidden = !windowOn && !sheetOn;
-  document.getElementById('window').setAttribute('aria-pressed', windowOn);
+  document.querySelector('#clear').hidden = !windowOn && !sheetOn;
+  document.querySelector('#window').setAttribute('aria-pressed', windowOn);
   over.hidden = windowOn;
 }
 if (lead && q.get('answers')) {
-  const own = document.getElementById('window');
-  const clear = document.getElementById('clear');
+  const own = document.querySelector('#window');
+  const clear = document.querySelector('#clear');
   own.hidden = false;
-  pane.onWindow(on => {
-    windowOn = on;
-    if (on && sheetOn) {
+  pane.onWindow(isOn => {
+    windowOn = isOn;
+    if (isOn && sheetOn) {
       toggleSheet();
     } else {
       drawWindow();
     }
   });
-  pane.hasWindow(lead).then(on => {
-    windowOn = on;
-    drawWindow();
-  });
+  pane
+    .hasWindow(lead)
+    .then(isOn => {
+      windowOn = isOn;
+      drawWindow();
+    })
+    .catch(() => {}); // the pane is closing
   over.textContent = 'Answers over book';
   own.onclick = () => {
     localStorage.removeItem('answers.book');
     pane.openAnswers(lead);
   };
   clear.onclick = unblur;
-  pane.onClear(on => {
-    sheet?.clear(on);
-    clear.textContent = on ? 'Blur answers' : 'Unblur answers';
-    clear.setAttribute('aria-pressed', on);
+  pane.onClear(isOn => {
+    sheet?.clear(isOn);
+    clear.textContent = isOn ? 'Blur answers' : 'Unblur answers';
+    clear.setAttribute('aria-pressed', isOn);
   });
   // so the next book opens without them
   pane.onAnswersClosed(() => localStorage.setItem('answers.book', 'closed'));
@@ -287,23 +294,25 @@ if (lead && q.get('answers')) {
 async function hints() {
   const k = await pane.keys();
   const of = a => hintOf(k, a);
-  document.getElementById('full').title = `Full screen, on or off${of('full')}`;
+  document.querySelector('#full').title = `Full screen, on or off${of('full')}`;
   pullHint(k);
   over.title = `Show or hide the answers ${lead ? 'over the book' : 'for this page'}${of('over')}`;
   marksKey.title = `Hide the highlight, or show it again${of('marks')}`;
-  document.getElementById('clear').title =
+  document.querySelector('#clear').title =
     `Read the answers without the mouse over them, or blur them again${of('over')}`;
 }
 hints();
 pane.onChange(hints);
-fullButton(document.getElementById('full'), () => pane.full());
+fullButton(document.querySelector('#full'), () => pane.full());
 
 document.querySelector('h1').textContent = q.get('title');
 if (q.get('by')) document.querySelector('.name').after(tag(q.get('by')));
-const opened = settle(open(+q.get('page')));
+const opened = settle(open(Number(q.get('page'))));
 // "null": there are none
 if (q.get('marks')) {
-  opened.then(() => marks(+q.get('page'), JSON.parse(q.get('marks'))));
+  opened
+    .then(() => marks(Number(q.get('page')), JSON.parse(q.get('marks'))))
+    .catch(() => {}); // the book is there without them
 }
 pane.onGo(async to => {
   // asked for at another place while it's open

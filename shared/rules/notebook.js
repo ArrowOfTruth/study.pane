@@ -73,9 +73,9 @@ YOURS.notes = {
   blank,
   parse,
   fits: x => !!x && KEY.test(x.key) && fits(x.note),
-  add: (waits = {}, {key, note, last}) => ({
+  add: (waits, {key, note, last}) => ({
     ...waits,
-    [key]: [note, waits[key] ? waits[key][1] : last || 0],
+    [key]: [note, waits?.[key] ? waits[key][1] : last || 0],
   }),
   join: (d, waits, me) => {
     for (const [key, [note, last]] of Object.entries(waits)) {
@@ -88,7 +88,7 @@ YOURS.notes = {
 // that says so: a note keeps just how far in each line is, so a change here
 // changes every note there is, at once. A name is one of CSS's own ways to
 // count; a sign is a bullet. Further in than these, the bullets start over.
-const BULLETS = ['\u2022', '\u25e6', '\u25aa', '\u2013', '\u203a'];
+const BULLETS = ['\u2022', '\u25E6', '\u25AA', '\u2013', '\u203A'];
 const LEVELS = {
   ol: ['upper-roman', 'decimal', 'upper-alpha', 'lower-alpha', ...BULLETS],
   ul: BULLETS,
@@ -98,15 +98,11 @@ const levels = () =>
     .flatMap(([t, all]) =>
       Array.from({length: 15}, (_, n) => {
         const look = all[n] || BULLETS[(n - all.length) % BULLETS.length];
-        return `.typed ${Array(n + 1)
-          .fill(t)
-          .join(
-            ' ',
-          )} { list-style-type: ${/^[a-z-]{2,}$/.test(look) ? look : `"${look}\\00a0\\00a0"`}; }`;
+        return `.typed ${Array.from({length: n + 1}, () => t).join(' ')} { list-style-type: ${/^[a-z-]{2,}$/.test(look) ? look : `"${look}\\00a0\\00a0"`}; }`;
       }),
     )
     .join('\n');
-const empty = html => !html.replace(/<[^>]*>|&nbsp;|\s/g, '');
+const empty = html => !html.replaceAll(/<[^>]*>|&nbsp;|\s/g, '');
 /**
  * One note from every device's version of it, [{ device, ...note }]: { html,
  * at, saw: all of them, for the version made from this one }.
@@ -120,7 +116,7 @@ function best(all) {
   }
   const live = all
     .filter(v => !all.some(w => w !== v && (w.saw[v.device] || 0) >= v.at))
-    .sort((a, b) => b.at - a.at);
+    .toSorted((a, b) => b.at - a.at);
   const [first, ...rest] = live;
   if (!first) return null;
   const more = rest.filter(
@@ -177,12 +173,12 @@ const COUNT = {
  * page's own list, which counts by LEVELS at every level, the way it does here.
  */
 function markdown(html) {
-  const spaces = s => s.replace(/&nbsp;|\u00a0/g, ' ');
+  const spaces = s => s.replaceAll(/&nbsp;|\u00A0/g, ' ');
   const plain = s =>
     spaces(s)
-      .replace(/&lt;/g, '<')
-      .replace(/&gt;/g, '>')
-      .replace(/&amp;/g, '&');
+      .replaceAll('&lt;', '<')
+      .replaceAll('&gt;', '>')
+      .replaceAll('&amp;', '&');
   const lists = [];
   const marks = {b: '**', i: '*', s: '~~'};
   // page: how many lists in, in one that's written as a page's own
@@ -266,8 +262,8 @@ function markdown(html) {
     }
   }
   return out
-    .replace(/[ \t]+$/gm, '')
-    .replace(/\n{3,}/g, '\n\n')
+    .replaceAll(/[ \t]+$/gm, '')
+    .replaceAll(/\n{3,}/g, '\n\n')
     .trim();
 }
 /**
@@ -276,7 +272,7 @@ function markdown(html) {
  */
 function place(course, key) {
   const [side, day] = key.split('/');
-  const d = day.replace(/-/g, '.');
+  const d = day.replaceAll('-', '.');
   return `product/notes/${side}/${d}/${course}.${side}.${d}.notes`;
 }
 

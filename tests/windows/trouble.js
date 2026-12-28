@@ -1,7 +1,8 @@
 // what the panel says when something can't be shown, how to go on from there,
 // and the menus of its buttons
 import {ipcMain} from 'electron';
-export default async t => {
+
+export const run = async t => {
   const {say, until, byKind, js, calm} = t;
   const U = 'kite.101/lec/ch.18';
   const m = await until(() => byKind('main')[0]);
@@ -37,7 +38,7 @@ export default async t => {
       !!(await until(async () =>
         /^This map can't be read: .*the file is damaged/.test(await says()),
       )),
-      'it says what is wrong: ' + part,
+      `it says what is wrong: ${part}`,
       await says(),
     );
     now(name, () => ({wrong: 'It was made for an older pane.'}));
@@ -87,8 +88,8 @@ export default async t => {
     );
   await type('zzzz');
   say(
-    /^Nothing on this map has "zzzz"/.test(
-      await js(m, "fit.querySelector('.courses3').textContent"),
+    (await js(m, "fit.querySelector('.courses3').textContent")).startsWith(
+      'Nothing on this map has "zzzz"',
     ),
     'nothing found is said',
   );
@@ -111,7 +112,7 @@ export default async t => {
   const a = await fold();
   const b = await fold();
   say(
-    a !== b && /true$/.test(a) && /true$/.test(b),
+    a !== b && a.endsWith('true') && b.endsWith('true'),
     'a chapter folds and unfolds, and the keyboard stays on it',
     [a, b],
   );
@@ -137,7 +138,7 @@ export default async t => {
     return l.length && l;
   });
   say(
-    its && its.join() === real.map.panels.map(p => p.title).join(),
+    its && its.join(',') === real.map.panels.map(p => p.title).join(','),
     "the concept map's menu has its parts",
     its,
   );
@@ -145,7 +146,7 @@ export default async t => {
   say(
     (await arrow('ArrowDown')) === its[1] &&
       (await arrow('ArrowUp')) === its[0] &&
-      (await arrow('ArrowUp')) === its[its.length - 1],
+      (await arrow('ArrowUp')) === its.at(-1),
     'the arrows go through it, and around',
   );
   await js(m, "document.querySelectorAll('dialog button.line')[1].click()");
@@ -165,7 +166,7 @@ export default async t => {
   });
   say(
     its &&
-      its.join() === 'Sync now,Settings' &&
+      its.join(',') === 'Sync now,Settings' &&
       /^This list is from .*OneDrive takes what you save/.test(
         await js(m, "document.querySelector('dialog .says').textContent"),
       ),

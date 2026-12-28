@@ -5,7 +5,7 @@
 // speaks Socket.IO 4 over a WebSocket, of which this is the little that's
 // needed. The Android app has the same (Live.kt).
 // ms before it's tried again: at first, at most, and after OneDrive said no
-const FIRST = 5_000;
+const FIRST = 5000;
 const MOST = 120_000;
 const LATER = 600_000;
 // ms: how long an address is used when OneDrive doesn't say, and how long
@@ -26,7 +26,8 @@ class Live {
     first = FIRST,
   }) {
     Object.assign(this, {address, news, state, Socket, first});
-    this.on = this.over = false;
+    this.on = false;
+    this.over = false;
   }
   start() {
     if (this.going) return;
@@ -53,9 +54,9 @@ class Live {
       this.set(false);
       if (Date.now() - began > MOST) wait = this.first; // it worked for a while
       if (!this.over) {
-        await new Promise(r => {
-          this.wake = r;
-          setTimeout(r, no ? LATER : wait).unref?.();
+        await new Promise(resolve => {
+          this.wake = resolve;
+          setTimeout(resolve, no ? LATER : wait).unref?.();
         });
       }
       wait = Math.min(MOST, 2 * wait);
@@ -79,7 +80,7 @@ class Live {
       ),
     );
     if (this.over) return;
-    await new Promise((done, bad) => {
+    await new Promise((resolve, reject) => {
       const w = new this.Socket(
         `${u.protocol === 'https:' ? 'wss' : 'ws'}://${u.host}/socket.io/?${u.search.slice(1)}${u.search ? '&' : ''}EIO=4&transport=websocket`,
       );
@@ -95,9 +96,9 @@ class Live {
           /* it's gone */
         }
         if (e) {
-          bad(e);
+          reject(e);
         } else {
-          done();
+          resolve();
         }
       };
       const hear = () => {

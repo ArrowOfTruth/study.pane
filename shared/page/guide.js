@@ -13,7 +13,8 @@ function ready(d) {
     'body{background:none}main{max-width:none;padding:0 2px 40px}main>h1{display:none}main>nav{margin-top:0}@media (pointer:fine){::-webkit-scrollbar{width:8px;height:8px}::-webkit-scrollbar-thumb{border-radius:4px;background:color-mix(in srgb,var(--soft) 28%,transparent)}}';
   d.head.append(s);
   for (const b of d.querySelectorAll('nav button')) {
-    b.onclick = () => d.getElementById(b.dataset.to).scrollIntoView();
+    b.onclick = () =>
+      d.querySelector(`#${CSS.escape(b.dataset.to)}`).scrollIntoView();
   }
 }
 parts.add({
@@ -43,7 +44,7 @@ parts.add({
       parts.head('study.guide', `${c.name}, ${u.label}`, 'Study guide'),
       el('iframe', {
         title: 'Study guide',
-        srcdoc: page.html.replace(/<script\b[^]*?<\/script>/g, ''),
+        srcdoc: page.html.replaceAll(/<script\b[^]*?<\/script>/g, ''),
         onload: e => ready(e.target.contentDocument),
       }),
     );

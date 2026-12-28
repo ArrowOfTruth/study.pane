@@ -17,6 +17,7 @@ import {
   put,
   unitOf,
 } from '../runners/unit.kit.js';
+
 const took = f => {
   const t = process.hrtime.bigint();
   const v = f();
@@ -24,7 +25,7 @@ const took = f => {
 };
 
 test('60,000 answers to 2,000 flashcards are worked out in under 2 seconds', () => {
-  const lines = Array.from({length: 60000}, (_, n) => [
+  const lines = Array.from({length: 60_000}, (_, n) => [
     `ch.18:C-${n % 2000}`,
     1 + ((n * 7) % 4),
     NOON - 1000 * DAY + n * 14e5,

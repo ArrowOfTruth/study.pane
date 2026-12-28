@@ -14,6 +14,7 @@ import path from 'node:path';
 import zlib from 'node:zlib';
 import {named} from './courses.js';
 import {KINDS as FILE_OF_KINDS} from './where.js';
+
 const KINDS = JSON.parse(fs.readFileSync(FILE_OF_KINDS, 'utf8')).kinds;
 const X = 'extracurricular.';
 const VIDS = KINDS.find(k => k.id === 'vid.saved').ext;
@@ -113,7 +114,7 @@ const extOf = f => path.extname(f).slice(1).toLowerCase();
 const plain = s =>
   s
     .toLowerCase()
-    .replace(/[^a-z0-9]+/g, ' ')
+    .replaceAll(/[^a-z0-9]+/g, ' ')
     .trim();
 const two = n => String(n).padStart(2, '0');
 const sideOf = unit => unit.slice(0, 3);
@@ -178,7 +179,7 @@ async function words(file, pdf = async () => '') {
   const ext = extOf(file);
   try {
     if (fs.statSync(file).size > 80e6) return '';
-    if (ext === 'pdf') return (await pdf(file)).slice(0, 20000);
+    if (ext === 'pdf') return (await pdf(file)).slice(0, 20_000);
     if (ext === 'docx' || ext === 'pptx') {
       const want =
         ext === 'docx'
@@ -188,12 +189,12 @@ async function words(file, pdf = async () => '') {
       return want
         .map(n => got[n] || '')
         .join(' ')
-        .replace(/<\/(w|a):p>/g, ' ')
-        .replace(/<[^>]+>/g, '')
-        .slice(0, 20000);
+        .replaceAll(/<\/(w|a):p>/g, ' ')
+        .replaceAll(/<[^>]+>/g, '')
+        .slice(0, 20_000);
     }
     if (['txt', 'md', 'url', 'csv'].includes(ext)) {
-      return fs.readFileSync(file, 'utf8').slice(0, 20000);
+      return fs.readFileSync(file, 'utf8').slice(0, 20_000);
     }
   } catch {
     /* damaged, or locked with a password: then it goes by its name */
@@ -216,7 +217,7 @@ const yt = s => (/(?:[?&]v=|youtu\.be\/)([\w-]{11})/.exec(s) || [])[1];
 const SMALL = /^(the|an?) /;
 /** How well some words fit a chapter or exercise: its number, or its title. */
 function fits(u, name, text) {
-  const n = +u.unit.slice(-2);
+  const n = Number(u.unit.slice(-2));
   const num = new RegExp(
     sideOf(u.unit) === 'lec'
       ? ` (?:ch|chp|chap|chapter) ?0?${n} `
@@ -238,7 +239,7 @@ function fits(u, name, text) {
 /** How well they fit a course: its code, or its professor. */
 function names(c, name, text) {
   let score = 0;
-  const own = [c.code, c.name].map(plain);
+  const said = [c.code, c.name].map(x => plain(x));
   const who = plain(c.by || '')
     .split(' ')
     .pop();
@@ -247,8 +248,8 @@ function names(c, name, text) {
     [text, 3],
   ]) {
     if (
-      own.some(
-        x => s.includes(` ${x} `) || s.includes(` ${x.replace(/ /g, '')} `),
+      said.some(
+        x => s.includes(` ${x} `) || s.includes(` ${x.replaceAll(' ', '')} `),
       )
     ) {
       score += much;
@@ -258,8 +259,8 @@ function names(c, name, text) {
   return score;
 }
 /** The one with the most, only if no other has as much. */
-function best(all) {
-  const s = all.filter(x => x.score > 0).sort((a, b) => b.score - a.score);
+function best(some) {
+  const s = some.filter(x => x.score > 0).toSorted((a, b) => b.score - a.score);
   return s.length && (s.length < 2 || s[0].score > s[1].score) ? s[0] : null;
 }
 const speakersOf = c =>
@@ -312,7 +313,7 @@ function guess(file, text, courses, today) {
       })),
     )
     .filter(x => x.score)
-    .sort((a, b) => b.score - a.score);
+    .toSorted((a, b) => b.score - a.score);
   const who = spoke[0]?.s.id || '';
   const of = courses.map(c => ({
     c,
@@ -377,7 +378,7 @@ function guess(file, text, courses, today) {
       : unit
         ? its.filter(x => x.units.includes(unit.u.unit))
         : [];
-    const one = hit.filter(x => x.day <= today).pop() || hit[0];
+    const one = hit.findLast(x => x.day <= today) || hit[0];
     if (one) where = `${course.code}|${one.side}/${one.day}`;
   }
   return {what, where, sure: !!where};
@@ -406,7 +407,7 @@ function dayIn(name, today) {
     return `${today.slice(0, 4)}-${two('janfebmaraprmayjunjulaugsepoctnovdec'.indexOf(word[1].toLowerCase()) / 3 + 1)}-${two(word[2])}`;
   }
   const short = /(?:^|[^\d.])(\d{1,2})[-.](\d{1,2})(?![\d.]*\d)/.exec(name);
-  return short && +short[1] <= 12 && +short[2] <= 31
+  return short && Number(short[1]) <= 12 && Number(short[2]) <= 31
     ? `${today.slice(0, 4)}-${two(short[1])}-${two(short[2])}`
     : '';
 }
@@ -418,7 +419,9 @@ function dayIn(name, today) {
 function choices(file, courses) {
   const ext = extOf(file);
   const who = [
-    ...new Map(courses.flatMap(speakersOf).map(s => [s.id, s])).values(),
+    ...new Map(
+      courses.flatMap(x => speakersOf(x)).map(s => [s.id, s]),
+    ).values(),
   ];
   return WHAT.filter(
     w =>
@@ -493,9 +496,9 @@ function own(file, c, unit, who) {
   ]);
   let s = path
     .basename(file, path.extname(file))
-    .replace(/[[(][^\])]*[\])]/g, ' ')
-    .replace(/\b\d{3,4}p\b/gi, ' ')
-    .replace(/20\d\d[-._ ]?\d\d[-._ ]?\d\d/g, ' ');
+    .replaceAll(/[[(][^\])]*[\])]/g, ' ')
+    .replaceAll(/\b\d{3,4}p\b/gi, ' ')
+    .replaceAll(/20\d\d[-._ ]?\d\d[-._ ]?\d\d/g, ' ');
   if (unit) {
     s = s.replace(
       sideOf(unit) === 'lec'
@@ -511,12 +514,12 @@ function own(file, c, unit, who) {
     .join('.');
 }
 const sha = f =>
-  new Promise((good, bad) => {
+  new Promise((resolve, reject) => {
     const h = crypto.createHash('sha256');
     fs.createReadStream(f)
       .on('data', b => h.update(b))
-      .on('end', () => good(h.digest('hex')))
-      .on('error', bad);
+      .on('end', () => resolve(h.digest('hex')))
+      .on('error', reject);
   });
 const same = async (a, b) =>
   fs.statSync(a).size === fs.statSync(b).size &&
@@ -546,7 +549,7 @@ async function target(root, file, what, where, courses, stem) {
   if (!k) return {wrong: `A .${ext} file can't be that.`};
   if (w.by && !speakersOf(c).some(s => s.id === who)) {
     return {
-      wrong: `${c.name} has nothing from ${who.replace(/\./g, ' ')} yet. Leave it for Claude, who can add them.`,
+      wrong: `${c.name} has nothing from ${who.replaceAll('.', ' ')} yet. Leave it for Claude, who can add them.`,
     };
   }
   const repo = path.join(root, c.folder);
@@ -566,7 +569,7 @@ async function target(root, file, what, where, courses, stem) {
   }
   // the day has pages of its own to write on, by the plain name
   else if (w.at === 'class') {
-    const day = at.slice(4).replace(/-/g, '.');
+    const day = at.slice(4).replaceAll('-', '.');
     dir = path.join(repo, k.level, k.folder, at.slice(0, 3), day);
     start = `${c.code}.${at.slice(0, 3)}.${day}`;
     first = ['added', own(file, c, '', '')].filter(Boolean).join('.');
@@ -603,7 +606,7 @@ async function target(root, file, what, where, courses, stem) {
   for (const f of fs.existsSync(dir) ? fs.readdirSync(dir) : []) {
     const x = path.join(dir, f);
     if (extOf(f) === ext && (await same(file, x))) return {there: x};
-    if (w.at === 'unit' && k.topic && named(k, start, f)) beside = beside || x;
+    if (w.at === 'unit' && k.topic && named(k, start, f)) beside ||= x;
   }
   for (let n = 1; ; n++) {
     const to = path.join(dir, name(n));
@@ -624,7 +627,7 @@ async function copy(from, to) {
 const stamp = () =>
   new Date()
     .toISOString()
-    .replace(/[-:]/g, '')
+    .replaceAll(/[-:]/g, '')
     .replace(/\..*/, '')
     .replace('T', '.');
 const slashes = (root, f) => path.relative(root, f).split(path.sep).join('/');
@@ -771,7 +774,7 @@ function all(paths, most = 500) {
     if (/^[.~]|^(desktop\.ini|thumbs\.db)$/i.test(name)) return;
     try {
       if (fs.statSync(p).isDirectory()) {
-        for (const f of fs.readdirSync(p).sort()) {
+        for (const f of fs.readdirSync(p).toSorted()) {
           add(path.join(p, f));
         }
       } else {
@@ -781,7 +784,7 @@ function all(paths, most = 500) {
       /* it went away */
     }
   };
-  paths.forEach(add);
+  for (const p of paths) add(p);
   return out;
 }
 

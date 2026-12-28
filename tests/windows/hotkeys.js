@@ -1,13 +1,12 @@
 import {globalShortcut} from 'electron';
 import cp from 'node:child_process';
-import fs from 'node:fs';
-import path from 'node:path';
-export default async t => {
+
+export const run = async t => {
   const {say, wait, until, byKind, js, shot, app} = t;
   const C = 'Ctrl+Alt+Shift+F20';
   const K = 'kite.101|vid:madeup01801';
   const press = () =>
-    new Promise(r =>
+    new Promise(resolve => {
       cp.execFile(
         'pwsh',
         [
@@ -15,9 +14,9 @@ export default async t => {
           '-c',
           '$k=Add-Type -Name K -PassThru -MemberDefinition \'[DllImport("user32.dll")] public static extern void keybd_event(byte v,byte s,uint f,int e);\'; foreach($v in 17,18,16,0x83){$k::keybd_event($v,0,0,0)}; foreach($v in 0x83,16,18,17){$k::keybd_event($v,0,2,0)}',
         ],
-        r,
-      ),
-    );
+        resolve,
+      );
+    });
   const m = await until(() => byKind('main')[0]);
   await until(() => js(m, "!!document.querySelector('.row')"));
   await js(m, "show('kite.101','lec','kite.101/lec/ch.18')");

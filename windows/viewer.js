@@ -27,14 +27,13 @@ const COLORS = Object.fromEntries(
 const dress = (c, above) => {
   const v = document.querySelector('pdf-viewer');
   let kind = v && customElements.get('pdf-viewer')?.prototype;
-  while (
-    kind &&
-    !Object.prototype.hasOwnProperty.call(kind, 'getBackgroundColor')
-  ) {
+  while (kind && !Object.hasOwn(kind, 'getBackgroundColor')) {
     kind = Object.getPrototypeOf(kind);
   }
   // around the pages. The PDF engine asks once, when it starts
-  if (kind) kind.getBackgroundColor = () => parseInt(`ff${c.bg.slice(1)}`, 16);
+  if (kind) {
+    kind.getBackgroundColor = () => Number.parseInt(`ff${c.bg.slice(1)}`, 16);
+  }
   const mix = (name, part) =>
     `color-mix(in srgb, ${c[name]} ${part}%, transparent)`;
   const wear = (root, css) => {

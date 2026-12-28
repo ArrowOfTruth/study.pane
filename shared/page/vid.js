@@ -15,11 +15,11 @@ import * as rules from '../rules/rules.js';
 const key = new URLSearchParams(location.search).get('key');
 const course = key.split('|')[0];
 const v = document.querySelector('video');
-const done = document.getElementById('done');
-const speed = document.getElementById('speed');
+const done = document.querySelector('#done');
+const speed = document.querySelector('#speed');
 // touch: no keys and no mouse, as in the Android app
-const seen = document.getElementById('seen');
-const track = document.getElementById('track');
+const seen = document.querySelector('#seen');
+const track = document.querySelector('#track');
 const touch = !!pane.touch;
 /**
  * Where the vid is to go once its first picture is there, or null. Sent there
@@ -140,10 +140,9 @@ async function pauseAndReport() {
 
 // the default is what it has after it's loaded again
 function setSpeed(r) {
-  v.playbackRate = v.defaultPlaybackRate = Math.min(
-    3,
-    Math.max(0.5, Math.round(r * 4) / 4),
-  );
+  const rate = Math.min(3, Math.max(0.5, Math.round(r * 4) / 4));
+  v.defaultPlaybackRate = rate;
+  v.playbackRate = rate;
 }
 v.addEventListener('ratechange', () => {
   speed.textContent = `${v.playbackRate}×`;
@@ -156,7 +155,7 @@ if (touch) speed.title = 'Speed: tap for the next one';
 
 // ---- the controls at the top
 
-const $ = id => document.getElementById(id);
+const $ = id => document.querySelector(`#${id}`);
 const seek = $('seek');
 const volume = $('volume');
 const clock = s => rules.clock(s, v.duration >= 3600);
@@ -179,7 +178,7 @@ v.addEventListener('durationchange', () => {
 });
 seek.addEventListener('input', () => {
   dragging = true;
-  jump(+seek.value);
+  jump(Number(seek.value));
 });
 seek.addEventListener('change', () => {
   dragging = false;
@@ -203,7 +202,7 @@ v.addEventListener('volumechange', () => {
 });
 volume.oninput = () => {
   v.muted = false;
-  v.volume = +volume.value;
+  v.volume = Number(volume.value);
 };
 $('mute').onclick = () => {
   if (!v.volume) {
@@ -344,7 +343,7 @@ let keys = defaults();
 async function loadKeys() {
   keys = await pane.keys();
   const hint = (id, text, ...as) => {
-    const k = as.flatMap(a => keys[a].slice(0, 1)).map(shown);
+    const k = as.flatMap(a => keys[a].slice(0, 1)).map(x => shown(x));
     if ($(id)) $(id).title = text + (k.length ? ` (${k.join(', ')})` : '');
   };
   hint('play', 'Play or pause', 'play');
@@ -368,9 +367,9 @@ async function loadKeys() {
     'clear',
   );
   if (sheet) {
-    sheet.seg.title =
-      'Switch between the answers and the slides' +
-      (keys.slides.length ? ` (${shown(keys.slides[0])})` : '');
+    sheet.seg.title = `Switch between the answers and the slides${
+      keys.slides.length ? ` (${shown(keys.slides[0])})` : ''
+    }`;
   }
 }
 addEventListener(
@@ -421,7 +420,7 @@ async function start() {
   if (info.by) $('unit').append(' ', tag(info.by));
   done.checked = !!info.done;
   watched = info.watched;
-  const links = document.getElementById('links');
+  const links = document.querySelector('#links');
   const add = (text, f) => {
     const b = document.createElement('button');
     b.className = 'btn';
@@ -433,9 +432,9 @@ async function start() {
   for (const [text, f] of info.more || []) {
     add(text, f);
   }
-  info.links.forEach((l, n) => {
+  for (const [n, l] of info.links.entries()) {
     if (l === 'Concept map') add(l, () => pane.link(course, info.unitPath, n));
-  });
+  }
   if (info.bookKey) add('Book', () => pane.open(`${course}|${info.bookKey}`));
   if (info.wksht) {
     add('Answers window', () => {
@@ -461,7 +460,7 @@ async function start() {
   const to = new URLSearchParams(location.search).get('look');
   if (to) {
     look = {was: from, n: 0};
-    from = +to;
+    from = Number(to);
   }
   load();
 }
@@ -517,15 +516,15 @@ function picture() {
   v.requestVideoFrameCallback(() => {
     there = true;
   });
-  const look = () => {
+  const again = () => {
     if (there || !v.paused || goes || ++tries > 10) return;
     if (!v.seeking) v.currentTime += 0.01;
-    setTimeout(look, 500);
+    setTimeout(again, 500);
   };
   if (v.seeking) {
-    setTimeout(look, 500);
+    setTimeout(again, 500);
   } else {
-    look();
+    again();
   }
 }
 v.addEventListener('loadedmetadata', () => {
@@ -536,8 +535,8 @@ v.addEventListener('loadedmetadata', () => {
     v.currentTime = to;
   }
   drawPlace();
-  setSpeed(+localStorage.getItem('speed') || 1);
-  v.volume = +(localStorage.getItem('volume') ?? 1);
+  setSpeed(Number(localStorage.getItem('speed')) || 1);
+  v.volume = Number(localStorage.getItem('volume') ?? 1);
   volume.value = v.volume;
   say('');
   drawTrack();
@@ -557,7 +556,8 @@ v.addEventListener('timeupdate', () => {
   if (!v.paused) retried = false;
 });
 v.addEventListener('emptied', () => {
-  last = waits = null;
+  last = null;
+  waits = null;
 });
 v.addEventListener('waiting', () => {
   if (info && !info.src) say('Loading');

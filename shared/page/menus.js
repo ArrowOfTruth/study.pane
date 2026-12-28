@@ -22,7 +22,8 @@ function ask(build, kind = '') {
   const from = now ? now.from : document.activeElement?.dataset.k;
   close(false);
   const d = el(`dialog.ask${kind ? '.menu' : ''}`);
-  const me = (now = {d, build, kind, from});
+  const me = {d, build, kind, from};
+  now = me;
   d.onclose = () => {
     if (now === me) close();
   }; // Esc, by the browser itself

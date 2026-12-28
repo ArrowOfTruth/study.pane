@@ -16,6 +16,7 @@ import {
   slots,
 } from '../../shared/rules/keys.js';
 import {assert} from '../runners/unit.kit.js';
+
 const any = () => true;
 
 test('two letters, one after the other: the first says what can follow, and the second does it', () => {
@@ -23,7 +24,7 @@ test('two letters, one after the other: the first says what can follow, and the 
   const keys = defaults();
   const {first, next} = two.press(keys, 'F', any);
   assert.deepEqual(
-    [first, next.map(([k, a]) => k + a).sort()],
+    [first, next.map(([k, a]) => k + a).toSorted()],
     ['F', ['Bbar', 'Fcards', 'Ofolds', 'Pbig', 'Sfull']],
   );
   assert.deepEqual(two.press(keys, 'S', any), {a: 'full'});
@@ -101,7 +102,7 @@ test('at first every letter is one of two, and no key is there twice', () => {
     }
   }
   assert.deepEqual(
-    ['A', 'Shift+A', 'Ctrl+A', 'F11', 'Space', '<', '1'].map(single),
+    ['A', 'Shift+A', 'Ctrl+A', 'F11', 'Space', '<', '1'].map(x => single(x)),
     [false, false, true, true, true, true, true],
   );
   assert.deepEqual(
@@ -109,7 +110,7 @@ test('at first every letter is one of two, and no key is there twice', () => {
       slots(a),
       ...ks,
     ]),
-    Array(12).fill(1),
+    Array.from({length: 12}, () => 1),
     'the 12 global ones are empty',
   );
 });

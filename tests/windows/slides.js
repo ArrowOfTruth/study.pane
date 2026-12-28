@@ -1,6 +1,5 @@
-import {ipcMain} from 'electron';
-export default async t => {
-  const {say, wait, calm, until, byKind, js, shot, J, wins, app} = t;
+export const run = async t => {
+  const {say, calm, until, byKind, js, shot, wins, app} = t;
   const K = 'kite.101|vid:madeup01801';
   const m = await until(() => byKind('main')[0]);
   await until(() => js(m, "!!document.querySelector('.row')"));
@@ -22,8 +21,8 @@ export default async t => {
       `({mode:${n}.mode,h1:${n}.h1.textContent,page:${n}.papers[${n}.mode].page,none:${n}.none.hidden?'':${n}.none.textContent,off:Object.values(${n}.papers).map(p=>p.frame.classList.contains('off')),on:[...${n}.strip.children].findIndex(b=>b.getAttribute('aria-pressed')==='true')})`,
     );
   const seen = async (w, load) => {
-    for (const f of w.webContents.mainFrame.framesInSubtree.filter(f =>
-      f.url.startsWith('chrome-extension:'),
+    for (const f of w.webContents.mainFrame.framesInSubtree.filter(x =>
+      x.url.startsWith('chrome-extension:'),
     )) {
       const r = await f
         .executeJavaScript(
@@ -38,7 +37,7 @@ export default async t => {
     !!(await until(
       async () =>
         (await seen(w, await js(w, `${n}.papers.${mode}.load`))) === p,
-      12000,
+      12_000,
     ));
   const info = await js(a, 'sheet.info');
   say(
@@ -64,7 +63,7 @@ export default async t => {
   say(await at(a, 'sheet', 'slides', 2), 'its page shows in the PDF');
   await calm();
   await shot(a, 'slides');
-  let bad = [];
+  const bad = [];
   for (const x of info.slides) {
     await seek(x.at[0] + 5);
     s = await S(a);
@@ -75,7 +74,7 @@ export default async t => {
   await seek(30);
   s = await S(a);
   say(
-    /^Nothing to show/.test(s.none) && s.off[1],
+    s.none.startsWith('Nothing to show') && s.off[1],
     'a slide with no page says so',
     s,
   );
@@ -166,7 +165,7 @@ export default async t => {
     );
   }
   say(
-    an.every(x => +x === 0),
+    an.every(x => Number(x) === 0),
     'nothing animated',
     an,
   );

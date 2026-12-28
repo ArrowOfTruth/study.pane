@@ -4,19 +4,22 @@
 import test from 'node:test';
 import cp from 'node:child_process';
 import {pathToFileURL} from 'node:url';
-import {Cloud, Quick, day, dayOf, decide} from '../../windows/cloud.js';
+import {Cloud, day, dayOf, decide} from '../../windows/cloud.js';
 import {Live} from '../../windows/live.js';
 import {Drive} from '../../windows/onedrive.js';
 import {Syncing, kind} from '../../windows/syncing.js';
 import {PANE, assert, fs, os, path} from '../runners/unit.kit.js';
 import {Fake, round} from '../sync/computer/fuzz.js';
 import {server} from '../sync/computer/server.js';
+
 const until = async (f, w) => {
   for (let i = 0; i < 200; i++) {
     if (await f()) return;
-    await new Promise(r => setTimeout(r, 50));
+    await new Promise(resolve => {
+      setTimeout(resolve, 50);
+    });
   }
-  throw new Error('never: ' + w);
+  throw new Error(`never: ${w}`);
 };
 
 test('for each file, what is done follows from what both sides had the last time they were the same', () => {
@@ -76,7 +79,7 @@ test('one that changed in two places is asked about, nothing is touched until yo
           : {'k/w.copy.2.pdf': 'mine', 'k/w.pdf': 'theirs'};
     assert.deepEqual(
       Object.fromEntries(
-        [...f.files('T')].map(([p, b]) => [p, String(b)]).sort(),
+        [...f.files('T')].map(([p, b]) => [p, String(b)]).toSorted(),
       ),
       want,
     );
@@ -141,7 +144,7 @@ test('the new folder is filled from the one beside it, and only what is exactly 
     fs
       .readdirSync(path.join(near, 'a'))
       .map(x => fs.readFileSync(path.join(near, 'a', x), 'utf8'))
-      .join();
+      .join(',');
   const was = s();
   const c = new Cloud({
     root,
@@ -264,7 +267,6 @@ test('signing in, large and empty files, a rename as a move, being told to wait,
       f.get('a/moved.md').toString() === 'f2',
   );
   assert.equal(s.asked.filter(x => x.startsWith('PATCH')).length, 1);
-  const n = s.asked.length;
   await c.run();
   s.say = (q, p) =>
     p.includes('delta') ? [429, {}, {'retry-after': '100'}] : null;
@@ -285,15 +287,21 @@ test('signing in, large and empty files, a rename as a move, being told to wait,
     first: 50,
   });
   l.start();
-  await new Promise(r => setTimeout(r, 400));
+  await new Promise(resolve => {
+    setTimeout(resolve, 400);
+  });
   assert.equal(on, true);
   s.tell();
-  await new Promise(r => setTimeout(r, 100));
+  await new Promise(resolve => {
+    setTimeout(resolve, 100);
+  });
   assert.equal(news, 2);
   for (const k of s.sockets) {
     k.destroy();
   }
-  await new Promise(r => setTimeout(r, 500));
+  await new Promise(resolve => {
+    setTimeout(resolve, 500);
+  });
   assert.equal(on, true);
   assert.equal(news, 3);
   l.end();
@@ -353,7 +361,9 @@ async function ground(t) {
       y.stop();
     }
     s.close();
-    await new Promise(r => setTimeout(r, 100));
+    await new Promise(resolve => {
+      setTimeout(resolve, 100);
+    });
     fs.rmSync(d, {recursive: true, force: true, maxRetries: 5});
   });
   return {
@@ -551,7 +561,7 @@ test('what is written goes up, what is written elsewhere comes down, many files 
   await until(() => fs.existsSync(at('f39.md')) && !y.going, 'back');
   assert.equal(y.status().many, null);
   y.want('books', false);
-  assert.equal(y.s.off.join(), 'books');
+  assert.equal(y.s.off.join(','), 'books');
   y.want('books', true);
   const to = path.join(d, 'other');
   assert.match(await y.move(path.join(mine, 'in')), /isn't in/);

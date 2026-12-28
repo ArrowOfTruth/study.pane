@@ -36,7 +36,9 @@ const there = (version, pane, more = {}) => {
 let Update;
 let later;
 test.before(async () => {
-  await new Promise(done => server.listen(0, '127.0.0.1', done));
+  await new Promise(resolve => {
+    server.listen(0, '127.0.0.1', resolve);
+  });
   process.env.STUDY_PANE_LATEST = `http://127.0.0.1:${server.address().port}`;
   ({Update, later} = await import('../../windows/update.js'));
   fs.writeFileSync(mine, JSON.stringify({version: '2026.1225.900', pane: 'a'}));
@@ -105,12 +107,14 @@ test(
       ['-e', 'console.log(1); setInterval(() => {}, 1000)'],
       {stdio: ['ignore', 'pipe', 'ignore']},
     );
-    const over = new Promise(done => runs.once('close', done));
+    const over = new Promise(resolve => {
+      runs.once('close', resolve);
+    });
     try {
-      await new Promise((done, no) => {
-        runs.stdout.once('data', done);
-        runs.once('error', no);
-        over.then(() => no(new Error('it never ran')));
+      await new Promise((resolve, reject) => {
+        runs.stdout.once('data', resolve);
+        runs.once('error', reject);
+        runs.once('close', () => reject(new Error('it never ran')));
       });
       const u = new Update(kept, own);
       assert.ok(!u.newer && fs.existsSync(path.join(kept, setup)));

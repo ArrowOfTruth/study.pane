@@ -138,20 +138,12 @@ const size = i =>
           ? hours(i.minutes)
           : '';
 const time = x => (x.time || '').replace(/-.*/, '');
-const ends = x => (x.time || '').replace(/^[^-]*|( [AP]M)?$/g, '');
+const ends = x => (x.time || '').replaceAll(/^[^-]*|( [AP]M)?$/g, '');
 const room = x => (x.room || '').split(' ').pop();
-const lower = s =>
-  s.replace(/(^|; )([A-Z])(?=[a-z])/g, (m, a, b) => a + b.toLowerCase());
-const plainly = s => s.toLowerCase().replace(/\bthe /g, '');
-const said = d =>
-  d === today
-    ? 'Today'
-    : d === dates.plus(today, 1)
-      ? 'Tomorrow'
-      : dates.say(d, {weekday: 'long'});
+const plainly = s => s.toLowerCase().replaceAll(/\bthe /g, '');
 const quizzes = xs => {
   const n = xs.flatMap(x => (x.quiz ? [`${/\d+/.exec(x.quiz)[0]}`] : []));
-  return n.length ? `Quiz ${n.sort((a, b) => a - b).join(', ')}` : '';
+  return n.length ? `Quiz ${n.toSorted((a, b) => a - b).join(', ')}` : '';
 };
 
 /**
@@ -170,7 +162,7 @@ const bar = (kind, c, ...says) =>
 /** "Practical 1", which is "Prac 1" where a day is narrow. */
 const test = t =>
   t
-    .replace(/ (?=\d)/, '\u00a0')
+    .replace(/ (?=\d)/, '\u00A0')
     .split('tical')
     .flatMap((x, n) => (n ? [el('i', 'tical'), x] : [x]));
 const sort = i => (i.done ? 'done' : i.type === 'vid' ? 'vid' : 'read');
@@ -255,7 +247,7 @@ function keep(codes) {
 function filter() {
   if (state.data.courses.length < 2) return null;
   const on = c => only.includes(c.code);
-  const none = !state.data.courses.some(on);
+  const none = !state.data.courses.some(x => on(x));
   const turns = f => () => {
     f();
     again();
@@ -294,8 +286,8 @@ function filter() {
  * Its key: the first course by itself, then the next, then all of them again.
  */
 function nextCourse() {
-  const at = state.data.courses.findIndex(c => only.includes(c.code));
-  const c = state.data.courses[at + 1];
+  const first = state.data.courses.findIndex(c => only.includes(c.code));
+  const c = state.data.courses[first + 1];
   keep(c ? [c.code] : []);
   again();
 }
@@ -422,11 +414,11 @@ function covers(x, d) {
   const units = x.units.map(p => find(c, p)).filter(Boolean);
   const k = `${c.code}${x.side}`;
   const book = u => `${x.side === 'lab' ? 'Lab manual' : 'Txtbk'}, ${u.label}`;
-  const card = (kind, says, ...its) =>
+  const card = (type, says, ...its) =>
     el(
       'section.class2',
       el(
-        `div.entry.band.${kind}`,
+        `div.entry.band.${type}`,
         {'data-course': colors.of(state.data.courses)[c.code]},
         el('b.co', c.name),
         ' ',
@@ -578,7 +570,7 @@ function whole(d, all) {
               .filter(x => !x.off && x.day > d)
               .map(x => x.day),
           )
-          .sort()[0];
+          .toSorted()[0];
   return el(
     'div.whole.under2',
     el(
@@ -608,7 +600,7 @@ function whole(d, all) {
     el(
       'div.day1',
       off ? el('p', off) : null,
-      ...its.map(own),
+      ...its.map(x => own(x)),
       ...[...classes, ...extra].map(x => covers(x, d)),
       after
         ? el(
@@ -655,7 +647,7 @@ function monthOf(all) {
         x => `${x.c.name} ${x.test || `${side[x.side]} ${brief(x)}`}`,
       ),
       ...byCourse.map(([c, q]) => `${short(c)} ${q}`),
-      classes.some(noted) && 'with notes',
+      classes.some(x => noted(x)) && 'with notes',
       ...its.map(o => (o.i.done ? `${name(o)}, completed` : name(o))),
     ]
       .filter(Boolean)
@@ -669,7 +661,7 @@ function monthOf(all) {
       ),
       ...byCourse.map(([c, q]) => [
         'quiz1',
-        bar('quiz1', c, q.replace(/ (?=\d)/, '\u00a0')),
+        bar('quiz1', c, q.replace(/ (?=\d)/, '\u00A0')),
       ]),
       ...its.map(o => [sort(o.i), bar(sort(o.i), o.c, name(o))]),
     ].filter(Boolean);
@@ -685,7 +677,7 @@ function monthOf(all) {
           onclick: () => pick(d),
           ...steps(d),
         },
-        el('span.no.num', `${+d.slice(8)}`),
+        el('span.no.num', `${Number(d.slice(8))}`),
         el('span.entries', ...on.map(([, e]) => e), el('span.entry.more', '')),
       ),
       d,
@@ -704,7 +696,7 @@ function monthOf(all) {
         el('abbr', {'aria-hidden': 'true'}, label(d)[0]),
       ),
     ),
-    ...weeks.flat().map(cell),
+    ...weeks.flat().map(x => cell(x)),
   );
   // the days' names: they're as wide as the month, and unlike it aren't made
   // higher or lower by crowd()
@@ -736,29 +728,29 @@ function crowd(grid) {
     line: more.offsetHeight + 2,
   }));
   const needs = [];
-  sizes.forEach((x, n) => {
+  for (const [n, x] of sizes.entries()) {
     const w = Math.floor(n / 7);
     needs[w] = Math.max(needs[w] || 0, x.over + (x.ends.at(-1) || 0));
-  });
+  }
   grid.style.setProperty(
     '--weeks',
     needs.map(n => `clamp(50px, ${Math.ceil(n)}px, var(--week))`).join(' '),
   );
-  boxes.forEach(({box}, n) => {
+  for (const [n, {box}] of boxes.entries()) {
     sizes[n].room = box.clientHeight;
-  });
-  boxes.forEach(({its, more}, n) => {
-    const {room, ends, line} = sizes[n];
-    const whole = !ends.length || ends.at(-1) <= room;
-    const fit = whole
+  }
+  for (const [n, {its, more}] of boxes.entries()) {
+    const {room: height, ends: bottoms, line} = sizes[n];
+    const all = !bottoms.length || bottoms.at(-1) <= height;
+    const fits = all
       ? its.length
-      : Math.max(0, ends.findLastIndex(e => e + line <= room) + 1);
-    its.forEach((e, k) => {
-      e.hidden = k >= fit;
-    });
-    more.hidden = whole;
-    more.textContent = `${its.length - fit} more`;
-  });
+      : Math.max(0, bottoms.findLastIndex(e => e + line <= height) + 1);
+    for (const [k, e] of its.entries()) {
+      e.hidden = k >= fits;
+    }
+    more.hidden = all;
+    more.textContent = `${its.length - fits} more`;
+  }
 }
 
 /**
@@ -828,7 +820,7 @@ const weekOf = all =>
             },
             el('span.soft', dates.say(d, {weekday: 'short'})),
             ' ',
-            el('b.no.num', `${+d.slice(8)}`),
+            el('b.no.num', `${Number(d.slice(8))}`),
           ),
           el(
             'div.its2',
@@ -861,7 +853,7 @@ function stillLeft() {
       ),
     ),
   ]
-    .sort()
+    .toSorted()
     .map(b => b.split('|'));
   if (!all.length && !breaks.length) return null;
   const row = (says, k, d, date, what) =>
@@ -921,7 +913,7 @@ function stillLeft() {
             el('i'),
             c.name,
           ),
-          ...its.map(exam),
+          ...its.map(x => exam(x)),
         ),
       ),
     breaks.length
@@ -934,7 +926,7 @@ function stillLeft() {
               d,
               when(d) +
                 (to !== d
-                  ? `–${to.slice(0, 7) === d.slice(0, 7) ? +to.slice(8) : when(to)}`
+                  ? `–${to.slice(0, 7) === d.slice(0, 7) ? Number(to.slice(8)) : when(to)}`
                   : ''),
             ),
           ),
@@ -969,7 +961,7 @@ function draw() {
       ? dates.say(day, {month: 'long', year: 'numeric'})
       : week.includes(today) && !(state.big && shape.roomy)
         ? 'This week'
-        : `${month(week[0])} ${+week[0].slice(8)} to ${month(week[6]) === month(week[0]) ? '' : `${month(week[6])} `}${+week[6].slice(8)}`;
+        : `${month(week[0])} ${Number(week[0].slice(8))} to ${month(week[6]) === month(week[0]) ? '' : `${month(week[6])} `}${Number(week[6].slice(8))}`;
   const step = (d, n, says) =>
     el(
       'button.btn.icon',
@@ -1108,7 +1100,7 @@ function move(key) {
                   menus.close();
                 },
               },
-              `${+d.slice(8)}`,
+              `${Number(d.slice(8))}`,
               t
                 ? el('small', t.test.startsWith('Exam') ? 'exam' : 'lab')
                 : null,

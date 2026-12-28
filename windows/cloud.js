@@ -49,7 +49,8 @@ const passed = name =>
  */
 const wrong = name =>
   !name ||
-  /[\\/:*?"<>|\x00-\x1f]|[. ]$|^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i.test(
+  // oxlint-disable-next-line eslint/no-control-regex -- Windows has no such names
+  /[\\/:*?"<>|\u0000-\u001F]|[. ]$|^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i.test(
     name,
   );
 
@@ -65,8 +66,8 @@ class Quick {
   add(b) {
     const r = this.ring;
     let k = this.size % 160;
-    for (let i = 0; i < b.length; i++) {
-      r[k] ^= b[i];
+    for (const byte of b) {
+      r[k] ^= byte;
       if (++k === 160) k = 0;
     }
     this.size += b.length;
@@ -111,7 +112,7 @@ async function each(jobs, n = AT_ONCE) {
         try {
           out[i] = await jobs[i]();
         } catch (e) {
-          bad = bad || e;
+          bad ||= e;
         }
       }
     }),
@@ -241,7 +242,8 @@ class Cloud {
     this.stopped = false;
     this.failed = [];
     this.waits = [];
-    this.came = this.went = 0;
+    this.came = 0;
+    this.went = 0;
     for (let n = 0; n < 4; n++) {
       if (!(await this.pass(all && !n))) {
         this.tidy();
@@ -274,7 +276,7 @@ class Cloud {
       );
     }
     const every = all || Math.abs(this.now() - (this.state.full || 0)) > ALL;
-    const there = await this.find(every);
+    const there = await this.look(every);
     if (!there.size) {
       throw new Trouble(
         `There was nothing in ${this.where} in your OneDrive, so nothing was changed.`,
@@ -298,7 +300,7 @@ class Cloud {
         ...here.keys(),
         ...Object.keys(this.state.files),
       ]),
-    ].sort();
+    ].toSorted();
     const todo = {up: [], down: [], drop: [], remove: []};
     const asks = {};
     const was = {};
@@ -316,7 +318,7 @@ class Cloud {
       // a program has it for itself just now
       try {
         h = here.has(p) ? await this.hash(p, here.get(p)) : null;
-      } catch (e) {
+      } catch {
         this.waits.push(p);
         continue;
       }
@@ -790,7 +792,7 @@ class Cloud {
     if (!t) throw new Trouble("That file isn't in your OneDrive.");
     const f = path.join(
       to,
-      t.hash.replace(/[^A-Za-z0-9]/g, '_'),
+      t.hash.replaceAll(/[^A-Za-z0-9]/g, '_'),
       path.basename(p),
     );
     if (fs.existsSync(f)) return f;
@@ -875,7 +877,7 @@ class Cloud {
     } catch (e) {
       if (e.code !== 'ENOENT') throw e;
     }
-    return out.sort((a, b) => b.at - a.at || (a.path < b.path ? -1 : 1));
+    return out.toSorted((a, b) => b.at - a.at || (a.path < b.path ? -1 : 1));
   }
   tidy() {
     const top = path.join(this.keep, 'older');
@@ -938,8 +940,9 @@ class Cloud {
    * Every file there, by its place. OneDrive says which folders something
    * changed in since the last time, and only those are read again.
    */
-  async find(every) {
-    const all = (this.seen = new Map());
+  async look(every) {
+    const all = new Map();
+    this.seen = all;
     const s = this.state;
     const changed = new Set();
     let next = null;
@@ -984,7 +987,7 @@ class Cloud {
         }),
       );
       const deeper = [];
-      look.forEach(([at, id], i) => {
+      for (const [i, [at, id]] of look.entries()) {
         seen[at] = {id, in: found[i]};
         const names = new Set();
         for (const x of found[i]) {
@@ -1002,7 +1005,7 @@ class Cloud {
             all.set(p, x);
           }
         }
-      });
+      }
       look = deeper;
     }
     s.folders = seen;
@@ -1045,7 +1048,9 @@ class Cloud {
           i < (e.wait > 0 ? e.wait : 2 << n) * 4 && !this.stopped;
           i++
         ) {
-          await new Promise(r => setTimeout(r, this.quick ? 0 : 250));
+          await new Promise(resolve => {
+            setTimeout(resolve, this.quick ? 0 : 250);
+          });
         }
       }
     }
@@ -1085,7 +1090,17 @@ const day = t => {
 const dayOf = s => {
   const m = /^(\d{4})\.(\d\d)\.(\d\d) (\d\d)\.(\d\d)\.(\d\d)\.(\d{3})/.exec(s);
   return m
-    ? +new Date(+m[1], m[2] - 1, +m[3], +m[4], +m[5], +m[6], +m[7])
+    ? Number(
+        new Date(
+          Number(m[1]),
+          m[2] - 1,
+          Number(m[3]),
+          Number(m[4]),
+          Number(m[5]),
+          Number(m[6]),
+          Number(m[7]),
+        ),
+      )
     : Infinity;
 };
 /** Move a file into place, from another disk too. */

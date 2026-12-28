@@ -25,6 +25,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {DEV, PANE, PROGRAM} from '../../windows/where.js';
+
 const TESTS = path.resolve(import.meta.dirname, '..');
 // or another one
 const EXE = process.env.STUDY_PANE_EXE || path.join(PROGRAM, 'study.pane.exe');
@@ -81,7 +82,7 @@ let bad = cp.spawnSync(
   ? 1
   : 0;
 const units = tell({unit: !bad});
-if (at < 0) process.exit(bad);
+if (at === -1) process.exit(bad);
 
 const all = fs
   .readdirSync(path.join(TESTS, 'windows'))
@@ -111,7 +112,7 @@ const out = fs.mkdtempSync(path.join(os.tmpdir(), 'pane.tests.'));
 console.log(`\nWindows: ${todo.join(', ')}\nLogs and pictures: ${out}`);
 
 const start = (name, again) =>
-  new Promise(done => {
+  new Promise(resolve => {
     const dir = path.join(out, name);
     const log = path.join(dir, again ? 'log2.txt' : 'log.txt');
     for (const d of ['cloud.sync/progress', 'local']) {
@@ -123,7 +124,7 @@ const start = (name, again) =>
       STUDY_PANE_PROGRESS: path.join(dir, 'cloud.sync', 'progress'),
       STUDY_PANE_LOCAL: path.join(dir, 'local'),
       STUDY_PANE_DEVICE: 'test',
-      STUDY_PANE_FOLLOW: `127.0.0.1:${47410 + all.indexOf(name)}`,
+      STUDY_PANE_FOLLOW: `127.0.0.1:${47_410 + all.indexOf(name)}`,
       /* each its own, or one hears the others */ PT_CASE: path.join(
         TESTS,
         'windows',
@@ -154,33 +155,31 @@ const start = (name, again) =>
       for (const l of wrong) {
         console.log(`     ${l.slice(0, 400)}`);
       }
-      done();
+      resolve();
     });
   });
 
-(async () => {
-  let says = '';
-  const next = async () => {
-    for (let n; (n = todo.shift());) {
-      await start(n);
-      if (TWICE[n]) await start(n, true);
-      says = tell({[n]: went[n]});
-    }
-  };
-  await Promise.all(Array.from({length: AT_ONCE}, next));
-  const failed = Object.keys(went).filter(n => !went[n]);
-  if (failed.length) {
-    console.log(`Once more, one at a time: ${failed.join(', ')}`);
-    fs.renameSync(out, `${out}.first`);
-    fs.mkdirSync(out);
-    todo.push(...failed);
-    await next();
+let says = '';
+const next = async () => {
+  for (let n; (n = todo.shift());) {
+    await start(n);
+    if (TWICE[n]) await start(n, true);
+    says = tell({[n]: went[n]});
   }
-  if (Object.values(went).includes(false)) bad = 1;
-  covers(
-    ['passed', 'windows', ...Object.keys(went).filter(n => went[n])],
-    JSON.stringify(before),
-  );
-  if (says) console.log(says);
-  process.exit(bad);
-})();
+};
+await Promise.all(Array.from({length: AT_ONCE}, next));
+const failed = Object.keys(went).filter(n => !went[n]);
+if (failed.length) {
+  console.log(`Once more, one at a time: ${failed.join(', ')}`);
+  fs.renameSync(out, `${out}.first`);
+  fs.mkdirSync(out);
+  todo.push(...failed);
+  await next();
+}
+if (Object.values(went).includes(false)) bad = 1;
+covers(
+  ['passed', 'windows', ...Object.keys(went).filter(n => went[n])],
+  JSON.stringify(before),
+);
+if (says) console.log(says);
+process.exit(bad);

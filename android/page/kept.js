@@ -24,7 +24,7 @@ function keep(kind, course, change) {
     if (
       !device.keep(
         course + its.ext,
-        its.text ? its.text(d) : JSON.stringify(d, null, 1) + '\n',
+        its.text ? its.text(d) : `${JSON.stringify(d, null, 1)}\n`,
       )
     ) {
       throw new Error("the file can't be written");

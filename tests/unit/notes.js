@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import * as pages from '../../windows/pages.js';
-import {C, assert, every, notes} from '../runners/unit.kit.js';
+import {assert, notes} from '../runners/unit.kit.js';
 
 test('a note typed on two devices: the one that has seen the other wins, else both stay, in every order', () => {
   const v = (device, html, at, saw = {}) => ({device, html, at, saw});
@@ -91,7 +91,7 @@ test('a note as Markdown, and where its files are', () => {
   );
   assert.match(
     css,
-    /^\.typed ol ol ol ol ol ol \{ list-style-type: "\u25e6\\00a0\\00a0"; \}$/m,
+    /^\.typed ol ol ol ol ol ol \{ list-style-type: "\u25E6\\00a0\\00a0"; \}$/m,
   );
   assert.equal(
     notes.markdown(
@@ -115,7 +115,7 @@ test('its numbered lists count the same way in Markdown as on the page: I, 1, A,
   );
   assert.match(
     md,
-    /^<ol type="I">\n  <li>6 &amp; <b>b<\/b><\/li>\n  <ol type="1">\n    <li>5 /,
+    /^<ol type="I">\n {2}<li>6 &amp; <b>b<\/b><\/li>\n {2}<ol type="1">\n {4}<li>5 /,
     'marks and signs a page can read, each level further in',
   );
   assert.doesNotMatch(md, /\n\n/, 'an empty line would end the list on GitHub');
@@ -123,7 +123,7 @@ test('its numbered lists count the same way in Markdown as on the page: I, 1, A,
     notes.markdown(
       '<div>a</div><ul><li>one<ol><li>two<br>more</li></ol></li></ul><div>b</div>',
     ),
-    /^a\n\n<ul>\n  <li>one\n  <ol type="I">\n    <li>two<br>more<\/li>\n  <\/ol><\/li>\n<\/ul>\n\nb$/,
+    /^a\n\n<ul>\n {2}<li>one\n {2}<ol type="I">\n {4}<li>two<br>more<\/li>\n {2}<\/ol><\/li>\n<\/ul>\n\nb$/,
     'inside one with bullets too',
   );
 });
@@ -156,7 +156,7 @@ test("the pages for each class's notes: the same as the Android app makes, never
     );
     assert.ok(
       pages.empty(b) &&
-        pages.empty(pages.blank('a (b) \\ c')) &&
+        pages.empty(pages.blank(String.raw`a (b) \ c`)) &&
         !pages.empty(Buffer.concat([b, Buffer.from('\n/Ink')])) &&
         !pages.empty(Buffer.from('%PDF-1.4 other')),
     );

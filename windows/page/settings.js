@@ -20,7 +20,7 @@ import {
 } from '../../shared/rules/keys.js';
 import * as rules from '../../shared/rules/rules.js';
 
-const said = document.getElementById('said');
+const said = document.querySelector('#said');
 // waiting: the action whose new key it waits for, with its first one, and the
 // first letter of two: { a, first, half }. opened: the line that's open, by its
 // first action
@@ -97,12 +97,12 @@ const TOGETHER = {
   'card.before': ['The flashcard before, after', 'card.after'],
 };
 // the groups in the right half
-const RIGHT = [
+const RIGHT = new Set([
   'In a window of its own',
   'Vids and wkshts',
   'While a flashcard shows',
   'One press',
-];
+]);
 const about = Object.fromEntries(
   GROUPS.flatMap(([, , ...its]) =>
     its.map(([a, label, , more]) => [a, {label, more}]),
@@ -195,7 +195,7 @@ function draw() {
         'krow',
         '',
         ...its.flatMap(x =>
-          (its.length > 1 ? keys[x].slice(0, 1) : keys[x]).map(caps),
+          (its.length > 1 ? keys[x].slice(0, 1) : keys[x]).map(k => caps(k)),
         ),
         ...(its.some(x => keys[x].length)
           ? []
@@ -246,15 +246,15 @@ function draw() {
       ),
     );
   document
-    .getElementById('keys')
+    .querySelector('#keys')
     .replaceChildren(
       ...[false, true].map(right =>
         part(
           'div',
           '',
           '',
-          ...GROUPS.filter(([name]) => RIGHT.includes(name) === right).map(
-            group,
+          ...GROUPS.filter(([name]) => RIGHT.has(name) === right).map(x =>
+            group(x),
           ),
         ),
       ),
@@ -341,7 +341,7 @@ addEventListener(
 );
 // The calendar's colors, now and whenever another device's come
 const palette = colors.choices();
-document.getElementById('colors').append(palette.root);
+document.querySelector('#colors').append(palette.root);
 const recolor = async () => {
   const {courses} = await pane.view(false);
   await colors.load();
@@ -352,9 +352,9 @@ recolor();
 
 // Newer versions, where the pane was installed. The same as in the Android
 // app's Settings, with its key.
-const button = document.getElementById('update');
+const button = document.querySelector('#update');
 async function version(go) {
-  const says = document.getElementById('updated');
+  const says = document.querySelector('#updated');
   if (go) {
     button.disabled = true;
     says.textContent = button.textContent.startsWith('Check')
@@ -362,22 +362,22 @@ async function version(go) {
       : '';
   }
   const v = await pane.update(!!go);
-  document.getElementById('version').hidden = !v;
+  document.querySelector('#version').hidden = !v;
   button.disabled = false;
   if (!v) return;
-  document.getElementById('has').textContent =
+  document.querySelector('#has').textContent =
     `You have ${v.version}.${v.newer ? ` A newer version is here: ${v.newer}.` : ' The pane looks for a newer one by itself, once an hour.'}`;
   button.textContent = `${v.newer ? 'Install update' : 'Check for update'}${hintOf(keys, 'update')}`;
   says.textContent = v.said;
 }
 button.onclick = () => version(true);
 
-document.getElementById('github').onclick = () => pane.github();
+document.querySelector('#github').onclick = () => pane.github();
 /** What the keys do in this window (main.js sends them). */
 const act = a => {
   if (
     a === 'update' &&
-    !document.getElementById('version').hidden &&
+    !document.querySelector('#version').hidden &&
     !button.disabled
   ) {
     button.click();
@@ -393,13 +393,13 @@ addEventListener('blur', () => {
   }
 });
 
-const follow = document.getElementById('follow');
+const follow = document.querySelector('#follow');
 follow.onchange = async () => {
   follow.checked = await pane.following(follow.checked);
 };
 
 async function start() {
-  document.getElementById('asof').textContent =
+  document.querySelector('#asof').textContent =
     `The course folders were read ${rules.when(await pane.asOf())}. Progress, answers, and notes are saved here by themselves, and OneDrive takes them to your other devices. Sync on the main screen does both now.`;
   follow.checked = await pane.following();
   keys = await pane.keys();

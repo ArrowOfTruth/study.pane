@@ -48,7 +48,7 @@ function parts(map) {
       p.boxes
         .map((b, n) => ({n, b, far: Math.hypot(b.x - x, b.y - y)}))
         .filter(o => o.b.t === name)
-        .sort((a, b) => a.far - b.far)[0]?.n ?? -1;
+        .toSorted((a, b) => a.far - b.far)[0]?.n ?? -1;
     for (const a of p.arrows) {
       const at = a.d.match(/-?[\d.]+/g).map(Number);
       a.a = near(a.from_t, at[0], at[1]);
@@ -62,7 +62,7 @@ function parts(map) {
 const numbers = s => {
   const out = new Set();
   for (const [, a, b] of s.matchAll(/(\d+)\s*(?:[–-]\s*(\d+))?/g)) {
-    for (let n = +a; n <= +(b || a); n++) {
+    for (let n = Number(a); n <= Number(b || a); n++) {
       out.add(n);
     }
   }
@@ -73,7 +73,7 @@ const numbers = s => {
 function topics(readme) {
   const part = (readme.split(/^## Topics$/m)[1] || '').split(/^## /m)[0];
   return [...part.matchAll(/^\| (\d\d) ([^|]+?) \| ([^|]*?) \|/gm)].map(m => ({
-    n: +m[1],
+    n: Number(m[1]),
     name: m[2],
     where: m[3],
   }));
@@ -100,14 +100,14 @@ function names(where, item) {
   return where.split(/[,;]\s*|\s+and\s+/).some(w => {
     const says = /^([A-Za-z]+)/.exec(w.trim());
     if (says) on = says[1].toLowerCase().replace(/(y|ies)$/, '') === word;
-    return on && numbers(w).has(+kind[2]);
+    return on && numbers(w).has(Number(kind[2]));
   });
 }
 
 const words = s =>
   s
     .toLowerCase()
-    .replace(/[^a-z0-9₀-₉ ]+/g, ' ')
+    .replaceAll(/[^a-z0-9₀-₉ ]+/g, ' ')
     .split(/\s+/)
     .filter(
       w =>
@@ -132,13 +132,13 @@ const words = s =>
  */
 function pageOf(fact, items) {
   const [asked, answer = ''] = fact.src.split(/, answers? /);
-  const all = t => [...t.matchAll(/\bpp?\. (\d+)/g)].map(m => +m[1]);
+  const all = t => [...t.matchAll(/\bpp?\. (\d+)/g)].map(m => Number(m[1]));
   const has = p =>
     items.some(i => {
       const [a, b] = (i.printed.match(/\d+/g) || []).map(Number);
       return !/[a-z]/i.test(i.printed) && p >= a && p <= (b || a);
     });
-  return [...all(answer), ...all(asked)].find(has) || 0;
+  return [...all(answer), ...all(asked)].find(x => has(x)) || 0;
 }
 
 /** Whether a question is one of this section's own. */
@@ -146,7 +146,7 @@ const isOf = (fact, item) => {
   const s = fact.src.split(' | ')[0];
   return (
     s === item.section ||
-    (/^Activit/.test(s) && names(s, item)) ||
+    (s.startsWith('Activit') && names(s, item)) ||
     (/^(Table|Figure) /.test(s) && !!pageOf(fact, [item]))
   );
 };
@@ -164,18 +164,18 @@ function fits(map, all, items) {
     const its = new Set(all.filter(t => names(t.where, item)).map(t => t.n));
     const title = new Set(words(item.title));
     let best = null;
-    map.panels.forEach((p, n) => {
+    for (const [n, p] of map.panels.entries()) {
       // one about nothing else says more
       const about = [...numbers(p.topics)];
       const shared = about.filter(t => its.has(t)).length / about.length;
-      if (!shared) return;
-      const parts = p.type === 'panel' ? p.boxes : p.rows;
+      if (!shared) continue;
+      const pieces = p.type === 'panel' ? p.boxes : p.rows;
       const facts = x => x.facts.map(f => map.facts[f]);
-      const named = parts.flatMap((x, i) => {
+      const named = pieces.flatMap((x, i) => {
         const w = words(x.t || x.cells[0]);
         return w.length && w.every(y => title.has(y)) ? [i] : [];
       });
-      const own = parts.flatMap((x, i) =>
+      const own = pieces.flatMap((x, i) =>
         facts(x).some(f => isOf(f, item)) ||
         (p.type === 'panel' &&
           p.arrows.some(a => a.b === i && facts(a).some(f => isOf(f, item))))
@@ -183,14 +183,14 @@ function fits(map, all, items) {
           : [],
       );
       // "Thyroid gland", not only "Thyroid C cells"
-      const whole = named.some(i =>
+      const inFull = named.some(i =>
         item.title
           .toLowerCase()
-          .includes((parts[i].t || parts[i].cells[0]).toLowerCase()),
+          .includes((pieces[i].t || pieces[i].cells[0]).toLowerCase()),
       );
       // a diagram shows where it fits better than a table does
       const score =
-        (whole ? 2 : 0) +
+        (inFull ? 2 : 0) +
         (named.length ? 4 : 0) +
         (own.length ? 2 : 0) +
         (p.type === 'panel' ? 1 : 0) +
@@ -198,7 +198,7 @@ function fits(map, all, items) {
       if (!best || score > best.score) {
         best = {score, n, p, main: named.length ? named : own};
       }
-    });
+    }
     if (best) out[item.section] = around(map, best, item, items);
   }
   return out;
@@ -219,18 +219,18 @@ function around(map, {n, p, main}, item, items) {
           const a = p.arrows.findIndex(
             x => x.b === at && !x.inh && !lit.has(x.a),
           );
-          if (a < 0) break;
+          if (a === -1) break;
           arrows.add(a);
           lit.add((at = p.arrows[a].a));
         }
-        p.arrows.forEach((x, i) => {
+        for (const [i, x] of p.arrows.entries()) {
           if (x.a === m && !x.inh) {
             arrows.add(i);
             lit.add(x.b);
           } else if (x.b === m && lit.has(x.a) && !x.inh) {
             arrows.add(i);
           }
-        });
+        }
       }
       const m = main[0];
       const back = [];
@@ -262,7 +262,7 @@ function around(map, {n, p, main}, item, items) {
       ...from,
       ...p.arrows
         .filter(a => main.includes(a.b) || main.includes(a.a))
-        .flatMap(facts),
+        .flatMap(x => facts(x)),
     ];
   }
   const f = from.find(x => isOf(x, item)) || from[0];

@@ -28,7 +28,7 @@ import * as where from './where.js';
 
 const read = p => {
   try {
-    return fs.readFileSync(p, 'utf8').replace(/\r\n/g, '\n');
+    return fs.readFileSync(p, 'utf8').replaceAll('\r\n', '\n');
   } catch {
     return '';
   }
@@ -37,9 +37,9 @@ const list = (p, want) => {
   try {
     return fs
       .readdirSync(p, {withFileTypes: true})
-      .filter(want)
+      .filter(x => want(x))
       .map(d => d.name)
-      .sort();
+      .toSorted();
   } catch {
     return [];
   }
@@ -48,17 +48,17 @@ const dirs = p => list(p, d => d.isDirectory());
 const files = p => list(p, d => d.isFile());
 const plain = s =>
   s
-    .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
-    .replace(/[*`]/g, '')
-    .replace(/\s+/g, ' ')
+    .replaceAll(/\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replaceAll(/[*`]/g, '')
+    .replaceAll(/\s+/g, ' ')
     .trim();
 const cells = line =>
   line
     .trim()
-    .replace(/^\||\|$/g, '')
+    .replaceAll(/^\||\|$/g, '')
     .split('|')
-    .map(plain);
-const literal = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    .map(x => plain(x));
+const literal = s => s.replaceAll(/[.*+?^${}()|[\]\\]/g, String.raw`\$&`);
 const two = n => String(n).padStart(2, '0');
 // a folder that starts with this holds what you found yourself, or files made
 // from it
@@ -104,8 +104,8 @@ function readings(text) {
         section: c[0],
         title: c[1],
         printed: c[2],
-        first: +n[1],
-        last: +(n[2] || n[1]),
+        first: Number(n[1]),
+        last: Number(n[2] || n[1]),
       });
     }
     const pdf = /`([^`\n]+\.pdf)`/i.exec(part);
@@ -132,7 +132,7 @@ function vids(text) {
       v = {
         title: plain(m[1]),
         url: m[2],
-        minutes: +(t[1] || 0) * 60 + +(t[2] || 0) || null,
+        minutes: Number(t[1] || 0) * 60 + Number(t[2] || 0) || null,
         key: yt ? yt[1] : m[2],
         stem: null,
         saved: null,
@@ -181,7 +181,7 @@ function dates(text) {
   for (const line of part.split('\n')) {
     const [when, lec, lab] = line
       .trim()
-      .replace(/^\||\|$/g, '')
+      .replaceAll(/^\||\|$/g, '')
       .split('|');
     const d =
       /^\s*\w{3}(?:-\w{3})? (\d{4})\.(\d\d)\.(\d\d)(?:-(\d\d))?\s*$/.exec(
@@ -221,7 +221,7 @@ function covered(cell, side) {
       units: [],
     };
   }
-  const words = plain(cell.replace(/`[^`]*`(?:, |: )?/g, ''));
+  const words = plain(cell.replaceAll(/`[^`]*`(?:, |: )?/g, ''));
   const quiz = /(?:^|\. )(Quiz \d+.*)$/.exec(words);
   if (/^No class$/i.test(words)) return null;
   return {
@@ -258,7 +258,7 @@ function schedule(text) {
     }
     out.push({
       id: `${side}/${h[1].toLowerCase()}.${two(h[2])}`,
-      label: `${h[1]} ${+h[2]}`,
+      label: `${h[1]} ${Number(h[2])}`,
       side,
       units,
     });
@@ -269,7 +269,7 @@ function schedule(text) {
 // ---- the kinds of files
 
 // a vid's own words, or the words that tell two files of a kind apart
-const dotted = '(?:\\.([\\w-]+(?:\\.[\\w-]+)*?))?';
+const dotted = String.raw`(?:\.([\w-]+(?:\.[\w-]+)*?))?`;
 
 /**
  * Whether a file has a kind's name: { part, topic, ext }, or null. `start` is
@@ -277,7 +277,7 @@ const dotted = '(?:\\.([\\w-]+(?:\\.[\\w-]+)*?))?';
  */
 function named(k, start, name) {
   const m = new RegExp(
-    `^${literal(start)}${k.part ? dotted : '()'}${literal(k.file)}${k.topic ? dotted : '()'}\\.(${k.ext.map(literal).join('|')})$`,
+    `^${literal(start)}${k.part ? dotted : '()'}${literal(k.file)}${k.topic ? dotted : '()'}\\.(${k.ext.map(x => literal(x)).join('|')})$`,
     'i',
   ).exec(name);
   return m && {part: m[1] || '', topic: m[2] || '', ext: m[3]};
@@ -339,7 +339,7 @@ function found(c, k, at) {
   };
   if (k.in) {
     // a book's own files: source/reading/<book>/<in>/
-    for (const from of dirs(top).filter(right)) {
+    for (const from of dirs(top).filter(x => right(x))) {
       for (const name of files(path.join(top, from, k.in))) {
         add(path.join(top, from, k.in), name, from, k.titled);
       }
@@ -350,7 +350,9 @@ function found(c, k, at) {
       if (right(from)) add(path.join(top, at), name, from);
     }
   } else {
-    for (const from of k.from ? dirs(path.join(top, at)).filter(right) : ['']) {
+    for (const from of k.from
+      ? dirs(path.join(top, at)).filter(x => right(x))
+      : ['']) {
       for (const name of files(path.join(top, at, from))) {
         add(path.join(top, at, from), name, from);
       }
@@ -359,7 +361,7 @@ function found(c, k, at) {
   return out;
 }
 
-const spoken = s => s.replace(/\./g, ' ').trim();
+const spoken = s => s.replaceAll('.', ' ').trim();
 
 /**
  * Buttons for a kind's files. When there are several, each says what sets it
@@ -370,7 +372,7 @@ function buttons(c, k, all) {
     if (all.length < 2) return k.label;
     const known = k.label.toLowerCase().split(' ');
     const own = [f.part, f.topic]
-      .map(spoken)
+      .map(x => spoken(x))
       .join(' ')
       .split(' ')
       .filter(w => w && !known.includes(w.toLowerCase()))
@@ -428,26 +430,26 @@ function unit(c, side, row) {
   const once = kinds.filter(k => k.tick === 'once').map(k => [k, made(k)]);
   for (const book of books) {
     const own = {book, bookName: c.who(book), optional: book !== main};
-    (c.readings.get(book) || [])
+    for (const [n, {pdf, rows}] of (c.readings.get(book) || [])
       .filter(r => r.scope === scope)
-      .forEach(({pdf, rows}, n) => {
-        const file = pdf && path.join(c.repo, 'source', 'reading', book, pdf);
-        const here = file && there(file) ? file : null;
-        for (const r of rows) {
-          u.items.push({
-            type: 'reading',
-            id: `read:${scope}:${book}:${r.section}`,
-            was: own.optional ? null : `read:${scope}:${r.section}`,
-            ...r,
-            ...own,
-            doc: `${book}:${n}`,
-            file: here,
-          });
-        }
-      });
+      .entries()) {
+      const file = pdf && path.join(c.repo, 'source', 'reading', book, pdf);
+      const here = file && there(file) ? file : null;
+      for (const r of rows) {
+        u.items.push({
+          type: 'reading',
+          id: `read:${scope}:${book}:${r.section}`,
+          was: own.optional ? null : `read:${scope}:${r.section}`,
+          ...r,
+          ...own,
+          doc: `${book}:${n}`,
+          file: here,
+        });
+      }
+    }
     for (const [k, all] of once) {
       const its = all.filter(f => f.from === book);
-      its.forEach(f =>
+      for (const f of its) {
         u.items.push({
           type: 'wksht',
           id: [k.id, scope, book, f.part, f.topic].filter(Boolean).join(':'),
@@ -458,8 +460,8 @@ function unit(c, side, row) {
             ? answersPdf(f.file)
             : null,
           title: `${own.optional ? own.bookName : S.words} ${k.label.toLowerCase()}${f.part || f.topic ? `: ${spoken(`${f.part} ${f.topic}`)}` : ''}`,
-        }),
-      );
+        });
+      }
       if (!its.length && book === main) {
         missing(k, `${S.words} ${k.label.toLowerCase()}`);
       }
@@ -595,7 +597,7 @@ function wholeTest(c, g) {
       ['source', 'product'].includes(x.level),
   )) {
     const all = found(c, k, g.id);
-    all.forEach(f => seen.add(f.file));
+    for (const f of all) seen.add(f.file);
     out.push(...buttons(c, k, all));
   }
   const other = (dir, from) => {
@@ -690,9 +692,12 @@ function scan(root, elsewhere = new Set()) {
       kinds,
       others,
       books: Object.keys(books),
-      known: [...order, ...Object.keys(books), 'professor', 'publisher'].sort(
-        (a, b) => b.length - a.length,
-      ),
+      known: [
+        ...order,
+        ...Object.keys(books),
+        'professor',
+        'publisher',
+      ].toSorted((a, b) => b.length - a.length),
       readings: new Map(
         Object.keys(books).map(b => [
           b,
@@ -791,10 +796,10 @@ function answers(root, wksht) {
   // <course>/product/<kind>/lec/ch.18/<name>.pdf, whose records are beside its
   // draft: <course>/agent/lec/ch.18/wkshts/<from>/<name>.pdf.<what>
   const record = (pdf, what) => {
-    const [course, , , side, unit, name] = path
+    const [course, , , side, unitOf, name] = path
       .relative(root, pdf)
       .split(path.sep);
-    const at = path.join(root, course, 'agent', side, unit, 'wkshts');
+    const at = path.join(root, course, 'agent', side, unitOf, 'wkshts');
     return dirs(at)
       .map(from => read(path.join(at, from, `${name}.${what}`)))
       .join('');

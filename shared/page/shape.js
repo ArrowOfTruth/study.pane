@@ -40,9 +40,9 @@ addEventListener('resize', () => shape.look());
  */
 const LEAST = 25;
 const MOST = 75;
-const line = document.getElementById('split');
+const line = document.querySelector('#split');
 // how much of the height the chapter has, in percent
-let at = +localStorage.getItem('split') || 44;
+let at = Number(localStorage.getItem('split')) || 44;
 const put = to => {
   at = Math.min(MOST, Math.max(LEAST, to));
   document.querySelector('.app').style.setProperty('--upper', at);
@@ -72,11 +72,5 @@ line.addEventListener('keydown', e => {
     keep();
   }
 });
-
-const split = {
-  get at() {
-    return at;
-  },
-};
 
 Object.assign(app, {shape});

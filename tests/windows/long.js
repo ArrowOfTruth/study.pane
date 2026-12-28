@@ -2,7 +2,8 @@
 // again and again. What it held is let go of, so it doesn't get slower or
 // larger
 import {ipcMain} from 'electron';
-export default async t => {
+
+export const run = async t => {
   const {say, wait, calm, until, wins, byKind, js} = t;
   const m = await until(() => byKind('main')[0]);
   await until(() => js(m, "!!document.querySelector('.row')"));

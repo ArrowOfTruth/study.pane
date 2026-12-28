@@ -1,17 +1,6 @@
 // The flashcards' rules (shared/rules/cards.js).
 import test from 'node:test';
-import {
-  DAY,
-  NOON,
-  assert,
-  cards,
-  done,
-  every,
-  key,
-  path,
-  put,
-  read,
-} from '../runners/unit.kit.js';
+import {DAY, NOON, assert, cards, every, key} from '../runners/unit.kit.js';
 
 test('a card comes back later each time you recall it, and soon when you miss it', () => {
   let s = null;
@@ -81,8 +70,8 @@ test('a new or just missed card comes back in under 1, 5, or 10 minutes or 3 day
     let t = NOON;
     const waits = [];
     for (const g of path) {
-      waits.push(cards.wait(s, +g, t));
-      s = cards.answer(s, +g, t);
+      waits.push(cards.wait(s, Number(g), t));
+      s = cards.answer(s, Number(g), t);
       t = Math.max(t, cards.back(s)) + 1000;
     }
     return {s, waits, in: cards.back(s) - s.last};
@@ -191,9 +180,9 @@ test('new cards wait for their section, and are spread so that all have started 
   assert.equal(n(100, null), 20, 'without a date');
   assert.equal(n(100, '2027-01-02'), 0, 'none by themselves after it');
   const like = every(10, null);
-  like.forEach(o => {
+  for (const o of like) {
     o.card.like = 1;
-  });
+  }
   assert.equal(
     cards.ready(like, NOON).fresh.length,
     1,
@@ -291,7 +280,7 @@ test('studying: missed ones come back in the same sitting, new ones are mixed in
     'one you went by is left out, and still counts',
   );
   assert.equal(
-    cards.next(all, 'ready', NOON, null, 0, new Set(all.map(o => o.id))).o,
+    cards.next(all, 'ready', NOON, null, 0, new Set(all.map(x => x.id))).o,
     null,
     'until you have gone by them all',
   );
@@ -306,7 +295,7 @@ test("a topic's sections are found the way each book names them, for every chapt
     cards
       .sections(where, all)
       .map(i => i.section)
-      .join();
+      .join(',');
   const lab = items(
     ['Activity 1', '1'],
     ['Activity 2', '2'],

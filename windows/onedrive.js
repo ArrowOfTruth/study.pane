@@ -22,7 +22,11 @@ const PIECE = 32 * 327_680;
 const WHAT =
   '$select=id,name,size,file,folder,eTag,lastModifiedDateTime,fileSystemInfo';
 const AGAIN = 'Microsoft needs you to sign in again';
-const own = p => p.split('/').map(encodeURIComponent).join('/');
+const own = p =>
+  p
+    .split('/')
+    .map(x => encodeURIComponent(x))
+    .join('/');
 const first = (a, b) =>
   String(a || b || '')
     .split(/[\r\n]| Trace ID:/)[0]
@@ -206,11 +210,11 @@ class Drive {
       const o = await this.get(this.its(next));
       // or it would look like an empty folder
       if (!Array.isArray(o.value)) {
-        throw new Error(
+        throw new TypeError(
           "OneDrive's answer had no list in it, so nothing was changed.",
         );
       }
-      all.push(...o.value.map(item));
+      all.push(...o.value.map(x => item(x)));
       next = o['@odata.nextLink'];
     }
     return all;
@@ -259,7 +263,7 @@ class Drive {
           throw e;
         }
         const top = up.indexOf('root:/');
-        if (top >= 0) all.push(`${up.slice(top + 6)}/${name}`);
+        if (top !== -1) all.push(`${up.slice(top + 6)}/${name}`);
       }
       next = o['@odata.nextLink'];
     }
@@ -295,8 +299,8 @@ class Drive {
       }
       let quiet;
       let ends;
-      const over = new Promise((_, no) => {
-        ends = no;
+      const over = new Promise((resolve, reject) => {
+        ends = reject;
       });
       const again = () => {
         clearTimeout(quiet);
@@ -438,7 +442,7 @@ class Drive {
       if (!(e instanceof Missing)) throw e;
     }
     const cut = p.lastIndexOf('/');
-    if (cut < 0) throw new Missing(); // never at the top of your OneDrive
+    if (cut === -1) throw new Missing(); // never at the top of your OneDrive
     const up = await this.folder(p.slice(0, cut));
     // another device made it just now
     try {
@@ -507,7 +511,7 @@ class Drive {
   no(a) {
     if (a.status === 404) return new Missing();
     if (a.status === 429 || a.status === 503) {
-      const s = /^\d{1,6}$/.test(a.wait || '') ? +a.wait : 0;
+      const s = /^\d{1,6}$/.test(a.wait || '') ? Number(a.wait) : 0;
       this.hold = Math.max(this.hold, Date.now() + 1000 * s);
       return busy(s);
     }

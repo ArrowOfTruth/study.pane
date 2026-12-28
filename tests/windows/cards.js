@@ -4,13 +4,14 @@
 import {nativeImage} from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
-export default async t => {
-  const {say, wait, calm, until, byKind, js, shot, J} = t;
+
+export const run = async t => {
+  const {say, calm, until, byKind, js, shot} = t;
   const m = await until(() => byKind('main')[0]);
   await until(() => js(m, "!!document.querySelector('.row')"));
   await js(m, "show('kite.101','lec','kite.101/lec/ch.18')");
   const C = 'kite.101';
-  const U = C + '/lec/ch.18';
+  const U = `${C}/lec/ch.18`;
   const DIR = process.env.STUDY_PANE_PROGRESS;
   const deck = path.join(DIR, '../tablet/cards');
   const size = async (w, h) => {
@@ -23,11 +24,11 @@ export default async t => {
       m,
       `document.querySelector(${JSON.stringify(q)})?.innerText.replace(/\\s+/g,' ')||''`,
     );
-  const click = async (q, w = 250) => {
+  const click = async q => {
     await js(m, `document.querySelector(${JSON.stringify(q)}).click()`);
     await calm();
   };
-  const key = async (k, w = 300) => {
+  const key = async k => {
     m.webContents.sendInputEvent({type: 'keyDown', keyCode: k});
     if (k.length === 1 || k === 'Space') {
       m.webContents.sendInputEvent({
@@ -46,7 +47,7 @@ export default async t => {
     try {
       return JSON.parse(
         fs.readFileSync(
-          path.join(DIR, 'devices/test', C + '.cards.json'),
+          path.join(DIR, 'devices/test', `${C}.cards.json`),
           'utf8',
         ),
       ).answers;
@@ -65,9 +66,9 @@ export default async t => {
       })
       .toJPEG(80),
   );
-  const card = (id, t, q, a, more = {}) => ({
+  const card = (id, topic, q, a, more = {}) => ({
     id,
-    t,
+    t: topic,
     q,
     a,
     s: 'Hale 3e, Checkpoint 1, p. 641, answer p. 1202',
@@ -153,8 +154,8 @@ export default async t => {
   );
   await key('FF');
   say(
-    /^Every course Flashcards Study 5 flashcards 5 ready, about 5 min/.test(
-      await text('.study'),
+    (await text('.study')).startsWith(
+      'Every course Flashcards Study 5 flashcards 5 ready, about 5 min',
     ),
     'FF opens them',
     (await text('.study')).slice(0, 160),
@@ -240,7 +241,7 @@ export default async t => {
   await key('3');
   await key('Escape');
   say(
-    /^Every course Flashcards/.test(await text('.study')) &&
+    (await text('.study')).startsWith('Every course Flashcards') &&
       !(await js(m, 'document.body.classList.contains("big")')),
     'Esc goes back to all of them',
   );
@@ -248,7 +249,7 @@ export default async t => {
   const a = kept();
   say(
     a.length === 5 &&
-      a.map(x => x[1]).join() === '1,3,4,0,3' &&
+      a.map(x => x[1]).join(',') === '1,3,4,0,3' &&
       a[3][3] === a[2][2] &&
       a[0][0] === 'ch.18:MC-01',
     "every answer is in this device's own file, once you stop",
@@ -348,7 +349,7 @@ export default async t => {
   const now = Date.now();
   fs.mkdirSync(path.join(DIR, 'devices/tab'), {recursive: true});
   fs.writeFileSync(
-    path.join(DIR, 'devices/tab', C + '.cards.json'),
+    path.join(DIR, 'devices/tab', `${C}.cards.json`),
     JSON.stringify({
       version: 1,
       course: C,
@@ -396,7 +397,7 @@ export default async t => {
   const w = await until(() => byKind('pages')[0]);
   const q = await until(() => js(w, 'location.search').catch(() => 0));
   say(
-    +new URLSearchParams(q).get('page') > 0,
+    Number(new URLSearchParams(q).get('page')) > 0,
     'GB opens the book at its page',
     q,
   );
@@ -458,7 +459,7 @@ export default async t => {
           v,
           'v.readyState>1&&!v.seeking&&v.currentTime>=1450&&v.currentTime<1475&&look.was===300',
         ).catch(() => 0),
-      15000,
+      15_000,
     )),
     'GV opens the vid when it says this',
     await js(v, '[v.currentTime,look]'),

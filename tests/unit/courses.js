@@ -7,6 +7,7 @@ import {Progress} from '../../windows/progress.js';
 import {view} from '../../windows/snapshot.js';
 import * as where from '../../windows/where.js';
 import {HOME, assert, dates, folder, fs, path} from '../runners/unit.kit.js';
+
 const {courses} = scan(HOME);
 
 test('there are courses, each with something to do', () => {
@@ -20,7 +21,7 @@ test('there are courses, each with something to do', () => {
 });
 
 test("every course's own dates can be read, name chapters there are, and give every lecture exam a day", () => {
-  for (const c of courses.filter(c => c.dates)) {
+  for (const c of courses.filter(x => x.dates)) {
     const text = fs
       .readFileSync(where.its(path.join(HOME, c.code), 'schedule.md'), 'utf8')
       .split(/^## Dates$/m)[1]
@@ -63,7 +64,7 @@ test("every txtbk and lab manual wksht knows its book's pages: in order, with no
   for (const u of courses.flatMap(c => c.groups).flatMap(g => g.units)) {
     for (const w of u.items.filter(i => i.type === 'wksht' && i.file)) {
       const {pages, old} = answers(HOME, w.file);
-      const at = [...pages].sort((a, b) => a.at[0] - b.at[0]);
+      const at = [...pages].toSorted((a, b) => a.at[0] - b.at[0]);
       const rows = u.items.filter(
         i => i.type === 'reading' && i.book === w.book,
       );
@@ -81,7 +82,7 @@ test("every txtbk and lab manual wksht knows its book's pages: in order, with no
           p.at[1] > p.at[0] && (!i || p.at[0] >= at[i - 1].at[1]),
           `${w.file} ${p.page}`,
         );
-        const r = rows.find(r => r.section === p.section);
+        const r = rows.find(x => x.section === p.section);
         assert.ok(
           r && p.at[0] >= r.first && p.at[1] <= r.last + 1,
           `${w.file} ${p.page}: ${p.section} ${p.at}`,

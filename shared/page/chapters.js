@@ -5,12 +5,12 @@ import {state} from './app.js';
 import {el} from './el.js';
 import * as rules from '../rules/rules.js';
 
-export const hours = m => (
-  (m = Math.round(m)),
-  m >= 60
+export const hours = minutes => {
+  const m = Math.round(minutes);
+  return m >= 60
     ? `${Math.floor(m / 60)} h ${m % 60 ? `${m % 60} min` : ''}`.trim()
-    : `${m} min`
-);
+    : `${m} min`;
+};
 export const plural = (n, one) => `${n} ${one}${n === 1 ? '' : 's'}`;
 export const tag = by => (by ? el('span.tag', `Extracurricular: ${by}`) : null);
 export const bar = (share, says) =>

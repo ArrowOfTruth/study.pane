@@ -19,14 +19,14 @@ function captions(text) {
   // a "?" after a word only says the model wasn't sure
   const words = [
     ...text.matchAll(/^(\d+):(\d\d):(\d\d(?:\.\d+)?) (\S+)/gm),
-  ].map(m => ({at: 3600 * m[1] + 60 * m[2] + +m[3], word: m[4]}));
+  ].map(m => ({at: 3600 * m[1] + 60 * m[2] + Number(m[3]), word: m[4]}));
   const out = [];
   let one = [];
-  words.forEach((w, n) => {
+  for (const [n, w] of words.entries()) {
     one.push(w);
     const next = words[n + 1];
     if (next && next.at - w.at <= PAUSE && !(ends(w.word) && long(one) >= 25)) {
-      return;
+      continue;
     }
     // a long sentence, in parts about as long as each other, after a comma
     // where there's one near
@@ -52,7 +52,7 @@ function captions(text) {
     }
     if (one.length) out.push(one);
     one = [];
-  });
+  }
   let since = -Infinity;
   const at = n => Math.round(100 * n) / 100;
   return out.map((its, n) => {

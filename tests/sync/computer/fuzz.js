@@ -12,6 +12,7 @@ import {
   Quick,
   Trouble,
 } from '../../../windows/cloud.js';
+
 const quick = b => new Quick().add(b).end();
 
 /** A OneDrive in memory, with what drive.js has. */
@@ -28,7 +29,6 @@ class Fake {
     this.between = null;
   }
   async turn(may = true) {
-    await null;
     if (this.between && this.rnd() < 0.15) this.between();
     if (may && this.rnd() < this.trouble) {
       throw this.rnd() < 0.5
@@ -118,7 +118,7 @@ class Fake {
   async since(mark, changed) {
     await this.turn();
     if (mark && this.rnd() < 0.05) throw new Over();
-    for (const id of this.log.slice(mark ? +mark : this.log.length)) {
+    for (const id of this.log.slice(mark ? Number(mark) : this.log.length)) {
       changed.add(id);
       const x = this.items.get(id);
       if (x?.up) changed.add(x.up);
@@ -181,12 +181,12 @@ class Fake {
 }
 
 function random(seed) {
-  let s = (seed + 0x6d2b79f5) | 0;
+  let s = Math.imul(seed + 0x6d2b79f5, 1);
   return () => {
-    s = (s + 0x6d2b79f5) | 0;
+    s = Math.imul(s + 0x6d2b79f5, 1);
     let t = Math.imul(s ^ (s >>> 15), 1 | s);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    t ^= t + Math.imul(t ^ (t >>> 7), 61 | t);
+    return ((t ^ (t >>> 14)) >>> 0) / 4_294_967_296;
   };
 }
 
@@ -327,8 +327,8 @@ async function round(seed) {
     }
     const a = cloud.list();
     const b = drive.files(TOP);
-    const left = [...a.keys()].sort().join();
-    const right = [...b.keys()].sort().join();
+    const left = [...a.keys()].toSorted().join(',');
+    const right = [...b.keys()].toSorted().join(',');
     if (left !== right) {
       throw new Error(`not the same files:\n${left}\n${right}`);
     }
@@ -352,22 +352,18 @@ async function round(seed) {
 }
 export {Fake, round, quick};
 if (import.meta.main) {
-  (async () => {
-    const [first = 0, count = 200] = process.argv.slice(2).map(Number);
-    const end = Date.now() + 55_000;
-    let i = first;
-    let bad = 0;
-    for (; i < first + count && Date.now() < end; i++) {
-      try {
-        await round(i);
-      } catch (e) {
-        console.log(
-          `round ${i}: ${e.stack.split('\n').slice(0, 4).join('\n')}`,
-        );
-        if (++bad > 3) break;
-      }
+  const [first = 0, count = 200] = process.argv.slice(2).map(Number);
+  const end = Date.now() + 55_000;
+  let i = first;
+  let bad = 0;
+  for (; i < first + count && Date.now() < end; i++) {
+    try {
+      await round(i);
+    } catch (e) {
+      console.log(`round ${i}: ${e.stack.split('\n').slice(0, 4).join('\n')}`);
+      if (++bad > 3) break;
     }
-    console.log(`${i - first} rounds, ${bad} wrong`);
-    process.exit(bad ? 1 : 0);
-  })();
+  }
+  console.log(`${i - first} rounds, ${bad} wrong`);
+  process.exit(bad ? 1 : 0);
 }

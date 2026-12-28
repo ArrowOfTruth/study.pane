@@ -2,8 +2,9 @@
 // broken files, the snapshot, reading, maps
 import fs from 'node:fs';
 import path from 'node:path';
-export default async t => {
-  const {say, wait, calm, until, byKind, js, shot, J, wins, D} = t;
+
+export const run = async t => {
+  const {say, calm, until, byKind, js, shot, J, D} = t;
   const C = 'kite.101';
   const R = n => `read:ch.18:hale:18-${n}`;
   const put = (f, d) => {
@@ -52,7 +53,7 @@ export default async t => {
     "a click saves it as done, in this computer's own file",
   );
   say(await until(() => shown(1), 3000), 'and it shows');
-  say(!fs.existsSync(path.join(D, C + '.json')), "the old file isn't made");
+  say(!fs.existsSync(path.join(D, `${C}.json`)), "the old file isn't made");
   put(`devices/laptop/${C}.json`, set(R(2), new Date().toISOString()));
   say(
     !!(await until(() => shown(2), 4000)),
@@ -152,20 +153,20 @@ export default async t => {
   say(
     await js(
       m,
-      "!document.querySelector('details')&&document.querySelectorAll('.missing.add').length===1&&/^Files only you can add: .*\\(\\d+\\)Add$/.test(document.querySelector('.missing.add').textContent)",
+      String.raw`!document.querySelector('details')&&document.querySelectorAll('.missing.add').length===1&&/^Files only you can add: .*\(\d+\)Add$/.test(document.querySelector('.missing.add').textContent)`,
     ),
     'one line for the files only you can add',
   );
   await js(
     m,
-    "pane.view().then(v=>{const u=v.courses.find(c=>c.code==='kite.101').groups.flatMap(g=>g.units).find(u=>u.notMade.length);show('kite.101',/\\/lab\\//.test(u.path)?'lab':'lec',u.path)})",
+    String.raw`pane.view().then(v=>{const u=v.courses.find(c=>c.code==='kite.101').groups.flatMap(g=>g.units).find(u=>u.notMade.length);show('kite.101',/\/lab\//.test(u.path)?'lab':'lec',u.path)})`,
   );
   say(
     await until(
       () =>
         js(
           m,
-          "/^Not made yet: /.test(document.querySelector('#body .missing')?.textContent)",
+          "document.querySelector('#body .missing')?.textContent.startsWith('Not made yet: ')",
         ),
       3000,
     ),

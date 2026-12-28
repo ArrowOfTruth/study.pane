@@ -31,7 +31,7 @@ function later(a, b) {
   if (!a || !a.version || a.pane === b.pane) return false;
   const [x, y] = [a, b].map(v => v.version.split('.').map(Number));
   const n = x.findIndex((v, i) => v !== y[i]);
-  return n >= 0 && x[n] > (y[n] || 0);
+  return n !== -1 && x[n] > (y[n] || 0);
 }
 const sha = f =>
   crypto.createHash('sha256').update(fs.readFileSync(f)).digest('hex');

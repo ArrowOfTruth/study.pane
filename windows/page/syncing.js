@@ -4,12 +4,12 @@
 import {el, icon} from '../../shared/page/el.js';
 import * as rules from '../../shared/rules/rules.js';
 
-const root = document.getElementById('syncing');
+const root = document.querySelector('#syncing');
 const OK = 'M6 12.500l4 4 8-9';
 let s = null;
 let said = '';
 let busy = false;
-let compared = {};
+const compared = {};
 const button = (text, k, act, main) =>
   el(
     `button.btn${main ? '.main' : ''}`,
@@ -56,7 +56,7 @@ const gb = n =>
     ? `${Math.max(1, Math.round(n / 1000))} KB`
     : n < 1e9
       ? `${Math.round(n / 1e6)} MB`
-      : `${+(n / 1e9).toFixed(1)} GB`;
+      : `${Number((n / 1e9).toFixed(1))} GB`;
 const count = (n, what) => `${n} ${what}${n === 1 ? '' : 's'}`;
 
 /** The first start. */
