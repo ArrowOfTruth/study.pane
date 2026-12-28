@@ -141,7 +141,7 @@ The calendar has your classes, quizzes, and exams, and how much is left before e
 
 ## Who it's for
 
-It's made for one person's own courses, and grows with them. The pane shows and connects course materials; it doesn't make the worksheets, maps, or flashcards. Those are PDFs, pages, and Markdown files in a course's folder. The code is here to look at. It has no license, so all rights are reserved.
+It's made for one person's own courses, and grows with them. The pane shows and connects course materials; it doesn't make the worksheets, maps, or flashcards. Those are PDFs, pages, and Markdown files in a course's folder. The code is here to look at, use, change, and share, under the [MIT license](license.txt).
 
 # How it works
 
