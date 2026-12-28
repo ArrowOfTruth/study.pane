@@ -69,6 +69,7 @@
       "look": ["system", "compatibility", "functional", "usability"],
       "marks": ["system", "functional"],
       "names": ["system", "accessibility"],
+      "axe": ["system", "accessibility"],
       "notes": ["system", "functional", "reliability"],
       "over.vid": ["system", "functional"],
       "places": ["system", "functional"],
