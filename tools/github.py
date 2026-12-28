@@ -231,7 +231,7 @@ def own() -> None:
         'tools/look.py',
         'tools/build.py',
         'tools/package.py',
-        'tools/coverage.py',
+        'tools/covered.py',
         'tools/pictures.py',
         'course.tools/cards.py',
         'course.tools/places.py',

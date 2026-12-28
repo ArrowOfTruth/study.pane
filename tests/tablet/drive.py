@@ -1129,24 +1129,17 @@ def replaces() -> None:
         assert not m.wrong, m.wrong
 
 
-def updates() -> None:
-    """Check that a newer version of the app comes from GitHub.
-
-    Without a sign-in, and only when it's whole. A sync brings it too, also with the app closed,
-    and it's offered. One in OneDrive counts for nothing.
-    """
+def newer_app() -> tuple[int, Path]:
+    """Build the app once more, as the next version. Return the present one's number, and it."""
     code = int(sure(re.search(r'versionCode=(\d+)', sh(f'dumpsys package {APP}')))[1])
-    folder = tablet.out / f'newer.{threading.get_ident()}'
+    folder = tablet.out / f'newer.{threading.get_ident()}.{code}'
+    # one that's made for measuring only takes another of its kind in its place
+    kind = ['--measured'] if 'measured' in sure(tablet.apk).name else []
+    builder = str(PANE / 'android/build_app.py')
     p = subprocess.run(
         [
-            sys.executable,
-            '-X',
-            'utf8',
-            str(PANE / 'android/build_app.py'),
-            '--out',
-            str(folder),
-            '--version',
-            str(code + 1),
+            *(sys.executable, '-X', 'utf8', builder, *kind),
+            *('--out', str(folder), '--version', str(code + 1)),
         ],
         capture_output=True,
         text=True,
@@ -1154,8 +1147,18 @@ def updates() -> None:
         check=False,
     )
     assert not p.returncode, p.stderr[-1000:]
+    return code, next(folder.glob('*.apk'))
+
+
+def updates() -> None:
+    """Check that a newer version of the app comes from GitHub.
+
+    Without a sign-in, and only when it's whole. A sync brings it too, also with the app closed,
+    and it's offered. One in OneDrive counts for nothing.
+    """
+    code, app = newer_app()
     newer, at, apk = (
-        (folder / 'study.pane.apk').read_bytes(),
+        app.read_bytes(),
         f'/data/data/{APP}/files/update/study.pane.apk',
         'study.pane/cloud.sync/tablet/study.pane.apk',
     )
@@ -1253,25 +1256,7 @@ def returns() -> None:
 
     Closed by you, it opens on the calendar as always.
     """
-    code = int(sure(re.search(r'versionCode=(\d+)', sh(f'dumpsys package {APP}')))[1])
-    folder = tablet.out / f'after.{threading.get_ident()}'
-    p = subprocess.run(
-        [
-            sys.executable,
-            '-X',
-            'utf8',
-            str(PANE / 'android/build_app.py'),
-            '--out',
-            str(folder),
-            '--version',
-            str(code + 1),
-        ],
-        capture_output=True,
-        text=True,
-        encoding='utf-8',
-        check=False,
-    )
-    assert not p.returncode, p.stderr[-1000:]
+    _, app = newer_app()
     f, at = (
         f'{ROOT}/study.pane/cloud.sync/tablet/snapshot.json',
         f'{ROOT}/study.pane/cloud.sync/tablet/cards',
@@ -1319,7 +1304,7 @@ def returns() -> None:
     shot('returns.before')
     sh('input keyevent HOME')
     settle(1)
-    adb('install', '-r', str(folder / 'study.pane.apk'))
+    adb('install', '-r', str(app))
     try:
         sh(f'am start -W -n {APP}/.MainActivity')
         see = says('Reply 2')

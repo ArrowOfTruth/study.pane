@@ -4,9 +4,10 @@
 all = "error"
 
 [analysis]
-# Big packages that only one computer's own environments have (work/envs), so it's the same here
-# and on GitHub: what they give isn't checked
+# Packages that only an environment of their own has (work/envs), so it's the same here and on
+# GitHub: what they give isn't checked
 replace-imports-with-any = [
+  "coverage",
   "cv2",
   "faster_whisper",
   "imagehash",

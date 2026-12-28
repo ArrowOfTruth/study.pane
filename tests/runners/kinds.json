@@ -177,7 +177,7 @@
       "course.tools/moments.py": ["unit", "functional"],
       "course.tools/places.py": ["unit", "functional"],
       "tests/runners/clear.py": ["unit", "functional"],
-      "tools/coverage.py": ["unit", "functional"],
+      "tools/covered.py": ["unit", "functional"],
       "tools/github.py": ["unit", "functional"],
       "tools/look.py": ["unit", "security"],
       "tools/package.py": ["unit", "functional"],

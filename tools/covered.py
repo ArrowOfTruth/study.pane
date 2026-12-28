@@ -1,0 +1,370 @@
+"""How much of the code the tests reach, with the tools everyone uses for that.
+
+    python tools/covered.py run <command>     run a command, such as python tests/run.py unit, and
+        write down which branches of the code it reaches, beside what's there already
+    python tools/covered.py here              what this computer can run: every test but the
+        virtual tablets'
+    python tools/covered.py report [FOLDER]   how much that comes to, file by file. Fewer than
+        LEAST in a hundred of the branches of any language: it fails
+    python tools/covered.py missing <FILE>    which branches of a file no test reaches
+    python tools/covered.py clear             forget what was measured
+    python tools/covered.py test
+
+c8 measures JavaScript, JaCoCo Kotlin, and coverage.py Python. All count branches: both ways of
+every if, and not only its line. FOLDER is another repo with scripts, to measure its Python.
+
+What ran is written in PANE_MEASURED, or in covered/ of the folder for what is tried (AWAY in
+course.tools/where.py). A part of it can come from another computer: names of files count from the
+repo's folder. The virtual tablets need an app that's made for measuring:
+
+    python android/build_app.py --measured --out DIR
+    python tools/covered.py run python tests/run.py tablet --apk DIR/measured.apk
+
+Code that no test can reach is marked with its reason, for coverage.py as "pragma: no cover", and
+for c8 as "c8 ignore next".
+"""
+
+import argparse
+import collections
+import dataclasses
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+from collections.abc import Iterable
+from pathlib import Path
+from xml.etree import ElementTree as ET
+
+import build
+import standards
+from repo import AWAY, PANE
+from where import utf8
+
+LEAST = 90  # of a hundred branches, in each language (the user, 2026.12.27)
+HERE = Path(__file__).resolve().parent
+STARTS = PANE / 'tests/runners/measured'  # Python loads what's in it at every start
+SCRIPTS = ('windows/**/*.js', 'shared/**/*.js', 'android/page/*.js')
+PYTHON = ('course.tools', 'windows', 'android', 'tools')
+KOTLIN = 'android/kotlin'
+
+
+@dataclasses.dataclass
+class Reached:
+    """What the tests reached of one file: for each line, its branches, and how many ran."""
+
+    lines: dict[int, bool] = dataclasses.field(default_factory=dict)
+    branches: dict[int, tuple[int, int]] = dataclasses.field(default_factory=dict)
+
+    def sums(self) -> tuple[int, int]:
+        """Return how many branches ran, and how many there are."""
+        its = self.branches.values()
+        return sum(ran for ran, _ in its), sum(all_ for _, all_ in its)
+
+
+Files = dict[str, Reached]
+
+
+def where() -> Path:
+    """Return the folder for what ran."""
+    return Path(os.environ.get('PANE_MEASURED') or AWAY / 'covered').resolve()
+
+
+def measuring(repo: Path = PANE) -> dict[str, str]:
+    """Return the environment in which everything that's started writes down what it runs."""
+    to = where()
+    for part in ('javascript', 'kotlin', 'python'):
+        (to / part).mkdir(parents=True, exist_ok=True)
+    packages = subprocess.run(
+        [standards.python('python'), '-c', 'import coverage; print(coverage.__path__[0])'],
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout.strip()
+    settings = to / 'coverage.ini'
+    measured = PYTHON if repo == PANE else ('.claude',)
+    settings.write_text(
+        '[run]\nbranch = true\nparallel = true\n'
+        f'data_file = {(to / "python/.coverage").as_posix()}\n'
+        'source =\n' + ''.join(f'    {(repo / part).as_posix()}\n' for part in measured),
+        encoding='utf-8',
+    )
+    return {
+        **os.environ,
+        'PANE_MEASURED': str(to),
+        'NODE_V8_COVERAGE': str(to / 'javascript'),
+        'COVERAGE_PROCESS_START': str(settings),
+        'PYTHONPATH': os.pathsep.join([str(STARTS), str(Path(packages).parent)]),
+        'PYTHONUTF8': '1',
+    }
+
+
+def run(command: list[str], repo: Path = PANE) -> int:
+    """Run a command, measured. Return how it ended."""
+    if command[:1] == ['python']:
+        command = [sys.executable, *command[1:]]
+    return subprocess.run(command, env=measuring(repo), check=False).returncode
+
+
+def quiet(*command: str | Path) -> str:
+    """Run one of the tools. Return what it says."""
+    ended = subprocess.run(
+        [str(part) for part in command],
+        cwd=PANE,
+        capture_output=True,
+        text=True,
+        encoding='utf-8',
+        check=False,
+    )
+    if ended.returncode:
+        sys.exit(f'{command[0]} {command[1]}:\n{(ended.stdout + ended.stderr)[-3000:]}')
+    return ended.stdout + ended.stderr
+
+
+def lcov(text: str, repo: Path = PANE) -> Files:
+    """Read what c8 and coverage.py say, in the form that lcov has."""
+    files: Files = {}
+    its, counts = Reached(), collections.defaultdict[int, list[bool]](list)
+    for line in text.splitlines():
+        what, _, said = line.partition(':')
+        if what == 'SF':
+            name = Path(said)
+            name = name.relative_to(repo) if name.is_absolute() else name
+            its, counts = Reached(), collections.defaultdict(list)
+            files[name.as_posix().replace('\\', '/')] = its
+        elif what == 'DA':
+            number, ran = said.split(',')[:2]
+            its.lines[int(number)] = ran != '0'
+        elif what == 'BRDA':
+            number, _, _, ran = said.rsplit(',', 3) if said.count(',') == 3 else ('0', '', '', '0')
+            counts[int(number)].append(ran not in {'0', '-'})
+        elif line == 'end_of_record':
+            its.branches = {n: (sum(rans), len(rans)) for n, rans in counts.items()}
+    return files
+
+
+def javascript(at: Path, made: Path) -> Files:
+    """Put together what ran of our scripts."""
+    if not any((at / 'javascript').rglob('coverage-*.json')):
+        return {}
+    one = made / 'v8'
+    one.mkdir()
+    quiet('node', '--expose-internals', HERE / 'covered.js', at / 'javascript', one / 'all.json')
+    quiet(
+        *standards.npm('c8', 'bin/c8.js'),
+        'report',
+        *('--temp-directory', one, '--reports-dir', made, '--reporter', 'lcovonly'),
+        *('--all', '--src', PANE),
+        *(part for kind in SCRIPTS for part in ('--include', kind)),
+    )
+    return lcov((made / 'lcov.info').read_text(encoding='utf-8'))
+
+
+def python(at: Path, made: Path, repo: Path) -> Files:
+    """Put together what ran of our Python."""
+    parts = [str(f) for f in (at / 'python').rglob('.coverage.*')]
+    if not parts:
+        return {}
+    settings = made / 'coverage.ini'
+    settings.write_text(
+        f'[run]\nbranch = true\n[paths]\nours =\n    {repo.as_posix()}\n'
+        f'    */{repo.name}/{repo.name}\n    */sources/{repo.name}\n',
+        encoding='utf-8',
+    )
+    tool = [standards.python('coverage')]
+    both = (f'--rcfile={settings}', f'--data-file={made / "python.sum"}')
+    quiet(*tool, 'combine', '--keep', '--quiet', *both, *parts)
+    quiet(*tool, 'lcov', '--quiet', *both, '-o', made / 'python.info')
+    return lcov((made / 'python.info').read_text(encoding='utf-8'), repo)
+
+
+def kotlin(at: Path, made: Path) -> Files:
+    """Put together what ran of the app's Kotlin."""
+    ran = sorted((at / 'kotlin').rglob('*.exec'))
+    if not ran:
+        return {}
+    standards.get_other('jacoco-cli')
+    ours = made / 'classes'
+    shutil.copytree(standards.builder().compiled()[-1], ours)
+    for names in ours.rglob('R*.class'):  # the names of the resources, as Android's tools write
+        if re.fullmatch(r'R(\$\w+)?\.class', names.name):
+            names.unlink()
+    said = quiet(
+        *('java', '-jar', standards.other('jacoco-cli'), 'report', *ran),
+        *('--classfiles', ours, '--sourcefiles', PANE / KOTLIN, '--xml', made / 'jacoco.xml'),
+    )
+    # syncing has stand-ins for a few of the app's classes, which aren't the app
+    stands = {
+        name
+        for file in (PANE / 'tests').rglob('*.kt')
+        for name in re.findall(r'\b(?:class|object) (\w+)', file.read_text(encoding='utf-8'))
+    }
+    others = set(re.findall(r'class study/pane/app/(\w+)\S* does not match', said)) - stands
+    if others:
+        sys.exit(f"What ran isn't the app that's here: {', '.join(sorted(others))}")
+    return jacoco((made / 'jacoco.xml').read_text(encoding='utf-8'))
+
+
+def jacoco(text: str) -> Files:
+    """Read what JaCoCo says."""
+    files: Files = {}
+    for package in ET.fromstring(text).iter('package'):  # noqa: S314 - JaCoCo just wrote it here
+        for source in package.iter('sourcefile'):
+            its = files[f'{KOTLIN}/{package.get("name")}/{source.get("name")}'] = Reached()
+            for line in source.iter('line'):
+                number, missed, ran = (int(line.get(k, '0')) for k in ('nr', 'mb', 'cb'))
+                its.lines[number] = line.get('ci') != '0'
+                if missed + ran:
+                    its.branches[number] = ran, missed + ran
+    return files
+
+
+def measured(repo: Path = PANE) -> dict[str, Files]:
+    """Return what ran in each language."""
+    at = where()
+    made = at / 'made'
+    shutil.rmtree(made, ignore_errors=True)
+    made.mkdir(parents=True)
+    its = {'Python': python(at, made, repo)}
+    if repo == PANE:
+        its = {'JavaScript': javascript(at, made), 'Kotlin': kotlin(at, made), **its}
+    return {language: files for language, files in its.items() if files}
+
+
+def share(reached: Iterable[Reached]) -> tuple[int, int, float]:
+    """Return how many branches ran, how many there are, and that in a hundred."""
+    sums = [one.sums() for one in reached]
+    ran, all_ = sum(a for a, _ in sums), sum(b for _, b in sums)
+    return ran, all_, 100 * ran / all_ if all_ else 100
+
+
+def report(repo: Path = PANE) -> bool:
+    """Say how much is reached. Return whether it's enough."""
+    enough = True
+    for language, files in measured(repo).items():
+        print(f'\n{language:58}{"branches":>9}{"reached":>9}')
+        for name, its in sorted(files.items()):
+            _, all_, part = share([its])
+            print(f'  {name:56}{all_:9}{part:8.1f}%')
+        ran, all_, part = share(files.values())
+        enough = enough and part >= LEAST
+        says = 'enough' if part >= LEAST else f'and {LEAST}% is the least: {all_ - ran} are left'
+        print(f'{language}: {part:.2f}% of {all_} branches, {says}')
+    return enough
+
+
+def missing(name: str) -> None:
+    """Say which branches of a file no test reaches."""
+    for files in measured().values():
+        for file, its in files.items():
+            if not file.endswith(name):
+                continue
+            text = (PANE / file).read_text(encoding='utf-8').splitlines()
+            print(file)
+            for number, line in enumerate(text, 1):
+                ran, all_ = its.branches.get(number, (0, 0))
+                never = not its.lines.get(number, True)
+                if never or ran < all_:
+                    print(f'{number:5} {"never" if never else f"{ran}/{all_}":>6}  {line[:110]}')
+
+
+def here() -> bool:
+    """Run every test that this computer can, measured, at the same time where that's possible."""
+    environment = measuring()
+    commands = [
+        ['tests/run.py', 'windows'],
+        ['tests/run.py', 'app'],
+        ['tests/run.py', 'sync', '0', '300'],
+        ['tools/github.py', 'own'],
+        ['tests/runners/covers.py', 'test'],
+        ['tests/runners/kinds.py', 'test'],
+        ['tools/standards.py', 'test'],
+    ]
+    standards.builder().compiled()  # more than one of them needs it
+    logs = where() / 'logs'
+    logs.mkdir(exist_ok=True)
+    started = []
+    for command in commands:
+        log = logs / f'{Path(command[0]).stem}.{command[1]}.txt'
+        with log.open('w', encoding='utf-8') as to:
+            started.append(
+                (
+                    log,
+                    subprocess.Popen(
+                        [sys.executable, *command],
+                        cwd=PANE,
+                        env=environment,
+                        stdout=to,
+                        stderr=subprocess.STDOUT,
+                    ),
+                )
+            )
+    well = True
+    for log, one in started:
+        ended = one.wait()
+        well = well and not ended
+        print(f'{"ERROR" if ended else "ok   "} {log}', flush=True)
+    return well
+
+
+def test() -> None:
+    """Check it on made-up code, one of each kind, with a branch that nothing reaches."""
+    read = lcov('SF:a/b.js\nDA:1,3\nDA:2,0\nBRDA:1,0,0,3\nBRDA:1,1,0,0\nend_of_record\n')
+    assert read['a/b.js'].lines == {1: True, 2: False}, read
+    assert share(read.values()) == (1, 2, 50), read
+    read = jacoco(
+        '<report name="x"><package name="p"><sourcefile name="A.kt"><line nr="4" mi="0" ci="3" '
+        'mb="1" cb="3"/><line nr="5" mi="2" ci="0" mb="0" cb="0"/></sourcefile></package></report>'
+    )
+    its = read[f'{KOTLIN}/p/A.kt']
+    assert (its.lines, its.branches) == ({4: True, 5: False}, {4: (3, 4)}), read
+    build.build()
+    print(quiet('node', '--expose-internals', HERE / 'covered.js', 'test').strip())
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temporary:
+        repo = Path(temporary) / 'repo'
+        (repo / '.claude').mkdir(parents=True)
+        script = repo / '.claude/a.py'
+        script.write_text(
+            'import subprocess, sys\nif len(sys.argv) > 1:\n    print("two")\nelse:\n'
+            '    subprocess.run([sys.executable, __file__, "again"])\n'
+            'for x in []:\n    print(x)\n',
+            encoding='utf-8',
+        )
+        os.environ['PANE_MEASURED'] = str(Path(temporary) / 'measured')
+        try:
+            assert run(['python', str(script)], repo) == 0
+            its = measured(repo)['Python']['.claude/a.py']
+        finally:
+            del os.environ['PANE_MEASURED']
+        # both ways of the if, the second one in a script that the first one started
+        assert its.branches == {2: (2, 2), 6: (1, 2)}, its
+        assert not its.lines[7], its
+    print('covered.py: all right')
+
+
+def main() -> None:
+    """Do what's asked."""
+    p = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
+    p.add_argument('what', choices=('run', 'here', 'report', 'missing', 'clear', 'test'))
+    p.add_argument('rest', nargs=argparse.REMAINDER)
+    a = p.parse_args()
+    if a.what == 'run':
+        sys.exit(run(a.rest))
+    elif a.what == 'here':
+        sys.exit(0 if here() else 1)
+    elif a.what == 'report':
+        sys.exit(0 if report(Path(a.rest[0]).resolve() if a.rest else PANE) else 1)
+    elif a.what == 'missing':
+        missing(a.rest[0])
+    elif a.what == 'clear':
+        shutil.rmtree(where(), ignore_errors=True)
+    else:
+        test()
+
+
+if __name__ == '__main__':
+    utf8()
+    main()

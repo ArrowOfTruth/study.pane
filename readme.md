@@ -156,7 +156,7 @@ Study Pane is a window on a Windows computer (Electron), and an Android app for 
 | `shared/` | what both are made of: the main screen (`page/`), with its calendar, flashcards, maps, and class notes, one list of colors, the rules both go by (`rules/`), and the kinds of files a course can have |
 | `course.tools/` | scripts that get a course's files ready for the pane: its flashcards, where each one is in the book, and when each page of a wksht goes with its vid |
 | `tests/` | the tests, all started by `run.py`: each part's rules (`unit/`), the windows (`windows/`), the Android app on a virtual tablet (`tablet/`), and syncing (`sync/`). `made.up/` makes the courses they run on, and `runners/` runs them |
-| `tools/` | putting the pages together (`build.py`, with esbuild, into `built/`), testing on GitHub, the record of what passed, what the tests reach (`coverage.py`), the pictures above (`pictures.py`), and the packages, with the Windows installer (`installer/`) |
+| `tools/` | putting the pages together (`build.py`, with esbuild, into `built/`), testing on GitHub, the record of what passed, what the tests reach (`covered.py`), the pictures above (`pictures.py`), and the packages, with the Windows installer (`installer/`) |
 
 ## What a course looks like
 
@@ -193,7 +193,7 @@ GitHub runs them at every push to `main`, on up to 20 computers at once: the win
 
 Every test has a level (unit, integration, system, acceptance) and its purposes (functional, security, performance, accessibility, and so on), in `tests/runners/kinds.json`. A new one can't be added without them, and no purpose may be left without a test.
 
-`python tools/coverage.py github` and `report` show which branches of the code each kind of test reaches, on which platform, and what only one test reaches.
+`python tools/covered.py here` and `report` show how many of the branches the tests reach, file by file, and `missing <file>` which ones they don't. c8, JaCoCo, and coverage.py measure it.
 
 ## Always the newest
 

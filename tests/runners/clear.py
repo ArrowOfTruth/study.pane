@@ -8,7 +8,7 @@ Run it when the work is finished, never while a test is running.
 
 What goes: the logs, pictures, and copies of the made-up courses that each run puts in a folder of
 its own (tablet.tests.*, pane.tests.*, in the computer's folder for temporary files), a half-made
-copy of the made-up courses (made.up.<number>), what coverage.py made (pane.cover), and, where AWAY
+copy of the made-up courses (made.up.<number>), what covered.py measured (covered), and, where AWAY
 is somewhere else (course.tools/where.py), the ones left in .study.pane from a run that didn't know
 that. What stays: made.up, build, program, and what has passed (tests/passed.json,
 pane.trial/tested.json). Nothing is ever removed by a guess: only by these names, and nothing that
@@ -37,12 +37,10 @@ def found(temp: Path, away: Path, home: Path) -> list[Path]:
         out += [
             d
             for d in away.iterdir()
-            if re.fullmatch(r'made\.up\.\d+', d.name) or d.name == 'pane.cover'
+            if re.fullmatch(r'made\.up\.\d+', d.name) or d.name == 'covered'
         ]
     if home.is_dir() and home.resolve() != away.resolve():
-        out += [
-            home / n for n in ('made.up', 'tests', 'build', 'pane.cover') if (home / n).is_dir()
-        ]
+        out += [home / n for n in ('made.up', 'tests', 'build', 'covered') if (home / n).is_dir()]
     return [d for d in out if d.is_dir() and not d.is_symlink()]
 
 
@@ -85,7 +83,7 @@ def test() -> None:
             temp / 'tablet.tests.a1',
             temp / 'pane.tests.b2.first',
             away / 'made.up.77',
-            away / 'pane.cover',
+            away / 'covered',
             home / 'made.up',
         ]
         stays = [

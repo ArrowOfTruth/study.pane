@@ -34,7 +34,8 @@ def main(*names: str) -> int:
         which = [f'--select-class=study.pane.app.{name}Test' for name in names]
         return subprocess.run(
             [
-                *(str(b.jdk('java')), '-jar', str(junit), 'execute', '--disable-banner'),
+                *(str(b.jdk('java')), *standards.measuring('app'), '-jar', str(junit)),
+                *('execute', '--disable-banner'),
                 '--disable-ansi-colors',
                 *('--class-path', classpath, '--details', 'tree', '--fail-if-no-tests'),
                 *(which or [f'--scan-class-path={tests}']),

@@ -44,6 +44,7 @@ def main(first: str = '0', rounds: str = '100') -> bool:
             subprocess.run(
                 [
                     *(str(b.jdk('java')), f'-Djava.io.tmpdir={work}'),
+                    *standards.measuring('sync'),
                     *('-cp', os.pathsep.join(map(str, [shared, kotlin]))),
                     *('study.pane.sync.MainKt', first, rounds, *map(str, of_a_device)),
                 ],

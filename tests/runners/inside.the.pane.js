@@ -332,6 +332,7 @@ if (process.env.PT_CHILD !== '1') {
     }
   });
 }
+if (process.env.NODE_V8_COVERAGE) await import('./measured.js');
 // what has to be there before the pane starts
 one =
   process.env.PT_CHILD === '1'

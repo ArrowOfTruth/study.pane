@@ -47,6 +47,7 @@ from types import FunctionType
 from typing import Any
 
 HERE = Path(__file__).resolve().parent
+MEASURES = os.environ.get('PANE_MEASURED', '')  # the folder for what runs (tools/covered.py)
 PANE = HERE.parents[1]
 sys.path[:0] = [str(PANE / d) for d in ('tests/tablet', 'tests/runners', 'course.tools', 'tools')]
 import covers  # noqa: E402 - found once the path above is set
@@ -202,7 +203,7 @@ TESTS: list[FunctionType] = [
             recolors,
         ],
     ),
-    # only what looks or works another way there: tools/coverage.py says what a test reaches that
+    # only what looks or works another way there: tools/covered.py says what a test reaches that
     # no other does
 ]
 
@@ -359,7 +360,6 @@ def share(
                         '--apk',
                         str(apk),
                         '--each',
-                        *(['--measured', args.measured] if args.measured else []),
                         *(['--slow'] if args.slow else []),
                         *(t.__name__ for t in todo),
                     ],
@@ -495,11 +495,6 @@ def main() -> None:
     )
     a.add_argument('names', nargs='*')
     a.add_argument(
-        '--measured',
-        help='write down there which lines of the app run, with the app of build_app.py '
-        '--measured (give that as --apk)',
-    )
-    a.add_argument(
         '--each', action='store_true', help=argparse.SUPPRESS
     )  # the names just as given, twice if they're there twice
     a.add_argument('--device')
@@ -598,7 +593,7 @@ def main() -> None:
             )  # on GitHub another computer builds it meanwhile
             if not app.exists():
                 sys.exit("There's no app to test: it couldn't be built.")
-            if args.measured:
+            if MEASURES:
                 # it isn't the one that goes out, so nothing it passes counts for a release
                 return app
             if (DEV or tested.RESULTS) and not tested.builder().check(app):
@@ -684,7 +679,7 @@ def one(t: FunctionType, name: int | str) -> bool:
             look_now() or '', encoding='utf-8'
         )  # and what a screen reader would read on it
     log = sh('logcat -d -s AndroidRuntime:E pane:W')
-    if args.measured:
+    if MEASURES:
         collected(name)
     if 'the ink was still being drawn' in log and not wrong:
         wrong = "the ink library's drawing thread didn't stop in time (Guard)"
@@ -719,23 +714,22 @@ def one(t: FunctionType, name: int | str) -> bool:
     return ok
 
 
-MEASURED = f'/data/data/{APP}/files/measured'
+MEASURED = f'/data/data/{APP}/files/measured'  # where the app that's made for measuring writes
 
 
 def measures() -> subprocess.Popen[bytes]:
     """Have the app wait at each start until its pages are measured, and start what does that."""
-    to = Path(args.measured)
-    to.mkdir(parents=True, exist_ok=True)
+    to = Path(MEASURES)
     sh(f'mkdir -p {MEASURED}; touch {MEASURED}/wait')
     own(f'/data/data/{APP}/files')
     return subprocess.Popen(
         [
             'node',
-            str(HERE / 'measure.pages.ts'),
+            str(HERE / 'measure.pages.js'),
             str(SDK / f'platform-tools/adb{EXE}'),
             tablet.device,
             APP,
-            str(to / 'pages'),
+            str(to / 'javascript'),
         ],
         stderr=(to / f'pages.{tablet.device}.log').open('w'),
     )
@@ -747,8 +741,7 @@ def collected(name: int | str) -> None:
     It's written twice a second, so the last bit has to be waited for.
     """
     time.sleep(1)
-    to = Path(args.measured) / 'java'
-    to.mkdir(exist_ok=True)
+    to = Path(MEASURES) / 'kotlin'
     for f in sh(f'cd {MEASURED} && ls *.exec').split():
         (to / f'{name}.{tablet.device}.{f}').write_bytes(adb('exec-out', f'cat {MEASURED}/{f}'))
     sh(f'am force-stop {APP}; cd {MEASURED} && rm -f *.exec *.part here.*')
@@ -810,7 +803,7 @@ def each(todo: list[FunctionType]) -> None:
         if args.slow
         else None
     )
-    pages = measures() if args.measured else None
+    pages = measures() if MEASURES else None
     failed = {k: t for k, t in enumerate(todo) if mine(k) and not one(t, k)}
     if failed:
         print(f'Once more: {", ".join(t.__name__ for t in failed.values())}', flush=True)

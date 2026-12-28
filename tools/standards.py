@@ -359,6 +359,16 @@ def java(name: str, *a: str) -> list[str]:
     return ['java', *a, '-jar', str(other(name))]
 
 
+def measuring(what: str) -> list[str]:
+    """Give Java's option for writing down what runs of the app, if it's asked for (covered.py)."""
+    to = os.environ.get('PANE_MEASURED')
+    if to is None:
+        return []
+    get_other('jacoco-agent')
+    file = Path(to) / f'kotlin/{what}.{os.getpid()}.exec'
+    return [f'-javaagent:{other("jacoco-agent")}=destfile={file},includes=study.pane.app.*']
+
+
 def prettier() -> list[str]:
     """Give the command for Prettier with its settings."""
     settings = ('--config', str(PANE / '.prettierrc.json'), '--ignore-path', os.devnull)
