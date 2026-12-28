@@ -64,7 +64,7 @@ PANE_ONLY = (
     'tools/common/where.py',
 )  # what the windows are tested on
 APK = SYNC / 'tablet/study.pane.apk'  # the app that the tests have been running on
-YOURS = 'tests/unit/courses.js'  # what the pane needs of a course's files
+YOURS = 'tests/unit/pane/courses.js'  # what the pane needs of a course's files
 RECORD = TRIAL / 'tested.json'
 RESULTS = os.environ.get('PANE_RESULTS', '')
 RUN = {

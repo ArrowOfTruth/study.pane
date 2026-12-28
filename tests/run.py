@@ -6,11 +6,11 @@
     python tests/run.py tablet [<names>]     the Android app, on virtual tablets: from tablet/, or
                                              only these
     python tests/run.py app [<names>]        the app's own rules, one part at a time, without a
-                                             tablet: from app/, or only these (seconds)
+                                             tablet: from unit/android/, or only these (seconds)
     python tests/run.py sync [<first> <how many>]    how the app syncs, without a tablet: that many
         random rounds, from that one on
-    python tests/run.py python [<names>]     the tools that are written in Python: from python/,
-                                             or only these (seconds)
+    python tests/run.py python [<names>]     the tools that are written in Python: from
+                                             unit/tools/, or only these (seconds)
     python tests/run.py due                  which tests a change since they last passed has made
                                              due
     python tests/run.py kinds [<a purpose>]  what each test is for: how many there are of each

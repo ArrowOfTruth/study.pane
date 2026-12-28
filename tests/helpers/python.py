@@ -1,4 +1,4 @@
-"""The tests of the tools that are written in Python, from tests/python/.
+"""The tests of the tools that are written in Python, from tests/unit/tools/.
 
     python tests/run.py python                every one
     python tests/run.py python <names>        only these files, such as updates
@@ -12,7 +12,7 @@ import unittest
 from pathlib import Path
 
 PANE = Path(__file__).resolve().parents[2]
-HERE = PANE / 'tests/python'
+HERE = PANE / 'tests/unit/tools'
 TOOLS = (
     'tools/build',
     'tools/code.standards',

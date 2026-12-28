@@ -230,7 +230,7 @@ class Commands(Case):
         """Detekt reads the tests with their own stand-ins, and nothing else with them."""
         self.instead(standards, builder=lambda: SimpleNamespace(compiled=list))
         stands = 'tests/helpers/android.stand.ins/android/A.kt'
-        files = ['apps/android/B.kt', 'tests/app/C.kt', stands, 'tests/sync/shared/D.kt']
+        files = ['apps/android/B.kt', 'tests/unit/android/C.kt', stands, 'tests/sync/shared/D.kt']
         its = [command[command.index('--input') + 1] for command in standards.detekt(PANE, files)]
         self.assertEqual([len(part.split(os.pathsep)) for part in its], [1, 2, 2])
 

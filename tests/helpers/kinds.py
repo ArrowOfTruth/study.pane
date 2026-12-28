@@ -27,9 +27,13 @@ def there() -> dict[str, set[str]]:
     """Return the tests there really are."""
     tablet = list(covers.tests('tablet'))
     return {
-        'unit': {f.stem for f in (HERE.parent / 'unit').glob('*.js')},
-        'app': {f.stem.removesuffix('Test') for f in (HERE.parent / 'app').rglob('*Test.kt')},
-        'python': {f.stem.removeprefix('test_') for f in (HERE.parent / 'python').glob('test_*')},
+        'unit': {f.stem for at in ('unit', 'unit/pane') for f in (HERE.parent / at).glob('*.js')},
+        'app': {
+            f.stem.removesuffix('Test') for f in (HERE.parent / 'unit/android').rglob('*Test.kt')
+        },
+        'python': {
+            f.stem.removeprefix('test_') for f in (HERE.parent / 'unit/tools').glob('test_*')
+        },
         'windows': set(covers.tests('windows')),
         'tablet': {
             t

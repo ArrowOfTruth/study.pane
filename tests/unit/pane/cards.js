@@ -1,6 +1,6 @@
 // The flashcards' rules (apps/shared/rules/cards.js).
 import test from 'node:test';
-import {DAY, NOON, assert, cards, every, key} from '../helpers/unit.kit.js';
+import {DAY, NOON, assert, cards, every, key} from '../../helpers/unit.kit.js';
 
 test('a card comes back later each time you recall it, and soon when you miss it', () => {
   let s = null;

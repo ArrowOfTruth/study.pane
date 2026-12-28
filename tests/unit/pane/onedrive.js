@@ -7,10 +7,10 @@ import {
   Missing,
   Over,
   Trouble,
-} from '../../apps/windows/syncing/cloud.js';
-import {Live} from '../../apps/windows/syncing/live.js';
-import {BACK, Drive} from '../../apps/windows/syncing/onedrive.js';
-import {assert, folder, fs, path} from '../helpers/unit.kit.js';
+} from '../../../apps/windows/syncing/cloud.js';
+import {Live} from '../../../apps/windows/syncing/live.js';
+import {BACK, Drive} from '../../../apps/windows/syncing/onedrive.js';
+import {assert, folder, fs, path} from '../../helpers/unit.kit.js';
 
 const AT = 'http://127.0.0.1:9';
 const PASS = {access_token: 'a', refresh_token: 'r', expires_in: 3600};

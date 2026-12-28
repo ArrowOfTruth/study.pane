@@ -40,7 +40,7 @@ test.before(async () => {
     server.listen(0, '127.0.0.1', resolve);
   });
   process.env.STUDY_PANE_LATEST = `http://127.0.0.1:${server.address().port}`;
-  ({Update, later} = await import('../../apps/windows/update.js'));
+  ({Update, later} = await import('../../../apps/windows/update.js'));
   fs.writeFileSync(mine, JSON.stringify({version: '2026.1225.900', pane: 'a'}));
 });
 test.after(() => {
@@ -66,7 +66,7 @@ test('later is by number, and the same pane released again is not', () => {
 test('a folder someone works on is never updated', () => {
   assert.equal(new Update(kept, path.join(at, 'none.json')).mine, null);
   assert.ok(
-    !fs.existsSync(path.join(import.meta.dirname, '../../version.json')),
+    !fs.existsSync(path.join(import.meta.dirname, '../../../version.json')),
   );
 });
 

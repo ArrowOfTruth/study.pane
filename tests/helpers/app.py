@@ -1,13 +1,13 @@
 """The app's own rules, one part at a time, without a tablet (JUnit).
 
-    python tests/run.py app               all of them, from app/ (seconds)
+    python tests/run.py app               all of them, from unit/android/ (seconds)
     python tests/run.py app Ink Rub       only these
 
 They run on this computer's own Java, with Google's PDF library as the app has it, and with
-app/android/ for the few parts of Android that the rules calculate with. What asks Microsoft
-something gets its answers from a server on this computer (Answers.kt), and has the same stand-ins
-for the device as syncing (android.stand.ins/). What needs a real screen is tested on a virtual
-tablet (tablet.py), and how several devices sync by sync.py.
+unit/android/android/ for the few parts of Android that the rules calculate with. What asks
+Microsoft something gets its answers from a server on this computer (Answers.kt), and has the same
+stand-ins for the device as syncing (android.stand.ins/). What needs a real screen is tested on
+a virtual tablet (tablet.py), and how several devices sync by sync.py.
 """
 
 import os
@@ -21,7 +21,7 @@ import build_app as b
 import standards
 
 PANE = Path(__file__).resolve().parents[2]
-HERE = PANE / 'tests/app'
+HERE = PANE / 'tests/unit/android'
 DEVICE = PANE / 'tests/helpers/android.stand.ins'
 
 

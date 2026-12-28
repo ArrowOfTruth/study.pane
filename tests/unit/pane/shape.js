@@ -1,8 +1,8 @@
 // The screen's shape, which decides the layout (apps/shared/rules/shapes.js),
 // whatever the device is.
 import test from 'node:test';
-import {shapeOf} from '../../apps/shared/rules/shapes.js';
-import {assert} from '../helpers/unit.kit.js';
+import {shapeOf} from '../../../apps/shared/rules/shapes.js';
+import {assert} from '../../helpers/unit.kit.js';
 
 const is = (w, h) => {
   const s = shapeOf(w, h);

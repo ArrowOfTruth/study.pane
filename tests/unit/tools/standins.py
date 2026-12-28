@@ -16,7 +16,7 @@ from pathlib import Path
 from typing import Any, override
 from unittest import mock
 
-PANE = Path(__file__).resolve().parents[2]
+PANE = Path(__file__).resolve().parents[3]
 
 
 class Case(unittest.TestCase):

@@ -19,7 +19,7 @@ import {
   rules,
   snapshot,
   tablet,
-} from '../helpers/unit.kit.js';
+} from '../../helpers/unit.kit.js';
 
 test('something done on the tablet shows there at once, and reaches the computer', async t => {
   const tab = tablet(snapshot({}));

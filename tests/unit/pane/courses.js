@@ -2,12 +2,12 @@
 // tools/release/github.py check runs this on your own, and so can each course's
 // repo.
 import test from 'node:test';
-import {answers, scan} from '../../apps/windows/courses.js';
-import * as maps from '../../apps/windows/maps.js';
-import {Progress} from '../../apps/windows/progress.js';
-import {view} from '../../apps/windows/snapshot.js';
-import * as where from '../../apps/windows/where.js';
-import {HOME, assert, dates, folder, fs, path} from '../helpers/unit.kit.js';
+import {answers, scan} from '../../../apps/windows/courses.js';
+import * as maps from '../../../apps/windows/maps.js';
+import {Progress} from '../../../apps/windows/progress.js';
+import {view} from '../../../apps/windows/snapshot.js';
+import * as where from '../../../apps/windows/where.js';
+import {HOME, assert, dates, folder, fs, path} from '../../helpers/unit.kit.js';
 
 const {courses} = scan(HOME);
 

@@ -2,8 +2,8 @@
 import test from 'node:test';
 import crypto from 'node:crypto';
 import dgram from 'node:dgram';
-import {networks} from '../../apps/windows/follow.js';
-import {C, V, assert, folder, fs, path} from '../helpers/unit.kit.js';
+import {networks} from '../../../apps/windows/follow.js';
+import {C, V, assert, folder, fs, path} from '../../helpers/unit.kit.js';
 
 test('the tablet is told on home and school networks only, by the address that reaches everyone there', () => {
   const i = (address, netmask, internal = false) => ({
@@ -38,7 +38,7 @@ test('what the tablet hears is encrypted, new each second, says so when the vid 
   });
   process.env.STUDY_PANE_FOLLOW = `127.0.0.1:${ear.address().port}`;
   // a new one, which reads that address
-  const {Follow} = await import('../../apps/windows/follow.js?another');
+  const {Follow} = await import('../../../apps/windows/follow.js?another');
   let open = {key: `${C}|${V}`, path: 'a.wksht.pdf', page: 3, done: false};
   const f = new Follow(path.join(dir, 'link'), () => open);
   t.after(() => {
