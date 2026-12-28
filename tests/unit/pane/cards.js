@@ -228,7 +228,7 @@ test("one missed 4 times is set aside until it's put back, and a course can rest
   const now = more => {
     const its = every(2, null, [...lines, ...more]);
     const r = cards.ready(its, NOON);
-    return [its[0].aside, r.due.some(o => o === its[0]), r.fresh.length];
+    return [its[0].aside, r.due.includes(its[0]), r.fresh.length];
   };
   assert.deepEqual(now([]), [true, false, 1]);
   assert.deepEqual(now([[key(0), 'back', NOON - DAY]]), [false, true, 1]);
