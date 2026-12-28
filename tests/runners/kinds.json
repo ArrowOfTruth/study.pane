@@ -154,6 +154,7 @@
    "writes": ["system", "functional"]
   },
   "app": {
+   "Favorites": ["unit", "functional", "reliability"],
    "Hash": ["unit", "reliability"],
    "History": ["unit", "reliability"],
    "Ink": ["unit", "functional"],
@@ -161,6 +162,7 @@
    "Pencil": ["unit", "reliability"],
    "Rub": ["unit", "functional", "reliability"],
    "Rules": ["unit", "functional", "reliability"],
+   "Shade": ["unit", "functional"],
    "Store": ["unit", "reliability"],
    "Sync": ["unit", "functional", "reliability"]
   },
