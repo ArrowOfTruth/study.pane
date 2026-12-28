@@ -149,14 +149,16 @@ Study Pane is a window on a Windows computer (Electron), and an Android app for 
 
 ## What's here
 
-| Folder | What it has |
-|---|---|
-| `apps/windows/` | the computer's app, in Electron: `main.js` has the windows, `courses.js` reads the courses, and `page/` has the pages that only it has (vids, PDFs, answers, settings) |
-| `apps/android/` | the tablet's and phone's app, in Kotlin, built without Gradle by `tools/build/build_app.py`, and the pages that only it has |
-| `apps/shared/` | what both are made of: the main screen (`page/`), with its calendar, flashcards, maps, and class notes, one list of colors, the rules both go by (`rules/`), and the kinds of files a course can have |
-| `course.data/` | scripts that get a course's files ready for the pane: its flashcards, where each one is in the book, and when each page of a wksht goes with its vid |
-| `tests/` | the tests, all started by `run.py`, by their type: `unit/`, `integration/`, `functional/`, `end.to.end/`, `performance/`, and `smoke/`, each with a folder for what it tests. `helpers/` runs them, says what they reach (`covered.py`), keeps the record of what passed, and makes the courses they run on (`made.up/`) |
-| `tools/` | putting the pages together (`build/build_pages.py`, with esbuild, into `built/`), testing on GitHub, the pictures above (`release/pictures.py`), and the packages, with the Windows installer (`build/installer/`) |
+Each folder has a readme that says what belongs in it.
+
+- [`apps/`](apps/readme.md): the pane itself
+  - [`windows/`](apps/windows/readme.md): the computer's app
+  - [`android/`](apps/android/readme.md): the tablet's and phone's app
+  - [`shared/`](apps/shared/readme.md): what both use
+- [`course.data/`](course.data/readme.md): scripts that make data for the pane from the courses
+- [`tests/`](tests/readme.md): the tests, a folder for each type
+- [`tools/`](tools/readme.md): building the apps, checking the code, and releasing
+- `notices/`: what the pane is built with, and their licenses
 
 ## What a course looks like
 
