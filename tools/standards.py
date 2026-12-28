@@ -267,17 +267,20 @@ def javac(files: Sequence[str | Path], classpath: str, to: Path) -> list[str]:
     ]
 
 
-def with_pdf(classpath: Sequence[Path]) -> list[str]:
-    """Give the options that Google's PDF library needs, if it's there.
+def with_friends(classpath: Sequence[Path]) -> list[str]:
+    """Give the options for reaching into what others call internal.
 
-    The wksht screen reaches into a few parts that the library calls internal. Java never minded,
-    and Kotlin does, unless the library is named as a friend. All of it is marked as experimental,
-    and Kotlin wants to be told that this is known.
+    The tests reach into the app's own classes, which are in folders. And the wksht screen reaches
+    into a few parts of Google's PDF library: Java never minded, and Kotlin does, unless it's named
+    as a friend. All of that library is marked as experimental, and Kotlin wants to be told that
+    this is known.
     """
-    its = [str(jar) for jar in classpath if '.androidx.pdf.' in jar.name]
-    if not its:
-        return []
-    return [f'-Xfriend-paths={",".join(its)}', '-opt-in=androidx.pdf.ExperimentalPdfApi']
+    pdf = [jar for jar in classpath if '.androidx.pdf.' in jar.name]
+    friends = [*pdf, *(folder for folder in classpath if not folder.suffix)]
+    return [
+        *([f'-Xfriend-paths={",".join(map(str, friends))}'] if friends else []),
+        *(['-opt-in=androidx.pdf.ExperimentalPdfApi'] if pdf else []),
+    ]
 
 
 def kotlin(files: Sequence[str | Path], classpath: Sequence[Path], to: Path) -> list[str]:
@@ -305,7 +308,7 @@ def kotlin(files: Sequence[str | Path], classpath: Sequence[Path], to: Path) -> 
             '-d',
             str(to),
         ),
-        *with_pdf(classpath),
+        *with_friends(classpath),
         f'@{listed}',
     ]
 
@@ -319,15 +322,21 @@ def detekt(at: Path, files: list[str]) -> list[list[str]]:
 
         classpath = [other('junit'), *build_app.compiled()]
     settings = PANE / 'detekt.yml'
+    friends = with_friends(classpath)
+    # The tests' stand-ins would be taken for the real classes everywhere else
+    apart = re.compile(r'(^|[\\/])tests[\\/](app[\\/]android|sync)[\\/]')
+    parts = [[f for f in files if bool(apart.search(f)) == its] for its in (False, True)]
     return [
         [
             *java('detekt'),
             *('--all-rules', '--build-upon-default-config', '--config', str(settings)),
             *('--fail-on-severity', 'info', '--analysis-mode', 'full', '--parallel'),
             *('--jvm-target', KOTLIN_TARGET, '--classpath', os.pathsep.join(map(str, classpath))),
-            *('--input', os.pathsep.join(files)),
-            *(['--', *with_pdf(classpath)] if with_pdf(classpath) else []),
+            *('--input', os.pathsep.join(part)),
+            *(['--', *friends] if friends else []),
         ]
+        for part in parts
+        if part
     ]
 
 

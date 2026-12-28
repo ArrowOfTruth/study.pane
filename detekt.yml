@@ -1,5 +1,5 @@
-# detekt checks the app's Kotlin (tools/standards.py). Every rule is on. The ones that are off, and
-# why, are in the shared rules' standards.md.
+# detekt checks the app's Kotlin (tools/standards.py). Every rule is on, but for the ones here, each
+# with its reason. They're in the shared rules' standards.md too, and the user sees that list.
 
 config:
   validation: true
@@ -16,9 +16,36 @@ comments:
   DocumentationOverPrivateProperty:
     active: false
 
+# How long and how branched, as in Python: not in Google's guide, and against long steps in one place
+complexity:
+  ComplexCondition:
+    active: false
+  CognitiveComplexMethod:
+    active: false
+  CyclomaticComplexMethod:
+    active: false
+  LargeClass:
+    active: false
+  LongMethod:
+    active: false
+  LongParameterList:
+    active: false
+  NestedBlockDepth:
+    active: false
+  TooManyFunctions:
+    active: false
+
+# For code that's given its threads from outside, which nothing here is
+coroutines:
+  InjectDispatcher:
+    active: false
+
 naming:
   FunctionNaming:
     excludes: ['**/tests/**']
+  # Not in Google's guide: at, by, px
+  FunctionNameMinLength:
+    active: false
   FunctionNameMaxLength:
     excludes: ['**/tests/**']
 
@@ -29,11 +56,18 @@ performance:
 potential-bugs:
   LateinitUsage:
     excludes: ['**/tests/**']
+  # Two that can be given in any order, and the range of a coerceIn
+  UnnamedParameterUse:
+    ignoreFunctionCall: ['kotlin.math.max', 'kotlin.math.min', 'kotlin.ranges.coerceIn']
 
 style:
   # As the examples in Google's guide have it: braces only where a branch needs them
   BracesOnWhenStatements:
     singleLine: 'necessary'
     multiLine: 'necessary'
+  # Sizes and places on a screen, as in Python
   MagicNumber:
-    excludes: ['**/tests/**']
+    active: false
+  # The same: how branched
+  ReturnCount:
+    active: false
