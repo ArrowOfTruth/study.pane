@@ -374,9 +374,9 @@ def guides() -> None:
         'style="height:2000px"></div></section></main>'
     )
     push(
-        guide.replace('</nav>', f'<button data-to="t99">{last}</button></nav>', 1).replace(
-            '</main>', end, 1
-        ),
+        guide.replace(
+            '</nav>', f'<button type="button" data-to="t99">{last}</button></nav>', 1
+        ).replace('</main>', end, 1),
         f'{ROOT}/{path}',
     )
     sh(f'am start -W -n {APP}/.MapActivity --es path {path}')
@@ -578,7 +578,7 @@ def beside() -> None:
     was = shot('guide.panel')
     name = html.unescape(
         re.findall(
-            r'<button data-to="[^"]+">([^<]+)</button>',
+            r'<button type="button" data-to="[^"]+">([^<]+)</button>',
             (real / 'kite.101.ch.18.study.guide.html').read_text(encoding='utf-8'),
         )[4]
     )
