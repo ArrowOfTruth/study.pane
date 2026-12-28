@@ -41,6 +41,7 @@ import unicodedata
 from collections import Counter
 from functools import cached_property, lru_cache
 from pathlib import Path
+from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import where
@@ -130,13 +131,13 @@ SMALL = {
 }
 
 
-def words(text):
+def words(text: str) -> list[str]:
     """Return a text's words, in small letters and without accents."""
     text = unicodedata.normalize('NFKD', text.replace('\u00ad', '')).lower()
     return list(re.findall(r'[a-z0-9]+', re.sub(r'[\u0300-\u036f\u2070-\u209f]', '', text)))
 
 
-def stem(w):
+def stem(w: str) -> str:
     """Return a word without its ending."""
     for end in (
         'ization',
@@ -157,12 +158,12 @@ def stem(w):
     return w
 
 
-def telling(text):
+def telling(text: str) -> set[str]:
     """Return the words of a text that say something, without their endings."""
     return {stem(w) for w in words(text) if w not in SMALL and (len(w) > 1 or w.isdigit())}
 
 
-def of(c):
+def of(c: dict[str, Any]) -> str:
     """Return a hash of a flashcard's text, which says whether it was reworded."""
     return hashlib.sha256(f'{c["q"]}\n{c["a"]}\n{c.get("o", "")}'.encode()).hexdigest()[:10]
 
@@ -173,11 +174,11 @@ class Bit:
     Lines right under each other that start at the same place.
     """
 
-    def __init__(self, page, line):
+    def __init__(self, page: int, line: list[list[float] | str]) -> None:
         """Start a paragraph with its first line."""
         self.page, self.lines = page, [line]
 
-    def takes(self, line):
+    def takes(self, line: list[list[float] | str]) -> bool:
         """Say whether a line belongs to this paragraph too."""
         b, t = self.lines[-1][0], line[0]
         high = b[3] - b[1]
@@ -189,17 +190,17 @@ class Bit:
         )
 
     @property
-    def text(self):
+    def text(self) -> str:
         """Return its words, with the ones cut at a line's end put together."""
         return re.sub(r'(\w)- (?=[a-z])', r'\1', ' '.join(x[1].strip() for x in self.lines))
 
     @property
-    def bold(self):
+    def bold(self) -> str:
         """Return the words in it that are bold."""
         return ' '.join(x[2].strip() for x in self.lines)
 
     @property
-    def box(self):
+    def box(self) -> list[Any]:
         """Return the rectangle around all its lines."""
         return [
             min(x[0][0] for x in self.lines),
@@ -210,7 +211,7 @@ class Bit:
 
 
 @lru_cache(None)
-def book(file):
+def book(file: str) -> tuple[list[tuple[float, float]], list[Bit]]:
     """Its pages' size, and the bits on them."""
     import pymupdf  # noqa: PLC0415 - not every environment has it
 
@@ -254,7 +255,7 @@ def book(file):
     return size, bits
 
 
-def row(bits, b):
+def row(bits: list[Bit], b: Bit) -> list[Bit]:
     """Return what is beside a cell, at its height: the table's row."""
     x = b.box
     return [o for o in bits if o.page == b.page and o is not b and abs(o.box[1] - x[1]) < 4]
@@ -263,7 +264,7 @@ def row(bits, b):
 class Chapter:
     """A chapter or exercise: its flashcards, and its book's pages."""
 
-    def __init__(self, unit, root=ROOT):
+    def __init__(self, unit: str, root: Path | str = ROOT) -> None:
         """Read the flashcards, and find the book."""
         import cards  # noqa: PLC0415 - these two use each other, or few runs need it
 
@@ -314,7 +315,7 @@ class Chapter:
         }
 
     @cached_property
-    def asked(self):
+    def asked(self) -> set[Any]:
         """The pages of its questions, and what else is at its end."""
         size, bits = book(str(self.book))
         return set(
@@ -333,7 +334,7 @@ class Chapter:
             )
         )
 
-    def pages(self, c):
+    def pages(self, c: dict[str, Any]) -> tuple[set[int], bool]:
         """Return the PDF's pages its source names.
 
         And whether they are where the answer is, not only the question.
@@ -342,7 +343,7 @@ class Chapter:
         ans = re.search(r'answers?\b(.*)', s)
         size = len(book(str(self.book))[0])
 
-        def find(t):
+        def find(t: str) -> set[int]:
             return {
                 p + self.off
                 for a, b in re.findall(r'pp?\. (\d+)(?:-(\d+))?', t)
@@ -364,7 +365,7 @@ class Chapter:
             )
         )
 
-    def suggest(self, c):
+    def suggest(self, c: dict[str, Any]) -> list[list[Any]]:
         """Return the likeliest spots, best first.
 
         [how sure, bits, whether it can be taken as it is].
@@ -375,7 +376,7 @@ class Chapter:
         a, q = telling(plain), telling(c['q'])
         rare = self.rare
 
-        def weigh(ws):
+        def weigh(ws: set[str]) -> float:
             return sum(rare.get(w, 0) for w in ws)
 
         full_a, full = weigh(a) or 1, weigh(a | q) or 1
@@ -467,13 +468,13 @@ class Chapter:
         return out[:4]
 
     @cached_property
-    def rare(self):
+    def rare(self) -> Counter[str]:
         """Return how rare each word of the book is."""
         n = Counter(w for b in book(str(self.book))[1] for w in telling(b.text))
         total = len(book(str(self.book))[1])
         return Counter({w: math.log(1 + total / k) for w, k in n.items()})
 
-    def spot(self, bits, c):
+    def spot(self, bits: list[Bit], c: dict[str, Any]) -> dict[str, Any]:
         """Return what is kept: the lines that say it.
 
         Of a long paragraph only the sentences that do.
@@ -500,19 +501,19 @@ class Chapter:
             )[:400],
         }
 
-    def sentences(self, b, c):
+    def sentences(self, b: Bit, c: dict[str, Any]) -> list[list[list[float] | str]]:
         """Return the sentences of a long paragraph that say the answer."""
         want, rare = telling(c['a'] + ' ' + c['q']), self.rare
         flat = ' '.join(words(re.sub(r'[*_]', '', c['a'])))
 
-        def say(i, j):
+        def say(i: int, j: int) -> str:
             return ' '.join(
                 words(
                     re.sub(r'(\w)- (?=[a-z])', r'\1', ' '.join(x[1].strip() for x in b.lines[i:j]))
                 )
             )
 
-        def value(i, j):
+        def value(i: int, j: int) -> float:
             return sum(
                 rare.get(w, 0)
                 for w in telling(
@@ -534,11 +535,11 @@ class Chapter:
                 return b.lines[i : i + far]
         return b.lines
 
-    def had(self):
+    def had(self) -> dict[str, dict[str, Any]]:
         """Return what was found before."""
         return json.loads(self.file.read_text(encoding='utf-8')) if self.file.exists() else {}
 
-    def write(self, places):
+    def write(self, places: dict[str, dict[str, Any]]) -> None:
         """Write down where each flashcard's spot is, one on a line."""
         order = [c['id'] for c in self.cards if c['id'] in places]
         text = (
@@ -552,19 +553,19 @@ class Chapter:
             self.file.write_text(text, encoding='utf-8', newline='\n')
 
 
-def some(ids, most=8):
+def some(ids: list[str], most: int = 8) -> str:
     """Return the first few of these, and how many more there are."""
     more = f' and {len(ids) - most} more' if len(ids) > most else ''
     return ', '.join(ids[:most]) + more
 
 
-def brief(text, n):
+def brief(text: object, n: int) -> str:
     """Return a text on one line, cut to n characters."""
     text = ' '.join(text.split())
     return text if len(text) <= n else text[: n - 1] + '…'
 
 
-def suggest(unit, every=False, root=ROOT):
+def suggest(unit: str, every: bool = False, root: Path | str = ROOT) -> None:
     """List the likeliest spots of each flashcard, and take the plain ones."""
     ch = Chapter(unit, root)
     had, now, took = ch.had(), {}, 0
@@ -592,7 +593,7 @@ def suggest(unit, every=False, root=ROOT):
     )
 
 
-def settle(unit, file, root=ROOT):
+def settle(unit: str, file: Path, root: Path | str = ROOT) -> None:
     """Take the places picked by hand, or none for the rest."""
     ch = Chapter(unit, root)
     had, by = ch.had(), {c['id']: c for c in ch.cards}
@@ -622,7 +623,7 @@ def settle(unit, file, root=ROOT):
     )
 
 
-def check(root=ROOT):
+def check(root: Path | str = ROOT) -> list[str]:
     """What's wrong, a line for each chapter or exercise. Nothing when all is well."""
     import pymupdf  # noqa: PLC0415 - not every environment has it
 
@@ -666,7 +667,7 @@ def check(root=ROOT):
     return wrong
 
 
-def test():
+def test() -> None:
     """Check this script on made-up cases."""
     import pymupdf  # noqa: PLC0415 - not every environment has it
 
@@ -746,7 +747,7 @@ def test():
     print('places.py: all right')
 
 
-def main():
+def main() -> None:
     """Do what the command line asks for."""
     how, *rest = sys.argv[1:] or ['check']
     if how == 'suggest':

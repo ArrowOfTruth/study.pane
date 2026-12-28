@@ -50,7 +50,7 @@ TRIAL = AWAY / 'electron'
 NEW, NOW, OLD = TRIAL / 'program.new', PROGRAM, TRIAL / 'program.old'
 
 
-def swap():
+def swap() -> None:
     """Put the new Electron in the place of the old one, or leave the old one there."""
     shutil.rmtree(OLD, ignore_errors=True)
     if NOW.exists():
@@ -77,7 +77,7 @@ def swap():
     print('Electron', v, 'is in', NOW)
 
 
-def main():
+def main() -> None:
     """Do what the command line asks for."""
     if len(sys.argv) < 2:
         sys.exit(__doc__)

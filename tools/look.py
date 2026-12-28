@@ -15,6 +15,7 @@ import json
 import re
 import subprocess
 import sys
+from collections.abc import Iterator
 
 import repo
 from repo import AWAY, HOME, PANE, git
@@ -42,7 +43,7 @@ FILES = re.compile(
 )  # these never belong here
 
 
-def words():
+def words() -> list[str]:
     """Return what nobody else should read: the list, and every course's own names."""
     if not WORDS.exists():
         sys.exit(
@@ -73,7 +74,7 @@ def words():
     return sorted({w.strip() for w in its_words if w and len(w.strip()) > 2}, key=str.lower)
 
 
-def finder(some):
+def finder(some: list[str]) -> re.Pattern[str]:
     """Return a pattern for all of these words, whole and in any case.
 
     With a dot, a space, or nothing between their parts.
@@ -90,7 +91,7 @@ def finder(some):
     )
 
 
-def found(text, private):
+def found(text: str, private: re.Pattern[str]) -> Iterator[tuple[int, str]]:
     """What's in this text that shouldn't be: (the line's number, what it is)."""
     for i, line in enumerate(text.splitlines(), 1):
         for m in private.finditer(line):
@@ -100,7 +101,7 @@ def found(text, private):
                 yield i, f'{what}: {m[0][:60]}'
 
 
-def look():
+def look() -> list[str]:
     """Everything that shouldn't be there, a line each."""
     private, bad = finder(words()), []
     new = list(git('rev-list', '--all', '--not', '--remotes').splitlines())
@@ -137,7 +138,7 @@ def look():
     return bad
 
 
-def stop():
+def stop() -> None:
     """End here if there's anything private."""
     bad = look()
     if bad:
@@ -148,11 +149,11 @@ def stop():
         )
 
 
-def test():
+def test() -> None:
     """Check this script on made-up cases."""
     f = finder(['dr.lark', 'KITE 101', 'Ox'])
 
-    def hits(t):
+    def hits(t: str) -> list[str]:
         return [w.split(': ', 1)[1] for _, w in found(t, f)]
 
     assert hits('by Dr. Lark') == ['Dr. Lark'] or hits('by dr lark') == ['dr lark']

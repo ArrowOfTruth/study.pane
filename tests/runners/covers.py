@@ -21,6 +21,7 @@ import importlib.util
 import json
 import sys
 from pathlib import Path
+from typing import Any
 
 HERE = Path(__file__).resolve().parent
 TESTS, PANE = HERE.parent, HERE.parents[1]
@@ -30,22 +31,22 @@ from where import AWAY  # noqa: E402 - found once the path above is set
 RECORD = AWAY / 'tests/passed.json'
 
 
-def sha(b):
+def sha(b: bytes) -> str:
     """Return a hash. Line endings don't count."""
     return hashlib.sha256(b.replace(b'\r\n', b'\n')).hexdigest()
 
 
-def table(kind):
+def table(kind: str) -> dict[str, set[str]]:
     """{ file: the tests it can break }, with the groups put in."""
     t = json.loads((HERE / 'covers.json').read_text(encoding='utf-8'))[kind]
 
-    def flat(names):
+    def flat(names: list[str]) -> set[str]:
         return {x for n in names for x in (flat(t['groups'][n[1:]]) if n[0] == '+' else {n})}
 
     return {f: flat(names) | set(t.get('always', [])) for f, names in t['files'].items()}
 
 
-def files(kind):
+def files(kind: str) -> dict[str, str]:
     """Return what the pane, or the Android app, is made from, without its tests.
 
     { its name: its hash }.
@@ -76,7 +77,11 @@ def files(kind):
     return {p.relative_to(PANE).as_posix(): sha(p.read_bytes()) for p in its}
 
 
-def pieces(text, runs=('each', 'fresh', 'whole'), stop=('TESTS',)):
+def pieces(
+    text: str,
+    runs: tuple[str, str, str] = ('each', 'fresh', 'whole'),
+    stop: tuple[str] = ('TESTS',),
+) -> dict[str, str]:
     """Return { test: a hash of all the code it uses }, for a file with a list TESTS.
 
     That's its own code, every helper it uses, and what those use. What runs around every test
@@ -108,14 +113,14 @@ def pieces(text, runs=('each', 'fresh', 'whole'), stop=('TESTS',)):
         for x, all_ in has.items()
     }
 
-    def closure(names):
+    def closure(names: set[str]) -> set[str]:
         got, new = set(), {n for n in names if n in has}
         while new:
             got |= new
             new = {y for x in new for y in uses[x]} - got
         return got
 
-    def code(n):
+    def code(n: ast.stmt) -> str:
         return '\n'.join(
             lines[
                 min([n.lineno, *(d.lineno for d in getattr(n, 'decorator_list', []))])
@@ -125,7 +130,7 @@ def pieces(text, runs=('each', 'fresh', 'whole'), stop=('TESTS',)):
 
     listed = has['TESTS'][0].value.elts
 
-    def named(t):
+    def named(t: str) -> str:
         return '_'.join(
             [
                 *(
@@ -159,7 +164,7 @@ def pieces(text, runs=('each', 'fresh', 'whole'), stop=('TESTS',)):
     return out
 
 
-def tests(kind):
+def tests(kind: str) -> dict[str, str]:
     """Every test, and the hash of what it's made of.
 
     In windows/ its file, in tablet.py and tablet/ its function and the helpers it uses.
@@ -174,7 +179,12 @@ def tests(kind):
     )
 
 
-def now(kind, its=None, parts=None, by=None):
+def now(
+    kind: str,
+    its: dict[str, str] | None = None,
+    parts: dict[str, str] | None = None,
+    by: dict[str, set[str]] | None = None,
+) -> dict[str, str]:
     """{ test: the hash of all that can break it }."""
     its, parts, by = its or files(kind), parts or tests(kind), by or table(kind)
     return {
@@ -194,18 +204,20 @@ def now(kind, its=None, parts=None, by=None):
     }
 
 
-def read():
+def read() -> dict[str, Any]:
     """Return which tests have passed, and on what."""
     return json.loads(RECORD.read_text(encoding='utf-8')) if RECORD.exists() else {}
 
 
-def due(kind, code=None, record=None):
+def due(
+    kind: str, code: dict[str, str] | None = None, record: dict[str, dict[str, str]] | None = None
+) -> list[str]:
     """Return the tests that haven't passed on the code as it is."""
     had = (read() if record is None else record).get(kind, {})
     return [t for t, h in (code or now(kind)).items() if had.get(t) != h]
 
 
-def passed(kind, names, before):
+def passed(kind: str, names: list[str], before: dict[str, str]) -> None:
     """Write down the ones that passed. before: now() when they began.
 
     A test whose code changed meanwhile isn't written down.
@@ -219,7 +231,7 @@ def passed(kind, names, before):
     RECORD.write_text(json.dumps(r, indent=1, sort_keys=True) + '\n', encoding='utf-8')
 
 
-def test():
+def test() -> None:
     """Check this script on made-up cases."""
     for kind in ('windows', 'tablet'):
         its, parts, by = files(kind), tests(kind), table(kind)

@@ -41,7 +41,9 @@ import subprocess
 import sys
 import tempfile
 import time
+from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 
 HERE = Path(__file__).resolve().parent
 PANE = HERE.parents[1]
@@ -204,7 +206,7 @@ TESTS = [
 ]
 
 
-def rules():
+def rules() -> None:
     """How the app syncs, without a tablet: every rule, and three devices at once (sync.py).
 
     First, since it's quick. On GitHub's computers it runs once, beside the build.
@@ -230,7 +232,7 @@ GPU = os.environ.get(
 )
 
 
-def boot(port):
+def boot(port: int) -> subprocess.Popen:
     """Start a virtual tablet, and return once it can be used."""
     images = sorted(
         SDK.glob('system-images/android-*/google_apis/x86_64')
@@ -303,7 +305,13 @@ tag.id = google_apis
 TIMES = AWAY / 'tests/tablet.times.json'  # how long each test took the last time
 
 
-def share(todo, n, ready, tell, again=True):
+def share(
+    todo: list[Callable[..., Any]],
+    n: int,
+    ready: Callable[..., Any],
+    tell: Callable[..., Any],
+    again: bool = True,
+) -> int:
     """Start n virtual tablets.
 
     Whichever is free takes the next test, the longest ones first, so all of them end at about the
@@ -327,7 +335,7 @@ def share(todo, n, ready, tell, again=True):
         for i in range(n):
             tablet.device, off = f'emulator-{first + 2 * i}', []
 
-            def up(i=i, off=off):
+            def up(i: int = i, off: list[int] = off) -> bool:
                 if tablets[i].poll() is not None:
                     raise RuntimeError(
                         'a virtual tablet stopped by itself: '
@@ -422,7 +430,7 @@ BUSY = (
 )
 
 
-def quiet():
+def quiet() -> bool:
     """Switch those off, and notices that come down over a test.
 
     Whether Android has come far enough to do it: the sooner, the less they've begun.
@@ -433,7 +441,7 @@ def quiet():
     )
 
 
-def rested():
+def rested() -> None:
     """Wait until a tablet that has just started is done with itself.
 
     Of 14 tests that failed once and then passed (2026.12.26), 8 were the first one on their
@@ -442,7 +450,7 @@ def rested():
     quiet()
     start, calm = time.time(), 0
 
-    def idle():
+    def idle() -> tuple[int, int]:
         v = [int(x) for x in sh('head -1 /proc/stat').split()[1:9]]
         return sum(v), v[3] + v[4]
 
@@ -468,7 +476,7 @@ def rested():
     )
 
 
-def mine(k):
+def mine(k: int) -> bool:
     """Take a test, unless another tablet has it."""
     line = os.environ.get('PANE_LINE')
     if line:
@@ -479,7 +487,7 @@ def mine(k):
     return True
 
 
-def main():
+def main() -> None:
     """Do what the command line asks for."""
     a = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
@@ -577,7 +585,7 @@ def main():
             )
         )
 
-        def ready():  # it's built while the virtual tablets start
+        def ready() -> Path:  # it's built while the virtual tablets start
             if build:
                 says = build.communicate()[0]
                 if build.returncode:
@@ -605,7 +613,7 @@ def main():
                 )
             return app
 
-        def tell(name, ok, took):
+        def tell(name: str, ok: bool, took: int) -> None:
             if counts and not tested.tell('tablet', code, {name: ok}, counts[0], {name: took}):
                 print(
                     'The code changed while the tests ran, so this run no longer counts for '
@@ -624,7 +632,7 @@ def main():
     each(todo)
 
 
-def uncovered():
+def uncovered() -> None:
     """Close Android's box about another program that froze, such as the home screen.
 
     It covers the app, and every test after it would fail (2026.12.25: all eight on one tablet). It
@@ -637,7 +645,7 @@ def uncovered():
         sh(f'am force-stop {p}; am kill {p}')
 
 
-def one(t, name):
+def one(t: Callable[..., Any], name: int | str) -> bool:
     """Run one test, and say how it went. name: what it's written down as."""
     start, wrong, system = time.time(), None, ''
     SPENT.clear()
@@ -712,7 +720,7 @@ def one(t, name):
 MEASURED = f'/data/data/{APP}/files/measured'
 
 
-def measures():
+def measures() -> subprocess.Popen[bytes]:
     """Have the app wait at each start until its pages are measured, and start what does that."""
     to = Path(args.measured)
     to.mkdir(parents=True, exist_ok=True)
@@ -731,7 +739,7 @@ def measures():
     )
 
 
-def collected(name):
+def collected(name: int | str) -> None:
     """Get what the app wrote down while a test ran.
 
     It's written twice a second, so the last bit has to be waited for.
@@ -744,7 +752,7 @@ def collected(name):
     sh(f'am force-stop {APP}; cd {MEASURED} && rm -f *.exec *.part here.*')
 
 
-def each(todo):
+def each(todo: list[Callable[..., Any]]) -> None:
     """Run these on the virtual tablet that's there (--device): the ones no other tablet has taken.
 
     One that fails runs once more at the end. If it passes then, that counts, and it's named

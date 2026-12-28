@@ -12,7 +12,9 @@ import re
 import subprocess
 import threading
 import time
+from collections.abc import Callable, Iterator
 from pathlib import Path
+from typing import Any
 
 from device import (
     APP,
@@ -79,7 +81,7 @@ PANE = Path(__file__).resolve().parents[2]
 
 
 @contextlib.contextmanager
-def computer():
+def computer() -> Iterator[Callable[..., Any]]:
     """Return the pane on a computer, as far as the tablet can tell.
 
     What it says is open is sent the way follow.js does.
@@ -115,7 +117,7 @@ def computer():
         adb('emu', 'redir', 'del', f'udp:{port}', check=False)
 
 
-def follows():
+def follows() -> None:
     """Check that a vid opened on the computer brings up its wksht.
 
     Pages turn with it, and another vid's wksht takes over once the pen rests.
@@ -160,7 +162,7 @@ def follows():
         ), 'no address left for the computer'
 
 
-def book():
+def book() -> None:
     """Check the book beside its wksht.
 
     Turn either one, and the other goes to the same part. It's there again the next time, and opens
@@ -181,7 +183,7 @@ def book():
     page(3)
     book_at(3)
 
-    def on(n):  # a finger moves the book, until this page is in its middle
+    def on(n: int) -> None:  # a finger moves the book, until this page is in its middle
         x = (b[0] + b[2]) // 2
         for _ in range(20):
             if near(shot().getpixel((x, (b[1] + b[3]) // 2)), PAINT[n - 1]):
@@ -240,7 +242,7 @@ def book():
     assert here()[BOOK] == md5(rainbow(612, 792))
 
 
-def sections():
+def sections() -> None:
     """Return a book's section has its own part of the wksht.
 
     It opens there, and Completed in its menu is the section's. The book opens again at the page
@@ -271,7 +273,7 @@ def sections():
     until(lambda: top() == 'MainActivity', 'the main screen')
     f = f'{ROOT}/study.pane/cloud.sync/progress/devices/*/test.999.json'
 
-    def its(i):
+    def its(i: str) -> dict[str, Any]:
         return json.loads(sh(f'cat {f} 2>/dev/null') or '{"items":{}}')['items'].get(i, {})
 
     until(
@@ -298,7 +300,7 @@ def sections():
     press('back')
 
 
-def follows_book():
+def follows_book() -> None:
     """Check that a book opened on the computer brings up its wksht.
 
     Without the book, and pages turn with it. It stays where it is for a part the wksht leaves out.
@@ -327,14 +329,14 @@ def follows_book():
         assert top() == 'MainActivity', 'it came back after you left it'
 
 
-def reads():
+def reads() -> None:
     """Return a book opens in the app at the page of its section, and a finger moves it on.
 
     Back closes what's open: the search first, then the book.
     """
     push(rainbow(), f'{ROOT}/{BOOK}')
 
-    def on(n):
+    def on(n: int) -> bool:
         return any(
             near(i.getpixel((1500, y)), PAINT[n - 1]) for i in [shot()] for y in (130, 200, 300)
         )
@@ -354,7 +356,7 @@ def reads():
     assert here()[BOOK] == md5(rainbow())
 
 
-def guides():
+def guides() -> None:
     """Check that a study guide opens in the app.
 
     Its topic buttons go there, and an answer shows only when asked for.
@@ -389,7 +391,7 @@ def guides():
     until(lambda: top() != 'MapActivity', 'its X leaving it')
 
 
-def opens():
+def opens() -> None:
     """Return what a page links to.
 
     Another page opens here, a readme and a file that's gone don't, and a website or a Word file
@@ -413,7 +415,7 @@ def opens():
         f'{ROOT}/{d}/links.html',
     )
 
-    def show():
+    def show() -> tuple[str, str]:
         return (
             sh(f'am force-stop {APP}; am start -W -n {APP}/.MapActivity --es path {d}/links.html'),
             says('A website'),
@@ -431,7 +433,7 @@ def opens():
     says('The other page')
     show()
 
-    def asked():
+    def asked() -> int:
         return sum(
             'dat=https://nothing.invalid' in line and f'({APP})' in line
             for line in sh('logcat -d -s ActivityTaskManager:I').splitlines()
@@ -453,7 +455,7 @@ def opens():
     )
 
 
-def beside():
+def beside() -> None:
     """Return the calendar is the first thing beside a chapter, or a screen of its own on a phone.
 
     Its month, its week, and under both the day you pick, with its classes and what's still left.
@@ -462,7 +464,7 @@ def beside():
     """
     f, real = f'{ROOT}/study.pane/cloud.sync/tablet/snapshot.json', MADE_UP
 
-    def day(n):
+    def day(n: int) -> str:
         return f'{dt.datetime.now().astimezone().date() + dt.timedelta(n):%Y-%m-%d}'
 
     with_book()
@@ -524,7 +526,7 @@ def beside():
     shot('week')
     if small():  # the class is under the day's name, which can be out of sight above it
 
-        def back_up():
+        def back_up() -> bool | None:
             if tap_like(f'Put something on {dates_say(0)}', '(?:text|content-desc)'):
                 return True
             sh(
@@ -545,7 +547,7 @@ def beside():
     tap_at((int(m[0]) + int(m[2])) // 2, (int(m[1]) + int(m[3])) // 2)
     tap('Done')
 
-    def own():
+    def own() -> str | None:
         return (
             json.loads(
                 sh(

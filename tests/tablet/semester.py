@@ -11,6 +11,7 @@ import re
 import subprocess
 import sys
 from pathlib import Path
+from typing import Any
 
 from device import APP, ROOT, push, sh, shot, small, tablet, until
 from drive import Microsoft, drive, settled
@@ -37,7 +38,7 @@ from kit import (
 PANE = Path(__file__).resolve().parents[2]
 
 
-def courses6():
+def courses6() -> tuple[dict[str, bytes], dict[str, bytes]]:
     """Return everything the app gets from OneDrive for the six made-up courses.
 
     As the computer leaves it there: { path: bytes }. Made once for all the tests of a run.
@@ -55,7 +56,7 @@ def courses6():
             env={**os.environ, 'STUDY_PANE_COURSES': str(top)},
         )
 
-    def of(folder):
+    def of(folder: Path) -> dict[str, bytes]:
         return {
             f.relative_to(folder).as_posix(): f.read_bytes()
             for f in folder.rglob('*')
@@ -72,7 +73,7 @@ def courses6():
     }, of(top / 'kite.101/_untracked')
 
 
-def apart():
+def apart() -> None:
     """Nothing at the top is over another, or cut off.
 
     The two round buttons, the button for the class that's on, what's above the reading, and the
@@ -95,7 +96,7 @@ def apart():
             assert min(c, g) - max(a, e) < 5 or min(d, h) - max(b, f) < 5, f'{n} is over {m}'
 
 
-def semester():
+def semester() -> None:
     """Six courses come from OneDrive, a few minutes before a lecture.
 
     What there is to do, seen, read, and written, with nothing over another thing.
@@ -121,7 +122,7 @@ def semester():
     sh(f'rm -rf {ROOT}')
     prefs('sync')  # nothing has come yet
 
-    def home():
+    def home() -> tuple[str | None, Any]:
         return (sh(f'am start -W -n {APP}/.MainActivity'), settle(2))
 
     try:
@@ -150,7 +151,7 @@ def semester():
             says('Resume at p. 657')
             settle(2)
 
-            def look(name, what, want):
+            def look(name: str, what: str, want: str) -> tuple[None, Any, Any, Any]:
                 return (
                     pick(name),
                     until(lambda: re.search(want, screen()), what),
@@ -163,7 +164,7 @@ def semester():
                 press('back')
                 settle(1)
 
-                def close():
+                def close() -> tuple[str | None, Any]:
                     return (tap('Close'), settle(1))
             else:
                 apart()
@@ -172,7 +173,7 @@ def semester():
                 shot('semester.main')
                 pick('Full screen')
 
-                def close():
+                def close() -> tuple[str | None, Any]:
                     return None
 
             if small():
@@ -233,7 +234,9 @@ def semester():
             shot('semester.flashcards')
 
             # what a section and a vid open, with what goes with each beside it
-            def wksht(path, key, page, vid):
+            def wksht(
+                path: str, key: str, page: int, vid: str | None
+            ) -> tuple[str | None, Any, Any]:
                 return (
                     sh(
                         f'am force-stop {APP}; am start -W -n {APP}/.MainActivity; am start -W '

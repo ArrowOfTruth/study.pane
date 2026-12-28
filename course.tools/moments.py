@@ -41,6 +41,7 @@ import tempfile
 from collections import Counter
 from functools import lru_cache
 from pathlib import Path
+from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from places import brief, of, some, telling, words
@@ -57,7 +58,7 @@ LEAST = 0.62  # below this, the answer is hardly said
 
 
 @lru_cache(None)
-def said(file):
+def said(file: Path) -> tuple[list[tuple[float, str]], str | None]:
     """Everything said in a vid: [[second, word], ...], and its ID in the pane."""
     out = [
         (int(m[1]) * 3600 + int(m[2]) * 60 + float(m[3]), m[4])
@@ -77,7 +78,7 @@ def said(file):
 
 
 @lru_cache(None)
-def pages(file):
+def pages(file: Path) -> list[list[str]]:
     """Return what each page of a PDF of slides says: [title, text]."""
     import pymupdf  # noqa: PLC0415 - not every environment has it
 
@@ -100,7 +101,7 @@ def pages(file):
 class Unit:
     """A chapter or exercise: its flashcards, its vids' words, and the professor's slides."""
 
-    def __init__(self, unit, root=ROOT):
+    def __init__(self, unit: str, root: Path | str = ROOT) -> None:
         """Read all of it from the course's files."""
         import cards  # noqa: PLC0415 - these two use each other, or few runs need it
 
@@ -135,15 +136,15 @@ class Unit:
         self.rare = {w: math.log(1 + len(self.looks) / k) for w, k in count.items()}
 
     @property
-    def sources(self):
+    def sources(self) -> list[str]:
         """Return the names of the files that are looked through."""
         return [f.name for f in (*self.vids, *self.slides)]
 
-    def weigh(self, ws):
+    def weigh(self, ws: set[str]) -> float:
         """Return how much these words say together: the rarer, the more."""
         return sum(self.rare.get(w, 7) for w in ws)  # a word that's never said weighs most
 
-    def suggest(self, c, kind):
+    def suggest(self, c: dict[str, Any], kind: str) -> list[tuple[float, list[float | str], str]]:
         """Return the likeliest places, best first.
 
         [how sure, what's kept of it, all that's said there].
@@ -181,7 +182,9 @@ class Unit:
             for got, f, i, j in best
         ]
 
-    def moment(self, f, i, j, a, q):
+    def moment(
+        self, f: Path, i: int, j: int, a: set[str], q: set[str]
+    ) -> tuple[list[float | str], str] | None:
         """Of what's said there.
 
         The fewest words that have it, from the start of what comes before them.
@@ -189,7 +192,7 @@ class Unit:
         all_, vid = said(f)
         stems = [telling(w) for _, w in all_[i:j]]
 
-        def value(m, n):
+        def value(m: int, n: int) -> float:
             return self.weigh(set().union(*stems[m:n]) & a) + 0.4 * self.weigh(
                 set().union(*stems[m:n]) & q
             )
@@ -215,11 +218,11 @@ class Unit:
             text,
         ], ' '.join(w for _, w in all_[start : max(j, start + 30)])
 
-    def had(self):
+    def had(self) -> dict[str, Any]:
         """Return what was found before."""
         return json.loads(self.file.read_text(encoding='utf-8')) if self.file.exists() else {}
 
-    def write(self, its):
+    def write(self, its: dict[str, dict[str, Any]]) -> None:
         """Write down where each flashcard's answer is."""
         rows = [f'"_from": {json.dumps(self.sources)}'] + [
             f'{json.dumps(c["id"])}: {json.dumps(its[c["id"]], ensure_ascii=False)}'
@@ -230,7 +233,7 @@ class Unit:
         if not self.file.exists() or self.file.read_text(encoding='utf-8') != text:
             self.file.write_text(text, encoding='utf-8', newline='\n')
 
-    def left(self, every=False):
+    def left(self, every: bool = False) -> list[dict[str, Any]]:
         """Return the flashcards still to look for."""
         had = self.had()
         return [
@@ -240,12 +243,12 @@ class Unit:
         ]
 
 
-def clock(s):
+def clock(s: str | float) -> str:
     """Return seconds as m:ss."""
     return f'{int(s) // 60}:{int(s) % 60:02}'
 
 
-def suggest(unit, every=False, root=ROOT):
+def suggest(unit: str, every: bool = False, root: Path | str = ROOT) -> None:
     """List the likeliest places of each flashcard that has none yet."""
     u, n, nothing = Unit(unit, root), 0, 0
     if not u.sources:
@@ -273,7 +276,7 @@ def suggest(unit, every=False, root=ROOT):
     print(f'{unit}: {n} to read, {nothing} that nothing says')
 
 
-def settle(unit, file, root=ROOT, every=False):
+def settle(unit: str, file: Path, root: Path | str = ROOT, every: bool = False) -> None:
     """Take the places picked by hand, or none for the rest."""
     u = Unit(unit, root)
     told, rest = {}, set()
@@ -312,7 +315,7 @@ def settle(unit, file, root=ROOT, every=False):
     )
 
 
-def check(root=ROOT):
+def check(root: Path | str = ROOT) -> list[str]:
     """What's wrong, a line for each chapter or exercise. Nothing when all is well."""
     wrong = []
     for deck in sorted(Path(root).glob('*/agent/*/*/flashcards/course/*.flashcards.md')):
@@ -350,7 +353,7 @@ def check(root=ROOT):
     return wrong
 
 
-def test():
+def test() -> None:
     """Check this script on made-up cases."""
     with tempfile.TemporaryDirectory() as d:
         at = Path(d) / 'test.1/agent/lec/ch.01'
@@ -375,7 +378,7 @@ def test():
             + 'Next we look at rivers and mills. ' * 30
         )
 
-        def times(s):
+        def times(s: str) -> str:
             return ''.join(
                 f'{int(t // 3600)}:{int(t // 60 % 60):02}:{t % 60:05.2f} {w}\n'
                 for t, w in ((n * 0.4, w) for n, w in enumerate(s.split()))
@@ -421,7 +424,7 @@ def test():
     print('moments.py: all right')
 
 
-def main():
+def main() -> None:
     """Do what the command line asks for."""
     how, *rest = sys.argv[1:] or ['check']
     every = '--all' in rest

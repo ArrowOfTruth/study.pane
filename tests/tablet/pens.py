@@ -38,7 +38,7 @@ from kit import (
 from PIL import Image, ImageChops
 
 
-def writes():
+def writes() -> None:
     """Check that a line is saved in the wksht, and nothing else is changed.
 
     By itself after a pause, and again on leaving.
@@ -56,7 +56,7 @@ def writes():
     assert not sh(f'find {ROOT} -name "*.tmp"').strip()
 
 
-def pressure():
+def pressure() -> None:
     """Pressing harder makes the line thicker, and the sensitivity setting decides how much."""
     got = {}
     for level in (0, 5, 10):
@@ -74,7 +74,7 @@ def pressure():
     )  # 10: a light touch is enough
 
 
-def pencil():
+def pencil() -> None:
     """Upright, a pencil draws a thin line.
 
     Leaning, it shades: wide, grainy, darker with pressure and with each pass, and in its own
@@ -92,7 +92,7 @@ def pencil():
     shot('pencil')
     i = look(leave()[0])
 
-    def row(y):
+    def row(y: int) -> Image.Image:
         return i.crop(
             (
                 round(320 / tablet.pt),
@@ -102,14 +102,14 @@ def pencil():
             )
         )
 
-    def high(c):
+    def high(c: Image.Image) -> int:
         return sum(
             1
             for y in range(c.height)
             if any(min(c.getpixel((x, y))) < 235 for x in range(c.width))
         )
 
-    def dark(c):
+    def dark(c: Image.Image) -> float:
         return sum(255 - sum(p) / 3 for p in pixels(c))
 
     thin, light, hard, blue = map(row, (300, 400, 500, 600))
@@ -121,7 +121,7 @@ def pencil():
     assert b > r + 15 and b > g + 8, (r, g, b)
 
 
-def shading():
+def shading() -> None:
     """Return a large shaded block, in many pieces.
 
     One undo takes it all away, also just when a save ends, and redo brings back the same picture.
@@ -134,7 +134,7 @@ def shading():
     favorite(3)
     blank = shot()
 
-    def empty():
+    def empty() -> int:
         return same(blank, shot(), page)
 
     pen(shade('p=0.4 t=66', *block))
@@ -151,7 +151,7 @@ def shading():
         '; '.join(f'/system/bin/input tap {at}' for at in (redo, undo, redo))
     )  # quicker than they can be done, so each has to wait for the one before
 
-    def small_(i):
+    def small_(i: Image.Image) -> Image.Image:
         return (
             i.crop(page).convert('L').resize((tablet.w // 8, 128), Image.BOX)
         )  # the grain moves by part of a pixel, since saving rounds
@@ -172,7 +172,7 @@ def shading():
     assert ink(look(leave()[0]), low) > 20_000, 'the last stroke was lost'
 
 
-def presses():
+def presses() -> None:
     """Undo pressed again and again while a large save goes on, and as it ends.
 
     Each press takes away one stroke, and none is lost.
@@ -196,7 +196,7 @@ def presses():
     assert left[0] == 0 and left[1] > 20_000, left
 
 
-def meanwhile():
+def meanwhile() -> None:
     """What's written while a large save goes on is all there after it.
 
     Strokes that start before, during, and after it.
@@ -214,7 +214,7 @@ def meanwhile():
     assert not lost and ink(page, block) == 0, (lost, ink(page, block))
 
 
-def button():
+def button() -> None:
     """Check that the pen's button erases while it's held.
 
     Before and after a save, and the pen writes again after. Undo brings it back.
@@ -240,7 +240,7 @@ def button():
     assert [n > 200 for n in got] == [False, True, False], got
 
 
-def eraser():
+def eraser() -> None:
     """Check that the eraser takes away pencil shading too.
 
     Straight after it's drawn and after a save, and it never crashes on what's gone already.
@@ -265,7 +265,7 @@ def eraser():
     assert ink(look(leave()[0]), (380, 380, 720, 560)) == 0
 
 
-def rub():
+def rub() -> None:
     """Check that a quick flick of the eraser takes everything it crosses.
 
     A large pencil stroke goes whole even after the wksht was closed, and one undo brings it all
@@ -297,7 +297,7 @@ def rub():
     assert ink(look(d[0]), parts[0]) > 500 and ink(look(d[0]), BLOCK) > 40_000
 
 
-def flick():
+def flick() -> None:
     """Check that a flick of the eraser right before leaving still counts.
 
     However soon you leave, also on a page that takes a while to read. Several times, since it
@@ -322,7 +322,7 @@ def flick():
     assert left == [[0, 0]] * 6, f'left of the line and the pencil, each time: {left}'
 
 
-def edge():
+def edge() -> None:
     """Check that a stroke that goes past the page's edge goes on when it's back.
 
     And that a wide highlighter works right beside it.
@@ -340,7 +340,7 @@ def edge():
     assert got[0] > 100 and got[1] > 70 and got[2] > 1000, got
 
 
-def lasso():
+def lasso() -> None:
     """Check that the lasso moves what it goes round, pen and pencil together.
 
     Undo puts it back, and redo moves it again.
@@ -370,7 +370,7 @@ def lasso():
     assert old == 0 and new > 1000 and other > 200, (old, new, other)
 
 
-def around():
+def around() -> None:
     """Check that the lasso picks only what it goes all the way around.
 
     Not a stroke it cuts through, even by its tip, and not one the open end leaves out. A loop
@@ -424,7 +424,7 @@ def around():
     assert there == {n: not v for n, v in here.items()}, there
 
 
-def room():
+def room() -> None:
     """Check that all 18 favorites show at once on the user's own tablet.
 
     Each is as far from the next, then come the button for the next bar and the +. Nothing is over
@@ -502,7 +502,7 @@ NEW = [
 ]
 
 
-def starts():
+def starts() -> None:
     """Return the bar the first time.
 
     Undo, redo, the two fits, lasso, then what scrolls: the eraser, the 14 pens to begin with, and
@@ -511,11 +511,11 @@ def starts():
     it's removed.
     """
 
-    def names():
+    def names() -> list[str]:
         x = dump()
         return [html.unescape(n) for n in re.findall(r'content-desc="([^"]+)"', x)]
 
-    def pens():
+    def pens() -> list[str]:
         got = {}
         for x in (
             (900, 1100),

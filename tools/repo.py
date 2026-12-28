@@ -17,7 +17,7 @@ TRIAL = (
 )
 
 
-def git(*a, env=None, check=True):
+def git(*a: str, env: dict[str, str] | None = None, check: bool = True) -> str:
     """Run Git, and return what it says."""
     p = subprocess.run(
         ['git', '-C', str(PANE), *a],
@@ -30,7 +30,7 @@ def git(*a, env=None, check=True):
     return p.stdout.decode('utf-8', 'replace').strip()
 
 
-def digest(f):
+def digest(f: Path) -> str:
     """Return a file's hash.
 
     Line endings don't count: git can change them.
@@ -39,7 +39,7 @@ def digest(f):
     return hashlib.sha256(b if b'\0' in b else b.replace(b'\r\n', b'\n')).hexdigest()
 
 
-def files():
+def files() -> list[str]:
     """Every file that's in the repo, or would be after a commit."""
     names = git('-c', 'core.quotepath=off', 'ls-files', '-z', '-co', '--exclude-standard').split(
         '\0'

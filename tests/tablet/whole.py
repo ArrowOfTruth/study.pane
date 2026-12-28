@@ -11,7 +11,7 @@ from device import APP, FILM, KEY, ROOT, push, sh, tablet, until
 from kit import chapter, dump, leave, movie, opened, press, screen, settle, tap, top, unfold
 
 
-def buttons(where):
+def buttons(where: str) -> list[str]:
     """Every button on the screen.
 
     Each has a name of its own or in it, and is large enough for a finger. Android's own bars don't
@@ -59,7 +59,7 @@ def buttons(where):
     return [f'{where}: {b}' for b in bad]
 
 
-def spoken():
+def spoken() -> None:
     """Check that every button has a name a screen reader can say, and a finger can hit it.
 
     On the main screen, in Settings, on a wksht, in its menu, and on a vid and a book.
@@ -87,7 +87,7 @@ def spoken():
     assert not bad, '\n'.join(bad)
 
 
-def evening():
+def evening() -> None:
     """Return a long evening.
 
     A wksht, a vid, and the main screen, opened and closed again and again. Android holds no more
@@ -95,7 +95,7 @@ def evening():
     """
     push(movie(), f'{ROOT}/{FILM}')
 
-    def round_():
+    def round_() -> None:
         opened()
         leave()
         sh(f"am start -W -n {APP}/.VidActivity --es key '{KEY}'")
@@ -103,7 +103,7 @@ def evening():
         press('back')
         until(lambda: top() != 'VidActivity', 'leaving the vid')
 
-    def holds():
+    def holds() -> dict[str, int]:
         sh(f'am send-trim-memory {APP} RUNNING_CRITICAL')
         s = sh(f'dumpsys meminfo {APP}')
         return {
@@ -117,7 +117,7 @@ def evening():
         round_()
     now = None
 
-    def same_again():
+    def same_again() -> bool:
         nonlocal now
         now = holds()
         return (

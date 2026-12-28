@@ -30,7 +30,7 @@ LEFT = re.compile(r'(tablet|pane)\.tests\.\w+(\.first)?')
 BUSY = 5 * 60
 
 
-def found(temp, away, home):
+def found(temp: Path, away: Path, home: Path) -> list[Path]:
     """Return what the tests left behind, in these three folders."""
     out = [d for d in temp.iterdir() if LEFT.fullmatch(d.name)]
     if away.is_dir():
@@ -46,7 +46,7 @@ def found(temp, away, home):
     return [d for d in out if d.is_dir() and not d.is_symlink()]
 
 
-def size(d):
+def size(d: Path) -> tuple[int, float]:
     """How many bytes are in it, and when something in it last changed."""
     n, last = 0, d.stat().st_mtime
     for f in d.rglob('*'):
@@ -59,7 +59,9 @@ def size(d):
     return n, last
 
 
-def clear(temp, away, home, look=False, now=None):
+def clear(
+    temp: Path, away: Path, home: Path, look: bool = False, now: float | None = None
+) -> tuple[list[Path], int, list[Path]]:
     """(folders, bytes, the ones still in use)."""
     now, all_ = now or time.time(), found(temp, away, home)
     with ThreadPoolExecutor(8) as pool:
@@ -75,7 +77,7 @@ def clear(temp, away, home, look=False, now=None):
     )
 
 
-def test():
+def test() -> None:
     """Check this script on made-up cases."""
     with tempfile.TemporaryDirectory() as t:
         temp, away, home = (Path(t) / n for n in ('temp', 'away', 'home'))

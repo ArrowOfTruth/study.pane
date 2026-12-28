@@ -6,6 +6,8 @@ semester shows it on the computer (windows/semester.js), a tablet, and a phone
 (tablet/semester.py), and the readme's pictures are taken there.
 """
 
+from __future__ import annotations
+
 import datetime as dt
 import json
 import os
@@ -13,6 +15,12 @@ import random
 import subprocess
 import sys
 from pathlib import Path
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from collections.abc import Callable, Sequence
+
+    import pymupdf
 
 NOW = dt.datetime(2027, 2, 2, 9, 55)  # noqa: DTZ001 - by the clock of whichever computer or tablet shows it
 INK, RED, LIT = (0.07, 0.16, 0.45), (0.8, 0.1, 0.1), (1, 0.95, 0.2)
@@ -66,7 +74,7 @@ PEN = {
 }
 
 
-def curve(way, n=6):
+def curve(way: Sequence[tuple[float, float]], n: int = 6) -> Sequence[tuple[float, float]]:
     """Points along a smooth line through these (Catmull-Rom)."""
     if len(way) < 3:
         return way
@@ -88,7 +96,14 @@ def curve(way, n=6):
     return [*out, way[-1]]
 
 
-def hand(p, text, x, y, size=3.1, color=INK):
+def hand(
+    p: pymupdf.Page,
+    text: str,
+    x: float,
+    y: float,
+    size: float = 3.1,
+    color: tuple[float, float, float] = INK,
+) -> float:
     """Write this on a page by hand: size is for a fifth of a small letter. Where it ends."""
     r = random.Random(text)  # noqa: S311 - the same made-up writing each time
     for word in text.lower().split(' '):
@@ -112,10 +127,17 @@ def hand(p, text, x, y, size=3.1, color=INK):
     return x
 
 
-def kite(p, x, y, h, color=INK, labels=True):
+def kite(
+    p: pymupdf.Page,
+    x: int,
+    y: int,
+    h: int,
+    color: tuple[float, float, float] = INK,
+    labels: bool = True,
+) -> None:
     """Return a sketch of a kite, h high, with its parts named."""
 
-    def at(*xy):
+    def at(*xy: tuple[float, float]) -> list[tuple[float, float]]:
         return [(x + h * a, y + h * b) for a, b in xy]
 
     for way in (
@@ -140,12 +162,12 @@ def kite(p, x, y, h, color=INK, labels=True):
             hand(p, says, x + h * (c + 0.03), y + h * (d + 0.02), h / 62, RED)
 
 
-def lit(p, x1, y1, x2, y2):
+def lit(p: pymupdf.Page, x1: int, y1: int, x2: int, y2: int) -> None:
     """Highlight a line of text."""
     p.draw_rect((x1, y1, x2, y2), fill=LIT, color=None, fill_opacity=0.45)
 
 
-def written(to, day, name, lines):
+def written(to: Path, day: dt.date, name: str, lines: tuple[tuple[int, str], ...]) -> None:
     """Return a class's written notes: a file of plain pages, the first with this on it."""
     import pymupdf  # noqa: PLC0415 - not every environment has it
 
@@ -208,7 +230,7 @@ NOTES = {
 }
 
 
-def make(top, courses, section):
+def make(top: Path, courses: dict[str, dict[str, Any]], section: Callable[..., Any]) -> None:
     """Put it all in the made-up courses' folder.
 
     What syncs in study.pane/cloud.sync/, and the written notes in study.pane/written/, since most
@@ -222,7 +244,7 @@ def make(top, courses, section):
         2026, 12, 1
     )  # when each of these changed: before now, so whatever a test does counts as newer
 
-    def put(name, what):
+    def put(name: str, what: dict[str, Any]) -> None:
         f = sync / 'progress/devices/my.pc' / name
         f.parent.mkdir(parents=True, exist_ok=True)
         f.write_text(
@@ -242,7 +264,7 @@ def make(top, courses, section):
             ),
         )
 
-        def done(*ids, items=items):
+        def done(*ids: str, items: dict[str, Any] = items) -> None:
             return items.update(
                 {i: {'done': '2027-01-28T18:00:00.000Z', 'set': {'done': long_ago}} for i in ids}
             )

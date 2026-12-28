@@ -53,7 +53,9 @@ import time
 import urllib.error
 import urllib.request
 import xml.etree.ElementTree as ET
+from collections.abc import Callable, Mapping
 from pathlib import Path
+from typing import Any
 
 PANE = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(PANE / d) for d in ('tools', 'course.tools')]
@@ -90,7 +92,7 @@ EMPTY = (
 GOOGLE, MAVEN = 'https://dl.google.com/android/maven2/', 'https://repo1.maven.org/maven2/'
 
 
-def get(url):
+def get(url: str) -> bytes | None:
     """Return what's at an address, again if the connection drops."""
     for left in (
         3,
@@ -125,14 +127,14 @@ def get(url):
     return None
 
 
-def patient(code, times):
+def patient(code: int, times: int) -> tuple[int | str, list[int]]:
     """Return what get() gives, and how long it waited, when a site says `code` so often.
 
     For the test. The second time the site itself says to wait 7 seconds.
     """
     waits, n, was = [], 0, (urllib.request.urlopen, time.sleep)
 
-    def urlopen(r, timeout):  # noqa: ARG001 - what stands in for it takes what it takes
+    def urlopen(r: urllib.request.Request, timeout: int) -> io.BytesIO:  # noqa: ARG001 - what stands in for it takes what it takes
         nonlocal n
         n += 1
         if n <= times:
@@ -150,12 +152,12 @@ def patient(code, times):
         urllib.request.urlopen, time.sleep = was
 
 
-def host(g):
+def host(g: str) -> str:
     """Return the site a library comes from."""
     return GOOGLE if g.startswith(('androidx', 'com.google.android')) else MAVEN
 
 
-def place(g, a, v=None):
+def place(g: str, a: str, v: str | None = None) -> str:
     """Return the address of a library, or of one version of it."""
     return f'{host(g)}{g.replace(".", "/")}/{a}/' + (f'{v}/{a}-{v}' if v else '')
 
@@ -163,7 +165,7 @@ def place(g, a, v=None):
 # ---- versions
 
 
-def order(v):
+def order(v: str) -> list[tuple[int, int]]:
     """For sorting: 1.10 is after 1.9, and alpha, beta, rc come before the finished one."""
     return [
         (1, int(t)) if t.isdigit() else (0, {'alpha': -4, 'beta': -3, 'rc': -2}.get(t, -5))
@@ -171,12 +173,12 @@ def order(v):
     ] + [(0, 0)]
 
 
-def finished(v):
+def finished(v: str) -> bool:
     """Say whether a version is a finished one."""
     return not re.search(r'[a-z]', v.lower())
 
 
-def newest(now, there, broken=()):
+def newest(now: str, there: list[str], broken: set[str] | tuple[Any, ...] = ()) -> str:
     """Return the newest finished version.
 
     For one that isn't finished itself, the newest of any kind until there is one. broken: the ones
@@ -197,7 +199,9 @@ def newest(now, there, broken=()):
 
 
 @functools.lru_cache(None)
-def module(g, a, v):
+def module(
+    g: str, a: str, v: str
+) -> tuple[list[tuple[str, str, str]], list[tuple[str, str, str]], str | None]:
     """Return (what it needs, what it insists on for others, the file's kind or None).
 
     Both lists: (group, name, version).
@@ -210,7 +214,7 @@ def module(g, a, v):
             raise
         return pom(g, a, v)
 
-    def ver(x):
+    def ver(x: float) -> str:
         return next(
             (
                 x['version'][k]
@@ -252,7 +256,9 @@ def module(g, a, v):
 
 
 @functools.lru_cache(None)
-def raw(g, a, v):
+def raw(
+    g: str, a: str, v: str
+) -> tuple[dict[str, str], dict[tuple[str, str], str], list[tuple[str, str, str]], str]:
     """Return a pom: its names for versions, the versions it gives others, and what it needs."""
     pom = re.sub(rb'xmlns="[^"]+"', b'', get(place(g, a, v) + '.pom'), count=1)
     x = ET.fromstring(pom)  # noqa: S314 - from Google's and Maven's own places
@@ -266,7 +272,7 @@ def raw(g, a, v):
         props[e.tag] = (e.text or '').strip()
     props.update({'project.version': v, 'project.groupId': g, 'version': v})
 
-    def text(s):
+    def text(s: str | None) -> str:
         return re.sub(r'\$\{([^}]+)\}', lambda m: props.get(m[1], m[0]), (s or '').strip())
 
     for d in x.findall('dependencyManagement/dependencies/dependency'):
@@ -284,7 +290,9 @@ def raw(g, a, v):
     return props, man, needs, (x.findtext('packaging') or 'jar').strip()
 
 
-def pom(g, a, v):
+def pom(
+    g: str, a: str, v: str
+) -> tuple[list[tuple[str, str, str]], list[tuple[str, str, str]], str | None]:
     """Return what a library needs, by its pom."""
     _, man, needs, kind = raw(g, a, v)
     needs = [(x, y, (z or man.get((x, y), '')).strip('[]').split(',')[0]) for x, y, z in needs]
@@ -295,7 +303,9 @@ def pom(g, a, v):
     )  # a pom with no file is a list of versions that go together
 
 
-def resolve(roots, about=module):
+def resolve(
+    roots: Mapping[tuple[str, ...], str], about: Callable[..., Any] = module
+) -> dict[tuple[str, str], tuple[str, str]]:
     """Every library the roots need, each in the highest version anything asks for.
 
     {(group, name): (version, kind)}.
@@ -333,7 +343,7 @@ def resolve(roots, about=module):
         want.update(higher)
 
 
-def listed():
+def listed() -> dict[tuple[str, str], tuple[str, str, str]]:
     """libs.txt: {(group, name): (version, kind, fingerprint)}."""
     out = {}
     for x in LIBS.read_text(encoding='utf-8').splitlines():
@@ -344,7 +354,7 @@ def listed():
     return out
 
 
-def in_use(have):
+def in_use(have: dict[tuple[str, str], tuple[str, str, str]]) -> dict[tuple[str, str], str]:
     """Return {root: its version}.
 
     Some have nothing in them but a pointer to their Android part, and then only that one is in the
@@ -356,11 +366,11 @@ def in_use(have):
     }
 
 
-def write_libs(roots):
+def write_libs(roots: Mapping[tuple[str, ...], str]) -> None:
     """Write libs.txt: these libraries and all they need, with their hashes."""
     found = resolve(roots)
 
-    def line(k):
+    def line(k: int) -> str:
         v, kind = found[k]
         return (
             f'{k[0]}:{k[1]}:{v} {kind} '
@@ -381,7 +391,7 @@ LIST = (
 )  # Google's list of build tools and platforms
 
 
-def packages():
+def packages() -> tuple[list[str], list[str]]:
     """Return the finished build tools and platforms in Google's list."""
     x = get(LIST).decode()
     return (
@@ -390,7 +400,7 @@ def packages():
     )
 
 
-def agreed(names):
+def agreed(names: list[str]) -> str | None:
     """What's wrong when one of these packages has a license nobody has agreed to on this computer.
 
     Agreeing is yours to do, never the script's. Google keeps an agreed license as the fingerprint
@@ -422,7 +432,7 @@ def agreed(names):
     return None
 
 
-def actions():
+def actions() -> list[tuple[str, str]]:
     """{ (each ready-made step GitHub runs, its version) }. The lowest one, if two files differ."""
     found = {}
     for f in FLOWS:
@@ -433,17 +443,17 @@ def actions():
     return sorted(found.items())
 
 
-def held():
+def held() -> dict[str, Any]:
     """Return the versions that are left out, and why."""
     return json.loads(HELD.read_text(encoding='utf-8')) if HELD.exists() else {}
 
 
-def versions():
+def versions() -> tuple[list[tuple[str, str, str, str]], list[str]]:
     """[(part, its name, now, newest)] for everything, and a list of what couldn't be looked up."""
     skip = held()
     have, build = in_use(listed()), BUILD.read_text(encoding='utf-8')
 
-    def root(r):
+    def root(r: str) -> tuple[str, str, str, list[str]]:
         g, a = r.split(':')
         return (
             'libraries',
@@ -452,7 +462,7 @@ def versions():
             re.findall(r'<version>([^<]+)', get(place(g, a) + 'maven-metadata.xml').decode()),
         )
 
-    def npm(name):
+    def npm(name: str) -> list[str]:
         """Its newest, and all the others only when one is left out: that's a long list."""
         return (
             [json.loads(get(f'https://registry.npmjs.org/-/package/{name}/dist-tags'))['latest']]
@@ -460,7 +470,7 @@ def versions():
             else list(json.loads(get(f'https://registry.npmjs.org/{name}'))['versions'])
         )
 
-    def electron():
+    def electron() -> tuple[str, str, str, list[str]]:
         return (
             'electron',
             'Electron',
@@ -468,7 +478,7 @@ def versions():
             npm('electron'),
         )
 
-    def installer():
+    def installer() -> tuple[str, str, str, list[str]]:
         return (
             'installer',
             'electron-builder',
@@ -478,7 +488,7 @@ def versions():
             npm('electron-builder'),
         )
 
-    def tools():
+    def tools() -> tuple[str, str, str, list[str]]:
         return (
             'tools',
             'Android build tools',
@@ -486,7 +496,7 @@ def versions():
             packages()[0],
         )
 
-    def platform():
+    def platform() -> tuple[str, str, str, list[str]]:
         return (
             'tools',
             'Android platform',
@@ -494,7 +504,7 @@ def versions():
             packages()[1],
         )
 
-    def action(name, now):
+    def action(name: str, now: str) -> tuple[str, str, str, list[str]]:
         return (
             'actions',
             name,
@@ -537,7 +547,7 @@ def versions():
     return out, wrong
 
 
-def checkers():
+def checkers() -> list[tuple[str, str, str]]:
     """Give what checks the code (standards.py), with the versions it has now.
 
     [(part, name, version)].
@@ -552,7 +562,7 @@ def checkers():
     ]
 
 
-def checker(part, name, now):
+def checker(part: str, name: str, now: str) -> tuple[str, str, str, list[str]]:
     """Look up the versions there are of one of them."""
     skip = held().get(name)
     if part == 'checkers from npm':
@@ -577,7 +587,7 @@ def checker(part, name, now):
     return part, name, now, versions
 
 
-def report():
+def report() -> list[tuple[str, str, str, str]]:
     """Say what is right, and what isn't."""
     out, wrong = versions()
     new = [x for x in out if x[2] != x[3]]
@@ -596,7 +606,7 @@ def report():
 # ---- a version that breaks something
 
 
-def around(name, broken):
+def around(name: str, broken: dict[str, str]) -> str:
     """Return what to ask GitHub's steps for: the newest, or any but these.
 
     The newest of what's left is taken, so a newer one than those counts at once.
@@ -608,7 +618,7 @@ def around(name, broken):
     return ' || '.join([*said, f'>{was}']) if was else NAMES[name]
 
 
-def hold(name, version, why):
+def hold(name: str, version: str, why: str) -> None:
     """Leave a version out, and write down why."""
     out = held()
     out.setdefault(name, {})[version] = why
@@ -624,7 +634,7 @@ def hold(name, version, why):
 # ---- taking it
 
 
-def run(*a):
+def run(*a: str | Path | None) -> None:
     """Run a program, and raise what it said if it fails."""
     p = subprocess.run(
         [str(x) for x in a],
@@ -640,7 +650,7 @@ def run(*a):
         raise ValueError(' | '.join(p.stdout.splitlines()[-5:])[:500])
 
 
-def swap(files, old, new):
+def swap(files: list[Path], old: str, new: str) -> None:
     """Replace a pattern in these files."""
     for f in files:
         text = f.read_text(encoding='utf-8')
@@ -648,7 +658,7 @@ def swap(files, old, new):
             f.write_text(changed, encoding='utf-8', newline='\n')
 
 
-def electron(new):
+def electron(new: list[tuple[str, str, str, str]]) -> None:
     """Take this version of Electron."""
     swap([GET], r"^VERSION = '[^']+'", f"VERSION = '{new[0][3]}'")
     if (
@@ -657,17 +667,17 @@ def electron(new):
         run(sys.executable, GET, AWAY / 'electron')
 
 
-def installer(new):
+def installer(new: list[tuple[str, str, str, str]]) -> None:
     """Take this version of what makes the installer."""
     run(sys.executable, PACKAGE, 'lock', new[0][3])
 
 
-def libraries(new):
+def libraries(new: list[tuple[str, str, str, str]]) -> None:
     """Take these versions of the Android app's libraries."""
     write_libs({**in_use(listed()), **{tuple(n.split(':')): v for _, n, _, v in new}})
 
 
-def tools(new):
+def tools(new: list[tuple[str, str, str, str]]) -> None:
     """Take these versions of the Android build tools."""
     want = [f'build-tools;{v}' if 'build' in n else f'platforms;android-{v}' for _, n, _, v in new]
     wrong = agreed(want)
@@ -688,14 +698,14 @@ def tools(new):
         swap([BUILD], re.escape(folder + now) + r'\b', folder + v)
 
 
-def steps(new):
+def steps(new: list[tuple[str, str, str, str]]) -> None:
     """Take these versions of GitHub's steps."""
     if not ON_GITHUB:  # a run can't change its own steps
         for _, name, _, v in new:
             swap(FLOWS, rf'(uses: {name}(?:/[\w-]+)?@v)\d+', rf'\g<1>{v}')
 
 
-def npm_checkers(new):
+def npm_checkers(new: list[tuple[str, str, str, str]]) -> None:
     """Take newer checkers from npm, and write down every part of them with its fingerprint."""
     file = PANE / 'package.json'
     said = json.loads(file.read_text(encoding='utf-8'))
@@ -725,13 +735,13 @@ def npm_checkers(new):
     (PANE / 'package-lock.json').write_text(lock, encoding='utf-8', newline='\n')
 
 
-def python_checkers(new):
+def python_checkers(new: list[tuple[str, str, str, str]]) -> None:
     """Take newer checkers from PyPI."""
     for _, name, _, version in new:
         swap([CHECKERS], rf'^{re.escape(name)}==.*', f'{name}=={version}')
 
 
-def other_checkers(new):
+def other_checkers(new: list[tuple[str, str, str, str]]) -> None:
     """Take newer checkers from Maven and GitHub, each with its fingerprint."""
     lock = json.loads(CHECKERS_LOCK.read_text(encoding='utf-8'))
     for _, name, _, version in new:
@@ -741,7 +751,7 @@ def other_checkers(new):
     CHECKERS_LOCK.write_text(json.dumps(lock, indent=2) + '\n', encoding='utf-8', newline='\n')
 
 
-def latest():
+def latest() -> None:
     """Take the newest of everything.
 
     What can't be had now stays as it was, and that's said: a build never waits for it.
@@ -768,7 +778,7 @@ def latest():
 # ---- its own tests
 
 
-def trials():
+def trials() -> tuple[str, str]:
     """Return what taking a newer version changes, on copies."""
     with tempfile.TemporaryDirectory() as d:
         f = Path(d) / 'a.txt'
@@ -788,11 +798,15 @@ def trials():
         )
 
 
-def test():
+def test() -> None:
     """Check this script on made-up cases."""
     bad = []
 
-    def same(a, b, what):
+    def same(
+        a: dict[tuple[str, str], tuple[str, str]] | list[str | tuple[int | str, list[int]]] | str,
+        b: dict[tuple[str, str], tuple[str, str]] | list[str | tuple[int | str, list[int]]] | str,
+        what: str,
+    ) -> None:
         if a != b:
             bad.append(f'{what}: {a!r}, not {b!r}')
 

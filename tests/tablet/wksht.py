@@ -8,6 +8,7 @@ import json
 import re
 import time
 from pathlib import PurePosixPath
+from typing import Any
 
 import pymupdf
 from device import (
@@ -75,7 +76,7 @@ from kit import (
 )
 
 
-def pages():
+def pages() -> None:
     """Check that the list of pages goes to one, and writing lands on it.
 
     The wksht opens there again.
@@ -100,7 +101,7 @@ def pages():
     assert shown[3] > 400 and shown[4] > 100 and stamps(d) == 3, shown
 
 
-def answers():
+def answers() -> None:
     """Answers shows them over the wksht, on the same page, where the pen can't write.
 
     Again, it hides them.
@@ -124,7 +125,7 @@ def answers():
     assert stamps(leave()) == 0
 
 
-def done():
+def done() -> None:
     """Check that Completed, in the menu, marks the vid done.
 
     The main screen writes it down in this device's own progress file. Done (or Back) saves and
@@ -150,7 +151,7 @@ def done():
     assert d['items'][KEY.split('|')[1]]['done'], d
 
 
-def colors():
+def colors() -> None:
     """Check that a color typed as a hex code is the pencil's from then on.
 
     It's taken with the keyboard's own Done, and is its favorite's too.
@@ -178,7 +179,7 @@ def colors():
     assert '#0B8043' in sh(f'cat /data/data/{APP}/shared_prefs/wksht.pens.xml').upper()
 
 
-def mixes():
+def mixes() -> None:
     """Check a pen of your own.
 
     Its width, how much pressing does, and a color from the numbers or the spectrum. The colors
@@ -246,7 +247,7 @@ def mixes():
     assert ink(look(leave()[0]), AT) > 200
 
 
-def goes():
+def goes() -> None:
     """Check that Pages lists the wksht's slides, and goes to the one you pick.
 
     It says which have writing and where you are.
@@ -267,7 +268,7 @@ def goes():
     assert [stamps_on(p) for p in leave()] == [0, 1, 0, 0, 1, 0]
 
 
-def tries():
+def tries() -> None:
     """Try the pen, in Settings: what's written goes on a copy, never on a wksht."""
     sh(f'rm -rf /data/data/{APP}/files/pen.test; am start -W -n {APP}/.DriveActivity')
     was = here()
@@ -289,7 +290,7 @@ def tries():
     }, 'a real wksht changed'
 
 
-def captions():
+def captions() -> None:
     """Return what a vid says.
 
     Captions straight on the picture, white with a black edge, as large as you choose or off, and
@@ -307,7 +308,7 @@ def captions():
     until(lambda: SAID in kept('vids').get('all', '').replace('\\/', '/'), 'the list of vids')
     sh(f"am start -W -n {APP}/.VidActivity --es key '{KEY}'")
 
-    def at():
+    def at() -> int:
         return int(until(lambda: re.search(r'0:(\d\d) / 0:40', screen()), 'where it is')[1])
 
     until(lambda: red(shot().getpixel((tablet.w // 2, low()))), 'the vid')
@@ -331,8 +332,10 @@ def captions():
     )
 
     def letters(
-        name,
-    ):  # how much of the picture's lower part is white, and how much of it black, on the red
+        name: str,
+    ) -> tuple[
+        int, int
+    ]:  # how much of the picture's lower part is white, and how much of it black, on the red
         px = list(shot(name).crop(box).get_flattened_data())
         return sum(min(p[:3]) > 225 for p in px), sum(max(p[:3]) < 40 for p in px)
 
@@ -379,11 +382,11 @@ def captions():
     press('back')
 
 
-def size_(name):
+def size_(name: str) -> None:
     """How large a vid's captions are, from its own list of them."""
     of = r'text="(?:Captions off|\w+ captions)"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"'
 
-    def box():
+    def box() -> list[int] | None:
         return (m := re.search(of, dump())) and [int(n) for n in m.groups()]
 
     x, a, right, b = until(lambda: rests(box), 'the choice of captions')
@@ -407,7 +410,7 @@ def size_(name):
     settle(0.7)
 
 
-def plays():
+def plays() -> None:
     """Return a vid by itself.
 
     The pane's own page for it, with its buttons, how fast it plays, marking it, full screen with
@@ -415,7 +418,7 @@ def plays():
     nothing.
     """
 
-    def watch(key):
+    def watch(key: str) -> tuple[str | None, Any]:
         return (sh(f"am start -W -n {APP}/.VidActivity --es key '{key}'"), settle(1))
 
     push(movie(), f'{ROOT}/{FILM}')
@@ -441,7 +444,7 @@ def plays():
     watch(KEY)
     until(lambda: red(shot().getpixel((tablet.w // 2, low()))), 'the vid')
 
-    def at():
+    def at() -> int:
         return int(until(lambda: re.search(r'0:(\d\d) / 0:40', screen()), 'where it is')[1])
 
     assert at() == 0, 'it waits until you play it'
@@ -483,7 +486,7 @@ def plays():
     until(lambda: red(shot().getpixel((tablet.w // 2, low()))), 'the start of it')
     tap_at(tablet.w // 2, tablet.h // 2)  # on the picture
 
-    def stopped():  # a slow tablet takes a moment to get to the tap
+    def stopped() -> bool:  # a slow tablet takes a moment to get to the tap
         n = at()
         time.sleep(1.5)
         return at() == n
@@ -511,7 +514,7 @@ def plays():
 
 
 @phone
-def drops():
+def drops() -> None:
     """Check that the menu is a drop-down under its button.
 
     It has what the bar has no room for, and what's on filled in. A tap beside it or Back closes
@@ -562,7 +565,7 @@ def drops():
     assert stamps(d) == 0
 
 
-def bars():
+def bars() -> None:
     """Several favorites bars.
 
     Made, swapped with the button, each with the pen last used on it, kept after a restart, and
@@ -619,7 +622,7 @@ def bars():
     ), got
 
 
-def hides():
+def hides() -> None:
     """Check that the eye hides what you wrote, on the screen only, and brings it back."""
     opened()
     blank = shot()
@@ -635,7 +638,7 @@ def hides():
     assert ink(look(leave()[0]), AT) > 200
 
 
-def fits():
+def fits() -> None:
     """Fit page height and fit page width, on the bar right after Redo.
 
     The tablet is held upright, where the two differ most. The page fills the screen that way, the
@@ -648,7 +651,7 @@ def fits():
 
         bar = tablet.top  # one line, upright too
 
-        def bars(x=tablet.h // 2):
+        def bars(x: float = tablet.h // 2) -> list[tuple[int, int]]:
             """Return the pages' purple title bars down the middle of the screen.
 
             Where each starts, and how high it is.
@@ -663,7 +666,7 @@ def fits():
                         runs.append([y, 1])
             return [b for b in runs if b[1] > 20]
 
-        def about(a, b, by=3):
+        def about(a: float, b: float, by: int = 3) -> bool:
             return abs(a - b) <= by
 
         until(bars, 'the wksht on the screen')
@@ -695,7 +698,7 @@ def fits():
 
         # a line from (px, py) on the upright screen, in the pen's own places, which don't turn
         # with it
-        def turned(x, y):
+        def turned(x: float, y: int) -> tuple[int, float]:
             return (tablet.w - 1 - y, x)
 
         pen(('p=0.5', turned(400, 1000), turned(800, 1000)))
@@ -747,7 +750,7 @@ def fits():
         until(lambda: shot().size == (tablet.w, tablet.h), 'the screen turned back')
 
 
-def long():
+def long() -> None:
     """Check an 80-page wksht.
 
     What's written just before leaving is saved, page by page, and leaving is quick.
@@ -770,7 +773,7 @@ def long():
     assert took < 6, f'leaving took {took:.1f} s'
 
 
-def outside():
+def outside() -> None:
     """Check that both are kept when a wksht changed on another device while it was open."""
     opened()
     pen(('p=0.5', *LINE))
@@ -783,7 +786,7 @@ def outside():
     assert stamps(saved(f'{PurePosixPath(WKSHT).parent}/{mine}')) == 1
 
 
-def remembers():
+def remembers() -> None:
     """Check that the pen, the favorites, and hidden ink's way back outlast a restart."""
     opened()
     favorite(2)
@@ -796,7 +799,7 @@ def remembers():
     assert r > 180 and g < 90, (r, g, b)
 
 
-def vid():
+def vid() -> None:
     """Return the vid's window on a wksht.
 
     It floats where you drag it, docks beside the page or over it, and gets larger and smaller. The
@@ -894,7 +897,7 @@ def vid():
     assert [stamps_on(p) for p in d][:3] == [0, 1, 0], [stamps_on(p) for p in d]
     f = f'{ROOT}/study.pane/cloud.sync/progress/devices/*/test.999.json'
 
-    def place():
+    def place() -> dict[str, Any] | None:
         t = sh(f'cat {f} 2>/dev/null').strip()
         i = json.loads(t)['items'].get(KEY.split('|')[1], {}) if t else {}
         return i if i.get('at', 99) < 1 else None

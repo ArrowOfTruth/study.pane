@@ -21,6 +21,8 @@ The vids are plain color with a tone, as long as a real one but small. The books
 made-up sentences.
 """
 
+from __future__ import annotations
+
 import concurrent.futures as cf
 import datetime as dt
 import hashlib
@@ -32,6 +34,12 @@ import shutil
 import subprocess
 import sys
 from pathlib import Path
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from collections.abc import Callable, Iterator
+
+    import pymupdf
 
 HERE = Path(__file__).resolve().parent
 PANE = HERE.parents[1]
@@ -95,7 +103,7 @@ TOPICS = [
 ]
 
 
-def plain(first, *names):
+def plain(first: tuple[str, ...], *names: str) -> list[tuple[str, str, int, int]]:
     """Sections of an ordinary unit, three pages each, a page shared with the next one."""
     return [
         (n, f'The {n.lower()} {what}', 1 + 2 * i, 3 + 2 * i)
@@ -103,7 +111,7 @@ def plain(first, *names):
     ]
 
 
-def itertools_cycle(x):
+def itertools_cycle(x: tuple[str, ...]) -> Iterator[Any]:
     """Go through these again and again."""
     while True:
         yield from x
@@ -121,7 +129,15 @@ DOES = (
 )
 
 
-def a_vid(n, by, title, minutes, saved=None, wksht=False, slides=0):
+def a_vid(
+    n: int,
+    by: str,
+    title: str,
+    minutes: int,
+    saved: tuple[str, str, int, int, str] | None = None,
+    wksht: bool = False,
+    slides: int = 0,
+) -> dict[str, Any]:
     """Return a vid of a made-up course."""
     return {
         'key': f'madeup{n:05}',
@@ -144,7 +160,15 @@ VP9, H264, SMALL, AV1, AAC, TEN = (
 )
 
 
-def unit(title, names, vids=(), ready=False, tested='yes', sections=None, topics=None):
+def unit(
+    title: str,
+    names: tuple[str, ...],
+    vids: list[dict[str, Any]] | tuple[Any, ...] = (),
+    ready: bool = False,
+    tested: str = 'yes',
+    sections: list[tuple[str, str, int, int]] | None = None,
+    topics: list[tuple[str, str]] | None = None,
+) -> dict[str, Any]:
     """Return a chapter or exercise of a made-up course."""
     return {
         'title': title,
@@ -457,7 +481,7 @@ for n, (
     )
     week = [dt.date(2027, 1, first) + dt.timedelta(7 * w) for w in range(8)]
 
-    def side(text, lab=lab):
+    def side(text: str, lab: bool = lab) -> str:
         """Return what the schedule says of one side, lab or lecture."""
         return text if lab else 'No class'
 
@@ -501,7 +525,7 @@ for n, (
 # ---- what each one's files say
 
 
-def section(scope, i, u):
+def section(scope: str, i: int, u: dict[str, Any]) -> str:
     """Return what a section is called in the book.
 
     18-4 in a chapter, Activity 4 in an exercise.
@@ -509,13 +533,13 @@ def section(scope, i, u):
     return f'{int(scope[3:])}-{i + 1}' if scope.startswith('ch') else u['sections'][i][0]
 
 
-def subject(u, i):
+def subject(u: dict[str, Any], i: int) -> str:
     """Return what a section is about."""
     n = u['sections'][i][0]
     return n if not n.startswith('Activity') else f'{u["title"].split()[-1].lower()} {i + 1}'
 
 
-def titled(scope, u, i):
+def titled(scope: str, u: dict[str, Any], i: int) -> str:
     """Return a section's title."""
     _n, t, *_ = u['sections'][i]
     return (
@@ -528,14 +552,14 @@ def titled(scope, u, i):
     )
 
 
-def printed(scope, u, i):
+def printed(scope: str, u: dict[str, Any], i: int) -> str:
     """Return the page numbers printed in a section."""
     p = 37 * int(scope[3:]) - 28  # where the chapter starts in its book
     a, b = (p + x - 1 for x in u['sections'][i][2:4])
     return f'{a}-{b}' if a != b else str(a)
 
 
-def topics(scope, u):
+def topics(scope: str, u: dict[str, Any]) -> list[tuple[str, str]]:
     """Return the topics of a unit: its own, or one for each section."""
     return u['topics'] or [
         (
@@ -555,7 +579,7 @@ FACTS = (
 )
 
 
-def facts(scope, u):
+def facts(scope: str, u: dict[str, Any]) -> list[dict[str, Any]]:
     """Return the questions of a unit: { id, section, page, q, a }."""
     out = []
     for i in range(len(u['sections'])):
@@ -576,7 +600,7 @@ def facts(scope, u):
     return out
 
 
-def by_topic(scope, u):
+def by_topic(scope: str, u: dict[str, Any]) -> list[tuple[str, list[dict[str, Any]]]]:
     """[(topic, its questions)].
 
     Each question under one of the topics its section is in, the one with the fewest so far.
@@ -590,17 +614,17 @@ def by_topic(scope, u):
     return [(name, some) for name, _, some in its]
 
 
-def concept(scope, u):
+def concept(scope: str, u: dict[str, Any]) -> str:
     """Return the draft of a concept map.
 
     A table, then what leads to what, three or four boxes across.
     """
     f, all_topics, n = facts(scope, u), topics(scope, u), len(u['sections'])
 
-    def ids(i):
+    def ids(i: int) -> str:
         return ', '.join(x['id'] for x in f if x['of'] == i)
 
-    def of(some):
+    def of(some: list[int]) -> list[int]:
         return [
             k + 1
             for k, (_, where) in enumerate(all_topics)
@@ -668,7 +692,7 @@ def concept(scope, u):
     return '\n'.join(out)
 
 
-def guide(scope, u):
+def guide(scope: str, u: dict[str, Any]) -> str:
     """Return the draft of a study guide."""
     f, out, n = (
         facts(scope, u),
@@ -709,7 +733,7 @@ def guide(scope, u):
     return '\n'.join(out) + '\n'
 
 
-def cards(c, scope, u, code):
+def cards(c: dict[str, Any], scope: str, u: dict[str, Any], code: str) -> str:
     """Return the file of flashcards of a unit."""
     book, out = (
         c['lec' if scope.startswith('ch') else 'lab'],
@@ -734,7 +758,7 @@ def cards(c, scope, u, code):
     return '\n'.join(out)
 
 
-def questions(scope, u):
+def questions(scope: str, u: dict[str, Any]) -> str:
     """Return the file of a unit's questions."""
     out = [f'# {scope} questions', '']
     for name, its in by_topic(scope, u):
@@ -802,7 +826,7 @@ WORDS = [
 ]
 
 
-def sentences(seed, about, n):
+def sentences(seed: str, about: str, n: int) -> str:
     """Return n made-up sentences about something, the same ones for the same seed."""
     r, out = random.Random(seed), []  # noqa: S311 - the same made-up words each time
     for _ in range(n):
@@ -812,7 +836,13 @@ def sentences(seed, about, n):
     return ' '.join(out)
 
 
-def pdf(to, pages, size, lines=lambda _: ('', ''), title=''):
+def pdf(
+    to: Path,
+    pages: int,
+    size: tuple[int, int],
+    lines: Callable[..., Any] = lambda _: ('', ''),
+    title: str = '',
+) -> None:
     """Write a PDF of pages with a heading and some words each."""
     import pymupdf  # noqa: PLC0415 - not every environment has it
 
@@ -851,7 +881,14 @@ ASKED = {
 }
 
 
-def asking(to, title, pages, about, how, inked=0):
+def asking(
+    to: Path,
+    title: str,
+    pages: list[dict[str, Any]],
+    about: Callable[..., Any],
+    how: str,
+    inked: int = 0,
+) -> None:
     """Return a wksht: three questions on each page after the first.
 
     With lines to write on. how: 'wksht', or 'answers' with what goes there. inked: how many of its
@@ -908,7 +945,7 @@ def asking(to, title, pages, about, how, inked=0):
         d.save(to, no_new_id=True)
 
 
-def put(to, text):
+def put(to: Path, text: dict[str, Any] | str) -> None:
     """Write a file, with the folders it's in."""
     to.parent.mkdir(parents=True, exist_ok=True)
     to.write_text(
@@ -918,13 +955,13 @@ def put(to, text):
     )
 
 
-def clip(d, k):
+def clip(d: Path, k: int) -> Path:
     """Make a short vid with a drawing on it, and return its path."""
     import pymupdf  # noqa: PLC0415 - not every environment has it
 
     f, w, h = d / ('.'.join(map(str, k)) + '.mkv'), k[2], k[3]
 
-    def at(*xy):
+    def at(*xy: tuple[float, float]) -> list[pymupdf.Point]:
         return [pymupdf.Point(w * x, h * y) for x, y in xy]
 
     with pymupdf.open() as doc:  # a kite in the sky, with its parts named
@@ -977,12 +1014,12 @@ def clip(d, k):
     return f
 
 
-def split(a, b, n):
+def split(a: float, b: float, n: int) -> list[tuple[float, float]]:
     """Return the time from a to b in n equal parts."""
     return [(round(a + (b - a) * k / n, 3), round(a + (b - a) * (k + 1) / n, 3)) for k in range(n)]
 
 
-def reading_times(scope, u):
+def reading_times(scope: str, u: dict[str, Any]) -> list[dict[str, Any]]:
     """Return which page of a book's wksht goes with which page of the book.
 
     As answer_times.py works it out: a page that two sections share is parted between them.
@@ -993,7 +1030,7 @@ def reading_times(scope, u):
             share.setdefault(p, []).append(i)
     for i, (_, _, a, b) in enumerate(u['sections']):
 
-        def at(p, end, i=i):
+        def at(p: Path, end: float, i: int = i) -> float:
             return p + (share[p].index(i) + end) / len(share[p])
 
         n = max(1, round((b - a + 1) * 1.6)) if len(u['sections']) > 8 else 2
@@ -1012,7 +1049,7 @@ def reading_times(scope, u):
     return out
 
 
-def spoken(title, seconds):
+def spoken(title: str, seconds: int) -> str:
     """Each word of a vid with its time, as cstm-transcripts-make writes them.
 
     It says the same few sentences over and over, with a pause of four seconds after each round.
@@ -1034,7 +1071,9 @@ def spoken(title, seconds):
     return '\n'.join(out) + '\n'
 
 
-def vid_times(v, seconds):
+def vid_times(
+    v: dict[str, Any], seconds: int
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     """Return the same for a vid's: { pages, slides }.
 
     A slide has one to four pages of answers.
@@ -1055,12 +1094,14 @@ def vid_times(v, seconds):
     return pages, slides if v['slides'] else []
 
 
-def course(root, code, c, clips, jobs):
+def course(
+    root: Path, code: str, c: dict[str, Any], clips: dict[str, Any], jobs: list[tuple[Any, ...]]
+) -> None:
     """Make all files of one course."""
     r, year = root / code, '2026.12.25'
     sides = {'ch': ('lec', c['lec'], 'Chapter'), 'ex': ('lab', c['lab'], 'Exercise')}
 
-    def book(b):
+    def book(b: float) -> dict[str, Any]:
         return {
             'id': b[0],
             'cite': b[1],
@@ -1132,14 +1173,14 @@ def course(root, code, c, clips, jobs):
             '',
         ]
 
-    def cell(t):
+    def cell(t: str) -> str:
         return re.sub(
             r'^((?:(?:ch|ex)\.\d\d(?:, )?)+):',
             lambda m: ', '.join(f'`{sides[s[:2]][0]}/{s}`' for s in m[1].split(', ')) + ':',
             t,
         )
 
-    def when(d):
+    def when(d: pymupdf.Document) -> str:
         return f'Mon-Sun {d}' if '-' in d else f'{dt.date.strptime(d, "%Y.%m.%d"):%a} {d}'
 
     lec, lab = c['times']
@@ -1210,7 +1251,7 @@ def course(root, code, c, clips, jobs):
                 ]
                 last = u['sections'][-1][3]
 
-                def its(n, u=u):
+                def its(n: int, u: dict[str, Any] = u) -> int:
                     return (
                         next(i for i, x in enumerate(u['sections']) if x[2] <= n <= x[3])
                         if n <= u['sections'][-1][3]
@@ -1385,7 +1426,9 @@ def course(root, code, c, clips, jobs):
         )
 
 
-def film(to, clips, kind, seconds):
+def film(
+    to: Path, clips: dict[str, Any], kind: tuple[str, str, int, int, str], seconds: int
+) -> Path | None:
     """Put a made-up vid's clips together."""
     to.parent.mkdir(parents=True, exist_ok=True)
     if not clips:  # a tablet's test plays only one of them, and that computer has no ffmpeg
@@ -1411,7 +1454,17 @@ def film(to, clips, kind, seconds):
     return None
 
 
-def wksht(r, at, who, stem, pages, slides, title, scope, u):
+def wksht(
+    r: Path,
+    at: str,
+    who: str,
+    stem: str,
+    pages: list[dict[str, Any]],
+    slides: list[dict[str, Any]] | None,
+    title: str,
+    scope: str,
+    u: dict[str, Any],
+) -> None:
     """Return a wksht, its answers, a vid's slides, and what's kept beside its draft.
 
     Each one's hash, and its times. The first pages of the parts of a kite are written on.
@@ -1422,7 +1475,7 @@ def wksht(r, at, who, stem, pages, slides, title, scope, u):
     )
     names = [subject(u, i) for i in range(len(u['sections']))]
 
-    def about(x):
+    def about(x: dict[str, Any]) -> tuple[str, str]:
         i = next(
             (i for i, n in enumerate(names) if x['label'].endswith(f': {n}')),
             pages.index(x) // 3 % len(names),
@@ -1450,7 +1503,7 @@ def wksht(r, at, who, stem, pages, slides, title, scope, u):
     )
 
 
-def stamp():
+def stamp() -> str:
     """Return a hash of everything the made-up courses are made with."""
     return hashlib.sha256(
         b''.join(
@@ -1466,7 +1519,7 @@ def stamp():
     ).hexdigest()
 
 
-def make(to=OUT, maps=True, films=True):
+def make(to: Path = OUT, maps: bool = True, films: bool = True) -> Path:
     """Make the courses, and return where they are.
 
     films: False for a tablet's test, which has one short still vid in place of each. They're made
@@ -1526,12 +1579,12 @@ def make(to=OUT, maps=True, films=True):
     return to
 
 
-def pages(claude):
+def pages(claude: Path) -> None:
     """Return the maps and study guides, by the workspace's own builders."""
     top = make(AWAY / 'made.up.pages', maps=False)
     made = []
 
-    def run(c, *a):
+    def run(c: str | Path, *a: str | Path) -> subprocess.CompletedProcess[bytes]:
         return subprocess.run(
             [sys.executable, '-X', 'utf8', *map(str, a)],
             cwd=top / c,

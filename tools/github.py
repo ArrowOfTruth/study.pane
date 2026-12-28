@@ -49,6 +49,7 @@ import sys
 import tempfile
 import time
 from pathlib import Path
+from typing import Any
 
 import look
 import tested
@@ -118,7 +119,7 @@ SIGNED = '\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>'
 # ---- on both sides
 
 
-def about(name):
+def about(name: str) -> str:
     """Return what a test is about: the file it's in.
 
     One at a phone's size (phone_) goes with the same one at a tablet's, or its name says it.
@@ -134,7 +135,7 @@ def about(name):
     )
 
 
-def tablets(names, took, most=TABLETS):
+def tablets(names: list[str], took: dict[str, int], most: int = TABLETS) -> list[dict[str, Any]]:
     """Virtual tablets that all end at about the same time.
 
     The longest test first, each to the tablet with the least to do. On a tablet they go in the
@@ -150,7 +151,7 @@ def tablets(names, took, most=TABLETS):
         key=lambda its: (kinds.index(about(its[0])), its),
     )
 
-    def says(its):
+    def says(its: list[str]) -> str:
         return ', '.join(dict.fromkeys(ABOUT[about(n)] for n in its))
 
     return [
@@ -163,7 +164,9 @@ def tablets(names, took, most=TABLETS):
     ]
 
 
-def ask(now, left, took, final=True):
+def ask(
+    now: dict[str, str], left: dict[str, list[str]], took: dict[str, Any], final: bool = True
+) -> dict[str, Any]:
     """Return what to have tested.
 
     final: with these, everything has passed, so the app is signed at the end.
@@ -177,7 +180,7 @@ def ask(now, left, took, final=True):
     }
 
 
-def times():
+def times() -> dict[str, Any]:
     """Return how long each test took."""
     f = PANE / TIMES
     return json.loads(f.read_text(encoding='utf-8')) if f.exists() else {}
@@ -186,7 +189,7 @@ def times():
 # ---- on GitHub
 
 
-def plan():
+def plan() -> None:
     """Say what a run has to test, and share it out over the computers."""
     if asked := os.environ.get('ASK'):
         a = json.loads(asked)
@@ -215,7 +218,7 @@ def plan():
     print(json.dumps(out, indent=1))
 
 
-def own():
+def own() -> None:
     """Run the tools' own tests.
 
     All of them, then an error if one found a fault.
@@ -251,7 +254,7 @@ def own():
     sys.exit(bad)
 
 
-def code_hash():
+def code_hash() -> str:
     """One name for this very code, all the tests with it."""
     return hashlib.sha256(
         json.dumps({k: tested.code(k) for k in tested.RUN}, sort_keys=True).encode()
@@ -261,7 +264,7 @@ def code_hash():
 # ---- here
 
 
-def gh(*a, check=True):
+def gh(*a: str, check: bool = True) -> str:
     """Run GitHub's own program, and return what it says."""
     p = subprocess.run(['gh', *a], capture_output=True, check=False)
     if check and p.returncode:
@@ -269,17 +272,17 @@ def gh(*a, check=True):
     return p.stdout.decode('utf-8', 'replace') if not p.returncode else ''
 
 
-def api(path):
+def api(path: str) -> dict[str, Any]:
     """Ask GitHub, again if it's gone for a moment."""
     for left in range(5, -1, -1):  # it can be gone for a moment
         got = gh('api', f'repos/{REPO}/{path}', check=not left)
         if got:
             return json.loads(got)
         time.sleep(10)
-    return None
+    return {}
 
 
-def wrong(job):
+def wrong(job: dict[str, Any]) -> list[str]:
     """Return what a job's log says went wrong."""
     log = re.sub(
         r'\x1b\[[0-9;]*m',
@@ -296,7 +299,7 @@ def wrong(job):
     ][:40]
 
 
-def runs(sha):
+def runs(sha: str) -> list[dict[str, Any]]:
     """Return the runs of the tests on a commit."""
     return [
         r
@@ -305,7 +308,7 @@ def runs(sha):
     ]
 
 
-def start(branch, sha, changed, asks):
+def start(branch: str, sha: str, changed: str, asks: list[dict[str, Any]]) -> tuple[int, bool]:
     """Have these tests (ask) run on that commit, and wait for them.
 
     The commit is on the branch there. Each part is told as soon as it has ended. Returns (the
@@ -361,7 +364,7 @@ def start(branch, sha, changed, asks):
         time.sleep(15)
 
 
-def repeat(branch, name, times=8):
+def repeat(branch: str, name: str, times: int = 8) -> bool:
     """One test, over and over on every virtual tablet there.
 
     How it went counts for nothing but itself.
@@ -394,7 +397,7 @@ def repeat(branch, name, times=8):
     return not ok
 
 
-def yours():
+def yours() -> int:
     """Look last whether the pane gets along with your own courses.
 
     The tests run on made-up ones.
@@ -415,7 +418,7 @@ def yours():
     return 0
 
 
-def named(branch):
+def named(branch: str) -> str:
     """What's wrong with a branch's name, or ''.
 
     Whoever reads only that, in a list, months from now, has to know what the work was.
@@ -434,7 +437,7 @@ def named(branch):
     return ''
 
 
-def changes():
+def changes() -> list[str]:
     """Return the files here that aren't committed as they are."""
     return [
         *git('diff', '--name-only', 'HEAD').splitlines(),
@@ -442,14 +445,14 @@ def changes():
     ]
 
 
-def keep(message):
+def keep(message: str) -> None:
     """Commit what a tool here wrote by itself, if it wrote anything."""
     if changes():
         git('add', '-A')
         git('commit', '-q', '-m', message + SIGNED)
 
 
-def passed(sha):
+def passed(sha: str) -> bool:
     """Whether GitHub has seen this very commit pass, so that main can have it."""
     said = gh(
         'api', f'repos/{REPO}/commits/{sha}/status', check=False
@@ -460,7 +463,7 @@ def passed(sha):
     )
 
 
-def check(branch, changed, names):
+def check(branch: str, changed: str, names: list[str]) -> int:
     """Test the code as it is there.
 
     branch: named for the work (named). changed: what's new in it, in words. names: only these
@@ -577,7 +580,7 @@ def check(branch, changed, names):
     return 1
 
 
-def test():
+def test() -> None:
     """Check this script on made-up cases."""
     for good in (
         'feat/computer-syncs-without-onedrives-program',

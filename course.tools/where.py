@@ -50,7 +50,7 @@ PROGRAM = (AWAY if DEV else LIVE) / 'program'
 EXE = '.exe' if os.name == 'nt' else ''
 
 
-def its(course, name):
+def its(course: Path, name: str) -> Path | None:
     """Return a course's own file: course.json, or schedule.md.
 
     It's in agent/course/, or where it was until 2026.12.25. None: the course has none.
@@ -68,6 +68,6 @@ def its(course, name):
     )
 
 
-def courses(root=HOME):
+def courses(root: Path = HOME) -> list[Path]:
     """Every course's folder."""
     return [d for d in sorted(Path(root).glob('*/')) if d.is_dir() and its(d, 'course.json')]

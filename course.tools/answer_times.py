@@ -38,6 +38,8 @@ its answers cite (the small gray number after each), in the order that fits them
 going back. Practice questions go at the section's end.
 """
 
+from __future__ import annotations
+
 import contextlib
 import hashlib
 import io
@@ -49,9 +51,15 @@ import tempfile
 from collections import Counter
 from itertools import accumulate, pairwise, permutations
 from pathlib import Path
+from typing import TYPE_CHECKING, Any
 
 import where
 from where import HOME as ROOT
+
+if TYPE_CHECKING:
+    from collections.abc import Callable, Iterator
+
+    import pymupdf
 
 STEP = 5  # seconds
 SHORTEST = 15  # a page shows at least this long, when its slide is long enough
@@ -154,13 +162,13 @@ COMMON = {
 }
 
 
-def seconds(t):
+def seconds(t: str) -> float:
     """Return h:mm:ss as seconds."""
     h, m, s = t.split(':')
     return int(h) * 3600 + int(m) * 60 + float(s)
 
 
-def words(text):
+def words(text: str) -> list[str]:
     """Return the words worth matching, without their endings, so "secretes" matches "secreted"."""
     return [
         re.sub(r'(ations?|ating|ated|ates?|ings?|ed|es|s|e)$', '', part)
@@ -172,7 +180,7 @@ def words(text):
     ]
 
 
-def said(path):
+def said(path: Path) -> list[tuple[float, str]]:
     """[(second, word)] from a transcript's word times."""
     out = []
     for t, w in re.findall(
@@ -182,7 +190,7 @@ def said(path):
     return out
 
 
-def figure_labels(pdf, data):
+def figure_labels(pdf: Path, data: Path) -> dict[str, Any]:
     """Return the covered labels of each slide's figures.
 
     { second a slide starts: [(figure number, [the covered labels of each part])] }, in the wksht's
@@ -223,7 +231,7 @@ def figure_labels(pdf, data):
     return out
 
 
-def answer_pages(pdf, labels):
+def answer_pages(pdf: Path, labels: dict[str, Any]) -> list[dict[str, Any]]:
     """Every answer page: its place, its slide, and its words.
 
     "new" are the ones its question page doesn't have.
@@ -279,7 +287,11 @@ def answer_pages(pdf, labels):
     return out
 
 
-def split(pages, spoken, hide=lambda _: False):
+def split(
+    pages: list[dict[str, Any]],
+    spoken: list[tuple[float, str]],
+    hide: Callable[..., Any] = lambda _: False,
+) -> list[tuple[dict[str, Any], float, float]]:
     """[(page, from, to)] for one slide's pages, in the order that fits what is said best.
 
     Every page gets one turn.
@@ -334,7 +346,11 @@ def split(pages, spoken, hide=lambda _: False):
     return out[::-1]
 
 
-def timed(pages, spoken, hide=lambda _: False):
+def timed(
+    pages: list[dict[str, Any]],
+    spoken: list[tuple[float, str]],
+    hide: Callable[..., Any] = lambda _: False,
+) -> list[dict[str, Any]]:
     """Give every page its seconds, or mark it for after its slide.
 
     Only practice questions, or nothing on it is said.
@@ -354,7 +370,7 @@ def timed(pages, spoken, hide=lambda _: False):
     return pages
 
 
-def wkshts():
+def wkshts() -> Iterator[tuple[Path, Path, Path]]:
     """(PDF, the folder of its draft and hash, the transcript's word times) for every vid wksht."""
     for repo in where.courses(ROOT):
         for draft in sorted(repo.glob('agent/l[ea][cb]/*/wkshts/extracurricular.*/*.wksht.md')):
@@ -379,7 +395,7 @@ BOOK_TITLE = re.compile(
 CITED = 10.5, 0x8A8494  # how build_worksheet_pdf.py prints an answer's page: its size and color
 
 
-def reading(book, scope):
+def reading(book: Path, scope: str) -> tuple[list[dict[str, Any]], Path | None]:
     """Return the rows of a chapter's Reading table.
 
     Its sections, with their pages in the chapter's PDF, and the PDF. Only its first PDF.
@@ -409,7 +425,7 @@ def reading(book, scope):
     return rows, book / pdf[1]
 
 
-def cited(page, body):
+def cited(page: pymupdf.Page, body: str) -> list[int]:
     """Return the book's pages that an answer page cites.
 
     After its answers, or else at its figures, or else anywhere on it.
@@ -429,7 +445,7 @@ def cited(page, body):
     )
 
 
-def book_pages(pdf, rows):
+def book_pages(pdf: Path, rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Return every answer page of a book's wksht.
 
     Each with its section and the pages of the chapter's PDF it cites.
@@ -485,7 +501,7 @@ def book_pages(pdf, rows):
     return [p for p in out if p['row']]
 
 
-def placed(pages):
+def placed(pages: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Give every page of a book's wksht its place in the book.
 
     [from, to], in pages of the chapter's PDF.
@@ -538,7 +554,7 @@ def placed(pages):
     return pages
 
 
-def book_score(pages, book):
+def book_score(pages: list[dict[str, Any]], book: Path) -> tuple[int, int, int]:
     """How many pages are placed where the book's own words fit them best, or next to it.
 
     The words had no part in placing them.
@@ -570,7 +586,7 @@ def book_score(pages, book):
     return hit, n, even
 
 
-def book_wkshts():
+def book_wkshts() -> Iterator[tuple[Path, Path, Path, str]]:
     """Return where every txtbk and lab manual wksht's files are.
 
     For each: (PDF, the folder of its draft and hash, its book's folder, its chapter).
@@ -586,7 +602,7 @@ def book_wkshts():
                 yield pdf, data, book, unit.name
 
 
-def books(only, check, score):
+def books(only: set[str], check: bool, score: bool) -> int:
     """Do the same for the books' wkshts. How many need something."""
     late = 0
     for pdf, data, book, scope in book_wkshts():
@@ -651,7 +667,7 @@ def books(only, check, score):
     return late
 
 
-def beside(pdf, what):
+def beside(pdf: Path, what: str) -> Path:
     """Return a wksht's other PDFs.
 
     Product/wkshts/lec/ch.18/x.pdf -> product/wksht.answers/lec/ch.18/x.answers.pdf.
@@ -665,17 +681,17 @@ def beside(pdf, what):
     )
 
 
-def answers_of(pdf):
+def answers_of(pdf: Path) -> Path:
     """Return the path of a wksht's answers."""
     return beside(pdf, 'answers')
 
 
-def slides_of(pdf):
+def slides_of(pdf: Path) -> Path:
     """Return the path of a wksht's slides."""
     return beside(pdf, 'slides')
 
 
-def slide_pages(pdf):
+def slide_pages(pdf: Path) -> tuple[list[dict[str, Any]], list[int]]:
     """[{page, label, at}] for the slides PDF, and the pages whose title can't be read."""
     import pymupdf  # noqa: PLC0415 - not every environment has it
 
@@ -697,13 +713,13 @@ def slide_pages(pdf):
     return out, lost
 
 
-def built(made, data):
+def built(made: Path, data: Path) -> str:
     """Return the hash of a PDF the builder made, or '' if there is none."""
     f = data / (made.name + '.sha256')
     return f.read_text(encoding='utf-8').split()[0] if f.exists() else ''
 
 
-def main():
+def main() -> None:
     """Do what the command line asks for."""
     sys.stdout.reconfigure(encoding='utf-8')
     check, score = '--check' in sys.argv, '--score' in sys.argv
@@ -737,7 +753,7 @@ def main():
                 1,
             ):  # place the pages without half of the answers, then see when those are said
 
-                def hide(w, half=half):
+                def hide(w: str, half: int = half) -> bool:
                     return sum(map(ord, w)) % 2 == half
 
                 for p in timed(pages, spoken, hide):
@@ -793,14 +809,14 @@ def main():
         sys.exit(1)
 
 
-def test():
+def test() -> None:
     """Both kinds of wksht, in a made-up course in a temporary folder.
 
     When each page goes with its vid, and which page of its book each goes with.
     """
     import pymupdf  # noqa: PLC0415 - not every environment has it
 
-    def pdf(at, *pages):
+    def pdf(at: Path, *pages: list[str] | list[int | str]) -> None:
         """Make a PDF whose pages are lines of text.
 
         One that is a number is printed as an answer's page in the book is.
@@ -822,7 +838,7 @@ def test():
                     )
             doc.save(at)
 
-    def run(*args):
+    def run(*args: str) -> tuple[int | str | None, str]:
         global ROOT
         was, sys.argv, ROOT, out, bad = (
             (sys.argv, ROOT),
@@ -853,7 +869,7 @@ def test():
             x.mkdir(parents=True)
         (c / 'agent/course/course.json').write_text('{}', encoding='utf-8')
 
-        def at(name):
+        def at(name: str) -> Path:
             return c / f'product/wkshts/lec/ch.01/{name}.wksht.pdf'
 
         for data, name in ((vid, 'moss'), (own, 'hale')):
@@ -861,7 +877,7 @@ def test():
             (data / f'{name}.wksht.answers.pdf.sha256').write_text('abc  it\n', encoding='utf-8')
 
         # a vid: its second page is what is said first, and its third is only practice
-        def title(kind, n, says):
+        def title(kind: str, n: int, says: str) -> str:
             return f'Slide 1: WKSHT {kind} {n}: {says} (0:00:00–0:01:59)'
 
         pdf(

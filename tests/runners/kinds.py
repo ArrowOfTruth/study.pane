@@ -23,7 +23,7 @@ ALL = json.loads((HERE / 'kinds.json').read_text(encoding='utf-8'))
 LEVELS, PURPOSES, TESTS = list(ALL['levels']), list(ALL['purposes']), ALL['tests']
 
 
-def there():
+def there() -> dict[str, set[str]]:
     """Return the tests there really are."""
     tablet = list(covers.tests('tablet'))
     return {
@@ -37,7 +37,7 @@ def there():
     }
 
 
-def test():
+def test() -> None:
     """Check this script on made-up cases."""
     for where, names in there().items():
         its = set(TESTS[where])
@@ -59,7 +59,7 @@ def test():
     print('Every test has its level and its purposes, and every purpose has a test.')
 
 
-def table():
+def table() -> None:
     """Print how many tests there are of each level and purpose."""
     every = [(level, p) for its in TESTS.values() for level, *ps in its.values() for p in ps]
     wide = max(map(len, PURPOSES)) + 2

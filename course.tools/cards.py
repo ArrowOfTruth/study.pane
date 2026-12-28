@@ -58,7 +58,9 @@ import re
 import sys
 import tempfile
 from collections import defaultdict
+from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 
 from where import HOME as ROOT
 from where import YOURS
@@ -72,7 +74,7 @@ FILES = '*/agent/*/*/flashcards/course/*.flashcards.md'
 CHOICE = re.compile(r'^\(([a-z])\) ?(.*)$')
 
 
-def topics_of(text):
+def topics_of(text: str) -> list[list[list[dict[str, Any]] | str]]:
     """Return a card file's topics.
 
     [[name, [card, ...]], ...], each card with its fields as lists of lines. wrong() checks the
@@ -96,7 +98,7 @@ def topics_of(text):
     return out
 
 
-def wrong(file):
+def wrong(file: Path) -> list[str]:
     """What's wrong in a flashcard file, a line for each. Nothing when it can be used."""
     out, seen, card, field, topics, chapter = [], {}, None, None, [], file.parents[2]
     for n, line in enumerate(file.read_text(encoding='utf-8').splitlines(), 1):
@@ -149,7 +151,7 @@ def wrong(file):
             )
     if questions:
 
-        def plain(s):
+        def plain(s: str) -> str:
             return re.sub(r'\s+', ' ', re.sub(r'\*\*|__', '', s)).strip().lower()
 
         entries = {}
@@ -169,7 +171,7 @@ def wrong(file):
     return out
 
 
-def check(units=(), root=ROOT):
+def check(units: list[str] | tuple[Any, ...] = (), root: Path = ROOT) -> tuple[int, list[str]]:
     """How many flashcards there are and what's wrong in their files, a line for each."""
     n, out, left = 0, [], {u.strip('/') for u in units}
     for f in sorted(Path(root).glob(FILES)):
@@ -183,7 +185,7 @@ def check(units=(), root=ROOT):
     return n, out + [f'{u}: it has no flashcard file' for u in sorted(left)]
 
 
-def where(readme):
+def where(readme: str) -> dict[str, str]:
     """Each topic's sections in the book, from the chapter's Topics table.
 
     {"01 Parts": "18-1, 18-2"}.
@@ -197,7 +199,7 @@ def where(readme):
     }
 
 
-def one(c, topic, picture):
+def one(c: dict[str, Any] | str, topic: int, picture: Callable[..., Any]) -> dict[str, Any]:
     """Return a card as the pane has it."""
     lines, choices = [], []
     for x in c['Q']:
@@ -229,7 +231,7 @@ def one(c, topic, picture):
     return out
 
 
-def alike(cards):
+def alike(cards: list[dict[str, Any]]) -> None:
     """Give the flashcards that look alike a number.
 
     Those have the same answer, or the same question about the same picture.
@@ -252,7 +254,7 @@ def alike(cards):
                 c.setdefault('like', old)
 
 
-def small(file):
+def small(file: Path) -> bytes:
     """Return a picture as small as it can be without looking different."""
     from PIL import Image  # noqa: PLC0415 - not every environment has it
 
@@ -268,7 +270,7 @@ def small(file):
     return b.getvalue()
 
 
-def make(root=ROOT, out=OUT, check=False):
+def make(root: Path = ROOT, out: Path = OUT, check: bool = False) -> bool:
     """Return True if anything changed."""
     courses, pictures = {}, {}
     for f in sorted(Path(root).glob(FILES)):
@@ -282,7 +284,7 @@ def make(root=ROOT, out=OUT, check=False):
             else {}
         )
 
-        def picture(link, f=f, pictures=pictures):
+        def picture(link: str, f: Path = f, pictures: dict[str, Any] = pictures) -> str:
             file = (f.parent / link).resolve()
             name = f'{file.stem}.{hashlib.sha256(file.read_bytes()).hexdigest()[:8]}.jpg'
             pictures[name] = file
@@ -335,7 +337,7 @@ def make(root=ROOT, out=OUT, check=False):
     return True
 
 
-def test():
+def test() -> None:
     """Check this script on made-up cases."""
     from PIL import Image  # noqa: PLC0415 - not every environment has it
 

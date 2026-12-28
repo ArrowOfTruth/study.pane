@@ -61,7 +61,7 @@ from kit import (
 
 
 @phone
-def phone_pen():
+def phone_pen() -> None:
     """Check that on a phone too the pen writes as soon as a wksht opens.
 
     With nothing tapped first, and a finger only moves the page. The eraser and the lasso stop when
@@ -91,7 +91,7 @@ def phone_pen():
 
 
 @phone
-def phone_wksht():
+def phone_wksht() -> None:
     """On a phone the pen writes as soon as a wksht opens, and a finger moves the page.
 
     Pens brings out the tools, and its menu has what the bar has no room for.
@@ -174,7 +174,7 @@ def phone_wksht():
 
 
 @phone
-def phone_vid():
+def phone_vid() -> None:
     """On a phone the vid is docked: on top when it stands, beside the page on its side.
 
     Where you had it on a larger screen is still kept.
@@ -238,7 +238,7 @@ def phone_vid():
 
 
 @phone
-def phone_reads():
+def phone_reads() -> None:
     """Check that a book on a phone opens at its section.
 
     It says which page that is, though several fit on the screen.
@@ -262,7 +262,7 @@ def phone_reads():
 
 
 @phone
-def phone_book():
+def phone_book() -> None:
     """On a phone the book is over the page, or beside it when the phone lies on its side."""
     with_book()
     opened(BWKSHT, BKEY, tools=False, vid=False)
@@ -280,7 +280,7 @@ def phone_book():
     r = until(lambda: bounds('Book window'), 'the window')
     x = r[2] + 60 if r[0] == 0 else r[0] - 60
 
-    def middle():  # once the page has its new size, which takes a busy tablet a moment
+    def middle() -> bool:  # once the page has its new size, which takes a busy tablet a moment
         i = shot('phone.book.wide')
         return any(
             i.getpixel((x, y))[2] > 140 > i.getpixel((x, y))[1] + 60

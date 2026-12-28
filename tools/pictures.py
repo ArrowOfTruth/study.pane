@@ -50,12 +50,12 @@ AT = {
 }  # its file: on the computer, <test>/<picture>
 
 
-def name(what, kind):
+def name(what: str, kind: str) -> str:
     """Return a picture's file name."""
     return f'{re.sub(r"[^a-z]+", ".", what.lower())}.{kind.lower()}.webp'
 
 
-def row(what):
+def row(what: str) -> str:
     """Return the three of them side by side, about as high as each other."""
     return (
         '<p>'
@@ -70,7 +70,7 @@ def row(what):
     )
 
 
-def readme(text):
+def readme(text: str) -> str:
     """readme.md, with each `<!-- pictures: what -->` followed by its own."""
     return re.sub(
         r'(?s)(<!-- pictures: (.+?) -->\n).*?(<!-- end -->)',
@@ -79,7 +79,7 @@ def readme(text):
     )
 
 
-def keep(at, to):
+def keep(at: Path, to: Path) -> None:
     """Copy the ones a job took. A test that ran twice left two, and the later one counts."""
     from PIL import Image  # noqa: PLC0415 - not every environment has it
 
@@ -94,7 +94,7 @@ def keep(at, to):
                 print(what, kind)
 
 
-def send(at):
+def send(at: Path) -> None:
     """Put the pictures on their branch on GitHub."""
     want = {name(what, k) for what in SHOW for k in KINDS}
     if gone := sorted(want - {f.name for f in at.glob('*.webp')}):
@@ -130,7 +130,7 @@ def send(at):
     print(f'{len(want)} pictures')
 
 
-def test():
+def test() -> None:
     """Check this script on made-up cases."""
     says = {
         k: (PANE / 'tests' / f).read_text(encoding='utf-8')

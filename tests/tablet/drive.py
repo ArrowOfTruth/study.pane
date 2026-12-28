@@ -20,6 +20,7 @@ import threading
 import time
 import urllib.parse
 from pathlib import Path, PurePosixPath
+from typing import Any, Self
 
 import pymupdf
 from device import (
@@ -108,7 +109,7 @@ class Microsoft:
         (PANE / 'android/java/study/pane/app/Drive.java').read_text(encoding='utf-8'),
     )[1]
 
-    def __init__(self, files=None):
+    def __init__(self, files: dict[str, bytes] | None = None) -> None:
         """Start with these files in OneDrive."""
         self.asked, self.wrong, self.tokens, self.good, self.code, self.hash = (
             [],
@@ -153,10 +154,10 @@ class Microsoft:
         class Page(http.server.BaseHTTPRequestHandler):
             protocol_version = 'HTTP/1.1'
 
-            def log_message(self, *a):
+            def log_message(self, *a: str) -> None:
                 pass
 
-            def answer(self, status, body, **head):
+            def answer(self, status: int, body: bytes | dict[str, Any], **head: str) -> None:
                 b = body if isinstance(body, bytes) else json.dumps(body).encode()
                 self.send_response(status)
                 for k, v in {
@@ -171,7 +172,7 @@ class Microsoft:
                 except OSError:
                     self.close_connection = True  # a player that has enough hangs up
 
-            def do(self):
+            def do(self) -> None:
                 u = urllib.parse.urlsplit(self.path)
                 q, path = dict(urllib.parse.parse_qsl(u.query)), urllib.parse.unquote(u.path)
                 body = self.rfile.read(int(self.headers.get('Content-Length') or 0))
@@ -220,7 +221,7 @@ class Microsoft:
 
             do_GET = do_POST = do_PUT = do_PATCH = do_DELETE = do  # noqa: N815 - http.server's own names
 
-            def authorize(self, q):
+            def authorize(self, q: dict[str, str]) -> None:
                 want = {
                     'client_id': me.ID,
                     'response_type': 'code',
@@ -246,7 +247,7 @@ class Microsoft:
                     Content_Type='text/html',
                 )
 
-            def token(self, q):
+            def token(self, q: dict[str, str]) -> None:
                 if q.get('grant_type') == 'authorization_code':
                     hashed = (
                         base64.urlsafe_b64encode(
@@ -287,10 +288,12 @@ class Microsoft:
                 )
                 return None
 
-            def graph(self, path, q, body):
+            def graph(
+                self, path: str, q: dict[str, str], body: dict[str, dict[str, str]] | None
+            ) -> None:
                 at = f'http://127.0.0.1:{me.port}'
 
-                def gone():
+                def gone() -> None:
                     return self.answer(
                         404, {'error': {'code': 'itemNotFound', 'message': 'not found'}}
                     )
@@ -388,7 +391,7 @@ class Microsoft:
                 gone()
                 return None
 
-            def talk(self, q):
+            def talk(self, q: dict[str, str]) -> None:
                 """Keep a line open, and say on it when something changed.
 
                 Socket.IO 4 over a WebSocket, as the real one.
@@ -436,7 +439,7 @@ class Microsoft:
                 if self in me.lines:
                     me.lines.remove(self)
 
-            def piece(self, k, body):
+            def piece(self, k: str, body: bytes) -> None:
                 if self.headers.get('Authorization'):
                     me.wrong.append('the pass was sent along with an upload')
                 s = me.ups.get(k)
@@ -478,7 +481,7 @@ class Microsoft:
                     self.answer(201 if s['new'] else 200, me.show(i))
                 return None
 
-            def file(self, x):
+            def file(self, x: dict[str, Any] | None) -> None:
                 if self.headers.get('Authorization'):
                     me.wrong.append('the pass was sent along with a download')
                 if not x:
@@ -514,7 +517,7 @@ class Microsoft:
         threading.Thread(target=self.web.serve_forever, daemon=True).start()
 
     @staticmethod
-    def say(page, s):
+    def say(page: http.server.BaseHTTPRequestHandler, s: str) -> None:
         """Send a text over a WebSocket."""
         b = s.encode()
         page.wfile.write(
@@ -523,14 +526,14 @@ class Microsoft:
             else bytes([129, 126]) + struct.pack('>H', len(b)) + b
         )
 
-    def tell(self):
+    def tell(self) -> None:
         """Something changed."""
         for line in list(self.lines):
             self.say(line, '42/notifications,["notification",{"subscriptionId":"one"}]')
 
     # what's in it
 
-    def show(self, i):
+    def show(self, i: str) -> dict[str, Any]:
         """Return a file or folder the way OneDrive describes it."""
         x = self.items[i]
         o = {
@@ -549,11 +552,11 @@ class Microsoft:
             else {**o, 'folder': {}, 'size': 1}
         )
 
-    def path(self, i):
+    def path(self, i: str | None) -> str:
         """Return the path of a file or folder."""
         return '' if i == 'R' else f'{self.path(self.items[i]["up"])}/{self.items[i]["name"]}'
 
-    def find(self, path, at='R'):
+    def find(self, path: str, at: str = 'R') -> str | None:
         """Return the id of what's at this path, or None."""
         for n in path.split('/'):
             at = next(
@@ -566,7 +569,7 @@ class Microsoft:
             )
         return at
 
-    def add(self, up, name):
+    def add(self, up: str, name: str) -> str:
         """Add an empty one, and return its id."""
         self.n += 1
         i = f'T!{self.n}'
@@ -574,13 +577,13 @@ class Microsoft:
         self.log += [i]
         return i
 
-    def change(self, i, data):
+    def change(self, i: str, data: bytes) -> None:
         """Give a file other contents."""
         x = self.items[i]
         x.update(data=data, hash=quick(data), v=x.get('v', 0) + 1)
         self.log += [i]
 
-    def put(self, path, data):
+    def put(self, path: str, data: bytes) -> None:
         """Write a file in the courses' folder, as another device would."""
         with self.lock:
             at = 'R'
@@ -588,23 +591,23 @@ class Microsoft:
                 at = self.find(n, at) or self.add(at, n)
             self.change(at, data)
 
-    def remove(self, path):
+    def remove(self, path: str) -> None:
         """Delete a file in the courses' folder."""
         with self.lock:
             i = self.find(f'{self.TOP}/{path}')
             self.log += [self.items[i]['up'], i]
             del self.items[i]
 
-    def get(self, path):
+    def get(self, path: str) -> bytes | None:
         """Return what a file in the courses' folder holds."""
         with self.lock:
             i = self.find(f'{self.TOP}/{path}')
             return i and self.items[i].get('data')
 
-    def files(self):
+    def files(self) -> dict[str, str | None]:
         """Return { path: contents } of the courses' folder."""
 
-        def place(i):
+        def place(i: str) -> str:
             x = self.items[i]
             return (place(x['up']) + '/' if x['up'] else '') + x['name']
 
@@ -615,7 +618,7 @@ class Microsoft:
                 if 'data' in x
             }
 
-    def onedrive(self):
+    def onedrive(self) -> int:
         """How often it asked OneDrive for anything.
 
         The app looks for its updates on GitHub, which this stands in for too, and what OneDrive
@@ -623,18 +626,18 @@ class Microsoft:
         """
         return sum(1 for _, p in self.asked if p not in ('/version.json', '/study.pane.apk'))
 
-    def count(self, how, start):
+    def count(self, how: str, start: str) -> int:
         """Count how often the app asked for this."""
         return sum(1 for h, p in self.asked if h == how and p.startswith(start))
 
-    def __enter__(self):
+    def __enter__(self) -> Self:
         """Have the app sign in here instead of at Microsoft."""
         adb('reverse', f'tcp:{self.port}', f'tcp:{self.port}')
         sh(f'am force-stop {APP}')
         prefs('onedrive', **{'test.server': f'http://127.0.0.1:{self.port}'})
         return self
 
-    def __exit__(self, wrong, *a):
+    def __exit__(self, wrong: type[BaseException] | None, *a: object) -> None:
         """Close the app, with a picture of it if the test failed."""
         if wrong:
             shot('before.the.app.was.closed.failed')
@@ -642,11 +645,11 @@ class Microsoft:
         adb('reverse', '--remove', f'tcp:{self.port}', check=False)
         self.web.shutdown()
 
-    def kept(self):
+    def kept(self) -> str:
         """Return what the app keeps about the sign-in."""
         return sh(f'cat /data/data/{APP}/shared_prefs/onedrive.xml')
 
-    def line(self, on):
+    def line(self, on: bool) -> None:
         """Have the connection come or go."""
         self.cut = not on
         adb(
@@ -658,7 +661,7 @@ class Microsoft:
             ),
         )
 
-    def sign_in(self):
+    def sign_in(self) -> None:
         """From the OneDrive screen, without the browser."""
         ask()
         proof = re.search(r'name="proof">([^<]+)', self.kept())[1]
@@ -669,18 +672,18 @@ class Microsoft:
         answer(code='good')
 
 
-def drive():
+def drive() -> None:
     """Open the screen for OneDrive."""
     sh(f'am force-stop {APP}; am start -W -n {APP}/.DriveActivity')
 
 
-def question():
+def question() -> str | None:
     """Return what the app has asked Microsoft and has no answer to yet: its state, or None."""
     m = re.search(r'name="state">([^<]+)', sh(f'cat /data/data/{APP}/shared_prefs/onedrive.xml'))
     return m and m[1]
 
 
-def ask():
+def ask() -> str | None:
     """Sign in to OneDrive, up to the question to Microsoft.
 
     Right after the browser closed, the screen is still coming back, and a tap then lands nowhere:
@@ -696,7 +699,7 @@ def ask():
     return None
 
 
-def answer(**q):
+def answer(**q: str) -> None:
     """Return what the browser brings back, without the browser.
 
     To the app's own question, unless it says otherwise.
@@ -715,7 +718,7 @@ def answer(**q):
     sh(f"am start -W -a android.intent.action.VIEW -c android.intent.category.BROWSABLE -d '{u}'")
 
 
-def sync(what='just now', seconds=60, button='Sync now'):
+def sync(what: str = 'just now', seconds: int = 60, button: str = 'Sync now') -> str:
     """Sync now, from the OneDrive screen, and what it says once it's done."""
     if top() != 'DriveActivity':
         sh(f'am start -W -n {APP}/.DriveActivity')
@@ -728,7 +731,7 @@ def sync(what='just now', seconds=60, button='Sync now'):
     tap(button)
     if what == 'just now':  # it worked, and not only ended
 
-        def good():
+        def good() -> bool:
             if not settled():
                 return False
             if kept('sync').get('trouble', ''):
@@ -750,24 +753,24 @@ def sync(what='just now', seconds=60, button='Sync now'):
     return says(what)
 
 
-def settled():
+def settled() -> bool:
     """Say whether that screen has finished looking."""
     return 'Looking' not in (s := screen()) and 'loading: ' not in s and 'Signing in.' not in s
 
 
-def cloud(**more):
+def cloud(**more: bytes) -> dict[str, bytes]:
     """Return what fresh() put on the tablet, as it is in OneDrive."""
     return {**{p: local(p) for p in here()}, **more}
 
 
-def scribble(y=500, path=WKSHT, key=KEY):
+def scribble(y: int = 500, path: str = WKSHT, key: str = KEY) -> pymupdf.Document:
     """Write a line on a wksht, and close it."""
     opened(path, key)
     pen(('p=0.5', (300, y), (700, y)))
     return leave(path)
 
 
-def allow(m, name):
+def allow(m: Microsoft, name: str) -> None:
     """On Microsoft's page: let the app in, once the browser has drawn it.
 
     The first time, it can show an empty page for a while.
@@ -785,7 +788,7 @@ def allow(m, name):
     tap_at(tablet.w // 2, tablet.h // 2)
 
 
-def onedrive():
+def onedrive() -> None:
     """Check the first time, from signing in on Microsoft's page.
 
     Everything comes from OneDrive, with this tablet's own progress from before, the sign-in is
@@ -865,7 +868,7 @@ def onedrive():
         assert not m.wrong, m.wrong
 
 
-def folder():
+def folder() -> None:
     """Return the courses' folder was moved in OneDrive.
 
     Nothing changes here until you say where it is, and with the place left empty it's looked for.
@@ -887,7 +890,7 @@ def folder():
         says('Leave it empty')
         shot('folder')
 
-        def field():
+        def field() -> re.Match[str] | None:
             return re.search(
                 r'<node[^>]*text="([^"]*)"[^>]*class="android.widget.EditText"[^>'
                 r']*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"',
@@ -907,7 +910,7 @@ def folder():
         assert here() == was, 'something changed here'
 
 
-def troubles():
+def troubles() -> None:
     """Check that what can go wrong with OneDrive is said in plain words.
 
     It changes nothing here, and an answer nobody asked for does nothing.
@@ -976,14 +979,14 @@ def troubles():
         assert not m.wrong, m.wrong
 
 
-def keep(whose):
+def keep(whose: str) -> None:
     """Choose one of the two versions. On a phone, only one of them shows, with its button."""
     if small():
         tap(whose)
     tap(f'Keep this one: {whose[0].lower() + whose[1:] if whose[0] == "T" else whose}')
 
 
-def compare():
+def compare() -> None:
     """From the question about two versions, to both of them side by side."""
     says('Nothing happens to either one until you choose')
     tap_last('Compare')
@@ -992,7 +995,7 @@ def compare():
     )
 
 
-def replaced():
+def replaced() -> list[tuple[str, str]]:
     """Return the wkshts that were replaced and are kept a while: whose each was, and its MD5.
 
     Newest first.
@@ -1007,7 +1010,7 @@ def replaced():
     ]
 
 
-def replaces():
+def replaces() -> None:
     """Return a wksht with writing on it is never replaced for good, whichever way it goes.
 
     A copy stays 30 days, and Settings puts it back, here and in OneDrive. Comparing finds the one
@@ -1057,7 +1060,7 @@ def replaces():
         shot('replaces')
         if small():  # one at a time: the other one takes its place, at the same page
 
-            def line():
+            def line() -> int:
                 return (
                     sum(
                         1
@@ -1125,7 +1128,7 @@ def replaces():
         assert not m.wrong, m.wrong
 
 
-def updates():
+def updates() -> None:
     """Check that a newer version of the app comes from GitHub.
 
     Without a sign-in, and only when it's whole. A sync brings it too, also with the app closed,
@@ -1156,15 +1159,15 @@ def updates():
         'study.pane/cloud.sync/tablet/study.pane.apk',
     )
 
-    def about(n):
+    def about(n: int) -> bytes:
         return json.dumps(
             {'version': n, 'size': len(newer), 'sha256': hashlib.sha256(newer).hexdigest()}
         ).encode()
 
-    def has():
+    def has() -> str:
         return sh(f'ls {at} 2>/dev/null').strip()
 
-    def line(s):
+    def line(s: str) -> str:
         return s[s.index('This app') :]
 
     with Microsoft(cloud()) as m:
@@ -1244,7 +1247,7 @@ def updates():
         assert not m.wrong, m.wrong
 
 
-def returns():
+def returns() -> None:
     """After an update, the app opens where you were: a flashcard with its answer showing.
 
     Closed by you, it opens on the calendar as always.
@@ -1333,7 +1336,7 @@ def returns():
         adb('install', '-r', '-d', tablet.apk)
 
 
-def untouched():
+def untouched() -> None:
     """Check that a wksht you only looked at isn't saved.
 
     One you wrote on and erased again is what it was, to the letter, also after a save, and what
@@ -1365,14 +1368,14 @@ def untouched():
     )
 
 
-def syncs():
+def syncs() -> None:
     """Return what you write is never lost: changed only here, it goes up.
 
     Changed only in OneDrive, it comes down, but never under a wksht that's open. Changed in both,
     even while it's on its way up, nothing is touched until you choose.
     """
 
-    def new(t):
+    def new(t: str) -> bytes:
         return paper(title=t)
 
     with Microsoft(cloud()) as m:
@@ -1519,7 +1522,7 @@ def syncs():
         assert not m.wrong, m.wrong
 
 
-def lives():
+def lives() -> None:
     """While the app is in front, OneDrive says at once when something changed.
 
     A newer copy of the wksht that's open takes its place by itself, at the same spot, once you've
@@ -1528,13 +1531,13 @@ def lives():
     you choose.
     """
 
-    def line(b, y):
+    def line(b: bytes | None, y: int) -> bytes:
         """Return the same wksht, with a line on its third page."""
         d = pymupdf.open(stream=b)
         d[2].draw_line((250, y), (950, y), width=6, color=(1, 0, 0))
         return d.tobytes()
 
-    def reds(i):
+    def reds(i: int) -> int:
         return sum(
             1
             for y in range(tablet.top + 60, tablet.h - 60, 2)
@@ -1576,7 +1579,7 @@ def lives():
         after = shot('lives.after')
         assert top() == 'WkshtActivity'
 
-        def same(i):
+        def same(i: int) -> list[list[bool]]:
             return [
                 [
                     max(p) > 128
@@ -1619,7 +1622,7 @@ def lives():
         assert not m.wrong, m.wrong
 
 
-def charge(on):
+def charge(on: bool) -> None:
     """Have the Wi-Fi be one that may cost something, or a free one again.
 
     As a phone's data may.
@@ -1634,7 +1637,7 @@ def charge(on):
         f'{"disable" if on else "enable"}'
     )
 
-    def free():
+    def free() -> re.Match[str] | None:
         return re.search(r'WIFI CONNECTED.*VALIDATED.*', sh('dumpsys connectivity'))
 
     until(
@@ -1645,7 +1648,7 @@ def charge(on):
     settle(1)
 
 
-def costs():
+def costs() -> None:
     """Set to Wi-Fi only, nothing goes over a connection that can cost money.
 
     No sync begins on one, and one that has begun stops when the Wi-Fi turns into one. A vid that
@@ -1706,7 +1709,7 @@ def costs():
         assert all(p in here() for p in more), 'the rest never came'
 
 
-def mobile():
+def mobile() -> None:
     """Check syncing over mobile data too, as it's set at first.
 
     A new device's first sync, what changes, a book's chapter you open, and a large file you share,
@@ -1788,7 +1791,7 @@ def mobile():
             adb('emu', 'gsm', 'data', 'roaming')
             adb('emu', 'gsm', 'voice', 'roaming')
 
-            def abroad():
+            def abroad() -> bool:
                 w = [
                     x
                     for x in sh('dumpsys connectivity').splitlines()
@@ -1807,7 +1810,7 @@ def mobile():
             charge(False)
 
 
-def shares():
+def shares() -> None:
     """Check that what another app shares with this one goes to OneDrive.
 
     It waits there for the computer, and leaves here once that has given it its place. What another
@@ -1844,7 +1847,7 @@ def shares():
                 f'{APP}/.ShareActivity --grant-read-uri-permission'
             )
 
-            def mine(end):
+            def mine(end: str) -> str | None:
                 return next(
                     (
                         p
@@ -1892,7 +1895,7 @@ def shares():
         sh(f'content delete --uri {media} --where "_display_name=\'{name}\'"')
 
 
-def downloads():
+def downloads() -> None:
     """Check that books and vids come only if you want them.
 
     It says how much room they take, and they're gone again when you don't. Without them, a book is
@@ -1911,7 +1914,7 @@ def downloads():
         m.sign_in()
         until(settled, 'the first sync')
 
-        def lists():
+        def lists() -> None:
             return scroll(
                 lambda: (
                     'Books and other source files' in screen()

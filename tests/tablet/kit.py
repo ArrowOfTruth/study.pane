@@ -18,7 +18,9 @@ import subprocess
 import tempfile
 import threading
 import time
+from collections.abc import Callable
 from pathlib import Path, PurePosixPath
+from typing import Any
 
 import pymupdf
 import tested
@@ -56,32 +58,34 @@ PANE = Path(__file__).resolve().parents[2]
 HERE = PANE / 'tests/runners'
 
 
-def md5(b):
+def md5(b: bytes) -> str:
     """Return a file's MD5, as OneDrive has it."""
     return hashlib.md5(b, usedforsecurity=False).hexdigest()
 
 
-def local(path=WKSHT):
+def local(path: str | Path = WKSHT) -> bytes:
     """Return a file as it's on the virtual tablet."""
     return adb('exec-out', f"cat '{ROOT}/{path}'")
 
 
-def red(p):
+def red(p: tuple[int, int, int]) -> bool:
     """Say whether a pixel is red."""
     return p[0] > 180 and p[1] < 90 and p[2] < 90
 
 
-def blue(p):
+def blue(p: tuple[int, int, int]) -> bool:
     """Say whether a pixel is blue."""
     return p[2] > 180 and p[0] < 90 and p[1] < 90
 
 
-def near(p, c):
+def near(p: Path, c: tuple[float, float, float]) -> bool:
     """Say whether a pixel is about this color."""
     return all(abs(a - round(255 * b)) < 12 for a, b in zip(p, c, strict=False))
 
 
-def paper(pages=6, title='WKSHT Q', color=(0.36, 0.2, 0.6)):
+def paper(
+    pages: int = 6, title: str = 'WKSHT Q', color: tuple[float, float, float] = (0.36, 0.2, 0.6)
+) -> bytes:
     """Return a wksht with this many pages."""
     d = pymupdf.open()
     for n in range(1, pages + 1):
@@ -96,7 +100,7 @@ def paper(pages=6, title='WKSHT Q', color=(0.36, 0.2, 0.6)):
     return d.tobytes()
 
 
-def saved(path=WKSHT):
+def saved(path: str = WKSHT) -> pymupdf.Document:
     """Open the PDF as it's saved on the virtual tablet."""
     data = adb('exec-out', f'cat {ROOT}/{path}')
     try:
@@ -112,13 +116,13 @@ def saved(path=WKSHT):
 
 
 @timed('looking at pages')
-def look(page):
+def look(page: pymupdf.Page) -> Image.Image:
     """Return the saved page as a picture, a pixel for each point."""
     p = page.get_pixmap(annots=True)
     return Image.frombytes('RGB', (p.width, p.height), p.samples)
 
 
-def ink(image, box, dark=250):
+def ink(image: Image.Image, box: tuple[int, int, int, int], dark: int = 250) -> int:
     """Count the pixels in a part of a page that have ink.
 
     The part is given in the screen's own places on the first page.
@@ -135,19 +139,19 @@ def ink(image, box, dark=250):
     return sum(1 for p in pixels(c) if min(p) < dark)
 
 
-def pixels(i):
+def pixels(i: Image.Image) -> tuple[tuple[int, int, int], ...]:
     """Return the pixels of a picture."""
     return (
         i.get_flattened_data() if hasattr(i, 'get_flattened_data') else i.getdata()
     )  # Pillow renamed it
 
 
-def stamps(d):
+def stamps(d: pymupdf.Document) -> int:
     """Count the pencil strokes in a PDF."""
     return sum(o.count('/Stamp') for o in (d.xref_object(x) for x in range(1, d.xref_length())))
 
 
-def prefs(name, **v):
+def prefs(name: str, **v: bool | int | str) -> None:
     """Write one of the app's small stores."""
     x = ''.join(
         f'<string name="{k}">{s}</string>'
@@ -168,7 +172,7 @@ def prefs(name, **v):
 
 
 @timed('starting over')
-def fresh(tool='PEN', **more):
+def fresh(tool: str = 'PEN', **more: object) -> None:
     """Return the app as it is the first time, with the test's files and pens."""
     sh(
         f'am force-stop {APP}; rm -rf {KEPT} /data/data/{APP}/shared_prefs '
@@ -176,7 +180,7 @@ def fresh(tool='PEN', **more):
         f'/data/data/{APP}/cache/* /data/data/{APP}/app_webview*'
     )  # the last: what the main screen folded out
 
-    def item(i, t, **x):
+    def item(i: str, t: str, **x: object) -> dict[str, Any]:
         return {
             'id': i,
             'type': t,
@@ -266,7 +270,7 @@ def fresh(tool='PEN', **more):
     sh('logcat -b all -c')
 
 
-def opened(path=WKSHT, key=KEY, tools=True, vid=True):
+def opened(path: str = WKSHT, key: str = KEY, tools: bool = True, vid: bool = True) -> None:
     """Open a wksht.
 
     On a phone the tools are put away at first, so bring them out too. The page stays where it was,
@@ -287,7 +291,7 @@ def opened(path=WKSHT, key=KEY, tools=True, vid=True):
 
 
 @timed('coming to rest')
-def settle(most):
+def settle(most: float) -> None:
     """Wait until nothing moves on the screen anymore.
 
     most: how long that takes when the tablet is busy, which is as long as it waits for something
@@ -303,7 +307,7 @@ def settle(most):
     )
 
 
-def still(name):
+def still(name: str) -> Image.Image:
     """Return the screen once the stroke is finished.
 
     The pencil does a large one beside everything else, and Undo is there when it's done. Then once
@@ -316,7 +320,7 @@ def still(name):
     )
     was = [None]
 
-    def done():
+    def done() -> Image.Image | None:
         time.sleep(0.8)
         was.append(shot(name))
         return was[-2] and same(was[-2], was[-1], (0, 80, tablet.w, 1100)) and was[-1]
@@ -325,7 +329,7 @@ def still(name):
 
 
 @timed('keys')
-def press(*keys):
+def press(*keys: str) -> None:
     """Press what Android itself has a key for: back, and the keyboard's Enter."""
     for k in keys:
         sh(f'input keyevent {KEYS[k]}')
@@ -334,31 +338,31 @@ def press(*keys):
         )  # to draw it. The next one waits by itself until this one was taken in (READY)
 
 
-def fill(text, enter=True):
+def fill(text: str, enter: bool = True) -> None:
     """Type this in the box that's in use, in place of what's there."""
     sh(f'input keycombination 113 29; input text {text}{"; input keyevent 66" if enter else ""}')
     settle(1)
 
 
-def purple():
+def purple() -> bool:
     """Whether the wksht's own color is where its first heading goes."""
     at = round(0.6 * tablet.w), tablet.top + round(75 * tablet.pt)
     _, g, b = shot().getpixel(at)[:3]
     return b > g + 40
 
 
-def white():
+def white() -> bool:
     """Whether there's plain paper low on the screen."""
     return shot().getpixel((tablet.w // 2, tablet.h * 3 // 4)) == (255, 255, 255)
 
 
-def favorite(n, change=False):
+def favorite(n: int, change: bool = False) -> None:
     """Take this pen of the favorites bar, or open it to change it.
 
     A tap on the one in use does that.
     """
 
-    def at():
+    def at() -> re.Match[str] | None:
         return re.search(
             rf'content-desc="Favorite {n}: [^"]*"[^>]* '
             r'selected="(\w+)"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"',
@@ -379,7 +383,7 @@ def favorite(n, change=False):
     settle(0.5)
 
 
-def page(n):
+def page(n: int) -> None:
     """Go to this page of the wksht, from the list of them."""
     more('Pages')
     tap_first('First page' if n == 1 else f'Slide {n}')
@@ -387,7 +391,7 @@ def page(n):
     settle(1)
 
 
-def scroll(there, up=True, x=None):
+def scroll(there: Callable[..., Any], up: bool = True, x: float | None = None) -> None:
     """Move the page with a finger, up or down, until this is so."""
     for _ in range(20):
         if there():
@@ -397,7 +401,7 @@ def scroll(there, up=True, x=None):
     raise AssertionError('never came there, however far a finger moved it')
 
 
-def low():
+def low() -> int:
     """How far down the middle of a vid by itself is.
 
     Under its bar, which takes more of a phone's screen.
@@ -405,7 +409,7 @@ def low():
     return tablet.h * 13 // 20
 
 
-def middle(name):
+def middle(name: str) -> str:
     """Return the middle of what has this name.
 
     To tap it from the tablet itself, as fast as it can.
@@ -415,7 +419,7 @@ def middle(name):
 
 
 @timed('typing')
-def type_(text):
+def type_(text: str) -> None:
     """Type this, each letter once the one before has been taken in.
 
     All at once, a busy tablet's on-screen keyboard can lose one.
@@ -423,7 +427,7 @@ def type_(text):
     sh('; '.join(f"input text '{'%s' if c == ' ' else c}'" for c in text))
 
 
-def eyes():
+def eyes() -> Path:
     """Its program, ready for the virtual tablet. Built once for all of them."""
     dex = Path(os.environ.get('PANE_EYES') or tablet.out / 'eyes.jar')
     if not dex.exists():
@@ -458,7 +462,7 @@ def eyes():
 
 
 @timed('reading the screen')
-def look_now():
+def look_now() -> str:
     """Return the names on the screen at once, by a program that stays open there."""
     if tablet.eyes is None or tablet.eyes.poll() is not None:
         tablet.eyes = subprocess.Popen(
@@ -494,7 +498,7 @@ def look_now():
     return ''
 
 
-def dump():
+def dump() -> str:
     """Return what is on the screen now, as a screen reader would read it.
 
     Android can't always say, as when a screen is just opening: then it's asked again, and an old
@@ -504,12 +508,12 @@ def dump():
 
 
 @timed('taps')
-def tap_at(x, y):
+def tap_at(x: int, y: int) -> None:
     """Tap this place on the screen."""
     sh(f'input tap {x} {y}')
 
 
-def rests(at):
+def rests(at: Callable[..., Any]) -> list[int | list[str]] | str | None:
     """Where something is, once two looks find it at the same place.
 
     A tap goes wrong when the thing is still moving there.
@@ -518,10 +522,10 @@ def rests(at):
     return was if was and at() == was else None
 
 
-def tap(name):
+def tap(name: str) -> None:
     """Tap what has this name on the screen, as a screen reader would read it."""
 
-    def at():
+    def at() -> list[int] | None:
         x = dump()
         m = next(
             filter(
@@ -545,13 +549,13 @@ def tap(name):
     settle(0.7)
 
 
-def top():
+def top() -> str | None:
     """Return the name of the app's screen that's in front."""
     m = re.search(r'topResumedActivity.*?/\.(\w+)', sh('dumpsys activity activities'))
     return m and m[1]
 
 
-def leave(path=WKSHT):
+def leave(path: str = WKSHT) -> pymupdf.Document:
     """Go back, which saves. Then what the file holds."""
     press('back')
     until(
@@ -574,7 +578,7 @@ class DroppedError(Exception):
 PENS_MADE = itertools.count(1)
 
 
-def pen(*strokes, rest=1.2):
+def pen(*strokes: tuple[str | tuple[float, float], ...], rest: float = 1.2) -> None:
     """Return a virtual pen.
 
     A stroke: 'p=0.5 t=20 b' (pressure, tilt in degrees, button held; v: pixels between samples),
@@ -618,10 +622,10 @@ def pen(*strokes, rest=1.2):
         }
     ]
 
-    def wait(ms):
+    def wait(ms: int) -> None:
         return ev.append({'id': 1, 'command': 'delay', 'duration': ms})
 
-    def send(*e):
+    def send(*e: tuple[int, int, int]) -> None:
         return ev.append(
             {'id': 1, 'command': 'inject', 'events': [x for t in e for x in t] + [0, 0, 0]}
         )
@@ -668,7 +672,7 @@ def pen(*strokes, rest=1.2):
 
 
 @timed('the pen')
-def play(name, ev):
+def play(name: str, ev: list[dict[str, Any]]) -> None:
     """Do what a virtual pen or fingers do, once Android knows them."""
     push(json.dumps(ev[0]), '/data/local/tmp/pen.new.json')
     push(
@@ -687,7 +691,7 @@ def play(name, ev):
     assert 'no pen' not in said, 'Android never knew the virtual pen'
 
 
-def spread(x, y, a=60, b=420):
+def spread(x: float, y: int, a: int = 60, b: int = 420) -> None:
     """Two fingers there, moving apart from each other."""
     name = f'Test Fingers {next(PENS_MADE)}'
     ev = [
@@ -758,7 +762,7 @@ def spread(x, y, a=60, b=420):
     settle(0.7)
 
 
-def whole():
+def whole() -> None:
     """Android says so when it lost some of the pen's input.
 
     The log is cleared before each test.
@@ -767,7 +771,9 @@ def whole():
         raise DroppedError
 
 
-def shade(how, x1, y1, x2, y2, step=18):
+def shade(
+    how: str, x1: int, y1: int, x2: int, y2: int, step: int = 18
+) -> tuple[str | tuple[int, int], ...]:
     """Return a stroke that goes to and fro over a rectangle."""
     way = []
     for y in range(y1, y2, step):
@@ -775,7 +781,9 @@ def shade(how, x1, y1, x2, y2, step=18):
     return (how, *way)
 
 
-def same(a, b, box=None):
+def same(
+    a: Image.Image | None, b: Image.Image | None, box: tuple[int, int, int, int] | None = None
+) -> bool:
     """Count the pixels that differ between two pictures."""
     d = (
         ImageChops.difference(a.crop(box) if box else a, b.crop(box) if box else b)
@@ -790,7 +798,7 @@ AT = (290, 480, 710, 520)
 BLOCK = (900, 400, 1700, 700)
 
 
-def with_book():
+def with_book() -> None:
     """Add a book's wksht as well.
 
     Its page 2 and 3 go with the book's page 3, 4 with 4, and 5 with 5. Section 1-1 starts at the
@@ -826,7 +834,7 @@ def with_book():
     until(lambda: 'sections' in kept('vids').get('all', ''), 'the list')
 
 
-def book_at(n, x=None):
+def book_at(n: int, x: float | None = None) -> list[int]:
     """Wait until the book's window shows this page."""
     b = until(lambda: bounds('Book window'), 'the book')
     until(
@@ -840,7 +848,7 @@ def book_at(n, x=None):
     return b
 
 
-def quick(b):
+def quick(b: bytes) -> str:
     """OneDrive's check value of a file (quickXorHash), written another way than the app's.
 
     One big number, a byte at a time.
@@ -853,17 +861,17 @@ def quick(b):
     return base64.b64encode(n.to_bytes(20, 'little')).decode()
 
 
-def screen():
+def screen() -> str:
     """Return all text on the screen."""
     return html.unescape(' '.join(re.findall(r' text="([^"]*)"', dump()))).replace('\n', ' ')
 
 
-def says(what, seconds=30):
+def says(what: str, seconds: int = 30) -> str:
     """Wait until the screen says this, and return all it says."""
     return until(lambda: (s := screen()) and what in s and s, f'"{what}" on the screen', seconds)
 
 
-def kept(name):
+def kept(name: str) -> dict[str, str]:
     """Return what the app has in one of its small stores."""
     x = sh(f'cat /data/data/{APP}/shared_prefs/{name}.xml 2>/dev/null')
     return {
@@ -872,7 +880,7 @@ def kept(name):
     }
 
 
-def here(at=None):
+def here(at: Path | None = None) -> dict[str, str]:
     """Every file the app keeps, by its place, with its MD5."""
     return {
         p[2:]: h
@@ -885,10 +893,10 @@ def here(at=None):
     }
 
 
-def tap_last(name):
+def tap_last(name: str) -> None:
     """Return the last thing of this name: a dialog's button, not the one under it."""
 
-    def at():
+    def at() -> list[list[str]]:
         x = dump()
         return [
             b
@@ -904,11 +912,11 @@ def tap_last(name):
     settle(0.7)
 
 
-def chapter():
+def chapter() -> None:
     """Return the main screen, with the chapter open: on a phone, the list of them comes first."""
     sh(f'am start -W -n {APP}/.MainActivity')
 
-    def there():
+    def there() -> bool | None:
         if 'The first section' in screen():
             settle(1)
             return (
@@ -926,7 +934,7 @@ def chapter():
     )  # a busy tablet can take 8 seconds to say what is on its screen
 
 
-def more(name):
+def more(name: str) -> None:
     """Pick this from the bar, or from its menu."""
     m = re.search(
         rf'(?:text|content-desc)="{re.escape(name)}"[^>]*bounds="\[(-?\d+),(-?\d+)'
@@ -940,7 +948,7 @@ def more(name):
     tap(name)
 
 
-def completed():
+def completed() -> bool:
     """Whether the wksht's menu says it's completed. The menu is closed again."""
     tap('Menu')
     x = until(
@@ -952,13 +960,13 @@ def completed():
     return x[1] == 'true'
 
 
-def unfold(menu='Menu'):
+def unfold(menu: str = 'Menu') -> None:
     """Open one of the two menus of the main screen: the one with the three lines, or 'Classes'."""
     last = {'Menu': 'Settings', 'Classes': r'\d LEC'}[
         menu
     ]  # a line of it, which shows only while it's open. The calendar has a plain LEC
 
-    def there():
+    def there() -> re.Match[str] | None:
         return re.search(rf'(text|content-desc)="[^"]*{last}"', dump())
 
     if not there():
@@ -968,16 +976,16 @@ def unfold(menu='Menu'):
         until(there, menu)
 
 
-def pick(name, menu='Menu'):
+def pick(name: str, menu: str = 'Menu') -> None:
     """Something in one of the two menus of the main screen."""
     unfold(menu)
     tap(name)
 
 
-def tap_like(start, what='text'):
+def tap_like(start: str, what: str = 'text') -> bool:
     """Tap what starts with this, where it was at the last look. Whether it was there."""
 
-    def at():
+    def at() -> list[int] | None:
         its = [
             [int(v) for v in m]
             for m in re.findall(
@@ -997,12 +1005,12 @@ def tap_like(start, what='text'):
     return bool(m)
 
 
-def tap_first(start):
+def tap_first(start: str) -> None:
     """Tap what starts with this, as soon as it's there."""
     until(lambda: tap_like(start), f'something to tap that starts with "{start}"')
 
 
-def reach(name, x=0.75):
+def reach(name: str, x: float = 0.75) -> None:
     """Tap this after moving the page up until all of it shows.
 
     And is still there once the page has come to rest. x: where across the screen the finger moves
@@ -1010,7 +1018,7 @@ def reach(name, x=0.75):
     """
     was = [None]  # where it was before the page was last moved up
 
-    def shows():
+    def shows() -> tuple[int, ...] | None:
         b = [
             [int(v) for v in m]
             for m in re.findall(
@@ -1028,7 +1036,7 @@ def reach(name, x=0.75):
             None,
         )
 
-    def all_of_it():
+    def all_of_it() -> bool | None:
         at = shows()
         if at:
             settle(0.7)
@@ -1056,7 +1064,7 @@ def reach(name, x=0.75):
     tap(name)
 
 
-def movie():
+def movie() -> bytes:
     """Return a vid of 40 seconds that is red for its first half, and blue after, with a tone.
 
     It's kept here, so that no tablet needs FFmpeg. It was made with ffmpeg -f lavfi -i
@@ -1067,7 +1075,7 @@ def movie():
     return (PANE / 'tests/tablet/movie.mkv').read_bytes()
 
 
-def drag(x, y, to_x, to_y):
+def drag(x: float, y: int, to_x: float, to_y: int) -> None:
     """Drag a finger, and lift it just where it stopped.
 
     "input swipe" sends its places by the clock, so on a slow tablet the last one can be far from
@@ -1091,7 +1099,7 @@ def drag(x, y, to_x, to_y):
     settle(0.7)
 
 
-def bounds(name):
+def bounds(name: str) -> list[int] | None:
     """Return the rectangle of what has this name, or None."""
     m = re.search(
         rf'content-desc="{re.escape(name)}"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"',
@@ -1100,7 +1108,7 @@ def bounds(name):
     return m and [int(v) for v in m.groups()]
 
 
-def stamps_on(page):
+def stamps_on(page: pymupdf.Page) -> int:
     """Count the pencil strokes on a page."""
     return sum(1 for a in page.annots() if a.type[1] == 'Stamp') + page.parent.xref_object(
         page.xref
@@ -1117,7 +1125,7 @@ PAINT = [
 ]
 
 
-def rainbow(w=1224, h=720):
+def rainbow(w: int = 1224, h: int = 720) -> bytes:
     """Return a book whose pages can be told apart.
 
     Upright ones have a black band along the top.
@@ -1131,7 +1139,7 @@ def rainbow(w=1224, h=720):
     return d.tobytes(no_new_id=True)
 
 
-def fits_in(*names):
+def fits_in(*names: str) -> list[str]:
     """Nothing on the screen goes past its sides, and what's on the same bar doesn't overlap.
 
     These are on it.
@@ -1157,13 +1165,13 @@ def fits_in(*names):
     return [g[0] for g in bar]
 
 
-def dates_say(n):
+def dates_say(n: int) -> str:
     """Return the date in n days, as the app writes it."""
     d = dt.datetime.now().astimezone().date() + dt.timedelta(n)
     return f'{d:%A}, {d:%B} {d.day}'
 
 
-def closes():
+def closes() -> None:
     """Go back from a book's search, but not from the book.
 
     Back closes the on-screen keyboard before the search, if that's there.

@@ -36,7 +36,9 @@ import subprocess
 import sys
 import tempfile
 import time
+from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 
 import tested
 from repo import PANE, PROGRAM, REPO, git
@@ -63,7 +65,7 @@ KINDS = {
 }
 
 
-def changes(titles):
+def changes(titles: list[str]) -> str:
     """Return what changed, for people, from the commits' titles (Conventional Commits).
 
     One that breaks something comes first.
@@ -83,7 +85,7 @@ def changes(titles):
     )
 
 
-def history(tag, git=git):
+def history(tag: str, git: Callable[..., Any] = git) -> str:
     """Every version so far, the newest first, with what changed in each. tag: this one."""
     tags = [
         x
@@ -98,7 +100,7 @@ def history(tag, git=git):
     return '\n\n'.join(out)
 
 
-def made():
+def made() -> dict[str, str]:
     """Return what the packages are made of, as hashes.
 
     A new release only comes when one of them changed.
@@ -106,7 +108,7 @@ def made():
     return {'pane': tested.pane(parts=CODE), 'app': tested.builder().fingerprint()}
 
 
-def folder(at, version, pane, program):
+def folder(at: Path, version: str, pane: str, program: Path) -> None:
     """Make the installed pane, as a folder.
 
     Electron, and in resources/app/ the pane's code, other people's licenses, and which version it
@@ -142,7 +144,7 @@ def folder(at, version, pane, program):
     (app / 'version.json').write_text(json.dumps({'version': version, 'pane': pane}) + '\n')
 
 
-def setup(to, version, pane, program, quick=False):
+def setup(to: Path, version: str, pane: str, program: Path, quick: bool = False) -> dict[str, Any]:
     """Make its installer, and return what version.json says of it.
 
     quick: bigger, for one that's only tried.
@@ -185,7 +187,7 @@ def setup(to, version, pane, program, quick=False):
     return {'version': version, 'pane': pane, 'size': f.stat().st_size, 'sha256': tested.sha(f)}
 
 
-def lock(version):
+def lock(version: str) -> None:
     """Use this electron-builder, and write down every part of it with its fingerprint."""
     with tempfile.TemporaryDirectory() as t:
         at = Path(t) / 'package.json'
@@ -217,23 +219,23 @@ def lock(version):
         )
 
 
-def now():
+def now() -> str:
     """Return this version's number, which is when it was made: 2026.1225.930."""
     t = time.gmtime()
     return f'{t.tm_year}.{t.tm_mon * 100 + t.tm_mday}.{t.tm_hour * 100 + t.tm_min}'
 
 
-def windows(to):
+def windows(to: Path) -> None:
     """Make the installer for Windows."""
     (to / 'windows.json').write_text(json.dumps(setup(to, now(), made()['pane'], PROGRAM)) + '\n')
 
 
-def older(to):
+def older(to: Path) -> None:
     """Make an older installer, to try an update from."""
     setup(to, '2020.101.1', 'an older one', PROGRAM, quick=True)
 
 
-def attempt(at, old):
+def attempt(at: Path, old: str | Path) -> None:
     """Install an older one, and have it update itself to the one in this folder."""
     if not os.environ.get('GITHUB_ACTIONS'):
         sys.exit("This installs and uninstalls the pane, so it's only for GitHub's computers.")
@@ -255,7 +257,7 @@ def attempt(at, old):
         )
 
 
-def about(apk):
+def about(apk: Path) -> dict[str, Any]:
     """version.json, for an app."""
     b = tested.builder()
     if b.signer(apk) != b.SIGNER:
@@ -271,7 +273,7 @@ def about(apk):
     }
 
 
-def gh(*a, check=True):
+def gh(*a: str, check: bool = True) -> str:
     """Run GitHub's own program, and return what it says."""
     p = subprocess.run(
         ['gh', *a, '-R', REPO], capture_output=True, text=True, encoding='utf-8', check=False
@@ -281,14 +283,14 @@ def gh(*a, check=True):
     return p.stdout if not p.returncode else ''
 
 
-def latest(to):
+def latest(to: str | Path) -> dict[str, Any]:
     """Return what the newest release says of itself, or nothing."""
     gh('release', 'download', '-p', 'version.json', '-D', str(to), '--clobber', check=False)
     f = Path(to) / 'version.json'
     return json.loads(f.read_text(encoding='utf-8')) if f.exists() else {}
 
 
-def release(at):
+def release(at: Path) -> None:
     """Release what's in this folder, unless nothing in it changed."""
     now = {**about(at / NAMES[1]), 'windows': json.loads((at / 'windows.json').read_text())}
     with tempfile.TemporaryDirectory() as t:
@@ -323,7 +325,7 @@ def release(at):
     return None
 
 
-def test():
+def test() -> None:
     """Check this script on made-up cases."""
     with tempfile.TemporaryDirectory() as temporary:
         t = Path(temporary)

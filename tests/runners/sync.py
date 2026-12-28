@@ -31,12 +31,12 @@ APP = [
 ]
 
 
-def main(first='0', rounds='100'):
+def main(first: str = '0', rounds: str = '100') -> bool:
     """Whether it all went well."""
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temporary:
         t = Path(temporary)
 
-        def javac(to, on, files):
+        def javac(to: Path, on: list[Path], files: list[Path]) -> str:
             return b.run(
                 b.jdk('javac'),
                 '-nowarn',

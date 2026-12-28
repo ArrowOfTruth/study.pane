@@ -10,7 +10,9 @@ import struct
 import subprocess
 import time
 import zlib
+from collections.abc import Callable
 from pathlib import Path, PurePosixPath
+from typing import Any
 
 from PIL import Image
 from where import EXE
@@ -42,12 +44,12 @@ SPENT, INSIDE = (
 )
 
 
-def timed(name):
+def timed(name: str) -> Callable[..., Any]:
     """Add how long each call takes to what the test spent on this."""
 
-    def around(f):
+    def around(f: Callable[..., Any]) -> Callable[..., Any]:
         @functools.wraps(f)
-        def g(*a, **k):
+        def g(*a: object, **k: object) -> object:
             start = time.time()
             INSIDE.append(0)
             try:
@@ -106,7 +108,7 @@ KEYS = {'back': 4, 'enter': 66}  # Android's own. The app itself has no keys (th
 PHONE = 1080, 2400, 420  # 411 x 914 dp, an ordinary one
 
 
-def size(w=1920, h=1200, density=240, wide=False):
+def size(w: int = 1920, h: int = 1200, density: int = 240, wide: bool = False) -> None:
     """Make the virtual tablet's screen as large as this.
 
     A phone's can lie on its side or stand.
@@ -118,7 +120,9 @@ def size(w=1920, h=1200, density=240, wide=False):
         round(48 * density / 160),
     )  # the bar has nothing over it or under it
 
-    def turned():  # asked again each time: while the size is still changing, Android can miss it
+    def turned() -> (
+        bool
+    ):  # asked again each time: while the size is still changing, Android can miss it
         sh(f'wm user-rotation lock {int(wide)}')
         return shot().size == (tablet.w, tablet.h)
 
@@ -129,15 +133,15 @@ def size(w=1920, h=1200, density=240, wide=False):
         until(turned, 'the screen in its new size')
 
 
-def small():
+def small() -> bool:
     """Say whether the screen has a phone's size."""
     return min(tablet.w, tablet.h) == PHONE[0]
 
 
-def phone(f):
+def phone(f: Callable[..., Any]) -> Callable[..., Any]:
     """Run this test on a screen the size of a phone's."""
 
-    def g():
+    def g() -> None:
         size(*PHONE)
         try:
             f()
@@ -162,7 +166,7 @@ class Frozen(BaseException):
     """
 
 
-def adb(*a, data=None, check=True):
+def adb(*a: Path | str, data: bytes | None = None, check: bool = True) -> bytes:
     """Have adb do something on the virtual tablet, again if it was too busy."""
     for left in range(6, -1, -1):
         try:
@@ -202,7 +206,7 @@ READY = (
 )
 
 
-def sh(c):
+def sh(c: str) -> str:
     """Run a command on the virtual tablet, and return what it says."""
     if re.search(r'(^|[;{ ])input (tap|swipe|text|key)', c):
         c = READY + c
@@ -217,7 +221,7 @@ SLOW = float(
 
 
 @timed('waiting for something')
-def until(f, what, seconds=20):
+def until[T](f: Callable[[], T], what: str, seconds: float = 20) -> T:
     """Wait until f gives something, and return that."""
     end = time.time() + seconds * SLOW
     while time.time() < end:
@@ -228,7 +232,7 @@ def until(f, what, seconds=20):
     raise AssertionError(f'never happened: {what}')
 
 
-def own(at):
+def own(at: str) -> None:
     """Make files in the app's own folder the app's.
 
     Its user, and its label, which restorecon doesn't know right after an install.
@@ -240,7 +244,7 @@ def own(at):
 
 
 @timed('files')
-def push(data, to):
+def push(data: bytes | str, to: str) -> None:
     """Put a file on the virtual tablet."""
     f = tablet.out / 'push.tmp'
     f.write_bytes(data if isinstance(data, bytes) else data.encode())
@@ -251,7 +255,7 @@ def push(data, to):
 
 
 @timed('pictures')
-def shot(name=None):
+def shot(name: str | None = None) -> Image.Image:
     """Return the screen as a picture, and keep it by this name."""
     for left in (2, 1, 0):
         try:

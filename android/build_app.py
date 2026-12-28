@@ -78,7 +78,7 @@ SHARED = [
 ]  # what they have, so a new part comes along by itself
 
 
-def run(*a):
+def run(*a: Path | int | str) -> str:
     """Run a program, and stop with what it said if it fails."""
     p = subprocess.run([str(x) for x in a], capture_output=True, text=True, check=False)
     if p.returncode:
@@ -86,7 +86,7 @@ def run(*a):
     return p.stdout
 
 
-def jdk(name):
+def jdk(name: str) -> Path:
     """Return a program of the JDK that `java` belongs to."""
     p = subprocess.run(
         ['java', '-XshowSettings:properties', '-version'],
@@ -97,7 +97,7 @@ def jdk(name):
     return Path(re.search(r'java\.home = (.+)', p.stderr)[1].strip()) / 'bin' / f'{name}{EXE}'
 
 
-def key(keys):
+def key(keys: Path) -> tuple[Path, Path]:
     """Return the signing key and the file with its password.
 
     Made once, and never replaced.
@@ -137,7 +137,7 @@ def key(keys):
     return store, pw
 
 
-def lib(line):
+def lib(line: str) -> Path:
     """One part of Google's PDF library, checked against its fingerprint."""
     coord, ext, sha = line.split()
     g, n, v = coord.split(':')
@@ -169,7 +169,7 @@ def lib(line):
     return f
 
 
-def libs():
+def libs() -> list[Path]:
     """Every part of it, got if it isn't here yet."""
     lines = [
         x
@@ -180,7 +180,7 @@ def libs():
         return list(x.map(lib, lines))
 
 
-def unpack(t):
+def unpack(t: Path) -> tuple[list[Path], list[Path], list[str], list[str], dict[str, bytes]]:
     """Return the library's code, screens' parts, rules, and native code, ready for the build."""
     files = libs()
     jars, res, packages, rules, native = [], [], [], [], {}
@@ -232,13 +232,13 @@ def unpack(t):
     return jars, res, packages, rules, native
 
 
-def page(to):
+def page(to: Path) -> None:
     """Return the pane's own main page, and a vid's, for Android.
 
     With what stands in for preload.js there, and no keys.
     """
 
-    def change(html, *changes):
+    def change(html: str, *changes: tuple[str, str]) -> str:
         for a, b in (
             (
                 r'(<meta charset="utf-8">)',
@@ -303,7 +303,7 @@ def page(to):
     (to / 'made.from').write_text(fingerprint(), encoding='ascii')
 
 
-def look(res):
+def look(res: Path) -> None:
     """Give the app the pages' own colors and corners as its resources.
 
     So there is one list of them (shared/page/style.css).
@@ -324,7 +324,7 @@ def look(res):
     )
 
 
-def fingerprint():
+def fingerprint() -> str:
     """One hash of everything the app is made from.
 
     Line endings don't count: git can change them.
@@ -347,7 +347,7 @@ def fingerprint():
     return h.hexdigest()
 
 
-def check(apk):
+def check(apk: Path) -> str:
     """What's wrong with the built app, in plain words, or nothing."""
     if not apk.exists():
         return 'has not been built'
@@ -359,7 +359,7 @@ def check(apk):
     return '' if made == fingerprint() else 'is older than its code'
 
 
-def parts(apk):
+def parts(apk: Path) -> dict[str, str]:
     """Return { each part of a built app: its hash }.
 
     Its signature, version, and the parts' order don't count. The same code gives the same parts on
@@ -377,21 +377,21 @@ def parts(apk):
     return out
 
 
-def contents(apk):
+def contents(apk: Path) -> str:
     """One hash of all its parts."""
     return hashlib.sha256(
         '\n'.join(f'{n} {h}' for n, h in sorted(parts(apk).items())).encode()
     ).hexdigest()
 
 
-def version(apk):
+def version(apk: Path) -> int:
     """Return an app's version number."""
     return int(
         re.search(r"versionCode='(\d+)'", run(TOOLS / f'aapt2{EXE}', 'dump', 'badging', apk))[1]
     )
 
 
-def signer(apk):
+def signer(apk: Path) -> str:
     """Which key an app is signed with."""
     return re.search(
         r'certificate SHA-256 digest: (\w+)',
@@ -399,7 +399,7 @@ def signer(apk):
     )[1]
 
 
-def sign(plain, to, keys=KEYS):
+def sign(plain: Path, to: Path, keys: Path = KEYS) -> None:
     """Sign a built app with the key in this folder."""
     store, pw = key(keys)
     with tempfile.TemporaryDirectory() as t:
@@ -421,7 +421,7 @@ def sign(plain, to, keys=KEYS):
         shutil.copyfile(new, to)
 
 
-def measured(t, jars, to):
+def measured(t: Path, jars: list[Path], to: Path) -> list[str]:
     """Have the app's classes write down what runs (JaCoCo), and keep them as they were in `to`.
 
     The numbers are read with those.
@@ -453,7 +453,7 @@ def measured(t, jars, to):
     return ['-keep class study.pane.measure.** { *; }', '-keep class org.jacoco.** { *; }']
 
 
-def dex(t, jars):
+def dex(t: Path, jars: list[Path]) -> None:
     """Return the app's code as Android runs it, made small by R8.
 
     That takes most of a build, and gives the same thing for the same code, so what it made last is
@@ -502,7 +502,7 @@ def dex(t, jars):
         shutil.copyfile(kept, t / 'dex.zip')
 
 
-def main():
+def main() -> None:
     """Do what the command line asks for."""
     p = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter

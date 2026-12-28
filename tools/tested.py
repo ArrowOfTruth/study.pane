@@ -38,6 +38,8 @@ import sys
 import tempfile
 import time
 from pathlib import Path
+from types import ModuleType
+from typing import Any
 
 from repo import DEV, PANE, SYNC, TRIAL
 
@@ -59,7 +61,7 @@ RUN = {
 }
 
 
-def load(name, at):
+def load(name: str, at: Path) -> ModuleType:
     """Return a script of that copy's pane, by its path."""
     s = importlib.util.spec_from_file_location(Path(name).stem, at / name)
     m = importlib.util.module_from_spec(s)
@@ -67,17 +69,17 @@ def load(name, at):
     return m
 
 
-def builder(at=PANE):
+def builder(at: Path = PANE) -> ModuleType:
     """Return that copy's build_app.py."""
     return load('android/build_app.py', at)
 
 
-def sha(f):
+def sha(f: Path) -> str:
     """Return a file's SHA-256."""
     return hashlib.sha256(Path(f).read_bytes()).hexdigest()
 
 
-def pane(at=PANE, parts=PARTS):
+def pane(at: Path = PANE, parts: tuple[str, ...] = PARTS) -> str:
     """One hash of all the pane's code, the app's and the tests' too, or only of these folders.
 
     Line endings don't count: git can change them.
@@ -93,7 +95,7 @@ def pane(at=PANE, parts=PARTS):
     return h.hexdigest()
 
 
-def code(kind, at=PANE):
+def code(kind: str, at: Path = PANE) -> dict[str, Any]:
     """What's to be tested, as it is now.
 
     { app: a hash of it, tests: { test: a hash of what it's made of } }.
@@ -116,12 +118,12 @@ def code(kind, at=PANE):
     }  # the unit tests are one: they take a second, and read the tests and the Android app too
 
 
-def read(record=RECORD):
+def read(record: Path = RECORD) -> dict[str, dict[str, Any]]:
     """Return what has passed."""
     return json.loads(record.read_text(encoding='utf-8')) if record.exists() else {}
 
 
-def write(what, entry, record=RECORD):
+def write(what: str, entry: dict[str, Any] | None, record: Path = RECORD) -> None:
     """Write down what has passed for the pane or the app."""
     r = read(record)
     r.pop(what, None)
@@ -133,7 +135,14 @@ def write(what, entry, record=RECORD):
     new.replace(record)
 
 
-def went(kind, before, how, record=RECORD, now=None, apk=None):
+def went(
+    kind: str,
+    before: dict[str, Any] | None,
+    how: dict[str, bool] | list[str],
+    record: Path = RECORD,
+    now: dict[str, Any] | None = None,
+    apk: Path | str | None = None,
+) -> bool:
     """Write down how some tests went.
 
     before: code() when they began. how: { test: whether it passed }. apk: the hash of the app's
@@ -167,7 +176,13 @@ def went(kind, before, how, record=RECORD, now=None, apk=None):
     return True
 
 
-def tell(kind, before, how, apk=None, took=None):
+def tell(
+    kind: str,
+    before: dict[str, str],
+    how: dict[str, bool],
+    apk: Path | None = None,
+    took: dict[str, float] | None = None,
+) -> bool:
     """How some tests went, just now: into the record here, or into GitHub's results.
 
     False when the code changed meanwhile.
@@ -184,7 +199,9 @@ def tell(kind, before, how, apk=None, took=None):
     return went(kind, before, how, apk=apk)
 
 
-def take(lines, record=RECORD, now=None):
+def take(
+    lines: list[str], record: Path = RECORD, now: dict[str, dict[str, Any]] | None = None
+) -> list[str]:
     """Take up results from GitHub, in the order they came.
 
     Which of them are of other code than what's here now: they don't count.
@@ -196,19 +213,21 @@ def take(lines, record=RECORD, now=None):
     return other
 
 
-def left(kind, r=None, now=None):
+def left(
+    kind: str, r: dict[str, Any] | None = None, now: dict[str, Any] | None = None
+) -> list[str]:
     """Return the tests that haven't passed on the app and the code as they are."""
     r, now = read().get(kind, {}) if r is None else r, now or code(kind)
     had = r.get('passed', {}) if r.get('app') == now['app'] else {}
     return [t for t, h in now['tests'].items() if had.get(t) != h]
 
 
-def contents():
+def contents() -> str | None:
     """Return the hash of what's in the app that's here, or None."""
     return builder().contents(APK) if APK.exists() else None
 
 
-def kept():
+def kept() -> Path | None:
     """Return that app, if it's still the one the code makes.
 
     The rest of the tests run on the same one.
@@ -221,7 +240,7 @@ def kept():
     )
 
 
-def say(kind, r=None, now=None):
+def say(kind: str, r: dict[str, Any] | None = None, now: dict[str, Any] | None = None) -> str:
     """Where it stands, in a line or two."""
     r, now = read().get(kind, {}) if r is None else r, now or code(kind)
     rest = left(kind, r, now)
@@ -232,7 +251,7 @@ def say(kind, r=None, now=None):
     return out + ('\n' + again(r) if r.get('app') == now['app'] and r.get('again') else '')
 
 
-def again(r):
+def again(r: dict[str, Any]) -> str:
     """Return a line that names the tests that passed only the second time."""
     return (
         f'FAILED ONCE, then passed with nothing changed: {", ".join(r["again"])}. Look '
@@ -240,7 +259,7 @@ def again(r):
     )
 
 
-def report():
+def report() -> None:
     """Say what is right, and what isn't."""
     if not DEV:
         sys.exit(
@@ -252,7 +271,7 @@ def report():
         print(f'{run}\n    {say(k, r)}')
 
 
-def test():
+def test() -> None:
     """Check this script on made-up cases."""
     now = {
         'windows': {'app': 'w', 'tests': {'a': '1', 'b': '2'}},
@@ -270,10 +289,15 @@ def test():
         r = t / 'r.json'
         n = now['tablet']
 
-        def go(how, before=n, after=n, apk='x'):
+        def go(
+            how: dict[str, bool] | list[str],
+            before: dict[str, Any] | None = n,
+            after: dict[str, Any] | None = n,
+            apk: str = 'x',
+        ) -> bool:
             return went('tablet', before, how, r, after, apk)
 
-        def rest(after=n):
+        def rest(after: dict[str, Any] | None = n) -> list[str]:
             return left('tablet', read(r).get('tablet', {}), after)
 
         assert not go({'c': True}, after={**n, 'app': 'new'}) and not r.exists(), (

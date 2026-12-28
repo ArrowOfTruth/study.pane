@@ -8,7 +8,9 @@ import io
 import json
 import re
 import time
-from pathlib import PurePosixPath
+from collections.abc import Callable
+from pathlib import Path, PurePosixPath
+from typing import Any
 
 import pymupdf
 from device import APP, BOOK, MADE_UP, ROOT, own, push, sh, shot, small, tablet, until
@@ -52,14 +54,14 @@ from kit import (
 from PIL import Image
 
 
-def theme():
+def theme() -> None:
     """One look, light, whatever the device is set to.
 
     The main screen, Settings, and a wksht's bar.
     """
     light = (0xE3, 0xDF, 0xD4)  # --bg in page/style.css
 
-    def near_():
+    def near_() -> bool:
         """Say whether the light behind it is this color.
 
         Where none of the soft colors is strong, and they're there too.
@@ -87,7 +89,7 @@ def theme():
         sh('cmd uimode night no')
 
 
-def pinches():
+def pinches() -> None:
     """Two fingers zoom a PDF's pages, and nothing else.
 
     Not the main screen, Settings, or a study guide's page. A wksht, its answers, and the txtbk do.
@@ -96,7 +98,7 @@ def pinches():
     push((MADE_UP / 'kite.101.ch.18.study.guide.html').read_bytes(), f'{ROOT}/{path}')
     below = (0, 60, tablet.w - 12, tablet.h)  # not the clock, or a scroll bar on its way out
 
-    def moves(name):
+    def moves(name: str) -> bool:
         was = shot(f'pinches.{name}')
         spread(tablet.w // 2, tablet.h // 2)
         return not same(was, shot(f'pinches.{name}.after'), below)
@@ -132,7 +134,7 @@ def pinches():
     assert moves('txtbk'), 'the txtbk has to zoom'
 
 
-def front():
+def front() -> None:
     """Return the main screen: an exam folds, and stays that way on this device.
 
     Lab and lecture are apart. The last line of the menu opens Settings.
@@ -148,7 +150,7 @@ def front():
     s['courses'][0]['groups'].append(lab)
     push(json.dumps(s), f)
 
-    def start():
+    def start() -> str:
         return (
             sh(f'am force-stop {APP}; am start -W -n {APP}/.MainActivity'),
             says('Exam 1'),
@@ -156,7 +158,7 @@ def front():
 
     start()
 
-    def out():
+    def out() -> bool:
         return (
             'Ch 01: Test, 0 of 3' in screen()
         )  # a chapter in the list says how much of it is completed
@@ -197,7 +199,7 @@ def front():
     until(lambda: top() == 'DriveActivity', 'Settings')
 
 
-def calendar():
+def calendar() -> bool:
     """Whether the calendar's button shows.
 
     When it doesn't, go back once: a chapter's own page has none.
@@ -209,7 +211,7 @@ def calendar():
     return False
 
 
-def notes():
+def notes() -> None:
     """Check class notes: plain pages, and lines to type on.
 
     The pages have the date and the class at the top, and are a file only once something is
@@ -232,10 +234,10 @@ def notes():
         f'lec/{today:%Y-%m-%d}',
     )
 
-    def there():
+    def there() -> bool:
         return 'yes' in sh(f'[ -e {ROOT}/{path} ] && echo yes')
 
-    def typed():
+    def typed() -> dict[str, Any]:
         return (
             json.loads(
                 sh(
@@ -248,7 +250,7 @@ def notes():
             .get('html', '')
         )
 
-    def again():
+    def again() -> None:
         """Return the button of the class that's on now."""
         until(
             lambda: (
@@ -305,7 +307,7 @@ def notes():
     shot('notes.written')
     d = leave(path)
 
-    def drawn(p):
+    def drawn(p: Path) -> int:
         return sum(
             b < 90 for b in p.get_pixmap(clip=(40, 80, 612, 792), colorspace='gray').samples
         )
@@ -325,7 +327,7 @@ def notes():
     more('Typed')
     says('Bold')
 
-    def touch():
+    def touch() -> None:
         m = [
             int(n)
             for n in re.findall(
@@ -395,14 +397,14 @@ def notes():
     until(lambda: top() == 'WkshtActivity', 'the pen page again')
 
 
-def recolors():
+def recolors() -> None:
     """Return the calendar's colors, in Settings.
 
     One that's taken trades places, it's in this device's own file, the main screen has it, and a
     newer choice from another device shows.
     """
 
-    def mine():
+    def mine() -> dict[str, Any]:
         return json.loads(
             sh(f'cat {ROOT}/study.pane/cloud.sync/progress/devices/*/all.colors.json 2>/dev/null')
             or '{}'
@@ -446,7 +448,7 @@ def recolors():
     sh(f'rm -r {ROOT}/study.pane/cloud.sync/progress/devices/other')
 
 
-def wakes():
+def wakes() -> None:
     """Left in the background until Android ends the page's own process.
 
     The app comes back by itself as it was, with everything drawn, and it's still the same app. A
@@ -457,7 +459,7 @@ def wakes():
     sh('input keyevent HOME')
     until(lambda: top() != 'MainActivity', 'the home screen')
 
-    def drawn():
+    def drawn() -> list[str]:
         return sh(
             "ps -A -o PID,NAME | grep -E 'sandboxed_process|webview_service' | grep -v zygote"
         ).split()[::2]
@@ -479,7 +481,7 @@ def wakes():
     chapter()
 
 
-def studies():
+def studies() -> None:
     """Return the flashcards.
 
     What's ready, a card with its picture, writing on it with the pen, choices, the four buttons,
@@ -493,7 +495,7 @@ def studies():
     s['courses'][0]['groups'][0]['units'][0]['items'][0]['done'] = '2026-12-20T00:00:00.000Z'
     push(json.dumps(s), f)
 
-    def card(i, q, a, **x):
+    def card(i: int, q: str, a: float, **x: object) -> dict[str, Any]:
         return {'id': i, 't': 0, 'q': q, 'a': a, 's': 'Test 1e, p. 3', **x}
 
     push(
@@ -526,7 +528,7 @@ def studies():
     Image.new('RGB', (900, 500), (40, 60, 230)).save(b, 'JPEG')
     push(b.getvalue(), f'{at}/box.jpg')
 
-    def lines():
+    def lines() -> list[list[str]]:
         return [
             x[:2]
             for x in json.loads(
@@ -610,7 +612,7 @@ def studies():
     )  # the first one is ready once more, in 10 minutes
 
 
-def marked():
+def marked() -> None:
     """From a flashcard, the book opens where it says the answer, which stands out there.
 
     Exactly on it, away and back with H, and still there after a search. One with no spot marks
@@ -626,7 +628,7 @@ def marked():
     )
     push(json.dumps(s), f)
 
-    def card(i, q, a, **x):
+    def card(i: str, q: str, a: str, **x: object) -> dict[str, Any]:
         return {'id': i, 't': 0, 'q': q, 'a': a, 's': 'Test 1e, p. 3', **x}
 
     push(
@@ -677,7 +679,9 @@ def marked():
     tap_first('Book')
     until(lambda: top() == 'ReadActivity', 'the book')
 
-    def yellow(i, is_=lambda p: p[0] > 225 and p[1] > 225 and p[2] < 140):
+    def yellow(
+        i: int, is_: Callable[..., Any] = lambda p: p[0] > 225 and p[1] > 225 and p[2] < 140
+    ) -> tuple[int, int, int, int] | None:
         its = [
             (x, y)
             for y in range(tablet.top + 4, tablet.h - 40, 2)
@@ -741,14 +745,14 @@ def marked():
     assert here()[BOOK] == md5(d.tobytes(no_new_id=True)), 'the book itself is untouched'
 
 
-def popped():
+def popped() -> None:
     """Return a part of the panel on a screen of its own, beside the main one.
 
     Android's split screen has both, the main one goes on without it, notes typed there are here
     again after it closes, and there's one of each at most.
     """
 
-    def parts():
+    def parts() -> int:
         return len(
             set(
                 re.findall(
@@ -758,7 +762,7 @@ def popped():
             )
         )
 
-    def front():
+    def front() -> set[str]:
         return {
             a
             for a, state in re.findall(
@@ -768,7 +772,7 @@ def popped():
             if state == 'RESUMED'
         }
 
-    def both():
+    def both() -> set[str]:
         return until(lambda: {'MainActivity', 'PartActivity'} <= front(), 'both beside each other')
 
     chapter()
