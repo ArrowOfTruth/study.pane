@@ -1,0 +1,4 @@
+# Commits that only changed layout, so "who wrote this line" looks past them. GitHub reads this file by itself; here: git config blame.ignoreRevsFile .git-blame-ignore-revs
+
+# Ruff's layout for every Python file
+8038a3439e6d1ca5c12161e29b67d844414159cf
