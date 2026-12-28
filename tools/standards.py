@@ -8,8 +8,8 @@
 
 Which standard each language goes by, and which rules are off and why, is in the shared rules'
 standards.md. The settings are at the top of this repo: ruff.toml, .oxlintrc.json,
-.prettierrc.json, .stylelintrc.json, .htmlvalidate.json, ty.toml, detekt.yml, and
-zizmor.yml. The other repos are checked with the same ones.
+.prettierrc.json, .stylelintrc.json, .htmlvalidate.json, ty.toml, detekt.yml, lint.xml,
+and zizmor.yml. The other repos are checked with the same ones.
 
 Nothing counts as only a warning. An exception is one line, with its reason beside it.
 
@@ -22,6 +22,7 @@ import argparse
 import concurrent.futures
 import dataclasses
 import hashlib
+import importlib
 import json
 import os
 import re
@@ -30,12 +31,15 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+import threading
 import time
 import urllib.request
 import zipfile
 from collections.abc import Callable, Sequence
 from pathlib import Path
+from types import ModuleType
 from typing import cast
+from xml.etree import ElementTree as ET
 
 from repo import AWAY, PANE
 
@@ -48,7 +52,10 @@ OTHERS = AWAY / 'standards'
 LOCK = HERE / 'standards.lock.json'
 NEEDS = HERE / 'standards.txt'
 STAMP = '.made.from'
+COMPILING = threading.Lock()  # two checks read the compiled app, and only one may make it
 
+# Kotlin's compiler and Android Lint still use a part of Java that will go one day
+UNSAFE_IS_KNOWN = '--sun-misc-unsafe-memory-access=allow'
 KOTLIN_TARGET = '17'  # which Java's classes Kotlin's are like
 
 # Files that others made, or that a tool writes. Nobody here can correct them.
@@ -97,7 +104,7 @@ def run(command: Sequence[str | Path], at: Path) -> tuple[int, str]:
         text=True,
         encoding='utf-8',
         errors='replace',
-        env={**os.environ, 'NO_COLOR': '1', 'PYTHONUTF8': '1'},
+        env={**os.environ, 'NO_COLOR': '1', 'PYTHONUTF8': '1', 'JAVA_OPTS': UNSAFE_IS_KNOWN},
         check=False,
     )
     return ended.returncode, ended.stdout
@@ -266,7 +273,7 @@ def kotlin(files: Sequence[str | Path], classpath: Sequence[Path], to: Path) -> 
         *(
             'java',
             '-Xmx2g',
-            '--sun-misc-unsafe-memory-access=allow',
+            UNSAFE_IS_KNOWN,
             '-cp',
             str(kotlinc() / 'lib/kotlin-compiler.jar'),
         ),
@@ -285,15 +292,49 @@ def kotlin(files: Sequence[str | Path], classpath: Sequence[Path], to: Path) -> 
     ]
 
 
+def builder() -> ModuleType:
+    """Give the script that builds the app. It uses this one too, so it's not at the top."""
+    sys.path.insert(0, str(PANE / 'android'))
+    return importlib.import_module('build_app')
+
+
+def lint(at: Path, files: list[str]) -> list[list[str]]:
+    """Give the command for Android Lint, which is told what the app is made of in a file.
+
+    It's a part of Android's own tools. Whoever builds with Gradle gets such a file from that.
+    """
+    app = builder()
+    with COMPILING:
+        compiled = app.compiled()[1:] if at == PANE else []
+    folder = Path(files[0]).parent
+    parts = [('manifest', 'file', Path(files[0]))]
+    parts += [('resource', 'file', file) for file in sorted((at / folder / 'res').rglob('*.*'))]
+    parts += [('src', 'file', file) for file in sorted((at / folder / 'kotlin').rglob('*.kt'))]
+    parts += [('classpath', 'jar', part) for part in compiled]
+    root = ET.Element('project')
+    ET.SubElement(root, 'sdk', dir=app.SDK.as_posix())
+    ET.SubElement(root, 'root', dir=at.as_posix())
+    number = re.sub(r'\D*(\d+).*', r'\1', app.PLATFORM.parent.name)
+    module = {'name': 'app', 'android': 'true', 'compile-sdk-version': number}
+    its = ET.SubElement(root, 'module', module)
+    for name, kind, file in parts:
+        ET.SubElement(its, name, {kind: (at / file).as_posix()})
+    listed = AWAY / 'build' / f'lint.{hashlib.sha256(str(at).encode()).hexdigest()[:8]}.xml'
+    listed.parent.mkdir(parents=True, exist_ok=True)
+    ET.ElementTree(root).write(listed, encoding='utf-8')
+    program = app.SDK / 'cmdline-tools/latest/bin' / ('lint.bat' if WINDOWS else 'lint')
+    options = ('-Wall', '-Werror', '--exitcode', '--offline', '--quiet', '--nolines')
+    settings = ('--config', str(PANE / 'lint.xml'))
+    return [[str(program), '--project', str(listed), *settings, *options]]
+
+
 def detekt(at: Path, files: list[str]) -> list[list[str]]:
     """Give the command for detekt, which has to know what the code it reads is compiled with."""
     classpath = [kotlinc() / 'lib/kotlin-stdlib.jar']
     if at == PANE:
-        sys.path.insert(0, str(PANE / 'android'))
-        import build_app  # noqa: PLC0415 - these two use each other
-
-        needs = [other('junit'), other('jacoco-agent')]
-        classpath = [*needs, *build_app.compiled()]
+        with COMPILING:
+            app = builder().compiled()
+        classpath = [other('junit'), other('jacoco-agent'), *app]
     settings = PANE / 'detekt.yml'
     friends = with_friends(classpath)
     # The tests' stand-ins would be taken for the real classes everywhere else
@@ -429,6 +470,12 @@ CHECKS = (
         detekt,
     ),
     Check(
+        'lint',
+        "Android's own rules, on the app as a whole",
+        re.compile(r'(^|/)android/AndroidManifest\.xml$'),
+        lint,
+    ),
+    Check(
         'actionlint',
         "GitHub's workflow syntax",
         re.compile(r'^\.github/workflows/[^/]+\.ya?ml$'),
@@ -550,6 +597,10 @@ jobs:
 UNSAFE = """/** A. */
 fun a(b: String?): Int = b!!.length
 """
+DEBUGGABLE = """<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="a.b">
+  <application android:debuggable="true" android:label="A" />
+</manifest>
+"""
 UNUSED = """fun a(): Int {
   val b = 1
   return 2
@@ -565,6 +616,7 @@ PLANTED = {
     'html-validate': ('a.html', '<!DOCTYPE html>\n<html><body><img src="a.png"></body></html>\n'),
     'ktfmt': ('A.kt', 'class A { val  a = 1 }\n'),
     'detekt': ('A.kt', UNSAFE),
+    'lint': ('android/AndroidManifest.xml', DEBUGGABLE),
     'actionlint': ('.github/workflows/a.yml', 'on: push\njobs:\n  a:\n    runs-on: nowhere\n'),
     'zizmor': (
         '.github/workflows/a.yml',

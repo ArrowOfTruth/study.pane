@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Android Lint checks the app (tools/standards.py). Every rule is on, also those that Lint leaves
+     out by itself, but for the ones here, each with its reason. They're in the shared rules'
+     standards.md too, and the user sees that list. -->
+<lint>
+  <!-- About a small step that Kotlin puts between two classes of one file. R8 takes those out -->
+  <issue id="SyntheticAccessor" severity="ignore" />
+</lint>
