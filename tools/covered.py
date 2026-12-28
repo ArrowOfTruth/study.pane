@@ -17,7 +17,7 @@ What ran is written in PANE_MEASURED, or in covered/ of the folder for what is t
 course.tools/where.py). A part of it can come from another computer: names of files count from the
 repo's folder. The virtual tablets need an app that's made for measuring:
 
-    python android/build_app.py --measured --out DIR
+    python apps/android/build_app.py --measured --out DIR
     python tools/covered.py run python tests/run.py tablet --apk DIR/measured.apk
 
 Code that no test can reach is marked with its reason, for coverage.py as "pragma: no cover", and
@@ -45,9 +45,9 @@ from where import utf8
 LEAST = 90  # of a hundred branches, in each language (the user, 2026.12.27)
 HERE = Path(__file__).resolve().parent
 STARTS = PANE / 'tests/runners/measured'  # Python loads what's in it at every start
-SCRIPTS = ('windows/**/*.js', 'shared/**/*.js', 'android/page/*.js')
-PYTHON = ('course.tools', 'windows', 'android', 'tools')
-KOTLIN = 'android/kotlin'
+SCRIPTS = ('apps/windows/**/*.js', 'apps/shared/**/*.js', 'apps/android/page/*.js')
+PYTHON = ('course.tools', 'apps/windows', 'apps/android', 'tools')
+KOTLIN = 'apps/android/kotlin'
 
 
 @dataclasses.dataclass

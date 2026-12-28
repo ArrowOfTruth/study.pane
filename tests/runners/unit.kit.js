@@ -6,10 +6,10 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import vm from 'node:vm';
-import * as cards from '../../shared/rules/cards.js';
-import * as dates from '../../shared/rules/dates.js';
-import * as rules from '../../shared/rules/rules.js';
-import {HOME, PANE} from '../../windows/where.js';
+import * as cards from '../../apps/shared/rules/cards.js';
+import * as dates from '../../apps/shared/rules/dates.js';
+import * as rules from '../../apps/shared/rules/rules.js';
+import {HOME, PANE} from '../../apps/windows/where.js';
 
 const read = f => fs.readFileSync(path.join(PANE, f), 'utf8');
 const C = 'kite.101';
@@ -196,7 +196,7 @@ function tablet(first) {
   box.window = box;
   vm.runInContext(
     bundle(
-      "import './android/page/tablet.js'; import './shared/rules/notebook.js'; import './shared/rules/palette.js'; import { app } from './shared/page/app.js'; app.apart = { OWN: '' };",
+      "import './apps/android/page/tablet.js'; import './apps/shared/rules/notebook.js'; import './apps/shared/rules/palette.js'; import { app } from './apps/shared/page/app.js'; app.apart = { OWN: '' };",
     ),
     box,
   );
@@ -260,10 +260,10 @@ const every = (n, exam, lines = [], at = NOON, counts = [1, 1]) =>
   cards.all(deck(n), [unitOf(exam, counts)], {[C]: cards.replay(lines)}, at);
 const key = k => `ch.18:C-${k}`;
 
-export * as notes from '../../shared/rules/notebook.js';
-export * as colors from '../../shared/rules/palette.js';
-export {YOURS} from '../../shared/rules/yours.js';
-export {Progress} from '../../windows/progress.js';
+export * as notes from '../../apps/shared/rules/notebook.js';
+export * as colors from '../../apps/shared/rules/palette.js';
+export {YOURS} from '../../apps/shared/rules/yours.js';
+export {Progress} from '../../apps/windows/progress.js';
 export {
   assert,
   fs,

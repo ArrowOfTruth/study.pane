@@ -4,7 +4,7 @@ import {dialog} from 'electron';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import {HOME} from '../../windows/where.js';
+import {HOME} from '../../apps/windows/where.js';
 
 export const run = async t => {
   const {say, calm, until, byKind, js, shot} = t;

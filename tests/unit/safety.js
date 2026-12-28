@@ -11,9 +11,9 @@ const files = (dir, ends) =>
 
 test('every page of ours loads only what comes with it: nothing from the internet, and no script written into a page', () => {
   const pages = [
-    ...files('shared/page', '.html'),
-    ...files('windows/page', '.html'),
-    ...files('android/page', '.html'),
+    ...files('apps/shared/page', '.html'),
+    ...files('apps/windows/page', '.html'),
+    ...files('apps/android/page', '.html'),
   ];
   assert.ok(pages.length >= 8);
   for (const f of pages) {
@@ -36,7 +36,7 @@ test('every page of ours loads only what comes with it: nothing from the interne
 });
 
 test('every window of the pane is shut off from the computer: a page never gets Node', () => {
-  const main = read('windows/main.js');
+  const main = read('apps/windows/main.js');
   const made = main.split('new BrowserWindow(').slice(1);
   assert.ok(made.length >= 2);
   for (const m of made) {
@@ -46,7 +46,10 @@ test('every window of the pane is shut off from the computer: a page never gets 
       'a window without them',
     );
   }
-  for (const f of [...files('windows', '.js'), ...files('shared', '.js')]) {
+  for (const f of [
+    ...files('apps/windows', '.js'),
+    ...files('apps/shared', '.js'),
+  ]) {
     assert.doesNotMatch(
       read(f),
       /nodeIntegration: true|contextIsolation: false|sandbox: false|webSecurity: false|\beval\(|new Function\(/,
@@ -57,7 +60,7 @@ test('every window of the pane is shut off from the computer: a page never gets 
 });
 
 test("the Android app: other apps can open only its three front doors, nothing is copied by Android's backup, and everything it asks the internet for is encrypted", () => {
-  const m = read(files('android', 'AndroidManifest.xml')[0]);
+  const m = read(files('apps/android', 'AndroidManifest.xml')[0]);
   const open = [
     ...m.matchAll(
       /<(activity|service|provider|receiver)\b[^>]*android:name="([^"]+)"[^>]*>/g,
@@ -70,7 +73,7 @@ test("the Android app: other apps can open only its three front doors, nothing i
     '.MainActivity',
     '.ShareActivity',
   ]);
-  const share = read(files('android', 'ShareActivity.kt')[0]);
+  const share = read(files('apps/android', 'ShareActivity.kt')[0]);
   assert.ok(
     share.includes(
       'it.scheme == "content" && it.authority != "$packageName.files"',
@@ -83,14 +86,14 @@ test("the Android app: other apps can open only its three front doors, nothing i
     /READ_CONTACTS|ACCESS_FINE|ACCESS_COARSE|CAMERA|RECORD_AUDIO|MANAGE_EXTERNAL|READ_EXTERNAL|READ_MEDIA/,
     'it asks for more than it needs',
   );
-  const net = read('android/res/xml/network.xml');
+  const net = read('apps/android/res/xml/network.xml');
   assert.match(net, /<base-config cleartextTrafficPermitted="false"/);
   assert.deepEqual(
     [...net.matchAll(/<domain[^>]*>([^<]+)</g)].map(x => x[1]),
     ['127.0.0.1'],
     'only the stand-in for Microsoft, on the device itself',
   );
-  for (const f of files('android/kotlin', '.kt')) {
+  for (const f of files('apps/android/kotlin', '.kt')) {
     assert.doesNotMatch(
       read(f).replace(String.raw`http://127\.0\.0\.1`, ''),
       /"http:\/\//,
@@ -101,9 +104,9 @@ test("the Android app: other apps can open only its three front doors, nothing i
 
 test('no key, password, or sign-in is written in the code', () => {
   for (const f of [
-    'windows',
-    'shared',
-    'android',
+    'apps/windows',
+    'apps/shared',
+    'apps/android',
     'tools',
     'course.tools',
   ].flatMap(d => ['.js', '.py', '.java', '.kt'].flatMap(e => files(d, e)))) {

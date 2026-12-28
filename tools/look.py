@@ -180,10 +180,10 @@ def test() -> None:
     )
     assert (
         FILES.search('a/study.pane.jks')
-        and FILES.search('android/signing/x')
+        and FILES.search('apps/android/signing/x')
         and FILES.search('b.pdf')
-        and not FILES.search('windows/page/pdf.js')
-        and not FILES.search('windows/progress.js')
+        and not FILES.search('apps/windows/page/pdf.js')
+        and not FILES.search('apps/windows/progress.js')
     )
     print('look.py: all right')
 

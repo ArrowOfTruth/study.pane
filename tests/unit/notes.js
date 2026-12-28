@@ -1,10 +1,10 @@
-// The typed notes (shared/rules/notebook.js).
+// The typed notes (apps/shared/rules/notebook.js).
 import test from 'node:test';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import * as pages from '../../windows/pages.js';
+import * as pages from '../../apps/windows/pages.js';
 import {assert, notes} from '../runners/unit.kit.js';
 
 test('a note typed on two devices: the one that has seen the other wins, else both stay, in every order', () => {

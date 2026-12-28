@@ -100,7 +100,7 @@ jobs:
       - name: build the app, not signed yet
         env:
           PANE_AWAY: '${{ runner.temp }}/away'
-        run: python3 android/build_app.py --unsigned --out app
+        run: python3 apps/android/build_app.py --unsigned --out app
       - name: hand the app to the virtual tablets
         uses: actions/upload-artifact@v7
         with:
@@ -169,7 +169,7 @@ jobs:
             for i in $(seq 60); do # it's asked for sparingly: all the tablets together have 1,000 questions an hour
               sleep 8
               if [ "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?name=android-app-unsigned" -q .total_count)" = 1 ]; then
-                gh run download "$GITHUB_RUN_ID" -n android-app-unsigned -D got && python3 android/build_app.py --sign got/unsigned.apk --out signed && mv signed/study.pane.apk app/ && return
+                gh run download "$GITHUB_RUN_ID" -n android-app-unsigned -D got && python3 apps/android/build_app.py --sign got/unsigned.apk --out signed && mv signed/study.pane.apk app/ && return
               fi
               [ $((i % 8)) = 0 ] && [ "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?per_page=100" -q '.jobs[] | select(.name == "build the Android app, and test its own rules one by one") | .conclusion')" = failure ] && break
             done
@@ -266,7 +266,7 @@ jobs:
           fail-on-cache-miss: true
       - name: get Electron, which runs the pane
         run: |
-          python windows/get_program.py "$RUNNER_TEMP" > get.txt 2>&1 || { cat get.txt; exit 1; }
+          python apps/windows/get_program.py "$RUNNER_TEMP" > get.txt 2>&1 || { cat get.txt; exit 1; }
           mkdir -p "$RUNNER_TEMP/pane"
       - name: run the unit tests, and each window's test in hidden windows
         env:
@@ -335,7 +335,7 @@ jobs:
           key: "installer-maker-${{ hashFiles('tools/installer/package-lock.json') }}"
       - name: build the installer, and try it for real
         run: |
-          python windows/get_program.py "$RUNNER_TEMP" > get.txt 2>&1 || { cat get.txt; exit 1; }
+          python apps/windows/get_program.py "$RUNNER_TEMP" > get.txt 2>&1 || { cat get.txt; exit 1; }
           python tools/package.py older older > older.txt 2>&1 & older=$!
           python tools/package.py windows packages
           wait "$older" || { cat older.txt; exit 1; }
@@ -433,7 +433,7 @@ jobs:
           mkdir "$PANE_KEYS"
           printf %s "$KEY" | base64 -d > "$PANE_KEYS/study.pane.jks"
           printf %s "$PASSWORD" > "$PANE_KEYS/password.txt"
-          python3 android/build_app.py --sign app/unsigned.apk --out packages
+          python3 apps/android/build_app.py --sign app/unsigned.apk --out packages
           rm -rf "$PANE_KEYS"
           python3 tools/package.py release packages
       - name: get the readme's pictures from the tests

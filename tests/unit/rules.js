@@ -1,5 +1,5 @@
-// The rules of vids, books, and wkshts (shared/rules/rules.js): what counts,
-// where you go on, and which page goes with what.
+// The rules of vids, books, and wkshts (apps/shared/rules/rules.js): what
+// counts, where you go on, and which page goes with what.
 import test from 'node:test';
 import {V, assert, rules} from '../runners/unit.kit.js';
 

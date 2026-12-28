@@ -13,7 +13,7 @@ live, away }, each only when it isn't where it's expected:
     OWN    this computer's own folder for the pane, study.pane in yours: which folder the courses
            are in, and the courses, unless you moved them (STUDY_PANE_OWN, for tests)
     HOME   the folder with the courses in it: the one the pane keeps in step with OneDrive
-           (windows/syncing.js), or the variable STUDY_PANE_COURSES, for tests
+           (apps/windows/syncing/syncing.js), or the variable STUDY_PANE_COURSES, for tests
     SYNC   what syncs between your devices: study.pane/cloud.sync/ in the courses' folder. While
            working on the code it's another one, in AWAY
     YOURS  the one your devices really use. The scripts that make something for them write there

@@ -22,7 +22,7 @@ from pathlib import Path
 
 PANE = Path(__file__).resolve().parents[2]
 HERE = PANE / 'tests/sync'
-sys.path.insert(0, str(PANE / 'android'))
+sys.path.insert(0, str(PANE / 'apps/android'))
 import build_app as b  # noqa: E402 - found once the path above is set
 import standards  # noqa: E402 - the same
 

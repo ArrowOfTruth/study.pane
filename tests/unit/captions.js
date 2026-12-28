@@ -1,8 +1,8 @@
-// A vid's captions, made from the time of each word (windows/captions.js).
+// A vid's captions, made from the time of each word (apps/windows/captions.js).
 import test from 'node:test';
-import * as rules from '../../shared/rules/rules.js';
-import {captions, name, write} from '../../windows/captions.js';
-import {scan} from '../../windows/courses.js';
+import * as rules from '../../apps/shared/rules/rules.js';
+import {captions, name, write} from '../../apps/windows/captions.js';
+import {scan} from '../../apps/windows/courses.js';
 import {HOME, assert, folder, fs, path} from '../runners/unit.kit.js';
 
 const talk = (text, at = 0, each = 0.4) =>
@@ -96,7 +96,7 @@ test('the Android app has the same sizes', () => {
   const kotlin = fs.readFileSync(
     path.join(
       import.meta.dirname,
-      '../../android/kotlin/study/pane/app/Said.kt',
+      '../../apps/android/kotlin/study/pane/app/Said.kt',
     ),
     'utf8',
   );

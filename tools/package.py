@@ -46,7 +46,7 @@ from repo import PANE, PROGRAM, REPO, git
 from where import sure
 
 NAMES = ('study.pane.setup.exe', 'study.pane.apk', 'version.json')
-CODE = ('windows', 'shared')  # what the pane is made from, without any .py
+CODE = ('apps/windows', 'apps/shared')  # what the pane is made from, without any .py
 INSTALLER = PANE / 'tools/installer'
 NOTES = """Study Pane for Windows, and its Android app.
 
@@ -119,16 +119,17 @@ def folder(at: Path, version: str, pane: str, program: Path) -> None:
     is.
     """
     if not (program / 'study.pane.exe').exists():
-        sys.exit(f'{program} has no program in it: windows/get_program.py gets it.')
+        sys.exit(f'{program} has no program in it: apps/windows/get_program.py gets it.')
     shutil.copytree(
         program, at, ignore=lambda d, _: ['app'] if Path(d) == program / 'resources' else []
     )
     build.build(kinds=('windows',))
     app = at / 'resources/app'
     for f in (
-        *(PANE / 'windows').glob('*.js'),
-        *(PANE / 'shared/rules').glob('*.js'),
-        PANE / 'shared/kinds.json',
+        *(PANE / 'apps/windows').glob('*.js'),
+        *(PANE / 'apps/windows/syncing').glob('*.js'),
+        *(PANE / 'apps/shared/rules').glob('*.js'),
+        PANE / 'apps/shared/kinds.json',
         *(f for f in (build.BUILT / 'windows').iterdir() if f.suffix != '.map'),
         *(PANE / 'notices').iterdir(),
     ):
@@ -151,7 +152,7 @@ def folder(at: Path, version: str, pane: str, program: Path) -> None:
     (app / 'index.js').write_text(
         "import {pathToFileURL} from 'node:url';\n"
         'const test = process.env.STUDY_PANE_TEST;\n'
-        "await import(test ? pathToFileURL(test) : './windows/main.js');\n"
+        "await import(test ? pathToFileURL(test) : './apps/windows/main.js');\n"
     )
     (app / 'version.json').write_text(json.dumps({'version': version, 'pane': pane}) + '\n')
 
@@ -352,11 +353,12 @@ def test() -> None:
             app + 'index.js',
             app + 'package.json',
             app + 'version.json',
-            app + 'windows/main.js',
-            app + 'shared/rules/rules.js',
+            app + 'apps/windows/main.js',
+            app + 'apps/windows/syncing/syncing.js',
+            app + 'apps/shared/rules/rules.js',
             app + 'built/windows/main.html',
             app + 'built/windows/main.js',
-            app + 'shared/kinds.json',
+            app + 'apps/shared/kinds.json',
             app + 'notices/readme.md',
         } <= has, has
         assert not [

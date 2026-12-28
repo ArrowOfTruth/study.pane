@@ -1,4 +1,4 @@
-// The calendar's colors, chosen in Settings (shared/rules/palette.js).
+// The calendar's colors, chosen in Settings (apps/shared/rules/palette.js).
 import test from 'node:test';
 import {
   C,

@@ -21,7 +21,7 @@ const {mergeProcessCovs} = createRequire(require.resolve('c8'))(
 );
 
 const PANE = path.resolve(import.meta.dirname, '..');
-const OURS = /^(windows|shared|android\/page)\/.*\.js$/;
+const OURS = /^apps\/(windows|shared|android\/page)\/.*\.js$/;
 const BUILT = /^built\/(windows|android)\/[^/]+\.js$/;
 const AT_ONCE = 50; // files to add up at a time
 const ALIKE = 5; // so many words the same, and the two texts are in step again

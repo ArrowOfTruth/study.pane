@@ -1,7 +1,12 @@
 // A course, read from its folders (courses.js).
 import test from 'node:test';
-import {answers, answersPdf, scan, slidesPdf} from '../../windows/courses.js';
-import * as where from '../../windows/where.js';
+import {
+  answers,
+  answersPdf,
+  scan,
+  slidesPdf,
+} from '../../apps/windows/courses.js';
+import * as where from '../../apps/windows/where.js';
 import {V, assert, folder, fs, path, put} from '../runners/unit.kit.js';
 /**
  * A small course in the layout that readme.md describes: a chapter with two

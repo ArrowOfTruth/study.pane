@@ -1,13 +1,13 @@
-// The computer's own syncing (windows/syncing.js, cloud.js, onedrive.js,
-// live.js), with a stand-in for Microsoft on this computer.
+// The computer's own syncing (apps/windows/syncing/syncing.js, cloud.js,
+// onedrive.js, live.js), with a stand-in for Microsoft on this computer.
 // tests/sync/computer/fuzz.js does the same at random, for much longer.
 import test from 'node:test';
 import cp from 'node:child_process';
 import {pathToFileURL} from 'node:url';
-import {Cloud, day, dayOf, decide} from '../../windows/cloud.js';
-import {Live} from '../../windows/live.js';
-import {Drive} from '../../windows/onedrive.js';
-import {Syncing, kind} from '../../windows/syncing.js';
+import {Cloud, day, dayOf, decide} from '../../apps/windows/syncing/cloud.js';
+import {Live} from '../../apps/windows/syncing/live.js';
+import {Drive} from '../../apps/windows/syncing/onedrive.js';
+import {Syncing, kind} from '../../apps/windows/syncing/syncing.js';
 import {PANE, assert, fs, os, path} from '../runners/unit.kit.js';
 import {Fake, round} from '../sync/computer/fuzz.js';
 import {server} from '../sync/computer/server.js';
@@ -583,10 +583,10 @@ test('what is written goes up, what is written elsewhere comes down, many files 
 
 test('nothing is left of the old folder and the way back to it', () => {
   for (const f of [
-    'windows/syncing.js',
-    'windows/main.js',
-    'windows/page/syncing.js',
-    'windows/where.js',
+    'apps/windows/syncing/syncing.js',
+    'apps/windows/main.js',
+    'apps/windows/page/syncing.js',
+    'apps/windows/where.js',
     'course.tools/where.py',
   ]) {
     assert.doesNotMatch(
@@ -614,7 +614,7 @@ test('the folder you chose is the one the pane and its scripts use, and one with
       [
         '--input-type=module',
         '-e',
-        `import {HOME} from '${pathToFileURL(path.join(PANE, 'windows/where.js'))}'; process.stdout.write(String(HOME))`,
+        `import {HOME} from '${pathToFileURL(path.join(PANE, 'apps/windows/where.js'))}'; process.stdout.write(String(HOME))`,
       ],
       {env, encoding: 'utf8'},
     );

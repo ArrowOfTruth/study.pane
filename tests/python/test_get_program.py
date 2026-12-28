@@ -1,4 +1,4 @@
-"""Tests of windows/get_program.py: getting Electron, and putting it in place of the old one."""
+"""Tests of apps/windows/get_program.py: getting Electron, and swapping it for the old one."""
 
 import sys
 from collections.abc import Callable
@@ -94,6 +94,6 @@ class Getting(Case):
         (self.folder / 'program/resources').mkdir(parents=True)
         self.go('--start')
         self.assertTrue((self.folder / 'program/resources/app/package.json').exists())
-        self.stops('python windows/get_program.py', self.go)
+        self.stops('python apps/windows/get_program.py', self.go)
         self.instead(get_program.shutil, which=lambda _: None)
         self.stops('Node.js is not installed', self.go, str(self.folder))

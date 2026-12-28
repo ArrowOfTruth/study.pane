@@ -339,7 +339,7 @@ one =
     ? null
     : await import(pathToFileURL(process.env.PT_CASE));
 one?.before?.(its);
-await import('../../windows/main.js');
+await import('../../apps/windows/main.js');
 if (one) {
   app
     .whenReady()

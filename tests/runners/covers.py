@@ -54,7 +54,7 @@ def files(kind: str) -> dict[str, str]:
     """
     if kind == 'tablet':
         s = sure(
-            importlib.util.spec_from_file_location('build_app', PANE / 'android/build_app.py')
+            importlib.util.spec_from_file_location('build_app', PANE / 'apps/android/build_app.py')
         )
         b = importlib.util.module_from_spec(s)
         sure(s.loader).exec_module(b)
@@ -62,16 +62,21 @@ def files(kind: str) -> dict[str, str]:
             *b.SHARED,
             *(
                 p
-                for p in (PANE / 'android').rglob('*')
+                for p in (PANE / 'apps/android').rglob('*')
                 if p.is_file() and not {'signing', '__pycache__'} & set(p.parts)
             ),
         ]
     else:
         its = [
-            *(PANE / 'windows').glob('*.js'),
+            *(PANE / 'apps/windows').glob('*.js'),
             *(
                 p
-                for d in ('windows/page', 'shared/page', 'shared/rules')
+                for d in (
+                    'apps/windows/page',
+                    'apps/windows/syncing',
+                    'apps/shared/page',
+                    'apps/shared/rules',
+                )
                 for p in (PANE / d).iterdir()
                 if p.is_file()
             ),

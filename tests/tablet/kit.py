@@ -230,7 +230,7 @@ def fresh(tool: str = 'PEN', **more: object) -> None:
             sure(
                 re.search(
                     r'SNAPSHOT = (\d+)',
-                    (PANE / 'shared/rules/rules.js').read_text(encoding='utf-8'),
+                    (PANE / 'apps/shared/rules/rules.js').read_text(encoding='utf-8'),
                 )
             )[1]
         ),

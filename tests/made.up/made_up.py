@@ -56,7 +56,7 @@ STILL = (
     # 3984 -c:v libx264 -tune stillimage -g 300 -pix_fmt yuv420p
 )
 OUT = Path(os.environ.get('PANE_MADE_UP') or AWAY / 'made.up').resolve()
-KINDS = PANE / 'shared/kinds.json'
+KINDS = PANE / 'apps/shared/kinds.json'
 WIDE = (1224, 720)  # a wksht's page
 ENCODE = {
     'h264': ['-c:v', 'libx264', '-preset', 'ultrafast', '-g', '20'],

@@ -65,9 +65,9 @@ sys.path[:0] = [str(PANE / d) for d in ('tools', 'course.tools')]
 from where import AWAY, PROGRAM, sure, utf8  # noqa: E402 - found once the path above is set
 
 LIBS, BUILD, GET = (
-    PANE / 'android/libs.txt',
-    PANE / 'android/build_app.py',
-    PANE / 'windows/get_program.py',
+    PANE / 'apps/android/libs.txt',
+    PANE / 'apps/android/build_app.py',
+    PANE / 'apps/windows/get_program.py',
 )
 FLOWS = sorted((PANE / '.github').rglob('*.yml'))
 PACKAGE, INSTALLER = PANE / 'tools/package.py', PANE / 'tools/installer'

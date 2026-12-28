@@ -574,7 +574,7 @@ def main() -> None:
                     sys.executable,
                     '-X',
                     'utf8',
-                    str(PANE / 'android/build_app.py'),
+                    str(PANE / 'apps/android/build_app.py'),
                     '--out',
                     str(tablet.out),
                 ],

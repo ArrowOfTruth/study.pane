@@ -46,13 +46,13 @@ from repo import DEV, PANE, SYNC, TRIAL
 from where import sure
 
 PARTS = (
-    'android',
+    'apps/android',
+    'apps/shared',
+    'apps/windows',
     'course.tools',
-    'shared',
     'tests',
-    'windows',
 )  # the folders with the pane's code
-PANE_ONLY = ('course.tools', 'shared', 'windows')  # what the windows are tested on
+PANE_ONLY = ('apps/shared', 'apps/windows', 'course.tools')  # what the windows are tested on
 APK = SYNC / 'tablet/study.pane.apk'  # the app that the tests have been running on
 YOURS = 'tests/unit/courses.js'  # what the pane needs of a course's files
 RECORD = TRIAL / 'tested.json'
@@ -73,7 +73,7 @@ def load(name: str, at: Path) -> ModuleType:
 
 def builder(at: Path = PANE) -> ModuleType:
     """Return that copy's build_app.py."""
-    return load('android/build_app.py', at)
+    return load('apps/android/build_app.py', at)
 
 
 def sha(f: Path) -> str:
@@ -351,21 +351,22 @@ def test() -> None:
             take(lines, r, now) == ['d'] and rest() == [] and read(r)['tablet']['again'] == ['c']
         ), "GitHub's results, in order, without the ones of other code"
         for n, s in (
-            ('shared/a.js', 'a\n'),
-            ('windows/b.js', 'b'),
-            ('android/signing/k', 'k'),
+            ('apps/shared/a.js', 'a\n'),
+            ('apps/windows/b.js', 'b'),
+            ('apps/android/signing/k', 'k'),
             ('tools/updates.held.json', '{}'),
         ):
             f = t / n
             f.parent.mkdir(parents=True, exist_ok=True)
             f.write_bytes(s.encode())
         was = pane(t)
-        (t / 'shared/a.js').write_bytes(b'a\r\n')
-        (t / 'android/signing/k').write_bytes(b'k2')
+        (t / 'apps/shared/a.js').write_bytes(b'a\r\n')
+        (t / 'apps/android/signing/k').write_bytes(b'k2')
         (t / 'tools/updates.held.json').write_bytes(b'{"x": 1}')
         assert pane(t) == was, 'line endings, the key, and what failed before are not the code'
-        (t / 'shared/a.js').write_bytes(b'b\n')
-        assert pane(t) != was and pane(t, ('windows',)) == pane(t, ('windows', 'tests')) != pane(t)
+        (t / 'apps/shared/a.js').write_bytes(b'b\n')
+        only = pane(t, ('apps/windows',))
+        assert pane(t) != was and only == pane(t, ('apps/windows', 'tests')) != pane(t)
     print('tested.py: all right')
 
 

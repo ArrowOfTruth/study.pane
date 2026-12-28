@@ -50,7 +50,7 @@ def courses6() -> tuple[dict[str, bytes], dict[str, bytes]]:
     if not (top / 'made').exists():
         made_up.make(top, films=False)
         subprocess.run(
-            ['node', str(PANE / 'windows/snapshot.js')],
+            ['node', str(PANE / 'apps/windows/snapshot.js')],
             check=True,
             stdout=subprocess.DEVNULL,
             env={**os.environ, 'STUDY_PANE_COURSES': str(top)},

@@ -1,10 +1,15 @@
 // What the pane does when Microsoft, or the line to it, says something else
-// than what was hoped for (windows/onedrive.js and live.js). Every answer is
-// made up here, one after the other.
+// than what was hoped for (apps/windows/syncing/onedrive.js and live.js). Every
+// answer is made up here, one after the other.
 import test from 'node:test';
-import {Changed, Missing, Over, Trouble} from '../../windows/cloud.js';
-import {Live} from '../../windows/live.js';
-import {BACK, Drive} from '../../windows/onedrive.js';
+import {
+  Changed,
+  Missing,
+  Over,
+  Trouble,
+} from '../../apps/windows/syncing/cloud.js';
+import {Live} from '../../apps/windows/syncing/live.js';
+import {BACK, Drive} from '../../apps/windows/syncing/onedrive.js';
 import {assert, folder, fs, path} from '../runners/unit.kit.js';
 
 const AT = 'http://127.0.0.1:9';

@@ -1,4 +1,4 @@
-// The keys you can change (shared/rules/keys.js).
+// The keys you can change (apps/shared/rules/keys.js).
 import test from 'node:test';
 import {
   ACTIONS,
@@ -14,7 +14,7 @@ import {
   shown,
   single,
   slots,
-} from '../../shared/rules/keys.js';
+} from '../../apps/shared/rules/keys.js';
 import {assert} from '../runners/unit.kit.js';
 
 const any = () => true;

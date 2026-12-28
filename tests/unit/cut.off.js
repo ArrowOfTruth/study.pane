@@ -14,7 +14,7 @@ import {
   path,
 } from '../runners/unit.kit.js';
 
-const WRITER = `import { Progress } from '${pathToFileURL(path.join(PANE, 'windows/progress.js'))}'; const [dir, here] = process.argv.slice(1);
+const WRITER = `import { Progress } from '${pathToFileURL(path.join(PANE, 'apps/windows/progress.js'))}'; const [dir, here] = process.argv.slice(1);
 const p = new Progress(dir, 'one'); for (const k of Object.values(p.kept)) k.keepIn(here);
 for (let n = 1; ; n++) {
   p.change('${C}', 'vid:' + n, { done: new Date().toISOString() });

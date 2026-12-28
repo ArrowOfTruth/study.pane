@@ -1,10 +1,10 @@
-// One list of colors, readable everywhere (shared/page/style.css).
+// One list of colors, readable everywhere (apps/shared/page/style.css).
 import test from 'node:test';
-import {COLORS} from '../../windows/viewer.js';
+import {COLORS} from '../../apps/windows/viewer.js';
 import {PANE, assert, fs, path, read} from '../runners/unit.kit.js';
 
 test('one list of colors: readable, and the only one', () => {
-  const css = read('shared/page/style.css');
+  const css = read('apps/shared/page/style.css');
   const whole = a => (a.length === 4 ? a.replaceAll(/[0-9a-f]/g, '$&$&') : a);
   const c = Object.fromEntries(
     [...css.matchAll(/^\s*--([\w-]+): (#(?:[0-9a-f]{3}){1,2});/gm)].map(
@@ -50,13 +50,13 @@ test('one list of colors: readable, and the only one', () => {
     'a color that is not on the list',
   );
   for (const f of [
-    'shared/page/main.js',
-    'shared/page/vid.js',
-    'windows/page/pdf.js',
-    'shared/page/sheet.js',
-    'windows/page/settings.js',
-    'windows/main.js',
-    'android/page/tablet.js',
+    'apps/shared/page/main.js',
+    'apps/shared/page/vid.js',
+    'apps/windows/page/pdf.js',
+    'apps/shared/page/sheet.js',
+    'apps/windows/page/settings.js',
+    'apps/windows/main.js',
+    'apps/android/page/tablet.js',
   ]) {
     assert.doesNotMatch(read(f), /['"`: ]#(?:[0-9a-f]{3}){1,2}\b|rgba?\(/i, f);
   }
@@ -65,7 +65,7 @@ test('one list of colors: readable, and the only one', () => {
   assert.equal(COLORS.bg, c.bg);
   assert.deepEqual(
     [
-      ...read('windows/viewer.js').matchAll(
+      ...read('apps/windows/viewer.js').matchAll(
         /\bc(?:\.([a-z]\w*)|\[['"]([\w-]+)['"]\])/g,
       ),
     ]
@@ -75,13 +75,13 @@ test('one list of colors: readable, and the only one', () => {
     'a color the viewer asks for is not on the list',
   );
   assert.deepEqual(
-    [...read('windows/viewer.js').matchAll(/mix\('([\w-]+)'/g)]
+    [...read('apps/windows/viewer.js').matchAll(/mix\('([\w-]+)'/g)]
       .map(m => m[1])
       .filter(n => !COLORS[n]),
     [],
   );
   // the pens' colors
-  const app = path.join(PANE, 'android/kotlin/study/pane/app');
+  const app = path.join(PANE, 'apps/android/kotlin/study/pane/app');
   const own = new Set(['Favorites', 'PenDialog', 'Wheel']);
   for (const f of fs.readdirSync(app)) {
     if (!own.has(path.parse(f).name)) {

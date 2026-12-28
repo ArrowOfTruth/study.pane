@@ -1,5 +1,5 @@
-// Adding files to a course (windows/adding.js): what each one looks like, where
-// it goes and under what name, and that nothing is ever written over.
+// Adding files to a course (apps/windows/adding.js): what each one looks like,
+// where it goes and under what name, and that nothing is ever written over.
 import test from 'node:test';
 import zlib from 'node:zlib';
 import {
@@ -11,8 +11,8 @@ import {
   put,
   waiting,
   words,
-} from '../../windows/adding.js';
-import {scan} from '../../windows/courses.js';
+} from '../../apps/windows/adding.js';
+import {scan} from '../../apps/windows/courses.js';
 import {HOME, assert, folder, fs, path} from '../runners/unit.kit.js';
 
 const {courses} = scan(HOME);

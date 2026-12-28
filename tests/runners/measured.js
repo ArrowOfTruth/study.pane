@@ -12,7 +12,7 @@ import {pathToFileURL} from 'node:url';
 import v8 from 'node:v8';
 
 const TO = process.env.NODE_V8_COVERAGE;
-const WINDOWS = path.resolve(import.meta.dirname, '../../windows');
+const WINDOWS = path.resolve(import.meta.dirname, '../../apps/windows');
 const LONGEST = 3000; // milliseconds to wait for a window's numbers
 const sent = []; // functions that the pane has a window run
 let parts = 0;

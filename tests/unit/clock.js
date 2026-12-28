@@ -6,7 +6,7 @@ import cp from 'node:child_process';
 import {pathToFileURL} from 'node:url';
 import {PANE, assert, path} from '../runners/unit.kit.js';
 
-const ASKS = `import * as dates from '${pathToFileURL(path.join(PANE, 'shared/rules/dates.js'))}'; import * as cards from '${pathToFileURL(path.join(PANE, 'shared/rules/cards.js'))}';
+const ASKS = `import * as dates from '${pathToFileURL(path.join(PANE, 'apps/shared/rules/dates.js'))}'; import * as cards from '${pathToFileURL(path.join(PANE, 'apps/shared/rules/cards.js'))}';
 const DAY = 864e5, out = { days: [], weeks: [], months: [], cards: [], here: new Date(2027, 0, 1).getTimezoneOffset() };
 for (let d = '2026-12-20', n = 0; n < 400; n++, d = dates.plus(d, 1)) { out.days.push(d); if (dates.between('2026-12-20', d) !== n) throw new Error(d + ' is not ' + n + ' days on'); if (dates.plus(dates.plus(d, 45), -45) !== d) throw new Error(d); }
 for (const d of ['2027-03-14', '2027-03-28', '2027-10-31', '2027-11-07', '2027-04-04']) { out.weeks.push(dates.week(d)); out.months.push(dates.month(d).flat().join()); }

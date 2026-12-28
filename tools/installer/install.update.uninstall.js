@@ -23,7 +23,7 @@ if (process.versions.electron) {
     return {response: 0};
   };
   await import(
-    pathToFileURL(path.join(process.resourcesPath, 'app/windows/main.js'))
+    pathToFileURL(path.join(process.resourcesPath, 'app/apps/windows/main.js'))
   );
 } else {
   try {

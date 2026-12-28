@@ -24,7 +24,7 @@ import cp from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import {DEV, PANE, PROGRAM} from '../../windows/where.js';
+import {DEV, PANE, PROGRAM} from '../../apps/windows/where.js';
 
 const TESTS = path.resolve(import.meta.dirname, '..');
 // or another one

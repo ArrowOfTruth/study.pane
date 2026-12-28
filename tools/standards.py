@@ -296,7 +296,7 @@ def kotlin(files: Sequence[str | Path], classpath: Sequence[Path], to: Path) -> 
 
 def builder() -> ModuleType:
     """Give the script that builds the app. It uses this one too, so it's not at the top."""
-    sys.path.insert(0, str(PANE / 'android'))
+    sys.path.insert(0, str(PANE / 'apps/android'))
     return importlib.import_module('build_app')
 
 
@@ -493,7 +493,7 @@ CHECKS = (
     Check(
         'lint',
         "Android's own rules, on the app as a whole",
-        re.compile(r'(^|/)android/AndroidManifest\.xml$'),
+        re.compile(r'(^|/)apps/android/AndroidManifest\.xml$'),
         lint,
     ),
     Check(
@@ -637,7 +637,7 @@ PLANTED = {
     'html-validate': ('a.html', '<!DOCTYPE html>\n<html><body><img src="a.png"></body></html>\n'),
     'ktfmt': ('A.kt', 'class A { val  a = 1 }\n'),
     'detekt': ('A.kt', UNSAFE),
-    'lint': ('android/AndroidManifest.xml', DEBUGGABLE),
+    'lint': ('apps/android/AndroidManifest.xml', DEBUGGABLE),
     'actionlint': ('.github/workflows/a.yml', 'on: push\njobs:\n  a:\n    runs-on: nowhere\n'),
     'zizmor': (
         '.github/workflows/a.yml',

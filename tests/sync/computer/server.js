@@ -284,5 +284,5 @@ async function server({page = 200, port = 0} = {}) {
   };
   return s;
 }
-export {Changed, Missing} from '../../../windows/cloud.js';
+export {Changed, Missing} from '../../../apps/windows/syncing/cloud.js';
 export {server, quick};

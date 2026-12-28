@@ -1,4 +1,4 @@
-// The flashcards' rules (shared/rules/cards.js).
+// The flashcards' rules (apps/shared/rules/cards.js).
 import test from 'node:test';
 import {DAY, NOON, assert, cards, every, key} from '../runners/unit.kit.js';
 

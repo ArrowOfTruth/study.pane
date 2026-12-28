@@ -1,6 +1,6 @@
-// The computer's syncing (windows/cloud.js) against a OneDrive in memory:
-// people, builders, and other devices change, move, and remove files at random
-// on both sides, also while it runs. Nothing anyone wrote may be lost.
+// The computer's syncing (apps/windows/syncing/cloud.js) against a OneDrive in
+// memory: people, builders, and other devices change, move, and remove files at
+// random on both sides, also while it runs. Nothing anyone wrote may be lost.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -11,7 +11,7 @@ import {
   Over,
   Quick,
   Trouble,
-} from '../../../windows/cloud.js';
+} from '../../../apps/windows/syncing/cloud.js';
 
 const quick = b => new Quick().add(b).end();
 

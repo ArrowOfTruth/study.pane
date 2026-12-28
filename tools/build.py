@@ -10,7 +10,7 @@ and a source map, which says which line of ours a line of it came from. It takes
 and whatever starts the pane, its tests, or a build of the app runs it first. A file is only
 written when something in it changed, since a pane that's open reads them too.
 
-What the computer's part is made of (windows/) runs as it is, and isn't here.
+What the computer's part is made of (apps/windows/) runs as it is, and isn't here.
 """
 
 import argparse
@@ -29,43 +29,43 @@ from where import utf8  # noqa: E402 - the same
 
 BUILT = PANE / 'built'
 ESBUILD = PANE / 'node_modules/esbuild'
-STYLE = 'shared/page/style.css'
+STYLE = 'apps/shared/page/style.css'
 
 # Each page: its script, and the file it starts with. The html has the page's name too.
 PAGES = {
     'windows': {
-        'main': 'shared/page/start.js',
-        'vid': 'shared/page/vid.js',
-        'answers': 'windows/page/answers.js',
-        'pdf': 'windows/page/pdf.js',
-        'settings': 'windows/page/settings.js',
-        'setup': 'windows/page/syncing.js',
+        'main': 'apps/shared/page/start.js',
+        'vid': 'apps/shared/page/vid.js',
+        'answers': 'apps/windows/page/answers.js',
+        'pdf': 'apps/windows/page/pdf.js',
+        'settings': 'apps/windows/page/settings.js',
+        'setup': 'apps/windows/page/syncing.js',
     },
     'android': {
-        'main': 'android/page/start.js',
-        'vid': 'android/page/start.vid.js',
-        'typed': 'android/page/typed.js',
-        'colors': 'android/page/in.settings.js',
+        'main': 'apps/android/page/start.js',
+        'vid': 'apps/android/page/start.vid.js',
+        'typed': 'apps/android/page/typed.js',
+        'colors': 'apps/android/page/in.settings.js',
     },
 }
 HTML = {
     'windows': {
-        'main.html': 'shared/page/main.html',
-        'vid.html': 'shared/page/vid.html',
-        'answers.html': 'windows/page/answers.html',
-        'pdf.html': 'windows/page/pdf.html',
-        'settings.html': 'windows/page/settings.html',
-        'setup.html': 'windows/page/setup.html',
+        'main.html': 'apps/shared/page/main.html',
+        'vid.html': 'apps/shared/page/vid.html',
+        'answers.html': 'apps/windows/page/answers.html',
+        'pdf.html': 'apps/windows/page/pdf.html',
+        'settings.html': 'apps/windows/page/settings.html',
+        'setup.html': 'apps/windows/page/setup.html',
     },
     'android': {
-        'app.html': 'shared/page/main.html',
-        'vid.html': 'shared/page/vid.html',
-        'typed.html': 'android/page/typed.html',
-        'colors.html': 'android/page/colors.html',
+        'app.html': 'apps/shared/page/main.html',
+        'vid.html': 'apps/shared/page/vid.html',
+        'typed.html': 'apps/android/page/typed.html',
+        'colors.html': 'apps/android/page/colors.html',
     },
 }
 # What runs before a page of the pane, with a little more allowed than the page: a script by itself
-BEFORE = {'preload': 'windows/page/preload.js', 'typing': 'windows/page/typing.js'}
+BEFORE = {'preload': 'apps/windows/page/preload.js', 'typing': 'apps/windows/page/typing.js'}
 # Electron has the newest Chromium. A tablet can have an older web view, and the colors in
 # style.css (color-mix) need at least this one
 FOR = {'windows': 'esnext', 'android': 'chrome111'}

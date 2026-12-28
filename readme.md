@@ -151,16 +151,16 @@ Study Pane is a window on a Windows computer (Electron), and an Android app for 
 
 | Folder | What it has |
 |---|---|
-| `windows/` | the computer's app, in Electron: `main.js` has the windows, `courses.js` reads the courses, and `page/` has the pages that only it has (vids, PDFs, answers, settings) |
-| `android/` | the tablet's and phone's app, in Kotlin, built without Gradle by `build_app.py`, and the pages that only it has |
-| `shared/` | what both are made of: the main screen (`page/`), with its calendar, flashcards, maps, and class notes, one list of colors, the rules both go by (`rules/`), and the kinds of files a course can have |
+| `apps/windows/` | the computer's app, in Electron: `main.js` has the windows, `courses.js` reads the courses, and `page/` has the pages that only it has (vids, PDFs, answers, settings) |
+| `apps/android/` | the tablet's and phone's app, in Kotlin, built without Gradle by `build_app.py`, and the pages that only it has |
+| `apps/shared/` | what both are made of: the main screen (`page/`), with its calendar, flashcards, maps, and class notes, one list of colors, the rules both go by (`rules/`), and the kinds of files a course can have |
 | `course.tools/` | scripts that get a course's files ready for the pane: its flashcards, where each one is in the book, and when each page of a wksht goes with its vid |
 | `tests/` | the tests, all started by `run.py`: each part's rules (`unit/`), the windows (`windows/`), the Android app on a virtual tablet (`tablet/`), and syncing (`sync/`). `made.up/` makes the courses they run on, and `runners/` runs them |
 | `tools/` | putting the pages together (`build.py`, with esbuild, into `built/`), testing on GitHub, the record of what passed, what the tests reach (`covered.py`), the pictures above (`pictures.py`), and the packages, with the Windows installer (`installer/`) |
 
 ## What a course looks like
 
-A course is a folder with `agent/course/course.json` in it, beside the other courses. `shared/kinds.json` says what kinds of files it can have, and where. To see one, make the six made-up courses that the tests use (needs Python and FFmpeg):
+A course is a folder with `agent/course/course.json` in it, beside the other courses. `apps/shared/kinds.json` says what kinds of files it can have, and where. To see one, make the six made-up courses that the tests use (needs Python and FFmpeg):
 
 ```
 python -m pip install -r tests/needs.txt
@@ -172,7 +172,7 @@ python tests/made.up/made_up.py
 The newest [release](https://github.com/ArrowOfTruth/study.pane/releases/latest) has an installer for Windows and the Android app. Both offer later versions by themselves. Or from the code, on Windows, with Node.js and Python:
 
 ```
-python windows/get_program.py <an empty folder>
+python apps/windows/get_program.py <an empty folder>
 program\study.pane.exe
 ```
 

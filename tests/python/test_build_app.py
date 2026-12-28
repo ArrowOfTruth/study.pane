@@ -1,4 +1,4 @@
-"""Tests of android/build_app.py: what it does in which order, and what stops it.
+"""Tests of apps/android/build_app.py: what it does in which order, and what stops it.
 
 The Android tools are made up here, and so is every key: that a real build works, and what comes
 out of it, is what the virtual tablets test.
@@ -198,7 +198,7 @@ class Building(Case):
         """What stops it."""
         self.instead(build_app, TOOLS=self.folder / 'none')
         self.stops('is missing: install', self.go)
-        self.put('shared/page/style.css', ':root {}')
+        self.put('apps/shared/page/style.css', ':root {}')
         self.instead(build_app, PANE=self.folder)
         self.stops("can't read its colors", build_app.look, self.folder)
 

@@ -90,7 +90,8 @@ def computer() -> Generator[Callable[[str, str, int], object]]:
     """
     js = (
         "const fs = require('fs'); "
-        f'const {{ Follow }} = require({json.dumps((PANE / "windows/follow.js").as_posix())}); '
+        'const { Follow } = require('
+        f'{json.dumps((PANE / "apps/windows/follow.js").as_posix())}); '
         'const f = new Follow(process.argv[1], () => { '
         "try { return JSON.parse(fs.readFileSync(process.argv[2], 'utf8')) } "
         'catch { return null } }); '

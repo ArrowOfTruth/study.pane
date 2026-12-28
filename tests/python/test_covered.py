@@ -11,7 +11,7 @@ import covered
 from standins import PANE, Case, Programs
 
 REACHED = {
-    'JavaScript': {'windows/a.js': covered.Reached({1: True, 2: False}, {1: (1, 2)})},
+    'JavaScript': {'apps/windows/a.js': covered.Reached({1: True, 2: False}, {1: (1, 2)})},
     'Python': {'tools/b.py': covered.Reached({1: True}, {1: (2, 2)})},
 }
 LCOV = 'SF:{}\nDA:1,3\nBRDA:1,0,jump to the function exit, or not,3\nend_of_record\n'
@@ -37,7 +37,7 @@ class Covered(Case):
         """Do what c8, coverage.py, and JaCoCo do."""
         made = self.folder / 'made'
         if 'lcovonly' in words:
-            (made / 'lcov.info').write_text(LCOV.format('windows\\a.js'))
+            (made / 'lcov.info').write_text(LCOV.format('apps\\windows\\a.js'))
         if 'lcov' in words:
             (made / 'python.info').write_text(LCOV.format(PANE / 'tools/b.py'))
         if '--xml' in words:
@@ -58,7 +58,7 @@ class Covered(Case):
         ran, made = covered.where(), self.folder / 'made'
         for name in ('javascript/coverage-1.json', 'python/.coverage.1', 'kotlin/a.exec'):
             self.put(f'ran/{name}')
-        self.assertEqual(list(covered.javascript(ran, made)), ['windows/a.js'])
+        self.assertEqual(list(covered.javascript(ran, made)), ['apps/windows/a.js'])
         its = covered.python(ran, made, PANE)
         self.assertEqual(its['tools/b.py'].branches, {1: (1, 1)}, 'its words have a comma')
         for name in ('R', 'R$id', 'Rules'):
@@ -66,7 +66,9 @@ class Covered(Case):
         its_app = SimpleNamespace(compiled=lambda: [self.folder / 'classes'])
         self.instead(covered.standards, builder=lambda: its_app, get_other=lambda _: None)
         self.said = 'Execution data for class study/pane/app/Drive$Live does not match'
-        self.assertEqual(list(covered.kotlin(ran, made)), ['android/kotlin/study/pane/app/Vid.kt'])
+        self.assertEqual(
+            list(covered.kotlin(ran, made)), ['apps/android/kotlin/study/pane/app/Vid.kt']
+        )
         self.assertEqual([f.name for f in (made / 'classes').iterdir()], ['Rules.class'])
 
     def test_numbers_of_another_app_do_not_count(self) -> None:
@@ -94,7 +96,7 @@ class Covered(Case):
 
     def test_what_nothing_reaches_is_shown(self) -> None:
         """What nothing reaches is shown."""
-        self.put('windows/a.js', 'if (a) b();\nc();\nd();\n')
+        self.put('apps/windows/a.js', 'if (a) b();\nc();\nd();\n')
         self.instead(covered, measured=lambda: REACHED, PANE=self.folder)
         self.go('missing', 'a.js')
         lines = self.printed.getvalue().splitlines()

@@ -1,4 +1,4 @@
-// The Android app's side of the main screen (android/page/).
+// The Android app's side of the main screen (apps/android/page/).
 import test from 'node:test';
 import {
   C,

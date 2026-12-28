@@ -1,5 +1,5 @@
-// What's yours (shared/rules/yours.js, progress.js): kept at once, saved to
-// this device's own files, put together from every device, and never written
+// What's yours (apps/shared/rules/yours.js, progress.js): kept at once, saved
+// to this device's own files, put together from every device, and never written
 // over.
 import test from 'node:test';
 import {

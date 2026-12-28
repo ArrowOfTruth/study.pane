@@ -1,12 +1,12 @@
 // The pages and what's around them fit together, on the computer and in the
 // Android app.
 import test from 'node:test';
-import {PROGRAM} from '../../windows/where.js';
+import {PROGRAM} from '../../apps/windows/where.js';
 import {PANE, assert, bundle, fs, path, read, vm} from '../runners/unit.kit.js';
 
 /**
- * The main screen's files: every one of shared/page/ that its start loads, and
- * what those load.
+ * The main screen's files: every one of apps/shared/page/ that its start loads,
+ * and what those load.
  */
 function reached(f, had = new Set()) {
   if (had.has(f)) return had;
@@ -16,8 +16,8 @@ function reached(f, had = new Set()) {
   }
   return had;
 }
-const PAGE = [...reached('shared/page/start.js')].filter(f =>
-  f.startsWith('shared/page/'),
+const PAGE = [...reached('apps/shared/page/start.js')].filter(f =>
+  f.startsWith('apps/shared/page/'),
 );
 const text = Object.fromEntries(PAGE.map(f => [path.basename(f), read(f)]));
 /**
@@ -62,9 +62,9 @@ function screenless(pane) {
     Node: class {},
   });
   vm.runInContext(
-    bundle(`import './shared/page/screen.js';
-${['parts', 'tools', 'calendar', 'study', 'map', 'notes', 'editor', 'colors'].map(f => `export { ${f === 'map' ? 'concept' : f} } from './shared/page/${f}.js';`).join('\n')}
-export * as rules from './shared/rules/rules.js'; export * as dates from './shared/rules/dates.js'; export * as cards from './shared/rules/cards.js'; export { defaults } from './shared/rules/keys.js';`),
+    bundle(`import './apps/shared/page/screen.js';
+${['parts', 'tools', 'calendar', 'study', 'map', 'notes', 'editor', 'colors'].map(f => `export { ${f === 'map' ? 'concept' : f} } from './apps/shared/page/${f}.js';`).join('\n')}
+export * as rules from './apps/shared/rules/rules.js'; export * as dates from './apps/shared/rules/dates.js'; export * as cards from './apps/shared/rules/cards.js'; export { defaults } from './apps/shared/rules/keys.js';`),
     box,
   );
   box.pane = pane || nothing;
@@ -75,15 +75,15 @@ test('every part of the panel has the whole shape, a key, and a line in screen.j
   const {parts, defaults} = screenless();
   const keys = defaults();
   const files = fs
-    .readdirSync(path.join(PANE, 'shared/page'))
+    .readdirSync(path.join(PANE, 'apps/shared/page'))
     .filter(
       f =>
         f.endsWith('.js') &&
-        /\bparts\.add\(/.test(read(`shared/page/${f}`)) &&
+        /\bparts\.add\(/.test(read(`apps/shared/page/${f}`)) &&
         f !== 'parts.js',
     );
   assert.deepEqual(
-    files.filter(f => !read('shared/page/screen.js').includes(`'./${f}'`)),
+    files.filter(f => !read('apps/shared/page/screen.js').includes(`'./${f}'`)),
     [],
     'a part that screen.js leaves out',
   );
@@ -124,7 +124,7 @@ test('what one script asks of another is there', () => {
     'typed.js',
     'in.settings.js',
     'in.vid.js',
-  ].map(f => [`android/page/${f}`, read(`android/page/${f}`)]);
+  ].map(f => [`apps/android/page/${f}`, read(`apps/android/page/${f}`)]);
   let n = 0;
   for (const [f, s] of [...Object.entries(text), ...app]) {
     for (const [, who, what] of s.matchAll(
@@ -153,9 +153,12 @@ test('everything the main screen asks for is there in both apps', () => {
       .map(m => m[1]),
   );
   assert.ok(asked.size > 5 && can.size);
-  for (const f of ['windows/page/preload.js', 'android/page/tablet.js']) {
+  for (const f of [
+    'apps/windows/page/preload.js',
+    'apps/android/page/tablet.js',
+  ]) {
     for (const a of asked) {
-      if (a !== 'signIn' || f !== 'windows/page/preload.js') {
+      if (a !== 'signIn' || f !== 'apps/windows/page/preload.js') {
         assert.match(
           read(f),
           new RegExp(`^\\s+${a}: `, 'm'),
@@ -176,10 +179,10 @@ test('everything the main screen asks for is there in both apps', () => {
 
 test("the vid's page is one page: everything it asks for is there in both apps, or it asks first whether it is", () => {
   const its = ['vid', 'sheet', 'captions']
-    .map(f => read(`shared/page/${f}.js`))
+    .map(f => read(`apps/shared/page/${f}.js`))
     .join('\n')
     .replace(/class Sheet \{[\s\S]*/, '');
-  const app = read('android/page/in.vid.js');
+  const app = read('apps/android/page/in.vid.js');
   const can = f => new RegExp(`^\\s+(?:async )?${f}(?:: |\\()`, 'm');
   const asked = new Set([...its.matchAll(/\bpane\.(\w+)\(/g)].map(m => m[1]));
   const first = new Set(
@@ -202,7 +205,7 @@ test("the vid's page is one page: everything it asks for is there in both apps, 
   for (const a of asked) {
     if (!first.has(a)) {
       assert.match(
-        read('windows/page/preload.js'),
+        read('apps/windows/page/preload.js'),
         can(a),
         `preload.js has no ${a}`,
       );
@@ -222,15 +225,15 @@ test("the vid's page is one page: everything it asks for is there in both apps, 
 test('a page of the app hears no keys: that comes before everything else it loads', () => {
   for (const f of ['start', 'start.vid', 'typed', 'in.settings']) {
     assert.equal(
-      /^import '([^']+)'/m.exec(read(`android/page/${f}.js`))[1],
+      /^import '([^']+)'/m.exec(read(`apps/android/page/${f}.js`))[1],
       './no.keys.js',
       f,
     );
   }
   for (const f of ['start', 'start.vid', 'typed', 'in.settings']) {
     assert.ok(
-      read(`android/page/${f}.js`).search(/^import/m) ===
-        read(`android/page/${f}.js`).indexOf("import './no.keys.js'"),
+      read(`apps/android/page/${f}.js`).search(/^import/m) ===
+        read(`apps/android/page/${f}.js`).indexOf("import './no.keys.js'"),
       `${f} loads something sooner`,
     );
   }
@@ -238,16 +241,16 @@ test('a page of the app hears no keys: that comes before everything else it load
 
 test('a file loads only what comes before it, so none asks for something that is not made yet', () => {
   for (const start of [
-    'shared/page/start.js',
-    'shared/page/vid.js',
-    'windows/page/pdf.js',
-    'windows/page/settings.js',
-    'windows/page/answers.js',
-    'windows/page/syncing.js',
-    'android/page/start.js',
-    'android/page/start.vid.js',
-    'android/page/typed.js',
-    'android/page/in.settings.js',
+    'apps/shared/page/start.js',
+    'apps/shared/page/vid.js',
+    'apps/windows/page/pdf.js',
+    'apps/windows/page/settings.js',
+    'apps/windows/page/answers.js',
+    'apps/windows/page/syncing.js',
+    'apps/android/page/start.js',
+    'apps/android/page/start.vid.js',
+    'apps/android/page/typed.js',
+    'apps/android/page/in.settings.js',
   ]) {
     const walk = (f, way) => {
       assert.ok(!way.includes(f), `${[...way, f].join(' loads ')}`);
@@ -265,7 +268,7 @@ test("everything the app's pages ask the device for is there", () => {
     'Yours',
     'Colors',
     'VidActivity',
-  ].map(f => read(`android/kotlin/study/pane/app/${f}.kt`));
+  ].map(f => read(`apps/android/kotlin/study/pane/app/${f}.kt`));
   for (const [from, to] of [
     ['tablet', main + yours],
     ['kept', main + yours],
@@ -273,7 +276,7 @@ test("everything the app's pages ask the device for is there", () => {
     ['in.settings', yours + its],
     ['in.vid', vid],
   ]) {
-    for (const [, a] of read(`android/page/${from}.js`).matchAll(
+    for (const [, a] of read(`apps/android/page/${from}.js`).matchAll(
       /\bdevice\.(\w+)\(/g,
     )) {
       assert.match(
@@ -290,7 +293,7 @@ test('Electron is the version the pane was tested with', t => {
   if (!fs.existsSync(f)) return t.skip('program/ is not here');
   assert.equal(
     fs.readFileSync(f, 'utf8').trim(),
-    /VERSION = '([\d.]+)'/.exec(read('windows/get_program.py'))[1],
+    /VERSION = '([\d.]+)'/.exec(read('apps/windows/get_program.py'))[1],
   );
 });
 

@@ -1,8 +1,13 @@
-// What syncing does when something goes wrong halfway (windows/cloud.js), with
-// a OneDrive in memory: nothing is lost, and what's said is what happened.
-// syncing.js has what goes well.
+// What syncing does when something goes wrong halfway
+// (apps/windows/syncing/cloud.js), with a OneDrive in memory: nothing is lost,
+// and what's said is what happened. syncing.js has what goes well.
 import test from 'node:test';
-import {Cloud, Missing, Over, Trouble} from '../../windows/cloud.js';
+import {
+  Cloud,
+  Missing,
+  Over,
+  Trouble,
+} from '../../apps/windows/syncing/cloud.js';
 import {assert, folder, fs, path} from '../runners/unit.kit.js';
 import {Fake} from '../sync/computer/fuzz.js';
 

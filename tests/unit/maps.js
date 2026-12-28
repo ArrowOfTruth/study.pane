@@ -1,6 +1,6 @@
-// The maps (shared/rules/maps.js).
+// The maps (apps/shared/rules/maps.js).
 import test from 'node:test';
-import * as maps from '../../shared/rules/maps.js';
+import * as maps from '../../apps/shared/rules/maps.js';
 import {assert} from '../runners/unit.kit.js';
 
 test('a section finds its part of the concept map', () => {
