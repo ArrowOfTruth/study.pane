@@ -6,6 +6,7 @@ Whether each tool finds a fault is in its own test (standards.py test), which st
 import hashlib
 import io
 import json
+import os
 import sys
 import tarfile
 import urllib.request
@@ -224,3 +225,19 @@ class Commands(Case):
         one, other = standards.detekt(PANE, ['android/A.kt', 'tests/sync/device/B.kt'])
         self.assertIn('-Xfriend-paths=a.androidx.pdf.jar,classes', one)
         self.assertEqual((one[-4], other[-4]), ('android/A.kt', 'tests/sync/device/B.kt'))
+
+    def test_detekt_reads_the_tests_with_their_own_stand_ins(self) -> None:
+        """Detekt reads the tests with their own stand-ins, and nothing else with them."""
+        self.instead(standards, builder=lambda: SimpleNamespace(compiled=list))
+        stands = 'tests/sync/device/android/A.kt'
+        files = ['android/B.kt', 'tests/app/C.kt', stands, 'tests/sync/shared/D.kt']
+        its = [command[command.index('--input') + 1] for command in standards.detekt(PANE, files)]
+        self.assertEqual([len(part.split(os.pathsep)) for part in its], [1, 2, 2])
+
+    def test_a_check_that_had_to_guess_fails(self) -> None:
+        """A check that had to guess what the code means fails, whatever it says at its end."""
+        said = f'There were 2 {standards.GUESSED}.'
+        self.instead(standards, top=lambda _: self.folder, ours=lambda *_: [self.folder / 'a.kt'])
+        self.instead(standards, run=lambda *_: (0, said))
+        check = next(its for its in standards.CHECKS if its.name == 'detekt')
+        self.assertEqual(standards.look(check, self.folder), (False, said))

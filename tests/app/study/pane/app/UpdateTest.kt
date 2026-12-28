@@ -18,7 +18,8 @@ import study.pane.app.Answers.Companion.say
 internal class UpdateTest : Answered() {
   @BeforeEach
   fun begin() {
-    PackageManager.mine = PackageInfo(its.context.packageName, "1.0", 1)
+    PackageManager.mine =
+      PackageInfo(packageName = its.context.packageName, versionName = "1.0", longVersionCode = 1)
   }
 
   @AfterEach

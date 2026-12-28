@@ -55,6 +55,8 @@ STAMP = '.made.from'
 COMPILING = threading.Lock()  # two checks read the compiled app, and only one may make it
 
 # Kotlin's compiler and Android Lint still use a part of Java that will go one day
+# What detekt says when it can't tell what the code means: then it passes over a lot
+GUESSED = 'compiler errors found during analysis'
 UNSAFE_IS_KNOWN = '--sun-misc-unsafe-memory-access=allow'
 KOTLIN_TARGET = '17'  # which Java's classes Kotlin's are like
 
@@ -255,7 +257,7 @@ def with_friends(classpath: Sequence[Path]) -> list[str]:
     this is known.
     """
     pdf = [jar for jar in classpath if '.androidx.pdf.' in jar.name]
-    friends = [*pdf, *(folder for folder in classpath if not folder.suffix)]
+    friends = [*pdf, *(folder for folder in classpath if folder.suffix != '.jar')]
     return [
         *([f'-Xfriend-paths={",".join(map(str, friends))}'] if friends else []),
         *(['-opt-in=androidx.pdf.ExperimentalPdfApi'] if pdf else []),
@@ -337,9 +339,17 @@ def detekt(at: Path, files: list[str]) -> list[list[str]]:
         classpath = [other('junit'), other('jacoco-agent'), *app]
     settings = PANE / 'detekt.yml'
     friends = with_friends(classpath)
-    # The tests' stand-ins would be taken for the real classes everywhere else
-    apart = re.compile(r'(^|[\\/])tests[\\/](app[\\/]android|sync)[\\/]')
-    parts = [[f for f in files if bool(apart.search(f)) == its] for its in (False, True)]
+    # The tests' stand-ins would be taken for the real classes everywhere else. The app's tests use
+    # Android's of the syncing's, and not the app's own parts of those
+    all_of = {file: file.replace('\\', '/') for file in files}
+    apart = re.compile(r'(^|/)tests/(app|sync)/')
+    app_too = re.compile(r'(^|/)tests/(app|sync/device/(android|org))/')
+    sync = re.compile(r'(^|/)tests/sync/')
+    parts = [
+        [file for file, name in all_of.items() if not apart.search(name)],
+        [file for file, name in all_of.items() if app_too.search(name)],
+        [file for file, name in all_of.items() if sync.search(name)],
+    ]
     return [
         [
             *java('detekt'),
@@ -558,7 +568,7 @@ def look(check: Check, at: Path) -> tuple[bool, str]:
     said = []
     for command in check.command(at, files) if files else []:
         code, text = run(command, root)
-        if code:
+        if code or GUESSED in text:
             said.append(text)
     return not said, '\n'.join(said)
 
