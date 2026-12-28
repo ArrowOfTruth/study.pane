@@ -1,0 +1,81 @@
+"""What run.py starts for what is asked, and that local leaves out no test that can run here."""
+
+import os
+import re
+from pathlib import Path
+from unittest import mock
+
+import kinds
+import run
+from standins import Case
+
+
+class Run(Case):
+    """Nothing is started: what would be is kept."""
+
+    def started(self, *a: str) -> list[list[str]]:
+        """Return what these words start, each by the name of its file and what it's given."""
+        ran: list[list[str]] = []
+
+        def start(them: list[list[str]]) -> list[str]:
+            ran.extend([Path(x[1]).name, *x[2:]] for x in them)
+            return []
+
+        self.instead(run, start=start)
+        self.assertEqual(run.main(list(a)), 0)
+        return ran
+
+    def test_what_one_program_runs_is_one_run(self) -> None:
+        """What one program runs is one run."""
+        its = self.started('functional', 'windows', 'notes', 'performance', 'windows', '--left')
+        self.assertEqual(
+            its, [['windows.js', 'functional/windows/notes', 'performance/windows', '--left']]
+        )
+        its = self.started('functional', 'android', 'front', 'phone_front', '--times', '2')
+        self.assertEqual(its, [['tablet.py', 'front', 'phone_front', '--times', '2']])
+
+    def test_by_itself_every_unit_test(self) -> None:
+        """By itself, every unit test."""
+        its = self.started()
+        self.assertEqual(its, [['windows.js', 'unit/pane'], ['app.py'], ['github.py', 'own']])
+
+    def test_syncing(self) -> None:
+        """Syncing: numbers are only the random rounds."""
+        both = ['integration/syncing/cloud', 'integration/syncing/syncing']
+        its = self.started('integration', 'syncing')
+        self.assertEqual(its, [['windows.js', *both], ['sync.py']])
+        its = self.started('integration', 'syncing', '4000', '50')
+        self.assertEqual(its, [['sync.py', '4000', '50']])
+
+    def test_phone(self) -> None:
+        """Every test at a phone's size."""
+        ((_, *names),) = self.started('functional', 'android', 'phone')
+        self.assertTrue(names and all(n.startswith('phone_') for n in names))
+
+    def test_what_cannot_run(self) -> None:
+        """What can't run says so, and a whole type goes on without it."""
+        self.enterContext(mock.patch.dict(os.environ))
+        for its in ('GITHUB_ACTIONS', 'PANE_MEASURED'):
+            os.environ.pop(its, None)
+        self.stops('only for GitHub', run.main, ['smoke', 'windows', 'a', 'b'])
+        self.stops('for measuring', run.main, ['integration', 'android'])
+        self.stops('has no test nope', run.main, ['functional', 'windows', 'nope'])
+        self.stops('has no part nope', run.main, ['unit', 'nope'])
+        self.stops('Never here', run.main, ['local', 'clean', 'windows'])
+        self.assertEqual(self.started('smoke'), [])
+
+    def test_local_names_every_test_that_can_run_here(self) -> None:
+        """Local names every test but those for a clean Windows, and each once."""
+        self.assertEqual(self.started('local', '--look'), [])
+        named = [
+            f'{folder} {name}'
+            for folder, names in re.findall(r'(?m)^([\w.]+/\w+): (.+)$', self.printed.getvalue())
+            for name in names.split(', ')
+        ]
+        every = [
+            f'{folder} {name}'
+            for folder in kinds.TESTS
+            if folder != 'smoke/windows'
+            for name in kinds.names(folder)
+        ]
+        self.assertEqual(sorted(named), sorted(every))

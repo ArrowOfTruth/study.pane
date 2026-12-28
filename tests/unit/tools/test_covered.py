@@ -127,7 +127,9 @@ class Covered(Case):
         self.instead(covered.subprocess, Popen=start)
         self.stops('1', self.go, 'here')
         self.assertEqual(len(started), 7)
-        self.assertIn(f'ERROR {covered.where() / "logs/run.sync.txt"}', self.printed.getvalue())
+        self.assertIn(
+            f'ERROR {covered.where() / "logs/run.integration.txt"}', self.printed.getvalue()
+        )
 
     def test_commands(self) -> None:
         """Commands."""

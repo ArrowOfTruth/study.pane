@@ -1,7 +1,8 @@
 """The tests of the tools that are written in Python, from tests/unit/tools/.
 
-    python tests/run.py python                every one
-    python tests/run.py python <names>        only these files, such as updates
+    python tests/run.py unit tools                every one, and each tool's own test
+                                                  (github.py own)
+    python tests/run.py unit tools <names>        only these files, such as updates
 
 Each file tests the script it's named for, with the internet, GitHub, and every program made up.
 What each tool can test of itself, on the real files, is its own command `test`.
@@ -20,6 +21,7 @@ TOOLS = (
     'tools/release',
     'course.data',
     'tests/helpers',
+    'tests',
 )
 
 

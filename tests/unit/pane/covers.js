@@ -13,7 +13,7 @@ test('covers.json is right about which tests a file can break', () => {
   assert.equal(r.status, 0, r.stderr);
 });
 
-test('kinds.json says what every test is for: its level and its purposes, and no purpose is left without a test', () => {
+test('kinds.json says what every test is for: its type, what it needs, and its purposes, and no purpose is left without a test', () => {
   const r = cp.spawnSync(
     'python',
     [

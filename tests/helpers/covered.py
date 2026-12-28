@@ -18,7 +18,7 @@ tools/common/where.py). A part of it can come from another computer: names of fi
 repo's folder. The virtual tablets need an app that's made for measuring:
 
     python tools/build/build_app.py --measured --out DIR
-    python tests/helpers/covered.py run python tests/run.py tablet --apk DIR/measured.apk
+    python tests/helpers/covered.py run python tests/run.py local tablet --apk DIR/measured.apk
 
 Code that no test can reach is marked with its reason, for coverage.py as "pragma: no cover", and
 for c8 as "c8 ignore next".
@@ -39,6 +39,7 @@ from xml.etree import ElementTree as ET
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'tools/build'))
 import build_pages
+import covers
 import standards
 from repo import AWAY, PANE
 from where import utf8
@@ -296,9 +297,9 @@ def here() -> bool:
     """Run every test that this computer can, measured, at the same time where that's possible."""
     environment = measuring()
     commands = [
-        ['tests/run.py', 'windows'],
-        ['tests/run.py', 'app'],
-        ['tests/run.py', 'sync', '0', '300'],
+        ['tests/run.py', *(x for kind in covers.TYPES for x in (kind, 'windows'))],
+        ['tests/run.py', 'unit', 'android'],
+        ['tests/run.py', 'integration', 'syncing', '0', '300'],
         ['tools/release/github.py', 'own'],
         ['tests/helpers/covers.py', 'test'],
         ['tests/helpers/kinds.py', 'test'],

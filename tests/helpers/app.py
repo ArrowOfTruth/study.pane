@@ -1,7 +1,7 @@
 """The app's own rules, one part at a time, without a tablet (JUnit).
 
-    python tests/run.py app               all of them, from unit/android/ (seconds)
-    python tests/run.py app Ink Rub       only these
+    python tests/run.py unit android               all of them (seconds)
+    python tests/run.py unit android Ink Rub       only these
 
 They run on this computer's own Java, with Google's PDF library as the app has it, and with
 unit/android/android/ for the few parts of Android that the rules calculate with. What asks

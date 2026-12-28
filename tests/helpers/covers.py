@@ -4,9 +4,9 @@ A test that passed is written down with a hash of everything that can break it, 
 whose own files changed since are due again. It's by what's in the files, so it holds in any copy
 of the code, and one that failed is due until it passes.
 
-    python tests/run.py windows --changed          the window tests that are due
-    python tests/run.py tablet --changed               the Android app's
-    python tests/run.py due                         what is due, of both
+    python tests/run.py local windows --changed    the tests in windows that are due
+    python tests/run.py local tablet --changed     the Android app's
+    python tests/run.py due                        what is due, of both
     python tests/run.py due test
 
 covers.json says which tests a file can break. A file it doesn't name is one that everything uses,

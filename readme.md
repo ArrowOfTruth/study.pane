@@ -155,8 +155,8 @@ Study Pane is a window on a Windows computer (Electron), and an Android app for 
 | `apps/android/` | the tablet's and phone's app, in Kotlin, built without Gradle by `tools/build/build_app.py`, and the pages that only it has |
 | `apps/shared/` | what both are made of: the main screen (`page/`), with its calendar, flashcards, maps, and class notes, one list of colors, the rules both go by (`rules/`), and the kinds of files a course can have |
 | `course.data/` | scripts that get a course's files ready for the pane: its flashcards, where each one is in the book, and when each page of a wksht goes with its vid |
-| `tests/` | the tests, all started by `run.py`: each part's rules (`unit/`), the windows (`windows/`), the Android app on a virtual tablet (`tablet/`), and syncing (`sync/`). `made.up/` makes the courses they run on, and `runners/` runs them |
-| `tools/` | putting the pages together (`build/build_pages.py`, with esbuild, into `built/`), testing on GitHub, the record of what passed, what the tests reach (`covered.py`), the pictures above (`release/pictures.py`), and the packages, with the Windows installer (`build/installer/`) |
+| `tests/` | the tests, all started by `run.py`, by their type: `unit/`, `integration/`, `functional/`, `end.to.end/`, `performance/`, and `smoke/`, each with a folder for what it tests. `helpers/` runs them, says what they reach (`covered.py`), keeps the record of what passed, and makes the courses they run on (`made.up/`) |
+| `tools/` | putting the pages together (`build/build_pages.py`, with esbuild, into `built/`), testing on GitHub, the pictures above (`release/pictures.py`), and the packages, with the Windows installer (`build/installer/`) |
 
 ## What a course looks like
 
@@ -181,17 +181,18 @@ The first time, you sign in to your OneDrive, on Microsoft's own page. The pane 
 ## Tests
 
 ```
-python tests/run.py            each part's own rules
-python tests/run.py windows    those, and the windows
-python tests/run.py tablet     the Android app, on virtual tablets
-python tests/run.py sync       syncing
-python tests/run.py kinds      what each test is for
-python tests/run.py clear      remove what they left behind
+python tests/run.py                       every unit test
+python tests/run.py integration syncing   syncing, with a OneDrive in memory
+python tests/run.py functional windows    the pane, in hidden windows
+python tests/run.py functional android    the Android app, on virtual tablets
+python tests/run.py local                 all that can run on this computer
+python tests/run.py kinds                 what each test is for
+python tests/run.py clear                 remove what they left behind
 ```
 
 GitHub runs them at every push to `main`, on up to 20 computers at once: the windows on Windows, the installer on another, and the Android app on up to 16 virtual tablets, some at a phone's size. Only when all of them pass is there a new release.
 
-Every test has a level (unit, integration, system, acceptance) and its purposes (functional, security, performance, accessibility, and so on), in `tests/helpers/kinds.json`. A new one can't be added without them, and no purpose may be left without a test.
+Every test is in the folder of its type. What it needs (`linux`, `windows`, `tablet`, or `clean windows`), and its other purposes (security, accessibility, reliability, and so on), are in `tests/helpers/kinds.json`. A new one can't be added without a line there, and no purpose may be left without a test.
 
 `python tests/helpers/covered.py here` and `report` show how many of the branches the tests reach, file by file, and `missing <file>` which ones they don't. c8, JaCoCo, and coverage.py measure it.
 

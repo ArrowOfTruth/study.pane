@@ -3,12 +3,11 @@
 The app's own classes for it (Sync and what it uses, and Paper: how a wksht is saved), on this
 computer's own Java, with stand-ins for Android and OneDrive (2026.12.25).
 
-    python tests/run.py sync              the rules, your three choices, then 100 rounds of three
-                                          devices and a computer changing the same files at random
-                                          (Round.kt)
-    python tests/run.py sync 4000 5000    round 4000, and 5000 from there: after changing how the
-                                          app syncs
-    python tests/run.py sync 1234 1       one that went wrong, again
+    python tests/run.py integration syncing rounds       the rules, your three choices, then 100
+        rounds of three devices and a computer changing the same files at random (Round.kt)
+    python tests/run.py integration syncing 4000 5000    round 4000, and 5000 from there: after
+        changing how the app syncs
+    python tests/run.py integration syncing 1234 1       one that went wrong, again
 
 What only a tablet can show is tested there (tablet.py): signing in, the network, asking you, and
 Android starting a sync by itself.

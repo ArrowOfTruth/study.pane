@@ -1,19 +1,23 @@
-// The study pane's tests, on six made-up courses (made_up.py). They use
-// progress folders of their own and never touch yours.
-//   python tests/run.py unit
-//     every part's own rules, from unit/ (a second)
-//   python tests/run.py windows
-//     and the pane itself, with hidden windows (about two minutes)
-//   python tests/run.py windows list books
-//     only these, from windows/
-//   python tests/run.py windows --changed
+// The study pane's tests in JavaScript, on six made-up courses (made_up.py).
+// They use progress folders of their own and never touch yours. run.py says
+// which ones to run: a folder, such as functional/windows, or one test in it,
+// such as functional/windows/notes.
+//   python tests/run.py unit pane
+//     without a window: every part's own rules (half a minute)
+//   python tests/run.py functional windows
+//     the pane itself, with hidden windows (about two minutes), and first all
+//     the tests without one
+//   python tests/run.py functional windows list books
+//     only these, and the ones without a window
+//   python tests/run.py local windows --changed
 //     only those whose own part of the pane changed since they passed last
 //     (covers.py)
-//   python tests/run.py windows hotkeys
+//   python tests/run.py functional windows hotkeys
 //     presses a real key, so only when you name it
-//   python tests/run.py windows --left
+//   python tests/run.py local windows --left
 //     only those that haven't passed yet on the pane as it is: what a release
 //     still asks for
+// --just leaves out the ones without a window that weren't asked for.
 // In a copy for working on the code, how each one went is written down as soon
 // as it has ended: a release goes by that (tests/helpers/passed_tests.py). One that fails
 // runs once more at the end, by itself. If it passes then, that counts, and
@@ -60,7 +64,43 @@ if (made.status) {
 // for everything started from here
 process.env.STUDY_PANE_COURSES = made.stdout.trim();
 
-const at = process.argv.indexOf('--windows');
+// { a test, as run.py names it: its file }
+const inside = folder =>
+  fs
+    .readdirSync(path.join(TESTS, folder))
+    .filter(f => f.endsWith('.js'))
+    .map(f => [
+      `${folder}/${f.replace(/\.js$/, '')}`,
+      path.join(TESTS, folder, f),
+    ]);
+const WITHOUT = Object.fromEntries(
+  ['unit/pane', 'integration/syncing', 'performance/pane'].flatMap(folder =>
+    inside(folder),
+  ),
+);
+const WINDOWS = Object.fromEntries(
+  ['functional/windows', 'performance/windows', 'end.to.end/windows'].flatMap(
+    folder => inside(folder),
+  ),
+);
+const args = process.argv.slice(2);
+const has = option => args.includes(option);
+const asked = args.filter(a => !a.startsWith('--'));
+/** Those of these tests that are asked for, by their name or by their folder. */
+const among = its =>
+  Object.keys(its).filter(
+    n => asked.includes(n) || asked.includes(path.posix.dirname(n)),
+  );
+const nothing = asked.filter(
+  a =>
+    ![WITHOUT, WINDOWS].some(its =>
+      Object.keys(its).some(n => n === a || path.posix.dirname(n) === a),
+    ),
+);
+if (nothing.length || !asked.length) {
+  console.log(`No such test: ${nothing.join(', ')}`);
+  process.exit(1);
+}
 const tested = (a, input) =>
   cp
     .spawnSync(
@@ -77,32 +117,24 @@ const COUNTS = DEV || process.env.PANE_RESULTS;
 const start0 = COUNTS && JSON.parse(tested('before'));
 const tell = went =>
   COUNTS ? tested('went', JSON.stringify({before: start0, went})) : '';
-let bad = cp.spawnSync(
-  process.execPath,
-  [
-    '--test',
-    ...['unit/pane', 'integration/syncing', 'performance/pane'].flatMap(
-      folder =>
-        fs
-          .readdirSync(path.join(TESTS, folder))
-          .filter(f => f.endsWith('.js'))
-          .map(f => path.join(TESTS, folder, f)),
-    ),
-  ],
-  {stdio: 'inherit'},
-).status
-  ? 1
-  : 0;
-const units = tell({unit: !bad});
-if (at === -1) process.exit(bad);
+const windows = among(WINDOWS);
+const without =
+  windows.length && !has('--just') ? Object.keys(WITHOUT) : among(WITHOUT);
+let bad =
+  without.length &&
+  cp.spawnSync(process.execPath, ['--test', ...without.map(n => WITHOUT[n])], {
+    stdio: 'inherit',
+  }).status
+    ? 1
+    : 0;
+// a release counts all of these as one test
+const units =
+  without.length === Object.keys(WITHOUT).length ? tell({unit: !bad}) : '';
+if (!windows.length) process.exit(bad);
 
-// { its name: its file }
+const short = n => path.posix.basename(n);
 const files = Object.fromEntries(
-  ['functional', 'performance', 'end.to.end'].flatMap(type =>
-    fs
-      .readdirSync(path.join(TESTS, type, 'windows'))
-      .map(f => [f.replace(/\.js$/, ''), path.join(TESTS, type, 'windows', f)]),
-  ),
+  Object.entries(WINDOWS).map(([n, f]) => [short(n), f]),
 );
 const all = Object.keys(files).toSorted();
 const covers = (a, input) =>
@@ -112,16 +144,12 @@ const covers = (a, input) =>
   }).stdout;
 const before = JSON.parse(covers(['now', 'windows']));
 const went = {};
-const named = process.argv.slice(at + 1);
-const usual = all.filter(n => n !== 'hotkeys');
-const todo =
-  named[0] === '--changed'
-    ? usual.filter(n => before.due.includes(n))
-    : named[0] === '--left'
-      ? usual.filter(n => !start0 || start0.left.includes(n))
-      : named.length
-        ? named
-        : usual;
+const todo = windows
+  .filter(n => short(n) !== 'hotkeys' || asked.includes(n))
+  .map(n => short(n))
+  .filter(n => !has('--changed') || before.due.includes(n))
+  .filter(n => !has('--left') || !start0 || start0.left.includes(n))
+  .toSorted();
 if (!todo.length) {
   console.log(`\nWindows: nothing is left to run. ${units}`);
   process.exit(bad);

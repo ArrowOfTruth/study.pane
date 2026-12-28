@@ -110,7 +110,7 @@ jobs:
       - name: test the app's own rules, one part at a time (JUnit)
         env:
           PANE_AWAY: '${{ runner.temp }}/away'
-        run: python3 tests/run.py app
+        run: python3 tests/run.py unit android
 
   sync: # made-up rounds of syncing
     name: 'syncing: 300 random rounds of three devices and a computer, with no stroke lost'
@@ -130,7 +130,7 @@ jobs:
       - name: write, sync, fail, and stop at random, and look for every stroke
         env:
           PANE_AWAY: '${{ runner.temp }}/away'
-        run: python3 tests/run.py sync "${GITHUB_RUN_NUMBER}000" 300 # other rounds each time
+        run: python3 tests/run.py integration syncing "${GITHUB_RUN_NUMBER}000" 300 # other rounds each time
 
   tablet: # each gets its virtual tablet ready while the app is being built
     needs: plan
@@ -178,7 +178,7 @@ jobs:
           app &
           (while sleep 30; do echo "  this computer: $(free -m | awk '/Mem/ {print $7}') MB free memory, $(df -m --output=avail / | tail -1) MB free disk, load $(cut -d' ' -f1 /proc/loadavg)"; done) & # two of them hung on 2026.12.26
           read -ra names <<< "$NAMES"
-          timeout -k 20 900 python3 tests/run.py tablet --tablets 1 --apk app/study.pane.apk "${names[@]}"
+          timeout -k 20 900 python3 tests/run.py "${names[@]}" --tablets 1 --apk app/study.pane.apk
       - name: keep which tests passed, and how long each took
         if: always()
         uses: actions/upload-artifact@v7
@@ -273,8 +273,8 @@ jobs:
           NAMES: '${{ needs.plan.outputs.windows }}'
         run: |
           export PANE_RESULTS="$RUNNER_TEMP\\results.jsonl" TMP="$RUNNER_TEMP\\pane" TEMP="$RUNNER_TEMP\\pane"
-          read -ra names <<< "$(sed 's/\bunit\b//' <<< "$NAMES")" # those always run
-          python tests/run.py ${names[0]:+windows "${names[@]}"}
+          read -ra names <<< "$NAMES"
+          python tests/run.py "${names[@]}"
       - name: keep which tests passed, and how long each took
         if: always()
         uses: actions/upload-artifact@v7
@@ -339,7 +339,7 @@ jobs:
           python tools/build/package.py older older > older.txt 2>&1 & older=$!
           python tools/build/package.py windows packages
           wait "$older" || { cat older.txt; exit 1; }
-          python tools/build/package.py try-installer packages older
+          python tests/run.py smoke windows packages older
       - name: keep the installer for the release
         if: github.ref == 'refs/heads/main'
         uses: actions/upload-artifact@v7

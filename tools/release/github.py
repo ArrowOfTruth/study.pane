@@ -53,6 +53,7 @@ from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'tests/helpers'))
 import find_private
+import kinds
 import passed_tests as tested
 from repo import DEV, PANE, REPO, git
 from where import sure, utf8
@@ -191,6 +192,17 @@ def times() -> dict[str, Any]:
 # ---- on GitHub
 
 
+def on_windows(names: list[str]) -> str:
+    """Return what to give run.py for these tests of the pane.
+
+    The ones without a window always run before the others. By themselves they have to be named.
+    """
+    if windows := kinds.words([n for n in names if n != 'unit'], 'windows'):
+        return windows
+    scripts = 'integration syncing cloud syncing'  # and not the app's rounds, which it has too
+    return f'unit pane performance pane {scripts}' if names else ''
+
+
 def plan() -> None:
     """Say what a run has to test, and share it out over the computers."""
     if 'ASK' in os.environ:
@@ -209,8 +221,10 @@ def plan() -> None:
         )
         a['app'] = not done
     out = {
-        'windows': ' '.join(a['windows']),
-        'tablet': json.dumps(a['tablet']),
+        'windows': on_windows(a['windows']),
+        'tablet': json.dumps(
+            [{**x, 'names': kinds.words(x['names'].split(), 'android')} for x in a['tablet']]
+        ),
         'app': str(a['app']).lower(),
         'final': str(a['final']).lower(),
         'made': tested.load('tests/helpers/made.up/made_up.py', PANE).stamp()[:32],
@@ -227,7 +241,7 @@ def own() -> None:
     """
     bad = 0
     for f in (
-        'tests/run.py',
+        'tests/helpers/python.py',
         'tools/release/github.py',
         'tests/helpers/passed_tests.py',
         'tools/release/find_private.py',
@@ -243,7 +257,10 @@ def own() -> None:
         'tests/helpers/clear.py',
     ):
         p = subprocess.run(
-            [sys.executable, '-X', 'utf8', str(PANE / f), 'python' if 'run.py' in f else 'test'],
+            [
+                *(sys.executable, '-X', 'utf8', str(PANE / f)),
+                *([] if f.endswith('/python.py') else ['test']),  # that one runs unit/tools/
+            ],
             cwd=PANE,
             capture_output=True,
             text=True,

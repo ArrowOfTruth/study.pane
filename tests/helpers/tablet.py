@@ -3,18 +3,18 @@
 A pen with pressure, tilt, and its button writes on a wksht made for the test, and the saved PDF is
 checked.
 
-    python tests/run.py tablet                          build the app, start three virtual tablets,
+    python tests/run.py functional android              build the app, start three virtual tablets,
         have each take the next test, and stop them
-    python tests/run.py tablet pencil lasso             only these
-    python tests/run.py tablet --changed                only those whose own part of the app
-        changed since they passed last (covers.py)
-    python tests/run.py tablet --left                   only those that haven't passed yet on this
-        very app: what a release still asks for
-    python tests/run.py tablet phone                    only the ones at a phone's size, whose
+    python tests/run.py functional android pencil lasso    only these
+    python tests/run.py functional android phone        only the ones at a phone's size, whose
         names start with phone_
-    python tests/run.py tablet --apk FILE               test this build instead
-    python tests/run.py tablet --device emulator-5554   on a virtual tablet that's running already,
-        which is left running
+    python tests/run.py local tablet --changed          of every type, only those whose own part
+        of the app changed since they passed last (covers.py)
+    python tests/run.py local tablet --left             only those that haven't passed yet on this
+        very app: what a release still asks for
+    python tests/run.py local tablet --apk FILE         test this build instead
+    python tests/run.py functional android lasso --device emulator-5554    on a virtual tablet
+        that's running already, which is left running
 
 In a copy for working on the code, how each test went is written down as soon as it has ended, with
 the very app it ran on. Until the app's code changes, every run takes that same app, and once all
@@ -529,10 +529,6 @@ def main() -> None:
     a.parse_args(namespace=args)
     tablet.device = args.device or ''
     tablet.apk = Path(args.apk) if args.apk else None
-    if 'phone' in args.names:
-        args.names = [n for n in args.names if n != 'phone'] + [
-            t.__name__ for t in TESTS if t.__name__.startswith('phone_')
-        ]
     todo = [t for t in TESTS if not args.names or t.__name__ in args.names] * args.times
     if args.each:
         todo = [t for n in args.names for t in TESTS if t.__name__ == n]

@@ -68,8 +68,8 @@ YOURS = 'tests/unit/pane/courses.js'  # what the pane needs of a course's files
 RECORD = TRIAL / 'tested.json'
 RESULTS = os.environ.get('PANE_RESULTS', '')
 RUN = {
-    'windows': 'python tests/run.py windows --left',
-    'tablet': 'python tests/run.py tablet --left',
+    'windows': 'python tests/run.py local windows --left',
+    'tablet': 'python tests/run.py local tablet --left',
 }
 
 
