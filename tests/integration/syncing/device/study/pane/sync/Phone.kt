@@ -255,7 +255,13 @@ internal class Phone(name: String, folder: File, disk: Disk, cloud: Cloud) : Dev
       File.separatorChar == '\\' && HELD.any { it in "$wrong" }
 
     /** Takes a file away, and says whether it's gone. On Windows another program can hold it. */
-    fun isGone(file: File): Boolean = (1..TRIES).any { file.delete() || false.also { pause() } }
+    fun isGone(file: File): Boolean {
+      repeat(TRIES) {
+        if (file.delete()) return true
+        pause()
+      }
+      return false
+    }
 
     /** Waits a little, also on a thread that the app has just told to end. */
     fun pause() {
