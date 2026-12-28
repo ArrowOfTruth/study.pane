@@ -3,8 +3,8 @@
 'use strict';
 const fs = require('fs'), path = require('path');
 
-/** The colors of the list in page/style.css, by their names: { bg: '#e3dfd4', ... }. It's the only list there is. */
-const COLORS = Object.fromEntries([...fs.readFileSync(path.join(__dirname, '../shared/page/style.css'), 'utf8').matchAll(/^\s*--([\w-]+): (#[0-9a-f]{6});/gm)].map(m => [m[1], m[2]]));
+/** The colors of the list in shared/page/style.css, by their names: { bg: '#e3dfd4', ... }. It's the only list there is. */
+const COLORS = Object.fromEntries([...fs.readFileSync(path.join(__dirname, '../built/windows/style.css'), 'utf8').matchAll(/^\s*--([\w-]+): (#[0-9a-f]{6});/gm)].map(m => [m[1], m[2]]));
 
 /** Runs in the viewer. */
 const dress = (c, above) => {

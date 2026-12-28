@@ -1,21 +1,28 @@
-'use strict';
+import { adding } from './adding.js';
+import { apart } from './apart.js';
+import { app, state } from './app.js';
+import { calendar } from './calendar.js';
+import { SIDES, WHOLE, bar, groupsOf, hours, kept, minutesLeft, pagesOf, plays, plural, sectionsOf, sidesOf, tag, unfinished } from './chapters.js';
+import { colors } from './colors.js';
+import { BACK, GO, NEXT, PLAY, el, icon } from './el.js';
+import { words } from './map.js';
+import { act, beside, enlarge } from './panel.js';
+import { parts } from './parts.js';
+import { shape } from './shape.js';
+import { study } from './study.js';
+import { tools } from './tools.js';
+import { hintOf } from '../rules/keys.js';
+import * as rules from '../rules/rules.js';
+
 const nav = document.querySelector('nav'), body = document.getElementById('body'), problems = document.getElementById('problems');
-let data = { courses: [], problems: [] };
-let at = JSON.parse(localStorage.getItem('at') || '{}'); // on this device: the course, side, and chapter shown last, the last one of every other side, and what is folded out
+state.at = JSON.parse(localStorage.getItem('at') || '{}');
 
 const { clock, counts, resumeAt, pageOf } = rules;
-const hours = m => (m = Math.round(m), m >= 60 ? `${Math.floor(m / 60)} h ${m % 60 ? `${m % 60} min` : ''}`.trim() : `${m} min`);
 const WKSHT = 'M11 20.500H6.500v-17h8l3.500 3.500v3.500M14 3.500v4h4M9.500 11.500h4M13.500 20.500l.5-2.700 5-5 2.200 2.200-5 5z', ANSWERS = 'M6.500 3.500h8l3.500 3.500v13.500H6.500zM14 3.500v4h4M9.500 14l2 2 3.500-4';
 const DOWN = 'M7 10l5 5 5-5', SLIDES = 'M3.500 5h17v11h-17zM12 16v4M8.500 20h7', HAS_ICON = { Wksht: WKSHT, Answers: ANSWERS, Slides: SLIDES };
-const plural = (n, one) => `${n} ${one}${n === 1 ? '' : 's'}`;
 
-const tag = by => by ? el('span.tag', `Extracurricular: ${by}`) : null;
 /** A button for each of a course's, an exam's, or a chapter's files. */
 const links = (c, at, all, k, but = []) => all.map((l, n) => l.gone || but.includes(l.kind) ? null : el('button.btn', { 'data-k': `${k}${n}`, title: l.label, onclick: () => pane.link(c.code, at, n) }, l.short || l.label, tag(l.by))).filter(Boolean);
-const bar = (share, says) => el('div.bar', { role: 'img', 'aria-label': says }, el('i', { style: `width:${100 * share}%` }));
-// The Android app shows this page too. Ask what the app can do (pane.can), never which one it is.
-const plays = i => i.file && pane.can.vids; // else it opens on YouTube
-const kept = i => i.file || !pane.can.vids; // whether your place in it is known: not for a vid the computer has no copy of
 /** What only you can add to a course, in one line: how many chapters lack each kind of file. */
 function toAdd(units) {
   const n = {};
@@ -24,22 +31,17 @@ function toAdd(units) {
   return all.length ? el('p.missing.add', `Files only you can add: ${all.join(', ')}`, pane.can.add ? el('button.btn.addone', { 'data-k': 'addsome', onclick: () => adding.start() }, 'Add') : null) : null;
 }
 
-const SIDES = { lab: 'LAB', lec: 'LEC' }, WHOLE = { lab: 'Lab', lec: 'Lecture' }; // the lab and the lecture of a course are two separate views, always in this order
-const sidesOf = c => Object.keys(SIDES).filter(s => c.groups.some(g => g.side === s));
-/** The view a side has: only its exams or practicals. A course with nothing yet has one view, with no side. */
-const groupsOf = (c, s) => c.groups.filter(g => !s || g.side === s);
-
 shape.onchange = () => { soon(true); draw(); };
-function side(list) { document.body.classList.toggle('atlist', list); } // a phone has room for the list or the chapter, not both
+export function side(list) { document.body.classList.toggle('atlist', list); } // a phone has room for the list or the chapter, not both
 
-function keep() { if (apart.OWN) return; localStorage.setItem('at', JSON.stringify(at)); if (pane.can.apart) pane.at(at); } // the windows of the maps and the study guide go along
+function keep() { if (apart.OWN) return; localStorage.setItem('at', JSON.stringify(state.at)); if (pane.can.apart) pane.at(state.at); } // the windows of the maps and the study guide go along
 /** Go to a course's lab or lecture, where you were in it last, or to one of its chapters. */
-function show(course, s, unit) {
+export function show(course, s, unit) {
   if (apart.OWN) return apart.main('show', course, s, unit);
   side(!unit);
-  const last = at.last || {}, k = `${course}|${s}`;
+  const last = state.at.last || {}, k = `${course}|${s}`;
   if (unit) last[k] = unit;
-  at = { ...at, course, side: s, unit: unit || last[k], last };
+  state.at = { ...state.at, course, side: s, unit: unit || last[k], last };
   tab = '';
   past = false;
   keep();
@@ -49,16 +51,16 @@ function show(course, s, unit) {
 let tab = '', past = false; // on a phone: which part of the chapter shows, or '' for its first. And whether the sections you've read do
 
 /** An exam or practical folds, and stays the way you left it on this device. */
-const isOpen = (c, g) => (at.open || {})[`${c.code}|${g.id}`] ?? true;
-function fold(c, g) { (at.open ||= {})[`${c.code}|${g.id}`] = !isOpen(c, g); keep(); draw(); }
+const isOpen = (c, g) => (state.at.open || {})[`${c.code}|${g.id}`] ?? true;
+function fold(c, g) { (state.at.open ||= {})[`${c.code}|${g.id}`] = !isOpen(c, g); keep(); draw(); }
 
 /** One of a chapter's parts, as all of them are: its name, what's left of it at the right, and one pane with everything in it (body: one list). It folds from its name, and stays the way you left it on
  *  this device, for that chapter. On a phone, the ones that are tabs don't fold. `more`: what else its heading has. */
 const TABS = ['vids', 'reading', 'deck'];
-const isShut = (u, id) => !!(at.shut || {})[`${u.path}|${id}`];
+const isShut = (u, id) => !!(state.at.shut || {})[`${u.path}|${id}`];
 function folds(u, id, name, says, shut = isShut(u, id)) {
   const k = `${u.path}|${id}`;
-  return el('button.folds', { 'aria-expanded': !shut, 'data-k': `p${id}`, 'data-fold': k, onclick: () => { if (shut) delete at.shut[k]; else (at.shut ||= {})[k] = 1; keep(); draw(); } }, el('span.its1', name, icon(DOWN)), says);
+  return el('button.folds', { 'aria-expanded': !shut, 'data-k': `p${id}`, 'data-fold': k, onclick: () => { if (shut) delete state.at.shut[k]; else (state.at.shut ||= {})[k] = 1; keep(); draw(); } }, el('span.its1', name, icon(DOWN)), says);
 }
 function piece(u, id, name, says, body, more = null) {
   const can = !(shape.is === 'small' && TABS.includes(id)), shut = can && isShut(u, id);
@@ -70,22 +72,14 @@ const group = (u, id, name, says, lines) => [el(`div.row.group${isShut(u, id) ? 
 function foldAll() {
   const all = [...document.querySelectorAll('#body h2 [data-fold]')], open = all.filter(b => b.getAttribute('aria-expanded') === 'true');
   if (!all.length) return;
-  for (const b of all) if (open.length) (at.shut ||= {})[b.dataset.fold] = 1; else delete at.shut[b.dataset.fold];
+  for (const b of all) if (open.length) (state.at.shut ||= {})[b.dataset.fold] = 1; else delete state.at.shut[b.dataset.fold];
   keep();
   draw();
 }
 
-/** The vid to go on with: the one played last here, or else one of this course's. */
-function unfinished() {
-  const all = data.courses.flatMap(c => c.groups.flatMap(g => g.units.flatMap(x => x.items.filter(i => i.type === 'vid' && kept(i) && resumeAt(i)).map(i => ({ c, x, i })))));
-  const last = localStorage.getItem('lastvid') || '';
-  return all.find(o => [o.i.id, `${o.c.code}|${o.i.id}`].includes(last)) || all.find(o => o.c.code === at.course) || all[0];
-}
-const minutesLeft = i => (i.minutes || 0) * (1 - i.share);
-let now = null; // the chapter that shows
 
 /** What the parts have for you right now, such as the notes of the class that's on. As time goes by it's asked again, and only something new is drawn. */
-function soon(always) {
+export function soon(always) {
   const its = parts.all.map(p => p.top?.()).filter(Boolean), as = all => all.map(e => e.outerHTML).join(''), mine = (shape.is === 'small') ? '.soon.above' : '#body .soon'; // on a phone it's over the list too
   for (const box of document.querySelectorAll('.soon')) { const want = box.matches(mine) ? its : []; if (always || as(want) !== as([...box.children])) box.replaceChildren(...want); }
 }
@@ -94,7 +88,7 @@ setInterval(() => { if (!document.hidden && !pressed) soon(); }, 20e3);
 /** What there is to do right now, and a vid to go on with that isn't in this chapter: above the chapter's reading. soon() fills in the first. */
 function going(...first) {
   const it = unfinished();
-  return el('div.going', ...first, el('div.soon'), !it || it.x === now ? null : el('button.btn.film', { id: 'resume', 'data-k': 'go', title: `${it.c.name}, ${it.x.label} ${it.x.title}, stopped at ${clock(it.i.at)}`, onclick: () => open(it.c, it.i) },
+  return el('div.going', ...first, el('div.soon'), !it || it.x === state.now ? null : el('button.btn.film', { id: 'resume', 'data-k': 'go', title: `${it.c.name}, ${it.x.label} ${it.x.title}, stopped at ${clock(it.i.at)}`, onclick: () => open(it.c, it.i) },
     `Resume ${it.i.title}`, el('span.num', ` ${it.x.label}, ${plays(it.i) ? `at ${clock(it.i.at)}` : 'on YouTube'}`)));
 }
 
@@ -123,15 +117,15 @@ const label = (() => {
   return label;
 })();
 
-function draw() {
+export function draw() {
   label();
   const focus = document.activeElement && document.activeElement.dataset.k;
-  problems.replaceChildren(...[...data.problems, ...colors.problems(), ...parts.all.flatMap(p => p.problems?.() || [])].map(p => el('p', p)));
-  const c = data.courses.find(x => x.code === at.course) || data.courses[0];
+  problems.replaceChildren(...[...state.data.problems, ...colors.problems(), ...parts.all.flatMap(p => p.problems?.() || [])].map(p => el('p', p)));
+  const c = state.data.courses.find(x => x.code === state.at.course) || state.data.courses[0];
   if (!c) { tools.draw(); body.replaceChildren(el('p', 'No course folders were found next to the pane.')); return; }
-  const sides = sidesOf(c), was = at.side || (/\/lab\//.test(at.unit) ? 'lab' : ''), s = sides.includes(was) ? was : sides.includes('lec') ? 'lec' : sides[0] || '';
+  const sides = sidesOf(c), was = state.at.side || (/\/lab\//.test(state.at.unit) ? 'lab' : ''), s = sides.includes(was) ? was : sides.includes('lec') ? 'lec' : sides[0] || '';
   const groups = groupsOf(c, s), units = groups.flatMap(g => g.units);
-  const u = now = units.find(x => x.path === at.unit) || units[0] || null, g = groups.find(x => x.units.includes(u));
+  const u = state.now = units.find(x => x.path === state.at.unit) || units[0] || null, g = groups.find(x => x.units.includes(u));
 
   // the chapters: round numbers in a strip, or on a phone a list with their names
   const it = unfinished();
@@ -170,8 +164,6 @@ function openSpot(c, u, [page, marks], first = []) {
   if (i) open(c, i, { page, marks });
   return !!i;
 }
-const sectionsOf = u => u.items.filter(i => i.type === 'reading' && !i.optional);
-const pagesOf = i => /^[^\d]*\d+$/.test(i.printed) ? `p. ${i.printed}` : `pp. ${i.printed}`;
 
 /** On a phone's list, the chapter you're in. */
 function nowCard(c, s, g, u) {
@@ -251,7 +243,7 @@ function unit(c, g, u, wide) {
     el('div.phone.over', el('button.btn.icon.tolist', { 'data-k': 'list', 'aria-label': 'All chapters', onclick: () => side(true) }, icon(BACK)), el('p.soft', `${u.label}, ${g.label}`),
       ...['concept.map', 'study.guide'].map(parts.of).map(p => its(p.id) < 0 ? null : el('button.btn.icon', { 'data-k': `top${p.id}`, 'aria-label': p.name, onclick: () => tools.open(p.id) }, icon(p.icon)))),
     el('div.head', el('div', el('div.where', el('p.soft', [`${c.name} ${SIDES[g.side] || ''}`.trim(), u.label, !ends && g.label].filter(Boolean).join(', '))), el('h1', u.title), u.notTested && el('p.soft', `Not on the tests: ${u.notTested}`)), all ? arc(n, all) : null),
-    going(ends ? el('button.btn.until', { 'data-k': 'until', title: `The calendar${hintOf(hot, 'cal')}`, onclick: () => act('cal') }, icon(calendar.icon), el('span', ends.split(', ')[0], ends.includes(', ') ? el('span.aday', ends.slice(ends.indexOf(', '))) : null)) : null),
+    going(ends ? el('button.btn.until', { 'data-k': 'until', title: `The calendar${hintOf(state.hot, 'cal')}`, onclick: () => act('cal') }, icon(calendar.icon), el('span', ends.split(', ')[0], ends.includes(', ') ? el('span.aday', ends.slice(ends.indexOf(', '))) : null)) : null),
     el('div.phone.tabs', v.length ? pick('vids', 'Vids', v.filter(i => !i.done).length) : null, pick('reading', 'Reading', main.filter(i => !i.done).length), its1.cards ? pick('deck', 'Flashcards', study.ready(c, u)) : null, files.length || where ? pick('files', 'Files') : null),
     wide || !where ? el('div.cols', more, vids, reading, its1.cards, its1.notes) : el('div.cols.two', el('div', more, vids, reading, its1.cards), el('div', where, its1.notes)), // always in this order (the user's, 2026.12.26)
     u.notMade.length ? el('p.missing', `Not made yet: ${u.notMade.join(', ').toLowerCase()}`) : null,
@@ -261,9 +253,9 @@ function unit(c, g, u, wide) {
 
 /** Where you are, for coming back to it (pane.here): the page starts over when an update is installed, or when Android needed the room. Everything by its name, since the lists are read again. */
 function whereabouts() {
-  return { at, tab, looks, big, list: document.body.classList.contains('atlist'), down: document.querySelector('main').scrollTop, parts: Object.fromEntries(parts.all.filter(p => p.where).map(p => [p.id, p.where()])) };
+  return { at: state.at, tab, looks: state.looks, big: state.big, list: document.body.classList.contains('atlist'), down: document.querySelector('main').scrollTop, parts: Object.fromEntries(parts.all.filter(p => p.where).map(p => [p.id, p.where()])) };
 }
-function leave() { for (const p of parts.all) p.done?.(); if (asked && !apart.OWN) pane.here(JSON.stringify(whereabouts())); }
+export function leave() { for (const p of parts.all) p.done?.(); if (asked && !apart.OWN) pane.here(JSON.stringify(whereabouts())); }
 document.addEventListener('visibilitychange', () => { if (document.hidden) leave(); else soon(); });
 addEventListener('pagehide', leave);
 /** Back to where you were, once everything has been read. */
@@ -271,23 +263,23 @@ function comeBack(w) {
   ({ tab } = w);
   side(w.list);
   for (const p of parts.all) if (w.parts && w.parts[p.id]) p.resume(w.parts[p.id]);
-  big = false;
+  state.big = false;
   enlarge(w.big);
   draw();
   document.querySelector('main').scrollTop = w.down;
 }
 
 /** Read everything, and show it. When it can't be shown where you were, it opens as it always does, and when it can't be shown at all, it says why: never only an empty window. */
-async function load(again) {
+export async function load(again) {
   let back = null;
   if (!asked && !apart.OWN) try { back = JSON.parse(await pane.was() || 'null'); } catch { /* then it opens as it always does */ }
-  const from = { at, looks };
+  const from = { at: state.at, looks: state.looks };
   try { await readAll(again, back); } catch (e) {
     console.error(e);
     try {
       if (!back) throw e;
-      ({ at, looks } = from);
-      [tab, big] = ['', false];
+      ({ at: state.at, looks: state.looks } = from);
+      [tab, state.big] = ['', false];
       document.body.classList.remove('big');
       await readAll(again);
     } catch (x) { problems.replaceChildren(el('p', `This can't be shown: ${x.message}.`), el('button.btn.main', { 'data-k': 'over', onclick: () => location.reload() }, 'Try again')); }
@@ -295,16 +287,16 @@ async function load(again) {
 }
 async function readAll(again, back) {
   if (again) for (const p of parts.all) p.forget?.();
-  if (back) { ({ at, looks } = back); }
-  hot = await pane.keys();
-  data = await pane.view(again);
+  if (back) { ({ at: state.at, looks: state.looks } = back); }
+  state.hot = await pane.keys();
+  state.data = await pane.view(again);
   await colors.load();
-  data.asked = ++asked;
+  state.data.asked = ++asked;
   if (asked === 1 && shape.is !== 'small') side(false); // it opens on the chapter, so that's what stays when the window gets narrow
   redraw();
   for (const p of parts.all) if (await p.load?.()) redraw(); // your notes and the flashcards, when they or your answers changed
   if (back) comeBack(back);
-  if (apart.OWN && asked === 1) { const w = await pane.mine(); if (w) { apart.resume(w); looks = w.tab; redraw(); } pane.began(); } // on from where you were in the panel, and then what was asked of it meanwhile
+  if (apart.OWN && asked === 1) { const w = await pane.mine(); if (w) { apart.resume(w); state.looks = w.tab; redraw(); } pane.began(); } // on from where you were in the panel, and then what was asked of it meanwhile
 }
 let asked = 0;
 
@@ -317,6 +309,7 @@ const press = on => { clearTimeout(up); pressed = on; if (!on && late) { late = 
 for (const e of ['pointerdown', 'keydown']) addEventListener(e, () => press(true), true);
 for (const e of ['pointerup', 'pointercancel', 'keyup', 'click']) addEventListener(e, x => { clearTimeout(up); up = setTimeout(press, x.type === 'pointerup' && x.pointerType !== 'mouse' ? 350 : 0, false); }, true); // the click comes right after, or for a finger or a pen, a moment later
 addEventListener('blur', () => press(false)); // the window's own, so not with true: pressing a button also takes the focus from the one used last
+Object.assign(app, { draw, foldAll, leave, open, openPage, openSpot, redraw, show });
 pane.onChange(() => load(false));
 pane.onDrop?.(adding.dropped);
 apart.begin();

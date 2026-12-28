@@ -1,6 +1,6 @@
 // The study pane: one place to see and do what every one of your courses asks for.
 // This is the part with the windows. It scans the course folders (courses.js), keeps your progress (progress.js),
-// and is the only part that touches files: the pages in page/ name an item, and this decides what to open.
+// and is the only part that touches files: the pages (shared/page/ and page/) name an item, and this decides what to open.
 'use strict';
 const { app, BrowserWindow, dialog, globalShortcut, ipcMain, nativeTheme, safeStorage, shell } = require('electron');
 const fs = require('fs');
@@ -8,7 +8,7 @@ const os = require('os');
 const path = require('path');
 const { pathToFileURL } = require('url');
 const { scan, answers, answersPdf, slidesPdf } = require('./courses.js');
-const { ACTIONS, CARD, GLOBAL, GROUPS, accelerator, actionOf, clean, keyName, pairs, single } = require('../shared/page/keys.js');
+const { ACTIONS, CARD, GLOBAL, GROUPS, accelerator, actionOf, clean, keyName, pairs, single } = require('../shared/rules/keys.js');
 const { Progress } = require('./progress.js');
 const { Follow } = require('./follow.js');
 const pages = require('./pages.js');
@@ -18,9 +18,9 @@ const { Drive, SCHEME } = require('./onedrive.js');
 const { Live } = require('./live.js');
 const { Syncing } = require('./syncing.js');
 const captions = require('./captions.js');
-const maps = require('../shared/page/maps.js');
-const rules = require('../shared/page/rules.js');
-const notes = require('../shared/page/notes.js');
+const maps = require('../shared/rules/maps.js'), { load: mapOf } = require('./maps.js');
+const rules = require('../shared/rules/rules.js');
+const notes = require('../shared/rules/notebook.js');
 const where = require('./where.js');
 const { REPO, Update } = require('./update.js');
 const { viewer, COLORS } = require('./viewer.js');
@@ -33,7 +33,7 @@ const DIR = process.env.STUDY_PANE_PROGRESS || ROOT && path.join(where.sync(ROOT
 const ADDED = DIR && path.resolve(DIR, '..', 'added');                  // what was added, and what still gets made from it (adding.js)
 const TABLET = DIR && path.resolve(DIR, '..', 'tablet');               // what the Android app shows, next to it: the app syncs cloud.sync/
 const OLD = DIR && path.resolve(DIR, '..', '..', 'progress');           // where progress was until 2026.12.22. Read if it's there, never written
-const PAGES = [path.join(__dirname, 'page'), path.join(__dirname, '../shared/page')], PAGE = f => path.join(PAGES[0], f); // the pages only Windows has, and the main screen, which the Android app has too
+const PAGES = path.join(__dirname, '../built/windows'), PAGE = f => path.join(PAGES, f); // every page, as tools/build.py makes them from shared/page/ and page/
 const FINISHED = 0.9;   // share of a vid played before closing it asks whether it's finished
 const SAVE_EVERY = { progress: 10, cards: 180, notes: 60, colors: 10 }; // seconds between saves of each kind of what's yours, while there's something to save
 const TELL_TABLET = 60; // seconds between snapshots for the Android app, at least
@@ -54,7 +54,7 @@ const me = process.env.STUDY_PANE_DEVICE || os.hostname(), OURS = 'study.pane/cl
 const beside = at => { const top = process.env.OneDriveConsumer || process.env.OneDrive; return top ? path.join(top, ...at.split('/')) : null; };
 const makeSyncing = more => new Syncing({ drive: new Drive({ fetch, kept, test: near ? JSON.parse(near) : null }), live: o => new Live(o), keep: path.join(app.getPath('userData'), 'syncing'), using: ROOT, near: beside,
   rules: { its: p => p.startsWith(`${OURS}progress/devices/${me}/`), made: p => p.startsWith(`${OURS}tablet/`) && !p.startsWith(`${OURS}tablet/link/`) }, ...more });
-const ours = e => e.senderFrame && PAGES.some(p => e.senderFrame.url.startsWith(`${pathToFileURL(p).href}/`));
+const ours = e => e.senderFrame && e.senderFrame.url.startsWith(`${pathToFileURL(PAGES).href}/`);
 /** Tell a window that syncing went on, four times a second at most. to: which windows. */
 const teller = to => { let at = 0, next = null; return () => { clearTimeout(next); next = setTimeout(() => { at = Date.now(); for (const w of BrowserWindow.getAllWindows()) if (w.kind === to) w.webContents.send('syncing'); }, Math.max(0, at + 250 - Date.now())); }; };
 /** What the first start and Settings both ask for. Gives undefined for anything else. */
@@ -177,7 +177,7 @@ function start() {
     } catch { /* the tablet keeps the last one; the next save tries again */ }
   }
 
-  /** What's yours (shared/page/yours.js) is kept on this computer at once, and put in OneDrive when you stop, or after a while. `which`: only this kind of it. Gives what couldn't be saved. */
+  /** What's yours (shared/rules/yours.js) is kept on this computer at once, and put in OneDrive when you stop, or after a while. `which`: only this kind of it. Gives what couldn't be saved. */
   const unsaved = {}; // for each kind, what went wrong the last time
   function save(which) {
     const now = Object.entries(progress.kept).filter(([k, x]) => (!which || k === which) && x.busy);
@@ -388,7 +388,7 @@ function start() {
                                 { preload: PAGE('preload.js') });
     main = win;
     if (!isNew) return;
-    win.loadFile(path.join(PAGES[1], 'main.html'));
+    win.loadFile(PAGE('main.html'));
     win.webContents.on('did-finish-load', () => tellApart()); // also after it starts over
     win.on('focus', tellAll); // OneDrive may have brought newer progress
     win.on('close', async e => { // closing the pane closes every window, so an open vid can still ask
@@ -409,7 +409,7 @@ function start() {
     const { win, isNew } = open(`part|${id}`, 'part', { width, height, minWidth: 420, minHeight: 420 }, name, { preload: PAGE('preload.js') }, `part.${id}`);
     if (!isNew) return;
     Object.assign(win, { part: id, was: where, calls: [] });
-    win.loadFile(path.join(PAGES[1], 'main.html'), { query: { part: id } });
+    win.loadFile(PAGE('main.html'), { query: { part: id } });
     win.on('close', async e => { // it says first where you are in it, so the panel goes on from there
       if (win.left || quitting) return;
       e.preventDefault();
@@ -440,7 +440,7 @@ function start() {
     lead(win);
     win.on('focus', () => { lastVid = win; lead(win); });
     takeKeys();
-    win.loadFile(path.join(PAGES[1], 'vid.html'), { query: { key: `${course}|${item.id}`, ...(at != null && { look: String(+at) }) } });
+    win.loadFile(PAGE('vid.html'), { query: { key: `${course}|${item.id}`, ...(at != null && { look: String(+at) }) } });
     win.on('close', e => {
       if (win.asked) return;
       e.preventDefault();
@@ -917,7 +917,7 @@ function start() {
 
   handle('map', (e, course, at) => { // a chapter's whole concept map, for the main screen to draw
     const u = unitAt(course, at), l = u && u.links.find(x => x.kind === 'concept.map');
-    return l ? maps.whole(maps.load(l.file), u.items.filter(i => i.type === 'reading' && !i.optional)) : null;
+    return l ? maps.whole(mapOf(l.file), u.items.filter(i => i.type === 'reading' && !i.optional)) : null;
   });
   handle('courseMap', (e, course) => {
     const l = (courses.find(c => c.code === course) || { links: [] }).links.find(x => x.kind === 'course.map');
@@ -1125,7 +1125,7 @@ function start() {
     playing.get(id).seconds += pieces.reduce((n, [a, b]) => n + b - a, 0);
   });
 
-  handle('version', () => [__dirname, ...PAGES].flatMap(d => fs.readdirSync(d).filter(f => /\.(js|html|css)$/.test(f)).map(f => Math.round(fs.statSync(path.join(d, f)).mtimeMs))).reduce((n, t) => Math.max(n, t), 0)); // when its newest file was put there
+  handle('version', () => [__dirname, path.join(__dirname, '../shared/rules'), PAGES].flatMap(d => fs.readdirSync(d).filter(f => /\.(js|html|css)$/.test(f)).map(f => Math.round(fs.statSync(path.join(d, f)).mtimeMs))).reduce((n, t) => Math.max(n, t), 0)); // when its newest file was put there
   handle('fullscreen', e => fill(from(e)));
   handle('part.open', (e, id, where) => { if (Object.hasOwn(PARTS, id)) openPart(id, where); });
   handle('part.shut', (e, id) => { partOf(id)?.close(); });

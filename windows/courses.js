@@ -4,7 +4,7 @@
 //   <course>/agent/course/course.json          the course's books and extracurricular speakers
 //   <course>/agent/course/schedule.md          what each exam and practical covers, in study order, and the day of each class
 //   <course>/source/reading/<book>/readme.md   a section for each unit ("## ch.18: …"): its PDF and its Reading table
-//   <course>/agent/<unit>/readme.md            its Topics table, for which part of its concept map goes with a section (maps.js)
+//   <course>/agent/<unit>/readme.md            its Topics table, for which part of its concept map goes with a section (shared/rules/maps.js)
 //   <course>/source/vids/<unit>/<speaker>/readme.md    one checkbox line per vid (title, link, length), then its files
 // A unit is a chapter or an exercise, by its name: lec/ch.18, lab/ex.27. Its files are in source/<folder>/<unit>/<from>/ and
 // product/<folder>/<unit>/, where the file's name says who it's from; it is there when it has a folder in agent/.
@@ -18,7 +18,7 @@ const list = (p, want) => {
 };
 const dirs = p => list(p, d => d.isDirectory());
 const files = p => list(p, d => d.isFile());
-const maps = require('../shared/page/maps.js');
+const maps = require('../shared/rules/maps.js'), { load: mapOf } = require('./maps.js');
 const where = require('./where.js');
 const plain = s => s.replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/[*`]/g, '').replace(/\s+/g, ' ').trim();
 const cells = line => line.trim().replace(/^\||\|$/g, '').split('|').map(plain);
@@ -238,7 +238,7 @@ function unit(c, side, row) {
     }
   }
   const map = u.links.find(l => l.kind === 'concept.map');
-  if (map) u.fits = maps.fits(maps.load(map.file), maps.topics(read(path.join(c.repo, 'agent', row.unit, 'readme.md'))), u.items.filter(i => i.type === 'reading' && !i.optional));
+  if (map) u.fits = maps.fits(mapOf(map.file), maps.topics(read(path.join(c.repo, 'agent', row.unit, 'readme.md'))), u.items.filter(i => i.type === 'reading' && !i.optional));
   for (const [k, n] of without) u.notMade.push(n === 1 ? `1 ${k.label.toLowerCase()}` : `${n} ${k.label.toLowerCase()}s`);
   return u;
 }

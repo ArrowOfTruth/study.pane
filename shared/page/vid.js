@@ -1,4 +1,9 @@
-'use strict';
+import { app } from './app.js';
+import { Said } from './captions.js';
+import { Sheet, fullButton, hang, pullBar, pullHint, root, tag } from './sheet.js';
+import { actionOf, defaults, keyName, shown } from '../rules/keys.js';
+import * as rules from '../rules/rules.js';
+
 const key = new URLSearchParams(location.search).get('key'), course = key.split('|')[0];
 const v = document.querySelector('video'), done = document.getElementById('done'), speed = document.getElementById('speed');
 const seen = document.getElementById('seen'), track = document.getElementById('track'), touch = !!pane.touch; // touch: no keys and no mouse, as in the Android app
@@ -178,7 +183,7 @@ pane.onAnswersClosed(() => localStorage.setItem('answers', 'closed')); // so the
 done.onchange = () => pane.mark(key, done.checked);
 pane.onChange(async () => { loadKeys(); const i = await pane.vid(key); if (i) done.checked = !!i.done; });
 
-(async () => {
+async function start() {
   info = await pane.vid(key);
   loadKeys();
   if (!info) { document.querySelector('h1').textContent = "This vid's saved copy isn't here."; return; }
@@ -209,7 +214,8 @@ pane.onChange(async () => { loadKeys(); const i = await pane.vid(key); if (i) do
   const to = new URLSearchParams(location.search).get('look');
   if (to) { look = { was: from, n: 0 }; from = +to; }
   load();
-})();
+}
+start();
 
 // ------------------------------------------------------------ where it plays from: the saved copy, or, in the app, OneDrive
 
@@ -274,3 +280,9 @@ v.addEventListener('error', () => {
   if (!info.src && !retried) { retried = true; load(was); return; } // the address may be too old: get another, once
   say(`This vid can't be played: ${v.error?.message || 'the file may not be downloaded yet'}`);
 });
+
+Object.assign(app, { pauseAndReport, spot, v });
+
+// What's asked of it from outside, by name: the first five by the pane itself (windows/main.js) and the Android app (VidActivity.kt), and the rest by the tests.
+Object.assign(window, { act, halt, jump, lookAt, pauseAndReport, report, toggleSheet, v });
+for (const [name, get] of Object.entries({ fresh: () => fresh, info: () => info, look: () => look, said: () => said, sheet: () => sheet, sheetOn: () => sheetOn, watched: () => watched })) Object.defineProperty(window, name, { get });

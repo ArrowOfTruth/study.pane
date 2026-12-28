@@ -139,7 +139,7 @@ internal class Said(activity: Activity, path: String) : View(activity) {
   }
 
   companion object {
-    /** What each size is called: CAPTIONS in shared/page/rules.js. */
+    /** What each size is called: CAPTIONS in shared/rules/rules.js. */
     val NAMES: Array<String> = arrayOf("Captions off", "Small", "Medium", "Large", "Largest")
     private val SIZES = floatArrayOf(0f, 0.75f, 1f, 1.35f, 1.75f)
     private const val SIZE = "size"

@@ -1,4 +1,4 @@
-// The typed notes (shared/page/notes.js).
+// The typed notes (shared/rules/notebook.js).
 'use strict';
 const test = require('node:test'), { assert, notes, C, every } = require('../runners/unit.kit.js');
 

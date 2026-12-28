@@ -37,7 +37,7 @@ test("every txtbk and lab manual wksht knows its book's pages: in order, with no
 });
 
 test('every concept map there is can be shown', () => {
-  const maps = require('../../shared/page/maps.js'); // git doesn't have them, so a clone may have none
+  const maps = require('../../windows/maps.js'); // git doesn't have them, so a clone may have none
   for (const f of fs.globSync('*/product/maps/*/*/*.concept.map.html', { cwd: HOME })) assert.ok(maps.load(path.join(HOME, f))?.panels.length, `${path.basename(f)}: maps.js doesn't know how it was made`);
 });
 

@@ -1,7 +1,6 @@
 // For a concept or course map opened as a page of its own: tells main.js while you're typing in one, so that a letter goes
 // in its search box instead of working as a key, and gives it an X to leave it.
-'use strict';
-const { ipcRenderer } = require('electron');
+import { ipcRenderer } from 'electron';
 const box = e => !!e.target.matches?.('textarea, [contenteditable], input:not([type=checkbox], [type=radio], [type=button], [type=range])');
 addEventListener('focusin', e => ipcRenderer.send('typing', box(e)));
 addEventListener('focusout', () => ipcRenderer.send('typing', false));

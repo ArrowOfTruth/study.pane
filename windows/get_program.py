@@ -38,11 +38,13 @@ APP = {
         '"main": "index.js" }\n'
     ),
     'index.js': (
-        "require(process.env.STUDY_PANE_TEST || '{}'); // the pane itself is in "
-        'windows/, so a change there needs no rebuild. The variable is for its tests\n'
-    ).format(
-        os.path.relpath(PANE / 'windows/main.js', PROGRAM / 'resources/app').replace(os.sep, '/')
-    ),
+        '// The pane itself is in {0}/, so this never changes. Its pages are put together first\n'
+        'if (!process.env.STUDY_PANE_TEST) '
+        "require('child_process').execFileSync('python', "
+        "[require('path').join(__dirname, '{0}/tools/build.py')], {{ windowsHide: true }});\n"
+        "require(process.env.STUDY_PANE_TEST || '{0}/windows/main.js'); // the variable is for "
+        'its tests\n'
+    ).format(os.path.relpath(PANE, PROGRAM / 'resources/app').replace(os.sep, '/')),
 }
 
 

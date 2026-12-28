@@ -1,4 +1,4 @@
-// The flashcards' rules (shared/page/cards.js).
+// The flashcards' rules (shared/rules/cards.js).
 'use strict';
 const test = require('node:test'), { assert, path, read, cards, put, done, DAY, NOON, every, key } = require('../runners/unit.kit.js');
 

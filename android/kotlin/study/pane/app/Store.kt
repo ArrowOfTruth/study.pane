@@ -176,7 +176,7 @@ internal object Store {
     )
   }
 
-  // ---- what's yours, from every device (shared/page/yours.js)
+  // ---- what's yours, from every device (shared/rules/yours.js)
 
   /** Gives every device's files that end in this: ".cards.json". */
   private fun all(context: Context, end: String): List<File> =

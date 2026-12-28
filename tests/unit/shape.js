@@ -1,9 +1,7 @@
-// The screen's shape, which decides the layout (shared/page/shape.js), whatever the device is.
+// The screen's shape, which decides the layout (shared/rules/shapes.js), whatever the device is.
 'use strict';
 const test = require('node:test'), { assert } = require('../runners/unit.kit.js');
-const doc = { body: { dataset: {} }, getElementById: () => ({ addEventListener() {}, setAttribute() {} }), querySelector: () => ({ style: { setProperty() {} } }) };
-Object.assign(globalThis, { innerWidth: 800, innerHeight: 1280, localStorage: { getItem: () => null }, document: doc, addEventListener() {} });
-const { shapeOf } = require('../../shared/page/shape.js');
+const { shapeOf } = require('../../shared/rules/shapes.js');
 const is = (w, h) => { const s = shapeOf(w, h); return `${s.is}${s.roomy ? ', roomy' : ''}`; };
 
 test('each size of screen has its shape: a phone and a tablet both ways, windows, and two apps side by side', () => {

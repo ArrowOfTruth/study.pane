@@ -1,7 +1,7 @@
-// The keys you can change (shared/page/keys.js).
+// The keys you can change (shared/rules/keys.js).
 'use strict';
 const test = require('node:test'), { assert } = require('../runners/unit.kit.js');
-const { pairs, single, clean, defaults, actionOf, cardOf, readKeys, shown, claim, slots, GLOBAL, GROUPS, ACTIONS } = require('../../shared/page/keys.js');
+const { pairs, single, clean, defaults, actionOf, cardOf, readKeys, shown, claim, slots, GLOBAL, GROUPS, ACTIONS } = require('../../shared/rules/keys.js');
 const any = () => true;
 
 test('two letters, one after the other: the first says what can follow, and the second does it', () => {

@@ -1,4 +1,4 @@
-// The rules of vids, books, and wkshts (shared/page/rules.js): what counts, where you go on, and which page goes with what.
+// The rules of vids, books, and wkshts (shared/rules/rules.js): what counts, where you go on, and which page goes with what.
 'use strict';
 const test = require('node:test'), { assert, path, HOME, rules, V, put } = require('../runners/unit.kit.js');
 

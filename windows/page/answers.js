@@ -1,5 +1,7 @@
 // The answers and slides in a window of their own. main.js passes on where the vid is, and moves it.
-'use strict';
+import { Sheet, fullButton, pullBar, pullHint } from '../../shared/page/sheet.js';
+import { hintOf } from '../../shared/rules/keys.js';
+
 const key = new URLSearchParams(location.search).get('key');
 const sheet = new Sheet(document.getElementById('sheet'), key, t => pane.jump(key, t));
 pane.onTime(t => sheet.time(t));
@@ -12,7 +14,7 @@ const [clear, full] = ['Unblur', 'Full screen'].map(text => {
   return b;
 });
 fullButton(full);
-const act = a => { if (a === 'bar') pullBar(); }; // main.js calls this for keys
+const act = a => { if (a === 'bar') pullBar(); };
 clear.onclick = () => pane.unblur(key);
 sheet.oncleared = on => { clear.textContent = on ? 'Blur' : 'Unblur'; clear.setAttribute('aria-pressed', on); };
 pane.onClear(on => sheet.clear(on));
@@ -25,3 +27,5 @@ const hint = async () => {
 };
 hint();
 pane.onChange(hint);
+
+Object.assign(window, { act, sheet }); // main.js asks for these: act for keys

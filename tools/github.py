@@ -229,6 +229,7 @@ def own() -> None:
         'tools/github.py',
         'tools/tested.py',
         'tools/look.py',
+        'tools/build.py',
         'tools/package.py',
         'tools/coverage.py',
         'tools/pictures.py',

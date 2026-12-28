@@ -9,7 +9,7 @@ import android.widget.LinearLayout
 /**
  * What you type in a class, beside what you write.
  *
- * It's the pane's own page for it (shared/page/notes.js), with only its tools. `of` is the course
+ * It's the pane's own page for it (shared/page/editor.js), with only its tools. `of` is the course
  * and the class: "kite.101|lec/2027-01-19".
  */
 @SuppressLint("ViewConstructor") // only this app's code makes one

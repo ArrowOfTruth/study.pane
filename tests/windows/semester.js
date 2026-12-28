@@ -1,12 +1,12 @@
 // The middle of a semester with six courses (made.up/made_semester.py), a few minutes before a lecture: everything there is to do, seen, read, and written, at any width without one thing over another.
 // The readme's pictures of the computer are taken here (tools/pictures.py), and the ones of a tablet and a phone in tablet/semester.py, of the same day.
 const fs=require('fs'),path=require('path');
-module.exports=async t=>{ const {app,say,wait,calm,until,byKind,js,shot,D,AT}=t; const C='kite.101', K=n=>`read:ch.18:hale:18-${n}`, FROM=path.join(AT,'study.pane');
+module.exports=async t=>{ const {app,say,wait,calm,until,byKind,js,clock,shot,D,AT}=t; const C='kite.101', K=n=>`read:ch.18:hale:18-${n}`, FROM=path.join(AT,'study.pane');
  fs.cpSync(path.join(FROM,'cloud.sync/progress'),D,{recursive:true}); fs.cpSync(path.join(FROM,'cloud.sync/tablet/cards'),path.join(D,'../tablet/cards'),{recursive:true}); fs.cpSync(path.join(FROM,'written'),path.join(process.env.STUDY_PANE_LOCAL,'notes'),{recursive:true});
  const m=await until(()=>byKind('main')[0]); await until(()=>js(m,"!!document.querySelector('.row')&&!!notes.ICON"));
  const text=q=>js(m,`document.querySelector(${JSON.stringify(q)})?.innerText.replace(/\\s+/g,' ')||''`), click=async q=>{await js(m,`document.querySelector(${JSON.stringify(q)}).click()`);await calm()}, size=async(w,h)=>{m.setMinimumSize(300,300);m.setContentSize(w,h);await until(()=>js(m,"innerWidth>640&&shape.w===innerWidth&&(shape.roomy||document.getElementById('fit').hidden)"),4000);await calm()}; // the page hears of its new size with its next frame, which a hidden window can have a moment later
  const shut=async w=>{w.close();await until(()=>w.isDestroyed())}, opens=async(f,kind)=>{await f();const w=await until(()=>byKind(kind)[0]);await until(()=>js(w,"document.readyState==='complete'").catch(()=>0));await calm();return w};
- await js(m,`(()=>{const D=Date,by=new D(2027,1,2,9,55)-D.now();window.Date=class extends D{constructor(...a){if(a.length)super(...a);else super(D.now()+by)}static now(){return D.now()+by}}})()`); // the page's own clock
+ await clock(m,'2027-02-02',9,55); // the page's own clock
  await size(1440,1000); await js(m,`show('${C}','lec','${C}/lec/ch.18')`); await js(m,'load()'); await calm(); await js(m,'soon()'); await calm();
  say(/^Exam 1 in \d+ days?.* Start notes KITE 101 LEC/.test(await text('.going')),'a few minutes before a class its button is there',await text('.going'));
  say(await text('.arc')==='4 of 12'&&/18-4, pp. 655-660/.test(await text('#body .card.now'))&&/Resume at 24:10/.test(await text('#body .card.film')),'what is done, and the section and the vid to go on with',[await text('.arc'),await text('#body .card.now'),await text('#body .card.film')]);

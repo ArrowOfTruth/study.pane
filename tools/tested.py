@@ -41,6 +41,7 @@ from pathlib import Path
 from types import ModuleType
 from typing import Any
 
+import build
 from repo import DEV, PANE, SYNC, TRIAL
 from where import sure
 
@@ -93,6 +94,7 @@ def pane(at: Path = PANE, parts: tuple[str, ...] = PARTS) -> str:
         n = f.relative_to(at)
         if not {'signing', '__pycache__'} & set(n.parts):
             h.update(f'{n.as_posix()}\n'.encode() + f.read_bytes().replace(b'\r\n', b'\n'))
+    h.update(build.how(at).encode())
     return h.hexdigest()
 
 

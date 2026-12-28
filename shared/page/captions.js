@@ -1,7 +1,8 @@
 // What is said in a vid: its captions over the picture, and its transcript beside it. Both are made from the transcript's word times (windows/captions.js).
-'use strict';
+import * as rules from '../rules/rules.js';
+
 const HOVERS = matchMedia('(hover: hover)'); // a finger leaves nothing where it was
-class Said {
+export class Said {
   /** `all`: [[from, to, what is said, 1 where a paragraph starts], ...]. `go(seconds)` goes to a place in the vid. */
   constructor(v, all, go) {
     Object.assign(this, { v, all, go, now: -1, line: document.getElementById('said'), panel: document.getElementById('words'), size: document.getElementById('captions') });

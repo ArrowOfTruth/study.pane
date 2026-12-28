@@ -4,8 +4,8 @@ const test = require('node:test'), { assert, fs, path, PANE, read } = require('.
 const files = (dir, ends) => fs.readdirSync(path.join(PANE, dir), { recursive: true }).filter(f => f.endsWith(ends)).map(f => `${dir}/${f.replace(/\\/g, '/')}`);
 
 test('every page of ours loads only what comes with it: nothing from the internet, and no script written into a page', () => {
-  const pages = [...files('shared/page', '.html'), ...files('windows/page', '.html')];
-  assert.ok(pages.length >= 5);
+  const pages = [...files('shared/page', '.html'), ...files('windows/page', '.html'), ...files('android/page', '.html')];
+  assert.ok(pages.length >= 8);
   for (const f of pages) {
     const html = read(f), rule = /Content-Security-Policy" content="([^"]+)"/.exec(html)?.[1];
     assert.ok(rule, `${f} has no rule for what it may load`);

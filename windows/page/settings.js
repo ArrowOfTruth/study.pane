@@ -1,4 +1,10 @@
-'use strict';
+// Settings, on the computer: the keys, the calendar's colors, the version, and how it syncs (syncing.js).
+import './syncing.js';
+import { colors } from '../../shared/page/colors.js';
+import { icon } from '../../shared/page/el.js';
+import { ACTIONS, CARD, GLOBAL, GROUPS, canBeGlobal, claim, defaults, hintOf, keyName, readKeys, shown, single, slots } from '../../shared/rules/keys.js';
+import * as rules from '../../shared/rules/rules.js';
+
 const said = document.getElementById('said');
 let keys = defaults(), taken = [], waiting = null, opened = null; // waiting: the action whose new key it waits for, with its first one, and the first letter of two: { a, first, half }. opened: the line that's open, by its first action
 
@@ -117,4 +123,9 @@ addEventListener('blur', () => { if (waiting) { wait(null); draw(); } });
 const follow = document.getElementById('follow');
 follow.onchange = async () => { follow.checked = await pane.following(follow.checked); };
 
-(async () => { document.getElementById('asof').textContent = `The course folders were read ${rules.when(await pane.asOf())}. Progress, answers, and notes are saved here by themselves, and OneDrive takes them to your other devices. Sync on the main screen does both now.`; follow.checked = await pane.following(); keys = await pane.keys(); taken = await pane.takenKeys(); draw(); version(); })();
+async function start() { document.getElementById('asof').textContent = `The course folders were read ${rules.when(await pane.asOf())}. Progress, answers, and notes are saved here by themselves, and OneDrive takes them to your other devices. Sync on the main screen does both now.`; follow.checked = await pane.following(); keys = await pane.keys(); taken = await pane.takenKeys(); draw(); version(); }
+start();
+
+// What's asked of it from outside, by name: act by the pane itself (main.js), for keys, and the rest by the tests.
+Object.assign(window, { act, button });
+Object.defineProperty(window, 'waiting', { get: () => waiting });

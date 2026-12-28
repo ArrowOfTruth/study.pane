@@ -1,7 +1,7 @@
 // A vid's captions, made from the time of each word (windows/captions.js).
 'use strict';
 const test = require('node:test'), { assert, fs, path, HOME, folder } = require('../runners/unit.kit.js');
-const { captions, name, write } = require('../../windows/captions.js'), rules = require('../../shared/page/rules.js'), { scan } = require('../../windows/courses.js');
+const { captions, name, write } = require('../../windows/captions.js'), rules = require('../../shared/rules/rules.js'), { scan } = require('../../windows/courses.js');
 const talk = (text, at = 0, each = 0.4) => text.split(' ').map((w, n) => { const t = at + n * each; return `${Math.floor(t / 3600)}:${String(Math.floor(t / 60 % 60)).padStart(2, '0')}:${(t % 60).toFixed(2).padStart(5, '0')} ${w}`; }).join('\n');
 
 test('a sentence is a caption, a long one is parted near a comma, and a pause ends one', () => {

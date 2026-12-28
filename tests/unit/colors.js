@@ -1,4 +1,4 @@
-// The calendar's colors, chosen in Settings (shared/page/colors.js).
+// The calendar's colors, chosen in Settings (shared/rules/palette.js).
 'use strict';
 const test = require('node:test'), { assert, path, colors, dates, YOURS, Progress, C, folder, put } = require('../runners/unit.kit.js');
 const { trade, gather, parse, ALL } = colors, kind = YOURS.colors, c = (code, color) => ({ code, color });

@@ -17,9 +17,9 @@ Needs the Android SDK in C:/Android (platforms/android-37.2, build-tools/37.0.0)
 newer on the path. No Gradle: it runs aapt2, Kotlin's compiler, javac, R8, zipalign, and apksigner
 itself. Kotlin's compiler comes by itself: tools/standards.lock.json says which one. The wksht
 screen uses Google's PDF library: libs.txt names every part of it, with its fingerprint. The app's
-pages are the pane's own shared/page/main.html and vid.html, their scripts, and style.css, with
-android/page/tablet.js and in.vid.js in place of preload.js, so a change to the pane's main screen
-or its vid player shows in the app at its next build. Each build carries a fingerprint of
+pages are the pane's own, put together by tools/build.py with android/page/tablet.js and in.vid.js
+in place of preload.js, so a change to the pane's main screen or its vid player shows in the app at
+its next build. Each build carries a fingerprint of
 everything it was made from, which check compares with the code as it is now.
 
 The app is signed with the key in the keys/ folder of the pane in use, made the first time. Android
@@ -45,7 +45,8 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 PANE = HERE.parent
 sys.path[:0] = [str(PANE / 'course.tools'), str(PANE / 'tools')]
-import standards  # noqa: E402 - found once the path above is set
+import build  # noqa: E402 - found once the path above is set
+import standards  # noqa: E402 - the same
 from where import AWAY, EXE, LIVE, sure  # noqa: E402 - the same
 
 SDK = Path(os.environ.get('ANDROID_HOME', 'C:/Android'))
@@ -59,25 +60,9 @@ KEYS = Path(
 SIGNER = '17a73818e58abf29c271c6dac5ce4599cea76c040d4c5b36a9bb5b537eddfe9b'
 LIBS = SDK / 'pane.libs'  # not in the repo or OneDrive: got again from libs.txt when it's missing
 ABIS = ('arm64-v8a', 'x86_64')  # the tablet, and the emulator the app is tested on
-_page = PANE / 'shared/page'
-PAGES = ('main.html', 'vid.html')  # the ones the app has too
 SHARED = [
-    _page / f
-    for f in dict.fromkeys(
-        (
-            *PAGES,
-            *(
-                s
-                for p in PAGES
-                for s in re.findall(
-                    r'<script src="([^"]+)"', (_page / p).read_text(encoding='utf-8')
-                )
-            ),
-            'maps.js',
-            'style.css',
-        )
-    )
-]  # what they have, so a new part comes along by itself
+    f for d in ('page', 'rules') for f in sorted((PANE / 'shared' / d).iterdir()) if f.is_file()
+]  # what the app's pages are made from, with android/page/
 
 
 def run(*a: Path | int | str) -> str:
@@ -244,73 +229,9 @@ def unpack(t: Path) -> tuple[list[Path], list[Path], list[str], list[str], dict[
 
 
 def page(to: Path) -> None:
-    """Return the pane's own main page, and a vid's, for Android.
-
-    With what stands in for preload.js there, and no keys.
-    """
-
-    def change(html: str, *changes: tuple[str, str]) -> str:
-        for a, b in (
-            (
-                r'(<meta charset="utf-8">)',
-                (
-                    r'\1<meta name="viewport" content="width=device-width, initial-scale=1, '
-                    r'maximum-scale=1, user-scalable=no">'
-                ),
-            ),
-            (r'(<script )', r'<script src="no.keys.js"></script>\1'),
-            *changes,
-        ):
-            html, n = re.subn(a, b, html, count=1)
-            if not n:
-                sys.exit(f"a page of the app changed: page() here can't find {a}")
-        return html
-
-    main, vid = (f.read_text(encoding='utf-8') for f in SHARED[:2])
-    to.mkdir(parents=True)
-    for name, html in (
-        (
-            'app.html',
-            change(
-                main,
-                (
-                    r'<div class="app">([\s\S]*?<div class="notices">)',
-                    r'<div class="app bare">\1<div id="tabletbar"></div>',
-                ),
-                (r'<body class="home">', '<body class="home tablet atlist">'),
-                (
-                    r'<script src="main.js">',
-                    (
-                        '<script src="maps.js"></script><script src="kept.js"></script><script '
-                        'src="tablet.js"></script><script src="main.js">'
-                    ),
-                ),
-            ),
-        ),
-        (
-            'vid.html',
-            change(
-                vid,
-                (r'<body>', '<body class="tablet">'),
-                (
-                    r'media-src file:;',
-                    'media-src file: https: http://127.0.0.1:*;',
-                    # from OneDrive, or the tests' stand-in for it, which is all that network.xml
-                    # lets through
-                ),
-                (
-                    r'<script src="sheet.js">',
-                    '<script src="in.vid.js"></script><script src="sheet.js">',
-                ),
-            ),
-        ),
-    ):
-        (to / name).write_text(html, encoding='utf-8', newline='\n')
-    for f in (*SHARED[2:], *sorted((HERE / 'page').glob('*.*'))):
-        b = f.read_bytes()
-        (to / f.name).write_bytes(
-            b if b'\0' in b else b.replace(b'\r\n', b'\n')
-        )  # git can change the line endings, and the same code has to make the same app everywhere
+    """Put the app's pages in it (tools/build.py), without their source maps."""
+    build.build(kinds=('android',))
+    shutil.copytree(build.BUILT / 'android', to, ignore=shutil.ignore_patterns('*.map'))
     (to / 'made.from').write_text(fingerprint(), encoding='ascii')
 
 
@@ -340,7 +261,7 @@ def fingerprint() -> str:
 
     Line endings don't count: git can change them.
     """
-    h = hashlib.sha256()
+    h = hashlib.sha256(build.how().encode())
     for f in [
         *SHARED,
         *sorted(

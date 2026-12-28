@@ -20,22 +20,23 @@
 //   problems() what's wrong with its data. section(c, u): its own part of a chapter's page, { id, name, says: at the right of its heading, body: [...] }, which folds as they all do
 //   top()      a button above the chapter's reading (on a phone, at the top), whatever chapter is on, when there's something to do right now. It's asked again as time goes by
 //   where()    where you are in it, by names only, and resume(w): go back there. Nothing, when it's the same as at first
-'use strict';
-const parts = (() => {
-  const all = [], SHAPE = { id: 'string', k: 'string', name: 'string', icon: 'string', key: 'string', row: 'boolean', keeps: 'boolean', alone: 'boolean', acts: 'object',
-    ...Object.fromEntries(['there', 'about', 'draw', 'drawn', 'refresh', 'start', 'count', 'menu', 'back', 'whole', 'shut', 'done', 'load', 'forget', 'problems', 'section', 'top', 'where', 'resume'].map(k => [k, 'function'])) };
-  return {
-    all,
-    /** Add one. It says at once when something in it has the wrong shape. */
-    add(p) {
-      for (const k of ['id', 'k', 'name', 'icon', 'key', 'draw']) if (!p[k]) throw new Error(`a part has no ${k}: ${p.id}`);
-      for (const [k, v] of Object.entries(p)) if (SHAPE[k] && typeof v !== SHAPE[k]) throw new Error(`${p.id}: its ${k} isn't a ${SHAPE[k]}`);
-      if (!p.where !== !p.resume) throw new Error(`${p.id} has only one of where and resume`);
-      if (all.some(x => x.id === p.id || x.k === p.k)) throw new Error(`two parts are called ${p.id}`);
-      all.push(p);
-    },
-    of: id => all.find(p => p.id === id),
-    /** What's over every part: a small line with its icon in the part's own color (--its, in style.css), its name or what shows in large light letters, and what to press at the right. */
-    head: (id, small, title, ...more) => el('div.calhead', el('div.what', el('p.soft.small.sign', { 'data-its': id }, icon(all.find(p => p.id === id).icon), el('span', ...[].concat(small))), el('h2', title)), ...more, apart.button(id)),
-  };
-})();
+import { app } from './app.js';
+import { el, icon } from './el.js';
+
+const all = [], SHAPE = { id: 'string', k: 'string', name: 'string', icon: 'string', key: 'string', row: 'boolean', keeps: 'boolean', alone: 'boolean', acts: 'object',
+  ...Object.fromEntries(['there', 'about', 'draw', 'drawn', 'refresh', 'start', 'count', 'menu', 'back', 'whole', 'shut', 'done', 'load', 'forget', 'problems', 'section', 'top', 'where', 'resume'].map(k => [k, 'function'])) };
+
+export const parts = {
+  all,
+  /** Add one. It says at once when something in it has the wrong shape. */
+  add(p) {
+    for (const k of ['id', 'k', 'name', 'icon', 'key', 'draw']) if (!p[k]) throw new Error(`a part has no ${k}: ${p.id}`);
+    for (const [k, v] of Object.entries(p)) if (SHAPE[k] && typeof v !== SHAPE[k]) throw new Error(`${p.id}: its ${k} isn't a ${SHAPE[k]}`);
+    if (!p.where !== !p.resume) throw new Error(`${p.id} has only one of where and resume`);
+    if (all.some(x => x.id === p.id || x.k === p.k)) throw new Error(`two parts are called ${p.id}`);
+    all.push(p);
+  },
+  of: id => all.find(p => p.id === id),
+  /** What's over every part: a small line with its icon in the part's own color (--its, in style.css), its name or what shows in large light letters, and what to press at the right. */
+  head: (id, small, title, ...more) => el('div.calhead', el('div.what', el('p.soft.small.sign', { 'data-its': id }, icon(all.find(p => p.id === id).icon), el('span', ...[].concat(small))), el('h2', title)), ...more, app.apart.button(id)),
+};

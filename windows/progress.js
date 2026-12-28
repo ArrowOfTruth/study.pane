@@ -5,8 +5,8 @@
 // it's read as well whenever it's there, and never written.
 // A device's file:
 //   items  { "<item id>": { done, at, length, watched: [[from, to], ...], set: { done, at, ... } } }   times in a vid in seconds;
-//          "set" is when each one last changed, in ms, so the newest wins (shared/page/rules.js puts them together)
-//   devices/<device>/<course>.cards.json and <course>.notes.json are the other kinds of what's yours (shared/page/yours.js), each in a file of its own.
+//          "set" is when each one last changed, in ms, so the newest wins (shared/rules/rules.js puts them together)
+//   devices/<device>/<course>.cards.json and <course>.notes.json are the other kinds of what's yours (shared/rules/yours.js), each in a file of its own.
 //   devices/<device>/all.colors.json has the calendar's colors, for all the courses together.
 //   log    [ { id, start, seconds } ]    each sitting with a vid, and how much of it was played
 // A section's or book wksht's id names its book (read:ch.18:hale:18-4). Before 2026.12.22 it didn't (read:ch.18:18-4): that
@@ -14,11 +14,11 @@
 'use strict';
 const fs = require('fs');
 const path = require('path');
-const rules = require('../shared/page/rules.js');
-const YOURS = require('../shared/page/yours.js');
-require('../shared/page/cards.js');
-require('../shared/page/notes.js');
-require('../shared/page/colors.js');
+const rules = require('../shared/rules/rules.js');
+const { YOURS } = require('../shared/rules/yours.js');
+require('../shared/rules/cards.js'); // these three put their own kind on that list
+require('../shared/rules/notebook.js');
+require('../shared/rules/palette.js');
 
 /** A computer's name as a folder name: MY-PC -> my.pc */
 const folderName = s => s.toLowerCase().replace(/[^a-z0-9]+/g, '.').replace(/^\.|\.$/g, '') || 'computer';

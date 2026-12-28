@@ -2,8 +2,7 @@
 // They're the same, to the letter, as the ones the Android app makes when you open a class's notes before these have come (Note.kt): the same file twice is no conflict.
 'use strict';
 const fs = require('fs'), path = require('path');
-globalThis.dates ||= require('../shared/page/dates.js');
-const notes = require('../shared/page/notes.js');
+const notes = require('../shared/rules/notebook.js');
 
 const PAGES = 40, W = 612, H = 792; // letter size, in points
 

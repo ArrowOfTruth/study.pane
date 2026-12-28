@@ -1,7 +1,7 @@
 // After the first of two letters, the window you're in shows what can follow, in a bar at the bottom, until the second one, Esc, or a click (the user, 2026.12.27). It's the same bar in every window, also in one whose page isn't
 // ours (a map's own), so it brings its look with it. Nothing on the page is touched otherwise.
 'use strict';
-const { ACTIONS } = require('../shared/page/keys.js');
+const { ACTIONS } = require('../shared/rules/keys.js');
 const { COLORS: c } = require('./viewer.js');
 const NAMES = Object.fromEntries(ACTIONS.map(([a, name]) => [a, name]));
 const LOOK = `#which { position: fixed; left: 50%; bottom: 26px; transform: translateX(-50%); z-index: 2147483647; display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 8px; width: max-content; max-width: calc(100vw - 32px); box-sizing: border-box; margin: 0; padding: 10px 16px;

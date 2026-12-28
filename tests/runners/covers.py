@@ -25,8 +25,9 @@ from typing import Any
 
 HERE = Path(__file__).resolve().parent
 TESTS, PANE = HERE.parent, HERE.parents[1]
-sys.path.insert(0, str(PANE / 'course.tools'))
-from where import AWAY, sure  # noqa: E402 - found once the path above is set
+sys.path[:0] = [str(PANE / 'course.tools'), str(PANE / 'tools')]
+import build  # noqa: E402 - found once the path above is set
+from where import AWAY, sure  # noqa: E402 - the same
 
 RECORD = AWAY / 'tests/passed.json'
 
@@ -70,13 +71,15 @@ def files(kind: str) -> dict[str, str]:
             *(PANE / 'windows').glob('*.js'),
             *(
                 p
-                for d in ('windows', 'shared')
-                for p in (PANE / d / 'page').iterdir()
+                for d in ('windows/page', 'shared/page', 'shared/rules')
+                for p in (PANE / d).iterdir()
                 if p.is_file()
             ),
             HERE / 'inside.the.pane.js',
         ]
-    return {p.relative_to(PANE).as_posix(): sha(p.read_bytes()) for p in its}
+    return {p.relative_to(PANE).as_posix(): sha(p.read_bytes()) for p in its} | {
+        'tools/build.py': build.how()
+    }
 
 
 def pieces(

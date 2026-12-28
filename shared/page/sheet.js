@@ -1,10 +1,11 @@
 // A wksht's answers, on the page for the part of the vid you're on, or the slide that was on screen then. The answers
 // window and the vid window both use it: new Sheet(where to put it, the vid's key, how to move the vid), then .time(seconds)
 // whenever the vid moves. A book's wksht works the same, by the wksht's own key, with the book's pages for the seconds.
-'use strict';
+import { hintOf } from '../rules/keys.js';
+import * as rules from '../rules/rules.js';
 
 /** The tag for what you found yourself, or what was made from it: who it's from. */
-function tag(who) {
+export function tag(who) {
   const e = document.createElement('span');
   e.className = 'tag';
   e.textContent = `Extracurricular: ${who}`;
@@ -13,17 +14,17 @@ function tag(who) {
 
 // Full screen, the same in every window with a bar (the user's design, 2026.12.26). The page is marked .full, which hides its bars. Moving the mouse shows only a small tab at the top right, which
 // goes away again when the mouse rests. A click on it, or its key, brings the bars down, and they stay until the next one: the mouse near the top does nothing by itself.
-const root = document.documentElement, pull = document.createElement('button');
-let hang = () => {}, pulled = -1e9; // hang: put the tab where it goes. pulled: when it was clicked last
+export const root = document.documentElement, pull = document.createElement('button');
+export let hang = () => {}, pulled = -1e9; // hang: put the tab where it goes. pulled: when it was clicked last
 const bars = new ResizeObserver(() => hang());
-function pullBar(down = !root.classList.contains('down')) {
+export function pullBar(down = !root.classList.contains('down')) {
   if (!root.classList.contains('full')) return;
   root.classList.toggle('down', down);
   if (!down && document.activeElement?.closest('.bars')) document.activeElement.blur();
   hang();
 }
 /** Make a button turn full screen on and off. */
-function fullButton(b, turn = () => pane.fullscreen()) {
+export function fullButton(b, turn = () => pane.fullscreen()) {
   const view = b.closest('.view'), stage = view.querySelector('.stage');
   let still = null;
   const awake = () => { root.classList.remove('still'); clearTimeout(still); still = setTimeout(() => root.classList.add('still'), 2500); };
@@ -59,7 +60,7 @@ function fullButton(b, turn = () => pane.fullscreen()) {
   });
 }
 /** Say what the tab does, with its key. */
-const pullHint = keys => { pull.title = `Show the bar, or put it away${hintOf(keys, 'bar')}`; };
+export const pullHint = keys => { pull.title = `Show the bar, or put it away${hintOf(keys, 'bar')}`; };
 
 // A clicked button lets go of the keyboard, so Space plays and pauses the vid instead of pressing it again. The transcript's search keeps it: you type there.
 addEventListener('click', e => { if (e.detail) e.target.closest('button, input:not([type="search"])')?.blur(); });
@@ -68,7 +69,7 @@ const place = s => { const m = Math.floor(s / 60), h = Math.floor(m / 60), two =
   return h ? `${h}:${two(m % 60)}:${two(Math.floor(s % 60))}` : `${m}:${two(Math.floor(s % 60))}`; };
 const slideOf = label => label.split(':')[0]; // "Slide 12: Thyroid Gland" -> "Slide 12"
 
-class Sheet {
+export class Sheet {
   constructor(root, key, jump) {
     root.classList.add('view', 'sheet');
     root.innerHTML = '<div class="bars"><div class="top"><span class="seg" role="group" aria-label="What to show" hidden>'

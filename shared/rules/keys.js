@@ -1,9 +1,9 @@
 // The keys you can change, for main.js and the pages both. Settings shows them; main.js saves your own.
-'use strict';
-const GLOBAL = 'global.'; // 'global.play' and so on: these work in any program, on the vid used last. None has a key until you choose one.
-const CARD = 'card.';     // these work while a flashcard is asked, in study.js
+
+export const GLOBAL = 'global.'; // 'global.play' and so on: these work in any program, on the vid used last. None has a key until you choose one.
+export const CARD = 'card.';     // these work while a flashcard is asked, in study.js
 // Two letters, one after the other, for everything but what you press again and again (the user, 2026.12.27). "M M" is M twice, and shows as MM. After the first, the window says what can follow (windows/which.js).
-const GROUPS = [ // as Settings shows them: [its name, whether they can be global too, [action, what it is, its keys at first, more about it] ...]
+export const GROUPS = [ // as Settings shows them: [its name, whether they can be global too, [action, what it is, its keys at first, more about it] ...]
   ['Show', false,
     ['mapkey', 'Concept map', ['M M']],
     ['guidekey', 'Study guide', ['S S']],
@@ -68,12 +68,12 @@ const GROUPS = [ // as Settings shows them: [its name, whether they can be globa
 // Until 2026.12.27 most were one letter. Saved keys still like these weren't chosen by you, so they become today's.
 const BEFORE = { full: 'F,F11', bar: 'Shift+F', classes: 'G', menu: 'T', cal: 'C', calview: 'V', calcourse: 'D', cards: 'Q', mapkey: 'Shift+M', guidekey: 'Shift+S', coursekey: 'Shift+C', folds: 'E', notes: 'N', allnotes: 'B', big: 'W', syllabus: 'Y', marks: 'H', sync: 'R',
   settings: 'P,,', play: 'Space,K', back: 'J,ArrowLeft', ahead: 'L,ArrowRight', captions: 'X', words: 'Shift+X', over: 'A', clear: 'U', slides: 'S', [CARD + 'undo']: 'Z', [CARD + 'book']: 'O' };
-const ACTIONS = GROUPS.flatMap(([, , ...its]) => its);
+export const ACTIONS = GROUPS.flatMap(([, , ...its]) => its);
 for (const [, any, ...its] of GROUPS) if (any) for (const [a, label] of its) if (!a.startsWith(CARD)) ACTIONS.push([GLOBAL + a, label, []]);
-const slots = a => a.startsWith(GLOBAL) ? 1 : 2; // keys an action can have
+export const slots = a => a.startsWith(GLOBAL) ? 1 : 2; // keys an action can have
 
 /** A key's name, like "Ctrl+Shift+A" or "<". Takes a page's key event or one from Electron. Null if it can't be used. */
-function keyName(e) {
+export function keyName(e) {
   const ctrl = e.ctrlKey ?? e.control, alt = e.altKey ?? e.alt, shift = e.shiftKey ?? e.shift, meta = e.metaKey ?? e.meta;
   if (meta || !e.key || ['Escape', 'Tab', 'Enter', 'Control', 'Alt', 'AltGraph', 'Shift', 'Meta', 'CapsLock', 'NumLock', 'Dead', 'Process', 'Unidentified'].includes(e.key)) return null;
   if (alt && e.key === 'F4') return null; // Windows closes the window with it
@@ -82,10 +82,10 @@ function keyName(e) {
   return `${ctrl ? 'Ctrl+' : ''}${alt ? 'Alt+' : ''}${shift && letter ? 'Shift+' : ''}${key}`;
 }
 /** Whether a press is a key by itself: Space, an arrow, a sign, a digit, F11, or one with Ctrl or Alt. A letter is only the first or the second of two. */
-const single = k => !/^(Shift\+)?[A-Z]$/.test(k);
+export const single = k => !/^(Shift\+)?[A-Z]$/.test(k);
 /** The presses in one window: `press` gives { a } for what to do, { first, next: [[second, action] ...] } when it waits for a second one, { lost } when the two are nothing, or null when it isn't the start of anything.
  *  `can(action)`: whether it does something where you are. */
-const pairs = () => {
+export const pairs = () => {
   let first = null;
   return {
     get first() { return first; },
@@ -105,23 +105,23 @@ const pairs = () => {
     },
   };
 };
-const defaults = () => Object.fromEntries(ACTIONS.map(([a, , k]) => [a, [...k]]));
-const actionOf = (keys, name) => name && (ACTIONS.find(([a]) => !a.startsWith(GLOBAL) && !a.startsWith(CARD) && keys[a].includes(name)) || [null])[0];
+export const defaults = () => Object.fromEntries(ACTIONS.map(([a, , k]) => [a, [...k]]));
+export const actionOf = (keys, name) => name && (ACTIONS.find(([a]) => !a.startsWith(GLOBAL) && !a.startsWith(CARD) && keys[a].includes(name)) || [null])[0];
 /** The same for a flashcard: 'show', '1' and so on. */
-const cardOf = (keys, name) => { const hit = name && ACTIONS.find(([a]) => a.startsWith(CARD) && keys[a].includes(name)); return hit ? hit[0].slice(CARD.length) : null; };
+export const cardOf = (keys, name) => { const hit = name && ACTIONS.find(([a]) => a.startsWith(CARD) && keys[a].includes(name)); return hit ? hit[0].slice(CARD.length) : null; };
 /** Which keys can't be used twice: one mark for each. Space and the arrows are left to the window you're in (listen in main.js), so a flashcard can have the ones a vid has. */
-const claim = (a, k) => (a.startsWith(CARD) && /^(Space|Arrow\w+)$/.test(k) ? CARD : '') + k;
+export const claim = (a, k) => (a.startsWith(CARD) && /^(Space|Arrow\w+)$/.test(k) ? CARD : '') + k;
 /** Whether a key can work in any program: alone, only a function or media key, or every program would lose a key it types with. */
-const canBeGlobal = k => /^(Ctrl\+|Alt\+)/.test(k) || /^(Shift\+)?(F\d+|Media\w+)$/.test(k);
+export const canBeGlobal = k => /^(Ctrl\+|Alt\+)/.test(k) || /^(Shift\+)?(F\d+|Media\w+)$/.test(k);
 /** A key's name the way Electron's globalShortcut wants it. A sign made with Shift goes by the key it's on (US keyboard). */
-function accelerator(k) {
+export function accelerator(k) {
   const m = /^((?:Ctrl\+|Alt\+|Shift\+)*)(.+)$/.exec(k), on = '~!@#$%^&*()_+{}|:"<>?'.indexOf(m[2]);
   const key = { ArrowLeft: 'Left', ArrowRight: 'Right', ArrowUp: 'Up', ArrowDown: 'Down', MediaTrackNext: 'MediaNextTrack', MediaTrackPrevious: 'MediaPreviousTrack' }[m[2]];
   return m[1] + (key || (m[2].length === 1 && on >= 0 ? 'Shift+' + "`1234567890-=[]\\;',./"[on] : m[2]));
 }
 
 /** Keys as saved, made safe: only actions there are, and no key twice. A key you chose wins over a newer action's first one. */
-function clean(saved) {
+export function clean(saved) {
   const out = defaults(), used = new Set(), yours = a => saved && Array.isArray(saved[a]);
   if (yours('full') && yours('pdfFull')) { // until 2026.12.22 a PDF's full screen had keys of its own
     const [f, ...f2] = saved.full, [p, ...p2] = saved.pdfFull;
@@ -132,11 +132,12 @@ function clean(saved) {
   for (const mine of [true, false]) for (const [a] of ACTIONS) if (!!yours(a) === mine) out[a] = out[a].filter(k => !used.has(claim(a, k)) && used.add(claim(a, k)));
   return out;
 }
-const shown = k => k.replace(/^(\S) (\S)$/, '$1$2').replace('ArrowLeft', 'Left arrow').replace('ArrowRight', 'Right arrow').replace('ArrowUp', 'Up arrow').replace('ArrowDown', 'Down arrow');
+export const shown = k => k.replace(/^(\S) (\S)$/, '$1$2').replace('ArrowLeft', 'Left arrow').replace('ArrowRight', 'Right arrow').replace('ArrowUp', 'Up arrow').replace('ArrowDown', 'Down arrow');
 /** An action's keys, to read: "FS or F11". */
-const readKeys = its => its.map(shown).join(' or ');
+export const readKeys = its => its.map(shown).join(' or ');
 /** The same, after what a button does: " (FS or F11)", or nothing. */
-const hintOf = (keys, a) => keys[a].length ? ` (${readKeys(keys[a])})` : '';
-/** For a key that's always the same. Nothing in the Android app, which has no keys (no.keys.js there). */
-const keyTip = key => typeof KEYLESS === 'undefined' ? ` (${key})` : '';
-if (typeof module !== 'undefined') module.exports = { ACTIONS, CARD, GLOBAL, GROUPS, keyName, defaults, actionOf, cardOf, claim, readKeys, accelerator, clean, pairs, single, shown, slots };
+export const hintOf = (keys, a) => keys[a].length ? ` (${readKeys(keys[a])})` : '';
+/** Whether there are keys to tell about. The Android app has none (android/page/no.keys.js). */
+export const tips = { on: true };
+/** For a key that's always the same. */
+export const keyTip = key => tips.on ? ` (${key})` : '';

@@ -1,4 +1,4 @@
-// What's yours (shared/page/yours.js, progress.js): kept at once, saved to this device's own files, put together from every device, and never written over.
+// What's yours (shared/rules/yours.js, progress.js): kept at once, saved to this device's own files, put together from every device, and never written over.
 'use strict';
 const test = require('node:test'), { assert, fs, os, path, rules, cards, notes, YOURS, Progress, C, V, R, WAS, folder, put, mark, done, key } = require('../runners/unit.kit.js');
 

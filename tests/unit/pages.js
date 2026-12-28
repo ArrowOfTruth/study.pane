@@ -1,20 +1,30 @@
 // The pages and what's around them fit together, on the computer and in the Android app.
 'use strict';
-const test = require('node:test'), { assert, fs, path, vm, HOME, PANE, read } = require('../runners/unit.kit.js');
+const test = require('node:test'), { assert, fs, path, vm, HOME, PANE, read, bundle } = require('../runners/unit.kit.js');
 
-const PAGE = [...read('shared/page/main.html').matchAll(/<script src="([^"]+)"/g)].map(m => m[1]), text = Object.fromEntries(PAGE.map(f => [f, read(`shared/page/${f}`)]));
-/** The main screen's scripts, up to main.js, run without a screen: whatever they ask of one gives nothing. What they made is there to look at. pane comes after them, as in the Android app, so one that asks it for something while it loads fails here. */
+const all = (dir, ends) => fs.readdirSync(path.join(PANE, dir)).filter(f => f.endsWith(ends));
+/** The main screen's files: every one of shared/page/ that its start loads, and what those load. */
+function reached(f, had = new Set()) {
+  if (had.has(f)) return had;
+  had.add(f);
+  for (const [, to] of read(f).matchAll(/^import [^\n]*?'(\.[^']+)';/gm)) reached(path.posix.join(path.posix.dirname(f), to), had);
+  return had;
+}
+const PAGE = [...reached('shared/page/start.js')].filter(f => f.startsWith('shared/page/')), text = Object.fromEntries(PAGE.map(f => [path.basename(f), read(f)]));
+/** The main screen's files but main.js, run without a screen: whatever they ask of one gives nothing. What they made is there to look at. pane comes after them, as in the Android app, so one that asks it for something while it loads fails here. */
 function screenless(pane) {
   const nothing = new Proxy(function () {}, { get: (_, k) => k === Symbol.toPrimitive ? () => '' : k === Symbol.iterator ? function* () {} : k === 'then' ? undefined : nothing, set: () => true, apply: () => nothing, construct: () => nothing });
   const box = vm.createContext({ console, URLSearchParams, location: { search: '' }, document: nothing, innerWidth: 1440, innerHeight: 900, matchMedia: () => nothing, addEventListener() {}, localStorage: { getItem: () => null, setItem() {} }, CSSStyleSheet: class { replaceSync() {} }, setTimeout() {}, clearTimeout() {}, setInterval() {}, visualViewport: nothing, Node: class {} });
-  vm.runInContext(PAGE.filter(f => f !== 'main.js').map(f => text[f]).join('\n').replace(/^'use strict';/gm, '') + '\nthis.its = { parts, tools, calendar, study, concept, notes, rules, dates, colors, cards, YOURS, defaults };', box);
+  vm.runInContext(bundle(`import './shared/page/screen.js';
+${['parts', 'tools', 'calendar', 'study', 'map', 'notes', 'editor', 'colors'].map(f => `export { ${f === 'map' ? 'concept' : f} } from './shared/page/${f}.js';`).join('\n')}
+export * as rules from './shared/rules/rules.js'; export * as dates from './shared/rules/dates.js'; export * as cards from './shared/rules/cards.js'; export { defaults } from './shared/rules/keys.js';`), box);
   box.pane = pane || nothing;
-  return box.its;
+  return vm.runInContext('its', box);
 }
 
-test('every part of the panel has the whole shape, a key, and a line in main.html, and the buttons are in the order you chose', () => {
+test('every part of the panel has the whole shape, a key, and a line in screen.js, and the buttons are in the order you chose', () => {
   const { parts, defaults } = screenless(), keys = defaults(), files = fs.readdirSync(path.join(PANE, 'shared/page')).filter(f => f.endsWith('.js') && /\bparts\.add\(/.test(read(`shared/page/${f}`)) && f !== 'parts.js');
-  assert.deepEqual(files.filter(f => !PAGE.includes(f)), [], 'a part that main.html leaves out');
+  assert.deepEqual(files.filter(f => !read('shared/page/screen.js').includes(`'./${f}'`)), [], 'a part that screen.js leaves out');
   assert.equal(parts.all.length, files.length);
   assert.deepEqual(parts.all.filter(p => p.row !== false).map(p => p.name), ['Calendar', 'Flashcards', 'Study guide', 'Course map', 'Concept map', 'Class notes']);
   for (const p of parts.all) {
@@ -56,13 +66,16 @@ test("the vid's page is one page: everything it asks for is there in both apps, 
   }
 });
 
-test("no two scripts of a page give a name to different things: the page wouldn't start", () => {
-  const its = f => [...read(f).matchAll(/<script src="([^"]+)"/g)].map(m => m[1]), PAGES = ['shared/page', 'windows/page', 'android/page'], own = f => read(PAGES.map(d => `${d}/${path.basename(f)}`).find(n => fs.existsSync(path.join(PANE, n))));
-  const pages = PAGES.slice(0, 2).flatMap(d => fs.readdirSync(path.join(PANE, d)).filter(f => f.endsWith('.html')).map(f => [f, its(`${d}/${f}`)]));
-  pages.push(...['typed.html', 'colors.html'].map(f => [f, its(`android/page/${f}`)]), ['app.html', ['no.keys.js', ...its('shared/page/main.html').flatMap(f => f === 'main.js' ? ['kept.js', 'tablet.js', f] : [f])]],
-    ['the vid in the app', ['no.keys.js', ...its('shared/page/vid.html').flatMap(f => f === 'sheet.js' ? ['in.vid.js', f] : [f])]]);
-  for (const f of fs.readdirSync(path.join(PANE, 'android/page')).filter(f => f.endsWith('.html'))) assert.equal(its(`android/page/${f}`)[0], 'no.keys.js', `${f} would hear keys`);
-  for (const [name, list] of pages) if (list.length) assert.doesNotThrow(() => new vm.Script(list.map(own).join('\n').replace(/^'use strict';/gm, '')), name);
+test('a page of the app hears no keys: that comes before everything else it loads', () => {
+  for (const f of ['start', 'start.vid', 'typed', 'in.settings']) assert.equal(/^import '([^']+)'/m.exec(read(`android/page/${f}.js`))[1], './no.keys.js', f);
+  for (const f of ['start', 'start.vid', 'typed', 'in.settings']) assert.ok(read(`android/page/${f}.js`).search(/^import/m) === read(`android/page/${f}.js`).indexOf("import './no.keys.js'"), `${f} loads something sooner`);
+});
+
+test('a file loads only what comes before it, so none asks for something that is not made yet', () => {
+  for (const start of ['shared/page/start.js', 'shared/page/vid.js', 'windows/page/pdf.js', 'windows/page/settings.js', 'windows/page/answers.js', 'windows/page/syncing.js', 'android/page/start.js', 'android/page/start.vid.js', 'android/page/typed.js', 'android/page/in.settings.js']) {
+    const walk = (f, way) => { assert.ok(!way.includes(f), `${[...way, f].join(' loads ')}`); for (const [, to] of read(f).matchAll(/^import [^\n]*?'(\.[^']+)';/gm)) walk(path.posix.join(path.posix.dirname(f), to), [...way, f]); };
+    walk(start, []);
+  }
 });
 
 test("everything the app's pages ask the device for is there", () => {

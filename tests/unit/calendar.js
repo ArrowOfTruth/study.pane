@@ -1,4 +1,4 @@
-// The calendar (shared/page/dates.js), from each schedule.md.
+// The calendar (shared/rules/dates.js), from each schedule.md.
 'use strict';
 const test = require('node:test'), { assert, fs, path, HOME, read, dates, notes, done, every } = require('../runners/unit.kit.js');
 const { dates: days } = require('../../windows/courses.js');

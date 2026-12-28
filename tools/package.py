@@ -40,12 +40,13 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+import build
 import tested
 from repo import PANE, PROGRAM, REPO, git
 from where import sure
 
 NAMES = ('study.pane.setup.exe', 'study.pane.apk', 'version.json')
-CODE = ('windows', 'shared')  # what the pane needs to run, without any .py
+CODE = ('windows', 'shared')  # what the pane is made from, without any .py
 INSTALLER = PANE / 'tools/installer'
 NOTES = """Study Pane for Windows, and its Android app.
 
@@ -122,12 +123,18 @@ def folder(at: Path, version: str, pane: str, program: Path) -> None:
     shutil.copytree(
         program, at, ignore=lambda d, _: ['app'] if Path(d) == program / 'resources' else []
     )
+    build.build(kinds=('windows',))
     app = at / 'resources/app'
-    for f in sorted(f for d in (*CODE, 'notices') for f in (PANE / d).rglob('*')):
+    for f in (
+        *(PANE / 'windows').glob('*.js'),
+        *(PANE / 'shared/rules').glob('*.js'),
+        PANE / 'shared/kinds.json',
+        *(f for f in (build.BUILT / 'windows').iterdir() if f.suffix != '.map'),
+        *(PANE / 'notices').iterdir(),
+    ):
         n = f.relative_to(PANE)
-        if f.is_file() and f.suffix not in ('.py', '.pyc'):
-            (app / n).parent.mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(f, app / n)
+        (app / n).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(f, app / n)
     shutil.copyfile(PANE / 'license.txt', app / 'license.txt')
     (app / 'package.json').write_text(
         json.dumps(
@@ -344,7 +351,9 @@ def test() -> None:
             app + 'package.json',
             app + 'version.json',
             app + 'windows/main.js',
-            app + 'shared/page/main.html',
+            app + 'shared/rules/rules.js',
+            app + 'built/windows/main.html',
+            app + 'built/windows/main.js',
             app + 'shared/kinds.json',
             app + 'notices/readme.md',
         } <= has, has
@@ -355,7 +364,7 @@ def test() -> None:
             or '/android' in n
             or '/course.tools' in n
             or 'signing' in n
-            or n.endswith('.py')
+            or n.endswith(('.py', '.map'))
         ]
         assert (t / 'out/resources/app/index.js').read_text() != 'old'
     said = changes(

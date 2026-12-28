@@ -1,6 +1,8 @@
 // The study guide's page, beside its chapter.
-'use strict';
-{
+import { state } from './app.js';
+import { el } from './el.js';
+import { parts } from './parts.js';
+
 /** It lies on the panel like everything else: its own title is over it already. Its own script can't run in here, so its buttons are given what they do. */
 function ready(d) {
   const s = d.createElement('style');
@@ -9,13 +11,12 @@ function ready(d) {
   for (const b of d.querySelectorAll('nav button')) b.onclick = () => d.getElementById(b.dataset.to).scrollIntoView();
 }
 parts.add({ id: 'study.guide', k: 'guide', name: 'Study guide', key: 'guidekey', icon: 'M6.500 3.500h8l3.500 3.500v13.500h-11.500zM14 3.500v4h4M9.500 12h5.500M9.500 15.500h5.500',
-  there: () => it.u && it.u.links.some(l => l.kind === 'study.guide' && !l.gone),
+  there: () => state.it.u && state.it.u.links.some(l => l.kind === 'study.guide' && !l.gone),
   refresh: () => {}, // it stays where you are in it
   async draw() {
-    const { c, u } = it;
+    const { c, u } = state.it;
     let page = null, says = "This study guide can't be shown here.";
     try { page = await pane.guide(c.code, u.path); } catch (e) { says = `This study guide can't be read: ${e.message}.`; }
     if (!page || page.wrong) return { wrong: page && page.wrong || says, of: u };
     return el('div.guide1', parts.head('study.guide', `${c.name}, ${u.label}`, 'Study guide'), el('iframe', { title: 'Study guide', srcdoc: page.html.replace(/<script\b[^]*?<\/script>/g, ''), onload: e => ready(e.target.contentDocument) }));
   } });
-}

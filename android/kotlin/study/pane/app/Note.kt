@@ -15,7 +15,7 @@ import org.json.JSONArray
  *
  * They're plain pages with the date and the class at the top, in the course's product/notes/. To
  * WkshtActivity and Sync they're a wksht, except that a class has none until you write the first
- * stroke. shared/page/notes.js has the part you type.
+ * stroke. shared/page/editor.js has the part you type.
  */
 internal object Note {
   /** What each one's name ends in. */

@@ -10,7 +10,7 @@ const path = require('path');
 const { scan, answers } = require('./courses.js');
 const { Progress } = require('./progress.js');
 const captions = require('./captions.js');
-const rules = require('../shared/page/rules.js');
+const rules = require('../shared/rules/rules.js');
 const { HOME, YOURS } = require('./where.js');
 
 /** Everything a page shows, from a scan and your progress. Files go as true or false, never as paths, except for the Android app (`paths`). */

@@ -1,12 +1,7 @@
 // A chapter's concept map, read from the page it's built as (product/maps/, by build_concept_map.py), and which part of it goes with each
-// section of the book. The main screen draws it in its own look (shared/page/map.js), and the Android app shows a section's part of it.
+// section of the book. The main screen draws it in its own look (page/map.js), and the Android app shows a section's part of it.
 //   A map is panels (boxes and arrows) and tables. Each names the chapter's topics it's about, and each box, arrow, and row the book's own
 //   questions behind it, which say their section and page. The readme's Topics table says which sections a topic covers.
-'use strict';
-const maps = (() => {
-const fs = typeof require === 'undefined' ? null : require('fs'); // the Android app's page gives the text itself
-
-const kept = new Map(); // file -> { stamp, map }: a map is read again only when it was built again
 
 /** { panels, facts } of a map's page, or null if there's none in it. */
 function read(text) {
@@ -15,17 +10,6 @@ function read(text) {
     return parts({ panels: JSON.parse(line.slice(8, mid)), facts: JSON.parse(line.slice(mid + 3, cut)) });
   } catch { return null; } // made in a way this doesn't know: the map still opens as a page of its own
 }
-function load(file) {
-  let stamp;
-  try { const s = fs.statSync(file); stamp = `${s.mtimeMs} ${s.size}`; } catch { return null; }
-  if (kept.get(file)?.stamp !== stamp) {
-    let text = '';
-    try { text = fs.readFileSync(file, 'utf8'); } catch { /* the next time */ }
-    kept.set(file, { stamp, map: read(text) });
-  }
-  return kept.get(file).map;
-}
-
 /** What's on a course map's page (build_course_map.py): lecture and lab, each { name, cols: [{ h: its exam, chs: [{ c: its number, title, topics, cards }] }] }. Null if there's none in it. */
 function course(text) {
   const from = text.indexOf('const DATA='), to = text.indexOf('];const COL', from);
@@ -140,6 +124,4 @@ function whole(map, items) {
   return { panels: map.panels, facts: Object.fromEntries(Object.entries(map.facts).map(([k, f]) => [k, { id: k, q: f.q, a: f.a, page: pageOf(f, items) }])) };
 }
 
-return { read, load, course, topics, fits, whole, names };
-})();
-if (typeof module !== 'undefined') module.exports = maps;
+export { read, course, topics, fits, whole, names };

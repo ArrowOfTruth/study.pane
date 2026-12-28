@@ -2,7 +2,7 @@
 'use strict';
 const test = require('node:test'), cp = require('node:child_process'), { assert, path, PANE } = require('../runners/unit.kit.js');
 
-const ASKS = `const dates = require(${JSON.stringify(path.join(PANE, 'shared/page/dates.js'))}), cards = require(${JSON.stringify(path.join(PANE, 'shared/page/cards.js'))});
+const ASKS = `const dates = require(${JSON.stringify(path.join(PANE, 'shared/rules/dates.js'))}), cards = require(${JSON.stringify(path.join(PANE, 'shared/rules/cards.js'))});
 const DAY = 864e5, out = { days: [], weeks: [], months: [], cards: [], here: new Date(2027, 0, 1).getTimezoneOffset() };
 for (let d = '2026-12-20', n = 0; n < 400; n++, d = dates.plus(d, 1)) { out.days.push(d); if (dates.between('2026-12-20', d) !== n) throw new Error(d + ' is not ' + n + ' days on'); if (dates.plus(dates.plus(d, 45), -45) !== d) throw new Error(d); }
 for (const d of ['2027-03-14', '2027-03-28', '2027-10-31', '2027-11-07', '2027-04-04']) { out.weeks.push(dates.week(d)); out.months.push(dates.month(d).flat().join()); }

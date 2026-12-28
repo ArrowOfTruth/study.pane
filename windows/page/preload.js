@@ -1,6 +1,5 @@
 // The only things a page can ask the pane for.
-'use strict';
-const { contextBridge, ipcRenderer, webUtils } = require('electron');
+import { contextBridge, ipcRenderer, webUtils } from 'electron';
 let read = 0, version = 0; // when the list was last read, and which pane this is: when it was last changed
 // While you type, a letter is a letter and not a key (listen in main.js). The maps' own windows have the same (typing.js).
 const box = e => !!e.target.matches?.('textarea, [contenteditable], input:not([type=checkbox], [type=radio], [type=button], [type=range])');

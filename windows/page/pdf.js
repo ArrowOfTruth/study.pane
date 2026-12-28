@@ -1,4 +1,6 @@
-'use strict';
+import { Sheet, fullButton, hang, pullBar, pullHint, tag } from '../../shared/page/sheet.js';
+import { hintOf } from '../../shared/rules/keys.js';
+
 const q = new URLSearchParams(location.search), frame = document.querySelector('iframe');
 const lead = q.get('lead'); // the wksht that goes along with a book, by its key
 let key = q.get('key'), rows = [], n = 0, wksht = 0; // wksht: the number in the PDF's address
@@ -157,3 +159,7 @@ pane.onGo(async to => { // asked for at another place while it's open
   if (to.marks !== undefined) marks(to.page, to.marks);
 });
 if (key) { for (const e of document.querySelectorAll('.sec')) e.hidden = false; load(); pane.onChange(load); setInterval(look, 250); }
+
+// What's asked of it from outside, by name: act, jump, and sheet by the pane itself (main.js), and the rest by the tests.
+Object.assign(window, { act, go, jump, settle, toggleSheet });
+for (const [name, get] of Object.entries({ at: () => at, key: () => key, now: () => now, sheet: () => sheet, sheetOn: () => sheetOn, wksht: () => wksht })) Object.defineProperty(window, name, { get });
