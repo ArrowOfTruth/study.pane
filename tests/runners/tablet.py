@@ -347,7 +347,7 @@ def share(todo, n, ready, tell, again=True):
             try:
                 adb('emu', 'kill', check=False)
                 t.wait(60)
-            except Frozen, subprocess.TimeoutExpired:
+            except (Frozen, subprocess.TimeoutExpired):
                 subprocess.run(
                     ['taskkill', '/F', '/T', '/PID', str(t.pid)]
                     if EXE

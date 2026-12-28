@@ -225,7 +225,7 @@ def shot(name=None):
             assert kind == 1, f'the screen comes in another form: {kind}'
             i = Image.frombytes('RGBA', (w, h), raw[16:]).convert('RGB')
             break
-        except zlib.error, struct.error, ValueError:  # only part of the picture came
+        except (zlib.error, struct.error, ValueError):  # only part of the picture came
             if not left:
                 raise
             time.sleep(1)

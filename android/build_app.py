@@ -321,7 +321,7 @@ def check(apk):
     try:
         with zipfile.ZipFile(apk) as z:
             made = z.read('assets/page/made.from').decode()
-    except KeyError, zipfile.BadZipFile:
+    except (KeyError, zipfile.BadZipFile):
         return 'is from before the check, or damaged'
     return '' if made == fingerprint() else 'is older than its code'
 
