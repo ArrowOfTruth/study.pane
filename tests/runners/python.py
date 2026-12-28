@@ -19,7 +19,7 @@ TOOLS = (
     'tools/code.standards',
     'tools/common',
     'tools/release',
-    'course.tools',
+    'course.data',
     'tests/runners',
 )
 

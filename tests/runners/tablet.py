@@ -49,7 +49,7 @@ from typing import Any
 HERE = Path(__file__).resolve().parent
 MEASURES = os.environ.get('PANE_MEASURED', '')  # the folder for what runs (tools/covered.py)
 PANE = HERE.parents[1]
-sys.path[:0] = [str(PANE / d) for d in ('tests/tablet', 'tests/runners', 'course.tools', 'tools')]
+sys.path[:0] = [str(PANE / d) for d in ('tests/tablet', 'tests/runners', 'tools/common', 'tools')]
 import covers  # noqa: E402 - found once the path above is set
 import tested  # noqa: E402 - found once the path above is set
 from device import APP, FROZE, SDK, SPENT, Frozen, adb, own, phone, sh, shot, size, tablet, until  # noqa: E402 - found once the path above is set

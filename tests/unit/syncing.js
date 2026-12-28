@@ -587,7 +587,7 @@ test('nothing is left of the old folder and the way back to it', () => {
     'apps/windows/main.js',
     'apps/windows/page/syncing.js',
     'apps/windows/where.js',
-    'course.tools/where.py',
+    'tools/common/where.py',
   ]) {
     assert.doesNotMatch(
       fs.readFileSync(path.join(PANE, f), 'utf8'),
@@ -623,7 +623,7 @@ test('the folder you chose is the one the pane and its scripts use, and one with
       'python',
       [
         '-c',
-        `import sys; sys.path.insert(0, ${JSON.stringify(path.join(PANE, 'course.tools'))}); import where; print(where.HOME, end='')`,
+        `import sys; sys.path.insert(0, ${JSON.stringify(path.join(PANE, 'tools/common'))}); import where; print(where.HOME, end='')`,
       ],
       {env: {...env, PYTHONDONTWRITEBYTECODE: '1'}, encoding: 'utf8'},
     );

@@ -154,7 +154,7 @@ Study Pane is a window on a Windows computer (Electron), and an Android app for 
 | `apps/windows/` | the computer's app, in Electron: `main.js` has the windows, `courses.js` reads the courses, and `page/` has the pages that only it has (vids, PDFs, answers, settings) |
 | `apps/android/` | the tablet's and phone's app, in Kotlin, built without Gradle by `tools/build/build_app.py`, and the pages that only it has |
 | `apps/shared/` | what both are made of: the main screen (`page/`), with its calendar, flashcards, maps, and class notes, one list of colors, the rules both go by (`rules/`), and the kinds of files a course can have |
-| `course.tools/` | scripts that get a course's files ready for the pane: its flashcards, where each one is in the book, and when each page of a wksht goes with its vid |
+| `course.data/` | scripts that get a course's files ready for the pane: its flashcards, where each one is in the book, and when each page of a wksht goes with its vid |
 | `tests/` | the tests, all started by `run.py`: each part's rules (`unit/`), the windows (`windows/`), the Android app on a virtual tablet (`tablet/`), and syncing (`sync/`). `made.up/` makes the courses they run on, and `runners/` runs them |
 | `tools/` | putting the pages together (`build/build_pages.py`, with esbuild, into `built/`), testing on GitHub, the record of what passed, what the tests reach (`covered.py`), the pictures above (`release/pictures.py`), and the packages, with the Windows installer (`build/installer/`) |
 

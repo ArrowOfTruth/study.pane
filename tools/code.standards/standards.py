@@ -57,7 +57,7 @@ NEEDS = HERE / 'standards.txt'
 SETTINGS = HERE / 'settings'  # each tool is given the path of its own
 STAMP = '.made.from'
 SHARED = (  # the folders of this repo with a script that another repo's can use
-    'course.tools',
+    'course.data',
     'tools/build',
     'tools/code.standards',
     'tools/common',

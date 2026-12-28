@@ -29,7 +29,7 @@ import os
 import sys
 from pathlib import Path
 
-PANE = Path(__file__).resolve().parents[1]
+PANE = Path(__file__).resolve().parents[2]
 _f = PANE.with_name(f'{PANE.name}.places.json')
 _said = json.loads(_f.read_text(encoding='utf-8')) if _f.exists() else {}
 DEV = bool(_said.get('live'))

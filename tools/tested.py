@@ -9,7 +9,7 @@ pane makes them all due again. A test that failed and then passed with nothing c
 it's named each time, since it can be a fault that shows only now and then.
 
 windows.js and tablet.py (tests/runners/) write down each test in pane.trial/tested.json, in the
-folder for what is tried (AWAY in course.tools/where.py), as soon as it has ended, so a run that's
+folder for what is tried (AWAY in tools/common/where.py), as soon as it has ended, so a run that's
 stopped loses nothing:
 
     { "windows": { "app": a hash of the pane's code, "passed": { test: a hash of what it's made of
@@ -50,16 +50,18 @@ PARTS = (
     'apps/android',
     'apps/shared',
     'apps/windows',
-    'course.tools',
+    'course.data',
     'tests',
     'tools/build/build_app.py',
     'tools/build/get_program.py',
+    'tools/common/where.py',
 )  # the folders with the pane's code, and the scripts elsewhere that it's made with
 PANE_ONLY = (
     'apps/shared',
     'apps/windows',
-    'course.tools',
+    'course.data',
     'tools/build/get_program.py',  # it names the Electron that they run in
+    'tools/common/where.py',
 )  # what the windows are tested on
 APK = SYNC / 'tablet/study.pane.apk'  # the app that the tests have been running on
 YOURS = 'tests/unit/courses.js'  # what the pane needs of a course's files
@@ -279,7 +281,7 @@ def report() -> None:
     if not DEV:
         sys.exit(
             'The tests are only recorded in a copy for working on the code '
-            '(course.tools/where.py).'
+            '(tools/common/where.py).'
         )
     for k, run in RUN.items():
         r = read().get(k, {}) if k != 'tablet' or kept() else {}

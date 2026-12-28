@@ -7,7 +7,7 @@
     python tools/release/find_private.py test
 
 It looks for email addresses, keys, and folders of someone's own, and for the words in private.txt,
-which is in the folder for what is tried (AWAY in course.tools/where.py) and never here: people,
+which is in the folder for what is tried (AWAY in tools/common/where.py) and never here: people,
 courses, books, and computers. Each course in the courses folder adds its own names by itself. A
 push stops when it finds one, or when there is no private.txt.
 """

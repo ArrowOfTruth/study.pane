@@ -2,17 +2,17 @@
 
 The slides are the professor's. So "Where this is" under an answer can go right there.
 
-    python course.tools/moments.py suggest <course>/lec/ch.NN [--all]     find them for each
+    python course.data/moments.py suggest <course>/lec/ch.NN [--all]     find them for each
         flashcard that has none yet (--all: for every one), and print them to be read
-    python course.tools/moments.py settle  <course>/lec/ch.NN <file>      write down what was
+    python course.data/moments.py settle  <course>/lec/ch.NN <file>      write down what was
                                            decided: a line for each, "<id> vid", "<id> vid 2" (the
                                            second suggestion), "<id> slide", or "<id>" alone (none
                                            is right). "* vid" or "* slide" takes every other one
                                            that was printed; what isn't named has none
-    python course.tools/moments.py check                                  every moment's words are
+    python course.data/moments.py check                                  every moment's words are
         still said there, no vid or slides came since, and every flashcard is still the one it was
         found for
-    python course.tools/moments.py test                                   try it on a vid made up
+    python course.data/moments.py test                                   try it on a vid made up
         for it
 
 A script can find where the words are said, but not whether that explains the flashcard: a wrong

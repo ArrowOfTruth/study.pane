@@ -9,7 +9,7 @@ Run it when the work is finished, never while a test is running.
 What goes: the logs, pictures, and copies of the made-up courses that each run puts in a folder of
 its own (tablet.tests.*, pane.tests.*, in the computer's folder for temporary files), a half-made
 copy of the made-up courses (made.up.<number>), what covered.py measured (covered), and, where AWAY
-is somewhere else (course.tools/where.py), the ones left in .study.pane from a run that didn't know
+is somewhere else (tools/common/where.py), the ones left in .study.pane from a run that didn't know
 that. What stays: made.up, build, program, and what has passed (tests/passed.json,
 pane.trial/tested.json). Nothing is ever removed by a guess: only by these names, and nothing that
 changed in the last 5 minutes, since a run may still be writing there.
@@ -23,7 +23,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'course.tools'))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'tools/common'))
 from where import AWAY
 
 LEFT = re.compile(r'(tablet|pane)\.tests\.\w+(\.first)?')

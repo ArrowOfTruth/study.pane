@@ -14,7 +14,7 @@ c8 measures JavaScript, JaCoCo Kotlin, and coverage.py Python. All count branche
 every if, and not only its line. FOLDER is another repo with scripts, to measure its Python.
 
 What ran is written in PANE_MEASURED, or in covered/ of the folder for what is tried (AWAY in
-course.tools/where.py). A part of it can come from another computer: names of files count from the
+tools/common/where.py). A part of it can come from another computer: names of files count from the
 repo's folder. The virtual tablets need an app that's made for measuring:
 
     python tools/build/build_app.py --measured --out DIR
@@ -48,7 +48,7 @@ HERE = Path(__file__).resolve().parent
 STARTS = PANE / 'tests/runners/measured'  # Python loads what's in it at every start
 SCRIPTS = ('apps/windows/**/*.js', 'apps/shared/**/*.js', 'apps/android/page/*.js')
 PYTHON = (
-    'course.tools',
+    'course.data',
     'tools',
     'tools/build',
     'tools/code.standards',

@@ -2,11 +2,11 @@
 
 One list of every course's cards, for the computer and the Android app both.
 
-    python course.tools/cards.py            make it again, if anything in it changed
-    python course.tools/cards.py --check    only say whether it's out of date
-    python course.tools/cards.py check [<course>/<unit> ...]    what's wrong in the flashcard files
+    python course.data/cards.py            make it again, if anything in it changed
+    python course.data/cards.py --check    only say whether it's out of date
+    python course.data/cards.py check [<course>/<unit> ...]    what's wrong in the flashcard files
         (all of them, or those), before they're used
-    python course.tools/cards.py test       try it on cards made up for it
+    python course.data/cards.py test       try it on cards made up for it
 
 Run it with an environment that has pillow (envs/whispervenv); check needs nothing but Python.
 deps.py runs it after a flashcard file is stamped, and cstm-git-commit-and-sync too.
@@ -62,6 +62,7 @@ from collections.abc import Callable, Collection
 from pathlib import Path
 from typing import Any
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'tools/common'))
 from where import HOME as ROOT
 from where import YOURS
 

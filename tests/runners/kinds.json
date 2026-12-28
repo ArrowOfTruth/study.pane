@@ -189,10 +189,10 @@
       "rules": ["integration", "functional", "reliability"]
     },
     "tools": {
-      "course.tools/answer_times.py": ["unit", "functional"],
-      "course.tools/cards.py": ["unit", "functional"],
-      "course.tools/moments.py": ["unit", "functional"],
-      "course.tools/places.py": ["unit", "functional"],
+      "course.data/answer_times.py": ["unit", "functional"],
+      "course.data/cards.py": ["unit", "functional"],
+      "course.data/moments.py": ["unit", "functional"],
+      "course.data/places.py": ["unit", "functional"],
       "tests/runners/clear.py": ["unit", "functional"],
       "tools/build/package.py": ["unit", "functional"],
       "tools/build/updates.py": ["unit", "functional"],

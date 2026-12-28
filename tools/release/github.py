@@ -235,10 +235,10 @@ def own() -> None:
         'tools/build/package.py',
         'tools/covered.py',
         'tools/release/pictures.py',
-        'course.tools/cards.py',
-        'course.tools/places.py',
-        'course.tools/moments.py',
-        'course.tools/answer_times.py',
+        'course.data/cards.py',
+        'course.data/places.py',
+        'course.data/moments.py',
+        'course.data/answer_times.py',
         'tools/build/updates.py',
         'tests/runners/clear.py',
     ):
@@ -481,7 +481,7 @@ def check(branch: str, changed: str, names: list[str]) -> int:
             'its commit.'
         )
     if not DEV:
-        sys.exit('Only from a copy for working on the code (course.tools/where.py).')
+        sys.exit('Only from a copy for working on the code (tools/common/where.py).')
     if open_ := [n for n in changes() if n != TIMES]:
         sys.exit(
             f"Commit it first, since what's tested is what goes into main: {', '.join(open_)}"

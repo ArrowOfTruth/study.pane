@@ -43,7 +43,7 @@ if TYPE_CHECKING:
 
 HERE = Path(__file__).resolve().parent
 PANE = HERE.parents[1]
-sys.path[:0] = [str(PANE / 'course.tools'), str(HERE)]
+sys.path[:0] = [str(PANE / 'tools/common'), str(HERE)]
 import itertools  # noqa: E402 - found once the path above is set
 
 import made_semester  # noqa: E402 - found once the path above is set
@@ -1519,7 +1519,7 @@ def stamp() -> str:
             for f in [
                 Path(__file__),
                 HERE / 'made_semester.py',
-                PANE / 'course.tools/cards.py',
+                PANE / 'course.data/cards.py',
                 *sorted(PAGES.glob('*')),
                 KINDS,
             ]

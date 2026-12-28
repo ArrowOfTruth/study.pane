@@ -4,12 +4,12 @@ When each answer page and slide page of a vid wksht goes with its vid, and which
 each page of a txtbk or lab manual wksht goes with, for the study pane's answers window and the
 tablet.
 
-    python course.tools/answer_times.py [<wksht.pdf> ...]    make or update the times of every
+    python course.data/answer_times.py [<wksht.pdf> ...]    make or update the times of every
         wksht, or only these
-    python course.tools/answer_times.py --check      only say which are missing or out of date
-    python course.tools/answer_times.py --score      how well the times agree with words they
+    python course.data/answer_times.py --check      only say which are missing or out of date
+    python course.data/answer_times.py --score      how well the times agree with words they
         weren't made from
-    python course.tools/answer_times.py test
+    python course.data/answer_times.py test
 
 Run it with an environment that has pymupdf. It writes one file per wksht, beside the wksht's draft
 in the course's agent/: <wksht name>.pdf.times.json. Nothing else in the course is touched. A copy
@@ -53,6 +53,7 @@ from itertools import accumulate, pairwise, permutations
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'tools/common'))
 import where
 from where import HOME as ROOT
 from where import sure, utf8

@@ -60,7 +60,7 @@ from pathlib import Path
 from typing import Any
 from unittest import mock
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'course.tools'))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'common'))
 from where import AWAY, PROGRAM, sure, utf8
 
 PANE = Path(__file__).resolve().parents[2]

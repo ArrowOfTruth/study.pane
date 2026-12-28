@@ -371,7 +371,7 @@ def test() -> None:
             for n in has
             if '/tests' in n
             or '/android' in n
-            or '/course.tools' in n
+            or '/course.data' in n
             or 'signing' in n
             or n.endswith(('.py', '.map'))
         ]

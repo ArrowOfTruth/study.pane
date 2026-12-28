@@ -1,15 +1,15 @@
 """Where in the book each flashcard's answer is, so "Open the book" can mark the very spot.
 
-    python course.tools/places.py suggest <course>/lec/ch.NN [--all]     find a spot for each
+    python course.data/places.py suggest <course>/lec/ch.NN [--all]     find a spot for each
         flashcard that has none yet (--all: for every one), and print them to be read
-    python course.tools/places.py settle  <course>/lec/ch.NN <file>      write down what was
+    python course.data/places.py settle  <course>/lec/ch.NN <file>      write down what was
                                           decided: a line for each, "<id> yes", "<id> 2" (the
                                           second suggestion), "<id> 1+2" (both, on one page), or "*
                                           yes" (every other one that was printed; last), or "<id>
                                           none <why>"
-    python course.tools/places.py check                                  every spot's words are
+    python course.data/places.py check                                  every spot's words are
         still there, and every flashcard is still the one it was found for
-    python course.tools/places.py test                                   try it on a page made up
+    python course.data/places.py test                                   try it on a page made up
         for it
 
 Run it with an environment that has pymupdf (envs/whispervenv). A script can find where the words
@@ -43,7 +43,7 @@ from functools import cached_property, lru_cache
 from pathlib import Path
 from typing import Any, NamedTuple
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'tools/common'))
 import where
 from where import HOME as ROOT
 from where import sure

@@ -356,7 +356,7 @@ def make(top: Path, courses: dict[str, dict[str, Any]], section: Callable[..., A
         )
     env = {**os.environ, 'STUDY_PANE_COURSES': str(top), 'PYTHONUTF8': '1'}
     subprocess.run(
-        [sys.executable, str(Path(__file__).resolve().parents[2] / 'course.tools/cards.py')],
+        [sys.executable, str(Path(__file__).resolve().parents[2] / 'course.data/cards.py')],
         check=True,
         env=env,
         stdout=subprocess.DEVNULL,
