@@ -80,7 +80,10 @@ def saved(path=WKSHT):
         return pymupdf.open(stream=data, filetype='pdf')
     except pymupdf.FileDataError:
         raise AssertionError(
-            f'{path} is no PDF: {len(data)} bytes, from {data[:120]} to {data[-40:]}. In its folder: '
+            (
+                f'{path} is no PDF: {len(data)} bytes, from {data[:120]} to {data[-40:]}. In '
+                'its folder: '
+            )
             + sh(f'ls -la {PurePosixPath(f"{ROOT}/{path}").parent}')
         ) from None
 
@@ -120,7 +123,10 @@ def prefs(name, **v):
     x = ''.join(
         f'<string name="{k}">{s}</string>'
         if isinstance(s, str)
-        else f'<{"boolean" if isinstance(s, bool) else "int"} name="{k}" value="{str(s).lower()}" />'
+        else (
+            f'<{"boolean" if isinstance(s, bool) else "int"} name="{k}" '
+            f'value="{str(s).lower()}" />'
+        )
         for k, s in v.items()
     )
     push(
@@ -136,7 +142,9 @@ def prefs(name, **v):
 def fresh(tool='PEN', **more):
     """The app as it is the first time, with the test's files and pens."""
     sh(
-        f'am force-stop {APP}; rm -rf {KEPT} /data/data/{APP}/shared_prefs /data/data/{APP}/files/onedrive* /data/data/{APP}/files/update /data/data/{APP}/cache/* /data/data/{APP}/app_webview*'
+        f'am force-stop {APP}; rm -rf {KEPT} /data/data/{APP}/shared_prefs '
+        f'/data/data/{APP}/files/onedrive* /data/data/{APP}/files/update '
+        f'/data/data/{APP}/cache/* /data/data/{APP}/app_webview*'
     )  # the last: what the main screen folded out
     item = lambda i, t, **x: {
         'id': i,
@@ -229,7 +237,8 @@ def fresh(tool='PEN', **more):
 def opened(path=WKSHT, key=KEY, tools=True, vid=True):
     """Open a wksht. On a phone the tools are put away at first, so bring them out too. The page stays where it was, partly under them."""
     sh(
-        f"am start -W -n {APP}/.WkshtActivity --es path {path} --es key '{key}' --ez vid {str(vid).lower()}"
+        f"am start -W -n {APP}/.WkshtActivity --es path {path} --es key '{key}' --ez vid "
+        f'{str(vid).lower()}'
     )
     until(
         purple,
@@ -244,9 +253,14 @@ def opened(path=WKSHT, key=KEY, tools=True, vid=True):
 @timed('coming to rest')
 def settle(most):
     """Wait until nothing moves on the screen anymore. most: how long that takes when the tablet is busy, which is as long as it waits for something that never stops, like a vid."""
-    # first, time for what a tap or key starts to begin: the input itself was taken in before this (READY). The tablet compares its own pictures, so none has to be sent
-    sh(f"""end=$(($(date +%s%3N) + {round(most * 2000 * SLOW)})); sleep {min(most, 0.2) * SLOW:.2f}; was=$(screencap | md5sum)
-        while [ $(date +%s%3N) -lt $end ]; do sleep 0.15; now=$(screencap | md5sum); [ "$now" = "$was" ] && break; was=$now; done""")
+    # first, time for what a tap or key starts to begin: the input itself was taken in before this
+    # (READY). The tablet compares its own pictures, so none has to be sent
+    sh(
+        f'end=$(($(date +%s%3N) + {round(most * 2000 * SLOW)})); '
+        f'sleep {min(most, 0.2) * SLOW:.2f}; was=$(screencap | md5sum); '
+        'while [ $(date +%s%3N) -lt $end ]; do sleep 0.15; now=$(screencap | md5sum); '
+        '[ "$now" = "$was" ] && break; was=$now; done'
+    )
 
 
 def still(name):
@@ -299,7 +313,8 @@ def favorite(n, change=False):
 
     def at():
         return re.search(
-            rf'content-desc="Favorite {n}: [^"]*"[^>]* selected="(\w+)"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"',
+            rf'content-desc="Favorite {n}: [^"]*"[^>]* '
+            r'selected="(\w+)"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"',
             dump(),
         )
 
@@ -395,7 +410,10 @@ def look_now():
                 '-s',
                 tablet.device,
                 'shell',
-                'CLASSPATH=/data/local/tmp/eyes.jar:/system/framework/uiautomator.jar exec app_process / Eyes 2>/data/local/tmp/eyes.txt',
+                (
+                    'CLASSPATH=/data/local/tmp/eyes.jar:/system/framework/uiautomator.jar exec '
+                    'app_process / Eyes 2>/data/local/tmp/eyes.txt'
+                ),
             ],
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
@@ -445,7 +463,9 @@ def tap(name):
                 None,
                 (
                     re.search(
-                        rf'<node[^>]* {what}="{re.escape(name)}"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"',
+                        r'<node[^>]* '
+                        rf'{what}="{re.escape(name)}"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),'
+                        r'(\d+)\]"',
                         x,
                     )
                     for what in ('content-desc', 'text')
@@ -469,8 +489,12 @@ def leave(path=WKSHT):
     """Go back, which saves. Then what the file holds."""
     press('back')
     until(
-        lambda: top() != 'WkshtActivity', 'leaving the wksht', 90
-    )  # a large pencil stroke is still being made into shapes: seconds here, and many more on a busy tablet
+        lambda: top() != 'WkshtActivity',
+        'leaving the wksht',
+        90,
+        # a large pencil stroke is still being made into shapes: seconds here, and many more on a
+        # busy tablet
+    )
     return saved(path)
 
 
@@ -547,7 +571,9 @@ def pen(*strokes, rest=1.2):
         send((1, 0x14A, 1), (3, 0x18, round(force * 4095)))
         wait(
             20
-        )  # as a real pen: when the next place has the very same time as the touch, which a slow tablet can make of it, the start of the line is lost
+            # as a real pen: when the next place has the very same time as the touch, which a slow
+            # tablet can make of it, the start of the line is lost
+        )
         for i, (x, y) in enumerate(way[1:]):
             send((3, 0, round(x)), (3, 1, round(y)), (3, 0x18, round(force * 4095) - i % 2))
             wait(6)
@@ -571,9 +597,13 @@ def play(name, ev):
         '\n'.join(map(json.dumps, [{'id': 1, 'command': 'updateTimeBase'}, *ev[1:]])),
         '/data/local/tmp/pen.json',
     )
-    # Android drops what a pen does before it knows the pen, which can take a while on a busy tablet. Its delays count from the new time base
+    # Android drops what a pen does before it knows the pen, which can take a while on a busy
+    # tablet. Its delays count from the new time base
     said = sh(
-        f"""{{ (cat /data/local/tmp/pen.new.json; echo; n=0; until dumpsys input | grep -q '{name}$' || [ $n -gt 100 ]; do n=$((n+1)); sleep 0.1; done; [ $n -gt 100 ] && echo 'no pen' >&2; sleep 0.8; cat /data/local/tmp/pen.json) | uinput -; }} 2>&1"""
+        '{ (cat /data/local/tmp/pen.new.json; echo; n=0; '
+        f"until dumpsys input | grep -q '{name}$' || [ $n -gt 100 ]; do n=$((n+1)); sleep 0.1; done; "
+        "[ $n -gt 100 ] && echo 'no pen' >&2; sleep 0.8; "
+        'cat /data/local/tmp/pen.json) | uinput -; } 2>&1'
     )
     assert 'no pen' not in said, 'Android never knew the virtual pen'
 
@@ -793,7 +823,9 @@ def chapter():
             )  # still: a phone that's turning upright shows it first as it was on its side
         (small() and tap_like('Reading')) or tap_like('Ch 01') or tap_like(
             'Exam 1'
-        )  # nothing in it is started, so the exam is folded. One tap for each look: a second would go by where things were
+            # nothing in it is started, so the exam is folded. One tap for each look: a second
+            # would go by where things were
+        )
         return None
 
     until(
@@ -804,7 +836,8 @@ def chapter():
 def more(name):
     """Pick this from the bar, or from its menu."""
     m = re.search(
-        rf'(?:text|content-desc)="{re.escape(name)}"[^>]*bounds="\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\]"',
+        rf'(?:text|content-desc)="{re.escape(name)}"[^>]*bounds="\[(-?\d+),(-?\d+)'
+        r'\]\[(-?\d+),(-?\d+)\]"',
         dump(),
     )
     if (
@@ -881,7 +914,8 @@ def reach(name, x=0.75):
         b = [
             [int(v) for v in m]
             for m in re.findall(
-                rf'(?:text|content-desc)="{re.escape(name)}"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"',
+                rf'(?:text|content-desc)="{re.escape(name)}"[^>]*bounds="\[(\d+),(\d+)'
+                r'\]\[(\d+),(\d+)\]"',
                 dump(),
             )
         ]
@@ -906,14 +940,16 @@ def reach(name, x=0.75):
         past = at and not now  # it was still sliding, and went by: back a little
         was[0] = at
         sh(
-            f'input swipe {int(tablet.w * x)} {tablet.h // 2 if past else tablet.h * 3 // 4} {int(tablet.w * x)} {tablet.h * 3 // 4 if past else tablet.h // 2} 400'
+            f'input swipe {int(tablet.w * x)} '
+            f'{tablet.h // 2 if past else tablet.h * 3 // 4} {int(tablet.w * x)} '
+            f'{tablet.h * 3 // 4 if past else tablet.h // 2} 400'
         )
         settle(0.7)
         return None
 
-    if (
-        top() == 'DriveActivity'
-    ):  # the first time, the calendar's colors in Settings push what's under them down once they're drawn
+    if top() == 'DriveActivity':
+        # the first time, the calendar's colors in Settings push what's under them down once
+        # they're drawn
         with contextlib.suppress(AssertionError):
             until(lambda: 'Each color is used once' in screen(), 'the colors', 10)
     until(all_of_it, f'all of "{name}"', 40)
@@ -932,7 +968,9 @@ def drag(x, y, to_x, to_y):
     steps = (
         [(x + (to_x - x) * i // 6, y + (to_y - y) * i // 6) for i in range(1, 7)]
         + [(to_x + 1, to_y), (to_x, to_y)]
-    )  # nearly still before it lifts, as a real one: Android guesses where a moving one goes next (15 pixels too far), and keeps to its guess when the next place is the very same
+        # nearly still before it lifts, as a real one: Android guesses where a moving one goes next
+        # (15 pixels too far), and keeps to its guess when the next place is the very same
+    )
     sh(
         '; '.join(
             [
@@ -986,7 +1024,8 @@ def fits_in(*names):
     got = [
         (html.unescape(d or t), *map(int, b))
         for t, d, *b in re.findall(
-            r'<node[^>]* text="([^"]*)"[^>]* content-desc="([^"]*)"[^>]*bounds="\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\]"',
+            r'<node[^>]* text="([^"]*)"[^>]* '
+            r'content-desc="([^"]*)"[^>]*bounds="\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\]"',
             x,
         )
         if t or d

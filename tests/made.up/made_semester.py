@@ -13,7 +13,8 @@ from pathlib import Path
 NOW = dt.datetime(2027, 2, 2, 9, 55)  # noqa: DTZ001 - by the clock of whichever computer or tablet shows it
 INK, RED, LIT = (0.07, 0.16, 0.45), (0.8, 0.1, 0.1), (1, 0.95, 0.2)
 
-# ---- handwriting: how a pen goes for each letter, from its left, up from the line. A small letter is 5 high
+# ---- handwriting: how a pen goes for each letter, from its left, up from the line. A small letter
+# is 5 high
 
 PEN = {
     'a': [
@@ -160,17 +161,41 @@ def written(to, day, name, lines):
 
 NOTES = {
     'kite.101': {
-        'lec/2027-01-19': '<h2>Welcome</h2><ul><li>three exams, three practicals, and a short quiz most weeks</li><li>bring the <b>book</b> on Thursdays</li></ul><h3>Parts of a kite</h3><div>The <mark>flyer</mark> counts as a part: no pull on the line, no lift.</div>',
-        'lec/2027-01-26': '<h2>The bridle</h2><ol><li>Front loop<ol><li>sets the <mark>angle</mark></li></ol></li><li>Back loop<ol><li>holds it there</li></ol></li></ol>',
-        'lec/2027-01-28': '<h2>How a tail makes drag</h2><div><b>Drag</b>: the wind\u2019s pull on the kite, against the way it flies</div><ol><li>Long tail<ol><li>a longer tail makes <mark>more drag</mark></li><li>keeps the nose <u>into the wind</u><ol><li>too short: it spins</li>'
-        '<li>too long: it never climbs</li></ol></li></ol></li><li>Side fins<ol><li>four of them</li><li>stop it from <mark>rolling over</mark></li></ol></li></ol><h3>For the exam</h3><ul><li>what happens with <b>no tail</b>?</li><li><span class="ink-red">draw the kite, with every label</span></li></ul>',
-        'lab/2027-01-28': '<h2>Cutting the spars</h2><ul><li>measure twice, and mark with a <b>pencil</b></li><li>cut <mark>away</mark> from you</li></ul>',
+        'lec/2027-01-19': (
+            '<h2>Welcome</h2><ul><li>three exams, three practicals, and a short quiz '
+            'most weeks</li><li>bring the <b>book</b> on Thursdays</li></ul><h3>Parts '
+            'of a kite</h3><div>The <mark>flyer</mark> counts as a part: no pull on the '
+            'line, no lift.</div>'
+        ),
+        'lec/2027-01-26': (
+            '<h2>The bridle</h2><ol><li>Front loop<ol><li>sets the '
+            '<mark>angle</mark></li></ol></li><li>Back loop<ol><li>holds it '
+            'there</li></ol></li></ol>'
+        ),
+        'lec/2027-01-28': '<h2>How a tail makes drag</h2><div><b>Drag</b>: the wind\u2019s pull '
+        'on '
+        'the kite, against the way it flies</div><ol><li>Long tail<ol><li>a longer '
+        'tail makes <mark>more drag</mark></li><li>keeps the nose <u>into the '
+        'wind</u><ol><li>too short: it spins</li>'
+        '<li>too long: it never climbs</li></ol></li></ol></li><li>Side fins<ol><li>four of '
+        'them</li><li>stop it from <mark>rolling over</mark></li></ol></li></ol><h3>For the '
+        'exam</h3><ul><li>what happens with <b>no tail</b>?</li><li><span '
+        'class="ink-red">draw the kite, with every label</span></li></ul>',
+        'lab/2027-01-28': (
+            '<h2>Cutting the spars</h2><ul><li>measure twice, and mark with a '
+            '<b>pencil</b></li><li>cut <mark>away</mark> from you</li></ul>'
+        ),
     },
     'tide.102': {
-        'lec/2027-02-01': '<h2>Shells</h2><ul><li>a <b>whelk</b> turns to the right</li><li>a <b>cockle</b> has two halves</li></ul>'
+        'lec/2027-02-01': (
+            '<h2>Shells</h2><ul><li>a <b>whelk</b> turns to the right</li><li>a '
+            '<b>cockle</b> has two halves</li></ul>'
+        )
     },
     'clay.110': {
-        'lec/2027-01-28': '<h2>Clay bodies</h2><div>Wedge it first: <mark>no air</mark> in the clay.</div>'
+        'lec/2027-01-28': (
+            '<h2>Clay bodies</h2><div>Wedge it first: <mark>no air</mark> in the clay.</div>'
+        )
     },
 }
 
@@ -195,8 +220,13 @@ def make(top, courses, section):
     for code, c in courses.items():
         items, read = (
             {},
-            lambda s, i, c=c: (
-                f'read:{s}:{(c["lec"] if s.startswith("ch") else c["lab"])[0]}:{section(s, i, c["units"][s])}'
+            lambda s, i, c=c: ':'.join(
+                (
+                    'read',
+                    s,
+                    (c['lec'] if s.startswith('ch') else c['lab'])[0],
+                    section(s, i, c['units'][s]),
+                )
             ),
         )
         done = lambda *ids, items=items: items.update(
@@ -278,7 +308,10 @@ def make(top, courses, section):
         d = dt.date(2027, 1, day)
         written(
             top
-            / f'study.pane/written/kite.101/product/notes/{side}/{d:%Y.%m.%d}/kite.101.{side}.{d:%Y.%m.%d}.notes.pdf',
+            / (
+                f'study.pane/written/kite.101/product/notes/{side}/{d:%Y.%m.%d}/'
+                f'kite.101.{side}.{d:%Y.%m.%d}.notes.pdf'
+            ),
             d,
             f'KITE 101 {side.upper()}',
             lines,

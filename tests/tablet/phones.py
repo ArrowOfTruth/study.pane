@@ -190,7 +190,8 @@ def phone_vid():
     assert bounds('Vid window') == v, 'it moved'
     e = bounds('Resize the vid')
     sh(
-        f'input swipe {tablet.w // 2} {(e[1] + e[3]) // 2} {tablet.w // 2} {(e[1] + e[3]) // 2 - 200} 600'
+        f'input swipe {tablet.w // 2} {(e[1] + e[3]) // 2} {tablet.w // 2} '
+        f'{(e[1] + e[3]) // 2 - 200} 600'
     )
     settle(0.5)
     n = bounds('Vid window')

@@ -36,7 +36,8 @@ def test():
     for where, names in there().items():
         its = set(TESTS[where])
         assert not names - its, (
-            f'{where}: these have no line in kinds.json, which says what each test is for: {sorted(names - its)}'
+            f'{where}: these have no line in kinds.json, which says what each test is for: '
+            f'{sorted(names - its)}'
         )
         assert not its - names, (
             f'{where}: kinds.json names tests that are not there: {sorted(its - names)}'

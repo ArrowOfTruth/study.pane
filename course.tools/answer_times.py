@@ -41,7 +41,8 @@ from where import HOME as ROOT
 
 STEP = 5  # seconds
 SHORTEST = 15  # a page shows at least this long, when its slide is long enough
-SWAP = 6  # how much better a page order other than the wksht's has to fit, for each pair of pages swapped
+# how much better a page order other than the wksht's has to fit, for each pair of pages swapped
+SWAP = 6
 TITLE = re.compile(
     r'^\s*((?:Slides?|Views?) [\d–-]+): WKSHT ([QA]) (\d+)(?:/(\d+))?: (.*?)\s*'
     r'\((\d+:\d\d:\d\d)–(\d+:\d\d:\d\d)\)',
@@ -423,7 +424,8 @@ def book_pages(pdf, rows):
                     'words': Counter(words(body)),
                 }
             )
-    # a part of its own (an introduction, a table) goes with the section it leads to, if it's from there, or else the one before
+    # a part of its own (an introduction, a table) goes with the section it leads to, if it's from
+    # there, or else the one before
     for i, p in enumerate(out):
         if p['row']:
             continue
@@ -570,7 +572,8 @@ def books(only, check, score):
         if score:
             hit, n, even = book_score(pages, chapter)
             print(
-                f"{hit} of {n} pages are where the book's words fit them best, within a page ({even} if a section's pages just shared it evenly)  {pdf.name}"
+                f"{hit} of {n} pages are where the book's words fit them best, within a "
+                f"page ({even} if a section's pages just shared it evenly)  {pdf.name}"
             )
             continue
         if not pages:
@@ -588,12 +591,16 @@ def books(only, check, score):
             )
             for p in pages
         )
-        text = f'{{"built": {json.dumps(now["built"])},\n "reading": {json.dumps(now["reading"])},\n "pages": [\n  {body}\n]}}\n'
+        text = (
+            f'{{"built": {json.dumps(now["built"])},\n "reading": '
+            f'{json.dumps(now["reading"])},\n "pages": [\n  {body}\n]}}\n'
+        )
         if not out.exists() or out.read_text(encoding='utf-8') != text:
             out.write_text(text, encoding='utf-8', newline='\n')
         without = [r['section'] for r in rows if not any(p['row'] is r for p in pages)]
         print(
-            f'{len(pages)} answer pages by book page{", none for " + ", ".join(without) if without else ""}  {pdf.name}'
+            f'{len(pages)} answer pages by book '
+            f'page{", none for " + ", ".join(without) if without else ""}  {pdf.name}'
         )
     return late
 
@@ -697,7 +704,8 @@ def main():
                                 for t in at
                             )
             print(
-                f"{hit} of {n} answer words are said while their page shows ({even} if a slide's pages just shared its time "
+                f'{hit} of {n} answer words are said while their page shows ({even} if a '
+                "slide's pages just shared its time "
                 f'evenly)  {pdf.name}'
             )
             continue
@@ -721,7 +729,8 @@ def main():
             late += 1
             print(f'SLIDE PAGES WITH NO TIMES  {lost}  {slides_of(pdf).name}')
         print(
-            f'{len(pages)} answer pages, {sum(p["after"] for p in pages)} for after their slide, {len(slides)} slides'
+            f'{len(pages)} answer pages, {sum(p["after"] for p in pages)} for after their '
+            f'slide, {len(slides)} slides'
             f'{"" if spoken else ", NO TRANSCRIPT: slides only"}  {pdf.name}'
         )
     late += books(only, check, score)
@@ -815,9 +824,12 @@ def test():
             ),
             encoding='utf-8',
         )
-        # a book: two sections that share a page, and a table of its own that goes with the one it leads to
+        # a book: two sections that share a page, and a table of its own that goes with the one it
+        # leads to
         (book / 'readme.md').write_text(
-            '## ch.01: Kites\n\n`chapters/01.pdf`\n\n| Section | Title | Printed | PDF |\n|---|---|---|---|\n| 1-1 | Sails | 10-12 | 1-3 |\n| 1-2 | Lines | 12-15 | 3-6 |\n',
+            '## ch.01: Kites\n\n`chapters/01.pdf`\n\n| Section | Title | Printed | PDF |\n'
+            '|---|---|---|---|\n| 1-1 | Sails | 10-12 | 1-3 |\n| 1-2 | Lines | 12-15 | 3-6 '
+            '|\n',
             encoding='utf-8',
         )
         says = ('canvas', 'nylon', 'paper', 'thread', 'reels', 'swivel')

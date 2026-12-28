@@ -42,8 +42,11 @@ SDK = Path(os.environ.get('ANDROID_HOME', 'C:/Android'))
 TOOLS, PLATFORM = SDK / 'build-tools/37.0.0', SDK / 'platforms/android-37.2/android.jar'
 KEYS = Path(
     os.environ.get('PANE_KEYS') or LIVE / 'keys'
-)  # the one key, also for a copy for working on the code. On GitHub's computers the tests make one of their own, and only the last step has this one
-SIGNER = '17a73818e58abf29c271c6dac5ce4599cea76c040d4c5b36a9bb5b537eddfe9b'  # which key that is: the fingerprint Android goes by, and no secret
+    # the one key, also for a copy for working on the code. On GitHub's computers the tests make
+    # one of their own, and only the last step has this one
+)
+# which key that is: the fingerprint Android goes by, and no secret
+SIGNER = '17a73818e58abf29c271c6dac5ce4599cea76c040d4c5b36a9bb5b537eddfe9b'
 LIBS = SDK / 'pane.libs'  # not in the repo or OneDrive: got again from libs.txt when it's missing
 ABIS = ('arm64-v8a', 'x86_64')  # the tablet, and the emulator the app is tested on
 _page = PANE / 'shared/page'
@@ -90,7 +93,8 @@ def key(keys):
     store, pw = keys / 'study.pane.jks', keys / 'password.txt'
     if store.exists() != pw.exists():
         sys.exit(
-            f'{keys} has only half of the key. Restore the other file from OneDrive; a new key could not update the app.'
+            f'{keys} has only half of the key. Restore the other file from OneDrive; a new '
+            'key could not update the app.'
         )
     if not store.exists():
         keys.mkdir(exist_ok=True)
@@ -223,7 +227,10 @@ def page(to):
         for a, b in (
             (
                 r'(<meta charset="utf-8">)',
-                r'\1<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">',
+                (
+                    r'\1<meta name="viewport" content="width=device-width, initial-scale=1, '
+                    r'maximum-scale=1, user-scalable=no">'
+                ),
             ),
             (r'(<script )', r'<script src="no.keys.js"></script>\1'),
             *changes,
@@ -247,7 +254,10 @@ def page(to):
                 (r'<body class="home">', '<body class="home tablet atlist">'),
                 (
                     r'<script src="main.js">',
-                    '<script src="maps.js"></script><script src="kept.js"></script><script src="tablet.js"></script><script src="main.js">',
+                    (
+                        '<script src="maps.js"></script><script src="kept.js"></script><script '
+                        'src="tablet.js"></script><script src="main.js">'
+                    ),
                 ),
             ),
         ),
@@ -259,7 +269,9 @@ def page(to):
                 (
                     r'media-src file:;',
                     'media-src file: https: http://127.0.0.1:*;',
-                ),  # from OneDrive, or the tests' stand-in for it, which is all that network.xml lets through
+                    # from OneDrive, or the tests' stand-in for it, which is all that network.xml
+                    # lets through
+                ),
                 (
                     r'<script src="sheet.js">',
                     '<script src="in.vid.js"></script><script src="sheet.js">',
@@ -521,7 +533,11 @@ def main():
         run(TOOLS / f'aapt2{EXE}', 'compile', '--dir', t / 'ours', '-o', t / 'res.zip')
         manifest = HERE / 'AndroidManifest.xml'
         if a.measured:
-            its = '<provider android:name="study.pane.measure.Measure" android:authorities="study.pane.app.measure" android:exported="false" />\n  </application>'
+            its = (
+                '<provider android:name="study.pane.measure.Measure" '
+                'android:authorities="study.pane.app.measure" android:exported="false" '
+                '/>\n  </application>'
+            )
             (t / 'AndroidManifest.xml').write_text(
                 manifest.read_text(encoding='utf-8').replace('</application>', its),
                 encoding='utf-8',

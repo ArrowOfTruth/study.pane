@@ -26,8 +26,14 @@ from where import AWAY, PROGRAM
 
 VERSION = '45.8.2'
 APP = {
-    'package.json': '{ "name": "study.pane", "productName": "Study Pane", "version": "0.1.0", "main": "index.js" }\n',
-    'index.js': "require(process.env.STUDY_PANE_TEST || '{}'); // the pane itself is in windows/, so a change there needs no rebuild. The variable is for its tests\n".format(
+    'package.json': (
+        '{ "name": "study.pane", "productName": "Study Pane", "version": "0.1.0", '
+        '"main": "index.js" }\n'
+    ),
+    'index.js': (
+        "require(process.env.STUDY_PANE_TEST || '{}'); // the pane itself is in "
+        'windows/, so a change there needs no rebuild. The variable is for its tests\n'
+    ).format(
         os.path.relpath(PANE / 'windows/main.js', PROGRAM / 'resources/app').replace(os.sep, '/')
     ),
 }

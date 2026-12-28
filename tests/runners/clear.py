@@ -120,7 +120,8 @@ if __name__ == '__main__':
     look = '--look' in sys.argv[1:]
     gone, room, left = clear(Path(tempfile.gettempdir()), AWAY, Path.home() / '.study.pane', look)
     print(
-        f'{"There are" if look else "Removed"} {len(gone)} folders the tests left behind, {room / 1e9:.1f} GB.'
+        f'{"There are" if look else "Removed"} {len(gone)} folders the tests left behind, '
+        f'{room / 1e9:.1f} GB.'
     )
     for d in left:
         print(f'  Still in use, so left alone: {d}')

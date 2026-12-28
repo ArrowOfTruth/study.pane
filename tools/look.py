@@ -18,12 +18,23 @@ from where import courses, its
 
 WORDS = AWAY / 'private.txt'  # one on each line. #: a remark
 SHAPES = {
-    'an email address': r'(?!noreply@)\b[\w.+-]+@(?!(?:users\.)?noreply\.)(?:[\w-]+\.)+(?:com|net|org|edu|gov|io|me)\b',
-    'a key': r'-----BEGIN [A-Z ]*PRIVATE KEY|\bgh[pousr]_\w{30,}|\bgithub_pat_\w{30,}|\bAKIA[0-9A-Z]{16}\b|\beyJ[\w-]{20,}\.eyJ[\w-]{20,}',
-    "someone's own folder": r'(?i)\bC:[\\/]+(?:Users|OneDrive|Documents)\b|/(?:home|Users)/(?!runner\b)[a-z]\w+/',
+    'an email address': (
+        r'(?!noreply@)\b[\w.+-]+@(?!(?:users\.)?noreply\.)(?:[\w-]+\.)+(?:com|net|org|'
+        r'edu|gov|io|me)\b'
+    ),
+    'a key': (
+        r'-----BEGIN [A-Z ]*PRIVATE '
+        r'KEY|\bgh[pousr]_\w{30,}|\bgithub_pat_\w{30,}|\bAKIA[0-9A-Z]{16}\b|'
+        r'\beyJ[\w-]{20,}\.eyJ[\w-]{20,}'
+    ),
+    "someone's own folder": (
+        r'(?i)\bC:[\\/]+(?:Users|OneDrive|Documents)\b|/(?:home|Users)/(?!runner\b)'
+        r'[a-z]\w+/'
+    ),
 }
 FILES = re.compile(
-    r'(?i)\.(?:jks|keystore|p12|pfx|pem|key|apk|pdf|docx?|pptx?)$|(?:^|/)(?:password\.txt|key\.json|signing|cloud\.sync|progress)(?:/|$)'
+    r'(?i)\.(?:jks|keystore|p12|pfx|pem|key|apk|pdf|docx?|pptx?)$|(?:^|/)(?:password\.txt|'
+    r'key\.json|signing|cloud\.sync|progress)(?:/|$)'
 )  # these never belong here
 
 

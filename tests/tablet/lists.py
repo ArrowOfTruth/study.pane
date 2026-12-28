@@ -147,7 +147,9 @@ def front():
     until(lambda: not out(), 'the exam folded')
     time.sleep(
         6
-    )  # the page's own storage reaches the disk some seconds later, and start() ends the app at once
+        # the page's own storage reaches the disk some seconds later, and start() ends the app at
+        # once
+    )
     start()
     assert not out(), 'it folded out again at a new start'
     pick('TEST 999 LAB', 'Classes')
@@ -205,7 +207,8 @@ def notes():
     typed = lambda: (
         json.loads(
             sh(
-                f'cat {ROOT}/study.pane/cloud.sync/progress/devices/*/test.999.notes.json 2>/dev/null'
+                f'cat {ROOT}/study.pane/cloud.sync/progress/devices/*/test.999.notes.json '
+                '2>/dev/null'
             )
             or '{"notes":{}}'
         )['notes']
@@ -228,7 +231,9 @@ def notes():
     says('Exam 1')
     says(
         'Start notes'
-    )  # the class that's on now has its button on the main screen, which opens its page to write on
+        # the class that's on now has its button on the main screen, which opens its page to write
+        # on
+    )
     shot('notes.now')
     tap_first('Start notes')
     until(lambda: top() == 'WkshtActivity', 'the page to write on')
@@ -243,8 +248,11 @@ def notes():
     until(lambda: top() == 'MainActivity', 'back')
     assert not there(), 'only looking makes no file'
     sh(
-        f'am force-stop {APP}; mkdir -p {PurePosixPath(f"{ROOT}/{path}").parent}; mv /data/local/tmp/blank.pages {ROOT}/{path}'
-    )  # the computer makes the very same pages for every class ahead of time: with nothing on them, they're no notes yet
+        f'am force-stop {APP}; mkdir -p {PurePosixPath(f"{ROOT}/{path}").parent}; mv '
+        f'/data/local/tmp/blank.pages {ROOT}/{path}'
+        # the computer makes the very same pages for every class ahead of time: with nothing on
+        # them, they're no notes yet
+    )
     own(f'/data/data/{APP}/files')
     sh(f'am start -W -n {APP}/.MainActivity')
     says('Start notes')
@@ -465,7 +473,8 @@ def studies():
         x[:2]
         for x in json.loads(
             sh(
-                f'cat {ROOT}/study.pane/cloud.sync/progress/devices/*/test.999.cards.json 2>/dev/null'
+                f'cat {ROOT}/study.pane/cloud.sync/progress/devices/*/test.999.cards.json '
+                '2>/dev/null'
             )
             or '{"answers":[]}'
         )['answers']

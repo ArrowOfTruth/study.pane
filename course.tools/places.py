@@ -205,7 +205,8 @@ def book(file):
                             ),
                         ]
                     )
-        joined = []  # parts of one line that touch: a word in bold is a line of its own in some books
+        # parts of one line that touch: a word in bold is a line of its own in some books
+        joined = []
         for x in lines:
             y = joined[-1] if joined else None
             if y and abs(y[0][3] - x[0][3]) < 4 and -1 < x[0][0] - y[0][2] < 5:
@@ -367,7 +368,9 @@ class Chapter:
             if term:
                 got += 0.2
             if '?' in t[-3:] or re.search(
-                r'^\(?[a-e1-9]\)|^[A-Oa-e]\. |^_+|^\d+\.\s*[A-Z]|Learning Outcome|\b([Dd]escribe|[Cc]ompare|[Ee]xplain|[Ii]dentify|[Ll]ist|[Dd]iscuss|[Dd]efine) (the|and|how|what|each|a|two|three|four|five)\b',
+                r'^\(?[a-e1-9]\)|^[A-Oa-e]\. |^_+|^\d+\.\s*[A-Z]|Learning '
+                r'Outcome|\b([Dd]escribe|[Cc]ompare|[Ee]xplain|[Ii]dentify|[Ll]ist|'
+                r'[Dd]iscuss|[Dd]efine) (the|and|how|what|each|a|two|three|four|five)\b',
                 t,
             ):  # a question, not what explains it
                 got -= 0.3
@@ -492,6 +495,12 @@ class Chapter:
             self.file.write_text(text, encoding='utf-8', newline='\n')
 
 
+def some(ids, most=8):
+    """The first few of these, and how many more there are."""
+    more = f' and {len(ids) - most} more' if len(ids) > most else ''
+    return ', '.join(ids[:most]) + more
+
+
 def brief(text, n):
     text = ' '.join(text.split())
     return text if len(text) <= n else text[: n - 1] + '…'
@@ -519,7 +528,8 @@ def suggest(unit, every=False, root=ROOT):
             print(f'   {n}: {x[0]} p{s["page"]} {brief(s["words"], 150 if n == 1 else 90)}')
     ch.write(now)
     print(
-        f'{unit}: {took} taken because the words are there and nowhere else, {len(now) - took} had one or have none, {len(ch.cards) - len(now)} to read'
+        f'{unit}: {took} taken because the words are there and nowhere else, '
+        f'{len(now) - took} had one or have none, {len(ch.cards) - len(now)} to read'
     )
 
 
@@ -546,7 +556,9 @@ def settle(unit, file, root=ROOT):
             )
     ch.write(had)
     print(
-        f'{unit}: {sum("at" in v for v in had.values())} spots, {sum("none" in v for v in had.values())} without one, {len(ch.cards) - len(had)} not looked at'
+        f'{unit}: {sum("at" in v for v in had.values())} spots, '
+        f'{sum("none" in v for v in had.values())} without one, {len(ch.cards) - len(had)} '
+        'not looked at'
     )
 
 
@@ -590,9 +602,7 @@ def check(root=ROOT):
             (gone, 'are no flashcards now'),
         ):
             if ids:
-                wrong.append(
-                    f'{ch.course}/{ch.side}/{ch.name}: {", ".join(ids[:8])}{f" and {len(ids) - 8} more" if len(ids) > 8 else ""} {what}'
-                )
+                wrong.append(f'{ch.course}/{ch.side}/{ch.name}: {some(ids)} {what}')
     return wrong
 
 
@@ -614,11 +624,13 @@ def test():
         (c / 'agent/course').mkdir(parents=True)
         (c / 'agent/course/course.json').write_text('{}', encoding='utf-8')
         (c / 'agent/lec/ch.01/readme.md').write_text(
-            '## Topics\n\n| Topic | Book sections | Covers |\n|---|---|---|\n| 01 One | 1-1 | x |\n',
+            '## Topics\n\n| Topic | Book sections | Covers |\n|---|---|---|\n| 01 One | 1-1 '
+            '| x |\n',
             encoding='utf-8',
         )
         (chapters.parent / 'readme.md').write_text(
-            '## ch.01: One\n\n| Section | Title | Pages | PDF pages |\n|---|---|---|---|\n| 1-1 | All | 10-11 | 1-2 |\n',
+            '## ch.01: One\n\n| Section | Title | Pages | PDF pages |\n|---|---|---|---|\n| '
+            '1-1 | All | 10-11 | 1-2 |\n',
             encoding='utf-8',
         )
         pdf = pymupdf.open()
@@ -645,7 +657,9 @@ def test():
         pdf.close()
         deck = cards_ / 'test.1.ch.01.flashcards.md'
         text = (
-            '## 01 One\n\n### SA-01\nQ: What does blinkin do, and what secretes it?\nA: The **zorble gland** secretes it, and it slows the heartbeat during sleep\nSource: Test 1e, Checkpoint 1, p. 10\n\n'
+            '## 01 One\n\n### SA-01\nQ: What does blinkin do, and what secretes it?\nA: The '
+            '**zorble gland** secretes it, and it slows the heartbeat during sleep\nSource: '
+            'Test 1e, Checkpoint 1, p. 10\n\n'
             '### SA-02\nQ: What is a quasar?\nA: A bright **galaxy**\nSource: General\n'
         )
         deck.write_text(text, encoding='utf-8')

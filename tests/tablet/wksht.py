@@ -359,7 +359,8 @@ def size_(name):
     if small():  # a list in the middle of the screen
         tap_last('Captions off' if name == 'Off' else f'{name} captions')
         return
-    # it drops from the box, and Android doesn't say where its rows are: the white under it is all five
+    # it drops from the box, and Android doesn't say where its rows are: the white under it is all
+    # five
     s = shot()
     end = next(
         y
@@ -406,7 +407,8 @@ def plays():
     assert not {'Keys', 'Answers window', 'Unblur answers'} & set(names), names
     still = shot()
     sh(
-        'input keyevent 38; input keyevent 34; input keyevent 32; input keyevent 47; input keyevent 62'
+        'input keyevent 38; input keyevent 34; input keyevent 32; input keyevent 47; input '
+        'keyevent 62'
     )  # J, F, D, S, Space: nothing, there are no keys on Android
     settle(1)
     assert at() == 0 and top() == 'VidActivity' and same(still, shot('vid.alone.keys')), (
@@ -475,7 +477,8 @@ def drops():
     rows = [
         (html.unescape(t), on == 'true', *map(int, b))
         for t, on, *b in re.findall(
-            r'<node[^>]* text="([^"]+)"[^>]* selected="(\w+)"[^>]*bounds="\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\]"',
+            r'<node[^>]* text="([^"]+)"[^>]* '
+            r'selected="(\w+)"[^>]*bounds="\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\]"',
             x,
         )
     ]
@@ -609,7 +612,8 @@ def fits():
         spots = {
             n: [int(v) for v in b]
             for n, *b in re.findall(
-                r'content-desc="(Undo|Redo|Fit page height|Fit page width|Eraser)"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"',
+                r'content-desc="(Undo|Redo|Fit page height|Fit page '
+                r'width|Eraser)"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"',
                 dump(),
             )
         }
@@ -629,7 +633,8 @@ def fits():
         b = bars()
         shot('fit.height')
         assert len(b) == 1 and about(b[0][0], bar + 57.5 * tall) and about(b[0][1], 35 * tall), b
-        # a line from (px, py) on the upright screen, in the pen's own places, which don't turn with it
+        # a line from (px, py) on the upright screen, in the pen's own places, which don't turn
+        # with it
         turned = lambda x, y: (tablet.w - 1 - y, x)
         pen(('p=0.5', turned(400, 1000), turned(800, 1000)))
         settle(1)

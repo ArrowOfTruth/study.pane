@@ -49,12 +49,18 @@ ABOUT = {
     'semester': 'six courses in the middle of a semester',
 }  # tests/tablet/<this>.py
 TIMES = '.github/seconds.per.test.json'
-GATE = 'tested, so main can have it'  # the mark that main waits for: this name is in main's protection on GitHub too
-TABLET = True  # whether the virtual tablet runs there too. It needs a public repo's computers, with 4 processors and 16 GB: with 2 and 8 it froze
+# the mark that main waits for: this name is in main's protection on GitHub too
+GATE = 'tested, so main can have it'
+# whether the virtual tablet runs there too. It needs a public repo's computers, with 4 processors
+# and 16 GB: with 2 and 8 it froze
+TABLET = True
 TABLETS, SHORT = (
     16,
     150,
-)  # virtual tablets at once, each on a computer of its own, and how many seconds of tests are worth another one. GitHub gives 20 computers at a time (docs.github.com, Actions limits): the app, syncing, the windows, and the installer have the other four
+    # virtual tablets at once, each on a computer of its own, and how many seconds of tests are
+    # worth another one. GitHub gives 20 computers at a time (docs.github.com, Actions limits): the
+    # app, syncing, the windows, and the installer have the other four
+)
 PASSED = 'android-app-that-passed-every-test'  # what the run leaves then
 TYPES = [
     'feat',
@@ -289,7 +295,8 @@ def start(branch, sha, changed, asks):
         time.sleep(4)
     if not run:
         sys.exit(
-            'GitHub did not start the tests. See https://www.githubstatus.com, and whether the free time of this month is used up: github.com, Settings, Billing.'
+            'GitHub did not start the tests. See https://www.githubstatus.com, and whether '
+            'the free time of this month is used up: github.com, Settings, Billing.'
         )
     print(run['html_url'], flush=True)
     told = set()
@@ -357,7 +364,8 @@ def yours():
         check=False,
     ).returncode:
         print(
-            f'The pane as it is now does not get along with your own courses: node --test {(PANE / tested.YOURS).as_posix()} says why.'
+            'The pane as it is now does not get along with your own courses: node --test '
+            f'{(PANE / tested.YOURS).as_posix()} says why.'
         )
         return 1
     print('Next, unless there is more to do: git push origin main')
@@ -368,9 +376,15 @@ def named(branch):
     """What's wrong with a branch's name, or ''. Whoever reads only that, in a list, months from now, has to know what the work was."""
     m = re.fullmatch(rf'({"|".join(TYPES)})/([a-z0-9]+(?:-[a-z0-9]+)*)', branch)
     if not m or len(branch) > 70:
-        return f'A branch is named <type>/<what-it-does>, in lowercase with hyphens, at most 70 characters. Types: {", ".join(TYPES)}.'
+        return (
+            'A branch is named <type>/<what-it-does>, in lowercase with hyphens, at '
+            f'most 70 characters. Types: {", ".join(TYPES)}.'
+        )
     if len(words := m[2].split('-')) < 3 or len(set(words) - VAGUE) < 2:
-        return "That doesn't say what the work is. Name what it does, and to what, such as feat/computer-syncs-without-onedrives-program."
+        return (
+            "That doesn't say what the work is. Name what it does, and to what, such as "
+            'feat/computer-syncs-without-onedrives-program.'
+        )
     return ''
 
 
@@ -406,7 +420,8 @@ def check(branch, changed, names):
         sys.exit(wrong)
     if ' ' not in changed.strip():
         sys.exit(
-            'Say what changed first, in words: it is the title of the run on GitHub, and of its commit.'
+            'Say what changed first, in words: it is the title of the run on GitHub, and of '
+            'its commit.'
         )
     if not DEV:
         sys.exit('Only from a copy for working on the code (course.tools/where.py).')
@@ -505,7 +520,8 @@ def check(branch, changed, names):
         return yours()
     if ok and here and not rest['windows']:
         print(
-            f'Everything GitHub runs has passed. The virtual tablet is tested here: {tested.RUN["tablet"]}. Then: a push to main'
+            'Everything GitHub runs has passed. The virtual tablet is tested here: '
+            f'{tested.RUN["tablet"]}. Then: a push to main'
         )
         return 0
     return 1

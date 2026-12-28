@@ -20,7 +20,8 @@ from repo import PANE, git
 BRANCH = 'main-readme-pictures'
 WHERE = f'https://raw.githubusercontent.com/{repo.REPO}/{BRANCH}'
 KINDS = ('Computer', 'Tablet', 'Phone')
-# what it shows, and the picture's name. One test takes all of them, on each kind of screen: the same day in the same made-up semester (tests/made.up/made_semester.py)
+# what it shows, and the picture's name. One test takes all of them, on each kind of screen: the
+# same day in the same made-up semester (tests/made.up/made_semester.py)
 SHOW = {
     'Main screen': 'main',
     'Vid player': 'vid',
@@ -51,7 +52,10 @@ def row(what):
     return (
         '<p>'
         + '\n'.join(
-            f'<a href="{WHERE}/{name(what, k)}"><img src="{WHERE}/{name(what, k)}" width="{w}%" alt="{what}, {k.lower()}"></a>'
+            (
+                f'<a href="{WHERE}/{name(what, k)}"><img src="{WHERE}/{name(what, k)}" '
+                f'width="{w}%" alt="{what}, {k.lower()}"></a>'
+            )
             for k, w in zip(KINDS, (42, 42, 12), strict=False)
         )
         + '</p>'
@@ -108,7 +112,9 @@ def send(at):
             'commit-tree',
             git('write-tree', env=env),
             '-m',
-            f"docs: the readme's pictures, from the tests of {os.environ.get('GITHUB_SHA', 'this version')[:7]}\n\nThe version of main that was released last. Each release puts its own in place of these.",
+            "docs: the readme's pictures, from the tests of "
+            f'{os.environ.get("GITHUB_SHA", "this version")[:7]}\n\nThe version of main '
+            'that was released last. Each release puts its own in place of these.',
             env=env,
         )
     git('push', '-q', '--force', 'origin', f'{new}:refs/heads/{BRANCH}')

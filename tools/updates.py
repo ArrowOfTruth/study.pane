@@ -81,7 +81,9 @@ def get(url):
         2,
         1,
         0,
-    ):  # a connection can drop now and then, and a site can be asked too often: GitHub's computers share their addresses with everyone's
+    ):
+        # a connection can drop now and then, and a site can be asked too often: GitHub's computers
+        # share their addresses with everyone's
         try:
             token = (
                 os.environ.get('GH_TOKEN') if url.startswith('https://api.github.com/') else None
@@ -316,7 +318,10 @@ def write_libs(roots):
 
     def line(k):
         v, kind = found[k]
-        return f'{k[0]}:{k[1]}:{v} {kind} {hashlib.sha256(get(place(*k, v) + "." + kind)).hexdigest()}'
+        return (
+            f'{k[0]}:{k[1]}:{v} {kind} '
+            f'{hashlib.sha256(get(place(*k, v) + "." + kind)).hexdigest()}'
+        )
 
     with cf.ThreadPoolExecutor(8) as x:
         lines = list(x.map(line, sorted(found)))
@@ -326,7 +331,10 @@ def write_libs(roots):
 
 # ---- what's newer
 
-LIST = 'https://dl.google.com/android/repository/repository2-3.xml'  # Google's list of build tools and platforms
+LIST = (
+    'https://dl.google.com/android/repository/'
+    'repository2-3.xml'
+)  # Google's list of build tools and platforms
 
 
 def packages():
@@ -361,7 +369,10 @@ def agreed(names):
                     hashlib.sha1(text[u.get('ref')].encode(), usedforsecurity=False).hexdigest()
                     not in yes
                 ):
-                    return f'{p.get("path")} has a license to agree to first: run {SDK / "cmdline-tools/latest/bin/sdkmanager.bat"} --licenses'
+                    return (
+                        f'{p.get("path")} has a license to agree to first: run '
+                        f'{SDK / "cmdline-tools/latest/bin/sdkmanager.bat"} --licenses'
+                    )
     return None
 
 
@@ -697,14 +708,18 @@ def trials():
     with tempfile.TemporaryDirectory() as d:
         f = Path(d) / 'a.txt'
         f.write_text(
-            "TOOLS = SDK / 'build-tools/37.0.0', 'build-tools/37.0.01'\n      - uses: actions/cache/restore@v5\n      - uses: actions/cached@v5\n",
+            "TOOLS = SDK / 'build-tools/37.0.0', 'build-tools/37.0.01'\n      - uses: "
+            'actions/cache/restore@v5\n      - uses: actions/cached@v5\n',
             encoding='utf-8',
         )
         swap([f], re.escape('build-tools/37.0.0') + r'\b', 'build-tools/38.0.0')
         swap([f], r'(uses: actions/cache(?:/[\w-]+)?@v)\d+', r'\g<1>6')
         return (
             f.read_text(encoding='utf-8'),
-            "TOOLS = SDK / 'build-tools/38.0.0', 'build-tools/37.0.01'\n      - uses: actions/cache/restore@v6\n      - uses: actions/cached@v5\n",
+            (
+                "TOOLS = SDK / 'build-tools/38.0.0', 'build-tools/37.0.01'\n      - uses: "
+                'actions/cache/restore@v6\n      - uses: actions/cached@v5\n'
+            ),
         )
 
 
@@ -777,12 +792,14 @@ def test():
             ('g', 'c'): ('1.2', 'jar'),
             ('g', 'd-android'): ('2', 'aar'),
         },
-        'the highest version asked for, what that one needs, and nothing left over from the lower one',
+        'the highest version asked for, what that one needs, and nothing left over from the '
+        'lower one',
     )
     same(
         [patient(429, 2), patient(503, 9), patient(404, 1)],
         [('there', [15, 7]), (503, [15, 7, 7]), (404, [])],
-        'a site that is asked too often is asked again after a while, and one that has nothing is not',
+        'a site that is asked too often is asked again after a while, and one that has '
+        'nothing is not',
     )
     same(*trials(), 'only that version, and nothing that begins like it')
     same(

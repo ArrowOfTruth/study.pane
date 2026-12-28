@@ -111,14 +111,18 @@ class Microsoft:
             None,
         )
         self.over = self.away = self.no = self.lost = (
-            False  # the sign-in ended; a list goes on somewhere else; you said no; the log of changes is gone
+            # the sign-in ended; a list goes on somewhere else; you said no; the log of changes is
+            # gone
+            False
         )
         self.wait, self.damaged, self.garble, self.slow = (
             [],
             set(),
             0,
             0,
-        )  # answers to give first (429, 503); files that come through wrong; uploads that arrive wrong; seconds a file takes
+            # answers to give first (429, 503); files that come through wrong; uploads that arrive
+            # wrong; seconds a file takes
+        )
         self.cut = False  # no connection
         self.github = {}  # what GitHub has: { its name: what's in it }
         self.meanwhile = None  # done right after an upload has begun
@@ -226,7 +230,11 @@ class Microsoft:
                 to = f'msal{me.ID}://auth?{urllib.parse.urlencode({**back, "state": q["state"]})}'
                 self.answer(
                     200,
-                    f'<body style="margin:0"><a href="{html.escape(to)}" style="display:block;height:100vh;font-size:60px">Allow the test</a>'.encode(),
+                    (
+                        f'<body style="margin:0"><a href="{html.escape(to)}" '
+                        'style="display:block;height:100vh;font-size:60px">Allow the '
+                        'test</a>'
+                    ).encode(),
                     Content_Type='text/html',
                 )
 
@@ -252,7 +260,10 @@ class Microsoft:
                         400,
                         {
                             'error': 'invalid_grant',
-                            'error_description': 'AADSTS70000: The grant is not good. Trace ID: 1234 Correlation ID: 5678',
+                            'error_description': (
+                                'AADSTS70000: The grant is not good. Trace ID: 1234 '
+                                'Correlation ID: 5678'
+                            ),
                         },
                     )
                 me.tokens += 1
@@ -308,7 +319,8 @@ class Microsoft:
                         },
                     )
                 m = re.fullmatch(
-                    r'/me/drive/(?:root:/(?P<path>[^:]+)|items/(?P<id>[^/:]+)(?::/(?P<new>[^:]+):)?)(?P<what>/\w+)?',
+                    r'/me/drive/(?:root:/(?P<path>[^:]+)|items/(?P<id>[^/:]+)(?::/(?P<new>'
+                    r'[^:]+):)?)(?P<what>/\w+)?',
                     path,
                 )
                 i = m and (me.find(m['path']) if m['path'] else m['id'])
@@ -474,7 +486,9 @@ class Microsoft:
                 )
                 return None
 
-        while True:  # below the numbers that the tablet and this computer hand out by themselves: the tablet could be using one of those already
+        while True:
+            # below the numbers that the tablet and this computer hand out by themselves: the
+            # tablet could be using one of those already
             with contextlib.suppress(OSError):
                 self.web = http.server.ThreadingHTTPServer(
                     ('127.0.0.1', random.randrange(20_000, 30_000)),  # noqa: S311 - only a port that's free
@@ -653,7 +667,8 @@ def answer(**q):
             AssertionError
         ) as e:  # it was there when it was asked: say what is there now, without what it says
             raise AssertionError(
-                f'{e}. What the app has kept: {sorted(kept("onedrive"))}, {sh(f"ls -la /data/data/{APP}/shared_prefs")}'
+                f'{e}. What the app has kept: {sorted(kept("onedrive"))}, '
+                f'{sh(f"ls -la /data/data/{APP}/shared_prefs")}'
             ) from e
     u = f'msal{Microsoft.ID}://auth?{urllib.parse.urlencode(q)}'
     sh(f"am start -W -a android.intent.action.VIEW -c android.intent.category.BROWSABLE -d '{u}'")
@@ -728,7 +743,9 @@ def allow(m, name):
 def onedrive():
     """The first time, from signing in on Microsoft's page: everything comes from OneDrive, with this tablet's own progress from before, the sign-in is locked away, and it's still known after a restart."""
     sh(
-        'echo "_ --disable-fre --no-default-browser-check --no-first-run" > /data/local/tmp/chrome-command-line; am set-debug-app --persistent com.android.chrome'
+        'echo "_ --disable-fre --no-default-browser-check --no-first-run" > '
+        '/data/local/tmp/chrome-command-line; am set-debug-app --persistent '
+        'com.android.chrome'
     )
     odd = 'test.999/product/maps/lec/ch.01/b & c #1 50%é.html'
     device = re.sub('[^a-z0-9]+', '.', sh('getprop ro.product.model').strip().lower()).strip('.')
@@ -818,13 +835,15 @@ def folder():
         says('Leave it empty')
         shot('folder')
         field = lambda: re.search(
-            r'<node[^>]*text="([^"]*)"[^>]*class="android.widget.EditText"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"',
+            r'<node[^>]*text="([^"]*)"[^>]*class="android.widget.EditText"[^>'
+            r']*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"',
             dump(),
         )
         a = field()
         assert a[1] == 'My files/courses', a[1]
         sh(
-            f'input tap {int(a[4]) - 20} {(int(a[3]) + int(a[5])) // 2}; input keyevent 123; input keyevent {" ".join(["67"] * len(a[1]))}'
+            f'input tap {int(a[4]) - 20} {(int(a[3]) + int(a[5])) // 2}; input keyevent '
+            f'123; input keyevent {" ".join(["67"] * len(a[1]))}'
         )  # to its end, and back
         until(lambda: 'courses' not in field()[1], 'the place left empty')
         tap('Save')
@@ -938,7 +957,9 @@ def replaces():
         says('just now')
         until(settled, 'the first sync')
 
-        scribble()  # your writing goes up, and then the computer builds that wksht again: only OneDrive's changed, so it comes down
+        # your writing goes up, and then the computer builds that wksht again: only OneDrive's
+        # changed, so it comes down
+        scribble()
         until(lambda: m.get(WKSHT) == local(), 'your writing in OneDrive', 40)
         mine = local()
         m.put(WKSHT, theirs)
@@ -1028,7 +1049,8 @@ def replaces():
         old = sh(f'ls {KEPT}').split()
         for n in old:  # 31 days later
             sh(
-                f"mv '{KEPT}/{n}' '{KEPT}/{int(n.split('.')[0]) - 31 * 86_400_000}.{n.split('.', 1)[1]}'"
+                f"mv '{KEPT}/{n}' "
+                f"'{KEPT}/{int(n.split('.')[0]) - 31 * 86_400_000}.{n.split('.', 1)[1]}'"
             )
         sync()
         assert replaced() == [], 'they stay for ever'
@@ -1121,8 +1143,11 @@ def updates():
         settle(1)
         was = sh(f'pidof {APP}').split()
         sh(
-            f"kill -9 {' '.join(was)}; sed -i '/name=.github./d' /data/data/{APP}/shared_prefs/sync.xml"
-        )  # as Android does when it needs the room (force-stop would take its jobs away too), and the last look at GitHub is long ago
+            f"kill -9 {' '.join(was)}; sed -i '/name=.github./d' "
+            f'/data/data/{APP}/shared_prefs/sync.xml'
+            # as Android does when it needs the room (force-stop would take its jobs away too), and
+            # the last look at GitHub is long ago
+        )
         until(lambda: not set(was) & set(sh(f'pidof {APP}').split()), 'the app closing')
         sh(f'cmd jobscheduler run -f {APP} 2')
         until(has, 'the newer one, with the app closed', 60)
@@ -1250,7 +1275,9 @@ def untouched():
         and ink(look(d[1]), AT) == 0
     ), (
         stamps_on(d[1])
-    )  # on page 2, where it was left. An erased one can stay in the file, with no page pointing to it
+        # on page 2, where it was left. An erased one can stay in the file, with no page pointing
+        # to it
+    )
 
 
 def syncs():
@@ -1276,7 +1303,9 @@ def syncs():
 
         tap(
             'Done'
-        )  # Settings is opened over the wksht below. If it were there already, Android would close the wksht to get back to it
+            # Settings is opened over the wksht below. If it were there already, Android would
+            # close the wksht to get back to it
+        )
         until(lambda: top() != 'DriveActivity', 'Settings closing')
         sh(f'am start -W -n {APP}/.MainActivity')
         opened()  # only there, while it's open and nothing is written: it comes once it's closed
@@ -1495,7 +1524,8 @@ def charge(on):
         60,
     )[1]  # right after it's turned on, it has none yet
     sh(
-        f'cmd netpolicy set metered-network {wifi} {str(on).lower()}; svc data {"disable" if on else "enable"}'
+        f'cmd netpolicy set metered-network {wifi} {str(on).lower()}; svc data '
+        f'{"disable" if on else "enable"}'
     )
     free = lambda: re.search(r'WIFI CONNECTED.*VALIDATED.*', sh('dumpsys connectivity'))
     until(
@@ -1620,7 +1650,8 @@ def mobile():
                 lambda: (
                     'MOBILE'
                     in sh(
-                        'dumpsys connectivity | grep "Active default network" -A3; dumpsys connectivity | grep "CONNECTED" | head -5'
+                        'dumpsys connectivity | grep "Active default network" -A3; dumpsys '
+                        'connectivity | grep "CONNECTED" | head -5'
                     )
                 ),
                 'mobile data',
@@ -1672,31 +1703,40 @@ def shares():
             until(settled, 'the first sync')
             assert other not in here(), 'another device was given that one'
             sh(
-                f"content insert --uri {media} --bind _display_name:s:'{name}' --bind mime_type:s:application/pdf"
+                f"content insert --uri {media} --bind _display_name:s:'{name}' --bind "
+                'mime_type:s:application/pdf'
             )
             its = until(
                 lambda: re.search(
                     r'_id=(\d+)',
                     sh(
-                        f'content query --uri {media} --projection _id --where "_display_name=\'{name}\'"'
+                        f'content query --uri {media} --projection _id --where '
+                        f'"_display_name=\'{name}\'"'
                     ),
                 ),
                 'the file of another app',
             )[1]
             sh(f'content write --uri {media}/{its} < {ROOT}/{WKSHT}')
-            share = f'su shell am start -W -a android.intent.action.SEND -n {APP}/.ShareActivity --grant-read-uri-permission'
+            share = (
+                'su shell am start -W -a android.intent.action.SEND -n '
+                f'{APP}/.ShareActivity --grant-read-uri-permission'
+            )
             mine = lambda end: next(
                 (p for p in m.files() if p.startswith(added) and p.endswith(end) and p != other),
                 None,
             )
             sh(
-                f'{share} -d {media}/{its} -t application/pdf --eu android.intent.extra.STREAM {media}/{its}'
-            )  # as its data too, and not as root: another app's own share passes on the right to read it, and am does it only this way
+                f'{share} -d {media}/{its} -t application/pdf --eu '
+                f'android.intent.extra.STREAM {media}/{its}'
+                # as its data too, and not as root: another app's own share passes on the right to
+                # read it, and am does it only this way
+            )
             at = until(lambda: mine(f'/{name}'), 'the file in OneDrive', 40)
             assert m.get(at) == local(), 'every byte of it'
             assert top() != 'ShareActivity', 'it ends by itself'
             sh(
-                f"{share} -t text/plain --es android.intent.extra.SUBJECT 'Lark: kites 3' --es android.intent.extra.TEXT 'Watch https://youtu.be/madeup01801'"
+                f"{share} -t text/plain --es android.intent.extra.SUBJECT 'Lark: kites 3' "
+                "--es android.intent.extra.TEXT 'Watch https://youtu.be/madeup01801'"
             )
             link = until(lambda: mine('.url'), 'the link in OneDrive', 40)
             assert link.endswith(
@@ -1704,10 +1744,12 @@ def shares():
             ) and b'URL=https://youtu.be/madeup01801' in m.get(link), link
             n = len([p for p in here() if p.startswith(added)])
             sh(
-                f'{share} -t application/pdf --eu android.intent.extra.STREAM content://{APP}.files/x.pdf'
+                f'{share} -t application/pdf --eu android.intent.extra.STREAM '
+                f'content://{APP}.files/x.pdf'
             )
             sh(
-                f'{share} -t application/pdf --eu android.intent.extra.STREAM file:///data/data/{APP}/shared_prefs/onedrive.xml'
+                f'{share} -t application/pdf --eu android.intent.extra.STREAM '
+                f'file:///data/data/{APP}/shared_prefs/onedrive.xml'
             )
             settle(2)
             assert len([p for p in here() if p.startswith(added)]) == n, (
@@ -1786,7 +1828,8 @@ def downloads():
         )
         s = says('Download the books')
         assert re.search(
-            r'They take 3\.0 MB\. This device has [\d.]+ GB free now, and would have [\d.]+ GB left',
+            r'They take 3\.0 MB\. This device has [\d.]+ GB free now, and would have [\d.]+ '
+            r'GB left',
             s,
         ), s
         tap_last('Cancel')

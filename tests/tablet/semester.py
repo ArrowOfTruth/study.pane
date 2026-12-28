@@ -66,7 +66,9 @@ def apart():
     its = [
         (n, *map(int, b))
         for n, *b in re.findall(
-            r'<node[^>]* text="([^"]+)"[^>]*clickable="true"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"',
+            r'<node[^>]* '
+            r'text="([^"]+)"[^>]*clickable="true"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)'
+            r'\]"',
             dump(),
         )
     ]
@@ -82,7 +84,10 @@ def semester():
     """Six courses come from OneDrive, a few minutes before a lecture: what there is to do, seen, read, and written, with nothing over another thing."""
     files, films = courses6()
     sh('settings put global auto_time 0; date 020209552027.00')
-    film = 'kite.101/_untracked/source/vids/lec/ch.18/extracurricular.dr.lark/kite.101.ch.18.extracurricular.dr.lark.part.02.mkv'
+    film = (
+        'kite.101/_untracked/source/vids/lec/ch.18/extracurricular.dr.lark/'
+        'kite.101.ch.18.extracurricular.dr.lark.part.02.mkv'
+    )
     book = 'kite.101/source/reading/hale/chapters/ch.18.the.parts.of.a.kite.pdf'
     paper_key, vid_key = 'kite.101|wksht:ch.18:hale', 'kite.101|vid:madeup01802'
     files[film] = films[
@@ -90,7 +95,10 @@ def semester():
     ]  # it stays in OneDrive, and plays from there
     paper1, paper2 = (
         'kite.101/product/wkshts/lec/ch.18/kite.101.ch.18.hale.wksht.pdf',
-        'kite.101/product/wkshts/lec/ch.18/kite.101.ch.18.extracurricular.dr.lark.part.02.wksht.pdf',
+        (
+            'kite.101/product/wkshts/lec/ch.18/'
+            'kite.101.ch.18.extracurricular.dr.lark.part.02.wksht.pdf'
+        ),
     )
     sh(f'rm -rf {ROOT}')
     prefs('sync')  # nothing has come yet
@@ -155,7 +163,8 @@ def semester():
                 lambda: (
                     'yes'
                     in sh(
-                        f'[ $(ls /data/data/{APP}/cache/notes.pictures/*.jpg 2>/dev/null | wc -l) -gt 0 ] && echo yes'
+                        f'[ $(ls /data/data/{APP}/cache/notes.pictures/*.jpg 2>/dev/null | '
+                        'wc -l) -gt 0 ] && echo yes'
                     )
                 ),
                 'the picture of a written one',
@@ -196,7 +205,9 @@ def semester():
             # what a section and a vid open, with what goes with each beside it
             wksht = lambda path, key, page, vid: (
                 sh(
-                    f"am force-stop {APP}; am start -W -n {APP}/.MainActivity; am start -W -n {APP}/.WkshtActivity --es path {path} --es key '{key}' --ei page {page} --ez vid {vid}"
+                    f'am force-stop {APP}; am start -W -n {APP}/.MainActivity; am start -W '
+                    f"-n {APP}/.WkshtActivity --es path {path} --es key '{key}' --ei page "
+                    f'{page} --ez vid {vid}'
                 ),
                 until(lambda: top() == 'WkshtActivity', 'the wksht'),
                 settle(3),

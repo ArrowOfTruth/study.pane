@@ -12,7 +12,9 @@ from where import AWAY, DEV, HOME, LIVE, PANE, PROGRAM, SYNC  # noqa: F401
 REPO = 'ArrowOfTruth/study.pane'
 TRIAL = (
     AWAY / 'pane.trial'
-)  # what working on the code leaves: the record of the tests, the app they ran on, and what the pane shows meanwhile
+    # what working on the code leaves: the record of the tests, the app they ran on, and what the
+    # pane shows meanwhile
+)
 
 
 def git(*a, env=None, check=True):

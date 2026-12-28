@@ -78,8 +78,13 @@ PANE = Path(__file__).resolve().parents[2]
 @contextlib.contextmanager
 def computer():
     """The pane on a computer, as far as the tablet can tell: what it says is open is sent the way follow.js does."""
-    js = f"""const fs=require('fs');const {{Follow}}=require({json.dumps((PANE / 'windows/follow.js').as_posix())});
-      const f=new Follow(process.argv[1],()=>{{try{{return JSON.parse(fs.readFileSync(process.argv[2],'utf8'))}}catch{{return null}}}});f.start();setInterval(()=>f.tell(),500)"""
+    js = (
+        "const fs = require('fs'); "
+        f'const {{ Follow }} = require({json.dumps((PANE / "windows/follow.js").as_posix())}); '
+        'const f = new Follow(process.argv[1], () => { '
+        "try { return JSON.parse(fs.readFileSync(process.argv[2], 'utf8')) } catch { return null } }); "
+        'f.start(); setInterval(() => f.tell(), 500)'
+    )
     link, now = tablet.out / 'link', tablet.out / 'now.json'
     now.write_text('null')
     port = 40000 + int(
@@ -326,7 +331,11 @@ def guides():
         'test.999/product/study.guides/lec/ch.01/test.999.ch.01.study.guide.html',
         'Zorbles at the end',
     )
-    end = f'<section id="t99"><h2>{last}</h2><p class="q"><b>99.</b>What do zorbles do?</p><details><summary>Answer 99</summary><p>They blink.</p></details><div style="height:2000px"></div></section></main>'
+    end = (
+        f'<section id="t99"><h2>{last}</h2><p class="q"><b>99.</b>What do zorbles '
+        'do?</p><details><summary>Answer 99</summary><p>They blink.</p></details><div '
+        'style="height:2000px"></div></section></main>'
+    )
     push(
         guide.replace('</nav>', f'<button data-to="t99">{last}</button></nav>', 1).replace(
             '</main>', end, 1
@@ -470,7 +479,8 @@ def beside():
             if tap_like(f'Put something on {dates_say(0)}', '(?:text|content-desc)'):
                 return True
             sh(
-                f'input swipe {tablet.w // 2} {tablet.h // 3} {tablet.w // 2} {tablet.h * 2 // 3} 250'
+                f'input swipe {tablet.w // 2} {tablet.h // 3} {tablet.w // 2} '
+                f'{tablet.h * 2 // 3} 250'
             )
             return None
 

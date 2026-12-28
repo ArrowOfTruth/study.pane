@@ -126,7 +126,9 @@ def wrong(file):
     ]:
         if not want or used != [t for t in want if t in used]:
             out.append(
-                f"{name}: its topics aren't those of the Topics table in the chapter's readme.md: {', '.join(t for t in used if t not in want) or 'another order'}"
+                f"{name}: its topics aren't those of the Topics table in the chapter's "
+                'readme.md: '
+                f'{", ".join(t for t in used if t not in want) or "another order"}'
             )
     if questions:
         plain = lambda s: re.sub(r'\s+', ' ', re.sub(r'\*\*|__', '', s)).strip().lower()
@@ -316,21 +318,27 @@ def test():
         cards.mkdir(parents=True)
         Image.new('RGBA', (3000, 1000), (255, 0, 0, 0)).save(home / 'a.png')
         (home / 'readme.md').write_text(
-            '# x\n\n## Topics\n\n| Topic | Book sections | Covers |\n|---|---|---|\n| 01 One | 1-1, 1-2 | x |\n| 02 Two | pp. 4-9 | y |\n\n## Work done\n',
+            '# x\n\n## Topics\n\n| Topic | Book sections | Covers |\n|---|---|---|\n| 01 '
+            'One | 1-1, 1-2 | x |\n| 02 Two | pp. 4-9 | y |\n\n## Work done\n',
             encoding='utf-8',
         )
         file = cards / 'test.1.ch.01.flashcards.md'
         text = (
-            '# Cards\n\n## 01 One\n\n### MC-01\nQ: Which?\n- (a) this\n- (b) that\nA: (b) **that**\nSource: Book, p. 3\n\n'
-            '### CP-01\nQ: Name it.\nA: It is **that**\nFront image: [a](../../a.png)\nNote: Careful.\n\n## 02 Two\n\n### SA-01\nQ: Give two:\n- one\n- two\nA: First\nSecond\n'
+            '# Cards\n\n## 01 One\n\n### MC-01\nQ: Which?\n- (a) this\n- (b) that\nA: (b) '
+            '**that**\nSource: Book, p. 3\n\n'
+            '### CP-01\nQ: Name it.\nA: It is **that**\nFront image: [a](../../a.png)\n'
+            'Note: Careful.\n\n## 02 Two\n\n### SA-01\nQ: Give two:\n- one\n- two\nA: '
+            'First\nSecond\n'
         )
         file.write_text(text, encoding='utf-8')
         (cards / 'test.1.ch.01.places.json').write_text(
-            '{"MC-01": {"of": "x", "page": 3, "at": [[0.1, 0.2, 0.5, 0.25]], "words": "this"}, "CP-01": {"of": "x", "none": "why"}}',
+            '{"MC-01": {"of": "x", "page": 3, "at": [[0.1, 0.2, 0.5, 0.25]], "words": '
+            '"this"}, "CP-01": {"of": "x", "none": "why"}}',
             encoding='utf-8',
         )
         (cards / 'test.1.ch.01.moments.json').write_text(
-            '{"_from": [], "MC-01": {"of": "x"}, "CP-01": {"of": "x", "vid": ["vid:a", 61.5, "it is that"], "slide": ["a.pdf", 2, "That"]}}',
+            '{"_from": [], "MC-01": {"of": "x"}, "CP-01": {"of": "x", "vid": ["vid:a", '
+            '61.5, "it is that"], "slide": ["a.pdf", 2, "That"]}}',
             encoding='utf-8',
         )
         assert check((), d) == (3, []), check((), d)
@@ -338,7 +346,8 @@ def test():
         asked = home / 'reading/book/test.1.ch.01.book.questions.md'
         asked.parent.mkdir(parents=True)
         asked.write_text(
-            '## 01 One\n\n### MC-01 | 1-1\nQ: Which?\nA: (b) that\n\n### CP-01 | 1-1\nQ: Name it.\nA: It is that\n',
+            '## 01 One\n\n### MC-01 | 1-1\nQ: Which?\nA: (b) that\n\n### CP-01 | 1-1\nQ: '
+            'Name it.\nA: It is that\n',
             encoding='utf-8',
         )
         assert check((), d)[1] == [], 'the bold words are in the answers'

@@ -154,7 +154,10 @@ def presses():
     pen(*(('p=0.5', (300 + 70 * i, 750), (300 + 70 * i, 850)) for i in range(many)), rest=0.1)
     assert not same(before, shot(), there)
     undo = middle('Undo')
-    began = 'for i in $(seq 3000); do cat /proc/$(pidof study.pane.app)/task/*/comm | grep -qx save && break; sleep 0.01; done; '  # the save's slow step has a thread of its own (Saver)
+    began = (
+        'for i in $(seq 3000); do cat /proc/$(pidof study.pane.app)/task/*/comm | grep '
+        '-qx save && break; sleep 0.01; done; '
+    )  # the save's slow step has a thread of its own (Saver)
     sh(began + '; '.join([f'input tap {undo}'] * many))
     until(lambda: same(before, shot(), there), 'every stroke undone', 20)
     d = leave()
@@ -344,7 +347,9 @@ def around():
     pen(('p=0.5', (400, 800), (600, 800)), ('p=0.5', (400, 900), (600, 900)))
     tap(
         'Lasso'
-    )  # left open on the right, where a straight line from its end to its start cuts the lower stroke
+        # left open on the right, where a straight line from its end to its start cuts the lower
+        # stroke
+    )
     pen(
         ('p=0.5', (640, 760), (360, 760), (360, 940), (500, 940)),
         ('p=0.5', (450, 800), (1250, 800)),
@@ -503,7 +508,8 @@ def starts():
     sh(f'am force-stop {APP}')
     prefs(
         'wksht.pens',
-        favorites='PEN 1 #000000|PEN 1 #DD0000|PENCIL 1.5 #2B2B2B|PENCIL 1.5 #D62828|PENCIL 1.5 #1F5FD1|HIGHLIGHTER 24 #FFFF00|PEN 2 #123456',
+        favorites='PEN 1 #000000|PEN 1 #DD0000|PENCIL 1.5 #2B2B2B|PENCIL 1.5 #D62828|PENCIL '
+        '1.5 #1F5FD1|HIGHLIGHTER 24 #FFFF00|PEN 2 #123456',
         tool='PEN',
         PEN='PEN 1 #DD0000',
     )

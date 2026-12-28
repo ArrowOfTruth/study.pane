@@ -26,14 +26,16 @@ from functools import lru_cache
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from places import brief, of, telling, words
+from places import brief, of, some, telling, words
 from where import HOME as ROOT
 
 LONG, STEP, BEFORE = (
     45,
     6,
     2.5,
-)  # words in a look, how far the next one is, and how many seconds earlier it starts, so the sentence isn't cut
+    # words in a look, how far the next one is, and how many seconds earlier it starts, so the
+    # sentence isn't cut
+)
 LEAST = 0.62  # below this, the answer is hardly said
 
 
@@ -220,14 +222,17 @@ def suggest(unit, every=False, root=ROOT):
             continue
         n += 1
         print(
-            f'{c["id"]} | {brief(re.sub("[*]", "", c["q"]), 110)} | {brief(re.sub("[*]", "", c["a"]), 110)}'
+            f'{c["id"]} | {brief(re.sub("[*]", "", c["q"]), 110)} | '
+            f'{brief(re.sub("[*]", "", c["a"]), 110)}'
         )
         for kind, its in got:
             for k, (sure, keep, all_) in enumerate(
                 its if its and its[0][0] < 0.88 else its[:1], 1
             ):
                 print(
-                    f'  {kind} {k}: {sure} {clock(keep[1]) if kind == "vid" else f"p{keep[1]} {keep[2]}:"} {brief(all_, 170 if k == 1 else 90)}'
+                    f'  {kind} {k}: {sure} '
+                    f'{clock(keep[1]) if kind == "vid" else f"p{keep[1]} {keep[2]}:"} '
+                    f'{brief(all_, 170 if k == 1 else 90)}'
                 )
     print(f'{unit}: {n} to read, {nothing} that nothing says')
 
@@ -265,7 +270,8 @@ def settle(unit, file, root=ROOT, every=False):
                 had[c['id']][kind] = got[n - 1][1]
     u.write({c['id']: had[c['id']] for c in u.cards if c['id'] in had})
     print(
-        f'{unit}: {sum("vid" in v for v in had.values())} moments in vids, {sum("slide" in v for v in had.values())} slides, of {len(u.cards)} flashcards'
+        f'{unit}: {sum("vid" in v for v in had.values())} moments in vids, '
+        f'{sum("slide" in v for v in had.values())} slides, of {len(u.cards)} flashcards'
     )
 
 
@@ -303,9 +309,7 @@ def check(root=ROOT):
             (moved, "'s words aren't said there: moments.py suggest --all"),
         ):
             if ids:
-                wrong.append(
-                    f'{u.name}: {", ".join(ids[:8])}{f" and {len(ids) - 8} more" if len(ids) > 8 else ""} {what}'
-                )
+                wrong.append(f'{u.name}: {some(ids)} {what}')
     return wrong
 
 
@@ -322,11 +326,18 @@ def test():
             at / 'flashcards/course/test.1.ch.01.flashcards.md',
             at / 'vids/extracurricular.x/test.1.ch.01.extracurricular.x',
         )
-        text = '## 01 One\n\n### SA-01\nQ: What does the zorble gland secrete?\nA: **Blinkin**, which slows the heartbeat\n\n### SA-02\nQ: What is a quasar?\nA: A bright **galaxy**\n'
+        text = (
+            '## 01 One\n\n### SA-01\nQ: What does the zorble gland secrete?\nA: '
+            '**Blinkin**, which slows the heartbeat\n\n### SA-02\nQ: What is a quasar?\n'
+            'A: A bright **galaxy**\n'
+        )
         deck.write_text(text, encoding='utf-8')
         talk = (
             'Welcome back to all of you. ' * 30
-            + 'So remember this one now. The zorble gland will secrete blinkin and that slows down the heartbeat at night. '
+            + (
+                'So remember this one now. The zorble gland will secrete blinkin and '
+                'that slows down the heartbeat at night. '
+            )
             + 'Next we look at rivers and mills. ' * 30
         )
         times = lambda s: ''.join(

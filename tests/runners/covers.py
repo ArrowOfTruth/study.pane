@@ -216,7 +216,12 @@ def test():
         one = next(iter(parts))
         assert due(kind, now(kind, its, {**parts, one: 'x'}, by), r) == [one]
         assert due(kind, was, {}) == list(was)
-    small = 'import os\nA = 1\ndef low():\n    return A\ndef help():\n    return low()\ndef fresh():\n    pass\ndef phone(f):\n    return f\ndef one():\n    help()\ndef two():\n    pass\n@phone\ndef three():\n    pass\nTESTS = [one, two, three, *map(phone, [two])]\n'
+    small = (
+        'import os\nA = 1\ndef low():\n    return A\ndef help():\n    return low()\ndef '
+        'fresh():\n    pass\ndef phone(f):\n    return f\ndef one():\n    help()\ndef '
+        'two():\n    pass\n@phone\ndef three():\n    pass\nTESTS = [one, two, three, '
+        '*map(phone, [two])]\n'
+    )
     was = pieces(small)
     for old, new, want in (
         ('A = 1', 'A = 2', {'one'}),

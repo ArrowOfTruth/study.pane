@@ -33,8 +33,11 @@ CODE = ('windows', 'shared')  # what the pane needs to run, without any .py
 INSTALLER = PANE / 'tools/installer'
 NOTES = """Study Pane for Windows, and its Android app.
 
-- **Windows:** open `study.pane.setup.exe`. Windows may warn that it doesn't know who made it. The first time, you sign in to your OneDrive, and your courses come to this computer by themselves: it needs a OneDrive account. Later versions are offered inside it.
-- **Android** (11 or newer): open `study.pane.apk` on the tablet or phone. Later versions are offered inside the app.
+- **Windows:** open `study.pane.setup.exe`. Windows may warn that it doesn't know who made it. \
+The first time, you sign in to your OneDrive, and your courses come to this computer by \
+themselves: it needs a OneDrive account. Later versions are offered inside it.
+- **Android** (11 or newer): open `study.pane.apk` on the tablet or phone. Later versions are \
+offered inside the app.
 """
 
 KINDS = {
@@ -42,7 +45,9 @@ KINDS = {
     'Changed': ('perf',),
     'Fixed': ('fix',),
     'Removed': ('revert',),
-}  # what of https://keepachangelog.com/en/1.1.0/ a commit's type says. The other types change nothing for whoever uses it
+    # what of https://keepachangelog.com/en/1.1.0/ a commit's type says. The other types change
+    # nothing for whoever uses it
+}
 
 
 def changes(titles):
@@ -108,7 +113,8 @@ def folder(at, version, pane, program):
         + '\n'
     )  # the same names as in get_program.py: they say where its settings are
     (app / 'index.js').write_text(
-        "require(process.env.STUDY_PANE_TEST || './windows/main.js'); // the variable is for its tests\n"
+        "require(process.env.STUDY_PANE_TEST || './windows/main.js'); // the variable is "
+        'for its tests\n'
     )
     (app / 'version.json').write_text(json.dumps({'version': version, 'pane': pane}) + '\n')
 
@@ -226,7 +232,8 @@ def about(apk):
     b = tested.builder()
     if b.signer(apk) != b.SIGNER:
         sys.exit(
-            'The app is signed with another key than the one in use, so no tablet would take it. Nothing was released.'
+            'The app is signed with another key than the one in use, so no tablet would '
+            'take it. Nothing was released.'
         )
     return {
         'version': b.version(apk),
@@ -324,9 +331,9 @@ def test():
             'chore: y',
         ]
     )
-    assert (
-        said
-        == '### Changed, and works another way now\n\n- Files are kept elsewhere\n\n### Added\n\n- notes: A lined page\n\n### Fixed\n\n- The pen'
+    assert said == (
+        '### Changed, and works another way now\n\n- Files are kept elsewhere\n\n'
+        '### Added\n\n- notes: A lined page\n\n### Fixed\n\n- The pen'
     ), said
     fake = {
         'tag': 'v2026.01.02.0300\nv2026.01.01.0300',

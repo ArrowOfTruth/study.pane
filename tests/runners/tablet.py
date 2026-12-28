@@ -186,7 +186,9 @@ TESTS = [
             recolors,
         ],
     ),
-]  # only what looks or works another way there: tools/coverage.py says what a test reaches that no other does
+    # only what looks or works another way there: tools/coverage.py says what a test reaches that
+    # no other does
+]
 
 
 def rules():
@@ -204,8 +206,12 @@ def rules():
 # ---- the virtual tablet
 
 GPU = os.environ.get(
-    'PANE_GPU', 'host'
-)  # the computer's own graphics card. Without one it's lavapipe (tests.yml): swiftshader_indirect, the usual way to draw without a card, ends the virtual tablet itself on a book, a vid, or the main screen's soft light (2026.12.25)
+    'PANE_GPU',
+    'host',
+    # the computer's own graphics card. Without one it's lavapipe (tests.yml):
+    # swiftshader_indirect, the usual way to draw without a card, ends the virtual tablet itself on
+    # a book, a vid, or the main screen's soft light (2026.12.25)
+)
 
 
 def boot(port):
@@ -214,17 +220,20 @@ def boot(port):
     )  # one that lets adb be root
     if not images:
         sys.exit(
-            'The virtual tablet needs a system image: sdkmanager "system-images;android-36.1;google_apis;x86_64"'
+            'The virtual tablet needs a system image: sdkmanager '
+            '"system-images;android-36.1;google_apis;x86_64"'
         )
     home = SDK / 'pane.avd'
-    name = f'pane.{port}'  # each its own disk: two that start on one at the same moment can end up with neither
+    # each its own disk: two that start on one at the same moment can end up with neither
+    name = f'pane.{port}'
     d = home / f'{name}.avd'
     with (
         contextlib.suppress(OSError),
         socket.create_connection(('127.0.0.1', port), 1),
     ):  # before its disk is removed: two runs at once ruin each other
         sys.exit(
-            f'Another run is using the virtual tablet at {port}. Wait for it, or stop it, and start this one again.'
+            f'Another run is using the virtual tablet at {port}. Wait for it, or stop it, '
+            'and start this one again.'
         )
     shutil.rmtree(
         d, ignore_errors=True
@@ -300,7 +309,8 @@ def share(todo, n, ready, tell, again=True):
             def up(i=i, off=off):
                 if tablets[i].poll() is not None:
                     raise RuntimeError(
-                        f'a virtual tablet stopped by itself: {tablet.out / f"emulator.{first + 2 * i}.log"}'
+                        'a virtual tablet stopped by itself: '
+                        f'{tablet.out / f"emulator.{first + 2 * i}.log"}'
                     )
                 if not off and quiet():
                     off.append(1)
@@ -354,7 +364,9 @@ def share(todo, n, ready, tell, again=True):
                     else ['pkill', '-9', '-P', str(t.pid)],
                     capture_output=True,
                     check=False,
-                )  # what it started too: that's the tablet itself, and the next run needs its place
+                    # what it started too: that's the tablet itself, and the next run needs its
+                    # place
+                )
                 with contextlib.suppress(subprocess.TimeoutExpired):
                     t.wait(30)
         shutil.rmtree(SDK / 'pane.avd', ignore_errors=True)
@@ -380,8 +392,13 @@ def share(todo, n, ready, tell, again=True):
     return bad + len(left)
 
 
-# Google's own apps and services that a new virtual tablet is busy with for minutes, and no test uses. gms, its services, is the busiest by far
-BUSY = 'gms deskclock apps.messaging tts googlequicksearchbox gm calendar apps.photos youtube apps.youtube.music apps.maps apps.wellbeing apps.safetyhub projection.gearhead'
+# Google's own apps and services that a new virtual tablet is busy with for minutes, and no test
+# uses. gms, its services, is the busiest by far
+BUSY = (
+    'gms deskclock apps.messaging tts googlequicksearchbox gm calendar apps.photos '
+    'youtube apps.youtube.music apps.maps apps.wellbeing apps.safetyhub '
+    'projection.gearhead'
+)
 
 
 def quiet():
@@ -417,7 +434,8 @@ def rested():
             flush=True,
         )
     print(
-        f'The virtual tablet {"came to rest" if calm == 3 else "was still busy"} after {time.time() - start:.0f} s',
+        f'The virtual tablet {"came to rest" if calm == 3 else "was still busy"} after '
+        f'{time.time() - start:.0f} s',
         flush=True,
     )
 
@@ -440,7 +458,8 @@ def main():
     a.add_argument('names', nargs='*')
     a.add_argument(
         '--measured',
-        help='write down there which lines of the app run, with the app of build_app.py --measured (give that as --apk)',
+        help='write down there which lines of the app run, with the app of build_app.py '
+        '--measured (give that as --apk)',
     )
     a.add_argument(
         '--each', action='store_true', help=argparse.SUPPRESS
@@ -476,7 +495,8 @@ def main():
     unknown = set(args.names) - {t.__name__ for t in TESTS}
     if unknown:
         sys.exit(
-            f'no such test: {", ".join(sorted(unknown))}. There are: {", ".join(t.__name__ for t in TESTS)}'
+            f'no such test: {", ".join(sorted(unknown))}. There are: '
+            f'{", ".join(t.__name__ for t in TESTS)}'
         )
     if tablet.device and not tablet.device.startswith('emulator-'):
         sys.exit('only a virtual tablet: these tests remove files')
@@ -503,7 +523,9 @@ def main():
         code, counts = (
             tested.code('tablet'),
             [],
-        )  # counts: the hash of the app's file, once it's sure that these tests count for a release
+            # counts: the hash of the app's file, once it's sure that these tests count for a
+            # release
+        )
         same = DEV and not tablet.apk and tested.kept()
         if same:
             print(f'The app they ran on before: {same}', flush=True)
@@ -538,7 +560,8 @@ def main():
             if not app.exists():
                 sys.exit("There's no app to test: it couldn't be built.")
             if args.measured:
-                return app  # it isn't the one that goes out, so nothing it passes counts for a release
+                # it isn't the one that goes out, so nothing it passes counts for a release
+                return app
             if (DEV or tested.RESULTS) and not tested.builder().check(app):
                 to = tested.APK
                 if DEV and (not to.exists() or tested.sha(to) != tested.sha(app)):
@@ -547,7 +570,8 @@ def main():
                 counts.append(tested.builder().contents(app))
             elif DEV or tested.RESULTS:
                 print(
-                    "The app isn't built from the code that's here, so this run does not count for a release.",
+                    "The app isn't built from the code that's here, so this run does not "
+                    'count for a release.',
                     flush=True,
                 )
             return app
@@ -555,7 +579,8 @@ def main():
         def tell(name, ok, took):
             if counts and not tested.tell('tablet', code, {name: ok}, counts[0], {name: took}):
                 print(
-                    'The code changed while the tests ran, so this run no longer counts for a release.',
+                    'The code changed while the tests ran, so this run no longer counts for '
+                    'a release.',
                     flush=True,
                 )
                 counts.clear()
@@ -600,13 +625,16 @@ def one(t, name):
                 ):
                     raise
                 print(
-                    f'  {t.__name__} starts over: the virtual tablet was too busy to take in all the pen did',
+                    f'  {t.__name__} starts over: the virtual tablet was too busy to take '
+                    'in all the pen did',
                     flush=True,
                 )
     except Exception as e:  # noqa: BLE001 - a test can go wrong in any way, and the next one runs all the same
         wrong = f'{type(e).__name__}: {e}'
         system = sh(
-            "logcat -b all -d -v time | grep -vE 'SettingsToPropertiesMapper|gs.intelligence|PrefCtrlListHelper|CredManRegistration' | tail -n 20000"
+            'logcat -b all -d -v time | grep -vE '
+            "'SettingsToPropertiesMapper|gs.intelligence|PrefCtrlListHelper|"
+            "CredManRegistration' | tail -n 20000"
         )  # what Android itself says: whether it closed the app, and why
         shot(f'{t.__name__}.failed')
         (tablet.out / f'{t.__name__}.failed.txt').write_text(
@@ -627,14 +655,18 @@ def one(t, name):
     if not ok:
         asked = time.time()
         sh(':')
-        slow = f' [the tablet took {time.time() - asked:.1f} s to answer, and usually 0.1]'  # how busy this computer was
+        slow = (
+            f' [the tablet took {time.time() - asked:.1f} s to answer, and usually '
+            '0.1]'
+        )  # how busy this computer was
         (tablet.out / f'{t.__name__}.log').write_text(log, encoding='utf-8')
         (tablet.out / f'{t.__name__}.android.log').write_text(system, encoding='utf-8')
     spent = ', '.join(
         f'{n} {s:.0f}' for n, s in sorted(SPENT.items(), key=lambda x: -x[1]) if s >= 1
     )
     print(
-        f'{"PASS" if ok else "FAIL"} {t.__name__} ({time.time() - start:.0f} s: {spent}){": " + str(wrong)[:600] if wrong else ""}{" THE APP CRASHED" if crash else ""}{slow}',
+        f'{"PASS" if ok else "FAIL"} {t.__name__} ({time.time() - start:.0f} s: {spent})'
+        f'{": " + str(wrong)[:600] if wrong else ""}{" THE APP CRASHED" if crash else ""}{slow}',
         flush=True,
     )
     if os.environ.get('PANE_LINE'):
@@ -699,15 +731,20 @@ def each(todo):
     )  # it's put in place again after starting
     sh(
         'settings put global hide_error_dialogs 1'
-    )  # before anything else is asked of it: while it's still starting is when its own programs freeze
+        # before anything else is asked of it: while it's still starting is when its own programs
+        # freeze
+    )
     adb('uninstall', APP, check=False)
     adb('install', '-r', tablet.apk)
     adb('push', eyes(), '/data/local/tmp/eyes.jar')
     sh(
         'settings put secure long_press_timeout 5000'
-    )  # a tap on a slow tablet can last over half a second, which is a long press otherwise: it selects a button's word and doesn't press it
+        # a tap on a slow tablet can last over half a second, which is a long press otherwise: it
+        # selects a button's word and doesn't press it
+    )
     sh(
-        'settings put system screen_off_timeout 1800000; settings put global stay_on_while_plugged_in 7; wm dismiss-keyguard'
+        'settings put system screen_off_timeout 1800000; settings put global '
+        'stay_on_while_plugged_in 7; wm dismiss-keyguard'
     )
     rested()
     busy = (

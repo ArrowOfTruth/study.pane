@@ -192,20 +192,24 @@ def say(kind, r=None, now=None):
     r, now = read().get(kind, {}) if r is None else r, now or code(kind)
     rest = left(kind, r, now)
     out = (
-        f'For a release, {len(now["tests"]) - len(rest)} of {len(now["tests"])} have passed on {"this app" if kind == "tablet" else "the pane as it is"}.'
-        + (f' Left: {", ".join(rest)}' if rest else '')
-    )
+        f'For a release, {len(now["tests"]) - len(rest)} of {len(now["tests"])} have passed '
+        f'on {"this app" if kind == "tablet" else "the pane as it is"}.'
+    ) + (f' Left: {", ".join(rest)}' if rest else '')
     return out + ('\n' + again(r) if r.get('app') == now['app'] and r.get('again') else '')
 
 
 def again(r):
-    return f'FAILED ONCE, then passed with nothing changed: {", ".join(r["again"])}. Look at why: it can be a fault that shows only now and then.'
+    return (
+        f'FAILED ONCE, then passed with nothing changed: {", ".join(r["again"])}. Look '
+        'at why: it can be a fault that shows only now and then.'
+    )
 
 
 def report():
     if not DEV:
         sys.exit(
-            'The tests are only recorded in a copy for working on the code (course.tools/where.py).'
+            'The tests are only recorded in a copy for working on the code '
+            '(course.tools/where.py).'
         )
     for k, run in RUN.items():
         r = read().get(k, {}) if k != 'tablet' or kept() else {}
@@ -307,7 +311,10 @@ if __name__ == '__main__':
                 if RESULTS
                 else say('windows')
                 if ok
-                else 'The code changed while the tests ran, so this run does not count for a release.'
+                else (
+                    'The code changed while the tests ran, so this run does not count '
+                    'for a release.'
+                )
             )
     elif not a:
         report()

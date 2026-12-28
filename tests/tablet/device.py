@@ -19,7 +19,9 @@ class Tablet:
     """The one these tests run on, as it is now: which it is, and its screen."""
 
     device = apk = out = eyes = (
-        None  # its name for adb, the app that's tested, the folder for pictures, and what reads the screen (Eyes.java) while it runs
+        # its name for adb, the app that's tested, the folder for pictures, and what reads the
+        # screen (Eyes.java) while it runs
+        None
     )
     w, h = 1920, 1200
     pt, top = (
@@ -32,7 +34,9 @@ tablet = Tablet()
 SPENT, INSIDE = (
     {},
     [],
-)  # the seconds a test spent on each of these, without what they used of each other: where a quicker test has to come from
+    # the seconds a test spent on each of these, without what they used of each other: where a
+    # quicker test has to come from
+)
 
 
 def timed(name):
@@ -73,7 +77,10 @@ WKSHT, VID2 = (
 )
 
 FILM, BOOK = (
-    'test.999/_untracked/source/vids/lec/ch.01/extracurricular.test/test.999.ch.01.extracurricular.test.part.01.mkv',
+    (
+        'test.999/_untracked/source/vids/lec/ch.01/extracurricular.test/'
+        'test.999.ch.01.extracurricular.test.part.01.mkv'
+    ),
     'test.999/source/reading/test/chapters/ch.01.test.pdf',
 )
 
@@ -82,7 +89,10 @@ BKEY, BWKSHT = (
     'test.999/product/wkshts/lec/ch.01/test.999.ch.01.test.wksht.pdf',
 )  # the book's
 
-SAID = 'study.pane/cloud.sync/tablet/captions/test.999.json'  # what the vid says, as the pane on the computer puts it there
+SAID = (
+    'study.pane/cloud.sync/tablet/captions/'
+    'test.999.json'
+)  # what the vid says, as the pane on the computer puts it there
 
 KEY, KEY2 = 'test.999|vid:aaaaaaaaaaa', 'test.999|vid:bbbbbbbbbbb'
 
@@ -170,9 +180,15 @@ def adb(*a, data=None, check=True):
     return p.stdout
 
 
-# A press, a tap, or typing waits until a window can take it, and until the one before has been dealt with. Android throws away what a window that's just opening gets, and whatever has waited for 10 seconds on a slow tablet.
+# A press, a tap, or typing waits until a window can take it, and until the one before has been
+# dealt with. Android throws away what a window that's just opening gets, and whatever has waited
+# for 10 seconds on a slow tablet.
 # A test that wants to be quicker than that says /system/bin/input.
-READY = """input() { for i in $(seq 200); do dumpsys input | sed '/time of last ANR/q' | grep -qE 'FocusedWindows: <none>|(Inbound|Outbound|Wait)Queue: length' || break; sleep 0.05; done; /system/bin/input "$@"; }; """
+READY = (
+    "input() { for i in $(seq 200); do dumpsys input | sed '/time of last ANR/q' | "
+    "grep -qE 'FocusedWindows: <none>|(Inbound|Outbound|Wait)Queue: length' || break; "
+    'sleep 0.05; done; /system/bin/input "$@"; }; '
+)
 
 
 def sh(c):
@@ -183,7 +199,9 @@ def sh(c):
 
 SLOW = float(
     os.environ.get('PANE_SLOW', '1')
-)  # how much longer than here everything may take. GitHub's computers have four processors, and no graphics card
+    # how much longer than here everything may take. GitHub's computers have four processors, and
+    # no graphics card
+)
 
 
 @timed('waiting for something')
@@ -200,7 +218,8 @@ def until(f, what, seconds=20):
 def own(at):
     """Make files in the app's own folder the app's: its user, and its label, which restorecon doesn't know right after an install."""
     sh(
-        f'chown -R $(stat -c %u:%g /data/data/{APP}) {at}; chcon -R $(stat -c %C /data/data/{APP}) {at}'
+        f'chown -R $(stat -c %u:%g /data/data/{APP}) {at}; chcon -R $(stat -c %C '
+        f'/data/data/{APP}) {at}'
     )
 
 

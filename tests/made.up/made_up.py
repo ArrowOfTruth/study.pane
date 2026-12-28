@@ -37,7 +37,9 @@ from where import AWAY
 PAGES = HERE / 'pages'
 STILL = (
     HERE / 'kite.mkv'
-)  # an hour of a still picture of a kite. ffmpeg -loop 1 -framerate 1 -i <clip()'s picture> -t 3984 -c:v libx264 -tune stillimage -g 300 -pix_fmt yuv420p
+    # an hour of a still picture of a kite. ffmpeg -loop 1 -framerate 1 -i <clip()'s picture> -t
+    # 3984 -c:v libx264 -tune stillimage -g 300 -pix_fmt yuv420p
+)
 OUT = Path(os.environ.get('PANE_MADE_UP') or AWAY / 'made.up').resolve()
 KINDS = PANE / 'shared/kinds.json'
 WIDE = (1224, 720)  # a wksht's page
@@ -49,7 +51,8 @@ ENCODE = {
     'opus': ['-c:a', 'libopus', '-b:a', '8k'],
 }
 
-# ---- the courses. A unit: its title, then its sections as (name, PDF pages). A name has its subject first, which the maps' boxes and the books' sentences use
+# ---- the courses. A unit: its title, then its sections as (name, PDF pages). A name has its
+# subject first, which the maps' boxes and the books' sentences use
 
 KITE = [
     ('Flyer', 'The flyer and the wind keep a kite in the air together', 1, 4),
@@ -490,7 +493,10 @@ def titled(scope, u, i):
     return (
         t
         if scope.startswith('ch')
-        else f'{("Looking", "Sorting", "Measuring", "Drawing")[i % 4]} {u["title"][0].lower()}{u["title"][1:]}'
+        else (
+            f'{("Looking", "Sorting", "Measuring", "Drawing")[i % 4]} '
+            f'{u["title"][0].lower()}{u["title"][1:]}'
+        )
     )
 
 
@@ -563,7 +569,10 @@ def concept(scope, u):
         )
     ]
     out = [
-        f'title: {"Chapter" if scope.startswith("ch") else "Exercise"} {int(scope[3:])} Concept Map: {u["title"]}',
+        (
+            f'title: {"Chapter" if scope.startswith("ch") else "Exercise"} {int(scope[3:])} '
+            f'Concept Map: {u["title"]}'
+        ),
         '',
     ]
     for a in range(0, n, 2):
@@ -583,7 +592,10 @@ def concept(scope, u):
     for a in range(0, n, 4):
         i = list(range(a, min(n, a + 4)))
         out += [
-            f'## Panel: {"From hand to kite" if not a else "Farther up the line"}: {subject(u, i[0]).lower()} to {subject(u, i[-1]).lower()}',
+            (
+                f'## Panel: {"From hand to kite" if not a else "Farther up the line"}: '
+                f'{subject(u, i[0]).lower()} to {subject(u, i[-1]).lower()}'
+            ),
             f'- topics: Topics {", ".join(f"{t:02}" for t in of(i))}',
             f'- size: {max(700, 330 * len(i))} x 420',
             '',
@@ -592,8 +604,16 @@ def concept(scope, u):
         ]
         for k, x in enumerate(i):
             out += [
-                f'- a{x} | {130 + 320 * k}, 90 | {("control", "gland", "step", "gland")[k]} | {subject(u, x)} | {("leads the rest", "in the middle", "a small part", "at the end")[k]} | {ids(x)}',
-                f'- b{x} | {130 + 320 * k}, 330 | target | {("Lift", "Drag", "Turn", "Rest")[k]} | what comes of it | {ids(x)}',
+                (
+                    f'- a{x} | {130 + 320 * k}, 90 | {("control", "gland", "step", "gland")[k]} '
+                    f'| {subject(u, x)} | '
+                    f'{("leads the rest", "in the middle", "a small part", "at the end")[k]} | '
+                    f'{ids(x)}'
+                ),
+                (
+                    f'- b{x} | {130 + 320 * k}, 330 | target | '
+                    f'{("Lift", "Drag", "Turn", "Rest")[k]} | what comes of it | {ids(x)}'
+                ),
             ]
         out += [
             '',
@@ -610,7 +630,10 @@ def guide(scope, u):
     f, out, n = (
         facts(scope, u),
         [
-            f'# {"Chapter" if scope.startswith("ch") else "Exercise"} {int(scope[3:])}: {u["title"]}',
+            (
+                f'# {"Chapter" if scope.startswith("ch") else "Exercise"} {int(scope[3:])}: '
+                f'{u["title"]}'
+            ),
             '',
             'Made up for the tests.',
             '',
@@ -677,7 +700,10 @@ def questions(scope, u):
                 line
                 for x in its
                 for line in (
-                    f'### {x["id"]} | {x["section"]} | Checkpoint {int(x["id"][3:])} | p. {x["page"]}',
+                    (
+                        f'### {x["id"]} | {x["section"]} | Checkpoint {int(x["id"][3:])} | p. '
+                        f'{x["page"]}'
+                    ),
                     f'Q: {x["q"]}',
                     f'A: {x["a"]}',
                     '',
@@ -926,12 +952,17 @@ def reading_times(scope, u):
 
 def spoken(title, seconds):
     """Each word of a vid with its time, as cstm-transcripts-make writes them. It says the same few sentences over and over, with a pause of four seconds after each round."""
-    says = 'Welcome back, everyone. Today we look at how a kite stays in the air, what the bridle does, and why the long tail matters more than its size. The flyer holds the reel ? and the wind does the rest.'
+    says = (
+        'Welcome back, everyone. Today we look at how a kite stays in the air, what the '
+        'bridle does, and why the long tail matters more than its size. The flyer holds '
+        'the reel ? and the wind does the rest.'
+    )
     out, t = [f'# Word times: {title}', '', 'Made up for the tests.', ''], 1.0
     while t < seconds - 20:
         for w in says.replace(' ?', '?').split():
             out.append(
-                f'{int(t // 3600)}:{int(t // 60 % 60):02}:{t % 60:05.2f} {w.rstrip("?")}{" ?" if w.endswith("?") else ""}'
+                f'{int(t // 3600)}:{int(t // 60 % 60):02}:{t % 60:05.2f} '
+                f'{w.rstrip("?")}{" ?" if w.endswith("?") else ""}'
             )
             t += 0.4
         t += 4
@@ -944,7 +975,10 @@ def vid_times(v, seconds):
     ends, pages, slides = [t for t, _ in split(154, seconds, n)] + [seconds], [], []
     for k in range(n):
         label, many = (
-            f'{"Slide" if v["slides"] else "Part"} {k + 2:02}: {("Welcome back", "The first part", "Up close", "A closer look")[k % 4]}',
+            (
+                f'{"Slide" if v["slides"] else "Part"} {k + 2:02}: '
+                f'{("Welcome back", "The first part", "Up close", "A closer look")[k % 4]}'
+            ),
             (2, 3, 1, 3, 2, 1, 1, 1, 1, 2, 4)[k % 11],
         )
         slides.append({'page': k + 1, 'label': label, 'at': [ends[k], ends[k + 1]]})
@@ -1017,7 +1051,10 @@ def course(root, code, c, clips, jobs):
             '| Folder | Title | Tested |',
             '|---|---|---|',
             *(
-                f'| [`{sides[s[:2]][0]}/{s}/`](../{sides[s[:2]][0]}/{s}/readme.md) | {c["units"][s]["title"]} | {c["units"][s]["tested"]} |'
+                (
+                    f'| [`{sides[s[:2]][0]}/{s}/`](../{sides[s[:2]][0]}/{s}/readme.md) | '
+                    f'{c["units"][s]["title"]} | {c["units"][s]["tested"]} |'
+                )
                 for s in its
             ),
             '',
@@ -1060,7 +1097,10 @@ def course(root, code, c, clips, jobs):
                 (
                     pdf,
                     r
-                    / f'source/syllabus/{side}/{code}.{"lecture" if side == "lec" else "lab"}.syllabus.pdf',
+                    / (
+                        f'source/syllabus/{side}/'
+                        f'{code}.{"lecture" if side == "lec" else "lab"}.syllabus.pdf'
+                    ),
                     2,
                     (612, 792),
                     lambda _: ('Syllabus', sentences(code, 'class', 20)),
@@ -1083,7 +1123,10 @@ def course(root, code, c, clips, jobs):
                     '| Section | Title | Printed pages | PDF pages |',
                     '|---|---|---|---|',
                     *(
-                        f'| {section(s, i, u)} | {titled(s, u, i)} | {printed(s, u, i)} | {"-".join(map(str, sorted({a, z})))} |'
+                        (
+                            f'| {section(s, i, u)} | {titled(s, u, i)} | {printed(s, u, i)} | '
+                            f'{"-".join(map(str, sorted({a, z})))} |'
+                        )
                         for i, (_, _, a, z) in enumerate(u['sections'])
                     ),
                     '',
@@ -1112,7 +1155,10 @@ def course(root, code, c, clips, jobs):
                         (
                             pdf,
                             r
-                            / f'source/reading/{b[0]}/review.sheets/{code}.{s}.{b[0]}.review.sheet.pdf',
+                            / (
+                                f'source/reading/{b[0]}/review.sheets/'
+                                f'{code}.{s}.{b[0]}.review.sheet.pdf'
+                            ),
                             2,
                             (612, 792),
                             lambda n, u=u: (
@@ -1126,7 +1172,9 @@ def course(root, code, c, clips, jobs):
     if c.get('other'):  # one the course doesn't ask for
         put(
             r / f'source/reading/{c["other"][0]}/readme.md',
-            f'# {c["other"][0]}\n\n## ch.28: Wind Near the Ground\n\n`chapters/ch.28.wind.pdf`.\n\n| Section | Title | Printed pages | PDF pages |\n|---|---|---|---|\n| 28.1 | Color the wind | 90-91 | 1-2 |\n',
+            f'# {c["other"][0]}\n\n## ch.28: Wind Near the Ground\n\n'
+            '`chapters/ch.28.wind.pdf`.\n\n| Section | Title | Printed pages | PDF pages '
+            '|\n|---|---|---|---|\n| 28.1 | Color the wind | 90-91 | 1-2 |\n',
         )
         jobs.append(
             (
@@ -1187,9 +1235,14 @@ def course(root, code, c, clips, jobs):
             ]
             for k, v in enumerate(its):
                 part = re.search(r'part (\d)$', v['title'])
-                stem = f'{name}.extracurricular.{who}.{f"part.{int(part[1]):02}" if part else re.sub(r"[^a-z]+", ".", v["title"].split(": ")[-1].lower())}'
+                about = re.sub(r'[^a-z]+', '.', v['title'].split(': ')[-1].lower())
+                which = f'part.{int(part[1]):02}' if part else about
+                stem = f'{name}.extracurricular.{who}.{which}'
                 lines += [
-                    f'- [ ] [{v["title"]}](https://www.youtube.com/watch?v={v["key"]}) ({v["minutes"]} min)',
+                    (
+                        f'- [ ] [{v["title"]}](https://www.youtube.com/watch?v={v["key"]}) '
+                        f'({v["minutes"]} min)'
+                    ),
                     f'  - `{stem}.url`: link',
                     *([f'  - `{stem}.mkv`: saved copy'] if v['saved'] else []),
                 ]
