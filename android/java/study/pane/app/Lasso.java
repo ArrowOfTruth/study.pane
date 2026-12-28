@@ -167,7 +167,7 @@ final class Lasso extends View {
         home.undo().strokes(showing, m -> {
             if (m == null || page != of || loop != null || home.undo().saves() != saves) { if (loop == null) clear(); return; }
             all = m;
-            for (List<KeyedPdfAnnotation> whole : Pencil.whole(m.get(page))) if (inside(whole)) for (KeyedPdfAnnotation a : whole) {
+            for (List<KeyedPdfAnnotation> whole : Pencil.whole(m.get(page))) if (inside(corners, whole)) for (KeyedPdfAnnotation a : whole) {
                 picked.add(a);
                 RectF b = bounds((StampAnnotation) a.getAnnotation());
                 if (box == null) box = b; else box.union(b);
@@ -195,7 +195,7 @@ final class Lasso extends View {
 
     /** Whether the loop goes all the way around a stroke, with none of its ink outside. Where the loop was left open, a straight line closes it.
      *  Only strokes: text highlights belong to their words. */
-    private boolean inside(List<KeyedPdfAnnotation> whole) {
+    static boolean inside(List<PointF> corners, List<KeyedPdfAnnotation> whole) {
         RectF all = null;
         for (KeyedPdfAnnotation a : whole) {
             if (!(a.getAnnotation() instanceof StampAnnotation)) return false;
@@ -209,7 +209,7 @@ final class Lasso extends View {
             PointF a = corners.get(i), b = corners.get(j);
             near = Math.max(a.x, b.x) >= all.left && Math.min(a.x, b.x) <= all.right && Math.max(a.y, b.y) >= all.top && Math.min(a.y, b.y) <= all.bottom;
         }
-        if (!near) return inside(all.centerX(), all.centerY());
+        if (!near) return inside(corners, all.centerX(), all.centerY());
         for (KeyedPdfAnnotation a : whole) for (PdfObject o : ((StampAnnotation) a.getAnnotation()).getPdfObjects()) {
             List<PathPdfObject.PathInput> l = ((PathPdfObject) o).getInputs();
             float sx = 0, sy = 0, x = 0, y = 0;
@@ -218,7 +218,7 @@ final class Lasso extends View {
                 if (!start || i > 0) {
                     float tx = start ? sx : l.get(i).getX(), ty = start ? sy : l.get(i).getY();
                     int n = Math.max(1, (int) Math.ceil(Math.hypot(tx - x, ty - y))); // a point apart, so a loop that cuts between two corners is seen
-                    for (int k = 1; k <= n; k++) if (!inside(x + (tx - x) * k / n, y + (ty - y) * k / n)) return false;
+                    for (int k = 1; k <= n; k++) if (!inside(corners, x + (tx - x) * k / n, y + (ty - y) * k / n)) return false;
                     x = tx;
                     y = ty;
                 }
@@ -229,7 +229,7 @@ final class Lasso extends View {
     }
 
     /** Whether the loop goes around a place. A place it goes around twice counts too, as where its end laps over its start. */
-    private boolean inside(float x, float y) {
+    private static boolean inside(List<PointF> corners, float x, float y) {
         int turns = 0;
         for (int i = 0, j = corners.size() - 1; i < corners.size(); j = i++) {
             PointF a = corners.get(i), b = corners.get(j);

@@ -153,6 +153,15 @@
    "wakes": ["system", "usability"],
    "writes": ["system", "functional"]
   },
+  "app": {
+   "History": ["unit", "reliability"],
+   "Ink": ["unit", "functional"],
+   "Lasso": ["unit", "functional"],
+   "Pencil": ["unit", "reliability"],
+   "Rub": ["unit", "functional", "reliability"],
+   "Store": ["unit", "reliability"],
+   "Sync": ["unit", "functional", "reliability"]
+  },
   "sync": {
    "rounds": ["integration", "reliability", "stress"],
    "rules": ["integration", "functional", "reliability"]

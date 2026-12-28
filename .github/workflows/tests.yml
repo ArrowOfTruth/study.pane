@@ -62,7 +62,7 @@ jobs:
         run: python3 tools/github.py own
 
   app:
-    name: "build the Android app"
+    name: "build the Android app, and test its own rules one by one"
     needs: plan
     if: needs.plan.outputs.app == 'true'
     runs-on: ubuntu-latest
@@ -83,6 +83,8 @@ jobs:
           name: android-app-unsigned
           retention-days: 2
           path: app/unsigned.apk
+      - name: test the app's own rules, one part at a time (JUnit)
+        run: python3 tests/run.py app
 
   sync: # made-up rounds of syncing
     name: "syncing: 300 random rounds of three devices and a computer, with no stroke lost"
@@ -127,7 +129,7 @@ jobs:
               if [ "$(gh api 'repos/${{ github.repository }}/actions/runs/${{ github.run_id }}/artifacts?name=android-app-unsigned' -q .total_count)" = 1 ]; then
                 gh run download ${{ github.run_id }} -n android-app-unsigned -D got && python3 android/build_app.py --sign got/unsigned.apk --out signed && mv signed/study.pane.apk app/ && return
               fi
-              [ $((i % 8)) = 0 ] && [ "$(gh api 'repos/${{ github.repository }}/actions/runs/${{ github.run_id }}/jobs?per_page=100' -q '.jobs[] | select(.name == "build the Android app") | .conclusion')" = failure ] && break
+              [ $((i % 8)) = 0 ] && [ "$(gh api 'repos/${{ github.repository }}/actions/runs/${{ github.run_id }}/jobs?per_page=100' -q '.jobs[] | select(.name == "build the Android app, and test its own rules one by one") | .conclusion')" = failure ] && break
             done
             touch app/none
           }

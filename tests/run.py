@@ -5,6 +5,8 @@
                                              windows/, or only these
     python tests/run.py tablet [<names>]     the Android app, on virtual tablets: from tablet/, or
                                              only these
+    python tests/run.py app [<names>]        the app's own rules, one part at a time, without a
+                                             tablet: from app/, or only these (seconds)
     python tests/run.py sync [<first> <how many>]    how the app syncs, without a tablet: that many
         random rounds, from that one on
     python tests/run.py due                  which tests a change since they last passed has made
@@ -27,6 +29,7 @@ HOW = {
     'unit': ['node', 'windows.js'],
     'windows': ['node', 'windows.js', '--windows'],
     'tablet': [sys.executable, 'tablet.py'],
+    'app': [sys.executable, 'app.py'],
     'sync': [sys.executable, 'sync.py'],
     'due': [sys.executable, 'covers.py'],
     'kinds': [sys.executable, 'kinds.py'],

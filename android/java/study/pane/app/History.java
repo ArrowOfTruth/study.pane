@@ -230,7 +230,7 @@ final class History {
     private static KeyedPdfAnnotation renamed(KeyedPdfAnnotation a, Map<String, String> names) { return new KeyedPdfAnnotation(names.getOrDefault(a.getKey(), a.getKey()), a.getAnnotation()); }
 
     /** Each stroke's name before the save -> after it. Null if they don't match up. */
-    private static Map<String, String> names(Map<Integer, List<KeyedPdfAnnotation>> was, Map<Integer, List<KeyedPdfAnnotation>> now) {
+    static Map<String, String> names(Map<Integer, List<KeyedPdfAnnotation>> was, Map<Integer, List<KeyedPdfAnnotation>> now) {
         Map<String, String> out = new HashMap<>();
         for (Integer p : was.keySet()) {
             List<KeyedPdfAnnotation> a = was.get(p), b = now.get(p);

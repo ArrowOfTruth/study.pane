@@ -28,6 +28,7 @@ def there() -> dict[str, set[str]]:
     tablet = list(covers.tests('tablet'))
     return {
         'unit': {f.stem for f in (HERE.parent / 'unit').glob('*.js')},
+        'app': {f.stem.removesuffix('Test') for f in (HERE.parent / 'app').rglob('*Test.kt')},
         'windows': set(covers.tests('windows')),
         'tablet': {
             t
