@@ -30,95 +30,93 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import where
 from where import HOME as ROOT
 
-SMALL = set(
-    [
-        'a',
-        'an',
-        'the',
-        'of',
-        'to',
-        'in',
-        'is',
-        'are',
-        'was',
-        'were',
-        'be',
-        'been',
-        'and',
-        'or',
-        'not',
-        'that',
-        'this',
-        'these',
-        'those',
-        'it',
-        'its',
-        'by',
-        'for',
-        'with',
-        'from',
-        'as',
-        'at',
-        'on',
-        'which',
-        'what',
-        'how',
-        'why',
-        'who',
-        'when',
-        'where',
-        'do',
-        'does',
-        'did',
-        'can',
-        'may',
-        'would',
-        'will',
-        'has',
-        'have',
-        'had',
-        'each',
-        'into',
-        'than',
-        'then',
-        'if',
-        'they',
-        'their',
-        'them',
-        'there',
-        'also',
-        'only',
-        'one',
-        'two',
-        'three',
-        'four',
-        'five',
-        'name',
-        'define',
-        'identify',
-        'describe',
-        'list',
-        'following',
-        'between',
-        'called',
-        'because',
-        'during',
-        'through',
-        'most',
-        'more',
-        'other',
-        'both',
-        'all',
-        'any',
-        'such',
-        'some',
-    ]
-)
+SMALL = {
+    'a',
+    'an',
+    'the',
+    'of',
+    'to',
+    'in',
+    'is',
+    'are',
+    'was',
+    'were',
+    'be',
+    'been',
+    'and',
+    'or',
+    'not',
+    'that',
+    'this',
+    'these',
+    'those',
+    'it',
+    'its',
+    'by',
+    'for',
+    'with',
+    'from',
+    'as',
+    'at',
+    'on',
+    'which',
+    'what',
+    'how',
+    'why',
+    'who',
+    'when',
+    'where',
+    'do',
+    'does',
+    'did',
+    'can',
+    'may',
+    'would',
+    'will',
+    'has',
+    'have',
+    'had',
+    'each',
+    'into',
+    'than',
+    'then',
+    'if',
+    'they',
+    'their',
+    'them',
+    'there',
+    'also',
+    'only',
+    'one',
+    'two',
+    'three',
+    'four',
+    'five',
+    'name',
+    'define',
+    'identify',
+    'describe',
+    'list',
+    'following',
+    'between',
+    'called',
+    'because',
+    'during',
+    'through',
+    'most',
+    'more',
+    'other',
+    'both',
+    'all',
+    'any',
+    'such',
+    'some',
+}
 
 
 def words(text):
     text = unicodedata.normalize('NFKD', text.replace('\u00ad', '')).lower()
-    return [w for w in re.findall(r'[a-z0-9]+', re.sub(r'[\u0300-\u036f\u2070-\u209f]', '', text))]
+    return list(re.findall(r'[a-z0-9]+', re.sub(r'[\u0300-\u036f\u2070-\u209f]', '', text)))
 
 
 def stem(w):
@@ -334,7 +332,7 @@ class Chapter:
         said, there = self.pages(c)
         plain = re.sub(r'[*_]', '', c['a'])
         a, q = telling(plain), telling(c['q'])
-        rare = self.rare()
+        rare = self.rare
         weigh = lambda ws: sum(rare.get(w, 0) for w in ws)
         full_a, full = weigh(a) or 1, weigh(a | q) or 1
         pages = (
@@ -422,7 +420,7 @@ class Chapter:
                 x.insert(4, False)
         return out[:4]
 
-    @lru_cache(None)
+    @cached_property
     def rare(self):
         n = Counter(w for b in book(str(self.book))[1] for w in telling(b.text))
         total = len(book(str(self.book))[1])
@@ -438,7 +436,9 @@ class Chapter:
                 boxes.append(
                     [
                         round(max(0, min(1, v / k)), 4)
-                        for v, k in zip((x[0] - 2, x[1] - 1, x[2] + 2, x[3] + 1), (w, h, w, h))
+                        for v, k in zip(
+                            (x[0] - 2, x[1] - 1, x[2] + 2, x[3] + 1), (w, h, w, h), strict=False
+                        )
                     ]
                 )
         return {
@@ -451,7 +451,7 @@ class Chapter:
         }
 
     def sentences(self, b, c):
-        want, rare = telling(c['a'] + ' ' + c['q']), self.rare()
+        want, rare = telling(c['a'] + ' ' + c['q']), self.rare
         flat = ' '.join(words(re.sub(r'[*_]', '', c['a'])))
         say = lambda i, j: ' '.join(
             words(re.sub(r'(\w)- (?=[a-z])', r'\1', ' '.join(x[1].strip() for x in b.lines[i:j])))

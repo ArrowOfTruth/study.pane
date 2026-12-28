@@ -69,31 +69,29 @@ TYPES = [
     'test',
     'revert',
 ]  # the same as a commit's
-VAGUE = set(
-    [
-        'test',
-        'tests',
-        'testing',
-        'try',
-        'trial',
-        'check',
-        'release',
-        'before',
-        'after',
-        'update',
-        'updates',
-        'change',
-        'changes',
-        'misc',
-        'work',
-        'wip',
-        'stuff',
-        'new',
-        'fix',
-        'fixes',
-        'temp',
-    ]
-)  # say nothing about the work by themselves
+VAGUE = {
+    'test',
+    'tests',
+    'testing',
+    'try',
+    'trial',
+    'check',
+    'release',
+    'before',
+    'after',
+    'update',
+    'updates',
+    'change',
+    'changes',
+    'misc',
+    'work',
+    'wip',
+    'stuff',
+    'new',
+    'fix',
+    'fixes',
+    'temp',
+}  # say nothing about the work by themselves
 SIGNED = '\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>'
 
 
@@ -177,7 +175,7 @@ def plan():
         'final': str(a['final']).lower(),
         'made': tested.load('tests/made.up/made_up.py', PANE).stamp()[:32],
     }  # which made-up courses
-    with open(os.environ['GITHUB_OUTPUT'], 'a', encoding='utf-8') as g:
+    with Path(os.environ['GITHUB_OUTPUT']).open('a', encoding='utf-8') as g:
         g.write(''.join(f'{k}={v}\n' for k, v in out.items()))
     print(json.dumps(out, indent=1))
 
@@ -206,6 +204,7 @@ def own():
             text=True,
             encoding='utf-8',
             errors='replace',
+            check=False,
         )
         print(f'{"ERROR" if p.returncode else "ok   "} {f}', flush=True)
         if p.returncode:
@@ -227,7 +226,7 @@ def code_hash():
 
 
 def gh(*a, check=True):
-    p = subprocess.run(['gh', *a], capture_output=True)
+    p = subprocess.run(['gh', *a], capture_output=True, check=False)
     if check and p.returncode:
         sys.exit(f'gh {" ".join(a[:2])}: {p.stderr.decode("utf-8", "replace").strip()[:400]}')
     return p.stdout.decode('utf-8', 'replace') if not p.returncode else ''
@@ -239,6 +238,7 @@ def api(path):
         if got:
             return json.loads(got)
         time.sleep(10)
+    return None
 
 
 def wrong(job):
@@ -351,7 +351,10 @@ def yours():
     """The tests run on made-up courses, so look last whether the pane gets along with your own."""
     env = {k: v for k, v in os.environ.items() if k != 'STUDY_PANE_COURSES'}
     if subprocess.run(
-        ['node', '--test', str(PANE / tested.YOURS)], env=env, stdout=subprocess.DEVNULL
+        ['node', '--test', str(PANE / tested.YOURS)],
+        env=env,
+        stdout=subprocess.DEVNULL,
+        check=False,
     ).returncode:
         print(
             f'The pane as it is now does not get along with your own courses: node --test {(PANE / tested.YOURS).as_posix()} says why.'
@@ -454,8 +457,8 @@ def check(branch, changed, names):
     if done:  # only words changed, or a tool: its own tests, and then main can have it
         todo['app'] = False
     run, ok = start(branch, sha, changed.strip(), todo)
-    with tempfile.TemporaryDirectory() as t:
-        t = Path(t)
+    with tempfile.TemporaryDirectory() as temporary:
+        t = Path(temporary)
         for a in api(f'actions/runs/{run}/artifacts?per_page=100')['artifacts']:
             if a['name'].startswith(('test-results.', PASSED)):
                 gh(
@@ -495,8 +498,8 @@ def check(branch, changed, names):
                     shutil.copyfile(f, tested.APK)
                 break
     record = tested.read()
-    for k in now:
-        print(tested.say(k, record.get(k, {}), now[k]))
+    for k, v in now.items():
+        print(tested.say(k, record.get(k, {}), v))
     rest = {k: tested.left(k, record.get(k, {}), now[k]) for k in now}
     if ok and not any(rest.values()):
         return yours()
@@ -526,12 +529,12 @@ def test():
         'feat/' + 'a-' * 40 + 'b',
     ):
         assert named(bad), bad
-    all = list(tested.code('tablet')['tests'])
-    t = tablets(all, {})
+    names = list(tested.code('tablet')['tests'])
+    t = tablets(names, {})
     assert (
         tablets([], {}) == []
         and len(t) <= TABLETS
-        and sorted(n for x in t for n in x['names'].split()) == sorted(all)
+        and sorted(n for x in t for n in x['names'].split()) == sorted(names)
     ), 'each test once'
     assert [
         about(n)
@@ -549,8 +552,8 @@ def test():
     assert tablets(['rub', 'flick'], {'rub': 9, 'flick': 8}) == [
         {'n': 1, 'name': 'Android tablet 1: pens and erasing (rub, flick)', 'names': 'rub flick'}
     ]
-    took = {n: 20 + i * 37 % 150 for i, n in enumerate(sorted(all))}
-    each = [sum(took[n] for n in x['names'].split()) for x in tablets(all, took)]
+    took = {n: 20 + i * 37 % 150 for i, n in enumerate(sorted(names))}
+    each = [sum(took[n] for n in x['names'].split()) for x in tablets(names, took)]
     assert len(each) <= TABLETS and max(each) < sum(took.values()) / TABLETS + max(
         took.values()
     ), 'none has much more to do than the others'
@@ -572,7 +575,7 @@ if __name__ == '__main__':
     sys.stdout.reconfigure(encoding='utf-8')
     a = sys.argv[1:]
     if a[:1] == ['check']:
-        sys.exit(check(*(a + ['', ''])[1:3], a[3:]))
+        sys.exit(check(*([*a, '', ''])[1:3], a[3:]))
     if a[:1] == ['repeat'] and len(a) in (3, 4):
         sys.exit(repeat(*a[1:]))
     if a in (['plan'], ['test'], ['hash'], ['own']):

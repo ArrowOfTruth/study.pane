@@ -33,7 +33,7 @@ def words():
         sys.exit(
             f'There is no list of private words ({WORDS}), so nothing can be pushed from here.'
         )
-    all = [
+    its_words = [
         w
         for w in (x.split('#')[0].strip() for x in WORDS.read_text(encoding='utf-8').splitlines())
         if w
@@ -41,7 +41,7 @@ def words():
     for d in courses(HOME):
         c = json.loads(its(d, 'course.json').read_text(encoding='utf-8'))
         books = [c[k] for k in ('lecture_book', 'lab_book') if isinstance(c.get(k), dict)]
-        all += [
+        its_words += [
             d.name,
             c.get('code'),
             c.get('name'),
@@ -50,12 +50,12 @@ def words():
         ]
         for k, s in c.get('extracurricular_sources', {}).items():
             if isinstance(s, dict):
-                all += [
+                its_words += [
                     k if '.' in k else None,
                     *re.split(r'[()]', re.sub(r'^Professor ', '', s.get('name', ''))),
                 ]
-        all += [c.get('professor')]
-    return sorted({w.strip() for w in all if w and len(w.strip()) > 2}, key=str.lower)
+        its_words += [c.get('professor')]
+    return sorted({w.strip() for w in its_words if w and len(w.strip()) > 2}, key=str.lower)
 
 
 def finder(some):
@@ -85,7 +85,7 @@ def found(text, private):
 def look():
     """Everything that shouldn't be there, a line each."""
     private, bad = finder(words()), []
-    new = [c for c in git('rev-list', '--all', '--not', '--remotes').splitlines()]
+    new = list(git('rev-list', '--all', '--not', '--remotes').splitlines())
     seen = {}
     for n in repo.files():
         seen[git('hash-object', str(PANE / n))] = (n, (PANE / n).read_bytes())
@@ -100,7 +100,9 @@ def look():
                 seen[h] = (
                     f'{n} ({c[:7]})',
                     subprocess.run(
-                        ['git', '-C', str(PANE), 'cat-file', 'blob', h], capture_output=True
+                        ['git', '-C', str(PANE), 'cat-file', 'blob', h],
+                        capture_output=True,
+                        check=False,
                     ).stdout,
                 )
     for n, b in seen.values():

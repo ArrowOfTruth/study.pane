@@ -27,8 +27,9 @@ from where import AWAY, PROGRAM
 VERSION = '45.8.2'
 APP = {
     'package.json': '{ "name": "study.pane", "productName": "Study Pane", "version": "0.1.0", "main": "index.js" }\n',
-    'index.js': "require(process.env.STUDY_PANE_TEST || '%s'); // the pane itself is in windows/, so a change there needs no rebuild. The variable is for its tests\n"
-    % os.path.relpath(PANE / 'windows/main.js', PROGRAM / 'resources/app').replace(os.sep, '/'),
+    'index.js': "require(process.env.STUDY_PANE_TEST || '{}'); // the pane itself is in windows/, so a change there needs no rebuild. The variable is for its tests\n".format(
+        os.path.relpath(PANE / 'windows/main.js', PROGRAM / 'resources/app').replace(os.sep, '/')
+    ),
 }
 
 
@@ -39,12 +40,12 @@ NEW, NOW, OLD = TRIAL / 'program.new', PROGRAM, TRIAL / 'program.old'
 def swap():
     shutil.rmtree(OLD, ignore_errors=True)
     if NOW.exists():
-        os.rename(NOW, OLD)  # fails while the pane is open, with nothing changed
+        NOW.rename(OLD)  # fails while the pane is open, with nothing changed
     try:
-        os.rename(NEW, NOW)
+        NEW.rename(NOW)
     except OSError:
         if OLD.exists():
-            os.rename(OLD, NOW)  # the old one again
+            OLD.rename(NOW)  # the old one again
         raise
     shutil.rmtree(OLD, ignore_errors=True)
     v = (NOW / 'version').read_text().strip()
@@ -89,7 +90,7 @@ def main():
     dist = work / 'node_modules/electron/dist'
     shutil.rmtree(NEW, ignore_errors=True)
     shutil.copytree(dist, NEW)
-    os.rename(NEW / 'electron.exe', NEW / 'study.pane.exe')
+    (NEW / 'electron.exe').rename(NEW / 'study.pane.exe')
     (NEW / 'resources/default_app.asar').unlink(missing_ok=True)
     (NEW / 'resources/app').mkdir()
     for name, text in APP.items():
@@ -98,6 +99,7 @@ def main():
         print('Electron', (NEW / 'version').read_text().strip(), 'is in', NEW, 'to try')
     else:
         swap()
+    return None
 
 
 if __name__ == '__main__':

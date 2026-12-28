@@ -40,11 +40,14 @@ LEAST = 0.62  # below this, the answer is hardly said
 @lru_cache(None)
 def said(file):
     """Everything said in a vid: [[second, word], ...], and its ID in the pane."""
-    out = []
-    for m in re.finditer(
-        r'^(\d+):(\d\d):(\d\d\.\d+) (\S+)', Path(file).read_text(encoding='utf-8'), re.MULTILINE
-    ):
-        out.append((int(m[1]) * 3600 + int(m[2]) * 60 + float(m[3]), m[4]))
+    out = [
+        (int(m[1]) * 3600 + int(m[2]) * 60 + float(m[3]), m[4])
+        for m in re.finditer(
+            r'^(\d+):(\d\d):(\d\d\.\d+) (\S+)',
+            Path(file).read_text(encoding='utf-8'),
+            re.MULTILINE,
+        )
+    ]
     t = Path(str(file).replace('.transcript.words.md', '.transcript.md'))
     m = re.search(
         r'youtube\.com/watch\?v=([\w-]{11})|youtu\.be/([\w-]{11})|^- Pane: (\S+)',

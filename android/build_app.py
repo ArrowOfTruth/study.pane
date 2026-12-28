@@ -68,7 +68,7 @@ SHARED = [
 
 
 def run(*a):
-    p = subprocess.run([str(x) for x in a], capture_output=True, text=True)
+    p = subprocess.run([str(x) for x in a], capture_output=True, text=True, check=False)
     if p.returncode:
         sys.exit(f'{Path(str(a[0])).name} failed:\n{p.stdout}{p.stderr}')
     return p.stdout
@@ -77,20 +77,23 @@ def run(*a):
 def jdk(name):
     """A program of the JDK that `java` belongs to."""
     p = subprocess.run(
-        ['java', '-XshowSettings:properties', '-version'], capture_output=True, text=True
+        ['java', '-XshowSettings:properties', '-version'],
+        capture_output=True,
+        text=True,
+        check=False,
     )
     return Path(re.search(r'java\.home = (.+)', p.stderr)[1].strip()) / 'bin' / f'{name}{EXE}'
 
 
-def key():
+def key(keys):
     """The signing key and the file with its password. Made once, and never replaced."""
-    store, pw = KEYS / 'study.pane.jks', KEYS / 'password.txt'
+    store, pw = keys / 'study.pane.jks', keys / 'password.txt'
     if store.exists() != pw.exists():
         sys.exit(
-            f'{KEYS} has only half of the key. Restore the other file from OneDrive; a new key could not update the app.'
+            f'{keys} has only half of the key. Restore the other file from OneDrive; a new key could not update the app.'
         )
     if not store.exists():
-        KEYS.mkdir(exist_ok=True)
+        keys.mkdir(exist_ok=True)
         pw.write_text(secrets.token_urlsafe(24), encoding='ascii')
         try:
             run(
@@ -114,7 +117,7 @@ def key():
         except SystemExit:
             pw.unlink()  # no key was made, so its password is no use
             raise
-        print(f'made a new signing key in {KEYS}')
+        print(f'made a new signing key in {keys}')
     return store, pw
 
 
@@ -132,7 +135,7 @@ def lib(line):
         )
         for wait in (5, 15, 45, 0):  # Google can say for a moment that it's asked too much
             try:
-                with urllib.request.urlopen(
+                with urllib.request.urlopen(  # noqa: S310 - only the two hosts above
                     f'{host}/{g.replace(".", "/")}/{n}/{v}/{n}-{v}.{ext}', timeout=120
                 ) as r:
                     b = r.read()
@@ -361,9 +364,9 @@ def signer(apk):
     )[1]
 
 
-def sign(plain, to):
-    """Sign a built app with the key in KEYS."""
-    store, pw = key()
+def sign(plain, to, keys=KEYS):
+    """Sign a built app with the key in this folder."""
+    store, pw = key(keys)
     with tempfile.TemporaryDirectory() as t:
         new = Path(t) / 'signed.apk'
         run(
@@ -481,21 +484,21 @@ def main():
         )
         return None
     a.out = (a.out or AWAY / 'build').resolve()
+    keys = KEYS
     if a.measured:
-        global KEYS
-        KEYS = AWAY / 'measure.keys'  # never yours: this app can be looked into
+        keys = AWAY / 'measure.keys'  # never yours: this app can be looked into
     if a.sign:
         a.out.mkdir(parents=True, exist_ok=True)
-        return sign(a.sign, a.out / 'study.pane.apk')
+        return sign(a.sign, a.out / 'study.pane.apk', keys)
     for f in (TOOLS, PLATFORM):
         if not f.exists():
             sys.exit(
                 f'{f} is missing: install the Android SDK packages named at the top of this file'
             )
     if not a.unsigned:
-        key()
-    with tempfile.TemporaryDirectory() as t:
-        t = Path(t)
+        key(keys)
+    with tempfile.TemporaryDirectory() as temporary:
+        t = Path(temporary)
         page(t / 'assets/page')
         jars, res, packages, rules, native = unpack(t)
         compiled = [t / f'{d.name}.zip' for d in res]
@@ -595,8 +598,9 @@ def main():
         if a.unsigned:
             shutil.copyfile(t / 'b.apk', to)
         else:
-            sign(t / 'b.apk', to)
+            sign(t / 'b.apk', to, keys)
     print(f'{to}: {to.stat().st_size // 1024} KB, version {a.version}')
+    return None
 
 
 if __name__ == '__main__':

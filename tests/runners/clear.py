@@ -58,13 +58,13 @@ def clear(temp, away, home, look=False, now=None):
     now, all_ = now or time.time(), found(temp, away, home)
     with ThreadPoolExecutor(8) as pool:
         sizes = list(pool.map(size, all_))
-        busy = [d for d, (_, last) in zip(all_, sizes) if now - last < BUSY]
+        busy = [d for d, (_, last) in zip(all_, sizes, strict=False) if now - last < BUSY]
         go = [d for d in all_ if d not in busy]
         if not look:
             list(pool.map(lambda d: shutil.rmtree(d, ignore_errors=True), go))
     return (
         go,
-        sum(n for d, (n, _) in zip(all_, sizes) if d in go),
+        sum(n for d, (n, _) in zip(all_, sizes, strict=False) if d in go),
         busy + ([] if look else [d for d in go if d.exists()]),
     )
 

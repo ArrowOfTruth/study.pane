@@ -86,8 +86,8 @@ def get(url):
             token = (
                 os.environ.get('GH_TOKEN') if url.startswith('https://api.github.com/') else None
             )  # GitHub's computers share an address, and with it how often it can be asked
-            with urllib.request.urlopen(
-                urllib.request.Request(
+            with urllib.request.urlopen(  # noqa: S310 - only the addresses at the top of this file
+                urllib.request.Request(  # noqa: S310 - the same
                     url, headers={'Authorization': f'Bearer {token}'} if token else {}
                 ),
                 timeout=120,
@@ -104,13 +104,14 @@ def get(url):
             if not left:
                 raise
             time.sleep(3)
+    return None
 
 
 def patient(code, times):
     """For the test: what get() gives, and how long it waited, when a site says `code` so many times. The second time the site itself says to wait 7 seconds."""
     waits, n, was = [], 0, (urllib.request.urlopen, time.sleep)
 
-    def urlopen(r, timeout):
+    def urlopen(r, timeout):  # noqa: ARG001 - what stands in for it takes what it takes
         nonlocal n
         n += 1
         if n <= times:
@@ -151,15 +152,15 @@ def finished(v):
     return not re.search(r'[a-z]', v.lower())
 
 
-def newest(now, all, broken=()):
+def newest(now, there, broken=()):
     """The newest finished version, or for one that isn't finished itself, the newest of any kind until there is one. broken: the ones left out. If it's one of those now, it goes back."""
-    all = [v for v in all if v not in broken]
+    there = [v for v in there if v not in broken]
     if now in broken:
-        before = [v for v in all if order(v) < order(now) and (finished(v) or not finished(now))]
+        before = [v for v in there if order(v) < order(now) and (finished(v) or not finished(now))]
         if not before:
             raise ValueError(f'{now} is left out, and there is no other')
         now = max(before, key=order)
-    ok = [v for v in all if order(v) > order(now)]
+    ok = [v for v in there if order(v) > order(now)]
     done = [v for v in ok if finished(v)]
     return max(done or ([] if finished(now) else ok) or [now], key=order)
 
@@ -219,7 +220,8 @@ def module(g, a, v):
 @functools.lru_cache(None)
 def raw(g, a, v):
     """A pom: its names for versions, the versions it gives others, and what it needs."""
-    x = ET.fromstring(re.sub(rb'xmlns="[^"]+"', b'', get(place(g, a, v) + '.pom'), count=1))
+    pom = re.sub(rb'xmlns="[^"]+"', b'', get(place(g, a, v) + '.pom'), count=1)
+    x = ET.fromstring(pom)  # noqa: S314 - from Google's and Maven's own places
     props, man = {}, {}
     p = x.find('parent')
     if p is not None:
@@ -340,23 +342,27 @@ def agreed(names):
     """What's wrong when one of these packages has a license nobody has agreed to on this computer. Agreeing is yours to do, never the script's.
     Google keeps an agreed license as the fingerprint of its text, with the spaces tidied like this.
     """
-    x = ET.fromstring(get(LIST))
+    x = ET.fromstring(get(LIST))  # noqa: S314 - Google's own list
     text = {
-        l.get('id'): re.sub(
+        said.get('id'): re.sub(
             r' +',
             ' ',
             re.sub(
-                r'(?<!\n)\n(?!\n)', ' ', re.sub(r'(?<=\s)[ \t]*', '', l.text.replace('\r', ''))
+                r'(?<!\n)\n(?!\n)', ' ', re.sub(r'(?<=\s)[ \t]*', '', said.text.replace('\r', ''))
             ),
         ).strip()
-        for l in x.iter('license')
+        for said in x.iter('license')
     }
     yes = set(' '.join(f.read_text() for f in (SDK / 'licenses').glob('*')).split())
     for p in x.iter('remotePackage'):
         if p.get('path') in names:
             for u in p.iter('uses-license'):
-                if hashlib.sha1(text[u.get('ref')].encode()).hexdigest() not in yes:
+                if (
+                    hashlib.sha1(text[u.get('ref')].encode(), usedforsecurity=False).hexdigest()
+                    not in yes
+                ):
                     return f'{p.get("path")} has a license to agree to first: run {SDK / "cmdline-tools/latest/bin/sdkmanager.bat"} --licenses'
+    return None
 
 
 def actions():
@@ -466,8 +472,8 @@ def versions():
             *(x.submit(action, *a) for a in actions()),
         ]:
             try:
-                part, name, now, all = f.result()
-                out.append((part, name, now, newest(now, all, skip.get(name, {}))))
+                part, name, now, there = f.result()
+                out.append((part, name, now, newest(now, there, skip.get(name, {}))))
             except (OSError, KeyError, ValueError) as e:
                 wrong.append(f'{type(e).__name__}: {e}')
     return out, wrong
@@ -538,14 +544,14 @@ def around(name, broken):
 
 
 def hold(name, version, why):
-    all = held()
-    all.setdefault(name, {})[version] = why
-    HELD.write_text(json.dumps(all, indent=1) + '\n', encoding='utf-8', newline='\n')
+    out = held()
+    out.setdefault(name, {})[version] = why
+    HELD.write_text(json.dumps(out, indent=1) + '\n', encoding='utf-8', newline='\n')
     if re.search(rf'(?m)^{name}\b', NEEDS.read_text(encoding='utf-8')):
         swap(
             [NEEDS],
             rf'^{name}\b.*',
-            name + ','.join(f'!={v}' for v in sorted(all[name], key=order)),
+            name + ','.join(f'!={v}' for v in sorted(out[name], key=order)),
         )
 
 
@@ -561,6 +567,7 @@ def run(*a):
         text=True,
         encoding='utf-8',
         errors='replace',
+        check=False,
     )
     if p.returncode:
         raise ValueError(' | '.join(p.stdout.splitlines()[-5:])[:500])
@@ -729,13 +736,13 @@ def test():
         'and to a finished one as soon as there is one',
     )
     same(newest('36', ['36', '37.0', '37.2']), '37.2', 'platforms')
-    all = ['1.0', '1.1', '2.0-beta1', '2.0']
+    four = ['1.0', '1.1', '2.0-beta1', '2.0']
     same(
         [
-            newest('1.1', all, {'2.0'}),
-            newest('2.0', all, {'2.0'}),
-            newest('2.0', [*all, '2.1'], {'2.0'}),
-            newest('1.1', [*all, '2.1'], {'2.0'}),
+            newest('1.1', four, {'2.0'}),
+            newest('2.0', four, {'2.0'}),
+            newest('2.0', [*four, '2.1'], {'2.0'}),
+            newest('1.1', [*four, '2.1'], {'2.0'}),
         ],
         ['1.1', '1.1', '2.1', '2.1'],
         'one that broke something is left out, and the next one is taken again',
@@ -762,7 +769,7 @@ def test():
         'old 1': ([], [], 'jar'),
     }
     same(
-        resolve({('g', 'app'): '1'}, lambda g, a, v: books[f'{a} {v}']),
+        resolve({('g', 'app'): '1'}, lambda _, a, v: books[f'{a} {v}']),
         {
             ('g', 'app'): ('1', 'aar'),
             ('g', 'a'): ('1.1', 'jar'),
@@ -791,9 +798,11 @@ def test():
     have = listed()
     now = {k: v[:2] for k, v in have.items()}
     found = resolve(in_use(have))
-    for k in sorted(set(found) | set(now)):
-        if found.get(k) != now.get(k):
-            bad.append(f'{":".join(k)}: libs.txt has {now.get(k)}, worked out {found.get(k)}')
+    bad += [
+        f'{":".join(k)}: libs.txt has {now.get(k)}, worked out {found.get(k)}'
+        for k in sorted(set(found) | set(now))
+        if found.get(k) != now.get(k)
+    ]
     print('\n'.join(bad) or 'updates.py: all passed')
     sys.exit(1 if bad else 0)
 

@@ -1,6 +1,7 @@
 """What holds for every screen of the app: a screen reader can say each button, a finger can hit it, and a long evening leaves nothing behind. Part of tablet.py, which runs it."""
 
 import re
+import xml.etree.ElementTree as ET
 
 from device import APP, FILM, KEY, ROOT, push, sh, tablet, until
 from kit import chapter, dump, leave, movie, opened, press, screen, settle, tap, top, unfold
@@ -8,9 +9,9 @@ from kit import chapter, dump, leave, movie, opened, press, screen, settle, tap,
 
 def buttons(where):
     """Every button on the screen: each has a name of its own or in it, and is large enough for a finger. Android's own bars don't count, nor what's cut off by the edge of what scrolls."""
-    import xml.etree.ElementTree as xml
-
-    root = xml.fromstring(dump()[dump().index('<?xml') if '<?xml' in dump() else 0 :])
+    root = ET.fromstring(  # noqa: S314 - what the virtual tablet itself says is on it
+        dump()[dump().index('<?xml') if '<?xml' in dump() else 0 :]
+    )
     bad, n, dp = (
         [],
         0,

@@ -145,7 +145,7 @@ def went(kind, before, how, record=RECORD, now=None, apk=None):
 def tell(kind, before, how, apk=None, took=None):
     """How some tests went, just now: into the record here, or into GitHub's results. False when the code changed meanwhile."""
     if RESULTS:
-        with open(RESULTS, 'a', encoding='utf-8') as f:
+        with Path(RESULTS).open('a', encoding='utf-8') as f:
             f.write(
                 json.dumps(
                     {'kind': kind, 'before': before, 'how': how, 'apk': apk, 'took': took or {}}
@@ -224,8 +224,8 @@ def test():
     assert left('tablet', {**passed, 'passed': {'c': '3', 'd': 'old'}}, now['tablet']) == ['d'], (
         'only that test changed since'
     )
-    with tempfile.TemporaryDirectory() as t:
-        t = Path(t)
+    with tempfile.TemporaryDirectory() as temporary:
+        t = Path(temporary)
         r = t / 'r.json'
         n = now['tablet']
         go = lambda how, before=n, after=n, apk='x': went('tablet', before, how, r, after, apk)
@@ -301,7 +301,7 @@ if __name__ == '__main__':
     elif a == ['went', 'windows']:
         x = json.load(sys.stdin)
         if DEV or RESULTS:
-            ok = all([tell('windows', x['before'], {k: v}) for k, v in x['went'].items()])
+            ok = all(tell('windows', x['before'], {k: v}) for k, v in x['went'].items())
             print(
                 ''
                 if RESULTS

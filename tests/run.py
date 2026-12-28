@@ -31,4 +31,6 @@ if __name__ == '__main__':
     if what not in HOW:
         sys.exit(__doc__)
     program, runner, *first = HOW[what]
-    sys.exit(subprocess.run([program, str(RUNNERS / runner), *first, *rest]).returncode)
+    sys.exit(
+        subprocess.run([program, str(RUNNERS / runner), *first, *rest], check=False).returncode
+    )

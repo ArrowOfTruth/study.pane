@@ -2,7 +2,7 @@
 
 import base64
 import contextlib
-import datetime
+import datetime as dt
 import hashlib
 import html
 import itertools
@@ -14,7 +14,7 @@ import subprocess
 import tempfile
 import threading
 import time
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 import pymupdf
 import tested
@@ -51,13 +51,13 @@ from where import EXE
 PANE = Path(__file__).resolve().parents[2]
 HERE = PANE / 'tests/runners'
 
-md5 = lambda b: hashlib.md5(b).hexdigest()
+md5 = lambda b: hashlib.md5(b, usedforsecurity=False).hexdigest()
 local = lambda path=WKSHT: adb('exec-out', f"cat '{ROOT}/{path}'")
 
 
 red = lambda p: p[0] > 180 and p[1] < 90 and p[2] < 90
 blue = lambda p: p[2] > 180 and p[0] < 90 and p[1] < 90
-near = lambda p, c: all(abs(a - round(255 * b)) < 12 for a, b in zip(p, c))
+near = lambda p, c: all(abs(a - round(255 * b)) < 12 for a, b in zip(p, c, strict=False))
 
 
 def paper(pages=6, title='WKSHT Q', color=(0.36, 0.2, 0.6)):
@@ -81,7 +81,7 @@ def saved(path=WKSHT):
     except pymupdf.FileDataError:
         raise AssertionError(
             f'{path} is no PDF: {len(data)} bytes, from {data[:120]} to {data[-40:]}. In its folder: '
-            + sh(f'ls -la {os.path.dirname(f"{ROOT}/{path}")}')
+            + sh(f'ls -la {PurePosixPath(f"{ROOT}/{path}").parent}')
         ) from None
 
 
@@ -232,13 +232,7 @@ def opened(path=WKSHT, key=KEY, tools=True, vid=True):
         f"am start -W -n {APP}/.WkshtActivity --es path {path} --es key '{key}' --ez vid {str(vid).lower()}"
     )
     until(
-        lambda: (
-            'purple'
-            if (lambda p: p[2] > p[1] + 40)(
-                shot().getpixel((round(0.6 * tablet.w), tablet.top + round(75 * tablet.pt)))
-            )
-            else None
-        ),
+        purple,
         'the wksht on the screen',
     )
     settle(1)
@@ -288,18 +282,29 @@ def fill(text, enter=True):
     settle(1)
 
 
+def purple():
+    """Whether the wksht's own color is where its first heading goes."""
+    at = round(0.6 * tablet.w), tablet.top + round(75 * tablet.pt)
+    _, g, b = shot().getpixel(at)[:3]
+    return b > g + 40
+
+
+def white():
+    """Whether there's plain paper low on the screen."""
+    return shot().getpixel((tablet.w // 2, tablet.h * 3 // 4)) == (255, 255, 255)
+
+
 def favorite(n, change=False):
     """Take this pen of the favorites bar, or open it to change it: a tap on the one in use does that."""
 
     def at():
         return re.search(
-            r'content-desc="Favorite %d: [^"]*"[^>]* selected="(\w+)"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"'
-            % n,
+            rf'content-desc="Favorite {n}: [^"]*"[^>]* selected="(\w+)"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"',
             dump(),
         )
 
     on, a, b, c, d = until(
-        lambda: (lambda m: m and m.groups())(rests(lambda: (lambda m: m and m[0])(at())) and at()),
+        lambda: rests(lambda: (m := at()) and m[0]) and (m := at()) and m.groups(),
         f'favorite {n} on the bar',
     )
     if on != 'true':
@@ -402,8 +407,8 @@ def look_now():
     try:
         tablet.eyes.stdin.write(b'\n')
         tablet.eyes.stdin.flush()
-        for line in tablet.eyes.stdout:
-            line = line.rstrip(b'\r\n')
+        for its in tablet.eyes.stdout:
+            line = its.rstrip(b'\r\n')
             if line == b'end':
                 return b'\n'.join(says).decode(errors='replace').strip()
             says.append(line)
@@ -440,8 +445,7 @@ def tap(name):
                 None,
                 (
                     re.search(
-                        r'<node[^>]* %s="%s"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"'
-                        % (what, re.escape(name)),
+                        rf'<node[^>]* {what}="{re.escape(name)}"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"',
                         x,
                     )
                     for what in ('content-desc', 'text')
@@ -470,7 +474,7 @@ def leave(path=WKSHT):
     return saved(path)
 
 
-class Dropped(Exception):
+class DroppedError(Exception):
     """The virtual tablet was too busy to take in all the pen did, so what the test sees means nothing."""
 
 
@@ -525,7 +529,7 @@ def pen(*strokes, rest=1.2):
         force, tilt, button = float(o.get('p', 0.5)), round(float(o.get('t', 20))), int('b' in o)
         way = [at[0]]
         far = float(o.get('v', 14))
-        for a, b in zip(at, at[1:]):
+        for a, b in itertools.pairwise(at):
             n = max(1, round(math.dist(a, b) / far))
             way += [
                 (a[0] + (b[0] - a[0]) * i / n, a[1] + (b[1] - a[1]) * i / n)
@@ -648,12 +652,12 @@ def spread(x, y, a=60, b=420):
 def whole():
     """Android says so when it lost some of the pen's input. The log is cleared before each test."""
     if 'buffer overrun for device Test Pen' in sh('logcat -d -s InputReader'):
-        raise Dropped
+        raise DroppedError
 
 
 def shade(how, x1, y1, x2, y2, step=18):
     way = []
-    for i, y in enumerate(range(y1, y2, step)):
+    for y in range(y1, y2, step):
         way += [(x1, y), (x2, y + step // 2)]
     return (how, *way)
 
@@ -733,7 +737,7 @@ def screen():
 
 
 def says(what, seconds=30):
-    return until(lambda: (lambda s: what in s and s)(screen()), f'"{what}" on the screen', seconds)
+    return until(lambda: (s := screen()) and what in s and s, f'"{what}" on the screen', seconds)
 
 
 def kept(name):
@@ -750,8 +754,8 @@ def here(at=None):
     return {
         p[2:]: h
         for h, p in (
-            l.split('  ', 1)
-            for l in sh(
+            x.split('  ', 1)
+            for x in sh(
                 f'cd {at or ROOT} 2>/dev/null && find . -type f -exec md5sum {{}} +'
             ).splitlines()
         )
@@ -790,6 +794,7 @@ def chapter():
         (small() and tap_like('Reading')) or tap_like('Ch 01') or tap_like(
             'Exam 1'
         )  # nothing in it is started, so the exam is folded. One tap for each look: a second would go by where things were
+        return None
 
     until(
         there, 'the chapter', 60
@@ -799,8 +804,7 @@ def chapter():
 def more(name):
     """Pick this from the bar, or from its menu."""
     m = re.search(
-        r'(?:text|content-desc)="%s"[^>]*bounds="\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\]"'
-        % re.escape(name),
+        rf'(?:text|content-desc)="{re.escape(name)}"[^>]*bounds="\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\]"',
         dump(),
     )
     if (
@@ -814,7 +818,7 @@ def completed():
     """Whether the wksht's menu says it's completed. The menu is closed again."""
     tap('Menu')
     x = until(
-        lambda: (lambda x: re.search(r'text="Completed"[^>]* selected="(\w+)"', x))(dump()),
+        lambda: re.search(r'text="Completed"[^>]* selected="(\w+)"', dump()),
         'Completed in the menu',
     )
     press('back')
@@ -827,7 +831,7 @@ def unfold(menu='Menu'):
     last = {'Menu': 'Settings', 'Classes': r'\d LEC'}[
         menu
     ]  # a line of it, which shows only while it's open. The calendar has a plain LEC
-    there = lambda: re.search(r'(text|content-desc)="[^"]*%s"' % last, dump())
+    there = lambda: re.search(rf'(text|content-desc)="[^"]*{last}"', dump())
     if not there():
         until(
             lambda: tap_like(menu, 'content-desc') or tap_like(menu), f'the button of {menu}'
@@ -848,8 +852,7 @@ def tap_like(start, what='text'):
         its = [
             [int(v) for v in m]
             for m in re.findall(
-                r'%s="%s[^"]*"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"'
-                % (what, re.escape(start)),
+                rf'{what}="{re.escape(start)}[^"]*"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"',
                 dump(),
             )
         ]
@@ -878,8 +881,7 @@ def reach(name, x=0.75):
         b = [
             [int(v) for v in m]
             for m in re.findall(
-                r'(?:text|content-desc)="%s"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"'
-                % re.escape(name),
+                rf'(?:text|content-desc)="{re.escape(name)}"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"',
                 dump(),
             )
         ]
@@ -907,6 +909,7 @@ def reach(name, x=0.75):
             f'input swipe {int(tablet.w * x)} {tablet.h // 2 if past else tablet.h * 3 // 4} {int(tablet.w * x)} {tablet.h * 3 // 4 if past else tablet.h // 2} 400'
         )
         settle(0.7)
+        return None
 
     if (
         top() == 'DriveActivity'
@@ -944,7 +947,8 @@ def drag(x, y, to_x, to_y):
 
 def bounds(name):
     m = re.search(
-        r'content-desc="%s"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"' % re.escape(name), dump()
+        rf'content-desc="{re.escape(name)}"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"',
+        dump(),
     )
     return m and [int(v) for v in m.groups()]
 
@@ -992,14 +996,14 @@ def fits_in(*names):
     assert all(a >= 0 and c <= tablet.w and c > a for _, a, _, c, _ in got), [
         g for g in got if g[1] < 0 or g[3] > tablet.w or g[3] <= g[1]
     ]
-    assert all(p[3] <= q[1] + 1 for p, q in zip(bar, bar[1:])), bar
+    assert all(p[3] <= q[1] + 1 for p, q in itertools.pairwise(bar)), bar
     missing = set(names) - {g[0] for g in got}
     assert not missing, (missing, [g[0] for g in got])
     return [g[0] for g in bar]
 
 
 def dates_say(n):
-    d = datetime.date.today() + datetime.timedelta(n)
+    d = dt.datetime.now().astimezone().date() + dt.timedelta(n)
     return f'{d:%A}, {d:%B} {d.day}'
 
 

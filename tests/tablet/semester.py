@@ -2,7 +2,7 @@
 The readme's pictures of the app are taken here (tools/pictures.py).
 """
 
-import datetime
+import datetime as dt
 import os
 import re
 import subprocess
@@ -84,7 +84,7 @@ def semester():
     sh('settings put global auto_time 0; date 020209552027.00')
     film = 'kite.101/_untracked/source/vids/lec/ch.18/extracurricular.dr.lark/kite.101.ch.18.extracurricular.dr.lark.part.02.mkv'
     book = 'kite.101/source/reading/hale/chapters/ch.18.the.parts.of.a.kite.pdf'
-    K, V = 'kite.101|wksht:ch.18:hale', 'kite.101|vid:madeup01802'
+    paper_key, vid_key = 'kite.101|wksht:ch.18:hale', 'kite.101|vid:madeup01802'
     files[film] = films[
         film.removeprefix('kite.101/_untracked/')
     ]  # it stays in OneDrive, and plays from there
@@ -102,11 +102,11 @@ def semester():
             until(lambda: kept('sync').get('moved') == 'true', 'the first sync', 120)
             until(settled, 'the end of it', 120)
             got = here()
-            all = [
+            due = [
                 p for p in files if '/source/' not in p
             ]  # books and vids come when you open one, or choose to keep them
-            assert not (gone := [p for p in all if got.get(p) != md5(files[p])]), (
-                f'{len(gone)} of {len(all)} did not come: {gone[:3]}'
+            assert not (gone := [p for p in due if got.get(p) != md5(files[p])]), (
+                f'{len(gone)} of {len(due)} did not come: {gone[:3]}'
             )
             push(files[book], f'{ROOT}/{book}')
             sh(f'am force-stop {APP}')
@@ -201,7 +201,7 @@ def semester():
                 until(lambda: top() == 'WkshtActivity', 'the wksht'),
                 settle(3),
             )
-            wksht(paper1, K, 33, 'false')
+            wksht(paper1, paper_key, 33, 'false')
             until(lambda: bounds('Answers'), 'the bar')
             if small():
                 tap('Pens')
@@ -211,7 +211,7 @@ def semester():
             until(lambda: bounds('Book window'), 'the book')
             settle(3)
             shot('semester.textbook')
-            wksht(paper2, V, 12, 'true')
+            wksht(paper2, vid_key, 12, 'true')
             more('Vid')
             until(lambda: bounds('Vid window'), 'the vid')
             settle(2)
@@ -229,6 +229,4 @@ def semester():
         shot('semester.where.it.stopped')  # before the date and the app are put back
         raise
     finally:
-        sh(
-            f'date {datetime.datetime.now(datetime.UTC):%m%d%H%M%Y.%S}; settings put global auto_time 1'
-        )
+        sh(f'date {dt.datetime.now(dt.UTC):%m%d%H%M%Y.%S}; settings put global auto_time 1')

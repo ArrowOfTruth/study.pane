@@ -15,7 +15,7 @@ import sys
 import threading
 import time
 import urllib.parse
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 import pymupdf
 from device import (
@@ -204,8 +204,9 @@ class Microsoft:
                     )
                 with me.lock:
                     self.graph(path, q, json.loads(body) if body else None)
+                return None
 
-            do_GET = do_POST = do_PUT = do_PATCH = do_DELETE = do
+            do_GET = do_POST = do_PUT = do_PATCH = do_DELETE = do  # noqa: N815 - http.server's own names
 
             def authorize(self, q):
                 want = {
@@ -265,6 +266,7 @@ class Microsoft:
                         'refresh_token': me.good,
                     },
                 )
+                return None
 
             def graph(self, path, q, body):
                 at = f'http://127.0.0.1:{me.port}'
@@ -277,8 +279,8 @@ class Microsoft:
                         {'id': 'one', 'notificationUrl': f'{at}/notifications?token=applink.1'},
                     )
                 if path == '/me/drive/root/delta':
-                    since = len(me.log) if q['token'] == 'latest' else int(q['token'])
-                    if me.lost and q['token'] != 'latest':
+                    since = len(me.log) if q['token'] == 'latest' else int(q['token'])  # noqa: S105 - Microsoft's word for where a list of changes stopped
+                    if me.lost and q['token'] != 'latest':  # noqa: S105 - the same
                         me.lost = False
                         return self.answer(410, {'error': {'code': 'resyncRequired'}})
                     ids = list(dict.fromkeys(me.log[since:]))
@@ -316,7 +318,7 @@ class Microsoft:
                 if self.command == 'GET' and not what:
                     return self.answer(200, me.show(i))
                 if self.command == 'GET' and what == '/children':
-                    all, n = (
+                    its, n = (
                         sorted(k for k, v in me.items.items() if v['up'] == i),
                         int(q.get('skip', 0)),
                     )
@@ -326,11 +328,11 @@ class Microsoft:
                             if me.away
                             else f'{at}{urllib.parse.quote(path)}?skip={n + 5}'
                         }
-                        if len(all) > n + 5
+                        if len(its) > n + 5
                         else {}
                     )
                     return self.answer(
-                        200, {'value': [me.show(k) for k in all[n : n + 5]], **more}
+                        200, {'value': [me.show(k) for k in its[n : n + 5]], **more}
                     )
                 if self.command == 'GET' and what == '/content' and 'data' in x:
                     return self.answer(302, {}, Location=f'{at}/file/{i}')
@@ -361,6 +363,7 @@ class Microsoft:
                     return self.answer(200, {'uploadUrl': f'{at}/up/{k}'})
                 me.wrong.append(f'{self.command} {path}')
                 gone()
+                return None
 
             def talk(self, q):
                 """A line that stays open, and says when something changed: Socket.IO 4 over a WebSocket, as the real one."""
@@ -375,7 +378,8 @@ class Microsoft:
                 key = hashlib.sha1(
                     (
                         self.headers['Sec-WebSocket-Key'] + '258EAFA5-E914-47DA-95CA-C5AB0DC85B11'
-                    ).encode()
+                    ).encode(),
+                    usedforsecurity=False,
                 ).digest()
                 for k, v in {
                     'Upgrade': 'websocket',
@@ -387,7 +391,7 @@ class Microsoft:
                 me.say(self, '0{"sid":"a","upgrades":[],"pingInterval":25000,"pingTimeout":60000}')
                 with contextlib.suppress(OSError, struct.error):
                     while True:
-                        a, n = struct.unpack('BB', self.rfile.read(2))
+                        _a, n = struct.unpack('BB', self.rfile.read(2))
                         if not n & 128:
                             me.wrong.append('words that are not masked')
                         n = (
@@ -414,7 +418,7 @@ class Microsoft:
                     me.ups.pop(k, None)
                     return self.answer(204 if s else 404, b'')
                 time.sleep(me.slow)
-                a, b, all = map(
+                a, b, whole = map(
                     int,
                     re.fullmatch(
                         r'bytes (\d+)-(\d+)/(\d+)', self.headers['Content-Range']
@@ -423,13 +427,13 @@ class Microsoft:
                 if (
                     a != len(s['data'])
                     or b - a + 1 != len(body)
-                    or (b + 1 < all and len(body) % 327_680)
+                    or (b + 1 < whole and len(body) % 327_680)
                     or len(body) >= 60 << 20
                 ):
-                    me.wrong.append(f'a piece that is not right: {a}-{b}/{all}, {len(body)}')
+                    me.wrong.append(f'a piece that is not right: {a}-{b}/{whole}, {len(body)}')
                     return self.answer(416, {})
                 s['data'] += body
-                if b + 1 < all:
+                if b + 1 < whole:
                     return self.answer(202, {'nextExpectedRanges': [f'{b + 1}-']})
                 with me.lock:
                     del me.ups[k]
@@ -446,6 +450,7 @@ class Microsoft:
                     i = me.add(s['to'], s['new']) if s['new'] else s['to']
                     me.change(i, data)
                     self.answer(201 if s['new'] else 200, me.show(i))
+                return None
 
             def file(self, x):
                 if self.headers.get('Authorization'):
@@ -467,11 +472,13 @@ class Microsoft:
                     Content_Range=f'bytes {a}-{z}/{len(b)}',
                     Accept_Ranges='bytes',
                 )
+                return None
 
         while True:  # below the numbers that the tablet and this computer hand out by themselves: the tablet could be using one of those already
             with contextlib.suppress(OSError):
                 self.web = http.server.ThreadingHTTPServer(
-                    ('127.0.0.1', random.randrange(20_000, 30_000)), Page
+                    ('127.0.0.1', random.randrange(20_000, 30_000)),  # noqa: S311 - only a port that's free
+                    Page,
                 )
                 break
         self.web.daemon_threads = True
@@ -634,6 +641,7 @@ def ask():
         except AssertionError:
             if last:
                 raise
+    return None
 
 
 def answer(**q):
@@ -912,7 +920,7 @@ def replaced():
     return [
         (n.split('.')[1], h)
         for h, n in sorted(
-            (l.split('  ', 1) for l in sh(f'cd {KEPT} 2>/dev/null && md5sum *').splitlines()),
+            (x.split('  ', 1) for x in sh(f'cd {KEPT} 2>/dev/null && md5sum *').splitlines()),
             key=lambda x: x[1],
             reverse=True,
         )
@@ -941,7 +949,7 @@ def replaces():
             next(
                 t
                 for t in re.findall(r'text="([^"]*)"', html.unescape(dump()))
-                if t.startswith(os.path.basename(WKSHT))
+                if t.startswith(PurePosixPath(WKSHT).name)
             )
             if 'Replaced wkshts' in screen()
             else ''
@@ -1007,7 +1015,7 @@ def replaces():
         m.put(WKSHT, ink_)
         m.line(True)
         sync('Choose: ')
-        tap('Choose: ' + os.path.basename(WKSHT))
+        tap('Choose: ' + PurePosixPath(WKSHT).name)
         compare()
         keep("This device's")
         until(lambda: m.get(WKSHT) == mine, "this tablet's in OneDrive", 40)
@@ -1045,6 +1053,7 @@ def updates():
         capture_output=True,
         text=True,
         encoding='utf-8',
+        check=False,
     )
     assert not p.returncode, p.stderr[-1000:]
     newer, at, apk = (
@@ -1150,6 +1159,7 @@ def returns():
         capture_output=True,
         text=True,
         encoding='utf-8',
+        check=False,
     )
     assert not p.returncode, p.stderr[-1000:]
     f, at = (
@@ -1296,7 +1306,7 @@ def syncs():
         assert local() == mine and m.get(WKSHT) == theirs, 'it chose for you'
         sync('Choose: ')
         assert local() == mine and m.get(WKSHT) == theirs, 'it chose for you the second time'
-        tap('Choose: ' + os.path.basename(WKSHT))
+        tap('Choose: ' + PurePosixPath(WKSHT).name)
         s = says('changed in two places')
         tap_last('Keep both')
         until(lambda: local() == theirs, "OneDrive's in its place", 40)
@@ -1324,7 +1334,7 @@ def syncs():
         sh(f'am start -W -n {APP}/.DriveActivity')
         says('Choose: ', 40)
         assert m.get(WKSHT) == theirs and stamps(saved()) == 2, 'one was written over'
-        tap('Choose: ' + os.path.basename(WKSHT))
+        tap('Choose: ' + PurePosixPath(WKSHT).name)
         mine = local()
         compare()
         shot('compare')
@@ -1350,7 +1360,7 @@ def syncs():
         sync() if 'damaged' not in screen() else None
         if m.get(WKSHT) != mine:
             sync('Choose: ')
-            tap('Choose: ' + os.path.basename(WKSHT))
+            tap('Choose: ' + PurePosixPath(WKSHT).name)
             compare()
             keep("This device's")
         until(
@@ -1360,7 +1370,7 @@ def syncs():
         until(
             settled, 'the end of it'
         )  # and one that comes here damaged never takes a good one's place
-        good, m.damaged = local(VID2), {os.path.basename(VID2)}
+        good, m.damaged = local(VID2), {PurePosixPath(VID2).name}
         m.put(VID2, new('DAMAGED'))
         sync('came through damaged')
         assert local(VID2) == good
@@ -1380,7 +1390,7 @@ def syncs():
         m.line(True)
         sync('Choose: ')
         assert local() == mine
-        tap('Choose: ' + os.path.basename(WKSHT))
+        tap('Choose: ' + PurePosixPath(WKSHT).name)
         says('is gone from OneDrive')
         tap_last('Keep it')
         until(lambda: m.get(WKSHT) == mine, 'it back in OneDrive', 40)
@@ -1401,10 +1411,8 @@ def lives():
         d[2].draw_line((250, y), (950, y), width=6, color=(1, 0, 0))
         return d.tobytes()
 
-    red = lambda i: sum(
-        1
-        for y in range(tablet.top + 60, tablet.h - 60, 2)
-        if (lambda p: p[0] > 180 and p[1] < 90 and p[2] < 90)(i.getpixel((tablet.w // 2, y)))
+    reds = lambda i: sum(
+        1 for y in range(tablet.top + 60, tablet.h - 60, 2) if red(i.getpixel((tablet.w // 2, y)))
     )
     m = Microsoft(cloud())
     m.live = True
@@ -1433,10 +1441,10 @@ def lives():
         until(lambda: m.lines, 'the line, with a wksht open', 40)
         before = shot('lives.before')
         m.put(WKSHT, new := line(local(), 330))
-        assert not red(before)
+        assert not reds(before)
         m.tell()
         until(lambda: local() == new, 'the newer one while it is open', 40)
-        until(lambda: red(shot()), 'the newer one on the screen', 40)
+        until(lambda: reds(shot()), 'the newer one on the screen', 40)
         settle(2)
         after = shot('lives.after')
         assert top() == 'WkshtActivity'
@@ -1447,7 +1455,11 @@ def lives():
             ]
             for x in (tablet.w // 5, tablet.w * 4 // 5)
         ]
-        differ = sum(a != b for x, y in zip(same(before), same(after)) for a, b in zip(x, y))
+        differ = sum(
+            a != b
+            for x, y in zip(same(before), same(after), strict=False)
+            for a, b in zip(x, y, strict=False)
+        )
         assert differ < 40, f'it is at another spot now: {differ}'
 
         n = m.count('PUT', '/up/')  # what you write now goes up by itself, once the pen has rested
@@ -1487,7 +1499,7 @@ def charge(on):
     )
     free = lambda: re.search(r'WIFI CONNECTED.*VALIDATED.*', sh('dumpsys connectivity'))
     until(
-        lambda: (lambda w: w and bool(re.search(r'\bNOT_METERED', w[0])) != on)(free()),
+        lambda: (w := free()) and bool(re.search(r'\bNOT_METERED', w[0])) != on,
         f'the Wi-Fi back, as one that {"can cost money" if on else "is free"}',
         90,
     )  # Android drops it for a moment first
@@ -1553,11 +1565,11 @@ def costs():
 
 def mobile():
     """Syncing over mobile data too, as it's set at first: a new device's first sync, what changes, a book's chapter you open, and a large file you share, and it's counted. Only the books you chose to keep here wait for Wi-Fi, and everything while roaming."""
-    small, FIRST = (
+    small, first = (
         'test.999/product/maps/lec/ch.01/small.html',
         'test.999/product/maps/lec/ch.01/first.html',
     )
-    with Microsoft(cloud(**{BOOK: rainbow(), FIRST: b'x' * 20_000})) as m:
+    with Microsoft(cloud(**{BOOK: rainbow(), first: b'x' * 20_000})) as m:
         try:
             charge(True)
             sh(
@@ -1567,7 +1579,7 @@ def mobile():
             m.sign_in()
             until(lambda: kept('sync').get('last'), 'the first sync, over mobile data', 90)
             until(settled, 'the end of it', 60)
-            assert FIRST in here(), 'a new device fills over it too'
+            assert first in here(), 'a new device fills over it too'
             assert 'Used this month: none' not in says('Mobile data counts against your plan'), (
                 'it counts'
             )

@@ -17,7 +17,10 @@ TRIAL = (
 
 def git(*a, env=None, check=True):
     p = subprocess.run(
-        ['git', '-C', str(PANE), *a], capture_output=True, env={**os.environ, **(env or {})}
+        ['git', '-C', str(PANE), *a],
+        capture_output=True,
+        env={**os.environ, **(env or {})},
+        check=False,
     )
     if check and p.returncode:
         sys.exit(f'git {" ".join(a[:2])}: {p.stderr.decode("utf-8", "replace").strip()}')

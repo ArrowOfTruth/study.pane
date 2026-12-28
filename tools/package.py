@@ -70,7 +70,7 @@ def history(tag, git=git):
         if x != tag
     ]
     out = []
-    for new, old in zip([tag, *tags], [*tags, None]):
+    for new, old in zip([tag, *tags], [*tags, None], strict=False):
         at = 'HEAD' if new == tag else new
         says = changes(git('log', '--format=%s', f'{old}..{at}' if old else at).splitlines())
         out.append(f'## {new[1:]}\n\n{says or "Nothing that you would notice."}')
@@ -87,7 +87,7 @@ def folder(at, version, pane, program):
     if not (program / 'study.pane.exe').exists():
         sys.exit(f'{program} has no program in it: windows/get_program.py gets it.')
     shutil.copytree(
-        program, at, ignore=lambda d, names: ['app'] if Path(d) == program / 'resources' else []
+        program, at, ignore=lambda d, _: ['app'] if Path(d) == program / 'resources' else []
     )
     app = at / 'resources/app'
     for f in sorted(f for d in (*CODE, 'notices') for f in (PANE / d).rglob('*')):
@@ -203,8 +203,8 @@ def attempt(at, old):
     """An older one, installed, that updates itself to the one in this folder."""
     if not os.environ.get('GITHUB_ACTIONS'):
         sys.exit("This installs and uninstalls the pane, so it's only for GitHub's computers.")
-    with tempfile.TemporaryDirectory() as t:
-        t = Path(t)
+    with tempfile.TemporaryDirectory() as temporary:
+        t = Path(temporary)
         (t / 'new').mkdir()
         shutil.copyfile(at / NAMES[0], t / 'new' / NAMES[0])
         (t / 'new/version.json').write_text(
@@ -237,7 +237,9 @@ def about(apk):
 
 
 def gh(*a, check=True):
-    p = subprocess.run(['gh', *a, '-R', REPO], capture_output=True, text=True, encoding='utf-8')
+    p = subprocess.run(
+        ['gh', *a, '-R', REPO], capture_output=True, text=True, encoding='utf-8', check=False
+    )
     if check and p.returncode:
         sys.exit(f'gh {" ".join(a[:2])}: {p.stderr.strip()[:400]}')
     return p.stdout if not p.returncode else ''
@@ -281,11 +283,12 @@ def release(at):
     for x in old:
         gh('release', 'delete', x, '--yes')  # its tag stays
     print(f'{tag} is the latest now.' + (f' Gone: {", ".join(old)}' if old else ''))
+    return None
 
 
 def test():
-    with tempfile.TemporaryDirectory() as t:
-        t = Path(t)
+    with tempfile.TemporaryDirectory() as temporary:
+        t = Path(temporary)
         (t / 'program/resources/app').mkdir(parents=True)
         (t / 'program/study.pane.exe').write_text('x')
         (t / 'program/resources/app/index.js').write_text('old')

@@ -52,7 +52,7 @@ def row(what):
         '<p>'
         + '\n'.join(
             f'<a href="{WHERE}/{name(what, k)}"><img src="{WHERE}/{name(what, k)}" width="{w}%" alt="{what}, {k.lower()}"></a>'
-            for k, w in zip(KINDS, (42, 42, 12))
+            for k, w in zip(KINDS, (42, 42, 12), strict=False)
         )
         + '</p>'
     )

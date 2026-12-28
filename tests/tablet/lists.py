@@ -1,11 +1,11 @@
 """The main screen: its lists, its look, class notes, the calendar, and flashcards. Part of tablet.py, which runs it."""
 
-import datetime
+import datetime as dt
 import io
 import json
-import os
 import re
 import time
+from pathlib import PurePosixPath
 
 import pymupdf
 from device import APP, BOOK, MADE_UP, ROOT, own, push, sh, shot, small, tablet, until
@@ -44,6 +44,7 @@ from kit import (
     top,
     type_,
     unfold,
+    white,
 )
 from PIL import Image
 
@@ -59,7 +60,7 @@ def theme():
             i.getpixel((8, tablet.h - 100)),
             i.getpixel((tablet.w - 8, tablet.h // 2 - 60)),
         )  # beside the panel, which is lighter
-        return max(abs(x - y) for x, y in zip(a, light)) < 30 and b[0] > b[2] + 30
+        return max(abs(x - y) for x, y in zip(a, light, strict=False)) < 30 and b[0] > b[2] + 30
 
     try:
         sh('cmd uimode night yes')
@@ -173,10 +174,19 @@ def front():
     until(lambda: top() == 'DriveActivity', 'Settings')
 
 
+def calendar():
+    """Whether the calendar's button shows. When it doesn't, go back once: a chapter's own page has none."""
+    if 'text="Calendar"' in dump():
+        return True
+    press('back')
+    settle(1)
+    return False
+
+
 def notes():
     """Class notes: plain pages with the date and the class at the top, which are a file only once something is written, and lines to type on, by themselves or beside those."""
     f = f'{ROOT}/study.pane/cloud.sync/tablet/snapshot.json'
-    s, today = json.loads(sh(f'cat {f}')), datetime.date.today()
+    s, today = json.loads(sh(f'cat {f}')), dt.datetime.now().astimezone().date()
     s['courses'][0]['dates'] = {
         'tentative': False,
         'by': 'Dr. Test',
@@ -223,34 +233,24 @@ def notes():
     tap_first('Start notes')
     until(lambda: top() == 'WkshtActivity', 'the page to write on')
     until(
-        lambda: (
-            top() == 'WkshtActivity'
-            and (lambda p: p.getpixel((tablet.w // 2, tablet.h * 3 // 4)) == (255, 255, 255))(
-                shot()
-            )
-        ),
+        lambda: top() == 'WkshtActivity' and white(),
         'the first page',
     )
     settle(1.5)
     shot('notes.blank')
-    sh(f'cp /data/data/{APP}/cache/notes/{os.path.basename(path)} /data/local/tmp/blank.pages')
+    sh(f'cp /data/data/{APP}/cache/notes/{PurePosixPath(path).name} /data/local/tmp/blank.pages')
     press('back')
     until(lambda: top() == 'MainActivity', 'back')
     assert not there(), 'only looking makes no file'
     sh(
-        f'am force-stop {APP}; mkdir -p {os.path.dirname(f"{ROOT}/{path}")}; mv /data/local/tmp/blank.pages {ROOT}/{path}'
+        f'am force-stop {APP}; mkdir -p {PurePosixPath(f"{ROOT}/{path}").parent}; mv /data/local/tmp/blank.pages {ROOT}/{path}'
     )  # the computer makes the very same pages for every class ahead of time: with nothing on them, they're no notes yet
     own(f'/data/data/{APP}/files')
     sh(f'am start -W -n {APP}/.MainActivity')
     says('Start notes')
     again()
     until(
-        lambda: (
-            top() == 'WkshtActivity'
-            and (lambda p: p.getpixel((tablet.w // 2, tablet.h * 3 // 4)) == (255, 255, 255))(
-                shot()
-            )
-        ),
+        lambda: top() == 'WkshtActivity' and white(),
         'the first page',
     )
     settle(1.5)
@@ -274,12 +274,7 @@ def notes():
     ].get_text()
     again()  # in the same file, with the typed part beside it
     until(
-        lambda: (
-            top() == 'WkshtActivity'
-            and (lambda p: p.getpixel((tablet.w // 2, tablet.h * 3 // 4)) == (255, 255, 255))(
-                shot()
-            )
-        ),
+        lambda: top() == 'WkshtActivity' and white(),
         'the first page',
     )
     settle(1.5)
@@ -314,7 +309,7 @@ def notes():
     if small():
         settle(1)
         until(
-            lambda: 'text="Calendar"' in dump() or ((press('back'), settle(1)) and None),
+            calendar,
             'the main page',
         )  # a chapter's own page has no calendar
         tap_first('Calendar')
@@ -490,8 +485,10 @@ def studies():
     says('What is pictured?')
     i = until(
         lambda: (
-            lambda i: any(p[2] > 180 and p[0] < 90 for p in pixels(i.resize((96, 96)))) and i
-        )(shot('cards.picture')),
+            (i := shot('cards.picture'))
+            and any(p[2] > 180 and p[0] < 90 for p in pixels(i.resize((96, 96))))
+            and i
+        ),
         'the picture',
     )
     a, b, y = (

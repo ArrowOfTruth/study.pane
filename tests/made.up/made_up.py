@@ -15,7 +15,7 @@ The vids are plain color with a tone, as long as a real one but small. The books
 """
 
 import concurrent.futures as cf
-import datetime
+import datetime as dt
 import hashlib
 import json
 import os
@@ -29,6 +29,8 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 PANE = HERE.parents[1]
 sys.path[:0] = [str(PANE / 'course.tools'), str(HERE)]
+import itertools
+
 import made_semester
 from where import AWAY
 
@@ -87,7 +89,7 @@ def plain(first, *names):
     """Sections of an ordinary unit, three pages each, a page shared with the next one."""
     return [
         (n, f'The {n.lower()} {what}', 1 + 2 * i, 3 + 2 * i)
-        for i, (n, what) in enumerate(zip(names, itertools_cycle(first)))
+        for i, (n, what) in enumerate(zip(names, itertools_cycle(first), strict=False))
     ]
 
 
@@ -431,8 +433,8 @@ for n, (
         if lab
         else {}
     )
-    week = [datetime.date(2027, 1, first) + datetime.timedelta(7 * w) for w in range(8)]
-    side = lambda text: text if lab else 'No class'
+    week = [dt.date(2027, 1, first) + dt.timedelta(7 * w) for w in range(8)]
+    side = lambda text, lab=lab: text if lab else 'No class'
     COURSES[code] = {
         'name': name,
         'title': title,
@@ -464,6 +466,7 @@ for n, (
                     (f'ch.04: {titles[3]}', 'No class'),
                     ('**Exam 2**', 'No class'),
                 ],
+                strict=False,
             )
         ],
     }
@@ -483,7 +486,7 @@ def subject(u, i):
 
 
 def titled(scope, u, i):
-    n, t, *_ = u['sections'][i]
+    _n, t, *_ = u['sections'][i]
     return (
         t
         if scope.startswith('ch')
@@ -516,7 +519,7 @@ FACTS = (
 )
 
 
-def facts(c, scope, u):
+def facts(scope, u):
     """The questions of a unit: { id, section, page, q, a }."""
     out = []
     for i in range(len(u['sections'])):
@@ -537,24 +540,24 @@ def facts(c, scope, u):
     return out
 
 
-def by_topic(c, scope, u):
+def by_topic(scope, u):
     """[(topic, its questions)]: each question under one of the topics its section is in, the one with the fewest so far."""
     its = [
         (f'{k + 1:02} {name}', where.split(', '), [])
         for k, (name, where) in enumerate(topics(scope, u))
     ]
-    for x in facts(c, scope, u):
+    for x in facts(scope, u):
         min((t for t in its if x['section'] in t[1]), key=lambda t: len(t[2]))[2].append(x)
     return [(name, some) for name, _, some in its]
 
 
-def concept(c, scope, u):
+def concept(scope, u):
     """The draft of a concept map: a table, then what leads to what, three or four boxes across."""
-    f, T, n = facts(c, scope, u), topics(scope, u), len(u['sections'])
+    f, all_topics, n = facts(scope, u), topics(scope, u), len(u['sections'])
     ids = lambda i: ', '.join(x['id'] for x in f if x['of'] == i)
     of = lambda some: [
         k + 1
-        for k, (_, where) in enumerate(T)
+        for k, (_, where) in enumerate(all_topics)
         if any(
             re.search(rf'(?:^|, ){re.escape(section(scope, i, u))}(?:,|$)', where) for i in some
         )
@@ -597,15 +600,15 @@ def concept(c, scope, u):
             'Arrows:',
             '',
             *(f'- a{x} -> b{x} | makes | {ids(x)}' for x in i),
-            *(f'- a{x} -> a{y} | then | {ids(y)}' for x, y in zip(i, i[1:])),
+            *(f'- a{x} -> a{y} | then | {ids(y)}' for x, y in itertools.pairwise(i)),
             '',
         ]
     return '\n'.join(out)
 
 
-def guide(c, scope, u):
+def guide(scope, u):
     f, out, n = (
-        facts(c, scope, u),
+        facts(scope, u),
         [
             f'# {"Chapter" if scope.startswith("ch") else "Exercise"} {int(scope[3:])}: {u["title"]}',
             '',
@@ -645,7 +648,7 @@ def cards(c, scope, u, code):
         c['lec' if scope.startswith('ch') else 'lab'],
         [f'# Flashcards: {code} {scope}', ''],
     )
-    for name, its in by_topic(c, scope, u):
+    for name, its in by_topic(scope, u):
         out += [
             f'## {name}',
             '',
@@ -664,9 +667,9 @@ def cards(c, scope, u, code):
     return '\n'.join(out)
 
 
-def questions(c, scope, u):
+def questions(scope, u):
     out = [f'# {scope} questions', '']
-    for name, its in by_topic(c, scope, u):
+    for name, its in by_topic(scope, u):
         out += [
             f'## {name}',
             '',
@@ -729,7 +732,7 @@ WORDS = [
 
 
 def sentences(seed, about, n):
-    r, out = random.Random(seed), []
+    r, out = random.Random(seed), []  # noqa: S311 - the same made-up words each time
     for _ in range(n):
         w = r.sample(WORDS, r.randint(9, 14))
         w.insert(r.randint(1, len(w) - 1), about.lower())
@@ -737,7 +740,7 @@ def sentences(seed, about, n):
     return ' '.join(out)
 
 
-def pdf(to, pages, size, lines=lambda n: ('', ''), title=''):
+def pdf(to, pages, size, lines=lambda _: ('', ''), title=''):
     """Pages with a heading and some words each. Nothing in them says when they were made, so the same ones are the same file."""
     import pymupdf
 
@@ -904,7 +907,7 @@ def reading_times(scope, u):
         for p in range(a, b + 1):
             share.setdefault(p, []).append(i)
     for i, (_, _, a, b) in enumerate(u['sections']):
-        at = lambda p, end: p + (share[p].index(i) + end) / len(share[p])
+        at = lambda p, end, i=i: p + (share[p].index(i) + end) / len(share[p])
         n = max(1, round((b - a + 1) * 1.6)) if len(u['sections']) > 8 else 2
         for k, x in enumerate(split(at(a, 0), at(b, 1), n)):
             out.append(
@@ -953,7 +956,7 @@ def vid_times(v, seconds):
 def course(root, code, c, clips, jobs):
     r, year = root / code, '2026.12.25'
     sides = {'ch': ('lec', c['lec'], 'Chapter'), 'ex': ('lab', c['lab'], 'Exercise')}
-    book = lambda b, n: {
+    book = lambda b: {
         'id': b[0],
         'cite': b[1],
         'short': b[1],
@@ -966,8 +969,8 @@ def course(root, code, c, clips, jobs):
             'name': c['name'],
             'title': c['title'],
             'subject': c['title'].lower(),
-            'lecture_book': {**book(c['lec'], 0), 'numbered_sections': True},
-            **({'lab_book': book(c['lab'], 1)} if c['lab'] else {}),
+            'lecture_book': {**book(c['lec']), 'numbered_sections': True},
+            **({'lab_book': book(c['lab'])} if c['lab'] else {}),
             'other_books': {
                 '_about': 'x',
                 **(
@@ -1024,9 +1027,7 @@ def course(root, code, c, clips, jobs):
         lambda m: ', '.join(f'`{sides[s[:2]][0]}/{s}`' for s in m[1].split(', ')) + ':',
         t,
     )
-    when = lambda d: (
-        f'Mon-Sun {d}' if '-' in d else f'{datetime.datetime.strptime(d, "%Y.%m.%d"):%a} {d}'
-    )
+    when = lambda d: f'Mon-Sun {d}' if '-' in d else f'{dt.date.strptime(d, "%Y.%m.%d"):%a} {d}'
     lec, lab = c['times']
     put(
         r / 'agent/course/schedule.md',
@@ -1062,12 +1063,12 @@ def course(root, code, c, clips, jobs):
                     / f'source/syllabus/{side}/{code}.{"lecture" if side == "lec" else "lab"}.syllabus.pdf',
                     2,
                     (612, 792),
-                    lambda n: ('Syllabus', sentences(code, 'class', 20)),
+                    lambda _: ('Syllabus', sentences(code, 'class', 20)),
                     'Syllabus',
                 )
             )
     # the books' readmes, with a Reading table for each unit
-    for kind, (side, b, word) in sides.items():
+    for kind, (_, b, _) in sides.items():
         if not b:
             continue
         text = [f'# {b[0]}: {b[1]}', '', 'Made up for the tests.', '']
@@ -1133,7 +1134,7 @@ def course(root, code, c, clips, jobs):
                 r / f'source/reading/{c["other"][0]}/chapters/ch.28.wind.pdf',
                 2,
                 (612, 792),
-                lambda n: ('Color the wind', ''),
+                lambda _: ('Color the wind', ''),
                 'Color',
             )
         )
@@ -1231,9 +1232,9 @@ def course(root, code, c, clips, jobs):
             put(r / f'source/vids/{at}/extracurricular.{who}/readme.md', '\n'.join(lines) + '\n')
         if not u['ready']:
             continue
-        put(r / f'agent/{at}/reading/{b[0]}/{name}.{b[0]}.questions.md', questions(c, s, u))
-        put(r / f'agent/{at}/maps/course/{name}.concept.map.md', concept(c, s, u))
-        put(r / f'agent/{at}/study.guides/course/{name}.study.guide.md', guide(c, s, u))
+        put(r / f'agent/{at}/reading/{b[0]}/{name}.{b[0]}.questions.md', questions(s, u))
+        put(r / f'agent/{at}/maps/course/{name}.concept.map.md', concept(s, u))
+        put(r / f'agent/{at}/study.guides/course/{name}.study.guide.md', guide(s, u))
         put(r / f'agent/{at}/flashcards/course/{name}.flashcards.md', cards(c, s, u, code))
         jobs.append(
             (
@@ -1273,6 +1274,7 @@ def film(to, clips, kind, seconds):
         ],
         check=True,
     )
+    return None
 
 
 def wksht(r, at, who, stem, pages, slides, title, scope, u):
@@ -1344,7 +1346,9 @@ def make(to=OUT, maps=True, films=True):
     (new / 'clips').mkdir(parents=True)
     with cf.ThreadPoolExecutor(min(6, os.cpu_count())) as x:
         clips, jobs = (
-            dict(zip(kinds, x.map(lambda k: clip(new / 'clips', k), kinds))) if films else {},
+            dict(zip(kinds, x.map(lambda k: clip(new / 'clips', k), kinds), strict=False))
+            if films
+            else {},
             [],
         )
         for code, c in COURSES.items():
@@ -1383,7 +1387,7 @@ def make(to=OUT, maps=True, films=True):
 def pages(claude):
     """The maps and study guides, by the workspace's own builders."""
     top = make(AWAY / 'made.up.pages', maps=False)
-    all = []
+    made = []
     run = lambda c, *a: subprocess.run(
         [sys.executable, '-X', 'utf8', *map(str, a)],
         cwd=top / c,
@@ -1411,9 +1415,9 @@ def pages(claude):
         f.unlink()
     for f in sorted(top.glob('*/product/**/*.html')):
         shutil.copyfile(f, PAGES / f.name)
-        all.append(f.name)
+        made.append(f.name)
     shutil.rmtree(top)
-    print('\n'.join(all))
+    print('\n'.join(made))
 
 
 SHOWN = {

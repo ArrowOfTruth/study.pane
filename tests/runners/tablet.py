@@ -194,7 +194,7 @@ def rules():
     if (
         not tested.RESULTS
         and subprocess.run(
-            [sys.executable, '-X', 'utf8', str(HERE / 'sync.py'), '0', '40']
+            [sys.executable, '-X', 'utf8', str(HERE / 'sync.py'), '0', '40'], check=False
         ).returncode
     ):
         sys.exit('FAIL rules')
@@ -254,7 +254,7 @@ tag.id = google_apis
         'ANDROID_SDK_ROOT': str(SDK),
     }
     tablet.device = f'emulator-{port}'
-    p = subprocess.Popen(
+    return subprocess.Popen(
         [
             str(SDK / f'emulator/emulator{EXE}'),
             '-avd',
@@ -272,7 +272,6 @@ tag.id = google_apis
         stdout=(tablet.out / f'emulator.{port}.log').open('w'),
         stderr=subprocess.STDOUT,
     )
-    return p
 
 
 TIMES = AWAY / 'tests/tablet.times.json'  # how long each test took the last time
@@ -293,13 +292,12 @@ def share(todo, n, ready, tell, again=True):
     line.mkdir()
     tablets, runs, codes = [], [], []
     try:
-        for i in range(n):
-            tablets.append(boot(first + 2 * i))
+        tablets.extend(boot(first + 2 * i) for i in range(n))
         apk = ready()
         for i in range(n):
             tablet.device, off = f'emulator-{first + 2 * i}', []
 
-            def up():
+            def up(i=i, off=off):
                 if tablets[i].poll() is not None:
                     raise RuntimeError(
                         f'a virtual tablet stopped by itself: {tablet.out / f"emulator.{first + 2 * i}.log"}'
@@ -355,6 +353,7 @@ def share(todo, n, ready, tell, again=True):
                     if EXE
                     else ['pkill', '-9', '-P', str(t.pid)],
                     capture_output=True,
+                    check=False,
                 )  # what it started too: that's the tablet itself, and the next run needs its place
                 with contextlib.suppress(subprocess.TimeoutExpired):
                     t.wait(30)
@@ -604,7 +603,7 @@ def one(t, name):
                     f'  {t.__name__} starts over: the virtual tablet was too busy to take in all the pen did',
                     flush=True,
                 )
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001 - a test can go wrong in any way, and the next one runs all the same
         wrong = f'{type(e).__name__}: {e}'
         system = sh(
             "logcat -b all -d -v time | grep -vE 'SettingsToPropertiesMapper|gs.intelligence|PrefCtrlListHelper|CredManRegistration' | tail -n 20000"

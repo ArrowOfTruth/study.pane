@@ -7,7 +7,7 @@ import struct
 import subprocess
 import time
 import zlib
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 from PIL import Image
 from where import EXE
@@ -150,6 +150,7 @@ def adb(*a, data=None, check=True):
                 input=data,
                 capture_output=True,
                 timeout=90 + 15 * SLOW,
+                check=False,
             )
         except subprocess.TimeoutExpired:
             raise Frozen(
@@ -181,7 +182,7 @@ def sh(c):
 
 
 SLOW = float(
-    os.environ.get('PANE_SLOW', 1)
+    os.environ.get('PANE_SLOW', '1')
 )  # how much longer than here everything may take. GitHub's computers have four processors, and no graphics card
 
 
@@ -207,7 +208,7 @@ def own(at):
 def push(data, to):
     f = tablet.out / 'push.tmp'
     f.write_bytes(data if isinstance(data, bytes) else data.encode())
-    sh(f'mkdir -p {os.path.dirname(to)}')
+    sh(f'mkdir -p {PurePosixPath(to).parent}')
     adb('push', f, to)
     if to.startswith(ROOT):
         own(f'/data/data/{APP}/files')

@@ -164,12 +164,12 @@ def check(units=(), root=ROOT):
 def where(readme):
     """Each topic's sections in the book, from the chapter's Topics table: {"01 Parts": "18-1, 18-2"}."""
     m = re.search(r'^## Topics\n(.*?)(?=^## |\Z)', readme, re.MULTILINE | re.DOTALL)
-    return dict(
-        (a.strip(), b.strip())
+    return {
+        a.strip(): b.strip()
         for a, b in re.findall(
             r'^\| (\d\d [^|]+?) \| ([^|]*?) \|', m[1] if m else '', re.MULTILINE
         )
-    )
+    }
 
 
 def one(c, topic, picture):
@@ -253,7 +253,7 @@ def make(root=ROOT, out=OUT, check=False):
             else {}
         )
 
-        def picture(link):
+        def picture(link, f=f, pictures=pictures):
             file = (f.parent / link).resolve()
             name = f'{file.stem}.{hashlib.sha256(file.read_bytes()).hexdigest()[:8]}.jpg'
             pictures[name] = file
@@ -298,7 +298,7 @@ def make(root=ROOT, out=OUT, check=False):
         (out / name).write_bytes(small(pictures[name]))
     part = out / f'cards.{os.getpid()}.tmp'
     part.write_text(text, encoding='utf-8', newline='\n')
-    os.replace(part, list_)
+    part.replace(list_)
     for name in had - set(
         pictures
     ):  # its card has another picture now, or none. It can be made again
@@ -309,8 +309,8 @@ def make(root=ROOT, out=OUT, check=False):
 def test():
     from PIL import Image
 
-    with tempfile.TemporaryDirectory() as d:
-        d = Path(d)
+    with tempfile.TemporaryDirectory() as temporary:
+        d = Path(temporary)
         home = d / 'test.1/agent/lec/ch.01'
         cards = home / 'flashcards/course'
         cards.mkdir(parents=True)

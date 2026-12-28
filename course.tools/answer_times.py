@@ -33,7 +33,7 @@ import math
 import re
 import sys
 from collections import Counter
-from itertools import accumulate, permutations
+from itertools import accumulate, pairwise, permutations
 from pathlib import Path
 
 import where
@@ -54,91 +54,89 @@ SLIDE = re.compile(
 CAPTION = re.compile(
     r'Figure (\d+)[–-](\d+)\..*?\(p\.\s*\d+(?:,\s*part (\d+) of \d+)?\)', re.DOTALL
 )
-COMMON = set(
-    [
-        'answer',
-        'practice',
-        'about',
-        'after',
-        'again',
-        'also',
-        'because',
-        'been',
-        'before',
-        'being',
-        'between',
-        'both',
-        'called',
-        'cause',
-        'could',
-        'does',
-        'down',
-        'each',
-        'even',
-        'every',
-        'from',
-        'going',
-        'gonna',
-        'have',
-        'here',
-        'into',
-        "it's",
-        'just',
-        'know',
-        'like',
-        'look',
-        'made',
-        'make',
-        'many',
-        'means',
-        'more',
-        'most',
-        'much',
-        'need',
-        'only',
-        'other',
-        'over',
-        'people',
-        'really',
-        'right',
-        'same',
-        'should',
-        'show',
-        'some',
-        'something',
-        'still',
-        'such',
-        'than',
-        'that',
-        "that's",
-        'their',
-        'them',
-        'then',
-        'there',
-        'these',
-        'they',
-        'thing',
-        'things',
-        'this',
-        'those',
-        'through',
-        'under',
-        'very',
-        'want',
-        'well',
-        'were',
-        'what',
-        'when',
-        'where',
-        'which',
-        'while',
-        'will',
-        'with',
-        'would',
-        'your',
-        "you're",
-    ]
-)
+COMMON = {
+    'answer',
+    'practice',
+    'about',
+    'after',
+    'again',
+    'also',
+    'because',
+    'been',
+    'before',
+    'being',
+    'between',
+    'both',
+    'called',
+    'cause',
+    'could',
+    'does',
+    'down',
+    'each',
+    'even',
+    'every',
+    'from',
+    'going',
+    'gonna',
+    'have',
+    'here',
+    'into',
+    "it's",
+    'just',
+    'know',
+    'like',
+    'look',
+    'made',
+    'make',
+    'many',
+    'means',
+    'more',
+    'most',
+    'much',
+    'need',
+    'only',
+    'other',
+    'over',
+    'people',
+    'really',
+    'right',
+    'same',
+    'should',
+    'show',
+    'some',
+    'something',
+    'still',
+    'such',
+    'than',
+    'that',
+    "that's",
+    'their',
+    'them',
+    'then',
+    'there',
+    'these',
+    'they',
+    'thing',
+    'things',
+    'this',
+    'those',
+    'through',
+    'under',
+    'very',
+    'want',
+    'well',
+    'were',
+    'what',
+    'when',
+    'where',
+    'which',
+    'while',
+    'will',
+    'with',
+    'would',
+    'your',
+    "you're",
+}
 
 
 def seconds(t):
@@ -148,16 +146,14 @@ def seconds(t):
 
 def words(text):
     """The words worth matching, without their endings, so "secretes" matches "secreted"."""
-    out = []
-    for w in re.findall(r"[a-z][a-z'’-]+", text.lower()):
-        for part in re.split(r"[-'’]", w):
-            if len(part) > 3 and part not in COMMON:
-                out.append(
-                    re.sub(r'(ations?|ating|ated|ates?|ings?|ed|es|s|e)$', '', part)
-                    if len(part) > 5
-                    else part.rstrip('s')
-                )
-    return out
+    return [
+        re.sub(r'(ations?|ating|ated|ates?|ings?|ed|es|s|e)$', '', part)
+        if len(part) > 5
+        else part.rstrip('s')
+        for w in re.findall(r"[a-z][a-z'’-]+", text.lower())
+        for part in re.split(r"[-'’]", w)
+        if len(part) > 3 and part not in COMMON
+    ]
 
 
 def said(path):
@@ -260,7 +256,7 @@ def answer_pages(pdf, labels):
     return out
 
 
-def split(pages, spoken, hide=lambda w: False):
+def split(pages, spoken, hide=lambda _: False):
     """[(page, from, to)] for one slide's pages, in the order that fits what is said best. Every page gets one turn."""
     a, b, k = pages[0]['from'], pages[0]['to'], len(pages)
     bins = max(1, math.ceil((b - a) / STEP))
@@ -289,7 +285,7 @@ def split(pages, spoken, hide=lambda w: False):
             [0.0] + [-1e9] * bins,
             [],
         )  # best[e]: the pages so far, the last one ending at e
-        for i, x in enumerate(order):
+        for x in order:
             now, back, top, at = [-1e9] * (bins + 1), [0] * (bins + 1), -1e9, 0
             for e in range(least, bins + 1):
                 if (
@@ -312,7 +308,7 @@ def split(pages, spoken, hide=lambda w: False):
     return out[::-1]
 
 
-def timed(pages, spoken, hide=lambda w: False):
+def timed(pages, spoken, hide=lambda _: False):
     """Give every page its seconds, or mark it for after its slide: only practice questions, or nothing on it is said."""
     slides = {}
     for p in pages:
@@ -478,7 +474,7 @@ def placed(pages):
             best = now
             backs.append(back)
         i = min(range(len(span)), key=lambda k: (best[k], k))
-        for p, back in zip(reversed(group), reversed(backs)):
+        for p, back in zip(reversed(group), reversed(backs), strict=False):
             p['book'] = span[i]
             i = back[i]
     on = Counter(p['book'] for p in pages)
@@ -488,7 +484,7 @@ def placed(pages):
         done[p['book']] += 1
     ends = 0
     for p, q in zip(
-        order, order[1:] + [None]
+        order, [*order[1:], None], strict=False
     ):  # a section's first page is there from the section's start
         start = (
             min(p['start'], max(ends, p['row']['first']))
@@ -681,7 +677,7 @@ def main():
                 0,
                 1,
             ):  # place the pages without half of the answers, then see when those are said
-                hide = lambda w: sum(map(ord, w)) % 2 == half
+                hide = lambda w, half=half: sum(map(ord, w)) % 2 == half
                 for p in timed(pages, spoken, hide):
                     same = [
                         x
@@ -813,8 +809,8 @@ def test():
             ''.join(
                 f'0:{s // 60:02}:{s % 60:02}.50 {w}\n'
                 for s, w in [
-                    *zip(range(2, 58, 5), ['wooden', 'bamboo', 'dowel'] * 4),
-                    *zip(range(62, 118, 5), ['ribbon', 'knots', 'streamer'] * 4),
+                    *zip(range(2, 58, 5), ['wooden', 'bamboo', 'dowel'] * 4, strict=False),
+                    *zip(range(62, 118, 5), ['ribbon', 'knots', 'streamer'] * 4, strict=False),
                 ]
             ),
             encoding='utf-8',
@@ -870,7 +866,7 @@ def test():
         assert (
             [int(p['at'][0]) for p in got] == [1, 3, 4, 5, 6]
             and got[-1]['at'][1] == 7
-            and all(p['at'][1] <= q['at'][0] for p, q in zip(got, got[1:]))
+            and all(p['at'][1] <= q['at'][0] for p, q in pairwise(got))
         ), got
         assert run('--check')[0] == 0
         bad, out = run('--score')

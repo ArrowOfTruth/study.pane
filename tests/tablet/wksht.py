@@ -2,9 +2,9 @@
 
 import html
 import json
-import os
 import re
 import time
+from pathlib import PurePosixPath
 
 import pymupdf
 from device import (
@@ -51,6 +51,7 @@ from kit import (
     pen,
     pixels,
     press,
+    purple,
     reach,
     red,
     rests,
@@ -102,7 +103,7 @@ def answers():
     )  # on a phone, the first page's is under the pens, so the second's, after the gap
     more('Answers')
     r, g, b = until(
-        lambda: (lambda p: p if p[1] > p[2] + 30 else None)(shot().getpixel(bar)),
+        lambda: (p := shot().getpixel(bar)) and p[1] > p[2] + 30 and p,
         'the green page',
         10,
     )
@@ -249,12 +250,7 @@ def tries():
     was = here()
     reach('Try the pen')
     until(
-        lambda: (
-            top() == 'WkshtActivity'
-            and (lambda p: p[2] > p[1] + 40)(
-                shot().getpixel((round(0.6 * tablet.w), tablet.top + round(75 * tablet.pt)))
-            )
-        ),
+        lambda: top() == 'WkshtActivity' and purple(),
         'the copy',
     )
     settle(1)
@@ -355,12 +351,8 @@ def captions():
 
 def size_(name):
     """How large a vid's captions are, from its own list of them."""
-    box = lambda: (lambda m: m and [int(n) for n in m.groups()])(
-        re.search(
-            r'text="(?:Captions off|\w+ captions)"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"',
-            dump(),
-        )
-    )
+    of = r'text="(?:Captions off|\w+ captions)"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"'
+    box = lambda: (m := re.search(of, dump())) and [int(n) for n in m.groups()]
     x, a, right, b = until(lambda: rests(box), 'the choice of captions')
     tap_at((x + right) // 2, (a + b) // 2)
     settle(0.7)
@@ -715,10 +707,10 @@ def outside():
     push(paper(title='CHANGED'), f'{ROOT}/{WKSHT}')
     d = leave()
     assert 'CHANGED' in d[0].get_text() and stamps(d) == 0
-    both = [f for f in sh(f'ls {ROOT}/{os.path.dirname(WKSHT)}').split() if '.part.01.' in f]
+    both = [f for f in sh(f'ls {ROOT}/{PurePosixPath(WKSHT).parent}').split() if '.part.01.' in f]
     assert len(both) == 2, both
-    mine = next(f for f in both if f != os.path.basename(WKSHT))
-    assert stamps(saved(f'{os.path.dirname(WKSHT)}/{mine}')) == 1
+    mine = next(f for f in both if f != PurePosixPath(WKSHT).name)
+    assert stamps(saved(f'{PurePosixPath(WKSHT).parent}/{mine}')) == 1
 
 
 def remembers():

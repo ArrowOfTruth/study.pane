@@ -1,7 +1,7 @@
 """What's only so at a phone's size. Part of tablet.py, which runs it."""
 
-import os
 import re
+from pathlib import PurePosixPath
 
 from device import (
     APP,
@@ -278,6 +278,6 @@ def phone_book():
     assert r[3] == tablet.h and (r[0] == 0 or r[2] == tablet.w) and r[2] - r[0] < 0.6 * tablet.w, r
     leave(BWKSHT)
     kept = sh(f'cat /data/data/{APP}/shared_prefs/wksht.pages.xml')
-    assert re.search(re.escape(os.path.basename(BWKSHT)) + r'" value="1"', kept), (
+    assert re.search(re.escape(PurePosixPath(BWKSHT).name) + r'" value="1"', kept), (
         f'turning the phone went to another page: {kept}'
     )

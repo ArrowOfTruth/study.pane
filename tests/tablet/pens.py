@@ -1,6 +1,7 @@
 """Writing: the pens, the pencil, erasing, the lasso, and the favorites. Part of tablet.py, which runs it."""
 
 import html
+import itertools
 import re
 
 from device import APP, KEY, ROOT, WKSHT, adb, push, sh, shot, size, tablet, until
@@ -261,7 +262,7 @@ def flick():
     full = adb('exec-out', f"cat '{ROOT}/{WKSHT}'")
     (tablet.out / 'flick.pdf').write_bytes(full)
     left = []
-    for n in range(6):
+    for _n in range(6):
         sh(f'am force-stop {APP}')
         push(full, f'{ROOT}/{WKSHT}')
         opened()
@@ -408,7 +409,9 @@ def room():
         at['Menu'],
         at['Pages'],
     ]
-    assert all(p[2] <= q[0] + 1 for p, q in zip(row, row[1:])) and row[-1][2] <= tablet.w, row
+    assert all(p[2] <= q[0] + 1 for p, q in itertools.pairwise(row)) and row[-1][2] <= tablet.w, (
+        row
+    )
     wide = [b[2] - b[0] for b in its]
     assert min(wide) >= 20 * 340 // 160 and max(wide) - min(wide) <= 1, wide
     assert all(b[1] == 0 and abs(b[3] - tablet.top) <= 1 for b in row), (tablet.top, row)
@@ -505,19 +508,19 @@ def starts():
         PEN='PEN 1 #DD0000',
     )
     opened()
-    assert pens() == NEW + ['pen 2, #123456'], pens()
+    assert pens() == [*NEW, 'pen 2, #123456'], pens()
     tap('Swap favorites bars (1 of 2)')
     assert pens() == [n.replace('pencil', 'pen') for n in NEW] + ['pen 2, #123456'], pens()
     tap('Swap favorites bars (2 of 2)')
-    assert pens() == NEW + ['pen 2, #123456'], pens()
+    assert pens() == [*NEW, 'pen 2, #123456'], pens()
     favorite(1, change=True)
     tap('Remove')
-    assert pens() == NEW[1:] + ['pen 2, #123456'], pens()
+    assert pens() == [*NEW[1:], 'pen 2, #123456'], pens()
     pen(('p=0.5', (300, 800), (700, 800)))
     leave()
     sh(f'am force-stop {APP}')
     opened()
-    assert pens() == NEW[1:] + ['pen 2, #123456'], 'the removed pen came back'
+    assert pens() == [*NEW[1:], 'pen 2, #123456'], 'the removed pen came back'
     i = look(leave()[0])
     r, g, b = min(
         (

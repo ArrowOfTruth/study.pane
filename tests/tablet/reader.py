@@ -1,7 +1,7 @@
 """Books, study guides, and maps: reading them, the pen in them, and following the computer. Part of tablet.py, which runs it."""
 
 import contextlib
-import datetime
+import datetime as dt
 import html
 import json
 import os
@@ -406,7 +406,7 @@ def beside():
     are there too, and the guide's buttons work. A section put on a day is kept in this device's own progress.
     """
     f, real = f'{ROOT}/study.pane/cloud.sync/tablet/snapshot.json', MADE_UP
-    day = lambda n: f'{datetime.date.today() + datetime.timedelta(n):%Y-%m-%d}'
+    day = lambda n: f'{dt.datetime.now().astimezone().date() + dt.timedelta(n):%Y-%m-%d}'
     with_book()
     s = json.loads(sh(f'cat {f}'))
     c = s['courses'][0]
@@ -472,6 +472,7 @@ def beside():
             sh(
                 f'input swipe {tablet.w // 2} {tablet.h // 3} {tablet.w // 2} {tablet.h * 2 // 3} 250'
             )
+            return None
 
         until(back_up, "the + beside the day's name")
     else:

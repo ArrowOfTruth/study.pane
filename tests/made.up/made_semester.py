@@ -2,7 +2,7 @@
 typed notes, and pages written on by hand. The test called semester shows it on the computer (windows/semester.js), a tablet, and a phone (tablet/semester.py), and the readme's pictures are taken there.
 """
 
-import datetime
+import datetime as dt
 import json
 import os
 import random
@@ -10,7 +10,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-NOW = datetime.datetime(2027, 2, 2, 9, 55)
+NOW = dt.datetime(2027, 2, 2, 9, 55)  # noqa: DTZ001 - by the clock of whichever computer or tablet shows it
 INK, RED, LIT = (0.07, 0.16, 0.45), (0.8, 0.1, 0.1), (1, 0.95, 0.2)
 
 # ---- handwriting: how a pen goes for each letter, from its left, up from the line. A small letter is 5 high
@@ -66,7 +66,7 @@ def curve(way, n=6):
     if len(way) < 3:
         return way
     p, out = [way[0], *way, way[-1]], []
-    for a, b, c, d in zip(p, p[1:], p[2:], p[3:]):
+    for a, b, c, d in zip(p, p[1:], p[2:], p[3:], strict=False):
         out += [
             tuple(
                 0.5
@@ -85,7 +85,7 @@ def curve(way, n=6):
 
 def hand(p, text, x, y, size=3.1, color=INK):
     """Write this on a page by hand: size is for a fifth of a small letter. Where it ends."""
-    r = random.Random(text)
+    r = random.Random(text)  # noqa: S311 - the same made-up writing each time
     for word in text.lower().split(' '):
         up = r.uniform(-0.25, 0.25)
         for c in word:
@@ -179,7 +179,7 @@ def make(top, courses, section):
     """Put it all in the made-up courses' folder: what syncs in study.pane/cloud.sync/, and the written notes in study.pane/written/, since most tests want courses without any."""
     sync, ms = (
         top / 'study.pane/cloud.sync',
-        lambda *d: int(datetime.datetime(*d, tzinfo=datetime.UTC).timestamp() * 1000),
+        lambda *d: int(dt.datetime(*d, tzinfo=dt.UTC).timestamp() * 1000),
     )
     long_ago = ms(
         2026, 12, 1
@@ -195,11 +195,11 @@ def make(top, courses, section):
     for code, c in courses.items():
         items, read = (
             {},
-            lambda s, i: (
+            lambda s, i, c=c: (
                 f'read:{s}:{(c["lec"] if s.startswith("ch") else c["lab"])[0]}:{section(s, i, c["units"][s])}'
             ),
         )
-        done = lambda *ids: items.update(
+        done = lambda *ids, items=items: items.update(
             {i: {'done': '2027-01-28T18:00:00.000Z', 'set': {'done': long_ago}} for i in ids}
         )
         first = next(iter(c['units']))
@@ -275,7 +275,7 @@ def make(top, courses, section):
             ),
         ),
     ):
-        d = datetime.date(2027, 1, day)
+        d = dt.date(2027, 1, day)
         written(
             top
             / f'study.pane/written/kite.101/product/notes/{side}/{d:%Y.%m.%d}/kite.101.{side}.{d:%Y.%m.%d}.notes.pdf',

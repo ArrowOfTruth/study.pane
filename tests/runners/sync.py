@@ -26,8 +26,8 @@ APP = [
 
 def main(first='0', rounds='100'):
     """Whether it all went well."""
-    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as t:
-        t = Path(t)
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temporary:
+        t = Path(temporary)
         javac = lambda to, on, files: b.run(
             b.jdk('javac'),
             '-nowarn',
@@ -59,7 +59,8 @@ def main(first='0', rounds='100'):
                     str(b.PLATFORM),
                     first,
                     rounds,
-                ]
+                ],
+                check=False,
             ).returncode
             == 0
         )
