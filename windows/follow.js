@@ -1,4 +1,4 @@
-// Tells the tablet which vid is open and which page of its wksht goes with it, over your own Wi-Fi (android/…/Follow.java listens).
+// Tells the tablet which vid is open and which page of its wksht goes with it, over your own Wi-Fi (android/…/Follow.kt listens).
 // It only ever sends: nothing on this computer waits for a connection, so there's no port to open and nothing for Windows' firewall
 // to ask about. Each message is one small packet to every device on the network, encrypted with a key that only the synced folder
 // has, and to the address the tablet left there, since Wi-Fi drops packets meant for everyone more often.

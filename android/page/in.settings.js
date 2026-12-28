@@ -1,4 +1,4 @@
-// The calendar's colors by themselves, in the app's Settings (Colors.java)
+// The calendar's colors by themselves, in the app's Settings (Colors.kt)
 'use strict';
 const pane = { keep: async (...a) => keptHere.keep(...a), stopped: async kind => keptHere.stopped(kind),
   yours: async (kind, was) => { const now = device.stampOf(YOURS[kind].ext), all = YOURS[kind].whole; return now === was ? null : { stamp: now, files: { [all]: keptHere.files(kind, all) } }; } };

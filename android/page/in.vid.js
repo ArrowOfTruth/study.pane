@@ -1,4 +1,4 @@
-// Stands in for preload.js on the page of a vid (shared/page/vid.html), in the Android app (VidActivity.java)
+// Stands in for preload.js on the page of a vid (shared/page/vid.html), in the Android app (VidActivity.kt)
 'use strict';
 const pane = (() => {
   const nothing = () => {}, SIZES = rules.CAPTIONS.map(x => x[0]);

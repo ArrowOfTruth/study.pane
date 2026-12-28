@@ -225,7 +225,7 @@ async function load(play = false) {
   say(wrong || 'Loading');
   if (at) v.src = at;
 }
-/** Stop, and say why. Play goes on from there. The app calls it when the Wi-Fi went (VidActivity.java). */
+/** Stop, and say why. Play goes on from there. The app calls it when the Wi-Fi went (VidActivity.kt). */
 async function halt(why) {
   if (!info || info.src || !v.getAttribute('src')) return;
   from = spot();

@@ -1,4 +1,4 @@
-// Newer versions of the pane, where it was installed (tools/installer/). They come from GitHub, as the Android app's do (Update.java): the pane looks first thing as it opens and once an hour, and
+// Newer versions of the pane, where it was installed (tools/installer/). They come from GitHub, as the Android app's do (Update.kt): the pane looks first thing as it opens and once an hour, and
 // Settings can look right away. One is installed once you say so, with the pane closed. Beside an installed pane's windows/ is a version.json. Without it nothing is looked for: that's a folder someone works on.
 'use strict';
 const fs = require('fs'), path = require('path'), crypto = require('crypto'), { spawn } = require('child_process');

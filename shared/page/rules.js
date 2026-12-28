@@ -163,7 +163,7 @@ const rules = (() => {
     return yt ? `https://www.youtube.com/watch?v=${yt[1]}${at ? `&t=${at}s` : ''}` : i.url;
   }
 
-  /** How large a vid's captions can be: [its id, its name, how much of the usual size]. The Android app has the same (Said.java). */
+  /** How large a vid's captions can be: [its id, its name, how much of the usual size]. The Android app has the same (Said.kt). */
   const CAPTIONS = [['', 'Captions off', 0], ['small', 'Small', 0.75], ['medium', 'Medium', 1], ['large', 'Large', 1.35], ['largest', 'Largest', 1.75]];
 
   /** 75 -> "1:15". With hours when it's that long, or when `long` says so. */

@@ -169,7 +169,7 @@
   window.pane = {
     can: { vids: true, pen: true, window: false, apart: device.tablet(), add: false }, // vids from this device, or OneDrive, and a pen to write an answer with
     onDrop: () => {},
-    adding: async () => null, // files are added on the computer. What another app shares with this one waits there (ShareActivity.java)
+    adding: async () => null, // files are added on the computer. What another app shares with this one waits there (ShareActivity.kt)
     status: () => status(),
     keys: async () => noKeys(),
     view: async () => { stamp = device.stamp(); const d = read(); takeMarks(); takeSpots(); top(); return d || { courses: [], problems: [] }; },
@@ -193,7 +193,7 @@
     signIn: () => device.drive(),
     fullscreen: () => {}, // it has the whole screen already
     also: () => {}, // it has no keys
-    // a part of the panel on a screen of its own (apart.js, PartActivity.java)
+    // a part of the panel on a screen of its own (apart.js, PartActivity.kt)
     pop: async (id, where) => device.pop(id, JSON.stringify(where || null)),
     back: async id => { if (apart.OWN === id) device.left(await apart.leaving()); else device.shut(id); },
     tell: async (id, what, args, at) => device.tell(id, JSON.stringify([what, args, at]).slice(1, -1)),

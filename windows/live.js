@@ -1,5 +1,5 @@
 // A line kept open to OneDrive, which says on it that something changed, as soon as it did. It doesn't say what, so the same look as always follows. It's only a quicker sign: nothing depends on it, and one that
-// breaks is opened again. Microsoft's own offer for this (/me/drive/root/subscriptions/socketIo) speaks Socket.IO 4 over a WebSocket, of which this is the little that's needed. The Android app has the same (Live.java).
+// breaks is opened again. Microsoft's own offer for this (/me/drive/root/subscriptions/socketIo) speaks Socket.IO 4 over a WebSocket, of which this is the little that's needed. The Android app has the same (Live.kt).
 'use strict';
 const FIRST = 5_000, MOST = 120_000, LATER = 600_000; // ms before it's tried again: at first, at most, and after OneDrive said no
 const ANEW = 3_600_000, EARLY = 120_000;              // ms: how long an address is used when OneDrive doesn't say, and how long before its end there's a new one
