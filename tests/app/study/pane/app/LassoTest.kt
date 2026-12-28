@@ -38,6 +38,13 @@ internal class LassoTest {
   }
 
   @Test
+  fun `also a piece that's far from the loop`() {
+    val outside = box(left = 140f, top = 40f, right = 160f, bottom = 60f)
+    val within = box(left = 40f, top = 40f, right = 60f, bottom = 60f)
+    assertFalse(around.picks(outside, within))
+  }
+
+  @Test
   fun `a notch that cuts into a long side is seen`() {
     val notched = loop(0f, 0f, 45f, 0f, 50f, 60f, 55f, 0f, 100f, 0f, 100f, 100f, 0f, 100f)
     assertFalse(notched.picks(box(left = 20f, top = 40f, right = 80f, bottom = 80f)))

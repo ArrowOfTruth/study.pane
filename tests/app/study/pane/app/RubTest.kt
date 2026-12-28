@@ -66,6 +66,12 @@ internal class RubTest {
   }
 
   @Test
+  fun `that side goes back to where the outline began`() {
+    val triangle = stroke(outline(10f, 10f, 50f, 10f, 50f, 50f))
+    assertTrue(triangle.hitAt(x = 29f, y = 31f))
+  }
+
+  @Test
   fun `a highlight goes when any of its lines is touched`() {
     val lines = listOf(line(top = 0f), line(top = 40f))
     val marked = HighlightAnnotation(0, lines, BLACK)
