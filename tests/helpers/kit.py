@@ -605,7 +605,8 @@ def pen(*strokes: Stroke, rest: float = 1.2) -> None:
     """Return a virtual pen.
 
     A stroke: 'p=0.5 t=20 b' (pressure, tilt in degrees, button held; v: pixels between samples),
-    then the places it goes through.
+    then the places it goes through. b=2: the button is pressed at the third of them, in the middle
+    of the stroke.
     """
     name = f'Test Pen {next(PENS_MADE)}'
     ev: list[dict[str, Any]] = [
@@ -653,15 +654,18 @@ def pen(*strokes: Stroke, rest: float = 1.2) -> None:
 
     for how, *at in strokes:
         o = {k: v for k, _, v in (w.partition('=') for w in how.split())}
-        force, tilt, button = float(o.get('p', 0.5)), round(float(o.get('t', 20))), int('b' in o)
+        force, tilt = float(o.get('p', 0.5)), round(float(o.get('t', 20)))
+        button, late = int('b' in o and not o['b']), int(o.get('b') or 0)
         way = [at[0]]
         far = float(o.get('v', 14))
-        for a, b in itertools.pairwise(at):
+        press = 0  # which of the samples the button is pressed at, if it's while writing
+        for i, (a, b) in enumerate(itertools.pairwise(at), 1):
             n = max(1, round(math.dist(a, b) / far))
             way += [
                 (a[0] + (b[0] - a[0]) * i / n, a[1] + (b[1] - a[1]) * i / n)
                 for i in range(1, n + 1)
             ]
+            press = len(way) - 1 if i == late else press
         send(
             (3, 0, round(way[0][0])),
             (3, 1, round(way[0][1])),
@@ -680,6 +684,9 @@ def pen(*strokes: Stroke, rest: float = 1.2) -> None:
         for i, (x, y) in enumerate(way[1:]):
             send((3, 0, round(x)), (3, 1, round(y)), (3, 0x18, round(force * 4095) - i % 2))
             wait(6)
+            if i + 1 == press:
+                send((1, 0x14B, 1))
+                wait(6)
         send((1, 0x14A, 0), (3, 0x18, 0))
         wait(30)
         send((1, 0x14B, 0), (1, 0x140, 0))

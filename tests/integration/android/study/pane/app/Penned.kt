@@ -63,7 +63,7 @@ internal class Penned(private val on: Inside, more: Intent.() -> Unit = {}) {
     rests()
   }
 
-  /** Makes a touch at a place on the page, in points. */
+  /** Makes a touch at a place on the page, in points, with a button of the pen held or not. */
   fun touch(
     action: Int,
     x: Float,

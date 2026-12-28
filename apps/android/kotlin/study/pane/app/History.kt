@@ -161,6 +161,12 @@ internal class History(private val model: EditableDocumentViewModel) {
     draw()
   }
 
+  /** Gives the names of what the last step wrote, or of one this many steps before it. */
+  fun latest(back: Int = 0): List<String> {
+    val step = stack(forward = false).getOrNull(back) ?: return emptyList()
+    return (moves[step]?.to ?: listOf(step.keyedAnnotation)).map { it.key }
+  }
+
   /** Notes what the step that was just recorded did. */
   private fun remember(from: List<KeyedPdfAnnotation>, to: List<KeyedPdfAnnotation>) {
     stack(forward = false).peek()?.let { moves[it] = Move(from = from.toList(), to = to.toList()) }

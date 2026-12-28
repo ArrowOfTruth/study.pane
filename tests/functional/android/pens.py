@@ -8,6 +8,7 @@ import itertools
 import re
 import time
 
+import pymupdf
 from device import APP, KEY, ROOT, SLOW, WKSHT, adb, push, sh, shot, size, tablet, until
 from kit import (
     AT,
@@ -257,6 +258,48 @@ def button() -> None:
     i = look(leave()[0])
     got = [ink(i, (290, y - 20, 710, y + 20)) for y in (500, 700, 800)]
     assert [n > 200 for n in got] == [False, True, False], got
+
+
+def stays() -> None:
+    """Check that a stroke stays when the pen's button is pressed in the middle of it.
+
+    With each kind of pen: the eraser goes back over it and across another one, which goes. Undo
+    takes the two back one by one, by what is saved each time. After Redo of both, the next press
+    takes that stroke too.
+    """
+    rows = {1: 400, 3: 560, 5: 720}  # the pen, the pencil, and the highlighter
+
+    def there(y: int, d: pymupdf.Document) -> tuple[bool, ...]:
+        page = look(d[0])
+        return tuple(ink(page, (x, y - 30, x + 220, y + 30)) > 40 for x in (290, 690))
+
+    opened()
+    for n, y in rows.items():
+        favorite(1)
+        pen(('p=0.5', (700, y), (900, y)))
+        favorite(n)
+        back = ((400, y), (800, y - 60), (800, y + 60))
+        pen(('p=0.5 b=2', (300, y), (400, y), (500, y), *back))
+        shot(f'stays.{n}')
+        for step, its in (
+            ('the button in the middle', (True, False)),
+            ('Undo', (True, True)),
+            ('Undo', (False, True)),
+        ):
+            if step == 'Undo':
+                tap(step)
+            until(
+                lambda y=y, its=its: there(y, saved()) == its,
+                f'pen {n}, {step}: saved with it {its[0]}, and the other one {its[1]}',
+                30,
+            )
+        tap('Redo')
+        tap('Redo')
+        settle(1)
+        pen(('p=0.5 b', (350, y - 60), (350, y + 60)))
+    d = leave()
+    left = {n: there(y, d) for n, y in rows.items()}
+    assert not any(any(its) for its in left.values()), left
 
 
 def eraser() -> None:

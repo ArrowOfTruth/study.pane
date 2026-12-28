@@ -21,6 +21,10 @@
 -keep class androidx.pdf.annotation.manager.PdfAnnotationsManager { *; }
 -keep class androidx.pdf.ink.WetStrokesViewTouchHandler { *; }
 -keep class androidx.pdf.annotation.repository.** { *; }
+# and for the stroke that stays when the pen's button is pressed in it, on words too (Sheet)
+-keepclassmembers class androidx.pdf.annotation.AnnotationsView { *; }
+-keepclassmembers class androidx.pdf.annotation.highlights.InProgressHighlightsView { *; }
+-keepclassmembers class androidx.pdf.annotation.highlights.WetHighlightsViewTouchHandler { *; }
 # and for a save beside the screen (Saver), which stands in for the PDF
 -keep interface androidx.pdf.EditablePdfDocument { *; }
 -keep interface androidx.pdf.PdfDocument { *; }

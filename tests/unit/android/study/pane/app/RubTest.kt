@@ -78,4 +78,17 @@ internal class RubTest {
     assertTrue(marked.hitAt(x = 50f, y = 45f))
     assertFalse(marked.hitAt(x = 50f, y = 25f))
   }
+
+  @Test
+  fun `the stroke that has to stay does, all its pieces, and nothing else`() {
+    val staying = Staying(ink = "own", mark = null, marks = emptyMap<String, String>())
+    val (first, second, other) = named(box, box, box)
+    val way = Rub.Way(page = 0, x = 0f, y = 30f, toX = 100f, toY = 30f, staying = listOf(staying))
+    assertTrue(Rub.takes(listOf(first, second), way, near))
+    staying.inked(listOf("own")) { listOf("0", "1") }
+    assertFalse(Rub.takes(listOf(first, second), way, near))
+    assertTrue(Rub.takes(listOf(other), way, near))
+    val next = Rub.Way(page = 0, x = 0f, y = 30f, toX = 100f, toY = 30f)
+    assertTrue(Rub.takes(listOf(first, second), next, near))
+  }
 }

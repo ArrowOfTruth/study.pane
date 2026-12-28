@@ -26,8 +26,15 @@ import kotlin.math.min
 @SuppressLint("ViewConstructor") // only this app's code makes one
 internal class Rub(context: Context, private val home: Lasso.Home, private val where: Lasso) :
   View(context) {
-  /** A bit of the eraser's way: from one place on a page to another. */
-  class Way(val page: Int, val x: Float, val y: Float, val toX: Float, val toY: Float) {
+  /** A bit of the eraser's way: from one place on a page to another, and what it leaves there. */
+  class Way(
+    val page: Int,
+    val x: Float,
+    val y: Float,
+    val toX: Float,
+    val toY: Float,
+    var staying: List<Staying> = emptyList(),
+  ) {
     /** Says whether it comes close to a box at all. */
     fun isBy(box: RectF, near: Float): Boolean =
       min(x, toX) <= box.right + near &&
@@ -102,6 +109,9 @@ internal class Rub(context: Context, private val home: Lasso.Home, private val w
   private var isLifted = false
   private var isReading = false
 
+  /** What it leaves until it's lifted. */
+  private var staying = emptyList<Staying>()
+
   /** Where it was last: the page, and the place on it. */
   private var page = 0
   private var at: PointF? = null
@@ -134,8 +144,13 @@ internal class Rub(context: Context, private val home: Lasso.Home, private val w
     work()
   }
 
-  /** Takes a touch of the eraser. */
-  fun touch(event: MotionEvent) {
+  /**
+   * Takes a touch of the eraser.
+   *
+   * It can begin in the middle of a stroke, which has to stay. That was written after whatever the
+   * eraser passed over before and hasn't looked at yet, so that leaves it too.
+   */
+  fun touch(event: MotionEvent, stays: Staying? = null) {
     val action = event.actionMasked
     if (action == MotionEvent.ACTION_DOWN) {
       if (!isOn) {
@@ -146,6 +161,8 @@ internal class Rub(context: Context, private val home: Lasso.Home, private val w
       isOn = true
       isLifted = false
       at = null
+      staying = listOfNotNull(stays)
+      for (way in path) way.staying += staying
     }
     if (action != MotionEvent.ACTION_CANCEL) {
       for (i in 0 until event.historySize) go(
@@ -168,7 +185,7 @@ internal class Rub(context: Context, private val home: Lasso.Home, private val w
     if (to != null) {
       val from = at?.takeIf { here == page } ?: to
       page = here
-      path.add(Way(page = here, x = from.x, y = from.y, toX = to.x, toY = to.y))
+      path.add(Way(page = here, x = from.x, y = from.y, toX = to.x, toY = to.y, staying = staying))
     }
     at = to
   }
@@ -176,13 +193,15 @@ internal class Rub(context: Context, private val home: Lasso.Home, private val w
   /**
    * Looks at what the eraser has passed over since the last time.
    *
-   * A save under way, or a stroke still being handed over, goes first.
+   * A save under way, or a stroke still being handed over, goes first. So does the one it leaves:
+   * it's the step before this one for Undo.
    */
   private fun work() {
     if (!isOn || isReading) return
     val undo = home.undo
     val known = strokes
-    if (undo == null || known == null && (home.isSaving() || undo.isBusy)) {
+    val isMarking = path.any { way -> way.staying.any(Staying::isMarking) }
+    if (undo == null || known == null && (home.isSaving() || undo.isBusy || isMarking)) {
       postDelayed(::work, 40)
       return
     }
@@ -216,7 +235,7 @@ internal class Rub(context: Context, private val home: Lasso.Home, private val w
     while (path.isNotEmpty()) {
       val way = path.removeFirst()
       for (stroke in Pencil.whole(strokes?.get(way.page).orEmpty())) {
-        val isHit = stroke.first().key !in gone && stroke.any { hit(it.annotation, way, near) }
+        val isHit = stroke.first().key !in gone && takes(stroke, way, near)
         if (isHit) {
           stroke.mapTo(gone) { it.key }
           hit.addAll(stroke)
@@ -235,6 +254,12 @@ internal class Rub(context: Context, private val home: Lasso.Home, private val w
   companion object {
     /** How far around the tip it reaches, in dp. */
     private const val NEAR = 8
+
+    /**
+     * Says whether it takes a stroke, which can be in pieces: it's in reach, and hasn't to stay.
+     */
+    fun takes(stroke: List<KeyedPdfAnnotation>, way: Way, near: Float): Boolean =
+      way.staying.none { it.isIt(stroke) } && stroke.any { hit(it.annotation, way, near) }
 
     /** Says whether a stroke is in reach of its way: near its outline, or under the tip. */
     fun hit(stroke: PdfAnnotation, way: Way, near: Float): Boolean =

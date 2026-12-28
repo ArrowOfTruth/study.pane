@@ -16,8 +16,12 @@ import androidx.pdf.PdfDocument
 import androidx.pdf.PdfWriteHandle
 import androidx.pdf.R as PdfR
 import androidx.pdf.annotation.AnnotationsView
+import androidx.pdf.annotation.content.PdfAnnotation
+import androidx.pdf.annotation.highlights.InProgressHighlightsView
+import androidx.pdf.annotation.highlights.WetHighlightsViewTouchHandler
 import androidx.pdf.ink.EditableDocumentViewModel
 import androidx.pdf.ink.EditablePdfViewerFragment
+import androidx.pdf.ink.WetStrokesViewTouchHandler
 import androidx.pdf.view.PdfView
 import androidx.pdf.viewer.fragment.R as ViewerR
 import androidx.test.espresso.idling.CountingIdlingResource
@@ -54,6 +58,9 @@ internal class Sheet : EditablePdfViewerFragment(), Lasso.Home {
   /** Counts the strokes that were started and aren't handed over yet. */
   private val strokes = CountingIdlingResource("strokes")
   private var pencil: Pencil? = null
+
+  /** The strokes that have to stay, for as long as they may not be on their page yet. */
+  private val staying = mutableListOf<Staying>()
   private var pages = 0
 
   /** The page asked for last: it takes a moment to be there. */
@@ -83,6 +90,45 @@ internal class Sheet : EditablePdfViewerFragment(), Lasso.Home {
    * lose them. (Its flush() does it at once, but can crash the pen's drawing.)
    */
   fun isDrawing(): Boolean = !strokes.isIdleNow || pencil?.isBusy() == true
+
+  /** Follows the stroke that's being written: it's about to end, and has to stay (Hand). */
+  fun stays(): Staying {
+    val inks = WetStrokesViewTouchHandler::class.java
+    val views = AnnotationsView::class.java
+    val lights = InProgressHighlightsView::class.java
+    val markers = WetHighlightsViewTouchHandler::class.java
+    val brush = its("wetStrokesViewTouchHandler")
+    val words =
+      History.get(type = views, field = "inProgressHighlightsView", of = checkNotNull(ink))
+    val marker = History.find(type = lights, field = "touchHandler", of = words)
+    val mark = marker?.let { History.find(type = markers, field = "currentAnnotationId", of = it) }
+    val now =
+      Staying(
+        ink = History.find(type = inks, field = "currentStrokeId", of = brush),
+        mark = mark,
+        marks = History.get(type = lights, field = "activeHighlights", of = words) as Map<*, *>,
+      )
+    staying.removeAll { !it.isComing() }
+    staying.add(now)
+    return now
+  }
+
+  private inner class Marks : AnnotationsView.OnAnnotationEditListener {
+    override fun onAnnotationCreated(annotation: PdfAnnotation) {
+      val last = undo?.latest().orEmpty()
+      for (its in staying) its.marked(last)
+    }
+
+    override fun onAnnotationError(throwable: Throwable) {
+      for (its in staying) its.failed()
+    }
+  }
+
+  private fun placed(ids: List<InProgressStrokeId>, isAny: Boolean) {
+    for (its in staying) {
+      its.inked(ids) { back -> if (isAny) undo?.latest(back).orEmpty() else emptyList() }
+    }
+  }
 
   override fun isSaving(): Boolean = desk?.run { saves.isWriting } != false || isDrawing()
 
@@ -254,7 +300,15 @@ internal class Sheet : EditablePdfViewerFragment(), Lasso.Home {
     @Suppress("UNCHECKED_CAST") // that's what it's a map of
     val pages = its("strokeIdToPageNumMap") as Map<InProgressStrokeId, Int>
     val theirs = its("wetStrokesOnFinishedListener") as InProgressStrokesFinishedListener
-    pencil = Pencil(view = live, theirs = theirs, pages = pages) { undo?.add(it) }
+    pencil =
+      Pencil(
+        view = live,
+        theirs = theirs,
+        pages = pages,
+        then = { undo?.add(it) },
+        placed = ::placed,
+      )
+    ink?.addOnAnnotationEditListener(Marks())
     for (id in SPINNERS) view.findViewById<ProgressBar>(id)?.indeterminateDrawable = null
     (requireActivity() as WkshtActivity).begin(this)
   }

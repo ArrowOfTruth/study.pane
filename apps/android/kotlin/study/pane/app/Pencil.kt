@@ -29,13 +29,15 @@ import java.util.concurrent.Executors
  * other, in any PDF viewer.
  *
  * `theirs` goes on taking every other stroke. `then` gets each finished pencil stroke, in one piece
- * or several.
+ * or several. `placed` hears which strokes have just been put on their page, in order, and whether
+ * there was anything to put there.
  */
 internal class Pencil(
   private val view: InProgressStrokesView,
   private val theirs: InProgressStrokesFinishedListener,
   private val pages: Map<InProgressStrokeId, Int>,
   private val then: (List<PdfAnnotation>) -> Unit,
+  private val placed: (List<InProgressStrokeId>, Boolean) -> Unit,
 ) : InProgressStrokesFinishedListener {
   private val main = Handler(Looper.getMainLooper())
 
@@ -55,12 +57,8 @@ internal class Pencil(
     val mine = strokes.filterValues { families.containsValue(it.brush.family) }
     val rest = strokes - mine.keys
     if (rest.isNotEmpty()) {
-      if (left == 0) {
-        theirs.onStrokesFinished(rest)
-      } else {
-        // After the pencil stroke before it, so Undo goes in order
-        aside({}) { theirs.onStrokesFinished(rest) }
-      }
+      // After the pencil stroke before it, so Undo goes in order
+      if (left == 0) give(rest) else aside({}) { give(rest) }
     }
     // Beside the screen's own work, or the next stroke would wait for a large one
     for ((id, stroke) in mine) {
@@ -69,8 +67,14 @@ internal class Pencil(
         ->
         view.removeFinishedStrokes(setOf(id))
         if (shades.isNotEmpty()) then(shades)
+        placed(listOf(id), shades.isNotEmpty())
       }
     }
+  }
+
+  private fun give(strokes: Map<InProgressStrokeId, Stroke>) {
+    theirs.onStrokesFinished(strokes)
+    placed(strokes.keys.toList(), true)
   }
 
   /** Does the first beside the screen's own work, and then the second on the screen. */

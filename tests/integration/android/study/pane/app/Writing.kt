@@ -6,7 +6,10 @@ import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.MotionEvent
 import androidx.pdf.annotation.content.KeyedPdfAnnotation
+import androidx.pdf.annotation.content.PathPdfObject
+import androidx.pdf.annotation.content.StampAnnotation
 import java.io.IOException
+import kotlin.math.abs
 
 /**
  * Writing on a wksht, where it can go wrong.
@@ -27,6 +30,7 @@ internal class Writing(private val on: Inside) {
     erases()
     circles()
     pens()
+    stays()
     waits()
     library()
     fails()
@@ -109,11 +113,18 @@ internal class Writing(private val on: Inside) {
     step(forward = false, count = 2)
   }
 
-  /** Draws with the pen on the screen itself, as Android hands it over. */
-  private fun pen(vararg places: Pair<Float, Float>, end: Int?) {
+  /**
+   * Draws with the pen on the screen itself, as Android hands it over.
+   *
+   * Its button is held from one of the places on, if at all.
+   */
+  private fun pen(vararg places: Pair<Float, Float>, end: Int?, from: Int = places.size + 1) {
     val (left, top) = on.main { IntArray(2).also(desk.lasso::getLocationOnScreen) }
+    var count = 0
     val send = { action: Int, (x, y): Pair<Float, Float> ->
-      val event = its.touch(action, x, y)
+      val button = if (count >= from) MotionEvent.BUTTON_STYLUS_PRIMARY else 0
+      val event = its.touch(action = action, x = x, y = y, button = button)
+      count++
       event.offsetLocation(left.toFloat(), top.toFloat())
       on.sendPointerSync(event)
       SystemClock.sleep(10) // as a pen does
@@ -145,15 +156,55 @@ internal class Writing(private val on: Inside) {
       on.main { screen.dispatchTouchEvent(its.touch(action, x = 700f, y = 600f)) }
     }
     pen(700f to 650f, end = MotionEvent.ACTION_CANCEL) // so Android knows that it's up
-    // The tip is still on that stroke, so the eraser takes it, and Undo has it
-    has(before + 1)
-    step(forward = false, count = before + 2)
+    // The tip is still on that stroke, and yet the eraser leaves it
+    has(before + 2)
     val button = KeyEvent.KEYCODE_STYLUS_BUTTON_PRIMARY
     check(on.main { hand.key(Inside.key(button)) })
     pen(150f to 390f, 150f to 410f, end = MotionEvent.ACTION_UP)
     check(on.main { hand.key(KeyEvent(KeyEvent.ACTION_UP, button)) })
     check(!on.main { hand.key(Inside.key(KeyEvent.KEYCODE_A)) })
     has(before + 1)
+  }
+
+  /**
+   * The button in the middle of a stroke, with each kind of pen, and on words.
+   *
+   * What was being written stays, though the eraser goes back over it, and what else it meets goes.
+   * Each is a step of its own for Undo and Redo, and the next time the button takes that stroke
+   * too.
+   */
+  private fun stays() {
+    val pens = desk.pens
+    val used = checkNotNull(on.main(pens::now))
+    for ((pen, y) in listOf("PEN 3 #DD0000" to 450f, LEAD to 450f, LIGHT to 450f, LIGHT to 76f)) {
+      val before = its.all().size
+      its.write(its.stroke(x = 500f, y = y))
+      on.main { Its(pens).call("use", Ink.of(pen)) }
+      val there = { what: String, isOwn: Boolean, isOther: Boolean ->
+        has(before + listOf(isOwn, isOther).count { it })
+        val row = its.places().filter { abs(it.centerY() - y) < NEAR }
+        check(row.any { it.left < 200 } == isOwn && row.any { it.left > 400 } == isOther) {
+          "$pen at $y, $what: $row"
+        }
+      }
+      val back = arrayOf(100f to y, 60f to y, 550f to y - 20, 550f to y + 20)
+      pen(20f to y, 60f to y, 100f to y, 140f to y, *back, end = MotionEvent.ACTION_UP, from = 4)
+      there("the button in the middle", true, false)
+      val shape = (its.all().last().annotation as StampAnnotation).pdfObjects.first()
+      val corners = (shape as PathPdfObject).inputs.size
+      check(corners < BOX == y < 100) { "$pen at $y: on words it's a box, and else ink: $corners" }
+      on.main { sheet.step(forward = false) }
+      there("Undo", true, true)
+      on.main { sheet.step(forward = false) }
+      there("Undo again", false, true)
+      on.main { sheet.step(forward = true) }
+      there("Redo", true, true)
+      on.main { sheet.step(forward = true) }
+      there("Redo again", true, false)
+      pen(80f to y - 20, 80f to y + 20, end = MotionEvent.ACTION_UP, from = 0)
+      there("the button once more", false, false)
+    }
+    on.main { Its(pens).call("use", used) }
   }
 
   /** What the pen starts while a save goes on is done right after it. */
@@ -254,5 +305,14 @@ internal class Writing(private val on: Inside) {
     const val SAMSUNGS_UP = 212
     const val SAMSUNGS_MOVE = 213
     const val PEN = MotionEvent.TOOL_TYPE_STYLUS
+
+    const val LEAD = "PENCIL 1.5 #2B2B2B"
+    const val LIGHT = "HIGHLIGHTER 24 #FFFF00"
+
+    /** How far from its row the middle of a stroke can be, in points. */
+    const val NEAR = 15f
+
+    /** More corners than a box along words has, and fewer than a line of ink. */
+    const val BOX = 10
   }
 }

@@ -142,8 +142,13 @@ internal class Hand(private val sheet: Sheet, private val desk: Desk) : View.OnT
     brush.brushForInking = if (pen.kind == Ink.LEAD) Pencil.brush(pen) else Press.pen(pen)
   }
 
-  /** Hears that the button is pressed while writing: that stroke ends here, and stays. */
+  /**
+   * Hears that the button is pressed while writing: that stroke ends here, and stays.
+   *
+   * The tip is still on it, so the eraser is told to leave it until the pen is lifted.
+   */
   private fun turn(view: View, event: MotionEvent) {
+    val staying = sheet.stays()
     val last = MotionEvent.obtain(event)
     last.action = MotionEvent.ACTION_UP
     write(view, last)
@@ -151,12 +156,12 @@ internal class Hand(private val sheet: Sheet, private val desk: Desk) : View.OnT
     does = Does.ERASE
     val first = MotionEvent.obtainNoHistory(event)
     first.action = MotionEvent.ACTION_DOWN
-    erase(first)
+    erase(first, staying)
     first.recycle()
   }
 
-  private fun erase(event: MotionEvent) {
-    if (desk.pens.isVisible()) desk.rub.touch(event)
+  private fun erase(event: MotionEvent, staying: Staying? = null) {
+    if (desk.pens.isVisible()) desk.rub.touch(event, staying)
     val action = event.actionMasked
     if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) isHovered = false
   }
