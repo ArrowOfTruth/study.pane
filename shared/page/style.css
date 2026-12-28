@@ -5236,7 +5236,7 @@ input[type='range']:focus-visible {
     padding: 0 20px;
   }
 
-  main {
+  main:where(.app > *, .settings) {
     flex: 1;
     min-height: 0;
     padding: 10px 16px 104px;
