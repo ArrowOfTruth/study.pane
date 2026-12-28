@@ -4,6 +4,7 @@ import android.app.Activity
 import android.app.ActivityManager
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import java.util.concurrent.ConcurrentHashMap
 import org.json.JSONArray
@@ -42,7 +43,14 @@ internal class PartActivity : MainActivity() {
       } else {
         part.replaceFirstChar(Char::uppercaseChar).replace(oldChar = '.', newChar = ' ')
       }
-    setTaskDescription(ActivityManager.TaskDescription.Builder().setLabel(name).build())
+    setTaskDescription(
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        ActivityManager.TaskDescription.Builder().setLabel(name).build()
+      } else {
+        @Suppress("DEPRECATION") // an older Android has only this
+        ActivityManager.TaskDescription(name)
+      },
+    )
     title = name
     tell("null")
   }
