@@ -169,6 +169,15 @@ class Building(Case):
         self.assertEqual(len(self.programs.ran), ran)
         self.assertEqual(len(list((self.folder / 'away/build/compiled').iterdir())), 2)
 
+    def test_a_readme_is_no_part_of_the_app(self) -> None:
+        """A readme is no part of the app."""
+        self.instead(build_app, PANE=self.folder, HERE=self.folder / 'apps/android', SHARED=[])
+        self.put('tools/build/build_app.py')
+        self.put('apps/android/kotlin/A.kt')
+        was = build_app.fingerprint()
+        self.put('apps/android/readme.md', 'what the folder is for')
+        self.assertEqual(build_app.fingerprint(), was)
+
     def test_what_is_in_an_app(self) -> None:
         """What is in an app."""
         its = {'a': '1', 'META-INF__X.RSA': 'key'}

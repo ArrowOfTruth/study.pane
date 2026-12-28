@@ -54,6 +54,13 @@ class Record(Case):
             tested.main(['went', 'windows'])
         return self.printed.getvalue()
 
+    def test_a_readme_is_no_part_of_the_code(self) -> None:
+        """A readme is no part of the code."""
+        self.put('apps/windows/a.js')
+        was = tested.pane(self.folder, ('apps/windows',))
+        self.put('apps/windows/readme.md', 'what the folder is for')
+        self.assertEqual(tested.pane(self.folder, ('apps/windows',)), was)
+
     def test_how_window_tests_went(self) -> None:
         """How window tests went."""
         self.assertIn('0 of 2 have passed', self.tell())

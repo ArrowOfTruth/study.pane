@@ -94,7 +94,8 @@ def sha(f: Path) -> str:
 def pane(at: Path = PANE, parts: tuple[str, ...] = PARTS) -> str:
     """One hash of all the pane's code, the app's and the tests' too, or only of these.
 
-    Line endings don't count: git can change them.
+    Line endings don't count: git can change them. Nor does a folder's readme.md, which only says
+    what belongs there.
     """
     h = hashlib.sha256()
     for f in sorted(
@@ -102,7 +103,7 @@ def pane(at: Path = PANE, parts: tuple[str, ...] = PARTS) -> str:
         key=lambda p: p.relative_to(at).as_posix(),
     ):  # the same order on every computer
         n = f.relative_to(at)
-        if not {'signing', '__pycache__'} & set(n.parts):
+        if n.name != 'readme.md' and not {'signing', '__pycache__'} & set(n.parts):
             h.update(f'{n.as_posix()}\n'.encode() + f.read_bytes().replace(b'\r\n', b'\n'))
     h.update(build_pages.how(at).encode())
     return h.hexdigest()

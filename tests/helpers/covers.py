@@ -65,7 +65,9 @@ def files(kind: str) -> dict[str, str]:
             *(
                 p
                 for p in (PANE / 'apps/android').rglob('*')
-                if p.is_file() and not {'signing', '__pycache__'} & set(p.parts)
+                if p.is_file()
+                and p.name != 'readme.md'
+                and not {'signing', '__pycache__'} & set(p.parts)
             ),
         ]
     else:
@@ -255,6 +257,7 @@ def test() -> None:
     """Check this script on made-up cases."""
     for kind in ('windows', 'tablet'):
         its, parts, by = files(kind), tests(kind), table(kind)
+        assert not [f for f in its if f.endswith('/readme.md')], f'{kind}: a readme breaks no test'
         gone = [f for f in by if f not in its]
         assert not gone, f'{kind}: covers.json names files that are not there: {gone}'
         plain = {t.removeprefix('phone_') for t in parts}

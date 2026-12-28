@@ -261,7 +261,8 @@ def look(res: Path) -> None:
 def fingerprint() -> str:
     """One hash of everything the app is made from.
 
-    Line endings don't count: git can change them.
+    Line endings don't count: git can change them. Nor does a folder's readme.md, which isn't in
+    the app.
     """
     h = hashlib.sha256(build_pages.how().encode())
     for f in [
@@ -271,7 +272,9 @@ def fingerprint() -> str:
             (
                 p
                 for p in HERE.rglob('*')
-                if p.is_file() and not {'signing', '__pycache__'} & set(p.relative_to(HERE).parts)
+                if p.is_file()
+                and p.name != 'readme.md'
+                and not {'signing', '__pycache__'} & set(p.relative_to(HERE).parts)
             ),
             key=lambda p: p.relative_to(HERE).as_posix(),
         ),
