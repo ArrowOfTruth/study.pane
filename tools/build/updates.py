@@ -14,8 +14,9 @@ as better practice: don't put a version, a range, or a lock on anything "to be s
     python tools/build/updates.py hold <name> <version> <why>     leave out one version that breaks
         something. <name> as this script says it, or Java, Python, Node, pymupdf, pillow
     python tools/build/updates.py names          what .github asks for of Java, Python, and Node
-    python tools/build/updates.py test           its own test cases, and that libs.txt can be
-        worked out again as it is
+    python tools/build/updates.py libs           whether libs.txt comes out the same when it's
+        worked out again, from Google's and Maven's lists. GitHub does it at every run
+    python tools/build/updates.py test           its own test cases, without the internet
 
 Nobody picks a version. What a build got is written down (VERSION in get_program.py, libs.txt,
 build_app.py, installer/), with fingerprints, so all the computers of one run use the same, and it
@@ -790,6 +791,22 @@ def latest() -> None:
 
 # ---- its own tests
 
+ASKS = 'python3 tools/build/updates.py libs'  # how a run on GitHub asks for this
+
+
+def libs() -> int:
+    """Work libs.txt out again, say what's different, and return how much that is."""
+    have = listed()
+    now = {k: v[:2] for k, v in have.items()}
+    found = resolve(in_use(have))
+    bad = [
+        f'{":".join(k)}: libs.txt has {now.get(k)}, worked out {found.get(k)}'
+        for k in sorted(set(found) | set(now))
+        if found.get(k) != now.get(k)
+    ]
+    print('\n'.join(bad) or f'libs.txt comes out the same: {len(now)} parts')
+    return len(bad)
+
 
 def trials() -> tuple[str, str]:
     """Return what taking a newer version changes, on copies."""
@@ -905,14 +922,11 @@ def test() -> None:
         [],
         "only GitHub's own steps",
     )
-    have = listed()
-    now = {k: v[:2] for k, v in have.items()}
-    found = resolve(in_use(have))
-    bad += [
-        f'{":".join(k)}: libs.txt has {now.get(k)}, worked out {found.get(k)}'
-        for k in sorted(set(found) | set(now))
-        if found.get(k) != now.get(k)
-    ]
+    same(
+        [f.name for f in FLOWS if ASKS in f.read_text(encoding='utf-8')],
+        ['tests.yml'],
+        'GitHub works libs.txt out again, since this has no internet',
+    )
     print('\n'.join(bad) or 'updates.py: all passed')
     sys.exit(1 if bad else 0)
 
@@ -921,6 +935,8 @@ def main(a: list[str]) -> None:
     """Do what the command says."""
     if a == ['test']:
         test()
+    elif a == ['libs']:
+        sys.exit(1 if libs() else 0)
     elif a == ['latest']:
         latest()
     elif len(a) == 4 and a[0] == 'hold':

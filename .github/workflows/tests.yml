@@ -79,6 +79,9 @@ jobs:
         env:
           PANE_AWAY: '${{ runner.temp }}/away'
         run: python3 tools/release/github.py own
+      - name: "work out the Android app's libraries again, from Google's and Maven's lists"
+        if: ${{ !cancelled() }} # also when a script's own test failed, as it was when this was a part of them
+        run: python3 tools/build/updates.py libs
 
   app:
     name: 'build the Android app, and test its own rules one by one'

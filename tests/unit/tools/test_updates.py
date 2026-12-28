@@ -413,7 +413,28 @@ class Commands(Case):
 
     def test_a_fault_in_its_own_cases_is_said(self) -> None:
         """A fault in its own cases is said."""
-        self.instead(updates, trials=lambda: ('one', 'other'), resolve=lambda *_: {})
+        self.instead(updates, trials=lambda: ('one', 'other'), FLOWS=[])
         self.stops('1', updates.test)
         self.assertTrue(re.search("'one', not 'other'", self.printed.getvalue()))
-        self.assertIn('libs.txt has', self.printed.getvalue())
+        self.assertIn('GitHub works libs.txt out again', self.printed.getvalue())
+
+    def test_its_own_cases_need_no_internet(self) -> None:
+        """Its own cases need no internet."""
+        site = Site({})
+        self.instead(urllib.request, urlopen=site.urlopen)
+        self.stops('0', updates.test)
+        self.assertEqual(site.asked, [])
+
+    def test_the_list_is_worked_out_again(self) -> None:
+        """The list is worked out again."""
+        its = {('g', 'a'): ('1', 'aar'), ('g', 'b'): ('2', 'jar')}
+        self.instead(updates, ROOTS=('g:a',), resolve=lambda _: its)
+        self.instead(updates, LIBS=self.put('libs.txt', 'g:a:1 aar 0\ng:b:2 jar 0\n'))
+        self.stops('0', updates.main, ['libs'])
+        self.assertIn('the same: 2 parts', self.printed.getvalue())
+        for wrong in ('g:b:1 jar 0', 'g:b:2 aar 0', '', 'g:b:2 jar 0\ng:c:1 jar 0'):
+            self.put('libs.txt', f'g:a:1 aar 0\n{wrong}\n')
+            self.stops('1', updates.main, ['libs'])
+        said = self.printed.getvalue()
+        self.assertIn("g:b: libs.txt has ('1', 'jar'), worked out ('2', 'jar')", said)
+        self.assertIn("g:c: libs.txt has ('1', 'jar'), worked out None", said)
