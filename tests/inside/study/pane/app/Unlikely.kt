@@ -6,6 +6,7 @@ import android.view.MotionEvent
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import androidx.pdf.view.PdfView
+import androidx.test.espresso.idling.CountingIdlingResource
 import java.io.File
 import java.io.IOException
 import java.util.concurrent.atomic.AtomicReference
@@ -116,15 +117,15 @@ internal class Unlikely(private val on: Inside) {
   private fun waits(screen: WkshtActivity) {
     val desk = checkNotNull(screen.desk)
     val sheet = desk.sheet
-    val counter = Its(sheet).get<Any>("strokes")
+    val counter = Its(sheet).get<CountingIdlingResource>("strokes")
     on.main {
-      Its(counter).call("increment")
+      counter.increment()
       check(sheet.isDrawing() && !desk.isResting())
       sheet.fit(high = true)
       sheet.step(forward = false)
       check(sheet.isWaiting())
       desk.saves.save()
-      Its(counter).call("decrement")
+      counter.decrement()
     }
     on.wait("nothing waiting") { !sheet.isWaiting() && desk.saves.isDone() }
     on.wait("the page fitted") { desk.side.isHigh == true }

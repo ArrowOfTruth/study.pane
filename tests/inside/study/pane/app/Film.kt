@@ -1,14 +1,18 @@
 package study.pane.app
 
 import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
 import android.media.AudioManager
 import android.media.MediaPlayer
 import android.view.KeyEvent
 import android.view.MotionEvent
+import android.view.TextureView
 import android.widget.SeekBar
 import android.widget.TextView
 import java.io.File
+import org.json.JSONArray
+import org.json.JSONObject
 
 /**
  * The vid in its small window beside a wksht.
@@ -42,6 +46,9 @@ internal class Film(private val on: Inside) {
     ends()
     breaks()
     streams()
+    loads()
+    odd()
+    bare()
     on.main {
       vid.close()
       vid.close()
@@ -55,7 +62,7 @@ internal class Film(private val on: Inside) {
 
   private fun plays() = on.main(vid::isPlaying)
 
-  private fun says() = Its(vid).get<TextView>("says").text.toString()
+  private fun says() = Its(vid).get<TextView>(SAYS).text.toString()
 
   /** A call, or another app that wants to be heard. */
   private fun calls() {
@@ -124,7 +131,7 @@ internal class Film(private val on: Inside) {
 
   /** Its end, and beginning again. */
   private fun ends() {
-    val player = Its(vid).find("player")
+    val player = Its(vid).find(PLAYER)
     does("seek", 39_500)
     on.wait("the vid's end") { Its(vid).get<Boolean>("hasEnded") }
     on.press(PLAY)
@@ -133,16 +140,16 @@ internal class Film(private val on: Inside) {
     does("ended", other) // an older one's end means nothing
     does("prepared", other)
     other.release()
-    check(Its(vid).find("player") === player && plays())
+    check(Its(vid).find(PLAYER) === player && plays())
   }
 
   /** One that breaks, and one that can't be opened at all. */
   private fun breaks() {
-    does("charged") // it's on the device, so nothing happens
+    does(CHARGED) // it's on the device, so nothing happens
     check(plays())
     does("failed", "1, 2")
     check(says() == "This vid can't be played (1, 2).") { says() }
-    does("load", "/none/such")
+    does(LOAD, "/none/such")
     on.wait("it says that it's broken") { "can't be played" in says() }
     does("open")
     on.wait("it plays again", vid::isPlaying)
@@ -151,7 +158,7 @@ internal class Film(private val on: Inside) {
   /** One that comes from OneDrive: the Wi-Fi goes, or its address is over. */
   private fun streams() {
     Its(vid).set(STREAMED, true)
-    does("charged")
+    does(CHARGED)
     check(says() == Playing.COSTS) { says() }
     on.press(PLAY) // it's on the device after all
     on.wait("it plays", vid::isPlaying)
@@ -165,7 +172,105 @@ internal class Film(private val on: Inside) {
     check(aside.renameTo(file))
   }
 
+  /** It begins where you were unless that's its very end, and waits when you stopped it. */
+  private fun loads() {
+    val file = checkNotNull(Playing.here(screen, Inside.KEY)).path
+    val loads = { from: Int, isWanted: Boolean ->
+      on.main {
+        Its(vid).set(FROM, from)
+        Its(vid).set("isWanted", isWanted)
+        Its(vid).call(LOAD, file)
+      }
+      on.wait("it can play") { Its(vid).get<Boolean>(READY) }
+    }
+    loads(39_990, true)
+    on.wait("it plays from its beginning", vid::isPlaying)
+    Its(vid).set(STREAMED, true)
+    loads(20_000, false)
+    check(!plays()) { "it plays though you stopped it" }
+    check(on.main { Its(vid).get<TextView>(SAYS).isShown }) { "nothing's said until its picture" }
+    does("info", MediaPlayer.MEDIA_INFO_BUFFERING_START)
+    check(says() == "Loading")
+    does("info", MediaPlayer.MEDIA_INFO_BUFFERING_END)
+    does("info", 0)
+    check(!on.main { Its(vid).get<TextView>(SAYS).isShown })
+    Its(vid).set(STREAMED, false)
+    val bad = File(context.cacheDir, "bad.mkv").apply { writeText("no vid") }
+    does(LOAD, bad.path)
+    on.wait("it says that it isn't a vid") { "can't be played (" in says() }
+    bad.delete()
+    does("open")
+    on.wait("it can play again") { Its(vid).get<Boolean>(READY) }
+  }
+
+  /** Its player is gone, its picture's place goes and comes back, and an hour is said as one. */
+  private fun odd() {
+    val picture = Its(vid).get<TextureView>("picture")
+    on.wait("its picture") { picture.surfaceTexture != null }
+    on.main {
+      val texture = checkNotNull(picture.surfaceTexture)
+      vid.onSurfaceTextureSizeChanged(texture, 1, 1)
+      check(vid.onSurfaceTextureDestroyed(texture))
+      check(vid.onSurfaceTextureDestroyed(texture))
+      vid.onSurfaceTextureAvailable(texture, 1, 1)
+    }
+    val clock = Its(checkNotNull(Its(vid).find("Companion")))
+    check(clock.call(CLOCK, 3_700, true) == "1:01:40")
+    check(clock.call(CLOCK, 100, false) == "1:40")
+    on.main {
+      val player = Its(vid).get<MediaPlayer>(PLAYER)
+      Its(vid).call(CLOCK, 0)
+      Its(vid).set("isDragging", true)
+      Its(vid).call(CLOCK, 30_000)
+      Its(vid).set("isDragging", false)
+      player.release()
+      Its(vid).set(FROM, 5_000)
+      check(Its(vid).ask<Int>("now") == 5_000) { "it forgot where it was" }
+      Its(vid).call("rate", player)
+      Its(vid).set(PLAYER, null)
+      Its(vid).set(READY, false)
+      for (name in listOf("start", "report", "showPlay")) Its(vid).call(name)
+      Its(vid).call("seek", 1_000)
+      Its(vid).call("open")
+    }
+    on.wait("it can play once more") { Its(vid).get<Boolean>(READY) }
+  }
+
+  /** One that isn't in the list, so it has no captions, no turns, and no copy anywhere. */
+  private fun bare() {
+    val room =
+      object : Beside.Room {
+        override fun room(left: Int, top: Int, right: Int, settled: Boolean) = Unit
+
+        override fun close() = Unit
+      }
+    for (key in listOf("test.999|none", ODD)) {
+      val turns = JSONArray("""[[3, 1], [9, 2], "none"]""")
+      val kept = context.getSharedPreferences("vids", Context.MODE_PRIVATE)
+      val all = JSONObject(kept.getString("all", null) ?: "{}")
+      Store.vids(context, "${all.put(ODD, JSONObject().put("turns", turns).put("at", 4))}")
+      Store.spot(context, key = ODD, what = """{"at": 4}""")
+      on.main {
+        val its = Vid(screen, key, room)
+        check(!Its(its).get<Said>("said").any() && its.turns() == (key == ODD))
+        check(its.page() == if (key == ODD) 1 else 0)
+        check(Its(its).get<TextView>(SAYS).text == "There's no saved copy of this vid.")
+        its.lay(width = 0, height = 0, bar = 0)
+        its.close()
+        Its(its).call(CHARGED)
+      }
+    }
+  }
+
   private companion object {
+    const val CHARGED = "charged"
+    const val CLOCK = "clock"
+    const val FROM = "from"
+    const val LOAD = "load"
+    const val ODD = "test.999|odd"
+    const val PLAYER = "player"
+    const val SAYS = "says"
+    const val READY = "isReady"
     const val HEARD = "heard"
     const val STREAMED = "isStreamed"
     const val PLAY = "Play or pause"

@@ -171,6 +171,7 @@
       "Lent": ["unit", "functional", "reliability"],
       "Live": ["unit", "functional", "reliability"],
       "Net": ["unit", "functional"],
+      "Paper": ["unit", "reliability"],
       "Pass": ["unit", "functional", "reliability"],
       "Patience": ["unit", "reliability"],
       "Pencil": ["unit", "reliability"],

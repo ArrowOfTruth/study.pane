@@ -689,7 +689,9 @@ def one(t: FunctionType, name: int | str) -> bool:
     crash = ('FATAL EXCEPTION: ' in log and f'Process: {APP}' in log) or re.search(
         r'am_crash.*\b' + re.escape(APP), sh('logcat -b events -d -s am_crash:I')
     )  # the second: also one in native code, as in a library that draws
-    if not wrong and 'picture had no size' in log:
+    # one of the tests inside the app gives the guard that fault on purpose
+    given = t.__name__ == 'inside_unlikely'
+    if not wrong and not given and 'picture had no size' in log:
         wrong = 'a page was gone to before its view had a size (Guard)'
     ok = not (wrong or crash)
     slow = ''

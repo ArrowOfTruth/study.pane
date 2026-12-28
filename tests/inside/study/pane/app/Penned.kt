@@ -1,0 +1,103 @@
+package study.pane.app
+
+import android.content.Intent
+import android.graphics.RectF
+import android.os.SystemClock
+import android.view.InputDevice
+import android.view.MotionEvent
+import androidx.pdf.annotation.content.KeyedPdfAnnotation
+import androidx.pdf.annotation.content.PathPdfObject
+import androidx.pdf.annotation.content.PathPdfObject.PathInput
+import androidx.pdf.annotation.content.PdfAnnotation
+import androidx.pdf.annotation.content.StampAnnotation
+
+/** A wksht that's open, for the tests that write on it. */
+internal class Penned(private val on: Inside, more: Intent.() -> Unit = {}) {
+  /** Its screen, what's on that, the PDF itself, and what can be undone. */
+  val screen: WkshtActivity =
+    on.open(WkshtActivity::class) {
+      putExtra("path", Inside.WKSHT)
+      more()
+    }
+  val desk: Desk = on.until("the wksht") { screen.desk?.takeIf { it.sheet.isReady } }
+  val sheet: Sheet = desk.sheet
+  val undo: History = on.until("its history") { sheet.undo }
+
+  /** Where the first page is on the screen. */
+  val page: RectF = on.until("its first page") { desk.lasso.page(0)?.takeIf { sheet.isSized() } }
+
+  /** When the pen was put down. */
+  private var began = 0L
+
+  /** Makes a stroke across this place, in points. */
+  fun stroke(x: Float, y: Float): PdfAnnotation {
+    val ways = listOf(PathInput.MOVE_TO, PathInput.LINE_TO, PathInput.LINE_TO, PathInput.LINE_TO)
+    val places = listOf(x to y, x + LONG to y, x + LONG to y + 4, x to y + 4)
+    val inputs =
+      places.zip(ways) { (across, down), way -> PathInput(x = across, y = down, command = way) }
+    val shape = PathPdfObject(BLACK, 1f, inputs)
+    return StampAnnotation(0, RectF(x, y, x + LONG, y + 4), listOf(shape))
+  }
+
+  /** Gives everything that's written on the first page. */
+  fun all(): List<KeyedPdfAnnotation> {
+    var its: List<KeyedPdfAnnotation>? = null
+    on.main { undo.strokes(listOf(0)) { its = it?.get(0) } }
+    return on.until("the strokes") { its }
+  }
+
+  /** Gives where each of them is. */
+  fun places(): List<RectF> = all().map { (it.annotation as StampAnnotation).bounds }
+
+  /** Waits until all that was asked of it is done. */
+  fun rests() {
+    on.wait("the history at rest") { !undo.isBusy && !sheet.isSaving() && !desk.rub.isBusy() }
+  }
+
+  /** Writes these, as one step. */
+  fun write(vararg pieces: PdfAnnotation) {
+    on.main { undo.add(pieces.toList()) }
+    rests()
+  }
+
+  /** Makes a touch at a place on the page, in points. */
+  fun touch(action: Int, x: Float, y: Float, tool: Int = PEN): MotionEvent {
+    val by = page.width() / WIDE
+    val at = MotionEvent.PointerCoords()
+    at.x = page.left + x * by
+    at.y = page.top + y * by
+    at.pressure = 0.5f
+    val its = MotionEvent.PointerProperties()
+    its.id = 0
+    its.toolType = tool
+    val now = SystemClock.uptimeMillis()
+    if (action == MotionEvent.ACTION_DOWN) began = now
+    val held = arrayOf(its)
+    return MotionEvent.obtain(began, now, action, 1, held, arrayOf(at), 0, 0, 1f, 1f, 0, 0, FROM, 0)
+  }
+
+  /** Hands touches at these places to a tool, and lifts the pen in this way, or doesn't. */
+  fun drag(vararg places: Pair<Float, Float>, end: Int?, to: (MotionEvent) -> Unit) {
+    val send = { action: Int, (x, y): Pair<Float, Float> ->
+      on.main {
+        desk.rest.touch() // so no save comes meanwhile
+        val event = touch(action, x, y)
+        to(event)
+      }
+      SystemClock.sleep(10) // as a pen does
+    }
+    send(MotionEvent.ACTION_DOWN, places.first())
+    for (place in places.drop(1)) send(MotionEvent.ACTION_MOVE, place)
+    if (end != null) send(end, places.last())
+  }
+
+  companion object {
+    private const val BLACK = 0xFF000000.toInt()
+    private const val LONG = 100f
+
+    /** How wide the page is, in points. */
+    private const val WIDE = 1224f
+    private const val FROM = InputDevice.SOURCE_STYLUS
+    private const val PEN = MotionEvent.TOOL_TYPE_STYLUS
+  }
+}

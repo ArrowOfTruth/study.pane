@@ -1,13 +1,18 @@
 package study.pane.app
 
 import android.graphics.PointF
+import android.graphics.RectF
+import androidx.pdf.annotation.content.HighlightAnnotation
+import androidx.pdf.annotation.content.KeyedPdfAnnotation
 import androidx.pdf.annotation.content.PathPdfObject.PathInput
+import androidx.pdf.annotation.content.StampAnnotation
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 /** What the lasso picks: only what it goes all the way around. */
 internal class LassoTest {
+  private val middle = RectF(left = 40f, top = 40f, right = 60f, bottom = 60f)
   private val around = loop(0f, 0f, 100f, 0f, 100f, 100f, 0f, 100f)
 
   private fun loop(vararg at: Float) = at.toList().chunked(size = 2).map { (x, y) -> PointF(x, y) }
@@ -61,5 +66,14 @@ internal class LassoTest {
   @Test
   fun `nothing there isn't picked`() {
     assertFalse(Lasso.inside(around, emptyList()))
+    assertFalse(
+      Lasso.inside(around, named(StampAnnotation(0, middle, emptyList()))),
+    )
+  }
+
+  @Test
+  fun `a highlight belongs to its words`() {
+    val marked = HighlightAnnotation(0, listOf(middle), BLACK)
+    assertFalse(Lasso.inside(around, listOf(KeyedPdfAnnotation("0", marked))))
   }
 }

@@ -148,6 +148,8 @@ internal class Inside : Instrumentation() {
         "reading" to { on -> Reading(on).run() },
         "sharing" to { on -> Sharing(on).run() },
         "writing" to { on -> Writing(on).run() },
+        "between" to { on -> Between(on).run() },
+        "setting" to { on -> Setting(on).run() },
         "docked" to { on -> Docked(on).run() },
         "hearing" to { on -> Hearing(on).run() },
         "toolbox" to { on -> Toolbox(on).run() },

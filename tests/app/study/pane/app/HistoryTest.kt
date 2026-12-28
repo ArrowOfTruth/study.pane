@@ -1,5 +1,8 @@
 package study.pane.app
 
+import android.graphics.RectF
+import androidx.pdf.annotation.content.HighlightAnnotation
+import androidx.pdf.annotation.content.KeyedPdfAnnotation
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Test
@@ -32,5 +35,24 @@ internal class HistoryTest {
   fun `when one is somewhere else, none are known`() {
     val before = mapOf(3 to named(spot(at = 0f)))
     assertNull(History.names(was = before, now = mapOf(3 to named(spot(at = 20f)))))
+    assertNull(History.names(was = before, now = emptyMap()))
+    val lower = stroke(box(left = 0f, top = 20f, right = 10f, bottom = 30f))
+    assertNull(History.names(was = before, now = mapOf(3 to named(lower))))
+  }
+
+  @Test
+  fun `a highlight is known by where all its lines are, and never taken for a stroke`() {
+    val marks = { tops: FloatArray ->
+      val lines = tops.map { RectF(left = 0f, top = it, right = 10f, bottom = it + 10) }
+      mapOf(3 to listOf(KeyedPdfAnnotation("$lines", HighlightAnnotation(0, lines, BLACK))))
+    }
+    val before = marks(floatArrayOf(0f, 20f))
+    val after = marks(floatArrayOf(0f, 21f))
+    assertEquals(
+      before.getValue(3).map { it.key }.zip(after.getValue(3).map { it.key }).toMap(),
+      History.names(was = before, now = after),
+    )
+    assertNull(History.names(was = before, now = marks(floatArrayOf(0f, 40f))))
+    assertNull(History.names(was = before, now = mapOf(3 to named(spot(at = 5f)))))
   }
 }
