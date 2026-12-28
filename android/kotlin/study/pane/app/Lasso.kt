@@ -12,6 +12,9 @@ import android.graphics.RectF
 import android.util.SparseArray
 import android.view.MotionEvent
 import android.view.View
+import androidx.core.graphics.withMatrix
+import androidx.core.util.size
+import androidx.core.view.isVisible
 import androidx.pdf.annotation.AnnotationsView
 import androidx.pdf.annotation.PdfViewportState
 import androidx.pdf.annotation.content.KeyedPdfAnnotation
@@ -62,6 +65,10 @@ internal class Lasso(context: Context, private val home: Home) : View(context) {
     }
   private val stroke = Paint(Paint.ANTI_ALIAS_FLAG)
 
+  /** Where what's picked is drawn. Kept, so that nothing is made while it draws. */
+  private val matrix = Matrix()
+  private val around = RectF()
+
   /** The pages that show. */
   private var first = 0
   private var count = 0
@@ -103,11 +110,11 @@ internal class Lasso(context: Context, private val home: Home) : View(context) {
   /** Hears where the pages are now. */
   fun place(pages: SparseArray<RectF>, first: Int, count: Int, zoom: Float) {
     at.clear()
-    for (i in 0 until pages.size()) at.put(pages.keyAt(i), RectF(pages.valueAt(i)))
+    for (i in 0 until pages.size) at.put(pages.keyAt(i), RectF(pages.valueAt(i)))
     this.first = first
     this.count = count
     this.zoom = zoom
-    if (visibility == VISIBLE) invalidate()
+    if (isVisible) invalidate()
   }
 
   /** Gives where a page is on the screen, or nothing when none of it shows. */
@@ -299,7 +306,7 @@ internal class Lasso(context: Context, private val home: Home) : View(context) {
 
   /** Gives the page at a place on the screen, or -1. */
   fun pageAt(x: Float, y: Float): Int {
-    val which = (0 until at.size()).find { at.valueAt(it).contains(x, y) }
+    val which = (0 until at.size).find { at.valueAt(it).contains(x, y) }
     return if (which == null) -1 else at.keyAt(which)
   }
 
@@ -317,21 +324,18 @@ internal class Lasso(context: Context, private val home: Home) : View(context) {
     val box = box
     val place = at.get(page)
     if (box == null || place == null) return
-    val matrix = Matrix()
-    matrix.postTranslate(across, down)
+    matrix.setTranslate(across, down)
     matrix.postScale(zoom, zoom)
     matrix.postTranslate(place.left, place.top)
     if (isDragging || across != 0f || down != 0f) {
-      canvas.save()
-      canvas.concat(matrix)
-      for (shape in picked.flatMap(::shapes)) {
-        stroke.color = shape.brushColor
-        canvas.drawPath(path(shape), stroke)
+      canvas.withMatrix(matrix) {
+        for (shape in picked.flatMap(::shapes)) {
+          stroke.color = shape.brushColor
+          drawPath(path(shape), stroke)
+        }
       }
-      canvas.restore()
     }
-    val around = RectF(box)
-    matrix.mapRect(around)
+    matrix.mapRect(around, box)
     around.inset(-6 * dp, -6 * dp)
     canvas.drawRoundRect(around, 5 * dp, 5 * dp, fill)
     canvas.drawRoundRect(around, 5 * dp, 5 * dp, line)

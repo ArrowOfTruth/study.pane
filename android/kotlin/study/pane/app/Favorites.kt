@@ -1,6 +1,7 @@
 package study.pane.app
 
 import android.content.SharedPreferences
+import androidx.core.content.edit
 
 /**
  * Your favorite pens: as many as you like, on one bar or several.
@@ -54,13 +55,12 @@ internal class Favorites(private val kept: SharedPreferences) {
   private fun read(text: String): List<Ink> = text.split('|').mapNotNull(Ink::of)
 
   private fun save() {
-    kept
-      .edit()
-      .putString(PENS, all.joinToString("/") { it.pens.joinToString("|") })
-      .putString(LASTS, all.joinToString("/") { it.last?.toString().orEmpty() })
-      .putInt(AT, at)
-      .putInt(SET, NOW)
-      .apply()
+    kept.edit {
+      putString(PENS, all.joinToString("/") { it.pens.joinToString("|") })
+      putString(LASTS, all.joinToString("/") { it.last?.toString().orEmpty() })
+      putInt(AT, at)
+      putInt(SET, NOW)
+    }
   }
 
   /** Gives how many pens a bar has. */

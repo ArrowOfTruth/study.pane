@@ -1,8 +1,10 @@
 package study.pane.app
 
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import androidx.annotation.RequiresExtension
 
 /**
  * Keeps the wksht and what it goes with at the same part.
@@ -10,6 +12,7 @@ import android.os.SystemClock
  * That's the vid or the book beside it, or the one that's open on the computer. The wksht never
  * moves while the pen is at work, and a page you pick stays until the vid gets to another one.
  */
+@RequiresExtension(extension = Build.VERSION_CODES.S, version = WkshtActivity.NEEDS)
 internal class Together(private val desk: Desk) {
   /** What was just sent somewhere, and takes a moment to be there. */
   private enum class Sent {

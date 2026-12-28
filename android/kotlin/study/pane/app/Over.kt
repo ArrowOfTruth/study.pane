@@ -11,6 +11,9 @@ import android.graphics.pdf.PdfRenderer
 import android.os.ParcelFileDescriptor
 import android.util.SparseArray
 import android.view.View
+import androidx.core.graphics.createBitmap
+import androidx.core.util.size
+import androidx.core.view.isVisible
 import java.io.File
 import java.util.concurrent.Executors
 import kotlin.math.max
@@ -36,12 +39,12 @@ internal class Over(context: Context, private val file: File) : View(context) {
   }
 
   /** Says whether they show. */
-  fun on(): Boolean = visibility == VISIBLE
+  fun on(): Boolean = isVisible
 
   /** Hears where each question page is now, in this view. */
   fun place(pages: SparseArray<RectF>, first: Int, count: Int) {
     places.clear()
-    for (i in 0 until pages.size()) {
+    for (i in 0 until pages.size) {
       val page = pages.keyAt(i)
       if (page in first until first + count) places[page] = RectF(pages.valueAt(i))
     }
@@ -90,7 +93,7 @@ internal class Over(context: Context, private val file: File) : View(context) {
     if (page >= pdf.pageCount) return null
     return pdf.openPage(page).use { its ->
       val high = max(1, (wide.toFloat() * its.height / its.width).roundToInt())
-      val bitmap = Bitmap.createBitmap(wide, high, Bitmap.Config.ARGB_8888)
+      val bitmap = createBitmap(width = wide, height = high)
       bitmap.eraseColor(Color.WHITE)
       its.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
       bitmap

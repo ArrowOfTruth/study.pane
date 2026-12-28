@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+<!-- No icon in the colors of the wallpaper (monochrome): it would look different, so it's only added when the user wants it. -->
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools" tools:ignore="MonochromeLauncherIcon">
   <background android:drawable="@drawable/icon_back" />
   <foreground android:drawable="@drawable/icon_front" />
 </adaptive-icon>

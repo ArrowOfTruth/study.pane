@@ -2,6 +2,7 @@ package study.pane.app
 
 import android.annotation.SuppressLint
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.view.MotionEvent
 import android.view.View
@@ -9,6 +10,7 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.activity.OnBackPressedCallback
+import androidx.annotation.ChecksSdkIntAtLeast
 import androidx.appcompat.app.AppCompatActivity
 import java.io.File
 
@@ -204,9 +206,10 @@ internal class ReadActivity : AppCompatActivity() {
     private const val WRAP = LinearLayout.LayoutParams.WRAP_CONTENT
 
     /** The version of Android's PDF part that Google's viewer needs. */
-    private const val NEEDS = 13
+    const val NEEDS: Int = 13
 
     /** Says whether this device's Android can show a PDF here. */
+    @ChecksSdkIntAtLeast(api = NEEDS, extension = Build.VERSION_CODES.S)
     fun can(): Boolean = WkshtActivity.has() >= NEEDS
   }
 }

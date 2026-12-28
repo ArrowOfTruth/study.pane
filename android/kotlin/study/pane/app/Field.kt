@@ -20,12 +20,20 @@ internal class Field(context: Context, private val shade: Shade, private val the
   private val hues = IntArray(HUES + 1) { Shade.of(hue = (it * 30 % 360).toFloat(), strength = 1f) }
   private val white = intArrayOf(Color.argb(0, 255, 255, 255), Color.WHITE)
 
+  private var across: Shader? = null
+  private var down: Shader? = null
+
+  override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+    across = LinearGradient(0f, 0f, w.toFloat(), 0f, hues, null, Shader.TileMode.CLAMP)
+    down = LinearGradient(0f, 0f, 0f, h.toFloat(), white, null, Shader.TileMode.CLAMP)
+  }
+
   override fun onDraw(canvas: Canvas) {
     val wide = width.toFloat()
     val high = height.toFloat()
-    paint.shader = LinearGradient(0f, 0f, wide, 0f, hues, null, Shader.TileMode.CLAMP)
+    paint.shader = across
     canvas.drawRect(0f, 0f, wide, high, paint)
-    paint.shader = LinearGradient(0f, 0f, 0f, high, white, null, Shader.TileMode.CLAMP)
+    paint.shader = down
     canvas.drawRect(0f, 0f, wide, high, paint)
     ring.draw(
       canvas = canvas,

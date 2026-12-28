@@ -18,11 +18,21 @@ internal class Light(context: Context, private val shade: Shade, private val the
   private val less = Look.px(context, 3f)
   private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
 
+  /** Shows the color as it is now. */
+  fun show() {
+    val round = height / 2f
+    val colors = intArrayOf(Color.BLACK, Shade.of(hue = shade.hue, strength = shade.strength))
+    paint.shader = LinearGradient(round, 0f, width - round, 0f, colors, null, Shader.TileMode.CLAMP)
+    invalidate()
+  }
+
+  override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+    show()
+  }
+
   override fun onDraw(canvas: Canvas) {
     val wide = width.toFloat()
     val round = height / 2f
-    val colors = intArrayOf(Color.BLACK, Shade.of(hue = shade.hue, strength = shade.strength))
-    paint.shader = LinearGradient(round, 0f, wide - round, 0f, colors, null, Shader.TileMode.CLAMP)
     canvas.drawRoundRect(0f, 0f, wide, height.toFloat(), round, round, paint)
     ring.draw(
       canvas = canvas,

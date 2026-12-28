@@ -3,11 +3,14 @@ package study.pane.app
 import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.view.MotionEvent
 import android.view.WindowManager
 import android.widget.FrameLayout
+import androidx.annotation.RequiresExtension
+import androidx.core.content.edit
 import kotlin.math.max
 
 /**
@@ -15,6 +18,7 @@ import kotlin.math.max
  *
  * The window is the wksht's vid or book, or what you type in a class.
  */
+@RequiresExtension(extension = Build.VERSION_CODES.S, version = WkshtActivity.NEEDS)
 internal class Side(private val desk: Desk, private val ground: Ground, private val bar: Bar) :
   Beside.Room {
   /** What a docked one takes from the page. */
@@ -99,7 +103,11 @@ internal class Side(private val desk: Desk, private val ground: Ground, private 
    * What's typed, and the book, are there again the next time if you leave them open.
    */
   fun toggle() {
-    if (desk.isNote || !desk.isVid) saved().edit().putBoolean(OPEN, film == null).apply()
+    if (desk.isNote || !desk.isVid) {
+      saved().edit {
+        putBoolean(OPEN, film == null)
+      }
+    }
     if (film == null) open(0) else shut()
   }
 
@@ -125,7 +133,9 @@ internal class Side(private val desk: Desk, private val ground: Ground, private 
     val its = film
     if (its is Vid && intent.getBooleanExtra(STILL, false)) its.pause()
     if (from == 0 || its !is Book) return
-    saved().edit().putBoolean(OPEN, true).apply()
+    saved().edit {
+      putBoolean(OPEN, true)
+    }
     val asked = intent.getIntExtra("page", 0)
     val isThere = its.isTogether(book = from, wksht = at + 1)
     val to = if (asked > 0 || isThere) asked else its.wksht(from)

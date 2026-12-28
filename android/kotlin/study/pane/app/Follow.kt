@@ -1,5 +1,6 @@
 package study.pane.app
 
+import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.Context
 import android.content.SharedPreferences
@@ -9,6 +10,7 @@ import android.os.Looper
 import android.os.SystemClock
 import android.text.format.DateFormat
 import android.util.Log
+import androidx.core.content.edit
 import java.io.File
 import java.io.IOException
 import java.net.DatagramPacket
@@ -52,6 +54,7 @@ internal object Follow {
   private const val WANTED = "follow"
 
   private val main = Handler(Looper.getMainLooper())
+  @SuppressLint("StaticFieldLeak") // it has the app itself, which is there all along
   private var ear: Ear? = null
   private var heard: Runnable? = null
   private var now: Vid? = null
@@ -95,7 +98,9 @@ internal object Follow {
 
   /** Turns it on or off. */
   fun want(context: Context, on: Boolean) {
-    settings(context).edit().putBoolean(WANTED, on).apply()
+    settings(context).edit {
+      putBoolean(WANTED, on)
+    }
   }
 
   /** Hears that a screen is in front: it's told whenever something changes. */

@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import android.webkit.JavascriptInterface
 import android.widget.FrameLayout
+import androidx.core.content.edit
 import java.io.File
 import java.io.IOException
 import kotlin.math.max
@@ -55,7 +56,11 @@ internal class Colors(private val activity: Activity) : FrameLayout(activity) {
     val pixels = max(1, (high * resources.displayMetrics.density).roundToInt())
     if (high > FRAME) {
       minimumHeight = 0
-      if (room.getInt(wide, 0) != pixels) room.edit().putInt(wide, pixels).apply()
+      if (room.getInt(wide, 0) != pixels) {
+        room.edit {
+          putInt(wide, pixels)
+        }
+      }
     }
     if (page.layoutParams.height != pixels) {
       page.layoutParams.height = pixels

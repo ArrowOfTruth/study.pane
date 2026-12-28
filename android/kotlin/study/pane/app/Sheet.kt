@@ -2,11 +2,13 @@ package study.pane.app
 
 import android.content.Intent
 import android.graphics.RectF
+import android.os.Build
 import android.os.Bundle
 import android.util.SparseArray
 import android.view.View
 import android.view.ViewGroup
 import android.widget.ProgressBar
+import androidx.annotation.RequiresExtension
 import androidx.ink.authoring.InProgressStrokeId
 import androidx.ink.authoring.InProgressStrokesFinishedListener
 import androidx.ink.authoring.InProgressStrokesView
@@ -22,6 +24,7 @@ import androidx.test.espresso.idling.CountingIdlingResource
 import kotlin.math.roundToInt
 
 /** The PDF itself: the library's own screen, with the app's undo, pencil, and page keys. */
+@RequiresExtension(extension = Build.VERSION_CODES.S, version = WkshtActivity.NEEDS)
 internal class Sheet : EditablePdfViewerFragment(), Lasso.Home {
   /** The library's view of the pages, once it's there. */
   var pdf: PdfView? = null
@@ -313,7 +316,7 @@ internal class Sheet : EditablePdfViewerFragment(), Lasso.Home {
     annotationToolbar.descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
     annotationToolbar.importantForAccessibility =
       View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
-    plain(its)
+    Look.plain(its)
   }
 
   override fun onLoadDocumentError(error: Throwable) {
@@ -399,11 +402,5 @@ internal class Sheet : EditablePdfViewerFragment(), Lasso.Home {
       } else {
         (page + spot * size - room / 2).coerceIn(page, page + size - room)
       }
-
-    /** Sees that no view turns gray when a key is pressed. */
-    fun plain(view: View) {
-      view.defaultFocusHighlightEnabled = false
-      if (view is ViewGroup) for (i in 0 until view.childCount) plain(view.getChildAt(i))
-    }
   }
 }

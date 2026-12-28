@@ -6,11 +6,14 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Typeface
+import android.graphics.text.LineBreaker
 import android.text.Layout
 import android.text.StaticLayout
 import android.text.TextPaint
 import android.view.View
 import android.view.accessibility.AccessibilityNodeInfo
+import androidx.core.content.edit
+import androidx.core.graphics.withTranslation
 import java.io.IOException
 import kotlin.math.max
 import kotlin.math.roundToInt
@@ -73,9 +76,10 @@ internal class Said(activity: Activity, path: String) : View(activity) {
   /** Makes them that large. */
   fun size(to: Int) {
     size = to.coerceIn(SIZES.indices)
-    val edit = kept.edit().putInt(SIZE, size)
-    if (size > 0) edit.putInt(ON, size)
-    edit.apply()
+    kept.edit {
+      putInt(SIZE, size)
+      if (size > 0) putInt(ON, size)
+    }
     show()
   }
 
@@ -120,19 +124,18 @@ internal class Said(activity: Activity, path: String) : View(activity) {
     val layout =
       StaticLayout.Builder.obtain(words, 0, words.length, paint, (width * 0.94f).roundToInt())
         .setAlignment(Layout.Alignment.ALIGN_CENTER)
-        .setBreakStrategy(Layout.BREAK_STRATEGY_BALANCED)
+        .setBreakStrategy(LineBreaker.BREAK_STRATEGY_BALANCED)
         .setIncludePad(false)
         .build()
-    canvas.save()
-    canvas.translate(width * 0.03f, height - layout.height - width * 0.02f)
-    paint.style = Paint.Style.STROKE // the edge first, and the letters over its inner half
-    paint.strokeWidth = paint.textSize * 0.16f
-    paint.color = Look.color(context, R.color.said_edge)
-    layout.draw(canvas)
-    paint.style = Paint.Style.FILL
-    paint.color = Look.color(context, R.color.said)
-    layout.draw(canvas)
-    canvas.restore()
+    canvas.withTranslation(x = width * 0.03f, y = height - layout.height - width * 0.02f) {
+      paint.style = Paint.Style.STROKE // the edge first, and the letters over its inner half
+      paint.strokeWidth = paint.textSize * 0.16f
+      paint.color = Look.color(context, R.color.said_edge)
+      layout.draw(this)
+      paint.style = Paint.Style.FILL
+      paint.color = Look.color(context, R.color.said)
+      layout.draw(this)
+    }
   }
 
   companion object {

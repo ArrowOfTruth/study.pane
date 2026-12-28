@@ -26,6 +26,7 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.SeekBar
 import android.widget.TextView
+import androidx.core.content.edit
 import java.io.IOException
 import java.util.Locale
 import kotlin.math.abs
@@ -267,6 +268,7 @@ internal class Vid(activity: Activity, private val key: String, home: Room) :
 
   // ---- playing
 
+  @SuppressLint("SetTextI18n") // the app speaks one language
   private fun open() {
     val here = Playing.here(activity, key)
     isStreamed = here == null
@@ -350,6 +352,7 @@ internal class Vid(activity: Activity, private val key: String, home: Room) :
     if (isWanted) start()
   }
 
+  @SuppressLint("SetTextI18n") // the app speaks one language
   private fun info(what: Int) {
     when (what) {
       MediaPlayer.MEDIA_INFO_BUFFERING_START -> {
@@ -499,7 +502,9 @@ internal class Vid(activity: Activity, private val key: String, home: Room) :
   fun faster(by: Int) {
     val now = max(0, SPEEDS.indexOfLast { abs(it - rate()) < 0.01f })
     val to = if (by == 0) (now + 1) % SPEEDS.size else (now + by).coerceIn(SPEEDS.indices)
-    saved().edit().putFloat("speed", SPEEDS[to]).apply()
+    saved().edit {
+      putFloat("speed", SPEEDS[to])
+    }
     showSpeed()
     if (isPlaying()) player?.let(::rate)
   }

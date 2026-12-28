@@ -7,6 +7,7 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.PixelFormat
 import android.graphics.drawable.Drawable
+import androidx.core.graphics.withTranslation
 
 /**
  * The app's own pictures for its buttons.
@@ -32,11 +33,10 @@ internal object Icons {
       paint.style = Paint.Style.STROKE
       paint.strokeWidth = thick
       paint.pathEffect = null
-      canvas.save()
-      canvas.translate(bounds.left.toFloat(), bounds.top.toFloat())
-      canvas.scale(bounds.width().toFloat(), bounds.width().toFloat())
-      canvas.sketch(paint)
-      canvas.restore()
+      canvas.withTranslation(x = bounds.left.toFloat(), y = bounds.top.toFloat()) {
+        scale(bounds.width().toFloat(), bounds.width().toFloat())
+        sketch(paint)
+      }
     }
 
     override fun setTint(tintColor: Int) {

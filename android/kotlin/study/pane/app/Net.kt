@@ -6,6 +6,7 @@ import android.content.SharedPreferences
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
+import androidx.core.content.edit
 import java.io.IOException
 import java.time.YearMonth
 
@@ -35,7 +36,9 @@ internal object Net {
 
   /** Keeps that choice. */
   fun mobile(context: Context, on: Boolean) {
-    saved(context).edit().putBoolean(MOBILE, on).commit()
+    saved(context).edit(commit = true) {
+      putBoolean(MOBILE, on)
+    }
     Sync.over(context)
   }
 
@@ -102,7 +105,10 @@ internal object Net {
     if (network == null || bytes <= 0) return
     val can = connections(context).getNetworkCapabilities(network)
     if (can == null || free(can)) return
-    saved(context).edit().putLong(USED, used(context) + bytes).putString(MONTH, month()).apply()
+    saved(context).edit {
+      putLong(USED, used(context) + bytes)
+      putString(MONTH, month())
+    }
   }
 
   /** Gives what this app used of it this month, in bytes. */

@@ -8,6 +8,7 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.util.Log
+import androidx.core.content.edit
 import java.io.IOException
 import java.net.Socket
 import java.net.URI
@@ -243,7 +244,9 @@ internal object Live {
           for (watcher in Sync.watch) watcher.run()
         }
         words.startsWith("42") -> {
-          saved(context).edit().putLong(TOLD, System.currentTimeMillis()).apply()
+          saved(context).edit {
+            putLong(TOLD, System.currentTimeMillis())
+          }
           Log.i("pane", "OneDrive says that something changed")
           if (!main.hasCallbacks(news)) main.postDelayed(news, GATHER)
         }

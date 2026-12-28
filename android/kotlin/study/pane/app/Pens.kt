@@ -9,6 +9,7 @@ import android.view.Gravity
 import android.view.View
 import android.widget.LinearLayout
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.edit
 import androidx.lifecycle.lifecycleScope
 import androidx.pdf.view.annotation.AnnotationToolbarView
 import androidx.pdf.view.annotation.AnnotationToolbarView.AnnotationToolbarListener
@@ -167,7 +168,10 @@ internal class Pens(
   private fun use(pen: Ink) {
     take(pen)
     favorites.use(pen)
-    kept.edit().putString(pen.kind, pen.toString()).putString("tool", pen.kind).apply()
+    kept.edit {
+      putString(pen.kind, pen.toString())
+      putString("tool", pen.kind)
+    }
     select(if (pen.isLight) Ink.LIGHT else Ink.PEN)
     // One that is scrolled out of sight
     row.post { row.getChildAt(1 + favorites.pens.indexOf(pen))?.let(scroll::see) }

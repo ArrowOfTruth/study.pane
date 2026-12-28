@@ -12,6 +12,7 @@ import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import kotlin.math.abs
+import kotlin.streams.asSequence
 import org.json.JSONObject
 
 /**
@@ -542,9 +543,9 @@ internal class Pass(private val context: Context) {
         try {
           return Files.walk(folder.toPath()).use { all ->
             all
-              .filter(Files::isRegularFile)
+              .asSequence()
+              .filter { Files.isRegularFile(it) }
               .map { it.toFile() }
-              .toList()
               .associateBy { place(folder = folder, file = it) }
           }
         } catch (e: UncheckedIOException) {

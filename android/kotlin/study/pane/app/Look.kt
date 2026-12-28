@@ -5,7 +5,6 @@ import android.app.Activity
 import android.content.Context
 import android.content.res.ColorStateList
 import android.content.res.Configuration
-import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Matrix
@@ -14,7 +13,6 @@ import android.graphics.RadialGradient
 import android.graphics.Rect
 import android.graphics.Shader
 import android.graphics.Typeface
-import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.InsetDrawable
@@ -23,6 +21,7 @@ import android.os.Build
 import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
+import android.view.ViewGroup
 import android.view.Window
 import android.view.WindowInsets
 import android.view.WindowInsetsController
@@ -32,6 +31,8 @@ import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.core.graphics.createBitmap
+import androidx.core.graphics.drawable.toDrawable
 import java.util.function.IntConsumer
 import kotlin.math.max
 import kotlin.math.min
@@ -126,7 +127,7 @@ internal object Look {
    */
   fun glow(context: Context): Drawable {
     val size = 96
-    val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+    val bitmap = createBitmap(size, size)
     val canvas = Canvas(bitmap)
     canvas.drawColor(color(context, R.color.bg))
     val paint = Paint(Paint.DITHER_FLAG)
@@ -140,7 +141,7 @@ internal object Look {
       paint.setShader(gradient)
       canvas.drawPaint(paint)
     }
-    val picture = BitmapDrawable(context.resources, bitmap)
+    val picture = bitmap.toDrawable(context.resources)
     picture.isFilterBitmap = true
     picture.setDither(true)
     return Stretched(picture)
@@ -500,5 +501,11 @@ internal object Look {
     controller.systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
     val bars = WindowInsets.Type.systemBars()
     if (there) controller.show(bars) else controller.hide(bars)
+  }
+
+  /** Sees that no view turns gray when a key is pressed. */
+  fun plain(view: View) {
+    view.defaultFocusHighlightEnabled = false
+    if (view is ViewGroup) for (i in 0 until view.childCount) plain(view.getChildAt(i))
   }
 }

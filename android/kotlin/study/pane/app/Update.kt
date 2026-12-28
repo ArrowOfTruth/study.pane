@@ -8,6 +8,7 @@ import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
 import android.net.ConnectivityManager
 import android.util.Log
+import androidx.core.content.edit
 import java.io.File
 import java.io.IOException
 import java.net.HttpURLConnection
@@ -102,7 +103,7 @@ internal object Update {
     try {
       github(context)
     } catch (e: IOException) {
-      Log.i("pane", "GitHub: ${e.message.orEmpty()}")
+      Log.w("pane", "GitHub: ${e.message.orEmpty()}")
     }
   }
 
@@ -135,7 +136,9 @@ internal object Update {
           StandardCopyOption.ATOMIC_MOVE,
         )
       }
-      saved(context).edit().putLong(LOOKED, System.currentTimeMillis()).commit()
+      saved(context).edit(commit = true) {
+        putLong(LOOKED, System.currentTimeMillis())
+      }
     } catch (e: JSONException) {
       throw IOException("GitHub's answer couldn't be read.", e)
     } finally {

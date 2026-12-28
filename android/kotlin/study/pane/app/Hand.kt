@@ -1,8 +1,11 @@
 package study.pane.app
 
+import android.annotation.SuppressLint
+import android.os.Build
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
+import androidx.annotation.RequiresExtension
 import androidx.pdf.R as PdfR
 import androidx.pdf.ink.EditablePdfViewerFragment
 import androidx.pdf.ink.PopupDismissalTouchListener
@@ -15,6 +18,7 @@ import androidx.pdf.viewer.fragment.R as ViewerR
  *
  * Fingers and a resting hand only move the page: the library would let them write.
  */
+@RequiresExtension(extension = Build.VERSION_CODES.S, version = WkshtActivity.NEEDS)
 internal class Hand(private val sheet: Sheet, private val desk: Desk) : View.OnTouchListener {
   /** What has the stroke under way. */
   private enum class Does {
@@ -71,6 +75,7 @@ internal class Hand(private val sheet: Sheet, private val desk: Desk) : View.OnT
   }
 
   /** Hears a key, and says whether it was the pen's button. */
+  @SuppressLint("InlinedApi") // only numbers to compare with: an older Android sends neither
   fun key(event: KeyEvent): Boolean {
     val isPens =
       event.keyCode in KeyEvent.KEYCODE_STYLUS_BUTTON_PRIMARY..KeyEvent.KEYCODE_STYLUS_BUTTON_TAIL
@@ -88,9 +93,10 @@ internal class Hand(private val sheet: Sheet, private val desk: Desk) : View.OnT
     }
   }
 
+  @SuppressLint("ClickableViewAccessibility") // it's for the pen: there's nothing to click
   override fun onTouch(view: View, event: MotionEvent): Boolean {
     val isFirst = event.actionMasked == MotionEvent.ACTION_DOWN
-    if (isHolding && isPen(event) && (isFirst || kept.isNotEmpty())) {
+    if (isHolding && Stylus.isPen(event) && (isFirst || kept.isNotEmpty())) {
       kept.add(MotionEvent.obtain(event))
       return true
     }
@@ -114,7 +120,7 @@ internal class Hand(private val sheet: Sheet, private val desk: Desk) : View.OnT
     does =
       when {
         // Over the answers, the pen moves the page too
-        !isPen(event) || desk.isCovered() -> Does.MOVE
+        !Stylus.isPen(event) || desk.isCovered() -> Does.MOVE
         isHeld(event) -> Does.ERASE
         desk.lasso.on() -> Does.PICK
         isErasing -> Does.ERASE
@@ -170,30 +176,5 @@ internal class Hand(private val sheet: Sheet, private val desk: Desk) : View.OnT
         MotionEvent.BUTTON_STYLUS_SECONDARY or
         MotionEvent.BUTTON_SECONDARY or
         MotionEvent.BUTTON_TERTIARY
-
-    /** Some Samsung versions' own numbers for a stroke, while the pen's button is held. */
-    private val SAMSUNG =
-      mapOf(
-        211 to MotionEvent.ACTION_DOWN,
-        212 to MotionEvent.ACTION_UP,
-        213 to MotionEvent.ACTION_MOVE,
-        214 to MotionEvent.ACTION_CANCEL,
-      )
-
-    /** Says whether a touch is the pen's. */
-    fun isPen(event: MotionEvent): Boolean =
-      event.getToolType(0) == MotionEvent.TOOL_TYPE_STYLUS ||
-        event.getToolType(0) == MotionEvent.TOOL_TYPE_ERASER
-
-    /**
-     * Gives a touch with Samsung's own number as a plain one, which every screen understands.
-     *
-     * It gives nothing for any other. The plain one is to be recycled.
-     */
-    fun plain(event: MotionEvent): MotionEvent? {
-      val action = SAMSUNG[event.actionMasked]
-      if (action == null || !isPen(event)) return null
-      return MotionEvent.obtain(event).also { it.action = action }
-    }
   }
 }

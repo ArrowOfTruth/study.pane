@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.Shader
 import android.graphics.SweepGradient
 import android.view.View
 import kotlin.math.min
@@ -12,6 +13,8 @@ import kotlin.math.min
 internal class Wheel(context: Context) : View(context) {
   private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
   private val hues = HUES.map(Color::parseColor).toIntArray()
+
+  private var around: Shader? = null
 
   /** The pen's color, or nothing when one of the other dots has it. */
   private var middle: Int? = null
@@ -26,11 +29,15 @@ internal class Wheel(context: Context) : View(context) {
     invalidate()
   }
 
+  override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+    around = SweepGradient(w / 2f, h / 2f, hues, null)
+  }
+
   override fun onDraw(canvas: Canvas) {
     val x = width / 2f
     val y = height / 2f
     val radius = min(x, y) - Look.px(context, 4f)
-    paint.shader = SweepGradient(x, y, hues, null)
+    paint.shader = around
     canvas.drawCircle(x, y, radius, paint)
     paint.shader = null
     paint.color = middle ?: Color.WHITE

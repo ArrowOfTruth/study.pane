@@ -1,12 +1,14 @@
 package study.pane.app
 
 import android.app.AlertDialog
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
 import android.text.format.DateFormat
 import android.util.Log
+import androidx.annotation.RequiresExtension
 import androidx.pdf.PdfWriteHandle
 import java.io.File
 import java.util.Date
@@ -23,6 +25,7 @@ import kotlinx.coroutines.withContext
  * written beside the wksht, checked, and then moved over it whole, so a crash can't leave half a
  * file. Then Sync takes it to OneDrive.
  */
+@RequiresExtension(extension = Build.VERSION_CODES.S, version = WkshtActivity.NEEDS)
 internal class Saves(private val desk: Desk, private val ground: Ground) {
   /** Whether one is under way. */
   var isWriting: Boolean = false

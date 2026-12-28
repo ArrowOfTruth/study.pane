@@ -1,6 +1,7 @@
 package study.pane.app
 
 import android.content.SharedPreferences
+import androidx.core.content.edit
 import androidx.ink.brush.Brush
 import androidx.ink.brush.BrushBehavior
 import androidx.ink.brush.BrushFamily
@@ -37,7 +38,9 @@ internal object Press {
   /** Keeps what you choose now. */
   fun set(kept: SharedPreferences, to: Int) {
     level = to
-    kept.edit().putInt(KEY, to).apply()
+    kept.edit {
+      putInt(KEY, to)
+    }
   }
 
   /** Gives what you chose. */

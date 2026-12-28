@@ -7,6 +7,8 @@ import android.os.Bundle
 import android.util.SparseArray
 import android.view.View
 import android.widget.ProgressBar
+import androidx.core.content.edit
+import androidx.core.util.size
 import androidx.pdf.Highlight
 import androidx.pdf.PdfDocument
 import androidx.pdf.PdfRect
@@ -257,7 +259,7 @@ internal class Page : PdfViewerFragment() {
     val waits =
       view.findViewById<ProgressBar>(androidx.pdf.viewer.fragment.R.id.pdfLoadingProgressBar)
     waits?.indeterminateDrawable = null // a spinner
-    Sheet.plain(view)
+    Look.plain(view)
     if (spotOn >= 0) view.viewTreeObserver.addOnGlobalLayoutListener(::searched)
   }
 
@@ -275,7 +277,11 @@ internal class Page : PdfViewerFragment() {
   /** Remembers the page. */
   fun keep() {
     val its = name
-    if (pages > 0 && its != null) places().edit().putInt(its, now).apply()
+    if (pages > 0 && its != null) {
+      places().edit {
+        putInt(its, now)
+      }
+    }
   }
 
   override fun onLoadDocumentSuccess(document: PdfDocument) {
@@ -314,7 +320,7 @@ internal class Page : PdfViewerFragment() {
     fun most(places: SparseArray<RectF>, first: Int, high: Int, aim: Int): Int {
       var most = places.get(aim)?.let { max(0f, shows(it, high)) } ?: 0f
       var best = if (most > 0) aim else first
-      for (i in 0 until places.size()) {
+      for (i in 0 until places.size) {
         val shows = shows(places.valueAt(i), high)
         if (shows > most + 1) {
           most = shows

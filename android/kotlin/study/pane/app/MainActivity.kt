@@ -20,6 +20,8 @@ import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import androidx.core.content.edit
+import androidx.core.graphics.createBitmap
 import java.io.File
 import java.io.IOException
 import java.lang.ref.WeakReference
@@ -205,7 +207,7 @@ internal open class MainActivity : Activity() {
     val (left, top) = at
     val place = Rect(left, top, left + page.width, top + page.height)
     if (!isInFront || place.width() < LEAST || place.height() < LEAST) return
-    val bitmap = Bitmap.createBitmap(place.width() / 2, place.height() / 2, Bitmap.Config.ARGB_8888)
+    val bitmap = createBitmap(width = place.width() / 2, height = place.height() / 2)
     val then = PixelCopy.OnPixelCopyFinishedListener { result ->
       val isThere = result != PixelCopy.SUCCESS || drawn(bitmap)
       bitmap.recycle()
@@ -572,12 +574,11 @@ internal open class MainActivity : Activity() {
      */
     @JavascriptInterface
     fun here(at: String) {
-      spot()
-        .edit()
-        .putString("at", at)
-        .putLong("version", Update.code(screen))
-        .putLong("when", System.currentTimeMillis())
-        .commit()
+      spot().edit(commit = true) {
+        putString("at", at)
+        putLong("version", Update.code(screen))
+        putLong("when", System.currentTimeMillis())
+      }
     }
 
     /**

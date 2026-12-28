@@ -16,6 +16,7 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.graphics.createBitmap
 import java.io.File
 import java.io.IOException
 import kotlin.concurrent.thread
@@ -151,6 +152,7 @@ internal class CompareActivity : AppCompatActivity() {
     sides.add(Side(box, tab))
   }
 
+  @SuppressLint("SetTextI18n") // the app speaks one language
   private fun begin(here: File) {
     val old = kept?.file
     if (old != null) {
@@ -211,6 +213,7 @@ internal class CompareActivity : AppCompatActivity() {
     Look.whole(this)
   }
 
+  @SuppressLint("SetTextI18n") // the app speaks one language
   private fun open(first: File, second: File) {
     if (isDestroyed || isFinishing) return
     both = List(2) { Page() }
@@ -240,11 +243,13 @@ internal class CompareActivity : AppCompatActivity() {
   // ---- which pages differ
 
   /** Goes through both, page by page, and says which look different. Not on the main thread. */
+  @SuppressLint("SetTextI18n") // the app speaks one language
   private fun look(first: File, second: File) {
     val isRead =
-      Sheets.tried("compare") {
-        Sheets.of(first).use { one -> Sheets.of(second).use { two -> look(one, two) } }
-      } != null
+      WkshtActivity.can() &&
+        Sheets.tried("compare") {
+          Sheets.of(first).use { one -> Sheets.of(second).use { two -> look(one, two) } }
+        } != null
     runOnUiThread {
       hasLooked = true
       if (isRead) tell() else where.text = "What differs can't be found"
@@ -356,7 +361,7 @@ internal class CompareActivity : AppCompatActivity() {
       val high = max(1, (WIDE.toFloat() * size.height / size.width).roundToInt())
       val (first, second) =
         listOf(one, two).map { its ->
-          val bitmap = Bitmap.createBitmap(WIDE, high, Bitmap.Config.ARGB_8888)
+          val bitmap = createBitmap(width = WIDE, height = high)
           bitmap.eraseColor(Color.WHITE)
           its.draw(page, bitmap)
           bitmap

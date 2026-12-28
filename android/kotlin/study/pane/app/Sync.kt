@@ -1,5 +1,6 @@
 package study.pane.app
 
+import android.annotation.SuppressLint
 import android.app.job.JobInfo
 import android.app.job.JobScheduler
 import android.content.ComponentName
@@ -9,6 +10,7 @@ import android.net.ConnectivityManager
 import android.os.Build
 import android.os.SystemClock
 import android.util.Log
+import androidx.core.content.edit
 import java.io.IOException
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
@@ -94,7 +96,9 @@ internal object Sync {
   /** Hears where it is. */
   fun where(context: Context, at: String) {
     val place = at.trim().replace(oldChar = '\\', newChar = '/').trim('/')
-    saved(context).edit().putString(WHERE, place).commit()
+    saved(context).edit(commit = true) {
+      putString(WHERE, place)
+    }
   }
 
   /**
@@ -221,7 +225,9 @@ internal object Sync {
 
   /** Hears how many large files are left. */
   fun left(context: Context, count: Int) {
-    saved(context).edit().putInt(LEFT, count).commit()
+    saved(context).edit(commit = true) {
+      putInt(LEFT, count)
+    }
   }
 
   /** Says whether Android should start this one again. */
@@ -245,7 +251,9 @@ internal object Sync {
 
   /** Hears whether you do. */
   fun want(context: Context, kind: String, on: Boolean) {
-    saved(context).edit().putBoolean("want.$kind", on).commit()
+    saved(context).edit(commit = true) {
+      putBoolean("want.$kind", on)
+    }
     isStopped = true
     if (on && Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
       // Android's own way for a long download you asked for: it goes on with the app closed
@@ -261,12 +269,11 @@ internal object Sync {
 
   /** Hears how much there is of a kind, and how much of it is here. */
   fun sizes(context: Context, kind: String, size: Long, count: Int, have: Long) {
-    saved(context)
-      .edit()
-      .putLong("size.$kind", size)
-      .putInt("count.$kind", count)
-      .putLong("have.$kind", have)
-      .commit()
+    saved(context).edit(commit = true) {
+      putLong("size.$kind", size)
+      putInt("count.$kind", count)
+      putLong("have.$kind", have)
+    }
   }
 
   /** Gives how big it is in OneDrive, or -1 when that isn't known yet. */
@@ -279,6 +286,7 @@ internal object Sync {
   fun have(context: Context, kind: String): Long = saved(context).getLong("have.$kind", 0)
 
   /** Gives how much is free on this device. */
+  @SuppressLint("UsableSpace") // without what other apps would have to give up for it
   fun free(context: Context): Long = context.filesDir.usableSpace
 
   // ---- what to show
@@ -335,7 +343,11 @@ internal object Sync {
     newer = null
     ran = SystemClock.elapsedRealtime()
     val wrong = wrong(context, all)
-    if (!isStopped) saved(context).edit().putString(TROUBLE, wrong).commit()
+    if (!isStopped) {
+      saved(context).edit(commit = true) {
+        putString(TROUBLE, wrong)
+      }
+    }
     if (!isJob) {
       if (!waits(context)) jobs(context).cancel(SOON)
       if (!hasLeft(context)) jobs(context).cancel(LARGE)
@@ -372,11 +384,10 @@ internal object Sync {
     if (!isDone) {
       throw IOException("Your OneDrive kept changing meanwhile. It's tried again soon.")
     }
-    saved(context)
-      .edit()
-      .putLong(LAST, System.currentTimeMillis())
-      .putString(VIA, Net.name(context))
-      .commit()
+    saved(context).edit(commit = true) {
+      putLong(LAST, System.currentTimeMillis())
+      putString(VIA, Net.name(context))
+    }
     Kept.tidy(context)
   }
 

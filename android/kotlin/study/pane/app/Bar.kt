@@ -11,6 +11,8 @@ import android.view.WindowInsetsController
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import androidx.core.view.isGone
+import androidx.core.view.isVisible
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -49,7 +51,7 @@ internal class Bar(activity: Activity, favorites: View, home: View, val place: T
     var color: Int = R.color.accent
 
     /** Says whether it's in the menu now. */
-    fun isOut(): Boolean = isThere && says != null && (view == null || view.visibility == GONE)
+    fun isOut(): Boolean = isThere && says != null && (view == null || view.isGone)
   }
 
   private val density = resources.displayMetrics.density
@@ -151,11 +153,11 @@ internal class Bar(activity: Activity, favorites: View, home: View, val place: T
         (if (isSmall) 0 else px(16)) -
         if (hasTwo || !hasPens()) 0 else min(full, px(forPens))
     val shown = fitting(room)
-    for (item in items) item.view?.visibility = if (item in shown) VISIBLE else GONE
+    for (item in items) item.view?.isVisible = item in shown
     val isMoved = isTwo != hasTwo
     if (isMoved) split(hasTwo)
-    val isGone = pens.visibility == VISIBLE && !hasPens()
-    pens.visibility = if (hasPens()) VISIBLE else GONE
+    val isGone = pens.isVisible && !hasPens()
+    pens.isVisible = hasPens()
     val end = rest.layoutParams as LayoutParams
     end.weight = if (hasTwo || !hasPens()) 1f else 0f
     rest.layoutParams = end

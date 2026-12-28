@@ -1,13 +1,18 @@
 package study.pane.app
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
 import android.graphics.drawable.Drawable
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.view.Gravity
+import android.view.View
 import android.widget.FrameLayout
+import androidx.annotation.RequiresExtension
+import androidx.core.content.edit
 import androidx.pdf.PdfDocument
 
 /**
@@ -15,6 +20,7 @@ import androidx.pdf.PdfDocument
  *
  * It's made once the library's own screen is there.
  */
+@RequiresExtension(extension = Build.VERSION_CODES.S, version = WkshtActivity.NEEDS)
 internal class Desk(
   val screen: WkshtActivity,
   val paper: Paper,
@@ -121,7 +127,7 @@ internal class Desk(
     for (view in listOfNotNull(rub, lasso, over)) {
       pages.addView(view, FrameLayout.LayoutParams(MATCH, MATCH))
     }
-    pages.setOnTouchListener(hand)
+    written(pages)
     bar.resized = Runnable(side::place)
     // Out of sight, neither may go on having the pen: it would erase with nothing to show it
     bar.hidden = Runnable { if (lasso.on() || pens.isErasing()) pens.back() }
@@ -135,6 +141,11 @@ internal class Desk(
     isMade = true
     side.place()
     look()
+  }
+
+  @SuppressLint("ClickableViewAccessibility") // it's for the pen: there's nothing to click
+  private fun written(pages: View) {
+    pages.setOnTouchListener(hand)
   }
 
   private fun hasBook(key: String): Boolean {
@@ -302,7 +313,9 @@ internal class Desk(
   /** Hears that it's being put aside: what you wrote is saved, and goes to OneDrive. */
   fun pause() {
     side.film?.pause()
-    places().edit().putInt(paper.file.name, sheet.page()).apply()
+    places().edit {
+      putInt(paper.file.name, sheet.page())
+    }
     rub.finish()
     saves.save()
     saves.send()

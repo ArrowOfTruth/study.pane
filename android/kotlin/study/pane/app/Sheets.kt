@@ -1,5 +1,6 @@
 package study.pane.app
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Color
@@ -11,6 +12,8 @@ import android.os.ParcelFileDescriptor
 import android.util.Log
 import android.util.Size
 import androidx.annotation.RequiresApi
+import androidx.annotation.RequiresExtension
+import androidx.core.graphics.createBitmap
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
@@ -35,6 +38,7 @@ internal interface Sheets : AutoCloseable {
   override fun close()
 
   @RequiresApi(Build.VERSION_CODES.VANILLA_ICE_CREAM)
+  @RequiresExtension(extension = Build.VERSION_CODES.S, version = WkshtActivity.NEEDS)
   private class Newer(file: ParcelFileDescriptor) : Sheets {
     private val pdf = PdfRenderer(file)
 
@@ -51,6 +55,7 @@ internal interface Sheets : AutoCloseable {
     }
   }
 
+  @RequiresExtension(extension = Build.VERSION_CODES.S, version = WkshtActivity.NEEDS)
   private class Older(file: ParcelFileDescriptor) : Sheets {
     private val pdf = PdfRendererPreV(file)
 
@@ -70,7 +75,7 @@ internal interface Sheets : AutoCloseable {
   companion object {
     private const val WIDE = 360
     private const val QUALITY = 80
-    private val ARGB = Bitmap.Config.ARGB_8888
+    @RequiresExtension(extension = Build.VERSION_CODES.S, version = WkshtActivity.NEEDS)
     private val written =
       RenderParams.Builder(RenderParams.RENDER_MODE_FOR_DISPLAY)
         .setRenderFlags(
@@ -82,7 +87,9 @@ internal interface Sheets : AutoCloseable {
         .build()
 
     /** Opens one. */
+    @RequiresExtension(extension = Build.VERSION_CODES.S, version = WkshtActivity.NEEDS)
     @Suppress("MissingUseCall") // whoever opens it closes it
+    @SuppressLint("ObsoleteSdkInt") // Lint takes the PDF part's version for Android's
     fun of(file: File): Sheets {
       val opened = ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)
       val isNew = Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM
@@ -96,8 +103,8 @@ internal interface Sheets : AutoCloseable {
      * it's an empty text.
      */
     fun picture(context: Context, path: String): String {
-      val hasOne = Note.isNote(path) && WkshtActivity.can()
-      val file = (if (hasOne) Store.file(context, path) else null) ?: return ""
+      if (!WkshtActivity.can() || !Note.isNote(path)) return ""
+      val file = Store.file(context, path) ?: return ""
       val content = tried("a class note's picture") { small(context, file).readBytes() }
       return content
         ?.let { "data:image/jpeg;base64," + Base64.getEncoder().encodeToString(it) }
@@ -125,6 +132,7 @@ internal interface Sheets : AutoCloseable {
       return null
     }
 
+    @RequiresExtension(extension = Build.VERSION_CODES.S, version = WkshtActivity.NEEDS)
     private fun small(context: Context, file: File): File {
       val folder = File(context.cacheDir, "notes.pictures")
       val picture = File(folder, "${file.name}.${file.lastModified()}.${file.length()}.jpg")
@@ -134,7 +142,7 @@ internal interface Sheets : AutoCloseable {
       val bitmap =
         of(file).use { sheets ->
           val size = sheets.size(0)
-          val its = Bitmap.createBitmap(WIDE, WIDE * size.height / size.width, ARGB)
+          val its = createBitmap(width = WIDE, height = WIDE * size.height / size.width)
           its.eraseColor(Color.WHITE)
           sheets.draw(0, its)
           its

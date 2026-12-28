@@ -4,9 +4,9 @@ import android.app.Activity
 import android.app.AlertDialog
 import android.content.ActivityNotFoundException
 import android.content.Intent
-import android.net.Uri
 import android.os.Build
 import android.widget.Toast
+import androidx.core.net.toUri
 import java.io.File
 import java.io.IOException
 import kotlin.concurrent.thread
@@ -206,7 +206,7 @@ internal object Opener {
   fun web(activity: Activity, url: String) {
     if (!url.matches(Regex("(?i)https?://.*"))) return
     val flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION
-    start(activity, Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(flags))
+    start(activity, Intent(Intent.ACTION_VIEW, url.toUri()).addFlags(flags))
   }
 
   private fun start(activity: Activity, intent: Intent) {

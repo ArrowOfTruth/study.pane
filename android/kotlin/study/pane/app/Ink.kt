@@ -4,6 +4,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
+import androidx.core.graphics.toColorInt
 import java.util.Locale
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -114,7 +115,7 @@ internal class Ink(val kind: String, val width: Float, color: Int) {
       if (width == null || color.isEmpty()) return null
       val kind = parts.first().takeIf { it in KINDS } ?: PEN
       return try {
-        Ink(kind, width, Color.parseColor(color))
+        Ink(kind, width, color.toColorInt())
       } catch (_: IllegalArgumentException) {
         null
       }

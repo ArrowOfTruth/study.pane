@@ -6,6 +6,7 @@ import android.content.Context
 import android.view.MotionEvent
 import android.view.View
 import android.widget.LinearLayout
+import androidx.core.content.edit
 
 /** Picks any color: from swatches, the whole spectrum, its numbers, or the last ones used. */
 internal class ColorDialog(activity: Activity, from: Int, private val then: (Int) -> Unit) :
@@ -51,7 +52,9 @@ internal class ColorDialog(activity: Activity, from: Int, private val then: (Int
   private fun tab(name: String, on: Boolean) =
     flat(name, 15f) {
       isSpectrum = on
-      kept.edit().putBoolean(SPECTRUM, on).apply()
+      kept.edit {
+        putBoolean(SPECTRUM, on)
+      }
       changed()
     }
 
@@ -71,7 +74,8 @@ internal class ColorDialog(activity: Activity, from: Int, private val then: (Int
     tabs.forEachIndexed { i, tab -> Look.press(tab, isSpectrum == (i == 1), R.color.accent) }
     grid.visibility = if (isSpectrum) View.GONE else View.VISIBLE
     spectrum.visibility = if (isSpectrum) View.VISIBLE else View.GONE
-    for (view in listOf(grid, field, light, both)) view.invalidate()
+    for (view in listOf(grid, field, both)) view.invalidate()
+    light.show()
     numbers.show()
   }
 
@@ -94,7 +98,9 @@ internal class ColorDialog(activity: Activity, from: Int, private val then: (Int
 
   private fun done() {
     val all = (listOf(shade.color) + recent).distinct().take(MOST)
-    kept.edit().putString(RECENT, all.joinToString(" ", transform = Ink::hex)).apply()
+    kept.edit {
+      putString(RECENT, all.joinToString(" ", transform = Ink::hex))
+    }
     then(shade.color)
   }
 

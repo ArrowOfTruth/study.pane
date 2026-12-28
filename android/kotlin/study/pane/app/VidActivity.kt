@@ -22,6 +22,8 @@ import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import androidx.core.content.edit
+import androidx.core.graphics.createBitmap
 import java.io.IOException
 import org.json.JSONArray
 import org.json.JSONException
@@ -78,8 +80,7 @@ internal class VidActivity : Activity() {
     page.webChromeClient =
       object : WebChromeClient() {
         // Not Android's own large arrow
-        override fun getDefaultVideoPoster(): Bitmap =
-          Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)
+        override fun getDefaultVideoPoster(): Bitmap = createBitmap(1, 1)
       }
     page.webViewClient =
       object : WebViewClient() {
@@ -239,8 +240,14 @@ internal class VidActivity : Activity() {
     /** Keeps them. */
     @JavascriptInterface
     fun keep(size: Int, on: Int, speed: Float, words: Boolean) {
-      captions().edit().putInt(SIZE, size).putInt(ON, on).apply()
-      window().edit().putFloat(SPEED, speed).putBoolean(WORDS, words).apply()
+      captions().edit {
+        putInt(SIZE, size)
+        putInt(ON, on)
+      }
+      window().edit {
+        putFloat(SPEED, speed)
+        putBoolean(WORDS, words)
+      }
     }
 
     /** Opens its wksht, with the vid beside it. */

@@ -19,6 +19,7 @@ import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.core.content.edit
 import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
@@ -251,14 +252,13 @@ internal abstract class Beside(
   }
 
   private fun keep() {
-    saved()
-      .edit()
-      .putInt("mode", mode.ordinal)
-      .putFloat("left", left)
-      .putFloat("top", top)
-      .putFloat("width", wide)
-      .putFloat("side", side)
-      .apply()
+    saved().edit {
+      putInt("mode", mode.ordinal)
+      putFloat("left", left)
+      putFloat("top", top)
+      putFloat("width", wide)
+      putFloat("side", side)
+    }
   }
 
   /** Drags it by its title. A docked one comes loose. In a small window it stays docked. */

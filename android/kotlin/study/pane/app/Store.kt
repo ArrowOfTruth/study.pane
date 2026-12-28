@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import android.os.Build
 import android.webkit.MimeTypeMap
+import androidx.core.content.edit
 import java.io.File
 import java.io.IOException
 import java.nio.file.Files
@@ -67,7 +68,9 @@ internal object Store {
 
   /** Hears that it has everything now. */
   fun begin(context: Context) {
-    saved(context, "sync").edit().putBoolean("moved", true).commit()
+    saved(context, "sync").edit(commit = true) {
+      putBoolean("moved", true)
+    }
   }
 
   /** Gives the folder, once it's ready. */
@@ -269,7 +272,9 @@ internal object Store {
   /** Marks something done, or not. */
   fun mark(context: Context, key: String, done: Boolean) {
     val mark = "${if (done) 1 else 0} ${System.currentTimeMillis()}"
-    marks(context).edit().putString(key, mark).commit()
+    marks(context).edit(commit = true) {
+      putString(key, mark)
+    }
   }
 
   /** Gives what's not written down yet. */
@@ -281,7 +286,11 @@ internal object Store {
   }
 
   private fun written(saved: SharedPreferences, key: String, was: String) {
-    if (saved.getString(key, null) == was) saved.edit().remove(key).commit()
+    if (saved.getString(key, null) == was) {
+      saved.edit(commit = true) {
+        remove(key)
+      }
+    }
   }
 
   // ---- how far you got in a vid here, the same way: how much was played, and where it stopped
@@ -290,7 +299,9 @@ internal object Store {
 
   /** Keeps how far you got in a vid. */
   fun spot(context: Context, key: String, what: String) {
-    spots(context).edit().putString(key, what).commit()
+    spots(context).edit(commit = true) {
+      putString(key, what)
+    }
   }
 
   /** Gives how far you got in a vid, if that's not written down yet. */
@@ -308,7 +319,9 @@ internal object Store {
    * Keeps the vids of the main screen's list, by the page's own rules: {key: {file, title, at}}.
    */
   fun vids(context: Context, all: String) {
-    saved(context, VIDS).edit().putString("all", all).commit()
+    saved(context, VIDS).edit(commit = true) {
+      putString("all", all)
+    }
   }
 
   /** Gives one of them. */

@@ -1,6 +1,7 @@
 package study.pane.app
 
 import android.animation.ValueAnimator
+import android.annotation.SuppressLint
 import android.graphics.pdf.PdfRenderer
 import android.net.Uri
 import android.os.Build
@@ -14,6 +15,7 @@ import android.util.Log
 import android.view.KeyEvent
 import android.view.MotionEvent
 import androidx.activity.OnBackPressedCallback
+import androidx.annotation.ChecksSdkIntAtLeast
 import androidx.appcompat.app.AppCompatActivity
 import java.io.File
 import java.io.IOException
@@ -28,6 +30,7 @@ import java.util.concurrent.atomic.AtomicBoolean
  * The pen writes and fingers move the page (Hand). What you write is saved into the wksht by itself
  * (Saves), and Undo goes on working after that (History). What's around the page is Desk's.
  */
+@SuppressLint("NewApi") // it closes at once where Android's PDF part is too old (can)
 internal class WkshtActivity : AppCompatActivity() {
   /** What's on it, once the PDF's own screen is there. */
   var desk: Desk? = null
@@ -148,7 +151,7 @@ internal class WkshtActivity : AppCompatActivity() {
 
   override fun dispatchTouchEvent(event: MotionEvent): Boolean {
     if (isAnew) return true // a stroke now would go nowhere
-    val plain = Hand.plain(event) ?: return touched(event)
+    val plain = Stylus.plain(event) ?: return touched(event)
     desk?.run { hand.isSamsung = true }
     try {
       return touched(plain)
@@ -181,7 +184,7 @@ internal class WkshtActivity : AppCompatActivity() {
   }
 
   override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean {
-    if (Hand.isPen(event)) {
+    if (Stylus.isPen(event)) {
       rest.hover()
       desk?.run { hand.hover(event) }
     }
@@ -269,6 +272,7 @@ internal class WkshtActivity : AppCompatActivity() {
     @Volatile private var opened: WkshtActivity? = null
 
     /** Says whether this device can write on PDFs here. */
+    @ChecksSdkIntAtLeast(api = NEEDS, extension = Build.VERSION_CODES.S)
     fun can(): Boolean = has() >= NEEDS
 
     /** Gives the version of Android's PDF part. */

@@ -7,6 +7,8 @@ import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
 import android.util.Log
+import androidx.core.content.edit
+import androidx.core.net.toUri
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.security.GeneralSecurityException
@@ -75,9 +77,13 @@ internal object Account {
     val state = random()
     val proof = random()
     // the app may be closed while the browser is in front
-    saved(context).edit().putString(STATE, state).putString(PROOF, proof).commit()
+    saved(context).edit(commit = true) {
+      putString(STATE, state)
+      putString(PROOF, proof)
+    }
     val hash = MessageDigest.getInstance("SHA-256").digest(proof.toByteArray(Charsets.US_ASCII))
-    return Uri.parse("${Drive.server(context, LOGIN)}/authorize")
+    return "${Drive.server(context, LOGIN)}/authorize"
+      .toUri()
       .buildUpon()
       .appendQueryParameter("client_id", ID)
       .appendQueryParameter("response_type", CODE)
@@ -108,7 +114,10 @@ internal object Account {
   fun finish(context: Context, uri: Uri) {
     if (!answers(context, uri)) return
     val proof = saved(context).getString(PROOF, null).orEmpty()
-    saved(context).edit().remove(STATE).remove(PROOF).commit() // it's good once
+    saved(context).edit(commit = true) {
+      remove(STATE)
+      remove(PROOF)
+    } // it's good once
     val code = uri.getQueryParameter(CODE)
     if (code == null) {
       val no = uri.getQueryParameter("error")
@@ -134,9 +143,9 @@ internal object Account {
   @Synchronized
   fun signOut(context: Context) {
     pass = null
-    val all = saved(context).edit()
-    for (key in listOf(TOKEN, GAVE, STATE, PROOF)) all.remove(key)
-    all.commit()
+    saved(context).edit(commit = true) {
+      for (key in listOf(TOKEN, GAVE, STATE, PROOF)) remove(key)
+    }
     try {
       keys().deleteEntry(KEY)
     } catch (e: GeneralSecurityException) {
@@ -195,7 +204,10 @@ internal object Account {
         val why = "This device couldn't keep the sign-in safe, so it wasn't kept"
         throw IOException("$why (${e.message.orEmpty()}).", e)
       }
-    saved(context).edit().putString(TOKEN, locked).putString(GAVE, MAY).commit()
+    saved(context).edit(commit = true) {
+      putString(TOKEN, locked)
+      putString(GAVE, MAY)
+    }
   }
 
   /** Gives the pass, if there is one that's good now. It asks nobody. */

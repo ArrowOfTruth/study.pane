@@ -2,6 +2,7 @@ package study.pane.app
 
 import android.content.Context
 import android.content.SharedPreferences
+import androidx.core.content.edit
 import org.json.JSONException
 import org.json.JSONObject
 
@@ -32,7 +33,9 @@ internal object Asks {
     val all = waiting(context)
     if (path in all == on) return
     val now = if (on) all + path else all - path
-    saved(context).edit().putStringSet(WAITING, now).commit()
+    saved(context).edit(commit = true) {
+      putStringSet(WAITING, now)
+    }
   }
 
   /** Gives the questions. */
@@ -45,7 +48,9 @@ internal object Asks {
     }
 
   private fun keep(context: Context, all: JSONObject) {
-    saved(context).edit().putString(QUESTIONS, all.toString()).commit()
+    saved(context).edit(commit = true) {
+      putString(QUESTIONS, all.toString())
+    }
   }
 
   /** Says whether a question is about these two versions. */

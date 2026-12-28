@@ -1,6 +1,6 @@
 package study.pane.app
 
-import android.R
+import android.R.drawable.stat_sys_download_done
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -36,7 +36,7 @@ internal class SyncJob : JobService() {
       .createNotificationChannel(NotificationChannel(CHANNEL, "Downloads", quiet))
     val notification =
       Notification.Builder(this, CHANNEL)
-        .setSmallIcon(R.drawable.stat_sys_download_done)
+        .setSmallIcon(stat_sys_download_done)
         .setContentTitle("Study Pane")
         .setContentText("Downloading from your OneDrive")
         .build()
