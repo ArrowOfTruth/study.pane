@@ -181,14 +181,18 @@ def pieces(
 def tests(kind: str) -> dict[str, str]:
     """Every test, and the hash of what it's made of.
 
-    In windows/ its file, in tablet.py and tablet/ its function and the helpers it uses.
+    In windows/ its file, in tablet/ its function and the helpers it uses (device.py, kit.py).
     """
     if kind == 'windows':
         return {p.stem: sha(p.read_bytes()) for p in (TESTS / 'windows').glob('*.js')}
     return pieces(
         '\n'.join(
             f.read_text(encoding='utf-8')
-            for f in [HERE / 'tablet.py', *sorted((TESTS / 'tablet').glob('*.py'))]
+            for f in [
+                *(HERE / name for name in ('tablet.py', 'device.py', 'kit.py')),
+                *sorted((TESTS / 'tablet').glob('*.py')),
+                TESTS / 'integration/android/inside.py',
+            ]
         )
     )
 

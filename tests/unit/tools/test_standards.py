@@ -222,15 +222,24 @@ class Commands(Case):
         """Detekt knows what the app is compiled with."""
         its = SimpleNamespace(compiled=lambda: [Path('a.androidx.pdf.jar'), Path('classes')])
         self.instead(standards, builder=lambda: its)
-        one, other = standards.detekt(PANE, ['apps/android/A.kt', 'tests/sync/device/B.kt'])
+        one, other = standards.detekt(
+            PANE, ['apps/android/A.kt', 'tests/integration/syncing/device/B.kt']
+        )
         self.assertIn('-Xfriend-paths=a.androidx.pdf.jar,classes', one)
-        self.assertEqual((one[-4], other[-4]), ('apps/android/A.kt', 'tests/sync/device/B.kt'))
+        self.assertEqual(
+            (one[-4], other[-4]), ('apps/android/A.kt', 'tests/integration/syncing/device/B.kt')
+        )
 
     def test_detekt_reads_the_tests_with_their_own_stand_ins(self) -> None:
         """Detekt reads the tests with their own stand-ins, and nothing else with them."""
         self.instead(standards, builder=lambda: SimpleNamespace(compiled=list))
         stands = 'tests/helpers/android.stand.ins/android/A.kt'
-        files = ['apps/android/B.kt', 'tests/unit/android/C.kt', stands, 'tests/sync/shared/D.kt']
+        files = [
+            'apps/android/B.kt',
+            'tests/unit/android/C.kt',
+            stands,
+            'tests/integration/syncing/shared/D.kt',
+        ]
         its = [command[command.index('--input') + 1] for command in standards.detekt(PANE, files)]
         self.assertEqual([len(part.split(os.pathsep)) for part in its], [1, 2, 2])
 

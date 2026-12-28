@@ -1,16 +1,21 @@
 // The computer's own syncing (apps/windows/syncing/syncing.js, cloud.js,
 // onedrive.js, live.js), with a stand-in for Microsoft on this computer.
-// tests/sync/computer/fuzz.js does the same at random, for much longer.
+// computer/fuzz.js does the same at random, for much longer.
 import test from 'node:test';
 import cp from 'node:child_process';
 import {pathToFileURL} from 'node:url';
-import {Cloud, day, dayOf, decide} from '../../apps/windows/syncing/cloud.js';
-import {Live} from '../../apps/windows/syncing/live.js';
-import {Drive} from '../../apps/windows/syncing/onedrive.js';
-import {Syncing, kind} from '../../apps/windows/syncing/syncing.js';
-import {PANE, assert, fs, os, path} from '../helpers/unit.kit.js';
-import {Fake, round} from '../sync/computer/fuzz.js';
-import {server} from '../sync/computer/server.js';
+import {
+  Cloud,
+  day,
+  dayOf,
+  decide,
+} from '../../../apps/windows/syncing/cloud.js';
+import {Live} from '../../../apps/windows/syncing/live.js';
+import {Drive} from '../../../apps/windows/syncing/onedrive.js';
+import {Syncing, kind} from '../../../apps/windows/syncing/syncing.js';
+import {PANE, assert, fs, os, path} from '../../helpers/unit.kit.js';
+import {Fake, round} from './computer/fuzz.js';
+import {server} from './computer/server.js';
 
 const until = async (f, w) => {
   for (let i = 0; i < 200; i++) {

@@ -7,9 +7,9 @@ import {
   Missing,
   Over,
   Trouble,
-} from '../../apps/windows/syncing/cloud.js';
-import {assert, folder, fs, path} from '../helpers/unit.kit.js';
-import {Fake} from '../sync/computer/fuzz.js';
+} from '../../../apps/windows/syncing/cloud.js';
+import {assert, folder, fs, path} from '../../helpers/unit.kit.js';
+import {Fake} from './computer/fuzz.js';
 
 const T = 'T'; // the courses' folder there
 const error = code => Object.assign(new Error(code), {code});

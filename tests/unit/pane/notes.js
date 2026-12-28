@@ -148,7 +148,7 @@ test("the pages for each class's notes: the same as the Android app makes, never
   const b = pages.blank(head);
   try {
     assert.equal(head, 'Tue, January 19, 2027      TEST 999 LEC');
-    // tests/sync/shared/Basics.kt has OneDrive's check value of the same pages:
+    // integration/syncing/ (Basics.kt) has OneDrive's check value of the same pages:
     // change both
     assert.equal(
       crypto.createHash('sha256').update(b).digest('hex'),

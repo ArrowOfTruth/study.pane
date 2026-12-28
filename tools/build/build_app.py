@@ -443,7 +443,8 @@ def measured(t: Path, jars: list[Path], to: Path) -> list[str]:
     shutil.copytree(made, t / 'classes', dirs_exist_ok=True)
     tests = t / 'inside'
     needs = [PLATFORM, *jars, to]
-    run(*standards.kotlin([*(PANE / 'tests/inside').rglob('*.kt')], needs, tests))
+    sources = [*(PANE / 'tests/integration/android').rglob('*.kt')]
+    run(*standards.kotlin(sources, needs, tests))
     shutil.copytree(tests, t / 'classes', dirs_exist_ok=True)
     jars.append(agent)
     return ['-keep class study.pane.measure.** { *; }', '-keep class org.jacoco.** { *; }']

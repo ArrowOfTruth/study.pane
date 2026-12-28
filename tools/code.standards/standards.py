@@ -354,9 +354,11 @@ def detekt(at: Path, files: list[str]) -> list[list[str]]:
     # The tests' stand-ins would be taken for the real classes everywhere else. The app's tests use
     # Android's of the syncing's, and not the app's own parts of those
     all_of = {file: file.replace('\\', '/') for file in files}
-    apart = re.compile(r'(^|/)tests/(unit/android|sync|helpers/android\.stand\.ins)/')
+    apart = re.compile(
+        r'(^|/)tests/(unit/android|integration/syncing|helpers/android\.stand\.ins)/'
+    )
     app_too = re.compile(r'(^|/)tests/(unit/android|helpers/android\.stand\.ins)/')
-    sync = re.compile(r'(^|/)tests/(sync|helpers/android\.stand\.ins)/')
+    sync = re.compile(r'(^|/)tests/(integration/syncing|helpers/android\.stand\.ins)/')
     parts = [
         [file for file, name in all_of.items() if not apart.search(name)],
         [file for file, name in all_of.items() if app_too.search(name)],

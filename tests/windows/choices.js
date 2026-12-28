@@ -5,7 +5,7 @@
 import {Menu, shell} from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
-import {server} from '../sync/computer/server.js';
+import {server} from '../integration/syncing/computer/server.js';
 
 const LOCAL = process.env.STUDY_PANE_LOCAL;
 const FROM = process.env.STUDY_PANE_COURSES;

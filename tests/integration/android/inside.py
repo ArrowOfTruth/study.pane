@@ -1,4 +1,4 @@
-"""Tests that run inside the app itself (tests/inside/), in the app that's made for measuring.
+"""Tests that run inside the app itself (the Kotlin here), in the app that's made for measuring.
 
 They hand it what a finger or Android gives it only now and then: a call that comes in, a vid
 that's broken, a save that fails. Part of tablet.py, which runs them.

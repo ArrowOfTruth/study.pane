@@ -81,7 +81,7 @@ let bad = cp.spawnSync(
   process.execPath,
   [
     '--test',
-    ...['unit/pane', 'unit'].flatMap(folder =>
+    ...['unit/pane', 'integration/syncing', 'unit'].flatMap(folder =>
       fs
         .readdirSync(path.join(TESTS, folder))
         .filter(f => f.endsWith('.js'))

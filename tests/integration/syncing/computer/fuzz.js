@@ -11,7 +11,7 @@ import {
   Over,
   Quick,
   Trouble,
-} from '../../../apps/windows/syncing/cloud.js';
+} from '../../../../apps/windows/syncing/cloud.js';
 
 const quick = b => new Quick().add(b).end();
 

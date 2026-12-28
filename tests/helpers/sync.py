@@ -25,7 +25,7 @@ import build_app as b
 import standards
 
 PANE = Path(__file__).resolve().parents[2]
-HERE = PANE / 'tests/sync'
+HERE = PANE / 'tests/integration/syncing'
 STAND_INS = PANE / 'tests/helpers/android.stand.ins'  # the app's own tests use them too
 
 

@@ -51,7 +51,10 @@ MEASURES = os.environ.get(
     'PANE_MEASURED', ''
 )  # the folder for what runs (tests/helpers/covered.py)
 PANE = HERE.parents[1]
-sys.path[:0] = [str(PANE / d) for d in ('tests/tablet', 'tests/helpers', 'tools/common')]
+sys.path[:0] = [
+    str(PANE / d)
+    for d in ('tests/tablet', 'tests/integration/android', 'tests/helpers', 'tools/common')
+]
 import covers  # noqa: E402 - found once the path above is set
 import passed_tests as tested  # noqa: E402 - found once the path above is set
 from device import APP, FROZE, SDK, SPENT, Frozen, adb, own, phone, sh, shot, size, tablet, until  # noqa: E402 - found once the path above is set

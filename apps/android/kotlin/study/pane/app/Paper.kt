@@ -8,7 +8,7 @@ import java.io.IOException
  * The file of the wksht that's open, and how a save gets into its place.
  *
  * It's written beside it first, checked, and then moved over it whole. Nothing of the screen is in
- * here, so tests/sync/ tries it with three devices at once.
+ * here, so tests/integration/syncing/ tries it with three devices at once.
  */
 internal class Paper(
   private val context: Context,

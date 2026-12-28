@@ -10,7 +10,7 @@ import org.junit.jupiter.params.provider.ValueSource
 /**
  * What comes down.
  *
- * What to do when both sides changed is tested with several devices at once (tests/sync).
+ * What to do when both sides changed is tested with several devices at once (integration/syncing).
  */
 internal class RulesTest {
   @ParameterizedTest
