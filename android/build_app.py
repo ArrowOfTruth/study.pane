@@ -241,7 +241,7 @@ def look(res: Path) -> None:
     So there is one list of them (shared/page/style.css).
     """
     css = (PANE / 'shared/page/style.css').read_text(encoding='utf-8')
-    colors = re.findall(r'^\s*--([\w-]+): (#[0-9a-f]{6});', css, re.MULTILINE)
+    colors = re.findall(r'^\s*--([\w-]+): (#(?:[0-9a-f]{3}){1,2});', css, re.MULTILINE)
     corners = re.findall(r'^\s*--(round|big): (\d+)px;', css, re.MULTILINE)
     if len(colors) < 10 or len(corners) != 2:
         sys.exit("shared/page/style.css changed: look() here can't read its colors")

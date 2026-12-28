@@ -5,11 +5,11 @@ import {PANE, assert, fs, path, read} from '../runners/unit.kit.js';
 
 test('one list of colors: readable, and the only one', () => {
   const css = read('shared/page/style.css');
+  const whole = a => (a.length === 4 ? a.replaceAll(/[0-9a-f]/g, '$&$&') : a);
   const c = Object.fromEntries(
-    [...css.matchAll(/^\s*--([\w-]+): (#[0-9a-f]{6});/gm)].map(([, n, a]) => [
-      n,
-      a,
-    ]),
+    [...css.matchAll(/^\s*--([\w-]+): (#(?:[0-9a-f]{3}){1,2});/gm)].map(
+      ([, n, a]) => [n, whole(a)],
+    ),
   );
   const light = h => {
     const [r, g, b] = [1, 3, 5]
@@ -58,7 +58,7 @@ test('one list of colors: readable, and the only one', () => {
     'windows/main.js',
     'android/page/tablet.js',
   ]) {
-    assert.doesNotMatch(read(f), /['"`: ]#[0-9a-f]{6}\b|rgba?\(/i, f);
+    assert.doesNotMatch(read(f), /['"`: ]#(?:[0-9a-f]{3}){1,2}\b|rgba?\(/i, f);
   }
   // the program reads the list itself, for a window before its page is there
   // and for the PDF viewer
@@ -90,7 +90,7 @@ test('one list of colors: readable, and the only one', () => {
         .replaceAll(/^\s*\/?\*.*$/gm, '');
       assert.doesNotMatch(
         code,
-        /0xff[0-9a-f]{6}\b(?!00L)|"#[0-9a-f]{6}\b/i,
+        /0xff[0-9a-f]{6}\b(?!00L)|"#(?:[0-9a-f]{3}){1,2}\b/i,
         `${f} has a color of its own: use Look`,
       );
     }

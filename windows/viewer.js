@@ -19,7 +19,7 @@ const COLORS = Object.fromEntries(
         path.join(import.meta.dirname, '../built/windows/style.css'),
         'utf8',
       )
-      .matchAll(/^\s*--([\w-]+): (#[0-9a-f]{6});/gm),
+      .matchAll(/^\s*--([\w-]+): (#(?:[0-9a-f]{3}){1,2});/gm),
   ].map(m => [m[1], m[2]]),
 );
 

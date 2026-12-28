@@ -13,6 +13,7 @@
     <div class="view">
       <div class="top bars" id="bar">
         <button
+          type="button"
           class="btn icon sec"
           id="prev"
           aria-label="Previous section"
@@ -23,6 +24,7 @@
             <path class="wire" d="M14.5 5.5L8 12l6.5 6.5" />
           </svg></button
         ><button
+          type="button"
           class="btn icon sec"
           id="next"
           aria-label="Next section"
@@ -35,7 +37,7 @@
         </button>
         <div class="name">
           <p class="soft small num sec" id="pages" hidden></p>
-          <h1></h1>
+          <h1>Reading</h1>
         </div>
         <label class="mark sec" hidden
           ><input type="checkbox" id="done" /><span class="not"
@@ -44,14 +46,33 @@
         >
         <span class="soft small" id="unmarked" hidden
           >The exact spot isn't marked for this one.</span
-        ><button class="btn" id="marks" aria-pressed="true" hidden>
+        ><button
+          type="button"
+          class="btn"
+          id="marks"
+          aria-pressed="true"
+          hidden
+        >
           Highlight</button
-        ><button class="btn" id="window" hidden>Answers window</button
-        ><button class="btn" id="over" aria-pressed="false" hidden>
+        ><button type="button" class="btn" id="window" hidden>
+          Answers window</button
+        ><button
+          type="button"
+          class="btn"
+          id="over"
+          aria-pressed="false"
+          hidden
+        >
           Answers</button
-        ><button class="btn" id="clear" aria-pressed="false" hidden>
+        ><button
+          type="button"
+          class="btn"
+          id="clear"
+          aria-pressed="false"
+          hidden
+        >
           Unblur answers</button
-        ><button class="btn" id="full">Full screen</button>
+        ><button type="button" class="btn" id="full">Full screen</button>
       </div>
       <div class="stage">
         <iframe title="The PDF" allow="fullscreen *"></iframe
