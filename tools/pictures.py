@@ -153,9 +153,8 @@ def test() -> None:
     print('pictures.py: all right')
 
 
-if __name__ == '__main__':
-    utf8()
-    a = sys.argv[1:]
+def main(a: list[str]) -> None:
+    """Do what the command says."""
     if a == ['test']:
         test()
     elif a == ['readme']:
@@ -167,3 +166,8 @@ if __name__ == '__main__':
         send(Path(a[1]))
     else:
         sys.exit(__doc__)
+
+
+if __name__ == '__main__':
+    utf8()
+    main(sys.argv[1:])

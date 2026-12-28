@@ -169,7 +169,9 @@ def python(at: Path, made: Path, repo: Path) -> Files:
     settings = made / 'coverage.ini'
     settings.write_text(
         f'[run]\nbranch = true\n[paths]\nours =\n    {repo.as_posix()}\n'
-        f'    */{repo.name}/{repo.name}\n    */sources/{repo.name}\n',
+        f'    */{repo.name}/{repo.name}\n    */sources/{repo.name}\n'
+        # a script that ran and has been removed since
+        '[report]\nignore_errors = true\n',
         encoding='utf-8',
     )
     tool = [standards.python('coverage')]

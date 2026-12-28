@@ -643,9 +643,8 @@ def test() -> None:
     print('github.py: all right')
 
 
-if __name__ == '__main__':
-    utf8()
-    a = sys.argv[1:]
+def main(a: list[str]) -> None:
+    """Do what the command says."""
     if a[:1] == ['check']:
         sys.exit(check(*([*a, '', ''])[1:3], a[3:]))
     if a[:1] == ['repeat'] and len(a) in (3, 4):
@@ -654,3 +653,8 @@ if __name__ == '__main__':
         {'plan': plan, 'own': own, 'test': test, 'hash': lambda: print(code_hash())}[a[0]]()
     else:
         sys.exit(__doc__)
+
+
+if __name__ == '__main__':
+    utf8()
+    main(sys.argv[1:])

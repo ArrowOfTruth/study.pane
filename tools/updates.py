@@ -101,7 +101,8 @@ def get(url: str) -> bytes:
     # a connection can drop now and then, and a site can be asked too often: GitHub's computers
     # share an address, and with it how often it can be asked
     token = os.environ.get('GH_TOKEN', '') if url.startswith('https://api.github.com/') else ''
-    for left in itertools.count(3, -1):
+    left = 3
+    while True:
         try:
             with urllib.request.urlopen(  # noqa: S310 - only the addresses at the top of this file
                 urllib.request.Request(  # noqa: S310 - the same
@@ -121,7 +122,7 @@ def get(url: str) -> bytes:
             if not left:
                 raise
             time.sleep(3)
-    raise AssertionError('it always gives something or stops')
+        left -= 1
 
 
 def patient(code: int, times: int) -> tuple[int | str, list[int]]:
@@ -915,18 +916,23 @@ def test() -> None:
     sys.exit(1 if bad else 0)
 
 
-if __name__ == '__main__':
-    utf8()
-    if sys.argv[1:] == ['test']:
+def main(a: list[str]) -> None:
+    """Do what the command says."""
+    if a == ['test']:
         test()
-    elif sys.argv[1:] == ['latest']:
+    elif a == ['latest']:
         latest()
-    elif len(sys.argv) == 5 and sys.argv[1] == 'hold':
-        hold(*sys.argv[2:])
-    elif sys.argv[1:] == ['names']:
+    elif len(a) == 4 and a[0] == 'hold':
+        hold(*a[1:])
+    elif a == ['names']:
         for n in NAMES:
             print(f'{n.lower()}={around(n, held().get(n, {}))}')
-    elif len(sys.argv) == 1:
+    elif not a:
         report()
     else:
         sys.exit(__doc__)
+
+
+if __name__ == '__main__':
+    utf8()
+    main(sys.argv[1:])

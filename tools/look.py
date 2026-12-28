@@ -79,12 +79,12 @@ def words() -> list[str]:
 def finder(some: list[str]) -> re.Pattern[str]:
     """Return a pattern for all of these words, whole and in any case.
 
-    With a dot, a space, or nothing between their parts.
+    With a dot, a space, both, or nothing between their parts.
     """
     return re.compile(
         '|'.join(
             r'(?<![a-z0-9])'
-            + r'[\W_]?'.join(map(re.escape, re.split(r'[\W_]+', w)))
+            + r'[\W_]{0,2}'.join(map(re.escape, re.split(r'[\W_]+', w)))
             + r'(?![a-z0-9])'
             for w in some
         )
@@ -159,7 +159,7 @@ def test() -> None:
     def hits(t: str) -> list[str]:
         return [w.split(': ', 1)[1] for _, w in found(t, f)]
 
-    assert hits('by Dr. Lark') == ['Dr. Lark'] or hits('by dr lark') == ['dr lark']
+    assert hits('by Dr. Lark') == ['Dr. Lark'] and hits('by dr lark') == ['dr lark']
     assert (
         hits('kite.101.ch.01') == ['kite.101']
         and hits('KITE101') == ['KITE101']
@@ -188,8 +188,8 @@ def test() -> None:
     print('look.py: all right')
 
 
-if __name__ == '__main__':
-    a = sys.argv[1:]
+def main(a: list[str]) -> None:
+    """Do what the command says."""
     if a == ['test']:
         test()
     elif a == ['hook']:
@@ -205,3 +205,7 @@ if __name__ == '__main__':
         print('Nothing private.')
     else:
         sys.exit(__doc__)
+
+
+if __name__ == '__main__':
+    main(sys.argv[1:])

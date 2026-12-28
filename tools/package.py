@@ -410,8 +410,8 @@ def test() -> None:
     print('package.py: all right')
 
 
-if __name__ == '__main__':
-    a = sys.argv[1:]
+def main(a: list[str]) -> None:
+    """Do what the command says."""
     if a == ['test']:
         test()
     elif len(a) == 2 and a[0] == 'lock':
@@ -422,3 +422,7 @@ if __name__ == '__main__':
         {'windows': windows, 'older': older, 'release': release}[a[0]](Path(a[1]).resolve())
     else:
         sys.exit(__doc__)
+
+
+if __name__ == '__main__':
+    main(sys.argv[1:])
