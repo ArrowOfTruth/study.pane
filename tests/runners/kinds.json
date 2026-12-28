@@ -22,12 +22,12 @@
   },
   "tests": {
     "unit": {
-      "syncing": ["integration", "functional", "reliability", "security"],
       "adding": ["unit", "functional", "reliability"],
       "calendar": ["unit", "functional"],
       "captions": ["unit", "functional"],
       "cards": ["unit", "functional"],
       "clock": ["unit", "compatibility"],
+      "cloud": ["unit", "reliability"],
       "colors": ["unit", "functional"],
       "course": ["unit", "functional"],
       "courses": ["unit", "functional"],
@@ -39,11 +39,13 @@
       "look": ["unit", "functional", "structure"],
       "maps": ["unit", "functional"],
       "notes": ["unit", "functional"],
+      "onedrive": ["unit", "reliability", "security"],
       "pages": ["unit", "structure"],
       "rules": ["unit", "functional"],
       "safety": ["unit", "security"],
       "saving": ["unit", "compatibility", "functional", "reliability"],
       "shape": ["unit", "compatibility", "functional"],
+      "syncing": ["integration", "functional", "reliability", "security"],
       "tablet": ["unit", "functional"],
       "update": ["unit", "functional"]
     },

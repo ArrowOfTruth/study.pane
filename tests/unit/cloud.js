@@ -1,0 +1,369 @@
+// What syncing does when something goes wrong halfway (windows/cloud.js), with
+// a OneDrive in memory: nothing is lost, and what's said is what happened.
+// syncing.js has what goes well.
+import test from 'node:test';
+import {Cloud, Missing, Over, Trouble} from '../../windows/cloud.js';
+import {assert, folder, fs, path} from '../runners/unit.kit.js';
+import {Fake} from '../sync/computer/fuzz.js';
+
+const T = 'T'; // the courses' folder there
+const error = code => Object.assign(new Error(code), {code});
+const later = 1.8e12;
+
+/** Both sides with the same three files, synced once. */
+async function same(t, more = {}) {
+  const d = folder(t);
+  const root = path.join(d, 'r');
+  fs.mkdirSync(root);
+  const drive = new Fake(() => 0.9);
+  for (const n of ['a', 'b', 'c']) {
+    drive.put(`${T}/k/${n}.md`, Buffer.from(n), 1.7e12);
+  }
+  const keep = path.join(d, 'k');
+  const c = new Cloud({root, keep, drive, where: T, ...more});
+  c.quick = true;
+  await c.run();
+  return {
+    c,
+    drive,
+    d,
+    at: p => path.join(root, ...p.split('/')),
+    there: () =>
+      Object.fromEntries(
+        [...drive.files(T)].map(([p, b]) => [p, String(b)]).toSorted(),
+      ),
+  };
+}
+/** Have one thing that OneDrive does give an error, this often. */
+function fails(t, on, name, e, times = 1) {
+  const real = on[name];
+  let n = 0;
+  t.mock.method(on, name, function does(...a) {
+    n += 1;
+    if (n <= times) throw e;
+    return real.apply(this, a);
+  });
+}
+
+test('an empty or missing folder on either side never empties the other', async t => {
+  const {c, drive, there, at} = await same(t);
+  const was = there();
+  fs.rmSync(at('k'), {recursive: true});
+  await assert.rejects(
+    c.run(),
+    /nothing in .* anymore, so nothing was changed/,
+  );
+  fs.rmSync(at(''), {recursive: true});
+  await assert.rejects(c.run(), /folder isn't there: .* Nothing was changed/);
+  assert.deepEqual(there(), was);
+  fs.mkdirSync(at('k'), {recursive: true});
+  fs.writeFileSync(at('k/a.md'), 'a');
+  for (const n of ['a', 'b', 'c']) drive.del(`${T}/k/${n}.md`);
+  await assert.rejects(c.run(), /There was nothing in T in your OneDrive/);
+  drive.gone(drive.look(T));
+  c.state.folders = {};
+  await assert.rejects(c.run(), /There's no folder T in your OneDrive/);
+  assert.equal(fs.readFileSync(at('k/a.md'), 'utf8'), 'a');
+  fails(t, drive, 'at', new Trouble('offline'));
+  await assert.rejects(c.run(), /^Error: offline$/);
+});
+
+test('what OneDrive says that cannot be right stops it before anything is touched', async t => {
+  const {c, drive, there} = await same(t);
+  drive.put(`${T}/k/con`, Buffer.from('x'), later);
+  await assert.rejects(c.run(), /a name this computer can't use.*k\/con$/);
+  drive.del(`${T}/k/con`);
+  drive.put(`${T}/k/A.md`, Buffer.from('x'), later);
+  await assert.rejects(c.run(), /a name this computer can't use.*k\/[aA]\.md$/);
+  drive.del(`${T}/k/A.md`);
+  await c.run();
+  assert.equal(Object.keys(there()).length, 3);
+  fails(t, drive, 'list', new Missing());
+  drive.put(`${T}/k/d.md`, Buffer.from('d'), later);
+  await assert.rejects(c.run(), /went away meanwhile, so nothing was changed/);
+  fails(t, drive, 'since', new Over());
+  await c.run(); // its list is out of date: everything is looked at
+  assert.equal(Object.keys(there()).length, 4);
+  fails(t, drive, 'since', new Trouble('offline'));
+  await assert.rejects(c.run(), /offline/);
+  fails(t, drive, 'list', new Trouble('offline'));
+  await assert.rejects(c.run(true), /offline/);
+  const {give} = drive;
+  t.mock.method(drive, 'give', x => ({...give.call(drive, x), hash: ''}));
+  await assert.rejects(c.run(true), /4 files couldn't be synced: .*no check/);
+});
+
+test('a file that keeps coming through damaged is told, and the one that is here stays', async t => {
+  const {c, drive, at} = await same(t);
+  for (let i = 0; i < 6; i += 1) {
+    drive.put(`${T}/k/n${i}.md`, Buffer.from('new'), later);
+  }
+  drive.put(`${T}/k/a.md`, Buffer.from('newer'), later);
+  t.mock.method(drive, 'download', async (id, to) => {
+    fs.writeFileSync(to, 'cut');
+  });
+  await assert.rejects(c.run(), /7 files couldn't be synced: .*, and more$/);
+  assert.equal(fs.readFileSync(at('k/a.md'), 'utf8'), 'a');
+  for (let i = 0; i < 6; i += 1) drive.del(`${T}/k/n${i}.md`);
+  t.mock.method(drive, 'download', async () => {
+    throw new Error('it broke');
+  });
+  await assert.rejects(c.run(), /1 file couldn't be synced: .*it broke\)$/);
+  t.mock.method(drive, 'download', async () => {
+    throw new Trouble('offline');
+  });
+  await assert.rejects(c.run(), /offline/);
+});
+
+test('one that goes away in OneDrive while it is fetched is looked at again', async t => {
+  const {c, drive, at} = await same(t);
+  const {download} = drive;
+  let n = 0;
+  t.mock.method(drive, 'download', async (id, to) => {
+    n += 1;
+    if (n > 1) return download.call(drive, id, to);
+    drive.del(`${T}/k/d.md`);
+    throw new Missing();
+  });
+  drive.put(`${T}/k/d.md`, Buffer.from('d'), later);
+  await c.run();
+  assert.equal(fs.existsSync(at('k/d.md')), false);
+  n = 1;
+  drive.put(`${T}/k/d.md`, Buffer.from('d'), later);
+  t.mock.method(drive, 'download', async (id, to) => {
+    n += 1;
+    fs.writeFileSync(to, 'cut');
+    drive.del(`${T}/k/d.md`); // so there's no other to try again with
+  });
+  await c.run();
+  assert.equal(n, 2);
+  assert.equal(fs.existsSync(at('k/d.md')), false);
+});
+
+test('a file that a program has open waits, and one that is written meanwhile is never lost', async t => {
+  let open = new Set();
+  const {c, drive, at, there} = await same(t, {held: p => open.has(p)});
+  open = new Set(['k/a.md']);
+  drive.put(`${T}/k/a.md`, Buffer.from('newer'), later);
+  assert.deepEqual((await c.run()).waits, ['k/a.md']);
+  assert.equal(fs.readFileSync(at('k/a.md'), 'utf8'), 'a');
+  // it's opened only when the new one has come down
+  open = new Set();
+  const {still} = c;
+  t.mock.method(c, 'still', async (...a) => {
+    open.add('k/a.md');
+    return still.apply(c, a);
+  });
+  assert.deepEqual((await c.run()).waits, ['k/a.md']);
+  t.mock.restoreAll();
+  open = new Set();
+  // written while it was on its way: both are there, and it's asked
+  const {download} = drive;
+  t.mock.method(drive, 'download', async (id, to) => {
+    await download.call(drive, id, to);
+    fs.writeFileSync(at('k/a.md'), 'mine');
+  });
+  assert.deepEqual(Object.keys((await c.run()).asks), ['k/a.md']);
+  assert.equal(fs.readFileSync(at('k/a.md'), 'utf8'), 'mine');
+  assert.equal(there()['k/a.md'], 'newer');
+});
+
+test('a file that cannot be read, put in place, or taken away just now waits for the next time', async t => {
+  const {c, drive, at, there} = await same(t);
+  const real = {...fs};
+  const locked = (name, which) =>
+    t.mock.method(fs, name, (...a) => {
+      if (a.some(x => String(x).endsWith(which))) throw error('EBUSY');
+      return real[name](...a);
+    });
+  const waits = async p => {
+    assert.deepEqual((await c.run()).waits, [p]);
+    t.mock.restoreAll();
+  };
+  fs.writeFileSync(at('k/b.md'), 'mine');
+  locked('copyFileSync', 'b.md');
+  await waits('k/b.md');
+  assert.equal(there()['k/b.md'], 'b');
+  t.mock.method(c, 'hash', async () => {
+    throw error('EBUSY');
+  });
+  assert.equal((await c.run()).waits.length, 3);
+  t.mock.restoreAll();
+  drive.put(`${T}/k/a.md`, Buffer.from('newer'), later);
+  t.mock.method(fs, 'renameSync', (from, to) => {
+    if (from.endsWith('.part')) throw error('EPERM');
+    real.renameSync(from, to);
+  });
+  await waits('k/a.md');
+  drive.del(`${T}/k/c.md`);
+  locked('renameSync', 'c.md');
+  await waits('k/c.md');
+  assert.equal(fs.readFileSync(at('k/c.md'), 'utf8'), 'c');
+  t.mock.method(fs, 'renameSync', (from, to) => {
+    if (from.endsWith('c.md')) throw error('EIO');
+    real.renameSync(from, to);
+  });
+  await assert.rejects(c.run(), /EIO/);
+  t.mock.restoreAll();
+  await c.run();
+  assert.equal(fs.existsSync(at('k/c.md')), false);
+  assert.equal(c.copies()[0].path, 'k/c.md', 'a copy of it stays a while');
+});
+
+test('one that is taken away there and changed here at the same moment stays', async t => {
+  let open = '';
+  const {c, drive, at} = await same(t, {held: p => p === open});
+  drive.del(`${T}/k/a.md`);
+  const {drop} = c;
+  let n = 0;
+  t.mock.method(c, 'drop', (p, was) => {
+    n += 1;
+    if (n === 1) open = p; // a program opens it just then
+    if (n === 2) fs.writeFileSync(at(p), 'mine');
+    drop.call(c, p, was);
+  });
+  assert.deepEqual((await c.run()).waits, ['k/a.md']);
+  open = '';
+  await c.run();
+  assert.equal(fs.readFileSync(at('k/a.md'), 'utf8'), 'mine');
+  drive.del(`${T}/k/b.md`);
+  t.mock.method(c, 'drop', (p, was) => {
+    fs.rmSync(at(p), {force: true}); // someone takes it away here too
+    drop.call(c, p, was);
+  });
+  await c.run();
+  assert.equal(c.base('k/b.md'), null);
+});
+
+test('what goes up can come through damaged, and what is taken away can be back meanwhile', async t => {
+  const {c, drive, at, there} = await same(t);
+  fs.writeFileSync(at('k/a.md'), 'mine');
+  const {upload} = drive;
+  t.mock.method(drive, 'upload', async (...a) => ({
+    ...(await upload.apply(drive, a)),
+    hash: 'other',
+  }));
+  await assert.rejects(c.run(), /came through damaged/);
+  t.mock.restoreAll();
+  fs.rmSync(at('k/b.md'));
+  const {remove} = c;
+  t.mock.method(c, 'remove', async (p, x) => {
+    if (!fs.existsSync(at(p))) fs.writeFileSync(at(p), 'back');
+    await remove.call(c, p, x);
+  });
+  await c.run();
+  assert.equal(there()['k/b.md'], 'back');
+  t.mock.restoreAll();
+  fs.rmSync(at('k/b.md'));
+  fails(t, drive, 'remove', new Trouble('offline'));
+  await assert.rejects(c.run(), /offline/);
+  fails(t, drive, 'remove', new Missing());
+  await c.run();
+  assert.equal('k/b.md' in there(), false);
+});
+
+test('it waits as long as OneDrive says, stops when it is told to, and gives up when that never ends', async t => {
+  const {c, drive} = await same(t);
+  fails(t, drive, 'since', new Trouble('busy', 1), 2);
+  await c.run();
+  c.stop();
+  await assert.rejects(
+    c.patient(() => 1),
+    /was stopped/,
+  );
+  await assert.rejects(c.pass(true), /was stopped/);
+  const {look} = c;
+  t.mock.method(c, 'look', async (...a) => {
+    const its = await look.apply(c, a);
+    c.stop();
+    return its;
+  });
+  await assert.rejects(c.run(), /was stopped/);
+  t.mock.method(c, 'pass', async () => true);
+  await assert.rejects(c.run(), /kept changing meanwhile/);
+});
+
+test('there has to be room for what comes, and its size is said', async t => {
+  const {c, drive} = await same(t);
+  drive.put(`${T}/k/d.md`, Buffer.alloc(3_000_000), later);
+  t.mock.method(c, 'free', () => 5);
+  await assert.rejects(c.run(), /isn't enough free space for 3 MB/);
+  const {give} = drive;
+  t.mock.method(drive, 'give', x => ({
+    ...give.call(drive, x),
+    ...(x.name === 'd.md' && {size: 3e9}),
+  }));
+  await assert.rejects(c.run(true), /isn't enough free space for 3\.0 GB/);
+  t.mock.restoreAll();
+  drive.put(`${T}/k/d.md`, Buffer.alloc(0), later);
+  await c.run();
+  assert.equal(c.base('k/d.md') === null, false, 'an empty one needs none');
+});
+
+test('one that is only in OneDrive is lent when it comes through whole', async t => {
+  const {c, drive, d} = await same(t);
+  const to = path.join(d, 'lent');
+  await assert.rejects(c.lend('k/none.md', to), /isn't in your OneDrive/);
+  t.mock.method(drive, 'download', async (id, file) => {
+    fs.writeFileSync(file, 'cut');
+  });
+  await assert.rejects(c.lend('k/a.md', to), /came through damaged/);
+  assert.equal(fs.existsSync(to), false);
+});
+
+test('older copies go after a while, and a choice counts only for what was asked about', async t => {
+  const {c, drive, at} = await same(t);
+  assert.equal(c.chooseMany('yes'), false);
+  drive.put(`${T}/k/a.md`, Buffer.from('newer'), later);
+  await c.run();
+  assert.equal(c.copies().length, 1);
+  const now = Date.now();
+  c.now = () => now + 40 * 86_400_000;
+  await c.run();
+  assert.deepEqual(c.copies(), []);
+  t.mock.method(fs, 'readdirSync', () => {
+    throw error('EIO');
+  });
+  assert.throws(() => c.copies(), /EIO/);
+  t.mock.restoreAll();
+  // both are kept, and it's written on at that very moment: asked again
+  fs.writeFileSync(at('k/b.md'), 'mine');
+  drive.put(`${T}/k/b.md`, Buffer.from('theirs'), later);
+  const q = (await c.run()).asks['k/b.md'];
+  c.choose('k/b.md', 'both', q.here, q.there);
+  const {aside} = c;
+  t.mock.method(c, 'aside', (p, h) => {
+    fs.writeFileSync(at(p), 'mine, longer');
+    return aside.call(c, p, h);
+  });
+  assert.equal((await c.run()).asks['k/b.md'].pick, undefined);
+  assert.equal(fs.readFileSync(at('k/b.md'), 'utf8'), 'mine, longer');
+  // yours is chosen, and OneDrive's changes while a copy of it is made
+  t.mock.restoreAll();
+  const p = c.state.asks['k/b.md'];
+  c.choose('k/b.md', 'mine', p.here, p.there);
+  const {download} = drive;
+  t.mock.method(drive, 'download', async (id, to) => {
+    drive.put(`${T}/k/b.md`, Buffer.from('theirs, newer'), later + 1);
+    await download.call(drive, id, to);
+    t.mock.restoreAll();
+  });
+  assert.deepEqual(Object.keys((await c.run()).asks), ['k/b.md']);
+});
+
+test('from another disk a file is copied into place, and whole', async t => {
+  const {c, drive, at} = await same(t);
+  const {renameSync} = fs;
+  t.mock.method(fs, 'renameSync', (from, to) => {
+    if (from.endsWith('.part')) throw error('EXDEV');
+    renameSync(from, to);
+  });
+  drive.put(`${T}/k/a.md`, Buffer.from('newer'), later);
+  await c.run();
+  assert.equal(fs.readFileSync(at('k/a.md'), 'utf8'), 'newer');
+  assert.deepEqual(fs.readdirSync(at('k')).toSorted(), [
+    'a.md',
+    'b.md',
+    'c.md',
+  ]);
+});
