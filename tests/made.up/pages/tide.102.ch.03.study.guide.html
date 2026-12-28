@@ -2,27 +2,44 @@
 <html lang="en"><head><meta charset="utf-8"><title>Chapter 3: Shells</title>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <style>
-:root { color-scheme: light;
+:root {
+  color-scheme: light;
+
   --bg: #e3dfd4; /* behind everything */
   --side: #d9d4c6; /* set into it: a picture's or a list's ground */
   --card: #fbf9f3; /* what lies on it: panels, bars, buttons, boxes */
-  --pill: #ffffff; /* a button, and glass, both see-through */
+  --pill: #fff; /* a button, and glass, both see-through */
   --line: #c9c4b5; /* edges */
   --text: #23241f;
   --soft: #50514a; /* text that matters less */
   --accent: #27323d; /* the main button, what is picked, and where the keyboard is */
   --accent-soft: #d3d6d2; /* behind what is picked */
-  --vid: #993f06; /* vids, and extracurricular */
+  --vid: #85490a; /* vids, and extracurricular */
   --vid-soft: #f8dfcd;
-  --done: #1b6234; /* completed */
+  --done: #17693a; /* completed */
   --done-soft: #cfe5cf;
   --warn-bg: #fbe6a8; /* something needs you */
   --warn: #5c4100;
+  --read: #1a5fc0; /* each kind of material has its own color, with --card on it (the user's, 2026.12.24): what there is to read, and a lecture, */
+  --lab: #7b3a94; /* a lab, */
+  --quiz: #d0142c; /* a quiz (an exam or practical has --accent), */
+  --guide: #5f6412; /* the study guide, */
+  --map: #0b7078; /* the concept map, */
+  --course: #5145a8; /* the course map, */
+  --flash: #b82e62; /* flashcards, */
+  --plan: #65584a; /* and the syllabus. Vids have --vid */
+  --course-1: #a6e22e; /* each course has its own too, light, with --ink on it (dates.colors): six that can be told from each other and from all of those above (the user's, 2026.12.26). Never change one without comparing it with the rest */
+  --course-2: #fa63c4;
+  --course-3: #4cabfd;
+  --course-4: #ceaafd;
+  --course-5: #5de4d3;
+  --course-6: #4dbf74;
+  --split: #000; /* the line between a course's color and that of what it is */
   --now: #faff5c; /* what to read next, with --ink on it, as the next one has */
   --film: #ff9a57; /* the vid to go on with */
   --ink: #23241f; /* on those two */
   --dot: #27323d; /* the button on them, */
-  --dot-text: #ffffff; /* and its word */
+  --dot-text: #fff; /* and its word */
   --lit: #23241f; /* on the map: what leads to the part you're on */
   --mark: #faff5c; /* in your notes: the highlight, */
   --ink-red: #a5231c; /* and the three other inks */
@@ -33,7 +50,9 @@
   --part-3: #2f7248;
   --part-4: #98501f;
   --part-5: #9a3a55;
-  --shine: #ffffff; /* a panel's bright edge */
+  --said: #fff; /* a vid's captions, */
+  --said-edge: #000; /* and the edge around their letters */
+  --shine: #fff; /* a panel's bright edge */
   --shade: #4a3c22; /* its shadow */
   --glow1: #cdd488; /* the soft light behind the main screen */
   --glow2: #f3b48e;
@@ -41,36 +60,235 @@
   --glow4: #bfdfe4;
   --round: 14px; /* the corners of boxes */
   --big: 26px; /* and of panels */
+
   /* a panel of glass, made of the colors above: the light behind it shows through */
   --glass: color-mix(in srgb, var(--pill) 38%, transparent);
   --rim: color-mix(in srgb, var(--shine) 45%, transparent);
-  --hair: color-mix(in srgb, var(--soft) 22%, transparent); /* a line inside one */
+  --hair: color-mix(
+    in srgb,
+    var(--soft) 22%,
+    transparent
+  ); /* a line inside one */
+
   --frost: blur(24px) saturate(1.4);
-  --lift: inset 0 1px 0 color-mix(in srgb, var(--shine) 60%, transparent), 0 14px 32px color-mix(in srgb, var(--shade) 15%, transparent);
+  --lift:
+    inset 0 1px 0 color-mix(in srgb, var(--shine) 60%, transparent),
+    0 14px 32px color-mix(in srgb, var(--shade) 15%, transparent);
   --tint: color-mix(in srgb, var(--pill) 62%, transparent); /* a button */
 }
-*,*::before,*::after{box-sizing:border-box;animation:none!important;transition:none!important;scroll-behavior:auto!important}
-body{margin:0;background:var(--bg);color:var(--text);font:16px/1.5 "Segoe UI Variable Text","Segoe UI",system-ui,sans-serif}
-main{max-width:900px;margin:0 auto;padding:20px 24px 60px}
-h1{font-size:34px;font-weight:300;letter-spacing:-.02em;line-height:1.15;margin:0 0 10px}h2,h3,h4{font-weight:600}
-section{background:var(--card);border:1px solid var(--line);border-radius:var(--big);padding:6px 22px 16px;margin:16px 0}
-h2{font-size:20px;color:var(--accent);margin:12px 0 4px}h3{font-size:17px;margin:16px 0 4px}h4{font-size:15px;margin:12px 0 2px}
-p,ul{margin:6px 0}ul{padding-left:22px}li{margin:3px 0}
-nav{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0}
-button,summary{font:inherit;color:var(--text);background:var(--card);border:1px solid var(--line);border-radius:18px;padding:5px 14px;min-height:36px;cursor:pointer;text-align:left}
-button:hover,summary:hover{border-color:var(--accent)}
-button:focus-visible,summary:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
-.wide{overflow-x:auto;margin:10px 0}table{border-collapse:collapse;width:100%;font-size:15px}
-th,td{border:1px solid var(--line);padding:5px 9px;text-align:left;vertical-align:top}th{background:var(--accent-soft)}
-.box{border:1px solid var(--c);border-left-width:6px;border-radius:var(--round);background:var(--b);padding:8px 12px;margin:10px 0}
-figure{margin:12px 0;text-align:center}img{max-width:100%;max-height:80vh}figcaption{color:var(--soft);font-size:14px}
-.q{margin:14px 0 4px;padding-left:30px;text-indent:-30px}.q b{display:inline-block;width:30px;text-indent:0}.choice{margin:2px 0 2px 30px}
-details{margin:6px 0 0 30px}summary{display:inline-block;list-style:none}summary::-webkit-details-marker{display:none}
-details p{border-left:3px solid var(--done);padding-left:10px}
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+  animation: none !important;
+  transition: none !important;
+  scroll-behavior: auto !important;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font:
+    16px/1.5 'Segoe UI Variable Text',
+    'Segoe UI',
+    system-ui,
+    sans-serif;
+}
+
+main {
+  max-width: 900px;
+  margin: 0 auto;
+  padding: 20px 24px 60px;
+}
+
+h1 {
+  font-size: 34px;
+  font-weight: 300;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+  margin: 0 0 10px;
+}
+
+h2,
+h3,
+h4 {
+  font-weight: 600;
+}
+
+section {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: var(--big);
+  padding: 6px 22px 16px;
+  margin: 16px 0;
+}
+
+h2 {
+  font-size: 20px;
+  color: var(--accent);
+  margin: 12px 0 4px;
+}
+
+h3 {
+  font-size: 17px;
+  margin: 16px 0 4px;
+}
+
+h4 {
+  font-size: 15px;
+  margin: 12px 0 2px;
+}
+
+p,
+ul {
+  margin: 6px 0;
+}
+
+ul {
+  padding-left: 22px;
+}
+
+li {
+  margin: 3px 0;
+}
+
+nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 12px 0;
+}
+
+button,
+summary {
+  font: inherit;
+  color: var(--text);
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  padding: 5px 14px;
+  min-height: 36px;
+  cursor: pointer;
+  text-align: left;
+}
+
+button:hover,
+summary:hover {
+  border-color: var(--accent);
+}
+
+button:focus-visible,
+summary:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.wide {
+  overflow-x: auto;
+  margin: 10px 0;
+}
+
+table {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 15px;
+}
+
+th,
+td {
+  border: 1px solid var(--line);
+  padding: 5px 9px;
+  text-align: left;
+  vertical-align: top;
+}
+
+th {
+  background: var(--accent-soft);
+}
+
+.box {
+  border: 1px solid var(--c);
+  border-left-width: 6px;
+  border-radius: var(--round);
+  background: var(--b);
+  padding: 8px 12px;
+  margin: 10px 0;
+}
+
+/* which note it is, by the names in build_study_guide.py */
+.box.mnemonic {
+  --c: var(--accent);
+  --b: var(--accent-soft);
+}
+
+.box.clinical {
+  --c: var(--warn);
+  --b: var(--warn-bg);
+}
+
+.box.mixup {
+  --c: var(--done);
+  --b: var(--done-soft);
+}
+
+.box.change {
+  --c: var(--soft);
+  --b: var(--bg);
+}
+
+figure {
+  margin: 12px 0;
+  text-align: center;
+}
+
+img {
+  max-width: 100%;
+  max-height: 80vh;
+}
+
+figcaption {
+  color: var(--soft);
+  font-size: 14px;
+}
+
+.q {
+  margin: 14px 0 4px;
+  padding-left: 30px;
+  text-indent: -30px;
+}
+
+.q b {
+  display: inline-block;
+  width: 30px;
+  text-indent: 0;
+}
+
+.choice {
+  margin: 2px 0 2px 30px;
+}
+
+details {
+  margin: 6px 0 0 30px;
+}
+
+summary {
+  display: inline-block;
+  list-style: none;
+}
+
+summary::-webkit-details-marker {
+  display: none;
+}
+
+details p {
+  border-left: 3px solid var(--done);
+  padding-left: 10px;
+}
 </style></head><body><main>
 <h1>Chapter 3: Shells</h1>
 <p>Made up for the tests.</p>
-<nav><button data-to="t0">01 Whelk: First Look</button><button data-to="t1">02 Cockle: First Look</button><button data-to="t2">03 Limpet: First Look</button><button data-to="t3">04 Razor: First Look</button><button data-to="t4">05 Oyster: First Look</button><button data-to="t5">06 Mussel: First Look</button><button data-to="t6">07 Scallop: First Look</button></nav>
+<nav><button type="button" data-to="t0">01 Whelk: First Look</button><button type="button" data-to="t1">02 Cockle: First Look</button><button type="button" data-to="t2">03 Limpet: First Look</button><button type="button" data-to="t3">04 Razor: First Look</button><button type="button" data-to="t4">05 Oyster: First Look</button><button type="button" data-to="t5">06 Mussel: First Look</button><button type="button" data-to="t6">07 Scallop: First Look</button></nav>
 <section id="t0"><h2>01 Whelk: First Look</h2>
 <h3>Structure</h3>
 <ul><li><strong>What is the whelk for?</strong> The whelk comes first, and sets up all the rest. (p. 83)
@@ -79,7 +297,7 @@ details p{border-left:3px solid var(--done);padding-left:10px}
 </li></ul>
 <h3>Function</h3>
 <div class="wide"><table><thead><tr><th>Part</th><th>Page</th></tr></thead><tbody><tr><td>3-1</td><td>p. 83</td></tr><tr><td>3-1</td><td>p. 84</td></tr></tbody></table></div>
-<div class="box" style="--c:var(--accent);--b:var(--accent-soft)"><strong>Mnemonic:</strong> first and last, and never in between (p. 83)</div>
+<div class="box mnemonic"><strong>Mnemonic:</strong> first and last, and never in between (p. 83)</div>
 <h3>Practice</h3>
 <p class="q"><b>1.</b>What is the whelk for?</p>
 <details><summary>Answer</summary><p>The whelk comes first, and sets up all the rest. (p. 83)</p></details>
@@ -93,7 +311,7 @@ details p{border-left:3px solid var(--done);padding-left:10px}
 </li></ul>
 <h3>Function</h3>
 <div class="wide"><table><thead><tr><th>Part</th><th>Page</th></tr></thead><tbody><tr><td>3-2</td><td>p. 85</td></tr><tr><td>3-2</td><td>p. 86</td></tr></tbody></table></div>
-<div class="box" style="--c:var(--accent);--b:var(--accent-soft)"><strong>Mnemonic:</strong> first and last, and never in between (p. 85)</div>
+<div class="box mnemonic"><strong>Mnemonic:</strong> first and last, and never in between (p. 85)</div>
 <h3>Practice</h3>
 <p class="q"><b>3.</b>What is the cockle for?</p>
 <details><summary>Answer</summary><p>The cockle does two things at once. (p. 85)</p></details>
@@ -107,7 +325,7 @@ details p{border-left:3px solid var(--done);padding-left:10px}
 </li></ul>
 <h3>Function</h3>
 <div class="wide"><table><thead><tr><th>Part</th><th>Page</th></tr></thead><tbody><tr><td>3-3</td><td>p. 87</td></tr><tr><td>3-3</td><td>p. 88</td></tr></tbody></table></div>
-<div class="box" style="--c:var(--accent);--b:var(--accent-soft)"><strong>Mnemonic:</strong> first and last, and never in between (p. 87)</div>
+<div class="box mnemonic"><strong>Mnemonic:</strong> first and last, and never in between (p. 87)</div>
 <h3>Practice</h3>
 <p class="q"><b>5.</b>What is the limpet for?</p>
 <details><summary>Answer</summary><p>The limpet is easy to mix up with the one before it. (p. 87)</p></details>
@@ -121,7 +339,7 @@ details p{border-left:3px solid var(--done);padding-left:10px}
 </li></ul>
 <h3>Function</h3>
 <div class="wide"><table><thead><tr><th>Part</th><th>Page</th></tr></thead><tbody><tr><td>3-4</td><td>p. 89</td></tr><tr><td>3-4</td><td>p. 90</td></tr></tbody></table></div>
-<div class="box" style="--c:var(--accent);--b:var(--accent-soft)"><strong>Mnemonic:</strong> first and last, and never in between (p. 89)</div>
+<div class="box mnemonic"><strong>Mnemonic:</strong> first and last, and never in between (p. 89)</div>
 <h3>Practice</h3>
 <p class="q"><b>7.</b>What is the razor for?</p>
 <details><summary>Answer</summary><p>The razor changes with the weather. (p. 89)</p></details>
@@ -135,7 +353,7 @@ details p{border-left:3px solid var(--done);padding-left:10px}
 </li></ul>
 <h3>Function</h3>
 <div class="wide"><table><thead><tr><th>Part</th><th>Page</th></tr></thead><tbody><tr><td>3-5</td><td>p. 91</td></tr><tr><td>3-5</td><td>p. 92</td></tr></tbody></table></div>
-<div class="box" style="--c:var(--accent);--b:var(--accent-soft)"><strong>Mnemonic:</strong> first and last, and never in between (p. 91)</div>
+<div class="box mnemonic"><strong>Mnemonic:</strong> first and last, and never in between (p. 91)</div>
 <h3>Practice</h3>
 <p class="q"><b>9.</b>What is the oyster for?</p>
 <details><summary>Answer</summary><p>The oyster is made in four steps. (p. 91)</p></details>
@@ -149,7 +367,7 @@ details p{border-left:3px solid var(--done);padding-left:10px}
 </li></ul>
 <h3>Function</h3>
 <div class="wide"><table><thead><tr><th>Part</th><th>Page</th></tr></thead><tbody><tr><td>3-6</td><td>p. 93</td></tr><tr><td>3-6</td><td>p. 94</td></tr></tbody></table></div>
-<div class="box" style="--c:var(--accent);--b:var(--accent-soft)"><strong>Mnemonic:</strong> first and last, and never in between (p. 93)</div>
+<div class="box mnemonic"><strong>Mnemonic:</strong> first and last, and never in between (p. 93)</div>
 <h3>Practice</h3>
 <p class="q"><b>11.</b>What is the mussel for?</p>
 <details><summary>Answer</summary><p>The mussel wears out sooner than you would think. (p. 93)</p></details>
@@ -163,7 +381,7 @@ details p{border-left:3px solid var(--done);padding-left:10px}
 </li></ul>
 <h3>Function</h3>
 <div class="wide"><table><thead><tr><th>Part</th><th>Page</th></tr></thead><tbody><tr><td>3-7</td><td>p. 95</td></tr><tr><td>3-7</td><td>p. 96</td></tr></tbody></table></div>
-<div class="box" style="--c:var(--accent);--b:var(--accent-soft)"><strong>Mnemonic:</strong> first and last, and never in between (p. 95)</div>
+<div class="box mnemonic"><strong>Mnemonic:</strong> first and last, and never in between (p. 95)</div>
 <h3>Practice</h3>
 <p class="q"><b>13.</b>What is the scallop for?</p>
 <details><summary>Answer</summary><p>The scallop can be measured with a ruler. (p. 95)</p></details>
