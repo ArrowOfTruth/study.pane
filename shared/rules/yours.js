@@ -15,9 +15,9 @@
 //   text(d)            the file again. Without it, plain JSON
 //   fits(change)       whether a change is one. What isn't, is never kept
 //   add(waits, change) what waits to be written, with one more change. waits is
-//   undefined at first
+//                      undefined at first
 //   join(d, waits, me) put what waits in this device's file. me: the device.
-//   Doing it twice is the same as once
+//                      Doing it twice is the same as once
 //   safe               the file on this computer that has what waits, in case
 //                      it stops. Without it, there's none: it's saved every few
 //                      seconds

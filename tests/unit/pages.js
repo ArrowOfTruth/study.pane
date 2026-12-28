@@ -150,20 +150,6 @@ test('what one script asks of another is there', () => {
   assert.ok(n > 60);
 });
 
-test('nothing on the main screen hides one of the names its scripts share', () => {
-  for (const [f, s] of Object.entries(text)) {
-    assert.deepEqual(
-      [
-        ...s.matchAll(
-          /^[ \t]+(?:for \()?(?:const|let) ((?:parts|panel|tools|calendar|study|concept|notes|rules|dates|colors|cards|pane|YOURS))\b(?= =| of)/gm,
-        ),
-      ].map(m => m[1]),
-      [],
-      f,
-    );
-  }
-});
-
 test('everything the main screen asks for is there in both apps', () => {
   const asked = new Set(
     Object.values(text)

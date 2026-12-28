@@ -42,7 +42,7 @@ test('every window of the pane is shut off from the computer: a page never gets 
   for (const m of made) {
     assert.match(
       m.slice(0, 700),
-      /sandbox: true, contextIsolation: true, nodeIntegration: false/,
+      /sandbox: true,\s+contextIsolation: true,\s+nodeIntegration: false/,
       'a window without them',
     );
   }
@@ -53,7 +53,7 @@ test('every window of the pane is shut off from the computer: a page never gets 
       f,
     );
   }
-  assert.match(main, /setWindowOpenHandler\([^\n]*action: 'deny'/);
+  assert.match(main, /setWindowOpenHandler\([^}]*\}[^}]*action: 'deny'/);
 });
 
 test("the Android app: other apps can open only its three front doors, nothing is copied by Android's backup, and everything it asks the internet for is encrypted", () => {
