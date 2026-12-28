@@ -94,7 +94,7 @@ public final class Sheet extends EditablePdfViewerFragment implements Lasso.Home
 
     /** The page that shows the most, and the first of them when some show as much. */
     int page() {
-        if (pdf != null && pdf.getHeight() > 0) here = ReadActivity.Page.most(home().lasso.at, pdf.getFirstVisiblePage(), pdf.getHeight(), aim);
+        if (pdf != null && pdf.getHeight() > 0) here = Page.most(home().lasso.at, pdf.getFirstVisiblePage(), pdf.getHeight(), aim);
         return here;
     }
     private int here; // the last it was with a real size: while a phone turns, nothing shows for a moment
@@ -133,11 +133,11 @@ public final class Sheet extends EditablePdfViewerFragment implements Lasso.Home
         home().pens.begin();
         pages = d.getPageCount();
         ready = true;
-        home().sections = new Sections(d);
+        home().sections = new Sections(home(), d);
         home().paged();
         home().quiet.requestFocus();
         android.content.Intent i = home().getIntent();
-        int p = i.getBooleanExtra("beside", false) || i.getIntExtra("page", 0) < 1 ? home().place().getInt(home().paper.file().getName(), 0) : i.getIntExtra("page", 0) - 1; // a section's part of it, or where you were
+        int p = i.getBooleanExtra("beside", false) || i.getIntExtra("page", 0) < 1 ? home().place().getInt(home().paper.getFile().getName(), 0) : i.getIntExtra("page", 0) - 1; // a section's part of it, or where you were
         if (p > 0 && p < d.getPageCount()) { aim = p; pdf.post(() -> Guard.sized(pdf, () -> pdf.scrollToPage(p))); }
         if (i.hasExtra("zoom")) { // it opened again by itself, for a newer copy: everything as it was
             float z = i.getFloatExtra("zoom", 1);

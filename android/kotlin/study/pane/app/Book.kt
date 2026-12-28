@@ -1,159 +1,204 @@
-package study.pane.app;
+package study.pane.app
 
-import android.net.Uri;
-import android.view.View;
-import android.widget.FrameLayout;
-import android.widget.LinearLayout;
-import android.widget.TextView;
-import androidx.appcompat.app.AppCompatActivity;
-import java.io.File;
-import java.io.IOException;
-import org.json.JSONArray;
-import org.json.JSONObject;
+import android.annotation.SuppressLint
+import android.net.Uri
+import android.view.Gravity
+import android.view.View
+import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.TextView
+import androidx.appcompat.app.AppCompatActivity
+import java.io.File
+import java.io.IOException
+import kotlin.concurrent.thread
+import kotlin.math.max
+import org.json.JSONObject
 
-/** The wksht's book beside it, or over it (Beside): the chapter's own PDF, to read and not to write on. Its title says which section you're in, which you can
- *  mark completed there. Which of its pages goes with which of the wksht's comes from the list ("turns": from this place in the book, this wksht page). */
-final class Book extends Beside {
-    private final AppCompatActivity in;
-    private final TextView title, mark, say;
-    private final JSONArray turns, sections;
-    private final ReadActivity.Page page = new ReadActivity.Page();
-    private JSONObject section;
-    private boolean closed;
+/**
+ * The wksht's book beside it, or over it: the chapter's own PDF, to read and not to write on.
+ *
+ * Its title says which section you're in, which you can mark completed there. Which of its pages
+ * goes with which of the wksht's comes from the list: from this place in the book, this wksht page.
+ * It opens at this page of the book, from 1, and `moved` hears that another page shows.
+ */
+@SuppressLint("ViewConstructor") // only this app's code makes one
+internal class Book(
+  private val screen: AppCompatActivity,
+  key: String,
+  at: Int,
+  home: Room,
+  moved: Runnable,
+) : Beside(screen, home, "book", 1, Dock.LEFT, 0.5f) {
+  /** From this place in the book, this page of the wksht. */
+  private data class Turn(val from: Double, val to: Int)
 
-    /** At this page of the book, from 1. `moved` is told when another page shows. */
-    Book(AppCompatActivity a, String key, int at, Room home, Runnable moved) {
-        super(a, home, "book", 1, LEFT, 0.5f);
-        in = a;
-        JSONObject b = Store.vid(a, key);
-        if (b == null) b = new JSONObject();
-        turns = b.optJSONArray("turns");
-        sections = b.optJSONArray("sections") == null ? new JSONArray() : b.optJSONArray("sections");
-        LinearLayout all = Look.column(a), head = row();
-        title = Look.title(a, b.optString("title", "Book"));
-        head.addView(title, new LinearLayout.LayoutParams(0, -1, 1));
-        mark = Look.word(a, "", x -> mark());
-        head.addView(mark);
-        places(head, title);
-        FrameLayout box = new FrameLayout(a);
-        box.setId(View.generateViewId());
-        say = Look.text(a, "", 14, R.color.soft);
-        say.setGravity(android.view.Gravity.CENTER);
-        say.setPadding(px(16), 0, px(16), 0);
-        FrameLayout stage = new FrameLayout(a);
-        stage.addView(box, new LayoutParams(-1, -1));
-        stage.addView(say, new LayoutParams(-1, -1));
-        say.setVisibility(GONE);
-        all.addView(head, new LinearLayout.LayoutParams(-1, px(ROW)));
-        all.addView(stage, new LinearLayout.LayoutParams(-1, 0, 1));
-        addView(all, new LayoutParams(-1, -1));
-        grips();
-        page.go(at - 1);
-        page.turned = () -> { inside(); kept(); moved.run(); };
-        String path = b.optString("file");
-        // only once this is on the screen, where the viewer looks for its place
-        main.post(() -> { if (closed || in.isDestroyed()) return; in.getSupportFragmentManager().beginTransaction().replace(box.getId(), page).commitNowAllowingStateLoss(); placed(box, path); });
-        inside();
+  private val its = Store.vid(screen, key) ?: JSONObject()
+  private val turns =
+    its
+      .optJSONArray("turns")
+      ?.let { all ->
+        List(all.length()) { i ->
+          val turn = all.optJSONArray(i)
+          Turn(from = turn.optDouble(0), to = turn.optInt(1))
+        }
+      }
+      .orEmpty()
+  private val place = Place(its.optJSONArray("sections"))
+  private val page = Page()
+  private val box = FrameLayout(screen).apply { id = generateViewId() }
+  private val title = Look.title(screen, its.optString("title", "Book"))
+  private val mark: TextView
+  private val says =
+    Look.text(context = screen, words = "", size = 14f, color = R.color.soft).apply {
+      gravity = Gravity.CENTER
+      visibility = GONE
+    }
+  private var isClosed = false
+
+  init {
+    mark = Look.word(screen, "") { mark() }
+    val head = row()
+    head.addView(title, LinearLayout.LayoutParams(0, MATCH, 1f))
+    head.addView(mark)
+    places(head, title)
+    says.setPadding(px(16), 0, px(16), 0)
+    val stage = FrameLayout(screen)
+    stage.addView(box, LayoutParams(MATCH, MATCH))
+    stage.addView(says, LayoutParams(MATCH, MATCH))
+    val all = Look.column(screen)
+    all.addView(head, LinearLayout.LayoutParams(MATCH, px(ROW)))
+    all.addView(stage, LinearLayout.LayoutParams(MATCH, 0, 1f))
+    addView(all, LayoutParams(MATCH, MATCH))
+    grips()
+    page.go(at - 1)
+    page.turned = {
+      inside()
+      if (page.isSettled()) place.keep(context = screen, page = now(), first = page.first)
+      moved.run()
+    }
+    // Only once this is on the screen, where the viewer looks for its place
+    main.post(::begin)
+    inside()
+  }
+
+  private fun isGone() = isClosed || screen.isDestroyed
+
+  private fun begin() {
+    if (isGone()) return
+    screen.supportFragmentManager
+      .beginTransaction()
+      .replace(box.id, page)
+      .commitNowAllowingStateLoss()
+    placed()
+  }
+
+  /** Opens it once its window has its size. */
+  private fun placed() {
+    if (isGone()) return
+    if (box.width > 0 && box.height > 0) open() else main.postDelayed(::placed, 16)
+  }
+
+  private fun open() {
+    val path = its.optString("file")
+    val here = Store.file(screen, path)
+    if (here != null) {
+      page.documentUri = Uri.fromFile(here)
+      return
+    }
+    say("Getting it from OneDrive.")
+    thread {
+      try {
+        val lent = Lent.lend(screen, path)
+        main.post { got(lent) }
+      } catch (e: IOException) {
+        main.post { if (!isGone()) say(Sync.plain(e)) }
+      }
+    }
+  }
+
+  private fun got(file: File) {
+    if (isGone()) return
+    say("")
+    page.documentUri = Uri.fromFile(file)
+  }
+
+  private fun say(words: String) {
+    says.text = words
+    says.visibility = if (words.isEmpty()) GONE else VISIBLE
+  }
+
+  override fun shape(): Float = 0.77f // about a book's page
+
+  override fun turns(): Boolean = turns.isNotEmpty()
+
+  // ---- its pages and the wksht's
+
+  /** Says whether it's open. */
+  fun isReady(): Boolean = !isClosed && page.pages > 0
+
+  /** Gives the page that shows, from 1. */
+  fun now(): Int = page.now + 1
+
+  /** Goes to a page, from 1. */
+  fun go(to: Int) {
+    page.go(to - 1)
+  }
+
+  /** Gives the wksht's page for a page of the book, or 0 if it has none. */
+  fun wksht(book: Int): Int = turns.takeWhile { it.from <= book }.lastOrNull()?.to ?: 0
+
+  /** Gives where the wksht's page starts in the book, or 0 if it's nowhere, as the first is. */
+  fun start(wksht: Int): Int =
+    turns.firstOrNull { it.to == wksht }?.let { max(1, it.from.toInt()) } ?: 0
+
+  /**
+   * Says whether they're about the same part.
+   *
+   * Several of the wksht's pages often go with one of the book's, and the other way around.
+   */
+  fun isTogether(book: Int, wksht: Int): Boolean =
+    turns.withIndex().any { (i, turn) ->
+      val end = turns.getOrNull(i + 1)?.from ?: Double.MAX_VALUE
+      turn.to == wksht && turn.from < book + 1 && end > book
     }
 
-    /** Open it once its window has its size. */
-    private void placed(View box, String path) {
-        if (closed || in.isDestroyed()) return;
-        if (box.getWidth() > 0 && box.getHeight() > 0) open(path); else main.postDelayed(() -> placed(box, path), 16);
-    }
+  // ---- its sections
 
-    private void open(String path) {
-        File here = Store.file(a, path);
-        if (here != null) { page.setDocumentUri(Uri.fromFile(here)); return; }
-        say("Getting it from OneDrive.");
-        new Thread(() -> {
-            File f = null;
-            String wrong = "";
-            try { f = Sync.lend(a, path); } catch (IOException e) { wrong = Sync.plain(e); }
-            File got = f;
-            String w = wrong;
-            main.post(() -> { if (closed || in.isDestroyed()) return; say(got == null ? w : ""); if (got != null) page.setDocumentUri(Uri.fromFile(got)); });
-        }).start();
-    }
-    private void say(String s) { say.setText(s); say.setVisibility(s.isEmpty() ? GONE : VISIBLE); }
+  private fun inside() {
+    place.go(if (page.pages > 0) now() else page.first)
+    val section = place.section
+    mark.visibility = if (section == null) View.GONE else View.VISIBLE
+    if (section == null) return
+    say(title, section.optString("title"))
+    say(mark, if (place.isDone) "\u2713 Completed" else "Completed")
+    mark.contentDescription =
+      if (place.isDone) "This section is completed" else "Mark this section completed"
+    Look.press(mark, place.isDone, R.color.done)
+  }
 
-    @Override float shape() { return 0.77f; } // about a book's page
-    @Override boolean turns() { return turns != null && turns.length() > 0; }
+  /** Marks the section you're in completed, or not. */
+  private fun mark() {
+    val isDone = !place.isDone
+    place.mark(screen, isDone)
+    val how = if (isDone) "marked completed." else "not marked completed now."
+    Opener.say(screen, "This section is $how")
+    inside()
+  }
 
-    // ---- its pages and the wksht's
+  override fun close() {
+    if (isClosed) return
+    isClosed = true
+    if (!page.isAdded || screen.isFinishing || screen.isDestroyed) return
+    if (screen.isChangingConfigurations) return
+    screen.supportFragmentManager.beginTransaction().remove(page).commitNowAllowingStateLoss()
+  }
 
-    boolean ready() { return !closed && page.pages() > 0; }
-    /** The page that shows, from 1. */
-    int now() { return page.now() + 1; }
-    void go(int p) { page.go(p - 1); }
+  private companion object {
+    const val MATCH = LayoutParams.MATCH_PARENT
 
-    private double from(int i) { return i < turns.length() ? turns.optJSONArray(i).optDouble(0) : 1e9; }
-    private int to(int i) { return turns.optJSONArray(i).optInt(1); }
-    /** The wksht's page for a page of the book, or 0 if it has none. */
-    int wksht(int book) {
-        int p = 0;
-        for (int i = 0; turns() && i < turns.length() && from(i) <= book; i++) p = to(i);
-        return p;
+    /** Writes it, unless it's there already: then nothing is laid out again. */
+    fun say(view: TextView, words: String) {
+      if (!view.text.contentEquals(words)) view.text = words
     }
-    /** Where the wksht's page starts in the book, or 0 if it's nowhere, as the first page is. */
-    int book(int wksht) {
-        for (int i = 0; turns() && i < turns.length(); i++) if (to(i) == wksht) return Math.max(1, (int) from(i));
-        return 0;
-    }
-    /** Whether they're about the same part: several of the wksht's pages often go with one of the book's, and the other way around. */
-    boolean together(int book, int wksht) {
-        for (int i = 0; turns() && i < turns.length(); i++) if (to(i) == wksht && from(i) < book + 1 && from(i + 1) > book) return true;
-        return false;
-    }
-
-    // ---- its sections
-
-    static boolean in(JSONObject s, int p) { return s != null && p >= s.optInt("first") && p <= s.optInt("last"); }
-    /** The section a page is in: the one you're in, as long as it goes on there. */
-    static JSONObject section(JSONArray all, JSONObject at, int p) {
-        if (in(at, p)) return at;
-        for (int i = 0; all != null && i < all.length(); i++) if (in(all.optJSONObject(i), p)) return all.optJSONObject(i);
-        return at;
-    }
-    /** Your place in a section, for the main screen to write down: the book opens there again. */
-    static void spot(android.content.Context c, JSONObject s, int p) {
-        try { Store.spot(c, s.optString("key"), new JSONObject().put("at", p).put("when", System.currentTimeMillis()).toString()); } catch (org.json.JSONException e) { return; }
-        MainActivity.poke();
-    }
-    private int spot;
-    private void kept() {
-        int p = now();
-        if (section == null || !page.settled() || !in(section, p)) return;
-        if (spot == 0) spot = page.first();
-        if (spot != 0 && p != spot) spot(a, section, p);
-        spot = p;
-    }
-    private void inside() {
-        JSONObject s = section(sections, section, page.pages() > 0 ? now() : page.first());
-        if (s == null) { mark.setVisibility(GONE); return; }
-        section = s;
-        mark.setVisibility(VISIBLE);
-        if (!title.getText().toString().equals(s.optString("title"))) title.setText(s.optString("title"));
-        boolean done = s.optBoolean("done");
-        String says = done ? "\u2713 Completed" : "Completed";
-        if (!mark.getText().toString().equals(says)) mark.setText(says);
-        mark.setContentDescription(done ? "This section is completed" : "Mark this section completed");
-        Look.press(mark, done, R.color.done);
-    }
-    /** Mark the section you're in completed, or not. The main screen writes it down. */
-    private void mark() {
-        if (section == null) return;
-        boolean done = !section.optBoolean("done");
-        try { section.put("done", done); } catch (org.json.JSONException e) { return; }
-        Store.mark(a, section.optString("key"), done);
-        MainActivity.poke();
-        Opener.say(a, "This section is " + (done ? "marked completed." : "not marked completed now."));
-        inside();
-    }
-
-    @Override void close() {
-        if (closed) return;
-        closed = true;
-        if (page.isAdded() && !in.isFinishing() && !in.isDestroyed() && !in.isChangingConfigurations()) in.getSupportFragmentManager().beginTransaction().remove(page).commitNowAllowingStateLoss();
-    }
+  }
 }

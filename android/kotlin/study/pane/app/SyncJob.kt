@@ -1,22 +1,49 @@
-package study.pane.app;
+package study.pane.app
 
-import android.app.Notification;
-import android.app.NotificationChannel;
-import android.app.NotificationManager;
-import android.app.job.JobParameters;
-import android.app.job.JobService;
-import android.os.Build;
+import android.R
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.job.JobParameters
+import android.app.job.JobService
+import android.os.Build
+import androidx.annotation.RequiresApi
 
-/** Android starts this when there's a connection to sync over, so what you wrote gets to OneDrive with the app closed too, and so does a long download you asked for. */
-public final class SyncJob extends JobService {
-    @Override public boolean onStartJob(JobParameters p) {
-        if (Build.VERSION.SDK_INT >= 34 && p.isUserInitiatedJob()) { // these have to say what they do
-            getSystemService(NotificationManager.class).createNotificationChannel(new NotificationChannel("sync", "Downloads", NotificationManager.IMPORTANCE_LOW));
-            setNotification(p, 1, new Notification.Builder(this, "sync").setSmallIcon(android.R.drawable.stat_sys_download_done).setContentTitle("Study Pane").setContentText("Downloading from your OneDrive").build(),
-                JOB_END_NOTIFICATION_POLICY_REMOVE);
-        }
-        Sync.job(getApplicationContext(), () -> jobFinished(p, Sync.more(this, p.getJobId())));
-        return true;
-    }
-    @Override public boolean onStopJob(JobParameters p) { Sync.stop(); return Sync.more(this, p.getJobId()); }
+/**
+ * Syncs while the app is closed.
+ *
+ * Android starts this when there's a connection to sync over, so what you wrote gets to OneDrive
+ * then too, and so does a long download that you asked for.
+ */
+internal class SyncJob : JobService() {
+  override fun onStartJob(params: JobParameters): Boolean {
+    val hasTo = Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE
+    if (hasTo && params.isUserInitiatedJob) announce(params)
+    Sync.job(applicationContext) { jobFinished(params, Sync.more(this, params.jobId)) }
+    return true
+  }
+
+  override fun onStopJob(params: JobParameters): Boolean {
+    Sync.stop()
+    return Sync.more(this, params.jobId)
+  }
+
+  /** Says what it does, which Android asks of a download that you started. */
+  @RequiresApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
+  private fun announce(params: JobParameters) {
+    val quiet = NotificationManager.IMPORTANCE_LOW
+    getSystemService(NotificationManager::class.java)
+      .createNotificationChannel(NotificationChannel(CHANNEL, "Downloads", quiet))
+    val notification =
+      Notification.Builder(this, CHANNEL)
+        .setSmallIcon(R.drawable.stat_sys_download_done)
+        .setContentTitle("Study Pane")
+        .setContentText("Downloading from your OneDrive")
+        .build()
+    setNotification(params, 1, notification, JOB_END_NOTIFICATION_POLICY_REMOVE)
+  }
+
+  private companion object {
+    const val CHANNEL = "sync"
+  }
 }

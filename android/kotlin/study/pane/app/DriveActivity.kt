@@ -1,320 +1,617 @@
-package study.pane.app;
+package study.pane.app
 
-import android.app.Activity;
-import android.app.AlertDialog;
-import android.content.Context;
-import android.content.Intent;
-import android.net.Uri;
-import android.os.Bundle;
-import android.view.View;
-import android.view.WindowManager;
-import android.widget.CheckBox;
-import android.widget.LinearLayout;
-import android.widget.ScrollView;
-import android.widget.TextView;
-import java.io.IOException;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
+import android.annotation.SuppressLint
+import android.app.Activity
+import android.app.AlertDialog
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.graphics.Typeface
+import android.os.Bundle
+import android.view.Gravity
+import android.view.View
+import android.view.WindowManager
+import android.widget.CheckBox
+import android.widget.EditText
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import java.io.IOException
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
+import kotlin.math.max
 
-/** Settings: OneDrive (signing in, how syncing is going, and what else to keep on this device, with how much room it takes), following the vid or book, trying the pen, light or dark (T), and newer versions of the app (U). */
-public final class DriveActivity extends Activity {
-    private static final ExecutorService net = Executors.newSingleThreadExecutor();
-    private TextView what, via, used, folder, room, in, now, every, out, wifi, version, update;
-    private LinearLayout over, pick, card, place, keep, asks, kept;
-    private String listed; // what the last two show
-    private CheckBox books, vids, follow;
-    private String note = ""; // what to say instead of how syncing is going
-    private String old = ""; // why looking for an update didn't work
-    private boolean busy, looking;
-    private Colors colors;
+/**
+ * Settings.
+ *
+ * OneDrive (signing in, how syncing is going, and what else to keep on this device, with how much
+ * room it takes), following the vid or book, trying the pen, your colors, and newer versions of the
+ * app.
+ */
+@SuppressLint("SetTextI18n") // the app speaks one language
+internal class DriveActivity : Activity() {
+  /** What to say instead of how syncing is going. */
+  private var note = ""
 
-    @Override protected void onCreate(Bundle state) {
-        super.onCreate(state);
-        LinearLayout all = Look.column(this), top = new LinearLayout(this);
-        int side = Math.max(Look.px(this, 16), (getResources().getDisplayMetrics().widthPixels - Look.px(this, 720)) / 2); // no line is too long to read
-        all.setPadding(side, Look.px(this, 12), side, Look.px(this, 24));
-        top.setGravity(android.view.Gravity.CENTER_VERTICAL);
-        TextView title = Look.text(this, "Settings", 34, R.color.text);
-        title.setTypeface(android.graphics.Typeface.create("sans-serif-light", android.graphics.Typeface.NORMAL));
-        title.setAccessibilityHeading(true);
-        top.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
-        TextView github = Look.button(this, "GitHub", false, v -> Opener.web(this, Update.REPO)); // the pane's own page there, as on the computer
-        github.setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.github, 0, 0, 0);
-        github.setCompoundDrawablePadding(Look.px(this, 8));
-        LinearLayout.LayoutParams beside = new LinearLayout.LayoutParams(-2, -2);
-        beside.rightMargin = Look.px(this, 8);
-        top.addView(github, beside);
-        top.addView(Look.button(this, "Done", false, v -> leave()));
-        all.addView(top);
+  /** Why looking for an update didn't work. */
+  private var old = ""
+  private var isBusy = false
+  private var isLooking = false
 
-        over = Look.column(this);
-        part(over, "Sync over");
-        over.addView(pick = Look.pick(this, new String[] { "Mobile + Wi-Fi", "Wi-Fi only" }, i -> { Net.mobile(this, i == 0); note = ""; show(); }), under(4));
-        over.addView(used = Look.soft(this, ""), under(6));
-        over.addView(list(Look.row(this, Look.text(this, "Books and vids to keep on this device", 15, R.color.text), Look.soft(this, "Large, so these always wait for Wi-Fi")),
-            Look.row(this, Look.text(this, "New versions of the app", 15, R.color.text), Look.soft(this, "About 9 MB, over either one"))), under(10));
-        all.addView(over);
-        card = Look.column(this);
-        part(card, "Now");
-        card.addView(list(Look.row(this, what = Look.text(this, "", 15, R.color.text), via = Look.soft(this, ""))));
-        all.addView(card);
+  /** What the two lists of wkshts show. */
+  private var listed: List<String>? = null
 
-        part(all, "OneDrive");
-        LinearLayout row = new LinearLayout(this);
-        in = Look.button(this, "Sign in to OneDrive", true, v -> signIn());
-        now = Look.button(this, "Sync now", true, v -> { note = ""; Sync.kick(this, false); show(); });
-        out = Look.button(this, "Sign out", false, v -> signOut());
-        for (TextView b : new TextView[] { in, now, out }) { LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-2, -2); p.rightMargin = Look.px(this, 8); row.addView(b, p); }
-        all.addView(row, under(6));
-        place = Look.column(this);
-        place.addView(folder = Look.soft(this, ""));
-        LinearLayout change = new LinearLayout(this);
-        for (TextView b : new TextView[] { Look.button(this, "Change folder", false, v -> folder()), every = Look.button(this, "Read everything again", false, v -> { note = ""; Sync.kick(this, true); show(); }) }) {
-            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-2, -2);
-            p.rightMargin = Look.px(this, 8);
-            change.addView(b, p);
+  private val over by lazy { Look.column(this) }
+  private val pick by lazy {
+    Look.pick(this, arrayOf("Mobile + Wi-Fi", "Wi-Fi only")) { which ->
+      Net.mobile(this, which == 0)
+      afresh()
+    }
+  }
+  private val used by lazy { Look.soft(this, "") }
+  private val card by lazy { Look.column(this) }
+  private val what by lazy { words("") }
+  private val via by lazy { Look.soft(this, "") }
+  private val into by lazy { Look.button(this, "Sign in to OneDrive", main = true) { signIn() } }
+  private val now by lazy { Look.button(this, "Sync now", main = true) { sync(all = false) } }
+  private val out by lazy { Look.button(this, "Sign out", main = false) { signOut() } }
+  private val place by lazy { Look.column(this) }
+  private val folder by lazy { Look.soft(this, "") }
+  private val every by lazy {
+    Look.button(this, "Read everything again", main = false) { sync(all = true) }
+  }
+  private val asks by lazy { Look.column(this) }
+  private val kept by lazy { Look.column(this) }
+  private val keep by lazy { Look.column(this) }
+  private val books by lazy { box(Rules.BOOKS) }
+  private val vids by lazy { box(Rules.VIDS) }
+  private val room by lazy { Look.soft(this, "") }
+  private val colors by lazy { Colors(this) }
+  private val follow by lazy { Look.check(this) { follow() } }
+  private val wifi by lazy { Look.soft(this, "") }
+  private val version by lazy { words("") }
+  private val update by lazy {
+    Look.button(this, "Check for update", main = false) { update() }
+  }
+
+  private val shows = Runnable { runOnUiThread(::show) }
+
+  override fun onCreate(savedInstanceState: Bundle?) {
+    super.onCreate(savedInstanceState)
+    val all = Look.column(this)
+    // No line is too long to read
+    val side = max(px(16), (resources.displayMetrics.widthPixels - px(WIDEST)) / 2)
+    all.setPadding(side, px(12), side, px(24))
+    all.addView(top())
+    addSyncing(all)
+    addDrive(all)
+    addKeeping(all)
+    all.addView(colors, under(10))
+    addRest(all)
+    val scroll = ScrollView(this)
+    scroll.overScrollMode = View.OVER_SCROLL_NEVER
+    scroll.defaultFocusHighlightEnabled = false // or a key turns the whole screen gray
+    scroll.addView(all)
+    Look.behind(this, scroll)
+    if (!back(intent)) show()
+  }
+
+  // ---- its parts
+
+  private fun top(): View {
+    val top = LinearLayout(this)
+    top.gravity = Gravity.CENTER_VERTICAL
+    val title = Look.text(context = this, words = "Settings", size = 34f, color = R.color.text)
+    title.typeface = Typeface.create("sans-serif-light", Typeface.NORMAL)
+    title.isAccessibilityHeading = true
+    top.addView(title, LinearLayout.LayoutParams(0, WRAP, 1f))
+    // The pane's own page there, as on the computer
+    val github = Look.button(this, "GitHub", main = false) { Opener.web(this, Update.REPO) }
+    github.setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.github, 0, 0, 0)
+    github.compoundDrawablePadding = px(8)
+    top.addView(github, beside())
+    top.addView(Look.button(this, "Done", main = false) { leave() })
+    return top
+  }
+
+  private fun addSyncing(all: LinearLayout) {
+    part(over, "Sync over")
+    over.addView(pick, under(4))
+    over.addView(used, under(6))
+    val large = Look.soft(this, "Large, so these always wait for Wi-Fi")
+    val small = Look.soft(this, "About 9 MB, over either one")
+    val always =
+      list(
+        Look.row(
+          context = this,
+          what = words("Books and vids to keep on this device"),
+          more = large,
+        ),
+        Look.row(context = this, what = words("New versions of the app"), more = small),
+      )
+    over.addView(always, under(10))
+    all.addView(over)
+    part(card, "Now")
+    card.addView(list(Look.row(this, what, via)))
+    all.addView(card)
+  }
+
+  private fun addDrive(all: LinearLayout) {
+    part(all, "OneDrive")
+    all.addView(row(into, now, out), under(6))
+    place.addView(folder)
+    place.addView(
+      row(Look.button(this, "Change folder", main = false) { folder() }, every),
+      under(6),
+    )
+    all.addView(place, under(10))
+    all.addView(asks)
+    all.addView(kept)
+  }
+
+  private fun addKeeping(all: LinearLayout) {
+    part(keep, "Keep on this device too")
+    val more =
+      "Wkshts, answers, slides, study guides, and maps are always here. These are extra. " +
+        "Without them, a book chapter is fetched when you open it, and a vid plays straight " +
+        "from OneDrive, on Wi-Fi."
+    keep.addView(Look.soft(this, more))
+    keep.addView(list(books, vids), under(8))
+    keep.addView(room, under(6))
+    all.addView(keep)
+  }
+
+  private fun addRest(all: LinearLayout) {
+    part(all, "The vid or book on your computer")
+    follow.text = "Follow it over Wi-Fi: open its wksht, and turn to its page"
+    all.addView(list(follow))
+    all.addView(wifi, under(6))
+
+    part(all, "The pen")
+    val copy = "Try it on a copy of a wksht. Nothing you write there reaches your wkshts."
+    all.addView(Look.soft(this, copy))
+    val pen = Look.button(this, "Try the pen", main = false) { Opener.penTest(this) }
+    all.addView(row(pen), under(6))
+
+    part(all, "This app")
+    all.addView(version)
+    all.addView(row(update), under(6))
+  }
+
+  private fun px(dp: Int) = Look.px(this, dp.toFloat())
+
+  private fun words(words: String) =
+    Look.text(context = this, words = words, size = 15f, color = R.color.text)
+
+  private fun part(to: LinearLayout, name: String) {
+    val heading = Look.heading(context = this, words = name, size = 20f, color = R.color.text)
+    val place = under(26)
+    place.bottomMargin = px(4)
+    to.addView(heading, place)
+  }
+
+  private fun list(vararg rows: View): LinearLayout {
+    val list = Look.list(this)
+    for (row in rows) list.addView(row, LinearLayout.LayoutParams(MATCH, WRAP))
+    return list
+  }
+
+  private fun row(vararg buttons: View): LinearLayout {
+    val row = LinearLayout(this)
+    for (button in buttons) row.addView(button, beside())
+    return row
+  }
+
+  private fun beside(): LinearLayout.LayoutParams {
+    val place = LinearLayout.LayoutParams(WRAP, WRAP)
+    place.rightMargin = px(8)
+    return place
+  }
+
+  private fun under(gap: Int): LinearLayout.LayoutParams {
+    val place = LinearLayout.LayoutParams(MATCH, WRAP)
+    place.topMargin = px(gap)
+    return place
+  }
+
+  // ---- coming and going
+
+  override fun onNewIntent(intent: Intent) {
+    super.onNewIntent(intent)
+    setIntent(intent)
+    back(intent)
+  }
+
+  override fun onResume() {
+    super.onResume()
+    Sync.watch.add(shows)
+    Sync.look(this)
+    show()
+  }
+
+  override fun onPause() {
+    Sync.watch.remove(shows)
+    super.onPause()
+  }
+
+  override fun onDestroy() {
+    colors.close()
+    super.onDestroy()
+  }
+
+  private fun leave() {
+    if (isTaskRoot) { // Android closed the app while the browser was in front
+      val main = Intent(this, MainActivity::class.java)
+      startActivity(main.addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION))
+    }
+    finish()
+  }
+
+  @Suppress("DEPRECATION", "OVERRIDE_DEPRECATION") // the new way shows how it would go, moving
+  @SuppressLint("GestureBackNavigation", "MissingSuperCall") // leave() finishes it
+  override fun onBackPressed() {
+    leave()
+  }
+
+  override fun finish() {
+    super.finish()
+    Opener.still(this)
+  }
+
+  // ---- signing in and out
+
+  /** Hears whether the browser came back from Microsoft's page. */
+  private fun back(intent: Intent): Boolean {
+    val uri = intent.data
+    if (uri == null || isBusy || !Account.answers(this, uri)) return false
+    isBusy = true
+    note = "Signing in."
+    show()
+    net.execute {
+      val wrong = wrong { Account.finish(this, uri) }
+      runOnUiThread {
+        isBusy = false
+        note = wrong
+        if (wrong.isEmpty()) Sync.kick(this, all = true)
+        show()
+      }
+    }
+    return true
+  }
+
+  private fun signIn() {
+    // On top of the app, where the browser can do that, so no tab is left behind
+    val inApp = Bundle()
+    inApp.putBinder("android.support.customtabs.extra.SESSION", null)
+    val intent = Intent(Intent.ACTION_VIEW, Account.signIn(this)).putExtras(inApp)
+    try {
+      startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION))
+    } catch (_: ActivityNotFoundException) {
+      note = "Signing in needs a web browser, and this device has none turned on."
+      show()
+    }
+  }
+
+  private fun signOut() {
+    val count = Asks.waiting(this).size
+    val lost =
+      when (count) {
+        0 -> ""
+        1 -> "1 file you wrote on isn't in OneDrive yet. "
+        else -> "$count files you wrote on aren't in OneDrive yet. "
+      }
+    val stays = "Everything on this device stays, and what you write is kept here."
+    ask(
+      title = "Sign out of OneDrive?",
+      words =
+        listOf(
+            "${lost}Nothing syncs until you sign in again. $stays",
+            "To take back the app's access altogether, use account.microsoft.com, under Privacy.",
+          )
+          .joinToString("\n\n"),
+      yes = "Sign out",
+    ) {
+      Sync.stop()
+      Sync.forget(this)
+      Account.signOut(this)
+      afresh()
+    }
+  }
+
+  private fun question(title: String, words: String): AlertDialog.Builder =
+    AlertDialog.Builder(this).setTitle(title).setMessage(words)
+
+  private fun ask(title: String, words: String, yes: String, then: () -> Unit) {
+    Opener.still(
+      question(title, words)
+        .setPositiveButton(yes) { _, _ -> then() }
+        .setNegativeButton("Cancel", null)
+        .create(),
+    )
+  }
+
+  /**
+   * Asks which folder of your OneDrive the courses are in.
+   *
+   * It's found by itself. This is for when it isn't, or you moved it.
+   */
+  private fun folder() {
+    val field = EditText(this)
+    field.setText(Sync.where(this))
+    field.setSingleLine()
+    field.contentDescription = "Folder in OneDrive"
+    val room = Look.column(this)
+    room.setPadding(px(20), px(8), px(20), 0)
+    room.addView(field, LinearLayout.LayoutParams(MATCH, WRAP))
+    val words =
+      "The folder in OneDrive that has your courses and study.pane in it, from the top, like " +
+        "school/courses. Leave it empty to have it looked for."
+    Opener.still(
+      question("Your courses' folder", words)
+        .setView(room)
+        .setPositiveButton("Save") { _, _ ->
+          Sync.where(this, field.text.toString())
+          sync(all = true)
         }
-        place.addView(change, under(6));
-        all.addView(place, under(10));
-        all.addView(asks = Look.column(this));
-        all.addView(kept = Look.column(this));
+        .setNegativeButton("Cancel", null)
+        .create(),
+    )
+  }
 
-        keep = Look.column(this);
-        part(keep, "Keep on this device too");
-        keep.addView(Look.soft(this, "Wkshts, answers, slides, study guides, and maps are always here. These are extra. Without them, a book chapter is fetched when you open it, and a vid plays straight from OneDrive, on Wi-Fi."));
-        books = box(Sync.BOOKS);
-        vids = box(Sync.VIDS);
-        keep.addView(list(books, vids), under(8));
-        keep.addView(room = Look.soft(this, ""), under(6));
-        all.addView(keep);
+  private fun sync(all: Boolean) {
+    Sync.kick(this, all)
+    afresh()
+  }
 
-        all.addView(colors = new Colors(this), under(10));
+  /** Shows how it's going, and not what was said before. */
+  private fun afresh() {
+    note = ""
+    show()
+  }
 
-        part(all, "The vid or book on your computer");
-        follow = Look.check(this, v -> { Follow.want(this, follow.isChecked()); show(); });
-        follow.setText("Follow it over Wi-Fi: open its wksht, and turn to its page");
-        all.addView(list(follow));
-        all.addView(wifi = Look.soft(this, ""), under(6));
+  private fun follow() {
+    Follow.want(this, follow.isChecked)
+    show()
+  }
 
-        part(all, "The pen");
-        all.addView(Look.soft(this, "Try it on a copy of a wksht. Nothing you write there reaches your wkshts."));
-        LinearLayout pen = new LinearLayout(this);
-        pen.addView(Look.button(this, "Try the pen", false, v -> Opener.penTest(this)));
-        all.addView(pen, under(6));
+  // ---- what to keep here
 
-        part(all, "This app");
-        all.addView(version = Look.text(this, "", 15, R.color.text));
-        LinearLayout app = new LinearLayout(this);
-        app.addView(update = Look.button(this, "Check for update", false, v -> update()));
-        all.addView(app, under(6));
-
-        ScrollView s = new ScrollView(this);
-        s.setOverScrollMode(View.OVER_SCROLL_NEVER);
-        s.setDefaultFocusHighlightEnabled(false); // or a key turns the whole screen gray
-        s.addView(all);
-        Look.behind(this, s);
-        if (!back(getIntent())) show();
+  private fun box(kind: String): CheckBox =
+    Look.check(this) { box ->
+      (box as CheckBox).isChecked = Sync.wants(this, kind) // it changes once you say yes
+      ask(kind)
     }
 
-    @Override protected void onNewIntent(Intent i) { super.onNewIntent(i); setIntent(i); back(i); }
-    @Override protected void onResume() { super.onResume(); Sync.watch.add(shows); Sync.look(this); show(); }
-    @Override protected void onPause() { Sync.watch.remove(shows); super.onPause(); }
-    private final Runnable shows = () -> runOnUiThread(this::show);
-    @Override protected void onDestroy() { colors.close(); super.onDestroy(); }
+  private fun name(kind: String) =
+    if (kind == Rules.BOOKS) "books and other source files" else "vids"
 
-    // ---- signing in and out
-
-    /** The browser came back from Microsoft's page. */
-    private boolean back(Intent i) {
-        Uri u = i.getData();
-        if (!Drive.answers(this, u) || busy) return false;
-        busy = true;
-        note = "Signing in.";
-        show();
-        net.execute(() -> {
-            String wrong = "";
-            try { Drive.finish(this, u); } catch (IOException e) { wrong = Sync.plain(e); }
-            String w = wrong;
-            runOnUiThread(() -> { busy = false; note = w; if (w.isEmpty()) Sync.kick(this, true); if (!isDestroyed()) show(); });
-        });
-        return true;
-    }
-
-    private void signIn() {
-        Bundle inApp = new Bundle();
-        inApp.putBinder("android.support.customtabs.extra.SESSION", null); // on top of the app, where the browser can do that, so no tab is left behind
-        try { startActivity(new Intent(Intent.ACTION_VIEW, Drive.signIn(this)).putExtras(inApp).addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION)); }
-        catch (android.content.ActivityNotFoundException e) { note = "Signing in needs a web browser, and this device has none turned on."; show(); }
-    }
-
-    private void signOut() {
-        int n = Sync.waiting(this).size();
-        Opener.still(new AlertDialog.Builder(this).setTitle("Sign out of OneDrive?")
-            .setMessage((n > 0 ? n + (n == 1 ? " file you wrote on isn't" : " files you wrote on aren't") + " in OneDrive yet. " : "") + "Nothing syncs until you sign in again. Everything on this device stays, and what you write is kept here.\n\nTo take back the app's access altogether, use account.microsoft.com, under Privacy.")
-            .setPositiveButton("Sign out", (d, i) -> { Sync.stop(); Sync.forget(this); Drive.signOut(this); note = ""; show(); }).setNegativeButton("Cancel", null).create());
-    }
-
-    /** Which folder of your OneDrive the courses are in. It's found by itself; this is for when it isn't, or you moved it. */
-    private void folder() {
-        android.widget.EditText e = new android.widget.EditText(this);
-        e.setText(Sync.where(this));
-        e.setSingleLine();
-        e.setContentDescription("Folder in OneDrive");
-        LinearLayout l = Look.column(this);
-        l.setPadding(Look.px(this, 20), Look.px(this, 8), Look.px(this, 20), 0);
-        l.addView(e, new LinearLayout.LayoutParams(-1, -2));
-        Opener.still(new AlertDialog.Builder(this).setTitle("Your courses' folder").setView(l)
-            .setMessage("The folder in OneDrive that has your courses and study.pane in it, from the top, like school/courses. Leave it empty to have it looked for.")
-            .setPositiveButton("Save", (d, i) -> { Sync.where(this, e.getText().toString()); note = ""; Sync.kick(this, true); show(); }).setNegativeButton("Cancel", null).create());
-    }
-
-    // ---- what to keep here
-
-    private CheckBox box(String kind) {
-        CheckBox[] b = new CheckBox[1];
-        return b[0] = Look.check(this, v -> { b[0].setChecked(Sync.wants(this, kind)); ask(kind); }); // it changes once you say yes
-    }
-    private static String name(String kind) { return kind.equals(Sync.BOOKS) ? "books and other source files" : "vids"; }
-
-    private void ask(String kind) {
-        boolean on = Sync.wants(this, kind);
-        long size = Sync.size(this, kind), have = Sync.have(this, kind), free = Sync.free(this), left = free - (size - have);
-        AlertDialog.Builder b = new AlertDialog.Builder(this);
-        if (on) b.setTitle("Take the " + name(kind) + " off this device?").setMessage("That frees " + Sync.mb(have) + ". They stay in OneDrive.").setPositiveButton("Take them off", (d, i) -> { Sync.want(this, kind, false); show(); });
-        else if (size < 0) b.setTitle("Not yet").setMessage("How big they are isn't known until the first sync is done.");
-        else if (left < Sync.ROOM) b.setTitle("There isn't enough room").setMessage("The " + name(kind) + " take " + Sync.mb(size) + ", and this device has " + Sync.mb(free) + " free.");
-        else b.setTitle("Download the " + name(kind) + "?").setMessage("They take " + Sync.mb(size) + ". This device has " + Sync.mb(free) + " free now, and would have " + Sync.mb(left) + " left.\n\n"
-            + "They download on Wi-Fi only. It goes fastest with this screen open, which keeps the device awake, and carries on by itself if it's interrupted.")
-            .setPositiveButton("Download", (d, i) -> { Sync.want(this, kind, true); show(); });
-        Opener.still(b.setNegativeButton(on || size >= 0 && left >= Sync.ROOM ? "Cancel" : "OK", null).create());
-    }
-
-    private void label(CheckBox b, String kind) {
-        long size = Sync.size(this, kind), have = Sync.have(this, kind);
-        boolean on = Sync.wants(this, kind);
-        String n = name(kind);
-        b.setChecked(on);
-        b.setText(n.substring(0, 1).toUpperCase(java.util.Locale.ROOT) + n.substring(1) + (size < 0 ? "" : ": " + Sync.mb(size) + ", " + Sync.count(this, kind) + (Sync.count(this, kind) == 1 ? " file" : " files")
-            + (!on ? "" : have >= size ? ", all here" : ", " + Sync.mb(have) + " here so far")));
-    }
-
-    // ---- newer versions of the app
-
-    /** Install the newer version that's here, or look for one. */
-    private void update() {
-        if (looking) return;
-        if (Update.newer(this) != null) { Update.ask(this); return; }
-        looking = true;
-        old = "";
-        show();
-        net.execute(() -> {
-            String wrong = "";
-            try { Update.look(this); } catch (IOException e) { wrong = Sync.plain(e); }
-            String w = wrong;
-            runOnUiThread(() -> { looking = false; old = w; show(); if (hasWindowFocus()) Update.ask(this); });
-        });
-    }
-
-    private void version() {
-        Update.Newer p = Update.newer(this);
-        long t = Update.looked(this);
-        version.setText(p != null ? "Version " + p.versionName + " is ready to install. You have " + Update.version(this) + "."
-            : "Version " + Update.version(this) + ". " + (looking ? "Checking for a newer one." : !old.isEmpty() ? "That check didn't work: " + old
-            : (t == 0 ? "" : "None was newer on " + Kept.One.time(t) + ". ") + "Each sync checks too."));
-        update.setText(p != null ? "Install update" : "Check for update");
-        update.setEnabled(!looking);
-        update.setAlpha(looking ? 0.5f : 1);
-    }
-
-    // ---- what to show
-
-    /** How syncing is going, in plain words. */
-    static String going(Context c) {
-        int n = Sync.waiting(c).size();
-        if (!Drive.signedIn(c)) return "not signed in, so nothing syncs.";
-        if (Sync.running() && !Sync.doing().isEmpty()) return Sync.doing();
-        String t = Sync.trouble(c);
-        if (t.isEmpty() && n == 0) return Sync.last(c) == 0 ? "Nothing has synced yet" : "Everything is up to date";
-        return (t.isEmpty() ? "" : t + " ") + (n == 0 ? "" : n + (n == 1 ? " file waits" : " files wait") + " to go to OneDrive.");
-    }
-    /** When it last did, and over what. */
-    private static String via(Context c) {
-        long t = Sync.last(c), min = (System.currentTimeMillis() - t) / 60_000;
-        if (t == 0) return "";
-        String v = Sync.via(c), when = min < 1 ? "just now" : min < 60 ? min + " min ago" : "last synced on " + Kept.One.time(t);
-        return v.isEmpty() ? when.substring(0, 1).toUpperCase(java.util.Locale.ROOT) + when.substring(1) : "Over " + v + ", " + when;
-    }
-    /** How new the list from the computer is: its first few words say so (snapshot.js). */
-    private static String list(Context c) {
-        java.io.File f = Store.file(c, Store.SNAPSHOT);
-        if (f == null) return "";
-        try (java.io.InputStream in = new java.io.FileInputStream(f)) {
-            java.util.regex.Matcher m = java.util.regex.Pattern.compile("\"saved\":\\s*(\\d+)").matcher(new String(in.readNBytes(200), java.nio.charset.StandardCharsets.UTF_8));
-            return m.find() ? " The list from your computer is from " + java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT).format(new java.util.Date(Long.parseLong(m.group(1)))) + "." : "";
-        } catch (IOException e) { return ""; }
-    }
-
-    private void show() {
-        if (isDestroyed()) return;
-        boolean on = Drive.signedIn(this);
-        what.setText(!note.isEmpty() ? note : on ? going(this) : Sync.trouble(this).startsWith(Drive.AGAIN) ? Sync.trouble(this) : "Signing in opens Microsoft's own page. The app never sees your password. It asks to read and change your files, because it uploads the wkshts you write on and your progress. "
-            + "It only ever looks in your courses' folder, uploads nothing else, and has no way to delete anything there.");
-        over.setVisibility(on ? View.VISIBLE : View.GONE);
-        Look.picked(pick, Net.mobile(this) ? 0 : 1);
-        used.setText(Net.mobile(this) ? "Mobile data counts against your plan. Used this month: " + (Net.used(this) == 0 ? "none" : Sync.mb(Net.used(this))) + ". While roaming, it waits for Wi-Fi." : "Nothing goes over mobile data. What you write waits here until there's Wi-Fi.");
-        String last = on && note.isEmpty() ? via(this) : "";
-        via.setText(last);
-        via.setVisibility(last.isEmpty() ? View.GONE : View.VISIBLE);
-        in.setVisibility(on ? View.GONE : View.VISIBLE);
-        in.setEnabled(!busy);
-        now.setVisibility(on ? View.VISIBLE : View.GONE);
-        for (TextView b : new TextView[] { now, every }) b.setEnabled(!Sync.running());
-        for (TextView b : new TextView[] { in, now, every }) b.setAlpha(b.isEnabled() ? 1 : 0.5f);
-        place.setVisibility(on ? View.VISIBLE : View.GONE);
-        folder.setText(Sync.where(this).isEmpty() ? "Your courses' folder isn't known yet." : "Your courses are in " + Sync.where(this) + "." + list(this) + Live.going(this));
-        follow.setChecked(Follow.wanted(this));
-        String how = Follow.wanted(this) ? Follow.going(this) : "Off. While one is open, its wksht has a Follow button.";
-        wifi.setText(how.substring(0, 1).toUpperCase(java.util.Locale.ROOT) + how.substring(1));
-        out.setVisibility(on ? View.VISIBLE : View.GONE);
-        keep.setVisibility(on && Store.ready(this) ? View.VISIBLE : View.GONE);
-        label(books, Sync.BOOKS);
-        label(vids, Sync.VIDS);
-        version();
-        colors.again();
-        room.setText("Free on this device: " + Sync.mb(Sync.free(this)));
-        java.util.List<String> two = new java.util.ArrayList<>();
-        org.json.JSONObject q = Sync.asks(this);
-        for (java.util.Iterator<String> i = q.keys(); i.hasNext(); ) { String p = i.next(); if (!q.optJSONObject(p).has("pick")) two.add(p); }
-        java.util.List<Kept.One> all = Kept.all(this);
-        StringBuilder now = new StringBuilder(two.toString());
-        for (Kept.One k : all) now.append('|').append(k.file.getPath());
-        if (!now.toString().equals(listed)) { // this comes by at every step of a sync, and a button that's made again under your finger loses the tap
-            listed = now.toString();
-            asks.removeAllViews();
-            for (String p : two) asks.addView(Look.button(this, "Choose: " + p.substring(p.lastIndexOf('/') + 1), false, v -> Opener.choose(this, p)), under(6));
-            kept.removeAllViews();
-            if (!all.isEmpty()) {
-                part(kept, "Replaced wkshts");
-                kept.addView(Look.soft(this, "Writing that gave way to another version. Each copy stays here for " + Kept.DAYS + " days, and you can put it back."));
-                for (Kept.One k : all) kept.addView(Look.button(this, k.name() + ", " + k.time(), false, v -> Opener.kept(this, k)), under(6));
-            }
+  private fun ask(kind: String) {
+    val name = name(kind)
+    val size = Sync.size(this, kind)
+    val have = Sync.have(this, kind)
+    val free = Sync.free(this)
+    val left = free - (size - have)
+    when {
+      Sync.wants(this, kind) ->
+        ask(
+          title = "Take the $name off this device?",
+          words = "That frees ${Sync.mb(have)}. They stay in OneDrive.",
+          yes = "Take them off",
+        ) {
+          want(kind, on = false)
         }
-        if (Sync.running()) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); // the tablet drops the connection when it sleeps
-        else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+      size < 0 ->
+        tell(
+          title = "Not yet",
+          words = "How big they are isn't known until the first sync is done.",
+        )
+      left < Sync.ROOM -> {
+        val has = "this device has ${Sync.mb(free)} free"
+        tell(
+          title = "There isn't enough room",
+          words = "The $name take ${Sync.mb(size)}, and $has.",
+        )
+      }
+      else -> {
+        val then = "This device has ${Sync.mb(free)} free now, and would have ${Sync.mb(left)} left"
+        val how =
+          "They download on Wi-Fi only. It goes fastest with this screen open, which keeps the " +
+            "device awake, and carries on by itself if it's interrupted."
+        ask(
+          title = "Download the $name?",
+          words = listOf("They take ${Sync.mb(size)}. $then.", how).joinToString("\n\n"),
+          yes = "Download",
+        ) {
+          want(kind, on = true)
+        }
+      }
     }
+  }
 
-    private void leave() {
-        if (isTaskRoot()) startActivity(new Intent(this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION)); // Android closed the app while the browser was in front
-        finish();
-    }
-    @Override public void onBackPressed() { leave(); }
-    @Override public void finish() { super.finish(); overridePendingTransition(0, 0); }
+  private fun tell(title: String, words: String) {
+    Opener.still(question(title, words).setNegativeButton("OK", null).create())
+  }
 
-    private void part(LinearLayout to, String name) { TextView t = Look.heading(this, name, 20, R.color.text); LinearLayout.LayoutParams p = under(26); p.bottomMargin = Look.px(this, 4); to.addView(t, p); }
-    private LinearLayout list(View... rows) {
-        LinearLayout l = Look.list(this);
-        for (View v : rows) l.addView(v, new LinearLayout.LayoutParams(-1, -2));
-        return l;
+  private fun want(kind: String, on: Boolean) {
+    Sync.want(this, kind, on)
+    show()
+  }
+
+  private fun label(box: CheckBox, kind: String) {
+    val size = Sync.size(this, kind)
+    val have = Sync.have(this, kind)
+    val count = Sync.count(this, kind)
+    val isOn = Sync.wants(this, kind)
+    box.isChecked = isOn
+    box.text = buildString {
+      append(Going.capital(name(kind)))
+      if (size >= 0) append(": ${Sync.mb(size)}, $count ${if (count == 1) "file" else "files"}")
+      if (size >= 0 && isOn) {
+        append(if (have >= size) ", all here" else ", ${Sync.mb(have)} here so far")
+      }
     }
-    private LinearLayout.LayoutParams under(int gap) { LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, -2); p.topMargin = Look.px(this, gap); return p; }
+  }
+
+  // ---- newer versions of the app
+
+  /** Installs the newer version that's here, or looks for one. */
+  private fun update() {
+    if (isLooking) return
+    if (Update.newer(this) != null) {
+      Update.ask(this)
+      return
+    }
+    isLooking = true
+    old = ""
+    show()
+    net.execute {
+      val wrong = wrong { Update.look(this) }
+      runOnUiThread {
+        isLooking = false
+        old = wrong
+        show()
+        if (hasWindowFocus()) Update.ask(this)
+      }
+    }
+  }
+
+  private fun version() {
+    val newer = Update.newer(this)
+    val have = Update.version(this)
+    val looked = Update.looked(this)
+    val none = if (looked == 0L) "" else "None was newer on ${Kept.time(looked)}. "
+    version.text =
+      when {
+        newer != null -> "Version ${newer.versionName} is ready to install. You have $have."
+        isLooking -> "Version $have. Checking for a newer one."
+        old.isNotEmpty() -> "Version $have. That check didn't work: $old"
+        else -> "Version $have. ${none}Each sync checks too."
+      }
+    update.text = if (newer != null) "Install update" else "Check for update"
+    update.isEnabled = !isLooking
+    faint(update)
+  }
+
+  // ---- what to show
+
+  private fun show() {
+    if (isDestroyed) return
+    val isOn = Drive.signedIn(this)
+    showSyncing(isOn)
+    into.visibility = shown(!isOn)
+    into.isEnabled = !isBusy
+    for (button in listOf(now, every)) button.isEnabled = !Sync.isRunning
+    for (button in listOf(into, now, every)) faint(button)
+    for (view in listOf(over, now, place, out)) view.visibility = shown(isOn)
+    val where = Sync.where(this)
+    folder.text =
+      if (where.isEmpty()) {
+        "Your courses' folder isn't known yet."
+      } else {
+        "Your courses are in $where.${Going.list(this)}${Live.going(this)}"
+      }
+    keep.visibility = shown(isOn && Store.ready(this))
+    label(books, Rules.BOOKS)
+    label(vids, Rules.VIDS)
+    room.text = "Free on this device: ${Sync.mb(Sync.free(this))}"
+    follow.isChecked = Follow.wanted(this)
+    wifi.text =
+      if (Follow.wanted(this)) {
+        Going.capital(Follow.going(this))
+      } else {
+        "Off. While one is open, its wksht has a Follow button."
+      }
+    version()
+    colors.again()
+    showWkshts()
+    // The tablet drops the connection when it sleeps
+    val awake = WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
+    if (Sync.isRunning) window.addFlags(awake) else window.clearFlags(awake)
+  }
+
+  private fun shown(isThere: Boolean) = if (isThere) View.VISIBLE else View.GONE
+
+  private fun faint(button: View) {
+    button.alpha = if (button.isEnabled) 1f else 0.5f
+  }
+
+  private fun showSyncing(isOn: Boolean) {
+    val trouble = Sync.trouble(this)
+    what.text =
+      when {
+        note.isNotEmpty() -> note
+        isOn -> Going.now(this)
+        trouble.startsWith(Account.AGAIN) -> trouble
+        else -> WELCOME
+      }
+    val last = if (isOn && note.isEmpty()) Going.last(this) else ""
+    via.text = last
+    via.visibility = shown(last.isNotEmpty())
+    val isMobile = Net.mobile(this)
+    Look.picked(pick, if (isMobile) 0 else 1)
+    val bytes = Net.used(this)
+    val month = if (bytes == 0L) "none" else Sync.mb(bytes)
+    used.text =
+      if (isMobile) {
+        "Mobile data counts against your plan. Used this month: $month. While roaming, it waits " +
+          "for Wi-Fi."
+      } else {
+        "Nothing goes over mobile data. What you write waits here until there's Wi-Fi."
+      }
+  }
+
+  /** Shows the wkshts to choose about, and the ones to put back. */
+  private fun showWkshts() {
+    val questions = Asks.all(this)
+    val open =
+      questions
+        .keys()
+        .asSequence()
+        .filter { questions.optJSONObject(it)?.has("pick") == false }
+        .toList()
+    val all = Kept.all(this)
+    // This comes by at every step of a sync, and a button that's made again under your finger
+    // loses the tap
+    val new = open + all.map { it.file.path }
+    if (new == listed) return
+    listed = new
+    asks.removeAllViews()
+    for (path in open) {
+      val name = "Choose: ${path.substringAfterLast('/')}"
+      val button = Look.button(this, name, main = false) { Opener.choose(this, path) }
+      asks.addView(button, under(6))
+    }
+    kept.removeAllViews()
+    if (all.isEmpty()) return
+    part(kept, "Replaced wkshts")
+    val words =
+      "Writing that gave way to another version. Each copy stays here for ${Kept.DAYS} days, and " +
+        "you can put it back."
+    kept.addView(Look.soft(this, words))
+    for (one in all) {
+      val name = "${one.name}, ${one.time}"
+      val button = Look.button(this, name, main = false) { Opener.kept(this, one) }
+      kept.addView(button, under(6))
+    }
+  }
+
+  private companion object {
+    /** How wide a line may be, in dp. */
+    const val WIDEST = 720
+    const val WRAP = LinearLayout.LayoutParams.WRAP_CONTENT
+    const val MATCH = LinearLayout.LayoutParams.MATCH_PARENT
+    const val WELCOME =
+      "Signing in opens Microsoft's own page. The app never sees your password. It asks to read " +
+        "and change your files, because it uploads the wkshts you write on and your progress. " +
+        "It only ever looks in your courses' folder, uploads nothing else, and has no way to " +
+        "delete anything there."
+    val net: ExecutorService = Executors.newSingleThreadExecutor()
+
+    /** Does this, and says in plain words what went wrong, if something did. */
+    fun wrong(does: () -> Unit): String =
+      try {
+        does()
+        ""
+      } catch (e: IOException) {
+        Sync.plain(e)
+      }
+  }
 }

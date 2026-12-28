@@ -1,119 +1,222 @@
-package study.pane.app;
+package study.pane.app
 
-import android.app.Activity;
-import android.app.AlertDialog;
-import android.content.Context;
-import android.content.pm.PackageInfo;
-import android.content.pm.PackageManager;
-import java.io.File;
-import java.io.IOException;
-import java.io.InputStream;
-import java.net.HttpURLConnection;
-import java.net.URL;
-import java.nio.file.Files;
-import java.nio.file.StandardCopyOption;
-import java.security.MessageDigest;
-import org.json.JSONException;
-import org.json.JSONObject;
+import android.app.Activity
+import android.app.AlertDialog
+import android.content.Context
+import android.content.SharedPreferences
+import android.content.pm.PackageInfo
+import android.content.pm.PackageManager
+import android.net.ConnectivityManager
+import android.util.Log
+import java.io.File
+import java.io.IOException
+import java.net.HttpURLConnection
+import java.net.SocketException
+import java.net.SocketTimeoutException
+import java.net.URI
+import java.net.UnknownHostException
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
+import java.security.MessageDigest
+import kotlin.math.abs
+import org.json.JSONException
+import org.json.JSONObject
 
-/** Newer versions of this app. They come from GitHub, where the newest one is for everyone, without a sign-in: a sync looks for one, also with the app closed (SyncJob), and Settings can
- *  look right away. Only Android installs it, once you say so, and only when it's signed with the same key as this one. */
-final class Update {
-    static final String REPO = "https://github.com/ArrowOfTruth/study.pane";
-    private static final String LATEST = REPO + "/releases/latest/download"; // version.json says what's there: its version, size, and SHA-256
-    static final String OURS = "update/study.pane.apk"; // where it's kept until it's installed: not in what syncs
-    private static final long OFTEN = 1_800_000, MOST = 300_000_000;
+/**
+ * Newer versions of this app.
+ *
+ * They come from GitHub, where the newest one is for everyone, without a sign-in: a sync looks for
+ * one, also with the app closed (SyncJob), and Settings can look right away. Only Android installs
+ * it, once you say so, and only when it's signed with the same key as this one.
+ */
+internal object Update {
+  /** Where the pane is on GitHub. */
+  const val REPO: String = "https://github.com/ArrowOfTruth/study.pane"
 
-    /** A newer version that's here. */
-    static final class Newer { final String versionName; final long code; Newer(PackageInfo p) { versionName = p.versionName; code = p.getLongVersionCode(); } }
+  /** What's there: version.json has its version, size, and SHA-256. */
+  private const val LATEST = "$REPO/releases/latest/download"
 
-    private static String of = ""; // which file it was read from: reading it takes a moment, and Settings asks often
-    private static PackageInfo in;
+  /** Where it's kept until it's installed: not in what syncs. */
+  const val OURS: String = "update/study.pane.apk"
+  private const val OFTEN = 1_800_000L
+  private const val MOST = 300_000_000L
+  private const val LOOKED = "github"
+  private const val UNREACHED = "GitHub can't be reached now. Try again later."
 
-    /** The version that's here, if it's newer than this one, or null. */
-    static synchronized Newer newer(Context c) {
-        File f = Store.file(c, OURS);
-        if (f == null) return null;
-        String now = f.lastModified() + "," + f.length();
-        if (!of.equals(now)) { in = c.getPackageManager().getPackageArchiveInfo(f.getPath(), 0); of = now; }
-        return in != null && in.packageName.equals(c.getPackageName()) && in.getLongVersionCode() > code(c) ? new Newer(in) : null;
+  /** A newer version that's here. */
+  data class Newer(val versionName: String, val code: Long)
+
+  /** Which file it was read from: reading it takes a moment, and Settings asks often. */
+  private var of = ""
+  private var its: PackageInfo? = null
+
+  /** Gives the version that's here, if it's newer than this one, or nothing. */
+  @Synchronized
+  fun newer(context: Context): Newer? {
+    val file = Store.file(context, OURS) ?: return null
+    val now = "${file.lastModified()},${file.length()}"
+    if (of != now) {
+      its = context.packageManager.getPackageArchiveInfo(file.path, 0)
+      of = now
     }
-    private static PackageInfo mine(Context c) { try { return c.getPackageManager().getPackageInfo(c.getPackageName(), 0); } catch (PackageManager.NameNotFoundException e) { return null; } }
-    static long code(Context c) { PackageInfo p = mine(c); return p == null ? 0 : p.getLongVersionCode(); }
-    static String version(Context c) { PackageInfo p = mine(c); return p == null ? "?" : p.versionName; }
+    val found = its?.takeIf { it.packageName == context.packageName } ?: return null
+    if (found.longVersionCode <= code(context)) return null
+    return Newer(versionName = found.versionName.orEmpty(), code = found.longVersionCode)
+  }
 
-    /** When it was last looked for: by a sync, or from Settings. 0 when it never was. */
-    static long looked(Context c) { return c.getSharedPreferences("sync", Context.MODE_PRIVATE).getLong("github", 0); }
-
-    /** Look now. Never on the main thread. */
-    static void look(Context c) throws IOException {
-        android.net.ConnectivityManager net = c.getSystemService(android.net.ConnectivityManager.class);
-        if (net.getActiveNetwork() == null) throw new IOException("This device is offline.");
-        Net.use(c, false);
-        github(c);
-    }
-
-    /** With a sync, before anything else, so a version that puts syncing right arrives even when syncing doesn't work. When this doesn't work, nothing is said: the next sync tries again. */
-    static void quietly(Context c) {
-        if (Math.abs(System.currentTimeMillis() - looked(c)) < OFTEN) return;
-        try { github(c); } catch (IOException e) { android.util.Log.i("pane", "GitHub: " + e.getMessage()); }
-    }
-
-    /** Get the version that's on GitHub, if it's newer than this one and the one that's here. What came has to be exactly what version.json says. */
-    private static synchronized void github(Context c) throws IOException {
-        File to = new File(c.getFilesDir(), OURS), part = new File(c.getCacheDir(), "update.part");
-        long newest = code(c);
-        Newer have = newer(c);
-        if (have != null) newest = have.code; else to.delete(); // it was installed
-        String at = Drive.server(c, LATEST);
-        try {
-            get(c, at + "/version.json", part, 10_000);
-            JSONObject o = new JSONObject(new String(Files.readAllBytes(part.toPath()), java.nio.charset.StandardCharsets.UTF_8));
-            if (o.getLong("version") > newest) {
-                get(c, at + "/study.pane.apk", part, MOST);
-                if (part.length() != o.getLong("size") || !sha(part).equals(o.getString("sha256"))) throw new IOException("The new version came through damaged. Try again in a moment.");
-                Files.createDirectories(to.toPath().getParent());
-                Files.move(part.toPath(), to.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
-            }
-            c.getSharedPreferences("sync", Context.MODE_PRIVATE).edit().putLong("github", System.currentTimeMillis()).commit();
-        } catch (JSONException e) { throw new IOException("GitHub's answer couldn't be read."); }
-        finally { part.delete(); }
+  private fun mine(context: Context): PackageInfo? =
+    try {
+      context.packageManager.getPackageInfo(context.packageName, 0)
+    } catch (_: PackageManager.NameNotFoundException) {
+      null
     }
 
-    private static void get(Context c, String from, File to, long most) throws IOException {
-        android.net.Network on = Net.use(c, false);
-        long all = 0;
-        HttpURLConnection h = (HttpURLConnection) on.openConnection(new URL(from)); // it goes on where GitHub points, only ever encrypted
-        try (java.io.OutputStream out = new java.io.FileOutputStream(to)) {
-            h.setConnectTimeout(15_000);
-            h.setReadTimeout(30_000);
-            h.setUseCaches(false);
-            if (h.getResponseCode() != 200) throw new IOException("GitHub has no newer version to give now (" + h.getResponseCode() + ").");
-            try (InputStream in = h.getInputStream()) {
-                byte[] b = new byte[1 << 16];
-                for (int n; (n = in.read(b)) > 0; ) { if ((all += n) > most) throw new IOException("GitHub's answer is too big."); Net.stay(c, on, false); out.write(b, 0, n); }
-            }
-        } catch (java.net.UnknownHostException | java.net.SocketException | java.net.SocketTimeoutException e) { throw new IOException("GitHub can't be reached now. Try again later."); }
-        finally { h.disconnect(); Net.count(c, on, all); }
-    }
+  /** Gives this version's number. */
+  @JvmStatic fun code(context: Context): Long = mine(context)?.longVersionCode ?: 0
 
-    private static String sha(File f) throws IOException {
-        try (InputStream in = new java.io.FileInputStream(f)) {
-            MessageDigest d = MessageDigest.getInstance("SHA-256");
-            byte[] b = new byte[1 << 16];
-            for (int n; (n = in.read(b)) > 0; ) d.update(b, 0, n);
-            StringBuilder s = new StringBuilder();
-            for (byte x : d.digest()) s.append(String.format("%02x", x));
-            return s.toString();
-        } catch (java.security.NoSuchAlgorithmException e) { throw new IllegalStateException(e); }
-    }
+  /** Gives this version's name. */
+  @JvmStatic fun version(context: Context): String = mine(context)?.versionName ?: "?"
 
-    /** Ask whether to install the newer version. */
-    static void ask(Activity a) {
-        Newer p = newer(a);
-        if (p == null || a.isFinishing() || a.isDestroyed()) return;
-        Opener.still(new AlertDialog.Builder(a).setTitle("Update Study Pane?")
-            .setMessage("A newer version is here: " + p.versionName + "\nYou have: " + version(a) + "\n\nAndroid will ask you to confirm. Your progress stays.")
-            .setPositiveButton("Install", (d, i) -> Opener.open(a, OURS)).setNegativeButton("Later", null).create());
+  private fun saved(context: Context): SharedPreferences =
+    context.getSharedPreferences("sync", Context.MODE_PRIVATE)
+
+  /** Gives when it was last looked for: by a sync, or from Settings. It's 0 when it never was. */
+  @JvmStatic fun looked(context: Context): Long = saved(context).getLong(LOOKED, 0)
+
+  /** Looks now. Never on the main thread. */
+  @JvmStatic
+  @Throws(IOException::class)
+  fun look(context: Context) {
+    val net = context.getSystemService(ConnectivityManager::class.java)
+    if (net.activeNetwork == null) throw IOException("This device is offline.")
+    Net.use(context, large = false)
+    github(context)
+  }
+
+  /**
+   * Looks with a sync, before anything else.
+   *
+   * So a version that puts syncing right arrives even when syncing doesn't work. When this doesn't
+   * work, nothing is said: the next sync tries again.
+   */
+  @JvmStatic
+  fun quietly(context: Context) {
+    if (abs(System.currentTimeMillis() - looked(context)) < OFTEN) return
+    try {
+      github(context)
+    } catch (e: IOException) {
+      Log.i("pane", "GitHub: ${e.message.orEmpty()}")
     }
+  }
+
+  /**
+   * Gets the version that's on GitHub, if it's newer than this one and the one that's here.
+   *
+   * What came has to be exactly what version.json says.
+   */
+  @Synchronized
+  private fun github(context: Context) {
+    val to = File(context.filesDir, OURS)
+    val part = File(context.cacheDir, "update.part")
+    val have = newer(context)
+    val newest = have?.code ?: code(context)
+    if (have == null) to.delete() // it was installed
+    val at = Drive.server(context, LATEST)
+    try {
+      get(context = context, from = "$at/version.json", to = part, most = 10_000)
+      val its = JSONObject(part.readText())
+      if (its.getLong("version") > newest) {
+        get(context = context, from = "$at/study.pane.apk", to = part, most = MOST)
+        if (part.length() != its.getLong("size") || sha(part) != its.getString("sha256")) {
+          throw IOException("The new version came through damaged. Try again in a moment.")
+        }
+        to.parentFile?.mkdirs()
+        Files.move(
+          part.toPath(),
+          to.toPath(),
+          StandardCopyOption.REPLACE_EXISTING,
+          StandardCopyOption.ATOMIC_MOVE,
+        )
+      }
+      saved(context).edit().putLong(LOOKED, System.currentTimeMillis()).commit()
+    } catch (e: JSONException) {
+      throw IOException("GitHub's answer couldn't be read.", e)
+    } finally {
+      part.delete()
+    }
+  }
+
+  /** Gets a file, saying in plain words why when it can't. */
+  private fun get(context: Context, from: String, to: File, most: Long) {
+    val wrong =
+      try {
+        fetch(context = context, from = from, to = to, most = most)
+        return
+      } catch (e: UnknownHostException) {
+        e
+      } catch (e: SocketException) {
+        e
+      } catch (e: SocketTimeoutException) {
+        e
+      }
+    throw IOException(UNREACHED, wrong)
+  }
+
+  private fun fetch(context: Context, from: String, to: File, most: Long) {
+    val net = Net.use(context, large = false)
+    // It goes on where GitHub points, only ever encrypted
+    val line = net.openConnection(URI(from).toURL()) as HttpURLConnection
+    var all = 0L
+    try {
+      line.connectTimeout = 15_000
+      line.readTimeout = 30_000
+      line.useCaches = false
+      if (line.responseCode != HttpURLConnection.HTTP_OK) {
+        throw IOException("GitHub has no newer version to give now (${line.responseCode}).")
+      }
+      to.outputStream().use { out ->
+        line.inputStream.use { its ->
+          val bytes = ByteArray(1 shl 16)
+          var count = its.read(bytes)
+          while (count > 0) {
+            all += count
+            if (all > most) throw IOException("GitHub's answer is too big.")
+            Net.stay(context, net, large = false)
+            out.write(bytes, 0, count)
+            count = its.read(bytes)
+          }
+        }
+      }
+    } finally {
+      line.disconnect()
+      Net.count(context, net, all)
+    }
+  }
+
+  private fun sha(file: File): String {
+    val digest = MessageDigest.getInstance("SHA-256")
+    file.forEachBlock { bytes, count -> digest.update(bytes, 0, count) }
+    return digest.digest().toHexString()
+  }
+
+  /** Asks whether to install the newer version. */
+  @JvmStatic
+  fun ask(activity: Activity) {
+    val its = newer(activity)
+    if (its == null || activity.isFinishing || activity.isDestroyed) return
+    Opener.still(
+      AlertDialog.Builder(activity)
+        .setTitle("Update Study Pane?")
+        .setMessage(
+          listOf(
+              "A newer version is here: ${its.versionName}\nYou have: ${version(activity)}",
+              "Android will ask you to confirm. Your progress stays.",
+            )
+            .joinToString("\n\n"),
+        )
+        .setPositiveButton("Install") { _, _ -> Opener.open(activity, OURS) }
+        .setNegativeButton("Later", null)
+        .create(),
+    )
+  }
 }

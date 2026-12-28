@@ -1,5 +1,5 @@
 // The pages to write a class's notes on, made ahead of time for every class in the calendar, so Written can always be opened, on every device (the user, 2026.12.26).
-// They're the same, to the letter, as the ones the Android app makes when you open a class's notes before these have come (Note.java): the same file twice is no conflict.
+// They're the same, to the letter, as the ones the Android app makes when you open a class's notes before these have come (Note.kt): the same file twice is no conflict.
 'use strict';
 const fs = require('fs'), path = require('path');
 globalThis.dates ||= require('../shared/page/dates.js');

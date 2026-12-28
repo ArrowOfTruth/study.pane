@@ -1,19 +1,53 @@
-package study.pane.app;
+package study.pane.app
 
-import android.app.Activity;
-import android.webkit.JavascriptInterface;
-import java.io.IOException;
+import android.app.Activity
+import android.webkit.JavascriptInterface
+import java.io.IOException
 
-/** What a small page of the pane's own, inside one of the app's screens, can ask for: what's yours, from every device, and to keep it (android/page/kept.js). */
-class Yours {
-    final Activity a;
-    Yours(Activity a) { this.a = a; }
+/**
+ * What a small page of the pane's own, inside one of the app's screens, can ask for.
+ *
+ * It's what's yours, from every device, and to keep it (android/page/kept.js).
+ */
+internal open class Yours(@JvmField protected val activity: Activity) {
+  /** Gives one kind of what's yours in a course, from every device. */
+  @JavascriptInterface
+  fun files(course: String, ext: String): String = Store.files(activity, course, ext)
 
-    @JavascriptInterface public String files(String course, String ext) { return Store.files(a, course, ext); }
-    @JavascriptInterface public String stampOf(String ext) { return Store.stampOf(a, ext); }
-    @JavascriptInterface public String name() { return Store.device(); }
-    @JavascriptInterface public String mine(String course) { try { return Store.mine(a, course); } catch (IOException e) { return null; } }
-    @JavascriptInterface public boolean keep(String course, String text) { try { Store.keep(a, course, text); return true; } catch (IOException e) { return false; } }
-    @JavascriptInterface public void send(String course) { Sync.changed(a, Store.MINE + Store.device() + "/" + course + ".json"); }
-    @JavascriptInterface public void say(String text) { Opener.say(a, text); }
+  /** Gives something that changes when any of those does. */
+  @JavascriptInterface fun stampOf(ext: String): String = Store.stampOf(activity, ext)
+
+  /** Gives this device's name. */
+  @JavascriptInterface fun name(): String = Store.device()
+
+  /** Gives this device's own progress in a course, or nothing when it can't be read. */
+  @JavascriptInterface
+  fun mine(course: String): String? =
+    try {
+      Store.mine(activity, course)
+    } catch (_: IOException) {
+      null
+    }
+
+  /** Keeps this device's own progress, and says whether that worked. */
+  @JavascriptInterface
+  open fun keep(course: String, text: String): Boolean =
+    try {
+      Store.keep(activity, course, text)
+      true
+    } catch (_: IOException) {
+      false
+    }
+
+  /** Sends it to OneDrive. */
+  @JavascriptInterface
+  fun send(course: String) {
+    Sync.changed(activity, "${Store.MINE}${Store.device()}/$course.json")
+  }
+
+  /** Says something at the bottom of the screen. */
+  @JavascriptInterface
+  fun say(text: String) {
+    Opener.say(activity, text)
+  }
 }

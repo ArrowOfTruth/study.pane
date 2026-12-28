@@ -1,62 +1,52 @@
-package study.pane.app;
+package study.pane.app
 
-import android.app.Activity;
-import android.view.View;
-import android.webkit.WebResourceRequest;
-import android.webkit.WebView;
-import android.webkit.WebViewClient;
-import android.widget.FrameLayout;
-import android.widget.LinearLayout;
-import android.widget.TextView;
+import android.annotation.SuppressLint
+import android.app.Activity
+import android.net.Uri
+import android.widget.FrameLayout
+import android.widget.LinearLayout
 
-/** What you type in a class, beside what you write: the pane's own page for it (shared/page/notes.js), with only its tools. */
-final class Typed extends Beside {
-    private final LinearLayout all;
-    private final String of;
-    private WebView web;
-    private boolean closed;
+/**
+ * What you type in a class, beside what you write.
+ *
+ * It's the pane's own page for it (shared/page/notes.js), with only its tools. `of` is the course
+ * and the class: "kite.101|lec/2027-01-19".
+ */
+@SuppressLint("ViewConstructor") // only this app's code makes one
+internal class Typed(activity: Activity, of: String, home: Room) :
+  Beside(activity, home, "typed notes", 1, Dock.RIGHT, 0.4f) {
+  private val page = OwnPage(activity, Yours(activity), "typed.html#${Uri.encode(of)}")
+  private var isClosed = false
 
-    /** Of: the course and the class, "kite.101|lec/2027-01-19". */
-    Typed(Activity a, String of, Room home) {
-        super(a, home, "typed notes", 1, RIGHT, 0.4f);
-        this.of = of;
-        all = Look.column(a);
-        LinearLayout head = row();
-        TextView title = Look.title(a, "Typed");
-        head.addView(title, new LinearLayout.LayoutParams(0, -1, 1));
-        places(head, title);
-        all.addView(head, new LinearLayout.LayoutParams(-1, px(ROW)));
-        show();
-        addView(all, new FrameLayout.LayoutParams(-1, -1));
-        grips();
-    }
+  init {
+    val title = Look.title(activity, "Typed")
+    val head = row()
+    head.addView(title, LinearLayout.LayoutParams(0, MATCH, 1f))
+    places(head, title)
+    page.setBackgroundColor(Look.color(activity, R.color.card))
+    val all = Look.column(activity)
+    all.addView(head, LinearLayout.LayoutParams(MATCH, px(ROW)))
+    all.addView(page, LinearLayout.LayoutParams(MATCH, 0, 1f))
+    addView(all, FrameLayout.LayoutParams(MATCH, MATCH))
+    grips()
+  }
 
-    private void show() {
-        web = new WebView(a);
-        web.setOverScrollMode(View.OVER_SCROLL_NEVER);
-        web.getSettings().setJavaScriptEnabled(true);
-        web.getSettings().setBlockNetworkLoads(true);
-        web.getSettings().setSupportZoom(false); // only a PDF's pages zoom
-        web.addJavascriptInterface(new Yours(a), "device");
-        web.setWebViewClient(new WebViewClient() {
-            @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) { return true; }
-            @Override public boolean onRenderProcessGone(WebView v, android.webkit.RenderProcessGoneDetail d) { // Android ended what draws it: it starts over, with all you typed, which is kept as you type
-                if (v == web && !closed) { all.removeView(v); v.destroy(); show(); }
-                return true;
-            }
-        });
-        web.setBackgroundColor(Look.color(a, R.color.card));
-        all.addView(web, new LinearLayout.LayoutParams(-1, 0, 1));
-        web.loadUrl("file:///android_asset/page/typed.html#" + android.net.Uri.encode(of));
-    }
+  override fun shape(): Float = 0.8f
 
-    @Override float shape() { return 0.8f; }
-    @Override boolean turns() { return false; }
+  override fun turns(): Boolean = false
 
-    @Override void pause() { web.evaluateJavascript("window.leaving && leaving()", null); }
-    @Override void close() {
-        if (closed) return;
-        closed = true;
-        web.evaluateJavascript("window.leaving && leaving()", x -> web.destroy());
-    }
+  override fun pause() {
+    page.run(LEAVING)
+  }
+
+  override fun close() {
+    if (isClosed) return
+    isClosed = true
+    page.run(LEAVING, page::close)
+  }
+
+  private companion object {
+    const val LEAVING = "window.leaving && leaving()"
+    const val MATCH = LinearLayout.LayoutParams.MATCH_PARENT
+  }
 }

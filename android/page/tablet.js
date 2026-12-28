@@ -1,5 +1,5 @@
 // Stands in for preload.js on Android: the pane's page (main.js) asks this for what to show, what to open, and to save what's done.
-// Progress made here goes in this device's own progress file (rules.js), which the app takes to OneDrive, and so to the computer (Sync.java).
+// Progress made here goes in this device's own progress file (rules.js), which the app takes to OneDrive, and so to the computer (Sync.kt).
 'use strict';
 (() => {
   let last = null, changed = () => {}, stamp = '', tooNew = false, waiting = 0, problem = '';

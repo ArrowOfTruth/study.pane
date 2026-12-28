@@ -1,60 +1,79 @@
-package study.pane.app;
+package study.pane.app
 
-import android.content.ContentProvider;
-import android.content.ContentValues;
-import android.database.Cursor;
-import android.database.MatrixCursor;
-import android.net.Uri;
-import android.os.ParcelFileDescriptor;
-import android.provider.OpenableColumns;
-import java.io.File;
-import java.io.FileNotFoundException;
+import android.content.ContentProvider
+import android.content.ContentValues
+import android.database.Cursor
+import android.database.MatrixCursor
+import android.net.Uri
+import android.os.ParcelFileDescriptor
+import android.provider.OpenableColumns
+import java.io.File
+import java.io.FileNotFoundException
 
-/** Hands one file to the app it opens in (a study guide to Word, an update to Android), to read and never to change. */
-public final class Files extends ContentProvider {
-    static Uri uri(String path) {
-        return new Uri.Builder().scheme("content").authority("study.pane.app.files").path(path).build();
+/**
+ * Hands one file to the app it opens in, to read and never to change.
+ *
+ * Such as a study guide to Word, or an update to Android.
+ */
+internal class Files : ContentProvider() {
+  private fun find(uri: Uri): File? = Store.file(checkNotNull(context), path(uri))
+
+  override fun onCreate(): Boolean = true
+
+  override fun getType(uri: Uri): String = Store.type(path(uri))
+
+  override fun openFile(uri: Uri, mode: String): ParcelFileDescriptor {
+    if (mode != "r") throw FileNotFoundException("It can only be read")
+    val file = find(uri) ?: throw FileNotFoundException(path(uri))
+    return ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)
+  }
+
+  override fun query(
+    uri: Uri,
+    projection: Array<String>?,
+    selection: String?,
+    selectionArgs: Array<String>?,
+    sortOrder: String?,
+  ): Cursor {
+    val want = projection ?: ALL
+    val answer = MatrixCursor(want, 1)
+    find(uri)?.let { file ->
+      answer.addRow(
+        want.map { column ->
+          when (column) {
+            OpenableColumns.DISPLAY_NAME -> file.name
+            OpenableColumns.SIZE -> file.length()
+            TYPE -> getType(uri)
+            CHANGED -> file.lastModified()
+            else -> null
+          }
+        },
+      )
     }
+    return answer
+  }
 
-    private static String path(Uri uri) {
-        String p = uri.getPath();
-        return p == null ? "" : p.replaceFirst("^/+", "");
-    }
+  override fun insert(uri: Uri, values: ContentValues?): Uri? = null
 
-    private File find(Uri uri) throws FileNotFoundException {
-        File f = Store.file(getContext(), path(uri));
-        if (f == null) throw new FileNotFoundException(path(uri));
-        return f;
-    }
+  override fun delete(uri: Uri, selection: String?, selectionArgs: Array<String>?): Int = 0
 
-    @Override public boolean onCreate() { return true; }
-    @Override public String getType(Uri uri) { return Store.type(path(uri)); }
+  override fun update(
+    uri: Uri,
+    values: ContentValues?,
+    selection: String?,
+    selectionArgs: Array<String>?,
+  ): Int = 0
 
-    @Override public ParcelFileDescriptor openFile(Uri uri, String mode) throws FileNotFoundException {
-        if (!mode.equals("r")) throw new FileNotFoundException("It can only be read");
-        return ParcelFileDescriptor.open(find(uri), ParcelFileDescriptor.MODE_READ_ONLY);
-    }
+  companion object {
+    private const val TYPE = "mime_type"
+    private const val CHANGED = "last_modified"
+    private val ALL = arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE, TYPE, CHANGED)
 
-    @Override public Cursor query(Uri uri, String[] want, String selection, String[] args, String order) {
-        File f = Store.file(getContext(), path(uri));
-        if (want == null) want = new String[] { OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE, "mime_type", "last_modified" };
-        MatrixCursor c = new MatrixCursor(want, 1);
-        if (f == null) return c;
-        Object[] row = new Object[want.length];
-        for (int i = 0; i < want.length; i++) {
-            switch (want[i]) {
-                case OpenableColumns.DISPLAY_NAME: row[i] = f.getName(); break;
-                case OpenableColumns.SIZE: row[i] = f.length(); break;
-                case "mime_type": row[i] = getType(uri); break;
-                case "last_modified": row[i] = f.lastModified(); break;
-                default: break;
-            }
-        }
-        c.addRow(row);
-        return c;
-    }
+    /** Gives the address that another app can open such a file by. */
+    @JvmStatic
+    fun uri(path: String): Uri =
+      Uri.Builder().scheme("content").authority("study.pane.app.files").path(path).build()
 
-    @Override public Uri insert(Uri uri, ContentValues v) { return null; }
-    @Override public int delete(Uri uri, String s, String[] a) { return 0; }
-    @Override public int update(Uri uri, ContentValues v, String s, String[] a) { return 0; }
+    private fun path(uri: Uri): String = uri.path.orEmpty().trimStart('/')
+  }
 }

@@ -4,7 +4,7 @@
   <uses-sdk android:minSdkVersion="30" android:targetSdkVersion="34" />
   <!-- to offer a newer copy of this app when it syncs one -->
   <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
-  <!-- to hear from the pane on your computer, over your own Wi-Fi, which vid is open (Follow.java), and to sync with your OneDrive once you sign in (Drive.java) -->
+  <!-- to hear from the pane on your computer, over your own Wi-Fi, which vid is open (Follow.kt), and to sync with your OneDrive once you sign in (Drive.kt) -->
   <uses-permission android:name="android.permission.INTERNET" />
   <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
   <!-- to sync by itself after the tablet starts again (SyncJob) -->

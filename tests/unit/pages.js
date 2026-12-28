@@ -66,8 +66,8 @@ test("no two scripts of a page give a name to different things: the page wouldn'
 });
 
 test("everything the app's pages ask the device for is there", () => {
-  const [java, yours, its, vid] = ['MainActivity', 'Yours', 'Colors', 'VidActivity'].map(f => read(`android/java/study/pane/app/${f}.java`));
-  for (const [from, to] of [['tablet', java], ['kept', java], ['kept', yours], ['in.settings', yours + its], ['in.vid', vid]]) for (const [, a] of read(`android/page/${from}.js`).matchAll(/\bdevice\.(\w+)\(/g)) assert.match(to, new RegExp(`@JavascriptInterface public \\w+ ${a}\\(`), a);
+  const [main, yours, its, vid] = ['MainActivity', 'Yours', 'Colors', 'VidActivity'].map(f => read(`android/kotlin/study/pane/app/${f}.kt`));
+  for (const [from, to] of [['tablet', main + yours], ['kept', main + yours], ['kept', yours], ['in.settings', yours + its], ['in.vid', vid]]) for (const [, a] of read(`android/page/${from}.js`).matchAll(/\bdevice\.(\w+)\(/g)) assert.match(to, new RegExp(`@JavascriptInterface\\s+(?:open |override )*fun ${a}\\(`), a);
 });
 
 test('Electron is the version the pane was tested with', t => {

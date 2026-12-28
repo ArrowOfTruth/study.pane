@@ -1,246 +1,391 @@
-package study.pane.app;
+package study.pane.app
 
-import android.content.Context;
-import android.content.Intent;
-import android.content.res.Configuration;
-import android.graphics.Bitmap;
-import android.net.Uri;
-import android.os.Bundle;
-import android.view.MotionEvent;
-import android.view.View;
-import android.widget.FrameLayout;
-import android.widget.LinearLayout;
-import android.widget.TextView;
-import androidx.appcompat.app.AppCompatActivity;
-import java.io.File;
-import java.io.IOException;
-import java.util.ArrayList;
-import java.util.List;
+import android.annotation.SuppressLint
+import android.content.Context
+import android.content.Intent
+import android.content.res.Configuration
+import android.graphics.Bitmap
+import android.graphics.Color
+import android.graphics.Rect
+import android.net.Uri
+import android.os.Bundle
+import android.text.TextUtils
+import android.view.MotionEvent
+import android.view.View
+import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.TextView
+import androidx.appcompat.app.AppCompatActivity
+import java.io.File
+import java.io.IOException
+import kotlin.concurrent.thread
+import kotlin.math.abs
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.roundToInt
+import org.json.JSONObject
 
-/** Two versions of a wksht beside each other, at the first page where they differ: this device's and OneDrive's, to choose between (Sync), or the one here and
- *  one that was replaced, to put back (Kept). Both turn together. In a window as narrow as a phone's, one shows at a time, and the other takes its place at the
- *  same spot. Keys: arrows turn the page, [ and ] go to the page before and after that differs, S shows the other one, 1 and 2 choose, B keeps both, and Esc
- *  leaves it for later. */
-public final class CompareActivity extends AppCompatActivity {
-    private static final int WIDE = 816, SAME = 24, FEW = 4; // how big each page is drawn to compare, and how much of it may be a little different
-    private final ReadActivity.Page[] sides = new ReadActivity.Page[2];
-    private final View[] boxes = new View[2];
-    private final List<Integer> differ = new ArrayList<>();
-    private Pair pair;
-    private LinearLayout tabs;
-    private final TextView[] tab = new TextView[2];
-    private TextView where, name, both;
-    private View before, next;
-    private int shown; // the side that shows, while there's only room for one
-    private String path;
-    private org.json.JSONObject ask;
-    private Kept.One kept;
-    private int touched, at = -1; // the side that was moved last, which the other one follows, and which of the differing pages was gone to
-    private boolean looked;
+/**
+ * Two versions of a wksht beside each other, at the first page where they differ.
+ *
+ * They're this device's and OneDrive's, to choose between (Sync), or the one here and one that was
+ * replaced, to put back (Kept). Both turn together. In a window as narrow as a phone's, one shows
+ * at a time, and the other takes its place at the same spot.
+ */
+internal class CompareActivity : AppCompatActivity() {
+  /** The room for one of the two, and what shows it when there's only room for one. */
+  private data class Side(val box: View, val tab: TextView)
 
-    /** To choose between the two versions of a wksht that changed in both places. */
-    static void ask(Context c, String path) { c.startActivity(new Intent(c, CompareActivity.class).putExtra("path", path).addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION)); }
-    /** To look at one that was replaced, beside the one there now. */
-    static void look(Context c, Kept.One k) { c.startActivity(new Intent(c, CompareActivity.class).putExtra("path", k.path).putExtra("kept", k.file.getName()).addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION)); }
+  private var path = ""
+  private val sides = mutableListOf<Side>()
 
-    @Override protected void onCreate(Bundle old) {
-        WkshtActivity.still();
-        super.onCreate(null);
-        path = getIntent().getStringExtra("path");
-        String k = getIntent().getStringExtra("kept");
-        kept = k == null ? null : Kept.find(this, k);
-        ask = k == null ? Sync.asks(this).optJSONObject(path) : null;
-        File here = Store.file(this, path);
-        if (here == null || kept == null && (ask == null || ask.has("pick"))) { finish(); return; }
+  /** The pages of each, once both are here. */
+  private var both = emptyList<Page>()
 
-        LinearLayout all = Look.column(this), bar = Look.bar(this);
-        name = Look.title(this, path.substring(path.lastIndexOf('/') + 1));
-        bar.addView(name, new LinearLayout.LayoutParams(0, -1, 1));
-        bar.addView(before = Look.word(this, "Previous", v -> step(-1)));
-        where = Look.word(this, "", null);
-        where.setTextColor(Look.color(this, R.color.soft));
-        where.setClickable(false);
-        where.setSingleLine();
-        where.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        bar.addView(where);
-        bar.addView(next = Look.word(this, "Next", v -> step(1)));
-        if (ask != null) bar.addView(both = Look.word(this, "Keep both", v -> pick("both")));
-        all.addView(Look.strip(this, Look.back(this, ask != null ? "Later" : "Done", v -> finish()), bar), new LinearLayout.LayoutParams(-1, -2));
-        tabs = Look.bar(this);
-        String[] names = { "This device's", ask != null ? "OneDrive's" : "Replaced" };
-        for (int i = 0; i < 2; i++) { int me = i; tabs.addView(tab[i] = Look.word(this, names[i], v -> flip(me)), new LinearLayout.LayoutParams(0, -1, 1)); }
-        if (ask != null) tabs.addView(Look.word(this, "Keep both", v -> pick("both")));
-        all.addView(tabs, new LinearLayout.LayoutParams(-1, Look.px(this, Look.HIGH)));
-        pair = new Pair(this);
-        side(0, ask != null ? "This device's, " + Kept.One.time(ask.optLong("mine")) : "On this device now", ask != null ? "Keep this one" : null, v -> pick("mine"));
-        side(1, ask != null ? "OneDrive's, " + Kept.One.time(ask.optLong("theirs")) : "Replaced " + kept.time(), ask != null ? "Keep this one" : "Put it back", v -> { if (ask != null) pick("theirs"); else back(); });
-        all.addView(pair, new LinearLayout.LayoutParams(-1, 0, 1));
-        setContentView(all);
-        turned(getResources().getConfiguration());
-        tell();
-        if (kept != null) { open(here, kept.file); return; }
-        where.setText("Getting OneDrive's");
-        new Thread(() -> {
-            try {
-                File theirs = Sync.theirs(this, path, ask.optString("there"));
-                runOnUiThread(() -> open(here, theirs));
-            } catch (IOException e) { Opener.say(this, Sync.plain(e)); runOnUiThread(this::finish); }
-        }).start();
+  /** The pages that differ. */
+  private val differ = mutableListOf<Int>()
+  private val pair by lazy { Versions(this) }
+  private val tabs by lazy { Look.bar(this) }
+  private val where by lazy { Look.word(this, "", null) }
+  private val name by lazy { Look.title(this, path.substringAfterLast('/')) }
+  private val before by lazy { Look.word(this, "Previous") { step(-1) } }
+  private val next by lazy { Look.word(this, "Next") { step(1) } }
+  private val keep by lazy { Look.word(this, "Keep both") { pick("both") } }
+
+  /** The side that shows, while there's only room for one. */
+  private var shown = 0
+
+  /** The side that was moved last, which the other one follows. */
+  private var touched = 0
+
+  /** Which of the differing pages was gone to. */
+  private var at = -1
+  private var hasLooked = false
+  private var ask: JSONObject? = null
+  private var kept: Kept.One? = null
+
+  override fun onCreate(savedInstanceState: Bundle?) {
+    WkshtActivity.still()
+    super.onCreate(null)
+    path = intent.getStringExtra("path").orEmpty()
+    val old = intent.getStringExtra("kept")
+    if (old == null) {
+      ask = Asks.all(this).optJSONObject(path)?.takeIf { !it.has("pick") }
+    } else {
+      kept = Kept.find(this, old)
     }
+    val here = Store.file(this, path)
+    if (here == null || ask == null && kept == null) {
+      finish()
+      return
+    }
+    val all = Look.column(this)
+    val back = Look.back(this, if (ask == null) "Done" else "Later") { finish() }
+    all.addView(Look.strip(this, back, bar()), LinearLayout.LayoutParams(MATCH, WRAP))
+    all.addView(tabs, LinearLayout.LayoutParams(MATCH, Look.px(this, Look.HIGH.toFloat())))
+    ask?.let(::toChoose)
+    kept?.let(::toPutBack)
+    all.addView(pair, LinearLayout.LayoutParams(MATCH, 0, 1f))
+    setContentView(all)
+    turned(resources.configuration)
+    tell()
+    begin(here)
+  }
 
-    /** One of the two: what it is, its button, and the room for its pages. */
-    private void side(int n, String what, String button, View.OnClickListener f) {
-        LinearLayout one = Look.column(this), bar = Look.bar(this);
-        bar.addView(Look.title(this, what), new LinearLayout.LayoutParams(0, -1, 1));
-        if (button != null) {
-            TextView b = Look.word(this, button, f);
-            b.setContentDescription(button + (n == 0 ? ": this device's" : ask != null ? ": OneDrive's" : ""));
-            bar.addView(b);
-            Look.press(b, true, R.color.accent);
+  private fun bar(): LinearLayout {
+    val bar = Look.bar(this)
+    bar.addView(name, LinearLayout.LayoutParams(0, MATCH, 1f))
+    bar.addView(before)
+    where.setTextColor(Look.color(this, R.color.soft))
+    where.isClickable = false
+    where.isSingleLine = true
+    where.ellipsize = TextUtils.TruncateAt.END
+    bar.addView(where)
+    bar.addView(next)
+    if (ask != null) bar.addView(keep)
+    return bar
+  }
+
+  private fun toChoose(its: JSONObject) {
+    side(short = "This device's", what = "This device's, ${Kept.time(its.optLong("mine"))}") {
+      add(words = "Keep this one", whose = ": this device's") { pick("mine") }
+    }
+    side(short = "OneDrive's", what = "OneDrive's, ${Kept.time(its.optLong("theirs"))}") {
+      add(words = "Keep this one", whose = ": OneDrive's") { pick("theirs") }
+    }
+    tabs.addView(Look.word(this, "Keep both") { pick("both") })
+  }
+
+  private fun toPutBack(its: Kept.One) {
+    side(short = "This device's", what = "On this device now") {}
+    side(short = "Replaced", what = "Replaced ${its.time}") {
+      add(words = "Put it back", whose = "") {
+        Opener.back(this@CompareActivity, its)
+        finish()
+      }
+    }
+  }
+
+  /** Adds a button to a bar. */
+  private fun LinearLayout.add(words: String, whose: String, then: View.OnClickListener) {
+    val button = Look.word(context, words, then)
+    button.contentDescription = words + whose
+    addView(button)
+    Look.press(button, true, R.color.accent)
+  }
+
+  /** Makes one of the two: what it is, its button, and the room for its pages. */
+  private fun side(short: String, what: String, more: LinearLayout.() -> Unit) {
+    val me = sides.size
+    val bar = Look.bar(this)
+    bar.addView(Look.title(this, what), LinearLayout.LayoutParams(0, MATCH, 1f))
+    bar.more()
+    val box = FrameLayout(this)
+    box.id = View.generateViewId()
+    val one = Look.column(this)
+    one.addView(bar, LinearLayout.LayoutParams(MATCH, Look.px(this, Look.HIGH.toFloat())))
+    one.addView(box, LinearLayout.LayoutParams(MATCH, 0, 1f))
+    pair.addView(one)
+    val tab = Look.word(this, short) { flip(me) }
+    tabs.addView(tab, LinearLayout.LayoutParams(0, MATCH, 1f))
+    sides.add(Side(box, tab))
+  }
+
+  private fun begin(here: File) {
+    val old = kept?.file
+    if (old != null) {
+      open(first = here, second = old)
+      return
+    }
+    where.text = "Getting OneDrive's"
+    val hash = ask?.optString("there").orEmpty()
+    thread {
+      try {
+        val theirs = Lent.theirs(this, path, hash)
+        runOnUiThread { open(first = here, second = theirs) }
+      } catch (e: IOException) {
+        Opener.say(this, Sync.plain(e))
+        runOnUiThread(::finish)
+      }
+    }
+  }
+
+  /** Lays them out for the window: on a phone's there's room for one at a time. */
+  private fun turned(window: Configuration) {
+    pair.how =
+      when {
+        window.screenWidthDp >= window.screenHeightDp -> Versions.How.BESIDE
+        window.screenWidthDp >= Look.SMALL -> Versions.How.STACKED
+        else -> Versions.How.ONE
+      }
+    val isOne = pair.how == Versions.How.ONE
+    tabs.visibility = if (isOne) View.VISIBLE else View.GONE
+    name.visibility = if (isOne) View.GONE else View.VISIBLE
+    keep.visibility = name.visibility
+    val place = where.layoutParams as LinearLayout.LayoutParams
+    place.width = if (isOne) 0 else WRAP
+    place.weight = if (isOne) 1f else 0f
+    where.layoutParams = place
+    flip(shown)
+  }
+
+  /** Shows this one of the two, at the spot the other one was at. */
+  private fun flip(to: Int) {
+    val isOne = pair.how == Versions.How.ONE
+    if (isOne && to != shown && both.isNotEmpty()) both[to].at(both[shown])
+    shown = to
+    for ((i, side) in sides.withIndex()) {
+      pair.getChildAt(i).visibility = if (!isOne || i == to) View.VISIBLE else View.INVISIBLE
+      Look.press(side.tab, i == to, R.color.accent)
+    }
+    if (isOne) touched = to
+  }
+
+  override fun onConfigurationChanged(newConfig: Configuration) {
+    super.onConfigurationChanged(newConfig)
+    if (sides.isNotEmpty()) turned(newConfig)
+  }
+
+  override fun onResume() {
+    super.onResume()
+    Look.whole(this)
+  }
+
+  private fun open(first: File, second: File) {
+    if (isDestroyed || isFinishing) return
+    both = List(2) { Page() }
+    for ((me, page) in both.withIndex()) {
+      page.turned = { if (touched == me) both[1 - me].go(page.now) }
+      supportFragmentManager
+        .beginTransaction()
+        .replace(sides[me].box.id, page)
+        .commitNowAllowingStateLoss()
+      page.documentUri = Uri.fromFile(if (me == 0) first else second)
+    }
+    where.text = "Looking for what differs"
+    thread { look(first, second) }
+  }
+
+  override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+    if (event.actionMasked == MotionEvent.ACTION_DOWN && pair.how != Versions.How.ONE) {
+      val place = Rect()
+      val on = sides.indexOfFirst {
+        it.box.getGlobalVisibleRect(place) && place.contains(event.x.toInt(), event.y.toInt())
+      }
+      if (on >= 0) touched = on
+    }
+    return super.dispatchTouchEvent(event)
+  }
+
+  // ---- which pages differ
+
+  /** Goes through both, page by page, and says which look different. Not on the main thread. */
+  private fun look(first: File, second: File) {
+    val isRead =
+      Sheets.tried("compare") {
+        Sheets.of(first).use { one -> Sheets.of(second).use { two -> look(one, two) } }
+      } != null
+    runOnUiThread {
+      hasLooked = true
+      if (isRead) tell() else where.text = "What differs can't be found"
+    }
+  }
+
+  private fun look(one: Sheets, two: Sheets) {
+    val inBoth = min(one.pages(), two.pages())
+    for (page in 0 until max(one.pages(), two.pages())) {
+      if (isDestroyed) return
+      if (page >= inBoth || !isSame(one, two, page)) runOnUiThread { found(page) }
+    }
+  }
+
+  private fun found(page: Int) {
+    differ.add(page)
+    if (at < 0) step(1) else tell()
+  }
+
+  /** Goes to the page before or after that differs. */
+  private fun step(by: Int) {
+    if (differ.isEmpty()) return
+    at = (at + by).coerceIn(0, differ.size - 1)
+    for (page in both) page.go(differ[at])
+    tell()
+  }
+
+  @SuppressLint("SetTextI18n") // the app speaks one language
+  private fun tell() {
+    val now = max(0, at)
+    where.text =
+      when {
+        differ.isNotEmpty() -> {
+          val sofar = if (hasLooked) "" else " so far"
+          "Page ${differ[now] + 1} differs (${now + 1} of ${differ.size}$sofar)"
         }
-        FrameLayout box = new FrameLayout(this);
-        box.setId(View.generateViewId());
-        boxes[n] = box;
-        one.addView(bar, new LinearLayout.LayoutParams(-1, Look.px(this, Look.HIGH)));
-        one.addView(box, new LinearLayout.LayoutParams(-1, 0, 1));
-        pair.addView(one);
+        hasLooked -> "No page looks different"
+        else -> ""
+      }
+    before.alpha = if (at > 0) 1f else DIM
+    next.alpha = if (at < differ.size - 1) 1f else DIM
+  }
+
+  // ---- choosing
+
+  private fun pick(which: String) {
+    val its = ask ?: return
+    val isTaken =
+      Sync.answer(
+        context = this,
+        path = path,
+        pick = which,
+        here = its.optString("here"),
+        there = its.optString("there"),
+      )
+    Opener.say(
+      this,
+      when {
+        !isTaken ->
+          "It changed again meanwhile, so nothing was chosen. You're asked again about the new " +
+            "versions."
+        which == "both" -> "Both are kept."
+        else -> "The other one stays in Settings for ${Kept.DAYS} days, if there's writing on it."
+      },
+    )
+    finish()
+  }
+
+  override fun finish() {
+    super.finish()
+    Opener.still(this)
+  }
+
+  companion object {
+    private const val MATCH = LinearLayout.LayoutParams.MATCH_PARENT
+    private const val WRAP = LinearLayout.LayoutParams.WRAP_CONTENT
+    private const val DIM = 0.4f
+
+    /** How wide each page is drawn to compare. */
+    private const val WIDE = 816
+
+    /** How much a color may be off, and how many dots of a page may be more than that. */
+    private const val SAME = 24
+    private const val FEW = 4
+
+    /** Has you choose between the two versions of a wksht that changed in both places. */
+    @JvmStatic
+    fun ask(context: Context, path: String) {
+      context.startActivity(
+        Intent(context, CompareActivity::class.java)
+          .putExtra("path", path)
+          .addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION),
+      )
     }
 
-    /** The two of them: beside each other, one above the other, or in the same place, where only one shows. That one is still laid out, so it can follow. */
-    private static final class Pair extends android.view.ViewGroup {
-        static final int BESIDE = 0, STACKED = 1, ONE = 2;
-        int how;
-        Pair(Context c) { super(c); }
-        private int gap() { return how == ONE ? 0 : Look.px(getContext(), 2); }
-        @Override protected void onMeasure(int w, int h) {
-            int x = MeasureSpec.getSize(w), y = MeasureSpec.getSize(h);
-            for (int i = 0; i < getChildCount(); i++) getChildAt(i).measure(MeasureSpec.makeMeasureSpec(how == BESIDE ? (x - gap()) / 2 : x, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(how == STACKED ? (y - gap()) / 2 : y, MeasureSpec.EXACTLY));
-            setMeasuredDimension(x, y);
+    /** Shows one that was replaced, beside the one there now. */
+    @JvmStatic
+    fun look(context: Context, one: Kept.One) {
+      context.startActivity(
+        Intent(context, CompareActivity::class.java)
+          .putExtra("path", one.path)
+          .putExtra("kept", one.file.name)
+          .addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION),
+      )
+    }
+
+    /** Says whether a page looks the same in both. */
+    private fun isSame(one: Sheets, two: Sheets, page: Int): Boolean {
+      val size = one.size(page)
+      if (size != two.size(page)) return false
+      val high = max(1, (WIDE.toFloat() * size.height / size.width).roundToInt())
+      val (first, second) =
+        listOf(one, two).map { its ->
+          val bitmap = Bitmap.createBitmap(WIDE, high, Bitmap.Config.ARGB_8888)
+          bitmap.eraseColor(Color.WHITE)
+          its.draw(page, bitmap)
+          bitmap
         }
-        @Override protected void onLayout(boolean changed, int l, int t, int r, int b) {
-            for (int i = 0; i < getChildCount(); i++) {
-                View v = getChildAt(i);
-                int x = how == BESIDE ? i * (v.getMeasuredWidth() + gap()) : 0, y = how == STACKED ? i * (v.getMeasuredHeight() + gap()) : 0;
-                v.layout(x, y, x + v.getMeasuredWidth(), y + v.getMeasuredHeight());
-            }
-        }
+      val isSame = first.sameAs(second) || isClose(one = dots(first), two = dots(second))
+      first.recycle()
+      second.recycle()
+      return isSame
     }
 
-    /** Beside each other, one above the other on an upright screen, or one at a time on a phone's. */
-    private void turned(Configuration c) {
-        pair.how = c.screenWidthDp >= c.screenHeightDp ? Pair.BESIDE : c.screenWidthDp >= Look.SMALL ? Pair.STACKED : Pair.ONE;
-        boolean one = pair.how == Pair.ONE;
-        tabs.setVisibility(one ? View.VISIBLE : View.GONE);
-        name.setVisibility(one ? View.GONE : View.VISIBLE);
-        if (both != null) both.setVisibility(one ? View.GONE : View.VISIBLE);
-        LinearLayout.LayoutParams p = (LinearLayout.LayoutParams) where.getLayoutParams();
-        p.width = one ? 0 : -2;
-        p.weight = one ? 1 : 0;
-        where.setLayoutParams(p);
-        pair.requestLayout();
-        flip(shown);
+    private fun dots(bitmap: Bitmap): IntArray {
+      val dots = IntArray(bitmap.width * bitmap.height)
+      bitmap.getPixels(dots, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
+      return dots
     }
 
-    /** Show this one of the two, at the spot the other one was at. */
-    private void flip(int to) {
-        if (pair.how == Pair.ONE && to != shown && sides[0] != null) sides[to].at(sides[shown]);
-        shown = to;
-        for (int i = 0; i < 2; i++) {
-            pair.getChildAt(i).setVisibility(pair.how != Pair.ONE || i == to ? View.VISIBLE : View.INVISIBLE);
-            Look.press(tab[i], i == to, R.color.accent);
-        }
-        if (pair.how == Pair.ONE) touched = to;
-    }
-    @Override public void onConfigurationChanged(Configuration c) { super.onConfigurationChanged(c); if (pair != null) turned(c); }
-    @Override protected void onResume() { super.onResume(); Look.whole(this); }
-
-    private void open(File a, File b) {
-        if (isDestroyed() || isFinishing()) return;
-        File[] f = { a, b };
-        for (int i = 0; i < 2; i++) {
-            int me = i;
-            sides[i] = new ReadActivity.Page();
-            sides[i].turned = () -> { if (touched == me) sides[1 - me].go(sides[me].now()); };
-            getSupportFragmentManager().beginTransaction().replace(boxes[i].getId(), sides[i]).commitNowAllowingStateLoss();
-            sides[i].setDocumentUri(Uri.fromFile(f[i]));
-        }
-        where.setText("Looking for what differs");
-        new Thread(() -> look(a, b)).start();
+    private fun isClose(one: IntArray, two: IntArray): Boolean {
+      var far = 0
+      for (i in one.indices) {
+        if (one[i] != two[i] && isFar(one = one[i], two = two[i]) && ++far > FEW) return false
+      }
+      return true
     }
 
-    @Override public boolean dispatchTouchEvent(MotionEvent e) {
-        if (e.getActionMasked() == MotionEvent.ACTION_DOWN && pair != null && pair.how != Pair.ONE) for (int i = 0; i < 2; i++) {
-            android.graphics.Rect r = new android.graphics.Rect();
-            if (boxes[i] != null && boxes[i].getGlobalVisibleRect(r) && r.contains((int) e.getX(), (int) e.getY())) touched = i;
-        }
-        return super.dispatchTouchEvent(e);
-    }
-
-    // ---- which pages differ
-
-    /** Go through both, page by page, and say which look different. Not on the main thread. */
-    private void look(File a, File b) {
-        String wrong = null;
-        try (Sheets x = Sheets.of(a); Sheets y = Sheets.of(b)) {
-            int both = Math.min(x.pages(), y.pages()), most = Math.max(x.pages(), y.pages());
-            Bitmap one = null, two = null;
-            for (int p = 0; p < most && !isDestroyed(); p++) {
-                boolean other = p >= both;
-                if (!other) {
-                    int[] s = x.size(p), t = y.size(p);
-                    int high = Math.max(1, Math.round((float) WIDE * s[1] / s[0]));
-                    if (one == null || one.getHeight() != high) { one = Bitmap.createBitmap(WIDE, high, Bitmap.Config.ARGB_8888); two = one.copy(Bitmap.Config.ARGB_8888, true); }
-                    one.eraseColor(-1);
-                    two.eraseColor(-1);
-                    x.draw(p, one);
-                    y.draw(p, two);
-                    other = s[0] != t[0] || s[1] != t[1] || !same(one, two);
-                }
-                int page = p;
-                if (other) runOnUiThread(() -> { differ.add(page); if (at < 0) step(1); else tell(); });
-            }
-        } catch (IOException | RuntimeException | OutOfMemoryError e) { android.util.Log.w("pane", "compare", e); wrong = "What differs can't be found"; }
-        String w = wrong;
-        runOnUiThread(() -> { looked = true; if (w == null) tell(); else where.setText(w); });
-    }
-
-    private static boolean same(Bitmap a, Bitmap b) {
-        if (a.sameAs(b)) return true;
-        int n = a.getWidth() * a.getHeight(), far = 0;
-        int[] x = new int[n], y = new int[n];
-        a.getPixels(x, 0, a.getWidth(), 0, 0, a.getWidth(), a.getHeight());
-        b.getPixels(y, 0, b.getWidth(), 0, 0, b.getWidth(), b.getHeight());
-        for (int i = 0; i < n; i++) if (x[i] != y[i])
-            for (int s = 0; s < 24; s += 8) if (Math.abs((x[i] >> s & 255) - (y[i] >> s & 255)) > SAME) { if (++far > FEW) return false; break; }
-        return true;
-    }
-
-    /** Go to the page before or after that differs. */
-    private void step(int by) {
-        int to = Math.max(0, Math.min(differ.size() - 1, at + by));
-        if (differ.isEmpty()) return;
-        at = to;
-        for (ReadActivity.Page s : sides) if (s != null) s.go(differ.get(at));
-        tell();
-    }
-
-    private void tell() {
-        where.setText(!differ.isEmpty() ? "Page " + (differ.get(Math.max(0, at)) + 1) + " differs (" + (Math.max(0, at) + 1) + " of " + differ.size() + (looked ? ")" : " so far)") : looked ? "No page looks different" : "");
-        before.setAlpha(at > 0 ? 1 : 0.4f);
-        next.setAlpha(at < differ.size() - 1 ? 1 : 0.4f);
-    }
-
-    // ---- choosing
-
-    private void pick(String which) {
-        if (ask == null) return;
-        if (!Sync.answer(this, path, which, ask.optString("here"), ask.optString("there"))) Opener.say(this, "It changed again meanwhile, so nothing was chosen. You're asked again about the new versions.");
-        else Opener.say(this, which.equals("both") ? "Both are kept." : "The other one stays in Settings for " + Kept.DAYS + " days, if there's writing on it.");
-        finish();
-    }
-
-    private void back() { if (kept != null) { Opener.back(this, kept); finish(); } }
-
-
-    @Override public void finish() { super.finish(); overridePendingTransition(0, 0); }
+    private fun isFar(one: Int, two: Int): Boolean =
+      abs(Color.red(one) - Color.red(two)) > SAME ||
+        abs(Color.green(one) - Color.green(two)) > SAME ||
+        abs(Color.blue(one) - Color.blue(two)) > SAME
+  }
 }

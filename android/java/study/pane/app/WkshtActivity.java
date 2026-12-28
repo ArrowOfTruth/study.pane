@@ -78,7 +78,7 @@ public final class WkshtActivity extends AppCompatActivity {
     private Runnable after;
 
     private static volatile WkshtActivity open; // the wksht that's open now, which Sync leaves alone. Not just its place: Android clears up a closed one late, after the same wksht was opened again
-    static String open() { WkshtActivity w = open; return w == null || w.paper == null ? null : w.paper.path(); }
+    static String open() { WkshtActivity w = open; return w == null || w.paper == null ? null : w.paper.getPath(); }
 
     // ---- with Sync, which asks on a thread of its own
 
@@ -95,7 +95,7 @@ public final class WkshtActivity extends AppCompatActivity {
     static boolean rests() { WkshtActivity w = open; return w == null || w.calm; }
 
     /** A newer copy of the open wksht is here. If you aren't writing, and everything you wrote is in OneDrive, it takes the place of this one, and the wksht opens again where you were. Whether it did. */
-    static boolean take(String path, Sync.Swap swap) throws IOException, org.json.JSONException {
+    static boolean take(String path, kotlin.jvm.functions.Function0<Boolean> swap) throws IOException {
         WkshtActivity w = open;
         if (w == null) return false;
         java.util.concurrent.atomic.AtomicBoolean begun = new java.util.concurrent.atomic.AtomicBoolean();
@@ -104,8 +104,8 @@ public final class WkshtActivity extends AppCompatActivity {
         Exception[] wrong = new Exception[1];
         w.main.post(() -> { // here nothing can be written meanwhile
             if (!begun.compareAndSet(false, true)) return;
-            try { if (did[0] = open == w && path.equals(w.paper.path()) && w.resting() && swap.done()) w.anew(); }
-            catch (IOException | org.json.JSONException | RuntimeException e) { wrong[0] = e; }
+            try { if (did[0] = open == w && path.equals(w.paper.getPath()) && w.resting() && swap.invoke()) w.anew(); }
+            catch (Exception e) { wrong[0] = e; }
             finally { over.countDown(); }
         });
         try { if (!over.await(10, java.util.concurrent.TimeUnit.SECONDS) && begun.compareAndSet(false, true)) return false; over.await(); } // it's busy: another time
@@ -117,7 +117,7 @@ public final class WkshtActivity extends AppCompatActivity {
 
     private boolean resting() {
         long now = SystemClock.uptimeMillis();
-        return front && hasWindowFocus() && !isFinishing() && !anew && sheet != null && sheet.ready && sheet.undo != null && !paper.fresh() && !getIntent().hasExtra("copy") && !down && now - lastPen > STOPPED && now - lastHover > REST
+        return front && hasWindowFocus() && !isFinishing() && !anew && sheet != null && sheet.ready && sheet.undo != null && !paper.isFresh() && !getIntent().hasExtra("copy") && !down && now - lastPen > STOPPED && now - lastHover > REST
             && !writing && !unsaved && after == null && !sheet.changed() && !sheet.drawing() && !sheet.waits() && !sheet.undo.busy() && !rub.busy() && !(film instanceof Typed && film.hasFocus());
     }
 
@@ -127,7 +127,7 @@ public final class WkshtActivity extends AppCompatActivity {
         anew = true;
         android.content.Intent i = getIntent();
         i.putExtra("done", done).putExtra("page", 0).putExtra("beside", film != null && !note).putExtra("book", film instanceof Book ? ((Book) film).now() : 0).putExtra("followed", film == null)
-            .putExtra("still", film instanceof Vid && !((Vid) film).playing()).putExtra("answers", covered()).putExtra("hidden", !pens.visible());
+            .putExtra("still", film instanceof Vid && !((Vid) film).isPlaying()).putExtra("answers", covered()).putExtra("hidden", !pens.visible());
         if (fitted != null) i.putExtra("high", fitted);
         sheet.spot(i);
         recreate();
@@ -145,9 +145,9 @@ public final class WkshtActivity extends AppCompatActivity {
         key = getIntent().getStringExtra("key");
         done = getIntent().getBooleanExtra("done", false);
         ofVid = getIntent().getBooleanExtra("vid", false);
-        synchronized (Store.class) { // so a sync isn't just putting a newer one in its place
+        synchronized (Store.lock) { // so a sync isn't just putting a newer one in its place
             File file = copy != null ? new File(copy) : Store.file(this, path);
-            note = Note.is(path);
+            note = Note.isNote(path);
             boolean fresh = file == null && note && getIntent().hasExtra("fresh");
             if (fresh) file = new File(getIntent().getStringExtra("fresh"));
             if (!can() || file == null) { finish(); return; }
@@ -179,7 +179,7 @@ public final class WkshtActivity extends AppCompatActivity {
         thin();
         sheet = new Sheet();
         getSupportFragmentManager().beginTransaction().replace(box.getId(), sheet).commitNow();
-        sheet.setDocumentUri(Uri.fromFile(paper.file()));
+        sheet.setDocumentUri(Uri.fromFile(paper.getFile()));
     }
 
     // ---- the bar along the top
@@ -194,14 +194,14 @@ public final class WkshtActivity extends AppCompatActivity {
         pens = new Pens(this, sheet.annotationToolbar, () -> { if (bar == null) return; if (lasso.on() && pens.any()) lasso.on(false); look(); });
         Bar b = new Bar(this, pens.scroll, Look.back(this, "Done", v -> onBackPressed()), Look.place(this, v -> contents())); // going back saves and closes
         View undo = b.tool("Undo", getDrawable(androidx.pdf.R.drawable.undo_drawable), v -> sheet.step(false)), redo = b.tool("Redo", getDrawable(androidx.pdf.R.drawable.redo_drawable), v -> sheet.step(true));
-        b.says(b.fit("Fit page height", Bar.fit(true), 4, v -> sheet.fit(true)), () -> "Fit page height");
-        b.says(b.fit("Fit page width", Bar.fit(false), 4, v -> sheet.fit(false)), () -> "Fit page width");
-        tools = new View[] { undo, redo, b.tool("Lasso", Bar.loop(), v -> lasso()) }; // the pens are your favorites
-        File its = paper.path() == null ? null : Store.file(this, Store.answersOf(paper.path()));
+        b.says(b.fit("Fit page height", Icons.fit(true), 4, v -> sheet.fit(true)), () -> "Fit page height");
+        b.says(b.fit("Fit page width", Icons.fit(false), 4, v -> sheet.fit(false)), () -> "Fit page width");
+        tools = new View[] { undo, redo, b.tool("Lasso", Icons.loop(), v -> lasso()) }; // the pens are your favorites
+        File its = paper.getPath() == null ? null : Store.file(this, Store.answersOf(paper.getPath()));
         if (its != null) {
             over = new Over(this, its);
             pages.addView(over, new FrameLayout.LayoutParams(-1, -1));
-            words.add(b.eye("Answers", Bar.answers(), 3, R.color.accent, over::on, this::answers));
+            words.add(b.eye("Answers", Icons.answers(), 3, R.color.accent, over::on, this::answers));
         }
         if (note) filmed = b.menu(() -> "Typed", R.color.accent, () -> film != null, this::film);
         follow = b.menu(() -> "Follow the " + what(), R.color.accent, () -> Follow.wanted(this), this::follow);
@@ -209,11 +209,11 @@ public final class WkshtActivity extends AppCompatActivity {
         org.json.JSONObject its2 = ofVid || key == null ? null : Store.vid(this, key);
         parts = its2 == null ? null : its2.optJSONArray("sections");
         if (key != null) marks = b.menu(() -> "Completed", R.color.done, () -> done, this::mark);
-        bring = b.bring(v -> bring(!bar.pens()));
+        bring = b.bring(v -> bring(!bar.hasPens()));
         eye = b.eye("Hide what I wrote", getDrawable(androidx.pdf.R.drawable.hide_annotation_drawable), 0, v -> pens.hide());
         more = b.more(v -> more());
-        b.resized = this::rooms;
-        b.hidden = () -> { if (lasso.on() || pens.on(Pens.ERASER)) pens.back(); }; // out of sight, neither may go on having the pen: it would erase with nothing to show it
+        b.setResized(this::rooms);
+        b.setHidden(() -> { if (lasso.on() || pens.on(Pens.ERASER)) pens.back(); }); // out of sight, neither may go on having the pen: it would erase with nothing to show it
         all.addOnLayoutChangeListener((v, l, t, r, e, l2, t2, r2, e2) -> { if (r - l != r2 - l2 || e - t != e2 - t2) main.post(this::rooms); });
         all.addView(b, new FrameLayout.LayoutParams(-1, -2, Gravity.TOP));
         bar = b;
@@ -251,7 +251,7 @@ public final class WkshtActivity extends AppCompatActivity {
         if (film instanceof Vid && i.getBooleanExtra("still", false)) film.pause();
         if (book == 0 || !(film instanceof Book)) return;
         books().edit().putBoolean("open", true).apply();
-        if (page == 0) page = ((Book) film).together(book, at + 1) ? 0 : ((Book) film).wksht(book);
+        if (page == 0) page = ((Book) film).isTogether(book, at + 1) ? 0 : ((Book) film).wksht(book);
         if (page > 0) sheet.go(page - 1);
     }
     private void film(int at) {
@@ -283,12 +283,12 @@ public final class WkshtActivity extends AppCompatActivity {
             };
             if (note) {
                 getWindow().setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE); // only what's typed makes room for the keyboard: for the hex code of a pen's color, the page would turn
-                film = new Typed(this, Note.of(paper.path()), place);
+                film = new Typed(this, Note.of(paper.getPath()), place);
             }
             else if (ofVid) film = new Vid(this, key, place);
             else {
                 film = new Book(this, key, at, place, this::soon);
-                if (at == 0) { int b = ((Book) film).book(sheet.page() + 1); ((Book) film).go(b > 0 ? b : 1); }
+                if (at == 0) { int b = ((Book) film).start(sheet.page() + 1); ((Book) film).go(b > 0 ? b : 1); }
                 sent();
             }
             all.addView(film, all.indexOfChild(bar));
@@ -320,7 +320,7 @@ public final class WkshtActivity extends AppCompatActivity {
 
     /** In a small window: bring out the tools and the pens, or put them away. The pen writes either way. */
     private void bring(boolean on) {
-        if (!bar.small()) return;
+        if (!bar.isSmall()) return;
         bar.bring(on);
         look();
     }
@@ -340,8 +340,8 @@ public final class WkshtActivity extends AppCompatActivity {
         if (tools == null || isDestroyed()) return;
         boolean waits = sheet.waits(), soon = waits || writing || sheet.undo != null && sheet.undo.busy();
         for (int i = 0; i < 2; i++) {
-            Bar.Tool t = (Bar.Tool) tools[i];
-            t.off(!(sheet.undo != null && sheet.undo.can(i == 1) || waits || soon && !t.off()));
+            Tool t = (Tool) tools[i];
+            t.setOff(!(sheet.undo != null && sheet.undo.can(i == 1) || waits || soon && !t.isOff()));
         }
         if (soon) main.postDelayed(able, 100);
     }
@@ -355,25 +355,25 @@ public final class WkshtActivity extends AppCompatActivity {
         }
         able();
         inside();
-        follow.there = playing() || film != null && film.turns();
-        for (Bar.Item i : words) { Look.press(i.v, i.on.getAsBoolean(), i.color); }
+        follow.setThere(playing() || film != null && film.turns());
+        for (Bar.Item i : words) if (i.getView() != null) Look.press(i.getView(), i.isOn().invoke(), i.getColor());
         Look.press(eye, !pens.visible(), R.color.accent);
         eye.setContentDescription(pens.visible() ? "Hide what I wrote" : "Show what I wrote");
         pens.look();
         bar.arrange();
-        boolean out = done && marks != null && marks.out(); // completed, seen without opening it
-        ((Bar.Tool) more).ink = out ? R.color.done : R.color.text;
+        boolean out = done && marks != null && marks.isOut(); // completed, seen without opening it
+        ((Tool) more).setInk(out ? R.color.done : R.color.text);
         more.invalidate();
         more.setStateDescription(out ? "Completed" : null);
-        Look.press(bring, bar.pens(), R.color.accent);
+        if (bring != null) Look.press(bring, bar.hasPens(), R.color.accent);
     }
 
     /** Another page shows: say so, and go by the section it's in. */
     void paged() {
         if (bar == null || !sheet.ready) return;
-        String s = "P." + (sheet.page() + 1) + (note ? "" : "/" + paper.pages()); // of notes there are always more
-        if (s.contentEquals(bar.place.getText())) return;
-        bar.place.setText(s);
+        String s = "P." + (sheet.page() + 1) + (note ? "" : "/" + paper.getPages()); // of notes there are always more
+        if (s.contentEquals(bar.getPlace().getText())) return;
+        bar.getPlace().setText(s);
         if (parts != null) { org.json.JSONObject was = part; inside(); if (part != was) { look(); return; } }
         bar.arrange();
     }
@@ -388,7 +388,7 @@ public final class WkshtActivity extends AppCompatActivity {
         }
         part = at;
         done = at != null && at.optBoolean("done");
-        if (marks != null) marks.there = at != null;
+        if (marks != null) marks.setThere(at != null);
     }
 
     void answers() { if (over != null) { over.show(!over.on()); look(); } }
@@ -396,14 +396,14 @@ public final class WkshtActivity extends AppCompatActivity {
 
     // ---- the vid on the computer
 
-    private boolean playing() { return key != null && Follow.vid() != null && Follow.vid().key.equals(key); }
+    private boolean playing() { return key != null && Follow.vid() != null && Follow.vid().getKey().equals(key); }
 
     /** Follow the vid or book, or stop: then the pages stay where you put them, and no wksht opens by itself. */
     private void follow() { Follow.want(this, !Follow.wanted(this)); turned = 0; lastPen = 0; look(); turn(); }
 
     /** The vid there got to another page, or another one was opened. */
     private void vid() {
-        if (playing()) Follow.acted = key;
+        if (playing()) Follow.setActed(key);
         look();
         turn();
     }
@@ -417,14 +417,14 @@ public final class WkshtActivity extends AppCompatActivity {
         if (v == null && film == null || !Follow.wanted(this) || down || writing || after != null || !sheet.ready || t - lastPen < REST || t - lastHover < REST) return;
         if (film != null) { // the one here goes first
             Vid f = (Vid) film;
-            int p = f.playing() ? f.page() : 0;
+            int p = f.isPlaying() ? f.page() : 0;
             if (p > 0 && p != turned) { turned = p; if (sheet.page() != p - 1) sheet.go(p - 1); }
             return;
         }
         if (!playing()) {
-            if (!getIntent().hasExtra("copy") && !v.key.equals(Follow.acted) && Store.file(this, v.path) != null) save(() -> { if (Opener.follow(this, v)) finish(); });
-        } else if (v.page > 0 && v.page != turned) {
-            turned = v.page;
+            if (!getIntent().hasExtra("copy") && !v.getKey().equals(Follow.getActed()) && Store.file(this, v.getPath()) != null) save(() -> { if (Opener.follow(this, v)) finish(); });
+        } else if (v.getPage() > 0 && v.getPage() != turned) {
+            turned = v.getPage();
             if (sheet.page() != turned - 1) sheet.go(turned - 1);
         }
     }
@@ -441,7 +441,7 @@ public final class WkshtActivity extends AppCompatActivity {
     /** Whichever you turned, the book or the wksht, the other goes to the same part, if it isn't there. The wksht never moves while the pen is at work. */
     private void together() {
         Book b = (Book) film;
-        if (!b.ready() || !sheet.ready || down) return;
+        if (!b.isReady() || !sheet.ready || down) return;
         int book = b.now(), page = sheet.page() + 1;
         long t = SystemClock.uptimeMillis();
         if (sent > 0) { // on its way
@@ -452,19 +452,19 @@ public final class WkshtActivity extends AppCompatActivity {
         }
         if (!Follow.wanted(this)) { bookAt = book; pageAt = page; return; }
         if (page != pageAt) {
-            int to = b.together(book, page) ? 0 : b.book(page);
+            int to = b.isTogether(book, page) ? 0 : b.start(page);
             bookAt = book;
             pageAt = page;
             if (to > 0) { b.go(to); sent(THE_BOOK); }
         } else if (book != bookAt) {
             if (writing || after != null || t - lastPen < REST || t - lastHover < REST) return; // the next look sees to it
-            int to = b.together(book, page) ? 0 : b.wksht(book);
+            int to = b.isTogether(book, page) ? 0 : b.wksht(book);
             bookAt = book;
             if (to > 0) { sheet.go(to - 1); sent(THE_WKSHT); }
         }
     }
 
-    private void contents() { if (sections != null && sheet.undo != null) sections.show(this, sheet.page(), sheet.undo, sheet::go); }
+    private void contents() { if (sections != null && sheet.undo != null) sections.show(sheet.page(), sheet.undo, sheet::go); }
 
     /** Mark the vid it goes with completed, or the book's section. The main screen's page writes it down, by the same rules as everywhere. */
     private void mark() {
@@ -513,7 +513,7 @@ public final class WkshtActivity extends AppCompatActivity {
         Follow.stop(vid);
         if (film != null) film.pause();
         if (sheet != null) {
-            place().edit().putInt(paper.file().getName(), sheet.page()).apply();
+            place().edit().putInt(paper.getFile().getName(), sheet.page()).apply();
             rub.finish();
             save(null);
         }
@@ -550,7 +550,7 @@ public final class WkshtActivity extends AppCompatActivity {
             turn();
             if (goes && goes()) { goes = false; Sync.kick(WkshtActivity.this, false); }
             calm = resting();
-            if (calm && Sync.newer != null && Sync.newer.equals(paper.path())) { Sync.newer = null; Sync.kick(WkshtActivity.this, false); }
+            if (calm && Sync.getNewer() != null && Sync.getNewer().equals(paper.getPath())) { Sync.setNewer(null); Sync.kick(WkshtActivity.this, false); }
             main.postDelayed(this, 1000);
         }
     };
@@ -667,13 +667,13 @@ public final class WkshtActivity extends AppCompatActivity {
     private void saved(String other) {
         writing = unsaved = false;
         firstInk = 0;
-        if (!getIntent().hasExtra("copy") && !paper.fresh()) {
-            Sync.changed(this, paper.path());
+        if (!getIntent().hasExtra("copy") && !paper.isFresh()) {
+            Sync.changed(this, paper.getPath());
             goes = true;
             if (!front) Sync.kick(this, false); // you left it: nothing else would say so
         }
         show(getString(R.string.saved, android.text.format.DateFormat.getTimeFormat(this).format(new java.util.Date())));
-        if (other != null) Opener.say(this, "This " + Note.word(paper.path()) + " changed on another device while it was open. Your writing is in a copy beside it: " + other);
+        if (other != null) Opener.say(this, "This " + Note.word(paper.getPath()) + " changed on another device while it was open. Your writing is in a copy beside it: " + other);
         if (after != null) save(null); // anything written since, then leave
     }
 

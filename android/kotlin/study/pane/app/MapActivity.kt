@@ -1,58 +1,107 @@
-package study.pane.app;
+package study.pane.app
 
-import android.app.Activity;
-import android.net.Uri;
-import android.os.Bundle;
-import android.view.View;
-import android.webkit.WebResourceRequest;
-import android.webkit.WebView;
-import android.webkit.WebViewClient;
-import java.io.File;
-import java.io.IOException;
+import android.annotation.SuppressLint
+import android.app.Activity
+import android.net.Uri
+import android.os.Bundle
+import android.view.Gravity
+import android.view.View
+import android.webkit.RenderProcessGoneDetail
+import android.webkit.WebResourceRequest
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import android.widget.FrameLayout
+import java.io.File
+import java.io.IOException
 
-/** A concept map or course map, as a page of its own. Its links to other synced files open those. */
-public final class MapActivity extends Activity {
-    private WebView web;
+/**
+ * A concept map or course map, as a page of its own. Its links to other synced files open those.
+ */
+internal class MapActivity : Activity() {
+  private var web: WebView? = null
 
-    @Override protected void onCreate(Bundle state) {
-        super.onCreate(state);
-        File f = Store.file(this, getIntent().getStringExtra("path"));
-        if (f == null) { finish(); return; }
-        web = new WebView(this);
-        web.setOverScrollMode(View.OVER_SCROLL_NEVER);
-        web.getSettings().setJavaScriptEnabled(true);
-        web.getSettings().setAllowFileAccess(true);
-        web.getSettings().setBlockNetworkLoads(true); // the maps need nothing from the web
-        web.getSettings().setSupportZoom(false); // only a PDF's pages zoom
-        web.setWebViewClient(new WebViewClient() {
-            @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) { return follow(r.getUrl()); }
-            @Override public boolean onRenderProcessGone(WebView v, android.webkit.RenderProcessGoneDetail d) { recreate(); return true; } // Android ended what draws it: the map is opened again, and the app stays
-            @Override public void onPageFinished(WebView v, String url) { v.evaluateJavascript("(()=>{document.documentElement.style.touchAction='pan-x pan-y';const h=document.querySelector('header');if(h)h.style.paddingRight='68px';scrollTo(0,0)})()", null); } // or the X would cover it. And it starts at its top: now and then one opened partway down
-        });
-        android.widget.FrameLayout all = new android.widget.FrameLayout(this);
-        all.addView(web);
-        android.widget.TextView leave = Look.button(this, "\u2715", false, v -> finish()); // over the page's own upper right corner
-        leave.setContentDescription("Close");
-        leave.setPadding(0, 0, 0, 0);
-        android.widget.FrameLayout.LayoutParams p = new android.widget.FrameLayout.LayoutParams(Look.px(this, Look.HIGH), Look.px(this, Look.HIGH), android.view.Gravity.TOP | android.view.Gravity.END);
-        p.setMargins(0, Look.px(this, 10), Look.px(this, 10), 0);
-        all.addView(leave, p);
-        setContentView(all);
-        web.loadUrl(Uri.fromFile(f).toString());
+  @SuppressLint(
+    "SetJavaScriptEnabled",
+  ) // the maps are the course's own, and can't reach the network
+  override fun onCreate(savedInstanceState: Bundle?) {
+    super.onCreate(savedInstanceState)
+    val file = Store.file(this, intent.getStringExtra("path"))
+    if (file == null) {
+      finish()
+      return
+    }
+    val page = WebView(this)
+    web = page
+    page.overScrollMode = View.OVER_SCROLL_NEVER
+    page.settings.javaScriptEnabled = true
+    page.settings.allowFileAccess = true
+    page.settings.blockNetworkLoads = true // the maps need nothing from the web
+    page.settings.setSupportZoom(false) // only a PDF's pages zoom
+    page.webViewClient = Links()
+    val all = FrameLayout(this)
+    all.addView(page)
+    // Over the page's own upper right corner
+    val leave = Look.button(this, "\u2715", main = false) { finish() }
+    leave.contentDescription = "Close"
+    leave.setPadding(0, 0, 0, 0)
+    val size = Look.px(this, Look.HIGH.toFloat())
+    val place = FrameLayout.LayoutParams(size, size, Gravity.TOP or Gravity.END)
+    val gap = Look.px(this, 10f)
+    place.setMargins(0, gap, gap, 0)
+    all.addView(leave, place)
+    setContentView(all)
+    page.loadUrl(Uri.fromFile(file).toString())
+  }
+
+  private inner class Links : WebViewClient() {
+    override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+      follow(request.url)
+      return true
     }
 
-    private boolean follow(Uri to) {
-        if (!"file".equals(to.getScheme())) { Opener.web(this, to.toString()); return true; }
-        try {
-            String root = Store.root(this).getCanonicalPath() + File.separator, path = new File(to.getPath()).getCanonicalPath();
-            if (path.endsWith(".md")) Opener.say(this, "Readmes open on the computer only.");
-            else if (path.startsWith(root)) Opener.open(this, path.substring(root.length()));
-        } catch (IOException | NullPointerException e) {
-            Opener.say(this, "That file isn't on this device.");
-        }
-        return true;
+    // Android ended what draws it: the map is opened again, and the app stays
+    override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
+      recreate()
+      return true
     }
 
-    @Override public void finish() { super.finish(); overridePendingTransition(0, 0); }
-    @Override protected void onDestroy() { if (web != null) web.destroy(); super.onDestroy(); }
+    override fun onPageFinished(view: WebView, url: String) {
+      view.evaluateJavascript(ARRANGE, null)
+    }
+  }
+
+  private fun follow(to: Uri) {
+    if (to.scheme != "file") {
+      Opener.web(this, to.toString())
+      return
+    }
+    try {
+      val root = checkNotNull(Store.root(this)).canonicalPath + File.separator
+      val path = File(to.path.orEmpty()).canonicalPath
+      if (path.endsWith(".md")) {
+        Opener.say(this, "Readmes open on the computer only.")
+      } else if (path.startsWith(root)) {
+        Opener.open(this, path.removePrefix(root))
+      }
+    } catch (_: IOException) {
+      Opener.say(this, "That file isn't on this device.")
+    }
+  }
+
+  override fun finish() {
+    super.finish()
+    Opener.still(this)
+  }
+
+  override fun onDestroy() {
+    web?.destroy()
+    super.onDestroy()
+  }
+
+  private companion object {
+    /** Makes room for the X, and starts at the top: now and then one opened partway down. */
+    const val ARRANGE =
+      "(()=>{document.documentElement.style.touchAction='pan-x pan-y';" +
+        "const h=document.querySelector('header');if(h)h.style.paddingRight='68px';scrollTo(0,0)})()"
+  }
 }

@@ -1,93 +1,119 @@
-package study.pane.app;
+package study.pane.app
 
-import android.content.Context;
-import android.graphics.Bitmap;
-import android.graphics.Canvas;
-import android.graphics.Color;
-import android.graphics.Paint;
-import android.graphics.RectF;
-import android.graphics.pdf.PdfRenderer;
-import android.os.ParcelFileDescriptor;
-import android.util.SparseArray;
-import android.view.View;
-import java.io.File;
-import java.io.IOException;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
+import android.annotation.SuppressLint
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.RectF
+import android.graphics.pdf.PdfRenderer
+import android.os.ParcelFileDescriptor
+import android.util.SparseArray
+import android.view.View
+import java.io.File
+import java.util.concurrent.Executors
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.roundToInt
 
-/** The answers laid over the wksht: each answer page exactly over its question page, wherever that is on the screen. */
-final class Over extends View {
-    private static final int WIDEST = 4096;
-    private final ExecutorService work = Executors.newSingleThreadExecutor(); // the only thread that touches the PDF
-    private final Paint smooth = new Paint(Paint.FILTER_BITMAP_FLAG), white = new Paint();
-    private final SparseArray<RectF> at = new SparseArray<>();
-    private final SparseArray<Bitmap> drawn = new SparseArray<>();
-    private final SparseArray<Integer> asked = new SparseArray<>(); // page -> the width being drawn
-    private final File file;
-    private PdfRenderer pdf;
+/** The answers laid over the wksht: each answer page exactly over its question page. */
+@SuppressLint("ViewConstructor") // only this app's code makes one
+internal class Over(context: Context, private val file: File) : View(context) {
+  /** The only thread that touches the PDF. */
+  private val work = Executors.newSingleThreadExecutor()
+  private val smooth = Paint(Paint.FILTER_BITMAP_FLAG)
+  private val white = Paint().apply { color = Color.WHITE }
+  private val places = mutableMapOf<Int, RectF>()
+  private val drawn = mutableMapOf<Int, Bitmap>()
 
-    Over(Context c, File answers) {
-        super(c);
-        file = answers;
-        white.setColor(Color.WHITE);
-        setVisibility(GONE);
+  /** How wide each page was asked for. */
+  private val asked = mutableMapOf<Int, Int>()
+  private var pdf: PdfRenderer? = null
+
+  init {
+    visibility = GONE
+  }
+
+  /** Says whether they show. */
+  fun on(): Boolean = visibility == VISIBLE
+
+  /** Hears where each question page is now, in this view. */
+  fun place(pages: SparseArray<RectF>, first: Int, count: Int) {
+    places.clear()
+    for (i in 0 until pages.size()) {
+      val page = pages.keyAt(i)
+      if (page in first until first + count) places[page] = RectF(pages.valueAt(i))
     }
+    if (on()) {
+      sharpen()
+      invalidate()
+    }
+  }
 
-    boolean on() { return getVisibility() == VISIBLE; }
+  /** Shows them, or puts them away. */
+  fun show(on: Boolean) {
+    visibility = if (on) VISIBLE else GONE
+    if (on) {
+      sharpen()
+    } else {
+      drawn.clear()
+      asked.clear()
+    }
+  }
 
-    /** Where each question page is now, in this view. */
-    void place(SparseArray<RectF> pages, int first, int count) {
-        at.clear();
-        for (int i = 0; i < pages.size(); i++) {
-            int p = pages.keyAt(i);
-            if (p >= first && p < first + count) at.put(p, new RectF(pages.valueAt(i)));
+  /** Has the pages that show drawn, sharp enough for the size they are now. */
+  private fun sharpen() {
+    val gone = drawn.keys - places.keys
+    drawn.keys.removeAll(gone)
+    asked.keys.removeAll(gone)
+    for ((page, place) in places) {
+      val wide = min(WIDEST, place.width().roundToInt())
+      val had = asked[page]
+      if (wide <= 0 || had != null && had >= wide * 0.9 && had <= wide * 2) continue
+      asked[page] = wide
+      work.execute {
+        val bitmap = Sheets.tried("answers") { drawn(page, wide) }
+        post {
+          if (on() && page in places && bitmap != null) {
+            drawn[page] = bitmap
+            invalidate()
+          }
         }
-        if (on()) { draw(); invalidate(); }
+      }
     }
+  }
 
-    void show(boolean on) {
-        setVisibility(on ? VISIBLE : GONE);
-        if (on) draw(); else { drawn.clear(); asked.clear(); }
+  @Suppress("MissingUseCall") // it stays open until close
+  private fun drawn(page: Int, wide: Int): Bitmap? {
+    val pdf = pdf ?: open().also { pdf = it }
+    if (page >= pdf.pageCount) return null
+    return pdf.openPage(page).use { its ->
+      val high = max(1, (wide.toFloat() * its.height / its.width).roundToInt())
+      val bitmap = Bitmap.createBitmap(wide, high, Bitmap.Config.ARGB_8888)
+      bitmap.eraseColor(Color.WHITE)
+      its.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+      bitmap
     }
+  }
 
-    /** Have the pages showing drawn, sharp enough for the size they are now. */
-    private void draw() {
-        for (int i = drawn.size() - 1; i >= 0; i--) if (at.get(drawn.keyAt(i)) == null) { asked.remove(drawn.keyAt(i)); drawn.removeAt(i); }
-        for (int i = 0; i < at.size(); i++) {
-            int p = at.keyAt(i), w = Math.min(WIDEST, Math.round(at.valueAt(i).width()));
-            Integer had = asked.get(p);
-            if (w <= 0 || had != null && had >= w * 0.9 && had <= w * 2) continue;
-            asked.put(p, w);
-            work.execute(() -> {
-                Bitmap b = page(p, w);
-                post(() -> { if (on() && at.get(p) != null && b != null) { drawn.put(p, b); invalidate(); } });
-            });
-        }
-    }
+  private fun open() =
+    PdfRenderer(ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY))
 
-    private Bitmap page(int p, int w) {
-        try {
-            if (pdf == null) pdf = new PdfRenderer(ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY));
-            if (p >= pdf.getPageCount()) return null;
-            try (PdfRenderer.Page page = pdf.openPage(p)) {
-                Bitmap b = Bitmap.createBitmap(w, Math.max(1, Math.round((float) w * page.getHeight() / page.getWidth())), Bitmap.Config.ARGB_8888);
-                b.eraseColor(Color.WHITE);
-                page.render(b, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY);
-                return b;
-            }
-        } catch (IOException | RuntimeException | OutOfMemoryError e) { android.util.Log.w("pane", "answers", e); return null; }
+  override fun onDraw(canvas: Canvas) {
+    for ((page, place) in places) {
+      canvas.drawRect(place, white)
+      drawn[page]?.let { canvas.drawBitmap(it, null, place, smooth) }
     }
+  }
 
-    @Override protected void onDraw(Canvas c) {
-        for (int i = 0; i < at.size(); i++) {
-            Bitmap b = drawn.get(at.keyAt(i));
-            c.drawRect(at.valueAt(i), white);
-            if (b != null) c.drawBitmap(b, null, at.valueAt(i), smooth);
-        }
-    }
+  /** Puts them away for good. */
+  fun close() {
+    work.execute { pdf?.close() }
+    work.shutdown()
+  }
 
-    void close() {
-        work.execute(() -> { if (pdf != null) pdf.close(); });
-        work.shutdown();
-    }
+  private companion object {
+    const val WIDEST = 4096
+  }
 }

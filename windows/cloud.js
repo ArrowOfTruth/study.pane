@@ -1,4 +1,4 @@
-// Keeps the courses' folder on this computer and in OneDrive the same, without OneDrive's own program (2026.12.27). The Android app does it by the same rules (Sync.java), for the files it has.
+// Keeps the courses' folder on this computer and in OneDrive the same, without OneDrive's own program (2026.12.27). The Android app does it by the same rules (Sync.kt), for the files it has.
 // For each file it knows what both sides had the last time they were the same, so it can tell who changed it: only here, it goes up; only there, it comes down; both, you choose, and neither is touched until
 // you have. Unlike the app it also takes away in OneDrive what was removed here, since this is where files are filed and renamed: into OneDrive's own recycle bin, and never many at once without asking.
 'use strict';

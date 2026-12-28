@@ -1,50 +1,120 @@
-package study.pane.app;
+package study.pane.app
 
-import android.content.SharedPreferences;
-import androidx.ink.brush.Brush;
-import androidx.ink.brush.BrushBehavior;
-import androidx.ink.brush.BrushFamily;
-import androidx.ink.brush.BrushPaint;
-import androidx.ink.brush.BrushTip;
-import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.List;
+import android.content.SharedPreferences
+import androidx.ink.brush.Brush
+import androidx.ink.brush.BrushBehavior
+import androidx.ink.brush.BrushFamily
+import androidx.ink.brush.BrushPaint
+import androidx.ink.brush.BrushTip
+import androidx.ink.brush.ExperimentalInkCustomBrushApi
+import kotlin.math.max
+import kotlin.math.pow
 
-/** How much pressing changes a line, from 0 (not at all) to 10: more means a wider range, reached with less force. Google's own pen
- *  only gets thicker over the last fifth of the force it can feel, so the pen here is ours. A pencil gets darker instead (Pencil). */
-final class Press {
-    static final int MOST = 10;
-    private static final float TOUCH = 0.06f; // the lightest writing
-    private static int level = 5;
-    private static final BrushFamily[] pens = new BrushFamily[MOST + 1];
+/**
+ * How much pressing changes a line, from 0 (not at all) to 10.
+ *
+ * More means a wider range, reached with less force. Google's own pen only gets thicker over the
+ * last fifth of the force it can feel, so the pen here is ours. A pencil gets darker instead
+ * (Pencil).
+ */
+@OptIn(ExperimentalInkCustomBrushApi::class)
+internal object Press {
+  /** The most that pressing can change it. */
+  const val MOST: Int = 10
 
-    static void load(SharedPreferences kept) { level = Math.max(0, Math.min(MOST, kept.getInt("pressure", 5))); }
-    static void set(SharedPreferences kept, int l) { level = l; kept.edit().putInt("pressure", l).apply(); }
-    static int level() { return level; }
+  /** The lightest writing. */
+  private const val TOUCH = 0.06f
+  private const val KEY = "pressure"
+  private const val AT_FIRST = 5
+  private val pens = arrayOfNulls<BrushFamily>(MOST + 1)
+  private var level = AT_FIRST
 
-    /** The force that gives the thickest, darkest line: all of it at 1, a fifth of it at 10. */
-    static float full(int l) { return (float) Math.pow(0.2, (Math.max(1, l) - 1) / 9.0); }
-    private static float thin(int l) { return Math.max(0.3f, 1 - 0.09f * l); }
-    private static float thick(int l) { return 1 + 0.2f * l; }
+  /** Reads what you chose. */
+  @JvmStatic
+  fun load(kept: SharedPreferences) {
+    level = kept.getInt(KEY, AT_FIRST).coerceIn(0, MOST)
+  }
 
-    /** How wide a line is at this force, as a share of the pen's width. Ordinary writing is about 1. */
-    static float width(int l, float force) { return thin(l) + (thick(l) - thin(l)) * Math.max(0, Math.min(1, (force - TOUCH) / (full(l) - TOUCH))); }
+  /** Keeps what you choose now. */
+  @JvmStatic
+  fun set(kept: SharedPreferences, to: Int) {
+    level = to
+    kept.edit().putInt(KEY, to).apply()
+  }
 
-    static Brush pen(Ink i) {
-        if (pens[level] == null) {
-            float half = thick(level) / 2; // the library lets a tip grow to twice its size, so it starts at half the widest
-            List<BrushBehavior> by = new ArrayList<>();
-            if (level > 0) by.add(by(BrushBehavior.Source.NORMALIZED_PRESSURE, TOUCH, full(level), BrushBehavior.Target.SIZE_MULTIPLIER, thin(level) / half, 2));
-            BrushTip tip = BrushTip.builder().setScaleX(level > 0 ? half : 1).setScaleY(level > 0 ? half : 1).setCornerRounding(1).setBehaviors(by).build();
-            pens[level] = new BrushFamily(tip, new BrushPaint(Arrays.asList()), "pen " + level);
-        }
-        return Brush.createWithColorIntArgb(pens[level], i.color, i.width, 0.1f);
-    }
+  /** Gives what you chose. */
+  @JvmStatic fun level(): Int = level
 
-    static BrushBehavior by(BrushBehavior.Source s, float from, float to, BrushBehavior.Target t, float a, float b) {
-        return new BrushBehavior.Builder().setSource(s).setSourceValueRangeStart(from).setSourceValueRangeEnd(to).setSourceOutOfRangeBehavior(BrushBehavior.OutOfRange.CLAMP)
-            .setTarget(t).setTargetModifierRangeStart(a).setTargetModifierRangeEnd(b).setResponseTimeMillis(30).build();
-    }
+  /** Gives the force of the thickest, darkest line: all of it at 1, a fifth of it at 10. */
+  @JvmStatic fun full(level: Int): Float = 0.2.pow((max(1, level) - 1) / 9.0).toFloat()
 
-    private Press() { }
+  private fun thin(level: Int) = max(0.3f, 1 - 0.09f * level)
+
+  private fun thick(level: Int) = 1 + 0.2f * level
+
+  /**
+   * Gives how wide a line is at this force, as a share of the pen's width.
+   *
+   * Ordinary writing is about 1.
+   */
+  @JvmStatic
+  fun width(level: Int, force: Float): Float {
+    val share = ((force - TOUCH) / (full(level) - TOUCH)).coerceIn(0f, 1f)
+    return thin(level) + (thick(level) - thin(level)) * share
+  }
+
+  /** Makes the library's brush for a pen. */
+  @JvmStatic
+  fun pen(ink: Ink): Brush {
+    val family = pens[level] ?: family(level).also { pens[level] = it }
+    return Brush.createWithColorIntArgb(
+      family = family,
+      colorIntArgb = ink.color,
+      size = ink.width,
+      epsilon = 0.1f,
+    )
+  }
+
+  private fun family(level: Int): BrushFamily {
+    // The library lets a tip grow to twice its size, so it starts at half the widest
+    val half = if (level > 0) thick(level) / 2 else 1f
+    val behaviors =
+      if (level == 0) {
+        emptyList()
+      } else {
+        listOf(
+          by(
+            source = BrushBehavior.Source.NORMALIZED_PRESSURE,
+            from = TOUCH,
+            to = full(level),
+            target = BrushBehavior.Target.SIZE_MULTIPLIER,
+            a = thin(level) / half,
+            b = 2f,
+          ),
+        )
+      }
+    val tip = BrushTip(scaleX = half, scaleY = half, cornerRounding = 1f, behaviors = behaviors)
+    return BrushFamily(tip, BrushPaint(emptyList()), clientBrushFamilyId = "pen $level")
+  }
+
+  /** Makes a rule for a brush: over this range of the source, the target goes from a to b. */
+  @JvmStatic
+  fun by(
+    source: BrushBehavior.Source,
+    from: Float,
+    to: Float,
+    target: BrushBehavior.Target,
+    a: Float,
+    b: Float,
+  ): BrushBehavior =
+    BrushBehavior(
+      source = source,
+      target = target,
+      sourceValueRangeStart = from,
+      sourceValueRangeEnd = to,
+      targetModifierRangeStart = a,
+      targetModifierRangeEnd = b,
+      sourceOutOfRangeBehavior = BrushBehavior.OutOfRange.CLAMP,
+      responseTimeMillis = 30L,
+    )
 }

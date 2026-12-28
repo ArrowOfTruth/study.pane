@@ -40,7 +40,7 @@ test("the pages for each class's notes: the same as the Android app makes, never
   const at = key => path.join(dir, `${notes.place(c.code, key)}.pdf`), one = 'lec/2027-01-19', two = 'lab/2027-01-19', head = notes.head(c, one), b = pages.blank(head);
   try {
     assert.equal(head, 'Tue, January 19, 2027      TEST 999 LEC');
-    assert.equal(require('crypto').createHash('sha256').update(b).digest('hex'), '3d5dbf6d9bf1bb70e6e8d42b393ef4a693b847be4e0d5e0cb1150ecd7415c322'); // tests/sync/shared/Devices.java has OneDrive's check value of the same pages: change both
+    assert.equal(require('crypto').createHash('sha256').update(b).digest('hex'), '3d5dbf6d9bf1bb70e6e8d42b393ef4a693b847be4e0d5e0cb1150ecd7415c322'); // tests/sync/shared/Basics.kt has OneDrive's check value of the same pages: change both
     assert.ok(pages.empty(b) && pages.empty(pages.blank('a (b) \\ c')) && !pages.empty(Buffer.concat([b, Buffer.from('\n/Ink')])) && !pages.empty(Buffer.from('%PDF-1.4 other')));
     pages.ready(dir, c, () => false);
     assert.deepEqual(pages.all(dir).length, 2, 'one for each class, and none for an exam or a day off');

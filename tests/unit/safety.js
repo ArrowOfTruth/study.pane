@@ -28,17 +28,17 @@ test('the Android app: other apps can open only its three front doors, nothing i
   const m = read(files('android', 'AndroidManifest.xml')[0]);
   const open = [...m.matchAll(/<(activity|service|provider|receiver)\b[^>]*android:name="([^"]+)"[^>]*>/g)].filter(([all]) => /exported="true"/.test(all)).map(([, , n]) => n);
   assert.deepEqual(open.filter(n => !/Start|Boot/.test(n)).sort(), ['.DriveActivity', '.MainActivity', '.ShareActivity']);
-  const share = read(files('android', 'ShareActivity.java')[0]);
-  assert.ok(share.includes('!"content".equals(u.getScheme()) || (getPackageName() + ".files").equals(u.getAuthority())') && /private static String clean/.test(share), 'what is shared: only what the other app lets it read, never a file of its own, and never a way out of its folder');
+  const share = read(files('android', 'ShareActivity.kt')[0]);
+  assert.ok(share.includes('it.scheme == "content" && it.authority != "$packageName.files"') && /fun clean\(/.test(share), 'what is shared: only what the other app lets it read, never a file of its own, and never a way out of its folder');
   assert.match(m, /android:allowBackup="false"/);
   assert.doesNotMatch(m, /READ_CONTACTS|ACCESS_FINE|ACCESS_COARSE|CAMERA|RECORD_AUDIO|MANAGE_EXTERNAL|READ_EXTERNAL|READ_MEDIA/, 'it asks for more than it needs');
   const net = read('android/res/xml/network.xml');
   assert.match(net, /<base-config cleartextTrafficPermitted="false"/);
   assert.deepEqual([...net.matchAll(/<domain[^>]*>([^<]+)</g)].map(x => x[1]), ['127.0.0.1'], 'only the stand-in for Microsoft, on the device itself');
-  for (const f of files('android/java', '.java')) assert.doesNotMatch(read(f).replace('http://127\\\\.0\\\\.0\\\\.1', ''), /"http:\/\//, `${f} asks for something without encryption`);
+  for (const f of [...files('android/java', '.java'), ...files('android/kotlin', '.kt')]) assert.doesNotMatch(read(f).replace(String.raw`http://127\.0\.0\.1`, ''), /"http:\/\//, `${f} asks for something without encryption`);
 });
 
 test('no key, password, or sign-in is written in the code', () => {
-  for (const f of ['windows', 'shared', 'android/java', 'android/page', 'tools', 'course.tools'].flatMap(d => [...files(d, '.js'), ...files(d, '.py'), ...files(d, '.java')]))
+  for (const f of ['windows', 'shared', 'android', 'tools', 'course.tools'].flatMap(d => ['.js', '.py', '.java', '.kt'].flatMap(e => files(d, e))))
     assert.doesNotMatch(read(f), /client_secret["'\s]*[:=]\s*["'][^"']|BEGIN (RSA |EC )?PRIVATE KEY|gh[pousr]_[A-Za-z0-9]{30}|refresh_token["'\s]*[:=]\s*["'][A-Za-z0-9._-]{20}/, f);
 });

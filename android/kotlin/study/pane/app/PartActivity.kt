@@ -1,77 +1,145 @@
-package study.pane.app;
+package study.pane.app
 
-import android.app.Activity;
-import android.app.ActivityManager;
-import android.content.Intent;
-import android.net.Uri;
-import android.os.Bundle;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
+import android.app.Activity
+import android.app.ActivityManager
+import android.content.Intent
+import android.net.Uri
+import android.os.Bundle
+import java.util.concurrent.ConcurrentHashMap
+import org.json.JSONArray
 
-/** A part of the main screen's panel, such as the calendar, on a screen of its own (shared/page/apart.js): the same page, with only that part on it. On a tablet Android puts it beside the main one, and you move
- *  the line between them. Each part has one at most, and it's a task of its own, so Android's list of open apps has it too. */
-public final class PartActivity extends MainActivity {
-    private static final Map<String, PartActivity> open = new ConcurrentHashMap<>();
-    private static final Map<String, String> was = new ConcurrentHashMap<>(); // where you were in it in the panel, until its page asks
-    private final List<String> calls = new ArrayList<>(); // what was asked of it before it had everything
-    private boolean began, told;
-    private volatile String where = "null"; // where you are in it, each time you leave
-    private String part;
+/**
+ * A part of the main screen's panel, such as the calendar, on a screen of its own.
+ *
+ * It's the same page, with only that part on it (shared/page/apart.js). On a tablet Android puts it
+ * beside the main one, and you move the line between them. Each part has one at most, and it's a
+ * task of its own, so Android's list of open apps has it too.
+ */
+internal class PartActivity : MainActivity() {
+  /** What was asked of it before it had everything. */
+  private val calls = mutableListOf<String>()
+  private var hasBegun = false
+  private var isTold = false
 
-    @Override String part() { return part; }
+  /** Where you are in it, each time you leave. */
+  @Volatile private var where = "null"
+  private var part = ""
 
-    @Override protected void onCreate(Bundle state) {
-        Uri u = getIntent().getData();
-        part = u == null ? "" : u.getSchemeSpecificPart();
-        super.onCreate(state);
-        if (!part.matches("[a-z.]+") || open.containsKey(part)) { told = true; finish(); return; }
-        open.put(part, this);
-        String name = part.equals("cards") ? "Flashcards" : part.substring(0, 1).toUpperCase(java.util.Locale.ROOT) + part.substring(1).replace('.', ' ');
-        setTaskDescription(new ActivityManager.TaskDescription(name));
-        setTitle(name);
-        tell("null");
+  override fun part(): String = part
+
+  override fun onCreate(savedInstanceState: Bundle?) {
+    part = intent.data?.schemeSpecificPart.orEmpty()
+    super.onCreate(savedInstanceState)
+    if (!part.matches(Regex("[a-z.]+")) || open.containsKey(part)) {
+      isTold = true
+      finish()
+      return
     }
-    /** The main page knows which parts have a screen, and where you were in the one that just closed. */
-    private static void tell(String back) { MainActivity m = main(); if (m != null) m.run("window.apartNow && apartNow(" + parts() + "," + back + ")"); }
-    static String parts() { return new org.json.JSONArray(open.keySet()).toString(); }
+    open[part] = this
+    val name =
+      if (part == "cards") {
+        "Flashcards"
+      } else {
+        part.replaceFirstChar(Char::uppercaseChar).replace(oldChar = '.', newChar = ' ')
+      }
+    setTaskDescription(ActivityManager.TaskDescription.Builder().setLabel(name).build())
+    title = name
+    tell("null")
+  }
 
-    /** Give a part its own screen, or go to the one it has. */
-    static void show(Activity a, String id, String at) {
-        PartActivity p = open.get(id);
-        if (p != null && p.on()) return;
-        if (p == null) was.put(id, at);
-        a.startActivity(new Intent(a, PartActivity.class).setData(Uri.fromParts("pane", id, null)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_LAUNCH_ADJACENT | Intent.FLAG_ACTIVITY_NO_ANIMATION));
-    }
-    static void shut(String id) { PartActivity p = open.get(id); if (p != null) p.runOnUiThread(p::away); }
+  private fun called(what: String) {
+    run("window.called && called($what)")
+  }
 
-    /** Ask something of a part's page: { what, args, where the main one is }. */
-    static void call(Activity a, String id, String what) {
-        PartActivity p = open.get(id);
-        if (p == null) return;
-        if (!p.on()) show(a, id, "null");
-        if (p.began) p.run("window.called && called(" + what + ")"); else p.calls.add(what);
-    }
-    static void all(String js) { for (PartActivity p : open.values()) p.run(js); }
+  override fun began() {
+    hasBegun = true
+    calls.forEach(::called)
+    calls.clear()
+  }
 
-    @Override void began() { began = true; for (String c : calls) run("window.called && called(" + c + ")"); calls.clear(); }
-    @Override String mine() { String w = was.remove(part); return w == null ? "null" : w; }
-    @Override void where(String at) { where = at; }
-    /** Its page has saved everything, and says where you are in it. */
-    @Override void left(String at) { where = at; finish(); }
+  override fun mine(): String = was.remove(part) ?: "null"
 
-    /** Close it: its page saves first. If it can't, it closes all the same. */
-    @Override void away() {
-        run("pane.back('" + part + "')");
-        getWindow().getDecorView().postDelayed(() -> { if (!isFinishing() && !isDestroyed()) finish(); }, 1500);
+  override fun where(at: String) {
+    where = at
+  }
+
+  override fun left(at: String) {
+    where = at
+    finish()
+  }
+
+  /** Closes it: its page saves first. If it can't, it closes all the same. */
+  override fun away() {
+    run("pane.back('$part')")
+    val then = Runnable { if (!isFinishing && !isDestroyed) finish() }
+    window.decorView.postDelayed(then, 1500)
+  }
+
+  override fun finish() {
+    if (!isTold && open.remove(part, this)) {
+      isTold = true
+      tell("""{"id":"$part","where":$where}""")
     }
-    @Override public void finish() {
-        if (!told && open.remove(part, this)) { told = true; tell("{\"id\":\"" + part + "\",\"where\":" + where + "}"); }
-        finishAndRemoveTask();
+    finishAndRemoveTask()
+  }
+
+  override fun onDestroy() {
+    if (!isTold && open.remove(part, this)) tell("null") // Android closed it
+    super.onDestroy()
+  }
+
+  companion object {
+    private val open = ConcurrentHashMap<String, PartActivity>()
+
+    /** Where you were in each in the panel, until its page asks. */
+    private val was = ConcurrentHashMap<String, String>()
+
+    /**
+     * Tells the main page which parts have a screen, and where you were in one that just closed.
+     */
+    private fun tell(back: String) {
+      main()?.run("window.apartNow && apartNow(${parts()},$back)")
     }
-    @Override protected void onDestroy() {
-        if (!told && open.remove(part, this)) tell("null"); // Android closed it
-        super.onDestroy();
+
+    /** Gives the parts that have a screen. */
+    @JvmStatic fun parts(): String = JSONArray(open.keys).toString()
+
+    /** Gives a part its own screen, or goes to the one it has. */
+    @JvmStatic
+    fun show(activity: Activity, id: String, at: String) {
+      val its = open[id]
+      if (its?.on() == true) return
+      if (its == null) was[id] = at
+      activity.startActivity(
+        Intent(activity, PartActivity::class.java)
+          .setData(Uri.fromParts("pane", id, null))
+          .addFlags(
+            Intent.FLAG_ACTIVITY_NEW_TASK or
+              Intent.FLAG_ACTIVITY_LAUNCH_ADJACENT or
+              Intent.FLAG_ACTIVITY_NO_ANIMATION,
+          ),
+      )
     }
+
+    /** Closes a part's screen. */
+    @JvmStatic
+    fun shut(id: String) {
+      val its = open[id] ?: return
+      its.runOnUiThread { its.away() }
+    }
+
+    /** Asks something of a part's page: { what, args, where the main one is }. */
+    @JvmStatic
+    fun call(activity: Activity, id: String, what: String) {
+      val its = open[id] ?: return
+      if (!its.on()) show(activity, id, "null")
+      if (its.hasBegun) its.called(what) else its.calls.add(what)
+    }
+
+    /** Has every part's page run this. */
+    @JvmStatic
+    fun all(script: String) {
+      for (its in open.values) its.run(script)
+    }
+  }
 }

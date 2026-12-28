@@ -41,7 +41,7 @@ test('the tablet gets one file for each vid, written again only when its words c
 });
 
 test('the Android app has the same sizes', () => {
-  const java = fs.readFileSync(path.join(__dirname, '../../android/java/study/pane/app/Said.java'), 'utf8'), of = w => new RegExp(`${w} = \\{ ([^}]+) \\}`).exec(java)[1].split(', ');
+  const kotlin = fs.readFileSync(path.join(__dirname, '../../android/kotlin/study/pane/app/Said.kt'), 'utf8'), of = w => new RegExp(`${w}[^=]*= \\w+ArrayOf\\(([^)]+)\\)|${w}[^=]*= arrayOf\\(([^)]+)\\)`).exec(kotlin).slice(1).find(Boolean).split(',').map(x => x.trim()).filter(Boolean);
   assert.deepEqual(of('NAMES').map(x => JSON.parse(x)), rules.CAPTIONS.map(x => x[1]));
   assert.deepEqual(of('SIZES').map(parseFloat), rules.CAPTIONS.map(x => x[2]));
 });

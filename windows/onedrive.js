@@ -1,5 +1,5 @@
 // Your OneDrive, for the computer's own syncing (cloud.js): signing in on Microsoft's own page in your browser, reading what's there, putting a file up, moving one, and taking one away into its recycle bin.
-// The same registration, address, and permission as the Android app (Drive.java), so there's one sign-in to know about, and nothing more to set up at Microsoft. It's free.
+// The same registration, address, and permission as the Android app (Account.kt), so there's one sign-in to know about, and nothing more to set up at Microsoft. It's free.
 'use strict';
 const fs = require('fs'), crypto = require('crypto');
 const { Trouble, Changed, Missing, Over } = require('./cloud.js');

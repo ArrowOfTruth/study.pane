@@ -41,7 +41,7 @@ final class Pens {
     private int bar;
     private List<Ink> favorites; // the bar that shows
     private final LinearLayout row;
-    final Bar.Scroll scroll;
+    final Scroll scroll;
     final View rubber; // the eraser, first in the row
     private final TextView swap; // and last, the next bar,
     private final View add; // then the +
@@ -79,9 +79,9 @@ final class Pens {
         Later.call(k -> tools.getState().collect((s, x) -> { changed.run(); return kotlin.Unit.INSTANCE; }, k), (v, wrong) -> { }); // it goes on for as long as the wksht is open
 
         row = new LinearLayout(a);
-        scroll = new Bar.Scroll(a);
+        scroll = new Scroll(a);
         scroll.addView(row);
-        add = new Bar.Tool(a, Bar.plus());
+        add = new Tool(a, Icons.plus());
         add.setContentDescription("Add a favorite pen");
         add.setOnClickListener(v -> add(null));
         rubber = new View(a) { @Override protected void onDraw(Canvas c) { Ink.rubber(c, getWidth(), getHeight(), d, isSelected()); } };
@@ -92,7 +92,7 @@ final class Pens {
         swap.setIncludeFontPadding(false);
         swap.setTextColor(Look.color(a, R.color.text));
         swap.setGravity(Gravity.CENTER_HORIZONTAL);
-        android.graphics.drawable.Drawable arrows = Bar.swap();
+        android.graphics.drawable.Drawable arrows = Icons.swap();
         arrows.setTint(Look.color(a, R.color.text));
         arrows.setBounds(0, 0, px(17), px(17));
         swap.setCompoundDrawables(null, arrows, null, null);
@@ -296,8 +296,8 @@ final class Pens {
             v.setContentDescription("Favorite " + (n + 1) + ": " + Ink.name(i.kind).toLowerCase(java.util.Locale.ROOT) + " " + Ink.size(i.width) + ", " + Ink.hex(i.color));
             v.setOnClickListener(x -> { if (i.equals(now())) change(me); else use(i); }); // the one in use opens, to be changed
             v.setOnLongClickListener(x -> { change(me); return true; });
-            v.setTag(Bar.Scroll.PEN);
-            row.addView(v, new LinearLayout.LayoutParams(px(Bar.Scroll.MOST), px(Look.HIGH)));
+            v.setTag(Scroll.PEN);
+            row.addView(v, new LinearLayout.LayoutParams(px(Scroll.MOST), px(Look.HIGH)));
         }
         for (View v : new View[] { swap, add }) row.addView(v, new LinearLayout.LayoutParams(px(END), px(Look.HIGH)));
         if (began) look(); // these are new ones

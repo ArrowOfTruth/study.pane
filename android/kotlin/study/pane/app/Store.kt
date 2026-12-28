@@ -1,193 +1,362 @@
-package study.pane.app;
+package study.pane.app
 
-import java.io.File;
-import java.io.IOException;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
+import android.content.Context
+import android.content.SharedPreferences
+import android.os.Build
+import android.webkit.MimeTypeMap
+import java.io.File
+import java.io.IOException
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
+import java.time.LocalDateTime
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+import org.json.JSONArray
+import org.json.JSONException
+import org.json.JSONObject
 
-/** The folder with everything the app shows, which Sync keeps the same as OneDrive: finding a file in it, and never reaching outside it. */
-final class Store {
-    // only cloud.sync: study.pane/tablet/ and study.pane/progress/ are from before 2026.12.22, and what they show can be out of date
-    static final String SNAPSHOT = "study.pane/cloud.sync/tablet/snapshot.json", MINE = "study.pane/cloud.sync/progress/devices/";
+/**
+ * The folder with everything the app shows, which Sync keeps the same as OneDrive.
+ *
+ * It finds a file in it, and never reaches outside it.
+ */
+internal object Store {
+  // Only cloud.sync: study.pane/tablet/ and study.pane/progress/ are from before 2026.12.22, and
+  // what they show can be out of date
 
-    /** The app's own folder, where no other app can reach. */
-    static File here(android.content.Context c) {
-        File f = new File(c.getFilesDir(), "onedrive");
-        f.mkdirs();
-        try { return f.getCanonicalFile(); } catch (IOException e) { return f; }
+  /** The list from the computer, which the main screen's page shows. */
+  const val SNAPSHOT: String = "study.pane/cloud.sync/tablet/snapshot.json"
+
+  /** Each device's own progress. */
+  const val MINE: String = "study.pane/cloud.sync/progress/devices/"
+
+  /** The flashcards. */
+  const val CARDS: String = "study.pane/cloud.sync/tablet/cards/"
+  private const val OFFICE = "application/vnd.openxmlformats-officedocument"
+  private const val WKSHT = ".wksht.pdf"
+  private const val LENT = "lent/"
+  private const val KEPT = "kept/"
+  private const val VIDS = "vids"
+  private val WRITINGS = listOf("/Stamp", "/Highlight", "/Ink", "/FreeText")
+  private val COURSE = Regex("[a-z0-9]+(\\.[a-z0-9]+)*")
+  private val TIME = DateTimeFormatter.ofPattern("yyyy.MM.dd.HH.mm", Locale.ROOT)
+
+  /** Held by whoever puts a file of yours in its place, or needs one to stay as it is. */
+  @JvmField val lock: Any = Any()
+
+  private fun saved(context: Context, name: String): SharedPreferences =
+    context.getSharedPreferences(name, Context.MODE_PRIVATE)
+
+  /** Gives the app's own folder, where no other app can reach. */
+  @JvmStatic
+  fun here(context: Context): File {
+    val folder = File(context.filesDir, "onedrive")
+    folder.mkdirs()
+    return try {
+      folder.canonicalFile
+    } catch (_: IOException) {
+      folder
     }
-    /** Whether the app's folder has had everything once. Until then nothing is shown from it or written in it, so nothing half there counts as yours. */
-    static boolean ready(android.content.Context c) { return c.getSharedPreferences("sync", android.content.Context.MODE_PRIVATE).getBoolean("moved", false); }
-    static void begin(android.content.Context c) { c.getSharedPreferences("sync", android.content.Context.MODE_PRIVATE).edit().putBoolean("moved", true).commit(); }
+  }
 
-    static File root(android.content.Context c) { return ready(c) ? here(c) : null; }
+  /**
+   * Says whether the app's folder has had everything once.
+   *
+   * Until then nothing is shown from it or written in it, so nothing half there counts as yours.
+   */
+  @JvmStatic
+  fun ready(context: Context): Boolean = saved(context, "sync").getBoolean("moved", false)
 
-    /** Whether something is written on a wksht. The builder's PDFs and the app's own saves name what's in them in plain letters. An erased stroke can stay behind in a
-     *  file with nothing pointing to it, and that doesn't count. Whatever can't be told counts as written on. */
-    static boolean written(File f) throws IOException {
-        String s = new String(Files.readAllBytes(f.toPath()), StandardCharsets.ISO_8859_1);
-        if (s.contains("/ObjStm")) return true;
-        java.util.Set<String> used = null; // the parts of the file something points to: "30 0 R"
-        for (String n : new String[] { "/Stamp", "/Highlight", "/Ink", "/FreeText" }) for (int i = s.indexOf(n); i >= 0; i = s.indexOf(n, i + 1)) {
-            if (used == null) { used = new java.util.HashSet<>(); for (int r = s.indexOf(" 0 R"); r >= 0; r = s.indexOf(" 0 R", r + 1)) used.add(number(s, r)); }
-            int its = s.lastIndexOf(" 0 obj", i);
-            if (its < 0 || used.contains(number(s, its))) return true;
-        }
-        return false;
-    }
-    /** The number that ends here. */
-    private static String number(String s, int end) { int i = end; while (i > 0 && Character.isDigit(s.charAt(i - 1))) i--; return s.substring(i, end); }
+  /** Hears that it has everything now. */
+  fun begin(context: Context) {
+    saved(context, "sync").edit().putBoolean("moved", true).commit()
+  }
 
-    /** A file in the synced folder, or null when it isn't there or the path leads out of it. */
-    static File file(android.content.Context c, String path) {
-        boolean lent = path != null && path.startsWith("lent/"), kept = path != null && path.startsWith("kept/"), app = Update.OURS.equals(path); // fetched just to open it (Sync.lend), replaced and kept a while (Kept), or a newer version of this app
-        File r = lent ? new File(c.getCacheDir(), "lent") : kept ? Kept.dir(c) : app ? c.getFilesDir() : root(c);
-        if (r == null || path == null || path.isEmpty()) return null;
-        if (lent || kept) path = path.substring(5);
-        try {
-            File f = new File(r, path).getCanonicalFile();
-            return f.isFile() && f.getPath().startsWith(r.getCanonicalPath() + File.separator) ? f : null;
-        } catch (IOException e) {
-            return null;
-        }
-    }
+  /** Gives the folder, once it's ready. */
+  @JvmStatic fun root(context: Context): File? = if (ready(context)) here(context) else null
 
-    // ---- this device's own progress: the only files the app writes
+  /**
+   * Says whether something is written on a wksht.
+   *
+   * The builder's PDFs and the app's own saves name what's in them in plain letters. An erased
+   * stroke can stay behind in a file with nothing pointing to it, and that doesn't count. Whatever
+   * can't be told counts as written on.
+   */
+  @JvmStatic
+  @Throws(IOException::class)
+  fun written(file: File): Boolean {
+    val text = file.readText(Charsets.ISO_8859_1)
+    if ("/ObjStm" in text) return true
+    // The parts of the file something points to: "30 0 R"
+    val used by lazy { places(text, " 0 R").mapTo(HashSet()) { end -> number(text, end) } }
+    return WRITINGS.any { mark ->
+      places(text, mark).any { at ->
+        val its = text.lastIndexOf(" 0 obj", at)
+        its < 0 || number(text, its) in used
+      }
+    }
+  }
 
-    /** This device's folder there, after its model: SM-X910 -> sm.x910. The computers name theirs the same way. */
-    static String device() {
-        String n = android.os.Build.MODEL.toLowerCase(java.util.Locale.ROOT).replaceAll("[^a-z0-9]+", ".").replaceAll("^\\.|\\.$", "");
-        return n.isEmpty() ? "android" : n;
-    }
+  private fun places(text: String, what: String): Sequence<Int> =
+    generateSequence(text.indexOf(what)) { at -> text.indexOf(what, at + 1) }.takeWhile { it >= 0 }
 
-    private static File base(android.content.Context c, String course) throws IOException {
-        File r = root(c);
-        if (r == null || !course.matches("[a-z0-9]+(\\.[a-z0-9]+)*")) throw new IOException("no place for " + course);
-        return r;
-    }
+  /** Gives the number that ends here. */
+  private fun number(text: String, end: Int): String {
+    var from = end
+    while (from > 0 && text[from - 1].isDigit()) from--
+    return text.substring(startIndex = from, endIndex = end)
+  }
 
-    private static File mineFile(android.content.Context c, String course) throws IOException {
-        File r = base(c, course);
-        File dir = new File(r, MINE + device());
-        if (!dir.isDirectory() && !dir.mkdirs()) throw new IOException("can't make " + dir);
-        return new File(dir, course + ".json");
+  /** Gives a file in the folder, or nothing when it isn't there or the path leads out of it. */
+  @JvmStatic
+  fun file(context: Context, path: String?): File? {
+    if (path.isNullOrEmpty()) return null
+    val folder =
+      when {
+        path.startsWith(LENT) -> File(context.cacheDir, "lent") // fetched to open it (Lent)
+        path.startsWith(KEPT) -> Kept.dir(context) // replaced, and kept a while
+        path == Update.OURS -> context.filesDir // a newer version of this app
+        else -> root(context)
+      } ?: return null
+    return try {
+      val file = File(folder, path.removePrefix(LENT).removePrefix(KEPT)).canonicalFile
+      file.takeIf { it.isFile && it.path.startsWith(folder.canonicalPath + File.separator) }
+    } catch (_: IOException) {
+      null
     }
+  }
 
-    static String mine(android.content.Context c, String course) throws IOException {
-        File f = mineFile(c, course);
-        return f.exists() ? text(f) : "";
-    }
+  // ---- this device's own progress: the only files the app writes
 
-    /** Written beside it first, then moved in whole, so there is never half a file. */
-    static synchronized void keep(android.content.Context c, String course, String text) throws IOException {
-        File f = mineFile(c, course), tmp = new File(base(c, course), "study.pane/" + course + ".tmp");
-        Files.write(tmp.toPath(), text.getBytes(StandardCharsets.UTF_8));
-        Files.move(tmp.toPath(), f.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING, java.nio.file.StandardCopyOption.ATOMIC_MOVE);
-    }
-    /** The same, and it goes to OneDrive. */
-    static void save(android.content.Context c, String course, String text) throws IOException {
-        keep(c, course, text);
-        Sync.changed(c, MINE + device() + "/" + course + ".json");
-    }
-
-    // ---- what's yours, from every device (shared/page/yours.js)
-
-    static final String CARDS = "study.pane/cloud.sync/tablet/cards/";
-    /** Every device's files that end in this: ".cards.json". */
-    private static java.util.List<File> all(android.content.Context c, String end) {
-        java.util.List<File> out = new java.util.ArrayList<>();
-        File[] devices = root(c) == null ? null : new File(root(c), MINE).listFiles(File::isDirectory);
-        if (devices != null) for (File d : devices) { File[] in = d.listFiles((x, n) -> n.endsWith(end)); if (in != null) out.addAll(java.util.Arrays.asList(in)); }
-        java.util.Collections.sort(out);
-        return out;
-    }
-    /** One kind of what's yours in a course, from every device: [{ device, text }]. One that can't be read has no text. */
-    static String files(android.content.Context c, String course, String ext) {
-        org.json.JSONArray out = new org.json.JSONArray();
-        for (File f : all(c, ext + ".json")) if (f.getName().equals(course + ext + ".json")) try {
-            org.json.JSONObject x = new org.json.JSONObject().put("device", f.getParentFile().getName());
-            try { x.put("text", text(f)); } catch (IOException e) { x.put("text", ""); }
-            out.put(x);
-        } catch (org.json.JSONException e) { throw new IllegalStateException(e); }
-        return out.toString();
-    }
-    /** Changes when any of those does. */
-    static String stampOf(android.content.Context c, String ext) {
-        StringBuilder s = new StringBuilder();
-        for (File f : all(c, ext + ".json")) s.append(f.getParentFile().getName()).append(f.getName()).append(f.lastModified()).append(',').append(f.length()).append(' ');
-        return s.toString();
-    }
-    /** Changes when the list of flashcards does. */
-    static String cardStamp(android.content.Context c) {
-        File list = file(c, CARDS + "cards.json");
-        return list == null ? "" : list.lastModified() + "," + list.length();
-    }
-
-    /** A name beside a wksht for another copy of it: with this device's name and the time, so it never takes the place of one. */
-    static File beside(File f) {
-        String t = new java.text.SimpleDateFormat("yyyy.MM.dd.HH.mm", java.util.Locale.ROOT).format(new java.util.Date()), end = f.getName().endsWith(".notes.pdf") ? ".notes.pdf" : ".wksht.pdf", n = f.getName().substring(0, f.getName().length() - (f.getName().endsWith(end) ? end.length() : 0)) + "." + device() + "." + t;
-        File to = new File(f.getParentFile(), n + end);
-        for (int i = 2; to.exists(); i++) to = new File(f.getParentFile(), n + "." + (i < 10 ? "0" : "") + i + end);
-        return to;
-    }
-
-    static String text(File f) throws IOException {
-        return new String(Files.readAllBytes(f.toPath()), StandardCharsets.UTF_8);
-    }
-
-    /** The first wksht there is, for the pen test. */
-    static File anyWksht(android.content.Context c) {
-        File r = root(c);
-        File[] courses = r == null ? null : r.listFiles();
-        if (courses == null) return null;
-        java.util.Arrays.sort(courses);
-        for (File course : courses) {
-            File w = new File(course, "product/wkshts");
-            if (!w.isDirectory()) continue;
-            try (java.util.stream.Stream<java.nio.file.Path> all = Files.walk(w.toPath())) {
-                java.nio.file.Path p = all.filter(x -> writable(x.toString())).sorted().findFirst().orElse(null);
-                if (p != null) return p.toFile();
-            } catch (IOException | java.io.UncheckedIOException e) { /* try the next course */ }
-        }
-        return null;
+  /**
+   * Gives this device's name there, after its model: SM-X910 is sm.x910.
+   *
+   * The computers name theirs the same way.
+   */
+  @JvmStatic
+  fun device(): String =
+    Build.MODEL.lowercase(Locale.ROOT).replace(Regex("[^a-z0-9]+"), ".").trim('.').ifEmpty {
+      "android"
     }
 
-    /** The answers of a wksht: product/wkshts/lec/ch.18/x.wksht.pdf -> product/wksht.answers/lec/ch.18/x.wksht.answers.pdf */
-    static String answersOf(String wksht) { return wksht.replace("/product/wkshts/", "/product/wksht.answers/").replaceFirst("\\.pdf$", ".answers.pdf"); }
+  private fun mineFile(context: Context, course: String): File {
+    val root = root(context)
+    if (root == null || !course.matches(COURSE)) throw IOException("no place for $course")
+    val folder = File(root, MINE + device())
+    if (!folder.isDirectory && !folder.mkdirs()) throw IOException("can't make $folder")
+    return File(folder, "$course.json")
+  }
 
-    // ---- what was marked done on the wksht screen, until the main screen's page has written it down (android/page/tablet.js)
+  /** Gives this device's own progress in a course. */
+  @JvmStatic
+  @Throws(IOException::class)
+  fun mine(context: Context, course: String): String {
+    val file = mineFile(context, course)
+    return if (file.exists()) text(file) else ""
+  }
 
-    private static android.content.SharedPreferences marks(android.content.Context c) { return c.getSharedPreferences("marks", android.content.Context.MODE_PRIVATE); }
-    static void mark(android.content.Context c, String key, boolean done) { marks(c).edit().putString(key, (done ? "1 " : "0 ") + System.currentTimeMillis()).commit(); }
-    static String waiting(android.content.Context c) { return new org.json.JSONObject(marks(c).getAll()).toString(); }
-    static void marked(android.content.Context c, String key, String was) { if (was.equals(marks(c).getString(key, null))) marks(c).edit().remove(key).commit(); }
+  /** Keeps it: written beside it first, then moved in whole, so there is never half a file. */
+  @JvmStatic
+  @Throws(IOException::class)
+  fun keep(context: Context, course: String, text: String) {
+    synchronized(lock) {
+      val file = mineFile(context, course)
+      val part = File(here(context), "study.pane/$course.tmp")
+      part.writeText(text)
+      put(from = part, to = file)
+    }
+  }
 
-    // ---- how far you got in a vid here, the same way: how much was played, and where it stopped
+  /** Keeps it, and has it go to OneDrive. */
+  @JvmStatic
+  @Throws(IOException::class)
+  fun save(context: Context, course: String, text: String) {
+    keep(context, course, text)
+    Sync.changed(context, "$MINE${device()}/$course.json")
+  }
 
-    private static android.content.SharedPreferences spots(android.content.Context c) { return c.getSharedPreferences("spots", android.content.Context.MODE_PRIVATE); }
-    static void spot(android.content.Context c, String key, String what) { spots(c).edit().putString(key, what).commit(); }
-    static String spot(android.content.Context c, String key) { return spots(c).getString(key, ""); }
-    static String spotted(android.content.Context c) { return new org.json.JSONObject(spots(c).getAll()).toString(); }
-    static void spotted(android.content.Context c, String key, String was) { if (was.equals(spots(c).getString(key, null))) spots(c).edit().remove(key).commit(); }
+  /** Moves a file to its place whole, over the one that's there. */
+  @JvmStatic
+  @Throws(IOException::class)
+  fun put(from: File, to: File) {
+    Files.move(
+      from.toPath(),
+      to.toPath(),
+      StandardCopyOption.REPLACE_EXISTING,
+      StandardCopyOption.ATOMIC_MOVE,
+    )
+  }
 
-    /** The vids of the main screen's list, for the wksht screen: {"<key>": {file, title, at}}, by the page's own rules. */
-    static void vids(android.content.Context c, String all) { c.getSharedPreferences("vids", android.content.Context.MODE_PRIVATE).edit().putString("all", all).commit(); }
-    static org.json.JSONObject vid(android.content.Context c, String key) {
-        try { return new org.json.JSONObject(c.getSharedPreferences("vids", android.content.Context.MODE_PRIVATE).getString("all", "{}")).optJSONObject(key); } catch (org.json.JSONException e) { return null; }
+  // ---- what's yours, from every device (shared/page/yours.js)
+
+  /** Gives every device's files that end in this: ".cards.json". */
+  private fun all(context: Context, end: String): List<File> =
+    root(context)
+      ?.let { File(it, MINE).listFiles(File::isDirectory) }
+      .orEmpty()
+      .asSequence()
+      .flatMap { folder ->
+        folder.listFiles { _, name -> name.endsWith(end) }.orEmpty().asSequence()
+      }
+      .sorted()
+      .toList()
+
+  /**
+   * Gives one kind of what's yours in a course, from every device: [{ device, text }].
+   *
+   * One that can't be read has no text.
+   */
+  @JvmStatic
+  fun files(context: Context, course: String, ext: String): String {
+    val out = JSONArray()
+    for (file in all(context, "$ext.json")) {
+      if (file.name == "$course$ext.json") {
+        val text =
+          try {
+            text(file)
+          } catch (_: IOException) {
+            ""
+          }
+        out.put(JSONObject().put("device", file.parentFile?.name).put("text", text))
+      }
+    }
+    return out.toString()
+  }
+
+  /** Gives something that changes when any of those does. */
+  @JvmStatic
+  fun stampOf(context: Context, ext: String): String =
+    all(context, "$ext.json").joinToString(separator = "") { file ->
+      "${file.parentFile?.name.orEmpty()}${file.name}${file.lastModified()},${file.length()} "
     }
 
-    /** The only files here you write on. */
-    static boolean writable(String path) {
-        return path.endsWith(".wksht.pdf") || Note.is(path);
+  /** Gives something that changes when the list of flashcards does. */
+  @JvmStatic
+  fun cardStamp(context: Context): String {
+    val list = file(context, CARDS + "cards.json") ?: return ""
+    return "${list.lastModified()},${list.length()}"
+  }
+
+  /**
+   * Gives a place beside a wksht for another copy of it.
+   *
+   * It has this device's name and the time, so it never takes the place of one.
+   */
+  @JvmStatic
+  fun beside(file: File): File {
+    val time = LocalDateTime.now().format(TIME)
+    val end = if (file.name.endsWith(Note.END)) Note.END else WKSHT
+    val name = "${file.name.removeSuffix(end)}.${device()}.$time"
+    return generateSequence(1) { it + 1 }
+      .map { if (it == 1) name else "$name.${it.toString().padStart(2, '0')}" }
+      .map { File(file.parentFile, it + end) }
+      .first { !it.exists() }
+  }
+
+  /** Reads a file. */
+  @JvmStatic @Throws(IOException::class) fun text(file: File): String = file.readText()
+
+  /** Gives the first wksht there is, for the pen test. */
+  @JvmStatic
+  fun anyWksht(context: Context): File? =
+    root(context)
+      ?.listFiles()
+      .orEmpty()
+      .asSequence()
+      .sorted()
+      .map { File(it, "product/wkshts") }
+      .firstNotNullOfOrNull { folder ->
+        folder.walk().filter { it.isFile && writable(it.path) }.minOrNull()
+      }
+
+  /**
+   * Gives the place of a wksht's answers.
+   *
+   * They're in product/wksht.answers/lec/ch.18/x.wksht.answers.pdf for
+   * product/wkshts/lec/ch.18/x.wksht.pdf.
+   */
+  @JvmStatic
+  fun answersOf(wksht: String): String =
+    wksht
+      .replace(oldValue = "/product/wkshts/", newValue = "/product/wksht.answers/")
+      .replace(Regex("\\.pdf$"), ".answers.pdf")
+
+  // ---- what was marked done on the wksht screen, until the main screen's page has written it down
+  // (android/page/tablet.js)
+
+  private fun marks(context: Context) = saved(context, "marks")
+
+  /** Marks something done, or not. */
+  @JvmStatic
+  fun mark(context: Context, key: String, done: Boolean) {
+    val mark = "${if (done) 1 else 0} ${System.currentTimeMillis()}"
+    marks(context).edit().putString(key, mark).commit()
+  }
+
+  /** Gives what's not written down yet. */
+  @JvmStatic fun waiting(context: Context): String = JSONObject(marks(context).all).toString()
+
+  /** Hears that it was written down, as it was. */
+  @JvmStatic
+  fun marked(context: Context, key: String, was: String) {
+    written(marks(context), key, was)
+  }
+
+  private fun written(saved: SharedPreferences, key: String, was: String) {
+    if (saved.getString(key, null) == was) saved.edit().remove(key).commit()
+  }
+
+  // ---- how far you got in a vid here, the same way: how much was played, and where it stopped
+
+  private fun spots(context: Context) = saved(context, "spots")
+
+  /** Keeps how far you got in a vid. */
+  @JvmStatic
+  fun spot(context: Context, key: String, what: String) {
+    spots(context).edit().putString(key, what).commit()
+  }
+
+  /** Gives how far you got in a vid, if that's not written down yet. */
+  @JvmStatic
+  fun spot(context: Context, key: String): String = spots(context).getString(key, "").orEmpty()
+
+  /** Gives all of that. */
+  @JvmStatic fun spotted(context: Context): String = JSONObject(spots(context).all).toString()
+
+  /** Hears that it was written down, as it was. */
+  @JvmStatic
+  fun spotted(context: Context, key: String, was: String) {
+    written(spots(context), key, was)
+  }
+
+  /**
+   * Keeps the vids of the main screen's list, by the page's own rules: {key: {file, title, at}}.
+   */
+  @JvmStatic
+  fun vids(context: Context, all: String) {
+    saved(context, VIDS).edit().putString("all", all).commit()
+  }
+
+  /** Gives one of them. */
+  @JvmStatic
+  fun vid(context: Context, key: String?): JSONObject? =
+    try {
+      key?.let(JSONObject(saved(context, VIDS).getString("all", null) ?: "{}")::optJSONObject)
+    } catch (_: JSONException) {
+      null
     }
 
-    static String type(String path) {
-        String n = path.toLowerCase(java.util.Locale.ROOT);
-        if (n.endsWith(".pdf")) return "application/pdf";
-        if (n.endsWith(".docx")) return "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
-        if (n.endsWith(".pptx")) return "application/vnd.openxmlformats-officedocument.presentationml.presentation";
-        if (n.endsWith(".apk")) return "application/vnd.android.package-archive";
-        String t = android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(n.substring(n.lastIndexOf('.') + 1));
-        return t == null ? "application/octet-stream" : t;
+  /** Says whether you write on it: on wkshts and notes, and on nothing else here. */
+  @JvmStatic fun writable(path: String): Boolean = path.endsWith(WKSHT) || Note.isNote(path)
+
+  /** Gives what kind of file it is, for other apps. */
+  @JvmStatic
+  fun type(path: String): String =
+    when (val end = path.substringAfterLast('.').lowercase(Locale.ROOT)) {
+      "pdf" -> "application/pdf"
+      "docx" -> "$OFFICE.wordprocessingml.document"
+      "pptx" -> "$OFFICE.presentationml.presentation"
+      "apk" -> "application/vnd.android.package-archive"
+      else -> MimeTypeMap.getSingleton().getMimeTypeFromExtension(end) ?: "application/octet-stream"
     }
 }
