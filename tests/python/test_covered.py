@@ -15,7 +15,7 @@ REACHED = {
     'Python': {'tools/b.py': covered.Reached({1: True}, {1: (2, 2)})},
 }
 LCOV = 'SF:{}\nDA:1,3\nBRDA:1,0,jump to the function exit, or not,3\nend_of_record\n'
-JACOCO = """<report name="x"><package name="p"><sourcefile name="A.kt">
+JACOCO = """<report name="x"><package name="study/pane/app"><sourcefile name="Vid.kt">
 <line nr="4" mi="0" ci="3" mb="1" cb="3"/></sourcefile></package></report>"""
 
 
@@ -66,7 +66,7 @@ class Covered(Case):
         its_app = SimpleNamespace(compiled=lambda: [self.folder / 'classes'])
         self.instead(covered.standards, builder=lambda: its_app, get_other=lambda _: None)
         self.said = 'Execution data for class study/pane/app/Drive$Live does not match'
-        self.assertEqual(list(covered.kotlin(ran, made)), ['android/kotlin/p/A.kt'])
+        self.assertEqual(list(covered.kotlin(ran, made)), ['android/kotlin/study/pane/app/Vid.kt'])
         self.assertEqual([f.name for f in (made / 'classes').iterdir()], ['Rules.class'])
 
     def test_numbers_of_another_app_do_not_count(self) -> None:

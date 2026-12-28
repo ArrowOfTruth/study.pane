@@ -438,6 +438,10 @@ def measured(t: Path, jars: list[Path], to: Path) -> list[str]:
     made = t / 'measure'
     run(*standards.kotlin([*(HERE / 'measure').rglob('*.kt')], [PLATFORM, agent, *kotlin], made))
     shutil.copytree(made, t / 'classes', dirs_exist_ok=True)
+    tests = t / 'inside'
+    needs = [PLATFORM, *jars, to]
+    run(*standards.kotlin([*(PANE / 'tests/inside').rglob('*.kt')], needs, tests))
+    shutil.copytree(tests, t / 'classes', dirs_exist_ok=True)
     jars.append(agent)
     return ['-keep class study.pane.measure.** { *; }', '-keep class org.jacoco.** { *; }']
 
@@ -539,7 +543,10 @@ def main() -> None:
             its = (
                 '<provider android:name="study.pane.measure.Measure" '
                 'android:authorities="study.pane.app.measure" android:exported="false" '
-                '/>\n  </application>'
+                '/>\n  <provider android:name="study.pane.app.Odd" '
+                'android:authorities="study.pane.odd" android:exported="false" '
+                '/>\n  </application>\n  <instrumentation '
+                'android:name="study.pane.app.Inside" android:targetPackage="study.pane.app" />'
             )
             (t / 'AndroidManifest.xml').write_text(
                 manifest.read_text(encoding='utf-8').replace('</application>', its),

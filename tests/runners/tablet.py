@@ -68,6 +68,7 @@ from drive import (  # noqa: E402 - found once the path above is set
     untouched,
     updates,
 )
+from inside import INSIDE  # noqa: E402 - found once the path above is set
 from kit import eyes, fresh, look_now, whole  # noqa: E402 - found once the path above is set
 from lists import front, marked, notes, pinches, popped, recolors, studies, theme, wakes  # noqa: E402 - found once the path above is set
 from pens import (  # noqa: E402 - found once the path above is set
@@ -206,6 +207,8 @@ TESTS: list[FunctionType] = [
     # only what looks or works another way there: tools/covered.py says what a test reaches that
     # no other does
 ]
+if MEASURES:
+    TESTS.extend(INSIDE)  # only the app that's made for measuring has them
 
 
 def rules() -> None:
