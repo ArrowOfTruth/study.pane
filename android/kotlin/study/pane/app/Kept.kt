@@ -103,7 +103,7 @@ internal object Kept {
       if (to.isFile && Store.written(to)) {
         put(context = context, path = one.path, from = to, theirs = false)
       }
-      to.parentFile?.mkdirs()
+      to.makeFolder()
       Store.put(one.file, to)
       to.setLastModified(System.currentTimeMillis())
     }

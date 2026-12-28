@@ -91,7 +91,7 @@ internal object Sync {
    *
    * It's empty until it's known.
    */
-  fun where(context: Context): String = saved(context).getString(WHERE, null).orEmpty()
+  fun where(context: Context): String = saved(context).text(WHERE)
 
   /** Hears where it is. */
   fun where(context: Context, at: String) {
@@ -301,10 +301,10 @@ internal object Sync {
   fun last(context: Context): Long = saved(context).getLong(LAST, 0)
 
   /** Gives what that went over. */
-  fun via(context: Context): String = saved(context).getString(VIA, null).orEmpty()
+  fun via(context: Context): String = saved(context).text(VIA)
 
   /** Gives what went wrong the last time. */
-  fun trouble(context: Context): String = saved(context).getString(TROUBLE, null).orEmpty()
+  fun trouble(context: Context): String = saved(context).text(TROUBLE)
 
   /** Hears your choice about a wksht, and says whether it still counts (Asks). */
   fun answer(context: Context, path: String, pick: String, here: String, there: String): Boolean {
@@ -395,7 +395,7 @@ internal object Sync {
   fun plain(why: IOException): String {
     val isPlain =
       why is Drive.Trouble || why is Drive.Missing || why.javaClass == IOException::class.java
-    return if (isPlain) why.message.orEmpty() else "That didn't work: $why"
+    return if (isPlain) why.words else "That didn't work: $why"
   }
 
   /** Writes a size as Android's own settings do: 1500000 is "1.5 MB". */

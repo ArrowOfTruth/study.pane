@@ -321,7 +321,7 @@ internal class Sheet : EditablePdfViewerFragment(), Lasso.Home {
 
   override fun onLoadDocumentError(error: Throwable) {
     super.onLoadDocumentError(error)
-    activity?.let { Opener.say(it, "That wksht can't be opened: ${error.message.orEmpty()}") }
+    activity?.let { Opener.say(it, "That wksht can't be opened: ${error.words}") }
   }
 
   // ---- saving

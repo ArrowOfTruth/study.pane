@@ -66,7 +66,7 @@ internal object Drive {
   class Trouble(message: String, val wait: Int = -1, cause: Throwable? = null) :
     IOException(message, cause), StackTraceRecoverable<Trouble> {
     override fun copyForStackTraceRecovery(): Trouble =
-      Trouble(message = message.orEmpty(), wait = wait, cause = this)
+      Trouble(message = words, wait = wait, cause = this)
   }
 
   /** The folder isn't there. */
@@ -132,7 +132,7 @@ internal object Drive {
    */
   fun server(context: Context, real: String): String {
     val saved = context.getSharedPreferences("onedrive", Context.MODE_PRIVATE)
-    val test = saved.getString("test.server", null).orEmpty()
+    val test = saved.text("test.server")
     return if (test.matches(Regex("""http://127\.0\.0\.1:\d+"""))) test else real
   }
 

@@ -60,7 +60,7 @@ internal object Icons {
   private fun Canvas.line(paint: Paint, vararg at: Float) {
     val path = Path()
     path.moveTo(at[0], at[1])
-    for (i in 2 until at.size step 2) path.lineTo(at[i], at[i + 1])
+    for (i in 1 until at.size / 2) path.lineTo(at[2 * i], at[2 * i + 1])
     drawPath(path, paint)
   }
 

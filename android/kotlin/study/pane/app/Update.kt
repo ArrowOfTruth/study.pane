@@ -103,7 +103,7 @@ internal object Update {
     try {
       github(context)
     } catch (e: IOException) {
-      Log.w("pane", "GitHub: ${e.message.orEmpty()}")
+      Log.w("pane", "GitHub: ${e.words}")
     }
   }
 
@@ -128,7 +128,7 @@ internal object Update {
         if (part.length() != its.getLong("size") || sha(part) != its.getString("sha256")) {
           throw IOException("The new version came through damaged. Try again in a moment.")
         }
-        to.parentFile?.mkdirs()
+        to.makeFolder()
         Files.move(
           part.toPath(),
           to.toPath(),

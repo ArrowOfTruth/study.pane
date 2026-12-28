@@ -97,7 +97,7 @@ internal object Lent {
         else -> null
       }
     if (wrong != null) throw IOException(wrong)
-    to.parentFile?.mkdirs()
+    to.makeFolder()
     val part = File.createTempFile("lent", ".part", context.cacheDir)
     try {
       Drive.download(context = context, id = its.optString(ID), to = part, large = large) { false }

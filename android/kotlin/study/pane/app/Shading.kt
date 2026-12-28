@@ -65,8 +65,8 @@ internal class Shading(way: List<Tip>) {
         val length = hypot(x = to.x - from.x, y = to.y - from.y)
         val step = max(0.35f, min(from.width, to.width) * 0.12f)
         val parts = max(1, ceil(length / step).toInt())
-        for (i in 1..parts) {
-          val share = i / parts.toFloat()
+        repeat(parts) { i ->
+          val share = (i + 1) / parts.toFloat()
           dab(between(from, to, share), far + length * share)
         }
         far += length
@@ -135,8 +135,10 @@ internal class Shading(way: List<Tip>) {
       )
     }
     val pieces = mutableListOf<PdfAnnotation>()
-    for (y in 0 until high - 1 + TILE step TILE) {
-      for (x in 0 until wide - 1 + TILE step TILE) {
+    repeat(tiles(high)) { down ->
+      repeat(tiles(wide)) { across ->
+        val x = across * TILE
+        val y = down * TILE
         val layers =
           Grain.LAYERS.mapIndexed { i, layer ->
             // Each layer's squares lie a little further up and left, so their edges don't add up
@@ -157,6 +159,11 @@ internal class Shading(way: List<Tip>) {
     }
     return pieces
   }
+
+  /**
+   * Gives how many squares it takes for so many samples, with one more for what lies further up.
+   */
+  private fun tiles(samples: Int) = (samples - 2 + TILE) / TILE + 1
 
   private fun piece(
     layers: List<List<PathInput>>,
@@ -197,9 +204,9 @@ internal class Shading(way: List<Tip>) {
     if (!isAny) return emptyList()
     val corners = mutableListOf<PathInput>()
     Contour(wide, high, samples).each { places, count ->
-      for (i in 0 until count step 2) {
-        places[i] = (left + square.left + places[i]) * Grain.STEP
-        places[i + 1] = (top + square.top + places[i + 1]) * Grain.STEP
+      for (i in 0 until count / 2) {
+        places[2 * i] = (left + square.left + places[2 * i]) * Grain.STEP
+        places[2 * i + 1] = (top + square.top + places[2 * i + 1]) * Grain.STEP
       }
       keep(places, count / 2, corners)
     }

@@ -303,7 +303,7 @@ internal class Page : PdfViewerFragment() {
 
   override fun onLoadDocumentError(error: Throwable) {
     super.onLoadDocumentError(error)
-    Opener.say(requireActivity(), "That file can't be opened: ${error.message.orEmpty()}")
+    Opener.say(requireActivity(), "That file can't be opened: ${error.words}")
   }
 
   companion object {

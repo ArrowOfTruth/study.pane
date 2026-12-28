@@ -335,7 +335,7 @@ internal class Pass(private val context: Context) {
           return null
         } catch (e: IOException) {
           if (Sync.isStopped || isOver) throw e
-          why = e.message.orEmpty()
+          why = e.words
         }
       }
       return "$path ($why)"
@@ -383,7 +383,7 @@ internal class Pass(private val context: Context) {
       if (!isStill(path, was)) return false
       keep(path)
       val to = File(root, path)
-      to.parentFile?.mkdirs()
+      to.makeFolder()
       Store.put(part, to)
       known.came(path, to, hash)
       settled(path)

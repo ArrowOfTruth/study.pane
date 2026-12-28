@@ -337,7 +337,7 @@ internal class Vid(activity: Activity, private val key: String, home: Room) :
       }
     player = null
     its.release()
-    trouble("This vid can't be played: ${wrong.message.orEmpty()}")
+    trouble("This vid can't be played: ${wrong.words}")
   }
 
   private fun prepared(its: MediaPlayer) {

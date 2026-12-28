@@ -50,7 +50,7 @@ internal class Pens(
   /** Each kind as it was last used. */
   private val own =
     Ink.KINDS.associateWithTo(mutableMapOf()) {
-      Ink.of(kept.getString(it, null).orEmpty()) ?: Ink.first(it)
+      Ink.of(kept.text(it)) ?: Ink.first(it)
     }
 
   /** The kind in use, or the one before the eraser or the lasso. */

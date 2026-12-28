@@ -113,7 +113,7 @@ internal object Account {
   @Synchronized
   fun finish(context: Context, uri: Uri) {
     if (!answers(context, uri)) return
-    val proof = saved(context).getString(PROOF, null).orEmpty()
+    val proof = saved(context).text(PROOF)
     saved(context).edit(commit = true) {
       remove(STATE)
       remove(PROOF)
@@ -202,7 +202,7 @@ internal object Account {
         lock(token)
       } catch (e: GeneralSecurityException) {
         val why = "This device couldn't keep the sign-in safe, so it wasn't kept"
-        throw IOException("$why (${e.message.orEmpty()}).", e)
+        throw IOException("$why (${e.words}).", e)
       }
     saved(context).edit(commit = true) {
       putString(TOKEN, locked)

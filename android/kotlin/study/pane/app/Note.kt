@@ -63,11 +63,11 @@ internal object Note {
     if (Store.file(activity, path) == null) {
       try {
         val file = File(activity.cacheDir, "notes/${path.substringAfterLast('/')}")
-        file.parentFile?.mkdirs()
+        file.makeFolder()
         file.writeBytes(blank(head))
         intent.putExtra("fresh", file.path)
       } catch (e: IOException) {
-        Opener.say(activity, "The page couldn't be made: ${e.message.orEmpty()}")
+        Opener.say(activity, "The page couldn't be made: ${e.words}")
         return
       }
     }

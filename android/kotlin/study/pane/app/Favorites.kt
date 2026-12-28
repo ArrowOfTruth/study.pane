@@ -40,7 +40,7 @@ internal class Favorites(private val kept: SharedPreferences) {
       val mine = bars[0] - read(BEFORE).toSet()
       bars[0] = (read(FIRST) + mine).distinct()
     }
-    val lasts = kept.getString(LASTS, null).orEmpty().split('/').map(Ink::of)
+    val lasts = kept.text(LASTS).split('/').map(Ink::of)
     bars.mapIndexedTo(all) { n, pens -> Row(pens, lasts.getOrNull(n)) }
     at = kept.getInt(AT, 0).coerceIn(all.indices)
     if (set < NOW) {

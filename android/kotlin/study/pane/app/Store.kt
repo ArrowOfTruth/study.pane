@@ -305,7 +305,7 @@ internal object Store {
   }
 
   /** Gives how far you got in a vid, if that's not written down yet. */
-  fun spot(context: Context, key: String): String = spots(context).getString(key, "").orEmpty()
+  fun spot(context: Context, key: String): String = spots(context).text(key)
 
   /** Gives all of that. */
   fun spotted(context: Context): String = JSONObject(spots(context).all).toString()

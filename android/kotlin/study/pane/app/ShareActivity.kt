@@ -62,7 +62,7 @@ internal class ShareActivity : Activity() {
 
   private fun failed(why: Exception): String {
     Log.w("pane", "what was shared", why)
-    return "It couldn't be added: ${why.message.orEmpty()}"
+    return "It couldn't be added: ${why.words}"
   }
 
   /** Gives the files in it. */
@@ -106,7 +106,7 @@ internal class ShareActivity : Activity() {
     try {
       part.outputStream().use { from.copyTo(it) }
       if (part.length() == 0L) throw IOException("the file is empty.")
-      to.parentFile?.mkdirs()
+      to.makeFolder()
       Files.move(part.toPath(), to.toPath())
     } finally {
       part.delete()

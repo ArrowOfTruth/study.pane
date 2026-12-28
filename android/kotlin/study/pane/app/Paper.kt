@@ -98,7 +98,7 @@ internal class Paper(
     }
     val place = File(Store.root(context), path.orEmpty())
     val to = if (place.exists()) Store.beside(place) else place
-    to.parentFile?.mkdirs()
+    to.makeFolder()
     blank = file
     isFresh = false
     return into(to, part)

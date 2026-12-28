@@ -593,7 +593,7 @@ internal open class MainActivity : Activity() {
       val isUpdated = Update.code(screen) != spot().getLong("version", 0)
       val isBack = isReopened && isRecent || isUpdated
       isReopened = false
-      return if (isBack) spot().getString("at", "").orEmpty() else ""
+      return if (isBack) spot().text("at") else ""
     }
 
     private fun spot(): SharedPreferences = getSharedPreferences("here", Context.MODE_PRIVATE)
@@ -640,8 +640,8 @@ internal open class MainActivity : Activity() {
     private fun drawn(bitmap: Bitmap): Boolean {
       val row = IntArray(bitmap.width)
       var dark = 0
-      for (y in 0 until bitmap.height step 2) {
-        bitmap.getPixels(row, 0, row.size, 0, y, row.size, 1)
+      for (y in 0 until bitmap.height / 2) {
+        bitmap.getPixels(row, 0, row.size, 0, 2 * y, row.size, 1)
         dark += row.count { Color.red(it) + Color.green(it) + Color.blue(it) < 400 }
         if (dark > 40) return true
       }

@@ -16,7 +16,7 @@ internal class ColorDialog(activity: Activity, from: Int, private val then: (Int
   private val both = Both(activity, shade.color, shade)
 
   /** The last ones used, the newest first. */
-  private val recent = kept.getString(RECENT, null).orEmpty().split(' ').mapNotNull(Shade::of)
+  private val recent = kept.text(RECENT).split(' ').mapNotNull(Shade::of)
   private var isSpectrum = kept.getBoolean(SPECTRUM, false)
 
   private val grid = Grid(activity, shade, ::pick)

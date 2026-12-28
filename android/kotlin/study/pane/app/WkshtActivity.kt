@@ -102,7 +102,7 @@ internal class WkshtActivity : AppCompatActivity() {
     try {
       Paper(context = this, file = file, path = path, isFresh = isFresh, count = ::count)
     } catch (e: Exception) {
-      Opener.say(this, "That wksht can't be opened: ${e.message.orEmpty()}")
+      Opener.say(this, "That wksht can't be opened: ${e.words}")
       null
     }
 

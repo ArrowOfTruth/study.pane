@@ -175,7 +175,7 @@ internal class Saves(private val desk: Desk, private val ground: Ground) {
     isWriting = false
     firstInk = SystemClock.uptimeMillis()
     desk.rest.touch()
-    ground.say("NOT SAVED: ${error.message.orEmpty()}")
+    ground.say("NOT SAVED: ${error.words}")
     val isLeaving = after != null
     after = null
     if (isLeaving && !isAsking && !screen.isFinishing) ask(error)
@@ -186,7 +186,7 @@ internal class Saves(private val desk: Desk, private val ground: Ground) {
     val dialog =
       AlertDialog.Builder(screen)
         .setTitle("Your last writing isn't saved")
-        .setMessage(error.message.orEmpty())
+        .setMessage(error.words)
         .setPositiveButton("Try again") { _, _ ->
           isAsking = false
           save(screen::finish)

@@ -251,7 +251,7 @@ internal object Opener {
         from.copyTo(copy)
       }
     } catch (e: IOException) {
-      say(activity, "The copy couldn't be made: ${e.message.orEmpty()}")
+      say(activity, "The copy couldn't be made: ${e.words}")
       return
     }
     say(
@@ -351,7 +351,7 @@ internal object Opener {
       try {
         if (Kept.back(activity, one)) "It's back." else "That wksht is open. Close it first."
       } catch (e: IOException) {
-        "It couldn't be put back: ${e.message.orEmpty()}"
+        "It couldn't be put back: ${e.words}"
       }
     say(activity, said)
   }
