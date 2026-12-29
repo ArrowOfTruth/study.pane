@@ -39,7 +39,7 @@ runs:
       with:
         name: newest-versions
         path: '${{ runner.temp }}/latest.patch'
-        retention-days: 90
+        retention-days: 14 # as long as this repo keeps its runs
     - name: get the versions that the first job took
       if: inputs.first != 'true'
       uses: actions/download-artifact@v8
