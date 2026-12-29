@@ -3,11 +3,13 @@ package study.pane.app
 import android.content.Context
 import android.content.Intent
 import android.graphics.Color
+import android.os.SystemClock
 import android.view.MotionEvent
 import android.view.View
 import android.webkit.WebView
 import android.widget.TextView
 import java.io.File
+import kotlin.math.abs
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -129,22 +131,31 @@ internal class Docked(private val on: Inside) {
   /** A newer copy takes its place, and everything is as it was: the book too. */
   private fun keeps() {
     val first = wksht { putExtra(ID, BOOK).putExtra(BESIDE, true).putExtra("page", 2) }
-    book(first)
+    val beside = book(first)
     val desk = checkNotNull(first.desk)
     check(!WkshtActivity.take("another") { error("it's not that one") })
     desk.rest.touch()
     check(!WkshtActivity.take(Inside.WKSHT) { error("it was only just touched") })
     rests(first)
     check(!WkshtActivity.take(Inside.WKSHT) { false }) { "it opened again for nothing" }
+    on.wait("both at rest") { Its(desk.together).find("sent") == null }
+    on.main { desk.sheet.go(LEFT_AT) }
+    on.wait("the book at the same part") { beside.now() == LEFT_AT + 1 }
     on.main {
       desk.sheet.fit(high = true)
       desk.pens.hide()
       desk.cover()
     }
+    high("beside its book", first)
     val next = again(first)
     book(next)
     on.wait("the answers, and nothing you wrote") {
       next.desk?.run { isCovered() && !pens.isVisible() && side.isHigh == true } == true
+    }
+    high("opened again", next)
+    for (what in listOf("the book closed", "the book open")) {
+      on.main { checkNotNull(next.desk).side.toggle() }
+      high(what, next)
     }
     on.close(next)
     val alone = wksht { putExtra(ID, BOOK).putExtra("followed", true) }
@@ -154,6 +165,21 @@ internal class Docked(private val on: Inside) {
     on.close(same)
     on.close(wksht { putExtra(ID, BARE).putExtra(BESIDE, true).putExtra("book", 2) })
     on.close(wksht { putExtra(ID, "test.999|none").putExtra(BESIDE, true) })
+  }
+
+  /** Checks that the page you were at comes to be as high as its room, and stays so. */
+  private fun high(what: String, screen: WkshtActivity) {
+    SystemClock.sleep(FITS)
+    on.main {
+      val desk = checkNotNull(screen.desk)
+      val page = desk.sheet.page()
+      val place = checkNotNull(desk.lasso.page(page)) { "$what: page $page is nowhere" }
+      val room = checkNotNull(desk.sheet.pdf)
+      val isHigh = abs(place.height() - room.height) < 2
+      check(page == LEFT_AT && isHigh) {
+        "$what: page $page is at $place, in ${room.width} by ${room.height}"
+      }
+    }
   }
 
   /** Lets it be as if nothing was touched for a while. */
@@ -272,10 +298,16 @@ internal class Docked(private val on: Inside) {
     private const val BARE = "test.999|bare"
     const val BESIDE = "beside"
     const val BOOK = "test.999|wksht:ch.01:test"
+
+    /** Longer than it takes to fit a page (Side), in ms. */
+    private const val FITS = 1400L
     const val FILE = "test.999/source/reading/test/chapters/a.book.pdf"
     private const val HEAD = "Notes"
     const val ID = "key"
     private const val LEFT = "LEFT"
+
+    /** The page the wksht is left at, from 0. */
+    private const val LEFT_AT = 3
     private const val NOTE = "test.999/product/notes/lec/2026.12.22/test.999.2026.12.22.notes.pdf"
     const val OTHER = "test.999|vid:bbbbbbbbbbb"
     private const val WITH = "wksht"

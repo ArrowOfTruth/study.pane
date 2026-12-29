@@ -188,13 +188,16 @@ internal class Sheet : EditablePdfViewerFragment(), Lasso.Home {
    *
    * What's in the middle stays there, as far as the page's edges allow. Then it goes to a page, if
    * there's one to go to, unless it's higher than the screen: then the part you were at counts.
+   *
+   * The library makes any page it goes to as wide as the screen. One that stays by height is made
+   * that high again, before anything is drawn.
    */
-  fun fit(high: Boolean, to: Int = -1) {
+  fun fit(high: Boolean, to: Int = -1, stays: Boolean = false) {
     val pdf = pdf
     val desk = desk
     if (!isReady || pdf == null || desk == null) return
     if (isDrawing() || !isSized()) { // the last stroke gets to its page first
-      pdf.postDelayed({ fit(high, to) }, SOON)
+      pdf.postDelayed({ fit(high, to, stays) }, SOON)
       return
     }
     val place = desk.lasso.page(page()) ?: return
@@ -218,12 +221,32 @@ internal class Sheet : EditablePdfViewerFragment(), Lasso.Home {
         spot = (tall / 2 - place.top) / place.height(),
       )
     val isWhole = place.height() * more <= tall + 1
-    desk.side.isHigh = high
+    desk.side.fitted(high, zoom)
     desk.lasso.clear()
     pdf.zoom = zoom
     pdf.scrollTo(x = x.roundToInt(), y = y.roundToInt())
-    if (to >= 0 && isWhole) go(to)
+    if (to < 0 || !isWhole) return
+    go(to)
+    if (stays) high(aim)
   }
+
+  /**
+   * Makes the page it was sent to as high as the screen, once it's there.
+   *
+   * That's at once, unless the library has yet to read the sizes of the pages before it, as when a
+   * wksht opens. It ends if you take hold of the page, or go to another one, or if it takes long.
+   */
+  private fun high(to: Int, tries: Int = TRIES) {
+    val pdf = pdf ?: return
+    if (page() == to && isSized()) {
+      fit(high = true)
+    } else if (tries > 0 && aim == to && desk?.run { rest.isDown } == false) {
+      pdf.postDelayed({ high(to, tries - 1) }, SOON)
+    }
+  }
+
+  /** Gives how large the pages are now. */
+  fun zoom(): Float = pdf?.zoom ?: 0f
 
   /**
    * Says whether it has its size, and no other is on its way, and the page you're on has one too.
@@ -384,6 +407,7 @@ internal class Sheet : EditablePdfViewerFragment(), Lasso.Home {
     val zoom = intent.getFloatExtra(ZOOM, 1f)
     val x = intent.getIntExtra(X, 0)
     val y = intent.getIntExtra(Y, 0)
+    if (intent.getBooleanExtra(STAYS, false)) desk.side.fitted(high = true, zoom = zoom)
     if (intent.hasExtra(HIGH)) desk.side.isHigh = intent.getBooleanExtra(HIGH, false)
     if (desk.side.film == null) {
       pdf.post {
@@ -395,7 +419,7 @@ internal class Sheet : EditablePdfViewerFragment(), Lasso.Home {
     }
     if (intent.getBooleanExtra(HIDDEN, false)) desk.pens.hide()
     if (intent.getBooleanExtra(ANSWERS, false)) desk.cover()
-    for (name in listOf(ZOOM, X, Y, HIGH, HIDDEN, ANSWERS)) intent.removeExtra(name)
+    for (name in listOf(ZOOM, X, Y, HIGH, STAYS, HIDDEN, ANSWERS)) intent.removeExtra(name)
   }
 
   /**
@@ -468,6 +492,7 @@ internal class Sheet : EditablePdfViewerFragment(), Lasso.Home {
 
     /** What the screen's intent has, when it opens again where you were. */
     const val HIGH: String = "high"
+    const val STAYS: String = "stays"
     const val HIDDEN: String = "hidden"
     const val ANSWERS: String = "answers"
     private const val ZOOM = "zoom"
@@ -476,6 +501,9 @@ internal class Sheet : EditablePdfViewerFragment(), Lasso.Home {
 
     /** How long until it looks again, in ms. */
     private const val SOON = 40L
+
+    /** How often it looks for a page that isn't there yet, at most. */
+    private const val TRIES = 100
 
     /** How long ago the pen has to be for a save beside the screen, in ms. */
     private const val NEAR = 2000L

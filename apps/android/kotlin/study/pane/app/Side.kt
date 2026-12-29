@@ -11,6 +11,7 @@ import android.view.WindowManager
 import android.widget.FrameLayout
 import androidx.annotation.RequiresExtension
 import androidx.core.content.edit
+import kotlin.math.abs
 import kotlin.math.max
 
 /**
@@ -31,6 +32,9 @@ internal class Side(private val desk: Desk, private val ground: Ground, private 
   /** Whether the last fit was by height, or nothing if there was none. */
   var isHigh: Boolean? = null
 
+  /** The zoom the last fit by height made: as long as it's that, the page is still so fitted. */
+  private var highAt = 0f
+
   private val screen = desk.screen
   private val sheet = desk.sheet
   private val main = Handler(Looper.getMainLooper())
@@ -46,6 +50,9 @@ internal class Side(private val desk: Desk, private val ground: Ground, private 
   /** The page to show once it fits its new room, unless another is asked for meanwhile. */
   private var next = -1
 
+  /** Whether the page was still fitted by height when its room began to change. */
+  private var isHeldHigh = false
+
   private fun saved(): SharedPreferences {
     val name = if (desk.isNote) "typed notes.window" else "book.window"
     return screen.getSharedPreferences(name, Context.MODE_PRIVATE)
@@ -55,6 +62,17 @@ internal class Side(private val desk: Desk, private val ground: Ground, private 
   fun asked(page: Int) {
     if (next >= 0) next = page
   }
+
+  /** Hears how the page was fitted, and the zoom that made. */
+  fun fitted(high: Boolean, zoom: Float) {
+    isHigh = high
+    highAt = if (high) zoom else 0f
+    if (next >= 0) isHeldHigh = high // chosen while the page still waits for its new room
+  }
+
+  /** Says whether the page is still as the last fit by height made it, and nobody zoomed since. */
+  private fun isStillHigh(): Boolean =
+    if (next >= 0) isHeldHigh else highAt > 0 && abs(sheet.zoom() / highAt - 1) < NEAR
 
   /** Says whether a touch is on the window. */
   fun has(event: MotionEvent): Boolean {
@@ -79,7 +97,10 @@ internal class Side(private val desk: Desk, private val ground: Ground, private 
   }
 
   override fun room(left: Int, top: Int, right: Int, settled: Boolean) {
-    if (held < 0) held = if (next >= 0) next else sheet.page()
+    if (held < 0) {
+      isHeldHigh = isStillHigh()
+      held = if (next >= 0) next else sheet.page()
+    }
     room = Taken(left, top, right)
     make()
     if (!settled) return
@@ -145,6 +166,7 @@ internal class Side(private val desk: Desk, private val ground: Ground, private 
   /** Opens it at this page of the book. The wksht's page may not be there yet. */
   private fun open(at: Int, page: Int) {
     held = page
+    isHeldHigh = highAt > 0
     open(at)
   }
 
@@ -181,6 +203,7 @@ internal class Side(private val desk: Desk, private val ground: Ground, private 
 
   private fun shut() {
     val its = film ?: return
+    isHeldHigh = isStillHigh()
     held = sheet.page()
     its.close()
     ground.removeView(its)
@@ -194,7 +217,11 @@ internal class Side(private val desk: Desk, private val ground: Ground, private 
     desk.look()
   }
 
-  /** Fits the page to its new room, the way it was fitted last, or by width. */
+  /**
+   * Fits the page to its new room: by height if it still was, or else by width.
+   *
+   * A zoom made by hand isn't kept.
+   */
   private fun refit() {
     if (film is Book) desk.together.sent()
     next = held
@@ -216,7 +243,7 @@ internal class Side(private val desk: Desk, private val ground: Ground, private 
     }
     val to = next
     next = -1
-    if (sheet.isReady) sheet.fit(isHigh == true, to)
+    if (sheet.isReady) sheet.fit(high = isHigh == true, to = to, stays = isHeldHigh)
   }
 
   /** Has the screen open again as it is. */
@@ -227,6 +254,7 @@ internal class Side(private val desk: Desk, private val ground: Ground, private 
       .putExtra(BOOK, if (its is Book) its.now() else 0)
       .putExtra(FOLLOWED, its == null)
       .putExtra(STILL, its is Vid && !its.isPlaying())
+      .putExtra(Sheet.STAYS, isStillHigh())
     isHigh?.let { intent.putExtra(Sheet.HIGH, it) }
   }
 
@@ -243,5 +271,8 @@ internal class Side(private val desk: Desk, private val ground: Ground, private 
     /** How long until the page is fitted, and until it looks again, in ms. */
     const val FITS = 100L
     const val SOON = 40L
+
+    /** How far a zoom may be off and still be the same one: nobody sees that. */
+    const val NEAR = 0.005f
   }
 }
