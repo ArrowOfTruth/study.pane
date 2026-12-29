@@ -769,8 +769,10 @@ class Cloud {
     let had: string | null = null;
     try {
       const s = this.same(p, was);
-      had = s && apart(f, s);
-      if (had && (await hashNow(had)) === was) {
+      // a big one is read first: that takes a while, and its place isn't empty
+      const isRead = !!s && s.size > SMALL && (await hash(f)) === was;
+      had = s && (isRead || s.size <= SMALL) ? apart(f, s) : null;
+      if (had && (isRead || (await hashNow(had)) === was)) {
         then(had);
         // another one can be in its place by now, made from this one
         if (fs.existsSync(f)) this.again = true;
@@ -844,12 +846,14 @@ class Cloud {
         fs.mkdirSync(path.dirname(up), {recursive: true});
         fs.utimesSync(part, new Date(), new Date(now.time || this.now()));
         const its = fs.statSync(part);
+        const ready = atHand(part, up);
         const had = seen && apart(up, seen);
         let isIn = false;
         try {
-          isIn = (!seen || !!had) && into(part, up);
+          isIn = (!seen || !!had) && into(ready, up);
         } finally {
           if (had && !fs.existsSync(up)) back(had, up);
+          fs.rmSync(ready, {force: true});
         }
         if (had && fs.existsSync(had)) await this.older(p, had, was);
         // it was written, or there's another one in its place just then
@@ -1360,31 +1364,35 @@ function back(from: string, to: string) {
   }
 }
 /**
- * Move a file into an empty place. One that came there meanwhile is never
- * replaced: false.
+ * Have a file ready beside the place it's meant for. From another disk it's
+ * copied, which can take a while, so that's done before the place is emptied.
+ */
+function atHand(from: string, place: string) {
+  const to = `${place}.tmp`;
+  fs.rmSync(to, {force: true});
+  try {
+    fs.linkSync(from, to);
+  } catch {
+    fs.copyFileSync(from, to);
+  }
+  return to;
+}
+/**
+ * Move a file into an empty place on the same disk. One that came there
+ * meanwhile is never replaced: false.
  */
 function into(from: string, to: string) {
-  const t = `${to}.tmp`;
-  for (const its of [from, t]) {
-    try {
-      fs.linkSync(its, to);
-      fs.rmSync(its);
-      fs.rmSync(from, {force: true});
-      return true;
-    } catch (e) {
-      if (codeOf(e) === 'EEXIST') {
-        fs.rmSync(t, {force: true});
-        return false;
-      }
-      // from another disk, it's copied there first
-      if (its === from) fs.copyFileSync(from, t);
-    }
+  try {
+    fs.linkSync(from, to);
+    fs.rmSync(from);
+    return true;
+  } catch (e) {
+    if (codeOf(e) === 'EEXIST') return false;
   }
   // a disk that can't do that, such as a USB stick
-  const isFree = !fs.existsSync(to);
-  if (isFree) fs.renameSync(t, to);
-  fs.rmSync(isFree ? from : t, {force: true});
-  return isFree;
+  if (fs.existsSync(to)) return false;
+  fs.renameSync(from, to);
+  return true;
 }
 /** Move a file into place, from another disk too. */
 function put(from: string, to: string) {

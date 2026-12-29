@@ -624,18 +624,59 @@ void test('one that is written here just as it goes stays, and goes up', async t
   }
 });
 
-void test('a file is put in an empty place only, also from another disk and on one without links', t => {
+void test('the place of a file is never empty while something is read or copied', async t => {
+  const seen: string[] = [];
+  const big = Buffer.alloc(5_000_000, 'a');
+  for (const why of ['replaced', 'only in OneDrive', 'gone in OneDrive']) {
+    let isKept = true;
+    const {c, drive, at} = await same(t, {kept: () => isKept});
+    const file = at('k/a.md');
+    fs.writeFileSync(file, big);
+    await c.run();
+    if (why === 'gone in OneDrive') drive.del(`${T}/k/a.md`);
+    else if (why === 'replaced') {
+      drive.put(`${T}/k/a.md`, Buffer.from('newer'), later);
+    } else isKept = false;
+    const look = (step: string) => {
+      const isBeside = fs.existsSync(at('k/a.copy.2.md'));
+      if (isBeside && !fs.existsSync(file)) seen.push(`${why}: ${step}`);
+    };
+    const {createReadStream, copyFileSync} = fs;
+    t.mock.method(fs, 'createReadStream', (f: string, its: object) => {
+      look('read');
+      return createReadStream(f, its);
+    });
+    t.mock.method(fs, 'copyFileSync', (from: string, to: string) => {
+      look('copied');
+      copyFileSync(from, to);
+    });
+    // what comes down is on another disk
+    as(
+      t,
+      'linkSync',
+      from => from.endsWith('.part'),
+      () => {
+        throw error('EXDEV');
+      },
+    );
+    await c.run();
+    t.mock.restoreAll();
+    const now = why === 'replaced' ? fs.readFileSync(file, 'utf8') : '';
+    assert.equal(now, why === 'replaced' ? 'newer' : '');
+    assert.equal(fs.existsSync(file), why === 'replaced', why);
+    assert.ok(!fs.readdirSync(at('k')).some(f => /copy|tmp/.test(f)), why);
+  }
+  assert.deepEqual(seen, []);
+});
+
+void test('a file is put in an empty place only, also on a disk without links', t => {
   const d = folder(t);
   const [from, to] = [path.join(d, 'from'), path.join(d, 'to')];
-  const disks: Record<string, (its: string) => string> = {
-    'the same': () => '',
-    another: its => (its === from ? 'EXDEV' : ''),
-    'one without links': () => 'EPERM',
-  };
+  const disks = {'the same': '', 'one without links': 'EPERM'};
   const {linkSync} = fs;
   for (const [disk, no] of Object.entries(disks)) {
     t.mock.method(fs, 'linkSync', (a: string, b: string) => {
-      if (no(a)) throw error(no(a));
+      if (no) throw error(no);
       linkSync(a, b);
     });
     fs.writeFileSync(from, 'new');

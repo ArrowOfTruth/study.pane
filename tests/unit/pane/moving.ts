@@ -160,13 +160,13 @@ void test("what can't be put in the new folder just now leaves the one that's th
   const {from, to, make, trash, here, names, before} = ground(t);
   assert.equal(await make(from).move(to), '');
   before(WKSHT, 'written there');
-  const {copyFileSync} = fs;
+  const {renameSync} = fs;
   t.mock.method(fs, 'linkSync', () => {
     throw Object.assign(new Error('no links'), {code: 'EPERM'});
   });
-  t.mock.method(fs, 'copyFileSync', (a: string, b: string) => {
-    if (a.endsWith('.part')) throw new Error('the disk is full');
-    copyFileSync(a, b);
+  t.mock.method(fs, 'renameSync', (a: string, b: string) => {
+    if (a.endsWith('.part')) throw new Error('the disk has gone');
+    renameSync(a, b);
   });
   await make(to).clear(trash);
   assert.deepEqual(names(WKSHT), ['a.wksht.pdf']);
