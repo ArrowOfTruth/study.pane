@@ -10,6 +10,9 @@
     python tools/environments/container.py performance      and the ones for speed and size
     python tools/environments/container.py build windows    the pages
     python tools/environments/container.py build android    the app, never signed
+    python tools/environments/container.py build android measured    the app that writes down what
+                                                            runs, for covered.py. Its key is made
+                                                            for it, and gone with the container
     python tools/environments/container.py clear            remove our old images, and what stayed
                                                             behind
 
@@ -70,6 +73,7 @@ TASKS = {
     'performance': 'python tests/run.py {tests}',
     'build windows': 'python tools/build/build_pages.py && cp -r built/. /out',
     'build android': 'python tools/build/build_app.py --unsigned --out /out',
+    'build android measured': 'python tools/build/build_app.py --measured --out /out',
 }
 
 
