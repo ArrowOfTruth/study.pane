@@ -482,6 +482,8 @@ jobs:
         uses: ./.github/actions/latest
       - name: set up Java and Android's tools
         uses: ./.github/actions/android
+      - name: install what makes the made-up courses, which the test of large ones opens
+        run: (sudo apt-get update -q; sudo apt-get install -y -q ffmpeg) > /dev/null; pip install -q -r tests/helpers/requirements.txt
       - name: run them, and the published standards' own test, measured
         run: |
           python3 tests/helpers/covered.py run python tools/code.standards/standards.py test
