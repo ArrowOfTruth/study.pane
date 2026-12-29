@@ -216,16 +216,24 @@ internal class UnsavedTest : Answered() {
   /**
    * Has the app ended as a save is written to its end, and not checked yet.
    *
-   * Everything on the device is then as it was at that moment.
+   * Everything on the device is then as it was at that moment. `during` comes right before it.
    */
-  private fun ends(path: String = WKSHT, text: String = WRITTEN, before: Paper.() -> Unit = {}) {
+  private fun ends(
+    path: String = WKSHT,
+    text: String = WRITTEN,
+    during: () -> Unit = {},
+    before: Paper.() -> Unit = {},
+  ) {
     val disk = its.context.filesDir
     val then = File(folder.toFile(), "then")
     var isSaving = false
     val paper =
       paper(path) {
-        if (isSaving) disk.copyRecursively(then, overwrite = true)
-        if (isSaving) times(from = disk, to = then)
+        if (isSaving) {
+          during()
+          disk.copyRecursively(then, overwrite = true)
+          times(from = disk, to = then)
+        }
       }
     paper.before()
     isSaving = true
@@ -312,6 +320,34 @@ internal class UnsavedTest : Answered() {
     assertEquals(2, saves)
     assertEquals(WRITTEN, here(WKSHT).readText())
     assertTrue(kept().isEmpty())
+  }
+
+  /** After a save that failed in the back, a sync and the next try begin at the same moment. */
+  @Test
+  fun `a sync can put it in its place while the next try is under way`() {
+    for (path in listOf(WKSHT, NOTES)) {
+      var isTrying = false
+      val paper =
+        paper(path) {
+          if (isTrying) assertEquals(setOf(path), Unsaved.settle(its.context))
+        }
+      paper.fails(WRITTEN)
+      isTrying = true
+      assertNull(paper.saves(MORE))
+      assertEquals(MORE, here(path).readText())
+      assertTrue(kept().isEmpty() && !paper.isHeld())
+    }
+    synced()
+    assertEquals(mapOf(WKSHT to MORE, NOTES to MORE), written())
+  }
+
+  @Test
+  fun `when the app is ended right then, that try is there too, beside it`() {
+    ends(text = MORE, during = { Unsaved.settle(its.context) }) { fails(WRITTEN) }
+    synced()
+    assertEquals(WRITTEN, here(WKSHT).readText())
+    assertEquals(setOf(WRITTEN, MORE), written().values.toSet())
+    assertTrue(kept().isEmpty() && waiting().isEmpty())
   }
 
   @Test
