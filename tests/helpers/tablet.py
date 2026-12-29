@@ -77,7 +77,7 @@ from drive import (  # noqa: E402 - found once the path above is set
 )
 from evening import evening  # noqa: E402 - found once the path above is set
 from inside import INSIDE  # noqa: E402 - found once the path above is set
-from kit import eyes, fresh, look_now, whole  # noqa: E402 - found once the path above is set
+from kit import eyes, fresh, look_now, tap, whole  # noqa: E402 - found once the path above is set
 from lists import (  # noqa: E402 - found once the path above is set
     front,
     marked,
@@ -660,8 +660,12 @@ def uncovered() -> None:
     for p in set(
         re.findall(r'Application Not Responding: ([\w.]+)', sh('dumpsys window windows'))
     ) - {APP}:
-        print(f'  {p} froze, so it was closed', flush=True)
-        sh(f'am force-stop {p}; am kill {p}')
+        if p == 'com.android.systemui':  # Android's bars: they can't be closed
+            print(f'  {p} froze, so its box was closed', flush=True)
+            tap('Wait')
+        else:
+            print(f'  {p} froze, so it was closed', flush=True)
+            sh(f'am force-stop {p}; am kill {p}')
 
 
 def one(t: FunctionType, name: int | str) -> bool:
