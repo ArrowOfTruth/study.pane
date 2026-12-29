@@ -6,8 +6,9 @@ Part of tablet.py, which runs it.
 import html
 import itertools
 import re
+import time
 
-from device import APP, KEY, ROOT, WKSHT, adb, push, sh, shot, size, tablet, until
+from device import APP, KEY, ROOT, SLOW, WKSHT, adb, push, sh, shot, size, tablet, until
 from kit import (
     AT,
     BLOCK,
@@ -19,6 +20,7 @@ from kit import (
     ink,
     leave,
     look,
+    look_now,
     middle,
     opened,
     paper,
@@ -181,16 +183,24 @@ def presses() -> None:
     many, there = 20, (250, 740, 1750, 860)
     opened()
     favorite(3)
-    pen(shade('p=0.4 t=66', 900, 400, 1500, 600))
+    # enough of it that the save takes a while
+    for block in ((900, 400, 1500, 600), (300, 400, 850, 700), (300, 900, 1500, 1050)):
+        pen(shade('p=0.4 t=66', *block))
     before = still('presses')
     pen(*(('p=0.5', (300 + 70 * i, 750), (300 + 70 * i, 850)) for i in range(many)), rest=0.1)
     assert not same(before, shot(), there)
-    undo = middle('Undo')
-    began = (
-        'for i in $(seq 3000); do cat /proc/$(pidof study.pane.app)/task/*/comm | grep '
-        '-qx save && break; sleep 0.01; done; '
-    )  # the save's slow step has a thread of its own (Saver)
-    sh(began + '; '.join([f'input tap {undo}'] * many))
+    undo, time_of = f'input tap {middle("Undo")}', f'stat -c %Y {ROOT}/{WKSHT}'
+    end = time.time() + 60 * SLOW
+    while '"Saving"' not in look_now():  # as fast as it can: a save is over within seconds
+        assert time.time() < end, 'no save ever began'
+    pressed, was = map(
+        int, sh(f'{undo}; date +%s; {time_of}; ' + f'{undo}; ' * (many - 1)).split()
+    )
+    ended = until(
+        lambda: max(int(sh(time_of)) - was, 0) and int(sh(time_of)), 'the save ending', 30
+    )
+    # the next one only begins 10 s after the last touch (Saves), so this one was going on
+    assert ended - pressed < 10, f'the save was over {pressed - was} s before the first press'
     until(lambda: same(before, shot(), there), 'every stroke undone', 20)
     d = leave()
     left = ink(look(d[0]), there), ink(look(d[0]), (900, 400, 1500, 600)), stamps(d)
