@@ -13,6 +13,9 @@ export const shape = {
   h: 0,
   onchange: () => {},
   look() {
+    // Android can start a page before it has a place on the screen: that's no
+    // shape yet, and not a narrow one
+    if (!innerWidth) return;
     const e = document.activeElement;
     const typing = !!e?.matches(
       'input, textarea, select, iframe, [contenteditable]',
@@ -29,10 +32,9 @@ export const shape = {
     }
     const to = shapeOf(innerWidth, innerHeight);
     const other = to.is !== this.is || to.roomy !== this.roomy;
-    const first = !this.is;
     Object.assign(this, to, {w: innerWidth, h: innerHeight});
     document.body.dataset['shape'] = to.is;
-    if (other && !first) this.onchange();
+    if (other) this.onchange();
   },
 };
 shape.look();

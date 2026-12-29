@@ -17,6 +17,7 @@ from device import APP, BOOK, MADE_UP, ROOT, own, push, sh, shot, small, tablet,
 from drive import drive
 from kit import (
     PAINT,
+    ask_page,
     chapter,
     closes,
     dates_say,
@@ -782,6 +783,30 @@ def popped() -> None:
 
     def both() -> bool:
         return until(lambda: {'MainActivity', 'PartActivity'} <= front(), 'both beside each other')
+    def sized_late() -> None:
+        """Start the page before it has a size, as a busy tablet does now and then.
+
+        Android gives it one once the chapter is there.
+        """
+        late = """
+            const size = Object.getOwnPropertyDescriptor(window, 'innerWidth');
+            Object.defineProperty(window, 'innerWidth', {configurable: true, get: () => 0});
+            const waits = setInterval(() => {
+              const main = document.querySelector('main');
+              if (!main?.textContent.includes('The first section')) return;
+              clearInterval(waits);
+              Object.defineProperty(window, 'innerWidth', size);
+              dispatchEvent(new Event('resize'));
+            }, 50);
+        """
+        ask_page(
+            ['Page.enable'],
+            ['Page.addScriptToEvaluateOnNewDocument', {'source': late}],
+            ['Page.reload', {}, 'Page.loadEventFired'],
+        )
+
+    chapter()
+    sized_late()
 
     chapter()
     pick('Calendar')

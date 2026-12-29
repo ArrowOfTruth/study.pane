@@ -141,6 +141,7 @@ function toAdd(units: readonly Unit[]) {
 }
 
 shape.onchange = () => {
+  begin();
   soon(true);
   draw();
 };
@@ -1243,6 +1244,7 @@ addEventListener('pagehide', leave);
 /** Back to where you were, once everything has been read. */
 function comeBack(w: Back) {
   ({tab} = w);
+  begun = true;
   side(w.list);
   for (const p of parts.all) {
     // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- it said it itself
@@ -1310,8 +1312,7 @@ async function readAll(again?: boolean, back?: Back | null) {
   await colors.load();
   asked += 1;
   state.data = Object.assign(state.data, {asked});
-  // it opens on the chapter, so that's what stays when the window gets narrow
-  if (asked === 1 && shape.is !== 'small') side(false);
+  begin();
   redraw();
   // your notes and the flashcards, when they or your answers changed
   for (const p of parts.all) {
@@ -1331,6 +1332,18 @@ async function readAll(again?: boolean, back?: Back | null) {
   }
 }
 let asked = 0;
+
+/**
+ * It opens on the chapter, so that's what stays when the window gets narrow.
+ * Only a phone opens on the list. That's settled once, when there's something to
+ * show and the screen has a shape: either can come first.
+ */
+let begun = false;
+function begin() {
+  if (begun || !asked || !shape.is) return;
+  begun = true;
+  if (shape.is !== 'small') side(false);
+}
 
 /** Draw it again, or as soon as the button that's down is up. */
 export function redraw() {
