@@ -15,6 +15,114 @@ import path from 'node:path';
 import {Cloud, Trouble, beside, hash, mb, passed} from './cloud.ts';
 import {joined} from '../progress.ts';
 import {OWN, courses} from '../where.ts';
+import {readOwn, wordsOf} from '../../shared/rules/sure.ts';
+import type {Ask, Choice, Many, Rules} from './cloud.ts';
+import type {Live} from './live.ts';
+import type {Drive} from './onedrive.ts';
+
+/** What only comes here if you say so. */
+type Wanted = 'books' | 'vids';
+/** What's kept of it. was: the folder before a move. closed: your say. */
+interface Settings {
+  readonly step: 'on' | 'filling';
+  readonly mine: string;
+  readonly off: Wanted[];
+  readonly was?: string;
+  readonly where?: string;
+  readonly paused?: boolean;
+  readonly closed?: boolean;
+}
+type Asked = Pick<
+  Drive,
+  | 'at'
+  | 'download'
+  | 'finish'
+  | 'item'
+  | 'list'
+  | 'live'
+  | 'move'
+  | 'named'
+  | 'remove'
+  | 'signedIn'
+  | 'signIn'
+  | 'signOut'
+  | 'since'
+  | 'upload'
+>;
+type Line = Pick<Live, 'end' | 'on' | 'start'>;
+export interface About {
+  readonly drive: Asked;
+  readonly live: (
+    o: Pick<Live, 'address' | 'news'> & {state: () => void},
+  ) => Line;
+  readonly keep: string;
+  readonly using?: string | null;
+  readonly mine?: string;
+  readonly setting?: string;
+  readonly snapshot?: string;
+  readonly near?: (where: string) => string | null;
+  readonly told?: () => void;
+  readonly came?: (files: number) => void;
+  readonly rules?: Partial<Omit<Rules, 'kept'>>;
+  readonly now?: () => number;
+}
+/** A file as it was copied in a move: its size, time, and check value. */
+interface Copied {
+  readonly s: number;
+  readonly t: number;
+  readonly h: string;
+}
+/** What a move writes down: from which folder to which, and each file. */
+interface Moved {
+  readonly from: string;
+  readonly to: string;
+  readonly files: Record<string, Copied>;
+}
+/** A file as it was copied in a move: its size, time, and check value. */
+interface Copied {
+  readonly s: number;
+  readonly t: number;
+  readonly h: string;
+}
+/** What a move writes down: from which folder to which, and each file. */
+interface Moved {
+  readonly from: string;
+  readonly to: string;
+  readonly files: Record<string, Copied>;
+}
+/** A file as it was copied in a move: its size, time, and check value. */
+interface Copied {
+  readonly s: number;
+  readonly t: number;
+  readonly h: string;
+}
+/** What a move writes down: from which folder to which, and each file. */
+interface Moved {
+  readonly from: string;
+  readonly to: string;
+  readonly files: Record<string, Copied>;
+}
+/** How it stands, for Settings and the menu's button. */
+export interface Status {
+  readonly step: Settings['step'];
+  readonly paused: boolean;
+  readonly signedIn: boolean;
+  readonly closed: boolean;
+  readonly mine: string;
+  readonly off: Wanted[];
+  readonly late: Cloud['late'];
+  readonly share: number | null;
+  readonly size: number;
+  readonly running: boolean;
+  readonly doing: string;
+  readonly trouble: string;
+  readonly left: string;
+  readonly last: number;
+  readonly waits: number;
+  readonly line: boolean;
+  readonly asks: Array<Ask & {readonly path: string}>;
+  readonly many: Omit<Many, 'pick'> | null;
+}
 
 // ms: how often it looks by itself; after the last change here; for several
 // messages at once
@@ -29,7 +137,7 @@ const SETTING = path.join(OWN, 'courses.folder.json');
  * always here. As in the Android app (Sync.kind), but this computer has all the
  * rest too.
  */
-const kind = p =>
+const kind = (p: string): Wanted | '' =>
   /^[^/]+\/source\//.test(p) &&
   !/\.(md|url)$/.test(p) &&
   !p.startsWith('study.pane/')
@@ -38,20 +146,22 @@ const kind = p =>
       ? 'vids'
       : '';
 
-const read = f => {
+const read = <T extends object>(f: string): Partial<T> => {
   try {
-    return JSON.parse(fs.readFileSync(f, 'utf8'));
+    return readOwn(fs.readFileSync(f, 'utf8'));
   } catch {
-    return null;
+    return {};
   }
 };
-const stat = f => fs.statSync(f, {throwIfNoEntry: false});
-function put(f, text) {
+const stat = (f: string) => fs.statSync(f, {throwIfNoEntry: false});
+function put(f: string, text: string) {
   fs.mkdirSync(path.dirname(f), {recursive: true});
   fs.writeFileSync(`${f}.tmp`, text);
   fs.renameSync(`${f}.tmp`, f);
 }
-const write = (f, o) => put(f, `${JSON.stringify(o, null, 1)}\n`);
+const write = (f: string, o: object) => {
+  put(f, `${JSON.stringify(o, null, 1)}\n`);
+};
 
 /**
  * drive: onedrive.ts. live: makes the line that says when something changed
@@ -63,9 +173,9 @@ const write = (f, o) => put(f, `${JSON.stringify(o, null, 1)}\n`);
  *  came down. rules: its, made, held, written (cloud.ts).
  */
 /** The files in a folder, by their place in it. Not Git's own. */
-function list(at) {
-  const all = new Map();
-  const go = rel => {
+function list(at: string) {
+  const all = new Map<string, string>();
+  const go = (rel: readonly string[]) => {
     for (const d of fs.readdirSync(path.join(at, ...rel), {
       withFileTypes: true,
     })) {
@@ -83,6 +193,39 @@ function list(at) {
 }
 
 class Syncing {
+  readonly drive: Asked;
+  readonly keep: string;
+  readonly setting: string;
+  readonly snapshot: string;
+  readonly near: NonNullable<About['near']>;
+  readonly told: () => void;
+  readonly came: (files: number) => void;
+  readonly rules: NonNullable<About['rules']>;
+  readonly now: () => number;
+  readonly file: string;
+  /** What was copied in a move, to know what was written after it. */
+  readonly copied: string;
+  /** What couldn't be brought over after a move. */
+  left: string[] = [];
+  readonly line: Line;
+  s: Settings;
+  doing = '';
+  trouble = '';
+  /** How many files wait for a program, and when it last was all done. */
+  waits = 0;
+  last = 0;
+  running = false;
+  cloud: Cloud | null = null;
+  timer: NodeJS.Timeout | null = null;
+  next: NodeJS.Timeout | null = null;
+  /** When the next look is. */
+  at = 0;
+  watch: fs.FSWatcher | null = null;
+  going: Promise<void> | null = null;
+  /** Whether there's to be another right after, and of everything. */
+  more = false;
+  every = false;
+
   constructor({
     drive,
     live,
@@ -96,44 +239,34 @@ class Syncing {
     came = () => {},
     rules = {},
     now = Date.now,
-  }) {
-    Object.assign(this, {
-      drive,
-      keep,
-      setting,
-      snapshot,
-      near,
-      told,
-      came,
-      rules,
-      now,
-    });
+  }: About) {
+    this.drive = drive;
+    this.keep = keep;
+    this.setting = setting;
+    this.snapshot = snapshot;
+    this.near = near;
+    this.told = told;
+    this.came = came;
+    this.rules = rules;
+    this.now = now;
     this.file = path.join(keep, 'syncing.json');
     this.copied = path.join(keep, 'moved.json');
-    this.left = []; // what couldn't be brought over after a move
     // off: what isn't to be on this computer: 'books', 'vids'
-    const {
-      off = [],
-      was,
-      where,
-      paused,
-      closed,
-      mine: had,
-    } = read(this.file) || {};
+    const {off = [], mine: had, step: _, ...rest} = read<Settings>(this.file);
     this.s = {
       step: using ? 'on' : 'filling',
       mine: using || had || mine,
       off,
-      was,
-      where,
-      paused,
-      closed,
+      ...rest,
     };
-    this.doing = '';
     this.line = live({
-      address: () => drive.live(),
-      news: () => this.soon(GATHER),
-      state: () => told(),
+      address: async () => drive.live(),
+      news: () => {
+        this.soon(GATHER);
+      },
+      state: () => {
+        told();
+      },
     });
   }
   save() {
@@ -143,8 +276,8 @@ class Syncing {
 
   // ---- what you do
 
-  pause(on) {
-    this.s.paused = on;
+  pause(on: boolean) {
+    this.s = {...this.s, paused: on};
     this.save();
     if (on) {
       this.cloud?.stop();
@@ -156,8 +289,8 @@ class Syncing {
    * Whether it goes on while the pane is closed (main.ts). It does, until you
    * say otherwise.
    */
-  whileClosed(on) {
-    this.s.closed = !!on;
+  whileClosed(on: boolean) {
+    this.s = {...this.s, closed: on};
     this.save();
   }
   get goesOn() {
@@ -168,32 +301,30 @@ class Syncing {
   /** Every file is here: the pane works from this folder from now on. */
   use() {
     write(this.setting, {courses: this.s.mine});
-    this.s.step = 'on';
+    this.s = {...this.s, step: 'on'};
     this.cloud = null; // the next one no longer fills
     this.save();
   }
   /**
    * Have the books, or the saved vids, on this computer, or only in OneDrive.
    */
-  want(which, on) {
-    if (!['books', 'vids'].includes(which)) return;
-    this.s.off = [
-      ...this.s.off.filter(x => x !== which),
-      ...(on ? [] : [which]),
-    ];
+  want(which: string, on: boolean) {
+    if (which !== 'books' && which !== 'vids') return;
+    const rest = this.s.off.filter(x => x !== which);
+    this.s = {...this.s, off: on ? rest : [...rest, which]};
     this.save();
     this.soon(0);
   }
   /** What's only in OneDrive: each file's full path here, as if it were. */
   away() {
     return new Set(
-      Object.keys(this.cloud?.off || {}).map(p =>
+      Object.keys(this.cloud?.off ?? {}).map(p =>
         path.join(this.s.mine, ...p.split('/')),
       ),
     );
   }
   /** One of those, fetched to open it now. */
-  async lend(file) {
+  async lend(file: string) {
     if (!this.cloud) {
       throw new Trouble(
         "The pane hasn't looked in your OneDrive yet. Try again in a moment.",
@@ -209,9 +340,9 @@ class Syncing {
    * Move the courses to another folder, an empty one. Gives what's wrong, or
    * nothing once it's done: then the pane starts again with it.
    */
-  async move(to) {
+  async move(to: string) {
     const from = this.s.mine;
-    const inside = (a, b) =>
+    const inside = (a: string, b: string) =>
       !path.relative(a, b).startsWith('..') &&
       !path.isAbsolute(path.relative(a, b));
     if (inside(from, to) || inside(to, from)) {
@@ -227,8 +358,8 @@ class Syncing {
     try {
       let size = 0;
       let done = 0;
-      const all = [];
-      const go = rel => {
+      const all: Array<[p: string[], s: fs.Stats]> = [];
+      const go = (rel: string[]) => {
         for (const d of fs.readdirSync(path.join(from, ...rel), {
           withFileTypes: true,
         })) {
@@ -253,10 +384,11 @@ class Syncing {
         fs.mkdirSync(path.dirname(f), {recursive: true});
         await fs.promises.copyFile(path.join(from, ...p), f);
         fs.utimesSync(f, s.atime, s.mtime);
-        this.doing = `Moving: ${mb((done += s.size))} of ${mb(size)}.`;
+        done += s.size;
+        this.doing = `Moving: ${mb(done)} of ${mb(size)}.`;
         this.told();
       }
-      const same = {};
+      const same: Record<string, Copied> = {};
       const no = await this.differs(from, to, same);
       if (no.length) {
         return `Not everything arrived the same, so the pane stays where it is: ${no.slice(0, 3).join(', ')}.`;
@@ -271,10 +403,11 @@ class Syncing {
       return '';
     } catch (e) {
       if (this.s.mine !== from) {
-        this.s = {...this.s, mine: from, was: undefined};
+        const {was: _, ...rest} = this.s;
+        this.s = {...rest, mine: from};
         this.save();
       }
-      return `It couldn't be moved, so the pane stays where it is: ${e.message}`;
+      return `It couldn't be moved, so the pane stays where it is: ${wordsOf(e)}`;
     } finally {
       this.doing = '';
       if (this.s.mine === from) this.start();
@@ -291,8 +424,8 @@ class Syncing {
     const {was, mine} = this.s;
     this.left = [];
     if (!was || was === mine || !courses(mine) || !fs.existsSync(was)) return;
-    const had = read(this.copied);
-    const files = had?.from === was && had.to === mine ? had.files : null;
+    const had = read<Moved>(this.copied);
+    const files = had.from === was && had.to === mine ? had.files : null;
     // Moved by a version that noted nothing: what's from after the move
     const since = files ? 0 : (stat(this.setting)?.mtimeMs ?? Infinity);
     try {
@@ -315,12 +448,12 @@ class Syncing {
         }
       }
     } catch (e) {
-      this.left.push(e.message);
+      this.left.push(wordsOf(e));
     }
     this.told();
   }
   /** One of those. first: what was copied. h: what's in it now. */
-  async brings(f, p, first, h) {
+  async brings(f: string, p: string, first: string | undefined, h: string) {
     const to = path.join(this.s.mine, ...p.split('/'));
     const there = fs.existsSync(to) ? await hash(to) : null;
     if (there === h) return;
@@ -353,14 +486,15 @@ class Syncing {
    * Once all of that is in the new folder, the one before goes to the recycle
    * bin. trash(folder).
    */
-  async clear(trash) {
+  async clear(trash: (folder: string) => Promise<unknown>) {
     const {was, mine} = this.s;
     // Not while the new one isn't there, such as on a disk that's not plugged in
     if (!was || was === mine || !courses(mine)) return;
     await this.bring(); // right before it goes
     if (this.left.length) return;
     if (fs.existsSync(was)) await trash(was);
-    delete this.s.was;
+    const {was: _, ...rest} = this.s;
+    this.s = rest;
     fs.rmSync(this.copied, {force: true});
     this.save();
   }
@@ -376,16 +510,16 @@ class Syncing {
    * The files that aren't the same in two folders. same: gets the size, the
    * time, and the check value of each one that is.
    */
-  async differs(from, to, same) {
+  async differs(from: string, to: string, same: Record<string, Copied>) {
     const a = list(from);
     const b = list(to);
-    const out = [];
+    const out: string[] = [];
     for (const p of new Set([...a.keys(), ...b.keys()])) {
       const f = a.get(p);
       const g = b.get(p);
       // Looked at first: what's written while it's read is newer than this
-      const s = f && fs.statSync(f);
-      if (f && g && s.size === fs.statSync(g).size) {
+      const s = f ? fs.statSync(f) : null;
+      if (s && f && g && s.size === fs.statSync(g).size) {
         const h = await hash(g);
         if (h === (await hash(f))) same[p] = {s: s.size, t: s.mtimeMs, h};
       }
@@ -395,8 +529,9 @@ class Syncing {
     return out;
   }
 
-  kept(p) {
-    return !this.s.off.includes(kind(p));
+  kept(p: string) {
+    const its = kind(p);
+    return !its || !this.s.off.includes(its);
   }
 
   // ---- when
@@ -405,7 +540,7 @@ class Syncing {
     if (!this.drive.signedIn || this.timer) return;
     fs.mkdirSync(this.s.mine, {recursive: true});
     this.timer = setInterval(() => this.soon(0), LOOK);
-    this.timer.unref?.();
+    this.timer.unref();
     try {
       this.watch = fs.watch(this.s.mine, {recursive: true}, (_, f) => {
         if (!f || !passed(path.basename(f))) this.soon(REST);
@@ -425,7 +560,7 @@ class Syncing {
     if (this.timer && this.s.step === 'on') {
       await Promise.race([
         this.run(),
-        new Promise(resolve => {
+        new Promise<void>(resolve => {
           setTimeout(resolve, ms);
         }),
       ]);
@@ -433,8 +568,8 @@ class Syncing {
     this.stop();
   }
   stop() {
-    clearInterval(this.timer);
-    clearTimeout(this.next);
+    if (this.timer) clearInterval(this.timer);
+    if (this.next) clearTimeout(this.next);
     this.timer = null;
     this.next = null;
     this.watch?.close();
@@ -442,50 +577,53 @@ class Syncing {
     this.line.end();
     this.cloud?.stop();
   }
-  soon(ms) {
+  soon(ms: number) {
     const at = this.now() + ms;
     if (this.next && this.at <= at && ms) return;
-    clearTimeout(this.next);
+    if (this.next) clearTimeout(this.next);
     this.at = at;
     this.next = setTimeout(() => {
       this.next = null;
-      this.run();
+      void this.run();
     }, ms);
   }
 
   /** One at a time. One that's asked for meanwhile comes after it. */
-  run(all = false) {
+  async run(all = false) {
     if (this.going) {
       this.more = true;
       this.every ||= all;
-      return this.going;
+    } else {
+      this.going = this.rounds(all).finally(() => {
+        this.going = null;
+      });
     }
-    return (this.going = (async () => {
-      do {
-        this.more = false;
-        const every = all || this.every;
-        this.every = false;
-        all = false;
-        await this.once(every);
-      } while (this.more && !this.trouble && !this.s.paused);
-    })().finally(() => {
-      this.going = null;
-    }));
+    await this.going;
   }
-  async once(all) {
+  async rounds(all: boolean) {
+    this.every ||= all;
+    do {
+      this.more = false;
+      const {every} = this;
+      this.every = false;
+      await this.once(every);
+    } while (this.more && !this.trouble && !this.s.paused);
+  }
+  async once(all: boolean) {
     if (this.s.paused || !this.drive.signedIn) return;
     this.running = true;
     this.told();
     try {
-      this.s.where ||= await this.place();
-      if (!this.cloud || this.cloud.root !== this.s.mine) {
+      const where = this.s.where || (await this.place());
+      if (!this.s.where) this.s = {...this.s, where};
+      if (this.cloud?.root !== this.s.mine) {
         this.cloud = new Cloud({
           root: this.s.mine,
           keep: this.keep,
           drive: this.drive,
-          where: this.s.where,
+          where,
           ...(this.s.step === 'filling' && {
-            near: this.near(this.s.where),
+            near: this.near(where),
             first: true,
           }),
           tell: t => {
@@ -514,7 +652,7 @@ class Syncing {
     } catch (e) {
       if (!this.cloud?.stopped) {
         this.trouble =
-          e instanceof Trouble ? e.message : `Syncing stopped: ${e.message}`;
+          e instanceof Trouble ? e.message : `Syncing stopped: ${wordsOf(e)}`;
       }
     }
     this.running = false;
@@ -527,7 +665,7 @@ class Syncing {
    * around the courses.
    */
   async place() {
-    const find = async end =>
+    const find = async (end: string) =>
       (await this.drive.named(path.posix.basename(end)))
         .filter(p => p.endsWith(end))
         .map(p => p.slice(0, -end.length));
@@ -541,7 +679,8 @@ class Syncing {
         ),
       ];
     }
-    if (!all.length) {
+    const [one] = all;
+    if (!one) {
       throw new Trouble(
         "Your courses weren't found in your OneDrive. A course is a folder with agent/course/course.json in it.",
       );
@@ -551,11 +690,11 @@ class Syncing {
         `There's more than one folder with courses in your OneDrive: ${all.join(', ')}.`,
       );
     }
-    return all[0];
+    return one;
   }
 
   /** For Settings, and the menu's button. */
-  status() {
+  status(): Status {
     const {step, paused, mine, off} = this.s;
     const c = this.cloud;
     return {
@@ -565,21 +704,21 @@ class Syncing {
       closed: this.s.closed !== false,
       mine,
       off,
-      late: c?.late || null,
+      late: c?.late ?? null,
       share: c?.share ?? null,
-      size: Object.values(c?.state.files || {}).reduce(
-        (n, f) => n + (f.s || 0),
+      size: Object.values(c?.state.files ?? {}).reduce(
+        (n, f) => n + (f.s ?? 0),
         0,
       ),
-      running: !!this.running,
+      running: this.running,
       doing: this.doing,
-      trouble: this.trouble || '',
+      trouble: this.trouble,
       // Apart from that: it's never why a sign-in didn't work
       left: this.left.length ? this.leftOver() : '',
-      last: this.last || 0,
-      waits: this.waits || 0,
+      last: this.last,
+      waits: this.waits,
       line: this.line.on,
-      asks: Object.entries(c?.state.asks || {})
+      asks: Object.entries(c?.state.asks ?? {})
         .filter(([, q]) => !q.pick)
         .map(([p, q]) => ({path: p, ...q})),
       many: c?.state.many
@@ -587,12 +726,12 @@ class Syncing {
         : null,
     };
   }
-  choose(p, pick, here, there) {
+  choose(p: string, pick: Choice, here: string, there: string) {
     const ok = !!this.cloud?.choose(p, pick, here, there);
     if (ok) this.soon(0);
     return ok;
   }
-  chooseMany(pick) {
+  chooseMany(pick: 'yes' | 'no') {
     const ok = !!this.cloud?.chooseMany(pick);
     if (ok) this.soon(0);
     return ok;

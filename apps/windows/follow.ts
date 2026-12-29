@@ -10,31 +10,27 @@ import dgram from 'node:dgram';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import {codeOf, readOwn} from '../shared/rules/sure.ts';
 
 const PORT = 47_402;
 const EVERY = 1000; // ms
 // a home or school network's own addresses
 const PRIVATE = /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)\d+(\.\d+)*$/;
 // for tests: only to this address, "127.0.0.1:47402"
-const TO = process.env.STUDY_PANE_FOLLOW;
+const TO = process.env['STUDY_PANE_FOLLOW'];
 
 /**
  * This computer's own addresses, each with the one that reaches everyone on its
  * network.
  */
 function networks(all = os.networkInterfaces()) {
-  const n = a => a.split('.').reduce((t, x) => t * 256 + Number(x), 0);
-  const text = v =>
+  const n = (a: string) =>
+    a.split('.').reduce((t, x) => t * 256 + Number(x), 0);
+  const text = (v: number) =>
     [24, 16, 8, 0].map(s => Math.floor(v / 2 ** s) % 256).join('.');
   return Object.values(all)
-    .flat()
-    .filter(
-      i =>
-        i &&
-        (i.family === 'IPv4' || i.family === 4) &&
-        !i.internal &&
-        PRIVATE.test(i.address),
-    )
+    .flatMap(i => i ?? [])
+    .filter(i => i.family === 'IPv4' && !i.internal && PRIVATE.test(i.address))
     .map(i => {
       const size = 2 ** 32 - n(i.netmask);
       const from = n(i.address);
@@ -45,26 +41,43 @@ function networks(all = os.networkInterfaces()) {
 /**
  * 12 random bytes, the text encrypted with AES-256-GCM, and its 16-byte seal.
  */
-function seal(text, key) {
+function seal(text: string, key: Buffer) {
   const iv = crypto.randomBytes(12);
   const c = crypto.createCipheriv('aes-256-gcm', key, iv);
   return Buffer.concat([iv, c.update(text, 'utf8'), c.final(), c.getAuthTag()]);
 }
 
+/** What the tablet is told of the vid that's open. */
+export interface Open {
+  readonly key: string;
+  readonly path: string;
+  readonly title: string;
+  readonly page: number | null;
+  readonly done: boolean;
+}
+interface Way {
+  readonly socket: dgram.Socket;
+  readonly ready: Promise<void>;
+}
+
 class Follow {
+  readonly dir: string;
+  readonly now: () => Open | null;
+  readonly sockets = new Map<string, Way>();
+  timer: NodeJS.Timeout | null = null;
+  bye = 0;
+  was: number | string | null = '';
+  secret: Buffer | null = null;
+  looked = 0;
+  known: string[] = [];
+
   /**
    * `dir` is cloud.sync/tablet/link/. `now` gives { key, path, title, page,
    * done } for the vid that's open, or null.
    */
-  constructor(dir, now) {
-    Object.assign(this, {
-      dir,
-      now,
-      sockets: new Map(),
-      timer: null,
-      bye: 0,
-      was: '',
-    });
+  constructor(dir: string, now: () => Open | null) {
+    this.dir = dir;
+    this.now = now;
   }
 
   key() {
@@ -72,20 +85,27 @@ class Follow {
     const f = path.join(this.dir, 'key.json');
     // half synced: try again next time, and never write over it
     try {
-      const k = Buffer.from(JSON.parse(fs.readFileSync(f, 'utf8')).key, 'hex');
-      if (k.length === 32) return (this.secret = k);
+      const k = Buffer.from(
+        readOwn<{key: string}>(fs.readFileSync(f, 'utf8')).key,
+        'hex',
+      );
+      if (k.length === 32) {
+        this.secret = k;
+        return k;
+      }
     } catch (e) {
-      if (e.code !== 'ENOENT') return null;
+      if (codeOf(e) !== 'ENOENT') return null;
     }
     fs.mkdirSync(this.dir, {recursive: true});
     const k = crypto.randomBytes(32);
     fs.writeFileSync(f, JSON.stringify({key: k.toString('hex')}), {flag: 'wx'});
-    return (this.secret = k);
+    this.secret = k;
+    return k;
   }
 
   /** Where the tablets last were, from the files they leave. */
   devices() {
-    if (Date.now() - (this.looked || 0) < 15_000) return this.known;
+    if (Date.now() - this.looked < 15_000) return this.known;
     this.looked = Date.now();
     this.known = [];
     try {
@@ -93,9 +113,11 @@ class Follow {
         if (/^at\..+\.json$/.test(f)) {
           try {
             this.known.push(
-              ...JSON.parse(
+              ...readOwn<{at: unknown[]}>(
                 fs.readFileSync(path.join(this.dir, f), 'utf8'),
-              ).at.filter(a => typeof a === 'string' && PRIVATE.test(a)),
+              )
+                .at.filter(a => typeof a === 'string')
+                .filter(a => PRIVATE.test(a)),
             );
           } catch {
             /* half synced */
@@ -108,33 +130,41 @@ class Follow {
     return this.known;
   }
 
-  send(buffer, from, to, port = PORT) {
-    let s = this.sockets.get(from);
-    if (!s) {
-      s = dgram.createSocket('udp4');
-      // that network is gone
-      s.on('error', () => {
-        this.sockets.delete(from);
+  send(buffer: Buffer, from: string, to: string, port = PORT) {
+    const way = this.sockets.get(from) ?? this.open(from);
+    // the network went away; the next one tries again
+    way.ready
+      .then(() => {
+        way.socket.send(buffer, port, to, () => {});
+      })
+      .catch(() => {});
+  }
+  /** A way out to the network this address is on. */
+  open(from: string): Way {
+    const s = dgram.createSocket('udp4');
+    // that network is gone
+    s.on('error', () => {
+      this.sockets.delete(from);
+      try {
+        s.close();
+      } catch {
+        /* closed already */
+      }
+    });
+    const ready = new Promise<void>(resolve => {
+      s.bind(0, from, () => {
         try {
-          s.close();
+          s.setBroadcast(true);
         } catch {
-          /* closed already */
+          /* one address at a time still works */
         }
+        resolve();
       });
-      s.ready = new Promise(resolve => {
-        s.bind(0, from, () => {
-          try {
-            s.setBroadcast(true);
-          } catch {
-            /* one address at a time still works */
-          }
-          resolve();
-        });
-      });
-      s.unref();
-      this.sockets.set(from, s);
-    }
-    s.ready.then(() => s.send(buffer, port, to, () => {})).catch(() => {}); // the network went away; the next one tries again
+    });
+    s.unref();
+    const way = {socket: s, ready};
+    this.sockets.set(from, way);
+    return way;
   }
 
   tell() {
@@ -142,13 +172,16 @@ class Follow {
       const v = this.now();
       const text = JSON.stringify({...v, at: Date.now()});
       // said a few times that nothing is open
-      if (!v && this.bye++ > 3) return this.stop();
+      if (!v && this.bye++ > 3) {
+        this.stop();
+        return;
+      }
       if (v) this.bye = 0;
       const key = this.key();
       if (!key) return;
       const b = seal(text, key);
       if (TO) {
-        const [host, port] = TO.split(':');
+        const [host = '', port] = TO.split(':');
         this.send(b, '127.0.0.1', host, Number(port));
         return;
       }
@@ -171,7 +204,7 @@ class Follow {
     this.bye = 0;
     if (!this.timer) {
       this.timer = setInterval(() => this.tell(), EVERY);
-      this.timer.unref?.();
+      this.timer.unref();
     }
     this.tell();
   }
@@ -179,17 +212,17 @@ class Follow {
    * The vid is at this page now. Only a new one is worth telling before the
    * next second.
    */
-  moved(to) {
+  moved(to: number | string | null) {
     if (!this.timer || to === this.was) return;
     this.was = to;
     this.tell();
   }
   stop() {
-    clearInterval(this.timer);
+    if (this.timer) clearInterval(this.timer);
     this.timer = null;
-    for (const s of this.sockets.values()) {
+    for (const {socket} of this.sockets.values()) {
       try {
-        s.close();
+        socket.close();
       } catch {
         /* closed already */
       }

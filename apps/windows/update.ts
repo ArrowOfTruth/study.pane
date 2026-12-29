@@ -8,17 +8,26 @@ import {spawn} from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import {Said, readOwn} from '../shared/rules/sure.ts';
+
+/** A version of the pane, as version.json has it. pane: what it's made from. */
+export interface Version {
+  readonly version: string;
+  readonly pane?: string;
+  readonly size: number;
+  readonly sha256: string;
+}
 // version.json says what's there: its version, size, and SHA-256. The variable
 // is for tests
 const REPO = 'https://github.com/ArrowOfTruth/study.pane';
 const LATEST =
-  process.env.STUDY_PANE_LATEST || `${REPO}/releases/latest/download`;
+  process.env['STUDY_PANE_LATEST'] || `${REPO}/releases/latest/download`;
 const SETUP = 'study.pane.setup.exe';
 const MOST = 400e6;
 
-const read = f => {
+const read = (f: string) => {
   try {
-    return JSON.parse(fs.readFileSync(f, 'utf8'));
+    return readOwn<Version>(fs.readFileSync(f, 'utf8'));
   } catch {
     return null;
   }
@@ -27,31 +36,42 @@ const read = f => {
  * Whether a is a later version than b, and not the same pane released again
  * with only the Android app changed.
  */
-function later(a, b) {
-  if (!a || !a.version || a.pane === b.pane) return false;
-  const [x, y] = [a, b].map(v => v.version.split('.').map(Number));
+function later(
+  a: Pick<Version, 'pane' | 'version'> | null | undefined,
+  b: Pick<Version, 'pane' | 'version'>,
+) {
+  if (!a?.version || a.pane === b.pane) return false;
+  const parts = (v: string) => v.split('.').map(Number);
+  const [x, y] = [parts(a.version), parts(b.version)];
   const n = x.findIndex((v, i) => v !== y[i]);
-  return n !== -1 && x[n] > (y[n] || 0);
+  return n !== -1 && Number(x[n]) > (y[n] ?? 0);
 }
-const sha = f =>
+const sha = (f: string) =>
   crypto.createHash('sha256').update(fs.readFileSync(f)).digest('hex');
 
 class Update {
+  readonly at: string;
+  readonly mine: Version | null;
+  readonly setup: string;
+  /** How much of a newer one has come so far, from 0 to 1. */
+  got = 0;
+  /** The newer version that's here. */
+  newer: Version | null;
+  going: Promise<void> | null = null;
+
   /**
    * at: the folder a newer one is kept in until it's installed. mine: what this
    * one says of itself.
    */
   constructor(
-    at,
-    mine = process.env.STUDY_PANE_VERSION ||
+    at: string,
+    mine = process.env['STUDY_PANE_VERSION'] ||
       path.join(import.meta.dirname, '../..', 'version.json'),
   ) {
     this.at = at;
     this.mine = read(mine);
-    this.got = 0; // how much of a newer one has come so far, from 0 to 1
     this.setup = path.join(at, SETUP);
     const had = this.mine && read(path.join(at, 'version.json'));
-    // the newer version that's here
     this.newer =
       had && later(had, this.mine) && fs.existsSync(this.setup) ? had : null;
     if (this.mine && !this.newer) this.clear(); // it was installed
@@ -76,24 +96,26 @@ class Update {
    * once, and it comes meanwhile. Throws, in words to show, when that didn't
    * work.
    */
-  look(found) {
-    return !this.mine
-      ? Promise.resolve()
-      : (this.going ||= this.get(found).finally(() => {
-          this.going = null;
-        }));
+  async look(found?: (v: Version) => void) {
+    if (!this.mine) return;
+    this.going ??= this.get(this.mine, found).finally(() => {
+      this.going = null;
+    });
+    await this.going;
   }
 
-  async get(found) {
+  async get(mine: Version, found?: (v: Version) => void) {
     const o = await this.ask('version.json')
-      .then(r => r.json())
-      .catch(e => {
-        throw e.said ? e : new Error("GitHub's answer couldn't be read.");
+      .then(async r => readOwn<{windows: Version}>(await r.text()))
+      .catch((e: unknown) => {
+        if (e instanceof Said) throw e;
+        throw new Error("GitHub's answer couldn't be read.");
       });
-    if (!later(o.windows, this.newer || this.mine)) {
-      return this.newer ? undefined : this.clear();
+    if (!later(o.windows, this.newer ?? mine)) {
+      if (!this.newer) this.clear();
+      return;
     }
-    const {version, pane, size, sha256} = o.windows;
+    const {version, size, sha256} = o.windows;
     const part = `${this.setup}.part`;
     const h = crypto.createHash('sha256');
     this.got = 0;
@@ -102,19 +124,16 @@ class Update {
     let n = 0;
     const to = await fs.promises.open(part, 'w');
     try {
-      for await (const b of (await this.ask(SETUP)).body) {
-        if ((n += b.length) > Math.min(size, MOST)) break;
+      for await (const b of (await this.ask(SETUP)).body ?? []) {
+        n += b.length;
+        if (n > Math.min(size, MOST)) break;
         h.update(b);
         await to.write(b);
         this.got = n / size;
       }
     } catch (e) {
-      throw e.said
-        ? e
-        : Object.assign(
-            new Error("GitHub can't be reached now. Try again later."),
-            {said: true},
-          );
+      if (e instanceof Said) throw e;
+      throw new Said("GitHub can't be reached now. Try again later.");
     } finally {
       await to.close();
     }
@@ -127,28 +146,23 @@ class Update {
     // never an old line beside a new file
     fs.rmSync(path.join(this.at, 'version.json'), {force: true});
     fs.renameSync(part, this.setup);
-    this.newer = {version, pane, size, sha256};
+    const {pane} = o.windows;
+    this.newer = {version, ...(pane && {pane}), size, sha256};
     fs.writeFileSync(
       path.join(this.at, 'version.json'),
       JSON.stringify(this.newer),
     );
   }
 
-  async ask(name) {
-    let r;
+  async ask(name: string) {
+    let r: Response;
     try {
       r = await fetch(`${LATEST}/${name}`, {cache: 'no-store'});
     } catch {
-      throw Object.assign(
-        new Error("GitHub can't be reached now. Try again later."),
-        {said: true},
-      );
+      throw new Said("GitHub can't be reached now. Try again later.");
     }
     if (!r.ok) {
-      throw Object.assign(
-        new Error(`GitHub has no newer version to give now (${r.status}).`),
-        {said: true},
-      );
+      throw new Said(`GitHub has no newer version to give now (${r.status}).`);
     }
     return r;
   }

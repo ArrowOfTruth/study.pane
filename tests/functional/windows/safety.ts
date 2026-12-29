@@ -123,6 +123,30 @@ export const run = async t => {
     'a note with a script in it is only its words',
     clean,
   );
+  // what a page sends is turned into what it has to be, before any of it runs in
+  // a window or gets into a file
+  const vid = 'kite.101|vid:madeup01801';
+  await js(m, `pane.open('${vid}')`);
+  const v = await until(() => byKind('vid')[0], 8000);
+  if (v) {
+    const plays = "document.querySelector('video')?.readyState>0";
+    await until(async () => js(v, plays).catch(() => false), 20_000);
+    await js(m, `pane.jump('${vid}','0,window.hit=1')`);
+    await calm();
+  }
+  say(
+    v && (await js(v, 'window.hit??0')) === 0,
+    'code sent in place of a time in a vid never runs',
+  );
+  const sent = await js<{id: string; last: number; got: unknown}>(
+    m,
+    `(async()=>{const {id,last}=data.courses.find(c=>c.code==='kite.101').groups.flatMap(g=>g.units).flatMap(u=>u.items).find(i=>i.type==='reading'&&i.last>i.first);const got=await pane.place(String(last),'kite.101|'+id,true);await pane.sync(true);return {id,last,got}})()`,
+  );
+  say(
+    sent.got === sent.last && t.J('kite.101')?.items[sent.id]?.at === sent.last,
+    'and a page sent as text is kept as a number',
+    [sent, t.J('kite.101')?.items[sent.id]],
+  );
   say(
     (await js(
       m,

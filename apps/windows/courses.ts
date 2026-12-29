@@ -25,15 +25,120 @@ import path from 'node:path';
 import * as maps from '../shared/rules/maps.ts';
 import {load as mapOf} from './maps.ts';
 import * as where from './where.ts';
+import type {
+  Course,
+  Covered,
+  Dates,
+  Day,
+  FoundCourse,
+  FoundItem,
+  Link,
+  List,
+  Meets,
+  Side,
+  Unit,
+} from '../shared/rules/list.ts';
+import type {AnswerPage, SlidePage} from '../shared/page/pane.ts';
+import {readOwn, sure} from '../shared/rules/sure.ts';
 
-const read = p => {
+/** A kind of file, as apps/shared/kinds.json has it. */
+export interface KindOf {
+  readonly untracked?: boolean;
+  readonly id: string;
+  readonly label: string;
+  readonly level: 'source' | 'product' | 'agent' | 'record';
+  readonly units: string[];
+  readonly folder?: string;
+  readonly from?: string | null;
+  readonly in?: string;
+  readonly titled?: boolean;
+  readonly part?: boolean;
+  readonly topic?: boolean;
+  readonly file: string;
+  readonly ext: string[];
+  readonly need: string;
+  readonly tick?: 'sections' | 'once' | 'vid';
+}
+/** What sets a file apart from others of its kind. */
+interface Apart {
+  readonly part: string;
+  readonly topic: string;
+  readonly ext: string;
+}
+/** A file of a kind. */
+interface Found extends Apart {
+  readonly file: string;
+  readonly from: string;
+}
+/** A book, as course.json has it. */
+interface Book {
+  readonly id: string;
+  readonly short?: string;
+}
+/** What a course.json says that the pane shows. */
+interface About {
+  readonly code?: string;
+  readonly name?: string;
+  readonly title?: string;
+  readonly color?: number;
+  readonly professor?: string;
+  readonly other_books?: Record<string, Partial<Book>>;
+  readonly extracurricular_sources?: FoundCourse['speakers'];
+  readonly lecture_book?: Book;
+  readonly lab_book?: Book;
+}
+/** A section's row in a Reading table. */
+interface Row {
+  readonly section: string;
+  readonly title: string;
+  readonly printed: string;
+  readonly first: number;
+  readonly last: number;
+}
+/** A unit's part of a book's readme. */
+interface Part {
+  readonly scope: string;
+  readonly pdf: string | null;
+  readonly rows: Row[];
+}
+/** A chapter or an exercise, as schedule.md lists it. */
+interface Listed {
+  readonly unit: string;
+  readonly title: string;
+  readonly not: string;
+}
+/** An exam or a practical, as schedule.md has it. */
+interface Tested {
+  readonly id: string;
+  readonly label: string;
+  readonly side: Side;
+  readonly units: Listed[];
+}
+/** A course, while it's read. */
+interface Reads {
+  readonly folder: string;
+  readonly repo: string;
+  readonly code: string;
+  readonly kinds: KindOf[];
+  readonly others: string[];
+  readonly books: string[];
+  readonly known: string[];
+  readonly readings: ReadonlyMap<string, Part[]>;
+  readonly main: (side: Side) => string | null;
+  readonly who: (from: string) => string;
+  readonly speakers: (all: readonly string[]) => string[];
+}
+type Button = Link<string>;
+
+const read = (p: string | null) => {
+  if (p === null) return '';
   try {
     return fs.readFileSync(p, 'utf8').replaceAll('\r\n', '\n');
   } catch {
     return '';
   }
 };
-const list = (p, want) => {
+const list = (p: string, want: (d: fs.Dirent) => boolean) => {
   try {
     return fs
       .readdirSync(p, {withFileTypes: true})
@@ -44,31 +149,36 @@ const list = (p, want) => {
     return [];
   }
 };
-const dirs = p => list(p, d => d.isDirectory());
-const files = p => list(p, d => d.isFile());
+const dirs = (p: string) => list(p, d => d.isDirectory());
+const files = (p: string) => list(p, d => d.isFile());
 // the endings of all the kinds there are
 const ENDINGS = new Set(
-  JSON.parse(read(where.KINDS)).kinds.flatMap(k => k.ext),
+  readOwn<{kinds: Array<{ext: string[]}>}>(read(where.KINDS)).kinds.flatMap(
+    k => k.ext,
+  ),
 );
 /** Whether the pane opens a file, by its ending: only one that kinds.json has. */
-const opens = file => ENDINGS.has(path.extname(file).slice(1).toLowerCase());
-const plain = s =>
+const opens = (file: string) =>
+  ENDINGS.has(path.extname(file).slice(1).toLowerCase());
+const plain = (s: string) =>
   s
     .replaceAll(/\[([^\]]*)\]\([^)]*\)/g, '$1')
     .replaceAll(/[*`]/g, '')
     .replaceAll(/\s+/g, ' ')
     .trim();
-const cells = line =>
+const cells = (line: string) =>
   line
     .trim()
     .replaceAll(/^\||\|$/g, '')
     .split('|')
     .map(x => plain(x));
-const literal = s => s.replaceAll(/[.*+?^${}()|[\]\\]/g, String.raw`\$&`);
-const two = n => String(n).padStart(2, '0');
+const literal = (s: string) =>
+  s.replaceAll(/[.*+?^${}()|[\]\\]/g, String.raw`\$&`);
+const two = (n: number | string) => String(n).padStart(2, '0');
 // a folder that starts with this holds what you found yourself, or files made
 // from it
 const X = 'extracurricular.';
+const BOTH = ['lec', 'lab'] as const;
 const SIDES = {
   lec: {
     unit: 'chapter',
@@ -84,38 +194,39 @@ const SIDES = {
     book: 'lab_book',
     words: 'Lab manual',
   },
-};
+} as const;
 
 // ---- the readmes and the schedule
 
-let away = new Set();
-const there = f => fs.existsSync(f) || away.has(f);
+let away: ReadonlySet<string> = new Set();
+const there = (f: string) => fs.existsSync(f) || away.has(f);
 /**
  * Each unit's sections of a book's readme ("## ch.18: Long tails"): the unit's
  * scope, the PDF it names, by its place
  *  in the book's folder, and its rows (section, title, printed and PDF pages).
  */
-function readings(text) {
-  const out = [];
+function readings(text: string) {
+  const out: Part[] = [];
   for (const part of text.split(/^## /m).slice(1)) {
-    const of = /^((?:ch|ex)\.\d\d): /.exec(part);
-    if (!of) continue;
-    const rows = [];
+    const scope = /^((?:ch|ex)\.\d\d): /.exec(part)?.[1];
+    if (!scope) continue;
+    const rows: Row[] = [];
     for (const line of part.split('\n')) {
       if (!line.startsWith('|')) continue;
-      const c = cells(line);
-      const n = /^(\d+)(?:[-–](\d+))?$/.exec(c[3] || '');
-      if (c.length !== 4 || !n) continue; // the heading and the line under it
+      const [section = '', title = '', printed = '', pages = '', ...more] =
+        cells(line);
+      const n = /^(\d+)(?:[-–](\d+))?$/.exec(pages);
+      if (more.length || !n) continue; // the heading and the line under it
       rows.push({
-        section: c[0],
-        title: c[1],
-        printed: c[2],
+        section,
+        title,
+        printed,
         first: Number(n[1]),
         last: Number(n[2] || n[1]),
       });
     }
-    const pdf = /`([^`\n]+\.pdf)`/i.exec(part);
-    out.push({scope: of[1], pdf: pdf ? pdf[1] : null, rows});
+    const pdf = /`([^`\n]+\.pdf)`/i.exec(part)?.[1] ?? null;
+    out.push({scope, pdf, rows});
   }
   return out;
 }
@@ -124,22 +235,32 @@ function readings(text) {
  * The vids a speaker's readme lists: title, link, minutes, and the names of its
  * link and saved copy.
  */
-function vids(text) {
-  const out = [];
-  let v = null;
+function vids(text: string) {
+  interface Vid {
+    readonly title: string;
+    readonly url: string;
+    readonly minutes: number | null;
+    readonly key: string;
+    stem: string | null;
+    saved: string | null;
+  }
+  const out: Vid[] = [];
+  let v: Vid | null = null;
   for (const line of text.split('\n')) {
     const m =
       /^- \[[ xX]\] \[([^\]]+)\]\((https?:[^)\s]+)\)\s*(?:\(([^)]*)\))?/.exec(
         line,
       );
     if (m) {
-      const yt = /(?:[?&]v=|youtu\.be\/)([\w-]{11})/.exec(m[2]);
-      const t = /(?:(\d+)\s*h\w*\s*)?(?:(\d+)\s*min)?/.exec(m[3] || '');
+      const [, title = '', url = '', length = ''] = m;
+      const yt = /(?:[?&]v=|youtu\.be\/)([\w-]{11})/.exec(url)?.[1];
+      const [, h, min] =
+        /(?:(\d+)\s*h\w*\s*)?(?:(\d+)\s*min)?/.exec(length) ?? [];
       v = {
-        title: plain(m[1]),
-        url: m[2],
-        minutes: Number(t[1] || 0) * 60 + Number(t[2] || 0) || null,
-        key: yt ? yt[1] : m[2],
+        title: plain(title),
+        url,
+        minutes: Number(h || 0) * 60 + Number(min || 0) || null,
+        key: yt ?? url,
         stem: null,
         saved: null,
       };
@@ -151,7 +272,7 @@ function vids(text) {
       if (line.trim()) v = null;
       continue;
     }
-    const name = path.posix.basename((/`([^`]+)`/.exec(line) || [])[1] || '');
+    const name = path.posix.basename(/`([^`]+)`/.exec(line)?.[1] ?? '');
     if (/\.url$/i.test(name)) {
       v.stem = name.slice(0, -4);
     } else if (/\.(mkv|mp4|webm|mov|m4v|avi)$/i.test(name)) {
@@ -167,46 +288,45 @@ function vids(text) {
  *  { by: the professor, tentative, lec: { time, room }, lab: { ... }, days: [{
  *  day, lec, lab }, or { day, to, off } for a holiday] }
  */
-function dates(text) {
-  const part = (text.split(/^## Dates$/m)[1] || '').split(/^## /m)[0];
-  const iso = (y, m, d) => `${y}-${m}-${d}`;
-  const out = {
-    by: (/^(.+?)\. Lecture: /m.exec(part) || [])[1] || '',
-    tentative: /\*\*Tentative\*\*/.test(part),
+function dates(text: string): Dates | null {
+  const [part = ''] = (text.split(/^## Dates$/m)[1] ?? '').split(/^## /m);
+  const out: Dates & Partial<Record<Side, Meets>> = {
+    by: /^(.+?)\. Lecture: /m.exec(part)?.[1] ?? '',
+    tentative: part.includes('**Tentative**'),
     days: [],
   };
   for (const [side, word] of [
     ['lec', 'Lecture'],
     ['lab', 'Lab'],
-  ]) {
+  ] as const) {
     const m = new RegExp(
       `\\b${word}: [^\\d\\n]*, (\\d+:\\d+[^,\\n]*M), ([^(\\n]+?) \\(`,
     ).exec(part);
-    if (m) out[side] = {time: m[1], room: m[2]};
+    const [, time, room] = m ?? [];
+    if (time && room) out[side] = {time, room};
   }
   for (const line of part.split('\n')) {
-    const [when, lec, lab] = line
+    const [when = '', lec = '', lab] = line
       .trim()
       .replaceAll(/^\||\|$/g, '')
       .split('|');
     const d =
-      /^\s*\w{3}(?:-\w{3})? (\d{4})\.(\d\d)\.(\d\d)(?:-(\d\d))?\s*$/.exec(
-        when || '',
-      );
+      /^\s*\w{3}(?:-\w{3})? (\d{4})\.(\d\d)\.(\d\d)(?:-(\d\d))?\s*$/.exec(when);
     if (!d || lab === undefined) continue;
-    if (d[4]) {
+    const [, y, month, on, end] = d;
+    const first = `${y}-${month}-${on}`;
+    if (end) {
       out.days.push({
-        day: iso(d[1], d[2], d[3]),
-        to: iso(d[1], d[2], d[4]),
+        day: first,
+        to: `${y}-${month}-${end}`,
         off: plain(lec),
       });
       continue;
     }
-    const day = {day: iso(d[1], d[2], d[3])};
+    const day: Day = {day: first};
     const its = {lec: covered(lec, 'lec'), lab: covered(lab, 'lab')};
-    for (const side of ['lec', 'lab']) {
-      if (its[side]) day[side] = its[side];
-    }
+    if (its.lec) day.lec = its.lec;
+    if (its.lab) day.lab = its.lab;
     out.days.push(day);
   }
   return out.days.length ? out : null;
@@ -217,13 +337,14 @@ function dates(text) {
  * 1, long tails" }, or { test: "Exam 1", id: "lec/exam.01", title }. Null if
  * there's no class.
  */
-function covered(cell, side) {
+function covered(cell: string, side: Side): Covered | null {
   const test = /^\*\*((Exam|Practical) (\d+)[^*]*)\*\*$/.exec(cell.trim());
   if (test) {
+    const [, title = '', what = '', n = ''] = test;
     return {
-      test: `${test[2]} ${test[3]}`,
-      id: `${side}/${test[2].toLowerCase()}.${two(test[3])}`,
-      title: test[1],
+      test: `${what} ${n}`,
+      id: `${side}/${what.toLowerCase()}.${two(n)}`,
+      title,
       units: [],
     };
   }
@@ -231,11 +352,11 @@ function covered(cell, side) {
   const quiz = /(?:^|\. )(Quiz \d+.*)$/.exec(words);
   if (/^No class$/i.test(words)) return null;
   return {
-    units: [...cell.matchAll(/`(l(?:ec|ab)\/(?:ch|ex)\.\d\d)`/g)].map(
-      m => m[1],
+    units: [...cell.matchAll(/`(l(?:ec|ab)\/(?:ch|ex)\.\d\d)`/g)].flatMap(
+      m => m[1] ?? [],
     ),
     title: quiz ? words.slice(0, quiz.index) : words,
-    ...(quiz && {quiz: quiz[1]}),
+    ...(quiz && {quiz: quiz[1] ?? ''}),
   };
 }
 
@@ -243,19 +364,19 @@ function covered(cell, side) {
  * The exams and practicals of a schedule.md, in order, each with its units: {
  * unit, title, not: why it isn't tested }.
  */
-function schedule(text) {
-  const out = [];
+function schedule(text: string) {
+  const out: Tested[] = [];
   for (const part of text.split(/^## /m).slice(1)) {
-    const h = /^(Exam|Practical) (\d+)\b/.exec(part);
-    if (!h) continue;
-    const side = h[1] === 'Exam' ? 'lec' : 'lab';
-    const units = [];
+    const [, what, n] = /^(Exam|Practical) (\d+)\b/.exec(part) ?? [];
+    if (!what || !n) continue;
+    const side = what === 'Exam' ? 'lec' : 'lab';
+    const units: Listed[] = [];
     for (const line of part.split('\n')) {
-      const m = /^\|\s*\[?`((?:lec\/ch|lab\/ex)\.\d\d)\/`/.exec(line);
+      const m = /^\|\s*\[?`((?:lec\/ch|lab\/ex)\.\d\d)\/`/.exec(line)?.[1];
       if (!m) continue;
-      const [, title, tested = ''] = cells(line);
+      const [, title = '', tested = ''] = cells(line);
       units.push({
-        unit: m[1],
+        unit: m,
         title,
         not: /^yes/i.test(tested)
           ? ''
@@ -263,8 +384,8 @@ function schedule(text) {
       });
     }
     out.push({
-      id: `${side}/${h[1].toLowerCase()}.${two(h[2])}`,
-      label: `${h[1]} ${Number(h[2])}`,
+      id: `${side}/${what.toLowerCase()}.${two(n)}`,
+      label: `${what} ${Number(n)}`,
       side,
       units,
     });
@@ -281,24 +402,25 @@ const dotted = String.raw`(?:\.([\w-]+(?:\.[\w-]+)*?))?`;
  * Whether a file has a kind's name: { part, topic, ext }, or null. `start` is
  * what its name begins with.
  */
-function named(k, start, name) {
+function named(k: KindOf, start: string, name: string): Apart | null {
   const m = new RegExp(
     `^${literal(start)}${k.part ? dotted : '()'}${literal(k.file)}${k.topic ? dotted : '()'}\\.(${k.ext.map(x => literal(x)).join('|')})$`,
     'i',
   ).exec(name);
-  return m && {part: m[1] || '', topic: m[2] || '', ext: m[3]};
+  const [, part = '', topic = '', ext = ''] = m ?? [];
+  return m && {part, topic, ext};
 }
 
 /**
  * Who a product is from, which only its name says: a book,
  * extracurricular.<speaker>, professor, publisher, or course.
  */
-function whose(c, start, name) {
+function whose(c: Reads, start: string, name: string) {
   const rest = name.slice(start.length + 1);
   return (
     c.known.find(
       w => name.startsWith(`${start}.`) && rest.startsWith(`${w}.`),
-    ) || 'course'
+    ) ?? 'course'
   );
 }
 
@@ -306,12 +428,12 @@ function whose(c, start, name) {
  * The files of a kind for a unit, or for a whole exam: [{ file, from, part,
  * topic, ext }]. `at` is its name (lec/ch.18).
  */
-function found(c, k, at) {
-  const top = path.join(c.repo, k.level, k.folder || '');
+function found(c: Reads, k: KindOf, at: string) {
+  const top = path.join(c.repo, k.level, k.folder ?? '');
   const scope = path.posix.basename(at);
   const start = `${c.code}.${scope}`;
-  const out = [];
-  const right = f =>
+  const out: Found[] = [];
+  const right = (f: string) =>
     !k.from
       ? true
       : k.from === 'book'
@@ -319,12 +441,14 @@ function found(c, k, at) {
         : k.from === 'extracurricular'
           ? f.startsWith(X)
           : f === k.from;
-  const add = (dir, name, from, titled) => {
+  const add = (dir: string, name: string, from: string, titled = false) => {
     const s = start + (from && from !== 'course' ? `.${from}` : '');
-    const m = titled
-      ? name.startsWith(`${scope}.`) &&
-        /\.pdf$/i.test(name) && {part: '', topic: '', ext: 'pdf'}
-      : named(k, s, name);
+    const isTitled = name.startsWith(`${scope}.`) && /\.pdf$/i.test(name);
+    const m = !titled
+      ? named(k, s, name)
+      : isTitled
+        ? {part: '', topic: '', ext: 'pdf'}
+        : null;
     if (!m) return;
     // a longer name wins: "….review.sheet.pdf" isn't a "….pdf" with words of
     // its own
@@ -343,11 +467,12 @@ function found(c, k, at) {
     }
     out.push({file: path.join(dir, name), from, ...m});
   };
-  if (k.in) {
+  const within = k.in;
+  if (within) {
     // a book's own files: source/reading/<book>/<in>/
     for (const from of dirs(top).filter(x => right(x))) {
-      for (const name of files(path.join(top, from, k.in))) {
-        add(path.join(top, from, k.in), name, from, k.titled);
+      for (const name of files(path.join(top, from, within))) {
+        add(path.join(top, from, within), name, from, k.titled);
       }
     }
   } else if (k.level === 'product') {
@@ -367,14 +492,15 @@ function found(c, k, at) {
   return out;
 }
 
-const spoken = s => s.replaceAll('.', ' ').trim();
+const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+const spoken = (s: string) => s.replaceAll('.', ' ').trim();
 
 /**
  * Buttons for a kind's files. When there are several, each says what sets it
  * apart: its own words, or who it's from.
  */
-function buttons(c, k, all) {
-  const label = f => {
+function buttons(c: Reads, k: KindOf, all: readonly Found[]): Button[] {
+  const label = (f: Found) => {
     if (all.length < 2) return k.label;
     const known = k.label.toLowerCase().split(' ');
     const own = [f.part, f.topic]
@@ -406,10 +532,10 @@ function buttons(c, k, all) {
 
 // ---- a course
 
-function unit(c, side, row) {
+function unit(c: Reads, side: Side, row: Listed) {
   const S = SIDES[side];
   const scope = path.posix.basename(row.unit);
-  const u = {
+  const u: Unit<FoundItem, Button> = {
     path: `${c.folder}/${row.unit}`,
     scope,
     kind: side,
@@ -423,9 +549,9 @@ function unit(c, side, row) {
   };
   const kinds = c.kinds.filter(k => k.units.includes(S.unit));
   const main = c.main(side);
-  const books = [main, ...c.others].filter(Boolean);
-  const made = k => found(c, k, row.unit);
-  const missing = (k, what) => {
+  const books = [...(main ? [main] : []), ...c.others];
+  const made = (k: KindOf) => found(c, k, row.unit);
+  const missing = (k: KindOf, what: string) => {
     if (k.need === 'always') {
       (k.level === 'source' ? u.waiting : u.notMade).push(what);
     }
@@ -433,10 +559,12 @@ function unit(c, side, row) {
 
   // the books: the course's own first, then the optional ones, which are never
   // counted
-  const once = kinds.filter(k => k.tick === 'once').map(k => [k, made(k)]);
+  const once = kinds
+    .filter(k => k.tick === 'once')
+    .map((k): [KindOf, Found[]] => [k, made(k)]);
   for (const book of books) {
     const own = {book, bookName: c.who(book), optional: book !== main};
-    for (const [n, {pdf, rows}] of (c.readings.get(book) || [])
+    for (const [n, {pdf, rows}] of (c.readings.get(book) ?? [])
       .filter(r => r.scope === scope)
       .entries()) {
       const file = pdf && path.join(c.repo, 'source', 'reading', book, pdf);
@@ -482,7 +610,7 @@ function unit(c, side, row) {
     k => k.units.includes('vid') && k.level === 'product',
   );
   const words = c.kinds.find(k => k.id === 'vid.words');
-  const without = new Map();
+  const without = new Map<KindOf, number>();
   for (const from of c.speakers(
     dirs(path.join(c.repo, 'source', 'vids', row.unit)),
   )) {
@@ -509,9 +637,9 @@ function unit(c, side, row) {
           c.repo,
           words.level,
           row.unit,
-          words.folder,
+          words.folder ?? '',
           from,
-          `${v.stem}${words.file}.${words.ext[0]}`,
+          `${v.stem}${words.file}.${sure(words.ext[0])}`,
         );
       u.items.push({
         type: 'vid',
@@ -533,7 +661,7 @@ function unit(c, side, row) {
               path.join(
                 c.repo,
                 k.level,
-                k.folder,
+                k.folder ?? '',
                 row.unit,
                 `${v.stem}${k.file}.${e}`,
               ),
@@ -545,21 +673,21 @@ function unit(c, side, row) {
             type: k.id === 'vid.wksht' ? 'vidwksht' : 'vidfile',
             id: `${k.id.replace(/^vid\./, '')}:vid:${v.key}`,
             of: `vid:${v.key}`,
-            label: what[0].toUpperCase() + what.slice(1),
-            title: `${what[0].toUpperCase()}${what.slice(1)}: ${v.title}`,
+            label: capital(what),
+            title: `${capital(what)}: ${v.title}`,
             by,
             file: file || null,
           });
         }
         if (!file && k.need === 'vid') {
-          without.set(k, (without.get(k) || 0) + 1);
+          without.set(k, (without.get(k) ?? 0) + 1);
         }
       }
     }
   }
 
   // everything else is a button
-  for (const level of ['product', 'source']) {
+  for (const level of ['product', 'source'] as const) {
     for (const k of kinds.filter(x => x.level === level)) {
       if (k.tick === 'once') continue;
       const all = made(k);
@@ -578,7 +706,7 @@ function unit(c, side, row) {
     u.fits = maps.fits(
       mapOf(map.file),
       maps.topics(read(path.join(c.repo, 'agent', row.unit, 'readme.md'))),
-      u.items.filter(i => i.type === 'reading' && !i.optional),
+      u.items.filter(i => i.type === 'reading').filter(i => !i.optional),
     );
   }
   for (const [k, n] of without) {
@@ -593,10 +721,10 @@ function unit(c, side, row) {
  * The files for a whole exam or practical (source/<kind>/lec/exam.01/…). Any
  * file there that the pane opens shows: one that fits no kind goes by its name.
  */
-function wholeTest(c, g) {
+function wholeTest(c: Reads, g: Tested) {
   const start = `${c.code}.${path.posix.basename(g.id)}`;
-  const out = [];
-  const seen = new Set();
+  const out: Button[] = [];
+  const seen = new Set<string>();
   for (const k of c.kinds.filter(
     x =>
       x.units.includes(SIDES[g.side].unit) &&
@@ -606,7 +734,7 @@ function wholeTest(c, g) {
     for (const f of all) seen.add(f.file);
     out.push(...buttons(c, k, all));
   }
-  const other = (dir, from) => {
+  const other = (dir: string, from: string) => {
     for (const name of files(dir)) {
       const file = path.join(dir, name);
       const who = from || whose(c, start, name);
@@ -620,7 +748,7 @@ function wholeTest(c, g) {
           .replace(`${who}.`, ''),
       );
       out.push({
-        label: words[0].toUpperCase() + words.slice(1),
+        label: capital(words),
         file,
         by: who.startsWith(X) ? c.who(who) : '',
       });
@@ -639,27 +767,23 @@ function wholeTest(c, g) {
 }
 
 /** The buttons for the course as a whole: its syllabi and course map. */
-function general(c) {
-  const out = [];
+function general(c: Reads) {
+  const out: Button[] = [];
   for (const k of c.kinds.filter(
     x => x.units.includes('general') && ['source', 'product'].includes(x.level),
   )) {
     // product/maps/, or source/syllabus/lec/ and lab/
-    const top = path.join(c.repo, k.level, k.folder);
-    for (const side of k.level === 'product' ? [''] : ['lec', 'lab']) {
-      const dir = path.join(top, side);
-      const all = files(dir)
-        .map(name => ({name, m: named(k, c.code, name)}))
-        .filter(x => x.m)
-        .map(x => ({file: path.join(dir, x.name), from: '', ...x.m}));
+    const top = path.join(c.repo, k.level, k.folder ?? '');
+    for (const side of k.level === 'product' ? [null] : BOTH) {
+      const dir = path.join(top, side ?? '');
+      const all = files(dir).flatMap(name => {
+        const m = named(k, c.code, name);
+        return m ? [{file: path.join(dir, name), from: '', ...m}] : [];
+      });
       const its = buttons(c, k, all);
       // the lecture's syllabus, or the lab's
-      if (side) {
-        for (const l of its) {
-          Object.assign(l, {side, short: its.length === 1 ? k.label : l.label});
-        }
-      }
-      out.push(...its);
+      const short = (l: Button) => (its.length === 1 ? k.label : l.label);
+      out.push(...its.map(l => (side ? {...l, side, short: short(l)} : l)));
     }
   }
   return out;
@@ -671,29 +795,33 @@ function general(c) {
  */
 // elsewhere: files that are only in OneDrive (syncing.ts). They count as there,
 // and are fetched when they're opened
-function scan(root, elsewhere = new Set()) {
+function scan(
+  root: string,
+  elsewhere: ReadonlySet<string> = new Set(),
+): List<FoundCourse> {
   away = elsewhere;
-  const courses = [];
-  const problems = [];
-  const {kinds} = JSON.parse(read(where.KINDS));
+  const courses: FoundCourse[] = [];
+  const problems: string[] = [];
+  const {kinds} = readOwn<{kinds: KindOf[]}>(read(where.KINDS));
   for (const folder of dirs(root)) {
     const repo = path.join(root, folder);
-    let about;
+    let about: About;
     try {
-      about = JSON.parse(read(where.its(repo, 'course.json')));
+      about = readOwn(read(where.its(repo, 'course.json')));
     } catch {
       continue;
     }
-    const others = Object.keys(about.other_books || {}).filter(
+    const others = Object.keys(about.other_books ?? {}).filter(
       b => !b.startsWith('_'),
     );
-    const books = {...about.other_books};
-    const speakers = about.extracurricular_sources || {};
+    const books: Record<string, Partial<Book>> = {...about.other_books};
+    const speakers = about.extracurricular_sources ?? {};
     for (const {book} of Object.values(SIDES)) {
-      if (about[book]) books[about[book].id] = about[book];
+      const its = about[book];
+      if (its) books[its.id] = its;
     }
     const order = Object.keys(speakers).map(s => X + s);
-    const c = {
+    const c: Reads = {
       folder,
       repo,
       code: about.code || folder,
@@ -712,12 +840,11 @@ function scan(root, elsewhere = new Set()) {
           readings(read(path.join(repo, 'source', 'reading', b, 'readme.md'))),
         ]),
       ),
-      main: side => (about[SIDES[side].book] || {}).id || null,
+      main: side => about[SIDES[side].book]?.id ?? null,
       who: from =>
         from.startsWith(X)
-          ? (speakers[from.slice(X.length)] || {}).name ||
-            spoken(from.slice(X.length))
-          : (books[from] || {}).short || spoken(from),
+          ? speakers[from.slice(X.length)]?.name || spoken(from.slice(X.length))
+          : books[from]?.short || spoken(from),
       speakers: all => [
         ...order.filter(s => all.includes(s)),
         ...all.filter(s => !order.includes(s)),
@@ -730,10 +857,10 @@ function scan(root, elsewhere = new Set()) {
         `${name} has no schedule.md, so the pane can't tell what its exams cover.`,
       );
     }
-    const listed = new Set();
-    const groups = [];
+    const listed = new Set<string>();
+    const groups: Course<FoundItem, Button>['groups'] = [];
     for (const g of schedule(text)) {
-      const units = [];
+      const units: Array<Unit<FoundItem, Button>> = [];
       for (const row of g.units) {
         listed.add(row.unit);
         if (fs.existsSync(path.join(repo, 'agent', row.unit))) {
@@ -752,7 +879,7 @@ function scan(root, elsewhere = new Set()) {
     for (const [side, one] of [
       ['lec', /^ch\.\d\d$/],
       ['lab', /^ex\.\d\d$/],
-    ]) {
+    ] as const) {
       for (const d of dirs(path.join(repo, 'agent', side)).filter(
         x => text && one.test(x) && !listed.has(`${side}/${x}`),
       )) {
@@ -766,7 +893,7 @@ function scan(root, elsewhere = new Set()) {
       folder,
       name,
       title: about.title || '',
-      color: about.color,
+      ...(about.color !== undefined && {color: about.color}),
       by: about.professor || '',
       speakers,
       groups,
@@ -781,7 +908,7 @@ function scan(root, elsewhere = new Set()) {
  * A wksht's other PDFs: product/wkshts/lec/ch.18/….wksht.pdf ->
  * product/wksht.answers/lec/ch.18/….wksht.answers.pdf
  */
-const beside = (wksht, what) =>
+const beside = (wksht: string, what: string) =>
   path.join(
     path.dirname(wksht),
     '..',
@@ -791,8 +918,22 @@ const beside = (wksht, what) =>
     ...path.dirname(wksht).split(path.sep).slice(-2),
     path.basename(wksht).replace(/\.pdf$/i, `.${what}.pdf`),
   );
-const answersPdf = wksht => beside(wksht, 'answers');
-const slidesPdf = wksht => beside(wksht, 'slides'); // a vid's only
+const answersPdf = (wksht: string) => beside(wksht, 'answers');
+const slidesPdf = (wksht: string) => beside(wksht, 'slides'); // a vid's only
+
+/** What answer_times.py makes. built: which PDF it's for, by its SHA-256. */
+interface Made {
+  readonly built?: string;
+  readonly slides_built?: string;
+  readonly pages: AnswerPage[];
+  readonly slides: SlidePage[];
+}
+/** A wksht's pages, and what each goes with. */
+export interface Answers {
+  readonly pages: AnswerPage[];
+  readonly slides: SlidePage[];
+  readonly old?: boolean;
+}
 
 /**
  * Which answer page, and which slide's page, goes with which seconds of the
@@ -800,11 +941,11 @@ const slidesPdf = wksht => beside(wksht, 'slides'); // a vid's only
  *  makes them). None if there are none, and "old" if either PDF was built again
  *  since: its pages may have moved.
  */
-function answers(root, wksht) {
+function answers(root: string, wksht: string): Answers {
   // <course>/product/<kind>/lec/ch.18/<name>.pdf, whose records are beside its
   // draft: <course>/agent/lec/ch.18/wkshts/<from>/<name>.pdf.<what>
-  const record = (pdf, what) => {
-    const [course, , , side, unitOf, name] = path
+  const record = (pdf: string, what: string) => {
+    const [course = '', , , side = '', unitOf = '', name = ''] = path
       .relative(root, pdf)
       .split(path.sep);
     const at = path.join(root, course, 'agent', side, unitOf, 'wkshts');
@@ -812,13 +953,13 @@ function answers(root, wksht) {
       .map(from => read(path.join(at, from, `${name}.${what}`)))
       .join('');
   };
-  let t;
+  let t: Made;
   try {
-    t = JSON.parse(record(wksht, 'times.json'));
+    t = readOwn(record(wksht, 'times.json'));
   } catch {
     return {pages: [], slides: []};
   }
-  const built = pdf => record(pdf, 'sha256').split(/\s/)[0];
+  const built = (pdf: string) => record(pdf, 'sha256').split(/\s/)[0];
   const same = built(answersPdf(wksht)) === t.built;
   const slides = t.slides_built && built(slidesPdf(wksht)) === t.slides_built;
   return {

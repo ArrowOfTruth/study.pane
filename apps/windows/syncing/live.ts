@@ -4,6 +4,8 @@
 // again. Microsoft's own offer for this (/me/drive/root/subscriptions/socketIo)
 // speaks Socket.IO 4 over a WebSocket, of which this is the little that's
 // needed. The Android app has the same (Live.kt).
+import {readOwn} from '../../shared/rules/sure.ts';
+
 // ms before it's tried again: at first, at most, and after OneDrive said no
 const FIRST = 5000;
 const MOST = 120_000;
@@ -13,7 +15,30 @@ const LATER = 600_000;
 const ANEW = 3_600_000;
 const EARLY = 120_000;
 
+/** Where OneDrive says to listen, and until when. */
+export interface Address {
+  readonly notificationUrl: string;
+  readonly expirationDateTime?: string;
+}
+/** As much of a WebSocket as this needs. */
+export type Line = Pick<WebSocket, 'close' | 'send'> & {
+  onerror: ((e: never) => void) | null;
+  onclose: ((e: never) => void) | null;
+  onmessage: ((e: MessageEvent) => void) | null;
+};
+
 class Live {
+  on = false;
+  over = false;
+  going: Promise<void> | null = null;
+  close: (() => void) | null = null;
+  wake: (() => void) | null = null;
+  readonly address: () => Promise<Address>;
+  readonly news: () => void;
+  readonly state: (isOpen: boolean) => void;
+  readonly Socket: new (url: string) => Line;
+  readonly first: number;
+
   /**
    * address(): OneDrive's answer (drive.live). news(): something changed.
    * state(whether it's open).
@@ -24,10 +49,18 @@ class Live {
     state = () => {},
     Socket = WebSocket,
     first = FIRST,
+  }: {
+    address: () => Promise<Address>;
+    news: () => void;
+    state?: (isOpen: boolean) => void;
+    Socket?: new (url: string) => Line;
+    first?: number;
   }) {
-    Object.assign(this, {address, news, state, Socket, first});
-    this.on = false;
-    this.over = false;
+    this.address = address;
+    this.news = news;
+    this.state = state;
+    this.Socket = Socket;
+    this.first = first;
   }
   start() {
     if (this.going) return;
@@ -49,20 +82,20 @@ class Live {
       try {
         await this.listen();
       } catch (e) {
-        no = e.wait === -1;
+        no = e instanceof Error && 'wait' in e && e.wait === -1;
       }
       this.set(false);
       if (Date.now() - began > MOST) wait = this.first; // it worked for a while
       if (!this.over) {
-        await new Promise(resolve => {
+        await new Promise<void>(resolve => {
           this.wake = resolve;
-          setTimeout(resolve, no ? LATER : wait).unref?.();
+          setTimeout(resolve, no ? LATER : wait).unref();
         });
       }
       wait = Math.min(MOST, 2 * wait);
     }
   }
-  set(on) {
+  set(on: boolean) {
     if (this.on !== on) {
       this.on = on;
       this.state(on);
@@ -76,17 +109,19 @@ class Live {
       EARLY,
       Math.min(
         ANEW,
-        (Date.parse(its.expirationDateTime) || Infinity) - Date.now() - EARLY,
+        (Date.parse(its.expirationDateTime ?? '') || Infinity) -
+          Date.now() -
+          EARLY,
       ),
     );
     if (this.over) return;
-    await new Promise((resolve, reject) => {
+    await new Promise<void>((resolve, reject) => {
       const w = new this.Socket(
         `${u.protocol === 'https:' ? 'wss' : 'ws'}://${u.host}/socket.io/?${u.search.slice(1)}${u.search ? '&' : ''}EIO=4&transport=websocket`,
       );
-      let quiet;
+      let quiet: NodeJS.Timeout | undefined;
       let patience = 20_000;
-      const end = e => {
+      const end = (e?: Error) => {
         clearTimeout(quiet);
         clearTimeout(over);
         this.close = null;
@@ -115,9 +150,11 @@ class Live {
         hear();
         // open: how often it asks whether we're there. After that long without
         // a word, it's gone
-        if (s[0] === '0') {
+        if (s.startsWith('0')) {
           try {
-            const o = JSON.parse(s.slice(1));
+            const o = readOwn<{pingInterval?: number; pingTimeout?: number}>(
+              s.slice(1),
+            );
             patience = Math.max(
               10_000,
               Math.min(
@@ -130,11 +167,11 @@ class Live {
           }
           w.send('40');
           if (space) w.send(`40${space},`);
-        } else if (s[0] === '2') {
+        } else if (s.startsWith('2')) {
           w.send(`3${s.slice(1)}`);
         } // still here
         else if (
-          s[0] === '1' ||
+          s.startsWith('1') ||
           s.startsWith('41') ||
           s.startsWith(`44${space}`)
         ) {

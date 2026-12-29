@@ -1,11 +1,12 @@
 // A chapter's concept map from its file. What's in one, and what of it goes
 // with a section, is in apps/shared/rules/maps.ts.
 import fs from 'node:fs';
+import type {ConceptMap} from '../shared/rules/chart.ts';
 import {read} from '../shared/rules/maps.ts';
 // file -> { stamp, map }: a map is read again only when it was built again
-const kept = new Map();
+const kept = new Map<string, {stamp: string; map: ConceptMap | null}>();
 
-function load(file) {
+function load(file: string) {
   let stamp;
   try {
     const s = fs.statSync(file);
@@ -22,6 +23,6 @@ function load(file) {
     }
     kept.set(file, {stamp, map: read(text)});
   }
-  return kept.get(file).map;
+  return kept.get(file)?.map ?? null;
 }
 export {load};

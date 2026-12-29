@@ -5,7 +5,11 @@
 // same file twice is no conflict.
 import fs from 'node:fs';
 import path from 'node:path';
+import type {Course} from '../shared/rules/list.ts';
+import {codeOf} from '../shared/rules/sure.ts';
 import * as notes from '../shared/rules/notebook.ts';
+
+type Named = Pick<Course, 'code' | 'name'>;
 
 const PAGES = 40;
 const W = 612;
@@ -15,11 +19,11 @@ const H = 792; // letter size, in points
  * Pages with a line of text at the top and a thin line under it, and nothing
  * else. They share what's drawn on them, so the file is small.
  */
-function blank(head) {
+function blank(head: string) {
   const said = head
     .replaceAll(/[^ -~]/g, ' ')
     .replaceAll(/[\\()]/g, String.raw`\$&`);
-  const its = [];
+  const its: string[] = [];
   const draw = `BT /F 13 Tf 0.31 0.32 0.29 rg 40 ${H - 40} Td (${said}) Tj ET 0.79 0.77 0.71 RG 0.8 w 40 ${H - 50} m ${W - 40} ${H - 50} l S`;
   its.push(
     '<</Type/Catalog/Pages 2 0 R>>',
@@ -46,19 +50,18 @@ function blank(head) {
  * Whether nothing was ever written on a file of notes: it's the pages with its
  * own first line, and not one letter more.
  */
-function empty(b) {
-  const m =
-    b.length < 20_000 &&
-    /\(((?:[^\\()]|\\.)*)\) Tj ET/.exec(b.toString('latin1'));
-  return !!m && blank(m[1].replaceAll(/\\(.)/g, '$1')).equals(b);
+function empty(b: Buffer) {
+  if (b.length >= 20_000) return false;
+  const said = /\(((?:[^\\()]|\\.)*)\) Tj ET/.exec(b.toString('latin1'))?.[1];
+  return said !== undefined && blank(said.replaceAll(/\\(.)/g, '$1')).equals(b);
 }
 
 /**
  * Every PDF of notes in a course's folder: its place there,
  * "product/notes/lec/2027.01.19/kite.101.lec.2027.01.19.notes.pdf".
  */
-function all(dir) {
-  const its = d => {
+function all(dir: string) {
+  const its = (d: string) => {
     try {
       return fs.readdirSync(d).toSorted();
     } catch {
@@ -76,16 +79,17 @@ function all(dir) {
 }
 
 // a file's place, size, and time -> whether it's written on
-const known = new Map();
+const known = new Map<string, boolean>();
 /** The ones with something on them. */
-function written(dir) {
+function written(dir: string) {
   return all(dir).filter(at => {
     const f = path.join(dir, at);
     try {
       const s = fs.statSync(f);
       const k = `${f}|${s.size}|${s.mtimeMs}`;
-      if (!known.has(k)) known.set(k, !empty(fs.readFileSync(f)));
-      return known.get(k);
+      const is = known.get(k) ?? !empty(fs.readFileSync(f));
+      known.set(k, is);
+      return is;
     } catch {
       return true;
     } // whatever can't be told counts as written on
@@ -96,14 +100,14 @@ function written(dir) {
  * Make a class's pages, unless there's anything in their place. Never writes
  * over one.
  */
-function make(dir, c, key) {
+function make(dir: string, c: Named, key: string) {
   const to = path.join(dir, `${notes.place(c.code, key)}.pdf`);
   if (fs.existsSync(to)) return;
   fs.mkdirSync(path.dirname(to), {recursive: true});
   try {
     fs.writeFileSync(to, blank(notes.head(c, key)), {flag: 'wx'});
   } catch (e) {
-    if (e.code !== 'EEXIST') throw e;
+    if (codeOf(e) !== 'EEXIST') throw e;
   }
 }
 
@@ -115,12 +119,16 @@ function make(dir, c, key) {
  *  something is. A calendar that can't be read, or has no classes, changes
  *  nothing.
  */
-function ready(dir, c, typed) {
+function ready(
+  dir: string,
+  c: Named & Pick<Course, 'dates'>,
+  typed: (key: string) => boolean,
+) {
   const keys = new Set(
-    ((c.dates && c.dates.days) || [])
+    (c.dates?.days ?? [])
       .filter(d => !d.off)
       .flatMap(d =>
-        ['lec', 'lab']
+        (['lec', 'lab'] as const)
           .filter(s => d[s] && !d[s].test)
           .map(s => `${s}/${d.day}`),
       ),
@@ -130,7 +138,7 @@ function ready(dir, c, typed) {
     make(dir, c, k);
   }
   for (const at of all(dir)) {
-    const [, , side, day] = at.split('/');
+    const [, , side, day = ''] = at.split('/');
     const key = `${side}/${day.replaceAll('.', '-')}`;
     const f = path.join(dir, at);
     if (

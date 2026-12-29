@@ -3,10 +3,14 @@
 // 2026.12.27). It's the same bar in every window, also in one whose page isn't
 // ours (a map's own), so it brings its look with it. Nothing on the page is
 // touched otherwise.
+import type {BrowserWindow} from 'electron';
 import {ACTIONS} from '../shared/rules/keys.ts';
+import type {Did} from '../shared/rules/keys.ts';
 import {COLORS as c} from './viewer.ts';
 
-const NAMES = Object.fromEntries(ACTIONS.map(([a, name]) => [a, name]));
+const NAMES: Readonly<Record<string, string>> = Object.fromEntries(
+  ACTIONS.map(([a, name]) => [a, name]),
+);
 const LOOK = `#which { position: fixed; left: 50%; bottom: 26px; transform: translateX(-50%); z-index: 2147483647; display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 8px; width: max-content; max-width: calc(100vw - 32px); box-sizing: border-box; margin: 0; padding: 10px 16px;
   color: ${c.text}; background: ${c.card}; border: 1px solid ${c.line}; border-radius: 24px; box-shadow: 0 10px 30px ${c.shade}40; font: 14px/1.3 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif; }
 #which > span { display: inline-flex; align-items: center; gap: 8px; margin-right: 6px; white-space: nowrap; }
@@ -14,10 +18,12 @@ const LOOK = `#which { position: fixed; left: 50%; bottom: 26px; transform: tran
 #which kbd.on { color: ${c.card}; background: ${c.accent}; }`;
 
 /** Runs on the page: show it, or take it away. */
-const bar = to => {
+const bar = (
+  to: {first: string; next: Array<[key: string, name: string]>} | null,
+) => {
   document.querySelector('#which')?.remove();
   if (!to) return;
-  const make = (tag, text = '', its = []) => {
+  const make = (tag: string, text = '', its: Array<Node | string> = []) => {
     const e = document.createElement(tag);
     e.append(text, ...its);
     return e;
@@ -31,20 +37,22 @@ const bar = to => {
   e.id = 'which';
   e.setAttribute('role', 'status');
   // over an open menu, what isn't in it can't be seen
-  (document.querySelector('dialog[open]') || document.body).append(e);
+  (document.querySelector('dialog[open]') ?? document.body).append(e);
 };
 /** Its look, on every page this window opens. */
-const ready = win =>
+const ready = (win: BrowserWindow) =>
   win.webContents.on('dom-ready', () => {
     win.webContents.insertCSS(LOOK).catch(() => {});
   });
 /** `hit`: from pairs().press in keys.ts, or nothing to take it away. */
-function which(win, hit) {
+function which(win: BrowserWindow, hit?: Did | null) {
   if (win.isDestroyed()) return;
+  const to =
+    hit && 'first' in hit
+      ? {first: hit.first, next: hit.next.map(([k, a]) => [k, NAMES[a]])}
+      : null;
   win.webContents
-    .executeJavaScript(
-      `(${bar})(${JSON.stringify(hit ? {first: hit.first, next: hit.next.map(([k, a]) => [k, NAMES[a]])} : null)})`,
-    )
+    .executeJavaScript(`(${String(bar)})(${JSON.stringify(to)})`)
     .catch(() => {});
 }
 export {which, ready};

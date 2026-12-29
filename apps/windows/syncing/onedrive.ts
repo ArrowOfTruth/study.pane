@@ -6,7 +6,10 @@
 // It's free.
 import crypto from 'node:crypto';
 import fs from 'node:fs';
+import {readOwn, sure} from '../../shared/rules/sure.ts';
 import {Changed, Missing, Over, Trouble} from './cloud.ts';
+import type {Item} from './cloud.ts';
+import type {Address} from './live.ts';
 
 // the app's name at Microsoft. Not a secret: every app that signs in shows its
 // own
@@ -22,18 +25,58 @@ const PIECE = 32 * 327_680;
 const WHAT =
   '$select=id,name,size,file,folder,eTag,lastModifiedDateTime,fileSystemInfo';
 const AGAIN = 'Microsoft needs you to sign in again';
-const own = p =>
+
+/** A file or a folder, as Microsoft says it. */
+interface Raw {
+  readonly id: string;
+  readonly name?: string;
+  readonly size?: number;
+  readonly eTag?: string;
+  readonly folder?: object;
+  readonly file?: {readonly hashes?: {readonly quickXorHash?: string}};
+  readonly lastModifiedDateTime?: string;
+  readonly fileSystemInfo?: {readonly lastModifiedDateTime?: string};
+  readonly parentReference?: {readonly id?: string; readonly path?: string};
+}
+/** What can be in an answer of Microsoft's: each question gets some of it. */
+interface Body extends Partial<Raw> {
+  readonly error?: string | {readonly code?: string; readonly message?: string};
+  readonly error_description?: string;
+  readonly access_token?: string;
+  readonly refresh_token?: string;
+  readonly expires_in?: number;
+  readonly value?: Raw[];
+  readonly '@odata.nextLink'?: string;
+  readonly '@odata.deltaLink'?: string;
+  readonly notificationUrl?: string;
+  readonly expirationDateTime?: string;
+  readonly uploadUrl?: string;
+}
+/** An answer. wait: how many seconds it wants. to: where it points. */
+interface Answer {
+  readonly status: number;
+  readonly wait: string | null;
+  readonly to: string | null;
+  body: Body;
+}
+type Content = string | Uint8Array<ArrayBuffer>;
+/** What goes with a question. only: do it only if it's still this version. */
+interface Extra {
+  readonly body?: Content | undefined;
+  readonly type?: string | undefined;
+  readonly only?: string | null | undefined;
+}
+
+const own = (p: string) =>
   p
     .split('/')
     .map(x => encodeURIComponent(x))
     .join('/');
-const first = (a, b) =>
-  String(a || b || '')
-    .split(/[\r\n]| Trace ID:/)[0]
-    .trim();
+const first = (a?: string | null, b?: string | null) =>
+  (a || b || '').replace(/([\r\n]| Trace ID:).*/s, '').trim();
 
-const item = x => ({
-  id: x.id,
+const item = (x: Partial<Raw>): Item => ({
+  id: x.id ?? '',
   name: x.name || '',
   size: x.size || 0,
   tag: x.eTag || '',
@@ -42,7 +85,7 @@ const item = x => ({
   hash: x.file?.hashes?.quickXorHash || '',
   time:
     Date.parse(
-      x.fileSystemInfo?.lastModifiedDateTime || x.lastModifiedDateTime,
+      x.fileSystemInfo?.lastModifiedDateTime || x.lastModifiedDateTime || '',
     ) || 0,
 });
 
@@ -52,7 +95,30 @@ const item = x => ({
  * stand-in, on this computer only.
  */
 class Drive {
-  constructor({fetch, kept, test = null, wait = 30_000}) {
+  readonly fetch: (url: string, o: RequestInit) => Promise<Response>;
+  readonly kept: {get: () => string | null; set: (x: string | null) => void};
+  readonly wait: number;
+  readonly login: string;
+  readonly files: string;
+  readonly near: boolean;
+  /** Lets the pane in for about an hour. In memory only. */
+  pass: string | null = null;
+  until = 0;
+  /** Until when OneDrive wants to be left alone. It holds for every question. */
+  hold = 0;
+  /** The sign-in that's going on. */
+  asked: {state: string; proof: string} | null = null;
+  getting: Promise<void> | null = null;
+
+  constructor({
+    fetch,
+    kept,
+    test = null,
+    wait = 30_000,
+  }: Pick<Drive, 'fetch' | 'kept'> & {
+    test?: {login: string; files: string} | null;
+    wait?: number;
+  }) {
     if (
       test &&
       ![test.login, test.files].every(a =>
@@ -61,19 +127,12 @@ class Drive {
     ) {
       throw new Error('only on this computer');
     }
-    Object.assign(this, {
-      fetch,
-      kept,
-      wait,
-      login: test ? test.login : LOGIN,
-      files: test ? test.files : FILES,
-      near: !!test,
-    });
-    this.pass = null; // lets the pane in for about an hour. In memory only
-    this.until = 0;
-    // until when OneDrive wants to be left alone. It holds for every question
-    this.hold = 0;
-    this.asked = null; // the sign-in that's going on: { state, proof }
+    this.fetch = fetch;
+    this.kept = kept;
+    this.wait = wait;
+    this.login = test ? test.login : LOGIN;
+    this.files = test ? test.files : FILES;
+    this.near = !!test;
   }
   get signedIn() {
     return !!this.kept.get();
@@ -84,17 +143,18 @@ class Drive {
   /** Microsoft's page to sign in on, for the browser. */
   signIn() {
     const r = () => crypto.randomBytes(32).toString('base64url');
-    this.asked = {state: r(), proof: r()};
+    const asked = {state: r(), proof: r()};
+    this.asked = asked;
     return `${this.login}/authorize?${new URLSearchParams({
       client_id: ID,
       response_type: 'code',
       redirect_uri: BACK,
       response_mode: 'query',
       scope: MAY,
-      state: this.asked.state,
+      state: asked.state,
       code_challenge: crypto
         .createHash('sha256')
-        .update(this.asked.proof)
+        .update(asked.proof)
         .digest('base64url'),
       code_challenge_method: 'S256',
       prompt: 'select_account',
@@ -104,8 +164,8 @@ class Drive {
    * Finish it with the address the browser came back with. Any program can send
    * one, so one that wasn't asked for is ignored: false.
    */
-  async finish(address) {
-    let u;
+  async finish(address: string) {
+    let u: URL;
     try {
       u = new URL(address);
     } catch {
@@ -117,7 +177,8 @@ class Drive {
       return false;
     }
     this.asked = null; // it's good once
-    if (!q.get('code')) {
+    const code = q.get('code');
+    if (!code) {
       throw new Trouble(
         q.get('error') === 'access_denied'
           ? "You didn't let the pane in, so nothing changed."
@@ -126,7 +187,7 @@ class Drive {
     }
     await this.token({
       grant_type: 'authorization_code',
-      code: q.get('code'),
+      code,
       redirect_uri: BACK,
       code_verifier: a.proof,
     });
@@ -138,13 +199,14 @@ class Drive {
     this.kept.set(null);
   }
 
-  async token(b) {
+  async token(b: Record<string, string>) {
     const a = await this.call('POST', `${this.login}/token`, {
       body: new URLSearchParams({client_id: ID, scope: MAY, ...b}).toString(),
       type: 'application/x-www-form-urlencoded',
     });
     if (a.status !== 200) {
-      const e = a.body.error || '';
+      const {error} = a.body;
+      const e = typeof error === 'string' ? error : '';
       if (a.status === 429 || a.status >= 500) {
         throw new Trouble(
           "Microsoft's sign-in is busy. Try again in a few minutes.",
@@ -166,17 +228,17 @@ class Drive {
     }
     if (a.body.refresh_token) this.kept.set(a.body.refresh_token);
     this.pass = a.body.access_token;
-    this.until = Date.now() + ((a.body.expires_in || 3600) - 300) * 1000;
+    this.until = Date.now() + ((a.body.expires_in ?? 3600) - 300) * 1000;
   }
   /**
    * The pass to send. Give the one that was refused, to get another. Only one
    * asks at a time.
    */
-  async let(refused) {
+  async let(refused?: string | null) {
     if (this.pass && this.pass !== refused && Date.now() < this.until) {
       return this.pass;
     }
-    this.getting ||= (async () => {
+    this.getting ??= (async () => {
       const t = this.kept.get();
       if (!t) throw new Trouble('Sign in first.');
       await this.token({grant_type: 'refresh_token', refresh_token: t});
@@ -189,25 +251,26 @@ class Drive {
 
   // ---- reading
 
-  async item(id) {
+  async item(id: string) {
     return item(
       await this.get(
         `${this.files}/me/drive/items/${encodeURIComponent(id)}?${WHAT}`,
       ),
     );
   }
-  async at(p) {
+  async at(p: string) {
     return item(
       await this.get(`${this.files}/me/drive/root:/${own(p)}?${WHAT}`),
     );
   }
-  async list(id) {
-    const all = [];
+  async list(id: string) {
+    const all: Item[] = [];
     for (
-      let next = `${this.files}/me/drive/items/${encodeURIComponent(id)}/children?${WHAT}&$top=200`;
+      let next: string | undefined =
+        `${this.files}/me/drive/items/${encodeURIComponent(id)}/children?${WHAT}&$top=200`;
       next;
     ) {
-      const o = await this.get(this.its(next));
+      const o: Body = await this.get(this.its(next));
       // or it would look like an empty folder
       if (!Array.isArray(o.value)) {
         throw new TypeError(
@@ -224,11 +287,12 @@ class Drive {
    * ids of those items and the folders they're in. Gives the mark for the next
    * time.
    */
-  async since(mark, changed) {
-    let next = mark || `${this.files}/me/drive/root/delta?token=latest`;
+  async since(mark: string, changed: Set<string>) {
+    let next: string | undefined =
+      mark || `${this.files}/me/drive/root/delta?token=latest`;
     for (let n = 0; n < 20; n++) {
-      const o = await this.get(this.its(next));
-      for (const x of o.value || []) {
+      const o: Body = await this.get(this.its(next));
+      for (const x of o.value ?? []) {
         changed.add(x.id);
         if (x.parentReference?.id) changed.add(x.parentReference.id);
       }
@@ -240,23 +304,24 @@ class Drive {
   /**
    * The places, from the top of OneDrive, of every file with exactly this name.
    */
-  async named(name) {
-    const all = [];
+  async named(name: string) {
+    const all: string[] = [];
     for (
-      let next = `${this.files}/me/drive/root/search(q='${encodeURIComponent(name)}')?$select=id,name,file&$top=200`;
+      let next: string | undefined =
+        `${this.files}/me/drive/root/search(q='${encodeURIComponent(name)}')?$select=id,name,file&$top=200`;
       next;
     ) {
-      const o = await this.get(this.its(next));
-      for (const x of o.value || []) {
+      const o: Body = await this.get(this.its(next));
+      for (const x of o.value ?? []) {
         if (x.name !== name) continue; // it finds words in files too
-        let up;
+        let up: string;
         try {
           up = decodeURIComponent(
             (
               await this.get(
                 `${this.files}/me/drive/items/${encodeURIComponent(x.id)}?$select=id,name,parentReference`,
               )
-            ).parentReference?.path || '',
+            ).parentReference?.path ?? '',
           );
         } catch (e) {
           if (e instanceof Missing) continue;
@@ -273,15 +338,17 @@ class Drive {
    * Where OneDrive says that something changed, as soon as it did: {
    * notificationUrl, expirationDateTime }.
    */
-  async live() {
-    const o = await this.get(
+  async live(): Promise<Address> {
+    const {notificationUrl, expirationDateTime} = await this.get(
       `${this.files}/me/drive/root/subscriptions/socketIo`,
     );
-    this.there(o.notificationUrl);
-    return o;
+    return {
+      notificationUrl: this.there(notificationUrl),
+      ...(expirationDateTime && {expirationDateTime}),
+    };
   }
 
-  async download(id, to, stop = () => false) {
+  async download(id: string, to: string, stop = () => false) {
     const a = await this.ask(
       'GET',
       `${this.files}/me/drive/items/${encodeURIComponent(id)}/content`,
@@ -294,12 +361,13 @@ class Drive {
         throw this.no({
           status: r.status,
           wait: r.headers.get('retry-after'),
+          to: null,
           body: {},
         });
       }
-      let quiet;
-      let ends;
-      const over = new Promise((resolve, reject) => {
+      let quiet: NodeJS.Timeout | undefined;
+      let ends: (e: Error) => void = () => {};
+      const over = new Promise<never>((_resolve, reject) => {
         ends = reject;
       });
       const again = () => {
@@ -307,7 +375,7 @@ class Drive {
         quiet = setTimeout(() => ends(offline()), this.wait);
       };
       over.catch(() => {});
-      const read = r.body.getReader();
+      const read = sure(r.body).getReader();
       again();
       try {
         for (;;) {
@@ -337,7 +405,14 @@ class Drive {
    * only if it's still that very version, or null for a new one, which never
    * replaces anything. Gives it as it is there now.
    */
-  async upload(p, was, from, size, time, stop = () => false) {
+  async upload(
+    p: string,
+    was: Item | null,
+    from: string,
+    size: number,
+    time: number,
+    stop = () => false,
+  ): Promise<Item> {
     if (was && !was.tag) {
       throw new Error(
         "OneDrive didn't say which version is there, so nothing was put up.",
@@ -371,7 +446,7 @@ class Drive {
     const to = this.there(a.body.uploadUrl);
     const f = await fs.promises.open(from);
     try {
-      for (let done = 0; done < size;) {
+      for (let done = 0; ;) {
         const b = Buffer.alloc(Math.min(PIECE, size - done));
         await f.read(b, 0, b.length, done);
         if (stop()) {
@@ -388,7 +463,7 @@ class Drive {
         if (done < size && x.status === 202) continue;
         if (done === size && (x.status === 200 || x.status === 201)) {
           const i = item(x.body);
-          return i.hash && i.tag ? i : this.item(i.id);
+          return i.hash && i.tag ? i : await this.item(i.id);
         }
         if (x.status === 409 || x.status === 412) throw new Changed();
         this.call('DELETE', to, {}).catch(() => {});
@@ -399,7 +474,7 @@ class Drive {
     }
   }
   /** Give a file another name or folder, if it's still that version. */
-  async move(old, p) {
+  async move(old: Item, p: string) {
     const cut = p.lastIndexOf('/');
     return item(
       (
@@ -421,7 +496,7 @@ class Drive {
    * Take a file away, into OneDrive's recycle bin, if it's still that version.
    * Never a folder, and never without knowing the version.
    */
-  async remove(t) {
+  async remove(t: Item | null | undefined) {
     if (!t || t.folder || !t.tag) {
       throw new Error(
         "OneDrive didn't say which version is there, so nothing was removed.",
@@ -435,7 +510,7 @@ class Drive {
   }
 
   /** The id of a folder, made if it isn't there. */
-  async folder(p) {
+  async folder(p: string): Promise<string> {
     try {
       return (await this.at(p)).id;
     } catch (e) {
@@ -466,15 +541,15 @@ class Drive {
   // ---- asking
 
   // the pass goes to Microsoft only
-  its(a) {
-    if (!String(a).startsWith(`${this.files}/`)) {
+  its(a?: string) {
+    if (!a?.startsWith(`${this.files}/`)) {
       throw new Error(
         "OneDrive's answer pointed somewhere else, so the pane stopped.",
       );
     }
     return a;
   }
-  there(a) {
+  there(a?: string | null) {
     if (
       !a ||
       !(
@@ -486,11 +561,15 @@ class Drive {
     }
     return a;
   }
-  async get(url) {
+  async get(url: string) {
     return (await this.ask('GET', url)).body;
   }
 
-  async ask(how, url, {json, body, type, only} = {}) {
+  async ask(
+    how: string,
+    url: string,
+    {json, body, type, only}: Extra & {json?: object} = {},
+  ) {
     const left = this.hold - Date.now();
     if (left > 0) throw busy(Math.ceil(left / 1000));
     const p = await this.let();
@@ -508,10 +587,10 @@ class Drive {
     if (a.status === 410) throw new Over();
     throw this.no(a);
   }
-  no(a) {
+  no(a: Answer) {
     if (a.status === 404) return new Missing();
     if (a.status === 429 || a.status === 503) {
-      const s = /^\d{1,6}$/.test(a.wait || '') ? Number(a.wait) : 0;
+      const s = /^\d{1,6}$/.test(a.wait ?? '') ? Number(a.wait) : 0;
       this.hold = Math.max(this.hold, Date.now() + 1000 * s);
       return busy(s);
     }
@@ -524,12 +603,12 @@ class Drive {
         0,
       );
     }
-    const e = a.body.error;
+    const {error: e} = a.body;
     return new Trouble(
-      `OneDrive said no (${a.status}${e ? `, ${first(e.message, e.code)}` : ''}).`,
+      `OneDrive said no (${a.status}${typeof e === 'object' ? `, ${first(e.message, e.code)}` : ''}).`,
     );
   }
-  async go(url, o) {
+  async go(url: string, o: RequestInit) {
     try {
       return await this.fetch(url, {
         redirect: 'manual',
@@ -540,16 +619,26 @@ class Drive {
       throw offline();
     }
   }
-  async call(how, url, {pass, body, type, only, range}) {
-    const h = {Accept: 'application/json'};
-    if (pass) h.Authorization = `Bearer ${pass}`;
+  async call(
+    how: string,
+    url: string,
+    {
+      pass,
+      body,
+      type,
+      only,
+      range,
+    }: Extra & {pass?: string | null; range?: string},
+  ) {
+    const h: Record<string, string> = {Accept: 'application/json'};
+    if (pass) h['Authorization'] = `Bearer ${pass}`;
     if (only) h['If-Match'] = only;
     if (range) h['Content-Range'] = range;
     if (type) h['Content-Type'] = type;
     const r = await this.go(url, {
       method: how,
       headers: h,
-      body,
+      body: body ?? null,
       signal: AbortSignal.timeout(this.wait * (range ? 4 : 1)),
     });
     let text = '';
@@ -558,7 +647,7 @@ class Drive {
     } catch {
       throw offline();
     }
-    const a = {
+    const a: Answer = {
       status: r.status,
       wait: r.headers.get('retry-after'),
       to: r.headers.get('location'),
@@ -566,7 +655,7 @@ class Drive {
     };
     if (text) {
       try {
-        a.body = JSON.parse(text);
+        a.body = readOwn(text);
       } catch {
         if (a.status === 200) {
           throw new Trouble(
@@ -578,7 +667,7 @@ class Drive {
     return a;
   }
 }
-const busy = s =>
+const busy = (s: number) =>
   new Trouble(
     `OneDrive asked the pane to wait${s ? ` ${s} seconds` : ''}. It's tried again after that.`,
     s,

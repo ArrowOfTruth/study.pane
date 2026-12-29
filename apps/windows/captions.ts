@@ -5,23 +5,38 @@
 // cloud.sync/tablet/captions/ (snapshot.ts).
 import fs from 'node:fs';
 import path from 'node:path';
+import type {Caption} from '../shared/page/pane.ts';
+import {sure} from '../shared/rules/sure.ts';
 // letters at once, which is two lines, and the seconds between two words that
 // end a caption
 const LONG = 80;
 const PAUSE = 1.5;
 const FORMAT = 1;
 
-const long = its => its.reduce((s, x) => s + x.word.length + 1, -1);
-const ends = w =>
+interface Word {
+  readonly at: number;
+  readonly word: string;
+}
+
+const long = (its: readonly Word[]) =>
+  its.reduce((s, x) => s + x.word.length + 1, -1);
+const ends = (w: string) =>
   /[.?!]["”)]*$/.test(w) && !/^(Drs?|Mrs?|Ms|St|vs|e\.g|i\.e|etc)\.$/i.test(w);
 
-function captions(text) {
+function captions(text: string): Caption[] {
   // a "?" after a word only says the model wasn't sure
   const words = [
     ...text.matchAll(/^(\d+):(\d\d):(\d\d(?:\.\d+)?) (\S+)/gm),
-  ].map(m => ({at: 3600 * m[1] + 60 * m[2] + Number(m[3]), word: m[4]}));
-  const out = [];
-  let one = [];
+  ].map(([, h, m, s, word = '']) => ({
+    at: 3600 * Number(h) + 60 * Number(m) + Number(s),
+    word,
+  }));
+  // each caption's words, never none
+  const out: Array<[Word, ...Word[]]> = [];
+  let one: Word[] = [];
+  const add = ([first, ...rest]: Word[]) => {
+    if (first) out.push([first, ...rest]);
+  };
   for (const [n, w] of words.entries()) {
     one.push(w);
     const next = words[n + 1];
@@ -41,40 +56,39 @@ function captions(text) {
         const fits = long(one.slice(i)) <= (parts - 1) * LONG;
         const off =
           Math.abs(l - goal) -
-          (/[,;:]$/.test(one[i - 1].word) ? 14 : 0) +
+          (/[,;:]$/.test(sure(one[i - 1]).word) ? 14 : 0) +
           (fits ? 0 : 100);
         if (l <= LONG && off < best) {
           best = off;
           cut = i;
         }
       }
-      out.push(one.splice(0, cut));
+      add(one.splice(0, cut));
     }
-    if (one.length) out.push(one);
+    add(one);
     one = [];
   }
   let since = -Infinity;
-  const at = n => Math.round(100 * n) / 100;
-  return out.map((its, n) => {
+  const at = (n: number) => Math.round(100 * n) / 100;
+  const lastOf = (its: readonly [Word, ...Word[]]) => its.at(-1) ?? its[0];
+  return out.map((its, n): Caption => {
     const from = its[0].at;
-    const last = its.at(-1).at + 1.5;
-    const next = out[n + 1] ? out[n + 1][0].at : Infinity;
+    const last = lastOf(its).at + 1.5;
+    const next = out[n + 1]?.[0].at ?? Infinity;
+    const before = out[n - 1];
     const starts =
-      !n ||
+      !before ||
       from - since >= 60 ||
-      (from - since >= 30 && ends(out[n - 1].at(-1).word));
+      (from - since >= 30 && ends(lastOf(before).word));
     if (starts) since = from;
     // it stays until the next one, unless nothing is said for a while
-    return [
-      at(from),
-      at(next - last < 0.7 ? next : last),
-      its.map(x => x.word).join(' '),
-      ...(starts ? [1] : []),
-    ];
+    const said = its.map(x => x.word).join(' ');
+    const to = at(next - last < 0.7 ? next : last);
+    return starts ? [at(from), to, said, 1] : [at(from), to, said];
   });
 }
 
-const read = file => {
+const read = (file: string) => {
   try {
     return captions(fs.readFileSync(file, 'utf8'));
   } catch {
@@ -84,15 +98,15 @@ const read = file => {
 /**
  * Where the Android app finds the ones of this file, in the folder that syncs.
  */
-const name = file =>
+const name = (file: string) =>
   `${path.basename(file).replace(/\.transcript\.words\.md$/, '')}.json`;
 
 /**
  * Write the ones that aren't there yet, or whose words changed since. Nothing
  * else is touched.
  */
-const seen = new Map();
-function write(files, folder) {
+const seen = new Map<string, number>();
+function write(files: readonly string[], folder: string) {
   for (const file of files) {
     const to = path.join(folder, name(file));
     const start = `{"format":${FORMAT},`;

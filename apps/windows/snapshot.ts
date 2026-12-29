@@ -14,38 +14,72 @@ import * as captions from './captions.ts';
 import {answers, scan} from './courses.ts';
 import {Progress} from './progress.ts';
 import {HOME, YOURS} from './where.ts';
+import type {
+  Course,
+  FoundCourse,
+  FoundItem,
+  Link,
+  List,
+  ShownItem,
+  ShownLink,
+} from '../shared/rules/list.ts';
+import type {SheetPage} from '../shared/rules/rules.ts';
+import {sure} from '../shared/rules/sure.ts';
+
+/** A vid without what only the computer needs to know. */
+const toShow = ({
+  words,
+  from,
+  stem,
+  ...its
+}: Extract<FoundItem, {type: 'vid'}>) => its;
 
 /**
  * Everything a page shows, from a scan and your progress. Files go as true or
  * false, never as paths, except for the Android app (`paths`). A button's file
  * goes by its name alone, which a flashcard's slide is looked for by.
  */
-function view(root, {courses, problems: missing}, progress, paths) {
-  const at = f =>
+function view(
+  root: string,
+  {courses, problems: missing}: List<FoundCourse>,
+  progress: Progress,
+  paths = false,
+): List {
+  const at = (f: string | null) =>
     paths ? f && path.relative(root, f).split(path.sep).join('/') : !!f;
   // a button
-  const shown = ({kind, label, by, file, side, short}) => ({
+  const shown = ({
     kind,
     label,
     by,
-    ...(side && {side, short}),
+    file,
+    side,
+    short,
+  }: Link<string>): ShownLink => ({
+    ...(kind && {kind}),
+    label,
+    by,
+    ...(side && {side, ...(short && {short})}),
     ...(paths ? {file: at(file)} : file && {name: path.basename(file)}),
   });
 
-  const problems = [];
-  const out = courses.map(c => {
+  const problems: string[] = [];
+  const out = courses.map((c): Course => {
     const saved = progress.get(c.code);
     for (const p of saved.problems) {
       problems.push(
         `Some of your progress for ${c.name} can't be read: ${p}. Nothing will be written over it.`,
       );
     }
-    const pages = new Map();
-    const timed = i => {
-      if (!pages.has(i)) pages.set(i, answers(root, i.file).pages);
-      return pages.get(i);
+    // the pages of a wksht, by its file
+    const pages = new Map<string, SheetPage[]>();
+    const timed = (file: string) => {
+      const its = pages.get(file) ?? answers(root, file).pages;
+      pages.set(file, its);
+      return its;
     };
-    const state = (i, of) => {
+    // of: the wksht of a section's book
+    const state = (i: FoundItem, of: string | null): ShownItem => {
       const s = saved.of(i.id, i.was);
       // where its part of the wksht starts
       const part = i.type === 'reading' &&
@@ -55,8 +89,8 @@ function view(root, {courses, problems: missing}, progress, paths) {
         };
       // to play vids and read beside a wksht there
       const more = paths && {
-        ...(['vidwksht', 'wksht'].includes(i.type) &&
-          i.file && {turns: rules.turns(timed(i), i.type === 'wksht')}),
+        ...((i.type === 'vidwksht' || i.type === 'wksht') &&
+          i.file && {turns: rules.turns(timed(i.file), i.type === 'wksht')}),
         ...(i.type === 'reading' &&
           of && {
             turn: rules.turnTo(
@@ -66,7 +100,8 @@ function view(root, {courses, problems: missing}, progress, paths) {
             ),
           }),
       };
-      const {words, from, stem, ...its} = i;
+      const its = i.type === 'vid' ? toShow(i) : i;
+      const words = i.type === 'vid' && i.words;
       return {
         ...its,
         ...(paths &&
@@ -74,7 +109,7 @@ function view(root, {courses, problems: missing}, progress, paths) {
             captions: `study.pane/cloud.sync/tablet/captions/${captions.name(words)}`,
           }),
         file: at(i.file),
-        ...(i.answers !== undefined && {answers: at(i.answers)}),
+        ...(i.type === 'wksht' && {answers: at(i.answers)}),
         done: s.done || null,
         set: s.set.done || 0,
         at: s.at || 0,
@@ -82,7 +117,10 @@ function view(root, {courses, problems: missing}, progress, paths) {
         ...part,
         share: rules.share(s),
         ...(i.type === 'vid' &&
-          s.watched?.length && {watched: s.watched, length: s.length}),
+          s.watched?.length && {
+            watched: s.watched,
+            ...(s.length !== undefined && {length: s.length}),
+          }),
         planned: s.planned || null,
         plannedSet: s.set.planned || 0,
         ...more,
@@ -101,9 +139,11 @@ function view(root, {courses, problems: missing}, progress, paths) {
           items: u.items.map(i =>
             state(
               i,
-              u.items.find(
-                w => w.type === 'wksht' && w.book === i.book && w.file,
-              ),
+              i.type === 'reading'
+                ? (u.items
+                    .filter(w => w.type === 'wksht')
+                    .find(w => w.book === i.book && w.file)?.file ?? null)
+                : null,
             ),
           ),
           links: u.links.map(x => shown(x)),
@@ -125,7 +165,12 @@ function view(root, {courses, problems: missing}, progress, paths) {
  * Write the Android app's copy, from a scan of its own, so a file made while
  * the pane is open is in it. False if nothing in it changed.
  */
-function write(root, file, progress, problems = []) {
+function write(
+  root: string,
+  file: string,
+  progress: Progress,
+  problems: readonly string[] = [],
+) {
   const all = scan(root);
   const v = view(root, all, progress, true);
   captions.write(
@@ -133,8 +178,7 @@ function write(root, file, progress, problems = []) {
       .flatMap(c => c.groups)
       .flatMap(g => g.units)
       .flatMap(u => u.items)
-      .map(i => i.words)
-      .filter(Boolean),
+      .flatMap(i => (i.type === 'vid' && i.words ? [i.words] : [])),
     path.join(path.dirname(file), 'captions'),
   );
   const text = JSON.stringify({
@@ -166,8 +210,8 @@ function write(root, file, progress, problems = []) {
 export {view, write};
 
 if (import.meta.main) {
-  const root = HOME;
-  const sync = YOURS;
+  const root = sure(HOME, "the courses' folder");
+  const sync = sure(YOURS);
   const progress = new Progress(
     path.join(sync, 'progress'),
     os.hostname(),

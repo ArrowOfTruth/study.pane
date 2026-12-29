@@ -9,6 +9,91 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import {codeOf, readOwn, sure, wordsOf} from '../../shared/rules/sure.ts';
+import type {Drive} from './onedrive.ts';
+
+/** A file or a folder in OneDrive. tag: which version. time: in ms. */
+export interface Item {
+  readonly id: string;
+  readonly name: string;
+  readonly size: number;
+  readonly tag: string;
+  readonly folder: boolean;
+  readonly file: boolean;
+  readonly hash: string;
+  readonly time: number;
+  /** Which device it's from, where that's known. */
+  readonly by?: string;
+}
+/**
+ * What's known of a file. b: its check value when both sides were last the
+ * same. h: the one it had here, when it had this size (s) and time (t).
+ */
+interface Known {
+  b?: string;
+  h?: string;
+  s?: number;
+  t?: number;
+}
+export type Choice = 'mine' | 'theirs' | 'both';
+/** A file that changed on both sides, and what you chose for it. */
+export interface Ask {
+  readonly here: string;
+  readonly there: string;
+  readonly mine: number;
+  readonly theirs: number;
+  readonly by: string;
+  pick?: Choice;
+}
+/** Many files gone at once: from here (remove), or from OneDrive (drop). */
+export interface Many {
+  readonly which: 'remove' | 'drop';
+  readonly files: string[];
+  pick?: 'yes' | 'no';
+}
+/** What's kept between two times. mark: OneDrive's own, for what's changed. */
+interface State {
+  readonly root: string;
+  readonly where: string;
+  files: Record<string, Known>;
+  folders: Record<string, {readonly id: string; readonly in: Item[]}>;
+  asks: Record<string, Ask>;
+  many?: Many | null;
+  full?: number;
+  mark?: string;
+}
+/** What's to be done, and for which files. */
+type Todo = Record<'up' | 'down' | 'drop' | 'remove', string[]>;
+/** What may differ from one use to another. The comment at Cloud says more. */
+export interface Rules {
+  readonly its: (p: string) => boolean;
+  readonly made: (p: string) => boolean;
+  readonly held: (p: string) => boolean;
+  readonly kept: (p: string) => boolean;
+  readonly written: (file: string) => Promise<boolean> | boolean;
+}
+/** A replaced file, and when: from OneDrive, or from here. */
+export interface Copy {
+  readonly at: number;
+  readonly from: 'onedrive' | 'here';
+  readonly path: string;
+  readonly file: string;
+}
+/** What Cloud asks of OneDrive. */
+type Asked = Pick<
+  Drive,
+  'at' | 'download' | 'item' | 'list' | 'move' | 'remove' | 'since' | 'upload'
+>;
+interface About extends Partial<Rules> {
+  readonly root: string;
+  readonly keep: string;
+  readonly drive: Asked;
+  readonly where: string;
+  readonly tell?: (doing: string) => void;
+  readonly near?: string | null;
+  readonly first?: boolean;
+  readonly now?: () => number;
+}
 
 // files at a time; how often one is tried; seconds to wait when OneDrive says
 // so
@@ -26,7 +111,11 @@ const KEEP = 30 * 86_400_000; // how long a replaced file stays
  * What to do, from the check values of the file here, in OneDrive, and the last
  * time both were the same (null: not there).
  */
-function decide(here, base, there) {
+function decide(
+  here: string | null,
+  base: string | null,
+  there: string | null,
+): 'forget' | 'same' | 'ask' | keyof Todo {
   if (here === there) return here === null ? 'forget' : 'same';
   if (base === null) {
     return here === null ? 'down' : there === null ? 'up' : 'ask';
@@ -41,13 +130,13 @@ function decide(here, base, there) {
  * What never syncs: half-written files, and what programs leave beside the ones
  * they have open.
  */
-const passed = name =>
+const passed = (name: string) =>
   /^~\$|\.tmp$|\.part$|^(desktop\.ini|thumbs\.db|\.ds_store)$/i.test(name);
 /**
  * What this computer can't have as a name, or what would lead out of the
  * folder.
  */
-const wrong = name =>
+const wrong = (name: string) =>
   !name ||
   // oxlint-disable-next-line eslint/no-control-regex -- Windows has no such names
   /[\\/:*?"<>|\u0000-\u001F]|[. ]$|^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i.test(
@@ -59,15 +148,14 @@ const wrong = name =>
  * bits further round a ring of 160, then the length at the end.
  */
 class Quick {
-  constructor() {
-    this.ring = Buffer.alloc(160);
-    this.size = 0;
-  }
-  add(b) {
+  readonly ring = Buffer.alloc(160);
+  size = 0;
+
+  add(b: Uint8Array) {
     const r = this.ring;
     let k = this.size % 160;
     for (const byte of b) {
-      r[k] ^= byte;
+      r[k] = (r[k] ?? 0) ^ byte;
       if (++k === 160) k = 0;
     }
     this.size += b.length;
@@ -75,25 +163,29 @@ class Quick {
   }
   end() {
     const out = Buffer.alloc(20);
+    const mix = (at: number, v: number) => {
+      out.writeUInt8(out.readUInt8(at) ^ v, at);
+    };
     for (let i = 0; i < 160; i++) {
       const bit = (i * 11) % 160;
-      const v = this.ring[i] << (bit % 8);
+      const v = this.ring.readUInt8(i) << (bit % 8);
       const at = bit >> 3;
-      out[at] ^= v & 255;
-      out[(at + 1) % 20] ^= v >> 8;
+      mix(at, v & 255);
+      mix((at + 1) % 20, v >> 8);
     }
     let n = BigInt(this.size);
     for (let i = 0; i < 8; i++, n >>= 8n) {
-      out[12 + i] ^= Number(n & 255n);
+      mix(12 + i, Number(n & 255n));
     }
     return out.toString('base64');
   }
 }
-async function hash(file) {
+async function hash(file: string) {
   const q = new Quick();
-  for await (const b of fs.createReadStream(file, {highWaterMark: 1 << 20})) {
-    q.add(b);
-  }
+  const read: AsyncIterable<Buffer> = fs.createReadStream(file, {
+    highWaterMark: 1 << 20,
+  });
+  for await (const b of read) q.add(b);
   return q.end();
 }
 
@@ -101,23 +193,23 @@ async function hash(file) {
  * Do them all, a few at once. The first real trouble ends it, once those on
  * their way have ended.
  */
-async function each(jobs, n = AT_ONCE) {
+async function each<T>(jobs: ReadonlyArray<() => Promise<T>>, n = AT_ONCE) {
   let next = 0;
-  let bad = null;
-  const out = [];
+  const bad: unknown[] = [];
+  const out: T[] = [];
   await Promise.all(
     Array.from({length: Math.min(n, jobs.length)}, async () => {
-      while (!bad && next < jobs.length) {
+      while (!bad.length && next < jobs.length) {
         const i = next++;
         try {
-          out[i] = await jobs[i]();
+          out[i] = await sure(jobs[i])();
         } catch (e) {
-          bad ||= e;
+          bad.push(e);
         }
       }
     }),
   );
-  if (bad) throw bad;
+  if (bad.length) throw bad[0];
   return out;
 }
 
@@ -125,7 +217,8 @@ async function each(jobs, n = AT_ONCE) {
 // wait: seconds before trying again, 0 when it isn't known, -1 when that won't
 // help
 class Trouble extends Error {
-  constructor(s, wait = -1) {
+  readonly wait: number;
+  constructor(s: string, wait = -1) {
     super(s);
     this.wait = wait;
   }
@@ -148,7 +241,7 @@ class Over extends Error {
 
 /**
  * root: the courses' folder here. keep: a folder of this computer's own, for
- * what's known and the replaced files. drive: OneDrive (drive.js). where: the
+ * what's known and the replaced files. drive: OneDrive (onedrive.ts). where: the
  * folder there, from its top.
  *  its(path): whether this computer alone writes that file, so its own always
  *  counts. made(path): whether it's made again anyway, so the newer one counts.
@@ -163,6 +256,47 @@ class Over extends Error {
  *  now(): the time.
  */
 class Cloud {
+  readonly root: string;
+  readonly keep: string;
+  readonly drive: Asked;
+  readonly where: string;
+  readonly its: Rules['its'];
+  readonly made: Rules['made'];
+  readonly held: Rules['held'];
+  readonly kept: Rules['kept'];
+  readonly written: Rules['written'];
+  readonly tell: (doing: string) => void;
+  readonly near: string | null;
+  readonly first: boolean;
+  readonly now: () => number;
+  readonly began: number;
+  /** The file for what's known, and what that is. */
+  readonly at: string;
+  readonly state: State;
+  stopped = false;
+  dirty = false;
+  wrote = 0;
+  /** Whether to go again right away. */
+  again = false;
+  failed: string[] = [];
+  waits: string[] = [];
+  /** How many files came, and went. */
+  came = 0;
+  went = 0;
+  /** How much of what's coming is here, 0 to 1, or null. */
+  share: number | null = null;
+  /** The file that came last, and how long it was on its way. */
+  late: {path: string; ms: number; at: number} | null = null;
+  /** What's only in OneDrive, since it isn't wanted here. */
+  off: Record<string, Pick<Item, 'hash' | 'id' | 'size'>> = {};
+  /** Everything that was seen there. */
+  seen: ReadonlyMap<string, Item> = new Map();
+  /** What was renamed here: the new place, and the one before. */
+  moves = new Map<string, string>();
+  gone: ReadonlySet<string> = new Set();
+  /** For tests: don't wait. */
+  quick = false;
+
   constructor({
     root,
     keep,
@@ -176,46 +310,47 @@ class Cloud {
     first = false,
     kept = () => true,
     now = Date.now,
-    written = async () => true,
-  }) {
-    Object.assign(this, {
-      root,
-      keep,
-      drive,
-      where,
-      its,
-      made,
-      held,
-      tell,
-      near,
-      first,
-      kept,
-      now,
-      written,
-    });
-    this.stopped = false;
+    written = () => true,
+  }: About) {
+    this.root = root;
+    this.keep = keep;
+    this.drive = drive;
+    this.where = where;
+    this.its = its;
+    this.made = made;
+    this.held = held;
+    this.tell = tell;
+    this.near = near;
+    this.first = first;
+    this.kept = kept;
+    this.now = now;
+    this.written = written;
     this.began = now();
     this.at = path.join(keep, 'onedrive.json');
-    let s = {};
+    let s: Partial<State> = {};
     try {
-      s = JSON.parse(fs.readFileSync(this.at, 'utf8'));
+      s = readOwn(fs.readFileSync(this.at, 'utf8'));
     } catch {
       /*
        * the first time, or lost: that loses nothing, since a file that's the
        * same on both sides is simply known again
        */
     }
-    this.state = s.root === root && s.where === where ? s : {root, where};
-    for (const k of ['files', 'folders', 'asks']) {
-      this.state[k] ||= {};
-    }
+    this.state = {
+      files: {},
+      folders: {},
+      asks: {},
+      ...(s.root === root && s.where === where && s),
+      root,
+      where,
+    };
   }
   /**
    * The same files are in another folder now, these ones: what both sides had is
    * known there too, so what's written there since goes up without asking.
    */
-  movedTo(root, paths) {
-    const files = {};
+  movedTo(root: string, paths: readonly string[]) {
+    const files: Record<string, {b: string}> = {};
     for (const p of paths) {
       const b = this.base(p);
       if (b !== null) files[p] = {b};
@@ -228,18 +363,20 @@ class Cloud {
   }
   soon() {
     this.dirty = true;
-    if (this.now() - (this.wrote || 0) > 3000) {
+    if (this.now() - this.wrote > 3000) {
       this.wrote = this.now();
       this.write();
     }
   }
-  file(p) {
+  file(p: string) {
     return path.join(this.root, ...p.split('/'));
   }
-  entry(p) {
-    return (this.state.files[p] ||= {});
+  entry(p: string) {
+    const its = this.state.files[p] ?? {};
+    this.state.files[p] = its;
+    return its;
   }
-  base(p) {
+  base(p: string) {
     return this.state.files[p]?.b ?? null;
   }
   stop() {
@@ -262,7 +399,7 @@ class Cloud {
         this.tell('');
         return {
           asks: this.state.asks,
-          many: this.state.many || null,
+          many: this.state.many ?? null,
           waits: this.waits,
           failed: this.failed,
           came: this.came,
@@ -277,7 +414,7 @@ class Cloud {
   }
 
   /** One time through. Whether it should go again right away. */
-  async pass(all) {
+  async pass(all: boolean) {
     this.again = false;
     this.failed = [];
     this.waits = [];
@@ -287,7 +424,7 @@ class Cloud {
         `The courses' folder isn't there: ${this.root}. Nothing was changed.`,
       );
     }
-    const every = all || Math.abs(this.now() - (this.state.full || 0)) > ALL;
+    const every = all || Math.abs(this.now() - (this.state.full ?? 0)) > ALL;
     const there = await this.look(every);
     if (!there.size) {
       throw new Trouble(
@@ -313,32 +450,35 @@ class Cloud {
         ...Object.keys(this.state.files),
       ]),
     ].toSorted();
-    const todo = {up: [], down: [], drop: [], remove: []};
-    const asks = {};
-    const was = {};
-    const off = [];
+    const todo: Todo = {up: [], down: [], drop: [], remove: []};
+    const asks: Record<string, Ask> = {};
+    // each file's check value here
+    const was = new Map<string, string | null>();
+    const wasOf = (p: string) => was.get(p) ?? null;
+    const off: string[] = [];
     this.off = {};
     let size = 0;
     for (const p of paths) {
       if (this.stopped) throw stopped();
       const t = there.get(p);
+      const s = here.get(p);
       if (t && !t.hash) {
         this.failed.push(`${p} (OneDrive gave no check value)`);
         continue;
       }
-      let h;
+      let h: string | null;
       // a program has it for itself just now
       try {
-        h = here.has(p) ? await this.hash(p, here.get(p)) : null;
+        h = s ? await this.hash(p, s) : null;
       } catch {
         this.waits.push(p);
         continue;
       }
-      was[p] = h;
+      was.set(p, h);
       const b = this.base(p);
       const th = t ? t.hash : null;
       if (t && !this.kept(p)) {
-        this.off[p] = {id: t.id, size: t.size, hash: th};
+        this.off[p] = {id: t.id, size: t.size, hash: t.hash};
         if (h === null) {
           delete this.state.files[p];
           continue;
@@ -351,27 +491,26 @@ class Cloud {
           continue;
         }
       }
-      let a = decide(h, b, th);
+      let a: ReturnType<typeof decide> = decide(h, b, th);
       if (h !== null && a !== 'same' && this.held(p)) {
         this.waits.push(p);
         continue;
       }
       if (a === 'ask' && this.its(p)) {
         a = 'up';
-      } else if (a === 'ask' && this.made(p)) {
-        a = here.get(p).mtimeMs >= t.time ? 'up' : 'down';
-      } else if (a === 'ask') {
+      } else if (a === 'ask' && s && t && this.made(p)) {
+        a = s.mtimeMs >= t.time ? 'up' : 'down';
+      } else if (a === 'ask' && s && t && h !== null) {
         const q = this.state.asks[p];
-        const same = q && q.here === h && q.there === th;
-        const pick = same ? q.pick : '';
+        const pick = q?.here === h && q.there === th ? q.pick : '';
         // nothing is touched
-        if (!pick) {
+        if (!q || !pick) {
           asks[p] = {
             here: h,
-            there: th,
-            mine: here.get(p).mtimeMs,
+            there: t.hash,
+            mine: s.mtimeMs,
             theirs: t.time,
-            by: t.by || '',
+            by: t.by ?? '',
           };
           continue;
         }
@@ -385,35 +524,38 @@ class Cloud {
             this.again = true;
             continue;
           }
-          was[p] = null;
+          was.set(p, null);
           a = 'down';
           this.again = true;
         }
       }
       if (a === 'same') {
-        if (b !== h) this.entry(p).b = h;
+        if (h !== null && b !== h) this.entry(p).b = h;
       } else if (a === 'forget') {
         delete this.state.files[p];
-      } else {
+      } else if (a !== 'ask') {
         todo[a].push(p);
-        if (a === 'down') size += t.size;
+        if (t && a === 'down') size += t.size;
       }
     }
     this.state.asks = asks;
     this.renamed(todo, was, there);
     // a folder that was emptied by mistake, here or there, never empties the
     // other side by itself
-    for (const k of ['remove', 'drop']) {
-      const its = todo[k].filter(p => !this.gone?.has(p));
+    for (const k of ['remove', 'drop'] as const) {
+      const its = todo[k].filter(p => !this.gone.has(p));
+      const {many} = this.state;
+      // the same ones you were asked about before
       const same =
-        this.state.many &&
-        this.state.many.which === k &&
-        this.state.many.files.length === its.length &&
-        this.state.many.files.every((p, i) => p === its[i]);
-      if (its.length <= MANY || (same && this.state.many.pick === 'yes')) {
+        many?.which === k &&
+        many.files.length === its.length &&
+        many.files.every((p, i) => p === its[i])
+          ? many
+          : null;
+      if (its.length <= MANY || same?.pick === 'yes') {
         continue;
       }
-      if (same && this.state.many.pick === 'no') {
+      if (same?.pick === 'no') {
         // bring them back
         for (const p of its) {
           const e = this.entry(p);
@@ -422,29 +564,26 @@ class Cloud {
         this.again = true;
       }
       this.state.many =
-        same && this.state.many.pick === 'no'
-          ? null
-          : same
-            ? this.state.many
-            : {which: k, files: its};
+        same?.pick === 'no' ? null : (same ?? {which: k, files: its});
       todo[k] = [];
     }
+    const {many} = this.state;
     if (
-      this.state.many &&
-      !todo[this.state.many.which].length &&
-      this.state.many.files.every(
+      many &&
+      !todo[many.which].length &&
+      many.files.every(
         p =>
-          decide(was[p] ?? null, this.base(p), there.get(p)?.hash ?? null) !==
-          this.state.many.which,
+          decide(wasOf(p), this.base(p), there.get(p)?.hash ?? null) !==
+          many.which,
       )
     ) {
       this.state.many = null;
     }
     this.write();
 
-    for (let i = 0; i < todo.up.length; i++) {
+    for (const [i, p] of todo.up.entries()) {
       this.tell(`Uploading: ${i + 1} of ${todo.up.length}.`);
-      await this.send(todo.up[i], there.get(todo.up[i]));
+      await this.send(p, there.get(p));
       this.soon();
     }
     for (const p of todo.remove) {
@@ -452,7 +591,7 @@ class Cloud {
       this.soon();
     }
     for (const p of todo.drop) {
-      this.drop(p, was[p]);
+      this.drop(p, wasOf(p));
       this.soon();
     }
     if (size) {
@@ -468,8 +607,10 @@ class Cloud {
         await each(
           todo.down.map(p => async () => {
             if (this.stopped) throw stopped();
-            await this.fetch(p, there.get(p), was[p]);
-            this.share = (got += there.get(p).size) / size;
+            const t = sure(there.get(p));
+            await this.fetch(p, t, wasOf(p));
+            got += t.size;
+            this.share = got / size;
             this.tell(
               `${mb(got)} of ${mb(size)}. ${this.first ? 'The pane opens by itself once every file is here' : "Every file is compared with OneDrive's own. You can go on using the pane"}`,
             );
@@ -481,11 +622,11 @@ class Cloud {
       }
     } else {
       for (const p of todo.down) {
-        await this.fetch(p, there.get(p), was[p]);
+        await this.fetch(p, sure(there.get(p)), wasOf(p));
       }
     }
     for (const p of off) {
-      if (!this.held(p) && (await this.still(p, was[p]))) {
+      if (!this.held(p) && (await this.still(p, wasOf(p)))) {
         fs.rmSync(this.file(p));
         delete this.state.files[p];
       }
@@ -509,15 +650,19 @@ class Cloud {
    * A file renamed or moved here is moved in OneDrive too, instead of going up
    * again: it's the same file there, with its older versions.
    */
-  renamed(todo, was, there) {
+  renamed(
+    todo: Todo,
+    was: ReadonlyMap<string, string | null>,
+    there: ReadonlyMap<string, Item>,
+  ) {
     this.moves = new Map();
-    const gone = new Map();
+    const gone = new Map<string | null, string[]>();
     for (const p of todo.remove) {
-      const h = there.get(p).hash;
-      gone.set(h, [...(gone.get(h) || []), p]);
+      const h = sure(there.get(p)).hash;
+      gone.set(h, [...(gone.get(h) ?? []), p]);
     }
     for (const p of todo.up) {
-      const from = !there.has(p) && gone.get(was[p])?.shift();
+      const from = !there.has(p) && gone.get(was.get(p) ?? null)?.shift();
       if (from) {
         this.moves.set(p, from);
       }
@@ -532,8 +677,8 @@ class Cloud {
    * }.
    */
   list() {
-    const all = new Map();
-    const look = at => {
+    const all = new Map<string, fs.Stats>();
+    const look = (at: string[]) => {
       for (const d of fs.readdirSync(path.join(this.root, ...at), {
         withFileTypes: true,
       })) {
@@ -545,7 +690,7 @@ class Cloud {
           try {
             all.set(p.join('/'), fs.statSync(path.join(this.root, ...p)));
           } catch (e) {
-            if (e.code !== 'ENOENT') throw e;
+            if (codeOf(e) !== 'ENOENT') throw e;
           }
         }
       }
@@ -557,9 +702,9 @@ class Cloud {
   /**
    * A file's check value, worked out again only when its size or time changed.
    */
-  async hash(p, s) {
+  async hash(p: string, s: fs.Stats) {
     const f = this.state.files[p];
-    if (f && f.h && f.s === s.size && f.t === s.mtimeMs) return f.h;
+    if (f?.h && f.s === s.size && f.t === s.mtimeMs) return f.h;
     const h = await hash(this.file(p));
     const now = fs.statSync(this.file(p));
     if (now.size !== s.size || now.mtimeMs !== s.mtimeMs) {
@@ -568,13 +713,13 @@ class Cloud {
     Object.assign(this.entry(p), {h, s: s.size, t: s.mtimeMs});
     return h;
   }
-  known(p, h) {
+  known(p: string, h: string) {
     const s = fs.statSync(this.file(p));
     this.state.files[p] = {b: h, h, s: s.size, t: s.mtimeMs};
   }
 
   /** Whether a file here is still what it was when this began. */
-  async still(p, was) {
+  async still(p: string, was: string | null) {
     const f = this.file(p);
     if (this.held(p)) return false;
     if (was === null) return !fs.existsSync(f);
@@ -594,16 +739,18 @@ class Cloud {
    * Download one file beside, check it, and only then put it in place, as long
    * as nothing was written here since.
    */
-  async fetch(p, t, was) {
+  async fetch(p: string, t: Item, was: string | null) {
     const part = this.part();
     const up = this.file(p);
     let why = '';
     try {
       for (let n = 0; n < TRIES; n++) {
-        const now = n ? await this.patient(() => this.drive.item(t.id)) : t;
+        const now = n
+          ? await this.patient(async () => this.drive.item(t.id))
+          : t;
         try {
           if (n || !(await this.beside(p, now, part))) {
-            await this.patient(() =>
+            await this.patient(async () =>
               this.drive.download(now.id, part, () => this.stopped),
             );
           }
@@ -613,7 +760,7 @@ class Cloud {
             this.again = true;
             return;
           }
-          why = e.message;
+          why = wordsOf(e);
           continue;
         }
         if (
@@ -663,7 +810,7 @@ class Cloud {
    * Its check value is looked at after that, as for one that came down. One
    * that's only in the cloud isn't fetched for it.
    */
-  async beside(p, t, part) {
+  async beside(p: string, t: Item, part: string) {
     if (!this.near) return false;
     try {
       const f = path.join(this.near, ...p.split('/'));
@@ -682,7 +829,7 @@ class Cloud {
    * Take one file up. OneDrive refuses it if its own changed since it was
    * looked at, and then the next time through sorts it out.
    */
-  async send(p, t) {
+  async send(p: string, t?: Item) {
     const part = this.part();
     const f = this.file(p);
     try {
@@ -691,19 +838,19 @@ class Cloud {
       const size = fs.statSync(part).size;
       if (t && this.state.asks[p]) await this.theirs(p, t);
       const from = this.moves.get(p);
-      const old = from && this.seen.get(from);
-      let now;
-      if (old && old.hash === h) {
-        now = await this.patient(() =>
+      const old = this.seen.get(from ?? '');
+      let now: Item;
+      if (from && old?.hash === h) {
+        now = await this.patient(async () =>
           this.drive.move(old, `${this.where}/${p}`),
         );
         delete this.state.files[from];
         this.reread(from);
       } else {
-        now = await this.patient(() =>
+        now = await this.patient(async () =>
           this.drive.upload(
             `${this.where}/${p}`,
-            t || null,
+            t ?? null,
             part,
             size,
             fs.statSync(f).mtimeMs,
@@ -720,7 +867,11 @@ class Cloud {
       this.reread(p); // what was seen there is the version before this one
       this.went++;
     } catch (e) {
-      if (e instanceof Changed || e instanceof Missing || e.code === 'ENOENT') {
+      if (
+        e instanceof Changed ||
+        e instanceof Missing ||
+        codeOf(e) === 'ENOENT'
+      ) {
         this.again = true;
         this.reread(p);
       } else if (busy(e)) {
@@ -737,13 +888,13 @@ class Cloud {
    * Take one away in OneDrive, into its recycle bin, if it's still that
    * version.
    */
-  async remove(p, t) {
+  async remove(p: string, t?: Item) {
     if (fs.existsSync(this.file(p))) {
       this.again = true;
       return;
     }
     try {
-      await this.patient(() => this.drive.remove(t));
+      await this.patient(async () => this.drive.remove(t));
       delete this.state.files[p];
       this.reread(p);
       this.went++;
@@ -754,7 +905,7 @@ class Cloud {
     }
   }
   /** Take one away here. A copy of it stays for a while. */
-  drop(p, was) {
+  drop(p: string, was: string | null) {
     const f = this.file(p);
     if (this.held(p)) {
       this.waits.push(p);
@@ -763,7 +914,7 @@ class Cloud {
     try {
       const s = fs.statSync(f);
       const k = this.state.files[p];
-      if (!k || k.h !== was || k.s !== s.size || k.t !== s.mtimeMs) {
+      if (k?.h !== was || k.s !== s.size || k.t !== s.mtimeMs) {
         this.again = true;
         return;
       }
@@ -785,7 +936,7 @@ class Cloud {
         }
       }
     } catch (e) {
-      if (e.code === 'ENOENT') {
+      if (codeOf(e) === 'ENOENT') {
         this.again = true;
       } else if (busy(e)) {
         this.waits.push(p);
@@ -799,8 +950,8 @@ class Cloud {
    * Fetch one that's only in OneDrive, to open it now. to: a folder of this
    * computer's own. The same one isn't fetched twice.
    */
-  async lend(p, to) {
-    const t = this.off?.[p] || this.seen?.get(p);
+  async lend(p: string, to: string) {
+    const t = this.off[p] ?? this.seen.get(p);
     if (!t) throw new Trouble("That file isn't in your OneDrive.");
     const f = path.join(
       to,
@@ -810,7 +961,7 @@ class Cloud {
     if (fs.existsSync(f)) return f;
     const part = this.part();
     try {
-      await this.patient(() =>
+      await this.patient(async () =>
         this.drive.download(t.id, part, () => this.stopped),
       );
       if (fs.statSync(part).size !== t.size || (await hash(part)) !== t.hash) {
@@ -828,7 +979,7 @@ class Cloud {
 
   // ---- the older copies
 
-  olderPlace(p, side = '') {
+  olderPlace(p: string, side = '') {
     return path.join(
       this.keep,
       'older',
@@ -840,7 +991,7 @@ class Cloud {
    * A file here is about to be replaced: a copy stays. Not of what's made again
    * anyway, and not of an empty wksht.
    */
-  async older(p, f) {
+  async older(p: string, f: string) {
     if (
       !fs.existsSync(f) ||
       this.made(p) ||
@@ -854,10 +1005,12 @@ class Cloud {
     fs.copyFileSync(f, to);
   }
   /** The same for OneDrive's, when you chose this computer's. */
-  async theirs(p, t) {
+  async theirs(p: string, t: Item) {
     const to = this.olderPlace(p, '.onedrive');
     fs.mkdirSync(path.dirname(to), {recursive: true});
-    await this.patient(() => this.drive.download(t.id, to, () => this.stopped));
+    await this.patient(async () =>
+      this.drive.download(t.id, to, () => this.stopped),
+    );
     if ((await hash(to)) !== t.hash) {
       fs.rmSync(to);
       throw new Changed();
@@ -865,9 +1018,14 @@ class Cloud {
   }
   /** [{ at, path, file, from }] the newest first. */
   copies() {
-    const out = [];
+    const out: Copy[] = [];
     const top = path.join(this.keep, 'older');
-    const look = (d, at, from, rel) => {
+    const look = (
+      d: string,
+      at: number,
+      from: Copy['from'],
+      rel: readonly string[],
+    ) => {
       for (const x of fs.readdirSync(d, {withFileTypes: true})) {
         const p = [...rel, x.name];
         if (x.isDirectory()) {
@@ -887,13 +1045,13 @@ class Cloud {
         );
       }
     } catch (e) {
-      if (e.code !== 'ENOENT') throw e;
+      if (codeOf(e) !== 'ENOENT') throw e;
     }
     return out.toSorted((a, b) => b.at - a.at || (a.path < b.path ? -1 : 1));
   }
   tidy() {
     const top = path.join(this.keep, 'older');
-    let all = [];
+    let all: string[] = [];
     try {
       all = fs.readdirSync(top);
     } catch {
@@ -912,9 +1070,9 @@ class Cloud {
    * mine, theirs, or both. It counts only for the two versions you were asked
    * about: false when one has changed since.
    */
-  choose(p, pick, here, there) {
+  choose(p: string, pick: Choice, here: string, there: string) {
     const q = this.state.asks[p];
-    if (!q || q.here !== here || q.there !== there) return false;
+    if (q?.here !== here || q.there !== there) return false;
     q.pick = pick;
     this.write();
     return true;
@@ -923,18 +1081,18 @@ class Cloud {
    * Many files gone at once: 'yes', take them away on the other side too, or
    * 'no', bring them back.
    */
-  chooseMany(pick) {
+  chooseMany(pick: 'yes' | 'no') {
     if (!this.state.many) return false;
     this.state.many.pick = pick;
     this.write();
     return true;
   }
   /** Keep both: the one from here gets a name of its own beside it. */
-  aside(p, was) {
+  aside(p: string, was: string) {
     const f = this.file(p);
     const k = this.state.files[p];
     const s = fs.statSync(f);
-    if (k.h !== was || k.s !== s.size || k.t !== s.mtimeMs) return false;
+    if (k?.h !== was || k.s !== s.size || k.t !== s.mtimeMs) return false;
     fs.renameSync(f, beside(f));
     delete this.state.asks[p];
     return true;
@@ -942,7 +1100,7 @@ class Cloud {
 
   // ---- what's in OneDrive
 
-  reread(p) {
+  reread(p: string) {
     delete this.state.folders[
       p.includes('/') ? p.slice(0, p.lastIndexOf('/')) : ''
     ];
@@ -952,41 +1110,43 @@ class Cloud {
    * Every file there, by its place. OneDrive says which folders something
    * changed in since the last time, and only those are read again.
    */
-  async look(every) {
-    const all = new Map();
+  async look(every: boolean) {
+    const all = new Map<string, Item>();
     this.seen = all;
     const s = this.state;
-    const changed = new Set();
-    let next = null;
-    if (!every && s.mark && s.folders['']) {
+    const changed = new Set<string>();
+    let next = '';
+    const {mark} = s;
+    if (!every && mark && s.folders['']) {
       try {
-        next = await this.patient(() => this.drive.since(s.mark, changed));
+        next = await this.patient(async () => this.drive.since(mark, changed));
       } catch (e) {
         if (!(e instanceof Over)) throw e;
       }
     }
-    const old = next === null ? {} : s.folders;
-    const seen = {};
+    const old = next ? s.folders : {};
+    const seen: State['folders'] = {};
     // before looking, so what changes meanwhile is seen the next time
-    if (next === null) {
-      next = await this.patient(() => this.drive.since('', new Set()));
+    if (!next) {
+      next = await this.patient(async () => this.drive.since('', new Set()));
     }
-    let look = [['', old['']?.id || (await this.top())]];
+    let look: Array<[at: string, id: string]> = [
+      ['', old['']?.id || (await this.top())],
+    ];
     while (look.length) {
       const found = await each(
         look.map(([at, id]) => async () => {
           if (this.stopped) throw stopped();
           const had = old[at];
           if (
-            had &&
-            had.id === id &&
+            had?.id === id &&
             !changed.has(id) &&
             !had.in.some(x => changed.has(x.id))
           ) {
             return had.in;
           }
           try {
-            return await this.patient(() => this.drive.list(id));
+            return await this.patient(async () => this.drive.list(id));
           } catch (e) {
             if (e instanceof Missing) {
               throw new Trouble(
@@ -998,11 +1158,12 @@ class Cloud {
           }
         }),
       );
-      const deeper = [];
+      const deeper: typeof look = [];
       for (const [i, [at, id]] of look.entries()) {
-        seen[at] = {id, in: found[i]};
-        const names = new Set();
-        for (const x of found[i]) {
+        const its = found[i] ?? [];
+        seen[at] = {id, in: its};
+        const names = new Set<string>();
+        for (const x of its) {
           if (passed(x.name)) continue;
           if (wrong(x.name) || names.has(x.name.toLowerCase())) {
             throw new Trouble(
@@ -1026,7 +1187,7 @@ class Cloud {
   }
   async top() {
     try {
-      return (await this.patient(() => this.drive.at(this.where))).id;
+      return (await this.patient(async () => this.drive.at(this.where))).id;
     } catch (e) {
       if (e instanceof Missing) {
         throw new Trouble(
@@ -1041,7 +1202,7 @@ class Cloud {
    * Ask OneDrive, and wait when it says to: as long as it says, or longer each
    * time.
    */
-  async patient(ask) {
+  async patient<T>(ask: () => Promise<T>): Promise<T> {
     for (let n = 1; ; n++) {
       if (this.stopped) throw stopped();
       try {
@@ -1070,14 +1231,14 @@ class Cloud {
 }
 const stopped = () =>
   new Trouble('Syncing was stopped, and carries on the next time.', -1);
-const busy = e => ['EBUSY', 'EPERM', 'EACCES'].includes(e.code);
-const mb = n =>
+const busy = (e: unknown) => ['EBUSY', 'EPERM', 'EACCES'].includes(codeOf(e));
+const mb = (n: number) =>
   n < 1e6
     ? `${Math.max(1, Math.round(n / 1000))} KB`
     : n < 1e9
       ? `${Math.round(n / 1e6)} MB`
       : `${(n / 1e9).toFixed(1)} GB`;
-function beside(f) {
+function beside(f: string) {
   const e = path.extname(f);
   const two = f.endsWith('.wksht.pdf')
     ? '.wksht.pdf'
@@ -1094,40 +1255,30 @@ function beside(f) {
  * 14.32.05.123", in this computer's own time. One that isn't such a name is
  * never old enough to go.
  */
-const two = (n, w = 2) => String(n).padStart(w, '0');
-const day = t => {
+const two = (n: number, w = 2) => String(n).padStart(w, '0');
+const day = (t: number) => {
   const d = new Date(t);
   return `${d.getFullYear()}.${two(d.getMonth() + 1)}.${two(d.getDate())} ${two(d.getHours())}.${two(d.getMinutes())}.${two(d.getSeconds())}.${two(d.getMilliseconds(), 3)}`;
 };
-const dayOf = s => {
+const dayOf = (s: string) => {
   const m = /^(\d{4})\.(\d\d)\.(\d\d) (\d\d)\.(\d\d)\.(\d\d)\.(\d{3})/.exec(s);
-  return m
-    ? Number(
-        new Date(
-          Number(m[1]),
-          m[2] - 1,
-          Number(m[3]),
-          Number(m[4]),
-          Number(m[5]),
-          Number(m[6]),
-          Number(m[7]),
-        ),
-      )
-    : Infinity;
+  if (!m) return Infinity;
+  const [y = 0, month = 0, ...rest] = m.slice(1).map(Number);
+  return Number(new Date(y, month - 1, ...rest));
 };
 /** Move a file into place, from another disk too. */
-function put(from, to) {
+function put(from: string, to: string) {
   try {
     fs.renameSync(from, to);
   } catch (e) {
-    if (e.code !== 'EXDEV') throw e;
+    if (codeOf(e) !== 'EXDEV') throw e;
     const t = `${to}.tmp`;
     fs.copyFileSync(from, t);
     fs.renameSync(t, to);
     fs.rmSync(from);
   }
 }
-function whole(f, text) {
+function whole(f: string, text: string) {
   fs.mkdirSync(path.dirname(f), {recursive: true});
   fs.writeFileSync(`${f}.tmp`, text);
   fs.renameSync(`${f}.tmp`, f);

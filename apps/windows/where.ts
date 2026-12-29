@@ -25,11 +25,12 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import {readOwn} from '../shared/rules/sure.ts';
 
 const PANE = path.resolve(import.meta.dirname, '../..');
-let said = {};
+let said: {courses?: string; live?: string; away?: string} = {};
 try {
-  said = JSON.parse(fs.readFileSync(`${PANE}.places.json`, 'utf8'));
+  said = readOwn(fs.readFileSync(`${PANE}.places.json`, 'utf8'));
 } catch {
   /* everything is where it's expected */
 }
@@ -37,21 +38,22 @@ try {
  * A course's own file: course.json, or schedule.md. It's in agent/course/, or
  * where it was until 2026.12.25. null: the course has none.
  */
-const its = (course, name) =>
+const its = (course: string, name: string) =>
   [
     path.join(course, 'agent', 'course', name),
     path.join(course, name === 'course.json' ? '.claude' : '', name),
-  ].find(f => fs.existsSync(f)) || null;
+  ].find(f => fs.existsSync(f)) ?? null;
 /** Whether there's a course in this folder: a folder with a course.json. */
-const courses = at => {
+const courses = (at: string) => {
   try {
     return fs.readdirSync(at).some(d => its(path.join(at, d), 'course.json'));
   } catch {
     return false;
   }
 };
-const DEV = Boolean(said.live);
-const test = process.env.STUDY_PANE_OWN;
+const {live} = said;
+const DEV = Boolean(live);
+const test = process.env['STUDY_PANE_OWN'];
 const OWN = path.resolve(test || path.join(os.homedir(), 'study.pane'));
 /**
  * The folder the pane keeps in step with OneDrive (syncing.ts), if there's a
@@ -59,25 +61,27 @@ const OWN = path.resolve(test || path.join(os.homedir(), 'study.pane'));
  */
 const chosen = (() => {
   try {
-    const at = JSON.parse(
+    const {courses: at} = readOwn<{courses: string}>(
       fs.readFileSync(path.join(OWN, 'courses.folder.json'), 'utf8'),
-    ).courses;
+    );
     return courses(at) ? at : null;
   } catch {
     return null;
   }
 })();
-const LIVE = !DEV
+const LIVE = !live
   ? PANE
-  : path.resolve(chosen ? path.join(chosen, 'study.pane') : said.live);
+  : path.resolve(chosen ? path.join(chosen, 'study.pane') : live);
 const told =
-  process.env.STUDY_PANE_COURSES || chosen || (!test && said.courses);
+  process.env['STUDY_PANE_COURSES'] || chosen || (!test && said.courses);
 const HOME = told ? path.resolve(told) : null;
 const AWAY = path.resolve(
-  process.env.PANE_AWAY || said.away || path.join(os.homedir(), '.study.pane'),
+  process.env['PANE_AWAY'] ||
+    said.away ||
+    path.join(os.homedir(), '.study.pane'),
 );
 /** What syncs, for the courses in this folder. */
-const sync = home =>
+const sync = (home: string) =>
   path.join(
     DEV ? path.join(AWAY, 'pane.trial') : path.join(home, 'study.pane'),
     'cloud.sync',
