@@ -22,8 +22,17 @@ internal object Drive {
   /** Which device this is. */
   lateinit var me: String
 
-  /** Whether it's signed out for a moment, so no sync starts by itself. */
-  @Volatile var isOut: Boolean = false
+  private val out = ThreadLocal<Boolean>()
+
+  /**
+   * Whether it's signed out for a moment, so no sync starts by itself.
+   *
+   * Each thread has its own. A sync downloads on a few at once, and you can write on the file that
+   * one of them is at: that mustn't end this for another, where you answer or mark something done.
+   */
+  var isOut: Boolean
+    get() = out.get() == true
+    set(on) = out.set(on)
 
   /** It didn't work, and trying again won't help. */
   class Trouble(message: String) : IOException(message) {

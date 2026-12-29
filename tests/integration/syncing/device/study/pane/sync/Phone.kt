@@ -186,11 +186,12 @@ internal class Phone(name: String, folder: File, disk: Disk, cloud: Cloud) : Dev
 
   /** Does this without a sync that starts by itself. */
   private fun <T> quietly(does: () -> T): T {
+    val isAlready = Drive.isOut
     Drive.isOut = true
     try {
       return does()
     } finally {
-      Drive.isOut = false
+      Drive.isOut = isAlready
     }
   }
 
