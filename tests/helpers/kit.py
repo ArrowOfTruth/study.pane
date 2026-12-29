@@ -153,8 +153,15 @@ def pixel(i: Image.Image, at: tuple[int, int]) -> tuple[int, int, int]:
 
 
 def stamps(d: pymupdf.Document) -> int:
-    """Count the pencil strokes in a PDF."""
-    return sum(o.count('/Stamp') for o in (d.xref_object(x) for x in range(1, d.xref_length())))
+    """Count the pencil strokes in a PDF.
+
+    A stroke that was taken back after a save leaves numbers behind that no object has.
+    """
+    its = 0
+    for x in range(1, d.xref_length()):
+        with contextlib.suppress(RuntimeError):  # what it says of such a number
+            its += str(d.xref_object(x)).count('/Stamp')
+    return its
 
 
 def prefs(name: str, **v: object) -> None:
