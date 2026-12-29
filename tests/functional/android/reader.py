@@ -12,6 +12,7 @@ import re
 import subprocess
 import threading
 import time
+import urllib.parse
 from collections.abc import Callable, Generator
 from pathlib import Path
 from typing import Any, cast
@@ -460,6 +461,15 @@ def opens() -> None:
     )
 
 
+# a guide is only read in the panel: none of these does anything there
+RAN = '<p id="ran">Read only</p><SCRIPT>ran.textContent = "It ran"</SCRIPT>'
+RUNS = (
+    f'{RAN}<img src="data:," alt="" onerror="ran.textContent = &quot;It ran&quot;">'
+    f'<p><a href="file://{ROOT}/test.999/product/study.guides/lec/ch.18/next.html">Go on</a></p>'
+    f'<p><a href="data:text/html,{urllib.parse.quote(RAN)}">Go further</a></p>'
+)
+
+
 def beside() -> None:
     """Return the calendar is the first thing beside a chapter, or a screen of its own on a phone.
 
@@ -501,7 +511,11 @@ def beside() -> None:
         ('concept.map', 'Concept map', 'maps/lec/ch.18/kite.101.ch.18.concept.map.html'),
         ('study.guide', 'Study guide', 'study.guides/lec/ch.18/kite.101.ch.18.study.guide.html'),
     ):
-        push((real / Path(file).name).read_bytes(), f'{ROOT}/test.999/product/{file}')
+        its = (real / Path(file).name).read_text(encoding='utf-8')
+        if kind == 'study.guide':
+            its = its.replace('<nav>', f'{RUNS}<nav>', 1)
+            push(RAN, f'{ROOT}/test.999/product/{Path(file).parent.as_posix()}/next.html')
+        push(its, f'{ROOT}/test.999/product/{file}')
         u['links'].append({'kind': kind, 'label': label, 'file': f'test.999/product/{file}'})
     push(
         (real / 'kite.101.course.map.html').read_bytes(),
@@ -578,6 +592,16 @@ def beside() -> None:
     shot('map')
     pick('Study guide')
     settle(3)
+    shot('guide.panel')
+    assert 'It ran' not in screen(), 'a script ran in the study guide'
+    for n in ('Go on', 'Go further'):
+        tap(n)
+        settle(2)
+        shot(f'guide.link.{n[3:]}')
+        assert 'It ran' not in screen(), f'a script ran where {n} in the study guide leads'
+        pick('Concept map')
+        pick('Study guide')
+        settle(3)
     was = shot('guide.panel')
     name = html.unescape(
         re.findall(
