@@ -1,6 +1,9 @@
 // What a screen reader is told when something happens that no focus says: that
-// a save failed, and nothing when it worked.
+// a save failed, and nothing when it worked, and a flashcard's answer and the
+// next question.
 import {ipcMain} from 'electron';
+import fs from 'node:fs';
+import path from 'node:path';
 
 // each live region's words, every time they change. "! " before what breaks in
 const HEAR = `window.heard=[];new MutationObserver(l=>{for(const x of l){const n=(x.target.closest?x.target:x.target.parentElement)?.closest('[role=alert],[aria-live]');if(n&&n.textContent){const s=(n.matches('[role=alert],[aria-live=assertive]')?'! ':'')+n.textContent.replace(/\\s+/g,' ').trim();if(heard.at(-1)!==s)heard.push(s)}}}).observe(document.body,{subtree:true,childList:true,characterData:true});0`;
@@ -44,5 +47,60 @@ export const run = async t => {
     'one that is not breaks in with why, once however long you go on',
     await heard(),
   );
+
+  // flashcards, from a small list of their own
+  const deck = path.join(process.env.STUDY_PANE_PROGRESS, '../tablet/cards');
+  const card = (id, q, a, more) => ({id, t: 0, q, a, s: 'Hale 3e', ...more});
+  const cards = [
+    card('MC-01', 'Which one is made of paper?', '**the skin**', {
+      o: ['the reel', 'the skin'],
+      r: 1,
+    }),
+    card('CP-01', 'What does the long tail do?', 'It **drags**\nand steadies.'),
+    card('CP-02', 'Name the part.', 'The **front loop**', {n: 'At the front.'}),
+  ];
+  fs.mkdirSync(deck, {recursive: true});
+  fs.writeFileSync(
+    path.join(deck, 'cards.json'),
+    JSON.stringify({
+      format: 1,
+      courses: {
+        'kite.101': {
+          'kite.101/lec/ch.18': {topics: [['01 Kites', '18-1']], cards},
+        },
+      },
+    }),
+  );
+  await js(m, "pane.mark('kite.101|read:ch.18:hale:18-1',true)");
+  await js(m, 'load()');
+  await calm();
+  await js(m, "tools.open('cards')");
+  await calm();
+  await js(m, "document.querySelector('[data-k=cards1]').click()");
+  await calm();
+  const press = async q => {
+    await js(m, `document.querySelector('${q}').click()`);
+    await calm();
+  };
+  const told = async (what, is) => {
+    say((await heard()) === is, what, await heard());
+    await forget();
+  };
+  await forget();
+  await press('[data-k=c0]');
+  await told(
+    'a pick is answered: the right one, and yours',
+    'b, the skin, Right. a, the reel, Your pick.',
+  );
+  await press('[data-k=g4]');
+  await told('after grading, the next question', 'What does the long tail do?');
+  await press('[data-k=show]');
+  await told('the answer, when it is shown', 'It drags and steadies.');
+  await press('[data-k=g4]');
+  await told('and the next question again', 'Name the part.');
+  await press('[data-k=show]');
+  await told('with its note', 'The front loop At the front.');
+  await press('[data-k=g4]');
+  await told('and at the end, that that was all', "That's all that was ready.");
   t.app.exit(0);
 };

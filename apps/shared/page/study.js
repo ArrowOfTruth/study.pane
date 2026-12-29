@@ -554,6 +554,36 @@ function reveal(pick) {
   if (pick !== undefined) e.pick = pick;
   e.shown = true;
   draw1(true);
+  sayAnswer();
+}
+/**
+ * Tell a screen reader what no focus says: the answer once it shows, and the
+ * next question once it's graded (main.html has the line).
+ */
+function aloud(said) {
+  document.querySelector('#said')?.replaceChildren(el('p', said.join(' ')));
+}
+/** What these parts of the card say, one after the other. */
+const wordsIn = q => [...root.querySelectorAll(q)].map(e => e.textContent);
+/** A picture says what it is, where there are no words. */
+const pictures = q => [...root.querySelectorAll(q)].map(i => i.alt);
+/** The right choice and yours, the answer, and its note. */
+function sayAnswer() {
+  const [right] = wordsIn('.choice.right .what');
+  const said = [
+    ...['.choice.right', '.choice.wrong']
+      .flatMap(q => [...root.querySelectorAll(q)])
+      .map(b => `${[...b.children].map(x => x.textContent).join(', ')}.`),
+    ...wordsIn('.answer > p, .face > p.soft:not(.small)').filter(
+      x => x !== right,
+    ),
+  ];
+  aloud(said.length ? said : pictures('.face > hr ~ * img'));
+}
+/** The next question, or at the end that there is none. */
+function sayNext() {
+  const said = wordsIn('.ask1 > p, .whole h3');
+  aloud(said.length ? said : pictures('.face img'));
 }
 /**
  * What Space means once the answer shows: Good, or Again after a wrong pick.
@@ -576,6 +606,7 @@ function grade(g) {
   run.done++;
   if (g === 1) run.again++;
   onward();
+  sayNext();
 }
 const answered = () => (run ? run.trail.filter(e => e.g) : []);
 /**

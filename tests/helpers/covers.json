@@ -87,7 +87,8 @@
         "home",
         "list",
         "look",
-        "marks"
+        "marks",
+        "spoken"
       ],
       "apps/shared/rules/cards.js": ["cards", "here", "look", "marks"],
       "apps/shared/page/notes.js": ["calendar", "notes", "spoken"],
