@@ -1,5 +1,7 @@
 """Tests of tools/build/package.py: the installer, and releases on GitHub."""
 
+import hashlib
+import io
 import json
 import os
 import re
@@ -89,7 +91,8 @@ class Installer(Case):
     def test_it_is_tried_only_on_githubs_computers(self) -> None:
         """It is tried only on GitHubs computers."""
         self.put(f'new/{SETUP}')
-        self.put('new/windows.json', '{}')
+        self.put('new/windows.json', '{"version": "2.0.0", "pane": "p"}')
+        self.instead(package, out=lambda _: {'version': '1.0.0', 'pane': 'before'})
         a = ['try-installer', str(self.folder / 'new'), str(self.folder / 'old')]
         with mock.patch.dict(os.environ):
             os.environ.pop('GITHUB_ACTIONS', None)
@@ -97,7 +100,35 @@ class Installer(Case):
             self.assertEqual(self.programs.ran, [])
             os.environ['GITHUB_ACTIONS'] = 'true'
             package.main(a)
-        self.assertTrue(self.programs.with_('install.update.uninstall.ts', SETUP))
+            tried = [x[2:4] for x in self.programs.with_('install.update.uninstall.ts')]
+            self.assertEqual([version for _, version in tried], ['2020.101.1', '1.0.0'])
+            self.assertEqual(tried[0][0], str(self.folder / 'old' / SETUP))
+            self.assertEqual(Path(tried[1][0]).parent.name, 'out')
+
+            self.programs.ran.clear()
+            self.instead(package, out=lambda _: {'version': '1.0.0', 'pane': 'p'})
+            package.main(a)
+        self.assertEqual(len(self.programs.ran), 1)
+        self.assertIn('is this very pane', self.printed.getvalue())
+
+    def test_the_one_that_is_out(self) -> None:
+        """The one that's out is only used when it's what its version.json tells of."""
+        setup = b'the released installer'
+        its = {'version': '1.0.0', 'pane': 'p', 'size': len(setup)}
+        its['sha256'] = hashlib.sha256(setup).hexdigest()
+        there = {SETUP: setup, SAYS: json.dumps({'windows': its}).encode()}
+
+        def urlopen(address: str, timeout: int) -> io.BytesIO:
+            self.assertEqual(timeout, 60)
+            start = 'https://github.com/ArrowOfTruth/study.pane/releases/latest/download/'
+            self.assertTrue(address.startswith(start), address)
+            return io.BytesIO(there[address.removeprefix(start)])
+
+        self.instead(package.urllib.request, urlopen=urlopen)
+        self.assertEqual(package.out(self.folder / 'out'), its)
+        self.assertEqual((self.folder / 'out' / SETUP).read_bytes(), setup)
+        there[SETUP] = b'the released installeR'
+        self.stops("isn't the one", package.out, self.folder / 'again')
 
 
 REAL_FOLDER = package.folder

@@ -39,6 +39,7 @@ SEVERAL = {  # a program with more than one test in it
     ),
     'smoke/windows/install.update.uninstall': (
         'install, update, uninstall',
+        'the released pane updates to this one, and keeps everything',
         'the installed pane opens',
     ),
 }

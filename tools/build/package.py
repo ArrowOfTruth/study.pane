@@ -10,8 +10,8 @@ every version's code stays marked with a tag.
     python tools/build/package.py try-installer <folder> <folder of the older one>
                                                       on GitHub's Windows: install the older one,
                                                           let it update itself to the other, and
-                                                          uninstall it
-                                                          (tests/smoke/windows/)
+                                                          uninstall it. Then the same with the one
+                                                          that's out (tests/smoke/windows/)
     python tools/build/package.py release <folder>    on GitHub: that installer, the signed app,
         and version.json, which the installed pane and the app look at, as the newest release. Only
         when something in them changed since the last one
@@ -36,6 +36,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import urllib.request
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -248,31 +249,60 @@ def windows(to: Path) -> None:
     (to / 'windows.json').write_text(json.dumps(setup(to, now(), made()['pane'], PROGRAM)) + '\n')
 
 
+OLDER = '2020.101.1'
+
+
 def older(to: Path) -> None:
     """Make an older installer, to try an update from."""
-    setup(to, '2020.101.1', 'an older one', PROGRAM, quick=True)
+    setup(to, OLDER, 'an older one', PROGRAM, quick=True)
+
+
+def out(to: Path) -> dict[str, Any]:
+    """Get the installer that's out, and return what version.json says of it.
+
+    From the same address as the installed panes, which needs no key.
+    """
+    to.mkdir()
+    for n in (NAMES[2], NAMES[0]):
+        address = f'https://github.com/{REPO}/releases/latest/download/{n}'
+        with (
+            urllib.request.urlopen(address, timeout=60) as its,
+            (to / n).open('wb') as f,
+        ):
+            shutil.copyfileobj(its, f)
+    said: dict[str, Any] = json.loads((to / NAMES[2]).read_text(encoding='utf-8'))['windows']
+    f = to / NAMES[0]
+    if (f.stat().st_size, tested.sha(f)) != (said['size'], said['sha256']):
+        sys.exit("The installer that's out isn't the one its version.json tells of.")
+    return said
 
 
 def attempt(at: Path, old: Path) -> None:
-    """Install an older one, and have it update itself to the one in this folder."""
+    """Have an older one update itself to the one in this folder, and then the one that's out."""
     if 'GITHUB_ACTIONS' not in os.environ:
         sys.exit("This installs and uninstalls the pane, so it's only for GitHub's computers.")
     with tempfile.TemporaryDirectory() as temporary:
         t = Path(temporary)
+        now = json.loads((at / 'windows.json').read_text())
         (t / 'new').mkdir()
         shutil.copyfile(at / NAMES[0], t / 'new' / NAMES[0])
-        (t / 'new/version.json').write_text(
-            json.dumps({'version': 1, 'windows': json.loads((at / 'windows.json').read_text())})
-        )
-        subprocess.run(
-            [
-                'node',
-                str(PANE / 'tests/smoke/windows/install.update.uninstall.ts'),
-                str(old / NAMES[0]),
-                str(t / 'new'),
-            ],
-            check=True,
-        )
+        (t / 'new/version.json').write_text(json.dumps({'version': 1, 'windows': now}))
+
+        def update(its: Path, version: str) -> None:
+            print(f'==== from {version} to {now["version"]}', flush=True)
+            script = PANE / 'tests/smoke/windows/install.update.uninstall.ts'
+            subprocess.run(
+                ['node', str(script), str(its / NAMES[0]), version, str(t / 'new')], check=True
+            )
+
+        update(old, OLDER)
+        said = out(t / 'out')
+        if said['pane'] == now['pane']:
+            return print(
+                f'{said["version"]}, which is out, is this very pane: it offers no update.'
+            )
+        update(t / 'out', said['version'])
+    return None
 
 
 def about(apk: Path) -> dict[str, Any]:

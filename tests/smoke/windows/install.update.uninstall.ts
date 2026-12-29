@@ -1,50 +1,41 @@
 // The installer, for real, on one of GitHub's Windows computers (package.py
-// try): an older pane is installed, finds the newer one by itself, updates,
-// opens again with everything as it was, and is uninstalled. In the older one,
-// this same file says yes to the question whether to install (STUDY_PANE_TEST).
-//    node install.update.uninstall.ts <the older installer> <a folder with the
-//    newer one and its version.json>
+// try-installer): an older pane is installed, finds the newer one by itself,
+// updates, opens again with everything as it was, and is uninstalled. It runs
+// twice: from this very code as an older version, and from the pane that's
+// out. tests/helpers/installed.pane.ts is in both panes: it says yes to the
+// question, has the older one save some of everything it keeps, and writes down
+// what each of them shows.
+//    node install.update.uninstall.ts <the older installer> <its version>
+//    <a folder with the newer one and its version.json>
 import assert from 'node:assert';
 import {spawn, spawnSync} from 'node:child_process';
+import {createHash} from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
-import {pathToFileURL} from 'node:url';
 import {readOwn, sure} from '../../../apps/shared/rules/sure.ts';
-import type {BaseWindow, MessageBoxOptions} from 'electron';
 
 const env = (name: string) => sure(process.env[name], name);
-
-if (process.versions.electron) {
-  const {dialog} = await import('electron');
-  Object.assign(dialog, {
-    // oxlint-disable-next-line typescript/require-await -- the pane waits for an answer, as for the real box
-    showMessageBox: async (
-      w: BaseWindow | MessageBoxOptions,
-      o?: MessageBoxOptions,
-    ) => {
-      const given = o ?? w;
-      const q = sure('message' in given ? given : null, 'the question');
-      fs.appendFileSync(
-        env('PANE_ASKED'),
-        `${`${q.message} ${String(q.detail)}`.replaceAll(/\s+/g, ' ')}\n`,
-      );
-      return {response: 0};
-    },
-  });
-  await import(
-    pathToFileURL(path.join(process.resourcesPath, 'app/apps/windows/main.ts'))
-      .href
+/** Each file in a folder, and the fingerprint of what's in it. */
+const prints = (folder: string) =>
+  new Map(
+    fs
+      .readdirSync(folder, {recursive: true, withFileTypes: true})
+      .filter(f => f.isFile())
+      .map(f => path.join(f.parentPath, f.name))
+      .map(f => [
+        path.relative(folder, f),
+        createHash('sha256').update(fs.readFileSync(f)).digest('hex'),
+      ]),
   );
-} else {
-  try {
-    await go();
-    process.exit(0);
-  } catch (e) {
-    console.error(e);
-    process.exit(1);
-  }
+
+try {
+  await go();
+  process.exit(0);
+} catch (e) {
+  console.error(e);
+  process.exit(1);
 }
 
 async function go() {
@@ -55,11 +46,16 @@ async function go() {
   }
   const given = process.argv.slice(2).map(f => path.resolve(f));
   const old = sure(given[0], 'the older installer');
-  const from = sure(given[1], "the newer one's folder");
+  const had = sure(process.argv[3], "the older one's version");
+  const from = sure(given[2], "the newer one's folder");
   const t = fs.mkdtempSync(path.join(os.tmpdir(), 'pane.try.'));
   const pane = path.join(env('LOCALAPPDATA'), 'Programs', 'study.pane');
   const exe = path.join(pane, 'study.pane.exe');
   const mine = path.join(env('APPDATA'), 'Study Pane');
+  // what the panes write down (installed.pane.ts), and what went wrong in them
+  const tried = path.join(t, 'tried');
+  fs.mkdirSync(tried);
+  const wrong = path.join(tried, 'wrong.txt');
   const until = async <T>(f: () => T, what: string, seconds = 90) => {
     for (
       const end = Date.now() + seconds * 1000;
@@ -79,7 +75,8 @@ async function go() {
         return v;
       }
     }
-    throw new Error(`never happened: ${what}`);
+    const why = fs.existsSync(wrong) ? fs.readFileSync(wrong, 'utf8') : '';
+    throw new Error(`never happened: ${what}\n${why}`);
   };
   const ps = (s: string) =>
     spawnSync('powershell', ['-NoProfile', '-Command', s], {
@@ -99,6 +96,19 @@ async function go() {
     ps(
       `Get-Process | Where-Object { $_.Path -like '${held}\\*' } | ForEach-Object { "$($_.Name) $($_.Id) $($_.Path)" }`,
     );
+  /** How Windows' own list of programs has it: none, or one. */
+  const listed = () =>
+    Number(
+      ps(
+        "@(Get-ItemProperty HKCU:/Software/Microsoft/Windows/CurrentVersion/Uninstall/* -ErrorAction SilentlyContinue | Where-Object { $_.DisplayName -like 'Study Pane*' }).Count",
+      ),
+    );
+  const stop = async () => {
+    ps(
+      'Get-Process study.pane -ErrorAction SilentlyContinue | Stop-Process -Force',
+    );
+    await until(() => !running(), 'closed');
+  };
   const next = readOwn<{windows: {version: string}}>(
     fs.readFileSync(path.join(from, 'version.json'), 'utf8'),
   ).windows.version;
@@ -113,11 +123,13 @@ async function go() {
   fs.cpSync(path.resolve(env('PANE_MADE_UP')), courses, {recursive: true});
   fs.mkdirSync(path.dirname(kept), {recursive: true});
   fs.writeFileSync(kept, '{"version":1,"items":{}}');
-  fs.mkdirSync(mine, {recursive: true});
+  // nothing of the one that was tried before
+  fs.rmSync(mine, {recursive: true, force: true});
   const own = path.join(os.homedir(), 'study.pane');
   const setting = path.join(own, 'courses.folder.json');
   fs.mkdirSync(own, {recursive: true});
   fs.writeFileSync(setting, JSON.stringify({courses}));
+  const first = prints(courses);
 
   const server = http.createServer((q, r) => {
     const f = path.join(from, path.basename(sure(q.url)));
@@ -135,19 +147,21 @@ async function go() {
 
   spawnSync(old, ['/S']);
   await until(
-    () => version() === '2020.101.1' && fs.existsSync(exe),
+    () => version() === had && fs.existsSync(exe),
     'the older one is installed, without an administrator',
   );
-  for (const at of [
+  const shortcuts = [
     path.join(os.homedir(), 'Desktop'),
     path.join(env('APPDATA'), 'Microsoft/Windows/Start Menu/Programs'),
-  ]) {
+  ].map(at => path.join(at, 'Study Pane.lnk'));
+  for (const f of shortcuts) {
     await until(
-      () => fs.existsSync(path.join(at, 'Study Pane.lnk')),
-      `it has a shortcut in ${path.basename(at)}`,
+      () => fs.existsSync(f),
+      `it has a shortcut in ${path.basename(path.dirname(f))}`,
       10,
     );
   }
+  assert.equal(listed(), 1, "it's in Windows' list of programs");
 
   // what the pane has Windows do once it syncs by itself: an update keeps it,
   // and uninstalling takes it away
@@ -167,17 +181,27 @@ async function go() {
     const at = server.address();
     return sure(typeof at === 'object' ? at?.port : null, "the server's port");
   };
-  const asked = path.join(t, 'asked.txt');
-  spawn(exe, [], {
-    detached: true,
-    stdio: 'ignore',
-    env: {
-      ...process.env,
-      STUDY_PANE_LATEST: `http://127.0.0.1:${port()}`,
-      STUDY_PANE_TEST: import.meta.filename,
-      PANE_ASKED: asked,
-    },
-  }).unref();
+  const asked = path.join(tried, 'asked.txt');
+  const open = () => {
+    spawn(exe, [], {
+      detached: true,
+      stdio: 'ignore',
+      env: {
+        ...process.env,
+        STUDY_PANE_LATEST: `http://127.0.0.1:${port()}`,
+        STUDY_PANE_TEST: path.resolve(
+          import.meta.dirname,
+          '../../helpers/installed.pane.ts',
+        ),
+        PANE_TRIED: tried,
+      },
+    }).unref();
+  };
+  const shown = (name: string) =>
+    readOwn<{
+      shown: {items: unknown[]; following: boolean; page: string | null};
+    }>(fs.readFileSync(path.join(tried, `${name}.json`), 'utf8'));
+  open();
   await until(
     () => fs.existsSync(list),
     'it opens, with the courses that are here',
@@ -187,9 +211,20 @@ async function go() {
       fs
         .readFileSync(asked, 'utf8')
         .includes(
-          `Update Study Pane? A newer version is here: ${next} You have: 2020.101.1`,
+          `Update Study Pane? A newer version is here: ${next} You have: ${had}`,
         ),
     'it finds the newer one by itself, and asks',
+  );
+  const before = await until(
+    () => shown('before'),
+    'it keeps some of everything',
+    30,
+  );
+  // so it was really kept, and there's something to compare
+  assert.ok(before.shown.items.length > 1, 'it shows the courses');
+  assert.deepEqual(
+    [before.shown.following, before.shown.page],
+    [false, 'kept by the page'],
   );
   await until(
     () => version() === next && fs.existsSync(exe),
@@ -203,20 +238,28 @@ async function go() {
     1,
     'it asked once',
   );
+  await until(() => listed() === 1, "and it's in Windows' list once", 30);
+  // where the code was until 2026.12.29: nothing of an older one stays
+  for (const f of ['windows', 'shared']) {
+    assert.ok(!fs.existsSync(path.join(pane, 'resources/app', f)), f);
+  }
 
   // The installer opens the pane before it's over itself, and Windows deletes no
   // program that runs. So only a start after that can clear its folder, which is
   // all the pane promises (clear, in update.ts)
   await until(() => !holds(), 'its installer is over');
-  ps(
-    'Get-Process study.pane -ErrorAction SilentlyContinue | Stop-Process -Force',
-  );
-  await until(() => !running(), 'closed');
+  await stop();
   fs.rmSync(list);
-  spawn(exe, [], {detached: true, stdio: 'ignore'}).unref();
+  fs.rmSync(path.join(tried, 'after.json'), {force: true});
+  open();
   await until(
     () => fs.existsSync(list),
     'the newer one opens with the same courses',
+  );
+  assert.deepEqual(
+    await until(() => shown('after'), 'and says what it has', 60),
+    before,
+    'what the older one kept is there, and the same',
   );
   try {
     await until(() => !fs.existsSync(held), "and doesn't keep the installer");
@@ -227,13 +270,17 @@ async function go() {
       {cause: e},
     );
   }
-  ps(
-    'Get-Process study.pane -ErrorAction SilentlyContinue | Stop-Process -Force',
-  );
-  await until(() => !running(), 'closed');
+  await stop();
 
   spawnSync(path.join(pane, 'Uninstall study.pane.exe'), ['/S']);
   await until(() => !fs.existsSync(exe), 'uninstalled');
+  await until(
+    () =>
+      ![...shortcuts, path.join(pane, 'resources')].some(f =>
+        fs.existsSync(f),
+      ) && !listed(),
+    'with its code, its shortcuts, and its place in the list of programs',
+  );
   await until(
     () => told() === 'False,False',
     'and Windows no longer starts it',
@@ -243,5 +290,15 @@ async function go() {
     readOwn<{courses: string}>(fs.readFileSync(setting, 'utf8')).courses,
     courses,
   );
+  // The older one's settings on this computer, and everything it was given
+  for (const f of ['keys.json', 'settings.json', 'windows.json']) {
+    assert.ok(fs.existsSync(path.join(mine, f)), `${f} is gone`);
+  }
+  const now = prints(courses);
+  const changed = [...first].filter(
+    ([f, was]) =>
+      path.join(courses, f) !== path.normalize(list) && now.get(f) !== was,
+  );
+  assert.deepEqual(changed, [], 'the files that were there are as they were');
   console.log('ok    progress, courses, and settings are still there');
 }

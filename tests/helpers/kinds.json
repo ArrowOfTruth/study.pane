@@ -298,6 +298,11 @@
     },
     "smoke/windows": {
       "install, update, uninstall": ["clean windows", "installation"],
+      "the released pane updates to this one, and keeps everything": [
+        "clean windows",
+        "installation",
+        "reliability"
+      ],
       "the installed pane opens": ["clean windows"]
     }
   }
