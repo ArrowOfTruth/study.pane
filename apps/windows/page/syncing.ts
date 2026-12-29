@@ -1,16 +1,27 @@
 // The computer's syncing (apps/windows/syncing/syncing.ts), for two pages. The
 // first start: signing in, and how far the courses are. Settings: how it goes,
 // and what waits for your choice.
-import {el, icon} from '../../shared/page/el.ts';
+import {
+  el,
+  focused,
+  byName,
+  icon,
+  its,
+  one,
+  shown,
+} from '../../shared/page/el.ts';
+import type {Child} from '../../shared/page/el.ts';
+import type {SyncingAsk, Syncs} from '../../shared/page/pane.ts';
 import * as rules from '../../shared/rules/rules.ts';
 
-const root = document.querySelector('#syncing');
+const root = one('#syncing');
 const OK = 'M6 12.500l4 4 8-9';
-let s = null;
+/** How it stands. Before it's known there's nothing to draw. */
+let stands: Syncs | null = null;
 let said = '';
 let busy = false;
-const compared = {};
-const button = (text, k, act, main) =>
+const compared: Record<string, string> = {};
+const button = (text: string, k: string, act: () => unknown, main = false) =>
   el(
     `button.btn${main ? '.main' : ''}`,
     {'data-k': `s.${k}`, ...(busy && {disabled: ''}), onclick: act},
@@ -20,10 +31,18 @@ const button = (text, k, act, main) =>
  * A line: what it is, more about it, and its buttons. n: its number among the
  * steps, with how far it is.
  */
-const line = (what, more, buttons = [], n = null, how = '', share = null) =>
+const line = (
+  what: string,
+  more: string | HTMLElement,
+  buttons: readonly Child[] = [],
+  n: number | null = null,
+  how = '',
+  share: number | null = null,
+) =>
   el(
     `div.syncrow${n && !how ? '.dim' : ''}`,
-    n && el(`span.n${how && `.${how}`}`, how === 'ok' ? icon(OK) : String(n)),
+    n !== null &&
+      el(`span.n${how && `.${how}`}`, how === 'ok' ? icon(OK) : String(n)),
     el(
       'span.what',
       what,
@@ -37,48 +56,49 @@ const line = (what, more, buttons = [], n = null, how = '', share = null) =>
     ),
     ...buttons,
   );
-const part = (name, says, ...lines) =>
+const part = (name: string, says: string, ...lines: Child[]) =>
   el('section', el('h2', name), el('p.soft', says), el('div.list', ...lines));
 /** Ask the pane for something, and say what went wrong with it. */
-const ask = async (what, ...a) => {
+const ask = async (...what: SyncingAsk) => {
   busy = true;
   draw();
   try {
-    said = (await pane.syncing(what, ...a)) || '';
+    said = (await pane.syncing(...what)) || '';
   } catch (e) {
-    said = e.message;
+    said = e instanceof Error ? e.message : String(e);
   }
   busy = false;
   await look();
 };
-const gb = n =>
+const gb = (n: number) =>
   n < 1e6
     ? `${Math.max(1, Math.round(n / 1000))} KB`
     : n < 1e9
       ? `${Math.round(n / 1e6)} MB`
       : `${Number((n / 1e9).toFixed(1))} GB`;
-const count = (n, what) => `${n} ${what}${n === 1 ? '' : 's'}`;
+const count = (n: number, what: string) => `${n} ${what}${n === 1 ? '' : 's'}`;
 
 /** Why a sign-in didn't work, in place of what stands there otherwise. */
-const why = more =>
+const why = (s: Syncs, more: string) =>
   s.trouble ? el('span.why', {role: 'status'}, s.trouble) : more;
 
 /** The first start. */
-function steps() {
+function steps(s: Syncs) {
   const signs = s.signedIn
     ? line(
         'Signed in to OneDrive',
         'The same sign-in as on the tablet and phone',
-        [button('Sign out', 'out', () => ask('signOut'))],
+        [button('Sign out', 'out', async () => ask('signOut'))],
         1,
         'ok',
       )
     : line(
         'Sign in to OneDrive',
         why(
+          s,
           "On Microsoft's own page, in your browser. The same sign-in as on the tablet and phone",
         ),
-        [button('Sign in', 'in', () => ask('signIn'), true)],
+        [button('Sign in', 'in', async () => ask('signIn'), true)],
         1,
         'now',
       );
@@ -90,7 +110,7 @@ function steps() {
             ? 'Paused'
             : s.doing || 'The pane opens by itself once every file is here'),
         [
-          button(s.paused ? 'Go on' : 'Pause', 'pause', () =>
+          button(s.paused ? 'Go on' : 'Pause', 'pause', async () =>
             ask('pause', !s.paused),
           ),
         ],
@@ -101,7 +121,7 @@ function steps() {
     : line('Your courses come to this computer', s.mine, [], 2);
   const all = !s.off.length
     ? 'All of them. Without them it takes less room, and they come from OneDrive when you open them'
-    : which();
+    : which(s);
   return part(
     'Set up this computer',
     'Your courses are in your OneDrive. The pane keeps them on this computer, and the same on every device.',
@@ -109,15 +129,15 @@ function steps() {
     comes,
     s.signedIn
       ? line('Books and saved vids on this computer', all, [
-          button('Choose', 'want', () => ask('want')),
+          button('Choose', 'want', async () => ask('want')),
         ])
       : null,
   );
 }
 /** Which of the books and vids are here, when some aren't. */
-const which = () =>
+const which = (s: Syncs) =>
   `${s.off.length === 2 ? 'Neither' : s.off[0] === 'vids' ? 'The books, not the vids' : 'The vids, not the books'}. The rest comes from OneDrive when you open it`;
-function on() {
+function on(s: Syncs) {
   const l = s.late;
   const wrong = s.trouble || s.left;
   const when =
@@ -127,7 +147,7 @@ function on() {
       : `Last change came in ${rules.when(l.at)}`);
   const all = !s.off.length
     ? 'All of them, so everything works without the internet'
-    : which();
+    : which(s);
   return [
     part(
       'Syncing',
@@ -161,12 +181,12 @@ function on() {
         ? line(
             'Signed in to OneDrive',
             'The same sign-in as on the tablet and phone',
-            [button('Sign out', 'out', () => ask('signOut'))],
+            [button('Sign out', 'out', async () => ask('signOut'))],
           )
         : line(
             'Sign in to OneDrive',
-            why("On Microsoft's own page, in your browser"),
-            [button('Sign in', 'in', () => ask('signIn'), true)],
+            why(s, "On Microsoft's own page, in your browser"),
+            [button('Sign in', 'in', async () => ask('signIn'), true)],
           ),
       line(
         'While the pane is closed',
@@ -177,34 +197,36 @@ function on() {
               type: 'checkbox',
               'data-k': 's.closed',
               'aria-label': 'Keep syncing while the pane is closed',
-              onchange: e => ask('closed', e.target.checked),
+              onchange: async e =>
+                ask('closed', its(e, HTMLInputElement).checked),
             }),
             {checked: s.closed, disabled: busy},
           ),
         ],
       ),
       line('Where the courses are', `${s.mine}, ${gb(s.size)}`, [
-        button('Open', 'open', () => ask('open')),
-        button('Move', 'move', () => ask('move')),
+        button('Open', 'open', async () => ask('open')),
+        button('Move', 'move', async () => ask('move')),
       ]),
       line('Books and saved vids on this computer', all, [
-        button('Choose', 'want', () => ask('want')),
+        button('Choose', 'want', async () => ask('want')),
       ]),
       line('Older copies', 'A file that was replaced stays 30 days', [
-        button('Show', 'older', () => ask('older')),
+        button('Show', 'older', async () => ask('older')),
       ]),
     ),
   ];
 }
 /** What waits for your choice. */
-const both = () =>
+const both = (s: Syncs) =>
   s.asks.length
     ? part(
         'Both changed',
         'Only when the same file was changed in two places at once. Nothing is touched until you choose.',
         ...s.asks.map(q => {
-          const time = t => (t ? `, ${rules.when(t)}` : '');
-          const pick = p => () => ask('choose', q.path, p, q.here, q.there);
+          const time = (t: number) => (t ? `, ${rules.when(t)}` : '');
+          const pick = (p: 'mine' | 'theirs' | 'both') => async () =>
+            ask('choose', q.path, p, q.here, q.there);
           const seen = compared[q.path] === q.here + q.there;
           return line(
             q.title,
@@ -230,7 +252,7 @@ const both = () =>
         }),
       )
     : null;
-const many = () =>
+const many = (s: Syncs) =>
   s.many
     ? part(
         'Many files gone',
@@ -243,47 +265,47 @@ const many = () =>
             ? "Removed ones stay in OneDrive's recycle bin for a while"
             : 'Removed ones stay in the older copies for 30 days',
           [
-            button('Show them', 'many.show', () => ask('many.show')),
-            button('Remove them', 'many.yes', () => ask('many', 'yes')),
-            button('Bring them back', 'many.no', () => ask('many', 'no'), true),
+            button('Show them', 'many.show', async () => ask('many.show')),
+            button('Remove them', 'many.yes', async () => ask('many', 'yes')),
+            button(
+              'Bring them back',
+              'many.no',
+              async () => ask('many', 'no'),
+              true,
+            ),
           ],
         ),
       )
     : null;
 
 function draw() {
+  const s = stands;
   if (!s) return;
-  const has = document.activeElement?.dataset?.k;
+  const has = focused(root);
   root.replaceChildren(
-    ...[
-      ...(s.first ? [steps()] : on()),
-      both(),
-      many(),
+    ...shown([
+      ...(s.first ? [steps(s)] : on(s)),
+      both(s),
+      many(s),
       said ? el('p.small', {role: 'status'}, said) : null,
-    ]
-      .flat()
-      .filter(Boolean),
+    ]),
   );
-  if (has?.startsWith('s.')) {
-    root
-      .querySelector(`[data-k="${CSS.escape(has)}"]`)
-      ?.focus({preventScroll: true});
-  }
+  if (has.startsWith('s.')) byName(has, root)?.focus({preventScroll: true});
 }
 // none: a copy for working on the code
 async function look() {
-  const was = s?.signedIn;
-  const wrong = s?.trouble;
-  s = await pane.syncing('status');
-  if (s.signedIn !== was && was !== undefined) said = '';
+  const was = stands?.signedIn;
+  const wrong = stands?.trouble;
+  const now = await pane.syncs();
+  const s = now.step === 'none' ? null : now;
+  stands = s;
+  if (s?.signedIn !== was && was !== undefined) said = '';
   // why it didn't work, and no longer where to sign in
-  if (!s.signedIn && s.trouble && s.trouble !== wrong) said = '';
-  if (s.step === 'none') {
-    s = null;
-    root.replaceChildren();
-  } else {
-    draw();
-  }
+  if (s && !s.signedIn && s.trouble && s.trouble !== wrong) said = '';
+  if (s) draw();
+  else root.replaceChildren();
 }
-pane.onSyncing(look);
-look();
+pane.onSyncing(() => {
+  void look();
+});
+void look();

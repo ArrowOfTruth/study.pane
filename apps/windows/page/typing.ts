@@ -3,18 +3,23 @@
 // working as a key, and gives it an X to leave it. And it says which link to a
 // page of the web you pressed: only that one opens in the browser.
 import {ipcRenderer} from 'electron';
+import {isBox} from './typed.in.ts';
 
-const box = e =>
-  !!e.target.matches?.(
-    'textarea, [contenteditable], input:not([type=checkbox], [type=radio], [type=button], [type=range])',
-  );
-addEventListener('focusin', e => ipcRenderer.send('typing', box(e)));
-addEventListener('focusout', () => ipcRenderer.send('typing', false));
-for (const type of ['click', 'auxclick']) {
+addEventListener('focusin', e => {
+  ipcRenderer.send('typing', isBox(e.target));
+});
+addEventListener('focusout', () => {
+  ipcRenderer.send('typing', false);
+});
+for (const type of ['click', 'auxclick'] as const) {
   addEventListener(
     type,
     e => {
-      const a = e.isTrusted && e.button < 2 && e.target.closest?.('a[href]');
+      const a =
+        e.isTrusted &&
+        e.button < 2 &&
+        e.target instanceof Element &&
+        e.target.closest<HTMLAnchorElement>('a[href]');
       if (!a) return;
       // once the page itself has heard it, and may have done something else
       setTimeout(() => {
@@ -35,7 +40,9 @@ addEventListener('DOMContentLoaded', () => {
   b.setAttribute('aria-label', 'Close');
   b.style.cssText =
     'position:fixed;right:14px;top:14px;z-index:99;width:40px;height:40px;padding:0;border:1px solid currentColor;border-radius:50%;background:Canvas;color:CanvasText;font:17px system-ui;cursor:pointer';
-  b.onclick = () => window.close();
+  b.onclick = () => {
+    window.close();
+  };
   if (top) top.style.paddingRight = '68px';
   document.body.append(b);
 });
