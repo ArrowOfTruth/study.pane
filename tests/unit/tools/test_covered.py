@@ -2,7 +2,7 @@
 
 import os
 import sys
-from pathlib import Path
+from pathlib import Path, PurePath
 from types import SimpleNamespace
 from typing import override
 from unittest import mock
@@ -102,6 +102,46 @@ class Covered(Case):
         self.instead(covered, measured=lambda _=PANE: {'Python': REACHED['Python']})
         self.stops('0', self.go, 'report', str(self.folder))
 
+    def test_what_counts_here(self) -> None:
+        """What counts in this repo: our code, and not what only tests it."""
+        ending = PurePath(covered.SCRIPTS[0]).suffix  # what our scripts are written in
+        for name, language in (
+            (f'apps/shared/rules/cards{ending}', 'JavaScript'),
+            ('apps/shared/rules/cards.mjs', ''),  # only the endings that SCRIPTS names
+            (f'apps/android/page/tablet{ending}', 'JavaScript'),
+            ('apps/android/kotlin/study/pane/app/Ink.kt', 'Kotlin'),
+            ('tools/release/github.py', 'Python'),
+            ('tests/helpers/covered.py', 'Python'),
+            ('tests/helpers/kit.py', ''),
+            (f'tests/unit/pane/cards{ending}', ''),
+            ('tools/new.folder/a.py', ''),
+            ('apps/shared/rules/cards.d.ts', ''),
+            ('apps/shared/page/style.css', ''),
+        ):
+            self.assertEqual(covered.counted(PANE, name), language, name)
+
+    def test_what_counts_in_another_repo(self) -> None:
+        """In another repo a test is a script with the one it tests beside it."""
+        for name in ('a.py', 'a_tests.py', 'b_tests.py', 'b_tests_tests.py', 'made_up_course.py'):
+            self.put(name)
+        counted = [
+            f.name
+            for f in sorted(self.folder.glob('*.py'))
+            if covered.counted(self.folder, f.name)
+        ]
+        self.assertEqual(counted, ['a.py', 'b_tests.py'], 'b_tests.py has no b.py: it is a tool')
+        self.assertEqual(
+            [Path(f).name for f in covered.left_out(self.folder)],
+            ['a_tests.py', 'b_tests_tests.py', 'made_up_course.py'],
+        )
+
+    def test_each_repo_has_its_own_numbers(self) -> None:
+        """Each repo has its own numbers."""
+        with mock.patch.dict(os.environ):
+            del os.environ['PANE_MEASURED']
+            self.assertEqual(covered.where().name, 'covered')
+            self.assertEqual(covered.where(self.folder).name, f'covered.{self.folder.name}')
+
     def test_a_language_without_branches(self) -> None:
         """A language without branches."""
         self.assertEqual(covered.share([]), (0, 0, 100))
@@ -149,6 +189,10 @@ class Covered(Case):
         self.assertEqual(self.programs.ran[-1], [sys.executable, 'a.py'])
         self.assertEqual(self.got, ['coverage.py'], 'got first, if it is missing')
         self.stops('0', self.go, 'run', 'node', 'a.js')
+        ran: list[tuple[list[str], Path]] = []
+        with mock.patch.object(covered, 'run', lambda *a: ran.append(a) or 0):
+            self.stops('0', self.go, 'run', '--in', str(self.folder), 'python', 'b.py')
+        self.assertEqual(ran, [(['python', 'b.py'], self.folder.resolve())], 'another repo')
         self.assertTrue(Path(self.folder, 'ran').exists())
         self.go('clear')
         self.assertFalse(Path(self.folder, 'ran').exists())

@@ -1,17 +1,25 @@
 """How much of the code the tests reach, with the tools everyone uses for that.
 
-    python tests/helpers/covered.py run <command>     run a command, such as python tests/run.py
-        unit, and write down which branches of the code it reaches, beside what's there already
+    python tests/helpers/covered.py run [--in FOLDER] <command>     run a command, such as
+        python tests/run.py unit, and write down which branches of the code it reaches, beside
+        what's there already. --in: the command tests the scripts of that repo, not of this one
     python tests/helpers/covered.py here              what this computer can run: every test but
         the virtual tablets'
     python tests/helpers/covered.py report [FOLDER]   how much that comes to, file by file. Fewer
         than LEAST in a hundred of the branches of any language: it fails
     python tests/helpers/covered.py missing <FILE>    which branches of a file no test reaches
-    python tests/helpers/covered.py clear             forget what was measured
+    python tests/helpers/covered.py clear [FOLDER]    forget what was measured
     python tests/helpers/covered.py test
 
 c8 measures JavaScript, JaCoCo Kotlin, and coverage.py Python. All count branches: both ways of
 every if, and not only its line. FOLDER is another repo with scripts, to measure its Python.
+
+What counts: our code, also what no test ran. Not the tests, and what only runs them: in this repo
+all of tests/ but MEASURED. In another one every <name>_tests.py that has its <name>.py beside it,
+and made_up_course.py, the made-up course such tests run on. A script that's only called a test,
+with no script beside it that it tests, is a tool that checks the user's work: it counts. Another
+repo's numbers are in a folder of their own, covered.<its name>/. In the numbers' folders it's also
+written down which code ran.
 
 What ran is written in PANE_MEASURED, or in covered/ of the folder for what is tried (AWAY in
 tools/common/where.py). A part of it can come from another computer: names of files count from the
@@ -31,21 +39,23 @@ for c8 as "c8 ignore next".
 import argparse
 import collections
 import dataclasses
+import json
 import os
 import re
 import shutil
 import subprocess
 import sys
 import tempfile
+import time
 from collections.abc import Iterable
-from pathlib import Path
+from pathlib import Path, PurePath
 from xml.etree import ElementTree as ET
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'tools/build'))
 import build_pages
 import covers
 import standards
-from repo import AWAY, PANE
+from repo import AWAY, PANE, digest
 from where import utf8
 
 LEAST = 90  # of a hundred branches, in each language (the user, 2026.12.27)
@@ -63,6 +73,14 @@ PYTHON = (
 )  # each by itself: a script that nothing ran is only looked for in the folder named
 MEASURED = ('covered.py', 'passed_tests.py')  # of tests/helpers: the rest only runs the tests
 KOTLIN = 'apps/android/kotlin'
+LANGUAGES = {
+    '.py': 'Python',
+    '.kt': 'Kotlin',
+    '.js': 'JavaScript',  # and what's written with types: the record of a release keeps the name
+    '.mjs': 'JavaScript',
+    '.cjs': 'JavaScript',
+    '.ts': 'JavaScript',
+}
 
 
 @dataclasses.dataclass
@@ -81,20 +99,69 @@ class Reached:
 Files = dict[str, Reached]
 
 
-def where() -> Path:
-    """Return the folder for what ran."""
-    return Path(os.environ.get('PANE_MEASURED') or AWAY / 'covered').resolve()
+def where(repo: Path = PANE) -> Path:
+    """Return the folder for what ran. Another repo's numbers never go in with this one's."""
+    own = 'covered' if repo == PANE else f'covered.{repo.name}'
+    return Path(os.environ.get('PANE_MEASURED') or AWAY / own).resolve()
 
 
-def left_out() -> list[str]:
-    """Return what of tests/helpers isn't measured: what only runs the tests."""
+def is_test(repo: Path, name: str) -> bool:
+    """Say whether a file of code only tests, or helps the tests: then it doesn't count."""
+    if repo == PANE:
+        return name.startswith('tests/') and name not in {f'tests/helpers/{m}' for m in MEASURED}
+    file = repo / name
+    tested = file.with_name(file.name.removesuffix('_tests.py') + '.py')
+    return file.name == 'made_up_course.py' or (
+        file.name.endswith('_tests.py') and tested.is_file()
+    )
+
+
+def counted(repo: Path, name: str) -> str:
+    """Say which language's number a file of the repo counts in: '' if it counts in none."""
+    language = LANGUAGES.get(PurePath(name).suffix, '')
+    if not language or name.endswith('.d.ts') or is_test(repo, name):
+        return ''
+    if repo != PANE:
+        return language
+    if language == 'Kotlin':
+        return language if name.startswith(f'{KOTLIN}/') else ''
+    if language == 'Python':
+        return language if any(name.startswith(f'{part}/') for part in PYTHON) else ''
+    return language if any(PurePath(name).full_match(kind) for kind in SCRIPTS) else ''
+
+
+def left_out(repo: Path = PANE) -> list[str]:
+    """Return the Python that coverage.py isn't to measure."""
+    if repo != PANE:
+        found = (file for file in sorted(repo.rglob('*.py')))
+        return [f.as_posix() for f in found if is_test(repo, f.relative_to(repo).as_posix())]
     its = [file.name for file in HERE.glob('*.py') if file.name not in MEASURED]
     return [f'{HERE.as_posix()}/{name}' for name in [*sorted(its), '*/*']]
 
 
+def note_code(repo: Path) -> None:
+    """Write down which code is about to run: numbers of older code say nothing about it now."""
+    its = collections.defaultdict[str, dict[str, str]](dict)
+    root = standards.top(repo)
+    for file in standards.ours(repo, re.compile(r'\.\w+$')):
+        name = file.relative_to(root).as_posix()
+        if language := counted(repo, name):
+            its[language][name] = digest(file)
+    for language, files in its.items():
+        # in the language's own folder, which is what a container hands over
+        to = where(repo) / language.lower() / f'code.{time.time_ns()}.{os.getpid()}.txt'
+        to.write_text(json.dumps(files), encoding='utf-8')
+
+
+def code_that_ran(repo: Path, language: str) -> list[dict[str, str]]:
+    """Return what was written down of a language's code, for each time something was measured."""
+    found = sorted((where(repo) / language.lower()).rglob('code.*.txt'))
+    return [json.loads(file.read_text(encoding='utf-8')) for file in found]
+
+
 def measuring(repo: Path = PANE) -> dict[str, str]:
     """Return the environment in which everything that's started writes down what it runs."""
-    to = where()
+    to = where(repo)
     for part in ('javascript', 'kotlin', 'python'):
         (to / part).mkdir(parents=True, exist_ok=True)
     standards.get_python()  # coverage.py, if it isn't here yet or standards.txt says another
@@ -112,11 +179,12 @@ def measuring(repo: Path = PANE) -> dict[str, str]:
         'source =\n'
         + ''.join(f'    {(repo / part).as_posix()}\n' for part in measured)
         + 'omit =\n'
-        + ''.join(f'    {part}\n' for part in left_out())
+        + ''.join(f'    {part}\n' for part in left_out(repo))
         # else a script that nothing ran is only found in a folder with an __init__.py
         + '[report]\ninclude_namespace_packages = true\n',
         encoding='utf-8',
     )
+    note_code(repo)
     return {
         **os.environ,
         'PANE_MEASURED': str(to),
@@ -256,7 +324,7 @@ def jacoco(text: str) -> Files:
 
 def measured(repo: Path = PANE) -> dict[str, Files]:
     """Return what ran in each language."""
-    at = where()
+    at = where(repo)
     made = at / 'made'
     shutil.rmtree(made, ignore_errors=True)
     made.mkdir(parents=True)
@@ -367,17 +435,21 @@ def test() -> None:
             'for x in []:\n    print(x)\n',
             encoding='utf-8',
         )
-        # in a folder without an __init__.py, and nothing runs it
+        # in a folder without an __init__.py, with a name that only sounds like a test's
         (repo / '.claude/b').mkdir()
-        (repo / '.claude/b/never.py').write_text('if 1:\n    pass\n', encoding='utf-8')
+        (repo / '.claude/b/never_tests.py').write_text('if 1:\n    pass\n', encoding='utf-8')
+        (repo / '.claude/a_tests.py').write_text('', encoding='utf-8')
+        subprocess.run(['git', 'init', '-q', str(repo)], check=True)
         os.environ['PANE_MEASURED'] = str(Path(temporary) / 'measured')
         try:
             assert run(['python', str(script)], repo) == 0
             all_of = measured(repo)['Python']
             its = all_of['.claude/a.py']
+            noted = code_that_ran(repo, 'Python')
         finally:
             del os.environ['PANE_MEASURED']
-        assert sorted(all_of) == ['.claude/a.py', '.claude/b/never.py'], all_of
+        assert sorted(all_of) == ['.claude/a.py', '.claude/b/never_tests.py'], all_of
+        assert noted == [{name: digest(repo / name) for name in all_of}], noted
         # both ways of the if, the second one in a script that the first one started
         assert its.branches == {2: (2, 2), 6: (1, 2)}, its
         assert not its.lines[7], its
@@ -392,16 +464,19 @@ def main() -> None:
     p.add_argument('what', choices=('run', 'here', 'report', 'missing', 'clear', 'test'))
     p.add_argument('rest', nargs=argparse.REMAINDER)
     a = p.parse_args()
-    if a.what == 'run':
+    folder = Path(a.rest[0]).resolve() if a.rest and a.what in {'report', 'clear'} else PANE
+    if a.what == 'run' and a.rest[:1] == ['--in']:
+        sys.exit(run(a.rest[2:], Path(a.rest[1]).resolve()))
+    elif a.what == 'run':
         sys.exit(run(a.rest))
     elif a.what == 'here':
         sys.exit(0 if here() else 1)
     elif a.what == 'report':
-        sys.exit(0 if report(Path(a.rest[0]).resolve() if a.rest else PANE) else 1)
+        sys.exit(0 if report(folder) else 1)
     elif a.what == 'missing':
         missing(a.rest[0])
     elif a.what == 'clear':
-        shutil.rmtree(where(), ignore_errors=True)
+        shutil.rmtree(where(folder), ignore_errors=True)
     else:
         test()
 
