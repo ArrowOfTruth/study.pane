@@ -226,7 +226,12 @@ internal class Lending(private val on: Inside) {
     Asks.take(context, emptyMap())
   }
 
-  /** Stands in for OneDrive, on this device itself: each question gets the answer there is now. */
+  /**
+   * Stands in for OneDrive, on this device itself.
+   *
+   * Each question about a file gets the answer there is now. The app also asks for what's new by
+   * itself, whenever a screen comes to the front (Live): that gets none, and isn't counted.
+   */
   private class Cloud : AutoCloseable {
     private val server = ServerSocket(0, 50, InetAddress.getByName(HOST))
     private val answer = AtomicReference<() -> Pair<String, String>> { "404 Gone" to "" }
@@ -234,7 +239,7 @@ internal class Lending(private val on: Inside) {
     /** Where it is. */
     val at: String = "http://$HOST:${server.localPort}"
 
-    /** What was asked. */
+    /** What was asked about a file. */
     val asked: MutableList<String> = CopyOnWriteArrayList()
 
     init {
@@ -257,8 +262,10 @@ internal class Lending(private val on: Inside) {
     private fun answers() {
       server.accept().use { line ->
         val lines = line.getInputStream().bufferedReader()
-        asked += lines.lineSequence().takeWhile(String::isNotEmpty).toList().first()
-        val (how, what) = answer.get()()
+        val question = lines.lineSequence().takeWhile(String::isNotEmpty).toList().first()
+        val isFile = FILES.any { it in question }
+        if (isFile) asked += question
+        val (how, what) = if (isFile) answer.get()() else "404 Gone" to ""
         val size = "Content-Length: ${what.length}"
         val text = listOf("HTTP/1.1 $how", size, "Connection: close", "", what)
         line.getOutputStream().write(text.joinToString("\r\n").toByteArray())
@@ -271,6 +278,8 @@ internal class Lending(private val on: Inside) {
   }
 
   private companion object {
+    /** How the app asks about a file: by its id here, or by its place. */
+    val FILES = listOf("/items/an-id/", "/${Inside.WKSHT}?")
     const val BOOK = "test.999/source/reading/test/chapters/far.book.pdf"
     const val HASH = "theirs"
     const val HOST = "127.0.0.1"
