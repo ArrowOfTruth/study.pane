@@ -233,8 +233,12 @@ class Checking(Case):
         """Its own test says which one failed."""
         its = SimpleNamespace(name='new')
         self.instead(standards, planted=lambda *_: '', CHECKS=(*standards.CHECKS, its))
+        # not the real one: the tools aren't installed for this test
+        self.instead(standards, planted_line=lambda: 'a line was not found')
         self.stops('1', standards.test)
-        self.assertIn('no fault is planted for new', self.printed.getvalue())
+        said = self.printed.getvalue()
+        self.assertIn('no fault is planted for new', said)
+        self.assertIn('a line was not found', said)
 
 
 class Commands(Case):
