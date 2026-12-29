@@ -585,6 +585,8 @@ jobs:
           PANE_SLOW: '3'
           TMPDIR: '${{ runner.temp }}/shots'
         run: |
+          python3 tools/build/build_app.py --measured --sign app/measured.apk --out signed # with a key of its own: the test of an update makes a newer app, and Android only takes one with the same
+          mv signed/study.pane.apk app/measured.apk
           read -ra names <<< "$NAMES"
           timeout -k 20 1500 python3 tests/helpers/covered.py run python tests/run.py "${names[@]}" --tablets 1 --apk app/measured.apk
           python3 tests/helpers/covered.py pack "tablet.$N.tar.gz"
