@@ -28,7 +28,8 @@ internal class Penned(private val on: Inside, more: Intent.() -> Unit = {}) {
     get() = checkNotNull(desk.lasso.page(0))
 
   init {
-    on.wait("its first page") { desk.lasso.page(0) != null && sheet.isSized() }
+    // Until the library knows how large it is, it has a place with no size
+    on.wait("its first page") { desk.lasso.page(0)?.isEmpty == false && sheet.isSized() }
     on.wait("the wksht in front", screen::hasWindowFocus) // or what the pen does is lost
   }
 
