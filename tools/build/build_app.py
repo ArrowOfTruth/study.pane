@@ -458,16 +458,23 @@ def measured(t: Path, jars: list[Path], to: Path) -> list[str]:
     return ['-keep class study.pane.measure.** { *; }', '-keep class org.jacoco.** { *; }']
 
 
-def registered(so: bytes) -> set[tuple[str, str]]:
+# other ways to pack the addresses in a native library, by their numbers in its list of parts: REL,
+# RELR, and Android's own REL, RELA, and RELR
+PACKED = {17, 36, 0x6000000F, 0x60000011, 0x6FFFE000}
+
+
+def registered(library: str, so: bytes) -> set[tuple[str, str]]:
     """Return the methods that native code tells Android it has: each one's name and type.
 
     It gives a list of them when it's loaded, and Android ends the app when one isn't in its code.
     In the file that's a table: where the name is, where the type is, and where the code is. The
     addresses are read as Android itself does, from what the file says has to be put in when it's
-    loaded.
+    loaded. A library without JNI_OnLoad has no such table: Android finds its code by its name. One
+    that has it, but whose table isn't here or is packed another way, stops the build: half a list
+    would let everything through.
     """
     if so[:5] != b'\x7fELF\x02':
-        sys.exit("a native library isn't a 64-bit one, so what it needs can't be read")
+        sys.exit(f"{library} isn't a 64-bit library, so what it needs can't be read")
     start, size, count = *struct.unpack_from('<Q', so, 32), *struct.unpack_from('<HH', so, 54)
     parts = [struct.unpack_from('<IIQQQQQQ', so, start + i * size) for i in range(count)]
     loaded = [(at, offset, long) for kind, _, offset, at, _, long, *_ in parts if kind == 1]
@@ -494,11 +501,21 @@ def registered(so: bytes) -> set[tuple[str, str]]:
         if not how >> 32  # not one that's looked up in another library
     }
     its = {(text(to), text(points[at + 8])) for at, to in points.items() if at + 8 in points}
-    return {
+    methods = {
         (name, kind)
         for name, kind in its
         if re.fullmatch(r'[\w$]+', name) and re.fullmatch(r'\([\w/$;\[]*\)[\w/$;\[]+', kind)
     }
+    names = where(said.get(5, -1))  # of what it gives to others, and gets from them
+    if b'\0JNI_OnLoad\0' in so[names : names + said.get(10, 0)] and (
+        not methods or PACKED & said.keys()
+    ):
+        sys.exit(
+            f"What {library} needs of the app's code couldn't be read, so whether R8 left some of "
+            'it out is not known. No app was made. registered() in tools/build/build_app.py has '
+            'to learn how this library packs its addresses.'
+        )
+    return methods
 
 
 def left_out(made: Path, native: dict[str, bytes]) -> str:
@@ -516,9 +533,10 @@ def left_out(made: Path, native: dict[str, bytes]) -> str:
     )
     lines = set()  # the same for each kind of processor
     for path, so in native.items():
-        name = Path(path).stem.removeprefix('lib').encode()
+        file = Path(path).name
+        name = file.removeprefix('lib').removesuffix('.so').encode()
         if any(bytes([len(name)]) + name + b'\0' in code for code in codes):
-            lines |= {f'  {Path(path).name}: {" ".join(m)}' for m in registered(so) - has}
+            lines |= {f'  {file}: {" ".join(m)}' for m in registered(file, so) - has}
     return '\n'.join(sorted(lines))
 
 

@@ -32,12 +32,19 @@ def zipped(**its: str | bytes) -> bytes:
     return b.getvalue()
 
 
-def native(*methods: tuple[str, str]) -> bytes:
+def native(
+    *methods: tuple[str, str],
+    exports: str = 'JNI_OnLoad',
+    table: int = 7,
+    also: tuple[int, ...] = (),
+) -> bytes:
     """Return a native library that tells Android it has these methods: each one's name and type.
 
-    Its beginning is where it's put at 4096, and what it says about itself comes after that.
+    Its beginning is where it's put at 4096, and what it says about itself comes last. The number
+    its table goes by there is 7, and `also` are the numbers of others beside it.
     """
-    texts, points = b'', []
+    names = f'\0{exports}\0'.encode()
+    texts, points = names, []
     for name, kind in methods:
         for text in (name, kind):
             points.append(0x1000 + 176 + len(texts))
@@ -45,15 +52,17 @@ def native(*methods: tuple[str, str]) -> bytes:
         points.append(0x1000)  # its code
     rows = [struct.pack('<QQQ', 0x9000 + 8 * i, 8, to) for i, to in enumerate(points)]
     rows.append(struct.pack('<QQQ', 0x8000, 7 << 32 | 6, 0))  # one from another library
-    table = 176 + len(texts)
-    said = table + 24 * len(rows)
-    size = said + 48
+    its = [(5, 0x1000 + 176), (10, len(names)), (table, 0x1000 + 176 + len(texts))]
+    its += [(8, 24 * len(rows)), *((number, 0) for number in also), (0, 0)]
+    said = 176 + len(texts) + 24 * len(rows)
+    long = 16 * len(its)
+    size = said + long
     head = b'\x7fELF\x02\x01\x01'.ljust(32, b'\0') + struct.pack('<Q', 64)
     head = head.ljust(54, b'\0') + struct.pack('<HH', 56, 2)
     parts = struct.pack('<IIQQQQQQ', 1, 4, 0, 0x1000, 0, size, size, 0)
-    parts += struct.pack('<IIQQQQQQ', 2, 4, said, 0x1000 + said, 0, 48, 48, 0)
-    its = struct.pack('<QQQQQQ', 7, 0x1000 + table, 8, 24 * len(rows), 0, 0)
-    return head.ljust(64, b'\0') + parts + texts + b''.join(rows) + its
+    parts += struct.pack('<IIQQQQQQ', 2, 4, said, 0x1000 + said, 0, long, long, 0)
+    end = b''.join(struct.pack('<QQ', *one) for one in its)
+    return head.ljust(64, b'\0') + parts + texts + b''.join(rows) + end
 
 
 def dex(*methods: tuple[str, str], loads: str = 'a') -> str:
@@ -93,6 +102,7 @@ class Building(Case):
             self.put('libs/kotlin-stdlib.jar', zipped(a='x')),
         ]
         self.code = dex(*NEEDS)  # what R8 makes
+        self.native: dict[str, bytes] = {}
         self.keys = self.folder / 'keys'
         self.instead(build_app.subprocess, run=self.programs.run)
         self.instead(
@@ -227,9 +237,21 @@ class Building(Case):
 
     def test_native_code_that_cannot_be_read_stops_it(self) -> None:
         """Native code that isn't what the app's devices run is never taken for good."""
-        self.assertEqual(build_app.registered(native(*NEEDS)), set(NEEDS))
-        self.assertEqual(build_app.registered(native()), set())
-        self.stops("isn't a 64-bit one", build_app.registered, b'\x7fELF\x01')
+        self.stops("liba.so isn't a 64-bit", build_app.registered, 'liba.so', b'\x7fELF\x01')
+
+    def test_native_code_whose_table_cannot_be_read_stops_it(self) -> None:
+        """A table that's packed another way, all of it or a part, is never taken for none."""
+        self.assertEqual(build_app.registered('liba.so', native(*NEEDS)), set(NEEDS))
+        without = native(exports='Java_a_B_nOpen', also=(36,))
+        self.assertEqual(build_app.registered('liba.so', without), set(), 'found by its names')
+        packed = [native(*NEEDS, table=0x60000011), native()]
+        packed += [native(*NEEDS, also=(number,)) for number in sorted(build_app.PACKED)]
+        for so in packed:
+            self.native['lib/x86_64/liba.so'] = so
+            made = self.put('made.zip', zipped(**{'classes.dex': dex(NEEDS[0])}))
+            self.stops(
+                "What liba.so needs of the app's code", build_app.left_out, made, self.native
+            )
 
     def test_one_for_measuring_never_has_your_key(self) -> None:
         """One for measuring never has your key."""
