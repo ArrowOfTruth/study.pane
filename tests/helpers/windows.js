@@ -178,7 +178,10 @@ const start = (name, again) =>
       PT_PLAY: PAUSED[name] ? '0' : '1',
       PT_AGAIN: again ? '1' : '0',
     };
-    const p = cp.spawn(EXE, (again && ARGS[name]) || [], {
+    // its folder from the very start, not only once main.js says so
+    // (own.folder.js)
+    const own = `--user-data-dir=${env.STUDY_PANE_LOCAL}`;
+    const p = cp.spawn(EXE, [own, ...((again && ARGS[name]) || [])], {
       env,
       stdio: 'ignore',
     });

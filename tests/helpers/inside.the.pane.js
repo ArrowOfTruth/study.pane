@@ -5,7 +5,11 @@ import cp from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import {pathToFileURL} from 'node:url';
+// first, so that whatever throws from here on ends the pane
+import {folder, started} from './own.folder.js';
 
+// own.folder's test: the first line throws
+if (process.env.PT_THROWS) throw new Error('made to throw');
 const out = [];
 const T0 = Date.now();
 let one = null; // the test
@@ -318,7 +322,7 @@ const its = {
   },
   second: () => second,
   spawn: () =>
-    cp.spawn(process.execPath, [], {
+    cp.spawn(process.execPath, [`--user-data-dir=${folder}`], {
       env: {...process.env, PT_CHILD: '1'},
       stdio: 'ignore',
     }),
@@ -356,3 +360,4 @@ setTimeout(
   },
   Number(process.env.PT_MAX) || 80_000,
 );
+started();

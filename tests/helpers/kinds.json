@@ -153,6 +153,7 @@
       "names": ["windows", "accessibility"],
       "notes": ["windows", "reliability"],
       "over.vid": ["windows"],
+      "own.folder": ["windows", "reliability"],
       "places": ["windows"],
       "read": ["windows"],
       "safety": ["windows", "security"],

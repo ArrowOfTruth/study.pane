@@ -85,6 +85,7 @@ def files(kind: str) -> dict[str, str]:
                 if p.is_file()
             ),
             HERE / 'inside.the.pane.js',
+            HERE / 'own.folder.js',
         ]
     return {p.relative_to(PANE).as_posix(): sha(p.read_bytes()) for p in its} | {
         'tools/build/build_pages.py': build_pages.how()
