@@ -83,26 +83,32 @@ internal class PassTest : Answered() {
   }
 
   /**
-   * Holds the app right before it notes that a wksht is in OneDrive, and saves it once more then.
-   *
-   * The save has all the time it can use. What it can't do until the app goes on comes after that.
+   * Begins to sync a wksht that was written on, and holds it while that goes up, until it's told.
    */
-  @Test
-  fun `a save that comes right as the one before it counts as there still waits`() {
+  private fun goesUp(held: CountDownLatch): Thread {
     synced()
     here(WKSHT).writeText(WRITTEN)
     waits(WKSHT)
     val up = CountDownLatch(1)
-    val held = CountDownLatch(1)
     there.odd[UP] = { line, heads ->
       there.odd -= UP
       up.countDown()
       held.await()
       checkNotNull(its.always("PUT $UP${Uri.encode(WKSHT)}"))(line, heads)
     }
-    val sync = thread { synced() }
-    up.await()
-    val part = here("study.pane/a.wksht.pdf.tmp").apply { writeText("written, and more") }
+    return thread { synced() }.also { up.await() }
+  }
+
+  /**
+   * Holds the app right before it notes that a wksht is in OneDrive, and saves it once more then.
+   *
+   * The save has all the time it can use. What it can't do until the app goes on comes after that.
+   */
+  @Test
+  fun `a save that comes right as the one before it counts as there still waits`() {
+    val held = CountDownLatch(1)
+    val sync = goesUp(held)
+    val part = here("study.pane/a.wksht.pdf.tmp").apply { writeText(MORE) }
     val save =
       thread(start = false) {
         synchronized(Store.lock) { Store.put(from = part, to = here(WKSHT)) }
@@ -118,7 +124,32 @@ internal class PassTest : Answered() {
     save.join()
     if (!isIn) waits(WKSHT)
     sync.join()
-    assertEquals("written, and more", here(WKSHT).readText())
+    assertEquals(MORE, here(WKSHT).readText())
+    assertEquals(WRITTEN, there.files[WKSHT])
+    assertEquals(setOf(WKSHT), Asks.waiting(its.context))
+  }
+
+  /**
+   * Holds the app right after it saw that a wksht is still what went to OneDrive, and saves it
+   * then.
+   *
+   * It waits for the save's lock there, which the test has.
+   */
+  @Test
+  fun `a save between the last look at a wksht and the lock still waits`() {
+    val held = CountDownLatch(1)
+    val sync = goesUp(held)
+    val part = here("study.pane/a.wksht.pdf.tmp").apply { writeText(MORE) }
+    synchronized(Store.lock) {
+      held.countDown()
+      while (sync.isAlive && !isWaiting(Pass::class.java)) sync.join(5)
+      assertTrue(sync.isAlive)
+      assertEquals(WRITTEN, there.files[WKSHT])
+      Store.put(from = part, to = here(WKSHT))
+      waits(WKSHT)
+    }
+    sync.join()
+    assertEquals(MORE, here(WKSHT).readText())
     assertEquals(WRITTEN, there.files[WKSHT])
     assertEquals(setOf(WKSHT), Asks.waiting(its.context))
   }
@@ -360,6 +391,7 @@ internal class PassTest : Answered() {
     /** What a wksht has that was written on (Store). */
     const val MARK = " /ObjStm"
     const val TEXT = "a wksht"
+    const val MORE = "written, and more"
     const val NOTES = "kite.101/product/notes/lec/2026.12.28/a.notes.pdf"
     val NAME = LIST.substringAfterLast('/')
     const val STATE = "onedrive.json"
