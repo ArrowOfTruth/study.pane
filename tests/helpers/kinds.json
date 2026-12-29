@@ -235,6 +235,7 @@
       "syncs": ["tablet", "reliability"],
       "theme": ["tablet", "usability"],
       "tries": ["tablet"],
+      "ticks_and_cards_unsaved": ["tablet", "reliability"],
       "troubles": ["tablet", "reliability"],
       "unsaved": ["tablet", "reliability"],
       "untouched": ["tablet", "reliability"],

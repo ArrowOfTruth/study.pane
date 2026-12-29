@@ -242,6 +242,7 @@
         "beside",
         "notes",
         "notes_unsaved",
+        "ticks_and_cards_unsaved",
         "studies",
         "marked",
         "guides",
@@ -333,6 +334,7 @@
         "shares",
         "notes",
         "notes_unsaved",
+        "ticks_and_cards_unsaved",
         "studies"
       ]
     },
@@ -361,8 +363,19 @@
         "studies"
       ],
       "apps/shared/rules/dates.js": ["beside", "notes", "returns", "studies"],
-      "apps/shared/page/study.js": ["beside", "marked", "returns", "studies"],
-      "apps/shared/rules/cards.js": ["marked", "returns", "studies"],
+      "apps/shared/page/study.js": [
+        "beside",
+        "marked",
+        "returns",
+        "studies",
+        "ticks_and_cards_unsaved"
+      ],
+      "apps/shared/rules/cards.js": [
+        "marked",
+        "returns",
+        "studies",
+        "ticks_and_cards_unsaved"
+      ],
       "apps/shared/page/notes.js": ["beside", "notes", "notes_unsaved"],
       "apps/shared/page/editor.js": ["beside", "notes", "notes_unsaved"],
       "apps/shared/rules/notebook.js": ["beside", "notes", "notes_unsaved"],

@@ -90,7 +90,8 @@ test("the tablet never writes over a file it can't read, and says so when it can
   tab.full = true;
   tab.pane.mark(`${C}|${R}`, true);
   assert.equal(tab.said.length, 2);
-  assert.equal((await tab.item()).done, null);
+  assert.ok((await tab.item()).done, 'it waits, and shows (unsaved.js)');
+  assert.equal(tab.files[C], undefined);
 });
 
 test('the tablet offers an update, and asks for one when the list is too new for it', async () => {

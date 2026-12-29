@@ -88,6 +88,7 @@ from lists import (  # noqa: E402 - found once the path above is set
     recolors,
     studies,
     theme,
+    ticks_and_cards_unsaved,
     wakes,
 )
 from long import long  # noqa: E402 - found once the path above is set
@@ -177,6 +178,7 @@ TESTS: list[FunctionType] = [
     beside,
     notes,
     notes_unsaved,
+    ticks_and_cards_unsaved,
     studies,
     marked,
     popped,

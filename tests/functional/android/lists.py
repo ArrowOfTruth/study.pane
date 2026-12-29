@@ -913,3 +913,80 @@ def notes_unsaved() -> None:
         assert all(w in written() for w in ('alpha', 'bravo', 'charlie')), written()
     finally:
         sh(f'rmdir {block} 2>/dev/null || true')
+
+
+def ticks_and_cards_unsaved() -> None:
+    """Check a checkmark and a flashcard's answer that can't be written.
+
+    They stay on the screen, and are written once they can be, without doing them again.
+    """
+    f, at = (
+        f'{ROOT}/study.pane/cloud.sync/tablet/snapshot.json',
+        f'{ROOT}/study.pane/cloud.sync/tablet/cards',
+    )
+    s = json.loads(sh(f'cat {f}'))
+    s['courses'][0]['groups'][0]['units'][0]['items'][0]['done'] = '2026-12-20T00:00:00.000Z'
+    push(json.dumps(s), f)
+
+    def card(i: str, q: str) -> dict[str, Any]:
+        return {'id': i, 't': 0, 'q': q, 'a': '**that**', 's': 'Test 1e, p. 3'}
+
+    push(
+        json.dumps(
+            {
+                'format': 1,
+                'courses': {
+                    'test.999': {
+                        'test.999/lec/ch.01': {
+                            'topics': [['01 Beginnings', '1-1']],
+                            'cards': [card('A-1', 'The first?'), card('A-2', 'The second?')],
+                        }
+                    }
+                },
+            }
+        ),
+        f'{at}/cards.json',
+    )
+    # where the app writes each file first: with a folder there, it can't
+    blocks = ' '.join(f'{ROOT}/study.pane/{name}.tmp' for name in ('test.999', 'test.999.cards'))
+    mine = f'{ROOT}/study.pane/cloud.sync/progress/devices/*/test.999'
+
+    def ticked() -> bool:
+        d = json.loads(sh(f'cat {mine}.json 2>/dev/null') or '{"items":{}}')
+        return any(e.get('done') for i, e in d['items'].items() if i == 'vid:bbbbbbbbbbb')
+
+    def answers() -> list[list[str]]:
+        d = json.loads(sh(f'cat {mine}.cards.json 2>/dev/null') or '{"answers":[]}')
+        return [x[:2] for x in d['answers']]
+
+    sh(f'am start -W -n {APP}/.MainActivity')
+    says('1 of 3 completed')
+    try:
+        sh(f'mkdir -p {blocks}')
+        tap_first('Completed: vid:bbbbbbbbbbb')
+        says('2 of 3 completed')
+        pick('Flashcards 2')
+        says('Study 2 flashcards')
+        tap('Study 2 flashcards')
+        says('The first?')
+        tap('Show the answer')
+        says('that')
+        tap_first('Good')
+        says('The second?')
+        press('back')
+        says('1 of 2 started')
+        time.sleep(3)
+        assert not ticked() and answers() == [], (ticked(), answers())
+        sh(f'rmdir {blocks}')
+        until(
+            lambda: ticked() and answers() == [['ch.01:A-1', 3]],
+            'both written by themselves, once they can be',
+            40,
+        )
+        time.sleep(12)  # past the next try
+        assert answers() == [['ch.01:A-1', 3]], answers()
+    finally:
+        sh(f'rmdir {blocks} 2>/dev/null || true')
+    sh(f'am force-stop {APP}')
+    sh(f'am start -W -n {APP}/.MainActivity')
+    says('1 of 2 started')

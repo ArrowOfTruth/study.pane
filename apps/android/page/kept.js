@@ -1,26 +1,28 @@
 // What's yours (apps/shared/rules/yours.js), kept in this device's own files:
 // for the main screen, and for the typed page beside the written one
 // (typed.html).
-//   A typed note that can't be written waits, and is tried again until it is.
-// It waits in the app and not in a page (Yours.kt), so closing one drops
-// nothing, for as long as the app runs.
+//   What can't be written waits, and is tried again until it is. It waits in
+// the app and not in a page (Yours.kt), so closing one drops nothing, for as
+// long as the app runs.
 import {YOURS} from '../../shared/rules/yours.js';
 
 // for each kind, the courses whose changes wait here until you stop
 const unsent = {};
-/** The typed notes that couldn't be written, by course, the oldest first. */
-const held = () => JSON.parse(device.held('notes') || '{}');
-const hold = (course, changes) => {
-  const all = held();
-  if (changes.length) all[course] = changes;
+/** What of a kind couldn't be written, by course. */
+const held = kind => JSON.parse(device.held(kind) || '{}');
+const hold = (kind, course, waits) => {
+  const all = held(kind);
+  if (waits) all[course] = waits;
   else delete all[course];
-  device.hold('notes', Object.keys(all).length ? JSON.stringify(all) : '');
+  device.hold(kind, Object.keys(all).length ? JSON.stringify(all) : '');
 };
 /**
- * One more change after those that wait. What was typed on from one of them
- * takes its place, so they don't pile up. One from another page goes after.
+ * One more typed note's change after those that wait. What was typed on from
+ * one of them takes its place, so they don't pile up. One from another page
+ * goes after.
  */
-const after = (waits, change) => {
+const after = (before, change) => {
+  const waits = before || [];
   const was = waits.find(
     w => w.key === change.key && w.note.at === change.last,
   );
@@ -30,21 +32,37 @@ const after = (waits, change) => {
   ];
 };
 /**
- * This device's own file of a course. Throws if it's there but can't be read,
- * so it's never written over.
+ * How what waits comes together, and goes into the file: by each kind's own add
+ * and join, as on a computer. Typed notes can't: their add keeps only the
+ * newest, so what another page typed meanwhile would be dropped. So their
+ * changes wait one by one.
  */
-function own(kind, course) {
+const ONE_BY_ONE = {
+  notes: {
+    add: after,
+    join: (d, changes, me) => {
+      for (const c of changes) {
+        YOURS.notes.join(d, YOURS.notes.add(undefined, c), me);
+      }
+    },
+  },
+};
+const kindOf = kind => ({...YOURS[kind], ...ONE_BY_ONE[kind]});
+/**
+ * This device's own file of a course, as it is. Throws if it's there but can't
+ * be read, so it's never written over.
+ */
+function written(kind, course) {
   const {ext, blank, parse} = YOURS[kind];
   const text = device.mine(course + ext);
   if (text == null) throw new Error("the file can't be opened");
   return text ? parse(text) : blank(course);
 }
-/** Put these changes in it. */
-function join(kind, d, changes) {
-  const its = YOURS[kind];
-  for (const c of changes) {
-    its.join(d, its.add(undefined, c), device.name());
-  }
+/** The same with what waits to be written in it. */
+function own(kind, course) {
+  const d = written(kind, course);
+  const waits = held(kind)[course];
+  if (waits) kindOf(kind).join(d, waits, device.name());
   return d;
 }
 /**
@@ -52,16 +70,16 @@ function join(kind, d, changes) {
  * nothing. Without a change, only what waits.
  */
 function keep(kind, course, change) {
-  const its = YOURS[kind];
-  // only typed notes wait: what else can't be written is said
-  const waits = kind === 'notes' ? held()[course] || [] : [];
-  let all = waits;
+  const its = kindOf(kind);
+  const were = held(kind)[course];
+  let waits = were;
   try {
     if (change) {
       if (!its.fits(change)) throw new Error("this can't be kept");
-      all = kind === 'notes' ? after(waits, change) : [change];
+      waits = its.add(waits, change);
     }
-    const d = join(kind, own(kind, course), all);
+    const d = written(kind, course);
+    its.join(d, waits, device.name());
     if (
       !device.keep(
         course + its.ext,
@@ -70,11 +88,11 @@ function keep(kind, course, change) {
     ) {
       throw new Error("the file can't be written");
     }
-    if (waits.length) hold(course, []);
+    if (were) hold(kind, course);
     (unsent[kind] ||= new Set()).add(course);
     return '';
   } catch (e) {
-    if (kind === 'notes') hold(course, all);
+    if (waits) hold(kind, course, waits);
     return e.message;
   }
 }
@@ -88,10 +106,8 @@ export const keptHere = {
    */
   stopped(kind) {
     let wrong = '';
-    if (kind === 'notes') {
-      for (const course of Object.keys(held())) {
-        wrong = keep(kind, course) || wrong;
-      }
+    for (const course of Object.keys(held(kind))) {
+      wrong = keep(kind, course) || wrong;
     }
     for (const c of unsent[kind] || []) {
       device.send(c + YOURS[kind].ext);
@@ -100,14 +116,13 @@ export const keptHere = {
     return wrong;
   },
   /** What of this kind waits to be written, or nothing. */
-  waits: kind => (kind === 'notes' ? device.held(kind) : ''),
+  waits: kind => device.held(kind),
   /** A course's files from every device: [{ device, text }], with what waits. */
   files(kind, course) {
     const all = JSON.parse(device.files(course, YOURS[kind].ext));
-    const waits = kind === 'notes' && held()[course];
-    if (!waits) return all;
+    if (!held(kind)[course]) return all;
     try {
-      const d = join(kind, own(kind, course), waits);
+      const d = own(kind, course);
       const mine = {device: device.name(), text: JSON.stringify(d)};
       return [...all.filter(f => f.device !== mine.device), mine];
     } catch {

@@ -296,7 +296,7 @@ function top() {
 
 /**
  * Change an item in this device's own progress, and send it. Gives it as it is
- * then.
+ * then, and what went wrong if it waits to be written.
  */
 function put(key, i, patch, now, newest) {
   const course = key.split('|')[0];
@@ -306,12 +306,13 @@ function put(key, i, patch, now, newest) {
     now,
     newest,
   });
-  if (wrong) throw new Error(wrong);
   keptHere.stopped('progress');
-  return keptHere.own('progress', course).items[i.id];
+  const e = keptHere.own('progress', course).items[i.id];
+  if (!e) throw new Error(wrong);
+  return {e, wrong};
 }
 function mark(key, i, done, at) {
-  const e = put(
+  const {e, wrong} = put(
     key,
     i,
     {done: done ? new Date(at).toISOString() : null},
@@ -319,6 +320,22 @@ function mark(key, i, done, at) {
     i.set,
   );
   Object.assign(i, {done: e.done, set: e.set.done});
+  return wrong;
+}
+/**
+ * Put one mark or place from the wksht or vid screen in your progress. The
+ * device's store has it until it's in the file. One that waits isn't put there
+ * again, so it never goes over a newer change that waits too: the app
+ * remembers which, as it holds what waits. Gives what went wrong, or nothing
+ * once it's written.
+ */
+function take(of, was, change) {
+  const taken = JSON.parse(device.held('taken') || '{}');
+  const wrong = taken[of] === was ? keptHere.stopped('progress') : change();
+  if (wrong) taken[of] = was;
+  else delete taken[of];
+  device.hold('taken', Object.keys(taken).length ? JSON.stringify(taken) : '');
+  return wrong;
 }
 
 /** Write down what was marked on the wksht screen. */
@@ -328,7 +345,8 @@ function takeMarks() {
     const i = items().find(([k]) => k === key)?.[1];
     const [done, at] = was.split(' ').map(Number);
     try {
-      if (i) mark(key, i, done, at);
+      const wrong = i && take(`mark ${key}`, was, () => mark(key, i, done, at));
+      if (wrong) throw new Error(wrong);
       device.marked(key, was);
     } catch (e) {
       problem = `What you marked on a wksht couldn't be saved yet: ${e.message}.`;
@@ -342,20 +360,24 @@ function takeSpots() {
   for (const [key, was] of Object.entries(JSON.parse(device.spots()))) {
     const i = items().find(([k]) => k === key)?.[1];
     try {
-      if (i) {
-        const s = JSON.parse(was);
-        const e = put(
-          key,
-          i,
-          i.type === 'reading'
-            ? {at: s.at}
-            : {at: s.at, length: s.length, watched: s.pieces},
-          s.when,
-          i.atSet,
-        );
-        Object.assign(i, {at: e.at, atSet: e.set.at});
-        seen(i, e);
-      }
+      const wrong =
+        i &&
+        take(`spot ${key}`, was, () => {
+          const s = JSON.parse(was);
+          const {e, wrong: why} = put(
+            key,
+            i,
+            i.type === 'reading'
+              ? {at: s.at}
+              : {at: s.at, length: s.length, watched: s.pieces},
+            s.when,
+            i.atSet,
+          );
+          Object.assign(i, {at: e.at, atSet: e.set.at});
+          seen(i, e);
+          return why;
+        });
+      if (wrong) throw new Error(wrong);
       device.spotted(key, was);
     } catch (e) {
       problem = `Your place in a vid or a book couldn't be saved yet: ${e.message}.`;
@@ -371,9 +393,13 @@ setInterval(() => {
     keptHere.stopped(kind);
   }
 }, 180_000);
-// a typed note that couldn't be written is tried again soon, also one from a
-// page that's closed by now
-setInterval(() => keptHere.waits('notes') && keptHere.stopped('notes'), 10_000);
+// what couldn't be written is tried again soon, also what a page that's closed
+// by now couldn't
+setInterval(() => {
+  for (const kind of Object.keys(YOURS)) {
+    if (keptHere.waits(kind)) keptHere.stopped(kind);
+  }
+}, 10_000);
 /**
  * What this app itself has to go with a kind of what's yours. `stamp` changes
  * when it does.
@@ -457,7 +483,7 @@ window.pane = {
     if (!i) return;
     let failed = '';
     try {
-      mark(key, i, done, Date.now());
+      failed = mark(key, i, done, Date.now());
     } catch (e) {
       failed = e.message;
     }
@@ -469,11 +495,9 @@ window.pane = {
     const i = items().find(([k]) => k === key)?.[1];
     if (!i) return;
     try {
-      Object.assign(i, {
-        planned: day,
-        plannedSet: put(key, i, {planned: day}, Date.now(), i.plannedSet).set
-          .planned,
-      });
+      const {e, wrong} = put(key, i, {planned: day}, Date.now(), i.plannedSet);
+      Object.assign(i, {planned: day, plannedSet: e.set.planned});
+      if (wrong) device.say(`Couldn't save that day: ${wrong}.`);
     } catch (e) {
       device.say(`Couldn't save that day: ${e.message}.`);
     }
