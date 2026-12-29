@@ -1012,7 +1012,7 @@ class Cloud {
           names.add(x.name.toLowerCase());
           const p = at ? `${at}/${x.name}` : x.name;
           if (x.folder) {
-            deeper.push([p, x.id]);
+            if (x.name !== '.git') deeper.push([p, x.id]); // as in list()
           } else if (x.file) {
             all.set(p, x);
           }

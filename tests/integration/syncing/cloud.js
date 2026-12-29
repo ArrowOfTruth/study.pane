@@ -372,3 +372,25 @@ test('from another disk a file is copied into place, and whole', async t => {
     'c.md',
   ]);
 });
+
+test('a folder .git in a course in OneDrive is passed over like one here, and syncing comes to an end', async t => {
+  const {c, drive, at, there} = await same(t);
+  for (const p of ['.git/HEAD', '.git/refs/heads/main', 'sub/.git/HEAD']) {
+    drive.put(`${T}/k/${p}`, Buffer.from('x'), later);
+  }
+  // only a folder of that very name: these sync like any other
+  for (const p of ['.github/x.yml', '.gitignore', 'd.git/e.md']) {
+    drive.put(`${T}/k/${p}`, Buffer.from('x'), later);
+  }
+  await c.run();
+  assert.ok(!fs.existsSync(at('k/.git')) && !fs.existsSync(at('k/sub/.git')));
+  for (const p of ['.github/x.yml', '.gitignore', 'd.git/e.md']) {
+    assert.equal(fs.readFileSync(at(`k/${p}`), 'utf8'), 'x');
+  }
+  const was = there();
+  for (const all of [false, true]) {
+    const {came, went} = await c.run(all);
+    assert.deepEqual([came, went], [0, 0]);
+  }
+  assert.deepEqual(there(), was); // and what's there stays as it was
+});
