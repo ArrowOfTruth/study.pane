@@ -147,6 +147,7 @@
       "here": ["windows", "reliability"],
       "home": ["windows", "compatibility", "usability"],
       "hotkeys": ["windows"],
+      "keyboard.place": ["windows", "accessibility", "usability"],
       "keys": ["windows", "accessibility", "usability"],
       "list": ["windows", "reliability"],
       "look": ["windows", "compatibility", "usability"],

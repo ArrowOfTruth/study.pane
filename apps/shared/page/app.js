@@ -15,6 +15,7 @@ export const state = {
   shows: '', // what the panel has drawn, so it isn't drawn again
   big: false, // whether the panel has the whole window
   before: 'calendar', // what the panel had, before a part that is always alone
+  from: null, // and puts the keyboard back where it was then (panel.js)
   hot: {}, // the keys as you've set them
 };
 

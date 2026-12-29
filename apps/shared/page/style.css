@@ -233,7 +233,9 @@ h2 {
 }
 
 .btn:disabled,
-.btn:disabled:hover {
+.btn:disabled:hover,
+.btn[aria-disabled='true'],
+.btn[aria-disabled='true']:hover {
   opacity: 0.5;
   cursor: default;
   border-color: transparent;
@@ -1126,7 +1128,8 @@ button.what:hover .t {
   color: var(--card);
 }
 
-.tool:disabled {
+.tool:disabled,
+.tool[aria-disabled='true'] {
   opacity: 0.45;
   cursor: default;
 }

@@ -198,6 +198,7 @@ export function act(what, stay) {
 }
 export function enlarge(on = !state.big) {
   if (apart.OWN) return;
+  const leaves = state.big && !on && parts.of(state.looks).alone;
   state.big = on;
   if (!on && parts.of(state.looks).alone) state.looks = state.before;
   document.body.classList.toggle('big', state.big);
@@ -209,6 +210,31 @@ export function enlarge(on = !state.big) {
       section: state.it.section,
     });
   }
+  if (leaves) state.from?.();
+}
+/** What the keyboard can be on. */
+const STOPS =
+  'a[href], button:not(:disabled), input:not(:disabled), select, textarea, [tabindex="0"]';
+/** The keyboard, at the first thing of what's shown beside the chapter. */
+export const focusFirst = () =>
+  [...fit.querySelectorAll(STOPS)].find(x => x.checkVisibility())?.focus();
+/**
+ * Where the keyboard is now, before something else opens. What this gives puts
+ * it back there once that's left, or where that's gone, at the first thing.
+ */
+export function whereNow() {
+  const was = document.activeElement;
+  const k = was?.dataset.k;
+  return () => {
+    const to = [
+      was,
+      k && document.querySelector(`[data-k="${CSS.escape(k)}"]`),
+    ].find(
+      x => x && x !== document.body && x.isConnected && x.checkVisibility(),
+    );
+    if (to) to.focus();
+    else focusFirst();
+  };
 }
 /**
  * On the whole window, the app has the whole screen: Android's own bars go too.

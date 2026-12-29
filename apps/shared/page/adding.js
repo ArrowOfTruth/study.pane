@@ -7,7 +7,7 @@
 import {app, state} from './app.js';
 import {plural} from './chapters.js';
 import {el, icon} from './el.js';
-import {fit, frame} from './panel.js';
+import {fit, focusFirst, frame} from './panel.js';
 import {parts} from './parts.js';
 import {tools} from './tools.js';
 
@@ -103,6 +103,7 @@ async function one(at, ids) {
 async function put() {
   const go = rows.filter(r => r.on && ready(r));
   if (!go.length || busy) return;
+  const held = document.activeElement?.dataset.k === 'put';
   busy = true;
   told = `Adding ${plural(go.length, 'file')}`;
   again();
@@ -130,6 +131,8 @@ async function put() {
     ? `${plural(done.length, 'file')} added.${made ? ' What gets made is on the list for Claude.' : ''}`
     : '';
   again();
+  // there's nothing to add now, so the button can't keep the keyboard
+  if (held && document.activeElement === document.body) focusFirst();
 }
 function clear() {
   pane.adding(
@@ -225,7 +228,12 @@ function draw() {
         : null,
       el(
         'button.btn.main',
-        {'data-k': 'put', ...((!n || busy) && {disabled: ''}), onclick: put},
+        {
+          'data-k': 'put',
+          ...(!n && !busy && {disabled: ''}),
+          ...(busy && {'aria-disabled': 'true'}),
+          onclick: put,
+        },
         n ? `Add ${plural(n, 'file')}` : 'Add',
       ),
     ),

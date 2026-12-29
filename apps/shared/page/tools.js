@@ -8,7 +8,7 @@ import {app, state} from './app.js';
 import {plural} from './chapters.js';
 import {el, icon} from './el.js';
 import {menus} from './menus.js';
-import {act, enlarge, fit, look, there} from './panel.js';
+import {act, enlarge, fit, focusFirst, look, there, whereNow} from './panel.js';
 import {parts} from './parts.js';
 import {shape} from './shape.js';
 import {defaults, keyTip, readKeys} from '../rules/keys.js';
@@ -34,13 +34,18 @@ let told = ''; // what the Sync button says right after you press it
 const open = id => {
   if (apart.away(id, 'open', id)) return;
   const {alone} = parts.of(id);
-  if (alone && state.looks !== id) state.before = state.looks;
+  if (alone && state.looks !== id) {
+    state.before = state.looks;
+    state.from = whereNow();
+  }
   if (fit.hidden || alone) {
     state.looks = id;
     enlarge(true);
   } else {
     look(id);
   }
+  // one that has the whole window covers what you were on
+  if (alone && !fit.contains(document.activeElement)) focusFirst();
 };
 /** A part's menu: what's in it happens there, so it's shown first. */
 const menuOf = p =>
@@ -216,10 +221,13 @@ const line = t =>
       'data-k': t.id,
       ...(t.its && {'data-its': t.its}),
       ...('on' in t && {'aria-pressed': t.on}),
-      ...((t.off || t.dim) && {disabled: ''}),
+      ...(t.off && {disabled: ''}),
+      // while it syncs: dim, and the keyboard stays on it
+      ...(t.dim && !t.off && {'aria-disabled': 'true'}),
       title: t.off ? `${t.name}: not made yet` : t.title || t.name,
       // the first one. Settings has both
       onclick: () => {
+        if (t.dim) return;
         if (t.id !== 'sync') menus.close();
         t.act();
       },

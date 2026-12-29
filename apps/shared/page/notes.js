@@ -7,6 +7,7 @@ import {app, state} from './app.js';
 import {calendar} from './calendar.js';
 import {editor} from './editor.js';
 import {BACK, el, icon} from './el.js';
+import {whereNow} from './panel.js';
 import {parts} from './parts.js';
 import {shape} from './shape.js';
 import {tools} from './tools.js';
@@ -18,6 +19,7 @@ const {gather, empty, place, title, head} = notebook;
 // came: the list of all of them, when you came from there.
 let list = null;
 let came = '';
+let goBack = null; // puts the keyboard back where it was before them
 // list: { stamp, by: { course: { key: best } }, written: { course: [key] },
 // problems }
 /** Read them again. False when nothing changed. */
@@ -66,6 +68,8 @@ function open(c, side, day, as = pane.can.pen ? 'pen' : 'typed') {
   const key = `${side}/${day}`;
   if (as === 'pen') return write(c, key);
   if (apart.away('notes', 'note', c.code, side, day, as)) return;
+  // from outside them: that's where Esc goes back to, also when this one shows
+  if (!document.activeElement?.closest('.notes')) goBack = whereNow();
   const on = editor.now();
   if (on && on.key === key && on.c.code === c.code && editor.shown()) {
     return editor.focus();
@@ -286,6 +290,7 @@ function back() {
   } else {
     calendar.at(day);
   }
+  goBack?.();
   return true;
 }
 editor.hears.kept = on => {

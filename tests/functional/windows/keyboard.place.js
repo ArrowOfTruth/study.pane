@@ -1,0 +1,131 @@
+// Where the keyboard is left: after Sync, after Add, and on leaving a typed note
+// with Esc. It's back where it was, or at the first thing of what opened.
+import {ipcMain} from 'electron';
+
+export const run = async t => {
+  const {say, calm, until, byKind, js, wait} = t;
+  const m = await until(() => byKind('main')[0]);
+  m.setContentSize(1440, 1000);
+  await until(() => js(m, "!!document.querySelector('.row')&&!!notes.ICON"));
+  await js(m, "show('kite.101','lec','kite.101/lec/ch.18')");
+  await calm();
+  const key = async k => {
+    m.webContents.sendInputEvent({type: 'keyDown', keyCode: k});
+    if (k === 'Return') {
+      m.webContents.sendInputEvent({type: 'char', keyCode: '\r'});
+    }
+    m.webContents.sendInputEvent({type: 'keyUp', keyCode: k});
+    await calm();
+  };
+  const go = q => js(m, `document.querySelector('${q}').focus()`);
+  const press = async q => {
+    await go(q);
+    await key('Return');
+  };
+  // where the keyboard is, by the name the pane gives it, and whether it shows
+  const at = () =>
+    js(
+      m,
+      "(e=>e===document.body?'nowhere':e.dataset.k||e.tagName)(document.activeElement)",
+    );
+  const is = async (where, what) =>
+    say((await at()) === where, what, await at());
+
+  await press('[data-k=menu]');
+  await press('dialog [data-k=sync]');
+  await is('sync', 'after Sync it stays on Sync');
+  await until(() =>
+    js(
+      m,
+      "document.querySelector('dialog [data-k=sync] .name').innerText==='Sync'",
+    ),
+  );
+  await calm();
+  await is('sync', 'also once it has said how it went');
+  await key('Escape');
+
+  // Add files, from the menu, and with its key
+  await press('[data-k=menu]');
+  await press('dialog [data-k=add]');
+  await is('close', 'Add files opens at the first thing in it, the way out');
+  await key('Escape');
+  await is('menu', 'and Esc goes back to where it was');
+  await go('[data-k=list], .row button');
+  const was = await at();
+  await js(m, "act('add')");
+  await calm();
+  await is('close', 'by its key too');
+  await press('[data-k=close]');
+  await is(was, 'and closing it goes back');
+
+  // the Add in it, which can't be pressed while the files are copied
+  ipcMain.removeHandler('add');
+  ipcMain.handle('add', async (e, what) => {
+    if (what === 'choose') {
+      const x = {id: 'slides', label: 'Slides', says: 'Nothing is made.'};
+      return {rows: [{id: 'a', name: 'a.pptx', choices: [x]}], places: {}};
+    }
+    if (what === 'guess') return {what: 'slides', sure: true};
+    if (what !== 'put') return null;
+    await wait(1500);
+    return [{id: 'a', ok: true}];
+  });
+  await js(m, "act('add')");
+  await calm();
+  await press('[data-k=choose]');
+  await until(() => js(m, "!document.querySelector('[data-k=put]').disabled"));
+  await go('[data-k=put]');
+  m.webContents.sendInputEvent({type: 'keyDown', keyCode: 'Return'});
+  m.webContents.sendInputEvent({type: 'char', keyCode: '\r'});
+  m.webContents.sendInputEvent({type: 'keyUp', keyCode: 'Return'});
+  await wait(500);
+  await is('put', 'while it adds, it stays on Add');
+  await until(() => js(m, "!document.querySelector('.ft')"));
+  await calm();
+  await is('close', 'and once they are added, at the first thing');
+  await key('Escape');
+
+  // a typed note, opened from each place that can
+  const left = async (where, what) => {
+    await until(async () => (await at()) === 'typed');
+    await key('Escape');
+    await is(where, what);
+  };
+  await js(m, "calendar.at('2027-01-19')");
+  await calm();
+  const day = 'nkite.101lec2027-01-19';
+  await press(`.under [data-k="${day}"]`);
+  await left(day, 'Esc from a note goes back to its class in the calendar');
+  await js(m, "tools.open('cards')");
+  await press('[data-k=menu]');
+  await key('Escape');
+  await js(m, 'document.activeElement.blur()');
+  await js(m, "act('notes')");
+  await calm();
+  await until(async () => (await at()) === 'typed');
+  await key('Escape');
+  await calm();
+  const first = await js(
+    m,
+    "fit.querySelector('button:not(:disabled)').dataset.k",
+  );
+  await is(first, 'and with nowhere to go back to, at the first thing there');
+  // a chapter's own line of its class notes
+  await js(
+    m,
+    "notes.open(data.courses.find(c=>c.code==='kite.101'),'lec','2027-01-19')",
+  );
+  await calm();
+  await js(
+    m,
+    "document.querySelector('.typed').focus();document.execCommand('insertText',false,'kept')",
+  );
+  await js(m, 'notes.done()');
+  const line = '.mynotes [data-k^=ulec]';
+  await until(() => js(m, `!!document.querySelector('${line}')`));
+  await calm();
+  const mine = await js(m, `document.querySelector('${line}').dataset.k`);
+  await press(line);
+  await left(mine, "and to the chapter's line of notes it was opened from");
+  t.app.exit(0);
+};
