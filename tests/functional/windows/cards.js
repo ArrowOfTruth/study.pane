@@ -4,6 +4,7 @@
 import {nativeImage} from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
+import {HOME} from '../../../apps/windows/where.js';
 
 export const run = async t => {
   const {say, calm, until, byKind, js, shot} = t;
@@ -539,5 +540,61 @@ export const run = async t => {
   await js(m, 'side(true);draw()');
   await calm();
   await shot(m, 'phone.list');
+  // the professor's slides that have what a flashcard asks, on the computer. In
+  // a course the other tests leave alone, since this writes a file into it
+  const W = 'wool.130';
+  const UW = `${W}/lec/ch.01`;
+  const added = path.join(HOME, W, 'source/slides');
+  const name = `${W}.ch.01.professor.lecture.pdf`;
+  fs.mkdirSync(path.join(added, 'lec/ch.01/professor'), {recursive: true});
+  fs.copyFileSync(
+    path.join(HOME, W, 'source/reading/heddle/chapters/ch.01.fleece.pdf'),
+    path.join(added, 'lec/ch.01/professor', name),
+  );
+  list.courses[W] = {
+    [UW]: {
+      topics: [['01 Fleece', '1-1']],
+      cards: [
+        card('WL-01', 0, 'What is spun?', 'The **fleece**', {
+          s: 'Made up',
+          p: [name, 2, 'Washing the fleece'],
+        }),
+      ],
+    },
+  };
+  fs.writeFileSync(path.join(deck, 'cards.json'), JSON.stringify(list));
+  await size(1440, 1000);
+  await js(m, `show('${W}','lec','${UW}')`);
+  await until(
+    () =>
+      js(
+        m,
+        `load(true).then(()=>data.courses.flatMap(c=>c.groups.flatMap(g=>g.units)).find(u=>u.path==='${UW}').links.some(l=>l.kind==='lecture'))`,
+      ),
+    15_000,
+  );
+  await calm();
+  await click('[data-k="shunread"]'); // nothing of it is read yet
+  await key('Space');
+  if (!(await js(m, "!!document.querySelector('.answer')"))) await key('Space');
+  say(
+    /Slide Professor Skein, slide 2 Washing the fleece GS/.test(
+      await text('.places1'),
+    ),
+    "a flashcard's slide is one of its places on the computer",
+    [await text('.places1'), (await text('.study')).slice(0, 200)],
+  );
+  await shot(m, 'slide.place');
+  await key('GS');
+  const s3 = await until(() => byKind('pages')[0], 8000);
+  say(
+    !!s3 &&
+      /[?&]page=2(&|$)/.test(
+        await until(() => js(s3, 'location.search').catch(() => 0)),
+      ),
+    'and GS opens them at that slide',
+  );
+  s3?.close();
+  fs.rmSync(added, {recursive: true, force: true});
   t.app.exit(0);
 };

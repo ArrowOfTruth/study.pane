@@ -701,14 +701,10 @@ const saidAt = o => {
 };
 const slideOf1 = o => {
   const [name, page, title] = o.card.p || [];
-  const n = name
-    ? o.u.links.findIndex(
-        l =>
-          !l.gone &&
-          l.file &&
-          l.file.replaceAll('\\', '/').endsWith(`/${name}`),
-      )
-    : -1;
+  // the computer's page is given a file's name, the Android app its path
+  const called = l =>
+    l.name || (l.file || '').replaceAll('\\', '/').split('/').pop();
+  const n = name ? o.u.links.findIndex(l => !l.gone && called(l) === name) : -1;
   return n < 0
     ? null
     : {n, page, title, by: o.u.links[n].by || o.u.links[n].label};

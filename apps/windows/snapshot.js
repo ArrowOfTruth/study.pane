@@ -17,7 +17,8 @@ import {HOME, YOURS} from './where.js';
 
 /**
  * Everything a page shows, from a scan and your progress. Files go as true or
- * false, never as paths, except for the Android app (`paths`).
+ * false, never as paths, except for the Android app (`paths`). A button's file
+ * goes by its name alone, which a flashcard's slide is looked for by.
  */
 function view(root, {courses, problems: missing}, progress, paths) {
   const at = f =>
@@ -28,7 +29,7 @@ function view(root, {courses, problems: missing}, progress, paths) {
     label,
     by,
     ...(side && {side, short}),
-    ...(paths && {file: at(file)}),
+    ...(paths ? {file: at(file)} : file && {name: path.basename(file)}),
   });
 
   const problems = [];
