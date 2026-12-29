@@ -158,6 +158,27 @@ void test('what is written in the new folder just as something is brought over s
   }
 });
 
+void test("one that's written while it's brought over is brought over whole, the next time", async t => {
+  const {from, to, make, trash, here, names, before} = ground(t);
+  assert.equal(await make(from).move(to), '');
+  before(WKSHT, 'written there');
+  const {copyFile} = fs.promises;
+  let n = 0;
+  t.mock.method(fs.promises, 'copyFile', async (a: string, b: string) => {
+    if (a === path.join(from, WKSHT) && n++ === 0) before(WKSHT, 'and more');
+    await copyFile(a, b);
+  });
+  await make(to).clear(trash);
+  assert.ok(n > 0);
+  assert.equal(here(WKSHT), 'first');
+  assert.ok(fs.existsSync(path.join(from, WKSHT)));
+  t.mock.restoreAll();
+  await make(to).clear(trash); // the next start
+  assert.equal(here(WKSHT), 'and more');
+  assert.deepEqual(names(WKSHT), ['a.wksht.pdf']);
+  assert.ok(!fs.existsSync(from));
+});
+
 void test("what can't be put in the new folder just now leaves the one that's there in its place", async t => {
   const {from, to, make, trash, here, names, before} = ground(t);
   assert.equal(await make(from).move(to), '');

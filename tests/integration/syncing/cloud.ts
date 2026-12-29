@@ -689,6 +689,86 @@ void test('the place of a file is never empty while something is read or copied'
   assert.deepEqual(seen, []);
 });
 
+/** Have a step fail for the files it's about, with this code. */
+const breaks = (
+  t: TestContext,
+  step: 'linkSync' | 'renameSync' | 'rmSync',
+  code: string,
+  its: (from: string, to: string) => boolean,
+) => {
+  const real: (...a: never[]) => void = fs[step];
+  let n = 0;
+  t.mock.method(fs, step, (...a: never[]) => {
+    if (its(String(a[0]), String(a[1])) && n++ === 0) throw error(code);
+    real(...a);
+  });
+  return () => n;
+};
+
+void test("one that can't be taken away is back in its place, whole, and goes the next time", async t => {
+  for (const why of ['only in OneDrive', 'gone in OneDrive']) {
+    for (const code of ['EBUSY', 'ENOSPC']) {
+      const what = `${why}, ${code}`;
+      let isKept = true;
+      const its = await same(t, {kept: p => isKept || p !== 'k/a.md'});
+      const {c, drive, at} = its;
+      const file = at('k/a.md');
+      if (why === 'gone in OneDrive') drive.del(`${T}/k/a.md`);
+      else isKept = false;
+      const count = breaks(
+        t,
+        why === 'gone in OneDrive' ? 'renameSync' : 'rmSync',
+        code,
+        from => from === at('k/a.copy.2.md'),
+      );
+      if (code === 'EBUSY') {
+        assert.deepEqual((await c.run()).waits, ['k/a.md'], what);
+      } else {
+        await assert.rejects(c.run(), /ENOSPC/, what);
+      }
+      t.mock.restoreAll();
+      assert.ok(count() > 0, what);
+      assert.equal(fs.readFileSync(file, 'utf8'), 'a', what);
+      assert.equal(fs.readdirSync(at('k')).length, 3, what);
+      await c.run();
+      assert.ok(!fs.existsSync(file), what);
+    }
+  }
+});
+
+void test("when a newer one can't be put in its place, the one before is back there, whole, and the newer one comes the next time", async t => {
+  for (const disk of ['with links', 'without links']) {
+    for (const code of ['EBUSY', 'EIO']) {
+      const what = `${disk}, ${code}`;
+      const {c, drive, at} = await same(t);
+      const file = at('k/a.md');
+      drive.put(`${T}/k/a.md`, Buffer.from('newer'), later);
+      const isIt = (from: string, to: string) =>
+        from.endsWith('.tmp') && to === file;
+      if (disk === 'with links') {
+        breaks(t, 'linkSync', code, isIt);
+      } else {
+        t.mock.method(fs, 'linkSync', () => {
+          throw error('EPERM');
+        });
+      }
+      const count = breaks(t, 'renameSync', code, isIt);
+      if (code === 'EBUSY') {
+        assert.deepEqual((await c.run()).waits, ['k/a.md'], what);
+      } else {
+        await assert.rejects(c.run(), /EIO/, what);
+      }
+      t.mock.restoreAll();
+      assert.ok(count() > 0, what);
+      assert.equal(fs.readFileSync(file, 'utf8'), 'a', what);
+      assert.equal(fs.readdirSync(at('k')).length, 3, what);
+      await c.run();
+      assert.equal(fs.readFileSync(file, 'utf8'), 'newer', what);
+      assert.equal(fs.readdirSync(at('k')).length, 3, what);
+    }
+  }
+});
+
 void test('a file is put in an empty place only, also on a disk without links', t => {
   const d = folder(t);
   const [from, to] = [path.join(d, 'from'), path.join(d, 'to')];
