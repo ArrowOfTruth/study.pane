@@ -193,14 +193,13 @@ internal class Sheet : EditablePdfViewerFragment(), Lasso.Home {
     val pdf = pdf
     val desk = desk
     if (!isReady || pdf == null || desk == null) return
-    if (isDrawing()) { // the last stroke gets to its page first
+    if (isDrawing() || !isSized()) { // the last stroke gets to its page first
       pdf.postDelayed({ fit(high, to) }, SOON)
       return
     }
-    val place = desk.lasso.page(page())
+    val place = desk.lasso.page(page()) ?: return
     val wide = pdf.width.toFloat()
     val tall = pdf.height.toFloat()
-    if (place == null || place.isEmpty || wide == 0f || tall == 0f) return
     val by = if (high) tall / place.height() else wide / place.width()
     val zoom = (pdf.zoom * by).coerceIn(pdf.minZoom, pdf.maxZoom)
     val more = zoom / pdf.zoom
@@ -226,9 +225,16 @@ internal class Sheet : EditablePdfViewerFragment(), Lasso.Home {
     if (to >= 0 && isWhole) go(to)
   }
 
-  /** Says whether it has its size, and no other is on its way. */
-  fun isSized(): Boolean =
-    pdf?.let { it.width > 0 && it.height > 0 && !it.isLayoutRequested } == true
+  /**
+   * Says whether it has its size, and no other is on its way, and the page you're on has one too.
+   *
+   * As a wksht opens, the library doesn't know that yet. If the room changes then, it makes the
+   * page that much smaller than its own size, and leaves it so.
+   */
+  fun isSized(): Boolean {
+    val isLaid = pdf?.let { it.width > 0 && it.height > 0 && !it.isLayoutRequested } == true
+    return isLaid && desk?.run { lasso.page(page()) }?.isEmpty == false
+  }
 
   /** Keeps where you are in it, for opening it again there. */
   fun spot(intent: Intent) {
