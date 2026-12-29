@@ -3,10 +3,12 @@
 Part of tablet.py, which runs it.
 """
 
+import contextlib
 import html
 import itertools
 import re
 import time
+from collections.abc import Generator
 
 import pymupdf
 from device import APP, KEY, ROOT, SLOW, WKSHT, adb, push, sh, shot, size, tablet, until
@@ -177,13 +179,59 @@ def shading() -> None:
 
 
 def presses() -> None:
-    """Undo pressed again and again while a large save goes on, and as it ends.
+    """Undo and Redo pressed again and again while a save goes on, and as it ends.
 
-    Each press takes away one stroke, and none is lost. A save is over within seconds, and a busy
-    computer can take longer than that to see that one began. Then nothing was pressed during it,
-    so it's all done anew.
+    Each press takes away one stroke, or brings one back whole, and nothing is lost: on the screen,
+    and in the file. How long a save takes is left to nobody's luck: it's held until all of the
+    presses are in (held_save).
     """
-    assert any(pressed_in_a_save() for _ in range(3)), 'each save was over before the first press'
+    many, stay = 20, 10
+    across = [300 + 70 * i for i in range(many)]
+    gone = (across[stay] - 30, 740, 1750, 860)  # where the strokes are that stay undone
+    opened()
+    favorite(3)
+    for block in ((900, 400, 1500, 600), (300, 400, 850, 700), (300, 900, 1500, 1050)):
+        pen(shade('p=0.4 t=66', *block))
+    # So the next save is the one for the strokes, and not one for these in the middle of them
+    until(lambda: stamps(saved()) > 2, 'the shading saved by itself', 60)
+    before = still('presses')
+    undo, redo = (f'input tap {middle(name)}; ' for name in ('Undo', 'Redo'))
+    time_of = f'stat -c %Y {ROOT}/{WKSHT}'
+    first = sh(time_of)
+    with held_save():
+        pen(*(('p=0.5', (x, 750), (x, 850)) for x in across), rest=0.1)
+        all_drawn(across, 750, 850)
+        until(lambda: '"Saving"' in look_now(), 'the save beginning', 60)
+        sh(undo * many + redo * stay)
+        assert '"Saving"' in look_now(), 'the save was over before the last press'
+        assert sh(time_of) == first, 'the file was written before the last press'
+    sh(undo * 5 + redo * 5)  # as it ends, and after it
+    until(lambda: same(before, shot(), gone), 'every stroke undone that was not redone', 40)
+    all_drawn(across[:stay], 750, 850)
+    d = leave()
+    page = look(d[0])
+    for x in across[:stay]:
+        parts = [ink(page, (x - 10, y - 10, x + 10, y + 10)) for y in (760, 800, 840)]
+        assert min(parts) > 0, f'the stroke at {x} is not whole in the file: {parts}'
+    left = ink(page, gone), ink(page, (900, 400, 1500, 600)), stamps(d)
+    assert left[0] == 0 and left[1] > 20_000, left
+
+
+@contextlib.contextmanager
+def held_save() -> Generator[None]:
+    """Hold any save that begins meanwhile, and let it go on after, whatever happens.
+
+    Android's PDF library does its part of a save in a program of its own, and that's what stands
+    still. The app itself goes on: it draws, and takes in every press.
+    """
+    listed = [its.split() for its in sh('ps -A -o PID,NAME').splitlines()]
+    its = ' '.join(x[0] for x in listed if x[1:] and x[1].startswith(f'{APP}:androidx.pdf'))
+    assert its, "the PDF library's own program is not there"
+    try:
+        sh(f'kill -STOP {its}')
+        yield
+    finally:
+        sh(f'kill -CONT {its}')
 
 
 def all_drawn(across: list[int], top: int, bottom: int) -> None:
@@ -213,36 +261,6 @@ def all_drawn(across: list[int], top: int, bottom: int) -> None:
             return
         assert time.time() < end, f'of {len(across)} strokes, these lack that part: {ends}'
         time.sleep(0.4)
-
-
-def pressed_in_a_save() -> bool:
-    """Press Undo as soon as a save is seen, and return whether it was still going on then."""
-    many, there = 20, (250, 740, 1750, 860)
-    opened()
-    favorite(3)
-    # enough of it that the save takes a while
-    for block in ((900, 400, 1500, 600), (300, 400, 850, 700), (300, 900, 1500, 1050)):
-        pen(shade('p=0.4 t=66', *block))
-    before = still('presses')
-    undo, time_of = f'input tap {middle("Undo")}', f'stat -c %Y {ROOT}/{WKSHT}'
-    pen(*(('p=0.5', (300 + 70 * i, 750), (300 + 70 * i, 850)) for i in range(many)), rest=0.1)
-    first = sh(time_of)  # before they're looked for: a save that ends meanwhile is seen too
-    all_drawn([300 + 70 * i for i in range(many)], 750, 850)
-    end = time.time() + 60 * SLOW
-    while '"Saving"' not in look_now() and sh(time_of) == first:  # as fast as it can
-        assert time.time() < end, 'no save ever began'
-    pressed, was = map(
-        int, sh(f'{undo}; date +%s; {time_of}; ' + f'{undo}; ' * (many - 1)).split()
-    )
-    ended = until(
-        lambda: max(int(sh(time_of)) - was, 0) and int(sh(time_of)), 'the save ending', 30
-    )
-    until(lambda: same(before, shot(), there), 'every stroke undone', 20)
-    d = leave()
-    left = ink(look(d[0]), there), ink(look(d[0]), (900, 400, 1500, 600)), stamps(d)
-    assert left[0] == 0 and left[1] > 20_000, left
-    # the next one only begins 10 s after the last touch (Saves), so this one was going on
-    return ended - pressed < 10
 
 
 def meanwhile() -> None:
