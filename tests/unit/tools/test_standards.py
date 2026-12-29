@@ -223,6 +223,37 @@ class Checking(Case):
         self.assertIn('a.py:1: an exception without', self.printed.getvalue())
         self.assertNotIn('a.py:2', self.printed.getvalue())
 
+    def test_an_exception_for_android_without_its_reason(self) -> None:
+        """An exception for Android Lint says why too: in Kotlin after it, in XML right above."""
+        at, tools = '@', 'tools'  # apart, or the check finds them in here
+        for bad in (
+            f'{at}SuppressLint("NewApi")\nclass A',
+            f'{at}SuppressLint("NewApi", "SetTextI18n")\nclass A',
+            f'{at}SuppressLint(\n  "NewApi",\n)\nclass A',
+            f'{at}Suppress("DEPRECATION") val old = the.old(way)',
+        ):
+            self.put('A.kt', f'{bad}\n')
+            self.assertIn('A.kt:1: an exception without', standards.unexplained(self.folder), bad)
+        for good in (
+            f'{at}SuppressLint("NewApi") // it closes where Android is too old',
+            f'{at}SuppressLint(\n  "NewApi",\n) // it closes where Android is too old',
+            'import android.annotation.SuppressLint',
+        ):
+            self.put('A.kt', f'{good}\nclass A\n')
+            self.assertEqual(standards.unexplained(self.folder), '', good)
+        its, why = (
+            f'<uses-sdk\n  {tools}:ignore="OldTargetApi" />\n',
+            '<!-- a newer one is wider -->',
+        )
+        self.put('a.xml', f'<manifest>\n{its}</manifest>\n')
+        self.assertIn('a.xml:3: an exception without', standards.unexplained(self.folder))
+        self.put('a.xml', f'<manifest>\n{why}\n<uses-feature />\n{its}</manifest>\n')
+        self.assertIn('a.xml:5: an exception without', standards.unexplained(self.folder))
+        self.put('a.xml', f'<manifest>\n<!-- sdk -->\n{its}</manifest>\n')
+        self.assertIn('a.xml:4: an exception without', standards.unexplained(self.folder))
+        self.put('a.xml', f'<manifest>\n{why}\n{its}</manifest>\n')
+        self.assertEqual(standards.unexplained(self.folder), '')
+
     def test_the_rules_for_workflows(self) -> None:
         """A short name, few days for what's kept, and a review of others' actions."""
         commit = 'a' * 40

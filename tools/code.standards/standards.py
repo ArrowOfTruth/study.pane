@@ -134,11 +134,14 @@ EXCEPTIONS = re.compile(
     | (?P<style>stylelint-disable[\w-]*[^\n*]*)
     | (?P<page>\[html-validate-disable[^\]]*\])
     | (?P<layout>prettier-ignore[^\n]*)
-    | (?P<kotlin>@(?:file:)?Suppress\([^)]*\)[^\n]*)
+    | (?P<kotlin>@(?:file:)?Suppress(?:Lint)?\([^)]*\))
+    | (?P<android>\btools:ignore=)
     """,
     re.VERBOSE,
 )
 REASON = re.compile(r'(--|//|:\s*[^\d\s]|\#|\().*\w{3,}.*\s+\w+')
+BESIDE = re.compile(r'[^\n]*//.*\w{3,}.*\s+\w+')  # after Kotlin's, whose own ( is no reason
+ABOVE = re.compile(r'<!--(?:(?!-->).)*\w{3,}(?:(?!-->).)*\s+\w+(?:(?!-->).)*-->\s*$', re.DOTALL)
 
 
 @dataclasses.dataclass(frozen=True)
@@ -680,18 +683,30 @@ def named(at: Path, files: list[Path]) -> list[str]:
     return [file.relative_to(at).as_posix() for file in files]
 
 
+def explained(text: str, found: re.Match[str]) -> bool:
+    """Say whether an exception has its reason: beside it, and in Android's XML right above."""
+    if found['kotlin']:
+        return BESIDE.match(text, found.end()) is not None
+    if found['android']:  # a comment can't be inside a tag, so it's before the whole of it
+        return ABOVE.search(text[: text.rindex('<', 0, found.start())]) is not None
+    rest = text[found.start() + 1 :].split('\n', 1)[0]
+    return REASON.search(rest) is not None
+
+
 def unexplained(at: Path) -> str:
     """Find every exception without a reason."""
     wrong: list[str] = []
     root = top(at)
-    for file in ours(at, re.compile(r'\.(py|ts|js|mjs|css|html|kts?|ya?ml)$')):
+    for file in ours(at, re.compile(r'\.(py|ts|js|mjs|css|html|xml|kts?|ya?ml)$')):
         if file == Path(__file__).resolve():
             continue  # it has the patterns themselves
-        for number, line in enumerate(file.read_text(encoding='utf-8').splitlines(), 1):
-            found = EXCEPTIONS.search(line)
-            if found and not REASON.search(line[found.start() + 1 :]):
+        text = file.read_text(encoding='utf-8')
+        for found in EXCEPTIONS.finditer(text):
+            if not explained(text, found):
                 name = file.relative_to(root).as_posix()
-                wrong.append(f'{name}:{number}: an exception without its reason: {line.strip()}')
+                number = text.count('\n', 0, found.start()) + 1
+                line = text.splitlines()[number - 1].strip()
+                wrong.append(f'{name}:{number}: an exception without its reason: {line}')
     return '\n'.join(wrong)
 
 
