@@ -1545,7 +1545,8 @@ def unsaved() -> None:
         # another one was cut off (Unsaved.kt)
         with pymupdf.open(stream=was) as d:
             pages = d.page_count
-        sh(f'cd {kept}; for f in *; do mv "$f" "$f.{pages}"; head -c 999 "$f.{pages}" > x.tmp; done')
+        name = f'"$f.{pages}"'
+        sh(f'cd {kept}; for f in *; do mv "$f" {name}; head -c 999 {name} > x.tmp; done')
         assert len(sh(keeps).split()) == 2
 
         # you come back to the wksht's own screen, which Android still knows: not to a second one
