@@ -296,6 +296,14 @@ def places(at: Path) -> list[str]:
     return [part for folder in [*found, *shared] for part in ('--extra-search-path', str(folder))]
 
 
+def platform(at: Path) -> list[str]:
+    """Give which system ty takes the code to be for: this repo's runs on each, so the one it's on.
+
+    The other repos' scripts are for Windows alone, also when a container checks them.
+    """
+    return [] if at == PANE else ['--python-platform', 'win32']
+
+
 def with_friends(classpath: Sequence[Path]) -> list[str]:
     """Give the options for reaching into what others call internal.
 
@@ -457,7 +465,7 @@ CHECKS = (
         'PEP 484: types',
         re.compile(r'\.py$'),
         lambda at, files: [
-            [python('ty'), 'check', '--error-on-warning', *TY, *places(at), *files]
+            [python('ty'), 'check', '--error-on-warning', *TY, *platform(at), *places(at), *files]
         ],
     ),
     Check(

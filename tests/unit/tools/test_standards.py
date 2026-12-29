@@ -242,6 +242,14 @@ class Commands(Case):
         self.assertIn(str(PANE / 'tools/common'), standards.places(self.folder))
         self.assertNotIn(str(PANE / 'tools/common'), standards.places(PANE))
 
+    def test_types_of_another_repo_are_those_of_windows(self) -> None:
+        """Types of another repo are those of Windows, whichever system checks them."""
+        self.instead(standards, ours=lambda *_: [self.folder / 'a.py'])
+        ty = next(its for its in standards.CHECKS if its.name == 'ty')
+        for at, wanted in ((self.folder, True), (PANE, False)):
+            [words] = ty.command(at, ['a.py'])
+            self.assertEqual('--python-platform win32' in ' '.join(words), wanted, at)
+
     def test_detekt_knows_what_the_app_is_compiled_with(self) -> None:
         """Detekt knows what the app is compiled with."""
         its = SimpleNamespace(compiled=lambda: [Path('a.androidx.pdf.jar'), Path('classes')])
