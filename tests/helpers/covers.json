@@ -241,7 +241,7 @@
         "front",
         "beside",
         "notes",
-        "unsaved",
+        "notes_unsaved",
         "studies",
         "marked",
         "guides",
@@ -332,7 +332,7 @@
         "mobile",
         "shares",
         "notes",
-        "unsaved",
+        "notes_unsaved",
         "studies"
       ]
     },
@@ -356,16 +356,16 @@
         "beside",
         "front",
         "notes",
-        "unsaved",
+        "notes_unsaved",
         "returns",
         "studies"
       ],
       "apps/shared/rules/dates.js": ["beside", "notes", "returns", "studies"],
       "apps/shared/page/study.js": ["beside", "marked", "returns", "studies"],
       "apps/shared/rules/cards.js": ["marked", "returns", "studies"],
-      "apps/shared/page/notes.js": ["beside", "notes", "unsaved"],
-      "apps/shared/page/editor.js": ["beside", "notes", "unsaved"],
-      "apps/shared/rules/notebook.js": ["beside", "notes", "unsaved"],
+      "apps/shared/page/notes.js": ["beside", "notes", "notes_unsaved"],
+      "apps/shared/page/editor.js": ["beside", "notes", "notes_unsaved"],
+      "apps/shared/rules/notebook.js": ["beside", "notes", "notes_unsaved"],
       "apps/shared/page/classnotes.js": ["beside", "notes", "semester"],
       "apps/shared/page/colors.js": ["front", "notes", "recolors"],
       "apps/shared/rules/palette.js": ["front", "notes", "recolors"],
@@ -378,11 +378,11 @@
       ],
       "apps/android/kotlin/study/pane/app/Yours.kt": [
         "notes",
-        "unsaved",
+        "notes_unsaved",
         "recolors"
       ],
-      "apps/android/page/typed.html": ["notes", "unsaved"],
-      "apps/android/page/typed.js": ["notes", "unsaved"],
+      "apps/android/page/typed.html": ["notes", "notes_unsaved"],
+      "apps/android/page/typed.js": ["notes", "notes_unsaved"],
       "apps/shared/page/guide.js": ["beside", "front"],
       "apps/shared/page/course.js": ["beside", "front"],
       "apps/shared/page/map.js": ["beside", "front", "studies"],
@@ -484,7 +484,7 @@
         "+book",
         "+vid",
         "notes",
-        "unsaved"
+        "notes_unsaved"
       ],
       "apps/android/kotlin/study/pane/app/Page.kt": [
         "+book",
@@ -523,13 +523,13 @@
         "front",
         "pinches"
       ],
-      "apps/android/kotlin/study/pane/app/Note.kt": ["notes", "unsaved"],
+      "apps/android/kotlin/study/pane/app/Note.kt": ["notes", "notes_unsaved"],
       "apps/android/kotlin/study/pane/app/OwnPage.kt": [
         "notes",
-        "unsaved",
+        "notes_unsaved",
         "recolors"
       ],
-      "apps/android/kotlin/study/pane/app/Typed.kt": ["notes", "unsaved"],
+      "apps/android/kotlin/study/pane/app/Typed.kt": ["notes", "notes_unsaved"],
       "apps/android/kotlin/study/pane/app/Drive.kt": ["+sync"],
       "apps/android/kotlin/study/pane/app/DriveActivity.kt": [
         "+sync",

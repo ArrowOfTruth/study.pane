@@ -207,6 +207,7 @@
       "meanwhile": ["tablet", "reliability"],
       "mixes": ["tablet"],
       "notes": ["tablet"],
+      "notes_unsaved": ["tablet", "reliability"],
       "onedrive": ["tablet", "security"],
       "opens": ["tablet", "security"],
       "outside": ["tablet"],

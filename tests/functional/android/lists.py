@@ -812,7 +812,7 @@ def popped() -> None:
     assert parts() == 0
 
 
-def unsaved() -> None:
+def notes_unsaved() -> None:
     """Check a typed note that can't be written: not said to be saved, and written once it can be.
 
     Typed on the main screen, and beside the written part in a panel that's closed before the file
