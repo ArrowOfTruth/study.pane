@@ -303,7 +303,7 @@ input[type='checkbox'] {
   width: 22px;
   height: 22px;
   margin: 0;
-  border: 2px solid color-mix(in srgb, currentcolor 55%, transparent);
+  border: 2px solid color-mix(in srgb, currentcolor 60%, transparent);
   border-radius: 50%;
   cursor: pointer;
   flex: none;
@@ -1942,7 +1942,7 @@ button.what:hover {
   font: inherit;
   color: var(--text);
   background: var(--card);
-  border: 1px solid var(--line);
+  border: 1px solid color-mix(in srgb, var(--text) 60%, transparent);
   border-radius: 99px;
 }
 

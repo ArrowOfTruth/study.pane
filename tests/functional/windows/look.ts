@@ -59,6 +59,27 @@ export const run: WindowTest['run'] = async t => {
     m.webContents.sendInputEvent({type: 'keyUp', keyCode: k});
     await calm();
   };
+  // how much the edge of the first of these stands out from what's behind it,
+  // with every color laid over the one under it: WCAG 2.2 asks for 3 (1.4.11)
+  const edge = async (q: string) =>
+    js<number>(
+      m,
+      `(()=>{
+        const e=document.querySelector(${JSON.stringify(q)});
+        const pen=document.createElement('canvas').getContext('2d',{willReadFrequently:true});
+        const over=(color,[r,g,b])=>{
+          pen.fillStyle='rgb('+[r,g,b]+')';pen.fillRect(0,0,1,1);
+          pen.fillStyle=color;pen.fillRect(0,0,1,1);
+          return [...pen.getImageData(0,0,1,1).data].slice(0,3)};
+        const all=[];for(let x=e.parentElement;x;x=x.parentElement)all.unshift(x);
+        const under=all.reduce((c,x)=>over(getComputedStyle(x).backgroundColor,c),[255,255,255]);
+        const light=c=>{const [r,g,b]=c.map(v=>v/255).map(v=>v<=0.04045?v/12.92:((v+0.055)/1.055)**2.4);
+          return 0.2126*r+0.7152*g+0.0722*b};
+        const css=getComputedStyle(e);
+        const inside=over(css.backgroundColor,under);
+        const [a,b]=[over(css.borderTopColor,inside),under].map(light);
+        return (Math.max(a,b)+0.05)/(Math.min(a,b)+0.05)})()`,
+    );
   await size(1440, 1060);
   await js(m, `show('${C}','lec','${u.path}')`);
   await calm();
@@ -176,6 +197,14 @@ export const run: WindowTest['run'] = async t => {
     'with what the book says',
     await text('.detail'),
   );
+  for (const q of [
+    '#body .card.film input[type=checkbox]:not(:checked)',
+    '#body .card.now input[type=checkbox]:not(:checked)',
+    '#body .row input[type=checkbox]:not(:checked)',
+  ]) {
+    const found = await edge(q);
+    say(found >= 3, `the edge of a checkbox can be seen well: ${q}`, found);
+  }
   await shot(m, 'desktop');
   await js(m, "document.querySelector('[data-k=box0]').click()");
   say(
@@ -249,6 +278,11 @@ export const run: WindowTest['run'] = async t => {
       )),
     'M: the course map: a column for each exam, a card for each chapter, and its topics under their parts',
     await text('.chap.on'),
+  );
+  say(
+    (await edge('.find')) >= 3,
+    'and so can the edge of its search box',
+    await edge('.find'),
   );
   await shot(m, 'course');
   await js(
