@@ -38,7 +38,14 @@ contextBridge.exposeInMainWorld('pane', {
   // what the main screen may offer here, beyond a list to mark done. window:
   // it's in a window, which can be full screen. The Android app has its own
   // (apps/android/page/tablet.js).
-  can: {vids: true, pen: false, window: true, apart: true, add: true},
+  can: {
+    vids: true,
+    pen: false,
+    window: true,
+    apart: true,
+    add: true,
+    says: false,
+  },
   view: async again => {
     const v = await ipcRenderer.invoke('view', again);
     read = Date.now();

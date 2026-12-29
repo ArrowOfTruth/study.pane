@@ -546,9 +546,12 @@ async function told(p) {
     says.classList.toggle('warns', !!wrong);
   }
   // a screen reader is told only that it failed, and once for each way it did
-  // (main.html has the line. The typed page on Android has Android's own words)
+  // (main.html has the line). The Android app says it in its own words, in a
+  // message at the bottom, so there it isn't said a second time
   const aloud = document.querySelector('#failed');
-  if (aloud && aloud.textContent !== failed) aloud.textContent = failed;
+  if (aloud && !pane.can.says && aloud.textContent !== failed) {
+    aloud.textContent = failed;
+  }
 }
 /** You stopped, or went on to something else. */
 function done() {

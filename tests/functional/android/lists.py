@@ -898,6 +898,7 @@ def notes_unsaved() -> None:
         lines = re.findall(r'(?:Not s|S)aved[^.,]{0,40}', said)
         assert any(n.startswith('Not') for n in lines), lines
         assert all(n.startswith('Not') for n in lines), lines
+        assert len(lines) == 1, ('a screen reader is told once, by the message', lines)
         assert 'bravo' not in written()
         sh(f'rmdir {block}')
         until(lambda: 'bravo' in written(), 'written by itself, once it can be', 40)

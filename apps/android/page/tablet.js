@@ -463,6 +463,7 @@ window.pane = {
     window: false,
     apart: device.tablet(),
     add: false,
+    says: true, // a save that fails is said in a message at the bottom
   },
   onDrop: () => {},
   // files are added on the computer. What another app shares with this one
