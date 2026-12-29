@@ -2,6 +2,7 @@ package study.pane.app
 
 import android.net.ConnectivityManager
 import android.net.Network
+import android.os.SystemClock
 import java.time.Instant
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
@@ -39,6 +40,7 @@ internal class LiveTest : Answered() {
     Live.front(its.context, on = false)
     until { !hasThread("live") }
     Sync.watch.clear()
+    SystemClock.ahead = 0
   }
 
   private fun says(on: Talk) = says.invoke(on)
@@ -118,6 +120,37 @@ internal class LiveTest : Answered() {
       Live.again()
     }
     until { Live.going(its.context).isNotEmpty() }
+  }
+
+  @Test
+  fun `once its address is over, it asks for another`() {
+    lateinit var line: Talk
+    says = { on ->
+      on.say(OPEN)
+      line = on
+      listen(on)
+    }
+    Sync.watch += Runnable { heard += "told" }
+    Live.front(its.context, on = true)
+    assertEquals("told", hears(), "what's on the screen isn't told that the line is open")
+    until { Live.going(its.context).isNotEmpty() }
+    line.say("2")
+    until { "3" in heard } // an hour isn't over yet, so it stays
+    assertEquals(1, its.asked.count { ADDRESS in it })
+    SystemClock.ahead = TimeUnit.HOURS.toMillis(1)
+    line.say("2")
+    until { Live.going(its.context).isEmpty() }
+    Live.again() // or it would wait a few seconds
+    until { its.asked.count { ADDRESS in it } == 2 && Live.going(its.context).isNotEmpty() }
+  }
+
+  @Test
+  fun `before everything has come once, nothing is asked`() {
+    val saved = its.context.getSharedPreferences("sync", 0)
+    saved.edit().putBoolean("moved", false).commit()
+    Live.front(its.context, on = true)
+    Thread.sleep(100)
+    assertNull(its.asked.firstOrNull { ADDRESS in it })
   }
 
   @Test
