@@ -93,6 +93,12 @@ async function go() {
     readOwn<{version: string}>(
       fs.readFileSync(path.join(pane, 'resources/app/version.json'), 'utf8'),
     ).version;
+  // what runs from the folder that a newer one is kept in
+  const held = path.join(mine, 'update');
+  const holds = () =>
+    ps(
+      `Get-Process | Where-Object { $_.Path -like '${held}\\*' } | ForEach-Object { "$($_.Name) $($_.Id) $($_.Path)" }`,
+    );
   const next = readOwn<{windows: {version: string}}>(
     fs.readFileSync(path.join(from, 'version.json'), 'utf8'),
   ).windows.version;
@@ -198,6 +204,10 @@ async function go() {
     'it asked once',
   );
 
+  // The installer opens the pane before it's over itself, and Windows deletes no
+  // program that runs. So only a start after that can clear its folder, which is
+  // all the pane promises (clear, in update.ts)
+  await until(() => !holds(), 'its installer is over');
   ps(
     'Get-Process study.pane -ErrorAction SilentlyContinue | Stop-Process -Force',
   );
@@ -208,10 +218,15 @@ async function go() {
     () => fs.existsSync(list),
     'the newer one opens with the same courses',
   );
-  await until(
-    () => !fs.existsSync(path.join(mine, 'update')),
-    "and doesn't keep the installer",
-  );
+  try {
+    await until(() => !fs.existsSync(held), "and doesn't keep the installer");
+  } catch (e) {
+    const there = fs.readdirSync(held, {recursive: true}).join(', ');
+    throw new Error(
+      `the folder has: ${there || 'nothing'}. What runs from it: ${holds() || 'nothing'}`,
+      {cause: e},
+    );
+  }
   ps(
     'Get-Process study.pane -ErrorAction SilentlyContinue | Stop-Process -Force',
   );
