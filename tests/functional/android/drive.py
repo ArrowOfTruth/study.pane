@@ -65,6 +65,7 @@ from kit import (
     pixels,
     prefs,
     press,
+    purple,
     quick,
     rainbow,
     reach,
@@ -1533,13 +1534,17 @@ def unsaved() -> None:
         sh(f"mv '{at}' '{at}.aside'; touch '{at}'")
         sh('input keyevent HOME')
         until(lambda: sh(keeps).strip(), 'what could not be saved, kept')
-        its = sh(f'pidof {APP}').split()
-        sh(f'kill -9 {" ".join(its)}')  # as Android does when it needs the room
-        until(lambda: not set(its) & set(sh(f'pidof {APP}').split()), 'the app closing')
+        its = set(sh(f'pidof {APP}').split())
+        # As Android does when it needs the room: only once the app's screen is put away. Ended
+        # before that, Android forgets that screen, and there's none to come back to
+        until(lambda: not its & set(sh(f'am kill {APP}; pidof {APP}').split()), 'the app closing')
         sh(f"rm '{at}'; mv '{at}.aside' '{at}'")
         assert local() == was, 'it was saved after all, so this shows nothing'
 
-        opened()
+        # you come back to the wksht's own screen, which Android still knows: not to a second one
+        sh(f'am start -W -n {APP}/.WkshtActivity --activity-single-top')
+        until(purple, 'the wksht on the screen again')
+        settle(1)
         assert not sh(keeps).strip(), 'it is still kept'
         assert dark() > before + 20, 'what was written is not in the wksht'
         shot('unsaved')
