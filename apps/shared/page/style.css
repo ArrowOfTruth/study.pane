@@ -2414,6 +2414,26 @@ button.what:hover {
   -webkit-line-clamp: 1;
 }
 
+/* with larger text, a topic's name is whole, and its numbers are under it */
+[data-text='large'] .row.line.byname {
+  flex-wrap: wrap;
+  align-items: baseline;
+  row-gap: 0;
+  height: auto;
+  padding-block: 8px;
+
+  > .t {
+    display: block;
+    flex: 1 0 calc(100% - 80px);
+    min-width: 0;
+  }
+
+  > .num:last-child {
+    flex: 1 0 100%;
+    padding-left: 44px;
+  }
+}
+
 .row.line .soft {
   font-size: 12.5px;
 }

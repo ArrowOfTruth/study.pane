@@ -260,7 +260,8 @@
         "downloads",
         "costs",
         "wakes",
-        "pinches"
+        "pinches",
+        "large"
       ],
       "ink": [
         "mixes",
@@ -365,7 +366,8 @@
         "notes",
         "notes_unsaved",
         "returns",
-        "studies"
+        "studies",
+        "large"
       ],
       "apps/shared/rules/dates.ts": ["beside", "notes", "returns", "studies"],
       "apps/shared/page/study.ts": [
@@ -373,6 +375,7 @@
         "marked",
         "returns",
         "studies",
+        "large",
         "ticks_and_cards_unsaved"
       ],
       "apps/shared/rules/cards.ts": [

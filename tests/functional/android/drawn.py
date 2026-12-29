@@ -3,12 +3,15 @@
 Part of tablet.py, which runs it.
 """
 
+import contextlib
 import json
 import re
+from collections.abc import Generator
+from typing import Any
 
-from device import APP, BOOK, MADE_UP, ROOT, push, sh, shot, size, until
+from device import APP, BOOK, KEY2, MADE_UP, ROOT, phone, push, sh, shot, size, until
 from drive import Microsoft, drive
-from kit import dump, rainbow, says, screen, tap, tap_like
+from kit import ask_page, dump, press, rainbow, says, screen, settle, tap, tap_like
 from where import sure
 
 # a phone as large as the drawing's: 375 x 813 dp, two dots to each
@@ -101,3 +104,152 @@ def map_drawn() -> None:
         raise
     finally:
         size()
+
+
+VID = 'How a kite is held up by the wind, and why it falls when its line is let go'
+TOPICS = 'Beginnings', 'How the Wind Pushes on Paper'
+SIZES = ('normal', '1.0'), ('twice.as.large', '2.0')  # of the text, as Android's settings have it
+RECT = '(e=>{const r=e.getBoundingClientRect();return [r.left,r.top,r.right,r.bottom]})'
+
+
+@contextlib.contextmanager
+def text_of(scale: str) -> Generator[None]:
+    """Have Android show every text this many times as large, and as it was after."""
+    sh(f'settings put system font_scale {scale}')
+    try:
+        yield
+    finally:
+        sh('settings put system font_scale 1.0')
+
+
+def started() -> None:
+    """Open the app anew, on its main screen."""
+    sh(f'am force-stop {APP}; am start -W -n {APP}/.MainActivity')
+    until(lambda: 'Calendar' in screen(), 'the main screen', 60)
+    settle(2)
+
+
+def asked(what: str) -> list[Any]:
+    """Return the list that this comes to on the app's page."""
+    its = ask_page(['Runtime.evaluate', {'expression': f'JSON.stringify({what})'}])
+    found: list[Any] = json.loads(its[0]['answers'][0]['result']['value'])
+    return found
+
+
+def named() -> None:
+    """Put a vid with a long name on the device, and flashcards of two topics that are ready."""
+    f = f'{ROOT}/study.pane/cloud.sync/tablet/snapshot.json'
+    s = json.loads(sh(f'cat {f}'))
+    items = s['courses'][0]['groups'][0]['units'][0]['items']
+    next(i for i in items if i['id'] == KEY2.partition('|')[2])['title'] = VID
+    items[0]['done'] = '2026-12-20T00:00:00.000Z'  # its section, so they're ready
+    push(json.dumps(s), f)
+    cards = [
+        {'id': f'A-{n}', 't': t, 'q': q, 'a': a, 's': 'Test 1e, p. 3'}
+        for n, (t, q, a) in enumerate(
+            (
+                (0, 'What holds a kite up?', 'The **wind**'),
+                (0, 'What steers it?', 'Its **line**'),
+                (1, 'And last?', 'The **tail**'),
+            ),
+            1,
+        )
+    ]
+    topics = [[f'{n:02} {t}', '1-1'] for n, t in enumerate(TOPICS, 1)]
+    unit = {'test.999/lec/ch.01': {'topics': topics, 'cards': cards}}
+    push(
+        json.dumps({'format': 1, 'courses': {'test.999': unit}}),
+        f'{ROOT}/study.pane/cloud.sync/tablet/cards/cards.json',
+    )
+
+
+def scrolled(name: str) -> None:
+    """Scroll until what has this name is in the middle of the screen, if the page is that long."""
+    asked(
+        f"""[...document.querySelectorAll('.t')].filter(e=>e.offsetHeight&&
+        e.textContent.startsWith({json.dumps(name)})).map(e=>e.scrollIntoView({{block:'center'}}))"""
+    )
+    settle(1)
+
+
+def names_whole() -> None:
+    """Check that no name on the page is cut."""
+    cut = asked(
+        """[...document.querySelectorAll('.t')].filter(e=>e.offsetHeight&&
+        (e.scrollHeight>e.clientHeight+2||e.scrollWidth>e.clientWidth+1)).map(e=>e.textContent)"""
+    )
+    assert not cut, f'cut off: {cut}'
+
+
+def heading_free() -> None:
+    """Check that no button lies over the heading."""
+    head, buttons = asked(
+        f"""(()=>{{
+        const h=[...document.querySelectorAll('.calhead .what')].find(e=>e.offsetHeight);
+        const r=document.createRange();r.selectNodeContents(h);
+        const its=[...document.querySelectorAll('.calhead button,.leave')];
+        return [{RECT}(r),its.filter(e=>e.offsetHeight).map({RECT})]}})()"""
+    )
+    over = [
+        b
+        for b in buttons
+        if min(b[2], head[2]) - max(b[0], head[0]) > 1
+        and min(b[3], head[3]) - max(b[1], head[1]) > 1
+    ]
+    assert buttons, 'there is no button beside the heading'
+    assert not over, f'over the heading at {head}: {over}'
+
+
+def numbers_level() -> None:
+    """Check that each topic's number is level with the first line of its name."""
+    rows = asked(
+        f"""[...document.querySelectorAll('.row.line .t')].filter(e=>e.offsetHeight).map(e=>{{
+        const line=n=>{{const r=document.createRange();r.selectNodeContents(n);
+          const b=r.getClientRects()[0];return b.top+b.height/2}};
+        return [e.textContent,line(e.previousElementSibling),line(e),
+          {RECT}(e)[3],{RECT}(e.nextElementSibling)[1]]}})"""
+    )
+    assert [r[0] for r in rows] == list(TOPICS), rows
+    for name, number, first, end, count in rows:
+        assert abs(number - first) < 4, f'{name}: its number is at {number}, and it is at {first}'
+        assert count >= end - 2, f"{name}: what's ready is at {count}, beside it, not under {end}"
+
+
+@phone
+def phone_large() -> None:
+    """On a phone, a heading has no button over it, and larger text leaves every name whole.
+
+    The calendar, the flashcards and their topics, and a chapter's vids, with the text as it comes
+    and twice as large.
+    """
+    named()
+    for text, scale in SIZES:
+        with text_of(scale):
+            started()
+            until(lambda: tap_like('Calendar'), 'the calendar', 20)
+            settle(2)
+            shot(f'phone.calendar.month.text.{text}')
+            heading_free()
+            press('back')
+            until(lambda: tap_like('Flashcards'), 'the flashcards', 20)
+            says('Study 3 flashcards')
+            settle(2)
+            shot(f'phone.flashcards.text.{text}')
+            heading_free()
+            if text != 'normal':
+                scrolled(TOPICS[1])
+                shot(f'phone.flashcards.topics.text.{text}')
+                names_whole()
+                numbers_level()
+            press('back')
+            until(lambda: 'Calendar' in screen(), 'the main screen again', 20)
+            until(
+                lambda: 'Test, part 1' in screen() or (tap_like('Ch 01') and None),
+                'the chapter',
+                30,
+            )
+            settle(2)
+            scrolled(VID)
+            shot(f'phone.chapter.vids.text.{text}')
+            if text != 'normal':
+                names_whole()

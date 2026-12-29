@@ -446,7 +446,7 @@ function home(): Child[] {
                 'div.list',
                 ...byTopic(mine).map(x =>
                   el(
-                    'button.row.line',
+                    'button.row.line.byname',
                     {
                       'data-k': `t${x.t}`,
                       title: `Study ${topicName(x.t)}`,
