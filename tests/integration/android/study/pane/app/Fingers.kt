@@ -158,7 +158,7 @@ internal class Fingers(private val on: Inside) {
       numbers.show()
     }
     check("${green.text}" == "1") { "what's being typed is written over" }
-    on.main(numbers::rest)
+    on.main(numbers::close)
     on.main(numbers::close) // none is typed in, unless Android went back to the first
     on.main(numbers::show)
     check("${box("Blue").text}" == "255") { "it doesn't show the picked color" }

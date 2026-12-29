@@ -86,7 +86,7 @@ internal class ColorDialog(activity: Activity, from: Int, private val then: (Int
     for (color in recent) {
       val dot = Dot(activity, color)
       dot.setOnClickListener {
-        numbers.rest()
+        numbers.close()
         pick(color)
       }
       look { dot.show(shade.color == color) }

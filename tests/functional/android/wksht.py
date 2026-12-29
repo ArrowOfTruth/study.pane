@@ -346,9 +346,7 @@ def swatches() -> None:
     tap('#{:02X}{:02X}{:02X}'.format(*first))  # one of the last ones used
     settle(0.7)
     assert code() == first, ('the last one before', code())
-    if typing():  # the keyboard stays up over Done here, unlike after a swatch
-        press('back')
-        until(lambda: not typing(), 'the keyboard put away')
+    until(lambda: not typing(), 'the keyboard gone, once one of the last ones is touched')
     write(700)
     page_ = look(leave()[0])
     for y, want in ((500, first), (600, second), (700, first)):

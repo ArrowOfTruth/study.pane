@@ -127,12 +127,7 @@ internal class Numbers(
     isFilling = false
   }
 
-  /** Lets go of the box you type in. */
-  fun rest() {
-    for (box in all) box.clearFocus()
-  }
-
-  /** Does so, and puts the keyboard away. */
+  /** Lets go of the box you type in, and puts the keyboard away. */
   fun close() {
     val box = all.find { it.hasFocus() } ?: return
     box.clearFocus()
