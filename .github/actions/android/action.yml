@@ -7,6 +7,9 @@ inputs:
   keep:
     description: whether this computer is the one that keeps what it got for the next time
     default: 'false'
+  sign:
+    description: only what signing needs, which is Java and Android's build tools, straight from where they're made
+    default: 'false'
 runs:
   using: composite
   steps:
@@ -25,6 +28,7 @@ runs:
       shell: bash
       env:
         TABLET: '${{ inputs.tablet }}'
+        SIGN: '${{ inputs.sign }}'
         LOCKS: "${{ hashFiles('apps/android/libs.txt', 'tools/code.standards/standards.lock.json') }}"
       run: |
         tools=$(grep -oE "build-tools/[0-9.]+" tools/build/build_app.py | tail -1)
@@ -38,6 +42,7 @@ runs:
           parts="$parts platform-tools emulator $image"
           key="tablet-$(echo "$tools-$platform-$image" | tr '/;' ..)-$(date +%Y.%m)"
         fi
+        [ "$SIGN" != true ] || parts="${tools/\//;}"
         { echo "key=$key"; echo "parts=$parts"; echo "paths<<END"; printf '%s\n' "${paths[@]}"; echo END; } >> "$GITHUB_OUTPUT"
     - name: make room and rights for the virtual tablet
       if: inputs.tablet == 'true'
@@ -49,10 +54,12 @@ runs:
         echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules > /dev/null
         sudo udevadm control --reload-rules; sudo udevadm trigger --name-match=kvm
     - name: begin to install what the tests need (pymupdf and pillow)
+      if: inputs.sign != 'true'
       shell: bash # this too: the last step waits for it
       run: (pip install -q -r tests/helpers/requirements.txt > "$RUNNER_TEMP/pip.txt" 2>&1; echo $? > "$RUNNER_TEMP/pip.over") &
     - name: get Android's tools from an earlier run
       id: kept # from an earlier run, in GitHub's free storage, so a slow download from Google holds nothing up
+      if: inputs.sign != 'true'
       uses: actions/cache/restore@v6
       with:
         path: '${{ steps.what.outputs.paths }}'
@@ -63,19 +70,21 @@ runs:
       env:
         PARTS: '${{ steps.what.outputs.parts }}'
         TABLET: '${{ inputs.tablet }}'
+        SIGN: '${{ inputs.sign }}'
         PANE_AWAY: '${{ runner.temp }}/away'
       # the licenses are agreed to on GitHub's computers already; it stops if a new one comes up
       run: |
         read -ra parts <<< "$PARTS"
         "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "${parts[@]}" < /dev/null | tail -1
-        [ "$TABLET" = true ] || python3 tools/build/build_app.py --libs
+        [ "$TABLET" = true ] || [ "$SIGN" = true ] || python3 tools/build/build_app.py --libs
     - name: keep them for later runs
-      if: steps.kept.outputs.cache-hit != 'true' && inputs.keep == 'true'
+      if: steps.kept.outputs.cache-hit != 'true' && inputs.keep == 'true' && inputs.sign != 'true'
       uses: actions/cache/save@v6
       with:
         path: '${{ steps.what.outputs.paths }}'
         key: '${{ steps.what.outputs.key }}'
     - name: wait until what the tests need is installed
+      if: inputs.sign != 'true'
       shell: bash
       run: |
         until [ -s "$RUNNER_TEMP/pip.over" ]; do sleep 0.5; done

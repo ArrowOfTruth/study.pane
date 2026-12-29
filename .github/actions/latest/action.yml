@@ -4,6 +4,9 @@ inputs:
   first:
     description: whether this is the run's first job and takes the newest
     default: 'false'
+  node:
+    description: whether the job uses Node
+    default: 'true'
 runs:
   using: composite
   steps:
@@ -17,6 +20,7 @@ runs:
         python-version: '${{ steps.ask.outputs.python }}'
         check-latest: true
     - name: set up Node
+      if: inputs.node == 'true'
       uses: actions/setup-node@v7
       with:
         node-version: '${{ steps.ask.outputs.node }}'

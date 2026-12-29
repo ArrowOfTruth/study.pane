@@ -92,6 +92,7 @@
       "pictures": ["linux"],
       "repo": ["linux"],
       "run": ["linux", "reliability"],
+      "signing": ["linux", "security"],
       "standards": ["linux", "reliability"],
       "passed_tests": ["linux"],
       "updates": ["linux", "reliability"],
