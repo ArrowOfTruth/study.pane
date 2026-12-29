@@ -508,9 +508,16 @@ def dump() -> str:
     """Return what is on the screen now, as a screen reader would read it.
 
     Android can't always say, as when a screen is just opening: then it's asked again, and an old
-    answer never counts.
+    answer never counts. The program that reads it says nothing anymore once Android's own system
+    started over, so it's started anew when it has been silent for a third of that time.
     """
-    return until(look_now, 'Android saying what is on the screen', 60)
+    try:
+        return until(look_now, 'Android saying what is on the screen', 20)
+    except AssertionError:
+        if tablet.eyes:
+            tablet.eyes.kill()
+            tablet.eyes.wait()
+    return until(look_now, 'Android saying what is on the screen', 40)
 
 
 @timed('taps')
