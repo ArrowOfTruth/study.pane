@@ -11,17 +11,18 @@
     python tests/helpers/covered.py test
 
 c8 measures JavaScript, JaCoCo Kotlin, and coverage.py Python. All count branches: both ways of
-every if, and not only its line. FOLDER is another repo with scripts, to measure its Python.
+every if, and not only its line. FOLDER is another repo with scripts, to measure its Python and
+JavaScript.
 
 This measures, and puts together what was measured. Whether that's enough, and whether what's new
 is reached, is for tools/code.standards/standards.py coverage to say.
 
 What counts: our code, also what no test ran. Not the tests, and what only runs them: in this repo
-all of tests/ but MEASURED. In another one every <name>_tests.py that has its <name>.py beside it,
-and made_up_course.py, the made-up course such tests run on. A script that's only called a test,
-with no script beside it that it tests, is a tool that checks the user's work: it counts. Another
-repo's numbers are in a folder of their own, covered.<its name>/. In the numbers' folders it's also
-written down which code ran.
+all of tests/ but MEASURED. In another one every <name>_tests.py that has beside it its <name>.py,
+or a script <name>.js with dots where the test has underscores, and made_up_course.py, the made-up
+course such tests run on. A script that's only called a test, with no script beside it that it
+tests, is a tool that checks the user's work: it counts. Another repo's numbers are in a folder of
+their own, covered.<its name>/. In the numbers' folders it's also written down which code ran.
 
 What ran is written in PANE_MEASURED, or in covered/ of the folder for what is tried (AWAY in
 tools/common/where.py). A part of it can come from another computer: names of files count from the
@@ -112,9 +113,11 @@ def is_test(repo: Path, name: str) -> bool:
     if repo == PANE:
         return name.startswith('tests/') and name not in {f'tests/helpers/{m}' for m in MEASURED}
     file = repo / name
-    tested = file.with_name(file.name.removesuffix('_tests.py') + '.py')
+    base = file.name.removesuffix('_tests.py')
+    # a page's script has dots in its name, which Python's can't have
+    tested = (file.with_name(n) for n in (f'{base}.py', f'{base.replace("_", ".")}.js'))
     return file.name == 'made_up_course.py' or (
-        file.name.endswith('_tests.py') and tested.is_file()
+        file.name.endswith('_tests.py') and any(one.is_file() for one in tested)
     )
 
 
@@ -206,11 +209,11 @@ def run(command: list[str], repo: Path = PANE) -> int:
     return subprocess.run(command, env=measuring(repo), check=False).returncode
 
 
-def quiet(*command: str | Path) -> str:
+def quiet(*command: str | Path, at: Path = PANE) -> str:
     """Run one of the tools. Return what it says."""
     ended = subprocess.run(
         [str(part) for part in command],
-        cwd=PANE,
+        cwd=at,
         capture_output=True,
         text=True,
         encoding='utf-8',
@@ -256,32 +259,52 @@ console.log(JSON.stringify(process.argv.slice(1).filter(file =>
 """
 
 
-def only_types(names: list[str]) -> list[str]:
+def only_types(names: list[str], repo: Path = PANE) -> list[str]:
     """Return the scripts with nothing in them that can run, only types."""
     typed = [name for name in names if name.endswith('.ts')]
     if not typed:
         return []
     node = ('node', '--expose-internals', '--no-warnings', '-e', ONLY_TYPES)
-    return cast('list[str]', json.loads(quiet(*node, *typed)))
+    return cast('list[str]', json.loads(quiet(*node, *typed, at=repo)))
 
 
-def javascript(at: Path, made: Path) -> Files:
+def scripts_of(repo: Path) -> list[str]:
+    """Return the scripts of another repo that count: c8 is told each one by name."""
+    root = standards.top(repo)
+    files = standards.ours(repo, re.compile(r'\.[mc]?[jt]s$'))
+    names = (file.relative_to(root).as_posix() for file in files)
+    return [name for name in names if counted(repo, name) == 'JavaScript']
+
+
+def javascript(at: Path, made: Path, repo: Path = PANE) -> Files:
     """Put together what ran of our scripts."""
-    if not any((at / 'javascript').rglob('coverage-*.json')):
+    found = sorted((at / 'javascript').rglob('coverage-*.json'))
+    if not found:
         return {}
     one = made / 'v8'
     one.mkdir()
-    quiet('node', '--expose-internals', HERE / 'covered.js', at / 'javascript', one / 'all.json')
+    if repo == PANE:
+        joined = one / 'all.json'
+        quiet('node', '--expose-internals', HERE / 'covered.js', at / 'javascript', joined)
+        kinds = list(SCRIPTS)
+    else:
+        kinds = scripts_of(repo)
+        if not kinds:  # c8 would count everything it finds
+            return {}
+        # c8 reads one folder, and a container hands its numbers over in a folder of their own
+        for number, file in enumerate(found):
+            shutil.copy(file, one / f'coverage-{number}.json')
     quiet(
         *standards.npm('c8', 'bin/c8.js'),
         'report',
         *('--temp-directory', one, '--reports-dir', made, '--reporter', 'lcovonly'),
-        *('--all', '--src', PANE),
-        *(part for kind in SCRIPTS for part in ('--include', kind)),
+        *('--all', '--src', repo),
+        *(part for kind in kinds for part in ('--include', kind)),
+        at=repo,
     )
-    files = lcov((made / 'lcov.info').read_text(encoding='utf-8'))
+    files = lcov((made / 'lcov.info').read_text(encoding='utf-8'), repo)
     # c8 takes a file of types for a script that never ran: it has nothing to reach
-    return files | {name: Reached() for name in only_types(sorted(files))}
+    return files | {name: Reached() for name in only_types(sorted(files), repo)}
 
 
 def python(at: Path, made: Path, repo: Path) -> Files:
@@ -359,9 +382,10 @@ def measured(repo: Path = PANE) -> dict[str, Files]:
     made = at / 'made'
     shutil.rmtree(made, ignore_errors=True)
     made.mkdir(parents=True)
-    its = {'Python': python(at, made, repo)}
+    its = {'JavaScript': javascript(at, made, repo)}
     if repo == PANE:
-        its = {'JavaScript': javascript(at, made), 'Kotlin': kotlin(at, made), **its}
+        its['Kotlin'] = kotlin(at, made)
+    its['Python'] = python(at, made, repo)
     return {language: files for language, files in its.items() if files}
 
 
@@ -471,7 +495,13 @@ def test() -> None:
         script.write_text(
             'import subprocess, sys\nif len(sys.argv) > 1:\n    print("two")\nelse:\n'
             '    subprocess.run([sys.executable, __file__, "again"])\n'
-            'for x in []:\n    print(x)\n',
+            'for x in []:\n    print(x)\n'
+            'subprocess.run(["node", __file__.removesuffix("py") + "js"], check=True)\n',
+            encoding='utf-8',
+        )
+        (repo / '.claude/a.js').write_text(
+            'if (process.argv.length > 9) {\n  console.log("many");\n'
+            '} else {\n  console.log("few");\n}\n',
             encoding='utf-8',
         )
         # in a folder without an __init__.py, with a name that only sounds like a test's
@@ -482,7 +512,8 @@ def test() -> None:
         os.environ['PANE_MEASURED'] = str(Path(temporary) / 'measured')
         try:
             assert run(['python', str(script)], repo) == 0
-            all_of = measured(repo)['Python']
+            both = measured(repo)
+            all_of = both['Python']
             its = all_of['.claude/a.py']
             noted = code_that_ran(repo, 'Python')
         finally:
@@ -492,6 +523,9 @@ def test() -> None:
         # both ways of the if, the second one in a script that the first one started
         assert its.branches == {2: (2, 2), 6: (1, 2)}, its
         assert not its.lines[7], its
+        page = both['JavaScript']['.claude/a.js']
+        assert not page.lines[2] and page.lines[4], page  # of the script, only one way ran
+        assert page.sums()[0] < page.sums()[1], page
     print('covered.py: all right')
 
 

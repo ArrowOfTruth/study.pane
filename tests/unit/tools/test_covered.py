@@ -58,7 +58,7 @@ class Covered(Case):
     def test_a_script_of_types_has_nothing_to_reach(self) -> None:
         """C8 says every line of one is unreached, and that isn't kept."""
         self.put('ran/javascript/coverage-1.json')
-        self.instead(covered, only_types=lambda names: names)
+        self.instead(covered, only_types=lambda names, _: names)
         its = covered.javascript(covered.where(), self.folder / 'made')
         self.assertEqual(its, {'apps/windows/a.js': covered.Reached()})
 
@@ -144,6 +144,34 @@ class Covered(Case):
             [Path(f).name for f in covered.left_out(self.folder)],
             ['a_tests.py', 'b_tests_tests.py', 'made_up_course.py'],
         )
+        # the script of a page has dots in its name, where its test has underscores
+        for name in ('page.tool.js', 'page_tool_tests.py'):
+            self.put(name)
+        self.assertEqual(covered.counted(self.folder, 'page_tool_tests.py'), '')
+        self.assertEqual(covered.counted(self.folder, 'page.tool.js'), 'JavaScript')
+
+    def test_another_repos_scripts_are_counted(self) -> None:
+        """Each of its scripts is named to c8, which takes its numbers from one folder."""
+        repo = self.folder / 'repo'
+        written = ('.claude/a.js', '.claude/a.d.ts')
+        self.instead(covered.standards, top=lambda at: at)
+        self.instead(covered.standards, ours=lambda at, _: [at / name for name in written])
+        self.put('ran/javascript/coverage-1.json', '{}')
+        self.put('ran/javascript/container/coverage-1.json', '{}')
+        covered.javascript(covered.where(), self.folder / 'made', repo)
+        ((*words,),) = self.programs.with_('lcovonly')
+        included = [words[i + 1] for i, word in enumerate(words) if word == '--include']
+        self.assertEqual(included, ['.claude/a.js'])
+        self.assertEqual(words[words.index('--src') + 1], str(repo))
+        self.assertEqual(len(list((self.folder / 'made/v8').iterdir())), 2, 'none over another')
+
+    def test_another_repo_without_scripts(self) -> None:
+        """What ran of the pane's scripts in its tests is no number of a repo that has none."""
+        self.instead(covered.standards, top=lambda at: at, ours=lambda *_: [])
+        self.put('ran/javascript/coverage-1.json', '{}')
+        ran, made = covered.where(), self.folder / 'made'
+        self.assertEqual(covered.javascript(ran, made, self.folder / 'repo'), {})
+        self.assertEqual(self.programs.ran, [])
 
     def test_each_repo_has_its_own_numbers(self) -> None:
         """Each repo has its own numbers."""
