@@ -4,6 +4,10 @@
     python tools/code.standards/standards.py check [FOLDER]    every check on that repo. Without a
         name: this one
     python tools/code.standards/standards.py check --only ruff ty    only these checks
+    python tools/code.standards/standards.py check [FOLDER] --pushed COMMIT    before a push: the
+        files as that commit has them, whatever else is in the folder, with that commit's own
+        settings if they're in it. Kotlin's checks take a minute, so they're only run when a commit
+        that GitHub doesn't have yet changes what they look at. GitHub runs them all
     python tools/code.standards/standards.py fix [FOLDER]    the layout, and what a tool can
         correct safely
     python tools/code.standards/standards.py coverage [FOLDER] --since COMMIT    how many branches
@@ -57,12 +61,13 @@ from typing import TYPE_CHECKING, cast
 from xml.etree import ElementTree as ET
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'common'))
-from repo import AWAY, PANE, digest
+from repo import AWAY, PANE, digest, of_commit
 
 if TYPE_CHECKING:  # covered.py uses this script, so what it has is only named here
     from covered import Files
 
 if sys.platform == 'win32':
+    import _winapi
     import msvcrt
 else:
     import fcntl
@@ -97,6 +102,28 @@ KOTLIN_TARGET = '17'  # which Java's classes Kotlin's are like
 
 # Files that others made, or that a tool writes. Nobody here can correct them.
 NOT_OURS = re.compile(r'(^|/)(package-lock|seconds\.per\.test|updates\.held)\.json$|^notices/')
+
+# What the shared scripts write into a course, and which one does. It's theirs to lay out. Not here
+# is what a person writes: the course's own script, its workflow, and course.json
+WRITTEN = {
+    r'^agent/.+\.deps\.json$': 'deps.py',
+    r'^agent/.+\.moments\.json$': 'moments.py',
+    r'^agent/.+\.places\.json$': 'places.py',
+    r'^agent/.+\.times\.json$': 'answer_times.py',
+    r'^agent/.+\.figures\.json$': 'wksht_tools.py, which begins it and adds to it',
+    r'^agent/course/sources\.json$': 'sources.py',
+    r'^agent/course/slide\.tests\.json$': 'slide_tests.py',
+    r'^agent/course/transcript\.tests\.json$': 'transcript_tests.py',
+    r'^agent/course/wksht\.tests\.json$': 'wksht_tests.py',
+    r'^product/.+\.html$': 'the builders of the study guides and the maps',
+}
+NOBODYS = re.compile('|'.join([NOT_OURS.pattern, *WRITTEN]))
+
+# What Kotlin's checks look at, and what decides what they say
+KOTLINS = ('ktfmt', 'detekt', 'lint')
+KOTLIN = re.compile(
+    r'\.kts?$|^apps/android/(?!page/)|^tools/build/build_app\.py$|^tools/code\.standards/'
+)
 
 # How each tool is told that a line is an exception, and what a reason looks like after it.
 EXCEPTIONS = re.compile(
@@ -301,10 +328,12 @@ def get_other(name: str) -> None:
                 packed.extract(program.name, OTHERS, filter='data')
 
 
-def get() -> None:
-    """Install what's missing, all at once."""
+def get(*, kotlin: bool = True) -> None:
+    """Install what's missing, all at once. kotlin: also what only Kotlin's checks need."""
     not_here = 'actionlint-linux' if WINDOWS else 'actionlint-windows'
     names = [name for name in lock() if name != not_here]
+    if not kotlin:
+        names = [name for name in names if name.startswith('actionlint')]
     with concurrent.futures.ThreadPoolExecutor(8) as pool:
         jobs = [pool.submit(get_npm), pool.submit(get_python)]
         jobs += [pool.submit(get_other, name) for name in names]
@@ -321,6 +350,7 @@ def places(at: Path) -> list[str]:
     shared = [PANE / folder for folder in SHARED] if at != PANE else []
     if at != PANE:  # and a course's script uses the ones that all courses share
         shared += PANE.parent.glob('*/.claude/scripts')
+        shared += PANE.parent.glob('.claude/scripts')  # on GitHub, this repo is inside that one
     return [part for folder in [*found, *shared] for part in ('--extra-search-path', str(folder))]
 
 
@@ -625,7 +655,7 @@ def ours(at: Path, which: re.Pattern[str]) -> list[Path]:
     code, said = run(['git', '-c', 'core.quotepath=off', *listed], at)
     if code:
         sys.exit(f'{at} is not a repo: {said}')
-    names = sorted({name for name in said.split('\0') if name and not NOT_OURS.search(name)})
+    names = sorted({name for name in said.split('\0') if name and not NOBODYS.search(name)})
     root = top(at)
     return [root / name for name in names if which.search(name) and (root / name).is_file()]
 
@@ -668,11 +698,10 @@ def look(check: Check, at: Path) -> tuple[bool, str]:
     """Run one check on a repo. Give whether all is well, and what was said if not."""
     root = top(at)
     files = named(root, ours(at, check.files))
-    said = []
-    for command in check.command(at, files) if files else []:
-        code, text = run(command, root)
-        if code or GUESSED in text:
-            said.append(text)
+    commands = check.command(at, files) if files else []
+    with concurrent.futures.ThreadPoolExecutor() as pool:
+        ended = pool.map(run, commands, [root] * len(commands))
+        said = [text for code, text in ended if code or GUESSED in text]
     if check.name == 'typescript':
         said += untyped(root, files)
     return not said, '\n'.join(said)
@@ -697,6 +726,53 @@ def check_all(at: Path, only: Sequence[str]) -> bool:
         if said:
             print('\n'.join(f'    {line}' for line in said.splitlines()))
     return not wrong
+
+
+def link(at: Path, to: Path) -> None:
+    """Have a folder be found in a second place too, without copying it."""
+    if sys.platform == 'win32':
+        _winapi.CreateJunction(str(to), str(at))  # for a link, Windows wants more rights
+    else:
+        at.symlink_to(to)
+
+
+def check_pushed(at: Path, commit: str, only: Sequence[str]) -> bool:
+    """Check the files of a commit, in a folder of their own. Give whether all is well."""
+    new = ('log', '--format=', '--name-only', '-z', '-m', commit, '--not', '--remotes=origin')
+    kotlin = any(KOTLIN.search(name) for name in git(at, *new).split('\0'))
+    names = [check.name for check in CHECKS if kotlin or check.name not in KOTLINS] + [REASONS]
+    names = [name for name in names if not only or name in only]
+    itself = Path(__file__).resolve().relative_to(PANE).as_posix()
+    here = ('-C', str(at))
+    its_own = bool(git(at, 'ls-tree', commit, '--', f':(top){itself}'))
+
+    def wanted(name: str) -> bool:
+        return its_own or any(check.files.search(name) for check in CHECKS)
+
+    AWAY.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(
+        dir=AWAY, prefix='pushed.', ignore_cleanup_errors=True
+    ) as folder:
+        to = Path(folder).resolve() / 'code'
+        to.mkdir()
+        for name, content in of_commit(here, commit, wanted):
+            (to / name).parent.mkdir(parents=True, exist_ok=True)
+            (to / name).write_bytes(content)
+        git(to, 'init', '-q')
+        git(to, '-c', 'core.autocrlf=false', '-c', 'core.safecrlf=false', 'add', '-Af', '.')
+        if not its_own:
+            get(kotlin=kotlin)
+            return check_all(to, names)
+        modules = to / MODULES.name
+        if not stale(MODULES, to / 'package-lock.json'):
+            link(modules, MODULES)
+        try:
+            command = [sys.executable, '-X', 'utf8', str(to / itself), 'check', '--only', *names]
+            where = {**os.environ, 'PANE_AWAY': str(AWAY)}
+            return not subprocess.run(command, cwd=to, env=where, check=False).returncode
+        finally:
+            if modules.is_symlink() or modules.is_junction():
+                modules.unlink()  # only the link, before the folder around it goes
 
 
 def fix_all(at: Path, only: Sequence[str]) -> None:
@@ -1048,14 +1124,19 @@ def main() -> None:
     parser.add_argument('what', choices=['get', 'check', 'fix', 'coverage', 'test'])
     parser.add_argument('folder', nargs='?', type=Path, default=PANE)
     parser.add_argument('--only', nargs='+', default=[])
+    parser.add_argument('--pushed', metavar='COMMIT', help='for check: the files as it has them')
     parser.add_argument('--since', help='for coverage: the commit that new lines are told by')
     parser.add_argument('--released', action='store_true', help='for coverage: keep the numbers')
     asked = parser.parse_args()
     if asked.what == 'coverage' and not asked.since:
         parser.error('coverage needs --since COMMIT, such as the last release, or origin/main')
+    if asked.pushed and asked.what != 'check':
+        parser.error('--pushed is for check')
     if asked.what == 'test':
         test()
-    get()
+    if asked.pushed:
+        sys.exit(not check_pushed(asked.folder.resolve(), asked.pushed, asked.only))
+    get(kotlin=asked.what != 'check' or bool(ours(asked.folder.resolve(), KOTLIN)))
     if asked.what == 'check' and not check_all(asked.folder.resolve(), asked.only):
         sys.exit(1)
     if asked.what == 'fix':

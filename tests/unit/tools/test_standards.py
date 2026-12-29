@@ -86,6 +86,13 @@ class Getting(Case):
         standards.get()
         self.assertEqual((len(self.site.asked), len(self.programs.ran)), (asked, 3))
 
+    def test_without_what_only_kotlin_needs(self) -> None:
+        """Without what only Kotlin's checks need, which is large."""
+        standards.get(kotlin=False)
+        self.assertEqual(len(self.site.asked), 1)
+        self.assertIn('actionlint', self.site.asked[0].full_url + standards.actionlint().name)
+        self.assertFalse((self.folder / 'others/tool.jar').exists())
+
     def test_on_linux(self) -> None:
         """On linux."""
         self.instead(standards, WINDOWS=False)
@@ -175,7 +182,7 @@ class Checking(Case):
             standards,
             CHECKS=tuple(map(command, ('one', 'two', 'none'))),
             run=run,
-            get=lambda: None,
+            get=lambda **_: None,
         )
 
     def go(self, *a: str) -> None:
@@ -241,8 +248,151 @@ class Checking(Case):
         self.assertIn('a line was not found', said)
 
 
+class Pushed(Case):
+    """The files of a commit, before it's pushed, with real Git and a made-up tool."""
+
+    @override
+    def setUp(self) -> None:
+        super().setUp()
+        self.repo = self.folder / 'repo'
+        self.seen: list[tuple[str, str]] = []
+        self.kotlin: list[bool] = []
+        real = standards.run
+
+        def run(command: list[str], at: Path) -> tuple[int, str]:
+            if command[0] == 'git':
+                return real(command, at)
+            for name in command[1:]:
+                self.seen.append((f'{command[0]} {name}', (at / name).read_bytes().decode()))
+            return int(any('fault' in (at / name).read_text() for name in command[1:])), 'a fault'
+
+        def check(name: str, ending: str) -> standards.Check:
+            return standards.Check(
+                name, 'a standard', standards.re.compile(ending), lambda _, files: [[name, *files]]
+            )
+
+        its = (check('one', r'\.(py|ya?ml|json|html)$'), check('detekt', r'\.kt$'))
+        got = self.kotlin.append
+        self.instead(standards, run=run, CHECKS=its, AWAY=self.folder / 'away')
+        self.instead(standards, get=lambda *, kotlin=True: got(kotlin))
+        self.put('repo/a.py', 'x = 1\n')
+        self.git('init', '-q')
+        self.commit()
+
+    def git(self, *a: str) -> str:
+        """Ask Git something of the made-up repo."""
+        words = ['git', '-C', str(self.repo), '-c', 'core.autocrlf=false', *WHO, *a]
+        return subprocess.run(words, check=True, capture_output=True, text=True).stdout.strip()
+
+    def commit(self) -> None:
+        """Commit all there is."""
+        self.git('add', '-Af', '.')
+        self.git('commit', '-qm', 'a', '--allow-empty')
+
+    def go(self, *more: str) -> str:
+        """Check what's committed. Return how it ended."""
+        self.seen.clear()
+        words = ['standards.py', 'check', str(self.repo), '--pushed', 'HEAD', *more]
+        with mock.patch.object(sys, 'argv', words), self.assertRaises(SystemExit) as why:
+            standards.main()
+        self.assertEqual([*(self.folder / 'away').iterdir()], [], 'nothing of it stays')
+        return str(int(why.exception.code or 0))
+
+    def test_only_what_is_committed_counts(self) -> None:
+        """What isn't committed yet neither hides a fault nor makes one."""
+        self.put('repo/a.py', 'a fault\n')
+        self.put('repo/new.py', 'a fault\n')
+        self.assertEqual(self.go(), '0')
+        self.assertEqual(self.seen, [('one a.py', 'x = 1\n')])
+        self.commit()
+        self.put('repo/a.py', 'x = 1\n')
+        self.assertEqual(self.go(), '1')
+        self.assertIn('ERROR one', self.printed.getvalue())
+
+    def test_line_ends_are_those_of_git(self) -> None:
+        """A file's line ends are those Git has, not those of this computer's copy."""
+        self.put('repo/.github/workflows/a.yml', 'on: push\n')
+        self.commit()
+        self.put('repo/.github/workflows/a.yml', 'on: push\r\n')
+        self.go()
+        self.assertIn(('one .github/workflows/a.yml', 'on: push\n'), self.seen)
+
+    def test_kotlin_only_when_it_changes(self) -> None:
+        """Kotlin's checks run only when a commit that GitHub doesn't have changes Kotlin."""
+        self.put('repo/A.kt', 'class A\n')
+        self.commit()
+        self.go()
+        self.assertIn('detekt A.kt', dict(self.seen))
+        self.git('update-ref', 'refs/remotes/origin/fix/a', 'HEAD')
+        self.put('repo/a.py', 'x = 2\n')
+        self.commit()
+        self.go()
+        self.assertEqual([name for name, _ in self.seen], ['one a.py'])
+        self.assertEqual(self.kotlin, [True, False])
+        for name in ('apps/android/res/a.xml', 'tools/code.standards/settings/detekt.yml'):
+            self.assertTrue(standards.KOTLIN.search(name), name)
+        self.assertFalse(standards.KOTLIN.search('apps/android/page/a.ts'))
+
+    def test_only_some(self) -> None:
+        """Only some."""
+        self.go('--only', 'reasons')
+        self.assertEqual(self.seen, [])
+        with (
+            mock.patch('sys.stderr'),
+            mock.patch.object(sys, 'argv', ['', 'get', '--pushed', 'a']),
+        ):
+            self.stops('2', standards.main)
+
+    def test_a_commit_with_settings_of_its_own(self) -> None:
+        """One with the checks themselves in it is checked by those, and not by the ones here."""
+        self.put(
+            'repo/tools/code.standards/standards.py',
+            'import os, sys\nfrom pathlib import Path\n'
+            "Path(os.environ['PANE_AWAY'], '../said').write_text(' '.join(sys.argv[1:]))\n"
+            "sys.exit(3 if Path('node_modules/tool').exists() else 0)\n",
+        )
+        self.put('repo/package-lock.json', '{}')
+        self.put('modules/node_modules/tool')
+        self.instead(standards, MODULES=self.folder / 'modules/node_modules')
+        self.commit()
+        self.assertEqual(self.go(), '0', "it has other tools, so it doesn't get these")
+        self.assertEqual((self.folder / 'said').read_text(), 'check --only one detekt reasons')
+        stamp = standards.stale(standards.MODULES, self.repo / 'package-lock.json')
+        self.put(f'modules/node_modules/{standards.STAMP}', stamp)
+        self.assertEqual(self.go(), '1', 'it has the same')
+        self.assertTrue((self.folder / 'modules/node_modules/tool').exists(), 'and they stay')
+
+    def test_what_a_script_writes_into_a_course(self) -> None:
+        """What a script writes into a course is left out, and what a person writes there isn't."""
+        by_hand = [
+            '.github/workflows/checks.yml',
+            'agent/course/course.json',
+            'agent/course/extract_chapter.py',
+        ]
+        by_a_script = [
+            'agent/course/sources.json',
+            'agent/course/slide.tests.json',
+            'agent/lec/ch.03/wkshts/tide.102.ch.03.wksht.deps.json',
+            'agent/lab/ex.27/wkshts/kite.101.ex.27.figures.json',
+            'product/study.guides/lec/ch.03/tide.102.ch.03.study.guide.html',
+        ]
+        for name in (*by_hand, *by_a_script):
+            self.put(f'repo/{name}', 'a fault\n')
+        self.commit()
+        self.assertEqual(self.go(), '1')
+        wanted = sorted([*by_hand, 'a.py'])
+        self.assertEqual([name for name, _ in self.seen], [f'one {name}' for name in wanted])
+
+
 class Commands(Case):
     """How a tool is started."""
+
+    def test_a_course_reaches_the_scripts_around_the_pane(self) -> None:
+        """On GitHub the pane is in the folder with the shared scripts, and the course too."""
+        self.put('.claude/scripts/home.py')
+        self.instead(standards, PANE=self.folder / 'study.pane', ours=lambda *_: [])
+        its = standards.places(self.folder / 'tide.102')
+        self.assertIn(str(self.folder / '.claude/scripts'), its)
 
     def test_a_course_reaches_the_shared_scripts(self) -> None:
         """A course reaches the shared scripts."""
@@ -479,7 +629,7 @@ class Coverage(Case):
             asked.append((at, since, release))
             return not release
 
-        self.instead(standards, get=lambda: None, coverage=judge)
+        self.instead(standards, get=lambda **_: None, coverage=judge)
         words = ['standards.py', 'coverage', str(self.repo), '--since', 'main']
         with mock.patch.object(sys, 'argv', words):
             standards.main()
