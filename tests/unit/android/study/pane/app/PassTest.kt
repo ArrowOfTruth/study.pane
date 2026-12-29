@@ -2,10 +2,10 @@ package study.pane.app
 
 import android.net.ConnectivityManager
 import android.net.Network
-import android.net.Uri
 import java.io.File
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.FutureTask
 import kotlin.concurrent.thread
 import org.json.JSONObject
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -59,21 +59,41 @@ internal class PassTest : Answered() {
     assertFalse(here(WKSHT).parentFile?.exists() == true)
   }
 
+  /** Begins a sync, and holds it as it asks something with these words in it, until it's told. */
+  private fun begins(asks: String, held: CountDownLatch): FutureTask<String> {
+    val asked = CountDownLatch(1)
+    there.odd[asks] = { line, heads ->
+      there.odd -= asks
+      asked.countDown()
+      held.await()
+      checkNotNull(its.always(heads.first()))(line, heads)
+    }
+    val sync = FutureTask(its::sync)
+    thread(block = sync::run)
+    asked.await()
+    return sync
+  }
+
+  /** Lets it go on until it waits in this part of the app, for the lock that the test has. */
+  private fun FutureTask<String>.goesOn(held: CountDownLatch, until: Class<*>) {
+    held.countDown()
+    while (!isDone && !isWaiting(until)) Thread.sleep(5)
+    assertFalse(isDone, "it never waited there")
+  }
+
   @Test
   fun `a folder that's still empty as a save puts its file there stays until it has`() {
     synced()
     val place = here(NOTES)
     val part = here("study.pane/a.notes.pdf.tmp").apply { writeText("a class") }
-    var said = ""
-    val sync = thread(start = false) { said = its.sync() }
+    val held = CountDownLatch(1)
+    val sync = begins(asks = "/drive/", held = held)
     synchronized(Store.lock) {
       place.makeFolder()
-      sync.start()
-      while (sync.isAlive && !isWaiting(Pass::class.java)) sync.join(5)
+      sync.goesOn(held, until = Pass::class.java)
       Store.put(from = part, to = place)
     }
-    sync.join()
-    assertEquals("", said)
+    assertEquals("", sync.get())
     assertEquals("a class", place.readText())
   }
 
@@ -85,18 +105,11 @@ internal class PassTest : Answered() {
   /**
    * Begins to sync a wksht that was written on, and holds it while that goes up, until it's told.
    */
-  private fun goesUp(held: CountDownLatch): Thread {
+  private fun goesUp(held: CountDownLatch): FutureTask<String> {
     synced()
     here(WKSHT).writeText(WRITTEN)
     waits(WKSHT)
-    val up = CountDownLatch(1)
-    there.odd[UP] = { line, heads ->
-      there.odd -= UP
-      up.countDown()
-      held.await()
-      checkNotNull(its.always("PUT $UP${Uri.encode(WKSHT)}"))(line, heads)
-    }
-    return thread { synced() }.also { up.await() }
+    return begins(asks = UP, held = held)
   }
 
   /**
@@ -115,15 +128,14 @@ internal class PassTest : Answered() {
       }
     val isIn =
       synchronized(Asks) {
-        held.countDown()
-        while (sync.isAlive && !isWaiting(Asks::class.java)) sync.join(5)
+        sync.goesOn(held, until = Asks::class.java)
         save.start()
         while (save.isAlive && save.state != Thread.State.BLOCKED) save.join(5)
         (!save.isAlive).also { if (it) waits(WKSHT) }
       }
     save.join()
     if (!isIn) waits(WKSHT)
-    sync.join()
+    assertEquals("", sync.get())
     assertEquals(MORE, here(WKSHT).readText())
     assertEquals(WRITTEN, there.files[WKSHT])
     assertEquals(setOf(WKSHT), Asks.waiting(its.context))
@@ -141,14 +153,12 @@ internal class PassTest : Answered() {
     val sync = goesUp(held)
     val part = here("study.pane/a.wksht.pdf.tmp").apply { writeText(MORE) }
     synchronized(Store.lock) {
-      held.countDown()
-      while (sync.isAlive && !isWaiting(Pass::class.java)) sync.join(5)
-      assertTrue(sync.isAlive)
+      sync.goesOn(held, until = Pass::class.java)
       assertEquals(WRITTEN, there.files[WKSHT])
       Store.put(from = part, to = here(WKSHT))
       waits(WKSHT)
     }
-    sync.join()
+    assertEquals("", sync.get())
     assertEquals(MORE, here(WKSHT).readText())
     assertEquals(WRITTEN, there.files[WKSHT])
     assertEquals(setOf(WKSHT), Asks.waiting(its.context))
