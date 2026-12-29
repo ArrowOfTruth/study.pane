@@ -299,7 +299,8 @@ def add_numbers(out: Path) -> None:
     to = Path(os.environ.get('PANE_MEASURED') or AWAY / 'covered').resolve()
     for language in ('javascript', 'kotlin', 'python'):
         shutil.copytree(out / language, empty(to / language / 'container'), dirs_exist_ok=True)
-    print(f'The numbers are in {to}: python tests/helpers/covered.py report')
+    judge = 'python tools/code.standards/standards.py coverage --since <commit>'
+    print(f'The numbers are in {to}: {judge}')
 
 
 def run(task: str, more: Sequence[str] = ()) -> int:

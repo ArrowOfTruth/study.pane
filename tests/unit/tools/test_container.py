@@ -278,6 +278,8 @@ class Coverage(Made):
         }
         its = {f'{language}/container/new' for language in ('javascript', 'kotlin', 'python')}
         self.assertEqual(here, {*its, 'kotlin/tablet.exec'})
+        # and it says what judges them
+        self.assertIn('standards.py coverage --since <commit>', self.printed.getvalue())
 
     def test_tests_that_failed_give_no_numbers(self) -> None:
         """Tests that failed give no numbers."""
