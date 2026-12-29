@@ -1,10 +1,14 @@
+import assert from 'node:assert/strict';
 import {screen} from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
+import type {AnswerPage, Shown} from '../../../apps/shared/page/pane.ts';
+import {readOwn, sure} from '../../../apps/shared/rules/sure.ts';
+import type {WindowTest} from '../../helpers/window.kit.ts';
 
-export const run = async t => {
+export const run: WindowTest['run'] = async t => {
   const {say, wait, calm, until, byKind, js, shot} = t;
-  const T = JSON.parse(
+  const T = readOwn<{pages: AnswerPage[]}>(
     fs.readFileSync(
       path.join(
         t.AT,
@@ -13,43 +17,48 @@ export const run = async t => {
       'utf8',
     ),
   ).pages;
-  const m = await until(() => byKind('main')[0]);
-  await until(() => js(m, "!!document.querySelector('.row')"));
+  const m = sure(await until(() => byKind('main')[0]), 'the main window');
+  await until(async () => js<boolean>(m, "!!document.querySelector('.row')"));
   await js(m, "show('kite.101','lec','kite.101/lec/ch.18')");
-  const V = await js(m, 'pane.view(false)');
-  const u = V.courses
-    .find(c => c.code === 'kite.101')
-    .groups.flatMap(g => g.units)
-    .find(x => x.scope === 'ch.18');
+  const V = await js<Shown>(m, 'pane.view(false)');
+  const u = sure(
+    V.courses
+      .find(c => c.code === 'kite.101')
+      ?.groups.flatMap(g => g.units)
+      .find(x => x.scope === 'ch.18'),
+  );
   const vids = u.items.filter(i => i.type === 'vid');
-  const key = `kite.101|${vids.find(i => /part 1/i.test(i.title)).id}`;
+  const key = `kite.101|${sure(vids.find(i => /part 1/i.test(i.title))).id}`;
   await js(m, `pane.open(${JSON.stringify(key)})`);
-  const v = await until(() => byKind('vid')[0]);
+  const v = sure(await until(() => byKind('vid')[0]), 'the vid window');
   const a = await until(() => byKind('answers')[0]);
   say(!!a, 'answers open with the vid by themselves');
+  assert.ok(a, 'the answers window');
   say(true, 'windows', {
     vid: v.getBounds(),
     answers: a.getBounds(),
     screens: screen.getAllDisplays().map(d => d.workArea),
   });
-  const inside = f => {
+  const inside = async (f: string) => {
     const fr = a.webContents.mainFrame.framesInSubtree.find(x =>
       x.url.startsWith('chrome-extension:'),
     );
     return fr ? fr.executeJavaScript(f).catch(() => null) : null;
   };
-  const at = () =>
+  const at = async () =>
     inside(
       "(()=>{const w=document.querySelector('pdf-viewer'); return w&&w.loadState_==='success'?w.viewport.getMostVisiblePage()+1:0})()",
     );
-  const seek = s => js(v, `document.querySelector('video').currentTime=${s}`);
-  const h = () =>
-    js(
+  const seek = async (s: number) =>
+    js<number>(v, `document.querySelector('video').currentTime=${s}`);
+  const h = async () =>
+    js<{h: string; note: string; chips: string; follow: string}>(
       a,
       "({h:document.querySelector('h1').textContent,note:document.querySelector('.note').hidden?'':document.querySelector('.note').textContent,chips:[...document.querySelectorAll('.chips .btn')].map(b=>b.textContent+(b.getAttribute('aria-pressed')==='true'?'*':'')).join(' '),follow:document.querySelector('.follow').textContent})",
     );
   await until(
-    () => js(v, "document.querySelector('video').currentTime>0.5"),
+    async () =>
+      js<boolean>(v, "document.querySelector('video').currentTime>0.5"),
     20_000,
   );
   await until(at, 20_000);
@@ -113,9 +122,9 @@ export const run = async t => {
       (await h()).follow === 'Unfollow the vid',
     'Follow the vid goes back',
   );
-  const blur = () =>
-    js(a, "getComputedStyle(document.querySelector('iframe')).filter");
-  const mv = (x, y, type) =>
+  const blur = async () =>
+    js<string>(a, "getComputedStyle(document.querySelector('iframe')).filter");
+  const mv = (x: number, y: number, type?: 'mouseLeave') =>
     a.webContents.sendInputEvent({type: type || 'mouseMove', x, y});
   const b0 = await blur();
   await shot(a, 'blurred');
@@ -126,11 +135,11 @@ export const run = async t => {
   await calm();
   const b2 = await blur();
   say(
-    /blur/.test(b0) && b1 === 'none' && /blur/.test(b2),
+    b0.includes('blur') && b1 === 'none' && b2.includes('blur'),
     'blurred, clear under the mouse, blurred again',
     [b0, b1, b2],
   );
-  const edge = T.find(p => p.page === 18);
+  const edge = sure(T.find(p => p.page === 18));
   await seek(edge.at[0] - 2);
   await calm();
   await js(
@@ -143,15 +152,20 @@ export const run = async t => {
   );
   a.webContents.sendInputEvent({type: 'keyDown', keyCode: 'Space'});
   say(
-    await until(() => js(v, "document.querySelector('video').paused"), 4000),
+    await until(
+      async () => js<boolean>(v, "document.querySelector('video').paused"),
+      4000,
+    ),
     'Space in the answers window pauses the vid',
   );
-  const t0 = await js(v, "document.querySelector('video').currentTime");
+  const t0 = await js<number>(v, "document.querySelector('video').currentTime");
   a.webContents.sendInputEvent({type: 'keyDown', keyCode: 'Right'});
   await calm();
   say(
     Math.abs(
-      (await js(v, "document.querySelector('video').currentTime")) - t0 - 10,
+      (await js<number>(v, "document.querySelector('video').currentTime")) -
+        t0 -
+        10,
     ) < 1.5,
     'right arrow there skips 10 seconds',
   );
@@ -159,15 +173,19 @@ export const run = async t => {
   await until(() => a.isDestroyed());
   await calm();
   say(
-    (await js(v, "localStorage.getItem('answers')")) === 'closed' &&
+    (await js<string>(v, "localStorage.getItem('answers')")) === 'closed' &&
       !v.isDestroyed(),
     'closing the answers is remembered, and the vid stays',
   );
-  const p2 = `kite.101|${vids.find(i => /part 2/i.test(i.title)).id}`;
+  const p2 = `kite.101|${sure(vids.find(i => /part 2/i.test(i.title))).id}`;
   await js(m, `pane.open(${JSON.stringify(p2)})`);
-  const v2 = await until(() => byKind('vid').find(w => w !== v));
+  const v2 = sure(
+    await until(() => byKind('vid').find(w => w !== v)),
+    'the vid window',
+  );
   await until(
-    () => js(v2, "document.querySelector('video').currentTime>0.3"),
+    async () =>
+      js<boolean>(v2, "document.querySelector('video').currentTime>0.3"),
     15_000,
   );
   await calm();
@@ -176,7 +194,10 @@ export const run = async t => {
     v2,
     "[...document.querySelectorAll('#links button')].find(b=>b.textContent==='Answers window').click()",
   );
-  const a2 = await until(() => byKind('answers')[0]);
+  const a2 = sure(
+    await until(() => byKind('answers')[0]),
+    'the answers window',
+  );
   say(
     !!a2,
     'the Answers button brings them back',
@@ -191,16 +212,20 @@ export const run = async t => {
       (await js(v, "localStorage.getItem('answers')")) === null,
     'closing the vid closes its answers, and they open again next time',
   );
-  const lab = V.courses
-    .find(c => c.code === 'kite.101')
-    .groups.flatMap(g => g.units)
-    .find(x => x.scope === 'ex.40')
-    .items.find(i => i.type === 'vid' && i.file);
-  await js(m, `pane.open(${JSON.stringify(`kite.101|${lab.id}`)})`);
-  const v3 = await until(() => byKind('vid').find(w => w !== v));
+  const lab = sure(
+    V.courses
+      .find(c => c.code === 'kite.101')
+      ?.groups.flatMap(g => g.units)
+      .find(x => x.scope === 'ex.40'),
+  ).items.find(i => i.type === 'vid' && i.file);
+  await js(m, `pane.open(${JSON.stringify(`kite.101|${sure(lab).id}`)})`);
+  const v3 = sure(
+    await until(() => byKind('vid').find(w => w !== v)),
+    'the vid window',
+  );
   await until(
-    () =>
-      js(
+    async () =>
+      js<boolean>(
         v3,
         "!!document.querySelector('h1').textContent&&document.querySelector('h1').textContent!==''",
       ),
@@ -208,7 +233,7 @@ export const run = async t => {
   );
   await calm();
   say(
-    !(await js(
+    !(await js<boolean>(
       v3,
       "[...document.querySelectorAll('#links button')].some(b=>b.textContent==='Answers window')",
     )) && byKind('answers').length === 0,

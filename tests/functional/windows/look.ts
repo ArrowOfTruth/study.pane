@@ -1,48 +1,60 @@
 // the main screen's new look: the strip of chapters, the section and vid to go
 // on with, its wksht in the same line, and the map or the guide beside it
-export const run = async t => {
+import type {Shown} from '../../../apps/shared/page/pane.ts';
+import type {BrowserWindow} from 'electron';
+import type {ShownReading} from '../../../apps/shared/rules/list.ts';
+import {sure} from '../../../apps/shared/rules/sure.ts';
+import type {WindowTest} from '../../helpers/window.kit.ts';
+
+export const run: WindowTest['run'] = async t => {
   const {say, calm, until, byKind, js, shot, J} = t;
-  const m = await until(() => byKind('main')[0]);
-  await until(() => js(m, "!!document.querySelector('.row')"));
+  const m = sure(await until(() => byKind('main')[0]), 'the main window');
+  await until(async () => js<boolean>(m, "!!document.querySelector('.row')"));
   await js(m, "show('kite.101','lec','kite.101/lec/ch.18')");
   const C = 'kite.101';
-  const K = n => `read:ch.18:hale:18-${n}`;
-  const V = await js(m, 'pane.view(false)');
-  const u = V.courses
-    .find(c => c.code === 'kite.101')
-    .groups.flatMap(g => g.units)
-    .find(x => x.scope === 'ch.18');
-  const four = u.items.find(i => i.id === K(4));
+  const K = (n: number) => `read:ch.18:hale:18-${n}`;
+  const V = await js<Shown>(m, 'pane.view(false)');
+  const u = sure(
+    V.courses
+      .find(c => c.code === 'kite.101')
+      ?.groups.flatMap(g => g.units)
+      .find(x => x.scope === 'ch.18'),
+  );
+  const four = sure(
+    u.items.find(
+      (i): i is ShownReading => i.type === 'reading' && i.id === K(4),
+    ),
+  );
   const vids = u.items.filter(i => i.type === 'vid');
-  const size = async (w, h) => {
+  const size = async (w: number, h: number) => {
     m.setMinimumSize(300, 300);
     m.setContentSize(w, h);
     await calm();
   };
   const asked = async () => {
-    const w = await until(() => byKind('pages')[0]);
-    const s = await until(() =>
-      js(w, 'location.search')
+    const w = sure(await until(() => byKind('pages')[0]), 'the pages window');
+    const s = await until(async () =>
+      js<string>(w, 'location.search')
         .then(x => x.length > 5 && x)
         .catch(() => 0),
     );
     await calm();
-    return {w, q: new URLSearchParams(s)};
+    return {w, q: new URLSearchParams(String(s))};
   };
-  const shut = async w => {
+  const shut = async (w: BrowserWindow) => {
     w.close();
     await until(() => w.isDestroyed());
   };
-  const click1 = async q => {
+  const click1 = async (q: string) => {
     await js(m, `document.querySelector(${JSON.stringify(q)}).click()`);
     await calm();
   };
-  const text = q =>
-    js(
+  const text = async (q: string) =>
+    js<string>(
       m,
       `document.querySelector(${JSON.stringify(q)})?.innerText.replace(/\\s+/g,' ')||''`,
     );
-  const key = async k => {
+  const key = async (k: string) => {
     m.webContents.sendInputEvent({type: 'keyDown', keyCode: k});
     m.webContents.sendInputEvent({type: 'keyUp', keyCode: k});
     await calm();
@@ -52,7 +64,7 @@ export const run = async t => {
   await calm();
   say(
     (await text('.arc')) === '0 of 12' &&
-      !(await js(
+      !(await js<boolean>(
         m,
         "[...document.querySelectorAll('#body input')].some(i=>i.dataset.k.startsWith('twksht'))",
       )),
@@ -62,15 +74,17 @@ export const run = async t => {
   for (const n of [1, 2, 3]) {
     await js(m, `pane.mark('${C}|${K(n)}',true)`);
   }
-  await js(m, `pane.mark('${C}|${vids[0].id}',true)`);
+  await js(m, `pane.mark('${C}|${sure(vids[0]).id}',true)`);
   await js(
     m,
-    `pane.watched('${C}|${vids[1].id}',{at:1450,length:4000,pieces:[[0,1450]]})`,
+    `pane.watched('${C}|${sure(vids[1]).id}',{at:1450,length:4000,pieces:[[0,1450]]})`,
   );
   await js(m, `pane.open('${C}|${K(4)}')`);
-  const b = await until(() => byKind('pages')[0]);
-  await until(() =>
-    js(b, "!!document.querySelector('#pages').textContent").catch(() => 0),
+  const b = sure(await until(() => byKind('pages')[0]), 'the pages window');
+  await until(async () =>
+    js<boolean>(b, "!!document.querySelector('#pages').textContent").catch(
+      () => 0,
+    ),
   );
   await calm();
   say(
@@ -82,7 +96,7 @@ export const run = async t => {
   );
   await js(b, `pane.place(${four.first + 2},'${C}|${K(4)}',true)`);
   say(
-    !!(await until(() => J(C).items[K(4)]?.at === four.first + 2, 12_000)),
+    !!(await until(() => J(C)?.items[K(4)]?.at === four.first + 2, 12_000)),
     'the page you stopped at is saved',
   );
   const p = Number(four.printed.split(/\D/)[0]) + 2;
@@ -90,14 +104,14 @@ export const run = async t => {
     !!(await until(
       async () => (await text('#body .card.now')).includes(`Resume at p. ${p}`),
       4000,
-    )) && /4 pages left of 6/.test(await text('#body .card.now')),
+    )) && (await text('#body .card.now')).includes('4 pages left of 6'),
     'and it goes on from there',
     await text('#body .card.now'),
   );
   await js(b, `pane.place(${four.first - 9},'${C}|${K(4)}',true)`);
   await calm();
   say(
-    J(C).items[K(4)].at === four.first + 2,
+    sure(J(C)?.items[K(4)]).at === four.first + 2,
     "a page of another section isn't its place",
   );
   b.close();
@@ -110,7 +124,11 @@ export const run = async t => {
     [...x.q],
   );
   await shut(x.w);
-  const five = u.items.find(i => i.id === K(5));
+  const five = sure(
+    u.items.find(
+      (i): i is ShownReading => i.type === 'reading' && i.id === K(5),
+    ),
+  );
   await js(m, `document.querySelector('[data-k="ow${K(5)}"]').click()`);
   x = await asked();
   say(
@@ -123,28 +141,30 @@ export const run = async t => {
   x = await asked();
   say(
     Number(x.q.get('page')) === five.part &&
-      /answers\.pdf/.test(x.q.get('file') || [...x.q].join(',')),
+      (x.q.get('file') || [...x.q].join(',')).includes('answers.pdf'),
     'Answers opens them at the same page',
     x.q.get('page'),
   );
   await shut(x.w);
   say(
-    /Resume at 24:10/.test(await text('#body .card.film')) &&
-      (await js(m, "!document.getElementById('resume')")),
+    (await text('#body .card.film')).includes('Resume at 24:10') &&
+      (await js<boolean>(m, "!document.getElementById('resume')")),
     'the vid to go on with is the orange card, and not said twice',
     await text('#body .card.film'),
   );
   // beside it
   await key('MM');
-  await until(() => js(m, "!!document.querySelector('.box.on')"));
+  await until(async () =>
+    js<boolean>(m, "!!document.querySelector('.box.on')"),
+  );
   say(
     (
-      await js(
+      await js<string[]>(
         m,
         "[...document.querySelectorAll('.box.on b')].map(b=>b.textContent)",
       )
     ).includes('Long tail') &&
-      (await js(
+      (await js<boolean>(
         m,
         "document.querySelector('select').selectedOptions[0].text.startsWith('From hand to kite')",
       )),
@@ -152,31 +172,34 @@ export const run = async t => {
     await text('.box.on'),
   );
   say(
-    /Open p\. 655/.test(await text('.detail')),
+    (await text('.detail')).includes('Open p. 655'),
     'with what the book says',
     await text('.detail'),
   );
   await shot(m, 'desktop');
   await js(m, "document.querySelector('[data-k=box0]').click()");
   say(
-    /Flyer/.test(await text('.detail h3')),
+    (await text('.detail h3')).includes('Flyer'),
     'a part you pick says what the book has on it',
   );
   await js(m, "document.querySelector('[data-k=by1]').click()");
   await calm();
   say(
-    (await js(m, "document.querySelector('select').value")) === '6',
+    (await js<string>(m, "document.querySelector('select').value")) === '6',
     'the next part of the map',
   );
   await shot(m, 'map.next');
-  const all = await js(m, "document.querySelector('select').options.length");
+  const all = await js<number>(
+    m,
+    "document.querySelector('select').options.length",
+  );
   for (let n = 0; n < all; n++) {
     await js(
       m,
-      `(()=>{const s=document.querySelector('select');s.value=${n};s.onchange({target:s})})()`,
+      `(()=>{const s=document.querySelector('select');s.value=${n};s.dispatchEvent(new Event('change',{bubbles:true}))})()`,
     );
     await calm();
-    const over = await js(
+    const over = await js<number>(
       m,
       "(()=>{const s=document.querySelector('.stage2');return s.scrollWidth-s.clientWidth})()",
     );
@@ -185,7 +208,7 @@ export const run = async t => {
   }
   await key('FP');
   say(
-    await js(
+    await js<boolean>(
       m,
       "document.body.classList.contains('big')&&!document.querySelector('nav').offsetWidth",
     ),
@@ -194,12 +217,14 @@ export const run = async t => {
   await shot(m, 'map.big');
   await key('Escape');
   say(
-    !(await js(m, "document.body.classList.contains('big')")),
+    !(await js<boolean>(m, "document.body.classList.contains('big')")),
     'Esc puts it back',
   );
   await key('SS');
   say(
-    !!(await until(() => js(m, "!!document.querySelector('#fit iframe')"))),
+    !!(await until(async () =>
+      js<boolean>(m, "!!document.querySelector('#fit iframe')"),
+    )),
     'SS: the study guide',
   );
   await calm();
@@ -208,17 +233,17 @@ export const run = async t => {
   await js(m, `pane.mark('${C}|${K(6)}',true)`);
   await calm();
   say(
-    await js(m, "document.querySelector('#fit iframe')===was"),
+    await js<boolean>(m, "document.querySelector('#fit iframe')===was"),
     'which stays where it was when something changes',
   );
   await key('CC');
   // the course map
   say(
-    !!(await until(() =>
-      js(m, "!!document.querySelector('.course .chap.on')"),
+    !!(await until(async () =>
+      js<boolean>(m, "!!document.querySelector('.course .chap.on')"),
     )) &&
       (await text('.chap.on')).startsWith('Ch 18 The Parts of a Kite') &&
-      (await js(
+      (await js<boolean>(
         m,
         "document.querySelector('.chap.on').parentElement.querySelectorAll('.topic').length===13&&[...document.querySelectorAll('.topic')].every(e=>e.scrollWidth<=e.clientWidth+1)&&document.querySelectorAll('.part3').length>1&&document.querySelectorAll('.course section').length>1&&(a=>a[0].top===a[1].top&&a[0].right<a[1].left)([...document.querySelectorAll('.course section')].map(e=>e.getBoundingClientRect()))",
       )),
@@ -228,10 +253,10 @@ export const run = async t => {
   await shot(m, 'course');
   await js(
     m,
-    "(e=>{e.value='bell';e.oninput({target:e})})(document.querySelector('.find'))",
+    "(e=>{e.value='bell';e.dispatchEvent(new Event('input',{bubbles:true}))})(document.querySelector('.find'))",
   );
   say(
-    await js(
+    await js<boolean>(
       m,
       "(t=>t.length>0&&t.length<13)([...document.querySelectorAll('.topic')])",
     ),
@@ -239,11 +264,11 @@ export const run = async t => {
   );
   await js(
     m,
-    "(e=>{e.value='';e.oninput({target:e})})(document.querySelector('.find'))",
+    "(e=>{e.value='';e.dispatchEvent(new Event('input',{bubbles:true}))})(document.querySelector('.find'))",
   );
   await click1('[data-k=covers]');
   say(
-    await js(
+    await js<boolean>(
       m,
       "[...document.querySelectorAll('.topic')].every(e=>e.querySelector('.small')?.textContent)",
     ),
@@ -252,17 +277,20 @@ export const run = async t => {
   await shot(m, 'course.covers');
   await click1('[data-k=covers]');
   await click1('[data-k=foldall]');
-  say(await js(m, "!document.querySelector('.topic')"), 'every card folds');
+  say(
+    await js<boolean>(m, "!document.querySelector('.topic')"),
+    'every card folds',
+  );
   await click1('[data-k=foldall]');
   say(
-    await js(m, "!document.querySelector('#fit .either')"),
+    await js<boolean>(m, "!document.querySelector('#fit .either')"),
     'and there is no second place to pick lecture or lab',
   );
   await js(m, "menus.open('classes')");
   await click1('.courses [data-k="kite.101|lab"]');
   say(
     (await text('.courses3')).startsWith('Practical 1') &&
-      /KITE 101 LAB/.test(await text('.course .calhead')),
+      (await text('.course .calhead')).includes('KITE 101 LAB'),
     'LAB in the classes shows the lab here too',
     (await text('.courses3')).slice(0, 80),
   );
@@ -275,7 +303,7 @@ export const run = async t => {
   await calm();
   say(
     (await text('.chap.on')).startsWith('Ch 20') &&
-      /Box Kites/.test(await text('.head')),
+      (await text('.head')).includes('Box Kites'),
     'a chapter on it opens beside it',
     await text('.chap.on'),
   );
@@ -296,7 +324,7 @@ export const run = async t => {
   await shot(m, 'menu');
   await click1('[data-k=menu1]');
   say(
-    await js(
+    await js<boolean>(
       m,
       "!document.querySelector('dialog')&&!!document.querySelector('.cal.week')",
     ),
@@ -306,7 +334,7 @@ export const run = async t => {
   await js(m, "tools.menu('map')");
   await calm();
   say(
-    await js(m, "document.querySelectorAll('dialog button').length>5"),
+    await js<boolean>(m, "document.querySelectorAll('dialog button').length>5"),
     "the map's has its parts",
   );
   await key('Escape');
@@ -316,7 +344,7 @@ export const run = async t => {
   );
   await calm();
   say(
-    await js(m, "!!document.querySelector('.stage2 .box')"),
+    await js<boolean>(m, "!!document.querySelector('.stage2 .box')"),
     'the map shows with a list from before, which says less',
   );
   await js(
@@ -333,7 +361,7 @@ export const run = async t => {
   // without the room for it, and as on a phone
   await size(1100, 800);
   say(
-    await js(
+    await js<boolean>(
       m,
       "!document.getElementById('fit').hidden&&document.documentElement.scrollWidth<=innerWidth",
     ),
@@ -342,7 +370,7 @@ export const run = async t => {
   await shot(m, 'window.1100');
   await size(1000, 800);
   say(
-    (await js(
+    (await js<boolean>(
       m,
       "document.getElementById('fit').hidden&&!!document.querySelector('.fits .steps')",
     )) && (await text('.fits')).startsWith('Where 18-4 fits'),
@@ -354,7 +382,7 @@ export const run = async t => {
     await js(m, `tools.open('${k}')`);
     await calm();
     say(
-      await js(
+      await js<boolean>(
         m,
         "document.body.classList.contains('big')&&document.querySelector('#fit').children.length>1&&document.querySelector('.leave').getBoundingClientRect().right>innerWidth-40",
       ),
@@ -362,7 +390,7 @@ export const run = async t => {
     );
     await click1('[data-k=close]');
     say(
-      await js(m, "document.getElementById('fit').hidden"),
+      await js<boolean>(m, "document.getElementById('fit').hidden"),
       'which leaves it',
     );
   }
@@ -379,7 +407,7 @@ export const run = async t => {
     await shot(m, `phone.${k}`);
   }
   say(
-    await js(m, 'document.documentElement.scrollWidth<=innerWidth'),
+    await js<boolean>(m, 'document.documentElement.scrollWidth<=innerWidth'),
     'nothing goes past its side',
   );
   t.app.exit(0);

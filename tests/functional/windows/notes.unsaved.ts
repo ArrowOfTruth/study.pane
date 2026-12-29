@@ -1,12 +1,16 @@
 // A typed note that couldn't be kept: "Not saved" stays, it's tried again by
 // itself, and "Saved" is said only once it worked.
 import {ipcMain} from 'electron';
+import {sure} from '../../../apps/shared/rules/sure.ts';
+import type {WindowTest} from '../../helpers/window.kit.ts';
 
-export const run = async t => {
+export const run: WindowTest['run'] = async t => {
   const {say, calm, until, byKind, js, wait} = t;
-  const m = await until(() => byKind('main')[0]);
+  const m = sure(await until(() => byKind('main')[0]), 'the main screen');
   m.setContentSize(1440, 1000);
-  await until(() => js(m, "!!document.querySelector('.row')&&!!notes.ICON"));
+  await until(async () =>
+    js(m, "!!document.querySelector('.row')&&!!notes.ICON"),
+  );
   await js(m, "show('kite.101','lec','kite.101/lec/ch.18')");
   await calm();
 
@@ -16,13 +20,14 @@ export const run = async t => {
   ipcMain.removeHandler('keep');
   ipcMain.handle('keep', wrong);
   ipcMain.removeHandler('stopped');
-  ipcMain.handle('stopped', (e, kind) => {
+  ipcMain.handle('stopped', (_, kind: unknown) => {
     if (kind !== 'notes') return '';
     tries++;
     return wrong();
   });
-  const line = () => js(m, "document.querySelector('.kept1')?.textContent||''");
-  const shows = async (start, long = 8000) => {
+  const line = async () =>
+    js<string>(m, "document.querySelector('.kept1')?.textContent||''");
+  const shows = async (start: string, long = 8000) => {
     await until(async () => (await line()).startsWith(start), long).catch(
       () => {},
     );
@@ -33,7 +38,7 @@ export const run = async t => {
       m,
       "notes.open(data.courses.find(c=>c.code==='kite.101'),'lec','2027-01-19')",
     );
-    await until(() => js(m, "!!document.querySelector('.typed')"));
+    await until(async () => js(m, "!!document.querySelector('.typed')"));
     await calm();
   };
 

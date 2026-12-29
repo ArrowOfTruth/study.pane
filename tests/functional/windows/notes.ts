@@ -5,19 +5,25 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {empty} from '../../../apps/windows/pages.ts';
+import {readOwn, sure} from '../../../apps/shared/rules/sure.ts';
+import type {KeyboardInputEvent} from 'electron';
+import type {NotesFile} from '../../../apps/shared/rules/notebook.ts';
+import type {WindowTest} from '../../helpers/window.kit.ts';
 
-export const run = async t => {
+export const run: WindowTest['run'] = async t => {
   const {app, say, wait, calm, until, byKind, js, clock, shot, D} = t;
   const C = 'kite.101';
   const DAY = '2027-01-19';
   const KEY = `lec/${DAY}`;
-  const m = await until(() => byKind('main')[0]);
+  const m = sure(await until(() => byKind('main')[0]), 'the main window');
   m.setContentSize(1440, 1000);
-  await until(() => js(m, "!!document.querySelector('.row')&&!!notes.ICON"));
+  await until(async () =>
+    js<boolean>(m, "!!document.querySelector('.row')&&!!notes.ICON"),
+  );
   await js(m, "show('kite.101','lec','kite.101/lec/ch.18')");
   const own = () => {
     try {
-      return JSON.parse(
+      return readOwn<NotesFile>(
         fs.readFileSync(
           path.join(D, 'devices/test', `${C}.notes.json`),
           'utf8',
@@ -27,12 +33,20 @@ export const run = async t => {
       return null;
     }
   };
-  const text = q =>
-    js(m, `document.querySelector(${JSON.stringify(q)})?.innerText||''`);
-  const html = () => js(m, "document.querySelector('.typed').innerHTML");
-  const click = q =>
+  const text = async (q: string) =>
+    js<string>(
+      m,
+      `document.querySelector(${JSON.stringify(q)})?.innerText||''`,
+    );
+  const html = async () =>
+    js<string>(m, "document.querySelector('.typed').innerHTML");
+  const click = async (q: string) =>
     js(m, `document.querySelector(${JSON.stringify(q)}).click()`);
-  const key = async (k, ms = 120, ...mods) => {
+  const key = async (
+    k: string,
+    ms = 120,
+    ...mods: NonNullable<KeyboardInputEvent['modifiers']>
+  ) => {
     if (k === 'Escape') {
       await js(
         m,
@@ -54,34 +68,37 @@ export const run = async t => {
     m.webContents.sendInputEvent({type: 'keyUp', keyCode: k, modifiers: mods});
     await (ms < 100 ? wait(ms) : calm());
   };
-  const type = async s => {
+  const type = async (s: string) => {
     for (const c of s) {
       await key(c === '\n' ? 'Return' : c, c === '\n' ? 40 : 12);
     }
     await calm();
   };
-  const typed = () =>
-    js(
+  const typed = async () =>
+    js<boolean>(
       m,
       "document.querySelector('.typed')&&document.activeElement===document.querySelector('.typed')",
     );
   await js(m, `show('${C}','lec','kite.101/lec/ch.18')`);
   await js(m, `calendar.at('${DAY}')`);
   await calm();
-  say(/Take notes/.test(await text('.under')), 'a class day has Take notes');
+  say(
+    (await text('.under')).includes('Take notes'),
+    'a class day has Take notes',
+  );
   await shot(m, 'day');
   await click('.under [data-k^="nkite.101lec"]');
   await calm();
   say(
     (await typed()) &&
-      /Tuesday, January 19/.test(await text('.notes h2')) &&
-      /KITE 101 LEC/.test(await text('.notes .calhead')),
+      (await text('.notes h2')).includes('Tuesday, January 19') &&
+      (await text('.notes .calhead')).includes('KITE 101 LEC'),
     'it opens the class, ready to type',
     await text('.notes .calhead'),
   );
   // a hidden window never has the keyboard, so it isn't told by itself
-  const typing = () =>
-    js(
+  const typing = async () =>
+    js<boolean>(
       m,
       "document.querySelector('.typed').dispatchEvent(new FocusEvent('focusin',{bubbles:true}))",
     );
@@ -95,7 +112,7 @@ export const run = async t => {
   // opens
   // them to read, and they're no notes yet
   const ready = path.join(
-    process.env.STUDY_PANE_LOCAL,
+    sure(process.env['STUDY_PANE_LOCAL']),
     'notes',
     C,
     'product/notes/lec/2027.01.19/kite.101.lec.2027.01.19.notes.pdf',
@@ -106,7 +123,7 @@ export const run = async t => {
     'its pages for the pen are made ahead of time',
   );
   say(
-    await js(m, "!document.querySelector('[data-k=aspen]').disabled"),
+    await js<boolean>(m, "!document.querySelector('[data-k=aspen]').disabled"),
     'Written can always be pressed',
   );
   await click('[data-k=aspen]');
@@ -124,7 +141,7 @@ export const run = async t => {
   await type('cq nmw first line\n');
   say(
     (await text('.typed')).startsWith('cq nmw first line') &&
-      (await js(
+      (await js<boolean>(
         m,
         "it.tab==='notes'&&!document.body.classList.contains('big')",
       )),
@@ -139,9 +156,9 @@ export const run = async t => {
   await type('\n\n\n1. first\nsecond\n\n');
   let h = await html();
   say(
-    /<b>bold<\/b>/.test(h) &&
-      /<ul><li>one<\/li><ul><li>two/.test(h) &&
-      /<ol><li>first<\/li><li>second/.test(h),
+    h.includes('<b>bold</b>') &&
+      h.includes('<ul><li>one</li><ul><li>two') &&
+      h.includes('<ol><li>first</li><li>second'),
     'bold, and lists that begin by themselves, with one moved in',
     h,
   );
@@ -162,19 +179,19 @@ export const run = async t => {
   await js(m, 'notes.done()');
   let o = await until(() => own());
   await calm();
-  o = own();
+  o = sure(own(), 'the note');
   say(
-    /<h2>Heading<\/h2>/.test(o.html) &&
-      /<mark>lit<\/mark>/.test(o.html) &&
-      /<span class="ink-red">red<\/span>/.test(o.html) &&
-      /Ca<sup>2\+<\/sup>/.test(o.html) &&
+    o.html.includes('<h2>Heading</h2>') &&
+      o.html.includes('<mark>lit</mark>') &&
+      o.html.includes('<span class="ink-red">red</span>') &&
+      o.html.includes('Ca<sup>2+</sup>') &&
       !/style=|<font/.test(o.html),
     'it is kept in plain tags',
     o.html,
   );
-  say(/Saved/.test(await text('.kept1')), 'and says so');
+  say((await text('.kept1')).includes('Saved'), 'and says so');
   const md = path.join(
-    process.env.STUDY_PANE_LOCAL,
+    sure(process.env['STUDY_PANE_LOCAL']),
     'notes',
     C,
     'product/notes/lec/2027.01.19/kite.101.lec.2027.01.19.notes.md',
@@ -189,7 +206,10 @@ export const run = async t => {
   // a numbered list, a level further in each time: how it looks is in one
   // place,
   // and none of it is in the note
-  await js(m, "document.querySelector('.typed').innerHTML='<div><br></div>'");
+  await js<string>(
+    m,
+    "document.querySelector('.typed').innerHTML='<div><br></div>'",
+  );
   await js(
     m,
     "editor.typing&&getSelection().collapse(document.querySelector('.typed').firstChild,0)",
@@ -205,8 +225,8 @@ export const run = async t => {
     await key('Tab', 60, 'shift');
   }
   await type('back');
-  const looks = () =>
-    js(
+  const looks = async () =>
+    js<string>(
       m,
       "[...document.querySelectorAll('.typed li')].map(x=>x.innerText.trim()+' '+getComputedStyle(x).listStyleType).join('|')",
     );
@@ -220,7 +240,7 @@ export const run = async t => {
   );
   h = await html();
   say(
-    !/style|type=|class/.test(h) && (h.match(/<ol>/g) || []).length === 6,
+    !/style|type=|class/.test(h) && (h.match(/<ol>/g) ?? []).length === 6,
     'the note says only how far in each line is',
     h,
   );
@@ -239,7 +259,7 @@ export const run = async t => {
     `document.querySelector('.typed').innerHTML=editor.live(${JSON.stringify(o.html)})`,
   );
   // pasted
-  const paste = (type1, s) =>
+  const paste = async (type1: string, s: string) =>
     js(
       m,
       `(()=>{const d=new DataTransfer();d.setData(${JSON.stringify(type1)},${JSON.stringify(s)});document.querySelector('.typed').dispatchEvent(new ClipboardEvent('paste',{clipboardData:d,bubbles:true,cancelable:true}))})()`,
@@ -249,23 +269,26 @@ export const run = async t => {
     '<p style="font-size:40px;line-height:3" onclick="window.HACK=1">Word <b style="mso-x:1">stays</b><script>window.HACK=1</script><img src=x onerror="window.HACK=1"><a href="javascript:1">link</a></p><table><tr><td>one</td><td>two</td></tr></table>',
   );
   await calm();
-  h = await js(m, "editor.clean(document.querySelector('.typed').innerHTML)");
+  h = await js<string>(
+    m,
+    "editor.clean(document.querySelector('.typed').innerHTML)",
+  );
   say(
-    /Word <b>stays<\/b>link/.test(h) &&
-      /one, two/.test(h) &&
+    h.includes('Word <b>stays</b>link') &&
+      h.includes('one, two') &&
       !/img|script|href|onclick|40px/.test(h) &&
-      !(await js(m, '!!window.HACK')),
+      !(await js<boolean>(m, '!!window.HACK')),
     'only words and marks are pasted',
     h.slice(-260),
   );
   // every line's letters are on its line, with every kind of formatting mixed,
   // at three sizes of letters
-  const long = await js(
+  const long = await js<string>(
     m,
     `(()=>{const bits=['plain words here','<b>bold</b>','<i>italic</i>','<u>under</u>','<s>struck</s>','<mark>lit</mark>','Ca<sup>2+</sup> and H<sub>2</sub>O','<b><i><mark>three</mark></i></b>','<span class="ink-blue">blue</span>'];let s=7;const r=k=>(s=s*16807%2147483647)%k,line=()=>Array.from({length:1+r(9)},()=>bits[r(bits.length)]).join(' ');return Array.from({length:200},()=>{const k=r(8);return k===0?'<h2>'+line()+'</h2>':k===1?'<h3>'+line()+'</h3>':k===2?'<ul><li>'+line()+'<ul><li>'+line()+'</li></ul></li></ul>':k===3?Array.from({length:6},()=>'<ol><li>'+line()+'</li>').join('')+'</ol>'.repeat(6):k===4?'<div><br></div>':'<div>'+line()+'</div>'}).join('')})()`,
   );
-  const off = () =>
-    js(
+  const off = async () =>
+    js<{n: number; low: number; high: number; L: number; lines: number}>(
       m,
       `(()=>{const n=document.querySelector('.typed'),L=parseFloat(n.style.getPropertyValue('--l')),top=n.getBoundingClientRect().top,all=[],cx=document.createElement('canvas').getContext('2d'),w=document.createTreeWalker(n,4);let t;while(t=w.nextNode()){const e=t.parentElement;if(e.closest('sub,sup')||!t.data.trim())continue;const cs=getComputedStyle(e);cx.font=cs.fontStyle+' '+cs.fontWeight+' '+cs.fontSize+' '+cs.fontFamily;const M=cx.measureText('x');for(let i=0;i<t.length;i+=5){if(t.data[i]===' ')continue;const g=document.createRange();g.setStart(t,i);g.setEnd(t,i+1);const q=g.getClientRects()[0];if(!q)continue;const b=q.top-top+(q.height-(M.fontBoundingBoxAscent+M.fontBoundingBoxDescent))/2+M.fontBoundingBoxAscent;all.push(((b%L)+L)%L)}}return {n:all.length,low:Math.min(...all),high:Math.max(...all),L,lines:n.scrollHeight/L}})()`,
     );
@@ -296,15 +319,15 @@ export const run = async t => {
   // another device had the same class: both texts show
   await js(m, 'notes.done()');
   fs.mkdirSync(path.join(D, 'devices/tab'), {recursive: true});
-  const tab = n =>
+  const tab = (n: {html: string; at: number; saw: object}) =>
     fs.writeFileSync(
       path.join(D, 'devices/tab', `${C}.notes.json`),
       JSON.stringify({version: 1, course: C, notes: {[KEY]: n}}),
     );
   await key('Escape', 400);
   say(
-    (await js(m, "it.tab==='calendar'")) &&
-      /Notes/.test(await text('.under [data-k^="nkite.101lec"]')),
+    (await js<boolean>(m, "it.tab==='calendar'")) &&
+      (await text('.under [data-k^="nkite.101lec"]')).includes('Notes'),
     'Esc goes back to the day, which now says Notes',
   );
   tab({
@@ -320,20 +343,24 @@ export const run = async t => {
   await typing();
   say(
     (await text('.typed')).startsWith('from the tablet') &&
-      /Also typed on test/.test(await text('.typed')) &&
-      /first line/.test(await text('.typed')) &&
-      !(await js(m, '!!window.HACK')),
+      (await text('.typed')).includes('Also typed on test') &&
+      (await text('.typed')).includes('first line') &&
+      !(await js<boolean>(m, '!!window.HACK')),
     'typed on both without seeing the other: both show, and nothing in one can run',
   );
   await shot(m, 'both');
   await type(' more');
   await js(m, 'notes.done()');
   await calm();
-  say(own().saw.tab > 0, 'and the next version has seen both', own().saw);
+  say(
+    (sure(own()).saw['tab'] ?? 0) > 0,
+    'and the next version has seen both',
+    sure(own()).saw,
+  );
   // the button for the class that's on, and all of them by date
   await key('Escape', 400);
   say(
-    await js(m, "!document.querySelector('.soon .btn')"),
+    await js<boolean>(m, "!document.querySelector('.soon .btn')"),
     'no button when no class is on',
   );
   await clock(m, DAY, 10, 30);
@@ -356,7 +383,7 @@ export const run = async t => {
   await click('[data-k=classnow]');
   await calm();
   say(
-    (await typed()) && /January 21/.test(await text('.notes h2')),
+    (await typed()) && (await text('.notes h2')).includes('January 21'),
     'it opens that class',
     await text('.notes h2'),
   );
@@ -367,7 +394,7 @@ export const run = async t => {
   await js(m, 'soon()');
   await key('Escape', 400);
   const pen = path.join(
-    process.env.STUDY_PANE_LOCAL,
+    sure(process.env['STUDY_PANE_LOCAL']),
     'notes',
     C,
     'product/notes/lab/2027.01.19',
@@ -383,21 +410,23 @@ export const run = async t => {
   say(
     /Class notes January 2027 Thu, Jan 21 KITE 101 LEC.*second class here.*Tue, Jan 19 KITE 101 L.*Tue, Jan 19 KITE 101 L/.test(
       list1,
-    ) && /Written with the pen/.test(list1),
+    ) && list1.includes('Written with the pen'),
     'NA: all of them, the newest first, with how each begins',
     list1,
   );
   const src = await until(
-    () =>
-      js(
+    async () =>
+      js<string>(
         m,
         "(i=>i&&i.naturalWidth?i.src:'')(document.querySelector('.page1 img'))",
       ),
     15_000,
   );
-  const i1 = nativeImage.createFromPath(fileURLToPath(src));
+  const i1 = nativeImage.createFromPath(
+    fileURLToPath(sure(src, 'the small picture')),
+  );
   const z = i1.getSize();
-  const px = (x, y) => [
+  const px = (x: number, y: number) => [
     ...i1
       .toBitmap()
       .subarray(
@@ -408,7 +437,7 @@ export const run = async t => {
   const in1 = px(0.3, 0.14);
   const out1 = px(0.8, 0.5);
   say(
-    in1[0] > 200 && in1[2] < 60 && out1.every(v => v > 240),
+    sure(in1[0]) > 200 && sure(in1[2]) < 60 && out1.every(v => v > 240),
     'with a small picture of what is written',
     {z, in1, out1},
   );
@@ -417,12 +446,12 @@ export const run = async t => {
   await click('.note1 .what');
   await calm();
   say(
-    (await typed()) && /January 21/.test(await text('.notes h2')),
+    (await typed()) && (await text('.notes h2')).includes('January 21'),
     'a click opens it',
   );
   await key('Escape', 400);
   say(
-    await js(m, "it.tab==='class.notes'"),
+    await js<boolean>(m, "it.tab==='class.notes'"),
     'and Esc goes back to all of them',
   );
   await js(m, `calendar.at('${DAY}')`);
@@ -433,13 +462,13 @@ export const run = async t => {
   // from a chapter, and the key
   await key('Escape', 400);
   say(
-    /Tue, Jan 19/.test(await text('.mynotes')),
+    (await text('.mynotes')).includes('Tue, Jan 19'),
     'a chapter has its class notes',
     await text('.mynotes'),
   );
   await js(m, 'document.activeElement.blur()');
   await key('NN', 500);
-  const today = await js(
+  const today = await js<string>(
     m,
     '(x=>x?dates.long(x.day):dates.long(dates.iso(new Date())))(dates.classAt(data.courses,new Date()))',
   );
@@ -453,7 +482,7 @@ export const run = async t => {
   await js(m, `calendar.at('${DAY}')`);
   await calm();
   say(
-    /Notes/.test(await text('.under [data-k^="nkite.101lec"]')),
+    (await text('.under [data-k^="nkite.101lec"]')).includes('Notes'),
     'under the week too, a class says it has notes',
   );
   await shot(m, 'week');
@@ -466,12 +495,12 @@ export const run = async t => {
   );
   await calm();
   say(
-    await js(
+    await js<boolean>(
       m,
       "document.documentElement.scrollWidth<=innerWidth&&document.querySelector('.paper').clientHeight>400",
     ),
     'on a phone there is room to type',
-    await js(
+    await js<[number, number, number]>(
       m,
       "[document.documentElement.scrollWidth,innerWidth,document.querySelector('.paper').clientHeight]",
     ),

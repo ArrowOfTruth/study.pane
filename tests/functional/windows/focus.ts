@@ -1,17 +1,26 @@
 // a window you come back to: one click works a button, and a click on a vid's
 // picture doesn't play it
-export const run = async t => {
+import {sure} from '../../../apps/shared/rules/sure.ts';
+import type {BrowserWindow} from 'electron';
+import type {WindowTest} from '../../helpers/window.kit.ts';
+
+export const run: WindowTest['run'] = async t => {
   const {say, calm, until, byKind, js} = t;
-  const m = await until(() => byKind('main')[0]);
-  await until(() => js(m, "!!document.querySelector('.row')"));
+  const m = sure(await until(() => byKind('main')[0]), 'the main window');
+  await until(async () => js<boolean>(m, "!!document.querySelector('.row')"));
   await js(m, "show('kite.101','lec','kite.101/lec/ch.18')");
   await calm();
-  const spot = (w, q) =>
-    js(
+  const spot = async (w: BrowserWindow, q: string) =>
+    js<{x: number; y: number}>(
       w,
       `(()=>{const r=document.querySelector(${JSON.stringify(q)}).getBoundingClientRect();return {x:Math.round(r.x+r.width/2),y:Math.round(r.y+r.height/2)}})()`,
     );
-  const mouse = (w, type, p, n = 1) =>
+  const mouse = (
+    w: BrowserWindow,
+    type: 'mouseDown' | 'mouseUp' | 'mouseMove',
+    p: {x: number; y: number},
+    n = 1,
+  ) =>
     w.webContents.sendInputEvent({type, ...p, button: 'left', clickCount: n});
   await js(
     m,
@@ -27,7 +36,7 @@ export const run = async t => {
     {enabled: true},
   );
   say(
-    await js(
+    await js<boolean>(
       m,
       "(()=>{const b=document.querySelector('nav [aria-current=true]');b.focus();window.lost=0;b.addEventListener('blur',()=>lost++);return document.hasFocus()&&document.activeElement===b})()",
     ),
@@ -39,29 +48,34 @@ export const run = async t => {
   mouse(m, 'mouseDown', p);
   m.emit('focus');
   await calm();
-  say((await js(m, 'lost')) > 0, 'pressing another takes it away');
+  say((await js<number>(m, 'lost')) > 0, 'pressing another takes it away');
   mouse(m, 'mouseUp', p);
   say(
     !!(await until(() => byKind('pages')[0], 4000)),
     'one click on a wksht button opens it, though the list is told to draw again meanwhile',
   );
   say(
-    !!(await until(() => js(m, `!document.querySelector('${w}').was`), 3000)),
+    !!(await until(
+      async () => js<boolean>(m, `!document.querySelector('${w}').was`),
+      3000,
+    )),
     'and the list is drawn again after the click',
   );
   await js(m, "localStorage.setItem('answers','closed')");
-  const v0 = await js(
+  const v0 = await js<string>(
     m,
     "pane.view().then(v=>{const i=v.courses.find(c=>c.code==='kite.101').groups.flatMap(g=>g.units).find(u=>u.scope==='ch.18').items.find(i=>i.type==='vid'&&/part 1/i.test(i.title));pane.open('kite.101|'+i.id);return i.id})",
   );
-  const v = await until(() => byKind('vid')[0]);
-  await until(() =>
-    js(v, "!!info&&document.querySelector('video').readyState>2").catch(
-      () => 0,
-    ),
+  const v = sure(await until(() => byKind('vid')[0]), 'the vid window');
+  await until(async () =>
+    js<boolean>(
+      v,
+      "!!info&&document.querySelector('video').readyState>2",
+    ).catch(() => 0),
   );
   const c = await spot(v, 'video');
-  const off = () => js(v, "document.querySelector('video').paused");
+  const off = async () =>
+    js<boolean>(v, "document.querySelector('video').paused");
   say(await off(), 'the vid opens paused', v0);
   mouse(v, 'mouseDown', c);
   mouse(v, 'mouseUp', c);

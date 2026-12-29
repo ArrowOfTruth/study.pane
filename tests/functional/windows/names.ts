@@ -1,17 +1,27 @@
 // for the keyboard alone, and for a screen reader: every button on every screen
 // has a name and can be reached, and no two on one screen say the same but do
 // something else
+import {sure} from '../../../apps/shared/rules/sure.ts';
+import type {BrowserWindow} from 'electron';
+import type {WindowTest} from '../../helpers/window.kit.ts';
+
 const LOOK = `(()=>{const seen=e=>{const r=e.getBoundingClientRect();return r.width&&r.height&&getComputedStyle(e).visibility!=='hidden'&&!e.closest('[hidden],[inert]')},all=[...document.querySelectorAll('button,a[href],input,select,textarea,[role=button],[role=slider],[contenteditable]')].filter(seen);
  const name=e=>(e.getAttribute('aria-label')||(e.getAttribute('aria-labelledby')||'').split(' ').map(i=>document.getElementById(i)?.textContent||'').join(' ').trim()||[...(e.labels||[])].map(l=>l.textContent).join(' ').trim()||(e.innerText||'').trim()||e.textContent.trim()||e.title||e.placeholder||'').trim();
  return {n:all.length,none:all.filter(e=>!/[\\p{L}\\p{N}+−–-]/u.test(name(e))).map(e=>e.outerHTML.slice(0,140)),unreached:all.filter(e=>e.tabIndex<0&&!e.disabled&&!e.closest('[role=radiogroup],[role=grid],[role=menu],[role=tablist],dialog,.month,.week')).map(e=>e.outerHTML.slice(0,140)),pics:[...document.querySelectorAll('img')].filter(e=>seen(e)&&!e.hasAttribute('alt')).map(e=>e.outerHTML.slice(0,140)),lang:document.documentElement.lang}})()`;
-export const run = async t => {
+export const run: WindowTest['run'] = async t => {
   const {say, calm, until, byKind, js} = t;
-  const m = await until(() => byKind('main')[0]);
-  await until(() => js(m, "!!document.querySelector('.row')"));
+  const m = sure(await until(() => byKind('main')[0]), 'the main window');
+  await until(async () => js<boolean>(m, "!!document.querySelector('.row')"));
   await js(m, "show('kite.101','lec','kite.101/lec/ch.18')");
   await calm();
-  const at = async (w, what) => {
-    const r = await js(w, LOOK);
+  const at = async (w: BrowserWindow, what: string) => {
+    const r = await js<{
+      n: number;
+      none: unknown[];
+      unreached: unknown[];
+      pics: unknown[];
+      lang: string;
+    }>(w, LOOK);
     say(
       r.n > 0 && !r.none.length,
       `${what}: each of its ${r.n} buttons and boxes has a name`,
@@ -52,9 +62,14 @@ export const run = async t => {
     m,
     "menus.open('menu');document.querySelector('[data-k=set]').click()",
   );
-  const s = await until(() => byKind('settings')[0]);
-  await until(() =>
-    js(s, "document.querySelectorAll('button').length>5").catch(() => 0),
+  const s = sure(
+    await until(() => byKind('settings')[0]),
+    'the settings window',
+  );
+  await until(async () =>
+    js<boolean>(s, "document.querySelectorAll('button').length>5").catch(
+      () => 0,
+    ),
   );
   await calm();
   await at(s, 'Settings');
@@ -63,11 +78,12 @@ export const run = async t => {
     m,
     "localStorage.setItem('answers','closed');pane.view().then(v=>{const i=v.courses.find(c=>c.code==='kite.101').groups.flatMap(g=>g.units).find(u=>u.scope==='ch.18').items.find(i=>i.type==='vid'&&/part 1/i.test(i.title));pane.open('kite.101|'+i.id)})",
   );
-  const v = await until(() => byKind('vid')[0]);
-  await until(() =>
-    js(v, "!!info&&document.querySelector('video').readyState>2").catch(
-      () => 0,
-    ),
+  const v = sure(await until(() => byKind('vid')[0]), 'the vid window');
+  await until(async () =>
+    js<boolean>(
+      v,
+      "!!info&&document.querySelector('video').readyState>2",
+    ).catch(() => 0),
   );
   await calm();
   await at(v, 'a vid');

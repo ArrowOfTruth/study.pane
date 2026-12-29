@@ -5,11 +5,15 @@
 // and a phone in ../android/semester.py, of the same day.
 import fs from 'node:fs';
 import path from 'node:path';
+import {sure} from '../../../apps/shared/rules/sure.ts';
+import type {BrowserWindow} from 'electron';
+import type {Kind} from '../../../apps/windows/window.ts';
+import type {WindowTest} from '../../helpers/window.kit.ts';
 
-export const run = async t => {
+export const run: WindowTest['run'] = async t => {
   const {app, say, wait, calm, until, byKind, js, clock, shot, D, AT} = t;
   const C = 'kite.101';
-  const K = n => `read:ch.18:hale:18-${n}`;
+  const K = (n: number) => `read:ch.18:hale:18-${n}`;
   const FROM = path.join(AT, 'study.pane');
   fs.cpSync(path.join(FROM, 'cloud.sync/progress'), D, {recursive: true});
   fs.cpSync(
@@ -19,24 +23,26 @@ export const run = async t => {
   );
   fs.cpSync(
     path.join(FROM, 'written'),
-    path.join(process.env.STUDY_PANE_LOCAL, 'notes'),
+    path.join(sure(process.env['STUDY_PANE_LOCAL']), 'notes'),
     {recursive: true},
   );
-  const m = await until(() => byKind('main')[0]);
-  await until(() => js(m, "!!document.querySelector('.row')&&!!notes.ICON"));
+  const m = sure(await until(() => byKind('main')[0]), 'the main window');
+  await until(async () =>
+    js<boolean>(m, "!!document.querySelector('.row')&&!!notes.ICON"),
+  );
   // the page hears of its new size with its next frame, which a hidden window
   // can have a moment later
-  const text = q =>
-    js(
+  const text = async (q: string) =>
+    js<string>(
       m,
       `document.querySelector(${JSON.stringify(q)})?.innerText.replace(/\\s+/g,' ')||''`,
     );
-  const size = async (w, h) => {
+  const size = async (w: number, h: number) => {
     m.setMinimumSize(300, 300);
     m.setContentSize(w, h);
     await until(
-      () =>
-        js(
+      async () =>
+        js<boolean>(
           m,
           "innerWidth>640&&shape.w===innerWidth&&(shape.roomy||document.getElementById('fit').hidden)",
         ),
@@ -44,14 +50,16 @@ export const run = async t => {
     );
     await calm();
   };
-  const shut = async w => {
+  const shut = async (w: BrowserWindow) => {
     w.close();
     await until(() => w.isDestroyed());
   };
-  const opens = async (f, kind) => {
+  const opens = async (f: () => unknown, kind: Kind) => {
     await f();
-    const w = await until(() => byKind(kind)[0]);
-    await until(() => js(w, "document.readyState==='complete'").catch(() => 0));
+    const w = sure(await until(() => byKind(kind)[0]), 'the window');
+    await until(async () =>
+      js<boolean>(w, "document.readyState==='complete'").catch(() => 0),
+    );
     await calm();
     return w;
   };
@@ -72,7 +80,7 @@ export const run = async t => {
   say(
     (await text('.arc')) === '4 of 12' &&
       /18-4, pp. 655-660/.test(await text('#body .card.now')) &&
-      /Resume at 24:10/.test(await text('#body .card.film')),
+      (await text('#body .card.film')).includes('Resume at 24:10'),
     'what is done, and the section and the vid to go on with',
     [
       await text('.arc'),
@@ -82,8 +90,8 @@ export const run = async t => {
   );
   // nothing on the left and above the reading is over another, or cut off, with
   // the button for the class, and everything begins at the top
-  const over = () =>
-    js(
+  const over = async () =>
+    js<{n: number; bad: unknown[]}>(
       m,
       `(()=>{const its=[...document.querySelectorAll('.dock .btn, nav .unit, .head h1, .head .where > *, .arc, .going .btn')].filter(e=>e.offsetWidth).map(e=>({n:e.innerText.replace(/\\s+/g,' ').slice(0,30),r:e.getBoundingClientRect()})),bad=[];its.forEach((a,i)=>{if(a.r.left<-1||a.r.right>innerWidth+1)bad.push(a.n+' is cut off');for(const b of its.slice(i+1))if(Math.min(a.r.right,b.r.right)-Math.max(a.r.left,b.r.left)>1&&Math.min(a.r.bottom,b.r.bottom)-Math.max(a.r.top,b.r.top)>1)bad.push(a.n+' and '+b.n)});for(const q of ['.dock','main',...shape.is==='large'?[]:['#fit']]){const e=document.querySelector(q);if(e.offsetWidth&&e.getBoundingClientRect().top>17)bad.push(q+' begins at '+e.getBoundingClientRect().top)}return {n:its.length,bad}})()`,
     );
@@ -102,8 +110,8 @@ export const run = async t => {
   await shot(m, 'main');
   // the two menus, with six courses: all of each is in sight, and in the
   // smallest window it's still inside
-  const whole = k =>
-    js(
+  const whole = async (k: string) =>
+    js<{beside: boolean; inside: boolean; cut: unknown[]; scrolls: boolean}>(
       m,
       `(()=>{menus.open('${k}');const d=document.querySelector('dialog'),r=d.getBoundingClientRect(),b=document.querySelector('.dock [data-k=${k}]').getBoundingClientRect(),p=d.querySelector('.pickfrom');return {beside:r.left>b.right&&r.left<b.right+30,inside:r.top>=0&&r.bottom<=innerHeight&&r.right<=innerWidth,cut:[...d.querySelectorAll('.name,.name1,.btn')].filter(e=>e.scrollWidth>e.clientWidth+1).map(e=>e.innerText),scrolls:p.scrollHeight>p.clientHeight+1}})()`,
     );
@@ -130,8 +138,8 @@ export const run = async t => {
   // on no day is anything cut off at any width: whole lines, no wider than the
   // day, then how many more there are. The days of a week are as high as each
   // other, and no week is higher than its fullest day needs
-  const cut = () =>
-    js(
+  const cut = async () =>
+    js<unknown[]>(
       m,
       `(()=>{const bad=[],days=[...document.querySelectorAll('.month .day')];for(const d of days){const r=d.getBoundingClientRect(),its=[...d.querySelectorAll('.entry')],shown=its.filter(e=>!e.hidden),more=shown.find(e=>e.matches('.more')),away=its.filter(e=>e.hidden&&!e.matches('.more')).length;
   for(const e of shown){const b=e.getBoundingClientRect(),t=e.querySelector('.words1')||e;if(b.bottom>r.bottom+1||b.right>r.right+1||t.scrollWidth>t.clientWidth+1)bad.push(d.dataset.day+' '+e.textContent)}
@@ -158,27 +166,27 @@ export const run = async t => {
   {
     const [w, h] = m.getContentSize();
     m.setContentSize(1280, 760);
-    await until(() => js(m, 'innerHeight===760'), 4000);
+    await until(async () => js<boolean>(m, 'innerHeight===760'), 4000);
     await calm();
     say(
       !(await cut()).length,
       'on a low window too, nothing on a day is cut off, and it says how many more there are',
       await cut(),
     );
-    m.setContentSize(w, h);
-    await until(() => js(m, `innerHeight===${h}`), 4000);
+    m.setContentSize(sure(w), sure(h));
+    await until(async () => js<boolean>(m, `innerHeight===${h}`), 4000);
     await calm();
   }
   await js(m, 'enlarge(false)');
   await calm();
-  const see = async (k, q, want, name) => {
+  const see = async (k: string, q: string, want: RegExp, name: string) => {
     await pick(k);
     await until(async () => want.test(await text(q)), 8000);
     say(want.test(await text(q)), name, (await text(q)).slice(0, 160));
     await calm();
     await shot(m, name);
   };
-  const pick = async n => {
+  const pick = async (n: string) => {
     await js(
       m,
       `menus.open('menu');[...document.querySelectorAll('.tool')].find(b=>b.querySelector('.name').textContent==='${n}').click()`,
@@ -188,7 +196,9 @@ export const run = async t => {
   await see('Course map', '#fit', /Exam 1.*Exam 2/, 'course.map');
   await see('Concept map', '#fit', /Long tail/, 'concept.map');
   await pick('Study guide');
-  await until(() => js(m, "!!document.querySelector('#fit iframe')"));
+  await until(async () =>
+    js<boolean>(m, "!!document.querySelector('#fit iframe')"),
+  );
   await calm();
   await shot(m, 'study.guide');
   await see(
@@ -198,12 +208,13 @@ export const run = async t => {
     'class.notes',
   );
   say(
-    /Front loop sets the angle/.test(await text('.allnotes')),
+    (await text('.allnotes')).includes('Front loop sets the angle'),
     'the first words of each, also where a list goes deeper',
   );
   say(
     !!(await until(
-      () => js(m, "[...document.querySelectorAll('.page1 img')].length>1"),
+      async () =>
+        js<boolean>(m, "[...document.querySelectorAll('.page1 img')].length>1"),
       20_000,
     )),
     'with a picture of each written one',
@@ -216,8 +227,8 @@ export const run = async t => {
   );
   await calm();
   say(
-    /How a tail makes drag/.test(await text('.typed')) &&
-      (await js(
+    (await text('.typed')).includes('How a tail makes drag') &&
+      (await js<boolean>(
         m,
         "document.querySelectorAll('.typed ol ol ol li').length===2",
       )),
@@ -226,7 +237,7 @@ export const run = async t => {
   await shot(m, 'typed.notes');
   await pick('Flashcards');
   say(
-    /ready/.test(await text('#fit')),
+    (await text('#fit')).includes('ready'),
     'the flashcards of what is read',
     (await text('#fit')).slice(0, 120),
   );
@@ -249,12 +260,12 @@ export const run = async t => {
   // the windows beside it
   await pick('Class notes');
   const pen = await opens(
-    () => js(m, "document.querySelector('.page1').click()"),
+    async () => js(m, "document.querySelector('.page1').click()"),
     'pages',
   );
   say(
-    /2027\.01\.28\.notes\.pdf/.test(
-      decodeURIComponent(await js(pen, 'location.href')),
+    decodeURIComponent(await js<string>(pen, 'location.href')).includes(
+      '2027.01.28.notes.pdf',
     ),
     'what was written with the pen',
   );
@@ -262,9 +273,12 @@ export const run = async t => {
   await calm();
   await shot(pen, 'written.notes');
   await shut(pen);
-  const book = await opens(() => js(m, `pane.open('${C}|${K(4)}')`), 'pages');
+  const book = await opens(
+    async () => js(m, `pane.open('${C}|${K(4)}')`),
+    'pages',
+  );
   say(
-    /18-4/.test(await js(book, 'document.body.innerText')),
+    (await js<string>(book, 'document.body.innerText')).includes('18-4'),
     'the book, where its section goes on',
   );
   await wait(500);
@@ -272,7 +286,7 @@ export const run = async t => {
   await shot(book, 'textbook');
   await shut(book);
   const w = await opens(
-    () => js(m, `document.querySelector('[data-k="ow${K(4)}"]').click()`),
+    async () => js(m, `document.querySelector('[data-k="ow${K(4)}"]').click()`),
     'pages',
   );
   await wait(500);
@@ -281,12 +295,12 @@ export const run = async t => {
   await shot(w, 'worksheet');
   await shut(w);
   const v = await opens(
-    () => js(m, `pane.open('${C}|vid:madeup01802')`),
+    async () => js(m, `pane.open('${C}|vid:madeup01802')`),
     'vid',
   );
   say(
-    !!(await until(() =>
-      js(v, "document.querySelector('video').currentTime>1440"),
+    !!(await until(async () =>
+      js<boolean>(v, "document.querySelector('video').currentTime>1440"),
     )),
     'the vid goes on from where it stopped',
   );

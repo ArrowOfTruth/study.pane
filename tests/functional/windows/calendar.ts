@@ -1,40 +1,45 @@
 // the calendar: the first view beside a chapter, the classes from schedule.md,
 // what you put on a day, moving it, and its screens without the room for a
 // panel
-export const run = async t => {
+import {sure} from '../../../apps/shared/rules/sure.ts';
+import type {Shown} from '../../../apps/shared/page/pane.ts';
+import type {ShownReading} from '../../../apps/shared/rules/list.ts';
+import type {WindowTest} from '../../helpers/window.kit.ts';
+
+export const run: WindowTest['run'] = async t => {
   const {say, calm, until, byKind, js, clock, shot, J} = t;
-  const m = await until(() => byKind('main')[0]);
-  await until(() => js(m, "!!document.querySelector('.row')"));
+  const m = sure(await until(() => byKind('main')[0]), 'the main window');
+  await until(async () => js<boolean>(m, "!!document.querySelector('.row')"));
   await js(m, "show('kite.101','lec','kite.101/lec/ch.18')");
   const C = 'kite.101';
-  const K = n => `read:ch.18:hale:18-${n}`;
+  const K = (n: number) => `read:ch.18:hale:18-${n}`;
   const NOW = '2027-02-02';
-  const size = async (w, h) => {
+  const size = async (w: number, h: number) => {
     m.setMinimumSize(300, 300);
     m.setContentSize(w, h);
     await calm();
   };
-  const text = q =>
-    js(
+  const text = async (q: string) =>
+    js<string>(
       m,
       `document.querySelector(${JSON.stringify(q)})?.innerText.replace(/\\s+/g,' ')||''`,
     );
-  const click = q =>
+  const click = async (q: string) =>
     js(m, `document.querySelector(${JSON.stringify(q)}).click()`);
   // also what's behind "3 more"
-  const key = async k => {
+  const key = async (k: string) => {
     m.webContents.sendInputEvent({type: 'keyDown', keyCode: k});
     m.webContents.sendInputEvent({type: 'keyUp', keyCode: k});
     await calm();
   };
-  const plan = async (k, d) => {
+  const plan = async (k: string, d: string | null) => {
     await js(m, `pane.plan('${C}|${k}',${d ? `'${d}'` : null})`);
     await calm();
   };
-  const day = n => J(C)?.items[K(n)]?.planned;
-  const on = d => text(`[data-k="d${d}"]`);
-  const holds = d =>
-    js(
+  const day = (n: number) => J(C)?.items[K(n)]?.planned;
+  const on = async (d: string) => text(`[data-k="d${d}"]`);
+  const holds = async (d: string) =>
+    js<string>(
       m,
       `document.querySelector('[data-k="d${d}"] .entries').textContent.replace(/\\s+/g,' ')`,
     );
@@ -46,14 +51,16 @@ export const run = async t => {
   await js(m, `show('${C}','lec','kite.101/lec/ch.18')`);
   await pretend();
   await calm();
-  const V = await js(m, 'pane.view(false)');
-  const u = V.courses
-    .find(c => c.code === 'kite.101')
-    .groups.flatMap(g => g.units)
-    .find(x => x.scope === 'ch.18');
+  const V = await js<Shown>(m, 'pane.view(false)');
+  const u = sure(
+    V.courses
+      .find(c => c.code === 'kite.101')
+      ?.groups.flatMap(g => g.units)
+      .find(x => x.scope === 'ch.18'),
+  );
   const vids = u.items.filter(i => i.type === 'vid');
   say(
-    await js(
+    await js<boolean>(
       m,
       "menus.open('menu');[...document.querySelectorAll('.tools .tool .name')].map(b=>b.textContent).join()==='Full screen,Whole window,Calendar,Flashcards,Study guide,Course map,Concept map,Class notes,Syllabus,Add files,Sync,Settings'&&document.querySelector('.tool[aria-pressed=true] .name').textContent==='Calendar'",
     ),
@@ -68,12 +75,12 @@ export const run = async t => {
     await text('.going'),
   );
   say(
-    /101 Ch 18, 28/.test(await holds(NOW)) &&
-      /101 Ex 42/.test(await holds(NOW)) &&
-      /101 Quiz 2/.test(await holds(NOW)) &&
-      /101 Exam 1/.test(await holds('2027-02-11')) &&
-      /101 Practical 1/.test(await holds('2027-02-16')) &&
-      /102 Exam 1/.test(await holds('2027-02-15')),
+    (await holds(NOW)).includes('101 Ch 18, 28') &&
+      (await holds(NOW)).includes('101 Ex 42') &&
+      (await holds(NOW)).includes('101 Quiz 2') &&
+      (await holds('2027-02-11')).includes('101 Exam 1') &&
+      (await holds('2027-02-16')).includes('101 Practical 1') &&
+      (await holds('2027-02-15')).includes('102 Exam 1'),
     'every course: classes, quizzes, exams, and practicals',
     [await holds(NOW), await holds('2027-02-11'), await holds('2027-02-15')],
   );
@@ -83,13 +90,13 @@ export const run = async t => {
   await plan(K(2), '2027-01-31');
   await plan(K(4), NOW);
   await plan(K(5), NOW);
-  await plan(vids[0].id, '2027-02-01');
-  await plan(vids[1].id, '2027-02-03');
+  await plan(sure(vids[0]).id, '2027-02-01');
+  await plan(sure(vids[1]).id, '2027-02-03');
   await plan(K(6), '2027-02-04');
-  await js(m, `pane.mark('${C}|${vids[0].id}',true)`);
+  await js(m, `pane.mark('${C}|${sure(vids[0]).id}',true)`);
   await js(
     m,
-    `pane.watched('${C}|${vids[1].id}',{at:1450,length:4000,pieces:[[0,1450]]})`,
+    `pane.watched('${C}|${sure(vids[1]).id}',{at:1450,length:4000,pieces:[[0,1450]]})`,
   );
   await calm();
   say(
@@ -97,9 +104,9 @@ export const run = async t => {
     'a day is kept with your progress',
   );
   say(
-    /18-4/.test(await on(NOW)) &&
-      /Lark 2/.test(await on('2027-02-03')) &&
-      (await js(
+    (await on(NOW)).includes('18-4') &&
+      (await on('2027-02-03')).includes('Lark 2') &&
+      (await js<boolean>(
         m,
         `!!document.querySelector('[data-k="d${NOW}"] .entry.read')&&!!document.querySelector('[data-k="d2027-02-03"] .entry.vid')&&!!document.querySelector('[data-k="d2027-02-01"] .entry.done')`,
       )),
@@ -108,7 +115,12 @@ export const run = async t => {
   );
   // a bar for everything on a day: the course by its number in its own color, a
   // black line, and what it is in that one's color
-  const bars = await js(
+  const bars = await js<{
+    bad: unknown[];
+    of: number;
+    seen: string;
+    key: boolean;
+  }>(
     m,
     `(()=>{const root=getComputedStyle(document.documentElement),rgb=n=>{const e=document.createElement('i');e.style.color='var(--'+n+')';document.body.append(e);const c=getComputedStyle(e).color;e.remove();return c},want={read:'read',lec:'read',lab:'lab',quiz1:'quiz',test:'accent',vid:'vid',done:'done'},of={},bad=[],seen=new Set();
   for(const e of document.querySelectorAll('.day .entry:not(.more, .off)')){const k=e.classList[1],co=e.querySelector('.co'),n=e.dataset.course;seen.add(k);if(!co||e.querySelector('svg')||getComputedStyle(e).backgroundColor!==rgb(want[k])||getComputedStyle(co).backgroundColor!==rgb('course-'+n)||getComputedStyle(co).borderRightColor!==rgb('split')||!(parseFloat(getComputedStyle(co).borderRightWidth)>=1)||(of[n]||=co.textContent)!==co.textContent)bad.push(e.textContent)}
@@ -124,23 +136,23 @@ export const run = async t => {
   );
   await shot(m, 'month');
   // which courses show: all, one, or some together
-  const picked = () =>
-    js(
+  const picked = async () =>
+    js<string>(
       m,
       "[...document.querySelectorAll('.filter .btn[aria-pressed=true]')].map(b=>b.textContent).join()",
     );
-  const courses = () =>
-    js(
+  const courses = async () =>
+    js<string>(
       m,
       "[...new Set([...document.querySelectorAll('.day .entry .co')].map(e=>e.textContent))].sort().join()",
     );
-  const left = () =>
-    js(
+  const left = async () =>
+    js<string>(
       m,
       "[...document.querySelectorAll('.group2 h3')].map(e=>e.textContent).join()",
     );
   say(
-    (await js(
+    (await js<string>(
       m,
       "[...document.querySelectorAll('.filter .btn')].map(b=>b.textContent).join()",
     )) === 'All,CLAY 110,FERN 115,GEAR 120,KITE 101,TIDE 102,WOOL 130' &&
@@ -180,12 +192,15 @@ export const run = async t => {
     'with the last one off, it is all of them again',
   );
   await js(m, 'document.activeElement.blur()');
-  const turns = [];
+  const turns: string[] & {kept?: string} = [];
   for (let n = 0; n < 7; n++) {
     await key('KC');
     turns.push(await picked());
     if (n === 4) {
-      turns.kept = await js(m, "localStorage.getItem('calendar.courses')");
+      turns.kept = await js<string>(
+        m,
+        "localStorage.getItem('calendar.courses')",
+      );
     }
   }
   say(
@@ -206,7 +221,7 @@ export const run = async t => {
   await key('Escape');
   say(
     (await picked()) === 'KITE 101,TIDE 102' &&
-      /101 18-9/.test(await holds(NOW)),
+      (await holds(NOW)).includes('101 18-9'),
     'putting something of another course on a day shows that course too',
     await picked(),
   );
@@ -225,7 +240,7 @@ export const run = async t => {
     L,
   );
   say(
-    await js(
+    await js<boolean>(
       m,
       "(()=>{const a=document.querySelector('.day1').getBoundingClientRect(),b=document.querySelector('.left2').getBoundingClientRect();return b.left>=a.right&&Math.abs(a.top-b.top)<3&&[...document.querySelectorAll('button.left3')].every(r=>Math.abs(r.children[0].getBoundingClientRect().bottom-r.children[1].getBoundingClientRect().bottom)<4)})()",
     ),
@@ -236,8 +251,8 @@ export const run = async t => {
   await calm();
   say(
     (await text('.whole')).startsWith('Thursday, February 11 in 9 days') &&
-      /KITE 101 Exam 1 /.test(await text('.day1')) &&
-      /Ch 18/.test(await text('.day1')),
+      (await text('.day1')).includes('KITE 101 Exam 1 ') &&
+      (await text('.day1')).includes('Ch 18'),
     'a click on an exam: its day, and its chapters',
     await text('.day1'),
   );
@@ -249,12 +264,12 @@ export const run = async t => {
       /KITE 101 LAB 8:00-9:50 AM, 104 .*Lab manual, Ex 43/.test(W) &&
       /Txtbk, Ch 28 28-1 .* 1010/.test(W) &&
       W.indexOf('LAB') < W.indexOf('KITE 101 LEC') &&
-      (await js(
+      (await js<boolean>(
         m,
         "document.querySelectorAll('.class2 > .band').length===2&&(a=>a.right-a.left<40&&a.left-document.querySelector('.dayrow h2').getBoundingClientRect().right<16)(document.querySelector('[data-k=\"a2027-02-04\"]').getBoundingClientRect())",
       )) &&
-      /Professor Wren's slides: not added yet/.test(W) &&
-      /Quiz 1, parts/.test(W),
+      W.includes("Professor Wren's slides: not added yet") &&
+      W.includes('Quiz 1, parts'),
     'a click on a day: the small + beside its name, and a card for each class with what it covers',
     W.slice(0, 300),
   );
@@ -263,15 +278,20 @@ export const run = async t => {
     m,
     `[...document.querySelectorAll('.whole .row.line')].find(b=>b.innerText.startsWith('28-2')).click()`,
   );
-  const w = await until(() => byKind('pages')[0]);
-  const q = await until(() => js(w, 'location.search').catch(() => 0));
-  const s282 = V.courses
-    .find(c => c.code === 'kite.101')
-    .groups.flatMap(g => g.units)
-    .find(x => x.scope === 'ch.28')
-    .items.find(i => i.section === '28-2');
+  const w = sure(await until(() => byKind('pages')[0]), 'the pages window');
+  const q = await until(async () =>
+    js<string>(w, 'location.search').catch(() => 0),
+  );
+  const s282 = sure(
+    V.courses
+      .find(c => c.code === 'kite.101')
+      ?.groups.flatMap(g => g.units)
+      .find(x => x.scope === 'ch.28'),
+  ).items.find(
+    (i): i is ShownReading => 'section' in i && i.section === '28-2',
+  );
   say(
-    Number(new URLSearchParams(q).get('page')) === s282.first,
+    Number(new URLSearchParams(String(q)).get('page')) === sure(s282).first,
     'its section opens the book there',
     q,
   );
@@ -281,22 +301,25 @@ export const run = async t => {
   await calm();
   // moving
   await js(m, `document.querySelector('[data-k="w${C}|${K(6)}"]').focus()`);
-  await key('Right', 700);
+  await key('Right');
   say(
     day(6) === '2027-02-05' &&
       (await text('.dayrow h2')) === 'Friday, February 5' &&
-      (await js(m, `document.activeElement.dataset.k==='w${C}|${K(6)}'`)),
+      (await js<boolean>(
+        m,
+        `document.activeElement.dataset.k==='w${C}|${K(6)}'`,
+      )),
     'the right arrow moves it a day, and it keeps the keyboard',
     [day(6), await text('.dayrow h2')],
   );
-  await key('Left', 700);
+  await key('Left');
   say(day(6) === '2027-02-04', 'the left arrow moves it back');
   await click(`[data-k="cm${C}|${K(6)}"]`);
   await calm();
   say(
     (await text('.ask')).startsWith('Move 18-6 Now on Thursday, February 4') &&
-      /11 exam/.test(await text('.ask')) &&
-      /Fri, Feb 5/.test(await text('.ask .end2')),
+      (await text('.ask')).includes('11 exam') &&
+      (await text('.ask .end2')).includes('Fri, Feb 5'),
     'Move shows where it is, and the exams',
     await text('.ask'),
   );
@@ -306,7 +329,7 @@ export const run = async t => {
   await calm();
   say(
     day(6) === '2027-02-08' &&
-      (await js(m, "!document.querySelector('dialog')")),
+      (await js<boolean>(m, "!document.querySelector('dialog')")),
     'and puts it on the day you pick',
   );
   await click('[data-k="d2027-02-08"]');
@@ -314,14 +337,17 @@ export const run = async t => {
   await calm();
   await click('[data-k="off"]');
   await calm();
-  say(day(6) === null && !/18-6/.test(await on('2027-02-08')), 'Take it off');
+  say(
+    day(6) === null && !(await on('2027-02-08')).includes('18-6'),
+    'Take it off',
+  );
   await click('[data-k="a2027-02-08"]');
   say(
     !!(await until(
       async () => (await text('.ask h2')).startsWith('Put on Mon, Feb 8'),
       4000,
     )) &&
-      (await js(m, "document.querySelector('.ask select').value")) ===
+      (await js<string>(m, "document.querySelector('.ask select').value")) ===
         `kite.101|${u.path}`,
     '+ lists this chapter',
   );
@@ -332,7 +358,7 @@ export const run = async t => {
   say(
     day(7) === '2027-02-08' &&
       day(8) === '2027-02-08' &&
-      (await js(
+      (await js<boolean>(
         m,
         "document.querySelectorAll('.ask [aria-pressed=true]').length===2",
       )),
@@ -341,14 +367,20 @@ export const run = async t => {
   await shot(m, 'choose');
   await js(
     m,
-    "(()=>{const s=document.querySelector('.ask select');s.value=[...s.options].find(o=>/tide.*ch.03/.test(o.value)).value;s.onchange({target:s})})()",
+    "(()=>{const s=document.querySelector('.ask select');s.value=[...s.options].find(o=>/tide.*ch.03/.test(o.value)).value;s.dispatchEvent(new Event('change',{bubbles:true}))})()",
   );
   say(
-    await js(m, "document.querySelectorAll('.pickfrom button').length>3"),
+    await js<boolean>(
+      m,
+      "document.querySelectorAll('.pickfrom button').length>3",
+    ),
     'from any chapter of any course',
   );
   await key('Escape');
-  say(await js(m, "!document.querySelector('dialog')"), 'Esc closes it');
+  say(
+    await js<boolean>(m, "!document.querySelector('dialog')"),
+    'Esc closes it',
+  );
   await js(
     m,
     `(()=>{const d=new DataTransfer(),from=document.querySelector('[data-k="n${K(9)}"]').closest('[draggable]'),to=document.querySelector('[data-k="d2027-02-10"]');from.dispatchEvent(new DragEvent('dragstart',{dataTransfer:d,bubbles:true}));to.dispatchEvent(new DragEvent('drop',{dataTransfer:d,bubbles:true}))})()`,
@@ -376,8 +408,8 @@ export const run = async t => {
   await key('KV');
   say(
     (await text('.calhead h2')) === 'This week' &&
-      /Tue 2/.test(await text('.days')) &&
-      /KITE 101 Exam 1/.test(await text('.left2')),
+      (await text('.days')).includes('Tue 2') &&
+      (await text('.left2')).includes('KITE 101 Exam 1'),
     'KV: the week, with the same under it',
     await text('.calhead'),
   );
@@ -387,7 +419,7 @@ export const run = async t => {
   say(
     (await text('.calhead h2')) === 'This week' &&
       /^Thursday, February 4 .*Txtbk, Ch 28/.test(await text('.whole')) &&
-      (await js(
+      (await js<boolean>(
         m,
         "document.querySelector('.oneday.picked').dataset.day==='2027-02-04'",
       )),
@@ -398,26 +430,26 @@ export const run = async t => {
   await key('Left');
   await key('Left');
   say(
-    (await js(m, 'document.activeElement.dataset.k')) === `d${NOW}` &&
-      /Txtbk, Ch 18 Txtbk, Ch 28/.test(await text('.whole')),
+    (await js<string>(m, 'document.activeElement.dataset.k')) === `d${NOW}` &&
+      (await text('.whole')).includes('Txtbk, Ch 18 Txtbk, Ch 28'),
     'the arrows go from day to day here too',
     await text('.whole'),
   );
   const quiz =
     (await text(`[data-k="l${NOW}${C}lab"]`)) +
     (await text(`[data-k="l${NOW}${C}lec"]`));
-  say(/Quiz 2/.test(quiz), 'a class with a quiz says so', quiz);
+  say(quiz.includes('Quiz 2'), 'a class with a quiz says so', quiz);
   await key('KK');
   say(
-    (await js(m, "document.body.classList.contains('big')")) &&
-      /January 31 to February 6/.test(await text('.calhead h2')),
+    (await js<boolean>(m, "document.body.classList.contains('big')")) &&
+      (await text('.calhead h2')).includes('January 31 to February 6'),
     'KK: on the whole window',
   );
   await shot(m, 'week.big');
   await key('KV');
   await shot(m, 'month.big');
   say(
-    await js(
+    await js<boolean>(
       m,
       "document.querySelector('.grid').getBoundingClientRect().bottom<=document.querySelector('.under').getBoundingClientRect().top&&document.querySelector('.day1').getBoundingClientRect().right<=document.querySelector('.left2').getBoundingClientRect().left",
     ),
@@ -425,26 +457,28 @@ export const run = async t => {
   );
   await key('KK');
   say(
-    await js(m, "!document.body.classList.contains('big')"),
+    await js<boolean>(m, "!document.body.classList.contains('big')"),
     'KK again: beside the chapter',
   );
   await key('MM');
   say(
-    !!(await until(() => js(m, "!!document.querySelector('.box')"))),
+    !!(await until(async () =>
+      js<boolean>(m, "!!document.querySelector('.box')"),
+    )),
     'MM: the concept map',
   );
   await js(m, `pane.mark('${C}|${K(5)}',true)`);
   await calm();
   say(
-    await js(m, "!!document.querySelector('.box')"),
+    await js<boolean>(m, "!!document.querySelector('.box')"),
     'it stays there after a change',
   );
   await key('KK');
   say(
-    await js(m, "!!document.querySelector('.cal')"),
+    await js<boolean>(m, "!!document.querySelector('.cal')"),
     'KK: back to the calendar',
   );
-  const wide1 = await js(
+  const wide1 = await js<[number, ...string[]]>(
     m,
     "(()=>{const M=document.querySelector('main'),r=M.getBoundingClientRect();return [M.scrollWidth-M.clientWidth,...[...M.querySelectorAll('*')].filter(e=>e.getBoundingClientRect().right>r.left+M.clientWidth+1).slice(0,6).map(e=>e.className+':'+e.tagName+Math.round(e.getBoundingClientRect().right-r.left-M.clientWidth))]})()",
   );
@@ -454,20 +488,20 @@ export const run = async t => {
     'it never says when to do anything',
   );
   await clock(m, '2026-12-24', 6);
-  const day0 = await js(
+  const day0 = await js<string>(
     m,
     String.raw`draw();document.querySelector('.whole').innerText.replace(/\s+/g,' ')`,
   );
   say(
-    /Next class: Tue, Jan 19/.test(day0),
+    day0.includes('Next class: Tue, Jan 19'),
     'before the term, a way to the first class',
     day0,
   );
   await pretend();
   // nothing is cut off, at any width: on a day of the month, in the week, or
   // under them. Next month too, which has a break
-  const cut = () =>
-    js(
+  const cut = async () =>
+    js<string[]>(
       m,
       `[...document.querySelectorAll('.cal .entry:not([hidden]) .words1, .cal .t, .cal h3, .cal .btn, .cal .lesson strong, .cal .quiz2, .cal .left3 > *')].filter(e=>e.offsetWidth&&(e.scrollWidth>e.clientWidth+1||e.matches('.t')&&e.scrollHeight>e.clientHeight+1||e.closest('.day, .oneday')&&e.getBoundingClientRect().right>e.closest('.day, .oneday').getBoundingClientRect().right)).map(e=>e.className+' '+e.textContent)`,
     );
@@ -504,13 +538,13 @@ export const run = async t => {
   // without the room for a panel
   await size(1000, 800);
   say(
-    await js(m, "document.getElementById('fit').hidden"),
+    await js<boolean>(m, "document.getElementById('fit').hidden"),
     'in a smaller window the chapter has the room',
   );
   await click('[data-k="until"]');
   await calm();
   say(
-    await js(
+    await js<boolean>(
       m,
       "!document.getElementById('fit').hidden&&!document.querySelector('main').offsetWidth&&!!document.querySelector('.cal')",
     ),
@@ -519,7 +553,10 @@ export const run = async t => {
   await shot(m, 'window.1000');
   await click('[data-k="close"]');
   await calm();
-  say(await js(m, "document.getElementById('fit').hidden"), 'and closes');
+  say(
+    await js<boolean>(m, "document.getElementById('fit').hidden"),
+    'and closes',
+  );
   await size(412, 890);
   await js(m, 'side(true)');
   await calm();
@@ -533,7 +570,7 @@ export const run = async t => {
   await calm();
   await shot(m, 'phone.month');
   say(
-    await js(
+    await js<boolean>(
       m,
       "parseFloat(getComputedStyle(document.querySelector('.day .co')).width)<=8&&document.querySelector('.left2').getBoundingClientRect().top>=document.querySelector('.day1').getBoundingClientRect().bottom",
     ),
@@ -556,7 +593,7 @@ export const run = async t => {
   await calm();
   await shot(m, 'phone.day');
   say(
-    await js(m, 'document.documentElement.scrollWidth<=innerWidth'),
+    await js<boolean>(m, 'document.documentElement.scrollWidth<=innerWidth'),
     'nothing goes past its side',
   );
   await click(`[data-k="cm${C}|${K(4)}"]`);
@@ -567,7 +604,7 @@ export const run = async t => {
   await click('[data-k="close"]');
   await calm();
   say(
-    await js(
+    await js<boolean>(
       m,
       "document.getElementById('fit').hidden&&!!document.querySelector('nav').offsetWidth",
     ),

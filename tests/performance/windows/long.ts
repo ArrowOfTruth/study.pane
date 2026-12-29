@@ -2,23 +2,32 @@
 // again and again. What it held is let go of, so it doesn't get slower or
 // larger
 import {ipcMain} from 'electron';
+import {sure} from '../../../apps/shared/rules/sure.ts';
+import type {Kind} from '../../../apps/windows/window.ts';
+import type {WindowTest} from '../../helpers/window.kit.ts';
 
-export const run = async t => {
+export const run: WindowTest['run'] = async t => {
   const {say, wait, calm, until, wins, byKind, js} = t;
-  const m = await until(() => byKind('main')[0]);
-  await until(() => js(m, "!!document.querySelector('.row')"));
+  const m = sure(await until(() => byKind('main')[0]), 'the main window');
+  await until(async () => js<boolean>(m, "!!document.querySelector('.row')"));
   await js(m, "localStorage.setItem('answers','closed')");
   await calm();
-  const ids = await js(
+  const ids = await js<{vid: string; book: string; units: string[]}>(
     m,
     "pane.view().then(v=>{const c=v.courses.find(c=>c.code==='kite.101'),u=c.groups.flatMap(g=>g.units).find(u=>u.scope==='ch.18');return {vid:u.items.find(i=>i.type==='vid'&&i.file).id,book:u.items.find(i=>i.type==='reading'&&i.file).id,units:c.groups.filter(g=>g.side==='lec').flatMap(g=>g.units).map(u=>u.path)}})",
   );
   m.webContents.debugger.attach();
-  const cdp = (c, a) => m.webContents.debugger.sendCommand(c, a);
+  const cdp = async <T = unknown>(c: string, a?: object): Promise<T> =>
+    // oxlint-disable-next-line typescript/no-unsafe-return -- the caller says what Chrome answers
+    m.webContents.debugger.sendCommand(c, a);
   const holds = async () => {
     await cdp('HeapProfiler.collectGarbage');
     await cdp('HeapProfiler.collectGarbage');
-    const d = await cdp('Memory.getDOMCounters');
+    const d = await cdp<{
+      documents: number;
+      nodes: number;
+      jsEventListeners: number;
+    }>('Memory.getDOMCounters');
     return {
       ...d,
       windows: wins().length,
@@ -45,8 +54,8 @@ export const run = async t => {
       'calendar',
     ]) {
       await js(m, `tools.open('${k}')`);
-      await until(() =>
-        js(m, "!document.querySelector('#fit [aria-busy=true]')"),
+      await until(async () =>
+        js<boolean>(m, "!document.querySelector('#fit [aria-busy=true]')"),
       );
       await wait(120);
     }
@@ -56,13 +65,13 @@ export const run = async t => {
     for (const [id, kind] of [
       [ids.vid, 'vid'],
       [ids.book, 'pages'],
-    ]) {
+    ] satisfies Array<[string, Kind]>) {
       await js(m, `pane.open('kite.101|${id}')`);
-      const w = await until(() => byKind(kind)[0]);
+      const w = sure(await until(() => byKind(kind)[0]), 'the window');
       await until(
-        () =>
+        async () =>
           w.isDestroyed() ||
-          js(w, "document.readyState==='complete'").catch(() => 0),
+          js<boolean>(w, "document.readyState==='complete'").catch(() => 0),
       );
       w.close();
       await until(() => !byKind(kind).length);

@@ -4,32 +4,45 @@
 import {ipcMain, nativeTheme, shell} from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
+import {sure} from '../../../apps/shared/rules/sure.ts';
+import type {ColorsFile} from '../../../apps/shared/rules/palette.ts';
+import type {BrowserWindow} from 'electron';
+import type {WindowTest} from '../../helpers/window.kit.ts';
 
-export const run = async t => {
+export const run: WindowTest['run'] = async t => {
   const {say, until, byKind, js, shot, J, D} = t;
   const LIGHT = 'rgb(227, 223, 212)';
   // as where the pane was installed
   let v = {version: '2026.12.1', newer: '', said: ''};
-  const went = [];
+  const went: string[] = [];
   ipcMain.removeHandler('update');
-  ipcMain.handle('update', (e, go) => {
+  ipcMain.handle('update', (_e, go: unknown) => {
     if (go) went.push(v.newer || 'look');
     return v;
   });
-  const m = await until(() => byKind('main')[0]);
-  await until(() => js(m, "!!document.querySelector('.row')"));
+  const m = sure(await until(() => byKind('main')[0]), 'the main window');
+  await until(async () => js<boolean>(m, "!!document.querySelector('.row')"));
   await js(m, 'pane.settings()');
-  const s = await until(() => byKind('settings')[0]);
-  await until(() =>
-    js(s, String.raw`!!document.querySelector('[data-k=\'line.play\']')`).catch(
-      () => 0,
-    ),
+  const s = sure(
+    await until(() => byKind('settings')[0]),
+    'the settings window',
+  );
+  await until(async () =>
+    js<boolean>(
+      s,
+      String.raw`!!document.querySelector('[data-k=\'line.play\']')`,
+    ).catch(() => 0),
   );
   for (const w of [m, s]) {
     say(
-      (await js(w, 'getComputedStyle(document.body).backgroundColor')) ===
-        LIGHT &&
-        !(await js(w, "matchMedia('(prefers-color-scheme: dark)').matches")),
+      (await js<string>(
+        w,
+        'getComputedStyle(document.body).backgroundColor',
+      )) === LIGHT &&
+        !(await js<boolean>(
+          w,
+          "matchMedia('(prefers-color-scheme: dark)').matches",
+        )),
       'light',
     );
   }
@@ -41,31 +54,32 @@ export const run = async t => {
   );
   say(
     /The course folders were read \d+:\d\d [AP]M today/.test(
-      await js(s, "document.getElementById('asof').textContent"),
+      await js<string>(s, "document.getElementById('asof').textContent"),
     ),
     'Settings says how new the list is',
-    await js(s, "document.getElementById('asof').textContent"),
+    await js<string>(s, "document.getElementById('asof').textContent"),
   );
   // the keys
-  const said = () => js(s, 'said.textContent');
-  const keys = () => js(m, 'pane.keys()');
-  const on = () => js(s, 'waiting&&waiting.a');
-  const open = a =>
-    js(
+  const said = async () => js<string>(s, 'said.textContent');
+  const keys = async () =>
+    js<Record<'slides' | 'cards' | 'full', string[]>>(m, 'pane.keys()');
+  const on = async () => js<string | null>(s, 'waiting&&waiting.a');
+  const open = async (a: string) =>
+    js<boolean | undefined>(
       s,
       `(b=>b.getAttribute('aria-expanded')==='true'||b.click())(document.querySelector('[data-k="line.${a}"]'))`,
     );
-  const pick = async a => {
+  const pick = async (a: string) => {
     await open(a);
     await js(s, `document.querySelector('[data-k="${a}"]').click()`);
   };
-  const press = o =>
-    js(
+  const press = async (o: object) =>
+    js<boolean>(
       s,
       `document.dispatchEvent(new KeyboardEvent('keydown',{bubbles:true,cancelable:true,...${JSON.stringify(o)}}))`,
     );
   const first = await keys();
-  const real = async k => {
+  const real = async (k: string) => {
     s.webContents.sendInputEvent({type: 'keyDown', keyCode: k});
     await t.calm();
   };
@@ -77,13 +91,13 @@ export const run = async t => {
   );
   await press({key: 'Tab'});
   say(
-    /can't be used/.test(await said()) && (await on()) === 'slides',
+    (await said()).includes("can't be used") && (await on()) === 'slides',
     'Tab is refused, and it goes on waiting',
     await said(),
   );
   await press({key: 'f'});
   say(
-    /second letter/.test(await said()),
+    (await said()).includes('second letter'),
     'one letter waits for its second',
     await said(),
   );
@@ -122,18 +136,24 @@ export const run = async t => {
     !!(await until(async () => !(await keys()).slides.length)),
     'Backspace leaves it with none',
   );
-  await until(() =>
-    js(s, "document.querySelector('[data-k=slides]').textContent==='None'"),
+  await until(async () =>
+    js<boolean>(
+      s,
+      "document.querySelector('[data-k=slides]').textContent==='None'",
+    ),
   );
-  for (const a of ['slides', 'cards', 'full']) {
+  for (const a of ['slides', 'cards', 'full'] as const) {
     await open(a);
     await js(s, `document.querySelector('[data-k="reset.${a}"]').click()`);
     say(
       !!(await until(
         async () => (await keys())[a].join(',') === first[a].join(','),
       )) &&
-        !!(await until(() =>
-          js(s, `document.querySelector('[data-k="reset.${a}"]').disabled`),
+        !!(await until(async () =>
+          js<boolean>(
+            s,
+            `document.querySelector('[data-k="reset.${a}"]').disabled`,
+          ),
         )),
       `Reset puts it back: ${a}`,
     );
@@ -147,16 +167,16 @@ export const run = async t => {
   );
   // the calendar's colors: only the approved ones, each once in its list, kept
   // in this device's own file, and in every window at once
-  const sw = (l, w, n) =>
+  const sw = async (l: string, w: number | string, n: number) =>
     js(s, `document.querySelector('[data-k="${l}.${w}.${n}"]').click()`);
-  const says = () =>
-    js(s, "document.querySelector('.colors > .small').textContent");
-  const row = (l, w) =>
-    js(
+  const says = async () =>
+    js<string>(s, "document.querySelector('.colors > .small').textContent");
+  const row = async (l: string, w: number | string) =>
+    js<number>(
       s,
       `[...document.querySelectorAll('[data-k^="${l}.${w}."]')].findIndex(b=>b.getAttribute('aria-pressed')==='true')+1`,
     );
-  const all = async l =>
+  const all = async (l: string) =>
     Promise.all(
       (l === 'items'
         ? [0, 1, 2, 3, 4, 5]
@@ -168,25 +188,26 @@ export const run = async t => {
             'tide.102',
             'wool.130',
           ]
-      ).map(w => row(l, w)),
+      ).map(async w => row(l, w)),
     );
-  const mine = () => J('all.colors') || {};
-  const look = (w, q, p = 'backgroundColor') =>
-    js(
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- J reads any of the pane's files: this one is the colors'
+  const mine = () => (J('all.colors') ?? {}) as Partial<ColorsFile>;
+  const look = async (w: BrowserWindow, q: string, p = 'backgroundColor') =>
+    js<string>(
       w,
       `getComputedStyle(document.querySelector(${JSON.stringify(q)})).${p}`,
     );
   const RED = 'rgb(208, 20, 44)';
   const PURPLE = 'rgb(123, 58, 148)';
   const BLUE = 'rgb(26, 95, 192)';
-  await until(() =>
-    js(s, "document.querySelectorAll('.colors .crow').length===12"),
+  await until(async () =>
+    js<boolean>(s, "document.querySelectorAll('.colors .crow').length===12"),
   );
   const began = await all('courses');
   say(
     (await all('items')).join(',') === '1,2,3,4,5,6' &&
-      [...began].toSorted().join(',') === '1,2,3,4,5,6' &&
-      (await js(
+      [...began].toSorted((a, b) => a - b).join(',') === '1,2,3,4,5,6' &&
+      (await js<boolean>(
         s,
         "document.querySelectorAll('.colors .sw').length===72&&!document.querySelector('.colors input')&&[...document.querySelectorAll('.headrow .btn')].every(b=>b.disabled)",
       )),
@@ -195,7 +216,7 @@ export const run = async t => {
   );
   await sw('items', 1, 3);
   say(
-    !!(await until(() => mine().items?.is.join(',') === '1,3,2,4,5,6')) &&
+    !!(await until(() => mine().items?.is?.join(',') === '1,3,2,4,5,6')) &&
       (await all('items')).join(',') === '1,3,2,4,5,6' &&
       (await says()) === 'Lab is red now, and Quiz is purple.',
     'one that is taken trades places, and it says so',
@@ -208,8 +229,8 @@ export const run = async t => {
     'the week above shows it',
   );
   say(
-    !!(await until(() =>
-      js(
+    !!(await until(async () =>
+      js<boolean>(
         m,
         "document.documentElement.style.getPropertyValue('--is-lab')==='var(--quiz)'",
       ),
@@ -217,30 +238,32 @@ export const run = async t => {
     'and so does the main screen',
   );
   say(
-    (await js(
+    (await js<string>(
       m,
       "(()=>{const e=document.createElement('span');e.className='entry quiz1';document.body.append(e);const c=getComputedStyle(e).backgroundColor;e.remove();return c})()",
     )) === PURPLE,
     'with its calendar',
   );
   const [k, t2] = [began[3], began[4]];
-  await sw('courses', 'kite.101', t2);
+  await sw('courses', 'kite.101', sure(t2));
   say(
-    !!(await until(() => mine().courses?.is['kite.101'] === t2)) &&
-      mine().courses.is['tide.102'] === k &&
+    !!(await until(() => mine().courses?.is?.['kite.101'] === t2)) &&
+      sure(mine().courses?.is)['tide.102'] === k &&
       /^KITE 101 is \w+ now, and TIDE 102 is \w+\.$/.test(await says()),
     'two courses trade as well',
     await says(),
   );
   say(
-    !!(await until(() => js(m, `colors.of(data.courses)['kite.101']===${t2}`))),
+    !!(await until(async () =>
+      js<boolean>(m, `colors.of(data.courses)['kite.101']===${t2}`),
+    )),
     'on the main screen too',
   );
   await js(s, 'document.querySelector(\'[data-k="items.0.5"]\').focus()');
   await sw('items', 0, 5);
   say(
-    !!(await until(() =>
-      js(s, "document.activeElement.dataset.k==='items.0.5'"),
+    !!(await until(async () =>
+      js<boolean>(s, "document.activeElement.dataset.k==='items.0.5'"),
     )),
     'the keyboard stays where it was',
   );
@@ -263,7 +286,7 @@ export const run = async t => {
   );
   await js(s, 'document.querySelector(\'[data-k="items.back"]\').click()');
   say(
-    !!(await until(async () => mine().items?.is === null)) &&
+    !!(await until(() => mine().items?.is === null)) &&
       (await all('items')).join(',') === '1,2,3,4,5,6' &&
       (await says()) === 'What it is: back to how they started.',
     'Put back brings the first ones, also over a device whose clock is ahead',
@@ -274,8 +297,11 @@ export const run = async t => {
     !!(await until(
       async () => (await all('courses')).join(',') === began.join(','),
     )) &&
-      !!(await until(() =>
-        js(m, "!document.documentElement.style.getPropertyValue('--is-lab')"),
+      !!(await until(async () =>
+        js<boolean>(
+          m,
+          "!document.documentElement.style.getPropertyValue('--is-lab')",
+        ),
       )),
     'for the courses too',
   );
@@ -283,14 +309,21 @@ export const run = async t => {
   for (const to of [false, true]) {
     await js(s, 'follow.click()');
     say(
-      !!(await until(async () => (await js(m, 'pane.following()')) === to)) &&
-        (await js(s, 'follow.checked')) === to,
+      !!(await until(
+        async () => (await js<boolean>(m, 'pane.following()')) === to,
+      )) && (await js<boolean>(s, 'follow.checked')) === to,
       `whether the tablet follows: ${to}`,
     );
   }
   // a newer version
-  const update = () =>
-    js(
+  const update = async () =>
+    js<{
+      has: string;
+      button: string;
+      said: string;
+      shows: boolean;
+      busy: boolean;
+    }>(
       s,
       "({has:document.getElementById('has').textContent,button:button.textContent,said:document.getElementById('updated').textContent,shows:!document.getElementById('version').hidden,busy:button.disabled})",
     );
@@ -316,7 +349,7 @@ export const run = async t => {
   say(
     !!(await until(
       async () => (u = await update()).button === 'Install update (UU)',
-    )) && /newer version is here: 2026\.12\.2/.test(u.has),
+    )) && u.has.includes('newer version is here: 2026.12.2'),
     'and says when there is one',
     u,
   );
@@ -327,7 +360,8 @@ export const run = async t => {
     went,
   );
   // the pane's page on GitHub, by its button and by GH
-  const opened = [];
+  const opened: string[] = [];
+  // oxlint-disable-next-line typescript/require-await -- the pane waits for it, as for the real one
   shell.openExternal = async url => {
     opened.push(url);
   };

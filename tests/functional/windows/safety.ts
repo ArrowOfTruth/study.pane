@@ -3,33 +3,37 @@
 import {shell} from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
+import {sure} from '../../../apps/shared/rules/sure.ts';
+import type {WindowTest} from '../../helpers/window.kit.ts';
 
-const went = [];
-const ran = [];
+const went: string[] = [];
+const ran: string[] = [];
+// oxlint-disable-next-line typescript/require-await -- the pane waits for it, as for the real one
 shell.openExternal = async u => {
   went.push(u);
 };
+// oxlint-disable-next-line typescript/require-await -- the pane waits for it, as for the real one
 shell.openPath = async f => {
   ran.push(f);
   return '';
 };
 const BAD =
   '<img src=x onerror="window.hit=1"><script>window.hit=1</script><a href="javascript:window.hit=1">here</a><iframe src="https://example.org"></iframe><b>kept</b>';
-export const run = async t => {
+export const run: WindowTest['run'] = async t => {
   const {say, calm, until, wins, byKind, js} = t;
-  const m = await until(() => byKind('main')[0]);
-  await until(() => js(m, "!!document.querySelector('.row')"));
+  const m = sure(await until(() => byKind('main')[0]), 'the main window');
+  await until(async () => js<boolean>(m, "!!document.querySelector('.row')"));
   const url = m.webContents.getURL();
   const here = () => m.webContents.getURL().split('#')[0] === url.split('#')[0];
   say(
-    await js(
+    await js<boolean>(
       m,
       "typeof require==='undefined'&&typeof process==='undefined'&&typeof module==='undefined'&&typeof Buffer==='undefined'",
     ),
     'a page has nothing of Node',
   );
   say(
-    await js(
+    await js<boolean>(
       m,
       "(()=>{try{pane.mark=1}catch{}return typeof pane.mark==='function'&&Object.keys(pane).every(k=>typeof pane[k]!=='string'||!/ipc|require/i.test(k))})()",
     ),
@@ -46,7 +50,7 @@ export const run = async t => {
       `{const a=document.createElement('a');a.href=${JSON.stringify(u)};a.target='_blank';a.id='x';a.style.cssText='position:fixed;z-index:999;left:200px;top:200px;width:90px;height:40px';document.body.append(a)};1`,
     );
     // pressed for real: a page can't press one itself (shut.in.ts)
-    for (const type of ['mouseMove', 'mouseDown', 'mouseUp']) {
+    for (const type of ['mouseMove', 'mouseDown', 'mouseUp'] as const) {
       m.webContents.sendInputEvent({
         type,
         x: 220,
@@ -92,7 +96,7 @@ export const run = async t => {
     `pane.write('kite.101','../../../../Windows/win.ini')`,
     `pane.note('kite.101','../../../../Windows/win.ini')`,
   ]) {
-    const r = await js(
+    const r = await js<string>(
       m,
       `Promise.resolve().then(()=>${f}).then(x=>JSON.stringify(x??null),e=>'refused')`,
     );
@@ -111,8 +115,8 @@ export const run = async t => {
   );
   await calm();
   const clean = await until(
-    () =>
-      js(
+    async () =>
+      js<{html: string; bad: number; kept: boolean}>(
         m,
         `(()=>{const d=document.querySelector('[contenteditable]');return d&&/kept/.test(d.textContent)?{html:d.innerHTML.slice(0,300),bad:d.querySelectorAll('script,img,iframe,a,[onerror]').length,kept:true}:null})()`,
       ),
@@ -148,7 +152,7 @@ export const run = async t => {
     [sent, t.J('kite.101')?.items[sent.id]],
   );
   say(
-    (await js(
+    (await js<string>(
       m,
       "fetch('https://example.org').then(()=>'got it',()=>'refused')",
     )) === 'refused',
@@ -156,7 +160,7 @@ export const run = async t => {
   );
   t.app.exit(0);
 };
-export const before = t => {
+export const before: WindowTest['before'] = t => {
   const other = path.join(t.D, 'devices', 'other');
   fs.mkdirSync(other, {recursive: true});
   fs.writeFileSync(

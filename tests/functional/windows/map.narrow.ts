@@ -1,16 +1,30 @@
 // The concept map's title and its list of parts in a window as narrow as a
 // phone, with the map's own names and with a long one.
-export const run = async t => {
+import {sure} from '../../../apps/shared/rules/sure.ts';
+import type {WindowTest} from '../../helpers/window.kit.ts';
+
+/** How the title and the list of parts lie. */
+interface Lies {
+  readonly own: boolean;
+  readonly arrows: boolean;
+  readonly still: boolean;
+  readonly title: number;
+  readonly picks: number;
+  readonly wide: number;
+  readonly whole: string[];
+}
+
+export const run: WindowTest['run'] = async t => {
   const {say, calm, until, byKind, js, shot} = t;
-  const m = await until(() => byKind('main')[0]);
+  const m = sure(await until(() => byKind('main')[0]), 'the main screen');
   m.setMinimumSize(300, 300);
-  await until(() => js(m, "!!document.querySelector('.row')"));
+  await until(async () => js(m, "!!document.querySelector('.row')"));
   await js(m, "show('kite.101','lec','kite.101/lec/ch.18')");
   await calm();
   const LONG =
     'Farther up the line: side forces, and how the bridle answers them';
-  const look = () =>
-    js(
+  const look = async () =>
+    js<Lies>(
       m,
       `(()=>{const h=document.querySelector('#fit .calhead'),r=e=>e.getBoundingClientRect(),
         title=h.querySelector('h2'),picks=h.querySelector('.picks'),
@@ -25,7 +39,9 @@ export const run = async t => {
     m.setContentSize(w, 750);
     await calm();
     await js(m, "tools.open('calendar');tools.open('concept.map')");
-    await until(() => js(m, "!!document.querySelector('.stage2 [data-n]')"));
+    await until(async () =>
+      js(m, "!!document.querySelector('.stage2 [data-n]')"),
+    );
     await calm();
     for (const long of [false, true]) {
       if (long) {

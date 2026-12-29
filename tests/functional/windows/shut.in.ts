@@ -6,9 +6,12 @@ import fs from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
 import {pathToFileURL} from 'node:url';
+import type {BrowserWindow} from 'electron';
+import {sure} from '../../../apps/shared/rules/sure.ts';
+import type {WindowTest} from '../../helpers/window.kit.ts';
 
-const FROM = process.env.STUDY_PANE_COURSES;
-const MINE = path.join(process.env.STUDY_PANE_LOCAL, 'courses');
+const FROM = sure(process.env['STUDY_PANE_COURSES']);
+const MINE = path.join(sure(process.env['STUDY_PANE_LOCAL']), 'courses');
 const K = path.join(MINE, 'kite.101');
 const GUIDE = path.join(
   K,
@@ -21,7 +24,7 @@ const HANDOUT = path.join(
   'source/wkshts/lec/exam.01/professor/kite.101.exam.01.professor.handout.pdf',
 );
 /** A PDF of one page that's a link all over. */
-const linked = to =>
+const linked = (to: string) =>
   `%PDF-1.7
 1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj
 2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj
@@ -29,43 +32,46 @@ const linked = to =>
 4 0 obj<</Type/Annot/Subtype/Link/Rect[0 0 600 800]/A<</S/URI/URI(${to})>>>>endobj
 trailer<</Root 1 0 R>>
 %%EOF`;
-const web = [];
-shell.openExternal = async u => web.push(u);
+const web: string[] = [];
+// oxlint-disable-next-line typescript/require-await -- the pane waits for it, as for the real one
+shell.openExternal = async u => {
+  web.push(u);
+};
 const PORT = 22_000 + (process.pid % 19_000);
-const calls = []; // what reached this computer's own network
+const calls: string[] = []; // what reached this computer's own network
 const server = net.createServer(x => {
   calls.push('a call');
-  x.on('error', () => 0);
+  x.on('error', () => {});
   x.on('data', d => {
-    calls.push(String(d).split(' HTTP')[0].slice(0, 30));
+    calls.push(sure(String(d).split(' HTTP')[0]).slice(0, 30));
     x.end();
   });
 });
 const HIT = "(window.top.hit=(window.top.hit||[]),window.top.hit.push('$'))";
-const does = name => HIT.replace('$', name);
+const does = (name: string) => HIT.replace('$', name);
 
-export const run = async t => {
+export const run: WindowTest['run'] = async t => {
   const {say, calm, until, byKind, js} = t;
-  const m = await until(() => byKind('main')[0]);
-  await until(() => js(m, "!!document.querySelector('.row')"));
+  const m = sure(await until(() => byKind('main')[0]), 'the main screen');
+  await until(async () => js(m, "!!document.querySelector('.row')"));
   await js(m, "show('kite.101','lec','kite.101/lec/ch.18')");
   await calm();
   // the study guide beside its chapter
   m.webContents.sendInputEvent({type: 'keyDown', keyCode: 'SS'});
-  await until(() => js(m, "!!document.querySelector('#fit iframe')"));
+  await until(async () => js(m, "!!document.querySelector('#fit iframe')"));
   await calm();
-  const inside = s =>
-    js(
+  const inside = async <T = unknown>(s: string) =>
+    js<T>(
       m,
       `(()=>{const d=document.querySelector('#fit iframe').contentDocument;return ${s}})()`,
     );
   say(
-    (await inside("d.querySelectorAll('nav button').length")) > 3 &&
-      /probe/.test(await inside('d.body.textContent')),
+    (await inside<number>("d.querySelectorAll('nav button').length")) > 3 &&
+      (await inside<string>('d.body.textContent')).includes('probe'),
     'the study guide is there, with what was put in it',
   );
   // what a guide has goes on working
-  const at = () => inside('d.scrollingElement.scrollTop');
+  const at = async () => inside<number>('d.scrollingElement.scrollTop');
   const was = await at();
   await inside("[...d.querySelectorAll('nav button')].at(-1).click()");
   await calm();
@@ -95,8 +101,8 @@ export const run = async t => {
     m,
     "pane.view().then(v=>{const n=v.courses.find(c=>c.code==='kite.101').links.findIndex(l=>/map/i.test(l.label));return pane.link('kite.101',null,n)})",
   );
-  const c = await until(() => byKind('map')[0]);
-  await until(() => js(c, "document.querySelectorAll('.t').length>20"));
+  const c = sure(await until(() => byKind('map')[0]), 'the course map');
+  await until(async () => js(c, "document.querySelectorAll('.t').length>20"));
   await js(
     c,
     "{const q=document.getElementById('q');q.value='paper';q.dispatchEvent(new Event('input'))}",
@@ -112,19 +118,27 @@ export const run = async t => {
     c,
     "[...document.querySelectorAll('.links a')].find(a=>a.href.includes('ch.18')&&/concept/.test(a.href)).click()",
   );
-  const one = await until(() => byKind('map').find(w => w !== c));
-  await until(() => js(one, "!!document.querySelector('#P svg')"));
+  const one = sure(
+    await until(() => byKind('map').find(w => w !== c)),
+    'the concept map',
+  );
+  await until(async () => js(one, "!!document.querySelector('#P svg')"));
   await js(
     one,
     "document.querySelector('#P .n, #P g')?.dispatchEvent(new MouseEvent('click',{bubbles:true}))",
   );
   say(
-    /concept\.map/.test(one.webContents.getURL()) &&
+    one.webContents.getURL().includes('concept.map') &&
       !!(await js(one, "!!document.getElementById('leave')")),
     'its link opens the concept map, with its X',
   );
   // and has nothing but itself
-  const tried = await until(() => js(one, 'window.tried?.done&&tried'));
+  const tried = sure(
+    await until(async () =>
+      js<Record<string, unknown> | false>(one, 'window.tried?.done&&tried'),
+    ),
+    'what the map tried',
+  );
   await t.wait(1500);
   say(
     Object.values(tried).every(x => x === true || String(x).startsWith('no')),
@@ -134,7 +148,7 @@ export const run = async t => {
   say(!calls.length, 'and nothing it sends goes anywhere', calls);
 
   // the browser: not for a page, only for the link you press
-  const press = async (w, x, y) => {
+  const press = async (w: BrowserWindow, x: number, y: number) => {
     const d = w.webContents.debugger;
     if (!d.isAttached()) d.attach('1.3');
     for (const type of ['mouseMoved', 'mousePressed', 'mouseReleased']) {
@@ -152,7 +166,7 @@ export const run = async t => {
   for (const [w, name] of [
     [m, 'the main screen'],
     [c, 'a map'],
-  ]) {
+  ] as const) {
     await js(
       w,
       "for(const n of ['one','two']){const a=document.createElement('a');a.href='https://example.org/'+n;a.textContent=n;a.id=n;a.style.cssText='position:fixed;z-index:999;width:90px;height:40px;top:200px;left:'+(n==='one'?200:400)+'px';document.body.append(a)};one.click();window.open(two.href);location=two.href;1",
@@ -175,10 +189,10 @@ export const run = async t => {
     m,
     "pane.view().then(v=>{const g=v.courses.find(c=>c.code==='kite.101').groups.find(g=>g.id==='lec/exam.01');return pane.link('kite.101',g.id,g.links.findIndex(l=>/handout/i.test(l.label)))})",
   );
-  const pdf = await until(() => byKind('pages')[0]);
+  const pdf = sure(await until(() => byKind('pages')[0]), 'the PDF');
   await calm();
   const [x, y] = pdf.getContentSize();
-  await press(pdf, x / 2, y / 2);
+  await press(pdf, sure(x) / 2, sure(y) / 2);
   say(
     web.splice(0).join(',') === 'https://example.org/pdf',
     "and so does a PDF's",
@@ -189,22 +203,25 @@ export const run = async t => {
   const asks =
     "Promise.all([Notification.requestPermission(),new Promise(y=>navigator.geolocation.getCurrentPosition(()=>y('granted'),()=>y('denied'))),navigator.permissions.query({name:'clipboard-read'}).then(p=>p.state)])";
   for (const w of [m, pdf]) {
-    const said = await js(w, asks);
+    const said = await js<string[]>(w, asks);
     say(
       said.every(s => s === 'denied'),
       'a page of the pane gets nothing it asks leave for',
       said,
     );
   }
-  const viewer = pdf.webContents.mainFrame.framesInSubtree.find(f =>
-    f.url.startsWith('chrome-extension:'),
+  const viewer = sure(
+    pdf.webContents.mainFrame.framesInSubtree.find(f =>
+      f.url.startsWith('chrome-extension:'),
+    ),
+    'the PDF viewer',
   );
   await viewer.executeJavaScript(
     "document.querySelector('pdf-viewer').shadowRoot.querySelector('#toolbar').dispatchEvent(new CustomEvent('present-click'))",
     true,
   );
   say(
-    !!(await until(() =>
+    !!(await until(async () =>
       viewer.executeJavaScript(
         "!!document.querySelector('pdf-viewer').shadowRoot.fullscreenElement",
       ),
@@ -213,13 +230,13 @@ export const run = async t => {
   );
   t.app.exit(0);
 };
-export const before = () => {
+export const before: WindowTest['before'] = () => {
   fs.cpSync(FROM, MINE, {
     recursive: true,
     preserveTimestamps: true,
     filter: f => !/\.(mkv|mp4)$/.test(f), // the vids are large
   });
-  process.env.STUDY_PANE_COURSES = MINE;
+  process.env['STUDY_PANE_COURSES'] = MINE;
   fs.writeFileSync(
     path.join(K, 'on.html'),
     "<!doctype html><title>on</title><script>top.postMessage('on','*')</script>",
@@ -265,10 +282,10 @@ Promise.all([
 <img src="data:," onerror="${does('picture')}">
 <details open ontoggle="${does('toggle')}"><summary>x</summary></details>
 <a href="javascript:${does('link')};void 0">x</a>
-<a class="on" href="${pathToFileURL(path.join(K, 'on.html'))}">x</a>
+<a class="on" href="${pathToFileURL(path.join(K, 'on.html')).href}">x</a>
 </div></main>`,
     ),
   );
 };
-export const refused =
+export const refused: WindowTest['refused'] =
   /Content Security Policy|sandboxed|Failed to load resource|Not allowed to load|blocked by CORS|WebSocket connection|URL scheme "file"/;

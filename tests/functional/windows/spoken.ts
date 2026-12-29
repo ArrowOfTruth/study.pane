@@ -3,33 +3,38 @@
 import {ipcMain} from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
+import {sure} from '../../../apps/shared/rules/sure.ts';
+import type {WindowTest} from '../../helpers/window.kit.ts';
 
 // each live region's words, every time they change. "! " before what breaks in
 const HEAR = `window.heard=[];new MutationObserver(l=>{for(const x of l){const n=(x.target.closest?x.target:x.target.parentElement)?.closest('[role=alert],[aria-live]');if(n&&n.textContent){const s=(n.matches('[role=alert],[aria-live=assertive]')?'! ':'')+n.textContent.replace(/\\s+/g,' ').trim();if(heard.at(-1)!==s)heard.push(s)}}}).observe(document.body,{subtree:true,childList:true,characterData:true});0`;
 
-export const run = async t => {
+export const run: WindowTest['run'] = async t => {
   const {say, calm, until, byKind, js, wait} = t;
-  const m = await until(() => byKind('main')[0]);
+  const m = sure(await until(() => byKind('main')[0]), 'the main screen');
   m.setContentSize(1440, 1000);
-  await until(() => js(m, "!!document.querySelector('.row')&&!!notes.ICON"));
+  await until(async () =>
+    js(m, "!!document.querySelector('.row')&&!!notes.ICON"),
+  );
   await js(m, "show('kite.101','lec','kite.101/lec/ch.18')");
   await calm();
   await js(m, HEAR);
-  const heard = () => js(m, "heard.join(' / ')");
-  const forget = () => js(m, 'heard.length=0');
+  const heard = async () => js<string>(m, "heard.join(' / ')");
+  const forget = async () => js(m, 'heard.length=0');
 
   // a typed note
-  const type = words =>
+  const type = async (words: string) =>
     js(
       m,
       `document.querySelector('.typed').focus();document.execCommand('insertText',false,'${words}')`,
     );
-  const line = () => js(m, "document.querySelector('.kept1')?.textContent||''");
+  const line = async () =>
+    js<string>(m, "document.querySelector('.kept1')?.textContent||''");
   await js(
     m,
     "notes.open(data.courses.find(c=>c.code==='kite.101'),'lec','2027-01-19')",
   );
-  await until(() => js(m, "!!document.querySelector('.typed')"));
+  await until(async () => js(m, "!!document.querySelector('.typed')"));
   await calm();
   await forget();
   await type('kept');
@@ -38,7 +43,7 @@ export const run = async t => {
   ipcMain.removeHandler('keep');
   ipcMain.handle('keep', () => 'the disk is full');
   await type(' lost');
-  await until(async () => /Not saved/.test(await line()));
+  await until(async () => (await line()).includes('Not saved'));
   await type(' and more');
   await wait(900);
   say(
@@ -48,8 +53,18 @@ export const run = async t => {
   );
 
   // flashcards, from a small list of their own
-  const deck = path.join(process.env.STUDY_PANE_PROGRESS, '../tablet/cards');
-  const card = (id, q, a, more) => ({id, t: 0, q, a, s: 'Hale 3e', ...more});
+  const deck = path.join(
+    sure(process.env['STUDY_PANE_PROGRESS']),
+    '../tablet/cards',
+  );
+  const card = (id: string, q: string, a: string, more?: object) => ({
+    id,
+    t: 0,
+    q,
+    a,
+    s: 'Hale 3e',
+    ...more,
+  });
   const cards = [
     card('MC-01', 'Which one is made of paper?', '**the skin**', {
       o: ['the reel', 'the skin'],
@@ -77,11 +92,11 @@ export const run = async t => {
   await calm();
   await js(m, "document.querySelector('[data-k=cards1]').click()");
   await calm();
-  const press = async q => {
+  const press = async (q: string) => {
     await js(m, `document.querySelector('${q}').click()`);
     await calm();
   };
-  const told = async (what, is) => {
+  const told = async (what: string, is: string) => {
     say((await heard()) === is, what, await heard());
     await forget();
   };
@@ -108,19 +123,22 @@ export const run = async t => {
     m,
     "pane.view().then(v=>pane.open('kite.101|'+v.courses.find(c=>c.code==='kite.101').groups.flatMap(g=>g.units).find(u=>u.scope==='ch.18').items.find(i=>i.type==='vid'&&/part 1/i.test(i.title)).id))",
   );
-  const v = await until(() => byKind('vid')[0]);
-  await until(() =>
+  const v = sure(await until(() => byKind('vid')[0]), 'the vid');
+  await until(async () =>
     js(v, "!!info&&document.querySelector('video').readyState>2").catch(
       () => 0,
     ),
   );
-  const named = async (is, what) => {
-    const name = () =>
-      js(v, "document.querySelector('#play').getAttribute('aria-label')");
+  const named = async (is: string, what: string) => {
+    const name = async () =>
+      js<string>(
+        v,
+        "document.querySelector('#play').getAttribute('aria-label')",
+      );
     await until(async () => (await name()) === is, 8000).catch(() => {});
     say((await name()) === is, what, await name());
   };
-  const press1 = () => js(v, "document.querySelector('#play').click()");
+  const press1 = async () => js(v, "document.querySelector('#play').click()");
   // a test's pane starts a vid by itself
   await named('Pause', 'a vid that plays: Pause');
   await press1();

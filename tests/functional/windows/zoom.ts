@@ -1,23 +1,31 @@
 // nothing on the main screen, in Settings, or in a vid's window zooms: not with
 // two fingers, not with Ctrl and the wheel, and not with Ctrl and + or -. A
 // PDF's pages still do (books.ts)
-export const run = async t => {
+import {sure} from '../../../apps/shared/rules/sure.ts';
+import type {Shown} from '../../../apps/shared/page/pane.ts';
+import type {BrowserWindow} from 'electron';
+import type {WindowTest} from '../../helpers/window.kit.ts';
+
+export const run: WindowTest['run'] = async t => {
   const {say, calm, until, byKind, js} = t;
   const C = 'kite.101';
-  const m = await until(() => byKind('main')[0]);
-  await until(() => js(m, "!!document.querySelector('.row')"));
-  const none = async (w, name) => {
+  const m = sure(await until(() => byKind('main')[0]), 'the main window');
+  await until(async () => js<boolean>(m, "!!document.querySelector('.row')"));
+  const none = async (w: BrowserWindow, name: string) => {
     const c = w.webContents;
     const d = c.debugger;
     if (!d.isAttached()) d.attach();
     const [W, H] = w.getContentSize();
-    const x = Math.round(W / 2);
-    const y = Math.round(H / 2);
-    const at = () =>
-      js(w, '[visualViewport.scale,devicePixelRatio,innerWidth]');
+    const x = Math.round(sure(W) / 2);
+    const y = Math.round(sure(H) / 2);
+    const at = async () =>
+      js<[number, number, number]>(
+        w,
+        '[visualViewport.scale,devicePixelRatio,innerWidth]',
+      );
     const was = await at();
     await d.sendCommand('Emulation.setFocusEmulationEnabled', {enabled: true});
-    const fingers = (type, ...xs) =>
+    const fingers = async (type: string, ...xs: number[]): Promise<unknown> =>
       d.sendCommand('Input.dispatchTouchEvent', {
         type,
         touchPoints: xs.map((px, id) => ({x: px, y, id})),
@@ -45,7 +53,9 @@ export const run = async t => {
     });
     await calm();
     for (const keyCode of ['=', '+', '-']) {
-      for (const type of ['keyDown', 'keyUp']) {
+      for (const type of ['keyDown', 'keyUp'] satisfies Array<
+        'keyDown' | 'keyUp'
+      >) {
         c.sendInputEvent({type, keyCode, modifiers: ['control']});
       }
     }
@@ -63,24 +73,28 @@ export const run = async t => {
   await calm();
   await none(m, 'with a map beside it');
   await js(m, 'pane.settings()');
-  const s = await until(() => byKind('settings')[0]);
-  await until(() =>
-    js(s, "!!document.querySelector('[data-k=play]')").catch(() => 0),
+  const s = sure(
+    await until(() => byKind('settings')[0]),
+    'the settings window',
+  );
+  await until(async () =>
+    js<boolean>(s, "!!document.querySelector('[data-k=play]')").catch(() => 0),
   );
   await none(s, 'Settings');
-  const its = (await js(m, 'pane.view(false)')).courses
-    .find(c => c.code === C)
-    .groups.flatMap(g => g.units)
-    .find(u => u.scope === 'ch.18')
-    .items.filter(i => i.type === 'vid');
+  const its = sure(
+    (await js<Shown>(m, 'pane.view(false)')).courses
+      .find(c => c.code === C)
+      ?.groups.flatMap(g => g.units)
+      .find(u => u.scope === 'ch.18'),
+  ).items.filter(i => i.type === 'vid');
   await js(m, "localStorage.setItem('answers','closed')");
   await js(
     m,
-    `pane.open(${JSON.stringify(`${C}|${its.find(i => /part 1/i.test(i.title)).id}`)})`,
+    `pane.open(${JSON.stringify(`${C}|${sure(its.find(i => /part 1/i.test(i.title))).id}`)})`,
   );
-  const v = await until(() => byKind('vid')[0]);
+  const v = sure(await until(() => byKind('vid')[0]), 'the vid window');
   await until(
-    () => js(v, "document.querySelector('video').readyState>2"),
+    async () => js<boolean>(v, "document.querySelector('video').readyState>2"),
     20_000,
   );
   await none(v, "a vid's window");

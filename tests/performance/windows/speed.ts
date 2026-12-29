@@ -1,12 +1,18 @@
 // how quick it is: from its start to the list, from chapter to chapter, each
 // screen beside it, a book, and a vid. The limits are far above what it takes,
 // for a busy computer: only something that got many times slower goes over them
-export const run = async t => {
+import {sure as must} from '../../../apps/shared/rules/sure.ts';
+import type {Kind} from '../../../apps/windows/window.ts';
+import type {WindowTest} from '../../helpers/window.kit.ts';
+
+export const run: WindowTest['run'] = async t => {
   const {say, calm, until, byKind, js} = t;
-  const sure = (ms, most, what) =>
+  const sure = (ms: number, most: number, what: string) =>
     say(ms <= most, `${what}: ${Math.round(ms)} ms, at most ${most}`);
-  const m = await until(() => byKind('main')[0]);
-  await until(() => js(m, "!!document.querySelector('.row')").catch(() => 0));
+  const m = must(await until(() => byKind('main')[0]), 'the main window');
+  await until(async () =>
+    js<boolean>(m, "!!document.querySelector('.row')").catch(() => 0),
+  );
   sure(
     process.uptime() * 1000,
     15_000,
@@ -14,12 +20,12 @@ export const run = async t => {
   );
   await calm();
   const DRAWN = 'new Promise(r=>requestAnimationFrame(()=>setTimeout(r)))';
-  const mid = a => a.toSorted((x, y) => x - y)[a.length >> 1];
-  const many = async (f, n = 9) => {
-    const a = [];
+  const mid = (a: number[]) => must(a.toSorted((x, y) => x - y)[a.length >> 1]);
+  const many = async (f: (i: number) => string, n = 9) => {
+    const a: number[] = [];
     for (let i = 0; i < n; i++) {
       a.push(
-        await js(
+        await js<number>(
           m,
           `(async()=>{const t=performance.now();${f(i)};await Promise.race([${DRAWN},new Promise(r=>setTimeout(r,50))]);return performance.now()-t})()`,
         ),
@@ -27,7 +33,7 @@ export const run = async t => {
     }
     return mid(a);
   };
-  const units = await js(
+  const units = await js<string[]>(
     m,
     "pane.view().then(v=>v.courses.find(c=>c.code==='kite.101').groups.filter(g=>g.side==='lec').flatMap(g=>g.units).map(u=>u.path))",
   );
@@ -60,16 +66,25 @@ export const run = async t => {
     );
   }
   await js(m, "localStorage.setItem('answers','closed')");
-  const open = async (f, kind, ready, most, what) => {
+  const open = async (
+    f: string,
+    kind: Kind,
+    ready: string,
+    most: number,
+    what: string,
+  ) => {
     const s = Date.now();
     await js(
       m,
       `pane.view().then(v=>{const i=v.courses.find(c=>c.code==='kite.101').groups.flatMap(g=>g.units).find(u=>u.scope==='ch.18').items.find(${f});pane.open('kite.101|'+i.id)})`,
     );
-    const w = await until(() => byKind(kind)[0], most + 5000);
-    await until(() => js(w, ready).catch(() => 0), most + 5000);
+    const w = must(
+      await until(() => byKind(kind)[0], most + 5000),
+      'the window',
+    );
+    await until(async () => js<boolean>(w, ready).catch(() => 0), most + 5000);
     sure(Date.now() - s, most, what);
-    w?.close();
+    w.close();
   };
   await open(
     "i=>i.type==='reading'&&i.file",

@@ -1,27 +1,36 @@
 import {screen} from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
+import {readOwn, sure} from '../../../apps/shared/rules/sure.ts';
+import type {Shown} from '../../../apps/shared/page/pane.ts';
+import type {BrowserWindow, Display, Rectangle} from 'electron';
+import type {WindowTest} from '../../helpers/window.kit.ts';
 
-export const run = async t => {
+// where a window was, as the pane keeps it
+type Kept = Rectangle & {max?: boolean; full?: boolean};
+
+export const run: WindowTest['run'] = async t => {
   const {say, wait, calm, until, byKind, js, shot, app, wins} = t;
-  const F = path.join(process.env.STUDY_PANE_LOCAL, 'windows.json');
-  const near = (a, b) =>
-    ['x', 'y', 'width', 'height'].every(k => Math.abs(a[k] - b[k]) <= 2);
+  const F = path.join(sure(process.env['STUDY_PANE_LOCAL']), 'windows.json');
+  const near = (a: Rectangle, b: Rectangle) =>
+    (['x', 'y', 'width', 'height'] satisfies Array<keyof Rectangle>).every(
+      k => Math.abs(a[k] - b[k]) <= 2,
+    );
   const D = screen.getAllDisplays();
   const P = screen.getPrimaryDisplay();
-  const O = D.find(d => d.id !== P.id) || P;
-  const W = D.find(d => d.id !== P.id && d.id !== O.id) || O;
-  const on = w => screen.getDisplayMatching(w.getBounds()).id;
-  const m = await until(() => byKind('main')[0]);
-  await until(() => js(m, "!!document.querySelector('.row')"));
+  const O = D.find(d => d.id !== P.id) ?? P;
+  const W = D.find(d => d.id !== P.id && d.id !== O.id) ?? O;
+  const on = (w: BrowserWindow) => screen.getDisplayMatching(w.getBounds()).id;
+  const m = sure(await until(() => byKind('main')[0]), 'the main window');
+  await until(async () => js<boolean>(m, "!!document.querySelector('.row')"));
   await js(m, "show('kite.101','lec','kite.101/lec/ch.18')");
-  const V = await js(m, 'pane.view(false)');
-  const C = V.courses.find(c => c.code === 'kite.101');
-  const u = C.groups.flatMap(g => g.units).find(x => x.scope === 'ch.18');
+  const V = await js<Shown>(m, 'pane.view(false)');
+  const C = sure(V.courses.find(c => c.code === 'kite.101'));
+  const u = sure(C.groups.flatMap(g => g.units).find(x => x.scope === 'ch.18'));
   const key = `kite.101|${
-    u.items.find(i => i.type === 'vid' && /part 1/i.test(i.title)).id
+    sure(u.items.find(i => i.type === 'vid' && /part 1/i.test(i.title))).id
   }`;
-  const book = `kite.101|${u.items.find(i => i.type === 'reading').id}`;
+  const book = `kite.101|${sure(u.items.find(i => i.type === 'reading')).id}`;
   const cm = u.links.findIndex(l => l.label === 'Concept map');
   const course = C.links.findIndex(l => /map/i.test(l.label));
   const openAll = async () => {
@@ -29,8 +38,11 @@ export const run = async t => {
     await js(m, `pane.link('kite.101',null,${course})`);
     await js(m, `pane.link('kite.101',${JSON.stringify(u.path)},${cm})`);
     await js(m, `pane.open(${JSON.stringify(book)})`);
-    const by = p =>
-      until(() => wins().find(w => w.place === p && w.settled), 20_000);
+    const by = async (p: string) =>
+      sure(
+        await until(() => wins().find(w => w.place === p && w.settled), 20_000),
+        `the ${p} window`,
+      );
     return {
       v: await by('vid'),
       a: await by('answers'),
@@ -39,8 +51,9 @@ export const run = async t => {
       b: await by('book'),
     };
   };
-  const again = process.env.PT_AGAIN === '1';
-  const at = (d, x, y, w, h) => ({
+  type Opened = Awaited<ReturnType<typeof openAll>>;
+  const again = process.env['PT_AGAIN'] === '1';
+  const at = (d: Display, x: number, y: number, w: number, h: number) => ({
     x: d.workArea.x + x,
     y: d.workArea.y + y,
     width: w,
@@ -54,17 +67,17 @@ export const run = async t => {
     map: at(W, 300, 80, 820, 640),
     book: at(P, 90, 50, 1200, 800),
   };
-  const K = (w, k) => {
+  const K = (w: BrowserWindow, k: string) => {
     w.webContents.sendInputEvent({type: 'keyDown', keyCode: k});
     w.webContents.sendInputEvent({type: 'keyUp', keyCode: k});
   };
-  const mv = async (w, x, y) => {
+  const mv = async (w: BrowserWindow, x: number, y: number) => {
     w.webContents.sendInputEvent({type: 'mouseMove', x, y});
     await calm();
   };
-  const op = (w, q) =>
-    js(w, `+getComputedStyle(document.querySelector('${q}')).opacity`);
-  const check = (x, when) => {
+  const op = async (w: BrowserWindow, q: string) =>
+    js<number>(w, `+getComputedStyle(document.querySelector('${q}')).opacity`);
+  const check = (x: Opened, when: string) => {
     say(
       near(m.getNormalBounds(), want.main) || !again,
       `${when}: main`,
@@ -121,13 +134,13 @@ export const run = async t => {
     app.exit(1);
     return;
   }
-  function fillOff(x) {
+  function fillOff(x: Opened) {
     K(x.v, 'FS');
   }
   m.setBounds(want.main);
   let x = await openAll();
   await calm();
-  const T = await js(
+  const T = await js<[boolean, number, number]>(
     x.v,
     "(()=>{const v=document.querySelector('video');return [v.paused,v.currentTime,v.readyState]})()",
   );
@@ -135,7 +148,7 @@ export const run = async t => {
   K(x.v, 'Space');
   await calm();
   say(
-    await js(x.v, "!document.querySelector('video').paused"),
+    await js<boolean>(x.v, "!document.querySelector('video').paused"),
     'Space plays it',
   );
   K(x.v, 'Space');
@@ -148,13 +161,22 @@ export const run = async t => {
   await calm();
   // the vid in full screen. The bar comes only when the tab at the top right is
   // clicked, or with its key, and stays until the next time
-  const tab = w =>
-    js(
+  const tab = async (w: BrowserWindow) =>
+    js<{
+      on: boolean;
+      x: number;
+      y: number;
+      w: number;
+      h: number;
+      right: number;
+      says: string;
+    }>(
       w,
       "(()=>{const p=document.querySelector('.pull'),r=p.getBoundingClientRect(),s=getComputedStyle(p);return {on:s.display!=='none'&&+s.opacity===1,x:r.x,y:r.y,w:r.width,h:r.height,right:innerWidth-r.right,says:p.getAttribute('aria-label')}})()",
     );
-  const press = async (w, px, y, n = 1) => {
-    for (const type of ['mouseMove', 'mouseDown', 'mouseUp']) {
+  // oxlint-disable-next-line typescript/require-await -- awaited where it's used, for a turn after the clicks
+  const press = async (w: BrowserWindow, px: number, y: number, n = 1) => {
+    for (const type of ['mouseMove', 'mouseDown', 'mouseUp'] as const) {
       w.webContents.sendInputEvent({
         type,
         x: Math.round(px),
@@ -164,25 +186,28 @@ export const run = async t => {
       });
     }
   };
-  const pull = async w => {
+  const pull = async (w: BrowserWindow) => {
     const p = await tab(w);
     await press(w, p.x + p.w / 2, p.y + p.h / 2);
     await calm();
     return p;
   };
-  const barKey = async w => {
-    for (const type of ['keyDown', 'keyUp']) {
+  const barKey = async (w: BrowserWindow) => {
+    for (const type of ['keyDown', 'keyUp'] as const) {
       w.webContents.sendInputEvent({type, keyCode: 'FB'});
     }
     await calm();
   };
-  const low = (w, q) =>
-    js(w, `document.querySelector('${q}').getBoundingClientRect().bottom`);
-  const r = await js(
+  const low = async (w: BrowserWindow, q: string) =>
+    js<number>(
+      w,
+      `document.querySelector('${q}').getBoundingClientRect().bottom`,
+    );
+  const r = await js<[number, number]>(
     x.v,
     "(()=>{const r=document.getElementById('full').getBoundingClientRect();return [r.x+r.width/2,r.y+r.height/2]})()",
   );
-  for (const type of ['mouseMove', 'mouseDown', 'mouseUp']) {
+  for (const type of ['mouseMove', 'mouseDown', 'mouseUp'] as const) {
     x.v.webContents.sendInputEvent({
       type,
       x: Math.round(r[0]),
@@ -194,7 +219,7 @@ export const run = async t => {
   await until(() => x.v.isFullScreen(), 4000);
   await calm();
   await mv(x.v, 900, 700);
-  const vr = await js(
+  const vr = await js<[number, number, number]>(
     x.v,
     "(()=>{const r=document.querySelector('video').getBoundingClientRect();return [r.y,r.height,innerHeight]})()",
   );
@@ -217,7 +242,7 @@ export const run = async t => {
   );
   await shot(x.v, 'v.tab');
   {
-    const d = await js(
+    const d = await js<[number, number]>(
       x.v,
       "(()=>{const r=document.querySelector('.mark').getBoundingClientRect();return [r.x+12,r.bottom-4]})()",
     );
@@ -225,7 +250,7 @@ export const run = async t => {
   }
   await calm();
   say(
-    !(await js(x.v, "document.getElementById('done').checked")),
+    !(await js<boolean>(x.v, "document.getElementById('done').checked")),
     "a click on a button that can't be seen does nothing",
   );
   say(
@@ -246,7 +271,7 @@ export const run = async t => {
   await press(x.v, p.x + p.w / 2, 14, 2);
   await calm();
   say(
-    !(await js(x.v, "document.getElementById('done').checked")) &&
+    !(await js<boolean>(x.v, "document.getElementById('done').checked")) &&
       (await op(x.v, '#bars')) === 1,
     'the second half of a double-click presses nothing on the bar',
   );
@@ -271,7 +296,7 @@ export const run = async t => {
   );
   await shot(x.v, 'o.full');
   await barKey(x.v);
-  const y = await js(
+  const y = await js<[number, number]>(
     x.v,
     "[document.getElementById('bars').getBoundingClientRect().bottom,document.querySelector('#sheet .bars').getBoundingClientRect().y]",
   );
@@ -295,7 +320,7 @@ export const run = async t => {
   await calm();
   say(
     x.v.isFullScreen() &&
-      (await js(
+      (await js<boolean>(
         x.v,
         "document.getElementById('sheet').classList.contains('off')",
       )),
@@ -330,7 +355,7 @@ export const run = async t => {
   say(
     (await op(x.a, '.bars')) === 1,
     'and a click on it the bar',
-    await js(
+    await js<string[]>(
       x.a,
       "[...document.querySelectorAll('.bars button')].map(b=>b.textContent)",
     ),
@@ -363,7 +388,9 @@ export const run = async t => {
     wins().length === 1,
     'all closed',
     Object.fromEntries(
-      Object.entries(JSON.parse(fs.readFileSync(F))).map(([k, b]) => [
+      Object.entries(
+        readOwn<Record<string, Kept>>(fs.readFileSync(F, 'utf8')),
+      ).map(([k, b]) => [
         k,
         [
           b.x,

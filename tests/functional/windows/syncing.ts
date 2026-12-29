@@ -2,13 +2,18 @@
 // two places, and many gone at once. The first start is in setup.ts. With a
 // stand-in for Microsoft, and a folder of the test's own
 import {shell} from 'electron';
+import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import {failsAt} from '../../helpers/sign.in.fails.ts';
 import {server} from '../../integration/syncing/computer/server.ts';
+import {sure} from '../../../apps/shared/rules/sure.ts';
+import type {Stand} from '../../integration/syncing/computer/server.ts';
+import type {Syncs} from '../../../apps/shared/page/pane.ts';
+import type {Given, WindowTest} from '../../helpers/window.kit.ts';
 
-const LOCAL = process.env.STUDY_PANE_LOCAL;
-const AT = process.env.STUDY_PANE_COURSES;
+const LOCAL = sure(process.env['STUDY_PANE_LOCAL']);
+const AT = process.env['STUDY_PANE_COURSES'];
 const MINE = path.join(LOCAL, 'courses');
 const PORT = path.join(LOCAL, 'port.txt');
 const port = fs.existsSync(PORT)
@@ -19,16 +24,19 @@ const T = 'school/courses';
 // a folder in its place
 const WAS = path.join(LOCAL, 'courses.before');
 const LEFT = 'kite.101/left.behind.md';
-let s = null;
-export const run = async t => {
+let s: Stand | null = null;
+export const run: WindowTest['run'] = async t => {
   const {app, say, until, byKind, js, calm, shot} = t;
   // oxlint-disable-next-line eslint/no-unmodified-loop-condition -- before() sets it
   while (!s) {
     await t.wait(50);
   }
-  if (process.env.PT_AGAIN === '1') return behind(t);
-  const all = [];
-  const go = (at, rel) => {
+  if (process.env['PT_AGAIN'] === '1') {
+    await behind(t);
+    return;
+  }
+  const all: Array<[string, string]> = [];
+  const go = (at: string, rel: string[]) => {
     for (const d of fs.readdirSync(at, {withFileTypes: true})) {
       const p = [...rel, d.name];
       if (d.name === '.git') continue;
@@ -39,7 +47,7 @@ export const run = async t => {
       }
     }
   };
-  go(AT, []);
+  go(sure(AT), []);
   for (const [p, f] of all) {
     s.fake.put(
       `${T}/${p}`,
@@ -54,32 +62,42 @@ export const run = async t => {
       1.7e12,
     );
   }
-  const web = [];
+  const web: string[] = [];
+  // oxlint-disable-next-line typescript/require-await -- the pane waits for it, as for the real one
   shell.openExternal = async u => {
     web.push(u);
   };
   const mine = MINE;
-  const m = await until(() => byKind('main')[0]);
-  await until(() => js(m, "!!document.querySelector('.row')"));
+  const m = sure(await until(() => byKind('main')[0]), 'the main window');
+  await until(async () => js<boolean>(m, "!!document.querySelector('.row')"));
   await js(m, 'pane.settings()');
-  const w = await until(() => byKind('settings')[0]);
-  await until(() => js(w, '!!document.querySelector(\'[data-k="s.in"]\')'));
-  const has = k =>
-    js(w, `!!document.querySelector('[data-k="s.${k}"]:not([disabled])')`);
-  const click = async k => {
-    await until(() => has(k));
+  const w = sure(
+    await until(() => byKind('settings')[0]),
+    'the settings window',
+  );
+  await until(async () =>
+    js<boolean>(w, '!!document.querySelector(\'[data-k="s.in"]\')'),
+  );
+  const has = async (k: string) =>
+    js<boolean>(
+      w,
+      `!!document.querySelector('[data-k="s.${k}"]:not([disabled])')`,
+    );
+  const click = async (k: string) => {
+    await until(async () => has(k));
     await js(w, `document.querySelector('[data-k="s.${k}"]').click()`);
   };
-  const text = () => js(w, "document.getElementById('syncing').textContent");
-  const state = () => js(w, "pane.syncing('status')");
-  const picture = async n => {
+  const text = async () =>
+    js<string>(w, "document.getElementById('syncing').textContent");
+  const state = async () => js<Syncs>(w, 'pane.syncs()');
+  const picture = async (n: string) => {
     await js(w, "document.getElementById('syncing').scrollIntoView()");
     await calm();
     await shot(w, n);
   };
   await picture('1.sign.in');
   say(
-    /You're signed out, so nothing syncs/.test(await text()),
+    (await text()).includes("You're signed out, so nothing syncs"),
     'signed out, it says so',
   );
   say(
@@ -90,19 +108,19 @@ export const run = async t => {
   await click('in');
   await until(() => web.length);
   say(
-    web[0].startsWith(s.at) && /code_challenge/.test(web[0]),
+    sure(web[0]).startsWith(s.at) && sure(web[0]).includes('code_challenge'),
     "Microsoft's page opens in your browser",
   );
-  app.emit('second-instance', {}, ['x', s.yes(web[0])]);
-  say(!!(await until(() => has('out'))), 'and it comes back signed in');
+  app.emit('second-instance', {}, ['x', s.yes(sure(web[0]))]);
+  say(!!(await until(async () => has('out'))), 'and it comes back signed in');
   await until(async () => (await state()).last && !(await state()).running);
   await picture('2.on');
   say(
-    (await text()).includes((await state()).left),
+    (await text()).includes(sure((await state()).left)),
     "signed in, it says what couldn't be brought over after a move",
   );
   say(
-    !/go back|old folder/i.test(await text()) && !/\.\./.test(await text()),
+    !/go back|old folder/i.test(await text()) && !(await text()).includes('..'),
     'there is no other folder, and no way back',
     await text(),
   );
@@ -110,18 +128,26 @@ export const run = async t => {
     !s.asked.some(a => a.startsWith('PUT') || a.startsWith('DELETE')),
     'nothing in OneDrive was changed',
   );
-  const starts = [];
-  app.on('with-windows', on => starts.push(on));
+  const starts: boolean[] = [];
+  // the pane's own event, which Electron's types don't list
+  const events: NodeJS.EventEmitter = app;
+  events.on('with-windows', (on: boolean) => {
+    starts.push(on);
+  });
   say(
-    (await state()).closed && /While the pane is closed/.test(await text()),
+    (await state()).closed &&
+      (await text()).includes('While the pane is closed'),
     'it keeps syncing while the pane is closed',
   );
   await click('closed');
   await until(async () => !(await state()).closed);
-  await until(() => has('closed'));
+  await until(async () => has('closed'));
   say(
     starts.join(',') === 'false' &&
-      !(await js(w, 'document.querySelector(\'[data-k="s.closed"]\').checked')),
+      !(await js<boolean>(
+        w,
+        'document.querySelector(\'[data-k="s.closed"]\').checked',
+      )),
     'unless you turn that off: then Windows no longer starts it',
     starts,
   );
@@ -132,12 +158,14 @@ export const run = async t => {
     'and on again',
     starts,
   );
-  const one = all.find(([p]) => p.endsWith('.wksht.pdf'))[0];
+  const one = sure(all.find(([p]) => p.endsWith('.wksht.pdf')))[0];
   const here = path.join(mine, one);
   const u = Date.now();
   fs.appendFileSync(here, '\n% mine');
   say(
-    !!(await until(() => String(s.fake.files(T).get(one)).endsWith('% mine'))),
+    !!(await until(() =>
+      String(sure(s).fake.files(T).get(one)).endsWith('% mine'),
+    )),
     'what is written goes up by itself',
     Date.now() - u,
   );
@@ -159,7 +187,7 @@ export const run = async t => {
   s.say = null;
   s.tell();
   say(
-    !!(await until(() => has(`both.${one}`))),
+    !!(await until(async () => has(`both.${one}`))),
     'changed in two places: it asks',
   );
   await picture('5.both');
@@ -172,7 +200,9 @@ export const run = async t => {
   say(
     !!(await until(() =>
       String(
-        s.fake.files(T).get(one.replace('.wksht.pdf', '.copy.2.wksht.pdf')),
+        sure(s)
+          .fake.files(T)
+          .get(one.replace('.wksht.pdf', '.copy.2.wksht.pdf')),
       ).endsWith('% A'),
     )) && String(fs.readFileSync(here)) === '%PDF B',
     'both are kept',
@@ -188,13 +218,13 @@ export const run = async t => {
     fs.rmSync(path.join(mine, p));
   }
   say(
-    !!(await until(() => has('many.no'), 20_000)),
+    !!(await until(async () => has('many.no'), 20_000)),
     'many gone at once: it asks',
     gone.length,
   );
   await picture('6.many');
   say(
-    gone.every(p => s.fake.look(`${T}/${p}`)),
+    gone.every(p => sure(s).fake.look(`${T}/${p}`)),
     'and OneDrive still has them',
   );
   await click('many.no');
@@ -209,12 +239,12 @@ export const run = async t => {
 };
 // started by Windows, or as the pane closed: it syncs without a window, opens
 // when you open the pane, and is there again once you close it
-const behind = async t => {
+const behind = async (t: Given) => {
   const {app, say, until, byKind, js, calm, wins} = t;
   const mine = path.join(LOCAL, 'courses');
   const p = 'kite.101/product/x.made.elsewhere.md';
   const here = path.join(mine, p);
-  s.fake.put(`${T}/${p}`, Buffer.from('from the tablet'), Date.now());
+  sure(s).fake.put(`${T}/${p}`, Buffer.from('from the tablet'), Date.now());
   say(
     !!(await until(
       () =>
@@ -227,7 +257,7 @@ const behind = async t => {
   fs.writeFileSync(here, 'from here');
   say(
     !!(await until(
-      () => String(s.fake.files(T).get(p)) === 'from here',
+      () => String(sure(s).fake.files(T).get(p)) === 'from here',
       30_000,
     )),
     'and what is written here goes up',
@@ -236,13 +266,17 @@ const behind = async t => {
   app.emit('second-instance', {}, ['x']);
   const m = await until(() => byKind('main')[0]);
   say(
-    !!m && !!(await until(() => js(m, "!!document.querySelector('.row')"))),
+    !!m &&
+      !!(await until(async () =>
+        js<boolean>(m, "!!document.querySelector('.row')"),
+      )),
     'opening the pane opens its window',
   );
+  assert.ok(m, 'the main window');
   await calm();
   app.relaunch = o => {
     say(
-      o.args.join(',') === '--syncing',
+      sure(o?.args).join(',') === '--syncing',
       'closing it: it goes on without a window',
       o,
     );
@@ -253,43 +287,45 @@ const behind = async t => {
   say(false, 'it goes on once it is closed');
   app.exit(1);
 };
-export const before = () => {
-  if (process.env.PT_AGAIN !== '1') {
-    fs.cpSync(AT, MINE, {recursive: true, preserveTimestamps: true});
+export const before: WindowTest['before'] = () => {
+  if (process.env['PT_AGAIN'] !== '1') {
+    fs.cpSync(sure(AT), MINE, {recursive: true, preserveTimestamps: true});
     const keep = path.join(LOCAL, 'syncing');
-    for (const [f, its] of [
+    const all: Array<[string, string]> = [
       [path.join(WAS, LEFT), 'written there last'],
       [path.join(keep, 'syncing.json'), JSON.stringify({was: WAS})],
       [
         path.join(keep, 'moved.json'),
         JSON.stringify({from: WAS, to: MINE, files: {}}),
       ],
-    ]) {
+    ];
+    for (const [f, its] of all) {
       fs.mkdirSync(path.dirname(f), {recursive: true});
       fs.writeFileSync(f, its);
     }
     fs.mkdirSync(path.join(MINE, LEFT));
   }
-  process.env.STUDY_PANE_COURSES = MINE;
+  process.env['STUDY_PANE_COURSES'] = MINE;
   fs.writeFileSync(PORT, String(port));
-  /* the new start finds OneDrive where it was */ process.env.STUDY_PANE_ONEDRIVE =
-    JSON.stringify({
-      login: `http://127.0.0.1:${port}`,
-      files: `http://127.0.0.1:${port}`,
-    });
+  /* the new start finds OneDrive where it was */ process.env[
+    'STUDY_PANE_ONEDRIVE'
+  ] = JSON.stringify({
+    login: `http://127.0.0.1:${port}`,
+    files: `http://127.0.0.1:${port}`,
+  });
   server({port})
     .then(x => {
-      if (process.env.PT_AGAIN === '1') again(x);
+      if (process.env['PT_AGAIN'] === '1') again(x);
       s = x;
     })
-    .catch(e => {
+    .catch((e: unknown) => {
       throw e; // the runner writes it down
     });
 };
 // OneDrive as the first start left it, with the sign-in that's kept
 // its list of changes goes on from where the first one's ended
-const again = x => {
-  const go = (at, rel) => {
+const again = (x: Stand) => {
+  const go = (at: string, rel: string[]) => {
     for (const d of fs.readdirSync(at, {withFileTypes: true})) {
       const f = path.join(at, d.name);
       if (d.isDirectory()) {

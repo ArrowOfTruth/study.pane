@@ -1,23 +1,28 @@
 // the layout goes by the shape of the window: small, large, and horizontal,
 // with the line between the chapter and the panel
-export const run = async t => {
+import {sure} from '../../../apps/shared/rules/sure.ts';
+import type {MouseInputEvent} from 'electron';
+import type {WindowTest} from '../../helpers/window.kit.ts';
+
+export const run: WindowTest['run'] = async t => {
   const {say, until, byKind, js, shot, calm} = t;
-  const m = await until(() => byKind('main')[0]);
-  await until(() => js(m, "!!document.querySelector('.row')"));
+  const m = sure(await until(() => byKind('main')[0]), 'the main window');
+  await until(async () => js<boolean>(m, "!!document.querySelector('.row')"));
   await js(m, "show('kite.101','lec','kite.101/lec/ch.18')");
   m.setMinimumSize(300, 300);
-  const size = async (w, h) => {
+  const size = async (w: number, h: number) => {
     m.setContentSize(w, h);
     await calm();
   };
-  const box = q =>
-    js(
+  const box = async (q: string) =>
+    js<{x: number; y: number; w: number; h: number; b: number; r: number}>(
       m,
       `(r=>({x:r.x,y:r.y,w:r.width,h:r.height,b:r.bottom,r:r.right}))(document.querySelector('${q}').getBoundingClientRect())`,
     );
-  const whole = () => js(m, 'document.documentElement.scrollWidth<=innerWidth');
-  const is = () =>
-    js(m, "document.body.dataset.shape+(shape.roomy?', roomy':'')");
+  const whole = async () =>
+    js<boolean>(m, 'document.documentElement.scrollWidth<=innerWidth');
+  const is = async () =>
+    js<string>(m, "document.body.dataset.shape+(shape.roomy?', roomy':'')");
   await size(900, 1300);
   let c = await box('main');
   let p = await box('#fit');
@@ -39,7 +44,7 @@ export const run = async t => {
   );
   await shot(m, 'large');
   say(
-    await js(
+    await js<boolean>(
       m,
       "[...document.querySelectorAll('.row.sec .t')].every(e=>e.offsetWidth>60&&e.scrollWidth<=e.clientWidth+1)",
     ),
@@ -50,7 +55,7 @@ export const run = async t => {
     await calm();
     p = await box('#fit');
     say(
-      (await js(
+      (await js<boolean>(
         m,
         `it.tab==='${k}'&&!document.body.classList.contains('big')`,
       )) &&
@@ -63,14 +68,14 @@ export const run = async t => {
   }
   await js(m, "tools.open('calendar')");
   // the line: by the mouse and by the keys, never too far, and it stays
-  const drag = async y => {
+  const drag = async (y: number) => {
     const l = await box('#split');
     const at = {x: Math.round(l.x + l.w / 2), y: Math.round(l.y + l.h / 2)};
-    const s = o =>
+    const s = (o: Pick<MouseInputEvent, 'type' | 'x' | 'y' | 'modifiers'>) =>
       m.webContents.sendInputEvent({button: 'left', clickCount: 1, ...o});
     s({type: 'mouseMove', ...at});
     s({type: 'mouseDown', ...at});
-    s({type: 'mouseMove', x: at.x, y, modifiers: ['leftButtonDown']});
+    s({type: 'mouseMove', x: at.x, y, modifiers: ['leftbuttondown']});
     s({type: 'mouseUp', x: at.x, y});
     await calm();
   };
@@ -92,7 +97,7 @@ export const run = async t => {
   say(
     y1 - y0 > 40 &&
       Number(
-        await js(
+        await js<string>(
           m,
           "document.getElementById('split').getAttribute('aria-valuenow')",
         ),
@@ -101,7 +106,9 @@ export const run = async t => {
     [y0, y1],
   );
   await js(m, 'location.reload()');
-  await until(() => js(m, "!!document.querySelector('.row')").catch(() => 0));
+  await until(async () =>
+    js<boolean>(m, "!!document.querySelector('.row')").catch(() => 0),
+  );
   await calm();
   say(Math.abs((await box('#fit')).y - y1) < 2, 'and it stays there');
   await js(m, "localStorage.removeItem('split')");
@@ -113,14 +120,14 @@ export const run = async t => {
     (await is()) === 'horizontal, roomy' &&
       c.r <= p.x &&
       Math.abs(c.b - p.b) < 40 &&
-      (await js(m, "!document.getElementById('split').offsetWidth")),
+      (await js<boolean>(m, "!document.getElementById('split').offsetWidth")),
     'wider than tall: side by side, with no line',
     {c, p},
   );
   await size(915, 412);
   say(
     (await is()) === 'horizontal' &&
-      (await js(m, "document.getElementById('fit').hidden")) &&
+      (await js<boolean>(m, "document.getElementById('fit').hidden")) &&
       (await whole()),
     'a phone on its side: the chapter',
   );
@@ -128,7 +135,7 @@ export const run = async t => {
   await calm();
   p = await box('#fit');
   say(
-    (await js(m, "document.body.classList.contains('big')")) &&
+    (await js<boolean>(m, "document.body.classList.contains('big')")) &&
       p.w > 850 &&
       (await whole()),
     'or the panel, never both',
@@ -139,7 +146,7 @@ export const run = async t => {
   await size(412, 915);
   say(
     (await is()) === 'small' &&
-      (await js(
+      (await js<boolean>(
         m,
         "document.getElementById('fit').hidden&&getComputedStyle(document.querySelector('.tabs')).display==='flex'",
       )) &&
@@ -149,7 +156,7 @@ export const run = async t => {
   await size(900, 1300);
   say(
     (await is()) === 'large, roomy' &&
-      (await js(m, "!document.getElementById('fit').hidden")),
+      (await js<boolean>(m, "!document.getElementById('fit').hidden")),
     'and back',
   );
   t.app.exit(0);

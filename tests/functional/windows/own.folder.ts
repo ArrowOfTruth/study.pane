@@ -5,6 +5,8 @@
 import cp from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
+import {readOwn, sure} from '../../../apps/shared/rules/sure.ts';
+import type {WindowTest} from '../../helpers/window.kit.ts';
 
 const HELPER = path.resolve(
   import.meta.dirname,
@@ -27,21 +29,26 @@ const CASE = `export const run = ({app}) => {
 };
 `;
 
+/** What a pane writes down as it starts (own.folder.ts, in helpers/). */
+interface Start {
+  readonly pid: number;
+  readonly folder: string;
+}
 /** Which panes started with this folder. */
-const starts = folder => {
+const starts = (folder: string): Start[] => {
   const f = path.join(folder, STARTS);
   return fs.existsSync(f)
     ? fs
         .readFileSync(f, 'utf8')
         .trim()
         .split('\n')
-        .map(x => JSON.parse(x))
+        .map(x => readOwn<Start>(x))
     : [];
 };
 
 /** The processes of those that were started again. */
-const marked = () =>
-  new Promise((resolve, reject) => {
+const marked = async () =>
+  new Promise<number[]>((resolve, reject) => {
     cp.execFile(
       'powershell',
       [
@@ -50,21 +57,23 @@ const marked = () =>
         `Get-CimInstance Win32_Process -Filter "Name='${path.basename(process.execPath)}'" | Where-Object CommandLine -like '*${MARK}*' | ForEach-Object ProcessId`,
       ],
       {encoding: 'utf8'},
-      (e, out) =>
-        e ? reject(e) : resolve(out.split(/\s+/).filter(Boolean).map(Number)),
+      (e, out) => {
+        if (e) reject(new Error('PowerShell', {cause: e}));
+        else resolve(out.split(/\s+/).filter(Boolean).map(Number));
+      },
     );
   });
 
-export const run = async t => {
+export const run: WindowTest['run'] = async t => {
   const {app, say, until, wait} = t;
-  const own = process.env.STUDY_PANE_LOCAL;
+  const own = sure(process.env['STUDY_PANE_LOCAL']);
   say(
     app.commandLine.getSwitchValue('user-data-dir') === own,
     'this pane was given its own folder as it started',
     app.commandLine.getSwitchValue('user-data-dir'),
   );
   const second = t.spawn();
-  await new Promise(resolve => {
+  await new Promise<unknown>(resolve => {
     second.on('exit', resolve);
   });
   say(
@@ -74,8 +83,8 @@ export const run = async t => {
   );
 
   /** A pane of its own, with a made-up home, until it has ended. */
-  const pane = async (name, more) => {
-    const at = path.join(path.dirname(process.env.PT_LOG), name);
+  const pane = async (name: string, more: Record<string, string>) => {
+    const at = path.join(path.dirname(sure(process.env['PT_LOG'])), name);
     const home = path.join(at, 'home');
     const roaming = path.join(home, 'AppData', 'Roaming');
     const folder = path.join(at, 'local');
@@ -105,7 +114,7 @@ export const run = async t => {
       stdio: 'ignore',
     });
     const code = await Promise.race([
-      new Promise(resolve => {
+      new Promise<number | null>(resolve => {
         p.on('exit', resolve);
       }),
       wait(MOST * 1000).then(() => 'still running'),

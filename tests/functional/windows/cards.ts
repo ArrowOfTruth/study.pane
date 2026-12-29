@@ -4,32 +4,47 @@
 import {nativeImage} from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
+import {readOwn, sure} from '../../../apps/shared/rules/sure.ts';
 import {HOME} from '../../../apps/windows/where.ts';
+import type {WindowTest} from '../../helpers/window.kit.ts';
 
-export const run = async t => {
+// a flashcard's answer: its id, what you said, when, and how long you took
+type Answer = [string, number, number, number];
+// what only some of the made-up flashcards have
+interface More {
+  s?: string;
+  p?: Array<string | number>;
+  o?: string[];
+  r?: number;
+  f?: string[];
+  n?: string;
+  like?: number;
+}
+
+export const run: WindowTest['run'] = async t => {
   const {say, calm, until, byKind, js, shot} = t;
-  const m = await until(() => byKind('main')[0]);
-  await until(() => js(m, "!!document.querySelector('.row')"));
+  const m = sure(await until(() => byKind('main')[0]), 'the main window');
+  await until(async () => js<boolean>(m, "!!document.querySelector('.row')"));
   await js(m, "show('kite.101','lec','kite.101/lec/ch.18')");
   const C = 'kite.101';
   const U = `${C}/lec/ch.18`;
-  const DIR = process.env.STUDY_PANE_PROGRESS;
+  const DIR = sure(process.env['STUDY_PANE_PROGRESS']);
   const deck = path.join(DIR, '../tablet/cards');
-  const size = async (w, h) => {
+  const size = async (w: number, h: number) => {
     m.setMinimumSize(300, 300);
     m.setContentSize(w, h);
     await calm();
   };
-  const text = q =>
-    js(
+  const text = async (q: string) =>
+    js<string>(
       m,
       `document.querySelector(${JSON.stringify(q)})?.innerText.replace(/\\s+/g,' ')||''`,
     );
-  const click = async q => {
+  const click = async (q: string) => {
     await js(m, `document.querySelector(${JSON.stringify(q)}).click()`);
     await calm();
   };
-  const key = async k => {
+  const key = async (k: string) => {
     m.webContents.sendInputEvent({type: 'keyDown', keyCode: k});
     if (k.length === 1 || k === 'Space') {
       m.webContents.sendInputEvent({
@@ -40,13 +55,13 @@ export const run = async t => {
     m.webContents.sendInputEvent({type: 'keyUp', keyCode: k});
     await calm();
   };
-  const mark = async (n, on = true) => {
+  const mark = async (n: number, on = true) => {
     await js(m, `pane.mark('${C}|read:ch.18:hale:18-${n}',${on})`);
     await calm();
   };
   const kept = () => {
     try {
-      return JSON.parse(
+      return readOwn<{answers: Answer[]}>(
         fs.readFileSync(
           path.join(DIR, 'devices/test', `${C}.cards.json`),
           'utf8',
@@ -67,7 +82,13 @@ export const run = async t => {
       })
       .toJPEG(80),
   );
-  const card = (id, topic, q, a, more = {}) => ({
+  const card = (
+    id: string,
+    topic: number,
+    q: string,
+    a: string,
+    more: More = {},
+  ) => ({
     id,
     t: topic,
     q,
@@ -112,7 +133,7 @@ export const run = async t => {
     },
   };
   for (const x of list.courses[C][U].cards) {
-    if (/front loop/.test(x.a)) x.like = 1;
+    if (x.a.includes('front loop')) x.like = 1;
   }
   fs.writeFileSync(path.join(deck, 'cards.json'), JSON.stringify(list));
   await size(1440, 1000);
@@ -121,7 +142,7 @@ export const run = async t => {
   await calm();
   await js(m, "menus.open('menu')");
   say(
-    /Calendar KK Flashcards FF Study guide/.test(await text('.tools')),
+    (await text('.tools')).includes('Calendar KK Flashcards FF Study guide'),
     'Flashcards comes after the calendar, each with its key',
     await text('.tools'),
   );
@@ -135,7 +156,7 @@ export const run = async t => {
   );
   await mark(1);
   await until(
-    async () => /5 ready/.test(await text('.deck')) || null,
+    async () => (await text('.deck')).includes('5 ready') || null,
     4000,
   ).catch(() => {});
   say(
@@ -146,7 +167,7 @@ export const run = async t => {
     await text('.deck'),
   );
   say(
-    (await js(
+    (await js<boolean>(
       m,
       "document.querySelector('.dock [data-k=menu]').getAttribute('aria-label')==='Menu, 5 flashcards ready'",
     )) && (await text('.dock .count')) === '5',
@@ -163,9 +184,9 @@ export const run = async t => {
   );
   say(
     /Ch 18: .* 0 of 13 started .*Study 5/.test(await text('.study')) &&
-      /01 Flyers and Kites 5 ready, 0 of 12/.test(await text('.study')) &&
-      /KITE 101 Exam 1 0% Thu, Feb 11, 0 of 13 started, 5 ready/.test(
-        await text('.study'),
+      (await text('.study')).includes('01 Flyers and Kites 5 ready, 0 of 12') &&
+      (await text('.study')).includes(
+        'KITE 101 Exam 1 0% Thu, Feb 11, 0 of 13 started, 5 ready',
       ),
     'the chapter, its topics, and each exam',
     (await text('.study')).slice(0, 900),
@@ -181,9 +202,9 @@ export const run = async t => {
   await shot(m, 'question');
   await key('1');
   say(
-    /the reel Your pick/.test(await text('.choices')) &&
-      /the skin Right/.test(await text('.choices')) &&
-      (await js(
+    (await text('.choices')).includes('the reel Your pick') &&
+      (await text('.choices')).includes('the skin Right') &&
+      (await js<boolean>(
         m,
         "document.querySelector('[data-k=g1]').classList.contains('main')&&document.activeElement.dataset.k==='g1'",
       )),
@@ -191,8 +212,8 @@ export const run = async t => {
     await text('.study'),
   );
   say(
-    /Again <1 min Hard <5 min Good <10 min Easy <3 days/.test(
-      await text('.grades'),
+    (await text('.grades')).includes(
+      'Again <1 min Hard <5 min Good <10 min Easy <3 days',
     ),
     'each button says when the card comes back',
     await text('.grades'),
@@ -200,41 +221,43 @@ export const run = async t => {
   await shot(m, 'picked');
   await key('Space');
   say(
-    /What does the long tail do\?/.test(await text('.ask1')),
+    (await text('.ask1')).includes('What does the long tail do?'),
     'Space takes the suggestion, and the next card comes',
     await text('.study'),
   );
   await key('Space');
   say(
-    /steady drag that keeps a kite level/.test(await text('.answer')) &&
-      (await js(m, "document.querySelector('.answer b').textContent")) ===
-        'steady drag',
+    (await text('.answer')).includes('steady drag that keeps a kite level') &&
+      (await js<string>(
+        m,
+        "document.querySelector('.answer b').textContent",
+      )) === 'steady drag',
     'Space shows the answer',
   );
   await key('Space');
   say(
-    /Name the part/.test(await text('.ask1')) &&
-      /new/.test(await text('.face')),
+    (await text('.ask1')).includes('Name the part') &&
+      (await text('.face')).includes('new'),
     'and then means Good',
     await text('.study'),
   );
-  await until(() =>
-    js(m, "document.querySelector('.shot img')?.naturalWidth===600"),
+  await until(async () =>
+    js<boolean>(m, "document.querySelector('.shot img')?.naturalWidth===600"),
   );
   say(true, 'with its picture');
   await key('Space');
-  say(/It is at the front/.test(await text('.face')), 'and its note');
+  say((await text('.face')).includes('It is at the front'), 'and its note');
   await shot(m, 'answer');
   await key('4');
   say(
-    !/Also the bridle/.test(await text('.ask1')),
+    !(await text('.ask1')).includes('Also the bridle'),
     'a look-alike waits for another day',
     await text('.ask1'),
   );
   await key('ZZ');
   say(
-    /Name the part/.test(await text('.ask1')) &&
-      !(await js(m, "!!document.querySelector('.answer')")),
+    (await text('.ask1')).includes('Name the part') &&
+      !(await js<boolean>(m, "!!document.querySelector('.answer')")),
     'ZZ takes it back',
     await text('.ask1'),
   );
@@ -243,7 +266,7 @@ export const run = async t => {
   await key('Escape');
   say(
     (await text('.study')).startsWith('Every course Flashcards') &&
-      !(await js(m, 'document.body.classList.contains("big")')),
+      !(await js<boolean>(m, 'document.body.classList.contains("big")')),
     'Esc goes back to all of them',
   );
   await until(() => kept().length || null);
@@ -251,22 +274,24 @@ export const run = async t => {
   say(
     a.length === 5 &&
       a.map(x => x[1]).join(',') === '1,3,4,0,3' &&
-      a[3][3] === a[2][2] &&
-      a[0][0] === 'ch.18:MC-01',
+      sure(a[3])[3] === sure(a[2])[2] &&
+      sure(a[0])[0] === 'ch.18:MC-01',
     "every answer is in this device's own file, once you stop",
     a,
   );
   say(
-    !fs.existsSync(path.join(process.env.STUDY_PANE_LOCAL, 'answers.jsonl')),
+    !fs.existsSync(
+      path.join(sure(process.env['STUDY_PANE_LOCAL']), 'answers.jsonl'),
+    ),
     'and only there',
   );
   say(
-    /3 of 13 started/.test(await text('.deck')),
+    (await text('.deck')).includes('3 of 13 started'),
     'the chapter follows',
     await text('.deck'),
   );
   say(
-    (await js(
+    (await js<string>(
       m,
       "[...document.querySelectorAll('#body .cols section')].map(s=>s.className).filter(c=>['vids','reading','deck'].includes(c)).join()",
     )) === 'vids,reading,deck',
@@ -275,7 +300,7 @@ export const run = async t => {
   // back and forth, without answering
   const before = JSON.stringify(kept());
   const three = [];
-  await key('FF', 100);
+  await key('FF');
   await js(m, "document.body.classList.contains('big')&&enlarge(false)");
   await click('[data-k="all"]');
   three.push(await text('.ask1'));
@@ -297,13 +322,17 @@ export const run = async t => {
   await key('Left');
   say(
     (await text('.ask1')) === three[0] &&
-      (await js(m, "document.querySelector('[data-k=before]').disabled")),
+      (await js<boolean>(
+        m,
+        "document.querySelector('[data-k=before]').disabled",
+      )),
     'as far as the first',
   );
   await key('Left');
   await calm();
   say(
-    JSON.stringify(kept()) === before && / left/.test(await text('.now2')),
+    JSON.stringify(kept()) === before &&
+      (await text('.now2')).includes(' left'),
     'and nothing was saved',
   );
   await shot(m, 'browse');
@@ -316,7 +345,8 @@ export const run = async t => {
   );
   await key('Left');
   say(
-    /Your answer: Good/.test(await text('.said')) && !!(await text('.answer')),
+    (await text('.said')).includes('Your answer: Good') &&
+      !!(await text('.answer')),
     'one you answered shows what you said',
     await text('.grades'),
   );
@@ -332,16 +362,16 @@ export const run = async t => {
   );
   await calm();
   say(
-    (await js(m, "document.querySelector('[data-k=after]').title")) ===
+    (await js<string>(m, "document.querySelector('[data-k=after]').title")) ===
       'Those are all of them',
     'past the last one there is nothing more',
   );
-  await key('Escape', 600);
+  await key('Escape');
   const b = kept();
   say(
-    b.length === JSON.parse(before).length + 2 &&
-      b.at(-1)[1] === 0 &&
-      b.at(-1)[3] === b.at(-2)[2],
+    b.length === readOwn<Answer[]>(before).length + 2 &&
+      sure(b.at(-1))[1] === 0 &&
+      sure(b.at(-1))[3] === sure(b.at(-2))[2],
     'one answer, and that answer taken back, are all there is in the file',
     b.slice(-3),
   );
@@ -362,7 +392,12 @@ export const run = async t => {
             [1, 0],
             [3, 1e5],
             [3, 8e5],
-          ].map(([g, ms]) => ['ch.18:RQ-30', g, now - n * day - 2e6 + ms, 5]),
+          ].map(([g, ms]) => [
+            'ch.18:RQ-30',
+            g,
+            now - n * day - 2e6 + sure(ms),
+            5,
+          ]),
         ),
       ],
     }),
@@ -370,7 +405,7 @@ export const run = async t => {
   await js(m, 'load()');
   await calm();
   say(
-    /5 of 13 started/.test(await text('.deck')),
+    (await text('.deck')).includes('5 of 13 started'),
     "another device's answers count too",
     await text('.deck'),
   );
@@ -379,26 +414,30 @@ export const run = async t => {
     'one missed 4 times is set aside to be fixed',
     (await text('.study')).slice(-400),
   );
-  await click(`[data-k="b${C}|ch.18:RQ-30"]`, 600);
-  say(!/To fix/.test(await text('.study')), 'until you put it back');
-  await click(`[data-k="r${C}"]`, 600);
+  await click(`[data-k="b${C}|ch.18:RQ-30"]`);
+  say(!(await text('.study')).includes('To fix'), 'until you put it back');
+  await click(`[data-k="r${C}"]`);
   say(
-    /Nothing is ready now/.test(await text('.deck')) &&
-      /KITE 101 rests/.test(await text('.study')),
+    (await text('.deck')).includes('Nothing is ready now') &&
+      (await text('.study')).includes('KITE 101 rests'),
     'a course can rest',
     await text('.deck'),
   );
-  await click(`[data-k="r${C}"]`, 600);
+  await click(`[data-k="r${C}"]`);
   say(/\d ready/.test(await text('.deck')), 'and go on');
   // the book, the map, and a study that stays while you look around
   await click('[data-k="hunread"],[data-k="hnew"]');
   await key('Space');
-  if (await js(m, "!document.querySelector('.answer')")) await key('Space');
+  if (await js<boolean>(m, "!document.querySelector('.answer')")) {
+    await key('Space');
+  }
   await key('GB');
-  const w = await until(() => byKind('pages')[0]);
-  const q = await until(() => js(w, 'location.search').catch(() => 0));
+  const w = sure(await until(() => byKind('pages')[0]), 'the pages window');
+  const q = await until(async () =>
+    js<string>(w, 'location.search').catch(() => 0),
+  );
   say(
-    Number(new URLSearchParams(q).get('page')) > 0,
+    Number(new URLSearchParams(String(q)).get('page')) > 0,
     'GB opens the book at its page',
     q,
   );
@@ -407,12 +446,12 @@ export const run = async t => {
   await calm();
   const was = await text('.ask1');
   say(
-    await js(m, '!!document.querySelector(\'[data-k="go.map"]\')'),
+    await js<boolean>(m, '!!document.querySelector(\'[data-k="go.map"]\')'),
     'and it has a place on the map',
   );
-  await click('[data-k="go.map"]', 900);
+  await click('[data-k="go.map"]');
   say(
-    await js(m, "!!document.querySelector('.stage2')"),
+    await js<boolean>(m, "!!document.querySelector('.stage2')"),
     'which shows beside the chapter',
   );
   await key('FF');
@@ -421,14 +460,16 @@ export const run = async t => {
     await text('.ask1'),
   ]);
   // every place it comes from, under its answer
-  if (!(await js(m, "!!document.querySelector('.answer')"))) await key('Space');
+  if (!(await js<boolean>(m, "!!document.querySelector('.answer')"))) {
+    await key('Space');
+  }
   await js(
     m,
     `(u=>{u.links.push({kind:'lecture',label:"Professor's slides",file:'C:/x/wren.pdf',by:''});study.refresh();study.draw()})((r=>r.trail[r.at].o.u)(study.now()))`,
   );
   await calm();
   say(
-    (await js(
+    (await js<string>(
       m,
       "[...document.querySelectorAll('.place1 .kind1')].map(e=>e.textContent).join()",
     )) === 'Vid,Book,Slide,Map',
@@ -444,34 +485,36 @@ export const run = async t => {
   );
   await shot(m, 'places');
   const V = `${C}|vid:madeup01801`;
-  const at0 = () =>
-    js(
+  const at0 = async () =>
+    js<number>(
       m,
       `load().then(()=>data.courses.flatMap(c=>c.groups.flatMap(g=>g.units.flatMap(u=>u.items))).find(i=>i.id==='vid:madeup01801').at)`,
     );
   await js(m, `pane.watched('${V}',{at:300,length:4284,pieces:[[0,300]]})`);
   await calm();
   await key('GV');
-  const v = await until(() => byKind('vid')[0]);
+  const v = sure(await until(() => byKind('vid')[0]), 'the vid window');
   say(
     !!(await until(
-      () =>
-        js(
+      async () =>
+        js<boolean>(
           v,
           'v.readyState>1&&!v.seeking&&v.currentTime>=1450&&v.currentTime<1475&&look.was===300',
         ).catch(() => 0),
       15_000,
     )),
     'GV opens the vid when it says this',
-    await js(v, '[v.currentTime,look]'),
+    await js<[number, {was: number; n: number}]>(v, '[v.currentTime,look]'),
   );
   await js(v, 'watched.length&&(fresh.push([1450,1470]),report())');
   await calm();
   say((await at0()) === 300, 'a look leaves where you were in it', await at0());
   await js(m, `pane.open('${V}',{at:2000})`);
   say(
-    !!(await until(() => js(v, 'Math.abs(v.currentTime-2000)<1'), 8000)) &&
-      byKind('vid').length === 1,
+    !!(await until(
+      async () => js<boolean>(v, 'Math.abs(v.currentTime-2000)<1'),
+      8000,
+    )) && byKind('vid').length === 1,
     'an open one goes there too',
   );
   await js(v, 'fresh.push([2000,2061]);jump(2061)');
@@ -484,20 +527,27 @@ export const run = async t => {
   v.close();
   if ((await until(() => v.isDestroyed(), 4000)) === null) v.destroy();
   await calm();
-  const n1 = await js(m, "it.c.links.findIndex(l=>l.kind==='syllabus')");
+  const n1 = await js<number>(
+    m,
+    "it.c.links.findIndex(l=>l.kind==='syllabus')",
+  );
   await js(m, `pane.link('${C}',null,${n1},false,2)`);
-  const s2 = await until(() => byKind('pages')[0]);
+  const s2 = sure(await until(() => byKind('pages')[0]), 'the pages window');
   say(
     /[?&]page=2(&|$)/.test(
-      await until(() => js(s2, 'location.search').catch(() => 0)),
+      String(
+        await until(async () =>
+          js<string>(s2, 'location.search').catch(() => 0),
+        ),
+      ),
     ),
     'slides open at their page',
   );
   s2.close();
   await until(() => s2.isDestroyed());
   // how it looks
-  const over = () =>
-    js(
+  const over = async () =>
+    js<[number, ...string[]]>(
       m,
       "(()=>{const f=document.querySelector('.study'),r=f.getBoundingClientRect();return [f.scrollWidth-f.clientWidth,...[...f.querySelectorAll('*')].filter(e=>e.tagName!=='CANVAS'&&e.getBoundingClientRect().right>r.right+1).slice(0,5).map(e=>e.className+e.tagName)]})()",
     );
@@ -515,7 +565,7 @@ export const run = async t => {
   await js(m, 'enlarge(true)');
   await calm();
   say((await over()).length === 1, 'nor on a phone', await over());
-  const g = await js(
+  const g = await js<[number, number, number, number]>(
     m,
     "(()=>{const b=[...document.querySelectorAll('.grades .btn')].map(b=>b.getBoundingClientRect());return [b.length,Math.min(...b.map(r=>r.height)),Math.max(...b.map(r=>r.bottom)),innerHeight]})()",
   );
@@ -534,7 +584,7 @@ export const run = async t => {
   );
   await key('Escape');
   say(
-    !(await js(m, 'document.body.classList.contains("big")')),
+    !(await js<boolean>(m, 'document.body.classList.contains("big")')),
     'Esc again goes back to the chapters',
   );
   await js(m, 'side(true);draw()');
@@ -544,14 +594,16 @@ export const run = async t => {
   // a course the other tests leave alone, since this writes a file into it
   const W = 'wool.130';
   const UW = `${W}/lec/ch.01`;
-  const added = path.join(HOME, W, 'source/slides');
+  const home = sure(HOME);
+  const added = path.join(home, W, 'source/slides');
   const name = `${W}.ch.01.professor.lecture.pdf`;
   fs.mkdirSync(path.join(added, 'lec/ch.01/professor'), {recursive: true});
   fs.copyFileSync(
-    path.join(HOME, W, 'source/reading/heddle/chapters/ch.01.fleece.pdf'),
+    path.join(home, W, 'source/reading/heddle/chapters/ch.01.fleece.pdf'),
     path.join(added, 'lec/ch.01/professor', name),
   );
-  list.courses[W] = {
+  const courses: Record<string, object> = list.courses;
+  courses[W] = {
     [UW]: {
       topics: [['01 Fleece', '1-1']],
       cards: [
@@ -566,7 +618,7 @@ export const run = async t => {
   await size(1440, 1000);
   await js(m, `show('${W}','lec','${UW}')`);
   await until(
-    () =>
+    async () =>
       js(
         m,
         `load(true).then(()=>data.courses.flatMap(c=>c.groups.flatMap(g=>g.units)).find(u=>u.path==='${UW}').links.some(l=>l.kind==='lecture'))`,
@@ -578,8 +630,8 @@ export const run = async t => {
   await key('Space');
   if (!(await js(m, "!!document.querySelector('.answer')"))) await key('Space');
   say(
-    /Slide Professor Skein, slide 2 Washing the fleece GS/.test(
-      await text('.places1'),
+    (await text('.places1')).includes(
+      'Slide Professor Skein, slide 2 Washing the fleece GS',
     ),
     "a flashcard's slide is one of its places on the computer",
     [await text('.places1'), (await text('.study')).slice(0, 200)],
@@ -590,7 +642,9 @@ export const run = async t => {
   say(
     !!s3 &&
       /[?&]page=2(&|$)/.test(
-        await until(() => js(s3, 'location.search').catch(() => 0)),
+        String(
+          await until(async () => js(s3, 'location.search').catch(() => 0)),
+        ),
       ),
     'and GS opens them at that slide',
   );

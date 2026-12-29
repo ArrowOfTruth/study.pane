@@ -1,36 +1,54 @@
 // the main screen: the two menus, a course's lab and lecture apart, exams that
 // fold, and what's above the reading
-export const run = async t => {
+import {sure} from '../../../apps/shared/rules/sure.ts';
+import type {Shown} from '../../../apps/shared/page/pane.ts';
+import type {WindowTest} from '../../helpers/window.kit.ts';
+
+export const run: WindowTest['run'] = async t => {
   const {say, calm, until, byKind, js, shot} = t;
-  const m = await until(() => byKind('main')[0]);
-  await until(() => js(m, "!!document.querySelector('.row')"));
+  const m = sure(await until(() => byKind('main')[0]), 'the main window');
+  await until(async () => js<boolean>(m, "!!document.querySelector('.row')"));
   await js(m, "show('kite.101','lec','kite.101/lec/ch.18')");
-  const V = await js(m, 'pane.view(false)');
-  const tabs = () =>
-    js(
+  const V = await js<Shown>(m, 'pane.view(false)');
+  const tabs = async () =>
+    js<
+      Array<{
+        t: string;
+        k: string;
+        on: boolean;
+        x: number;
+        y: number;
+        fits: boolean;
+      }>
+    >(
       m,
       "menus.kind==='classes'||menus.open('classes');[...document.querySelectorAll('.courses button')].map(b=>{const r=b.getBoundingClientRect();return {t:b.getAttribute('aria-label'),k:b.dataset.k,on:b.getAttribute('aria-pressed')==='true',x:Math.round(r.x),y:Math.round(r.y),fits:b.scrollWidth<=b.clientWidth}})",
     );
-  const heads = () =>
-    js(
+  const heads = async () =>
+    js<Array<{t: string; k: string; open: boolean}>>(
       m,
       "[...document.querySelectorAll('nav .fold')].map(b=>({t:b.firstElementChild.textContent,k:b.dataset.k,open:b.getAttribute('aria-expanded')==='true'}))",
     );
-  const units = () =>
-    js(m, "[...document.querySelectorAll('nav .unit')].map(b=>b.dataset.k)");
-  const click = k =>
+  const units = async () =>
+    js<string[]>(
+      m,
+      "[...document.querySelectorAll('nav .unit')].map(b=>b.dataset.k)",
+    );
+  const click = async (k: string) =>
     js(
       m,
       `${k.includes('|') ? "menus.close();menus.open('classes');" : ''}document.querySelector('.courses [data-k="${k}"], nav [data-k="${k}"]').click()`,
     );
-  const files = () =>
-    js(
+  const files = async () =>
+    js<string[]>(
       m,
       "menus.kind==='menu'||menus.open('menu');[...document.querySelectorAll('.tool .name')].map(b=>b.textContent)",
     );
-  const shut = () => js(m, 'menus.close()');
-  const key = async k => {
-    const s = async type => m.webContents.sendInputEvent({type, keyCode: k});
+  const shut = async () => js<boolean>(m, 'menus.close()');
+  const key = async (k: string) => {
+    // oxlint-disable-next-line typescript/require-await -- awaited below, for a turn between the two keys
+    const s = async (type: 'keyDown' | 'keyUp') =>
+      m.webContents.sendInputEvent({type, keyCode: k});
     await s('keyDown');
     await s('keyUp');
     await calm();
@@ -41,13 +59,13 @@ export const run = async t => {
       (n, i) => {
         const [a, b] = x.slice(2 * i, 2 * i + 2);
         return (
-          a.t === `${n} LAB` &&
-          b.t === `${n} LEC` &&
+          a?.t === `${n} LAB` &&
+          b?.t === `${n} LEC` &&
           a.y === b.y &&
           a.x < b.x &&
           (n === 'CLAY 110' ||
             n === 'KITE 101' ||
-            (a.y > x[2 * i - 2].y && a.x === x[2 * i - 2].x))
+            (a.y > sure(x[2 * i - 2]).y && a.x === sure(x[2 * i - 2]).x))
         );
       },
     ),
@@ -55,7 +73,7 @@ export const run = async t => {
     x,
   );
   say(
-    x.length === 11 && x[10].t === 'WOOL 130 LEC' && x[10].x === x[9].x,
+    x.length === 11 && x[10]?.t === 'WOOL 130 LEC' && x[10].x === x[9]?.x,
     'and one that has no lab, with its LEC under the others',
   );
   say(
@@ -67,7 +85,10 @@ export const run = async t => {
   x = await tabs();
   say(
     x.every(q => q.x >= 0 && q.fits) &&
-      (await js(m, 'document.documentElement.scrollWidth<=innerWidth')),
+      (await js<boolean>(
+        m,
+        'document.documentElement.scrollWidth<=innerWidth',
+      )),
     'in a narrow window, none goes off the edge',
     x.map(q => [q.x, q.y]),
   );
@@ -78,9 +99,9 @@ export const run = async t => {
     await click(`kite.101|${side}`);
     const u = await units();
     const h = await heads();
-    const g = V.courses
-      .find(c => c.code === 'kite.101')
-      .groups.filter(y => y.side === side);
+    const g = sure(V.courses.find(c => c.code === 'kite.101')).groups.filter(
+      y => y.side === side,
+    );
     say(
       (await tabs())
         .filter(q => q.on)
@@ -101,37 +122,39 @@ export const run = async t => {
     await shot(m, side);
     await shut();
   }
-  const c = V.courses.find(y => y.code === 'kite.101');
+  const c = sure(V.courses.find(y => y.code === 'kite.101'));
   say(
     (await heads()).every(h => h.open) &&
       (await units()).length ===
         c.groups.filter(g => g.side === 'lec').flatMap(g => g.units).length,
     'every chapter is in the strip',
   );
-  const g = c.groups.find(
-    y => y.side === 'lec' && y.units.some(q => q.scope === 'ch.18'),
+  const g = sure(
+    c.groups.find(
+      y => y.side === 'lec' && y.units.some(q => q.scope === 'ch.18'),
+    ),
   );
-  const u = g.units.find(y => y.scope === 'ch.18');
-  const other = c.groups.find(z => z.side === 'lec' && z !== g);
+  const u = sure(g.units.find(y => y.scope === 'ch.18'));
+  const other = sure(c.groups.find(z => z.side === 'lec' && z !== g));
   await click(`g${other.id}`);
   say(
-    !(await heads()).find(h => h.k === `g${other.id}`).open &&
+    !sure((await heads()).find(h => h.k === `g${other.id}`)).open &&
       !(await units()).some(p => other.units.some(q => q.path === p)),
     'a click on an exam folds it',
   );
   await click(`g${other.id}`);
   say(
-    (await units()).includes(other.units[0].path),
+    (await units()).includes(sure(other.units[0]).path),
     'and another folds it out again',
   );
   await js(
     m,
-    `pane.mark('kite.101|'+${JSON.stringify(u.items.find(i => i.type === 'reading').id)},true)`,
+    `pane.mark('kite.101|'+${JSON.stringify(sure(u.items.find(i => i.type === 'reading')).id)},true)`,
   );
   say(
     !!(await until(
-      () =>
-        js(
+      async () =>
+        js<boolean>(
           m,
           `/^[^,]*, 1 of /.test(document.querySelector('nav [data-k="${u.path}"]').getAttribute('aria-label').replace(/^.*, (?=\\d+ of)/,'x, '))`,
         ),
@@ -141,7 +164,7 @@ export const run = async t => {
   );
   await click(u.path);
   say(
-    (await js(
+    (await js<string>(
       m,
       "document.querySelector('nav [aria-current=true]').dataset.k",
     )) === u.path,
@@ -151,7 +174,7 @@ export const run = async t => {
   await click('kite.101|lab');
   await click('kite.101|lec');
   say(
-    (await js(
+    (await js<string>(
       m,
       "document.querySelector('nav [aria-current=true]').dataset.k",
     )) === u.path,
@@ -161,21 +184,25 @@ export const run = async t => {
   await click('kite.101|lab');
   await click('kite.101|lec');
   await js(m, 'location.reload()').catch(() => {});
-  await until(() =>
-    js(m, "!!document.querySelector('nav .fold')").catch(() => 0),
+  await until(async () =>
+    js<boolean>(m, "!!document.querySelector('nav .fold')").catch(() => 0),
   );
-  x = await heads();
+  const folded = await heads();
   say(
-    !x.find(h => h.k === `g${g.id}`).open &&
-      x.find(h => h.k === `g${other.id}`).open,
+    !sure(folded.find(h => h.k === `g${g.id}`)).open &&
+      sure(folded.find(h => h.k === `g${other.id}`)).open,
     'what you folded stays that way, after a look at the lab and a new start',
-    x,
+    folded,
   );
   // the menu: Sync stays in sight and says how it goes, and a vid to go on with
   // is above the reading
-  const sync = () =>
-    js(m, "document.querySelector('.tools [data-k=sync] .name').innerText");
-  const go = () => js(m, "document.getElementById('resume')?.textContent||''");
+  const sync = async () =>
+    js<string>(
+      m,
+      "document.querySelector('.tools [data-k=sync] .name').innerText",
+    );
+  const go = async () =>
+    js<string>(m, "document.getElementById('resume')?.textContent||''");
   await files();
   say(
     (await sync()) === 'Sync' && !(await go()),
@@ -191,7 +218,9 @@ export const run = async t => {
     'and then is itself again',
   );
   await shut();
-  const vid = u.items.find(i => i.type === 'vid' && /part 1/i.test(i.title));
+  const vid = sure(
+    u.items.find(i => i.type === 'vid' && /part 1/i.test(i.title)),
+  );
   await js(
     m,
     `pane.watched('kite.101|${vid.id}',{at:751,length:3000,pieces:[[0,751]]})`,
@@ -199,7 +228,7 @@ export const run = async t => {
   say(
     !!(await until(
       async () =>
-        (await js(
+        (await js<boolean>(
           m,
           "/Resume at 12:31/.test(document.querySelector('.card.film:not(.phone)')?.textContent)",
         )) && !(await go()),
@@ -207,7 +236,7 @@ export const run = async t => {
     )),
     'the vid to go on with is the orange card, and not up there too',
   );
-  await click(other.units[0].path);
+  await click(sure(other.units[0]).path);
   say(
     !!(await until(
       async () => /^Resume .*Ch.*18, at 12:31$/.test(await go()),
@@ -219,8 +248,8 @@ export const run = async t => {
   await shot(m, 'resume');
   // both by key: open, through it with the arrows, and away again without
   // leaving anything else
-  const is = () => js(m, 'menus.kind');
-  const here = () => js(m, 'document.activeElement.dataset.k');
+  const is = async () => js<string | null>(m, 'menus.kind');
+  const here = async () => js<string>(m, 'document.activeElement.dataset.k');
   m.focus();
   m.webContents.focus();
   await js(m, 'document.activeElement.blur()');
@@ -260,7 +289,7 @@ export const run = async t => {
   );
   await key('FF');
   say(
-    (await is()) === null && (await js(m, "it.tab==='cards'")),
+    (await is()) === null && (await js<boolean>(m, "it.tab==='cards'")),
     'a key works while it is open',
   );
   await key('TT');
@@ -269,7 +298,9 @@ export const run = async t => {
   await js(m, "tools.open('calendar')");
   await js(m, "enlarge(true);menus.open('menu')");
   say(
-    (await js(m, 'backOut()')) && (await is()) === null && (await js(m, 'big')),
+    (await js<boolean>(m, 'backOut()')) &&
+      (await is()) === null &&
+      (await js<boolean>(m, 'big')),
     'going back closes a menu first, and the whole window stays',
   );
   await js(m, 'enlarge(false)');
@@ -277,7 +308,9 @@ export const run = async t => {
     m,
     "menus.open('menu');document.querySelector('.tools [data-k=cal]').dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true}))",
   );
-  await until(() => js(m, "!!document.querySelector('[data-k=tomenu]')"));
+  await until(async () =>
+    js<boolean>(m, "!!document.querySelector('[data-k=tomenu]')"),
+  );
   await js(m, "document.querySelector('[data-k=tomenu]').click()");
   say((await is()) === 'menu', "a button's own menu has a way back");
   await js(
@@ -288,8 +321,8 @@ export const run = async t => {
   // Start notes comes while you have scrolled down: what you are reading stays
   // where it is
   {
-    const top = () =>
-      js(
+    const top = async () =>
+      js<number>(
         m,
         "document.querySelector('#body .row.sec:nth-child(6), #body .row:nth-child(6)').getBoundingClientRect().top",
       );
@@ -303,7 +336,7 @@ export const run = async t => {
     );
     await calm();
     const b = await top();
-    const h = await js(
+    const h = await js<number>(
       m,
       "document.querySelector('#body .soon .btn').offsetHeight",
     );
@@ -321,7 +354,7 @@ export const run = async t => {
     "menus.open('menu');document.querySelector('[data-k=set]').click()",
   );
   say(!!(await until(() => byKind('settings')[0])), 'it opens Settings');
-  await click(other.units[0].path);
+  await click(sure(other.units[0]).path);
   await js(
     m,
     "localStorage.setItem('answers','closed');document.getElementById('resume').click()",
@@ -330,11 +363,11 @@ export const run = async t => {
   for (const [w, h] of [
     [720, 480],
     [1180, 860],
-  ]) {
+  ] satisfies Array<[number, number]>) {
     m.setBounds({x: 60, y: 60, width: w, height: h});
     await calm();
     say(
-      await js(
+      await js<boolean>(
         m,
         'document.documentElement.scrollWidth<=innerWidth&&document.documentElement.scrollHeight<=innerHeight',
       ),
@@ -345,20 +378,29 @@ export const run = async t => {
   // same
   m.setMinimumSize(300, 300);
   m.setContentSize(753, 1200);
-  await until(() => js(m, "innerWidth===753&&shape.is==='large'"));
+  await until(async () =>
+    js<boolean>(m, "innerWidth===753&&shape.is==='large'"),
+  );
   await calm();
   const up = await files();
   say(
     up.join(',') ===
       'Full screen,Whole window,Calendar,Flashcards,Study guide,Course map,Concept map,Class notes,Syllabus,Add files,Sync,Settings' &&
-      (await js(
+      (await js<boolean>(
         m,
         "!document.getElementById('fit').hidden&&document.querySelector('main').getBoundingClientRect().right>innerWidth-30&&document.querySelector('main').getBoundingClientRect().bottom<=document.getElementById('fit').getBoundingClientRect().top&&document.documentElement.scrollWidth<=innerWidth",
       )),
     'upright, the same menu, and the chapter has the width',
     [
       up,
-      await js(
+      await js<{
+        panel: boolean;
+        right: number;
+        inside: number;
+        wide: number;
+        ratio: number;
+        over: unknown[];
+      }>(
         m,
         "({panel:!document.getElementById('fit').hidden,right:document.querySelector('main').getBoundingClientRect().right,inside:innerWidth,wide:document.documentElement.scrollWidth,ratio:devicePixelRatio,over:[...document.querySelectorAll('body *')].filter(e=>e.getBoundingClientRect().right>innerWidth).slice(0,4).map(e=>e.tagName+'.'+e.className)})",
       ),
@@ -371,7 +413,9 @@ export const run = async t => {
   m.setContentSize(1440, 1000);
   await calm();
   await js(m, "menus.open('menu')");
-  const kbd = await js(
+  const kbd = await js<
+    Record<'Full screen' | 'Whole window' | 'Syllabus' | 'Settings', string>
+  >(
     m,
     "Object.fromEntries([...document.querySelectorAll('.tools .tool')].map(b=>[b.querySelector('.name').textContent,b.querySelector('kbd')?.textContent||b.querySelector('.yet')?.textContent]))",
   );
@@ -385,15 +429,15 @@ export const run = async t => {
     kbd,
   );
   await shot(m, 'menu.keys');
-  const press = k => {
-    for (const type of ['keyDown', 'keyUp']) {
+  const press = (k: string) => {
+    for (const type of ['keyDown', 'keyUp'] as const) {
       m.webContents.sendInputEvent({type, keyCode: k});
     }
   };
   await js(m, "document.querySelector('.tools [data-k=full]').click()");
   say(
     !!(await until(() => m.isFullScreen(), 4000)) &&
-      !(await js(m, 'menus.on||big')),
+      !(await js<boolean>(m, 'menus.on||big')),
     'Full screen in the menu fills the screen, and the right half stays as it was',
   );
   await calm();
@@ -416,7 +460,7 @@ export const run = async t => {
   }
   await calm();
   press('OO');
-  const set = await until(() => byKind('settings')[0], 8000).catch(() => 0);
+  const set = await until(() => byKind('settings')[0], 8000).catch(() => null);
   say(!!set, 'OO opens Settings');
   if (set) set.close();
   await calm();
@@ -428,7 +472,7 @@ export const run = async t => {
   say(
     ph[0] === 'Study guide' &&
       ph.length === 8 &&
-      (await js(
+      (await js<boolean>(
         m,
         "(()=>{const r=document.querySelector('dialog').getBoundingClientRect();return Math.abs(r.bottom-innerHeight)<2&&r.width>innerWidth-2})()",
       )),
@@ -438,7 +482,7 @@ export const run = async t => {
   await shot(m, 'phone.menu');
   await shut();
   say(
-    await js(
+    await js<boolean>(
       m,
       "(()=>{const b=[...document.querySelectorAll('.dock .btn')].map(e=>e.getBoundingClientRect()),d=document.querySelector('.dock').getBoundingClientRect();return b.length===2&&b[0].width===b[1].width&&b[0].width>150&&d.bottom>innerHeight-24&&d.bottom<=innerHeight})()",
     ),
@@ -451,15 +495,16 @@ export const run = async t => {
   await click('tide.102|lec');
   await calm();
   say(
-    (await js(m, "document.querySelector('nav h1').innerText")).startsWith(
-      'TIDE 102',
-    ) && (await js(m, "document.body.classList.contains('atlist')")),
+    (
+      await js<string>(m, "document.querySelector('nav h1').innerText")
+    ).startsWith('TIDE 102') &&
+      (await js<boolean>(m, "document.body.classList.contains('atlist')")),
     'another class, from its list',
   );
   await js(m, 'side(false)');
   await calm();
   say(
-    await js(m, "!document.querySelector('.dock').offsetWidth"),
+    await js<boolean>(m, "!document.querySelector('.dock').offsetWidth"),
     "in a chapter, the bar is the vid's",
   );
   t.app.exit(0);

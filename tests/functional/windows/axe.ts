@@ -2,6 +2,9 @@
 // the pane, with something in it.
 import fs from 'node:fs';
 import {createRequire} from 'node:module';
+import {sure} from '../../../apps/shared/rules/sure.ts';
+import type {BrowserWindow} from 'electron';
+import type {WindowTest} from '../../helpers/window.kit.ts';
 
 const AXE = fs.readFileSync(
   createRequire(import.meta.url).resolve('axe-core/axe.min.js'),
@@ -12,13 +15,13 @@ const LOOK = `(async()=>{
   return r.violations.flatMap(v=>v.nodes.map(n=>({rule:v.id,at:n.target.join(' '),why:(n.any[0]||n.all[0]||n.none[0]||{}).message||v.help})));
 })()`;
 
-export const run = async t => {
+export const run: WindowTest['run'] = async t => {
   const {say, calm, until, byKind, js} = t;
-  const m = await until(() => byKind('main')[0]);
-  await until(() => js(m, "!!document.querySelector('.row')"));
-  const at = async (w, what) => {
+  const m = sure(await until(() => byKind('main')[0]), 'the main window');
+  await until(async () => js<boolean>(m, "!!document.querySelector('.row')"));
+  const at = async (w: BrowserWindow, what: string) => {
     await js(w, `${AXE};0`);
-    const found = await js(w, LOOK);
+    const found = await js<unknown[]>(w, LOOK);
     say(
       !found.length,
       `${what}: axe-core finds nothing`,
@@ -51,33 +54,42 @@ export const run = async t => {
     m,
     "menus.open('menu');document.querySelector('[data-k=set]').click()",
   );
-  const s = await until(() => byKind('settings')[0]);
-  await until(() =>
-    js(s, "document.querySelectorAll('button').length>5").catch(() => 0),
+  const s = sure(
+    await until(() => byKind('settings')[0]),
+    'the settings window',
+  );
+  await until(async () =>
+    js<boolean>(s, "document.querySelectorAll('button').length>5").catch(
+      () => 0,
+    ),
   );
   await calm();
   await at(s, 'Settings');
   s.close();
-  const open = find =>
+  const open = async (find: string) =>
     js(
       m,
       `localStorage.setItem('answers','open');pane.view().then(v=>{const i=v.courses.find(c=>c.code==='kite.101').groups.flatMap(g=>g.units).find(u=>u.scope==='ch.18').items.find(${find});pane.open('kite.101|'+i.id)})`,
     );
   await open("i=>i.type==='vid'&&/part 1/i.test(i.title)");
-  const v = await until(() => byKind('vid')[0]);
-  await until(() =>
-    js(v, "!!info&&document.querySelector('video').readyState>2").catch(
-      () => 0,
-    ),
+  const v = sure(await until(() => byKind('vid')[0]), 'the vid window');
+  await until(async () =>
+    js<boolean>(
+      v,
+      "!!info&&document.querySelector('video').readyState>2",
+    ).catch(() => 0),
   );
   await calm();
   await at(v, 'a vid');
-  const a = await until(() => byKind('answers')[0], 4000);
+  const a = sure(
+    await until(() => byKind('answers')[0], 4000),
+    'the answers window',
+  );
   await calm();
   await at(a, 'its answers');
   v.close();
   await open("i=>i.type==='reading'");
-  const b = await until(() => byKind('pages')[0]);
+  const b = sure(await until(() => byKind('pages')[0]), 'the pages window');
   await calm();
   await at(b, 'a book');
   b.close();

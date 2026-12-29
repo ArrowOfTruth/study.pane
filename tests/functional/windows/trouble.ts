@@ -1,27 +1,32 @@
 // what the panel says when something can't be shown, how to go on from there,
 // and the menus of its buttons
 import {ipcMain} from 'electron';
+import {sure} from '../../../apps/shared/rules/sure.ts';
+import type {MapSide, WholeMap} from '../../../apps/shared/rules/chart.ts';
+import type {WindowTest} from '../../helpers/window.kit.ts';
 
-export const run = async t => {
+export const run: WindowTest['run'] = async t => {
   const {say, until, byKind, js, calm} = t;
   const U = 'kite.101/lec/ch.18';
-  const m = await until(() => byKind('main')[0]);
-  await until(() => js(m, "!!document.querySelector('.row')"));
+  const m = sure(await until(() => byKind('main')[0]), 'the main window');
+  await until(async () => js<boolean>(m, "!!document.querySelector('.row')"));
   m.setBounds({x: 60, y: 60, width: 1400, height: 900});
   await js(m, `show('kite.101','lec','${U}')`);
   await calm();
-  const now = (name, f) => {
+  const now = (name: string, f: () => unknown) => {
     ipcMain.removeHandler(name);
     ipcMain.handle(name, f);
   };
   const fails = () => {
     throw new Error('the file is damaged');
   };
-  const says = () => js(m, "fit.querySelector('.sorry p')?.textContent||''");
-  const press = k => js(m, `fit.querySelector('[data-k="${k}"]').click()`);
+  const says = async () =>
+    js<string>(m, "fit.querySelector('.sorry p')?.textContent||''");
+  const press = async (k: string) =>
+    js(m, `fit.querySelector('[data-k="${k}"]').click()`);
   const real = {
-    map: await js(m, `pane.map('kite.101','${U}')`),
-    courseMap: await js(m, "pane.courseMap('kite.101')"),
+    map: await js<WholeMap>(m, `pane.map('kite.101','${U}')`),
+    courseMap: await js<MapSide[]>(m, "pane.courseMap('kite.101')"),
   };
   say(
     real.map.panels.length > 1 && real.courseMap.length > 0,
@@ -31,7 +36,7 @@ export const run = async t => {
   for (const [part, name, shows] of [
     ['concept.map', 'map', '.inmap .box, .inmap table'],
     ['course.map', 'courseMap', '.course .chap'],
-  ]) {
+  ] satisfies Array<[string, keyof typeof real, string]>) {
     now(name, fails);
     await js(m, `look('${part}')`);
     say(
@@ -53,15 +58,20 @@ export const run = async t => {
     now(name, () => null);
     await press('retry');
     say(
-      !!(await until(async () => /can't be drawn here/.test(await says()))),
+      !!(await until(async () =>
+        (await says()).includes("can't be drawn here"),
+      )),
       'nothing at all is said too',
       await says(),
     );
     now(name, () => real[name]);
     await press('retry');
     say(
-      !!(await until(() =>
-        js(m, `!!fit.querySelector('${shows}')&&!fit.querySelector('.sorry')`),
+      !!(await until(async () =>
+        js<boolean>(
+          m,
+          `!!fit.querySelector('${shows}')&&!fit.querySelector('.sorry')`,
+        ),
       )),
       'and once it is there, it shows',
     );
@@ -69,7 +79,7 @@ export const run = async t => {
   // or as the page it was built as
   now('map', fails);
   await js(m, "for (const p of parts.all) p.forget?.(); look('concept.map')");
-  await until(async () => /damaged/.test(await says()));
+  await until(async () => (await says()).includes('damaged'));
   await press('aspage');
   say(
     !!(await until(() => byKind('map')[0])),
@@ -79,18 +89,20 @@ export const run = async t => {
   now('map', () => real.map);
   // finding on the course map
   await js(m, "look('course.map')");
-  await until(() => js(m, "!!fit.querySelector('.course .chap')"));
-  const all = await js(m, "fit.querySelectorAll('.chap').length");
-  const type = x =>
+  await until(async () =>
+    js<boolean>(m, "!!fit.querySelector('.course .chap')"),
+  );
+  const all = await js<number>(m, "fit.querySelectorAll('.chap').length");
+  const type = async (x: string) =>
     js(
       m,
       `(()=>{const f=fit.querySelector('.find');f.value='${x}';f.dispatchEvent(new Event('input',{bubbles:true}))})()`,
     );
   await type('zzzz');
   say(
-    (await js(m, "fit.querySelector('.courses3').textContent")).startsWith(
-      'Nothing on this map has "zzzz"',
-    ),
+    (
+      await js<string>(m, "fit.querySelector('.courses3').textContent")
+    ).startsWith('Nothing on this map has "zzzz"'),
     'nothing found is said',
   );
   await js(
@@ -98,14 +110,14 @@ export const run = async t => {
     "fit.querySelector('.find').dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))",
   );
   say(
-    (await js(
+    (await js<number>(
       m,
       "fit.querySelector('.find').value===''&&fit.querySelectorAll('.chap').length",
     )) === all,
     'Esc shows all of it again',
   );
-  const fold = () =>
-    js(
+  const fold = async () =>
+    js<string>(
       m,
       "(()=>{const b=fit.querySelector('.chap [aria-expanded]');b.focus();b.click();return fit.querySelector('.chap [aria-expanded]').getAttribute('aria-expanded')+(document.activeElement.dataset.k===b.dataset.k)})()",
     );
@@ -117,18 +129,18 @@ export const run = async t => {
     [a, b],
   );
   // the menus
-  const menu = k =>
-    js(
+  const menu = async (k: string) =>
+    js<boolean>(
       m,
       `menus.kind||menus.open('menu');document.querySelector('.tools [data-k="${k}"]').dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true}))`,
     );
-  const lines = () =>
-    js(
+  const lines = async () =>
+    js<string[]>(
       m,
       "[...document.querySelectorAll('dialog button.line')].map(b=>b.textContent)",
     );
-  const arrow = k =>
-    js(
+  const arrow = async (k: string) =>
+    js<string>(
       m,
       `(()=>{(document.activeElement.closest('dialog .pickfrom')?document.activeElement:document.querySelector('dialog .pickfrom')).dispatchEvent(new KeyboardEvent('keydown',{key:'${k}',bubbles:true,cancelable:true}));return document.activeElement.textContent})()`,
     );
@@ -144,15 +156,15 @@ export const run = async t => {
   );
   await js(m, "document.querySelector('dialog button.line').focus()");
   say(
-    (await arrow('ArrowDown')) === its[1] &&
-      (await arrow('ArrowUp')) === its[0] &&
-      (await arrow('ArrowUp')) === its.at(-1),
+    (await arrow('ArrowDown')) === sure(its)[1] &&
+      (await arrow('ArrowUp')) === sure(its)[0] &&
+      (await arrow('ArrowUp')) === sure(its).at(-1),
     'the arrows go through it, and around',
   );
   await js(m, "document.querySelectorAll('dialog button.line')[1].click()");
   say(
-    !!(await until(() =>
-      js(
+    !!(await until(async () =>
+      js<boolean>(
         m,
         "!document.querySelector('dialog')&&fit.querySelector('.picks select')?.value==='1'",
       ),
@@ -168,14 +180,19 @@ export const run = async t => {
     its &&
       its.join(',') === 'Sync now,Settings' &&
       /^This list is from .*OneDrive takes what you save/.test(
-        await js(m, "document.querySelector('dialog .says').textContent"),
+        await js<string>(
+          m,
+          "document.querySelector('dialog .says').textContent",
+        ),
       ),
     "Sync's menu says how new the list is",
     its,
   );
   await js(m, "document.querySelector('dialog button.line').click()");
   say(
-    !!(await until(() => js(m, "!document.querySelector('dialog')"))),
+    !!(await until(async () =>
+      js<boolean>(m, "!document.querySelector('dialog')"),
+    )),
     'Sync now',
   );
   await menu('sync');

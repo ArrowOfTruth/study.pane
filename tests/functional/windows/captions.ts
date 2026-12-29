@@ -1,15 +1,21 @@
 // a vid's captions, how large they are, and its transcript
-export const run = async t => {
+import {sure} from '../../../apps/shared/rules/sure.ts';
+import type {Shown} from '../../../apps/shared/page/pane.ts';
+import type {KeyboardInputEvent} from 'electron';
+import type {WindowTest} from '../../helpers/window.kit.ts';
+
+export const run: WindowTest['run'] = async t => {
   const {say, calm, until, byKind, js, shot} = t;
   const C = 'kite.101';
-  const m = await until(() => byKind('main')[0]);
-  await until(() => js(m, "!!document.querySelector('.row')"));
-  const V = await js(m, 'pane.view(false)');
-  const its = V.courses
-    .find(c => c.code === C)
-    .groups.flatMap(g => g.units)
-    .find(u => u.scope === 'ch.18')
-    .items.filter(i => i.type === 'vid');
+  const m = sure(await until(() => byKind('main')[0]), 'the main window');
+  await until(async () => js<boolean>(m, "!!document.querySelector('.row')"));
+  const V = await js<Shown>(m, 'pane.view(false)');
+  const its = sure(
+    V.courses
+      .find(c => c.code === C)
+      ?.groups.flatMap(g => g.units)
+      .find(u => u.scope === 'ch.18'),
+  ).items.filter(i => i.type === 'vid');
   say(
     its.every(i => !('words' in i)),
     'the pages get no path of the transcript',
@@ -17,28 +23,42 @@ export const run = async t => {
   await js(m, "localStorage.setItem('answers','closed')");
   await js(
     m,
-    `pane.open(${JSON.stringify(`${C}|${its.find(i => /part 1/i.test(i.title)).id}`)})`,
+    `pane.open(${JSON.stringify(`${C}|${sure(its.find(i => /part 1/i.test(i.title))).id}`)})`,
   );
-  const v = await until(() => byKind('vid')[0]);
+  const v = sure(await until(() => byKind('vid')[0]), 'the vid window');
   await until(
-    () => js(v, "document.querySelector('video').readyState>2"),
+    async () => js<boolean>(v, "document.querySelector('video').readyState>2"),
     20_000,
   );
-  const K = async (k, mod) => {
-    for (const type of ['keyDown', 'keyUp']) {
-      v.webContents.sendInputEvent({type, keyCode: k, modifiers: mod || []});
+  const K = async (
+    k: string,
+    mod?: NonNullable<KeyboardInputEvent['modifiers']>,
+  ) => {
+    for (const type of ['keyDown', 'keyUp'] as const) {
+      v.webContents.sendInputEvent({type, keyCode: k, modifiers: mod ?? []});
     }
     await calm();
   };
-  const at = async s => {
+  const at = async (s: number) => {
     await js(
       v,
       `new Promise(d=>{const v=document.querySelector('video');v.pause();v.addEventListener('seeked',()=>setTimeout(d,60),{once:true});v.currentTime=${s}})`,
     );
     await calm();
   };
-  const see = () =>
-    js(
+  const see = async () =>
+    js<{
+      text: string;
+      on: boolean;
+      size: number;
+      lines: number;
+      color: string;
+      edge: string;
+      wide: number;
+      bg: string;
+      inside: boolean;
+      pick: string;
+    }>(
       v,
       "(()=>{const p=document.getElementById('said'),s=p.firstElementChild,r=s.getBoundingClientRect(),v=document.querySelector('video').getBoundingClientRect(),c=getComputedStyle(s);return {text:s.textContent,on:!p.hidden&&p.checkVisibility(),size:parseFloat(getComputedStyle(p).fontSize),lines:Math.round(r.height/(parseFloat(getComputedStyle(p).fontSize)*1.25)),color:c.color,edge:c.webkitTextStrokeColor,wide:parseFloat(c.webkitTextStrokeWidth),bg:c.backgroundColor,inside:!r.width||r.left>=v.left&&r.right<=v.right&&r.bottom<=v.bottom&&r.top>v.top+v.height/2,pick:document.getElementById('captions').value}})()",
     );
@@ -120,8 +140,17 @@ export const run = async t => {
   v.setContentSize(1280, 860);
   await calm();
   // the transcript
-  const T = () =>
-    js(
+  const T = async () =>
+    js<{
+      on: boolean;
+      parts: number;
+      shown: number;
+      now?: string | undefined;
+      seen: boolean;
+      many: string;
+      hits: number;
+      pressed: string;
+    }>(
       v,
       "(()=>{const w=document.getElementById('words'),l=w.querySelector('.list1'),n=l.querySelector('.now'),r=n?.getBoundingClientRect(),b=l.getBoundingClientRect();return {on:!w.hidden,parts:l.children.length,shown:[...l.children].filter(x=>!x.hidden).length,now:n?.textContent,seen:!!r&&r.top>=b.top&&r.bottom<=b.bottom,many:w.querySelector('.many').textContent,hits:l.querySelectorAll('.hit1').length,pressed:document.getElementById('transcript').getAttribute('aria-pressed')}})()",
     );
@@ -139,7 +168,7 @@ export const run = async t => {
   );
   await shot(v, 'transcript');
   say(
-    await js(
+    await js<boolean>(
       v,
       "(()=>{const a=document.querySelector('video').getBoundingClientRect(),b=document.getElementById('words').getBoundingClientRect();return a.width>300&&a.right<=b.left+1&&b.right<=innerWidth})()",
     ),
@@ -153,10 +182,12 @@ export const run = async t => {
     f.now,
   );
   await js(v, "document.querySelectorAll('.said1 p span')[2].click()");
-  await until(() => js(v, "!document.querySelector('video').seeking"));
+  await until(async () =>
+    js<boolean>(v, "!document.querySelector('video').seeking"),
+  );
   await calm();
   say(
-    await js(
+    await js<boolean>(
       v,
       "(()=>{const [a]=said.all[2];return Math.abs(document.querySelector('video').currentTime-a)<0.3})()",
     ),
@@ -165,7 +196,7 @@ export const run = async t => {
   await js(v, "document.querySelectorAll('.said1 button')[1].click()");
   await calm();
   say(
-    await js(
+    await js<boolean>(
       v,
       "Math.abs(document.querySelector('video').currentTime-said.all.filter(x=>x[3])[1][0])<0.3",
     ),
@@ -176,23 +207,23 @@ export const run = async t => {
   const d = v.webContents.debugger;
   if (!d.isAttached()) d.attach();
   await d.sendCommand('Emulation.setFocusEmulationEnabled', {enabled: true});
-  const box = await js(
+  const box = await js<{x: number; y: number}>(
     v,
     "(()=>{const r=document.querySelector('#words input').getBoundingClientRect();return {x:Math.round(r.x+r.width/2),y:Math.round(r.y+r.height/2)}})()",
   );
-  for (const type of ['mouseDown', 'mouseUp']) {
+  for (const type of ['mouseDown', 'mouseUp'] as const) {
     v.webContents.sendInputEvent({type, ...box, button: 'left', clickCount: 1});
   }
   await calm();
   say(
-    await js(
+    await js<boolean>(
       v,
       "document.activeElement===document.querySelector('#words input')",
     ),
     'a click in the search stays there, to type',
   );
   for (const c of 'BRIDLE x') {
-    for (const type of ['keyDown', 'char', 'keyUp']) {
+    for (const type of ['keyDown', 'char', 'keyUp'] as const) {
       v.webContents.sendInputEvent({type, keyCode: c});
     }
     await t.wait(40);
@@ -225,15 +256,13 @@ export const run = async t => {
   say(!(await T()).on, 'and VT puts it away');
   // one without a transcript
   const data1 = new Set(
-    V.courses
-      .find(c => c.code === C)
+    sure(V.courses.find(c => c.code === C))
       .groups.flatMap(g => g.units)
       .flatMap(u => u.items)
       .filter(i => i.type === 'vidwksht')
-      .map(i => i.of),
+      .map(i => ('of' in i ? i.of : undefined)),
   );
-  const other = V.courses
-    .find(c => c.code === C)
+  const other = sure(V.courses.find(c => c.code === C))
     .groups.flatMap(g => g.units)
     .flatMap(u => u.items)
     .find(
@@ -245,9 +274,12 @@ export const run = async t => {
     );
   if (other) {
     await js(m, `pane.open(${JSON.stringify(`${C}|${other.id}`)})`);
-    const z = await until(() => byKind('vid').find(x => x !== v));
+    const z = sure(
+      await until(() => byKind('vid').find(x => x !== v)),
+      'the vid window',
+    );
     await until(
-      () => js(z, "document.querySelector('video').readyState>0"),
+      async () => js(z, "document.querySelector('video').readyState>0"),
       20_000,
     );
     say(

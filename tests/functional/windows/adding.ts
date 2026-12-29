@@ -1,52 +1,72 @@
 // adding files: many at once, one where it's missing, dropped on the pane, and
 // what the tablet was given
+import assert from 'node:assert/strict';
 import {dialog} from 'electron';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {HOME} from '../../../apps/windows/where.ts';
+import type {Shown} from '../../../apps/shared/page/pane.ts';
+import type {OpenDialogOptions} from 'electron';
+import {readOwn, sure} from '../../../apps/shared/rules/sure.ts';
+import type {WindowTest} from '../../helpers/window.kit.ts';
 
-export const run = async t => {
+// one line of the list of files being added
+interface Row {
+  name: string;
+  on: boolean;
+  what: string;
+  where?: string | undefined;
+  kind: string;
+  makes: string;
+  unsure: boolean;
+}
+
+export const run: WindowTest['run'] = async t => {
   const {say, calm, until, byKind, js, shot} = t;
-  const m = await until(() => byKind('main')[0]);
-  await until(() => js(m, "!!document.querySelector('.row')"));
+  const m = sure(await until(() => byKind('main')[0]), 'the main window');
+  await until(async () => js<boolean>(m, "!!document.querySelector('.row')"));
   await js(m, "show('kite.101','lec','kite.101/lec/ch.18')");
   await calm();
-  const K = async k => {
-    for (const type of ['keyDown', 'keyUp']) {
+  const K = async (k: string) => {
+    for (const type of ['keyDown', 'keyUp'] as const) {
       m.webContents.sendInputEvent({type, keyCode: k});
     }
     await calm();
   };
   const from = fs.mkdtempSync(path.join(os.tmpdir(), 'pane.adding.'));
-  const put = (n, b) => {
+  const put = (n: string, b: string | Buffer) => {
     const f = path.join(from, n);
     fs.mkdirSync(path.dirname(f), {recursive: true});
     fs.writeFileSync(f, b);
     return f;
   };
-  const picks = [];
+  const picks: OpenDialogOptions[] = [];
+  // oxlint-disable-next-line typescript/unbound-method -- only kept, to put it back
   const ask = dialog.showOpenDialog;
-  dialog.showOpenDialog = async (w, o) => {
-    picks.push(o);
-    return {filePaths: t.pick || []};
-  };
-  const mine = [];
-  const rows = () =>
-    js(
+  Object.assign(dialog, {
+    // oxlint-disable-next-line typescript/require-await -- the pane waits for it, as for the real one
+    showOpenDialog: async (_w: unknown, o: OpenDialogOptions) => {
+      picks.push(o);
+      return {filePaths: t.pick ?? []};
+    },
+  });
+  const mine: string[] = [];
+  const rows = async () =>
+    js<Row[]>(
       m,
       "[...document.querySelectorAll('.adds .fr:not(.heads)')].map(r=>({name:r.querySelector('.name2').firstChild.textContent,on:r.querySelector('input').checked,what:r.querySelectorAll('select')[0].selectedOptions[0]?.textContent,where:r.querySelectorAll('select')[1]?.selectedOptions[0]?.textContent,kind:r.querySelector('.kind2').textContent,makes:r.querySelector('.makes').textContent,unsure:r.classList.contains('unsure')}))",
     );
-  const looked = () =>
+  const looked = async () =>
     until(async () => {
       const r = await rows();
-      return r.length && r.every(x => x.makes !== 'Looking at it') && r;
+      return r.length > 0 && r.every(x => x.makes !== 'Looking at it') && r;
     }, 20_000);
   try {
     // the screen, and many at once
     await K('AF');
     say(
-      await js(
+      await js<boolean>(
         m,
         "it.tab==='adding'&&big&&!!document.querySelector('.drop1')&&document.querySelector('.adds h2').textContent==='Add files'",
       ),
@@ -54,15 +74,15 @@ export const run = async t => {
     );
     await K('Escape');
     say(
-      await js(m, "!big&&it.tab==='calendar'"),
+      await js<boolean>(m, "!big&&it.tab==='calendar'"),
       'Esc goes back to what the panel had',
-      await js(m, 'it.tab'),
+      await js<string>(m, 'it.tab'),
     );
     await js(m, "tools.open('cards')");
     await js(m, "menus.open('menu')");
     await calm();
     say(
-      await js(
+      await js<boolean>(
         m,
         "(all=>all.indexOf('Add files')===all.indexOf('Sync')-1&&all.indexOf('Syllabus')===all.indexOf('Add files')-1)([...document.querySelectorAll('.tool .name')].map(e=>e.textContent))",
       ),
@@ -70,17 +90,24 @@ export const run = async t => {
     );
     await js(m, "document.querySelector('.tool[data-k=add]').click()");
     await calm();
-    say(await js(m, "it.tab==='adding'&&big"), 'and opens it');
+    say(await js<boolean>(m, "it.tab==='adding'&&big"), 'and opens it');
     await js(m, "document.querySelector('#fit [data-k=close]').click()");
-    say(await js(m, "!big&&it.tab==='cards'"), 'closing it goes back too');
+    say(
+      await js<boolean>(m, "!big&&it.tab==='cards'"),
+      'closing it goes back too',
+    );
     await K('AF');
     const pdf = fs.readFileSync(
       path.join(
-        HOME,
+        sure(HOME),
         'kite.101/product/wkshts/lec/ch.18',
-        fs
-          .readdirSync(path.join(HOME, 'kite.101/product/wkshts/lec/ch.18'))
-          .find(f => f.endsWith('hale.wksht.pdf')),
+        sure(
+          fs
+            .readdirSync(
+              path.join(sure(HOME), 'kite.101/product/wkshts/lec/ch.18'),
+            )
+            .find(f => f.endsWith('hale.wksht.pdf')),
+        ),
       ),
     );
     t.pick = [
@@ -91,10 +118,15 @@ export const run = async t => {
       put('KITE 101 ch 18 my outline.pdf', pdf),
     ];
     await js(m, "document.querySelector('[data-k=choose]').click()");
-    let r = await looked();
+    let r: Row[] | null = await looked();
     await calm();
     await shot(m, 'adding');
-    const of = n => r.find(x => x.name.includes(n));
+    assert.ok(r, 'the list of files');
+    const of = (n: string) =>
+      sure(
+        sure(r).find(x => x.name.includes(n)),
+        n,
+      );
     say(
       r.length === 5 &&
         of('slides').what.endsWith("'s slides") &&
@@ -107,16 +139,16 @@ export const run = async t => {
     );
     say(
       of('scan').what === 'Lab handout' &&
-        /lab wksht/.test(of('scan').makes) &&
+        of('scan').makes.includes('lab wksht') &&
         of('Lark').what === 'Extracurricular: Dr. Lark' &&
-        /Transcript/.test(of('Lark').makes),
+        of('Lark').makes.includes('Transcript'),
       'the handout and the vid',
       [of('scan'), of('Lark')],
     );
     say(
       of('outline').kind === 'Your notes' &&
         of('outline').makes.startsWith('Nothing') &&
-        /^KITE 101, L(EC|AB), /.test(of('outline').where),
+        /^KITE 101, L(EC|AB), /.test(String(of('outline').where)),
       'your own notes',
       of('outline'),
     );
@@ -124,13 +156,16 @@ export const run = async t => {
       of('IMG').unsure &&
         !of('IMG').on &&
         of('IMG').what === 'Not sure' &&
-        (await js(m, "document.querySelector('[data-k=put]').textContent")) ===
-          'Add 4 files',
+        (await js<string>(
+          m,
+          "document.querySelector('[data-k=put]').textContent",
+        )) === 'Add 4 files',
       'what nobody can tell stays out, until you say',
       of('IMG'),
     );
     const all = () =>
-      fs.readdirSync(path.join(HOME, 'kite.101'), {recursive: true}).length;
+      fs.readdirSync(path.join(sure(HOME), 'kite.101'), {recursive: true})
+        .length;
     const n0 = all();
     await js(m, "document.querySelector('[data-k=clear]').click()");
     await calm();
@@ -142,7 +177,7 @@ export const run = async t => {
     t.pick = [put('IMG_2291.jpg', 'j')];
     await js(m, "document.querySelector('[data-k=choose]').click()");
     await looked();
-    const pick = async (n, re) => {
+    const pick = async (n: number, re: RegExp) => {
       await js(
         m,
         `(s=>{s.value=[...s.options].find(o=>${re}.test(o.textContent)).value;s.dispatchEvent(new Event('change'))})(document.querySelectorAll('.adds .fr:not(.heads) select')[${n}])`,
@@ -152,30 +187,30 @@ export const run = async t => {
     await pick(0, /^Handout/);
     r = await rows();
     say(
-      r[0].unsure && !r[0].on && r[0].where === 'Pick where',
+      r[0]?.unsure && !r[0].on && r[0].where === 'Pick where',
       'a kind alone is not enough',
       r,
     );
     await pick(1, /^KITE 101, Ex 27$/);
     r = await rows();
     say(
-      !r[0].unsure && r[0].on && r[0].what === 'Lab handout',
+      !r[0]?.unsure && r[0]?.on && r[0].what === 'Lab handout',
       'with its place, it is ready',
       r,
     );
     await js(m, "document.querySelector('[data-k=put]').click()");
     const made = path.join(
-      HOME,
+      sure(HOME),
       'kite.101/source/wkshts/lab/ex.27/professor/kite.101.ex.27.professor.handout.jpg',
     );
     mine.push(made);
     say(
       !!(await until(() => fs.existsSync(made), 5000)) &&
-        fs.existsSync(t.pick[0]),
+        fs.existsSync(sure(t.pick[0])),
       'Add copies it under its own name, and yours stays',
     );
     await until(async () => !(await rows()).length);
-    const said = await js(
+    const said = await js<string>(
       m,
       "document.querySelector('.adds .sign').textContent",
     );
@@ -184,18 +219,25 @@ export const run = async t => {
       'and it says so',
       said,
     );
-    const list = path.resolve(process.env.STUDY_PANE_PROGRESS, '..', 'added');
+    const list = path.resolve(
+      sure(process.env['STUDY_PANE_PROGRESS']),
+      '..',
+      'added',
+    );
     const its = () =>
       fs
         .readdirSync(list)
         .filter(f => f.endsWith('.json'))
         .flatMap(
-          f => JSON.parse(fs.readFileSync(path.join(list, f), 'utf8')).files,
+          f =>
+            readOwn<{files: Array<{file: string; was: string}>}>(
+              fs.readFileSync(path.join(list, f), 'utf8'),
+            ).files,
         );
     say(
       its().length === 1 &&
-        its()[0].file.endsWith('handout.jpg') &&
-        its()[0].was === 'IMG_2291.jpg',
+        its()[0]?.file.endsWith('handout.jpg') &&
+        its()[0]?.was === 'IMG_2291.jpg',
       'the list says what was added',
       its(),
     );
@@ -213,49 +255,58 @@ export const run = async t => {
     await K('Escape');
     // where it's missing
     await js(m, 'enlarge(false)');
-    const V = await js(m, 'pane.view(false)');
-    const C = V.courses.find(
-      c =>
-        c.dates &&
-        c.dates.days.some(d =>
-          ['lec'].some(
-            s =>
-              d[s] &&
-              (d[s].units || []).some(u =>
-                c.groups
-                  .flatMap(g => g.units)
-                  .some(
-                    x =>
-                      x.path.endsWith(u) &&
-                      !x.links.some(l => l.kind === 'lecture'),
-                  ),
+    const V = await js<Shown>(m, 'pane.view(false)');
+    const C = sure(
+      V.courses.find(
+        c =>
+          c.dates &&
+          c.dates.days.some(d =>
+            (['lec'] satisfies Array<'lec'>).some(
+              s =>
+                d[s] &&
+                (d[s].units || []).some(u =>
+                  c.groups
+                    .flatMap(g => g.units)
+                    .some(
+                      x =>
+                        x.path.endsWith(u) &&
+                        !x.links.some(l => l.kind === 'lecture'),
+                    ),
+                ),
+            ),
+          ),
+      ),
+    );
+    const day = sure(
+      sure(C.dates).days.find(
+        d =>
+          d.lec &&
+          (d.lec.units || []).some(u =>
+            C.groups
+              .flatMap(g => g.units)
+              .some(
+                x =>
+                  x.path.endsWith(u) &&
+                  !x.links.some(l => l.kind === 'lecture'),
               ),
           ),
-        ),
-    );
-    const day = C.dates.days.find(
-      d =>
-        d.lec &&
-        (d.lec.units || []).some(u =>
-          C.groups
-            .flatMap(g => g.units)
-            .some(
-              x =>
-                x.path.endsWith(u) && !x.links.some(l => l.kind === 'lecture'),
-            ),
-        ),
+      ),
     ).day;
     await js(m, "tools.open('calendar')");
     await js(m, `calendar.at('${day}')`);
     await calm();
-    const miss = () =>
-      js(m, "[...document.querySelectorAll('.missrow')].map(e=>e.dataset.add)");
+    const miss = async () =>
+      js<string[]>(
+        m,
+        "[...document.querySelectorAll('.missrow')].map(e=>e.dataset.add)",
+      );
     const at = (await miss())[0];
     say(
       !!at && at.endsWith('|slides'),
       'a line that says the slides are missing has Add',
       at,
     );
+    assert.ok(at, 'the line that is missing its slides');
     await js(
       m,
       "document.querySelector('.missrow').scrollIntoView({block:'center'})",
@@ -269,16 +320,23 @@ export const run = async t => {
       'picking one fills it in at once',
     );
     say(
-      picks.at(-1).filters[0].extensions.includes('pptx') &&
-        !picks.at(-1).filters[0].extensions.includes('mkv'),
+      sure(picks.at(-1)?.filters?.[0]).extensions.includes('pptx') &&
+        !sure(picks.at(-1)?.filters?.[0]).extensions.includes('mkv'),
       'only what it can be is offered',
       picks.at(-1),
     );
-    const [folder, side, u] = at.split('|')[0].split('/');
-    const dir = path.join(HOME, folder, 'source/slides', side, u, 'professor');
+    const [folder = '', side = '', u = ''] = sure(at.split('|')[0]).split('/');
+    const dir = path.join(
+      sure(HOME),
+      folder,
+      'source/slides',
+      side,
+      u,
+      'professor',
+    );
     mine.push(...fs.readdirSync(dir).map(f => path.join(dir, f)));
     say(
-      (await js(m, "!big&&it.tab==='calendar'")) &&
+      (await js<boolean>(m, "!big&&it.tab==='calendar'")) &&
         fs.readdirSync(dir)[0] ===
           `${folder}.${u}.professor.${side === 'lec' ? 'lecture' : 'class.notes'}.pptx`,
       'and you stay where you were',
@@ -293,18 +351,22 @@ export const run = async t => {
     } catch {
       /* it is already */
     }
-    const drop = async (where, ...files) => {
+    const drop = async (where: string, ...files: string[]) => {
       await js(
         m,
         "document.body.insertAdjacentHTML('beforeend','<input type=file multiple id=box hidden>')",
       );
-      const {root} = await b.sendCommand('DOM.getDocument');
-      const {nodeId} = await b.sendCommand('DOM.querySelector', {
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- as Chrome's protocol gives it
+      const {root} = (await b.sendCommand('DOM.getDocument')) as {
+        root: {nodeId: number};
+      };
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- as Chrome's protocol gives it
+      const {nodeId} = (await b.sendCommand('DOM.querySelector', {
         nodeId: root.nodeId,
         selector: '#box',
-      });
+      })) as {nodeId: number};
       await b.sendCommand('DOM.setFileInputFiles', {nodeId, files});
-      return js(
+      return js<boolean>(
         m,
         `(()=>{const d=new DataTransfer(),box=document.getElementById('box');for(const f of box.files)d.items.add(f);box.remove();const o=()=>new DragEvent('dragover',{dataTransfer:d,bubbles:true,cancelable:true}),e=document.querySelector('${where}'),took=!e.dispatchEvent(o());e.dispatchEvent(new DragEvent('drop',{dataTransfer:d,bubbles:true,cancelable:true}));return took})()`,
       );
@@ -317,8 +379,8 @@ export const run = async t => {
     say(
       r &&
         r.length === 1 &&
-        r[0].where === 'KITE 101, Ch 18' &&
-        (await js(m, "big&&it.tab==='adding'")),
+        r[0]?.where === 'KITE 101, Ch 18' &&
+        (await js<boolean>(m, "big&&it.tab==='adding'")),
       'dropped anywhere, it is in Add files',
       r,
     );
@@ -330,13 +392,14 @@ export const run = async t => {
     fs.writeFileSync(given, pdf);
     await js(m, 'load(true)');
     await calm();
-    say((await js(m, 'data.adds')) === 1, 'one waits');
+    say((await js<number>(m, 'data.adds')) === 1, 'one waits');
     await K('AF');
     r = await looked();
+    assert.ok(r, 'the list of files');
     say(
       r.length === 1 &&
-        r[0].what === 'Syllabus' &&
-        (await js(
+        r[0]?.what === 'Syllabus' &&
+        (await js<boolean>(
           m,
           "/From your tablet or phone/.test(document.querySelector('.name2').textContent)",
         )),
@@ -346,7 +409,7 @@ export const run = async t => {
     m.setContentSize(620, 800);
     await calm();
     say(
-      await js(
+      await js<boolean>(
         m,
         "document.documentElement.scrollWidth<=innerWidth&&[...document.querySelectorAll('.adds .fr *')].every(e=>e.getBoundingClientRect().right<=innerWidth)",
       ),

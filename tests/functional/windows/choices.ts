@@ -6,14 +6,19 @@ import {Menu, shell} from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
 import {server} from '../../integration/syncing/computer/server.ts';
+import type {Stand} from '../../integration/syncing/computer/server.ts';
+import {readOwn, sure} from '../../../apps/shared/rules/sure.ts';
+import type {Syncs} from '../../../apps/shared/page/pane.ts';
+import type {MessageBoxOptions} from 'electron';
+import type {WindowTest} from '../../helpers/window.kit.ts';
 
-const LOCAL = process.env.STUDY_PANE_LOCAL;
-const FROM = process.env.STUDY_PANE_COURSES;
+const LOCAL = sure(process.env['STUDY_PANE_LOCAL']);
+const FROM = sure(process.env['STUDY_PANE_COURSES']);
 const OWN = path.join(LOCAL, 'own');
 const MINE = path.join(LOCAL, 'courses');
 const T = 'school/courses';
 const LIST = 'study.pane/cloud.sync/tablet/snapshot.json';
-let s = null;
+let s: Stand | null = null;
 
 /** Every file of the made-up courses, as [its place, its full path]. */
 const files = () =>
@@ -21,10 +26,13 @@ const files = () =>
     .readdirSync(FROM, {withFileTypes: true, recursive: true})
     .filter(d => d.isFile())
     .map(d => path.join(d.parentPath, d.name))
-    .map(f => [path.relative(FROM, f).replaceAll('\\', '/'), f])
+    .map((f): [string, string] => [
+      path.relative(FROM, f).replaceAll('\\', '/'),
+      f,
+    ])
     .filter(([p]) => !p.split('/').includes('.git'));
 
-export const run = async t => {
+export const run: WindowTest['run'] = async t => {
   const {app, dialog, say, until, byKind, js, calm, asked, answer} = t;
   // oxlint-disable-next-line eslint/no-unmodified-loop-condition -- before() sets it
   while (!s) {
@@ -38,14 +46,19 @@ export const run = async t => {
   if (!s.fake.look(`${T}/${LIST}`)) {
     s.fake.put(`${T}/${LIST}`, Buffer.from('{}'), 1.7e12);
   }
-  const web = [];
-  const opened = [];
-  let menu = null;
-  shell.openExternal = async u => web.push(u);
+  const web: string[] = [];
+  const opened: string[] = [];
+  let menu: Electron.Menu | null = null;
+  // oxlint-disable-next-line typescript/require-await -- the pane waits for it, as for the real one
+  shell.openExternal = async u => {
+    web.push(u);
+  };
+  // oxlint-disable-next-line typescript/require-await -- the pane waits for it, as for the real one
   shell.openPath = async f => {
     opened.push(f);
     return '';
   };
+  // oxlint-disable-next-line typescript/unbound-method -- it's called on Menu, as before
   const {buildFromTemplate} = Menu;
   Menu.buildFromTemplate = template => {
     const its = buildFromTemplate.call(Menu, template);
@@ -54,35 +67,40 @@ export const run = async t => {
     };
     return its;
   };
-  const m = await until(() => byKind('main')[0]);
-  await until(() => js(m, "!!document.querySelector('.row')"));
+  const m = sure(await until(() => byKind('main')[0]), 'the main window');
+  await until(async () => js<boolean>(m, "!!document.querySelector('.row')"));
   await js(m, 'pane.settings()');
-  const w = await until(() => byKind('settings')[0]);
-  const state = () => js(w, "pane.syncing('status')");
-  const text = () => js(w, "document.getElementById('syncing').textContent");
-  const says = x => until(async () => (await text()).includes(x));
-  const has = k =>
-    js(
+  const w = sure(
+    await until(() => byKind('settings')[0]),
+    'the settings window',
+  );
+  const state = async () => js<Syncs>(w, 'pane.syncs()');
+  const text = async () =>
+    js<string>(w, "document.getElementById('syncing').textContent");
+  const says = async (x: string) =>
+    until(async () => (await text()).includes(x));
+  const has = async (k: string) =>
+    js<boolean>(
       w,
       `!!document.querySelector(${JSON.stringify(`[data-k="s.${k}"]:not([disabled])`)})`,
     );
-  const click = async k => {
-    await until(() => has(k));
+  const click = async (k: string) => {
+    await until(async () => has(k));
     await js(
       w,
       `document.querySelector(${JSON.stringify(`[data-k="s.${k}"]`)}).click()`,
     );
   };
-  const quiet = () =>
+  const quiet = async () =>
     until(async () => (await state()).last && !(await state()).running);
-  const last = async f =>
+  const last = async (f: (o: MessageBoxOptions) => boolean) =>
     (await until(() => asked().some(o => f(o)))) && asked().at(-1);
 
   // signing in
   const signIn = async () => {
     await click('in');
     await until(() => web.length);
-    return web.pop();
+    return sure(web.pop());
   };
   const no = await signIn();
   const back = new URL(s.yes(no));
@@ -91,29 +109,30 @@ export const run = async t => {
   app.emit('second-instance', {}, ['x', String(back)]);
   say(
     !!(await until(async () =>
-      (await state()).trouble.startsWith("You didn't let the pane in"),
+      (await state()).trouble?.startsWith("You didn't let the pane in"),
     )) && !(await state()).signedIn,
     'a sign-in that you called off changes nothing',
     await state(),
   );
   app.emit('second-instance', {}, ['x', s.yes(await signIn())]);
-  await until(() => has('out'));
+  await until(async () => has('out'));
   await quiet();
 
   // what stays on this computer
   await click('want');
-  await until(() => menu);
+  const shown = sure(await until(() => menu), 'the menu');
   say(
-    menu.items.map(i => `${i.label} ${i.checked}`).join(', ') ===
+    shown.items.map(i => `${i.label} ${i.checked}`).join(', ') ===
       'Books and other source files true, Saved vids true',
     'the books and the vids are on this computer until you choose otherwise',
-    menu.items.map(i => i.label),
+    shown.items.map(i => i.label),
   );
-  const book = all
-    .map(([p]) => p)
-    .find(p => /\/source\/reading\/.*\.pdf$/.test(p));
+  const book = sure(
+    all.map(([p]) => p).find(p => /\/source\/reading\/.*\.pdf$/.test(p)),
+  );
   const away = path.join(MINE, book);
-  menu.items[0].click();
+  // oxlint-disable-next-line typescript/no-unsafe-call -- Electron says only Function of a menu item's click
+  sure(shown.items[0]).click();
   say(
     !!(await until(() => !fs.existsSync(away))) &&
       !!s.fake.look(`${T}/${book}`) &&
@@ -121,15 +140,16 @@ export const run = async t => {
     'without the books, they are only in OneDrive',
     await text(),
   );
-  menu.items[1].click();
+  // oxlint-disable-next-line typescript/no-unsafe-call -- Electron says only Function of a menu item's click
+  sure(shown.items[1]).click();
   say(!!(await says('Neither')), 'and it says so when both are');
   await quiet();
   const key = 'kite.101|read:ch.18:hale:18-4';
-  s.say = (q, p) => (p.endsWith('/content') ? [500, {}] : null);
+  s.say = (_q, p) => (p.endsWith('/content') ? [500, {}] : null);
   await js(m, `void pane.open('${key}')`);
-  const o = await last(x => /couldn't be fetched/.test(x.message));
+  const o = await last(x => x.message.includes("couldn't be fetched"));
   say(
-    /problem of its own/.test(o?.detail) && !byKind('pages').length,
+    String(o?.detail).includes('problem of its own') && !byKind('pages').length,
     'when it cannot be fetched, it says why',
     o,
   );
@@ -142,7 +162,7 @@ export const run = async t => {
   byKind('pages')[0]?.close();
 
   // two versions of one file
-  const one = all.map(([p]) => p).find(p => p.endsWith('.wksht.pdf'));
+  const one = sure(all.map(([p]) => p).find(p => p.endsWith('.wksht.pdf')));
   const here = path.join(MINE, one);
   s.say = () => [503, {}];
   fs.appendFileSync(here, '\n% A');
@@ -150,7 +170,7 @@ export const run = async t => {
   s.fake.put(`${T}/${one}`, its, Date.now());
   s.say = null;
   s.tell();
-  await until(() => has(`compare.${one}`));
+  await until(async () => has(`compare.${one}`));
   say(
     !(await has(`mine.${one}`)),
     'before you have looked at both, neither can be picked over the other',
@@ -167,20 +187,20 @@ export const run = async t => {
     byKind('pages').map(x => x.getTitle()),
   );
   for (const x of byKind('pages')) x.close();
-  await until(() => has(`theirs.${one}`));
+  await until(async () => has(`theirs.${one}`));
   await calm();
   await t.shot(w, '1.compared');
   const q = (await state()).asks[0];
   say(
-    (await js(
+    (await js<string>(
       w,
-      `pane.syncing('choose', ${JSON.stringify(one)}, 'mine', 'other', ${JSON.stringify(q.there)})`,
+      `pane.syncing('choose', ${JSON.stringify(one)}, 'mine', 'other', ${JSON.stringify(sure(q).there)})`,
     )) === 'It changed again meanwhile. Look at it once more.',
     'a choice about another version does nothing',
   );
   say(
-    (await js(w, "pane.syncing('compare', 'none')")) === '' &&
-      (await js(w, "pane.syncing('nothing')")) === '',
+    (await js<string>(w, "pane.syncing('compare', 'none')")) === '' &&
+      (await js<string>(w, "pane.syncing('nothing')")) === '',
     'and neither does what is not there',
   );
   await click(`theirs.${one}`);
@@ -198,7 +218,7 @@ export const run = async t => {
   s.tell();
   await click(`compare.${other}`);
   say(
-    !!(await last(x => /doesn't open that kind/.test(x.detail))) &&
+    !!(await last(x => (x.detail ?? '').includes("doesn't open that kind"))) &&
       !opened.length &&
       fs.readFileSync(path.join(MINE, other), 'utf8') === 'A',
     "a file of another kind is asked about too, but isn't opened",
@@ -214,10 +234,10 @@ export const run = async t => {
   await quiet();
   await click('older');
   await until(() => opened.length);
-  const older = path.join(opened.pop(), '');
+  const older = path.join(sure(opened.pop()), '');
   say(
     fs
-      .readdirSync(older, {recursive: true})
+      .readdirSync(older, {recursive: true, encoding: 'utf8'})
       .some(f => f.endsWith(path.basename(one))),
     'and yours is with the older copies, which Show opens',
   );
@@ -230,10 +250,10 @@ export const run = async t => {
     .slice(0, 45);
   for (const p of gone) s.fake.del(`${T}/${p}`);
   s.tell();
-  await until(() => has('many.show'), 20_000);
+  await until(async () => has('many.show'), 20_000);
   say(
-    /went away in OneDrive at once/.test(await text()) &&
-      (await state()).many.of.startsWith('KITE 101') &&
+    (await text()).includes('went away in OneDrive at once') &&
+      sure((await state()).many).of.startsWith('KITE 101') &&
       gone.every(p => fs.existsSync(path.join(MINE, p))),
     'many gone in OneDrive at once: it asks, says of which course, and removes nothing',
     await text(),
@@ -242,8 +262,8 @@ export const run = async t => {
   const names = await last(x => x.message.endsWith(' files'));
   say(
     names?.message === `${gone.length} files` &&
-      names.detail.includes(gone.toSorted()[0]) &&
-      /and \d more$/.test(names.detail) === gone.length > 40,
+      sure(names.detail).includes(sure(gone.toSorted()[0])) &&
+      /and \d more$/.test(String(names.detail)) === gone.length > 40,
     'Show them names them',
     names,
   );
@@ -261,8 +281,9 @@ export const run = async t => {
     'Open shows the folder',
     opened,
   );
-  let to = [];
-  dialog.showOpenDialog = async () => ({filePaths: to});
+  let to: string[] = [];
+  // oxlint-disable-next-line typescript/require-await -- the pane waits for it, as for the real one
+  Object.assign(dialog, {showOpenDialog: async () => ({filePaths: to})});
   await click('move');
   await quiet();
   to = [path.join(MINE, 'kite.101')];
@@ -284,9 +305,10 @@ export const run = async t => {
   await click('move');
   say(
     !!(await until(() => starts && quits, 30_000)) &&
-      JSON.parse(fs.readFileSync(path.join(OWN, 'courses.folder.json'), 'utf8'))
-        .courses === to[0] &&
-      fs.readFileSync(path.join(to[0], one)).equals(its),
+      readOwn<{courses: string}>(
+        fs.readFileSync(path.join(OWN, 'courses.folder.json'), 'utf8'),
+      ).courses === to[0] &&
+      fs.readFileSync(path.join(sure(to[0]), one)).equals(its),
     'Move takes every file along, and the pane starts again from there',
     [starts, quits, await text()],
   );
@@ -300,19 +322,19 @@ export const run = async t => {
   await click('out');
   say(
     !!(await says("You're signed out, so nothing syncs")) &&
-      fs.existsSync(path.join(to[0], one)),
+      fs.existsSync(path.join(sure(to[0]), one)),
     'Sign out does, and every file stays',
     await text(),
   );
   app.exit(0);
 };
-export const before = () => {
+export const before: WindowTest['before'] = () => {
   fs.cpSync(FROM, MINE, {recursive: true, preserveTimestamps: true});
   const port = 22_000 + (process.pid % 19_000);
-  process.env.STUDY_PANE_COURSES = MINE;
-  process.env.STUDY_PANE_OWN = OWN; // where Move writes the new folder down
-  process.env.OneDriveConsumer = path.join(LOCAL, 'no.program.of.onedrives');
-  process.env.STUDY_PANE_ONEDRIVE = JSON.stringify({
+  process.env['STUDY_PANE_COURSES'] = MINE;
+  process.env['STUDY_PANE_OWN'] = OWN; // where Move writes the new folder down
+  process.env['OneDriveConsumer'] = path.join(LOCAL, 'no.program.of.onedrives');
+  process.env['STUDY_PANE_ONEDRIVE'] = JSON.stringify({
     login: `http://127.0.0.1:${port}`,
     files: `http://127.0.0.1:${port}`,
   });
@@ -320,7 +342,7 @@ export const before = () => {
     .then(x => {
       s = x;
     })
-    .catch(e => {
+    .catch((e: unknown) => {
       throw e; // the runner writes it down
     });
 };

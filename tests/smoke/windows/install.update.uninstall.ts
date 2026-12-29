@@ -11,19 +11,31 @@ import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import {pathToFileURL} from 'node:url';
+import {readOwn, sure} from '../../../apps/shared/rules/sure.ts';
+import type {BaseWindow, MessageBoxOptions} from 'electron';
+
+const env = (name: string) => sure(process.env[name], name);
 
 if (process.versions.electron) {
   const {dialog} = await import('electron');
-  dialog.showMessageBox = async (w, o) => {
-    const q = o || w;
-    fs.appendFileSync(
-      process.env.PANE_ASKED,
-      `${`${q.message} ${q.detail}`.replaceAll(/\s+/g, ' ')}\n`,
-    );
-    return {response: 0};
-  };
+  Object.assign(dialog, {
+    // oxlint-disable-next-line typescript/require-await -- the pane waits for an answer, as for the real box
+    showMessageBox: async (
+      w: BaseWindow | MessageBoxOptions,
+      o?: MessageBoxOptions,
+    ) => {
+      const given = o ?? w;
+      const q = sure('message' in given ? given : null, 'the question');
+      fs.appendFileSync(
+        env('PANE_ASKED'),
+        `${`${q.message} ${String(q.detail)}`.replaceAll(/\s+/g, ' ')}\n`,
+      );
+      return {response: 0};
+    },
+  });
   await import(
     pathToFileURL(path.join(process.resourcesPath, 'app/apps/windows/main.ts'))
+      .href
   );
 } else {
   try {
@@ -36,17 +48,19 @@ if (process.versions.electron) {
 }
 
 async function go() {
-  if (!process.env.GITHUB_ACTIONS) {
+  if (!process.env['GITHUB_ACTIONS']) {
     throw new Error(
       "This installs and uninstalls the pane, so it's only for GitHub's computers.",
     );
   }
-  const [old, from] = process.argv.slice(2).map(f => path.resolve(f));
+  const given = process.argv.slice(2).map(f => path.resolve(f));
+  const old = sure(given[0], 'the older installer');
+  const from = sure(given[1], "the newer one's folder");
   const t = fs.mkdtempSync(path.join(os.tmpdir(), 'pane.try.'));
-  const pane = path.join(process.env.LOCALAPPDATA, 'Programs', 'study.pane');
+  const pane = path.join(env('LOCALAPPDATA'), 'Programs', 'study.pane');
   const exe = path.join(pane, 'study.pane.exe');
-  const mine = path.join(process.env.APPDATA, 'Study Pane');
-  const until = async (f, what, seconds = 90) => {
+  const mine = path.join(env('APPDATA'), 'Study Pane');
+  const until = async <T>(f: () => T, what: string, seconds = 90) => {
     for (
       const end = Date.now() + seconds * 1000;
       Date.now() < end;
@@ -54,7 +68,7 @@ async function go() {
         setTimeout(resolve, 500);
       })
     ) {
-      let v;
+      let v: T | undefined;
       try {
         v = f();
       } catch {
@@ -67,7 +81,7 @@ async function go() {
     }
     throw new Error(`never happened: ${what}`);
   };
-  const ps = s =>
+  const ps = (s: string) =>
     spawnSync('powershell', ['-NoProfile', '-Command', s], {
       encoding: 'utf8',
     }).stdout.trim();
@@ -76,10 +90,10 @@ async function go() {
       '(Get-Process study.pane -ErrorAction SilentlyContinue | Measure-Object).Count',
     ) !== '0';
   const version = () =>
-    JSON.parse(
+    readOwn<{version: string}>(
       fs.readFileSync(path.join(pane, 'resources/app/version.json'), 'utf8'),
     ).version;
-  const next = JSON.parse(
+  const next = readOwn<{windows: {version: string}}>(
     fs.readFileSync(path.join(from, 'version.json'), 'utf8'),
   ).windows.version;
 
@@ -90,7 +104,7 @@ async function go() {
     courses,
     'study.pane/cloud.sync/progress/devices/another/kite.101.json',
   );
-  fs.cpSync(path.resolve(process.env.PANE_MADE_UP), courses, {recursive: true});
+  fs.cpSync(path.resolve(env('PANE_MADE_UP')), courses, {recursive: true});
   fs.mkdirSync(path.dirname(kept), {recursive: true});
   fs.writeFileSync(kept, '{"version":1,"items":{}}');
   fs.mkdirSync(mine, {recursive: true});
@@ -100,15 +114,16 @@ async function go() {
   fs.writeFileSync(setting, JSON.stringify({courses}));
 
   const server = http.createServer((q, r) => {
-    const f = path.join(from, path.basename(q.url));
+    const f = path.join(from, path.basename(sure(q.url)));
     if (!fs.existsSync(f)) {
       r.writeHead(404);
-      return r.end();
+      r.end();
+      return;
     }
     r.writeHead(200);
     fs.createReadStream(f).pipe(r);
   });
-  await new Promise(resolve => {
+  await new Promise<void>(resolve => {
     server.listen(0, '127.0.0.1', resolve);
   });
 
@@ -119,7 +134,7 @@ async function go() {
   );
   for (const at of [
     path.join(os.homedir(), 'Desktop'),
-    path.join(process.env.APPDATA, 'Microsoft/Windows/Start Menu/Programs'),
+    path.join(env('APPDATA'), 'Microsoft/Windows/Start Menu/Programs'),
   ]) {
     await until(
       () => fs.existsSync(path.join(at, 'Study Pane.lnk')),
@@ -142,13 +157,17 @@ async function go() {
       .join(',');
   assert.equal(told(), 'True,True');
 
+  const port = () => {
+    const at = server.address();
+    return sure(typeof at === 'object' ? at?.port : null, "the server's port");
+  };
   const asked = path.join(t, 'asked.txt');
   spawn(exe, [], {
     detached: true,
     stdio: 'ignore',
     env: {
       ...process.env,
-      STUDY_PANE_LATEST: `http://127.0.0.1:${server.address().port}`,
+      STUDY_PANE_LATEST: `http://127.0.0.1:${port()}`,
       STUDY_PANE_TEST: import.meta.filename,
       PANE_ASKED: asked,
     },
@@ -205,6 +224,9 @@ async function go() {
     'and Windows no longer starts it',
   );
   assert.equal(fs.readFileSync(kept, 'utf8'), '{"version":1,"items":{}}');
-  assert.equal(JSON.parse(fs.readFileSync(setting, 'utf8')).courses, courses);
+  assert.equal(
+    readOwn<{courses: string}>(fs.readFileSync(setting, 'utf8')).courses,
+    courses,
+  );
   console.log('ok    progress, courses, and settings are still there');
 }
