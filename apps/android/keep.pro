@@ -24,3 +24,12 @@
 # and for a save beside the screen (Saver), which stands in for the PDF
 -keep interface androidx.pdf.EditablePdfDocument { *; }
 -keep interface androidx.pdf.PdfDocument { *; }
+# what the pen's native code (libgraphics-core.so) looks up by name when it's loaded, and calls.
+# The library asks for it itself, but only through -if rules, which R8 doesn't always follow: once
+# it left most of this out. left_out in build_app.py looks at what came out
+-keep class androidx.graphics.surface.JniBindings { native <methods>; }
+-keep class androidx.opengl.EGLBindings { native <methods>; }
+-keep class androidx.hardware.SyncFenceBindings { native <methods>; }
+-keep class androidx.hardware.SyncFenceV19 { native <methods>; int dupeFileDescriptor(); }
+-keep interface androidx.graphics.surface.SurfaceControlCompat$TransactionCommittedListener { *; }
+-keep interface androidx.graphics.surface.SurfaceControlCompat$TransactionCompletedListener { *; }
