@@ -59,11 +59,25 @@ internal class Paper(
     pages = count.of(file)
   }
 
-  /** Gives where a save is written first: on the same disk, but not in a synced folder. */
+  /**
+   * Gives where a save is written first: on the same disk, but not in a synced folder.
+   *
+   * That's where it's found again when the app is ended before it's in its place (Unsaved).
+   */
   fun beside(copy: Boolean): File {
+    val path = path
+    if (!copy && path != null) {
+      Unsaved.begin(context = context, path = path, over = over(), pages = pages, old = unsaved)
+        ?.let {
+          return it
+        }
+    }
     val folder = if (copy) file.parentFile else File(Store.root(context), "study.pane")
     return File(folder, "${file.name}.tmp")
   }
+
+  /** Gives the size and time of the file that a save goes over. Both are 0 when there is none. */
+  private fun over() = if (isFresh) 0L to 0L else size to changed
 
   /**
    * Moves a finished save over the wksht, once it's sure to be whole.
@@ -74,14 +88,21 @@ internal class Paper(
    * One that can't get there is kept (Unsaved), and it fails all the same: it isn't saved yet.
    */
   fun keep(part: File): String? {
-    if (count.of(part) != pages) throw IOException("the saved copy has the wrong number of pages")
-    synchronized(Store.lock) {
-      var isIn = false
-      try {
-        return place(part).also { isIn = true }
-      } finally {
-        if (!isIn) hold(part)
+    val whole = Unsaved.written(part)
+    try {
+      if (count.of(whole) != pages) {
+        throw IOException("the saved copy has the wrong number of pages")
       }
+      synchronized(Store.lock) {
+        var isIn = false
+        try {
+          return place(whole).also { isIn = true }
+        } finally {
+          if (!isIn) hold(whole)
+        }
+      }
+    } finally {
+      Unsaved.end(whole)
     }
   }
 
@@ -104,9 +125,8 @@ internal class Paper(
       if (old != null) {
         Store.put(from = part, to = old.file)
       } else {
-        val over = if (isFresh) 0L to 0L else size to changed
         unsaved =
-          Unsaved.keep(context = context, part = part, paper = this, path = path, over = over)
+          Unsaved.keep(context = context, part = part, paper = this, path = path, over = over())
       }
     } catch (e: IOException) {
       Log.w("pane", "what couldn't be saved couldn't be kept either", e)

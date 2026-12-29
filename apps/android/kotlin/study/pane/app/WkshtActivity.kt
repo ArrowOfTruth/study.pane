@@ -354,7 +354,7 @@ internal class WkshtActivity : AppCompatActivity() {
       }
     }
 
-    private fun count(file: File): Int =
+    fun count(file: File): Int =
       PdfRenderer(ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)).use {
         it.pageCount
       }

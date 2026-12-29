@@ -36,14 +36,15 @@ internal class UnsavedTest : Answered() {
   private fun written() = there.files.filterValues { WRITTEN in it }.toSortedMap()
 
   /** Opens the wksht, or notes, which have no file until something is written on them. */
-  private fun paper(path: String = WKSHT): Paper {
+  private fun paper(path: String = WKSHT, counted: () -> Unit = {}): Paper {
     val file = here(path)
     val isFresh = !file.exists()
     val empty = File(its.context.cacheDir, "empty.pdf")
     if (isFresh) empty.writeText(BLANK)
     val from = if (isFresh) empty else file
-    return Paper(context = its.context, file = from, path = path, isFresh = isFresh) {
-      it.readText().substringBefore(' ').toInt()
+    return Paper(context = its.context, file = from, path = path, isFresh = isFresh) { its ->
+      counted()
+      its.readText().substringBefore(' ').toInt()
     }
   }
 
@@ -212,6 +213,114 @@ internal class UnsavedTest : Answered() {
     assertTrue(kept().isEmpty())
   }
 
+  /**
+   * Has the app ended as a save is written to its end, and not checked yet.
+   *
+   * Everything on the device is then as it was at that moment.
+   */
+  private fun ends(path: String = WKSHT, text: String = WRITTEN, before: Paper.() -> Unit = {}) {
+    val disk = its.context.filesDir
+    val then = File(folder.toFile(), "then")
+    var isSaving = false
+    val paper =
+      paper(path) {
+        if (isSaving) disk.copyRecursively(then, overwrite = true)
+        if (isSaving) times(from = disk, to = then)
+      }
+    paper.before()
+    isSaving = true
+    paper.saves(text)
+    assertTrue(disk.deleteRecursively() && then.renameTo(disk))
+  }
+
+  private fun times(from: File, to: File) {
+    for (file in from.walk().filter(File::isFile)) {
+      File(to, file.relativeTo(from).path).setLastModified(file.lastModified())
+    }
+  }
+
+  @Test
+  fun `a save that was whole as the app was ended waits, and goes up with the next sync`() {
+    ends()
+    assertEquals(BLANK, here(WKSHT).readText())
+    assertEquals(setOf(WKSHT), waiting())
+    synced()
+    assertEquals(listOf(WRITTEN, WRITTEN), listOf(here(WKSHT).readText(), there.files[WKSHT]))
+    assertTrue(kept().isEmpty() && waiting().isEmpty())
+  }
+
+  @Test
+  fun `so does the first one of notes, but not when nothing was written on them`() {
+    ends(NOTES)
+    ends(OTHER, text = BLANK)
+    assertEquals(setOf(NOTES, OTHER), waiting())
+    synced()
+    assertEquals(mapOf(NOTES to WRITTEN), written())
+    assertFalse(here(OTHER).exists())
+    assertTrue(kept().isEmpty() && waiting().isEmpty())
+  }
+
+  @Test
+  fun `it takes the place of the one before it that couldn't be saved`() {
+    ends(text = MORE) { fails(WRITTEN) }
+    synced()
+    assertEquals(mapOf(WKSHT to MORE), written())
+    assertEquals(MORE, here(WKSHT).readText())
+    assertTrue(kept().isEmpty())
+  }
+
+  @Test
+  fun `it never goes over a newer one`() {
+    ends()
+    here(WKSHT).writeText(NEWER)
+    synced()
+    assertEquals(NEWER, here(WKSHT).readText())
+    assertEquals(listOf(WRITTEN), written().values.toList())
+  }
+
+  @Test
+  fun `one that was cut off, or hasn't all its pages, never gets there`() {
+    ends()
+    val whole = File(its.context.filesDir, "unsaved/${kept().single()}")
+    whole.writeText("1 page /ObjStm")
+    File("${whole.path}.tmp").writeText(MORE)
+    synced()
+    assertEquals(listOf(BLANK, BLANK), listOf(here(WKSHT).readText(), there.files[WKSHT]))
+    assertTrue(kept().isEmpty() && waiting().isEmpty())
+  }
+
+  @Test
+  fun `one that can't be read stays, and that's said`() {
+    ends()
+    val whole = File(its.context.filesDir, "unsaved/${kept().single()}")
+    whole.writeText("?")
+    val said = mutableListOf<String>()
+    assertTrue(Unsaved.settle(its.context, WKSHT) { said += it.words }.isEmpty())
+    assertEquals(listOf(1, 1), listOf(said.size, kept().size))
+    assertEquals(BLANK, here(WKSHT).readText())
+  }
+
+  @Test
+  fun `while a wksht is being saved, nothing else takes that save up`() {
+    var saves = 0
+    val paper = paper {
+      if (saves++ > 0) {
+        assertTrue(Unsaved.settle(its.context).isEmpty() && waiting().isEmpty())
+      }
+    }
+    assertNull(paper.saves(WRITTEN))
+    assertEquals(2, saves)
+    assertEquals(WRITTEN, here(WKSHT).readText())
+    assertTrue(kept().isEmpty())
+  }
+
+  @Test
+  fun `a name that's too long for that is saved as before`() {
+    val long = NOTES.replaceAfterLast('/', "${"a".repeat(200)}.notes.pdf")
+    paper(long).saves(WRITTEN)
+    assertEquals(WRITTEN, here(long).readText())
+  }
+
   /** Gives the names of those that are kept. */
   private fun kept() = File(its.context.filesDir, "unsaved").list().orEmpty().toList()
 
@@ -220,6 +329,7 @@ internal class UnsavedTest : Answered() {
     const val LIST = "study.pane/cloud.sync/tablet/snapshot.json"
     const val NEWER = "2 pages, newer"
     const val NOTES = "kite.101/product/notes/lec/2026.12.28/kite.101.2026.12.28.notes.pdf"
+    const val OTHER = "kite.101/product/notes/lec/2026.12.28/other.notes.pdf"
     const val WKSHT = "kite.101/product/wkshts/lec/ch.03/a.wksht.pdf"
     const val WRITTEN = "2 pages /ObjStm"
     const val FIRST = "$WRITTEN first"

@@ -1515,7 +1515,8 @@ def unsaved() -> None:
     It waits meanwhile. It's in the wksht again once you open it, and goes to OneDrive from there.
     """
     at = PurePosixPath(f'{ROOT}/{WKSHT}').parent
-    keeps = f'ls /data/data/{APP}/files/unsaved'
+    kept = f'/data/data/{APP}/files/unsaved'
+    keeps = f'ls {kept}'
 
     def dark() -> int:
         return ink(look(saved()[0]), (280, 470, 720, 530), 200)
@@ -1540,6 +1541,12 @@ def unsaved() -> None:
         until(lambda: not its & set(sh(f'am kill {APP}; pidof {APP}').split()), 'the app closing')
         sh(f"rm '{at}'; mv '{at}.aside' '{at}'")
         assert local() == was, 'it was saved after all, so this shows nothing'
+        # And as if it had ended a moment sooner: that save is whole, but wasn't looked at yet, and
+        # another one was cut off (Unsaved.kt)
+        with pymupdf.open(stream=was) as d:
+            pages = d.page_count
+        sh(f'cd {kept}; for f in *; do mv "$f" "$f.{pages}"; head -c 999 "$f.{pages}" > x.tmp; done')
+        assert len(sh(keeps).split()) == 2
 
         # you come back to the wksht's own screen, which Android still knows: not to a second one
         sh(f'am start -W -n {APP}/.WkshtActivity --activity-single-top')

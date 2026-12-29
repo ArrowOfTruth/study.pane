@@ -1,5 +1,7 @@
 package study.pane.app
 
+import java.io.File
+
 /** Stands in for the wksht screen: only which wksht is open, and whether the pen is at work. */
 @Suppress("UtilityClassWithPublicConstructor") // the real one is a screen
 internal class WkshtActivity {
@@ -12,6 +14,12 @@ internal class WkshtActivity {
 
     /** Opens it once more, from the file. */
     @Volatile var again: () -> Unit = {}
+
+    /** Counts a file's pages: each has one here. */
+    fun count(file: File): Int {
+      check(file.isFile) { "$file isn't there" }
+      return 1
+    }
 
     /** Gives the open one. */
     fun paper(): Paper? = paper
