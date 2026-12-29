@@ -178,7 +178,7 @@ def commands(asked: Asked, options: list[str], *, just: bool = False) -> list[li
             node += [f'{folder}/{n}' for n in its] or [folder]
     if node:
         more = [x for x in options if x in SOME] + (['--just'] if just else [])
-        out.insert(0, ['node', str(HELPERS / 'windows.js'), *node, *more])
+        out.insert(0, ['node', str(HELPERS / 'windows.ts'), *node, *more])
     if tablet:
         out.append([sys.executable, str(HELPERS / 'tablet.py'), *tablet, *options])
     elif any(x not in SOME for x in options) and not any(x[1:2] == smoke for x in out):

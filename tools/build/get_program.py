@@ -47,7 +47,7 @@ APP = {
         'const test = process.env.STUDY_PANE_TEST; // for its tests\n'
         "const build = path.join(pane, 'tools/build/build_pages.py');\n"
         "if (!test) execFileSync('python', [build], {{windowsHide: true}});\n"
-        "await import(pathToFileURL(test || path.join(pane, 'apps/windows/main.js')));\n"
+        "await import(pathToFileURL(test || path.join(pane, 'apps/windows/main.ts')));\n"
     ).format(os.path.relpath(PANE, PROGRAM / 'resources/app').replace(os.sep, '/')),
 }
 

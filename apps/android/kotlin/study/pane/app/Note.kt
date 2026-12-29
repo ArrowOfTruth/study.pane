@@ -15,7 +15,7 @@ import org.json.JSONArray
  *
  * They're plain pages with the date and the class at the top, in the course's product/notes/. To
  * WkshtActivity and Sync they're a wksht, except that a class has none until you write the first
- * stroke. apps/shared/page/editor.js has the part you type.
+ * stroke. apps/shared/page/editor.ts has the part you type.
  */
 internal object Note {
   /** What each one's name ends in. */
@@ -116,7 +116,7 @@ internal object Note {
    * Says whether nothing was ever written on them.
    *
    * Then they're the pages with their own first line, and not one letter more. The computer goes by
-   * the same (apps/windows/pages.js).
+   * the same (apps/windows/pages.ts).
    */
   fun empty(file: File): Boolean {
     if (file.length() > LONGEST) return false
@@ -125,7 +125,7 @@ internal object Note {
     return blank(head.replace(Regex("""\\(.)"""), "$1")).contentEquals(bytes)
   }
 
-  // ---- for the page (apps/android/page/tablet.js)
+  // ---- for the page (apps/android/page/tablet.ts)
 
   /** Gives the written ones of a course: each file's place, from the course's folder. */
   fun written(context: Context, folder: String): String {

@@ -15,7 +15,7 @@ import kotlin.math.roundToInt
 /**
  * The calendar's colors in Settings.
  *
- * It's the pane's own page for them (apps/shared/page/colors.js), as tall as what's in it, so
+ * It's the pane's own page for them (apps/shared/page/colors.ts), as tall as what's in it, so
  * Settings scrolls as one.
  */
 @SuppressLint("ViewConstructor") // only this app's code makes one

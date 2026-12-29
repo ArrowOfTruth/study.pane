@@ -81,7 +81,7 @@ def names(folder: str) -> set[str]:
         return own | {f.stem.removeprefix('test_') for f in (AT / folder).glob('test_*.py')}
     if part == 'android' and kind != 'smoke':
         return inside() if kind == 'integration' else on_a_tablet(folder)
-    its = {f.stem for f in (AT / folder).glob('*.py' if part == 'android' else '*.js')}
+    its = {f.stem for f in (AT / folder).glob('*.py' if part == 'android' else '*.ts')}
     several = {k.rsplit('/', 1)[1]: v for k, v in SEVERAL.items() if k.startswith(f'{folder}/')}
     return (its - set(several)) | {name for more in several.values() for name in more}
 

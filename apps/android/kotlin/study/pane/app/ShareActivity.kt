@@ -19,7 +19,7 @@ import kotlin.concurrent.thread
 /**
  * Files another app shares with the study pane (Android's Share), or a link to a vid.
  *
- * They go to OneDrive, and wait in "Add files" on the computer (apps/windows/adding.js), where you
+ * They go to OneDrive, and wait in "Add files" on the computer (apps/windows/adding.ts), where you
  * see what each one is before it goes anywhere. Nothing shows but a line that says so: it's over
  * what you were in, and ends as soon as it has them.
  */

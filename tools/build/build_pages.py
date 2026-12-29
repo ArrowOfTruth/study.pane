@@ -34,18 +34,18 @@ STYLE = 'apps/shared/page/style.css'
 # Each page: its script, and the file it starts with. The html has the page's name too.
 PAGES = {
     'windows': {
-        'main': 'apps/shared/page/start.js',
-        'vid': 'apps/shared/page/vid.js',
-        'answers': 'apps/windows/page/answers.js',
-        'pdf': 'apps/windows/page/pdf.js',
-        'settings': 'apps/windows/page/settings.js',
-        'setup': 'apps/windows/page/syncing.js',
+        'main': 'apps/shared/page/start.ts',
+        'vid': 'apps/shared/page/vid.ts',
+        'answers': 'apps/windows/page/answers.ts',
+        'pdf': 'apps/windows/page/pdf.ts',
+        'settings': 'apps/windows/page/settings.ts',
+        'setup': 'apps/windows/page/syncing.ts',
     },
     'android': {
-        'main': 'apps/android/page/start.js',
-        'vid': 'apps/android/page/start.vid.js',
-        'typed': 'apps/android/page/typed.js',
-        'colors': 'apps/android/page/in.settings.js',
+        'main': 'apps/android/page/start.ts',
+        'vid': 'apps/android/page/start.vid.ts',
+        'typed': 'apps/android/page/typed.ts',
+        'colors': 'apps/android/page/in.settings.ts',
     },
 }
 HTML = {
@@ -65,7 +65,7 @@ HTML = {
     },
 }
 # What runs before a page of the pane, with a little more allowed than the page: a script by itself
-BEFORE = {'preload': 'apps/windows/page/preload.js', 'typing': 'apps/windows/page/typing.js'}
+BEFORE = {'preload': 'apps/windows/page/preload.ts', 'typing': 'apps/windows/page/typing.ts'}
 # Electron has the newest Chromium. A tablet can have an older web view, and the colors in
 # style.css (color-mix) need at least this one
 FOR = {'windows': 'esnext', 'android': 'chrome111'}

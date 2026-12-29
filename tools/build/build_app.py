@@ -18,7 +18,7 @@ newer on the path. No Gradle: it runs aapt2, Kotlin's compiler, javac, R8, zipal
 itself. Kotlin's compiler comes by itself: standards.lock.json in tools/code.standards/ says which
 one. The wksht screen uses Google's PDF library: libs.txt names every part of it, with its
 fingerprint. The app's pages are the pane's own, put together by build_pages.py with
-apps/android/page/tablet.js and in.vid.js in place of preload.js, so a change to the pane's main
+apps/android/page/tablet.ts and in.vid.ts in place of preload.ts, so a change to the pane's main
 screen or its vid player shows in the app at its next build. Each build carries a fingerprint of
 everything it was made from, which check compares with the code as it is now.
 

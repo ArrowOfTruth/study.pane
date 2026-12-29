@@ -8,7 +8,7 @@ import java.util.concurrent.ConcurrentHashMap
 /**
  * What a small page of the pane's own, inside one of the app's screens, can ask for.
  *
- * It's what's yours, from every device, and to keep it (apps/android/page/kept.js).
+ * It's what's yours, from every device, and to keep it (apps/android/page/kept.ts).
  */
 internal open class Yours(protected val activity: Activity) {
   /** Gives one kind of what's yours in a course, from every device. */

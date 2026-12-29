@@ -31,7 +31,7 @@ import org.json.JSONObject
 /**
  * The vid or book that's open on your computer, straight from it over your own Wi-Fi.
  *
- * The pane there (follow.js) sends a small packet each second while one is open. This listens while
+ * The pane there (follow.ts) sends a small packet each second while one is open. This listens while
  * the app is in front, and never answers. The packets are encrypted with a key that only the synced
  * folder has, so nothing else on the network can read one or make one up.
  */

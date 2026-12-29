@@ -467,7 +467,7 @@ body:not(.big) .app:has(> #fit:not([hidden])) {
   margin-top: 16px;
 }
 
-/* the large shape: taller than wide, with room (shape.js). The chapter above, with its vids and its reading side by side, and the panel under it */
+/* the large shape: taller than wide, with room (shape.ts). The chapter above, with its vids and its reading side by side, and the panel under it */
 #split {
   display: none;
 }
@@ -1095,7 +1095,7 @@ button.what:hover .t {
   box-shadow: var(--lift);
 }
 
-/* what opens from the two round buttons (menus.js): beside them, or at the bottom of a phone */
+/* what opens from the two round buttons (menus.ts): beside them, or at the bottom of a phone */
 .ask.menu {
   width: 330px;
   max-height: calc(100vh - 24px);
@@ -1505,7 +1505,7 @@ tr.on td {
   padding-right: 58px;
 }
 
-/* class notes: a lined page. A line is as high as the text on it, and a heading takes two or one, so the letters never leave the lines (rule() in notes.js) */
+/* class notes: a lined page. A line is as high as the text on it, and a heading takes two or one, so the letters never leave the lines (rule() in notes.ts) */
 .notes {
   flex: 1;
   min-height: 0;
@@ -1641,7 +1641,7 @@ tr.on td {
 
 .typed :is(ul, ol) {
   padding-left: 28px;
-} /* what's in front of each line is in LEVELS (apps/shared/rules/notebook.js) */
+} /* what's in front of each line is in LEVELS (apps/shared/rules/notebook.ts) */
 .typed > ol {
   padding-left: 38px;
 }
@@ -2225,7 +2225,7 @@ button.what:hover {
   line-height: 18px;
   color: var(--card);
   background: var(--is-exam, var(--accent));
-} /* --is-...: the color chosen for it in Settings (colors.js) */
+} /* --is-...: the color chosen for it in Settings (colors.ts) */
 .entry .co {
   flex: none;
   padding: 0 5px;
@@ -4192,7 +4192,7 @@ button.left3:hover {
   margin: 0;
 }
 
-/* the calendar's colors in Settings (colors.js): a week as it looks, and a row of six to pick from for each course and each kind of item */
+/* the calendar's colors in Settings (colors.ts): a week as it looks, and a row of six to pick from for each course and each kind of item */
 .colors .headrow {
   display: flex;
   justify-content: space-between;
@@ -4690,7 +4690,7 @@ input[type='range']:focus-visible {
   }
 }
 
-/* full screen: the bars are away until the small tab at the top right is clicked (.down, sheet.js). Until then a thin line along the top says how far the vid is */
+/* full screen: the bars are away until the small tab at the top right is clicked (.down, sheet.ts). Until then a thin line along the top says how far the vid is */
 #far {
   display: none;
   position: absolute;

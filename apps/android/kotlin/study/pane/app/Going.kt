@@ -9,7 +9,7 @@ import kotlin.math.max
 internal object Going {
   private const val HOUR = 60
 
-  /** The first few words of the list from the computer say when it's from (snapshot.js). */
+  /** The first few words of the list from the computer say when it's from (snapshot.ts). */
   private const val HEAD = 200
   private val SAVED = Regex(""""saved":\s*(\d+)""")
 

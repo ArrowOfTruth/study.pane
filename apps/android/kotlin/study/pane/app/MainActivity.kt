@@ -310,7 +310,7 @@ internal open class MainActivity : Activity() {
     main?.run("window.called && called($what)")
   }
 
-  /** What the page can ask for (apps/android/page/tablet.js), besides what every page can. */
+  /** What the page can ask for (apps/android/page/tablet.ts), besides what every page can. */
   private inner class Bridge : Yours(this@MainActivity) {
     private val screen = this@MainActivity
 
@@ -568,7 +568,7 @@ internal open class MainActivity : Activity() {
     }
 
     /**
-     * Keeps where you are in it (whereabouts() in main.js), each time you leave.
+     * Keeps where you are in it (whereabouts() in main.ts), each time you leave.
      *
      * An update closes the app, and Android may at any time.
      */

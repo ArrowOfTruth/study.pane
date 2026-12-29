@@ -8,7 +8,7 @@ so does any test whose own code, or a helper it uses, changed since. A change to
 pane makes them all due again. A test that failed and then passed with nothing changed counts, but
 it's named each time, since it can be a fault that shows only now and then.
 
-windows.js and tablet.py (tests/helpers/) write down each test in pane.trial/tested.json, in the
+windows.ts and tablet.py (tests/helpers/) write down each test in pane.trial/tested.json, in the
 folder for what is tried (AWAY in tools/common/where.py), as soon as it has ended, so a run that's
 stopped loses nothing:
 
@@ -24,7 +24,7 @@ a test ran.
     python tests/helpers/passed_tests.py                  what has passed on the code as it is
         now, and what is left
     python tests/helpers/passed_tests.py before windows   what is to be tested, and what's left of
-        it, for windows.js to ask before it starts
+        it, for windows.ts to ask before it starts
     python tests/helpers/passed_tests.py went windows     and how it went, on the standard input:
         { before, went: { test: whether it passed } }
     python tests/helpers/passed_tests.py test
@@ -64,7 +64,7 @@ PANE_ONLY = (
     'tools/common/where.py',
 )  # what the windows are tested on
 APK = SYNC / 'tablet/study.pane.apk'  # the app that the tests have been running on
-YOURS = 'tests/unit/pane/courses.js'  # what the pane needs of a course's files
+YOURS = 'tests/unit/pane/courses.ts'  # what the pane needs of a course's files
 RECORD = TRIAL / 'tested.json'
 RESULTS = os.environ.get('PANE_RESULTS', '')
 RUN = {
@@ -119,7 +119,7 @@ def code(kind: str, at: Path = PANE) -> dict[str, Any]:
         return {'app': builder(at).fingerprint(), 'tests': its}
     around = b''.join(
         (at / 'tests/helpers' / f).read_bytes().replace(b'\r\n', b'\n')
-        for f in ('inside.the.pane.js', 'windows.js')
+        for f in ('inside.the.pane.ts', 'windows.ts')
     )
     its = {
         t: hashlib.sha256(h.encode() + around).hexdigest()

@@ -97,7 +97,7 @@ class Installer(Case):
             self.assertEqual(self.programs.ran, [])
             os.environ['GITHUB_ACTIONS'] = 'true'
             package.main(a)
-        self.assertTrue(self.programs.with_('install.update.uninstall.js', SETUP))
+        self.assertTrue(self.programs.with_('install.update.uninstall.ts', SETUP))
 
 
 REAL_FOLDER = package.folder

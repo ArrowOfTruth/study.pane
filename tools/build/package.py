@@ -131,9 +131,9 @@ def folder(at: Path, version: str, pane: str, program: Path) -> None:
     build_pages.build(kinds=('windows',))
     app = at / 'resources/app'
     for f in (
-        *(PANE / 'apps/windows').glob('*.js'),
-        *(PANE / 'apps/windows/syncing').glob('*.js'),
-        *(PANE / 'apps/shared/rules').glob('*.js'),
+        *(PANE / 'apps/windows').glob('*.ts'),
+        *(PANE / 'apps/windows/syncing').glob('*.ts'),
+        *(PANE / 'apps/shared/rules').glob('*.ts'),
         PANE / 'apps/shared/kinds.json',
         *(f for f in (build_pages.BUILT / 'windows').iterdir() if f.suffix != '.map'),
         *(PANE / 'notices').iterdir(),
@@ -157,7 +157,7 @@ def folder(at: Path, version: str, pane: str, program: Path) -> None:
     (app / 'index.js').write_text(
         "import {pathToFileURL} from 'node:url';\n"
         'const test = process.env.STUDY_PANE_TEST;\n'
-        "await import(test ? pathToFileURL(test) : './apps/windows/main.js');\n"
+        "await import(test ? pathToFileURL(test) : './apps/windows/main.ts');\n"
     )
     (app / 'version.json').write_text(json.dumps({'version': version, 'pane': pane}) + '\n')
 
@@ -267,7 +267,7 @@ def attempt(at: Path, old: Path) -> None:
         subprocess.run(
             [
                 'node',
-                str(PANE / 'tests/smoke/windows/install.update.uninstall.js'),
+                str(PANE / 'tests/smoke/windows/install.update.uninstall.ts'),
                 str(old / NAMES[0]),
                 str(t / 'new'),
             ],
@@ -358,9 +358,9 @@ def test() -> None:
             app + 'index.js',
             app + 'package.json',
             app + 'version.json',
-            app + 'apps/windows/main.js',
-            app + 'apps/windows/syncing/syncing.js',
-            app + 'apps/shared/rules/rules.js',
+            app + 'apps/windows/main.ts',
+            app + 'apps/windows/syncing/syncing.ts',
+            app + 'apps/shared/rules/rules.ts',
             app + 'built/windows/main.html',
             app + 'built/windows/main.js',
             app + 'apps/shared/kinds.json',

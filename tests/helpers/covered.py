@@ -64,7 +64,7 @@ from where import utf8
 
 HERE = Path(__file__).resolve().parent
 STARTS = PANE / 'tests/helpers/measured'  # Python loads what's in it at every start
-SCRIPTS = ('apps/windows/**/*.js', 'apps/shared/**/*.js', 'apps/android/page/*.js')
+SCRIPTS = ('apps/windows/**/*.ts', 'apps/shared/**/*.ts', 'apps/android/page/*.ts')
 PYTHON = (
     'course.data',
     'tools/build',
@@ -285,7 +285,7 @@ def javascript(at: Path, made: Path, repo: Path = PANE) -> Files:
     one.mkdir()
     if repo == PANE:
         joined = one / 'all.json'
-        quiet('node', '--expose-internals', HERE / 'covered.js', at / 'javascript', joined)
+        quiet('node', '--expose-internals', HERE / 'covered.ts', at / 'javascript', joined)
         kinds = list(SCRIPTS)
     else:
         kinds = scripts_of(repo)
@@ -487,7 +487,7 @@ def test() -> None:
         said = only_types([types.as_posix(), code.as_posix(), 'a.js'])
         assert said == [types.as_posix()], said
     build_pages.build()
-    print(quiet('node', '--expose-internals', HERE / 'covered.js', 'test').strip())
+    print(quiet('node', '--expose-internals', HERE / 'covered.ts', 'test').strip())
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temporary:
         repo = Path(temporary) / 'repo'
         (repo / '.claude').mkdir(parents=True)

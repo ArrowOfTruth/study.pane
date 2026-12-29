@@ -1,6 +1,6 @@
 """Where everything is.
 
-The study pane's code, the pane in use, and the courses. where.js is the same for the pane itself.
+The study pane's code, the pane in use, and the courses. where.ts is the same for the pane itself.
 
 A file beside the pane's folder can say so, named after it: study.pane.places.json. { courses,
 live, away }, each only when it isn't where it's expected:
@@ -13,11 +13,11 @@ live, away }, each only when it isn't where it's expected:
     OWN    this computer's own folder for the pane, study.pane in yours: which folder the courses
            are in, and the courses, unless you moved them (STUDY_PANE_OWN, for tests)
     HOME   the folder with the courses in it: the one the pane keeps in step with OneDrive
-           (apps/windows/syncing/syncing.js), or the variable STUDY_PANE_COURSES, for tests
+           (apps/windows/syncing/syncing.ts), or the variable STUDY_PANE_COURSES, for tests
     SYNC   what syncs between your devices: study.pane/cloud.sync/ in the courses' folder. While
            working on the code it's another one, in AWAY
     YOURS  the one your devices really use. The scripts that make something for them write there
-           (snapshot.js, cards.py)
+           (snapshot.ts, cards.py)
     AWAY   a folder for what's downloaded, tried, or built ("away", or the variable PANE_AWAY):
            else .study.pane in your own
     PROGRAM  Electron, for running the pane from here (get_program.py)

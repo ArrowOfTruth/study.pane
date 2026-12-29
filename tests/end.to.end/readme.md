@@ -4,7 +4,7 @@ A whole study day, from start to finish. Only a few, since they're slow and hard
 
 One feature doesn't go here. That's [`functional/`](../functional/readme.md).
 
-Example: [`windows/semester.js`](windows/semester.js).
+Example: [`windows/semester.ts`](windows/semester.ts).
 
 ```
 python tests/run.py end.to.end windows

@@ -4,7 +4,7 @@ Several real parts together, such as syncing between devices with a stand-in for
 
 Whether a feature gives the right result doesn't go here. That's [`functional/`](../functional/readme.md).
 
-Example: [`syncing/syncing.js`](syncing/syncing.js).
+Example: [`syncing/syncing.ts`](syncing/syncing.ts).
 
 ```
 python tests/run.py integration syncing

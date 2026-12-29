@@ -314,7 +314,7 @@ internal object Sync {
     return isTaken
   }
 
-  /** Says how it is, for the main screen's page (apps/android/page/tablet.js). */
+  /** Says how it is, for the main screen's page (apps/android/page/tablet.ts). */
   fun status(context: Context): String {
     val asks = Asks.all(context)
     val open = asks.keys().asSequence().count { asks.optJSONObject(it)?.has("pick") == false }

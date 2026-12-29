@@ -9,7 +9,7 @@ Nothing in them is anyone's course, book, vid, or school (2026.12.25).
         in pages/, since the builders aren't part of the pane
 
 Six, because that's the most the user takes at once. What the pane reads is all there, in the forms
-it reads it (courses.js):
+it reads it (courses.ts):
 
     kite.101    the full one: a book, a lab manual, vids in every format, wkshts with answers and
                 slides, maps, guides, flashcards, and dates

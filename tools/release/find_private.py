@@ -185,8 +185,8 @@ def test() -> None:
         FILES.search('a/study.pane.jks')
         and FILES.search('apps/android/signing/x')
         and FILES.search('b.pdf')
-        and not FILES.search('apps/windows/page/pdf.js')
-        and not FILES.search('apps/windows/progress.js')
+        and not FILES.search('apps/windows/page/pdf.ts')
+        and not FILES.search('apps/windows/progress.ts')
     )
     print('find_private.py: all right')
 

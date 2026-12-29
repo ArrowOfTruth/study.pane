@@ -136,7 +136,7 @@ def test() -> None:
     """Check this script on made-up cases."""
     says = {
         k: (PANE / 'tests/end.to.end' / f).read_text(encoding='utf-8')
-        for k, f in (('Computer', 'windows/semester.js'), ('Tablet', 'android/semester.py'))
+        for k, f in (('Computer', 'windows/semester.ts'), ('Tablet', 'android/semester.py'))
     }
     for what, n in SHOW.items():
         assert not (

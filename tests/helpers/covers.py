@@ -72,7 +72,7 @@ def files(kind: str) -> dict[str, str]:
         ]
     else:
         its = [
-            *(PANE / 'apps/windows').glob('*.js'),
+            *(PANE / 'apps/windows').glob('*.ts'),
             *(
                 p
                 for d in (
@@ -84,8 +84,8 @@ def files(kind: str) -> dict[str, str]:
                 for p in (PANE / d).iterdir()
                 if p.is_file()
             ),
-            HERE / 'inside.the.pane.js',
-            HERE / 'own.folder.js',
+            HERE / 'inside.the.pane.ts',
+            HERE / 'own.folder.ts',
         ]
     return {p.relative_to(PANE).as_posix(): sha(p.read_bytes()) for p in its} | {
         'tools/build/build_pages.py': build_pages.how()
@@ -188,7 +188,7 @@ def tests(kind: str) -> dict[str, str]:
     On windows its file, on a tablet its function and the helpers it uses (device.py, kit.py).
     """
     if kind == 'windows':
-        its = [f for kind in TYPES for f in (TESTS / kind / 'windows').glob('*.js')]
+        its = [f for kind in TYPES for f in (TESTS / kind / 'windows').glob('*.ts')]
         return {f.stem: sha(f.read_bytes()) for f in its}
     return pieces(
         '\n'.join(
@@ -311,7 +311,7 @@ if __name__ == '__main__':
     a = sys.argv[1:]
     if a[:1] == ['test']:
         test()
-    elif a[:1] == ['now']:  # for windows.js, before it starts
+    elif a[:1] == ['now']:  # for windows.ts, before it starts
         print(json.dumps({'code': (c := now(a[1])), 'due': due(a[1], c)}))
     elif a[:1] == [
         'passed'

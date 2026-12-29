@@ -33,7 +33,7 @@ import org.json.JSONObject
  * A vid by itself: the pane's own page for it (apps/shared/page/vid.html).
  *
  * So it looks and works as on the computer (the user's rule, 2026.12.26).
- * apps/android/page/in.vid.js stands between them.
+ * apps/android/page/in.vid.ts stands between them.
  */
 internal class VidActivity : Activity() {
   private var key = ""
@@ -150,7 +150,7 @@ internal class VidActivity : Activity() {
     return true
   }
 
-  /** What the page can ask for (apps/android/page/in.vid.js). */
+  /** What the page can ask for (apps/android/page/in.vid.ts). */
   private inner class Bridge {
     private val screen = this@VidActivity
 

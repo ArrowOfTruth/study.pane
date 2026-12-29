@@ -5,7 +5,7 @@ import kotlin.math.ceil
 import org.json.JSONArray
 
 /**
- * What you've watched of a vid, by the same rule as on the computer (apps/shared/page/vid.js).
+ * What you've watched of a vid, by the same rule as on the computer (apps/shared/page/vid.ts).
  *
  * Only what was really played counts, not what was skipped.
  */

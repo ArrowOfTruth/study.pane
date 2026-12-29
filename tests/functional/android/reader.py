@@ -87,12 +87,12 @@ PANE = Path(__file__).resolve().parents[3]
 def computer() -> Generator[Callable[[str, str, int], object]]:
     """Return the pane on a computer, as far as the tablet can tell.
 
-    What it says is open is sent the way follow.js does.
+    What it says is open is sent the way follow.ts does.
     """
     js = (
         "const fs = require('fs'); "
         'const { Follow } = require('
-        f'{json.dumps((PANE / "apps/windows/follow.js").as_posix())}); '
+        f'{json.dumps((PANE / "apps/windows/follow.ts").as_posix())}); '
         'const f = new Follow(process.argv[1], () => { '
         "try { return JSON.parse(fs.readFileSync(process.argv[2], 'utf8')) } "
         'catch { return null } }); '

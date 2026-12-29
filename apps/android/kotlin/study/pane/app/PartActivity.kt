@@ -12,7 +12,7 @@ import org.json.JSONArray
 /**
  * A part of the main screen's panel, such as the calendar, on a screen of its own.
  *
- * It's the same page, with only that part on it (apps/shared/page/apart.js). On a tablet Android
+ * It's the same page, with only that part on it (apps/shared/page/apart.ts). On a tablet Android
  * puts it beside the main one, and you move the line between them. Each part has one at most, and
  * it's a task of its own, so Android's list of open apps has it too.
  */

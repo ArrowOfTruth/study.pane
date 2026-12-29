@@ -29,7 +29,7 @@ class Run(Case):
         """What one program runs is one run."""
         its = self.started('functional', 'windows', 'notes', 'performance', 'windows', '--left')
         self.assertEqual(
-            its, [['windows.js', 'functional/windows/notes', 'performance/windows', '--left']]
+            its, [['windows.ts', 'functional/windows/notes', 'performance/windows', '--left']]
         )
         its = self.started('functional', 'android', 'front', 'phone_front', '--times', '2')
         self.assertEqual(its, [['tablet.py', 'front', 'phone_front', '--times', '2']])
@@ -37,13 +37,13 @@ class Run(Case):
     def test_by_itself_every_unit_test(self) -> None:
         """By itself, every unit test."""
         its = self.started()
-        self.assertEqual(its, [['windows.js', 'unit/pane'], ['app.py'], ['github.py', 'own']])
+        self.assertEqual(its, [['windows.ts', 'unit/pane'], ['app.py'], ['github.py', 'own']])
 
     def test_syncing(self) -> None:
         """Syncing: numbers are only the random rounds."""
         both = ['integration/syncing/cloud', 'integration/syncing/syncing']
         its = self.started('integration', 'syncing')
-        self.assertEqual(its, [['windows.js', *both], ['sync.py']])
+        self.assertEqual(its, [['windows.ts', *both], ['sync.py']])
         its = self.started('integration', 'syncing', '4000', '50')
         self.assertEqual(its, [['sync.py', '4000', '50']])
 

@@ -11,7 +11,7 @@ internal object Basics {
   private const val NEVER = "never"
   private val SURE = setOf("DOWN", "DROP", "FORGET", "SAME")
 
-  // The first is the same as in unit/pane/notes.js: the computer's pages and the app's have to be
+  // The first is the same as in unit/pane/notes.ts: the computer's pages and the app's have to be
   // the same, to the letter
   private const val HEAD = "Tue, January 19, 2027      TEST 999 LEC"
   private const val PAGES = "v6dtvnZCtViFJs+SgO4r45UQiVQ="

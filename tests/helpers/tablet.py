@@ -768,7 +768,7 @@ def measures() -> subprocess.Popen[bytes]:
     return subprocess.Popen(
         [
             'node',
-            str(HERE / 'measure.pages.js'),
+            str(HERE / 'measure.pages.ts'),
             str(SDK / f'platform-tools/adb{EXE}'),
             tablet.device,
             APP,

@@ -202,7 +202,7 @@ internal object Store {
       .first { !File(root, it).exists() }
   }
 
-  // ---- what's yours, from every device (apps/shared/rules/yours.js)
+  // ---- what's yours, from every device (apps/shared/rules/yours.ts)
 
   /** Gives every device's files that end in this: ".cards.json". */
   private fun all(context: Context, end: String): List<File> =
@@ -291,7 +291,7 @@ internal object Store {
       .replace(Regex("\\.pdf$"), ".answers.pdf")
 
   // ---- what was marked done on the wksht screen, until the main screen's page has written it down
-  // (apps/android/page/tablet.js)
+  // (apps/android/page/tablet.ts)
 
   private fun marks(context: Context) = saved(context, "marks")
 

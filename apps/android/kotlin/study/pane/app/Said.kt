@@ -23,8 +23,8 @@ import org.json.JSONObject
 /**
  * What is said in a vid: its captions, white with a black edge, straight on the picture.
  *
- * The pane on the computer makes them (apps/windows/captions.js), and a vid by itself has the same,
- * with its transcript (apps/shared/page/captions.js). How large the captions are, or that they're
+ * The pane on the computer makes them (apps/windows/captions.ts), and a vid by itself has the same,
+ * with its transcript (apps/shared/page/captions.ts). How large the captions are, or that they're
  * off, is kept for every vid on this device.
  */
 @SuppressLint("ViewConstructor") // only this app's code makes one
@@ -134,7 +134,7 @@ internal class Said(activity: Activity, path: String) : View(activity) {
   }
 
   companion object {
-    /** What each size is called: CAPTIONS in apps/shared/rules/rules.js. */
+    /** What each size is called: CAPTIONS in apps/shared/rules/rules.ts. */
     val NAMES: Array<String> = arrayOf("Captions off", "Small", "Medium", "Large", "Largest")
     private val SIZES = floatArrayOf(0f, 0.75f, 1f, 1.35f, 1.75f)
     private const val SIZE = "size"
