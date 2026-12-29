@@ -9,16 +9,93 @@
 // that we write, word by word: a source map only knows the places roughly, and
 // then the same branch would count as two.
 import fs from 'node:fs';
-import {createRequire} from 'node:module';
+import {createRequire, stripTypeScriptTypes} from 'node:module';
 import path from 'node:path';
 import {pathToFileURL} from 'node:url';
+import {readOwn, sure} from '../../apps/shared/rules/sure.ts';
+
+/** How often a stretch of a script ran, as V8 says it. */
+interface Range {
+  readonly startOffset: number;
+  readonly endOffset: number;
+  readonly count: number;
+}
+/** A function: its own place first, then the blocks in it. */
+interface Func {
+  readonly functionName: string;
+  readonly ranges: Range[];
+  readonly isBlockCoverage: boolean;
+}
+/** What ran of one script. */
+interface Script {
+  readonly scriptId: string;
+  readonly url: string;
+  readonly functions: Func[];
+}
+/** One process's numbers. */
+interface Ran {
+  readonly result: Script[];
+}
+
+/** A piece of a script's tree: the parts of it that are looked at. */
+interface Tree {
+  readonly type: string;
+  readonly start: number;
+  readonly end: number;
+  readonly declaration?: Tree | null;
+  readonly declarations?: Tree[];
+  readonly specifiers?: Array<{
+    readonly imported?: {readonly name?: string};
+    readonly local: {readonly name: string};
+  }>;
+  readonly id?: {readonly type: string; readonly name?: string} | null;
+  readonly expression?: {
+    readonly type: string;
+    readonly callee: {readonly body?: {readonly body?: Tree[]}};
+  };
+}
+/** A whole script's tree. */
+interface Whole {
+  readonly body: Tree[];
+}
+/** A word or a sign, as the parser gives it. */
+interface Token {
+  readonly type: {readonly label: string};
+  readonly value: unknown;
+  readonly start: number;
+  readonly end: number;
+}
+/** The same, as it's compared here. name: whether it's a name. */
+interface Word {
+  readonly says: string;
+  /** For a name that's imported under another one: the one esbuild writes. */
+  readonly as: string | undefined;
+  readonly name: boolean;
+  readonly start: number;
+  readonly end: number;
+}
+/** A script, or a part of one: its text, words, and statements. */
+interface Made {
+  readonly text: string;
+  /** What it imports under another name. */
+  readonly aliases?: ReadonlyMap<string, string>;
+  readonly words: Word[];
+  readonly statements: Tree[];
+}
 
 const require = createRequire(import.meta.url);
 // Node's own parser, and what c8 itself adds numbers up with
-const {parse, tokenizer} = require('internal/deps/acorn/acorn/dist/acorn');
-const {mergeProcessCovs} = createRequire(require.resolve('c8'))(
-  '@bcoe/v8-coverage',
-);
+// oxlint-disable-next-line typescript/no-unsafe-assignment -- Node's own copy of acorn comes without types
+const {
+  parse,
+  tokenizer,
+}: {
+  parse: (text: string, how: object) => Whole;
+  tokenizer: (text: string, how: object) => Iterable<Token>;
+} = require('internal/deps/acorn/acorn/dist/acorn');
+// oxlint-disable-next-line typescript/no-unsafe-assignment -- c8's own part comes without types
+const {mergeProcessCovs}: {mergeProcessCovs: (all: Ran[]) => Ran} =
+  createRequire(require.resolve('c8'))('@bcoe/v8-coverage');
 
 const PANE = path.resolve(import.meta.dirname, '../..');
 const OURS = /^apps\/(windows|shared|android\/page)\/.*\.ts$/;
@@ -28,21 +105,29 @@ const ALIKE = 5; // so many words the same, and the two texts are in step again
 const FAR = 60; // words to look ahead for that
 const HOW = {ecmaVersion: 'latest', sourceType: 'module', allowHashBang: true};
 
-const read = name => fs.readFileSync(path.join(PANE, name), 'utf8');
-const kept = new Map();
-const once = (key, make) => {
-  if (!kept.has(key)) kept.set(key, make());
-  return kept.get(key);
+const read = (name: string) => fs.readFileSync(path.join(PANE, name), 'utf8');
+/** What's made only the first time it's asked for. */
+const keeper = <T>() => {
+  const kept = new Map<string, T>();
+  return (key: string, make: () => T) => {
+    const got = kept.get(key);
+    if (got !== undefined) return got;
+    const made = make();
+    kept.set(key, made);
+    return made;
+  };
 };
+const onceNamed = keeper<string>();
+const oncePieces = keeper<Piece[]>();
 
 /** The name in this repo of a script that ran, wherever its copy was. */
-function named(url) {
+function named(url: string) {
   if (!url.startsWith('file:')) return '';
-  const at = decodeURIComponent(url.split(/[?#]/)[0]).replace(
+  const at = decodeURIComponent(sure(url.split(/[?#]/)[0])).replace(
     'file:///android_asset/page/',
     'built/android/',
   );
-  return once(at, () => {
+  return onceNamed(at, () => {
     const parts = at.split('/');
     for (let i = 0; i < parts.length; i += 1) {
       const name = parts.slice(i).join('/');
@@ -54,45 +139,64 @@ function named(url) {
   });
 }
 
+/** What a file imports under another name: esbuild writes its own again. */
+function renamed({body}: Whole) {
+  const aliases = new Map<string, string>();
+  for (const {specifiers = []} of body) {
+    for (const {imported, local} of specifiers) {
+      if (imported?.name) aliases.set(local.name, imported.name);
+    }
+  }
+  return aliases;
+}
+
 /** Every word and sign of a script, but for its comments. */
-function words(text) {
-  const its = [];
+function words(text: string, aliases?: ReadonlyMap<string, string>) {
+  const its: Word[] = [];
   for (const {type, value, start, end} of tokenizer(text, HOW)) {
     // a name keeps what it is, and a text in any quotes is the same text
     const says =
       type.label === 'template' || type.label === 'string'
         ? String(value)
         : text.slice(start, end);
-    its.push({says, name: type.label === 'name', start, end});
+    const name = type.label === 'name';
+    const as = name ? aliases?.get(says) : undefined;
+    its.push({says, as, name, start, end});
   }
   return its;
 }
 
 // esbuild gives a name that two files have a number behind it, and writes var
-const same = (made, own) =>
-  made.says === own.says ||
-  (made.says === 'var' && /^(const|let)$/.test(own.says)) ||
-  (made.name && own.name && made.says.replace(/\d+$/, '') === own.says);
+const same = (made: Word, own: Word) => {
+  if (made.says === own.says) return true;
+  if (made.says === 'var' && /^(const|let)$/.test(own.says)) return true;
+  if (!made.name || !own.name) return false;
+  const bare = made.says.replace(/\d+$/, '');
+  return bare === own.says || bare === own.as;
+};
 
 // What esbuild puts in or leaves out: (x) => for x =>, or a last comma
 const LOOSE = /^([(),;]|export)$/;
 
 /** For each word of one statement as it was made: which one of ours, or -1. */
-function alike(made, own) {
+function alike(made: Word[], own: Word[]) {
   const which = Array.from({length: made.length}, () => -1);
-  const solid = list =>
+  const solid = (list: Word[]) =>
     list.flatMap(({says}, i) => (LOOSE.test(says) ? [] : [i]));
   const [yours, theirs] = [solid(own), solid(made)];
-  const step = (i, j) => {
+  // the i-th of the solid words, as made and as ours
+  const their = (i: number) => sure(made[sure(theirs[i])]);
+  const your = (j: number) => sure(own[sure(yours[j])]);
+  const step = (i: number, j: number) => {
     for (let k = 0; k < ALIKE; k += 1) {
       if (i + k >= theirs.length && j + k >= yours.length) return true;
       if (i + k >= theirs.length || j + k >= yours.length) return false;
-      if (!same(made[theirs[i + k]], own[yours[j + k]])) return false;
+      if (!same(their(i + k), your(j + k))) return false;
     }
     return true;
   };
   /** Where both texts are in step again, from i and j on. */
-  const again = (i, j) => {
+  const again = (i: number, j: number): [number, number] => {
     for (let far = 1; far < FAR; far += 1) {
       for (let a = 0; a <= far; a += 1) {
         if (step(i + a, j + far - a)) return [i + a, j + far - a];
@@ -101,8 +205,8 @@ function alike(made, own) {
     return [theirs.length, yours.length];
   };
   for (let i = 0, j = 0; i < theirs.length && j < yours.length;) {
-    if (same(made[theirs[i]], own[yours[j]])) {
-      which[theirs[i]] = yours[j];
+    if (same(their(i), your(j))) {
+      which[sure(theirs[i])] = sure(yours[j]);
       i += 1;
       j += 1;
     } else {
@@ -111,13 +215,15 @@ function alike(made, own) {
   }
   // the loose signs between two words, in their order
   let last = -1;
-  for (let i = 0; i < made.length; i += 1) {
-    if (which[i] >= 0) {
-      last = which[i];
-    } else if (LOOSE.test(made[i].says)) {
+  for (const [i, word] of made.entries()) {
+    const found = sure(which[i]);
+    if (found >= 0) {
+      last = found;
+    } else if (LOOSE.test(word.says)) {
       for (let j = last + 1; j < own.length; j += 1) {
-        if (!LOOSE.test(own[j].says)) break;
-        if (own[j].says === made[i].says) {
+        const mine = sure(own[j]).says;
+        if (!LOOSE.test(mine)) break;
+        if (mine === word.says) {
           which[i] = j;
           last = j;
           break;
@@ -129,46 +235,47 @@ function alike(made, own) {
 }
 
 /** The statements at the top of a script, or of the function that's all of it. */
-function statements(tree) {
+function statements(tree: Whole) {
   const only = tree.body.at(-1)?.expression;
   const all = only?.type === 'CallExpression' && only.callee.body?.body;
   return tree.body.length < 3 && all ? all : tree.body;
 }
 
 /** What a statement can be known by: the name it gives, or how it begins. */
-function known(text, statement) {
+function known({text, aliases}: Made, statement: Tree) {
   const its = statement.declaration ?? statement;
-  const name = its.id ?? its.declarations?.[0].id;
-  if (name?.type === 'Identifier') return name.name.replace(/\d+$/, '');
-  const begins = words(text.slice(its.start, its.end)).slice(0, 12);
+  const name = its.id ?? its.declarations?.[0]?.id;
+  if (name?.type === 'Identifier') return sure(name.name).replace(/\d+$/, '');
+  const begins = words(text.slice(its.start, its.end), aliases).slice(0, 12);
   return begins
     .filter(({says}) => !LOOSE.test(says))
     .slice(0, 4)
-    .map(({says}) => (says === 'var' ? 'const' : says.replace(/\d+$/, '')))
+    .map(word => word.as ?? word.says)
+    .map(says => (says === 'var' ? 'const' : says.replace(/\d+$/, '')))
     .join(' ');
 }
 
-const inside = (list, {start, end}) => {
+const inside = (list: Word[], {start, end}: Tree): [number, Word[]] => {
   const first = list.findIndex(word => word.start >= start);
   const past = list.findIndex(word => word.end > end);
   return [first, list.slice(first, past === -1 ? list.length : past)];
 };
 
 /** For each word of a file as a page has it: which one of ours it is, or -1. */
-function together(made, own) {
+function together(made: Made, own: Made) {
   const which = Array.from({length: made.words.length}, () => -1);
-  const found = [];
+  const found: Tree[] = [];
   let from = 0;
   for (const statement of made.statements) {
-    const name = known(made.text, statement);
+    const name = known(made, statement);
     const at = own.statements.findIndex(
-      (one, i) => i >= from && known(own.text, one) === name,
+      (one, i) => i >= from && known(own, one) === name,
     );
     if (at === -1) continue; // esbuild's own
     from = at + 1;
     found.push(statement);
     const [i, its] = inside(made.words, statement);
-    const [j, yours] = inside(own.words, own.statements[at]);
+    const [j, yours] = inside(own.words, sure(own.statements[at]));
     for (const [k, n] of alike(its, yours).entries()) {
       which[i + k] = n === -1 ? -1 : j + n;
     }
@@ -176,117 +283,147 @@ function together(made, own) {
   return {which, found};
 }
 
+/** A part of a tree that can have parts: a node, or a list of them. */
+const isNode = (
+  x: unknown,
+): x is {
+  readonly type?: string;
+  readonly start: number;
+  readonly end: number;
+  readonly value?: {readonly type?: string};
+} => !!x && typeof x === 'object';
+
 /** Where each function of a file ends, by where it starts. */
-function functionsOf(tree) {
-  const its = new Map();
-  const look = node => {
-    if (!node || typeof node !== 'object') return;
+function functionsOf(tree: Whole) {
+  const its = new Map<number, number>();
+  const look = (node: unknown) => {
+    if (!isNode(node)) return;
     // a method's own place is the whole of it, and not only what's in it
-    const method = /^(MethodDefinition|Property)$/.test(node.type);
+    const method = /^(MethodDefinition|Property)$/.test(String(node.type));
     const kind = method ? node.value?.type : node.type;
-    if (/Function/.test(kind)) its.set(node.start, node.end);
+    if (String(kind).includes('Function')) its.set(node.start, node.end);
     for (const part of Object.values(node)) look(part);
   };
   look(tree);
   return its;
 }
 
-const real = range => range.startOffset < range.endOffset;
+const real = (range: Range) => range.startOffset < range.endOffset;
+
+/** One file of ours in a page, and how to go from a place there to one here. */
+interface Piece {
+  readonly name: string;
+  /** Where it starts and ends in the page. */
+  readonly from: number;
+  readonly to: number;
+  readonly blocks: (ranges: Range[]) => Range[];
+  readonly whole: (range: Range) => Range;
+  readonly starts: ReadonlySet<number>;
+  readonly ours: (range: Range) => boolean;
+  readonly length: number;
+}
 
 /** The files that a page was put together from, each with how to go back. */
-function pieces(name) {
+function pieces(name: string): Piece[] {
   const text = read(name);
   const starts = [...text.matchAll(/^ *\/\/ (\S+\.ts)$/gm)].filter(m =>
-    OURS.test(m[1]),
+    OURS.test(sure(m[1])),
   );
+  if (!starts.length) strays.add(`no file of ours is named in ${name}`);
   const all = words(text);
   const top = statements(parse(text, HOW));
   return starts.map((m, k) => {
     const from = m.index;
     const to = starts[k + 1]?.index ?? text.length;
-    const within = one => one.start >= from && one.end <= to;
+    const within = (one: {start: number; end: number}) =>
+      one.start >= from && one.end <= to;
     const made = all.filter(one => within(one));
-    const source = read(m[1]);
-    const own = words(source);
+    const file = sure(m[1]);
+    // the page has no types: blanked out, every word keeps its place in ours
+    const source = stripTypeScriptTypes(read(file));
     const tree = parse(source, HOW);
+    const aliases = renamed(tree);
+    const own = words(source, aliases);
     const functions = functionsOf(tree);
     const {which, found} = together(
       {text, words: made, statements: top.filter(one => within(one))},
-      {text: source, words: own, statements: tree.body},
+      {text: source, aliases, words: own, statements: tree.body},
     );
     const begins = new Map(made.map((word, i) => [word.start, i]));
     const ends = new Map(made.map((word, i) => [word.end, i]));
-    const next = i => {
+    const next = (i: number) => {
       let n = i;
-      while (n < which.length && which[n] < 0) n += 1;
-      return n < which.length ? own[which[n]].start : source.length;
+      while (n < which.length && sure(which[n]) < 0) n += 1;
+      return n < which.length ? sure(own[sure(which[n])]).start : source.length;
     };
-    const last = i => {
+    const last = (i: number) => {
       let n = i;
-      while (n >= 0 && which[n] < 0) n -= 1;
-      return n < 0 ? 0 : own[which[n]].end;
+      while (n >= 0 && sure(which[n]) < 0) n -= 1;
+      return n < 0 ? 0 : sure(own[sure(which[n])]).end;
     };
-    const after = at => {
+    const after = (at: number) => {
       const n = made.findIndex(word => word.start >= at);
       return n === -1 ? made.length : n;
     };
-    const start = at => {
-      if (begins.has(at)) return next(begins.get(at));
-      if (ends.has(at)) return last(ends.get(at));
+    const start = (at: number) => {
+      if (begins.has(at)) return next(sure(begins.get(at)));
+      if (ends.has(at)) return last(sure(ends.get(at)));
       return next(after(at));
     };
-    const end = at => {
-      if (ends.has(at)) return last(ends.get(at));
-      if (begins.has(at)) return next(begins.get(at));
+    const end = (at: number) => {
+      if (ends.has(at)) return last(sure(ends.get(at)));
+      if (begins.has(at)) return next(sure(begins.get(at)));
       return last(after(at) - 1);
     };
-    const back = ({startOffset, endOffset, count}) => ({
+    const back = ({startOffset, endOffset, count}: Range) => ({
       startOffset: start(startOffset),
       endOffset: end(endOffset),
       count,
     });
     return {
-      name: m[1],
+      name: file,
       from,
       to,
       // the blocks that are in it, and are more than nothing, as they are in ours
-      blocks: ranges =>
+      blocks: (ranges: Range[]) =>
         ranges
           .filter(one => one.startOffset >= from && one.endOffset <= to)
           .map(one => back(one))
           .filter(one => real(one)),
       // esbuild leaves out brackets around all that a function gives
-      whole: one => {
+      whole: (one: Range) => {
         const its = back(one);
         const past = functions.get(its.startOffset) ?? 0;
         return {...its, endOffset: Math.max(its.endOffset, past)};
       },
       starts: new Set(functions.keys()),
-      ours: ({startOffset: at}) =>
+      ours: ({startOffset: at}: Range) =>
         found.some(({start: first, end: past}) => at >= first && at < past),
       length: source.length,
     };
   });
 }
 
-const strays = new Set(); // functions that aren't where one of ours begins
+// functions that aren't where one of ours begins, and pages that name no file
+const strays = new Set<string>();
 
 /** What ran in a page, as what ran in each of the files it's made from. */
-function apart(name, script) {
-  return once(`pieces of ${name}`, () => pieces(name)).map(piece => {
-    const functions = [];
+function apart(name: string, script: {functions: Func[]}): Script[] {
+  return oncePieces(name, () => pieces(name)).map(piece => {
+    const functions: Func[] = [];
     // what runs before a page has no function around it, and ran if it's here
-    const around = f =>
-      f.ranges[0].startOffset <= piece.from &&
-      f.ranges[0].endOffset >= piece.to - 20;
+    const around = (f: Func) =>
+      sure(f.ranges[0]).startOffset <= piece.from &&
+      sure(f.ranges[0]).endOffset >= piece.to - 20;
     const all = {
       startOffset: 0,
       endOffset: piece.length,
       count: script.functions.some(f => around(f)) ? 0 : 1,
     };
-    const blocks = [];
+    const blocks: Range[] = [];
     for (const f of script.functions) {
-      const [its, ...parts] = f.ranges;
+      const [head, ...parts] = f.ranges;
+      const its = sure(head);
       if (its.startOffset >= piece.from && its.endOffset <= piece.to) {
         if (!piece.ours(its)) continue;
         const first = piece.whole(its);
@@ -312,7 +449,7 @@ function apart(name, script) {
 }
 
 /** One process's numbers, as numbers about our own files. */
-function ours({result}) {
+function ours({result}: Ran): Ran {
   return {
     result: result.flatMap(script => {
       const name = named(script.url);
@@ -325,8 +462,8 @@ function ours({result}) {
 }
 
 /** Add up what's in a folder, and write it in one file. */
-function add(from, to) {
-  let sum = {result: []};
+function add(from: string, to: string) {
+  let sum: Ran = {result: []};
   const files = fs
     .readdirSync(from, {recursive: true, withFileTypes: true})
     .filter(f => f.isFile() && /^coverage-.*\.json$/.test(f.name))
@@ -334,7 +471,7 @@ function add(from, to) {
   for (let i = 0; i < files.length; i += AT_ONCE) {
     const some = files
       .slice(i, i + AT_ONCE)
-      .map(file => ours(JSON.parse(fs.readFileSync(file, 'utf8'))));
+      .map(file => ours(readOwn<Ran>(fs.readFileSync(file, 'utf8'))));
     sum = mergeProcessCovs([sum, ...some]);
   }
   fs.writeFileSync(to, JSON.stringify(sum));
@@ -366,7 +503,7 @@ function test() {
 
 const [from, to] = process.argv.slice(2);
 if (from === 'test') test();
-else add(from, to);
+else add(sure(from), sure(to));
 if (strays.size) {
   console.error(`Not one of our functions: ${[...strays].join('; ')}`);
   process.exitCode = 1;

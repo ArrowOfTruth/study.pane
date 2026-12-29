@@ -13,33 +13,49 @@ import {mkdirSync, writeFileSync} from 'node:fs';
 import path from 'node:path';
 import {setTimeout as sleep} from 'node:timers/promises';
 import {promisify} from 'node:util';
+import {sure} from '../../apps/shared/rules/sure.ts';
+
+/** What ran of one script, as Chrome says it. */
+interface Script {
+  readonly url: string;
+  readonly functions: Array<{readonly ranges: Array<{count: number}>}>;
+}
+/** A message on the debugging line: an answer, or news. */
+interface Message {
+  readonly id?: number;
+  readonly method?: string;
+  readonly params?: {readonly sessionId?: string};
+  readonly result?: {readonly result?: Script[]};
+}
 
 const EVERY = 300;
 const [adb, device, app, folder] = process.argv.slice(2);
+// oxlint-disable-next-line typescript/strict-void-return -- it gives back its process too, which promisify knows
 const run = promisify(execFile);
 
 /** Run a command of adb's. Nothing if it fails: the tablet can be busy. */
-async function ask(...what) {
+async function ask(...what: string[]) {
   try {
-    return (await run(adb, ['-s', device, ...what])).stdout;
+    return (await run(sure(adb), ['-s', sure(device), ...what])).stdout;
   } catch {
     return '';
   }
 }
 
 /** Follow every page of one process of the app, until it ends. */
-async function follow(pid) {
+async function follow(pid: string) {
   const line = `localabstract:webview_devtools_remote_${pid}`;
   const port = (await ask('forward', 'tcp:0', line)).trim();
-  const said = await (
+  // oxlint-disable-next-line typescript/no-unsafe-assignment -- Chrome's answer, as its protocol has it
+  const said: {webSocketDebuggerUrl: string} = await (
     await fetch(`http://127.0.0.1:${port}/json/version`)
   ).json();
   const socket = new WebSocket(said.webSocketDebuggerUrl);
-  const pages = new Set();
-  const asked = new Set();
+  const pages = new Set<string | undefined>();
+  const asked = new Set<number | undefined>();
   let count = 0;
   let parts = 0;
-  const send = (method, params, sessionId) => {
+  const send = (method: string, params: object, sessionId?: string) => {
     count += 1;
     if (method === 'Profiler.takePreciseCoverage') asked.add(count);
     if (socket.readyState === WebSocket.OPEN) {
@@ -47,7 +63,7 @@ async function follow(pid) {
     }
   };
   const how = {callCount: true, detailed: true};
-  const hear = answer => {
+  const hear = (answer: Message) => {
     const page = answer.params?.sessionId;
     if (answer.method === 'Target.attachedToTarget') {
       pages.add(page);
@@ -62,21 +78,24 @@ async function follow(pid) {
         .filter(script => script.url.startsWith('file:///android_asset/'))
         .map(({functions, ...script}) => ({
           ...script,
-          functions: functions.filter(f => f.ranges[0].count),
+          functions: functions.filter(f => sure(f.ranges[0]).count),
         }))
         .filter(script => script.functions.length);
       if (!result.length) return;
       parts += 1;
       const name = `coverage-${device}-${pid}-${Date.now()}-${parts}.json`;
-      writeFileSync(path.join(folder, name), JSON.stringify({result}));
+      writeFileSync(path.join(sure(folder), name), JSON.stringify({result}));
     }
   };
   const over = new AbortController();
   for (const end of ['close', 'error']) {
     socket.addEventListener(end, () => over.abort());
   }
-  socket.addEventListener('message', event => hear(JSON.parse(event.data)));
-  await new Promise(resolve => {
+  socket.addEventListener('message', event => {
+    // oxlint-disable-next-line typescript/no-unsafe-argument -- Chrome's message, as its protocol has it
+    hear(JSON.parse(event.data));
+  });
+  await new Promise<Event>(resolve => {
     socket.addEventListener('open', resolve);
   });
   send('Target.setAutoAttach', {
@@ -92,10 +111,10 @@ async function follow(pid) {
   await ask('forward', '--remove', `tcp:${port}`);
 }
 
-const known = new Set();
+const known = new Set<string>();
 
 /** The same, and try again if it couldn't be reached. */
-async function measure(pid) {
+async function measure(pid: string) {
   known.add(pid);
   try {
     await follow(pid);
@@ -105,11 +124,12 @@ async function measure(pid) {
   }
 }
 
-mkdirSync(folder, {recursive: true});
+mkdirSync(sure(folder), {recursive: true});
 for (;;) {
   const names = await ask('shell', 'cat /proc/net/unix');
-  for (const [, pid] of names.matchAll(/webview_devtools_remote_(\d+)/g)) {
-    if (!known.has(pid)) measure(pid);
+  for (const found of names.matchAll(/webview_devtools_remote_(\d+)/g)) {
+    const pid = sure(found[1]);
+    if (!known.has(pid)) void measure(pid);
   }
   await sleep(50);
 }

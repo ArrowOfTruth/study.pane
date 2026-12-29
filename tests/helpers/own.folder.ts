@@ -13,9 +13,10 @@ const AGAIN = '--again-in-a-test';
 const T0 = Date.now();
 
 /** Write down why it ends, and end it. */
-const end = (why, code) => {
+const end = (why: string, code: number): never => {
   const line = `${((Date.now() - T0) / 1000).toFixed(1)}s FAIL ${why.replaceAll(/\s*\n\s*/g, ' | ')}\n`;
-  if (process.env.PT_LOG) fs.appendFileSync(process.env.PT_LOG, line);
+  const log = process.env['PT_LOG'];
+  if (log) fs.appendFileSync(log, line);
   else process.stderr.write(line);
   process.exit(code);
 };
@@ -33,20 +34,21 @@ fs.appendFileSync(
 // A pane that started again runs nothing: a test that wants a new start makes
 // one itself (windows.ts). So it can't stay open, or start yet another
 if (process.argv.includes(AGAIN)) process.exit(0);
-const relaunch = app.relaunch;
+const relaunch = app.relaunch.bind(app);
 app.relaunch = (o = {}) => {
   // the new one loads this too, whatever the test took away
-  process.env.STUDY_PANE_TEST = path.join(
+  process.env['STUDY_PANE_TEST'] = path.join(
     import.meta.dirname,
     'inside.the.pane.ts',
   );
   const args = (o.args ?? process.argv.slice(1)).filter(
     a => !a.startsWith(GIVEN),
   );
-  relaunch.call(app, {...o, args: [...args, `${GIVEN}${folder}`, AGAIN]});
+  relaunch({...o, args: [...args, `${GIVEN}${folder}`, AGAIN]});
 };
 
-const threw = e => end(`the helper threw: ${e?.stack || e}`, 5);
+const threw = (e: unknown) =>
+  end(`the helper threw: ${(e instanceof Error && e.stack) || String(e)}`, 5);
 process.on('uncaughtException', threw);
 /** The helper has started: from here on, what goes wrong is written down. */
 const started = () => process.off('uncaughtException', threw);

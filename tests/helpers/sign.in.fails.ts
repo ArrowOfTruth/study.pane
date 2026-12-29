@@ -2,6 +2,10 @@
 // was started from: the first start (setup.ts) and Settings (syncing.ts).
 import fs from 'node:fs';
 import {createRequire} from 'node:module';
+import type {BrowserWindow} from 'electron';
+import {sure} from '../../apps/shared/rules/sure.ts';
+import type {Stand} from '../integration/syncing/computer/server.ts';
+import type {Given} from './window.kit.ts';
 
 const AXE = fs.readFileSync(
   createRequire(import.meta.url).resolve('axe-core/axe.min.js'),
@@ -21,20 +25,40 @@ const LINE = `(()=>{
     button:row.querySelector('button:not([disabled])')?.textContent||'', opened:document.getElementById('syncing').textContent.includes('Sign in on the page that opened')};
 })()`;
 
+/** What LINE gives of it. */
+interface Line {
+  readonly about: string;
+  readonly role: string;
+  readonly warns: boolean;
+  readonly bold: boolean;
+  readonly button: string;
+  readonly opened: boolean;
+}
+/** What the test that calls this has. */
+interface Has {
+  readonly w: BrowserWindow;
+  readonly s: Stand;
+  readonly web: string[];
+  readonly click: (k: string) => Promise<unknown>;
+  readonly where: string;
+}
+
 /**
  * Refused, called off, failed, and Microsoft busy, one after the other in the
  * window w. s: the stand-in for Microsoft. web: the pages it has had the
  * browser open, left empty.
  */
-export const failsAt = async (t, {w, s, web, click, where}) => {
+export const failsAt = async (t: Given, {w, s, web, click, where}: Has) => {
   const {app, say, until, js, calm, shot} = t;
-  const line = () => js(w, LINE);
-  const when = async is => {
-    let now = null;
+  const line = async () => js<Line | null>(w, LINE);
+  const when = async (is: (v: Line | null) => unknown) => {
+    let now = null as Line | null;
     const got = await until(async () => is((now = await line())), 8000);
     return {ok: Boolean(got), now};
   };
-  const ways = [
+  const ways: Array<
+    [name: string, answer: (address: string) => string, reason: string]
+  > = [
     ['refused', a => s.no(a, 'access_denied'), REFUSED],
     [
       'called off',
@@ -49,7 +73,7 @@ export const failsAt = async (t, {w, s, web, click, where}) => {
     [
       'Microsoft busy',
       a => {
-        s.say = (q, p) => (p === '/token' ? [503, {}] : null);
+        s.say = (_, p) => (p === '/token' ? [503, {}] : null);
         return s.yes(a);
       },
       "Microsoft's sign-in is busy. Try again in a few minutes.",
@@ -67,16 +91,16 @@ export const failsAt = async (t, {w, s, web, click, where}) => {
       `${where}: Sign in opens the page, and no reason stays`,
       open.now,
     );
-    app.emit('second-instance', {}, ['x', answer(web.pop())]);
+    app.emit('second-instance', {}, ['x', answer(sure(web.pop()))]);
     const said = await when(v => v?.about === reason && !v.opened);
     s.say = null;
     say(
-      said.ok && said.now.button === 'Sign in',
+      said.ok && said.now?.button === 'Sign in',
       `${where}, ${name}: the reason is in place of the line, and Sign in stays`,
       said.now,
     );
     say(
-      said.ok && said.now.warns && said.now.bold && said.now.role === 'status',
+      said.ok && said.now?.warns && said.now.bold && said.now.role === 'status',
       `${where}, ${name}: in the warning's color and bold, and read out`,
       said.now,
     );
@@ -84,7 +108,7 @@ export const failsAt = async (t, {w, s, web, click, where}) => {
     await shot(w, `sign.in.${name}`);
   }
   await js(w, `${AXE};0`);
-  const found = await js(w, FOUND);
+  const found = await js<string[]>(w, FOUND);
   say(
     !found.length,
     `${where}: axe-core finds nothing with the reason there`,

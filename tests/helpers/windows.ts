@@ -28,16 +28,18 @@ import cp from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import {readOwn, sure} from '../../apps/shared/rules/sure.ts';
 import {DEV, PANE, PROGRAM} from '../../apps/windows/where.ts';
 
 const TESTS = path.resolve(import.meta.dirname, '..');
 // or another one
-const EXE = process.env.STUDY_PANE_EXE || path.join(PROGRAM, 'study.pane.exe');
+const EXE =
+  process.env['STUDY_PANE_EXE'] || path.join(PROGRAM, 'study.pane.exe');
 // shown for real, but see-through: hidden windows have no place, and a PDF in
 // one can't be pressed
-const REAL = {places: true, 'shut.in': true};
+const REAL: Record<string, boolean> = {places: true, 'shut.in': true};
 // vids don't start by themselves
-const PAUSED = {
+const PAUSED: Record<string, boolean> = {
   focus: true,
   keys: true,
   places: true,
@@ -45,9 +47,13 @@ const PAUSED = {
   hotkeys: true,
 };
 // again in the same folder, as a new start
-const TWICE = {places: true, setup: true, syncing: true};
+const TWICE: Record<string, boolean> = {
+  places: true,
+  setup: true,
+  syncing: true,
+};
 // what that new start is given: here, to sync without a window
-const ARGS = {syncing: ['--syncing']};
+const ARGS: Record<string, string[]> = {syncing: ['--syncing']};
 const AT_ONCE = 3;
 const LONGEST = 100; // tests side by side, and seconds for one
 
@@ -63,17 +69,22 @@ if (made.status) {
   process.exit(1);
 }
 // for everything started from here
-process.env.STUDY_PANE_COURSES = made.stdout.trim();
+process.env['STUDY_PANE_COURSES'] = made.stdout.trim();
 
-// { a test, as run.py names it: its file }
-const inside = folder =>
-  fs
+/**
+ * { a test, as run.py names it: its file }, for each in a folder. None is a
+ * fault: nothing would be tried.
+ */
+const inside = (folder: string) => {
+  const names = fs
     .readdirSync(path.join(TESTS, folder))
-    .filter(f => f.endsWith('.ts'))
-    .map(f => [
-      `${folder}/${f.replace(/\.ts$/, '')}`,
-      path.join(TESTS, folder, f),
-    ]);
+    .filter(f => f.endsWith('.ts'));
+  if (!names.length) throw new Error(`no tests found in ${folder}`);
+  return names.map((f): [string, string] => [
+    `${folder}/${f.replace(/\.ts$/, '')}`,
+    path.join(TESTS, folder, f),
+  ]);
+};
 const WITHOUT = Object.fromEntries(
   ['unit/pane', 'integration/syncing', 'performance/pane'].flatMap(folder =>
     inside(folder),
@@ -85,10 +96,10 @@ const WINDOWS = Object.fromEntries(
   ),
 );
 const args = process.argv.slice(2);
-const has = option => args.includes(option);
+const has = (option: string) => args.includes(option);
 const asked = args.filter(a => !a.startsWith('--'));
 /** Those of these tests that are asked for, by their name or by their folder. */
-const among = its =>
+const among = (its: Record<string, string>) =>
   Object.keys(its).filter(
     n => asked.includes(n) || asked.includes(path.posix.dirname(n)),
   );
@@ -102,7 +113,7 @@ if (nothing.length || !asked.length) {
   console.log(`No such test: ${nothing.join(', ')}`);
   process.exit(1);
 }
-const tested = (a, input) =>
+const tested = (a: string, input?: string) =>
   cp
     .spawnSync(
       'python',
@@ -114,18 +125,23 @@ const tested = (a, input) =>
     )
     .stdout.trim();
 // on GitHub's computers, in a file of results
-const COUNTS = DEV || process.env.PANE_RESULTS;
-const start0 = COUNTS && JSON.parse(tested('before'));
-const tell = went =>
+const COUNTS = DEV || process.env['PANE_RESULTS'];
+/** What passed_tests.py knows of the pane as it is: left, not passed on it yet. */
+const start0 = COUNTS && readOwn<{left: string[]}>(tested('before'));
+const tell = (went: Record<string, boolean | undefined>) =>
   COUNTS ? tested('went', JSON.stringify({before: start0, went})) : '';
 const windows = among(WINDOWS);
 const without =
   windows.length && !has('--just') ? Object.keys(WITHOUT) : among(WITHOUT);
 let bad =
   without.length &&
-  cp.spawnSync(process.execPath, ['--test', ...without.map(n => WITHOUT[n])], {
-    stdio: 'inherit',
-  }).status
+  cp.spawnSync(
+    process.execPath,
+    ['--test', ...without.map(n => sure(WITHOUT[n]))],
+    {
+      stdio: 'inherit',
+    },
+  ).status
     ? 1
     : 0;
 // a release counts all of these as one test
@@ -133,18 +149,19 @@ const units =
   without.length === Object.keys(WITHOUT).length ? tell({unit: !bad}) : '';
 if (!windows.length) process.exit(bad);
 
-const short = n => path.posix.basename(n);
+const short = (n: string) => path.posix.basename(n);
 const files = Object.fromEntries(
   Object.entries(WINDOWS).map(([n, f]) => [short(n), f]),
 );
 const all = Object.keys(files).toSorted();
-const covers = (a, input) =>
+const covers = (a: string[], input?: string) =>
   cp.spawnSync('python', [path.join(import.meta.dirname, 'covers.py'), ...a], {
     encoding: 'utf8',
     input,
   }).stdout;
-const before = JSON.parse(covers(['now', 'windows']));
-const went = {};
+const before = readOwn<{due: string[]}>(covers(['now', 'windows']));
+/** How each test that ran went. */
+const went: Record<string, boolean> = {};
 const todo = windows
   .filter(n => short(n) !== 'hotkeys' || asked.includes(n))
   .map(n => short(n))
@@ -158,8 +175,9 @@ if (!todo.length) {
 const out = fs.mkdtempSync(path.join(os.tmpdir(), 'pane.tests.'));
 console.log(`\nWindows: ${todo.join(', ')}\nLogs and pictures: ${out}`);
 
-const start = (name, again) =>
-  new Promise(resolve => {
+// oxlint-disable-next-line typescript/promise-function-async -- it's ended by hand, when the pane ends
+const start = (name: string, again?: boolean) =>
+  new Promise<void>(resolve => {
     const dir = path.join(out, name);
     const log = path.join(dir, again ? 'log2.txt' : 'log.txt');
     for (const d of ['cloud.sync/progress', 'local']) {
@@ -172,7 +190,7 @@ const start = (name, again) =>
       STUDY_PANE_LOCAL: path.join(dir, 'local'),
       STUDY_PANE_DEVICE: 'test',
       STUDY_PANE_FOLLOW: `127.0.0.1:${47_410 + all.indexOf(name)}`,
-      /* each its own, or one hears the others */ PT_CASE: files[name],
+      /* each its own, or one hears the others */ PT_CASE: sure(files[name]),
       PT_LOG: log,
       PT_MAX: String((LONGEST - 10) * 1000),
       PT_REAL: REAL[name] ? '1' : '0',
@@ -186,7 +204,9 @@ const start = (name, again) =>
       env,
       stdio: 'ignore',
     });
-    const stop = setTimeout(() => p.kill(), LONGEST * 1000);
+    const stop = setTimeout(() => {
+      p.kill();
+    }, LONGEST * 1000);
     p.on('exit', code => {
       clearTimeout(stop);
       const lines = fs.existsSync(log)
@@ -194,7 +214,7 @@ const start = (name, again) =>
         : [];
       const wrong = lines.filter(l => l.includes('s FAIL '));
       const ok = lines.length && !wrong.length && code === 0;
-      went[name] = Boolean(ok) && (!again || went[name]);
+      went[name] = Boolean(ok) && (!again || !!went[name]);
       console.log(
         `${ok ? 'PASS' : 'FAIL'} ${name}${again ? ' (new start)' : ''}: ${lines.length - wrong.length} of ${lines.length}${code ? `, ended with ${code}` : ''}`,
       );

@@ -6,15 +6,36 @@
 // own debugging line: before it closes, before it loads something else, and at
 // the end. The PDF viewer in it has a line of its own.
 import {BrowserWindow, app} from 'electron';
+import type {WebContents, WebFrameMain} from 'electron';
 import fs from 'node:fs';
+import {stripTypeScriptTypes} from 'node:module';
 import path from 'node:path';
 import {pathToFileURL} from 'node:url';
 import v8 from 'node:v8';
+import {sure} from '../../apps/shared/rules/sure.ts';
 
-const TO = process.env.NODE_V8_COVERAGE;
+/** What ran of one script, as V8 and Chrome say it. */
+interface Script {
+  readonly url: string;
+  readonly functions: Array<{
+    readonly ranges: Array<{startOffset: number; endOffset: number}>;
+  }>;
+}
+/** A file of ours, as it runs: its types blanked out, each place where it was. */
+interface Source {
+  readonly url: string;
+  readonly text: string;
+}
+/** A function that was sent to a window, and the file it stands in. */
+interface Sent {
+  readonly its: string;
+  readonly file: Source;
+}
+
+const TO = process.env['NODE_V8_COVERAGE'];
 const WINDOWS = path.resolve(import.meta.dirname, '../../apps/windows');
 const LONGEST = 3000; // milliseconds to wait for a window's numbers
-const sent = []; // functions that the pane has a window run
+const sent: Sent[] = []; // functions that the pane has a window run
 let parts = 0;
 
 const sources = fs
@@ -22,11 +43,15 @@ const sources = fs
   .filter(name => name.endsWith('.ts'))
   .map(name => ({
     url: pathToFileURL(path.join(WINDOWS, name)).href,
-    text: fs.readFileSync(path.join(WINDOWS, name), 'utf8'),
+    // what's sent is what runs, so it's found in the text without its types
+    text: stripTypeScriptTypes(
+      fs.readFileSync(path.join(WINDOWS, name), 'utf8'),
+    ),
   }));
+if (!sources.length) throw new Error(`no code of ours found in ${WINDOWS}`);
 
 /** The function in "(function)(what it's given)", and the file it stands in. */
-function found(text) {
+function found(text: string) {
   for (
     let end = text.lastIndexOf(')(');
     end > 0;
@@ -40,7 +65,7 @@ function found(text) {
 }
 
 /** A function that was sent as text, as the lines of ours that it is. */
-function ours(script) {
+function ours(script: Script) {
   if (script.url.startsWith('file:')) return script;
   // what runs before a page goes by its path
   if (path.isAbsolute(script.url)) {
@@ -60,37 +85,43 @@ function ours(script) {
       })),
     }))
     // but for the brackets around it
-    .filter(
-      ({ranges: [whole]}) =>
-        whole.startOffset > by && whole.endOffset <= by + 1 + its.length,
-    );
+    .filter(({ranges}) => {
+      const whole = sure(ranges[0]);
+      return whole.startOffset > by && whole.endOffset <= by + 1 + its.length;
+    });
   return {...script, url: file.url, functions};
 }
 
-function write(result) {
+function write(result: Script[]) {
   const its = result.map(script => ours(script)).filter(Boolean);
   if (!its.length) return;
   parts += 1;
   fs.writeFileSync(
-    path.join(TO, `coverage-${process.pid}-${Date.now()}-${parts}.page.json`),
+    path.join(
+      sure(TO),
+      `coverage-${process.pid}-${Date.now()}-${parts}.page.json`,
+    ),
     JSON.stringify({result: its}),
   );
 }
 
-const lines = new Map(); // each window's: the parts of it that are measured
+// each window's: the parts of it that are measured
+const lines = new Map<WebContents, Set<string | undefined>>();
 
 /** Ask a window for its numbers. They come in the order they're asked for. */
-async function take(contents) {
+async function take(contents: WebContents) {
   const its = lines.get(contents);
   if (!its || contents.isDestroyed()) return;
   await Promise.all(
     [...its].map(async id => {
       try {
-        const {result} = await contents.debugger.sendCommand(
-          'Profiler.takePreciseCoverage',
-          {},
-          id,
-        );
+        // oxlint-disable-next-line typescript/no-unsafe-assignment -- Chrome's answer, as its protocol has it
+        const {result}: {result: Script[]} =
+          await contents.debugger.sendCommand(
+            'Profiler.takePreciseCoverage',
+            {},
+            id,
+          );
         write(result);
       } catch {
         its.delete(id); // it's gone
@@ -99,68 +130,86 @@ async function take(contents) {
   );
 }
 
-const patient = what =>
+// oxlint-disable-next-line typescript/promise-function-async -- the race itself is waited for
+const patient = (what: Promise<unknown>) =>
   Promise.race([
     what,
-    new Promise(resolve => {
+    new Promise<void>(resolve => {
       setTimeout(resolve, LONGEST);
     }),
   ]);
 
-app.on('web-contents-created', (event, contents) => {
+app.on('web-contents-created', (_event, contents) => {
   const line = contents.debugger;
   line.attach('1.3');
   // the tests that use it themselves share it
   line.attach = () => {};
   line.detach = () => {};
-  const its = new Set();
+  const its = new Set<string | undefined>();
   lines.set(contents, its);
-  const start = id => {
+  const start = (id?: string) => {
     its.add(id);
-    const say = (what, how) =>
+    // oxlint-disable-next-line typescript/promise-function-async -- nothing waits for it
+    const say = (what: string, how: object) =>
       line.sendCommand(what, how, id).catch(() => its.delete(id));
-    say('Profiler.enable', {});
-    say('Profiler.startPreciseCoverage', {callCount: true, detailed: true});
-    say('Target.setAutoAttach', {
+    void say('Profiler.enable', {});
+    void say('Profiler.startPreciseCoverage', {
+      callCount: true,
+      detailed: true,
+    });
+    void say('Target.setAutoAttach', {
       autoAttach: true,
       waitForDebuggerOnStart: false,
       flatten: true,
     });
-    say('Runtime.runIfWaitingForDebugger', {});
+    void say('Runtime.runIfWaitingForDebugger', {});
   };
-  line.on('message', (e, method, params) => {
+  line.on('message', (_e, method, params: {sessionId: string}) => {
     if (method === 'Target.attachedToTarget') start(params.sessionId);
     if (method === 'Target.detachedFromTarget') its.delete(params.sessionId);
   });
   start();
-  contents.on('will-navigate', () => take(contents));
-  for (const name of ['reload', 'loadFile', 'loadURL']) {
+  contents.on('will-navigate', () => {
+    void take(contents);
+  });
+  for (const name of ['reload', 'loadFile', 'loadURL'] as const) {
     const now = contents[name];
-    contents[name] = function loaded(...a) {
-      take(contents);
-      return now.apply(contents, a);
-    };
+    Object.assign(contents, {
+      [name]: function loaded(...a: unknown[]) {
+        void take(contents);
+        const got: unknown = Reflect.apply(now, contents, a);
+        return got;
+      },
+    });
   }
 });
 
-for (const name of ['close', 'destroy']) {
+for (const name of ['close', 'destroy'] as const) {
   const now = BrowserWindow.prototype[name];
-  BrowserWindow.prototype[name] = function closed(...a) {
-    if (!this.isDestroyed()) take(this.webContents);
-    return now.apply(this, a);
-  };
+  Object.assign(BrowserWindow.prototype, {
+    [name]: function closed(this: BrowserWindow, ...a: unknown[]) {
+      if (!this.isDestroyed()) void take(this.webContents);
+      const got: unknown = Reflect.apply(now, this, a);
+      return got;
+    },
+  });
 }
 const exit = app.exit.bind(app);
-app.exit = async code => {
-  await patient(Promise.all([...lines.keys()].map(one => take(one))));
-  v8.takeCoverage();
-  exit(code);
-};
+Object.assign(app, {
+  exit: async (code?: number) => {
+    // oxlint-disable-next-line typescript/promise-function-async -- all of them at once
+    await patient(Promise.all([...lines.keys()].map(one => take(one))));
+    v8.takeCoverage();
+    exit(code);
+  },
+});
 app.on('will-quit', () => v8.takeCoverage());
 
 /** Name what's sent to a window, so that its numbers can be told apart. */
-function naming(run) {
-  return function named(text, ...a) {
+function naming<A extends unknown[], R>(
+  run: (this: unknown, text: string, ...a: A) => R,
+) {
+  return function named(this: unknown, text: string, ...a: A): R {
     const its = text.startsWith('(') && found(text);
     if (!its) return run.call(this, text, ...a);
     sent.push(its);
@@ -172,12 +221,16 @@ function naming(run) {
   };
 }
 
-app.on('web-contents-created', (event, contents) => {
+app.on('web-contents-created', (_event, contents) => {
+  // oxlint-disable-next-line typescript/unbound-method -- named() calls it with its page
   contents.executeJavaScript = naming(contents.executeJavaScript);
-  contents.on('frame-created', (e, {frame}) => {
-    const kind = frame && Object.getPrototypeOf(frame);
+  contents.on('frame-created', (_e, {frame}) => {
+    // oxlint-disable-next-line typescript/no-unsafe-assignment -- what every frame shares has what a frame has
+    const kind: (WebFrameMain & {measured?: boolean}) | null | undefined =
+      frame && Object.getPrototypeOf(frame);
     if (!kind || kind.measured) return;
     kind.measured = true;
+    // oxlint-disable-next-line typescript/unbound-method -- named() calls it with its frame
     kind.executeJavaScript = naming(kind.executeJavaScript);
   });
 });

@@ -1,33 +1,43 @@
 // Runs the pane with its windows hidden, and one test in it.
 // ../run.py and windows.ts start it: see there.
 import {BrowserWindow, app, dialog, ipcMain} from 'electron';
+import type {MessageBoxOptions, NativeImage, WebContents} from 'electron';
 import cp from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import {pathToFileURL} from 'node:url';
 // first, so that whatever throws from here on ends the pane
 import {folder, started} from './own.folder.ts';
+import type {ProgressFile} from '../../apps/shared/rules/rules.ts';
+import {hasFields, readOwn, sure} from '../../apps/shared/rules/sure.ts';
+import type {Kind} from '../../apps/windows/window.ts';
+import type {Given, Something, WindowTest} from './window.kit.ts';
 
 // own.folder's test: the first line throws
-if (process.env.PT_THROWS) throw new Error('made to throw');
-const out = [];
+if (process.env['PT_THROWS']) throw new Error('made to throw');
+/** What the runner (windows.ts) says it in. */
+const env = (name: string) => sure(process.env[name], name);
+/** Where an error was, if it says. Anything can be thrown. */
+const stackOf = (e: unknown) => (hasFields(e) ? e['stack'] : undefined);
+
+const out: string[] = [];
 const T0 = Date.now();
-let one = null; // the test
+let one: WindowTest | null = null; // the test
 const nothing = () => {};
-const say = (ok, m, x) => {
+const say = (ok: unknown, m: string, x?: unknown) => {
   const l =
     (ok ? 'PASS ' : 'FAIL ') +
     m +
     (x !== undefined ? `  ${JSON.stringify(x)}` : '');
   out.push(l);
   fs.appendFileSync(
-    process.env.PT_LOG,
+    env('PT_LOG'),
     `${((Date.now() - T0) / 1000).toFixed(1)}s ${l}\n`,
   );
 };
 process.on('uncaughtException', e => say(false, 'exception', e.stack));
 process.on('unhandledRejection', e =>
-  say(false, 'rejection', String(e && e.stack)),
+  say(false, 'rejection', String(e && stackOf(e))),
 );
 // a window behind another test's keeps its timers as they are
 app.commandLine.appendSwitch('mute-audio');
@@ -40,24 +50,25 @@ for (const s of [
   app.commandLine.appendSwitch(s);
 }
 // really shown, but see-through, and never taking the mouse or the keyboard
-if (process.env.PT_REAL === '1') {
+if (process.env['PT_REAL'] === '1') {
+  // oxlint-disable-next-line typescript/unbound-method -- each window calls it as its own
   BrowserWindow.prototype.show = BrowserWindow.prototype.showInactive;
   BrowserWindow.prototype.focus = nothing;
-  app.on('browser-window-created', (e, w) => {
+  app.on('browser-window-created', (_e, w) => {
     w.setOpacity(0);
     w.setIgnoreMouseEvents(true);
     w.setFocusable(false);
     w.setSkipTaskbar(true);
   });
-} else if (process.env.PT_VISIBLE !== '1') {
+} else if (process.env['PT_VISIBLE'] !== '1') {
   BrowserWindow.prototype.show = nothing;
   BrowserWindow.prototype.showInactive = nothing;
   BrowserWindow.prototype.focus = nothing;
 }
-app.on('web-contents-created', (e, w) => {
-  if (process.env.PT_PLAY !== '0') {
+app.on('web-contents-created', (_e, w) => {
+  if (process.env['PT_PLAY'] !== '0') {
     w.on('did-finish-load', () => {
-      if (/vid\.html/.test(w.getURL())) {
+      if (w.getURL().includes('vid.html')) {
         w.executeJavaScript(
           "(()=>{const v=document.querySelector('video');const p=()=>setTimeout(()=>v.play().catch(()=>{}),50);v.readyState?p():v.addEventListener('loadedmetadata',p,{once:true})})()",
           true,
@@ -69,7 +80,7 @@ app.on('web-contents-created', (e, w) => {
   w.on('console-message', d => {
     if (
       (d.level === 'error' || d.level === 'warning') &&
-      !(one?.refused && one.refused.test(d.message))
+      !one?.refused?.test(d.message)
     ) {
       say(
         false,
@@ -78,49 +89,54 @@ app.on('web-contents-created', (e, w) => {
       );
     }
   });
-  w.on('preload-error', (event, p, x) => say(false, 'preload', String(x)));
+  w.on('preload-error', (_event, _p, x) => say(false, 'preload', String(x)));
 });
 // where an error in Chrome's PDF viewer comes from
-app.on('web-contents-created', (e, w) =>
-  w.on(
-    'frame-created',
-    (event, {frame}) =>
-      frame &&
-      frame.on('dom-ready', () => {
-        if (frame.url.startsWith('chrome-extension:')) {
-          frame
-            .executeJavaScript(
-              "addEventListener('error',e=>console.info('viewer error: '+(e.error&&e.error.stack)))",
-            )
-            .catch(() => {});
-        }
-      }),
-  ),
-);
-app.on('web-contents-created', (e, w) =>
+app.on('web-contents-created', (_e, w) => {
+  w.on('frame-created', (_event, {frame}) => {
+    frame?.on('dom-ready', () => {
+      if (frame.url.startsWith('chrome-extension:')) {
+        frame
+          .executeJavaScript(
+            "addEventListener('error',e=>console.info('viewer error: '+(e.error&&e.error.stack)))",
+          )
+          .catch(() => {});
+      }
+    });
+  });
+});
+app.on('web-contents-created', (_e, w) => {
   w.on('console-message', d => {
     if (d.message.startsWith('viewer error')) {
-      fs.appendFileSync(`${process.env.PT_LOG}.viewer.txt`, `${d.message}\n`);
+      fs.appendFileSync(`${env('PT_LOG')}.viewer.txt`, `${d.message}\n`);
     }
-  }),
-);
-app.on('child-process-gone', (e, d) => say(false, 'process gone', d));
-app.on('render-process-gone', (e, w, d) => say(false, 'renderer gone', d));
-let asked = [];
-let answers = [];
-dialog.showMessageBox = async (w, o) => {
-  asked.push(o);
-  return {response: answers.length ? answers.shift() : 1};
-};
+  });
+});
+app.on('child-process-gone', (_e, d) => say(false, 'process gone', d));
+app.on('render-process-gone', (_e, _w, d) => say(false, 'renderer gone', d));
+let asked: MessageBoxOptions[] = [];
+let answers: number[] = [];
+Object.assign(dialog, {
+  // oxlint-disable-next-line typescript/require-await -- the pane waits for an answer, as for the real box
+  showMessageBox: async (_w: unknown, o: MessageBoxOptions) => {
+    asked.push(o);
+    return {response: answers.length ? answers.shift() : 1};
+  },
+});
 // Two capital letters as one keyCode ('FS') are pressed one after the other, as
 // the pane's keys are.
-app.on('web-contents-created', (e, w) => {
+app.on('web-contents-created', (_e, w) => {
+  // oxlint-disable-next-line typescript/unbound-method -- called with its page, below
   const send = w.sendInputEvent;
-  w.sendInputEvent = function sendInputEvent(k) {
-    if (!/^[A-Z]{2}$/.test(k.keyCode || '')) return send.call(this, k);
+  w.sendInputEvent = function sendInputEvent(this: WebContents, k) {
+    const code = 'keyCode' in k ? k.keyCode : '';
+    if (!/^[A-Z]{2}$/.test(code)) {
+      send.call(this, k);
+      return;
+    }
     if (k.type === 'keyDown') {
-      for (const keyCode of k.keyCode) {
-        for (const type of ['keyDown', 'keyUp']) {
+      for (const keyCode of code) {
+        for (const type of ['keyDown', 'keyUp'] as const) {
           send.call(this, {type, keyCode});
         }
       }
@@ -128,16 +144,20 @@ app.on('web-contents-created', (e, w) => {
   };
 });
 let second = 0;
-app.on('second-instance', () => second++);
-const wait = ms =>
-  new Promise(resolve => {
+app.on('second-instance', () => {
+  second++;
+});
+// oxlint-disable-next-line typescript/promise-function-async -- the promise itself, with no step between
+const wait = (ms: number) =>
+  new Promise<void>(resolve => {
     setTimeout(resolve, ms);
   });
-const until = async (f, ms = 15_000) => {
+const something = <T>(v: T): v is Something<T> => !!v;
+const until: Given['until'] = async <T>(f: () => T, ms = 15_000) => {
   const t = Date.now();
   while (Date.now() - t < ms) {
     const v = await f();
-    if (v) return v;
+    if (something(v)) return v;
     await wait(100);
   }
   return null;
@@ -148,16 +168,19 @@ const until = async (f, ms = 15_000) => {
 // something that changes, so then it's about a second. Only what has to stay
 // the same for a while still takes wait(ms).
 let busy = 0;
+// oxlint-disable-next-line typescript/unbound-method -- called with ipcMain, below
 const handle = ipcMain.handle;
-ipcMain.handle = (n, f) =>
-  handle.call(ipcMain, n, async (...a) => {
+ipcMain.handle = (n, f) => {
+  handle.call(ipcMain, n, async (...a: Parameters<typeof f>) => {
     busy++;
     try {
-      return await f(...a);
+      const got: unknown = await f(...a);
+      return got;
     } finally {
       busy--;
     }
   });
+};
 const LOOK = `new Promise(done=>{const look=()=>{const p=document.querySelector('pdf-viewer'); if(p){if(p.loadState_!=='success')return done(p.loadState_==='failed'?'failed':null);const v=p.viewport;return done([v.position?.x,v.position?.y,v.getZoom(),v.size.width,v.size.height].join())}
  if(!window.changes){window.changes={n:0};new MutationObserver(l=>{if(l.some(x=>!(x.target.closest?x.target:x.target.parentElement)?.closest('.controls,#far')))changes.n++}).observe(document,{subtree:true,childList:true,attributes:true,characterData:true})}
  done(document.readyState==='complete'?[location.href,[...document.querySelectorAll('video')].some(v=>!v.paused)?'plays':changes.n,innerWidth,innerHeight,scrollY,...[...document.querySelectorAll('iframe[srcdoc]')].map(f=>[f.contentDocument?.readyState,f.contentDocument?.scrollingElement?.scrollTop])].join():null)}; const c=new MessageChannel();c.port1.onmessage=look;c.port2.postMessage(0)})`; // behind what the page has to do already. Its timers and frames can be slowed to one a second while something covers it
@@ -165,11 +188,17 @@ const LOOK = `new Promise(done=>{const look=()=>{const p=document.querySelector(
 // a busy computer the page can sit still in its old size for a while first.
 // What it lays out by its width (matchMedia) comes with the next frame it draws
 // (2026.12.26).
-const sizes = new Map();
+const sizes = new Map<BrowserWindow, [number, number, number]>();
+// oxlint-disable-next-line typescript/unbound-method -- called with its window, below
 const resize = BrowserWindow.prototype.setContentSize;
-BrowserWindow.prototype.setContentSize = function setContentSize(w, h, ...a) {
+BrowserWindow.prototype.setContentSize = function setContentSize(
+  this: BrowserWindow,
+  w: number,
+  h: number,
+  ...a: [animate?: boolean]
+) {
   sizes.set(this, [w, h, Date.now() + 5000]);
-  return resize.call(this, w, h, ...a);
+  resize.call(this, w, h, ...a);
 };
 const sized = async () => {
   for (const [w, [x, y, end]] of sizes) {
@@ -178,7 +207,7 @@ const sized = async () => {
       z &&
       Date.now() < end &&
       (await Promise.race([
-        js(w, '[innerWidth,innerHeight]').catch(() => null),
+        js<[number, number]>(w, '[innerWidth,innerHeight]').catch(() => null),
         wait(500),
       ]));
     if (v && (Math.abs(v[0] * z - x) > 2 || Math.abs(v[1] * z - y) > 2)) {
@@ -217,10 +246,11 @@ const calm = async (most = 8000) => {
             ...(await Promise.all(
               w.webContents.mainFrame.framesInSubtree
                 .filter(f => f.url !== 'about:srcdoc') // no script runs in it
+                // oxlint-disable-next-line typescript/promise-function-async -- the promise itself, with no step between
                 .map(f =>
                   Promise.race([
                     f.executeJavaScript(LOOK).catch(() => 'gone'),
-                    new Promise(resolve => {
+                    new Promise<string>(resolve => {
                       setTimeout(resolve, 1500, 'no answer');
                     }),
                   ]),
@@ -234,7 +264,7 @@ const calm = async (most = 8000) => {
     );
     const now = JSON.stringify(all);
     if (now.includes(',plays,')) most = Math.min(most, 1200);
-    if (!busy && now === was && !all.some(w => w && w.includes(null))) {
+    if (!busy && now === was && !all.some(w => w?.includes(null))) {
       if (++same === 3) return true;
     } else {
       same = 0;
@@ -245,18 +275,18 @@ const calm = async (most = 8000) => {
   }
   if (most > 1200) {
     fs.appendFileSync(
-      `${process.env.PT_LOG}.calm.txt`,
+      `${env('PT_LOG')}.calm.txt`,
       `${((Date.now() - T0) / 1000).toFixed(1)}s, never quiet: ${busy} asked\n${before}\n${was}\n\n`,
     );
   }
   return false;
 };
-const D = process.env.STUDY_PANE_PROGRESS;
-const J = c => {
+const D = env('STUDY_PANE_PROGRESS');
+const J = (c: string) => {
   try {
-    return JSON.parse(
+    return readOwn<ProgressFile>(
       fs.readFileSync(
-        path.join(D, 'devices', process.env.STUDY_PANE_DEVICE, `${c}.json`),
+        path.join(D, 'devices', env('STUDY_PANE_DEVICE'), `${c}.json`),
         'utf8',
       ),
     );
@@ -265,12 +295,14 @@ const J = c => {
   }
 };
 const wins = () => BrowserWindow.getAllWindows();
-const byKind = k =>
-  wins().filter(w => w.kind === k || (k === 'pages' && w.kind === 'pdf'));
-const js = (w, s) => w.webContents.executeJavaScript(s, true);
+const byKind = (k: Kind) => wins().filter(w => w.kind === k);
+// oxlint-disable-next-line typescript/promise-function-async -- it's the page's own promise
+const js = <T = unknown>(w: BrowserWindow, s: string): Promise<T> =>
+  w.webContents.executeJavaScript(s, true);
 // clock(window, '2027-02-02', 9, 55): the page's own clock says it's then, and
 // goes on from there. clock(window): the real one again.
-const clock = (w, day, h = 0, min = 0) =>
+// oxlint-disable-next-line typescript/promise-function-async -- the promise itself, with no step between
+const clock = (w: BrowserWindow, day?: string, h = 0, min = 0) =>
   js(
     w,
     day
@@ -280,28 +312,28 @@ const clock = (w, day, h = 0, min = 0) =>
 // A hidden window can hand over the frame from before the last change, and
 // draws the new one only then: so it's asked until two are the same
 // (2026.12.25). A vid that plays never is.
-const shot = async (w, n) => {
+const shot = async (w: BrowserWindow, n: string) => {
   try {
-    let i = null;
-    let b = null;
+    let i: NativeImage | null = null;
+    let b: Buffer | null = null;
     for (let k = 0; k < 6; k++) {
       i = await w.webContents.capturePage(undefined, {stayHidden: true});
       const was = b;
       b = i.toBitmap();
-      if (was && was.equals(b)) break;
+      if (was?.equals(b)) break;
       await wait(60);
     }
     fs.writeFileSync(
-      path.join(path.dirname(process.env.PT_LOG), `${n}.png`),
-      i.toPNG(),
+      path.join(path.dirname(env('PT_LOG')), `${n}.png`),
+      sure(i).toPNG(),
     );
   } catch (e) {
     say(false, `shot ${n}`, String(e));
   }
 };
 // what each test is given
-const its = {
-  AT: process.env.STUDY_PANE_COURSES,
+const its: Given = {
+  AT: process.env['STUDY_PANE_COURSES'] ?? '', // none in a pane that started again
   app,
   dialog,
   say,
@@ -319,7 +351,7 @@ const its = {
   clearAsked: () => {
     asked = [];
   },
-  answer: (...a) => {
+  answer: (...a: number[]) => {
     answers = a;
   },
   second: () => second,
@@ -331,27 +363,30 @@ const its = {
 };
 // the pane and this listen, and so does a test that means it to. app.exit(), as
 // the others end, doesn't come here
-if (process.env.PT_CHILD !== '1') {
+if (process.env['PT_CHILD'] !== '1') {
   app.on('will-quit', () => {
     if (app.listenerCount('will-quit') < 3) {
       say(false, 'the pane closed in the middle of the test');
     }
   });
 }
-if (process.env.NODE_V8_COVERAGE) await import('./measured.ts');
+if (process.env['NODE_V8_COVERAGE']) await import('./measured.ts');
 // what has to be there before the pane starts
+// oxlint-disable-next-line typescript/no-unsafe-assignment -- a test of our own, in the form WindowTest says
 one =
-  process.env.PT_CHILD === '1'
+  process.env['PT_CHILD'] === '1'
     ? null
-    : await import(pathToFileURL(process.env.PT_CASE));
+    : await import(pathToFileURL(env('PT_CASE')).href);
 one?.before?.(its);
 await import('../../apps/windows/main.ts');
 if (one) {
-  app
+  const loaded = one;
+  void app
     .whenReady()
-    .then(() => one.run(its))
-    .catch(e => {
-      say(false, 'case', e.stack);
+    // oxlint-disable-next-line typescript/promise-function-async -- the test's own promise, with no step between
+    .then(() => loaded.run(its))
+    .catch((e: unknown) => {
+      say(false, 'case', stackOf(sure(e)));
       app.exit(2);
     });
 }
@@ -360,6 +395,6 @@ setTimeout(
     say(false, 'timed out');
     app.exit(3);
   },
-  Number(process.env.PT_MAX) || 80_000,
+  Number(process.env['PT_MAX']) || 80_000,
 );
 started();
