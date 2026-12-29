@@ -59,6 +59,10 @@ const gb = n =>
       : `${Number((n / 1e9).toFixed(1))} GB`;
 const count = (n, what) => `${n} ${what}${n === 1 ? '' : 's'}`;
 
+/** Why a sign-in didn't work, in place of what stands there otherwise. */
+const why = more =>
+  s.trouble ? el('span.why', {role: 'status'}, s.trouble) : more;
+
 /** The first start. */
 function steps() {
   const signs = s.signedIn
@@ -71,7 +75,9 @@ function steps() {
       )
     : line(
         'Sign in to OneDrive',
-        "On Microsoft's own page, in your browser. The same sign-in as on the tablet and phone",
+        why(
+          "On Microsoft's own page, in your browser. The same sign-in as on the tablet and phone",
+        ),
         [button('Sign in', 'in', () => ask('signIn'), true)],
         1,
         'now',
@@ -158,7 +164,7 @@ function on() {
           )
         : line(
             'Sign in to OneDrive',
-            "On Microsoft's own page, in your browser",
+            why("On Microsoft's own page, in your browser"),
             [button('Sign in', 'in', () => ask('signIn'), true)],
           ),
       line(
@@ -266,8 +272,11 @@ function draw() {
 // none: a copy for working on the code
 async function look() {
   const was = s?.signedIn;
+  const wrong = s?.trouble;
   s = await pane.syncing('status');
   if (s.signedIn !== was && was !== undefined) said = '';
+  // why it didn't work, and no longer where to sign in
+  if (!s.signedIn && s.trouble && s.trouble !== wrong) said = '';
   if (s.step === 'none') {
     s = null;
     root.replaceChildren();

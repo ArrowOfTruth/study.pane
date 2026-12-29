@@ -282,6 +282,15 @@ async function server({page = 200, port = 0} = {}) {
     s.codes.set(code, q.get('code_challenge'));
     return `${q.get('redirect_uri')}?code=${code}&state=${q.get('state')}`;
   };
+  /** And when you say no, or it fails there: back with an error. */
+  s.no = (address, error, more) => {
+    const q = new URL(address).searchParams;
+    return `${q.get('redirect_uri')}?${new URLSearchParams({
+      error,
+      ...(more && {error_description: more}),
+      state: q.get('state'),
+    })}`;
+  };
   return s;
 }
 export {Changed, Missing} from '../../../../apps/windows/syncing/cloud.js';

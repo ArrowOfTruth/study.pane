@@ -179,6 +179,7 @@ async function syncingAsked(s, e, what, a) {
   switch (what) {
     case 'signIn': {
       if (!near) app.setAsDefaultProtocolClient(SCHEME);
+      s.trouble = ''; // why it didn't work the last time
       /* so the browser can come back here. A test never changes that */ web(
         s.drive.signIn(),
       );

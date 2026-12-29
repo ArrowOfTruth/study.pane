@@ -4,6 +4,7 @@
 import {shell} from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
+import {failsAt} from '../../helpers/sign.in.fails.js';
 import {server} from '../../integration/syncing/computer/server.js';
 
 const LOCAL = process.env.STUDY_PANE_LOCAL;
@@ -76,6 +77,7 @@ export const run = async t => {
     !(await has('pause')) && !(await has('want')) && wins().length === 1,
     'and nothing else can be done yet',
   );
+  await failsAt(t, {w, s, web, click, where: 'the first start'});
   await click('in');
   await until(() => web.length);
   say(web[0].startsWith(s.at), "Microsoft's page opens in your browser");

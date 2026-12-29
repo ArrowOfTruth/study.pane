@@ -147,7 +147,7 @@ class Drive {
       const e = a.body.error || '';
       if (a.status === 429 || a.status >= 500) {
         throw new Trouble(
-          "Microsoft's sign-in is busy. It's tried again in a few minutes.",
+          "Microsoft's sign-in is busy. Try again in a few minutes.",
           0,
         );
       }

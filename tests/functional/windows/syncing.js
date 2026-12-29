@@ -4,6 +4,7 @@
 import {shell} from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
+import {failsAt} from '../../helpers/sign.in.fails.js';
 import {server} from '../../integration/syncing/computer/server.js';
 
 const LOCAL = process.env.STUDY_PANE_LOCAL;
@@ -77,6 +78,7 @@ export const run = async t => {
     /You're signed out, so nothing syncs/.test(await text()),
     'signed out, it says so',
   );
+  await failsAt(t, {w, s, web, click, where: 'Settings'});
   await click('in');
   await until(() => web.length);
   say(

@@ -4117,6 +4117,12 @@ button.left3:hover {
     display: block;
   }
 
+  /* why a sign-in didn't work */
+  .why {
+    color: var(--warn);
+    font-weight: 600;
+  }
+
   &.dim > * {
     opacity: 0.55;
   }
