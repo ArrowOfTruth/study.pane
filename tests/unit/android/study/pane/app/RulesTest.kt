@@ -3,6 +3,8 @@ package study.pane.app
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.CsvSource
 import org.junit.jupiter.params.provider.ValueSource
@@ -59,13 +61,39 @@ internal class RulesTest {
       [
         "study.pane/cloud.sync/progress/other/a.json",
         "study.pane/cloud.sync/progress/android/a.txt",
+        "study.pane/cloud.sync/progress/devices/android/a.txt",
+        "study.pane/cloud.sync/progress/devices/other/a.json",
+        "study.pane/cloud.sync/tablet/link/at.other.json",
         "study.pane/cloud.sync/added/android.1/../../x",
+        "study.pane/cloud.sync/added/files/android.1/../../x",
+        "study.pane/cloud.sync/added/files/other.1/a.pdf",
         "kite.101/product/wkshts/lec/../ch.03/a.wksht.pdf",
         "kite.101/product/wkshts/lec/ch.03/a.pdf",
       ],
   )
   fun `what isn't this device's to write never goes up`(path: String) {
     assertFalse(Rules.yours(path))
+  }
+
+  @ParameterizedTest
+  @ValueSource(
+    strings =
+      [
+        "study.pane/cloud.sync/progress/devices/android/kite.101.json",
+        "study.pane/cloud.sync/tablet/link/at.android.json",
+        "study.pane/cloud.sync/added/files/android.1/a.pdf",
+        "kite.101/product/wkshts/lec/ch.03/a.wksht.pdf",
+        "kite.101/product/notes/lec/2026.12.28/a.notes.pdf",
+      ],
+  )
+  fun `what you write, share, and get done here goes up`(path: String) {
+    assertTrue(Rules.yours(path))
+    assertEquals("", Rules.kind(path))
+  }
+
+  @Test
+  fun `what another device shared never comes here`() {
+    assertNull(Rules.kind("study.pane/cloud.sync/added/files/other.1/a.pdf"))
   }
 
   @ParameterizedTest

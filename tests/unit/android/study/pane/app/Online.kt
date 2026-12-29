@@ -91,7 +91,7 @@ internal class Online(private val its: Answers) {
     return item(path)
       .put("file", JSONObject().put("hashes", hashes))
       .put("size", value = text.length)
-      .put("eTag", value = text)
+      .put("eTag", value = "${text.hashCode()}")
       .apply { lies[path]?.invoke(this) }
   }
 

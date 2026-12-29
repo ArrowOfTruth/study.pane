@@ -6,6 +6,7 @@ import java.io.File
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.FutureTask
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.concurrent.thread
 import org.json.JSONObject
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -85,7 +86,7 @@ internal class PassTest : Answered() {
   fun `a folder that's still empty as a save puts its file there stays until it has`() {
     synced()
     val place = here(NOTES)
-    val part = here("study.pane/a.notes.pdf.tmp").apply { writeText("a class") }
+    val part = here("study.pane/a.notes.pdf.tmp").apply { writeText(CLASS) }
     val held = CountDownLatch(1)
     val sync = begins(asks = "/drive/", held = held)
     synchronized(Store.lock) {
@@ -94,7 +95,7 @@ internal class PassTest : Answered() {
       Store.put(from = part, to = place)
     }
     assertEquals("", sync.get())
-    assertEquals("a class", place.readText())
+    assertEquals(CLASS, place.readText())
   }
 
   /** Notes that something waits, as a save does, but with no sync that starts by itself. */
@@ -226,7 +227,7 @@ internal class PassTest : Answered() {
       its.sync(),
     )
     there.lies[WKSHT] = { put("size", value = 1) }
-    there.files[OTHER] = "another"
+    there.files[OTHER] = ELSE
     there.lies[OTHER] = { put("size", value = 1) }
     anew()
     val said = its.sync()
@@ -265,13 +266,13 @@ internal class PassTest : Answered() {
 
   @Test
   fun `what it's doing is said while it does it`() {
-    there.files[OTHER] = "another"
+    there.files[OTHER] = ELSE
     val said = ConcurrentLinkedQueue<String>()
     val tells = Runnable { said += Going.now(its.context) }
     Sync.watch += tells
     try {
       synced()
-      write(WKSHT, text = "written on")
+      write(WKSHT, text = NEW)
       synced()
     } finally {
       Sync.watch -= tells
@@ -406,8 +407,8 @@ internal class PassTest : Answered() {
     synced()
     for ((pick, left) in listOf("mine" to "here", "theirs" to THERE, "both" to THERE)) {
       there.files[WKSHT] = "$pick there$MARK"
+      anew() // before a sync begins by itself, since both would write what's known
       write(WKSHT, text = "$pick here$MARK")
-      anew()
       its.sync()
       val question = checkNotNull(Asks.all(its.context).optJSONObject(WKSHT)) { "no question" }
       assertEquals(1L, JSONObject(Sync.status(its.context)).optLong("asks"))
@@ -431,7 +432,85 @@ internal class PassTest : Answered() {
     assertTrue(there.files.values.any { it == "both here$MARK" }, "${there.files}")
   }
 
+  /** Writes class notes here while the computer puts these pages there, and syncs. */
+  private fun meets(theirs: String): String {
+    synced()
+    there.files[NOTES] = theirs
+    anew()
+    write(NOTES, text = CLASS)
+    return its.sync()
+  }
+
+  @Test
+  fun `empty pages from the computer give way to the class you wrote meanwhile`() {
+    assertEquals("", meets(BLANK))
+    assertEquals(CLASS, there.files[NOTES])
+    assertFalse(Asks.all(its.context).has(NOTES))
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = [" ", LONG])
+  fun `pages with anything on them don't, and you're asked`(more: String) {
+    val theirs = BLANK + if (more == LONG) " ".repeat(50_000) else more
+    assertEquals("", meets(theirs))
+    val isFetched = its.asked.any { GET in it && "notes" in it }
+    assertEquals(more != LONG, isFetched) // so long, they can't be empty
+    assertTrue(Asks.all(its.context).has(NOTES))
+    assertEquals(listOf(theirs, CLASS), listOf(there.files[NOTES], here(NOTES).readText()))
+  }
+
+  @Test
+  fun `pages that went away as they were looked at don't either`() {
+    there.odd["/items/at.${NOTES.replace(oldValue = "/", newValue = "%2F")}/content"] = say(404)
+    assertEquals("", meets(BLANK))
+    assertTrue(Asks.all(its.context).has(NOTES))
+    assertEquals(CLASS, here(NOTES).readText())
+  }
+
+  @Test
+  fun `what you shared leaves here once the computer has it, and no copy stays`() {
+    there.files["${SHARED.substringBeforeLast('/')}/b.pdf"] = ELSE // so its folder is there
+    synced()
+    write(SHARED, text = "shared$MARK")
+    synced()
+    assertEquals("shared$MARK", there.files.remove(SHARED))
+    anew()
+    synced()
+    assertFalse(here(SHARED).exists())
+    assertTrue(Kept.all(its.context).isEmpty())
+  }
+
+  @Test
+  fun `while large ones come, what you write goes in between`() {
+    synced()
+    val vids = List(12) { "${VID.substringBeforeLast('/')}/$it.mkv" }
+    vids.forEach { there.files[it] = FILM }
+    val hasBegun = AtomicBoolean()
+    val get: Answer = { line, heads ->
+      synchronized(vids) {
+        if (hasBegun.compareAndSet(false, true)) write(WKSHT, text = NEW)
+      }
+      say(200, FILM)(line, heads)
+    }
+    there.odd["/get/kite.101%2F_untracked"] = get
+    its.asked.clear()
+    want(on = true)
+    synced()
+    synced()
+    val order = its.asked.filter { "/up/" in it || GET in it }
+    val up = order.indexOfFirst { "/up/" in it }
+    assertTrue(up in 1..<vids.size, "it went after the vids: $order")
+    assertEquals(NEW, there.files[WKSHT])
+    for (vid in vids) assertEquals(FILM, here(vid).readText())
+  }
+
   private companion object {
+    val BLANK = Note.blank("Kites").toString(Charsets.ISO_8859_1)
+    const val LONG = "long"
+    const val SHARED = "${Rules.ADDED}android.20261228.101010/a.pdf"
+    const val CLASS = "a class"
+    const val ELSE = "another"
+    const val NEW = "written on"
     const val FILM = "a vid"
     const val GET = "/get/"
     const val LIST = Store.SNAPSHOT
