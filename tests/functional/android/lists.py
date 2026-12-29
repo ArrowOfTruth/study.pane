@@ -885,6 +885,8 @@ def notes_unsaved() -> None:
     says('Start notes')
     beside('alpha')
     until(lambda: 'alpha' in written(), 'what is typed being kept')
+    says('Your notes')  # the main screen has drawn itself again: a tap before that can be lost
+    settle(1)
     try:
         reach('Typed notes')
         until(lambda: 'alpha' in screen().lower(), 'the note on the main screen')
