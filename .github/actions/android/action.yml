@@ -10,6 +10,9 @@ inputs:
   sign:
     description: only what signing needs, which is Java and Android's build tools, straight from where they're made
     default: 'false'
+  lint:
+    description: the newest Android Lint too, which is in Android's command line tools
+    default: 'false'
 runs:
   using: composite
   steps:
@@ -83,6 +86,16 @@ runs:
       with:
         path: '${{ steps.what.outputs.paths }}'
         key: '${{ steps.what.outputs.key }}'
+    - name: get the newest Android Lint
+      if: inputs.lint == 'true'
+      shell: bash
+      # GitHub's computers have one from years ago (12.0, when 24.0 was out), which finds faults that aren't there. It can't take its own place while it runs, so the new one is made beside it
+      run: |
+        mkdir -p "$RUNNER_TEMP/lint" && cp -r "$ANDROID_HOME/licenses" "$RUNNER_TEMP/lint/"
+        "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$RUNNER_TEMP/lint" "cmdline-tools;latest" < /dev/null | tail -1
+        rm -rf "$ANDROID_HOME/cmdline-tools/latest"
+        mv "$RUNNER_TEMP/lint/cmdline-tools/latest" "$ANDROID_HOME/cmdline-tools/latest"
+        cat "$ANDROID_HOME/cmdline-tools/latest/source.properties"
     - name: wait until what the tests need is installed
       if: inputs.sign != 'true'
       shell: bash

@@ -97,6 +97,8 @@ jobs:
         uses: ./.github/actions/latest
       - name: set up Java and Android's tools
         uses: ./.github/actions/android
+        with:
+          lint: 'true'
       - name: check it with every tool (tools/code.standards/readme.md)
         env:
           PANE_AWAY: '${{ runner.temp }}/away'
