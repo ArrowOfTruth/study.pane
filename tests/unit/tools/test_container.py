@@ -136,6 +136,23 @@ class Tasks(Made):
             self.assertEqual(self.handed['OUT'], str(out))
             self.assertEqual((out / 'log.txt').read_text(), 'it says this\n')
 
+    def test_what_each_task_is_for(self) -> None:
+        """What each task is for: the script it starts, and with which words."""
+        for task, starts in (
+            ('checks', 'standards.py check .'),
+            ('fix', 'standards.py fix .'),
+            ('tools', 'standards.py test'),
+            ('unit', 'run.py unit a'),
+            ('coverage', 'covered.py run python tests/run.py unit a'),
+            ('build windows', 'build_pages.py'),
+            ('build android', 'build_app.py --unsigned --out /out'),
+            ('build android measured', 'build_app.py --measured --out /out'),
+        ):
+            self.instead(container, put_in=lambda *_: 0, another=lambda _: None)
+            self.instead(container, add_numbers=lambda _: None)
+            self.stops('0', self.go, *task.split())
+            self.assertIn(f'{starts} ', f'{self.composed[-1][-1]} ', task)
+
     def test_it_is_gone_afterwards(self) -> None:
         """It's gone afterwards, also when it failed or was stopped."""
         self.ends = 3
