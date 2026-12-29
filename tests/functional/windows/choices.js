@@ -189,6 +189,29 @@ export const run = async t => {
     "OneDrive's comes in its place",
   );
   await quiet();
+  // and one of a kind that the pane doesn't open
+  const other = 'kite.101/other.xyz';
+  s.say = () => [503, {}];
+  fs.writeFileSync(path.join(MINE, other), 'A');
+  s.fake.put(`${T}/${other}`, Buffer.from('B'), Date.now());
+  s.say = null;
+  s.tell();
+  await click(`compare.${other}`);
+  say(
+    !!(await last(x => /doesn't open that kind/.test(x.detail))) &&
+      !opened.length &&
+      fs.readFileSync(path.join(MINE, other), 'utf8') === 'A',
+    "a file of another kind is asked about too, but isn't opened",
+    [opened, asked().at(-1)],
+  );
+  await click(`theirs.${other}`);
+  say(
+    !!(await until(
+      () => fs.readFileSync(path.join(MINE, other), 'utf8') === 'B',
+    )),
+    'and syncs like any other',
+  );
+  await quiet();
   await click('older');
   await until(() => opened.length);
   const older = path.join(opened.pop(), '');

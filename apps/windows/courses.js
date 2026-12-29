@@ -46,6 +46,12 @@ const list = (p, want) => {
 };
 const dirs = p => list(p, d => d.isDirectory());
 const files = p => list(p, d => d.isFile());
+// the endings of all the kinds there are
+const ENDINGS = new Set(
+  JSON.parse(read(where.KINDS)).kinds.flatMap(k => k.ext),
+);
+/** Whether the pane opens a file, by its ending: only one that kinds.json has. */
+const opens = file => ENDINGS.has(path.extname(file).slice(1).toLowerCase());
 const plain = s =>
   s
     .replaceAll(/\[([^\]]*)\]\([^)]*\)/g, '$1')
@@ -585,7 +591,7 @@ function unit(c, side, row) {
 
 /**
  * The files for a whole exam or practical (source/<kind>/lec/exam.01/…). Any
- * file there shows: one that fits no kind goes by its name.
+ * file there that the pane opens shows: one that fits no kind goes by its name.
  */
 function wholeTest(c, g) {
   const start = `${c.code}.${path.posix.basename(g.id)}`;
@@ -604,7 +610,9 @@ function wholeTest(c, g) {
     for (const name of files(dir)) {
       const file = path.join(dir, name);
       const who = from || whose(c, start, name);
-      if (seen.has(file) || /^readme\.md$/i.test(name)) continue;
+      if (seen.has(file) || !opens(name) || /^readme\.md$/i.test(name)) {
+        continue;
+      }
       const words = spoken(
         name
           .replace(/\.\w+$/, '')
@@ -830,4 +838,5 @@ export {
   answersPdf,
   slidesPdf,
   named,
+  opens,
 };

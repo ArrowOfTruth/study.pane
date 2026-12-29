@@ -3,6 +3,7 @@ import test from 'node:test';
 import {
   answers,
   answersPdf,
+  opens,
   scan,
   slidesPdf,
 } from '../../../apps/windows/courses.js';
@@ -109,6 +110,24 @@ test("a course's own files are read in agent/course/, and where they were before
   );
   assert.deepEqual(structuredClone(scan(d)), structuredClone(before));
   assert.ok(where.courses(d) && before.courses[0].groups.length === 2);
+});
+test('only a file of a kind that is in kinds.json gets a button, and is opened', t => {
+  const d = folder(t);
+  const r = course(d);
+  const at = path.join(r, 'source/study.guides/lec/exam.01/professor');
+  const yes = ['a.docx', 'b.PPTX', 'c.exe.pdf', 'd.url', 'e.png', 'f.md'];
+  const no = ['g.exe', 'h.pdf.exe', 'i.LNK', 'j.txt', 'k', 'pdf', '.pdf'];
+  for (const name of [...yes, ...no]) put(path.join(at, name), 'x');
+  const {links} = scan(d).courses[0].groups[0];
+  assert.deepEqual(
+    links.map(l => path.basename(l.file)),
+    ['x.1.exam.01.professor.study.guide.pdf', ...yes],
+  );
+  for (const name of yes) assert.ok(opens(path.join(at, name)), name);
+  // a dot or a space at its end is another ending
+  for (const name of [...no, 'l.pdf.', 'm.pdf ', 'n.exe. ']) {
+    assert.ok(!opens(path.join(at, name)), name);
+  }
 });
 test('a course is read from its source, product, and agent folders', t => {
   const d = folder(t);

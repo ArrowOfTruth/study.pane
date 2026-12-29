@@ -37,7 +37,7 @@ import * as notes from '../shared/rules/notebook.js';
 import * as rules from '../shared/rules/rules.js';
 import * as adding from './adding.js';
 import * as captions from './captions.js';
-import {answers, answersPdf, scan, slidesPdf} from './courses.js';
+import {answers, answersPdf, opens, scan, slidesPdf} from './courses.js';
 import {Follow} from './follow.js';
 import {Live} from './syncing/live.js';
 import {load as mapOf} from './maps.js';
@@ -2153,14 +2153,16 @@ function start() {
 
   /**
    * Open a file the way its kind opens: a map or a PDF in the pane, a Word file
-   * in its own program.
+   * in its own program. One of a kind that kinds.json doesn't have isn't opened.
    */
   async function openFile(file, title, name, by, page = 1) {
     if (/\.html$/i.test(file)) return openMap(file, title);
     if (/\.pdf$/i.test(file)) {
       return openPdf(`file|${file}`, file, title, page, '', undefined, by);
     }
-    const problem = await shell.openPath(file);
+    const problem = opens(file)
+      ? await shell.openPath(file)
+      : "The pane doesn't open that kind of file.";
     if (problem) {
       dialog.showMessageBox(main, {
         type: 'warning',
