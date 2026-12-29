@@ -19,6 +19,7 @@ python tools/environments/container.py tools
 python tools/environments/container.py unit
 python tools/environments/container.py integration
 python tools/environments/container.py performance
+python tools/environments/container.py coverage
 python tools/environments/container.py build windows
 python tools/environments/container.py build android
 python tools/environments/container.py build android measured
@@ -29,6 +30,8 @@ python tools/environments/container.py build android measured
 `checks <folder>` checks another repo with the same settings. That one can be private: only what a check reads is handed over, and what it says is printed and kept nowhere.
 
 `fix` lays out the code as the checks want it, and corrects what a tool can safely. The container gives out a patch, which is put in here only if the files are still as they were handed over. `fix <folder>` does it in another repo.
+
+`coverage` measures what all of those tests reach, and puts the numbers where `covered.py report` counts them with the windows' and the tablets'. It never fails for being too low.
 
 After `unit`, `integration`, or `performance`, name a part or some tests to run only those: `unit container updates`, or `integration syncing 4000 300` for 300 random rounds from number 4000.
 

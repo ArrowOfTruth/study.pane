@@ -114,13 +114,16 @@ class Tasks(Made):
     def test_a_task_gets_nothing_but_its_own_command(self) -> None:
         """A task gets nothing but its own command."""
         self.instead(container, put_in=lambda *_: 0, another=lambda _: None)
+        self.instead(container, add_numbers=lambda _: None)
         for task, its in container.TASKS.items():
             self.stops('0', self.go, *task.split())
             name = f'study-pane-{task.replace(" ", "-")}'
             # the made-up list has none of the other types
             tests = 'unit a' if task == 'unit' else ''
             ready = container.READY + (container.KNOWN if task == 'fix' else '')
-            command = (ready + its).format(tests=tests, at='.', name='study.pane')
+            command = (ready + its).format(
+                tests=tests, at='.', name='study.pane', every='unit a  '
+            )
             self.assertEqual(
                 self.composed[-1],
                 [
@@ -231,6 +234,41 @@ class Tests(Case):
         for folder in kinds.TESTS:
             for name in self.linux(folder):
                 self.assertRegex(name, r'^\w[\w./]*$')
+
+
+class Coverage(Made):
+    """What the tests reach, measured in a container."""
+
+    def test_it_is_every_test_of_the_tasks(self) -> None:
+        """It's every test of the tasks: all that need nothing but the tools."""
+        self.instead(container, tests=lambda kind: f'<{kind}>', add_numbers=lambda _: None)
+        self.stops('0', self.go, 'coverage')
+        said = self.composed[-1][-1]
+        self.assertIn('run python tests/run.py <unit> <integration> <performance> &&', said)
+
+    def test_its_numbers_join_the_ones_here(self) -> None:
+        """Its numbers join the ones here, in place of the last ones from a container."""
+        for language in ('javascript', 'kotlin', 'python'):
+            self.put(f'out/{language}/new')
+        self.put('here/kotlin/tablet.exec')
+        self.put('here/kotlin/container/old.exec')
+        with mock.patch.dict(os.environ, PANE_MEASURED=str(self.folder / 'here')):
+            container.add_numbers(self.folder / 'out')
+        here = {
+            f.relative_to(self.folder / 'here').as_posix()
+            for f in (self.folder / 'here').rglob('*')
+            if f.is_file()
+        }
+        its = {f'{language}/container/new' for language in ('javascript', 'kotlin', 'python')}
+        self.assertEqual(here, {*its, 'kotlin/tablet.exec'})
+
+    def test_tests_that_failed_give_no_numbers(self) -> None:
+        """Tests that failed give no numbers."""
+        added = mock.Mock()
+        self.instead(container, add_numbers=added)
+        self.ends = 1
+        self.stops('1', self.go, 'coverage')
+        added.assert_not_called()
 
 
 class Given(Made):

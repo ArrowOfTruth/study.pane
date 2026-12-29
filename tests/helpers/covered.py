@@ -15,7 +15,11 @@ every if, and not only its line. FOLDER is another repo with scripts, to measure
 
 What ran is written in PANE_MEASURED, or in covered/ of the folder for what is tried (AWAY in
 tools/common/where.py). A part of it can come from another computer: names of files count from the
-repo's folder. The virtual tablets need an app that's made for measuring:
+repo's folder. The tests that need nothing but the tools can run in a container, which puts its
+numbers here: tools/environments/container.py coverage.
+
+The virtual tablets need an app that's made for measuring (container.py build android measured, or
+here):
 
     python tools/build/build_app.py --measured --out DIR
     python tests/helpers/covered.py run python tests/run.py local tablet --apk DIR/measured.apk
@@ -191,8 +195,10 @@ def python(at: Path, made: Path, repo: Path) -> Files:
     settings.write_text(
         f'[run]\nbranch = true\n[paths]\nours =\n    {repo.as_posix()}\n'
         f'    */{repo.name}/{repo.name}\n    */sources/{repo.name}\n'
+        # what a container calls this repo, whatever its folder is called here
+        + ('    */sources/study.pane\n' if repo == PANE else '')
         # a script that ran and has been removed since
-        '[report]\nignore_errors = true\n',
+        + '[report]\nignore_errors = true\n',
         encoding='utf-8',
     )
     tool = [standards.python('coverage')]

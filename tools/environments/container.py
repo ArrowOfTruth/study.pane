@@ -11,6 +11,8 @@
     python tools/environments/container.py unit             the unit tests that need only the tools
     python tools/environments/container.py integration      the integration tests that do
     python tools/environments/container.py performance      and the ones for speed and size
+    python tools/environments/container.py coverage         what all of those reach, which is put
+                                                            with covered.py's numbers here
     python tools/environments/container.py build windows    the pages
     python tools/environments/container.py build android    the app, never signed
     python tools/environments/container.py build android measured    the app that writes down what
@@ -98,10 +100,18 @@ TASKS = {
     'unit': 'python tests/run.py {tests}',
     'integration': 'python tests/run.py {tests}',
     'performance': 'python tests/run.py {tests}',
+    # measured inside: writing thousands of small files to this computer would take minutes
+    'coverage': (
+        'PANE_MEASURED=/tmp/measured python tests/helpers/covered.py run '
+        'python tests/run.py {every} && cp -r /tmp/measured/. /out'
+    ),
     'build windows': 'python tools/build/build_pages.py && cp -r built/. /out',
     'build android': 'python tools/build/build_app.py --unsigned --out /out',
     'build android measured': 'python tools/build/build_app.py --measured --out /out',
 }
+
+
+TESTS = [task for task, command in TASKS.items() if '{tests}' in command]
 
 
 def docker(*a: str) -> list[str]:
@@ -284,13 +294,25 @@ def put_in(patch: Path, was: Path, its: Another) -> int:
     return 0
 
 
+def add_numbers(out: Path) -> None:
+    """Put what was measured beside covered.py's numbers here, in place of a container's last."""
+    to = Path(os.environ.get('PANE_MEASURED') or AWAY / 'covered').resolve()
+    for language in ('javascript', 'kotlin', 'python'):
+        shutil.copytree(out / language, empty(to / language / 'container'), dirs_exist_ok=True)
+    print(f'The numbers are in {to}: python tests/helpers/covered.py report')
+
+
 def run(task: str, more: Sequence[str] = ()) -> int:
     """Do one task in a container of its own. Return how it ended."""
     kind, called = task.split(maxsplit=1)[0], task.replace(' ', '.')
     its = meant(more) if '{at}' in TASKS[task] else None
     where = {'at': f'../{OTHER}', 'name': OTHER} if its else {'at': '.', 'name': OWN}
     command = READY + (KNOWN if its or task == 'fix' else '') + TASKS[task]
-    command = command.format(tests=tests(kind, more) if '{tests}' in command else '', **where)
+    command = command.format(
+        tests=tests(kind, more) if '{tests}' in command else '',
+        every=' '.join(map(tests, TESTS)) if '{every}' in command else '',
+        **where,
+    )
     if not docker('images', '-q', image()):
         sys.exit('There is no image for these lists yet: container.py image')
     name = f'study-pane-{called.replace(".", "-")}{f"-{OTHER}" if its else ""}'
@@ -307,6 +329,8 @@ def run(task: str, more: Sequence[str] = ()) -> int:
         ended = told(p, Path(os.devnull) if its else out / 'log.txt')
         if task == 'fix' and not ended:
             return put_in(out / 'fix.patch', code / where['name'], its or another(PANE))
+        if task == 'coverage' and not ended:
+            add_numbers(out)
         return ended
     finally:  # also when it's stopped: docker's own --rm does the rest
         subprocess.run(['docker', 'rm', '-f', name], capture_output=True, check=False)

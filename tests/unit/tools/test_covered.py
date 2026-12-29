@@ -73,6 +73,16 @@ class Covered(Case):
         )
         self.assertEqual([f.name for f in (made / 'classes').iterdir()], ['Rules.class'])
 
+    def test_a_container_calls_the_repo_otherwise(self) -> None:
+        """A container calls the repo otherwise, and its numbers count all the same."""
+        ran, made = covered.where(), self.folder / 'made'
+        self.put('ran/python/container/.coverage.1')
+        self.instead(covered, lcov=lambda *_: {})
+        covered.python(ran, made, PANE)
+        self.assertIn('    */sources/study.pane\n', (made / 'coverage.ini').read_text())
+        covered.python(ran, made, self.folder)
+        self.assertNotIn('study.pane', (made / 'coverage.ini').read_text())
+
     def test_numbers_of_another_app_do_not_count(self) -> None:
         """Numbers of another app do not count."""
         self.put('ran/kotlin/a.exec')
