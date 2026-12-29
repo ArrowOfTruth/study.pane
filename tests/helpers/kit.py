@@ -956,12 +956,12 @@ def says(what: str, seconds: int = 30) -> str:
     # the main screen as from the launcher. Any other needs what it was opened with, so it's only
     # brought to the front, which helps about every second time
     front = top()
-    how = '' if front == 'MainActivity' else '--activity-reorder-to-front '
-    away = itertools.cycle((1, 3))  # s: neither is long enough each time
+    launcher = '-a android.intent.action.MAIN -c android.intent.category.LAUNCHER'
+    how = launcher if front == 'MainActivity' else '--activity-reorder-to-front'
     while time.time() < end:
-        sh(f'input keyevent HOME; sleep {next(away)}; am start -W {how}-n {APP}/.{front}')
+        sh(f'input keyevent HOME; sleep 1; am start -W {how} -n {APP}/.{front}')
         with contextlib.suppress(AssertionError):
-            return until(there, name, 3)
+            return until(there, name, 5)
     raise AssertionError(f'never happened: {name}, though the page itself has it')
 
 
