@@ -102,6 +102,8 @@ internal class DriveTest : Answered() {
     assertTrue("This Wi-Fi may need you" in wrong { Drive.list(its.context, "i") })
     its.next(say(200))
     assertTrue(ELSEWHERE in wrong { Drive.live(its.context) })
+    its.next(say(302, ""))
+    assertTrue(ELSEWHERE in wrong { Drive.address(its.context, "i") })
     its.next(say(302, "", LOCATION to "http://x.example/"))
     assertTrue(ELSEWHERE in wrong { Drive.address(its.context, "i") })
   }

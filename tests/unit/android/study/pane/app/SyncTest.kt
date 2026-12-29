@@ -9,6 +9,7 @@ import android.os.SystemClock
 import java.io.FileNotFoundException
 import java.io.IOException
 import java.util.concurrent.TimeUnit
+import org.json.JSONObject
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
@@ -90,6 +91,24 @@ internal class SyncTest : Answered() {
     assertFalse(jobs().isEmpty())
     Sync.forget(its.context)
     assertTrue(jobs().isEmpty(), "${jobs()}")
+  }
+
+  @Test
+  fun `a choice counts from then on, and one about versions that are gone does nothing`() {
+    begin()
+    val mine = Asks.question(here = "a", there = "b")
+    Asks.take(its.context, mapOf(WKSHT to mine))
+    ConnectivityManager.now = null
+    val asks = { JSONObject(Sync.status(its.context)).optLong("asks") }
+    val picks = { there: String ->
+      Sync.answer(context = its.context, path = WKSHT, pick = "mine", here = "a", there = there)
+    }
+    its.sync()
+    assertEquals(1, asks())
+    assertFalse(picks("c"))
+    assertEquals(1, asks())
+    assertTrue(picks("b"))
+    assertEquals(0, asks())
   }
 
   @Test

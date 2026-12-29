@@ -12,6 +12,8 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.CsvSource
 
 /** How a save gets into its place: over the wksht, beside it, or nowhere, and never half. */
 internal class PaperTest {
@@ -76,6 +78,21 @@ internal class PaperTest {
     wksht.setLastModified(1)
     assertTrue(checkNotNull(copy.saves(WRITTEN, isCopy = true)).isNotEmpty())
     assertNull(copy.path)
+  }
+
+  @ParameterizedTest
+  @CsvSource("2 PAGES, 1000", "'2 pages, newer', 0")
+  fun `another one is noticed by its time, or by its size when that's the same`(
+    text: String,
+    later: Long,
+  ) {
+    val its = paper()
+    val time = wksht.lastModified()
+    wksht.writeText(text)
+    wksht.setLastModified(time + later)
+    assertTrue(its.saves(WRITTEN) != null, "it was saved over a newer one")
+    assertEquals(text, wksht.readText())
+    its.close()
   }
 
   @Test

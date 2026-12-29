@@ -121,6 +121,18 @@ internal class StoreTest {
   }
 
   @Test
+  fun `when its folder can't be made, it says which, and what was there stays`() {
+    val context = Context(folder.toFile(), mutableMapOf())
+    Store.begin(context)
+    val inTheWay = File(Store.here(context), Store.MINE)
+    inTheWay.makeFolder()
+    inTheWay.writeText("in the way")
+    val said = wrong { Store.keep(context, course = KITE, text = "mine") }
+    assertTrue(said.startsWith("can't make ") && said.endsWith("android"), said)
+    assertEquals("in the way", inTheWay.readText())
+  }
+
+  @Test
   fun `another device's that can't be read hides none of the others`() {
     val context = Context(folder.toFile(), mutableMapOf())
     Store.begin(context)

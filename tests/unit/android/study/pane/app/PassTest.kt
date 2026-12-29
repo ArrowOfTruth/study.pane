@@ -3,6 +3,7 @@ package study.pane.app
 import android.net.ConnectivityManager
 import android.net.Network
 import java.io.File
+import java.io.RandomAccessFile
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.FutureTask
@@ -465,6 +466,25 @@ internal class PassTest : Answered() {
     assertEquals("", meets(BLANK))
     assertTrue(Asks.all(its.context).has(NOTES))
     assertEquals(CLASS, here(NOTES).readText())
+  }
+
+  @Test
+  fun `what can't be read now goes on waiting, and goes up the next time`() {
+    synced()
+    ConnectivityManager.now = null
+    write(WKSHT, text = NEW)
+    its.sync()
+    ConnectivityManager.now = Network()
+    RandomAccessFile(here(WKSHT), "rw").use { its ->
+      its.channel.lock() // Windows refuses it then, and Linux without the right to read it
+      here(WKSHT).setReadable(false)
+      assertTrue(this.its.sync().isNotEmpty())
+      here(WKSHT).setReadable(true)
+    }
+    assertEquals(setOf(WKSHT), Asks.waiting(its.context))
+    synced()
+    assertEquals(NEW, there.files[WKSHT])
+    assertTrue(Asks.waiting(its.context).isEmpty())
   }
 
   @Test
