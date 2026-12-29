@@ -161,6 +161,13 @@ class Covered(Case):
         folders = [str(ran / 'python'), str(ran / 'python/container')]
         self.assertEqual(self.programs.ran[0][-2:], folders)
 
+    def test_another_python_says_nothing_of_its_own(self) -> None:
+        """The tools for pictures run on their own Python, and their tests read what they print."""
+        self.instead(covered, note_code=lambda _: None)
+        covered.measuring(self.folder)
+        settings = (covered.where(self.folder) / 'coverage.ini').read_text(encoding='utf-8')
+        self.assertIn('disable_warnings = no-ctracer', settings)
+
     def test_a_language_without_branches(self) -> None:
         """A language without branches."""
         self.assertEqual(covered.share([]), (0, 0, 100))

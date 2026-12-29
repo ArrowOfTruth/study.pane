@@ -177,6 +177,8 @@ def measuring(repo: Path = PANE) -> dict[str, str]:
     measured = PYTHON if repo == PANE else ('.',)
     settings.write_text(
         '[run]\nbranch = true\nparallel = true\n'
+        # another Python than coverage.py's own says in every output that it has no C tracer
+        'disable_warnings = no-ctracer\n'
         f'data_file = {(to / "python/.coverage").as_posix()}\n'
         'source =\n'
         + ''.join(f'    {(repo / part).as_posix()}\n' for part in measured)
