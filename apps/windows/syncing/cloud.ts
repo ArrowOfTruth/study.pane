@@ -108,6 +108,7 @@ const ROOM = 2_000_000_000; // left free on the disk
 const KEEP = 30 * 86_400_000; // how long a replaced file stays
 // ms: a disk can give two writes this close together the same time
 const TICK = 3000;
+const SMALL = 4_000_000; // bytes: read in one go, so nothing comes in between
 
 /**
  * What to do, from the check values of the file here, in OneDrive, and the last
@@ -190,6 +191,14 @@ async function hash(file: string) {
   for await (const b of read) q.add(b);
   return q.end();
 }
+/**
+ * The same, of one that's out of its place. A small one is read in one go, so
+ * nothing else of the pane's runs meanwhile, and finds a second copy there.
+ */
+const hashNow = async (file: string) =>
+  fs.statSync(file).size > SMALL
+    ? hash(file)
+    : new Quick().add(fs.readFileSync(file)).end();
 
 /**
  * Do them all, a few at once. The first real trouble ends it, once those on
@@ -593,7 +602,7 @@ class Cloud {
       this.soon();
     }
     for (const p of todo.drop) {
-      this.drop(p, wasOf(p));
+      await this.drop(p, wasOf(p));
       this.soon();
     }
     if (size) {
@@ -628,10 +637,7 @@ class Cloud {
       }
     }
     for (const p of off) {
-      if (!this.held(p) && (await this.still(p, wasOf(p)))) {
-        fs.rmSync(this.file(p));
-        delete this.state.files[p];
-      }
+      if (!this.held(p)) await this.takes(p, wasOf(p), had => fs.rmSync(had));
     }
     if (this.state.many?.pick === 'yes') this.state.many = null;
     this.write();
@@ -727,16 +733,55 @@ class Cloud {
     this.state.files[p] = {b: h, h, s: s.size, t: s.mtimeMs};
   }
 
-  /** Whether a file here is still what it was when this began. */
-  async still(p: string, was: string | null) {
+  /**
+   * Whether a file here is still what it was when this began: false, or its size
+   * and time from before it was read, for apart(). null: there's no file.
+   */
+  async still(p: string, was: string | null): Promise<Seen | false | null> {
     const f = this.file(p);
     if (this.held(p)) return false;
-    if (was === null) return !fs.existsSync(f);
+    if (was === null) return fs.existsSync(f) ? false : null;
     try {
-      return (await hash(f)) === was;
+      const s = fs.statSync(f);
+      return (await hash(f)) === was && s;
     } catch {
       return false;
     }
+  }
+  /**
+   * Take a file here out of its place, if it's still what it was when this
+   * began, and do this with it: whether it did. One that was written since goes
+   * back, for the next time through.
+   */
+  async takes(p: string, was: string | null, then: (had: string) => void) {
+    const f = this.file(p);
+    let had: string | null = null;
+    try {
+      const s = this.same(p, was);
+      had = s && apart(f, s);
+      if (had && (await hashNow(had)) === was) {
+        then(had);
+        // another one can be in its place by now, made from this one
+        if (fs.existsSync(f)) this.again = true;
+        else delete this.state.files[p];
+        return true;
+      }
+      this.again = true;
+    } catch (e) {
+      if (!busy(e)) throw e;
+      this.waits.push(p); // a program has it open: the next time
+    } finally {
+      if (had && fs.existsSync(had)) back(had, f);
+    }
+    return false;
+  }
+  /** A file's size and time, if they're what was seen with this check value. */
+  same(p: string, was: string | null) {
+    const s = fs.statSync(this.file(p), {throwIfNoEntry: false});
+    const k = this.state.files[p];
+    const isSame =
+      k?.h === was && k?.s === s?.size && (k?.t ?? s?.mtimeMs) === s?.mtimeMs;
+    return s && isSame ? s : null;
   }
   part() {
     const d = path.join(this.keep, 'parts');
@@ -779,16 +824,28 @@ class Cloud {
           why = 'came through damaged';
           continue;
         }
-        if (!(await this.still(p, was))) {
+        const seen = await this.still(p, was);
+        if (seen === false) {
           this.again = !this.held(p);
           if (this.held(p)) this.waits.push(p);
           return;
         }
-        await this.older(p, up);
         fs.mkdirSync(path.dirname(up), {recursive: true});
         fs.utimesSync(part, new Date(), new Date(now.time || this.now()));
         const its = fs.statSync(part);
-        put(part, up);
+        const had = seen && apart(up, seen);
+        let isIn = false;
+        try {
+          isIn = (!seen || !!had) && into(part, up);
+        } finally {
+          if (had && !fs.existsSync(up)) back(had, up);
+        }
+        if (had && fs.existsSync(had)) await this.older(p, had, was);
+        // it was written, or there's another one in its place just then
+        if (!isIn) {
+          this.again = true;
+          return;
+        }
         this.known(p, now.hash, its);
         delete this.state.asks[p];
         this.came++;
@@ -915,43 +972,23 @@ class Cloud {
     }
   }
   /** Take one away here. A copy of it stays for a while. */
-  drop(p: string, was: string | null) {
-    const f = this.file(p);
+  async drop(p: string, was: string | null) {
     if (this.held(p)) {
       this.waits.push(p);
       return;
     }
-    try {
-      const s = fs.statSync(f);
-      const k = this.state.files[p];
-      if (k?.h !== was || k.s !== s.size || (k.t ?? s.mtimeMs) !== s.mtimeMs) {
-        this.again = true;
-        return;
-      }
-      const to = this.olderPlace(p);
-      fs.mkdirSync(path.dirname(to), {recursive: true});
-      put(f, to);
-      delete this.state.files[p];
-      this.came++;
-      // a folder with something in it stays
-      for (
-        let d = path.dirname(f);
-        d !== this.root && d.startsWith(this.root);
-        d = path.dirname(d)
-      ) {
-        try {
-          fs.rmdirSync(d);
-        } catch {
-          break;
-        }
-      }
-    } catch (e) {
-      if (codeOf(e) === 'ENOENT') {
-        this.again = true;
-      } else if (busy(e)) {
-        this.waits.push(p);
-      } else {
-        throw e;
+    if (!(await this.takes(p, was, had => this.keeps(p, had)))) return;
+    this.came++;
+    // a folder with something in it stays
+    for (
+      let d = path.dirname(this.file(p));
+      d !== this.root && d.startsWith(this.root);
+      d = path.dirname(d)
+    ) {
+      try {
+        fs.rmdirSync(d);
+      } catch {
+        break;
       }
     }
   }
@@ -997,22 +1034,28 @@ class Cloud {
       ...p.split('/'),
     );
   }
-  /**
-   * A file here is about to be replaced: a copy stays. Not of what's made again
-   * anyway, and not of an empty wksht.
-   */
-  async older(p: string, f: string) {
-    if (
-      !fs.existsSync(f) ||
-      this.made(p) ||
-      this.its(p) ||
-      !(await this.written(f))
-    ) {
-      return;
-    }
+  /** Put one that was here with the older copies. */
+  keeps(p: string, had: string) {
     const to = this.olderPlace(p);
     fs.mkdirSync(path.dirname(to), {recursive: true});
-    fs.copyFileSync(f, to);
+    put(had, to);
+  }
+  /**
+   * A file here was replaced: it goes with the older copies. Not what's made
+   * again anyway, and not an empty wksht. had: where it is now. Written on up to
+   * the last moment, it stays there, beside the new one, and goes up like any
+   * other.
+   */
+  async older(p: string, had: string, was: string | null) {
+    if (this.made(p)) {
+      fs.rmSync(had);
+    } else if ((await hashNow(had)) !== was) {
+      this.again = true;
+    } else if (this.its(p) || !(await this.written(had))) {
+      fs.rmSync(had);
+    } else {
+      this.keeps(p, had);
+    }
   }
   /** The same for OneDrive's, when you chose this computer's. */
   async theirs(p: string, t: Item) {
@@ -1100,11 +1143,7 @@ class Cloud {
   /** Keep both: the one from here gets a name of its own beside it. */
   aside(p: string, was: string) {
     const f = this.file(p);
-    const k = this.state.files[p];
-    const s = fs.statSync(f);
-    if (k?.h !== was || k.s !== s.size || (k.t ?? s.mtimeMs) !== s.mtimeMs) {
-      return false;
-    }
+    if (!this.same(p, was)) return false;
     fs.renameSync(f, beside(f));
     delete this.state.asks[p];
     return true;
@@ -1280,6 +1319,62 @@ const dayOf = (s: string) => {
 };
 /** The size and time of a file, from before it was read. */
 type Seen = Pick<fs.Stats, 'mtimeMs' | 'size'>;
+/**
+ * Move a file out of its place, beside it, as long as it still has this size and
+ * time. It's one step, so whatever a program writes goes either into the one
+ * that was moved, or into a new one in its place, and neither is ever written
+ * over. Its name is that of a second copy: if the pane is ended right then, it's
+ * there to be found, and syncs. Gives where it is now. null: it was written, or
+ * is gone.
+ */
+function apart(f: string, seen: Seen) {
+  const to = beside(f);
+  try {
+    fs.renameSync(f, to);
+  } catch (e) {
+    if (codeOf(e) === 'ENOENT') return null;
+    throw e;
+  }
+  const s = fs.statSync(to);
+  if (s.size === seen.size && s.mtimeMs === seen.mtimeMs) return to;
+  back(to, f);
+  return null;
+}
+/** Back into its place. It stays beside it if there's another one by now. */
+function back(from: string, to: string) {
+  try {
+    into(from, to);
+  } catch {
+    /* it stays beside it */
+  }
+}
+/**
+ * Move a file into an empty place. One that came there meanwhile is never
+ * replaced: false.
+ */
+function into(from: string, to: string) {
+  const t = `${to}.tmp`;
+  for (const its of [from, t]) {
+    try {
+      fs.linkSync(its, to);
+      fs.rmSync(its);
+      fs.rmSync(from, {force: true});
+      return true;
+    } catch (e) {
+      if (codeOf(e) === 'EEXIST') {
+        fs.rmSync(t, {force: true});
+        return false;
+      }
+      // from another disk, it's copied there first
+      if (its === from) fs.copyFileSync(from, t);
+    }
+  }
+  // a disk that can't do that, such as a USB stick
+  const isFree = !fs.existsSync(to);
+  if (isFree) fs.renameSync(t, to);
+  fs.rmSync(isFree ? from : t, {force: true});
+  return isFree;
+}
 /** Move a file into place, from another disk too. */
 function put(from: string, to: string) {
   try {
@@ -1300,11 +1395,14 @@ function whole(f: string, text: string) {
 
 export {
   Cloud,
+  apart,
   beside,
   day,
   dayOf,
   decide,
   hash,
+  hashNow,
+  into,
   Quick,
   passed,
   wrong,

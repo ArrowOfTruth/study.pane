@@ -10,6 +10,7 @@ import {
   Missing,
   Over,
   Trouble,
+  into,
 } from '../../../apps/windows/syncing/cloud.ts';
 import type {Item, Rules} from '../../../apps/windows/syncing/cloud.ts';
 import {assert, folder, fs, path} from '../../helpers/unit.kit.ts';
@@ -212,11 +213,9 @@ void test('a file that cannot be read, put in place, or taken away just now wait
   assert.equal((await c.run()).waits.length, 3);
   t.mock.restoreAll();
   drive.put(`${T}/k/a.md`, Buffer.from('newer'), later);
-  t.mock.method(fs, 'renameSync', (from: string, to: string) => {
-    if (from.endsWith('.part')) throw error('EPERM');
-    real.renameSync(from, to);
-  });
+  locked('renameSync', 'a.md'); // a program has the one here open
   await waits('k/a.md');
+  assert.equal(fs.readFileSync(at('k/a.md'), 'utf8'), 'a');
   drive.del(`${T}/k/c.md`);
   locked('renameSync', 'c.md');
   await waits('k/c.md');
@@ -242,20 +241,20 @@ void test('one that is taken away there and changed here at the same moment stay
   drive.del(`${T}/k/a.md`);
   const {drop} = c;
   let n = 0;
-  t.mock.method(c, 'drop', (p: string, was: string | null) => {
+  t.mock.method(c, 'drop', async (p: string, was: string | null) => {
     n += 1;
     if (n === 1) open = p; // a program opens it just then
     if (n === 2) fs.writeFileSync(at(p), 'mine');
-    drop.call(c, p, was);
+    return drop.call(c, p, was);
   });
   assert.deepEqual((await c.run()).waits, ['k/a.md']);
   open = '';
   await c.run();
   assert.equal(fs.readFileSync(at('k/a.md'), 'utf8'), 'mine');
   drive.del(`${T}/k/b.md`);
-  t.mock.method(c, 'drop', (p: string, was: string | null) => {
+  t.mock.method(c, 'drop', async (p: string, was: string | null) => {
     fs.rmSync(at(p), {force: true}); // someone takes it away here too
-    drop.call(c, p, was);
+    return drop.call(c, p, was);
   });
   await c.run();
   assert.equal(c.base('k/b.md'), null);
@@ -476,12 +475,166 @@ void test('one that is written twice in one tick of the clock, with the same len
   assert.equal(there()['k/a.md'], 'b');
 });
 
+type Two = (from: string, to: string) => void;
+/** Do something as one file is moved (rename) or put in its place (link). */
+const as = (
+  t: TestContext,
+  step: 'linkSync' | 'renameSync',
+  its: (from: string, to: string) => boolean,
+  act: (real: () => void) => void,
+) => {
+  const real = fs[step] as Two;
+  t.mock.method(fs, step, (from: string, to: string) => {
+    if (its(from, to)) act(() => real(from, to));
+    else real(from, to);
+  });
+};
+
+void test('one that is written here just as a newer one takes its place stays, and is asked about', async t => {
+  type Hold = (file: string, write: () => void) => void;
+  const moments: Record<string, Hold> = {
+    'after the last look at it': (file, write) => onceRead(t, file, write),
+    'right before it is moved': (file, write) => {
+      const isIt = (from: string) => from === file;
+      as(t, 'renameSync', isIt, real => {
+        write();
+        real();
+      });
+    },
+    'anew, while there is none': (file, write) => {
+      const isIt = (_: string, to: string) => to === file;
+      as(t, 'linkSync', isIt, real => {
+        write();
+        real();
+      });
+    },
+  };
+  for (const [moment, hold] of Object.entries(moments)) {
+    const {c, drive, at, there} = await same(t);
+    const file = at('k/a.md');
+    drive.put(`${T}/k/a.md`, Buffer.from('newer'), later);
+    hold(file, () => {
+      t.mock.restoreAll();
+      fs.writeFileSync(file, 'mine');
+    });
+    await c.run();
+    assert.equal(fs.readFileSync(file, 'utf8'), 'mine', moment);
+    assert.equal(there()['k/a.md'], 'newer', moment);
+    assert.deepEqual(Object.keys(c.state.asks), ['k/a.md'], moment);
+    assert.equal(fs.readdirSync(at('k')).length, 3, moment);
+  }
+});
+
+void test('one that a program goes on writing in while a newer one takes its place is kept beside it, and goes up too', async t => {
+  const {c, drive, at, there} = await same(t);
+  const file = at('k/a.md');
+  drive.put(`${T}/k/a.md`, Buffer.from('newer'), later);
+  const open = fs.openSync(file, 'r+');
+  const isIt = (_: string, to: string) => to === file;
+  as(t, 'linkSync', isIt, real => {
+    fs.writeSync(open, 'mine', 0);
+    fs.closeSync(open);
+    real();
+  });
+  await c.run();
+  t.mock.restoreAll();
+  assert.equal(fs.readFileSync(file, 'utf8'), 'newer');
+  assert.equal(fs.readFileSync(at('k/a.copy.2.md'), 'utf8'), 'mine');
+  assert.equal(there()['k/a.copy.2.md'], 'mine');
+});
+
+void test('the pane is ended while a newer one takes its place: what was here is beside it, and the newer one comes', async t => {
+  const {c, drive, d, at} = await same(t);
+  const file = at('k/a.md');
+  drive.put(`${T}/k/a.md`, Buffer.from('newer'), later);
+  const left = folder(t);
+  const isIt = (_: string, to: string) => to === file;
+  as(t, 'linkSync', isIt, real => {
+    fs.cpSync(d, left, {recursive: true, preserveTimestamps: true});
+    real();
+  });
+  await c.run();
+  t.mock.restoreAll();
+  const root = path.join(left, 'r');
+  // what's known goes with the folder's place, so it's put where that was
+  fs.rmSync(d, {recursive: true});
+  fs.renameSync(left, d);
+  const next = new Cloud({root: at(''), keep: c.keep, drive, where: T});
+  assert.ok(!fs.existsSync(root) && !fs.existsSync(file));
+  assert.equal(fs.readFileSync(at('k/a.copy.2.md'), 'utf8'), 'a');
+  await next.run();
+  assert.equal(fs.readFileSync(file, 'utf8'), 'newer');
+  assert.equal(fs.readFileSync(at('k/a.copy.2.md'), 'utf8'), 'a');
+});
+
+void test('one that is written here just as it goes stays, and goes up', async t => {
+  for (const why of ['to be only in OneDrive', 'gone in OneDrive']) {
+    for (const moment of ['before it is moved', 'anew', 'by a program']) {
+      const what = `${why}, ${moment}`;
+      let isKept = true;
+      const its = await same(t, {kept: p => isKept || p !== 'k/a.md'});
+      const {c, drive, at, there} = its;
+      const file = at('k/a.md');
+      if (why === 'gone in OneDrive') drive.del(`${T}/k/a.md`);
+      else isKept = false;
+      const open = fs.openSync(file, 'r+');
+      let isDone = false;
+      as(
+        t,
+        'renameSync',
+        from => from === file && !isDone,
+        real => {
+          isDone = true;
+          if (moment === 'before it is moved') fs.writeFileSync(file, 'mine');
+          real();
+          if (moment === 'anew') fs.writeFileSync(file, 'mine');
+          if (moment === 'by a program') fs.writeSync(open, 'mine', 0);
+        },
+      );
+      await c.run();
+      t.mock.restoreAll();
+      fs.closeSync(open);
+      await c.run();
+      assert.ok(isDone, what);
+      assert.equal(there()['k/a.md'], 'mine', what);
+      assert.equal(fs.existsSync(file), isKept, what);
+      assert.equal(fs.existsSync(at('k/a.copy.2.md')), false, what);
+    }
+  }
+});
+
+void test('a file is put in an empty place only, also from another disk and on one without links', t => {
+  const d = folder(t);
+  const [from, to] = [path.join(d, 'from'), path.join(d, 'to')];
+  const disks: Record<string, (its: string) => string> = {
+    'the same': () => '',
+    another: its => (its === from ? 'EXDEV' : ''),
+    'one without links': () => 'EPERM',
+  };
+  const {linkSync} = fs;
+  for (const [disk, no] of Object.entries(disks)) {
+    t.mock.method(fs, 'linkSync', (a: string, b: string) => {
+      if (no(a)) throw error(no(a));
+      linkSync(a, b);
+    });
+    fs.writeFileSync(from, 'new');
+    assert.equal(into(from, to), true, disk);
+    assert.equal(fs.readFileSync(to, 'utf8'), 'new', disk);
+    assert.deepEqual(fs.readdirSync(d), ['to'], disk);
+    fs.writeFileSync(from, 'newer');
+    assert.equal(into(from, to), false, disk);
+    assert.equal(fs.readFileSync(to, 'utf8'), 'new', disk);
+    assert.deepEqual(fs.readdirSync(d).toSorted(), ['from', 'to'], disk);
+    fs.rmSync(to);
+    t.mock.restoreAll();
+  }
+});
+
 void test('from another disk a file is copied into place, and whole', async t => {
   const {c, drive, at} = await same(t);
-  const {renameSync} = fs;
-  t.mock.method(fs, 'renameSync', (from: string, to: string) => {
-    if (from.endsWith('.part')) throw error('EXDEV');
-    renameSync(from, to);
+  const isIt = (from: string) => from.endsWith('.part');
+  as(t, 'linkSync', isIt, () => {
+    throw error('EXDEV');
   });
   drive.put(`${T}/k/a.md`, Buffer.from('newer'), later);
   await c.run();
