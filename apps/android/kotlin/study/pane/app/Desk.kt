@@ -325,6 +325,7 @@ internal class Desk(
 
   /** Lets go of everything. */
   fun close() {
+    saves.calm()
     sheet.close()
     over?.close()
     side.film?.close()

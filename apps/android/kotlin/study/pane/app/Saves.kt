@@ -12,6 +12,7 @@ import androidx.annotation.RequiresExtension
 import androidx.pdf.PdfWriteHandle
 import java.io.File
 import java.util.Date
+import kotlin.math.min
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -24,6 +25,9 @@ import kotlinx.coroutines.withContext
  * Nothing can be written for the moment a save starts, so it waits for a pause. Each save is
  * written beside the wksht, checked, and then moved over it whole, so a crash can't leave half a
  * file. Then Sync takes it to OneDrive.
+ *
+ * One that fails is tried again: once a second it's seen whether it's time to (look), and in the
+ * back, where nothing looks, after a pause that grows.
  */
 @RequiresExtension(extension = Build.VERSION_CODES.S, version = WkshtActivity.NEEDS)
 internal class Saves(private val desk: Desk, private val ground: Ground) {
@@ -37,6 +41,7 @@ internal class Saves(private val desk: Desk, private val ground: Ground) {
   /** It goes on when the wksht is left. */
   private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
   private val again = Runnable { save() }
+  private val later = Runnable { if (!screen.isFront) save() }
 
   /** Whether there's ink that is in the open PDF, but not in the file yet. */
   private var isUnsaved = false
@@ -50,6 +55,9 @@ internal class Saves(private val desk: Desk, private val ground: Ground) {
   /** When the first of what isn't saved was seen. */
   private var firstInk = 0L
   private var waits = 0
+
+  /** How many in a row have failed in the back. */
+  private var fails = 0
   private var isAsking = false
 
   /** Says whether one is under way, or about to be. */
@@ -60,6 +68,7 @@ internal class Saves(private val desk: Desk, private val ground: Ground) {
 
   /** Saves, if it's time to. */
   fun look() {
+    calm()
     val sheet = desk.sheet
     if (!sheet.isChanged() && !desk.isOnItsWay() && !isUnsaved) return
     val now = SystemClock.uptimeMillis()
@@ -152,6 +161,7 @@ internal class Saves(private val desk: Desk, private val ground: Ground) {
     isWriting = false
     isUnsaved = false
     firstInk = 0
+    calm()
     if (!desk.isCopy && !paper.isFresh) {
       Sync.changed(screen, paper.path)
       isNew = true
@@ -164,6 +174,25 @@ internal class Saves(private val desk: Desk, private val ground: Ground) {
     if (after != null || !screen.isFront) save()
   }
 
+  /** Lets go of trying again in the back: it's saved, in front, or closed. */
+  fun calm() {
+    main.removeCallbacks(later)
+    fails = 0
+  }
+
+  /**
+   * Tries it again in the back, for as long as Android leaves the app alone.
+   *
+   * The first time that's at once, with what came while the one that failed was under way: then
+   * that's kept too (Unsaved).
+   */
+  private fun retry() {
+    if (screen.isFront || screen.isFinishing || screen.isDestroyed) return
+    main.removeCallbacks(later)
+    main.postDelayed(later, pause(fails))
+    fails++
+  }
+
   /** Hears that it didn't work: says so, and tries again after a pause. */
   fun failed(error: Throwable) {
     Log.e(TAG, "not saved", error)
@@ -173,8 +202,9 @@ internal class Saves(private val desk: Desk, private val ground: Ground) {
     ground.say("NOT SAVED: ${error.words}", isFailure = true)
     if (desk.paper.isHeld()) {
       Sync.changed(screen, desk.paper.path) // it waits, and is tried again also without this screen
-      if (!screen.isFront) Sync.kick(screen, all = false)
+      if (!screen.isFront && fails == 0) Sync.kick(screen, all = false)
     }
+    retry()
     val isLeaving = after != null
     after = null
     if (isLeaving && !isAsking && !screen.isFinishing) ask(error)
@@ -199,26 +229,34 @@ internal class Saves(private val desk: Desk, private val ground: Ground) {
     Opener.still(dialog)
   }
 
-  private companion object {
-    const val TAG = "pane"
+  companion object {
+    private const val TAG = "pane"
 
     /** How long the pen has to be away before a save, and how long one can wait, in ms. */
-    const val PAUSE = 10_000L
-    const val LONGEST = 60_000L
+    private const val PAUSE = 10_000L
+    private const val LONGEST = 60_000L
 
     /** How long the pen can be over the page without writing, in ms. */
-    const val HOVER = 1500L
+    private const val HOVER = 1500L
 
     /** How long ago the last stroke has to be when a save can't wait any longer, in ms. */
-    const val NEAR = 2000L
+    private const val NEAR = 2000L
 
     /** How long until it looks again, in ms, and how often: 10 seconds, on a device that slow. */
-    const val SOON = 50L
-    const val WAITS = 200
+    private const val SOON = 50L
+    private const val WAITS = 200
 
-    const val MODE =
+    private const val MODE =
       ParcelFileDescriptor.MODE_READ_WRITE or
         ParcelFileDescriptor.MODE_CREATE or
         ParcelFileDescriptor.MODE_TRUNCATE
+
+    /** The first pause in the back after the one right away, and the longest, in ms. */
+    private const val FIRST = 5_000L
+    private const val LATEST = 600_000L
+
+    /** Gives how long until it's tried again in the back, after this many that failed there. */
+    fun pause(fails: Int): Long =
+      if (fails == 0) SOON else min(LATEST, FIRST shl min(fails - 1, 10))
   }
 }

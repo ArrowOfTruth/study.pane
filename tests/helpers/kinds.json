@@ -76,6 +76,7 @@
       "Pencil": ["linux", "reliability"],
       "Rub": ["linux", "reliability"],
       "Rules": ["linux", "reliability"],
+      "Saves": ["linux", "reliability"],
       "Shade": ["linux"],
       "Staying": ["linux"],
       "Store": ["linux", "reliability"],
@@ -148,7 +149,8 @@
       "inside_setting": ["tablet"],
       "inside_late": ["tablet", "reliability"],
       "inside_rubs": ["tablet", "reliability"],
-      "inside_moves": ["tablet", "reliability"]
+      "inside_moves": ["tablet", "reliability"],
+      "inside_behind": ["tablet", "reliability"]
     },
     "functional/windows": {
       "adding": ["windows", "reliability", "usability"],

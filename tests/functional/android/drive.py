@@ -1534,13 +1534,16 @@ def unsaved() -> None:
         # nothing can get into its folder: something else is where that was
         sh(f"mv '{at}' '{at}.aside'; touch '{at}'")
         sh('input keyevent HOME')
-        until(lambda: sh(keeps).strip(), 'what could not be saved, kept')
+        # while it's still being written it has another name, with its number of pages at the end
+        until(lambda: '.pdf\n' in sh(keeps), 'what could not be saved, kept')
         its = set(sh(f'pidof {APP}').split())
         # As Android does when it needs the room: only once the app's screen is put away. Ended
         # before that, Android forgets that screen, and there's none to come back to
         until(lambda: not its & set(sh(f'am kill {APP}; pidof {APP}').split()), 'the app closing')
         sh(f"rm '{at}'; mv '{at}.aside' '{at}'")
         assert local() == was, 'it was saved after all, so this shows nothing'
+        # The app tries it again in the back, and can have been in the middle of that
+        sh(f'cd {kept}; rm -f *.tmp *.pdf.*')
         # And as if it had ended a moment sooner: that save is whole, but wasn't looked at yet, and
         # another one was cut off (Unsaved.kt)
         with pymupdf.open(stream=was) as d:
