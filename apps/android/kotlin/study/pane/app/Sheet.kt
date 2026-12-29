@@ -349,8 +349,9 @@ internal class Sheet : EditablePdfViewerFragment(), Lasso.Home {
     val pdf = pdf ?: return
     val undo = History(model)
     undo.also = desk.lasso::page
-    undo.renamed = { names ->
-      desk.lasso.renamed(names)
+    undo.waits = desk.lasso::waits
+    undo.renamed = { names, all ->
+      desk.lasso.renamed(all)
       desk.rub.renamed(names)
     }
     this.undo = undo

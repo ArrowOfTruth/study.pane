@@ -4,6 +4,7 @@ import android.graphics.RectF
 import android.util.Log
 import androidx.pdf.annotation.content.HighlightAnnotation
 import androidx.pdf.annotation.content.KeyedPdfAnnotation
+import androidx.pdf.annotation.content.PathPdfObject
 import androidx.pdf.annotation.content.PdfAnnotation
 import androidx.pdf.annotation.content.StampAnnotation
 import androidx.pdf.annotation.history.AnnotationRecordsHistoryImpl
@@ -35,7 +36,7 @@ internal typealias Strokes = Map<Int, List<KeyedPdfAnnotation>>
  * Google's library forgets both at each one, because a saved stroke gets a new name. So what could
  * be undone is kept aside, and put back under the new names: a page's strokes are in the same order
  * before and after. If they ever don't match, nothing is put back, and Undo starts over, as the
- * library has it.
+ * library has it. What the lasso still has to move is then found again by what it looks like.
  *
  * Undo and Redo themselves are done here too: the library's lose a move, and put back an erased
  * stroke that was already saved a second time.
@@ -59,8 +60,11 @@ internal class History(private val model: EditableDocumentViewModel) {
   /** A page whose strokes' new names someone else needs too, or -1. */
   var also: () -> Int = { -1 }
 
-  /** Told the names after each save, or nothing when they aren't known. */
-  var renamed: (Map<String, String>?) -> Unit = {}
+  /** Gives the strokes someone still has to do something with, as they are on their page. */
+  var waits: () -> List<KeyedPdfAnnotation> = { emptyList() }
+
+  /** Told the names after each save, or nothing when they aren't known, and all with `waits`. */
+  var renamed: (Map<String, String>?, Map<String, String>) -> Unit = { _, _ -> }
 
   /** Whether a step, a save's last part, or a rub is under way. */
   var isBusy: Boolean = false
@@ -346,11 +350,12 @@ internal class History(private val model: EditableDocumentViewModel) {
     val its = noted
     noted = null
     val now = its?.let { strokes(it.was.keys) }
-    isBusy = false
     val names = if (its == null || now == null) null else names(its.was, now)
+    val all = names.orEmpty().let { it + waiting(it) }
+    isBusy = false
     val old = IdentityHashMap(moves)
     moves.clear()
-    renamed(names)
+    renamed(names, all)
     draw() // the screen still has the old names, and the eraser would look for them
     if (its == null) return
     if (names == null) {
@@ -366,6 +371,13 @@ internal class History(private val model: EditableDocumentViewModel) {
     undo.addAll(saved)
     if (!isFresh) redo.addAll(its.redo.map(again))
     flags()
+  }
+
+  /** Gives the names of what someone waits for that aren't among these, if they're certain. */
+  private suspend fun waiting(names: Map<String, String>): Map<String, String> {
+    val pages = waits().filter { it.key !in names }.groupBy { it.annotation.pageNum }
+    val now = strokes(pages.keys).orEmpty()
+    return pages.flatMap { (page, was) -> found(was, now[page].orEmpty()).toList() }.toMap()
   }
 
   private fun named(
@@ -446,6 +458,52 @@ internal class History(private val model: EditableDocumentViewModel) {
       }
       return names
     }
+
+    /**
+     * Finds strokes of a page again after a save, by what they look like, and gives their names.
+     *
+     * One is only found when it's certain: nothing else there looks the same, or all that do are
+     * among those looked for. Which of them is which then makes no difference.
+     */
+    fun found(was: List<KeyedPdfAnnotation>, now: List<KeyedPdfAnnotation>): Map<String, String> {
+      val twins = was.associate { one ->
+        one.key to now.filter { one.annotation isTwinOf it.annotation }.map { it.key }
+      }
+      val wanted = twins.values.flatten().groupingBy { it }.eachCount()
+      val names = mutableMapOf<String, String>()
+      for ((same, all) in twins.keys.groupBy(twins::getValue)) {
+        val isCertain = same.size == all.size && same.all { wanted[it] == all.size }
+        if (isCertain) names += all.zip(same)
+      }
+      return names
+    }
+
+    /** Says whether a save can have made one of the other: it only drops what's after the point. */
+    private infix fun PdfAnnotation.isTwinOf(other: PdfAnnotation): Boolean {
+      if (this !is StampAnnotation || other !is StampAnnotation) return false
+      val here = bounds
+      val there = other.bounds
+      return here.left isBy there.left &&
+        here.top isBy there.top &&
+        here.right isBy there.right &&
+        here.bottom isBy there.bottom &&
+        pdfObjects.size == other.pdfObjects.size &&
+        pdfObjects.zip(other.pdfObjects).all { (a, b) ->
+          a is PathPdfObject && b is PathPdfObject && a isDrawnAs b
+        }
+    }
+
+    /** Compares color, width, and ends: of the points between, a save can leave some out. */
+    private infix fun PathPdfObject.isDrawnAs(other: PathPdfObject): Boolean {
+      val ends = inputs.take(1) + inputs.takeLast(1)
+      val others = other.inputs.take(1) + other.inputs.takeLast(1)
+      return brushColor == other.brushColor &&
+        brushWidth isBy other.brushWidth &&
+        ends.size == others.size &&
+        ends.zip(others).all { (a, b) -> a.x isBy b.x && a.y isBy b.y }
+    }
+
+    private infix fun Float.isBy(other: Float): Boolean = abs(this - other) <= 1
 
     private fun isAlike(one: KeyedPdfAnnotation, other: KeyedPdfAnnotation): Boolean {
       if (one.annotation.javaClass != other.annotation.javaClass) return false

@@ -26,7 +26,7 @@ internal class MovingTest {
   @Test
   fun `it can't be moved anymore when a name isn't known`() {
     assertFalse(its.renamed(mapOf("0" to "a")))
-    assertFalse(its.renamed(null))
+    assertFalse(its.renamed(emptyMap()))
   }
 
   @Test

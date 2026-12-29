@@ -36,6 +36,7 @@ internal class Moves(private val on: Inside) {
     twice()
     names()
     never()
+    found()
     on.close(its.screen)
   }
 
@@ -297,11 +298,75 @@ internal class Moves(private val on: Inside) {
     drags(300f, to = 400f)
     val was = its.all().single().key
     on.main { its.undo.before(sheet::apply) }
-    on.wait("it's saved") { !desk.saves.isWriting }
+    on.wait(SAVED) { !desk.saves.isWriting }
     has("under its new name", 400f)
     check(its.all().single().key != was) { "it kept its name" }
     step(forward = false)
     has("undone under its new name", 300f)
+  }
+
+  /**
+   * A save after which its new name isn't known: it's found by what it looks like.
+   *
+   * That's so on a page nothing was written on since the wksht was opened, when it's picked and
+   * moved while the library is still at it. And it would be if the library gave no names at all.
+   */
+  private fun found() {
+    strokes(300f, 500f)
+    on.main { desk.saves.save() }
+    on.wait(SAVED) { desk.saves.isDone() && !sheet.isChanged() }
+    on.close(its.screen)
+    its = Penned(on)
+    val other = its.stroke(x = LEFT, y = 300f) as StampAnnotation
+    its.write(StampAnnotation(1, other.bounds, other.pdfObjects))
+    unknown(isLost = false) {
+      shifts(300f, to = 400f)
+      drags(400f, to = 450f)
+    }
+    has("on a page without a step", 450f, 500f)
+    step(forward = false)
+    has("the second undone", 400f, 500f)
+    step(forward = false)
+    has("both undone", 300f, 500f)
+    unknown(isLost = true) {
+      shifts(300f, to = 400f)
+      on.main { desk.lasso.clear() }
+    }
+    has("without any names", 400f, 500f)
+    pencil()
+  }
+
+  /** A large pencil stroke is in pieces, and a save rounds each: all of it is moved. */
+  private fun pencil() {
+    strokes()
+    on.main { desk.lasso.on(now = false) }
+    on.main { Its(desk.pens).call("use", Ink.of("PENCIL 12 #0000DD")) }
+    val back = arrayOf(100f to 300f, 210f to 310f, 100f to 325f, 210f to 335f, 100f to 350f)
+    its.pen(*back, end = MotionEvent.ACTION_UP)
+    SystemClock.sleep(MOMENT)
+    on.wait("the ink on its page") { !sheet.isDrawing() }
+    its.rests()
+    val was = its.places().map { it.centerY() }.sorted()
+    check(was.size > 1) { "it's in ${was.size} pieces" }
+    unknown(isLost = true) {
+      picks(280f, to = 360f)
+      its.drag(150f to 310f, 150f to 410f, end = MotionEvent.ACTION_UP, to = desk.lasso::touch)
+    }
+    has("a pencil stroke", *was.map { it + 100 }.toFloatArray())
+  }
+
+  /** Does this while the library is about to save, and has it know the names afterward, or not. */
+  private fun unknown(isLost: Boolean, does: () -> Unit) {
+    var isNoted = false
+    on.main {
+      Its(desk.saves).set(WRITING, true)
+      its.undo.before { isNoted = true }
+    }
+    on.wait("what's there is noted") { isNoted }
+    if (isLost) on.main { Its(its.undo).set("noted", null) }
+    does()
+    on.main { sheet.apply() }
+    on.wait(SAVED) { !desk.saves.isWriting }
   }
 
   /** A stroke that never gets onto its page holds it back: nothing waits for good. */
@@ -331,5 +396,8 @@ internal class Moves(private val on: Inside) {
 
     /** What says that a save is under way (Saves). */
     const val WRITING = "isWriting"
+
+    /** What a save is waited for as. */
+    const val SAVED = "it's saved"
   }
 }

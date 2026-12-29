@@ -41,6 +41,54 @@ internal class HistoryTest {
   }
 
   @Test
+  fun `one is found by what it looks like, wherever it is in the list`() {
+    val was =
+      named(
+        spot(at = 10.9f),
+        stroke(RED to box(left = 20.5f, top = 20.5f, right = 30.5f, bottom = 30.5f)),
+      )
+    val saved = stroke(RED to box(left = 20f, top = 20f, right = 30f, bottom = 30f))
+    assertEquals(
+      mapOf("0" to "2", "1" to "0"),
+      History.found(was, now = named(saved, spot(at = 50f), spot(at = 10f))),
+    )
+  }
+
+  @Test
+  fun `one isn't found when another looks the same, or none does`() {
+    val was = named(spot(at = 10f))
+    assertEquals(emptyMap<String, String>(), History.found(was, now = emptyList()))
+    val twins = named(spot(at = 10f), spot(at = 10.5f))
+    assertEquals(emptyMap<String, String>(), History.found(was, now = twins))
+    val square = box(left = 10f, top = 10f, right = 20f, bottom = 20f)
+    val others =
+      named(
+        spot(at = 12f),
+        stroke(RED to square),
+        stroke(box(left = 10f, top = 10f, right = 20f, bottom = 25f)),
+        stroke(outline(20f, 20f, 10f, 20f, 10f, 10f, 20f, 10f)),
+        stroke(BLACK to square, BLACK to square),
+      )
+    assertEquals(emptyMap<String, String>(), History.found(was, now = others))
+  }
+
+  @Test
+  fun `those that look the same are found when all of them are looked for`() {
+    val was = named(spot(at = 10f), spot(at = 10f), spot(at = 40f))
+    val now = named(spot(at = 40f), spot(at = 10f), spot(at = 10f))
+    assertEquals(mapOf("0" to "1", "1" to "2", "2" to "0"), History.found(was, now))
+    val third = now + KeyedPdfAnnotation("3", spot(at = 10f))
+    assertEquals(mapOf("2" to "0"), History.found(was, now = third))
+  }
+
+  @Test
+  fun `one that's close to two others leaves none of them certain`() {
+    val was = named(spot(at = 10f), spot(at = 11.8f))
+    val now = named(spot(at = 10.9f), spot(at = 11.9f))
+    assertEquals(emptyMap<String, String>(), History.found(was, now))
+  }
+
+  @Test
   fun `a highlight is known by where all its lines are, and never taken for a stroke`() {
     val marks = { tops: FloatArray ->
       val lines = tops.map { RectF(left = 0f, top = it, right = 10f, bottom = it + 10) }
@@ -54,5 +102,13 @@ internal class HistoryTest {
     )
     assertNull(History.names(was = before, now = marks(floatArrayOf(0f, 40f))))
     assertNull(History.names(was = before, now = mapOf(3 to named(spot(at = 5f)))))
+    assertEquals(
+      emptyMap<String, String>(),
+      History.found(was = before.getValue(3), now = after.getValue(3)),
+    )
+  }
+
+  private companion object {
+    const val RED: Int = 0xffff0000.toInt()
   }
 }

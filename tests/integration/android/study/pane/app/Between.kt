@@ -181,7 +181,7 @@ internal class Between(private val on: Inside) {
       check(sheet.isWaiting() && sheet.isStepping())
       Its(sheet).set(UNDO, null)
       desk.able()
-      desk.lasso.renamed(null)
+      desk.lasso.renamed(emptyMap())
     }
     on.wait("the step is let go") { !sheet.isWaiting() }
     on.main {

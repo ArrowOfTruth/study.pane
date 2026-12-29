@@ -72,8 +72,8 @@ internal class Redoing(private val on: Inside) {
     step(forward = false, 100f, 200f, 300f)
     val hears = undo.renamed
     on.main {
-      undo.renamed = { names ->
-        hears(names)
+      undo.renamed = { names, all ->
+        hears(names, all)
         undo.add(listOf(line(600f)))
       }
     }

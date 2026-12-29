@@ -177,12 +177,27 @@ internal class Lasso(context: Context, private val home: Home) : View(context) {
     invalidate()
   }
 
-  /** Hears that a save gave the strokes new names, or that they aren't known. */
-  fun renamed(names: Map<String, String>?) {
-    moves.removeAll { !it.renamed(names) }
+  /** Gives what's picked or still has to be moved, each as it is on its page now. */
+  fun waits(): List<KeyedPdfAnnotation> =
+    (moves.flatMap { it.from } + picked).distinctBy { it.key } // the first move begins there
+
+  /**
+   * Hears the new names a save gave these strokes, as far as they're known.
+   *
+   * What can't be moved anymore isn't moved from there by a later move either.
+   */
+  fun renamed(names: Map<String, String>) {
+    val lost = mutableSetOf<String>()
+    moves.removeAll { its ->
+      val was = its.from.map { it.key }
+      val isLost = was.any(lost::contains) || !its.renamed(names)
+      if (isLost) lost += was
+      isLost
+    }
+    if (picked.any { it.key in lost }) clear()
     if (picked.isEmpty()) return
     val now = picked.mapNotNull { stroke ->
-      names?.get(stroke.key)?.let { KeyedPdfAnnotation(it, stroke.annotation) }
+      names[stroke.key]?.let { KeyedPdfAnnotation(it, stroke.annotation) }
     }
     if (now.size == picked.size) picked = now else clear()
   }

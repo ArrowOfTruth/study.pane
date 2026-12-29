@@ -107,7 +107,7 @@ internal class Writing(private val on: Inside) {
     on.main {
       lasso.renamed(emptyMap())
       check(lasso.page() == -1) { "it still has what no longer goes by that name" }
-      lasso.renamed(null)
+      lasso.renamed(emptyMap())
       lasso.on(now = false)
     }
     step(forward = false, count = 2)

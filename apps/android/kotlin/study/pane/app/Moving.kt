@@ -27,12 +27,12 @@ internal class Moving(
   }
 
   /**
-   * Hears each stroke's name after a save by the one before it, or nothing if they aren't known.
+   * Hears each stroke's name after a save by the one before it, as far as they're known.
    *
    * It says whether its own are among them. If not, there's no telling anymore what it moves.
    */
-  fun renamed(names: Map<String, String>?): Boolean {
-    if (names == null || from.any { it.key !in names }) return false
+  fun renamed(names: Map<String, String>): Boolean {
+    if (from.any { it.key !in names }) return false
     val named = { its: KeyedPdfAnnotation ->
       KeyedPdfAnnotation(names.getValue(its.key), its.annotation)
     }
