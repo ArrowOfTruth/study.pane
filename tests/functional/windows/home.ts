@@ -458,7 +458,73 @@ export const run: WindowTest['run'] = async t => {
   for (const w of byKind('pages')) {
     w.close();
   }
+  await until(() => !byKind('pages').length);
   await calm();
+  press('PY');
+  say(
+    !!(await until(() => byKind('pages')[0], 8000).catch(() => 0)),
+    'so does PY, which opens the others in a window of their own',
+  );
+  for (const w of byKind('pages')) {
+    w.close();
+  }
+  await until(() => !byKind('pages').length);
+  await calm();
+  // the word of the menu's Sync line, which stays for a few seconds
+  const synced = async () =>
+    js<string>(
+      m,
+      "menus.kind==='menu'||menus.open('menu');document.querySelector('.tools [data-k=sync] .name').textContent",
+    );
+  const word = await synced();
+  await shut();
+  await calm();
+  press('RR');
+  say(
+    word === 'Sync' &&
+      !!(await until(async () => (await synced()) === 'Saved', 15_000).catch(
+        () => 0,
+      )),
+    'RR saves and syncs, and the menu says so',
+    [word, await synced()],
+  );
+  await shut();
+  // a key of what another part has shows that part first
+  await js(m, "show('kite.101','lec','kite.101/lec/ch.18')");
+  await js(m, "tools.open('concept.map')");
+  await calm();
+  const shows = async () =>
+    js<string>(m, "fit.dataset.its+' '+(it.tab===fit.dataset.its)");
+  const was = await shows();
+  press('KV');
+  say(
+    was === 'concept.map true' &&
+      !!(await until(
+        async () => (await shows()) === 'calendar true',
+        4000,
+      ).catch(() => 0)),
+    'KV over the concept map shows the calendar',
+    [was, await shows()],
+  );
+  // Esc with nothing to go back from
+  await js(m, "tools.open('concept.map')");
+  await until(async () => js<boolean>(m, "!!fit.querySelector('.inmap .box')"));
+  const still = async () =>
+    js<string>(
+      m,
+      'JSON.stringify([it.u.path,it.tab,big,menus.kind,fit.hidden,document.querySelectorAll(".inmap .box").length>0])',
+    );
+  const as = await still();
+  press('Escape');
+  await calm();
+  say(
+    (await still()) === as &&
+      as.includes('"concept.map",false,null,false,true') &&
+      !m.isDestroyed() &&
+      !(await js<boolean>(m, 'backOut()')),
+    'Esc with nothing to go back from leaves everything as it is',
+    [as, await still()],
+  );
   press('OO');
   const set = await until(() => byKind('settings')[0], 8000).catch(() => null);
   say(!!set, 'OO opens Settings');
