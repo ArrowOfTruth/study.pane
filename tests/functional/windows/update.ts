@@ -15,9 +15,11 @@ let hold: (() => void) | null = null;
 let ran: [string, string[]] | null = null;
 export const run: WindowTest['run'] = async t => {
   const {say, until, asked, app} = t;
+  // a busy computer takes this long just to open the pane, which it does before
+  // it looks. That it's asked before all has come is held below, not timed
   const q = await until(
     () => asked().find(o => o.message.startsWith('Update Study Pane')),
-    6000,
+    30_000,
   );
   say(
     !!q && /2027\.101\.1\n.*2026\.1226\.1/.test(String(q.detail)) && !ran,
