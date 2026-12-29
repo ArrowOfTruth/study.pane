@@ -27,6 +27,12 @@
       "error",
       {"hexadecimal": {"onlyIfContainsSeparator": true}}
     ],
+    // "void f()" says that nothing waits for a promise (no-floating-promises)
+    "eslint/no-void": ["error", {"allowAsStatement": true}],
+    "eslint/no-duplicate-imports": [
+      "error",
+      {"allowSeparateTypeImports": true}
+    ],
     "eslint/curly": ["error", "multi-line"], // a short if may stand on one line
     "eslint/eqeqeq": ["error", "always", {"null": "ignore"}], // == null is for null and undefined
     "eslint/func-style": [
@@ -152,6 +158,26 @@
     "unicorn/prefer-add-event-listener": "off",
     "unicorn/prefer-global-this": "off",
     "oxc/no-map-spread": "off",
+
+    "typescript/strict-boolean-expressions": "off", // the guide: if (x), as it is
+    "typescript/prefer-nullish-coalescing": [
+      "error",
+      {"ignorePrimitives": true}
+    ],
+    "typescript/prefer-readonly-parameter-types": "off",
+    // the guide leaves it to the author, and TypeScript works it out by itself
+    "typescript/explicit-function-return-type": "off",
+    "typescript/explicit-module-boundary-types": "off",
+    // never "public", which everything is that doesn't say otherwise
+    "typescript/explicit-member-accessibility": [
+      "error",
+      {"accessibility": "no-public"}
+    ],
+    "typescript/no-confusing-void-expression": [
+      "error",
+      {"ignoreArrowShorthand": true}
+    ],
+    "typescript/array-type": ["error", {"default": "array-simple"}],
 
     // One thing after the other, on purpose: files on their way to OneDrive, and steps of a test
     "eslint/no-await-in-loop": "off"

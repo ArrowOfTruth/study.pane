@@ -281,6 +281,8 @@ def javascript(at: Path, made: Path, repo: Path = PANE) -> Files:
     found = sorted((at / 'javascript').rglob('coverage-*.json'))
     if not found:
         return {}
+    if empty := [kind for kind in SCRIPTS if not any(PANE.glob(kind))]:
+        sys.exit(f'No script of ours is in {empty}: what nothing ran would not be counted')
     one = made / 'v8'
     one.mkdir()
     if repo == PANE:

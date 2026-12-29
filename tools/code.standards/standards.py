@@ -141,10 +141,21 @@ def run(command: Sequence[str | Path], at: Path) -> tuple[int, str]:
         text=True,
         encoding='utf-8',
         errors='replace',
-        env={**os.environ, 'NO_COLOR': '1', 'PYTHONUTF8': '1', 'JAVA_OPTS': UNSAFE_IS_KNOWN},
+        env={
+            **os.environ,
+            'NO_COLOR': '1',
+            'PYTHONUTF8': '1',
+            'JAVA_OPTS': UNSAFE_IS_KNOWN,
+            'OXLINT_TSGOLINT_PATH': by_types(),
+        },
         check=False,
     )
     return ended.returncode, ended.stdout
+
+
+def by_types() -> str:
+    """Give the program that Oxlint asks about types. By itself it's only found from this repo."""
+    return str(next(MODULES.glob('@oxlint-tsgolint/*/tsgolint*'), 'tsgolint'))
 
 
 # ---- where each tool is
@@ -488,8 +499,10 @@ CHECKS = (
     Check(
         'typescript',
         'types, in the strict mode',
-        re.compile(r'(^|/)tsconfig[^/]*\.json$'),
-        lambda _, files: [[*npm('typescript', 'bin/tsc'), '-p', file] for file in files],
+        re.compile(r'(^|/)tsconfig[^/]*\.json$|\.ts$'),
+        lambda _, files: [
+            [*npm('typescript', 'bin/tsc'), '-p', file] for file in files if file.endswith('.json')
+        ],
     ),
     Check(
         'oxlint',
@@ -500,6 +513,7 @@ CHECKS = (
                 *npm('oxlint', 'bin/oxlint'),
                 *('-c', str(SETTINGS / 'oxlint.json')),
                 *('--deny-warnings', '--report-unused-disable-directives'),
+                *(['--type-aware'] if any(file.endswith('.ts') for file in files) else []),
                 *files,
             ]
         ],
@@ -636,6 +650,20 @@ def unexplained(at: Path) -> str:
     return '\n'.join(wrong)
 
 
+def untyped(root: Path, files: list[str]) -> list[str]:
+    """Give the .ts files that no tsconfig.json takes in: tsc says nothing of those."""
+    had = set()
+    for file in files:
+        if file.endswith('.json'):
+            command = [*npm('typescript', 'bin/tsc'), '-p', file, '--listFilesOnly']
+            had |= {Path(line).resolve() for line in run(command, root)[1].splitlines()}
+    return [
+        f'{file}: no tsconfig.json takes it in, so nothing looks at its types'
+        for file in files
+        if file.endswith('.ts') and (root / file).resolve() not in had
+    ]
+
+
 def look(check: Check, at: Path) -> tuple[bool, str]:
     """Run one check on a repo. Give whether all is well, and what was said if not."""
     root = top(at)
@@ -645,6 +673,8 @@ def look(check: Check, at: Path) -> tuple[bool, str]:
         code, text = run(command, root)
         if code or GUESSED in text:
             said.append(text)
+    if check.name == 'typescript':
+        said += untyped(root, files)
     return not said, '\n'.join(said)
 
 
@@ -934,6 +964,19 @@ TYPES = {
     'tsconfig.json': '{"compilerOptions": {"strict": true, "noEmit": true, "types": []}}\n',
     'a.ts': 'export const a: number = "a";\n',
 }
+LEFT_OUT = {
+    'tsconfig.json': TYPES['tsconfig.json'].replace('}}', '}, "include": ["b"]}'),
+    'b/b.ts': 'export const b = 1;\n',
+    'a.ts': TYPES['a.ts'],
+}
+FORGOTTEN = {
+    'tsconfig.json': TYPES['tsconfig.json'],
+    'a.ts': 'const a = async () => 1;\n\na();\nexport {};\n',
+}
+MORE = {  # { a check, and what more it has to find: (the fault, what it says of it) }
+    'typescript, in a file left out': (LEFT_OUT, 'a.ts: no tsconfig.json takes it in'),
+    'oxlint, by the types': (FORGOTTEN, 'no-floating-promises'),
+}
 
 
 def planted(name: str, files: dict[str, str]) -> str:
@@ -950,7 +993,7 @@ def planted(name: str, files: dict[str, str]) -> str:
             return '' if code and 'unused' in said else f'{name} found nothing: {said}'
         if name == REASONS:
             return '' if unexplained(at) else f'{name} found nothing'
-        its = next(check for check in CHECKS if check.name == name)
+        its = next(check for check in CHECKS if check.name == name.split(',', maxsplit=1)[0])
         well, said = look(its, at)
         if name == 'ruff' and not well:  # and with the history in one folder, the files in another
             with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as history:
@@ -958,6 +1001,8 @@ def planted(name: str, files: dict[str, str]) -> str:
                 run(['git', 'config', 'core.worktree', at.as_posix()], Path(history))
                 well, said = look(its, Path(history))
         broken = re.search(r'(?i)cannot find module|traceback|no such file|panic', said)
+        if name in MORE and MORE[name][1] not in said:
+            return f'{name} did not find it: {said}'
         return f'{name} found nothing, or did not start: {said}' if well or broken else ''
 
 
@@ -984,6 +1029,7 @@ def test() -> None:
     faults |= {
         'typescript': TYPES,
         'kotlin': {'A.kt': UNUSED},
+        **{name: files for name, (files, _) in MORE.items()},
     }
     missing = {check.name for check in CHECKS} - set(faults)
     wrong = [f'no fault is planted for {name}' for name in sorted(missing)]
