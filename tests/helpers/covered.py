@@ -105,14 +105,16 @@ def measuring(repo: Path = PANE) -> dict[str, str]:
         check=True,
     ).stdout.strip()
     settings = to / 'coverage.ini'
-    measured = PYTHON if repo == PANE else ('.claude',)
+    measured = PYTHON if repo == PANE else ('.',)
     settings.write_text(
         '[run]\nbranch = true\nparallel = true\n'
         f'data_file = {(to / "python/.coverage").as_posix()}\n'
         'source =\n'
         + ''.join(f'    {(repo / part).as_posix()}\n' for part in measured)
         + 'omit =\n'
-        + ''.join(f'    {part}\n' for part in left_out()),
+        + ''.join(f'    {part}\n' for part in left_out())
+        # else a script that nothing ran is only found in a folder with an __init__.py
+        + '[report]\ninclude_namespace_packages = true\n',
         encoding='utf-8',
     )
     return {
@@ -365,12 +367,17 @@ def test() -> None:
             'for x in []:\n    print(x)\n',
             encoding='utf-8',
         )
+        # in a folder without an __init__.py, and nothing runs it
+        (repo / '.claude/b').mkdir()
+        (repo / '.claude/b/never.py').write_text('if 1:\n    pass\n', encoding='utf-8')
         os.environ['PANE_MEASURED'] = str(Path(temporary) / 'measured')
         try:
             assert run(['python', str(script)], repo) == 0
-            its = measured(repo)['Python']['.claude/a.py']
+            all_of = measured(repo)['Python']
+            its = all_of['.claude/a.py']
         finally:
             del os.environ['PANE_MEASURED']
+        assert sorted(all_of) == ['.claude/a.py', '.claude/b/never.py'], all_of
         # both ways of the if, the second one in a script that the first one started
         assert its.branches == {2: (2, 2), 6: (1, 2)}, its
         assert not its.lines[7], its
