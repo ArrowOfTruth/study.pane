@@ -171,12 +171,18 @@ const until: Given['until'] = async <T>(f: () => T, ms = 15_000) => {
 // something that changes, so then it's about a second. Only what has to stay
 // the same for a while still takes wait(ms).
 let busy = 0;
+// what a test wants done before a page gets an answer, by what it asked for
+const heldBack = new Map<
+  string,
+  (asker: WebContents, what: unknown) => unknown
+>();
 // oxlint-disable-next-line typescript/unbound-method -- called with ipcMain, below
 const handle = ipcMain.handle;
 ipcMain.handle = (n, f) => {
   handle.call(ipcMain, n, async (...a: Parameters<typeof f>) => {
     busy++;
     try {
+      await heldBack.get(n)?.(a[0].sender, a[1]);
       const got: unknown = await f(...a);
       return got;
     } finally {
@@ -377,6 +383,10 @@ const its: Given = {
     answers = a;
   },
   second: () => second,
+  first: (n, f) => {
+    if (f) heldBack.set(n, f);
+    else heldBack.delete(n);
+  },
   spawn: () =>
     cp.spawn(process.execPath, [`--user-data-dir=${folder}`], {
       env: {...process.env, PT_CHILD: '1'},

@@ -2,7 +2,13 @@
 // inside.the.pane.ts runs it inside the pane, and makes everything that's here.
 // Only types: nothing of this is there while a test runs.
 import type {ChildProcess} from 'node:child_process';
-import type {BrowserWindow, MessageBoxOptions, app, dialog} from 'electron';
+import type {
+  BrowserWindow,
+  MessageBoxOptions,
+  WebContents,
+  app,
+  dialog,
+} from 'electron';
 import type {ProgressFile} from '../../apps/shared/rules/rules.ts';
 import type {Kind} from '../../apps/windows/window.ts';
 
@@ -55,6 +61,15 @@ export interface Given {
   readonly answer: (...buttons: number[]) => void;
   /** How often the pane was started again while it ran. */
   readonly second: () => number;
+  /**
+   * Do this each time before a page gets what it asks for by this name: a
+   * moment that's held open. what: the first thing it says with it. Without
+   * f: no longer.
+   */
+  readonly first: (
+    asks: string,
+    f?: (asker: WebContents, what: unknown) => unknown,
+  ) => void;
   /** Start it again, as a second start of the pane. */
   readonly spawn: () => ChildProcess;
   /** adding.ts's own: the files that its stand-in for the file picker gives. */

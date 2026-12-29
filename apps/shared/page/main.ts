@@ -1320,8 +1320,10 @@ async function readAll(again?: boolean, back?: Back | null) {
   }
   if (back) comeBack(back);
   // on from where you were in the panel, and then what was asked of it
-  // meanwhile
-  if (apart.OWN && asked === 1) {
+  // meanwhile. Once, by whichever gets here first: your courses can change, and
+  // be read again, before the first is done
+  if (apart.OWN && !resumed) {
+    resumed = true;
     const w = await pane.mine();
     if (w) {
       apart.resume(w);
@@ -1332,6 +1334,7 @@ async function readAll(again?: boolean, back?: Back | null) {
   }
 }
 let asked = 0;
+let resumed = false;
 
 /**
  * It opens on the chapter, so that's what stays when the window gets narrow.

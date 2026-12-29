@@ -8,7 +8,7 @@ import type {BrowserWindow} from 'electron';
 import type {WindowTest} from '../../helpers/window.kit.ts';
 
 export const run: WindowTest['run'] = async t => {
-  const {say, until, byKind, js, shot, calm} = t;
+  const {say, until, byKind, js, shot, calm, first} = t;
   const C = 'kite.101';
   const m = sure(await until(() => byKind('main')[0]), 'the main window');
   await until(async () => js<boolean>(m, "!!document.querySelector('.row')"));
@@ -280,6 +280,19 @@ export const run: WindowTest['run'] = async t => {
     )),
     'the calendar is back too',
   );
+  // Your courses can change just while it opens, so it reads them again before
+  // it's done: it still goes on from where you were
+  const others = new Set(
+    [...byKind('main'), ...byKind('part')].map(w => w.webContents),
+  );
+  let reads = 0; // how often its page read your courses, and then your answers
+  first('yours', async (page, what) => {
+    if (what !== 'cards' || others.has(page) || ++reads > 1) return;
+    page.send('changed');
+    await until(() => reads > 1, 5000);
+  });
+  await js(m, "calendar.at('2027-03-09')");
+  await calm();
   await key(m, 'PK');
   const k2 = await own('calendar');
   say(
@@ -288,6 +301,13 @@ export const run: WindowTest['run'] = async t => {
     k2 && k2.getBounds(),
   );
   assert.ok(k2, 'the calendar window again');
+  first('yours');
+  say(reads > 1, 'your courses changed while it opened', reads);
+  say(
+    (await text(k2, '.calhead h2')).includes('March 2027'),
+    'where you were in it, also when your courses change meanwhile',
+    await text(k2, '.calhead h2'),
+  );
   await key(k2, 'PK');
   say(!!(await gone('calendar')), 'its own key brings it back');
   await key(m, 'PS');
