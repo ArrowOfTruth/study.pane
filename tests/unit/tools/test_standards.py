@@ -9,6 +9,7 @@ import json
 import os
 import sys
 import tarfile
+import threading
 import urllib.request
 import zipfile
 from pathlib import Path
@@ -106,6 +107,29 @@ class Getting(Case):
         self.stops('The tools from npm could not be installed', standards.get_npm)
         self.instead(standards.shutil, which=lambda _: None)
         self.stops('npm is missing', standards.get_npm)
+
+    def test_two_at_once_install_what_comes_from_npm_once(self) -> None:
+        """The second waits for the first, and then has nothing left to do."""
+        both, at_work, most = threading.Barrier(2), [0], [0]
+
+        def install(_: object) -> str:
+            at_work[0] += 1
+            most[0] = max(most[0], at_work[0])
+            threading.Event().wait(0.3)  # so the other one is there too
+            at_work[0] -= 1
+            return 'fine'
+
+        def get() -> None:
+            both.wait()
+            standards.get_npm()
+
+        self.programs.does = install
+        two = [threading.Thread(target=get) for _ in range(2)]
+        for one in two:
+            one.start()
+        for one in two:
+            one.join()
+        self.assertEqual((most[0], len(self.programs.ran)), (1, 1))
 
     def test_measuring_only_when_it_is_asked_for(self) -> None:
         """Measuring only when it is asked for."""

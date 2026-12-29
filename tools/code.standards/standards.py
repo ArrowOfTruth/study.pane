@@ -22,6 +22,7 @@ an environment of their own (standards.txt), and the rest in the folder for what
 
 import argparse
 import concurrent.futures
+import contextlib
 import dataclasses
 import hashlib
 import importlib
@@ -37,7 +38,7 @@ import threading
 import time
 import urllib.request
 import zipfile
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Generator, Sequence
 from pathlib import Path
 from types import ModuleType
 from typing import cast
@@ -45,6 +46,11 @@ from xml.etree import ElementTree as ET
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'common'))
 from repo import AWAY, PANE
+
+if sys.platform == 'win32':
+    import msvcrt
+else:
+    import fcntl
 
 HERE = Path(__file__).resolve().parent
 WINDOWS = os.name == 'nt'
@@ -175,8 +181,38 @@ def finish(code: int, said: str, what: str) -> None:
         sys.exit(f'{what} could not be installed:\n{said[-2000:]}')
 
 
+@contextlib.contextmanager
+def alone(file: Path) -> Generator[None]:
+    """Wait until no other program holds this file, and hold it meanwhile.
+
+    The system lets go of it when the program ends, however that ends.
+    """
+    with file.open('ab') as held:
+        if sys.platform == 'win32':
+            while True:
+                try:
+                    msvcrt.locking(held.fileno(), msvcrt.LK_NBLCK, 1)
+                    break
+                except OSError:  # another one has it
+                    time.sleep(0.5)
+        else:
+            fcntl.flock(held, fcntl.LOCK_EX)
+        yield
+
+
 def get_npm() -> None:
-    """Install npm's, exactly as package-lock.json has them. None of their scripts are run."""
+    """Install npm's, exactly as package-lock.json has them. None of their scripts are run.
+
+    Two at once would remove each other's files, so the second waits, and then finds them there.
+    """
+    if not stale(MODULES, PANE / 'package-lock.json'):
+        return
+    with alone(MODULES.with_name('node_modules.lock')):
+        install_npm()
+
+
+def install_npm() -> None:
+    """Install them, unless another program just did."""
     wanted = stale(MODULES, PANE / 'package-lock.json')
     if wanted:
         program = shutil.which('npm')
