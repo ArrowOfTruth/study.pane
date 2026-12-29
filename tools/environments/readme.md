@@ -20,6 +20,7 @@ python tools/environments/container.py unit
 python tools/environments/container.py integration
 python tools/environments/container.py performance
 python tools/environments/container.py coverage
+python tools/environments/container.py judge --since <commit>
 python tools/environments/container.py build windows
 python tools/environments/container.py build android
 python tools/environments/container.py build android measured
@@ -32,6 +33,8 @@ python tools/environments/container.py build android measured
 `fix` lays out the code as the checks want it, and corrects what a tool can safely. The container gives out a patch, which is put in here only if the files are still as they were handed over. `fix <folder>` does it in another repo.
 
 `coverage` measures what all of those tests reach, and puts the numbers where `covered.py report` counts them with the windows' and the tablets'. It never fails for being too low.
+
+`judge` says whether what was measured is enough, as `standards.py coverage` does: at least 90 in a hundred branches of each language, never less than the last release had, and every new or changed line since that commit reached by a test. With a folder after `judge`, it's about another repo, and nothing is said of which. With `--released`, and only when nothing's wrong, the numbers are kept in the repo as the release's (`.github/coverage.at.last.release.json`), to go into a commit. The container never gets the repo's history: only the files as they were at that commit, and what was measured.
 
 After `unit`, `integration`, or `performance`, name a part or some tests to run only those: `unit container updates`, or `integration syncing 4000 300` for 300 random rounds from number 4000.
 

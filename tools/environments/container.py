@@ -13,6 +13,11 @@
     python tools/environments/container.py performance      and the ones for speed and size
     python tools/environments/container.py coverage         what all of those reach, which is put
                                                             with covered.py's numbers here
+    python tools/environments/container.py judge [FOLDER] --since COMMIT [--released]
+                                                            standards.py coverage: whether what
+                                                            was measured is enough, of this repo
+                                                            or another one. --released: if it is,
+                                                            the numbers are kept in the repo
     python tools/environments/container.py build windows    the pages
     python tools/environments/container.py build android    the app, never signed
     python tools/environments/container.py build android measured    the app that writes down what
@@ -31,6 +36,9 @@ updates, integration syncing 4000 300. Whatever isn't in kinds.json stops it bef
 A container never writes to the code, for fix either: it gives out a patch, which is put in here.
 Only if it changes nothing but files that were handed over, and those are still as they were.
 
+judge gets what covered.py measured, and never the repo's history: only the files as they were at
+that commit, from which Git in the container can tell what's new since.
+
 Another repo can be private. So only the files that a check reads are handed over, what it says is
 printed and kept nowhere, and its name isn't told either: in the container it's called another.
 
@@ -41,14 +49,18 @@ A task uses 6 processors at most, or fewer with PANE_PROCESSORS=4.
 import argparse
 import filecmp
 import hashlib
+import io
 import json
 import os
 import re
 import shlex
 import shutil
+import sqlite3
 import subprocess
 import sys
-from collections.abc import Sequence
+import tarfile
+import tempfile
+from collections.abc import Iterable, Sequence
 from pathlib import Path
 from typing import NamedTuple
 
@@ -63,6 +75,7 @@ LABEL = 'study.pane.tools'
 OUTSIDE = AWAY / 'containers'
 MOST = 6  # processors. PANE_PROCESSORS can ask for fewer, never for more
 LONGEST = '30m'  # then a task that hangs is ended, also when nobody waits for it anymore
+LANGUAGES = ('javascript', 'kotlin', 'python')  # covered.py's folders with what ran
 LISTS = (
     'package-lock.json',
     'tools/code.standards/standards.txt',
@@ -90,6 +103,24 @@ KNOWN = (
     'git init -q {at} && git -C {at} config core.fileMode false && '
     'git --git-dir="$PWD/{at}/.git" -C /code/{name} --work-tree=. add -Af . && '
 )
+# A history of two commits, for what's asked about it: the files as they were, and as Git has them
+# now. What Git doesn't have yet stays that way
+JUDGED = 'judged'
+NUMBERS = '/tmp/measured'  # noqa: S108 - in a container that's only for this
+SINCE = (
+    'git init -q {at} && ('
+    'cd {at} && git config core.fileMode false && git config core.autocrlf input && '
+    'git config user.name a && git config user.email a@a.invalid && '
+    'mkdir ../judged/was && tar -xf ../judged/was.tar -C ../judged/was && '
+    'git --git-dir="$PWD/.git" -C ../judged/was --work-tree=. add -Af . && '
+    'git commit -qm was && git branch {since} && '
+    'git read-tree --empty && '
+    'git add -f --pathspec-from-file=../judged/tracked --pathspec-file-nul && '
+    'git commit -qm now --allow-empty) && '
+    f'mkdir {NUMBERS} && tar -xf ../judged/measured.tar -C {NUMBERS} && '
+)
+KEPT = '.github/coverage.at.last.release.json'  # standards.py writes it: RECORD there
+LINUX_AT = '/work/sources'  # where the code is in the container
 TASKS = {
     'checks': 'python tools/code.standards/standards.py check {at}',
     'fix': (
@@ -104,6 +135,10 @@ TASKS = {
     'coverage': (
         'PANE_MEASURED=/tmp/measured python tests/helpers/covered.py run '
         'python tests/run.py {every} && cp -r /tmp/measured/. /out'
+    ),
+    'judge': (  # what ran in a page is told by the page as it's built
+        f'python tools/build/build_pages.py && PANE_MEASURED={NUMBERS} '
+        'python tools/code.standards/standards.py coverage {at} --since {since}{released}'
     ),
     'build windows': 'python tools/build/build_pages.py && cp -r built/. /out',
     'build android': 'python tools/build/build_app.py --unsigned --out /out',
@@ -217,6 +252,13 @@ def meant(asked: Sequence[str]) -> Another | None:
     return None if its is None or its.top == PANE.resolve() else its
 
 
+def given(name: str, only: re.Pattern[str] | None = None) -> bool:
+    """Say whether a file may be handed over: nothing that isn't code, and no key."""
+    if only and not only.search(name):
+        return False
+    return not NEVER & set(Path(name).parts) and not find_private.FILES.search(name)
+
+
 def hand_over(to: Path, its: Another | None = None, only: re.Pattern[str] | None = None) -> None:
     """Copy the code to where the container reads it, and nothing that isn't code."""
     at = its.top if its else PANE
@@ -230,9 +272,7 @@ def hand_over(to: Path, its: Another | None = None, only: re.Pattern[str] | None
         names = [f.relative_to(PANE).as_posix() for f in PANE.rglob('*') if f.is_file()]
     to.mkdir()
     for name in names:
-        if only and not only.search(name):
-            continue
-        if not NEVER & set(Path(name).parts) and not find_private.FILES.search(name):
+        if given(name, only):
             (to / name).parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(at / name, to / name)
 
@@ -294,26 +334,111 @@ def put_in(patch: Path, was: Path, its: Another) -> int:
     return 0
 
 
+def numbers_of(at: Path) -> Path:
+    """Return the folder with what covered.py measured of a repo (where, there)."""
+    own = 'covered' if at == PANE.resolve() else f'covered.{at.name}'
+    return Path(os.environ.get('PANE_MEASURED') or AWAY / own).resolve()
+
+
+def moved(file: Path, at: Path, to: str) -> bytes:
+    """Return a file of numbers, with the repo's folder here named as the container has it."""
+    here = at.as_posix()
+    if file.suffix == '.json':
+        url = at.as_uri().encode()
+        return file.read_bytes().replace(url + b'/', f'file://{to}/'.encode())
+    if not file.name.startswith('.coverage.'):
+        return file.read_bytes()
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
+        copy = Path(folder) / 'numbers'  # coverage.py keeps them in a small database
+        shutil.copyfile(file, copy)
+        its = sqlite3.connect(copy)
+        for number, path in its.execute('select id, path from file').fetchall():
+            name = str(path).replace('\\', '/')
+            if name.casefold().startswith(f'{here}/'.casefold()):
+                its.execute(
+                    'update file set path = ? where id = ?', (to + name[len(here) :], number)
+                )
+        its.commit()
+        its.close()
+        return copy.read_bytes()
+
+
+def packed(to: Path, its: Iterable[tuple[str, bytes]]) -> None:
+    """Put files in one, since thousands of small ones take minutes to reach a container."""
+    with tarfile.open(to, 'w') as tar:
+        for name, content in its:
+            one = tarfile.TarInfo(name)
+            one.size = len(content)
+            tar.addfile(one, io.BytesIO(content))
+
+
+def hand_over_judged(to: Path, its: Another, since: str, called: str) -> str:
+    """Hand over what the judge needs besides the code. Return what the commit is called there."""
+    there = numbers_of(its.top)
+    if not there.is_dir():
+        sys.exit(f'Nothing was measured yet: there is no {there}. covered.py says how')
+    git = (*its.git, '-c', 'core.quotepath=off')
+    verify = ('rev-parse', '--verify', '--quiet', '--short=12')
+    commit = repo.git(*its.git, *verify, f'{since}^{{commit}}', check=False)
+    if not commit:
+        sys.exit(f'No commit is called {since}')
+    base = repo.git(*its.git, 'merge-base', commit, 'HEAD')
+    only = None if its.top == PANE.resolve() else READ
+
+    def wanted(name: str) -> bool:
+        return name != KEPT and given(name, only)
+
+    to.mkdir()
+    was = [*repo.of_commit(its.git, base, wanted)]
+    was += repo.of_commit(its.git, commit, lambda name: name == KEPT)  # as it was then itself
+    packed(to / 'was.tar', was)
+    listed = repo.git(*git, 'ls-files', '-z').split('\0')
+    tracked = [n for n in listed if n and (its.top / n).is_file() and given(n, only)]
+    (to / 'tracked').write_text('\0'.join(tracked), encoding='utf-8')
+    ran = sorted(f for part in LANGUAGES for f in (there / part).rglob('*') if f.is_file())
+    inside = f'{LINUX_AT}/{called}'
+    numbers = ((f.relative_to(there).as_posix(), moved(f, its.top, inside)) for f in ran)
+    packed(to / 'measured.tar', numbers)
+    return commit
+
+
 def add_numbers(out: Path) -> None:
     """Put what was measured beside covered.py's numbers here, in place of a container's last."""
     to = Path(os.environ.get('PANE_MEASURED') or AWAY / 'covered').resolve()
-    for language in ('javascript', 'kotlin', 'python'):
+    for language in LANGUAGES:
         shutil.copytree(out / language, empty(to / language / 'container'), dirs_exist_ok=True)
-    judge = 'python tools/code.standards/standards.py coverage --since <commit>'
+    judge = 'python tools/environments/container.py judge --since <commit>'
     print(f'The numbers are in {to}: {judge}')
 
 
-def run(task: str, more: Sequence[str] = ()) -> int:
+class Judged(NamedTuple):
+    """What the judge is told: since which commit, and whether these are a release's numbers."""
+
+    since: str
+    released: bool
+
+
+def keep(out: Path, its: Another) -> None:
+    """Keep a release's numbers in the repo, as the judge wrote them down."""
+    to = its.top / KEPT
+    to.parent.mkdir(exist_ok=True)
+    shutil.copyfile(out / to.name, to)
+    print(f'put in the repo: {to}')
+
+
+def run(task: str, more: Sequence[str] = (), judged: Judged | None = None) -> int:
     """Do one task in a container of its own. Return how it ended."""
     kind, called = task.split(maxsplit=1)[0], task.replace(' ', '.')
     its = meant(more) if '{at}' in TASKS[task] else None
     where = {'at': f'../{OTHER}', 'name': OTHER} if its else {'at': '.', 'name': OWN}
-    command = READY + (KNOWN if its or task == 'fix' else '') + TASKS[task]
-    command = command.format(
-        tests=tests(kind, more) if '{tests}' in command else '',
-        every=' '.join(map(tests, TESTS)) if '{every}' in command else '',
-        **where,
-    )
+    known = KNOWN if its or task == 'fix' else ''
+    command = READY + (SINCE if judged else known) + TASKS[task]
+    written = f' --released && cp {where["at"]}/{KEPT} /out' if judged and judged.released else ''
+    where['released'] = written
+    if '{tests}' in command:
+        where['tests'] = tests(kind, more)
+    if '{every}' in command:
+        where['every'] = ' '.join(map(tests, TESTS))
     if not docker('images', '-q', image()):
         sys.exit('There is no image for these lists yet: container.py image')
     name = f'study-pane-{called.replace(".", "-")}{f"-{OTHER}" if its else ""}'
@@ -325,13 +450,19 @@ def run(task: str, more: Sequence[str] = ()) -> int:
         hand_over(code / OWN)
         if its:
             hand_over_another(its, code)
-        inside = ('timeout', LONGEST, 'bash', '-c', command)
+        if judged:
+            one = its or another(PANE)
+            to = code / JUDGED
+            where['since'] = hand_over_judged(to, one, judged.since, where['name'])
+        inside = ('timeout', LONGEST, 'bash', '-c', command.format(**where))
         p = compose(code, out, 'run', '--rm', '-T', '--name', name, 'tools', *inside)
         ended = told(p, Path(os.devnull) if its else out / 'log.txt')
         if task == 'fix' and not ended:
             return put_in(out / 'fix.patch', code / where['name'], its or another(PANE))
         if task == 'coverage' and not ended:
             add_numbers(out)
+        if judged and judged.released and not ended:
+            keep(out, its or another(PANE))
         return ended
     finally:  # also when it's stopped: docker's own --rm does the rest
         subprocess.run(['docker', 'rm', '-f', name], capture_output=True, check=False)
@@ -374,14 +505,21 @@ def main() -> int:
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
     p.add_argument('task', nargs='+', help='its name, never a command')
-    words = p.parse_args().task
+    p.add_argument('--since', help='for judge: the commit that new lines are told by')
+    p.add_argument('--released', action='store_true', help='for judge: keep the numbers')
+    a = p.parse_args()
+    words = a.task
+    if (a.since or a.released) and words[0] != 'judge':
+        p.error('--since and --released are for judge')
+    if words[0] == 'judge' and not a.since:
+        p.error('judge needs --since COMMIT, such as the last release, or origin/main')
     if shutil.which('docker') is None:
         sys.exit('Docker is missing: https://docs.docker.com/get-started/get-docker/')
     if words == ['image']:
         return make()
     if words == ['clear']:
         return clear()
-    return run(*understood(words))
+    return run(*understood(words), Judged(a.since, a.released) if a.since else None)
 
 
 if __name__ == '__main__':

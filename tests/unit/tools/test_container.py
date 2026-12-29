@@ -5,11 +5,14 @@ Docker is made up here. That the tools in it give the same results is seen by ru
 
 import os
 import re
+import sqlite3
 import subprocess
 import sys
+import tarfile
+import unittest
 from pathlib import Path
 from types import SimpleNamespace
-from typing import TYPE_CHECKING, override
+from typing import TYPE_CHECKING, Any, override
 from unittest import mock
 
 import container
@@ -115,14 +118,21 @@ class Tasks(Made):
         """A task gets nothing but its own command."""
         self.instead(container, put_in=lambda *_: 0, another=lambda _: None)
         self.instead(container, add_numbers=lambda _: None)
+        self.instead(container, hand_over_judged=lambda *_: 'c0ffee')
         for task, its in container.TASKS.items():
-            self.stops('0', self.go, *task.split())
+            since = ['--since', 'v1'] if task == 'judge' else []
+            self.stops('0', self.go, *task.split(), *since)
             name = f'study-pane-{task.replace(" ", "-")}'
             # the made-up list has none of the other types
             tests = 'unit a' if task == 'unit' else ''
-            ready = container.READY + (container.KNOWN if task == 'fix' else '')
-            command = (ready + its).format(
-                tests=tests, at='.', name='study.pane', every='unit a  '
+            more = {'fix': container.KNOWN, 'judge': container.SINCE}.get(task, '')
+            command = (container.READY + more + its).format(
+                tests=tests,
+                at='.',
+                name='study.pane',
+                every='unit a  ',
+                since='c0ffee',
+                released='',
             )
             self.assertEqual(
                 self.composed[-1],
@@ -279,7 +289,7 @@ class Coverage(Made):
         its = {f'{language}/container/new' for language in ('javascript', 'kotlin', 'python')}
         self.assertEqual(here, {*its, 'kotlin/tablet.exec'})
         # and it says what judges them
-        self.assertIn('standards.py coverage --since <commit>', self.printed.getvalue())
+        self.assertIn('container.py judge --since <commit>', self.printed.getvalue())
 
     def test_tests_that_failed_give_no_numbers(self) -> None:
         """Tests that failed give no numbers."""
@@ -425,6 +435,151 @@ class Another(Course):
             self.assertRegex(name, container.READ)
         for check in standards.CHECKS:
             self.assertTrue(any(check.files.search(name) for name in planted), check.name)
+
+
+class Judging(Course):
+    """Whether what was measured is enough: the files as they were, and the numbers."""
+
+    @override
+    def setUp(self) -> None:
+        super().setUp()
+        for k, v in {
+            'user.name': 'a',
+            'user.email': 'a@a.invalid',
+            'commit.gpgsign': 'false',
+            'core.hooksPath': 'none',
+        }.items():
+            self.git('config', k, v)
+        self.git('commit', '-qm', 'a')
+        self.since = self.git('rev-parse', 'HEAD').strip()
+        self.put('course/a.py', 'x = 2\n')
+        self.git('add', 'a.py')
+        self.git('commit', '-qm', 'b')
+        self.put('course/new.py', 'x = 3\n')
+        self.here = self.folder / 'away/covered.course'
+        self.instead(container, AWAY=self.folder / 'away')
+        measured = mock.patch.dict(os.environ)  # when these tests are themselves measured
+        measured.start()
+        self.addCleanup(measured.stop)
+        os.environ.pop('PANE_MEASURED', None)
+        self.instead(container.subprocess, run=self.real)
+        self.tars: dict[str, dict[str, bytes]] = {}
+        self.tracked = ''
+
+    def real(self, words: list[str], **how: Any) -> subprocess.CompletedProcess[Any]:  # noqa: ANN401 - whatever run takes
+        """Run the real Git, and only write down the rest."""
+        if words[0] != 'git':
+            return self.programs.run(words, **how)
+        with mock.patch.object(subprocess, 'Popen', POPEN):
+            return RUN(words, **how)
+
+    @override
+    def started(self, command: list[str], env: dict[str, str], **_: object) -> SimpleNamespace:
+        """Look at what was handed over while it's there, and write a release's numbers."""
+        judged = Path(env['CODE']) / container.JUDGED
+        for name in ('was', 'measured'):
+            with tarfile.open(judged / f'{name}.tar') as tar:
+                files = {one.name: tar.extractfile(one) for one in tar}
+                self.tars[name] = {n: f.read() for n, f in files.items() if f}
+        self.tracked = (judged / 'tracked').read_text()
+        (Path(env['OUT']) / 'coverage.at.last.release.json').write_text('{"Python": 90}\n')
+        return super().started(command, env)
+
+    def measured(self) -> None:
+        """Make up what was measured here."""
+        at = self.course.resolve()
+        self.put('away/covered.course/javascript/coverage-1.json', f'{{"url": "{at.as_uri()}/a"}}')
+        self.put('away/covered.course/python/code.1.txt', '{"a.py": "b"}')
+        self.put('away/covered.course/made/lcov.info', 'only put together from the others')
+        its = sqlite3.connect(self.here / 'python/.coverage.1')
+        its.execute('create table file (id integer primary key, path text)')
+        for path in (str(at / 'a.py'), '/work/sources/x/a.py'):
+            its.execute('insert into file (path) values (?)', (path,))
+        its.commit()
+        its.close()
+
+    def test_what_it_gets(self) -> None:
+        """What it gets: the files as they were, which ones Git has, and the numbers."""
+        self.measured()
+        self.stops('0', self.go, 'judge', str(self.history), '--since', self.since)
+        self.assertEqual(set(self.tars['was']), set(CHECKED), 'never what no check reads')
+        self.assertEqual(self.tars['was']['a.py'], b'x = 1\n')
+        self.assertEqual(set(self.tracked.split('\0')), set(CHECKED), 'and not new.py')
+        self.assertIn('another/new.py', self.given)
+        self.assertFalse([name for name in self.given if '.git/' in name])
+        its = self.tars['measured']
+        self.assertEqual(
+            set(its), {'javascript/coverage-1.json', 'python/code.1.txt', 'python/.coverage.1'}
+        )
+        self.assertEqual(
+            its['javascript/coverage-1.json'], b'{"url": "file:///work/sources/another/a"}'
+        )
+        file = self.put('numbers', its['python/.coverage.1'])
+        read = sqlite3.connect(file)
+        self.addCleanup(read.close)
+        self.assertEqual(
+            [path for (path,) in read.execute('select path from file')],
+            ['/work/sources/another/a.py', '/work/sources/x/a.py'],
+        )
+        said = self.composed[-1][-1]
+        judges = f'coverage ../another --since {self.since[:12]}'
+        self.assertTrue(said.endswith(judges), said)
+        self.assertFalse((self.course / container.KEPT).exists(), 'only for a release')
+        self.assertEqual([f.name for f in self.away.iterdir()], [], 'and nothing of it stays')
+
+    def test_the_numbers_of_a_release_come_back(self) -> None:
+        """The numbers of a release come back into the repo, but not when it failed."""
+        self.measured()
+        asked = ('judge', str(self.history), '--since', self.since, '--released')
+        self.ends = 1
+        self.stops('1', self.go, *asked)
+        self.assertFalse((self.course / container.KEPT).exists())
+        self.ends = 0
+        self.stops('0', self.go, *asked)
+        self.assertEqual((self.course / container.KEPT).read_text(), '{"Python": 90}\n')
+        self.assertIn(' --released && cp ../another/.github/', self.composed[-1][-1])
+        # it's the one of that commit that says what may not go down
+        self.git('add', '-f', container.KEPT)
+        self.git('commit', '-qm', 'c')
+        self.stops('0', self.go, 'judge', str(self.history), '--since', 'HEAD')
+        self.assertEqual(self.tars['was'][container.KEPT], b'{"Python": 90}\n')
+
+    def test_what_it_cannot_judge(self) -> None:
+        """What it can't judge: nothing measured, no such commit, and words that aren't its own."""
+        at = str(self.history)
+        self.stops('Nothing was measured yet', self.go, 'judge', at, '--since', 'HEAD')
+        self.measured()
+        self.stops('No commit is called v9; id', self.go, 'judge', at, '--since', 'v9; id')
+        with mock.patch('sys.stderr'):
+            self.stops('2', self.go, 'judge', at)
+            self.stops('2', self.go, 'checks', at, '--since', 'HEAD')
+            self.stops('2', self.go, 'checks', '--released')
+        self.assertEqual(self.composed, [])
+
+    @unittest.skipIf(os.name == 'nt', 'it is for the shell of the container')
+    def test_the_history_it_makes(self) -> None:
+        """The history it makes has the files as they were, and then as they are."""
+        self.measured()
+        self.stops('0', self.go, 'judge', str(self.history), '--since', self.since)
+        for name, content in self.tars['was'].items():
+            self.put(f'was/{name}', content)
+        self.put('inside/judged/tracked', self.tracked)
+        container.shutil.copytree(self.course, self.folder / 'inside/another')
+        for name in ('was', 'measured'):
+            with tarfile.open(self.folder / f'inside/judged/{name}.tar', 'w') as tar:
+                tar.add(self.folder / 'was', '.')
+        said = container.SINCE.format(at='../another', since='c0ffee')
+        said = said.replace(container.NUMBERS, '../numbers')
+        there = self.folder / 'inside/study.pane'
+        there.mkdir()
+        with mock.patch.object(subprocess, 'Popen', POPEN):
+            RUN(['bash', '-ec', f'{said} true'], cwd=there, check=True)
+        self.assertTrue((self.folder / 'inside/numbers/a.py').is_file())
+        made = ('git', '-C', str(self.folder / 'inside/another'))
+        changed = git([*made, 'diff', '--name-only', 'c0ffee']).stdout.split()
+        self.assertEqual(changed, ['a.py'])
+        new = git([*made, 'ls-files', '--others', '--exclude-standard']).stdout.split()
+        self.assertIn('new.py', new)
 
 
 class Fixing(Course):
