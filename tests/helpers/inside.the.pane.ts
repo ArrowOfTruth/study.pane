@@ -85,13 +85,15 @@ app.on('web-contents-created', (_e, w) => {
       say(
         false,
         'page console',
-        `${d.message} (${d.sourceId}:${d.lineNumber}, in ${w.getURL().slice(-60)})`,
+        `${d.message} (${d.sourceId}:${d.lineNumber}, in ${w.getURL().slice(-60)})${d.sourceId.startsWith('chrome-extension:') ? ` ${viewerSaid}` : ''}`,
       );
     }
   });
   w.on('preload-error', (_event, _p, x) => say(false, 'preload', String(x)));
 });
-// where an error in Chrome's PDF viewer comes from
+// where an error in Chrome's PDF viewer comes from: said with the error too,
+// since these files are cleared
+let viewerSaid = '';
 app.on('web-contents-created', (_e, w) => {
   w.on('frame-created', (_event, {frame}) => {
     frame?.on('dom-ready', () => {
@@ -108,7 +110,8 @@ app.on('web-contents-created', (_e, w) => {
 app.on('web-contents-created', (_e, w) => {
   w.on('console-message', d => {
     if (d.message.startsWith('viewer error')) {
-      fs.appendFileSync(`${env('PT_LOG')}.viewer.txt`, `${d.message}\n`);
+      viewerSaid = d.message;
+      fs.appendFileSync(`${env('PT_LOG')}.viewer.txt`, `${viewerSaid}\n`);
     }
   });
 });
@@ -316,10 +319,6 @@ const shot = async (w: BrowserWindow, n: string) => {
   try {
     let i: NativeImage | null = null;
     let b: Buffer | null = null;
-    for (let k = 0; k < 6; k++) {
-      i = await until(taken);
-      if (!i) throw why;
-      const was = b;
     // a window that has only just opened may have nothing to give yet: Chrome
     // says UnknownVizError then, and has a picture a moment later
     let why: unknown = null;
@@ -331,6 +330,10 @@ const shot = async (w: BrowserWindow, n: string) => {
         return null;
       }
     };
+    for (let k = 0; k < 6; k++) {
+      i = await until(taken);
+      if (!i) throw why;
+      const was = b;
       b = i.toBitmap();
       if (was?.equals(b)) break;
       await wait(60);
