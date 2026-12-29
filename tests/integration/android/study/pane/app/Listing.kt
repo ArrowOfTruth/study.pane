@@ -69,11 +69,9 @@ internal class Listing(private val on: Inside) {
     goes(bridle, 1)
     goes("Slide 1  The reel\n1 page", 4)
     goes("Slide 2  The reel\n1 page", 5)
-    on.main { writes(pen, page = 2) }
-    pen.rests()
+    writes(pen, page = 2)
     goes("$bridle   1 written on", 1)
-    on.main { writes(pen, page = 1) }
-    pen.rests()
+    writes(pen, page = 1)
     goes("$bridle   written on   you're here", 1)
     goes("First page", 0)
     on.main { Its(desk).call(CONTENTS) }
@@ -90,7 +88,7 @@ internal class Listing(private val on: Inside) {
   /** Writes a line on another page, which needn't show. */
   private fun writes(pen: Penned, page: Int) {
     val its = pen.stroke(x = 100f, y = 300f) as StampAnnotation
-    pen.undo.add(listOf(StampAnnotation(page, its.bounds, its.pdfObjects)))
+    pen.write(StampAnnotation(page, its.bounds, its.pdfObjects))
   }
 
   /** The screen is busy when a newer copy comes: it isn't put there, also not a moment later. */

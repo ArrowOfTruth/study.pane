@@ -54,9 +54,12 @@ internal class Penned(private val on: Inside, more: Intent.() -> Unit = {}) {
     on.wait("the history at rest") { !undo.isBusy && !sheet.isSaving() && !desk.rub.isBusy() }
   }
 
-  /** Writes these, as one step. */
+  /** Writes these, as one step. The page was just touched then, so no save starts by itself. */
   fun write(vararg pieces: PdfAnnotation) {
-    on.main { undo.add(pieces.toList()) }
+    on.main {
+      desk.rest.touch()
+      undo.add(pieces.toList())
+    }
     rests()
   }
 
