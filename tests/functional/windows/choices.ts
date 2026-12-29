@@ -232,6 +232,28 @@ export const run: WindowTest['run'] = async t => {
     'and syncs like any other',
   );
   await quiet();
+  // written right after a newer one was put in its place, before anything else
+  const {linkSync, renameSync} = fs;
+  const then =
+    (real: (from: fs.PathLike, to: fs.PathLike) => void) =>
+    (from: fs.PathLike, to: fs.PathLike) => {
+      real(from, to);
+      if (to !== path.join(MINE, other)) return;
+      Object.assign(fs, {linkSync, renameSync});
+      fs.writeFileSync(to, 'D');
+    };
+  Object.assign(fs, {linkSync: then(linkSync), renameSync: then(renameSync)});
+  s.fake.put(`${T}/${other}`, Buffer.from('C'), Date.now());
+  s.tell();
+  const isSent = await until(
+    () => String(sure(s).fake.files(T).get(other)) === 'D',
+  );
+  const isDone = await says('Everything is up to date');
+  say(
+    isSent && isDone,
+    'one that is written just as a newer one came goes up, and everything is up to date only then',
+    {isSent, isDone},
+  );
   await click('older');
   await until(() => opened.length);
   const older = path.join(sure(opened.pop()), '');

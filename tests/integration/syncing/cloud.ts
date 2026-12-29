@@ -383,6 +383,99 @@ void test('older copies go after a while, and a choice counts only for what was 
   assert.deepEqual(Object.keys((await c.run()).asks), ['k/b.md']);
 });
 
+/** Have this file written once, right after it was read to its end. */
+function onceRead(t: TestContext, file: string, write: () => void) {
+  const {createReadStream} = fs;
+  let isDone = false;
+  t.mock.method(
+    fs,
+    'createReadStream',
+    (...a: Parameters<typeof createReadStream>) => {
+      const its = createReadStream(...a);
+      if (a[0] === file && !isDone) {
+        isDone = true;
+        its.on('end', write);
+      }
+      return its;
+    },
+  );
+}
+
+void test('what is written here at any moment of a sync goes up', async t => {
+  const {c, drive, at, there} = await same(t);
+  const file = at('k/a.md');
+  const goes = async (moment: string) => {
+    await c.run();
+    t.mock.restoreAll();
+    await c.run(); // the one that the change itself starts
+    assert.equal(fs.readFileSync(file, 'utf8'), moment);
+    assert.equal(there()['k/a.md'], moment);
+    assert.deepEqual(c.copies(), []);
+  };
+  const {list} = c;
+  t.mock.method(c, 'list', () => {
+    const all = list.call(c);
+    fs.writeFileSync(file, 'before it is read');
+    return all;
+  });
+  await goes('before it is read');
+  fs.writeFileSync(file, 'first');
+  onceRead(t, file, () => fs.writeFileSync(file, 'once it was read'));
+  await goes('once it was read');
+  const {upload} = drive;
+  for (const moment of ['on its way', 'right after it']) {
+    fs.writeFileSync(file, 'first');
+    let isDone = false;
+    t.mock.method(drive, 'upload', async (...a: Parameters<typeof upload>) => {
+      const write = () => {
+        if (!isDone) fs.writeFileSync(file, moment);
+        isDone = true;
+      };
+      if (moment === 'on its way') write();
+      const its = await upload.apply(drive, a);
+      write();
+      return its;
+    });
+    await goes(moment);
+  }
+});
+
+void test('one that is written here right after a newer one took its place goes up', async t => {
+  const {c, drive, at, there} = await same(t);
+  const file = at('k/a.md');
+  drive.put(`${T}/k/a.md`, Buffer.from('newer'), later);
+  const {linkSync, renameSync} = fs;
+  const then =
+    (real: (from: string, to: string) => void) =>
+    (from: string, to: string) => {
+      real(from, to);
+      if (to === file) fs.writeFileSync(file, 'mine');
+    };
+  t.mock.method(fs, 'linkSync', then(linkSync));
+  t.mock.method(fs, 'renameSync', then(renameSync));
+  await c.run();
+  t.mock.restoreAll();
+  await c.run();
+  assert.equal(fs.readFileSync(file, 'utf8'), 'mine');
+  assert.equal(there()['k/a.md'], 'mine');
+});
+
+void test('one that is written twice in one tick of the clock, with the same length, goes up', async t => {
+  const {c, at, there} = await same(t);
+  const file = at('k/a.md');
+  const tick = new Date();
+  const write = (text: string) => {
+    fs.writeFileSync(file, text);
+    fs.utimesSync(file, tick, tick);
+  };
+  write('a'); // as it was, only the time is new
+  onceRead(t, file, () => write('b'));
+  await c.run();
+  t.mock.restoreAll();
+  await c.run();
+  assert.equal(there()['k/a.md'], 'b');
+});
+
 void test('from another disk a file is copied into place, and whole', async t => {
   const {c, drive, at} = await same(t);
   const {renameSync} = fs;

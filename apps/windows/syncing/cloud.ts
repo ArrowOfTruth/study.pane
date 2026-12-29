@@ -106,6 +106,8 @@ const ALL = 6 * 3_600_000;
 const MANY = 25;
 const ROOM = 2_000_000_000; // left free on the disk
 const KEEP = 30 * 86_400_000; // how long a replaced file stays
+// ms: a disk can give two writes this close together the same time
+const TICK = 3000;
 
 /**
  * What to do, from the check values of the file here, in OneDrive, and the last
@@ -701,6 +703,8 @@ class Cloud {
 
   /**
    * A file's check value, worked out again only when its size or time changed.
+   * One that was written only just now is always read again the next time: it can
+   * be written once more with the same size and time.
    */
   async hash(p: string, s: fs.Stats) {
     const f = this.state.files[p];
@@ -710,11 +714,16 @@ class Cloud {
     if (now.size !== s.size || now.mtimeMs !== s.mtimeMs) {
       throw new Error('it was written meanwhile');
     }
-    Object.assign(this.entry(p), {h, s: s.size, t: s.mtimeMs});
+    const its = this.entry(p);
+    Object.assign(its, {h, s: s.size, t: s.mtimeMs});
+    if (Math.abs(Date.now() - s.mtimeMs) < TICK) delete its.t;
     return h;
   }
-  known(p: string, h: string) {
-    const s = fs.statSync(this.file(p));
+  /**
+   * One that came. s: its size and time from before it was put in place, so what
+   * is written here right after that is never taken for OneDrive's.
+   */
+  known(p: string, h: string, s: Seen) {
     this.state.files[p] = {b: h, h, s: s.size, t: s.mtimeMs};
   }
 
@@ -778,8 +787,9 @@ class Cloud {
         await this.older(p, up);
         fs.mkdirSync(path.dirname(up), {recursive: true});
         fs.utimesSync(part, new Date(), new Date(now.time || this.now()));
+        const its = fs.statSync(part);
         put(part, up);
-        this.known(p, now.hash);
+        this.known(p, now.hash, its);
         delete this.state.asks[p];
         this.came++;
         // how long it was on its way
@@ -914,7 +924,7 @@ class Cloud {
     try {
       const s = fs.statSync(f);
       const k = this.state.files[p];
-      if (k?.h !== was || k.s !== s.size || k.t !== s.mtimeMs) {
+      if (k?.h !== was || k.s !== s.size || (k.t ?? s.mtimeMs) !== s.mtimeMs) {
         this.again = true;
         return;
       }
@@ -1092,7 +1102,9 @@ class Cloud {
     const f = this.file(p);
     const k = this.state.files[p];
     const s = fs.statSync(f);
-    if (k?.h !== was || k.s !== s.size || k.t !== s.mtimeMs) return false;
+    if (k?.h !== was || k.s !== s.size || (k.t ?? s.mtimeMs) !== s.mtimeMs) {
+      return false;
+    }
     fs.renameSync(f, beside(f));
     delete this.state.asks[p];
     return true;
@@ -1266,6 +1278,8 @@ const dayOf = (s: string) => {
   const [y = 0, month = 0, ...rest] = m.slice(1).map(Number);
   return Number(new Date(y, month - 1, ...rest));
 };
+/** The size and time of a file, from before it was read. */
+type Seen = Pick<fs.Stats, 'mtimeMs' | 'size'>;
 /** Move a file into place, from another disk too. */
 function put(from: string, to: string) {
   try {
