@@ -54,7 +54,9 @@ function ground(t: TestContext) {
     make,
     // oxlint-disable-next-line typescript/require-await -- it waits for it, as for the recycle bin
     trash: async (at: string) => {
-      fs.renameSync(at, bin);
+      // no rename: Windows can still hold a folder that was just in use
+      fs.cpSync(at, bin, {recursive: true, preserveTimestamps: true});
+      fs.rmSync(at, {recursive: true, maxRetries: 10});
     },
     here: (p: string) => fs.readFileSync(path.join(to, p), 'utf8'),
     names: (p: string) => fs.readdirSync(path.dirname(path.join(to, p))),

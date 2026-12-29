@@ -576,12 +576,14 @@ void test('the pane is ended while a newer one takes its place: what was here is
   });
   await c.run();
   t.mock.restoreAll();
-  const root = path.join(left, 'r');
-  // what's known goes with the folder's place, so it's put where that was
-  fs.rmSync(d, {recursive: true});
-  fs.renameSync(left, d);
+  // what's known goes with the folder's place, so the files are put back there.
+  // The folders stay: Windows can still hold one that was just in use
+  for (const p of fs.readdirSync(d, {withFileTypes: true, recursive: true})) {
+    if (p.isFile()) fs.rmSync(path.join(p.parentPath, p.name));
+  }
+  fs.cpSync(left, d, {recursive: true, preserveTimestamps: true});
   const next = new Cloud({root: at(''), keep: c.keep, drive, where: T});
-  assert.ok(!fs.existsSync(root) && !fs.existsSync(file));
+  assert.ok(!fs.existsSync(file));
   assert.equal(fs.readFileSync(at('k/a.copy.2.md'), 'utf8'), 'a');
   await next.run();
   assert.equal(fs.readFileSync(file, 'utf8'), 'newer');
