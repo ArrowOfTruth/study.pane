@@ -4,13 +4,33 @@ import './no.keys.ts';
 import {keptHere} from './kept.ts';
 import {editor} from '../../shared/page/editor.ts';
 import * as notebook from '../../shared/rules/notebook.ts';
+import type {Open} from '../../shared/page/editor.ts';
+import type {Pane} from '../../shared/page/pane.ts';
 
+/** All this page asks of `pane` (editor.ts): the rest of it isn't here. */
+type TypedPane = Pick<Pane, 'keep' | 'stopped'>;
+
+/* oxlint-disable typescript/require-await -- pane answers with a promise, as on the computer, and a throw is a refused one */
+// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- it stands in for pane with what its page asks
 window.pane = {
   keep: async (...a) => keptHere.say(...a),
   stopped: async kind => keptHere.stopped(kind),
-};
-const [course, key] = decodeURIComponent(location.hash.slice(1)).split('|');
+} satisfies TypedPane as Pane;
+/* oxlint-enable typescript/require-await */
+// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the address has both (Typed.kt)
+const [course, key] = decodeURIComponent(location.hash.slice(1)).split('|') as [
+  string,
+  string,
+];
 const was = notebook.gather(keptHere.files('notes', course)).notes[key];
-editor.begin({c: {code: course}, key, html: '', at: 0, saw: {}, ...was});
+// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- only the editor is on this page, and it reads no more of a note than this (editor.ts)
+editor.begin({
+  c: {code: course},
+  key,
+  html: '',
+  at: 0,
+  saw: {},
+  ...was,
+} as Open);
 document.body.append(editor.typing());
 window.leaving = () => editor.done();

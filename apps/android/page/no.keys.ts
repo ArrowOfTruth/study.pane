@@ -13,7 +13,7 @@ addEventListener(
   },
   true,
 );
-for (const type of ['keydown', 'keyup']) {
+for (const type of ['keydown', 'keyup'] as const) {
   addEventListener(
     type,
     e => {

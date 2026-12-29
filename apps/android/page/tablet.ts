@@ -7,10 +7,80 @@ import {noKeys} from './no.keys.ts';
 import {app} from '../../shared/page/app.ts';
 import * as cards from '../../shared/rules/cards.ts';
 import * as maps from '../../shared/rules/maps.ts';
+import type {DeckList} from '../../shared/rules/deck.ts';
 import * as rules from '../../shared/rules/rules.ts';
+import {readOwn, sure, wordsOf} from '../../shared/rules/sure.ts';
 import {YOURS} from '../../shared/rules/yours.ts';
+import {one} from '../../shared/page/el.ts';
+import type {
+  HowToOpen,
+  Pane,
+  SyncState,
+  Yours,
+} from '../../shared/page/pane.ts';
+import type {Piece, Progressed} from '../../shared/rules/list.ts';
+import type {
+  AppItem,
+  AppUnit,
+  Here,
+  Kept,
+  Snapshot,
+  SyncStatus,
+  TabletDevice,
+  VidSpot,
+} from './device.ts';
 
-let last = null;
+declare const device: TabletDevice;
+/** The one put on window below. */
+declare const edges: () => void;
+
+/**
+ * What isn't here: what goes with the computer's own windows (a PDF's, a vid's,
+ * and the answers'), its keys, its own syncing, and its updates. Nothing on the
+ * main screen asks for any of it.
+ */
+type NotHere =
+  | 'answers'
+  | 'asOf'
+  | 'catching'
+  | 'flip'
+  | 'following'
+  | 'full'
+  | 'github'
+  | 'hasWindow'
+  | 'jump'
+  | 'leave'
+  | 'marks'
+  | 'onAnswersClosed'
+  | 'onClear'
+  | 'onFull'
+  | 'onGo'
+  | 'onMouse'
+  | 'onSyncing'
+  | 'onTime'
+  | 'onWindow'
+  | 'openAnswers'
+  | 'page'
+  | 'pageNow'
+  | 'place'
+  | 'quit'
+  | 'setKeys'
+  | 'sheet'
+  | 'source'
+  | 'spread'
+  | 'syncing'
+  | 'syncs'
+  | 'takenKeys'
+  | 'time'
+  | 'touch'
+  | 'unblur'
+  | 'update'
+  | 'vid'
+  | 'watched';
+/** All of pane but those: what's put on the main screen's page below. */
+type TabletPane = Omit<Pane, NotHere>;
+
+let last: Snapshot | null = null;
 let changed = () => {};
 let stamp = '';
 let tooNew = false;
@@ -19,10 +89,14 @@ let problem = '';
 const {when} = rules;
 
 /** The parts of a vid watched here add to those the snapshot has. */
-function seen(i, e) {
+function seen(
+  i: Progressed & {length?: number; watched?: Piece[]},
+  e: rules.Entry,
+) {
   if (!e.watched) return;
-  i.length ||= e.length;
-  i.watched = rules.join([...(i.watched || []), ...e.watched]);
+  // oxlint-disable-next-line typescript/no-non-null-assertion -- what was watched comes with how long the vid is (Playing.kt)
+  i.length ||= e.length!;
+  i.watched = rules.join([...(i.watched ?? []), ...e.watched]);
   i.share = Math.max(i.share, rules.share(i));
 }
 
@@ -30,36 +104,39 @@ function seen(i, e) {
  * Put the progress made here over the snapshot's: a change made here counts at
  * once, and until the computer has a newer one.
  */
-function overlay(d) {
+function overlay(d: Snapshot) {
   waiting = 0;
   for (const c of d.courses) {
-    let own;
+    let own: rules.ProgressFile['items'];
     try {
-      own = keptHere.own('progress', c.code).items;
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- 'progress' reads its own kind of file (rules.ts)
+      own = (keptHere.own('progress', c.code) as rules.ProgressFile).items;
     } catch (e) {
-      problem = `Progress you made here for ${c.name} can't be used: ${e.message}.`;
+      problem = `Progress you made here for ${c.name} can't be used: ${wordsOf(e)}.`;
       continue;
     }
     for (const i of c.groups.flatMap(g => g.units).flatMap(u => u.items)) {
       const e = own[i.id];
-      if (!e || !e.set) continue;
+      if (!e?.set) continue;
       seen(i, e);
-      if (e.set.at > (i.atSet || 0)) {
+      if ((e.set.at ?? 0) > (i.atSet || 0)) {
         Object.assign(i, {at: e.at, atSet: e.set.at});
       }
-      if (e.set.planned > (i.plannedSet || 0)) {
+      if ((e.set.planned ?? 0) > (i.plannedSet || 0)) {
         Object.assign(i, {planned: e.planned, plannedSet: e.set.planned});
       }
-      if (!(e.set.done > (i.set || 0))) continue;
-      i.done = e.done;
-      i.set = e.set.done;
+      if (!((e.set.done ?? 0) > (i.set || 0))) continue;
+      // oxlint-disable-next-line typescript/no-non-null-assertion -- with a time for done, there is a done: a time, or null
+      i.done = e.done!;
+      // oxlint-disable-next-line typescript/no-non-null-assertion -- it's newer than i.set, so it's there
+      i.set = e.set.done!;
       waiting++;
     }
   }
 }
 
 window.edges = () => {
-  const [above, below] = JSON.parse(device.edges());
+  const [above, below] = readOwn<[number, number]>(device.edges());
   const {style} = document.documentElement;
   style.setProperty('--above', `${above}px`);
   style.setProperty('--below', `${below}px`);
@@ -70,12 +147,12 @@ edges();
  * What a file is: on this device, or in OneDrive, where the app can get it when
  * you open it.
  */
-const has = f => device.has(f) || far.has(f);
-const away = f =>
+const has = (f: string) => device.has(f) || far.has(f);
+const away = (f: string) =>
   device.has(f)
     ? null
     : {wrong: "It isn't on this device yet. It comes with the next sync."};
-let far = new Set();
+let far = new Set<string>();
 
 /**
  * The newest snapshot, with only the files you can open here. A half-synced one
@@ -84,14 +161,14 @@ let far = new Set();
 function read() {
   problem = '';
   try {
-    const d = JSON.parse(device.snapshot());
+    const d = readOwn<Snapshot>(device.snapshot());
     tooNew = d.format > rules.SNAPSHOT;
     if (tooNew) return last;
-    far = new Set(JSON.parse(device.far()));
-    const here = x => {
+    far = new Set(readOwn<string[]>(device.far()));
+    const here = (x: {file?: string | false | null}) => {
       if (x.file && !has(x.file)) x.file = false;
     };
-    const link = l => {
+    const link = (l: {file?: string | false | null; gone?: boolean}) => {
       here(l);
       l.gone = !l.file;
     };
@@ -119,14 +196,16 @@ function read() {
  * it. A book goes by its wksht's key, and each of its sections says so.
  */
 function tellVids() {
-  const out = {};
-  for (const c of last.courses) {
+  const out: Record<string, Kept> = {};
+  for (const c of sure(last, 'the list').courses) {
     for (const u of c.groups.flatMap(g => g.units)) {
       for (const i of u.items) {
-        const key = x => `${c.code}|${x.id}`;
+        const key = (x: AppItem) => `${c.code}|${x.id}`;
         if (i.type === 'vid' && i.file) {
           const w = u.items.find(x => x.type === 'vidwksht' && x.of === i.id);
-          const b = u.items.find(x => x.type === 'reading' && x.file);
+          const b = u.items.find(
+            (x): x is Here<'reading'> => x.type === 'reading' && !!x.file,
+          );
           const map = u.links.find(l => l.kind === 'concept.map' && !l.gone);
           out[key(i)] = {
             file: i.file,
@@ -135,9 +214,9 @@ function tellVids() {
             by: i.by || '',
             done: !!i.done,
             at: rules.resumeAt(i),
-            watched: i.watched || [],
+            watched: i.watched ?? [],
             captions: i.captions || '',
-            turns: w?.turns || [],
+            turns: w?.turns ?? [],
             wksht: w?.file || '',
             map: map?.file || '',
             ...(b && {
@@ -153,15 +232,16 @@ function tellVids() {
         }
         if (i.type !== 'wksht' || !i.file) continue;
         const all = u.items.filter(
-          x => x.type === 'reading' && x.book === i.book && x.file,
+          (x): x is Here<'reading'> =>
+            x.type === 'reading' && x.book === i.book && !!x.file,
         );
-        const its = all.filter(x => x.file === all[0].file);
+        const its = all.filter(x => x.file === all[0]?.file);
         if (!its.length) continue;
         out[key(i)] = {
-          file: its[0].file,
+          file: sure(its[0], 'its first section').file,
           title: u.title,
           done: !!i.done,
-          turns: i.turns || [],
+          turns: i.turns ?? [],
           wksht: i.file,
           sections: its.map(x => ({
             key: key(x),
@@ -186,8 +266,8 @@ let said = '';
  * How syncing is going, for the Sync button (tools.ts): its state, how many
  * files wait, and all of it in words.
  */
-function status() {
-  const s = JSON.parse(device.sync());
+function status(): SyncState {
+  const s = readOwn<SyncStatus>(device.sync());
   const waits = s.waiting
     ? `${s.waiting} ${s.waiting === 1 ? 'file waits' : 'files wait'} to go to OneDrive.`
     : '';
@@ -198,7 +278,7 @@ function status() {
       waits ||
       (s.last ? `Synced ${when(s.last)}.` : 'Nothing has synced yet.');
   return {
-    asOf: last && last.saved,
+    asOf: last === null ? null : last.saved,
     state: !s.on
       ? 'off'
       : s.doing
@@ -228,15 +308,15 @@ function status() {
 function top() {
   if (app.apart.OWN) return; // the main page says it
   const bar = document.querySelector('#tabletbar');
-  const out = [];
-  const button = (text, f) => {
+  const out: HTMLDivElement[] = [];
+  const button = (text: string, f: () => void) => {
     const b = document.createElement('button');
     b.className = 'btn main';
     b.textContent = text;
     b.onclick = f;
     return b;
   };
-  const line = (text, b) => {
+  const line = (text: string, b?: HTMLButtonElement) => {
     const d = document.createElement('div');
     const s = document.createElement('span');
     s.textContent = text;
@@ -244,7 +324,7 @@ function top() {
     if (b) d.append(b);
     out.push(d);
   };
-  const s = JSON.parse(device.sync());
+  const s = readOwn<SyncStatus>(device.sync());
   const v = device.update();
   if (!s.on) {
     line(
@@ -253,7 +333,10 @@ function top() {
         : 'Everything comes from your OneDrive. Sign in to begin.',
       button('Sign in', () => device.drive()),
     );
-    if (!last) return finish();
+    if (!last) {
+      finish();
+      return;
+    }
   }
   if (v) {
     line(
@@ -287,10 +370,10 @@ function top() {
     const now = out.map(x => x.textContent).join('\n');
     if (now !== said) {
       said = now;
-      bar.replaceChildren(...out);
+      sure(bar, '#tabletbar').replaceChildren(...out);
     }
     // no list yet: only what's above
-    document.querySelector('.app').classList.toggle('bare', !last);
+    one('.app').classList.toggle('bare', !last);
   }
 }
 
@@ -298,8 +381,14 @@ function top() {
  * Change an item in this device's own progress, and send it. Gives it as it is
  * then, and what went wrong if it waits to be written.
  */
-function put(key, i, patch, now, newest) {
-  const course = key.split('|')[0];
+function put(
+  key: string,
+  i: {readonly id: string},
+  patch: rules.Progress,
+  now: number,
+  newest: number,
+) {
+  const course = key.split('|')[0] ?? '';
   const wrong = keptHere.keep('progress', course, {
     id: i.id,
     patch,
@@ -307,11 +396,14 @@ function put(key, i, patch, now, newest) {
     newest,
   });
   keptHere.stopped('progress');
-  const e = keptHere.own('progress', course).items[i.id];
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- what this app kept has when each part changed
+  const e = (keptHere.own('progress', course) as rules.ProgressFile).items[
+    i.id
+  ] as rules.Merged | undefined;
   if (!e) throw new Error(wrong);
   return {e, wrong};
 }
-function mark(key, i, done, at) {
+function mark(key: string, i: AppItem, done: boolean | number, at: number) {
   const {e, wrong} = put(
     key,
     i,
@@ -329,8 +421,8 @@ function mark(key, i, done, at) {
  * remembers which, as it holds what waits. Gives what went wrong, or nothing
  * once it's written.
  */
-function take(of, was, change) {
-  const taken = JSON.parse(device.held('taken') || '{}');
+function take(of: string, was: string, change: () => string) {
+  const taken = readOwn<Record<string, string>>(device.held('taken') || '{}');
   const wrong = taken[of] === was ? keptHere.stopped('progress') : change();
   if (wrong) taken[of] = was;
   else delete taken[of];
@@ -341,15 +433,17 @@ function take(of, was, change) {
 /** Write down what was marked on the wksht screen. */
 function takeMarks() {
   if (!last || tooNew) return;
-  for (const [key, was] of Object.entries(JSON.parse(device.marks()))) {
+  const marks = readOwn<Record<string, string>>(device.marks());
+  for (const [key, was] of Object.entries(marks)) {
     const i = items().find(([k]) => k === key)?.[1];
-    const [done, at] = was.split(' ').map(Number);
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- it says "1 <ms>" or "0 <ms>" (Store.kt)
+    const [done, at] = was.split(' ').map(Number) as [number, number];
     try {
       const wrong = i && take(`mark ${key}`, was, () => mark(key, i, done, at));
       if (wrong) throw new Error(wrong);
       device.marked(key, was);
     } catch (e) {
-      problem = `What you marked on a wksht couldn't be saved yet: ${e.message}.`;
+      problem = `What you marked on a wksht couldn't be saved yet: ${wordsOf(e)}.`;
     }
   }
 }
@@ -357,13 +451,14 @@ function takeMarks() {
 /** Write down how far you got in the vids played and the books read here. */
 function takeSpots() {
   if (!last || tooNew) return;
-  for (const [key, was] of Object.entries(JSON.parse(device.spots()))) {
+  const spots = readOwn<Record<string, string>>(device.spots());
+  for (const [key, was] of Object.entries(spots)) {
     const i = items().find(([k]) => k === key)?.[1];
     try {
       const wrong =
         i &&
         take(`spot ${key}`, was, () => {
-          const s = JSON.parse(was);
+          const s = readOwn<VidSpot>(was); // a book's has only `at` and `when`
           const {e, wrong: why} = put(
             key,
             i,
@@ -380,7 +475,7 @@ function takeSpots() {
       if (wrong) throw new Error(wrong);
       device.spotted(key, was);
     } catch (e) {
-      problem = `Your place in a vid or a book couldn't be saved yet: ${e.message}.`;
+      problem = `Your place in a vid or a book couldn't be saved yet: ${wordsOf(e)}.`;
     }
   }
   tellVids();
@@ -404,20 +499,22 @@ setInterval(() => {
  * What this app itself has to go with a kind of what's yours. `stamp` changes
  * when it does.
  */
-const WITH = {
+const WITH: Partial<
+  Record<string, () => {stamp: unknown; read: () => Partial<Yours>}>
+> = {
   cards: () => ({
     stamp: device.cardStamp(),
     read() {
       // the list of them
-      let list = {courses: {}};
-      const problems = [];
+      let list: DeckList & {readonly format?: number} = {courses: {}};
+      const problems: string[] = [];
       try {
         const text = device.text(`${CARDS}cards.json`);
-        if (text) list = JSON.parse(text);
+        if (text) list = readOwn(text);
       } catch (e) {
-        problems.push(`The list of flashcards can't be read (${e.message}).`);
+        problems.push(`The list of flashcards can't be read (${wordsOf(e)}).`);
       }
-      if (list.format > cards.FORMAT) {
+      if ((list.format ?? 0) > cards.FORMAT) {
         list = {courses: {}};
         problems.push(
           'This version of the app is too old to show your newest flashcards.',
@@ -429,32 +526,49 @@ const WITH = {
   // which classes have something written with the pen
   notes: () => {
     const its = Object.fromEntries(
-      last.courses.map(c => [
+      sure(last, 'the list').courses.map((c): [string, string[]] => [
         c.code,
-        JSON.parse(device.written(c.folder || c.code)),
+        readOwn<string[]>(device.written(c.folder || c.code)),
       ]),
     );
     return {stamp: its, read: () => ({written: its})};
   },
 };
-const items = () =>
-  last.courses.flatMap(c =>
+const items = (): Array<[key: string, item: AppItem]> =>
+  sure(last, 'the list').courses.flatMap(c =>
     c.groups.flatMap(g =>
-      g.units.flatMap(u => u.items.map(i => [`${c.code}|${i.id}`, i])),
+      g.units.flatMap(u =>
+        u.items.map((i): [string, AppItem] => [`${c.code}|${i.id}`, i]),
+      ),
     ),
   );
-const unitOf = key =>
-  last.courses
-    .find(c => c.code === key.split('|')[0])
-    .groups.flatMap(g => g.units)
-    .find(u => u.items.some(x => `${key.split('|')[0]}|${x.id}` === key));
-const fileOf = (course, at, kind) => {
-  const u = last.courses
-    .find(c => c.code === course)
-    .groups.flatMap(g => g.units)
-    .find(x => x.path === at);
+const courseOf = (code: string | undefined) =>
+  sure(
+    sure(last, 'the list').courses.find(c => c.code === code),
+    'that course',
+  );
+const unitOf = (key: string) =>
+  sure(
+    courseOf(key.split('|')[0])
+      .groups.flatMap(g => g.units)
+      .find(u => u.items.some(x => `${key.split('|')[0]}|${x.id}` === key)),
+    'its chapter',
+  );
+const fileOf = (
+  course: string,
+  at: string,
+  kind: string,
+): [unit: AppUnit, file: string | false | null | undefined] => {
+  const u = sure(
+    courseOf(course)
+      .groups.flatMap(g => g.units)
+      .find(x => x.path === at),
+    'that chapter',
+  );
   return [u, u.links.find(l => l.kind === kind && !l.gone)?.file];
 };
+/* oxlint-disable typescript/require-await -- pane answers with a promise, as on the computer, and a throw is a refused one */
+// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- it stands in for pane, but for NotHere. As TabletPane first: what's worked out for the object itself can't be compared with all of pane
 window.pane = {
   // vids from this device, or OneDrive, and a pen to write an answer with
   can: {
@@ -477,7 +591,7 @@ window.pane = {
     takeMarks();
     takeSpots();
     top();
-    return d || {courses: [], problems: []};
+    return d ?? {courses: [], problems: []};
   },
   mark: (key, done) => {
     const i = items().find(([k]) => k === key)?.[1];
@@ -486,7 +600,7 @@ window.pane = {
     try {
       failed = mark(key, i, done, Date.now());
     } catch (e) {
-      failed = e.message;
+      failed = wordsOf(e);
     }
     changed();
     if (failed) device.say(`Couldn't save that progress: ${failed}.`);
@@ -500,7 +614,7 @@ window.pane = {
       Object.assign(i, {planned: day, plannedSet: e.set.planned});
       if (wrong) device.say(`Couldn't save that day: ${wrong}.`);
     } catch (e) {
-      device.say(`Couldn't save that day: ${e.message}.`);
+      device.say(`Couldn't save that day: ${wordsOf(e)}.`);
     }
     changed();
   },
@@ -512,7 +626,7 @@ window.pane = {
   fullscreen: () => {}, // it has the whole screen already
   also: () => {}, // it has no keys
   // a part of the panel on a screen of its own (apart.ts, PartActivity.kt)
-  pop: async (id, where) => device.pop(id, JSON.stringify(where || null)),
+  pop: async (id, where) => device.pop(id, JSON.stringify(where ?? null)),
   back: async id => {
     if (app.apart.OWN === id) {
       device.left(await app.apart.leaving());
@@ -523,12 +637,12 @@ window.pane = {
   tell: async (id, what, args, at) =>
     device.tell(id, JSON.stringify([what, args, at]).slice(1, -1)),
   at: at => device.at(JSON.stringify(at)),
-  mine: async () => JSON.parse(device.place()),
+  mine: async () => readOwn(device.place()),
   began: () => device.began(),
   // some can be open already, as after an update
   onApart: f => {
     window.apartNow = f;
-    f(JSON.parse(device.parts()));
+    f(readOwn<string[]>(device.parts()));
   },
   onCall: f => {
     window.called = f;
@@ -542,24 +656,27 @@ window.pane = {
     const [u, f] = fileOf(course, at, 'concept.map');
     return !f
       ? null
-      : away(f) ||
+      : (away(f) ??
           maps.whole(
             maps.read(device.text(f)),
-            u.items.filter(i => i.type === 'reading' && !i.optional),
-          );
+            u.items.filter(
+              (i): i is Here<'reading'> => i.type === 'reading' && !i.optional,
+            ),
+          ));
   },
   courseMap: async course => {
-    const f = last.courses
-      .find(c => c.code === course)
-      .links.find(l => l.kind === 'course.map' && !l.gone)?.file;
-    return !f ? null : away(f) || maps.course(device.text(f));
+    const f = courseOf(course).links.find(
+      l => l.kind === 'course.map' && !l.gone,
+    )?.file;
+    return !f ? null : (away(f) ?? maps.course(device.text(f)));
   },
   yours: async (kind, was) => {
     // one kind of what's yours, from every device
     if (!last) return null;
     const more = WITH[kind]?.();
+    const {ext, whole} = sure(YOURS[kind], kind);
     const now = JSON.stringify([
-      device.stampOf(YOURS[kind].ext),
+      device.stampOf(ext),
       more?.stamp,
       keptHere.waits(kind),
     ]);
@@ -568,10 +685,10 @@ window.pane = {
       : {
           stamp: now,
           files: Object.fromEntries(
-            (YOURS[kind].whole
-              ? [YOURS[kind].whole]
-              : last.courses.map(c => c.code)
-            ).map(c => [c, keptHere.files(kind, c)]),
+            (whole ? [whole] : last.courses.map(c => c.code)).map(c => [
+              c,
+              keptHere.files(kind, c),
+            ]),
           ),
           problems: [],
           ...more?.read(),
@@ -582,25 +699,26 @@ window.pane = {
   stopped: async kind => keptHere.stopped(kind),
   picture: async name => device.picture(CARDS + name),
   write: (course, path, head) => {
-    const c = last.courses.find(x => x.code === course);
-    device.pen(`${c.folder || c.code}/${path}`, head);
+    const c = courseOf(course);
+    // oxlint-disable-next-line typescript/no-non-null-assertion -- notes.ts, which alone asks, always hands it over
+    device.pen(`${c.folder || c.code}/${path}`, head!);
   },
   // a small picture of it
   note: async (course, path) => {
-    const c = last.courses.find(x => x.code === course);
+    const c = courseOf(course);
     return device.note(`${c.folder || c.code}/${path}`);
   },
   guide: async (course, at) => {
     // its study guide's page
     const [, f] = fileOf(course, at, 'study.guide');
-    return f ? away(f) || {html: device.text(f)} : null;
+    return f ? (away(f) ?? {html: device.text(f)}) : null;
   },
   // part: the section's of its wksht, or of the answers
-  open: (key, {page, part, marks, at} = {}) => {
+  open: (key, {page, part, marks, at}: HowToOpen = {}) => {
     const i = items().find(([k]) => k === key)?.[1];
     if (!i) return;
     if (part && i.type === 'reading') {
-      const [k, w] =
+      const [k = '', w] =
         items().find(
           ([id, x]) =>
             id.startsWith(`${key.split('|')[0]}|`) &&
@@ -608,11 +726,13 @@ window.pane = {
             x.book === i.book &&
             x.file &&
             unitOf(key).items.includes(x),
-        ) || [];
+        ) ?? [];
       if (!w) return;
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- it was found by having its file
+      const file = w.file as string;
       if (part === 'answers') {
         device.read(
-          device.answers(w.file),
+          device.answers(file),
           i.part || 1,
           '',
           `${unitOf(key).label}: ${w.title}, answers`,
@@ -620,7 +740,7 @@ window.pane = {
           '',
         );
       } else {
-        device.wksht(w.file, k, false, false, i.part || 1);
+        device.wksht(file, k, false, false, i.part || 1);
       }
       return;
     }
@@ -629,14 +749,19 @@ window.pane = {
     if (i.type === 'wksht' || i.type === 'vidwksht') {
       const its = i.of ? `${key.split('|')[0]}|${i.of}` : key;
       const of = items().find(([k]) => k === its)?.[1];
-      if (i.file) device.wksht(i.file, of ? its : null, !!of?.done, !!i.of, 0);
+      if (i.file) {
+        // Kotlin's key can't be null, and this gives it where the vid it goes with isn't there: a fault, left as it was
+        // oxlint-disable-next-line typescript/no-non-null-assertion -- see the line above
+        device.wksht(i.file, (of ? its : null)!, !!of?.done, !!i.of, 0);
+      }
       return;
     }
     if (i.type === 'vid') {
       if (i.file) {
-        device.vid(key, at > 0 ? at : -1);
+        device.vid(key, at && at > 0 ? at : -1);
       } else {
-        device.web(rules.watchUrl(i, at));
+        // oxlint-disable-next-line typescript/no-non-null-assertion -- a vid always has its address (list.ts)
+        device.web(rules.watchUrl(i, at)!);
       }
       return;
     }
@@ -655,21 +780,19 @@ window.pane = {
     }
   },
   link: (course, at, n, beside, page) => {
-    const c = last.courses.find(x => x.code === course);
+    const c = sure(last, 'the list').courses.find(x => x.code === course);
     const of =
       at == null
         ? c
-        : c.groups.find(g => g.id === at) ||
-          c.groups.flatMap(g => g.units).find(u => u.path === at);
-    if (
-      of &&
-      of.links[n].file &&
-      page > 0 &&
-      /\.pdf$/i.test(of.links[n].file)
-    ) {
-      device.read(of.links[n].file, page, '', of.links[n].label, false, '');
-    } else if (of && of.links[n].file) {
-      device[beside ? 'openBeside' : 'open'](of.links[n].file);
+        : (sure(c, 'that course').groups.find(g => g.id === at) ??
+          sure(c, 'that course')
+            .groups.flatMap(g => g.units)
+            .find(u => u.path === at));
+    const l = of && sure(of.links[n], 'that button');
+    if (l?.file && page && page > 0 && /\.pdf$/i.test(l.file)) {
+      device.read(l.file, page, '', l.label, false, '');
+    } else if (l?.file) {
+      device[beside ? 'openBeside' : 'open'](l.file);
     }
   },
   settings: () => device.settings(),
@@ -679,7 +802,8 @@ window.pane = {
   onChange: f => {
     changed = f;
   },
-};
+} satisfies TabletPane as TabletPane as Pane;
+/* oxlint-enable typescript/require-await */
 // another app comes in front
 window.leaving = () => {
   app.leave();

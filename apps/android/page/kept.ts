@@ -4,13 +4,21 @@
 //   What can't be written waits, and is tried again until it is. It waits in
 // the app and not in a page (Yours.kt), so closing one drops nothing, for as
 // long as the app runs.
+import {readOwn, sure, wordsOf} from '../../shared/rules/sure.ts';
 import {YOURS} from '../../shared/rules/yours.ts';
+import type {AnyKind} from '../../shared/rules/yours.ts';
+import type {DeviceFile} from '../../shared/rules/list.ts';
+import type {NotesChange} from '../../shared/rules/notebook.ts';
+import type {YoursDevice} from './device.ts';
+
+declare const device: YoursDevice;
 
 // for each kind, the courses whose changes wait here until you stop
-const unsent = {};
+const unsent: Partial<Record<string, Set<string>>> = {};
 /** What of a kind couldn't be written, by course. */
-const held = kind => JSON.parse(device.held(kind) || '{}');
-const hold = (kind, course, waits) => {
+const held = (kind: string) =>
+  readOwn<Record<string, unknown>>(device.held(kind) || '{}');
+const hold = (kind: string, course: string, waits?: unknown) => {
   const all = held(kind);
   if (waits) all[course] = waits;
   else delete all[course];
@@ -21,8 +29,11 @@ const hold = (kind, course, waits) => {
  * one of them takes its place, so they don't pile up. One from another page
  * goes after.
  */
-const after = (before, change) => {
-  const waits = before || [];
+const after = (
+  before: readonly NotesChange[] | undefined,
+  change: NotesChange,
+) => {
+  const waits = before ?? [];
   const was = waits.find(
     w => w.key === change.key && w.note.at === change.last,
   );
@@ -37,29 +48,32 @@ const after = (before, change) => {
  * newest, so what another page typed meanwhile would be dropped. So their
  * changes wait one by one.
  */
-const ONE_BY_ONE = {
+const ONE_BY_ONE: Partial<Record<string, Pick<AnyKind, 'add' | 'join'>>> = {
   notes: {
-    add: after,
-    join: (d, changes, me) => {
-      for (const c of changes) {
-        YOURS.notes.join(d, YOURS.notes.add(undefined, c), me);
-      }
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- its own: what waits is what this gave, and a change has gone through fits()
+    add: after as AnyKind['add'],
+    join: (d, waits, me) => {
+      const {add, join} = sure(YOURS['notes'], 'notes');
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- its own: add() above gave it
+      for (const c of waits as NotesChange[]) join(d, add(undefined, c), me);
     },
   },
 };
-const kindOf = kind => ({...YOURS[kind], ...ONE_BY_ONE[kind]});
+const kindOf = (kind: string) =>
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- a kind that isn't on the list fails where it's used, in keep()'s try
+  ({...YOURS[kind], ...ONE_BY_ONE[kind]}) as AnyKind;
 /**
  * This device's own file of a course, as it is. Throws if it's there but can't
  * be read, so it's never written over.
  */
-function written(kind, course) {
-  const {ext, blank, parse} = YOURS[kind];
+function written(kind: string, course: string) {
+  const {ext, blank, parse} = sure(YOURS[kind], kind);
   const text = device.mine(course + ext);
   if (text == null) throw new Error("the file can't be opened");
   return text ? parse(text) : blank(course);
 }
 /** The same with what waits to be written in it. */
-function own(kind, course) {
+function own(kind: string, course: string) {
   const d = written(kind, course);
   const waits = held(kind)[course];
   if (waits) kindOf(kind).join(d, waits, device.name());
@@ -69,7 +83,7 @@ function own(kind, course) {
  * Keep a change here, at once, with what waits. Gives what went wrong, or
  * nothing. Without a change, only what waits.
  */
-function keep(kind, course, change) {
+function keep(kind: string, course: string, change?: unknown) {
   const its = kindOf(kind);
   const were = held(kind)[course];
   let waits = were;
@@ -89,11 +103,11 @@ function keep(kind, course, change) {
       throw new Error("the file can't be written");
     }
     if (were) hold(kind, course);
-    (unsent[kind] ||= new Set()).add(course);
+    (unsent[kind] ??= new Set()).add(course);
     return '';
   } catch (e) {
     if (waits) hold(kind, course, waits);
-    return e.message;
+    return wordsOf(e);
   }
 }
 
@@ -104,22 +118,24 @@ export const keptHere = {
    * Try what waits again, and take what's written to OneDrive. Gives what still
    * can't be written, or nothing.
    */
-  stopped(kind) {
+  stopped(kind: string) {
     let wrong = '';
     for (const course of Object.keys(held(kind))) {
       wrong = keep(kind, course) || wrong;
     }
-    for (const c of unsent[kind] || []) {
-      device.send(c + YOURS[kind].ext);
+    for (const c of unsent[kind] ?? []) {
+      device.send(c + sure(YOURS[kind], kind).ext);
     }
     unsent[kind]?.clear();
     return wrong;
   },
   /** What of this kind waits to be written, or nothing. */
-  waits: kind => device.held(kind),
+  waits: (kind: string) => device.held(kind),
   /** A course's files from every device: [{ device, text }], with what waits. */
-  files(kind, course) {
-    const all = JSON.parse(device.files(course, YOURS[kind].ext));
+  files(kind: string, course: string): DeviceFile[] {
+    const all = readOwn<DeviceFile[]>(
+      device.files(course, sure(YOURS[kind], kind).ext),
+    );
     if (!held(kind)[course]) return all;
     try {
       const d = own(kind, course);
@@ -130,9 +146,13 @@ export const keptHere = {
     }
   },
   /** The same for a page: what goes wrong is said on the screen too. */
-  say(kind, course, change) {
+  say(kind: string, course: string, change: unknown) {
     const wrong = keep(kind, course, change);
-    if (wrong) device.say(`Couldn't save your ${YOURS[kind].what}: ${wrong}.`);
+    if (wrong) {
+      device.say(
+        `Couldn't save your ${sure(YOURS[kind], kind).what}: ${wrong}.`,
+      );
+    }
     return wrong;
   },
 };
