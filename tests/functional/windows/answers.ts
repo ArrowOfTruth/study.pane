@@ -242,7 +242,8 @@ export const run: WindowTest['run'] = async t => {
   await shot(v, 'vid');
   t.app.once('will-quit', () => say(true, 'and with it the pane'));
   m.close();
-  await wait(2500);
+  // what you did last may take it 3 seconds to send (before-quit)
+  await until(() => false, 30_000);
   say(false, 'should have quit');
   t.app.exit(1);
 };

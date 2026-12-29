@@ -10,7 +10,7 @@ import type {Keys} from '../../../apps/shared/rules/keys.ts';
 import type {WindowTest} from '../../helpers/window.kit.ts';
 
 export const run: WindowTest['run'] = async t => {
-  const {say, wait, calm, until, byKind, js, shot} = t;
+  const {say, calm, until, byKind, js, shot} = t;
   const p = screen.getPrimaryDisplay();
   screen.getAllDisplays = () => [p];
   const m = sure(await until(() => byKind('main')[0]), 'the main window');
@@ -551,7 +551,8 @@ export const run: WindowTest['run'] = async t => {
     );
   });
   m.close();
-  await wait(3000);
+  // what you did last may take it 3 seconds to send (before-quit)
+  await until(() => false, 30_000);
   say(false, 'should have quit');
   t.app.exit(1);
 };

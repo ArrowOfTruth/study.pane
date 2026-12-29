@@ -10,7 +10,7 @@ import type {WindowTest} from '../../helpers/window.kit.ts';
 type Kept = Rectangle & {max?: boolean; full?: boolean};
 
 export const run: WindowTest['run'] = async t => {
-  const {say, wait, calm, until, byKind, js, shot, app, wins} = t;
+  const {say, calm, until, byKind, js, shot, app, wins} = t;
   const F = path.join(sure(process.env['STUDY_PANE_LOCAL']), 'windows.json');
   const near = (a: Rectangle, b: Rectangle) =>
     (['x', 'y', 'width', 'height'] satisfies Array<keyof Rectangle>).every(
@@ -129,7 +129,8 @@ export const run: WindowTest['run'] = async t => {
     );
     app.once('will-quit', () => say(true, 'quits'));
     m.close();
-    await wait(3000);
+    // what you did last may take it 3 seconds to send (before-quit)
+    await until(() => false, 30_000);
     say(false, 'should have quit');
     app.exit(1);
     return;
@@ -412,7 +413,8 @@ export const run: WindowTest['run'] = async t => {
   check(x, 'opened again');
   app.once('will-quit', () => say(true, 'quits'));
   m.close();
-  await wait(3000);
+  // what you did last may take it 3 seconds to send (before-quit)
+  await until(() => false, 30_000);
   say(false, 'should have quit');
   app.exit(1);
 };

@@ -454,7 +454,8 @@ export const run: WindowTest['run'] = async t => {
   await t.wait(500);
   say(!gone, 'holding X is one press');
   await one(v, 'x');
-  await t.wait(4000);
+  // what you did last may take it 3 seconds to send (before-quit)
+  await until(() => false, 30_000);
   say(false, 'should have quit');
   app.exit(1);
 };
