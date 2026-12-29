@@ -508,8 +508,8 @@ async function halt(why) {
   await pauseAndReport();
   v.removeAttribute('src');
   v.load();
-  // loading can drop the news that it paused: a press would play it now
-  $('play').setAttribute('aria-label', 'Play');
+  // loading can drop the news that it paused
+  drawPlaying();
   say(why);
 }
 /**

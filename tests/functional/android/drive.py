@@ -1708,6 +1708,21 @@ def costs() -> None:
             tap('Play')
             charge(True)
             says('so the vid stopped')
+            # play's triangle covers the button's middle: pause's two bars leave it bare
+            x0, y0, x1, y1 = (
+                int(n)
+                for n in until(
+                    lambda: re.search(
+                        r'(?:content-desc|text)="Play"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"',
+                        dump(),
+                    ),
+                    'the button named Play',
+                ).groups()
+            )
+            until(
+                lambda: min(pixel(shot(), ((x0 + x1) // 2, (y0 + y1) // 2))) > 150,
+                "play's picture on the button",
+            )
             tap('Play')
             says('It plays on Wi-Fi')
             press('back')
