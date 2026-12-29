@@ -66,6 +66,9 @@ internal class Behind(private val on: Inside) {
   private fun waits(): Boolean =
     Its(its.desk.saves).run { get<Handler>("main").hasCallbacks(get("later")) }
 
+  /** How many in a row have failed in the back. */
+  private fun fails(): Int = Its(its.desk.saves).get("fails")
+
   /**
    * It can't get into its place: what came while it was under way is kept too, right away.
    *
@@ -117,29 +120,45 @@ internal class Behind(private val on: Inside) {
     has("once there was room", 300f, 340f, 380f)
   }
 
-  /** You come back: from then on it's tried as always. */
+  /**
+   * You come back: from then on it's tried as always.
+   *
+   * And when you leave again, it starts over: the next try is right away, and not after the longer
+   * pause it had come to.
+   */
   private fun front() {
     writes(at = 420f)
     blocks(on = true)
     home()
-    on.wait("it's tried again") { waits() }
-    val back = Intent(context, WkshtActivity::class.java)
-    context.startActivity(
-      back.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT),
-    )
-    on.wait("in front") { its.screen.isFront && !waits() }
+    on.wait("it's failed more than once") { fails() > 1 }
+    back()
+    on.wait("in front") { its.screen.isFront && !waits() && fails() == 0 }
+    home()
+    SystemClock.sleep(SOON)
+    check(on.main(::fails) == 2) { "it failed ${on.main(::fails)} times, not at once and again" }
+    back()
     blocks(on = false)
     saved("it's saved in front")
     again()
     has("once you were back", 300f, 340f, 380f, 420f)
   }
 
-  /** It's closed: nothing is tried anymore. */
+  private fun back() {
+    val back = Intent(context, WkshtActivity::class.java)
+    context.startActivity(
+      back.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT),
+    )
+    on.wait("in front", its.screen::isFront)
+  }
+
+  /** It's closed: nothing is tried anymore. Here the next time would be in ten minutes. */
   private fun closes() {
     writes(at = 460f)
     blocks(on = true)
     home()
     on.wait("it's tried again") { waits() }
+    on.main { Its(its.desk.saves).set("fails", MANY) }
+    on.wait("the longest pause") { fails() > MANY && waits() }
     on.main(its.screen::finish)
     on.wait("closed", its.screen::isDestroyed)
     check(!on.main(::waits)) { "it's tried without its screen" }
@@ -153,5 +172,8 @@ internal class Behind(private val on: Inside) {
 
     /** Long enough for the first two tries, and not for the one after them, in ms. */
     const val SOON = 3000L
+
+    /** So many failed that it waits the longest (Saves). */
+    const val MANY = 8
   }
 }

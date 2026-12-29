@@ -4,6 +4,7 @@ import android.content.Intent
 import android.os.SystemClock
 import android.view.MotionEvent
 import android.view.View
+import androidx.pdf.annotation.content.KeyedPdfAnnotation
 import androidx.pdf.annotation.content.StampAnnotation
 import java.io.File
 import kotlin.math.abs
@@ -67,6 +68,14 @@ internal class Moves(private val on: Inside) {
       its.has(0)
     }
     for (at in y) its.write(its.stroke(x = LEFT, y = at))
+  }
+
+  /** Does so, and saves: that closes their outlines, which the pens' own already are. */
+  private fun saved(vararg y: Float) {
+    strokes(*y)
+    on.main { desk.saves.save() }
+    on.wait(SAVED) { desk.saves.isDone() && !sheet.isChanged() }
+    its.rests()
   }
 
   private fun rubs(vararg places: Pair<Float, Float>) {
@@ -312,9 +321,7 @@ internal class Moves(private val on: Inside) {
    * moved while the library is still at it. And it would be if the library gave no names at all.
    */
   private fun found() {
-    strokes(300f, 500f)
-    on.main { desk.saves.save() }
-    on.wait(SAVED) { desk.saves.isDone() && !sheet.isChanged() }
+    saved(300f, 500f)
     on.close(its.screen)
     its = Penned(on)
     val other = its.stroke(x = LEFT, y = 300f) as StampAnnotation
@@ -334,6 +341,44 @@ internal class Moves(private val on: Inside) {
     }
     has("without any names", 400f, 500f)
     pencil()
+    stays()
+    partly()
+  }
+
+  /** What's only picked, and not moved yet, is found again too: you can still drag it. */
+  private fun stays() {
+    saved(300f, 500f)
+    on.main {
+      desk.lasso.on(now = false)
+      Its(desk).call("pick") // or a pen is still in use, and the lasso is put away
+    }
+    unknown(isLost = true) { picks(300f, to = 300f) }
+    check(on.main(desk.lasso::page) == 0) { "it isn't picked anymore" }
+    drags(300f, to = 400f)
+    has("picked before the save", 400f, 500f)
+  }
+
+  /**
+   * Of two strokes that were moved together, one isn't found: neither is moved.
+   *
+   * The other one was moved once more by itself, and is found. But it isn't where that move began.
+   */
+  private fun partly() {
+    saved(300f, 330f)
+    unknown(isLost = true) {
+      picks(300f, to = 330f)
+      drags(300f, to = 400f)
+      shifts(430f, to = 500f)
+      on.main {
+        val (both, one) = Its(desk.lasso).get<List<Moving>>("moves")
+        check(both.from.size == 2 && one.from.size == 1) { "that's not what was to be moved" }
+        val gone = both.from.first { stroke -> !one.has(listOf(stroke)) }.key
+        val other = KeyedPdfAnnotation(gone, its.stroke(x = LEFT, y = 600f))
+        Its(both).set("from", both.from.map { if (it.key == gone) other else it })
+      }
+    }
+    check(on.main { !desk.lasso.isBusy() && desk.lasso.page() == -1 }) { "it's still picked" }
+    has("when one of them isn't found", 300f, 330f)
   }
 
   /** A large pencil stroke is in pieces, and a save rounds each: all of it is moved. */
