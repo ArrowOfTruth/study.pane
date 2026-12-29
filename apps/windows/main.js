@@ -14,6 +14,7 @@ import {
   nativeTheme,
   safeStorage,
   screen,
+  session,
   shell,
 } from 'electron';
 import fs from 'node:fs';
@@ -1516,7 +1517,40 @@ function start() {
     return {win, isNew};
   }
 
+  /**
+   * The session of the maps' windows. Such a page has all it needs in it, so
+   * here it gets itself and nothing else: no other file, nothing from the
+   * internet, no permission, and nothing is kept.
+   */
+  let alone = null;
+  function forMaps() {
+    if (alone) return alone;
+    const its = session.fromPartition('maps');
+    const at = file => `map|${path.resolve(file)}`.toLowerCase();
+    its.webRequest.onBeforeRequest((d, answer) => {
+      const win = d.webContents && BrowserWindow.fromWebContents(d.webContents);
+      const isIts =
+        d.resourceType === 'mainFrame' &&
+        /^file:/i.test(d.url) &&
+        !!win?.key.startsWith('map|') &&
+        at(win.key.slice('map|'.length)) === at(fileURLToPath(d.url));
+      answer({cancel: !isIts});
+    });
+    its.setPermissionRequestHandler((w, what, answer) => answer(false));
+    its.setPermissionCheckHandler(() => false);
+    its.on('will-download', e => e.preventDefault());
+    // what isn't a request, such as a call, finds nobody at this address
+    const ready = its.setProxy({
+      mode: 'fixed_servers',
+      proxyRules: 'http://127.0.0.1:9',
+      proxyBypassRules: '<-loopback>',
+    });
+    alone = {its, ready};
+    return alone;
+  }
+
   function openMap(file, title) {
+    const {its, ready} = forMaps();
     // the course map has a place of its own
     const ofCourse = courses.some(c => c.links.some(l => l.file === file));
     const {win, isNew} = open(
@@ -1524,10 +1558,16 @@ function start() {
       'map',
       {width: 1200, height: 900},
       title,
-      {preload: PAGE('typing.js')},
+      {preload: PAGE('typing.js'), session: its},
       ofCourse ? 'map.course' : 'map',
     );
-    if (isNew) win.loadFile(file);
+    if (!isNew) return;
+    win.webContents.setWebRTCIPHandlingPolicy('disable_non_proxied_udp');
+    ready
+      .then(() => {
+        if (!win.isDestroyed()) win.loadFile(file);
+      })
+      .catch(failed);
   }
 
   // ---- the PDF viewer
