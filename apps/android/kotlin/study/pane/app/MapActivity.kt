@@ -55,8 +55,16 @@ internal class MapActivity : Activity() {
 
   private inner class Links : WebViewClient() {
     override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
-      follow(request.url)
+      if (request.url.scheme == "file" || isPressed(view, request)) follow(request.url)
       return true
+    }
+
+    /** Says whether it's the link you just pressed: a page opens the browser no other way. */
+    private fun isPressed(view: WebView, request: WebResourceRequest): Boolean {
+      val hit = view.hitTestResult
+      return request.hasGesture() &&
+        (hit.type == WebView.HitTestResult.SRC_IMAGE_ANCHOR_TYPE ||
+          hit.extra == request.url.toString())
     }
 
     // Android ended what draws it: the map is opened again, and the app stays

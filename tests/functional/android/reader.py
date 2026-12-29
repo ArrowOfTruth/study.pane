@@ -398,7 +398,7 @@ def opens() -> None:
     """Return what a page links to.
 
     Another page opens here, a readme and a file that's gone don't, and a website or a Word file
-    goes to another app, which can read that file and nothing else.
+    goes to another app, which can read that file and nothing else. The page itself opens none.
     """
     d = 'test.999/product/study.guides/lec/ch.01'
     word, body = f'{d}/a.docx', os.urandom(5000)
@@ -414,6 +414,7 @@ def opens() -> None:
     push(
         '<body style="font-size:40px">'
         + ''.join(f'<p><a href="{a}">{n}</a></p>' for n, a in links.items())
+        + "<script>setTimeout(() => (location = 'https://by.itself.invalid/'), 300)</script>"
         + '</body>',
         f'{ROOT}/{d}/links.html',
     )
@@ -436,13 +437,14 @@ def opens() -> None:
     says('The other page')
     show()
 
-    def asked() -> int:
+    def asked(site: str = 'nothing') -> int:
         return sum(
-            'dat=https://nothing.invalid' in line and f'({APP})' in line
+            f'dat=https://{site}.invalid' in line and f'({APP})' in line
             for line in sh('logcat -d -s ActivityTaskManager:I').splitlines()
         )
 
     n = asked()
+    assert not asked('by.itself'), 'the page opened the browser by itself'
     tap('A website')
     until(
         lambda: asked() > n, 'the website in another app'
