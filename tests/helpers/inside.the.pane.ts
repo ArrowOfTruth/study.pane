@@ -248,15 +248,22 @@ const calm = async (most = 8000) => {
             w.isMaximized(),
             ...(await Promise.all(
               w.webContents.mainFrame.framesInSubtree
-                .filter(f => f.url !== 'about:srcdoc') // no script runs in it
+                // No script may run in the study guide, and Chrome says so as an
+                // error. A frame that's only just made has no address yet, or
+                // about:blank: that can be the guide's, so it isn't asked. It
+                // is looked at again once it has one (LOOK sees the guide from
+                // the page it's in)
+                .filter(f => f.url !== 'about:srcdoc')
                 // oxlint-disable-next-line typescript/promise-function-async -- the promise itself, with no step between
                 .map(f =>
-                  Promise.race([
-                    f.executeJavaScript(LOOK).catch(() => 'gone'),
-                    new Promise<string>(resolve => {
-                      setTimeout(resolve, 1500, 'no answer');
-                    }),
-                  ]),
+                  f.parent && (!f.url || f.url === 'about:blank')
+                    ? Promise.resolve('no address yet')
+                    : Promise.race([
+                        f.executeJavaScript(LOOK).catch(() => 'gone'),
+                        new Promise<string>(resolve => {
+                          setTimeout(resolve, 1500, 'no answer');
+                        }),
+                      ]),
                 ),
             )),
           ];
