@@ -48,5 +48,8 @@ Object.assign(window, {
   tools,
 });
 for (const name of Object.keys(state)) {
-  Object.defineProperty(window, name, {get: () => state[name]});
+  // by name, so it reads what's there when it's asked
+  Object.defineProperty(window, name, {
+    get: (): unknown => Reflect.get(state, name),
+  });
 }

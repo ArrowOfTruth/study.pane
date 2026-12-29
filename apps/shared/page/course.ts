@@ -3,47 +3,63 @@
 // beside it, and a topic its flashcards. It shows the lecture or the lab,
 // whichever is on: the one place to pick that is at the top of the main screen
 // (the user's choice, 2026.12.25).
-import {app, state} from './app.ts';
+import {app, on as current, state} from './app.ts';
 import {SIDES, WHOLE, plural, sidesOf} from './chapters.ts';
-import {NEXT, el, icon} from './el.ts';
+import {NEXT, byName, el, focused, icon, its as targetOf, one} from './el.ts';
 import {enlarge, fit} from './panel.ts';
 import {parts} from './parts.ts';
 import {study} from './study.ts';
+import {sure, wordsOf} from '../rules/sure.ts';
+import type {Wrong} from './parts.ts';
+import type {OrWrong} from './pane.ts';
+import type {MapChapter, MapSide, MapTopic} from '../rules/chart.ts';
+import type {Unit} from '../rules/list.ts';
+
+/** A chapter on the map, with its own on the main screen if it has one. */
+interface Shows {
+  readonly ch: MapChapter;
+  readonly u: Unit | undefined;
+  readonly topics: MapTopic[];
+}
 
 // again: draws it again where it is, for another chapter or the other side.
 // covers: whether each topic says what's in it
-let known = {};
-let again = null;
+let known: Record<string, OrWrong<MapSide[]> | null> = {};
+let again: (() => void) | null = null;
 let covers = false;
 const closed = new Set(); // the chapters you folded, by their paths
-async function draw() {
-  let all = null;
+async function draw(): Promise<HTMLElement | Wrong> {
+  let all: OrWrong<MapSide[]> | null = null;
   let says = "This map can't be drawn here.";
   let find = '';
-  const {c} = state.it;
+  const {c} = current();
   again = null;
   try {
-    known[c.code] ||= await pane.courseMap(c.code);
-    all = known[c.code];
+    known[c.code] ??= await pane.courseMap(c.code);
+    all = known[c.code] ?? null;
   } catch (e) {
-    says = `This map can't be read: ${e.message}.`;
+    says = `This map can't be read: ${wordsOf(e)}.`;
   }
-  if (!all || all.wrong) {
+  if (!all || !Array.isArray(all) || all.wrong) {
     known[c.code] = null;
-    return {wrong: (all && all.wrong) || says, of: null};
+    return {wrong: all?.wrong || says, of: null};
   }
   const root = el('div.cal.course');
   const body = () => {
-    const side = state.it.s || sidesOf(c)[0];
+    const side = current().s || sidesOf(c)[0];
     const words1 = find.toLowerCase().split(/\s+/).filter(Boolean);
-    const hit = s => words1.every(w => s.toLowerCase().includes(w));
-    const group = all.find(x => x.name === WHOLE[side]) || all[0];
-    const unitOf = ch =>
-      state.it.c.groups
-        .filter(g => g.side === side)
+    const hit = (s: string) => words1.every(w => s.toLowerCase().includes(w));
+    const group = sure(
+      all.find(x => x.name === (side && WHOLE[side])) ?? all[0],
+      'a side of the map',
+    );
+    const unitOf = (ch: MapChapter) =>
+      current()
+        .c.groups.filter(g => g.side === side)
         .flatMap(g => g.units)
         .find(u => Number(u.path.split('.').pop()) === Number(ch.c));
-    const keyOf = (ch, u) => (u ? u.path : `${side}${ch.c}`);
+    const keyOf = (ch: MapChapter, u: Unit | undefined) =>
+      u ? u.path : `${side}${ch.c}`;
     const cols = group.cols
       .map(g => ({
         g,
@@ -60,16 +76,18 @@ async function draw() {
       .filter(x => x.chs.length);
     const every = cols.flatMap(({chs}) => chs.map(({ch, u}) => keyOf(ch, u)));
     const some = every.some(k => !closed.has(k));
-    const topic = (ch, u, k) => t =>
+    const topic = (u: Unit | undefined, k: string) => (t: MapTopic) =>
       el(
         t.cards && u ? 'button.topic' : 'div.topic',
         {
           'data-k': `ct${k}${t.n}`,
           title: [t.sec, t.covers].filter(Boolean).join(': '),
           onclick:
-            t.cards &&
-            u &&
-            (() => study.topic(state.it.c, u, `${t.n} ${t.name}`)),
+            t.cards && u
+              ? () => {
+                  study.topic(current().c, u, `${t.n} ${t.name}`);
+                }
+              : null,
         },
         el('span.soft.num', t.n),
         el(
@@ -84,26 +102,28 @@ async function draw() {
         ),
         t.cards ? el('span.soft.num', `${t.cards}`) : null,
       );
-    const card = ({ch, u, topics}) => {
+    const card = ({ch, u, topics}: Shows) => {
       const k = keyOf(ch, u);
       const on = words1.length > 0 || !closed.has(k);
       const label = `${ch.pre || 'Ch '}${ch.c}`;
-      const its = (ch.parts || []).length ? ch.parts : [{a: 0, b: 999}];
+      const its: NonNullable<MapChapter['parts']> = ch.parts?.length
+        ? ch.parts
+        : [{a: 0, b: 999}];
       return el(
         'div.card3',
         el(
-          `div.chap${u && state.it.u && u.path === state.it.u.path ? '.on' : ''}`,
+          `div.chap${u && u.path === current().u?.path ? '.on' : ''}`,
           el(
             u ? 'button.what' : 'div.what',
             {
               'data-k': `cg${k}`,
               title: 'Go to this chapter',
-              onclick:
-                u &&
-                (() => {
-                  if (state.big) enlarge(false);
-                  app.show(state.it.c.code, side, u.path);
-                }),
+              onclick: u
+                ? () => {
+                    if (state.big) enlarge(false);
+                    app.show(current().c.code, side ?? '', u.path);
+                  }
+                : null,
             },
             el('strong', label),
             ` ${ch.title}`,
@@ -138,16 +158,13 @@ async function draw() {
               .filter(x => x.ts.length)
               .flatMap(({p, n, ts}) => [
                 p.name ? el(`p.part3.part-${(n % 5) + 1}`, p.name) : null,
-                ...ts.map(topic(ch, u, k)),
+                ...ts.map(topic(u, k)),
               ])
           : []),
       );
     };
-    const at =
-      document.activeElement &&
-      root.contains(document.activeElement) &&
-      document.activeElement.dataset.k;
-    root.querySelector('.over3').replaceChildren(
+    const at = focused(root);
+    one('.over3', root).replaceChildren(
       el(
         'button.btn',
         {
@@ -178,20 +195,16 @@ async function draw() {
         some ? 'Fold all' : 'Unfold all',
       ),
     );
-    root
-      .querySelector('.courses3')
-      .replaceChildren(
-        ...cols.map(({g, chs}) =>
-          el('section', el('h3', g.h), ...chs.map(x => card(x))),
-        ),
-        ...(cols.length
-          ? []
-          : [el('p.soft', `Nothing on this map has "${find}".`)]),
-      );
+    one('.courses3', root).replaceChildren(
+      ...cols.map(({g, chs}) =>
+        el('section', el('h3', g.h), ...chs.map(x => card(x))),
+      ),
+      ...(cols.length
+        ? []
+        : [el('p.soft', `Nothing on this map has "${find}".`)]),
+    );
     if (at) {
-      root
-        .querySelector(`[data-k="${CSS.escape(at)}"]`)
-        ?.focus({preventScroll: true});
+      byName(at, root)?.focus({preventScroll: true});
     }
   };
   root.append(
@@ -205,14 +218,14 @@ async function draw() {
         'aria-label': 'Find a topic',
         'data-k': 'find',
         oninput: e => {
-          find = e.target.value;
+          find = targetOf(e, HTMLInputElement).value;
           body();
         },
         onkeydown: e => {
           if (e.key === 'Escape' && find) {
             e.stopPropagation();
             find = '';
-            e.target.value = '';
+            targetOf(e, HTMLInputElement).value = '';
             body();
           }
         },
@@ -223,11 +236,13 @@ async function draw() {
   );
   let was = '';
   again = () => {
-    const now1 = state.it.key;
-    root.querySelector('.side3').textContent = [c.name, SIDES[state.it.s]]
+    const now1 = current().key;
+    const {s} = current();
+    one('.side3', root).textContent = [c.name, s ? SIDES[s] : undefined]
       .filter(Boolean)
       .join(' ');
-    if (state.it.u && was !== now1) closed.delete(state.it.u.path);
+    const {u} = current();
+    if (u && was !== now1) closed.delete(u.path);
     body();
     if (was !== now1) {
       root.querySelector('.chap.on')?.scrollIntoView({block: 'nearest'});
@@ -244,8 +259,8 @@ parts.add({
   key: 'coursekey',
   icon: 'M4 6.500l5-2 6 2 5-2v13l-5 2-6-2-5 2zM9 4.500v13M15 6.500v13',
   draw,
-  there: () => state.it.c.links.some(l => l.kind === 'course.map' && !l.gone),
-  about: () => state.it.c.code,
+  there: () => current().c.links.some(l => l.kind === 'course.map' && !l.gone),
+  about: () => current().c.code,
   drawn: () =>
     fit.querySelector('.chap.on')?.scrollIntoView({block: 'nearest'}),
   refresh: () => again?.(),

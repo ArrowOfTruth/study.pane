@@ -13,6 +13,32 @@ import {parts} from './parts.ts';
 import {shape} from './shape.ts';
 import {defaults, keyTip, readKeys} from '../rules/keys.ts';
 import * as rules from '../rules/rules.ts';
+import {sure, wordsOf} from '../rules/sure.ts';
+import type {Entry, Part} from './parts.ts';
+import type {SyncState} from './pane.ts';
+
+/** How a button looks now. n: how many of something wait. */
+interface Looks {
+  readonly name: string;
+  readonly dim?: boolean;
+  readonly warns?: boolean;
+  readonly n?: number | string | null | undefined;
+}
+/** A button of the menu. */
+interface Tool extends Looks {
+  readonly id: string;
+  /** Its action in keys.ts, and the part whose color it has. */
+  readonly key: string;
+  readonly its?: string;
+  readonly icon: string;
+  readonly title?: string;
+  readonly on?: boolean;
+  readonly off?: boolean;
+  /** The part that can have a window of its own. */
+  readonly pop?: string;
+  readonly act: (how?: string) => unknown;
+  readonly menu?: (() => Entry[] | Promise<Entry[]>) | undefined;
+}
 
 state.hot = defaults(); // until load() in main.ts has asked for yours
 const PLAN = 'M7 4h10v16H7zM10 8h4M10 11.500h4M10 15h2.500';
@@ -31,9 +57,9 @@ let told = ''; // what the Sync button says right after you press it
  * What shows it beside the chapter, or on the whole window where there's no
  * room for that.
  */
-const open = id => {
+const open = (id: string) => {
   if (apart.away(id, 'open', id)) return;
-  const {alone} = parts.of(id);
+  const {alone} = parts.its(id);
   if (alone && state.looks !== id) {
     state.before = state.looks;
     state.from = whereNow();
@@ -48,26 +74,35 @@ const open = id => {
   if (alone && !fit.contains(document.activeElement)) focusFirst();
 };
 /** A part's menu: what's in it happens there, so it's shown first. */
-const menuOf = p =>
-  p.menu &&
-  (async () =>
-    (await p.menu()).map(([text, f]) => [
-      text,
-      f &&
-        (() => {
-          open(p.id);
-          f();
-        }),
-    ]));
+const menuOf = (p: Part) => {
+  const its = p.menu;
+  return (
+    its &&
+    (async () =>
+      (await its()).map(([text, f]): Entry => [
+        text,
+        f &&
+          (() => {
+            open(p.id);
+            f();
+          }),
+      ]))
+  );
+};
 
 function sync() {
   const s = pane.status();
-  if (s.state === 'trouble' || s.state === 'off') {
-    return s.state === 'off' ? pane.signIn() : menu('sync');
+  if (s.state === 'off') {
+    pane.signIn?.();
+    return;
+  }
+  if (s.state === 'trouble') {
+    void menu('sync');
+    return;
   }
   told = 'Syncing';
   draw();
-  const say = says => {
+  const say = (says: string) => {
     told = says || '';
     draw();
     if (told) {
@@ -79,7 +114,9 @@ function sync() {
   };
   Promise.resolve(pane.sync())
     .then(say)
-    .catch(e => say(e.message));
+    .catch((e: unknown) => {
+      say(wordsOf(e));
+    });
 }
 /** The syllabus, for its key. */
 function plan() {
@@ -87,101 +124,112 @@ function plan() {
   if (t && !t.off) t.act();
 }
 /** How the Sync button looks: its word, and a number of files that wait. */
-const syncs = s =>
+const syncs = (s: SyncState): Looks =>
   told
     ? {name: told, dim: told === 'Syncing'}
     : {
+        ok: {name: 'Sync'},
         busy: {name: 'Syncing', dim: true},
         trouble: {name: 'Not synced', warns: true},
         off: {name: 'Signed out', warns: true},
         waits: {name: 'Sync', n: s.n},
-      }[s.state] || {name: 'Sync'};
+      }[s.state];
 
-function list() {
-  const plans = !state.it
+function list(): Tool[] {
+  const {it} = state;
+  const plans = !it
     ? []
-    : state.it.c.links
+    : it.c.links
         .map((l, n) => ({l, n}))
         .filter(
           ({l}) =>
             l.kind === 'syllabus' &&
             !l.gone &&
-            (!l.side || !state.it.s || l.side === state.it.s),
+            (!l.side || !it.s || l.side === it.s),
         );
   const s = pane.status();
   const sy = syncs(s);
   // the parts between them are in the order of main.html, which is the one the
   // user asked for (2026.12.25)
-  return [
+  const all: Array<Tool | false> = [
     // named and done as in every other window
-    shape.is !== 'small' && (state.it || pane.can.window)
+    shape.is !== 'small' && (!!it || pane.can.window)
       ? {
           id: 'full',
           name: 'Full screen',
           key: 'full',
           icon: WHOLE,
-          act: () => act('full'),
+          act: () => {
+            act('full');
+          },
         }
-      : null,
+      : false,
     // the Android app has only the one: there, that is full screen
-    state.it && shape.is !== 'small' && pane.can.window
+    it && shape.is !== 'small' && pane.can.window
       ? {
           id: 'big',
           name: 'Whole window',
           key: 'big',
           icon: LARGER,
           title: 'What the right half shows, on the whole window',
-          act: () => enlarge(true),
+          act: () => {
+            enlarge(true);
+          },
         }
-      : null,
+      : false,
     ...parts.all
       .filter(
         p =>
-          state.it &&
+          it &&
           p.row !== false &&
           !(shape.is === 'small' && ['calendar', 'cards'].includes(p.id)),
       )
-      .map(p => ({
+      .map((p): Tool => ({
         id: p.k,
         name: p.name,
         key: p.key,
         its: p.id,
         icon: p.icon,
-        on: !fit.hidden && state.it.tab === p.id,
+        on: !fit.hidden && it?.tab === p.id,
         pop: p.id,
         off: !there(p),
         n: p.count?.(),
-        act: () => open(p.id),
+        act: () => {
+          open(p.id);
+        },
         menu: menuOf(p),
       })),
-    state.it && {
+    !!it && {
       id: 'plan',
       name: 'Syllabus',
       its: 'syllabus',
       key: 'syllabus',
       icon: PLAN,
       off: !plans.length,
-      leaves: true,
       act: beside =>
-        pane.link(state.it.c.code, null, plans[0].n, beside === 'beside'),
+        pane.link(it.c.code, null, sure(plans[0]).n, beside === 'beside'),
       menu: () =>
         plans.length < 2
           ? []
           : plans.map(({l, n}) => [
-              [l.label, WHOLE1[l.side]].filter(Boolean).join(', '),
-              () => pane.link(state.it.c.code, null, n),
+              [l.label, l.side ? WHOLE1[l.side] : '']
+                .filter(Boolean)
+                .join(', '),
+              () => pane.link(it.c.code, null, n),
             ]),
     },
-    state.it && pane.can.add
+    it && pane.can.add
       ? {
           id: 'add',
           name: 'Add files',
           key: 'add',
           icon: PLUS1,
           n: state.data.adds,
-          act: () => open('adding'),
+          act: () => {
+            open('adding');
+          },
         }
-      : null,
+      : false,
     {
       id: 'sync',
       ...sy,
@@ -189,15 +237,15 @@ function list() {
       icon: SYNC,
       title: s.how,
       act: sync,
-      menu: () => [
+      menu: (): Entry[] => [
         [
-          [s.asOf && `This list is from ${rules.when(s.asOf)}.`, s.more]
+          [s.asOf ? `This list is from ${rules.when(s.asOf)}.` : '', s.more]
             .filter(Boolean)
             .join(' '),
         ],
-        ...(s.state === 'off'
-          ? [['Sign in', () => pane.signIn()]]
-          : [['Sync now', () => pane.sync(true)]]),
+        s.state === 'off'
+          ? ['Sign in', () => pane.signIn?.()]
+          : ['Sync now', async () => pane.sync(true)],
         ['Settings', () => pane.settings()],
       ],
     },
@@ -208,13 +256,21 @@ function list() {
       icon: SETS,
       act: () => pane.settings(),
     },
-  ].filter(Boolean);
+  ];
+  return all.filter(x => x !== false);
 }
+/** The first key of an action, as it's read, or nothing. */
+const keyOf = (a: string) => {
+  const its = state.hot[a];
+  return its?.length
+    ? el('kbd.keys', {'aria-hidden': 'true'}, readKeys(its.slice(0, 1)))
+    : null;
+};
 /**
  * One line of the menu: its icon, its name, and its key. The Sync button stays
  * in sight, since it says how it goes.
  */
-const line = t =>
+const line = (t: Tool) =>
   el(
     `button.tool.row.line${t.warns ? '.warns' : ''}`,
     {
@@ -233,23 +289,15 @@ const line = t =>
       },
       oncontextmenu: e => {
         e.preventDefault();
-        menu(t.id);
+        void menu(t.id);
       },
     },
     icon(t.icon),
     el('span.name.t', t.name),
     t.n ? el('span.num.count', `${t.n}`) : null,
-    t.off
-      ? el('span.soft.small.yet', 'not made yet')
-      : state.hot[t.key]?.length
-        ? el(
-            'kbd.keys',
-            {'aria-hidden': 'true'},
-            readKeys(state.hot[t.key].slice(0, 1)),
-          )
-        : null,
+    t.off ? el('span.soft.small.yet', 'not made yet') : keyOf(t.key),
   );
-const popped = t => {
+const popped = (t: Tool) => {
   const b =
     !t.off &&
     (t.pop
@@ -271,14 +319,18 @@ const lines = () => [
  * What the menu's own button has to say while the menu is closed: that
  * something didn't sync, or else how many flashcards are ready.
  */
-function mark() {
+function mark(): {
+  readonly warns?: boolean;
+  readonly n?: Looks['n'];
+  readonly says?: string;
+} {
   const all = list();
   const syncing = all.find(t => t.id === 'sync');
   const some = all.find(t => t.id !== 'sync' && t.n);
-  return syncing.warns
+  return syncing?.warns
     ? {warns: true, says: syncing.name.toLowerCase()}
-    : some && some.id === 'add'
-      ? {n: some.n, says: `${plural(some.n, 'file')} to add`}
+    : some?.id === 'add'
+      ? {n: some.n, says: `${plural(Number(some.n), 'file')} to add`}
       : some
         ? {n: some.n, says: `${some.n} ${some.name.toLowerCase()} ready`}
         : {};
@@ -296,16 +348,20 @@ function draw() {
  * A button's menu: what it does, one under the other. A line with nothing to do
  * is only words.
  */
-async function menu(id) {
+async function menu(id: string) {
   const t = list().find(x => x.id === id);
-  const all =
-    t && !t.off && t.menu ? (await t.menu()).filter(([text]) => text) : [];
+  if (!t?.menu || t.off) return;
+  const all = (await t.menu()).filter(([text]) => text);
   const from = menus.kind === 'menu';
   if (!all.length || (menus.on && !from)) return;
   menus.ask(() => [
     el(
       'div.over3',
-      from ? menus.BACK(() => menus.open('menu')) : null,
+      from
+        ? menus.BACK(() => {
+            menus.open('menu');
+          })
+        : null,
       el('h2', t.name),
     ),
     el(
@@ -338,7 +394,13 @@ const leave = () =>
       title: apart.OWN
         ? 'Close: it goes back beside the chapter'
         : `Close${keyTip('Esc')}`,
-      onclick: () => (apart.OWN ? pane.back(apart.OWN) : enlarge(false)),
+      onclick: () => {
+        if (apart.OWN) {
+          void pane.back(apart.OWN);
+        } else {
+          enlarge(false);
+        }
+      },
     },
     icon(LEAVE),
   );

@@ -1,5 +1,7 @@
 import {app} from './app.ts';
 import {Said} from './captions.ts';
+import {one} from './el.ts';
+import type {VidInfo} from './pane.ts';
 import {
   Sheet,
   fullButton,
@@ -10,16 +12,22 @@ import {
   tag,
 } from './sheet.ts';
 import {actionOf, defaults, keyName, shown} from '../rules/keys.ts';
+import type {Keys} from '../rules/keys.ts';
+import type {Piece} from '../rules/list.ts';
 import * as rules from '../rules/rules.ts';
+import {sure} from '../rules/sure.ts';
 
-const key = new URLSearchParams(location.search).get('key');
-const course = key.split('|')[0];
-const v = document.querySelector('video');
-const done = document.querySelector('#done');
-const speed = document.querySelector('#speed');
+const key = sure(
+  new URLSearchParams(location.search).get('key'),
+  "the vid's key",
+);
+const course = key.split('|')[0] ?? '';
+const v = sure(document.querySelector('video'), 'the vid');
+const done = sure(document.querySelector<HTMLInputElement>('#done'), '#done');
+const speed = one('#speed');
 // touch: no keys and no mouse, as in the Android app
-const seen = document.querySelector('#seen');
-const track = document.querySelector('#track');
+const seen = one('#seen');
+const track = one('#track');
 const touch = !!pane.touch;
 /**
  * Where the vid is to go once its first picture is there, or null. Sent there
@@ -28,15 +36,15 @@ const touch = !!pane.touch;
  * none of the 27 that waited). Until then the vid itself is at 0, so whatever
  * needs to know where you are asks spot().
  */
-let waits = null;
+let waits: number | null = null;
 const spot = () => waits ?? v.currentTime;
 // said: the captions and the transcript, if it has them
-let watched = [];
-let fresh = [];
-let last = null;
-let sentAt = null;
-let info;
-let said = null;
+let watched: Piece[] = [];
+let fresh: Piece[] = [];
+let last: number | null = null;
+let sentAt: number | null = null;
+let info: VidInfo | null | undefined;
+let said: Said | null = null;
 
 function drawTrack() {
   const n = watched.reduce((s, [a, b]) => s + b - a, 0);
@@ -64,7 +72,7 @@ function note() {
 }
 // for the answers
 const tell = () => {
-  if (info && info.wksht) {
+  if (info?.wksht) {
     pane.time(key, v.currentTime);
     sheet?.time(v.currentTime);
   }
@@ -80,7 +88,7 @@ v.addEventListener('seeking', () => {
 });
 v.addEventListener('seeked', () => {
   last = v.paused ? null : v.currentTime;
-  report();
+  void report();
 });
 v.addEventListener('play', () => {
   last = v.currentTime;
@@ -88,15 +96,18 @@ v.addEventListener('play', () => {
 v.addEventListener('pause', () => {
   if (!v.seeking) note();
   last = null;
-  report();
+  void report();
 });
-v.addEventListener('ended', () => report());
+v.addEventListener('ended', () => {
+  void report();
+});
 
 // From a flashcard it opens where that's said. That's only a look: where you
 // were in the vid stays, until you've played a minute there.
-let look = null; // { was: where you were, n: the seconds played since }
+// was: where you were. n: the seconds played since
+let look: {was: number; n: number} | null = null;
 // main.ts calls this when the vid is open already
-function lookAt(t) {
+function lookAt(t: number) {
   look ??= {was: spot(), n: 0};
   v.pause();
   jump(t);
@@ -126,7 +137,7 @@ async function report() {
   drawTrack();
 }
 setInterval(() => {
-  if (!v.paused) report();
+  if (!v.paused) void report();
 }, 1000);
 // main.ts calls this before closing
 async function pauseAndReport() {
@@ -139,14 +150,14 @@ async function pauseAndReport() {
 }
 
 // the default is what it has after it's loaded again
-function setSpeed(r) {
+function setSpeed(r: number) {
   const rate = Math.min(3, Math.max(0.5, Math.round(r * 4) / 4));
   v.defaultPlaybackRate = rate;
   v.playbackRate = rate;
 }
 v.addEventListener('ratechange', () => {
   speed.textContent = `${v.playbackRate}×`;
-  localStorage.setItem('speed', v.playbackRate);
+  localStorage.setItem('speed', String(v.playbackRate));
 });
 // without keys for slower and faster, each tap is a step
 speed.onclick = () =>
@@ -155,24 +166,29 @@ if (touch) speed.title = 'Speed: tap for the next one';
 
 // ---- the controls at the top
 
-const $ = id => document.querySelector(`#${id}`);
-const seek = $('seek');
-const volume = $('volume');
-const clock = s => rules.clock(s, v.duration >= 3600);
+const $ = (id: string) => one(`#${id}`);
+/** The same for one that may not be there yet. */
+const maybe = (id: string) => document.querySelector<HTMLElement>(`#${id}`);
+const seek = sure(document.querySelector<HTMLInputElement>('#seek'), '#seek');
+const volume = sure(
+  document.querySelector<HTMLInputElement>('#volume'),
+  '#volume',
+);
+const clock = (s: number) => rules.clock(s, v.duration >= 3600);
 let dragging = false;
 function drawPlace() {
   if (!v.duration) return;
-  if (!dragging) seek.value = spot();
+  if (!dragging) seek.value = String(spot());
   $('clock').textContent = `${clock(spot())} / ${clock(v.duration)}`;
   // the thin line in full screen
-  $('far').firstElementChild.style.width = `${(100 * spot()) / v.duration}%`;
+  one(':scope > *', $('far')).style.width = `${(100 * spot()) / v.duration}%`;
   seek.setAttribute('aria-valuetext', clock(spot()));
 }
 for (const e of ['timeupdate', 'seeking', 'seeked', 'durationchange']) {
   v.addEventListener(e, drawPlace);
 }
 v.addEventListener('durationchange', () => {
-  seek.max = v.duration || 1;
+  seek.max = String(v.duration || 1);
   drawPlace();
   drawTrack();
 });
@@ -199,10 +215,10 @@ const drawPlaying = () => {
 v.addEventListener('play', drawPlaying);
 v.addEventListener('pause', drawPlaying);
 v.addEventListener('volumechange', () => {
-  volume.value = v.muted ? 0 : v.volume;
+  volume.value = String(v.muted ? 0 : v.volume);
   $('view').classList.toggle('muted', v.muted || !v.volume);
-  $('mute').setAttribute('aria-pressed', !(v.muted || !v.volume));
-  localStorage.setItem('volume', v.volume);
+  $('mute').setAttribute('aria-pressed', String(!(v.muted || !v.volume)));
+  localStorage.setItem('volume', String(v.volume));
 });
 volume.oninput = () => {
   v.muted = false;
@@ -234,7 +250,7 @@ if (touch) {
     if (!woke) act('play');
   };
 }
-for (const a of ['back', 'ahead']) {
+for (const a of ['back', 'ahead'] as const) {
   $(a).onclick = () => act(a);
 }
 if (!touch) v.ondblclick = () => act('full');
@@ -243,7 +259,7 @@ fullButton($('full'));
 // ---- the answers: over the vid, in this window, or in a window of their own,
 // but never in both
 
-let sheet = null;
+let sheet: Sheet | null = null;
 let sheetOn = false;
 let windowOn = false;
 /**
@@ -253,13 +269,13 @@ let windowOn = false;
  */
 function answersKey() {
   if (windowOn && !sheetOn) {
-    unblur();
+    void unblur();
   } else {
     toggleSheet();
   }
 }
 function toggleSheet() {
-  if (!info || !info.wksht) return;
+  if (!info?.wksht) return;
   sheetOn = !sheetOn;
   if (!sheet) {
     sheet = new Sheet($('sheet'), key, jump);
@@ -268,14 +284,15 @@ function toggleSheet() {
   $('sheet').classList.toggle('off', !sheetOn);
   $('view').classList.toggle('covered', sheetOn);
   hang();
-  $('over')?.setAttribute('aria-pressed', sheetOn);
-  loadKeys();
+  maybe('over')?.setAttribute('aria-pressed', String(sheetOn));
+  void loadKeys();
   // the keys go through main.ts while the PDF can have the keyboard
   pane.sheet(sheetOn).catch(() => {});
   if (sheetOn) {
     sheet.time(v.currentTime);
   } else {
-    document.activeElement?.blur();
+    const e = document.activeElement;
+    if (e instanceof HTMLElement || e instanceof SVGElement) e.blur();
     window.focus();
   }
   drawClear();
@@ -292,7 +309,7 @@ pane.onWindow(on => {
 // Unblurred, the answers here and in their own window can be read without the
 // mouse over them. If neither is open, their window opens.
 async function unblur() {
-  if (!info || !info.wksht) return;
+  if (!info?.wksht) return;
   if ((await pane.unblur(key)) === 'opened') localStorage.removeItem('answers');
 }
 let clear = false;
@@ -302,15 +319,15 @@ pane.onClear(on => {
 });
 function drawClear() {
   sheet?.clear(clear);
-  if (!$('clear')) return;
+  if (!maybe('clear')) return;
   $('clear').textContent = clear ? 'Blur answers' : 'Unblur answers';
-  $('clear').setAttribute('aria-pressed', clear);
+  $('clear').setAttribute('aria-pressed', String(clear));
   $('clear').hidden = !windowOn && !sheetOn; // only what does something now
   $('over').hidden = windowOn;
-  $('window').setAttribute('aria-pressed', windowOn);
+  $('window').setAttribute('aria-pressed', String(windowOn));
 }
 
-const jump = t => {
+const jump = (t: number) => {
   t = Math.min(v.duration || 0, Math.max(0, t));
   if (waits == null) {
     v.currentTime = t;
@@ -319,9 +336,9 @@ const jump = t => {
     drawPlace();
   }
 }; // main.ts calls this for a slide clicked in the answers window
-const skip = by => jump(spot() + by);
-const acts = {
-  play: () =>
+const skip = (by: number) => jump(spot() + by);
+const acts: Readonly<Record<string, () => unknown>> = {
+  play: (): unknown =>
     !v.getAttribute('src') || v.error
       ? load(true)
       : v.paused
@@ -339,16 +356,17 @@ const acts = {
   bar: () => pullBar(),
   over: answersKey,
   clear: unblur,
-  slides: () => (sheetOn ? sheet.flip() : pane.flip(key)),
+  slides: () => (sheetOn ? sure(sheet).flip() : pane.flip(key)),
 };
 // main.ts calls this for keys pressed in the answers
-const act = a => acts[a] && acts[a]();
-let keys = defaults();
+const act = (a: string) => acts[a]?.();
+let keys: Keys = defaults();
 async function loadKeys() {
   keys = await pane.keys();
-  const hint = (id, text, ...as) => {
-    const k = as.flatMap(a => keys[a].slice(0, 1)).map(x => shown(x));
-    if ($(id)) $(id).title = text + (k.length ? ` (${k.join(', ')})` : '');
+  const hint = (id: string, text: string, ...as: string[]) => {
+    const k = as.flatMap(a => sure(keys[a]).slice(0, 1)).map(x => shown(x));
+    const it = maybe(id);
+    if (it) it.title = text + (k.length ? ` (${k.join(', ')})` : '');
   };
   hint('play', 'Play or pause', 'play');
   hint('back', '10 seconds back', 'back');
@@ -371,23 +389,26 @@ async function loadKeys() {
     'clear',
   );
   if (sheet) {
+    const slides = sure(keys['slides']);
     sheet.seg.title = `Switch between the answers and the slides${
-      keys.slides.length ? ` (${shown(keys.slides[0])})` : ''
+      slides.length ? ` (${shown(sure(slides[0]))})` : ''
     }`;
   }
 }
 addEventListener(
   'keydown',
   e => {
-    if (e.target.matches('input[type=search]')) return; // you're typing
+    const on = e.target;
+    if (!(on instanceof Element)) return;
+    if (on.matches('input[type=search]')) return; // you're typing
     if (
-      e.target.matches('button, input, select') &&
+      on.matches('button, input, select') &&
       (e.key === ' ' || e.key === 'Enter')
     ) {
       return;
     }
     const a = actionOf(keys, keyName(e));
-    if (acts[a]) {
+    if (a && acts[a]) {
       e.preventDefault();
       e.stopPropagation();
       if (!e.repeat || a === 'back' || a === 'ahead') act(a);
@@ -399,33 +420,35 @@ $('transcript').onclick = () => act('words');
 $('settings').onclick = () => pane.settings();
 $('settings').hidden = touch;
 $('leave').hidden = !pane.leave; // a window has its own X
-$('leave').onclick = () => pane.leave();
+$('leave').onclick = () => pane.leave?.();
 
 // so the next vid opens without them
 pane.onAnswersClosed(() => localStorage.setItem('answers', 'closed'));
 
 done.onchange = () => pane.mark(key, done.checked);
-pane.onChange(async () => {
-  loadKeys();
+async function changed() {
+  void loadKeys();
   const i = await pane.vid(key);
   if (i) done.checked = !!i.done;
+}
+pane.onChange(() => {
+  void changed();
 });
 
 async function start() {
   info = await pane.vid(key);
-  loadKeys();
+  void loadKeys();
   if (!info) {
-    document.querySelector('h1').textContent =
-      "This vid's saved copy isn't here.";
+    one('h1').textContent = "This vid's saved copy isn't here.";
     return;
   }
-  document.querySelector('h1').textContent = info.title;
+  one('h1').textContent = info.title;
   $('unit').textContent = info.unit;
   if (info.by) $('unit').append(' ', tag(info.by));
   done.checked = !!info.done;
   watched = info.watched;
-  const links = document.querySelector('#links');
-  const add = (text, f) => {
+  const links = one('#links');
+  const add = (text: string, f: () => unknown) => {
     const b = document.createElement('button');
     b.className = 'btn';
     b.textContent = text;
@@ -433,13 +456,17 @@ async function start() {
     links.append(b, ' ');
     return b;
   };
-  for (const [text, f] of info.more || []) {
+  for (const [text, f] of info.more ?? []) {
     add(text, f);
   }
   for (const [n, l] of info.links.entries()) {
-    if (l === 'Concept map') add(l, () => pane.link(course, info.unitPath, n));
+    const {unitPath} = info;
+    if (l === 'Concept map') {
+      add(l, () => pane.link(course, sure(unitPath), n));
+    }
   }
-  if (info.bookKey) add('Book', () => pane.open(`${course}|${info.bookKey}`));
+  const {bookKey} = info;
+  if (bookKey) add('Book', () => pane.open(`${course}|${bookKey}`));
   if (info.wksht) {
     add('Answers window', () => {
       localStorage.removeItem('answers');
@@ -449,7 +476,7 @@ async function start() {
     add('Unblur answers', () => act('clear')).id = 'clear';
     windowOn = await pane.hasWindow(key);
     drawClear();
-    loadKeys();
+    void loadKeys();
   }
   if (info.wksht === 'timed' && localStorage.getItem('answers') !== 'closed') {
     pane.openAnswers(key, true);
@@ -466,9 +493,9 @@ async function start() {
     look = {was: from, n: 0};
     from = Number(to);
   }
-  load();
+  void load();
 }
-start();
+void start();
 
 // ---- where it plays from: the saved copy, or, in the app, OneDrive
 
@@ -477,7 +504,7 @@ start();
 let from = 0;
 let goes = false;
 let retried = false;
-const say = text => {
+const say = (text: string) => {
   $('say').textContent = text;
   $('say').hidden = !text;
 };
@@ -487,9 +514,10 @@ const say = text => {
  */
 async function load(play = false) {
   goes = play;
-  if (info.src) {
+  const {src} = sure(info, "what's known of the vid");
+  if (src) {
     say('');
-    v.src = info.src;
+    v.src = src;
     return;
   }
   if (!pane.source) return;
@@ -502,7 +530,7 @@ async function load(play = false) {
  * Stop, and say why. Play goes on from there. The app calls it when the Wi-Fi
  * went (VidActivity.kt).
  */
-async function halt(why) {
+async function halt(why: string) {
   if (!info || info.src || !v.getAttribute('src')) return;
   from = spot();
   await pauseAndReport();
@@ -543,11 +571,11 @@ v.addEventListener('loadedmetadata', () => {
   drawPlace();
   setSpeed(Number(localStorage.getItem('speed')) || 1);
   v.volume = Number(localStorage.getItem('volume') ?? 1);
-  volume.value = v.volume;
+  volume.value = String(v.volume);
   say('');
   drawTrack();
   v.focus();
-  if (goes) v.play();
+  if (goes) void v.play();
 });
 v.addEventListener('loadeddata', () => {
   // its first picture is there
@@ -577,9 +605,9 @@ v.addEventListener('error', () => {
   const was = goes || $('view').classList.contains('playing');
   drawPlaying();
   // the address may be too old: get another, once
-  if (!info.src && !retried) {
+  if (!sure(info).src && !retried) {
     retried = true;
-    load(was);
+    void load(was);
     return;
   }
   say(

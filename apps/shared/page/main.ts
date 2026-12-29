@@ -19,7 +19,19 @@ import {
   unfinished,
 } from './chapters.ts';
 import {colors} from './colors.ts';
-import {BACK, GO, NEXT, PLAY, el, icon} from './el.ts';
+import {
+  BACK,
+  GO,
+  NEXT,
+  PLAY,
+  byName,
+  el,
+  focused,
+  icon,
+  its as its2,
+  one,
+  shown,
+} from './el.ts';
 import {words} from './map.ts';
 import {act, beside, enlarge} from './panel.ts';
 import {parts} from './parts.ts';
@@ -28,26 +40,68 @@ import {study} from './study.ts';
 import {tools} from './tools.ts';
 import {hintOf} from '../rules/keys.ts';
 import * as rules from '../rules/rules.ts';
+import {readOwn, sure, wordsOf} from '../rules/sure.ts';
+import type {
+  Course,
+  Group,
+  ShownItem,
+  ShownLink,
+  ShownReading,
+  ShownVid,
+  Side,
+  Unit,
+} from '../rules/list.ts';
+import type {Mark} from '../rules/deck.ts';
+import type {Child} from './el.ts';
+import type {At, HowToOpen} from './pane.ts';
 
-const nav = document.querySelector('nav');
-const body = document.querySelector('#body');
-const problems = document.querySelector('#problems');
-state.at = JSON.parse(localStorage.getItem('at') || '{}');
+/** Where you were on the main screen (whereabouts). */
+interface Back {
+  readonly at: At;
+  readonly tab: string;
+  readonly looks: string;
+  readonly big: boolean;
+  readonly list: boolean;
+  readonly down: number;
+  readonly parts?: Record<string, unknown>;
+}
+
+const nav = one('nav');
+const body = one('#body');
+const problems = one('#problems');
+state.at = readOwn(localStorage.getItem('at') ?? '{}');
 
 const {clock, counts, resumeAt, pageOf} = rules;
 const WKSHT =
   'M11 20.500H6.500v-17h8l3.500 3.500v3.500M14 3.500v4h4M9.500 11.500h4M13.500 20.500l.5-2.700 5-5 2.200 2.200-5 5z';
 const ANSWERS =
   'M6.500 3.500h8l3.500 3.500v13.500H6.500zM14 3.500v4h4M9.500 14l2 2 3.500-4';
+// what a section of a book has of its wksht
+const PARTS_OF: ReadonlyArray<
+  [name: string, icon: string, part: 'wksht' | 'answers', k: string]
+> = [
+  ['Wksht', WKSHT, 'wksht', 'w'],
+  ['Answers', ANSWERS, 'answers', 'a'],
+];
 const DOWN = 'M7 10l5 5 5-5';
 const SLIDES = 'M3.500 5h17v11h-17zM12 16v4M8.500 20h7';
-const HAS_ICON = {Wksht: WKSHT, Answers: ANSWERS, Slides: SLIDES};
+const HAS_ICON: Partial<Record<string, string>> = {
+  Wksht: WKSHT,
+  Answers: ANSWERS,
+  Slides: SLIDES,
+};
 
 /** A button for each of a course's, an exam's, or a chapter's files. */
-const links = (c, at, all, k, but = []) =>
+const links = (
+  c: Course,
+  at: string,
+  all: readonly ShownLink[],
+  k: string,
+  but: readonly string[] = [],
+) =>
   all
     .map((l, n) =>
-      l.gone || but.includes(l.kind)
+      l.gone || but.includes(l.kind ?? '')
         ? null
         : el(
             'button.btn',
@@ -60,15 +114,15 @@ const links = (c, at, all, k, but = []) =>
             tag(l.by),
           ),
     )
-    .filter(Boolean);
+    .filter(x => x !== null);
 /**
  * What only you can add to a course, in one line: how many chapters lack each
  * kind of file.
  */
-function toAdd(units) {
-  const n = {};
+function toAdd(units: readonly Unit[]) {
+  const n: Record<string, number> = {};
   for (const w of units.flatMap(u => u.waiting)) {
-    n[w] = (n[w] || 0) + 1;
+    n[w] = (n[w] ?? 0) + 1;
   }
   const all = Object.entries(n).map(([w, k]) => `${w.toLowerCase()} (${k})`);
   return all.length
@@ -78,7 +132,7 @@ function toAdd(units) {
         pane.can.add
           ? el(
               'button.btn.addone',
-              {'data-k': 'addsome', onclick: () => adding.start()},
+              {'data-k': 'addsome', onclick: async () => adding.start()},
               'Add',
             )
           : null,
@@ -91,7 +145,7 @@ shape.onchange = () => {
   draw();
 };
 // a phone has room for the list or the chapter, not both
-export function side(list) {
+export function side(list: boolean) {
   document.body.classList.toggle('atlist', list);
 }
 
@@ -105,10 +159,13 @@ function keep() {
  * Go to a course's lab or lecture, where you were in it last, or to one of its
  * chapters.
  */
-export function show(course, s, path) {
-  if (apart.OWN) return apart.main('show', course, s, path);
+export function show(course: string, s: Side | '', path?: string) {
+  if (apart.OWN) {
+    apart.main('show', course, s, path);
+    return;
+  }
   side(!path);
-  const last = state.at.last || {};
+  const last = state.at.last ?? {};
   const k = `${course}|${s}`;
   if (path) last[k] = path;
   state.at = {...state.at, course, side: s, unit: path || last[k], last};
@@ -116,7 +173,7 @@ export function show(course, s, path) {
   past = false;
   keep();
   draw();
-  document.querySelector('main').scrollTop = 0;
+  one('main').scrollTop = 0;
 }
 // on a phone: which part of the chapter shows, or '' for its first. And whether
 // the sections you've read do
@@ -124,8 +181,9 @@ let tab = '';
 let past = false;
 
 /** An exam or practical folds, and stays the way you left it on this device. */
-const isOpen = (c, g) => (state.at.open || {})[`${c.code}|${g.id}`] ?? true;
-function fold(c, g) {
+const isOpen = (c: Course, g: Group) =>
+  state.at.open?.[`${c.code}|${g.id}`] ?? true;
+function fold(c: Course, g: Group) {
   (state.at.open ||= {})[`${c.code}|${g.id}`] = !isOpen(c, g);
   keep();
   draw();
@@ -139,8 +197,14 @@ function fold(c, g) {
  *  fold. `more`: what else its heading has.
  */
 const TABS = new Set(['vids', 'reading', 'deck']);
-const isShut = (u, id) => !!(state.at.shut || {})[`${u.path}|${id}`];
-function folds(u, id, name, says, shut = isShut(u, id)) {
+const isShut = (u: Unit, id: string) => !!state.at.shut?.[`${u.path}|${id}`];
+function folds(
+  u: Unit,
+  id: string,
+  name: Child,
+  says: Child,
+  shut = isShut(u, id),
+) {
   const k = `${u.path}|${id}`;
   return el(
     'button.folds',
@@ -150,7 +214,7 @@ function folds(u, id, name, says, shut = isShut(u, id)) {
       'data-fold': k,
       onclick: () => {
         if (shut) {
-          delete state.at.shut[k];
+          delete state.at.shut?.[k];
         } else {
           (state.at.shut ||= {})[k] = 1;
         }
@@ -162,7 +226,14 @@ function folds(u, id, name, says, shut = isShut(u, id)) {
     says,
   );
 }
-function piece(u, id, name, says, inside, more = null) {
+function piece(
+  u: Unit,
+  id: string,
+  name: string,
+  says: Child,
+  inside: Child[],
+  more: Child = null,
+) {
   const can = !(shape.is === 'small' && TABS.has(id));
   const shut = can && isShut(u, id);
   return el(
@@ -181,20 +252,29 @@ function piece(u, id, name, says, inside, more = null) {
  * Some of a pane's lines under a name of their own, such as one source's vids
  * or an optional book. It folds too.
  */
-const group = (u, id, name, says, lines) => [
+const group = (
+  u: Unit,
+  id: string,
+  name: Child,
+  says: Child,
+  lines: HTMLElement[],
+) => [
   el(`div.row.group${isShut(u, id) ? '.shut' : ''}`, folds(u, id, name, says)),
   ...(isShut(u, id) ? [] : lines),
 ];
 /** Fold all of a chapter's parts, or when they all are, show them again. */
-function foldAll() {
-  const all = [...document.querySelectorAll('#body h2 [data-fold]')];
+export function foldAll() {
+  const all = [
+    ...document.querySelectorAll<HTMLElement>('#body h2 [data-fold]'),
+  ];
   const unfolded = all.filter(b => b.getAttribute('aria-expanded') === 'true');
   if (!all.length) return;
   for (const b of all) {
+    const k = b.dataset['fold'] ?? '';
     if (unfolded.length) {
-      (state.at.shut ||= {})[b.dataset.fold] = 1;
+      (state.at.shut ||= {})[k] = 1;
     } else {
-      delete state.at.shut[b.dataset.fold];
+      delete state.at.shut?.[k];
     }
   }
   keep();
@@ -205,10 +285,11 @@ function foldAll() {
  * What the parts have for you right now, such as the notes of the class that's
  * on. As time goes by it's asked again, and only something new is drawn.
  */
-export function soon(always) {
+export function soon(always?: boolean) {
   // on a phone it's over the list too
-  const its = parts.all.map(p => p.top?.()).filter(Boolean);
-  const as = all => all.map(e => e.outerHTML).join('');
+  const its = shown(parts.all.map(p => p.top?.()));
+  const as = (all: ReadonlyArray<Node | string>) =>
+    all.map(e => (e instanceof Element ? e.outerHTML : '')).join('');
   const mine = shape.is === 'small' ? '.soon.above' : '#body .soon';
   for (const box of document.querySelectorAll('.soon')) {
     const want = box.matches(mine) ? its : [];
@@ -225,7 +306,7 @@ setInterval(() => {
  * What there is to do right now, and a vid to go on with that isn't in this
  * chapter: above the chapter's reading. soon() fills in the first.
  */
-function going(...first) {
+function going(...first: Child[]) {
   const it = unfinished();
   return el(
     'div.going',
@@ -239,7 +320,9 @@ function going(...first) {
             id: 'resume',
             'data-k': 'go',
             title: `${it.c.name}, ${it.x.label} ${it.x.title}, stopped at ${clock(it.i.at)}`,
-            onclick: () => open(it.c, it.i),
+            onclick: () => {
+              open(it.c, it.i);
+            },
           },
           `Resume ${it.i.title}`,
           el(
@@ -257,14 +340,18 @@ function going(...first) {
  */
 const label = (() => {
   const tip = el('div.tip', {hidden: '', 'aria-hidden': 'true'});
-  const of = e => e.target.closest?.('.unit');
+  const of = (e: Event) =>
+    e.target instanceof Element ? e.target.closest<HTMLElement>('.unit') : null;
   let hold = 0;
   let held = false;
   document.body.append(tip);
-  function point(b) {
+  function point(b?: HTMLElement | null) {
     tip.hidden = !b || shape.is === 'small';
-    if (tip.hidden) return;
-    tip.replaceChildren(el('b', b.dataset.t), el('span.num', b.dataset.n));
+    if (!b || tip.hidden) return;
+    tip.replaceChildren(
+      el('b', b.dataset['t']),
+      el('span.num', b.dataset['n']),
+    );
     const r = b.getBoundingClientRect();
     tip.style.left = `${r.right + 10}px`;
     tip.style.top = `${Math.max(6, Math.min(innerHeight - tip.offsetHeight - 6, r.top + (r.height - tip.offsetHeight) / 2))}px`;
@@ -276,10 +363,13 @@ const label = (() => {
     if (e.pointerType === 'mouse') point();
   });
   nav.addEventListener('focusin', e => {
-    if (e.target.matches(':focus-visible')) point(of(e));
+    const at = of(e);
+    if (at?.matches(':focus-visible')) point(at);
   });
   for (const e of ['focusout', 'scroll']) {
-    nav.addEventListener(e, () => point());
+    nav.addEventListener(e, () => {
+      point();
+    });
   }
   // what a long press showed stays until the next touch
   addEventListener(
@@ -293,14 +383,20 @@ const label = (() => {
   nav.addEventListener('pointerdown', e => {
     const b = of(e);
     if (b && e.pointerType !== 'mouse') {
-      hold = setTimeout(() => {
+      hold = window.setTimeout(() => {
         held = true;
         point(b);
       }, 450);
     }
   });
   for (const e of ['pointerup', 'pointercancel']) {
-    addEventListener(e, () => clearTimeout(hold), true);
+    addEventListener(
+      e,
+      () => {
+        clearTimeout(hold);
+      },
+      true,
+    );
   }
   nav.addEventListener(
     'click',
@@ -321,16 +417,16 @@ const label = (() => {
 
 export function draw() {
   label();
-  const focus = document.activeElement && document.activeElement.dataset.k;
+  const focus = focused(document.body);
   problems.replaceChildren(
     ...[
       ...state.data.problems,
       ...colors.problems(),
-      ...parts.all.flatMap(p => p.problems?.() || []),
+      ...parts.all.flatMap(p => p.problems?.() ?? []),
     ].map(p => el('p', p)),
   );
   const c =
-    state.data.courses.find(x => x.code === state.at.course) ||
+    state.data.courses.find(x => x.code === state.at.course) ??
     state.data.courses[0];
   if (!c) {
     tools.draw();
@@ -340,40 +436,49 @@ export function draw() {
     return;
   }
   const sides = sidesOf(c);
-  const was = state.at.side || (/\/lab\//.test(state.at.unit) ? 'lab' : '');
-  const s = sides.includes(was)
-    ? was
-    : sides.includes('lec')
-      ? 'lec'
-      : sides[0] || '';
+  const was =
+    state.at.side || ((state.at.unit ?? '').includes('/lab/') ? 'lab' : '');
+  const s =
+    sides.find(x => x === was) ??
+    (sides.includes('lec') ? 'lec' : (sides[0] ?? ''));
   const groups = groupsOf(c, s);
   const units = groups.flatMap(g => g.units);
-  const u = units.find(x => x.path === state.at.unit) || units[0] || null;
+  const u = units.find(x => x.path === state.at.unit) ?? units[0] ?? null;
   state.now = u;
-  const g = groups.find(x => x.units.includes(u));
+  const g = groups.find(x => u && x.units.includes(u));
 
   // the chapters: round numbers in a strip, or on a phone a list with their
   // names
   const it = unfinished();
   nav.replaceChildren(
-    ...[
-      el('h1.phone', c.name, el('span', WHOLE[s] || '')),
+    ...shown([
+      el('h1.phone', c.name, el('span', s ? WHOLE[s] : '')),
       el(
         'button.btn.phone.until',
-        {'data-k': 'untill', onclick: () => act('cal')},
+        {
+          'data-k': 'untill',
+          onclick: () => {
+            act('cal');
+          },
+        },
         icon(calendar.icon),
         el('span.what', (g && calendar.until(c, g)) || 'Calendar'),
         icon(NEXT),
       ),
       el(
         'button.btn.phone.until',
-        {'data-k': 'cardsl', onclick: () => act('cards')},
+        {
+          'data-k': 'cardsl',
+          onclick: () => {
+            act('cards');
+          },
+        },
         icon(study.icon),
         el('span.what', `Flashcards: ${study.ready() || 'none'} ready`),
         icon(NEXT),
       ),
-      u && nowCard(c, s, g, u),
-      it &&
+      u && g && nowCard(c, s, g, u),
+      !!it &&
         el(
           'div.card.film.phone',
           el(
@@ -383,15 +488,20 @@ export function draw() {
           ),
           el(
             'button.btn.dot',
-            {'data-k': 'goon', onclick: () => open(it.c, it.i)},
+            {
+              'data-k': 'goon',
+              onclick: () => {
+                open(it.c, it.i);
+              },
+            },
             icon(PLAY),
             'Resume',
           ),
         ),
       ...groups.flatMap(x => {
         const all = x.units.map(y => counts(y));
-        const d = all.reduce((n, y) => n + y[0], 0);
-        const t = all.reduce((n, y) => n + y[1], 0);
+        const d = all.reduce((n, [y]) => n + y, 0);
+        const t = all.reduce((n, [, y]) => n + y, 0);
         const on = isOpen(c, x);
         return [
           el(
@@ -402,7 +512,9 @@ export function draw() {
                 'aria-expanded': on,
                 'data-k': `g${x.id}`,
                 title: `${x.label}: ${d} of ${t} completed`,
-                onclick: () => fold(c, x),
+                onclick: () => {
+                  fold(c, x);
+                },
               },
               el('span', x.label),
               t ? el('span.num', `${d} of ${t}`) : null,
@@ -426,7 +538,9 @@ export function draw() {
                             : 'Nothing in it yet',
                       'aria-label': `${y.label}: ${y.title}, ${n} of ${m} completed`,
                       'data-k': y.path,
-                      onclick: () => show(c.code, s, y.path),
+                      onclick: () => {
+                        show(c.code, s, y.path);
+                      },
                     },
                     el(
                       'span.no.num',
@@ -441,60 +555,64 @@ export function draw() {
             : null,
         ];
       }),
-    ].filter(Boolean),
+    ]),
   );
 
   const wide = shape.roomy;
   body.replaceChildren(
-    ...[
-      ...(u
+    ...shown([
+      ...(u && g
         ? unit(c, g, u, wide)
         : [el('div.head', el('h1', c.name)), going()]),
       toAdd(units),
-    ].filter(Boolean),
+    ]),
   );
   soon(true);
   beside({c, u, s, section: u && rules.current(sectionsOf(u))});
-  if (focus) {
-    document
-      .querySelector(`[data-k="${CSS.escape(focus)}"]`)
-      ?.focus({preventScroll: true});
-  }
+  if (focus) byName(focus)?.focus({preventScroll: true});
 }
 
-function open(c, i, how) {
+export function open(
+  c: Course,
+  i: {readonly id: string; readonly type: string},
+  how?: HowToOpen,
+) {
   if (i.type === 'vid') localStorage.setItem('lastvid', `${c.code}|${i.id}`);
   pane.open(`${c.code}|${i.id}`, how);
 }
 /** Open the book at a printed page of this chapter. */
-function openPage(c, u, printed) {
-  const i = u.items.find(
-    x =>
-      x.type === 'reading' &&
-      !x.optional &&
-      x.file &&
-      rules.pdfPage(x, printed),
-  );
+export function openPage(c: Course, u: Unit, printed: number) {
+  const i = sectionsOf(u).find(x => x.file && rules.pdfPage(x, printed));
   if (i) open(c, i, {page: rules.pdfPage(i, printed)});
 }
 /**
  * Open the book where it says something: at, a flashcard's spot (places.py),
  * stands out there. False if this chapter's book hasn't got that page.
  */
-function openSpot(c, u, [page, marks], first = []) {
+export function openSpot(
+  c: Course,
+  u: Unit,
+  [page, marks]: readonly [page: number, marks: Mark[] | null],
+  first: readonly ShownReading[] = [],
+) {
   const i = [...first, ...sectionsOf(u)].find(
-    x => x.file && x.type === 'reading' && page >= x.first && page <= x.last,
+    x => x.file && page >= x.first && page <= x.last,
   );
   if (i) open(c, i, {page, marks});
   return !!i;
 }
 
 /** On a phone's list, the chapter you're in. */
-function nowCard(c, s, g, u) {
+function nowCard(c: Course, s: Side | '', g: Group, u: Unit) {
   const [n, m] = counts(u);
   return el(
     'div.card.now.phone',
-    {title: 'Open it', onclick: () => show(c.code, s, u.path)},
+    {
+      title: 'Open it',
+      onclick: () => {
+        show(c.code, s, u.path);
+      },
+    },
     el(
       'div.what',
       el('p.small', `${u.label}, ${g.label}`),
@@ -508,7 +626,9 @@ function nowCard(c, s, g, u) {
         {
           'data-k': 'now',
           'aria-label': `${u.label}: ${u.title}`,
-          onclick: () => show(c.code, s, u.path),
+          onclick: () => {
+            show(c.code, s, u.path);
+          },
         },
         icon(GO),
       ),
@@ -517,12 +637,14 @@ function nowCard(c, s, g, u) {
   );
 }
 
+const HALF = 'M10 60a46 46 0 0 1 92 0';
 /** A half circle that fills up. */
-function arc(n, m) {
-  const s = icon('M10 60a46 46 0 0 1 92 0');
-  const more = s.firstChild.cloneNode();
+function arc(n: number, m: number) {
+  const s = icon(HALF);
+  const more = document.createElementNS(s.namespaceURI, 'path');
   const L = Math.PI * 46;
   s.setAttribute('viewBox', '0 0 112 66');
+  more.setAttribute('d', HALF);
   more.setAttribute('class', 'wire full');
   more.setAttribute('stroke-dasharray', `${(L * n) / m} 999`);
   if (n) s.append(more);
@@ -534,32 +656,49 @@ function arc(n, m) {
   );
 }
 
-function unit(c, g, u, wide) {
+function unit(c: Course, g: Group, u: Unit, wide: boolean): Child[] {
   const [n, all] = counts(u);
   const v = u.items.filter(i => i.type === 'vid');
-  const box = i =>
+  const box = (i: ShownReading | ShownVid) =>
     el(
       'label.tick',
       el('input', {
         type: 'checkbox',
         checked: !!i.done,
         'data-k': `t${i.id}`,
-        'aria-label': `Completed: ${i.section || ''} ${i.title}`,
-        onchange: e => pane.mark(`${c.code}|${i.id}`, e.target.checked),
+        'aria-label': `Completed: ${i.type === 'reading' ? i.section : ''} ${i.title}`,
+        onchange: e =>
+          pane.mark(`${c.code}|${i.id}`, its2(e, HTMLInputElement).checked),
       }),
     );
-  const button = (i, text, how, cls = '', k = '') =>
+  const button = (
+    i: ShownItem,
+    text: Child | Child[],
+    how?: HowToOpen,
+    cls = '',
+    k = '',
+  ) =>
     el(
       `button.btn${cls}`,
-      {'data-k': `o${k}${i.id}`, onclick: () => open(c, i, how)},
+      {
+        'data-k': `o${k}${i.id}`,
+        onclick: () => {
+          open(c, i, how);
+        },
+      },
       ...[text].flat(),
     );
   /** The title, which opens it. */
-  const title = (i, ...what) =>
+  const title = (i: ShownItem, ...what: Child[]) =>
     i.file || i.type === 'vid'
       ? el(
           'button.what',
-          {'data-k': `n${i.id}`, onclick: () => open(c, i)},
+          {
+            'data-k': `n${i.id}`,
+            onclick: () => {
+              open(c, i);
+            },
+          },
           ...what,
         )
       : el('div.what', ...what);
@@ -570,18 +709,15 @@ function unit(c, g, u, wide) {
   const main = books.filter(i => !i.optional);
   const here = rules.current(main);
   const film = rules.current(v);
-  const itsWksht = (i, small) => {
-    const w =
-      i.part && u.items.find(x => x.type === 'wksht' && x.book === i.book);
+  const itsWksht = (i: ShownReading, small?: boolean) => {
+    const w = i.part
+      ? u.items.filter(x => x.type === 'wksht').find(x => x.book === i.book)
+      : undefined;
     return w
       ? el(
           'div.acts',
-          ...[
-            ['Wksht', WKSHT, 'wksht', 'w'],
-            w.answers && ['Answers', ANSWERS, 'answers', 'a'],
-          ]
-            .filter(Boolean)
-            .map(([text, d, part, k]) => {
+          ...PARTS_OF.filter(([, , part]) => part === 'wksht' || w.answers).map(
+            ([text, d, part, k]) => {
               const b = button(
                 i,
                 small ? icon(d) : text,
@@ -595,13 +731,15 @@ function unit(c, g, u, wide) {
                 }
               }
               return b;
-            }),
+            },
+          ),
         )
       : null;
   };
   // onto a day of the calendar
-  const drag = (e, i) => calendar.drags(e, `${c.code}|${i.id}`);
-  const line = (i, first) =>
+  const drag = (e: HTMLElement, i: ShownItem) =>
+    calendar.drags(e, `${c.code}|${i.id}`);
+  const line = (i: ShownReading, first?: boolean) =>
     drag(
       el(
         `div.row.sec${i.done ? '.isdone' : ''}${first ? '.past' : ''}`,
@@ -615,7 +753,7 @@ function unit(c, g, u, wide) {
       ),
       i,
     );
-  const card = i => {
+  const card = (i: ShownReading) => {
     const size = i.last - i.first + 1;
     const to = i.last - (pageOf(i) || i.first) + 1;
     return drag(
@@ -653,7 +791,7 @@ function unit(c, g, u, wide) {
       i,
     );
   };
-  const left = some => {
+  const left = (some: readonly ShownReading[]) => {
     const many = some.filter(i => !i.done).length;
     return el(
       'span.soft.num',
@@ -674,7 +812,7 @@ function unit(c, g, u, wide) {
   const loose = u.items.filter(
     i =>
       i.type === 'wksht' &&
-      i.file &&
+      !!i.file &&
       !books.some(r => r.book === i.book && r.part),
   );
   const reading = piece(
@@ -682,18 +820,18 @@ function unit(c, g, u, wide) {
     'reading',
     'Reading',
     left(main),
-    [
+    shown([
       books.length || loose.length || u.note
         ? el(
             `div.list.secs${first > 1 && !past ? '.folded' : ''}`,
-            u.note && el('p.soft.note2', u.note),
+            !!u.note && el('p.soft.note2', u.note),
             first > 1
               ? el(
                   'div.row.sum',
                   el('span.tick', icon('M5 12.500l4.500 4.500L19 7.500')),
                   el(
                     'span.what',
-                    `${main[0].section} to ${main[first - 1].section} read`,
+                    `${sure(main[0]).section} to ${sure(main[first - 1]).section} read`,
                   ),
                   el(
                     'button.btn',
@@ -723,25 +861,25 @@ function unit(c, g, u, wide) {
             ...others.flatMap(some =>
               group(
                 u,
-                `optional ${some[0].book}`,
-                `Optional: ${some[0].bookName}`,
+                `optional ${sure(some[0]).book}`,
+                `Optional: ${sure(some[0]).bookName}`,
                 left(some),
                 some.map(i => line(i)),
               ),
             ),
           )
         : null,
-    ].filter(Boolean),
+    ]),
   );
   // what the other parts have for this chapter: its flashcards, and your notes
-  const its1 = Object.fromEntries(
-    parts.all
-      .map(p => [p.id, p.section?.(c, u)])
-      .filter(([, s]) => s)
-      .map(([id, s]) => [id, piece(u, s.id, s.name, s.says, s.body)]),
+  const its1: Partial<Record<string, HTMLElement>> = Object.fromEntries(
+    parts.all.flatMap(p => {
+      const s = p.section?.(c, u);
+      return s ? [[p.id, piece(u, s.id, s.name, s.says, s.body)]] : [];
+    }),
   );
 
-  const toWatch = some => {
+  const toWatch = (some: readonly ShownVid[]) => {
     const min = some
       .filter(i => !i.done)
       .reduce((sum, i) => sum + minutesLeft(i), 0);
@@ -754,7 +892,7 @@ function unit(c, g, u, wide) {
           : `${some.filter(i => !i.done).length} left`,
     );
   };
-  const watch = i =>
+  const watch = (i: ShownVid) =>
     !plays(i)
       ? 'YouTube'
       : i.done
@@ -762,19 +900,23 @@ function unit(c, g, u, wide) {
         : resumeAt(i)
           ? `Resume at ${clock(i.at)}`
           : 'Watch';
-  const small = (b, d, text) => {
+  const small = (b: HTMLElement, d: string, text: string) => {
     b.classList.add('icon');
     b.replaceChildren(icon(d));
     b.title = text;
     b.setAttribute('aria-label', text);
     return b;
   };
-  const vid = i => {
+  const vid = (i: ShownVid) => {
     const pc = Math.floor(i.share * 100);
     const on = i === film;
     const its = u.items
+      .filter(x => 'of' in x)
       .filter(x => x.of === i.id && x.file)
-      .map(w => [w, w.label.replace(/^Wksht (.)/, (m, a) => a.toUpperCase())]);
+      .map(w => ({
+        w,
+        text: w.label.replace(/^Wksht (.)/, (_, a: string) => a.toUpperCase()),
+      }));
     const seen = kept(i) && pc > 0 && !i.done && `${pc}% watched`;
     const copy = !kept(i) && 'No saved copy, opens on YouTube';
     if (!on) {
@@ -793,11 +935,10 @@ function unit(c, g, u, wide) {
           ),
           el(
             'div.acts',
-            ...its.map(([w, text]) =>
-              HAS_ICON[text]
-                ? small(button(w, text), HAS_ICON[text], text)
-                : button(w, text),
-            ),
+            ...its.map(({w, text}) => {
+              const d = HAS_ICON[text];
+              return d ? small(button(w, text), d, text) : button(w, text);
+            }),
             i.done ? null : small(button(i, watch(i)), PLAY, watch(i)),
           ),
         ),
@@ -815,7 +956,7 @@ function unit(c, g, u, wide) {
             el('span.t', i.title),
             el(
               'span.small.num',
-              [i.minutes && hours(i.minutes), copy, seen]
+              [i.minutes ? hours(i.minutes) : '', copy, seen]
                 .filter(Boolean)
                 .join(', '),
             ),
@@ -825,7 +966,7 @@ function unit(c, g, u, wide) {
         el(
           'div.end',
           its.length
-            ? el('div.acts', ...its.map(([w, text]) => button(w, text)))
+            ? el('div.acts', ...its.map(({w, text}) => button(w, text)))
             : null,
           button(i, [icon(PLAY), watch(i)], undefined, '.dot'),
         ),
@@ -834,20 +975,20 @@ function unit(c, g, u, wide) {
     );
   };
   // each source's vids together
-  const from = [...new Set(v.map(i => i.by || ''))].map(by => [
+  const from = [...new Set(v.map(i => i.by || ''))].map(by => ({
     by,
-    v.filter(i => (i.by || '') === by),
-  ]);
+    theirs: v.filter(i => (i.by || '') === by),
+  }));
   const vids = v.length
     ? piece(u, 'vids', 'Vids', toWatch(v), [
         el(
           'div.list.secs',
-          ...from.flatMap(([by, theirs]) =>
+          ...from.flatMap(({by, theirs}) =>
             by || from.length > 1
               ? group(
                   u,
                   `by ${by}`,
-                  tag(by) || 'From the course',
+                  tag(by) ?? 'From the course',
                   from.length > 1
                     ? toWatch(theirs)
                     : el('span.soft.num', plural(theirs.length, 'vid')),
@@ -861,30 +1002,36 @@ function unit(c, g, u, wide) {
 
   // Where the section you're on fits: beside the chapter when there's room for
   // the whole map, else its part of it here
-  const fit = !wide && here && (u.fits || {})[here.section];
-  const own = fit && (fit.chain || fit.words);
-  const its = kind => u.links.findIndex(l => l.kind === kind && !l.gone);
-  const opens = (kind, text) =>
+  const fit = !wide && here ? u.fits?.[here.section] : undefined;
+  const own = here && fit && (fit.chain ?? fit.words) ? fit : null;
+  const its = (kind: string) =>
+    u.links.findIndex(l => l.kind === kind && !l.gone);
+  const opens = (kind: string, text: string) =>
     its(kind) < 0
       ? null
       : el(
           'button.btn',
-          {'data-k': `f${kind}`, onclick: () => tools.open(kind)},
+          {
+            'data-k': `f${kind}`,
+            onclick: () => {
+              tools.open(kind);
+            },
+          },
           text,
         );
   const where = own
     ? piece(
         u,
         'fits',
-        `Where ${here.section} fits`,
+        `Where ${here?.section} fits`,
         null,
         [
           el(
             'div.card.vid.chain',
-            fit.chain
+            own.chain
               ? el(
                   'div.steps',
-                  ...fit.chain.map(([t, s, on]) =>
+                  ...own.chain.map(([t, s, on]) =>
                     el(
                       `div${on ? '.on' : ''}`,
                       el('b', t),
@@ -893,7 +1040,7 @@ function unit(c, g, u, wide) {
                   ),
                 )
               : null,
-            fit.words ? words(c, u, fit.words) : null,
+            own.words ? words(c, u, own.words) : null,
           ),
         ],
         el(
@@ -913,11 +1060,11 @@ function unit(c, g, u, wide) {
   ];
   const more = files.length ? el('div.links', ...files) : null;
 
-  if (!tab || (tab === 'deck' && !its1.cards) || (tab === 'vids' && !vids)) {
+  if (!tab || (tab === 'deck' && !its1['cards']) || (tab === 'vids' && !vids)) {
     tab = vids ? 'vids' : 'reading';
   }
-  document.querySelector('main').dataset.tab = tab;
-  const pick = (id, text, many) =>
+  one('main').dataset['tab'] = tab;
+  const pick = (id: string, text: string, many?: number) =>
     el(
       'button.btn',
       {
@@ -941,13 +1088,15 @@ function unit(c, g, u, wide) {
         {
           'data-k': 'list',
           'aria-label': 'All chapters',
-          onclick: () => side(true),
+          onclick: () => {
+            side(true);
+          },
         },
         icon(BACK),
       ),
       el('p.soft', `${u.label}, ${g.label}`),
       ...['concept.map', 'study.guide']
-        .map(x => parts.of(x))
+        .map(x => parts.its(x))
         .map(p =>
           its(p.id) < 0
             ? null
@@ -956,7 +1105,9 @@ function unit(c, g, u, wide) {
                 {
                   'data-k': `top${p.id}`,
                   'aria-label': p.name,
-                  onclick: () => tools.open(p.id),
+                  onclick: () => {
+                    tools.open(p.id);
+                  },
                 },
                 icon(p.icon),
               ),
@@ -971,7 +1122,7 @@ function unit(c, g, u, wide) {
           el(
             'p.soft',
             [
-              `${c.name} ${SIDES[g.side] || ''}`.trim(),
+              `${c.name} ${SIDES[g.side] ?? ''}`.trim(),
               u.label,
               !ends && g.label,
             ]
@@ -980,7 +1131,7 @@ function unit(c, g, u, wide) {
           ),
         ),
         el('h1', u.title),
-        u.notTested && el('p.soft', `Not on the tests: ${u.notTested}`),
+        !!u.notTested && el('p.soft', `Not on the tests: ${u.notTested}`),
       ),
       all ? arc(n, all) : null,
     ),
@@ -991,12 +1142,14 @@ function unit(c, g, u, wide) {
             {
               'data-k': 'until',
               title: `The calendar${hintOf(state.hot, 'cal')}`,
-              onclick: () => act('cal'),
+              onclick: () => {
+                act('cal');
+              },
             },
             icon(calendar.icon),
             el(
               'span',
-              ends.split(', ')[0],
+              ends.replace(/, .*/s, ''),
               ends.includes(', ')
                 ? el('span.aday', ends.slice(ends.indexOf(', ')))
                 : null,
@@ -1008,16 +1161,16 @@ function unit(c, g, u, wide) {
       'div.phone.tabs',
       v.length ? pick('vids', 'Vids', v.filter(i => !i.done).length) : null,
       pick('reading', 'Reading', main.filter(i => !i.done).length),
-      its1.cards ? pick('deck', 'Flashcards', study.ready(c, u)) : null,
+      its1['cards'] ? pick('deck', 'Flashcards', study.ready(c, u)) : null,
       files.length || where ? pick('files', 'Files') : null,
     ),
     // always in this order (the user's, 2026.12.26)
     wide || !where
-      ? el('div.cols', more, vids, reading, its1.cards, its1.notes)
+      ? el('div.cols', more, vids, reading, its1['cards'], its1['notes'])
       : el(
           'div.cols.two',
-          el('div', more, vids, reading, its1.cards),
-          el('div', where, its1.notes),
+          el('div', more, vids, reading, its1['cards']),
+          el('div', where, its1['notes']),
         ),
     u.notMade.length
       ? el('p.missing', `Not made yet: ${u.notMade.join(', ').toLowerCase()}`)
@@ -1043,7 +1196,9 @@ function unit(c, g, u, wide) {
             {
               'data-k': 'goin',
               'aria-label': `Resume at ${clock(go.i.at)}`,
-              onclick: () => open(go.c, go.i),
+              onclick: () => {
+                open(go.c, go.i);
+              },
             },
             icon(PLAY),
             clock(go.i.at),
@@ -1058,16 +1213,16 @@ function unit(c, g, u, wide) {
  * an update is installed, or when Android needed the room. Everything by its
  * name, since the lists are read again.
  */
-function whereabouts() {
+function whereabouts(): Back {
   return {
     at: state.at,
     tab,
     looks: state.looks,
     big: state.big,
     list: document.body.classList.contains('atlist'),
-    down: document.querySelector('main').scrollTop,
+    down: one('main').scrollTop,
     parts: Object.fromEntries(
-      parts.all.filter(p => p.where).map(p => [p.id, p.where()]),
+      parts.all.filter(p => p.where).map(p => [p.id, p.where?.()]),
     ),
   };
 }
@@ -1086,16 +1241,17 @@ document.addEventListener('visibilitychange', () => {
 });
 addEventListener('pagehide', leave);
 /** Back to where you were, once everything has been read. */
-function comeBack(w) {
+function comeBack(w: Back) {
   ({tab} = w);
   side(w.list);
   for (const p of parts.all) {
-    if (w.parts && w.parts[p.id]) p.resume(w.parts[p.id]);
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- it said it itself
+    if (w.parts?.[p.id]) p.resume?.(w.parts[p.id] as never);
   }
   state.big = false;
   enlarge(w.big);
   draw();
-  document.querySelector('main').scrollTop = w.down;
+  one('main').scrollTop = w.down;
 }
 
 /**
@@ -1103,11 +1259,11 @@ function comeBack(w) {
  * as it always does, and when it can't be shown at all, it says why: never only
  * an empty window.
  */
-export async function load(again) {
-  let back = null;
+export async function load(again?: boolean) {
+  let back: Back | null = null;
   if (!asked && !apart.OWN) {
     try {
-      back = JSON.parse((await pane.was()) || 'null');
+      back = readOwn((await pane.was()) || 'null');
     } catch {
       /* then it opens as it always does */
     }
@@ -1125,17 +1281,22 @@ export async function load(again) {
       await readAll(again);
     } catch (x) {
       problems.replaceChildren(
-        el('p', `This can't be shown: ${x.message}.`),
+        el('p', `This can't be shown: ${wordsOf(x)}.`),
         el(
           'button.btn.main',
-          {'data-k': 'over', onclick: () => location.reload()},
+          {
+            'data-k': 'over',
+            onclick: () => {
+              location.reload();
+            },
+          },
           'Try again',
         ),
       );
     }
   }
 }
-async function readAll(again, back) {
+async function readAll(again?: boolean, back?: Back | null) {
   if (again) {
     for (const p of parts.all) {
       p.forget?.();
@@ -1147,7 +1308,8 @@ async function readAll(again, back) {
   state.hot = await pane.keys();
   state.data = await pane.view(again);
   await colors.load();
-  state.data.asked = ++asked;
+  asked += 1;
+  state.data = Object.assign(state.data, {asked});
   // it opens on the chapter, so that's what stays when the window gets narrow
   if (asked === 1 && shape.is !== 'small') side(false);
   redraw();
@@ -1162,7 +1324,7 @@ async function readAll(again, back) {
     const w = await pane.mine();
     if (w) {
       apart.resume(w);
-      state.looks = w.tab;
+      state.looks = w.tab ?? '';
       redraw();
     }
     pane.began();
@@ -1171,7 +1333,7 @@ async function readAll(again, back) {
 let asked = 0;
 
 /** Draw it again, or as soon as the button that's down is up. */
-function redraw() {
+export function redraw() {
   if (pressed) {
     late = true;
   } else {
@@ -1184,7 +1346,7 @@ function redraw() {
 let pressed = false;
 let late = false;
 let up = 0;
-const press = on => {
+const press = (on: boolean) => {
   clearTimeout(up);
   pressed = on;
   if (!on && late) {
@@ -1193,17 +1355,27 @@ const press = on => {
   }
 };
 for (const e of ['pointerdown', 'keydown']) {
-  addEventListener(e, () => press(true), true);
+  addEventListener(
+    e,
+    () => {
+      press(true);
+    },
+    true,
+  );
 }
 // the click comes right after, or for a finger or a pen, a moment later
-for (const e of ['pointerup', 'pointercancel', 'keyup', 'click']) {
+for (const e of ['pointerup', 'pointercancel', 'keyup', 'click'] as const) {
   addEventListener(
     e,
     x => {
       clearTimeout(up);
-      up = setTimeout(
+      up = window.setTimeout(
         press,
-        x.type === 'pointerup' && x.pointerType !== 'mouse' ? 350 : 0,
+        x.type === 'pointerup' &&
+          x instanceof PointerEvent &&
+          x.pointerType !== 'mouse'
+          ? 350
+          : 0,
         false,
       );
     },
@@ -1212,7 +1384,9 @@ for (const e of ['pointerup', 'pointercancel', 'keyup', 'click']) {
 }
 // the window's own, so not with true: pressing a button also takes the focus
 // from the one used last
-addEventListener('blur', () => press(false));
+addEventListener('blur', () => {
+  press(false);
+});
 Object.assign(app, {
   draw,
   foldAll,
@@ -1223,15 +1397,19 @@ Object.assign(app, {
   redraw,
   show,
 });
-pane.onChange(() => load(false));
-pane.onDrop?.(adding.dropped);
+pane.onChange(() => {
+  void load(false);
+});
+pane.onDrop((ids, at) => {
+  void adding.dropped(ids, at);
+});
 apart.begin();
 let seen = Date.now();
 // new files in the course folders
 addEventListener('focus', () => {
   if (Date.now() - seen > 60_000) {
     seen = Date.now();
-    load(true);
+    void load(true);
   }
 });
-load(true);
+void load(true);

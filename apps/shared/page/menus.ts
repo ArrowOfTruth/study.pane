@@ -4,25 +4,38 @@
 // page, for them, for a button's own menu, and for the calendar's questions.
 import {app, state} from './app.ts';
 import {SIDES, sidesOf} from './chapters.ts';
-import {BACK, el, icon} from './el.ts';
+import {BACK, byName, el, focused, icon, one, shown} from './el.ts';
 import {shape} from './shape.ts';
 import {hintOf} from '../rules/keys.ts';
+import {sure} from '../rules/sure.ts';
+import type {Child} from './el.ts';
+import type {Side} from '../rules/list.ts';
+
+/** One of the two menus, or '' for anything else over the page. */
+type Kind = 'classes' | 'menu' | '';
+/** What's open. from: what had the keyboard before it. */
+interface Open {
+  readonly d: HTMLDialogElement;
+  readonly build: () => Child[];
+  readonly kind: Kind;
+  readonly from: string;
+}
 
 const CAP =
   'M12 4.500L2 9.500l10 5 10-5zM6 11.500v4.500c0 1.400 2.700 3 6 3s6-1.600 6-3v-4.500M22 9.500v6';
 const LINES = 'M4 7h16M4 12h16M4 17h16';
-// what's open: { d: its element, build, kind: 'classes', 'menu', or nothing }
-let now = null;
+let now: Open | null = null;
 
 /**
  * A panel over the page: `build` gives what's in it, now and after each change.
  * A menu (`kind`) opens beside its button, and anything else over the panel.
  */
-function ask(build, kind = '') {
-  const from = now ? now.from : document.activeElement?.dataset.k;
+function ask(build: () => Child[], kind: Kind = '') {
+  const from = now ? now.from : focused(document.body);
   close(false);
-  const d = el(`dialog.ask${kind ? '.menu' : ''}`);
-  const me = {d, build, kind, from};
+  const d = el('dialog.ask');
+  if (kind) d.classList.add('menu');
+  const me: Open = {d, build, kind, from};
   now = me;
   d.onclose = () => {
     if (now === me) close();
@@ -34,12 +47,12 @@ function ask(build, kind = '') {
   document.body.append(d);
   fill();
   d.showModal();
-  if (kind) d.querySelector('[aria-pressed=true]:not(:disabled)')?.focus();
+  if (kind) {
+    d.querySelector<HTMLElement>('[aria-pressed=true]:not(:disabled)')?.focus();
+  }
   // a phone has it at the bottom, by its style
   if (shape.is === 'small') return;
-  const b =
-    kind &&
-    document.querySelector(`.dock [data-k="${kind}"]`).getBoundingClientRect();
+  const b = kind && one(`.dock [data-k="${kind}"]`).getBoundingClientRect();
   const f = app.fit.getBoundingClientRect();
   if (b) {
     Object.assign(d.style, {
@@ -55,16 +68,11 @@ function ask(build, kind = '') {
 function fill() {
   if (!now) return;
   const {d, build} = now;
-  const f =
-    d.contains(document.activeElement) && document.activeElement.dataset.k;
+  const f = focused(d);
   const y = d.querySelector('.pickfrom')?.scrollTop;
-  d.replaceChildren(...build().filter(Boolean));
-  if (y) d.querySelector('.pickfrom').scrollTop = y;
-  if (f) {
-    d.querySelector(`[data-k="${CSS.escape(f)}"]`)?.focus({
-      preventScroll: true,
-    });
-  }
+  d.replaceChildren(...shown(build()));
+  if (y) one('.pickfrom', d).scrollTop = y;
+  if (f) byName(f, d)?.focus({preventScroll: true});
 }
 /** Close what's open. False when nothing is. */
 function close(back = true) {
@@ -73,40 +81,46 @@ function close(back = true) {
   now = null;
   d.close();
   d.remove();
-  if (back && from) {
-    document
-      .querySelector(`[data-k="${CSS.escape(from)}"]`)
-      ?.focus({preventScroll: true});
-  }
+  if (back && from) byName(from)?.focus({preventScroll: true});
   return true;
 }
 /**
  * The arrows go through a list: up and down by lines, and left and right in a
  * line that has more than one button.
  */
-function arrows(e) {
-  const list = e.target.closest?.('.pickfrom');
-  const dy = {ArrowDown: 1, ArrowUp: -1}[e.key];
-  const dx = {ArrowRight: 1, ArrowLeft: -1}[e.key];
+function arrows(e: KeyboardEvent) {
+  const list = e.target instanceof Element && e.target.closest('.pickfrom');
+  const step = (on: string, back: string) =>
+    e.key === on ? 1 : e.key === back ? -1 : 0;
+  const dy = step('ArrowDown', 'ArrowUp');
+  const dx = step('ArrowRight', 'ArrowLeft');
   if (!list || !(dy || dx)) return;
   e.preventDefault();
   const lines = [...list.children]
     .map(x =>
-      (x.matches('button') ? [x] : [...x.querySelectorAll('button')]).filter(
-        b => !b.disabled,
-      ),
+      (x instanceof HTMLButtonElement
+        ? [x]
+        : [...x.querySelectorAll('button')]
+      ).filter(b => !b.disabled),
     )
     .filter(x => x.length);
+  const has =
+    document.activeElement instanceof HTMLButtonElement
+      ? document.activeElement
+      : null;
   const n = Math.max(
     0,
-    lines.findIndex(x => x.includes(document.activeElement)),
+    lines.findIndex(x => has && x.includes(has)),
   );
-  const line = lines[n];
-  const at = line.indexOf(document.activeElement);
-  if (dx) return line[at + dx]?.focus();
-  const to = lines[(n + dy + lines.length) % lines.length];
+  const line = sure(lines[n], 'a line');
+  const at = has ? line.indexOf(has) : -1;
+  if (dx) {
+    line[at + dx]?.focus();
+    return;
+  }
+  const to = sure(lines[(n + dy + lines.length) % lines.length], 'a line');
   // LEC is always the last, also where there's no lab
-  to[Math.max(0, to.length - line.length + at)].focus();
+  to[Math.max(0, to.length - line.length + at)]?.focus();
 }
 
 /** All your classes: the one place to pick one, and its lab or its lecture. */
@@ -116,13 +130,13 @@ const classes = () => [
     'div.pickfrom.courses',
     ...state.data.courses.map(x => {
       const has = sidesOf(x);
-      const on = state.it && state.it.c === x;
-      const pick = (y, text) =>
+      const on = state.it?.c === x;
+      const pick = (y: Side | '', text: string) =>
         el(
           `button.btn${y ? `.${y}` : ''}`,
           {
-            'aria-pressed': on && (state.it.s || '') === y,
-            'aria-label': [x.name, SIDES[y]].filter(Boolean).join(' '),
+            'aria-pressed': on && (state.it?.s ?? '') === y,
+            'aria-label': [x.name, y && SIDES[y]].filter(Boolean).join(' '),
             'data-k': `${x.code}|${y}`,
             onclick: () => {
               close();
@@ -145,7 +159,7 @@ const classes = () => [
 ];
 const HAS = {classes, menu: () => app.tools.lines()};
 /** Open one of the two, or close it when it's the one that's open. */
-function open(kind) {
+function open(kind: 'classes' | 'menu') {
   if (now?.kind === kind) {
     close();
   } else {
@@ -158,19 +172,27 @@ function open(kind) {
  * didn't sync: it says so itself.
  */
 function dock() {
-  const box = document.querySelector('.dock');
-  const focus =
-    box.contains(document.activeElement) && document.activeElement.dataset.k;
+  const box = one('.dock');
+  const focus = focused(box);
   const {warns, n, says} = app.tools.mark();
-  const button = (kind, name, d, ...more) =>
+  const button = (
+    kind: 'classes' | 'menu',
+    name: string,
+    d: string,
+    ...more: Child[]
+  ) =>
     el(
       `button.btn.icon${warns && more.length ? '.warns' : ''}`,
       {
         'data-k': kind,
         'aria-haspopup': 'dialog',
-        'aria-label': [name, more.length && says].filter(Boolean).join(', '),
+        'aria-label': [name, more.length ? says : '']
+          .filter(Boolean)
+          .join(', '),
         title: `${name}${hintOf(state.hot, kind)}${more.length && says ? `: ${says}` : ''}`,
-        onclick: () => open(kind),
+        onclick: () => {
+          open(kind);
+        },
       },
       icon(d),
       ...more,
@@ -185,7 +207,7 @@ function dock() {
     ),
   );
   if (focus) {
-    box.querySelector(`[data-k="${focus}"]`).focus({preventScroll: true});
+    byName(focus, box)?.focus({preventScroll: true});
   }
   if (now?.kind) fill();
 }
@@ -196,7 +218,7 @@ export const menus = {
   close,
   open,
   dock,
-  BACK: f =>
+  BACK: (f: () => void) =>
     el(
       'button.btn.icon',
       {
@@ -208,7 +230,7 @@ export const menus = {
       icon(BACK),
     ),
   get kind() {
-    return now && now.kind;
+    return now?.kind ?? null;
   },
   get on() {
     return !!now;

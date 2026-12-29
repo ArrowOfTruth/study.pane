@@ -19,7 +19,7 @@ import {
   unfinished,
 } from './chapters.ts';
 import {colors} from './colors.ts';
-import {BACK, GO, NEXT, PLAY, el, icon} from './el.ts';
+import {BACK, GO, NEXT, PLAY, el, icon, its as targetOf} from './el.ts';
 import {menus} from './menus.ts';
 import {enlarge, fit, frame} from './panel.ts';
 import {parts} from './parts.ts';
@@ -28,6 +28,31 @@ import {tools} from './tools.ts';
 import * as dates from '../rules/dates.ts';
 import {hintOf, keyTip} from '../rules/keys.ts';
 import * as rules from '../rules/rules.ts';
+import {readOwn, sure} from '../rules/sure.ts';
+import type {Child} from './el.ts';
+import type {Entry} from './parts.ts';
+import type {
+  Course,
+  Group,
+  ShownItem,
+  ShownReading,
+  ShownVid,
+  Side,
+  Unit,
+} from '../rules/list.ts';
+
+/** A section or a vid. */
+type Dated = ShownReading | ShownVid;
+/** One of those, with its place. */
+interface Own {
+  readonly c: Course;
+  readonly g: Group;
+  readonly u: Unit;
+  readonly i: Dated;
+  readonly key: string;
+}
+/** A class on a day. extra: not in the schedule, there for its notes. */
+type OnDay = dates.Class & {readonly extra?: boolean};
 
 const two = {month: 'Month', week: 'Week'};
 const ON =
@@ -36,17 +61,20 @@ const PLUS = 'M12 5.500v13M5.500 12h13';
 const TICK = 'M5.500 12.500l4 4 9-9.500';
 const SCREEN = 'M4 5h16v11H4zM12 16v3.500M8.500 19.500h7';
 // only: the courses you picked to see, by their codes. None: all of them
-let view = localStorage.getItem('calendar') === 'week' ? 'week' : 'month';
+let view: string =
+  localStorage.getItem('calendar') === 'week' ? 'week' : 'month';
 let today = dates.iso(new Date());
 let day = today;
 let only = chosen();
 const side = {lec: 'LEC', lab: 'LAB'};
-const short = c => c.name.split(' ').pop();
-const find = (c, path) =>
+const short = (c: Course) => c.name.split(' ').pop();
+const find = (c: Course, path: string) =>
   c.groups.flatMap(g => g.units).find(u => u.path.endsWith(path));
 function chosen() {
   try {
-    const its = JSON.parse(localStorage.getItem('calendar.courses'));
+    const its = readOwn<string[] | null>(
+      localStorage.getItem('calendar.courses') ?? 'null',
+    );
     return Array.isArray(its) ? its : [];
   } catch {
     return [];
@@ -68,7 +96,7 @@ function fresh() {
     today = t;
   }
 }
-const every = () =>
+const every = (): Own[] =>
   state.data.courses.flatMap(c =>
     c.groups.flatMap(g =>
       g.units.flatMap(u =>
@@ -84,11 +112,11 @@ const every = () =>
  */
 function again() {
   const had = fit.contains(document.activeElement);
-  frame();
+  void frame();
   if (had && !fit.contains(document.activeElement)) {
     (
-      fit.querySelector(`[data-k="d${day}"]`) ||
-      fit.querySelector('.calhead button')
+      fit.querySelector<HTMLElement>(`[data-k="d${day}"]`) ??
+      fit.querySelector<HTMLElement>('.calhead button')
     )?.focus({preventScroll: true});
   }
 }
@@ -96,8 +124,8 @@ function again() {
  * Put something on a day, or take it off. One of a course that doesn't show
  * brings its course along, or it would seem lost.
  */
-const put = (key, to) => {
-  const code = key.split('|')[0];
+const put = async (key: string, to: string | null) => {
+  const code = sure(key.split('|')[0]);
   if (to && !seen().some(c => c.code === code)) keep([...only, code]);
   return pane.plan(key, to);
 };
@@ -105,29 +133,32 @@ const put = (key, to) => {
 // ---- in a few words
 
 /** "Ch 18, 28", "Ex 5-6", or a class's first word: "Review". */
-function brief(x) {
+function brief(x: OnDay) {
   if (!x.units.length) {
-    return (/^Ex [\d, -]*\d/.exec(x.title) ||
-      /^[^\s,;:]+/.exec(x.title) || [''])[0];
+    return (/^Ex [\d, -]*\d/.exec(x.title) ??
+      /^[^\s,;:]+/.exec(x.title) ?? [''])[0];
   }
   const all = x.units.map(
     p =>
-      (find(x.c, p) || {}).label ||
-      p.replace(/^.*\/(\w)(\w)\./, (m, a, b) => `${a.toUpperCase()}${b} `),
+      find(x.c, p)?.label ||
+      p.replace(
+        /^.*\/(\w)(\w)\./,
+        (_m, a: string, b: string) => `${a.toUpperCase()}${b} `,
+      ),
   );
   return [all[0], ...all.slice(1).map(l => l.replace(/^\D+/, ''))].join(', ');
 }
 /** "18-4", "Ex 27, 1", or "Lark 2". */
-function name({u, i}) {
+function name({u, i}: Own) {
   if (i.type === 'reading') {
     return /^\d/.test(i.section)
       ? i.section
       : `${u.label}, ${i.section.replace(/^Activity /, '')}`;
   }
-  const m = /^(.*?)(?:(?:, part (\d+))|[,:] .*)?$/.exec(i.title);
-  return `${m[1].split(' ').pop()}${m[2] ? ` ${m[2]}` : ''}`;
+  const m = sure(/^(.*?)(?:(?:, part (\d+))|[,:] .*)?$/.exec(i.title));
+  return `${sure(m[1]).split(' ').pop()}${m[2] ? ` ${m[2]}` : ''}`;
 }
-const size = i =>
+const size = (i: Dated) =>
   i.type === 'reading'
     ? pagesOf(i)
     : i.done
@@ -137,13 +168,15 @@ const size = i =>
         : i.minutes
           ? hours(i.minutes)
           : '';
-const time = x => (x.time || '').replace(/-.*/, '');
-const ends = x => (x.time || '').replaceAll(/^[^-]*|( [AP]M)?$/g, '');
-const room = x => (x.room || '').split(' ').pop();
-const plainly = s => s.toLowerCase().replaceAll(/\bthe /g, '');
-const quizzes = xs => {
-  const n = xs.flatMap(x => (x.quiz ? [`${/\d+/.exec(x.quiz)[0]}`] : []));
-  return n.length ? `Quiz ${n.toSorted((a, b) => a - b).join(', ')}` : '';
+const time = (x: OnDay) => (x.time || '').replace(/-.*/, '');
+const ends = (x: OnDay) => (x.time || '').replaceAll(/^[^-]*|( [AP]M)?$/g, '');
+const room = (x: OnDay) => (x.room || '').split(' ').pop();
+const plainly = (s: string) => s.toLowerCase().replaceAll(/\bthe /g, '');
+const quizzes = (xs: readonly OnDay[]) => {
+  const n = xs.flatMap(x => (x.quiz ? [sure(/\d+/.exec(x.quiz))[0]] : []));
+  return n.length
+    ? `Quiz ${n.toSorted((a, b) => Number(a) - Number(b)).join(', ')}`
+    : '';
 };
 
 /**
@@ -151,7 +184,7 @@ const quizzes = xs => {
  * course by its number, then what it is. On a phone the number has no room, and
  * its color stays.
  */
-const bar = (kind, c, ...says) =>
+const bar = (kind: string, c: Course, ...says: Child[]) =>
   el(
     `span.entry.${kind}`,
     {'data-course': colors.of(state.data.courses)[c.code]},
@@ -160,27 +193,28 @@ const bar = (kind, c, ...says) =>
     el('span.words1', ...says),
   );
 /** "Practical 1", which is "Prac 1" where a day is narrow. */
-const test = t =>
+const test = (t: string) =>
   t
     .replace(/ (?=\d)/, '\u00A0')
     .split('tical')
     .flatMap((x, n) => (n ? [el('i', 'tical'), x] : [x]));
-const sort = i => (i.done ? 'done' : i.type === 'vid' ? 'vid' : 'read');
+const sort = (i: Dated) =>
+  i.done ? 'done' : i.type === 'vid' ? 'vid' : 'read';
 
 /**
  * Yellow for what to read next, orange for the vid to go on with, green for
  * what's completed: the same as in the chapter.
  */
-let next = null;
-let film = null;
-const kind = i =>
+let next: ShownItem | null = null;
+let film: ShownItem | null | undefined = null;
+const kind = (i: Dated) =>
   i.done ? 'done' : i === next ? 'now' : i === film ? 'film' : '';
 
 /**
  * "Exam 1 in 9 days, about 1 h a day", for an exam or practical of a course.
  * Nothing when it has no date.
  */
-function until(c, g) {
+function until(c: Course, g: Group): string {
   fresh();
   const t = dates.tests([c]).find(x => x.id === g.id);
   if (!t) return '';
@@ -197,23 +231,23 @@ function until(c, g) {
 
 // ---- going around
 
-function pick(d, focus) {
+function pick(d: string, focus?: boolean) {
   day = d;
   again();
   if (focus) {
-    const to = fit.querySelector(`[data-k="d${d}"]`);
+    const to = fit.querySelector<HTMLElement>(`[data-k="d${d}"]`);
     to?.focus({preventScroll: true});
     // where a bar lies over the bottom (style.css), the day isn't left under
     // it. After draw() has put the scrolling back
     queueMicrotask(() => {
       const its = to?.closest('.cal');
       if (its && getComputedStyle(its).scrollPaddingBottom !== 'auto') {
-        to.scrollIntoView({block: 'nearest'});
+        to?.scrollIntoView({block: 'nearest'});
       }
     });
   }
 }
-function turn(n) {
+function turn(n: number) {
   day = view === 'week' ? dates.plus(day, 7 * n) : dates.nextMonth(day, n);
   again();
 }
@@ -221,20 +255,26 @@ function now1() {
   day = today;
   again();
 }
-function show(v) {
+function show(v: string) {
   view = v;
   localStorage.setItem('calendar', v);
   again();
 }
 /** To a day from under the calendar, with its name in sight. */
-function go(d) {
+function go(d: string) {
   pick(d);
   fit.querySelector('.dayrow')?.scrollIntoView({block: 'nearest'});
 }
 /** The arrow keys, from day to day. */
-const steps = d => ({
-  onkeydown: e => {
-    const n = {ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7}[e.key];
+const steps = (d: string) => ({
+  onkeydown: (e: KeyboardEvent) => {
+    const by: Partial<Record<string, number>> = {
+      ArrowLeft: -1,
+      ArrowRight: 1,
+      ArrowUp: -7,
+      ArrowDown: 7,
+    };
+    const n = by[e.key];
     if (n) {
       e.preventDefault();
       pick(dates.plus(d, n), true);
@@ -242,7 +282,7 @@ const steps = d => ({
   },
 });
 
-function keep(codes) {
+function keep(codes: readonly string[]) {
   only = codes.filter(
     (c, n) =>
       codes.indexOf(c) === n && state.data.courses.some(x => x.code === c),
@@ -255,9 +295,9 @@ function keep(codes) {
  */
 function filter() {
   if (state.data.courses.length < 2) return null;
-  const on = c => only.includes(c.code);
+  const on = (c: Course) => only.includes(c.code);
   const none = !state.data.courses.some(x => on(x));
-  const turns = f => () => {
+  const turns = (f: () => void) => () => {
     f();
     again();
   };
@@ -302,27 +342,30 @@ function nextCourse() {
 }
 
 /** Drag a section or a vid onto a day, from the chapter too. */
-const drags = (e, key) =>
+const drags = <E extends HTMLElement>(e: E, key: string) =>
   Object.assign(e, {
     draggable: true,
-    ondragstart: ev => {
-      ev.dataTransfer.setData('text/plain', key);
-      ev.dataTransfer.effectAllowed = 'move';
+    ondragstart: (ev: DragEvent) => {
+      const data = sure(ev.dataTransfer);
+      data.setData('text/plain', key);
+      data.effectAllowed = 'move';
       ev.stopPropagation();
     },
   });
-const takes = (e, d) =>
+const takes = <E extends HTMLElement>(e: E, d: string) =>
   Object.assign(e, {
-    ondragover: ev => {
+    ondragover: (ev: DragEvent) => {
       ev.preventDefault();
       e.classList.add('drop');
     },
-    ondragleave: () => e.classList.remove('drop'),
-    ondrop: ev => {
+    ondragleave: () => {
+      e.classList.remove('drop');
+    },
+    ondrop: (ev: DragEvent) => {
       ev.preventDefault();
       e.classList.remove('drop');
-      const key = ev.dataTransfer.getData('text/plain');
-      if (every().some(o => o.key === key)) put(key, d);
+      const key = sure(ev.dataTransfer).getData('text/plain');
+      if (every().some(o => o.key === key)) void put(key, d);
     },
   });
 addEventListener('keydown', e => {
@@ -336,9 +379,16 @@ addEventListener('keydown', e => {
   ) {
     return;
   }
-  const f = {PageUp: () => turn(-1), PageDown: () => turn(1), Home: now1}[
-    e.key
-  ];
+  const does: Partial<Record<string, () => void>> = {
+    PageUp: () => {
+      turn(-1);
+    },
+    PageDown: () => {
+      turn(1);
+    },
+    Home: now1,
+  };
+  const f = does[e.key];
   if (f) {
     e.preventDefault();
     f();
@@ -351,10 +401,10 @@ addEventListener('keydown', e => {
  * A section or a vid you put on a day. The arrow keys move it to the day before
  * or after.
  */
-function own(o) {
+function own(o: Own) {
   const {c, u, i, key} = o;
   const k = kind(i);
-  const by = {ArrowLeft: -1, ArrowRight: 1};
+  const by: Partial<Record<string, number>> = {ArrowLeft: -1, ArrowRight: 1};
   return drags(
     el(
       `div.own${k ? `.${k}` : ''}`,
@@ -363,13 +413,15 @@ function own(o) {
         'data-k': `w${key}`,
         role: 'group',
         'aria-label': `${c.name}, ${name(o)}: ${i.title}. Left and right arrow move it a day.`,
-        onkeydown: async e => {
+        onkeydown: async (e: KeyboardEvent) => {
           const n = by[e.key];
           if (!n || !i.planned) return;
           e.preventDefault();
           day = dates.plus(i.planned, n);
           await put(key, day);
-          fit.querySelector(`[data-k="w${CSS.escape(key)}"]`)?.focus();
+          fit
+            .querySelector<HTMLElement>(`[data-k="w${CSS.escape(key)}"]`)
+            ?.focus();
         },
       },
       el(
@@ -379,7 +431,7 @@ function own(o) {
           checked: !!i.done,
           'data-k': `ct${key}`,
           'aria-label': `Completed: ${name(o)}`,
-          onchange: e => pane.mark(key, e.target.checked),
+          onchange: e => pane.mark(key, targetOf(e, HTMLInputElement).checked),
         }),
       ),
       el(
@@ -387,10 +439,12 @@ function own(o) {
         {
           'data-k': `co${key}`,
           title: `${u.label}: ${i.title}`,
-          onclick: () => app.open(c, i),
+          onclick: () => {
+            app.open(c, i);
+          },
         },
         bar(sort(i), c, name(o)),
-        i.type === 'vid' && !/: /.test(i.title)
+        i.type === 'vid' && !i.title.includes(': ')
           ? null
           : el(
               'span.t',
@@ -404,7 +458,9 @@ function own(o) {
           'data-k': `cm${key}`,
           'aria-label': `Move ${name(o)} to another day`,
           title: 'Move it to another day',
-          onclick: () => move(key),
+          onclick: () => {
+            move(key);
+          },
         },
         icon(ON),
       ),
@@ -418,12 +474,13 @@ function own(o) {
  * bar in the month, what it covers, its buttons, each section at its page, and
  * the professor's slides.
  */
-function covers(x, d) {
+function covers(x: OnDay, d: string) {
   const {c} = x;
-  const units = x.units.map(p => find(c, p)).filter(Boolean);
+  const units = x.units.map(p => find(c, p)).filter(u => u !== undefined);
   const k = `${c.code}${x.side}`;
-  const book = u => `${x.side === 'lab' ? 'Lab manual' : 'Txtbk'}, ${u.label}`;
-  const card = (type, says, ...its) =>
+  const book = (u: Unit) =>
+    `${x.side === 'lab' ? 'Lab manual' : 'Txtbk'}, ${u.label}`;
+  const card = (type: string, says: string, ...its: Child[]) =>
     el(
       'section.class2',
       el(
@@ -453,7 +510,12 @@ function covers(x, d) {
       ...(g ? g.units.filter(u => !u.notTested) : []).map(u =>
         el(
           'button.row.line',
-          {'data-k': `t${c.code}${u.path}`, onclick: () => leave(c, x.side, u)},
+          {
+            'data-k': `t${c.code}${u.path}`,
+            onclick: () => {
+              leave(c, x.side, u);
+            },
+          },
           el('strong.num', u.label),
           el('span.t', u.title),
           el('span.soft.num', rules.counts(u).join(' of ')),
@@ -462,9 +524,9 @@ function covers(x, d) {
     );
   }
   const firsts = units
-    .map(u => [u, sectionsOf(u)])
+    .map((u): [Unit, ShownReading[]] => [u, sectionsOf(u)])
     .filter(([, its]) => its.length);
-  const none = [];
+  const none: Unit[] = [];
   const slides = units.flatMap(u => {
     const its = u.links
       .map((l, n) => ({l, n}))
@@ -500,13 +562,15 @@ function covers(x, d) {
         'div.acts',
         app.notes.button(c, x.side, d),
         ...firsts.map(([u, [i]]) =>
-          i.file
+          i?.file
             ? el(
                 'button.btn.main',
                 {
                   'data-k': `b${k}${u.path}`,
                   title: 'Open the book there',
-                  onclick: () => app.open(c, i, {page: i.first}),
+                  onclick: () => {
+                    app.open(c, i, {page: i.first});
+                  },
                 },
                 icon(GO),
                 book(u),
@@ -523,7 +587,13 @@ function covers(x, d) {
           {
             'data-k': `s${k}${i.id}`,
             title: `Open the book at ${pagesOf(i)}`,
-            onclick: i.file && (() => app.open(c, i, {page: i.first})),
+            ...(i.file
+              ? {
+                  onclick: () => {
+                    app.open(c, i, {page: i.first});
+                  },
+                }
+              : {}),
           },
           el('strong.num', i.section.replace(/^Activity /, '')),
           el('span.t', i.title),
@@ -539,7 +609,7 @@ function covers(x, d) {
         icon(SCREEN),
         el(
           'span.t',
-          `${c.dates.by || 'The professor'}'s slides${units.length > 1 ? ` for ${u.label}` : ''}: not added yet`,
+          `${c.dates?.by || 'The professor'}'s slides${units.length > 1 ? ` for ${u.label}` : ''}: not added yet`,
         ),
         app.adding.button(c, u, 'slides'),
       ),
@@ -547,7 +617,7 @@ function covers(x, d) {
   );
 }
 /** To a chapter, from an exam's list of them. */
-function leave(c, s, u) {
+function leave(c: Course, s: Side, u: Unit) {
   if (!shape.roomy) enlarge(false);
   app.show(c.code, s, u.path);
 }
@@ -557,12 +627,12 @@ function leave(c, s, u) {
  * halves: what's yours and the classes at the left, and what's still left at
  * the right.
  */
-function whole(d, all) {
+function whole(d: string, all: readonly Own[]) {
   const {classes, off} = dates.on(seen(), d);
   const its = all.filter(o => o.i.planned === d);
   // notes of a class that isn't in the schedule
   const extra = seen().flatMap(c =>
-    ['lec', 'lab']
+    (['lec', 'lab'] satisfies Side[])
       .filter(
         s =>
           app.notes.has(c, s, d) &&
@@ -575,7 +645,7 @@ function whole(d, all) {
       ? null
       : seen()
           .flatMap(c =>
-            (c.dates || {days: []}).days
+            (c.dates ?? {days: []}).days
               .filter(x => !x.off && x.day > d)
               .map(x => x.day),
           )
@@ -591,7 +661,9 @@ function whole(d, all) {
           'data-k': `a${d}`,
           'aria-label': `Put something on ${dates.long(d)}`,
           title: 'Put a section or a vid here',
-          onclick: () => choose(d),
+          onclick: () => {
+            choose(d);
+          },
         },
         icon(PLUS),
       ),
@@ -601,7 +673,7 @@ function whole(d, all) {
           ? 'Today'
           : dates
               .days(dates.between(today, d))
-              .replace(/^in -(\d+) days$/, (m, n) =>
+              .replace(/^in -(\d+) days$/, (_m, n: string) =>
                 n === '1' ? 'yesterday' : `${n} days ago`,
               ),
       ),
@@ -614,7 +686,12 @@ function whole(d, all) {
       after
         ? el(
             'button.btn.nextclass',
-            {'data-k': 'nextclass', onclick: () => pick(after)},
+            {
+              'data-k': 'nextclass',
+              onclick: () => {
+                pick(after);
+              },
+            },
             `Next class: ${dates.short(after)}`,
             icon(NEXT),
           )
@@ -638,16 +715,20 @@ const KINDS = {
   lab: 5,
   done: 6,
 };
+type Kind = keyof typeof KINDS;
 
-function monthOf(all) {
+function monthOf(all: readonly Own[]) {
   const weeks = dates.month(day);
-  const label = d => dates.say(d, {weekday: 'short'});
-  const cell = d => {
+  const label = (d: string) => dates.say(d, {weekday: 'short'});
+  const cell = (d: string) => {
     const {classes, off} = dates.on(seen(), d);
     const its = all.filter(o => o.i.planned === d);
-    const noted = x => app.notes.has(x.c, x.side, d);
+    const noted = (x: OnDay) => app.notes.has(x.c, x.side, d);
     const byCourse = [...new Set(classes.map(x => x.c))]
-      .map(c => [c, quizzes(classes.filter(x => x.c === c))])
+      .map((c): [Course, string] => [
+        c,
+        quizzes(classes.filter(x => x.c === c)),
+      ])
       .filter(([, q]) => q);
     const full = [
       dates.long(d),
@@ -661,19 +742,24 @@ function monthOf(all) {
     ]
       .filter(Boolean)
       .join(', ');
-    const on = [
-      off && ['off', el('span.entry.off', el('span.words1', off))],
-      ...classes.map(x =>
-        x.test
-          ? ['test', bar('test', x.c, ...test(x.test))]
-          : [x.side, bar(x.side, x.c, brief(x))],
-      ),
-      ...byCourse.map(([c, q]) => [
-        'quiz1',
-        bar('quiz1', c, q.replace(/ (?=\d)/, '\u00A0')),
-      ]),
-      ...its.map(o => [sort(o.i), bar(sort(o.i), o.c, name(o))]),
-    ].filter(Boolean);
+    const on = (
+      [
+        off && ['off', el('span.entry.off', el('span.words1', off))],
+        ...classes.map((x): [Kind, HTMLElement] =>
+          x.test
+            ? ['test', bar('test', x.c, ...test(x.test))]
+            : [x.side, bar(x.side, x.c, brief(x))],
+        ),
+        ...byCourse.map(([c, q]): [Kind, HTMLElement] => [
+          'quiz1',
+          bar('quiz1', c, q.replace(/ (?=\d)/, '\u00A0')),
+        ]),
+        ...its.map((o): [Kind, HTMLElement] => [
+          sort(o.i),
+          bar(sort(o.i), o.c, name(o)),
+        ]),
+      ] satisfies Array<'' | [Kind, HTMLElement]>
+    ).filter(x => !!x);
     on.sort((x, y) => KINDS[x[0]] - KINDS[y[0]]);
     return takes(
       el(
@@ -683,7 +769,9 @@ function monthOf(all) {
           'data-day': d,
           'aria-pressed': d === day,
           'aria-label': full,
-          onclick: () => pick(d),
+          onclick: () => {
+            pick(d);
+          },
           ...steps(d),
         },
         el('span.no.num', `${Number(d.slice(8))}`),
@@ -698,7 +786,7 @@ function monthOf(all) {
       role: 'group',
       'aria-label': dates.say(day, {month: 'long', year: 'numeric'}),
     },
-    ...weeks[0].map(d =>
+    ...sure(weeks[0]).map(d =>
       el(
         'span.name',
         el('span', label(d)),
@@ -709,7 +797,9 @@ function monthOf(all) {
   );
   // the days' names: they're as wide as the month, and unlike it aren't made
   // higher or lower by crowd()
-  new ResizeObserver(() => crowd(grid)).observe(grid.firstElementChild);
+  new ResizeObserver(() => {
+    crowd(grid);
+  }).observe(sure(grid.firstElementChild));
   return el(`div.wholemonth${weeks.length > 5 ? '.six' : ''}`, grid);
 }
 /**
@@ -718,25 +808,36 @@ function monthOf(all) {
  * of its lines as it has room for, whole ones, and says how many more there
  * are. All of them are under the month when you pick the day.
  */
-function crowd(grid) {
-  const boxes = [...grid.querySelectorAll('.entries')].map(box => ({
-    box,
-    its: [...box.children].slice(0, -1),
-    more: box.lastChild,
-  }));
+function crowd(grid: HTMLElement) {
+  const boxes = [...grid.querySelectorAll<HTMLElement>('.entries')].map(
+    box => ({
+      box,
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- el() made each of them
+      its: [...(box.children as HTMLCollectionOf<HTMLElement>)].slice(0, -1),
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the line that says how many more
+      more: box.lastChild as HTMLElement,
+    }),
+  );
   for (const {its, more} of boxes) {
     more.textContent = '0 more';
     for (const e of [...its, more]) {
       e.hidden = false;
     }
   }
-  const sizes = boxes.map(({box, its, more}) => ({
+  // room: how high its lines may be, once the weeks have their heights
+  interface Size {
+    over: number;
+    ends: number[];
+    line: number;
+    room?: number;
+  }
+  const sizes = boxes.map(({box, its, more}): Size => ({
     over:
       box.offsetTop + 7 /* the day's own edge and what's under its last bar */,
     ends: its.map(e => e.offsetTop + e.offsetHeight - box.offsetTop),
     line: more.offsetHeight + 2,
   }));
-  const needs = [];
+  const needs: number[] = [];
   for (const [n, x] of sizes.entries()) {
     const w = Math.floor(n / 7);
     needs[w] = Math.max(needs[w] || 0, x.over + (x.ends.at(-1) || 0));
@@ -746,11 +847,11 @@ function crowd(grid) {
     needs.map(n => `clamp(50px, ${Math.ceil(n)}px, var(--week))`).join(' '),
   );
   for (const [n, {box}] of boxes.entries()) {
-    sizes[n].room = box.clientHeight;
+    sure(sizes[n]).room = box.clientHeight;
   }
   for (const [n, {its, more}] of boxes.entries()) {
-    const {room: height, ends: bottoms, line} = sizes[n];
-    const all = !bottoms.length || bottoms.at(-1) <= height;
+    const {room: height = 0, ends: bottoms, line} = sure(sizes[n]);
+    const all = !bottoms.length || sure(bottoms.at(-1)) <= height;
     const fits = all
       ? its.length
       : Math.max(0, bottoms.findLastIndex(e => e + line <= height) + 1);
@@ -767,13 +868,15 @@ function crowd(grid) {
  * and in a row (a phone, style.css) only bars: what's in .row2 shows only
  * there, and what's in .col2 only in a column.
  */
-const lesson = (x, d) =>
+const lesson = (x: OnDay, d: string) =>
   el(
     'button.lesson',
     {
       'data-k': `l${d}${x.c.code}${x.side}`,
       title: x.title,
-      onclick: () => pick(d),
+      onclick: () => {
+        pick(d);
+      },
     },
     ...(x.quiz
       ? [
@@ -803,7 +906,7 @@ const lesson = (x, d) =>
     ),
     x.quiz ? el('span.quiz2.col2', x.quiz.split(',')[0]) : null,
   );
-const weekOf = all =>
+const weekOf = (all: readonly Own[]) =>
   el(
     'div.days',
     ...dates.week(day).map(d => {
@@ -815,7 +918,8 @@ const weekOf = all =>
           {
             'data-day': d,
             onclick: e => {
-              if (!e.target.closest('button')) pick(d);
+              const on = e.target;
+              if (!(on instanceof Element && on.closest('button'))) pick(d);
             },
           },
           el(
@@ -824,7 +928,9 @@ const weekOf = all =>
               'data-k': `d${d}`,
               'aria-pressed': d === day,
               'aria-label': dates.long(d),
-              onclick: () => pick(d),
+              onclick: () => {
+                pick(d);
+              },
               ...steps(d),
             },
             el('span.soft', dates.say(d, {weekday: 'short'})),
@@ -851,13 +957,13 @@ const weekOf = all =>
  */
 function stillLeft() {
   const all = dates.tests(seen()).filter(t => t.day >= today);
-  const when = d => dates.say(d, {month: 'short', day: 'numeric'});
-  const far = d => Math.max(0, dates.between(today, d));
+  const when = (d: string) => dates.say(d, {month: 'short', day: 'numeric'});
+  const far = (d: string) => Math.max(0, dates.between(today, d));
   const breaks = [
     ...new Set(
       seen().flatMap(c =>
-        (c.dates || {days: []}).days
-          .filter(d => d.off && d.to >= today)
+        (c.dates ?? {days: []}).days
+          .filter(d => d.off && (d.to ?? '') >= today)
           .map(d => `${d.day}|${d.to}|${d.off}`),
       ),
     ),
@@ -865,10 +971,21 @@ function stillLeft() {
     .toSorted()
     .map(b => b.split('|'));
   if (!all.length && !breaks.length) return null;
-  const row = (says, k, d, date, what) =>
+  const row = (
+    says: Child,
+    k: string,
+    d: string,
+    date: string,
+    what?: string,
+  ) =>
     el(
       'button.left3',
-      {'data-k': k, onclick: () => go(d)},
+      {
+        'data-k': k,
+        onclick: () => {
+          go(d);
+        },
+      },
       says,
       ' ',
       el('span.soft.num', date),
@@ -876,7 +993,7 @@ function stillLeft() {
       el('b.num', {title: dates.days(far(d))}, `${far(d)}`),
       what ? el('span.soft.small.num', what) : null,
     );
-  const exam = t => {
+  const exam = (t: dates.Test) => {
     const g = t.c.groups.find(x => x.id === t.id);
     const its = g && dates.left(g.units);
     const what =
@@ -911,7 +1028,7 @@ function stillLeft() {
       el('span.small.soft', 'Days'),
     ),
     ...seen()
-      .map(c => [c, all.filter(t => t.c === c)])
+      .map((c): [Course, dates.Test[]] => [c, all.filter(t => t.c === c)])
       .filter(([, its]) => its.length)
       .map(([c, its]) =>
         el(
@@ -928,7 +1045,7 @@ function stillLeft() {
     breaks.length
       ? el(
           'div.group2.breaks',
-          ...breaks.map(([d, to, off]) =>
+          ...breaks.map(([d = '', to = '', off = '']) =>
             row(
               el('span', off),
               `f${d}${off}`,
@@ -945,14 +1062,19 @@ function stillLeft() {
 }
 
 /** The calendar as it is now, for the panel. */
-function draw() {
+function draw(): HTMLElement {
   fresh();
   const was = [
-    ...fit.querySelectorAll('.cal[data-scroll], .cal [data-scroll]'),
-  ].map(e => [e.dataset.scroll, e.scrollTop]);
+    ...fit.querySelectorAll<HTMLElement>(
+      '.cal[data-scroll], .cal [data-scroll]',
+    ),
+  ].map((e): [string | undefined, number] => [
+    e.dataset['scroll'],
+    e.scrollTop,
+  ]);
   next = state.now && rules.current(sectionsOf(state.now));
   film =
-    (unfinished() || {}).i ||
+    unfinished()?.i ??
     (state.now && rules.current(state.now.items.filter(i => i.type === 'vid')));
   const planned = every().filter(o => o.i.planned && seen().includes(o.c));
   const week = dates.week(day);
@@ -960,25 +1082,26 @@ function draw() {
   // only what's still to come can change
   const tentative = seen().some(
     c =>
-      c.dates &&
-      c.dates.tentative &&
+      c.dates?.tentative &&
       c.dates.days.some(d => d.day >= today && shown.includes(d.day)),
   );
-  const month = d => dates.say(d, {month: 'long'});
+  const month = (d: string) => dates.say(d, {month: 'long'});
   const title =
     view === 'month'
       ? dates.say(day, {month: 'long', year: 'numeric'})
       : week.includes(today) && !(state.big && shape.roomy)
         ? 'This week'
-        : `${month(week[0])} ${Number(week[0].slice(8))} to ${month(week[6]) === month(week[0]) ? '' : `${month(week[6])} `}${Number(week[6].slice(8))}`;
-  const step = (d, n, says) =>
+        : `${month(sure(week[0]))} ${Number(sure(week[0]).slice(8))} to ${month(sure(week[6])) === month(sure(week[0])) ? '' : `${month(sure(week[6]))} `}${Number(sure(week[6]).slice(8))}`;
+  const step = (d: string, n: number, says: string) =>
     el(
       'button.btn.icon',
       {
         'data-k': `turn${n}`,
         'aria-label': says,
         title: `${says} (${n < 0 ? 'Page Up' : 'Page Down'})`,
-        onclick: () => turn(n),
+        onclick: () => {
+          turn(n);
+        },
       },
       icon(d),
     );
@@ -992,7 +1115,9 @@ function draw() {
           'aria-pressed': view === v,
           'data-k': `v${v}`,
           title: `Month or week${hintOf(state.hot, 'calview')}`,
-          onclick: () => show(v),
+          onclick: () => {
+            show(v);
+          },
         },
         text,
       ),
@@ -1032,9 +1157,10 @@ function draw() {
   );
   queueMicrotask(() => {
     for (const [k, y] of was) {
-      const e = [cal, ...cal.querySelectorAll('[data-scroll]')].find(
-        x => x.dataset.scroll === k,
-      );
+      const e = [
+        cal,
+        ...cal.querySelectorAll<HTMLElement>('[data-scroll]'),
+      ].find(x => x.dataset['scroll'] === k);
       if (e) e.scrollTop = y;
     }
     menus.fill();
@@ -1042,7 +1168,7 @@ function draw() {
   return cal;
 }
 /** To a day, from the notes of a class on it. */
-function at(d) {
+function at(d: string) {
   if (apart.away('calendar', 'day', d)) return;
   day = d;
   tools.open('calendar');
@@ -1051,8 +1177,8 @@ function at(d) {
 // ---- putting something on a day
 
 /** Move a section or a vid to another day, or take it off. */
-function move(key) {
-  const get = () => every().find(o => o.key === key);
+function move(key: string) {
+  const get = () => sure(every().find(o => o.key === key));
   const first = get().i.planned;
   let to = first ? dates.plus(first, 1) : today;
   let shown = to;
@@ -1060,7 +1186,7 @@ function move(key) {
     const o = get();
     const on = o.i.planned;
     const tests = dates.tests(state.data.courses);
-    const step = (d, n, says) =>
+    const step = (d: string, n: number, says: string) =>
       el(
         'button.btn.icon',
         {
@@ -1085,9 +1211,9 @@ function move(key) {
       ),
       el(
         'div.small3',
-        ...dates
-          .month(shown)[0]
-          .map(d => el('span.soft', dates.say(d, {weekday: 'short'})[0])),
+        ...sure(dates.month(shown)[0]).map(d =>
+          el('span.soft', dates.say(d, {weekday: 'short'})[0]),
+        ),
         ...dates
           .month(shown)
           .flat()
@@ -1105,7 +1231,7 @@ function move(key) {
                   menus.fill();
                 },
                 ondblclick: () => {
-                  put(key, d);
+                  void put(key, d);
                   menus.close();
                 },
               },
@@ -1124,7 +1250,7 @@ function move(key) {
               {
                 'data-k': 'off',
                 onclick: () => {
-                  put(key, null);
+                  void put(key, null);
                   menus.close();
                 },
               },
@@ -1136,7 +1262,7 @@ function move(key) {
           {
             'data-k': 'to',
             onclick: () => {
-              put(key, to);
+              void put(key, to);
               menus.close();
             },
           },
@@ -1153,7 +1279,7 @@ function move(key) {
 }
 
 /** Choose sections and vids for a day, from any chapter. */
-function choose(d) {
+function choose(d: string) {
   const places = state.data.courses.flatMap(c =>
     sidesOf(c).flatMap(s =>
       groupsOf(c, s).flatMap(g =>
@@ -1166,33 +1292,29 @@ function choose(d) {
       ),
     ),
   );
+  const path = state.now?.path;
   let from =
-    (state.now &&
+    (path &&
       (
-        places.find(
-          p => p.id === `${(state.it || {}).c?.code}|${state.now.path}`,
-        ) ||
-        places.find(p => p.id.endsWith(`|${state.now.path}`)) ||
-        {}
-      ).id) ||
-    (places[0] || {}).id;
+        places.find(p => p.id === `${state.it?.c.code}|${path}`) ??
+        places.find(p => p.id.endsWith(`|${path}`))
+      )?.id) ||
+    places[0]?.id;
   menus.ask(() => {
     const all = every().filter(
       o =>
         `${o.c.code}|${o.u.path}` === from &&
-        !o.i.optional &&
+        !(o.i.type === 'reading' && o.i.optional) &&
         (!o.i.done || o.i.planned === d),
     );
-    const groups = [
-      ...new Set(places.map(p => `${p.c.name} ${side[p.s] || ''}`)),
-    ];
+    const groups = [...new Set(places.map(p => `${p.c.name} ${side[p.s]}`))];
     const pickFrom = el(
       'select',
       {
         'aria-label': 'Chapter',
         'data-k': 'from',
         onchange: e => {
-          from = e.target.value;
+          from = targetOf(e, HTMLSelectElement).value;
           menus.fill();
         },
       },
@@ -1200,13 +1322,13 @@ function choose(d) {
         const e = el('optgroup', {label: g});
         e.append(
           ...places
-            .filter(p => `${p.c.name} ${side[p.s] || ''}` === g)
+            .filter(p => `${p.c.name} ${side[p.s]}` === g)
             .map(p => el('option', {value: p.id}, p.text)),
         );
         return e;
       }),
     );
-    pickFrom.value = from;
+    pickFrom.value = from ?? '';
     return [
       el('h2', `Put on ${dates.short(d)}`),
       pickFrom,
@@ -1219,7 +1341,7 @@ function choose(d) {
             {
               'aria-pressed': here,
               'data-k': `f${o.key}`,
-              onclick: () => put(o.key, here ? null : d),
+              onclick: async () => put(o.key, here ? null : d),
             },
             here ? icon(TICK) : icon(o.i.type === 'vid' ? PLAY : PLUS),
             el(
@@ -1276,10 +1398,12 @@ function choose(d) {
 
 // on another day, it starts at that one
 const where = () => ({on: today, day});
-const resume = w => {
+const resume = (w: {readonly on: string; readonly day: string}) => {
   if (w.on === today) ({day} = w);
 };
-const flip = () => show(view === 'month' ? 'week' : 'month');
+const flip = () => {
+  show(view === 'month' ? 'week' : 'month');
+};
 export const calendar = {
   id: 'calendar',
   k: 'cal',
@@ -1290,9 +1414,19 @@ export const calendar = {
   where,
   resume,
   acts: {calview: flip, calcourse: nextCourse},
-  menu: () => [
-    ['Month', () => show('month')],
-    ['Week', () => show('week')],
+  menu: (): Entry[] => [
+    [
+      'Month',
+      () => {
+        show('month');
+      },
+    ],
+    [
+      'Week',
+      () => {
+        show('week');
+      },
+    ],
     ['Today', now1],
   ],
   until,

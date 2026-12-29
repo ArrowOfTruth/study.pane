@@ -3,11 +3,25 @@
 // (notes.ts), and by itself beside the written ones in the Android app
 // (apps/android/page/typed.ts). What a note is, is in rules/notebook.ts.
 // ---- what may be in one
-import {el, icon} from './el.ts';
+import {el, icon, its as targetOf} from './el.ts';
 import {keyTip} from '../rules/keys.ts';
 import * as notebook from '../rules/notebook.ts';
+import {sure} from '../rules/sure.ts';
+import type {Course, Side} from '../rules/list.ts';
+import type {Note} from '../rules/notebook.ts';
 
-const BLOCKS = {
+/** The note that's open, as it is by now. */
+export interface Open {
+  readonly c: Course;
+  readonly side: Side;
+  readonly day: string;
+  readonly key: string;
+  html: string;
+  at: number;
+  saw: Note['saw'];
+}
+
+const BLOCKS: Readonly<Record<string, string>> = {
   H1: 'h2',
   H2: 'h2',
   H3: 'h3',
@@ -25,7 +39,18 @@ const BLOCKS = {
   SECTION: 'div',
   ARTICLE: 'div',
 };
-const MARKS = {
+/** A way a letter can look, but for its color. */
+type Look = 'b' | 'i' | 'u' | 's' | 'mark' | 'sub' | 'sup';
+/** What the letters at a place look like. */
+type Has = Partial<Record<Look, boolean>> & {ink?: string | undefined};
+/** What the letters before had. outer: the outermost of the tags they're in. */
+interface Last {
+  readonly into: Element;
+  readonly key: string;
+  readonly e: Element;
+  readonly outer: Element | null;
+}
+const MARKS: Readonly<Record<string, Look>> = {
   B: 'b',
   STRONG: 'b',
   I: 'i',
@@ -39,20 +64,29 @@ const MARKS = {
   SUB: 'sub',
   SUP: 'sup',
 };
-const ORDER = ['b', 'i', 'u', 's', 'mark', 'ink', 'sub', 'sup'];
+const ORDER: ReadonlyArray<Look | 'ink'> = [
+  'b',
+  'i',
+  'u',
+  's',
+  'mark',
+  'ink',
+  'sub',
+  'sup',
+];
 const DROP =
   /^(SCRIPT|STYLE|TEMPLATE|IFRAME|OBJECT|EMBED|SVG|MATH|IMG|TITLE|META|LINK|HEAD|NOSCRIPT|SELECT|TEXTAREA|BUTTON|INPUT)$/;
 const INKS = ['red', 'blue', 'green'];
 const probe = document.createElement('i');
 /** A color of style.css's list, the way the browser writes it. */
-const color = name => {
+const color = (name: string) => {
   document.body.append(probe);
   probe.style.color = `var(--${name})`;
   const c = getComputedStyle(probe).color;
   probe.remove();
   return c;
 };
-const same = (css, name) => {
+const same = (css: string | null | undefined, name: string) => {
   if (!css) return false;
   document.body.append(probe);
   probe.style.color = '';
@@ -66,14 +100,14 @@ const same = (css, name) => {
  * browser's own editing makes some of them with colors, one inside the other:
  * each letter gets what it looks like.
  */
-function clean(html, pasted) {
+function clean(html: string, pasted?: boolean) {
   const from = new DOMParser().parseFromString(
     html.replaceAll(/<[^>]+>/g, t => t.replaceAll(/\son\w+\s*=/gi, ' data-x=')),
     'text/html',
   ).body;
   const out = document.createElement('div');
-  let last = null; // what the letters before had: { into, key, e }
-  const put1 = (what, to, has) => {
+  let last: Last | null = null; // what the letters before had: { into, key, e }
+  const put1 = (what: string, to: Element, has: Has) => {
     const key = ORDER.filter(k => has[k])
       .map(k => (k === 'ink' ? has.ink : k))
       .join(',');
@@ -84,13 +118,13 @@ function clean(html, pasted) {
       to.lastChild !== last.outer
     ) {
       let e = to;
-      let outer = null;
+      let outer: Element | null = null;
       for (const k of ORDER) {
         if (has[k]) {
           const x = document.createElement(k === 'ink' ? 'span' : k);
           if (k === 'ink') x.className = `ink-${has.ink}`;
           e.append(x);
-          outer ||= x;
+          outer ??= x;
           e = x;
         }
       }
@@ -98,9 +132,9 @@ function clean(html, pasted) {
     }
     (last.outer ? last.e : to).append(what);
   };
-  const walk = (a, to, has) => {
+  const walk = (a: Element, to: Element, has: Has) => {
     for (const c of a.childNodes) {
-      if (c.nodeType === 3) {
+      if (c instanceof Text) {
         const s = pasted ? c.data.replaceAll(/[ \t\r\n]+/g, ' ') : c.data;
         if (
           s &&
@@ -115,31 +149,34 @@ function clean(html, pasted) {
           put1(s, to, has);
         }
       }
-      if (c.nodeType !== 1 || DROP.test(c.tagName.toUpperCase())) continue;
+      if (!(c instanceof Element) || DROP.test(c.tagName.toUpperCase())) {
+        continue;
+      }
       if (c.tagName === 'BR') {
         to.append(document.createElement('br'));
         continue;
       }
       const now = {...has};
-      const st = c.style || {};
+      // only the page's own kind gets this far: a drawing or a formula is left out
+      const st = c instanceof HTMLElement ? c.style : undefined;
       const own = MARKS[c.tagName];
-      const css = c.tagName === 'FONT' ? c.getAttribute('color') : st.color;
+      const css = c.tagName === 'FONT' ? c.getAttribute('color') : st?.color;
       const named = INKS.find(k => c.classList.contains(`ink-${k}`));
       if (own) {
         now[own] = true;
         if (own === 'sub') now.sup = false;
         if (own === 'sup') now.sub = false;
       }
-      if (st.fontWeight) {
+      if (st?.fontWeight) {
         now.b = st.fontWeight === 'bold' || Number(st.fontWeight) >= 600;
       }
-      if (st.fontStyle) now.i = st.fontStyle === 'italic';
+      if (st?.fontStyle) now.i = st.fontStyle === 'italic';
       if (named) {
         now.ink = named;
       } else if (css && !pasted) {
         now.ink = INKS.find(k => same(css, `ink-${k}`));
       }
-      if (st.backgroundColor && !pasted) {
+      if (st?.backgroundColor && !pasted) {
         now.mark = same(st.backgroundColor, 'mark');
       }
       const t = BLOCKS[c.tagName];
@@ -165,7 +202,7 @@ function clean(html, pasted) {
  * The same, the way the browser's editing makes it, so that it can take a color
  * away again too.
  */
-function live(html, pasted) {
+function live(html: string, pasted?: boolean) {
   const d = document.createElement('div');
   d.innerHTML = clean(html, pasted);
   for (const m of d.querySelectorAll('mark')) {
@@ -175,6 +212,7 @@ function live(html, pasted) {
     m.replaceWith(s);
   }
   for (const m of d.querySelectorAll('[class^=ink-]')) {
+    // oxlint-disable-next-line typescript/no-deprecated -- the browser's own editing colors letters with it
     const f = document.createElement('font');
     f.setAttribute('color', hex(color(m.className)));
     f.append(...m.childNodes);
@@ -182,11 +220,10 @@ function live(html, pasted) {
   }
   return d.innerHTML;
 }
-const hex = rgb =>
-  `#${rgb
-    .match(/[\d.]+/g)
+const hex = (rgb: string) =>
+  `#${sure(rgb.match(/[\d.]+/g), 'a color')
     .slice(0, 3)
-    .map(n => Math.round(n).toString(16).padStart(2, '0'))
+    .map(n => Math.round(Number(n)).toString(16).padStart(2, '0'))
     .join('')}`;
 
 // ---- typing
@@ -199,27 +236,33 @@ const hex = rgb =>
 // on: the note that's open, { c, side, day, key, html, at, saw }. root:
 // everything it's shown in. page: what's typed on. since: when the first change
 // was that hasn't gone to the other devices yet
-let on = null;
-let root = null;
-let page = null;
-let soon = 0;
-let later = 0;
+let on: Open | null = null;
+let root: HTMLElement | null = null;
+let page: HTMLElement | null = null;
+let soon: ReturnType<typeof setTimeout> | 0 = 0;
+let later: ReturnType<typeof setTimeout> | 0 = 0;
 let since = 0;
 // unkept: something typed couldn't be kept yet. retry: when it's tried again
 let unkept = false;
-let retry = 0;
-const run = (what, value) => {
-  page.focus({preventScroll: true});
+let retry: ReturnType<typeof setTimeout> | 0 = 0;
+/** The page that's typed on, which is there while anything here is used. */
+const sheetNow = () => sure(page, 'the page');
+const selection = () => sure(getSelection(), 'the selection');
+const run = (what: string, value?: string) => {
+  sheetNow().focus({preventScroll: true});
+  // oxlint-disable-next-line typescript/no-deprecated -- the browser's own editing, which nothing takes the place of
   document.execCommand(what, false, value);
 };
-const is = what => {
+const is = (what: string) => {
   try {
+    // oxlint-disable-next-line typescript/no-deprecated -- the browser's own editing, which nothing takes the place of
     return document.queryCommandState(what);
   } catch {
     return false;
   }
 };
 const block = () => {
+  // oxlint-disable-next-line typescript/no-deprecated -- the browser's own editing, which nothing takes the place of
   const b = document.queryCommandValue('formatBlock');
   return /^h[23]$/.test(b) ? b : '';
 };
@@ -227,24 +270,38 @@ const block = () => {
  * Tab, Shift+Tab, and their buttons: a line of a list goes a level in or out.
  * Anywhere else, Tab is a tab.
  */
-const move = on1 => {
+const move = (on1: boolean) => {
+  const from = selection().anchorNode;
   if (
-    getSelection().anchorNode?.parentElement?.closest('.typed li') ||
-    getSelection().anchorNode?.closest?.('.typed li')
+    from?.parentElement?.closest('.typed li') ||
+    (from instanceof Element && from.closest('.typed li'))
   ) {
     run(on1 ? 'indent' : 'outdent');
   } else if (on1) {
     run('insertText', '\t');
   }
 };
-const heading = h => () => run('formatBlock', block() === h ? 'div' : h);
+const heading = (h: string) => () =>
+  run('formatBlock', block() === h ? 'div' : h);
 const inkNow = () =>
+  // oxlint-disable-next-line typescript/no-deprecated -- the browser's own editing, which nothing takes the place of
   INKS.find(k => same(document.queryCommandValue('foreColor'), `ink-${k}`));
+// oxlint-disable-next-line typescript/no-deprecated -- the browser's own editing, which nothing takes the place of
 const litNow = () => same(document.queryCommandValue('backColor'), 'mark');
 // [id, its name, its sign, what it does, whether it's on, its key, whether a
 // phone keeps it under More]
 const LIST = 'M9.500 6.500h10M9.500 12h10M9.500 17.500h10';
-const TOOLS = [
+/** A button over the page. */
+type Tool = readonly [
+  id: string,
+  name: string,
+  sign: string,
+  act: () => void,
+  on: (() => boolean) | null,
+  key: string,
+  onPhoneUnderMore?: 1,
+];
+const TOOLS: readonly Tool[] = [
   ['bold', 'Bold', 'B', () => run('bold'), () => is('bold'), 'Ctrl+B'],
   ['italic', 'Italic', 'I', () => run('italic'), () => is('italic'), 'Ctrl+I'],
   [
@@ -272,9 +329,9 @@ const TOOLS = [
     litNow,
     'Ctrl+Alt+H',
   ],
-  ...INKS.map((k, n) => [
+  ...INKS.map((k, n): Tool => [
     `ink-${k}`,
-    `${k[0].toUpperCase()}${k.slice(1)} text`,
+    `${k.charAt(0).toUpperCase()}${k.slice(1)} text`,
     'A',
     () => run('foreColor', hex(color(inkNow() === k ? 'text' : `ink-${k}`))),
     () => inkNow() === k,
@@ -373,7 +430,7 @@ const TOOLS = [
     1,
   ],
 ];
-const keyOf = e =>
+const keyOf = (e: KeyboardEvent) =>
   `${e.ctrlKey ? 'Ctrl+' : ''}${e.altKey ? 'Alt+' : ''}${e.shiftKey ? 'Shift+' : ''}${e.key === ' ' ? 'Space' : /^(Digit|Key)/.test(e.code) ? e.code.slice(-1) : e.code === 'Equal' ? '=' : e.key}`;
 
 /**
@@ -381,9 +438,10 @@ const keyOf = e =>
  * page's.
  */
 function lines() {
-  if (!page.firstElementChild || page.firstChild.nodeType === 3) {
-    if (!page.textContent) {
-      page.innerHTML = '<div><br></div>';
+  const p = sheetNow();
+  if (!p.firstElementChild || p.firstChild?.nodeType === 3) {
+    if (!p.textContent) {
+      p.innerHTML = '<div><br></div>';
     } else {
       run('formatBlock', 'div');
     }
@@ -391,14 +449,13 @@ function lines() {
 }
 /** "- ", and "1. " or "I. ", at the start of a line make it a list. */
 function starts() {
-  const s = getSelection();
+  const s = selection();
   const t = s.anchorNode;
   if (
     !s.isCollapsed ||
-    !t ||
-    t.nodeType !== 3 ||
+    !(t instanceof Text) ||
     t.previousSibling ||
-    !page.contains(t)
+    !sheetNow().contains(t)
   ) {
     return;
   }
@@ -407,8 +464,8 @@ function starts() {
   );
   if (
     !m ||
-    t.parentElement.closest('li, h2, h3') ||
-    t.parentElement.closest('div') !== t.parentElement
+    sure(t.parentElement).closest('li, h2, h3') ||
+    sure(t.parentElement).closest('div') !== t.parentElement
   ) {
     return;
   }
@@ -422,19 +479,21 @@ function starts() {
  * would be.
  */
 function rule() {
-  if (!page || !page.isConnected || !page.offsetWidth) return;
+  if (!page?.isConnected || !page.offsetWidth) return;
   const was = document.createElement('div');
   was.className = 'typed ruler';
   was.innerHTML = ['div', 'h2', 'h3']
     .map(t => `<${t}>x<i></i></${t}>`)
     .join('');
   page.after(was);
-  const at = t => {
-    const e = was.querySelector(t);
+  const at = (t: string) => {
+    const e = sure(was.querySelector(t), t);
     const r = e.getBoundingClientRect();
     return {
       h: r.height,
-      up: r.bottom - e.lastChild.getBoundingClientRect().bottom,
+      up:
+        r.bottom -
+        sure(e.lastElementChild, 'its end').getBoundingClientRect().bottom,
     };
   };
   const d = at('div');
@@ -447,22 +506,23 @@ function rule() {
 const focus = () => {
   if (!page) return;
   page.focus({preventScroll: true});
-  getSelection().selectAllChildren(page);
-  getSelection().collapseToEnd();
+  selection().selectAllChildren(page);
+  selection().collapseToEnd();
   seen();
 };
 /** The line you're on stays in sight, above the keyboard too. */
 function seen() {
-  const s = getSelection();
+  const s = selection();
   const n = s.rangeCount && s.anchorNode;
-  const all = page && page.parentElement;
-  if (!n || !page.contains(n)) return;
+  if (!n || !sheetNow().contains(n)) return;
+  const all = sure(sheetNow().parentElement, 'the paper');
+  const near =
+    n instanceof Element
+      ? (n.childNodes[s.anchorOffset] ?? n)
+      : n.parentElement;
   const r =
-    s.getRangeAt(0).getClientRects()[0] ||
-    (n.nodeType === 1
-      ? n.childNodes[s.anchorOffset] || n
-      : n.parentElement
-    ).getBoundingClientRect?.();
+    s.getRangeAt(0).getClientRects()[0] ??
+    (near instanceof Element ? near.getBoundingClientRect() : undefined);
   if (!r) return;
   const a = all.getBoundingClientRect();
   const low = Math.min(
@@ -479,18 +539,18 @@ function seen() {
 }
 function pressed1() {
   // which of them are on where you are
-  if (!root || !page || !page.contains(getSelection().anchorNode)) return;
+  if (!root || !page?.contains(selection().anchorNode)) return;
   for (const [id, , , , f] of TOOLS) {
     if (f) {
       root
         .querySelector(`[data-k="nt${id}"]`)
-        ?.setAttribute('aria-pressed', f());
+        ?.setAttribute('aria-pressed', String(f()));
     }
   }
 }
-let waiting = 0;
+let waiting: ReturnType<typeof setTimeout> | 0 = 0;
 document.addEventListener('selectionchange', () => {
-  if (page && page.isConnected && !waiting) {
+  if (page?.isConnected && !waiting) {
     waiting = setTimeout(() => {
       waiting = 0;
       pressed1();
@@ -502,7 +562,7 @@ document.addEventListener('selectionchange', () => {
  * Keep what's typed: on this device now, and with `all`, for the other devices
  * too.
  */
-function save(all) {
+function save(all?: boolean) {
   clearTimeout(soon);
   if (!on || !page) return;
   const html = page.textContent.trim() ? clean(page.innerHTML) : '';
@@ -512,7 +572,7 @@ function save(all) {
     on.at = Math.max(Date.now(), on.at + 1);
     since ||= Date.now();
     hears.kept(on);
-    told(
+    void told(
       pane.keep('notes', on.c.code, {
         key: on.key,
         note: {html, at: on.at, saw: on.saw},
@@ -528,17 +588,17 @@ function save(all) {
 }
 /** Have it kept for the other devices, and first what couldn't be kept here. */
 function again() {
-  told(pane.stopped('notes'));
+  void told(pane.stopped('notes'));
 }
 /** Say that it's kept, or that it isn't. */
-async function told(p) {
+async function told(p: Promise<string> | string) {
   const wrong = await p;
   const failed = wrong ? `Not saved: ${wrong}` : '';
   // what couldn't be kept is tried again by itself, until it is
   unkept = !!wrong;
   clearTimeout(retry);
   if (unkept) retry = setTimeout(again, 10_000);
-  const says = root && root.querySelector('.kept1');
+  const says = root?.querySelector('.kept1');
   if (says) {
     says.textContent =
       failed ||
@@ -569,7 +629,7 @@ function changed() {
   );
 }
 
-function keydown(e) {
+function keydown(e: KeyboardEvent) {
   if (e.key === 'Escape') return; // back, as everywhere
   e.stopPropagation(); // a letter is a letter here
   if (e.key === 'Tab') {
@@ -580,7 +640,7 @@ function keydown(e) {
   if (!e.ctrlKey || e.metaKey) return;
   const k = keyOf(e);
   const t =
-    TOOLS.find(x => x[5] === k) ||
+    TOOLS.find(x => x[5] === k) ??
     (k === 'Ctrl+Shift+Z' && TOOLS.find(x => x[0] === 'redo'));
   if (t) {
     e.preventDefault();
@@ -598,14 +658,16 @@ function sheet() {
     'data-k': 'typed',
     oninput: e => {
       lines();
-      if (e.data && /[ \u00A0]$/.test(e.data)) starts();
+      if (e instanceof InputEvent && e.data && /[ \u00A0]$/.test(e.data)) {
+        starts();
+      }
       changed();
       seen();
     },
     onkeydown: keydown,
     onpaste: e => {
       e.preventDefault();
-      const d = e.clipboardData;
+      const d = sure(e.clipboardData, 'what was pasted');
       const h = d.getData('text/html');
       run(
         'insertHTML',
@@ -625,15 +687,17 @@ function sheet() {
     },
     ondrop: e => e.preventDefault(),
     onfocus: () => {
+      // oxlint-disable-next-line typescript/no-deprecated -- the browser's own editing, which nothing takes the place of
       document.execCommand('defaultParagraphSeparator', false, 'div');
-      document.execCommand('styleWithCSS', false, false);
+      // oxlint-disable-next-line typescript/no-deprecated -- the browser's own editing, which nothing takes the place of
+      document.execCommand('styleWithCSS', false, 'false');
     },
   });
   fill();
   return page;
 }
 function fill() {
-  page.innerHTML = live(on.html) || '<div><br></div>';
+  sheetNow().innerHTML = live(sure(on, 'the note').html) || '<div><br></div>';
 }
 
 const bar1 = () =>
@@ -663,7 +727,12 @@ const bar1 = () =>
         'data-k': 'ntmore',
         'aria-label': 'More formatting',
         onpointerdown: e => e.preventDefault(),
-        onclick: e => e.currentTarget.parentElement.classList.toggle('all'),
+        onclick: e => {
+          sure(
+            targetOf(e, HTMLButtonElement).parentElement,
+            'the tools',
+          ).classList.toggle('all');
+        },
       },
       icon('M6 12h.010M12 12h.010M18 12h.010'),
     ),
@@ -680,22 +749,22 @@ const typing = () => {
   return e;
 };
 /** Open a note. */
-function begin(note) {
+function begin(note: Open) {
   on = note;
   root = null;
   since = 0;
   // what couldn't be kept is tried again, and said if it still can't be
-  stillUnkept();
+  void stillUnkept();
 }
 async function stillUnkept() {
   const wrong = await pane.stopped('notes');
-  if (wrong) told(wrong);
+  if (wrong) await told(wrong);
 }
 /**
  * A newer version from another device shows when nothing here is waiting. What
  * you're typing stays.
  */
-function takes(n) {
+function takes(n: Note | null | undefined) {
   if (!on || !page) return;
   if (
     n &&
@@ -724,7 +793,7 @@ visualViewport?.addEventListener('resize', () => {
 });
 
 /** What the one it's shown by does: with a version that was just kept. */
-const hears = {kept() {}};
+const hears: {kept: (note: Open) => void} = {kept() {}};
 
 export const editor = {
   hears,
@@ -738,5 +807,5 @@ export const editor = {
   live,
   TOOLS,
   now: () => on,
-  shown: () => !!page && page.isConnected,
+  shown: () => !!page?.isConnected,
 };

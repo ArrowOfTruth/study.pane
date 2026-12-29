@@ -6,13 +6,32 @@
 // and it waits here.
 import {app, state} from './app.ts';
 import {plural} from './chapters.ts';
-import {el, icon} from './el.ts';
+import {el, focused, icon, its} from './el.ts';
 import {fit, focusFirst, frame} from './panel.ts';
 import {parts} from './parts.ts';
 import {tools} from './tools.ts';
+import {sure} from '../rules/sure.ts';
+import type {Course, Unit} from '../rules/list.ts';
+import type {Added, ChoiceOfKind, Places, ToAddTo} from './pane.ts';
+
+/** A file's line. */
+interface Line {
+  readonly id: number;
+  readonly name: string;
+  readonly from: string;
+  readonly choices: ChoiceOfKind[];
+  what: string;
+  where: string;
+  on: boolean;
+  looked: boolean;
+  there?: boolean;
+  wrong?: string;
+}
 
 const UP = 'M12 16V5M7.500 9.500L12 5l4.500 4.500M5 16v3h14v-3';
 const ADD = 'M12 5v14M5 12h14';
+const KIND = 'what it looks like';
+const PLACE = 'where it goes';
 const HEADS = [
   '',
   'File',
@@ -22,28 +41,30 @@ const HEADS = [
   'What gets made from it',
 ];
 const TAGS = {source: 'Source', own: 'Your notes'};
-// rows: { id, name, choices, what, where, on, looked, wrong }
-let rows = [];
-let places = {};
+let rows: Line[] = [];
+let places: Places = {};
 let told = '';
 let busy = false;
 
-const what = r => r.choices.find(x => x.id === r.what);
-const ready = r => !!what(r) && (!what(r).at || !!r.where);
-const inLab = r => /\|lab\//.test(r.where);
-const by = r =>
-  ((places.unit || []).find(p => p.all.some(([v]) => v === r.where)) || {}).by;
+const what = (r: Line) => r.choices.find(x => x.id === r.what);
+const ready = (r: Line) => {
+  const x = what(r);
+  return !!x && (!x.at || !!r.where);
+};
+const inLab = (r: Line) => r.where.includes('|lab/');
+const by = (r: Line) =>
+  places['unit']?.find(p => p.all.some(([v]) => v === r.where))?.by ?? '';
 /**
  * The same thing has its own name in a lab, and the professor has one in each
  * course.
  */
-const label = (r, x) =>
+const label = (r: Line, x: ChoiceOfKind) =>
   x.id === 'handout' && inLab(r)
     ? 'Lab handout'
     : by(r)
       ? x.label.replace(/^The professor/, by(r))
       : x.label;
-const makes = r => {
+const makes = (r: Line) => {
   const x = what(r);
   return (
     r.wrong ||
@@ -59,20 +80,20 @@ const makes = r => {
   );
 };
 const again = () => {
-  if (state.it && state.it.tab === 'adding' && !fit.hidden) {
+  if (state.it?.tab === 'adding' && !fit.hidden) {
     state.shows = '';
-    frame();
+    void frame();
   }
 };
 
 /** New lines, each looked at in turn. */
-async function take(got) {
-  if (!got || !got.rows.length) return;
+async function take(got: ToAddTo | null) {
+  if (!got?.rows.length) return;
   places = got.places;
   told = '';
   const more = got.rows
     .filter(r => !rows.some(x => x.id === r.id))
-    .map(r => ({on: false, looked: false, what: '', where: '', ...r}));
+    .map((r): Line => ({on: false, looked: false, what: '', where: '', ...r}));
   rows.push(...more);
   tools.open('adding');
   again();
@@ -80,7 +101,7 @@ async function take(got) {
   const read = async () => {
     for (let r; (r = left.shift());) {
       if (!r.looked) {
-        const g = await pane.adding('guess', r.id);
+        const g = (await pane.adding('guess', r.id)) ?? {};
         Object.assign(r, g, {looked: true, on: !!g.sure && !g.there});
       }
       again();
@@ -95,29 +116,28 @@ const choose = async () => take(await pane.adding('choose'));
  * there at once. When something is in the way, its line says what. at:
  * "kite.101/lec/ch.18|slides".
  */
-async function one(at, ids) {
+async function one(at: string, ids?: number[]) {
   const got = await pane.adding('one', at, ids);
   // else it's there, and the lists say so by themselves
-  if (got && got.rows) take(got);
+  if (got && 'rows' in got) await take(got);
 }
 async function put() {
   const go = rows.filter(r => r.on && ready(r));
   if (!go.length || busy) return;
-  const held = document.activeElement?.dataset.k === 'put';
+  const held = focused(document.documentElement) === 'put';
   busy = true;
   told = `Adding ${plural(go.length, 'file')}`;
   again();
+  const its1 = await pane.adding(
+    'put',
+    go.map(({id, what: kind, where}) => ({id, what: kind, where})),
+  );
   const got = new Map(
-    (
-      await pane.adding(
-        'put',
-        go.map(({id, what: kind, where}) => ({id, what: kind, where})),
-      )
-    ).map(x => [x.id, x]),
+    sure(its1, 'what became of them').map((x): [number, Added] => [x.id, x]),
   );
   busy = false;
   const done = go.filter(r => got.get(r.id)?.ok);
-  const made = done.some(r => !what(r).says.startsWith('Nothing'));
+  const made = done.some(r => !what(r)?.says.startsWith('Nothing'));
   for (const r of go) {
     if (!got.get(r.id)?.ok) {
       Object.assign(r, {
@@ -135,7 +155,7 @@ async function put() {
   if (held && document.activeElement === document.body) focusFirst();
 }
 function clear() {
-  pane.adding(
+  void pane.adding(
     'clear',
     rows.map(r => r.id),
   );
@@ -144,33 +164,40 @@ function clear() {
   again();
 }
 
-function line(r) {
+function line(r: Line) {
   const x = what(r);
-  const sure = ready(r) && !r.wrong;
-  const all = x && x.at ? places[x.at] || [] : [];
-  const set = (k, v) => {
+  const isSure = ready(r) && !r.wrong;
+  const all = x?.at ? (places[x.at] ?? []) : [];
+  const set = (k: 'what' | 'where', v: string) => {
     r[k] = v;
     r.wrong = '';
     r.there = false;
     r.on = ready(r);
     again();
   };
-  const pick = (k, name, first, its) =>
+  const pick = (
+    k: 'what' | 'where',
+    name: string,
+    first: string,
+    options: HTMLElement[],
+  ) =>
     el(
       'select',
       {
         'data-k': `${k}${r.id}`,
         'aria-label': `${r.name}: ${name}`,
         ...(!r.looked && {disabled: ''}),
-        onchange: e => set(k, e.target.value),
+        onchange: e => {
+          set(k, its(e, HTMLSelectElement).value);
+        },
       },
       ...(first ? [el('option', {value: ''}, first)] : []),
-      ...its,
+      ...options,
     );
-  const option = (v, text, now) =>
+  const option = (v: string, text: string, now: string) =>
     el('option', {value: v, ...(v === now && {selected: ''})}, text);
   return el(
-    `div.fr${sure || !r.looked ? '' : '.unsure'}`,
+    `div.fr${isSure || !r.looked ? '' : '.unsure'}`,
     el('input', {
       type: 'checkbox',
       checked: r.on,
@@ -178,25 +205,25 @@ function line(r) {
       'aria-label': `Add ${r.name}`,
       ...(!ready(r) && {disabled: ''}),
       onchange: e => {
-        r.on = e.target.checked;
+        r.on = its(e, HTMLInputElement).checked;
         again();
       },
     }),
     el('span.name2', r.name, r.from ? el('span.soft.small', r.from) : null),
     pick(
       'what',
-      HEADS[2].toLowerCase(),
+      KIND,
       x ? '' : r.looked ? 'Not sure' : 'Looking at it',
       r.choices.map(o => option(o.id, label(r, o), r.what)),
     ),
-    x && x.tag
+    x?.tag
       ? el(`span.kind2.${x.tag}`, TAGS[x.tag])
       : el('span.kind2.unknown', '?'),
     x && !x.at
       ? el('span')
       : pick(
           'where',
-          HEADS[4].toLowerCase(),
+          PLACE,
           r.where ? '' : x ? 'Pick where' : r.looked ? 'Pick a course' : '',
           x
             ? all.map(p =>
@@ -274,22 +301,22 @@ const me = {
   alone: true,
   about: () => 'files',
   draw,
-  there: () => !!pane.can.add,
+  there: () => pane.can.add,
   take,
   one,
   /**
    * Files were dropped on the window, or on a line that says something is
    * missing.
    */
-  dropped: (ids, at) =>
-    at ? one(at, ids) : pane.adding('dropped', ids).then(take),
+  dropped: async (ids: number[], at?: string) =>
+    at ? one(at, ids) : take(await pane.adding('dropped', ids)),
   // and what the tablet or phone was given
   start: async () => {
     tools.open('adding');
-    take(await pane.adding('waiting'));
+    await take(await pane.adding('waiting'));
   },
   /** The button on a line that says something is missing. */
-  button: (c, u, kind) =>
+  button: (_: Course, u: Unit, kind: string) =>
     pane.can.add
       ? el(
           'button.btn.addone',
@@ -297,7 +324,7 @@ const me = {
             'data-k': `add${u.path}|${kind}`,
             'data-add': `${u.path}|${kind}`,
             title: 'Pick the file, or drop it here',
-            onclick: () => one(`${u.path}|${kind}`),
+            onclick: async () => one(`${u.path}|${kind}`),
           },
           icon(ADD),
           'Add',

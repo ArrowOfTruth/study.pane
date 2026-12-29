@@ -46,9 +46,58 @@
 //              there. Nothing, when it's the same as at first
 import {app} from './app.ts';
 import {el, icon} from './el.ts';
+import {sure} from '../rules/sure.ts';
+import type {Child} from './el.ts';
+import type {Course, Unit} from '../rules/list.ts';
 
-const all = [];
-const SHAPE = {
+/** What's wrong with a part, and with which chapter: null for the course. */
+export interface Wrong {
+  readonly wrong: string;
+  readonly of?: Unit | null | undefined;
+}
+/** A part's own place in a chapter's page. */
+export interface Section {
+  readonly id: string;
+  readonly name: string;
+  readonly says: Child;
+  readonly body: Child[];
+}
+/** A line of a menu. One with nothing to do is only words. */
+export type Entry = [text: string, act?: (() => unknown) | undefined];
+/** A part of the panel, as it's said above. */
+export interface Part {
+  readonly id: string;
+  readonly k: string;
+  readonly name: string;
+  readonly icon: string;
+  readonly key: string;
+  readonly row?: boolean;
+  readonly keeps?: boolean;
+  readonly alone?: boolean;
+  readonly acts?: Partial<Record<string, () => unknown>>;
+  readonly there?: () => unknown;
+  readonly about?: () => string;
+  readonly draw: () => HTMLElement | Promise<HTMLElement | Wrong>;
+  readonly drawn?: () => void;
+  readonly refresh?: () => void;
+  readonly start?: () => unknown;
+  readonly count?: () => number | string | null | undefined;
+  readonly menu?: () => Entry[] | Promise<Entry[]>;
+  readonly back?: () => boolean;
+  readonly whole?: () => boolean;
+  readonly shut?: () => void;
+  readonly done?: () => unknown;
+  readonly load?: () => Promise<boolean> | boolean;
+  readonly forget?: () => void;
+  readonly problems?: () => string[];
+  readonly section?: (c: Course, u: Unit) => Section | null;
+  readonly top?: () => Child;
+  readonly where?: () => unknown;
+  readonly resume?: (w: never) => unknown;
+}
+
+const all: Part[] = [];
+const SHAPE: Readonly<Record<string, string>> = {
   id: 'string',
   k: 'string',
   name: 'string',
@@ -86,11 +135,11 @@ const SHAPE = {
 export const parts = {
   all,
   /** Add one. It says at once when something in it has the wrong shape. */
-  add(p) {
-    for (const k of ['id', 'k', 'name', 'icon', 'key', 'draw']) {
+  add(p: Part) {
+    for (const k of ['id', 'k', 'name', 'icon', 'key', 'draw'] as const) {
       if (!p[k]) throw new Error(`a part has no ${k}: ${p.id}`);
     }
-    for (const [k, v] of Object.entries(p)) {
+    for (const [k, v] of Object.entries<unknown>({...p})) {
       if (SHAPE[k] && typeof v !== SHAPE[k]) {
         throw new Error(`${p.id}: its ${k} isn't a ${SHAPE[k]}`);
       }
@@ -103,13 +152,19 @@ export const parts = {
     }
     all.push(p);
   },
-  of: id => all.find(p => p.id === id),
+  of: (id: string) => all.find(p => p.id === id),
+  /** One that's on the list for certain. */
+  its: (id: string) =>
+    sure(
+      all.find(p => p.id === id),
+      id,
+    ),
   /**
    * What's over every part: a small line with its icon in the part's own color
    * (--its, in style.css), its name or what shows in large light letters, and
    * what to press at the right.
    */
-  head: (id, small, title, ...more) =>
+  head: (id: string, small: Child | Child[], title: Child, ...more: Child[]) =>
     el(
       'div.calhead',
       el(
@@ -117,7 +172,7 @@ export const parts = {
         el(
           'p.soft.small.sign',
           {'data-its': id},
-          icon(all.find(p => p.id === id).icon),
+          icon(parts.its(id).icon),
           el('span', ...[small].flat()),
         ),
         el('h2', title),

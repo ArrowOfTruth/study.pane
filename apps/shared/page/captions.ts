@@ -1,25 +1,50 @@
 // What is said in a vid: its captions over the picture, and its transcript
 // beside it. Both are made from the transcript's word times
 // (apps/windows/captions.ts).
+import {one as there} from './el.ts';
+import type {Caption} from './pane.ts';
 import * as rules from '../rules/rules.ts';
+import {sure} from '../rules/sure.ts';
 
 // a finger leaves nothing where it was
 const HOVERS = matchMedia('(hover: hover)');
 export class Said {
+  declare readonly v: HTMLVideoElement;
+  declare readonly all: Caption[];
+  declare readonly go: (seconds: number) => void;
+  /** Which caption shows, or -1. */
+  declare now: number;
+  declare readonly line: HTMLElement;
+  declare readonly panel: HTMLElement;
+  declare readonly size: HTMLSelectElement;
+  declare find: HTMLInputElement;
+  /** The transcript's lines and their list, once it was opened. */
+  declare made?: HTMLElement[];
+  declare list: HTMLElement;
+  /** When a finger moved the transcript last. */
+  declare moved?: number;
+
   /**
    * `all`: [[from, to, what is said, 1 where a paragraph starts], ...].
    * `go(seconds)` goes to a place in the vid.
    */
-  constructor(v, all, go) {
+  constructor(
+    v: HTMLVideoElement,
+    all: Caption[],
+    go: (seconds: number) => void,
+  ) {
     Object.assign(this, {
       v,
       all,
       go,
       now: -1,
-      line: document.querySelector('#said'),
-      panel: document.querySelector('#words'),
-      size: document.querySelector('#captions'),
-    });
+      line: there('#said'),
+      panel: there('#words'),
+      size: sure(
+        document.querySelector<HTMLSelectElement>('#captions'),
+        '#captions',
+      ),
+    } satisfies Partial<Said>);
     // the player says when each one starts and ends, to the frame. Its own look
     // for them is a black box, so they're drawn here
     const list = v.addTextTrack('metadata');
@@ -30,14 +55,14 @@ export class Said {
       list.addCue(c);
     }
     list.oncuechange = () => {
-      const c = [...(list.activeCues || [])].at(-1);
+      const c = [...(list.activeCues ?? [])].at(-1);
       this.show(c ? Number(c.id) : -1);
     };
     const shape = () => {
       if (v.videoWidth) {
-        this.line.parentElement.style.setProperty(
+        sure(this.line.parentElement).style.setProperty(
           '--shape',
-          v.videoWidth / v.videoHeight,
+          String(v.videoWidth / v.videoHeight),
         );
       }
     };
@@ -52,7 +77,7 @@ export class Said {
       this.pick(this.size.value);
       this.size.blur();
     };
-    this.find = this.panel.querySelector('input');
+    this.find = sure(this.panel.querySelector('input'), 'the search');
     this.find.oninput = () => this.look();
     this.find.onkeydown = e => {
       if (e.key === 'Escape') {
@@ -65,19 +90,20 @@ export class Said {
         }
       }
     };
-    document.querySelector('#shut').onclick = () => this.open(false);
+    there('#shut').onclick = () => this.open(false);
     this.pick(localStorage.getItem('captions') ?? 'medium');
     if (localStorage.getItem('transcript') === 'open') this.open(true);
   }
   // ---- the captions. How large they are, or that they're off, is kept for
   // every vid on this computer
-  pick(id) {
-    const [, , much] =
-      rules.CAPTIONS.find(x => x[0] === id) || rules.CAPTIONS[2];
+  pick(id: string) {
+    const [, , much] = sure(
+      rules.CAPTIONS.find(x => x[0] === id) ?? rules.CAPTIONS[2],
+    );
     this.size.value = id;
     localStorage.setItem('captions', id);
     if (id) localStorage.setItem('captions.on', id);
-    this.line.style.setProperty('--much', much);
+    this.line.style.setProperty('--much', String(much));
     this.line.hidden = !id;
   }
   flip() {
@@ -86,57 +112,65 @@ export class Said {
     );
   }
   // smaller than the smallest is off, and larger than off is the smallest
-  step(by) {
+  step(by: number) {
     const at = rules.CAPTIONS.findIndex(x => x[0] === this.size.value);
     this.pick(
-      rules.CAPTIONS[
-        Math.min(rules.CAPTIONS.length - 1, Math.max(0, at + by))
-      ][0],
+      sure(
+        rules.CAPTIONS[
+          Math.min(rules.CAPTIONS.length - 1, Math.max(0, at + by))
+        ],
+      )[0],
     );
   }
-  show(n) {
+  show(n: number) {
     this.now = n;
-    this.line.firstElementChild.textContent = n < 0 ? '' : this.all[n][2];
+    sure(this.line.firstElementChild).textContent =
+      n < 0 ? '' : sure(this.all[n])[2];
     this.follow();
   }
   // ---- the transcript
   open(on = this.panel.hidden) {
     this.panel.hidden = !on;
-    document.querySelector('#transcript').setAttribute('aria-pressed', on);
+    there('#transcript').setAttribute('aria-pressed', String(on));
     localStorage.setItem('transcript', on ? 'open' : 'closed');
     if (on && !this.made) this.make();
     if (on) {
       this.follow(true);
     } else if (this.panel.contains(document.activeElement)) {
-      document.activeElement.blur();
+      const e = document.activeElement;
+      if (e instanceof HTMLElement || e instanceof SVGElement) e.blur();
     }
   }
   make() {
-    const make = (tag, name, ...of) => {
+    const make = <T extends keyof HTMLElementTagNameMap>(
+      tag: T,
+      name: string,
+      ...of: Array<Node | string>
+    ) => {
       const x = document.createElement(tag);
       if (name) x.className = name;
       x.append(...of);
       return x;
     };
     this.made = [];
-    const parts = [];
+    const parts: HTMLDivElement[] = [];
     for (const [n, [from, , text, starts]] of this.all.entries()) {
       const one = make('span', '', text);
-      one.dataset.n = n;
+      one.dataset['n'] = String(n);
       this.made.push(one);
       if (starts || !parts.length) {
         const time = make(
           'button',
           'num small',
-          rules.clock(from, this.all.at(-1)[0] >= 3600),
+          rules.clock(from, sure(this.all.at(-1))[0] >= 3600),
         );
-        time.dataset.n = n;
+        time.dataset['n'] = String(n);
         time.setAttribute('aria-label', `Go to ${time.textContent}`);
         parts.push(make('div', 'said1', time, make('p', '')));
       }
-      parts.at(-1).lastChild.append(one, ' ');
+      sure(parts.at(-1)?.lastElementChild).append(one, ' ');
     }
-    this.list = this.panel.querySelector('.list1');
+    this.list = there('.list1', this.panel);
     this.list.replaceChildren(...parts);
     for (const e of ['touchstart', 'touchmove']) {
       this.list.addEventListener(
@@ -149,10 +183,12 @@ export class Said {
     }
     // a drag picks words to copy
     this.list.onclick = e => {
-      const x = e.target.closest('[data-n]');
+      const x = sure(
+        e.target instanceof Element ? e.target : null,
+      ).closest<HTMLElement>('[data-n]');
       this.moved = 0;
       if (x && !String(getSelection())) {
-        this.go(this.all[x.dataset.n][0] + 0.01);
+        this.go(sure(this.all[Number(x.dataset['n'])])[0] + 0.01);
       }
     };
   }
@@ -161,7 +197,7 @@ export class Said {
    * elsewhere: the mouse is over the transcript, a finger moved it in the last
    * 5 seconds, or you're searching it.
    */
-  follow(anyway) {
+  follow(anyway?: boolean) {
     if (this.panel.hidden || !this.made) return;
     this.list.querySelector('.now')?.classList.remove('now');
     const one = this.made[this.now];
@@ -185,18 +221,19 @@ export class Said {
     const q = this.find.value.trim().toLowerCase();
     let many = 0;
     for (const p of this.list.children) {
+      if (!(p instanceof HTMLElement)) continue;
       let any = !q;
-      for (const x of p.lastChild.children) {
+      for (const x of sure(p.lastElementChild).children) {
         const hit = !!q && x.textContent.toLowerCase().includes(q);
         x.classList.toggle('hit1', hit);
         any ||= hit;
-        many += hit;
+        many += Number(hit);
       }
       // it goes from one line into the next
       if (q && !any && p.textContent.toLowerCase().includes(q)) any = true;
       p.hidden = !any;
     }
-    this.panel.querySelector('.many').textContent = q
+    there('.many', this.panel).textContent = q
       ? many
         ? `${many} ${many === 1 ? 'line' : 'lines'}`
         : 'Not said'

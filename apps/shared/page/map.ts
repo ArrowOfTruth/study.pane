@@ -2,29 +2,54 @@
 // the map's page (rules/maps.ts): its boxes in order, from what comes first to
 // what follows from it, with the section you're on lit up.
 import {apart} from './apart.ts';
-import {app, state} from './app.ts';
+import {app, on as current} from './app.ts';
 import {sectionsOf} from './chapters.ts';
-import {MAP, el, icon} from './el.ts';
+import {MAP, el, icon, its as targetOf, one} from './el.ts';
 import {parts} from './parts.ts';
 import {study} from './study.ts';
 import {tools} from './tools.ts';
 import * as rules from '../rules/rules.ts';
+import {sure, wordsOf} from '../rules/sure.ts';
+import type {It} from './app.ts';
+import type {Entry, Wrong} from './parts.ts';
+import type {Box, Panel, Row, Table, WholeMap} from '../rules/chart.ts';
+import type {Course, Fact, Fit, Unit} from '../rules/list.ts';
+
+/** The box or row you picked, and the questions behind it. */
+interface Picked {
+  readonly n: number;
+  readonly name: string | undefined;
+  readonly facts: string[];
+}
+/**
+ * Where you are in a map. of: the section that's lit up. fact: the one you came
+ * for, until it's found.
+ */
+interface Stands {
+  readonly key?: string;
+  readonly place?: string;
+  readonly of?: string | undefined;
+  panel: number;
+  part: Picked | null;
+  fact?: string | null;
+}
+type Show = (part: Picked | null) => void;
 
 // known: the maps read before. at: where you are in the one that's on, for {
 // key: a chapter, place: its section }
-let known = {};
-let map = null;
-let root = null;
-let at = {panel: 0, part: null};
+let known: Record<string, WholeMap> = {};
+let map: WholeMap | null = null;
+let root: HTMLElement | null = null;
+let at: Stands = {panel: 0, part: null};
 /**
  * Where you are in it: a chapter or a section you go on to starts at its own
  * part. `of`: the section that's lit up.
  */
 function here() {
   // a list from before 2026.12.26 says only its words
-  const {key, place, u} = state.it;
+  const {key, place, u} = current();
   const own = () => {
-    const f = ((u && u.fits) || {})[at.of];
+    const f = u?.fits?.[String(at.of)];
     return f && f.panel >= 0 && f.main ? f : null;
   };
   if (at.key !== key || at.place !== place) {
@@ -35,33 +60,38 @@ function here() {
       panel: at.key === key ? at.panel : 0,
       part: null,
     };
-    at.panel = own() ? own().panel : at.panel;
+    const f = own();
+    at.panel = f ? f.panel : at.panel;
   }
   return {at, own: own()};
 }
 /**
  * A chapter's whole map: { panels, facts }, or { wrong: what's wrong with it }.
  */
-async function read({key, c, u}) {
+async function read({
+  key,
+  c,
+  u,
+}: It): Promise<WholeMap | {readonly wrong: string}> {
   if (known[key]) return known[key];
   try {
     // oxlint-disable-next-line unicorn/no-array-callback-reference, unicorn/no-array-method-this-argument -- a map's file, and no array
-    const m = await pane.map(c.code, u.path);
-    if (m && m.panels) {
+    const m = await pane.map(c.code, sure(u, 'the chapter').path);
+    if (m && 'panels' in m) {
       known[key] = m;
       return m;
     }
-    return {wrong: (m && m.wrong) || "This map can't be drawn here."};
+    return {wrong: m?.wrong || "This map can't be drawn here."};
   } catch (e) {
-    return {wrong: `This map can't be read: ${e.message}.`};
+    return {wrong: `This map can't be read: ${wordsOf(e)}.`};
   }
 }
-async function draw() {
-  const {u} = state.it;
+async function draw(): Promise<HTMLElement | Wrong> {
+  const {u} = current();
   root = null;
   map = null;
-  const m = await read(state.it);
-  if (m.wrong) return {wrong: m.wrong, of: u};
+  const m = await read(current());
+  if (!('panels' in m)) return {wrong: m.wrong, of: u};
   map = m;
   return (root = el('div.inmap'));
 }
@@ -71,14 +101,17 @@ async function draw() {
  * part that's there if it has it, else in the first that does.
  */
 function sought() {
-  const id = at.fact;
+  const id = sure(at.fact, 'the fact');
   at.fact = null;
-  for (const n of [at.panel, ...map.panels.keys()]) {
-    const p = map.panels[n];
-    const its = (p.boxes || p.rows).map((x, i) => [
+  const {panels} = sure(map, 'the map');
+  for (const n of [at.panel, ...panels.keys()]) {
+    const p = sure(panels[n], 'its part');
+    const pieces: ReadonlyArray<Box | Row> = 'boxes' in p ? p.boxes : p.rows;
+    const arrows = 'arrows' in p ? p.arrows : [];
+    const its = pieces.map((x, i) => [
       ...new Set([
         ...x.facts,
-        ...(p.arrows || []).filter(a => a.b === i).flatMap(a => a.facts),
+        ...arrows.filter(a => a.b === i).flatMap(a => a.facts),
       ]),
     ]);
     const i1 = its.findIndex(f => f.includes(id));
@@ -86,8 +119,8 @@ function sought() {
     at.panel = n;
     at.part = {
       n: i1,
-      name: p.boxes ? p.boxes[i1].t : p.rows[i1].cells[0],
-      facts: [id, ...its[i1].filter(f => f !== id)],
+      name: 'boxes' in p ? sure(p.boxes[i1]).t : sure(p.rows[i1]).cells[0],
+      facts: [id, ...sure(its[i1]).filter(f => f !== id)],
     };
     return;
   }
@@ -103,10 +136,11 @@ function panel() {
   if (at.fact) sought();
   // the map was built again, with fewer parts
   if (!map.panels[at.panel]) at.panel = 0;
-  const p = map.panels[at.panel];
+  const p = sure(map.panels[at.panel], 'a part of the map');
   const own = its && its.panel === at.panel ? its : null;
-  const go = n => {
-    at.panel = (n + map.panels.length) % map.panels.length;
+  const go = (n: number) => {
+    const {length} = sure(map, 'the map').panels;
+    at.panel = (n + length) % length;
     at.part = null;
     panel();
   };
@@ -115,12 +149,14 @@ function panel() {
     {
       'aria-label': 'Part of the map',
       'data-k': 'panel',
-      onchange: e => go(Number(e.target.value)),
+      onchange: e => {
+        go(Number(targetOf(e, HTMLSelectElement).value));
+      },
     },
     ...map.panels.map((x, n) => el('option', {value: n}, x.title)),
   );
-  pick.value = at.panel;
-  const step = (d, by, name) =>
+  pick.value = String(at.panel);
+  const step = (d: string, by: number, name: string) =>
     el(
       'button.btn.icon',
       {
@@ -129,7 +165,7 @@ function panel() {
         'data-k': `by${by}`,
         onclick: () => {
           go(at.panel + by);
-          root.querySelector(`[data-k="by${by}"]`).focus();
+          one(`[data-k="by${by}"]`, sure(root, 'the map')).focus();
         },
       },
       icon(d),
@@ -140,14 +176,14 @@ function panel() {
     'aria-label': p.title,
   });
   const detail = el('div.card.vid.detail');
-  const show = part => {
+  const show: Show = part => {
     at.part = part;
-    for (const e of stage.querySelectorAll('[data-n]')) {
-      e.classList.toggle('picked', !!part && Number(e.dataset.n) === part.n);
+    for (const e of stage.querySelectorAll<HTMLElement>('[data-n]')) {
+      e.classList.toggle('picked', !!part && Number(e.dataset['n']) === part.n);
     }
     const facts = part
-      ? part.facts.map(f => map.facts[f]).filter(Boolean)
-      : own && own.words
+      ? part.facts.map(f => sure(map, 'the map').facts[f]).filter(x => !!x)
+      : own?.words
         ? [own.words]
         : [];
     detail.replaceChildren(
@@ -157,7 +193,9 @@ function panel() {
           : own
             ? el('h3', `Where ${at.of} fits`)
             : null,
-        ...facts.map(f => words(state.it.c, state.it.u, f)),
+        ...facts.map(f =>
+          words(current().c, sure(current().u, 'the chapter'), f),
+        ),
         facts.length
           ? null
           : el(
@@ -166,14 +204,14 @@ function panel() {
                 ? 'The book has no question about this one.'
                 : 'Pick a part of the map to see what the book says about it.',
             ),
-      ].filter(Boolean),
+      ].filter(x => !!x),
     );
     detail.scrollTop = 0;
   };
   root.replaceChildren(
     parts.head(
       'concept.map',
-      `${state.it.c.name}, ${state.it.u.label}`,
+      `${current().c.name}, ${sure(current().u, 'the chapter').label}`,
       'Concept map',
       el(
         'div.over2.picks',
@@ -192,13 +230,15 @@ function panel() {
     boxes(stage, p, own, show);
   }
   show(at.part);
-  const lit = stage.querySelector('.picked') || stage.querySelector('.on');
+  const lit =
+    stage.querySelector<HTMLElement>('.picked') ??
+    stage.querySelector<HTMLElement>('.on');
   if (lit && lit.offsetTop + lit.offsetHeight > stage.clientHeight) {
     stage.scrollTop = lit.offsetTop - stage.clientHeight / 2;
   }
 }
 
-function table(stage, p, own, show) {
+function table(stage: HTMLElement, p: Table, own: Fit | null, show: Show) {
   stage.append(
     el(
       'table',
@@ -206,9 +246,11 @@ function table(stage, p, own, show) {
       el(
         'tbody',
         ...p.rows.map((r, n) => {
-          const pick = () => show({n, name: r.cells[0], facts: r.facts});
+          const pick = () => {
+            show({n, name: r.cells[0], facts: r.facts});
+          };
           return el(
-            `tr${own && own.main.includes(n) ? '.on' : ''}`,
+            `tr${own?.main.includes(n) ? '.on' : ''}`,
             {
               'data-n': n,
               tabindex: 0,
@@ -229,15 +271,15 @@ function table(stage, p, own, show) {
  * The boxes in steps: each one after everything that leads to it. What goes
  * back to an earlier one (a circle, or feedback) doesn't count.
  */
-function steps(p) {
+function steps(p: Panel) {
   const on = p.arrows.filter(a => !a.inh && a.a !== a.b);
-  const out = p.boxes.map((b, n) => on.filter(a => a.a === n).map(a => a.b));
-  const states = [];
-  const order = [];
-  const back = new Set();
-  const visit = n => {
+  const out = p.boxes.map((_, n) => on.filter(a => a.a === n).map(a => a.b));
+  const states: number[] = [];
+  const order: number[] = [];
+  const back = new Set<string>();
+  const visit = (n: number) => {
     states[n] = 1;
-    for (const m of out[n]) {
+    for (const m of sure(out[n], 'a box')) {
       if (states[m] === 1) {
         back.add(`${n}>${m}`);
       } else if (!states[m]) {
@@ -255,36 +297,37 @@ function steps(p) {
     if (!states[n]) visit(n);
   }
   const row = p.boxes.map(() => 0);
-  const leads = n => out[n].filter(m => !back.has(`${n}>${m}`));
+  const leads = (n: number) =>
+    sure(out[n], 'a box').filter(m => !back.has(`${n}>${m}`));
   for (const n of order) {
     for (const m of leads(n)) {
-      row[m] = Math.max(row[m], row[n] + 1);
+      row[m] = Math.max(sure(row[m]), sure(row[n]) + 1);
     }
   }
   // right before what it leads to
   for (const n of order) {
     if (!led.has(n) && leads(n).length) {
-      row[n] = Math.min(...leads(n).map(m => row[m])) - 1;
+      row[n] = Math.min(...leads(n).map(m => sure(row[m]))) - 1;
     }
   }
-  const rows = [];
-  for (const [n, s] of row.entries()) (rows[s] ||= []).push(n);
+  const rows: number[][] = [];
+  for (const [n, s] of row.entries()) (rows[s] ??= []).push(n);
   const all = rows.filter(Boolean);
-  const place = [];
+  const place: number[] = [];
   for (const r of all) {
     // each near what leads to it, else as the map has them
-    const near = n => {
+    const near = (n: number) => {
       const from = on
         .filter(a => a.b === n && place[a.a] !== undefined && !r.includes(a.a))
-        .map(a => place[a.a]);
+        .map(a => sure(place[a.a]));
       return from.length ? from.reduce((x, y) => x + y, 0) / from.length : 0.5;
     };
     const key = new Map(r.map(n => [n, near(n)]));
     r.sort(
       (x, y) =>
-        key.get(x) - key.get(y) ||
-        p.boxes[x].x - p.boxes[y].x ||
-        p.boxes[x].y - p.boxes[y].y,
+        sure(key.get(x)) - sure(key.get(y)) ||
+        sure(p.boxes[x]).x - sure(p.boxes[y]).x ||
+        sure(p.boxes[x]).y - sure(p.boxes[y]).y,
     );
     for (const [i, n] of r.entries()) {
       place[n] = (i + 0.5) / r.length;
@@ -293,21 +336,21 @@ function steps(p) {
   return all;
 }
 
-function boxes(stage, p, own, show) {
+function boxes(stage: HTMLElement, p: Panel, own: Fit | null, show: Show) {
   const all = steps(p);
   const across = all.length <= Math.max(4, Math.floor(stage.clientWidth / 210));
-  const lit = new Set(own && own.lit);
-  const main = new Set(own && own.main);
-  const spots = [];
-  const says = (n, inh) =>
+  const lit = new Set(own?.lit);
+  const main = new Set(own?.main);
+  const spots: HTMLElement[] = [];
+  const says = (n: number, inh: boolean) =>
     [
       ...new Set(
         p.arrows.filter(a => a.b === n && !!a.inh === inh && a.l).map(a => a.l),
       ),
     ].join('; ');
-  const facts = n => [
+  const facts = (n: number) => [
     ...new Set([
-      ...p.boxes[n].facts,
+      ...sure(p.boxes[n], 'a box').facts,
       ...p.arrows.filter(a => a.b === n).flatMap(a => a.facts),
     ]),
   ];
@@ -320,7 +363,7 @@ function boxes(stage, p, own, show) {
       el(
         'div',
         ...r.map(n => {
-          const b = p.boxes[n];
+          const b = sure(p.boxes[n], 'a box');
           const by = says(n, false);
           const held = says(n, true);
           return (spots[n] = el(
@@ -328,7 +371,9 @@ function boxes(stage, p, own, show) {
             {
               'data-n': n,
               'data-k': `box${n}`,
-              onclick: () => show({n, name: b.t, facts: facts(n)}),
+              onclick: () => {
+                show({n, name: b.t, facts: facts(n)});
+              },
             },
             by ? el('small', by) : null,
             el('b', b.t),
@@ -343,8 +388,8 @@ function boxes(stage, p, own, show) {
   const lines = () => {
     // from edge to edge, once the boxes have their sizes
     const o = flow.getBoundingClientRect();
-    const side = n => {
-      const r = spots[n].getBoundingClientRect();
+    const side = (n: number) => {
+      const r = sure(spots[n], 'a box').getBoundingClientRect();
       return {
         l: r.left - o.left,
         r: r.right - o.left,
@@ -357,16 +402,17 @@ function boxes(stage, p, own, show) {
     draws.setAttribute('viewBox', `0 0 ${o.width} ${o.height}`);
     draws.replaceChildren(
       ...p.arrows
-        .map((a, n) => ({a, on: !!own && (own.arrows || []).includes(n)}))
-        .toSorted((x, y) => x.on - y.on)
+        .map((a, n) => ({a, on: !!own && (own.arrows ?? []).includes(n)}))
+        .toSorted((x, y) => Number(x.on) - Number(y.on))
         .map(({a, on}) => {
           const f = side(a.a);
           const t = side(a.b);
           const line = document.createElementNS(draws.namespaceURI, 'path');
-          const [s, e, c, d] = across
+          const [s, e, c, d]: [number, number, number, number] = across
             ? [f.r, t.l, f.y, t.y]
             : [f.b, t.t, f.x, t.x];
-          const xy = (u, v) => (across ? `${u} ${v}` : `${v} ${u}`);
+          const xy = (u: number, v: number) =>
+            across ? `${u} ${v}` : `${v} ${u}`;
           let path;
           let tip = e;
           // on to the next step
@@ -406,13 +452,13 @@ export const concept = {
   drawn: panel,
   refresh: panel,
   there: () =>
-    state.it.u &&
-    state.it.u.links.some(l => l.kind === 'concept.map' && !l.gone),
+    current().u?.links.some(l => l.kind === 'concept.map' && !l.gone),
   forget: () => {
     known = {};
   },
-  menu: async () =>
-    ((await read(state.it)).panels || []).map((p, n) => [
+  menu: async () => {
+    const m = await read(current());
+    return ('panels' in m ? m.panels : []).map((p, n): Entry => [
       p.title,
       () => {
         here();
@@ -420,20 +466,22 @@ export const concept = {
         at.part = null;
         panel();
       },
-    ]),
+    ]);
+  },
   where: () => at,
-  resume: w => {
+  resume: (w: Stands) => {
     at = w;
   },
   /** To where a section is on it, or to the part that says a fact. */
-  find(place, fact) {
+  find(place: string | undefined, fact: string) {
     if (apart.away('concept.map', 'place', place, fact)) return;
-    const {key, u} = state.it;
+    const {key, u} = current();
+    const its = sure(u, 'the chapter').fits?.[String(place)];
     at = {
       key,
-      place: state.it.place,
+      place: current().place,
       of: place,
-      panel: u.fits[place].panel || 0,
+      panel: sure(its, 'its part').panel || 0,
       part: null,
       fact,
     };
@@ -446,12 +494,12 @@ parts.add(concept);
  * What the book says: one of its questions, the answer, and the page it's on,
  * where it stands out.
  */
-export function words(c, u, f) {
+export function words(c: Course, u: Unit, f: Fact) {
   const spot = study.spot(c, u, f.id);
   const i =
     spot &&
     sectionsOf(u).find(x => x.file && spot[0] >= x.first && spot[0] <= x.last);
-  const page = i ? rules.printedAt(i, spot[0]) : f.page;
+  const page = i ? rules.printedAt(i, sure(spot)[0]) : f.page;
   return el(
     'div.words',
     el('div.what', el('p.soft.small', f.q), el('p', f.a)),
@@ -459,8 +507,10 @@ export function words(c, u, f) {
       ? el(
           'button.btn',
           {
-            onclick: () =>
-              i ? app.openSpot(c, u, spot) : app.openPage(c, u, f.page),
+            onclick: () => {
+              if (i) app.openSpot(c, u, sure(spot));
+              else app.openPage(c, u, f.page);
+            },
           },
           `Open p. ${page}`,
         )

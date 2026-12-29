@@ -1,6 +1,7 @@
 // The screen's shape as it is now (which ones there are: rules/shapes.ts), and
 // the line between the chapter and the panel.
 import {app} from './app.ts';
+import {one} from './el.ts';
 import {shapeOf} from '../rules/shapes.ts';
 
 export const shape = {
@@ -8,11 +9,14 @@ export const shape = {
   // window
   is: '',
   roomy: false,
+  w: 0,
+  h: 0,
   onchange: () => {},
   look() {
     const e = document.activeElement;
-    const typing =
-      e && e.matches('input, textarea, select, iframe, [contenteditable]');
+    const typing = !!e?.matches(
+      'input, textarea, select, iframe, [contenteditable]',
+    );
     // the keyboard on the screen took some of the height: that's no other shape
     if (
       this.is &&
@@ -27,12 +31,14 @@ export const shape = {
     const other = to.is !== this.is || to.roomy !== this.roomy;
     const first = !this.is;
     Object.assign(this, to, {w: innerWidth, h: innerHeight});
-    document.body.dataset.shape = to.is;
+    document.body.dataset['shape'] = to.is;
     if (other && !first) this.onchange();
   },
 };
 shape.look();
-addEventListener('resize', () => shape.look());
+addEventListener('resize', () => {
+  shape.look();
+});
 
 /**
  * The line between the chapter and the panel, in the large shape: drag it, or
@@ -40,15 +46,17 @@ addEventListener('resize', () => shape.look());
  */
 const LEAST = 25;
 const MOST = 75;
-const line = document.querySelector('#split');
+const line = one('#split');
 // how much of the height the chapter has, in percent
 let at = Number(localStorage.getItem('split')) || 44;
-const put = to => {
+const put = (to: number) => {
   at = Math.min(MOST, Math.max(LEAST, to));
-  document.querySelector('.app').style.setProperty('--upper', at);
-  line.setAttribute('aria-valuenow', Math.round(at));
+  one('.app').style.setProperty('--upper', String(at));
+  line.setAttribute('aria-valuenow', String(Math.round(at)));
 };
-const keep = () => localStorage.setItem('split', at.toFixed(1));
+const keep = () => {
+  localStorage.setItem('split', at.toFixed(1));
+};
 put(at);
 line.addEventListener('pointerdown', e => {
   e.preventDefault();
@@ -56,7 +64,7 @@ line.addEventListener('pointerdown', e => {
 });
 line.addEventListener('pointermove', e => {
   if (!line.hasPointerCapture(e.pointerId)) return;
-  const top = document.querySelector('main').getBoundingClientRect().top;
+  const top = one('main').getBoundingClientRect().top;
   put((100 * (e.clientY - top)) / (innerHeight - top));
 });
 line.addEventListener('lostpointercapture', keep);
@@ -65,7 +73,7 @@ line.addEventListener('dblclick', () => {
   keep();
 });
 line.addEventListener('keydown', e => {
-  const by = {ArrowUp: -4, ArrowDown: 4}[e.key];
+  const by = e.key === 'ArrowUp' ? -4 : e.key === 'ArrowDown' ? 4 : 0;
   if (by) {
     e.preventDefault();
     put(at + by);

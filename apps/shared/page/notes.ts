@@ -14,19 +14,33 @@ import {tools} from './tools.ts';
 import * as dates from '../rules/dates.ts';
 import {hintOf, keyTip} from '../rules/keys.ts';
 import * as notebook from '../rules/notebook.ts';
+import {sure} from '../rules/sure.ts';
+import type {Section} from './parts.ts';
+import type {Course, Side, Unit} from '../rules/list.ts';
+import type {ClassNote, Note} from '../rules/notebook.ts';
+
+/** Every note, as it was last read. */
+interface Read {
+  readonly stamp?: string;
+  readonly by: Record<string, Record<string, Note | null>>;
+  readonly written: Record<string, string[]> | undefined;
+  readonly problems: string[];
+}
+/** Which part of a note to open. null: the only one there is a button for. */
+type As = 'pen' | 'typed' | null;
 
 const {gather, empty, place, title, head} = notebook;
 // came: the list of all of them, when you came from there.
-let list = null;
+let list: Read | null = null;
 let came = '';
-let goBack = null; // puts the keyboard back where it was before them
+let goBack: (() => void) | null = null; // puts the keyboard back where it was before them
 // list: { stamp, by: { course: { key: best } }, written: { course: [key] },
 // problems }
 /** Read them again. False when nothing changed. */
 async function load() {
-  const d = await pane.yours('notes', list && list.stamp);
+  const d = await pane.yours('notes', list?.stamp ?? '');
   if (!d) return false;
-  const by = {};
+  const by: Read['by'] = {};
   const problems = [...(d.problems || [])];
   for (const [c, files] of Object.entries(d.files)) {
     const g = gather(files);
@@ -41,19 +55,19 @@ async function load() {
   list = {stamp: d.stamp, by, written: d.written, problems};
   return true;
 }
-const typed = (code, key) => {
-  const n = list && (list.by[code] || {})[key];
+const typed = (code: string, key: string) => {
+  const n = list?.by[code]?.[key];
   return n && !empty(n.html) ? n : null;
 };
 /**
  * What's written with the pen in a class: usually one file, or more when two
  * devices began one.
  */
-const written = (code, key) =>
-  ((list && list.written[code]) || [])
+const written = (code: string, key: string) =>
+  ((list && sure(list.written, 'what is written')[code]) ?? [])
     .filter(p => p.startsWith(`product/notes/${key.replaceAll('-', '.')}/`))
     .toSorted((a, b) => a.length - b.length);
-const has = (c, side, day) =>
+const has = (c: Course, side: Side, day: string) =>
   !!typed(c.code, `${side}/${day}`) ||
   written(c.code, `${side}/${day}`).length > 0;
 const TYPE =
@@ -64,18 +78,27 @@ const PEN = 'M5 19l1-4L16 5l3 3L9 18zM14 7l3 3';
  * to type on where there isn't, whichever part you used last (the user's
  * choice, 2026.12.25). The other is a button away.
  */
-function open(c, side, day, as = pane.can.pen ? 'pen' : 'typed') {
+function open(
+  c: Course,
+  side: Side,
+  day: string,
+  as: As = pane.can.pen ? 'pen' : 'typed',
+) {
   const key = `${side}/${day}`;
-  if (as === 'pen') return write(c, key);
+  if (as === 'pen') {
+    write(c, key);
+    return;
+  }
   if (apart.away('notes', 'note', c.code, side, day, as)) return;
   // from outside them: that's where Esc goes back to, also when this one shows
   if (!document.activeElement?.closest('.notes')) goBack = whereNow();
   const on = editor.now();
   if (on && on.key === key && on.c.code === c.code && editor.shown()) {
-    return editor.focus();
+    editor.focus();
+    return;
   }
   editor.done();
-  const n = list && (list.by[c.code] || {})[key];
+  const n = list?.by[c.code]?.[key];
   editor.begin({
     c,
     side,
@@ -94,15 +117,16 @@ function open(c, side, day, as = pane.can.pen ? 'pen' : 'typed') {
 /** The written part. Where there's no pen, it's there to read. */
 // one you added from somewhere else (adding.ts) never takes the place of the
 // class's own pages
-const pages = (code, key) =>
+const pages = (code: string, key: string) =>
   written(code, key).find(p => !p.includes('.added.')) ||
   `${place(code, key)}.pdf`;
-const rest = (code, key) =>
+const rest = (code: string, key: string) =>
   written(code, key).filter(p => p !== pages(code, key));
-function write(c, key, path = pages(c.code, key)) {
+function write(c: Course, key: string, path = pages(c.code, key)) {
   editor.done();
   // what's typed beside the written part shows here when you're back
-  document.activeElement?.blur();
+  const e = document.activeElement;
+  if (e instanceof HTMLElement || e instanceof SVGElement) e.blur();
   pane.write(c.code, path, head(c, key));
 }
 /**
@@ -140,35 +164,36 @@ function top() {
  * Every class with notes, the newest first: { c, side, day, typed: the note, or
  * null, written: its files }.
  */
-const all = () =>
+const all = (): ClassNote[] =>
   !list
     ? []
     : state.data.courses
         .flatMap(c =>
           [
             ...new Set([
-              ...Object.keys(list.by[c.code] || {}),
-              ...(list.written[c.code] || []).map(p =>
+              ...Object.keys(list?.by[c.code] ?? {}),
+              ...(sure(list?.written, 'what is written')[c.code] ?? []).map(p =>
                 p.split('/').slice(2, 4).join('/').replaceAll('.', '-'),
               ),
             ]),
           ]
             .map(key => ({
               c,
-              side: key.slice(0, 3),
+              // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- a note's key starts with its side
+              side: key.slice(0, 3) as Side,
               day: key.slice(4),
               typed: typed(c.code, key),
               written: written(c.code, key),
             }))
-            .filter(n => n.typed || n.written.length),
+            .filter(n => n.typed ?? n.written.length),
         )
         .toSorted((a, b) => (a.day < b.day ? 1 : a.day > b.day ? -1 : 0));
 /**
  * The buttons for a class: where there's a pen, one to write and one to type.
  */
-function button(c, side, day) {
+function button(c: Course, side: Side, day: string) {
   const key = `${side}/${day}`;
-  const one = (as, there, text) =>
+  const one = (as: As, there: unknown, text: [string, string]) =>
     el(
       'button.btn',
       {
@@ -194,16 +219,16 @@ function button(c, side, day) {
  * A chapter's own part of the main screen: the classes that covered it and have
  * notes.
  */
-function section(c, u) {
-  const days = (c.dates || {days: []}).days.flatMap(d =>
-    ['lec', 'lab']
+function section(c: Course, u: Unit): Section | null {
+  const days = (c.dates ?? {days: []}).days.flatMap(d =>
+    (['lec', 'lab'] satisfies Side[])
       .filter(
         s =>
           d[s] &&
-          (d[s].units || []).some(p => u.path.endsWith(p)) &&
+          (d[s].units ?? []).some(p => u.path.endsWith(p)) &&
           has(c, s, d.day),
       )
-      .map(s => [s, d.day]),
+      .map((s): [Side, string] => [s, d.day]),
   );
   return days.length
     ? {
@@ -235,8 +260,12 @@ function section(c, u) {
 
 function draw() {
   const root = editor.typing();
-  const {c, side, day, key} = editor.now();
-  const either = (id, text, more) =>
+  const {c, side, day, key} = sure(editor.now(), 'the note');
+  const either = (
+    id: string,
+    text: string,
+    more: {readonly onclick: () => void},
+  ) =>
     el(
       'button.btn',
       {'data-k': `as${id}`, 'aria-pressed': id === 'typed', ...more},
@@ -278,12 +307,13 @@ function draw() {
 /** Something changed around it. */
 function refresh() {
   const on = editor.now();
-  if (on) editor.takes(list && (list.by[on.c.code] || {})[on.key]);
+  if (on) editor.takes(list?.by[on.c.code]?.[on.key]);
 }
 /** Back to the class's day in the calendar, or to all of them. */
 function back() {
-  if (!editor.now()) return false;
-  const {day} = editor.now();
+  const on = editor.now();
+  if (!on) return false;
+  const {day} = on;
   editor.shut();
   if (came) {
     tools.open(came);
@@ -294,7 +324,7 @@ function back() {
   return true;
 }
 editor.hears.kept = on => {
-  ((list ||= {by: {}, written: {}, problems: []}).by[on.c.code] ||= {})[
+  ((list ??= {by: {}, written: {}, problems: []}).by[on.c.code] ??= {})[
     on.key
   ] = {html: on.html, at: on.at, saw: on.saw};
 };
@@ -310,7 +340,10 @@ export const notes = {
   icon: PEN,
   row: false,
   there: () => !!now(),
-  about: () => `${now().c.code}|${now().key}`,
+  about: () => {
+    const on = sure(now(), 'the note');
+    return `${on.c.code}|${on.key}`;
+  },
   start: current,
   load,
   draw,
@@ -321,14 +354,18 @@ export const notes = {
   section,
   top,
   problems: () => (list ? list.problems : []),
-  where: () => (now() ? [now().c.code, now().key] : null),
-  resume: ([code, key]) => {
+  where: () => {
+    const on = now();
+    return on ? [on.c.code, on.key] : null;
+  },
+  resume: ([code, key]: [code: string, key: string]) => {
     const c = state.data.courses.find(x => x.code === code);
-    if (c) open(c, ...key.split('/'), 'typed');
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- a note's key: its side and day
+    if (c) open(c, ...(key.split('/') as [Side, string]), 'typed');
   },
   open,
   all,
-  write: (c, path) =>
+  write: (c: Course, path: string) =>
     write(c, path.split('/').slice(2, 4).join('/').replaceAll('.', '-'), path),
   button,
   has,

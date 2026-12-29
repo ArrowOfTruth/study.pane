@@ -10,16 +10,24 @@ import {frame} from './panel.ts';
 import {parts} from './parts.ts';
 import * as dates from '../rules/dates.ts';
 import {hintOf, readKeys} from '../rules/keys.ts';
+import {sure} from '../rules/sure.ts';
+import type {Course, Side} from '../rules/list.ts';
+import type {ClassNote} from '../rules/notebook.ts';
+
+/** A small picture's button, and how it gets its picture once it's in sight. */
+type Picture = HTMLButtonElement & {look?: () => Promise<void>};
+/** The same once it's watched: by then it has that. */
+type Watched = Element & {readonly look: () => Promise<void>};
 
 let of = '';
-let watch = null; // of: the course whose notes show, or every one's
+let watch: IntersectionObserver | null = null; // of: the course whose notes show, or every one's
 // the pictures there were, so one doesn't go away while it's asked for again
-const seen = new Map();
+const seen = new Map<string, string>();
 /**
  * The first lines of a typed note, each on one of its own, and a heading as
  * one.
  */
-const start = html =>
+const start = (html: string) =>
   new DOMParser()
     .parseFromString(
       html
@@ -31,14 +39,16 @@ const start = html =>
     .map(x => x.replaceAll(/\s+/g, ' ').trim())
     .filter(x => x.replace('\u0001', '').trim())
     .slice(0, 4)
-    .map(x => (x[0] === '\u0001' ? el('b', x.slice(1).trim()) : el('span', x)));
-const covered = (c, side, day) => {
-  const x = ((c.dates || {days: []}).days.find(d => d.day === day) || {})[side];
+    .map(x =>
+      x.startsWith('\u0001') ? el('b', x.slice(1).trim()) : el('span', x),
+    );
+const covered = (c: Course, side: Side, day: string) => {
+  const x = (c.dates ?? {days: []}).days.find(d => d.day === day)?.[side];
   return x ? x.test || x.title : '';
 };
-function picture(c, day, path) {
+function picture(c: Course, day: string, path: string) {
   const key = `${c.code}|${path}`;
-  const b = el(
+  const b: Picture = el(
     'button.page1',
     {
       'data-k': `np${key}`,
@@ -48,7 +58,7 @@ function picture(c, day, path) {
     },
     icon(notes.icon),
   );
-  const put = src => {
+  const put = (src: string | undefined) => {
     if (src) b.replaceChildren(el('img', {src, alt: ''}));
   };
   put(seen.get(key));
@@ -57,7 +67,7 @@ function picture(c, day, path) {
     if (src) seen.set(key, src);
     put(src);
   };
-  watch.observe(b);
+  sure(watch, 'the watcher').observe(b);
   return b;
 }
 function draw() {
@@ -66,23 +76,24 @@ function draw() {
   watch = new IntersectionObserver(all => {
     for (const x of all) {
       if (x.isIntersecting) {
-        watch.unobserve(x.target);
-        x.target.look();
+        sure(watch, 'the watcher').unobserve(x.target);
+        // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- only the pictures are watched
+        void (x.target as Watched).look();
       }
     }
   });
-  const all = notes.all();
+  const all: ClassNote[] = notes.all();
   const its = state.data.courses.filter(c =>
     all.some(n => n.c.code === c.code),
   );
-  const months = [];
+  const months: Array<{m: string; ns: ClassNote[]}> = [];
   if (!its.some(c => c.code === of)) of = '';
   for (const n of all.filter(x => !of || x.c.code === of)) {
     const m = dates.say(n.day, {month: 'long', year: 'numeric'});
     if (months.at(-1)?.m !== m) months.push({m, ns: []});
-    months.at(-1).ns.push(n);
+    sure(months.at(-1), 'a month').ns.push(n);
   }
-  const row = ({c, side, day, typed, written}) =>
+  const row = ({c, side, day, typed, written}: ClassNote) =>
     el(
       'div.note1',
       el(
@@ -92,7 +103,7 @@ function draw() {
           onclick: () =>
             typed
               ? notes.open(c, side, day, 'typed')
-              : notes.write(c, written[0]),
+              : notes.write(c, sure(written[0], 'the pages')),
         },
         el('strong', dates.short(day)),
         el(
@@ -117,20 +128,22 @@ function draw() {
         ? el(
             'div.either',
             {role: 'group', 'aria-label': 'Whose notes show'},
-            ...[['', 'All'], ...its.map(c => [c.code, c.name])].map(
-              ([k, text]) =>
-                el(
-                  'button.btn',
-                  {
-                    'aria-pressed': of === k,
-                    'data-k': `nof${k}`,
-                    onclick: () => {
-                      of = k;
-                      frame();
-                    },
+            ...[
+              ['', 'All'] satisfies [string, string],
+              ...its.map((c): [string, string] => [c.code, c.name]),
+            ].map(([k, text]) =>
+              el(
+                'button.btn',
+                {
+                  'aria-pressed': of === k,
+                  'data-k': `nof${k}`,
+                  onclick: () => {
+                    of = k;
+                    void frame();
                   },
-                  text,
-                ),
+                },
+                text,
+              ),
             ),
           )
         : null,
@@ -145,7 +158,7 @@ function draw() {
         )
       : el(
           'p.soft.says',
-          `None yet. Notes begin from the button that shows on the main screen when a class is on, from a class's day in the calendar${hintOf(state.hot, 'notes') ? `, or with ${readKeys(state.hot.notes)}` : ''}.`,
+          `None yet. Notes begin from the button that shows on the main screen when a class is on, from a class's day in the calendar${hintOf(state.hot, 'notes') ? `, or with ${readKeys(sure(state.hot['notes']))}` : ''}.`,
         ),
   );
 }
@@ -157,5 +170,7 @@ parts.add({
   icon: 'M7 4h11.500v16H7a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zM5 17.500A2 2 0 0 1 7 16h11.500M9 8h6M9 11.500h4',
   draw,
   about: () => 'all',
-  shut: () => watch?.disconnect(),
+  shut: () => {
+    watch?.disconnect();
+  },
 });

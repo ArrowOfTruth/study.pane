@@ -6,7 +6,7 @@
 import {apart} from './apart.ts';
 import {app, state} from './app.ts';
 import {bar, plural} from './chapters.ts';
-import {BACK, NEXT, PLAY, el, icon} from './el.ts';
+import {BACK, NEXT, PLAY, el, focused, icon, shown as present} from './el.ts';
 import {menus} from './menus.ts';
 import {act, enlarge, fit} from './panel.ts';
 import {parts} from './parts.ts';
@@ -16,6 +16,80 @@ import * as cards from '../rules/cards.ts';
 import * as dates from '../rules/dates.ts';
 import {cardOf, hintOf, keyName, keyTip, readKeys} from '../rules/keys.ts';
 import * as rules from '../rules/rules.ts';
+import {sure} from '../rules/sure.ts';
+import type {Child} from './el.ts';
+import type {Entry, Section} from './parts.ts';
+import type {Answer, Grade, How, Replayed} from '../rules/cards.ts';
+import type {DeckList, Dealt, Known, Mark} from '../rules/deck.ts';
+import type {
+  Course,
+  Group,
+  ShownLink,
+  ShownReading,
+  Side,
+  Unit,
+} from '../rules/list.ts';
+
+/** What you study: everything, a chapter, one of its topics, or an exam. */
+interface Scope {
+  readonly kind: string;
+  readonly topic?: string | undefined;
+  readonly c?: Course | undefined;
+  readonly u?: Unit | undefined;
+  readonly g?: Group | undefined;
+}
+/** The same, as it's asked for: each thing itself, or by its name. */
+interface Asked {
+  readonly kind: string;
+  readonly topic?: string | undefined;
+  readonly c?: Course | string | undefined;
+  readonly u?: Unit | string | undefined;
+  readonly g?: Group | string | undefined;
+}
+/** A flashcard you've seen. g: your answer, or 0. */
+interface Seen {
+  readonly id: string;
+  readonly o: Dealt;
+  shown: boolean;
+  pick: number | null;
+  g: Grade | 0;
+  when?: number | undefined;
+  since: number;
+  /** What the pen wrote on it: each line's points. */
+  readonly ink: Array<Array<[x: number, y: number]>>;
+  /** Its pictures, by name. */
+  readonly shots: Map<string, HTMLElement>;
+}
+/** What you're studying. at: where you are in the trail. */
+interface Run {
+  readonly scope: Scope;
+  readonly how: How;
+  done: number;
+  again: number;
+  readonly began: number;
+  last: string | null;
+  trail: Seen[];
+  at: number;
+  left: number;
+}
+/** The same by its names, to come back to after an update. */
+interface Saved {
+  readonly scope: {
+    readonly kind: string;
+    readonly topic?: string | undefined;
+    readonly c?: string | undefined;
+    readonly u?: string | undefined;
+    readonly g?: string | undefined;
+  };
+  readonly how: How;
+  readonly done: number;
+  readonly again: number;
+  readonly last: string | null;
+  readonly at: number;
+  readonly trail: ReadonlyArray<
+    Pick<Seen, 'id' | 'g' | 'when' | 'shown' | 'pick'>
+  >;
+}
 
 const STOP = 'M19 12H5.500M11 6.500L5.500 12l5.500 5.500';
 const ICON =
@@ -23,31 +97,35 @@ const ICON =
 const UNDO = 'M8.500 5.500L4.500 9.500l4 4M5 9.500h9a5 5 0 0 1 0 10H9';
 // run: what you're studying now, with its trail: the cards you've seen, in
 // order
-let list = null;
+let list: DeckList | null | undefined = null;
 let stamp = '';
-let lines = {};
-let known = {};
+let lines: Record<string, Answer[]> = {};
+let known: Record<string, Required<Replayed>> = {};
 let took = 12;
-let its = [];
-let of = null;
-let run = null;
-let root = null;
-let problems = [];
+let its: Dealt[] = [];
+let of: string | null = null;
+let run: Run | null = null;
+let root: HTMLElement | null = null;
+let problems: string[] = [];
 // the one you're on: { id, o: the card, shown: its answer, pick, g: your
 // answer, when, since, ink, shots }. None at the end
 const on = () => run && run.trail[run.at];
+/** What you're studying, where there has to be something. */
+const doing = (): Run => sure(run, 'what you study');
 const now = () => Date.now();
-const min = n => dates.about(Math.max(1, (n * took) / 60));
-const sideOf = u => (/\/lab\//.test(u.path) ? 'lab' : 'lec');
+const min = (n: number) => dates.about(Math.max(1, (n * took) / 60));
+const sideOf = (u: Unit): Side => (u.path.includes('/lab/') ? 'lab' : 'lec');
 
 /** The list and everyone's answers, when they changed. True if they did. */
 async function load() {
   const d = await pane.yours('cards', stamp);
   if (!d) return false;
-  const read = Object.entries(d.files).map(([c, files]) => [
-    c,
-    cards.gather(files),
-  ]);
+  const read = Object.entries(d.files).map(
+    ([c, files]): [string, ReturnType<typeof cards.gather>] => [
+      c,
+      cards.gather(files),
+    ],
+  );
   ({stamp, list} = d);
   lines = Object.fromEntries(read.map(([c, x]) => [c, x.lines]));
   problems = [
@@ -72,31 +150,32 @@ function gather() {
     of = key;
     its = cards.all(list, state.data.courses, known, now());
     took = Math.max(
-      ...state.data.courses.map(c => (known[c.code] || {took: 12}).took),
+      ...state.data.courses.map(c => (known[c.code] ?? {took: 12}).took),
     );
   }
   return list ? its : [];
 }
-const count = some => {
+const count = (some: readonly Dealt[]) => {
   const r = cards.ready(some, now());
   return r.due.length + r.fresh.length + r.soon.length;
 };
-const ready = (c, u) => count(u ? inUnit(c, u) : gather());
+const ready = (c?: Course, u?: Unit | null) =>
+  count(u ? inUnit(sure(c), u) : gather());
 
 // ---- what to study
 
-const inUnit = (c, u) =>
+const inUnit = (c: Course, u: Unit) =>
   gather().filter(o => o.c.code === c.code && o.u.path === u.path);
-const inGroup = (c, g) =>
+const inGroup = (c: Course, g: Group) =>
   gather().filter(o => o.c.code === c.code && o.g.id === g.id);
-const SCOPES = {
+const SCOPES: Partial<Record<string, (s: Scope) => Dealt[]>> = {
   all: () => gather(),
-  unit: s => inUnit(s.c, s.u),
-  topic: s => inUnit(s.c, s.u).filter(o => o.topic === s.topic),
-  group: s => inGroup(s.c, s.g),
+  unit: s => inUnit(sure(s.c), sure(s.u)),
+  topic: s => inUnit(sure(s.c), sure(s.u)).filter(o => o.topic === s.topic),
+  group: s => inGroup(sure(s.c), sure(s.g)),
 };
-const scoped = s => SCOPES[s.kind](s);
-const HOW = {
+const scoped = (s: Scope) => sure(SCOPES[s.kind], s.kind)(s);
+const HOW: Readonly<Record<How, string>> = {
   ready: 'Ready',
   new: 'New ones',
   weak: 'Weakest first',
@@ -104,10 +183,10 @@ const HOW = {
 };
 
 /** Begin. Without `how`: what's ready, or else more of the same. */
-function start(scope, how) {
+function start(scope: Scope, how?: How) {
   const some = scoped(scope);
   how ||=
-    ['ready', 'new', 'weak', 'unread'].find(h =>
+    (['ready', 'new', 'weak', 'unread'] satisfies How[]).find(h =>
       h === 'ready' ? count(some) : cards.extra(some, h, now()).length,
     ) || 'ready';
   run = {
@@ -127,33 +206,33 @@ function start(scope, how) {
  * Study something, from a chapter's page, an exam's day, or a topic: in the
  * window that has the flashcards.
  */
-function begin(scope, how) {
+function begin(scope: Asked, how?: How) {
   const names = {
     kind: scope.kind,
     topic: scope.topic,
-    c: scope.c && (scope.c.code || scope.c),
-    u: scope.u && (scope.u.path || scope.u),
-    g: scope.g && (scope.g.id || scope.g),
+    c: typeof scope.c === 'object' ? scope.c.code : scope.c,
+    u: typeof scope.u === 'object' ? scope.u.path : scope.u,
+    g: typeof scope.g === 'object' ? scope.g.id : scope.g,
   };
   if (apart.away('cards', 'start', names, how)) return;
   const c = state.data.courses.find(x => x.code === names.c);
-  const u = c && c.groups.flatMap(g => g.units).find(x => x.path === names.u);
-  const g = c && c.groups.find(x => x.id === names.g);
+  const u = c?.groups.flatMap(g => g.units).find(x => x.path === names.u);
+  const g = c?.groups.find(x => x.id === names.g);
   act('cards', true);
   if (kind1(names, c, u, g)) {
     start({kind: names.kind, topic: names.topic, c, u, g}, how);
   }
 }
-const kind1 = (n, c, u, g) =>
+const kind1 = (n: Asked, c?: Course, u?: Unit, g?: Group) =>
   !!SCOPES[n.kind] &&
   !!c &&
   (!n.u || !!u) &&
   (!n.g || !!g) &&
-  (n.kind !== 'topic' || inUnit(c, u).some(o => o.topic === n.topic));
+  (n.kind !== 'topic' || inUnit(c, sure(u)).some(o => o.topic === n.topic));
 function end() {
   if (!run) return false;
   run = null;
-  pane.stopped('cards');
+  void pane.stopped('cards');
   draw1();
   refocus('all');
   return true;
@@ -163,16 +242,16 @@ function end() {
  * What you're studying now, by its names, to come back to after an update
  * (main.ts). Nothing at its end.
  */
-function where() {
+function where(): Saved | null {
   if (!on()) return null;
-  const {scope: s, how, done, again, last, trail, at} = run;
+  const {scope: s, how, done, again, last, trail, at} = doing();
   return {
     scope: {
       kind: s.kind,
       topic: s.topic,
-      c: s.c && s.c.code,
-      u: s.u && s.u.path,
-      g: s.g && s.g.id,
+      c: s.c?.code,
+      u: s.u?.path,
+      g: s.g?.id,
     },
     how,
     done,
@@ -192,7 +271,7 @@ function where() {
  * Go on with it. If its chapter or the flashcard you were on is gone, there's
  * nothing to go on with, and the list shows.
  */
-function resume(w) {
+function resume(w: Saved) {
   const {kind, topic, ...of1} = w.scope;
   const c = state.data.courses.find(x => x.code === of1.c);
   const gs = c ? c.groups : [];
@@ -216,7 +295,7 @@ function resume(w) {
   }
   const trail = w.trail
     .filter(e => all.has(e.id))
-    .map(e => ({...seen(all.get(e.id)), ...e}));
+    .map(e => ({...seen(sure(all.get(e.id))), ...e}));
   run = {
     scope,
     how: w.how,
@@ -231,40 +310,48 @@ function resume(w) {
   arrive(trail.findIndex(e => e.id === on1.id && e.g === on1.g));
 }
 
-const share = x => `${Math.round(100 * x)}%`;
-const topicName = t => t.replace(/^\d\d /, '');
+const share = (x: number) => `${Math.round(100 * x)}%`;
+const topicName = (t: string) => t.replace(/^\d\d /, '');
+/** What each way beyond what's ready says about itself. */
+const TITLES: Partial<Record<How, string>> = {
+  new: "New ones from sections you've completed",
+  weak: "Those you've started, the weakest first",
+  unread: "Every new one, also from sections you haven't completed",
+};
 /** The ways to go on beyond what's ready. */
-const more = (scope, go = start, k = 'h') =>
-  ['new', 'weak', 'unread']
-    .map(h => [h, cards.extra(scoped(scope), h, now()).length])
-    .filter(([h, n], i, all) => n && !(h === 'unread' && all[0][1] === n))
+const more = (
+  scope: Scope,
+  go: (scope: Scope, how: How) => void = start,
+  k = 'h',
+) =>
+  (['new', 'weak', 'unread'] satisfies How[])
+    .map((h): [How, number] => [h, cards.extra(scoped(scope), h, now()).length])
+    .filter(([h, n], _i, all) => n && !(h === 'unread' && all[0]?.[1] === n))
     .map(([h, n]) =>
       el(
         'button.btn',
         {
           'data-k': `${k}${h}`,
-          title: {
-            new: "New ones from sections you've completed",
-            weak: "Those you've started, the weakest first",
-            unread: "Every new one, also from sections you haven't completed",
-          }[h],
-          onclick: () => go(scope, h),
+          title: TITLES[h],
+          onclick: () => {
+            go(scope, h);
+          },
         },
         HOW[h],
         el('span.num', `${n}`),
       ),
     );
 
-const byTopic = mine =>
+const byTopic = (mine: readonly Dealt[]) =>
   [...new Set(mine.map(o => o.topic))].map(t => {
     const own = mine.filter(o => o.topic === t);
     return {t, all: own.length, n: count(own), on: own.filter(o => o.s).length};
   });
 
-function home() {
+function home(): Child[] {
   const every1 = gather();
-  const c = state.data.courses.find(x => x.code === (state.it || {}).c?.code);
-  const u = state.it && state.it.u;
+  const c = state.data.courses.find(x => x.code === state.it?.c.code);
+  const u = state.it?.u ?? undefined;
   const mine = c && u ? inUnit(c, u) : [];
   const n = ready();
   const today = dates.iso(new Date());
@@ -275,7 +362,12 @@ function home() {
     n
       ? el(
           'button.btn.dot',
-          {'data-k': 'all', onclick: () => start({kind: 'all'}, 'ready')},
+          {
+            'data-k': 'all',
+            onclick: () => {
+              start({kind: 'all'}, 'ready');
+            },
+          },
           icon(PLAY),
           `Study ${plural(n, 'flashcard')}`,
         )
@@ -325,7 +417,7 @@ function home() {
               'section',
               el(
                 'div.over3',
-                el('h3', `${u.label}: ${u.title}`),
+                el('h3', `${sure(u).label}: ${sure(u).title}`),
                 el('span.soft.num.small', `${begun} of ${mine.length} started`),
               ),
               el(
@@ -333,7 +425,12 @@ function home() {
                 k
                   ? el(
                       'button.btn.main',
-                      {'data-k': 'here', onclick: () => start(here, 'ready')},
+                      {
+                        'data-k': 'here',
+                        onclick: () => {
+                          start(here, 'ready');
+                        },
+                      },
                       `Study ${k}`,
                     )
                   : null,
@@ -353,7 +450,9 @@ function home() {
                     {
                       'data-k': `t${x.t}`,
                       title: `Study ${topicName(x.t)}`,
-                      onclick: () => start({kind: 'topic', c, u, topic: x.t}),
+                      onclick: () => {
+                        start({kind: 'topic', c, u, topic: x.t});
+                      },
                     },
                     el('strong.num', x.t.slice(0, 2)),
                     el('span.t', topicName(x.t)),
@@ -382,7 +481,9 @@ function home() {
                 'button.test2',
                 {
                   'data-k': `g${x.c.code}${x.g.id}`,
-                  onclick: () => start({kind: 'group', c: x.c, g: x.g}),
+                  onclick: () => {
+                    start({kind: 'group', c: x.c, g: x.g});
+                  },
                 },
                 el('strong', `${x.c.name} ${x.g.label}`),
                 el(
@@ -419,7 +520,7 @@ function home() {
                     el('strong.num', `${o.u.label}, ${o.card.id}`),
                     el(
                       'span.what',
-                      o.card.q.split('\n')[0].replaceAll(/\*\*|__/g, ''),
+                      sure(o.card.q.split('\n')[0]).replaceAll(/\*\*|__/g, ''),
                     ),
                     el(
                       'button.btn',
@@ -427,7 +528,7 @@ function home() {
                         'data-k': `b${o.id}`,
                         onclick: () => {
                           note(o.c.code, [o.key, 'back', now()]);
-                          pane.stopped('cards');
+                          void pane.stopped('cards');
                           draw1();
                         },
                       },
@@ -448,7 +549,7 @@ function home() {
           el(
             'div.acts.ways',
             ...courses.map(x => {
-              const r = !!(known[x.code] || {}).rests;
+              const r = !!known[x.code]?.rests;
               return el(
                 'button.btn',
                 {
@@ -456,7 +557,7 @@ function home() {
                   'data-k': `r${x.code}`,
                   onclick: () => {
                     note(x.code, ['', r ? 'go' : 'rest', now()]);
-                    pane.stopped('cards');
+                    void pane.stopped('cards');
                     draw1();
                   },
                 },
@@ -473,30 +574,35 @@ function home() {
 // ---- one card at a time
 
 /** Write an answer down, here and in this device's file. */
-function note(course, line, how) {
+function note(course: string, line: Answer, how?: Known) {
   (lines[course] ||= []).push(line);
   if (how && known[course]) {
     known[course].at.set(line[0], how);
   } else {
-    known[course] = cards.replay(lines[course]);
+    known[course] = cards.replay(sure(lines[course]));
   }
-  pane.keep('cards', course, line);
+  void pane.keep('cards', course, line);
   of = null;
 }
 /**
  * The card to go on with, and how many are left. not: also leave out the ones
  * you went by.
  */
-const upcoming = not =>
+const upcoming = (not?: true) =>
   cards.next(
-    scoped(run.scope),
-    run.how,
+    scoped(doing().scope),
+    doing().how,
     now(),
-    run.last,
-    run.trail.length,
-    not && new Set(run.trail.filter(e => !e.g).map(e => e.id)),
+    doing().last,
+    doing().trail.length,
+    not &&
+      new Set(
+        doing()
+          .trail.filter(e => !e.g)
+          .map(e => e.id),
+      ),
   );
-const seen = o => ({
+const seen = (o: Dealt): Seen => ({
   id: o.id,
   o,
   shown: false,
@@ -506,12 +612,12 @@ const seen = o => ({
   ink: [],
   shots: new Map(),
 });
-function arrive(at) {
-  run.at = at;
+function arrive(at: number) {
+  doing().at = at;
   const e = on();
   // or a long look somewhere else would count as a slow answer
   if (e && !e.g) e.since = now();
-  run.left = upcoming().left;
+  doing().left = upcoming().left;
   draw1();
 }
 /**
@@ -519,24 +625,33 @@ function arrive(at) {
  * one, or the first one you went by.
  */
 function onward() {
-  const later = run.trail.findIndex((e, n) => n > run.at && !e.g);
-  if (later !== -1) return arrive(later);
-  const o = upcoming(true).o || upcoming().o;
+  const later = doing().trail.findIndex((e, n) => n > doing().at && !e.g);
+  if (later !== -1) {
+    arrive(later);
+    return;
+  }
+  const o = upcoming(true).o ?? upcoming().o;
   // one you went by is there only once
-  if (o) run.trail = [...run.trail.filter(e => e.g || e.id !== o.id), seen(o)];
-  arrive(o ? run.trail.length - 1 : run.trail.length);
+  if (o) {
+    doing().trail = [
+      ...doing().trail.filter(e => e.g || e.id !== o.id),
+      seen(o),
+    ];
+  }
+  arrive(o ? doing().trail.length - 1 : doing().trail.length);
 }
 /**
  * Whether there's one to the right. A new one comes once you've been to all the
  * others.
  */
 const further = () =>
-  run.at < run.trail.length - 1 || (!!on() && (!!on().g || !!upcoming(true).o));
+  doing().at < doing().trail.length - 1 ||
+  (!!on() && (!!on()?.g || !!upcoming(true).o));
 /**
  * To the one before (-1) or after (1). It saves nothing, and one you go by
  * comes again at the end.
  */
-function step(n) {
+function step(n: number) {
   if (!run) return;
   if (n < 0) {
     if (run.at > 0) arrive(run.at - 1);
@@ -548,7 +663,7 @@ function step(n) {
     arrive(run.at + 1);
   }
 }
-function reveal(pick) {
+function reveal(pick?: number) {
   const e = on();
   if (!e || e.shown) return;
   if (pick !== undefined) e.pick = pick;
@@ -560,19 +675,21 @@ function reveal(pick) {
  * Tell a screen reader what no focus says: the answer once it shows, and the
  * next question once it's graded (main.html has the line).
  */
-function aloud(said) {
+function aloud(said: readonly string[]) {
   document.querySelector('#said')?.replaceChildren(el('p', said.join(' ')));
 }
 /** What these parts of the card say, one after the other. */
-const wordsIn = q => [...root.querySelectorAll(q)].map(e => e.textContent);
+const wordsIn = (q: string) =>
+  [...sure(root).querySelectorAll(q)].map(e => e.textContent);
 /** A picture says what it is, where there are no words. */
-const pictures = q => [...root.querySelectorAll(q)].map(i => i.alt);
+const pictures = (q: string) =>
+  [...sure(root).querySelectorAll<HTMLImageElement>(q)].map(i => i.alt);
 /** The right choice and yours, the answer, and its note. */
 function sayAnswer() {
   const [right] = wordsIn('.choice.right .what');
   const said = [
     ...['.choice.right', '.choice.wrong']
-      .flatMap(q => [...root.querySelectorAll(q)])
+      .flatMap(q => [...sure(root).querySelectorAll(q)])
       .map(b => `${[...b.children].map(x => x.textContent).join(', ')}.`),
     ...wordsIn('.answer > p, .face > p.soft:not(.small)').filter(
       x => x !== right,
@@ -589,22 +706,22 @@ function sayNext() {
  * What Space means once the answer shows: Good, or Again after a wrong pick.
  */
 const suggested = () =>
-  on().pick !== null && on().pick !== on().o.card.r ? 1 : 3;
-function grade(g) {
+  sure(on()).pick !== null && sure(on()).pick !== sure(on()).o.card.r ? 1 : 3;
+function grade(g: Grade) {
   const e = on();
-  if (!e || !e.shown || e.g) return;
+  if (!e?.shown || e.g) return;
   const {o} = e;
   const t = now();
-  const before = known[o.c.code].at.get(o.key) || null;
+  const before = sure(known[o.c.code]).at.get(o.key) ?? null;
   note(
     o.c.code,
     [o.key, g, t, Math.min(120, Math.round((t - e.since) / 1000))],
     cards.answer(before, g, t),
   );
   Object.assign(e, {g, when: t});
-  run.last = o.id;
-  run.done++;
-  if (g === 1) run.again++;
+  doing().last = o.id;
+  doing().done++;
+  if (g === 1) doing().again++;
   onward();
   sayNext();
 }
@@ -613,21 +730,27 @@ const answered = () => (run ? run.trail.filter(e => e.g) : []);
  * Take an answer back, and see its card again: the last one, or the one you're
  * on.
  */
-function undo(e = answered().toSorted((a, b) => b.when - a.when)[0]) {
+function undo(
+  e: Seen | null | undefined = answered().toSorted(
+    (a, b) => Number(b.when) - Number(a.when),
+  )[0],
+) {
   if (!e) return;
-  note(e.o.c.code, [e.o.key, 0, now(), e.when]);
-  run.done--;
-  if (e.g === 1) run.again--;
-  const o = gather().find(x => x.id === e.id) || e.o;
-  const at = run.trail.indexOf(e);
-  run.trail[at] = seen(o);
-  run.last = at ? run.trail[at - 1].id : null;
-  run.trail = run.trail.filter((x, n) => n === at || x.g || x.id !== e.id);
-  arrive(run.trail.findIndex(x => x.id === e.id && !x.g));
+  note(e.o.c.code, [e.o.key, 0, now(), sure(e.when)]);
+  doing().done--;
+  if (e.g === 1) doing().again--;
+  const o = gather().find(x => x.id === e.id) ?? e.o;
+  const at = doing().trail.indexOf(e);
+  doing().trail[at] = seen(o);
+  doing().last = at ? sure(doing().trail[at - 1]).id : null;
+  doing().trail = doing().trail.filter(
+    (x, n) => n === at || x.g || x.id !== e.id,
+  );
+  arrive(doing().trail.findIndex(x => x.id === e.id && !x.g));
 }
 
 /** Text with **bold** and __underlined__ parts, a line at a time. */
-const rich = (text, tag = 'p') =>
+const rich = (text: string, tag = 'p') =>
   text.split('\n').map(l =>
     el(
       tag,
@@ -643,17 +766,19 @@ const rich = (text, tag = 'p') =>
         ),
     ),
   );
-const picture = (name, says) => {
-  const {shots} = on();
+const picture = (name: string, says: string) => {
+  const {shots} = sure(on());
   // the same one when the answer shows: a new one would have no size yet
-  if (shots.has(name)) return shots.get(name);
+  if (shots.has(name)) return sure(shots.get(name));
   const i = el('img', {alt: says});
   const b = el(
     'button.shot',
     {
       'aria-label': `${says}. Larger, or smaller again.`,
       title: 'Larger, or smaller again',
-      onclick: () => b.classList.toggle('large'),
+      onclick: () => {
+        b.classList.toggle('large');
+      },
       ondragstart: () => false,
     },
     i,
@@ -673,16 +798,20 @@ const picture = (name, says) => {
  * Where in the book a flashcard is: the very spot, or else the page its source
  * names, or the section it's in.
  */
-function inBook(o) {
+function inBook(o: Dealt): {
+  i: ShownReading;
+  page: number;
+  marks: Mark[] | null;
+  says: string;
+} | null {
   const all = o.u.items.filter(
-    i => i.type === 'reading' && !i.optional && i.file,
+    (i): i is ShownReading => i.type === 'reading' && !i.optional && !!i.file,
   );
   const at = o.card.at;
   const spot1 =
     at &&
     [...o.about, ...all].find(
-      x =>
-        x.file && x.type === 'reading' && at[0] >= x.first && at[0] <= x.last,
+      x => x.file && at[0] >= x.first && at[0] <= x.last,
     );
   if (spot1) {
     return {
@@ -703,13 +832,13 @@ function inBook(o) {
       };
     }
   }
-  const i = o.about.find(x => x.file) || all[0];
+  const i = o.about.find(x => x.file) ?? all[0];
   return i
     ? {i, page: i.first, marks: null, says: 'Where its section begins'}
     : null;
 }
 function book() {
-  const {o} = on();
+  const {o} = sure(on());
   const x = inBook(o);
   if (x) app.open(o.c, x.i, {page: x.page, marks: x.marks});
 }
@@ -717,51 +846,63 @@ function book() {
  * Where the book says what one of its questions asks, by the question's ID.
  * Null if that isn't marked.
  */
-const spot = (c, u, id) =>
-  (
-    (((list || {}).courses || {})[c.code] || {})[u.path] || {cards: []}
-  ).cards.find(x => x.id === id)?.at || null;
+const spot = (c: Course, u: Unit, id: string) =>
+  list?.courses[c.code]?.[u.path]?.cards.find(x => x.id === id)?.at ?? null;
 /**
  * When a vid says it, and which of the professor's slides has it (moments.py),
  * if that vid or file is there.
  */
-const saidAt = o => {
-  const [id, at, words] = o.card.v || [];
+const saidAt = (o: Dealt) => {
+  if (!o.card.v) return null;
+  const [id, at, words] = o.card.v;
   const i = id && o.u.items.find(x => x.id === id);
   return i ? {i, at, words} : null;
 };
-const slideOf1 = o => {
-  const [name, page, title] = o.card.p || [];
+const slideOf1 = (o: Dealt) => {
+  if (!o.card.p) return null;
+  const [name, page, title] = o.card.p;
   // the computer's page is given a file's name, the Android app its path
-  const called = l =>
-    l.name || (l.file || '').replaceAll('\\', '/').split('/').pop();
+  const called = (l: ShownLink) =>
+    l.name ||
+    (typeof l.file === 'string' ? l.file : '')
+      .replaceAll('\\', '/')
+      .split('/')
+      .pop();
   const n = name ? o.u.links.findIndex(l => !l.gone && called(l) === name) : -1;
   return n < 0
     ? null
-    : {n, page, title, by: o.u.links[n].by || o.u.links[n].label};
+    : {
+        n,
+        page,
+        title,
+        by: sure(o.u.links[n]).by || sure(o.u.links[n]).label,
+      };
 };
 function vid() {
-  const {o} = on();
+  const {o} = sure(on());
   const x = saidAt(o);
   if (x) app.open(o.c, x.i, {at: x.at});
 }
 function slide() {
-  const {o} = on();
+  const {o} = sure(on());
   const x = slideOf1(o);
   if (x) pane.link(o.c.code, o.u.path, x.n, false, x.page);
 }
-const placeOf = o => o.about.map(i => i.section).find(s => (o.u.fits || {})[s]);
-const mapped = o =>
+const placeOf = (o: Dealt) =>
+  o.about.map(i => i.section).find(s => o.u.fits?.[s]);
+const mapped = (o: Dealt) =>
   !!placeOf(o) && o.u.links.some(l => l.kind === 'concept.map' && !l.gone);
 /**
  * To its place on the concept map. The flashcard is still here when you come
  * back.
  */
 function onMap() {
-  const {o} = on();
+  const {o} = sure(on());
   const place = placeOf(o);
   const whole = state.big;
-  if (state.it.u.path !== o.u.path) app.show(o.c.code, sideOf(o.u), o.u.path);
+  if (sure(state.it?.u).path !== o.u.path) {
+    app.show(o.c.code, sideOf(o.u), o.u.path);
+  }
   if (whole && shape.roomy) enlarge(false);
   // oxlint-disable-next-line unicorn/no-array-method-this-argument -- the concept map's own
   app.concept.find(place, o.card.id);
@@ -771,12 +912,18 @@ function onMap() {
  * Every place a flashcard comes from, under its answer. Only the ones that are
  * known.
  */
-function places(o) {
+function places(o: Dealt) {
   const v = saidAt(o);
   const b = inBook(o);
   const p = slideOf1(o);
-  const f = mapped(o) && o.u.fits[placeOf(o)];
-  const row = (id, kind, title, says, go) =>
+  const f = mapped(o) && sure(o.u.fits)[sure(placeOf(o))];
+  const row = (
+    id: string,
+    kind: string,
+    title: string,
+    says: string,
+    go: () => void,
+  ) =>
     el(
       'button.row.place1',
       {
@@ -786,11 +933,11 @@ function places(o) {
       },
       el(`span.kind1.${id}`, kind),
       el('span.what', el('span', title), el('span.soft.small', says)),
-      state.hot[`card.${id}`].length
+      sure(state.hot[`card.${id}`]).length
         ? el(
             'kbd.keys',
             {'aria-hidden': 'true'},
-            readKeys(state.hot[`card.${id}`].slice(0, 1)),
+            readKeys(sure(state.hot[`card.${id}`]).slice(0, 1)),
           )
         : null,
     );
@@ -835,11 +982,11 @@ function places(o) {
 }
 
 function face() {
-  const {o, shown, pick} = on();
+  const {o, shown, pick} = sure(on());
   const {card: asked} = o;
   const side = o.card.o;
   // a short one has larger letters, so it fills the flashcard
-  const size = t =>
+  const size = (t: string) =>
     t.length < 70 && !/\n.*\n/.test(t)
       ? '.short'
       : t.length < 150
@@ -851,7 +998,7 @@ function face() {
       'p.soft.small',
       `${o.u.label}, ${topicName(o.topic)}${o.s ? '' : ', new'}`,
     ),
-    ...(asked.f || []).map(x =>
+    ...(asked.f ?? []).map(x =>
       picture(x, 'The picture this flashcard asks about'),
     ),
     el(`div.ask1${side || asked.f ? '' : size(asked.q)}`, ...rich(asked.q)),
@@ -864,7 +1011,9 @@ function face() {
               `button.choice${shown && n === asked.r ? '.right' : shown && n === pick ? '.wrong' : ''}`,
               {
                 'data-k': `c${n}`,
-                onclick: () => reveal(n),
+                onclick: () => {
+                  reveal(n);
+                },
                 ...(shown && {'aria-disabled': 'true'}),
               },
               el('b', 'abcdefgh'[n]),
@@ -884,7 +1033,7 @@ function face() {
       el('hr'),
       el(`div.answer${side || asked.b ? '' : size(asked.a)}`, ...rich(asked.a)),
       ...(asked.n ? rich(asked.n, 'p.soft') : []),
-      ...(asked.b || []).map(x => picture(x, 'A picture for the answer')),
+      ...(asked.b ?? []).map(x => picture(x, 'A picture for the answer')),
       ...places(o),
       el('p.soft.small', asked.s),
     );
@@ -906,14 +1055,14 @@ function face() {
  * The pen writes over the card, and a finger still moves it. What you write
  * goes with the card.
  */
-function pen(over) {
+function pen(over: HTMLElement) {
   const c = el('canvas', {'aria-hidden': 'true'});
-  const me = on();
-  let line1 = null;
+  const me = sure(on());
+  let line1: Seen['ink'][number] | null = null;
   let held = false;
   const paint = () => {
     const k = devicePixelRatio;
-    const g = c.getContext('2d');
+    const g = sure(c.getContext('2d'));
     // not what it scrolls: the canvas itself would count
     const [w, h] = [over.offsetWidth, over.offsetHeight];
     c.width = w * k;
@@ -934,13 +1083,16 @@ function pen(over) {
       g.stroke();
     }
   };
-  const at = e => {
+  const at = (e: PointerEvent): [number, number] => {
     const r = over.getBoundingClientRect();
     return [e.clientX - r.left, e.clientY - r.top];
   };
   over.append(c);
   over.addEventListener('pointerdown', e => {
-    held = e.pointerType === 'pen' && !e.target.closest('button:not(.shot)');
+    const to = e.target;
+    held =
+      e.pointerType === 'pen' &&
+      !(to instanceof Element && to.closest('button:not(.shot)'));
     if (!held) return;
     e.preventDefault();
     line1 = [at(e)];
@@ -969,7 +1121,9 @@ function pen(over) {
     },
     {passive: false},
   );
-  new ResizeObserver(() => requestAnimationFrame(paint)).observe(over);
+  new ResizeObserver(() => {
+    requestAnimationFrame(paint);
+  }).observe(over);
   const wipe = el(
     'button.btn.wipe',
     {
@@ -986,17 +1140,17 @@ function pen(over) {
   over.append(wipe);
 }
 
-function card() {
-  const {scope, how, done, again} = run;
-  const {o, shown, g: said} = on() || {};
+function card(): Child[] {
+  const {scope, how, done, again} = doing();
+  const {o, shown, g: said}: Partial<Seen> = on() ?? {};
   const name =
     scope.kind === 'all'
       ? 'Every course'
       : scope.kind === 'group'
-        ? `${scope.c.name} ${scope.g.label}`
+        ? `${sure(scope.c).name} ${sure(scope.g).label}`
         : scope.kind === 'topic'
-          ? topicName(scope.topic)
-          : `${scope.u.label}: ${scope.u.title}`;
+          ? topicName(sure(scope.topic))
+          : `${sure(scope.u).label}: ${sure(scope.u).title}`;
   const head = el(
     'div.calhead.now2',
     el(
@@ -1015,7 +1169,7 @@ function card() {
       el(
         'p.soft.small.num',
         o
-          ? `${run.left} left${how === 'ready' ? '' : `, ${HOW[how].toLowerCase()}`}`
+          ? `${doing().left} left${how === 'ready' ? '' : `, ${HOW[how].toLowerCase()}`}`
           : '',
       ),
     ),
@@ -1026,7 +1180,9 @@ function card() {
             'data-k': 'undo',
             'aria-label': 'Take the last answer back',
             title: `Take the last answer back${hintOf(state.hot, 'card.undo')}`,
-            onclick: () => undo(),
+            onclick: () => {
+              undo();
+            },
           },
           icon(UNDO),
         )
@@ -1037,8 +1193,10 @@ function card() {
         'data-k': 'before',
         'aria-label': 'The flashcard before',
         title: `The one before${hintOf(state.hot, 'card.before')}`,
-        onclick: () => step(-1),
-        ...(!run.at && {disabled: ''}),
+        onclick: () => {
+          step(-1);
+        },
+        ...(!doing().at && {disabled: ''}),
       },
       icon(BACK),
     ),
@@ -1050,7 +1208,9 @@ function card() {
         title: further()
           ? `The next one, without an answer${hintOf(state.hot, 'card.after')}`
           : 'Those are all of them',
-        onclick: () => step(1),
+        onclick: () => {
+          step(1);
+        },
         ...(!further() && {disabled: ''}),
       },
       icon(NEXT),
@@ -1072,7 +1232,7 @@ function card() {
           ),
           el(
             'p',
-            `${plural(done, 'answer')}${again ? `, ${again} of them Again` : ''}, ${dates.about((now() - run.began) / 60e3)}.`,
+            `${plural(done, 'answer')}${again ? `, ${again} of them Again` : ''}, ${dates.about((now() - doing().began) / 60e3)}.`,
           ),
           el(
             'div.acts.ways',
@@ -1095,7 +1255,9 @@ function card() {
           {
             'data-k': 'change',
             title: 'Take this answer back, and answer again',
-            onclick: () => undo(on()),
+            onclick: () => {
+              undo(on());
+            },
           },
           'Change',
         ),
@@ -1103,13 +1265,15 @@ function card() {
     : shown
       ? el(
           'div.grades',
-          ...[1, 2, 3, 4].map(g =>
+          ...([1, 2, 3, 4] satisfies Grade[]).map(g =>
             el(
               `button.btn${g === best ? '.main' : ''}`,
               {
                 'data-k': `g${g}`,
                 title: `${['', "You couldn't recall it, or were wrong", 'Right, but slow or unsure', 'Right, with some effort', 'Right at once'][g]} (${g}${g === best ? ' or Space' : ''})`,
-                onclick: () => grade(g),
+                onclick: () => {
+                  grade(g);
+                },
               },
               el('span', cards.NAMES[g]),
               el('span.small.num', cards.wait(s, g, now(), o.chance)),
@@ -1122,8 +1286,10 @@ function card() {
             'button.btn.main',
             {
               'data-k': 'show',
-              title: readKeys(state.hot['card.show']),
-              onclick: () => reveal(),
+              title: readKeys(sure(state.hot['card.show'])),
+              onclick: () => {
+                reveal();
+              },
             },
             card1(o) ? 'Show the answer, or pick one' : 'Show the answer',
           ),
@@ -1132,34 +1298,34 @@ function card() {
   pen(f);
   return [head, quiz, foot];
 }
-const card1 = o => !!o.card.o;
+const card1 = (o: Dealt) => !!o.card.o;
 
 // ---- on the page
 
-function refocus(k) {
+function refocus(k: string) {
   if (fit.contains(root)) {
     (
-      root.querySelector(`[data-k="${k}"]`) ||
-      root.querySelector('button.main, button')
+      sure(root).querySelector<HTMLElement>(`[data-k="${k}"]`) ??
+      sure(root).querySelector<HTMLElement>('button.main, button')
     )?.focus({preventScroll: true});
   }
 }
 /** Draw it again. `keep`: the same card, so it stays where it was. */
-function draw1(keep) {
+function draw1(keep?: boolean) {
   if (!root) return;
   const had = root.contains(document.activeElement);
-  const k = had && document.activeElement.dataset.k;
+  const k = focused(root);
   const y = root.querySelector('[data-scroll]')?.scrollTop || 0;
   const same = !run && !!root.querySelector('[data-scroll="cards"]');
   root.className = `cal study${run ? ' asks' : ''}`;
-  root.replaceChildren(...(run ? card() : home()).filter(Boolean));
+  root.replaceChildren(...present(run ? card() : home()));
   if (run && (had || document.activeElement === document.body)) {
     refocus(
       !on()
         ? 'fin'
-        : on().g
+        : on()?.g
           ? 'after'
-          : on().shown
+          : on()?.shown
             ? `g${suggested()}`
             : 'show',
     );
@@ -1174,15 +1340,16 @@ function draw1(keep) {
 }
 /** So the answer can be seen, also under a large picture. */
 function toAnswer() {
-  const answer = root.querySelector('.answer');
-  const box = root.querySelector('[data-scroll]');
+  const answer = sure(root).querySelector<HTMLElement>('.answer');
+  const box = sure(root).querySelector('[data-scroll]');
   if (
     answer &&
-    answer.offsetTop + answer.offsetHeight > box.scrollTop + box.clientHeight
+    answer.offsetTop + answer.offsetHeight >
+      sure(box).scrollTop + sure(box).clientHeight
   ) {
-    box.scrollTop = Math.min(
+    sure(box).scrollTop = Math.min(
       answer.offsetTop - 60,
-      answer.offsetTop + answer.offsetHeight - box.clientHeight + 20,
+      answer.offsetTop + answer.offsetHeight - sure(box).clientHeight + 20,
     );
   }
 }
@@ -1197,30 +1364,32 @@ function tell() {
     root &&
     fit.contains(root) &&
     !fit.hidden &&
-    state.it.tab === 'cards';
+    sure(state.it).tab === 'cards';
   const e = here && on();
   const open = e && e.shown;
-  const all = [
-    here && answered().length && 'card.undo',
-    open && inBook(e.o) && 'card.book',
-    open && mapped(e.o) && 'card.map',
-    open && saidAt(e.o) && 'card.vid',
-    open && slideOf1(e.o) && 'card.slide',
-  ].filter(Boolean);
+  const all = (
+    [
+      here && answered().length && 'card.undo',
+      open && inBook(e.o) && 'card.book',
+      open && mapped(e.o) && 'card.map',
+      open && saidAt(e.o) && 'card.vid',
+      open && slideOf1(e.o) && 'card.slide',
+    ] satisfies Array<`card.${string}` | 0 | false | null | undefined>
+  ).filter(x => !!x);
   if (told !== String(all)) {
     told = String(all);
     pane.also(all);
   }
 }
 /** Put it in the panel, as it was. */
-function draw() {
+function draw(): HTMLElement {
   if (!root) {
     // with a name, Android's reader follows it from the list to the first
     // flashcard
     root = el('div.cal.study', {role: 'group', 'aria-label': 'Flashcards'});
     // a finger's swipe to the side. The pen always writes, and up or down moves
     // the page
-    let from = null;
+    let from: [x: number, y: number] | null = null;
     // at the screen's edge it's Android's Back
     root.addEventListener('pointerdown', e => {
       from =
@@ -1235,7 +1404,9 @@ function draw() {
       from = null;
     });
     root.addEventListener('pointerup', e => {
-      const [x, y] = from ? [e.clientX - from[0], e.clientY - from[1]] : [0, 0];
+      const [x, y] = (
+        from ? [e.clientX - from[0], e.clientY - from[1]] : [0, 0]
+      ) satisfies [number, number];
       from = null;
       if (Math.abs(x) >= 60 && Math.abs(x) >= 3 * Math.abs(y)) {
         step(x < 0 ? 1 : -1);
@@ -1261,36 +1432,44 @@ function tally() {
   tools.draw();
 }
 /** The ways to begin, for the button's menu. */
-function menu() {
-  const {c, u} = state.it;
+function menu(): Entry[] {
+  const {c, u} = sure(state.it);
   const g = u && c.groups.find(x => x.units.includes(u));
-  const all = [
-    [{kind: 'all'}, "What's ready"],
-    u && [{kind: 'unit', c, u}, u.label],
-    g && [{kind: 'group', c, g}, g.label],
-  ]
-    .filter(Boolean)
-    .map(([s, name]) => ({s, name, n: count(scoped(s))}));
+  const all = (
+    [
+      [{kind: 'all'}, "What's ready"],
+      u && [{kind: 'unit', c, u}, u.label],
+      g && [{kind: 'group', c, g}, g.label],
+    ] satisfies Array<[Scope, string] | null | undefined>
+  )
+    .filter(x => !!x)
+    .map(([s, name]: [Scope, string]) => ({s, name, n: count(scoped(s))}));
   return [
     ...all
       .filter(x => x.n)
-      .map(x => [
+      .map((x): Entry => [
         `${x.name}: ${plural(x.n, 'flashcard')}`,
-        () => start(x.s, 'ready'),
+        () => {
+          start(x.s, 'ready');
+        },
       ]),
     ...(u && cards.extra(inUnit(c, u), 'weak', now()).length
       ? [
           [
             `${u.label}, weakest first`,
-            () => start({kind: 'unit', c, u}, 'weak'),
-          ],
+            () => {
+              start({kind: 'unit', c, u}, 'weak');
+            },
+          ] satisfies Entry,
         ]
       : []),
-    ...(all.some(x => x.n) ? [] : [['None is ready now.']]),
+    ...(all.some(x => x.n) ? [] : [['None is ready now.'] satisfies Entry]),
   ];
 }
 /** Study one topic of a chapter, from the course map. */
-const topic = (c, u, name) => begin({kind: 'topic', c, u, topic: name});
+const topic = (c: Course, u: Unit, name: string) => {
+  begin({kind: 'topic', c, u, topic: name});
+};
 
 addEventListener('keydown', e => {
   if (!run || !root || !fit.contains(root) || fit.hidden || menus.on) return;
@@ -1299,27 +1478,39 @@ addEventListener('keydown', e => {
   const it1 = on();
   if (
     (has !== document.body && !fit.contains(has)) ||
-    has.tagName === 'SELECT'
+    sure(has).tagName === 'SELECT'
   ) {
     return;
   }
   const main1 =
-    has.tagName !== 'BUTTON' || /^(show|g\d)$/.test(has.dataset.k || '');
+    sure(has).tagName !== 'BUTTON' ||
+    /^(show|g\d)$/.test((has instanceof HTMLElement && has.dataset['k']) || '');
   const open1 = it1 && !it1.g;
   const f =
     k === 'show'
-      ? main1 && open1 && (() => (it1.shown ? grade(suggested()) : reveal()))
+      ? main1 &&
+        open1 &&
+        (() => {
+          if (it1.shown) grade(suggested());
+          else reveal();
+        })
       : k === 'before'
-        ? () => step(-1)
+        ? () => {
+            step(-1);
+          }
         : k === 'after'
-          ? () => step(1)
-          : /^[1-4]$/.test(k) && open1
-            ? () =>
-                it1.shown
-                  ? grade(Number(k))
-                  : it1.o.card.o &&
-                    Number(k) <= it1.o.card.o.length &&
-                    reveal(Number(k) - 1)
+          ? () => {
+              step(1);
+            }
+          : /^[1-4]$/.test(String(k)) && open1
+            ? () => {
+                if (it1.shown) {
+                  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the test above: 1 to 4
+                  grade(Number(k) as Grade);
+                } else if (it1.o.card.o && Number(k) <= it1.o.card.o.length) {
+                  reveal(Number(k) - 1);
+                }
+              }
             : null;
   if (f) {
     e.preventDefault();
@@ -1331,7 +1522,7 @@ addEventListener('keydown', e => {
  * A chapter's own part of the main screen, as its reading and its vids have:
  * what's ready and the ways to study, and each topic with how far you are.
  */
-function section(c, u) {
+function section(c: Course, u: Unit): Section | null {
   const mine = inUnit(c, u);
   if (!mine.length) return null;
   const n = count(mine);
@@ -1375,7 +1566,9 @@ function section(c, u) {
                   {
                     'data-k': 'cards1',
                     title: `Study what's ready${hintOf(state.hot, 'cards')}`,
-                    onclick: () => begin(here, 'ready'),
+                    onclick: () => {
+                      begin(here, 'ready');
+                    },
                   },
                   icon(PLAY),
                   `Study ${n}`,
@@ -1389,7 +1582,9 @@ function section(c, u) {
             {
               'data-k': `st${x.t}`,
               title: `Study ${topicName(x.t)}`,
-              onclick: () => begin({kind: 'topic', c, u, topic: x.t}),
+              onclick: () => {
+                begin({kind: 'topic', c, u, topic: x.t});
+              },
             },
             el('strong.num', x.t.slice(0, 2)),
             el('span.t', topicName(x.t)),
@@ -1409,16 +1604,18 @@ function section(c, u) {
   };
 }
 /** The same for an exam, on its day in the calendar. */
-function exam(c, g) {
+function exam(c: Course, g: Group | undefined) {
   const own = g ? inGroup(c, g) : [];
   if (!own.length) return null;
   const s = cards.stand(own, now());
   return el(
     'button.btn.nextclass',
     {
-      'data-k': `xc${c.code}${g.id}`,
+      'data-k': `xc${c.code}${sure(g).id}`,
       title: 'Study its flashcards',
-      onclick: () => begin({kind: 'group', c, g}),
+      onclick: () => {
+        begin({kind: 'group', c, g});
+      },
     },
     icon(ICON),
     `Flashcards: ${s.started} of ${s.all} started, ${share(s.recall)} expected that day`,
@@ -1436,13 +1633,15 @@ export const study = {
   count: ready,
   whole: () => !!run,
   done: () => {
-    if (list) pane.stopped('cards');
+    if (list) void pane.stopped('cards');
   },
   back: end,
   shut: tell,
   drawn: tell,
   acts: {
-    'card.undo': () => undo(),
+    'card.undo': () => {
+      undo();
+    },
     'card.vid': vid,
     'card.book': book,
     'card.slide': slide,
