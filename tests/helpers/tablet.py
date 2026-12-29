@@ -131,6 +131,7 @@ from wksht import (  # noqa: E402 - found once the path above is set
     pages,
     plays,
     remembers,
+    swatches,
     tries,
     vid,
 )
@@ -159,6 +160,7 @@ TESTS: list[FunctionType] = [
     done,
     colors,
     mixes,
+    swatches,
     goes,
     tries,
     plays,

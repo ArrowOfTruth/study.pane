@@ -3,6 +3,7 @@
 Part of tablet.py, which runs it.
 """
 
+import colorsys
 import html
 import json
 import re
@@ -247,6 +248,122 @@ def mixes() -> None:
     tap_last('Cancel')
     assert kept('wksht.pens')['favorites'].split('|') == rest, 'Cancel changed something'
     assert ink(look(leave()[0]), AT) > 200
+
+
+def swatches() -> None:
+    """Check that a color picked by touch is the pen's: a swatch, how light it is, or a last one.
+
+    A finger can slide over the swatches, and the keyboard goes away once you touch them.
+    """
+
+    def place() -> tuple[int, int, int, int]:
+        """Return where the swatches are, or the spectrum: under the two words, and as wide."""
+        a, b = (
+            [int(v) for v in m]
+            for w in ('Swatches', 'Spectrum')
+            for m in re.findall(rf'text="{w}"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', dump())
+        )
+        dp = (a[3] - a[1]) / 40  # they're 40 high
+        return a[0], round(a[3] + 14 * dp), b[2], round(a[3] + (14 + 284) * dp)
+
+    def cell(across: int, down: int) -> tuple[int, int]:
+        x1, y1, x2, y2 = place()
+        return (
+            x1 + (2 * across + 1) * (x2 - x1) // 26,
+            y1 + (2 * down + 1) * (y2 - y1) // 26,
+        )
+
+    def number(name: str) -> str:
+        return sure(re.search(rf'text="([^"]*)"[^>]*content-desc="{name}"', dump()))[1]
+
+    def code() -> tuple[int, int, int]:
+        """Return the color that shows now. Its code and its three numbers say the same."""
+        c = number('Hex').lstrip('#')
+        its = int(c[:2], 16), int(c[2:4], 16), int(c[4:], 16)
+        assert its == tuple(int(number(n)) for n in ('Red', 'Green', 'Blue')), its
+        return its
+
+    def like(hue: float, strength: float, light: float, most: int = 2) -> bool:
+        """Say whether it's this color, but for rounding."""
+        want = colorsys.hsv_to_rgb(hue / 360, strength, light)
+        return all(abs(a - 255 * b) <= most for a, b in zip(code(), want, strict=True))
+
+    def write(y: int) -> None:
+        tap_last('Done')  # the color
+        tap_last('Done')  # the pen's own box
+        pen(('p=0.8', (300, y), (700, y)))
+
+    def typing() -> bool:
+        return 'mInputShown=true' in sh('dumpsys input_method')
+
+    opened()
+    favorite(2, change=True)
+    tap('Any color')
+    tap_at(*cell(6, 6))
+    settle(0.7)
+    assert like(145, 1, 1), ('a swatch', code())
+    shot('swatches')
+    drag(*cell(6, 6), *cell(9, 10))
+    assert like(230, 0.96, 0.57), ('the one a finger slid to', code())
+    drag(*cell(11, 11), place()[2] + 9, cell(12, 12)[1])
+    assert like(338, 0.96, 0.24), ('past the edge, the last one', code())
+    tap_at(*cell(0, 3))
+    settle(0.7)
+    assert like(0, 0, 0.75), ('a gray', code())
+    tap('Hex')
+    until(typing, 'the keyboard, for the number')
+    tap_at(*cell(8, 6))
+    until(lambda: not typing(), 'the keyboard gone, once a swatch is touched')
+    assert like(210, 1, 1), ('the swatch touched while typing', code())
+    first = code()
+    write(500)
+
+    favorite(2, change=True)
+    tap('Any color')
+    tap('Spectrum')
+    x1, _, x2, y2 = place()
+    round_ = (y2 - place()[1]) * 17 / 284  # the bar is 34 high, and its ends are round
+    y = round(y2 - round_)
+
+    def light(share: float) -> tuple[int, int]:
+        return round(x1 + round_ + share * (x2 - x1 - 2 * round_)), y
+
+    tap_at(*light(0.5))
+    settle(0.7)
+    assert like(210, 1, 0.5, most=4), ('half as light', code())
+    drag(*light(0.5), x1 + 2, y)
+    assert code() == (0, 0, 0), ('the dark end', code())
+    drag(*light(0.1), *light(0.6))
+    assert like(210, 1, 0.6, most=4), ('back from black, the same color', code())
+    shot('swatches.light')
+    second = code()
+    write(600)
+
+    favorite(2, change=True)
+    tap('Any color')
+    tap('Hex')
+    until(typing, 'the keyboard again')
+    tap('#{:02X}{:02X}{:02X}'.format(*first))  # one of the last ones used
+    settle(0.7)
+    assert code() == first, ('the last one before', code())
+    if typing():  # the keyboard stays up over Done here, unlike after a swatch
+        press('back')
+        until(lambda: not typing(), 'the keyboard put away')
+    write(700)
+    page_ = look(leave()[0])
+    for y, want in ((500, first), (600, second), (700, first)):
+        its = page_.crop(
+            (
+                round(320 / tablet.pt),
+                round((y - tablet.top) / tablet.pt) - 6,
+                round(680 / tablet.pt),
+                round((y - tablet.top) / tablet.pt) + 7,
+            )
+        )
+        there = sum(
+            1 for p in pixels(its) if all(abs(a - b) < 12 for a, b in zip(p, want, strict=True))
+        )
+        assert there > 100, ('the color it writes with', y, want, there)
 
 
 def goes() -> None:

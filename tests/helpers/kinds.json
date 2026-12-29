@@ -260,6 +260,7 @@
       "stays": ["tablet"],
       "starts": ["tablet"],
       "studies": ["tablet"],
+      "swatches": ["tablet"],
       "syncs": ["tablet", "reliability"],
       "theme": ["tablet", "usability"],
       "tries": ["tablet"],
