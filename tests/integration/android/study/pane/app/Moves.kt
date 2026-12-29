@@ -3,6 +3,7 @@ package study.pane.app
 import android.content.Intent
 import android.os.SystemClock
 import android.view.MotionEvent
+import android.view.View
 import androidx.pdf.annotation.content.StampAnnotation
 import java.io.File
 import kotlin.math.abs
@@ -28,6 +29,7 @@ internal class Moves(private val on: Inside) {
     home()
     steps()
     writes()
+    turns()
     erases()
     after()
     both()
@@ -190,6 +192,41 @@ internal class Moves(private val on: Inside) {
     has("both again", 400f, 500f)
   }
 
+  /**
+   * The eraser and a move keep their order, whichever of them looks first once a save is over.
+   *
+   * That's chance otherwise: each looks every 40 ms.
+   */
+  private fun turns() {
+    for (first in listOf(desk.rub, desk.lasso)) {
+      val who = first.javaClass.simpleName
+      strokes(300f)
+      waiting(first) {
+        shifts(300f, to = 400f)
+        on.main { desk.lasso.clear() }
+        rubs(150f to 280f, 150f to 320f)
+      }
+      has("moved away before the eraser, $who first", 400f)
+      strokes(300f)
+      waiting(first) {
+        rubs(150f to 380f, 150f to 420f)
+        shifts(300f, to = 400f)
+      }
+      has("moved there after the eraser, $who first", 400f)
+    }
+  }
+
+  /** Does this as if a save were under way, and has one of the two look right as it's over. */
+  private fun waiting(first: View, does: () -> Unit) {
+    val writing = Its(desk.saves)
+    on.main { writing.set(WRITING, true) }
+    does()
+    on.main {
+      writing.set(WRITING, false)
+      Its(first).call("work")
+    }
+  }
+
   /** The eraser after it takes what's in the new place, and nothing in the old one. */
   private fun erases() {
     strokes(300f, 350f)
@@ -256,7 +293,7 @@ internal class Moves(private val on: Inside) {
   private fun names() {
     strokes(300f)
     picks(300f, to = 300f)
-    on.main { Its(desk.saves).set("isWriting", true) }
+    on.main { Its(desk.saves).set(WRITING, true) }
     drags(300f, to = 400f)
     val was = its.all().single().key
     on.main { its.undo.before(sheet::apply) }
@@ -291,5 +328,8 @@ internal class Moves(private val on: Inside) {
 
     /** Long enough for whatever doesn't wait to be done. */
     const val MOMENT = 500L
+
+    /** What says that a save is under way (Saves). */
+    const val WRITING = "isWriting"
   }
 }
