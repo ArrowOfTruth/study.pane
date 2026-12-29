@@ -530,6 +530,9 @@ WHO = (
 )
 
 
+UNTESTED = '\n\ndef g():\n    return 1\n\n\ndef h():\n    return 1\n'
+
+
 class Coverage(Case):
     """standards.py coverage, with real Git, coverage.py, and diff-cover on a made-up repo."""
 
@@ -671,8 +674,9 @@ class Coverage(Case):
         self.instead(standards, changed=lambda *_: names, diff_cover=lambda *_: {})
         self.instead(standards, top=lambda _: self.folder)
         self.instead(covered, PANE=self.folder)
+        missed = standards.unreached(self.folder, 'HEAD', {})
         self.assertEqual(
-            standards.unreached(self.folder, 'HEAD', {}),
+            missed.said(),
             ['tools/new.folder/a.py: nothing measures it, so no test is seen to reach it'],
         )
 
@@ -699,6 +703,128 @@ class Coverage(Case):
         """Line numbers in few words."""
         self.assertEqual(standards.spans([8, 3, 5, 6, 7, 10]), '3, 5-8, 10')
 
+    # ---- the list of lines without a test, which counts for one release
+
+    def listing(self) -> str:
+        """Make a repo with two such lines, both listed. Return the commit the list counts for."""
+        self.commit(a_py=SCRIPT)
+        base = self.asked('rev-parse', 'HEAD')
+        self.instead(standards, ONCE=base)
+        self.write('a.py', SCRIPT + UNTESTED)
+        self.measure(-1, 100)
+        self.assertTrue(standards.write_list(self.repo, base))
+        return base
+
+    def asked(self, *a: str) -> str:
+        """Ask Git something of the made-up repo. Return its answer."""
+        return standards.git(self.repo, *a).strip()
+
+    def its(self) -> dict[str, dict[str, dict[str, int]]]:
+        """Return the files in the list."""
+        text = (self.repo / standards.LISTED).read_text(encoding='utf-8')
+        return cast('dict[str, dict[str, dict[str, int]]]', json.loads(text)['files'])
+
+    def relist(self, base: str, **files: object) -> None:
+        """Write a list by hand: the files' names with _ for the dot."""
+        its = {name.replace('_', '.'): one for name, one in files.items()}
+        self.write(standards.LISTED, json.dumps({'base': base, 'files': its}))
+
+    def refused(self, says: str, since: str) -> None:
+        """See that it's refused, and why."""
+        well, said = self.judged(since)
+        self.assertFalse(well, said)
+        self.assertIn(says, said)
+
+    def test_listed_lines_pass_for_one_release(self) -> None:
+        """Lines in the list pass, wherever they stand, and no others."""
+        base = self.listing()
+        self.assertEqual(self.its(), {'a.py': {'lines': {'return 1': 2}}})
+        well, said = self.judged(base)
+        self.assertTrue(well, said)
+        self.assertIn('2 new and changed lines that no test reaches are in', said)
+        # an edit above them doesn't matter
+        self.write('a.py', SCRIPT.replace('\n', '\n\n\n', 1) + UNTESTED)
+        self.measure(-1, 100)
+        self.assertTrue(self.judged(base)[0])
+        # one more of the same, or another one
+        for more in ('\n\ndef k():\n    return 1\n', '\n\ndef k():\n    return 3\n'):
+            self.write('a.py', SCRIPT + UNTESTED + more)
+            self.measure(-1, 100)
+            self.refused('that no test is seen to reach:\n    a.py: ', base)
+
+    def test_a_listed_line_that_is_reached_or_gone(self) -> None:
+        """A listed line that a test reaches now, or that's gone, has to be taken out."""
+        base = self.listing()
+        self.write('a.py', SCRIPT + UNTESTED + '\n\ng()\n')
+        self.measure(-1, 100)
+        self.refused('a.py: return 1 (1 of 2)', base)
+        self.write('a.py', SCRIPT)
+        self.measure(-1, 100)
+        self.refused('a.py: return 1 (2 of 2)', base)
+        self.assertTrue(standards.write_list(self.repo, base))
+        self.assertEqual(self.its(), {})
+        self.assertTrue(self.judged(base)[0])
+
+    def test_a_list_for_an_earlier_base(self) -> None:
+        """Against any later base the list lets nothing through, and still may only shrink."""
+        base = self.listing()
+        self.git('add', '-A')
+        self.git('commit', '-qm', 'released')
+        self.assertTrue(self.judged('HEAD')[0], 'nothing changed since')
+        self.write('a.py', SCRIPT + UNTESTED + '\n\ndef k():\n    return 1\n')
+        self.measure(-1, 100)
+        self.refused('that no test is seen to reach:\n    a.py: 34', 'HEAD')
+        # nor does a list that names the later one
+        self.relist(self.asked('rev-parse', 'HEAD'), a_py={'lines': {'return 1': 3}})
+        self.refused(f'it only counts for {base}', 'HEAD')
+        self.assertFalse(standards.write_list(self.repo, 'HEAD'), 'only for that one release')
+
+    def test_a_list_that_grew(self) -> None:
+        """A list with more in it than main's, once main has one."""
+        base = self.listing()
+        self.git('remote', 'add', 'origin', 'nowhere')
+        self.refused("main isn't here to compare the list with", base)
+        self.git('update-ref', 'refs/remotes/origin/main', base)
+        self.assertTrue(self.judged(base)[0], 'main has none yet')
+        self.git('add', '-A')
+        self.git('commit', '-qm', 'listed')
+        self.git('update-ref', 'refs/remotes/origin/main', 'HEAD')
+        self.assertTrue(self.judged(base)[0], 'as long as it was')
+        self.write('a.py', SCRIPT + UNTESTED + '\n\ndef k():\n    return 1\n')
+        self.measure(-1, 100)
+        self.relist(base, a_py={'lines': {'return 1': 3}})
+        self.refused("a.py: return 1 (3, and main's has 2)", base)
+        # and writing it anew adds nothing either
+        self.assertTrue(standards.write_list(self.repo, base))
+        self.assertEqual(self.its(), {'a.py': {'lines': {'return 1': 2}}})
+        self.refused('that no test is seen to reach:\n    a.py: ', base)
+
+    def test_a_whole_file_in_the_list(self) -> None:
+        """A file that nothing measures needs its reason in the list."""
+        base = self.listing()
+        self.write('c.d.py', 'x = 1\n')
+        self.measure(-1, 100)
+        self.refused('c.d.py: nothing was measured of it', base)
+        self.assertTrue(standards.write_list(self.repo, base))
+        self.refused('c.d.py: a whole file needs its reason', base)
+        both = {'a_py': {'lines': {'return 1': 2}}}
+        self.relist(base, **both, c_d_py={'whole': True, 'why': 'It only starts it'})
+        well, said = self.judged(base)
+        self.assertTrue(well, said)
+        self.assertTrue(standards.write_list(self.repo, base))
+        self.assertEqual(self.its()['c.d.py'], {'whole': True, 'why': 'It only starts it'})
+
+    def test_a_list_does_not_help_the_90(self) -> None:
+        """The list changes nothing about the 90%, nor about numbers of older code."""
+        base = self.listing()
+        self.measure(100)
+        self.refused('ERROR Python: 50.00% of 20 branches', base)
+        self.measure(-1, 100)
+        self.write('a.py', SCRIPT.replace('n += 1', 'n += 2') + UNTESTED)
+        self.refused('a.py: the numbers are not of the code as it is now', base)
+        self.assertFalse(standards.write_list(self.repo, base), 'nor is a list made of those')
+        self.assertIn('ERROR no list was written:', self.printed.getvalue())
+
     def test_how_it_is_started(self) -> None:
         """How it is started."""
         asked: list[tuple[Path, str, bool]] = []
@@ -713,6 +839,9 @@ class Coverage(Case):
             standards.main()
         with mock.patch.object(sys, 'argv', [*words, '--released']):
             self.stops('1', standards.main)
+        self.instead(standards, write_list=lambda _, since: since == 'main')
+        with mock.patch.object(sys, 'argv', [*words, '--list']):
+            self.stops('False', standards.main)  # nothing went wrong
         self.assertEqual(asked, [(self.repo, 'main', False), (self.repo, 'main', True)])
         with (
             mock.patch.object(sys, 'argv', words[:3]),

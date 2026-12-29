@@ -633,7 +633,7 @@ jobs:
     env:
       PANE_AWAY: '${{ github.workspace }}/../away'
     steps:
-      - name: get the code, with every commit, to tell what's new since main
+      - name: get the code, with every commit, to tell what's new since the last release
         uses: actions/checkout@v7
         with:
           fetch-depth: 0
@@ -676,11 +676,12 @@ jobs:
           name: what-the-tests-reach
           path: what.the.tests.reach.tar.gz
           retention-days: 7
-      - name: judge it, by language, and for every line that's new since main
+      - name: judge it, by language, and for every line that's new since the last release
         run: |
           rm -rf measured what.the.tests.reach.tar.gz # they're no code of ours
           python3 tools/build/build_pages.py
-          python3 tools/code.standards/standards.py coverage --since origin/main
+          since=$(git describe --tags --abbrev=0 --match 'v[0-9]*' origin/main) # main can be a few commits further, which no release has yet
+          python3 tools/code.standards/standards.py coverage --since "$since"
 
   all: # every test has passed on this very code, and here's the app they ran on. tools/release/github.py check signs it on the computer that asked
     name: 'every test passed: keep the Android app they ran on'
