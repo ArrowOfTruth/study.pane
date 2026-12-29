@@ -119,6 +119,18 @@ class Getting(Case):
         self.instead(standards.shutil, which=lambda _: None)
         self.stops('npm is missing', standards.get_npm)
 
+    def test_a_program_that_is_right_is_left_alone(self) -> None:
+        """Another repo's check can be running it, and Windows then refuses to have it written."""
+        standards.get()
+        program = standards.actionlint()
+        program.chmod(0o444)  # writing it would fail now
+        self.addCleanup(program.chmod, 0o644)
+        standards.get()
+        program.chmod(0o644)
+        program.write_text('an older one')
+        standards.get()
+        self.assertEqual(program.read_text(), 'x')
+
     def test_two_at_once_install_what_comes_from_npm_once(self) -> None:
         """The second waits for the first, and then has nothing left to do."""
         both, at_work, most = threading.Barrier(2), [0], [0]

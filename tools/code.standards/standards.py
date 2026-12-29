@@ -322,19 +322,28 @@ def get_other(name: str) -> None:
         program = actionlint()
         if file.suffix == '.zip':
             with zipfile.ZipFile(file) as packed:
-                program.write_bytes(packed.read(program.name))
+                content = packed.read(program.name)
         else:
             with tarfile.open(file) as packed:
-                packed.extract(program.name, OTHERS, filter='data')
+                held = packed.extractfile(program.name)
+                content = held.read() if held else b''
+        # Windows refuses to write a program that runs, as another repo's check can have it do
+        if not program.is_file() or program.read_bytes() != content:
+            program.write_bytes(content)
+            program.chmod(0o755)
 
 
 def get(*, kotlin: bool = True) -> None:
-    """Install what's missing, all at once. kotlin: also what only Kotlin's checks need."""
+    """Install what's missing, all at once. kotlin: also what only Kotlin's checks need.
+
+    Two repos can be pushed at the same moment, so the second waits, and then finds it all there.
+    """
     not_here = 'actionlint-linux' if WINDOWS else 'actionlint-windows'
     names = [name for name in lock() if name != not_here]
     if not kotlin:
         names = [name for name in names if name.startswith('actionlint')]
-    with concurrent.futures.ThreadPoolExecutor(8) as pool:
+    OTHERS.mkdir(parents=True, exist_ok=True)
+    with alone(OTHERS / 'get.lock'), concurrent.futures.ThreadPoolExecutor(8) as pool:
         jobs = [pool.submit(get_npm), pool.submit(get_python)]
         jobs += [pool.submit(get_other, name) for name in names]
         for job in jobs:
