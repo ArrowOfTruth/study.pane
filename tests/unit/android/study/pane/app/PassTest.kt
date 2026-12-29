@@ -246,6 +246,44 @@ internal class PassTest : Answered() {
   }
 
   @Test
+  fun `stopped, nothing half there stays, and the next one goes on`() {
+    val get: Answer = { line, heads ->
+      Sync.stop()
+      say(200, TEXT)(line, heads)
+    }
+    there.odd[GET] = get
+    val before = "what went wrong before"
+    val saved = its.context.getSharedPreferences("sync", 0)
+    saved.edit().putString("trouble", before).commit()
+    assertEquals(before, its.sync(), "being told to stop isn't something that went wrong")
+    assertFalse(here(WKSHT).exists() || Store.ready(its.context))
+    assertEquals(0, its.context.cacheDir.list()?.size)
+    there.odd.clear()
+    synced()
+    assertEquals(TEXT, here(WKSHT).readText())
+  }
+
+  @Test
+  fun `what it's doing is said while it does it`() {
+    there.files[OTHER] = "another"
+    val said = ConcurrentLinkedQueue<String>()
+    val tells = Runnable { said += Going.now(its.context) }
+    Sync.watch += tells
+    try {
+      synced()
+      write(WKSHT, text = "written on")
+      synced()
+    } finally {
+      Sync.watch -= tells
+    }
+    val all = said.toList()
+    assertTrue(all.first() == "Looking through your OneDrive.", "$all")
+    for (n in 0..3) assertTrue("Downloading: $n of 3 files (1 KB in all)." in all, "$all")
+    assertTrue("Uploading: 1 of 1." in all, "$all")
+    assertEquals("Everything is up to date", Going.now(its.context))
+  }
+
+  @Test
   fun `one that can't be fetched now is tried again, and told`() {
     there.odd[GET] = { line, _ -> line.close() }
     assertTrue("can't be reached" in its.sync())

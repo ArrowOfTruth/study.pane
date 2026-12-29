@@ -1,5 +1,6 @@
 package study.pane.app
 
+import android.app.job.JobScheduler
 import android.content.Context
 import android.content.SharedPreferences
 import android.net.ConnectivityManager
@@ -67,6 +68,7 @@ internal class Answers(folder: File) : AutoCloseable {
   init {
     if (Security.getProvider("AndroidKeyStore") == null) Security.addProvider(Keys())
     ConnectivityManager.now = Network()
+    JobScheduler.waiting.clear()
     thread(name = "answers", isDaemon = true) {
       generateSequence(::comes).forEach { line ->
         thread(name = "an answer", isDaemon = true) {
