@@ -152,6 +152,15 @@ class Covered(Case):
             self.assertEqual(covered.where().name, 'covered')
             self.assertEqual(covered.where(self.folder).name, f'covered.{self.folder.name}')
 
+    def test_however_many_files_of_numbers_there_are(self) -> None:
+        """Windows takes a command only so long, so coverage.py is given their folders."""
+        ran = covered.where()
+        for name in ('.coverage.1', '.coverage.2', 'container/.coverage.3'):
+            self.put(f'ran/python/{name}')
+        covered.python(ran, self.folder / 'made', PANE)
+        folders = [str(ran / 'python'), str(ran / 'python/container')]
+        self.assertEqual(self.programs.ran[0][-2:], folders)
+
     def test_a_language_without_branches(self) -> None:
         """A language without branches."""
         self.assertEqual(covered.share([]), (0, 0, 100))

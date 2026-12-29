@@ -298,8 +298,11 @@ def python(at: Path, made: Path, repo: Path) -> Files:
         encoding='utf-8',
     )
     tool = [standards.python('coverage')]
-    both = (f'--rcfile={settings}', f'--data-file={made / "python.sum"}')
-    quiet(*tool, 'combine', '--keep', '--quiet', *both, *parts)
+    # in a folder, it takes the files that are named after this one
+    both = (f'--rcfile={settings}', f'--data-file={made / ".coverage"}')
+    # their folders: hundreds of names make a command that's too long for Windows
+    folders = sorted({str(Path(part).parent) for part in parts})
+    quiet(*tool, 'combine', '--keep', '--quiet', *both, *folders)
     quiet(*tool, 'lcov', '--quiet', *both, '-o', made / 'python.info')
     return lcov((made / 'python.info').read_text(encoding='utf-8'), repo)
 
