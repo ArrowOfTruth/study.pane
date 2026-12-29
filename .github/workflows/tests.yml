@@ -486,13 +486,18 @@ jobs:
         run: (sudo apt-get update -q; sudo apt-get install -y -q ffmpeg) > /dev/null; pip install -q -r tests/helpers/requirements.txt
       - name: run them, and the published standards' own test, measured
         run: |
-          python3 tests/helpers/covered.py run python tools/code.standards/standards.py test
-          python3 tests/helpers/covered.py run python tests/run.py local linux
+          ended=0
+          python3 tests/helpers/covered.py run python tools/code.standards/standards.py test || ended=$?
+          python3 tests/helpers/covered.py run python tests/run.py local linux || ended=$?
           python3 tests/helpers/covered.py pack linux.tar.gz
-      - name: keep what they reach
+          exit $ended
+      - name: keep what they reach, to look at also when a test failed. It's only judged once every one has passed
+        if: always()
         uses: actions/upload-artifact@v7
         with:
           name: measured.linux
+          if-no-files-found: ignore
+          overwrite: true
           path: linux.tar.gz
           retention-days: 2
 
@@ -534,12 +539,17 @@ jobs:
       - name: run them, measured
         run: |
           export TMP="$RUNNER_TEMP\\pane" TEMP="$RUNNER_TEMP\\pane"
-          python tests/helpers/covered.py run python tests/run.py local windows
+          ended=0
+          python tests/helpers/covered.py run python tests/run.py local windows || ended=$?
           python tests/helpers/covered.py pack windows.tar.gz
-      - name: keep what they reach
+          exit $ended
+      - name: keep what they reach, as on Linux
+        if: always()
         uses: actions/upload-artifact@v7
         with:
           name: measured.windows
+          if-no-files-found: ignore
+          overwrite: true
           path: windows.tar.gz
           retention-days: 2
       - name: keep the pictures and logs of tests that failed
@@ -547,7 +557,9 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: failed-tests.windows.measured
-          path: '${{ runner.temp }}/pane/**'
+          path: |
+            ${{ runner.temp }}/pane/**/*.png
+            ${{ runner.temp }}/pane/**/log.txt
           retention-days: 2
 
   measure-tablet: # 16 at most, as above
@@ -588,12 +600,17 @@ jobs:
           python3 tools/build/build_app.py --measured --sign app/measured.apk --out signed # with a key of its own: the test of an update makes a newer app, and Android only takes one with the same
           mv signed/study.pane.apk app/measured.apk
           read -ra names <<< "$NAMES"
-          timeout -k 20 1500 python3 tests/helpers/covered.py run python tests/run.py "${names[@]}" --tablets 1 --apk app/measured.apk
+          ended=0
+          timeout -k 20 1500 python3 tests/helpers/covered.py run python tests/run.py "${names[@]}" --tablets 1 --apk app/measured.apk || ended=$?
           python3 tests/helpers/covered.py pack "tablet.$N.tar.gz"
-      - name: keep what they reach
+          exit $ended
+      - name: keep what they reach, as on Linux
+        if: always()
         uses: actions/upload-artifact@v7
         with:
           name: 'measured.tablet.${{ matrix.its.n }}'
+          if-no-files-found: ignore
+          overwrite: true
           path: 'tablet.${{ matrix.its.n }}.tar.gz'
           retention-days: 2
       - name: keep the pictures and logs of tests that failed
