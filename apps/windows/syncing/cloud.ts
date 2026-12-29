@@ -475,7 +475,9 @@ class Cloud {
     const was = new Map<string, string | null>();
     const wasOf = (p: string) => was.get(p) ?? null;
     const off: string[] = [];
-    this.off = {};
+    // the list of the last time counts until this one is whole, so a file on it
+    // can be opened meanwhile
+    const away: Cloud['off'] = {};
     let size = 0;
     for (const p of paths) {
       if (this.stopped) throw stopped();
@@ -500,7 +502,8 @@ class Cloud {
       const b = this.base(p);
       const th = t ? t.hash : null;
       if (t && !this.kept(p)) {
-        this.off[p] = {id: t.id, size: t.size, hash: t.hash};
+        away[p] = {id: t.id, size: t.size, hash: t.hash};
+        this.off[p] = away[p];
         if (h === null) {
           delete this.state.files[p];
           continue;
@@ -560,6 +563,7 @@ class Cloud {
         if (t && a === 'down') size += t.size;
       }
     }
+    this.off = away;
     this.state.asks = asks;
     this.renamed(todo, was, there);
     // a folder that was emptied by mistake, here or there, never empties the

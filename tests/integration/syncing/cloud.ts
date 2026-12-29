@@ -624,6 +624,24 @@ void test('one that is written here just as it goes stays, and goes up', async t
   }
 });
 
+void test("what's only in OneDrive can be opened at any moment of a sync", async t => {
+  const {c, at} = await same(t, {kept: p => p !== 'k/b.md'});
+  assert.deepEqual(Object.keys(c.off), ['k/b.md']);
+  const file = at('k/a.md');
+  fs.writeFileSync(file, 'mine');
+  let seen: string[] = [];
+  onceRead(t, file, () => {
+    seen = Object.keys(c.off);
+  });
+  await c.run();
+  assert.deepEqual(seen, ['k/b.md']);
+  assert.deepEqual(Object.keys(c.off), ['k/b.md']);
+  // and once it's to be here again, it's no longer on the list
+  Object.assign(c, {kept: () => true});
+  await c.run();
+  assert.deepEqual(c.off, {});
+});
+
 void test('the place of a file is never empty while something is read or copied', async t => {
   const seen: string[] = [];
   const big = Buffer.alloc(5_000_000, 'a');
