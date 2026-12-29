@@ -3,6 +3,7 @@ package study.pane.app
 import android.content.Intent
 import android.graphics.Color
 import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.util.Log
 import android.widget.TextView
 import java.io.File
@@ -114,7 +115,7 @@ internal class Lending(private val on: Inside) {
     check("OneDrive has a problem" in asks().second.orEmpty())
     cloud.says {
       on.asks("shell svc wifi disable")
-      wait("mobile data") { net.activeNetwork != null && net.isActiveNetworkMetered }
+      wait("mobile data") { isOver(NetworkCapabilities.TRANSPORT_CELLULAR) }
       MOVED to ""
     }
     val (address, wrong) = asks()
@@ -125,8 +126,12 @@ internal class Lending(private val on: Inside) {
     check("there's no connection" in asks().second.orEmpty())
     on.asks("shell svc data enable")
     on.asks("shell svc wifi enable")
-    wait("the Wi-Fi") { net.activeNetwork != null && !net.isActiveNetworkMetered }
+    wait("the Wi-Fi") { isOver(NetworkCapabilities.TRANSPORT_WIFI) }
   }
+
+  /** Says whether this is the connection now. Between two of them there's none for a moment. */
+  private fun isOver(kind: Int): Boolean =
+    net.getNetworkCapabilities(net.activeNetwork)?.hasTransport(kind) == true
 
   /** Android takes longer for this than for anything the app does. */
   private fun wait(what: String, isSo: () -> Boolean) {
