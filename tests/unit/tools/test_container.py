@@ -15,8 +15,10 @@ from unittest import mock
 import container
 import kinds
 import run
+import standards
 from standins import Case, Programs
 
+RUN, POPEN = subprocess.run, subprocess.Popen  # the real ones, for the tests that need Git
 PUBLIC = ('readme.md', 'apps/a.js', 'tools/build/b.py')
 PRIVATE = (
     'keys/password.txt',
@@ -30,6 +32,7 @@ PRIVATE = (
     'node_modules/x/index.js',
     'built/windows/main.js',
 )
+CHECKED = ('a.py', 'agent/course/course.json', 'maps/a.html', 'in.it.anyway.py')
 LIMITS = (
     'network_mode: none',
     'user: worker',
@@ -41,6 +44,12 @@ LIMITS = (
     'pids_limit: 4096',
     'init: true',
 )
+
+
+def git(words: list[str], *, check: bool = True) -> subprocess.CompletedProcess[str]:
+    """Run the real Git, also while no other program is."""
+    with mock.patch.object(subprocess, 'Popen', POPEN):
+        return RUN(words, capture_output=True, text=True, encoding='utf-8', check=check)
 
 
 class Made(Case):
@@ -64,6 +73,7 @@ class Made(Case):
         self.composed: list[list[str]] = []
         self.handed: dict[str, str] = {}
         self.given: set[str] = set()
+        self.out: set[str] = set()
         self.ends = 0
 
     def started(self, command: list[str], env: dict[str, str], **_: object) -> SimpleNamespace:
@@ -72,6 +82,7 @@ class Made(Case):
         self.handed = {k: env[k] for k in ('IMAGE', 'CODE', 'OUT', 'RECIPE', 'PROCESSORS')}
         code = Path(env['CODE'])
         self.given = {f.relative_to(code).as_posix() for f in code.rglob('*') if f.is_file()}
+        self.out = {f.name for f in Path(env['OUT']).iterdir()}
         return SimpleNamespace(stdout=['it says this\n'], wait=lambda: self.ends)
 
     def go(self, *a: str) -> None:
@@ -102,9 +113,9 @@ class Tasks(Made):
         for task, its in container.TASKS.items():
             self.stops('0', self.go, *task.split())
             name = f'study-pane-{task.replace(" ", "-")}'
-            command = container.READY + its.format(tests='unit a')
-            if task in {'integration', 'performance'}:  # the made-up list has none of those
-                command = container.READY + its.format(tests='')
+            # the made-up list has none of the other types
+            tests = 'unit a' if task == 'unit' else ''
+            command = container.READY + its.format(tests=tests, at='.')
             self.assertEqual(
                 self.composed[-1],
                 [
@@ -227,7 +238,7 @@ class Given(Made):
             for f in container.PANE.rglob('*')
             if f.is_file()
         }
-        wanted = every - set(PRIVATE)
+        wanted = {f'study.pane/{name}' for name in every - set(PRIVATE)}
         self.instead(container.repo, files=lambda: sorted(every))
         self.stops('0', self.go, 'checks')
         self.assertEqual(self.given, wanted)
@@ -260,6 +271,94 @@ class Given(Made):
         its = {line.split(':')[0] for line in LIMITS}
         self.assertEqual(keys, its | {'image', 'build', 'labels', 'volumes'})
         self.assertEqual(re.findall(r'(?m)^ {2}(\w+):', text), ['tools'])
+
+
+class Another(Made):
+    """Another repo: what of it is handed over, and that nothing of it stays."""
+
+    @override
+    def setUp(self) -> None:
+        super().setUp()
+        self.programs.does = self.does
+        (container.PANE / '.git/config').unlink()
+        (container.PANE / '.git').rmdir()
+        self.course = self.folder / 'course'
+        self.history = self.folder / 'sources/course'
+        for name in CHECKED:
+            self.put(f'course/{name}', 'x = 1\n')
+        for name in (*PRIVATE[:-3], 'notes/a.md', 'pictures/a.png', 'book.pdf', 'left.out.py'):
+            self.put(f'course/{name}', 'nobody else sees this')
+        self.put('course/.gitignore', 'left.out.py\nin.it.anyway.py\n')
+        self.history.mkdir(parents=True)
+        self.git('init', '-q')
+        self.git('config', 'core.worktree', self.course.as_posix())
+        self.git('add', '-f', 'in.it.anyway.py')
+        self.git('add', '-A')
+
+    def git(self, *a: str) -> str:
+        """Do something with the course's history, which isn't in its folder."""
+        where = (f'--git-dir={self.history / ".git"}', f'--work-tree={self.course}')
+        words = ['git', '-C', str(self.course), *where, *a]
+        if a[0] in {'init', 'config'}:
+            words = ['git', '-C', str(self.history), *a]
+        return git(words).stdout
+
+    def does(self, words: list[str]) -> str | int:
+        """Do what Docker does, and have the real Git do the rest."""
+        if words[0] != 'git':
+            return self.has.get(words[1], '')
+        ended = git(words, check=False)
+        return ended.returncode or ended.stdout
+
+    def of_it(self) -> set[str]:
+        """Return what of the course was handed over."""
+        return {name[8:] for name in self.given if name.startswith('another/')}
+
+    def test_only_what_a_check_reads_is_handed_over(self) -> None:
+        """Only what a check reads is handed over, and what Git has or would take."""
+        self.stops('0', self.go, 'checks', str(self.history))
+        self.assertEqual(self.of_it(), set(CHECKED))
+        self.assertIn('study.pane/apps/a.js', self.given)
+        command = self.composed[-1][-1]
+        self.assertTrue(command.endswith('standards.py check ../another'), command)
+        self.assertNotIn('course', ' '.join(self.composed[-1][5:]))
+        self.assertIn('study-pane-checks-another', self.composed[-1])
+
+    def test_nothing_of_it_stays(self) -> None:
+        """Nothing of it stays, and it changes nothing of what is kept of this repo."""
+        kept = self.put('away/containers/checks/log.txt', 'of this repo')
+        self.stops('0', self.go, 'checks', str(self.history))
+        self.assertIn('it says this', self.printed.getvalue())
+        self.assertEqual(kept.read_text(), 'of this repo')
+        self.assertEqual([f.name for f in self.away.iterdir()], ['checks'])
+        self.assertEqual(self.programs.ran[-1][-1], 'study-pane-checks-another')
+
+    def test_the_scripts_that_every_repo_uses_come_along(self) -> None:
+        """The scripts that every repo uses come along, and nothing else of that repo."""
+        for name in ('.claude/scripts/home.py', '.claude/scripts/list.json', 'mine.py'):
+            self.put(f'shared/{name}')
+        git(['git', 'init', '-q', str(self.folder / 'shared')])
+        self.stops('0', self.go, 'checks', str(self.history))
+        its = {name for name in self.given if name.startswith('shared')}
+        self.assertEqual(its, {'shared.0/.claude/scripts/home.py'})
+
+    def test_which_folder_is_meant(self) -> None:
+        """Which folder is meant: a repo, and only one."""
+        self.stops('One folder at a time', self.go, 'checks', 'a', 'b')
+        self.stops('git -C', self.go, 'checks', str(self.folder / 'nowhere'))
+        self.assertEqual(self.composed, [])
+        git(['git', 'init', '-q', str(container.PANE)])
+        self.instead(container.repo, files=lambda: ['readme.md'])
+        self.stops('0', self.go, 'checks', str(container.PANE / 'apps'))
+        self.assertEqual(self.given, {'study.pane/readme.md'}, 'this repo itself, as ever')
+
+    def test_every_check_gets_its_files(self) -> None:
+        """Every check gets its files: the planted faults have one of each kind."""
+        planted = [*standards.TYPES, *(file for file, _ in standards.PLANTED.values())]
+        for name in planted:
+            self.assertRegex(name, container.READ)
+        for check in standards.CHECKS:
+            self.assertTrue(any(check.files.search(name) for name in planted), check.name)
 
 
 class Image(Made):

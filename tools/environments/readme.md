@@ -25,6 +25,8 @@ python tools/environments/container.py build android measured
 
 `tools` plants a fault for each check, to see that it's found. `build android measured` makes the app that [`covered.py`](../../tests/helpers/covered.py) needs on a virtual tablet, signed with a key that's gone with the container.
 
+`checks <folder>` checks another repo with the same settings. That one can be private: only what a check reads is handed over, and what it says is printed and kept nowhere.
+
 After `unit`, `integration`, or `performance`, name a part or some tests to run only those: `unit container updates`, or `integration syncing 4000 300` for 300 random rounds from number 4000.
 
 A task has no internet, can't change your code, and is never given a key. [`linux/compose.yaml`](linux/compose.yaml) has all its limits.

@@ -2,7 +2,8 @@
 
     python tools/environments/container.py image            make the image: the only one with the
                                                             internet
-    python tools/environments/container.py checks           standards.py check
+    python tools/environments/container.py checks [FOLDER]  standards.py check, on this repo or
+                                                            on another one
     python tools/environments/container.py tools            plant a fault for each check, which has
                                                             to find it
     python tools/environments/container.py unit             the unit tests that need only the tools
@@ -23,6 +24,9 @@ containers/<task>/ of the folder for what is tried (AWAY in where.py), and what 
 After a type of tests, what run.py takes for it, or only the names: unit pane, unit container
 updates, integration syncing 4000 300. Whatever isn't in kinds.json stops it before it starts.
 
+Another repo can be private. So only the files that a check reads are handed over, what it says is
+printed and kept nowhere, and its name isn't told either: in the container it's called another.
+
 An image is named after the lists it was made from. When one of those changes, make it again.
 A task uses 6 processors at most, or fewer with PANE_PROCESSORS=4.
 """
@@ -38,6 +42,7 @@ import subprocess
 import sys
 from collections.abc import Sequence
 from pathlib import Path
+from typing import NamedTuple
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'release'))
 import find_private  # it puts the folder of the next two on the path
@@ -62,11 +67,22 @@ LISTS = (
 NEVER = {'.git', 'keys', 'node_modules', 'built', '__pycache__'}
 ROUNDS = 'syncing'  # the part whose random rounds have a number
 ROUND = re.compile(r'[0-9]{1,9}')
+# Of another repo, only what a check reads goes in: never its pictures, notes, or vids
+READ = re.compile(
+    r'(^|/)\.gitattributes$|\.(py|ts|js|mjs|cjs|css|html|kts?|java|ya?ml|json|xml|toml)$'
+)
+SCRIPTS = re.compile(r'^\.claude/scripts/.+\.py$')  # what the scripts of every repo can use
+OWN, OTHER = 'study.pane', 'another'  # what the two are called in the container
 # What stands before each task: its own copy of the code, as Git has it: a file from Windows would
 # come as a program. And some tools ask Git which files there are
-READY = 'cp -r --no-preserve=mode /code/. . && git init -q && '
+READY = 'cp -r --no-preserve=mode /code/. .. && git init -q && '
+# For another repo Git knows every file, also one that .gitignore names and that's in it anyway
+KNOWN = (
+    'git init -q {at} && git -C {at} config core.fileMode false && '
+    'git --git-dir="$PWD/{at}/.git" -C /code/{name} --work-tree=. add -Af . && '
+)
 TASKS = {
-    'checks': 'python tools/code.standards/standards.py check',
+    'checks': 'python tools/code.standards/standards.py check {at}',
     'tools': 'python tools/code.standards/standards.py test',
     'unit': 'python tests/run.py {tests}',
     'integration': 'python tests/run.py {tests}',
@@ -158,16 +174,55 @@ def tests(kind: str, asked: Sequence[str] = ()) -> str:
     return shlex.join(words)
 
 
-def hand_over(to: Path) -> None:
+class Another(NamedTuple):
+    """Another repo: where its files are, and how Git is told that it's the one."""
+
+    top: Path
+    git: tuple[str, ...]
+
+
+def another(at: Path) -> Another:
+    """Return the repo that a folder belongs to. Its history and its files can be in two places."""
+    asked = ('-C', str(at.resolve()), 'rev-parse')
+    top, history = repo.git(*asked, '--show-toplevel'), repo.git(*asked, '--absolute-git-dir')
+    return Another(Path(top).resolve(), ('-C', top, f'--git-dir={history}', f'--work-tree={top}'))
+
+
+def meant(asked: Sequence[str]) -> Another | None:
+    """Return the repo that's named, or None for this one."""
+    if len(asked) > 1:
+        sys.exit(f'One folder at a time, and not {" ".join(asked)}')
+    its = another(Path(asked[0])) if asked else None
+    return None if its is None or its.top == PANE.resolve() else its
+
+
+def hand_over(to: Path, its: Another | None = None, only: re.Pattern[str] | None = None) -> None:
     """Copy the code to where the container reads it, and nothing that isn't code."""
-    if (PANE / '.git').exists():
+    at = its.top if its else PANE
+    if its:
+        listed = ('ls-files', '-z', '-co', '--exclude-standard')
+        said = repo.git(*its.git, '-c', 'core.quotepath=off', *listed)
+        names = sorted({name for name in said.split('\0') if name and (at / name).is_file()})
+    elif (PANE / '.git').exists():
         names = repo.files()
     else:
         names = [f.relative_to(PANE).as_posix() for f in PANE.rglob('*') if f.is_file()]
+    to.mkdir()
     for name in names:
+        if only and not only.search(name):
+            continue
         if not NEVER & set(Path(name).parts) and not find_private.FILES.search(name):
             (to / name).parent.mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(PANE / name, to / name)
+            shutil.copyfile(at / name, to / name)
+
+
+def hand_over_another(its: Another, code: Path) -> None:
+    """Hand over another repo, and the scripts that every repo beside this one can use."""
+    hand_over(code / OTHER, its, READ)
+    for n, scripts in enumerate(sorted(PANE.parent.glob('*/.claude/scripts'))):
+        beside = scripts.parents[1]
+        if beside.resolve() != its.top and (beside / '.git').exists():
+            hand_over(code / f'shared.{n}', another(beside), SCRIPTS)
 
 
 def empty(folder: Path) -> Path:
@@ -182,7 +237,7 @@ def understood(words: list[str]) -> tuple[str, list[str]]:
     its = [task for task in TASKS if words[: len(task.split())] == task.split()]
     task = max(its, key=len, default='')
     more = words[len(task.split()) :]
-    if not task or (more and '{tests}' not in TASKS[task]):
+    if not task or (more and not {'{tests}', '{at}'} & set(TASKS[task].split())):
         sys.exit(
             f'There is no task {" ".join(words)}. There are: image, clear, {", ".join(TASKS)}'
         )
@@ -191,22 +246,29 @@ def understood(words: list[str]) -> tuple[str, list[str]]:
 
 def run(task: str, more: Sequence[str] = ()) -> int:
     """Do one task in a container of its own. Return how it ended."""
-    kind = task.split(maxsplit=1)[0]
-    command = READY + TASKS[task].format(tests=tests(kind, more))
+    kind, called = task.split(maxsplit=1)[0], task.replace(' ', '.')
+    its = meant(more) if '{at}' in TASKS[task] else None
+    where = {'at': f'../{OTHER}', 'name': OTHER} if its else {'at': '.', 'name': OWN}
+    command = READY + (KNOWN if its else '') + TASKS[task]
+    command = command.format(tests=tests(kind, more) if '{tests}' in command else '', **where)
     if not docker('images', '-q', image()):
         sys.exit('There is no image for these lists yet: container.py image')
-    name = f'study-pane-{task.replace(" ", "-")}'
+    name = f'study-pane-{called.replace(".", "-")}{f"-{OTHER}" if its else ""}'
     if docker('ps', '-aq', '--filter', f'name=^{name}$'):
         sys.exit(f'{task} is running already. If it was left behind: container.py clear')
-    out, code = empty(OUTSIDE / task.replace(' ', '.')), empty(OUTSIDE / f'code.{os.getpid()}')
+    code = empty(OUTSIDE / f'code.{os.getpid()}')
+    out = empty(OUTSIDE / (f'{code.name}.out' if its else called))
     try:
-        hand_over(code)
-        within = ('timeout', LONGEST, 'bash', '-c', command)
-        p = compose(code, out, 'run', '--rm', '-T', '--name', name, 'tools', *within)
-        return told(p, out / 'log.txt')
+        hand_over(code / OWN)
+        if its:
+            hand_over_another(its, code)
+        inside = ('timeout', LONGEST, 'bash', '-c', command)
+        p = compose(code, out, 'run', '--rm', '-T', '--name', name, 'tools', *inside)
+        return told(p, Path(os.devnull) if its else out / 'log.txt')
     finally:  # also when it's stopped: docker's own --rm does the rest
         subprocess.run(['docker', 'rm', '-f', name], capture_output=True, check=False)
-        shutil.rmtree(code, ignore_errors=True)
+        for folder in (code, *([out] if its else [])):
+            shutil.rmtree(folder, ignore_errors=True)
 
 
 def make() -> int:
