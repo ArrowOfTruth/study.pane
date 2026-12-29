@@ -83,6 +83,25 @@ jobs:
         if: ${{ !cancelled() }} # also when a script's own test failed, as it was when this was a part of them
         run: python3 tools/build/updates.py libs
 
+  standards: # with the newest version of each tool, as everything here
+    name: 'check the code against the published standards'
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - name: get the code
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: use the versions that the first job took
+        uses: ./.github/actions/latest
+      - name: set up Java and Android's tools
+        uses: ./.github/actions/android
+      - name: check it with every tool (tools/code.standards/readme.md)
+        env:
+          PANE_AWAY: '${{ runner.temp }}/away'
+        run: python3 tools/code.standards/standards.py check
+
   app:
     name: 'build the Android app, and test its own rules one by one'
     needs: plan
@@ -403,7 +422,7 @@ jobs:
 
   all: # every test has passed on this very code, and here's the app they ran on. tools/release/github.py check signs it on the computer that asked
     name: 'every test passed: keep the Android app they ran on'
-    needs: [plan, own, app, sync, smoke, tablet, windows, installer]
+    needs: [plan, own, standards, app, sync, smoke, tablet, windows, installer]
     if: ${{ !cancelled() && !failure() && needs.plan.outputs.final == 'true' && needs.app.result == 'success' && needs.own.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -422,7 +441,19 @@ jobs:
 
   gate: # GitHub lets main have a commit only once this has marked it as tested. A mark (a commit status), since GitHub doesn't count the jobs of a run that was asked for (workflow_dispatch) toward a protected branch
     name: "${{ (needs.plan.outputs.final == 'true' || github.ref == 'refs/heads/main') && 'every test has passed on this very commit' || 'only some of the tests were asked for' }}"
-    needs: [plan, own, app, sync, smoke, tablet, made-up, windows, installer]
+    needs:
+      [
+        plan,
+        own,
+        standards,
+        app,
+        sync,
+        smoke,
+        tablet,
+        made-up,
+        windows,
+        installer,
+      ]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 2
@@ -443,7 +474,7 @@ jobs:
 
   package: # only for main, and only here is the key that tablets know the app by: the environment gives it to no other branch
     name: "sign the app, release the new version, and renew the readme's pictures"
-    needs: [plan, own, app, sync, smoke, tablet, windows, installer]
+    needs: [plan, own, standards, app, sync, smoke, tablet, windows, installer]
     if: ${{ !cancelled() && !failure() && github.ref == 'refs/heads/main' && needs.app.result == 'success' && needs.own.result == 'success' && needs.windows.result == 'success' && needs.installer.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 12
