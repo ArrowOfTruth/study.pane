@@ -274,7 +274,7 @@ def swatches() -> None:
         )
 
     def number(name: str) -> str:
-        return sure(re.search(rf'text="([^"]*)"[^>]*content-desc="{name}"', dump()))[1]
+        return str(sure(re.search(rf'text="([^"]*)"[^>]*content-desc="{name}"', dump()))[1])
 
     def code() -> tuple[int, int, int]:
         """Return the color that shows now. Its code and its three numbers say the same."""
