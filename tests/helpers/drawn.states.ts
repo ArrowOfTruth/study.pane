@@ -1,0 +1,79 @@
+// The states of syncing that the drawings show, put in the real window: the
+// pane's own answer to "how does syncing stand" is given by the test, since the
+// folder, the size, and the times of a test's own run are never those of a
+// drawing. The page, its words, and its looks are the pane's.
+import {ipcMain} from 'electron';
+import type {BrowserWindow} from 'electron';
+import type {Syncs} from '../../apps/shared/page/pane.ts';
+import type {Given} from './window.kit.ts';
+
+const GB = 1e9;
+/** Signed out on the first start, on a computer that has nothing yet. */
+export const NEW: Syncs = {
+  step: 'filling',
+  asks: [],
+  many: null,
+  off: [],
+  first: true,
+  paused: false,
+  signedIn: false,
+  closed: true,
+  mine: String.raw`D:\study.pane\courses`,
+  late: null,
+  share: null,
+  size: 19.5 * GB,
+  running: false,
+  doing: '',
+  trouble: '',
+  left: '',
+  last: 0,
+};
+
+/** A state, the height of the drawing of it, and what the page then has to say. */
+export interface Drawn {
+  readonly name: string;
+  readonly state: () => Syncs;
+  readonly wide: number;
+  readonly high: number;
+  readonly says: readonly string[];
+  /** Where the middle of the heading "Syncing" is in the drawing, from the top. */
+  readonly head?: number;
+}
+
+/** Show each state in the window w, as large as its drawing, and take its picture. */
+export const drawn = async (
+  t: Given,
+  w: BrowserWindow,
+  all: readonly Drawn[],
+) => {
+  const {say, calm, js, shot} = t;
+  let now: Syncs = NEW;
+  ipcMain.removeHandler('syncs');
+  ipcMain.handle('syncs', () => now);
+  w.setMinimumSize(300, 300);
+  for (const d of all) {
+    now = d.state();
+    w.setContentSize(d.wide, d.high);
+    w.webContents.send('syncing');
+    await calm();
+    if (d.head !== undefined) {
+      await js(
+        w,
+        `(()=>{const h=[...document.querySelectorAll('#syncing h2')][0];h.scrollIntoView();const r=h.getBoundingClientRect();scrollBy(0,r.top+r.height/2-${d.head})})()`,
+      );
+      await calm();
+    }
+    const text = await js<string>(w, 'document.body.innerText');
+    say(
+      d.says.every(x => text.includes(x)),
+      `${d.name}: it says what the drawing says`,
+      text,
+    );
+    say(
+      (await js<number>(w, 'innerWidth')) === d.wide &&
+        (await js<number>(w, 'innerHeight')) === d.high,
+      `${d.name}: the window has the drawing's size`,
+    );
+    await shot(w, d.name);
+  }
+};

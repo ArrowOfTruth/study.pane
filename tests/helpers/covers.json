@@ -40,10 +40,12 @@
       "apps/windows/syncing/onedrive.ts": ["choices", "setup", "syncing"],
       "apps/windows/syncing/live.ts": ["choices", "setup", "syncing"],
       "apps/windows/syncing/syncing.ts": ["choices", "setup", "syncing"],
-      "apps/windows/page/setup.html": ["setup"],
+      "apps/windows/page/setup.html": ["first.start.drawn", "setup"],
       "apps/windows/page/syncing.ts": [
         "choices",
+        "first.start.drawn",
         "settings",
+        "settings.syncing.drawn",
         "setup",
         "syncing"
       ],
@@ -401,8 +403,8 @@
       "apps/android/page/typed.ts": ["notes", "notes_unsaved"],
       "apps/shared/page/guide.ts": ["beside", "front"],
       "apps/shared/page/course.ts": ["beside", "front"],
-      "apps/shared/page/map.ts": ["beside", "front", "studies"],
-      "apps/shared/rules/maps.ts": ["beside", "front", "studies"],
+      "apps/shared/page/map.ts": ["beside", "front", "map_drawn", "studies"],
+      "apps/shared/rules/maps.ts": ["beside", "front", "map_drawn", "studies"],
       "apps/shared/rules/yours.ts": ["+main", "+sync", "vid"],
       "apps/android/page/kept.ts": ["+main", "+sync", "vid"],
       "apps/android/page/tablet.ts": [
