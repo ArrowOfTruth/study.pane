@@ -3,6 +3,8 @@
     python tools/environments/container.py image            make the image: the only one with the
                                                             internet
     python tools/environments/container.py checks           standards.py check
+    python tools/environments/container.py tools            plant a fault for each check, which has
+                                                            to find it
     python tools/environments/container.py unit             the unit tests that need only the tools
     python tools/environments/container.py integration      the integration tests that do
     python tools/environments/container.py performance      and the ones for speed and size
@@ -62,6 +64,7 @@ ROUND = re.compile(r'[0-9]{1,9}')
 READY = 'cp -r --no-preserve=mode /code/. . && git init -q && '
 TASKS = {
     'checks': 'python tools/code.standards/standards.py check',
+    'tools': 'python tools/code.standards/standards.py test',
     'unit': 'python tests/run.py {tests}',
     'integration': 'python tests/run.py {tests}',
     'performance': 'python tests/run.py {tests}',

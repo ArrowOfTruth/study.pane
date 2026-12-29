@@ -14,12 +14,15 @@ Then name a task. What it made and said is in `containers/<task>/` of the folder
 
 ```
 python tools/environments/container.py checks
+python tools/environments/container.py tools
 python tools/environments/container.py unit
 python tools/environments/container.py integration
 python tools/environments/container.py performance
 python tools/environments/container.py build windows
 python tools/environments/container.py build android
 ```
+
+`tools` plants a fault for each check, to see that it's found.
 
 After `unit`, `integration`, or `performance`, name a part or some tests to run only those: `unit container updates`, or `integration syncing 4000 300` for 300 random rounds from number 4000.
 
