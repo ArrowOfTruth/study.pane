@@ -174,6 +174,7 @@ internal class Inside : Instrumentation() {
         "quiet" to { on -> Quiet(on).run() },
         "called" to { on -> Called(on).run() },
         "shapes" to { on -> Shapes(on).run() },
+        "even" to { on -> Even(on).run() },
         "fingers" to { on -> Fingers(on).run() },
         "redoing" to { on -> Redoing(on).run() },
         "lending" to { on -> Lending(on).run() },

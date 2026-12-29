@@ -82,7 +82,7 @@ INSIDE = [
     *(test(name, film) for name in ('alone', 'film', 'docked', 'quiet')),
     test('called', called, over),
     *(test(name, begun) for name in ('choosing', 'panel', 'reading', 'sharing', 'writing')),
-    *(test(name, begun) for name in ('shapes', 'redoing', 'saving')),
+    *(test(name, begun) for name in ('shapes', 'even', 'redoing', 'saving')),
     *(test(name, begun) for name in ('lending', 'listing')),
     *(test(name, begun) for name in ('fingers', 'showing', 'parting')),
     *(test(name, begun) for name in ('hearing', 'toolbox', 'unlikely', 'between', 'setting')),

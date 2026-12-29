@@ -182,9 +182,21 @@ internal class Shapes(private val on: Inside) {
     check(ink(lead, force = 0.5f, tilt = 1.2f) != ink(lead, force = 0.5f, tilt = 0f)) {
       "leaning does nothing"
     }
+    for (level in 0..Press.MOST) {
+      Press.set(kept, level)
+      val first = Ink.first(Ink.LEAD)
+      for (step in 0 until first.steps()) Pencil.brush(first.step(step))
+    }
     Press.set(kept, 0)
-    check(ink(lead, force = 0.05f) == ink(lead, force = 0.9f)) {
+    val even = Pencil.brush(Ink.first(Ink.LEAD))
+    check(ink(even, force = 0.05f) == ink(even, force = 0.9f)) {
       "it feels the pressure though it's off"
+    }
+    check(ink(even, force = 0.5f, tilt = 1.2f) != ink(even, force = 0.5f, tilt = 0f)) {
+      "leaning does nothing once pressure is off"
+    }
+    check("PRESSURE" !in "${even.family}" && "TILT" in "${even.family}") {
+      "it's drawn by ${even.family}"
     }
     Press.set(kept, was)
     val none = Stroke(lead, MutableStrokeInputBatch().toImmutable())

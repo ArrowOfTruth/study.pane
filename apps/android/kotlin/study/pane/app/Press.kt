@@ -96,7 +96,11 @@ internal object Press {
     return BrushFamily(tip, BrushPaint(emptyList()), clientBrushFamilyId = "pen $level")
   }
 
-  /** Makes a rule for a brush: over this range of the source, the target goes from a to b. */
+  /**
+   * Makes a rule for a brush: over this range of the source, the target goes from a to b.
+   *
+   * The library refuses a range with no width, so where a is b, it's always that.
+   */
   fun by(
     source: BrushBehavior.Source,
     from: Float,
@@ -105,14 +109,31 @@ internal object Press {
     a: Float,
     b: Float,
   ): BrushBehavior =
-    BrushBehavior(
-      source = source,
-      target = target,
-      sourceValueRangeStart = from,
-      sourceValueRangeEnd = to,
-      targetModifierRangeStart = a,
-      targetModifierRangeEnd = b,
-      sourceOutOfRangeBehavior = BrushBehavior.OutOfRange.CLAMP,
-      responseTimeMillis = 30L,
-    )
+    if (a == b) {
+      always(target, a)
+    } else {
+      BrushBehavior(
+        source = source,
+        target = target,
+        sourceValueRangeStart = from,
+        sourceValueRangeEnd = to,
+        targetModifierRangeStart = a,
+        targetModifierRangeEnd = b,
+        sourceOutOfRangeBehavior = BrushBehavior.OutOfRange.CLAMP,
+        responseTimeMillis = 30L,
+      )
+    }
+
+  /** Makes a rule that the target is this much, from 0 to 2, whatever the pen does. */
+  private fun always(target: BrushBehavior.Target, much: Float): BrushBehavior {
+    val share = BrushBehavior.ConstantNode(much / 2)
+    val its =
+      BrushBehavior.TargetNode(
+        target = target,
+        targetModifierRangeStart = 0f,
+        targetModifierRangeEnd = 2f,
+        input = share,
+      )
+    return BrushBehavior(listOf(its))
+  }
 }
