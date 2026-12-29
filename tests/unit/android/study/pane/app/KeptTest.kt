@@ -79,6 +79,22 @@ internal class KeptTest {
     assertEquals(true to "one", one.isTheirs to one.file.readText())
   }
 
+  @Test
+  fun `one that's kept later is always the newer one, also when the clock was set back`() {
+    put("one")
+    val first = Kept.all(context).single().file
+    val name = first.name.substringAfter('.')
+    val ahead = System.currentTimeMillis() + DAY
+    assertTrue(first.renameTo(File(Kept.dir(context), "$ahead.$name")))
+    put("two", theirs = true)
+    put("new")
+    assertEquals(listOf("new", "two", "one"), Kept.all(context).map { it.file.readText() })
+    put("one")
+    val all = Kept.all(context)
+    assertEquals(listOf("one", "new", "two"), all.map { it.file.readText() })
+    assertEquals(3, all.map { it.since }.toSet().size)
+  }
+
   private companion object {
     const val DAY = 86_400_000L
     const val PATH = "kite.101/product/wkshts/lec/ch.03/a b.wksht.pdf"

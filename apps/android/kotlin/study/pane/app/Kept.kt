@@ -6,6 +6,7 @@ import java.io.File
 import java.io.IOException
 import java.text.DateFormat
 import java.util.Date
+import kotlin.math.max
 
 /**
  * Wkshts with writing on them that gave way to another version, whichever way that came about.
@@ -48,22 +49,21 @@ internal object Kept {
   /**
    * Keeps a copy. It fails when it can't, and then the wksht mustn't be replaced.
    *
-   * The very same one is kept once, and its 30 days begin anew.
+   * The very same one is kept once, and its 30 days begin anew. One kept later always has a later
+   * time than all the others, also within the same moment, or when the clock was set back.
    */
   fun put(context: Context, path: String, from: File, theirs: Boolean) {
     synchronized(writing) {
       val hash = Hash.of(from)
-      val old =
-        all(context).find {
-          it.path == path && it.file.length() == from.length() && Hash.of(it.file) == hash
-        }
+      val all = all(context)
+      val old = all.find {
+        it.path == path && it.file.length() == from.length() && Hash.of(it.file) == hash
+      }
       val folder = dir(context)
       folder.mkdirs()
-      val end = "${if (theirs) "o" else "t"}.${Uri.encode(path)}"
-      val to =
-        generateSequence(System.currentTimeMillis()) { it + 1 }
-          .map { File(folder, "$it.$end") }
-          .first { !it.exists() }
+      val newest = all.firstOrNull()?.since ?: 0
+      val since = max(System.currentTimeMillis(), newest + 1)
+      val to = File(folder, "$since.${if (theirs) "o" else "t"}.${Uri.encode(path)}")
       if (old != null) {
         Store.put(old.file, to)
         return
