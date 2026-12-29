@@ -164,7 +164,8 @@
         "marks",
         "over.vid",
         "read",
-        "slides"
+        "slides",
+        "unanswered"
       ],
       "apps/windows/page/pdf.html": [
         "books",
@@ -186,7 +187,8 @@
         "list",
         "look",
         "marks",
-        "read"
+        "read",
+        "unanswered"
       ],
       "apps/shared/page/vid.html": [
         "answers",

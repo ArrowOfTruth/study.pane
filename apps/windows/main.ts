@@ -517,8 +517,16 @@ function besides(vid: BrowserWindow, win: BrowserWindow) {
 }
 
 /**
+ * How long a PDF viewer has for an answer, in ms. The longest it needs by
+ * itself is 3 s, to put two pages side by side.
+ */
+const VIEWER_ANSWERS = 15_000;
+
+/**
  * Run a function in a window's PDF viewer. False if the viewer isn't there or
- * doesn't work this way.
+ * doesn't work this way, and when it never answers: one that's replaced or
+ * taken away meanwhile doesn't, and Electron says nothing about it. Whoever
+ * asked would wait for good.
  */
 async function inViewer<A extends unknown[], R>(
   win: BrowserWindow,
@@ -530,15 +538,23 @@ async function inViewer<A extends unknown[], R>(
   )) {
     // the answers and the slides have a viewer each: the first one this works
     // in is the one
+    let late: NodeJS.Timeout | undefined;
     try {
-      const there: unknown = await frame.executeJavaScript(
-        `(${String(f)})(...${JSON.stringify(args)})`,
-        true,
-      );
+      const there: unknown = await Promise.race([
+        frame.executeJavaScript(
+          `(${String(f)})(...${JSON.stringify(args)})`,
+          true,
+        ),
+        new Promise(resolve => {
+          late = setTimeout(resolve, VIEWER_ANSWERS, false);
+        }),
+      ]);
       // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- f gave it
       if (there !== false) return there as R;
     } catch {
       /* try the next one */
+    } finally {
+      clearTimeout(late);
     }
   }
   return false;
@@ -1875,7 +1891,8 @@ function start() {
     load: number,
     two: boolean,
   ) {
-    for (let i = 0; i < 300 && !win.isDestroyed(); i++) {
+    const end = Date.now() + 8 * VIEWER_ANSWERS; // however slowly it answers
+    for (let i = 0; i < 300 && Date.now() < end && !win.isDestroyed(); i++) {
       const ready = await inViewer(
         win,
         async (toPage, nth, spread) => {

@@ -191,6 +191,7 @@
       "spoken": ["windows", "accessibility"],
       "syncing": ["windows", "reliability"],
       "trouble": ["windows", "reliability", "usability"],
+      "unanswered": ["windows", "reliability"],
       "under.bar": ["windows", "accessibility", "usability"],
       "update": ["windows", "installation"],
       "vids": ["windows"],
