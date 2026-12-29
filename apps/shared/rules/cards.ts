@@ -13,13 +13,39 @@
 //   A course's cards rested, or not any more:
 //     ["", "rest" or "go", <when>]
 import * as dates from './dates.ts';
-import {YOURS} from './yours.ts';
+import type {Card, DeckList, Dealt, Known} from './deck.ts';
+import type {Course, DeviceFile, ShownReading} from './list.ts';
+import {hasFields, isNumber, sure, wordsOf} from './sure.ts';
+import type {Kind} from './yours.ts';
+import {addKind} from './yours.ts';
+
+/** Again, Hard, Good, or Easy. */
+export type Grade = 1 | 2 | 3 | 4;
+/** One line of a device's file. */
+export type Answer =
+  | [card: string, grade: Grade, when: number, seconds?: number]
+  | [card: string, undone: 0, when: number, which: number]
+  | [card: string, what: 'back' | 'rest' | 'go', when: number, none?: number];
+/** A device's file. */
+export interface AnswerFile {
+  readonly version?: number;
+  readonly course?: string | undefined;
+  readonly answers: Answer[];
+}
+/** Which cards to go on with. */
+export type How = 'ready' | 'new' | 'unread' | 'weak';
+/** Every card after every answer. */
+export interface Replayed {
+  readonly at: Map<string, Known>;
+  readonly rests: boolean;
+  readonly took?: number;
+}
 
 // MINUTES: when a card you just missed or saw for the first time comes back
 // after Again, Hard, or Good, and EASY: the days after Easy. LAST: the days
 // before an exam that go to the weakest cards
 const FORMAT = 1;
-const MINUTES = [0, 1, 5, 10];
+const MINUTES = [0, 1, 5, 10, 0];
 const EASY = 2;
 const MISSES = 4;
 const LAST = 5;
@@ -29,8 +55,9 @@ const USUAL = 0.9;
 const AFTER = 0.8;
 const SURE = 0.95;
 const NAMES = ['', 'Again', 'Hard', 'Good', 'Easy'];
-const day = t => dates.iso(new Date(t));
-const apart = (a, b) => Math.max(0, dates.between(day(a), day(b)));
+const day = (t: number) => dates.iso(new Date(t));
+const apart = (a: number, b: number) =>
+  Math.max(0, dates.between(day(a), day(b)));
 
 // ---- memory: how hard a card is for you (D, 1 to 10), and how many days until
 // your chance of recalling it is down to 90% (S)
@@ -39,18 +66,19 @@ const w = [
   0.212, 1.2931, 2.3065, 8.2956, 6.4133, 0.8334, 3.0194, 0.001, 1.8722, 0.1666,
   0.796, 1.4835, 0.0614, 0.2629, 1.6483, 0.6014, 1.8729, 0.5425, 0.0912, 0.0658,
   0.1542,
-];
+] as const;
 const FADE = -w[20];
 const F = 0.9 ** (1 / FADE) - 1;
-const within = d => Math.min(10, Math.max(1, d));
+const within = (d: number) => Math.min(10, Math.max(1, d));
 /** The chance you recall it after this many days. */
-const recall = (S, days) => (1 + (F * days) / S) ** FADE;
+const recall = (S: number, days: number) => (1 + (F * days) / S) ** FADE;
 /** How many days until the chance is down to `chance`. */
-const lasts = (S, chance) => (S / F) * (chance ** (1 / FADE) - 1);
-const firstD = g => w[4] - Math.exp(w[5] * (g - 1)) + 1;
-const nextD = (D, g) =>
+const lasts = (S: number, chance: number) =>
+  (S / F) * (chance ** (1 / FADE) - 1);
+const firstD = (g: Grade) => w[4] - Math.exp(w[5] * (g - 1)) + 1;
+const nextD = (D: number, g: Grade) =>
   within(w[7] * firstD(4) + (1 - w[7]) * (D - (w[6] * (g - 3) * (10 - D)) / 9));
-function nextS(D, S, days, g) {
+function nextS(D: number, S: number, days: number, g: Grade) {
   // again on the same day
   if (!days) {
     const by = Math.exp(w[17] * (g - 3 + w[18])) * S ** -w[19];
@@ -81,12 +109,12 @@ function nextS(D, S, days, g) {
  *  until Good after its 10 minutes, or Easy, which is never more than EASY days
  *  (`most`). One you know comes back in days.
  */
-function answer(was, g, when) {
-  const early = !was || was.step > 0;
+function answer(was: Known | null, g: Grade, when: number) {
+  const early = !was || Number(was.step) > 0;
   const step = early
     ? g === 3 && was && was.step === 10
       ? 0
-      : MINUTES[g] || 0
+      : sure(MINUTES[g])
     : g === 1
       ? 1
       : 0;
@@ -98,7 +126,7 @@ function answer(was, g, when) {
   };
   if (!was) {
     return {
-      S: w[g - 1],
+      S: sure(w[g - 1]),
       D: within(firstD(g)),
       first: when,
       misses: g === 1 ? 1 : 0,
@@ -120,7 +148,7 @@ function answer(was, g, when) {
   };
 }
 /** When it comes back, in ms: in minutes, or at the start of a day. */
-function back(s, chance = USUAL) {
+function back(s: Known, chance = USUAL) {
   if (s.step) return s.last + s.step * 60e3;
   return dates
     .at(
@@ -134,7 +162,7 @@ function back(s, chance = USUAL) {
 /**
  * "<10 min", "8 days", "3 months": when it would come back, for each button.
  */
-function wait(s, g, now, chance) {
+function wait(s: Known | null, g: Grade, now: number, chance?: number) {
   const to = answer(s, g, now);
   if (to.step) return `<${to.step} min`;
   if (to.most) return `<${to.most + 1} days`;
@@ -154,27 +182,37 @@ function wait(s, g, now, chance) {
  * The lines of a device's file, from its text. Throws if it isn't one, or is
  * newer than this. A line that makes no sense is left out.
  */
-function parse(text) {
-  const d = JSON.parse(text);
-  if (!d || !Array.isArray(d.answers)) throw new Error('not a file of answers');
-  if (d.version > FORMAT) throw new Error('made by a newer version');
-  return {...d, answers: d.answers.filter(x => fits(x))};
+function parse(text: string): AnswerFile {
+  const d: unknown = JSON.parse(text);
+  if (!hasFields(d) || !Array.isArray(d['answers'])) {
+    throw new Error('not a file of answers');
+  }
+  if (Number(d['version']) > FORMAT) throw new Error('made by a newer version');
+  return {...d, answers: d['answers'].filter(x => fits(x))};
 }
-const fits = l =>
-  Array.isArray(l) &&
-  typeof l[0] === 'string' &&
-  Number.isFinite(l[2]) &&
-  l[2] > 0 &&
-  ([1, 2, 3, 4].includes(l[1]) ||
-    (l[1] === 0 && Number.isFinite(l[3])) ||
-    l[1] === 'back' ||
-    (!l[0] && ['rest', 'go'].includes(l[1]))) &&
-  (l[0] !== '' || typeof l[1] === 'string');
-const blank = course => ({version: FORMAT, course, answers: []});
+const fits = (l: unknown): l is Answer => {
+  if (!Array.isArray(l)) return false;
+  const [card, what, when, which] = l as unknown[];
+  return (
+    typeof card === 'string' &&
+    isNumber(when) &&
+    when > 0 &&
+    ((typeof what === 'number' && [1, 2, 3, 4].includes(what)) ||
+      (what === 0 && isNumber(which)) ||
+      what === 'back' ||
+      (!card && (what === 'rest' || what === 'go'))) &&
+    (card !== '' || typeof what === 'string')
+  );
+};
+const blank = (course?: string): AnswerFile => ({
+  version: FORMAT,
+  course,
+  answers: [],
+});
 // a line for each, so a file is only ever added to
-const text = d =>
+const text = (d: AnswerFile) =>
   `{"version":${FORMAT},"course":${JSON.stringify(d.course)},"answers":[\n${d.answers.map(l => JSON.stringify(l)).join(',\n')}\n]}\n`;
-const joinLines = (d, lines) => {
+const joinLines = (d: AnswerFile, lines: readonly Answer[]) => {
   const had = new Set(d.answers.map(l => l.join('|')));
   for (const l of lines) {
     if (!had.has(l.join('|'))) {
@@ -184,7 +222,7 @@ const joinLines = (d, lines) => {
   }
 };
 // A change is one line.
-YOURS.cards = {
+export const KIND: Kind<AnswerFile, Answer, Answer[]> = {
   what: 'answers',
   ext: '.cards',
   safe: 'answers.jsonl',
@@ -192,20 +230,23 @@ YOURS.cards = {
   parse,
   text,
   fits,
-  add: (waits, line) => [...(waits || []), line],
+  add: (waits, line) => [...(waits ?? []), line],
   join: joinLines,
-  both: (d, other) => joinLines(d, other.answers),
+  both: (d, other) => {
+    joinLines(d, other.answers);
+  },
   mark: d => d.answers.length,
 };
+addKind('cards', KIND);
 /** Every line of a course, from [{ device, text }]: { lines, problems }. */
-function gather(files) {
-  const lines = [];
-  const problems = [];
+function gather(files: readonly DeviceFile[]) {
+  const lines: Answer[] = [];
+  const problems: string[] = [];
   for (const {device, text: said} of files) {
     try {
       lines.push(...parse(said).answers);
     } catch (e) {
-      problems.push(`${device} (${e.message})`);
+      problems.push(`${device} (${wordsOf(e)})`);
     }
   }
   return {lines, problems};
@@ -215,10 +256,10 @@ function gather(files) {
  * Every card as it is after the answers of every device: { at: Map of card ->
  * state, rests, took: seconds for one }. The order they come in doesn't matter.
  */
-function replay(lines) {
-  const seen = new Set();
-  const undone = new Set();
-  const found = [];
+function replay(lines: readonly Answer[]): Required<Replayed> {
+  const seen = new Set<string>();
+  const undone = new Set<string>();
+  const found: Answer[] = [];
   for (const l of lines) {
     const k = l.slice(0, 3).join('|');
     if (!seen.has(k)) {
@@ -233,35 +274,37 @@ function replay(lines) {
       (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0) ||
       (`${a[1]}` < `${b[1]}` ? -1 : 1),
   );
-  const at = new Map();
-  const took = [];
+  const at = new Map<string, Known>();
+  const took: number[] = [];
   let rests = false;
   for (const [k, g, when, s] of found) {
     if (!k) {
       rests = g === 'rest';
     } else if (g === 'back') {
-      if (at.has(k)) at.set(k, {...at.get(k), misses: 0});
-    } else if (g && !undone.has(`${k}|${when}`)) {
-      at.set(k, answer(at.get(k) || null, g, when));
-      if (s > 0) took.push(Math.min(60, s));
+      const its = at.get(k);
+      if (its) at.set(k, {...its, misses: 0});
+    } else if (typeof g === 'number' && g && !undone.has(`${k}|${when}`)) {
+      at.set(k, answer(at.get(k) ?? null, g, when));
+      if (s && s > 0) took.push(Math.min(60, s));
     }
   }
   const last = took.slice(-200).toSorted((a, b) => a - b);
-  return {at, rests, took: last.length >= 20 ? last[last.length >> 1] : 12};
+  const middle = last.length >= 20 ? last[last.length >> 1] : 12;
+  return {at, rests, took: sure(middle)};
 }
 
 // ---- which cards
 
-const nameOf = (path, id) => `${path.split('/').pop()}:${id}`;
+const nameOf = (path: string, id: string) => `${path.split('/').pop()}:${id}`;
 
 /**
  * The sections a topic is about, from what its row says: "18-1, 18-2", "pp.
  * 125-133", or "Activities 1-3, 8; Pig dissection 4". None found: all of them.
  */
-function sections(where, items) {
-  const out = new Set();
+function sections(where: string, items: readonly ShownReading[]) {
+  const out = new Set<ShownReading>();
   const pages = /^pp?\. (\d+)(?:-(\d+))?$/.exec(where);
-  const from = i => Number(/\d+/.exec(i.printed || '')) || 0;
+  const from = (i: ShownReading) => Number(/\d+/.exec(i.printed || '')) || 0;
   if (pages) {
     const [a, b] = [Number(pages[1]), Number(pages[2] || pages[1])];
     const its = items.filter(
@@ -307,18 +350,25 @@ function sections(where, items) {
  * whether its section is completed: until then a new one waits.
  *  list: cards.json. answers: { "<course>": replay(...) }.
  */
-function all(list, courses, answers, now) {
+function all(
+  list: DeckList,
+  courses: readonly Course[],
+  answers: Readonly<Record<string, Replayed>>,
+  now: number,
+) {
   const today = day(now);
-  const out = [];
+  const out: Dealt[] = [];
   for (const c of courses) {
-    const its = list.courses[c.code];
-    const had = answers[c.code] || {at: new Map(), rests: false};
+    const its = list.courses[c.code] ?? {};
+    const had = answers[c.code];
     const tests = new Map(dates.tests([c]).map(t => [t.id, t.day]));
-    for (const g of its ? c.groups : []) {
+    for (const g of c.groups) {
       for (const u of g.units) {
         const x = its[u.path];
         if (!x) continue;
-        const main = u.items.filter(i => i.type === 'reading' && !i.optional);
+        const main = u.items
+          .filter(i => i.type === 'reading')
+          .filter(i => !i.optional);
         const about = x.topics.map(([, where]) => sections(where, main));
         const read = about.map(a => a.length > 0 && a.every(i => i.done));
         const exam = u.notTested ? null : tests.get(g.id) || null;
@@ -326,7 +376,7 @@ function all(list, courses, answers, now) {
         const chance = n !== null && n < 0 ? AFTER : USUAL;
         for (const card of x.cards) {
           const key = nameOf(u.path, card.id);
-          const s = had.at.get(key) || null;
+          const s = had?.at.get(key) ?? null;
           out.push({
             key,
             id: `${c.code}|${key}`,
@@ -335,13 +385,13 @@ function all(list, courses, answers, now) {
             u,
             card,
             s,
-            topic: x.topics[card.t][0],
-            about: about[card.t],
-            read: read[card.t],
+            topic: sure(x.topics[card.t])[0],
+            about: sure(about[card.t]),
+            read: sure(read[card.t]),
             exam,
             n,
             chance,
-            rests: had.rests,
+            rests: !!had?.rests,
             aside: !!s && s.misses >= MISSES,
           });
         }
@@ -352,9 +402,12 @@ function all(list, courses, answers, now) {
 }
 
 // on its exam's day, or else today
-const strength = (o, now) =>
-  o.s ? recall(o.s.S, apart(o.s.last, now) + (o.n > 0 ? o.n : 0)) : 0;
-const chanceNow = (o, now) => recall(o.s.S, apart(o.s.last, now));
+const strength = (o: Dealt, now: number) =>
+  o.s ? recall(o.s.S, apart(o.s.last, now) + Math.max(0, o.n ?? 0)) : 0;
+const chanceNow = (o: Dealt, now: number) =>
+  o.s ? recall(o.s.S, apart(o.s.last, now)) : 0;
+/** In the order they come back. */
+const sooner = (a: Dealt, b: Dealt) => (a.s && b.s ? back(a.s) - back(b.s) : 0);
 
 /**
  * What's ready: { due: to go over again, the weakest first, fresh: new ones,
@@ -362,17 +415,18 @@ const chanceNow = (o, now) => recall(o.s.S, apart(o.s.last, now));
  *  exam's have started LAST days before it, and in those days the weakest come
  *  up, shared out over the days that are left.
  */
-function ready(its, now) {
+function ready(its: readonly Dealt[], now: number) {
   const today = day(now);
   const use = its.filter(o => !o.rests && !o.aside);
-  const due = [];
-  const soon = [];
-  const fresh = [];
-  const groups = new Map();
+  const due: Dealt[] = [];
+  const soon: Dealt[] = [];
+  const fresh: Dealt[] = [];
+  const groups = new Map<string, Dealt[]>();
   for (const o of use) {
     const k = `${o.c.code}|${o.u.notTested ? o.u.path : o.g.id}`;
-    if (!groups.has(k)) groups.set(k, []);
-    groups.get(k).push(o);
+    const group = groups.get(k);
+    if (group) group.push(o);
+    else groups.set(k, [o]);
     if (o.s) {
       if (o.s.soon) {
         soon.push(o);
@@ -382,16 +436,17 @@ function ready(its, now) {
     }
   }
   for (const group of groups.values()) {
-    const {n, exam} = group[0];
+    const n = group[0]?.n ?? null;
     const began = group.filter(o => o.s && day(o.s.first) === today);
     const left = group.filter(o => !o.s);
-    const over = n > LAST ? n - LAST : Math.max(1, n || 1);
-    const pace = !exam
-      ? 20
-      : n < 0
-        ? 0
-        : Math.max(5, Math.ceil((left.length + began.length) / over));
-    const mark = o => `${o.u.path}|${o.card.like}`;
+    const over = n && n > LAST ? n - LAST : Math.max(1, n || 1);
+    const pace =
+      n === null
+        ? 20
+        : n < 0
+          ? 0
+          : Math.max(5, Math.ceil((left.length + began.length) / over));
+    const mark = (o: Dealt) => `${o.u.path}|${o.card.like}`;
     const seen = new Set(began.filter(o => o.card.like).map(x => mark(x)));
     let more = pace - began.length;
     for (const o of left) {
@@ -402,7 +457,7 @@ function ready(its, now) {
       fresh.push(o);
       more--;
     }
-    if (n > 0 && n <= LAST) {
+    if (n && n > 0 && n <= LAST) {
       const on = new Set(due);
       const weak = group
         .filter(
@@ -427,7 +482,7 @@ function ready(its, now) {
     }
   }
   due.sort((a, b) => chanceNow(a, now) - chanceNow(b, now));
-  soon.sort((a, b) => back(a.s) - back(b.s));
+  soon.sort((a, b) => sooner(a, b));
   return {due, fresh, soon};
 }
 
@@ -435,7 +490,7 @@ function ready(its, now) {
  * The ones to go on with when you want more than what's ready: new ones, or the
  * weakest of those you've started and haven't seen today.
  */
-const extra = (its, how, now) => {
+const extra = (its: readonly Dealt[], how: How, now: number) => {
   const use = its.filter(o => !o.aside);
   return how === 'new'
     ? use.filter(o => !o.s && o.read)
@@ -452,7 +507,14 @@ const extra = (its, how, now) => {
  * new ones in.
  *  not: the ones you went by without an answer, so not those.
  */
-function next(its, how, now, last, nth = 0, not = new Set()) {
+function next(
+  its: readonly Dealt[],
+  how: How,
+  now: number,
+  last?: string | null,
+  nth = 0,
+  not: ReadonlySet<string> = new Set(),
+): {o: Dealt | null; left: number} {
   const r =
     how === 'ready'
       ? ready(its, now)
@@ -463,16 +525,15 @@ function next(its, how, now, last, nth = 0, not = new Set()) {
             .filter(
               o => o.s && o.s.soon && !o.aside && day(o.s.last) === day(now),
             )
-            .toSorted((a, b) => back(a.s) - back(b.s)),
+            .toSorted((a, b) => sooner(a, b)),
         };
-  const [due, fresh, soon] = [r.due, r.fresh, r.soon].map(l =>
-    l.filter(o => !not.has(o.id)),
-  );
-  const back1 = soon.find(o => back(o.s) <= now && o.id !== last);
+  const still = (l: readonly Dealt[]) => l.filter(o => !not.has(o.id));
+  const [due, fresh, soon] = [still(r.due), still(r.fresh), still(r.soon)];
+  const back1 = soon.find(o => o.s && back(o.s) <= now && o.id !== last);
   const one =
     fresh.length && (!due.length || nth % 4 === 3) ? fresh[0] : due[0];
   return {
-    o: back1 || one || soon.find(o => o.id !== last) || soon[0] || null,
+    o: back1 ?? one ?? soon.find(o => o.id !== last) ?? soon[0] ?? null,
     left: r.due.length + r.fresh.length + r.soon.length,
   };
 }
@@ -481,7 +542,7 @@ function next(its, how, now, last, nth = 0, not = new Set()) {
  * How an exam's cards stand: { all, started, recall: the share you'd be
  * expected to recall on its day with no more study }.
  */
-function stand(its, now) {
+function stand(its: readonly Dealt[], now: number) {
   const use = its.filter(o => !o.u.notTested);
   const on = use.filter(o => o.s);
   return {
@@ -497,10 +558,10 @@ function stand(its, now) {
  * The printed pages to try for a card, the best first: where its answer is,
  * then where it was asked.
  */
-const pages = c => {
+const pages = (c: Card) => {
   const s = c.s || '';
   const at = s.search(/\banswers?\b/);
-  const inAll = x =>
+  const inAll = (x: string) =>
     [...x.matchAll(/\bpp?\. (\d+)(?!\d*-\d*[A-Z])/g)].map(m => Number(m[1]));
   return at < 0 ? inAll(s) : [...inAll(s.slice(at)), ...inAll(s.slice(0, at))];
 };

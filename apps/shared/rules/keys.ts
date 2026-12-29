@@ -1,6 +1,8 @@
 // The keys you can change, for main.ts and the pages both. Settings shows them;
 // main.ts saves your own.
 
+import {hasFields} from './sure.ts';
+
 // 'global.play' and so on: these work in any program, on the vid used last.
 // None has a key until you choose one.
 export const GLOBAL = 'global.';
@@ -11,7 +13,21 @@ export const CARD = 'card.';
 // first, the window says what can follow (apps/windows/which.ts).
 // as Settings shows them: [its name, whether they can be global too, [action,
 // what it is, its keys at first, more about it] ...]
-export const GROUPS = [
+type Row = [action: string, name: string, keys: string[], more?: string];
+type Group = [name: string, isGlobalToo: boolean, ...rows: Row[]];
+/** The keys of every action, by its name. */
+export type Keys = Readonly<Record<string, readonly string[]>>;
+/** A press: a page's, or one from Electron. */
+export type Press = Partial<
+  Pick<KeyboardEvent, 'key' | 'ctrlKey' | 'altKey' | 'shiftKey' | 'metaKey'> &
+    Record<'control' | 'alt' | 'shift' | 'meta', boolean>
+>;
+/** What a press did: an action, the first of two letters, or nothing. */
+export type Did =
+  | {readonly a: string}
+  | {readonly lost: true}
+  | {readonly first: string; readonly next: Array<[string, string]>};
+export const GROUPS: Group[] = [
   [
     'Show',
     false,
@@ -137,7 +153,7 @@ export const GROUPS = [
 ];
 // Until 2026.12.27 most were one letter. Saved keys still like these weren't
 // chosen by you, so they become today's.
-const BEFORE = {
+const BEFORE: Readonly<Record<string, string>> = {
   full: 'F,F11',
   bar: 'Shift+F',
   classes: 'G',
@@ -168,7 +184,7 @@ const BEFORE = {
   [`${CARD}undo`]: 'Z',
   [`${CARD}book`]: 'O',
 };
-export const ACTIONS = GROUPS.flatMap(([, , ...its]) => its);
+export const ACTIONS: Row[] = GROUPS.flatMap(([, , ...its]) => its);
 for (const [, any, ...its] of GROUPS) {
   if (any) {
     for (const [a, label] of its) {
@@ -177,13 +193,13 @@ for (const [, any, ...its] of GROUPS) {
   }
 }
 // keys an action can have
-export const slots = a => (a.startsWith(GLOBAL) ? 1 : 2);
+export const slots = (a: string) => (a.startsWith(GLOBAL) ? 1 : 2);
 
 /**
  * A key's name, like "Ctrl+Shift+A" or "<". Takes a page's key event or one
  * from Electron. Null if it can't be used.
  */
-export function keyName(e) {
+export function keyName(e: Press) {
   const ctrl = e.ctrlKey ?? e.control;
   const alt = e.altKey ?? e.alt;
   const shift = e.shiftKey ?? e.shift;
@@ -220,7 +236,9 @@ export function keyName(e) {
  * Whether a press is a key by itself: Space, an arrow, a sign, a digit, F11, or
  * one with Ctrl or Alt. A letter is only the first or the second of two.
  */
-export const single = k => !/^(Shift\+)?[A-Z]$/.test(k);
+export const single = (k: string) => !/^(Shift\+)?[A-Z]$/.test(k);
+/** Whether an action has this key. */
+const has = (keys: Keys, a: string, k: string) => !!keys[a]?.includes(k);
 /**
  * The presses in one window: `press` gives { a } for what to do, { first, next:
  * [[second, action] ...] } when it waits for a second one, { lost } when the
@@ -228,9 +246,9 @@ export const single = k => !/^(Shift\+)?[A-Z]$/.test(k);
  *  `can(action)`: whether it does something where you are.
  */
 export const pairs = () => {
-  let first = null;
+  let first: string | null = null;
   return {
-    get first() {
+    get first(): string | null {
       return first;
     },
     /** Let go of the first letter. False when there was none. */
@@ -239,11 +257,15 @@ export const pairs = () => {
       first = null;
       return !!was;
     },
-    press(keys, name, can) {
+    press(
+      keys: Keys,
+      name: string | null,
+      can: (a: string) => boolean,
+    ): Did | null {
       if (first) {
         const two = `${first} ${name}`;
         const hit = ACTIONS.find(
-          ([a]) => !a.startsWith(GLOBAL) && keys[a].includes(two) && can(a),
+          ([a]) => !a.startsWith(GLOBAL) && has(keys, a, two) && can(a),
         );
         first = null;
         return hit ? {a: hit[0]} : {lost: true};
@@ -252,7 +274,7 @@ export const pairs = () => {
       if (
         !name ||
         ACTIONS.some(
-          ([a]) => !a.startsWith(GLOBAL) && keys[a].includes(name) && can(a),
+          ([a]) => !a.startsWith(GLOBAL) && has(keys, a, name) && can(a),
         )
       ) {
         return null;
@@ -260,9 +282,9 @@ export const pairs = () => {
       const next = ACTIONS.flatMap(([a]) =>
         a.startsWith(GLOBAL) || !can(a)
           ? []
-          : keys[a]
+          : (keys[a] ?? [])
               .filter(k => k.startsWith(`${name} `))
-              .map(k => [k.slice(name.length + 1), a]),
+              .map((k): [string, string] => [k.slice(name.length + 1), a]),
       );
       if (!next.length) return null;
       first = name;
@@ -270,18 +292,18 @@ export const pairs = () => {
     },
   };
 };
-export const defaults = () =>
+export const defaults = (): Record<string, string[]> =>
   Object.fromEntries(ACTIONS.map(([a, , k]) => [a, [...k]]));
-export const actionOf = (keys, name) =>
+export const actionOf = (keys: Keys, name: string | null) =>
   name &&
   (ACTIONS.find(
-    ([a]) =>
-      !a.startsWith(GLOBAL) && !a.startsWith(CARD) && keys[a].includes(name),
-  ) || [null])[0];
+    ([a]) => !a.startsWith(GLOBAL) && !a.startsWith(CARD) && has(keys, a, name),
+  )?.[0] ??
+    null);
 /** The same for a flashcard: 'show', '1' and so on. */
-export const cardOf = (keys, name) => {
+export const cardOf = (keys: Keys, name: string | null) => {
   const hit =
-    name && ACTIONS.find(([a]) => a.startsWith(CARD) && keys[a].includes(name));
+    name && ACTIONS.find(([a]) => a.startsWith(CARD) && has(keys, a, name));
   return hit ? hit[0].slice(CARD.length) : null;
 };
 /**
@@ -289,35 +311,36 @@ export const cardOf = (keys, name) => {
  * left to the window you're in (listen in main.ts), so a flashcard can have the
  * ones a vid has.
  */
-export const claim = (a, k) =>
+export const claim = (a: string, k: string) =>
   (a.startsWith(CARD) && /^(Space|Arrow\w+)$/.test(k) ? CARD : '') + k;
 /**
  * Whether a key can work in any program: alone, only a function or media key,
  * or every program would lose a key it types with.
  */
-export const canBeGlobal = k =>
+export const canBeGlobal = (k: string) =>
   /^(Ctrl\+|Alt\+)/.test(k) || /^(Shift\+)?(F\d+|Media\w+)$/.test(k);
 /**
  * A key's name the way Electron's globalShortcut wants it. A sign made with
  * Shift goes by the key it's on (US keyboard).
  */
-export function accelerator(k) {
-  const m = /^((?:Ctrl\+|Alt\+|Shift\+)*)(.+)$/.exec(k);
-  const on = '~!@#$%^&*()_+{}|:"<>?'.indexOf(m[2]);
-  const key = {
+export function accelerator(k: string) {
+  const [, before = '', own = ''] =
+    /^((?:Ctrl\+|Alt\+|Shift\+)*)(.+)$/.exec(k) ?? [];
+  const on = '~!@#$%^&*()_+{}|:"<>?'.indexOf(own);
+  const names: Readonly<Record<string, string>> = {
     ArrowLeft: 'Left',
     ArrowRight: 'Right',
     ArrowUp: 'Up',
     ArrowDown: 'Down',
     MediaTrackNext: 'MediaNextTrack',
     MediaTrackPrevious: 'MediaPreviousTrack',
-  }[m[2]];
+  };
   return (
-    m[1] +
-    (key ||
-      (m[2].length === 1 && on !== -1
+    before +
+    (names[own] ||
+      (own.length === 1 && on !== -1
         ? `Shift+${"`1234567890-=[]\\;',./"[on]}`
-        : m[2]))
+        : own))
   );
 }
 
@@ -325,41 +348,41 @@ export function accelerator(k) {
  * Keys as saved, made safe: only actions there are, and no key twice. A key you
  * chose wins over a newer action's first one.
  */
-export function clean(saved) {
+export function clean(saved: unknown) {
   const out = defaults();
-  const used = new Set();
-  const yours = a => saved && Array.isArray(saved[a]);
+  const used = new Set<string>();
+  const yours: Record<string, unknown[]> = {};
+  for (const [a, its] of Object.entries(hasFields(saved) ? saved : {})) {
+    if (Array.isArray(its)) yours[a] = its;
+  }
+  const {full, pdfFull, map} = yours;
   // until 2026.12.22 a PDF's full screen had keys of its own
-  if (yours('full') && yours('pdfFull')) {
-    const [f, ...f2] = saved.full;
-    const [p, ...p2] = saved.pdfFull;
-    saved = {...saved, full: [f, p, ...f2, ...p2].filter(Boolean)};
+  if (full && pdfFull) {
+    const [f, ...f2] = full;
+    const [p, ...p2] = pdfFull;
+    yours['full'] = [f, p, ...f2, ...p2];
   }
   // saved before there were two letters
-  if (yours('map')) {
-    saved = Object.fromEntries(
-      Object.entries(saved).filter(
-        ([a, its]) => Array.isArray(its) && its.join(',') !== BEFORE[a],
-      ),
-    );
+  if (map) {
+    for (const [a, its] of Object.entries(yours)) {
+      if (its.join(',') === BEFORE[a]) delete yours[a];
+    }
   }
   for (const [a] of ACTIONS) {
-    if (yours(a)) {
-      out[a] = saved[a]
+    const its = yours[a];
+    if (its) {
+      out[a] = its
+        .filter(k => typeof k === 'string')
         .filter(
-          k =>
-            typeof k === 'string' &&
-            k &&
-            k.length < 40 &&
-            (!a.startsWith(GLOBAL) || canBeGlobal(k)),
+          k => k && k.length < 40 && (!a.startsWith(GLOBAL) || canBeGlobal(k)),
         )
         .slice(0, slots(a));
     }
   }
   for (const mine of [true, false]) {
     for (const [a] of ACTIONS) {
-      if (!!yours(a) === mine) {
-        out[a] = out[a].filter(
+      if (!!yours[a] === mine) {
+        out[a] = (out[a] ?? []).filter(
           k => !used.has(claim(a, k)) && used.add(claim(a, k)),
         );
       }
@@ -367,7 +390,7 @@ export function clean(saved) {
   }
   return out;
 }
-export const shown = k =>
+export const shown = (k: string) =>
   k
     .replace(/^(\S) (\S)$/, '$1$2')
     .replace('ArrowLeft', 'Left arrow')
@@ -375,14 +398,15 @@ export const shown = k =>
     .replace('ArrowUp', 'Up arrow')
     .replace('ArrowDown', 'Down arrow');
 /** An action's keys, to read: "FS or F11". */
-export const readKeys = its => its.map(x => shown(x)).join(' or ');
+export const readKeys = (its: readonly string[]) =>
+  its.map(x => shown(x)).join(' or ');
 /** The same, after what a button does: " (FS or F11)", or nothing. */
-export const hintOf = (keys, a) =>
-  keys[a].length ? ` (${readKeys(keys[a])})` : '';
+export const hintOf = (keys: Keys, a: string) =>
+  keys[a]?.length ? ` (${readKeys(keys[a])})` : '';
 /**
  * Whether there are keys to tell about. The Android app has none
  * (apps/android/page/no.keys.ts).
  */
 export const tips = {on: true};
 /** For a key that's always the same. */
-export const keyTip = key => (tips.on ? ` (${key})` : '');
+export const keyTip = (key: string) => (tips.on ? ` (${key})` : '');

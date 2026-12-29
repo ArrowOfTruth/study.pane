@@ -28,4 +28,29 @@
 //                      stands in for one, in its file's name too
 //   mark(d)            what tells one state of this device's file from another
 
-export const YOURS = {};
+/** A kind of what's yours: D is what its file has, C a change, W what waits. */
+export interface Kind<D, C, W> {
+  readonly what: string;
+  readonly ext: string;
+  readonly safe?: string;
+  readonly whole?: string;
+  readonly blank: (course?: string) => D;
+  readonly parse: (text: string) => D;
+  readonly text?: (d: D) => string;
+  readonly fits: (change: unknown) => change is C;
+  readonly add: (waits: W | undefined, change: C) => W;
+  readonly join: (d: D, waits: W, me: string) => void;
+  readonly both: (d: D, other: D, me: string) => void;
+  readonly mark: (d: D) => unknown;
+}
+
+/** Any of them, for what goes by the whole list and not by what's in one. */
+export type AnyKind = Kind<unknown, unknown, unknown>;
+
+export const YOURS: Record<string, AnyKind> = {};
+
+/** Put a kind on the list. What goes by the list gives each only its own. */
+export function addKind<D, C, W>(name: string, kind: Kind<D, C, W>) {
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- its own
+  YOURS[name] = kind as unknown as AnyKind;
+}

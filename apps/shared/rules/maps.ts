@@ -7,16 +7,33 @@
 //   behind it, which say their section and page. The readme's Topics table says
 //   which sections a topic covers.
 
+import type {
+  Arrow,
+  Box,
+  ConceptMap,
+  DrawnArrow,
+  FactSaid,
+  MapSide,
+  Panel,
+  Row,
+  Section,
+  Table,
+  Topic,
+  WholeMap,
+} from './chart.ts';
+import type {Fit} from './list.ts';
+import {hasFields, readOwn, sure} from './sure.ts';
+
 /** { panels, facts } of a map's page, or null if there's none in it. */
-function read(text) {
+function read(text: string): ConceptMap | null {
   // made in a way this doesn't know: the map still opens as a page of its own
   try {
-    const line = text.split('\n').find(l => l.startsWith('const P='));
+    const line = sure(text.split('\n').find(l => l.startsWith('const P=')));
     const cut = line.lastIndexOf(",NS='");
     const mid = line.lastIndexOf(',E={', cut);
     return parts({
-      panels: JSON.parse(line.slice(8, mid)),
-      facts: JSON.parse(line.slice(mid + 3, cut)),
+      panels: readOwn(line.slice(8, mid)),
+      facts: readOwn(line.slice(mid + 3, cut)),
     });
   } catch {
     return null;
@@ -27,30 +44,35 @@ function read(text) {
  * name, cols: [{ h: its exam, chs: [{ c: its number, title, topics, cards }] }]
  * }. Null if there's none in it.
  */
-function course(text) {
+function course(text: string): MapSide[] | null {
   const from = text.indexOf('const DATA=');
   const to = text.indexOf('];const COL', from);
   try {
-    const d = JSON.parse(text.slice(from + 11, to + 1));
-    return Array.isArray(d) && d.every(s => Array.isArray(s.cols)) ? d : null;
+    const d: unknown = JSON.parse(text.slice(from + 11, to + 1));
+    const isSide = (s: unknown): s is MapSide =>
+      hasFields(s) && Array.isArray(s['cols']);
+    return Array.isArray(d) && d.every(s => isSide(s)) ? d : null;
   } catch {
     return null;
   }
 }
 
+const isDrawn = (a: Arrow): a is DrawnArrow => 'd' in a;
+
 /**
  * Say which boxes each arrow is between: the page only has their names, and two
  * boxes can have the same one.
  */
-function parts(map) {
+function parts(map: ConceptMap): ConceptMap {
   for (const p of map.panels.filter(x => x.type === 'panel')) {
-    const near = (name, x, y) =>
+    const near = (name: string, x = 0, y = 0) =>
       p.boxes
         .map((b, n) => ({n, b, far: Math.hypot(b.x - x, b.y - y)}))
         .filter(o => o.b.t === name)
         .toSorted((a, b) => a.far - b.far)[0]?.n ?? -1;
     for (const a of p.arrows) {
-      const at = a.d.match(/-?[\d.]+/g).map(Number);
+      if (!isDrawn(a)) continue;
+      const at = (a.d.match(/-?[\d.]+/g) ?? []).map(Number);
       a.a = near(a.from_t, at[0], at[1]);
       a.b = near(a.to_t, at[4], at[5]);
     }
@@ -59,8 +81,8 @@ function parts(map) {
   return map;
 }
 
-const numbers = s => {
-  const out = new Set();
+const numbers = (s: string) => {
+  const out = new Set<number>();
   for (const [, a, b] of s.matchAll(/(\d+)\s*(?:[–-]\s*(\d+))?/g)) {
     for (let n = Number(a); n <= Number(b || a); n++) {
       out.add(n);
@@ -70,24 +92,26 @@ const numbers = s => {
 };
 
 /** The rows of a readme's Topics table: { n, name, where }. */
-function topics(readme) {
-  const part = (readme.split(/^## Topics$/m)[1] || '').split(/^## /m)[0];
-  return [...part.matchAll(/^\| (\d\d) ([^|]+?) \| ([^|]*?) \|/gm)].map(m => ({
-    n: Number(m[1]),
-    name: m[2],
-    where: m[3],
-  }));
+function topics(readme: string): Topic[] {
+  const [part = ''] = (readme.split(/^## Topics$/m)[1] ?? '').split(/^## /m);
+  return [...part.matchAll(/^\| (\d\d) ([^|]+?) \| ([^|]*?) \|/gm)].map(
+    ([, n, name = '', where = '']) => ({n: Number(n), name, where}),
+  );
 }
+
+/** Whether a printed page is one of these: "3-4". */
+const isOn = (page: number, printed: string) => {
+  const [from, to] = (printed.match(/\d+/g) ?? []).map(Number);
+  return from !== undefined && page >= from && page <= (to || from);
+};
 
 /**
  * Whether a list of sections ("18-4, 18-5", "Activities 1-3, 8", "pp. 58-59")
  * has this one.
  */
-function names(where, item) {
+function names(where: string, item: Pick<Section, 'section' | 'printed'>) {
   if (/^pp?\. /.test(where)) {
-    const [from, to] = (item.printed.match(/\d+/g) || []).map(Number);
-    const its = [...numbers(where)];
-    return its.some(p => p >= from && p <= (to || from));
+    return [...numbers(where)].some(p => isOn(p, item.printed));
   }
   const kind = /^([A-Za-z]+) (\d+)[A-Z]?$/.exec(item.section);
   if (!kind) {
@@ -95,16 +119,17 @@ function names(where, item) {
       .split(/[,;]\s*/)
       .some(w => w.trim().toLowerCase() === item.section.toLowerCase());
   }
-  const word = kind[1].toLowerCase().replace(/y$/, ''); // Activity, Activities
+  const [, first = '', number] = kind;
+  const word = first.toLowerCase().replace(/y$/, ''); // Activity, Activities
   let on = false;
   return where.split(/[,;]\s*|\s+and\s+/).some(w => {
     const says = /^([A-Za-z]+)/.exec(w.trim());
-    if (says) on = says[1].toLowerCase().replace(/(y|ies)$/, '') === word;
-    return on && numbers(w).has(Number(kind[2]));
+    if (says) on = says[0].toLowerCase().replace(/(y|ies)$/, '') === word;
+    return on && numbers(w).has(Number(number));
   });
 }
 
-const words = s =>
+const words = (s: string) =>
   s
     .toLowerCase()
     .replaceAll(/[^a-z0-9₀-₉ ]+/g, ' ')
@@ -130,20 +155,34 @@ const words = s =>
  * The printed page a question is about: where its answer is in the chapter, or
  * else where it's asked. 0 if neither is in these sections.
  */
-function pageOf(fact, items) {
-  const [asked, answer = ''] = fact.src.split(/, answers? /);
-  const all = t => [...t.matchAll(/\bpp?\. (\d+)/g)].map(m => Number(m[1]));
-  const has = p =>
-    items.some(i => {
-      const [a, b] = (i.printed.match(/\d+/g) || []).map(Number);
-      return !/[a-z]/i.test(i.printed) && p >= a && p <= (b || a);
-    });
+function pageOf(fact: FactSaid, items: readonly Section[]) {
+  const [asked = '', answer = ''] = fact.src.split(/, answers? /);
+  const all = (t: string) =>
+    [...t.matchAll(/\bpp?\. (\d+)/g)].map(m => Number(m[1]));
+  const has = (p: number) =>
+    items.some(i => !/[a-z]/i.test(i.printed) && isOn(p, i.printed));
   return [...all(answer), ...all(asked)].find(x => has(x)) || 0;
 }
 
+/** A map's boxes, or its rows, and the name of one. */
+const piecesOf = (p: Panel | Table): ReadonlyArray<Box | Row> =>
+  p.type === 'panel' ? p.boxes : p.rows;
+const nameOf = (x: Box | Row) => ('t' in x ? x.t : (x.cells[0] ?? ''));
+/** The questions behind a box, a row, or an arrow. */
+const factsOf = (map: ConceptMap, x: {readonly facts: readonly string[]}) =>
+  x.facts.flatMap(f => map.facts[f] ?? []);
+
+/** The part of a map a section is in: which one, and its boxes or rows. */
+interface Found {
+  readonly score: number;
+  readonly n: number;
+  readonly p: Panel | Table;
+  readonly main: number[];
+}
+
 /** Whether a question is one of this section's own. */
-const isOf = (fact, item) => {
-  const s = fact.src.split(' | ')[0];
+const isOf = (fact: FactSaid, item: Section) => {
+  const [s = ''] = fact.src.split(' | ');
   return (
     s === item.section ||
     (s.startsWith('Activit') && names(s, item)) ||
@@ -157,22 +196,26 @@ const isOf = (fact, item) => {
  *  chain: up to four of those in a row, words: what the book says about it }.
  *  Empty when the map has nothing on it.
  */
-function fits(map, all, items) {
-  const out = {};
+function fits(
+  map: ConceptMap | null,
+  all: readonly Topic[],
+  items: readonly Section[],
+): Record<string, Fit> {
+  const out: Record<string, Fit> = {};
   if (!map) return out;
   for (const item of items) {
     const its = new Set(all.filter(t => names(t.where, item)).map(t => t.n));
     const title = new Set(words(item.title));
-    let best = null;
+    let best: Found | null = null;
     for (const [n, p] of map.panels.entries()) {
       // one about nothing else says more
       const about = [...numbers(p.topics)];
       const shared = about.filter(t => its.has(t)).length / about.length;
       if (!shared) continue;
-      const pieces = p.type === 'panel' ? p.boxes : p.rows;
-      const facts = x => x.facts.map(f => map.facts[f]);
+      const pieces = piecesOf(p);
+      const facts = (x: {readonly facts: readonly string[]}) => factsOf(map, x);
       const named = pieces.flatMap((x, i) => {
-        const w = words(x.t || x.cells[0]);
+        const w = words(nameOf(x));
         return w.length && w.every(y => title.has(y)) ? [i] : [];
       });
       const own = pieces.flatMap((x, i) =>
@@ -186,7 +229,7 @@ function fits(map, all, items) {
       const inFull = named.some(i =>
         item.title
           .toLowerCase()
-          .includes((pieces[i].t || pieces[i].cells[0]).toLowerCase()),
+          .includes(nameOf(sure(pieces[i])).toLowerCase()),
       );
       // a diagram shows where it fits better than a table does
       const score =
@@ -204,56 +247,63 @@ function fits(map, all, items) {
   return out;
 }
 
-function around(map, {n, p, main}, item, items) {
-  const got = {panel: n, title: p.title, main};
-  const facts = x => x.facts.map(f => map.facts[f]);
-  let from = main.flatMap(i => facts((p.boxes || p.rows)[i]));
+function around(
+  map: ConceptMap,
+  {n, p, main}: Found,
+  item: Section,
+  items: readonly Section[],
+): Fit {
+  const got: Fit = {panel: n, title: p.title, main};
+  let from = main.flatMap(i => factsOf(map, sure(piecesOf(p)[i])));
   if (p.type === 'panel') {
     const lit = new Set(main);
-    const arrows = new Set();
+    const arrows = new Set<number>();
     // more than that is most of the panel: then nothing has to lead to it
-    if (main.length && main.length < 4) {
-      for (const m of main) {
-        for (let at = m, i = 0; i < 4; i++) {
+    const [m] = main;
+    if (m !== undefined && main.length < 4) {
+      for (const one of main) {
+        for (let at = one, i = 0; i < 4; i++) {
           // back to where it starts
+          const to = at;
           const a = p.arrows.findIndex(
-            x => x.b === at && !x.inh && !lit.has(x.a),
+            x => x.b === to && !x.inh && !lit.has(x.a),
           );
           if (a === -1) break;
           arrows.add(a);
-          lit.add((at = p.arrows[a].a));
+          at = sure(p.arrows[a]).a;
+          lit.add(at);
         }
         for (const [i, x] of p.arrows.entries()) {
-          if (x.a === m && !x.inh) {
+          if (x.a === one && !x.inh) {
             arrows.add(i);
             lit.add(x.b);
-          } else if (x.b === m && lit.has(x.a) && !x.inh) {
+          } else if (x.b === one && lit.has(x.a) && !x.inh) {
             arrows.add(i);
           }
         }
       }
-      const m = main[0];
-      const back = [];
+      const back: number[] = [];
       const on = p.arrows.find(x => x.a === m && !x.inh);
       for (let at = m; back.length < 2;) {
+        const to = at;
         const a = p.arrows.find(
           x =>
-            x.b === at &&
+            x.b === to &&
             !x.inh &&
             lit.has(x.a) &&
             !back.includes(x.a) &&
             x.a !== m,
         );
         if (!a) break;
-        back.unshift((at = a.a));
+        at = a.a;
+        back.unshift(at);
       }
       const row = [...back, m, ...(on ? [on.b] : [])];
       if (row.length > 1) {
-        got.chain = row.map(i => [
-          p.boxes[i].t,
-          p.boxes[i].s ?? p.boxes[i].sl.join(' '),
-          i === m,
-        ]);
+        got.chain = row.map(i => {
+          const {t, s, sl} = sure(p.boxes[i]);
+          return [t, s ?? sl.join(' '), i === m];
+        });
       }
     }
     got.lit = [...lit];
@@ -262,10 +312,10 @@ function around(map, {n, p, main}, item, items) {
       ...from,
       ...p.arrows
         .filter(a => main.includes(a.b) || main.includes(a.a))
-        .flatMap(x => facts(x)),
+        .flatMap(x => factsOf(map, x)),
     ];
   }
-  const f = from.find(x => isOf(x, item)) || from[0];
+  const f = from.find(x => isOf(x, item)) ?? from[0];
   if (f) got.words = {id: f.id, q: f.q, a: f.a, page: pageOf(f, items)};
   return got;
 }
@@ -274,7 +324,10 @@ function around(map, {n, p, main}, item, items) {
  * What the main screen draws a whole map from: its panels, and what the book
  * says about each part of it.
  */
-function whole(map, items) {
+function whole(
+  map: ConceptMap | null,
+  items: readonly Section[],
+): WholeMap | null {
   if (!map) return null;
   return {
     panels: map.panels,

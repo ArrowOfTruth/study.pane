@@ -15,48 +15,92 @@
 //   taken out when it's read or pasted, since a note can come from another
 //   device, and a page from anywhere.
 import * as dates from './dates.ts';
-import {YOURS} from './yours.ts';
+import type {Course, DeviceFile, Side} from './list.ts';
+import {hasFields, isNumber, sure, wordsOf} from './sure.ts';
+import type {Kind} from './yours.ts';
+import {addKind} from './yours.ts';
 
 const FORMAT = 1;
 const KEY = /^(lec|lab)\/\d{4}-\d\d-\d\d$/;
 
-const blank = course => ({version: FORMAT, course, notes: {}});
-const fits = n =>
-  !!n &&
-  typeof n.html === 'string' &&
-  Number.isFinite(n.at) &&
-  !!n.saw &&
-  typeof n.saw === 'object';
+/** A version of a note. saw: the versions it was made from, by device. */
+export interface Note {
+  readonly html: string;
+  readonly at: number;
+  readonly saw: Readonly<Record<string, number>>;
+}
+/** The same, with the device it's from. */
+export interface Version extends Note {
+  readonly device: string;
+}
+/** A note as it's shown. both: two devices typed in it at the same time. */
+export interface ShownNote extends Note {
+  readonly both: boolean;
+}
+/** A class with notes, as the main screen lists it. */
+export interface ClassNote {
+  readonly c: Course;
+  readonly side: Side;
+  readonly day: string;
+  /** The typed note, or null. */
+  readonly typed: Note | null;
+  /** The written part's files. */
+  readonly written: string[];
+}
+/** A device's file. */
+export interface NotesFile {
+  readonly version?: number;
+  readonly course?: string | undefined;
+  readonly notes: Record<string, Note>;
+}
+/** One note, as it's saved. last: the version this page put there before. */
+export interface NotesChange {
+  readonly key: string;
+  readonly note: Note;
+  readonly last?: number;
+}
+/** What waits to be saved: only the newest version of each note. */
+export type NotesWaiting = Record<string, [note: Note, last: number]>;
+
+const blank = (course?: string): NotesFile => ({
+  version: FORMAT,
+  course,
+  notes: {},
+});
+const fits = (n: unknown): n is Note =>
+  hasFields(n) &&
+  typeof n['html'] === 'string' &&
+  isNumber(n['at']) &&
+  hasFields(n['saw']);
 /**
  * A device's file. It throws when it can't be read, or a newer version wrote
  * it, so it's never written over.
  */
-function parse(text) {
-  const d = JSON.parse(text);
-  if (!d || typeof d !== 'object' || !d.notes || typeof d.notes !== 'object') {
+function parse(text: string): NotesFile {
+  const d: unknown = JSON.parse(text);
+  if (!hasFields(d) || !hasFields(d['notes'])) {
     throw new Error('not a file of notes');
   }
-  if (d.version > FORMAT) {
+  if (Number(d['version']) > FORMAT) {
     throw new Error('a newer version of the pane wrote it');
   }
-  return {
-    ...d,
-    notes: Object.fromEntries(
-      Object.entries(d.notes).filter(([k, n]) => KEY.test(k) && fits(n)),
-    ),
-  };
+  const notes: Record<string, Note> = {};
+  for (const [k, n] of Object.entries(d['notes'])) {
+    if (KEY.test(k) && fits(n)) notes[k] = n;
+  }
+  return {...d, notes};
 }
 /**
  * Put a version in this device's own file. `last`: the one this page put there
  * before. If another page here put one there meanwhile, that text stays too,
  * under it.
  */
-function put(d, key, note, device, last = 0) {
+function put(d: NotesFile, key: string, note: Note, device: string, last = 0) {
   const was = d.notes[key];
   const lost =
     was &&
     was.at !== last &&
-    was.at > (note.saw[device] || 0) &&
+    was.at > (note.saw[device] ?? 0) &&
     was.html !== note.html &&
     !empty(was.html);
   d.notes[key] = lost
@@ -66,16 +110,20 @@ function put(d, key, note, device, last = 0) {
 }
 // A change is { key, note, last }, as for put(). Only the newest version waits,
 // over the one that's in the file.
-YOURS.notes = {
+export const KIND: Kind<NotesFile, NotesChange, NotesWaiting> = {
   what: 'notes',
   ext: '.notes',
   safe: 'notes.json',
   blank,
   parse,
-  fits: x => !!x && KEY.test(x.key) && fits(x.note),
+  fits: (x): x is NotesChange =>
+    hasFields(x) &&
+    typeof x['key'] === 'string' &&
+    KEY.test(x['key']) &&
+    fits(x['note']),
   add: (waits, {key, note, last}) => ({
     ...waits,
-    [key]: [note, waits?.[key] ? waits[key][1] : last || 0],
+    [key]: [note, waits?.[key]?.[1] ?? last ?? 0],
   }),
   join: (d, waits, me) => {
     for (const [key, [note, last]] of Object.entries(waits)) {
@@ -84,11 +132,13 @@ YOURS.notes = {
   },
   both: (d, other, me) => {
     for (const [key, note] of Object.entries(other.notes)) {
-      d.notes[key] = d.notes[key] ? twice(d.notes[key], note, me) : note;
+      const mine = d.notes[key];
+      d.notes[key] = mine ? twice(mine, note, me) : note;
     }
   },
   mark: d => Object.values(d.notes).map(x => x.at),
 };
+addKind('notes', KIND);
 // How each level of a list looks, from the first one in. This is the only place
 // that says so: a note keeps just how far in each line is, so a change here
 // changes every note there is, at once. A name is one of CSS's own ways to
@@ -98,29 +148,33 @@ const LEVELS = {
   ol: ['upper-roman', 'decimal', 'upper-alpha', 'lower-alpha', ...BULLETS],
   ul: BULLETS,
 };
+/** How level n of a list looks, from 0. */
+const lookOf = (all: readonly string[], n: number) =>
+  all[n] ?? sure(BULLETS[(n - all.length) % BULLETS.length]);
 const levels = () =>
   Object.entries(LEVELS)
     .flatMap(([t, all]) =>
       Array.from({length: 15}, (_, n) => {
-        const look = all[n] || BULLETS[(n - all.length) % BULLETS.length];
+        const look = lookOf(all, n);
         return `.typed ${Array.from({length: n + 1}, () => t).join(' ')} { list-style-type: ${/^[a-z-]{2,}$/.test(look) ? look : `"${look}\\00a0\\00a0"`}; }`;
       }),
     )
     .join('\n');
-const empty = html => !html.replaceAll(/<[^>]*>|&nbsp;|\s/g, '');
+const empty = (html: string) => !html.replaceAll(/<[^>]*>|&nbsp;|\s/g, '');
 /**
  * One note from every device's version of it, [{ device, ...note }]: { html,
  * at, saw: all of them, for the version made from this one }.
  */
-function best(all) {
-  const saw = {};
+function best(all: readonly Version[]): ShownNote | null {
+  const saw: Record<string, number> = {};
   for (const v of all) {
-    for (const [d, at] of [...Object.entries(v.saw), [v.device, v.at]]) {
-      saw[d] = Math.max(saw[d] || 0, at);
+    for (const [d, at] of Object.entries(v.saw)) {
+      saw[d] = Math.max(saw[d] ?? 0, at);
     }
+    saw[v.device] = Math.max(saw[v.device] ?? 0, v.at);
   }
   const live = all
-    .filter(v => !all.some(w => w !== v && (w.saw[v.device] || 0) >= v.at))
+    .filter(v => !all.some(w => w !== v && (w.saw[v.device] ?? 0) >= v.at))
     .toSorted((a, b) => b.at - a.at);
   const [first, ...rest] = live;
   if (!first) return null;
@@ -146,14 +200,14 @@ function best(all) {
  * it was made from the other. If not, both texts are there, as in put(), and
  * this version has seen them both.
  */
-function twice(a, b, me) {
+function twice(a: Note, b: Note, me: string): Note {
   const [older, newer] = a.at > b.at ? [b, a] : [a, b];
-  if ((newer.saw[me] || 0) >= older.at) return newer;
-  if ((older.saw[me] || 0) >= newer.at) return older;
+  if ((newer.saw[me] ?? 0) >= older.at) return newer;
+  if ((older.saw[me] ?? 0) >= newer.at) return older;
   if (older.html === newer.html || empty(older.html)) return newer;
-  const saw = {...older.saw};
+  const saw: Record<string, number> = {...older.saw};
   for (const [device, at] of Object.entries(newer.saw)) {
-    saw[device] = Math.max(saw[device] || 0, at);
+    saw[device] = Math.max(saw[device] ?? 0, at);
   }
   return {
     ...newer,
@@ -166,16 +220,18 @@ function twice(a, b, me) {
  * Every note of a course, from [{ device, text }]: { notes: { key: best },
  * problems }.
  */
-function gather(files) {
-  const by = {};
-  const problems = [];
+function gather(files: readonly DeviceFile[]) {
+  const by: Record<string, Version[]> = {};
+  const problems: string[] = [];
   for (const {device, text} of files) {
     try {
       for (const [k, n] of Object.entries(parse(text).notes)) {
-        (by[k] ||= []).push({device, ...n});
+        const its = by[k] ?? [];
+        its.push({device, ...n});
+        by[k] = its;
       }
     } catch (e) {
-      problems.push(`${device} (${e.message})`);
+      problems.push(`${device} (${wordsOf(e)})`);
     }
   }
   return {
@@ -186,7 +242,7 @@ function gather(files) {
   };
 }
 // LEVELS' names, as a page's own list says them
-const COUNT = {
+const COUNT: Readonly<Record<string, string>> = {
   'upper-roman': 'I',
   decimal: '1',
   'upper-alpha': 'A',
@@ -198,20 +254,22 @@ const COUNT = {
  * Markdown can only count 1, 2, 3, so a list with numbers in it is written as a
  * page's own list, which counts by LEVELS at every level, the way it does here.
  */
-function markdown(html) {
-  const spaces = s => s.replaceAll(/&nbsp;|\u00A0/g, ' ');
-  const plain = s =>
+function markdown(html: string) {
+  const spaces = (s: string) => s.replaceAll(/&nbsp;|\u00A0/g, ' ');
+  const plain = (s: string) =>
     spaces(s)
       .replaceAll('&lt;', '<')
       .replaceAll('&gt;', '>')
       .replaceAll('&amp;', '&');
-  const lists = [];
-  const marks = {b: '**', i: '*', s: '~~'};
+  // the lists it's in now. n: the next line's number
+  const lists: Array<{tag: 'ul' | 'ol'; as: 'ul' | 'ol'; n: number}> = [];
+  const marks: Readonly<Record<string, string>> = {b: '**', i: '*', s: '~~'};
+  const ends = new Set(['u', 'mark', 'sub', 'sup']);
   // page: how many lists in, in one that's written as a page's own
   let out = '';
   let page = 0;
   // whether there's one with numbers in this one
-  const deep = (from, n = 1) => {
+  const deep = (from: number, n = 1) => {
     for (const m of html.slice(from).matchAll(/<(\/?)([uo])l\b[^>]*>/g)) {
       n += m[1] ? -1 : 1;
       if (n < 1) return false;
@@ -222,9 +280,13 @@ function markdown(html) {
   const line = () => {
     if (out && !out.endsWith('\n')) out += '\n';
   };
-  for (const {0: all, 1: close, 2: tag, 3: text, index} of html.matchAll(
-    /<(\/?)([a-z0-9]+)[^>]*>|([^<]+)/g,
-  )) {
+  for (const {
+    0: all,
+    1: close = '',
+    2: tag = '',
+    3: text,
+    index,
+  } of html.matchAll(/<(\/?)([a-z0-9]+)[^>]*>|([^<]+)/g)) {
     if (
       page ||
       ((tag === 'ol' ||
@@ -238,14 +300,15 @@ function markdown(html) {
       } else if (list && close) {
         page--;
         line();
-        out += `${pad()}</${lists.pop().as}>\n${page ? '' : '\n'}`;
+        out += `${pad()}</${lists.pop()?.as}>\n${page ? '' : '\n'}`;
       } else if (list) {
         line();
         if (!page && out && !out.endsWith('\n\n')) out += '\n';
-        const look = LEVELS[tag][lists.filter(x => x.tag === tag).length];
-        const as = COUNT[look] ? 'ol' : 'ul';
-        lists.push({tag, as});
-        out += `${pad()}<${as}${as === 'ol' ? ` type="${COUNT[look]}"` : ''}>\n`;
+        const its = LEVELS[tag];
+        const look = COUNT[its[lists.filter(x => x.tag === tag).length] ?? ''];
+        const as = look ? 'ol' : 'ul';
+        lists.push({tag, as, n: 1});
+        out += `${pad()}<${as}${look ? ` type="${look}"` : ''}>\n`;
         page++;
       } else if (tag === 'li') {
         if (close) {
@@ -256,27 +319,28 @@ function markdown(html) {
         }
       } else if (tag === 'br') {
         out += '<br>';
-      } else if (marks[tag] || ['u', 'mark', 'sub', 'sup'].includes(tag)) {
+      } else if (marks[tag] || ends.has(tag)) {
         out += `<${close}${tag}>`;
       }
     } else if (text !== undefined) {
       out += plain(text);
     } else if (marks[tag]) {
       out += marks[tag];
-    } else if (['u', 'mark', 'sub', 'sup'].includes(tag)) {
+    } else if (ends.has(tag)) {
       out += `<${close}${tag}>`;
     } else if (tag === 'ul' || tag === 'ol') {
       line();
       if (close) {
         lists.pop();
       } else {
-        lists.push(tag === 'ol' ? 1 : 0);
+        lists.push({tag, as: tag, n: 1});
       }
     } else if (tag === 'li') {
       line();
       if (!close) {
-        const n = lists.length - 1;
-        out += `${'  '.repeat(Math.max(0, n))}${lists[n] ? `${lists[n]++}.` : '-'} `;
+        const on = lists.at(-1);
+        const mark = on?.tag === 'ol' ? `${on.n++}.` : '-';
+        out += `${'  '.repeat(Math.max(0, lists.length - 1))}${mark} `;
       }
     } else if (tag === 'br') {
       out += '\n';
@@ -296,17 +360,18 @@ function markdown(html) {
  * Where a note's files are, from the course's folder:
  * "product/notes/lec/2027.01.19/kite.101.lec.2027.01.19.notes" and .pdf or .md.
  */
-function place(course, key) {
-  const [side, day] = key.split('/');
+function place(course: string, key: string) {
+  const [side, day = ''] = key.split('/');
   const d = day.replaceAll('-', '.');
   return `product/notes/${side}/${d}/${course}.${side}.${d}.notes`;
 }
 
 const NAMES = {lec: 'LEC', lab: 'LAB'};
-const title = (c, side) => `${c.name} ${NAMES[side]}`;
+const title = (c: {readonly name: string}, side: Side) =>
+  `${c.name} ${NAMES[side]}`;
 /** What's at the top of a class's pages for writing on. */
-const head = (c, key) =>
-  `${dates.say(key.slice(4), {weekday: 'short', month: 'long', day: 'numeric', year: 'numeric'})}      ${title(c, key.slice(0, 3))}`;
+const head = (c: {readonly name: string}, key: string) =>
+  `${dates.say(key.slice(4), {weekday: 'short', month: 'long', day: 'numeric', year: 'numeric'})}      ${title(c, key.startsWith('lec') ? 'lec' : 'lab')}`;
 
 export {
   FORMAT,

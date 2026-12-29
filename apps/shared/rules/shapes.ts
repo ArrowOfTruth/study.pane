@@ -10,7 +10,13 @@
 //               there's room (roomy). A phone on its side is one of these with
 //               no room
 
-export const shapeOf = (w, h) => {
+/** What the screen's shape is called, and whether the panel has room by it. */
+export interface Shape {
+  readonly is: 'small' | 'large' | 'horizontal';
+  readonly roomy: boolean;
+}
+
+export const shapeOf = (w: number, h: number): Shape => {
   const is = w <= 640 ? 'small' : h > w ? 'large' : 'horizontal';
   return {
     is,
