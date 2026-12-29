@@ -317,8 +317,20 @@ const shot = async (w: BrowserWindow, n: string) => {
     let i: NativeImage | null = null;
     let b: Buffer | null = null;
     for (let k = 0; k < 6; k++) {
-      i = await w.webContents.capturePage(undefined, {stayHidden: true});
+      i = await until(taken);
+      if (!i) throw why;
       const was = b;
+    // a window that has only just opened may have nothing to give yet: Chrome
+    // says UnknownVizError then, and has a picture a moment later
+    let why: unknown = null;
+    const taken = async () => {
+      try {
+        return await w.webContents.capturePage(undefined, {stayHidden: true});
+      } catch (e) {
+        why = e;
+        return null;
+      }
+    };
       b = i.toBitmap();
       if (was?.equals(b)) break;
       await wait(60);
