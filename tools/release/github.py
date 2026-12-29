@@ -56,7 +56,7 @@ import find_private
 import kinds
 import passed_tests as tested
 from repo import DEV, PANE, REPO, git
-from where import sure, utf8
+from where import utf8
 
 ABOUT = {
     'pens': 'pens and erasing',
@@ -76,8 +76,8 @@ TABLETS, SHORT = (
     16,
     150,
     # virtual tablets at once, each on a computer of its own, and how many seconds of tests are
-    # worth another one. GitHub gives 20 computers at a time (docs.github.com, Actions limits): the
-    # app, syncing, the windows, and the installer have the other four
+    # worth another one. GitHub gives 20 computers at a time (docs.github.com, Actions limits):
+    # syncing, the windows, the installer, and the smoke test have the other four
 )
 PASSED = 'android-app-that-passed-every-test'  # what the run leaves then
 TYPES = [
@@ -650,11 +650,6 @@ def test() -> None:
     ), 'none has much more to do than the others'
     flow = (PANE / '.github/workflows/tests.yml').read_text(encoding='utf-8')
     assert flow.count(f"-f context='{GATE}'") == 1, 'the last job of tests.yml gives that mark'
-    jobs = re.findall(r'(?m)^  ([\w-]+):(?: *#.*)?\n    (?:name|needs):', flow)
-    gate = sure(re.search(r'(?ms)^  gate:.*?needs: \[(.*?)\]', flow))[1].split(', ')
-    assert set(jobs) - {'gate', 'all', 'package'} == set(gate), (
-        'it waits for every part that tests something'
-    )
     a = ask({'windows': 'w', 'tablet': 't'}, {'windows': ['x'], 'tablet': []}, {})
     assert a['app'] and a['tablet'] == [] and a['windows'] == ['x'], (
         'the app is signed at the end, whatever was left'

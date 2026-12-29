@@ -5,13 +5,14 @@ GitHub, Git, and the app are all made up here.
 
 import json
 import os
+import re
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, override
 from unittest import mock
 
 import github
-from standins import Case, Programs
+from standins import PANE, Case, Programs
 
 BRANCH = 'feat/computer-syncs-without-onedrives-program'
 NOW: dict[str, dict[str, Any]] = {
@@ -34,6 +35,41 @@ def job(n: int, name: str, went: str, status: str = 'completed') -> dict[str, An
         'started_at': '2026-12-28T10:00:00Z',
         'completed_at': '2026-12-28T10:03:00Z',
     }
+
+
+LAST = {'all', 'gate', 'package'}  # the jobs of tests.yml that need every test to have passed
+PREPARE = {'plan', 'made-up'}  # and the ones that test nothing themselves
+
+
+def jobs(flow: str) -> dict[str, tuple[set[str], str]]:
+    """Return each job of a workflow, by its text: the jobs it names in needs, and its if."""
+    out: dict[str, tuple[set[str], str]] = {}
+    inside = flow.split('\njobs:\n', 1)[1]
+    for part in re.split(r'(?m)^  (?=[\w-]+:)', inside)[1:]:
+        needs = re.search(r'(?m)^    needs:\s*(\[[^\]]*\]|[\w-]+)', part)
+        when = re.search(r'(?m)^    if: *(.*)', part)
+        its: set[str] = set(re.findall(r'[\w-]+', needs[1])) if needs else set()
+        out[part.split(':', 1)[0]] = its, str(when[1]) if when else ''
+    return out
+
+
+def not_waited_for(flow: str) -> list[str]:
+    """Find what lets a job of LAST go on although a test failed, was stopped, or still runs."""
+    its = jobs(flow)
+    tests = set(its) - LAST - PREPARE
+    wrong = [f'{last} does not wait for {n}' for last in LAST for n in tests - its[last][0]]
+    # with cancelled() or failure() in it, an if is also looked at after a job that failed
+    for last in LAST - {'gate'}:
+        wrong += [
+            f'{last} goes on after {x}'
+            for x in ('cancelled', 'failure')
+            if f'!{x}()' not in its[last][1]
+        ]
+    gate = flow[flow.index('\n  gate:') :]
+    # it always runs, and looks itself at how each of the jobs in its needs ended
+    if "join(needs.*.result, ' ')" not in gate or '*failure*|*cancelled*) exit 1' not in gate:
+        wrong.append('gate does not look at how they ended')
+    return sorted(wrong)
 
 
 class GitHub(Case):
@@ -291,6 +327,41 @@ class Checking(GitHub):
         self.assertIn('What it left: gh run download 7', self.printed.getvalue())
         self.stops('No such test', github.repeat, BRANCH, 'zz')
         self.stops('A branch is named', github.repeat, 'main', 'front')
+
+
+class Waiting(Case):
+    """Which jobs of tests.yml wait for which others."""
+
+    flow = (PANE / '.github/workflows/tests.yml').read_text(encoding='utf-8')
+
+    def test_nothing_goes_out_with_a_failed_test(self) -> None:
+        """The app that's kept, the mark for main, and the release wait for every test."""
+        self.assertEqual(not_waited_for(self.flow), [])
+        its = jobs(self.flow)
+        self.assertLessEqual({'own', 'app', 'sync', 'smoke', 'tablet', 'windows'}, set(its))
+        self.assertEqual(its['gate'][0], set(its) - LAST, 'and the mark for what prepares them')
+
+    def test_the_tablets_start_beside_the_smoke_test(self) -> None:
+        """The virtual tablets start as soon as the app is built, as the smoke test does."""
+        its = jobs(self.flow)
+        self.assertEqual(its['tablet'][0], {'plan', 'app'})
+        self.assertEqual(its['smoke'][0], {'plan', 'app'})
+
+    def test_a_job_that_is_not_waited_for_is_found(self) -> None:
+        """One that isn't waited for is found, and so is a last job that goes on regardless."""
+        for last in ('all', 'package'):
+            part = self.flow.index(f'\n  {last}:')
+            before, after = self.flow[:part], self.flow[part:]
+            said = not_waited_for(before + after.replace(' smoke,', '', 1))
+            self.assertEqual(said, [f'{last} does not wait for smoke'])
+            said = not_waited_for(before + after.replace('!failure()', 'true', 1))
+            self.assertEqual(said, [f'{last} goes on after failure'])
+        new = self.flow.replace('\n  gate:', '\n  new:\n    name: a new test\n\n  gate:')
+        self.assertEqual(not_waited_for(new), [f'{n} does not wait for new' for n in sorted(LAST)])
+        self.assertEqual(
+            not_waited_for(self.flow.replace('*failure*|', '')),
+            ['gate does not look at how they ended'],
+        )
 
 
 class OnGitHub(Case):

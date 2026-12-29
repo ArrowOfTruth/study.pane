@@ -135,7 +135,7 @@ jobs:
           PANE_AWAY: '${{ runner.temp }}/away'
         run: python3 tests/run.py integration syncing "${GITHUB_RUN_NUMBER}000" 300 # other rounds each time
 
-  smoke: # before the slow ones: none of them starts when this fails
+  smoke: # beside the other tests on a tablet, which take longer. When this fails, nothing is kept, marked as tested, or released
     name: 'Android: install the app, update the released version to it, uninstall it'
     needs: [plan, app]
     if: needs.plan.outputs.tablet != '[]'
@@ -182,8 +182,8 @@ jobs:
           if-no-files-found: ignore
           retention-days: 2
 
-  tablet:
-    needs: [plan, smoke]
+  tablet: # 16 at most. With smoke, syncing, the windows, and the installer that's the 20 computers GitHub gives at a time
+    needs: [plan, app]
     if: needs.plan.outputs.tablet != '[]'
     name: ${{ matrix.its.name }}
     runs-on: ubuntu-latest
@@ -403,7 +403,7 @@ jobs:
 
   all: # every test has passed on this very code, and here's the app they ran on. tools/release/github.py check signs it on the computer that asked
     name: 'every test passed: keep the Android app they ran on'
-    needs: [plan, own, app, sync, tablet, windows]
+    needs: [plan, own, app, sync, smoke, tablet, windows, installer]
     if: ${{ !cancelled() && !failure() && needs.plan.outputs.final == 'true' && needs.app.result == 'success' && needs.own.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -443,7 +443,7 @@ jobs:
 
   package: # only for main, and only here is the key that tablets know the app by: the environment gives it to no other branch
     name: "sign the app, release the new version, and renew the readme's pictures"
-    needs: [plan, own, app, sync, tablet, windows, installer]
+    needs: [plan, own, app, sync, smoke, tablet, windows, installer]
     if: ${{ !cancelled() && !failure() && github.ref == 'refs/heads/main' && needs.app.result == 'success' && needs.own.result == 'success' && needs.windows.result == 'success' && needs.installer.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 12
