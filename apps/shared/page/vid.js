@@ -191,7 +191,11 @@ seek.addEventListener('mousemove', e => {
     seek.title = clock(Math.min(1, Math.max(0, part)) * v.duration);
   }
 });
-const drawPlaying = () => $('view').classList.toggle('playing', !v.paused);
+const drawPlaying = () => {
+  $('view').classList.toggle('playing', !v.paused);
+  // the button is named by what a press would do
+  $('play').setAttribute('aria-label', v.paused ? 'Play' : 'Pause');
+};
 v.addEventListener('play', drawPlaying);
 v.addEventListener('pause', drawPlaying);
 v.addEventListener('volumechange', () => {
@@ -504,6 +508,8 @@ async function halt(why) {
   await pauseAndReport();
   v.removeAttribute('src');
   v.load();
+  // loading can drop the news that it paused: a press would play it now
+  $('play').setAttribute('aria-label', 'Play');
   say(why);
 }
 /**

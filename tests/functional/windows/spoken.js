@@ -1,6 +1,5 @@
-// What a screen reader is told when something happens that no focus says: that
-// a save failed, and nothing when it worked, and a flashcard's answer and the
-// next question.
+// What a screen reader is told: that a save failed, and nothing when it worked,
+// a flashcard's answer and the next question, and what the vid's button does.
 import {ipcMain} from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -102,5 +101,31 @@ export const run = async t => {
   await told('with its note', 'The front loop At the front.');
   await press('[data-k=g4]');
   await told('and at the end, that that was all', "That's all that was ready.");
+
+  // the vid's button is named by what it would do now
+  await js(m, "localStorage.setItem('answers','closed')");
+  await js(
+    m,
+    "pane.view().then(v=>pane.open('kite.101|'+v.courses.find(c=>c.code==='kite.101').groups.flatMap(g=>g.units).find(u=>u.scope==='ch.18').items.find(i=>i.type==='vid'&&/part 1/i.test(i.title)).id))",
+  );
+  const v = await until(() => byKind('vid')[0]);
+  await until(() =>
+    js(v, "!!info&&document.querySelector('video').readyState>2").catch(
+      () => 0,
+    ),
+  );
+  const named = async (is, what) => {
+    const name = () =>
+      js(v, "document.querySelector('#play').getAttribute('aria-label')");
+    await until(async () => (await name()) === is, 8000).catch(() => {});
+    say((await name()) === is, what, await name());
+  };
+  const press1 = () => js(v, "document.querySelector('#play').click()");
+  // a test's pane starts a vid by itself
+  await named('Pause', 'a vid that plays: Pause');
+  await press1();
+  await named('Play', 'one that is stopped: Play');
+  await press1();
+  await named('Pause', 'and playing again: Pause');
   t.app.exit(0);
 };

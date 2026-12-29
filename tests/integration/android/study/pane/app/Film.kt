@@ -136,6 +136,7 @@ internal class Film(private val on: Inside) {
     on.wait("the vid's end") { Its(vid).get<Boolean>("hasEnded") }
     on.press(PLAY)
     on.wait("it begins again", vid::isPlaying)
+    check(on.has("Pause") && !on.has(PLAY)) { "it says Play while it plays" }
     val other = MediaPlayer()
     does("ended", other) // an older one's end means nothing
     does("prepared", other)
@@ -273,6 +274,6 @@ internal class Film(private val on: Inside) {
     const val READY = "isReady"
     const val HEARD = "heard"
     const val STREAMED = "isStreamed"
-    const val PLAY = "Play or pause"
+    const val PLAY = "Play"
   }
 }

@@ -262,7 +262,7 @@ def semester() -> None:
             more('Vid')
             until(lambda: bounds('Vid window'), 'the vid')
             settle(2)
-            tap('Play or pause')
+            tap('Pause')
             if not small():
                 tap('Dock the vid left')
             settle(3)

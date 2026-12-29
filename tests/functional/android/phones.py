@@ -189,7 +189,7 @@ def phone_vid() -> None:
     opened(tools=False)
     more('Vid')
     until(lambda: red(pixel(shot(), (tablet.w // 2, tablet.top * 3))), 'the vid playing')
-    tap('Play or pause')
+    tap('Pause')
     v = until(lambda: bounds('Vid window'), 'the window')
     shot('phone.vid')
     assert (
@@ -233,11 +233,11 @@ def phone_vid() -> None:
     )
     settle(1)
     shot('phone.vid.whole')
-    fits_in('Back', 'Wksht', 'Play or pause', '10 seconds back', '10 seconds ahead', 'Full screen')
+    fits_in('Back', 'Wksht', 'Play', '10 seconds back', '10 seconds ahead', 'Full screen')
     size(*PHONE, wide=True)
     settle(1.5)
     shot('phone.vid.whole.wide')
-    fits_in('Back', 'Play or pause', 'Full screen')
+    fits_in('Back', 'Play', 'Full screen')
 
 
 @phone

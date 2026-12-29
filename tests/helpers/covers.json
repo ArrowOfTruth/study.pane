@@ -183,6 +183,7 @@
         "over.vid",
         "read",
         "slides",
+        "spoken",
         "vids",
         "zoom"
       ],
@@ -198,6 +199,7 @@
         "over.vid",
         "read",
         "slides",
+        "spoken",
         "vids"
       ],
       "apps/windows/page/settings.html": [

@@ -117,7 +117,7 @@ internal class Vid(activity: Activity, private val key: String, home: Room) :
     }
 
   init {
-    play = button("Play or pause", Icons.play(false)) { toggle() }
+    play = button("Play", Icons.play(false)) { toggle() }
     speed = word(words = "", name = "Speed") { faster() }
     begin()
     val head = row()
@@ -516,7 +516,8 @@ internal class Vid(activity: Activity, private val key: String, home: Room) :
   private fun showPlay() {
     play.setImageDrawable(Icons.play(isPlaying()))
     Look.main(play)
-    play.isSelected = isPlaying()
+    // named by what a press would do
+    play.contentDescription = if (isPlaying()) "Pause" else "Play"
   }
 
   private fun clock(ms: Int) {

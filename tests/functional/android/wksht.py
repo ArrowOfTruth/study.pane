@@ -449,7 +449,7 @@ def plays() -> None:
 
     assert at() == 0, 'it waits until you play it'
     names = fits_in(
-        'Back', 'Wksht', 'Mark completed', 'Play or pause', '10 seconds back', '1×', 'Full screen'
+        'Back', 'Wksht', 'Mark completed', 'Play', '10 seconds back', '1×', 'Full screen'
     )
     assert not {'Keys', 'Answers window', 'Unblur answers'} & set(names), names
     still = shot()
@@ -480,9 +480,9 @@ def plays() -> None:
     for _ in range(3):  # not to its end: there, Play starts it again
         tap('10 seconds ahead')
     assert at() == 30
-    tap('Play or pause')
+    tap('Play')
     until(lambda: '0:40 / 0:40' in screen(), 'its end')
-    tap('Play or pause')  # again from the start
+    tap('Play')  # again from the start
     until(lambda: red(pixel(shot(), (tablet.w // 2, low()))), 'the start of it')
     tap_at(tablet.w // 2, tablet.h // 2)  # on the picture
 
@@ -496,7 +496,7 @@ def plays() -> None:
     tap('Full screen')
     until(
         lambda: (
-            red(pixel(shot(), (tablet.w // 2, tablet.h - 100))) or 'Play or pause' not in screen()
+            red(pixel(shot(), (tablet.w // 2, tablet.h - 100))) or 'Play' not in screen().split()
         ),
         'the whole screen',
     )
@@ -793,7 +793,7 @@ def vid() -> None:
         lambda: any(red(pixel(shot(), (x, y))) for x, y in ((1500, 300), (1500, 400))),
         'the vid playing',
     )
-    tap('Play or pause')
+    tap('Pause')
     f = until(lambda: bounds('Vid window'), 'the window')
     shot('vid.float')
     assert f[0] > 900 and f[1] >= tablet.top and 600 < f[2] - f[0] < 900, f
@@ -838,7 +838,7 @@ def vid() -> None:
     tap('Close the vid')
     until(lambda: bounds('Vid window') is None, 'the window closed')
     more('Vid')
-    tap('Play or pause')
+    tap('Pause')
     assert until(lambda: bounds('Vid window'), 'the window') == t, 'it should open where it was'
     tap('Dock the vid right')
     r = bounds('Vid window')
@@ -846,7 +846,7 @@ def vid() -> None:
     tap('10 seconds back')  # from the start, however long the vid played before
     tap('10 seconds back')
     tap('10 seconds ahead')  # which is page 2
-    play_ = middle('Play or pause')
+    play_ = middle('Play')
     sh(
         f'input tap {play_}; sleep 5; input tap {play_}'
     )  # both from the tablet itself, so a slow computer doesn't make it play longer

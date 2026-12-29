@@ -75,7 +75,7 @@ def spoken() -> None:
     chapter()
     bad += buttons('a chapter')
     sh(f"am start -W -n {APP}/.VidActivity --es key '{KEY}'")
-    until(lambda: 'Play or pause' in screen(), 'the vid')
+    until(lambda: 'Play' in screen().split(), 'the vid')
     bad += buttons('a vid')
     press('back')
     opened()

@@ -1705,10 +1705,10 @@ def costs() -> None:
                 'the vid from OneDrive',
                 40,
             )
-            tap('Play or pause')
+            tap('Play')
             charge(True)
             says('so the vid stopped')
-            tap('Play or pause')
+            tap('Play')
             says('It plays on Wi-Fi')
             press('back')
             sh(f'am start -W -n {APP}/.DriveActivity')
@@ -1983,7 +1983,7 @@ def downloads() -> None:
             40,
         )
         assert top() == 'VidActivity'
-        tap('Play or pause')
+        tap('Play')
         press('back')
 
         sh(f'am start -W -n {APP}/.DriveActivity')

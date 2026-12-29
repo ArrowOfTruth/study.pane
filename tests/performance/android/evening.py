@@ -19,7 +19,7 @@ def evening() -> None:
         opened()
         leave()
         sh(f"am start -W -n {APP}/.VidActivity --es key '{KEY}'")
-        until(lambda: 'Play or pause' in screen(), 'the vid')
+        until(lambda: 'Play' in screen().split(), 'the vid')
         press('back')
         until(lambda: top() != 'VidActivity', 'leaving the vid')
 
