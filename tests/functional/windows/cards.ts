@@ -5,9 +5,11 @@ import {nativeImage} from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
 import {readOwn, sure} from '../../../apps/shared/rules/sure.ts';
-import {HOME} from '../../../apps/windows/where.ts';
 import type {WindowTest} from '../../helpers/window.kit.ts';
 
+// the courses that every test has. A copy for this one, which files slides
+const FROM = sure(process.env['STUDY_PANE_COURSES']);
+const MINE = path.join(sure(process.env['STUDY_PANE_LOCAL']), 'courses');
 // a flashcard's answer: its id, what you said, when, and how long you took
 type Answer = [string, number, number, number];
 // what only some of the made-up flashcards have
@@ -590,16 +592,14 @@ export const run: WindowTest['run'] = async t => {
   await js(m, 'side(true);draw()');
   await calm();
   await shot(m, 'phone.list');
-  // the professor's slides that have what a flashcard asks, on the computer. In
-  // a course the other tests leave alone, since this writes a file into it
+  // the professor's slides that have what a flashcard asks, on the computer
   const W = 'wool.130';
   const UW = `${W}/lec/ch.01`;
-  const home = sure(HOME);
-  const added = path.join(home, W, 'source/slides');
+  const added = path.join(MINE, W, 'source/slides');
   const name = `${W}.ch.01.professor.lecture.pdf`;
   fs.mkdirSync(path.join(added, 'lec/ch.01/professor'), {recursive: true});
   fs.copyFileSync(
-    path.join(home, W, 'source/reading/heddle/chapters/ch.01.fleece.pdf'),
+    path.join(MINE, W, 'source/reading/heddle/chapters/ch.01.fleece.pdf'),
     path.join(added, 'lec/ch.01/professor', name),
   );
   const courses: Record<string, object> = list.courses;
@@ -649,6 +649,13 @@ export const run: WindowTest['run'] = async t => {
     'and GS opens them at that slide',
   );
   s3?.close();
-  fs.rmSync(added, {recursive: true, force: true});
+  say(
+    !fs.existsSync(path.join(FROM, W, 'source/slides')),
+    'the courses that every test has stay as they are',
+  );
   t.app.exit(0);
+};
+export const before: WindowTest['before'] = () => {
+  fs.cpSync(FROM, MINE, {recursive: true, preserveTimestamps: true});
+  process.env['STUDY_PANE_COURSES'] = MINE;
 };
