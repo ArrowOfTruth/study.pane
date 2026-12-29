@@ -2,11 +2,14 @@ package study.pane.app
 
 import android.net.Network
 import java.net.InetAddress
+import java.net.InetSocketAddress
 import java.net.ServerSocket
 import java.net.Socket
+import java.net.SocketAddress
 import java.net.URI
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
+import javax.net.SocketFactory
 import kotlin.concurrent.thread
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -90,6 +93,70 @@ internal class WireTest : Answered() {
     its.next({ line, _ -> line.getOutputStream().write(ByteArray(9000) { 'x'.code.toByte() }) })
     assertEquals("no answer", no())
     assertEquals("OneDrive gave no address for it.", no("mailto:x"))
+  }
+
+  /** A connection on which every address leads to this port. It keeps the ones asked for. */
+  private class Led(private val to: Int, private val ports: MutableList<Int>) : Network() {
+    override val socketFactory: SocketFactory
+      get() =
+        object : SocketFactory() {
+          override fun createSocket(): Socket =
+            object : Socket() {
+              override fun connect(endpoint: SocketAddress, timeout: Int) {
+                ports += (endpoint as InetSocketAddress).port
+                super.connect(InetSocketAddress(endpoint.address, to), timeout)
+              }
+            }
+
+          override fun createSocket(host: String, port: Int): Socket = createSocket()
+
+          override fun createSocket(host: InetAddress, port: Int): Socket = createSocket()
+
+          override fun createSocket(
+            host: String,
+            port: Int,
+            from: InetAddress,
+            local: Int,
+          ): Socket = createSocket()
+
+          override fun createSocket(
+            host: InetAddress,
+            port: Int,
+            from: InetAddress,
+            local: Int,
+          ): Socket = createSocket()
+        }
+  }
+
+  @Test
+  fun `an address without a port goes to the usual one, and only its name is said`() {
+    val ports = mutableListOf<Int>()
+    var said = emptyList<String>()
+    val answer = begin { it.say("hi") }
+    its.next({ line, heads ->
+      said = heads
+      answer(line, heads)
+    })
+    val hears = { at: String, to: Int ->
+      Wire.open(Led(to, ports), URI.create(at)) {}.use(Wire::read)
+    }
+    assertEquals("hi", hears("http://127.0.0.1/?t=1", URI.create(its.at).port))
+    assertTrue("Host: 127.0.0.1" in said, "$said")
+    ServerSocket(0, 1, InetAddress.getLoopbackAddress()).use { other ->
+      thread(isDaemon = true) { other.accept().close() }
+      wrong { hears("https://127.0.0.1/", other.localPort) } // this one can't speak that way
+    }
+    assertEquals(listOf(80, 443), ports)
+  }
+
+  @Test
+  fun `a safe one is only opened with the one it's meant for`() {
+    Safe(folder).use { safe ->
+      assertEquals("hi", open("https://localhost:${safe.port}/").use(Wire::read))
+      // It's trusted, but its name is another
+      assertTrue("127.0.0.1" in no("https://127.0.0.1:${safe.port}/"))
+      assertEquals(1, safe.asked)
+    }
   }
 
   @Test

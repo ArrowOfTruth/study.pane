@@ -6,9 +6,9 @@ import java.net.URLConnection
 import javax.net.SocketFactory
 
 /** A connection, and what it can. */
-class Network(@Volatile var can: NetworkCapabilities? = NetworkCapabilities()) {
+open class Network(@Volatile var can: NetworkCapabilities? = NetworkCapabilities()) {
   /** Opens lines on it. */
-  val socketFactory: SocketFactory
+  open val socketFactory: SocketFactory
     get() = SocketFactory.getDefault()
 
   /** Opens an address on it. */
