@@ -245,10 +245,29 @@ async function go() {
   }
 
   // The installer opens the pane before it's over itself, and Windows deletes no
-  // program that runs. So only a start after that can clear its folder, which is
-  // all the pane promises (clear, in update.ts)
+  // program that runs, and no folder that something, such as its virus scanner,
+  // still has open. The pane clears what it can then, and the rest at a later
+  // look or start (clear, in update.ts). So each start here comes once nothing
+  // holds the folder: only then can it be given another name
+  const free = async () => {
+    const other = `${held}.free`;
+    const named = (at: string, to: string) => () => {
+      fs.renameSync(at, to);
+      return true;
+    };
+    await until(named(held, other), "nothing holds the installer's folder");
+    await until(named(other, held), 'and it has its name again');
+  };
+  const left = () =>
+    fs.existsSync(held)
+      ? fs
+          .readdirSync(held, {recursive: true, withFileTypes: true})
+          .filter(f => !f.isDirectory())
+          .map(f => f.name)
+      : [];
   await until(() => !holds(), 'its installer is over');
   await stop();
+  if (fs.existsSync(held)) await free();
   fs.rmSync(list);
   fs.rmSync(path.join(tried, 'after.json'), {force: true});
   open();
@@ -262,15 +281,23 @@ async function go() {
     'what the older one kept is there, and the same',
   );
   try {
-    await until(() => !fs.existsSync(held), "and doesn't keep the installer");
+    await until(() => !left().length, 'and keeps no file of the installer');
   } catch (e) {
-    const there = fs.readdirSync(held, {recursive: true}).join(', ');
     throw new Error(
-      `the folder has: ${there || 'nothing'}. What runs from it: ${holds() || 'nothing'}`,
+      `the folder has: ${left().join(', ')}. What runs from it: ${holds() || 'nothing'}`,
       {cause: e},
     );
   }
   await stop();
+  if (fs.existsSync(held)) {
+    await free();
+    open();
+    await until(
+      () => !fs.existsSync(held),
+      'and the next start takes the empty folder away',
+    );
+    await stop();
+  }
 
   spawnSync(path.join(pane, 'Uninstall study.pane.exe'), ['/S']);
   await until(() => !fs.existsSync(exe), 'uninstalled');
