@@ -36,11 +36,29 @@ export const run = async t => {
     "and what it may ask for can't be changed by it",
   );
   const n = wins().length;
-  await js(
-    m,
-    "for(const u of ['https://example.org/a','file:///C:/Windows/System32/notepad.exe','ms-settings:']){const a=document.createElement('a');a.href=u;a.target='_blank';a.textContent='x';document.body.append(a);a.click();a.remove()};1",
-  );
-  await calm();
+  for (const u of [
+    'https://example.org/a',
+    'file:///C:/Windows/System32/notepad.exe',
+    'ms-settings:',
+  ]) {
+    await js(
+      m,
+      `{const a=document.createElement('a');a.href=${JSON.stringify(u)};a.target='_blank';a.id='x';a.style.cssText='position:fixed;z-index:999;left:200px;top:200px;width:90px;height:40px';document.body.append(a)};1`,
+    );
+    // pressed for real: a page can't press one itself (shut.in.js)
+    for (const type of ['mouseMove', 'mouseDown', 'mouseUp']) {
+      m.webContents.sendInputEvent({
+        type,
+        x: 220,
+        y: 220,
+        button: 'left',
+        clickCount: 1,
+      });
+      await t.wait(100);
+    }
+    await calm();
+    await js(m, 'x.remove()');
+  }
   say(
     wins().length === n && went.join(',') === 'https://example.org/a',
     'a website opens in the browser, never in a window of the pane, and nothing but a website goes out',

@@ -33,8 +33,9 @@ import {DEV, PANE, PROGRAM} from '../../apps/windows/where.js';
 const TESTS = path.resolve(import.meta.dirname, '..');
 // or another one
 const EXE = process.env.STUDY_PANE_EXE || path.join(PROGRAM, 'study.pane.exe');
-// shown for real, but see-through: hidden windows have no place
-const REAL = {places: true};
+// shown for real, but see-through: hidden windows have no place, and a PDF in
+// one can't be pressed
+const REAL = {places: true, 'shut.in': true};
 // vids don't start by themselves
 const PAUSED = {
   focus: true,

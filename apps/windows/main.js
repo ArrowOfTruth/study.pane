@@ -85,7 +85,32 @@ const TELL_TABLET = 60;
 // working on the code, never puts one with yours
 const NOTES = !ROOT ? null : LOCAL ? path.join(LOCAL, 'notes') : ROOT;
 
+// Chrome's own PDF viewer, in a frame of our page
+const VIEWER = 'chrome-extension://mhjfbmdgcfjbbpaeojofohoefgiehjai';
+/**
+ * Whether a page may do what Windows or Chrome asks leave for. None of ours
+ * needs any of it. The PDF viewer fills the screen with its Present, and saves
+ * a PDF you wrote on where you say.
+ */
+const allowed = (what, url) =>
+  ['fullscreen', 'fileSystem'].includes(what) && !!url?.startsWith(VIEWER);
+function guard() {
+  const its = session.defaultSession;
+  its.setPermissionRequestHandler((w, what, answer, d) =>
+    answer(allowed(what, d.requestingUrl)),
+  );
+  its.setPermissionCheckHandler((w, what, from, d) =>
+    allowed(what, d.requestingUrl || from),
+  );
+}
+app
+  .whenReady()
+  .then(guard) // before any window is there
+  .catch(failed);
+
 const BEHIND = COLORS.bg; // what's behind a window's page, before it's there
+const hasViewer = win =>
+  win.webContents.mainFrame.framesInSubtree.some(f => f.url.startsWith(VIEWER));
 function web(url) {
   if (/^https?:\/\//i.test(url)) shell.openExternal(url);
 }
@@ -943,8 +968,29 @@ function start() {
       clearTimeout(soon);
       remember(win);
     });
+    // A page of the web opens only when you press a link to it, once for each
+    // press. A map tells which one that was (typing.js)
+    let link = ''; // the one the mouse or the keyboard is on
+    let pressed = 0;
+    const press = () => {
+      pressed = Date.now();
+    };
+    win.webContents.on('update-target-url', (e, url) => {
+      link = url;
+    });
+    win.webContents.on('before-mouse-event', (e, m) => {
+      if (m.type === 'mouseDown' || m.type === 'mouseUp') press();
+    });
+    win.webContents.on('before-input-event', (e, k) => {
+      if (k.type === 'keyDown' && k.key === 'Enter') press();
+    });
+    const goTo = (url, sure = false) => {
+      const its = url === link && Date.now() - pressed < 5000;
+      pressed = 0;
+      if (kind !== 'map' && (its || sure)) web(url);
+    };
     win.webContents.setWindowOpenHandler(({url}) => {
-      web(url);
+      goTo(url);
       return {action: 'deny'};
     });
     // the pages stay put; a map's links open their own way
@@ -952,7 +998,9 @@ function start() {
       if (url.split('#')[0] === win.webContents.getURL().split('#')[0]) return;
       e.preventDefault();
       if (/^https?:/.test(url)) {
-        web(url);
+        // a PDF's own links: its viewer opens one only when it's pressed, and
+        // then no page of ours is the one that asks
+        goTo(url, !e.initiator && hasViewer(win));
       } else if (/^file:.*\.html(#|$)/i.test(url)) {
         const p = fileURLToPath(url.split('#')[0]);
         if (p.startsWith(ROOT) && fs.existsSync(p)) {
@@ -2550,6 +2598,12 @@ function start() {
   ipcMain.on('typing', (e, on) => {
     const win = BrowserWindow.fromWebContents(e.sender);
     if (win) win.typing = !!on;
+  });
+  // a link to a page of the web that you pressed in a map (typing.js)
+  ipcMain.on('web', (e, url) => {
+    if (BrowserWindow.fromWebContents(e.sender)?.kind === 'map') {
+      web(String(url));
+    }
   });
   // Settings waits for a new key: none of them is one of the pane's
   ipcMain.on('catching', (e, on) => {

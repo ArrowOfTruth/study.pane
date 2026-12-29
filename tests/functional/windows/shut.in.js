@@ -1,5 +1,7 @@
 // What's in a course's folder can come from anyone: a study guide is only ever
-// read, and a map has itself and nothing else.
+// read, and a map has itself and nothing else. And no page may do what it asks
+// leave for, or opens the browser: only you do, with a link that you press.
+import {shell} from 'electron';
 import fs from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
@@ -14,6 +16,21 @@ const GUIDE = path.join(
 );
 const MAPS = path.join(K, 'product/maps');
 const CONCEPT = path.join(MAPS, 'lec/ch.18/kite.101.ch.18.concept.map.html');
+const HANDOUT = path.join(
+  K,
+  'source/wkshts/lec/exam.01/professor/kite.101.exam.01.professor.handout.pdf',
+);
+/** A PDF of one page that's a link all over. */
+const linked = to =>
+  `%PDF-1.7
+1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj
+2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj
+3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 600 800]/Annots[4 0 R]>>endobj
+4 0 obj<</Type/Annot/Subtype/Link/Rect[0 0 600 800]/A<</S/URI/URI(${to})>>>>endobj
+trailer<</Root 1 0 R>>
+%%EOF`;
+const web = [];
+shell.openExternal = async u => web.push(u);
 const PORT = 22_000 + (process.pid % 19_000);
 const calls = []; // what reached this computer's own network
 const server = net.createServer(x => {
@@ -115,6 +132,85 @@ export const run = async t => {
     tried,
   );
   say(!calls.length, 'and nothing it sends goes anywhere', calls);
+
+  // the browser: not for a page, only for the link you press
+  const press = async (w, x, y) => {
+    const d = w.webContents.debugger;
+    if (!d.isAttached()) d.attach('1.3');
+    for (const type of ['mouseMoved', 'mousePressed', 'mouseReleased']) {
+      await d.sendCommand('Input.dispatchMouseEvent', {
+        type,
+        x,
+        y,
+        button: type === 'mouseMoved' ? 'none' : 'left',
+        clickCount: 1,
+      });
+      await t.wait(50);
+    }
+    await t.wait(300);
+  };
+  for (const [w, name] of [
+    [m, 'the main screen'],
+    [c, 'a map'],
+  ]) {
+    await js(
+      w,
+      "for(const n of ['one','two']){const a=document.createElement('a');a.href='https://example.org/'+n;a.textContent=n;a.id=n;a.style.cssText='position:fixed;z-index:999;width:90px;height:40px;top:200px;left:'+(n==='one'?200:400)+'px';document.body.append(a)};one.click();window.open(two.href);location=two.href;1",
+    );
+    await t.wait(500);
+    say(!web.length, `${name} opens no page of the web by itself`, web);
+    await press(w, 600, 220);
+    await js(w, 'two.click()');
+    await t.wait(300);
+    say(!web.length, 'also not when you press something else', web);
+    await press(w, 220, 220);
+    say(
+      web.splice(0).join(',') === 'https://example.org/one',
+      'the link you press opens, once',
+      web,
+    );
+    await js(w, 'one.remove();two.remove()');
+  }
+  await js(
+    m,
+    "pane.view().then(v=>{const g=v.courses.find(c=>c.code==='kite.101').groups.find(g=>g.id==='lec/exam.01');return pane.link('kite.101',g.id,g.links.findIndex(l=>/handout/i.test(l.label)))})",
+  );
+  const pdf = await until(() => byKind('pages')[0]);
+  await calm();
+  const [x, y] = pdf.getContentSize();
+  await press(pdf, x / 2, y / 2);
+  say(
+    web.splice(0).join(',') === 'https://example.org/pdf',
+    "and so does a PDF's",
+    web,
+  );
+
+  // what a page asks leave for
+  const asks =
+    "Promise.all([Notification.requestPermission(),new Promise(y=>navigator.geolocation.getCurrentPosition(()=>y('granted'),()=>y('denied'))),navigator.permissions.query({name:'clipboard-read'}).then(p=>p.state)])";
+  for (const w of [m, pdf]) {
+    const said = await js(w, asks);
+    say(
+      said.every(s => s === 'denied'),
+      'a page of the pane gets nothing it asks leave for',
+      said,
+    );
+  }
+  const viewer = pdf.webContents.mainFrame.framesInSubtree.find(f =>
+    f.url.startsWith('chrome-extension:'),
+  );
+  await viewer.executeJavaScript(
+    "document.querySelector('pdf-viewer').shadowRoot.querySelector('#toolbar').dispatchEvent(new CustomEvent('present-click'))",
+    true,
+  );
+  say(
+    !!(await until(() =>
+      viewer.executeJavaScript(
+        "!!document.querySelector('pdf-viewer').shadowRoot.fullscreenElement",
+      ),
+    )),
+    'and a PDF still fills the screen',
+  );
   t.app.exit(0);
 };
 export const before = () => {
@@ -128,6 +224,8 @@ export const before = () => {
     path.join(K, 'on.html'),
     "<!doctype html><title>on</title><script>top.postMessage('on','*')</script>",
   );
+  fs.mkdirSync(path.dirname(HANDOUT), {recursive: true});
+  fs.writeFileSync(HANDOUT, linked('https://example.org/pdf'));
   server.listen(PORT, '127.0.0.1');
   const map = fs.readFileSync(CONCEPT, 'utf8');
   const there = `127.0.0.1:${PORT}`;
