@@ -1,5 +1,5 @@
 # The study pane's tests and its Android app. tools/release/github.py says how it works, and `tools/release/github.py check` starts it.
-name: 'test every part of the study pane, and release it from main'
+name: 'Test and release the study pane'
 # a run on main goes by its commit's title, and one on a branch by what tools/release/github.py check was told is new. A push to a branch runs nothing by itself
 run-name: ${{ inputs.what }}
 on:
