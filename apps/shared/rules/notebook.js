@@ -82,6 +82,11 @@ YOURS.notes = {
       put(d, key, note, me, last);
     }
   },
+  both: (d, other, me) => {
+    for (const [key, note] of Object.entries(other.notes)) {
+      d.notes[key] = d.notes[key] ? twice(d.notes[key], note, me) : note;
+    }
+  },
   mark: d => Object.values(d.notes).map(x => x.at),
 };
 // How each level of a list looks, from the first one in. This is the only place
@@ -134,6 +139,27 @@ function best(all) {
     at: first.at,
     saw,
     both: more.length > 0,
+  };
+}
+/**
+ * One note from two versions of it by this same device. The newer one counts if
+ * it was made from the other. If not, both texts are there, as in put(), and
+ * this version has seen them both.
+ */
+function twice(a, b, me) {
+  const [older, newer] = a.at > b.at ? [b, a] : [a, b];
+  if ((newer.saw[me] || 0) >= older.at) return newer;
+  if ((older.saw[me] || 0) >= newer.at) return older;
+  if (older.html === newer.html || empty(older.html)) return newer;
+  const saw = {...older.saw};
+  for (const [device, at] of Object.entries(newer.saw)) {
+    saw[device] = Math.max(saw[device] || 0, at);
+  }
+  return {
+    ...newer,
+    html: `${newer.html}<div><br></div>${older.html}`,
+    at: newer.at + 1,
+    saw: {...saw, [me]: newer.at},
   };
 }
 /**

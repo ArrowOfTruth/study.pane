@@ -98,6 +98,7 @@ YOURS.colors = {
   parse,
   fits,
   join,
+  both: join,
   text: ({courses, items}) =>
     `${JSON.stringify({version: FORMAT, courses, items}, null, 1)}\n`,
   add: (waits, {list, is, at}) => join(waits || {}, {[list]: {is, at}}),

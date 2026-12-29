@@ -3,6 +3,7 @@
 // after that. All of it in folders that are thrown away, signed out, and with a
 // stand-in for Windows' recycle bin.
 import test from 'node:test';
+import {Progress} from '../../../apps/windows/progress.js';
 import {Syncing} from '../../../apps/windows/syncing/syncing.js';
 import {assert, folder, fs, path, put} from '../../helpers/unit.kit.js';
 
@@ -100,6 +101,89 @@ test("it never goes over what's newer in the new folder: both are there", async 
     'written there',
   );
   assert.equal(here(LIST), 'newer');
+  assert.ok(!fs.existsSync(from));
+});
+
+const DEVICES = path.posix.dirname(path.posix.dirname(MINE));
+const C = 'kite.101';
+/** This computer's own progress, answers, notes, and colors, in one folder. */
+const yours = at =>
+  new Progress(path.join(at, path.posix.dirname(DEVICES)), 'this.pc');
+const day = 'lec/2027-01-19';
+const typed = (p, html, at, seen) =>
+  p.kept.notes.keep(C, {
+    key: day,
+    note: {html, at, saw: seen ? {'this.pc': seen} : {}},
+    last: seen,
+  });
+
+for (const noted of [true, false]) {
+  test(`what you did in both folders is joined, as from two devices${noted ? '' : ', also when the move noted nothing'}`, async t => {
+    const {d, from, to, make, trash, names} = ground(t);
+    fs.rmSync(path.join(from, MINE));
+    const before = yours(from);
+    before.change(C, 'a', {done: '2027-01-19T10:00:00.000Z'});
+    before.record(C, {id: 'v', start: 1, seconds: 5});
+    before.kept.cards.keep(C, ['a', 1, 1000, 2]);
+    typed(before, 'the class', 1000);
+    assert.deepEqual(before.save(), []);
+    assert.equal(await make(from).move(to), '');
+    if (!noted) fs.rmSync(path.join(d, 'keep/moved.json'));
+    for (const [p, one, at] of [
+      [before, 'b', 3000],
+      [yours(to), 'c', 2000],
+    ]) {
+      p.change(C, one, {done: '2027-01-20T10:00:00.000Z'});
+      p.record(C, {id: 'v', start: at, seconds: 5});
+      p.kept.cards.keep(C, [one, 1, at, 2]);
+      typed(p, `the class, and ${one}`, at, 1000);
+      p.kept.colors.keep('all', {list: 'courses', is: {[C]: at / 1000}, at});
+      assert.deepEqual(p.save(), []);
+    }
+    const its = make(to);
+    await its.bring();
+    await its.clear(trash); // it looks once more
+    assert.ok(!fs.existsSync(from));
+    assert.deepEqual(names(MINE).toSorted(), [
+      'all.colors.json',
+      'kite.101.cards.json',
+      'kite.101.json',
+      'kite.101.notes.json',
+    ]);
+    const now = yours(to);
+    for (const id of ['a', 'b', 'c']) assert.ok(now.get(C).of(id).done, id);
+    const own = k => now.kept[k].own(k === 'colors' ? 'all' : C);
+    assert.deepEqual(
+      own('progress')
+        .log.map(x => x.start)
+        .toSorted(),
+      [1, 2000, 3000],
+    );
+    assert.deepEqual(
+      own('cards')
+        .answers.map(l => l[0])
+        .toSorted(),
+      ['a', 'b', 'c'],
+    );
+    assert.equal(
+      own('notes').notes[day].html,
+      'the class, and b<div><br></div>the class, and c',
+    );
+    assert.deepEqual(own('colors').courses, {is: {[C]: 3}, at: 3000});
+  });
+}
+
+test("progress that can't be joined stays beside it, and the pane says so", async t => {
+  const {from, to, make, trash, here, names, before} = ground(t);
+  assert.equal(await make(from).move(to), '');
+  const newer = '{"version": 99, "items": {}, "log": []}';
+  before(MINE, newer);
+  put(path.join(to, MINE), '{"items": {}, "log": []}');
+  await make(to).clear(trash);
+  assert.deepEqual(names(MINE), ['kite.101.copy.2.json', 'kite.101.json']);
+  assert.equal(here(MINE), '{"items": {}, "log": []}');
+  assert.equal(here(MINE.replace('.json', '.copy.2.json')), newer);
+  assert.deepEqual(yours(to).conflicts([C]), ['this.pc/kite.101.copy.2.json']);
   assert.ok(!fs.existsSync(from));
 });
 

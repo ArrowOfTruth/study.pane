@@ -54,6 +54,34 @@ function write(to, text) {
   }
 }
 
+/** A file of this kind, as text. */
+const said = (kind, d) =>
+  kind.text ? kind.text(d) : `${JSON.stringify(d, null, 1)}\n`;
+
+/**
+ * One device's own file from two versions of it, a and b, as text. at: its place
+ * in the courses' folder. Null when it isn't such a file, or when they can't be
+ * joined: one makes no sense, or a newer version of the pane wrote it.
+ */
+function joined(at, a, b) {
+  const [, me, name] =
+    /^study\.pane\/cloud\.sync\/progress\/devices\/([^/]+)\/([^/]+)\.json$/.exec(
+      at,
+    ) || [];
+  if (!name) return null;
+  const kinds = Object.values(YOURS);
+  const kind =
+    kinds.find(k => k.ext && name.endsWith(k.ext)) || kinds.find(k => !k.ext);
+  const [mine, other] = [a, b].map(f => fs.readFileSync(f, 'utf8'));
+  try {
+    const d = kind.parse(mine);
+    kind.both(d, kind.parse(other), me);
+    return said(kind, d);
+  } catch {
+    return null;
+  }
+}
+
 /**
  * One kind of what's yours, on this computer: what waits to be written, this
  * device's own files, and what every other device has.
@@ -144,12 +172,7 @@ class Kept {
     for (const course of Object.keys(this.waits)) {
       try {
         const d = this.own(course);
-        write(
-          this.file(course),
-          this.kind.text
-            ? this.kind.text(d)
-            : `${JSON.stringify(d, null, 1)}\n`,
-        );
+        write(this.file(course), said(this.kind, d));
         delete this.waits[course];
       } catch (e) {
         problems.push(`${course}${this.kind.ext}.json: ${e.message}`);
@@ -314,8 +337,9 @@ class Progress {
   }
 
   /**
-   * OneDrive's conflict copies (kite.101-MY-PC.json), which the pane doesn't
-   * read.
+   * The second copies, which the pane doesn't read: OneDrive's
+   * (kite.101-MY-PC.json), and the pane's own (kite.101.copy.2.json), of one
+   * that couldn't be joined.
    */
   conflicts(courses) {
     const ends = Object.values(YOURS)
@@ -343,6 +367,7 @@ class Progress {
                   c =>
                     f.startsWith(`${c}-`) ||
                     f.startsWith(`${c} `) ||
+                    f.startsWith(`${c}.copy.`) ||
                     ends.some(e => e && f.startsWith(`${c}${e}`)),
                 )),
           )
@@ -351,4 +376,4 @@ class Progress {
   }
 }
 
-export {Progress};
+export {Progress, joined};

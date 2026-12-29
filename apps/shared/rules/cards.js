@@ -174,6 +174,15 @@ const blank = course => ({version: FORMAT, course, answers: []});
 // a line for each, so a file is only ever added to
 const text = d =>
   `{"version":${FORMAT},"course":${JSON.stringify(d.course)},"answers":[\n${d.answers.map(l => JSON.stringify(l)).join(',\n')}\n]}\n`;
+const joinLines = (d, lines) => {
+  const had = new Set(d.answers.map(l => l.join('|')));
+  for (const l of lines) {
+    if (!had.has(l.join('|'))) {
+      had.add(l.join('|'));
+      d.answers.push(l);
+    }
+  }
+};
 // A change is one line.
 YOURS.cards = {
   what: 'answers',
@@ -184,15 +193,8 @@ YOURS.cards = {
   text,
   fits,
   add: (waits, line) => [...(waits || []), line],
-  join: (d, waits) => {
-    const had = new Set(d.answers.map(l => l.join('|')));
-    for (const l of waits) {
-      if (!had.has(l.join('|'))) {
-        had.add(l.join('|'));
-        d.answers.push(l);
-      }
-    }
-  },
+  join: joinLines,
+  both: (d, other) => joinLines(d, other.answers),
   mark: d => d.answers.length,
 };
 /** Every line of a course, from [{ device, text }]: { lines, problems }. */

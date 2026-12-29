@@ -165,6 +165,9 @@ function parse(text) {
 
 // A change is { id, patch, now, newest }, as for change(), or { sitting }: one
 // with a vid.
+const joinAll = (items, more) => {
+  for (const [id, e] of Object.entries(more)) items[id] = merge([items[id], e]);
+};
 YOURS.progress = {
   what: 'progress',
   ext: '',
@@ -182,10 +185,13 @@ YOURS.progress = {
     return waits;
   },
   join: (d, waits) => {
-    for (const [id, e] of Object.entries(waits.items)) {
-      d.items[id] = merge([d.items[id], e]);
-    }
+    joinAll(d.items, waits.items);
     d.log.push(...waits.log);
+  },
+  both: (d, other) => {
+    joinAll(d.items, other.items);
+    const had = new Set(d.log.map(x => JSON.stringify(x)));
+    d.log.push(...other.log.filter(x => !had.has(JSON.stringify(x))));
   },
   mark: d => Object.values(d.items).map(e => Object.values(e.set || {})),
 };

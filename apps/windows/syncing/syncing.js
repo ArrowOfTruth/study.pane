@@ -13,6 +13,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import {Cloud, Trouble, beside, hash, mb, passed} from './cloud.js';
+import {joined} from '../progress.js';
 import {OWN, courses} from '../where.js';
 
 // ms: how often it looks by itself; after the last change here; for several
@@ -45,11 +46,12 @@ const read = f => {
   }
 };
 const stat = f => fs.statSync(f, {throwIfNoEntry: false});
-function write(f, o) {
+function put(f, text) {
   fs.mkdirSync(path.dirname(f), {recursive: true});
-  fs.writeFileSync(`${f}.tmp`, `${JSON.stringify(o, null, 1)}\n`);
+  fs.writeFileSync(`${f}.tmp`, text);
   fs.renameSync(`${f}.tmp`, f);
 }
+const write = (f, o) => put(f, `${JSON.stringify(o, null, 1)}\n`);
 
 /**
  * drive: onedrive.js. live: makes the line that says when something changed
@@ -282,7 +284,8 @@ class Syncing {
   /**
    * After a move, before the pane works from the new folder: what was written in
    * the one before since it was copied comes too. Never over something newer:
-   * then both are there. What can't come is tried again at the next start.
+   * then both are there, and your progress is joined. What can't come is tried
+   * again at the next start.
    */
   async bring() {
     const {was, mine} = this.s;
@@ -321,6 +324,14 @@ class Syncing {
     const to = path.join(this.s.mine, ...p.split('/'));
     const there = fs.existsSync(to) ? await hash(to) : null;
     if (there === h) return;
+    if (there !== null && there !== first) {
+      // Read and written in one step, so nothing is saved in between
+      const both = joined(p, to, f);
+      if (both !== null) {
+        if (both !== fs.readFileSync(to, 'utf8')) put(to, both);
+        return;
+      }
+    }
     const at = there === null || there === first ? to : beside(to);
     fs.mkdirSync(path.dirname(at), {recursive: true});
     const part = `${at}.tmp`;

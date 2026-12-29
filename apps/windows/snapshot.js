@@ -112,7 +112,9 @@ function view(root, {courses, problems: missing}, progress, paths) {
   });
   for (const f of progress.conflicts(courses.map(c => c.code))) {
     problems.push(
-      `OneDrive made a second copy of your progress: ${f}. The pane isn't reading it.`,
+      /\.copy\.\d+\.json$/.test(f)
+        ? `There's a second copy of your progress that couldn't be joined with the other: ${f}. The pane isn't reading it.`
+        : `OneDrive made a second copy of your progress: ${f}. The pane isn't reading it.`,
     );
   }
   return {courses: out, problems: [...missing, ...problems]};

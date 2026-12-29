@@ -18,6 +18,9 @@
 //                      undefined at first
 //   join(d, waits, me) put what waits in this device's file. me: the device.
 //                      Doing it twice is the same as once
+//   both(d, other, me) put another version of this same device's file in it: it
+//                      was changed in two folders at once. Nothing you did in
+//                      either is lost. Twice is the same as once here too
 //   safe               the file on this computer that has what waits, in case
 //                      it stops. Without it, there's none: it's saved every few
 //                      seconds
