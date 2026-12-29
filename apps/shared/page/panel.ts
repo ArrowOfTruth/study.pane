@@ -119,6 +119,8 @@ function sorry(says: string, kind: string, u?: Unit | null) {
         {
           'data-k': 'retry',
           onclick: () => {
+            // what it kept may be what's wrong
+            parts.its(kind).forget?.();
             state.shows = '';
             void frame();
           },

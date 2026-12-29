@@ -77,12 +77,9 @@ export const run: WindowTest['run'] = async t => {
     );
   }
   // it can be read, but nothing is on it to draw
-  const course = async (its: unknown) => {
-    now('courseMap', () => its);
-    await js(m, "for (const p of parts.all) p.forget?.(); look('calendar')");
-    await js(m, "look('course.map')");
-  };
-  await course([]);
+  now('courseMap', () => []);
+  await js(m, "for (const p of parts.all) p.forget?.(); look('calendar')");
+  await js(m, "look('course.map')");
   say(
     !!(await until(async () =>
       (await says()).startsWith("This can't be shown: "),
@@ -90,7 +87,8 @@ export const run: WindowTest['run'] = async t => {
     'a map with nothing on it says so, with Try again, never an empty panel',
     await says(),
   );
-  await course(real.courseMap);
+  now('courseMap', () => real.courseMap);
+  await press('retry');
   say(
     !!(await until(async () =>
       js<boolean>(
@@ -98,7 +96,7 @@ export const run: WindowTest['run'] = async t => {
         "!!fit.querySelector('.course .chap')&&!fit.querySelector('.sorry')",
       ),
     )),
-    'and it shows once it has something',
+    'and Try again reads it again, and shows it once it has something',
   );
   // or as the page it was built as
   now('map', fails);
