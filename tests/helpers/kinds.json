@@ -151,6 +151,7 @@
       "keys": ["windows", "accessibility", "usability"],
       "list": ["windows", "reliability"],
       "look": ["windows", "compatibility", "usability"],
+      "map.narrow": ["windows", "accessibility", "usability"],
       "marks": ["windows"],
       "names": ["windows", "accessibility"],
       "notes": ["windows", "reliability"],

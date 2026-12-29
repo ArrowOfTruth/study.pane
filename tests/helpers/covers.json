@@ -104,7 +104,14 @@
       "apps/shared/page/classnotes.js": ["notes", "semester"],
       "apps/shared/page/guide.js": ["list", "look"],
       "apps/shared/page/course.js": ["here", "look", "trouble"],
-      "apps/shared/page/map.js": ["cards", "here", "list", "look", "trouble"],
+      "apps/shared/page/map.js": [
+        "cards",
+        "here",
+        "list",
+        "look",
+        "map.narrow",
+        "trouble"
+      ],
       "apps/shared/rules/maps.js": ["cards", "here", "list", "look", "trouble"],
       "apps/windows/maps.js": ["cards", "here", "list", "look", "trouble"],
       "apps/windows/page/typing.js": ["keys", "list"],

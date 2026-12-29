@@ -5435,9 +5435,16 @@ input[type='range']:focus-visible {
     padding-right: 52px;
   }
 
+  /* a line of its own, out to the edge under the × (58px), and never wider: a
+     long name of a part is cut, and the whole one is in the list */
   .calhead .picks {
-    flex: 1 0 100%;
+    flex: 1 0 calc(100% + 58px);
+    min-width: 0;
     margin-right: -58px;
+  }
+
+  .calhead .picks select {
+    text-overflow: ellipsis;
   }
 
   .course .find {
