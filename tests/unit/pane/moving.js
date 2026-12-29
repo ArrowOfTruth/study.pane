@@ -198,13 +198,14 @@ test("what can't come along keeps the folder before, the pane says so, and it's 
   await its.clear(trash);
   assert.ok(fs.existsSync(path.join(from, LIST)), 'nothing goes');
   assert.equal(here(WKSHT), 'written there');
-  assert.match(its.status().trouble, /readme\.md/);
-  assert.ok(its.status().trouble.includes(from));
+  assert.match(its.status().left, /readme\.md/);
+  assert.ok(its.status().left.includes(from));
+  assert.equal(its.status().trouble, '', "it isn't why a sign-in failed");
   put(path.join(to, WKSHT), 'written on here');
   fs.rmSync(path.join(to, LIST), {recursive: true});
   its = make(to);
   await its.clear(trash);
-  assert.equal(its.status().trouble, '');
+  assert.equal(its.status().left, '');
   assert.equal(here(LIST), 'written there too');
   assert.equal(here(WKSHT), 'written on here');
   assert.deepEqual(names(WKSHT), ['a.wksht.pdf'], 'it came along once');

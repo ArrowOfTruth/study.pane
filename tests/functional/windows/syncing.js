@@ -15,6 +15,10 @@ const port = fs.existsSync(PORT)
   ? Number(fs.readFileSync(PORT, 'utf8'))
   : 21_000 + (process.pid % 20_000);
 const T = 'school/courses';
+// after a move, a file in the folder before that can't be brought over: there's
+// a folder in its place
+const WAS = path.join(LOCAL, 'courses.before');
+const LEFT = 'kite.101/left.behind.md';
 let s = null;
 export const run = async t => {
   const {app, say, until, byKind, js, calm, shot} = t;
@@ -78,6 +82,10 @@ export const run = async t => {
     /You're signed out, so nothing syncs/.test(await text()),
     'signed out, it says so',
   );
+  say(
+    (await state()).left?.includes(LEFT) && !(await text()).includes(LEFT),
+    "nor does it say there what couldn't be brought over after a move",
+  );
   await failsAt(t, {w, s, web, click, where: 'Settings'});
   await click('in');
   await until(() => web.length);
@@ -89,6 +97,10 @@ export const run = async t => {
   say(!!(await until(() => has('out'))), 'and it comes back signed in');
   await until(async () => (await state()).last && !(await state()).running);
   await picture('2.on');
+  say(
+    (await text()).includes((await state()).left),
+    "signed in, it says what couldn't be brought over after a move",
+  );
   say(
     !/go back|old folder/i.test(await text()) && !/\.\./.test(await text()),
     'there is no other folder, and no way back',
@@ -244,6 +256,19 @@ const behind = async t => {
 export const before = () => {
   if (process.env.PT_AGAIN !== '1') {
     fs.cpSync(AT, MINE, {recursive: true, preserveTimestamps: true});
+    const keep = path.join(LOCAL, 'syncing');
+    for (const [f, its] of [
+      [path.join(WAS, LEFT), 'written there last'],
+      [path.join(keep, 'syncing.json'), JSON.stringify({was: WAS})],
+      [
+        path.join(keep, 'moved.json'),
+        JSON.stringify({from: WAS, to: MINE, files: {}}),
+      ],
+    ]) {
+      fs.mkdirSync(path.dirname(f), {recursive: true});
+      fs.writeFileSync(f, its);
+    }
+    fs.mkdirSync(path.join(MINE, LEFT));
   }
   process.env.STUDY_PANE_COURSES = MINE;
   fs.writeFileSync(PORT, String(port));

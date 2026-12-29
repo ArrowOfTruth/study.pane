@@ -119,6 +119,7 @@ const which = () =>
   `${s.off.length === 2 ? 'Neither' : s.off[0] === 'vids' ? 'The books, not the vids' : 'The vids, not the books'}. The rest comes from OneDrive when you open it`;
 function on() {
   const l = s.late;
+  const wrong = s.trouble || s.left;
   const when =
     l &&
     (l.ms < 120_000
@@ -134,21 +135,21 @@ function on() {
       line(
         !s.signedIn
           ? "You're signed out, so nothing syncs"
-          : s.trouble
+          : wrong
             ? "It couldn't sync"
             : s.running && s.doing
               ? 'Syncing'
               : 'Everything is up to date',
         !s.signedIn
           ? 'What you write stays here until you sign in again'
-          : s.trouble ||
+          : wrong ||
               (s.running && s.doing) ||
               when ||
               'It looks once a minute, and as soon as OneDrive says something changed',
         [
           el(
             'span.soft',
-            !s.last || s.trouble
+            !s.last || wrong
               ? ''
               : Date.now() - s.last < 90_000
                 ? 'Just now'

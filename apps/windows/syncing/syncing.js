@@ -573,7 +573,9 @@ class Syncing {
       ),
       running: !!this.running,
       doing: this.doing,
-      trouble: this.trouble || (this.left.length ? this.leftOver() : ''),
+      trouble: this.trouble || '',
+      // Apart from that: it's never why a sign-in didn't work
+      left: this.left.length ? this.leftOver() : '',
       last: this.last || 0,
       waits: this.waits || 0,
       line: this.line.on,
