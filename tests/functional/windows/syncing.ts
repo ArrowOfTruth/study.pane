@@ -113,7 +113,16 @@ export const run: WindowTest['run'] = async t => {
   );
   app.emit('second-instance', {}, ['x', s.yes(sure(web[0]))]);
   say(!!(await until(async () => has('out'))), 'and it comes back signed in');
-  await until(async () => (await state()).last && !(await state()).running);
+  // until every file was compared once, a change here can't be told from one
+  // there, and the pane asks which to keep. That's 900 MB, twice: long, when the
+  // computer is slow or the tests are measured
+  say(
+    !!(await until(
+      async () => (await state()).last && !(await state()).running,
+      60_000,
+    )),
+    'every file is compared with the one in OneDrive',
+  );
   await picture('2.on');
   say(
     (await text()).includes(sure((await state()).left)),

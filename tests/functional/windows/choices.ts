@@ -91,8 +91,8 @@ export const run: WindowTest['run'] = async t => {
       `document.querySelector(${JSON.stringify(`[data-k="s.${k}"]`)}).click()`,
     );
   };
-  const quiet = async () =>
-    until(async () => (await state()).last && !(await state()).running);
+  const quiet = async (ms?: number) =>
+    until(async () => (await state()).last && !(await state()).running, ms);
   const last = async (f: (o: MessageBoxOptions) => boolean) =>
     (await until(() => asked().some(o => f(o)))) && asked().at(-1);
 
@@ -116,7 +116,11 @@ export const run: WindowTest['run'] = async t => {
   );
   app.emit('second-instance', {}, ['x', s.yes(await signIn())]);
   await until(async () => has('out'));
-  await quiet();
+  // 900 MB, twice: long, when the computer is slow or the tests are measured
+  say(
+    !!(await quiet(60_000)),
+    'every file is compared with the one in OneDrive',
+  );
 
   // what stays on this computer
   await click('want');

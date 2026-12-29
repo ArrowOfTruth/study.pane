@@ -17,6 +17,13 @@ import {sure} from '../../../../apps/shared/rules/sure.ts';
 import type {Memory, Stored} from '../../../helpers/unit.kit.ts';
 
 const quick = (b: Uint8Array) => new Quick().add(b).end();
+/** What was worked out already: a file is never changed, only replaced. */
+const known = new WeakMap<Uint8Array, string>();
+const once = (b: Uint8Array) => {
+  const h = known.get(b) ?? quick(b);
+  known.set(b, h);
+  return h;
+};
 
 /** A OneDrive in memory, with what onedrive.ts has. */
 class Fake implements Memory {
@@ -86,7 +93,7 @@ class Fake implements Memory {
       folder: !!x.folder,
       file: !x.folder,
       size: x.data?.length || 0,
-      hash: x.folder ? '' : quick(sure(x.data)),
+      hash: x.folder ? '' : once(sure(x.data)),
       tag: `${x.id}.${String(x.v)}`,
       time: x.time || 0,
     };
