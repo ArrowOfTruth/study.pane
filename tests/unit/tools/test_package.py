@@ -139,19 +139,29 @@ class Release(Case):
 
     programs: Programs
     last: dict[str, object]
+    there: list[dict[str, object]]  # the releases, as GitHub lists them
+    fails: str  # what GitHub says no to
 
     @override
     def setUp(self) -> None:
         super().setUp()
         self.last = {}
+        self.there = []
+        self.fails = ''
 
         def does(words: list[str]) -> str | int:
+            if self.fails and self.fails in words:
+                return 1
+            if words[1:3] == ['release', 'create']:
+                self.there.insert(0, {'tagName': words[3], 'isDraft': False})
+            if words[1:3] == ['release', 'delete']:
+                self.there = [x for x in self.there if x['tagName'] != words[3]]
             if words[1:3] == ['release', 'download']:
                 if not self.last:
                     return 1
                 Path(words[words.index('-D') + 1], SAYS).write_text(json.dumps(self.last))
             if words[1:3] == ['release', 'list']:
-                return '[{"tagName": "v1"}]' if self.last else ''
+                return json.dumps(self.there)
             return ''
 
         self.programs = Programs(does)
@@ -173,12 +183,43 @@ class Release(Case):
         self.assertEqual(len(self.programs.with_('create', '--latest')), 1)
         self.assertTrue(re.search(r'is the latest now\.$', self.printed.getvalue().strip()))
 
-    def test_the_one_before_goes(self) -> None:
-        """The one before goes."""
+    def release(self, *there: str) -> list[str]:
+        """Release with these there already, and return which of them are gone."""
         self.last = {'pane': 'older', 'app': 'a'}
+        self.there = [{'tagName': x, 'isDraft': False} for x in there]
         package.main(['release', str(self.folder)])
-        self.assertEqual(len(self.programs.with_('delete', 'v1')), 1)
-        self.assertIn('Gone: v1', self.printed.getvalue())
+        left = [x['tagName'] for x in self.there]
+        return [x for x in there if x not in left]
+
+    def test_the_five_newest_stay(self) -> None:
+        """The five newest stay, the new one counted, whatever order they're listed in."""
+        four = [f'v2026.12.0{n}.1200' for n in (4, 1, 3, 2)]
+        self.assertEqual(self.release(*four[:1]), [])
+        self.assertEqual(self.release(*four), [])
+        self.assertNotIn('Gone', self.printed.getvalue())
+        self.assertEqual(self.release('v2026.12.05.0900', *four), ['v2026.12.01.1200'])
+        self.assertIn('Gone: v2026.12.01.1200', self.printed.getvalue())
+        self.assertEqual(len(self.there), 5)
+        six = [f'v2026.11.0{n}.1200' for n in range(1, 7)]
+        self.assertEqual(self.release(*six), six[:2])
+
+    def test_only_releases_of_the_panes_own_form_count_and_go(self) -> None:
+        """Another release, or a draft, is never touched, and doesn't count as one of the five."""
+        four = [f'v2026.12.0{n}.1200' for n in range(1, 5)]
+        others = ['v1', 'v2026.12.01', 'tools-2026', 'v2026.12.01.1200-try']
+        self.assertEqual(self.release(*others, *four), [])
+        self.last = {'pane': 'older', 'app': 'a'}
+        self.there = [{'tagName': x, 'isDraft': x == four[0]} for x in four]
+        package.main(['release', str(self.folder)])
+        self.assertEqual(len(self.there), 5)
+
+    def test_an_error_leaves_enough_of_them(self) -> None:
+        """An error at any step never leaves fewer than five."""
+        six = [f'v2026.12.0{n}.1200' for n in range(1, 7)]
+        for self.fails in ('create', 'list', 'delete', six[0]):
+            with self.subTest(self.fails), self.assertRaises(SystemExit):
+                self.release(*six)
+            self.assertGreaterEqual(len(self.there), 6)
 
     def test_nothing_changed(self) -> None:
         """Nothing changed."""

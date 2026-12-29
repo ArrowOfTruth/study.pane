@@ -1,7 +1,7 @@
 """The packages anyone can get from GitHub.
 
-The pane for Windows as an installer, and the Android app. Only the latest ones of main are kept;
-every version's code stays marked with a tag.
+The pane for Windows as an installer, and the Android app. The five newest releases stay (KEEP);
+an older one is deleted, and never changed. Every version's code stays marked with a tag.
 
     python tools/build/package.py windows <folder>    study.pane.setup.exe: the pane, with Electron
         in it (get_program.py first), and windows.json, which says what it is
@@ -53,6 +53,8 @@ CODE = (
     'apps/shared',
     'tools/build/get_program.py',  # it names the Electron that goes out
 )  # what the pane is made from
+KEEP = 5  # how many releases stay, the new one counted (the human developer, 2026.12.29)
+OWN = re.compile(r'v\d{4}\.\d\d\.\d\d\.\d{4}')  # what a release of the pane is called
 INSTALLER = PANE / 'tools/build/installer'
 NOTES = """Study Pane for Windows, and its Android app.
 
@@ -338,6 +340,23 @@ def latest(to: str | Path) -> dict[str, Any]:
     return json.loads(f.read_text(encoding='utf-8')) if f.exists() else {}
 
 
+def tidy(new: str) -> list[str]:
+    """Delete the pane's releases before the newest ones, and return which. Their tags stay.
+
+    Only once the new one is out, and by what GitHub lists then: so whatever goes wrong, there are
+    never too few. The oldest goes first. A draft, and a release with a name of another form, isn't
+    counted or touched.
+    """
+    there = json.loads(gh('release', 'list', '--json', 'tagName,isDraft', '-L', '100'))
+    its = sorted(
+        x['tagName'] for x in there if OWN.fullmatch(x['tagName']) and not x['isDraft']
+    )  # a name is its date and time, so this is their order
+    gone: list[str] = [x for x in its[:-KEEP] if x != new]
+    for x in gone:
+        gh('release', 'delete', x, '--yes')
+    return gone
+
+
 def release(at: Path) -> None:
     """Release what's in this folder, unless nothing in it changed."""
     now = {**about(at / NAMES[1]), 'windows': json.loads((at / 'windows.json').read_text())}
@@ -346,13 +365,7 @@ def release(at: Path) -> None:
     if all(had.get(k) == now[k] for k in made()):
         return print('Nothing in the packages changed, so the last ones stay.')
     (at / NAMES[2]).write_text(json.dumps(now, indent=1) + '\n', encoding='utf-8')
-    tag, old = (
-        time.strftime('v%Y.%m.%d.%H%M'),
-        [
-            x['tagName']
-            for x in json.loads(gh('release', 'list', '--json', 'tagName', '-L', '100') or '[]')
-        ],
-    )
+    tag = time.strftime('v%Y.%m.%d.%H%M')
     (at / 'notes.md').write_text(f'{NOTES}\n{history(tag)}\n', encoding='utf-8')
     gh(
         'release',
@@ -367,9 +380,9 @@ def release(at: Path) -> None:
         str(at / 'notes.md'),
         '--latest',
     )
-    for x in old:
-        gh('release', 'delete', x, '--yes')  # its tag stays
-    print(f'{tag} is the latest now.' + (f' Gone: {", ".join(old)}' if old else ''))
+    print(f'{tag} is the latest now.', flush=True)
+    if gone := tidy(tag):
+        print(f'Gone: {", ".join(gone)}')
     return None
 
 

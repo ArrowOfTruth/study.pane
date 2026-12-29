@@ -171,7 +171,7 @@ python tests/helpers/made.up/made_up.py
 
 ## Trying it
 
-The newest [release](https://github.com/ArrowOfTruth/study.pane/releases/latest) has an installer for Windows and the Android app. Both offer later versions by themselves. Or from the code, on Windows, with Node.js and Python:
+The newest [release](https://github.com/ArrowOfTruth/study.pane/releases/latest) has an installer for Windows and the Android app. Both offer later versions by themselves. The five newest releases stay there; every version's code stays marked with a tag. Or from the code, on Windows, with Node.js and Python:
 
 ```
 python tools/build/get_program.py <an empty folder>
