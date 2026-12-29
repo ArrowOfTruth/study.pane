@@ -1,0 +1,94 @@
+{
+  "7e05d4f49e259cf89805778169ca7629e517bb56": {
+    "says": null,
+    "why": "only the names of scripts"
+  },
+  "dff708a761c1ed8f30d8d5a8dd9586565a068031": {
+    "says": null,
+    "why": "no released version had this fault: it came with the change to Kotlin"
+  },
+  "b93e74a3d76b71e82a848b1c04df332ba1ba92c0": {
+    "says": null,
+    "why": "no released version had this fault: it came with b007fde"
+  },
+  "a28b382769652db6b4e691dfa0c9ee5b59f0591d": {
+    "says": null,
+    "why": "no released version had this fault: it came with b3fbc33"
+  },
+  "ed6d542a926beea20c11db0fefb462b0a6d98bb4": {
+    "says": null,
+    "why": "no released version had this fault: it came with dede313"
+  },
+  "5134ff7096fa7f8659ea738a853f439e98d68886": {
+    "says": null,
+    "why": "no released version had this fault: it came with 4409be6 and e5c76f0"
+  },
+  "e999cc2460bb2781043b858918c29f45041c24e5": {
+    "says": null,
+    "why": "the released version lost what 4409be6 brings over, so there was nothing to join yet"
+  },
+  "8b6f663ee7fa27274a4786f1277328abe70927d0": {
+    "says": "Courses come to a computer only by the pane's own syncing. A computer where it isn't on yet asks you to sign in to OneDrive once, and gets its courses by itself",
+    "why": "what to do"
+  },
+  "3e94508e7b8f73efb616fa591fff81f07d6e9dcd": {
+    "says": "Put back what you wrote when Android ends the app at the very moment it saves",
+    "why": "plainer"
+  },
+  "85af6dbf4aa02054fa20e5e5edc9a2d925b75c4d": {
+    "says": "Never lose what you write on new class notes when their very first save fails",
+    "why": "plainer"
+  },
+  "9186d49b3dd49ded643aa44dfb777a24e2622548": {
+    "says": "Save new class notes also at the moment a sync ends",
+    "why": "plainer"
+  },
+  "90a5f47e40dc64452945f9eab8d50bc8758f9b8b": {
+    "says": "Add a file that another app shares also at the moment a sync ends",
+    "why": "plainer"
+  },
+  "926406ee1d4ab9b3f3f3548c1187f2b230ee968c": {
+    "says": "Say that something still waits to sync also when you wrote it as the last save went up",
+    "why": "plainer"
+  },
+  "4409be685d935bf6d84c631da26001568b1dab42": {
+    "says": "Keep what's saved while your courses move to another folder on the computer",
+    "why": "plainer"
+  },
+  "180379dccef45767593e41c11e53907611f44870": {
+    "says": "Finish also when a course in OneDrive has a folder named .git",
+    "why": "plainer"
+  },
+  "d620c8b84118693bc85d237ee8c03a625b3f3649": {
+    "says": "Keep the maps' own windows apart from the internet and from every other file",
+    "why": "plainer"
+  },
+  "92361e4c57d3ac6ae5ee31f2f5c39d882cfdfef0": {
+    "says": "Open only the kinds of files that the pane knows",
+    "why": "plainer"
+  },
+  "3a67a755e1f3ff8d7dab9394384741e6c7651b91": {
+    "says": "Keep a move with the lasso also on a page you haven't written on yet",
+    "why": "plainer"
+  },
+  "ac7a1e8ca4a1d3a988849e071d198c937bbbc812": {
+    "says": "Fit the page when class notes open with the typed ones beside them",
+    "why": "plainer"
+  },
+  "e1bbe302cd4bda87c7eb04d879b786a50da68822": {
+    "says": "Keep \"Fit page height\" when the room for the page changes",
+    "why": "plainer"
+  },
+  "13bd77f90590cf287759e2889c49cf396e479f6c": {
+    "says": "Keep \"Fit page height\" when the vid or book beside it turns the page",
+    "why": "plainer"
+  },
+  "68778077428d2a0a32b1e04766dc62569e6fae8b": {
+    "says": "Always open on the chapter on a tablet, and not now and then on the list",
+    "why": "plainer"
+  },
+  "75807ff599e70bebc845d4e3f33a59c701be7a27": {
+    "says": "Close a window with a PDF also when its viewer doesn't answer anymore",
+    "why": "plainer"
+  }
+}

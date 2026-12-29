@@ -247,6 +247,37 @@ class Words(Case):
         """A title that is no commit of ours is left out."""
         self.assertEqual(package.changes(['Merge x', 'fix: y']), '### Fixed\n\n- Y')
 
+    def test_what_nobody_who_uses_it_would_notice_is_left_out(self) -> None:
+        """A change in how it's made is left out, also one that breaks something."""
+        its = ['fix(build): a', 'feat(tests)!: b', 'fix(android): c']
+        self.assertEqual(package.changes(its), '### Fixed\n\n- android: C')
+
+    def test_words_for_one_commit(self) -> None:
+        """A commit has other words in the notes, or none, and stays what it is."""
+        words = {
+            'a1': {'says': 'the pen writes again', 'why': 'plainer'},
+            'b2': {'says': None, 'why': 'no released version had it'},
+        }
+        self.instead(package, WORDS=self.put('words.json', json.dumps(words)))
+        log = 'a1 fix(android)!: x: y\nb2 fix: z\nc3 feat: as it is: here\nd4 Merge q\n'
+        its = ['fix(android)!: the pen writes again', 'feat: as it is: here', 'Merge q']
+        self.assertEqual(package.titles(log), its)
+
+        def git(*a: str) -> str:
+            return '' if a[0] == 'tag' else 'a1\n' if a[1] == '--format=%H' else log
+
+        self.instead(package, git=git, history=lambda _: 'what changed')
+        self.stops('words for no commit of this branch: b2', package.main, ['notes'])
+        self.assertIn('what changed', self.printed.getvalue())
+
+    def test_the_words_that_are_kept(self) -> None:
+        """Each names a whole commit, and says why. None has a scope: the title's stays."""
+        for commit, its in json.loads(package.WORDS.read_text(encoding='utf-8')).items():
+            self.assertRegex(commit, r'^[0-9a-f]{40}$')
+            self.assertEqual(set(its), {'says', 'why'})
+            self.assertTrue(its['why'])
+            self.assertNotRegex(its['says'] or '', r'^\w+: ')
+
     def test_commands(self) -> None:
         """Commands."""
         self.stops('python tools/build/package.py', package.main, ['release'])

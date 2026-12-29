@@ -12,6 +12,7 @@ an older one is deleted, and never changed. Every version's code stays marked wi
                                                           let it update itself to the other, and
                                                           uninstall it. Then the same with the one
                                                           that's out (tests/smoke/windows/)
+    python tools/build/package.py notes               what the next release would say, as it is now
     python tools/build/package.py release <folder>    on GitHub: that installer, the signed app,
         and version.json, which the installed pane and the app look at, as the newest release. Only
         when something in them changed since the last one
@@ -73,6 +74,23 @@ KINDS = {
     # what of https://keepachangelog.com/en/1.1.0/ a commit's type says. The other types change
     # nothing for whoever uses it
 }
+OURS = {'build', 'environments', 'privacy', 'release', 'standards', 'tests', 'tools'}
+# scopes that are only about how it's made: whoever uses it notices nothing
+WORDS = PANE / 'tools/build/release.notes.json'
+# { a commit: what the notes say in place of its title, or null for nothing, and why }. A commit
+# is never written again, so a title that isn't for whoever uses it is put right here
+
+
+def titles(log: str) -> list[str]:
+    """Return the titles that the notes go by, from lines with a commit and its title."""
+    words = json.loads(WORDS.read_text(encoding='utf-8'))
+    out = []
+    for line in log.splitlines():
+        commit, title = line.split(' ', 1)
+        says = words[commit]['says'] if commit in words else title.split(': ', 1)[-1]
+        if says is not None:
+            out.append(title.split(': ', 1)[0] + ': ' + says if ': ' in title else title)
+    return out
 
 
 def changes(titles: list[str]) -> str:
@@ -84,7 +102,7 @@ def changes(titles: list[str]) -> str:
     first: list[str] = []
     for x in titles:
         m = re.match(r'(\w+)(?:\((.+?)\))?(!)?: (.+)', x)
-        if not m:
+        if not m or m[2] in OURS:
             continue
         kind = next((k for k, types in KINDS.items() if m[1].lower() in types), None)
         to = first if m[3] else its[kind] if kind is not None else None
@@ -107,9 +125,17 @@ def history(tag: str, git: Callable[..., Any] = git) -> str:
     out = []
     for new, old in zip([tag, *tags], [*tags, None], strict=False):
         at = 'HEAD' if new == tag else new
-        says = changes(git('log', '--format=%s', f'{old}..{at}' if old else at).splitlines())
+        says = changes(titles(git('log', '--format=%H %s', f'{old}..{at}' if old else at)))
         out.append(f'## {new[1:]}\n\n{says or "Nothing that you would notice."}')
     return '\n\n'.join(out)
+
+
+def notes() -> None:
+    """Print what the next release says, and find words for a commit that isn't there."""
+    print(f'{NOTES}\n{history(time.strftime("v%Y.%m.%d.%H%M"))}')
+    there = set(git('log', '--format=%H').split())
+    if lost := json.loads(WORDS.read_text(encoding='utf-8')).keys() - there:
+        sys.exit(f'{WORDS.name} has words for no commit of this branch: {", ".join(sorted(lost))}')
 
 
 def made() -> dict[str, str]:
@@ -434,9 +460,9 @@ def test() -> None:
     ), said
     fake = {
         'tag': 'v2026.01.02.0300\nv2026.01.01.0300',
-        'v2026.01.02.0300..HEAD': 'fix: c',
-        'v2026.01.01.0300..v2026.01.02.0300': 'docs: b',
-        'v2026.01.01.0300': 'feat: a',
+        'v2026.01.02.0300..HEAD': '3 fix: c',
+        'v2026.01.01.0300..v2026.01.02.0300': '2 docs: b',
+        'v2026.01.01.0300': '1 feat: a',
     }
     said = history('v2026.01.03.0300', lambda *a: fake[a[0] if a[0] == 'tag' else a[-1]])
     assert (
@@ -464,6 +490,8 @@ def main(a: list[str]) -> None:
     """Do what the command says."""
     if a == ['test']:
         test()
+    elif a == ['notes']:
+        notes()
     elif len(a) == 2 and a[0] == 'lock':
         lock(a[1])
     elif len(a) == 3 and a[0] == 'try-installer':
