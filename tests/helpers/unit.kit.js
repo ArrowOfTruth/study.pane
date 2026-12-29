@@ -154,6 +154,8 @@ function tablet(first) {
         return true;
       },
       send: c => dev.sent.push(c),
+      held: kind => dev.waiting?.[kind] ?? '',
+      hold: (kind, changes) => ((dev.waiting ||= {})[kind] = changes),
       files: (c, ext) =>
         JSON.stringify([
           {device: 'tab', text: files[c + ext] || ''},

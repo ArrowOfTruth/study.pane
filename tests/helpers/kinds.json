@@ -51,6 +51,7 @@
       "saving": ["linux", "compatibility", "reliability"],
       "shape": ["linux", "compatibility"],
       "tablet": ["linux"],
+      "unsaved": ["linux", "reliability"],
       "update": ["windows"]
     },
     "unit/android": {
@@ -155,6 +156,7 @@
       "marks": ["windows"],
       "names": ["windows", "accessibility"],
       "notes": ["windows", "reliability"],
+      "notes.unsaved": ["windows", "reliability"],
       "over.vid": ["windows"],
       "own.folder": ["windows", "reliability"],
       "places": ["windows"],

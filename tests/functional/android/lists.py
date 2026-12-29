@@ -810,3 +810,106 @@ def popped() -> None:
     settle(3)
     shot('popped.back')
     assert parts() == 0
+
+
+def unsaved() -> None:
+    """Check a typed note that can't be written: not said to be saved, and written once it can be.
+
+    Typed on the main screen, and beside the written part in a panel that's closed before the file
+    can be written.
+    """
+    f = f'{ROOT}/study.pane/cloud.sync/tablet/snapshot.json'
+    s, today = json.loads(sh(f'cat {f}')), dt.datetime.now().astimezone().date()
+    s['courses'][0]['dates'] = {
+        'tentative': False,
+        'by': 'Dr. Test',
+        'lec': {'time': f'12:00-11:59 {sh("date +%p").strip()}', 'room': 'Hall 7'},
+        'lab': None,
+        'days': [
+            {'day': f'{today:%Y-%m-%d}', 'lec': {'units': ['lec/ch.01'], 'title': 'Beginnings'}}
+        ],
+    }
+    push(json.dumps(s), f)
+    key = f'lec/{today:%Y-%m-%d}'
+    # where the app writes the file first: with a folder there, it can't
+    block = f'{ROOT}/study.pane/test.999.notes.tmp'
+
+    def written() -> str:
+        return str(
+            json.loads(
+                sh(
+                    f'cat {ROOT}/study.pane/cloud.sync/progress/devices/*/test.999.notes.json '
+                    '2>/dev/null'
+                )
+                or '{"notes":{}}'
+            )['notes']
+            .get(key, {})
+            .get('html', '')
+        ).lower()
+
+    def type_at_end(words: str) -> None:
+        m = [
+            int(n)
+            for n in re.findall(
+                r'class="android.widget.EditText"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"',
+                dump(),
+            )[-1]
+        ]
+        tap_at((m[0] + m[2]) // 2, m[1] + 60)
+        settle(1.5)
+        sh('input keyevent KEYCODE_MOVE_END')
+        type_(words)
+
+    def keyboard_away() -> None:
+        press('back')  # the keyboard, if it's there
+        until(lambda: 'mInputShown=true' not in sh('dumpsys input_method'), 'the keyboard gone')
+
+    def beside(words: str) -> None:
+        """Type this in the panel beside the written part, and close it all."""
+        until(
+            lambda: tap_like('Go on with notes') or tap_like('Start notes'),
+            'the button of the class that is on',
+        )
+        until(lambda: top() == 'WkshtActivity' and white(), 'the page to write on')
+        settle(1.5)
+        more('Typed')
+        says('Bold')
+        type_at_end(words)
+        settle(2)
+        keyboard_away()
+        if top() == 'WkshtActivity':
+            press('back')
+        until(lambda: top() == 'MainActivity', 'back')
+
+    sh(f'am start -W -n {APP}/.MainActivity')
+    says('Start notes')
+    beside('alpha')
+    until(lambda: 'alpha' in written(), 'what is typed being kept')
+    try:
+        reach('Typed notes')
+        until(lambda: 'alpha' in screen().lower(), 'the note on the main screen')
+        settle(1)
+        sh(f'mkdir {block}')
+        type_at_end(' bravo')
+        says('Not saved')
+        time.sleep(13)  # a pause, which is when it was said to be saved
+        said = screen()
+        shot('notes.unsaved')
+        lines = re.findall(r'(?:Not s|S)aved[^.,]{0,40}', said)
+        assert any(n.startswith('Not') for n in lines), lines
+        assert all(n.startswith('Not') for n in lines), lines
+        assert 'bravo' not in written()
+        sh(f'rmdir {block}')
+        until(lambda: 'bravo' in written(), 'written by itself, once it can be', 40)
+        says('Saved ')
+        keyboard_away()
+        press('back')  # out of the note
+        sh(f'mkdir {block}')
+        beside(' charlie')  # its page is gone with the panel
+        time.sleep(3)
+        assert 'charlie' not in written()
+        sh(f'rmdir {block}')
+        until(lambda: 'charlie' in written(), 'what the closed panel had, written', 40)
+        assert all(w in written() for w in ('alpha', 'bravo', 'charlie')), written()
+    finally:
+        sh(f'rmdir {block} 2>/dev/null || true')

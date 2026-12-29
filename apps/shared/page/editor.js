@@ -205,6 +205,9 @@ let page = null;
 let soon = 0;
 let later = 0;
 let since = 0;
+// unkept: something typed couldn't be kept yet. retry: when it's tried again
+let unkept = false;
+let retry = 0;
 const run = (what, value) => {
   page.focus({preventScroll: true});
   document.execCommand(what, false, value);
@@ -517,16 +520,24 @@ function save(all) {
       }),
     );
   }
-  if (all && since) {
+  if (all && (since || unkept)) {
     since = 0;
     clearTimeout(later);
-    told(pane.stopped('notes'));
+    again();
   }
+}
+/** Have it kept for the other devices, and first what couldn't be kept here. */
+function again() {
+  told(pane.stopped('notes'));
 }
 /** Say that it's kept, or that it isn't. */
 async function told(p) {
   const wrong = await p;
   const failed = wrong ? `Not saved: ${wrong}` : '';
+  // what couldn't be kept is tried again by itself, until it is
+  unkept = !!wrong;
+  clearTimeout(retry);
+  if (unkept) retry = setTimeout(again, 10_000);
   const says = root && root.querySelector('.kept1');
   if (says) {
     says.textContent =
@@ -670,6 +681,12 @@ function begin(note) {
   on = note;
   root = null;
   since = 0;
+  // what couldn't be kept is tried again, and said if it still can't be
+  stillUnkept();
+}
+async function stillUnkept() {
+  const wrong = await pane.stopped('notes');
+  if (wrong) told(wrong);
 }
 /**
  * A newer version from another device shows when nothing here is waiting. What

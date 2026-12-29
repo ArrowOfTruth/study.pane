@@ -371,6 +371,9 @@ setInterval(() => {
     keptHere.stopped(kind);
   }
 }, 180_000);
+// a typed note that couldn't be written is tried again soon, also one from a
+// page that's closed by now
+setInterval(() => keptHere.waits('notes') && keptHere.stopped('notes'), 10_000);
 /**
  * What this app itself has to go with a kind of what's yours. `stamp` changes
  * when it does.
@@ -530,7 +533,11 @@ window.pane = {
     // one kind of what's yours, from every device
     if (!last) return null;
     const more = WITH[kind]?.();
-    const now = JSON.stringify([device.stampOf(YOURS[kind].ext), more?.stamp]);
+    const now = JSON.stringify([
+      device.stampOf(YOURS[kind].ext),
+      more?.stamp,
+      keptHere.waits(kind),
+    ]);
     return now === was
       ? null
       : {

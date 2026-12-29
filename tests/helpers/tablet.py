@@ -78,7 +78,7 @@ from drive import (  # noqa: E402 - found once the path above is set
 from evening import evening  # noqa: E402 - found once the path above is set
 from inside import INSIDE  # noqa: E402 - found once the path above is set
 from kit import eyes, fresh, look_now, whole  # noqa: E402 - found once the path above is set
-from lists import front, marked, notes, pinches, popped, recolors, studies, theme, wakes  # noqa: E402 - found once the path above is set
+from lists import front, marked, notes, pinches, popped, recolors, studies, theme, unsaved, wakes  # noqa: E402 - found once the path above is set
 from long import long  # noqa: E402 - found once the path above is set
 from pens import (  # noqa: E402 - found once the path above is set
     around,
@@ -165,6 +165,7 @@ TESTS: list[FunctionType] = [
     opens,
     beside,
     notes,
+    unsaved,
     studies,
     marked,
     popped,

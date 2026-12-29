@@ -3,6 +3,7 @@ package study.pane.app
 import android.app.Activity
 import android.webkit.JavascriptInterface
 import java.io.IOException
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * What a small page of the pane's own, inside one of the app's screens, can ask for.
@@ -49,5 +50,22 @@ internal open class Yours(protected val activity: Activity) {
   @JavascriptInterface
   fun say(text: String) {
     Opener.say(activity, text)
+  }
+
+  /** Gives what of a kind couldn't be written yet, or nothing. */
+  @JavascriptInterface fun held(kind: String): String = waiting[kind].orEmpty()
+
+  /**
+   * Has it wait until it can be: in the app and not in a page, so closing one drops nothing. It's
+   * gone when the app ends.
+   */
+  @JavascriptInterface
+  fun hold(kind: String, changes: String) {
+    if (changes.isEmpty()) waiting.remove(kind) else waiting[kind] = changes
+  }
+
+  private companion object {
+    /** What couldn't be written, for every page of the app's. */
+    val waiting = ConcurrentHashMap<String, String>()
   }
 }
