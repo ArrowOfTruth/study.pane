@@ -30,6 +30,7 @@ internal class Unlikely(private val on: Inside) {
     val screen = on.open(WkshtActivity::class) { putExtra("path", Inside.WKSHT) }
     on.wait("the wksht") { screen.desk?.run { sheet.isReady && sheet.isSized() } == true }
     guards(checkNotNull(screen.desk))
+    errors(screen)
     waits(screen)
     takes()
     on.close(screen)
@@ -84,17 +85,38 @@ internal class Unlikely(private val on: Inside) {
 
   /** The PDF library's fault with a picture that has no size, and a page without one. */
   private fun guards(desk: Desk) {
-    val fault = IllegalArgumentException("width and height must be > 0")
+    val fault = IllegalArgumentException(NO_SIZE)
     check(Guard.known(fault) && !Guard.known(IllegalArgumentException("another")))
-    check(!Guard.known(IOException("width and height must be > 0")))
+    check(!Guard.known(IOException(NO_SIZE)))
     val before = checkNotNull(Thread.getDefaultUncaughtExceptionHandler())
-    val passed = AtomicReference<Throwable>()
-    val other = Thread {}
-    before.uncaughtException(other, fault) // it stays open
+    before.uncaughtException(Thread {}, fault) // it stays open
     val pdf = checkNotNull(desk.sheet.pdf)
     repeat(TIMES) { on.main { Its(Guard).call("again") } }
-    check(passed.get() == null && Looper.getMainLooper().thread.isAlive)
+    check(Looper.getMainLooper().thread.isAlive)
     sizes(pdf, desk.screen)
+  }
+
+  /** Only the PDF library's own fault is passed over. Any other closes the app, as it should. */
+  private fun errors(screen: WkshtActivity) {
+    val real = Thread.getDefaultUncaughtExceptionHandler()
+    val passed = AtomicReference<Throwable>()
+    val fault = IllegalArgumentException(NO_SIZE)
+    val other = IllegalStateException("something else")
+    try {
+      Thread.setDefaultUncaughtExceptionHandler { _, error -> passed.set(error) }
+      Its(Guard).set("isWatching", false)
+      on.main { Guard.watch(PdfView(screen)) }
+      val ours = checkNotNull(Thread.getDefaultUncaughtExceptionHandler())
+      ours.uncaughtException(Thread {}, fault)
+      check(passed.get() == null) { "the app closes for a picture without a size" }
+      ours.uncaughtException(Thread {}, other)
+      check(passed.getAndSet(null) === other) { "it goes on after an error it doesn't know" }
+      ours.uncaughtException(Looper.getMainLooper().thread, fault)
+      check(passed.get() === fault) { "it goes on though its own thread is gone" }
+    } finally {
+      Thread.setDefaultUncaughtExceptionHandler(real)
+      Its(Guard).set("isWatching", true)
+    }
   }
 
   /** What waits for a view's size is done once it has one, and not before. */
@@ -162,6 +184,7 @@ internal class Unlikely(private val on: Inside) {
   }
 
   private companion object {
+    const val NO_SIZE = "width and height must be > 0"
     const val NOTE = "test.999/product/notes/lec/2026.12.23/test.999.2026.12.23.notes.pdf"
     const val SAMSUNGS_DOWN = 211
     const val TIMES = 23

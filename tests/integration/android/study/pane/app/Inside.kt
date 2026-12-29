@@ -174,10 +174,13 @@ internal class Inside : Instrumentation() {
         "quiet" to { on -> Quiet(on).run() },
         "called" to { on -> Called(on).run() },
         "shapes" to { on -> Shapes(on).run() },
+        "fingers" to { on -> Fingers(on).run() },
         "redoing" to { on -> Redoing(on).run() },
         "lending" to { on -> Lending(on).run() },
         "listing" to { on -> Listing(on).run() },
         "saving" to { on -> Saving(on).run() },
+        "showing" to { on -> Showing(on).run() },
+        "parting" to { on -> Parting(on).run() },
         "unlikely" to { on -> Unlikely(on).run() },
       )
 
