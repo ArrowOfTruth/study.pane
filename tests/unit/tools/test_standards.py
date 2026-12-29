@@ -211,6 +211,39 @@ class Checking(Case):
         self.assertIn('a.py:1: an exception without', self.printed.getvalue())
         self.assertNotIn('a.py:2', self.printed.getvalue())
 
+    def test_the_rules_for_workflows(self) -> None:
+        """A short name, few days for what's kept, and a review of others' actions."""
+        commit = 'a' * 40
+        remark = "# not GitHub's: by Reed, approved 2026.12.29"
+        upload = '      - name: keep it\n        uses: actions/upload-artifact@v7\n        with:\n'
+        good = (
+            "name: 'Test the shared scripts' # said shortly\njobs:\n  a:\n    steps:\n"
+            '      - uses: actions/checkout@v7\n      - uses: ./.github/actions/latest\n'
+            f'      - uses: reed/kite@{commit} {remark}\n'
+            f"      - uses: 'reed/kite@{commit}' {remark}\n"
+            f'{upload}          retention-days: 14 # as long as a run\n'
+        )
+        self.put('.github/workflows/a.yml', good)
+        self.assertEqual(standards.workflow_faults(self.folder), '')
+        steps = '    steps:\n'
+        for bad, why in (
+            (good.replace('the shared', 'each one of the shared'), 'at most 6 words'),
+            (good.removeprefix("name: 'Test the shared scripts' # said shortly"), 'at most 6'),
+            (good.replace('days: 14', 'days: 15'), 'a.yml:12: at most 14 days'),
+            (good.replace('days: 14', 'days: ${{ inputs.days }}'), 'at most 14 days'),
+            (f'{good}{upload}          path: a\n', 'for how many days'),
+            (good.replace(steps, f'{steps}      - uses: reed/kite@v1 {remark}\n'), "isn't GitHub"),
+            (good.replace(steps, f'{steps}      - uses: reed/kite@{commit}\n'), 'a.yml:5: reed/'),
+            (good.replace(', approved 2026.12.29\n', '\n', 1), "isn't GitHub"),
+            (good.replace('by Reed', 'by ', 1), "isn't GitHub"),
+        ):
+            self.put('.github/workflows/a.yml', bad)
+            self.assertIn(why, standards.workflow_faults(self.folder), bad)
+        self.stops('1', self.go, 'check', str(self.folder), '--only', 'workflows')
+        self.put('.github/workflows/a.yml', good)
+        self.put('.github/actions/b/action.yml', 'runs:\n  steps:\n    - uses: reed/kite@v1\n')
+        self.assertIn('actions/b/action.yml:3', standards.workflow_faults(self.folder))
+
     def test_what_a_tool_can_correct_it_does(self) -> None:
         """What a tool can correct it does."""
         self.go('fix', str(self.folder))
@@ -356,7 +389,9 @@ class Pushed(Case):
         self.instead(standards, MODULES=self.folder / 'modules/node_modules')
         self.commit()
         self.assertEqual(self.go(), '0', "it has other tools, so it doesn't get these")
-        self.assertEqual((self.folder / 'said').read_text(), 'check --only one detekt reasons')
+        self.assertEqual(
+            (self.folder / 'said').read_text(), 'check --only one detekt reasons workflows'
+        )
         stamp = standards.stale(standards.MODULES, self.repo / 'package-lock.json')
         self.put(f'modules/node_modules/{standards.STAMP}', stamp)
         self.assertEqual(self.go(), '1', 'it has the same')

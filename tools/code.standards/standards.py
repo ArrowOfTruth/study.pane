@@ -635,7 +635,13 @@ CHECKS = (
         ],
     ),
 )
-REASONS = 'reasons'  # the one check that no tool has
+REASONS = 'reasons'
+WORKFLOWS = 'workflows'
+WORDS, DAYS = 6, 14  # of a workflow's name, and for what a run keeps (the user, 2026.12.29)
+GITHUBS = re.compile(r'(actions|github)/')  # actions that GitHub itself makes
+REVIEWED = re.compile(
+    r"@[0-9a-f]{40}['\"]? +# not GitHub's: by .*\w.*, approved \d{4}\.\d\d\.\d\d\b"
+)
 
 
 # ---- checking
@@ -680,6 +686,48 @@ def unexplained(at: Path) -> str:
     return '\n'.join(wrong)
 
 
+def workflow_faults(at: Path) -> str:
+    """Find what breaks our own rules for GitHub's workflows, which no tool knows.
+
+    Whether a repo itself keeps its runs for 14 days is a setting of it. No key that a workflow can
+    have may read that one, so the hook before a push asks for it (the shared commits.py).
+    """
+    wrong: list[str] = []
+    root = top(at)
+    for file in ours(at, re.compile(r'^\.github/(workflows|actions/.+)/[^/]+\.ya?ml$')):
+        name, text = file.relative_to(root).as_posix(), file.read_text(encoding='utf-8')
+        said = re.search(r'(?m)^name:\s*(.*?)\s*(?: #.*)?$', text)
+        title = said[1].strip('\'"') if said else ''
+        if '/workflows/' in name and not 0 < len(title.split()) <= WORDS:
+            wrong.append(f'{name}: its name has to be there, in at most {WORDS} words: "{title}"')
+        for number, line in enumerate(text.splitlines(), 1):
+            uses = re.match(r'\s*(?:- )?[\'"]?uses[\'"]?:\s*[\'"]?(?P<it>[^\s\'"]+)', line)
+            it = uses['it'] if uses else './'
+            known = it.startswith('./') or GITHUBS.match(it) is not None
+            if not known and not REVIEWED.search(line):
+                wrong.append(
+                    f"{name}:{number}: {it} isn't GitHub's own. It needs the human "
+                    "developer's review, its full commit, and beside it: # not GitHub's: by "
+                    '<who>, approved <YYYY.MM.DD>'
+                )
+            days = re.match(r'\s*[\'"]?retention-days[\'"]?:\s*(.*?)\s*(?: #.*)?$', line)
+            asked = days[1].strip('\'"') if days else '1'
+            if not asked.isdecimal() or not 0 < int(asked) <= DAYS:
+                wrong.append(f'{name}:{number}: at most {DAYS} days, as a number: {line.strip()}')
+        for step in re.split(r'(?m)^\s*- (?=[\w\'"]+:)', text):
+            if 'actions/upload-artifact@' in step and 'retention-days' not in step:
+                first = step.splitlines()[0]
+                wrong.append(f'{name}: it has to say for how many days (retention-days): {first}')
+    return '\n'.join(wrong)
+
+
+# the checks that no tool has, and what each is about
+OWN: dict[str, tuple[str, Callable[[Path], str]]] = {
+    REASONS: ('every exception says why', unexplained),
+    WORKFLOWS: ("our own rules for GitHub's workflows", workflow_faults),
+}
+
+
 def untyped(root: Path, files: list[str]) -> list[str]:
     """Give the .ts files that no tsconfig.json takes in: tsc says nothing of those."""
     had = set()
@@ -719,10 +767,12 @@ def check_all(at: Path, only: Sequence[str]) -> bool:
             if not well:
                 wrong += 1
                 print('\n'.join(f'    {line}' for line in said.splitlines()), flush=True)
-    if not only or REASONS in only:
-        said = unexplained(at)
+    for name, (about, look_for) in OWN.items():
+        if only and name not in only:
+            continue
+        said = look_for(at)
         wrong += bool(said)
-        print(f'{"ERROR" if said else "ok   "} {REASONS}: every exception says why')
+        print(f'{"ERROR" if said else "ok   "} {name}: {about}')
         if said:
             print('\n'.join(f'    {line}' for line in said.splitlines()))
     return not wrong
@@ -740,7 +790,7 @@ def check_pushed(at: Path, commit: str, only: Sequence[str]) -> bool:
     """Check the files of a commit, in a folder of their own. Give whether all is well."""
     new = ('log', '--format=', '--name-only', '-z', '-m', commit, '--not', '--remotes=origin')
     kotlin = any(KOTLIN.search(name) for name in git(at, *new).split('\0'))
-    names = [check.name for check in CHECKS if kotlin or check.name not in KOTLINS] + [REASONS]
+    names = [check.name for check in CHECKS if kotlin or check.name not in KOTLINS] + [*OWN]
     names = [name for name in names if not only or name in only]
     itself = Path(__file__).resolve().relative_to(PANE).as_posix()
     here = ('-C', str(at))
@@ -1035,6 +1085,7 @@ PLANTED = {
         INJECTED,
     ),
     REASONS: ('a.py', '"""A."""\n\nx = 1  # noqa: E501\n'),
+    WORKFLOWS: ('.github/workflows/a.yml', 'name: a name with far more words than six\n'),
 }
 TYPES = {
     'tsconfig.json': '{"compilerOptions": {"strict": true, "noEmit": true, "types": []}}\n',
@@ -1067,8 +1118,8 @@ def planted(name: str, files: dict[str, str]) -> str:
             library = kotlinc() / 'lib/kotlin-stdlib.jar'
             code, said = run(kotlin([at / 'A.kt'], [library], at / 'out'), at)
             return '' if code and 'unused' in said else f'{name} found nothing: {said}'
-        if name == REASONS:
-            return '' if unexplained(at) else f'{name} found nothing'
+        if name in OWN:
+            return '' if OWN[name][1](at) else f'{name} found nothing'
         its = next(check for check in CHECKS if check.name == name.split(',', maxsplit=1)[0])
         well, said = look(its, at)
         if name == 'ruff' and not well:  # and with the history in one folder, the files in another
@@ -1107,7 +1158,7 @@ def test() -> None:
         'kotlin': {'A.kt': UNUSED},
         **{name: files for name, (files, _) in MORE.items()},
     }
-    missing = {check.name for check in CHECKS} - set(faults)
+    missing = {*(check.name for check in CHECKS), *OWN} - set(faults)
     wrong = [f'no fault is planted for {name}' for name in sorted(missing)]
     with concurrent.futures.ThreadPoolExecutor(6) as pool:
         wrong += [said for said in pool.map(planted, faults, faults.values()) if said]
