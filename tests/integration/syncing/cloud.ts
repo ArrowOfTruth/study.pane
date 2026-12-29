@@ -459,6 +459,27 @@ void test('one that is written here right after a newer one took its place goes 
   assert.equal(there()['k/a.md'], 'mine');
 });
 
+void test('one that is written while both are compared for the first time is asked about only when OneDrive can have something else', async t => {
+  for (const [was, isAsked] of [
+    ['a', false], // the same as OneDrive's
+    ['mine before', true],
+  ] as const) {
+    const {drive, d, at, there} = await same(t);
+    const file = at('k/a.md');
+    fs.writeFileSync(file, was);
+    // never compared before: nothing is known
+    const keep = path.join(d, 'new');
+    const c = new Cloud({root: at(''), keep, drive, where: T});
+    onceRead(t, file, () => fs.writeFileSync(file, 'mine'));
+    assert.deepEqual((await c.run()).waits, ['k/a.md']);
+    t.mock.restoreAll();
+    const {asks} = await c.run();
+    assert.deepEqual(Object.keys(asks), isAsked ? ['k/a.md'] : [], was);
+    assert.equal(fs.readFileSync(file, 'utf8'), 'mine');
+    assert.equal(there()['k/a.md'], isAsked ? 'a' : 'mine', was);
+  }
+});
+
 void test('one that is written twice in one tick of the clock, with the same length, goes up', async t => {
   const {c, at, there} = await same(t);
   const file = at('k/a.md');

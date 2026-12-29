@@ -244,6 +244,14 @@ class Missing extends Error {
     super("That isn't in your OneDrive.");
   }
 }
+/** A file was written while it was read. was: the check value of what was read. */
+class Written extends Error {
+  readonly was: string;
+  constructor(was: string) {
+    super('it was written meanwhile');
+    this.was = was;
+  }
+}
 class Over extends Error {
   constructor() {
     super("OneDrive's list of what changed is out of date.");
@@ -478,10 +486,13 @@ class Cloud {
         continue;
       }
       let h: string | null;
-      // a program has it for itself just now
+      // a program has it for itself just now, or writes it
       try {
         h = s ? await this.hash(p, s) : null;
-      } catch {
+      } catch (e) {
+        // what was there before was the very same as OneDrive's, so only this
+        // side changed, also the first time both are compared: nothing to ask
+        if (e instanceof Written && e.was === t?.hash) this.entry(p).b = e.was;
         this.waits.push(p);
         continue;
       }
@@ -718,7 +729,7 @@ class Cloud {
     const h = await hash(this.file(p));
     const now = fs.statSync(this.file(p));
     if (now.size !== s.size || now.mtimeMs !== s.mtimeMs) {
-      throw new Error('it was written meanwhile');
+      throw new Written(h);
     }
     const its = this.entry(p);
     Object.assign(its, {h, s: s.size, t: s.mtimeMs});
