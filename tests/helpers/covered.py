@@ -51,6 +51,7 @@ import tempfile
 import time
 from collections.abc import Iterable
 from pathlib import Path, PurePath
+from typing import cast
 from xml.etree import ElementTree as ET
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'tools/build'))
@@ -240,6 +241,28 @@ def lcov(text: str, repo: Path = PANE) -> Files:
     return files
 
 
+# Says which of the files it's given hold only types: nothing is left once Node has taken those out
+ONLY_TYPES = """
+const fs = require('node:fs');
+const {stripTypeScriptTypes} = require('node:module');
+const {parse} = require('internal/deps/acorn/acorn/dist/acorn');
+const bare = node => node.type === 'ExportNamedDeclaration' && !node.declaration
+  && !node.specifiers.length;
+const how = {ecmaVersion: 'latest', sourceType: 'module'};
+console.log(JSON.stringify(process.argv.slice(1).filter(file =>
+  parse(stripTypeScriptTypes(fs.readFileSync(file, 'utf8')), how).body.every(bare))));
+"""
+
+
+def only_types(names: list[str]) -> list[str]:
+    """Return the scripts with nothing in them that can run, only types."""
+    typed = [name for name in names if name.endswith('.ts')]
+    if not typed:
+        return []
+    node = ('node', '--expose-internals', '--no-warnings', '-e', ONLY_TYPES)
+    return cast('list[str]', json.loads(quiet(*node, *typed)))
+
+
 def javascript(at: Path, made: Path) -> Files:
     """Put together what ran of our scripts."""
     if not any((at / 'javascript').rglob('coverage-*.json')):
@@ -254,7 +277,9 @@ def javascript(at: Path, made: Path) -> Files:
         *('--all', '--src', PANE),
         *(part for kind in SCRIPTS for part in ('--include', kind)),
     )
-    return lcov((made / 'lcov.info').read_text(encoding='utf-8'))
+    files = lcov((made / 'lcov.info').read_text(encoding='utf-8'))
+    # c8 takes a file of types for a script that never ran: it has nothing to reach
+    return files | {name: Reached() for name in only_types(sorted(files))}
 
 
 def python(at: Path, made: Path, repo: Path) -> Files:
@@ -426,6 +451,12 @@ def test() -> None:
     assert len(read) == 1, read
     its = read[f'{KOTLIN}/study/pane/app/Ink.kt']
     assert (its.lines, its.branches) == ({4: True, 5: False}, {4: (3, 4)}), read
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temporary:
+        types, code = Path(temporary, 'types.ts'), Path(temporary, 'code.ts')
+        types.write_text("import type {A} from './a.ts';\nexport interface B extends A {}\n")
+        code.write_text("import type {A} from './a.ts';\nexport const b: A | null = null;\n")
+        said = only_types([types.as_posix(), code.as_posix(), 'a.js'])
+        assert said == [types.as_posix()], said
     build_pages.build()
     print(quiet('node', '--expose-internals', HERE / 'covered.js', 'test').strip())
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temporary:

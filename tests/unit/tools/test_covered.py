@@ -55,6 +55,13 @@ class Covered(Case):
         """What nothing ran of is left out."""
         self.assertEqual(covered.measured(), {})
 
+    def test_a_script_of_types_has_nothing_to_reach(self) -> None:
+        """C8 says every line of one is unreached, and that isn't kept."""
+        self.put('ran/javascript/coverage-1.json')
+        self.instead(covered, only_types=lambda names: names)
+        its = covered.javascript(covered.where(), self.folder / 'made')
+        self.assertEqual(its, {'apps/windows/a.js': covered.Reached()})
+
     def test_each_language(self) -> None:
         """Each language."""
         ran, made = covered.where(), self.folder / 'made'
