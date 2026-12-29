@@ -26,6 +26,8 @@ import androidx.pdf.view.PdfView
 import androidx.pdf.viewer.fragment.R as ViewerR
 import androidx.test.espresso.idling.CountingIdlingResource
 import kotlin.math.roundToInt
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 
 /** The PDF itself: the library's own screen, with the app's undo, pencil, and page keys. */
 @RequiresExtension(extension = Build.VERSION_CODES.S, version = WkshtActivity.NEEDS)
@@ -58,6 +60,13 @@ internal class Sheet : EditablePdfViewerFragment(), Lasso.Home {
   /** Counts the strokes that were started and aren't handed over yet. */
   private val strokes = CountingIdlingResource("strokes")
   private var pencil: Pencil? = null
+  private val marking = Marking()
+
+  /** The library's view that has the marks along words until they're on their page. */
+  private val lights: Any?
+    get() = ink?.let {
+      History.find(type = AnnotationsView::class.java, field = "inProgressHighlightsView", of = it)
+    }
 
   /** The strokes that have to stay, for as long as they may not be on their page yet. */
   private val staying = mutableListOf<Staying>()
@@ -84,29 +93,48 @@ internal class Sheet : EditablePdfViewerFragment(), Lasso.Home {
   fun isChanged(): Boolean = undo?.isChanged() ?: hasUnsavedChanges
 
   /**
-   * Says whether strokes are still in the live layer.
+   * Says whether strokes are still in the live layer, or marks along words.
    *
    * The library hands them to the PDF a moment after the pen lifts, and a save before then would
    * lose them. (Its flush() does it at once, but can crash the pen's drawing.)
    */
-  fun isDrawing(): Boolean = !strokes.isIdleNow || pencil?.isBusy() == true
+  fun isDrawing(): Boolean = !strokes.isIdleNow || pencil?.isBusy() == true || isMarking()
+
+  /**
+   * Says whether a mark along words isn't on its page yet.
+   *
+   * It is while the pen is on it, and then for as long as the library reads the words. One whose
+   * words couldn't be read stays in the library's list for good, so that alone says nothing.
+   */
+  private fun isMarking(): Boolean {
+    val lights = lights ?: return false
+    if (desk?.run { rest.isDown } == true && mark(lights) in marks(lights)) return true
+    val scope = History.find(type = LIGHTS, field = "viewScope", of = lights) as? CoroutineScope
+    val jobs = scope?.run { coroutineContext[Job] }?.children.orEmpty()
+    return marking.isBusy(jobs.drop(1).toSet()) // the first is there for as long as the view is
+  }
+
+  /** Gives the mark the pen is on. */
+  private fun mark(lights: Any): Any? {
+    val type = WetHighlightsViewTouchHandler::class.java
+    val marker = History.find(type = LIGHTS, field = "touchHandler", of = lights) ?: return null
+    return History.find(type = type, field = "currentAnnotationId", of = marker)
+  }
+
+  /** Gives the library's list of the marks that aren't on their page. */
+  private fun marks(lights: Any) =
+    History.get(type = LIGHTS, field = "activeHighlights", of = lights) as Map<*, *>
 
   /** Follows the stroke that's being written: it's about to end, and has to stay (Hand). */
   fun stays(): Staying {
     val inks = WetStrokesViewTouchHandler::class.java
-    val views = AnnotationsView::class.java
-    val lights = InProgressHighlightsView::class.java
-    val markers = WetHighlightsViewTouchHandler::class.java
     val brush = its("wetStrokesViewTouchHandler")
-    val words =
-      History.get(type = views, field = "inProgressHighlightsView", of = checkNotNull(ink))
-    val marker = History.find(type = lights, field = "touchHandler", of = words)
-    val mark = marker?.let { History.find(type = markers, field = "currentAnnotationId", of = it) }
+    val lights = checkNotNull(lights)
     val now =
       Staying(
         ink = History.find(type = inks, field = "currentStrokeId", of = brush),
-        mark = mark,
-        marks = History.get(type = lights, field = "activeHighlights", of = words) as Map<*, *>,
+        mark = mark(lights),
+        marks = marks(lights),
       )
     staying.removeAll { !it.isComing() }
     staying.add(now)
@@ -119,9 +147,7 @@ internal class Sheet : EditablePdfViewerFragment(), Lasso.Home {
       for (its in staying) its.marked(last)
     }
 
-    override fun onAnnotationError(throwable: Throwable) {
-      for (its in staying) its.failed()
-    }
+    override fun onAnnotationError(throwable: Throwable) = Unit // then there is none (isMarking)
   }
 
   private fun placed(ids: List<InProgressStrokeId>, isAny: Boolean) {
@@ -425,6 +451,8 @@ internal class Sheet : EditablePdfViewerFragment(), Lasso.Home {
 
   companion object {
     private val TYPE = EditablePdfViewerFragment::class.java
+    private val LIGHTS = InProgressHighlightsView::class.java
+
     /** What the screen's intent has, when it opens again where you were. */
     const val HIGH: String = "high"
     const val HIDDEN: String = "hidden"

@@ -113,57 +113,25 @@ internal class Writing(private val on: Inside) {
     step(forward = false, count = 2)
   }
 
-  /**
-   * Draws with the pen on the screen itself, as Android hands it over.
-   *
-   * Its button is held from one of the places on, if at all.
-   */
-  private fun pen(vararg places: Pair<Float, Float>, end: Int?, from: Int = places.size + 1) {
-    val (left, top) = on.main { IntArray(2).also(desk.lasso::getLocationOnScreen) }
-    var count = 0
-    val send = { action: Int, (x, y): Pair<Float, Float> ->
-      val button = if (count >= from) MotionEvent.BUTTON_STYLUS_PRIMARY else 0
-      val event = its.touch(action = action, x = x, y = y, button = button)
-      count++
-      event.offsetLocation(left.toFloat(), top.toFloat())
-      on.sendPointerSync(event)
-      SystemClock.sleep(10) // as a pen does
-    }
-    send(MotionEvent.ACTION_DOWN, places.first())
-    for (place in places.drop(1)) send(MotionEvent.ACTION_MOVE, place)
-    if (end != null) send(end, places.last())
-  }
-
-  /** Waits until this many strokes are on the page. */
-  private fun has(count: Int) {
-    on.wait("the ink on its page") { !sheet.isDrawing() }
-    its.rests()
-    repeat(20) {
-      if (its.all().size == count) return
-      SystemClock.sleep(100)
-    }
-    check(its.all().size == count) { "there are ${its.places()}, and not $count" }
-  }
-
   /** The pen's button, as each pen tells of it, also in the middle of a stroke. */
   private fun pens() {
     val hand = desk.hand
     val before = its.all().size
-    pen(100f to 400f, 150f to 400f, 200f to 400f, 260f to 400f, end = MotionEvent.ACTION_UP)
-    has(before + 1)
-    pen(100f to 500f, 150f to 500f, 200f to 500f, 260f to 500f, end = null)
+    its.pen(100f to 400f, 150f to 400f, 200f to 400f, 260f to 400f, end = MotionEvent.ACTION_UP)
+    its.has(before + 1)
+    its.pen(100f to 500f, 150f to 500f, 200f to 500f, 260f to 500f, end = null)
     for (action in listOf(SAMSUNGS_MOVE, SAMSUNGS_UP)) {
       on.main { screen.dispatchTouchEvent(its.touch(action, x = 700f, y = 600f)) }
     }
-    pen(700f to 650f, end = MotionEvent.ACTION_CANCEL) // so Android knows that it's up
+    its.pen(700f to 650f, end = MotionEvent.ACTION_CANCEL) // so Android knows that it's up
     // The tip is still on that stroke, and yet the eraser leaves it
-    has(before + 2)
+    its.has(before + 2)
     val button = KeyEvent.KEYCODE_STYLUS_BUTTON_PRIMARY
     check(on.main { hand.key(Inside.key(button)) })
-    pen(150f to 390f, 150f to 410f, end = MotionEvent.ACTION_UP)
+    its.pen(150f to 390f, 150f to 410f, end = MotionEvent.ACTION_UP)
     check(on.main { hand.key(KeyEvent(KeyEvent.ACTION_UP, button)) })
     check(!on.main { hand.key(Inside.key(KeyEvent.KEYCODE_A)) })
-    has(before + 1)
+    its.has(before + 1)
   }
 
   /**
@@ -181,14 +149,22 @@ internal class Writing(private val on: Inside) {
       its.write(its.stroke(x = 500f, y = y))
       on.main { Its(pens).call("use", Ink.of(pen)) }
       val there = { what: String, isOwn: Boolean, isOther: Boolean ->
-        has(before + listOf(isOwn, isOther).count { it })
+        its.has(before + listOf(isOwn, isOther).count { it })
         val row = its.places().filter { abs(it.centerY() - y) < NEAR }
         check(row.any { it.left < 200 } == isOwn && row.any { it.left > 400 } == isOther) {
           "$pen at $y, $what: $row"
         }
       }
       val back = arrayOf(100f to y, 60f to y, 550f to y - 20, 550f to y + 20)
-      pen(20f to y, 60f to y, 100f to y, 140f to y, *back, end = MotionEvent.ACTION_UP, from = 4)
+      its.pen(
+        20f to y,
+        60f to y,
+        100f to y,
+        140f to y,
+        *back,
+        end = MotionEvent.ACTION_UP,
+        from = 4,
+      )
       there("the button in the middle", true, false)
       val shape = (its.all().last().annotation as StampAnnotation).pdfObjects.first()
       val corners = (shape as PathPdfObject).inputs.size
@@ -201,7 +177,7 @@ internal class Writing(private val on: Inside) {
       there("Redo", true, true)
       on.main { sheet.step(forward = true) }
       there("Redo again", true, false)
-      pen(80f to y - 20, 80f to y + 20, end = MotionEvent.ACTION_UP, from = 0)
+      its.pen(80f to y - 20, 80f to y + 20, end = MotionEvent.ACTION_UP, from = 0)
       there("the button once more", false, false)
     }
     on.main { Its(pens).call("use", used) }
@@ -212,10 +188,10 @@ internal class Writing(private val on: Inside) {
     val hand = desk.hand
     val before = its.all().size
     on.main { hand.hold(on = true) }
-    pen(100f to 600f, 150f to 600f, 200f to 600f, 260f to 600f, end = MotionEvent.ACTION_UP)
-    has(before)
+    its.pen(100f to 600f, 150f to 600f, 200f to 600f, 260f to 600f, end = MotionEvent.ACTION_UP)
+    its.has(before)
     on.main { hand.hold(on = false) }
-    has(before + 1)
+    its.has(before + 1)
   }
 
   /** The PDF library has nothing to give, as when it's just closing. */

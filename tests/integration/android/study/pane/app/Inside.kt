@@ -168,6 +168,7 @@ internal class Inside : Instrumentation() {
         "writing" to { on -> Writing(on).run() },
         "between" to { on -> Between(on).run() },
         "setting" to { on -> Setting(on).run() },
+        "late" to { on -> Late(on).run() },
         "docked" to { on -> Docked(on).run() },
         "hearing" to { on -> Hearing(on).run() },
         "toolbox" to { on -> Toolbox(on).run() },

@@ -16,13 +16,9 @@ internal class Staying(
 ) {
   private var names = emptyList<String>()
   private var isInking = ink != null
-  private var hasFailed = false
-
-  /** Says whether a mark along words still has to come: nothing else tells that one is made. */
-  fun isMarking(): Boolean = !hasFailed && mark in marks
 
   /** Says whether any of it still has to come onto its page. */
-  fun isComing(): Boolean = isInking || isMarking()
+  fun isComing(): Boolean = isInking || mark in marks
 
   /**
    * Hears that these are on their page, in this order, as the last there are.
@@ -44,11 +40,6 @@ internal class Staying(
    */
   fun marked(last: List<String>) {
     if (mark in marks) names = last
-  }
-
-  /** Hears that the words for a mark couldn't be read: there may never be one. */
-  fun failed() {
-    hasFailed = true
   }
 
   /** Says whether it's this stroke, which can be in pieces. */

@@ -200,8 +200,7 @@ internal class Rub(context: Context, private val home: Lasso.Home, private val w
     if (!isOn || isReading) return
     val undo = home.undo
     val known = strokes
-    val isMarking = path.any { way -> way.staying.any(Staying::isMarking) }
-    if (undo == null || known == null && (home.isSaving() || undo.isBusy || isMarking)) {
+    if (undo == null || known == null && (home.isSaving() || undo.isBusy)) {
       postDelayed(::work, 40)
       return
     }

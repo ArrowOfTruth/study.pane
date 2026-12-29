@@ -483,6 +483,7 @@
       "apps/android/kotlin/study/pane/app/History.kt": ["+ink"],
       "apps/android/kotlin/study/pane/app/Lasso.kt": ["+ink"],
       "apps/android/kotlin/study/pane/app/Rub.kt": ["+ink"],
+      "apps/android/kotlin/study/pane/app/Marking.kt": ["+ink"],
       "apps/android/kotlin/study/pane/app/Staying.kt": ["+ink"],
       "apps/android/kotlin/study/pane/app/PartActivity.kt": ["popped"],
       "apps/android/kotlin/study/pane/app/Net.kt": ["+sync"],

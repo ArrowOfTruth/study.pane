@@ -23,8 +23,14 @@ internal class Penned(private val on: Inside, more: Intent.() -> Unit = {}) {
   val sheet: Sheet = desk.sheet
   val undo: History = on.until("its history") { sheet.undo }
 
-  /** Where the first page is on the screen. */
-  val page: RectF = on.until("its first page") { desk.lasso.page(0)?.takeIf { sheet.isSized() } }
+  /** Where the first page is on the screen. While the wksht opens, that can change. */
+  private val page: RectF
+    get() = checkNotNull(desk.lasso.page(0))
+
+  init {
+    on.wait("its first page") { desk.lasso.page(0) != null && sheet.isSized() }
+    on.wait("the wksht in front", screen::hasWindowFocus) // or what the pen does is lost
+  }
 
   /** When the pen was put down. */
   private var began = 0L
@@ -112,6 +118,38 @@ internal class Penned(private val on: Inside, more: Intent.() -> Unit = {}) {
     send(MotionEvent.ACTION_DOWN, places.first())
     for (place in places.drop(1)) send(MotionEvent.ACTION_MOVE, place)
     if (end != null) send(end, places.last())
+  }
+
+  /**
+   * Draws with the pen on the screen itself, as Android hands it over.
+   *
+   * Its button is held from one of the places on, if at all.
+   */
+  fun pen(vararg places: Pair<Float, Float>, end: Int?, from: Int = places.size + 1) {
+    val (left, top) = on.main { IntArray(2).also(desk.lasso::getLocationOnScreen) }
+    var count = 0
+    val send = { action: Int, (x, y): Pair<Float, Float> ->
+      val button = if (count >= from) MotionEvent.BUTTON_STYLUS_PRIMARY else 0
+      val event = touch(action = action, x = x, y = y, button = button)
+      count++
+      event.offsetLocation(left.toFloat(), top.toFloat())
+      on.sendPointerSync(event)
+      SystemClock.sleep(10) // as a pen does
+    }
+    send(MotionEvent.ACTION_DOWN, places.first())
+    for (place in places.drop(1)) send(MotionEvent.ACTION_MOVE, place)
+    if (end != null) send(end, places.last())
+  }
+
+  /** Waits until this many strokes are on the page. */
+  fun has(count: Int) {
+    on.wait("the ink on its page") { !sheet.isDrawing() }
+    rests()
+    repeat(20) {
+      if (all().size == count) return
+      SystemClock.sleep(100)
+    }
+    check(all().size == count) { "there are ${places()}, and not $count" }
   }
 
   companion object {

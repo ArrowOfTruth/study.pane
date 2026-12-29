@@ -28,19 +28,12 @@ internal class StayingTest {
     val its = Staying(ink = null, mark = OWN, marks = marks)
     its.marked(listOf("0"))
     marks -= EARLIER
-    assertTrue(its.isMarking())
+    assertTrue(its.isComing())
     its.marked(listOf("1"))
     marks -= OWN
     its.marked(listOf("2"))
-    assertFalse(its.isMarking())
+    assertFalse(its.isComing())
     assertEquals(listOf("1"), its.stay())
-  }
-
-  @Test
-  fun `nothing is waited for when the words can't be read`() {
-    val its = Staying(ink = null, mark = OWN, marks = marks)
-    its.failed()
-    assertFalse(its.isMarking())
   }
 
   private companion object {

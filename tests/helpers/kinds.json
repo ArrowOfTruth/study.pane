@@ -67,6 +67,7 @@
       "Lasso": ["linux"],
       "Lent": ["linux", "reliability"],
       "Live": ["linux", "reliability"],
+      "Marking": ["linux", "reliability"],
       "Net": ["linux"],
       "Paper": ["linux", "reliability"],
       "Pass": ["linux", "reliability"],
@@ -142,7 +143,8 @@
       "inside_toolbox": ["tablet"],
       "inside_unlikely": ["tablet", "reliability"],
       "inside_between": ["tablet"],
-      "inside_setting": ["tablet"]
+      "inside_setting": ["tablet"],
+      "inside_late": ["tablet", "reliability"]
     },
     "functional/windows": {
       "adding": ["windows", "reliability", "usability"],
