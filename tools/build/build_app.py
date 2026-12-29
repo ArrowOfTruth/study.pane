@@ -34,6 +34,7 @@ import os
 import re
 import secrets
 import shutil
+import struct
 import subprocess
 import sys
 import tempfile
@@ -457,12 +458,77 @@ def measured(t: Path, jars: list[Path], to: Path) -> list[str]:
     return ['-keep class study.pane.measure.** { *; }', '-keep class org.jacoco.** { *; }']
 
 
-def dex(t: Path, jars: list[Path]) -> None:
+def registered(so: bytes) -> set[tuple[str, str]]:
+    """Return the methods that native code tells Android it has: each one's name and type.
+
+    It gives a list of them when it's loaded, and Android ends the app when one isn't in its code.
+    In the file that's a table: where the name is, where the type is, and where the code is. The
+    addresses are read as Android itself does, from what the file says has to be put in when it's
+    loaded.
+    """
+    if so[:5] != b'\x7fELF\x02':
+        sys.exit("a native library isn't a 64-bit one, so what it needs can't be read")
+    start, size, count = *struct.unpack_from('<Q', so, 32), *struct.unpack_from('<HH', so, 54)
+    parts = [struct.unpack_from('<IIQQQQQQ', so, start + i * size) for i in range(count)]
+    loaded = [(at, offset, long) for kind, _, offset, at, _, long, *_ in parts if kind == 1]
+    said = {
+        tag: value
+        for kind, _, offset, _, _, long, *_ in parts
+        if kind == 2
+        for tag, value in struct.iter_unpack('<QQ', so[offset : offset + long])
+    }
+
+    def where(address: int) -> int:
+        """Return where in the file an address is, or the file's end when it isn't in it."""
+        its = (offset + address - at for at, offset, long in loaded if at <= address < at + long)
+        return next(its, len(so))
+
+    def text(address: int) -> str:
+        its = where(address)
+        return so[its : so.find(b'\0', its)].decode('ascii', 'replace')
+
+    table = where(said.get(7, -1))
+    points = {
+        at: to
+        for at, how, to in struct.iter_unpack('<QQQ', so[table : table + said.get(8, 0)])
+        if not how >> 32  # not one that's looked up in another library
+    }
+    its = {(text(to), text(points[at + 8])) for at, to in points.items() if at + 8 in points}
+    return {
+        (name, kind)
+        for name, kind in its
+        if re.fullmatch(r'[\w$]+', name) and re.fullmatch(r'\([\w/$;\[]*\)[\w/$;\[]+', kind)
+    }
+
+
+def left_out(made: Path, native: dict[str, bytes]) -> str:
+    """Say what isn't in the code R8 made, but has to be for a native library, or nothing.
+
+    Only the libraries that this code loads count. R8 can't see what native code looks up by name,
+    and the rules that tell it so aren't always followed.
+    """
+    with zipfile.ZipFile(made) as z, tempfile.TemporaryDirectory() as t:
+        names = [n for n in z.namelist() if n.endswith('.dex')]
+        said = ''.join(run(TOOLS / f'dexdump{EXE}', z.extract(n, t)) for n in names)
+        codes = [z.read(n) for n in names]
+    has = set(
+        re.findall(r"name +: '(.+)'\n +type +: '(.+)'\n +access +: \w+ \(.*\bNATIVE\b", said)
+    )
+    lines = set()  # the same for each kind of processor
+    for path, so in native.items():
+        name = Path(path).stem.removeprefix('lib').encode()
+        if any(bytes([len(name)]) + name + b'\0' in code for code in codes):
+            lines |= {f'  {Path(path).name}: {" ".join(m)}' for m in registered(so) - has}
+    return '\n'.join(sorted(lines))
+
+
+def dex(t: Path, jars: list[Path], native: dict[str, bytes]) -> None:
     """Return the app's code as Android runs it, made small by R8.
 
-    That takes most of a build, and gives the same thing for the same code, so what it made last is
-    kept: with only a page changed, it isn't made again. What it's kept by is everything R8 is
-    given.
+    That takes most of a build, so what it made last is kept: with only a page changed, it isn't
+    made again. What it's kept by is everything R8 is given. For the same code it should give the
+    same thing, but once it left out what the native code needs. So what it made is looked at
+    before it's kept, and again each time it's used.
     """
     h = hashlib.sha256(TOOLS.name.encode() + PLATFORM.read_bytes())
     for f in sorted((t / 'classes').rglob('*.class')):
@@ -473,6 +539,8 @@ def dex(t: Path, jars: list[Path]) -> None:
             hashlib.sha256(re.sub(rb'(?m)^#.*$', b'', b) if f.suffix == '.pro' else b).digest()
         )  # its remarks name the folder of this build
     kept = AWAY / 'build/dex' / f'{h.hexdigest()[:32]}.zip'
+    if kept.exists() and left_out(kept, native):
+        kept.unlink(missing_ok=True)
     if not kept.exists():
         run(
             jdk('java'),
@@ -496,6 +564,12 @@ def dex(t: Path, jars: list[Path]) -> None:
             t / 'app.jar',
             *jars,
         )
+        if missing := left_out(t / 'dex.zip', native):
+            sys.exit(
+                'R8 left out what the native code needs, so the app would close by itself:\n'
+                f'{missing}\nNo app was made, and nothing of it is kept. Build it again. If it '
+                'stays, name the class in apps/android/keep.pro.'
+            )
         kept.parent.mkdir(parents=True, exist_ok=True)
         for old in sorted(kept.parent.glob('*.zip'), key=lambda f: -f.stat().st_mtime)[4:]:
             old.unlink(missing_ok=True)
@@ -572,7 +646,7 @@ def main() -> None:
             for f in (t / 'classes').rglob('*.class'):
                 z.write(f, f.relative_to(t / 'classes').as_posix())
         (t / 'libs.pro').write_text('\n'.join(rules), encoding='utf-8')
-        dex(t, jars)
+        dex(t, jars, native)
         with zipfile.ZipFile(t / 'a.apk', 'a', zipfile.ZIP_DEFLATED) as z:
             with zipfile.ZipFile(t / 'dex.zip') as y:
                 for n in y.namelist():

@@ -7,6 +7,7 @@ out of it, is what the virtual tablets test.
 import hashlib
 import io
 import shutil
+import struct
 import sys
 import urllib.request
 import zipfile
@@ -31,6 +32,40 @@ def zipped(**its: str | bytes) -> bytes:
     return b.getvalue()
 
 
+def native(*methods: tuple[str, str]) -> bytes:
+    """Return a native library that tells Android it has these methods: each one's name and type.
+
+    Its beginning is where it's put at 4096, and what it says about itself comes after that.
+    """
+    texts, points = b'', []
+    for name, kind in methods:
+        for text in (name, kind):
+            points.append(0x1000 + 176 + len(texts))
+            texts += text.encode() + b'\0'
+        points.append(0x1000)  # its code
+    rows = [struct.pack('<QQQ', 0x9000 + 8 * i, 8, to) for i, to in enumerate(points)]
+    rows.append(struct.pack('<QQQ', 0x8000, 7 << 32 | 6, 0))  # one from another library
+    table = 176 + len(texts)
+    said = table + 24 * len(rows)
+    size = said + 48
+    head = b'\x7fELF\x02\x01\x01'.ljust(32, b'\0') + struct.pack('<Q', 64)
+    head = head.ljust(54, b'\0') + struct.pack('<HH', 56, 2)
+    parts = struct.pack('<IIQQQQQQ', 1, 4, 0, 0x1000, 0, size, size, 0)
+    parts += struct.pack('<IIQQQQQQ', 2, 4, said, 0x1000 + said, 0, 48, 48, 0)
+    its = struct.pack('<QQQQQQ', 7, 0x1000 + table, 8, 24 * len(rows), 0, 0)
+    return head.ljust(64, b'\0') + parts + texts + b''.join(rows) + its
+
+
+def dex(*methods: tuple[str, str], loads: str = 'a') -> str:
+    """Return code that loads this library and has these native methods, as dexdump says it."""
+    row = "    name          : '{}'\n      type          : '{}'\n      access        : 0x{}\n"
+    its = [row.format(*m, '0119 (PUBLIC STATIC NATIVE)') for m in methods]
+    return f'{chr(len(loads))}{loads}\0\n' + row.format('b', '()V', '0001 (PUBLIC)') + ''.join(its)
+
+
+NEEDS = ('nOpen', '(JLa/B;)I'), ('nShut', '(J)V')  # what the made-up native code looks up
+
+
 class Building(Case):
     """A build with made-up tools, and a library of two parts."""
 
@@ -46,7 +81,8 @@ class Building(Case):
             'AndroidManifest.xml': '<manifest package="a.b">',
             'R.txt': 'int a 1',
             'proguard.txt': '-keep class b',
-            'jni__x86_64__a.so': 'code',
+            'jni__x86_64__liba.so': native(*NEEDS),
+            'jni__arm64-v8a__liba.so': native(*NEEDS),
             'jni__mips__a.so': 'code',
             'res__values__a.xml': '<x/>',
             'res__values-de__a.xml': '<x/>',
@@ -56,6 +92,7 @@ class Building(Case):
             self.put('libs/c.aar', zipped(**{'AndroidManifest.xml': '<manifest package="c">'})),
             self.put('libs/kotlin-stdlib.jar', zipped(a='x')),
         ]
+        self.code = dex(*NEEDS)  # what R8 makes
         self.keys = self.folder / 'keys'
         self.instead(build_app.subprocess, run=self.programs.run)
         self.instead(
@@ -113,8 +150,10 @@ class Building(Case):
         elif 'instrument' in words:
             shutil.copytree(words[words.index('instrument') + 1], after('--dest'))
         elif any('r8.R8' in w for w in words):
-            its = {'classes.dex': 'dex', 'META-INF__services__a': 's', 'other': 'x'}
+            its = {'classes.dex': self.code, 'META-INF__services__a': 's', 'other': 'x'}
             after('--output').write_bytes(zipped(**its))
+        elif program.startswith('dexdump'):
+            return Path(words[1]).read_text(encoding='utf-8')
         elif program.startswith('zipalign'):
             shutil.copyfile(words[-2], words[-1])
         elif 'sign' in words:
@@ -138,7 +177,7 @@ class Building(Case):
         """A build."""
         self.go('--version', '7')
         has = self.names('study.pane.apk')
-        self.assertLessEqual({'classes.dex', 'META-INF/services/a', 'lib/x86_64/a.so'}, has)
+        self.assertLessEqual({'classes.dex', 'META-INF/services/a', 'lib/x86_64/liba.so'}, has)
         self.assertFalse({'other', 'lib/mips/a.so', 'jacoco-agent.properties'} & has)
         self.assertEqual(self.pages, [('android',)], 'its pages are put together first')
         its = {n for n in has if n.startswith('assets/page/')}
@@ -155,6 +194,42 @@ class Building(Case):
         self.go()
         self.assertEqual(len(self.programs.with_('r8.R8')), 2, 'another R8')
         self.assertEqual(len(list((self.folder / 'away/build/dex').glob('*.zip'))), 5)
+
+    def test_code_without_what_native_code_needs_is_no_app(self) -> None:
+        """R8 left out what the native code looks up: it stops, says what, and keeps nothing."""
+        good = self.code
+        for how in ((), ('--unsigned',), ('--measured',)):
+            self.code = dex(NEEDS[1], ('nOpen', '(La/B;J)I'))  # one with its arguments moved
+            self.stops('  liba.so: nOpen (JLa/B;)I\nNo app was made', self.go, *how)
+            self.assertEqual(list((self.folder / 'away/build').glob('dex/*')), [])
+            self.assertEqual(list((self.folder / 'out').glob('*.apk')), [])
+            self.code = good
+            self.go(*how)
+            self.assertEqual(len(list((self.folder / 'away/build/dex').glob('*.zip'))), 1)
+            for made in ('out', 'away/build/dex'):
+                shutil.rmtree(self.folder / made)
+
+    def test_kept_code_without_it_is_made_again(self) -> None:
+        """What was kept before anybody looked at it isn't used when something is left out."""
+        self.go()
+        kept = next((self.folder / 'away/build/dex').glob('*.zip'))
+        kept.write_bytes(zipped(**{'classes.dex': dex(NEEDS[0])}))
+        self.go()
+        self.assertEqual(len(self.programs.with_('r8.R8')), 2)
+        with zipfile.ZipFile(kept) as z:
+            self.assertEqual(z.read('classes.dex').decode(), self.code)
+
+    def test_only_the_native_code_that_is_loaded_counts(self) -> None:
+        """A library that the app's code never loads can't end it."""
+        self.code = dex(loads='another')
+        self.go()
+        self.assertIn('lib/x86_64/liba.so', self.names('study.pane.apk'))
+
+    def test_native_code_that_cannot_be_read_stops_it(self) -> None:
+        """Native code that isn't what the app's devices run is never taken for good."""
+        self.assertEqual(build_app.registered(native(*NEEDS)), set(NEEDS))
+        self.assertEqual(build_app.registered(native()), set())
+        self.stops("isn't a 64-bit one", build_app.registered, b'\x7fELF\x01')
 
     def test_one_for_measuring_never_has_your_key(self) -> None:
         """One for measuring never has your key."""
