@@ -194,6 +194,8 @@ python tests/run.py clear                 remove what they left behind
 
 The ones that need no window or tablet also run in a container, which needs only Docker and Python: [`tools/environments/`](tools/environments/readme.md) says how.
 
+While working, run only the tests your change is about. The full set is for GitHub: [`tests/readme.md`](tests/readme.md) says what runs where.
+
 GitHub runs them at every push to `main`, on up to 20 computers at once: the windows on Windows, the installer on another, and the Android app on up to 16 virtual tablets, some at a phone's size. Only when all of them pass is there a new release.
 
 Every test is in the folder of its type. What it needs (`linux`, `windows`, `tablet`, or `clean windows`), and its other purposes (security, accessibility, reliability, and so on), are in `tests/helpers/kinds.json`. A new one can't be added without a line there, and no purpose may be left without a test.

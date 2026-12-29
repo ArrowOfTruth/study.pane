@@ -36,6 +36,25 @@ Every test has labels. They're written down in [`helpers/kinds.json`](helpers/ki
 
 Where a test can run is a label, never a folder: the same test runs on your own computer and on GitHub.
 
+## Where they run
+
+This repo is public, so GitHub's standard computers are free, and do the heavy work. "Here" is the computer you work on.
+
+1. **Test here while working:** the code check, and only the tests the change is about.
+2. **It builds and passes those here before a run on GitHub.** The only exception is what can only be tried there.
+3. **Repeat only what failed.** Collect every failure from a run, fix them together, and try those tests here before the next run.
+4. **What could change your own programs or files is only tried on GitHub,** on a computer that's thrown away afterward, such as installing or removing an app.
+5. **What can't leave this computer is only tested here:** tests that need private files, other people's work, or a program or hardware GitHub doesn't have.
+6. **`main` takes nothing untested.**
+7. **The full set of tests runs on GitHub,** not here, once for each finished piece of work. Pieces that are ready at the same time share one run.
+8. **A change that touches nearly everything goes there sooner,** once it builds and the quick tests pass here.
+9. **Tests that fail now and then are repeated there,** many at once. Only one that has to be watched up close is repeated here.
+10. **Only GitHub's standard computers are used.** The larger ones cost money in a public repo too.
+
+How: `python tools/release/github.py check <branch> "<what changed>"` runs every test there that hasn't passed on this very code, and `repeat <branch> <test> <times>` runs one over and over. A push to a branch starts nothing by itself.
+
+If this repo ever becomes private, each run there uses up a free amount. The full set of tests then runs here before a push to `main`, and GitHub runs it only for `main` or when asked.
+
 ## A new test
 
 Put it in the folder of its type, and give it a line with its labels in `kinds.json`. This says what's missing:
