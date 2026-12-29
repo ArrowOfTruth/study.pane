@@ -89,6 +89,17 @@ class Getting(Case):
 
         return mock.patch.object(Path, 'rename', rename)
 
+    def test_it_names_only_a_file_that_is_there(self) -> None:
+        """It names only a file that is there."""
+        (self.folder / 'program/resources').mkdir(parents=True)
+        its = self.folder / 'program/resources/app/index.js'
+        self.instead(get_program, PANE=self.folder)
+        self.stops('apps/windows/main.ts is not in', self.go, '--start')
+        self.assertFalse(its.exists())
+        self.put('apps/windows/main.ts')
+        self.go('--start')
+        self.assertIn('apps/windows/main.ts', its.read_text())
+
     def test_commands(self) -> None:
         """Commands."""
         (self.folder / 'program/resources').mkdir(parents=True)

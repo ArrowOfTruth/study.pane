@@ -33,6 +33,7 @@ from where import AWAY, PROGRAM
 
 PANE = Path(__file__).resolve().parents[2]
 VERSION = '45.8.2'
+MAIN = 'apps/windows/main.ts'  # where the pane's code starts
 APP = {
     'package.json': (
         '{ "name": "study.pane", "productName": "Study Pane", "version": "0.1.0", '
@@ -47,13 +48,15 @@ APP = {
         'const test = process.env.STUDY_PANE_TEST; // for its tests\n'
         "const build = path.join(pane, 'tools/build/build_pages.py');\n"
         "if (!test) execFileSync('python', [build], {{windowsHide: true}});\n"
-        "await import(pathToFileURL(test || path.join(pane, 'apps/windows/main.ts')));\n"
-    ).format(os.path.relpath(PANE, PROGRAM / 'resources/app').replace(os.sep, '/')),
+        "await import(pathToFileURL(test || path.join(pane, '{1}')));\n"
+    ).format(os.path.relpath(PANE, PROGRAM / 'resources/app').replace(os.sep, '/'), MAIN),
 }
 
 
 def start(program: Path) -> None:
     """Write the two files that Electron starts with. They lead to the code in this folder."""
+    if not (PANE / MAIN).is_file():  # it moved, or has another name
+        sys.exit(f'{MAIN} is not in {PANE}: put the right name in MAIN, in {Path(__file__).name}')
     (program / 'resources/app').mkdir(exist_ok=True)
     for name, text in APP.items():
         (program / 'resources/app' / name).write_text(text, encoding='utf-8', newline='\n')
