@@ -128,6 +128,10 @@ const place = s => {
 };
 // "Slide 12: Thyroid Gland" -> "Slide 12"
 const slideOf = label => label.split(':')[0];
+// which of a slide's pages: a to z, then aa, ab
+const letters = n =>
+  (n < 26 ? '' : letters(Math.floor(n / 26) - 1)) +
+  String.fromCodePoint(97 + (n % 26));
 
 export class Sheet {
   constructor(box, key, jump) {
@@ -215,7 +219,7 @@ export class Sheet {
         const same = twice(s);
         b.textContent =
           slideOf(s.label).replace(/^\D+/, '') +
-          (same.length > 1 ? 'abcdefgh'[same.indexOf(s)] : '');
+          (same.length > 1 ? letters(same.indexOf(s)) : '');
         b.title = `${s.label}\nGo to ${place(s.at[0])} in the vid`;
         b.onclick = () => {
           if (!this.following) this.slide(s);

@@ -1,3 +1,5 @@
+import {ipcMain} from 'electron';
+
 export const run = async t => {
   const {say, calm, until, byKind, js, shot, wins, app} = t;
   const K = 'kite.101|vid:madeup01801';
@@ -168,6 +170,22 @@ export const run = async t => {
     an.every(x => Number(x) === 0),
     'nothing animated',
     an,
+  );
+  // one slide with more pages than the first eight letters
+  ipcMain.removeHandler('answers');
+  ipcMain.handle('answers', () => ({
+    ...info,
+    slides: Array.from({length: 28}, () => ({...info.slides[0]})),
+  }));
+  const buttons = await js(
+    a,
+    `sheet.start('${K}').then(()=>[...sheet.strip.children].map(b=>b.textContent))`,
+  );
+  const letters = [...'abcdefghijklmnopqrstuvwxyz', 'aa', 'ab'];
+  say(
+    buttons.join(',') === letters.map(x => `02${x}`).join(','),
+    'each page of one slide gets the next letter, however many',
+    buttons,
   );
   app.exit(0);
 };
