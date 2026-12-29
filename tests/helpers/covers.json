@@ -261,7 +261,8 @@
         "costs",
         "wakes",
         "pinches",
-        "large"
+        "large",
+        "notices"
       ],
       "ink": [
         "mixes",

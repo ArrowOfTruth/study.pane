@@ -239,6 +239,7 @@
       "pages": ["tablet"],
       "pencil": ["tablet"],
       "phone_large": ["tablet", "usability"],
+      "phone_notices": ["tablet", "usability"],
       "phone_pen": ["tablet", "compatibility"],
       "phone_wksht": ["tablet", "compatibility"],
       "pinches": ["tablet", "usability"],

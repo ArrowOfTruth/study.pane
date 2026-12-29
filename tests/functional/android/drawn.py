@@ -9,9 +9,9 @@ import re
 from collections.abc import Generator
 from typing import Any
 
-from device import APP, BOOK, KEY2, MADE_UP, ROOT, phone, push, sh, shot, size, until
-from drive import Microsoft, drive
-from kit import ask_page, dump, press, rainbow, says, screen, settle, tap, tap_like
+from device import APP, BOOK, KEY2, MADE_UP, ROOT, WKSHT, own, phone, push, sh, shot, size, until
+from drive import Microsoft, drive, newer_app
+from kit import ask_page, dump, press, rainbow, says, screen, settle, tap, tap_last, tap_like
 from where import sure
 
 # a phone as large as the drawing's: 375 x 813 dp, two dots to each
@@ -253,3 +253,73 @@ def phone_large() -> None:
             shot(f'phone.chapter.vids.text.{text}')
             if text != 'normal':
                 names_whole()
+
+
+def under(words: str, button: str) -> None:
+    """Check that a note's button is under its words, and that they have the whole width."""
+    note, says_, at = asked(
+        f"""(()=>{{
+        const d=[...document.querySelectorAll('#tabletbar div')]
+          .find(e=>e.textContent.includes({json.dumps(words)}));
+        const b=d.querySelector('button');
+        return [{RECT}(d),{RECT}(d.querySelector('span')),
+          b.textContent==={json.dumps(button)}?{RECT}(b):null]}})()"""
+    )
+    assert at, f'its button is not {button}'
+    assert at[1] >= says_[3], f'{button} is beside its words: {at}, {says_}'
+    assert abs(at[0] - says_[0]) < 2, f'{button} is not at the left: {at}, {says_}'
+    assert at[2] < note[2] and at[3] < note[3], f'{button} is not in its note: {at}, {note}'
+
+
+@phone
+def phone_notices() -> None:
+    """On a phone, the button of a note above the page is under its words, never beside them.
+
+    You're signed out, a wksht changed in two places, and a newer version is here: each by itself,
+    with the text as it comes and twice as large.
+    """
+    named()
+    for text, scale in SIZES:
+        with text_of(scale):
+            started()
+            shot(f'phone.main.screen.text.{text}')
+            under('signed out of OneDrive', 'Sign in')
+    _, newer = newer_app()
+    question = {WKSHT: {'here': '1' * 32, 'there': '2' * 32, 'mine': 0, 'theirs': 0}}
+    kept = f'/data/data/{APP}/shared_prefs/sync.xml'
+    its = f'/data/data/{APP}/files/update/study.pane.apk'
+    with Microsoft() as microsoft:
+        drive()
+        microsoft.sign_in()
+        until(lambda: 'name="token"' in microsoft.kept(), 'signed in')
+        settle(2)
+        microsoft.line(False)  # so no sync finds out that there's nothing to choose about
+        sh(f'am force-stop {APP}')
+        line = json.dumps(question).replace('"', '&quot;')
+        was = sh(f'cat {kept}')
+        push(
+            was.replace('</map>', f'<string name="asks">{line}</string></map>'),
+            '/data/local/tmp/sync.xml',
+        )
+        sh(f'cat /data/local/tmp/sync.xml > {kept}')
+        for text, scale in SIZES:
+            with text_of(scale):
+                sh(f'am force-stop {APP}; am start -W -n {APP}/.MainActivity')
+                says('changed in two places')
+                tap_last('Later')
+                says('1 wksht changed both here')
+                shot(f'phone.choose.text.{text}')
+                under('changed both here', 'Choose')
+        sh(f'am force-stop {APP}')
+        push(was, '/data/local/tmp/sync.xml')
+        sh(f'cat /data/local/tmp/sync.xml > {kept}')
+        push(newer.read_bytes(), its)
+        own(f'/data/data/{APP}/files')
+        for text, scale in SIZES:
+            with text_of(scale):
+                sh(f'am force-stop {APP}; am start -W -n {APP}/.MainActivity')
+                says('Update Study Pane?')
+                tap_last('Later')
+                says('A newer version of this app is here')
+                shot(f'phone.update.text.{text}')
+                under('A newer version', 'Update')

@@ -59,7 +59,7 @@ sys.path[:0] = [
 import covers  # noqa: E402 - found once the path above is set
 import passed_tests as tested  # noqa: E402 - found once the path above is set
 from device import APP, FROZE, SDK, SPENT, Frozen, adb, own, phone, sh, shot, size, tablet, until  # noqa: E402 - found once the path above is set
-from drawn import map_drawn, phone_large  # noqa: E402 - found once the path above is set
+from drawn import map_drawn, phone_large, phone_notices  # noqa: E402 - found once the path above is set
 from drive import (  # noqa: E402 - found once the path above is set
     costs,
     downloads,
@@ -204,6 +204,7 @@ TESTS: list[FunctionType] = [
     mobile,
     shares,
     phone_large,
+    phone_notices,
     phone_pen,
     phone_wksht,
     phone_vid,
