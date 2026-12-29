@@ -2,6 +2,7 @@ package study.pane.app
 
 import android.os.SystemClock
 import android.view.MotionEvent
+import android.view.View
 import androidx.pdf.view.PdfView
 import java.io.File
 
@@ -75,6 +76,13 @@ internal class Between(private val on: Inside) {
       undo.rubbing(on = false)
       check(!undo.isBusy)
     }
+    on.main { Its(undo).set(GOING, 1) }
+    its.drag(110f to 300f, 110f to 310f, end = MotionEvent.ACTION_UP, to = rub::touch)
+    on.wait("it has looked at the page") { undo.isBusy }
+    its.drag(110f to 300f, end = MotionEvent.ACTION_CANCEL, to = rub::touch)
+    check(rub.isBusy()) { "it ended while the last stroke was still on its way out" }
+    on.main { Its(undo).set(GOING, 0) }
+    on.wait("it ends once that's gone") { !rub.isBusy() && !undo.isBusy }
   }
 
   /** The lasso when a save goes on, when the library won't move it, and without a history. */
@@ -114,6 +122,11 @@ internal class Between(private val on: Inside) {
     its.drag(*around, end = MotionEvent.ACTION_UP, to = lasso::touch)
     on.main { Its(sheet).set(UNDO, undo) }
     check(lasso.page() == -1 && its.places() == was) { "it was moved after all" }
+    on.main { Its(sheet.model).set(MANAGER, null) }
+    its.drag(*around, end = MotionEvent.ACTION_UP, to = lasso::touch)
+    on.wait("a loop whose strokes can't be read is let go") { lasso.visibility != View.VISIBLE }
+    on.main { Its(sheet.model).set(MANAGER, to = manager) }
+    check(lasso.page() == -1) { "it picked something all the same" }
     on.main { lasso.on(now = false) }
   }
 
