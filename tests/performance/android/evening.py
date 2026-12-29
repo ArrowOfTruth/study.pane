@@ -3,7 +3,7 @@
 import re
 
 from device import APP, FILM, KEY, ROOT, push, sh, until
-from kit import leave, movie, opened, press, screen, top
+from kit import leave, movie, opened, press, says, top
 from where import sure
 
 
@@ -19,7 +19,7 @@ def evening() -> None:
         opened()
         leave()
         sh(f"am start -W -n {APP}/.VidActivity --es key '{KEY}'")
-        until(lambda: 'Play' in screen().split(), 'the vid')
+        says('Play', 20)
         press('back')
         until(lambda: top() != 'VidActivity', 'leaving the vid')
 

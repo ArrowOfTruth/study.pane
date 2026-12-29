@@ -918,9 +918,51 @@ def screen() -> str:
     return html.unescape(' '.join(re.findall(r' text="([^"]*)"', dump()))).replace('\n', ' ')
 
 
+def half_read(what: str) -> bool:
+    """Say whether the page that shows has this, though Android doesn't read it out.
+
+    Now and then Android's WebView gives only part of a page, or none, and stays so: also for
+    another reader, and when the page changes. The page itself has all of it at that very moment,
+    which is what's asked here. It's over once you've left the app and are back.
+    """
+    named = "e=>e.ariaLabel||e.title||e.placeholder||''"
+    has = f"""document.visibilityState==='visible' && [document.body.innerText,
+        ...[...document.querySelectorAll('[aria-label],[title],[placeholder]')].map({named})
+    ].some(s => s.includes({json.dumps(what)}))"""
+    try:
+        pages = ask_page(['Runtime.evaluate', {'expression': has}])
+    except (RuntimeError, ValueError, subprocess.TimeoutExpired):  # it has no page now
+        return False
+    return any(page['answers'][0].get('result', {}).get('value') is True for page in pages)
+
+
 def says(what: str, seconds: int = 30) -> str:
-    """Wait until the screen says this, and return all it says."""
-    return until(lambda: s if what in (s := screen()) else '', f'"{what}" on the screen', seconds)
+    """Wait until the screen says this, and return all it says.
+
+    When only Android leaves it out (half_read), the app is left and its screen opened again, as
+    it was, and that's printed. What the page itself doesn't have is never helped along.
+    """
+
+    def there() -> str:
+        return s if what in (s := screen()) else ''
+
+    name, end = f'"{what}" on the screen', time.time() + seconds * SLOW
+    try:
+        return until(there, name, seconds / 2)
+    except AssertionError:
+        if not half_read(what):
+            return until(there, name, seconds / 2)
+    print(f'  Android read out only part of the page, without "{what}"', flush=True)
+    # the main screen as from the launcher. Any other needs what it was opened with, so it's only
+    # brought to the front, which helps about every second time
+    front = top()
+    how = '' if front == 'MainActivity' else '--activity-reorder-to-front '
+    away = itertools.cycle((1, 3))  # s: neither is long enough each time
+    while time.time() < end:
+        sh(f'input keyevent HOME; sleep {next(away)}; am start -W {how}-n {APP}/.{front}')
+        with contextlib.suppress(AssertionError):
+            return until(there, name, 3)
+    raise AssertionError(f'never happened: {name}, though the page itself has it')
 
 
 def kept(name: str) -> dict[str, str]:
