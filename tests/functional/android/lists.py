@@ -256,11 +256,7 @@ def notes() -> None:
     def again() -> None:
         """Return the button of the class that's on now."""
         until(
-            lambda: (
-                tap_like('Go on with notes')
-                or tap_like('Start notes')
-                or (small() and press('back'))
-            ),
+            lambda: tap_like('Go on with notes') or tap_like('Start notes'),
             'the button of the class that is on',
         )
 
@@ -399,6 +395,9 @@ def notes() -> None:
     until(
         lambda: 'beside the pen' in screen().lower(), 'all of them again'
     )  # some keyboards begin with a capital
+    if small():  # they fill a phone's screen. Back once: a second one would leave the app
+        press('back')
+        until(lambda: f'{today:%B} {today.year}' not in screen(), 'the list again')
     again()  # typing was used last, but a class's notes open to the pen here
     until(lambda: top() == 'WkshtActivity', 'the pen page again')
 
@@ -783,6 +782,7 @@ def popped() -> None:
 
     def both() -> bool:
         return until(lambda: {'MainActivity', 'PartActivity'} <= front(), 'both beside each other')
+
     def sized_late() -> None:
         """Start the page before it has a size, as a busy tablet does now and then.
 
@@ -807,7 +807,6 @@ def popped() -> None:
 
     chapter()
     sized_late()
-
     chapter()
     pick('Calendar')
     tap('Calendar in a window of its own')
