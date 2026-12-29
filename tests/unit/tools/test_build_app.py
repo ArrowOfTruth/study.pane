@@ -195,6 +195,22 @@ class Building(Case):
         self.assertEqual(len(self.programs.ran), ran)
         self.assertEqual(len(list((self.folder / 'away/build/compiled').iterdir())), 2)
 
+    def test_two_that_compile_at_once_both_get_the_classes(self) -> None:
+        """Two that compile at once both get the classes: the later one takes the first's."""
+        real, others = build_app.code, []
+
+        def code(t: Path, jars: list[Path]) -> None:
+            real(t, jars)
+            if not others:  # another one begins and ends meanwhile
+                others.append('begun')
+                others.append(build_app.compiled())
+
+        self.instead(build_app, code=code)
+        its = build_app.compiled()
+        self.assertEqual(its, others[1])
+        self.assertTrue((its[-1] / 'A.class').exists())
+        self.assertEqual(len(list((self.folder / 'away/build/compiled').iterdir())), 1)
+
     def test_a_readme_is_no_part_of_the_app(self) -> None:
         """A readme is no part of the app."""
         self.instead(build_app, PANE=self.folder, HERE=self.folder / 'apps/android', SHARED=[])

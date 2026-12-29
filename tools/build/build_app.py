@@ -423,7 +423,11 @@ def compiled() -> list[Path]:
             new.mkdir()
             for part in ('jars', 'classes'):
                 (t / part).replace(new / part)
-            new.replace(kept)
+            try:
+                new.replace(kept)
+            except OSError:  # another run has put the same there meanwhile
+                if not kept.is_dir():
+                    raise
     return [PLATFORM, *sorted((kept / 'jars').glob('*.jar')), kept / 'classes']
 
 
