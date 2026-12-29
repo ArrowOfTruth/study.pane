@@ -34,6 +34,9 @@ export const shape = {
     const other = to.is !== this.is || to.roomy !== this.roomy;
     Object.assign(this, to, {w: innerWidth, h: innerHeight});
     document.body.dataset['shape'] = to.is;
+    // the size of text that's set on a tablet or phone: 15 is as it comes
+    const size = getComputedStyle(document.body).fontSize.replace('px', '');
+    document.body.dataset['text'] = Number(size) > 15 ? 'large' : 'normal';
     if (other) this.onchange();
   },
 };

@@ -102,6 +102,7 @@ function screenless(pane?: Part<Pane>) {
     innerWidth: 1440,
     innerHeight: 900,
     matchMedia: () => nothing,
+    getComputedStyle: () => ({fontSize: '15px'}),
     addEventListener() {},
     localStorage: {getItem: () => null, setItem() {}},
     CSSStyleSheet: class {

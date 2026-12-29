@@ -893,6 +893,11 @@ button.what {
   line-height: 1.3;
 }
 
+/* text set larger on the device: a name is never cut */
+[data-text='large'] .t {
+  -webkit-line-clamp: none;
+}
+
 button.what:hover .t {
   text-decoration: underline;
   text-underline-offset: 3px;
