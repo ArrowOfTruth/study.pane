@@ -93,8 +93,8 @@ export const run: WindowTest['run'] = async t => {
   };
   const quiet = async (ms?: number) =>
     until(async () => (await state()).last && !(await state()).running, ms);
-  const last = async (f: (o: MessageBoxOptions) => boolean) =>
-    (await until(() => asked().some(o => f(o)))) && asked().at(-1);
+  const last = async (f: (o: MessageBoxOptions) => boolean, ms?: number) =>
+    (await until(() => asked().some(o => f(o)), ms)) && asked().at(-1);
 
   // signing in
   const signIn = async () => {
@@ -151,7 +151,8 @@ export const run: WindowTest['run'] = async t => {
   const key = 'kite.101|read:ch.18:hale:18-4';
   s.say = (_q, p) => (p.endsWith('/content') ? [500, {}] : null);
   await js(m, `void pane.open('${key}')`);
-  const o = await last(x => x.message.includes("couldn't be fetched"));
+  // it's tried three times, with 4 and 8 seconds in between
+  const o = await last(x => x.message.includes("couldn't be fetched"), 40_000);
   say(
     String(o?.detail).includes('problem of its own') && !byKind('pages').length,
     'when it cannot be fetched, it says why',
