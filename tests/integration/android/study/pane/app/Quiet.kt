@@ -39,7 +39,10 @@ internal class Quiet(private val on: Inside) {
       desk.together.turn()
       Its(desk.together).find(SENT) == null && desk.sheet.page() == 0
     }
-    on.main { book.go(4) }
+    on.main {
+      desk.rest.touch() // or the wksht follows before the pen is there
+      book.go(4)
+    }
     on.wait("the book's page") {
       desk.rest.touch()
       book.now() == 4
