@@ -97,9 +97,13 @@ internal class Between(private val on: Inside) {
     on.main { lasso.touch(its.touch(MotionEvent.ACTION_CANCEL, x = 150f, y = 103f)) }
     on.main { Its(desk.saves).set(WRITING, true) }
     its.drag(150f to 102f, 150f to 160f, end = MotionEvent.ACTION_UP, to = lasso::touch)
-    on.main { lasso.clear() } // let go while it waits
+    on.main { lasso.clear() } // let go while it waits: it's moved all the same
     on.main { Its(desk.saves).set(WRITING, false) }
-    SystemClock.sleep(100)
+    its.rests()
+    check(its.places() != was) { "it wasn't moved" }
+    on.main { sheet.step(forward = false) }
+    on.wait("it's undone") { !sheet.isWaiting() }
+    its.rests()
     picks()
     val manager = checkNotNull(Its(sheet.model).find(MANAGER))
     on.main { Its(sheet.model).set(MANAGER, null) }

@@ -57,7 +57,7 @@ internal class Penned(private val on: Inside, more: Intent.() -> Unit = {}) {
 
   /** Waits until all that was asked of it is done. */
   fun rests() {
-    on.wait("the history at rest") { !undo.isBusy && !sheet.isSaving() && !desk.rub.isBusy() }
+    on.wait("the history at rest") { !undo.isBusy && !sheet.isSaving() && !desk.isOnItsWay() }
   }
 
   /** Writes these, as one step. The page was just touched then, so no save starts by itself. */

@@ -156,7 +156,11 @@ internal class Sheet : EditablePdfViewerFragment(), Lasso.Home {
     }
   }
 
-  override fun isSaving(): Boolean = desk?.run { saves.isWriting } != false || isDrawing()
+  override fun isWriting(): Boolean = desk?.run { saves.isWriting } != false
+
+  override fun isSaving(): Boolean = isWriting() || isDrawing()
+
+  override fun rubs(): List<Sweep> = desk?.run { rub.waiting() }.orEmpty()
 
   // ---- its pages
 
@@ -256,7 +260,7 @@ internal class Sheet : EditablePdfViewerFragment(), Lasso.Home {
       return
     }
     // A save, or the last step, goes first
-    if (undo.isBusy || desk.saves.isWriting || isDrawing() || desk.rub.isBusy()) {
+    if (undo.isBusy || desk.saves.isWriting || desk.isOnItsWay()) {
       pdf?.postDelayed(::next, SOON)
       return
     }
@@ -280,8 +284,7 @@ internal class Sheet : EditablePdfViewerFragment(), Lasso.Home {
    *
    * A save before then would be of the page without it.
    */
-  fun isStepping(): Boolean =
-    steps.isNotEmpty() && !isDrawing() && desk?.run { rub.isBusy() } != true
+  fun isStepping(): Boolean = steps.isNotEmpty() && desk?.run { isOnItsWay() } != true
 
   // ---- what the library tells
 

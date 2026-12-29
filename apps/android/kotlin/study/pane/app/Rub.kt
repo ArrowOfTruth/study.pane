@@ -121,6 +121,9 @@ internal class Rub(context: Context, private val home: Lasso.Home, private val w
    */
   fun isBusy(): Boolean = sweeps.isNotEmpty()
 
+  /** Gives the rubs that aren't finished. */
+  fun waiting(): List<Sweep> = sweeps.toList()
+
   /** Hears that the wksht is being left. If the pen's lift never came, this is it. */
   fun finish() {
     val last = sweeps.lastOrNull() ?: return
@@ -179,14 +182,15 @@ internal class Rub(context: Context, private val home: Lasso.Home, private val w
    * Looks at what the eraser has passed over since the last time.
    *
    * A save under way, or a stroke still being handed over, goes first. So does the rub before it,
-   * until the last of what that took is gone.
+   * until the last of what that took is gone, and what the lasso moved before it.
    */
   private fun work() {
     val sweep = sweeps.firstOrNull()
     if (sweep == null || isReading) return
     val undo = home.undo
     val known = sweep.strokes
-    if (undo == null || known == null && (home.isSaving() || undo.isBusy)) {
+    val isHeld = home.isSaving() || undo?.isBusy == true || where.isBefore(sweep)
+    if (undo == null || known == null && isHeld) {
       again()
       return
     }
@@ -235,7 +239,9 @@ internal class Rub(context: Context, private val home: Lasso.Home, private val w
       val there = Pencil.whole(sweep.strokes?.get(way.page).orEmpty())
       hit += sweep.takes(there, way, near).flatten()
     }
-    if (hit.isNotEmpty()) undo.erase(hit)
+    if (hit.isEmpty()) return
+    undo.erase(hit)
+    where.lost(hit.map { it.key }.toSet())
   }
 
   private fun end(undo: History, sweep: Sweep) {

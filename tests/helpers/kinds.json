@@ -68,6 +68,7 @@
       "Lent": ["linux", "reliability"],
       "Live": ["linux", "reliability"],
       "Marking": ["linux", "reliability"],
+      "Moving": ["linux", "reliability"],
       "Net": ["linux"],
       "Paper": ["linux", "reliability"],
       "Pass": ["linux", "reliability"],
@@ -146,7 +147,8 @@
       "inside_between": ["tablet"],
       "inside_setting": ["tablet"],
       "inside_late": ["tablet", "reliability"],
-      "inside_rubs": ["tablet", "reliability"]
+      "inside_rubs": ["tablet", "reliability"],
+      "inside_moves": ["tablet", "reliability"]
     },
     "functional/windows": {
       "adding": ["windows", "reliability", "usability"],

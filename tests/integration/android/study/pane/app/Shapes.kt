@@ -229,7 +229,11 @@ internal class Shapes(private val on: Inside) {
         override val undo: History? = null
         override val ink: AnnotationsView? = null
 
+        override fun isWriting() = false
+
         override fun isSaving() = false
+
+        override fun rubs() = emptyList<Sweep>()
       }
     val lasso = on.main { Lasso(context, home) }
     val pages = SparseArray<RectF>()

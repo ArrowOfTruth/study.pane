@@ -61,7 +61,7 @@ internal class Saves(private val desk: Desk, private val ground: Ground) {
   /** Saves, if it's time to. */
   fun look() {
     val sheet = desk.sheet
-    if (!sheet.isChanged() && !sheet.isDrawing() && !desk.rub.isBusy() && !isUnsaved) return
+    if (!sheet.isChanged() && !desk.isOnItsWay() && !isUnsaved) return
     val now = SystemClock.uptimeMillis()
     if (firstInk == 0L) firstInk = now
     val isPause = desk.rest.isStill(PAUSE) && desk.rest.isAway(HOVER)
@@ -86,7 +86,7 @@ internal class Saves(private val desk: Desk, private val ground: Ground) {
     val sheet = desk.sheet
     if (isWriting || sheet.isApplyEditsInProgress) return // the one under way does it
     main.removeCallbacks(again)
-    if ((sheet.isDrawing() || desk.rub.isBusy()) && waits < WAITS) {
+    if (desk.isOnItsWay() && waits < WAITS) {
       waits++
       main.postDelayed(again, SOON)
       return
@@ -160,7 +160,8 @@ internal class Saves(private val desk: Desk, private val ground: Ground) {
     val time = DateFormat.getTimeFormat(screen).format(Date())
     ground.say(screen.getString(R.string.saved, time))
     if (other != null) Opener.aside(screen, path = paper.path, name = other)
-    if (after != null) save() // anything written since, and then it's left
+    // Anything written or moved since, and then it's left. In the back nothing else would do it
+    if (after != null || !screen.isFront) save()
   }
 
   /** Hears that it didn't work: says so, and tries again after a pause. */

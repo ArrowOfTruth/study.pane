@@ -283,6 +283,9 @@ internal class Desk(
   /** Gives the page you were on the last time, from 0. */
   fun place(): Int = places().getInt(paper.file.name, 0)
 
+  /** Says whether something you did isn't on its page yet: ink, a rub, or what the lasso moved. */
+  fun isOnItsWay(): Boolean = sheet.isDrawing() || rub.isBusy() || lasso.isBusy()
+
   /** Says whether a newer copy may take its place. */
   fun isResting(): Boolean {
     val its = sheet.undo
@@ -293,9 +296,8 @@ internal class Desk(
       !paper.isFresh &&
       saves.isDone() &&
       !sheet.isChanged() &&
-      !sheet.isDrawing() &&
+      !isOnItsWay() &&
       !sheet.isWaiting() &&
-      !rub.isBusy() &&
       !isTyping
   }
 

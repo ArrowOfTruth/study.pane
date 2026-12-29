@@ -131,11 +131,13 @@ internal class History(private val model: EditableDocumentViewModel) {
   /**
    * Moves strokes, as one step for Undo.
    *
-   * `from` is each as it is, `to` as it should be, under the same names.
+   * `from` is each as it is, `to` as it should be, under the same names. The step goes under those
+   * that came later, `isLater` by the names of what they wrote.
    */
   fun move(
     from: List<KeyedPdfAnnotation>,
     to: List<KeyedPdfAnnotation>,
+    isLater: (List<String>) -> Boolean = { false },
     then: (Boolean) -> Unit,
   ) {
     isBusy = true
@@ -145,6 +147,7 @@ internal class History(private val model: EditableDocumentViewModel) {
       if (isMoved) {
         records()?.recordUpdate(from.first())
         remember(from, to)
+        under(isLater)
       }
       draw()
       then(isMoved)
@@ -173,6 +176,13 @@ internal class History(private val model: EditableDocumentViewModel) {
     stack(forward = false).peek()?.let { moves[it] = Move(from = from.toList(), to = to.toList()) }
   }
 
+  /** Puts the step that was just recorded under those that came later. */
+  private fun under(isLater: (List<String>) -> Boolean) {
+    val steps = stack(forward = false)
+    val step = steps.removeFirstOrNull() ?: return
+    steps.add(steps.takeWhile { isLater(written(it)) }.size, step)
+  }
+
   // ---- the eraser. One rub, whatever it takes away, is one step for Undo, and nothing is saved or
   // undone until it ends
 
@@ -196,9 +206,7 @@ internal class History(private val model: EditableDocumentViewModel) {
     if (strokes.isEmpty()) return
     records()?.recordRemove(strokes.first())
     if (strokes.size > 1) remember(from = strokes, to = emptyList())
-    val steps = stack(forward = false)
-    val step = steps.removeFirstOrNull() ?: return
-    steps.add(steps.takeWhile { isLater(written(it)) }.size, step)
+    under(isLater)
   }
 
   /** Erases these, as part of the rub. */

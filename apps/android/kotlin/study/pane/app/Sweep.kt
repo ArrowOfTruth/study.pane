@@ -9,7 +9,7 @@ import androidx.pdf.annotation.content.KeyedPdfAnnotation
  * look there: a save goes first. So it leaves what was written after it, and what was being written
  * when the pen's button was pressed, `stays`.
  */
-internal class Sweep(private val stays: Staying? = null) {
+internal class Sweep(private val stays: Staying? = null) : Turn() {
   /** Where it went, not looked at yet. */
   val path: ArrayDeque<Rub.Way> = ArrayDeque()
 
@@ -19,22 +19,11 @@ internal class Sweep(private val stays: Staying? = null) {
   /** What's on the pages it's on, once that's read. */
   var strokes: Strokes? = null
 
-  /** What was written after it. */
-  private val later = mutableListOf<Staying>()
-
   /** What it took away. */
   private val gone = mutableSetOf<String>()
 
   /** Whether it can't tell anymore what it has to leave. */
   private var isLost = false
-
-  /** Hears that a stroke begins after it. */
-  fun wrote(stroke: Staying) {
-    later.add(stroke)
-  }
-
-  /** Says whether a step wrote one of the strokes after it, by the names of what that wrote. */
-  fun isBefore(names: List<String>): Boolean = later.any { it.isIt(names) }
 
   /**
    * Hears each stroke's name after a save by the one before it, or nothing if they aren't known.

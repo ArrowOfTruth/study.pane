@@ -160,9 +160,12 @@ internal class Hand(private val sheet: Sheet, private val desk: Desk) : View.OnT
     first.recycle()
   }
 
-  /** Tells the eraser of a stroke that has begun, when it still has to look at the page. */
+  /** Tells the eraser and the lasso of a stroke that has begun, when they still have work to do. */
   private fun wrote() {
-    if (desk.rub.isBusy()) desk.rub.wrote(sheet.stays())
+    if (!desk.rub.isBusy() && !desk.lasso.isBusy()) return
+    val stroke = sheet.stays()
+    desk.rub.wrote(stroke)
+    desk.lasso.wrote(stroke)
   }
 
   private fun erase(event: MotionEvent, staying: Staying? = null) {

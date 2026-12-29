@@ -31,7 +31,8 @@ import kotlin.math.min
  * The lasso: draw all the way around strokes to pick them, then drag them somewhere else.
  *
  * They stay on their page. It lies over the page, and gets the pen while it's the tool in use. Each
- * move is one step for Undo (History).
+ * move is one step for Undo (History). It counts from when the pen is lifted, also when it has to
+ * wait: letting go of what's picked, writing, or leaving doesn't undo it.
  */
 @SuppressLint("ViewConstructor") // only this app's code makes one
 internal class Lasso(context: Context, private val home: Home) : View(context) {
@@ -43,8 +44,14 @@ internal class Lasso(context: Context, private val home: Home) : View(context) {
     /** The library's view of it. */
     val ink: AnnotationsView?
 
+    /** Says whether a save is under way. */
+    fun isWriting(): Boolean
+
     /** Says whether a save is under way, or a stroke is still being handed over. */
     fun isSaving(): Boolean
+
+    /** Gives the rubs of the eraser that aren't finished. */
+    fun rubs(): List<Sweep>
   }
 
   /** Each page's place in this view. */
@@ -94,6 +101,12 @@ internal class Lasso(context: Context, private val home: Home) : View(context) {
   private var across = 0f
   private var down = 0f
 
+  /** What was moved, but isn't on its page yet, in order. */
+  private val moves = ArrayDeque<Moving>()
+  private val patience = Marking()
+  private var isMoving = false
+  private var isWaiting = false
+
   init {
     visibility = GONE
   }
@@ -139,8 +152,34 @@ internal class Lasso(context: Context, private val home: Home) : View(context) {
   /** Gives the page with something picked, or -1. */
   fun page(): Int = if (picked.isEmpty()) -1 else page
 
+  /**
+   * Says whether something was moved that isn't on its page yet.
+   *
+   * It waits for a save, however long that takes. For anything else it's waited for only so long.
+   */
+  fun isBusy(): Boolean = moves.isNotEmpty() && (home.isWriting() || patience.isBusy(moves.toSet()))
+
+  /** Says whether something still has to be moved that was moved before a rub of the eraser. */
+  fun isBefore(rub: Sweep): Boolean = isBusy() && moves.any { rub !in it.rubs }
+
+  /** Hears that a stroke begins: what was moved came before it. */
+  fun wrote(stroke: Staying) {
+    for (its in moves) its.wrote(stroke)
+  }
+
+  /** Hears that these were erased. */
+  fun lost(names: Set<String>) {
+    moves.removeAll { !it.lost(names) }
+    if (picked.none { it.key in names }) return
+    picked = picked.filter { it.key !in names }
+    box = picked.flatMap(::shapes).bounds()
+    if (picked.isEmpty()) clear()
+    invalidate()
+  }
+
   /** Hears that a save gave the strokes new names, or that they aren't known. */
   fun renamed(names: Map<String, String>?) {
+    moves.removeAll { !it.renamed(names) }
     if (picked.isEmpty()) return
     val now = picked.mapNotNull { stroke ->
       names?.get(stroke.key)?.let { KeyedPdfAnnotation(it, stroke.annotation) }
@@ -232,9 +271,14 @@ internal class Lasso(context: Context, private val home: Home) : View(context) {
     }
     val saves = undo.saves
     val of = page
+    val late = moves.flatMap { it.to }.associateBy { it.key }
     undo.strokes((first until first + count).toSet() + page) { strokes ->
       val isStill = page == of && loop == null && undo.saves == saves
-      if (strokes != null && isStill) pick(strokes) else if (loop == null) clear()
+      if (strokes != null && isStill) {
+        pick(strokes.mapValues { (_, all) -> all.map { late[it.key] ?: it } })
+      } else if (loop == null) {
+        clear()
+      }
     }
   }
 
@@ -246,26 +290,50 @@ internal class Lasso(context: Context, private val home: Home) : View(context) {
     invalidate()
   }
 
-  /** Moves them for good. A save under way goes first. */
+  /** Moves them for good. They show there right away, also when that has to wait. */
   private fun put() {
+    val to = picked.map { KeyedPdfAnnotation(it.key, moved(it.annotation as StampAnnotation)) }
+    moves.add(Moving(rubs = home.rubs(), from = picked, to = to))
+    picked = to
+    box?.offset(across, down)
+    drop()
+    work()
+  }
+
+  /** Does what was moved first. A save under way goes before it, and so do the rubs before it. */
+  private fun work() {
+    val next = moves.firstOrNull()
+    if (next == null || isMoving) return
     val undo = home.undo
-    if (undo == null || home.isSaving() || undo.isBusy) {
-      postDelayed(::put, 40)
+    val isLater = home.rubs().any { it in next.rubs }
+    if (undo == null || isLater || home.isSaving() || undo.isBusy) {
+      again()
       return
     }
-    if (picked.isEmpty()) return // let go meanwhile
-    val to = picked.map { KeyedPdfAnnotation(it.key, moved(it.annotation as StampAnnotation)) }
-    undo.move(picked, to) { isMoved ->
-      if (isMoved) {
-        picked = to
-        box?.offset(across, down)
-        stay()
-        invalidate()
-      } else {
-        hide(hidden = false)
-        clear()
+    isMoving = true
+    undo.move(from = next.from, to = next.to, isLater = next::isBefore) { isMoved ->
+      isMoving = false
+      moves.remove(next)
+      if (!isMoved) {
+        moves.removeAll { it.has(next.from) }
+        if (next.has(picked)) clear()
       }
+      invalidate()
+      work()
     }
+  }
+
+  /** Looks again in a moment. */
+  private fun again() {
+    if (isWaiting) return
+    isWaiting = true
+    postDelayed(
+      {
+        isWaiting = false
+        work()
+      },
+      SOON,
+    )
   }
 
   private fun moved(stroke: StampAnnotation): StampAnnotation {
@@ -354,6 +422,9 @@ internal class Lasso(context: Context, private val home: Home) : View(context) {
   }
 
   companion object {
+    /** How long until it looks again, in ms. */
+    private const val SOON = 40L
+
     private fun shapes(stroke: KeyedPdfAnnotation): List<PathPdfObject> =
       (stroke.annotation as? StampAnnotation)
         ?.pdfObjects
