@@ -243,6 +243,17 @@ h2 {
   color: var(--soft);
 }
 
+/* for a screen reader alone: there, and never seen */
+.aloud {
+  position: fixed;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
 .small {
   font-size: 12.5px;
 }

@@ -3,8 +3,10 @@ package study.pane.app
 import android.content.Intent
 import android.os.Looper
 import android.view.MotionEvent
+import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
+import android.widget.TextView
 import androidx.pdf.view.PdfView
 import androidx.test.espresso.idling.CountingIdlingResource
 import java.io.File
@@ -131,7 +133,20 @@ internal class Unlikely(private val on: Inside) {
     on.wait("the page fitted") { desk.side.isHigh == true }
     on.main { sheet.onApplyEditsFailed(IOException("the page is gone")) }
     check(on.has("NOT SAVED: the page is gone"))
+    heard(desk)
     on.main { sheet.spot(Intent()) }
+  }
+
+  /** A screen reader breaks in with what failed, and says nothing of what worked. */
+  private fun heard(desk: Desk) {
+    val says = Its(Its(desk.saves).get<Ground>("ground")).get<TextView>("says")
+    check(says.accessibilityLiveRegion == View.ACCESSIBILITY_LIVE_REGION_ASSERTIVE)
+    on.main {
+      Its(desk.saves).set("isUnsaved", true) // as after a write that failed
+      desk.saves.save()
+    }
+    on.wait("it's saved after all") { says.text.startsWith("Saved") }
+    check(says.accessibilityLiveRegion == View.ACCESSIBILITY_LIVE_REGION_NONE)
   }
 
   /** A newer copy that comes while the wait for it is broken off, or can't be put there. */

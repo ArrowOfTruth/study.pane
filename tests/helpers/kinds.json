@@ -163,6 +163,7 @@
       "shapes": ["windows", "compatibility", "usability"],
       "shut.in": ["windows", "security"],
       "slides": ["windows"],
+      "spoken": ["windows", "accessibility"],
       "syncing": ["windows", "reliability"],
       "trouble": ["windows", "reliability", "usability"],
       "update": ["windows", "installation"],

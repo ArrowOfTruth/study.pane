@@ -169,7 +169,7 @@ internal class Saves(private val desk: Desk, private val ground: Ground) {
     isWriting = false
     firstInk = SystemClock.uptimeMillis()
     desk.rest.touch()
-    ground.say("NOT SAVED: ${error.words}")
+    ground.say("NOT SAVED: ${error.words}", isFailure = true)
     if (desk.paper.isHeld()) {
       Sync.changed(screen, desk.paper.path) // it waits, and is tried again also without this screen
       if (!screen.isFront) Sync.kick(screen, all = false)

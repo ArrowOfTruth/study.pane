@@ -526,13 +526,18 @@ function save(all) {
 /** Say that it's kept, or that it isn't. */
 async function told(p) {
   const wrong = await p;
+  const failed = wrong ? `Not saved: ${wrong}` : '';
   const says = root && root.querySelector('.kept1');
   if (says) {
-    says.textContent = wrong
-      ? `Not saved: ${wrong}`
-      : `Saved ${new Date().toLocaleTimeString('en-US', {hour: 'numeric', minute: '2-digit'})}`;
+    says.textContent =
+      failed ||
+      `Saved ${new Date().toLocaleTimeString('en-US', {hour: 'numeric', minute: '2-digit'})}`;
     says.classList.toggle('warns', !!wrong);
   }
+  // a screen reader is told only that it failed, and once for each way it did
+  // (main.html has the line. The typed page on Android has Android's own words)
+  const aloud = document.querySelector('#failed');
+  if (aloud && aloud.textContent !== failed) aloud.textContent = failed;
 }
 /** You stopped, or went on to something else. */
 function done() {

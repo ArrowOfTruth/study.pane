@@ -44,10 +44,15 @@ internal class Ground(context: Context) : FrameLayout(context) {
     quiet.requestFocus()
   }
 
-  /** Says something at the bottom, until there's something else to say. */
-  fun say(words: String) {
-    says.text = words
+  /**
+   * Says something at the bottom, until there's something else to say. A screen reader breaks in
+   * with what failed, and says nothing of the rest.
+   */
+  fun say(words: String, isFailure: Boolean = false) {
+    says.accessibilityLiveRegion =
+      if (isFailure) ACCESSIBILITY_LIVE_REGION_ASSERTIVE else ACCESSIBILITY_LIVE_REGION_NONE
     says.visibility = VISIBLE
+    says.text = words
   }
 
   private companion object {

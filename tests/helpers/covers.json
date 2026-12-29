@@ -90,8 +90,8 @@
         "marks"
       ],
       "apps/shared/rules/cards.js": ["cards", "here", "look", "marks"],
-      "apps/shared/page/notes.js": ["calendar", "notes"],
-      "apps/shared/page/editor.js": ["calendar", "notes"],
+      "apps/shared/page/notes.js": ["calendar", "notes", "spoken"],
+      "apps/shared/page/editor.js": ["calendar", "notes", "spoken"],
       "apps/shared/rules/notebook.js": ["calendar", "notes"],
       "apps/shared/page/classnotes.js": ["notes", "semester"],
       "apps/shared/page/guide.js": ["list", "look"],
