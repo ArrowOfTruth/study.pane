@@ -1,10 +1,12 @@
 // The maps (apps/shared/rules/maps.ts).
 import test from 'node:test';
+import type {ConceptMap} from '../../../apps/shared/rules/chart.ts';
+import {sure} from '../../../apps/shared/rules/sure.ts';
 import * as maps from '../../../apps/shared/rules/maps.ts';
 import {assert} from '../../helpers/unit.kit.ts';
 
-test('a section finds its part of the concept map', () => {
-  const map = {
+void test('a section finds its part of the concept map', () => {
+  const map: ConceptMap = {
     panels: [
       {
         type: 'panel',
@@ -33,18 +35,18 @@ test('a section finds its part of the concept map', () => {
   ];
   const got = maps.fits(map, [{n: 1, name: 'x', where: '1-1, 1-2'}], items);
   assert.deepEqual(
-    [got['1-1'].main, got['1-2'].main, got['1-9']],
+    [sure(got['1-1']).main, sure(got['1-2']).main, got['1-9']],
     [[1], [2], undefined],
   );
   assert.deepEqual(
-    got['1-1'].chain.map(c => [c[0], c[2]]),
+    sure(sure(got['1-1']).chain).map(c => [c[0], c[2]]),
     [
       ['Paper skin', false],
       ['Front loop', true],
       ['Long tail', false],
     ],
   );
-  assert.deepEqual(got['1-2'].words, {id: '2', q: 'R', a: 'B', page: 6});
+  assert.deepEqual(sure(got['1-2']).words, {id: '2', q: 'R', a: 'B', page: 6});
   assert.ok(
     maps.names('Activities 1-3, 8', {section: 'Activity 2', printed: '1'}) &&
       !maps.names('Activities 1-3, 8', {section: 'Activity 5', printed: '1'}),

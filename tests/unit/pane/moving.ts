@@ -3,9 +3,19 @@
 // after that. All of it in folders that are thrown away, signed out, and with a
 // stand-in for Windows' recycle bin.
 import test from 'node:test';
+import type {TestContext} from 'node:test';
 import {Progress} from '../../../apps/windows/progress.ts';
 import {Syncing} from '../../../apps/windows/syncing/syncing.ts';
-import {assert, folder, fs, path, put} from '../../helpers/unit.kit.ts';
+import type {About} from '../../../apps/windows/syncing/syncing.ts';
+import {sure} from '../../../apps/shared/rules/sure.ts';
+import {
+  assert,
+  folder,
+  fs,
+  path,
+  put,
+  standIn,
+} from '../../helpers/unit.kit.ts';
 
 const WKSHT = 'kite.101/product/wkshts/lec/ch.03/a.wksht.pdf';
 const MINE = 'study.pane/cloud.sync/progress/devices/this.pc/kite.101.json';
@@ -13,18 +23,23 @@ const LIST = 'kite.101/readme.md';
 const COURSE = 'kite.101/agent/course/course.json';
 
 /** Courses in one folder, and the pane that has them. */
-function ground(t) {
+function ground(t: TestContext) {
   const d = folder(t);
-  const [from, to, bin] = ['from', 'to', 'bin'].map(x => path.join(d, x));
-  const make = using => {
+  const from = path.join(d, 'from');
+  const to = path.join(d, 'to');
+  const bin = path.join(d, 'bin');
+  const make = (using: string) => {
     const its = new Syncing({
-      drive: {signedIn: false},
-      live: () => ({start: () => {}, end: () => {}}),
+      drive: standIn<About['drive']>({signedIn: false}),
+      live: () =>
+        standIn<ReturnType<About['live']>>({start: () => {}, end: () => {}}),
       keep: path.join(d, 'keep'),
       setting: path.join(d, 'courses.folder.json'),
       using,
     });
-    t.after(() => its.stop());
+    t.after(() => {
+      its.stop();
+    });
     return its;
   };
   for (const p of [COURSE, WKSHT, MINE, LIST]) {
@@ -37,14 +52,19 @@ function ground(t) {
     to,
     bin,
     make,
-    trash: async at => fs.renameSync(at, bin),
-    here: p => fs.readFileSync(path.join(to, p), 'utf8'),
-    names: p => fs.readdirSync(path.dirname(path.join(to, p))),
-    before: (p, text) => put(path.join(from, p), text),
+    // oxlint-disable-next-line typescript/require-await -- it waits for it, as for the recycle bin
+    trash: async (at: string) => {
+      fs.renameSync(at, bin);
+    },
+    here: (p: string) => fs.readFileSync(path.join(to, p), 'utf8'),
+    names: (p: string) => fs.readdirSync(path.dirname(path.join(to, p))),
+    before: (p: string, text: string) => {
+      put(path.join(from, p), text);
+    },
   };
 }
 
-test("what's written in the folder before after the move comes along, and only then that folder goes", async t => {
+void test("what's written in the folder before after the move comes along, and only then that folder goes", async t => {
   const {from, to, bin, make, trash, here, names, before} = ground(t);
   assert.equal(await make(from).move(to), '');
   // The pane saves as it starts again, and another program saves a new file
@@ -61,7 +81,7 @@ test("what's written in the folder before after the move comes along, and only t
   assert.ok(!fs.existsSync(from) && fs.existsSync(bin));
 });
 
-test('moved by a version that noted nothing, only what was written after the move comes along', async t => {
+void test('moved by a version that noted nothing, only what was written after the move comes along', async t => {
   const {from, to, d, make, trash, here, names, before} = ground(t);
   assert.equal(await make(from).move(to), '');
   fs.rmSync(path.join(d, 'keep/moved.json'));
@@ -75,7 +95,7 @@ test('moved by a version that noted nothing, only what was written after the mov
   assert.equal(here(WKSHT), 'newer');
 });
 
-test("while the new folder isn't there, the one before stays", async t => {
+void test("while the new folder isn't there, the one before stays", async t => {
   const {from, to, make, trash, before} = ground(t);
   assert.equal(await make(from).move(to), '');
   before(MINE, 'after the move');
@@ -87,7 +107,7 @@ test("while the new folder isn't there, the one before stays", async t => {
   assert.ok(!fs.existsSync(from));
 });
 
-test("it never goes over what's newer in the new folder: both are there", async t => {
+void test("it never goes over what's newer in the new folder: both are there", async t => {
   const {from, to, make, trash, here, names, before} = ground(t);
   assert.equal(await make(from).move(to), '');
   before(WKSHT, 'written there');
@@ -107,23 +127,23 @@ test("it never goes over what's newer in the new folder: both are there", async 
 const DEVICES = path.posix.dirname(path.posix.dirname(MINE));
 const C = 'kite.101';
 /** This computer's own progress, answers, notes, and colors, in one folder. */
-const yours = at =>
+const yours = (at: string) =>
   new Progress(path.join(at, path.posix.dirname(DEVICES)), 'this.pc');
 const day = 'lec/2027-01-19';
-const typed = (p, html, at, seen) =>
+const typed = (p: Progress, html: string, at: number, seen?: number) =>
   p.kept.notes.keep(C, {
     key: day,
     note: {html, at, saw: seen ? {'this.pc': seen} : {}},
-    last: seen,
+    ...(seen !== undefined && {last: seen}),
   });
 
 for (const noted of [true, false]) {
-  test(`what you did in both folders is joined, as from two devices${noted ? '' : ', also when the move noted nothing'}`, async t => {
+  void test(`what you did in both folders is joined, as from two devices${noted ? '' : ', also when the move noted nothing'}`, async t => {
     const {d, from, to, make, trash, names} = ground(t);
     fs.rmSync(path.join(from, MINE));
     const before = yours(from);
     before.change(C, 'a', {done: '2027-01-19T10:00:00.000Z'});
-    before.record(C, {id: 'v', start: 1, seconds: 5});
+    before.record(C, {id: 'v', start: '1', seconds: 5});
     before.kept.cards.keep(C, ['a', 1, 1000, 2]);
     typed(before, 'the class', 1000);
     assert.deepEqual(before.save(), []);
@@ -132,12 +152,16 @@ for (const noted of [true, false]) {
     for (const [p, one, at] of [
       [before, 'b', 3000],
       [yours(to), 'c', 2000],
-    ]) {
+    ] as const) {
       p.change(C, one, {done: '2027-01-20T10:00:00.000Z'});
-      p.record(C, {id: 'v', start: at, seconds: 5});
+      p.record(C, {id: 'v', start: String(at), seconds: 5});
       p.kept.cards.keep(C, [one, 1, at, 2]);
       typed(p, `the class, and ${one}`, at, 1000);
-      p.kept.colors.keep('all', {list: 'courses', is: {[C]: at / 1000}, at});
+      p.kept.colors.keep('all', {
+        list: 'courses',
+        is: {[C]: at / 1000},
+        at,
+      });
       assert.deepEqual(p.save(), []);
     }
     const its = make(to);
@@ -152,28 +176,32 @@ for (const noted of [true, false]) {
     ]);
     const now = yours(to);
     for (const id of ['a', 'b', 'c']) assert.ok(now.get(C).of(id).done, id);
-    const own = k => now.kept[k].own(k === 'colors' ? 'all' : C);
     assert.deepEqual(
-      own('progress')
+      now.kept.progress
+        .own(C)
         .log.map(x => x.start)
         .toSorted(),
-      [1, 2000, 3000],
+      ['1', '2000', '3000'],
     );
     assert.deepEqual(
-      own('cards')
+      now.kept.cards
+        .own(C)
         .answers.map(l => l[0])
         .toSorted(),
       ['a', 'b', 'c'],
     );
     assert.equal(
-      own('notes').notes[day].html,
+      sure(now.kept.notes.own(C).notes[day]).html,
       'the class, and b<div><br></div>the class, and c',
     );
-    assert.deepEqual(own('colors').courses, {is: {[C]: 3}, at: 3000});
+    assert.deepEqual(now.kept.colors.own('all').courses, {
+      is: {[C]: 3},
+      at: 3000,
+    });
   });
 }
 
-test("progress that can't be joined stays beside it, and the pane says so", async t => {
+void test("progress that can't be joined stays beside it, and the pane says so", async t => {
   const {from, to, make, trash, here, names, before} = ground(t);
   assert.equal(await make(from).move(to), '');
   const newer = '{"version": 99, "items": {}, "log": []}';
@@ -187,7 +215,7 @@ test("progress that can't be joined stays beside it, and the pane says so", asyn
   assert.ok(!fs.existsSync(from));
 });
 
-test("what can't come along keeps the folder before, the pane says so, and it's tried again", async t => {
+void test("what can't come along keeps the folder before, the pane says so, and it's tried again", async t => {
   const {from, to, make, trash, here, names, before} = ground(t);
   assert.equal(await make(from).move(to), '');
   before(WKSHT, 'written there');

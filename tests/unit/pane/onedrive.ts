@@ -2,25 +2,41 @@
 // than what was hoped for (apps/windows/syncing/onedrive.ts and live.ts). Every
 // answer is made up here, one after the other.
 import test from 'node:test';
+import {sure} from '../../../apps/shared/rules/sure.ts';
 import {
   Changed,
   Missing,
   Over,
   Trouble,
 } from '../../../apps/windows/syncing/cloud.ts';
+import type {Item} from '../../../apps/windows/syncing/cloud.ts';
 import {Live} from '../../../apps/windows/syncing/live.ts';
+import type {Address} from '../../../apps/windows/syncing/live.ts';
 import {BACK, Drive} from '../../../apps/windows/syncing/onedrive.ts';
-import {assert, folder, fs, path} from '../../helpers/unit.kit.ts';
+import {
+  assert,
+  folder,
+  fs,
+  path,
+  standIn,
+  wrong,
+} from '../../helpers/unit.kit.ts';
 
 const AT = 'http://127.0.0.1:9';
 const PASS = {access_token: 'a', refresh_token: 'r', expires_in: 3600};
-const json = (o, status = 200, headers = {}) =>
+const json = (o: unknown, status = 200, headers: Record<string, string> = {}) =>
   Response.json(o, {status, headers});
 
+/** What the drive gets back: an answer, a failure, or what makes an answer. */
+type Says = Response | Error | (() => Response);
 /** A drive that's signed in, and gets these answers in this order. */
-function drive(...says) {
-  const asked = [];
-  const kept = {
+function drive(...says: Says[]) {
+  const asked: Array<[how: string, where: string]> = [];
+  const kept: {
+    its: string | null;
+    get: () => string | null;
+    set: (x: string | null) => void;
+  } = {
     its: 'r',
     get: () => kept.its,
     set: x => {
@@ -31,39 +47,53 @@ function drive(...says) {
     kept,
     test: {login: AT, files: AT},
     wait: 50,
+    // oxlint-disable-next-line typescript/require-await -- fetch answers with a promise
     async fetch(url, how) {
-      asked.push([how.method ?? 'GET', String(url).replace(AT, '')]);
+      asked.push([how.method ?? 'GET', url.replace(AT, '')]);
       const next = says.shift();
       if (next instanceof Error) throw next;
-      return typeof next === 'function' ? next() : next;
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion, typescript/non-nullable-type-assertion-style -- when none are left, nothing comes back, and the drive fails on that
+      return (typeof next === 'function' ? next() : next) as Response;
     },
   });
   its.pass = 'a';
   its.until = Date.now() + 1e6;
   return {its, kept, asked};
 }
-const says = async (what, words, kind = Trouble) => {
-  await assert.rejects(what, e => {
-    assert.ok(e instanceof kind, `${e}`);
+const says = async (
+  what: Promise<unknown>,
+  words: RegExp,
+  kind: new (...a: never[]) => Error = Trouble,
+) => {
+  await assert.rejects(what, (e: unknown) => {
+    assert.ok(e instanceof kind, String(e));
     assert.match(e.message, words);
     return true;
   });
 };
 
-test('it asks Microsoft itself, and a stand-in only on this computer', () => {
-  const its = new Drive({fetch, kept: {get: () => null}});
+void test('it asks Microsoft itself, and a stand-in only on this computer', () => {
+  const its = new Drive({
+    fetch,
+    kept: standIn<Drive['kept']>({get: () => null}),
+  });
   assert.match(its.signIn(), /^https:\/\/login\.microsoftonline\.com\//);
   assert.equal(its.signedIn, false);
   assert.throws(
-    () => new Drive({test: {login: 'https://x.example', files: AT}}),
+    () =>
+      new Drive(
+        standIn<ConstructorParameters<typeof Drive>[0]>({
+          test: {login: 'https://x.example', files: AT},
+        }),
+      ),
     /only on this computer/,
   );
 });
 
-test('a sign-in that was refused, or that came from somewhere else', async () => {
-  const back = async (q, ...answers) => {
+void test('a sign-in that was refused, or that came from somewhere else', async () => {
+  const back = async (q: Record<string, string>, ...answers: Says[]) => {
     const {its} = drive(...answers);
-    const state = new URL(its.signIn()).searchParams.get('state');
+    const state = sure(new URL(its.signIn()).searchParams.get('state'));
     return its.finish(`${BACK}?${new URLSearchParams({state, ...q})}`);
   };
   assert.equal(await drive().its.finish('no address'), false);
@@ -79,7 +109,7 @@ test('a sign-in that was refused, or that came from somewhere else', async () =>
   assert.equal(await back({code: 'c'}, json({access_token: 'a'})), true);
 });
 
-test('a pass that is refused is asked for once more, and without a sign-in nothing is asked', async () => {
+void test('a pass that is refused is asked for once more, and without a sign-in nothing is asked', async () => {
   const {its, asked, kept} = drive(
     json({}, 401),
     json(PASS),
@@ -105,8 +135,8 @@ test('a pass that is refused is asked for once more, and without a sign-in nothi
   await says(its.item('i'), /^Sign in first\.$/);
 });
 
-test('each thing that OneDrive can say no with', async () => {
-  const no = (...a) => drive(...a).its.at('a/b.pdf');
+void test('each thing that OneDrive can say no with', async () => {
+  const no = async (...a: Says[]) => drive(...a).its.at('a/b.pdf');
   await says(no(json({}, 404)), /isn't in your OneDrive/, Missing);
   await says(no(json({}, 409)), /changed in OneDrive/, Changed);
   await says(no(json({}, 412)), /changed in OneDrive/, Changed);
@@ -126,18 +156,21 @@ test('each thing that OneDrive can say no with', async () => {
   );
   await says(no(new Error('gone')), /can't be reached/);
   await says(
-    no({
-      text: async () => {
-        throw new Error('gone');
-      },
-    }),
+    no(
+      standIn<Response>({
+        // oxlint-disable-next-line typescript/require-await -- an answer's text comes as a promise, and this one fails
+        text: async () => {
+          throw new Error('gone');
+        },
+      }),
+    ),
     /can't be reached/,
   );
   await says(no(new Response('<html>')), /sign in to it first/);
   await says(no(new Response('<html>', {status: 400})), /said no \(400\)/);
 });
 
-test('an answer that makes no sense changes nothing', async () => {
+void test('an answer that makes no sense changes nothing', async () => {
   const {its} = drive(json({}), json({value: [], '@odata.nextLink': 'x'}));
   await says(its.list('i'), /no list in it/, TypeError);
   await says(its.list('i'), /pointed somewhere else/, Error);
@@ -146,7 +179,7 @@ test('an answer that makes no sense changes nothing', async () => {
     json({'@odata.nextLink': `${AT}/more`}),
   );
   await says(drive(...more).its.since('', new Set()), /out of date/, Over);
-  const changed = new Set();
+  const changed = new Set<string>();
   const mark = await drive(
     json({
       value: [{id: 'a', parentReference: {id: 'b'}}, {id: 'c'}],
@@ -156,7 +189,7 @@ test('an answer that makes no sense changes nothing', async () => {
   assert.deepEqual([mark, ...changed], ['mark', 'a', 'b', 'c']);
 });
 
-test('where a file with a name is, when some of what is found has gone', async () => {
+void test('where a file with a name is, when some of what is found has gone', async () => {
   const found = {
     value: [
       {id: '1', name: 'other.json'},
@@ -179,7 +212,7 @@ test('where a file with a name is, when some of what is found has gone', async (
   assert.deepEqual(await drive(json({})).its.named('x.json'), []);
 });
 
-test('a file that comes down: refused, stopped, or gone quiet', async t => {
+void test('a file that comes down: refused, stopped, or gone quiet', async t => {
   const to = path.join(folder(t), 'f');
   const go = new Response(null, {status: 302, headers: {location: `${AT}/f`}});
   await says(drive(go, json({}, 503)).its.download('i', to), /to wait/);
@@ -193,11 +226,14 @@ test('a file that comes down: refused, stopped, or gone quiet', async t => {
   assert.equal(fs.readFileSync(to, 'utf8'), 'text');
 });
 
-test('a file that goes up: stopped, refused, or changed there meanwhile', async t => {
+void test('a file that goes up: stopped, refused, or changed there meanwhile', async t => {
   const from = path.join(folder(t), 'f');
   fs.writeFileSync(from, 'text');
-  const was = {id: 'i', tag: 't'};
-  const up = (stop, ...a) => {
+  const was = standIn<Item>({id: 'i', tag: 't'});
+  const up = (
+    stop: boolean,
+    ...a: Says[]
+  ): [Promise<Item>, Array<[how: string, where: string]>] => {
     const d = drive(json({uploadUrl: `${AT}/up`}), ...a);
     return [d.its.upload('a/f', was, from, 4, 1.7e12, () => stop), d.asked];
   };
@@ -214,19 +250,23 @@ test('a file that goes up: stopped, refused, or changed there meanwhile', async 
   [its, asked] = up(false, json({id: 'i'}, 201), json({id: 'i', eTag: 'n'}));
   assert.equal((await its).tag, 'n', 'it had no check value yet');
   await says(
-    drive().its.upload('a/f', {id: 'i'}, from, 4, 0),
+    drive().its.upload('a/f', standIn<Item>({id: 'i'}), from, 4, 0),
     /which version is there/,
     Error,
   );
 });
 
-test('nothing is taken away that is a folder, or without knowing its version', async () => {
-  for (const x of [null, {id: 'i', tag: 't', folder: true}, {id: 'i'}]) {
+void test('nothing is taken away that is a folder, or without knowing its version', async () => {
+  for (const x of [
+    null,
+    standIn<Item>({id: 'i', tag: 't', folder: true}),
+    standIn<Item>({id: 'i'}),
+  ]) {
     await says(drive().its.remove(x), /nothing was removed/, Error);
   }
 });
 
-test('a folder that is not there is made, unless another device just did, and never at the top', async () => {
+void test('a folder that is not there is made, unless another device just did, and never at the top', async () => {
   const none = () => json({}, 404);
   const up = () => json({id: 'up'});
   const made = () => json({id: 'made'});
@@ -245,30 +285,39 @@ test('a folder that is not there is made, unless another device just did, and ne
 
 /** A line that a test speaks on. */
 class Line {
-  static all = [];
-  constructor(url) {
+  static all: Line[] = [];
+  readonly url: string;
+  readonly sent: string[] = [];
+  /** What Live hangs on a line. */
+  onerror: (() => void) | null = null;
+  onclose: (() => void) | null = null;
+  onmessage: ((e: {data: string}) => void) | null = null;
+  closed?: boolean;
+  /** A test sets it: then it can't be closed. */
+  bad?: boolean;
+  constructor(url: string) {
     this.url = url;
-    this.sent = [];
     Line.all.push(this);
   }
-  send(s) {
+  send(s: string) {
     this.sent.push(s);
   }
   close() {
     this.closed = true;
     if (this.bad) throw new Error('gone');
   }
-  say(s) {
-    this.onmessage({data: s});
+  say(s: string) {
+    sure(this.onmessage)({data: s});
   }
 }
 
-test('the live line answers when it is asked, and is opened again when OneDrive closes it', async t => {
+void test('the live line answers when it is asked, and is opened again when OneDrive closes it', async t => {
   Line.all.length = 0;
-  const on = [];
+  const on: boolean[] = [];
   let news = 0;
   let where = `https://x.example/?t=1`;
   const its = new Live({
+    // oxlint-disable-next-line typescript/require-await -- an address comes as a promise
     address: async () => ({
       notificationUrl: where,
       expirationDateTime: new Date(Date.now() + 1e7).toISOString(),
@@ -276,18 +325,20 @@ test('the live line answers when it is asked, and is opened again when OneDrive 
     news: () => {
       news += 1;
     },
-    state: x => on.push(x),
+    state: x => {
+      on.push(x);
+    },
     Socket: Line,
     first: 1,
   });
   t.after(() => its.end());
-  const line = async n => {
+  const line = async (n: number) => {
     while (Line.all.length < n) {
       await new Promise(resolve => {
         setTimeout(resolve, 1);
       });
     }
-    return Line.all[n - 1];
+    return sure(Line.all[n - 1]);
   };
   its.start();
   its.start(); // it's open already
@@ -317,18 +368,19 @@ test('the live line answers when it is asked, and is opened again when OneDrive 
   assert.deepEqual(w.sent, ['40', '40/some/where,']);
   w.say('44/some/where,{}');
   w = await line(3);
-  w.onerror();
+  sure(w.onerror)();
   w = await line(4);
-  w.onclose();
+  sure(w.onclose)();
   w = await line(5);
   its.end();
   assert.equal(w.closed, true);
   assert.equal(its.close, null);
 });
 
-test('the live line waits longer once OneDrive says no, and stops at once when it is over', async () => {
+void test('the live line waits longer once OneDrive says no, and stops at once when it is over', async () => {
   let asked = 0;
   const its = new Live({
+    // oxlint-disable-next-line typescript/require-await -- an address comes as a promise, and this one fails
     async address() {
       asked += 1;
       throw new Trouble('no');
@@ -344,19 +396,19 @@ test('the live line waits longer once OneDrive says no, and stops at once when i
   const {going} = its;
   its.end();
   await going;
-  let end;
+  let end: (() => void) | undefined;
   const late = new Live({
-    address: () =>
-      new Promise(resolve => {
+    address: async () =>
+      new Promise<Address>(resolve => {
         end = () => resolve({notificationUrl: 'https://x.example/'});
       }),
     news() {},
-    Socket: null, // it's never opened
+    Socket: wrong<typeof Line>(null), // it's never opened
     first: 1,
   });
   late.start();
   const over = late.going;
   late.end();
-  end();
+  sure(end)();
   await over;
 });

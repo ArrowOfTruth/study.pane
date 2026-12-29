@@ -1,25 +1,27 @@
 // One list of colors, readable everywhere (apps/shared/page/style.css).
 import test from 'node:test';
+import {sure} from '../../../apps/shared/rules/sure.ts';
 import {COLORS} from '../../../apps/windows/viewer.ts';
 import {PANE, assert, fs, path, read} from '../../helpers/unit.kit.ts';
 
-test('one list of colors: readable, and the only one', () => {
+void test('one list of colors: readable, and the only one', () => {
   const css = read('apps/shared/page/style.css');
-  const whole = a => (a.length === 4 ? a.replaceAll(/[0-9a-f]/g, '$&$&') : a);
+  const whole = (a: string) =>
+    a.length === 4 ? a.replaceAll(/[0-9a-f]/g, '$&$&') : a;
   const c = Object.fromEntries(
     [...css.matchAll(/^\s*--([\w-]+): (#(?:[0-9a-f]{3}){1,2});/gm)].map(
-      ([, n, a]) => [n, whole(a)],
+      ([, n, a]): [string, string] => [sure(n), whole(sure(a))],
     ),
   );
-  const light = h => {
+  const light = (h: string) => {
     const [r, g, b] = [1, 3, 5]
       .map(i => Number.parseInt(h.slice(i, i + 2), 16) / 255)
       .map(x => (x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4));
-    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    return 0.2126 * sure(r) + 0.7152 * sure(g) + 0.0722 * sure(b);
   };
-  const contrast = (a, b) => {
+  const contrast = (a: string, b: string) => {
     const [x, y] = [light(a), light(b)].toSorted((p, q) => q - p);
-    return (x + 0.05) / (y + 0.05);
+    return (sure(x) + 0.05) / (sure(y) + 0.05);
   };
   const on = {
     'ink-red': 'card mark',
@@ -36,7 +38,7 @@ test('one list of colors: readable, and the only one', () => {
   };
   for (const [ink, backs] of Object.entries(on)) {
     for (const back of backs.split(' ')) {
-      const k = contrast(c[ink], c[back]);
+      const k = contrast(sure(c[ink], ink), sure(c[back], back));
       assert.ok(k >= 4.5, `${ink} on ${back}: ${k.toFixed(1)} to 1`); // WCAG AA
     }
   }
@@ -62,22 +64,24 @@ test('one list of colors: readable, and the only one', () => {
   }
   // the program reads the list itself, for a window before its page is there
   // and for the PDF viewer
-  assert.equal(COLORS.bg, c.bg);
+  assert.equal(COLORS.bg, c['bg']);
+  // by any name the viewer's code has for one
+  const listed: Partial<Record<string, string>> = COLORS;
   assert.deepEqual(
     [
       ...read('apps/windows/viewer.ts').matchAll(
         /\bc(?:\.([a-z]\w*)|\[['"]([\w-]+)['"]\])/g,
       ),
     ]
-      .map(m => m[1] || m[2])
-      .filter(n => !COLORS[n]),
+      .map(m => sure(m[1] || m[2]))
+      .filter(n => !listed[n]),
     [],
     'a color the viewer asks for is not on the list',
   );
   assert.deepEqual(
     [...read('apps/windows/viewer.ts').matchAll(/mix\('([\w-]+)'/g)]
-      .map(m => m[1])
-      .filter(n => !COLORS[n]),
+      .map(m => sure(m[1]))
+      .filter(n => !listed[n]),
     [],
   );
   // the pens' colors

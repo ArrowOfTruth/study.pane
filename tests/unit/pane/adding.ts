@@ -2,6 +2,8 @@
 // where it goes and under what name, and that nothing is ever written over.
 import test from 'node:test';
 import zlib from 'node:zlib';
+import type {Added} from '../../../apps/shared/page/pane.ts';
+import {readOwn, sure} from '../../../apps/shared/rules/sure.ts';
 import {
   all,
   choices,
@@ -12,20 +14,27 @@ import {
   waiting,
   words,
 } from '../../../apps/windows/adding.ts';
+import type {ToAdd} from '../../../apps/windows/adding.ts';
 import {scan} from '../../../apps/windows/courses.ts';
 import {HOME, assert, folder, fs, path} from '../../helpers/unit.kit.ts';
 
-const {courses} = scan(HOME);
+const home = sure(HOME, 'the courses');
+const {courses} = scan(home);
 const TODAY = '2027-01-28';
 const kite = courses.find(c => c.code === 'kite.101');
-const like = (name, text = '') => {
+const like = (name: string, text = '') => {
   const g = guess(name, text, courses, TODAY);
   return `${g.what} ${g.where} ${g.sure}`;
 };
-const unit = u => kite.groups.flatMap(g => g.units).find(x => x.scope === u);
+const unit = (u: string) =>
+  sure(
+    sure(kite)
+      .groups.flatMap(g => g.units)
+      .find(x => x.scope === u),
+  );
 
 /** A zip with these files, as Word and PowerPoint make them. */
-function zip(files) {
+function zip(files: Readonly<Record<string, string>>) {
   const parts = [];
   const list = [];
   let at = 0;
@@ -56,7 +65,7 @@ function zip(files) {
   return Buffer.concat([...parts, dir, end]);
 }
 
-test('what a file looks like, from its name and its words', () => {
+void test('what a file looks like, from its name and its words', () => {
   assert.equal(
     like('KITE 101 Ch 18 slides FINAL v2.pptx'),
     'slides kite.101|lec/ch.18 true',
@@ -100,7 +109,7 @@ test('what a file looks like, from its name and its words', () => {
     false,
     'only a PDF can be notes',
   );
-  const v = unit('ch.18').items.find(i => i.type === 'vid');
+  const v = sure(unit('ch.18').items.find(i => i.type === 'vid'));
   assert.deepEqual(
     guess(`whatever [${v.id.slice(4)}].mp4`, '', courses, TODAY),
     {
@@ -113,7 +122,7 @@ test('what a file looks like, from its name and its words', () => {
   );
 });
 
-test('a day in a name', () => {
+void test('a day in a name', () => {
   for (const [name, day] of [
     ['notes 2027-01-28', '2027-01-28'],
     ['2027.02.03 class', '2027-02-03'],
@@ -121,14 +130,14 @@ test('a day in a name', () => {
     ['notes 1.28', '2027-01-28'],
     ['kites 3', ''],
     ['v1.2.3', ''],
-  ]) {
+  ] satisfies Array<[string, string]>) {
     assert.equal(dayIn(name, TODAY), day, name);
   }
 });
 
-test('the words of a Word or PowerPoint file, and none of a damaged one', async t => {
+void test('the words of a Word or PowerPoint file, and none of a damaged one', async t => {
   const dir = folder(t);
-  const at = (n, b) => {
+  const at = (n: string, b: string | Buffer) => {
     fs.writeFileSync(path.join(dir, n), b);
     return path.join(dir, n);
   };
@@ -157,6 +166,7 @@ test('the words of a Word or PowerPoint file, and none of a damaged one', async 
   );
   assert.equal(await words(at('b.docx', Buffer.from('not a zip'))), '');
   assert.equal(
+    // oxlint-disable-next-line typescript/require-await -- a reader of PDFs answers with a promise, and this one's fails
     await words(at('c.pdf', 'x'), async () => {
       throw new Error('damaged');
     }),
@@ -164,8 +174,8 @@ test('the words of a Word or PowerPoint file, and none of a damaged one', async 
   );
 });
 
-test('what a file can be goes by its type, and every place has a course', () => {
-  const ids = f => choices(f, courses).map(x => x.id);
+void test('what a file can be goes by its type, and every place has a course', () => {
+  const ids = (f: string) => choices(f, courses).map(x => x.id);
   assert.ok(
     ids('a.mkv').includes('vid|dr.lark') &&
       !ids('a.mkv').includes('slides') &&
@@ -174,41 +184,44 @@ test('what a file can be goes by its type, and every place has a course', () => 
   assert.deepEqual(ids('a.zip'), ['claude']);
   const p = places(courses);
   assert.ok(
-    p.unit
-      .find(x => x.course === 'KITE 101')
-      .all.some(
-        ([v, l]) => v === 'kite.101|lec/ch.18' && l === 'KITE 101, Ch 18',
-      ),
+    sure(p.unit.find(x => x.course === 'KITE 101')).all.some(
+      ([v, l]) => v === 'kite.101|lec/ch.18' && l === 'KITE 101, Ch 18',
+    ),
   );
   assert.ok(
     p.class.every(x =>
       x.all.every(([v]) => /^[\w.]+\|(lec|lab)\/\d{4}-\d\d-\d\d$/.test(v)),
     ) &&
-      !p.side
-        .find(x => x.course === 'WOOL 130')
-        .all.some(([v]) => v.endsWith('lab')),
+      !sure(p.side.find(x => x.course === 'WOOL 130')).all.some(([v]) =>
+        v.endsWith('lab'),
+      ),
   );
 });
 
-test('a file is copied under the name the pane looks for, never over another, and what gets made from it is written down', async t => {
+void test('a file is copied under the name the pane looks for, never over another, and what gets made from it is written down', async t => {
   const root = folder(t);
   const list = path.join(folder(t), 'added');
   const from = folder(t);
-  const mine = (n, text) => {
+  const mine = (n: string, text: string) => {
     const f = path.join(from, n);
     fs.writeFileSync(f, text);
     return f;
   };
   for (const c of ['kite.101', 'tide.102']) {
-    fs.cpSync(path.join(HOME, c, 'agent'), path.join(root, c, 'agent'), {
+    fs.cpSync(path.join(home, c, 'agent'), path.join(root, c, 'agent'), {
       recursive: true,
     });
   }
   const its = scan(root).courses;
   const slides = mine('Ch 18 slides.pptx', 'one');
   const at = 'kite.101|lec/ch.18';
-  const add = rows => put(root, list, rows, its, 'pc');
-  let [r] = await add([{id: 1, file: slides, what: 'slides', where: at}]);
+  const add = async (rows: ToAdd[]) => put(root, list, rows, its, 'pc');
+  /** What became of the first. */
+  const first = (rows: Added[]) => sure(rows[0]);
+  /** Where a file went. */
+  const placed = (x: Added | undefined) =>
+    sure(x?.ok ? x.at : null, 'a place for it');
+  let r = first(await add([{id: 1, file: slides, what: 'slides', where: at}]));
   assert.deepEqual(r, {
     id: 1,
     ok: true,
@@ -216,12 +229,14 @@ test('a file is copied under the name the pane looks for, never over another, an
     there: false,
   });
   assert.ok(fs.existsSync(slides), 'the original stays');
-  [r] = await add([{id: 1, file: slides, what: 'slides', where: at}]);
+  r = first(await add([{id: 1, file: slides, what: 'slides', where: at}]));
   assert.ok(r.ok && r.there, 'the same file again changes nothing');
-  [r] = await add([
-    {id: 2, file: mine('new.pptx', 'two'), what: 'slides', where: at},
-  ]);
-  assert.match(r.at, /lecture\.2\.pptx$/);
+  r = first(
+    await add([
+      {id: 2, file: mine('new.pptx', 'two'), what: 'slides', where: at},
+    ]),
+  );
+  assert.match(placed(r), /lecture\.2\.pptx$/);
   assert.equal(
     fs.readFileSync(
       path.join(
@@ -249,11 +264,11 @@ test('a file is copied under the name the pane looks for, never over another, an
       id: 5,
       file: mine('my outline.pdf', 'n'),
       what: 'notes',
-      where: `kite.101|${
-        places(its)
-          .class.find(x => x.course === 'KITE 101')
-          .all[0][0].split('|')[1]
-      }`,
+      where: `kite.101|${sure(
+        sure(
+          sure(places(its).class.find(x => x.course === 'KITE 101')).all[0],
+        )[0].split('|')[1],
+      )}`,
     },
     {
       id: 6,
@@ -277,15 +292,16 @@ test('a file is copied under the name the pane looks for, never over another, an
     JSON.stringify(got),
   );
   assert.match(
-    got[1].at,
+    placed(got[1]),
     /^kite\.101\/_untracked\/source\/vids\/lec\/ch\.18\/extracurricular\.dr\.lark\/kite\.101\.ch\.18\.extracurricular\.dr\.lark\.long\.tails\.3\.mkv$/,
   );
   assert.match(
-    got[2].at,
+    placed(got[2]),
     /\/product\/notes\/l..\/[\d.]+\/kite\.101\.l..\.[\d.]+\.added\.outline\.notes\.pdf$/,
   );
-  const now = scan(root).courses.find(c => c.code === 'kite.101');
-  const u = s => now.groups.flatMap(g => g.units).find(x => x.scope === s);
+  const now = sure(scan(root).courses.find(c => c.code === 'kite.101'));
+  const u = (s: string) =>
+    sure(now.groups.flatMap(g => g.units).find(x => x.scope === s));
   assert.equal(u('ch.18').links.filter(l => l.kind === 'lecture').length, 2);
   assert.ok(
     u('ex.27').links.some(l => l.kind === 'handout') &&
@@ -294,7 +310,11 @@ test('a file is copied under the name the pane looks for, never over another, an
   const lists = fs
     .readdirSync(list)
     .filter(f => f.endsWith('.json'))
-    .map(f => JSON.parse(fs.readFileSync(path.join(list, f), 'utf8')));
+    .map(f =>
+      readOwn<{files: Array<{file: string; beside?: string}>}>(
+        fs.readFileSync(path.join(list, f), 'utf8'),
+      ),
+    );
   const made = lists.flatMap(l => l.files);
   assert.equal(
     made.length,
@@ -319,12 +339,12 @@ test('a file is copied under the name the pane looks for, never over another, an
   );
 });
 
-test('what the tablet or phone was given waits, and leaves once it has its place', async t => {
+void test('what the tablet or phone was given waits, and leaves once it has its place', async t => {
   const root = folder(t);
   const list = path.join(folder(t), 'added');
   const f = path.join(list, 'files/tablet.1/Ch 18.pptx');
   fs.cpSync(
-    path.join(HOME, 'kite.101/agent'),
+    path.join(home, 'kite.101/agent'),
     path.join(root, 'kite.101/agent'),
     {recursive: true},
   );
@@ -338,10 +358,12 @@ test('what the tablet or phone was given waits, and leaves once it has its place
     scan(root).courses,
     'pc',
   );
-  assert.ok(r.ok && !fs.existsSync(path.dirname(f)) && !waiting(list).length);
+  assert.ok(
+    sure(r).ok && !fs.existsSync(path.dirname(f)) && !waiting(list).length,
+  );
 });
 
-test('a folder gives every file in it, but not what a computer makes for itself', t => {
+void test('a folder gives every file in it, but not what a computer makes for itself', t => {
   const d = folder(t);
   fs.mkdirSync(path.join(d, 'in'));
   for (const n of [

@@ -2,6 +2,8 @@
 // to this device's own files, put together from every device, and never written
 // over.
 import test from 'node:test';
+import type {ProgressFile} from '../../../apps/shared/rules/rules.ts';
+import {readOwn, sure} from '../../../apps/shared/rules/sure.ts';
 import {
   C,
   Progress,
@@ -23,7 +25,7 @@ import {
   rules,
 } from '../../helpers/unit.kit.ts';
 
-test('two computers and a tablet: everything done counts, the newest wins, and no file is written by two devices', t => {
+void test('two computers and a tablet: everything done counts, the newest wins, and no file is written by two devices', t => {
   const d = folder(t);
   const pc = new Progress(d, 'THIS-PC');
   const laptop = new Progress(d, 'OTHER-PC');
@@ -54,12 +56,15 @@ test('two computers and a tablet: everything done counts, the newest wins, and n
     'sm.x910',
     'this.pc',
   ]);
-  assert.deepEqual(Object.keys(JSON.parse(fs.readFileSync(pc.file(C))).items), [
-    'a',
-  ]);
+  assert.deepEqual(
+    Object.keys(
+      readOwn<ProgressFile>(fs.readFileSync(pc.file(C), 'utf8')).items,
+    ),
+    ['a'],
+  );
 });
 
-test('a vid watched in two places adds up, and picks up where it was last', async t => {
+void test('a vid watched in two places adds up, and picks up where it was last', async t => {
   const d = folder(t);
   const pc = new Progress(d, 'pc');
   const lp = new Progress(d, 'lp');
@@ -75,7 +80,7 @@ test('a vid watched in two places adds up, and picks up where it was last', asyn
   assert.equal(rules.share(s), 0.5);
 });
 
-test('progress from before device files still counts, and that file never changes', t => {
+void test('progress from before device files still counts, and that file never changes', t => {
   const d = folder(t);
   const f = path.join(d, `${C}.json`);
   const old = JSON.stringify({
@@ -101,7 +106,7 @@ test('progress from before device files still counts, and that file never change
   assert.equal(fs.readFileSync(f, 'utf8'), old);
 });
 
-test('a damaged or newer file is reported, never written over, and hides only itself', t => {
+void test('a damaged or newer file is reported, never written over, and hides only itself', t => {
   const d = folder(t);
   const pc = new Progress(d, 'pc');
   const other = path.join(d, 'devices/tab', `${C}.json`);
@@ -126,14 +131,14 @@ test('a damaged or newer file is reported, never written over, and hides only it
   assert.ok(done(pc, 'b'));
 });
 
-test("values that make no sense in another device's file are left out", () => {
+void test("values that make no sense in another device's file are left out", () => {
   const d = rules.parse(
     '{"items":{"a":{"done":"soon","at":-5,"watched":[[1,"x"],[0,5]],"set":{"done":"x","at":3}},"b":7},"log":[]}',
   );
   assert.deepEqual(d.items, {a: {watched: [[0, 5]], set: {at: 3}}});
 });
 
-test("OneDrive's second copies are named, in every folder", t => {
+void test("OneDrive's second copies are named, in every folder", t => {
   const d = folder(t);
   const p = new Progress(d, 'pc');
   put(path.join(d, `${C}-OTHER-PC.json`), '{}');
@@ -144,7 +149,7 @@ test("OneDrive's second copies are named, in every folder", t => {
   ]);
 });
 
-test('an old progress folder that comes back is read, and never written', t => {
+void test('an old progress folder that comes back is read, and never written', t => {
   const d = folder(t);
   const now = path.join(d, 'cloud.sync/progress');
   const old = path.join(d, 'progress');
@@ -197,12 +202,12 @@ test('an old progress folder that comes back is read, and never written', t => {
     `old progress folder: ${C}-OTHER-PC.json`,
   ]);
   assert.match(
-    p.get('tide.102').problems[0],
+    sure(p.get('tide.102').problems[0]),
     /^old progress folder: lp\/tide\.102\.json/,
   );
 });
 
-test('the day you put something on: the newest change on any device wins, and one that makes no sense is left out', t => {
+void test('the day you put something on: the newest change on any device wins, and one that makes no sense is left out', t => {
   const d = folder(t);
   const a = new Progress(d, 'pc');
   const b = new Progress(d, 'laptop');
@@ -216,18 +221,20 @@ test('the day you put something on: the newest change on any device wins, and on
   assert.equal(b.get(C).of(R).planned, null, 'taken off');
   assert.equal(a.get(C).of(R).done, undefined, 'and nothing else changed');
   assert.equal(
-    rules.parse(JSON.stringify({items: {x: {planned: 'soon'}}, log: []})).items
-      .x.planned,
+    sure(
+      rules.parse(JSON.stringify({items: {x: {planned: 'soon'}}, log: []}))
+        .items['x'],
+    ).planned,
     undefined,
   );
 });
 
-test("answers are kept on this computer at once, saved to this device's own file, and put together with the others'", t => {
+void test("answers are kept on this computer at once, saved to this device's own file, and put together with the others'", t => {
   const d = folder(t);
   const a = new Progress(d, 'pc');
   const b = new Progress(d, 'laptop');
   const journal = path.join(d, 'answers.jsonl');
-  const lines = p => cards.gather(p.kept.cards.all(C).files).lines;
+  const lines = (p: Progress) => cards.gather(p.kept.cards.all(C).files).lines;
   const file = path.join(d, 'devices/pc', `${C}.cards.json`);
   a.kept.cards.keepIn(d);
   a.kept.cards.keep(C, [key(1), 3, 1000, 5]);
@@ -267,7 +274,7 @@ test("answers are kept on this computer at once, saved to this device's own file
   assert.equal(lines(a).length, 2);
 });
 
-test('notes are kept on this computer as you type, then in its own file, and a file that cannot be read is never written over', t => {
+void test('notes are kept on this computer as you type, then in its own file, and a file that cannot be read is never written over', t => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pane.'));
   t.after(() => fs.rmSync(dir, {recursive: true}));
   const K = 'lec/2027-01-19';
@@ -277,7 +284,8 @@ test('notes are kept on this computer as you type, then in its own file, and a f
     return p;
   };
   const mine = path.join(dir, 'devices/pc', `${C}.notes.json`);
-  const text = p => notes.gather(p.kept.notes.all(C).files).notes[K]?.html;
+  const text = (p: Progress) =>
+    notes.gather(p.kept.notes.all(C).files).notes[K]?.html;
   let p = make();
   assert.equal(
     p.kept.notes.keep(C, {key: K, note: {html: 'a', at: 5, saw: {}}, last: 0}),
@@ -302,7 +310,7 @@ test('notes are kept on this computer as you type, then in its own file, and a f
     last: 6,
   });
   p.kept.notes.save();
-  assert.match(text(p), /other.*abc/, 'one it had not seen stays');
+  assert.match(sure(text(p)), /other.*abc/, 'one it had not seen stays');
   assert.notEqual(
     p.kept.notes.keep(C, {
       key: '../../x',
@@ -318,8 +326,8 @@ test('notes are kept on this computer as you type, then in its own file, and a f
   assert.deepEqual(new Progress(dir, 'PC').conflicts([C]), []);
 });
 
-test('every kind of what is yours is kept at once, saved in a file of its own, read back the same, and never written over', t => {
-  const change = {
+void test('every kind of what is yours is kept at once, saved in a file of its own, read back the same, and never written over', t => {
+  const change: Record<string, unknown> = {
     progress: {id: V, patch: {at: 9}, now: 5},
     cards: [key(1), 3, 1000, 5],
     notes: {key: 'lec/2027-01-19', note: {html: 'a', at: 5, saw: {}}, last: 0},
@@ -336,15 +344,24 @@ test('every kind of what is yours is kept at once, saved in a file of its own, r
     'each has its own file',
   );
   for (const [name, kind] of Object.entries(YOURS)) {
-    for (const f of ['blank', 'parse', 'fits', 'add', 'join', 'mark']) {
+    for (const f of [
+      'blank',
+      'parse',
+      'fits',
+      'add',
+      'join',
+      'mark',
+    ] satisfies Array<keyof typeof kind>) {
       assert.equal(typeof kind[f], 'function', `${name}: ${f}`);
     }
     const d = folder(t);
     const p = new Progress(d, 'pc');
-    const its = p.kept[name];
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the two lists have the same names: it's checked above
+    const yours = name as keyof typeof p.kept;
+    const its = p.kept[yours];
     const file = path.join(d, 'devices/pc', `${C}${kind.ext}.json`);
     const waits = kind.safe && path.join(d, kind.safe);
-    const has = x => JSON.stringify(kind.mark(x));
+    const has = (x: unknown) => JSON.stringify(kind.mark(x));
     its.keepIn(d);
     for (const x of [null, {}, [], 'x']) {
       assert.notEqual(its.keep(C, x), '', `${name}: not a change`);
@@ -355,7 +372,7 @@ test('every kind of what is yours is kept at once, saved in a file of its own, r
       its.busy && !fs.existsSync(file) && (!waits || fs.existsSync(waits)),
     );
     if (waits) {
-      const again = new Progress(d, 'pc').kept[name];
+      const again = new Progress(d, 'pc').kept[yours];
       again.keepIn(d);
       assert.deepEqual(
         again.waits,
@@ -379,7 +396,7 @@ test('every kind of what is yours is kept at once, saved in a file of its own, r
     for (const broken of [
       '{half',
       '{}',
-      JSON.stringify({...JSON.parse(text), version: 99}),
+      JSON.stringify({...readOwn<object>(text), version: 99}),
     ]) {
       fs.writeFileSync(file, broken);
       its.keep(C, change[name]);
@@ -397,7 +414,7 @@ test('every kind of what is yours is kept at once, saved in a file of its own, r
   }
 });
 
-test('answers that waited in the older way are taken up, also when the last line was cut off', t => {
+void test('answers that waited in the older way are taken up, also when the last line was cut off', t => {
   for (const [text, n] of [
     [`${JSON.stringify({course: C, line: [key(1), 3, 1000, 5]})}\n`, 1],
     [
@@ -409,6 +426,6 @@ test('answers that waited in the older way are taken up, also when the last line
     const its = new Progress(d, 'pc').kept.cards;
     put(path.join(d, 'answers.jsonl'), text);
     its.keepIn(d);
-    assert.equal(its.waits[C].length, n);
+    assert.equal(sure(its.waits[C]).length, n);
   }
 });

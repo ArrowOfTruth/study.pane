@@ -4,25 +4,33 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import type {Course, Dates} from '../../../apps/shared/rules/list.ts';
+import type {Version} from '../../../apps/shared/rules/notebook.ts';
+import {sure} from '../../../apps/shared/rules/sure.ts';
 import * as pages from '../../../apps/windows/pages.ts';
-import {assert, notes} from '../../helpers/unit.kit.ts';
+import {assert, notes, standIn} from '../../helpers/unit.kit.ts';
 
-test('a note typed on two devices: the one that has seen the other wins, else both stay, in every order', () => {
-  const v = (device, html, at, saw = {}) => ({device, html, at, saw});
+void test('a note typed on two devices: the one that has seen the other wins, else both stay, in every order', () => {
+  const v = (
+    device: string,
+    html: string,
+    at: number,
+    saw: Readonly<Record<string, number>> = {},
+  ) => ({device, html, at, saw});
   const A = v('a', '<div>one</div>', 10);
   const B = v('b', '<div>two</div>', 20, {a: 10});
   const C = v('c', '<div>three</div>', 15, {a: 10});
-  const orders = all =>
+  const orders = (all: Version[]): Version[][] =>
     all.length < 2
       ? [all]
       : all.flatMap((x, n) =>
           orders(all.filter((_, k) => k !== n)).map(r => [x, ...r]),
         );
   for (const o of orders([A, B])) {
-    assert.equal(notes.best(o).html, '<div>two</div>');
+    assert.equal(sure(notes.best(o)).html, '<div>two</div>');
   }
   for (const o of orders([A, B, C])) {
-    const b = notes.best(o);
+    const b = sure(notes.best(o));
     assert.ok(
       b.both &&
         b.html.startsWith('<div>two</div>') &&
@@ -33,25 +41,27 @@ test('a note typed on two devices: the one that has seen the other wins, else bo
     );
     assert.deepEqual(b.saw, {a: 10, b: 20, c: 15});
   }
-  const D = v('a', '<div>all</div>', 30, notes.best([A, B, C]).saw);
+  const D = v('a', '<div>all</div>', 30, sure(notes.best([A, B, C])).saw);
   for (const o of orders([D, B, C])) {
     assert.deepEqual(
-      [notes.best(o).html, notes.best(o).both],
+      [sure(notes.best(o)).html, sure(notes.best(o)).both],
       ['<div>all</div>', false],
     );
   }
   assert.equal(
-    notes.best([
-      v('a', '<div>x</div>', 9, {a: 5, b: 3}),
-      v('b', '<div>x</div>', 8, {}),
-    ]).both,
+    sure(
+      notes.best([
+        v('a', '<div>x</div>', 9, {a: 5, b: 3}),
+        v('b', '<div>x</div>', 8, {}),
+      ]),
+    ).both,
     false,
     'the same text twice is one',
   );
   assert.equal(
-    notes
-      .best([v('a', '<div>x</div>', 9), v('b', '<div><br></div>', 12)])
-      .html.includes('x'),
+    sure(
+      notes.best([v('a', '<div>x</div>', 9), v('b', '<div><br></div>', 12)]),
+    ).html.includes('x'),
     true,
     'an empty one never hides what was typed',
   );
@@ -75,7 +85,7 @@ test('a note typed on two devices: the one that has seen the other wins, else bo
   assert.throws(() => notes.parse('{"version":2,"notes":{}}'), /newer/);
 });
 
-test('a note as Markdown, and where its files are', () => {
+void test('a note as Markdown, and where its files are', () => {
   assert.deepEqual(notes.LEVELS.ol.slice(0, 5), [
     'upper-roman',
     'decimal',
@@ -105,8 +115,8 @@ test('a note as Markdown, and where its files are', () => {
   );
 });
 
-test('its numbered lists count the same way in Markdown as on the page: I, 1, A, a, and then bullets', () => {
-  const deep = n =>
+void test('its numbered lists count the same way in Markdown as on the page: I, 1, A, a, and then bullets', () => {
+  const deep = (n: number): string =>
     n ? `<ol><li>${n} &amp; <b>b</b></li>${deep(n - 1)}</ol>` : '';
   const md = notes.markdown(deep(6));
   assert.deepEqual(
@@ -128,9 +138,9 @@ test('its numbered lists count the same way in Markdown as on the page: I, 1, A,
   );
 });
 
-test("the pages for each class's notes: the same as the Android app makes, never over yours, and gone again when the class is", () => {
+void test("the pages for each class's notes: the same as the Android app makes, never over yours, and gone again when the class is", () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pages.'));
-  const c = {
+  const c = standIn<Course>({
     code: 'test.999',
     name: 'TEST 999',
     dates: {
@@ -140,8 +150,8 @@ test("the pages for each class's notes: the same as the Android app makes, never
         {day: '2027-01-25', to: '2027-01-29', off: 'Break'},
       ],
     },
-  };
-  const at = key => path.join(dir, `${notes.place(c.code, key)}.pdf`);
+  });
+  const at = (key: string) => path.join(dir, `${notes.place(c.code, key)}.pdf`);
   const one = 'lec/2027-01-19';
   const two = 'lab/2027-01-19';
   const head = notes.head(c, one);
@@ -178,8 +188,10 @@ test("the pages for each class's notes: the same as the Android app makes, never
     assert.deepEqual(pages.written(dir), [`${notes.place(c.code, one)}.pdf`]);
     for (const none of [
       null,
-      {days: []},
-      {days: [{day: '2027-01-25', to: '2027-01-29', off: 'Break'}]},
+      standIn<Dates>({days: []}),
+      standIn<Dates>({
+        days: [{day: '2027-01-25', to: '2027-01-29', off: 'Break'}],
+      }),
     ]) {
       pages.ready(dir, {...c, dates: none}, () => false);
     }
@@ -190,7 +202,7 @@ test("the pages for each class's notes: the same as the Android app makes, never
     );
     const moved = {
       ...c,
-      dates: {days: [{day: '2027-01-20', lec: {units: []}}]},
+      dates: standIn<Dates>({days: [{day: '2027-01-20', lec: {units: []}}]}),
     };
     pages.ready(dir, moved, key => key === two);
     assert.ok(fs.existsSync(at(two)), 'something is typed in that class');

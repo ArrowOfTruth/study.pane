@@ -2,14 +2,15 @@
 // whatever the device is.
 import test from 'node:test';
 import {shapeOf} from '../../../apps/shared/rules/shapes.ts';
+import {sure} from '../../../apps/shared/rules/sure.ts';
 import {assert} from '../../helpers/unit.kit.ts';
 
-const is = (w, h) => {
+const is = (w: number, h: number) => {
   const s = shapeOf(w, h);
   return `${s.is}${s.roomy ? ', roomy' : ''}`;
 };
 
-test('each size of screen has its shape: a phone and a tablet both ways, windows, and two apps side by side', () => {
+void test('each size of screen has its shape: a phone and a tablet both ways, windows, and two apps side by side', () => {
   const want = {
     '412x915': 'small',
     '915x412': 'horizontal',
@@ -28,12 +29,15 @@ test('each size of screen has its shape: a phone and a tablet both ways, windows
   };
   assert.deepEqual(
     Object.fromEntries(
-      Object.keys(want).map(k => [k, is(...k.split('x').map(Number))]),
+      Object.keys(want).map(k => {
+        const [w, h] = k.split('x').map(Number);
+        return [k, is(sure(w), sure(h))];
+      }),
     ),
     want,
   );
 });
-test('no width or height is without a shape, and a wider or taller screen never loses the panel its place', () => {
+void test('no width or height is without a shape, and a wider or taller screen never loses the panel its place', () => {
   for (let w = 200; w < 3000; w += 97) {
     for (let h = 200; h < 3000; h += 97) {
       const s = shapeOf(w, h);

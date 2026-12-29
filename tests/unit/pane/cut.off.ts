@@ -4,6 +4,7 @@
 import test from 'node:test';
 import cp from 'node:child_process';
 import {pathToFileURL} from 'node:url';
+import {sure} from '../../../apps/shared/rules/sure.ts';
 import {
   C,
   PANE,
@@ -14,7 +15,7 @@ import {
   path,
 } from '../../helpers/unit.kit.ts';
 
-const WRITER = `import { Progress } from '${pathToFileURL(path.join(PANE, 'apps/windows/progress.ts'))}'; const [dir, here] = process.argv.slice(1);
+const WRITER = `import { Progress } from '${pathToFileURL(path.join(PANE, 'apps/windows/progress.ts')).href}'; const [dir, here] = process.argv.slice(1);
 const p = new Progress(dir, 'one'); for (const k of Object.values(p.kept)) k.keepIn(here);
 for (let n = 1; ; n++) {
   p.change('${C}', 'vid:' + n, { done: new Date().toISOString() });
@@ -23,11 +24,11 @@ for (let n = 1; ; n++) {
   if (n % 3 === 0 && !p.save().length) process.stdout.write('saved ' + n + '\\n');
 }`;
 
-test(
+void test(
   'ended at any moment while it saves: everything it said was saved is there, and what was typed too',
   {timeout: 60_000},
   async t => {
-    const once = async k => {
+    const once = async (k: number) => {
       const top = folder(t);
       const dir = path.join(top, 'progress');
       const here = path.join(top, 'local');
@@ -48,7 +49,7 @@ test(
         wrong += d;
       });
       // oxlint-disable-next-line eslint/no-unmodified-loop-condition -- what it says sets them
-      while (!/saved/.test(said) && !wrong && p.exitCode === null) {
+      while (!said.includes('saved') && !wrong && p.exitCode === null) {
         await new Promise(resolve => {
           setTimeout(resolve, 5);
         });
@@ -62,7 +63,7 @@ test(
       p.kill('SIGKILL'); // Windows ends it at once, as Task Manager would
       await over;
       assert.equal(wrong, '');
-      const last = w =>
+      const last = (w: string) =>
         Math.max(
           0,
           ...[...said.matchAll(new RegExp(`${w} (\\d+)\\n`, 'g'))].map(m =>
@@ -83,12 +84,12 @@ test(
       }
       const note = now.kept.notes.own(C).notes['lec/2027-01-19'];
       assert.ok(
-        note && Number(/(\d+)<\/div>/.exec(note.html)[1]) >= typed,
-        `typed up to ${typed}, and there is only ${note && note.html.slice(-20)}`,
+        note && Number(sure(/(\d+)<\/div>/.exec(note.html)?.[1])) >= typed,
+        `typed up to ${typed}, and there is only ${String(note?.html.slice(-20))}`,
       );
       assert.deepEqual(now.save(), [], 'and it goes on from there');
       return saved;
     };
-    await Promise.all(Array.from({length: 6}, (_, k) => once(k)));
+    await Promise.all(Array.from({length: 6}, async (_, k) => once(k)));
   },
 );

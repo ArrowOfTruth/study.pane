@@ -1,9 +1,23 @@
 // The flashcards' rules (apps/shared/rules/cards.ts).
 import test from 'node:test';
-import {DAY, NOON, assert, cards, every, key} from '../../helpers/unit.kit.ts';
+import type {Answer, Grade} from '../../../apps/shared/rules/cards.ts';
+import type {Card, Dealt, Known} from '../../../apps/shared/rules/deck.ts';
+import type {ShownReading} from '../../../apps/shared/rules/list.ts';
+import {sure} from '../../../apps/shared/rules/sure.ts';
+import {
+  DAY,
+  NOON,
+  assert,
+  cards,
+  every,
+  key,
+  standIn,
+} from '../../helpers/unit.kit.ts';
 
-test('a card comes back later each time you recall it, and soon when you miss it', () => {
-  let s = null;
+const GRADES: Grade[] = [1, 2, 3, 4];
+
+void test('a card comes back later each time you recall it, and soon when you miss it', () => {
+  let s: Known | null = null;
   let was = 0;
   let t = NOON;
   s = cards.answer(s, 3, t);
@@ -27,8 +41,13 @@ test('a card comes back later each time you recall it, and soon when you miss it
     misses: 0,
     times: 5,
   };
-  const days = [2, 3, 4].map(g => cards.back(cards.answer(known, g, NOON)));
-  assert.ok(days[0] < days[1] && days[1] < days[2], 'Hard, Good, Easy');
+  const days = ([2, 3, 4] satisfies Grade[]).map(g =>
+    cards.back(cards.answer(known, g, NOON)),
+  );
+  assert.ok(
+    sure(days[0]) < sure(days[1]) && sure(days[1]) < sure(days[2]),
+    'Hard, Good, Easy',
+  );
   assert.ok(
     Math.abs(cards.recall(20, 20) - 0.9) < 1e-9 &&
       Math.abs(cards.lasts(20, 0.9) - 20) < 1e-9,
@@ -44,16 +63,16 @@ test('a card comes back later each time you recall it, and soon when you miss it
     'missing it again right away is the same miss',
   );
   assert.deepEqual(
-    [1, 2, 3, 4].map(g => cards.wait(null, g, NOON)),
+    GRADES.map(g => cards.wait(null, g, NOON)),
     ['<1 min', '<5 min', '<10 min', '<3 days'],
   );
   assert.ok(
-    cards.back(cards.answer(known, 3, NOON), 0.8) > days[1],
+    cards.back(cards.answer(known, 3, NOON), 0.8) > sure(days[1]),
     'less often after the exam',
   );
 });
 
-test('a new or just missed card comes back in under 1, 5, or 10 minutes or 3 days, and Good after the 10 lets it go on to days', () => {
+void test('a new or just missed card comes back in under 1, 5, or 10 minutes or 3 days, and Good after the 10 lets it go on to days', () => {
   const known = {
     S: 20,
     D: 5,
@@ -66,17 +85,22 @@ test('a new or just missed card comes back in under 1, 5, or 10 minutes or 3 day
     times: 5,
   };
   const MIN = 6e4;
-  const go = (path, s = null) => {
+  const go = (path: string, s: Known | null = null) => {
     let t = NOON;
-    const waits = [];
-    for (const g of path) {
-      waits.push(cards.wait(s, Number(g), t));
-      s = cards.answer(s, Number(g), t);
+    const waits: string[] = [];
+    for (const digit of path) {
+      const g = sure(
+        GRADES.find(n => String(n) === digit),
+        digit,
+      );
+      waits.push(cards.wait(s, g, t));
+      s = cards.answer(s, g, t);
       t = Math.max(t, cards.back(s)) + 1000;
     }
-    return {s, waits, in: cards.back(s) - s.last};
+    const end = sure(s);
+    return {s: end, waits, in: cards.back(end) - end.last};
   };
-  for (const [path, is] of [
+  const sits: Array<[path: string, is: string]> = [
     ['1', '<1 min'],
     ['13', '<10 min'],
     ['2', '<5 min'],
@@ -88,7 +112,8 @@ test('a new or just missed card comes back in under 1, 5, or 10 minutes or 3 day
     ['313', '<10 min'],
     ['31', '<1 min'],
     ['32', '<5 min'],
-  ]) {
+  ];
+  for (const [path, is] of sits) {
     assert.equal(go(path).waits.at(-1), is, path);
   }
   assert.equal(go('1').in, MIN);
@@ -97,7 +122,7 @@ test('a new or just missed card comes back in under 1, 5, or 10 minutes or 3 day
   assert.ok(
     !go('133').s.soon &&
       !go('3133').s.soon &&
-      /day/.test(go('133').waits.at(-1)),
+      sure(go('133').waits.at(-1)).includes('day'),
     'Good twice always goes on to days',
   );
   assert.ok(
@@ -120,12 +145,12 @@ test('a new or just missed card comes back in under 1, 5, or 10 minutes or 3 day
   );
 });
 
-test('the same answers give the same cards, in whatever order the devices are read, and one can be taken back', () => {
-  const a = [
+void test('the same answers give the same cards, in whatever order the devices are read, and one can be taken back', () => {
+  const a: Answer[] = [
     [key(1), 3, NOON, 9],
     [key(2), 1, NOON + 1000, 9],
   ];
-  const b = [
+  const b: Answer[] = [
     [key(1), 3, NOON + 6e5, 5],
     [key(2), 0, NOON + 2000, NOON + 1000],
     [key(1), 4, NOON + 9 * DAY, 5],
@@ -134,7 +159,7 @@ test('the same answers give the same cards, in whatever order the devices are re
   const two = cards.replay([...b, ...a, ...a]);
   assert.deepEqual([...one.at], [...two.at]);
   assert.equal(one.at.size, 1, 'the one taken back was never answered');
-  assert.equal(one.at.get(key(1)).times, 3);
+  assert.equal(sure(one.at.get(key(1))).times, 3);
   assert.deepEqual(
     [
       cards.replay([['', 'rest', 5]]).rests,
@@ -147,8 +172,9 @@ test('the same answers give the same cards, in whatever order the devices are re
   );
 });
 
-test('new cards wait for their section, and are spread so that all have started 5 days before the exam', () => {
-  const n = (...a) => cards.ready(every(...a), NOON).fresh.length;
+void test('new cards wait for their section, and are spread so that all have started 5 days before the exam', () => {
+  const n = (...a: Parameters<typeof every>) =>
+    cards.ready(every(...a), NOON).fresh.length;
   assert.equal(
     n(100, '2027-02-17'),
     10,
@@ -181,7 +207,7 @@ test('new cards wait for their section, and are spread so that all have started 
   assert.equal(n(100, '2027-01-02'), 0, 'none by themselves after it');
   const like = every(10, null);
   for (const o of like) {
-    o.card.like = 1;
+    Object.assign(o.card, {like: 1} satisfies Partial<Card>);
   }
   assert.equal(
     cards.ready(like, NOON).fresh.length,
@@ -190,9 +216,9 @@ test('new cards wait for their section, and are spread so that all have started 
   );
 });
 
-test('the last days before an exam go to the weakest cards, and after it they come less often', () => {
+void test('the last days before an exam go to the weakest cards, and after it they come less often', () => {
   const lines = Array.from({length: 20}, (_, k) =>
-    (k % 2 ? [3, 3] : [4, 3]).map((g, n) => [
+    ((k % 2 ? [3, 3] : [4, 3]) satisfies Grade[]).map((g, n): Answer => [
       key(k),
       g,
       NOON - DAY + n * 6e5,
@@ -216,32 +242,32 @@ test('the last days before an exam go to the weakest cards, and after it they co
   assert.ok(
     cards.ready(every(20, '2027-04-05', lines), NOON).due.length < r.due.length,
   );
-  assert.equal(every(1, '2027-01-05')[0].chance, 0.8);
+  assert.equal(sure(every(1, '2027-01-05')[0]).chance, 0.8);
 });
 
-test("one missed 4 times is set aside until it's put back, and a course can rest", () => {
-  const lines = [0, 1, 2, 3].flatMap(n => [
+void test("one missed 4 times is set aside until it's put back, and a course can rest", () => {
+  const lines = [0, 1, 2, 3].flatMap((n): Answer[] => [
     [key(0), 1, NOON - (20 - 3 * n) * DAY, 5],
     [key(0), 3, NOON - (20 - 3 * n) * DAY + 6e4, 5],
     [key(0), 3, NOON - (20 - 3 * n) * DAY + 7e5, 5],
   ]);
-  const now = more => {
+  const now = (more: Answer[]) => {
     const its = every(2, null, [...lines, ...more]);
     const r = cards.ready(its, NOON);
-    return [its[0].aside, r.due.includes(its[0]), r.fresh.length];
+    return [sure(its[0]).aside, r.due.includes(sure(its[0])), r.fresh.length];
   };
   assert.deepEqual(now([]), [true, false, 1]);
   assert.deepEqual(now([[key(0), 'back', NOON - DAY]]), [false, true, 1]);
   assert.deepEqual(now([['', 'rest', NOON - DAY]]), [true, false, 0]);
 });
 
-test('studying: missed ones come back in the same sitting, new ones are mixed in, and it ends', () => {
-  const lines = [];
-  const done = [];
+void test('studying: missed ones come back in the same sitting, new ones are mixed in, and it ends', () => {
+  const lines: Answer[] = [];
+  const done: string[] = [];
   let t = NOON;
-  let last = null;
-  let o;
-  let left;
+  let last: string | null = null;
+  let o: Dealt | null = null;
+  let left: number;
   for (let n = 0; n < 60; n++) {
     ({o, left} = cards.next(every(8, null, lines, t), 'ready', t, last, n));
     if (!o) break;
@@ -271,10 +297,10 @@ test('studying: missed ones come back in the same sitting, new ones are mixed in
     'but tomorrow you can, whether or not they are due',
   );
   const all = every(8, null, [], NOON);
-  const first = cards.next(all, 'ready', NOON).o;
+  const first = sure(cards.next(all, 'ready', NOON).o);
   const by = new Set([first.id]);
   assert.ok(
-    cards.next(all, 'ready', NOON, null, 0, by).o.id !== first.id &&
+    sure(cards.next(all, 'ready', NOON, null, 0, by).o).id !== first.id &&
       cards.next(all, 'ready', NOON, null, 0, by).left ===
         cards.next(all, 'ready', NOON).left,
     'one you went by is left out, and still counts',
@@ -288,10 +314,19 @@ test('studying: missed ones come back in the same sitting, new ones are mixed in
   assert.ok(s.started === 8 && s.recall > 0.5 && s.recall < 1);
 });
 
-test("a topic's sections are found the way each book names them, for every chapter that has cards", () => {
-  const items = (...s) =>
-    s.map(([section, printed, last]) => ({section, printed, first: 1, last}));
-  const is = (where, all) =>
+void test("a topic's sections are found the way each book names them, for every chapter that has cards", () => {
+  const items = (
+    ...s: Array<[section: string, printed: string, last?: number]>
+  ) =>
+    standIn<ShownReading[]>(
+      s.map(([section, printed, last]) => ({
+        section,
+        printed,
+        first: 1,
+        last,
+      })),
+    );
+  const is = (where: string, all: ShownReading[]) =>
     cards
       .sections(where, all)
       .map(i => i.section)
@@ -324,11 +359,15 @@ test("a topic's sections are found the way each book names them, for every chapt
   assert.equal(is('pp. 125-133', micro), '01');
   assert.equal(is('pp. 133-144', micro), '02,03');
   assert.deepEqual(
-    cards.pages({s: 'Hale 3e, Checkpoint 1, p. 641, answer p. 1202'}),
+    cards.pages(
+      standIn<Card>({s: 'Hale 3e, Checkpoint 1, p. 641, answer p. 1202'}),
+    ),
     [1202, 641],
   );
   assert.deepEqual(
-    cards.pages({s: 'Brine 5e, Multiple choice 1, p. 156, answer p. A-1'}),
+    cards.pages(
+      standIn<Card>({s: 'Brine 5e, Multiple choice 1, p. 156, answer p. A-1'}),
+    ),
     [156],
   );
 });

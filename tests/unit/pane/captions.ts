@@ -1,11 +1,14 @@
 // A vid's captions, made from the time of each word (apps/windows/captions.ts).
 import test from 'node:test';
+import type {Caption} from '../../../apps/shared/page/pane.ts';
+import type {FoundItem} from '../../../apps/shared/rules/list.ts';
 import * as rules from '../../../apps/shared/rules/rules.ts';
+import {readOwn, sure} from '../../../apps/shared/rules/sure.ts';
 import {captions, name, write} from '../../../apps/windows/captions.ts';
 import {scan} from '../../../apps/windows/courses.ts';
 import {HOME, assert, folder, fs, path} from '../../helpers/unit.kit.ts';
 
-const talk = (text, at = 0, each = 0.4) =>
+const talk = (text: string, at = 0, each = 0.4) =>
   text
     .split(' ')
     .map((w, n) => {
@@ -14,7 +17,7 @@ const talk = (text, at = 0, each = 0.4) =>
     })
     .join('\n');
 
-test('a sentence is a caption, a long one is parted near a comma, and a pause ends one', () => {
+void test('a sentence is a caption, a long one is parted near a comma, and a pause ends one', () => {
   const got = captions(
     `# Word times\n\nOne line per word.\n\n${talk('The flyer holds the reel all day. Dr. Lark says so.')}\n${talk('After that pause', 20)}\n`,
   );
@@ -27,8 +30,16 @@ test('a sentence is a caption, a long one is parted near a comma, and a pause en
     ],
   );
   // the last word, and 1.5 seconds
-  assert.equal(got[1][1], 5.5, 'it goes away when nothing is said for a while');
-  assert.equal(got[0][1], got[1][0], 'and stays until the next one otherwise');
+  assert.equal(
+    sure(got[1])[1],
+    5.5,
+    'it goes away when nothing is said for a while',
+  );
+  assert.equal(
+    sure(got[0])[1],
+    sure(got[1])[0],
+    'and stays until the next one otherwise',
+  );
   const long = captions(
     talk(
       'When the wind is strong enough to lift the paper and the spars, the flyer lets the line run out slowly until the kite is above the trees.',
@@ -37,51 +48,61 @@ test('a sentence is a caption, a long one is parted near a comma, and a pause en
   assert.ok(
     long.length === 2 &&
       long.every(x => x.length <= 80) &&
-      long[0].endsWith('spars,'),
+      sure(long[0]).endsWith('spars,'),
     long.join(' | '),
   );
   assert.equal(
-    captions(
-      talk('gluing ? the paper').replace(' gluing\n', ' gluing ?\n'),
-    )[0][2].includes('gluing'),
+    sure(
+      captions(
+        talk('gluing ? the paper').replace(' gluing\n', ' gluing ?\n'),
+      )[0],
+    )[2].includes('gluing'),
     true,
   );
   assert.deepEqual(captions('nothing here'), []);
 });
 
-test('every made transcript gives captions in order, two lines at most, with paragraphs to read', () => {
+void test('every made transcript gives captions in order, two lines at most, with paragraphs to read', () => {
   let n = 0;
-  for (const i of scan(HOME)
+  for (const i of scan(sure(HOME, 'the courses'))
     .courses.flatMap(c => c.groups)
     .flatMap(g => g.units)
     .flatMap(u => u.items)
-    .filter(x => x.words)) {
-    const all = captions(fs.readFileSync(i.words, 'utf8'));
+    .filter(
+      (x): x is Extract<FoundItem, {type: 'vid'}> =>
+        x.type === 'vid' && !!x.words,
+    )) {
+    const words = sure(i.words);
+    const all = captions(fs.readFileSync(words, 'utf8'));
     n++;
-    assert.ok(all.length > 3 && all[0][3], i.words);
+    assert.ok(all.length > 3 && sure(all[0])[3], words);
     for (const [k, [from, to, text]] of all.entries()) {
       assert.ok(
         to > from &&
           text.length <= 90 &&
-          (!k || (from >= all[k - 1][0] && all[k - 1][1] <= from + 0.01)),
-        `${path.basename(i.words)}: ${from} ${text}`,
+          (!k ||
+            (from >= sure(all[k - 1])[0] &&
+              sure(all[k - 1])[1] <= from + 0.01)),
+        `${path.basename(words)}: ${from} ${text}`,
       );
     }
   }
   assert.ok(n, 'none has word times');
 });
 
-test('the tablet gets one file for each vid, written again only when its words change', t => {
+void test('the tablet gets one file for each vid, written again only when its words change', t => {
   const d = folder(t);
   const from = path.join(d, 'kite.101.ch.18.moss.transcript.words.md');
   const out = path.join(d, 'captions');
   const to = path.join(out, name(from));
   fs.writeFileSync(from, talk('The bridle sets the angle.'));
   write([from], out);
-  const one = JSON.parse(fs.readFileSync(to, 'utf8'));
+  const one = readOwn<{format: number; captions: Caption[]}>(
+    fs.readFileSync(to, 'utf8'),
+  );
   const when = fs.statSync(to).mtimeMs;
   assert.deepEqual(
-    [one.format, one.captions[0][2], path.basename(to)],
+    [one.format, sure(one.captions[0])[2], path.basename(to)],
     [1, 'The bridle sets the angle.', 'kite.101.ch.18.moss.json'],
   );
   write([from, path.join(d, 'gone.transcript.words.md')], out);
@@ -92,7 +113,7 @@ test('the tablet gets one file for each vid, written again only when its words c
   assert.match(fs.readFileSync(to, 'utf8'), /The tail/);
 });
 
-test('the Android app has the same sizes', () => {
+void test('the Android app has the same sizes', () => {
   const kotlin = fs.readFileSync(
     path.join(
       import.meta.dirname,
@@ -100,18 +121,21 @@ test('the Android app has the same sizes', () => {
     ),
     'utf8',
   );
-  const of = w =>
-    new RegExp(
-      `${w}[^=]*= \\w+ArrayOf\\(([^)]+)\\)|${w}[^=]*= arrayOf\\(([^)]+)\\)`,
+  const of = (w: string) =>
+    sure(
+      sure(
+        new RegExp(
+          `${w}[^=]*= \\w+ArrayOf\\(([^)]+)\\)|${w}[^=]*= arrayOf\\(([^)]+)\\)`,
+        ).exec(kotlin),
+      )
+        .slice(1)
+        .find(Boolean),
     )
-      .exec(kotlin)
-      .slice(1)
-      .find(Boolean)
       .split(',')
       .map(x => x.trim())
       .filter(Boolean);
   assert.deepEqual(
-    of('NAMES').map(x => JSON.parse(x)),
+    of('NAMES').map((x): unknown => JSON.parse(x)),
     rules.CAPTIONS.map(x => x[1]),
   );
   assert.deepEqual(

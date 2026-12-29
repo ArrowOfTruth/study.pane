@@ -2,21 +2,33 @@
 import test from 'node:test';
 import crypto from 'node:crypto';
 import dgram from 'node:dgram';
+import type {NetworkInterfaceInfo} from 'node:os';
+import {readOwn, sure} from '../../../apps/shared/rules/sure.ts';
+import type * as Following from '../../../apps/windows/follow.ts';
 import {networks} from '../../../apps/windows/follow.ts';
-import {C, V, assert, folder, fs, path} from '../../helpers/unit.kit.ts';
+import {
+  C,
+  V,
+  assert,
+  folder,
+  fs,
+  path,
+  standIn,
+} from '../../helpers/unit.kit.ts';
 
-test('the tablet is told on home and school networks only, by the address that reaches everyone there', () => {
-  const i = (address, netmask, internal = false) => ({
-    family: 'IPv4',
-    address,
-    netmask,
-    internal,
-  });
+void test('the tablet is told on home and school networks only, by the address that reaches everyone there', () => {
+  const i = (address: string, netmask: string, internal = false) =>
+    standIn<NetworkInterfaceInfo>({
+      family: 'IPv4',
+      address,
+      netmask,
+      internal,
+    });
   assert.deepEqual(
     networks({
       wifi: [
         i('192.168.1.20', '255.255.255.0'),
-        {family: 'IPv6', address: 'fe80::1'},
+        standIn<NetworkInterfaceInfo>({family: 'IPv6', address: 'fe80::1'}),
       ],
       big: [i('10.4.7.9', '255.255.240.0')],
       lo: [i('127.0.0.1', '255.0.0.0', true)],
@@ -29,39 +41,49 @@ test('the tablet is told on home and school networks only, by the address that r
   );
 });
 
-test('what the tablet hears is encrypted, new each second, says so when the vid closes, and then stops', async t => {
+void test('what the tablet hears is encrypted, new each second, says so when the vid closes, and then stops', async t => {
   const dir = folder(t);
-  const got = [];
+  const got: Array<Partial<Following.Open>> = [];
   const ear = dgram.createSocket('udp4');
-  await new Promise(resolve => {
+  await new Promise<void>(resolve => {
     ear.bind(0, '127.0.0.1', resolve);
   });
-  process.env.STUDY_PANE_FOLLOW = `127.0.0.1:${ear.address().port}`;
+  process.env['STUDY_PANE_FOLLOW'] = `127.0.0.1:${ear.address().port}`;
   // a new one, which reads that address
-  const {Follow} = await import('../../../apps/windows/follow.ts?another');
-  let open = {key: `${C}|${V}`, path: 'a.wksht.pdf', page: 3, done: false};
+  const another: unknown =
+    // @ts-expect-error -- another copy of it, by the query, which TypeScript can't follow
+    await import('../../../apps/windows/follow.ts?another');
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- it's follow.ts again
+  const {Follow} = another as typeof Following;
+  let open: Following.Open | null = standIn<Following.Open>({
+    key: `${C}|${V}`,
+    path: 'a.wksht.pdf',
+    page: 3,
+    done: false,
+  });
   const f = new Follow(path.join(dir, 'link'), () => open);
   t.after(() => {
     f.stop();
     ear.close();
-    delete process.env.STUDY_PANE_FOLLOW;
+    delete process.env['STUDY_PANE_FOLLOW'];
   });
   ear.on('message', b => {
     const key = Buffer.from(
-      JSON.parse(fs.readFileSync(path.join(dir, 'link', 'key.json'), 'utf8'))
-        .key,
+      readOwn<{key: string}>(
+        fs.readFileSync(path.join(dir, 'link', 'key.json'), 'utf8'),
+      ).key,
       'hex',
     );
     const d = crypto.createDecipheriv('aes-256-gcm', key, b.subarray(0, 12));
     assert.ok(!b.includes('wksht'));
     d.setAuthTag(b.subarray(-16));
     got.push(
-      JSON.parse(
+      readOwn<Following.Open>(
         d.update(b.subarray(12, -16), undefined, 'utf8') + d.final('utf8'),
       ),
     );
   });
-  const until = async so => {
+  const until = async (so: () => boolean) => {
     for (let i = 0; i < 100 && !so(); i++) {
       await new Promise(resolve => {
         setTimeout(resolve, 50);
@@ -71,7 +93,7 @@ test('what the tablet hears is encrypted, new each second, says so when the vid 
   };
   f.start();
   await until(() => got.length === 1);
-  assert.equal(got[0].page, 3);
+  assert.equal(sure(got[0]).page, 3);
   open = {...open, page: 4};
   f.moved('4');
   f.moved('4');

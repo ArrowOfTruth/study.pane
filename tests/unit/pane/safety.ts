@@ -1,15 +1,23 @@
 // What keeps the pane and the app safe, as it's written in the code: what a
 // page may load, what other apps may open, and what may leave the device.
 import test from 'node:test';
+import {sure} from '../../../apps/shared/rules/sure.ts';
 import {PANE, assert, fs, path, read} from '../../helpers/unit.kit.ts';
 
-const files = (dir, ends) =>
-  fs
-    .readdirSync(path.join(PANE, dir), {recursive: true})
-    .filter(f => f.endsWith(ends))
+/**
+ * A folder's files with one of these endings. Finding none fails, or what's
+ * asked of each of them would pass with nothing read.
+ */
+const files = (dir: string, ...ends: string[]) => {
+  const found = fs
+    .readdirSync(path.join(PANE, dir), {recursive: true, encoding: 'utf8'})
+    .filter(f => ends.some(e => f.endsWith(e)))
     .map(f => `${dir}/${f.replaceAll('\\', '/')}`);
+  assert.ok(found.length, `no ${ends.join(' or ')} file in ${dir}/ to look at`);
+  return found;
+};
 
-test('every page of ours loads only what comes with it: nothing from the internet, and no script written into a page', () => {
+void test('every page of ours loads only what comes with it: nothing from the internet, and no script written into a page', () => {
   const pages = [
     ...files('apps/shared/page', '.html'),
     ...files('apps/windows/page', '.html'),
@@ -35,7 +43,7 @@ test('every page of ours loads only what comes with it: nothing from the interne
   }
 });
 
-test('every window of the pane is shut off from the computer: a page never gets Node', () => {
+void test('every window of the pane is shut off from the computer: a page never gets Node', () => {
   const main = read('apps/windows/main.ts');
   const made = main.split('new BrowserWindow(').slice(1);
   assert.ok(made.length >= 2);
@@ -59,25 +67,25 @@ test('every window of the pane is shut off from the computer: a page never gets 
   assert.match(main, /setWindowOpenHandler\([^}]*\}[^}]*action: 'deny'/);
 });
 
-test("the Android app: other apps can open only its three front doors, nothing is copied by Android's backup, and everything it asks the internet for is encrypted", () => {
-  const m = read(files('apps/android', 'AndroidManifest.xml')[0]);
+void test("the Android app: other apps can open only its three front doors, nothing is copied by Android's backup, and everything it asks the internet for is encrypted", () => {
+  const m = read(sure(files('apps/android', 'AndroidManifest.xml')[0]));
   const open = [
     ...m.matchAll(
       /<(activity|service|provider|receiver)\b[^>]*android:name="([^"]+)"[^>]*>/g,
     ),
   ]
-    .filter(([all]) => /exported="true"/.test(all))
-    .map(([, , n]) => n);
+    .filter(([all]) => all.includes('exported="true"'))
+    .map(([, , n]) => sure(n));
   assert.deepEqual(open.filter(n => !/Start|Boot/.test(n)).toSorted(), [
     '.DriveActivity',
     '.MainActivity',
     '.ShareActivity',
   ]);
-  const share = read(files('apps/android', 'ShareActivity.kt')[0]);
+  const share = read(sure(files('apps/android', 'ShareActivity.kt')[0]));
   assert.ok(
     share.includes(
       'it.scheme == "content" && it.authority != "$packageName.files"',
-    ) && /fun clean\(/.test(share),
+    ) && share.includes('fun clean('),
     'what is shared: only what the other app lets it read, never a file of its own, and never a way out of its folder',
   );
   assert.match(m, /android:allowBackup="false"/);
@@ -102,20 +110,27 @@ test("the Android app: other apps can open only its three front doors, nothing i
   }
 });
 
-test('no key, password, or sign-in is written in the code', () => {
-  for (const f of [
-    'apps/windows',
-    'apps/shared',
-    'apps/android',
-    'tests/helpers',
-    'tests/smoke',
-    'tools/build',
-    'tools/code.standards',
-    'tools/common',
-    'tools/environments',
-    'tools/release',
-    'course.data',
-  ].flatMap(d => ['.js', '.ts', '.py', '.java', '.kt'].flatMap(e => files(d, e)))) {
+void test('no key, password, or sign-in is written in the code', () => {
+  // each folder, and what its code is written in: each of those has to be there
+  const code = {
+    'apps/windows': ['.ts'],
+    'apps/shared': ['.ts'],
+    'apps/android': ['.ts', '.kt'],
+    'tests/helpers': ['.ts', '.py', '.kt'],
+    'tests/smoke': ['.ts'],
+    'tools/build': ['.py'],
+    'tools/code.standards': ['.py'],
+    'tools/common': ['.py'],
+    'tools/environments': ['.py'],
+    'tools/release': ['.py'],
+    'course.data': ['.py'],
+  };
+  for (const f of Object.entries(code).flatMap(([d, written]) => {
+    for (const e of written) {
+      files(d, e);
+    }
+    return files(d, '.js', '.ts', '.py', '.java', '.kt');
+  })) {
     assert.doesNotMatch(
       read(f),
       /client_secret["'\s]*[:=]\s*["'][^"']|BEGIN (RSA |EC )?PRIVATE KEY|gh[pousr]_[A-Za-z0-9]{30}|refresh_token["'\s]*[:=]\s*["'][A-Za-z0-9._-]{20}/,

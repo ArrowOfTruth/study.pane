@@ -1,7 +1,11 @@
 // The calendar (apps/shared/rules/dates.ts), from each schedule.md.
 import test from 'node:test';
+import type {Left} from '../../../apps/shared/rules/dates.ts';
+import type {Course, ShownItem, Unit} from '../../../apps/shared/rules/list.ts';
+import {sure} from '../../../apps/shared/rules/sure.ts';
 import {dates as days} from '../../../apps/windows/courses.ts';
-import {assert, dates} from '../../helpers/unit.kit.ts';
+import {assert, dates, standIn} from '../../helpers/unit.kit.ts';
+import type {Part} from '../../helpers/unit.kit.ts';
 
 const SCHEDULE = `## Exam 1
 
@@ -25,8 +29,8 @@ Dr. Someone. Lecture: Tuesday and Thursday, 10:30-11:45 AM, Gull Hall 210 (X 1-1
 ## Changes
 - one
 `;
-test('the calendar reads each class day from schedule.md', () => {
-  const d = days(SCHEDULE);
+void test('the calendar reads each class day from schedule.md', () => {
+  const d = sure(days(SCHEDULE));
   assert.deepEqual(
     [d.by, d.tentative, d.lec, d.lab],
     [
@@ -74,8 +78,8 @@ test('the calendar reads each class day from schedule.md', () => {
   assert.equal(days('## Exam 1\n'), null, 'a course without dates has none');
 });
 
-test('each course has a color of its own, and keeps it', () => {
-  const c = (code, color) => ({code, color});
+void test('each course has a color of its own, and keeps it', () => {
+  const c = (code: string, color?: number) => standIn<Course>({code, color});
   assert.deepEqual(dates.colors([c('a'), c('b'), c('c')]), {a: 1, b: 2, c: 3});
   assert.deepEqual(
     dates.colors([c('new'), c('a', 1), c('b', 2)]),
@@ -99,7 +103,7 @@ test('each course has a color of its own, and keeps it', () => {
   );
 });
 
-test('days, weeks, and months', () => {
+void test('days, weeks, and months', () => {
   assert.deepEqual(dates.week('2027-02-02'), [
     '2027-01-31',
     '2027-02-01',
@@ -133,7 +137,7 @@ test('days, weeks, and months', () => {
     ),
     [510, 690, 780, 735],
   );
-  const c = {name: 'X 1', dates: days(SCHEDULE)};
+  const c = standIn<Course>({name: 'X 1', dates: days(SCHEDULE)});
   assert.deepEqual(
     dates.on([c], '2027-02-04').classes.map(x => [x.side, x.test || x.title]),
     [
@@ -144,15 +148,15 @@ test('days, weeks, and months', () => {
   assert.equal(dates.on([c, c], '2027-03-18').off, 'Spring break');
 });
 
-test("what's left before an exam, and how much that is a day", () => {
-  const read = (done, more) => ({
-    type: 'reading',
+void test("what's left before an exam, and how much that is a day", () => {
+  const read = (done: string | null, more?: Part<ShownItem>) => ({
+    type: 'reading' as const,
     first: 1,
     last: 4,
     done,
     ...more,
   });
-  const units = [
+  const units = standIn<Unit[]>([
     {
       items: [
         read(null),
@@ -164,7 +168,7 @@ test("what's left before an exam, and how much that is a day", () => {
       ],
     },
     {notTested: 'only the lab', items: [read(null)]},
-  ];
+  ]);
   const l = dates.left(units);
   assert.deepEqual(
     l,
@@ -177,7 +181,10 @@ test("what's left before an exam, and how much that is a day", () => {
     '',
     'nothing on the day itself',
   );
-  assert.equal(dates.aDay({minutes: 0}, '2027-02-02', '2027-02-05'), '');
+  assert.equal(
+    dates.aDay(standIn<Left>({minutes: 0}), '2027-02-02', '2027-02-05'),
+    '',
+  );
   assert.deepEqual(
     [2, 42, 58, 70, 118, 135].map(x => dates.about(x)),
     [
@@ -195,8 +202,8 @@ test("what's left before an exam, and how much that is a day", () => {
   );
 });
 
-test('the class N opens: the one that is on, about to begin, or was last', () => {
-  const courses = [
+void test('the class N opens: the one that is on, about to begin, or was last', () => {
+  const courses = standIn<Course[]>([
     {
       name: 'A',
       dates: {
@@ -213,8 +220,8 @@ test('the class N opens: the one that is on, about to begin, or was last', () =>
         ],
       },
     },
-  ];
-  const at = (d, h, m) => {
+  ]);
+  const at = (d: string, h: number, m: number) => {
     const x = dates.classAt(
       courses,
       new Date(2027, Number(d.slice(0, 2)) - 1, Number(d.slice(3)), h, m),
@@ -228,20 +235,20 @@ test('the class N opens: the one that is on, about to begin, or was last', () =>
     [10, 30],
     [11, 45],
     [12, 49],
-  ]) {
+  ] satisfies Array<[number, number]>) {
     assert.equal(at('01.19', h, m), 'lec 2027-01-19', `${h}:${m}`);
   }
   for (const [h, m] of [
     [12, 50],
     [13, 0],
     [23, 0],
-  ]) {
+  ] satisfies Array<[number, number]>) {
     assert.equal(at('01.19', h, m), 'lab 2027-01-19', `${h}:${m}`);
   }
   assert.equal(at('01.21', 11, 0), 'lab 2027-01-19', 'a day off');
   assert.equal(at('02.11', 11, 0), 'lab 2027-01-19', 'an exam has no notes');
   // the button at the top: only around the class itself
-  const now = (d, h, m) => {
+  const now = (d: string, h: number, m: number) => {
     const x = dates.classNow(
       courses,
       new Date(2027, Number(d.slice(0, 2)) - 1, Number(d.slice(3)), h, m),
@@ -249,18 +256,20 @@ test('the class N opens: the one that is on, about to begin, or was last', () =>
     return x && `${x.side} ${x.says}`;
   };
   assert.deepEqual(
-    [
-      [10, 19],
-      [10, 20],
-      [10, 30],
-      [11, 45],
-      [12, 0],
-      [12, 1],
-      [12, 50],
-      [13, 0],
-      [15, 45],
-      [16, 1],
-    ].map(([h, m]) => now('01.19', h, m)),
+    (
+      [
+        [10, 19],
+        [10, 20],
+        [10, 30],
+        [11, 45],
+        [12, 0],
+        [12, 1],
+        [12, 50],
+        [13, 0],
+        [15, 45],
+        [16, 1],
+      ] satisfies Array<[number, number]>
+    ).map(([h, m]) => now('01.19', h, m)),
     [
       null,
       'lec at 10:30 AM',

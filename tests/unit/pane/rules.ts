@@ -1,9 +1,17 @@
 // The rules of vids, books, and wkshts (apps/shared/rules/rules.ts): what
 // counts, where you go on, and which page goes with what.
 import test from 'node:test';
-import {V, assert, rules} from '../../helpers/unit.kit.ts';
+import type {AnswerPage} from '../../../apps/shared/page/pane.ts';
+import type {
+  ShownItem,
+  ShownReading,
+  ShownVid,
+} from '../../../apps/shared/rules/list.ts';
+import type {SheetPage} from '../../../apps/shared/rules/rules.ts';
+import {sure} from '../../../apps/shared/rules/sure.ts';
+import {V, assert, rules, standIn} from '../../helpers/unit.kit.ts';
 
-test('watched parts join, and share counts only what was played', () => {
+void test('watched parts join, and share counts only what was played', () => {
   assert.deepEqual(
     rules.join([
       [50, 60],
@@ -29,7 +37,7 @@ test('watched parts join, and share counts only what was played', () => {
   assert.equal(rules.share({}), 0);
 });
 
-test('resuming, YouTube links, and times', () => {
+void test('resuming, YouTube links, and times', () => {
   assert.equal(rules.resumeAt({at: 4}), 0);
   assert.equal(rules.resumeAt({at: 90, done: 'x'}), 0);
   assert.equal(
@@ -46,8 +54,8 @@ test('resuming, YouTube links, and times', () => {
   );
 });
 
-test('a wksht turns when the vid gets to another of its pages', () => {
-  const pages = [
+void test('a wksht turns when the vid gets to another of its pages', () => {
+  const pages: SheetPage[] = [
     {page: 2, at: [60, 120]},
     {page: 3, at: [120, 200]},
     {page: 4, at: [120, 200]},
@@ -57,37 +65,38 @@ test('a wksht turns when the vid gets to another of its pages', () => {
     t.length >= 2 &&
       t.every(
         ([at, page], i) =>
-          page > 0 && (!i || (at > t[i - 1][0] && page !== t[i - 1][1])),
+          page > 0 &&
+          (!i || (at > sure(t[i - 1])[0] && page !== sure(t[i - 1])[1])),
       ),
     JSON.stringify(t),
   );
   for (const [at, page] of t) {
-    assert.equal(rules.pageAt(pages, at).due.page, page);
+    assert.equal(sure(rules.pageAt(pages, at).due).page, page);
   }
   assert.deepEqual(rules.turns([]), []);
 });
 
-test('optional books and wkshts are never counted: a section or a vid covers its own', () => {
-  const items = [
+void test('optional books and wkshts are never counted: a section or a vid covers its own', () => {
+  const items = standIn<ShownItem[]>([
     {type: 'vid', done: 'x'},
     {type: 'reading'},
     {type: 'wksht'},
     {type: 'reading', optional: true},
     {type: 'vidwksht'},
-  ];
+  ]);
   assert.deepEqual(rules.counts({items}), [1, 2]);
 });
 
-test('the page of a wksht for a time in the vid: the one for that moment, or the last before it', () => {
-  const pages = [
+void test('the page of a wksht for a time in the vid: the one for that moment, or the last before it', () => {
+  const pages: Array<SheetPage & Pick<AnswerPage, 'after'>> = [
     {page: 4, at: [100, 200]},
     {page: 2, at: [10, 100]},
     {page: 3, after: true},
     {page: 5, at: [250, 300]},
   ];
-  const due = t => {
+  const due = (t: number) => {
     const {here, due: next} = rules.pageAt(pages, t);
-    return [here && here.page, next.page];
+    return [here?.page, sure(next).page];
   };
   assert.deepEqual(
     [0, 10, 99, 100, 220, 260, 999].map(x => due(x)),
@@ -104,8 +113,8 @@ test('the page of a wksht for a time in the vid: the one for that moment, or the
   assert.deepEqual(rules.pageAt([], 5), {here: undefined, due: undefined});
 });
 
-test("a book's wksht turns by the book's pages, starts a section where it starts, and stays put where it has nothing", () => {
-  const pages = [
+void test("a book's wksht turns by the book's pages, starts a section where it starts, and stays put where it has nothing", () => {
+  const pages: SheetPage[] = [
     {page: 2, section: '18-1', at: [1, 2.5]},
     {page: 3, section: '18-1', at: [2.5, 5]},
     {page: 4, section: '18-2', at: [5, 7]},
@@ -134,9 +143,18 @@ test("a book's wksht turns by the book's pages, starts a section where it starts
   assert.deepStrictEqual(rules.turns([], true), []);
 });
 
-test('a book keeps your place in a section, and the one to go on with is the last one you were in', () => {
-  const a = {type: 'reading', first: 10, last: 13, printed: '612-615'};
-  const vid = {type: 'vid', at: 40, atSet: 5};
+void test('a book keeps your place in a section, and the one to go on with is the last one you were in', () => {
+  const a: Pick<ShownReading, 'type' | 'first' | 'last' | 'printed'> = {
+    type: 'reading',
+    first: 10,
+    last: 13,
+    printed: '612-615',
+  };
+  const vid: Pick<ShownVid, 'type' | 'at' | 'atSet'> = {
+    type: 'vid',
+    at: 40,
+    atSet: 5,
+  };
   // its first page is where it starts anyway
   assert.deepEqual(
     [0, 10, 11, 13, 14].map(at => rules.pageOf({...a, at})),

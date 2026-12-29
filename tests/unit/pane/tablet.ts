@@ -1,5 +1,9 @@
 // The Android app's side of the main screen (apps/android/page/).
 import test from 'node:test';
+import type {AppItem, TabletDevice} from '../../../apps/android/page/device.ts';
+import type {Piece} from '../../../apps/shared/rules/list.ts';
+import type {ProgressFile} from '../../../apps/shared/rules/rules.ts';
+import {readOwn, sure} from '../../../apps/shared/rules/sure.ts';
 import {
   C,
   Progress,
@@ -18,10 +22,12 @@ import {
   put,
   rules,
   snapshot,
+  standIn,
   tablet,
 } from '../../helpers/unit.kit.ts';
+import type {Part, Tab} from '../../helpers/unit.kit.ts';
 
-test('something done on the tablet shows there at once, and reaches the computer', async t => {
+void test('something done on the tablet shows there at once, and reaches the computer', async t => {
   const tab = tablet(snapshot({}));
   const d = folder(t);
   const pc = new Progress(d, 'pc');
@@ -54,7 +60,7 @@ test('something done on the tablet shows there at once, and reaches the computer
   );
 });
 
-test('a wksht marked done on its own screen is written down once, at the time it was marked, and only when it can be', async () => {
+void test('a wksht marked done on its own screen is written down once, at the time it was marked, and only when it can be', async () => {
   const tab = tablet(snapshot({}));
   const item = `${C}|${R}`;
   tab.full = true;
@@ -63,10 +69,10 @@ test('a wksht marked done on its own screen is written down once, at the time it
   assert.ok(tab.marked[item], 'it waits');
   tab.full = false;
   await tab.item();
-  const e = JSON.parse(tab.files[C]).items[R];
+  const e = sure(readOwn<ProgressFile>(sure(tab.files[C])).items[R]);
   assert.ok(
     e.done &&
-      Date.now() - e.set.done >= 5000 &&
+      Date.now() - sure(e.set?.done) >= 5000 &&
       Date.now() - Date.parse(e.done) >= 5000,
   );
   assert.deepEqual(tab.marked, {});
@@ -79,7 +85,7 @@ test('a wksht marked done on its own screen is written down once, at the time it
   );
 });
 
-test("the tablet never writes over a file it can't read, and says so when it can't save", async () => {
+void test("the tablet never writes over a file it can't read, and says so when it can't save", async () => {
   const tab = tablet(snapshot({}));
   tab.files[C] = '{"items": {"x';
   await tab.item();
@@ -94,7 +100,7 @@ test("the tablet never writes over a file it can't read, and says so when it can
   assert.equal(tab.files[C], undefined);
 });
 
-test('the tablet offers an update, and asks for one when the list is too new for it', async () => {
+void test('the tablet offers an update, and asks for one when the list is too new for it', async () => {
   const tab = tablet(snapshot({}));
   await tab.item();
   assert.equal(tab.offered, 0);
@@ -109,22 +115,28 @@ test('the tablet offers an update, and asks for one when the list is too new for
   assert.match(tab.bar.lines.join(','), /too old.*Update it/);
 });
 
-test('how far you got in a vid on the tablet is written down once, adds to what is there, and the wksht screen is told', async () => {
+void test('how far you got in a vid on the tablet is written down once, adds to what is there, and the wksht screen is told', async () => {
   const tab = tablet(snapshot({id: V, type: 'vid', title: 'A', share: 0}));
   const item = `${C}|${V}`;
-  const spot = (at, pieces, when) =>
+  const spot = (at: number, pieces: Piece[], when: number) =>
     JSON.stringify({at, length: 100, pieces, when});
   await tab.item();
   const now = Date.now();
   tab.spots[item] = spot(30, [[0, 30]], now - 2000);
   const i = await tab.item();
   assert.deepEqual(
-    [i.at, i.share, tab.spots, tab.vids[item].at, tab.vids[item].done],
+    [
+      i.at,
+      i.share,
+      tab.spots,
+      sure(tab.vids?.[item]).at,
+      sure(tab.vids?.[item]).done,
+    ],
     [30, 0.3, {}, 30, false],
   );
   tab.spots[item] = spot(60, [[50, 60]], now - 1000);
   await tab.item();
-  const e = JSON.parse(tab.files[C]).items[V];
+  const e = sure(readOwn<ProgressFile>(sure(tab.files[C])).items[V]);
   assert.deepEqual(
     [e.at, e.watched],
     [
@@ -141,9 +153,9 @@ test('how far you got in a vid on the tablet is written down once, adds to what 
   assert.ok(tab.spots[item], 'it waits when it cannot be written');
 });
 
-test('what the tablet says about syncing', async () => {
+void test('what the tablet says about syncing', async () => {
   const tab = tablet(snapshot({}));
-  const says = async s => {
+  const says = async (s: Partial<Tab['sync']>) => {
     Object.assign(tab.sync, s);
     await tab.pane.view();
     return [...tab.bar.lines, tab.pane.status().more].join('\n');
@@ -164,8 +176,8 @@ test('what the tablet says about syncing', async () => {
   );
 });
 
-test("a section's Wksht and Answers on the tablet open its book's wksht there, and your place in a book is written down once", async () => {
-  const section = {
+void test("a section's Wksht and Answers on the tablet open its book's wksht there, and your place in a book is written down once", async () => {
+  const section: Part<AppItem> = {
     type: 'reading',
     book: 'hale',
     section: '18-1',
@@ -177,21 +189,25 @@ test("a section's Wksht and Answers on the tablet open its book's wksht there, a
   };
   const snap = snapshot(section);
   const item = `${C}|${R}`;
-  snap.courses[0].groups[0].units[0].items.push({
-    id: 'wksht:ch.18:hale',
-    type: 'wksht',
-    book: 'hale',
-    title: 'Wksht',
-    file: 'w.pdf',
-    done: null,
-    set: 0,
-  });
+  sure(snap.courses[0]?.groups[0]?.units[0]).items.push(
+    standIn<AppItem>({
+      id: 'wksht:ch.18:hale',
+      type: 'wksht',
+      book: 'hale',
+      title: 'Wksht',
+      file: 'w.pdf',
+      done: null,
+      set: 0,
+    }),
+  );
   const tab = tablet(snap);
-  const asked = [];
+  const asked: unknown[] = [];
   Object.assign(tab.device, {
-    read: (...a) => asked.push(['read', ...a.slice(0, 2)]),
+    read: (...a) => {
+      asked.push(['read', ...a.slice(0, 2)]);
+    },
     answers: f => f.replace('.pdf', '.answers.pdf'),
-  });
+  } satisfies Partial<TabletDevice>);
   await tab.item();
   tab.pane.open(item, {part: 'wksht'});
   assert.deepEqual(tab.said, [`w.pdf ${C}|wksht:ch.18:hale false false 4`]);
@@ -199,7 +215,10 @@ test("a section's Wksht and Answers on the tablet open its book's wksht there, a
   tab.pane.open(item);
   tab.spots[item] = JSON.stringify({at: 5, when: Date.now() - 1000});
   assert.equal((await tab.item()).at, 5);
-  assert.deepEqual([JSON.parse(tab.files[C]).items[R].at, tab.spots], [5, {}]);
+  assert.deepEqual(
+    [sure(readOwn<ProgressFile>(sure(tab.files[C])).items[R]).at, tab.spots],
+    [5, {}],
+  );
   tab.pane.open(item);
   assert.deepEqual(asked, [
     ['read', 'w.answers.pdf', 4],
@@ -208,7 +227,7 @@ test("a section's Wksht and Answers on the tablet open its book's wksht there, a
   ]);
 });
 
-test('a day picked on the tablet shows there at once, reaches the computer, and gives way to a later one from there', async t => {
+void test('a day picked on the tablet shows there at once, reaches the computer, and gives way to a later one from there', async t => {
   const tab = tablet(snapshot({}));
   const d = folder(t);
   const pc = new Progress(d, 'pc');
@@ -227,13 +246,17 @@ test('a day picked on the tablet shows there at once, reaches the computer, and 
   assert.equal((await tab.item()).planned, null, 'and off again');
 });
 
-test('what is typed on the tablet is kept at once in its own file, goes up when you pause, and never over a file that cannot be read', async () => {
+void test('what is typed on the tablet is kept at once in its own file, goes up when you pause, and never over a file that cannot be read', async () => {
   const tab = tablet(snapshot({}));
   const {sent} = tab;
   const K = 'lec/2027-01-19';
   const name = `${C}.notes`;
-  const note = (html, at, saw, last) =>
-    tab.pane.keep('notes', C, {key: K, note: {html, at, saw}, last});
+  const note = async (
+    html: string,
+    at: number,
+    saw: Record<string, number>,
+    last: number,
+  ) => tab.pane.keep('notes', C, {key: K, note: {html, at, saw}, last});
   tab.others = [
     {
       device: 'pc',
@@ -248,16 +271,18 @@ test('what is typed on the tablet is kept at once in its own file, goes up when 
       JSON.stringify([
         `product/notes/lec/2027.01.19/${f}.lec.2027.01.19.notes.pdf`,
       ]),
-    pen: (...a) => sent.push(a.join(',')),
-  });
+    pen: (...a) => {
+      sent.push(a.join(','));
+    },
+  } satisfies Partial<TabletDevice>);
   await tab.item();
   assert.equal(await note('<div>a</div>', 9, {pc: 4}, 0), '');
   assert.deepEqual(sent, []);
-  const got = await tab.pane.yours('notes', '');
+  const got = sure(await tab.pane.yours('notes', ''));
   assert.deepEqual(
     [
-      notes.gather(got.files[C]).notes[K].html,
-      got.written[C].length,
+      sure(notes.gather(sure(got.files[C])).notes[K]).html,
+      sure(got.written?.[C]).length,
       await tab.pane.yours('notes', got.stamp),
     ],
     ['<div>a</div>', 1, null],
@@ -271,7 +296,7 @@ test('what is typed on the tablet is kept at once in its own file, goes up when 
   assert.equal(tab.files[name], '{half');
 });
 
-test('answers on the tablet are kept at once and go up when you stop', async () => {
+void test('answers on the tablet are kept at once and go up when you stop', async () => {
   const tab = tablet(snapshot({}));
   const {sent} = tab;
   tab.others = [
@@ -283,16 +308,16 @@ test('answers on the tablet are kept at once and go up when you stop', async () 
   await tab.pane.keep('cards', C, [key(0), 3, 9, 5]);
   await tab.pane.keep('cards', C, [key(0), 0, 10, 9]);
   assert.deepEqual(
-    [sent.length, cards.parse(tab.files[`${C}.cards`]).answers.length],
+    [sent.length, cards.parse(sure(tab.files[`${C}.cards`])).answers.length],
     [0, 2],
   );
-  const got = await tab.pane.yours('cards', '');
-  const its = cards.gather(got.files[C]);
+  const got = sure(await tab.pane.yours('cards', ''));
+  const its = cards.gather(sure(got.files[C]));
   assert.deepEqual(
     [
       its.lines.length,
       its.problems.length,
-      Object.keys(got.list.courses).length,
+      Object.keys(sure(got.list).courses).length,
       await tab.pane.yours('cards', got.stamp),
     ],
     [3, 1, 1, null],
@@ -302,8 +327,8 @@ test('answers on the tablet are kept at once and go up when you stop', async () 
   assert.deepEqual(sent, [`${C}.cards`]);
 });
 
-test('each kind of what is yours is kept the same way on the tablet as on a computer', async t => {
-  const change = {
+void test('each kind of what is yours is kept the same way on the tablet as on a computer', async t => {
+  const change: Record<string, unknown> = {
     progress: {id: R, patch: {at: 9}, now: 5},
     cards: [key(1), 3, 1000, 5],
     notes: {key: 'lec/2027-01-19', note: {html: 'a', at: 5, saw: {}}, last: 0},
@@ -315,7 +340,11 @@ test('each kind of what is yours is kept the same way on the tablet as on a comp
     const pc = new Progress(d, 'tab');
     await tab.item();
     assert.equal(await tab.pane.keep(name, C, change[name]), '');
-    pc.kept[name].keep(C, change[name]);
+    const its: Record<
+      string,
+      Pick<Progress['kept']['progress'], 'keep'>
+    > = pc.kept;
+    sure(its[name]).keep(C, change[name]);
     pc.save();
     assert.equal(
       tab.files[C + kind.ext],

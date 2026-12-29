@@ -18,16 +18,17 @@ import {
   unitOf,
 } from '../../helpers/unit.kit.ts';
 
-const took = f => {
+const took = <T>(f: () => T): [number, T] => {
   const t = process.hrtime.bigint();
   const v = f();
   return [Number(process.hrtime.bigint() - t) / 1e6, v];
 };
 
-test('60,000 answers to 2,000 flashcards are worked out in under 2 seconds', () => {
-  const lines = Array.from({length: 60_000}, (_, n) => [
+void test('60,000 answers to 2,000 flashcards are worked out in under 2 seconds', () => {
+  const lines = Array.from({length: 60_000}, (_, n): cards.Answer => [
     `ch.18:C-${n % 2000}`,
-    1 + ((n * 7) % 4),
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- 1 to 4: what's left of a division by 4, and one
+    (1 + ((n * 7) % 4)) as cards.Grade,
     NOON - 1000 * DAY + n * 14e5,
     5,
   ]);
@@ -45,7 +46,7 @@ test('60,000 answers to 2,000 flashcards are worked out in under 2 seconds', () 
   assert.ok(ready < 500, `what is ready: ${Math.round(ready)} ms`);
 });
 
-test('three devices with 5,000 things done on each are put together in under 2 seconds, and one more is saved in under 1', t => {
+void test('three devices with 5,000 things done on each are put together in under 2 seconds, and one more is saved in under 1', t => {
   const dir = folder(t);
   const at = Date.now() - DAY;
   for (const [d, dev] of ['one', 'two', 'three'].entries()) {
@@ -89,7 +90,7 @@ test('three devices with 5,000 things done on each are put together in under 2 s
   assert.ok(fs.statSync(p.file(C)).size > 5e5);
 });
 
-test('ten years of the calendar are laid out in under a second', () => {
+void test('ten years of the calendar are laid out in under a second', () => {
   const [ms] = took(() => {
     for (let d = '2027-01-15', n = 0; n < 120; n++, d = dates.nextMonth(d, 1)) {
       assert.ok(dates.month(d).length >= 4);

@@ -1,5 +1,8 @@
 // The calendar's colors, chosen in Settings (apps/shared/rules/palette.ts).
 import test from 'node:test';
+import type {Course} from '../../../apps/shared/rules/list.ts';
+import type {ColorsChange} from '../../../apps/shared/rules/palette.ts';
+import {sure} from '../../../apps/shared/rules/sure.ts';
 import {
   C,
   Progress,
@@ -10,13 +13,14 @@ import {
   folder,
   path,
   put,
+  standIn,
 } from '../../helpers/unit.kit.ts';
 
 const {trade, gather, parse, ALL} = colors;
-const kind = YOURS.colors;
-const c = (code, color) => ({code, color});
+const kind = sure(YOURS['colors']);
+const c = (code: string, color: number) => standIn<Course>({code, color});
 
-test('each color is used once: one that is taken trades places, and nothing else changes', () => {
+void test('each color is used once: one that is taken trades places, and nothing else changes', () => {
   assert.deepEqual(trade([1, 2, 3, 4, 5, 6], 1, 3), {
     is: [1, 3, 2, 4, 5, 6],
     with: '2',
@@ -38,11 +42,14 @@ test('each color is used once: one that is taken trades places, and nothing else
   let is = [1, 2, 3, 4, 5, 6];
   for (let n = 0; n < 200; n++) {
     ({is} = trade(is, (n * 7) % 6, ((n * 5) % 6) + 1));
-    assert.deepEqual([...is].toSorted(), [1, 2, 3, 4, 5, 6]);
+    assert.deepEqual(
+      [...is].toSorted((x, y) => x - y),
+      [1, 2, 3, 4, 5, 6],
+    );
   }
 });
 
-test("what's chosen wins over course.json, a new course takes none that is chosen, and putting it back brings the first ones", () => {
+void test("what's chosen wins over course.json, a new course takes none that is chosen, and putting it back brings the first ones", () => {
   assert.deepEqual(dates.colors([c('a', 1), c('b', 2)], {a: 2, b: 1}), {
     a: 2,
     b: 1,
@@ -60,12 +67,17 @@ test("what's chosen wins over course.json, a new course takes none that is chose
   assert.deepEqual(dates.colors([c('a', 1)], null), {a: 1});
 });
 
-test('the newest choice of each list counts on every device, whatever order they are read in', t => {
+void test('the newest choice of each list counts on every device, whatever order they are read in', t => {
   const d = folder(t);
   const a = new Progress(d, 'pc');
   const b = new Progress(d, 'laptop');
-  const now = p => gather(p.kept.colors.all(ALL).files);
-  const choose = (p, list, is, at) => {
+  const now = (p: Progress) => gather(p.kept.colors.all(ALL).files);
+  const choose = (
+    p: Progress,
+    list: ColorsChange['list'],
+    is: ColorsChange['is'],
+    at: number,
+  ) => {
     assert.equal(p.kept.colors.keep(ALL, {list, is, at}), '');
     assert.deepEqual(p.save(), []);
   };
@@ -74,17 +86,21 @@ test('the newest choice of each list counts on every device, whatever order they
   for (const p of [a, b]) {
     const g = now(p);
     assert.deepEqual(
-      [g.courses.is, g.items.is, g.problems],
+      [sure(g.courses).is, sure(g.items).is, g.problems],
       [{[C]: 4}, [2, 1, 3, 4, 5, 6], []],
       'each list by itself',
     );
   }
   choose(b, 'courses', {[C]: 5}, 3000);
-  assert.equal(now(a).courses.is[C], 5);
+  assert.equal(sure(sure(now(a).courses).is)[C], 5);
   choose(a, 'courses', {[C]: 6}, 2500);
-  assert.equal(now(a).courses.is[C], 5, 'an older one changes nothing');
+  assert.equal(
+    sure(sure(now(a).courses).is)[C],
+    5,
+    'an older one changes nothing',
+  );
   choose(a, 'courses', null, 4000);
-  assert.equal(now(b).courses.is, null, 'put back');
+  assert.equal(sure(now(b).courses).is, null, 'put back');
   const [x, y] = [
     [1, 2],
     [2, 1],
@@ -93,8 +109,8 @@ test('the newest choice of each list counts on every device, whatever order they
     text: JSON.stringify({version: 1, courses: {is: {a: p, b: q}, at: 9}}),
   }));
   assert.deepEqual(
-    gather([x, y]).courses,
-    gather([y, x]).courses,
+    gather([sure(x), sure(y)]).courses,
+    gather([sure(y), sure(x)]).courses,
     'at the very same moment, every device picks the same one',
   );
   assert.deepEqual(a.conflicts([C]), []);
@@ -102,7 +118,7 @@ test('the newest choice of each list counts on every device, whatever order they
   assert.equal(a.conflicts([C]).length, 1);
 });
 
-test('only the approved colors: what makes no sense is left out, and what cannot be read is told', () => {
+void test('only the approved colors: what makes no sense is left out, and what cannot be read is told', () => {
   const ok = {list: 'items', at: 5};
   assert.ok(
     kind.fits({...ok, is: [6, 5, 4, 3, 2, 1]}) &&

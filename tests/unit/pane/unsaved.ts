@@ -2,6 +2,25 @@
 // and is tried again until it is (apps/android/page/kept.ts).
 import test from 'node:test';
 import vm from 'node:vm';
+import type {YoursDevice} from '../../../apps/android/page/device.ts';
+import type {keptHere} from '../../../apps/android/page/kept.ts';
+import type {Answer} from '../../../apps/shared/rules/cards.ts';
+import type {DeviceFile} from '../../../apps/shared/rules/list.ts';
+import type {
+  Note,
+  NotesChange,
+  NotesFile,
+} from '../../../apps/shared/rules/notebook.ts';
+import type {
+  ColorsChange,
+  ColorsFile,
+} from '../../../apps/shared/rules/palette.ts';
+import type {
+  Merged,
+  Progress,
+  ProgressFile,
+} from '../../../apps/shared/rules/rules.ts';
+import {readOwn, sure} from '../../../apps/shared/rules/sure.ts';
 import {
   C,
   R,
@@ -11,6 +30,7 @@ import {
   cards,
   colors,
   notes,
+  ran,
   rules,
   snapshot,
   tablet,
@@ -20,18 +40,28 @@ const DAY = 'lec/2027-01-19';
 const FAILED = "the file can't be written";
 
 /** The app's files and what it holds, and whether it can write. */
-function standIn() {
-  const its = {files: {}, waiting: {}, sent: [], full: false, others: []};
-  its.device = {
+function app() {
+  const its = {
+    files: {} as Record<string, string>,
+    waiting: {} as Record<string, string>,
+    sent: [] as string[],
+    full: false,
+    others: [] as DeviceFile[],
+  };
+  const device: Omit<YoursDevice, 'stampOf'> = {
     name: () => 'tab',
-    mine: course => its.files[course] || '',
+    mine: course => its.files[course] ?? '',
     keep: (course, text) => {
       if (!its.full) its.files[course] = text;
       return !its.full;
     },
-    send: course => its.sent.push(course),
-    held: kind => its.waiting[kind] || '',
-    hold: (kind, changes) => (its.waiting[kind] = changes),
+    send: course => {
+      its.sent.push(course);
+    },
+    held: kind => its.waiting[kind] ?? '',
+    hold: (kind, changes) => {
+      its.waiting[kind] = changes;
+    },
     files: (course, ext) =>
       JSON.stringify([
         ...(its.files[course + ext]
@@ -42,7 +72,7 @@ function standIn() {
     say: () => {},
   };
   // one page of the app's. A new one has nothing of the one before
-  its.page = () => {
+  const page = () => {
     const code = bundle(
       [
         ...['rules', 'cards', 'notebook', 'palette'].map(
@@ -51,25 +81,33 @@ function standIn() {
         "export * from './apps/android/page/kept.ts';",
       ].join(''),
     );
-    return vm.runInNewContext(`${code};its`, {device: its.device}).keptHere;
+    return ran<{keptHere: typeof keptHere}>(
+      vm.createContext({device}),
+      `${code};its`,
+    ).keptHere;
   };
   /** What this device's file has of the note. */
-  its.written = () =>
-    its.files[`${C}.notes`]
-      ? JSON.parse(its.files[`${C}.notes`]).notes[DAY]?.html
-      : undefined;
-  return its;
+  const written = () => {
+    const text = its.files[`${C}.notes`];
+    return text ? readOwn<NotesFile>(text).notes[DAY]?.html : undefined;
+  };
+  return Object.assign(its, {page, written});
 }
-const change = (html, at, last = 0, saw = {}) => ({
+const change = (
+  html: string,
+  at: number,
+  last = 0,
+  saw: Note['saw'] = {},
+): NotesChange => ({
   key: DAY,
   note: {html, at, saw},
   last,
 });
 /** How often this is in it. */
-const times = (text, what) => text.split(what).length - 1;
+const times = (text: string, what: string) => text.split(what).length - 1;
 
-test("a note that can't be written is said so at every stop, and written once it can be", () => {
-  const t = standIn();
+void test("a note that can't be written is said so at every stop, and written once it can be", () => {
+  const t = app();
   const page = t.page();
   t.full = true;
   assert.equal(page.keep('notes', C, change('<div>one</div>', 10)), FAILED);
@@ -85,15 +123,15 @@ test("a note that can't be written is said so at every stop, and written once it
   assert.equal(page.waits('notes'), '');
 });
 
-test('what was typed on while it could not be written is there once, the newest', () => {
-  const t = standIn();
+void test('what was typed on while it could not be written is there once, the newest', () => {
+  const t = app();
   const page = t.page();
   assert.equal(page.keep('notes', C, change('<div>a</div>', 10)), '');
   t.full = true;
   page.keep('notes', C, change('<div>ab</div>', 20, 10));
   page.keep('notes', C, change('<div>abc</div>', 30, 20));
   assert.equal(
-    JSON.parse(page.waits('notes'))[C].length,
+    readOwn<Record<string, unknown[]>>(page.waits('notes'))[C]?.length,
     1,
     "they don't pile up",
   );
@@ -102,20 +140,23 @@ test('what was typed on while it could not be written is there once, the newest'
   assert.equal(t.written(), '<div>abcd</div>');
 });
 
-test("closing its page doesn't drop it, and it shows when the note is opened again", () => {
-  const t = standIn();
+void test("closing its page doesn't drop it, and it shows when the note is opened again", () => {
+  const t = app();
   t.full = true;
   t.page().keep('notes', C, change('<div>kept late</div>', 10));
   const next = t.page();
   const [mine] = next.files('notes', C);
-  assert.equal(notes.parse(mine.text).notes[DAY].html, '<div>kept late</div>');
+  assert.equal(
+    notes.parse(sure(mine).text).notes[DAY]?.html,
+    '<div>kept late</div>',
+  );
   t.full = false;
   assert.equal(next.stopped('notes'), '');
   assert.equal(t.written(), '<div>kept late</div>');
 });
 
-test('an older try never goes over a newer one', () => {
-  const t = standIn();
+void test('an older try never goes over a newer one', () => {
+  const t = app();
   const [main, beside] = [t.page(), t.page()];
   t.full = true;
   main.keep('notes', C, change('<div>first</div>', 10));
@@ -124,54 +165,70 @@ test('an older try never goes over a newer one', () => {
   main.keep('notes', C, change('<div>first, on</div>', 30, 10));
   t.full = false;
   assert.equal(main.stopped('notes'), '');
-  const html = t.written();
+  const html = sure(t.written());
   assert.ok(html.startsWith('<div>first, on</div>'), html);
   assert.deepEqual([times(html, 'first'), times(html, 'second')], [1, 1], html);
-  assert.equal(JSON.parse(t.files[`${C}.notes`]).notes[DAY].at, 30);
+  assert.equal(
+    readOwn<NotesFile>(sure(t.files[`${C}.notes`])).notes[DAY]?.at,
+    30,
+  );
 });
 
-test("one kept late doesn't go over another device's newer one", () => {
-  const t = standIn();
+void test("one kept late doesn't go over another device's newer one", () => {
+  const t = app();
   const page = t.page();
   t.full = true;
   page.keep('notes', C, change('<div>here</div>', 10));
   // the other device typed later, without having seen it
-  const other = {version: 1, course: C, notes: {}};
+  const other: NotesFile = {version: 1, course: C, notes: {}};
   other.notes[DAY] = {html: '<div>there</div>', at: 50, saw: {}};
   t.others = [{device: 'other', text: JSON.stringify(other)}];
   t.full = false;
   assert.equal(page.stopped('notes'), '');
-  const both = notes.gather(page.files('notes', C)).notes[DAY];
+  const both = sure(notes.gather(page.files('notes', C)).notes[DAY]);
   assert.ok(both.both && both.html.startsWith('<div>there</div>'), both.html);
   assert.ok(both.html.includes('here'), both.html);
 });
 
 /** A checkmark, or whatever else of an item's, as the app keeps it. */
-const patch = (what, now) => ({id: V, patch: what, now, newest: 0});
+const patch = (what: Partial<Progress>, now: number) => ({
+  id: V,
+  patch: what,
+  now,
+  newest: 0,
+});
+/** An item of a progress file, from its text. */
+const itemOf = (text: string | undefined, id: string) =>
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the pane wrote when each part of it changed
+  sure(readOwn<ProgressFile>(sure(text)).items[id]) as Merged;
+/** An item of what this device has by now, written or not. */
+const ownItem = (page: typeof keptHere, id: string) =>
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- its own
+  (page.own('progress', C) as ProgressFile).items[id];
 const DONE = '2027-01-19T10:00:00.000Z';
 
-test("a checkmark that can't be written stays, and is written and sent once it can be", () => {
-  const t = standIn();
+void test("a checkmark that can't be written stays, and is written and sent once it can be", () => {
+  const t = app();
   const page = t.page();
   t.full = true;
   assert.equal(page.keep('progress', C, patch({done: DONE}, 100)), FAILED);
-  assert.equal(page.own('progress', C).items[V].done, DONE, 'it shows');
+  assert.equal(ownItem(page, V)?.done, DONE, 'it shows');
   assert.equal(page.stopped('progress'), FAILED);
   assert.deepEqual([t.files[C], t.sent], [undefined, []], 'nothing is sent');
   t.full = false;
   assert.equal(page.stopped('progress'), '');
-  assert.equal(JSON.parse(t.files[C]).items[V].done, DONE);
+  assert.equal(itemOf(t.files[C], V).done, DONE);
   assert.equal(page.stopped('progress'), '');
   assert.deepEqual([t.sent, page.waits('progress')], [[C], '']);
 });
 
-test('progress that waits never goes over something newer', () => {
-  const t = standIn();
+void test('progress that waits never goes over something newer', () => {
+  const t = app();
   const [main, beside] = [t.page(), t.page()];
   t.full = true;
   main.keep('progress', C, patch({done: DONE}, 100));
   beside.keep('progress', C, patch({done: null}, 200));
-  assert.equal(main.own('progress', C).items[V].done, null);
+  assert.equal(ownItem(main, V)?.done, null);
   // this device's file got something newer still, meanwhile
   t.files[C] = JSON.stringify({
     version: 2,
@@ -181,17 +238,22 @@ test('progress that waits never goes over something newer', () => {
   });
   t.full = false;
   assert.equal(main.stopped('progress'), '');
-  const mine = JSON.parse(t.files[C]).items[V];
+  const mine = itemOf(t.files[C], V);
   assert.deepEqual([mine.done, mine.set.done], [DONE, 300]);
   // and another device's newer one counts over one that was kept late
   const theirs = {done: null, set: {done: 400}};
   assert.equal(rules.merge([mine, theirs]).done, null);
 });
 
-test("flashcard answers that can't be written count, and each is written once", () => {
-  const t = standIn();
+void test("flashcard answers that can't be written count, and each is written once", () => {
+  const t = app();
   const page = t.page();
-  const [a, b, c] = [1, 2, 3].map(n => [`C-${n}`, 3, n, 5]);
+  const [a, b, c] = ([1, 2, 3] as const).map((n): Answer => [
+    `C-${n}`,
+    3,
+    n,
+    5,
+  ]);
   t.full = true;
   assert.equal(page.keep('cards', C, a), FAILED);
   assert.equal(page.keep('cards', C, b), FAILED);
@@ -202,25 +264,25 @@ test("flashcard answers that can't be written count, and each is written once", 
   t.full = false;
   assert.equal(page.keep('cards', C, c), '');
   assert.equal(page.stopped('cards'), '');
-  assert.deepEqual(cards.parse(t.files[`${C}.cards`]).answers, [a, b, c]);
+  assert.deepEqual(cards.parse(sure(t.files[`${C}.cards`])).answers, [a, b, c]);
   assert.deepEqual([lines(), t.sent], [[a, b, c], [`${C}.cards`]]);
 });
 
-test("colors that can't be written show, and never go over a newer choice", () => {
-  const t = standIn();
+void test("colors that can't be written show, and never go over a newer choice", () => {
+  const t = app();
   const page = t.page();
   const order = [2, 1, 3, 4, 5, 6];
   const chosen = () => colors.gather(page.files('colors', 'all'));
   t.full = true;
-  const choice = {list: 'items', is: order, at: 100};
+  const choice: ColorsChange = {list: 'items', is: order, at: 100};
   assert.equal(page.keep('colors', 'all', choice), FAILED);
-  assert.deepEqual(chosen().items.is, order);
+  assert.deepEqual(chosen().items?.is, order);
   assert.equal(page.stopped('colors'), FAILED);
   assert.deepEqual(t.sent, []);
   // another device chose later
   const later = {version: 1, items: {is: null, at: 900}};
   t.others = [{device: 'pc', text: JSON.stringify(later)}];
-  assert.equal(chosen().items.at, 900);
+  assert.equal(chosen().items?.at, 900);
   // and this device's file got a newer one meanwhile
   t.files['all.colors'] = JSON.stringify({
     version: 1,
@@ -228,11 +290,11 @@ test("colors that can't be written show, and never go over a newer choice", () =
   });
   t.full = false;
   assert.equal(page.stopped('colors'), '');
-  assert.equal(JSON.parse(t.files['all.colors']).items.at, 500);
-  assert.equal(chosen().items.at, 900);
+  assert.equal(readOwn<ColorsFile>(sure(t.files['all.colors'])).items?.at, 500);
+  assert.equal(chosen().items?.at, 900);
 });
 
-test('on the main screen, a checkmark and a day that wait show at once, and are said once each', async () => {
+void test('on the main screen, a checkmark and a day that wait show at once, and are said once each', async () => {
   const tab = tablet(snapshot({}));
   const item = `${C}|${R}`;
   await tab.item();
@@ -248,11 +310,11 @@ test('on the main screen, a checkmark and a day that wait show at once, and are 
   assert.equal(tab.files[C], undefined);
   tab.full = false;
   await tab.pane.stopped('progress');
-  const e = JSON.parse(tab.files[C]).items[R];
+  const e = itemOf(tab.files[C], R);
   assert.deepEqual([!!e.done, e.planned], [true, '2027-02-06']);
 });
 
-test('a mark from the wksht screen that waits shows, and never goes over a newer one', async () => {
+void test('a mark from the wksht screen that waits shows, and never goes over a newer one', async () => {
   const item = `${C}|${R}`;
   // the newer one is made while both wait, or once the mark is written
   for (const written of [false, true]) {
@@ -271,12 +333,12 @@ test('a mark from the wksht screen that waits shows, and never goes over a newer
     tab.full = false;
     await tab.pane.stopped('progress');
     assert.equal((await tab.item()).done, null);
-    assert.equal(JSON.parse(tab.files[C]).items[R].done, null);
+    assert.equal(itemOf(tab.files[C], R).done, null);
     assert.deepEqual(tab.marked, {});
   }
 });
 
-test('how far you got in a vid shows while it waits, and is written once it can be', async () => {
+void test('how far you got in a vid shows while it waits, and is written once it can be', async () => {
   const tab = tablet(snapshot({id: V, type: 'vid', title: 'A', share: 0}));
   const item = `${C}|${V}`;
   await tab.item();
@@ -296,6 +358,6 @@ test('how far you got in a vid shows while it waits, and is written once it can 
   tab.full = false;
   await tab.pane.stopped('progress');
   await tab.item();
-  const e = JSON.parse(tab.files[C]).items[V];
+  const e = itemOf(tab.files[C], V);
   assert.deepEqual([e.at, e.watched, tab.spots], [30, [[0, 30]], {}]);
 });

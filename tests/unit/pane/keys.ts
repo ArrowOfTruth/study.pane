@@ -15,14 +15,22 @@ import {
   single,
   slots,
 } from '../../../apps/shared/rules/keys.ts';
+import type {Did} from '../../../apps/shared/rules/keys.ts';
+import {sure} from '../../../apps/shared/rules/sure.ts';
 import {assert} from '../../helpers/unit.kit.ts';
 
 const any = () => true;
+/** What a press did, when it's waiting for the second letter. */
+const waits = (did: Did | null) =>
+  sure(did && 'next' in did ? did : null, 'a first letter');
+/** And when the two letters were nothing. */
+const lost = (did: Did | null) =>
+  sure(did && 'lost' in did ? did : null, 'two letters that are nothing');
 
-test('two letters, one after the other: the first says what can follow, and the second does it', () => {
+void test('two letters, one after the other: the first says what can follow, and the second does it', () => {
   const two = pairs();
   const keys = defaults();
-  const {first, next} = two.press(keys, 'F', any);
+  const {first, next} = waits(two.press(keys, 'F', any));
   assert.deepEqual(
     [first, next.map(([k, a]) => k + a).toSorted()],
     ['F', ['Bbar', 'Fcards', 'Ofolds', 'Pbig', 'Sfull']],
@@ -37,7 +45,7 @@ test('two letters, one after the other: the first says what can follow, and the 
   );
 });
 
-test('two letters that are nothing do nothing, and neither does what does nothing here', () => {
+void test('two letters that are nothing do nothing, and neither does what does nothing here', () => {
   const two = pairs();
   const keys = defaults();
   two.press(keys, 'F', any);
@@ -61,11 +69,11 @@ test('two letters that are nothing do nothing, and neither does what does nothin
   two.press(keys, 'F', any);
   assert.deepEqual([two.stop(), two.first], [true, null]);
   assert.deepEqual(
-    two.press(keys, 'V', a => a === 'captions').next,
+    waits(two.press(keys, 'V', a => a === 'captions')).next,
     [['C', 'captions']],
     'only what works where you are',
   );
-  assert.equal(two.press(keys, 'Q', any).lost, true);
+  assert.equal(lost(two.press(keys, 'Q', any)).lost, true);
   assert.equal(
     pairs().press(
       keys,
@@ -77,13 +85,13 @@ test('two letters that are nothing do nothing, and neither does what does nothin
   );
 });
 
-test('a letter you chose by itself still works, and then begins no pair', () => {
+void test('a letter you chose by itself still works, and then begins no pair', () => {
   const keys = clean({...defaults(), play: ['V']});
   assert.equal(pairs().press(keys, 'V', any), null);
   assert.equal(actionOf(keys, 'V'), 'play');
 });
 
-test('at first every letter is one of two, and no key is there twice', () => {
+void test('at first every letter is one of two, and no key is there twice', () => {
   const all = ACTIONS.flatMap(([a, , ks]) => ks.map(k => claim(a, k)));
   assert.equal(new Set(all).size, all.length);
   for (const [a, , ks] of ACTIONS) {
@@ -93,9 +101,10 @@ test('at first every letter is one of two, and no key is there twice', () => {
   }
   for (const [, , ...its] of GROUPS) {
     for (const [a, , ks] of its) {
-      if (/ /.test(ks[0])) {
+      const [one = ''] = ks;
+      if (one.includes(' ')) {
         assert.ok(
-          !ACTIONS.some(([, , y]) => y.includes(ks[0].split(' ')[0])),
+          !ACTIONS.some(([, , y]) => y.includes(sure(one.split(' ')[0]))),
           `${a}: its first letter is also a key`,
         );
       }
@@ -115,10 +124,10 @@ test('at first every letter is one of two, and no key is there twice', () => {
   );
 });
 
-test('they read as you press them', () => {
+void test('they read as you press them', () => {
   assert.deepEqual(
     [
-      readKeys(defaults().full),
+      readKeys(sure(defaults()['full'])),
       shown('X X'),
       shown('ArrowLeft'),
       shown('Ctrl+A'),
@@ -127,7 +136,7 @@ test('they read as you press them', () => {
   );
 });
 
-test("keys saved before there were two letters: yours stay, and the rest become today's", () => {
+void test("keys saved before there were two letters: yours stay, and the rest become today's", () => {
   const saved = {
     full: ['F', 'F11'],
     map: ['M'],
@@ -139,7 +148,15 @@ test("keys saved before there were two letters: yours stay, and the rest become 
   };
   const k = clean(saved);
   assert.deepEqual(
-    [k.full, k.cal, k.over, k.play, k.quit, k['global.play'], k.map],
+    [
+      k['full'],
+      k['cal'],
+      k['over'],
+      k['play'],
+      k['quit'],
+      k['global.play'],
+      k['map'],
+    ],
     [
       ['F S', 'F11'],
       ['K K'],
@@ -153,22 +170,22 @@ test("keys saved before there were two letters: yours stay, and the rest become 
   assert.deepEqual(clean(k), k, 'and once saved again, they stay so');
 });
 
-test('your own keys last when the actions change', () => {
+void test('your own keys last when the actions change', () => {
   assert.deepEqual(clean(null), defaults());
   const old = {...defaults(), full: ['X'], pdfFull: ['F9']};
   assert.deepEqual(
-    clean(old).full,
+    clean(old)['full'],
     ['X', 'F9'],
     'the two full screen actions from before are one now',
   );
-  assert.equal(clean(old).pdfFull, undefined);
+  assert.equal(clean(old)['pdfFull'], undefined);
   assert.deepEqual(
-    [clean({play: ['V U']}).play, clean({play: ['V U']}).clear],
+    [clean({play: ['V U']})['play'], clean({play: ['V U']})['clear']],
     [['V U'], []],
     'a new action never takes a key you chose',
   );
   assert.deepEqual(
-    clean({...defaults(), over: ['F S'], full: ['F S']}).over,
+    clean({...defaults(), over: ['F S'], full: ['F S']})['over'],
     [],
     'no key twice',
   );

@@ -1,5 +1,7 @@
 // A course, read from its folders (courses.ts).
 import test from 'node:test';
+import type {FoundItem} from '../../../apps/shared/rules/list.ts';
+import {sure} from '../../../apps/shared/rules/sure.ts';
 import {
   answers,
   answersPdf,
@@ -13,10 +15,10 @@ import {V, assert, folder, fs, path, put} from '../../helpers/unit.kit.ts';
  * A small course in the layout that readme.md describes: a chapter with two
  * books, a vid, and its wkshts, and an exercise.
  */
-function course(d) {
+function course(d: string) {
   const r = path.join(d, 'x.1');
   const row = '| 1 | A | 5 | 2-3 |';
-  const table = (scope, pdf, rows) =>
+  const table = (scope: string, pdf: string, rows: string) =>
     `## ${scope}: T\n\n\`${pdf}\`.\n\n| Section | Title | Printed pages | PDF pages |\n|---|---|---|---|\n${rows}\n\n`;
   put(path.join(r, '.claude/course.json'), {
     code: 'x.1',
@@ -94,7 +96,12 @@ function course(d) {
   });
   return r;
 }
-test("a course's own files are read in agent/course/, and where they were before", t => {
+/** An item that the test expects to be a section, or a vid. */
+const section = (i: FoundItem | undefined) =>
+  sure(i?.type === 'reading' ? i : null, 'a section');
+const vid = (i: FoundItem | undefined) =>
+  sure(i?.type === 'vid' ? i : null, 'a vid');
+void test("a course's own files are read in agent/course/, and where they were before", t => {
   const d = folder(t);
   const r = course(d);
   const before = scan(d);
@@ -109,16 +116,16 @@ test("a course's own files are read in agent/course/, and where they were before
     path.join(r, 'agent/course/schedule.md'),
   );
   assert.deepEqual(structuredClone(scan(d)), structuredClone(before));
-  assert.ok(where.courses(d) && before.courses[0].groups.length === 2);
+  assert.ok(where.courses(d) && sure(before.courses[0]).groups.length === 2);
 });
-test('only a file of a kind that is in kinds.json gets a button, and is opened', t => {
+void test('only a file of a kind that is in kinds.json gets a button, and is opened', t => {
   const d = folder(t);
   const r = course(d);
   const at = path.join(r, 'source/study.guides/lec/exam.01/professor');
   const yes = ['a.docx', 'b.PPTX', 'c.exe.pdf', 'd.url', 'e.png', 'f.md'];
   const no = ['g.exe', 'h.pdf.exe', 'i.LNK', 'j.txt', 'k', 'pdf', '.pdf'];
   for (const name of [...yes, ...no]) put(path.join(at, name), 'x');
-  const {links} = scan(d).courses[0].groups[0];
+  const {links} = sure(scan(d).courses[0]?.groups[0]);
   assert.deepEqual(
     links.map(l => path.basename(l.file)),
     ['x.1.exam.01.professor.study.guide.pdf', ...yes],
@@ -129,21 +136,23 @@ test('only a file of a kind that is in kinds.json gets a button, and is opened',
     assert.ok(!opens(path.join(at, name)), name);
   }
 });
-test('a course is read from its source, product, and agent folders', t => {
+void test('a course is read from its source, product, and agent folders', t => {
   const d = folder(t);
   const r = course(d);
   const {
-    courses: [c],
+    courses: [first],
     problems,
   } = scan(d);
-  const at = f => path.relative(r, f).split(path.sep).join('/');
+  const c = sure(first);
+  const at = (f: string) => path.relative(r, f).split(path.sep).join('/');
   assert.deepEqual(problems, [
     "X 1's schedule.md lists lec/ch.02, but it has no folder in agent/.",
     "X 1's schedule.md doesn't list lec/ch.05, so it isn't shown.",
   ]);
-  const [exam, practical] = c.groups;
-  const [one] = exam.units;
-  const [lab] = practical.units;
+  const exam = sure(c.groups[0]);
+  const practical = sure(c.groups[1]);
+  const one = sure(exam.units[0]);
+  const lab = sure(practical.units[0]);
   assert.deepEqual(
     one.items.map(i => [i.id, i.file && at(i.file)]),
     [
@@ -158,15 +167,15 @@ test('a course is read from its source, product, and agent folders', t => {
         `wksht:${V}`,
         'product/wkshts/lec/ch.01/x.1.ch.01.extracurricular.dr.a.part.01.wksht.pdf',
       ],
-      ...one.items.slice(5).map(i => [i.id, at(i.file)]),
+      ...one.items.slice(5).map(i => [i.id, at(sure(i.file))]),
     ],
   );
   assert.deepEqual(
     [
-      one.items[0].first,
-      one.items[0].last,
-      one.items[2].optional,
-      one.items[3].by,
+      section(one.items[0]).first,
+      section(one.items[0]).last,
+      section(one.items[2]).optional,
+      vid(one.items[3]).by,
     ],
     [2, 3, true, 'Dr. A'],
   );
@@ -175,7 +184,7 @@ test('a course is read from its source, product, and agent folders', t => {
       !one.waiting.includes('Chapter'),
   );
   assert.deepEqual(
-    [lab.items[0].id, lab.notTested],
+    [sure(lab.items[0]).id, lab.notTested],
     ['read:ex.01:man:Activity 1', 'only read'],
   );
   assert.ok(
@@ -206,7 +215,7 @@ test('a course is read from its source, product, and agent folders', t => {
     ],
     "a syllabus goes with its side's view",
   );
-  const w = one.items[4].file;
+  const w = sure(sure(one.items[4]).file);
   assert.ok(fs.existsSync(answersPdf(w)) && fs.existsSync(slidesPdf(w)));
   assert.deepEqual(answers(d, w), {pages: [1], slides: [2], old: false});
   put(
