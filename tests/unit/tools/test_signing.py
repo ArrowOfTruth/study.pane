@@ -51,7 +51,9 @@ class Signing(Case):
         self.assertIn("sign: 'true'", self.step('./.github/actions/android'))
         for s in self.job:
             self.assertNotRegex(s, r'\b(pip|npm|npx)\b|actions/cache/restore@')
-        left = [s for s in self.android if "inputs.sign != 'true'" not in s]
+        self.assertNotIn('lint:', self.step('./.github/actions/android'))  # it's off by itself
+        skipped = ("inputs.sign != 'true'", "if: inputs.lint == 'true'")
+        left = [s for s in self.android if not any(x in s for x in skipped)]
         for s in left:
             self.assertNotRegex(s, r'\bpip\b|actions/cache/')
         (tools,) = [s for s in left if 'sdkmanager' in s]
