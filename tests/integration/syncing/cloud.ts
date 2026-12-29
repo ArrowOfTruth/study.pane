@@ -1,26 +1,31 @@
 // What syncing does when something goes wrong halfway
 // (apps/windows/syncing/cloud.ts), with a OneDrive in memory: nothing is lost,
 // and what's said is what happened. syncing.ts has what goes well.
+/* oxlint-disable typescript/unbound-method, typescript/require-await -- a stand-in calls the real one on its own object, and answers with a promise as that one does */
 import test from 'node:test';
+import type {TestContext} from 'node:test';
+import {sure} from '../../../apps/shared/rules/sure.ts';
 import {
   Cloud,
   Missing,
   Over,
   Trouble,
 } from '../../../apps/windows/syncing/cloud.ts';
+import type {Item, Rules} from '../../../apps/windows/syncing/cloud.ts';
 import {assert, folder, fs, path} from '../../helpers/unit.kit.ts';
+import type {Memory, Stored} from '../../helpers/unit.kit.ts';
 import {Fake} from './computer/fuzz.ts';
 
 const T = 'T'; // the courses' folder there
-const error = code => Object.assign(new Error(code), {code});
+const error = (code: string) => Object.assign(new Error(code), {code});
 const later = 1.8e12;
 
 /** Both sides with the same three files, synced once. */
-async function same(t, more = {}) {
+async function same(t: TestContext, more: Partial<Rules> = {}) {
   const d = folder(t);
   const root = path.join(d, 'r');
   fs.mkdirSync(root);
-  const drive = new Fake(() => 0.9);
+  const drive: Memory = new Fake(() => 0.9);
   for (const n of ['a', 'b', 'c']) {
     drive.put(`${T}/k/${n}.md`, Buffer.from(n), 1.7e12);
   }
@@ -32,25 +37,34 @@ async function same(t, more = {}) {
     c,
     drive,
     d,
-    at: p => path.join(root, ...p.split('/')),
+    at: (p: string) => path.join(root, ...p.split('/')),
     there: () =>
       Object.fromEntries(
-        [...drive.files(T)].map(([p, b]) => [p, String(b)]).toSorted(),
+        // oxlint-disable-next-line typescript/require-array-sort-compare -- by the names, which are all different
+        [...drive.files(T)]
+          .map(([p, b]): [string, string] => [p, String(b)])
+          .toSorted(),
       ),
   };
 }
 /** Have one thing that OneDrive does give an error, this often. */
-function fails(t, on, name, e, times = 1) {
-  const real = on[name];
+function fails(
+  t: TestContext,
+  on: Memory,
+  name: 'at' | 'list' | 'since' | 'remove',
+  e: Error,
+  times = 1,
+) {
+  const real: (...a: never[]) => unknown = on[name];
   let n = 0;
-  t.mock.method(on, name, function does(...a) {
+  t.mock.method(on, name, function does(this: unknown, ...a: never[]) {
     n += 1;
     if (n <= times) throw e;
     return real.apply(this, a);
   });
 }
 
-test('an empty or missing folder on either side never empties the other', async t => {
+void test('an empty or missing folder on either side never empties the other', async t => {
   const {c, drive, there, at} = await same(t);
   const was = there();
   fs.rmSync(at('k'), {recursive: true});
@@ -65,7 +79,7 @@ test('an empty or missing folder on either side never empties the other', async 
   fs.writeFileSync(at('k/a.md'), 'a');
   for (const n of ['a', 'b', 'c']) drive.del(`${T}/k/${n}.md`);
   await assert.rejects(c.run(), /There was nothing in T in your OneDrive/);
-  drive.gone(drive.look(T));
+  drive.gone(sure(drive.look(T)));
   c.state.folders = {};
   await assert.rejects(c.run(), /There's no folder T in your OneDrive/);
   assert.equal(fs.readFileSync(at('k/a.md'), 'utf8'), 'a');
@@ -73,7 +87,7 @@ test('an empty or missing folder on either side never empties the other', async 
   await assert.rejects(c.run(), /^Error: offline$/);
 });
 
-test('what OneDrive says that cannot be right stops it before anything is touched', async t => {
+void test('what OneDrive says that cannot be right stops it before anything is touched', async t => {
   const {c, drive, there} = await same(t);
   drive.put(`${T}/k/con`, Buffer.from('x'), later);
   await assert.rejects(c.run(), /a name this computer can't use.*k\/con$/);
@@ -94,17 +108,20 @@ test('what OneDrive says that cannot be right stops it before anything is touche
   fails(t, drive, 'list', new Trouble('offline'));
   await assert.rejects(c.run(true), /offline/);
   const {give} = drive;
-  t.mock.method(drive, 'give', x => ({...give.call(drive, x), hash: ''}));
+  t.mock.method(drive, 'give', (x: Stored) => ({
+    ...give.call(drive, x),
+    hash: '',
+  }));
   await assert.rejects(c.run(true), /4 files couldn't be synced: .*no check/);
 });
 
-test('a file that keeps coming through damaged is told, and the one that is here stays', async t => {
+void test('a file that keeps coming through damaged is told, and the one that is here stays', async t => {
   const {c, drive, at} = await same(t);
   for (let i = 0; i < 6; i += 1) {
     drive.put(`${T}/k/n${i}.md`, Buffer.from('new'), later);
   }
   drive.put(`${T}/k/a.md`, Buffer.from('newer'), later);
-  t.mock.method(drive, 'download', async (id, to) => {
+  t.mock.method(drive, 'download', async (_: string, to: string) => {
     fs.writeFileSync(to, 'cut');
   });
   await assert.rejects(c.run(), /7 files couldn't be synced: .*, and more$/);
@@ -120,11 +137,11 @@ test('a file that keeps coming through damaged is told, and the one that is here
   await assert.rejects(c.run(), /offline/);
 });
 
-test('one that goes away in OneDrive while it is fetched is looked at again', async t => {
+void test('one that goes away in OneDrive while it is fetched is looked at again', async t => {
   const {c, drive, at} = await same(t);
   const {download} = drive;
   let n = 0;
-  t.mock.method(drive, 'download', async (id, to) => {
+  t.mock.method(drive, 'download', async (id: string, to: string) => {
     n += 1;
     if (n > 1) return download.call(drive, id, to);
     drive.del(`${T}/k/d.md`);
@@ -135,7 +152,7 @@ test('one that goes away in OneDrive while it is fetched is looked at again', as
   assert.equal(fs.existsSync(at('k/d.md')), false);
   n = 1;
   drive.put(`${T}/k/d.md`, Buffer.from('d'), later);
-  t.mock.method(drive, 'download', async (id, to) => {
+  t.mock.method(drive, 'download', async (_: string, to: string) => {
     n += 1;
     fs.writeFileSync(to, 'cut');
     drive.del(`${T}/k/d.md`); // so there's no other to try again with
@@ -145,8 +162,8 @@ test('one that goes away in OneDrive while it is fetched is looked at again', as
   assert.equal(fs.existsSync(at('k/d.md')), false);
 });
 
-test('a file that a program has open waits, and one that is written meanwhile is never lost', async t => {
-  let open = new Set();
+void test('a file that a program has open waits, and one that is written meanwhile is never lost', async t => {
+  let open = new Set<string>();
   const {c, drive, at, there} = await same(t, {held: p => open.has(p)});
   open = new Set(['k/a.md']);
   drive.put(`${T}/k/a.md`, Buffer.from('newer'), later);
@@ -155,7 +172,7 @@ test('a file that a program has open waits, and one that is written meanwhile is
   // it's opened only when the new one has come down
   open = new Set();
   const {still} = c;
-  t.mock.method(c, 'still', async (...a) => {
+  t.mock.method(c, 'still', async (...a: Parameters<Cloud['still']>) => {
     open.add('k/a.md');
     return still.apply(c, a);
   });
@@ -164,7 +181,7 @@ test('a file that a program has open waits, and one that is written meanwhile is
   open = new Set();
   // written while it was on its way: both are there, and it's asked
   const {download} = drive;
-  t.mock.method(drive, 'download', async (id, to) => {
+  t.mock.method(drive, 'download', async (id: string, to: string) => {
     await download.call(drive, id, to);
     fs.writeFileSync(at('k/a.md'), 'mine');
   });
@@ -173,15 +190,15 @@ test('a file that a program has open waits, and one that is written meanwhile is
   assert.equal(there()['k/a.md'], 'newer');
 });
 
-test('a file that cannot be read, put in place, or taken away just now waits for the next time', async t => {
+void test('a file that cannot be read, put in place, or taken away just now waits for the next time', async t => {
   const {c, drive, at, there} = await same(t);
   const real = {...fs};
-  const locked = (name, which) =>
-    t.mock.method(fs, name, (...a) => {
+  const locked = (name: 'copyFileSync' | 'renameSync', which: string) =>
+    t.mock.method(fs, name, (...a: [from: fs.PathLike, to: fs.PathLike]) => {
       if (a.some(x => String(x).endsWith(which))) throw error('EBUSY');
-      return real[name](...a);
+      real[name](...a);
     });
-  const waits = async p => {
+  const waits = async (p: string) => {
     assert.deepEqual((await c.run()).waits, [p]);
     t.mock.restoreAll();
   };
@@ -195,7 +212,7 @@ test('a file that cannot be read, put in place, or taken away just now waits for
   assert.equal((await c.run()).waits.length, 3);
   t.mock.restoreAll();
   drive.put(`${T}/k/a.md`, Buffer.from('newer'), later);
-  t.mock.method(fs, 'renameSync', (from, to) => {
+  t.mock.method(fs, 'renameSync', (from: string, to: string) => {
     if (from.endsWith('.part')) throw error('EPERM');
     real.renameSync(from, to);
   });
@@ -204,7 +221,7 @@ test('a file that cannot be read, put in place, or taken away just now waits for
   locked('renameSync', 'c.md');
   await waits('k/c.md');
   assert.equal(fs.readFileSync(at('k/c.md'), 'utf8'), 'c');
-  t.mock.method(fs, 'renameSync', (from, to) => {
+  t.mock.method(fs, 'renameSync', (from: string, to: string) => {
     if (from.endsWith('c.md')) throw error('EIO');
     real.renameSync(from, to);
   });
@@ -212,16 +229,20 @@ test('a file that cannot be read, put in place, or taken away just now waits for
   t.mock.restoreAll();
   await c.run();
   assert.equal(fs.existsSync(at('k/c.md')), false);
-  assert.equal(c.copies()[0].path, 'k/c.md', 'a copy of it stays a while');
+  assert.equal(
+    sure(c.copies()[0]).path,
+    'k/c.md',
+    'a copy of it stays a while',
+  );
 });
 
-test('one that is taken away there and changed here at the same moment stays', async t => {
+void test('one that is taken away there and changed here at the same moment stays', async t => {
   let open = '';
   const {c, drive, at} = await same(t, {held: p => p === open});
   drive.del(`${T}/k/a.md`);
   const {drop} = c;
   let n = 0;
-  t.mock.method(c, 'drop', (p, was) => {
+  t.mock.method(c, 'drop', (p: string, was: string | null) => {
     n += 1;
     if (n === 1) open = p; // a program opens it just then
     if (n === 2) fs.writeFileSync(at(p), 'mine');
@@ -232,7 +253,7 @@ test('one that is taken away there and changed here at the same moment stays', a
   await c.run();
   assert.equal(fs.readFileSync(at('k/a.md'), 'utf8'), 'mine');
   drive.del(`${T}/k/b.md`);
-  t.mock.method(c, 'drop', (p, was) => {
+  t.mock.method(c, 'drop', (p: string, was: string | null) => {
     fs.rmSync(at(p), {force: true}); // someone takes it away here too
     drop.call(c, p, was);
   });
@@ -240,19 +261,23 @@ test('one that is taken away there and changed here at the same moment stays', a
   assert.equal(c.base('k/b.md'), null);
 });
 
-test('what goes up can come through damaged, and what is taken away can be back meanwhile', async t => {
+void test('what goes up can come through damaged, and what is taken away can be back meanwhile', async t => {
   const {c, drive, at, there} = await same(t);
   fs.writeFileSync(at('k/a.md'), 'mine');
   const {upload} = drive;
-  t.mock.method(drive, 'upload', async (...a) => ({
-    ...(await upload.apply(drive, a)),
-    hash: 'other',
-  }));
+  t.mock.method(
+    drive,
+    'upload',
+    async (...a: Parameters<Memory['upload']>) => ({
+      ...(await upload.apply(drive, a)),
+      hash: 'other',
+    }),
+  );
   await assert.rejects(c.run(), /came through damaged/);
   t.mock.restoreAll();
   fs.rmSync(at('k/b.md'));
   const {remove} = c;
-  t.mock.method(c, 'remove', async (p, x) => {
+  t.mock.method(c, 'remove', async (p: string, x?: Item) => {
     if (!fs.existsSync(at(p))) fs.writeFileSync(at(p), 'back');
     await remove.call(c, p, x);
   });
@@ -267,18 +292,18 @@ test('what goes up can come through damaged, and what is taken away can be back 
   assert.equal('k/b.md' in there(), false);
 });
 
-test('it waits as long as OneDrive says, stops when it is told to, and gives up when that never ends', async t => {
+void test('it waits as long as OneDrive says, stops when it is told to, and gives up when that never ends', async t => {
   const {c, drive} = await same(t);
   fails(t, drive, 'since', new Trouble('busy', 1), 2);
   await c.run();
   c.stop();
   await assert.rejects(
-    c.patient(() => 1),
+    c.patient(async () => 1),
     /was stopped/,
   );
   await assert.rejects(c.pass(true), /was stopped/);
   const {look} = c;
-  t.mock.method(c, 'look', async (...a) => {
+  t.mock.method(c, 'look', async (...a: Parameters<Cloud['look']>) => {
     const its = await look.apply(c, a);
     c.stop();
     return its;
@@ -288,13 +313,13 @@ test('it waits as long as OneDrive says, stops when it is told to, and gives up 
   await assert.rejects(c.run(), /kept changing meanwhile/);
 });
 
-test('there has to be room for what comes, and its size is said', async t => {
+void test('there has to be room for what comes, and its size is said', async t => {
   const {c, drive} = await same(t);
   drive.put(`${T}/k/d.md`, Buffer.alloc(3_000_000), later);
   t.mock.method(c, 'free', () => 5);
   await assert.rejects(c.run(), /isn't enough free space for 3 MB/);
   const {give} = drive;
-  t.mock.method(drive, 'give', x => ({
+  t.mock.method(drive, 'give', (x: Stored) => ({
     ...give.call(drive, x),
     ...(x.name === 'd.md' && {size: 3e9}),
   }));
@@ -305,25 +330,27 @@ test('there has to be room for what comes, and its size is said', async t => {
   assert.equal(c.base('k/d.md') === null, false, 'an empty one needs none');
 });
 
-test('one that is only in OneDrive is lent when it comes through whole', async t => {
+void test('one that is only in OneDrive is lent when it comes through whole', async t => {
   const {c, drive, d} = await same(t);
   const to = path.join(d, 'lent');
   await assert.rejects(c.lend('k/none.md', to), /isn't in your OneDrive/);
-  t.mock.method(drive, 'download', async (id, file) => {
+  t.mock.method(drive, 'download', async (_: string, file: string) => {
     fs.writeFileSync(file, 'cut');
   });
   await assert.rejects(c.lend('k/a.md', to), /came through damaged/);
   assert.equal(fs.existsSync(to), false);
 });
 
-test('older copies go after a while, and a choice counts only for what was asked about', async t => {
+void test('older copies go after a while, and a choice counts only for what was asked about', async t => {
   const {c, drive, at} = await same(t);
   assert.equal(c.chooseMany('yes'), false);
   drive.put(`${T}/k/a.md`, Buffer.from('newer'), later);
   await c.run();
   assert.equal(c.copies().length, 1);
   const now = Date.now();
-  c.now = () => now + 40 * 86_400_000;
+  Object.assign(c, {
+    now: () => now + 40 * 86_400_000,
+  } satisfies Partial<Cloud>);
   await c.run();
   assert.deepEqual(c.copies(), []);
   t.mock.method(fs, 'readdirSync', () => {
@@ -334,21 +361,21 @@ test('older copies go after a while, and a choice counts only for what was asked
   // both are kept, and it's written on at that very moment: asked again
   fs.writeFileSync(at('k/b.md'), 'mine');
   drive.put(`${T}/k/b.md`, Buffer.from('theirs'), later);
-  const q = (await c.run()).asks['k/b.md'];
+  const q = sure((await c.run()).asks['k/b.md']);
   c.choose('k/b.md', 'both', q.here, q.there);
   const {aside} = c;
-  t.mock.method(c, 'aside', (p, h) => {
+  t.mock.method(c, 'aside', (p: string, h: string) => {
     fs.writeFileSync(at(p), 'mine, longer');
     return aside.call(c, p, h);
   });
-  assert.equal((await c.run()).asks['k/b.md'].pick, undefined);
+  assert.equal(sure((await c.run()).asks['k/b.md']).pick, undefined);
   assert.equal(fs.readFileSync(at('k/b.md'), 'utf8'), 'mine, longer');
   // yours is chosen, and OneDrive's changes while a copy of it is made
   t.mock.restoreAll();
-  const p = c.state.asks['k/b.md'];
+  const p = sure(c.state.asks['k/b.md']);
   c.choose('k/b.md', 'mine', p.here, p.there);
   const {download} = drive;
-  t.mock.method(drive, 'download', async (id, to) => {
+  t.mock.method(drive, 'download', async (id: string, to: string) => {
     drive.put(`${T}/k/b.md`, Buffer.from('theirs, newer'), later + 1);
     await download.call(drive, id, to);
     t.mock.restoreAll();
@@ -356,10 +383,10 @@ test('older copies go after a while, and a choice counts only for what was asked
   assert.deepEqual(Object.keys((await c.run()).asks), ['k/b.md']);
 });
 
-test('from another disk a file is copied into place, and whole', async t => {
+void test('from another disk a file is copied into place, and whole', async t => {
   const {c, drive, at} = await same(t);
   const {renameSync} = fs;
-  t.mock.method(fs, 'renameSync', (from, to) => {
+  t.mock.method(fs, 'renameSync', (from: string, to: string) => {
     if (from.endsWith('.part')) throw error('EXDEV');
     renameSync(from, to);
   });
@@ -373,7 +400,7 @@ test('from another disk a file is copied into place, and whole', async t => {
   ]);
 });
 
-test('a folder .git in a course in OneDrive is passed over like one here, and syncing comes to an end', async t => {
+void test('a folder .git in a course in OneDrive is passed over like one here, and syncing comes to an end', async t => {
   const {c, drive, at, there} = await same(t);
   for (const p of ['.git/HEAD', '.git/refs/heads/main', 'sub/.git/HEAD']) {
     drive.put(`${T}/k/${p}`, Buffer.from('x'), later);

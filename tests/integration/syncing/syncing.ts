@@ -1,23 +1,28 @@
 // The computer's own syncing (apps/windows/syncing/syncing.ts, cloud.ts,
 // onedrive.ts, live.ts), with a stand-in for Microsoft on this computer.
 // computer/fuzz.ts does the same at random, for much longer.
+/* oxlint-disable typescript/promise-function-async, typescript/require-await -- a stand-in gives back the real one's own promise, so nothing comes a moment later */
 import test from 'node:test';
+import type {TestContext} from 'node:test';
 import cp from 'node:child_process';
 import {pathToFileURL} from 'node:url';
+import {readOwn, sure} from '../../../apps/shared/rules/sure.ts';
 import {
   Cloud,
   day,
   dayOf,
   decide,
 } from '../../../apps/windows/syncing/cloud.ts';
+import type {Choice} from '../../../apps/windows/syncing/cloud.ts';
 import {Live} from '../../../apps/windows/syncing/live.ts';
 import {Drive} from '../../../apps/windows/syncing/onedrive.ts';
 import {Syncing, kind} from '../../../apps/windows/syncing/syncing.ts';
 import {PANE, assert, fs, os, path} from '../../helpers/unit.kit.ts';
+import type {Memory} from '../../helpers/unit.kit.ts';
 import {Fake, round} from './computer/fuzz.ts';
 import {server} from './computer/server.ts';
 
-const until = async (f, w) => {
+const until = async (f: () => unknown, w: string) => {
   for (let i = 0; i < 200; i++) {
     if (await f()) return;
     await new Promise(resolve => {
@@ -27,7 +32,7 @@ const until = async (f, w) => {
   throw new Error(`never: ${w}`);
 };
 
-test('for each file, what is done follows from what both sides had the last time they were the same', () => {
+void test('for each file, what is done follows from what both sides had the last time they were the same', () => {
   const all = {
     'a a a': 'same',
     'a a b': 'down',
@@ -45,18 +50,23 @@ test('for each file, what is done follows from what both sides had the last time
   };
   for (const [k, want] of Object.entries(all)) {
     assert.equal(
-      decide(...k.split(' ').map(x => (x === '-' ? null : x))),
+      decide(
+        // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- each line of the list has three
+        ...(k.split(' ').map(x => (x === '-' ? null : x)) as Parameters<
+          typeof decide
+        >),
+      ),
       want,
       k,
     );
   }
 });
 
-test('one that changed in two places is asked about, nothing is touched until you choose, and each choice does what it says', async () => {
-  for (const pick of ['mine', 'theirs', 'both']) {
+void test('one that changed in two places is asked about, nothing is touched until you choose, and each choice does what it says', async () => {
+  for (const pick of ['mine', 'theirs', 'both'] satisfies Choice[]) {
     const d = fs.mkdtempSync(path.join(os.tmpdir(), 'asks.'));
     const root = path.join(d, 'r');
-    const f = new Fake(() => 0.9);
+    const f: Memory = new Fake(() => 0.9);
     const at = path.join(root, 'k/w.pdf');
     fs.mkdirSync(root);
     f.put('T/k/w.pdf', Buffer.from('first'), 1.7e12);
@@ -68,15 +78,15 @@ test('one that changed in two places is asked about, nothing is touched until yo
       const q = (await c.run()).asks['k/w.pdf'];
       assert.ok(q && !q.pick);
       assert.equal(
-        fs.readFileSync(at, 'utf8') + f.files('T').get('k/w.pdf'),
+        fs.readFileSync(at, 'utf8') + String(f.files('T').get('k/w.pdf')),
         'minetheirs',
       );
     }
-    const q = c.state.asks['k/w.pdf'];
+    const q = sure(c.state.asks['k/w.pdf']);
     assert.equal(c.choose('k/w.pdf', pick, 'x', q.there), false);
     assert.equal(c.choose('k/w.pdf', pick, q.here, q.there), true);
     await c.run();
-    const want =
+    const want: Record<string, string> =
       pick === 'mine'
         ? {'k/w.pdf': 'mine'}
         : pick === 'theirs'
@@ -84,7 +94,10 @@ test('one that changed in two places is asked about, nothing is touched until yo
           : {'k/w.copy.2.pdf': 'mine', 'k/w.pdf': 'theirs'};
     assert.deepEqual(
       Object.fromEntries(
-        [...f.files('T')].map(([p, b]) => [p, String(b)]).toSorted(),
+        // oxlint-disable-next-line typescript/require-array-sort-compare -- by the names, which are all different
+        [...f.files('T')]
+          .map(([p, b]): [string, string] => [p, String(b)])
+          .toSorted(),
       ),
       want,
     );
@@ -102,13 +115,13 @@ test('one that changed in two places is asked about, nothing is touched until yo
   }
 });
 
-test('an older copy goes after 30 days, and nothing else in that folder ever does', () => {
+void test('an older copy goes after 30 days, and nothing else in that folder ever does', () => {
   const t = Date.now();
   assert.equal(dayOf(day(t)), t);
   assert.equal(dayOf('notes'), Infinity);
 });
 
-test("the whole books and the saved vids are what can stay in OneDrive only, and nothing that's yours", () => {
+void test("the whole books and the saved vids are what can stay in OneDrive only, and nothing that's yours", () => {
   for (const [p, k] of Object.entries({
     'kite.101/source/reading/hale/chapters/ch.18.pdf': 'books',
     'kite.101/source/reading/hale/readme.md': '',
@@ -121,15 +134,15 @@ test("the whole books and the saved vids are what can stay in OneDrive only, and
   }
 });
 
-test('the new folder is filled from the one beside it, and only what is exactly the same counts', async () => {
+void test('the new folder is filled from the one beside it, and only what is exactly the same counts', async () => {
   const d = fs.mkdtempSync(path.join(os.tmpdir(), 'near.'));
   const near = path.join(d, 'old');
   const root = path.join(d, 'new');
   fs.mkdirSync(root, {recursive: true});
-  const f = new Fake(() => 0.9);
+  const f: Memory = new Fake(() => 0.9);
   let got = 0;
   const dl = f.download.bind(f);
-  f.download = (...a) => {
+  f.download = (...a: Parameters<Memory['download']>) => {
     got++;
     return dl(...a);
   };
@@ -168,11 +181,11 @@ test('the new folder is filled from the one beside it, and only what is exactly 
   fs.rmSync(d, {recursive: true});
 });
 
-test("what isn't kept on this computer stays in OneDrive, and is fetched when it's opened", async () => {
+void test("what isn't kept on this computer stays in OneDrive, and is fetched when it's opened", async () => {
   const d = fs.mkdtempSync(path.join(os.tmpdir(), 'kept.'));
   const root = path.join(d, 'r');
   fs.mkdirSync(root);
-  const f = new Fake(() => 0.9);
+  const f: Memory = new Fake(() => 0.9);
   let on = true;
   for (let i = 0; i < 40; i++) {
     f.put(`T/k/source/b${i}.pdf`, Buffer.from(`b${i}`), 1.7e12);
@@ -194,7 +207,7 @@ test("what isn't kept on this computer stays in OneDrive, and is fetched when it
   await c.run();
   assert.equal(f.files('T').size ?? [...f.files('T')].length, 41);
   assert.equal(
-    [...f.files('T')].find(([p]) => p.endsWith('b7.pdf'))[1].toString(),
+    sure([...f.files('T')].find(([p]) => p.endsWith('b7.pdf')))[1].toString(),
     'changed here',
   );
   await c.run();
@@ -202,7 +215,7 @@ test("what isn't kept on this computer stays in OneDrive, and is fetched when it
     ? fs.readdirSync(path.join(root, 'k/source'))
     : [];
   assert.deepEqual(left, []);
-  assert.equal(c.state.many || null, null);
+  assert.equal(c.state.many ?? null, null);
   assert.equal([...f.files('T')].length, 41);
   c = make();
   await c.run();
@@ -216,12 +229,12 @@ test("what isn't kept on this computer stays in OneDrive, and is fetched when it
   fs.rmSync(d, {recursive: true});
 });
 
-test('signing in, large and empty files, a rename as a move, being told to wait, the live line, and a sign-in that is over', async () => {
+void test('signing in, large and empty files, a rename as a move, being told to wait, the live line, and a sign-in that is over', async () => {
   const s = await server({page: 3});
-  let tok = null;
+  let tok: string | null = null;
   const kept = {
     get: () => tok,
-    set: t => {
+    set: (t: string | null) => {
       tok = t;
     },
   };
@@ -264,16 +277,16 @@ test('signing in, large and empty files, a rename as a move, being told to wait,
   r = await c.run();
   assert.equal(r.went, 4);
   const f = s.fake.files(TOP);
-  assert.ok(f.get('a/new/big.pdf').equals(big));
-  assert.equal(f.get('a/empty.txt').length, 0);
+  assert.ok(sure(f.get('a/new/big.pdf')).equals(big));
+  assert.equal(sure(f.get('a/empty.txt')).length, 0);
   assert.ok(
     !f.has('a/n 1 é#.md') &&
       !f.has('a/n 2 é#.md') &&
-      f.get('a/moved.md').toString() === 'f2',
+      sure(f.get('a/moved.md')).toString() === 'f2',
   );
   assert.equal(s.asked.filter(x => x.startsWith('PATCH')).length, 1);
   await c.run();
-  s.say = (q, p) =>
+  s.say = (_, p) =>
     p.includes('delta') ? [429, {}, {'retry-after': '100'}] : null;
   await assert.rejects(c.run(), /wait 100 seconds/);
   const m = s.asked.length;
@@ -282,10 +295,12 @@ test('signing in, large and empty files, a rename as a move, being told to wait,
   s.say = null;
   d.hold = 0;
   let news = 0;
-  let on = 0;
+  let on: boolean | number = 0;
   const l = new Live({
     address: () => d.live(),
-    news: () => news++,
+    news: () => {
+      news++;
+    },
     state: x => {
       on = x;
     },
@@ -322,14 +337,15 @@ test('signing in, large and empty files, a rename as a move, being told to wait,
  * A stand-in OneDrive with a course in it, and what makes a Syncing for it.
  * Everything ends with the test, also when that fails.
  */
-async function ground(t) {
+async function ground(t: TestContext) {
   const s = await server();
   const d = fs.mkdtempSync(path.join(os.tmpdir(), 'syncing.'));
   const T = 'edu/current';
   const mine = path.join(d, 'mine');
   const setting = path.join(d, 'set.json');
-  let tok = null;
-  const put = (p, x) => s.fake.put(`${T}/${p}`, Buffer.from(x), 1.7e12);
+  let tok: string | null = null;
+  const put = (p: string, x: string) =>
+    s.fake.put(`${T}/${p}`, Buffer.from(x), 1.7e12);
   put('kite.101/agent/course/course.json', '{}');
   put('study.pane/cloud.sync/tablet/snapshot.json', '{}');
   for (let i = 0; i < 40; i++) {
@@ -339,14 +355,17 @@ async function ground(t) {
     fetch,
     kept: {
       get: () => tok,
-      set: x => {
+      set: (x: string | null) => {
         tok = x;
       },
     },
     test: s.test,
   });
-  const made = [];
-  const make = (using = null, more = {}) => {
+  const made: Syncing[] = [];
+  const make = (
+    using: string | null = null,
+    more: Partial<ConstructorParameters<typeof Syncing>[0]> = {},
+  ) => {
     const y = new Syncing({
       drive,
       live: o => new Live({...o, first: 50}),
@@ -360,7 +379,8 @@ async function ground(t) {
     made.push(y);
     return y;
   };
-  const used = () => JSON.parse(fs.readFileSync(setting, 'utf8')).courses;
+  const used = () =>
+    readOwn<{courses: string}>(fs.readFileSync(setting, 'utf8')).courses;
   t.after(async () => {
     for (const y of made) {
       y.stop();
@@ -385,7 +405,7 @@ async function ground(t) {
   };
 }
 
-test('a new computer: nothing until you sign in, then every file comes, and only then is the folder used', async t => {
+void test('a new computer: nothing until you sign in, then every file comes, and only then is the folder used', async t => {
   const {s, T, mine, setting, make, used, signIn} = await ground(t);
   const y = make();
   y.start();
@@ -393,11 +413,13 @@ test('a new computer: nothing until you sign in, then every file comes, and only
   assert.equal(y.s.step, 'filling');
   await signIn();
   let early = false;
-  y.told = () => {
-    early ||=
-      fs.existsSync(setting) &&
-      fs.readdirSync(path.join(mine, 'kite.101/product')).length < 40;
-  };
+  Object.assign(y, {
+    told: () => {
+      early ||=
+        fs.existsSync(setting) &&
+        fs.readdirSync(path.join(mine, 'kite.101/product')).length < 40;
+    },
+  } satisfies Partial<Syncing>);
   y.start();
   await until(() => y.s.step === 'on', 'full');
   assert.equal(early, false);
@@ -415,7 +437,7 @@ test('a new computer: nothing until you sign in, then every file comes, and only
   assert.ok(s.fake.look(`${T}/kite.101/product/f1.md`));
 });
 
-test('stopped halfway, and its folder emptied or gone meanwhile: it goes on, and never takes anything away in OneDrive', async t => {
+void test('stopped halfway, and its folder emptied or gone meanwhile: it goes on, and never takes anything away in OneDrive', async t => {
   for (const lost of ['nothing', 'some', 'everything']) {
     const {s, T, mine, setting, make, used, signIn} = await ground(t);
     const y = make();
@@ -423,14 +445,14 @@ test('stopped halfway, and its folder emptied or gone meanwhile: it goes on, and
     fs.mkdirSync(mine);
     const fetch = y.drive.download.bind(y.drive);
     let n = 0;
-    y.drive.download = (...a) => {
-      if (++n === 30) y.cloud.stop();
+    y.drive.download = (...a: Parameters<Memory['download']>) => {
+      if (++n === 30) sure(y.cloud).stop();
       return fetch(...a);
     };
     await y.run();
     assert.equal(y.s.step, 'filling');
     assert.ok(!fs.existsSync(setting));
-    y.cloud.write(); // as it is every few seconds of a longer one
+    sure(y.cloud).write(); // as it is every few seconds of a longer one
     y.stop();
     const here = path.join(mine, 'kite.101/product');
     const got = fs.readdirSync(here);
@@ -456,7 +478,7 @@ test('stopped halfway, and its folder emptied or gone meanwhile: it goes on, and
   }
 });
 
-test('the folder it worked from is gone: the pane is set up again, and OneDrive keeps everything', async t => {
+void test('the folder it worked from is gone: the pane is set up again, and OneDrive keeps everything', async t => {
   const {s, T, mine, make, signIn} = await ground(t);
   const y = make();
   await signIn();
@@ -473,11 +495,11 @@ test('the folder it worked from is gone: the pane is set up again, and OneDrive 
   assert.ok(s.fake.look(`${T}/kite.101/product/f7.md`));
 });
 
-test("what OneDrive's own program has here is copied, only read, only when it's the same, and never once the folder is used", async t => {
+void test("what OneDrive's own program has here is copied, only read, only when it's the same, and never once the folder is used", async t => {
   const {s, d, T, mine, make, signIn} = await ground(t);
   const theirs = path.join(d, 'theirs');
-  const asked = [];
-  const put = (p, x) => {
+  const asked: string[] = [];
+  const put = (p: string, x: string) => {
     fs.mkdirSync(path.dirname(path.join(theirs, p)), {recursive: true});
     fs.writeFileSync(path.join(theirs, p), x);
   };
@@ -486,7 +508,7 @@ test("what OneDrive's own program has here is copied, only read, only when it's 
     put(`kite.101/product/f${i}.md`, i === 5 ? 'x5' : `t${i}`);
   }
   put('kite.101/product/only.there.md', 'x');
-  const near = at => {
+  const near = (at: string) => {
     asked.push(at);
     return theirs;
   };
@@ -512,11 +534,11 @@ test("what OneDrive's own program has here is copied, only read, only when it's 
   z.start();
   await until(() => z.last, 'again');
   assert.equal(z.trouble, '');
-  assert.equal(z.cloud.near, null);
+  assert.equal(sure(z.cloud).near, null);
   assert.equal(asked.length, 1);
 });
 
-test('where the courses are in OneDrive, also before any device has made the list, and what is said when that is not clear', async t => {
+void test('where the courses are in OneDrive, also before any device has made the list, and what is said when that is not clear', async t => {
   const {s, T, put, make, signIn} = await ground(t);
   const y = make();
   await signIn();
@@ -537,10 +559,10 @@ test('where the courses are in OneDrive, also before any device has made the lis
   await assert.rejects(y.place(), /weren't found/);
 });
 
-test('what is written goes up, what is written elsewhere comes down, many files gone at once are asked about, and the folder can be moved', async t => {
+void test('what is written goes up, what is written elsewhere comes down, many files gone at once are asked about, and the folder can be moved', async t => {
   const {s, d, T, mine, make, used, signIn} = await ground(t);
-  const at = p => path.join(mine, 'kite.101/product', p);
-  const there = p => s.fake.look(`${T}/kite.101/product/${p}`);
+  const at = (p: string) => path.join(mine, 'kite.101/product', p);
+  const there = (p: string) => s.fake.look(`${T}/kite.101/product/${p}`);
   await signIn();
   const first = make();
   first.start();
@@ -560,7 +582,7 @@ test('what is written goes up, what is written elsewhere comes down, many files 
     fs.rmSync(at(`f${i}.md`));
   }
   await until(() => y.status().many, 'asked');
-  assert.equal(y.status().many.files.length, 38);
+  assert.equal(sure(y.status().many).files.length, 38);
   assert.ok(there('f5.md'));
   y.chooseMany('no');
   await until(() => fs.existsSync(at('f39.md')) && !y.going, 'back');
@@ -585,11 +607,11 @@ test('what is written goes up, what is written elsewhere comes down, many files 
   await until(() => y.last && !y.going, 'after the move');
   assert.equal(y.trouble, '');
   assert.deepEqual(y.status().asks, []);
-  assert.equal(String(there('f2.md').data), 'just after the move');
+  assert.equal(String(sure(there('f2.md')).data), 'just after the move');
   assert.ok(there('f1.md'));
 });
 
-test('nothing is left of the old folder and the way back to it', () => {
+void test('nothing is left of the old folder and the way back to it', () => {
   for (const f of [
     'apps/windows/syncing/syncing.ts',
     'apps/windows/main.ts',
@@ -605,12 +627,12 @@ test('nothing is left of the old folder and the way back to it', () => {
   }
 });
 
-test('the folder you chose is the one the pane and its scripts use, and one with no course in it never is', () => {
+void test('the folder you chose is the one the pane and its scripts use, and one with no course in it never is', () => {
   const d = fs.mkdtempSync(path.join(os.tmpdir(), 'chosen.'));
   const at = path.join(d, 'courses');
-  const env = {...process.env, USERPROFILE: d, HOME: d};
-  delete env.STUDY_PANE_COURSES;
-  delete env.STUDY_PANE_OWN;
+  const env: NodeJS.ProcessEnv = {...process.env, USERPROFILE: d, HOME: d};
+  delete env['STUDY_PANE_COURSES'];
+  delete env['STUDY_PANE_OWN'];
   fs.mkdirSync(path.join(d, 'study.pane'));
   fs.writeFileSync(
     path.join(d, 'study.pane/courses.folder.json'),
@@ -622,7 +644,7 @@ test('the folder you chose is the one the pane and its scripts use, and one with
       [
         '--input-type=module',
         '-e',
-        `import {HOME} from '${pathToFileURL(path.join(PANE, 'apps/windows/where.ts'))}'; process.stdout.write(String(HOME))`,
+        `import {HOME} from '${pathToFileURL(path.join(PANE, 'apps/windows/where.ts')).href}'; process.stdout.write(String(HOME))`,
       ],
       {env, encoding: 'utf8'},
     );
@@ -644,7 +666,7 @@ test('the folder you chose is the one the pane and its scripts use, and one with
   fs.rmSync(d, {recursive: true});
 });
 
-test('at random, for a few rounds: nothing anyone wrote is lost', async () => {
+void test('at random, for a few rounds: nothing anyone wrote is lost', async () => {
   for (let i = 0; i < 12; i++) {
     await round((Date.now() % 1e6) + i);
   }
