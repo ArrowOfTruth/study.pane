@@ -5262,6 +5262,14 @@ input[type='range']:focus-visible {
     padding: 10px 16px 104px;
   }
 
+  /* what the keyboard goes to is brought above the bar at the bottom: 16px
+     from it, and 64px high */
+  nav,
+  main:where(.app > *, .settings),
+  .big .cal {
+    scroll-padding-bottom: 88px;
+  }
+
   .over {
     display: flex !important;
     align-items: center;

@@ -201,7 +201,16 @@ function pick(d, focus) {
   day = d;
   again();
   if (focus) {
-    fit.querySelector(`[data-k="d${d}"]`)?.focus({preventScroll: true});
+    const to = fit.querySelector(`[data-k="d${d}"]`);
+    to?.focus({preventScroll: true});
+    // where a bar lies over the bottom (style.css), the day isn't left under
+    // it. After draw() has put the scrolling back
+    queueMicrotask(() => {
+      const its = to?.closest('.cal');
+      if (its && getComputedStyle(its).scrollPaddingBottom !== 'auto') {
+        to.scrollIntoView({block: 'nearest'});
+      }
+    });
   }
 }
 function turn(n) {

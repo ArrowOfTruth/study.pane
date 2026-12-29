@@ -60,7 +60,8 @@
         "home",
         "look",
         "notes",
-        "semester"
+        "semester",
+        "under.bar"
       ],
       "apps/shared/rules/dates.js": [
         "calendar",

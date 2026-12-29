@@ -167,6 +167,7 @@
       "spoken": ["windows", "accessibility"],
       "syncing": ["windows", "reliability"],
       "trouble": ["windows", "reliability", "usability"],
+      "under.bar": ["windows", "accessibility", "usability"],
       "update": ["windows", "installation"],
       "vids": ["windows"],
       "zoom": ["windows", "usability"]
