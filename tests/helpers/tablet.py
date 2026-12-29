@@ -77,7 +77,7 @@ from drive import (  # noqa: E402 - found once the path above is set
 )
 from evening import evening  # noqa: E402 - found once the path above is set
 from inside import INSIDE  # noqa: E402 - found once the path above is set
-from kit import eyes, fresh, look_now, tap, whole  # noqa: E402 - found once the path above is set
+from kit import ask_page, eyes, fresh, look_now, tap, whole  # noqa: E402 - found once the path above is set
 from lists import (  # noqa: E402 - found once the path above is set
     front,
     marked,
@@ -683,6 +683,32 @@ def uncovered() -> None:
             sh(f'am force-stop {p}; am kill {p}')
 
 
+def shown(name: str) -> None:
+    """Keep what tells a page that isn't read out whole from one that didn't draw.
+
+    Everything Android has of the screen, also what it leaves out and why (.failed.all.txt), and
+    the page's own state: its size, its text, and what Chrome would have a screen reader say of
+    it (.failed.page.json).
+    """
+    (tablet.out / f'{name}.failed.all.txt').write_text(look_now('all'), encoding='utf-8')
+    state = (
+        '({size: [innerWidth, innerHeight], seen: document.visibilityState, '
+        'body: document.body.className, shape: document.body.dataset.shape, '
+        'text: document.body.innerText})'
+    )
+    try:
+        says = json.dumps(
+            ask_page(
+                ['Runtime.evaluate', {'expression': state, 'returnByValue': True}],
+                ['Accessibility.getFullAXTree'],
+            ),
+            indent=1,
+        )
+    except (RuntimeError, ValueError, subprocess.TimeoutExpired) as e:  # it may have no page now
+        says = json.dumps(f'nothing: {e}')
+    (tablet.out / f'{name}.failed.page.json').write_text(says, encoding='utf-8')
+
+
 def one(t: FunctionType, name: int | str) -> bool:
     """Run one test, and say how it went. name: what it's written down as."""
     start, wrong, system = time.time(), '', ''
@@ -719,6 +745,7 @@ def one(t: FunctionType, name: int | str) -> bool:
         (tablet.out / f'{t.__name__}.failed.txt').write_text(
             look_now() or '', encoding='utf-8'
         )  # and what a screen reader would read on it
+        shown(t.__name__)
     log = sh('logcat -d -s AndroidRuntime:E pane:W')
     if MEASURES:
         collected(name)

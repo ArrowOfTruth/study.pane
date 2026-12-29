@@ -2,6 +2,7 @@ package study.pane.eyes
 
 import android.app.UiAutomation
 import android.graphics.Point
+import android.graphics.Rect
 import android.os.Build
 import android.view.Display
 import android.view.accessibility.AccessibilityNodeInfo
@@ -65,6 +66,23 @@ internal class Eyes {
     return if (file.exists()) file.readBytes() else ByteArray(0)
   }
 
+  /** Gives everything Android has of the screen, also what look leaves out, and why it does. */
+  fun all(): String = buildString { add(reads.rootInActiveWindow, "screen", 0) }
+
+  private fun StringBuilder.add(node: AccessibilityNodeInfo?, before: String, deep: Int) {
+    append(" ".repeat(deep)).append(before).append(' ')
+    if (node == null) {
+      append("can't be had\n")
+      return
+    }
+    val at = Rect()
+    node.getBoundsInScreen(at)
+    if (!node.isVisibleToUser) append("OUT OF SIGHT ")
+    append("""${node.className} ${at.toShortString()} "${node.text ?: node.contentDescription}"""")
+    append('\n')
+    repeat(node.childCount) { add(node.getChild(it), "$it", deep + 1) }
+  }
+
   private companion object {
     const val CORE = "com.android.uiautomator.core"
 
@@ -74,14 +92,19 @@ internal class Eyes {
   }
 }
 
-/** Gives one answer to each line it's sent: the screen, or nothing, and then a line with "end". */
+/**
+ * Gives one answer to each line it's sent, and then a line with "end".
+ *
+ * The screen, or nothing, and for "all" everything Android has of it.
+ */
 fun main() {
   val eyes = Eyes()
-  while (readlnOrNull() != null) {
+  while (true) {
+    val asks = readlnOrNull() ?: break
     @Suppress("TooGenericExceptionCaught") // whatever went wrong, the next look may go well
     val says =
       try {
-        eyes.look()
+        if (asks == "all") eyes.all().toByteArray() else eyes.look()
       } catch (e: Exception) {
         System.err.println(e)
         ByteArray(0)

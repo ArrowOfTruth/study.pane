@@ -474,8 +474,11 @@ def eyes() -> Path:
 
 
 @timed('reading the screen')
-def look_now() -> str:
-    """Return the names on the screen at once, by a program that stays open there."""
+def look_now(ask: str = '') -> str:
+    """Return the names on the screen at once, by a program that stays open there.
+
+    ask: 'all' for everything Android has of it, also what a screen reader wouldn't say, and why.
+    """
     if tablet.eyes is None or tablet.eyes.poll() is not None:
         tablet.eyes = subprocess.Popen(
             [
@@ -496,9 +499,9 @@ def look_now() -> str:
     slow.start()
     says = []
     try:
-        ask, answer = sure(tablet.eyes.stdin), sure(tablet.eyes.stdout)
-        ask.write(b'\n')
-        ask.flush()
+        asks, answer = sure(tablet.eyes.stdin), sure(tablet.eyes.stdout)
+        asks.write(f'{ask}\n'.encode())
+        asks.flush()
         for its in answer:
             line = its.rstrip(b'\r\n')
             if line == b'end':
@@ -509,6 +512,31 @@ def look_now() -> str:
     finally:
         slow.cancel()
     return ''
+
+
+def ask_page(*questions: list[Any]) -> list[dict[str, Any]]:
+    """Return what the app's pages answer themselves, over Chrome's debugging line.
+
+    Each question is what ask.the.page.ts takes: [method, params, event].
+    """
+    p = subprocess.run(
+        [
+            'node',
+            str(Path(__file__).with_name('ask.the.page.ts')),
+            str(SDK / f'platform-tools/adb{EXE}'),
+            tablet.device,
+            sh(f'pidof {APP}').strip(),
+        ],
+        input=json.dumps(questions),
+        capture_output=True,
+        encoding='utf-8',
+        timeout=90,
+        check=False,
+    )
+    if p.returncode:
+        raise RuntimeError(p.stderr.strip()[-500:])
+    says: list[dict[str, Any]] = json.loads(p.stdout)
+    return says
 
 
 def dump() -> str:
