@@ -205,8 +205,8 @@ def on_windows(names: list[str]) -> str:
 
 def plan() -> None:
     """Say what a run has to test, and share it out over the computers."""
-    if 'ASK' in os.environ:
-        a = json.loads(os.environ['ASK'])
+    if asks := os.environ.get('ASK', ''):  # a push to main sets it too, with nothing in it
+        a = json.loads(asks)
     else:  # a push to main: nothing, if this very code has passed
         now = {k: tested.code(k) for k in tested.RUN}
         done = os.environ.get('PASSED') == 'true'

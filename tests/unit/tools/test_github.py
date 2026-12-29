@@ -320,9 +320,10 @@ class OnGitHub(Case):
         """A push to main."""
         its = self.planned(PASSED='true')
         self.assertEqual((its['windows'], its['tablet'], its['app']), ('', '[]', 'false'))
-        its = self.planned(PASSED='')
-        self.assertEqual((its['windows'], its['app']), ('a b', 'true'))
-        self.assertIn('front', its['tablet'])
+        for asks in ({}, {'ASK': ''}):  # the workflow always sets it, and a push asks for nothing
+            its = self.planned(PASSED='', **asks)
+            self.assertEqual((its['windows'], its['app']), ('a b', 'true'))
+            self.assertIn('front', its['tablet'])
 
     def test_its_own_tests(self) -> None:
         """Its own tests."""
