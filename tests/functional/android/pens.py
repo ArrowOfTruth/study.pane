@@ -186,6 +186,35 @@ def presses() -> None:
     assert any(pressed_in_a_save() for _ in range(3)), 'each save was over before the first press'
 
 
+def all_drawn(across: list[int], top: int, bottom: int) -> None:
+    """Wait until each of these upright strokes is on the screen, from its start to its end.
+
+    A busy computer draws them seconds after they were written. One that never comes, or comes
+    without its start, is lost handwriting, and the message says which.
+    """
+
+    def lacking(page: Image.Image, y: int) -> list[int]:
+        """Return the strokes that have nothing dark at this height."""
+        return [
+            n
+            for n, x in enumerate(across, 1)
+            if not any(page.crop((x - 4, y - 5, x + 5, y + 6)).convert('L').histogram()[:171])
+        ]
+
+    end = time.time() + 60 * SLOW
+    while True:
+        page = shot('all_drawn')
+        ends = {
+            'start': lacking(page, top + 5),
+            'middle': lacking(page, (top + bottom) // 2),
+            'end': lacking(page, bottom - 5),
+        }
+        if not any(ends.values()):
+            return
+        assert time.time() < end, f'of {len(across)} strokes, these lack that part: {ends}'
+        time.sleep(0.4)
+
+
 def pressed_in_a_save() -> bool:
     """Press Undo as soon as a save is seen, and return whether it was still going on then."""
     many, there = 20, (250, 740, 1750, 860)
@@ -197,8 +226,8 @@ def pressed_in_a_save() -> bool:
     before = still('presses')
     undo, time_of = f'input tap {middle("Undo")}', f'stat -c %Y {ROOT}/{WKSHT}'
     pen(*(('p=0.5', (300 + 70 * i, 750), (300 + 70 * i, 850)) for i in range(many)), rest=0.1)
-    assert not same(before, shot(), there)
-    first = sh(time_of)
+    first = sh(time_of)  # before they're looked for: a save that ends meanwhile is seen too
+    all_drawn([300 + 70 * i for i in range(many)], 750, 850)
     end = time.time() + 60 * SLOW
     while '"Saving"' not in look_now() and sh(time_of) == first:  # as fast as it can
         assert time.time() < end, 'no save ever began'
