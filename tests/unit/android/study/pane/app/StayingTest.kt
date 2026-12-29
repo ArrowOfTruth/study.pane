@@ -7,11 +7,11 @@ import org.junit.jupiter.api.Test
 
 /** Which stroke the eraser leaves, once it's on its page. */
 internal class StayingTest {
-  private val strokes = named(box, box, box)
+  private val strokes = listOf("0", "1", "2")
   private val marks = mutableMapOf(EARLIER to 1, OWN to 2)
 
   /** Gives which of the strokes stay. */
-  private fun Staying.stay() = strokes.filter { isIt(listOf(it)) }.map { it.key }
+  private fun Staying.stay() = strokes.filter { isIt(listOf(it)) }
 
   @Test
   fun `of several that come together, it's the one that was being written`() {
@@ -36,10 +36,18 @@ internal class StayingTest {
     assertEquals(listOf("1"), its.stay())
   }
 
+  @Test
+  fun `a highlight along words has no ink to wait for`() {
+    val its = Staying(ink = OWN, mark = OWN, marks = marks)
+    assertFalse(its.isThere())
+    its.marked(listOf("1"))
+    marks -= OWN
+    assertFalse(its.isComing())
+    assertTrue(its.isThere())
+  }
+
   private companion object {
     const val EARLIER = "earlier"
     const val OWN = "own"
-
-    val box = stroke(box(left = 10f, top = 10f, right = 50f, bottom = 50f))
   }
 }

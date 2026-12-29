@@ -485,6 +485,7 @@
       "apps/android/kotlin/study/pane/app/Rub.kt": ["+ink"],
       "apps/android/kotlin/study/pane/app/Marking.kt": ["+ink"],
       "apps/android/kotlin/study/pane/app/Staying.kt": ["+ink"],
+      "apps/android/kotlin/study/pane/app/Sweep.kt": ["+ink"],
       "apps/android/kotlin/study/pane/app/PartActivity.kt": ["popped"],
       "apps/android/kotlin/study/pane/app/Net.kt": ["+sync"],
       "apps/android/kotlin/study/pane/app/ShareActivity.kt": ["shares"],

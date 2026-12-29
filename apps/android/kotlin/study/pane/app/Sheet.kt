@@ -68,7 +68,7 @@ internal class Sheet : EditablePdfViewerFragment(), Lasso.Home {
       History.find(type = AnnotationsView::class.java, field = "inProgressHighlightsView", of = it)
     }
 
-  /** The strokes that have to stay, for as long as they may not be on their page yet. */
+  /** The strokes the eraser leaves, for as long as they may not be on their page yet. */
   private val staying = mutableListOf<Staying>()
   private var pages = 0
 
@@ -125,7 +125,7 @@ internal class Sheet : EditablePdfViewerFragment(), Lasso.Home {
   private fun marks(lights: Any) =
     History.get(type = LIGHTS, field = "activeHighlights", of = lights) as Map<*, *>
 
-  /** Follows the stroke that's being written: it's about to end, and has to stay (Hand). */
+  /** Follows the stroke that's being written: the eraser has to leave it (Hand). */
   fun stays(): Staying {
     val inks = WetStrokesViewTouchHandler::class.java
     val brush = its("wetStrokesViewTouchHandler")
@@ -346,7 +346,10 @@ internal class Sheet : EditablePdfViewerFragment(), Lasso.Home {
     val pdf = pdf ?: return
     val undo = History(model)
     undo.also = desk.lasso::page
-    undo.renamed = desk.lasso::renamed
+    undo.renamed = { names ->
+      desk.lasso.renamed(names)
+      desk.rub.renamed(names)
+    }
     this.undo = undo
     desk.pens.begin()
     pages = document.pageCount

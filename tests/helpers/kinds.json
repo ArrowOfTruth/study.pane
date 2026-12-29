@@ -78,6 +78,7 @@
       "Shade": ["linux"],
       "Staying": ["linux"],
       "Store": ["linux", "reliability"],
+      "Sweep": ["linux", "reliability"],
       "Sync": ["linux", "reliability"],
       "Unsaved": ["linux", "reliability"],
       "Update": ["linux", "security"],
@@ -144,7 +145,8 @@
       "inside_unlikely": ["tablet", "reliability"],
       "inside_between": ["tablet"],
       "inside_setting": ["tablet"],
-      "inside_late": ["tablet", "reliability"]
+      "inside_late": ["tablet", "reliability"],
+      "inside_rubs": ["tablet", "reliability"]
     },
     "functional/windows": {
       "adding": ["windows", "reliability", "usability"],

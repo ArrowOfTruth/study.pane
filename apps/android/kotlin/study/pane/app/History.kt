@@ -80,10 +80,9 @@ internal class History(private val model: EditableDocumentViewModel) {
   /** What each step did when it's more than one stroke. Two steps can look the same. */
   private val moves = IdentityHashMap<KeyedAnnotationRecord, Move>()
 
-  /** What this rub has erased, how many strokes are still on their way out, and if it's ending. */
+  /** What this rub has erased, and how many strokes are still on their way out. */
   private var rubbed: List<KeyedPdfAnnotation>? = null
   private var going = 0
-  private var isEnding = false
 
   /** Does this now, up to where it has to wait for the library. */
   private fun begin(work: suspend CoroutineScope.() -> Unit) {
@@ -162,10 +161,12 @@ internal class History(private val model: EditableDocumentViewModel) {
   }
 
   /** Gives the names of what the last step wrote, or of one this many steps before it. */
-  fun latest(back: Int = 0): List<String> {
-    val step = stack(forward = false).getOrNull(back) ?: return emptyList()
-    return (moves[step]?.to ?: listOf(step.keyedAnnotation)).map { it.key }
-  }
+  fun latest(back: Int = 0): List<String> =
+    stack(forward = false).getOrNull(back)?.let(::written).orEmpty()
+
+  /** Gives the names of what a step wrote. */
+  private fun written(step: KeyedAnnotationRecord): List<String> =
+    (moves[step]?.to ?: listOf(step.keyedAnnotation)).map { it.key }
 
   /** Notes what the step that was just recorded did. */
   private fun remember(from: List<KeyedPdfAnnotation>, to: List<KeyedPdfAnnotation>) {
@@ -175,21 +176,29 @@ internal class History(private val model: EditableDocumentViewModel) {
   // ---- the eraser. One rub, whatever it takes away, is one step for Undo, and nothing is saved or
   // undone until it ends
 
-  /** Hears that a rub begins, or ends. */
-  fun rubbing(on: Boolean) {
+  /**
+   * Hears that a rub begins, or ends.
+   *
+   * It can't end while something it took is still on its way out: then it's busy, and has to be
+   * told again. The rub's step goes under those that came later, `isLater` by the names of what
+   * they wrote.
+   */
+  fun rubbing(on: Boolean, isLater: (List<String>) -> Boolean = { false }) {
     if (on) {
       if (rubbed == null) rubbed = emptyList()
       isBusy = true
       return
     }
     val strokes = rubbed ?: return
-    isEnding = going > 0
-    if (isEnding) return
+    if (going > 0) return
     rubbed = null
     isBusy = false
     if (strokes.isEmpty()) return
     records()?.recordRemove(strokes.first())
     if (strokes.size > 1) remember(from = strokes, to = emptyList())
+    val steps = stack(forward = false)
+    val step = steps.removeFirstOrNull() ?: return
+    steps.add(steps.takeWhile { isLater(written(it)) }.size, step)
   }
 
   /** Erases these, as part of the rub. */
@@ -200,7 +209,6 @@ internal class History(private val model: EditableDocumentViewModel) {
       all(strokes, back = false)
       going--
       draw()
-      if (isEnding) rubbing(on = false)
     }
   }
 

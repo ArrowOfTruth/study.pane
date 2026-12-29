@@ -1,9 +1,9 @@
 package study.pane.app
 
-import androidx.pdf.annotation.content.KeyedPdfAnnotation
-
 /**
- * The stroke that was being written when the pen's button was pressed: the eraser leaves it.
+ * A stroke that a rub of the eraser leaves (Sweep).
+ *
+ * It was being written when the pen's button was pressed, or it was begun after the rub.
  *
  * It comes onto its page only a moment after it ends, and gets its names there: more than one for a
  * large pencil stroke, which is in pieces. Until then the library knows it as `ink`. A highlighter
@@ -14,11 +14,15 @@ internal class Staying(
   private val mark: Any?,
   private val marks: Map<*, *>,
 ) {
-  private var names = emptyList<String>()
+  private var inks = emptyList<String>()
+  private var lights = emptyList<String>()
   private var isInking = ink != null
 
-  /** Says whether any of it still has to come onto its page. */
-  fun isComing(): Boolean = isInking || mark in marks
+  /** Says whether any of it still has to come onto its page. Along words, no ink does. */
+  fun isComing(): Boolean = mark in marks || isInking && lights.isEmpty()
+
+  /** Says whether any of it is on its page. */
+  fun isThere(): Boolean = inks.isNotEmpty() || lights.isNotEmpty()
 
   /**
    * Hears that these are on their page, in this order, as the last there are.
@@ -29,7 +33,7 @@ internal class Staying(
     val at = ids.indexOf(ink)
     if (!isInking || at < 0) return
     isInking = false
-    names = last(ids.lastIndex - at)
+    inks = last(ids.lastIndex - at)
   }
 
   /**
@@ -39,9 +43,15 @@ internal class Staying(
    * its own turn, so the last that's heard is its own.
    */
   fun marked(last: List<String>) {
-    if (mark in marks) names = last
+    if (mark in marks) lights = last
   }
 
-  /** Says whether it's this stroke, which can be in pieces. */
-  fun isIt(stroke: List<KeyedPdfAnnotation>): Boolean = stroke.any { it.key in names }
+  /** Hears each stroke's name after a save, by the one before it. */
+  fun renamed(names: Map<String, String>) {
+    inks = inks.map { names[it] ?: it }
+    lights = lights.map { names[it] ?: it }
+  }
+
+  /** Says whether it's this stroke, by its names. */
+  fun isIt(names: List<String>): Boolean = names.any { it in inks || it in lights }
 }

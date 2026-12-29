@@ -134,10 +134,10 @@ internal class Between(private val on: Inside) {
     its.rests()
     its.write(its.stroke(x = 100f, y = 320f))
     on.main {
-      Its(desk.rub).set("isOn", true)
+      desk.rub.touch(its.touch(MotionEvent.ACTION_DOWN, x = 700f, y = 600f))
       saves.save()
       check(!saves.isWriting) { "it's saved in the middle of a rub" }
-      Its(desk.rub).set("isOn", false)
+      desk.rub.finish()
     }
     on.wait("it's saved after the rub") { saves.isDone() && !sheet.isChanged() }
     its.rests()

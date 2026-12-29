@@ -86,5 +86,5 @@ INSIDE = [
     *(test(name, begun) for name in ('lending', 'listing')),
     *(test(name, begun) for name in ('fingers', 'showing', 'parting')),
     *(test(name, begun) for name in ('hearing', 'toolbox', 'unlikely', 'between', 'setting')),
-    test('late', begun),
+    *(test(name, begun) for name in ('late', 'rubs')),
 ]

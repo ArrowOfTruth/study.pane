@@ -110,7 +110,7 @@ internal class Hand(private val sheet: Sheet, private val desk: Desk) : View.OnT
       Does.MOVE -> sheet.pdf?.dispatchTouchEvent(event)
       Does.PICK -> if (desk.pens.isVisible()) desk.lasso.touch(event)
       Does.ERASE -> erase(event)
-      Does.WRITE -> return write(view, event)
+      Does.WRITE -> return write(view, event).also { if (isFirst) wrote() }
     }
     return true
   }
@@ -158,6 +158,11 @@ internal class Hand(private val sheet: Sheet, private val desk: Desk) : View.OnT
     first.action = MotionEvent.ACTION_DOWN
     erase(first, staying)
     first.recycle()
+  }
+
+  /** Tells the eraser of a stroke that has begun, when it still has to look at the page. */
+  private fun wrote() {
+    if (desk.rub.isBusy()) desk.rub.wrote(sheet.stays())
   }
 
   private fun erase(event: MotionEvent, staying: Staying? = null) {

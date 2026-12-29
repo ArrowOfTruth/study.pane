@@ -26,15 +26,8 @@ import kotlin.math.min
 @SuppressLint("ViewConstructor") // only this app's code makes one
 internal class Rub(context: Context, private val home: Lasso.Home, private val where: Lasso) :
   View(context) {
-  /** A bit of the eraser's way: from one place on a page to another, and what it leaves there. */
-  class Way(
-    val page: Int,
-    val x: Float,
-    val y: Float,
-    val toX: Float,
-    val toY: Float,
-    var staying: List<Staying> = emptyList(),
-  ) {
+  /** A bit of the eraser's way: from one place on a page to another. */
+  class Way(val page: Int, val x: Float, val y: Float, val toX: Float, val toY: Float) {
     /** Says whether it comes close to a box at all. */
     fun isBy(box: RectF, near: Float): Boolean =
       min(x, toX) <= box.right + near &&
@@ -99,18 +92,10 @@ internal class Rub(context: Context, private val home: Lasso.Home, private val w
       strokeWidth = 1.5f * resources.displayMetrics.density
     }
 
-  /** Where it went, not looked at yet. */
-  private val path = ArrayDeque<Way>()
-
-  /** What's on the pages it's on, and what of it this rub took away. */
-  private var strokes: Strokes? = null
-  private val gone = mutableSetOf<String>()
-  private var isOn = false
-  private var isLifted = false
+  /** The rubs that aren't finished, in order. Each one waits for the one before it. */
+  private val sweeps = ArrayDeque<Sweep>()
   private var isReading = false
-
-  /** What it leaves until it's lifted. */
-  private var staying = emptyList<Staying>()
+  private var isWaiting = false
 
   /** Where it was last: the page, and the place on it. */
   private var page = 0
@@ -134,35 +119,33 @@ internal class Rub(context: Context, private val home: Lasso.Home, private val w
    *
    * It may have taken nothing away yet, but still will.
    */
-  fun isBusy(): Boolean = isOn
+  fun isBusy(): Boolean = sweeps.isNotEmpty()
 
   /** Hears that the wksht is being left. If the pen's lift never came, this is it. */
   fun finish() {
-    if (!isOn) return
-    isLifted = true
+    val last = sweeps.lastOrNull() ?: return
+    last.isLifted = true
     visibility = GONE
     work()
   }
 
-  /**
-   * Takes a touch of the eraser.
-   *
-   * It can begin in the middle of a stroke, which has to stay. That was written after whatever the
-   * eraser passed over before and hasn't looked at yet, so that leaves it too.
-   */
+  /** Hears that a stroke begins: the rubs that still wait to look at the page leave it. */
+  fun wrote(stroke: Staying) {
+    for (its in sweeps) its.wrote(stroke)
+  }
+
+  /** Hears the names after a save, or nothing when they aren't known (Sweep). */
+  fun renamed(names: Map<String, String>?) {
+    for (its in sweeps) its.renamed(names)
+  }
+
+  /** Takes a touch of the eraser. It can begin in the middle of a stroke, which has to stay. */
   fun touch(event: MotionEvent, stays: Staying? = null) {
     val action = event.actionMasked
     if (action == MotionEvent.ACTION_DOWN) {
-      if (!isOn) {
-        gone.clear()
-        path.clear()
-        strokes = null
-      }
-      isOn = true
-      isLifted = false
+      sweeps.lastOrNull()?.isLifted = true // if its lift never came
+      sweeps.add(Sweep(stays))
       at = null
-      staying = listOfNotNull(stays)
-      for (way in path) way.staying += staying
     }
     if (action != MotionEvent.ACTION_CANCEL) {
       for (i in 0 until event.historySize) go(
@@ -171,10 +154,11 @@ internal class Rub(context: Context, private val home: Lasso.Home, private val w
       )
       go(x = event.x, y = event.y)
     }
-    if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) isLifted = true
+    val isUp = action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL
+    if (isUp) sweeps.lastOrNull()?.isLifted = true
     tipX = event.x
     tipY = event.y
-    visibility = if (isLifted) GONE else VISIBLE
+    visibility = if (isUp) GONE else VISIBLE
     invalidate()
     work()
   }
@@ -185,7 +169,8 @@ internal class Rub(context: Context, private val home: Lasso.Home, private val w
     if (to != null) {
       val from = at?.takeIf { here == page } ?: to
       page = here
-      path.add(Way(page = here, x = from.x, y = from.y, toX = to.x, toY = to.y, staying = staying))
+      val way = Way(page = here, x = from.x, y = from.y, toX = to.x, toY = to.y)
+      sweeps.lastOrNull()?.run { path.add(way) }
     }
     at = to
   }
@@ -193,72 +178,82 @@ internal class Rub(context: Context, private val home: Lasso.Home, private val w
   /**
    * Looks at what the eraser has passed over since the last time.
    *
-   * A save under way, or a stroke still being handed over, goes first. So does the one it leaves:
-   * it's the step before this one for Undo.
+   * A save under way, or a stroke still being handed over, goes first. So does the rub before it,
+   * until the last of what that took is gone.
    */
   private fun work() {
-    if (!isOn || isReading) return
+    val sweep = sweeps.firstOrNull()
+    if (sweep == null || isReading) return
     val undo = home.undo
-    val known = strokes
+    val known = sweep.strokes
     if (undo == null || known == null && (home.isSaving() || undo.isBusy)) {
-      postDelayed(::work, 40)
+      again()
       return
     }
-    val pages = path.map { it.page }.toSet() - known?.keys.orEmpty()
+    val pages = sweep.path.map { it.page }.toSet() - known?.keys.orEmpty()
     if (pages.isNotEmpty()) {
-      read(undo, pages)
+      read(undo, sweep, pages)
       return
     }
-    erase(undo)
-    if (isLifted) end()
+    erase(undo, sweep)
+    if (sweep.isLifted) end(undo, sweep)
   }
 
-  private fun read(undo: History, pages: Set<Int>) {
+  /** Looks again in a moment. */
+  private fun again() {
+    if (isWaiting) return
+    isWaiting = true
+    postDelayed(
+      {
+        isWaiting = false
+        work()
+      },
+      SOON,
+    )
+  }
+
+  private fun read(undo: History, sweep: Sweep, pages: Set<Int>) {
     isReading = true
     undo.rubbing(on = true) // nothing is saved or undone until this rub ends
     undo.strokes(pages) { more ->
       isReading = false
       if (more == null) {
-        path.clear()
-        end()
+        sweep.path.clear()
+        end(undo, sweep)
       } else {
-        strokes = strokes.orEmpty() + more
+        sweep.strokes = sweep.strokes.orEmpty() + more
         work()
       }
     }
   }
 
-  private fun erase(undo: History) {
+  private fun erase(undo: History, sweep: Sweep) {
     val near = reach / where.zoom()
     val hit = mutableListOf<KeyedPdfAnnotation>()
-    while (path.isNotEmpty()) {
-      val way = path.removeFirst()
-      for (stroke in Pencil.whole(strokes?.get(way.page).orEmpty())) {
-        val isHit = stroke.first().key !in gone && takes(stroke, way, near)
-        if (isHit) {
-          stroke.mapTo(gone) { it.key }
-          hit.addAll(stroke)
-        }
-      }
+    while (sweep.path.isNotEmpty()) {
+      val way = sweep.path.removeFirst()
+      val there = Pencil.whole(sweep.strokes?.get(way.page).orEmpty())
+      hit += sweep.takes(there, way, near).flatten()
     }
     if (hit.isNotEmpty()) undo.erase(hit)
   }
 
-  private fun end() {
-    isOn = false
-    strokes = null
-    home.undo?.rubbing(on = false)
+  private fun end(undo: History, sweep: Sweep) {
+    undo.rubbing(on = false, isLater = sweep::isBefore)
+    if (undo.isBusy) { // the last of it is still on its way out
+      again()
+      return
+    }
+    sweeps.remove(sweep)
+    work()
   }
 
   companion object {
     /** How far around the tip it reaches, in dp. */
     private const val NEAR = 8
 
-    /**
-     * Says whether it takes a stroke, which can be in pieces: it's in reach, and hasn't to stay.
-     */
-    fun takes(stroke: List<KeyedPdfAnnotation>, way: Way, near: Float): Boolean =
-      way.staying.none { it.isIt(stroke) } && stroke.any { hit(it.annotation, way, near) }
+    /** How long until it looks again, in ms. */
+    private const val SOON = 40L
 
     /** Says whether a stroke is in reach of its way: near its outline, or under the tip. */
     fun hit(stroke: PdfAnnotation, way: Way, near: Float): Boolean =
