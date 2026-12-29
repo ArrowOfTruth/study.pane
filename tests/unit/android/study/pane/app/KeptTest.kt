@@ -20,9 +20,9 @@ internal class KeptTest {
     context = Context(folder.toFile(), mutableMapOf())
   }
 
-  private fun put(text: String, theirs: Boolean = false) {
+  private fun put(text: String, theirs: Boolean = false, path: String = PATH) {
     val from = folder.resolve("from").toFile().apply { writeText(text) }
-    Kept.put(context = context, path = PATH, from = from, theirs = theirs)
+    Kept.put(context = context, path = path, from = from, theirs = theirs)
   }
 
   @Test
@@ -53,6 +53,38 @@ internal class KeptTest {
     assertTrue(Kept.back(context, Kept.all(context).single()))
     assertEquals("two", here.readText())
     assertEquals("/ObjStm", Kept.all(context).single().file.readText())
+  }
+
+  @Test
+  fun `the same words in another wksht are kept too, and so is another one just as long`() {
+    put("one")
+    put("two")
+    put("two", path = OTHER)
+    val all = Kept.all(context).map { it.path to it.file.readText() }
+    assertEquals(setOf(PATH to "one", PATH to "two", OTHER to "two"), all.toSet())
+  }
+
+  @Test
+  fun `one never takes the place of another that was kept in the same moment`() {
+    put("one")
+    val end = Kept.all(context).single().file.name.substringAfter('.')
+    val now = System.currentTimeMillis()
+    val before = List(MOMENTS) { File(Kept.dir(context), "${now + it}.$end") }
+    before.forEachIndexed { i, file -> file.writeText("before $i") }
+    put("two")
+    assertEquals(List(MOMENTS) { "before $it" }, before.map(File::readText))
+    assertEquals("two", Kept.all(context).first().file.readText())
+  }
+
+  @Test
+  fun `what was there with nothing written on it isn't kept`() {
+    put("one")
+    val here = File(Store.here(context), PATH)
+    here.makeFolder()
+    here.writeText("from the builder")
+    assertTrue(Kept.back(context, Kept.all(context).single()))
+    assertEquals("one", here.readText())
+    assertTrue(Kept.all(context).isEmpty())
   }
 
   @Test
@@ -97,6 +129,9 @@ internal class KeptTest {
 
   private companion object {
     const val DAY = 86_400_000L
+    /** For how many ms after now there is one already: longer than keeping one takes. */
+    const val MOMENTS = 2000
+    const val OTHER = "kite.101/product/wkshts/lec/ch.04/a.wksht.pdf"
     const val PATH = "kite.101/product/wkshts/lec/ch.03/a b.wksht.pdf"
   }
 }

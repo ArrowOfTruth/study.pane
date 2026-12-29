@@ -109,15 +109,44 @@ internal class StoreTest {
       Store.keep(context, course = "$KITE.cards", text = "$model's")
     }
     assertEquals("no place for ../x", wrong { Store.mine(context, "../x") })
-    val all = Store.files(context, course = KITE, ext = ".cards")
+    val all = Store.files(context, course = KITE, ext = CARDS)
     assertEquals(
       """[{"device":"android","text":"!'s"},{"device":"sm.x910","text":"SM-X910's"}]""",
       all,
     )
-    assertTrue(Store.stampOf(context, ".cards").startsWith("androidkite.101.cards.json"))
+    assertTrue(Store.stampOf(context, CARDS).startsWith("androidkite.101.cards.json"))
     assertEquals("", Store.cardStamp(context))
     assertNull(Store.anyWksht(Context(folder.resolve("new").toFile(), mutableMapOf())))
     Build.MODEL = ""
+  }
+
+  @Test
+  fun `another device's that can't be read hides none of the others`() {
+    val context = Context(folder.toFile(), mutableMapOf())
+    Store.begin(context)
+    Store.keep(context, course = "$KITE.cards", text = "mine")
+    Store.keep(context, course = "tide.102.cards", text = "another course's")
+    val broken = File(Store.here(context), "${Store.MINE}broken/$KITE.cards.json")
+    check(broken.mkdirs()) // there, and not to be read
+    assertEquals(
+      """[{"device":"android","text":"mine"},{"device":"broken","text":""}]""",
+      Store.files(context, course = KITE, ext = CARDS),
+    )
+  }
+
+  @Test
+  fun `another list of flashcards is seen by its stamp`() {
+    val context = Context(folder.toFile(), mutableMapOf())
+    Store.begin(context)
+    val list = File(Store.here(context), "${Store.CARDS}cards.json")
+    list.makeFolder()
+    val stamps =
+      listOf("[]", "[1]").map { text ->
+        list.writeText(text)
+        Store.cardStamp(context)
+      }
+    assertEquals(2, stamps.toSet().size, "$stamps")
+    assertEquals(stamps.last(), Store.cardStamp(context))
   }
 
   @Test
@@ -206,6 +235,7 @@ internal class StoreTest {
   }
 
   private companion object {
+    const val CARDS = ".cards"
     const val KITE = "kite.101"
     const val FILE = "a/b.md"
     const val WKSHT = "a.wksht.pdf"
