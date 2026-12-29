@@ -167,6 +167,21 @@
       g.e.sel path.v {
         stroke-width: 3.5;
       }
+      /* what the keyboard is on */
+      :focus-visible {
+        outline: 3px solid #2f6f8f;
+        outline-offset: 2px;
+      }
+      /* an arrow's place for the keyboard: the arrow itself is under the boxes */
+      g.at {
+        pointer-events: none;
+      }
+      g.at path {
+        fill: none;
+        stroke: transparent;
+        stroke-width: 14;
+        stroke-linejoin: round;
+      }
       .quiz {
         margin: 6px 0 2px;
         font-size: 12px;
@@ -258,7 +273,7 @@
     </div>
     <div class="wrap">
       <div class="panels" id="P"></div>
-      <aside class="side" id="S">
+      <aside class="side" id="S" aria-live="polite">
         <h2>Facts</h2>
         <div class="hint">Click a box or arrow.</div>
       </aside>
@@ -285,11 +300,27 @@ const P=[{"type": "table", "title": "Whelk and Cockle", "topics": "Topics 01, 02
           /[&<>"]/g,
           c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'})[c],
         );
+      // What isn't a button of its own can be pressed as one: reached with Tab,
+      // and pressed with Enter or Space.
+      const press = (e, act) => {
+        e.setAttribute('role', 'button');
+        e.setAttribute('tabindex', 0);
+        e.addEventListener('keydown', k => {
+          if (k.target !== e || (k.key !== 'Enter' && k.key !== ' ')) return;
+          k.preventDefault(); // Space would scroll the page
+          if (!k.repeat) act();
+        });
+      };
       let sel = null;
-      function show(g, title, f) {
+      let pressed = null;
+      // key: what the keyboard presses for it, which is g itself for a box
+      function show(g, title, f, key = g) {
         if (sel) sel.classList.remove('sel');
+        if (pressed) pressed.setAttribute('aria-pressed', 'false');
         sel = g;
+        pressed = key;
         g.classList.add('sel');
+        key.setAttribute('aria-pressed', 'true');
         const S = document.getElementById('S');
         S.innerHTML =
           `<h2>${esc(title)}</h2>` +
@@ -304,13 +335,28 @@ const P=[{"type": "table", "title": "Whelk and Cockle", "topics": "Topics 01, 02
             .join('');
         const qz = S.querySelector('#qz');
         if (qz) {
-          qz.onchange = () =>
-            S.querySelectorAll('.a').forEach(a =>
-              a.classList.toggle('hid', qz.checked),
-            );
-          S.querySelectorAll('.a').forEach(
-            a => (a.onclick = () => a.classList.remove('hid')),
-          );
+          // a hidden answer is a button that shows it, and only then
+          const hide = (a, on) => {
+            a.classList.toggle('hid', on);
+            if (on) {
+              a.setAttribute('role', 'button');
+              a.setAttribute('tabindex', 0);
+              a.setAttribute('aria-label', 'Show the answer');
+            } else {
+              a.removeAttribute('role');
+              a.removeAttribute('aria-label');
+              // the keyboard stays on it
+              if (a === document.activeElement) a.setAttribute('tabindex', -1);
+              else a.removeAttribute('tabindex');
+            }
+          };
+          const all = S.querySelectorAll('.a');
+          qz.onchange = () => all.forEach(a => hide(a, qz.checked));
+          all.forEach(a => {
+            press(a, () => hide(a, false));
+            a.onclick = () => hide(a, false);
+            hide(a, false);
+          });
         }
       }
       P.forEach((p, pi) => {
@@ -325,8 +371,16 @@ const P=[{"type": "table", "title": "Whelk and Cockle", "topics": "Topics 01, 02
           for (const r of p.rows) {
             const tr = document.createElement('tr');
             tr.className = 'r';
-            tr.innerHTML = r.cells.map(c => `<td>${esc(c)}</td>`).join('');
-            tr.onclick = () => show(tr, r.cells[0], r.facts);
+            tr.innerHTML = r.cells
+              .map(
+                (c, i) => `<td>${i ? esc(c) : `<span>${esc(c)}</span>`}</td>`,
+              )
+              .join('');
+            const first = tr.querySelector('span');
+            const act = () => show(tr, r.cells[0], r.facts, first);
+            press(first, act);
+            first.setAttribute('aria-pressed', 'false');
+            tr.onclick = act;
             tb.appendChild(tr);
           }
           d.appendChild(tb);
@@ -362,8 +416,11 @@ const P=[{"type": "table", "title": "Whelk and Cockle", "topics": "Topics 01, 02
             m,
           );
         }
-        const eg = el('g', {}, svg),
+        // the drawn arrows are under the boxes. Tab goes from each box to the
+        // arrows that leave it, so those have a place of their own among them
+        const eg = el('g', {'aria-hidden': 'true'}, svg),
           ng = el('g', {}, svg);
+        const leaving = new Map();
         for (const e of p.arrows) {
           const g = el('g', {class: 'e'}, eg);
           const inh = e.inh;
@@ -410,16 +467,35 @@ const P=[{"type": "table", "title": "Whelk and Cockle", "topics": "Topics 01, 02
               g,
             ).textContent = s;
           });
-          g.onclick = () =>
+          const at = el('g', {
+            class: 'at',
+            'aria-pressed': 'false',
+            'aria-label': `${e.l || (inh ? 'Inhibits' : 'Arrow')}, from ${e.from_t} to ${e.to_t}`,
+          });
+          el('path', {d: e.d}, at);
+          const act = () =>
             show(
               g,
               `${e.l ? e.l + ' ' : ''}(${e.from_t} → ${e.to_t})`,
               e.facts,
+              at,
             );
+          press(at, act);
+          g.onclick = act;
+          leaving.set(e.from_t, [...(leaving.get(e.from_t) || []), at]);
         }
-        for (const b of p.boxes) {
+        // as they're read: row by row, from left to right
+        for (const b of p.boxes.toSorted((a, z) => a.y - z.y || a.x - z.x)) {
           const [f, s] = K[b.k];
-          const g = el('g', {class: 'n'}, ng);
+          const g = el(
+            'g',
+            {
+              class: 'n',
+              'aria-pressed': 'false',
+              'aria-label': [b.t, ...b.sl].join(' '),
+            },
+            ng,
+          );
           el(
             'rect',
             {
@@ -462,7 +538,11 @@ const P=[{"type": "table", "title": "Whelk and Cockle", "topics": "Topics 01, 02
             ).textContent = t;
             y += 16;
           }
-          g.onclick = () => show(g, b.t, b.facts);
+          const act = () => show(g, b.t, b.facts);
+          press(g, act);
+          g.onclick = act;
+          ng.append(...(leaving.get(b.t) || []));
+          leaving.delete(b.t);
         }
       });
     </script>

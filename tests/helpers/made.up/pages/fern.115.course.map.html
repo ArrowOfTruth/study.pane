@@ -51,7 +51,7 @@
       }
       .bar input {
         padding: 7px 10px;
-        border: 1px solid var(--line);
+        border: 1px solid var(--mute);
         border-radius: 8px;
         width: 260px;
         font: inherit;
@@ -138,7 +138,6 @@
       }
       .ch.labonly {
         border-style: dashed;
-        opacity: 0.8;
       }
       .prov {
         background: #fbeedd;
@@ -201,6 +200,12 @@
       .dim {
         opacity: 0.25;
       }
+      /* what the keyboard is on. Inside a chapter's head: its box cuts off the rest */
+      .chhead:focus-visible {
+        outline: 3px solid var(--accent);
+        outline-offset: -3px;
+        border-radius: 12px;
+      }
       .sect {
         margin: 6px 28px 10px;
         font-size: 16px;
@@ -237,7 +242,7 @@
     </div>
     <div id="g"></div>
     <div class="note">
-      Built 2026.12.28 from each chapter's <code>readme.md</code> Topics table and
+      Built 2026.12.29 from each chapter's <code>readme.md</code> Topics table and
       card file; rebuild it when topics change. Tests follow Professor Dell's syllabus. Lab exercises follow the lab syllabus and the lab manual. Hover a topic for its book or lab manual sections; the number on the right is its number of flashcards.
     </div>
     <script>
@@ -250,6 +255,21 @@ const DATA=[{"name": "Lecture", "cols": [{"h": "Exam 1", "n": "exam.01", "chs": 
           /[&<>"]/g,
           c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'})[c],
         );
+      // What isn't a button of its own can be pressed as one: reached with Tab,
+      // and pressed with Enter or Space.
+      const press = (e, act) => {
+        e.setAttribute('role', 'button');
+        e.setAttribute('tabindex', 0);
+        e.addEventListener('keydown', k => {
+          if (k.target !== e || (k.key !== 'Enter' && k.key !== ' ')) return;
+          k.preventDefault(); // Space would scroll the page
+          if (!k.repeat) act();
+        });
+      };
+      const fold = (d, isClosed) => {
+        d.classList.toggle('closed', isClosed);
+        d.querySelector('.chhead').setAttribute('aria-expanded', !isClosed);
+      };
       for (const grp of DATA) {
         if (DATA.length > 1) {
           const hd = document.createElement('h2');
@@ -288,8 +308,11 @@ const DATA=[{"name": "Lecture", "cols": [{"h": "Exam 1", "n": "exam.01", "chs": 
             });
             h += `<div class="links"><a href="${c.readme}">readme</a>${c.concept ? `<a href="${c.concept}">concept map</a>` : ''}</div></div>`;
             d.innerHTML = h;
-            d.querySelector('.chhead').onclick = () =>
-              d.classList.toggle('closed');
+            const head = d.querySelector('.chhead');
+            const act = () => fold(d, !d.classList.contains('closed'));
+            press(head, act);
+            head.onclick = act;
+            fold(d, false);
             col.appendChild(d);
           }
           grid.appendChild(col);
@@ -304,7 +327,7 @@ const DATA=[{"name": "Lecture", "cols": [{"h": "Exam 1", "n": "exam.01", "chs": 
       document.getElementById('all').onclick = e => {
         const ch = [...document.querySelectorAll('.ch')];
         const close = !ch.every(x => x.classList.contains('closed'));
-        ch.forEach(x => x.classList.toggle('closed', close));
+        ch.forEach(x => fold(x, close));
         e.target.textContent = close ? 'Expand all' : 'Collapse all';
       };
       document.getElementById('q').oninput = e => {
@@ -315,7 +338,7 @@ const DATA=[{"name": "Lecture", "cols": [{"h": "Exam 1", "n": "exam.01", "chs": 
         });
         if (q)
           document.querySelectorAll('.ch').forEach(c => {
-            if (c.querySelector('.hit')) c.classList.remove('closed');
+            if (c.querySelector('.hit')) fold(c, false);
           });
       };
     </script>
