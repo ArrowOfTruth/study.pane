@@ -21,4 +21,6 @@ python tools/environments/container.py build windows
 python tools/environments/container.py build android
 ```
 
+After `unit`, `integration`, or `performance`, name a part or some tests to run only those: `unit container updates`, or `integration syncing 4000 300` for 300 random rounds from number 4000.
+
 A task has no internet, can't change your code, and is never given a key. [`linux/compose.yaml`](linux/compose.yaml) has all its limits.

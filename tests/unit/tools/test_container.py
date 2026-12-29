@@ -88,8 +88,9 @@ class Tasks(Made):
         for words in (
             ['python', 'tests/run.py', 'unit'],
             ['bash'],
-            ['unit', 'pane'],
             ['checks;', 'id'],
+            ['tests/run.py', 'unit'],
+            ['build', 'windows', 'id'],
             ['build'],
             ['Checks'],
         ):
@@ -162,6 +163,58 @@ class Tests(Case):
             if need == 'linux'
         ]
         self.assertEqual(sorted(runs), sorted(wanted))
+
+    def test_a_part_or_a_name_can_be_asked_for(self) -> None:
+        """A part or a name can be asked for, and for syncing certain rounds."""
+        for asked, gets in (
+            ('unit pane', 'unit pane ' + ' '.join(self.linux('unit/pane'))),
+            ('unit tools', 'unit tools'),
+            ('unit container updates', 'unit tools container updates'),
+            ('unit Ink calendar', 'unit pane calendar unit android Ink'),
+            ('unit tools course.data/cards.py', 'unit tools course.data/cards.py'),
+            ('integration syncing', 'integration syncing'),
+            ('integration syncing 4000 300', 'integration syncing 4000 300'),
+            ('integration cloud', 'integration syncing cloud'),
+            ('performance large', 'performance pane large'),
+        ):
+            kind, *more = asked.split()
+            self.assertEqual(container.tests(kind, more), gets)
+            run.commands(run.folders(run.read(gets.split()), []), [])  # it takes them all
+
+    def linux(self, folder: str) -> list[str]:
+        """Return the tests of a folder that need only the tools."""
+        return [name for name, (need, *_) in kinds.TESTS[folder].items() if need == 'linux']
+
+    def test_a_name_that_is_not_in_the_list_gets_nowhere(self) -> None:
+        """A name that isn't in the list gets nowhere, whatever is in it."""
+        for kind, *more in (
+            ('unit', '; rm -rf /'),
+            ('unit', 'container; rm'),
+            ('unit', '$(id)'),
+            ('unit', '`id`'),
+            ('unit', '../../etc'),
+            ('unit', 'tools', '../release/github.py'),
+            ('unit', 'container\nid'),
+            ('unit', 'container', '&&', 'id'),
+            ('unit', ''),
+            ('unit', '4000'),
+            ('unit', 'update'),  # it needs a Windows
+            ('unit', 'tools', 'calendar'),  # it's in another part
+            ('integration', 'android'),
+            ('integration', '4000;id'),
+            ('integration', '-1'),
+            ('integration', '\u0664\u0660'),  # digits, but not ours
+            ('integration', '1234567890'),
+            ('performance', 'speed'),
+        ):
+            self.stops('that a container can run is called', container.tests, kind, more)
+        self.stops('how many', container.tests, 'integration', ['1', '2', '3'])
+
+    def test_no_name_in_the_list_is_more_than_a_name(self) -> None:
+        """No name in the list is more than a name, for a shell too."""
+        for folder in kinds.TESTS:
+            for name in self.linux(folder):
+                self.assertRegex(name, r'^\w[\w./]*$')
 
 
 class Given(Made):

@@ -15,6 +15,9 @@ linux/Dockerfile has the tools, and linux/compose.yaml the limits. The container
 files that are in the repo, or would be after a commit, and can't change it. What it made is in
 containers/<task>/ of the folder for what is tried (AWAY in where.py), and what it said in log.txt.
 
+After a type of tests, what run.py takes for it, or only the names: unit pane, unit container
+updates, integration syncing 4000 300. Whatever isn't in kinds.json stops it before it starts.
+
 An image is named after the lists it was made from. When one of those changes, make it again.
 A task uses 6 processors at most, or fewer with PANE_PROCESSORS=4.
 """
@@ -24,9 +27,11 @@ import hashlib
 import json
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
+from collections.abc import Sequence
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'release'))
@@ -50,6 +55,8 @@ LISTS = (
 # Never handed over, and neither is what find_private.py keeps out of the repo: signing/,
 # cloud.sync/, and every file that a key could be in
 NEVER = {'.git', 'keys', 'node_modules', 'built', '__pycache__'}
+ROUNDS = 'syncing'  # the part whose random rounds have a number
+ROUND = re.compile(r'[0-9]{1,9}')
 # What stands before each task: its own copy of the code, as Git has it: a file from Windows would
 # come as a program. And some tools ask Git which files there are
 READY = 'cp -r --no-preserve=mode /code/. . && git init -q && '
@@ -111,15 +118,37 @@ def told(p: subprocess.Popen[str], log: Path) -> int:
     return p.wait()
 
 
-def tests(kind: str) -> str:
-    """Return what run.py is asked for: that type's tests that need nothing but the tools."""
+def tests(kind: str, asked: Sequence[str] = ()) -> str:
+    """Return what run.py is asked for: that type's tests that need nothing but the tools.
+
+    asked: only this part of them, or these names. For syncing also the first round, and how many.
+    """
     said = json.loads((PANE / 'tests/helpers/kinds.json').read_text(encoding='utf-8'))
+    every = {f.split('/')[1]: its for f, its in said['tests'].items() if f.startswith(f'{kind}/')}
+    some = {
+        part: here
+        for part, its in every.items()
+        if (here := [name for name, (need, *_) in its.items() if need == 'linux'])
+    }
+    left = list(asked)
+    if left and left[0] in some:
+        some = {left[0]: some[left.pop(0)]}
+    rounds = [word for word in left if ROUND.fullmatch(word)] if ROUNDS in some else []
+    named = [word for word in left if word not in rounds]
+    here = [*some, *(name for its in some.values() for name in its)]
+    if unknown := [word for word in named if word not in here[len(some) :]]:
+        sys.exit(
+            f'No {kind} test that a container can run is called {", ".join(unknown)}. '
+            f'There are: {", ".join(here)}'
+        )
+    if len(rounds) > 2:
+        sys.exit('Of the rounds: the first one, and how many')
     words: list[str] = []
-    for folder, its in said['tests'].items():
-        some = [name for name, (need, *_) in its.items() if need == 'linux']
-        if some and folder.startswith(f'{kind}/'):
-            words += [*folder.split('/'), *([] if len(some) == len(its) else some)]
-    return ' '.join(words)
+    for part, its in some.items():
+        mine = [name for name in named if name in its] + (rounds if part == ROUNDS else [])
+        if mine or not left:
+            words += [kind, part, *(mine or ([] if len(its) == len(every[part]) else its))]
+    return shlex.join(words)
 
 
 def hand_over(to: Path) -> None:
@@ -141,16 +170,28 @@ def empty(folder: Path) -> Path:
     return folder
 
 
-def run(task: str) -> int:
+def understood(words: list[str]) -> tuple[str, list[str]]:
+    """Return the task that's asked for, and what's said about it after its name."""
+    its = [task for task in TASKS if words[: len(task.split())] == task.split()]
+    task = max(its, key=len, default='')
+    more = words[len(task.split()) :]
+    if not task or (more and '{tests}' not in TASKS[task]):
+        sys.exit(
+            f'There is no task {" ".join(words)}. There are: image, clear, {", ".join(TASKS)}'
+        )
+    return task, more
+
+
+def run(task: str, more: Sequence[str] = ()) -> int:
     """Do one task in a container of its own. Return how it ended."""
+    kind = task.split(maxsplit=1)[0]
+    command = READY + TASKS[task].format(tests=tests(kind, more))
     if not docker('images', '-q', image()):
         sys.exit('There is no image for these lists yet: container.py image')
     name = f'study-pane-{task.replace(" ", "-")}'
     if docker('ps', '-aq', '--filter', f'name=^{name}$'):
         sys.exit(f'{task} is running already. If it was left behind: container.py clear')
     out, code = empty(OUTSIDE / task.replace(' ', '.')), empty(OUTSIDE / f'code.{os.getpid()}')
-    kind = task.split(maxsplit=1)[0]
-    command = READY + TASKS[task].format(tests=tests(kind))
     try:
         hand_over(code)
         within = ('timeout', LONGEST, 'bash', '-c', command)
@@ -195,17 +236,15 @@ def main() -> int:
     p = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
-    p.add_argument('task', nargs='+', help='the name of a task, never a command')
-    task = ' '.join(p.parse_args().task)
+    p.add_argument('task', nargs='+', help='its name, never a command')
+    words = p.parse_args().task
     if shutil.which('docker') is None:
         sys.exit('Docker is missing: https://docs.docker.com/get-started/get-docker/')
-    if task == 'image':
+    if words == ['image']:
         return make()
-    if task == 'clear':
+    if words == ['clear']:
         return clear()
-    if task not in TASKS:
-        sys.exit(f'There is no task {task}. There are: image, clear, {", ".join(TASKS)}')
-    return run(task)
+    return run(*understood(words))
 
 
 if __name__ == '__main__':
