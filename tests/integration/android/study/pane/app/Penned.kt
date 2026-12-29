@@ -61,7 +61,13 @@ internal class Penned(private val on: Inside, more: Intent.() -> Unit = {}) {
   }
 
   /** Makes a touch at a place on the page, in points. */
-  fun touch(action: Int, x: Float, y: Float, tool: Int = PEN): MotionEvent {
+  fun touch(
+    action: Int,
+    x: Float,
+    y: Float,
+    tool: Int = PEN,
+    button: Int = 0,
+  ): MotionEvent {
     val by = page.width() / WIDE
     val at = MotionEvent.PointerCoords()
     at.x = page.left + x * by
@@ -72,8 +78,22 @@ internal class Penned(private val on: Inside, more: Intent.() -> Unit = {}) {
     its.toolType = tool
     val now = SystemClock.uptimeMillis()
     if (action == MotionEvent.ACTION_DOWN) began = now
-    val held = arrayOf(its)
-    return MotionEvent.obtain(began, now, action, 1, held, arrayOf(at), 0, 0, 1f, 1f, 0, 0, FROM, 0)
+    return MotionEvent.obtain(
+      began,
+      now,
+      action,
+      1,
+      arrayOf(its),
+      arrayOf(at),
+      0,
+      button,
+      1f,
+      1f,
+      0,
+      0,
+      FROM,
+      0,
+    )
   }
 
   /** Hands touches at these places to a tool, and lifts the pen in this way, or doesn't. */

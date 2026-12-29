@@ -22,7 +22,7 @@ internal class Docked(private val on: Inside) {
 
   /** Does all of it. */
   fun run() {
-    lists()
+    lists(context)
     places()
     turns()
     keeps()
@@ -30,28 +30,6 @@ internal class Docked(private val on: Inside) {
     follows()
     typed()
     noNote()
-  }
-
-  /** The list of vids and books, as the main screen's page keeps it, with a book that has turns. */
-  private fun lists() {
-    val white = IntArray(5) { Color.WHITE }
-    Inside.pdf(File(Store.here(context), FILE), *white)
-    val turns = JSONArray(listOf(1, 2, 4).map { JSONArray(listOf(it, it)) })
-    val section = { n: Int, turn: Int ->
-      JSONObject().put(ID, "test.999|s$n").put("title", "Section $n").put("turn", turn)
-    }
-    val sections = JSONArray(listOf(section(1, 1), section(2, 2), section(3, 0)))
-    val book =
-      JSONObject()
-        .put("file", FILE)
-        .put("title", "The book")
-        .put("turns", turns)
-        .put("sections", sections)
-        .put(WITH, Inside.WKSHT)
-    val kept = context.getSharedPreferences("vids", Context.MODE_PRIVATE)
-    val all = JSONObject(kept.getString("all", null) ?: "{}").put(BOOK, book)
-    all.put(BARE, JSONObject().put("file", FILE).put(WITH, Inside.WKSHT))
-    Store.vids(context, "$all")
   }
 
   private fun wksht(more: Intent.() -> Unit): WkshtActivity {
@@ -290,16 +268,40 @@ internal class Docked(private val on: Inside) {
     check(Note.word(NOTE) == "notes page" && Note.word(null) == "wksht")
   }
 
-  private companion object {
-    const val BARE = "test.999|bare"
+  companion object {
+    private const val BARE = "test.999|bare"
     const val BESIDE = "beside"
     const val BOOK = "test.999|wksht:ch.01:test"
     const val FILE = "test.999/source/reading/test/chapters/a.book.pdf"
-    const val HEAD = "Notes"
+    private const val HEAD = "Notes"
     const val ID = "key"
-    const val LEFT = "LEFT"
-    const val NOTE = "test.999/product/notes/lec/2026.12.22/test.999.2026.12.22.notes.pdf"
+    private const val LEFT = "LEFT"
+    private const val NOTE = "test.999/product/notes/lec/2026.12.22/test.999.2026.12.22.notes.pdf"
     const val OTHER = "test.999|vid:bbbbbbbbbbb"
-    const val WITH = "wksht"
+    private const val WITH = "wksht"
+
+    /**
+     * The list of vids and books, as the main screen's page keeps it, with a book that has turns.
+     */
+    fun lists(context: Context) {
+      val white = IntArray(5) { Color.WHITE }
+      Inside.pdf(File(Store.here(context), FILE), *white)
+      val turns = JSONArray(listOf(1, 2, 4).map { JSONArray(listOf(it, it)) })
+      val section = { n: Int, turn: Int ->
+        JSONObject().put(ID, "test.999|s$n").put("title", "Section $n").put("turn", turn)
+      }
+      val sections = JSONArray(listOf(section(1, 1), section(2, 2), section(3, 0)))
+      val book =
+        JSONObject()
+          .put("file", FILE)
+          .put("title", "The book")
+          .put("turns", turns)
+          .put("sections", sections)
+          .put(WITH, Inside.WKSHT)
+      val kept = context.getSharedPreferences("vids", Context.MODE_PRIVATE)
+      val all = JSONObject(kept.getString("all", null) ?: "{}").put(BOOK, book)
+      all.put(BARE, JSONObject().put("file", FILE).put(WITH, Inside.WKSHT))
+      Store.vids(context, "$all")
+    }
   }
 }

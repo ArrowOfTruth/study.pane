@@ -153,6 +153,10 @@ internal class Inside : Instrumentation() {
         "docked" to { on -> Docked(on).run() },
         "hearing" to { on -> Hearing(on).run() },
         "toolbox" to { on -> Toolbox(on).run() },
+        "quiet" to { on -> Quiet(on).run() },
+        "shapes" to { on -> Shapes(on).run() },
+        "redoing" to { on -> Redoing(on).run() },
+        "saving" to { on -> Saving(on).run() },
         "unlikely" to { on -> Unlikely(on).run() },
       )
 
