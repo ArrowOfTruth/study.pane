@@ -5431,6 +5431,11 @@ input[type='range']:focus-visible {
     flex-wrap: wrap;
   }
 
+  /* what doesn't fit beside a heading goes under it */
+  .calhead:not(.now2) {
+    flex-wrap: wrap;
+  }
+
   .big .now2 {
     padding-right: 52px;
   }
@@ -5459,6 +5464,10 @@ input[type='range']:focus-visible {
   .calhead .what {
     flex: 1 1 0;
     min-width: 0;
+  }
+
+  .calhead:not(.now2) .what {
+    min-width: min-content;
   }
 
   .calhead [data-k='today'] {
