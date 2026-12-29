@@ -59,6 +59,8 @@ internal class Saving(private val on: Inside) {
     saves(pen)
     val was = file.readBytes()
     pen.write(pen.stroke(x = 100f, y = 100f))
+    val aside = { File(context.filesDir, "unsaved").list().orEmpty().toList() }
+    check(aside().isEmpty()) { "${aside()} was there before" }
     for (why in listOf(FULL, null)) {
       on.main {
         desk.rest.touch()
@@ -67,7 +69,7 @@ internal class Saving(private val on: Inside) {
       on.wait(SAID) { says(desk).startsWith(LOST) }
       if (why != null) check(says(desk) == "$LOST: $why") { says(desk) }
       check(file.readBytes().contentEquals(was)) { "the wksht that was there is broken" }
-      check(!desk.paper.beside(copy = false).exists()) { "half a file is left behind" }
+      check(aside().isEmpty()) { "half a file is left behind: ${aside()}" }
       on.main { Its(desk.saves).get<Ground>("ground").say("") }
     }
     check(pen.sheet.isChanged()) { "it forgot that something isn't saved" }
