@@ -12,7 +12,18 @@
 // after that, such as what the pane saves as it closes, is brought over first.
 import fs from 'node:fs';
 import path from 'node:path';
-import {Cloud, Trouble, beside, hash, mb, passed} from './cloud.ts';
+import {
+  Cloud,
+  Trouble,
+  apart,
+  back,
+  beside,
+  hash,
+  hashNow,
+  into,
+  mb,
+  passed,
+} from './cloud.ts';
 import {joined} from '../progress.ts';
 import {OWN, courses} from '../where.ts';
 import {readOwn, wordsOf} from '../../shared/rules/sure.ts';
@@ -455,7 +466,8 @@ class Syncing {
   /** One of those. first: what was copied. h: what's in it now. */
   async brings(f: string, p: string, first: string | undefined, h: string) {
     const to = path.join(this.s.mine, ...p.split('/'));
-    const there = fs.existsSync(to) ? await hash(to) : null;
+    const seen = stat(to);
+    const there = seen ? await hash(to) : null;
     if (there === h) return;
     if (there !== null && there !== first) {
       // Read and written in one step, so nothing is saved in between
@@ -465,15 +477,25 @@ class Syncing {
         return;
       }
     }
-    const at = there === null || there === first ? to : beside(to);
+    const isOver = there !== null && there === first;
+    const at = there === null || isOver ? to : beside(to);
     fs.mkdirSync(path.dirname(at), {recursive: true});
-    const part = `${at}.tmp`;
+    const part = `${at}.part`;
     try {
       await fs.promises.copyFile(f, part);
       if ((await hash(part)) !== h) throw new Error('it was written meanwhile');
       const s = fs.statSync(f);
       fs.utimesSync(part, s.atime, s.mtime);
-      fs.renameSync(part, at);
+      // the one that's there gives way only as it was seen (cloud.ts)
+      const had = isOver && seen ? apart(to, seen) : null;
+      let isIn = false;
+      try {
+        isIn = (!isOver || !!had) && into(part, at);
+      } finally {
+        if (had && !fs.existsSync(to)) back(had, to);
+      }
+      if (had && (await hashNow(had)) === there) fs.rmSync(had);
+      if (!isIn) throw new Error('the one there was written meanwhile');
     } finally {
       fs.rmSync(part, {force: true});
     }

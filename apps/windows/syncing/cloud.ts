@@ -1396,6 +1396,7 @@ function whole(f: string, text: string) {
 export {
   Cloud,
   apart,
+  back,
   beside,
   day,
   dayOf,

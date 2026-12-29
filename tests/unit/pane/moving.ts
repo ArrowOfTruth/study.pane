@@ -124,6 +124,60 @@ void test("it never goes over what's newer in the new folder: both are there", a
   assert.ok(!fs.existsSync(from));
 });
 
+void test('what is written in the new folder just as something is brought over stays, and both are there', async t => {
+  for (const moment of ['before it is moved', 'anew', 'by a program']) {
+    const {from, to, make, trash, here, names, before} = ground(t);
+    assert.equal(await make(from).move(to), '');
+    before(WKSHT, 'written there');
+    const file = path.join(to, WKSHT);
+    const open = fs.openSync(file, 'r+');
+    const {renameSync} = fs;
+    let isDone = false;
+    const write = (now: string) => {
+      if (moment === now) put(file, 'newer');
+    };
+    t.mock.method(fs, 'renameSync', (a: string, b: string) => {
+      const isIt = !isDone && (a === file || b === file);
+      isDone ||= isIt;
+      if (isIt) write('before it is moved');
+      renameSync(a, b);
+      if (isIt && a === file) write('anew');
+      if (isIt && moment === 'by a program') fs.writeSync(open, 'newer', 0);
+    });
+    await make(to).clear(trash);
+    t.mock.restoreAll();
+    fs.closeSync(open);
+    await make(to).clear(trash); // the next start
+    assert.ok(isDone);
+    assert.deepEqual(names(WKSHT), ['a.copy.2.wksht.pdf', 'a.wksht.pdf']);
+    const both = [here(WKSHT), here(WKSHT.replace('a.w', 'a.copy.2.w'))];
+    assert.deepEqual(both.toSorted(), ['newer', 'written there'], moment);
+    assert.ok(!fs.existsSync(from), moment);
+  }
+});
+
+void test("what can't be put in the new folder just now leaves the one that's there in its place", async t => {
+  const {from, to, make, trash, here, names, before} = ground(t);
+  assert.equal(await make(from).move(to), '');
+  before(WKSHT, 'written there');
+  const {copyFileSync} = fs;
+  t.mock.method(fs, 'linkSync', () => {
+    throw Object.assign(new Error('no links'), {code: 'EPERM'});
+  });
+  t.mock.method(fs, 'copyFileSync', (a: string, b: string) => {
+    if (a.endsWith('.part')) throw new Error('the disk is full');
+    copyFileSync(a, b);
+  });
+  await make(to).clear(trash);
+  assert.deepEqual(names(WKSHT), ['a.wksht.pdf']);
+  assert.equal(here(WKSHT), 'first');
+  assert.ok(fs.existsSync(path.join(from, WKSHT)));
+  t.mock.restoreAll();
+  await make(to).clear(trash); // the next start
+  assert.equal(here(WKSHT), 'written there');
+  assert.ok(!fs.existsSync(from));
+});
+
 const DEVICES = path.posix.dirname(path.posix.dirname(MINE));
 const C = 'kite.101';
 /** This computer's own progress, answers, notes, and colors, in one folder. */
