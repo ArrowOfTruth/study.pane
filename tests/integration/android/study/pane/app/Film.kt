@@ -43,6 +43,7 @@ internal class Film(private val on: Inside) {
     hears()
     captions()
     moves()
+    narrows()
     ends()
     breaks()
     streams()
@@ -84,6 +85,8 @@ internal class Film(private val on: Inside) {
     check(key(KeyEvent.KEYCODE_MEDIA_PAUSE) && !plays())
     check(on.main { vid.headset(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_MEDIA_PLAY)) })
     check(!key(KeyEvent.KEYCODE_A) && !plays()) { "another key started it" }
+    val held = KeyEvent(0, 0, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_PLAY, 1)
+    check(on.main { vid.headset(held) } && !plays()) { "a button that's held counts twice" }
     check(key(KeyEvent.KEYCODE_HEADSETHOOK))
     on.wait("its hook starts it too", vid::isPlaying)
     val plug = Its(vid).get<BroadcastReceiver>("unplugged")
@@ -124,9 +127,32 @@ internal class Film(private val on: Inside) {
       on.waitForIdleSync()
     }
     on.wait("it's near its middle") { Its(vid).ask<Int>("now") in 15_000..25_000 }
-    repeat(6) { on.press("Speed") }
+    val speeds =
+      List(6) {
+        on.press("Speed")
+        Its(vid).get<MediaPlayer>(PLAYER).playbackParams.speed == Its(vid).ask<Float>("rate")
+      }
+    check(plays() && speeds.all { it }) { "it plays on as fast as before" }
     on.press("10 seconds ahead")
     on.press("10 seconds back")
+  }
+
+  /** In a narrow window the timeline has the room: only where it is shows, and not its length. */
+  private fun narrows() {
+    val time = Its(vid).get<TextView>("time")
+    val says = { dp: Int ->
+      on.main {
+        vid.right = vid.left + Look.px(context, dp.toFloat())
+        Its(vid).call(CLOCK, 21_000)
+        time.text.toString()
+      }
+    }
+    check(says(280) == "0:21") { "in a narrow one it says ${time.text}" }
+    check(says(300).startsWith("0:21 / ")) { "it says ${time.text}" }
+    Its(vid).set(READY, false)
+    check(says(300).isEmpty()) { "it says ${time.text}, and there's no vid" }
+    Its(vid).set(READY, true)
+    on.main { vid.requestLayout() }
   }
 
   /** Its end, and beginning again. */

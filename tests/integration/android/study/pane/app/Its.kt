@@ -25,6 +25,10 @@ internal class Its(private val of: Any) {
   /** Gives what's in one of its own places, or nothing. */
   fun find(name: String): Any? = place(name).get(of)
 
+  /** Gives what's made the first time it's needed. */
+  inline fun <reified T : Any> lazy(name: String): T =
+    checkNotNull(get<Lazy<*>>("$name\$delegate").value as? T) { "nothing like that in $name" }
+
   /** Gives what's in one of its own places. */
   inline fun <reified T : Any> get(name: String): T =
     checkNotNull(find(name) as? T) { "nothing like that in $name" }

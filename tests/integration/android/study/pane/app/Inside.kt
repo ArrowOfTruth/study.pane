@@ -128,6 +128,24 @@ internal class Inside : Instrumentation() {
     }
   }
 
+  /**
+   * Has the computer that's connected to the tablet do this with adb, and waits for it.
+   *
+   * An app may not switch the Wi-Fi off or hang up. inside.py looks for this file, and takes it
+   * away once it's done.
+   */
+  fun asks(what: String) {
+    val file = File(targetContext.filesDir, "ask")
+    val part = File(file.path + ".part")
+    part.writeText(what)
+    check(part.renameTo(file)) { "it can't be asked" }
+    val end = SystemClock.uptimeMillis() + LONGEST
+    while (file.exists()) {
+      check(SystemClock.uptimeMillis() < end) { "nobody did it: $what" }
+      SystemClock.sleep(50)
+    }
+  }
+
   private fun windows(): List<View> = WindowInspector.getGlobalWindowViews().asReversed()
 
   /** Finds what has this name or these words, in a view. */
@@ -154,8 +172,11 @@ internal class Inside : Instrumentation() {
         "hearing" to { on -> Hearing(on).run() },
         "toolbox" to { on -> Toolbox(on).run() },
         "quiet" to { on -> Quiet(on).run() },
+        "called" to { on -> Called(on).run() },
         "shapes" to { on -> Shapes(on).run() },
         "redoing" to { on -> Redoing(on).run() },
+        "lending" to { on -> Lending(on).run() },
+        "listing" to { on -> Listing(on).run() },
         "saving" to { on -> Saving(on).run() },
         "unlikely" to { on -> Unlikely(on).run() },
       )
@@ -208,13 +229,14 @@ internal class Inside : Instrumentation() {
     /**
      * Has the app think you signed in to OneDrive.
      *
-     * Its pass is worth nothing, and what it asks goes to this device itself, where nobody answers.
+     * Its pass is worth nothing, and what it asks goes to this device itself, where nobody answers,
+     * or a test's own stand-in does.
      */
-    fun signIn(context: Context) {
+    fun signIn(context: Context, at: String = "http://127.0.0.1:9") {
       Its(Account).set("until", Long.MAX_VALUE)
       Its(Account).set("pass", to = "none")
       context.getSharedPreferences("onedrive", Context.MODE_PRIVATE).edit(commit = true) {
-        putString("test.server", "http://127.0.0.1:9")
+        putString("test.server", at)
         putString("token", "none")
         putString("gave", "Files.ReadWrite offline_access")
       }

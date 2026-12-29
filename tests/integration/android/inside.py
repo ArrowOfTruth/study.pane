@@ -6,6 +6,7 @@ that's broken, a save that fails. Part of tablet.py, which runs them.
 
 import json
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor, wait
 from types import FunctionType
 
 from device import APP, FILM, KEY, ROOT, SAID, adb, push, until
@@ -18,6 +19,9 @@ LINES = [
     [30, 39, 'of the whole kite.'],
 ]
 
+CALLER = '5550100'  # a number that's kept for made-up calls
+ASKS = f'/data/data/{APP}/files/ask'  # what a test asks of this computer (Inside.asks)
+
 
 def film() -> None:
     """Put the vid and its captions there, and have the main screen make its list."""
@@ -27,13 +31,43 @@ def film() -> None:
     until(lambda: KEY in kept('vids').get('all', ''), 'the list of vids')
 
 
-def test(name: str, before: Callable[[], None]) -> FunctionType:
+def called() -> None:
+    """Have the phone ring."""
+    film()
+    adb('emu', 'gsm', 'call', CALLER)
+    until(lambda: 'mCallState=1' in sh('dumpsys telephony.registry'), 'the call')
+
+
+def over() -> None:
+    """End the call, also when the test didn't get that far."""
+    adb('emu', 'gsm', 'cancel', CALLER, check=False)
+
+
+def helps() -> None:
+    """Do what an app may not do itself, such as switching the Wi-Fi off, when its test asks."""
+    if asked := sh(f'cat {ASKS} 2>/dev/null').split():
+        adb(*asked)
+        sh(f'rm {ASKS}')
+
+
+def test(
+    name: str, before: Callable[[], None], after: Callable[[], None] | None = None
+) -> FunctionType:
     """Make the test that runs this one there."""
 
     def run() -> None:
-        before()
-        said = adb('shell', f'am instrument -w -e test {name} {APP}/.Inside').decode()
-        assert 'said=fine' in said, said
+        try:
+            before()
+            with ThreadPoolExecutor() as beside:
+                its = beside.submit(adb, 'shell', f'am instrument -w -e test {name} {APP}/.Inside')
+                while not its.done():
+                    helps()
+                    wait([its], timeout=0.2)
+            said = its.result().decode()
+            assert 'said=fine' in said, said
+        finally:
+            if after:
+                after()
 
     run.__name__ = f'inside_{name}'
     run.__doc__ = f'Run {name.capitalize()}.kt inside the app.'
@@ -46,7 +80,9 @@ def begun() -> None:
 
 INSIDE = [
     *(test(name, film) for name in ('alone', 'film', 'docked', 'quiet')),
+    test('called', called, over),
     *(test(name, begun) for name in ('choosing', 'panel', 'reading', 'sharing', 'writing')),
     *(test(name, begun) for name in ('shapes', 'redoing', 'saving')),
+    *(test(name, begun) for name in ('lending', 'listing')),
     *(test(name, begun) for name in ('hearing', 'toolbox', 'unlikely', 'between', 'setting')),
 ]
