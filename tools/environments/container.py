@@ -4,6 +4,8 @@
                                                             internet
     python tools/environments/container.py checks [FOLDER]  standards.py check, on this repo or
                                                             on another one
+    python tools/environments/container.py fix [FOLDER]     standards.py fix: what a tool can
+                                                            correct safely
     python tools/environments/container.py tools            plant a fault for each check, which has
                                                             to find it
     python tools/environments/container.py unit             the unit tests that need only the tools
@@ -24,6 +26,9 @@ containers/<task>/ of the folder for what is tried (AWAY in where.py), and what 
 After a type of tests, what run.py takes for it, or only the names: unit pane, unit container
 updates, integration syncing 4000 300. Whatever isn't in kinds.json stops it before it starts.
 
+A container never writes to the code, for fix either: it gives out a patch, which is put in here.
+Only if it changes nothing but files that were handed over, and those are still as they were.
+
 Another repo can be private. So only the files that a check reads are handed over, what it says is
 printed and kept nowhere, and its name isn't told either: in the container it's called another.
 
@@ -32,6 +37,7 @@ A task uses 6 processors at most, or fewer with PANE_PROCESSORS=4.
 """
 
 import argparse
+import filecmp
 import hashlib
 import json
 import os
@@ -76,13 +82,18 @@ OWN, OTHER = 'study.pane', 'another'  # what the two are called in the container
 # What stands before each task: its own copy of the code, as Git has it: a file from Windows would
 # come as a program. And some tools ask Git which files there are
 READY = 'cp -r --no-preserve=mode /code/. .. && git init -q && '
-# For another repo Git knows every file, also one that .gitignore names and that's in it anyway
+# For another repo Git knows every file, also one that .gitignore names and that's in it anyway.
+# And for a patch it knows how each was handed over
 KNOWN = (
     'git init -q {at} && git -C {at} config core.fileMode false && '
     'git --git-dir="$PWD/{at}/.git" -C /code/{name} --work-tree=. add -Af . && '
 )
 TASKS = {
     'checks': 'python tools/code.standards/standards.py check {at}',
+    'fix': (
+        'python tools/code.standards/standards.py fix {at} && '
+        'git -C {at} diff --no-color --no-ext-diff --no-renames > /out/fix.patch'
+    ),
     'tools': 'python tools/code.standards/standards.py test',
     'unit': 'python tests/run.py {tests}',
     'integration': 'python tests/run.py {tests}',
@@ -244,12 +255,41 @@ def understood(words: list[str]) -> tuple[str, list[str]]:
     return task, more
 
 
+def put_in(patch: Path, was: Path, its: Another) -> int:
+    """Correct the files here as the container did. was: what it was given. Return how it ended.
+
+    All of it or nothing, and never a file that's new, gone, or renamed.
+    """
+    if not patch.stat().st_size:
+        print('Nothing to correct')
+        return 0
+    # line ends stay as they are, whatever this computer's Git does with them
+    apply = (*its.git, '-c', 'core.autocrlf=false', 'apply')
+    counted = repo.git(*apply, '--numstat', '-z', str(patch)).split('\0')
+    names = [line.split('\t', 2)[2] for line in counted if line]
+    more = repo.git(*apply, '--summary', str(patch))
+    if more or not all((was / name).is_file() for name in names):
+        sys.exit(
+            f'NOT CORRECTED. It does more than change the files it was given: {patch}\n{more}'
+        )
+    if since := [
+        name
+        for name in names
+        if not (its.top / name).is_file()
+        or not filecmp.cmp(was / name, its.top / name, shallow=False)
+    ]:
+        sys.exit(f'NOT CORRECTED. These changed meanwhile, so run it again: {", ".join(since)}')
+    repo.git(*apply, str(patch))
+    print('\n'.join(f'corrected {name}' for name in names))
+    return 0
+
+
 def run(task: str, more: Sequence[str] = ()) -> int:
     """Do one task in a container of its own. Return how it ended."""
     kind, called = task.split(maxsplit=1)[0], task.replace(' ', '.')
     its = meant(more) if '{at}' in TASKS[task] else None
     where = {'at': f'../{OTHER}', 'name': OTHER} if its else {'at': '.', 'name': OWN}
-    command = READY + (KNOWN if its else '') + TASKS[task]
+    command = READY + (KNOWN if its or task == 'fix' else '') + TASKS[task]
     command = command.format(tests=tests(kind, more) if '{tests}' in command else '', **where)
     if not docker('images', '-q', image()):
         sys.exit('There is no image for these lists yet: container.py image')
@@ -264,7 +304,10 @@ def run(task: str, more: Sequence[str] = ()) -> int:
             hand_over_another(its, code)
         inside = ('timeout', LONGEST, 'bash', '-c', command)
         p = compose(code, out, 'run', '--rm', '-T', '--name', name, 'tools', *inside)
-        return told(p, Path(os.devnull) if its else out / 'log.txt')
+        ended = told(p, Path(os.devnull) if its else out / 'log.txt')
+        if task == 'fix' and not ended:
+            return put_in(out / 'fix.patch', code / where['name'], its or another(PANE))
+        return ended
     finally:  # also when it's stopped: docker's own --rm does the rest
         subprocess.run(['docker', 'rm', '-f', name], capture_output=True, check=False)
         for folder in (code, *([out] if its else [])):

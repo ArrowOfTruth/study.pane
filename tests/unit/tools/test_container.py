@@ -9,7 +9,7 @@ import subprocess
 import sys
 from pathlib import Path
 from types import SimpleNamespace
-from typing import override
+from typing import TYPE_CHECKING, override
 from unittest import mock
 
 import container
@@ -17,6 +17,9 @@ import kinds
 import run
 import standards
 from standins import Case, Programs
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 RUN, POPEN = subprocess.run, subprocess.Popen  # the real ones, for the tests that need Git
 PUBLIC = ('readme.md', 'apps/a.js', 'tools/build/b.py')
@@ -110,12 +113,14 @@ class Tasks(Made):
 
     def test_a_task_gets_nothing_but_its_own_command(self) -> None:
         """A task gets nothing but its own command."""
+        self.instead(container, put_in=lambda *_: 0, another=lambda _: None)
         for task, its in container.TASKS.items():
             self.stops('0', self.go, *task.split())
             name = f'study-pane-{task.replace(" ", "-")}'
             # the made-up list has none of the other types
             tests = 'unit a' if task == 'unit' else ''
-            command = container.READY + its.format(tests=tests, at='.')
+            ready = container.READY + (container.KNOWN if task == 'fix' else '')
+            command = (ready + its).format(tests=tests, at='.', name='study.pane')
             self.assertEqual(
                 self.composed[-1],
                 [
@@ -273,8 +278,8 @@ class Given(Made):
         self.assertEqual(re.findall(r'(?m)^ {2}(\w+):', text), ['tools'])
 
 
-class Another(Made):
-    """Another repo: what of it is handed over, and that nothing of it stays."""
+class Course(Made):
+    """Another repo, private, with its history in another folder than its files."""
 
     @override
     def setUp(self) -> None:
@@ -309,6 +314,10 @@ class Another(Made):
             return self.has.get(words[1], '')
         ended = git(words, check=False)
         return ended.returncode or ended.stdout
+
+
+class Another(Course):
+    """Another repo: what of it is handed over, and that nothing of it stays."""
 
     def of_it(self) -> set[str]:
         """Return what of the course was handed over."""
@@ -359,6 +368,93 @@ class Another(Made):
             self.assertRegex(name, container.READ)
         for check in standards.CHECKS:
             self.assertTrue(any(check.files.search(name) for name in planted), check.name)
+
+
+class Fixing(Course):
+    """What a tool corrects: a container gives out a patch, and it's put in here."""
+
+    @override
+    def setUp(self) -> None:
+        super().setUp()
+        git(['git', 'init', '-q', str(container.PANE)])
+        self.instead(container.repo, files=lambda: list(PUBLIC))
+        self.corrects: Callable[[Path], object] = lambda _: None
+        self.meanwhile: Callable[[], object] = lambda: None
+
+    @override
+    def started(self, command: list[str], env: dict[str, str], **_: object) -> SimpleNamespace:
+        """Do what the container does: correct a copy, and give out what changed."""
+        its = super().started(command, env)
+        name = 'another' if 'study-pane-fix-another' in command else 'study.pane'
+        copy = self.folder / f'inside.{len(self.composed)}'
+        container.shutil.copytree(Path(env['CODE']) / name, copy)
+        git(['git', 'init', '-q', str(copy)])
+        git(['git', '-C', str(copy), 'add', '-Af', '.'])
+        self.corrects(copy)
+        git(['git', '-C', str(copy), 'add', '-fN', '--ignore-removal', '.'])
+        says = git(['git', '-C', str(copy), 'diff', '--no-renames']).stdout
+        (Path(env['OUT']) / 'fix.patch').write_text(says, encoding='utf-8', newline='\n')
+        self.meanwhile()
+        return its
+
+    def test_it_is_put_in_here(self) -> None:
+        """It's put in here, and it says which files changed."""
+        self.corrects = lambda at: (at / 'apps/a.js').write_text('corrected\n')
+        self.stops('0', self.go, 'fix')
+        self.assertEqual((container.PANE / 'apps/a.js').read_text(), 'corrected\n')
+        self.assertIn('corrected apps/a.js\n', self.printed.getvalue())
+        self.assertNotIn('readme.md', self.printed.getvalue())
+        self.assertIn('git -C . diff', self.composed[-1][-1])
+
+    def test_of_another_repo_too(self) -> None:
+        """Of another repo too, and then the patch is gone."""
+        self.corrects = lambda at: (at / 'maps/a.html').write_text('corrected\n')
+        self.stops('0', self.go, 'fix', str(self.history))
+        self.assertEqual((self.course / 'maps/a.html').read_text(), 'corrected\n')
+        self.assertEqual(self.git('diff', '--name-only').split(), ['maps/a.html'])
+        self.assertEqual(list(self.away.iterdir()), [])
+
+    def test_nothing_to_correct(self) -> None:
+        """Nothing to correct, or it failed: nothing is put in."""
+        self.stops('0', self.go, 'fix')
+        self.assertIn('Nothing to correct', self.printed.getvalue())
+        self.corrects = lambda at: (at / 'apps/a.js').write_text('half of it')
+        self.ends = 1
+        self.stops('1', self.go, 'fix')
+        self.assertEqual((container.PANE / 'apps/a.js').read_text(), 'apps/a.js')
+
+    def test_a_file_that_changed_meanwhile(self) -> None:
+        """With a file that changed meanwhile, nothing is put in, in the others neither."""
+
+        def corrects(at: Path) -> None:
+            for name in PUBLIC:
+                (at / name).write_text('corrected\n')
+
+        self.corrects = corrects
+        self.meanwhile = lambda: self.put('repo/readme.md', 'mine')
+        self.stops('These changed meanwhile, so run it again: readme.md', self.go, 'fix')
+        self.assertEqual((container.PANE / 'readme.md').read_text(), 'mine')
+        self.assertEqual((container.PANE / 'apps/a.js').read_text(), 'apps/a.js')
+
+    def test_only_files_that_it_was_given_are_changed(self) -> None:
+        """Only files that it was given are changed: none is new, and none is gone."""
+        for corrects in (
+            lambda at: (at / 'new.py').write_text('x = 1\n'),
+            lambda at: (at / 'apps/a.js').unlink(),
+        ):
+            self.corrects = corrects
+            self.stops('It does more than change the files', self.go, 'fix')
+        self.put('repo/mine.txt', 'never handed over\n')
+        one = '--- a/mine.txt\n+++ b/mine.txt\n@@ -1 +1 @@\n-never handed over\n+x\n'
+        patch, was = self.put('patch', one), self.folder / 'was'
+        its = container.another(container.PANE)
+        self.stops('It does more than change', container.put_in, patch, was, its)
+        was.mkdir()
+        self.put('patch', one.replace('mine.txt', '../repo/mine.txt'))
+        self.stops('git -C', container.put_in, patch, was, its)
+        self.assertEqual((container.PANE / 'mine.txt').read_text(), 'never handed over\n')
+        self.assertFalse((container.PANE / 'new.py').exists())
+        self.assertTrue((container.PANE / 'apps/a.js').exists())
 
 
 class Image(Made):
