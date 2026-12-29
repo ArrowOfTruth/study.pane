@@ -112,7 +112,9 @@ internal class Docked(private val on: Inside) {
       on.wait(what, isSo)
     }
     meets("the book after the wksht", { desk.sheet.go(1) }) { book.now() == 2 }
+    on.main { desk.sheet.fit(high = true) }
     meets("the wksht after the book", { book.go(4) }) { desk.sheet.page() == 3 }
+    high("turned by the book", screen, at = 3)
     check(book.wksht(0) == 0 && book.start(9) == 0 && book.turns())
     on.main { desk.together.follow() }
     meets("the book alone", { book.go(1) }) { book.now() == 1 }
@@ -168,15 +170,20 @@ internal class Docked(private val on: Inside) {
   }
 
   /** Checks that the page you were at comes to be as high as its room, and stays so. */
-  private fun high(what: String, screen: WkshtActivity) {
+  private fun high(what: String, screen: WkshtActivity, at: Int = LEFT_AT) {
+    val desk = checkNotNull(screen.desk)
+    val isSo = {
+      val tall = desk.lasso.page(desk.sheet.page())?.height() ?: 0f
+      desk.sheet.page() == at && abs(tall - checkNotNull(desk.sheet.pdf).height) < 2
+    }
+    val end = SystemClock.uptimeMillis() + LONGEST
+    while (!on.main(isSo) && SystemClock.uptimeMillis() < end) SystemClock.sleep(50)
     SystemClock.sleep(FITS)
     on.main {
-      val desk = checkNotNull(screen.desk)
-      val page = desk.sheet.page()
-      val place = checkNotNull(desk.lasso.page(page)) { "$what: page $page is nowhere" }
-      val room = checkNotNull(desk.sheet.pdf)
-      val isHigh = abs(place.height() - room.height) < 2
-      check(page == LEFT_AT && isHigh) {
+      check(isSo()) {
+        val page = desk.sheet.page()
+        val place = checkNotNull(desk.lasso.page(page)) { "$what: page $page is nowhere" }
+        val room = checkNotNull(desk.sheet.pdf)
         "$what: page $page is at $place, in ${room.width} by ${room.height}"
       }
     }
@@ -194,7 +201,12 @@ internal class Docked(private val on: Inside) {
     rests(screen)
     val next =
       on.opens(WkshtActivity::class) {
-        check(WkshtActivity.take(Inside.WKSHT) { true }) { "it didn't take the newer copy" }
+        // The app is asked again too: something can have touched the page only just now
+        val end = SystemClock.uptimeMillis() + LONGEST
+        while (!WkshtActivity.take(Inside.WKSHT) { true }) {
+          check(SystemClock.uptimeMillis() < end) { "it didn't take the newer copy" }
+          rests(screen)
+        }
         on.main { screen.dispatchTouchEvent(Inside.touch(MotionEvent.ACTION_DOWN)) }
       }
     on.wait("the wksht again") { next.desk?.run { sheet.isReady } == true }
@@ -233,8 +245,22 @@ internal class Docked(private val on: Inside) {
       }
     }
     turn(null)
+    on.main { desk.sheet.fit(high = true) }
     turn(there)
     on.wait("the vid's page") { desk.sheet.page() == 2 }
+    high("turned by the vid", screen, at = 2)
+    // Again before the page is there, as when you jump in the vid
+    for (page in listOf(1, 2)) turn(there.copy(page = page))
+    high("turned twice at once", screen, at = 1)
+    on.main { checkNotNull(desk.sheet.pdf).run { zoom *= CLOSER } }
+    turn(there)
+    on.wait("the vid's page, closer") { desk.sheet.page() == 2 }
+    SystemClock.sleep(FITS)
+    on.main {
+      val place = checkNotNull(desk.lasso.page(2))
+      val room = checkNotNull(desk.sheet.pdf).width
+      check(abs(place.width() - room) < 2) { "zoomed by hand, then turned: $place in $room" }
+    }
     turn(there)
     turn(there.copy(page = 0))
     turn(there.copy(key = "$OTHER.none", path = "none"))
@@ -295,9 +321,13 @@ internal class Docked(private val on: Inside) {
   }
 
   companion object {
+    private const val CLOSER = 1.3f
     private const val BARE = "test.999|bare"
     const val BESIDE = "beside"
     const val BOOK = "test.999|wksht:ch.01:test"
+
+    /** How long something may take that has to happen, in ms. */
+    private const val LONGEST = 20_000L
 
     /** Longer than it takes to fit a page (Side), in ms. */
     private const val FITS = 1400L

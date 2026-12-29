@@ -71,7 +71,7 @@ internal class Side(private val desk: Desk, private val ground: Ground, private 
   }
 
   /** Says whether the page is still as the last fit by height made it, and nobody zoomed since. */
-  private fun isStillHigh(): Boolean =
+  fun isStillHigh(): Boolean =
     if (next >= 0) isHeldHigh else highAt > 0 && abs(sheet.zoom() / highAt - 1) < NEAR
 
   /** Says whether a touch is on the window. */

@@ -81,6 +81,9 @@ internal class Sheet : EditablePdfViewerFragment(), Lasso.Home {
   /** The steps that wait: whether each is a Redo. */
   private val steps = ArrayDeque<Boolean>()
 
+  /** Whether the page it was turned to still has to be made as high as the screen. */
+  private var isRising = false
+
   /** Whether a save goes on, beside the screen's own work (apply). */
   private var isBeside = false
 
@@ -168,9 +171,23 @@ internal class Sheet : EditablePdfViewerFragment(), Lasso.Home {
   fun go(to: Int) {
     val pdf = pdf
     if (!isReady || pdf == null) return
+    isRising = false
     aim = to.coerceIn(0, pages - 1)
     desk?.run { side.asked(aim) }
     Guard.sized(pdf) { pdf.scrollToPage(aim) }
+  }
+
+  /**
+   * Turns to a page, from 0, as the vid or the book beside it does.
+   *
+   * One that was as high as the screen stays so. That may still be on its way from the turn before.
+   */
+  fun turn(to: Int) {
+    val isHigh = isRising || desk?.run { side.isStillHigh() } == true
+    go(to)
+    if (!isHigh) return
+    isRising = true
+    high(aim)
   }
 
   /** Gives the page that shows the most, and the first of them when some show as much. */
@@ -222,6 +239,7 @@ internal class Sheet : EditablePdfViewerFragment(), Lasso.Home {
       )
     val isWhole = place.height() * more <= tall + 1
     desk.side.fitted(high, zoom)
+    isRising = false
     desk.lasso.clear()
     pdf.zoom = zoom
     pdf.scrollTo(x = x.roundToInt(), y = y.roundToInt())
@@ -242,6 +260,8 @@ internal class Sheet : EditablePdfViewerFragment(), Lasso.Home {
       fit(high = true)
     } else if (tries > 0 && aim == to && desk?.run { rest.isDown } == false) {
       pdf.postDelayed({ high(to, tries - 1) }, SOON)
+    } else if (aim == to) {
+      isRising = false
     }
   }
 

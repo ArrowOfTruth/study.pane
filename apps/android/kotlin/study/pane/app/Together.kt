@@ -88,7 +88,7 @@ internal class Together(private val desk: Desk) {
   private fun go(page: Int) {
     if (page <= 0 || page == turned) return
     turned = page
-    if (sheet.page() != page - 1) sheet.go(page - 1)
+    if (sheet.page() != page - 1) sheet.turn(page - 1)
   }
 
   private fun open(there: Follow.Vid) {
@@ -154,7 +154,7 @@ internal class Together(private val desk: Desk) {
       bookAt = at
       val to = if (isThere) 0 else book.wksht(at)
       if (to > 0) {
-        sheet.go(to - 1)
+        sheet.turn(to - 1)
         sent(Sent.WKSHT)
       }
     }
