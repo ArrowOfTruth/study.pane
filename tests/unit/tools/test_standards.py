@@ -1,12 +1,15 @@
 """Tests of tools/code.standards/standards.py: getting the tools, and what it says of theirs.
 
 Whether each tool finds a fault is in its own test (standards.py test), which starts them all.
+What coverage judges is tried with the real tools, at the end.
 """
 
 import hashlib
 import io
 import json
 import os
+import shutil
+import subprocess
 import sys
 import tarfile
 import threading
@@ -14,9 +17,10 @@ import urllib.request
 import zipfile
 from pathlib import Path
 from types import SimpleNamespace
-from typing import override
+from typing import cast, override
 from unittest import mock
 
+import covered
 import standards
 from standins import PANE, Case, Programs, Site
 
@@ -282,3 +286,205 @@ class Commands(Case):
         self.instead(standards, run=lambda *_: (0, said))
         check = next(its for its in standards.CHECKS if its.name == 'detekt')
         self.assertEqual(standards.look(check, self.folder), (False, said))
+
+
+# ten ifs, so 20 branches: n of -1 goes past each of them, and n of 100 into each
+TEN = 'def f(n):\n' + ''.join(f'    if n > {i}:\n        n += 1\n' for i in range(10))
+SCRIPT = TEN + '    return n\n'
+ONE_WAY_MORE = TEN + '    if n > 999:\n        n = 0\n    return n\n'  # 22 branches
+WHO = (
+    *('-c', 'user.name=a', '-c', 'user.email=a@a.invalid'),
+    *('-c', 'commit.gpgsign=false', '-c', 'core.hooksPath=none'),
+)
+
+
+class Coverage(Case):
+    """standards.py coverage, with real Git, coverage.py, and diff-cover on a made-up repo."""
+
+    repo: Path
+
+    @override
+    def setUp(self) -> None:
+        super().setUp()
+        self.repo = self.folder / 'repo'
+        self.repo.mkdir()
+        self.enterContext(mock.patch.dict(os.environ, PANE_MEASURED=str(self.folder / 'ran')))
+        self.git('init', '-q')
+
+    def git(self, *a: str) -> None:
+        """Ask Git something of the made-up repo."""
+        subprocess.run(['git', '-C', str(self.repo), *WHO, *a], check=True, capture_output=True)
+
+    def write(self, name: str, text: str) -> None:
+        """Write a file of the made-up repo."""
+        self.put(f'repo/{name}', text)
+
+    def commit(self, **files: str) -> None:
+        """Commit these files: their names with _ for the dot."""
+        for name, text in files.items():
+            self.write('.'.join(name.rsplit('_', 1)), text)
+        self.git('add', '-A')
+        self.git('commit', '-qm', 'a')
+
+    def measure(self, *numbers: int) -> None:
+        """Measure from nothing a test that calls the script with these numbers."""
+        shutil.rmtree(self.folder / 'ran', ignore_errors=True)
+        self.write('a_tests.py', f'from a import f\n\nfor n in {numbers}:\n    f(n)\n')
+        self.assertEqual(covered.run(['python', str(self.repo / 'a_tests.py')], self.repo), 0)
+
+    def judged(self, since: str = 'HEAD', *, release: bool = False) -> tuple[bool, str]:
+        """Judge it. Give whether all is well, and what was said."""
+        before = len(self.printed.getvalue())
+        well = standards.coverage(self.repo, since, release=release)
+        return well, self.printed.getvalue()[before:]
+
+    def record(self) -> dict[str, float]:
+        """Return what's kept as the last release's."""
+        file = self.repo / standards.RECORD
+        text = file.read_text(encoding='utf-8') if file.exists() else '{}'
+        return cast('dict[str, float]', json.loads(text))
+
+    def test_one_that_is_fine(self) -> None:
+        """One that is fine: and a release keeps its numbers."""
+        self.commit(a_py=SCRIPT)
+        self.measure(-1, 100)
+        well, said = self.judged()
+        self.assertTrue(well, said)
+        self.assertIn('ok    Python: 100.00% of 20 branches\n', said)
+        self.assertIn('ok    every new and changed line since HEAD is reached by a test', said)
+        self.assertIn('No release has kept its numbers yet', said)
+        self.assertEqual(self.record(), {}, 'only a release writes it')
+        self.assertTrue(self.judged(release=True)[0])
+        self.assertEqual(self.record(), {'Python': 100.0})
+        self.assertIn('(the last release had 100.00%)', self.judged()[1])
+
+    def test_under_90(self) -> None:
+        """Under 90: and no release keeps that."""
+        self.commit(a_py=SCRIPT)
+        self.measure(100)
+        well, said = self.judged(release=True)
+        self.assertFalse(well, said)
+        self.assertIn(
+            'ERROR Python: 50.00% of 20 branches, and 90% is the least: 8 more to reach', said
+        )
+        self.assertIn('Nothing was kept', said)
+        self.assertEqual(self.record(), {})
+
+    def test_lower_than_the_last_release(self) -> None:
+        """Lower than the last release, though over 90."""
+        self.commit(a_py=ONE_WAY_MORE)
+        self.write(standards.RECORD, '{"Python": 100.0}\n')
+        self.git('add', '-A')
+        self.git('commit', '-qm', 'released')
+        self.measure(-1, 100)
+        well, said = self.judged()
+        self.assertFalse(well, said)
+        self.assertIn(
+            'ERROR Python: 95.45% of 22 branches, and lower than the last release, '
+            'which had 100.00%',
+            said,
+        )
+        # and lowering what's kept doesn't get it through
+        self.write(standards.RECORD, '{"Python": 90.0}\n')
+        well, said = self.judged()
+        self.assertFalse(well, said)
+        self.assertIn('it had 100.0% for Python at HEAD, and now says 90.0%', said)
+
+    def test_a_changed_line_that_no_test_reaches(self) -> None:
+        """A changed line that no test reaches, committed or not."""
+        self.commit(a_py=SCRIPT)
+        self.write('a.py', SCRIPT + '\n\ndef g():\n    return 1\n')
+        self.write('b.py', 'def h():\n    return 2\n')  # new, and nothing ran it
+        self.measure(-1, 100)
+        well, said = self.judged()
+        self.assertFalse(well, said)
+        self.assertIn('ok    Python: 100.00% of 20 branches\n', said)
+        self.assertIn('    a.py: 26\n    b.py: 1-2\n', said)
+        self.git('add', 'a.py', 'b.py')
+        self.git('commit', '-qm', 'more')
+        self.assertIn('    a.py: 26\n    b.py: 1-2\n', self.judged('HEAD~1')[1])
+        self.assertTrue(self.judged('HEAD')[0], 'nothing is new since this commit')
+
+    def test_numbers_of_older_code(self) -> None:
+        """Numbers of older code say nothing about a line that changed since."""
+        self.commit(a_py=SCRIPT)
+        self.measure(-1, 100)
+        self.write('a.py', SCRIPT.replace('n += 1', 'n += 2'))
+        well, said = self.judged()
+        self.assertFalse(well, said)
+        self.assertIn('a.py: the numbers are not of the code as it is now', said)
+
+    def test_what_nothing_measures(self) -> None:
+        """A language that nothing measures is not taken for reached."""
+        self.commit(a_py=SCRIPT, b_js='export const b = 1;\n')
+        self.measure(-1, 100)
+        well, said = self.judged()
+        self.assertFalse(well, said)
+        self.assertIn('ERROR JavaScript: nothing was measured of it', said)
+
+    def test_a_script_that_coverage_py_passes_over(self) -> None:
+        """A new script that no number names, such as one with a dot in its name, is said."""
+        self.commit(a_py=SCRIPT)
+        self.write('c.d.py', 'x = 1\n')
+        self.measure(-1, 100)
+        well, said = self.judged()
+        self.assertFalse(well, said)
+        self.assertIn('c.d.py: nothing was measured of it', said)
+
+    def test_a_script_in_no_measured_folder(self) -> None:
+        """A new script in a folder of the pane's that isn't measured is said."""
+        self.put('tools/new.folder/a.py', 'x = 1\n')
+        self.put('tests/new.py', 'x = 1\n')
+        names = ['tools/new.folder/a.py', 'tests/new.py', 'tools/gone.py', 'readme.md']
+        self.instead(standards, changed=lambda *_: names, diff_cover=lambda *_: {})
+        self.instead(standards, top=lambda _: self.folder)
+        self.instead(covered, PANE=self.folder)
+        self.assertEqual(
+            standards.unreached(self.folder, 'HEAD', {}),
+            ['tools/new.folder/a.py: nothing measures it, so no test is seen to reach it'],
+        )
+
+    def test_a_tool_that_says_nothing(self) -> None:
+        """Git or diff-cover failing stops it, with what was said."""
+        self.stops('git log:', standards.git, self.repo, 'log')
+        self.commit(a_py=SCRIPT)
+        self.stops('diff-cover said nothing', standards.diff_cover, self.repo, 'nothing', '')
+
+    def test_a_commit_that_is_not_there(self) -> None:
+        """A commit that is not there."""
+        self.commit(a_py=SCRIPT)
+        self.stops('No commit is called nothing', standards.coverage, self.repo, 'nothing')
+
+    def test_a_renamed_file_has_no_new_lines(self) -> None:
+        """A file that's only renamed has no new line: nor one with lines only taken out."""
+        self.commit(a_py=SCRIPT, c_py='x = 1\ny = 2\n', d_py='z = 1\n')
+        self.git('mv', 'd.py', 'e.py')
+        self.write('c.py', 'x = 1\n')
+        self.write('f.py', 'new = 1\n')
+        self.assertEqual(standards.changed(self.repo, 'HEAD'), ['f.py'])
+
+    def test_line_numbers_in_few_words(self) -> None:
+        """Line numbers in few words."""
+        self.assertEqual(standards.spans([8, 3, 5, 6, 7, 10]), '3, 5-8, 10')
+
+    def test_how_it_is_started(self) -> None:
+        """How it is started."""
+        asked: list[tuple[Path, str, bool]] = []
+
+        def judge(at: Path, since: str, *, release: bool) -> bool:
+            asked.append((at, since, release))
+            return not release
+
+        self.instead(standards, get=lambda: None, coverage=judge)
+        words = ['standards.py', 'coverage', str(self.repo), '--since', 'main']
+        with mock.patch.object(sys, 'argv', words):
+            standards.main()
+        with mock.patch.object(sys, 'argv', [*words, '--released']):
+            self.stops('1', standards.main)
+        self.assertEqual(asked, [(self.repo, 'main', False), (self.repo, 'main', True)])
+        with (
+            mock.patch.object(sys, 'argv', words[:3]),
+            mock.patch('sys.stderr', io.StringIO()) as said,
+        ):
+            self.stops('2', standards.main)
+        self.assertIn('coverage needs --since', said.getvalue())

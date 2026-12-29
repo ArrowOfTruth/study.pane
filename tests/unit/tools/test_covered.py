@@ -92,15 +92,18 @@ class Covered(Case):
         self.said = 'Execution data for class study/pane/app/PageView does not match'
         self.stops('PageView', covered.kotlin, covered.where(), self.folder / 'made')
 
-    def test_too_little_is_an_error(self) -> None:
-        """Too little is an error."""
+    def test_the_report_only_says_it(self) -> None:
+        """The report says how much is reached, and leaves judging it to standards.py."""
         self.instead(covered, measured=lambda _=PANE: REACHED)
-        self.stops('1', self.go, 'report')
+        self.go('report')
         said = self.printed.getvalue()
-        self.assertIn('JavaScript: 50.00% of 2 branches, and 90% is the least: 1 are left', said)
-        self.assertIn('Python: 100.00% of 2 branches, enough', said)
-        self.instead(covered, measured=lambda _=PANE: {'Python': REACHED['Python']})
-        self.stops('0', self.go, 'report', str(self.folder))
+        self.assertIn('JavaScript: 50.00% of 2 branches, 1 not reached', said)
+        self.assertIn('Python: 100.00% of 2 branches, 0 not reached', said)
+        # two of three is 66.66, as standards.py says it too: never rounded up
+        thirds = {'Python': {'a.py': covered.Reached({}, {1: (2, 3)})}}
+        self.instead(covered, measured=lambda _=PANE: thirds)
+        self.go('report', str(self.folder))
+        self.assertIn('Python: 66.66% of 3 branches', self.printed.getvalue())
 
     def test_what_counts_here(self) -> None:
         """What counts in this repo: our code, and not what only tests it."""

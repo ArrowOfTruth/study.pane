@@ -5,14 +5,16 @@
         what's there already. --in: the command tests the scripts of that repo, not of this one
     python tests/helpers/covered.py here              what this computer can run: every test but
         the virtual tablets'
-    python tests/helpers/covered.py report [FOLDER]   how much that comes to, file by file. Fewer
-        than LEAST in a hundred of the branches of any language: it fails
+    python tests/helpers/covered.py report [FOLDER]   how much that comes to, file by file
     python tests/helpers/covered.py missing <FILE>    which branches of a file no test reaches
     python tests/helpers/covered.py clear [FOLDER]    forget what was measured
     python tests/helpers/covered.py test
 
 c8 measures JavaScript, JaCoCo Kotlin, and coverage.py Python. All count branches: both ways of
 every if, and not only its line. FOLDER is another repo with scripts, to measure its Python.
+
+This measures, and puts together what was measured. Whether that's enough, and whether what's new
+is reached, is for tools/code.standards/standards.py coverage to say.
 
 What counts: our code, also what no test ran. Not the tests, and what only runs them: in this repo
 all of tests/ but MEASURED. In another one every <name>_tests.py that has its <name>.py beside it,
@@ -58,7 +60,6 @@ import standards
 from repo import AWAY, PANE, digest
 from where import utf8
 
-LEAST = 90  # of a hundred branches, in each language (the user, 2026.12.27)
 HERE = Path(__file__).resolve().parent
 STARTS = PANE / 'tests/helpers/measured'  # Python loads what's in it at every start
 SCRIPTS = ('apps/windows/**/*.js', 'apps/shared/**/*.js', 'apps/android/page/*.js')
@@ -341,19 +342,21 @@ def share(reached: Iterable[Reached]) -> tuple[int, int, float]:
     return ran, all_, 100 * ran / all_ if all_ else 100
 
 
-def report(repo: Path = PANE) -> bool:
-    """Say how much is reached. Return whether it's enough."""
-    enough = True
-    for language, files in measured(repo).items():
+def listed(languages: dict[str, Files]) -> None:
+    """Print what ran of each file, and how much each language comes to."""
+    for language, files in languages.items():
         print(f'\n{language:58}{"branches":>9}{"reached":>9}')
         for name, its in sorted(files.items()):
             _, all_, part = share([its])
             print(f'  {name:56}{all_:9}{part:8.1f}%')
-        ran, all_, part = share(files.values())
-        enough = enough and part >= LEAST
-        says = 'enough' if part >= LEAST else f'and {LEAST}% is the least: {all_ - ran} are left'
-        print(f'{language}: {part:.2f}% of {all_} branches, {says}')
-    return enough
+        ran, all_, _ = share(files.values())
+        part = 10000 * ran // all_ / 100 if all_ else 100  # down, as standards.py judges it
+        print(f'{language}: {part:.2f}% of {all_} branches, {all_ - ran} not reached')
+
+
+def report(repo: Path = PANE) -> None:
+    """Say how much is reached. Whether that's enough is for standards.py coverage to say."""
+    listed(measured(repo))
 
 
 def missing(name: str) -> None:
@@ -472,7 +475,7 @@ def main() -> None:
     elif a.what == 'here':
         sys.exit(0 if here() else 1)
     elif a.what == 'report':
-        sys.exit(0 if report(folder) else 1)
+        report(folder)
     elif a.what == 'missing':
         missing(a.rest[0])
     elif a.what == 'clear':

@@ -6,6 +6,10 @@
     python tools/code.standards/standards.py check --only ruff ty    only these checks
     python tools/code.standards/standards.py fix [FOLDER]    the layout, and what a tool can
         correct safely
+    python tools/code.standards/standards.py coverage [FOLDER] --since COMMIT    how many branches
+        the tests reach, by language and by file, and whether that's enough (see below)
+    python tools/code.standards/standards.py coverage [FOLDER] --since COMMIT --released    the
+        same, and if nothing's wrong, keep these numbers as the last release's
     python tools/code.standards/standards.py test     plant a fault for each check, which has to
         find it
 
@@ -14,6 +18,14 @@ standards.md. The settings are in tools/code.standards/settings/, a file for eac
 repos are checked with the same ones.
 
 Nothing counts as only a warning. An exception is one line, with its reason beside it.
+
+coverage judges what tests/helpers/covered.py measured, and measures nothing itself: run the tests
+with that first. It's an error when a language of the repo has fewer than 90 in a hundred of its
+branches reached, or less than at the last release, and when a line that's new or changed since
+COMMIT, committed or not, is reached by no test (diff-cover). The last release's numbers are in
+.github/coverage.at.last.release.json of the repo. Only --released writes that file, which then
+goes into a commit: never by hand, so it only ever goes up. Before a release, with every test
+measured: coverage --since <the last release's commit> --released.
 
 The tools are never part of what goes out. npm's are in node_modules/ (package.json), Python's in
 an environment of their own (standards.txt), and the rest in the folder for what is only here
@@ -41,11 +53,14 @@ import zipfile
 from collections.abc import Callable, Generator, Sequence
 from pathlib import Path
 from types import ModuleType
-from typing import cast
+from typing import TYPE_CHECKING, cast
 from xml.etree import ElementTree as ET
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'common'))
-from repo import AWAY, PANE
+from repo import AWAY, PANE, digest
+
+if TYPE_CHECKING:  # covered.py uses this script, so what it has is only named here
+    from covered import Files
 
 if sys.platform == 'win32':
     import msvcrt
@@ -62,6 +77,8 @@ LOCK = HERE / 'standards.lock.json'
 NEEDS = HERE / 'standards.txt'
 SETTINGS = HERE / 'settings'  # each tool is given the path of its own
 STAMP = '.made.from'
+LEAST = 90  # of a hundred branches, in each language of each repo (the user, 2026.12.27)
+RECORD = '.github/coverage.at.last.release.json'  # what each language had then
 SHARED = (  # the folders of this repo with a script that another repo's can use
     'course.data',
     'tools/build',
@@ -663,6 +680,216 @@ def fix_all(at: Path, only: Sequence[str]) -> None:
             print(f'done  {check.name}')
 
 
+# ---- what the tests reach
+
+
+def measurer() -> ModuleType:
+    """Give the script that measures. It uses this one too, so it's not at the top."""
+    sys.path.insert(0, str(PANE / 'tests/helpers'))
+    return importlib.import_module('covered')
+
+
+def git(at: Path, *a: str) -> str:
+    """Ask Git about a repo. Only what it answers: its warnings aren't part of that."""
+    ended = subprocess.run(
+        ['git', '-c', 'core.quotepath=off', *a],
+        cwd=at,
+        capture_output=True,
+        text=True,
+        encoding='utf-8',
+        check=False,
+    )
+    if ended.returncode:
+        sys.exit(f'git {a[0]}: {ended.stderr.strip()}')
+    return ended.stdout
+
+
+def changed(at: Path, since: str) -> list[str]:
+    """Give the files with lines that are new or changed since a commit, committed or not."""
+    base = git(at, 'merge-base', since, 'HEAD').strip()
+    said = iter(git(at, 'diff', '--numstat', '-z', '--find-renames', base).split('\0'))
+    names = []
+    for one in said:
+        if one:
+            new, _, name = one.split('\t')
+            if not name:  # renamed: the old name and the new one come by themselves
+                next(said)
+                name = next(said)
+            if new not in {'0', '-'}:  # nothing new in it, or not text
+                names.append(name)
+    listed = git(top(at), 'ls-files', '-z', '--others', '--exclude-standard')
+    return sorted({*names, *filter(None, listed.split('\0'))})
+
+
+def hundredths(ran: int, all_: int) -> int:
+    """Give how much of all that is, in hundredths of one in a hundred, rounded down.
+
+    Down, so that 89.999 in a hundred is never taken for 90.
+    """
+    return 10000 * ran // all_ if all_ else 10000
+
+
+def too_few(
+    reached: dict[str, tuple[int, int]], has: set[str], released: dict[str, float]
+) -> list[tuple[str, bool]]:
+    """Judge each language's branches. Give what's to be said, and whether it's an error.
+
+    reached: for each language that was measured, how many branches ran, and how many there are.
+    has: the languages the repo has code in. released: what the last release had of each.
+    """
+    said = []
+    for language in sorted(has | set(reached)):
+        if language not in reached:
+            said.append((f'{language}: nothing was measured of it, so none of it counts', True))
+            continue
+        ran, all_ = reached[language]
+        part = hundredths(ran, all_)
+        last = round(100 * released.get(language, 0))
+        why = []
+        if part < 100 * LEAST:
+            why.append(f'{LEAST}% is the least: {-(-LEAST * all_ // 100) - ran} more to reach')
+        if part < last:
+            why.append(f'lower than the last release, which had {last / 100:.2f}%')
+        had = f' (the last release had {last / 100:.2f}%)' if last and not why else ''
+        says = f'{language}: {part / 100:.2f}% of {all_} branches{had}'
+        said.append((', and '.join([says, *why]), bool(why)))
+    return said
+
+
+def lowered(at: Path, since: str, released: dict[str, float], has: set[str]) -> list[str]:
+    """Find numbers of the last release that are lower than they were at a commit."""
+    if not git(at, 'ls-tree', since, '--', f':(top){RECORD}'):
+        return []
+    had = cast('dict[str, float]', json.loads(git(at, 'show', f'{since}:{RECORD}')))
+    return [
+        f'{RECORD}: it had {part}% for {language} at {since}, and now says '
+        f'{released.get(language, 0)}%. Only a release writes it, and never lower'
+        for language, part in had.items()
+        if language in has and released.get(language, 0) < part
+    ]
+
+
+def lcov(languages: 'dict[str, Files]') -> str:
+    """Write which lines ran, as covered.py put them together, in the form diff-cover reads."""
+    return ''.join(
+        f'SF:{name}\n'
+        + ''.join(f'DA:{number},{int(ran)}\n' for number, ran in sorted(its.lines.items()))
+        + 'end_of_record\n'
+        for files in languages.values()
+        for name, its in files.items()
+    )
+
+
+def diff_cover(at: Path, since: str, numbers: str) -> dict[str, list[int]]:
+    """Give the lines that are new or changed since a commit and that didn't run, by file."""
+    root = top(at)
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
+        ran, found = Path(folder) / 'numbers.info', Path(folder) / 'found.json'
+        ran.write_text(numbers, encoding='utf-8')
+        command = [python('diff-cover'), str(ran), f'--compare-branch={since}']
+        # a course's history is in another folder than its files
+        where = {'GIT_DIR': git(at, 'rev-parse', '--absolute-git-dir').strip()}
+        ended = subprocess.run(
+            [*command, '--include-untracked', '--quiet', '--format', f'json:{found}'],
+            cwd=root,
+            env={**os.environ, **where, 'GIT_WORK_TREE': str(root), 'PYTHONUTF8': '1'},
+            capture_output=True,
+            text=True,
+            encoding='utf-8',
+            errors='replace',
+            check=False,
+        )
+        # it leaves an empty file behind when it fails
+        if ended.returncode:
+            sys.exit(f'diff-cover said nothing:\n{(ended.stdout + ended.stderr)[-2000:]}')
+        said = json.loads(found.read_text(encoding='utf-8'))
+    return {
+        name: its['violation_lines']
+        for name, its in said['src_stats'].items()
+        if its['violation_lines']
+    }
+
+
+def spans(numbers: list[int]) -> str:
+    """Say line numbers in a few words: 3, 5-8."""
+    runs: list[list[int]] = []
+    for number in sorted(numbers):
+        if runs and number == runs[-1][1] + 1:
+            runs[-1][1] = number
+        else:
+            runs.append([number, number])
+    return ', '.join(str(a) if a == b else f'{a}-{b}' for a, b in runs)
+
+
+def unreached(at: Path, since: str, languages: 'dict[str, Files]') -> list[str]:
+    """Find the new and changed lines that no test is seen to reach."""
+    covered, root = measurer(), top(at)
+    wrong = []
+    for name in changed(at, since):
+        file = root / name
+        if Path(name).suffix not in covered.LANGUAGES or name.endswith('.d.ts'):
+            continue
+        language = covered.counted(root, name)
+        if not language:
+            if not covered.is_test(root, name) and file.is_file():
+                wrong.append(f'{name}: nothing measures it, so no test is seen to reach it')
+        elif language in languages and file.is_file():  # else that's said for the language
+            ran = covered.code_that_ran(root, language)
+            if {its[name] for its in ran if name in its} != {digest(file)}:
+                wrong.append(
+                    f'{name}: the numbers are not of the code as it is now: '
+                    'covered.py clear, and measure again'
+                )
+            # JaCoCo leaves out a file with nothing in it that can run, such as only constants
+            elif name not in languages[language] and language != 'Kotlin':
+                wrong.append(f'{name}: nothing was measured of it')
+    lines = diff_cover(at, since, lcov(languages))
+    wrong += [f'{name}: {spans(numbers)}' for name, numbers in sorted(lines.items())]
+    return wrong
+
+
+def coverage(at: Path, since: str, *, release: bool = False) -> bool:
+    """Say what the tests reach of a repo, and judge it. Give whether all is well."""
+    covered, root = measurer(), top(at)
+    if run(['git', 'rev-parse', '--verify', '--quiet', f'{since}^{{commit}}'], at)[0]:
+        sys.exit(f'No commit is called {since}')
+    languages = covered.measured(root)
+    covered.listed(languages)
+    has = {covered.counted(root, name) for name in named(root, ours(at, re.compile(r'\.\w+$')))}
+    has.discard('')
+    record = root / RECORD
+    released = json.loads(record.read_text(encoding='utf-8')) if record.is_file() else {}
+    reached = {
+        language: covered.share(files.values())[:2] for language, files in languages.items()
+    }
+    print()
+    wrong = 0
+    for says, error in too_few(reached, has, released):
+        wrong += error
+        print(f'{"ERROR" if error else "ok   "} {says}')
+    for says in lowered(at, since, released, has):
+        wrong += 1
+        print(f'ERROR {says}')
+    lines = unreached(at, since, languages)
+    wrong += bool(lines)
+    if lines:
+        print(f'ERROR new and changed lines since {since} that no test is seen to reach:')
+        print('\n'.join(f'    {line}' for line in lines))
+    else:
+        print(f'ok    every new and changed line since {since} is reached by a test')
+    if not released:
+        print(f'No release has kept its numbers yet ({RECORD}), so {LEAST}% is all that is asked')
+    if release and wrong:
+        print('Nothing was kept as the last release, since there are errors')
+    elif release:
+        now = {language: hundredths(ran, all_) / 100 for language, (ran, all_) in reached.items()}
+        record.parent.mkdir(exist_ok=True)
+        text = json.dumps(dict(sorted({**released, **now}.items())), indent=2)
+        record.write_text(text + '\n', encoding='utf-8', newline='\n')
+        print(f'Kept as the last release in {RECORD}: commit it')
+    return not wrong
+
+
 # ---- its own test
 
 INJECTED = """name: a
@@ -734,6 +961,22 @@ def planted(name: str, files: dict[str, str]) -> str:
         return f'{name} found nothing, or did not start: {said}' if well or broken else ''
 
 
+def planted_line() -> str:
+    """Give what's wrong when diff-cover doesn't find a new line that didn't run."""
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
+        at = Path(folder).resolve()
+        file = at / 'a.py'
+        run(['git', 'init', '-q'], at)
+        file.write_text('a = 1\n', encoding='utf-8')
+        run(['git', 'add', 'a.py'], at)
+        who = ('-c', 'user.name=a', '-c', 'user.email=a@a.invalid', '-c', 'commit.gpgsign=false')
+        run(['git', *who, '-c', 'core.hooksPath=none', 'commit', '-qm', 'a'], at)
+        file.write_text('a = 1\nb = 2\nc = 3\n', encoding='utf-8')
+        numbers = 'SF:a.py\nDA:1,1\nDA:2,1\nDA:3,0\nend_of_record\n'
+        found = diff_cover(at, 'HEAD', numbers)
+        return '' if found == {'a.py': [3]} else f'diff-cover did not find it: {found}'
+
+
 def test() -> None:
     """Plant one fault for each check, and see that it's found."""
     get()
@@ -746,7 +989,8 @@ def test() -> None:
     wrong = [f'no fault is planted for {name}' for name in sorted(missing)]
     with concurrent.futures.ThreadPoolExecutor(6) as pool:
         wrong += [said for said in pool.map(planted, faults, faults.values()) if said]
-    print('\n'.join(wrong) or f'standards.py: each of {len(faults)} planted faults was found')
+    wrong += filter(None, [planted_line()])
+    print('\n'.join(wrong) or f'standards.py: each of {len(faults) + 1} planted faults was found')
     sys.exit(1 if wrong else 0)
 
 
@@ -755,10 +999,14 @@ def main() -> None:
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
-    parser.add_argument('what', choices=['get', 'check', 'fix', 'test'])
+    parser.add_argument('what', choices=['get', 'check', 'fix', 'coverage', 'test'])
     parser.add_argument('folder', nargs='?', type=Path, default=PANE)
     parser.add_argument('--only', nargs='+', default=[])
+    parser.add_argument('--since', help='for coverage: the commit that new lines are told by')
+    parser.add_argument('--released', action='store_true', help='for coverage: keep the numbers')
     asked = parser.parse_args()
+    if asked.what == 'coverage' and not asked.since:
+        parser.error('coverage needs --since COMMIT, such as the last release, or origin/main')
     if asked.what == 'test':
         test()
     get()
@@ -766,6 +1014,9 @@ def main() -> None:
         sys.exit(1)
     if asked.what == 'fix':
         fix_all(asked.folder.resolve(), asked.only)
+    at = asked.folder.resolve()
+    if asked.what == 'coverage' and not coverage(at, asked.since, release=asked.released):
+        sys.exit(1)
 
 
 if __name__ == '__main__':

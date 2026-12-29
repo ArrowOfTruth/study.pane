@@ -198,7 +198,7 @@ GitHub runs them at every push to `main`, on up to 20 computers at once: the win
 
 Every test is in the folder of its type. What it needs (`linux`, `windows`, `tablet`, or `clean windows`), and its other purposes (security, accessibility, reliability, and so on), are in `tests/helpers/kinds.json`. A new one can't be added without a line there, and no purpose may be left without a test.
 
-`python tests/helpers/covered.py here` and `report` show how many of the branches the tests reach, file by file, and `missing <file>` which ones they don't. c8, JaCoCo, and coverage.py measure it.
+`python tests/helpers/covered.py here` and `report` show how many of the branches the tests reach, file by file, and `missing <file>` which ones they don't. c8, JaCoCo, and coverage.py measure it. `python tools/code.standards/standards.py coverage --since <commit>` then judges it: at least 90% in each language, no less than at the last release, and every new or changed line reached.
 
 ## Always the newest
 
