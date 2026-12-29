@@ -160,7 +160,7 @@ ipcMain.handle = (n, f) =>
   });
 const LOOK = `new Promise(done=>{const look=()=>{const p=document.querySelector('pdf-viewer'); if(p){if(p.loadState_!=='success')return done(p.loadState_==='failed'?'failed':null);const v=p.viewport;return done([v.position?.x,v.position?.y,v.getZoom(),v.size.width,v.size.height].join())}
  if(!window.changes){window.changes={n:0};new MutationObserver(l=>{if(l.some(x=>!(x.target.closest?x.target:x.target.parentElement)?.closest('.controls,#far')))changes.n++}).observe(document,{subtree:true,childList:true,attributes:true,characterData:true})}
- done(document.readyState==='complete'?[location.href,[...document.querySelectorAll('video')].some(v=>!v.paused)?'plays':changes.n,innerWidth,innerHeight,scrollY].join():null)}; const c=new MessageChannel();c.port1.onmessage=look;c.port2.postMessage(0)})`; // behind what the page has to do already. Its timers and frames can be slowed to one a second while something covers it
+ done(document.readyState==='complete'?[location.href,[...document.querySelectorAll('video')].some(v=>!v.paused)?'plays':changes.n,innerWidth,innerHeight,scrollY,...[...document.querySelectorAll('iframe[srcdoc]')].map(f=>[f.contentDocument?.readyState,f.contentDocument?.scrollingElement?.scrollTop])].join():null)}; const c=new MessageChannel();c.port1.onmessage=look;c.port2.postMessage(0)})`; // behind what the page has to do already. Its timers and frames can be slowed to one a second while something covers it
 // A test that gives a window another size waits here until the page has it: on
 // a busy computer the page can sit still in its old size for a while first.
 // What it lays out by its width (matchMedia) comes with the next frame it draws
@@ -215,14 +215,16 @@ const calm = async (most = 8000) => {
             w.isFullScreen(),
             w.isMaximized(),
             ...(await Promise.all(
-              w.webContents.mainFrame.framesInSubtree.map(f =>
-                Promise.race([
-                  f.executeJavaScript(LOOK).catch(() => 'gone'),
-                  new Promise(resolve => {
-                    setTimeout(resolve, 1500, 'no answer');
-                  }),
-                ]),
-              ),
+              w.webContents.mainFrame.framesInSubtree
+                .filter(f => f.url !== 'about:srcdoc') // no script runs in it
+                .map(f =>
+                  Promise.race([
+                    f.executeJavaScript(LOOK).catch(() => 'gone'),
+                    new Promise(resolve => {
+                      setTimeout(resolve, 1500, 'no answer');
+                    }),
+                  ]),
+                ),
             )),
           ];
         } catch {

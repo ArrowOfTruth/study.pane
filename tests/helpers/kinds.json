@@ -160,6 +160,7 @@
       "settings": ["windows"],
       "setup": ["windows", "reliability", "usability"],
       "shapes": ["windows", "compatibility", "usability"],
+      "shut.in": ["windows", "security"],
       "slides": ["windows"],
       "syncing": ["windows", "reliability"],
       "trouble": ["windows", "reliability", "usability"],

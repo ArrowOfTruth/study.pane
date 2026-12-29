@@ -44,6 +44,7 @@ parts.add({
       parts.head('study.guide', `${c.name}, ${u.label}`, 'Study guide'),
       el('iframe', {
         title: 'Study guide',
+        sandbox: 'allow-same-origin', // for ready(), and nothing else: no script
         srcdoc: page.html.replaceAll(/<script\b[^]*?<\/script>/g, ''),
         onload: e => ready(e.target.contentDocument),
       }),
