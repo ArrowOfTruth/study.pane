@@ -24,6 +24,9 @@ internal object Kept {
   /** Held while one is put there, or old ones go. */
   private val writing = Any()
 
+  /** What each one is called by now that was kept again. A list on the screen has its old name. */
+  private val renamed = mutableMapOf<String, String>()
+
   /** One of them, and when it was kept. Theirs: it was OneDrive's, and not this device's. */
   data class One(val file: File, val path: String, val since: Long, val isTheirs: Boolean) {
     /** Gives its name. */
@@ -50,9 +53,10 @@ internal object Kept {
    * Keeps a copy. It fails when it can't, and then the wksht mustn't be replaced.
    *
    * The very same one is kept once, and its 30 days begin anew. One kept later always has a later
-   * time than all the others, also within the same moment, or when the clock was set back.
+   * time than all the others, also within the same moment, or when the clock was set back. It gives
+   * where it's kept.
    */
-  fun put(context: Context, path: String, from: File, theirs: Boolean) {
+  fun put(context: Context, path: String, from: File, theirs: Boolean): File {
     synchronized(writing) {
       val hash = Hash.of(from)
       val all = all(context)
@@ -66,12 +70,16 @@ internal object Kept {
       val to = File(folder, "$since.${if (theirs) "o" else "t"}.${Uri.encode(path)}")
       if (old != null) {
         Store.put(old.file, to)
-        return
+        renamed -= to.name // it's the last name now, also when it was one before
+        renamed[old.file.name] = to.name
+        return to
       }
       val part = File(folder, "new.tmp")
       from.copyTo(part, overwrite = true)
       if (Hash.of(part) != hash) throw IOException("a copy of what you wrote couldn't be kept")
       Store.put(part, to)
+      renamed -= to.name
+      return to
     }
   }
 
@@ -95,23 +103,30 @@ internal object Kept {
     )
   }
 
-  /** Finds one by its file's name. */
-  fun find(context: Context, name: String): One? = all(context).find { it.file.name == name }
+  /** Finds one by its file's name, or by one it had before it was kept again. */
+  fun find(context: Context, name: String): One? =
+    synchronized(writing) {
+      val now = generateSequence(name) { renamed[it] }.last()
+      all(context).find { it.file.name == now }
+    }
 
   /**
    * Puts one back in its place, and so in OneDrive with the next sync.
    *
-   * What's there now is kept in turn, if there's writing on it. It says no when that wksht is open.
+   * What's there now is kept in turn, if there's writing on it. When that's the very same one,
+   * nothing has to change, and it stays kept. It says no when that wksht is open.
    */
   fun back(context: Context, one: One): Boolean {
     synchronized(Store.lock) { // so a sync isn't just putting a newer one in its place
       if (one.path == WkshtActivity.open()) return false
       val to = File(Store.here(context), one.path)
-      if (to.isFile && Store.written(to)) {
-        put(context = context, path = one.path, from = to, theirs = false)
-      }
+      val isWritten = to.isFile && Store.written(to)
+      val turn =
+        if (isWritten) put(context = context, path = one.path, from = to, theirs = false) else null
+      val file = find(context, one.file.name)?.file ?: one.file
+      if (file == turn) return true
       to.makeFolder()
-      Store.put(one.file, to)
+      Store.put(file, to)
       to.setLastModified(System.currentTimeMillis())
     }
     Sync.changed(context, one.path)

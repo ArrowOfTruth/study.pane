@@ -338,7 +338,8 @@ internal object Opener {
           if (isThere) {
             CompareActivity.look(activity, one)
           } else {
-            read(activity, one.place, Intent().putExtra("title", one.name))
+            val now = Kept.find(activity, one.file.name) ?: one
+            read(activity, now.place, Intent().putExtra("title", one.name))
           }
         }
         .create(),

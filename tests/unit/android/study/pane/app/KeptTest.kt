@@ -48,11 +48,11 @@ internal class KeptTest {
     val here = File(Store.here(context), PATH)
     assertEquals("one", here.readText())
     assertTrue(Kept.all(context).isEmpty())
-    here.writeText("/ObjStm")
+    here.writeText(WRITTEN)
     put("two")
     assertTrue(Kept.back(context, Kept.all(context).single()))
     assertEquals("two", here.readText())
-    assertEquals("/ObjStm", Kept.all(context).single().file.readText())
+    assertEquals(WRITTEN, Kept.all(context).single().file.readText())
   }
 
   @Test
@@ -74,6 +74,35 @@ internal class KeptTest {
     put("two")
     assertEquals(List(MOMENTS) { "before $it" }, before.map(File::readText))
     assertEquals("two", Kept.all(context).first().file.readText())
+  }
+
+  @Test
+  fun `one that's the very same as what's there is put back with nothing changed or lost`() {
+    val here = File(Store.here(context), PATH)
+    here.makeFolder()
+    here.writeText(WRITTEN)
+    put(WRITTEN, theirs = true)
+    val one = Kept.all(context).single()
+    val before = System.currentTimeMillis()
+    assertTrue(Kept.back(context, one))
+    assertEquals(WRITTEN, here.readText())
+    val now = Kept.all(context).single()
+    assertEquals(WRITTEN, now.file.readText())
+    assertTrue(now.since >= before, "it's from ${now.time}")
+    assertTrue(Kept.back(context, one)) // from a list that still has its old name
+    assertEquals(1, Kept.all(context).size)
+  }
+
+  @Test
+  fun `one that was kept again meanwhile is still found and put back by its old name`() {
+    put("one")
+    val one = Kept.all(context).single()
+    repeat(2) { put("one") }
+    put("two")
+    assertEquals("one", checkNotNull(Kept.find(context, one.file.name)).file.readText())
+    assertTrue(Kept.back(context, one))
+    assertEquals("one", File(Store.here(context), PATH).readText())
+    assertEquals("two", Kept.all(context).single().file.readText())
   }
 
   @Test
@@ -132,6 +161,7 @@ internal class KeptTest {
     /** For how many ms after now there is one already: longer than keeping one takes. */
     const val MOMENTS = 2000
     const val OTHER = "kite.101/product/wkshts/lec/ch.04/a.wksht.pdf"
+    const val WRITTEN = "/ObjStm"
     const val PATH = "kite.101/product/wkshts/lec/ch.03/a b.wksht.pdf"
   }
 }
