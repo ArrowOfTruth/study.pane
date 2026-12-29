@@ -34,6 +34,9 @@ jobs:
       app: ${{ steps.plan.outputs.app }}
       final: ${{ steps.plan.outputs.final }}
       made: ${{ steps.plan.outputs.made }}
+      measure: ${{ steps.plan.outputs.measure }}
+      measured: ${{ steps.plan.outputs.measured }}
+      reached: ${{ steps.hash.outputs.reached }}
       hash: ${{ steps.hash.outputs.hash }}
     steps:
       - name: get the code
@@ -46,7 +49,9 @@ jobs:
           first: 'true'
       - name: work out the name of this very code
         id: hash
-        run: echo "hash=$(python3 tools/release/github.py hash)" >> "$GITHUB_OUTPUT"
+        run: |
+          echo "hash=$(python3 tools/release/github.py hash)" >> "$GITHUB_OUTPUT"
+          echo "reached=$(python3 tools/release/github.py measured)" >> "$GITHUB_OUTPUT"
       - name: look whether every test has passed on it before
         id: passed
         uses: actions/cache/restore@v6
@@ -54,10 +59,18 @@ jobs:
           path: passed.txt
           key: 'passed-${{ steps.hash.outputs.hash }}'
           lookup-only: true
+      - name: look whether it was measured before what the tests reach of it
+        id: measured
+        uses: actions/cache/restore@v6
+        with:
+          path: what.the.tests.reach.tar.gz
+          key: 'what-the-tests-reach-${{ steps.hash.outputs.reached }}'
+          lookup-only: true
       - name: choose the tests, and divide them among the virtual tablets
         id: plan
         env:
           PASSED: '${{ steps.passed.outputs.cache-hit }}'
+          MEASURED: '${{ steps.measured.outputs.cache-hit }}'
           ASK: '${{ inputs.ask }}'
         run: python3 tools/release/github.py plan
 
@@ -280,7 +293,7 @@ jobs:
   made-up: # the courses the windows are tested on. They need ffmpeg, and only a change to them needs them again
     name: 'make the made-up courses that the windows are tested on'
     needs: plan
-    if: needs.plan.outputs.windows != ''
+    if: needs.plan.outputs.windows != '' || needs.plan.outputs.measure == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
@@ -308,6 +321,7 @@ jobs:
   windows:
     name: 'Windows: test every window of the pane, and its unit tests'
     needs: [plan, made-up]
+    if: needs.plan.outputs.windows != ''
     runs-on: windows-latest
     timeout-minutes: 30
     env: # on the same disk, or the pane's program can't be moved into place
@@ -373,6 +387,7 @@ jobs:
   installer: # the pane as an installer. It's tried for real: an older one is installed, updates itself to this one, and is uninstalled
     name: 'Windows: install the pane, let it update itself, uninstall it'
     needs: [plan, made-up]
+    if: needs.plan.outputs.windows != ''
     runs-on: windows-latest
     timeout-minutes: 25
     env:
@@ -422,9 +437,249 @@ jobs:
           retention-days: 1
           compression-level: 0
 
+  # ---- every test once more, measured, before main can have a commit: how much of the code they reach. The same code is only measured once. It starts after the first virtual tablets: GitHub gives 20 computers at a time
+
+  measured-app: # its key is made here, and gone with this computer. It's never the app that's kept as tested
+    name: 'build the Android app that writes down what runs of it'
+    needs: plan
+    if: needs.plan.outputs.measure == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - name: get the code
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: use the versions that the first job took
+        uses: ./.github/actions/latest
+      - name: set up Java and Android's tools
+        uses: ./.github/actions/android
+      - name: build it, signed with a key of its own
+        env:
+          PANE_AWAY: '${{ runner.temp }}/away'
+        run: python3 tools/build/build_app.py --measured --out app
+      - name: hand it to the virtual tablets that measure
+        uses: actions/upload-artifact@v7
+        with:
+          name: android-app-only-for-measuring
+          retention-days: 2
+          path: app/measured.apk
+
+  measure-linux:
+    name: 'measure what the tests without a window or a tablet reach'
+    needs: [plan, tablet]
+    if: ${{ !cancelled() && !failure() && needs.plan.outputs.measure == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      PANE_AWAY: '${{ github.workspace }}/../away'
+    steps:
+      - name: get the code
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: use the versions that the first job took
+        uses: ./.github/actions/latest
+      - name: set up Java and Android's tools
+        uses: ./.github/actions/android
+      - name: run them, and the published standards' own test, measured
+        run: |
+          python3 tests/helpers/covered.py run python tools/code.standards/standards.py test
+          python3 tests/helpers/covered.py run python tests/run.py local linux
+          python3 tests/helpers/covered.py pack linux.tar.gz
+      - name: keep what they reach
+        uses: actions/upload-artifact@v7
+        with:
+          name: measured.linux
+          path: linux.tar.gz
+          retention-days: 2
+
+  measure-windows:
+    name: "Windows: measure what the windows' tests reach"
+    needs: [plan, made-up, tablet]
+    if: ${{ !cancelled() && !failure() && needs.plan.outputs.measure == 'true' }}
+    runs-on: windows-latest
+    timeout-minutes: 30
+    env:
+      PANE_AWAY: '${{ github.workspace }}/../away'
+      PANE_MADE_UP: made.up
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: keep line endings as they are in the repo
+        run: git config --global core.autocrlf false
+      - name: give the screen 1920 by 1080
+        shell: pwsh
+        run: Set-DisplayResolution -Width 1920 -Height 1080 -Force
+      - name: get the code
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: use the versions that the first job took
+        uses: ./.github/actions/latest
+      - name: get the made-up courses
+        uses: actions/cache/restore@v6
+        with:
+          path: made.up
+          key: 'made-up-${{ needs.plan.outputs.made }}'
+          enableCrossOsArchive: true
+          fail-on-cache-miss: true
+      - name: get Electron, which runs the pane
+        run: |
+          python tools/build/get_program.py "$RUNNER_TEMP" > get.txt 2>&1 || { cat get.txt; exit 1; }
+          mkdir -p "$RUNNER_TEMP/pane"
+      - name: run them, measured
+        run: |
+          export TMP="$RUNNER_TEMP\\pane" TEMP="$RUNNER_TEMP\\pane"
+          python tests/helpers/covered.py run python tests/run.py local windows
+          python tests/helpers/covered.py pack windows.tar.gz
+      - name: keep what they reach
+        uses: actions/upload-artifact@v7
+        with:
+          name: measured.windows
+          path: windows.tar.gz
+          retention-days: 2
+      - name: keep the pictures and logs of tests that failed
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: failed-tests.windows.measured
+          path: '${{ runner.temp }}/pane/**'
+          retention-days: 2
+
+  measure-tablet: # 16 at most, as above
+    needs: [plan, tablet, measured-app]
+    if: ${{ !cancelled() && !failure() && needs.plan.outputs.measure == 'true' }}
+    name: ${{ matrix.its.name }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        its: '${{ fromJSON(needs.plan.outputs.measured) }}'
+    steps:
+      - name: get the code
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: use the versions that the first job took
+        uses: ./.github/actions/latest
+      - name: set up Java and Android's tools
+        uses: ./.github/actions/android
+        with:
+          tablet: 'true'
+      - name: get the app that writes down what runs of it
+        uses: actions/download-artifact@v8
+        with:
+          name: android-app-only-for-measuring
+          path: app
+      - name: start the virtual tablet, and run its tests, measured
+        env:
+          N: '${{ matrix.its.n }}'
+          NAMES: '${{ matrix.its.names }}'
+          PANE_AWAY: '${{ runner.temp }}/away'
+          PANE_GPU: lavapipe
+          PANE_SLOW: '3'
+          TMPDIR: '${{ runner.temp }}/shots'
+        run: |
+          read -ra names <<< "$NAMES"
+          timeout -k 20 1500 python3 tests/helpers/covered.py run python tests/run.py "${names[@]}" --tablets 1 --apk app/measured.apk
+          python3 tests/helpers/covered.py pack "tablet.$N.tar.gz"
+      - name: keep what they reach
+        uses: actions/upload-artifact@v7
+        with:
+          name: 'measured.tablet.${{ matrix.its.n }}'
+          path: 'tablet.${{ matrix.its.n }}.tar.gz'
+          retention-days: 2
+      - name: keep the pictures and logs of tests that failed
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: failed-tests.tablet.${{ matrix.its.n }}.measured
+          if-no-files-found: ignore
+          retention-days: 2
+          path: |
+            ${{ runner.temp }}/shots/**/*.failed*.png
+            ${{ runner.temp }}/shots/**/*.log
+
+  coverage:
+    name: 'judge how much of the code the tests reach'
+    needs: [plan, measured-app, measure-linux, measure-windows, measure-tablet]
+    if: ${{ !cancelled() && !failure() && needs.plan.outputs.final == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    env:
+      PANE_AWAY: '${{ github.workspace }}/../away'
+    steps:
+      - name: get the code, with every commit, to tell what's new since main
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: use the versions that the first job took
+        uses: ./.github/actions/latest
+      - name: set up Java and Android's tools
+        uses: ./.github/actions/android
+      - name: get what the tests reached on each computer
+        if: needs.plan.outputs.measure == 'true'
+        uses: actions/download-artifact@v8
+        with:
+          pattern: 'measured.*'
+          merge-multiple: true
+          path: measured
+      - name: put it together
+        if: needs.plan.outputs.measure == 'true'
+        run: |
+          python3 tests/helpers/covered.py unpack measured/*.tar.gz
+          python3 tests/helpers/covered.py pack what.the.tests.reach.tar.gz
+      - name: get it from the run that measured this code
+        if: needs.plan.outputs.measure != 'true'
+        uses: actions/cache/restore@v6
+        with:
+          path: what.the.tests.reach.tar.gz
+          key: 'what-the-tests-reach-${{ needs.plan.outputs.reached }}'
+          fail-on-cache-miss: true
+      - name: use that
+        if: needs.plan.outputs.measure != 'true'
+        run: python3 tests/helpers/covered.py unpack what.the.tests.reach.tar.gz
+      - name: keep it, so the same code isn't measured twice
+        if: needs.plan.outputs.measure == 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: what.the.tests.reach.tar.gz
+          key: 'what-the-tests-reach-${{ needs.plan.outputs.reached }}'
+      - name: hand it to whoever asked for the tests
+        uses: actions/upload-artifact@v7
+        with:
+          name: what-the-tests-reach
+          path: what.the.tests.reach.tar.gz
+          retention-days: 7
+      - name: judge it, by language, and for every line that's new since main
+        run: |
+          rm -rf measured what.the.tests.reach.tar.gz # they're no code of ours
+          python3 tools/build/build_pages.py
+          python3 tools/code.standards/standards.py coverage --since origin/main
+
   all: # every test has passed on this very code, and here's the app they ran on. tools/release/github.py check signs it on the computer that asked
     name: 'every test passed: keep the Android app they ran on'
-    needs: [plan, own, standards, app, sync, smoke, tablet, windows, installer]
+    needs:
+      [
+        plan,
+        own,
+        standards,
+        app,
+        sync,
+        smoke,
+        tablet,
+        windows,
+        installer,
+        measured-app,
+        measure-linux,
+        measure-windows,
+        measure-tablet,
+        coverage,
+      ]
     if: ${{ !cancelled() && !failure() && needs.plan.outputs.final == 'true' && needs.app.result == 'success' && needs.own.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -455,6 +710,11 @@ jobs:
         made-up,
         windows,
         installer,
+        measured-app,
+        measure-linux,
+        measure-windows,
+        measure-tablet,
+        coverage,
       ]
     if: always()
     runs-on: ubuntu-latest
@@ -465,9 +725,12 @@ jobs:
       - name: stop if any part failed or was stopped
         env:
           WENT: "${{ join(needs.*.result, ' ') }}"
+          FINAL: '${{ needs.plan.outputs.final }}'
+          JUDGED: '${{ needs.coverage.result }}'
         run: |
           echo "$WENT"
           case " $WENT " in *failure*|*cancelled*) exit 1;; esac
+          [ "$FINAL" != true ] || [ "$JUDGED" = success ] # before main has it, this is never passed over
       - name: mark this commit as tested, so main can have it
         if: needs.plan.outputs.final == 'true'
         env:
@@ -476,7 +739,23 @@ jobs:
 
   package: # only for main, and only here is the key that tablets know the app by: the environment gives it to no other branch
     name: "sign the app, release the new version, and renew the readme's pictures"
-    needs: [plan, own, standards, app, sync, smoke, tablet, windows, installer]
+    needs:
+      [
+        plan,
+        own,
+        standards,
+        app,
+        sync,
+        smoke,
+        tablet,
+        windows,
+        installer,
+        measured-app,
+        measure-linux,
+        measure-windows,
+        measure-tablet,
+        coverage,
+      ]
     if: ${{ !cancelled() && !failure() && github.ref == 'refs/heads/main' && needs.app.result == 'success' && needs.own.result == 'success' && needs.windows.result == 'success' && needs.installer.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 12

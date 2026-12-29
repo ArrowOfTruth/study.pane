@@ -84,6 +84,7 @@ class GitHub(Case):
         self.log = ''
         self.lines: list[dict[str, Any]] = []
         self.app = ''
+        self.reached = False
         self.waits: list[float] = []
         self.looks = 0
         self.programs = Programs(self.gh)
@@ -110,6 +111,9 @@ class GitHub(Case):
         if name == github.PASSED:
             if self.app:
                 (to / self.app).write_text('the app')
+        elif name == github.REACHED:
+            if self.reached:
+                (to / 'what.the.tests.reach.tar.gz').write_text('numbers')
         else:
             (to / 'results').write_text('\n'.join(map(json.dumps, self.lines)))
 
@@ -136,7 +140,7 @@ class GitHub(Case):
             ]
             return json.dumps({'jobs': jobs})
         if '/artifacts' in path:
-            names = ('test-results.windows', github.PASSED, 'failed-tests.x')
+            names = ('test-results.windows', github.PASSED, github.REACHED, 'failed-tests.x')
             return json.dumps({'artifacts': [{'name': n} for n in names]})
         if path.endswith('/actions/runs/7'):
             self.looks += 1
@@ -247,6 +251,20 @@ class Checking(GitHub):
         self.assertEqual((self.folder / 'here/study.pane.apk').read_text(), 'the app')
         self.assertEqual(self.pushed[0][-1], f'HEAD:refs/heads/{BRANCH}')
         self.assertIn('Next, unless there is more to do', self.printed.getvalue())
+
+    def test_what_the_tests_reach_comes_back(self) -> None:
+        """What the tests reach comes back, in place of the numbers of older code."""
+        its: list[list[str]] = []
+        there = self.put('covered/python/old').parents[1]
+        self.instead(github.covered, unpack=lambda x: its.append([f.name for f in x]))
+        self.enterContext(mock.patch.object(github.covered, 'where', lambda: there))
+        self.lines = [{}]
+        self.check()
+        self.assertEqual((its, there.exists()), ([], True), 'nothing was measured')
+        self.reached, self.looks, self.record = True, 0, {}
+        self.started.clear()
+        self.check()
+        self.assertEqual((its, there.exists()), ([['what.the.tests.reach.tar.gz']], False))
 
     def test_an_app_that_is_not_signed_yet_is_signed_here(self) -> None:
         """An app that is not signed yet is signed here."""
@@ -387,6 +405,32 @@ class OnGitHub(Case):
         its = self.planned(ASK=json.dumps(asks))
         self.assertEqual((its['windows'], its['app'], its['final']), ('a', 'true', 'true'))
 
+    def test_what_is_measured(self) -> None:
+        """All of it before main can have it, and once: not for some tests, or on main itself."""
+        asks = {'windows': [], 'tablet': [], 'app': False, 'final': True}
+        its = self.planned(ASK=json.dumps(asks))
+        self.assertEqual((its['measure'], its['tablet']), ('true', '[]'))
+        names = ' '.join(x['names'] for x in json.loads(its['measured'])).split()
+        self.assertLessEqual({'front', 'rub', 'inside_film', 'integration'}, set(names))
+        for how in ({'MEASURED': 'true'}, {'ASK': json.dumps({**asks, 'final': False})}):
+            its = self.planned(**{'ASK': json.dumps(asks), **how})
+            self.assertEqual((its['measure'], its['measured']), ('false', '[]'))
+        self.assertEqual(self.planned(PASSED='')['measure'], 'false')
+
+    def test_the_name_of_what_is_measured(self) -> None:
+        """It changes with the code and what tests it, and not with words or a workflow."""
+        for name in ('a.py', 'readme.md', '.github/a.yml'):
+            self.put(name, 'x')
+        self.instead(
+            github, PANE=self.folder, files=lambda: ['.github/a.yml', 'a.py', 'readme.md']
+        )
+        first = github.measured_code()
+        self.put('readme.md', 'y')
+        self.put('.github/a.yml', 'y')
+        self.assertEqual(github.measured_code(), first)
+        self.put('a.py', 'y')
+        self.assertNotEqual(github.measured_code(), first)
+
     def test_a_push_to_main(self) -> None:
         """A push to main."""
         its = self.planned(PASSED='true')
@@ -416,7 +460,8 @@ class OnGitHub(Case):
         self.stops('False', github.main, ['repeat', BRANCH, 'front'])
         self.assertEqual(did, [(BRANCH, 'what', ['--all']), (BRANCH, 'front')])
         github.main(['hash'])
-        self.assertRegex(self.printed.getvalue(), r'[0-9a-f]{32}\n$')
+        github.main(['measured'])
+        self.assertRegex(self.printed.getvalue(), r'[0-9a-f]{32}\n[0-9a-f]{32}\n$')
         self.stops('python tools/release/github.py', github.main, [])
 
     def test_names_of_branches(self) -> None:

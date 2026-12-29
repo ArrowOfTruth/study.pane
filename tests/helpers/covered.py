@@ -8,6 +8,10 @@
     python tests/helpers/covered.py report [FOLDER]   how much that comes to, file by file
     python tests/helpers/covered.py missing <FILE>    which branches of a file no test reaches
     python tests/helpers/covered.py clear [FOLDER]    forget what was measured
+    python tests/helpers/covered.py pack FILE         put what was measured in one file, to take it
+        to another computer
+    python tests/helpers/covered.py unpack FILE ...   add what was measured on others to what's
+        here
     python tests/helpers/covered.py test
 
 c8 measures JavaScript, JaCoCo Kotlin, and coverage.py Python. All count branches: both ways of
@@ -48,6 +52,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tarfile
 import tempfile
 import time
 from collections.abc import Iterable
@@ -76,6 +81,7 @@ PYTHON = (
 )  # each by itself: a script that nothing ran is only looked for in the folder named
 MEASURED = ('covered.py', 'passed_tests.py')  # of tests/helpers: the rest only runs the tests
 KOTLIN = 'apps/android/kotlin'
+PARTS = ('javascript', 'kotlin', 'python')  # the folders with what ran, one for each language
 LANGUAGES = {
     '.py': 'Python',
     '.kt': 'Kotlin',
@@ -167,7 +173,7 @@ def code_that_ran(repo: Path, language: str) -> list[dict[str, str]]:
 def measuring(repo: Path = PANE) -> dict[str, str]:
     """Return the environment in which everything that's started writes down what it runs."""
     to = where(repo)
-    for part in ('javascript', 'kotlin', 'python'):
+    for part in PARTS:
         (to / part).mkdir(parents=True, exist_ok=True)
     standards.get_python()  # coverage.py, if it isn't here yet or standards.txt says another
     packages = subprocess.run(
@@ -207,6 +213,25 @@ def run(command: list[str], repo: Path = PANE) -> int:
     if command[:1] == ['python']:
         command = [sys.executable, *command[1:]]
     return subprocess.run(command, env=measuring(repo), check=False).returncode
+
+
+def pack(to: Path) -> None:
+    """Put what was measured in one file: thousands of small ones take minutes to send."""
+    with tarfile.open(to, 'w:gz') as tar:
+        for part in PARTS:
+            tar.add(where() / part, part)
+
+
+def unpack(files: list[Path]) -> None:
+    """Add what was measured elsewhere, each in folders of its own, so none replaces another's."""
+    for file in files:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
+            with tarfile.open(file) as tar:
+                tar.extractall(folder, filter='data')
+            for part in PARTS:
+                to = where() / part / file.name.removesuffix('.tar.gz')
+                shutil.rmtree(to, ignore_errors=True)
+                shutil.copytree(Path(folder) / part, to)
 
 
 def quiet(*command: str | Path, at: Path = PANE) -> str:
@@ -531,12 +556,15 @@ def test() -> None:
     print('covered.py: all right')
 
 
+WORDS = ('run', 'here', 'report', 'missing', 'clear', 'pack', 'unpack', 'test')
+
+
 def main() -> None:
     """Do what's asked."""
     p = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
-    p.add_argument('what', choices=('run', 'here', 'report', 'missing', 'clear', 'test'))
+    p.add_argument('what', choices=WORDS)
     p.add_argument('rest', nargs=argparse.REMAINDER)
     a = p.parse_args()
     folder = Path(a.rest[0]).resolve() if a.rest and a.what in {'report', 'clear'} else PANE
@@ -552,6 +580,10 @@ def main() -> None:
         missing(a.rest[0])
     elif a.what == 'clear':
         shutil.rmtree(where(folder), ignore_errors=True)
+    elif a.what == 'pack':
+        pack(Path(a.rest[0]))
+    elif a.what == 'unpack':
+        unpack([Path(file) for file in a.rest])
     else:
         test()
 

@@ -237,6 +237,24 @@ class Covered(Case):
             f'ERROR {covered.where() / "logs/run.integration.txt"}', self.printed.getvalue()
         )
 
+    def test_numbers_of_other_computers(self) -> None:
+        """What was measured on others is added, and none of it replaces another's."""
+        for name in ('javascript/coverage-1.json', 'python/.coverage.1', 'kotlin/a.exec'):
+            self.put(f'ran/{name}', 'first')
+        self.put('ran/made/lcov.info')
+        self.go('pack', str(self.folder / 'tablet.1.tar.gz'))
+        self.put('ran/kotlin/a.exec', 'second')
+        self.go('pack', str(self.folder / 'tablet.2.tar.gz'))
+        both = [str(self.folder / f'tablet.{n}.tar.gz') for n in (1, 2)]
+        with mock.patch.dict(os.environ, PANE_MEASURED=str(self.folder / 'all')):
+            self.go('unpack', *both)
+            self.go('unpack', *both)
+        there = self.folder / 'all'
+        self.assertEqual((there / 'kotlin/tablet.1/a.exec').read_text(), 'first')
+        self.assertEqual((there / 'kotlin/tablet.2/a.exec').read_text(), 'second')
+        self.assertEqual(len([f for f in there.rglob('*') if f.is_file()]), 6)
+        self.assertTrue((there / 'python/tablet.1/.coverage.1').is_file())
+
     def test_commands(self) -> None:
         """Commands."""
         self.stops('0', self.go, 'run', 'python', 'a.py')

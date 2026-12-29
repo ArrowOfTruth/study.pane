@@ -11,6 +11,8 @@
 
     python tools/release/github.py plan          on GitHub: what this push needs, for
         .github/workflows/tests.yml
+    python tools/release/github.py measured      one name for all the code that's measured, and all
+        that measures it
     python tools/release/github.py own           the tools' own tests
     python tools/release/github.py hash          one name for this very code
     python tools/release/github.py test
@@ -35,6 +37,13 @@ commit that hasn't been marked as tested (GATE, by the last job of .github/workf
 The push runs whatever hasn't passed on that very code yet, and then releases it. A push to a
 branch alone tests nothing: it's how unfinished work is kept safe.
 
+Before main can have a commit, its code is also checked against the published standards, and every
+test runs a second time, measured, to see how much of the code they all reach. That needs an app
+made for measuring, which writes down what runs of it: it's signed with a key that's gone with its
+computer, and is never the one that's kept as tested. Its 16 virtual tablets come after the first
+16, once those have passed. The same code is only measured once. What the tests reach comes back
+here, for standards.py coverage and the container's judge.
+
 Only GitHub's standard computers, which are free for a public repo. Never a larger one, and never
 this computer as one of them: anyone could have it run something.
 """
@@ -52,10 +61,11 @@ from pathlib import Path
 from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'tests/helpers'))
+import covered
 import find_private
 import kinds
 import passed_tests as tested
-from repo import DEV, PANE, REPO, git
+from repo import DEV, PANE, REPO, digest, files, git
 from where import utf8
 
 ABOUT = {
@@ -80,6 +90,7 @@ TABLETS, SHORT = (
     # syncing, the windows, the installer, and the smoke test have the other four
 )
 PASSED = 'android-app-that-passed-every-test'  # what the run leaves then
+REACHED = 'what-the-tests-reach'  # and this, once it's measured
 TYPES = [
     'feat',
     'fix',
@@ -167,6 +178,21 @@ def tablets(names: list[str], took: dict[str, int], most: int = TABLETS) -> list
     ]
 
 
+def measured_tablets(took: dict[str, int]) -> list[dict[str, Any]]:
+    """Virtual tablets for every test again, measured, with those that run inside the app."""
+    inside = kinds.inside()
+    out = []
+    for x in tablets([*tested.code('tablet')['tests'], *inside], took):
+        its = x['names'].split()
+        own = [n for n in its if n in inside]
+        words = kinds.words([n for n in its if n not in inside], 'android').split()
+        if own:
+            words += ['integration', 'android', *own]
+        name = x['name'].replace(':', ', measured:', 1)
+        out.append({'n': x['n'], 'name': name, 'names': ' '.join(words)})
+    return out
+
+
 def ask(
     now: dict[str, str], left: dict[str, list[str]], took: dict[str, Any], final: bool = True
 ) -> dict[str, Any]:
@@ -220,7 +246,11 @@ def plan() -> None:
             False,
         )
         a['app'] = not done
+    # the numbers of this very code can be there from an earlier run. Then they're only judged
+    measure = a['final'] and os.environ.get('MEASURED') != 'true'
     out = {
+        'measure': str(measure).lower(),
+        'measured': json.dumps(measured_tablets(times()) if measure else []),
         'windows': on_windows(a['windows']),
         'tablet': json.dumps(
             [{**x, 'names': kinds.words(x['names'].split(), 'android')} for x in a['tablet']]
@@ -280,6 +310,18 @@ def code_hash() -> str:
     return hashlib.sha256(
         json.dumps({k: tested.code(k) for k in tested.RUN}, sort_keys=True).encode()
     ).hexdigest()[:32]
+
+
+def measured_code() -> str:
+    """One name for all the code that's measured, and all that measures it.
+
+    So all but the words, and what only GitHub reads.
+    """
+    h = hashlib.sha256()
+    for name in files():
+        if not name.endswith('.md') and not name.startswith('.github/'):
+            h.update(f'{name} {digest(PANE / name)}\n'.encode())
+    return h.hexdigest()[:32]
 
 
 # ---- here
@@ -549,7 +591,7 @@ def check(branch: str, changed: str, names: list[str]) -> int:
     with tempfile.TemporaryDirectory() as temporary:
         t = Path(temporary)
         for a in api(f'actions/runs/{run}/artifacts?per_page=100')['artifacts']:
-            if a['name'].startswith(('test-results.', PASSED)):
+            if a['name'].startswith(('test-results.', PASSED, REACHED)):
                 gh(
                     'run',
                     'download',
@@ -586,6 +628,10 @@ def check(branch: str, changed: str, names: list[str]) -> int:
                 else:
                     shutil.copyfile(f, tested.APK)
                 break
+        if reached := [*(t / REACHED).glob('*.tar.gz')]:
+            shutil.rmtree(covered.where(), ignore_errors=True)  # it was of other code
+            covered.unpack(reached)
+            print(f'What the tests reach is in {covered.where()}')
     record = tested.read()
     for k, v in now.items():
         print(tested.say(k, record.get(k, {}), v))
@@ -648,6 +694,10 @@ def test() -> None:
     assert len(each) <= TABLETS and max(each) < sum(took.values()) / TABLETS + max(
         took.values()
     ), 'none has much more to do than the others'
+    its = measured_tablets({})
+    every = ' '.join(x['names'] for x in its).split()
+    assert len(its) <= TABLETS and {*names, *kinds.inside()} <= set(every), 'measured too'
+    assert all('Android tablet' in x['name'] and ', measured: ' in x['name'] for x in its)
     flow = (PANE / '.github/workflows/tests.yml').read_text(encoding='utf-8')
     assert flow.count(f"-f context='{GATE}'") == 1, 'the last job of tests.yml gives that mark'
     a = ask({'windows': 'w', 'tablet': 't'}, {'windows': ['x'], 'tablet': []}, {})
@@ -663,10 +713,16 @@ def main(a: list[str]) -> None:
         sys.exit(check(*([*a, '', ''])[1:3], a[3:]))
     if a[:1] == ['repeat'] and len(a) in (3, 4):
         sys.exit(repeat(*a[1:]))
-    if a in (['plan'], ['test'], ['hash'], ['own']):
-        {'plan': plan, 'own': own, 'test': test, 'hash': lambda: print(code_hash())}[a[0]]()
-    else:
+    does = {
+        'plan': plan,
+        'own': own,
+        'test': test,
+        'hash': lambda: print(code_hash()),
+        'measured': lambda: print(measured_code()),
+    }
+    if len(a) != 1 or a[0] not in does:
         sys.exit(__doc__)
+    does[a[0]]()
 
 
 if __name__ == '__main__':
