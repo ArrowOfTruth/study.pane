@@ -40,7 +40,7 @@ python tools/release/risky.py name
 gh workflow run tests.yml --ref <branch> -f kind=approved -f change=<that name> -f what="let main have it: <branch>"
 ```
 
-The name stays the same when a change is only moved onto a newer `main`, and is another one as soon as anything in it differs. Then it needs a new yes.
+The name stays the same when a change is only moved onto a newer `main`, and is another one as soon as anything in it differs. Then it needs a new yes. Only `changelog.md` is left out of it: `check` writes that from the commits after the yes, and one written by hand is refused.
 
 **It's a rule, and no lock.** Whoever can push here can start that run, or change the workflow that asks. It shows what nobody has looked at yet. It becomes a lock once whoever writes the code can't also approve it: then the yes is the Approve of GitHub, by another account.
 
