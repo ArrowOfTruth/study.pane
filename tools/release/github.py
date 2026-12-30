@@ -559,6 +559,14 @@ def passed(sha: str) -> bool:
     )
 
 
+def reach(at: Path) -> None:
+    """Take up what the tests reach of the code, from this folder, if a run measured it."""
+    if reached := [*at.glob('*.tar.gz')]:
+        shutil.rmtree(covered.where(), ignore_errors=True)  # it was of other code
+        covered.unpack(reached)
+        print(f'What the tests reach is in {covered.where()}')
+
+
 def check(branch: str, changed: str, names: list[str]) -> int:
     """Test the code as it is there.
 
@@ -668,10 +676,7 @@ def check(branch: str, changed: str, names: list[str]) -> int:
                 else:
                     shutil.copyfile(f, tested.APK)
                 break
-        if reached := [*(t / REACHED).glob('*.tar.gz')]:
-            shutil.rmtree(covered.where(), ignore_errors=True)  # it was of other code
-            covered.unpack(reached)
-            print(f'What the tests reach is in {covered.where()}')
+        reach(t / REACHED)
     record = tested.read()
     for k, v in now.items():
         print(tested.say(k, record.get(k, {}), v))
@@ -736,6 +741,9 @@ def final(branch: str, changed: str) -> int:
         _, version, why = may_be_released.passed(sha)
         if why:
             sys.exit(why)
+    with tempfile.TemporaryDirectory() as t:
+        gh('run', 'download', str(number), '-R', REPO, '-n', REACHED, '-D', f'{t}/n', check=False)
+        reach(Path(t, 'n'))
     print(f'Every test has passed on {sha}, in run {number}: version {version}.')
     changelog.main(['next'])
     print(

@@ -403,6 +403,16 @@ class Final(Checking):
         self.assertIn('in run 7: version 2026.12.06.0917', self.printed.getvalue())
         self.assertEqual(self.pushed[0][-1], f'HEAD:refs/heads/{BRANCH}')
 
+    def test_what_it_measured_comes_back(self) -> None:
+        """The numbers come back, since the next release may not go under them."""
+        its: list[int] = []
+        self.instead(github.covered, unpack=lambda x: its.append(len(x)))
+        self.enterContext(
+            mock.patch.object(github.covered, 'where', lambda: self.folder / 'covered')
+        )
+        self.reached = True
+        self.assertEqual((self.final(), its), (0, [1]))
+
     def test_one_that_passed_already(self) -> None:
         """It isn't tested twice, so the night's run counts."""
         self.passes = self.after
