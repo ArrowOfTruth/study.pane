@@ -1,0 +1,185 @@
+# Changelog
+
+What changed in each version of Study Pane, for whoever uses it. A version is called by the date and time (UTC) it was made. The form is [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/).
+
+A program writes this from the commits (`tools/release/changelog.py`), so don't change it by hand.
+
+## [Unreleased]
+
+Nothing that you would notice.
+
+## [2026.12.30.0835] - 2026-12-30
+
+Reason: the pane itself changed.
+
+### Changed, and works another way now
+
+- syncing: Courses come to a computer only by the pane's own syncing. A computer where it isn't on yet asks you to sign in to OneDrive once, and gets its courses by itself
+
+### Changed
+
+- Electron, from 45.8.2 to 45.8.3
+- The Android app's libraries: org.jetbrains.kotlin:kotlin-stdlib, from 2.1.20 to 2.5.0
+
+### Fixed
+
+- reading: A wksht goes to the page you asked for last, and doesn't jump away
+- android: Take the color under your finger while the keyboard is up
+- pens: A Samsung pen with its button held erases right after a save too
+- pens: A stroke ends where you press the pen's button, on a busy tablet too
+- reading: Keep a PDF there when you press Present
+- syncing: Say "Everything is up to date" only once it is
+- android: Put the keyboard away when you pick a color you used last
+- page: Let Try again read a map again that couldn't be shown
+- syncing: Open a book from OneDrive also while the pane syncs
+- syncing: Never leave a file's place empty while something is read
+- syncing: Ask which copy to keep only when both can have changed
+- syncing: Keep both when a file is written while the folder moves
+- syncing: Never lose what you write as a file is replaced or removed
+- syncing: Send what you write right after a newer copy came
+- page: Start a part's own window also when your courses change meanwhile
+- page: Put a note's button under its words on a phone
+- cards: Show a topic's name whole with larger text
+- page: Show names whole when the device's text is larger
+- page: Keep a heading free of its buttons on a phone
+- page: Make the edges of the checkboxes and the search box easy to see
+- android: Keep "Fit page height" when the vid or book beside it turns the page
+- android: Always open on the chapter on a tablet, and not now and then on the list
+- pdf: Close a window with a PDF also when its viewer doesn't answer anymore
+- android: Keep "Fit page height" when the room for the page changes
+- android: Fit the page when class notes open with the typed ones beside them
+- android: Keep a move with the lasso also on a page you haven't written on yet
+- android: Try a save that failed in the back again by itself
+- android: Keep what the lasso moved while a save goes on
+- android: Leave what's written after the eraser passed, also when it had to wait
+- android: Save a highlight on words that you leave the wksht right after
+- android: A stroke stays when the pen's button is pressed in the middle of it
+- android: Let the pencil write when pressure sensitivity is off
+- Keep trying to save answers, checkmarks, and colors that can't be written
+- android: Show the play picture when a vid stops because Wi-Fi went
+- Keep trying to save a typed note, and say Saved only once it is
+- Give the concept map's title and list of parts their own lines on a phone
+- Never leave the keyboard under the bar at the bottom of a narrow window
+- Name the play button Play or Pause, by what it would do
+- Keep the keyboard's place after Sync, Add files, and a typed note
+- Tell a screen reader a flashcard's answer and the next question
+- Tell a screen reader when a save failed
+- android: Open the browser from a map only for a link you press
+- safety: Open the browser only for a link you press, and grant no page more than it needs
+- maps: Keep the maps' own windows apart from the internet and from every other file
+- courses: Open only the kinds of files that the pane knows
+- study-guide: Show a study guide in a frame that runs no script
+- syncing: Finish also when a course in OneDrive has a folder named .git
+- Show a flashcard's slide among its places on the computer
+- Give a slide's ninth answer page and later ones a letter
+- Say why a sign-in to OneDrive didn't work
+- Put back what you wrote when Android ends the app at the very moment it saves
+- List the version of a wksht that was kept last as the newest
+- Keep what's saved while your courses move to another folder on the computer
+- Keep writing whose save failed, also when the app is ended before the next try
+- Add a file that another app shares also at the moment a sync ends
+- Say that something still waits to sync also when you wrote it as the last save went up
+- Keep a replaced wksht for 30 days from the last time it was replaced
+- Save new class notes also at the moment a sync ends
+- Never lose what you write on new class notes when their very first save fails
+- accessibility: Name the parts of each window for a screen reader
+
+## [2026.12.27.1938] - 2026-12-27
+
+Reason: the pane itself changed.
+
+### Added
+
+- sync: The computer syncs with OneDrive by itself, once you turn it on in Settings
+
+### Fixed
+
+- vids: A vid opened where you left off no longer stays black on Android
+- ci: A tested commit is marked, so the protected main takes it
+
+## [2026.12.27.1701] - 2026-12-27
+
+Reason: the pane itself changed.
+
+### Added
+
+- Two-letter keys, parts in windows of their own, adding files, layouts by the screen's shape, and syncing over mobile data
+
+## [2026.12.27.0028] - 2026-12-27
+
+Reason: the pane itself changed.
+
+### Added
+
+- Changes reach the tablet and phone at once, and a newer copy of an open wksht loads by itself
+
+## [2026.12.26.2335] - 2026-12-26
+
+Reason: the pane itself changed.
+
+### Added
+
+- One vid player on every device, calendar colors in Settings, and a closer look at the pens
+
+## [2026.12.26.1933] - 2026-12-26
+
+Reason: the pane itself changed.
+
+### Added
+
+- A calendar in two colors by course, and nothing over a connection that charges
+
+## [2026.12.26.1651] - 2026-12-26
+
+Reason: the pane itself changed.
+
+### Added
+
+- A calendar in colors, captions and transcripts, a bar for 18 pens, and parts that fold
+
+## [2026.12.26.0854] - 2026-12-26
+
+Reason: the pane itself changed.
+
+### Added
+
+- Two menus at the upper left, the screen up to the top, and one look for the vid and PDF viewers
+
+## [2026.12.26.0655] - 2026-12-26
+
+Nothing that you would notice.
+
+## [2026.12.26.0546] - 2026-12-26
+
+Reason: the pane itself changed.
+
+### Added
+
+- Courses at the upper left, class notes by date, the whole course map, and always the newest of everything
+
+### Fixed
+
+- An Undo pressed while a save is finishing takes back what was there when it was pressed
+- No Undo, Redo, or stroke gets lost while a large save goes on
+
+## [2026.12.25.2324] - 2026-12-25
+
+Reason: the pane itself changed.
+
+### Added
+
+- Packages from GitHub, updates only from there, and faster tests
+- The study pane, for Windows and Android
+
+[Unreleased]: https://github.com/ArrowOfTruth/study.pane/compare/v2026.12.30.0835...main
+[2026.12.30.0835]: https://github.com/ArrowOfTruth/study.pane/compare/v2026.12.27.1938...v2026.12.30.0835
+[2026.12.27.1938]: https://github.com/ArrowOfTruth/study.pane/compare/v2026.12.27.1701...v2026.12.27.1938
+[2026.12.27.1701]: https://github.com/ArrowOfTruth/study.pane/compare/v2026.12.27.0028...v2026.12.27.1701
+[2026.12.27.0028]: https://github.com/ArrowOfTruth/study.pane/compare/v2026.12.26.2335...v2026.12.27.0028
+[2026.12.26.2335]: https://github.com/ArrowOfTruth/study.pane/compare/v2026.12.26.1933...v2026.12.26.2335
+[2026.12.26.1933]: https://github.com/ArrowOfTruth/study.pane/compare/v2026.12.26.1651...v2026.12.26.1933
+[2026.12.26.1651]: https://github.com/ArrowOfTruth/study.pane/compare/v2026.12.26.0854...v2026.12.26.1651
+[2026.12.26.0854]: https://github.com/ArrowOfTruth/study.pane/compare/v2026.12.26.0655...v2026.12.26.0854
+[2026.12.26.0655]: https://github.com/ArrowOfTruth/study.pane/compare/v2026.12.26.0546...v2026.12.26.0655
+[2026.12.26.0546]: https://github.com/ArrowOfTruth/study.pane/compare/v2026.12.25.2324...v2026.12.26.0546
+[2026.12.25.2324]: https://github.com/ArrowOfTruth/study.pane/tree/v2026.12.25.2324
