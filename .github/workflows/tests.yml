@@ -944,7 +944,7 @@ jobs:
         run: |
           echo "$WENT"
           case " $WENT " in *failure*|*cancelled*) exit 1;; esac
-          [ "$EVERY" != true ] || [ -z "$(tr ' ' '\n' <<< "$RAN" | grep -vx success)" ] # before a release, none of them is ever passed over
+          [ "$EVERY" != true ] || ! tr ' ' '\n' <<< "$RAN" | grep -qvx success # before a release, none of them is ever passed over
       - name: mark this commit as tested
         if: needs.plan.outputs.final == 'true'
         env:
