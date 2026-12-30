@@ -593,6 +593,23 @@ void test('what is written here at any moment of a sync goes up', async t => {
   }
 });
 
+void test('one that is removed here while a newer one is on its way comes back as the newer one', async t => {
+  const {c, drive, at, there} = await same(t);
+  const file = at('k/a.md');
+  drive.put(`${T}/k/a.md`, Buffer.from('newer'), later);
+  const {download} = drive;
+  let times = 0;
+  t.mock.method(drive, 'download', async (id: string, to: string) => {
+    await download.call(drive, id, to);
+    if (times++ === 0) fs.rmSync(file);
+  });
+  // what's here isn't what it was when this began, so it's all looked at again
+  assert.deepEqual((await c.run()).asks, {});
+  assert.equal(times, 2);
+  assert.equal(fs.readFileSync(file, 'utf8'), 'newer');
+  assert.equal(there()['k/a.md'], 'newer');
+});
+
 void test('one that is written here right after a newer one took its place goes up', async t => {
   const {c, drive, at, there} = await same(t);
   const file = at('k/a.md');
