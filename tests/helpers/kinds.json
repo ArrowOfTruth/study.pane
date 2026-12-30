@@ -105,6 +105,7 @@
       "pictures": ["linux"],
       "release_flow": ["linux", "security"],
       "repo": ["linux"],
+      "risky": ["linux", "security"],
       "run": ["linux", "reliability"],
       "signing": ["linux", "security"],
       "standards": ["linux", "reliability"],

@@ -87,6 +87,7 @@ class Scripts(Case):
             'tools/build/installed.py',
             'tools/release/changelog.py',
             'tools/release/may_be_released.py',
+            'tools/release/risky.py',
             'tools/release/offer.py',
             'tools/release/touched.py',
         ):
