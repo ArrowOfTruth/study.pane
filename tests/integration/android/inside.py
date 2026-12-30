@@ -100,6 +100,8 @@ INSIDE = [
             'behind',
             'fitted',
             'sent',
+            'soon',
+            'kept',
             'handing',
             'raced',
             'resized',

@@ -3,9 +3,11 @@
 GitHub, Git, and the app are all made up here.
 """
 
+import io
 import json
 import os
 import re
+import zipfile
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, override
@@ -14,7 +16,7 @@ from unittest import mock
 import github
 from standins import PANE, Case, Programs
 
-BRANCH = 'feat/computer-syncs-without-onedrives-program'
+BRANCH = 'feat/computer-syncs-itself-7k3m9x2p'
 NOW: dict[str, dict[str, Any]] = {
     'windows': {'app': 'w', 'tests': {'a': '1', 'b': '2'}},
     'tablet': {'app': 't', 'tests': {'front': '3', 'rub': '4'}},
@@ -37,8 +39,10 @@ def job(n: int, name: str, went: str, status: str = 'completed') -> dict[str, An
     }
 
 
-LAST = {'all', 'gate', 'package'}  # the jobs of tests.yml that need every test to have passed
-PREPARE = {'plan', 'made-up'}  # and the ones that test nothing themselves
+LAST = {'all', 'gate'}  # the jobs of tests.yml that need every test to have passed
+PREPARE = {'plan', 'made-up', 'risk'}  # and the ones that test nothing themselves
+# what comes after the mark, and a rehearsal, which has a run of its own: they hand nothing over
+BESIDE = {'offer', 'tonight', 'rehearsal', 'allow'}
 
 
 def jobs(flow: str) -> dict[str, tuple[set[str], str]]:
@@ -56,7 +60,7 @@ def jobs(flow: str) -> dict[str, tuple[set[str], str]]:
 def not_waited_for(flow: str) -> list[str]:
     """Find what lets a job of LAST go on although a test failed, was stopped, or still runs."""
     its = jobs(flow)
-    tests = set(its) - LAST - PREPARE
+    tests = set(its) - LAST - PREPARE - BESIDE
     wrong = [f'{last} does not wait for {n}' for last in LAST for n in tests - its[last][0]]
     # with cancelled() or failure() in it, an if is also looked at after a job that failed
     for last in LAST - {'gate'}:
@@ -72,6 +76,16 @@ def not_waited_for(flow: str) -> list[str]:
     return sorted(wrong)
 
 
+def packed(tries: list[dict[str, Any]]) -> bytes:
+    """Return the failed tries of a job as GitHub hands them over."""
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, 'w') as z:
+        for x in tries:
+            z.writestr(f'{x["folder"]}/failure.json', json.dumps(x['entry']))
+            z.writestr(f'{x["folder"]}/app.log', 'what it said')
+    return out.getvalue()
+
+
 class GitHub(Case):
     """A made-up GitHub: the runs it has, and what each says."""
 
@@ -85,6 +99,10 @@ class GitHub(Case):
         self.lines: list[dict[str, Any]] = []
         self.app = ''
         self.reached = False
+        self.failed: list[dict[str, Any]] = []
+        self.earlier: list[dict[str, Any]] = []  # the same, from the run's first attempt
+        self.more = 0  # so many other files that the run left, before those
+        self.lost = ''  # an artifact that can't be downloaded
         self.waits: list[float] = []
         self.looks = 0
         self.programs = Programs(self.gh)
@@ -93,8 +111,12 @@ class GitHub(Case):
         self.enterContext(mock.patch.dict(os.environ))
         os.environ.pop('ASK', None)
 
-    def gh(self, words: list[str]) -> str | int:
+    def gh(self, words: list[str]) -> str | bytes | int:
         """Answer as GitHub's program does."""
+        if self.lost and self.lost in words[-1]:
+            return 1
+        if words[1:2] == ['api'] and words[-1].endswith('/zip'):
+            return packed(self.earlier if '/artifacts/21/' in words[-1] else self.failed)
         if words[0] != 'gh':
             return 0
         if words[1:3] == ['workflow', 'run']:
@@ -140,8 +162,13 @@ class GitHub(Case):
             ]
             return json.dumps({'jobs': jobs})
         if '/artifacts' in path:
-            names = ('test-results.windows', github.PASSED, github.REACHED, 'failed-tests.x')
-            return json.dumps({'artifacts': [{'name': n} for n in names]})
+            names = ['picture'] * self.more
+            names += ['test-results.windows', github.PASSED, github.REACHED, 'failed-tests.x']
+            its = [{'name': n, 'id': 90 + i} for i, n in enumerate(names)]
+            # one of the first attempt has the same name, and can come first or last
+            its += [{'name': 'failed-tests.x', 'id': 21}] if self.earlier else []
+            page = int((re.findall(r'[?&]page=(\d+)', path) or ['1'])[0])
+            return json.dumps({'artifacts': its[100 * (page - 1) : 100 * page]})
         if path.endswith('/actions/runs/7'):
             self.looks += 1
             status = 'completed' if self.looks > 1 else 'in_progress'
@@ -184,9 +211,10 @@ class Running(GitHub):
     def test_whether_a_commit_has_passed(self) -> None:
         """Whether a commit has passed."""
         self.assertFalse(github.passed('abc'), 'GitHub does not have it')
-        its = {'statuses': [{'context': github.GATE, 'state': 'success'}]}
+        its = {'statuses': [{'context': github.TESTED, 'state': 'success'}]}
         self.programs.does = lambda _: json.dumps(its)
         self.assertTrue(github.passed('abc'))
+        self.assertFalse(github.passed('abc', github.GATE), 'main waits for a yes')
 
 
 class Checking(GitHub):
@@ -208,9 +236,15 @@ class Checking(GitHub):
             DEV=True,
             git=self.git,
             changes=lambda: self.open,
-            passed=lambda _: True,
+            passed=lambda *_: True,
         )
         self.instead(github.find_private, stop=lambda: None)
+        self.wrote: list[list[str]] = []
+        self.touches = {k: list(v['tests']) for k, v in NOW.items()} | {'app': ['all']}
+        self.instead(github.changelog, main=self.wrote.append, wrong=lambda: self.stale)
+        self.stale = ''
+        self.instead(github.touched, tests=lambda _: self.touches)
+        self.instead(github, newer=lambda: ('', []))
         self.instead(
             github.tested,
             code=NOW.__getitem__,
@@ -236,6 +270,10 @@ class Checking(GitHub):
         """Return what GitHub was asked to test."""
         return json.loads(self.started[-1][-1].removeprefix('ask='))
 
+    def title(self) -> str:
+        """Return what the run was called."""
+        return next(x for x in self.started[-1] if x.startswith('what=')).removeprefix('what=')
+
     def check(self, *names: str) -> int:
         """Run it."""
         return github.check(BRANCH, 'the computer syncs', list(names))
@@ -250,6 +288,7 @@ class Checking(GitHub):
         self.assertEqual(json.loads((self.folder / github.TIMES).read_text()), {'a': 12})
         self.assertEqual((self.folder / 'here/study.pane.apk').read_text(), 'the app')
         self.assertEqual(self.pushed[0][-1], f'HEAD:refs/heads/{BRANCH}')
+        self.assertRegex(self.title(), rf'^test what is left: {BRANCH} @\w+, the computer syncs$')
         self.assertIn('Next, unless there is more to do', self.printed.getvalue())
 
     def test_what_the_tests_reach_comes_back(self) -> None:
@@ -271,11 +310,13 @@ class Checking(GitHub):
         self.lines = [{}]
         self.app = 'unsigned.apk'
         self.assertEqual(self.check('--all'), 0)
+        self.assertIn(f'test all: {BRANCH} @', self.title())
         self.assertEqual([f.name for f in self.signed], ['unsigned.apk'])
 
     def test_some_tests_alone_are_not_enough(self) -> None:
         """Some tests alone are not enough."""
         self.assertEqual(self.check('a'), 1)
+        self.assertIn(f'test a: {BRANCH} @', self.title())
         self.assertEqual((self.asked()['windows'], self.asked()['final']), (['a'], False))
         self.stops('No such test: zz', self.check, 'zz')
 
@@ -285,10 +326,27 @@ class Checking(GitHub):
         self.assertEqual(self.check(), 0)
         self.assertEqual(self.started, [])
 
+    def test_only_what_the_change_touches(self) -> None:
+        """Main asks for the tests that the change touches, and for no other."""
+        self.touches = {'windows': ['b'], 'tablet': [], 'app': []}
+        self.lines = [{}]
+        self.assertEqual(self.check(), 0)
+        its = self.asked()
+        self.assertEqual((its['windows'], its['tablet'], its['app']), (['b'], [], False))
+        self.assertTrue(its['final'], 'and then main can have it')
+        self.assertEqual(self.wrote, [[]], 'the changelog is written first')
+        self.touches, self.record = {'windows': [], 'tablet': [], 'app': []}, {}
+        self.started.clear()
+        self.assertEqual(self.check(), 0)
+        self.assertEqual(self.started, [], 'a tool, whose own tests this commit has passed')
+        self.looks = 0
+        self.assertEqual(self.check('--all'), 0)
+        self.assertEqual(self.asked()['windows'], ['a', 'b'])
+
     def test_only_words_changed(self) -> None:
         """Only words changed."""
         self.record = DONE
-        self.instead(github, passed=lambda _: False)
+        self.instead(github, passed=lambda *_: False)
         self.assertEqual(self.check(), 0)
         self.assertFalse(self.asked()['app'])
 
@@ -326,6 +384,8 @@ class Checking(GitHub):
         self.open = [github.TIMES]
         github.keep('build: x')
         self.assertEqual([a[0] for a in did], ['add', 'commit'])
+        github.keep('build: x\n\nwhy', ['Security: y'])
+        self.assertIn('build: x\n\nwhy\n\nSecurity: y\nCo-', did[-1][-1], 'one last paragraph')
 
     def test_your_own_courses_come_last(self) -> None:
         """Your own courses come last."""
@@ -333,18 +393,235 @@ class Checking(GitHub):
         self.assertEqual(github.yours(), 1)
         self.assertIn('does not get along', self.printed.getvalue())
 
+    def test_a_risky_change_waits_for_a_yes(self) -> None:
+        """It says what's risky, where to see the change, and which one a yes is for."""
+        self.instead(github, passed=lambda _, mark='': mark != github.GATE)
+        its: list[tuple[str, str, str]] = [('saving', 'a.ts', '')]
+        self.instead(github.risky, risks=lambda *_: its, start=lambda _: 'b' * 40)
+        self.instead(github.risky, name_of=lambda *_: 'thisverychange')
+        self.assertEqual(github.yours(), 0)
+        said = self.printed.getvalue()
+        self.assertIn("needs the human developer's yes", said)
+        self.assertIn(f'/compare/{"b" * 12}...', said)
+        self.assertIn('A yes is for the change thisverychange, commit ', said)
+        self.assertNotIn('git push origin main', said)
+        its.clear()
+        self.assertEqual(github.yours(), 0)
+        self.assertIn('git push origin main', self.printed.getvalue())
+
     def test_one_test_again_and_again(self) -> None:
         """One test again and again."""
         self.assertFalse(github.repeat(BRANCH, 'front', '2'))
         its = self.asked()['tablet']
         self.assertEqual((len(its), its[0]['names']), (github.TABLETS, 'front --times 2'))
+        self.assertRegex(self.title(), rf'^repeat front: {BRANCH} @\w+, \d+ times, for what fails')
         self.assertIn('It never failed', self.printed.getvalue())
         self.went, self.looks = 'failure', 0
         self.started.clear()
         self.assertTrue(github.repeat(BRANCH, 'front'))
-        self.assertIn('What it left: gh run download 7', self.printed.getvalue())
+        self.assertIn(
+            'What it left: python tools/release/github.py tries 7', self.printed.getvalue()
+        )
         self.stops('No such test', github.repeat, BRANCH, 'zz')
         self.stops('A branch is named', github.repeat, 'main', 'front')
+
+
+class Final(Checking):
+    """A final pass, before a release."""
+
+    @override
+    def setUp(self) -> None:
+        super().setUp()
+        self.passes: tuple[int, str, str] = 0, '', 'Not every test has passed'
+        self.after: tuple[int, str, str] = 7, '2026.12.06.0917', ''
+        self.ahead = True
+        self.instead(
+            github.may_be_released,
+            passed=lambda _: self.after if self.started else self.passes,
+            stands=lambda _: 'here',
+            forward=lambda *_: self.ahead,
+        )
+        self.instead(github.installed, last=lambda: 'v1')
+
+    def final(self) -> int:
+        """Run it."""
+        return github.final(BRANCH, 'the computer syncs')
+
+    def test_every_test_on_the_commit_as_it_is(self) -> None:
+        """It has GitHub run a final pass, commits nothing, and says which version it is."""
+        self.assertEqual(self.final(), 0)
+        self.assertEqual(self.started[-1][-1], 'kind=final')
+        title = f'what=test all: {BRANCH} @abc, the computer syncs'
+        self.assertIn(title, self.started[-1], 'as every run is called')
+        self.assertEqual(self.wrote, [['next']], 'the changelog is only read')
+        self.assertIn('in run 7: version 2026.12.06.0917', self.printed.getvalue())
+        self.assertEqual(self.pushed[0][-1], f'HEAD:refs/heads/{BRANCH}')
+
+    def test_what_it_measured_comes_back(self) -> None:
+        """The numbers come back, since the next release may not go under them."""
+        its: list[int] = []
+        self.instead(github.covered, unpack=lambda x: its.append(len(x)))
+        self.enterContext(
+            mock.patch.object(github.covered, 'where', lambda: self.folder / 'covered')
+        )
+        self.reached = True
+        self.assertEqual((self.final(), its), (0, [1]))
+
+    def test_one_that_passed_already(self) -> None:
+        """It isn't tested twice, so the night's run counts."""
+        self.passes = self.after
+        self.assertEqual(self.final(), 0)
+        self.assertEqual((self.started, self.pushed), ([], []))
+
+    def test_one_that_fails(self) -> None:
+        """It isn't marked, and says how only what failed is run again."""
+        self.went = 'failure'
+        self.assertEqual(self.final(), 1)
+        self.assertIn('gh run rerun 7 --failed', self.printed.getvalue())
+        self.went, self.looks, self.after = 'success', 0, (0, '', 'no mark')
+        self.started.clear()
+        self.stops('no mark', self.final)
+
+    def test_what_stops_a_final_pass(self) -> None:
+        """What stops it."""
+        self.stops('A branch is named', github.final, 'release', 'the computer syncs')
+        self.stops("Say what's in it", github.final, BRANCH, 'syncing')
+        self.stale = "changelog.md isn't what the commits say"
+        self.stops("isn't what the commits say", self.final)
+        self.ahead = False
+        self.stops('release has commits that this lacks', self.final)
+        self.open = ['a.py']
+        self.stops('Commit it first', self.final)
+        self.assertEqual((self.started, self.pushed), ([], []))
+
+
+class Night(GitHub):
+    """What the run of the night said."""
+
+    def test_what_it_said(self) -> None:
+        """How it went, and whether a release is offered."""
+        its = {
+            'createdAt': '2026-12-31T09:17:00Z',
+            'headSha': 'abcdef0123',
+            'conclusion': 'failure',
+            'url': 'https://github.com/x/runs/9',
+            'databaseId': 9,
+            'displayTitle': 'test all: main @abcdef0123, the run of the night',
+        }
+        asked = {**its, 'url': 'one asked for', 'displayTitle': 'test all: main @abcdef0123'}
+
+        def does(words: list[str]) -> str:
+            if words[2] == 'download' and words[3] == '9':
+                Path(words[-1]).mkdir()
+                Path(words[-1], 'offer.md').write_text('A release is offered.', encoding='utf-8')
+            return json.dumps(runs)
+
+        runs, listed = [asked, its], ['', 'rub failed']
+        self.instead(github, listing=lambda _: listed.pop(0) if listed else '')
+        self.programs.does = does
+        github.main(['night'])
+        said = self.printed.getvalue()
+        self.assertIn(
+            'abcdef0 failure: https://github.com/x/runs/9\nNo try of a test failed.\n', said
+        )
+        self.assertIn('failed.\nA release is offered.', said)
+        self.assertNotIn('one asked for', said)
+        self.assertTrue(self.programs.with_('--branch', 'main', 'tests.yml'))
+        its['conclusion'] = ''
+        github.main(['night'])
+        self.assertIn(
+            'still runs: https://github.com/x/runs/9\nrub failed\n', self.printed.getvalue()
+        )
+        runs.insert(0, {**its, 'conclusion': 'success', 'databaseId': 10, 'url': 'the idle one'})
+        github.main(['night'])
+        said = self.printed.getvalue().split('success: the idle one\nNothing had changed')[1]
+        self.assertIn('A release is offered.', said, 'the last one that tested something')
+        self.programs.does = lambda _: '[]'
+        github.main(['night'])
+        self.assertIn('no run of the night yet', self.printed.getvalue())
+
+    def test_newer_parts_in_a_commit(self) -> None:
+        """Each is named with both versions, and a footer says what counts as security."""
+        import offer  # noqa: PLC0415 - as github.py does
+
+        parts = [('Electron', '1', '2'), ('esbuild', '3', '4')]
+        why = {'Electron': "it can't be told, so it counts as security", 'esbuild': ''}
+        self.instead(github.installed, newer=lambda *_: parts)
+        self.instead(offer, corrects=lambda part, *_: why[part])
+        body, footers = github.newer()
+        self.assertEqual(
+            body,
+            f'\n\nElectron, from 1 to 2: {why["Electron"]}\nesbuild, from 3 to 4',
+        )
+        self.assertEqual(footers, [f'Security: Electron, from 1 to 2: {why["Electron"]}'])
+        self.instead(github.installed, newer=lambda *_: [])
+        self.assertEqual(github.newer(), ('', []))
+
+
+class Tries(Checking):
+    """What a run kept of the tries of tests that failed."""
+
+    def test_a_second_try_is_listed_last_though_all_passed(self) -> None:
+        """The check ends with the test, why it failed, and where its files are."""
+        entry = {'test': 'rub', 'on': 'tablet', 'try': 1, 'why': 'gone', 'ran_again': 'passed'}
+        self.failed = [{'folder': 'rub.try.1', 'entry': entry}]
+        self.lines = [{'took': {}}]
+        self.app = 'study.pane.apk'
+        with self.assertRaises(SystemExit) as why:
+            github.main(['check', BRANCH, 'the computer syncs'])
+        self.assertEqual(why.exception.code, 0)
+        its = f'repos/{github.REPO}/actions/artifacts/93/zip'
+        self.assertEqual(
+            self.printed.getvalue().splitlines()[-2:],
+            [
+                '  rub (tablet), ran again, and passed: gone',
+                f'    gh api {its} > failed-tests.x.93.zip, folder rub.try.1',
+            ],
+        )
+
+    def test_a_list_that_cannot_be_had_leaves_the_check_as_it_was(self) -> None:
+        """The results and the app come back, the check passes, and one line says so."""
+        self.lost = '/artifacts/93/zip'
+        self.lines = [{'took': {'a': 12}}]
+        self.app = 'study.pane.apk'
+        with self.assertRaises(SystemExit) as why:
+            github.main(['check', BRANCH, 'the computer syncs'])
+        self.assertEqual(why.exception.code, 0)
+        self.assertEqual((self.folder / 'here/study.pane.apk').read_text(), 'the app')
+        last = self.printed.getvalue().splitlines()[-1]
+        self.assertIn('could not be had', last)
+        self.assertIn('github.py tries 7', last)
+        self.stops('gh api', github.main, ['tries', '7'])
+
+    def test_a_program_can_read_them(self) -> None:
+        """The same, as a list, and nothing is said of a run without any."""
+        entry = {'test': 'notes', 'on': 'windows', 'try': 1, 'why': 'w', 'ran_again': None}
+        self.failed = [{'folder': 'notes.try.1', 'entry': entry}]
+        github.main(['tries', '7', '--json'])
+        self.assertEqual(
+            json.loads(self.printed.getvalue()),
+            [{**entry, 'folder': 'notes.try.1', 'kept': 'failed-tests.x', 'id': 93, 'run': 7}],
+        )
+        self.failed = []
+        github.main(['tries', '7'])
+        self.assertTrue(self.printed.getvalue().endswith('No try of a test failed.\n'))
+
+    def test_a_job_that_was_started_again(self) -> None:
+        """What each attempt left is seen, though both have one name and the same files in them."""
+        entry = {'test': 'panel', 'on': 'tablet', 'try': 1, 'why': 'gone', 'ran_again': 'failed'}
+        self.earlier = [{'folder': 'panel.try.1', 'entry': entry}]
+        self.failed = [{'folder': 'panel.try.1', 'entry': {**entry, 'ran_again': 'passed'}}]
+        its = {(x['id'], x['ran_again']) for x in github.tries(7)}
+        self.assertEqual(its, {(21, 'failed'), (93, 'passed')})
+        self.failed = []  # it passed at once then
+        self.assertEqual([x['ran_again'] for x in github.tries(7)], ['failed'])
+
+    def test_a_run_that_left_a_lot(self) -> None:
+        """GitHub lists a hundred at a time. The ones after those count too."""
+        entry = {'test': 'panel', 'on': 'tablet', 'try': 1, 'why': 'gone', 'ran_again': 'failed'}
+        self.earlier = [{'folder': 'panel.try.1', 'entry': entry}]
+        self.more = 120
+        self.assertEqual([x['id'] for x in github.tries(7)], [21])
 
 
 class Waiting(Case):
@@ -353,11 +630,28 @@ class Waiting(Case):
     flow = (PANE / '.github/workflows/tests.yml').read_text(encoding='utf-8')
 
     def test_nothing_goes_out_with_a_failed_test(self) -> None:
-        """The app that's kept, the mark for main, and the release wait for every test."""
+        """The packages that are kept, and the marks for main and a release, wait for all."""
         self.assertEqual(not_waited_for(self.flow), [])
         its = jobs(self.flow)
         self.assertLessEqual({'own', 'app', 'sync', 'smoke', 'tablet', 'windows'}, set(its))
-        self.assertEqual(its['gate'][0], set(its) - LAST, 'and the mark for what prepares them')
+        tests = set(its) - LAST - BESIDE
+        self.assertEqual(its['gate'][0], tests, 'and the marks for what prepares them')
+        for after in ('offer', 'tonight'):
+            self.assertIn('gate', its[after][0], after)
+        self.assertEqual(its['rehearsal'], ({'plan'}, "inputs.kind == 'rehearsal'"))
+
+    def test_only_every_test_gives_the_mark_for_a_release(self) -> None:
+        """That mark is given only after all of them, and nothing that was passed over counts."""
+        gate = self.flow[self.flow.index('\n  gate:') :]
+        its = gate[gate.index('RAN:') :].split('\n', 1)[0]
+        named = set(re.findall(r'needs\.([\w-]+)\.result', its))
+        self.assertEqual(
+            named,
+            {'own', 'standards', 'app', 'sync', 'smoke', 'tablet', 'windows', 'installer'}
+            | {'coverage'},
+        )
+        mark = gate[gate.index('- name: mark it as ready for a release') :]
+        self.assertIn("if: needs.plan.outputs.ready == 'true'", mark)
 
     def test_the_tablets_start_beside_the_smoke_test(self) -> None:
         """The virtual tablets start as soon as the app is built, as the smoke test does."""
@@ -367,13 +661,12 @@ class Waiting(Case):
 
     def test_a_job_that_is_not_waited_for_is_found(self) -> None:
         """One that isn't waited for is found, and so is a last job that goes on regardless."""
-        for last in ('all', 'package'):
-            part = self.flow.index(f'\n  {last}:')
-            before, after = self.flow[:part], self.flow[part:]
-            said = not_waited_for(before + after.replace(' smoke,', '', 1))
-            self.assertEqual(said, [f'{last} does not wait for smoke'])
-            said = not_waited_for(before + after.replace('!failure()', 'true', 1))
-            self.assertEqual(said, [f'{last} goes on after failure'])
+        part = self.flow.index('\n  all:')
+        before, after = self.flow[:part], self.flow[part:]
+        said = not_waited_for(before + after.replace(' smoke,', '', 1))
+        self.assertEqual(said, ['all does not wait for smoke'])
+        said = not_waited_for(before + after.replace('!failure()', 'true', 1))
+        self.assertEqual(said, ['all goes on after failure'])
         new = self.flow.replace('\n  gate:', '\n  new:\n    name: a new test\n\n  gate:')
         self.assertEqual(not_waited_for(new), [f'{n} does not wait for new' for n in sorted(LAST)])
         self.assertEqual(
@@ -406,16 +699,15 @@ class OnGitHub(Case):
         self.assertEqual((its['windows'], its['app'], its['final']), ('a', 'true', 'true'))
 
     def test_what_is_measured(self) -> None:
-        """All of it before main can have it, and once: not for some tests, or on main itself."""
-        asks = {'windows': [], 'tablet': [], 'app': False, 'final': True}
-        its = self.planned(ASK=json.dumps(asks))
-        self.assertEqual((its['measure'], its['tablet']), ('true', '[]'))
+        """All of it at night and before a release, and once: not for what main asks for."""
+        its = self.planned(KIND='final')
+        self.assertEqual(its['measure'], 'true')
         names = ' '.join(x['names'] for x in json.loads(its['measured'])).split()
         self.assertLessEqual({'front', 'rub', 'inside_film', 'integration'}, set(names))
-        for how in ({'MEASURED': 'true'}, {'ASK': json.dumps({**asks, 'final': False})}):
-            its = self.planned(**{'ASK': json.dumps(asks), **how})
+        asks = {'windows': [], 'tablet': [], 'app': False, 'final': True}
+        for how in ({'MEASURED': 'true'}, {'KIND': 'asked', 'ASK': json.dumps(asks)}):
+            its = self.planned(**{'KIND': 'final', **how})
             self.assertEqual((its['measure'], its['measured']), ('false', '[]'))
-        self.assertEqual(self.planned(PASSED='')['measure'], 'false')
 
     def test_the_name_of_what_is_measured(self) -> None:
         """It changes with the code and what tests it, and not with words or a workflow."""
@@ -431,17 +723,39 @@ class OnGitHub(Case):
         self.put('a.py', 'y')
         self.assertNotEqual(github.measured_code(), first)
 
-    def test_a_push_to_main(self) -> None:
-        """A push to main."""
-        its = self.planned(PASSED='true')
-        self.assertEqual((its['windows'], its['tablet'], its['app']), ('', '[]', 'false'))
-        for asks in ({}, {'ASK': ''}):  # the workflow always sets it, and a push asks for nothing
-            its = self.planned(PASSED='', **asks)
-            self.assertEqual((its['windows'], its['app']), ('a b', 'true'))
+    def test_every_test(self) -> None:
+        """A final pass and the night have every test, and mark the commit as ready."""
+        for kind in ('final', 'night'):
+            its = self.planned(KIND=kind, NEWER='false', SAME='', ASK='')
+            self.assertEqual((its['windows'], its['app'], its['idle']), ('a b', 'true', 'false'))
             self.assertIn('front', its['tablet'])
+            self.assertEqual((its['every'], its['ready'], its['final']), ('true',) * 3)
+
+    def test_what_is_not_that_commit_is_not_marked(self) -> None:
+        """With newer parts than it has, every test runs at night, and marks nothing."""
+        its = self.planned(KIND='night', NEWER='true')
+        self.assertEqual((its['every'], its['ready'], its['final']), ('true', 'false', 'false'))
+        self.assertEqual(its['windows'], 'a b')
+
+    def test_a_night_with_nothing_new(self) -> None:
+        """Nothing is tested when a night had just that already, nor in a rehearsal or a yes."""
+        idle = ({'KIND': 'night', 'SAME': 'true'}, {'KIND': 'rehearsal'}, {'KIND': 'approved'})
+        for how in idle:
+            its = self.planned(**how)
+            self.assertEqual((its['windows'], its['tablet'], its['app']), ('', '[]', 'false'))
+            self.assertEqual((its['idle'], its['measure']), ('true', 'false'))
+            self.assertEqual((its['every'], its['ready'], its['final']), ('false',) * 3)
+
+    def test_nothing_that_is_asked_marks_nothing(self) -> None:
+        """Somebody who starts it by hand gets every test, and no mark."""
+        its = self.planned(KIND='', ASK='')
+        self.assertEqual((its['windows'], its['app'], its['idle']), ('a b', 'true', 'false'))
+        self.assertEqual((its['every'], its['ready'], its['final']), ('false',) * 3)
 
     def test_its_own_tests(self) -> None:
         """Its own tests."""
+        self.stale = ''
+        self.instead(github.changelog, wrong=lambda: self.stale)
         self.instead(github.subprocess, run=Programs(lambda a: int('find_private.py' in a[3])).run)
         self.stops('1', github.own)
         self.assertIn(
@@ -449,24 +763,33 @@ class OnGitHub(Case):
         )
         self.instead(github.subprocess, run=Programs(lambda _: 0).run)
         self.stops('0', github.own)
+        self.stale = "changelog.md isn't what the commits say"
+        self.stops('1', github.own)
+        self.assertIn(f'ERROR {self.stale}', self.printed.getvalue())
 
     def test_commands(self) -> None:
         """Commands."""
         did: list[object] = []
         self.instead(
-            github, check=lambda *a: did.append(a) or 3, repeat=lambda *a: did.append(a) or False
+            github,
+            check=lambda *a: did.append(a) or 3,
+            repeat=lambda *a: did.append(a) or False,
+            final=lambda *a: did.append(a) or 4,
         )
+        self.stops('4', github.main, ['final', BRANCH, 'what'])
+        did.clear()
         self.stops('3', github.main, ['check', BRANCH, 'what', '--all'])
         self.stops('False', github.main, ['repeat', BRANCH, 'front'])
         self.assertEqual(did, [(BRANCH, 'what', ['--all']), (BRANCH, 'front')])
-        github.main(['hash'])
+        github.main(['made'])
         github.main(['measured'])
-        self.assertRegex(self.printed.getvalue(), r'[0-9a-f]{32}\n[0-9a-f]{32}\n$')
+        self.assertRegex(self.printed.getvalue(), r'^([0-9a-f]{32}\n){2}$')
         self.stops('python tools/release/github.py', github.main, [])
 
     def test_names_of_branches(self) -> None:
         """Names of branches."""
-        self.assertIn("doesn't say what the work is", github.named('feat/new-changes-test'))
+        said = github.named('feat/new-changes-test-7k3m9x2p')
+        self.assertIn("doesn't say what the work is", said)
 
     def test_what_is_not_committed(self) -> None:
         """What is not committed."""

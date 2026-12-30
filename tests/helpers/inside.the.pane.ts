@@ -24,6 +24,8 @@ const out: string[] = [];
 const T0 = Date.now();
 let one: WindowTest | null = null; // the test
 const nothing = () => {};
+// what's kept of a test at its first FAIL (below, once it can be)
+let failing = nothing;
 const say = (ok: unknown, m: string, x?: unknown) => {
   const l =
     (ok ? 'PASS ' : 'FAIL ') +
@@ -34,6 +36,7 @@ const say = (ok: unknown, m: string, x?: unknown) => {
     env('PT_LOG'),
     `${((Date.now() - T0) / 1000).toFixed(1)}s ${l}\n`,
   );
+  if (!ok) failing();
 };
 process.on('uncaughtException', e => say(false, 'exception', e.stack));
 process.on('unhandledRejection', e =>
@@ -90,6 +93,13 @@ app.on('web-contents-created', (_e, w) => {
     }
   });
   w.on('preload-error', (_event, _p, x) => say(false, 'preload', String(x)));
+  // every line of the pages' consoles, for a test that fails
+  w.on('console-message', d => {
+    fs.appendFileSync(
+      `${env('PT_LOG')}.console.txt`,
+      `${((Date.now() - T0) / 1000).toFixed(1)}s ${d.level}: ${d.message}\n`,
+    );
+  });
 });
 // where an error in Chrome's PDF viewer comes from: said with the error too,
 // since these files are cleared
@@ -312,9 +322,25 @@ const J = (c: string) => {
 };
 const wins = () => BrowserWindow.getAllWindows();
 const byKind = (k: Kind) => wins().filter(w => w.kind === k);
-// oxlint-disable-next-line typescript/promise-function-async -- it's the page's own promise
-const js = <T = unknown>(w: BrowserWindow, s: string): Promise<T> =>
-  w.webContents.executeJavaScript(s, true);
+// what the test has asked its pages, and what they said: kept when it fails
+const read: string[] = [];
+const noted = (code: string, got: unknown) => {
+  read.push(
+    `${((Date.now() - T0) / 1000).toFixed(1)}s ${code.slice(0, 1000)}\n  ${[JSON.stringify(got)].join('').slice(0, 20_000)}`,
+  );
+  if (read.length > 200) read.shift();
+};
+const js = async <T = unknown>(w: BrowserWindow, s: string): Promise<T> => {
+  try {
+    // oxlint-disable-next-line typescript/no-unsafe-assignment -- the test says what the page gives
+    const got: T = await w.webContents.executeJavaScript(s, true);
+    noted(s, got);
+    return got;
+  } catch (e) {
+    noted(s, String(e));
+    throw e;
+  }
+};
 // clock(window, '2027-02-02', 9, 55): the page's own clock says it's then, and
 // goes on from there. clock(window): the real one again.
 // oxlint-disable-next-line typescript/promise-function-async -- the promise itself, with no step between
@@ -358,6 +384,60 @@ const shot = async (w: BrowserWindow, n: string) => {
   } catch (e) {
     say(false, `shot ${n}`, String(e));
   }
+};
+// ---- what's kept of a test that fails, beside its log: windows.ts copies it all
+/** What it gives, or why there's none. A window that hangs isn't waited for. */
+const within = async <T>(p: Promise<T>): Promise<T | string> =>
+  Promise.race([
+    p.catch((e: unknown) => `nothing: ${String(e)}`),
+    wait(2000).then(() => 'nothing: no answer'),
+  ]);
+const besideLog = (name: string) =>
+  path.join(
+    path.dirname(env('PT_LOG')),
+    `${process.env['PT_AGAIN'] === '1' ? 'new.start.' : ''}${name}`,
+  );
+/** What the test had read, and every window as it is now: a picture and its text. */
+const screenNow = async (when: string) => {
+  fs.writeFileSync(besideLog('read.by.the.test.txt'), read.join('\n'));
+  for (const w of BrowserWindow.getAllWindows()) {
+    const name = `${when}.window.${w.id}`;
+    try {
+      const text = await within<unknown>(
+        w.webContents.executeJavaScript(
+          String.raw`[location.href, document.body?.innerText].join('\n')`,
+        ),
+      );
+      fs.writeFileSync(
+        besideLog(`${name}.txt`),
+        `${w.getTitle()} ${JSON.stringify(w.getBounds())}\n${String(text)}`,
+      );
+      const picture = await within(
+        w.webContents.capturePage(undefined, {stayHidden: true}),
+      );
+      if (typeof picture !== 'string') {
+        fs.writeFileSync(besideLog(`${name}.png`), picture.toPNG());
+      }
+    } catch (e) {
+      fs.appendFileSync(besideLog(`${name}.missing.txt`), `${String(e)}\n`);
+    }
+  }
+};
+let kept: Promise<void> | null = null;
+failing = () => {
+  kept ??= screenNow('at.first.fail').catch(nothing);
+};
+// a test that failed ends once that's done, or after 6 seconds
+const exit = app.exit.bind(app);
+app.exit = (code?: number) => {
+  if (!kept) {
+    exit(code);
+    return;
+  }
+  const all = kept.then(async () => screenNow('at.the.end')).catch(nothing);
+  void Promise.race([all, wait(6000)]).then(() => {
+    exit(code);
+  });
 };
 // what each test is given
 const its: Given = {

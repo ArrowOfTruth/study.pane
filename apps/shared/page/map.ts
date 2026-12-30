@@ -179,7 +179,10 @@ function panel() {
   const show: Show = part => {
     at.part = part;
     for (const e of stage.querySelectorAll<HTMLElement>('[data-n]')) {
-      e.classList.toggle('picked', !!part && Number(e.dataset['n']) === part.n);
+      const isIt = !!part && Number(e.dataset['n']) === part.n;
+      e.classList.toggle('picked', isIt);
+      const button = e.matches('button') ? e : e.querySelector('button');
+      button?.setAttribute('aria-pressed', String(isIt));
     }
     const facts = part
       ? part.facts.map(f => sure(map, 'the map').facts[f]).filter(x => !!x)
@@ -230,6 +233,8 @@ function panel() {
     boxes(stage, p, own, show);
   }
   show(at.part);
+  // from here on a screen reader hears it change, but not what was there first
+  detail.setAttribute('aria-live', 'polite');
   const lit =
     stage.querySelector<HTMLElement>('.picked') ??
     stage.querySelector<HTMLElement>('.on');
@@ -249,17 +254,21 @@ function table(stage: HTMLElement, p: Table, own: Fit | null, show: Show) {
           const pick = () => {
             show({n, name: r.cells[0], facts: r.facts});
           };
+          const isOn = !!own?.main.includes(n);
+          // the keyboard has its first word, and the mouse all of it
+          const [first = '', ...rest] = r.cells;
           return el(
-            `tr${own?.main.includes(n) ? '.on' : ''}`,
-            {
-              'data-n': n,
-              tabindex: 0,
-              onclick: pick,
-              onkeydown: e => {
-                if (e.key === 'Enter') pick();
-              },
-            },
-            ...r.cells.map(x => el('td', x)),
+            `tr${isOn ? '.on' : ''}`,
+            {'data-n': n, onclick: pick},
+            el(
+              'td',
+              el(
+                'button.first1',
+                {'data-k': `row${n}`, ...(isOn && {'aria-current': 'true'})},
+                first,
+              ),
+            ),
+            ...rest.map(x => el('td', x)),
           );
         }),
       ),
@@ -348,6 +357,13 @@ function boxes(stage: HTMLElement, p: Panel, own: Fit | null, show: Show) {
         p.arrows.filter(a => a.b === n && !!a.inh === inh && a.l).map(a => a.l),
       ),
     ].join('; ');
+  // the drawn arrows, in words: what leads to it, or holds it back
+  const from = (n: number, inh: boolean) => {
+    const its = p.arrows
+      .filter(a => a.b === n && !!a.inh === inh)
+      .map(a => (a.a === n ? 'itself' : sure(p.boxes[a.a], 'a box').t));
+    return [...new Set(its)].join(', ');
+  };
   const facts = (n: number) => [
     ...new Set([
       ...sure(p.boxes[n], 'a box').facts,
@@ -366,11 +382,14 @@ function boxes(stage: HTMLElement, p: Panel, own: Fit | null, show: Show) {
           const b = sure(p.boxes[n], 'a box');
           const by = says(n, false);
           const held = says(n, true);
+          const after = from(n, false);
+          const heldBy = from(n, true);
           return (spots[n] = el(
             `button.box${main.has(n) ? '.on' : lit.has(n) ? '.lit' : ''}`,
             {
               'data-n': n,
               'data-k': `box${n}`,
+              ...(main.has(n) && {'aria-current': 'true'}),
               onclick: () => {
                 show({n, name: b.t, facts: facts(n)});
               },
@@ -379,6 +398,8 @@ function boxes(stage: HTMLElement, p: Panel, own: Fit | null, show: Show) {
             el('b', b.t),
             b.sl.length ? el('span', b.sl.join(' ')) : null,
             held ? el('small.held', `Held back: ${held}`) : null,
+            after ? el('span.aloud', `From ${after}`) : null,
+            heldBy ? el('span.aloud', `Held back by ${heldBy}`) : null,
           ));
         }),
       ),

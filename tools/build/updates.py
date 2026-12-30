@@ -10,7 +10,7 @@ as better practice: don't put a version, a range, or a lock on anything "to be s
     python tools/build/updates.py                      what's newer than what the last build had
         (seconds; changes nothing)
     python tools/build/updates.py latest         take the newest of everything.
-        tools/release/github.py check does it first, and so does GitHub at every push to main
+        tools/release/github.py check does it first, and so does GitHub each night
     python tools/build/updates.py hold <name> <version> <why>     leave out one version that breaks
         something. <name> as this script says it, or Java, Python, Node, pymupdf, pillow
     python tools/build/updates.py names          what .github asks for of Java, Python, and Node

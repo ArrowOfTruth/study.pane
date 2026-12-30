@@ -17,6 +17,8 @@ const T = 'school/courses';
 const FILE = 'kite.101/product/x.waits.md';
 const HERE = path.join(MINE, FILE);
 const DONE = 'Everything is up to date';
+const DECIDE =
+  'Something waits for you to decideChoose below. Everything else is up to date';
 let s: Stand | null = null;
 
 export const run: WindowTest['run'] = async t => {
@@ -128,6 +130,34 @@ export const run: WindowTest['run'] = async t => {
     isSaid && !locked.includes(DONE) && !isOpen && !!(await says(DONE)),
     'nor of a file that another program has open',
     {isSaid, locked, isOpen},
+  );
+
+  // changed in two places: the rest is up to date, and this waits for you
+  const other = Buffer.from('from the tablet');
+  s.say = () => [503, {}];
+  fs.writeFileSync(HERE, 'C');
+  fake.put(`${T}/${FILE}`, other, Date.now());
+  s.say = null;
+  s.tell();
+  const isAsked = await says('Both changed');
+  const isSettled = await says(DECIDE);
+  const open = await text();
+  await js(w, "document.getElementById('syncing').scrollIntoView()");
+  await calm();
+  await shot(w, '2.decide');
+  await js(
+    w,
+    `document.querySelector(${JSON.stringify(`[data-k="s.both.${FILE}"]`)}).click()`,
+  );
+  const isOver = await says(DONE);
+  say(
+    isAsked &&
+      isSettled &&
+      !open.includes(DONE) &&
+      isOver &&
+      !(await text()).includes(DECIDE),
+    'nor while a file waits for your choice: it says so, until you have chosen',
+    {isAsked, isSettled, open, isOver},
   );
   app.exit(0);
 };

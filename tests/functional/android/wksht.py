@@ -21,9 +21,9 @@ from device import (
     ROOT,
     SAID,
     WKSHT,
-    adb,
     phone,
     push,
+    read,
     sh,
     shot,
     size,
@@ -471,7 +471,7 @@ def tries() -> None:
     press('back')
     until(lambda: top() != 'WkshtActivity', 'leaving it')
     d = pymupdf.open(
-        stream=adb('exec-out', f'cat /data/data/{APP}/files/pen.test/pen.test.wksht.pdf'),
+        stream=read(f'/data/data/{APP}/files/pen.test/pen.test.wksht.pdf'),
         filetype='pdf',
     )
     assert stamps(d) == 1 and {k: v for k, v in here().items() if k.endswith('.pdf')} == {
@@ -501,7 +501,7 @@ def captions() -> None:
         return int(until(lambda: re.search(r'0:(\d\d) / 0:40', screen()), 'where it is')[1])
 
     until(lambda: red(pixel(shot(), (tablet.w // 2, low()))), 'the vid')
-    tap('10 seconds ahead')  # it opens at its start, and waits
+    tap('+10 seconds')  # it opens at its start, and waits
     assert at() == 10
     settle(0.5)
     page_ = shot()
@@ -636,7 +636,7 @@ def plays() -> None:
 
     assert at() == 0, 'it waits until you play it'
     names = fits_in(
-        'Back', 'Wksht', 'Mark completed', 'Play', '10 seconds back', '1×', 'Full screen'
+        'Back', 'Wksht', 'Mark completed', 'Play', '\N{MINUS SIGN}10 seconds', '1×', 'Full screen'
     )
     assert not {'Keys', 'Answers window', 'Unblur answers'} & set(names), names
     still = shot()
@@ -648,12 +648,12 @@ def plays() -> None:
     assert at() == 0 and top() == 'VidActivity' and same(still, shot('vid.alone.keys')), (
         'a key did something'
     )
-    tap('10 seconds ahead')
-    tap('10 seconds ahead')
+    tap('+10 seconds')
+    tap('+10 seconds')
     assert at() == 20
     shot('vid.alone')
     for _ in range(3):
-        tap('10 seconds back')
+        tap('\N{MINUS SIGN}10 seconds')
     assert at() == 0
     tap('1×')
     says('1.25×')
@@ -665,7 +665,7 @@ def plays() -> None:
     tap('Completed')
     says('Mark completed')
     for _ in range(3):  # not to its end: there, Play starts it again
-        tap('10 seconds ahead')
+        tap('+10 seconds')
     assert at() == 30
     tap('Play')
     says('0:40 / 0:40', 20)
@@ -1030,9 +1030,9 @@ def vid() -> None:
     tap('Dock the vid right')
     r = bounds('Vid window')
 
-    tap('10 seconds back')  # from the start, however long the vid played before
-    tap('10 seconds back')
-    tap('10 seconds ahead')  # which is page 2
+    tap('\N{MINUS SIGN}10 seconds')  # from the start, however long the vid played before
+    tap('\N{MINUS SIGN}10 seconds')
+    tap('+10 seconds')  # which is page 2
     play_ = middle('Play')
     sh(
         f'input tap {play_}; sleep 5; input tap {play_}'
@@ -1049,11 +1049,11 @@ def vid() -> None:
     y = (int(a) + int(b)) // 2
     pen(('p=0.5', (200, y), (600, y)))
     shot('vid.page.2')
-    tap('10 seconds ahead')  # past what no slow start gets to, and that was skipped, not watched
-    tap('10 seconds ahead')
-    tap('10 seconds ahead')
+    tap('+10 seconds')  # past what no slow start gets to, and that was skipped, not watched
+    tap('+10 seconds')
+    tap('+10 seconds')
     for _ in range(4):
-        tap('10 seconds back')
+        tap('\N{MINUS SIGN}10 seconds')
     settle(1)
     assert '0:00 / 0:40' in screen()
     press('back')
@@ -1080,7 +1080,7 @@ def vid() -> None:
     tap('Watch')  # by itself, on the whole screen
     until(lambda: red(pixel(shot(), (tablet.w // 2, low()))), 'the vid')
     for _ in range(3):  # it waits at its start, until you play it
-        tap('10 seconds ahead')
+        tap('+10 seconds')
     until(lambda: blue(pixel(shot(), (tablet.w // 2, low()))), 'the second half')
     tap('Back')
     until(lambda: top() == 'MainActivity', 'the main screen')

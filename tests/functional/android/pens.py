@@ -11,7 +11,7 @@ import time
 from collections.abc import Generator
 
 import pymupdf
-from device import APP, KEY, ROOT, SLOW, WKSHT, adb, push, sh, shot, size, tablet, until
+from device import APP, KEY, ROOT, SLOW, WKSHT, push, sh, shot, size, tablet, until
 from kit import (
     AT,
     BLOCK,
@@ -22,6 +22,7 @@ from kit import (
     fresh,
     ink,
     leave,
+    local,
     look,
     look_now,
     middle,
@@ -375,6 +376,9 @@ def stays_late() -> None:
     for n, y in rows.items():
         kept, gone = (ink(page, (x, y - 30, to, y + 35)) for x, to in ((290, 510), (530, 910)))
         assert kept > 40 and gone < 5, f'pen {n}: {kept} of it is left, and {gone} past its end'
+    head = (0, 0, page.width, round((230 - tablet.top) / tablet.pt))
+    was = look(pymupdf.open(stream=paper())[0])
+    assert same(page, was, head), 'words are marked that the highlighter never came near'
 
 
 def eraser() -> None:
@@ -445,7 +449,7 @@ def flick() -> None:
     favorite(3)
     pen(shade('p=0.4 t=66', *BLOCK))
     leave()
-    full = adb('exec-out', f"cat '{ROOT}/{WKSHT}'")
+    full = local()
     (tablet.out / 'flick.pdf').write_bytes(full)
     left = []
     for _n in range(6):

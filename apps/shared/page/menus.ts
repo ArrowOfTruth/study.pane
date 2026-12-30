@@ -71,6 +71,8 @@ function fill() {
   const f = focused(d);
   const y = d.querySelector('.pickfrom')?.scrollTop;
   d.replaceChildren(...shown(build()));
+  // a screen reader says its heading as it opens
+  d.ariaLabel = d.querySelector('h2')?.textContent ?? null;
   if (y) one('.pickfrom', d).scrollTop = y;
   if (f) byName(f, d)?.focus({preventScroll: true});
 }
