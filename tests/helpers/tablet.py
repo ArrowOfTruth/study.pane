@@ -82,6 +82,7 @@ from kit import ask_page, eyes, fresh, look_now, tap, whole  # noqa: E402 - foun
 from lists import (  # noqa: E402 - found once the path above is set
     front,
     marked,
+    midnight,
     notes,
     notes_unsaved,
     pinches,
@@ -183,6 +184,7 @@ TESTS: list[FunctionType] = [
     beside,
     map_drawn,
     notes,
+    midnight,
     notes_unsaved,
     ticks_and_cards_unsaved,
     studies,

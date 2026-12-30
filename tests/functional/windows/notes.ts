@@ -389,7 +389,26 @@ export const run: WindowTest['run'] = async t => {
   );
   await typing();
   await type('second class here');
+  // midnight passes while you type, and the main screen draws itself again
+  await clock(m, '2027-01-22', 0, 1);
+  await js(m, 'soon();load()');
+  await calm();
+  await typing();
+  await type(' and after midnight');
   await js(m, 'notes.done()');
+  await calm();
+  const night = readOwn<NotesFile>(
+    fs.readFileSync(path.join(D, 'devices/test', `${C}.notes.json`), 'utf8'),
+  ).notes;
+  say(
+    /second class here(&nbsp;| )and after midnight/.test(
+      night['lec/2027-01-21']?.html ?? '',
+    ) &&
+      !Object.keys(night).some(k => k.endsWith('2027-01-22')) &&
+      (await text('.notes h2')).includes('January 21'),
+    'what is typed after midnight stays with its class',
+    [night, await text('.notes h2')],
+  );
   await clock(m);
   await js(m, 'soon()');
   await key('Escape', 400);

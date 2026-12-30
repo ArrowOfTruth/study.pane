@@ -245,6 +245,7 @@
         "front",
         "beside",
         "notes",
+        "midnight",
         "notes_unsaved",
         "ticks_and_cards_unsaved",
         "studies",
@@ -341,6 +342,7 @@
         "mobile",
         "shares",
         "notes",
+        "midnight",
         "notes_unsaved",
         "ticks_and_cards_unsaved",
         "studies"
@@ -366,6 +368,7 @@
         "beside",
         "front",
         "notes",
+        "midnight",
         "notes_unsaved",
         "returns",
         "studies",
@@ -401,6 +404,7 @@
       ],
       "apps/android/kotlin/study/pane/app/Yours.kt": [
         "notes",
+        "midnight",
         "notes_unsaved",
         "recolors"
       ],
@@ -512,6 +516,7 @@
         "+book",
         "+vid",
         "notes",
+        "midnight",
         "notes_unsaved"
       ],
       "apps/android/kotlin/study/pane/app/Page.kt": [
@@ -554,6 +559,7 @@
       "apps/android/kotlin/study/pane/app/Note.kt": ["notes", "notes_unsaved"],
       "apps/android/kotlin/study/pane/app/OwnPage.kt": [
         "notes",
+        "midnight",
         "notes_unsaved",
         "recolors"
       ],

@@ -231,6 +231,7 @@
       "lives": ["tablet", "reliability"],
       "marked": ["tablet"],
       "meanwhile": ["tablet", "reliability"],
+      "midnight": ["tablet", "reliability"],
       "mixes": ["tablet"],
       "notes": ["tablet"],
       "notes_unsaved": ["tablet", "reliability"],

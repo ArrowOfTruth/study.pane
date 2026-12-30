@@ -3,6 +3,7 @@
 Part of tablet.py, which runs it.
 """
 
+import datetime as dt
 import io
 import json
 import re
@@ -18,6 +19,7 @@ from kit import (
     PAINT,
     ask_page,
     chapter,
+    clock,
     closes,
     dates_say,
     dump,
@@ -37,6 +39,7 @@ from kit import (
     press,
     rainbow,
     reach,
+    right_clock,
     same,
     saved,
     says,
@@ -44,6 +47,7 @@ from kit import (
     scroll,
     settle,
     spread,
+    stamps_on,
     tap,
     tap_at,
     tap_first,
@@ -834,6 +838,114 @@ def popped() -> None:
     settle(3)
     shot('popped.back')
     assert parts() == 0
+
+
+def midnight() -> None:
+    """Check that notes stay with their class when midnight passes while you write or type.
+
+    First typed on the main screen, and the next evening written with the pen, with the typed part
+    beside it. Nothing goes to the new day, and Class notes has both.
+    """
+    f = f'{ROOT}/study.pane/cloud.sync/tablet/snapshot.json'
+    s, first = json.loads(sh(f'cat {f}')), today() + dt.timedelta(1)
+    days = [first + dt.timedelta(n) for n in range(3)]
+    s['courses'][0]['dates'] = {
+        'tentative': False,
+        'by': 'Dr. Test',
+        'lec': {'time': '6:00-11:59 PM', 'room': 'Hall 7'},
+        'lab': None,
+        'days': [
+            {'day': f'{d:%Y-%m-%d}', 'lec': {'units': ['lec/ch.01'], 'title': 'Beginnings'}}
+            for d in days
+        ],
+    }
+    push(json.dumps(s), f)
+
+    def typed(day: dt.date) -> str:
+        its = sh(
+            f'cat {ROOT}/study.pane/cloud.sync/progress/devices/*/test.999.notes.json 2>/dev/null'
+        )
+        return str(
+            json.loads(its or '{"notes":{}}')['notes']
+            .get(f'lec/{day:%Y-%m-%d}', {})
+            .get('html', '')
+        ).lower()
+
+    def file(day: dt.date) -> str:
+        return f'test.999/product/notes/lec/{day:%Y.%m.%d}/test.999.lec.{day:%Y.%m.%d}.notes.pdf'
+
+    def touch() -> None:
+        m = [
+            int(n)
+            for n in re.findall(
+                r'class="android.widget.EditText"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"',
+                dump(),
+            )[-1]
+        ]
+        tap_at((m[0] + m[2]) // 2, m[1] + 60)
+        settle(1.5)
+        sh('input keyevent KEYCODE_MOVE_END')
+
+    def passes(day: dt.date) -> None:
+        clock(day, '23:59:55')
+        until(lambda: today() > day, 'midnight')
+
+    def keyboard_away() -> None:
+        press('back')
+        until(lambda: 'mInputShown=true' not in sh('dumpsys input_method'), 'the keyboard gone')
+
+    try:
+        clock(days[0], '23:50:00')
+        sh(f'am start -W -n {APP}/.MainActivity')
+        says('Start notes')
+        reach('Type notes')
+        says('Bold')
+        touch()
+        type_('before one')
+        until(lambda: 'before one' in typed(days[0]), 'what is typed being kept')
+        passes(days[0])
+        type_(' after one')
+        until(lambda: 'after one' in typed(days[0]), 'what is typed after midnight, in its class')
+        shot('midnight.typed')
+        sh(f'am force-stop {APP}')
+        assert 'before one after one' in typed(days[0]), typed(days[0])
+        assert not typed(days[1]), typed(days[1])
+
+        clock(days[1], '23:50:00')
+        sh(f'am start -W -n {APP}/.MainActivity')
+        says('Start notes')
+        tap_first('Start notes')
+        until(lambda: top() == 'WkshtActivity' and white(), 'the page to write on')
+        settle(1.5)
+        pen(('p=0.6', (tablet.w * 0.3, tablet.h * 0.45), (tablet.w * 0.5, tablet.h * 0.5)))
+        more('Typed')
+        says('Bold')
+        touch()
+        type_('before two')
+        until(lambda: 'before two' in typed(days[1]), 'what is typed beside it being kept')
+        passes(days[1])
+        type_(' after two')
+        until(lambda: 'after two' in typed(days[1]), 'the same after midnight')
+        keyboard_away()
+        pen(('p=0.6', (tablet.w * 0.3, tablet.h * 0.6), (tablet.w * 0.5, tablet.h * 0.65)))
+        shot('midnight.written')
+        if top() == 'WkshtActivity':
+            press('back')
+        until(lambda: top() == 'MainActivity', 'back')
+        d = saved(file(days[1]))
+        assert stamps_on(d[0]) == 2, ('both strokes, in its file', stamps_on(d[0]))
+        assert 'before two after two' in typed(days[1]), typed(days[1])
+        assert not typed(days[2]), typed(days[2])
+        for day in (days[0], days[2]):
+            assert 'yes' not in sh(f'[ -e {ROOT}/{file(day)} ] && echo yes'), day
+        pick('Class notes')
+        until(
+            lambda: all(w in screen().lower() for w in ('after one', 'after two')),
+            'both notes in the list',
+        )
+        shot('midnight.all')
+    finally:
+        right_clock()
 
 
 def notes_unsaved() -> None:
