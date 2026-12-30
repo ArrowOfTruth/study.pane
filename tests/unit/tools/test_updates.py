@@ -866,6 +866,109 @@ class Locking(Started):
         self.assertEqual(Path(updates.npm_program()[1]), file.resolve())
 
 
+class Raising(Started):
+    """The parts that npm is told to raise, since the tool that uses them asks for older ones."""
+
+    asks = '{"devDependencies": {"electron-builder": "1.0.0"}, "overrides": {"tar": ">=8.0.1"}}'
+
+    @override
+    def setUp(self) -> None:
+        super().setUp()
+        self.put('installer/package.json', self.asks)
+        self.builder('^7.5.7')
+        self.site.has |= {
+            f'{NPM}/-/package/tar/dist-tags': '{"latest": "8.2.0"}',
+            f'{NPM}/tar': npm(_8_0_1=OLD, _8_1_0=OLD, _8_2_0=NEW),
+        }
+
+    def builder(self, which: str, tar: str = '8.0.1') -> None:
+        """Have an electron-builder that asks for this tar, with that one in use."""
+        parts = {
+            'node_modules/electron-builder': {'version': '1.0.0', 'dependencies': {'tar': which}},
+            'node_modules/tar': {'version': tar},
+        }
+        self.put('installer/package-lock.json', json.dumps({'packages': parts}))
+
+    def test_it_goes_up_by_itself_and_waits(self) -> None:
+        """With no newer electron-builder, it's raised to the newest that has been out 3 days."""
+        updates.latest()
+        said = self.printed.getvalue()
+        self.assertIn('NEWER tar: 8.0.1 -> 8.1.0', said)
+        self.assertIn('WAITS tar: 8.2.0, until 2027.01.01 00:00 UTC', said)
+        self.assertNotIn('NOT NEEDED', said)
+        self.assertEqual(self.programs.with_('lock')[0][-2:], ['lock', '1.0.0'])
+
+    def test_one_that_is_young_is_refused(self) -> None:
+        """Npm's list with a raised part that's too young isn't taken, unless it was let in."""
+        self.instead(self, npm_makes=lambda _: {'node_modules/tar': {'version': '8.2.0'}})
+        old = self.folder / 'installer/package-lock.json'
+        with self.assertRaisesRegex(ValueError, 'tar 8.2.0'):
+            updates.npm_lock(self.asks, old)
+        self.assertIn('--before=2026-12-26T12:00:00Z', self.programs.ran[-1])
+        updates.let('tar', '8.2.0', 'corrects a flaw', '"yes", 2026.12.29')
+        its = updates.npm_lock(self.asks, old)
+        self.assertEqual(its, {'packages': {'node_modules/tar': {'version': '8.2.0'}}})
+
+    def test_one_that_broke_something(self) -> None:
+        """Npm is told to leave it out. The file itself stays as it is."""
+        for v in ('8.2.0', '8.1.0', '7.0.0'):
+            updates.hold('tar', v, 'stops')
+        told = json.loads(updates.without_held(self.asks))
+        self.assertEqual(told['overrides'], {'tar': '>=8.0.1 <8.1.0 || >8.1.0 <8.2.0 || >8.2.0'})
+        self.assertEqual(updates.report('installer'), [])
+        self.builder('^7.5.7', '8.1.0')
+        now = [('installer', 'tar', '8.1.0', '8.0.1')]
+        self.assertEqual(updates.report('installer'), now, 'it goes back')
+
+    def test_what_is_raised_is_no_checker_of_ours(self) -> None:
+        """A raised part gets no line of its own among what we ask for."""
+        file = self.put('package.json', '{"devDependencies": {"c8": "1.0.0"}}')
+        updates.npm_checkers([('checkers from npm', 'glob', '15.0.5', '15.0.17')])
+        self.assertEqual(json.loads(file.read_text()), {'devDependencies': {'c8': '1.0.0'}})
+
+    def test_it_is_said_when_a_line_can_come_out(self) -> None:
+        """Once electron-builder asks for a corrected version itself."""
+        for which in ('^8.0.0', '^9.0.0', '~8.0.0', '>=7', '8.0.1', '^7.0.0 || ^8.0.0'):
+            self.builder(which)
+            self.assertEqual(updates.needless('installer'), ['tar'], which)
+        for which in ('^7.5.7', '~7.9.0', '7', '7.5.7', '*', 'next', '^0.5.0'):
+            self.builder(which)
+            self.assertEqual(updates.needless('installer'), [], which)
+        self.assertFalse(updates.reaches('^0.5.0', '0.7.1'))
+        self.builder('^8.0.1')
+        updates.report('installer')
+        self.assertIn(
+            'NOT NEEDED ANYMORE: tar in the overrides of installer/package.json',
+            self.printed.getvalue(),
+        )
+
+    def test_one_for_only_some(self) -> None:
+        """A line for ~7.7.3 is about those that ask for a 7, and not for a 5."""
+        self.put(
+            'installer/package.json',
+            '{"devDependencies": {}, "overrides": {"tar@~7.7.3": ">=8.0.1"}}',
+        )
+        self.builder('^7.5.7')
+        self.assertEqual(updates.needless('installer'), [])
+        self.builder('^5.0.0')
+        self.assertEqual(updates.needless('installer'), ['tar@~7.7.3'])
+
+
+class Raised(Case):
+    """The real lists."""
+
+    def test_every_raised_part_is_corrected(self) -> None:
+        """Each line says from when on, with no version fixed, and the lists have at least that."""
+        for kind in (updates.INSTALLS, updates.CHECKS):
+            asks = updates.of_npm(kind)[0].read_text(encoding='utf-8')
+            there = dict(updates.raised(kind))
+            for name, range_ in json.loads(asks)['overrides'].items():
+                self.assertRegex(range_, r'^>=[\d.]+$', name)
+            for name, _, corrected in updates.overridden(asks).values():
+                now = updates.order(there[name])
+                self.assertGreaterEqual(now, updates.order(corrected), name)
+
+
 class Commands(Case):
     """What each command does."""
 

@@ -47,6 +47,13 @@ very version is left out: builds go on with the newest one that works, look agai
 take the newest again by themselves as soon as it's another one than the one that broke. One that's
 held is never let in.
 
+A tool can ask for an older line of another part, whose known security flaws are only corrected in
+a newer line. `overrides` in its package.json then has npm take the newer one, from the corrected
+version on, and it goes up and waits 3 days like everything else (the human developer, 2026.12.30:
+"Always the newest"). Those lines COME OUT AGAIN once the tool asks for a corrected version itself:
+electron-builder for the ones in installer/package.json, c8's parts for the ones in package.json.
+Each report looks, and says NOT NEEDED ANYMORE.
+
 What can't wait: GitHub's own computers, with what they have on them and get from Ubuntu, the
 virtual tablet and its tools, which Google offers only as the newest, and the corrections within
 one version of GitHub's steps: v7 is always the newest 7.
@@ -773,8 +780,7 @@ def lookups() -> list[tuple[str, str, Callable[[], Part]]]:
     build = build.split('TOOLS, PLATFORM', 1)[1]
     part = functools.partial
     program = every(r"(?m)^VERSION = '([^']+)'", GET.read_text(encoding='utf-8'))[0]
-    maker = json.loads((INSTALLER / 'package.json').read_text(encoding='utf-8'))
-    maker = str(maker['devDependencies']['electron-builder'])
+    maker = builder_now()
     tool = every(r'build-tools/([\d.]+)', build)[0]
     platform = every(r'platforms/android-([\d.]+)', build)[0]
     ours = set_up()
@@ -782,6 +788,11 @@ def lookups() -> list[tuple[str, str, Callable[[], Part]]]:
         *((kind, name, part(checker, kind, name, now)) for kind, name, now in checkers()),
         ('electron', 'Electron', part(npm_part, 'electron', 'Electron', program, 'electron')),
         ('installer', 'electron-builder', part(npm_part, 'installer', 'electron-builder', maker)),
+        *(
+            (kind, name, part(npm_part, kind, name, now))
+            for kind in (INSTALLS, CHECKS)
+            for name, now in raised(kind)
+        ),
         *(('libraries', r, part(maven_part, 'libraries', r, have[k], *k)) for r, k in rooted()),
         ('tools', TOOL, part(sdk_part, 'tools', TOOL, tool, 'build-tools;')),
         ('tools', SYSTEM, part(sdk_part, 'tools', SYSTEM, platform, 'platforms;android-')),
@@ -799,6 +810,79 @@ TOOL, SYSTEM, LINT = 'Android build tools', 'Android platform', 'Android Lint'
 def rooted() -> list[tuple[str, tuple[str, str]]]:
     """Return the app's own libraries: (its name, (group, name))."""
     return [(r, (g, a)) for r in ROOTS for g, a in [r.split(':')]]
+
+
+INSTALLS, CHECKS = 'installer', 'checkers from npm'  # the two kinds with a list of npm's
+
+
+def of_npm(kind: str) -> tuple[Path, Path]:
+    """Return the package.json of a kind, and the list of every part of it."""
+    at = INSTALLER if kind == INSTALLS else PANE
+    return at / 'package.json', at / 'package-lock.json'
+
+
+def builder_now() -> str:
+    """Return the electron-builder in use."""
+    its = json.loads(of_npm(INSTALLS)[0].read_text(encoding='utf-8'))
+    return str(its['devDependencies']['electron-builder'])
+
+
+def overridden(asks: str) -> dict[str, tuple[str, str, str]]:
+    """Return what a package.json has npm raise: {its key: (name, only for what, from when on)}.
+
+    "semver@~7.7.3": ">=7.8.6" is one, for those that ask for ~7.7.3 of it.
+    """
+    out: dict[str, tuple[str, str, str]] = {}
+    for key, range_ in json.loads(asks).get('overrides', {}).items():
+        name, _, which = str(key).partition('@')
+        out[str(key)] = name, which, str(range_).removeprefix('>=')
+    return out
+
+
+def raised(kind: str) -> list[tuple[str, str]]:
+    """Return the parts of a kind that npm is told to raise, with the version in use."""
+    package_, lock = of_npm(kind)
+    there = parts_of(lock)
+    names = {name for name, _, _ in overridden(package_.read_text(encoding='utf-8')).values()}
+    return [(name, max(there[name], key=order)) for name in sorted(names & there.keys())]
+
+
+def reaches(which: str, corrected: str) -> bool:
+    """Say whether what a tool asks for can be the corrected version, or a later one.
+
+    A form that isn't known here can't, so the line that raises it stays.
+    """
+    for one in which.split('||'):
+        m = re.fullmatch(r'\s*(\^|~|>=|)\s*(\d+(?:\.\d+)*)\s*', one)
+        if m is None:
+            continue
+        its, than = m[2].split('.'), corrected.split('.')
+        same = {'^': 1 if its[0] != '0' else 2, '~': 2}.get(m[1], 3)
+        if m[1] == '>=' or order(m[2]) >= order(corrected) or its[:same] == than[:same]:
+            return True
+    return False
+
+
+def needless(kind: str) -> list[str]:
+    """Return the lines of `overrides` that can come out: nobody asks for less anymore."""
+    package_, lock = of_npm(kind)
+    its = overridden(package_.read_text(encoding='utf-8'))
+    if not its or not lock.exists():
+        return []
+    asked = asked_by(json.loads(lock.read_text(encoding='utf-8')))
+
+    def line(text: str) -> str:
+        return re.sub(r'\D*(\d+).*', r'\1', text)  # 7 for ~7.7.3
+
+    return [
+        key
+        for key, (name, only, corrected) in its.items()
+        if all(
+            reaches(which, corrected)
+            for _, _, n, which in asked
+            if n == name and (not only or line(which) == line(only))
+        )
+    ]
 
 
 @dataclasses.dataclass
@@ -898,6 +982,13 @@ def report(only: str = '') -> list[tuple[str, str, str, str]]:
     for name, its in held().items():
         for n, why in its.items():
             print(f'Left out: {name} {n}, which broke this: {why}')
+    for kind in (INSTALLS, CHECKS):
+        for key in needless(kind):
+            where = of_npm(kind)[0].relative_to(PANE).as_posix()
+            print(
+                f'NOT NEEDED ANYMORE: {key} in the overrides of {where}. '
+                'What uses it asks for a corrected version itself, so take that line out'
+            )
     if not new and not found.wrong:
         print(
             f'The study pane has the newest of everything that has been out for {WAIT.days} days: '
@@ -1092,7 +1183,8 @@ def electron(new: list[tuple[str, str, str, str]]) -> None:
 
 def installer(new: list[tuple[str, str, str, str]]) -> None:
     """Take this version of what makes the installer."""
-    run(sys.executable, PACKAGE, 'lock', new[0][3])
+    its = {name: version for _, name, _, version in new}  # or only a part of it is newer
+    run(sys.executable, PACKAGE, 'lock', its.get('electron-builder', builder_now()))
 
 
 def libraries(new: list[tuple[str, str, str, str]]) -> None:
@@ -1162,12 +1254,29 @@ def asked_by(parts: dict[str, Any]) -> list[tuple[str, str, str, str]]:
     return out
 
 
+def without_held(asks: str) -> str:
+    """Return a package.json that raises no part to a version that's left out.
+
+    Only for npm to go by: the file itself says from when on, and nothing else.
+    """
+    said, skip = json.loads(asks), held()
+    for key, (name, _, corrected) in overridden(asks).items():
+        range_ = f'>={corrected}'
+        for v in sorted(about(skip, name), key=order):
+            if order(v) >= order(corrected):
+                *before, last = range_.split(' || ')
+                range_ = ' || '.join([*before, f'{last} <{v}', f'>{v}'])
+        said['overrides'][key] = range_
+    return json.dumps(said, indent=2) + '\n'
+
+
 def npm_lock(asks: str, old: Path) -> dict[str, Any]:
     """Return npm's list of every part of what a package.json asks for, with fingerprints.
 
     Nothing is installed. What those parts need waits 3 days too, and doesn't go back. npm does
     the waiting, and every part that's new is looked at here once more. old: the list as it was.
     """
+    asks = without_held(asks)
     before, let = parts_of(old), let_in()
     was = {name: max(there, key=order) for name, there in before.items()}
     program = npm_program()
@@ -1207,7 +1316,8 @@ def npm_checkers(new: list[tuple[str, str, str, str]]) -> None:
     """Take newer checkers from npm, and write down every part of them with its fingerprint."""
     file = PANE / 'package.json'
     said = json.loads(file.read_text(encoding='utf-8'))
-    said['devDependencies'].update({name: version for _, name, _, version in new})
+    ours = said['devDependencies']  # the others are raised by `overrides`
+    ours.update({name: version for _, name, _, version in new if name in ours})
     text = json.dumps(said, indent=2) + '\n'
     lock = json.dumps(npm_lock(text, PANE / 'package-lock.json'), indent=1) + '\n'
     file.write_text(text, encoding='utf-8', newline='\n')
