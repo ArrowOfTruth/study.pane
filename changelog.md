@@ -14,6 +14,7 @@ Reason: the pane itself changed.
 
 ### Fixed
 
+- Get the tools' environment before it's needed, and only once at a time
 - reading: Bring a PDF's bar back however soon you leave Present
 - syncing: Say in Settings when a file waits for your choice
 - syncing: Take nothing away in OneDrive when no course is left here
