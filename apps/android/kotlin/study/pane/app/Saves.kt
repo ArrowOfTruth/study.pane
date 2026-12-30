@@ -70,6 +70,9 @@ internal class Saves(private val desk: Desk, private val ground: Ground) {
   /** Says whether one is under way, or about to be. */
   fun isBusy(): Boolean = isWriting || after != null
 
+  /** Says whether something goes on by itself, until it's saved or has failed. */
+  fun isUnderWay(): Boolean = isBusy() || isWaking || main.hasCallbacks(again)
+
   /** Says whether everything is in the file. */
   fun isDone(): Boolean = !isBusy() && !isUnsaved
 
