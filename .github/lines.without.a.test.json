@@ -1,0 +1,1227 @@
+{
+  "base": "235963c4a3dcb88280d9388f6854e30d53b08f6d",
+  "files": {
+    "apps/android/kotlin/study/pane/app/Account.kt": {
+      "lines": {
+        "Log.i(\"pane\", \"nothing is locked with the key anymore\", e)": 1,
+        "e": 1,
+        "throw IOException(\"$why (${e.words}).\", e)": 1,
+        "val why = \"This device couldn't keep the sign-in safe, so it wasn't kept\"": 1,
+        "} catch (e: GeneralSecurityException) {": 1,
+        "} catch (e: IOException) {": 1,
+        "} catch (e: IllegalStateException) {": 1
+      }
+    },
+    "apps/android/kotlin/study/pane/app/Colors.kt": {
+      "lines": {
+        "} catch (_: IOException) {": 1
+      }
+    },
+    "apps/android/kotlin/study/pane/app/CompareActivity.kt": {
+      "lines": {
+        "return true": 1
+      }
+    },
+    "apps/android/kotlin/study/pane/app/Completed.kt": {
+      "lines": {
+        "else -> \"This wksht is\"": 1
+      }
+    },
+    "apps/android/kotlin/study/pane/app/Drive.kt": {
+      "lines": {
+        "Log.i(\"pane\", \"OneDrive clears it away by itself later\", e)": 1,
+        "Trouble(message = words, wait = wait, cause = this)": 1,
+        "e": 1,
+        "} catch (e: IOException) {": 1,
+        "} catch (e: UnknownHostException) {": 1
+      }
+    },
+    "apps/android/kotlin/study/pane/app/DriveActivity.kt": {
+      "lines": {
+        "note = \"Signing in needs a web browser, and this device has none turned on.\"": 1,
+        "show()": 1,
+        "} catch (_: ActivityNotFoundException) {": 1
+      }
+    },
+    "apps/android/kotlin/study/pane/app/Edge.kt": {
+      "lines": {
+        "throw IllegalStateException(\"Google's PDF library changed\", e)": 1,
+        "} catch (e: ReflectiveOperationException) {": 1
+      }
+    },
+    "apps/android/kotlin/study/pane/app/Files.kt": {
+      "why": "Android asks for insert and delete, and they do nothing",
+      "lines": {
+        "): Int = 0": 1,
+        "override fun delete(uri: Uri, selection: String?, selectionArgs: Array<String>?): Int = 0": 1,
+        "override fun insert(uri: Uri, values: ContentValues?): Uri? = null": 1
+      }
+    },
+    "apps/android/kotlin/study/pane/app/Follow.kt": {
+      "lines": {
+        "Log.i(TAG, \"only what's sent to this device alone is heard\", e)": 1,
+        "Log.i(TAG, \"the computer isn't told where this device is\", e)": 1,
+        "isOver = true": 1,
+        "return key": 2,
+        "return key // half synced": 1,
+        "} catch (_: IOException) {": 1,
+        "} catch (_: IllegalArgumentException) {": 1,
+        "} catch (_: InterruptedException) {": 1,
+        "} catch (_: JSONException) {": 1,
+        "} catch (e: IOException) {": 1,
+        "} catch (e: UnsupportedOperationException) {": 1
+      }
+    },
+    "apps/android/kotlin/study/pane/app/Going.kt": {
+      "lines": {
+        "return \"\"": 1,
+        "} catch (_: IOException) {": 1
+      }
+    },
+    "apps/android/kotlin/study/pane/app/Guard.kt": {
+      "lines": {
+        "Thread.currentThread().interrupt()": 1,
+        "} catch (_: InterruptedException) {": 1
+      }
+    },
+    "apps/android/kotlin/study/pane/app/History.kt": {
+      "lines": {
+        "\"Google's PDF library has no $field\"": 1,
+        "throw IllegalStateException(\"Google's PDF library changed\", e)": 1,
+        "} catch (e: ReflectiveOperationException) {": 2
+      }
+    },
+    "apps/android/kotlin/study/pane/app/Icons.kt": {
+      "why": "Android asks for setColorFilter, and it does nothing",
+      "lines": {
+        "override fun setColorFilter(colorFilter: ColorFilter?) = Unit": 1
+      }
+    },
+    "apps/android/kotlin/study/pane/app/Live.kt": {
+      "lines": {
+        "Log.i(\"pane\", \"the line was gone already\", e)": 1,
+        "e": 3,
+        "} catch (e: IOException) {": 1,
+        "} catch (e: IllegalArgumentException) {": 1,
+        "} catch (e: IllegalStateException) {": 1,
+        "} catch (e: SecurityException) {": 1
+      }
+    },
+    "apps/android/kotlin/study/pane/app/Look.kt": {
+      "lines": {
+        "insets": 1,
+        "its.setPadding(room.left, room.top, room.right, room.bottom)": 1,
+        "val room = insets.getInsets(WindowInsets.Type.displayCutout())": 1
+      }
+    },
+    "apps/android/kotlin/study/pane/app/MainActivity.kt": {
+      "lines": {
+        "finish()": 1,
+        "}": 1,
+        "} catch (_: IOException) {": 2
+      }
+    },
+    "apps/android/kotlin/study/pane/app/Microsoft.kt": {
+      "lines": {
+        "e": 2,
+        "} catch (e: SocketTimeoutException) {": 1,
+        "} catch (e: UnknownHostException) {": 1
+      }
+    },
+    "apps/android/kotlin/study/pane/app/Note.kt": {
+      "lines": {
+        "Opener.old(activity)": 1,
+        "return": 1,
+        "} catch (_: IOException) {": 1
+      }
+    },
+    "apps/android/kotlin/study/pane/app/Opener.kt": {
+      "lines": {
+        "activity.overridePendingTransition(0, 0)": 1,
+        "old(activity)": 2,
+        "return": 2,
+        "say(activity, NO_APP)": 1,
+        "vid(activity, key, at = -1.0)": 1,
+        "}": 1,
+        "} catch (_: SecurityException) {": 1
+      }
+    },
+    "apps/android/kotlin/study/pane/app/OwnPage.kt": {
+      "lines": {
+        "true": 1
+      }
+    },
+    "apps/android/kotlin/study/pane/app/Paper.kt": {
+      "lines": {
+        "Store.put(from = part, to = old.file)": 1
+      }
+    },
+    "apps/android/kotlin/study/pane/app/PartActivity.kt": {
+      "lines": {
+        "ActivityManager.TaskDescription(name)": 1
+      }
+    },
+    "apps/android/kotlin/study/pane/app/Pass.kt": {
+      "lines": {
+        "Rules.Act.ASK -> error(\"$path was never decided on\")": 1,
+        "Thread.yield() // a save came between": 1,
+        "e": 1,
+        "return listed(folder)": 1,
+        "throw wrong.cause ?: wrong": 1,
+        "val wrong =": 1,
+        "}": 1,
+        "} catch (_: InterruptedException) {": 1,
+        "} catch (_: NoSuchFileException) {": 1,
+        "} catch (e: UncheckedIOException) {": 1
+      }
+    },
+    "apps/android/kotlin/study/pane/app/PenDialog.kt": {
+      "lines": {
+        "val QUICK: List<Int> =": 1
+      }
+    },
+    "apps/android/kotlin/study/pane/app/Pens.kt": {
+      "lines": {
+        "Log.w(\"pane\", \"the pen keeps the library's widths\", e)": 1,
+        "}": 2,
+        "} catch (e: UnsupportedOperationException) {": 1
+      }
+    },
+    "apps/android/kotlin/study/pane/app/Said.kt": {
+      "lines": {
+        "emptyList()": 1,
+        "} catch (_: IOException) {": 1,
+        "} catch (_: JSONException) {": 1
+      }
+    },
+    "apps/android/kotlin/study/pane/app/Sheet.kt": {
+      "lines": {
+        "isRising = false": 1,
+        "} else if (aim == to) {": 1
+      }
+    },
+    "apps/android/kotlin/study/pane/app/Sheets.kt": {
+      "why": "The class Older is for an older Android than the virtual tablets have",
+      "lines": {
+        "@RequiresExtension(extension = Build.VERSION_CODES.S, version = WkshtActivity.NEEDS)": 1,
+        "override fun pages() = pdf.pageCount": 1,
+        "override fun size(page: Int) = pdf.openPage(page).use { Size(it.width, it.height) }": 1,
+        "pdf.close()": 1,
+        "pdf.openPage(page).use { it.render(on, null, null, written) }": 1,
+        "private class Older(file: ParcelFileDescriptor) : Sheets {": 1,
+        "private val pdf = PdfRendererPreV(file)": 1,
+        "}": 2
+      }
+    },
+    "apps/android/kotlin/study/pane/app/Store.kt": {
+      "lines": {
+        "} catch (_: IOException) {": 2
+      }
+    },
+    "apps/android/kotlin/study/pane/app/Track.kt": {
+      "why": "Android asks for setAlpha, setColorFilter, and getOpacity, and they do nothing",
+      "lines": {
+        "override fun getOpacity(): Int = PixelFormat.TRANSLUCENT": 1,
+        "override fun setAlpha(alpha: Int) = Unit": 1,
+        "override fun setColorFilter(colorFilter: ColorFilter?) = Unit": 1
+      }
+    },
+    "apps/android/kotlin/study/pane/app/Typed.kt": {
+      "lines": {
+        "override fun shape(): Float = 0.8f": 1
+      }
+    },
+    "apps/android/kotlin/study/pane/app/Update.kt": {
+      "lines": {
+        "e": 2,
+        "} catch (e: SocketTimeoutException) {": 1,
+        "} catch (e: UnknownHostException) {": 1
+      }
+    },
+    "apps/android/kotlin/study/pane/app/Vid.kt": {
+      "lines": {
+        "e": 3,
+        "return": 1,
+        "val SOUND: AudioAttributes =": 1,
+        "} catch (_: IllegalArgumentException) {": 1,
+        "} catch (e: IllegalArgumentException) {": 1,
+        "} catch (e: IllegalStateException) {": 1,
+        "} catch (e: SecurityException) {": 1
+      }
+    },
+    "apps/android/kotlin/study/pane/app/VidActivity.kt": {
+      "lines": {
+        "override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest) = true": 1,
+        "return its.toString()": 1,
+        "return its.toString() // it plays without them": 1,
+        "} catch (_: IOException) {": 1,
+        "} catch (_: JSONException) {": 1
+      }
+    },
+    "apps/android/kotlin/study/pane/app/WkshtActivity.kt": {
+      "lines": {
+        "0": 1,
+        "Log.w(TAG, \"animations stay on\", e)": 1,
+        "} catch (e: ReflectiveOperationException) {": 1
+      }
+    },
+    "apps/android/kotlin/study/pane/app/Yours.kt": {
+      "lines": {
+        "} catch (_: IOException) {": 1
+      }
+    },
+    "apps/android/measure/study/pane/measure/Measure.kt": {
+      "why": "It writes down what runs in the app that's made for measuring, and isn't in the released one",
+      "whole": true
+    },
+    "apps/android/page/in.vid.ts": {
+      "lines": {
+        "'Concept map',": 1,
+        "go(() => device.open(here().map, 0, '', '', false)),": 1,
+        "pane.fullscreen();": 1,
+        "return true;": 1,
+        "}": 1
+      }
+    },
+    "apps/android/page/kept.ts": {
+      "lines": {
+        "const d = own(kind, course);": 1,
+        "const mine = {device: device.name(), text: JSON.stringify(d)};": 1,
+        "return [...all.filter(f => f.device !== mine.device), mine];": 1,
+        "return all; // this device's own can't be read: that's what gets said": 1,
+        "try {": 1,
+        "}": 1,
+        "} catch {": 1
+      }
+    },
+    "apps/android/page/start.ts": {
+      "why": "Only imports: it runs at every start, and the built page keeps no trace of it",
+      "lines": {
+        "// The main screen in the Android app (MainActivity.kt, PartActivity.kt): no": 1,
+        "// everywhere.": 1,
+        "// keys, what stands in for the computer's part, and then the same screen as": 1,
+        "import '../../shared/page/start.ts';": 1,
+        "import './no.keys.ts';": 1,
+        "import './tablet.ts';": 1
+      }
+    },
+    "apps/android/page/start.vid.ts": {
+      "why": "Only imports: it runs whenever a vid opens, and the built page keeps no trace of it",
+      "lines": {
+        "// A vid's page in the Android app (VidActivity.kt): no keys, what stands in for": 1,
+        "// the computer's part, and then the same page as everywhere.": 1,
+        "import '../../shared/page/vid.ts';": 1,
+        "import './in.vid.ts';": 1,
+        "import './no.keys.ts';": 1
+      }
+    },
+    "apps/android/page/tablet.ts": {
+      "lines": {
+        "\"The list from your computer isn't in OneDrive yet. Open the study pane there once.\",": 1,
+        "'',": 2,
+        "'This version of the app is too old to show your newest flashcards.',": 1,
+        ");": 5,
+        "// Kotlin's key can't be null, and this gives it where the vid it goes with isn't there: a fault, left as it was": 1,
+        "// oxlint-disable-next-line typescript/no-non-null-assertion -- a vid always has its address (list.ts)": 1,
+        "// oxlint-disable-next-line typescript/no-non-null-assertion -- see the line above": 1,
+        "`${s.asks} ${s.asks === 1 ? 'wksht' : 'wkshts'} changed both here and in OneDrive. Nothing happens to ${s.asks === 1 ? 'it' : 'them'} until you choose.`,": 1,
+        "`${unitOf(key).label}: ${w.title}, answers`,": 1,
+        "`This version of the app is too old to show your newest list. ${v ? 'Update it.' : 'The update comes with the next sync.'}`,": 1,
+        "button('Choose', () => device.choose(true)),": 1,
+        "const its = i.of ? `${key.split('|')[0]}|${i.of}` : key;": 1,
+        "const of = items().find(([k]) => k === its)?.[1];": 1,
+        "device.answers(file),": 1,
+        "device.choose(false);": 1,
+        "device.read(": 1,
+        "device.say(`Couldn't save that day: ${wordsOf(e)}.`);": 1,
+        "device.shut(id);": 1,
+        "device.web(rules.watchUrl(i, at)!);": 1,
+        "device.wksht(i.file, (of ? its : null)!, !!of?.done, !!i.of, 0);": 1,
+        "failed = wordsOf(e);": 1,
+        "false,": 1,
+        "i.part || 1,": 1,
+        "if (i.file) {": 1,
+        "line(": 3,
+        "list = {courses: {}};": 1,
+        "problem = `What you marked on a wksht couldn't be saved yet: ${wordsOf(e)}.`;": 1,
+        "problem = `Your place in a vid or a book couldn't be saved yet: ${wordsOf(e)}.`;": 1,
+        "problems.push(": 1,
+        "problems.push(`The list of flashcards can't be read (${wordsOf(e)}).`);": 1,
+        "return;": 1,
+        "}": 13
+      }
+    },
+    "apps/shared/page/adding.ts": {
+      "lines": {
+        "Object.assign(r, {": 1,
+        "again();": 1,
+        "on: false,": 1,
+        "r.on = its(e, HTMLInputElement).checked;": 1,
+        "wrong: got.get(r.id)?.wrong || \"It couldn't be added.\",": 1,
+        "}": 1,
+        "});": 1
+      }
+    },
+    "apps/shared/page/apart.ts": {
+      "lines": {
+        "/* then it opens as it always does */": 1,
+        "apart.main('act', `pop.${id}`);": 1,
+        "app.calendar.at(d);": 1,
+        "app.show(...a);": 1,
+        "pane.tell('', what, args);": 1,
+        "return;": 1,
+        "}": 2
+      }
+    },
+    "apps/shared/page/calendar.ts": {
+      "lines": {
+        "(_m, a: string, b: string) => `${a.toUpperCase()}${b} `,": 1,
+        "(g && g.units.some(u => !u.notTested && u.items.length)": 1,
+        ".map(c => c.name)": 1,
+        "/^.*\\/(\\w)(\\w)\\./,": 1,
+        "? 'Nothing left'": 1,
+        "app.notes.open(c, s, d);": 1,
+        "app.open(c, i);": 1,
+        "app.open(c, i, {page: i.first});": 1,
+        "app.show(c.code, s, u.path);": 1,
+        "e.classList.add('drop');": 1,
+        "e.classList.remove('drop');": 1,
+        "ev.preventDefault();": 1,
+        "fit.querySelector<HTMLElement>('.calhead button')": 1,
+        "function leave(c: Course, s: Side, u: Unit) {": 1,
+        "if (!shape.roomy) enlarge(false);": 1,
+        "leave(c, x.side, u);": 1,
+        "menus.close();": 2,
+        "menus.fill();": 1,
+        "p.replace(": 1,
+        "pick(after);": 1,
+        "places.find(p => p.id.endsWith(`|${path}`))": 1,
+        "return [];": 1,
+        "show('month');": 1,
+        "shown = dates.nextMonth(shown, n);": 1,
+        "turn(-1);": 1,
+        "turn(n);": 1,
+        "void put(key, d);": 1,
+        "}": 2
+      }
+    },
+    "apps/shared/page/captions.ts": {
+      "lines": {
+        "return;": 1,
+        "}": 1
+      }
+    },
+    "apps/shared/page/classnotes.ts": {
+      "lines": {
+        "of = k;": 1,
+        "void frame();": 1
+      }
+    },
+    "apps/shared/page/course.ts": {
+      "lines": {
+        "study.topic(current().c, u, `${t.n} ${t.name}`);": 1,
+        "}": 1
+      }
+    },
+    "apps/shared/page/editor.ts": {
+      "lines": {
+        "'the tools',": 1,
+        ")": 1,
+        ").classList.toggle('all');": 1,
+        ".getData('text/plain')": 1,
+        ".map(s => {": 1,
+        ".split(/\\r?\\n/)": 1,
+        "/^(BODY|DIV|UL|OL|TABLE|TBODY|THEAD|TR|SECTION|ARTICLE)$/.test(": 1,
+        "Object.assign(on, n);": 1,
+        "a.tagName,": 1,
+        "const x = document.createElement('div');": 1,
+        "document.activeElement !== page": 1,
+        "fill();": 1,
+        "if (!p.textContent) {": 1,
+        "if (!s) x.append(document.createElement('br'));": 1,
+        "if (block()) run('formatBlock', 'div');": 1,
+        "now.b = st.fontWeight === 'bold' || Number(st.fontWeight) >= 600;": 1,
+        "p.innerHTML = '<div><br></div>';": 1,
+        "return false;": 1,
+        "return x.outerHTML;": 1,
+        "run('formatBlock', 'div');": 1,
+        "run('insertText', '\\t');": 1,
+        "run('removeFormat');": 1,
+        "sure(": 1,
+        "targetOf(e, HTMLButtonElement).parentElement,": 1,
+        "x.textContent = s;": 1,
+        "}": 6,
+        "} else {": 1,
+        "})": 1
+      }
+    },
+    "apps/shared/page/el.ts": {
+      "lines": {
+        "throw new Error(\"that isn't what it happened to\");": 1
+      }
+    },
+    "apps/shared/page/guide.ts": {
+      "lines": {
+        "of: u,": 1,
+        "return {": 1,
+        "return {wrong: `This study guide can't be read: ${wordsOf(e)}.`};": 1,
+        "wrong: page?.wrong || \"This study guide can't be shown here.\",": 1,
+        "}": 2,
+        "};": 1
+      }
+    },
+    "apps/shared/page/main.ts": {
+      "lines": {
+        "'Try again',": 1,
+        "'button.btn.main',": 1,
+        "'data-k': 'over',": 1,
+        "'div.row.sec',": 1,
+        "({at: state.at, looks: state.looks} = from);": 1,
+        ") {": 1,
+        "),": 1,
+        ");": 2,
+        "? 'All completed'": 1,
+        "[page, marks]: readonly [page: number, marks: Mark[] | null],": 1,
+        "[tab, state.big] = ['', false];": 1,
+        "apart.main('show', course, s, path);": 1,
+        "await readAll(again);": 1,
+        "c: Course,": 1,
+        "console.error(e);": 1,
+        "const i = [...first, ...sectionsOf(u)].find(": 1,
+        "const i = sectionsOf(u).find(x => x.file && rules.pdfPage(x, printed));": 1,
+        "delete state.at.shut?.[k];": 1,
+        "document.body.classList.remove('big');": 1,
+        "draw();": 1,
+        "el(": 2,
+        "el('div.acts', button(i, 'Wksht')),": 1,
+        "el('p', `This can't be shown: ${wordsOf(x)}.`),": 1,
+        "el('span'),": 1,
+        "first: readonly ShownReading[] = [],": 1,
+        "if (!back) throw e;": 1,
+        "if (held || hold) e.preventDefault();": 1,
+        "if (i) open(c, i, {page, marks});": 1,
+        "if (i) open(c, i, {page: rules.pdfPage(i, printed)});": 1,
+        "location.reload();": 1,
+        "onclick: () => {": 1,
+        "open(c, i);": 1,
+        "open(go.c, go.i);": 1,
+        "open(it.c, it.i);": 1,
+        "past = !past;": 1,
+        "problems.replaceChildren(": 1,
+        "return !!i;": 1,
+        "return;": 1,
+        "show(c.code, s, u.path);": 1,
+        "side(true);": 1,
+        "title(i, el('span.t', i.title)),": 1,
+        "tools.open(kind);": 1,
+        "try {": 1,
+        "u: Unit,": 1,
+        "x => x.file && page >= x.first && page <= x.last,": 1,
+        "{": 1,
+        "}": 5,
+        "} catch (x) {": 1,
+        "},": 2
+      }
+    },
+    "apps/shared/page/map.ts": {
+      "lines": {
+        "// back, or to one in the same step": 1,
+        "back.add(`${n}>${m}`);": 1,
+        "const z = Math.max(s, across ? t.r : t.b) + 12;": 1,
+        "else app.openPage(c, u, f.page);": 1,
+        "else {": 1,
+        "if (e.key === 'Enter') pick();": 1,
+        "if (i) app.openSpot(c, u, sure(spot));": 1,
+        "path = `M${xy(s, c)}L${xy(z, c)}L${xy(z, d)}L${xy(tip + 2, d)}`;": 1,
+        "show({n, name: r.cells[0], facts: r.facts});": 1,
+        "stage.scrollTop = lit.offsetTop - stage.clientHeight / 2;": 1,
+        "tip = across ? t.r : t.b;": 1,
+        "}": 2
+      }
+    },
+    "apps/shared/page/menus.ts": {
+      "lines": {
+        "close();": 1
+      }
+    },
+    "apps/shared/page/notes.ts": {
+      "lines": {
+        "either(`pen${n + 2}`, `Written ${n + 2}`, {": 1,
+        "onclick: () => write(c, key, p),": 1,
+        "open(x.c, x.side, x.day);": 1
+      }
+    },
+    "apps/shared/page/parts.ts": {
+      "lines": {
+        "throw new Error(`${p.id} has only one of where and resume`);": 1,
+        "throw new Error(`${p.id}: its ${k} isn't a ${SHAPE[k]}`);": 1,
+        "throw new Error(`two parts are called ${p.id}`);": 1,
+        "}": 3
+      }
+    },
+    "apps/shared/page/screen.ts": {
+      "why": "Only imports: it runs at every start, and the built page keeps no trace of it",
+      "lines": {
+        "// Everything on the main screen but main.ts, which starts it, in the order it": 1,
+        "// starts. The order of the parts is their order in the menu, which is the one": 1,
+        "// the user chose (2026.12.25). A new part is a line here.": 1,
+        "import './adding.ts';": 1,
+        "import './calendar.ts';": 1,
+        "import './classnotes.ts';": 1,
+        "import './course.ts';": 1,
+        "import './guide.ts';": 1,
+        "import './map.ts';": 1,
+        "import './notes.ts';": 1,
+        "import './panel.ts';": 1,
+        "import './parts.ts';": 1,
+        "import './shape.ts';": 1,
+        "import './study.ts';": 1,
+        "import './tools.ts';": 1
+      }
+    },
+    "apps/shared/page/shape.ts": {
+      "lines": {
+        "const by = e.key === 'ArrowUp' ? -4 : e.key === 'ArrowDown' ? 4 : 0;": 1,
+        "const top = one('main').getBoundingClientRect().top;": 1,
+        "e.preventDefault();": 2,
+        "if (!line.hasPointerCapture(e.pointerId)) return;": 1,
+        "if (by) {": 1,
+        "keep();": 2,
+        "line.setPointerCapture(e.pointerId);": 1,
+        "localStorage.setItem('split', at.toFixed(1));": 1,
+        "put((100 * (e.clientY - top)) / (innerHeight - top));": 1,
+        "put(44);": 1,
+        "put(at + by);": 1,
+        "}": 1
+      }
+    },
+    "apps/shared/page/sheet.ts": {
+      "lines": {
+        "(e instanceof HTMLElement || e instanceof SVGElement)": 1,
+        ");": 1,
+        "// no times": 1,
+        ": `This wksht's ${what} have no times yet, so they can't follow the ${this.what}. Ask Claude to make them.`,": 1,
+        "? `This wksht was made again since its times were, so its ${what} can't follow the ${this.what}. Ask Claude to update the answer times.`": 1,
+        "const what = mode === 'slides' ? 'slides' : 'answers';": 1,
+        "e.blur();": 1,
+        "p.page ||= 1;": 1,
+        "return;": 1,
+        "this.button.hidden = true;": 1,
+        "this.h1.textContent = 'This wksht has no answers yet.';": 1,
+        "this.h1.textContent = this.info.title;": 1,
+        "this.info.old": 1,
+        "this.say(": 1,
+        "}": 2
+      }
+    },
+    "apps/shared/page/study.ts": {
+      "lines": {
+        "'button.btn.nextclass',": 1,
+        "'data-k': `xc${c.code}${sure(g).id}`,": 1,
+        "() => {": 2,
+        ")": 1,
+        ");": 2,
+        "...(all.some(x => x.n) ? [] : [['None is ready now.'] satisfies Entry]),": 1,
+        "...(u && cards.extra(inUnit(c, u), 'weak', now()).length": 1,
+        "...all": 1,
+        ".filter(x => !!x)": 1,
+        ".filter(x => x.n)": 1,
+        ".map(([s, name]: [Scope, string]) => ({s, name, n: count(scoped(s))}));": 1,
+        ".map((x): Entry => [": 1,
+        ": []),": 1,
+        "? '.mid'": 1,
+        "? [": 1,
+        "[": 2,
+        "[{kind: 'all'}, \"What's ready\"],": 1,
+        "]": 1,
+        "] satisfies Array<[Scope, string] | null | undefined>": 1,
+        "] satisfies Entry,": 1,
+        "]),": 1,
+        "];": 1,
+        "`${u.label}, weakest first`,": 1,
+        "`${x.name}: ${plural(x.n, 'flashcard')}`,": 1,
+        "`Flashcards: ${s.started} of ${s.all} started, ${share(s.recall)} expected that day`,": 1,
+        "answer.offsetTop + answer.offsetHeight - sure(box).clientHeight + 20,": 1,
+        "answer.offsetTop - 60,": 1,
+        "app.show(o.c.code, sideOf(o.u), o.u.path);": 1,
+        "b.classList.toggle('large');": 1,
+        "begin({kind: 'group', c, g});": 1,
+        "begin({kind: 'topic', c, u, topic: x.t});": 1,
+        "const all = (": 1,
+        "const g = u && c.groups.find(x => x.units.includes(u));": 1,
+        "const s = cards.stand(own, now());": 1,
+        "const {c, u} = sure(state.it);": 1,
+        "from = null;": 1,
+        "function menu(): Entry[] {": 1,
+        "g && [{kind: 'group', c, g}, g.label],": 1,
+        "icon(ICON),": 1,
+        "me.ink.length = 0;": 1,
+        "onclick: () => {": 1,
+        "paint();": 1,
+        "return [": 1,
+        "return el(": 1,
+        "return;": 2,
+        "start(here, 'ready');": 1,
+        "start(x.s, 'ready');": 1,
+        "start({kind: 'group', c: x.c, g: x.g});": 1,
+        "start({kind: 'topic', c, u, topic: x.t});": 1,
+        "start({kind: 'unit', c, u}, 'weak');": 1,
+        "step(-1);": 1,
+        "sure(box).scrollTop = Math.min(": 1,
+        "title: 'Study its flashcards',": 1,
+        "u && [{kind: 'unit', c, u}, u.label],": 1,
+        "wipe.hidden = true;": 1,
+        "{": 1,
+        "}": 5,
+        "},": 4
+      }
+    },
+    "apps/shared/page/tools.ts": {
+      "lines": {
+        "() => pane.link(it.c.code, null, n),": 1,
+        ".filter(Boolean)": 1,
+        ".join(', '),": 1,
+        ": plans.map(({l, n}) => [": 1,
+        "? []": 1,
+        "[l.label, l.side ? WHOLE1[l.side] : '']": 1,
+        "enlarge(true);": 1,
+        "pane.signIn?.();": 1,
+        "plans.length < 2": 1,
+        "return;": 2,
+        "say(wordsOf(e));": 1,
+        "void menu('sync');": 1,
+        "void pane.back(apart.OWN);": 1,
+        "}": 2
+      }
+    },
+    "apps/shared/page/vid.ts": {
+      "lines": {
+        "(e.key === ' ' || e.key === 'Enter')": 1,
+        "drawPlace();": 1,
+        "return;": 1,
+        "v.muted = false;": 1,
+        "v.volume = 0.5;": 1,
+        "waits = t;": 1,
+        "}": 2
+      }
+    },
+    "apps/shared/rules/maps.ts": {
+      "lines": {
+        "return [...numbers(where)].some(p => isOn(p, item.printed));": 1,
+        "return null;": 1,
+        "}": 2
+      }
+    },
+    "apps/shared/rules/notebook.ts": {
+      "lines": {
+        "return false;": 1
+      }
+    },
+    "apps/shared/rules/rules.ts": {
+      "lines": {
+        "changed = true;": 1,
+        "const both = merge([d.items[id], e]);": 1,
+        "d.items[id] = both;": 1,
+        "for (const [id, e] of Object.entries(old.items)) {": 1,
+        "function absorb(d: ProgressFile, old: ProgressFile) {": 1,
+        "if (JSON.stringify(both) === JSON.stringify(merge([d.items[id]]))) continue;": 1,
+        "let changed = false;": 1,
+        "return changed;": 1,
+        "}": 2
+      }
+    },
+    "apps/windows/adding.ts": {
+      "lines": {
+        "/* it isn't all here yet */": 1,
+        "/* it went away */": 1,
+        "/* there's more in it */": 1,
+        ": (await same(file, to))": 1,
+        ": {wrong: \"There's another saved copy of this vid already.\"};": 1,
+        "? {there: to}": 1,
+        "? {to}": 1,
+        "const to = path.join(dir, `${stem}.${ext}`);": 1,
+        "end--;": 1,
+        "return !fs.existsSync(to)": 1,
+        "return fs.readFileSync(file, 'utf8').slice(0, 20_000);": 1,
+        "return {": 1,
+        "what = `${says(/ study guide /) ? 'their.guide' : says(/ (slides?|lecture) /) || ext === 'pptx' ? 'their.slides' : 'their.handout'}|${who}`;": 1,
+        "wrong: `${c.name} has nothing from ${who.replaceAll('.', ' ')} yet. Leave it for Claude, who can add them.`,": 1,
+        "}": 8,
+        "};": 1
+      }
+    },
+    "apps/windows/captions.ts": {
+      "lines": {
+        "return [];": 1,
+        "}": 1
+      }
+    },
+    "apps/windows/courses.ts": {
+      "lines": {
+        ");": 1,
+        "`${name} has no schedule.md, so the pane can't tell what its exams cover.`,": 1,
+        "problems.push(": 1,
+        "return {pages: [], slides: []};": 1,
+        "return;": 1,
+        "}": 3
+      }
+    },
+    "apps/windows/follow.ts": {
+      "lines": {
+        ")": 1,
+        ");": 1,
+        "...readOwn<{at: unknown[]}>(": 1,
+        ".at.filter(a => typeof a === 'string')": 1,
+        ".filter(a => PRIVATE.test(a)),": 1,
+        "/* closed already */": 2,
+        "/* half synced */": 1,
+        "/* never in the way of a vid */": 1,
+        "/* no folder yet */": 1,
+        "/* one address at a time still works */": 1,
+        "for (const d of this.devices()) {": 1,
+        "for (const f of fs.readdirSync(this.dir)) {": 1,
+        "for (const n of networks()) {": 1,
+        "fs.readFileSync(path.join(this.dir, f), 'utf8'),": 1,
+        "if (/^at\\..+\\.json$/.test(f)) {": 1,
+        "if (Date.now() - this.looked < 15_000) return this.known;": 1,
+        "return this.known;": 1,
+        "s.close();": 1,
+        "this.known = [];": 1,
+        "this.known.push(": 1,
+        "this.looked = Date.now();": 1,
+        "this.send(b, n.from, d);": 1,
+        "this.send(b, n.from, n.all);": 1,
+        "this.sockets.delete(from);": 1,
+        "try {": 3,
+        "}": 11,
+        "} catch {": 4
+      }
+    },
+    "apps/windows/main.ts": {
+      "lines": {
+        "\"The newer version can't be used.\",": 1,
+        "'A copy for working on the code needs a folder with courses: STUDY_PANE_COURSES, or its places file.',": 1,
+        "'Its file changed since it came. Check for update gets it again.',": 1,
+        "'Study Pane',": 1,
+        ") ?? '',": 1,
+        ");": 4,
+        "* it too": 1,
+        "* the next time the courses are read tries again, and opening one makes": 1,
+        "*/": 1,
+        "...l,": 1,
+        "...r,": 1,
+        "/*": 1,
+        "/* it still counts until the pane closes */": 1,
+        "/* only the window's place is lost */": 1,
+        "/* the next look tries again */": 1,
+        "/* the notes themselves are safe: the next change tries again */": 1,
+        "/* the tablet keeps the last one; the next save tries again */": 1,
+        "/* they still work until the pane closes */": 1,
+        "/* try the next one */": 1,
+        "// a whole book: its name says enough": 1,
+        "`The list of flashcards can't be read (${wordsOf(x)}).`,": 1,
+        "app.quit();": 3,
+        "app.setLoginItemSettings({openAtLogin: on, args: [ONLY_SYNC]});": 1,
+        "app.setLoginItemSettings({openAtLogin: true, args: ['--syncing']});": 1,
+        "at == null ? undefined : to,": 1,
+        "await dialog.showMessageBox(main, {": 1,
+        "await dress(win, true, page - 1);": 1,
+        "await openFile(item.file, `${unit.label}: ${item.title}`, item.title);": 1,
+        "await update.look();": 1,
+        "await warn(": 1,
+        "await warn(\"The update didn't come.\", wordsOf(x));": 1,
+        "b = {...b, x: b.x - there.x + here.x, y: b.y - there.y + here.y};": 1,
+        "buttons: ['OK'],": 1,
+        "const a = other.workArea;": 1,
+        "const free = take(key, () => {});": 1,
+        "const height = Math.min(900, a.height);": 1,
+        "const l = addLines(its);": 1,
+        "const n = its[key];": 1,
+        "const p = v.pluginController_ ?? v.pluginController;": 1,
+        "const v = document.querySelector('pdf-viewer');": 1,
+        "const width = Math.min(1400, a.width);": 1,
+        "detail,": 1,
+        "dialog.showErrorBox(": 1,
+        "e.preventDefault();": 1,
+        "fs.rmSync(path.join(PICTURES, old), {force: true});": 1,
+        "function failed(e: unknown): never {": 1,
+        "go(a);": 1,
+        "height,": 1,
+        "if (!p) return false;": 1,
+        "if (!v || v.loadState_ !== 'success') return false;": 1,
+        "if (free) globalShortcut.unregister(key);": 1,
+        "if (globalShortcut.isRegistered(key)) return false;": 1,
+        "if (v.documentDimensions.pageDimensions.length > 150) {": 1,
+        "installing = false;": 1,
+        "lastVid = win;": 1,
+        "lead(win);": 2,
+        "looked: true,": 1,
+        "main.close();": 1,
+        "message,": 1,
+        "on: !file,": 1,
+        "once(() => {": 1,
+        "p.selectAll();": 1,
+        "port.goToPage(toPage);": 1,
+        "problems.push(": 1,
+        "progress.save();": 1,
+        "resolve(last);": 1,
+        "resolve(null);": 1,
+        "return !free;": 1,
+        "return false;": 4,
+        "return problems.length > 0 || (!!n && !notes.empty(n.html));": 1,
+        "return {": 1,
+        "return {text: ''};": 1,
+        "return {text: (await p.getSelectedText()).selectedText ?? ''};": 1,
+        "return;": 7,
+        "rows: l.rows.map(r => ({": 1,
+        "rules.watchUrl(": 1,
+        "said = update.newer ? '' : 'You have the newest version.';": 1,
+        "said = wordsOf(x);": 1,
+        "setImmediate(() => {": 1,
+        "stop();": 1,
+        "takeKeys();": 1,
+        "takeKeys(true);": 1,
+        "throw e;": 1,
+        "throw new Error(\"Windows can't lock the sign-in, so it isn't kept.\");": 1,
+        "title: 'Study Pane',": 1,
+        "try {": 1,
+        "type: 'warning',": 1,
+        "void install();": 1,
+        "w.webContents.send('call', ...x);": 1,
+        "wanted = true;": 1,
+        "web(": 1,
+        "what,": 1,
+        "where: to,": 1,
+        "width,": 1,
+        "win.calls.push(call);": 1,
+        "win.left = {};": 1,
+        "win.setBounds({": 1,
+        "win.webContents.send('mouse');": 1,
+        "wrong: file ? file.wrong : '',": 1,
+        "x: a.x + Math.round((a.width - width) / 2),": 1,
+        "y < box.y + box.height": 1,
+        "y: a.y + Math.round((a.height - height) / 2),": 1,
+        "{...item, ...progress.get(course).of(item.id)},": 1,
+        "}": 35,
+        "} catch (x) {": 1,
+        "})),": 1,
+        "});": 4,
+        "};": 1
+      }
+    },
+    "apps/windows/maps.ts": {
+      "lines": {
+        "/* the next time */": 1,
+        "return null;": 1,
+        "}": 2
+      }
+    },
+    "apps/windows/page/answers.ts": {
+      "lines": {
+        "if (a === 'bar') pullBar();": 1,
+        "void pane.unblur(key);": 1
+      }
+    },
+    "apps/windows/page/pdf.ts": {
+      "lines": {
+        "await open(page);": 1,
+        "localStorage.removeItem('answers.book');": 2,
+        "pane.openAnswers(lead);": 1,
+        "toggleSheet();": 1,
+        "void mark();": 1,
+        "}": 2
+      }
+    },
+    "apps/windows/page/settings.ts": {
+      "lines": {
+        "'A global hotkey needs Ctrl or Alt with it, or has to be a function key. Try another.';": 1,
+        "'small soft',": 1,
+        "'span',": 1,
+        "),": 1,
+        "]": 1,
+        "` ${extra.map(x => readKeys(sure(keys[GLOBAL + x], x))).join(', ')} anywhere`,": 1,
+        "part(": 1,
+        "return;": 2,
+        "said.textContent =": 1,
+        "said.textContent = `After ${half} comes a letter. Try another.`;": 1,
+        "}": 2
+      }
+    },
+    "apps/windows/page/syncing.ts": {
+      "lines": {
+        "else root.replaceChildren();": 1,
+        "said = e instanceof Error ? e.message : String(e);": 1,
+        "}": 1
+      }
+    },
+    "apps/windows/page/typing.ts": {
+      "lines": {
+        "window.close();": 1
+      }
+    },
+    "apps/windows/pages.ts": {
+      "lines": {
+        "if (codeOf(e) !== 'EEXIST') throw e;": 1,
+        "return true;": 1,
+        "}": 1
+      }
+    },
+    "apps/windows/progress.ts": {
+      "lines": {
+        "fs.rmSync(tmp, {force: true});": 1,
+        "fs.writeFileSync(to, text);": 1,
+        "return wordsOf(e);": 1,
+        "throw e;": 2,
+        "}": 4
+      }
+    },
+    "apps/windows/snapshot.ts": {
+      "lines": {
+        ");": 2,
+        ": \"The tablet's list: nothing in it changed.\",": 1,
+        "? \"The tablet's list: updated.\"": 1,
+        "console.log(": 1,
+        "const progress = new Progress(": 1,
+        "const root = sure(HOME, \"the courses' folder\");": 1,
+        "const sync = sure(YOURS);": 1,
+        "fs.rmSync(tmp, {force: true});": 1,
+        "fs.writeFileSync(file, whole);": 1,
+        "os.hostname(),": 1,
+        "path.join(sync, 'progress'),": 1,
+        "path.resolve(sync, '..', 'progress'),": 1,
+        "true,": 1,
+        "write(root, path.join(sync, 'tablet', 'snapshot.json'), progress)": 1,
+        "}": 2
+      }
+    },
+    "apps/windows/syncing/cloud.ts": {
+      "lines": {
+        "/* it stays beside it */": 1,
+        "a = 'up';": 1,
+        "const t = `${to}.tmp`;": 1,
+        "fs.copyFileSync(from, t);": 1,
+        "fs.renameSync(t, to);": 1,
+        "fs.rmSync(from);": 1,
+        "fs.rmSync(had);": 1,
+        "if (codeOf(e) !== 'ENOENT') throw e;": 1,
+        "return false;": 2,
+        "this.state.many = null;": 1,
+        "}": 6
+      }
+    },
+    "apps/windows/syncing/syncing.ts": {
+      "lines": {
+        "\"The pane hasn't looked in your OneDrive yet. Try again in a moment.\",": 1,
+        ");": 2,
+        "/* the look each minute finds it */": 1,
+        "`There's no course in ${this.s.where} in your OneDrive.`,": 1,
+        "const {was: _, ...rest} = this.s;": 1,
+        "e instanceof Trouble ? e.message : `Syncing stopped: ${wordsOf(e)}`;": 1,
+        "if (this.s.mine !== from) {": 1,
+        "return 'Pick an empty folder.';": 1,
+        "return `It couldn't be moved, so the pane stays where it is: ${wordsOf(e)}`;": 1,
+        "return `Not everything arrived the same, so the pane stays where it is: ${no.slice(0, 3).join(', ')}.`;": 1,
+        "return `There isn't enough free space there for ${mb(size)}.`;": 1,
+        "this.left.push(wordsOf(e));": 1,
+        "this.s = {...rest, mine: from};": 1,
+        "this.save();": 1,
+        "this.trouble =": 1,
+        "throw new Trouble(": 2,
+        "}": 9
+      }
+    },
+    "apps/windows/update.ts": {
+      "lines": {
+        "/* it's gone */": 1,
+        "throw new Said(\"GitHub can't be reached now. Try again later.\");": 2,
+        "}": 2
+      }
+    },
+    "apps/windows/viewer.ts": {
+      "lines": {
+        "kind = Object.getPrototypeOf(kind);": 1,
+        "port.fitToPage({page});": 1,
+        "port?.goToPage(page);": 1,
+        "setTimeout(parts, 10);": 1,
+        "}": 3,
+        "} else {": 1
+      }
+    },
+    "course.data/answer_times.py": {
+      "lines": {
+        "at = next(": 1,
+        "blank = [x for x in f.get('blank', []) if isinstance(x, str)]": 1,
+        "continue": 8,
+        "f = spec['figures'].get(name)": 1,
+        "for name in re.findall(r'\\]\\(figure:([\\w.-]+)\\)', section):": 1,
+        "for section in re.split(r'^## ', source.read_text(encoding='utf-8'), flags=re.MULTILINE)[": 1,
+        "if at is None:": 1,
+        "if k >= len(parts):": 1,
+        "if not f:": 1,
+        "if not times:": 1,
+        "k, waiting = int(c[3] or 1), labels.get(start, [])": 1,
+        "label += parts[min(k, len(parts)) - 1]": 1,
+        "late += 1": 2,
+        "number = re.match(r'\\d+-\\d+', name)": 1,
+        "out.setdefault(seconds(times[1]), []).append(": 1,
+        "out: Labels = {}": 1,
+        "page = book[f['page'] - spec['first_page']]": 1,
+        "parts = [": 1,
+        "parts = waiting[at][1]": 1,
+        "print(f'NO ANSWER PAGES FOUND  {pdf.name}')": 2,
+        "print(f'{\"NO ANSWERS PDF\" if rows else \"NO READING TABLE\"}  {pdf.name}')": 1,
+        "return [(p, a + (b - a) * i / k, a + (b - a) * (i + 1) / k) for i, p in enumerate(pages)]": 1,
+        "return [], None": 1,
+        "return out": 1,
+        "spec = json.loads(specs[0].read_text(encoding='utf-8'))": 1,
+        "times = re.search(r'\\((\\d+:\\d\\d:\\d\\d)–', section.split('\\n')[0])": 1,
+        "waiting.pop(": 1,
+        "with pymupdf.open(data.parents[4] / spec['pdf']) as book:  # a path from the repo's root": 1
+      }
+    },
+    "course.data/cards.py": {
+      "lines": {
+        "break": 1,
+        "continue": 1,
+        "e = e.rsplit('.', 1)[0]": 1,
+        "n, bad = check(sys.argv[2:])": 1,
+        "out.append(f'line {n}: {card[\"id\"]} is under no topic')": 1,
+        "out.append(f'{c[\"id\"]}: no such question in {next(iter(questions)).name}')": 1,
+        "out['q'] = '\\n'.join(c['Q'])": 1,
+        "print(*bad, f'{n} flashcards: {f\"{len(bad)} to fix\" if bad else \"all right\"}.', sep='\\n')": 1,
+        "sys.exit(1 if bad else 0)": 1,
+        "sys.exit(__doc__)": 1
+      }
+    },
+    "course.data/moments.py": {
+      "lines": {
+        "continue": 3,
+        "for n, (_, text) in enumerate(pages(f)):": 1,
+        "for p in pymupdf.open(file):": 1,
+        "import pymupdf  # noqa: PLC0415 - not every environment has it": 1,
+        "kept = [f.name, i + 1, title]": 1,
+        "m, far = 0, k": 1,
+        "out.append(": 1,
+        "out: list[list[str]] = []": 1,
+        "picks[last] = int(x)": 1,
+        "print('\\n'.join(wrong) or \"Every flashcard's moment in the vids is where it says.\")": 1,
+        "print(f'{unit}: no vid with word times, and no slides')": 1,
+        "return": 1,
+        "return []": 1,
+        "return out": 1,
+        "self.looks.append(('slide', f, n, n + 1, telling(text)))": 1,
+        "settle(*rest, every=every)": 1,
+        "spans = [": 1,
+        "suggest(rest[0], every)": 1,
+        "sys.exit(__doc__)": 1,
+        "sys.exit(bool(wrong))": 1,
+        "sys.exit(f'{unit}: no such flashcard: {\", \".join(sorted(unknown))}')": 1,
+        "title, there = pages(f)[i]": 1,
+        "top = max((z for z, _ in spans), default=0)": 1,
+        "wrong = check()": 1
+      }
+    },
+    "course.data/places.py": {
+      "lines": {
+        "box = y.box[0], min(y.box[1], x.box[1]), x.box[2], max(y.box[3], x.box[3])": 1,
+        "c = by[i]": 1,
+        "continue": 3,
+        "for n, x in enumerate(got[:2], 1):": 1,
+        "got += 0.12": 1,
+        "got += 0.15": 1,
+        "got += 0.2": 1,
+        "got += 0.25": 1,
+        "got -= 0.25": 1,
+        "got -= 0.3": 1,
+        "got -= 0.6": 1,
+        "got = ch.suggest(c)": 1,
+        "had[c['id']] = ch.spot(ch.suggest(c)[0].bits, c)": 1,
+        "had[i] = ch.spot(": 1,
+        "had[i] = {'of': of(c), 'none': why[0]}": 1,
+        "i = max(fits, key=lambda i: value(i, i + far))": 1,
+        "if how == 'none':": 1,
+        "its = [got[int(n) - 1].bits for n in ('1' if how == 'yes' else how).split('+')]": 1,
+        "now[c['id']] = old": 1,
+        "print('\\n'.join(wrong) or \"Every flashcard's spot in the book is where it says.\")": 1,
+        "print(f'   {n}: {x.sure} p{s[\"page\"]} {brief(s[\"words\"], 150 if n == 1 else 90)}')": 1,
+        "print(f'{c[\"id\"]} | {brief(c[\"q\"], 90)} | {brief(re.sub(\"[*]\", \"\", c[\"a\"]), 90)}')": 1,
+        "return ' '.join(words(joined(b.lines[i:j])))": 1,
+        "return ' '.join(x.bold.strip() for x in self.lines)": 1,
+        "return (": 1,
+        "return [o for o in bits if o.page == b.page and o is not b and abs(o.box[1] - x[1]) < 4]": 1,
+        "return b.lines[i : i + far]": 1,
+        "return own, True": 1,
+        "s = ch.spot(x.bits, c)": 1,
+        "settle(*rest)": 1,
+        "suggest(rest[0], '--all' in rest)": 1,
+        "sys.exit(__doc__)": 1,
+        "sys.exit(bool(wrong))": 1,
+        "whole[-1] = Line(box, y.text + x.text, f'{y.bold} {x.bold}')": 1,
+        "wrong = check()": 1,
+        "x = b.box": 1
+      }
+    },
+    "tests/helpers/covered.py": {
+      "lines": {
+        "sys.exit(f'No script of ours is in {empty}: what nothing ran would not be counted')": 1
+      }
+    },
+    "tests/helpers/passed_tests.py": {
+      "lines": {
+        "around = b''.join(": 1,
+        "its = {": 1,
+        "return {": 1
+      }
+    },
+    "tools/build/build_app.py": {
+      "lines": {
+        "raise": 1
+      }
+    },
+    "tools/build/build_pages.py": {
+      "lines": {
+        "build(a.to)": 1,
+        "sys.exit(f\"The pages can't be built:\\n{p.stderr}\")": 1,
+        "sys.exit(f\"{file} changed: CHANGES here can't find {was}\")": 1
+      }
+    },
+    "tools/build/get_program.py": {
+      "lines": {
+        "main()": 1
+      }
+    },
+    "tools/build/updates.py": {
+      "lines": {
+        "return pom(g, a, v)": 1
+      }
+    },
+    "tools/code.standards/standards.py": {
+      "lines": {
+        "_winapi.CreateJunction(str(to), str(at))  # for a link, Windows wants more rights": 1,
+        "content = packed.read(program.name)": 1,
+        "continue  # it has the patterns themselves": 1,
+        "except OSError:  # another one has it": 1,
+        "return bytes(answer.read())": 1,
+        "return f'{name} did not find it: {said}'": 1,
+        "time.sleep(0.5)": 1,
+        "with zipfile.ZipFile(file) as packed:": 1
+      }
+    },
+    "tools/common/repo.py": {
+      "lines": {
+        "sys.exit(f'git {a[0]}: {p.stderr.decode(\"utf-8\", \"replace\").strip()}')": 1
+      }
+    },
+    "tools/environments/container.py": {
+      "lines": {
+        "sys.exit(main())": 1,
+        "utf8()": 1
+      }
+    },
+    "tools/release/github.py": {
+      "lines": {
+        "return {}": 1
+      }
+    }
+  }
+}
