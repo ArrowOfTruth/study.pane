@@ -6,7 +6,21 @@ A program writes this from the commits (`tools/release/changelog.py`), so don't 
 
 ## [Unreleased]
 
-Nothing that you would notice.
+Reason: the pane itself changed.
+
+### Fixed
+
+- reading: Bring a PDF's bar back however soon you leave Present
+- vid: Name each of the vid's buttons with what's on it
+- android: Resize the window beside a wksht with a tap, not only by dragging
+- android: Tell a screen reader what's a button, and which is picked
+- Move the line over the panel with a press, not only by dragging it
+- Put a chapter's name away with Esc
+- guide: Take the keyboard along to a study guide's topic
+- menus: Give what opens over the page a name
+- map: Say which chapter you're on, on the course map
+- Tell a screen reader how Sync, Add files, and a map's search went
+- map: Say what leads to what on a concept map, and what's picked
 
 ## [2026.12.30.0835] - 2026-12-30
 
