@@ -102,19 +102,21 @@ internal class Handing(private val on: Inside) {
     }
   }
 
-  /** Does it, and waits until the page is still again. */
+  /** Does it, and waits until the page is still again, and its window, which Android slides. */
   private fun settles(isOn: Boolean, does: (Boolean) -> Unit) {
     does(isOn)
-    var was = its.page
+    var was: Any? = null
     var since = SystemClock.uptimeMillis()
     val end = since + LONGEST
     while (SystemClock.uptimeMillis() - since < STILL && SystemClock.uptimeMillis() < end) {
       SystemClock.sleep(20)
-      val now = on.main { its.desk.lasso.page(0) } ?: continue
-      if (now != was) since = SystemClock.uptimeMillis()
+      val now = on.main { its.desk.lasso.page(0) to where() }
+      if (now != was || !its.screen.hasWindowFocus()) since = SystemClock.uptimeMillis()
       was = now
     }
   }
+
+  private fun where(): List<Int> = IntArray(2).also(live::getLocationOnScreen).toList()
 
   private fun draws() {
     count++
