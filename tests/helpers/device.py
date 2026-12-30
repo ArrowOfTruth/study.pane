@@ -287,16 +287,17 @@ READS = 4  # how often a file is read before only part of it counts as a failure
 def read(path: Path | str) -> bytes:
     """Return a file as it's on the virtual tablet, all of it.
 
-    Its size comes along in the same command. When there are fewer bytes than that, or more, they
-    aren't that file: only part of it came, or another one took its place meanwhile. Then it's read
-    again, and that's printed. A file that really is cut off is returned as it is, at once.
+    It's opened once, and its size and its bytes are both asked of that open file. So a save that
+    moves another one into its place meanwhile changes nothing. With fewer bytes than that, or
+    more, it didn't come whole. Then it's read again, and that's printed. A file that really is
+    cut off is returned as it is, at once.
 
     Of a file that isn't there, it's what Android says about it.
     """
     at = shlex.quote(str(path))
     said = []
     for left in range(READS - 1, -1, -1):
-        came = adb('exec-out', f'stat -c %s {at} && cat {at}')
+        came = adb('exec-out', f'{{ stat -L -c %s /proc/self/fd/0 && cat; }} < {at}')
         size, _, data = came.partition(b'\n')
         if size and not size.isdigit():
             return came

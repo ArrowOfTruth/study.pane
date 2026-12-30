@@ -35,10 +35,12 @@ class Read(Case):
         self.waited += seconds
 
     def test_a_whole_file_is_read_once(self) -> None:
-        """Its size and its bytes are asked for in one command, and nothing is printed."""
+        """Its size and its bytes are asked of one open file, and nothing is printed."""
         self.answers = [b'4040\n' + WHOLE]
         self.assertEqual(device.read(AT), WHOLE)
-        self.assertEqual(self.asked, [('exec-out', f"stat -c %s '{AT}' && cat '{AT}'")])
+        self.assertEqual(
+            self.asked, [('exec-out', f"{{ stat -L -c %s /proc/self/fd/0 && cat; }} < '{AT}'")]
+        )
         self.assertEqual((self.printed.getvalue(), self.waited), ('', 0))
 
     def test_an_empty_file_is_whole(self) -> None:
@@ -62,8 +64,8 @@ class Read(Case):
         self.assertIn('0 of ? bytes', self.printed.getvalue())
         self.assertIn('0 of 40 bytes', self.printed.getvalue())
 
-    def test_one_that_is_replaced_meanwhile_is_read_again(self) -> None:
-        """The size of the one before with the bytes of the next, larger or smaller."""
+    def test_more_or_less_than_its_size_is_read_again(self) -> None:
+        """Whatever isn't as long as the open file said isn't that file."""
         for size in (b'3000', b'5000'):
             self.answers = [size + b'\n' + WHOLE, b'4040\n' + WHOLE]
             self.assertEqual(device.read(AT), WHOLE)
