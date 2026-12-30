@@ -101,6 +101,7 @@
       "offer": ["linux", "security"],
       "package": ["linux", "installation"],
       "pictures": ["linux"],
+      "release_flow": ["linux", "security"],
       "repo": ["linux"],
       "run": ["linux", "reliability"],
       "signing": ["linux", "security"],
