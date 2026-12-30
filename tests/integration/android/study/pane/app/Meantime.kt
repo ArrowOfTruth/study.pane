@@ -1,5 +1,6 @@
 package study.pane.app
 
+import android.content.Intent
 import android.content.res.Configuration.ORIENTATION_LANDSCAPE
 import android.content.res.Configuration.ORIENTATION_PORTRAIT
 import android.os.SystemClock
@@ -41,6 +42,8 @@ internal class Meantime(private val on: Inside) {
     meanwhile("the eraser", LONG) { Its(its.desk.pens).call("erase") }
     meanwhile("the lasso", LONG) { Its(its.desk).call("pick") }
     erases()
+    endless()
+    without()
     ends()
   }
 
@@ -57,6 +60,44 @@ internal class Meantime(private val on: Inside) {
     turned()
     leaves()
     ends()
+  }
+
+  /** With another part of a save held up: what's read of the page around it, and the file. */
+  fun parts() {
+    on.main { pen(BLACK) }
+    for (part in listOf(Held.Step.READ, Held.Step.WRITE)) {
+      for (time in TIMES) {
+        val said = "$part took $time ms more"
+        begins(time, part)
+        draws()
+        ends("one was drawn, and $said")
+        begins(time, part)
+        rubs()
+        ends("one was rubbed out, and $said")
+        on.main { pen(BLACK) }
+        begins(time, part)
+        draws()
+        on.main { its.sheet.step(forward = false) }
+        drawn.removeAt(drawn.lastIndex)
+        ends("one was undone, and $said")
+        begins(time, part)
+        draws()
+        goesHome("one was drawn right before Home, and $said")
+      }
+    }
+    ends()
+  }
+
+  /** You go Home, and Android closes the wksht once it's saved. Then it's opened again. */
+  private fun goesHome(what: String) {
+    val home = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+    on.targetContext.startActivity(home.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    on.wait("$what: Home") { !its.screen.isFront }
+    on.wait("$what: it's saved in the back") { its.desk.saves.isDone() && !its.sheet.isChanged() }
+    on.close(its.screen)
+    has(what)
+    its = Penned(on)
+    held = Held(on, its)
   }
 
   private fun ends() {
@@ -111,12 +152,41 @@ internal class Meantime(private val on: Inside) {
   /** Rubs over one during a save, and takes up the pen again right after. */
   private fun erases() {
     begins(LONG)
-    on.main { Its(its.desk.pens).call("erase") }
-    val (x, y) = drawn.removeAt(drawn.lastIndex)
-    its.pen(x + 40 to y - 6, x + 40 to y + 10, end = MotionEvent.ACTION_UP)
+    rubs()
     on.main { pen(BLACK) }
     ends("one that was rubbed out")
     again()
+  }
+
+  /** Begins one that Android never says the end of. The next has its own pen all the same. */
+  private fun endless() {
+    begins(LONG)
+    val hand = Its(its.desk.hand)
+    val (x, y) = next(BLACK)
+    its.pen(x to y, x + 40 to y, end = MotionEvent.ACTION_MOVE)
+    on.wait("that save") { !its.desk.saves.isWriting && hand.find("way") != null }
+    on.main { pen(RED) }
+    drawn.removeAt(drawn.lastIndex)
+    draws(RED)
+    check(hand.find("way") == null) { "the pen it was begun with is still lent" }
+    ends("the one after one without an end")
+    again()
+  }
+
+  /** The library doesn't have what lends a pen: then what waited is written all the same. */
+  private fun without() {
+    val sheet = Its(its.sheet)
+    val lends = checkNotNull(sheet.find(LENDS)) { "Google's library changed: Sheet.lends" }
+    sheet.set(LENDS, to = null)
+    meanwhile("nothing that lends a pen", LONG) { pen(RED) }
+    sheet.set(LENDS, to = lends)
+  }
+
+  /** Rubs over the last one. */
+  private fun rubs() {
+    on.main { Its(its.desk.pens).call("erase") }
+    val (x, y) = drawn.removeAt(drawn.lastIndex)
+    its.pen(x + 40 to y - 6, x + 40 to y + 10, end = MotionEvent.ACTION_UP)
   }
 
   /** Has a save held up, draws, and does this. Then all of it is in the file, as it was drawn. */
@@ -128,14 +198,14 @@ internal class Meantime(private val on: Inside) {
     again()
   }
 
-  /** Has a save begin beside the screen, and held up this long. */
-  private fun begins(time: Long) {
+  /** Has a save begin beside the screen, with a part of it held up this long. */
+  private fun begins(time: Long, part: Held.Step = Held.Step.APPLY) {
     val (x, y) = next(BLACK)
     its.write(its.stroke(x = x, y = y))
     SystemClock.sleep(STILL) // or it's done at once, and the pen doesn't have to wait
-    held.hold(Held.Step.APPLY, time)
+    held.hold(part, time)
     on.main { its.desk.saves.save() }
-    held.comes(Held.Step.APPLY)
+    held.comes(part)
   }
 
   private fun ends(what: String) {
@@ -207,6 +277,7 @@ internal class Meantime(private val on: Inside) {
   private companion object {
     val TIMES = listOf(20L, 300L, 2000L)
     const val LONG = 300L
+    const val LENDS = "lends"
 
     /** Long enough for the tablet to be turned, in ms. */
     const val TURNING = 6000L

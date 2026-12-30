@@ -117,12 +117,24 @@ internal class Hand(private val sheet: Sheet, private val desk: Desk) : View.OnT
   /** Does what was kept, with the pen and at the place it had. */
   private fun redo(its: Kept) {
     val new = its.way
+    if (its.event.actionMasked == MotionEvent.ACTION_DOWN) forget()
     if (new != null) {
       way = new
       if (new.does == Does.WRITE && new.pen != null) sheet.lend(new.pen)
     }
     placed { touch(sheet.part(ViewerR.id.pdfContentLayout), its.event, its.isHeld) }
     its.event.recycle()
+  }
+
+  /**
+   * Forgets the way of a stroke that was kept, and gives the pen back that was lent for it.
+   *
+   * That's when it ends. If Android never says so, it's when the next one begins.
+   */
+  private fun forget() {
+    if (way == null) return
+    way = null
+    sheet.lend(null)
   }
 
   /** Does this with the pages where they were, and all in one go: so you never see them move. */
@@ -150,6 +162,7 @@ internal class Hand(private val sheet: Sheet, private val desk: Desk) : View.OnT
       kept.add(Kept(MotionEvent.obtain(event), isHeld, way))
       return true
     }
+    if (isFirst) forget()
     return touch(view, event, isHeld)
   }
 
@@ -170,11 +183,7 @@ internal class Hand(private val sheet: Sheet, private val desk: Desk) : View.OnT
   private fun act(view: View, event: MotionEvent, isHeld: Boolean): Boolean {
     val action = event.actionMasked
     val isTaken = does(view, event, isHeld)
-    val lent = way
-    if (lent != null && (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL)) {
-      way = null
-      sheet.lend(null)
-    }
+    if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) forget()
     return isTaken
   }
 

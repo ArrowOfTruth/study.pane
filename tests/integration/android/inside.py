@@ -98,6 +98,6 @@ INSIDE = [
     ),
     *(
         test(name, begun)
-        for name in ('ended', 'lead', 'cut', 'meantime', 'elsewhere', 'anew', 'lost')
+        for name in ('ended', 'lead', 'cut', 'meantime', 'elsewhere', 'anew', 'lost', 'parts')
     ),
 ]

@@ -199,6 +199,7 @@ internal class Inside : Instrumentation() {
         "cut" to { on -> Cut(on).run() },
         "meantime" to { on -> Meantime(on).tools() },
         "elsewhere" to { on -> Meantime(on).places() },
+        "parts" to { on -> Meantime(on).parts() },
       )
 
     /** Long enough for what ran to be written down (Measure). */

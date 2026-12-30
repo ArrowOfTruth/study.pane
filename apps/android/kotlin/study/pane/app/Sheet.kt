@@ -5,6 +5,7 @@ import android.graphics.RectF
 import android.os.Build
 import android.os.Bundle
 import android.os.ParcelFileDescriptor
+import android.util.Log
 import android.util.SparseArray
 import android.view.MotionEvent
 import android.view.View
@@ -30,6 +31,7 @@ import androidx.pdf.ink.state.AnnotationDrawingMode
 import androidx.pdf.view.PdfView
 import androidx.pdf.viewer.fragment.R as ViewerR
 import androidx.test.espresso.idling.CountingIdlingResource
+import java.lang.reflect.Method
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -61,6 +63,21 @@ internal class Sheet : EditablePdfViewerFragment(), Lasso.Home {
 
   private val desk: Desk?
     get() = (activity as? WkshtActivity)?.desk
+
+  /**
+   * Tells the library which pen to write with. It keeps this to itself.
+   *
+   * If a newer one doesn't have it any more, a stroke that waited is written with the pen in use.
+   */
+  private val lends: Method? =
+    try {
+      TYPE.getDeclaredMethod("updateDrawingMode", AnnotationDrawingMode::class.java).apply {
+        isAccessible = true
+      }
+    } catch (e: NoSuchMethodException) {
+      Log.e("pane", "Google's PDF library changed", e)
+      null
+    }
 
   /** The PDF, as the library is to read and change it. */
   private var steady: Steady? = null
@@ -347,14 +364,13 @@ internal class Sheet : EditablePdfViewerFragment(), Lasso.Home {
 
   /** Has the library write with this pen, or with the one that's picked again. */
   fun lend(pen: Ink?) {
+    val sets = lends ?: return
     val mode =
       when {
         pen == null -> model.drawingMode.value
         pen.isLight -> light(pen)
         else -> AnnotationDrawingMode.PenMode(pen.width, pen.color)
       }
-    val sets = TYPE.getDeclaredMethod("updateDrawingMode", AnnotationDrawingMode::class.java)
-    sets.isAccessible = true
     sets.invoke(this, mode)
   }
 
