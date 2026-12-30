@@ -97,6 +97,7 @@
       "github": ["linux", "reliability"],
       "installed": ["linux", "reliability"],
       "kit": ["linux", "reliability"],
+      "offer": ["linux", "security"],
       "package": ["linux", "installation"],
       "pictures": ["linux"],
       "repo": ["linux"],
