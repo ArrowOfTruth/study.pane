@@ -11,7 +11,7 @@ import time
 from collections.abc import Generator
 
 import pymupdf
-from device import APP, KEY, ROOT, SLOW, WKSHT, adb, push, sh, shot, size, tablet, until
+from device import APP, KEY, ROOT, SLOW, WKSHT, push, sh, shot, size, tablet, until
 from kit import (
     AT,
     BLOCK,
@@ -22,6 +22,7 @@ from kit import (
     fresh,
     ink,
     leave,
+    local,
     look,
     look_now,
     middle,
@@ -448,7 +449,7 @@ def flick() -> None:
     favorite(3)
     pen(shade('p=0.4 t=66', *BLOCK))
     leave()
-    full = adb('exec-out', f"cat '{ROOT}/{WKSHT}'")
+    full = local()
     (tablet.out / 'flick.pdf').write_bytes(full)
     left = []
     for _n in range(6):

@@ -3,10 +3,12 @@
 Part of tablet.py, which runs them.
 """
 
+import collections
 import functools
 import itertools
 import os
 import re
+import shlex
 import struct
 import subprocess
 import time
@@ -36,6 +38,29 @@ class Tablet:
 
 
 tablet = Tablet()
+
+
+class Memory:
+    """What the test that runs now has read of the tablet: kept when it fails (evidence.py)."""
+
+    def __init__(self) -> None:
+        """Start with nothing."""
+        self.commands: collections.deque[str] = collections.deque(maxlen=300)  # with each answer
+        self.files: collections.deque[tuple[str, bytes]] = collections.deque(maxlen=8)
+        self.readouts: collections.deque[str] = collections.deque(maxlen=10)  # Android's
+        self.screen: Image.Image | None = None  # the last picture of it
+
+    def forget(self) -> None:
+        """Start over, for the next test."""
+        self.__init__()
+
+    def file(self, path: str, data: bytes) -> None:
+        """Note a file that was read, once for as long as it stays the same."""
+        if not self.files or self.files[-1] != (path, data):
+            self.files.append((path, data))
+
+
+memory = Memory()
 # The seconds a test spent on each of these, without what they used of each other: where a quicker
 # test has to come from
 SPENT: dict[str, float] = {}
@@ -209,7 +234,9 @@ def sh(c: str) -> str:
     """Run a command on the virtual tablet, and return what it says."""
     if re.search(r'(^|[;{ ])input (tap|swipe|text|key)', c):
         c = READY + c
-    return adb('shell', c, check=False).decode(errors='replace').replace('\r', '')
+    said = adb('shell', c, check=False).decode(errors='replace').replace('\r', '')
+    memory.commands.append(f'$ {c.removeprefix(READY)}\n{said[:4000]}')
+    return said
 
 
 SLOW = float(
@@ -253,6 +280,36 @@ def push(data: bytes | str, to: str) -> None:
         own(f'/data/data/{APP}/files')
 
 
+READS = 4  # how often a file is read before only part of it counts as a failure
+
+
+@timed('files')
+def read(path: Path | str) -> bytes:
+    """Return a file as it's on the virtual tablet, all of it.
+
+    Its size comes along in the same command. When there are fewer bytes than that, or more, they
+    aren't that file: only part of it came, or another one took its place meanwhile. Then it's read
+    again, and that's printed. A file that really is cut off is returned as it is, at once.
+
+    Of a file that isn't there, it's what Android says about it.
+    """
+    at = shlex.quote(str(path))
+    said = []
+    for left in range(READS - 1, -1, -1):
+        came = adb('exec-out', f'stat -c %s {at} && cat {at}')
+        size, _, data = came.partition(b'\n')
+        if size and not size.isdigit():
+            return came
+        memory.file(str(path), data)  # part of it too: that's what the test got
+        if size and len(data) == int(size):
+            return data
+        said.append(f'{len(data)} of {size.decode() or "?"} bytes')
+        if left:
+            print(f'  read again: {PurePosixPath(path).name} came with {said[-1]}', flush=True)
+            time.sleep(0.5)
+    raise AssertionError(f'{path} never came whole: {", ".join(said)}')
+
+
 @timed('pictures')
 def shot(name: str | None = None) -> Image.Image:
     """Return the screen as a picture, and keep it by this name."""
@@ -269,6 +326,7 @@ def shot(name: str | None = None) -> Image.Image:
                 raise
             time.sleep(1)
         else:
+            memory.screen = i
             if name is not None:
                 first = 'phone.' if small() and not name.startswith('phone') else ''
                 i.save(tablet.out / f'{first}{name}.png')

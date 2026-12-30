@@ -1,0 +1,71 @@
+# Only a timer: it starts the run of the night on main, which is .github/workflows/tests.yml as main has it. GitHub goes by the timers of the default branch alone, as they are there, and that's release. So what a night tests is never written here: it would count only once it's released
+name: 'Start the run of the night'
+run-name: 'start the run of the night: main, and keep what new branches begin with'
+on:
+  schedule:
+    - cron: '17 9 * * *' # UTC, so 3:17 at night in winter where it's worked on
+  workflow_dispatch: # by hand, to see that it works: gh workflow run night.yml
+concurrency:
+  group: night
+  cancel-in-progress: false
+permissions: {} # each job has its own
+env:
+  PYTHONUTF8: 1
+
+jobs:
+  keep: # a new branch can use only what its own runs kept, and the default branch's. So that's kept here, for main's code, with the newest of everything
+    name: 'keep the tools and made-up courses that every new branch begins with'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read # to get the code
+    env:
+      PANE_MADE_UP: made.up
+    steps:
+      - name: get main's code
+        uses: actions/checkout@v7
+        with:
+          ref: main
+          persist-credentials: false
+      - name: take the newest version of everything
+        uses: ./.github/actions/latest
+        with:
+          first: 'true'
+      - name: name the made-up courses that this code makes
+        id: made
+        run: echo "made=$(python3 tools/release/github.py made)" >> "$GITHUB_OUTPUT"
+      - name: use the ones from an earlier night, if nothing in them changed
+        uses: actions/cache@v6
+        id: kept
+        with:
+          path: made.up
+          key: 'made-up-${{ steps.made.outputs.made }}'
+          enableCrossOsArchive: true
+      - name: make them (PDFs, vids, and maps)
+        if: steps.kept.outputs.cache-hit != 'true'
+        run: |
+          (sudo apt-get update -q; sudo apt-get install -y -q ffmpeg) > /dev/null; pip install -q -r tests/helpers/requirements.txt
+          python3 tests/helpers/made.up/made_up.py
+      - name: keep what the app is built with
+        uses: ./.github/actions/android
+        with:
+          keep: 'true'
+      - name: keep the virtual tablet
+        uses: ./.github/actions/android
+        with:
+          tablet: 'true'
+          keep: 'true'
+
+  start: # also when nothing could be kept: that only makes a run slower
+    name: 'start every test on main'
+    needs: keep
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write # to start a workflow
+    steps:
+      - name: start main's own run of the night
+        env:
+          GH_TOKEN: '${{ github.token }}'
+        run: gh workflow run tests.yml -R "$GITHUB_REPOSITORY" --ref main -f kind=night

@@ -1,0 +1,189 @@
+"""Tests of tools/release/offer.py: when a release is offered, and what can be told of a part."""
+
+import json
+from typing import override
+from urllib.parse import quote
+
+import offer
+from standins import Commits, Site
+
+API = 'https://api.github.com/'
+NOTES = f'{API}repos/electron/electron/releases?per_page=100'
+ELECTRON = ('Electron', '45.0.0', '45.0.2')
+CORE = ('androidx.core:core', '1.0.0', '1.1.0')
+ESBUILD = ('esbuild', '0.25.0', '0.26.0')
+TODAY, TOMORROW = '2026.12.02', '2026.12.03'
+
+
+def listed(kind: str, name: str) -> str:
+    """Return where GitHub's list of faults has a version of a part."""
+    return f'{API}advisories?per_page=100&ecosystem={kind}&affects={quote(name, safe="")}'
+
+
+def fault(cve: str | None, ghsa: str = 'GHSA-1') -> dict[str, str | None]:
+    """Return a fault, as that list has it."""
+    return {'cve_id': cve, 'ghsa_id': ghsa}
+
+
+def notes(**its: str | None) -> str:
+    """Return Electron's versions, with what's new in each: v45_0_1='* a line'."""
+    return json.dumps([{'tag_name': k.replace('_', '.'), 'body': v} for k, v in its.items()])
+
+
+class Corrects(Commits):
+    """What can be told of a newer part, from a made-up GitHub."""
+
+    @override
+    def setUp(self) -> None:
+        super().setUp()
+        self.site = Site(
+            {
+                listed('npm', 'electron@45.0.0'): '[]',
+                listed('npm', 'electron@45.0.2'): '[]',
+                listed('maven', 'androidx.core:core@1.0.0'): '[]',
+                listed('maven', 'androidx.core:core@1.1.0'): '[]',
+                NOTES: notes(v45_0_0='', v45_0_1='* Fixed a menu.', v45_0_2='* A faster start.'),
+            }
+        )
+        self.instead(offer.updates.urllib.request, urlopen=self.site.urlopen)
+        self.instead(offer.updates, HELD=self.folder / 'held.json')
+
+    def test_a_fault_that_the_list_knows(self) -> None:
+        """One the old version has and the new one hasn't. One that both have isn't corrected."""
+        its = [fault('CVE-2026-2'), fault(None, 'GHSA-9'), fault('CVE-2026-1')]
+        self.site.has[listed('npm', 'electron@45.0.0')] = json.dumps(its)
+        self.site.has[listed('npm', 'electron@45.0.2')] = json.dumps(its[:1])
+        self.assertEqual(
+            offer.corrects(*ELECTRON), 'it corrects a security fault: CVE-2026-1, GHSA-9'
+        )
+        self.site.has[listed('maven', 'androidx.core:core@1.0.0')] = json.dumps(its[:1])
+        self.assertIn('CVE-2026-2', offer.corrects(*CORE))
+
+    def test_what_electrons_notes_say(self) -> None:
+        """Newer Chromium, or a correction from it, in any version between. The rest can wait."""
+        self.assertEqual(offer.corrects(*ELECTRON), '')
+        line = 'Backported fixes from upstream Chromium.'
+        self.site.has[NOTES] = notes(
+            v45_0_0='* Updated Chromium to 1.', v45_0_1=f'* {line} [#1](x)', v45_0_2='* A menu.'
+        )
+        self.assertEqual(
+            offer.corrects(*ELECTRON), f'its notes say "{line}", which counts as security'
+        )
+        self.site.has[NOTES] = notes(
+            v45_0_0='', v45_0_2='* A menu.', v45_0_1_beta_1='* Updated Node.js.'
+        )
+        self.assertEqual(offer.corrects(*ELECTRON), '', "a beta isn't one we'd have taken")
+
+    def test_what_cannot_be_told_counts_as_security(self) -> None:
+        """No notes, notes with nothing in them, a library, and a GitHub that doesn't answer."""
+        self.assertIn('counts as security', offer.corrects(*CORE))
+        for its in (
+            notes(v45_0_1='', v45_0_2='* A menu.'),  # the older one is off the page
+            notes(v45_0_0='', v45_0_1='* A menu.'),
+            notes(v45_0_0='', v45_0_2=None),
+            '{}',
+            'nothing',
+        ):
+            with self.subTest(its):
+                self.site.has[NOTES] = its
+                self.assertIn('counts as security', offer.corrects(*ELECTRON))
+        self.instead(offer.updates.time, sleep=lambda _: None)
+        self.site.has[listed('npm', 'electron@45.0.0')] = OSError('no internet')
+        self.assertIn('OSError', offer.corrects(*ELECTRON))
+
+    def test_a_version_we_left_out(self) -> None:
+        """One that comes after a version that was left out corrects what we met in it."""
+        self.put('held.json', json.dumps({'Electron': {'45.0.1': 'the pen stopped'}}))
+        self.assertEqual(
+            offer.corrects(*ELECTRON),
+            'it comes after 45.0.1, which was left out: the pen stopped',
+        )
+        self.put('held.json', json.dumps({'Electron': {'44.0.1': 'before what we have'}}))
+        self.assertEqual(offer.corrects(*ELECTRON), '')
+
+    def test_what_only_makes_the_packages(self) -> None:
+        """It isn't on a device, so it's never a reason, and nothing is asked."""
+        self.assertEqual(offer.corrects(*ESBUILD), '')
+        self.assertEqual(self.site.asked, [])
+
+
+class Offers(Commits):
+    """Each row of the table, planted in a small repo with one release."""
+
+    @override
+    def setUp(self) -> None:
+        super().setUp()
+        self.instead(offer, git=self.git)
+        self.instead(offer.package, git=self.git)
+        self.instead(offer.installed, PANE=self.at, git=self.git)
+        self.instead(offer.installed.repo, PANE=self.at, git=self.git)
+        self.write('tools/build/get_program.py', "VERSION = '45.0.0'\n")
+        self.write('apps/android/libs.txt', 'androidx.core:core:1.0.0 a\n')
+        self.write('apps/windows/main.ts', 'one')
+        self.commit('feat: the pane', 'v2026.12.02.1200')
+
+    def when(self, day: str = TOMORROW, why: str = '') -> str:
+        """Return the first line of what's said on a day. why: what a newer part corrects."""
+        return offer.says(offer.offers('HEAD', day, lambda *_: why)).splitlines()[0]
+
+    def newer(self) -> None:
+        """Take a newer Electron."""
+        self.write('tools/build/get_program.py', "VERSION = '45.0.2'\n")
+        self.commit('build: the newest versions')
+
+    def test_our_own_code(self) -> None:
+        """It's offered, and at most once a day."""
+        self.write('apps/windows/main.ts', 'two')
+        self.commit('fix: a')
+        self.assertEqual(self.when(), 'A release is offered.')
+        self.assertEqual(self.when(TODAY), 'No release is offered.')
+        self.assertIn('tomorrow', offer.says(offer.offers('HEAD', TODAY)))
+
+    def test_what_could_be_lost(self) -> None:
+        """It's offered at once, also on a day that had a release."""
+        self.write('apps/windows/main.ts', 'two')
+        self.commit('fix: a\n\nUrgent: a stroke near the edge')
+        self.assertEqual(self.when(TODAY), 'A release is offered at once.')
+        said = offer.says(offer.offers('HEAD', TODAY))
+        self.assertIn('- what could be lost: a stroke near the edge', said)
+
+    def test_a_newer_part_that_corrects_something(self) -> None:
+        """A security fault, what we left a version out for, or what can't be told: at once."""
+        self.newer()
+        for why in ('it corrects a security fault: CVE-2026-1', 'it comes after 45.0.1', 'maybe'):
+            self.assertEqual(self.when(TODAY, why), 'A release is offered at once.')
+
+    def test_another_newer_part(self) -> None:
+        """None of its own: it comes along with the next one."""
+        self.newer()
+        self.assertEqual(self.when(), 'No release is offered.')
+        said = offer.says(offer.offers('HEAD', TOMORROW, lambda *_: ''))
+        self.assertIn('- Electron, from 45.0.0 to 45.0.2: comes along', said)
+
+    def test_only_a_test_changed(self) -> None:
+        """Tests, tools, and guides alone are no reason."""
+        for name in ('tests/unit/tools/test_a.py', 'tools/release/github.py', 'readme.md'):
+            self.write(name, 'new')
+        self.commit('test: a')
+        said = offer.says(offer.offers('HEAD', TOMORROW))
+        self.assertIn('No release is offered.', said)
+        self.assertIn('nothing changed in what is installed', said)
+
+    def test_before_the_first_release(self) -> None:
+        """With none yet, it's offered."""
+        self.git('tag', '-d', 'v2026.12.02.1200')
+        self.assertEqual(self.when(), 'A release is offered.')
+
+    def test_commands(self) -> None:
+        """It says what isn't in a commit yet, and what the next version has so far."""
+        self.instead(offer, corrects=lambda *_: '')
+        self.instead(offer.package, history=lambda _: '## [Unreleased]\n\n- a\n\n## [1]')
+        self.write('tools/build/get_program.py', "VERSION = '45.0.2'\n")
+        offer.main([])
+        said = self.printed.getvalue()
+        self.assertIn('Not in the code yet', said)
+        self.assertIn('- Electron, from 45.0.0 to 45.0.2\n', said)
+        self.assertTrue(said.endswith('## [Unreleased]\n\n- a\n'), said)
+        offer.main(['HEAD'])
+        self.assertEqual(self.printed.getvalue().count('Not in the code yet'), 1)
+        self.stops('python tools/release/offer.py', offer.main, ['a', 'b'])

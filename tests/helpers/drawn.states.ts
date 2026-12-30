@@ -12,7 +12,6 @@ const GB = 1e9;
 export const NEW: Syncs = {
   step: 'filling',
   asks: [],
-  many: null,
   off: [],
   first: true,
   paused: false,
@@ -40,6 +39,8 @@ export interface Drawn {
   readonly says: readonly string[];
   /** Where the middle of the heading "Syncing" is in the drawing, from the top. */
   readonly head?: number;
+  /** How much larger everything is than usual, such as 2. */
+  readonly zoom?: number;
 }
 
 /** Show each state in the window w, as large as its drawing, and take its picture. */
@@ -55,6 +56,8 @@ export const drawn = async (
   w.setMinimumSize(300, 300);
   for (const d of all) {
     now = d.state();
+    const zoom = d.zoom ?? 1;
+    w.webContents.setZoomFactor(zoom);
     w.setContentSize(d.wide, d.high);
     w.webContents.send('syncing');
     await calm();
@@ -72,9 +75,13 @@ export const drawn = async (
       text,
     );
     say(
-      (await js<number>(w, 'innerWidth')) === d.wide &&
-        (await js<number>(w, 'innerHeight')) === d.high,
-      `${d.name}: the window has the drawing's size`,
+      (await js<number>(w, 'innerWidth')) === d.wide / zoom &&
+        (await js<number>(w, 'innerHeight')) === d.high / zoom &&
+        (await js<boolean>(
+          w,
+          'document.documentElement.scrollWidth <= innerWidth',
+        )),
+      `${d.name}: the window has the drawing's size, and nothing is wider`,
     );
     await shot(w, d.name);
   }

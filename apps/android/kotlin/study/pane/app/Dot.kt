@@ -12,16 +12,14 @@ import kotlin.math.min
 internal class Dot(context: Context, private val color: Int) : View(context) {
   private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
 
-  /** Whether it's the color there is now. */
-  private var isOn = false
-
   init {
     contentDescription = Ink.hex(color)
+    accessibilityDelegate = Look.Button
   }
 
-  /** Shows whether it's the color there is now. */
+  /** Shows whether it's the color there is now, and tells a screen reader. */
   fun show(on: Boolean) {
-    isOn = on
+    isSelected = on
     invalidate()
   }
 
@@ -33,8 +31,8 @@ internal class Dot(context: Context, private val color: Int) : View(context) {
     paint.color = color
     canvas.drawCircle(x, y, radius, paint)
     paint.style = Paint.Style.STROKE
-    paint.strokeWidth = Look.px(context, if (isOn) 3f else 1f).toFloat()
-    paint.color = Look.color(context, if (isOn) R.color.text else R.color.soft)
+    paint.strokeWidth = Look.px(context, if (isSelected) 3f else 1f).toFloat()
+    paint.color = Look.color(context, if (isSelected) R.color.text else R.color.soft)
     canvas.drawCircle(x, y, radius, paint)
   }
 }

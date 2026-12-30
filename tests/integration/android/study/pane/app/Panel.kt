@@ -131,6 +131,8 @@ internal class Panel(private val on: Inside) {
     on.main { Its(taken).call("onDestroy") }
     check(!isOpen("quiz.now"))
     on.main(taken::finishAndRemoveTask)
+    on.wait("it's gone", taken::isDestroyed)
+    on.wait("the split is over") { !screen.isInMultiWindowMode && screen.on() }
   }
 
   /** What the page opens on screens of their own. */

@@ -118,7 +118,7 @@ internal class Vid(activity: Activity, private val key: String, home: Room) :
 
   init {
     play = button("Play", Icons.play(false)) { toggle() }
-    speed = word(words = "", name = "Speed") { faster() }
+    speed = word(words = "", name = "") { faster() }
     begin()
     val head = row()
     val title = Look.title(activity, its.optString("title", "Vid"))
@@ -127,13 +127,13 @@ internal class Vid(activity: Activity, private val key: String, home: Room) :
     stage()
     val foot = row()
     foot.addView(play)
-    foot.addView(word(words = "\u221210", name = "10 seconds back") { skip(-10) })
-    foot.addView(word(words = "+10", name = "10 seconds ahead") { skip(10) })
+    foot.addView(word(words = "\u221210", name = "\u221210 seconds") { skip(-10) })
+    foot.addView(word(words = "+10", name = "+10 seconds") { skip(10) })
     timeline()
     foot.addView(bar, LinearLayout.LayoutParams(0, MATCH, 1f))
     foot.addView(time)
     foot.addView(speed)
-    if (said.any()) foot.addView(word(words = "CC", name = "Captions") { captions() })
+    if (said.any()) foot.addView(word(words = "CC", name = "CC, captions") { captions() })
     Look.floats(foot)
     val all = LinearLayout(activity)
     all.orientation = LinearLayout.VERTICAL
@@ -510,7 +510,9 @@ internal class Vid(activity: Activity, private val key: String, home: Room) :
 
   @SuppressLint("SetTextI18n") // the app speaks one language
   private fun showSpeed() {
-    speed.text = rate().toString().removeSuffix(".0") + "\u00d7"
+    val rate = rate().toString().removeSuffix(".0") + "\u00d7"
+    speed.text = rate
+    speed.contentDescription = "$rate, speed"
   }
 
   private fun showPlay() {

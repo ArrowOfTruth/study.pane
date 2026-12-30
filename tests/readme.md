@@ -46,14 +46,20 @@ This repo is public, so GitHub's standard computers are free, and do the heavy w
 4. **What could change your own programs or files is only tried on GitHub,** on a computer that's thrown away afterward, such as installing or removing an app.
 5. **What can't leave this computer is only tested here:** tests that need private files, other people's work, or a program or hardware GitHub doesn't have.
 6. **`main` takes nothing untested.**
-7. **The full set of tests runs on GitHub,** not here, once for each finished piece of work. Pieces that are ready at the same time share one run.
+7. **The full set of tests runs on GitHub,** not here: every night when something changed, and once on the very commit that's released. A finished piece of work only has the tests it touches run there.
 8. **A change that touches nearly everything goes there sooner,** once it builds and the quick tests pass here.
 9. **Tests that fail now and then are repeated there,** many at once. Only one that has to be watched up close is repeated here.
 10. **Only GitHub's standard computers are used.** The larger ones cost money in a public repo too.
 
-How: `python tools/release/github.py check <branch> "<what changed>"` runs every test there that hasn't passed on this very code, and `repeat <branch> <test> <times>` runs one over and over. A push to a branch starts nothing by itself.
+How: `python tools/release/github.py check <branch> "<what changed>"` runs every test there that the change touches (`tools/release/touched.py`) and that hasn't passed on this very code. `final <branch> "<what changed>"` runs them all on the commit as it is, before a release, `night` says what the last night showed, and `repeat <branch> <test> <times>` runs one over and over. A push starts nothing by itself, on no branch but `release`. When something in the change is risky (`tools/release/risky.py`), `check` says so, and `main` has to wait for a yes.
 
-If this repo ever becomes private, each run there uses up a free amount. The full set of tests then runs here before a push to `main`, and GitHub runs it only for `main` or when asked.
+If this repo ever becomes private, each run there uses up a free amount. The full set of tests then runs here before a push to `main`, and GitHub runs it only at night or when asked.
+
+## When a test fails
+
+Each try that fails has a folder of its own, so a second try never writes over the first: why it failed, what it had read, pictures of the screen, the logs, and the saved files ([`helpers/failures.py`](helpers/failures.py)). Here it's beside the run's other files, and the run names it at its end. On GitHub it's `failed-tests.<job>`, for 14 days.
+
+A test that failed and then passed is listed too: in the run's summary, at the end of `github.py check`, and by `python tools/release/github.py tries <run>`, with `--json` for a program.
 
 ## A new test
 
