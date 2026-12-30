@@ -6,6 +6,7 @@
 !tests/helpers/requirements.txt
 !tools/build/build_app.py
 !tools/build/build_pages.py
+!tools/build/set.up.json
 !tools/code.standards/standards.lock.json
 !tools/code.standards/standards.py
 !tools/code.standards/standards.txt
