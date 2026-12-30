@@ -403,7 +403,6 @@ internal object Look {
       background = pane(context)
       contentDescription = name
       setOnClickListener(then)
-      accessibilityDelegate = Button
     }
 
   /** Makes what says where you are ("Page 3 of 6"): a pill of its own. */
@@ -474,7 +473,7 @@ internal object Look {
   }
 
   /** Tells a screen reader that it's a button. */
-  private object Button : View.AccessibilityDelegate() {
+  object Button : View.AccessibilityDelegate() {
     override fun onInitializeAccessibilityNodeInfo(host: View, info: AccessibilityNodeInfo) {
       super.onInitializeAccessibilityNodeInfo(host, info)
       info.className = "android.widget.Button"
