@@ -8,8 +8,14 @@ from typing import override
 import touched
 from standins import PANE, Commits, Programs
 
-ALL = {'windows': ['notes', 'speed'], 'tablet': ['rub', 'front'], 'app': ['all']}
-NONE: dict[str, list[str]] = {'windows': [], 'tablet': [], 'app': []}
+ALL = {
+    'windows': ['notes', 'speed'],
+    'tablet': ['rub', 'front'],
+    'inside': ['inside_film'],
+    'app': ['all'],
+}
+NONE: dict[str, list[str]] = {'windows': [], 'tablet': [], 'inside': [], 'app': []}
+INSIDE = 'tests/integration/android/kotlin/Film.kt'
 PAGE = 'apps/shared/page/notes.ts'
 CLOUD = 'apps/windows/cloud.ts'
 
@@ -23,6 +29,7 @@ class Touched(Commits):
         self.uses = {
             'windows': {'notes': [PAGE], 'speed': [CLOUD]},
             'tablet': {'rub': ['apps/android/Ink.kt'], 'front': [PAGE]},
+            'inside': {'inside_film': [INSIDE, 'apps/android/Ink.kt']},
         }
         self.instead(touched, PANE=self.at, git=self.git)
         self.instead(touched.repo, PANE=self.at, git=self.git)
@@ -36,6 +43,7 @@ class Touched(Commits):
         self.instead(touched, made_of=self.made_of)
         for name in (PAGE, CLOUD, 'apps/android/Ink.kt', 'tests/helpers/kit.py', 'readme.md'):
             self.write(name, 'one')
+        self.write(INSIDE, 'one')
         self.first = self.commit('feat: the pane')
 
     def made_of(self, at: Path) -> dict[str, dict[str, str]]:
@@ -58,10 +66,14 @@ class Touched(Commits):
     def test_the_tests_that_use_a_file(self) -> None:
         """Only those, on the computer and on the tablet, and the app when it's in there."""
         self.assertEqual(
-            self.after(PAGE), {'windows': ['notes', 'unit'], 'tablet': ['front'], 'app': [PAGE]}
+            self.after(PAGE),
+            {**NONE, 'windows': ['notes', 'unit'], 'tablet': ['front'], 'app': [PAGE]},
         )
+        self.assertEqual(self.after(CLOUD), {**NONE, 'windows': ['speed', 'unit']})
+        its = self.after('apps/android/Ink.kt')
+        self.assertEqual((its['tablet'], its['inside']), (['rub'], ['inside_film']))
         self.assertEqual(
-            self.after(CLOUD), {'windows': ['speed', 'unit'], 'tablet': [], 'app': []}
+            self.after(INSIDE), {**NONE, 'windows': ['unit'], 'inside': ['inside_film']}
         )
 
     def test_words_and_tools_touch_none(self) -> None:
@@ -88,7 +100,7 @@ class Touched(Commits):
 
     def test_the_unit_tests_and_the_app(self) -> None:
         """What only those have to do with."""
-        unit = {'windows': ['unit'], 'tablet': [], 'app': []}
+        unit = {**NONE, 'windows': ['unit']}
         self.assertEqual(self.after('tests/unit/pane/a.ts'), unit)
         self.assertEqual(self.after('tools/build/package.py'), unit)
         rounds = 'tests/integration/syncing/rounds.ts'
@@ -115,12 +127,16 @@ class Touched(Commits):
 class Real(Commits):
     """What covers.py says, as it's asked."""
 
-    def test_covers_is_asked_for_both_kinds(self) -> None:
+    def test_covers_is_asked_for_every_kind(self) -> None:
         """It's asked in the copy itself, and an error in it stops everything."""
+        self.write('tests/helpers/covers.json', '{"windows": {}, "tablet": {}, "inside": {}}')
         programs = Programs(lambda _: json.dumps({'code': {'a': '1'}, 'due': []}))
         self.instead(touched.subprocess, run=programs.run)
-        self.assertEqual(touched.made_of(self.at), {'windows': {'a': '1'}, 'tablet': {'a': '1'}})
-        self.assertEqual([x[-1] for x in programs.ran], ['windows', 'tablet'])
+        kinds = ['windows', 'tablet', 'inside']
+        self.assertEqual(touched.made_of(self.at), {key: {'a': '1'} for key in kinds})
+        self.assertEqual([x[-1] for x in programs.ran], kinds)
+        self.write('tests/helpers/covers.json', '{"windows": {}, "tablet": {}}')
+        self.assertEqual(touched.made_of(self.at)['inside'], {}, 'older code, without that kind')
         self.assertIn(str(self.at), programs.ran[0][3])
         programs.does = lambda _: 1
         self.stops("can't be told", touched.made_of, self.at)

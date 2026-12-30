@@ -41,6 +41,7 @@ jobs:
       night: ${{ steps.newer.outputs.night }}
       windows: ${{ steps.plan.outputs.windows }}
       tablet: ${{ steps.plan.outputs.tablet }}
+      inside: ${{ steps.plan.outputs.inside }}
       app: ${{ steps.plan.outputs.app }}
       final: ${{ steps.plan.outputs.final }}
       made: ${{ steps.plan.outputs.made }}
@@ -182,6 +183,11 @@ jobs:
         env:
           PANE_AWAY: '${{ runner.temp }}/away'
         run: python3 tools/code.standards/standards.py check
+      - name: plant a fault for each of them, and see that it's found
+        if: ${{ !cancelled() }}
+        env:
+          PANE_AWAY: '${{ runner.temp }}/away'
+        run: python3 tools/code.standards/standards.py test
 
   app:
     name: 'build the Android app, and test its own rules one by one'
@@ -530,12 +536,10 @@ jobs:
           retention-days: 1
           compression-level: 0
 
-  # ---- every test once more, measured, at night and before a release: how much of the code they reach. The same code is only measured once. It starts after the first virtual tablets: GitHub gives 20 computers at a time
-
-  measured-app: # its key is made here, and gone with this computer. It's never the app that's kept as tested
-    name: 'build the Android app that writes down what runs of it'
+  measured-app: # its key is made here, and gone with this computer. It's never the app that's kept as tested. The tests that run inside the app are in it, also when nothing is measured
+    name: 'build the Android app with the tests in it that run inside it'
     needs: plan
-    if: needs.plan.outputs.measure == 'true'
+    if: needs.plan.outputs.measure == 'true' || needs.plan.outputs.inside != '[]'
     runs-on: ubuntu-latest
     timeout-minutes: 12
     steps:
@@ -551,13 +555,79 @@ jobs:
         env:
           PANE_AWAY: '${{ runner.temp }}/away'
         run: python3 tools/build/build_app.py --measured --out app
-      - name: hand it to the virtual tablets that measure
+      - name: hand it to the virtual tablets
         uses: actions/upload-artifact@v7
         with:
           name: android-app-only-for-measuring
           overwrite: true
           retention-days: 2
           path: app/measured.apk
+
+  inside: # what a finger or Android does only now and then. 4 at most: they begin once the first computers are done
+    needs: [plan, measured-app]
+    if: needs.plan.outputs.inside != '[]'
+    name: ${{ matrix.its.name }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        its: '${{ fromJSON(needs.plan.outputs.inside) }}'
+    steps:
+      - name: get the code
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: use the versions that the first job took
+        uses: ./.github/actions/latest
+      - name: set up Java and Android's tools
+        uses: ./.github/actions/android
+        with:
+          tablet: 'true'
+      - name: get the app with these tests in it
+        uses: actions/download-artifact@v8
+        with:
+          name: android-app-only-for-measuring
+          path: app
+      - name: start the virtual tablet, and run its tests
+        env:
+          NAMES: '${{ matrix.its.names }}'
+          PANE_AWAY: '${{ runner.temp }}/away'
+          PANE_GPU: lavapipe
+          PANE_SLOW: '3'
+          TMPDIR: '${{ runner.temp }}/shots'
+          PANE_FAILED: '${{ runner.temp }}/failed'
+          PANE_RESULTS: '${{ runner.temp }}/results.jsonl'
+        run: |
+          read -ra names <<< "$NAMES"
+          timeout -k 20 1200 python3 tests/run.py "${names[@]}" --tablets 1 --apk app/measured.apk
+      - name: keep which tests passed, and how long each took
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: 'test-results.inside.${{ matrix.its.n }}'
+          path: '${{ runner.temp }}/results.jsonl'
+          overwrite: true
+          retention-days: 2
+      - name: list in the run's summary each try of a test that failed, also when it then passed
+        id: swept
+        if: always()
+        env:
+          KEPT: 'failed-tests.inside.${{ matrix.its.n }}'
+        run: python3 tests/helpers/failures.py summary "$RUNNER_TEMP/failed" "$KEPT" "$RUNNER_TEMP"/shots/*/emulator.*.log >> "$GITHUB_STEP_SUMMARY"
+      - name: keep all there is to know of each try that failed
+        # also of a test that passed the second time. Never what the step before didn't look through
+        if: always() && steps.swept.outcome == 'success'
+        uses: actions/upload-artifact@v7
+        with:
+          name: failed-tests.inside.${{ matrix.its.n }}
+          if-no-files-found: ignore
+          retention-days: 14
+          path: |
+            ${{ runner.temp }}/failed/**
+            ${{ runner.temp }}/shots/**/emulator.*.log
+
+  # ---- every test once more, measured, at night and before a release: how much of the code they reach. The same code is only measured once. It starts after the first virtual tablets: GitHub gives 20 computers at a time
 
   measure-linux:
     name: 'measure what the tests without a window or a tablet reach'
@@ -805,6 +875,7 @@ jobs:
         sync,
         smoke,
         tablet,
+        inside,
         windows,
         installer,
         measured-app,
@@ -933,6 +1004,7 @@ jobs:
         sync,
         smoke,
         tablet,
+        inside,
         made-up,
         windows,
         installer,
@@ -952,7 +1024,7 @@ jobs:
         env:
           WENT: "${{ join(needs.*.result, ' ') }}"
           EVERY: '${{ needs.plan.outputs.every }}'
-          RAN: '${{ needs.own.result }} ${{ needs.standards.result }} ${{ needs.app.result }} ${{ needs.sync.result }} ${{ needs.smoke.result }} ${{ needs.tablet.result }} ${{ needs.windows.result }} ${{ needs.installer.result }} ${{ needs.coverage.result }}'
+          RAN: '${{ needs.own.result }} ${{ needs.standards.result }} ${{ needs.app.result }} ${{ needs.sync.result }} ${{ needs.smoke.result }} ${{ needs.tablet.result }} ${{ needs.inside.result }} ${{ needs.windows.result }} ${{ needs.installer.result }} ${{ needs.coverage.result }}'
         run: |
           echo "$WENT"
           case " $WENT " in *failure*|*cancelled*) exit 1;; esac

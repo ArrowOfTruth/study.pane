@@ -125,6 +125,7 @@
       "tools/release/find_private.py": ["linux", "security"],
       "tools/release/github.py": ["linux"],
       "tools/release/pictures.py": ["linux"],
+      "tools/code.standards/standards.py": ["linux"],
       "tests/helpers/passed_tests.py": ["linux"]
     },
     "integration/syncing": {

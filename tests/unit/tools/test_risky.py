@@ -264,7 +264,7 @@ class Change(Commits):
         self.assertNotEqual(risky.name_of(spaces, risky.start(spaces)), name, 'also by a space')
 
     def test_a_yes_stays_when_the_changelog_is_written(self) -> None:
-        """A check writes changelog.md after the yes. Only that one file is left out of the name."""
+        """A check writes changelog.md after the yes. Only that file is left out of the name."""
 
         def name(**its: str) -> str:
             self.git('checkout', '-q', '-f', self.main)

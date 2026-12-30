@@ -261,8 +261,6 @@ TESTS: list[FunctionType] = [
     # only what looks or works another way there: tests/helpers/covered.py says what a test reaches
     # that no other does
 ]
-if MEASURES:
-    TESTS.extend(INSIDE)  # only the app that's made for measuring has them
 
 
 def rules() -> None:
@@ -600,6 +598,11 @@ def main() -> None:
     a.parse_args(namespace=args)
     tablet.device = args.device or ''
     tablet.apk = Path(args.apk) if args.apk else None
+    # another build of the same code, which never goes out. No other one has these
+    has_tests = tablet.apk is not None and tested.builder().has_tests(tablet.apk)
+    kind = 'inside' if has_tests else 'tablet'
+    if has_tests:
+        TESTS.extend(INSIDE)
     todo = [t for t in TESTS if not args.names or t.__name__ in args.names] * args.times
     if args.each:
         todo = [t for n in args.names for t in TESTS if t.__name__ == n]
@@ -624,19 +627,17 @@ def main() -> None:
         if not todo:
             sys.exit(0)
     if args.left:
-        want = set(tested.left('tablet')) if tested.kept() else {t.__name__ for t in TESTS}
+        known = has_tests or tested.kept() is not None
+        want = set(tested.left(kind)) if known else {t.__name__ for t in TESTS}
         todo = [t for t in todo if t.__name__ in want]
         if not todo:
-            sys.exit(print(tested.say('tablet')))
+            sys.exit(print(tested.say(kind)))
         print(f'Left: {", ".join(t.__name__ for t in todo)}', flush=True)
     if not tablet.device:
         rules()
-        code, counts = (
-            tested.code('tablet'),
-            [],
-            # counts: the hash of the app's file, once it's sure that these tests count for a
-            # release
-        )
+        code = tested.code(kind)
+        # the hash of the app's file, once it's sure that these tests count for a release
+        counts: list[str | None] = []
         same = tested.kept() if DEV and not tablet.apk else None
         if same is not None:
             print(f'The app they ran on before: {same}', flush=True)
@@ -671,10 +672,13 @@ def main() -> None:
             if not app.exists():
                 sys.exit("There's no app to test: it couldn't be built.")
             if MEASURES:
-                # it isn't the one that goes out, so nothing it passes counts for a release
+                # each test has to run without being measured too, so this counts for nothing
                 return app
             if (DEV or tested.RESULTS) and not tested.builder().check(app):
                 to = tested.APK
+                if has_tests:  # only the tests inside it count: the others are for the real one
+                    counts.append(None)
+                    return app
                 if DEV and (not to.exists() or tested.sha(to) != tested.sha(app)):
                     to.parent.mkdir(parents=True, exist_ok=True)
                     shutil.copyfile(app, to)
@@ -688,7 +692,7 @@ def main() -> None:
             return app
 
         def tell(name: str, ok: bool, took: int) -> None:
-            if counts and not tested.tell('tablet', code, {name: ok}, counts[0], {name: took}):
+            if counts and not tested.tell(kind, code, {name: ok}, counts[0], {name: took}):
                 print(
                     'The code changed while the tests ran, so this run no longer counts for '
                     'a release.',
@@ -701,7 +705,7 @@ def main() -> None:
         bad = share(todo, max(1, args.tablets), ready, tell)
         print('all of them passed' if not bad else 'some failed')
         if counts and DEV:
-            print(tested.say('tablet'))
+            print(tested.say(kind))
         sys.exit(1 if bad else 0)
     each(todo)
 

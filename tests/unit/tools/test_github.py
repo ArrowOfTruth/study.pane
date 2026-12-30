@@ -3,6 +3,7 @@
 GitHub, Git, and the app are all made up here.
 """
 
+import functools
 import io
 import json
 import os
@@ -15,16 +16,19 @@ from unittest import mock
 
 import github
 import python
+import run
 from standins import PANE, Case, Programs
 
 BRANCH = 'feat/computer-syncs-itself-7k3m9x2p'
 NOW: dict[str, dict[str, Any]] = {
     'windows': {'app': 'w', 'tests': {'a': '1', 'b': '2'}},
     'tablet': {'app': 't', 'tests': {'front': '3', 'rub': '4'}},
+    'inside': {'app': 't', 'tests': {'inside_film': '5'}},
 }
 DONE = {
     'windows': {'app': 'w', 'passed': {'a': '1', 'b': '2'}},
     'tablet': {'app': 't', 'apk': 'x', 'passed': {'front': '3', 'rub': '4'}},
+    'inside': {'app': 't', 'passed': {'inside_film': '5'}},
 }
 
 
@@ -40,7 +44,7 @@ def job(n: int, name: str, went: str, status: str = 'completed') -> dict[str, An
     }
 
 
-SCRIPT = github.script
+SCRIPT, CODE = github.script, github.tested.code
 LAST = {'all', 'gate'}  # the jobs of tests.yml that need every test to have passed
 PREPARE = {'plan', 'made-up', 'risk'}  # and the ones that test nothing themselves
 # what comes after the mark, and a rehearsal, which has a run of its own: they hand nothing over
@@ -351,14 +355,21 @@ class Checking(GitHub):
 
     def test_only_what_the_change_touches(self) -> None:
         """Main asks for the tests that the change touches, and for no other."""
-        self.touches = {'windows': ['b'], 'tablet': [], 'app': []}
+        self.touches = {'windows': ['b'], 'tablet': [], 'inside': [], 'app': []}
         self.lines = [{}]
         self.assertEqual(self.check(), 0)
         its = self.asked()
         self.assertEqual((its['windows'], its['tablet'], its['app']), (['b'], [], False))
+        self.assertEqual(its['inside'], [])
         self.assertTrue(its['final'], 'and then main can have it')
+        self.touches, self.record = {**self.touches, 'inside': ['inside_film']}, {}
+        self.started.clear()
+        self.pushed.clear()
+        self.check()
+        self.assertEqual(self.asked()['inside'][0]['names'], 'integration android inside_film')
+        self.wrote = [[]]
         self.assertEqual(self.wrote, [[]], 'the changelog is written first')
-        self.touches, self.record = {'windows': [], 'tablet': [], 'app': []}, {}
+        self.touches, self.record = {'windows': [], 'tablet': [], 'inside': [], 'app': []}, {}
         self.started.clear()
         self.pushed.clear()
         self.assertEqual(self.check(), 0)
@@ -380,7 +391,7 @@ class Checking(GitHub):
         done = {'windows': DONE['windows']}
         self.instead(github.tested, take=lambda _: self.record.update(done) or ['x'])
         self.assertEqual(self.check(), 0)
-        self.assertEqual(self.asked()['tablet'], [])
+        self.assertEqual((self.asked()['tablet'], self.asked()['inside']), ([], []))
         self.assertIn('The virtual tablet is tested here', self.printed.getvalue())
         self.assertIn("so 1 results don't count", self.printed.getvalue())
 
@@ -446,6 +457,13 @@ class Checking(GitHub):
         self.assertTrue(github.repeat(BRANCH, 'front'))
         self.assertIn(
             'What it left: python tools/release/github.py tries 7', self.printed.getvalue()
+        )
+        self.looks = 0
+        self.started.clear()
+        github.repeat(BRANCH, 'inside_film', '3')
+        self.assertEqual(self.asked()['tablet'], [], "that app doesn't have it")
+        self.assertEqual(
+            self.asked()['inside'][0]['names'], 'integration android inside_film --times 3'
         )
         self.stops('No such test', github.repeat, BRANCH, 'zz')
         self.stops('A branch is named', github.repeat, 'main', 'front')
@@ -761,8 +779,8 @@ class Waiting(Case):
         named = set(re.findall(r'needs\.([\w-]+)\.result', its))
         self.assertEqual(
             named,
-            {'own', 'standards', 'app', 'sync', 'smoke', 'tablet', 'windows', 'installer'}
-            | {'coverage'},
+            {'own', 'standards', 'app', 'sync', 'smoke', 'tablet', 'inside'}
+            | {'windows', 'installer', 'coverage'},
         )
         mark = gate[gate.index('- name: mark it as ready for a release') :]
         self.assertIn("if: needs.plan.outputs.ready == 'true'", mark)
@@ -808,7 +826,7 @@ class OnGitHub(Case):
 
     def test_what_a_check_asks_for(self) -> None:
         """What a check asks for."""
-        asks = {'windows': ['a'], 'tablet': [], 'app': True, 'final': True}
+        asks = {'windows': ['a'], 'tablet': [], 'inside': [], 'app': True, 'final': True}
         its = self.planned(ASK=json.dumps(asks))
         self.assertEqual((its['windows'], its['app'], its['final']), ('a', 'true', 'true'))
 
@@ -818,7 +836,7 @@ class OnGitHub(Case):
         self.assertEqual(its['measure'], 'true')
         names = ' '.join(x['names'] for x in json.loads(its['measured'])).split()
         self.assertLessEqual({'front', 'rub', 'inside_film', 'integration'}, set(names))
-        asks = {'windows': [], 'tablet': [], 'app': False, 'final': True}
+        asks = {'windows': [], 'tablet': [], 'inside': [], 'app': False, 'final': True}
         for how in ({'MEASURED': 'true'}, {'KIND': 'asked', 'ASK': json.dumps(asks)}):
             its = self.planned(**{'KIND': 'final', **how})
             self.assertEqual((its['measure'], its['measured']), ('false', '[]'))
@@ -841,15 +859,85 @@ class OnGitHub(Case):
         """A final pass and the night have every test, and mark the commit as ready."""
         for kind in ('final', 'night'):
             its = self.planned(KIND=kind, NEWER='false', SAME='', ASK='')
-            self.assertEqual((its['windows'], its['app'], its['idle']), ('a b', 'true', 'false'))
+            named = 'functional windows hotkeys a b'  # that one's key is a real one
+            self.assertEqual((its['windows'], its['app'], its['idle']), (named, 'true', 'false'))
             self.assertIn('front', its['tablet'])
+            self.assertIn('inside_film', its['inside'])
             self.assertEqual((its['every'], its['ready'], its['final']), ('true',) * 3)
+
+    def in_a_final_pass(self, flow: str) -> dict[str, set[str]]:
+        """Return each folder's tests that a final pass starts without measuring anything.
+
+        By what the jobs start: run.py with their words, and what the plan puts in their places.
+        """
+        its = self.planned(KIND='final', NEWER='false', SAME='', ASK='', MEASURED='true')
+        named = {'windows': [its['windows']]} | {
+            job: [x['names'] for x in json.loads(its[job])] for job in ('tablet', 'inside')
+        }
+        ran: dict[str, set[str]] = {}
+        self.instead(run, waits=lambda *_: '')
+        for part in re.split(r'(?m)^  (?=[\w-]+:)', flow.split('\njobs:\n', 1)[1]):
+            job = part.split(':', 1)[0]
+            if 'covered.py run' in part:
+                continue  # it measures, which a final pass doesn't
+            for said in re.findall(r'python3? tests/run\.py ([^\n#|]+)', part):
+                for names in named.get(job, ['']):
+                    words, options = run.split(self.plain(said.replace('"${names[@]}"', names)))
+                    asked = run.folders(run.read(words), options)
+                    if any(f.endswith('/windows') and f != 'smoke/windows' for f, _ in asked):
+                        asked += [(f, []) for f in self.without_a_window()]
+                    for folder, some in asked:
+                        its_own = set(some) & github.kinds.names(folder)  # and no number or word
+                        ran.setdefault(folder, set()).update(its_own or github.kinds.names(folder))
+            scripts = re.findall(r'python3? (\S+\.py) test\b', part)
+            if 'github.py own' in part:
+                scripts += [a[0] for a in github.own_tests() if a[1:] == ('test',)]
+                files = (PANE / 'tests/unit/tools').glob('test_*.py')  # python.py takes them all
+                scripts += [f.stem.removeprefix('test_') for f in files]
+            ran.setdefault('unit/tools', set()).update(scripts)
+        return ran
+
+    def without_a_window(self) -> list[str]:
+        """Return the folders whose tests windows.ts always runs before the ones in a window."""
+        text = (PANE / 'tests/helpers/windows.ts').read_text(encoding='utf-8')
+        self.assertIn("windows.length && !has('--just') ? Object.keys(WITHOUT)", text)
+        its = re.search(r"\[('unit/pane'[^\]]*)\]\.flatMap", text)
+        return [str(x) for x in re.findall(r"'([^']+)'", its[1])] if its else []
+
+    @staticmethod
+    def plain(said: str) -> list[str]:
+        """Return the words of a command, without what the workflow puts in one."""
+        return [x for x in said.split() if '$' not in x]
+
+    def left_out(self, flow: str) -> dict[str, list[str]]:
+        """Return the tests of kinds.json's folders that a final pass doesn't start."""
+        ran = self.in_a_final_pass(flow)
+        real = {f: its - ran.get(f, set()) for f, its in github.kinds.there().items()}
+        return {f: sorted(its) for f, its in real.items() if its}
+
+    def test_a_final_pass_leaves_no_test_out(self) -> None:
+        """Every test there is runs in it, whatever kind is added, and not only measured."""
+        self.instead(github.tested, code=functools.cache(CODE))
+        self.instead(github.kinds, names=functools.cache(github.kinds.names))
+        flow = Waiting.flow
+        self.assertEqual(self.left_out(flow), {})
+        without = flow.replace('tests/run.py unit android', 'tests/run.py unit pane')
+        self.assertEqual(set(self.left_out(without)), {'unit/android'})
+        without = flow.replace('python3 tools/code.standards/standards.py test\n', 'true\n', 1)
+        self.assertEqual(
+            self.left_out(without), {'unit/tools': ['tools/code.standards/standards.py']}
+        )
+        without = flow.replace('\n  inside: #', '\n  another: #')
+        self.assertEqual(set(self.left_out(without)), {'integration/android'})
+        there = github.kinds.there()
+        self.instead(github.kinds, there=lambda: {**there, 'load/android': {'heavy'}})
+        self.assertEqual(self.left_out(flow), {'load/android': ['heavy']})
 
     def test_what_is_not_that_commit_is_not_marked(self) -> None:
         """With newer parts than it has, every test runs at night, and marks nothing."""
         its = self.planned(KIND='night', NEWER='true')
         self.assertEqual((its['every'], its['ready'], its['final']), ('true', 'false', 'false'))
-        self.assertEqual(its['windows'], 'a b')
+        self.assertEqual(its['windows'], 'functional windows hotkeys a b')
 
     def test_a_night_with_nothing_new(self) -> None:
         """Nothing is tested when a night had just that already, nor in a rehearsal or a yes."""
@@ -857,6 +945,7 @@ class OnGitHub(Case):
         for how in idle:
             its = self.planned(**how)
             self.assertEqual((its['windows'], its['tablet'], its['app']), ('', '[]', 'false'))
+            self.assertEqual(its['inside'], '[]')
             self.assertEqual((its['idle'], its['measure']), ('true', 'false'))
             self.assertEqual((its['every'], its['ready'], its['final']), ('false',) * 3)
 
@@ -887,6 +976,8 @@ class OnGitHub(Case):
         self.assertEqual(len(its), len(set(its)))
         scripts = [a[0] for a in its if a[1:] == ('test',)]
         named = {n for n in github.kinds.names('unit/tools') if '/' in n}
+        # it needs every tool of the checks, so it runs right after them, where those are
+        named.remove('tools/code.standards/standards.py')
         self.assertEqual(sorted(scripts), sorted(named))
         rest = [a[1:] for a in its if a[0] == 'tests/helpers/python.py']
         self.assertEqual(len(rest) + len(scripts), len(its))

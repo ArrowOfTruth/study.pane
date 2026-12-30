@@ -62,6 +62,10 @@ to the branch release (may_be_released.py, .github/workflows/release.yml), of a 
 every test has passed in one run: the night's, or a final pass. That run marks it, and what goes
 out is the very packages it made.
 
+The tests that run inside the app (tests/integration/android/) need a build with them in it, which
+never goes out: build_app.py --measured. A final pass and the night run all of them, and a check
+the ones that the change touches, on at most 4 virtual tablets more (WITHIN).
+
 At night and in a final pass every test runs a second time, measured, to see how much of the code
 they all reach. That needs an app
 made for measuring, which writes down what runs of it: it's signed with a key that's gone with its
@@ -121,6 +125,8 @@ TESTED = 'every test this change touches has passed'
 # whether the virtual tablet runs there too. It needs a public repo's computers, with 4 processors
 # and 16 GB: with 2 and 8 it froze
 TABLET: bool = True
+# the kinds of tests that need a virtual tablet, and what run.py wants before a name of each
+ON_TABLETS = {'tablet': '', 'inside': 'integration android '}
 TABLETS, SHORT = (
     16,
     150,
@@ -128,6 +134,7 @@ TABLETS, SHORT = (
     # worth another one. GitHub gives 20 computers at a time (docs.github.com, Actions limits):
     # syncing, the windows, the installer, and the smoke test have the other four
 )
+WITHIN = 4  # and at most so many more for the tests inside the app, once its build is there
 PASSED = 'android-app-that-passed-every-test'  # what the run leaves then
 OFFER = 'what-a-release-would-bring'  # and this, at night
 NIGHT = ', the run of the night'  # how tests.yml ends such a run's name
@@ -242,6 +249,18 @@ def tablets(names: list[str], took: dict[str, int], most: int = TABLETS) -> list
     ]
 
 
+def within(names: list[str], took: dict[str, int]) -> list[dict[str, Any]]:
+    """Virtual tablets for the tests that run inside the app. It's a build of its own for them."""
+    return [
+        {
+            'n': x['n'],
+            'name': f'Android tablet, from inside the app {x["n"]}: {x["names"]}',
+            'names': f'integration android {x["names"]}',
+        }
+        for x in tablets(names, took, WITHIN)
+    ]
+
+
 def measured_tablets(took: dict[str, int]) -> list[dict[str, Any]]:
     """Virtual tablets for every test again, measured, with those that run inside the app."""
     inside = kinds.inside()
@@ -267,6 +286,7 @@ def ask(
     return {
         'windows': left['windows'],
         'tablet': tablets(left['tablet'], took),
+        'inside': within(left['inside'], took),
         'app': bool(left['tablet']) or final,
         'final': final,
         'code': now,
@@ -312,13 +332,15 @@ def plan() -> None:
         a = ask(
             {k: v['app'] for k, v in now.items()},
             {
-                k: [] if idle or (k == 'tablet' and not TABLET) else list(v['tests'])
+                k: [] if idle or (k in ON_TABLETS and not TABLET) else list(v['tests'])
                 for k, v in now.items()
             },
             times(),
             mark,
         )
         a['app'] = not idle
+    if every:  # it presses a real key, so on somebody's own computer it only runs when it's named
+        a['windows'] = [*a['windows'], tested.KEY]
     # the numbers of this very code can be there from an earlier run. Then they're only judged
     measure = every and os.environ.get('MEASURED') != 'true'
     out = {
@@ -331,6 +353,7 @@ def plan() -> None:
         'tablet': json.dumps(
             [{**x, 'names': kinds.words(x['names'].split(), 'android')} for x in a['tablet']]
         ),
+        'inside': json.dumps(a['inside']),
         'app': str(a['app']).lower(),
         'final': str(a['final']).lower(),
         'made': made(),
@@ -582,7 +605,8 @@ def repeat(branch: str, name: str, times: str = '8') -> bool:
     """
     if wrong := named(branch):
         sys.exit(wrong)
-    if name not in tested.code('tablet')['tests']:
+    kind = next((k for k in ON_TABLETS if name in tested.code(k)['tests']), '')
+    if not kind:
         sys.exit(f'No such test: {name}')
     find_private.stop()
     git('push', '-q', 'origin', f'HEAD:refs/heads/{branch}')
@@ -590,7 +614,7 @@ def repeat(branch: str, name: str, times: str = '8') -> bool:
         {
             'n': n,
             'name': f'Android tablet {n}: {name}, {times} times',
-            'names': f'{name} --times {int(times)}',
+            'names': f'{ON_TABLETS[kind]}{name} --times {int(times)}',
         }
         for n in range(1, TABLETS + 1)
     ]
@@ -599,7 +623,7 @@ def repeat(branch: str, name: str, times: str = '8') -> bool:
         branch,
         sha,
         titled(f'repeat {name}', branch, sha, f'{often} times, for what fails it now and then'),
-        {'windows': '', 'tablet': each, 'app': True, 'final': False},
+        {'windows': '', 'tablet': [], 'inside': [], kind: each, 'app': True, 'final': False},
     )
     print(
         'It never failed.' if ok else f'What it left: python tools/release/github.py tries {run}'
@@ -796,9 +820,10 @@ def check(branch: str, changed: str, names: list[str]) -> int:
     if done and passed(sha):
         print('Every test that this change touches has passed on this very code.')
         return yours()
-    here = [] if TABLET else left['tablet']  # these run on this computer, on the same app
+    # these run on this computer, on the same app
+    here = [] if TABLET else [n for k in ON_TABLETS for n in left[k]]
     if here:
-        left = {**left, 'tablet': []}
+        left = {**left, **{k: [] for k in ON_TABLETS}}
     for k, v in left.items():
         print(
             f'{k}: {len(v)} of {len(now[k]["tests"])}'
@@ -853,7 +878,7 @@ def check(branch: str, changed: str, names: list[str]) -> int:
     if ok and here and not rest['windows']:
         print(
             'Everything GitHub runs has passed. The virtual tablet is tested here: '
-            f'{tested.RUN["tablet"]}. Then main can have it'
+            f'{" and ".join(tested.RUN[k] for k in ON_TABLETS)}. Then main can have it'
         )
         return 0
     return 1
