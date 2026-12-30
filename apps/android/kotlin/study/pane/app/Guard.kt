@@ -49,6 +49,9 @@ internal object Guard {
   private const val TIMES = 20
   private val views = Collections.newSetFromMap(WeakHashMap<PdfView, Boolean>())
   private val main = Handler(Looper.getMainLooper())
+
+  /** The same, for what Android isn't to put off while the screen is to be drawn. */
+  private val prompt = Handler.createAsync(Looper.getMainLooper())
   private var isWatching = false
   private var times = 0
 
@@ -128,7 +131,7 @@ internal object Guard {
         override fun onChildViewAdded(parent: View, child: View) {
           if (child !is SurfaceView) return
           child.holder.addCallback(Holds(shapes))
-          main.post { child.holder.addCallback(Resumes(shapes)) } // and this one last
+          prompt.post { Resumes(shapes).begin(child.holder) } // and this one last
         }
       },
     )
@@ -149,9 +152,8 @@ internal object Guard {
     }
 
     /**
-     * The last one ends first: all have been told of it by now, but Android puts off what's posted
-     * while the screen is to be drawn. This one would wait for that, and the app stood still for 3
-     * seconds.
+     * The last one ends first: all have been told of it by now, but what ends it can still be
+     * waiting for its turn. This one would wait for that, and the app stood still for 3 seconds.
      */
     private fun hold() {
       over.countDown()
@@ -167,10 +169,18 @@ internal object Guard {
    * until it has cleaned what it drew on. If the wksht changes size in that time, as when the
    * tablet is turned, that's thrown away, and what would have ended the waiting with it: no stroke
    * got to its page anymore. One handed over before there's something new to draw on was lost too.
-   * So it waits from the one until the other.
+   * What the pen did meanwhile waited until it was used again. So it waits from the one until the
+   * other, and then draws what's still to be drawn, and also for the first one, when a wksht has
+   * just opened.
    */
   private class Resumes(private val shapes: View) : SurfaceHolder.Callback {
-    private var last = place(shapes)
+    private var last: Any? = null
+
+    fun begin(holder: SurfaceHolder) {
+      holder.addCallback(this)
+      pause(shapes, on = true)
+      look()
+    }
 
     override fun surfaceCreated(holder: SurfaceHolder) = Unit
 
@@ -192,7 +202,12 @@ internal object Guard {
 
     private fun goOn(with: Any) {
       if (with !== last) return
-      if (isReady(with)) pause(shapes, on = false) else main.postDelayed({ goOn(with) }, SOON)
+      if (!isReady(with)) {
+        prompt.postDelayed({ goOn(with) }, SOON)
+        return
+      }
+      draw(shapes)
+      pause(shapes, on = false)
     }
   }
 
@@ -202,11 +217,12 @@ internal object Guard {
     return History.find(type = draws.javaClass, field = "currentViewport", of = draws)
   }
 
-  /** Says whether that has been made, and not only begun. */
+  /** Says whether that has been made, not only begun, and has nothing left to be cleaned. */
   private fun isReady(place: Any): Boolean {
     val state = History.get(type = place.javaClass, field = "buffersState", of = place)
     val its = History.get(type = state.javaClass, field = "stateInternal", of = state)
-    return (its as AtomicReference<*>).get() != null
+    val both = (its as AtomicReference<*>).get() ?: return false
+    return History.get(type = both.javaClass, field = "inactiveIsReady", of = both) as Boolean
   }
 
   /** Says whether something is being drawn there. To be asked on the library's drawing thread. */
@@ -221,6 +237,12 @@ internal object Guard {
     strokes.javaClass
       .getMethod("setPauseStrokeCohortHandoffs", Boolean::class.javaPrimitiveType)
       .invoke(strokes, on)
+  }
+
+  /** Has it draw what it was asked to and hasn't yet: only then is a stroke done. */
+  private fun draw(shapes: View) {
+    val draws = part(shapes, DRAWS) ?: return
+    draws.javaClass.getMethod("requestDraw").invoke(draws)
   }
 
   /** Gives a part of the ink library, on the Androids where it works in this way. */
@@ -253,7 +275,7 @@ internal object Guard {
       }
     thread.execute(stops)
     if (!here.waits(seconds = 3)) Log.w(TAG, "the ink was still being drawn")
-    main.post(over::countDown) // once everyone who listens has been told
+    prompt.post(over::countDown) // once everyone who listens has been told
   }
 
   /** Waits for it that long at most. Returns whether it came, or the waiting was broken off. */
