@@ -4,6 +4,9 @@ import android.graphics.RectF
 import android.os.SystemClock
 import android.util.Log
 import android.view.MotionEvent
+import androidx.pdf.annotation.content.PathPdfObject
+import androidx.pdf.annotation.content.PathPdfObject.PathInput
+import androidx.pdf.annotation.content.StampAnnotation
 import java.io.File
 import kotlin.concurrent.thread
 import kotlin.math.abs
@@ -26,7 +29,7 @@ internal class Lead(private val on: Inside) {
     on.main { Its(its.desk.pens).call("use", Ink.of("PENCIL 4 #000000")) }
     draws(2)
     amid("ended while it took them in")
-    draws(MANY - 2)
+    copies(MANY - 2)
     saves("all of them")
     erases()
     draws(1)
@@ -46,6 +49,31 @@ internal class Lead(private val on: Inside) {
       its.pen(*places.toTypedArray(), end = MotionEvent.ACTION_UP)
     }
   }
+
+  /** Writes this many more like the first, all at once: drawing each of them takes far longer. */
+  private fun copies(many: Int) {
+    val first =
+      its
+        .all()
+        .map { it.annotation as StampAnnotation }
+        .filter { it.bounds.top < TOP + APART / 2 + 2 }
+    check(first.isNotEmpty()) { "there's nothing to copy at ${its.places()}" }
+    val more = (0 until many).flatMap { first.map { piece -> piece.lower((at + it) * APART) } }
+    its.write(*more.toTypedArray())
+    at += many
+  }
+
+  private fun StampAnnotation.lower(by: Float): StampAnnotation {
+    val place = RectF(bounds).apply { offset(0f, by) }
+    return StampAnnotation(pageNum, place, pdfObjects.map { (it as PathPdfObject).lower(by) })
+  }
+
+  private fun PathPdfObject.lower(by: Float) =
+    PathPdfObject(
+      brushColor,
+      brushWidth,
+      inputs.map { PathInput(x = it.x, y = it.y + by, command = it.command) },
+    )
 
   /** The program stands still in the middle of taking in what was written, and then it's gone. */
   private fun amid(what: String, then: () -> Unit = { held.hold(null) }) {

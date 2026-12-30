@@ -46,8 +46,10 @@ def over() -> None:
 def helps() -> None:
     """Do what an app may not do itself, such as switching the Wi-Fi off, when its test asks."""
     if asked := sh(f'cat {ASKS} 2>/dev/null').split():
-        adb(*asked)
-        sh(f'rm {ASKS}')
+        try:
+            adb(*asked)
+        finally:  # or the next test would ask it too
+            sh(f'rm {ASKS}')
 
 
 def test(
