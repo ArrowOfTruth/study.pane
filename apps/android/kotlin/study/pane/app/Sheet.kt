@@ -552,9 +552,9 @@ internal class Sheet : EditablePdfViewerFragment(), Lasso.Home {
   /** Says whether what reads the PDF has ended: a save has to wait until it's there again. */
   fun isGone(): Boolean = steady?.isGone() == true
 
-  /** Shows the pages again, when one couldn't be read while that had ended. */
+  /** Reads and shows the pages again, when one lacks something since that had ended. */
   fun show() {
-    if (steady?.lacked() == true) undo?.draw()
+    if (steady?.lacked() == true) undo?.reads()
   }
 
   /** Has it start again, with all that was written. */

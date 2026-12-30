@@ -160,6 +160,7 @@
       "inside_ended": ["tablet", "reliability"],
       "inside_lead": ["tablet", "reliability"],
       "inside_anew": ["tablet", "reliability"],
+      "inside_lost": ["tablet", "reliability"],
       "inside_cut": ["tablet", "reliability"],
       "inside_meantime": ["tablet", "reliability"],
       "inside_elsewhere": ["tablet", "reliability"]

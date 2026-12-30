@@ -20,6 +20,7 @@ import androidx.pdf.PdfEditApplyException
 import androidx.pdf.PdfWriteHandle
 import androidx.pdf.SandboxedPdfDocument
 import androidx.pdf.annotation.content.DraftEditOperation
+import androidx.pdf.annotation.content.InsertDraftEditOperation
 import androidx.pdf.annotation.content.KeyedPdfAnnotation
 import androidx.pdf.annotation.content.RemoveDraftEditOperation
 import androidx.pdf.annotation.content.UpdateDraftEditOperation
@@ -58,6 +59,17 @@ internal class Steady(private val real: SandboxedPdfDocument) : EditablePdfDocum
   /** What the PDF was given, and what was on those pages before, by the names it goes by there. */
   private data class Step(val draft: EditsDraft, val was: Strokes)
 
+  /**
+   * What one PDF is given, for another one, and where each of it was in the first.
+   *
+   * isOther: whether a stroke wasn't found, so there's more on a page now than the screen knows.
+   */
+  private data class Same(
+    val draft: EditsDraft,
+    val places: List<Int>,
+    val isOther: Boolean = false,
+  )
+
   private val line: PdfServiceConnection
     get() = real.connection
 
@@ -83,7 +95,7 @@ internal class Steady(private val real: SandboxedPdfDocument) : EditablePdfDocum
   /** The program that has all of it. */
   @Volatile private var its: PdfDocumentRemote? = line.documentBinder
 
-  /** Whether a page couldn't be given what's on it. */
+  /** Whether a page couldn't be given what's on it, or has more now than it was given. */
   @Volatile private var isLacking = false
 
   /** The file it was given before this one: it may be reading it right now. */
@@ -141,7 +153,9 @@ internal class Steady(private val real: SandboxedPdfDocument) : EditablePdfDocum
     )
     for (step in steps) {
       val there = step.was.mapValues { (page, was) -> called(now, page, was) }
-      real.applyEdits(step.draft.by(there))
+      val same = step.draft.by(there)
+      real.applyEdits(same.draft)
+      if (same.isOther) isLacking = true
     }
     val all =
       synchronized(told) { told.toMap() }.mapValues { (page, was) -> called(now, page, was) }
@@ -272,19 +286,19 @@ internal class Steady(private val real: SandboxedPdfDocument) : EditablePdfDocum
       throw CancellationException("Page $pageNum couldn't be read.", e)
     }
 
-  /** Says whether a page went without what's on it, and forgets it: it's to be shown again. */
+  /** Says whether a page lacks something that's on it, and forgets it: it's to be shown again. */
   fun lacked(): Boolean = isLacking.also { isLacking = false }
 
   /** Gives them by the names the screen knows them by, if it does. */
   private fun told(page: Int, now: List<KeyedPdfAnnotation>): List<KeyedPdfAnnotation> {
     val known = names?.get(page)
-    if (known == null) {
-      told[page] = now
-      names = names?.plus(page to now.associate { it.key to it.key })
-      return now
-    }
-    val back = known.entries.associate { (old, new) -> new to old }
-    return now.map { KeyedPdfAnnotation(back[it.key] ?: it.key, it.annotation) }
+    val back = known.orEmpty().entries.associate { (old, new) -> new to old }
+    // They're only numbers, by which each program counts: one it doesn't know can have another's
+    val other = if (known == null) "" else OTHER
+    val its = now.map { KeyedPdfAnnotation(back[it.key] ?: "$other${it.key}", it.annotation) }
+    told[page] = its
+    names = names?.plus(page to its.zip(now).associate { (old, new) -> old.key to new.key })
+    return its
   }
 
   /**
@@ -304,8 +318,9 @@ internal class Steady(private val real: SandboxedPdfDocument) : EditablePdfDocum
   private suspend fun applied(draft: EditsDraft): List<String> {
     val pages = draft.operations.filter { it.name != null }.map { it.pageNum }.toSet()
     val was = synchronized(told) { told.filterKeys { it in pages } }
+    val same = names?.let { draft.by(it) } ?: Same(draft, draft.operations.indices.toList())
     try {
-      val done = real.applyEdits(names?.let { draft.by(it) } ?: draft)
+      val done = real.applyEdits(same.draft)
       steps += Step(draft, was)
       synchronized(told) {
         told.clear()
@@ -313,8 +328,9 @@ internal class Steady(private val real: SandboxedPdfDocument) : EditablePdfDocum
       }
       return done
     } catch (e: PdfEditApplyException) {
-      steps += Step(draft.splitAt(e.failureIndex).first, was) // it took in as much as this
-      throw e
+      val at = same.places.getOrElse(e.failureIndex) { draft.operations.size }
+      steps += Step(draft.splitAt(at).first, was) // it took in as much as this
+      throw if (at == e.failureIndex) e else PdfEditApplyException(at, e.appliedEditIds, e)
     }
   }
 
@@ -360,6 +376,9 @@ internal class Steady(private val real: SandboxedPdfDocument) : EditablePdfDocum
     private const val WORKS = "batchPdfAnnotationsProcessor"
     private const val WORD = "password"
 
+    /** What the name of a stroke begins with that the screen doesn't know. */
+    private const val OTHER = "other."
+
     /** What the library keeps to itself, and this can't do without. */
     val NEEDS: List<String> = listOf(FILE, LINE, WORKS, WORD)
     private const val ENDS = "Android keeps ending what reads the PDF."
@@ -404,20 +423,32 @@ internal class Steady(private val real: SandboxedPdfDocument) : EditablePdfDocum
       return null
     }
 
-    /** Gives the same, by these names. It never guesses which stroke is meant. */
-    private fun EditsDraft.by(names: Map<Int, Map<String, String>>): EditsDraft =
-      EditsDraft(
-        operations.map { its ->
-          val now = {
-            names[its.pageNum]?.get(its.name)
-              ?: throw IOException("A stroke that was moved or erased wasn't found again.")
+    /**
+     * Gives the same, by these names. It never guesses which stroke is meant.
+     *
+     * One that isn't found stays as it is, and all the rest is saved (the user, 2026.12.30). So one
+     * you erased is there again, and one you moved is at both places: nothing you wrote is lost.
+     */
+    private fun EditsDraft.by(names: Map<Int, Map<String, String>>): Same {
+      val same = operations.mapIndexedNotNull { place, its ->
+        its.by(names[its.pageNum]?.get(its.name))?.let { place to it }
+      }
+      val isOther = operations.any { it.name != null && names[it.pageNum]?.get(it.name) == null }
+      if (isOther) Log.w("pane", "A stroke that was moved or erased wasn't found again.")
+      return Same(EditsDraft(same.map { it.second }), same.map { it.first }, isOther)
+    }
+
+    /** Gives the same for the stroke that has this name now, or nothing when there's none. */
+    private fun DraftEditOperation.by(now: String?): DraftEditOperation? =
+      when (this) {
+        is UpdateDraftEditOperation ->
+          if (now == null) {
+            InsertDraftEditOperation(annotation)
+          } else {
+            UpdateDraftEditOperation(now, annotation)
           }
-          when (its) {
-            is UpdateDraftEditOperation -> UpdateDraftEditOperation(now(), its.annotation)
-            is RemoveDraftEditOperation -> RemoveDraftEditOperation(now(), its.pageNum)
-            else -> its
-          }
-        },
-      )
+        is RemoveDraftEditOperation -> now?.let { RemoveDraftEditOperation(it, pageNum) }
+        else -> this
+      }
   }
 }

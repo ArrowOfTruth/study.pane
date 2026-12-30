@@ -191,17 +191,28 @@ internal class Ended(private val on: Inside) {
     check(Steady.of(real, needs = listOf("nothing")) == null) { "it does what it can't" }
   }
 
-  /** Puts this into the PDF, as a save does: again when there's just nothing to put it into. */
-  private fun puts(steady: Steady, draft: EditsDraft): Result<List<String>> {
+  /**
+   * Puts this into the PDF, as a save does: again when there's just nothing to put it into.
+   *
+   * isSame: as if the program is still the one the strokes have their names from.
+   */
+  private fun puts(
+    steady: Steady,
+    draft: EditsDraft,
+    isSame: Boolean = false,
+  ): Result<List<String>> {
     val end = SystemClock.uptimeMillis() + QUIET
     while (true) {
       val its = runCatching {
         runBlocking {
           steady.wake()
+          if (isSame) Its(steady).set("names", null)
           steady.applyEdits(draft)
         }
       }
-      if (its.exceptionOrNull() !is DeadObjectException) return its
+      val wrong = its.exceptionOrNull()
+      if (wrong !is DeadObjectException && wrong !is IOException) return its
+      SystemClock.sleep(ASKED) // after that many ends it isn't started for a while
       check(SystemClock.uptimeMillis() < end) { "there's never anything to put it into" }
     }
   }
@@ -211,11 +222,11 @@ internal class Ended(private val on: Inside) {
     val steady = Its(its.sheet).get<Steady>("steady")
     val more = InsertDraftEditOperation(its.stroke(x = X, y = 620f))
     val none = RemoveDraftEditOperation("999", 0)
-    val part = puts(steady, EditsDraft(listOf(more, none)))
+    val part = puts(steady, EditsDraft(listOf(more, none)), isSame = true)
     check(part.exceptionOrNull() is PdfEditApplyException) { "it took in all of $part" }
     ends()
     val all = puts(steady, EditsDraft(listOf(none)))
-    check(all.exceptionOrNull() is IOException) { "it erased one that isn't there: $all" }
+    check(all.getOrNull()?.isEmpty() == true) { "one that isn't there isn't left out: $all" }
     writes(650f)
     saves("after it took in a part")
     has("after it took in a part", *there.toFloatArray(), 620f, 650f)

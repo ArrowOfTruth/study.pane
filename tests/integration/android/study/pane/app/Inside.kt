@@ -195,6 +195,7 @@ internal class Inside : Instrumentation() {
         "ended" to { on -> Ended(on).run() },
         "lead" to { on -> Lead(on).run() },
         "anew" to { on -> Anew(on).run() },
+        "lost" to { on -> Lost(on).run() },
         "cut" to { on -> Cut(on).run() },
         "meantime" to { on -> Meantime(on).tools() },
         "elsewhere" to { on -> Meantime(on).places() },
