@@ -1,11 +1,9 @@
 # The study pane's tests and its Android app. tools/release/github.py says how it works, and `tools/release/github.py check` starts it.
 name: 'Test the study pane'
 # a run goes by what tools/release/github.py was told is new. No push runs anything here: main takes only what has passed, and a push to release is .github/workflows/release.yml's
-run-name: "${{ inputs.what || format('test all: main @{0}, the run of the night', github.sha) }}"
+run-name: "${{ inputs.what || format('test all: {0} @{1}{2}', github.ref_name, github.sha, inputs.kind == 'night' && ', the run of the night' || '') }}"
 on:
-  schedule:
-    - cron: '17 9 * * *' # UTC, so 3:17 at night in winter where it's worked on. Nothing is tested when neither main nor a newest part changed
-  workflow_dispatch:
+  workflow_dispatch: # each night by .github/workflows/night.yml. Nothing is tested then when neither main nor a newest part changed
     inputs:
       what:
         description: 'what changed, in words that still mean something months from now'
@@ -63,7 +61,7 @@ jobs:
           echo "night=$( (git rev-parse 'HEAD^{tree}'; git diff; python3 --version; node --version) | sha256sum | cut -c1-32)" >> "$GITHUB_OUTPUT"
       - name: look whether a night has tested just that before
         id: night
-        if: github.event_name == 'schedule' || inputs.kind == 'night'
+        if: inputs.kind == 'night'
         uses: actions/cache/restore@v6
         with:
           path: night.txt
@@ -82,7 +80,7 @@ jobs:
       - name: choose the tests, and divide them among the virtual tablets
         id: plan
         env:
-          KIND: "${{ github.event_name == 'schedule' && 'night' || inputs.kind }}"
+          KIND: '${{ inputs.kind }}'
           NEWER: '${{ steps.newer.outputs.newer }}'
           SAME: '${{ steps.night.outputs.cache-hit }}'
           MEASURED: '${{ steps.measured.outputs.cache-hit }}'
@@ -828,7 +826,7 @@ jobs:
   tonight: # also when something failed: the same code isn't tested again the next night. Not when the tests couldn't even start
     name: 'note that this was tested tonight'
     needs: [plan, made-up, app, gate]
-    if: ${{ !cancelled() && needs.plan.outputs.every == 'true' && needs.made-up.result != 'failure' && needs.app.result != 'failure' && (github.event_name == 'schedule' || inputs.kind == 'night') }}
+    if: ${{ !cancelled() && needs.plan.outputs.every == 'true' && needs.made-up.result != 'failure' && needs.app.result != 'failure' && inputs.kind == 'night' }}
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:

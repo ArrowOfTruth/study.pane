@@ -470,7 +470,9 @@ class Night(GitHub):
             'conclusion': 'failure',
             'url': 'https://github.com/x/runs/9',
             'databaseId': 9,
+            'displayTitle': 'test all: main @abcdef0123, the run of the night',
         }
+        asked = {**its, 'url': 'one asked for', 'displayTitle': 'test all: main @abcdef0123'}
 
         def does(words: list[str]) -> str:
             if words[2] == 'download' and words[3] == '9':
@@ -478,7 +480,7 @@ class Night(GitHub):
                 Path(words[-1], 'offer.md').write_text('A release is offered.', encoding='utf-8')
             return json.dumps(runs)
 
-        runs, listed = [its], ['', 'rub failed']
+        runs, listed = [asked, its], ['', 'rub failed']
         self.instead(github, listing=lambda _: listed.pop(0) if listed else '')
         self.programs.does = does
         github.main(['night'])
@@ -487,7 +489,8 @@ class Night(GitHub):
             'abcdef0 failure: https://github.com/x/runs/9\nNo try of a test failed.\n', said
         )
         self.assertIn('failed.\nA release is offered.', said)
-        self.assertTrue(self.programs.with_('--event', 'schedule', 'tests.yml'))
+        self.assertNotIn('one asked for', said)
+        self.assertTrue(self.programs.with_('--branch', 'main', 'tests.yml'))
         its['conclusion'] = ''
         github.main(['night'])
         self.assertIn(
@@ -723,8 +726,9 @@ class OnGitHub(Case):
         self.stops('3', github.main, ['check', BRANCH, 'what', '--all'])
         self.stops('False', github.main, ['repeat', BRANCH, 'front'])
         self.assertEqual(did, [(BRANCH, 'what', ['--all']), (BRANCH, 'front')])
+        github.main(['made'])
         github.main(['measured'])
-        self.assertRegex(self.printed.getvalue(), r'^[0-9a-f]{32}\n$')
+        self.assertRegex(self.printed.getvalue(), r'^([0-9a-f]{32}\n){2}$')
         self.stops('python tools/release/github.py', github.main, [])
 
     def test_names_of_branches(self) -> None:

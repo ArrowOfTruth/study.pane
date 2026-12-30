@@ -9,12 +9,13 @@ import subprocess
 import sys
 from typing import ClassVar
 
+import github
 from standins import PANE, Case
 
 FLOWS = PANE / '.github/workflows'
 STARTS = '\non:\n  push:\n    branches: [release]\nconcurrency:'
 GUARD = "    if: github.event_name == 'push' && github.ref == 'refs/heads/release'\n"
-TESTS, RELEASE = 'tests.yml', 'release.yml'
+TESTS, RELEASE, NIGHT = 'tests.yml', 'release.yml', 'night.yml'
 # what only the one job that releases may have or do
 ALONE = (
     'contents: write',
@@ -59,6 +60,21 @@ def ways_in(flows: dict[str, str]) -> list[str]:
             out.append(f'the job that releases lacks "{x.strip()}"')
     if re.search(r'always\(\)|cancelled\(\)|failure\(\)|continue-on-error', flows[RELEASE]):
         out.append('it goes on after something failed')
+    return out
+
+
+def takes_the_default(code: dict[str, str]) -> list[str]:
+    """Return the files that go by the default branch of the repo, whatever it's called.
+
+    A run that's started without the name of a branch is one on the default branch.
+    """
+    out = []
+    for name, text in code.items():
+        starts = re.findall(r"""workflow',? '?run(?:.*\n){0,2}|gh workflow run.*""", text)
+        if re.search(r'origin/HEAD|default_branch|defaultBranch', text) or any(
+            '--ref' not in x and not x.endswith('night.yml') for x in starts
+        ):
+            out.append(name)
     return out
 
 
@@ -118,6 +134,51 @@ class Flow(Case):
                 self.assertIn(was, self.flows[name])
                 other = {**self.flows, name: self.flows[name].replace(was, now, 1)}
                 self.assertNotEqual(ways_in(other), [])
+
+    def test_the_night_is_mains_own(self) -> None:
+        """The timer is the default branch's, and all that a night is comes from main."""
+        its = parts(self.flows[NIGHT])
+        self.assertIn('permissions: {}', its[''])
+        starts = 'gh workflow run tests.yml -R "$GITHUB_REPOSITORY" --ref main -f kind=night\n'
+        self.assertIn(starts, its['start'])
+        self.assertIn('    if: ${{ !cancelled() }}\n', its['start'])
+        self.assertEqual(re.findall(r'(?m)^ +([a-z-]+): write', self.flows[NIGHT]), ['actions'])
+        self.assertIn('actions: write', its['start'])
+        self.assertIn('          ref: main\n', its['keep'])
+        for name, flow in self.flows.items():
+            if name != NIGHT:
+                self.assertNotIn('schedule', parts(flow)[''], name)
+        said = parts(self.flows[TESTS])['']
+        self.assertIn(github.NIGHT, said)
+
+    def test_what_a_new_branch_begins_with(self) -> None:
+        """The night keeps it by the same names as the tests look for it."""
+        its, tests = parts(self.flows[NIGHT])['keep'], parts(self.flows[TESTS])['made-up']
+        for x in (
+            '          path: made.up\n',
+            '          enableCrossOsArchive: true\n',
+            '      PANE_MADE_UP: made.up\n',
+        ):
+            self.assertIn(x, its)
+            self.assertIn(x, tests)
+        self.assertIn("key: 'made-up-${{ steps.made.outputs.made }}'", its)
+        self.assertIn("key: 'made-up-${{ needs.plan.outputs.made }}'", tests)
+        self.assertEqual(its.count("keep: 'true'"), 2)
+
+    def test_nothing_takes_the_default_branch_for_main(self) -> None:
+        """GitHub's default branch is release or main, so each branch is called by its name."""
+        code = [*FLOWS.glob('*.yml'), *(PANE / '.github/actions').rglob('*.yml')]
+        for at in ('build', 'common', 'release', 'environments'):
+            code += (PANE / 'tools' / at).rglob('*.py')
+        self.assertGreater(len(code), 20)
+        self.assertEqual(takes_the_default({f.name: f.read_text('utf-8') for f in code}), [])
+        for bad in (
+            "git('merge-base', 'HEAD', 'origin/HEAD')",
+            "api('')['default_branch']",
+            'run: gh workflow run tests.yml -f kind=night',
+            "gh('workflow', 'run', 'tests.yml')",
+        ):
+            self.assertEqual(takes_the_default({'a': bad}), ['a'], bad)
 
     def test_what_goes_out_is_what_was_tested(self) -> None:
         """Both the release and its rehearsal go through the same steps, and build nothing."""

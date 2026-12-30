@@ -23,6 +23,8 @@
         .github/workflows/tests.yml
     python tools/release/github.py measured      one name for all the code that's measured, and all
         that measures it
+    python tools/release/github.py made          one name for the made-up courses that this code
+        makes, by which they're kept
     python tools/release/github.py own           the tools' own tests
     python tools/release/github.py test
 
@@ -46,7 +48,9 @@ push main, and the branch can go. GitHub refuses a push to main of any commit th
 marked as tested (GATE, by the last job of .github/workflows/tests.yml). A push to main starts
 nothing, and neither does one to a branch: that's how unfinished work is kept safe.
 
-Every night, all of main is tested, if it or one of the newest parts changed. A release is a push
+Every night, all of main is tested, if it or one of the newest parts changed. GitHub goes only by
+the timers of the default branch, which is release, so there's nothing but a timer there
+(.github/workflows/night.yml): it starts what main itself says a night is. A release is a push
 to the branch release (may_be_released.py, .github/workflows/release.yml), of a commit on which
 every test has passed in one run: the night's, or a final pass. That run marks it, and what goes
 out is the very packages it made.
@@ -111,6 +115,7 @@ TABLETS, SHORT = (
 )
 PASSED = 'android-app-that-passed-every-test'  # what the run leaves then
 OFFER = 'what-a-release-would-bring'  # and this, at night
+NIGHT = ', the run of the night'  # how tests.yml ends such a run's name
 REACHED = 'what-the-tests-reach'  # and this, once it's measured
 TYPES = [
     'feat',
@@ -290,11 +295,16 @@ def plan() -> None:
         ),
         'app': str(a['app']).lower(),
         'final': str(a['final']).lower(),
-        'made': tested.load('tests/helpers/made.up/made_up.py', PANE).stamp()[:32],
-    }  # which made-up courses
+        'made': made(),
+    }
     with Path(os.environ['GITHUB_OUTPUT']).open('a', encoding='utf-8') as g:
         g.write(''.join(f'{k}={v}\n' for k, v in out.items()))
     print(json.dumps(out, indent=1))
+
+
+def made() -> str:
+    """Return one name for the made-up courses that this code makes."""
+    return str(tested.load('tests/helpers/made.up/made_up.py', PANE).stamp()[:32])
 
 
 def own() -> None:
@@ -816,10 +826,16 @@ def night() -> None:
     """
     said = json.loads(
         gh(
-            *('run', 'list', '-R', REPO, '--workflow', 'tests.yml', '--event', 'schedule'),
-            *('--limit', '14', '--json', 'databaseId,url,conclusion,headSha,createdAt'),
+            *('run', 'list', '-R', REPO, '--workflow', 'tests.yml', '--branch', 'main'),
+            *(
+                '--limit',
+                '50',
+                '--json',
+                'databaseId,url,conclusion,headSha,createdAt,displayTitle',
+            ),
         )
     )
+    said = [x for x in said if x['displayTitle'].endswith(NIGHT)]
     if not said:
         print('There has been no run of the night yet.')
     for its in said:
@@ -921,6 +937,7 @@ def main(a: list[str]) -> None:
         'night': night,
         'test': test,
         'measured': lambda: print(measured_code()),
+        'made': lambda: print(made()),
     }
     if len(a) != 1 or a[0] not in does:
         sys.exit(__doc__)

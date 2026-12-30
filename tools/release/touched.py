@@ -42,6 +42,7 @@ TOOLS = (
     'tools/build/installed.py',
     'tests/unit/tools/',
     '.github/workflows/release.yml',
+    '.github/workflows/night.yml',
     '.github/actions/ready/',
 )
 # the pane's unit tests, and the installer's test beside them on Windows
