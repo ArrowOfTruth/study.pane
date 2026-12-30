@@ -20,6 +20,7 @@ Reason: the pane itself changed.
 - vid: Name each of the vid's buttons with what's on it
 - android: Resize the window beside a wksht with a tap, not only by dragging
 - android: Tell a screen reader what's a button, and which is picked
+- pens: What you write after a highlight isn't lost anymore
 - Move the line over the panel with a press, not only by dragging it
 - Put a chapter's name away with Esc
 - guide: Take the keyboard along to a study guide's topic
