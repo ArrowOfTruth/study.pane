@@ -55,6 +55,7 @@ from kit import (
     md5,
     more,
     near,
+    one_day,
     opened,
     page,
     pen,
@@ -75,6 +76,7 @@ from kit import (
     tap_at,
     tap_first,
     tap_like,
+    today,
     top,
     with_book,
 )
@@ -477,10 +479,11 @@ def beside() -> None:
     On a tablet, the map and the guide are there too, and the guide's buttons work. A section put
     on a day is kept in this device's own progress.
     """
+    one_day()
     f, real = f'{ROOT}/study.pane/cloud.sync/tablet/snapshot.json', MADE_UP
 
     def day(n: int) -> str:
-        return f'{dt.datetime.now().astimezone().date() + dt.timedelta(n):%Y-%m-%d}'
+        return f'{today() + dt.timedelta(n):%Y-%m-%d}'
 
     with_book()
     s = json.loads(sh(f'cat {f}'))

@@ -187,6 +187,8 @@ def prefs(name: str, **v: object) -> None:
 @timed('starting over')
 def fresh(tool: str = 'PEN', **more: object) -> None:
     """Return the app as it is the first time, with the test's files and pens."""
+    if sh('settings get global auto_time').strip() == '0':  # a test before this one set it
+        right_clock()
     sh(
         f'am force-stop {APP}; rm -rf {KEPT} /data/data/{APP}/shared_prefs '
         f'/data/data/{APP}/files/onedrive* /data/data/{APP}/files/update '
@@ -1269,9 +1271,34 @@ def fits_in(*names: str) -> list[str]:
     return [g[0] for g in bar]
 
 
+def today() -> dt.date:
+    """Return the date on the tablet, which goes by its own clock."""
+    return dt.date.fromisoformat(sh('date +%F').strip())
+
+
+def clock(day: dt.date, at: str) -> None:
+    """Set the tablet's clock, such as to '23:59:50'. It goes on from there."""
+    sh(f'settings put global auto_time 0; date {day:%m%d}{at[:2]}{at[3:5]}{day:%Y}.{at[6:]}')
+
+
+def right_clock() -> None:
+    """Set the tablet's clock right again."""
+    sh(f'date @{int(time.time())}; settings put global auto_time 1')
+
+
+def one_day() -> None:
+    """Have the test end on the day it begins: near midnight, set the tablet's clock to noon.
+
+    The calendar goes on to the new day at midnight, so what a test put on today is on yesterday
+    then. The next test sets the clock right again (fresh).
+    """
+    if sh('date +%H:%M').strip() >= '23:30':
+        clock(today(), '12:00:00')
+
+
 def dates_say(n: int) -> str:
     """Return the date in n days, as the app writes it."""
-    d = dt.datetime.now().astimezone().date() + dt.timedelta(n)
+    d = today() + dt.timedelta(n)
     return f'{d:%A}, {d:%B} {d.day}'
 
 

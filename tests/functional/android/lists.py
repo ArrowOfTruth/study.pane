@@ -3,7 +3,6 @@
 Part of tablet.py, which runs it.
 """
 
-import datetime as dt
 import io
 import json
 import re
@@ -28,6 +27,7 @@ from kit import (
     md5,
     more,
     near,
+    one_day,
     opened,
     pen,
     pick,
@@ -48,6 +48,7 @@ from kit import (
     tap_at,
     tap_first,
     tap_like,
+    today,
     top,
     type_,
     unfold,
@@ -220,21 +221,22 @@ def notes() -> None:
     The pages have the date and the class at the top, and are a file only once something is
     written. The lines are by themselves or beside those.
     """
+    one_day()
     f = f'{ROOT}/study.pane/cloud.sync/tablet/snapshot.json'
-    s, today = json.loads(sh(f'cat {f}')), dt.datetime.now().astimezone().date()
+    s, day = json.loads(sh(f'cat {f}')), today()
     s['courses'][0]['dates'] = {
         'tentative': False,
         'by': 'Dr. Test',
         'lec': {'time': f'12:00-11:59 {sh("date +%p").strip()}', 'room': 'Hall 7'},
         'lab': None,
         'days': [
-            {'day': f'{today:%Y-%m-%d}', 'lec': {'units': ['lec/ch.01'], 'title': 'Beginnings'}}
+            {'day': f'{day:%Y-%m-%d}', 'lec': {'units': ['lec/ch.01'], 'title': 'Beginnings'}}
         ],
     }
     push(json.dumps(s), f)
     path, key = (
-        f'test.999/product/notes/lec/{today:%Y.%m.%d}/test.999.lec.{today:%Y.%m.%d}.notes.pdf',
-        f'lec/{today:%Y-%m-%d}',
+        f'test.999/product/notes/lec/{day:%Y.%m.%d}/test.999.lec.{day:%Y.%m.%d}.notes.pdf',
+        f'lec/{day:%Y-%m-%d}',
     )
 
     def there() -> bool:
@@ -314,9 +316,7 @@ def notes() -> None:
 
     marks = [drawn(p) for p in d]
     assert marks[0] > 100 and not any(marks[1:]) and d.page_count == 40, marks
-    assert 'TEST 999 LEC' in d[7].get_text() and f'{today.year}' in d[7].get_text(), d[
-        7
-    ].get_text()
+    assert 'TEST 999 LEC' in d[7].get_text() and f'{day.year}' in d[7].get_text(), d[7].get_text()
     again()  # in the same file, with the typed part beside it
     until(
         lambda: top() == 'WkshtActivity' and white(),
@@ -375,7 +375,7 @@ def notes() -> None:
     says('Go on with notes')
     pick('Class notes')  # every class's, by date
     until(
-        lambda: 'beside the pen' in screen().lower() and f'{today:%B} {today.year}' in screen(),
+        lambda: 'beside the pen' in screen().lower() and f'{day:%B} {day.year}' in screen(),
         'the note under its month',
     )
     until(
@@ -397,7 +397,7 @@ def notes() -> None:
     )  # some keyboards begin with a capital
     if small():  # they fill a phone's screen. Back once: a second one would leave the app
         press('back')
-        until(lambda: f'{today:%B} {today.year}' not in screen(), 'the list again')
+        until(lambda: f'{day:%B} {day.year}' not in screen(), 'the list again')
     again()  # typing was used last, but a class's notes open to the pen here
     until(lambda: top() == 'WkshtActivity', 'the pen page again')
 
@@ -842,19 +842,20 @@ def notes_unsaved() -> None:
     Typed on the main screen, and beside the written part in a panel that's closed before the file
     can be written.
     """
+    one_day()
     f = f'{ROOT}/study.pane/cloud.sync/tablet/snapshot.json'
-    s, today = json.loads(sh(f'cat {f}')), dt.datetime.now().astimezone().date()
+    s, day = json.loads(sh(f'cat {f}')), today()
     s['courses'][0]['dates'] = {
         'tentative': False,
         'by': 'Dr. Test',
         'lec': {'time': f'12:00-11:59 {sh("date +%p").strip()}', 'room': 'Hall 7'},
         'lab': None,
         'days': [
-            {'day': f'{today:%Y-%m-%d}', 'lec': {'units': ['lec/ch.01'], 'title': 'Beginnings'}}
+            {'day': f'{day:%Y-%m-%d}', 'lec': {'units': ['lec/ch.01'], 'title': 'Beginnings'}}
         ],
     }
     push(json.dumps(s), f)
-    key = f'lec/{today:%Y-%m-%d}'
+    key = f'lec/{day:%Y-%m-%d}'
     # where the app writes the file first: with a folder there, it can't
     block = f'{ROOT}/study.pane/test.999.notes.tmp'
 
