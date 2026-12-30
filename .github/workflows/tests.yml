@@ -12,11 +12,11 @@ on:
         description: 'which tests to run, as tools/release/github.py check writes it. Nothing: all of them, and it marks nothing'
         type: string
       kind:
-        description: 'asked: what the line above says. final: every test on this commit as it is, so it can be released. night: what runs each night. rehearsal: no test, and all of a release up to where it would go out. yes: no test, and main can have what has passed already, by the yes below'
+        description: 'asked: what the line above says. final: every test on this commit as it is, so it can be released. night: what runs each night. rehearsal: no test, and all of a release up to where it would go out. approved: no test, and main can have what has passed already, by the yes to the change below'
         type: choice
-        options: [asked, final, night, rehearsal, yes]
+        options: [asked, final, night, rehearsal, approved]
         default: asked
-      yes:
+      change: # never called yes: YAML reads that as true, and GitHub then knows no such input
         description: 'the name of the very change that the human developer has seen and said yes to (tools/release/risky.py name)'
         type: string
 concurrency:
@@ -56,7 +56,7 @@ jobs:
         uses: ./.github/actions/latest
         with:
           first: 'true'
-          take: "${{ inputs.kind != 'final' && inputs.kind != 'rehearsal' && inputs.kind != 'yes' }}"
+          take: "${{ inputs.kind != 'final' && inputs.kind != 'rehearsal' && inputs.kind != 'approved' }}"
       - name: see whether that's newer than the commit has, and name what this night tests
         id: newer
         run: |
@@ -117,7 +117,7 @@ jobs:
   allow: # the tests have passed already, and the yes came after them
     name: 'let main have a change that has its yes'
     needs: risk
-    if: inputs.kind == 'yes'
+    if: inputs.kind == 'approved'
     runs-on: ubuntu-latest
     timeout-minutes: 2
     permissions:
@@ -126,10 +126,10 @@ jobs:
       - name: see that the yes is for this very change, and that its tests have passed
         env:
           GH_TOKEN: '${{ github.token }}'
-          YES: '${{ inputs.yes }}'
+          SAID: '${{ inputs.change }}'
           CHANGE: '${{ needs.risk.outputs.change }}'
         run: |
-          [ -n "$CHANGE" ] && [ "$YES" = "$CHANGE" ] || { echo "::error::The yes is for another change ($YES), and this one is $CHANGE. A change that isn't the same anymore needs a new yes."; exit 1; }
+          [ -n "$CHANGE" ] && [ "$SAID" = "$CHANGE" ] || { echo "::error::The yes is for another change ($SAID), and this one is $CHANGE. A change that isn't the same anymore needs a new yes."; exit 1; }
           gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/statuses?per_page=100" -q '[.[] | select(.context == "every test this change touches has passed")][0] | .state + " " + .creator.login' | grep -qx 'success github-actions\[bot\]' || { echo "::error::Its tests haven't passed on this very commit yet: tools/release/github.py check"; exit 1; }
       - name: mark it, so main can have it
         env:

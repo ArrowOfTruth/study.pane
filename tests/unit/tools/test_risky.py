@@ -301,14 +301,14 @@ def open_gate(flow: str) -> list[str]:
         and risk.count('risky=false') == 1,
         'the mark is only for what is not risky': len(steps) == 1
         and " && needs.risk.outputs.risky == 'false'\n" in steps[0],
-        'a yes is for this very change': '[ "$YES" = "$CHANGE" ] || {' in allow
+        'a yes is for this very change': '[ "$SAID" = "$CHANGE" ] || {' in allow
         and '[ -n "$CHANGE" ] &&' in allow,
         'its tests have passed': "'success github-actions\\[bot\\]'" in allow
         and f'"{github.TESTED}"' in allow,
         'a no ends it before the mark': allow.count(asks) == 2
         and allow.count(mark) == 1
         and allow.rindex(asks) < allow.index(mark),
-        'only a run of a yes gives it': "\n    if: inputs.kind == 'yes'\n" in allow,
+        'only a run of a yes gives it': "\n    if: inputs.kind == 'approved'\n" in allow,
     }
     return [what for what, holds in out.items() if not holds]
 
@@ -328,10 +328,10 @@ class Mark(Commits):
             ),
             ('else echo "risky=true"', 'else echo "risky=false"'),
             (" && needs.risk.outputs.risky == 'false'", ''),
-            ('[ "$YES" = "$CHANGE" ] ||', 'true ||'),
+            ('[ "$SAID" = "$CHANGE" ] ||', 'true ||'),
             ('[ -n "$CHANGE" ] && ', ''),
             ("'success github-actions\\[bot\\]'", "'success .*'"),
-            ("if: inputs.kind == 'yes'", 'if: always()'),
+            ("if: inputs.kind == 'approved'", 'if: always()'),
             ('exit 1; }', 'true; }'),
         ):
             self.assertIn(was, flow)

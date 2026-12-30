@@ -31,11 +31,11 @@ python tools/release/risky.py
 
 It says which rule a change meets, and where. [`risk.json`](risk.json) has the rules, with the files, folders, and lines they go by. A new file that no line of it knows counts as risky, so give it a line. A changed list is judged by the one `main` has, and is risky itself.
 
-`main` takes only a commit with the mark "tested, so main can have it". The run of `check` gives it when every test the change touches passed and nothing in it is risky. Otherwise the change waits, and a run of the kind `yes` gives the mark, for the one change that was said yes to:
+`main` takes only a commit with the mark "tested, so main can have it". The run of `check` gives it when every test the change touches passed and nothing in it is risky. Otherwise the change waits, and a run of the kind `approved` gives the mark, for the one change that was said yes to:
 
 ```
 python tools/release/risky.py name
-gh workflow run tests.yml --ref <branch> -f kind=yes -f yes=<that name> -f what="let main have it: <branch>"
+gh workflow run tests.yml --ref <branch> -f kind=approved -f change=<that name> -f what="let main have it: <branch>"
 ```
 
 The name stays the same when a change is only moved onto a newer `main`, and is another one as soon as anything in it differs. Then it needs a new yes.

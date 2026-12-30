@@ -63,6 +63,23 @@ def ways_in(flows: dict[str, str]) -> list[str]:
     return out
 
 
+def misread(flow: str) -> list[str]:
+    """Return the names and values in a workflow that YAML takes for true or false.
+
+    GitHub then knows no input that's called so, and refuses a run that gives it. true and false
+    themselves are meant as a value, but never as a name or a choice. The on at the top is
+    GitHub's own.
+    """
+    word = 'yes|no|on|off|true|false'
+    names = re.findall(rf'(?im)^(?: +(?:- )?({word})|(yes|no|off|true|false)) *:', flow)
+    values = re.findall(r'(?im)^ *(?:- )?[\w-]+: +(yes|no|on|off|y|n) *(?:#.*)?$', flow)
+    ones = re.findall(rf'(?im)^ +- +({word}|y|n) *(?:#.*)?$', flow)
+    lists = re.findall(r'(?m)^ *(?:- )?[\w-]+: +\[(.*)\]', flow)
+    inside = [x.strip() for one in lists for x in one.split(',')]
+    inside = [x for x in inside if re.fullmatch(f'{word}|y|n', x, re.IGNORECASE)]
+    return [*(x or y for x, y in names), *values, *ones, *inside]
+
+
 def takes_the_default(code: dict[str, str]) -> list[str]:
     """Return the files that go by the default branch of the repo, whatever it's called.
 
@@ -110,6 +127,23 @@ class Flow(Case):
         """Nobody releases by hand, by a push to main or another branch, a tag, or a schedule."""
         self.assertLessEqual({TESTS, RELEASE}, set(self.flows))
         self.assertEqual(ways_in(self.flows), [])
+
+    def test_no_name_is_read_as_true_or_false(self) -> None:
+        """An input called yes was one GitHub didn't know, so no yes could get through."""
+        files = [*(PANE / '.github').rglob('*.yml')]
+        self.assertGreater(len(files), len([*FLOWS.glob('*.yml')]), 'the actions too')
+        for file in files:
+            self.assertEqual(misread(file.read_text(encoding='utf-8')), [], file)
+        flow = (FLOWS / TESTS).read_text(encoding='utf-8')
+        for was, now, word in (
+            ('      change:', '      yes:', 'yes'),
+            ('      change:', '      Off :', 'Off'),
+            (', approved]', ', yes]', 'yes'),
+            ('        default: asked', '        default: no # why', 'no'),
+            ('        type: choice\n', '        type: choice\n        - on\n', 'on'),
+        ):
+            self.assertIn(was, flow)
+            self.assertEqual(misread(flow.replace(was, now, 1)), [word], now)
 
     def test_what_checks_the_changelog_has_the_history(self) -> None:
         """It's written from the commits and tags, which GitHub leaves out unless it's asked."""

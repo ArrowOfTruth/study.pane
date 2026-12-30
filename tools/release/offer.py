@@ -25,7 +25,8 @@ Whether a newer part corrects a security fault, and how far that can be trusted:
   counts as security, whatever it is.
 - esbuild and Android's build tools make the packages and aren't on a device, so they never count.
 
-It decides nothing: a release waits for the human developer's yes, always.
+It decides nothing. What may be released, may_be_released.py says, and what needs the human
+developer's yes before main has it, risky.py.
 """
 
 import json

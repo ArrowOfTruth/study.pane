@@ -702,7 +702,7 @@ class OnGitHub(Case):
 
     def test_a_night_with_nothing_new(self) -> None:
         """Nothing is tested when a night had just that already, nor in a rehearsal or a yes."""
-        idle = ({'KIND': 'night', 'SAME': 'true'}, {'KIND': 'rehearsal'}, {'KIND': 'yes'})
+        idle = ({'KIND': 'night', 'SAME': 'true'}, {'KIND': 'rehearsal'}, {'KIND': 'approved'})
         for how in idle:
             its = self.planned(**how)
             self.assertEqual((its['windows'], its['tablet'], its['app']), ('', '[]', 'false'))
