@@ -237,6 +237,14 @@ class Evidence(Case):
         self.assertEqual(list(d.glob('*.missing.txt')), [])
         self.assertEqual((d / 'commands.txt').read_text(encoding='utf-8'), '$ ls')
 
+    def test_what_the_kernel_said_is_kept(self) -> None:
+        """The end of the emulator's own log, also when the tablet can't be asked."""
+        log = self.put('emulator.5580.log', b'x' * evidence.CONSOLE + b'Kernel panic')
+        with mock.patch.dict(os.environ, {'PANE_CONSOLE': str(log)}):
+            d = evidence.keep('flick', 'it started again', {}, answers=False)
+        said = (d / 'console.log').read_bytes()
+        self.assertEqual((len(said), said[-12:]), (evidence.CONSOLE, b'Kernel panic'))
+
     def test_without_a_folder_given_it_is_beside_the_run(self) -> None:
         """A run that's started by itself keeps them with its pictures."""
         with mock.patch.dict(os.environ, {'PANE_FAILED': ''}):
