@@ -8,9 +8,15 @@ A program writes this from the commits (`tools/release/changelog.py`), so don't 
 
 Reason: the pane itself changed.
 
+### Added
+
+- syncing: Trust that removed files were meant to go, however many
+
 ### Fixed
 
 - reading: Bring a PDF's bar back however soon you leave Present
+- syncing: Say in Settings when a file waits for your choice
+- syncing: Take nothing away in OneDrive when no course is left here
 - vid: Name each of the vid's buttons with what's on it
 - android: Resize the window beside a wksht with a tap, not only by dragging
 - android: Tell a screen reader what's a button, and which is picked
