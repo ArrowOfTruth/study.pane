@@ -20,6 +20,7 @@ A release is a push to the branch `release`, and nothing else is one:
 | `offer.py`            | whether what changed is a reason for a release                                 |
 | `changelog.py`        | writes `changelog.md`                                                          |
 | `may_be_released.py`  | what a commit needs before `release` takes it                                  |
+| `judged.py`           | whether a night found that the tests reach enough of a commit's code           |
 
 `check` and `final` run the quick checks here before they send anything: `github.py quick`, which is `standards.py check` and `github.py own`.
 
@@ -45,6 +46,12 @@ The name stays the same when a change is only moved onto a newer `main`, and is 
 **It's a rule, and no lock.** Whoever can push here can start that run, or change the workflow that asks. It shows what nobody has looked at yet. It becomes a lock once whoever writes the code can't also approve it: then the yes is the Approve of GitHub, by another account.
 
 A test that needed a second try holds a release back too, until `tests/helpers/known.tries.json` says why it does. An addition there is an exception, so it needs a yes.
+
+How much of the code the tests reach holds one back as well. Only the night measures it, on `main`, and how that part of its run ended is what counts, by the code and not by the commit. A mark that somebody sets is never looked at. With the footer `Urgent:` or `Security:` a release goes out without it. The next night then judges all that's new since the last release that was judged, and until that's enough, only what can't wait is released:
+
+```
+python tools/release/judged.py <commit>
+```
 
 To see all of a release without releasing anything, on a commit that has had its `final`:
 

@@ -30,8 +30,10 @@ with that first. It's an error when a language of the repo has fewer than 90 in 
 branches reached, or less than at the last release, and when a line that's new or changed since
 COMMIT, committed or not, is reached by no test (diff-cover). The last release's numbers are in
 .github/coverage.at.last.release.json of the repo. Only --released writes that file, which then
-goes into a commit: never by hand, so it only ever goes up. Before a release, with every test
-measured: coverage --since <the last release's commit> --released.
+goes into a commit: never by hand, so it only ever goes up. After a release, with what the night
+measured (tools/release/github.py night brings it here): coverage --since <the last release's
+commit> --released. The night itself judges since the last release that was judged (tools/release/
+judged.py), and a release takes only code that it found good.
 
 The first release that this judged had old code that no test reaches. Those lines are in
 .github/lines.without.a.test.json, for that one release only (the human developer, 2026.12.29): by

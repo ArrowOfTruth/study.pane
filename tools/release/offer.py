@@ -11,6 +11,8 @@
     it can't be told what a newer part corrects      it counts as security
     other newer parts                                none: they come along with the next one
     only tests, tools, or words changed              none
+    no night found that the tests reach enough of    none yet, since it would be refused
+    this very code (judged.py)                       (may_be_released.py), but for what can't wait
 
 Whether a newer part corrects a security fault, and how far that can be trusted:
 
@@ -39,6 +41,7 @@ from urllib.parse import quote
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'build'))
 import installed
+import judged
 import package
 import updates
 from repo import git
@@ -120,7 +123,22 @@ def offers(at: str | None, day: str, why: Callable[..., str] | None = None) -> l
             if today
             else (TODAY, 'our own code changed')
         )
-    return out
+    if all(x == NOT for x, _ in out) or goes_without(tag, commit, at, why or corrects):
+        return out
+    waits = judged.wrong(commit)
+    return [(NOT, f'not yet, since {waits}'), *((NOT, x) for _, x in out)] if waits else out
+
+
+def goes_without(tag: str, commit: str, at: str | None, why: Callable[..., str]) -> bool:
+    """Say whether something in it can't wait for a night to judge what the tests reach.
+
+    A newer part that's in no commit yet counts when it corrects something: the check that takes it
+    in writes the footer that says so.
+    """
+    new = {part for part, _, _ in (installed.newer(commit, None) if at is None else [])}
+    return judged.cannot_wait(commit) or any(
+        part in new and why(part, was, now) for part, was, now in installed.newer(tag, at)
+    )
 
 
 def says(its: list[Offer]) -> str:

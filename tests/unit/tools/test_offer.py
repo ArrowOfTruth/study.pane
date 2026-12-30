@@ -115,6 +115,9 @@ class Offers(Commits):
         super().setUp()
         self.instead(offer, git=self.git)
         self.instead(offer.package, git=self.git)
+        self.instead(offer.judged, git=self.git)
+        self.unjudged = ''  # why the night's judgment is missing
+        self.instead(offer.judged, wrong=lambda _: self.unjudged)
         self.instead(offer.installed, PANE=self.at, git=self.git)
         self.instead(offer.installed.repo, PANE=self.at, git=self.git)
         self.write('tools/build/get_program.py', "VERSION = '45.0.0'\n")
@@ -138,6 +141,34 @@ class Offers(Commits):
         self.assertEqual(self.when(), 'A release is offered.')
         self.assertEqual(self.when(TODAY), 'No release is offered.')
         self.assertIn('tomorrow', offer.says(offer.offers('HEAD', TODAY)))
+
+    def test_code_that_no_night_found_good(self) -> None:
+        """It isn't offered, since a release would be refused. What can't wait is."""
+        self.unjudged = 'no night has judged it'
+        self.write('apps/windows/main.ts', 'two')
+        self.commit('fix: a')
+        said = offer.says(offer.offers('HEAD', TOMORROW))
+        self.assertIn('No release is offered.', said)
+        self.assertIn('- not yet, since no night has judged it', said)
+        self.assertIn('- our own code changed', said, 'what it waits with')
+        self.commit('fix: b\n\nUrgent: a stroke')
+        self.assertEqual(self.when(), 'A release is offered at once.')
+
+    def test_a_newer_part_that_no_night_was_asked_about(self) -> None:
+        """Once a check takes it in, it says that it corrects something, and then it can go."""
+        self.unjudged = 'no night has judged it'
+        self.write('tools/build/get_program.py', "VERSION = '45.0.2'\n")
+        its = offer.offers(None, TODAY, lambda *_: 'it corrects a security fault')
+        self.assertIn('A release is offered at once.', offer.says(its))
+        self.commit('build: the newest versions')  # without what a check writes with it
+        self.assertEqual(self.when(TODAY, 'it corrects a fault'), 'No release is offered.')
+        self.commit('fix: a\n\nSecurity: Electron')
+        self.assertEqual(self.when(TODAY, 'it corrects a fault'), 'A release is offered at once.')
+
+    def test_nothing_to_release_needs_no_night(self) -> None:
+        """Then it says only that."""
+        self.unjudged = 'no night has judged it'
+        self.assertNotIn('no night', offer.says(offer.offers('HEAD', TOMORROW)))
 
     def test_what_could_be_lost(self) -> None:
         """It's offered at once, also on a day that had a release."""

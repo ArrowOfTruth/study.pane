@@ -317,21 +317,6 @@ class Checking(GitHub):
         self.stops('Nothing was sent', self.check, 'a')
         self.assertEqual((self.pushed, self.started), ([], []))
 
-    def test_what_the_tests_reach_comes_back(self) -> None:
-        """What the tests reach comes back, in place of the numbers of older code."""
-        its: list[list[str]] = []
-        there = self.put('covered/python/old').parents[1]
-        self.instead(github.covered, unpack=lambda x: its.append([f.name for f in x]))
-        self.enterContext(mock.patch.object(github.covered, 'where', lambda: there))
-        self.lines = [{}]
-        self.check()
-        self.assertEqual((its, there.exists()), ([], True), 'nothing was measured')
-        self.reached, self.looks, self.record = True, 0, {}
-        self.started.clear()
-        self.pushed.clear()
-        self.check()
-        self.assertEqual((its, there.exists()), ([['what.the.tests.reach.tar.gz']], False))
-
     def test_an_app_that_is_not_signed_yet_is_signed_here(self) -> None:
         """An app that is not signed yet is signed here."""
         self.lines = [{}]
@@ -563,6 +548,10 @@ class Final(Checking):
             forward=lambda *_: self.ahead,
         )
         self.instead(github.installed, last=lambda: 'v1')
+        self.unjudged, self.cannot_wait = '', False
+        self.instead(
+            github.judged, wrong=lambda _: self.unjudged, cannot_wait=lambda _: self.cannot_wait
+        )
 
     def final(self) -> int:
         """Run it."""
@@ -578,15 +567,20 @@ class Final(Checking):
         self.assertIn('in run 7: version 2026.12.06.0917', self.printed.getvalue())
         self.assertEqual(self.pushed[0][-1], f'abc:refs/heads/{BRANCH}')
 
-    def test_what_it_measured_comes_back(self) -> None:
-        """The numbers come back, since the next release may not go under them."""
-        its: list[int] = []
-        self.instead(github.covered, unpack=lambda x: its.append(len(x)))
-        self.enterContext(
-            mock.patch.object(github.covered, 'where', lambda: self.folder / 'covered')
-        )
-        self.reached = True
-        self.assertEqual((self.final(), its), (0, [1]))
+    def test_it_says_when_a_release_would_still_wait_for_the_night(self) -> None:
+        """It measures nothing, so it says whether a night has judged this very code."""
+        self.final()
+        self.assertNotIn('A release would still be refused', self.printed.getvalue())
+        self.unjudged = 'no night has judged it'
+        self.started.clear()
+        self.looks = 0
+        self.pushed.clear()
+        self.assertEqual(self.final(), 0)
+        said = self.printed.getvalue()
+        self.assertIn('A release would still be refused, since no night has judged it.', said)
+        self.cannot_wait = True
+        self.assertEqual(self.final(), 0)
+        self.assertEqual(self.printed.getvalue().count('would still be refused'), 1)
 
     def test_one_that_passed_already(self) -> None:
         """It isn't tested twice, so the night's run counts."""
@@ -645,9 +639,17 @@ class Night(GitHub):
         def does(words: list[str]) -> str:
             if words[2] == 'download' and words[3] == '9':
                 Path(words[-1]).mkdir()
-                Path(words[-1], 'offer.md').write_text('A release is offered.', encoding='utf-8')
+                if github.REACHED in words:
+                    Path(words[-1], 'what.the.tests.reach.tar.gz').write_bytes(b'')
+                else:
+                    its = Path(words[-1], 'offer.md')
+                    its.write_text('A release is offered.', encoding='utf-8')
             return json.dumps(runs)
 
+        there = self.put('covered/python/old').parents[1]
+        took: list[list[str]] = []
+        self.instead(github.covered, unpack=lambda x: took.append([f.name for f in x]))
+        self.enterContext(mock.patch.object(github.covered, 'where', lambda: there))
         runs, listed = [asked, its], ['', 'rub failed']
         self.instead(github, listing=lambda _: listed.pop(0) if listed else '')
         self.programs.does = does
@@ -658,6 +660,8 @@ class Night(GitHub):
         )
         self.assertIn('failed.\nA release is offered.', said)
         self.assertNotIn('one asked for', said)
+        self.assertEqual((took, there.exists()), ([['what.the.tests.reach.tar.gz']], False))
+        self.assertIn('What the tests reach is in', said, 'in place of the numbers of older code')
         self.assertTrue(self.programs.with_('--branch', 'main', 'tests.yml'))
         its['conclusion'] = ''
         github.main(['night'])
@@ -780,7 +784,14 @@ class Waiting(Case):
         self.assertEqual(
             named,
             {'own', 'standards', 'app', 'sync', 'smoke', 'tablet', 'inside'}
-            | {'windows', 'installer', 'coverage'},
+            | {'windows', 'installer'},
+        )
+        # what's measured isn't one of them, and a night can't do without it
+        self.assertIn(
+            "JUDGED: '${{ needs.plan.outputs.judge }} ${{ needs.coverage.result }}'", gate
+        )
+        self.assertIn(
+            'case "$JUDGED" in "true success"|"false skipped") ;; *) exit 1;; esac', gate
         )
         mark = gate[gate.index('- name: mark it as ready for a release') :]
         self.assertIn("if: needs.plan.outputs.ready == 'true'", mark)
@@ -831,15 +842,29 @@ class OnGitHub(Case):
         self.assertEqual((its['windows'], its['app'], its['final']), ('a', 'true', 'true'))
 
     def test_what_is_measured(self) -> None:
-        """All of it at night and before a release, and once: not for what main asks for."""
-        its = self.planned(KIND='final')
-        self.assertEqual(its['measure'], 'true')
+        """All of it at night, and once. Never before a release, nor for what main asks for."""
+        its = self.planned(KIND='night')
+        self.assertEqual((its['judge'], its['measure']), ('true', 'true'))
         names = ' '.join(x['names'] for x in json.loads(its['measured'])).split()
         self.assertLessEqual({'front', 'rub', 'inside_film', 'integration'}, set(names))
         asks = {'windows': [], 'tablet': [], 'inside': [], 'app': False, 'final': True}
-        for how in ({'MEASURED': 'true'}, {'KIND': 'asked', 'ASK': json.dumps(asks)}):
-            its = self.planned(**{'KIND': 'final', **how})
-            self.assertEqual((its['measure'], its['measured']), ('false', '[]'))
+        its = self.planned(KIND='night', NEWER='true', MEASURED='true')
+        self.assertEqual((its['judge'], its['measure'], its['measured']), ('true', 'false', '[]'))
+        for how in (
+            {'KIND': 'final'},
+            {'KIND': 'final', 'MEASURED': 'true'},
+            {'KIND': 'asked', 'ASK': json.dumps(asks)},
+            {'KIND': 'asked', 'ASK': ''},
+            {'KIND': 'night', 'SAME': 'true'},
+            {'KIND': 'rehearsal'},
+        ):
+            its = self.planned(**how)
+            none = ('false', 'false', '[]')
+            self.assertEqual((its['judge'], its['measure'], its['measured']), none, how)
+        its = jobs(Waiting.flow)
+        self.assertIn("needs.plan.outputs.judge == 'true'", its['coverage'][1])
+        for name in ('measure-linux', 'measure-windows', 'measure-tablet'):
+            self.assertIn("needs.plan.outputs.measure == 'true'", its[name][1], name)
 
     def test_the_name_of_what_is_measured(self) -> None:
         """It changes with the code and what tests it, and not with words or a workflow."""

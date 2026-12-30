@@ -8,9 +8,11 @@
     python tools/release/github.py check <branch> "<what changed>" front lasso    only these
 
     python tools/release/github.py final <branch> "<what changed>"        before a release: every
-        test on the commit here, as it is, measured, and its packages kept for 14 days
+        test on the commit here, as it is, and its packages kept for 14 days. It says so when no
+        night has judged yet how much of this very code the tests reach
     python tools/release/github.py night         what the last run of the night said: which tests
-        failed or needed a second try, and whether a release is offered
+        failed or needed a second try, and whether a release is offered. What the tests reach
+        comes back with it
 
     python tools/release/github.py repeat <branch> <test> [times]         one of the virtual
         tablet's tests, this many times on each of 16 of them, to catch what fails only now and
@@ -66,12 +68,12 @@ The tests that run inside the app (tests/integration/android/) need a build with
 never goes out: build_app.py --measured. A final pass and the night run all of them, and a check
 the ones that the change touches, on at most 4 virtual tablets more (WITHIN).
 
-At night and in a final pass every test runs a second time, measured, to see how much of the code
-they all reach. That needs an app
-made for measuring, which writes down what runs of it: it's signed with a key that's gone with its
-computer, and is never the one that's kept as tested. Its 16 virtual tablets come after the first
-16, once those have passed. The same code is only measured once. What the tests reach comes back
-here, for standards.py coverage and the container's judge.
+At night, and only then, every test runs a second time, measured, to see how much of the code they
+all reach. That needs that same build, which writes down what runs of it: it's signed with a key
+that's gone with its computer, and is never the one that's kept as tested. Its 16 virtual tablets
+come after the first ones, once those have passed. The same code is only measured once. A release
+takes only code that a night has judged so, but for what can't wait (judged.py). What the tests
+reach comes back here with night, for standards.py coverage and the container's judge.
 
 Only GitHub's standard computers, which are free for a public repo. Never a larger one, and never
 this computer as one of them: anyone could have it run something.
@@ -100,6 +102,7 @@ import covered
 import failures
 import find_private
 import installed
+import judged
 import kinds
 import may_be_released
 import package
@@ -317,7 +320,8 @@ def plan() -> None:
     """Say what a run has to do, and share it out over the computers.
 
     KIND says what kind of run it is: asked (only what ASK says), final (every test on a commit as
-    it is), night (the same, on the newest of everything), rehearsal, or yes (no test at all).
+    it is), night (the same, on the newest of everything, and once more to measure and judge how
+    much of the code they reach), rehearsal, or approved (no test at all).
     NEWER is whether there are newer parts than the commit has. Then nothing is marked: what
     passed isn't that commit.
     """
@@ -341,12 +345,14 @@ def plan() -> None:
         a['app'] = not idle
     if every:  # it presses a real key, so on somebody's own computer it only runs when it's named
         a['windows'] = [*a['windows'], tested.KEY]
-    # the numbers of this very code can be there from an earlier run. Then they're only judged
-    measure = every and os.environ.get('MEASURED') != 'true'
+    judge = every and kind == 'night'
+    # the numbers of this very code can be there from an earlier night. Then they're only judged
+    measure = judge and os.environ.get('MEASURED') != 'true'
     out = {
         'idle': str(idle).lower(),
         'every': str(every).lower(),
         'ready': str(mark).lower(),
+        'judge': str(judge).lower(),
         'measure': str(measure).lower(),
         'measured': json.dumps(measured_tablets(times()) if measure else []),
         'windows': on_windows(a['windows']),
@@ -841,7 +847,7 @@ def check(branch: str, changed: str, names: list[str]) -> int:
     LAST[:] = [run]
     with tempfile.TemporaryDirectory() as temporary:
         t = Path(temporary)
-        for a in leavings(run, 'test-results.', PASSED, REACHED):  # one of each name (tests.yml)
+        for a in leavings(run, 'test-results.', PASSED):  # one of each name (tests.yml)
             gh('run', 'download', str(run), '-R', REPO, '-n', a['name'], '-D', str(t / a['name']))
         lines = [
             x
@@ -868,7 +874,6 @@ def check(branch: str, changed: str, names: list[str]) -> int:
                 else:
                     shutil.copyfile(f, tested.APK)
                 break
-        reach(t / REACHED)
     record = tested.read()
     for k, v in now.items():
         print(tested.say(k, record.get(k, {}), v))
@@ -935,11 +940,10 @@ def final(branch: str, changed: str) -> int:
         _, version, why = may_be_released.passed(sha)
         if why:
             sys.exit(why)
-    with tempfile.TemporaryDirectory() as t:
-        gh('run', 'download', str(number), '-R', REPO, '-n', REACHED, '-D', f'{t}/n', check=False)
-        reach(Path(t, 'n'))
     print(f'Every test has passed on {sha}, in run {number}: version {version}.')
     changelog.main(['next'])
+    if not judged.cannot_wait(sha) and (why := judged.wrong(sha)):
+        print(f'\nA release would still be refused, since {why}.')
     print(
         f"\nIt's released by: git push origin {sha[:12]}:refs/heads/release. Only the very first "
         "one is asked for: what's in main has had its yes (risky.py)."
@@ -974,6 +978,10 @@ def night() -> None:
         print(f'{its["createdAt"]} {its["headSha"][:7]} {went}: {its["url"]}')
         if offer or went != 'success':
             print('\n'.join([listing(run) or 'No try of a test failed.', *offer]))
+            with tempfile.TemporaryDirectory() as t:
+                what = ('-n', REACHED, '-D', f'{t}/n')
+                gh('run', 'download', str(run), '-R', REPO, *what, check=False)
+                reach(Path(t, 'n'))
             return
         print(
             'Nothing had changed since the night before, so nothing was tested.'
