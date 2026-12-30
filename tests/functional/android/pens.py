@@ -375,6 +375,9 @@ def stays_late() -> None:
     for n, y in rows.items():
         kept, gone = (ink(page, (x, y - 30, to, y + 35)) for x, to in ((290, 510), (530, 910)))
         assert kept > 40 and gone < 5, f'pen {n}: {kept} of it is left, and {gone} past its end'
+    head = (0, 0, page.width, round((230 - tablet.top) / tablet.pt))
+    was = look(pymupdf.open(stream=paper())[0])
+    assert same(page, was, head), 'words are marked that the highlighter never came near'
 
 
 def eraser() -> None:
