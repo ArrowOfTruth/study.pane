@@ -94,6 +94,7 @@
       "find_private": ["linux", "security"],
       "get_program": ["linux", "installation"],
       "github": ["linux", "reliability"],
+      "installed": ["linux", "reliability"],
       "kit": ["linux", "reliability"],
       "package": ["linux", "installation"],
       "pictures": ["linux"],
