@@ -593,6 +593,24 @@ void test('what is written here at any moment of a sync goes up', async t => {
   }
 });
 
+void test('one that is removed here while the folder is looked through is removed in OneDrive', async t => {
+  const {c, at, there} = await same(t);
+  const file = at('k/b.md');
+  const {statSync} = fs;
+  let isGone = false;
+  t.mock.method(fs, 'statSync', (...a: Parameters<typeof statSync>) => {
+    // its name was listed already, and it goes right before it's looked at
+    if (a[0] === file && !isGone) {
+      isGone = true;
+      fs.rmSync(file);
+    }
+    return statSync(...a);
+  });
+  assert.deepEqual((await c.run()).asks, {});
+  assert.ok(isGone);
+  assert.deepEqual(Object.keys(there()), ['k/a.md', 'k/c.md']);
+});
+
 void test('one that is removed here while a newer one is on its way comes back as the newer one', async t => {
   const {c, drive, at, there} = await same(t);
   const file = at('k/a.md');

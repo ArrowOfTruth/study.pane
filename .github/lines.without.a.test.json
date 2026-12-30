@@ -975,9 +975,8 @@
         "fs.renameSync(t, to);": 1,
         "fs.rmSync(from);": 1,
         "fs.rmSync(had);": 1,
-        "if (codeOf(e) !== 'ENOENT') throw e;": 1,
         "return false;": 1,
-        "}": 5
+        "}": 4
       }
     },
     "apps/windows/syncing/syncing.ts": {
