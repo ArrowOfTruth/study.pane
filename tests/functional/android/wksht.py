@@ -26,6 +26,7 @@ from device import (
     push,
     sh,
     shot,
+    size,
     small,
     tablet,
     until,
@@ -322,26 +323,30 @@ def swatches() -> None:
         until(lambda: not typing(), 'the keyboard gone, once the finger lifts')
         settle(0.7)
 
-    def held(*places: tuple[int, int]) -> None:
+    def held(*places: tuple[int, int], scrolled: bool = False) -> None:
         """Type in the number, and touch these places. They're where they were before that.
 
         The box moves for the keyboard, and can scroll, with the two words out of sight. All in it
-        goes along with the number.
+        goes along with the number. On a slow tablet it scrolls now and then: scrolled says that it
+        has to have.
         """
         before = sure(bounds('Hex'))[1]
         up = type_in('Hex')[1] - before
+        assert not scrolled or not any(map(sized, words())), 'the box has not scrolled'
         its = [(x, y + up) for x, y in places]
         assert min(y for _, y in its) > 0, 'out of sight'
         finger(*its)
 
     def pressed(which: int) -> None:
-        """Type in the number, and press one of the two words."""
-        x, y, *_ = type_in('Hex')
-        sh(f'input mouse scroll {x} {y - 60} --axis VSCROLL,20')  # a wheel is no touch
-        settle(0.7)
-        a, b, c, d = until(lambda: sized(words()[which]), 'the two words in sight')
-        assert typing(), 'the wheel put the keyboard away'
-        finger(((a + c) // 2, (b + d) // 2))
+        """Type in the number, and press one of the two words, on a tablet held upright.
+
+        There's room for all of the box over the keyboard there. Without it, the words can be out
+        of sight, and no finger brings them back while the keyboard is up.
+        """
+        type_in('Hex')
+        at = sized(words()[which])
+        assert at is not None, 'the word is out of sight, though there is room for it'
+        finger(((at[0] + at[2]) // 2, (at[1] + at[3]) // 2))
 
     opened()
     favorite(2, change=True)
@@ -361,7 +366,10 @@ def swatches() -> None:
     assert like(210, 1, 1), ('the swatch touched while typing', code())
     held(cell(8, 6), cell(6, 9))
     assert like(145, 0.96, 0.7), ('the one a finger slid to while typing', code())
-    held(cell(8, 6))
+    size(1920, 900)  # too low for all of the box over the keyboard, so it has to scroll
+    held(cell(8, 6), scrolled=True)
+    assert like(210, 1, 1), ('the swatch touched while typing, in a scrolled box', code())
+    size()
     first = code()
     write(500)
 
@@ -390,11 +398,15 @@ def swatches() -> None:
     assert like(180, 0.5, 0.6, most=4), ('the spectrum touched while typing', code())
     held(light(0.3), light(0.8))
     assert like(180, 0.5, 0.8, most=4), ('how light, while typing', code())
+    was = place()
+    size(1200, 1920)
     pressed(0)
     tap_at(*cell(0, 3))
     settle(0.7)
     assert like(0, 0, 0.75), ('Swatches pressed while typing, and a gray', code())
     pressed(1)
+    size()
+    until(lambda: place() == was, 'the box where it was, on its side again')
     tap('#{:02X}{:02X}{:02X}'.format(*first))
     drag(*light(0.1), *light(0.6))
     assert code() == second, ('the same as before', code(), second)
