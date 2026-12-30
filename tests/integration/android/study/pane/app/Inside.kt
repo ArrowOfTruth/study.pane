@@ -200,6 +200,7 @@ internal class Inside : Instrumentation() {
         "meantime" to { on -> Meantime(on).tools() },
         "elsewhere" to { on -> Meantime(on).places() },
         "parts" to { on -> Meantime(on).parts() },
+        "giving" to { on -> Giving(on).run() },
       )
 
     /** Long enough for what ran to be written down (Measure). */

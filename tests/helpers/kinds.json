@@ -164,6 +164,7 @@
       "inside_cut": ["tablet", "reliability"],
       "inside_meantime": ["tablet", "reliability"],
       "inside_parts": ["tablet", "reliability"],
+      "inside_giving": ["tablet", "reliability"],
       "inside_elsewhere": ["tablet", "reliability"]
     },
     "functional/windows": {

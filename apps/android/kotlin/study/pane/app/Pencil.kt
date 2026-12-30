@@ -53,12 +53,27 @@ internal class Pencil(
     view.addFinishedStrokesListener(this)
   }
 
+  /** Those that are on their pages already, though the library hadn't handed them over (Sheet). */
+  private val given = mutableSetOf<InProgressStrokeId>()
+
+  /** Takes these though the library hasn't handed them over. If it still does, they stay once. */
+  fun give(strokes: Map<InProgressStrokeId, Stroke>) {
+    given += strokes.keys
+    put(strokes)
+  }
+
   override fun onStrokesFinished(strokes: Map<InProgressStrokeId, Stroke>) {
+    val late = strokes.keys intersect given
+    if (late.isNotEmpty()) view.removeFinishedStrokes(late)
+    put(strokes - late)
+  }
+
+  private fun put(strokes: Map<InProgressStrokeId, Stroke>) {
     val mine = strokes.filterValues { families.containsValue(it.brush.family) }
     val rest = strokes - mine.keys
     if (rest.isNotEmpty()) {
       // After the pencil stroke before it, so Undo goes in order
-      if (left == 0) give(rest) else aside({}) { give(rest) }
+      if (left == 0) pass(rest) else aside({}) { pass(rest) }
     }
     // Beside the screen's own work, or the next stroke would wait for a large one
     for ((id, stroke) in mine) {
@@ -72,7 +87,7 @@ internal class Pencil(
     }
   }
 
-  private fun give(strokes: Map<InProgressStrokeId, Stroke>) {
+  private fun pass(strokes: Map<InProgressStrokeId, Stroke>) {
     theirs.onStrokesFinished(strokes)
     placed(strokes.keys.toList(), true)
   }

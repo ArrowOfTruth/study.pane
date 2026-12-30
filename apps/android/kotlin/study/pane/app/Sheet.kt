@@ -85,6 +85,12 @@ internal class Sheet : EditablePdfViewerFragment(), Lasso.Home {
   /** Counts the strokes that were started and aren't handed over yet. */
   private val strokes = CountingIdlingResource("strokes")
   private var pencil: Pencil? = null
+
+  /** The same strokes, noted here: for when the library doesn't hand them over. */
+  private val wet by lazy { Wet(its("wetStrokesViewTouchHandler") as WetStrokesViewTouchHandler) }
+
+  /** Whether some were put on their pages from there. The library's count is wrong since then. */
+  private var isGiven = false
   private val marking = Marking()
 
   /** The library's view that has the marks along words until they're on their page. */
@@ -126,7 +132,30 @@ internal class Sheet : EditablePdfViewerFragment(), Lasso.Home {
    * The library hands them to the PDF a moment after the pen lifts, and a save before then would
    * lose them. (Its flush() does it at once, but can crash the pen's drawing.)
    */
-  fun isDrawing(): Boolean = !strokes.isIdleNow || pencil?.isBusy() == true || isMarking()
+  fun isDrawing(): Boolean = isInking() || pencil?.isBusy() == true || isMarking()
+
+  private fun isInking(): Boolean = if (isGiven) wet.isAny() else !strokes.isIdleNow
+
+  /** Hears what the pen has just drawn. */
+  fun hear(event: MotionEvent) {
+    if (!isInking()) wet.clear()
+    wet.hear(event)
+  }
+
+  /**
+   * Puts what the library hasn't handed over on its page, as it was drawn.
+   *
+   * A stroke the pen is still on counts only when it's now or never: when you leave.
+   */
+  fun give(isAll: Boolean) {
+    val pencil = pencil
+    if (pencil == null || !isInking()) return
+    val its = wet.strokes(isAll)
+    if (its.isEmpty()) return
+    Log.w(TAG, "strokes the ink library kept: ${its.size}")
+    isGiven = true
+    pencil.give(its)
+  }
 
   /**
    * Says whether a mark along words isn't on its page yet.
@@ -207,6 +236,7 @@ internal class Sheet : EditablePdfViewerFragment(), Lasso.Home {
   }
 
   private fun placed(ids: List<InProgressStrokeId>, isAny: Boolean) {
+    wet.placed(ids)
     for (its in staying) {
       its.inked(ids) { back -> if (isAny) undo?.latest(back).orEmpty() else emptyList() }
     }
@@ -639,6 +669,8 @@ internal class Sheet : EditablePdfViewerFragment(), Lasso.Home {
     private const val ZOOM = "zoom"
     private const val X = "x"
     private const val Y = "y"
+
+    private const val TAG = "pane"
 
     /** How long until it looks again, in ms. */
     private const val SOON = 40L

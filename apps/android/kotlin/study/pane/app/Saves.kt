@@ -108,12 +108,7 @@ internal class Saves(private val desk: Desk, private val ground: Ground) {
     if (isWaking) isAsked = true
     if (isWriting || isWaking || sheet.isApplyEditsInProgress) return // the one under way does it
     main.removeCallbacks(again)
-    if (desk.isOnItsWay() && waits < WAITS) {
-      waits++
-      main.postDelayed(again, SOON)
-      return
-    }
-    waits = 0
+    if (isWaiting()) return
     val undo = sheet.undo
     if (undo != null && (undo.isBusy || sheet.isStepping())) {
       main.postDelayed(again, SOON)
@@ -156,6 +151,32 @@ internal class Saves(private val desk: Desk, private val ground: Ground) {
         save()
       }
     }
+  }
+
+  /**
+   * Waits for what's still on its way to its page, and says whether it does, or has failed.
+   *
+   * What the ink library keeps for that long is put there without it (Sheet). If that can't be done
+   * either, it isn't saved, and says so: nothing you wrote is let go of silently.
+   */
+  private fun isWaiting(): Boolean {
+    if (!desk.isOnItsWay()) {
+      waits = 0
+      return false
+    }
+    waits++
+    val wrong = if (waits == INK) wrong { desk.sheet.give(isAll = after != null) } else null
+    val isOver = waits > WAITS
+    if (wrong == null && !isOver) {
+      main.postDelayed(again, SOON)
+      return true
+    }
+    waits = 0
+    // Here, what's still being drawn is in the next save. If you leave there is none
+    val isLast = after != null || !screen.isFront
+    if (wrong == null && !(isLast && desk.sheet.isDrawing())) return false
+    failed(wrong ?: IOException(screen.getString(R.string.not_saved)))
+    return true
   }
 
   private fun apply() {
@@ -303,6 +324,9 @@ internal class Saves(private val desk: Desk, private val ground: Ground) {
     /** How long until it looks again, in ms, and how often: 10 seconds, on a device that slow. */
     private const val SOON = 50L
     private const val WAITS = 200
+
+    /** After how many of these a stroke is no longer waited for, but put on its page: 2 seconds. */
+    private const val INK = 40
 
     private const val MODE =
       ParcelFileDescriptor.MODE_READ_WRITE or
