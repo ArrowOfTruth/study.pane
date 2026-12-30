@@ -94,5 +94,5 @@ INSIDE = [
         test(name, begun)
         for name in ('late', 'rubs', 'moves', 'moved', 'behind', 'fitted', 'sent')
     ),
-    test('ended', begun),
+    *(test(name, begun) for name in ('ended', 'cut')),
 ]

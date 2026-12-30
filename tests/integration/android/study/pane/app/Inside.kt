@@ -191,6 +191,7 @@ internal class Inside : Instrumentation() {
         "parting" to { on -> Parting(on).run() },
         "unlikely" to { on -> Unlikely(on).run() },
         "ended" to { on -> Ended(on).run() },
+        "cut" to { on -> Cut(on).run() },
       )
 
     /** Long enough for what ran to be written down (Measure). */
