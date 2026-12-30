@@ -154,7 +154,12 @@
       "inside_moved": ["tablet", "reliability"],
       "inside_behind": ["tablet", "reliability"],
       "inside_fitted": ["tablet"],
-      "inside_sent": ["tablet", "reliability"]
+      "inside_sent": ["tablet", "reliability"],
+      "inside_turned": ["tablet", "reliability"],
+      "inside_turned_turns": ["tablet", "reliability"],
+      "inside_turned_tools": ["tablet", "reliability"],
+      "inside_turned_steps": ["tablet", "reliability"],
+      "inside_turned_home": ["tablet", "reliability"]
     },
     "functional/windows": {
       "adding": ["windows", "reliability", "usability"],
