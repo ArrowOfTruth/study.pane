@@ -129,6 +129,7 @@ export interface Status {
   readonly trouble: string;
   readonly left: string;
   readonly last: number;
+  readonly changed: boolean;
   readonly waits: number;
   readonly line: boolean;
   readonly asks: Array<Ask & {readonly path: string}>;
@@ -222,6 +223,12 @@ class Syncing {
   s: Settings;
   doing = '';
   trouble = '';
+  /**
+   * How many changes were seen here, and how many of them a sync that went well
+   * began after. Until those are the same, something isn't in OneDrive yet.
+   */
+  seen = 0;
+  synced = 0;
   /** How many files wait for a program, and when it last was all done. */
   waits = 0;
   last = 0;
@@ -565,7 +572,9 @@ class Syncing {
     this.timer.unref();
     try {
       this.watch = fs.watch(this.s.mine, {recursive: true}, (_, f) => {
-        if (!f || !passed(path.basename(f))) this.soon(REST);
+        if (f && passed(path.basename(f))) return;
+        this.saw();
+        this.soon(REST);
       });
       this.watch.on('error', () => {});
     } catch {
@@ -598,6 +607,18 @@ class Syncing {
     this.watch = null;
     this.line.end();
     this.cloud?.stop();
+  }
+  /**
+   * Something was written here. It's known to wait from now on, and that's all:
+   * Windows tells of it too, and that's when it syncs.
+   */
+  saw() {
+    const isFirst = !this.changed;
+    this.seen++;
+    if (isFirst) this.told();
+  }
+  get changed() {
+    return this.seen > this.synced;
   }
   soon(ms: number) {
     const at = this.now() + ms;
@@ -635,6 +656,7 @@ class Syncing {
     if (this.s.paused || !this.drive.signedIn) return;
     this.running = true;
     this.told();
+    const {seen} = this; // what's written from here on is for the next one
     try {
       const where = this.s.where || (await this.place());
       if (!this.s.where) this.s = {...this.s, where};
@@ -659,6 +681,7 @@ class Syncing {
       }
       const r = await this.cloud.run(all);
       this.trouble = '';
+      this.synced = seen;
       this.waits = r.waits.length;
       this.last = this.now();
       if (r.came) this.came(r.came);
@@ -738,6 +761,7 @@ class Syncing {
       // Apart from that: it's never why a sign-in didn't work
       left: this.left.length ? this.leftOver() : '',
       last: this.last,
+      changed: this.changed,
       waits: this.waits,
       line: this.line.on,
       asks: Object.entries(c?.state.asks ?? {})

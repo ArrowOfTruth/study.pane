@@ -145,6 +145,8 @@ function on(s: Syncs) {
     (l.ms < 120_000
       ? `Last change came in ${count(Math.max(1, Math.round(l.ms / 1000)), 'second')} after it was made${l.by ? ` on ${l.by}` : ''}`
       : `Last change came in ${rules.when(l.at)}`);
+  const looks =
+    'It looks once a minute, and as soon as OneDrive says something changed';
   const all = !s.off.length
     ? 'All of them, so everything works without the internet'
     : which(s);
@@ -157,15 +159,12 @@ function on(s: Syncs) {
           ? "You're signed out, so nothing syncs"
           : wrong
             ? "It couldn't sync"
-            : s.running && s.doing
+            : (s.running && s.doing) || s.changed || s.waits
               ? 'Syncing'
               : 'Everything is up to date',
         !s.signedIn
           ? 'What you write stays here until you sign in again'
-          : wrong ||
-              (s.running && s.doing) ||
-              when ||
-              'It looks once a minute, and as soon as OneDrive says something changed',
+          : wrong || (s.running && s.doing) || (!s.waits && when) || looks,
         [
           el(
             'span.soft',

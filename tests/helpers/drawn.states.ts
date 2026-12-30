@@ -23,6 +23,8 @@ export const NEW: Syncs = {
   share: null,
   size: 19.5 * GB,
   running: false,
+  changed: false,
+  waits: 0,
   doing: '',
   trouble: '',
   left: '',

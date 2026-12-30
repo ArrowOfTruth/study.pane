@@ -250,6 +250,10 @@ export interface Syncs {
   readonly share: number | null;
   readonly size: number;
   readonly running: boolean;
+  /** Something written here isn't in OneDrive yet, as far as is known. */
+  readonly changed: boolean;
+  /** How many files wait because a program has them open. */
+  readonly waits: number;
   readonly doing: string;
   readonly trouble: string;
   /** What couldn't be brought over after a move, in words, or ''. */

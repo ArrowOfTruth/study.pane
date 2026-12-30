@@ -39,7 +39,12 @@
       "apps/windows/syncing/cloud.ts": ["choices", "setup", "syncing"],
       "apps/windows/syncing/onedrive.ts": ["choices", "setup", "syncing"],
       "apps/windows/syncing/live.ts": ["choices", "setup", "syncing"],
-      "apps/windows/syncing/syncing.ts": ["choices", "setup", "syncing"],
+      "apps/windows/syncing/syncing.ts": [
+        "choices",
+        "setup",
+        "syncing",
+        "up.to.date"
+      ],
       "apps/windows/page/setup.html": ["first.start.drawn", "setup"],
       "apps/windows/page/syncing.ts": [
         "choices",
@@ -47,7 +52,8 @@
         "settings",
         "settings.syncing.drawn",
         "setup",
-        "syncing"
+        "syncing",
+        "up.to.date"
       ],
       "apps/shared/page/shape.ts": ["+panel"],
       "apps/shared/rules/shapes.ts": ["+panel"],
@@ -230,7 +236,7 @@
       ],
       "apps/windows/page/settings.ts": ["home", "keys", "over.vid", "settings"],
       "apps/shared/rules/yours.ts": ["+saved"],
-      "apps/windows/progress.ts": ["+saved"],
+      "apps/windows/progress.ts": ["+saved", "up.to.date"],
       "apps/windows/pages.ts": ["calendar", "notes"],
       "apps/windows/snapshot.ts": ["list", "calendar"],
       "apps/windows/update.ts": ["home"],

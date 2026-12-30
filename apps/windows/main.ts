@@ -697,6 +697,7 @@ function start() {
   let syncing: Syncing | null = null;
   let fresh: NodeJS.Timeout | undefined;
   const tellSettings = teller('settings');
+  progress.told = tellSettings;
   async function startSyncing() {
     if (!may) return;
     syncing = makeSyncing({
@@ -839,7 +840,11 @@ function start() {
             `Couldn't save your ${x.kind.what} (${p}). ${x.safe ? "They're kept on this computer, and the pane" : 'The pane'} will try again.`,
         );
     }
-    if (now.length) tellAll();
+    if (now.length) {
+      syncing?.saw(); // before Windows tells of it, or it'd look done until then
+      tellAll();
+      tellSettings();
+    }
     return now.flatMap(([k]) => unsaved[k] ?? []);
   }
 
@@ -2618,7 +2623,11 @@ function start() {
   };
   handle('syncs', (): Syncs | SyncsNot =>
     syncing
-      ? withTitles(syncing.status(), titleOf, ofAll)
+      ? {
+          ...withTitles(syncing.status(), titleOf, ofAll),
+          // what the pane hasn't written in the folder yet waits too
+          ...(progress.busy && {changed: true}),
+        }
       : {step: 'none', asks: [], many: null, off: []},
   );
   handle('syncing', async (e, what, ...a) => {

@@ -166,7 +166,9 @@ class Kept<D extends object, C, W> {
   /** Keep a change. Gives what went wrong, or nothing. */
   keep(course: string, change: unknown) {
     if (!this.kind.fits(change)) return "this can't be kept";
+    const isFirst = !this.busy;
     this.waits[course] = this.kind.add(this.waits[course], change);
+    if (isFirst) this.home.told();
     try {
       if (this.safe) write(this.safe, JSON.stringify(this.waits));
       return '';
@@ -242,6 +244,8 @@ class Progress {
   readonly devices: string;
   readonly device: string;
   readonly kept;
+  /** Something waits to be written, and before that nothing of its kind did. */
+  told: () => void = () => {};
 
   /** readOnly: only to look, so not even this device's folder is made. */
   constructor(dir: string, device: string, old = '', readOnly = false) {
@@ -260,6 +264,10 @@ class Progress {
     }
   }
 
+  /** Whether anything waits to be written. */
+  get busy() {
+    return Object.values(this.kept).some(k => k.busy);
+  }
   file(course: string, device = this.device) {
     return path.join(this.devices, device, `${course}.json`);
   }

@@ -611,6 +611,60 @@ void test('what is written goes up, what is written elsewhere comes down, many f
   assert.ok(there('f1.md'));
 });
 
+void test('what is written here is known to wait until it is in OneDrive, and so is a file that a program has open', async t => {
+  const {s, T, mine, make, signIn} = await ground(t);
+  const at = path.join(mine, 'kite.101/product/new.md');
+  const there = () =>
+    String(s.fake.look(`${T}/kite.101/product/new.md`)?.data ?? '');
+  await signIn();
+  const first = make();
+  first.start();
+  await until(() => first.s.step === 'on', 'full');
+  await first.end();
+  const y = make(mine);
+  const waits = () => y.status().changed || y.status().waits > 0;
+  y.start();
+  await until(() => y.last && !y.going && !waits(), 'the first look');
+  // at each moment that Settings hears of
+  const early: string[] = [];
+  let text = '';
+  Object.assign(y, {
+    told: () => {
+      if (there() !== text && !waits()) early.push(y.doing || 'nothing');
+    },
+  } satisfies Partial<Syncing>);
+  text = 'mine';
+  fs.writeFileSync(at, text);
+  await until(waits, 'known to wait');
+  assert.equal(there(), '', 'it is known before it is sent');
+  await until(() => there() === text && !y.going && !waits(), 'up');
+  assert.deepEqual(early, []);
+  // a program has it open: it's tried again at the next look
+  const {copyFileSync} = fs;
+  t.after(() => Object.assign(fs, {copyFileSync}));
+  Object.assign(fs, {
+    copyFileSync: (...a: Parameters<typeof copyFileSync>) => {
+      if (String(a[0]) === at) {
+        throw Object.assign(new Error('locked'), {code: 'EBUSY'});
+      }
+      copyFileSync(...a);
+    },
+  });
+  text = 'mine, newer';
+  fs.writeFileSync(at, text);
+  await until(() => y.waits && !y.going, 'tried');
+  assert.equal(there(), 'mine');
+  assert.equal(y.status().trouble, '');
+  assert.ok(waits());
+  await y.run();
+  assert.ok(waits(), 'also after another look');
+  Object.assign(fs, {copyFileSync});
+  await y.run();
+  assert.equal(there(), text);
+  await until(() => !waits(), 'nothing waits anymore');
+  assert.deepEqual(early, []);
+});
+
 void test('nothing is left of the old folder and the way back to it', () => {
   for (const f of [
     'apps/windows/syncing/syncing.ts',
