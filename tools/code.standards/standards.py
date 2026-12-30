@@ -298,7 +298,16 @@ def install_npm() -> None:
 
 
 def get_python() -> None:
-    """Install Python's in an environment of their own."""
+    """Install Python's in an environment of their own. The second of two at once waits, too."""
+    if not stale(ENVIRONMENT, NEEDS):
+        return
+    ENVIRONMENT.parent.mkdir(parents=True, exist_ok=True)
+    with alone(ENVIRONMENT.with_name(f'{ENVIRONMENT.name}.lock')):
+        install_python()
+
+
+def install_python() -> None:
+    """Install them, unless another program just did."""
     wanted = stale(ENVIRONMENT, NEEDS)
     if wanted:
         finish(*run([sys.executable, '-m', 'venv', ENVIRONMENT], PANE), "The tools' environment")
@@ -978,6 +987,7 @@ def lcov(languages: 'dict[str, Files]') -> str:
 
 def diff_cover(at: Path, since: str, numbers: str) -> dict[str, list[int]]:
     """Give the lines that are new or changed since a commit and that didn't run, by file."""
+    get_python()  # diff-cover, if it isn't here yet
     root = top(at)
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
         ran, found = Path(folder) / 'numbers.info', Path(folder) / 'found.json'

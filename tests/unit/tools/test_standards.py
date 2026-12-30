@@ -15,6 +15,7 @@ import tarfile
 import threading
 import urllib.request
 import zipfile
+from collections.abc import Callable
 from pathlib import Path
 from types import SimpleNamespace
 from typing import cast, override
@@ -133,6 +134,14 @@ class Getting(Case):
 
     def test_two_at_once_install_what_comes_from_npm_once(self) -> None:
         """The second waits for the first, and then has nothing left to do."""
+        self.two_at_once(standards.get_npm, steps=1)
+
+    def test_two_at_once_install_pythons_once(self) -> None:
+        """The same for the tools' environment, which is made and then filled."""
+        self.two_at_once(standards.get_python, steps=2)
+
+    def two_at_once(self, getting: Callable[[], None], steps: int) -> None:
+        """Have two get the same at once: it's done once, in so many steps."""
         both, at_work, most = threading.Barrier(2), [0], [0]
 
         def install(_: object) -> str:
@@ -144,7 +153,7 @@ class Getting(Case):
 
         def get() -> None:
             both.wait()
-            standards.get_npm()
+            getting()
 
         self.programs.does = install
         two = [threading.Thread(target=get) for _ in range(2)]
@@ -152,7 +161,7 @@ class Getting(Case):
             one.start()
         for one in two:
             one.join()
-        self.assertEqual((most[0], len(self.programs.ran)), (1, 1))
+        self.assertEqual((most[0], len(self.programs.ran)), (1, steps))
 
     def test_measuring_only_when_it_is_asked_for(self) -> None:
         """Measuring only when it is asked for."""
