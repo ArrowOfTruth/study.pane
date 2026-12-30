@@ -62,7 +62,7 @@ internal class LentTest : Answered() {
     for (other in listOf("longer text", "tex2")) {
       its.next(go, say(200, other))
       assertTrue("came through damaged" in wrong { lend() })
-      Thread.sleep(200) // a sync looks again meanwhile
+      its.sync() // after the one that looks again, which would take the next answer
     }
   }
 
@@ -86,7 +86,7 @@ internal class LentTest : Answered() {
     for (answer in listOf(say(404), say(200))) {
       its.next(answer)
       assertTrue("changed in OneDrive again" in wrong(theirs))
-      Thread.sleep(200)
+      its.sync()
     }
     ConnectivityManager.now = Network(NetworkCapabilities(NetworkCapabilities.MOBILE, emptyList()))
     assertTrue("compare them on Wi-Fi" in wrong(theirs))

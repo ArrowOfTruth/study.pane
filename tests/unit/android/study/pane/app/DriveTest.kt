@@ -1,8 +1,11 @@
 package study.pane.app
 
 import android.net.ConnectivityManager
+import android.os.SystemClock
 import java.io.File
 import java.io.RandomAccessFile
+import java.util.concurrent.TimeUnit
+import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -22,6 +25,13 @@ internal class DriveTest : Answered() {
   @BeforeEach
   fun begin() {
     its.signIn()
+  }
+
+  /** Has the clock as it was, and nothing wait for it in the next test. */
+  @AfterEach
+  fun end() {
+    SystemClock.ahead = 0
+    Drive::class.java.getDeclaredField("hold").apply { isAccessible = true }.setLong(Drive, 0)
   }
 
   private fun file(text: String): File = folder.resolve("f").toFile().apply { writeText(text) }
@@ -73,13 +83,14 @@ internal class DriveTest : Answered() {
 
   @Test
   fun `nothing is asked while it wants to be left alone`() {
-    its.next(say(429, "{}", "Retry-After" to "1"))
-    assertEquals(1, assertThrows(Drive.Trouble::class.java) { Drive.item(its.context, "i") }.wait)
+    // Long enough for the slowest computer, and the clock goes on by itself
+    its.next(say(429, "{}", "Retry-After" to "600"))
+    assertEquals(600, assertThrows(Drive.Trouble::class.java) { Drive.item(its.context, "i") }.wait)
     val before = its.asked.size
     assertTrue("wait" in wrong { Drive.item(its.context, "i") })
     assertTrue("left alone" in wrong { Drive.live(its.context) })
     assertEquals(before, its.asked.size)
-    Thread.sleep(1100)
+    SystemClock.ahead += TimeUnit.SECONDS.toMillis(600)
     its.next(say(429, "{}", "Retry-After" to "soon"))
     assertEquals(0, assertThrows(Drive.Trouble::class.java) { Drive.item(its.context, "i") }.wait)
   }
