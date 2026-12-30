@@ -557,7 +557,7 @@ def beside() -> None:
         until(back_up, "the + beside the day's name")
     else:
         tap(f'Put something on {dates_say(0)}')
-    until(lambda: 'Put on ' in screen(), 'what can go there')
+    says('Put on ', 20)
     shot('choose')
     x = dump()
     m = re.findall(
@@ -588,7 +588,7 @@ def beside() -> None:
     says('Weather Signs')
     shot('course')
     pick('Concept map')
-    until(lambda: 'Where 1-1 fits' in screen(), 'the map, at the part of the section you are on')
+    says('Where 1-1 fits', 20)
     shot('map')
     pick('Study guide')
     settle(3)
@@ -621,4 +621,4 @@ def beside() -> None:
         "dumpsys window | grep -E 'mCurrentFocus|requestedVisibleTypes' "
     ) or i.size == (tablet.w, tablet.h)
     tap('Close')
-    until(lambda: 'The first section' in screen(), 'the chapter beside it again')
+    says('The first section', 20)

@@ -420,14 +420,14 @@ def recolors() -> None:
         press('back')  # to the list, which has the menu
     pick('Settings')
     until(lambda: top() == 'DriveActivity', 'Settings')
-    until(lambda: 'Calendar colors' in screen(), 'the colors')
+    says('Calendar colors', 20)
     reach(
         'Red: Quiz has it, so they trade places'
     )  # of the first row that offers it: Lecture and reading
     until(
         lambda: mine().get('items', {}).get('is') == [3, 2, 1, 4, 5, 6], 'the two trading places'
     )
-    until(lambda: 'Blue: Quiz has it, so they trade places' in screen(), 'the rows showing it')
+    says('Blue: Quiz has it, so they trade places', 20)
     shot('recolors')
     fits_in()
     push(

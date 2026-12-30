@@ -431,7 +431,7 @@ def middle(name: str) -> str:
 
     To tap it from the tablet itself, as fast as it can.
     """
-    a, b, c, d = until(lambda: bounds(name), f'"{name}" on the screen')
+    a, b, c, d = read_out(lambda: bounds(name), name)
     return f'{(a + c) // 2} {(b + d) // 2}'
 
 
@@ -592,7 +592,7 @@ def tap(name: str) -> None:
         )  # a box before its label
         return m and [(int(m[1]) + int(m[3])) // 2, (int(m[2]) + int(m[4])) // 2]
 
-    x, y = until(lambda: rests(at), f'"{name}" on the screen')
+    x, y = read_out(lambda: rests(at), name)
     tap_at(x, y)
     settle(0.7)
 
@@ -919,15 +919,11 @@ def screen() -> str:
 
 
 def half_read(what: str) -> bool:
-    """Say whether the page that shows has this, though Android doesn't read it out.
-
-    Now and then Android's WebView gives only part of a page, or none, and stays so: also for
-    another reader, and when the page changes. The page itself has all of it at that very moment,
-    which is what's asked here. It's over once you've left the app and are back.
-    """
+    """Say whether the page shows this, by its text and its names, at this very moment."""
     named = "e=>e.ariaLabel||e.title||e.placeholder||''"
     has = f"""document.visibilityState==='visible' && [document.body.innerText,
-        ...[...document.querySelectorAll('[aria-label],[title],[placeholder]')].map({named})
+        ...[...document.querySelectorAll('[aria-label],[title],[placeholder]')]
+            .filter(e => e.checkVisibility()).map({named})
     ].some(s => s.includes({json.dumps(what)}))"""
     try:
         pages = ask_page(['Runtime.evaluate', {'expression': has}])
@@ -936,33 +932,54 @@ def half_read(what: str) -> bool:
     return any(page['answers'][0].get('result', {}).get('value') is True for page in pages)
 
 
-def says(what: str, seconds: int = 30) -> str:
-    """Wait until the screen says this, and return all it says.
+def told_anew() -> None:
+    """Have Chrome tell Android all of the page that shows once more, as it is.
 
-    When only Android leaves it out (half_read), the app is left and its screen opened again, as
-    it was, and that's printed. What the page itself doesn't have is never helped along.
+    It leaves the page out for a moment, only for a screen reader, and then not anymore. So Chrome
+    forgets each part of it that it kept, and makes it anew. Nothing on the screen changes, and
+    what the page itself leaves out for a screen reader stays left out.
     """
+    anew = """document.visibilityState==='visible' && new Promise(done => {
+        const parts = [...document.body.children].filter(e => !e.hasAttribute('aria-hidden'));
+        for (const e of parts) e.setAttribute('aria-hidden', 'true');
+        setTimeout(() => {
+            for (const e of parts) e.removeAttribute('aria-hidden');
+            done(true);
+        }, 600);
+    })"""
+    with contextlib.suppress(RuntimeError, ValueError, subprocess.TimeoutExpired):  # as above
+        ask_page(['Runtime.evaluate', {'expression': anew, 'awaitPromise': True}])
 
-    def there() -> str:
-        return s if what in (s := screen()) else ''
 
-    name, end = f'"{what}" on the screen', time.time() + seconds * SLOW
-    try:
-        return until(there, name, seconds / 2)
-    except AssertionError:
-        if not half_read(what):
-            return until(there, name, seconds / 2)
-    print(f'  Android read out only part of the page, without "{what}"', flush=True)
-    # the main screen as from the launcher. Any other needs what it was opened with, so it's only
-    # brought to the front, which helps about every second time
-    front = top()
-    launcher = '-a android.intent.action.MAIN -c android.intent.category.LAUNCHER'
-    how = launcher if front == 'MainActivity' else '--activity-reorder-to-front'
-    while time.time() < end:
-        sh(f'input keyevent HOME; sleep 1; am start -W {how} -n {APP}/.{front}')
+def read_out[T](find: Callable[[], T | None], what: str, seconds: float = 20) -> T:
+    """Wait until find has this from what Android reads out, and return that.
+
+    A screen reader that asks while a page is still loading can get a part of it with nothing in
+    it yet. Now and then Android's WebView keeps that part so, and gives it again and again, also
+    to another reader, though Chrome itself has all of the page (seen in WebView 134). So every few
+    seconds the page itself is asked. When it shows this, Chrome is made to tell it anew, and
+    that's printed.
+
+    It counts only once Android reads it out, at its place on the screen. What the page doesn't
+    show, or leaves out for a screen reader, is never helped along.
+    """
+    name, end, shows = f'"{what}" on the screen', time.time() + seconds * SLOW, False
+    look = min(5, seconds / 2)
+    while True:
         with contextlib.suppress(AssertionError):
-            return until(there, name, 5)
-    raise AssertionError(f'never happened: {name}, though the page itself has it')
+            return until(find, name, look)
+        if time.time() >= end:
+            more_ = ', though the page itself has it' if shows else ''
+            raise AssertionError(f'never happened: {name}{more_}')
+        shows = half_read(what)
+        if shows:
+            print(f'  Android read out only part of the page, without "{what}"', flush=True)
+            told_anew()
+
+
+def says(what: str, seconds: int = 30) -> str:
+    """Wait until the screen says this, and return all it says."""
+    return read_out(lambda: s if what in (s := screen()) else None, what, seconds)
 
 
 def kept(name: str) -> dict[str, str]:
@@ -996,7 +1013,7 @@ def tap_last(name: str) -> None:
         )
         return [[str(x) for x in b] for t, *b in its if t.lower() == name.lower()][-1:]
 
-    m = until(lambda: rests(at), f'"{name}" on the screen')[0]
+    m = read_out(lambda: rests(at), name)[0]
     a, b, c, d = map(int, m)
     tap_at((a + c) // 2, (b + d) // 2)
     settle(0.7)
@@ -1097,7 +1114,7 @@ def tap_like(start: str, what: str = 'text') -> bool:
 
 def tap_first(start: str) -> None:
     """Tap what starts with this, as soon as it's there."""
-    until(lambda: tap_like(start), f'something to tap that starts with "{start}"')
+    read_out(lambda: tap_like(start), start)
 
 
 def reach(name: str, x: float = 0.75) -> None:

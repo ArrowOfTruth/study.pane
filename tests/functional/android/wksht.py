@@ -596,7 +596,7 @@ def plays() -> None:
         tap('10 seconds ahead')
     assert at() == 30
     tap('Play')
-    until(lambda: '0:40 / 0:40' in screen(), 'its end')
+    says('0:40 / 0:40', 20)
     tap('Play')  # again from the start
     until(lambda: red(pixel(shot(), (tablet.w // 2, low()))), 'the start of it')
     tap_at(tablet.w // 2, tablet.h // 2)  # on the picture

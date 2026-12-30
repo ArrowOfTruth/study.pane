@@ -859,7 +859,7 @@ def onedrive() -> None:
         sync()
         assert m.tokens >= had + 2, 'it should get a new pass with the kept sign-in'
         tap('Sign out')
-        until(lambda: 'Sign out of OneDrive?' in screen(), 'the question')
+        says('Sign out of OneDrive?', 20)
         tap_last('Sign out')
         says('Sign in to OneDrive')
         assert 'name="token"' not in m.kept() and here()[WKSHT] == md5(files[WKSHT]), (

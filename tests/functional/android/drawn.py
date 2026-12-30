@@ -125,7 +125,7 @@ def text_of(scale: str) -> Generator[None]:
 def started() -> None:
     """Open the app anew, on its main screen."""
     sh(f'am force-stop {APP}; am start -W -n {APP}/.MainActivity')
-    until(lambda: 'Calendar' in screen(), 'the main screen', 60)
+    says('Calendar', 60)
     settle(2)
 
 
@@ -242,7 +242,7 @@ def phone_large() -> None:
                 names_whole()
                 numbers_level()
             press('back')
-            until(lambda: 'Calendar' in screen(), 'the main screen again', 20)
+            says('Calendar', 20)
             until(
                 lambda: 'Test, part 1' in screen() or (tap_like('Ch 01') and None),
                 'the chapter',
