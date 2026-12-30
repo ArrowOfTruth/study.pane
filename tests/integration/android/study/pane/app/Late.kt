@@ -95,13 +95,15 @@ internal class Late(private val on: Inside) {
     on.main { desk.saves.save() }
     on.wait("a save after $after") { desk.saves.isDone() && !page.isChanged() }
     its.rests()
-    on.main { desk.lasso.on(now = true) }
+    its.loop(isOn = true)
     val around = arrayOf(80f to 290f, 300f to 290f, 300f to 320f, 80f to 320f)
     its.drag(*around, end = MotionEvent.ACTION_UP, to = desk.lasso::touch)
     on.wait("the loop picks it") { desk.lasso.page() == 0 }
+    on.main { Its(desk).call("changed") } // as when the library tells of the save only now
+    check(on.main(desk.lasso::page) == 0) { "the lasso was put away" }
     its.drag(150f to 302f, 150f to 402f, end = MotionEvent.ACTION_UP, to = desk.lasso::touch)
     on.wait("the lasso after $after") { page.undo?.isChanged() == true }
-    on.main { desk.lasso.on(now = false) }
+    its.loop(isOn = false)
     its.rests()
     check(its.places().single().top > 390) { "it wasn't moved: ${its.places()}" }
     its.drag(150f to 390f, 150f to 420f, end = MotionEvent.ACTION_UP, to = desk.rub::touch)

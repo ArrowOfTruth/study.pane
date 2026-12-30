@@ -140,13 +140,11 @@ internal class Redoing(private val on: Inside) {
     on.main { desk.pens.hide() }
     pen(150f to 90f, 150f to 110f, tool = MotionEvent.TOOL_TYPE_ERASER)
     val lasso = desk.lasso
-    on.main { lasso.on(now = true) }
+    its.loop(isOn = true)
     pen(80f to 90f, 300f to 90f, 300f to 130f, 80f to 130f)
     check(lasso.page() == -1) { "it picked what can't be seen" }
-    on.main {
-      lasso.on(now = false)
-      desk.pens.hide()
-    }
+    its.loop(isOn = false)
+    on.main { desk.pens.hide() }
     its.rests()
     has(100f, 200f, 300f)
   }

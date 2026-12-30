@@ -93,7 +93,7 @@ internal class Between(private val on: Inside) {
       its.drag(*around, end = MotionEvent.ACTION_UP, to = lasso::touch)
       on.wait("the loop picks it") { lasso.page() == 0 }
     }
-    on.main { lasso.on(now = true) }
+    its.loop(isOn = true)
     val was = its.places()
     for ((x, y) in listOf(0f to 105f, 400f to 105f, 150f to 20f, 150f to 200f)) {
       picks()
@@ -127,7 +127,7 @@ internal class Between(private val on: Inside) {
     on.wait("a loop whose strokes can't be read is let go") { lasso.visibility != View.VISIBLE }
     on.main { Its(sheet.model).set(MANAGER, to = manager) }
     check(lasso.page() == -1) { "it picked something all the same" }
-    on.main { lasso.on(now = false) }
+    its.loop(isOn = false)
   }
 
   /** Someone who never stops writing: after a minute it's saved in the first short rest. */

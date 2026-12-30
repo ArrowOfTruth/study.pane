@@ -83,7 +83,7 @@ internal class Writing(private val on: Inside) {
   /** The lasso: too small a loop, one that's broken off, and a drag that is. */
   private fun circles() {
     val lasso = desk.lasso
-    on.main { lasso.on(now = true) }
+    its.loop(isOn = true)
     its.drag(90f to 180f, end = MotionEvent.ACTION_UP, to = lasso::touch)
     its.drag(90f to 180f, 300f to 180f, end = MotionEvent.ACTION_CANCEL, to = lasso::touch)
     its.drag(-500f to 180f, 300f to 180f, end = MotionEvent.ACTION_UP, to = lasso::touch)
@@ -108,8 +108,8 @@ internal class Writing(private val on: Inside) {
       lasso.renamed(emptyMap())
       check(lasso.page() == -1) { "it still has what no longer goes by that name" }
       lasso.renamed(emptyMap())
-      lasso.on(now = false)
     }
+    its.loop(isOn = false)
     step(forward = false, count = 2)
   }
 

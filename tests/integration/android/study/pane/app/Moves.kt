@@ -84,7 +84,7 @@ internal class Moves(private val on: Inside) {
 
   /** Draws a loop around everything from one height to another. */
   private fun picks(from: Float, to: Float) {
-    on.main { desk.lasso.on(now = true) }
+    its.loop(isOn = true)
     val top = from - 15
     val bottom = to + 15
     val around = arrayOf(80f to top, 230f to top, 230f to bottom, 80f to bottom)
@@ -189,7 +189,7 @@ internal class Moves(private val on: Inside) {
     strokes(300f)
     saving {
       shifts(300f, to = 400f)
-      on.main { desk.lasso.on(now = false) }
+      its.loop(isOn = false)
       on.main { Its(desk.pens).call("use", Ink.of("PEN 3 #DD0000")) }
       its.pen(100f to 500f, 150f to 500f, 200f to 500f, end = MotionEvent.ACTION_UP)
     }
@@ -348,10 +348,6 @@ internal class Moves(private val on: Inside) {
   /** What's only picked, and not moved yet, is found again too: you can still drag it. */
   private fun stays() {
     saved(300f, 500f)
-    on.main {
-      desk.lasso.on(now = false)
-      Its(desk).call("pick") // or a pen is still in use, and the lasso is put away
-    }
     unknown(isLost = true) { picks(300f, to = 300f) }
     check(on.main(desk.lasso::page) == 0) { "it isn't picked anymore" }
     drags(300f, to = 400f)
@@ -384,7 +380,7 @@ internal class Moves(private val on: Inside) {
   /** A large pencil stroke is in pieces, and a save rounds each: all of it is moved. */
   private fun pencil() {
     strokes()
-    on.main { desk.lasso.on(now = false) }
+    its.loop(isOn = false)
     on.main { Its(desk.pens).call("use", Ink.of("PENCIL 12 #0000DD")) }
     val back = arrayOf(100f to 300f, 210f to 310f, 100f to 325f, 210f to 335f, 100f to 350f)
     its.pen(*back, end = MotionEvent.ACTION_UP)

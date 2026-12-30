@@ -122,6 +122,15 @@ internal class Penned(private val on: Inside, more: Intent.() -> Unit = {}) {
   }
 
   /**
+   * Takes up the lasso as a tap on it does, or the pen before it.
+   *
+   * With a pen still in use, the app puts the lasso away as soon as the library says anything.
+   */
+  fun loop(isOn: Boolean) {
+    on.main { if (desk.lasso.on() != isOn) Its(desk).call("pick") }
+  }
+
+  /**
    * Draws with the pen on the screen itself, as Android hands it over.
    *
    * Its button is held from one of the places on, if at all.
