@@ -1,7 +1,5 @@
 package study.pane.app
 
-import android.app.UiAutomation
-import android.os.ParcelFileDescriptor.AutoCloseInputStream
 import android.os.SystemClock
 import android.util.Log
 import android.view.MotionEvent
@@ -40,7 +38,7 @@ internal class Handing(private val on: Inside) {
       changes("the book beside it", waits = true) { on.main { its.desk.side.toggle() } }
       changes("the screen split", waits = true, does = ::splits)
     } finally {
-      on.uiAutomation.setRotation(UiAutomation.ROTATION_FREEZE_0)
+      turns(isOn = false) // also if one of them failed
     }
     ends()
   }
@@ -143,23 +141,18 @@ internal class Handing(private val on: Inside) {
     live.visibility = if (isOn) View.INVISIBLE else View.VISIBLE
   }
 
-  // these two not on the main thread, which Android's answer needs
   private fun turns(isOn: Boolean) {
-    val way = if (isOn) UiAutomation.ROTATION_FREEZE_90 else UiAutomation.ROTATION_FREEZE_0
-    on.uiAutomation.setRotation(way)
+    on.asks("shell wm user-rotation lock ${if (isOn) 1 else 0}")
   }
 
   /** Puts it on one half of the screen, as from Android's list of apps, or on all of it again. */
   private fun splits(isOn: Boolean) {
     val task = its.screen.taskId
-    val does = if (isOn) "moveToSideStage $task 1" else "exitSplitScreen $task"
-    val said = on.uiAutomation.executeShellCommand("$SPLIT $does")
-    val answer = AutoCloseInputStream(said).use { String(it.readBytes()) }
-    Log.i("pane", "split: $answer")
+    on.asks("$SPLIT " + if (isOn) "moveToSideStage $task 1" else "exitSplitScreen $task")
   }
 
   private companion object {
-    const val SPLIT = "dumpsys activity service SystemUIService WMShell splitscreen"
+    const val SPLIT = "shell dumpsys activity service SystemUIService WMShell splitscreen"
     const val TOP = 60f
     const val APART = 24f
 
@@ -170,8 +163,8 @@ internal class Handing(private val on: Inside) {
     const val STILL = 700L
 
     /** How often it tries that, and how much later each time, in ms. */
-    const val RACES = 10
-    const val LATER = 4L
+    const val RACES = 7
+    const val LATER = 6L
 
     /** How long until the size is as it was, in ms: well within that half second. */
     const val SHORT = 60L
