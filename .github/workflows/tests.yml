@@ -561,9 +561,10 @@ jobs:
     env:
       PANE_AWAY: '${{ github.workspace }}/../away'
     steps:
-      - name: get the code
+      - name: get the code, with every commit and tag, which the changelog is written from
         uses: actions/checkout@v7
         with:
+          fetch-depth: 0
           persist-credentials: false
       - name: use the versions that the first job took
         uses: ./.github/actions/latest

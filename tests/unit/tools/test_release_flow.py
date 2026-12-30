@@ -111,6 +111,15 @@ class Flow(Case):
         self.assertLessEqual({TESTS, RELEASE}, set(self.flows))
         self.assertEqual(ways_in(self.flows), [])
 
+    def test_what_checks_the_changelog_has_the_history(self) -> None:
+        """It's written from the commits and tags, which GitHub leaves out unless it's asked."""
+        its = {
+            k: x for k, x in parts(self.flows[TESTS]).items() if k and 'fetch-depth: 0' not in x
+        }
+        for what in ('github.py own', 'run.py local linux', 'risky.py', 'offer.py'):
+            self.assertIn(what, self.flows[TESTS])
+            self.assertEqual([k for k, x in its.items() if what in x], [], what)
+
     def test_every_planted_way_in_is_found(self) -> None:
         """Each of these would let something out that nobody said yes to."""
         plants = (
