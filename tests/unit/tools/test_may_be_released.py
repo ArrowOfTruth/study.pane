@@ -125,6 +125,9 @@ class Release(Commits):
         ):
             self.gate = gate
             self.refused("it isn't in main, and nobody said that main can have it")
+        self.git('remote', 'add', 'origin', str(self.at))
+        may.main([self.new])
+        self.assertIn("would be refused, since it isn't in main", self.printed.getvalue())
 
     def test_a_second_try(self) -> None:
         """A test that passed only when it was tried again stops it, until it's known why."""

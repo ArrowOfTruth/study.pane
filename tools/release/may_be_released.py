@@ -47,6 +47,7 @@ FLOW = '.github/workflows/tests.yml'
 BRANCH = 'release'
 NONE = '0' * 40
 SAME = "nothing that's installed changed since"
+UNSAID = "it isn't in main, and nobody said that main can have it"
 DAILY = 'there is one release a day at most, and the last one is'
 DAY = dt.timedelta(days=1)
 KNOWN = PANE / 'tests/helpers/known.tries.json'
@@ -134,7 +135,7 @@ def wrong(new: str, old: str) -> tuple[str, list[str]]:
     if not forward(old, 'origin/main'):
         out.append(f'main lacks something that release has ({old[:12]}): merge it into main first')
     if not allowed(new):
-        out.append("it isn't in main, and nobody said that main can have it (risky.py)")
+        out.append(f'{UNSAID} (risky.py)')
     run, version, why = passed(new)
     out += [why] if why else []
     if run and (again := tried_again(run)):
@@ -167,7 +168,7 @@ def main(a: list[str]) -> None:
         sys.exit(__doc__)
     new = git('rev-parse', f'{a[0]}^{{commit}}')
     version, why = wrong(new, a[1] if len(a) == 2 else stands(installed.last(new)))
-    if len(a) == 1 and (later := [x for x in why if x.startswith((SAME, DAILY))]):
+    if len(a) == 1 and (later := [x for x in why if x.startswith((SAME, DAILY, UNSAID))]):
         for x in later:
             print(f'A release would be refused, since {x}. The rest is rehearsed all the same.')
         why = [x for x in why if x not in later]
