@@ -433,7 +433,7 @@ def middle(name: str) -> str:
 
     To tap it from the tablet itself, as fast as it can.
     """
-    a, b, c, d = read_out(lambda: bounds(name), name)
+    a, b, c, d = read_out(lambda: sized(bounds(name)), name)
     return f'{(a + c) // 2} {(b + d) // 2}'
 
 
@@ -570,6 +570,35 @@ def rests[T](at: Callable[[], T]) -> T | None:
     """
     was = at()
     return was if was and at() == was else None
+
+
+def sized(at: list[int] | None) -> list[int] | None:
+    """Return this rectangle, or None for one without a size: Android's for what's out of sight."""
+    return at if at is not None and at[2] > at[0] and at[3] > at[1] else None
+
+
+def type_in(name: str) -> list[int]:
+    """Tap a box to type in, and return where it is once the keyboard is up and nothing moves.
+
+    What it's in makes room for the keyboard, up to 3 seconds later on a slow tablet, and in more
+    than one step: it goes up, and can then get lower, and scroll. So it has to be above the
+    keyboard, and at the same place before and after the whole screen is still.
+    """
+    tap(name)
+
+    def still() -> list[int] | None:
+        if 'mInputShown=true' not in sh('dumpsys input_method'):
+            return None
+        keys = re.search(
+            r'touchable region=SkRegion\(\(\d+,(\d+),', sh('dumpsys window InputMethod')
+        )
+        was = sized(bounds(name))
+        if keys is None or was is None or was[3] > int(keys[1]):
+            return None
+        settle(0.3)
+        return was if bounds(name) == was else None
+
+    return until(still, f'"{name}" at rest above the keyboard')
 
 
 def tap(name: str) -> None:
@@ -1003,16 +1032,16 @@ def here(at: Path | None = None) -> dict[str, str]:
 
 
 def tap_last(name: str) -> None:
-    """Return the last thing of this name: a dialog's button, not the one under it."""
+    """Tap the last thing of this name: a dialog's button, not the one under it."""
 
-    def at() -> list[list[str]]:
+    def at() -> list[list[int]]:
         its = re.findall(
             r'<node[^>]* text="([^"]*)"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', dump()
         )
-        return [[str(x) for x in b] for t, *b in its if t.lower() == name.lower()][-1:]
+        last = [[int(v) for v in b] for t, *b in its if t.lower() == name.lower()][-1:]
+        return last if last and sized(last[0]) is not None else []  # never one under it instead
 
-    m = read_out(lambda: rests(at), name)[0]
-    a, b, c, d = map(int, m)
+    a, b, c, d = read_out(lambda: rests(at), name)[0]
     tap_at((a + c) // 2, (b + d) // 2)
     settle(0.7)
 

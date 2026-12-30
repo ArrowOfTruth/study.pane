@@ -75,6 +75,7 @@ from kit import (
     tap_like,
     top,
     type_,
+    type_in,
 )
 from where import sure
 
@@ -257,13 +258,17 @@ def swatches() -> None:
     """
 
     def place() -> tuple[int, int, int, int]:
-        """Return where the swatches are, or the spectrum: under the two words, and as wide."""
+        """Return where the swatches are, or the spectrum: under the two words, and as wide.
+
+        Not while the keyboard is up: the words can be out of sight then, and have no place.
+        """
         a, b = (
             [int(v) for v in m]
             for w in ('Swatches', 'Spectrum')
             for m in re.findall(rf'text="{w}"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', dump())
         )
         dp = (a[3] - a[1]) / 40  # they're 40 high
+        assert dp > 0, 'the two words are out of sight'
         return a[0], round(a[3] + 14 * dp), b[2], round(a[3] + (14 + 284) * dp)
 
     def cell(across: int, down: int) -> tuple[int, int]:
@@ -310,12 +315,12 @@ def swatches() -> None:
     tap_at(*cell(0, 3))
     settle(0.7)
     assert like(0, 0, 0.75), ('a gray', code())
-    before = place()
-    tap('Hex')
-    until(typing, 'the keyboard, for the number')
-    # the box moves up for it, and a tap beside the box would close it
-    until(lambda: place() != before and rests(place), 'the box at rest above the keyboard')
-    tap_at(*cell(8, 6))
+    # the box moves for the keyboard, and can scroll, with the two words out of sight. A swatch
+    # goes along with the number under it
+    (x, y), before = cell(8, 6), sure(bounds('Hex'))[1]
+    y += type_in('Hex')[1] - before
+    assert y > 0, 'the swatch is out of sight'
+    tap_at(x, y)
     until(lambda: not typing(), 'the keyboard gone, once a swatch is touched')
     assert like(210, 1, 1), ('the swatch touched while typing', code())
     first = code()
@@ -344,8 +349,7 @@ def swatches() -> None:
 
     favorite(2, change=True)
     tap('Any color')
-    tap('Hex')
-    until(typing, 'the keyboard again')
+    type_in('Hex')
     tap('#{:02X}{:02X}{:02X}'.format(*first))  # one of the last ones used
     settle(0.7)
     assert code() == first, ('the last one before', code())

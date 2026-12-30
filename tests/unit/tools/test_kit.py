@@ -101,3 +101,48 @@ class Kit(Case):
         with self.assertRaisesRegex(AssertionError, 'never happened: "Play" on the screen$'):
             kit.says('Play')
         self.assertGreaterEqual(self.now, 30 * device.SLOW)
+
+    def test_the_last_of_a_name_that_is_out_of_sight_is_not_tapped(self) -> None:
+        """It fails then: the one before it is another box's, under this one."""
+        done = '<node text="Done" bounds="{}" />'
+        two = done.format('[10,10][30,30]') + done.format(GONE)
+        self.instead(kit, look_now=lambda: two)
+        with self.assertRaisesRegex(AssertionError, 'never happened: "Done" on the screen'):
+            kit.tap_last('Done')
+        self.assertEqual(self.taps, [])
+
+    def typed_in(self, *places: str) -> list[int]:
+        """Type in Hex, with the keyboard at 720. Each look finds the next place, then the last."""
+        left = list(places)
+
+        def look() -> str:
+            now = left.pop(0) if len(left) > 1 else left[0]
+            return NODE.format('Hex').replace('[24,94][96,166]', now)
+
+        self.instead(
+            kit,
+            look_now=look,
+            sh=lambda asks: (
+                'touchable region=SkRegion((0,720,1920,1200))'
+                if 'window' in asks
+                else 'mInputShown=true'
+            ),
+        )
+        return kit.type_in('Hex')
+
+    def test_a_box_to_type_in_is_waited_for_until_it_is_at_rest(self) -> None:
+        """It goes up for the keyboard, and then again: only the last place counts."""
+        self.assertEqual(
+            self.typed_in(*['[789,817][928,858]'] * 3, '[789,580][928,621]', '[789,442][928,483]'),
+            [789, 442, 928, 483],
+        )
+
+    def test_a_box_to_type_in_that_stays_under_the_keyboard_fails(self) -> None:
+        """What's typed there couldn't be seen."""
+        with self.assertRaisesRegex(AssertionError, '"Hex" at rest above the keyboard'):
+            self.typed_in('[789,817][928,858]')
+
+    def test_a_box_to_type_in_that_is_out_of_sight_fails(self) -> None:
+        """Android gives it a place without a size."""
+        with self.assertRaisesRegex(AssertionError, '"Hex" at rest above the keyboard'):
+            self.typed_in(*['[789,817][928,858]'] * 2, GONE)
