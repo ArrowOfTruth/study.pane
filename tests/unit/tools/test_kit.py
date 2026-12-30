@@ -8,6 +8,7 @@ import kit
 from standins import Case
 
 NODE = '<node text="" content-desc="{}" bounds="[24,94][96,166]" />'
+GONE = '[0,0][0,0]'
 
 
 class Kit(Case):
@@ -68,6 +69,13 @@ class Kit(Case):
         kit.tap('Play')
         self.assertEqual((self.taps, self.anew), ([(60, 130)], 1))
         self.assertIn('only part of the page, without "Play"', self.printed.getvalue())
+
+    def test_a_button_without_a_place_on_the_screen_fails(self) -> None:
+        """Android names one that's off the screen too, with no size: it can't be pressed."""
+        self.instead(kit, look_now=lambda: NODE.format('Play').replace('[24,94][96,166]', GONE))
+        with self.assertRaisesRegex(AssertionError, 'never happened: "Play" on the screen'):
+            kit.tap('Play')
+        self.assertEqual(self.taps, [])
 
     def test_what_the_page_does_not_have_fails(self) -> None:
         """A button that isn't there is never helped along."""

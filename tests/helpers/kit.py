@@ -575,22 +575,18 @@ def tap(name: str) -> None:
 
     def at() -> list[int] | None:
         x = dump()
-        m = next(
-            filter(
-                None,
-                (
-                    re.search(
-                        r'<node[^>]* '
-                        rf'{what}="{re.escape(name)}"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),'
-                        r'(\d+)\]"',
-                        x,
-                    )
-                    for what in ('content-desc', 'text')
-                ),
-            ),
-            None,
-        )  # a box before its label
-        return m and [(int(m[1]) + int(m[3])) // 2, (int(m[2]) + int(m[4])) // 2]
+        its = [
+            [int(v) for v in m]
+            for what in ('content-desc', 'text')  # a box before its label
+            for m in re.findall(
+                rf'<node[^>]* {what}="{re.escape(name)}"[^>]*bounds="\[(\d+),(\d+)'
+                r'\]\[(\d+),(\d+)\]"',
+                x,
+            )
+        ]
+        return next(
+            ([(a + c) // 2, (b + d) // 2] for a, b, c, d in its if c > a and d > b), None
+        )  # one off the screen has no size
 
     x, y = read_out(lambda: rests(at), name)
     tap_at(x, y)
