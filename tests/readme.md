@@ -51,7 +51,7 @@ This repo is public, so GitHub's standard computers are free, and do the heavy w
 9. **Tests that fail now and then are repeated there,** many at once. Only one that has to be watched up close is repeated here.
 10. **Only GitHub's standard computers are used.** The larger ones cost money in a public repo too.
 
-How: `python tools/release/github.py check <branch> "<what changed>"` runs every test there that the change touches (`tools/release/touched.py`) and that hasn't passed on this very code. `final <branch> "<what changed>"` runs them all on the commit as it is, before a release, `night` says what the last night showed, and `repeat <branch> <test> <times>` runs one over and over. A push starts nothing by itself, on no branch but `release`.
+How: `python tools/release/github.py check <branch> "<what changed>"` runs every test there that the change touches (`tools/release/touched.py`) and that hasn't passed on this very code. `final <branch> "<what changed>"` runs them all on the commit as it is, before a release, `night` says what the last night showed, and `repeat <branch> <test> <times>` runs one over and over. A push starts nothing by itself, on no branch but `release`. When something in the change is risky (`tools/release/risky.py`), `check` says so, and `main` has to wait for a yes.
 
 If this repo ever becomes private, each run there uses up a free amount. The full set of tests then runs here before a push to `main`, and GitHub runs it only at night or when asked.
 

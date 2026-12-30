@@ -38,9 +38,9 @@ def job(n: int, name: str, went: str, status: str = 'completed') -> dict[str, An
 
 
 LAST = {'all', 'gate'}  # the jobs of tests.yml that need every test to have passed
-PREPARE = {'plan', 'made-up'}  # and the ones that test nothing themselves
+PREPARE = {'plan', 'made-up', 'risk'}  # and the ones that test nothing themselves
 # what comes after the mark, and a rehearsal, which has a run of its own: they hand nothing over
-BESIDE = {'offer', 'tonight', 'rehearsal'}
+BESIDE = {'offer', 'tonight', 'rehearsal', 'allow'}
 
 
 def jobs(flow: str) -> dict[str, tuple[set[str], str]]:
@@ -194,9 +194,10 @@ class Running(GitHub):
     def test_whether_a_commit_has_passed(self) -> None:
         """Whether a commit has passed."""
         self.assertFalse(github.passed('abc'), 'GitHub does not have it')
-        its = {'statuses': [{'context': github.GATE, 'state': 'success'}]}
+        its = {'statuses': [{'context': github.TESTED, 'state': 'success'}]}
         self.programs.does = lambda _: json.dumps(its)
         self.assertTrue(github.passed('abc'))
+        self.assertFalse(github.passed('abc', github.GATE), 'main waits for a yes')
 
 
 class Checking(GitHub):
@@ -218,7 +219,7 @@ class Checking(GitHub):
             DEV=True,
             git=self.git,
             changes=lambda: self.open,
-            passed=lambda _: True,
+            passed=lambda *_: True,
         )
         self.instead(github.find_private, stop=lambda: None)
         self.wrote: list[list[str]] = []
@@ -328,7 +329,7 @@ class Checking(GitHub):
     def test_only_words_changed(self) -> None:
         """Only words changed."""
         self.record = DONE
-        self.instead(github, passed=lambda _: False)
+        self.instead(github, passed=lambda *_: False)
         self.assertEqual(self.check(), 0)
         self.assertFalse(self.asked()['app'])
 
@@ -374,6 +375,22 @@ class Checking(GitHub):
         self.programs.does = lambda _: 1
         self.assertEqual(github.yours(), 1)
         self.assertIn('does not get along', self.printed.getvalue())
+
+    def test_a_risky_change_waits_for_a_yes(self) -> None:
+        """It says what's risky, where to see the change, and which one a yes is for."""
+        self.instead(github, passed=lambda _, mark='': mark != github.GATE)
+        its: list[tuple[str, str, str]] = [('saving', 'a.ts', '')]
+        self.instead(github.risky, risks=lambda *_: its, start=lambda _: 'b' * 40)
+        self.instead(github.risky, name_of=lambda *_: 'thisverychange')
+        self.assertEqual(github.yours(), 0)
+        said = self.printed.getvalue()
+        self.assertIn("needs the human developer's yes", said)
+        self.assertIn(f'/compare/{"b" * 12}...', said)
+        self.assertIn('A yes is for the change thisverychange, commit ', said)
+        self.assertNotIn('git push origin main', said)
+        its.clear()
+        self.assertEqual(github.yours(), 0)
+        self.assertIn('git push origin main', self.printed.getvalue())
 
     def test_one_test_again_and_again(self) -> None:
         """One test again and again."""
@@ -684,8 +701,9 @@ class OnGitHub(Case):
         self.assertEqual(its['windows'], 'a b')
 
     def test_a_night_with_nothing_new(self) -> None:
-        """Nothing is tested when a night had just that already, nor in a rehearsal."""
-        for how in ({'KIND': 'night', 'SAME': 'true'}, {'KIND': 'rehearsal'}):
+        """Nothing is tested when a night had just that already, nor in a rehearsal or a yes."""
+        idle = ({'KIND': 'night', 'SAME': 'true'}, {'KIND': 'rehearsal'}, {'KIND': 'yes'})
+        for how in idle:
             its = self.planned(**how)
             self.assertEqual((its['windows'], its['tablet'], its['app']), ('', '[]', 'false'))
             self.assertEqual((its['idle'], its['measure']), ('true', 'false'))

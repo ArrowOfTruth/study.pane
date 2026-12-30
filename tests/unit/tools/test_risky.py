@@ -4,14 +4,18 @@ Each kind of it is planted here in a made-up change, and so is what only looks l
 """
 
 import json
+import re
 from typing import override
 
+import github
+import may_be_released
 import risky
-from standins import Commits
+from standins import PANE, Commits
 
 SAVES = 'apps/windows/progress.ts'
 SHOWS = 'apps/shared/page/map.ts'
 TEST = 'tests/unit/tools/test_a.py'
+FLOW = PANE / '.github/workflows/tests.yml'
 NO, TYPE = 'noqa', 'type'  # apart, so nothing takes a made-up exception for a real one
 CHECKED = """class A:
     def test_one(self):
@@ -276,3 +280,56 @@ class Change(Commits):
         said = self.printed.getvalue()
         self.assertIn('1 of 2 would wait for a yes\n  saving: 1\n', said)
         self.stops('python tools/release/risky.py', risky.main, ['--help'])
+
+
+def open_gate(flow: str) -> list[str]:
+    """Return how tests.yml would let main have a risky change that nobody said yes to."""
+    risk, allow = (
+        flow[flow.index(f'\n  {x}:') : flow.index(f'\n  {y}:')]
+        for x, y in (('risk', 'allow'), ('allow', 'own'))
+    )
+    mark = f"context='{may_be_released.GATE}'"
+    steps = [x for x in re.split(r'\n +- (?=name:)', flow.replace(allow, '')) if mark in x]
+    asks = 'exit 1; }'
+    out = {
+        "main's list decides": 'git worktree add -q --detach "$at" origin/main' in risk
+        and not re.search(r'python3 (?!"\$at/)', risk),
+        'what cannot be told is risky': 'else echo "risky=true"' in risk
+        and risk.count('risky=false') == 1,
+        'the mark is only for what is not risky': len(steps) == 1
+        and " && needs.risk.outputs.risky == 'false'\n" in steps[0],
+        'a yes is for this very change': '[ "$YES" = "$CHANGE" ] || {' in allow
+        and '[ -n "$CHANGE" ] &&' in allow,
+        'its tests have passed': "'success github-actions\\[bot\\]'" in allow
+        and f'"{github.TESTED}"' in allow,
+        'a no ends it before the mark': allow.count(asks) == 2
+        and allow.count(mark) == 1
+        and allow.rindex(asks) < allow.index(mark),
+        'only a run of a yes gives it': "\n    if: inputs.kind == 'yes'\n" in allow,
+    }
+    return [what for what, holds in out.items() if not holds]
+
+
+class Mark(Commits):
+    """How tests.yml gives the mark that main asks for."""
+
+    def test_every_planted_hole_is_found(self) -> None:
+        """As it is, it has none. Each of these would make one."""
+        flow = FLOW.read_text(encoding='utf-8')
+        self.assertEqual(open_gate(flow), [])
+        for was, now in (
+            ('--detach "$at" origin/main', '--detach "$at" HEAD'),
+            (
+                'python3 "$at/tools/release/risky.py" "$GITHUB_SHA"',
+                'python3 tools/release/risky.py',
+            ),
+            ('else echo "risky=true"', 'else echo "risky=false"'),
+            (" && needs.risk.outputs.risky == 'false'", ''),
+            ('[ "$YES" = "$CHANGE" ] ||', 'true ||'),
+            ('[ -n "$CHANGE" ] && ', ''),
+            ("'success github-actions\\[bot\\]'", "'success .*'"),
+            ("if: inputs.kind == 'yes'", 'if: always()'),
+            ('exit 1; }', 'true; }'),
+        ):
+            self.assertIn(was, flow)
+            self.assertNotEqual(open_gate(flow.replace(was, now)), [], was)

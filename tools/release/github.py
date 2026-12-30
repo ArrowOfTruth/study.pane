@@ -45,7 +45,8 @@ branch: a correction is one more commit. What comes back is written down here as
 here, so it's the same rule wherever a test ran. When the code is as the published standards want
 it, and every test that the change touches has passed on the last commit, GitHub lets main have it:
 push main, and the branch can go. GitHub refuses a push to main of any commit that hasn't been
-marked as tested (GATE, by the last job of .github/workflows/tests.yml). A push to main starts
+marked as tested (GATE, by the last job of .github/workflows/tests.yml). What's risky in a change
+(risky.py) holds that mark back until the human developer has said yes to it. A push to main starts
 nothing, and neither does one to a branch: that's how unfinished work is kept safe.
 
 Every night, all of main is tested, if it or one of the newest parts changed. GitHub goes only by
@@ -88,6 +89,7 @@ import kinds
 import may_be_released
 import package
 import passed_tests as tested
+import risky
 import touched
 from repo import DEV, PANE, REPO, digest, files, git
 from where import utf8
@@ -102,7 +104,9 @@ ABOUT = {
 }  # tests/<type>/android/<this>.py
 TIMES = '.github/seconds.per.test.json'
 # the mark that main waits for: this name is in main's protection on GitHub too
-GATE = 'tested, so main can have it'
+GATE = may_be_released.GATE
+# the same run gives this first: when something in the change is risky, main waits for a yes too
+TESTED = 'every test this change touches has passed'
 # whether the virtual tablet runs there too. It needs a public repo's computers, with 4 processors
 # and 16 GB: with 2 and 8 it froze
 TABLET: bool = True
@@ -259,9 +263,9 @@ def plan() -> None:
     """Say what a run has to do, and share it out over the computers.
 
     KIND says what kind of run it is: asked (only what ASK says), final (every test on a commit as
-    it is), night (the same, on the newest of everything), or rehearsal (no test at all). NEWER is
-    whether there are newer parts than the commit has. Then nothing is marked: what passed isn't
-    that commit.
+    it is), night (the same, on the newest of everything), rehearsal, or yes (no test at all).
+    NEWER is whether there are newer parts than the commit has. Then nothing is marked: what
+    passed isn't that commit.
     """
     kind = os.environ.get('KIND') or 'asked'
     every = kind in ('final', 'night') and os.environ.get('SAME') != 'true'
@@ -563,6 +567,17 @@ def yours() -> int:
             f'{(PANE / tested.YOURS).as_posix()} says why.'
         )
         return 1
+    sha = git('rev-parse', 'HEAD')
+    if not passed(sha, GATE):
+        since = risky.start(sha)
+        if its := risky.risks(sha, since):
+            print(
+                "\nmain can't have it yet: something in it needs the human developer's yes, once "
+                f'they have seen it.\n{risky.told(its)}\nThe change: '
+                f'https://github.com/{REPO}/compare/{since[:12]}...{sha[:12]}\n'
+                f'A yes is for the change {risky.name_of(sha, since)}, commit {sha}.'
+            )
+            return 0
     print('Next, unless there is more to do: git push origin main')
     return 0
 
@@ -610,13 +625,13 @@ def keep(message: str, footers: list[str] | None = None) -> None:
         git('commit', '-q', '-m', f'{message}\n\n' + '\n'.join([*(footers or []), SIGNED.strip()]))
 
 
-def passed(sha: str) -> bool:
-    """Whether GitHub has seen this very commit pass, so that main can have it."""
+def passed(sha: str, mark: str = TESTED) -> bool:
+    """Whether GitHub has seen this very commit pass. With GATE: whether main can have it."""
     said = gh(
         'api', f'repos/{REPO}/commits/{sha}/status', check=False
     )  # nothing, for one that GitHub doesn't have
     return any(
-        c['context'] == GATE and c['state'] == 'success'
+        c['context'] == mark and c['state'] == 'success'
         for c in json.loads(said or '{}').get('statuses', [])
     )
 
@@ -813,8 +828,8 @@ def final(branch: str, changed: str) -> int:
     print(f'Every test has passed on {sha}, in run {number}: version {version}.')
     changelog.main(['next'])
     print(
-        "\nIt's released by: git push origin "
-        f'{sha[:12]}:refs/heads/release, once the human developer has said yes to that version.'
+        f"\nIt's released by: git push origin {sha[:12]}:refs/heads/release. Only the very first "
+        "one is asked for: what's in main has had its yes (risky.py)."
     )
     return 0
 
@@ -908,8 +923,9 @@ def test() -> None:
     assert len(its) <= TABLETS and {*names, *kinds.inside()} <= set(every), 'measured too'
     assert all('Android tablet' in x['name'] and ', measured: ' in x['name'] for x in its)
     flow = (PANE / '.github/workflows/tests.yml').read_text(encoding='utf-8')
-    for mark in (GATE, may_be_released.READY):
-        assert flow.count(f"-f context='{mark}'") == 1, 'the last job of tests.yml gives that mark'
+    for mark, times_ in ((GATE, 2), (TESTED, 1), (may_be_released.READY, 1)):
+        said = flow.count(f"-f context='{mark}'")
+        assert said == times_, 'the last job of tests.yml gives each, and a yes gives GATE too'
     a = ask({'windows': 'w', 'tablet': 't'}, {'windows': ['x'], 'tablet': []}, {})
     assert a['app'] and a['tablet'] == [] and a['windows'] == ['x'], (
         'the app is signed at the end, whatever was left'

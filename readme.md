@@ -211,10 +211,10 @@ Every test is in the folder of its type. What it needs (`linux`, `windows`, `tab
 
 GitHub shows `release` first, so what you see there is the version you can download. Work goes to `main`, not to `release`: `git switch main`.
 
-1. Each change has a small branch of its own, and goes into `main` once the tests it touches have passed.
+1. Each change has a small branch of its own, and goes into `main` once the tests it touches have passed. A risky one also needs a person's yes, after they've seen it: one about how your writing, progress, or settings are saved and synced, about signing in, about updates and releases, one that takes out or loosens a test, or one with a part that wasn't used before. [A program decides](tools/release/readme.md) which ones those are.
 2. Every night, GitHub runs every test on `main`.
 3. When something changed that's installed on a device, a commit of `main` is picked, and every test runs on that very code.
-4. Once a person has approved it, `release` moves forward to that commit. GitHub then signs the Android app, tags the version, and puts it out.
+4. When all of them passed, `release` moves forward to that commit, at most once a day unless something could be lost or it corrects a security fault. GitHub then signs the Android app, tags the version, and puts it out.
 
 An urgent correction starts from `release`, and goes into `main` as well. [`changelog.md`](changelog.md) says what changed in each version, and what isn't out yet.
 
