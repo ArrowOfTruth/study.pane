@@ -496,6 +496,8 @@ def start(branch: str, sha: str, changed: str, asks: dict[str, Any] | None) -> t
     The commit is on the branch there. Each part is told as soon as it has ended. Returns (the
     run's id, whether all of it passed).
     """
+    its = "the run's title and what it asks for"  # everyone can read both
+    find_private.stop_text(its, '\n'.join([branch, changed, json.dumps(asks)]))
     had, run = {r['id'] for r in runs(sha)}, None
     gh(
         'workflow',

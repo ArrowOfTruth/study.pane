@@ -108,6 +108,7 @@ class GitHub(Case):
         self.programs = Programs(self.gh)
         self.instead(github.subprocess, run=self.programs.run)
         self.instead(github.time, sleep=self.waits.append)
+        self.instead(github.find_private, words=lambda: ['Dr. Lark'])
         self.enterContext(mock.patch.dict(os.environ))
         os.environ.pop('ASK', None)
 
@@ -186,6 +187,21 @@ class Running(GitHub):
         self.assertIn('https://github.com/x/runs/7', said)
         self.assertEqual(said.count('success   the windows (3 min)'), 1)
         self.assertNotIn('not needed', said)
+
+    def test_a_run_with_something_private_is_never_started(self) -> None:
+        """A run with something private in its title, its branch, or what it asks for."""
+        for branch, changed, asks in (
+            (BRANCH, 'what Dr. Lark asked for', {}),
+            ('fix/dr-lark-7k3m9x2p', 'x', {}),
+            (BRANCH, 'x', {'windows': 'dr.lark'}),
+        ):
+            self.stops(
+                "In the run's title and what it asks for",
+                github.start,
+                *(branch, 'abc', changed, asks),
+            )
+        self.assertEqual(self.started, [])
+        self.assertNotIn('Lark', self.printed.getvalue())
 
     def test_it_says_what_went_wrong(self) -> None:
         """It says what went wrong."""
