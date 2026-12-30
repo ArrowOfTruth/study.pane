@@ -596,6 +596,103 @@ class LettingIn(Newer):
         self.assertFalse(updates.LET_IN.exists())
 
 
+class Flaws(Newer):
+    """Which known security flaws there are in what's used."""
+
+    said: dict[str, list[dict[str, object]]]
+
+    @override
+    def setUp(self) -> None:
+        super().setUp()
+        self.said, real = {}, updates.answer
+        self.put(
+            'package-lock.json',
+            '{"packages": {"": {}, "node_modules/a/node_modules/tar": {"version": "7.5.0"}}}',
+        )
+
+        def answer(url: str) -> object:
+            if '/advisories?' not in url:
+                return real(url)
+            return [
+                a
+                for name, its in self.said.items()
+                if f'{name}%40' in url and 'reviewed' in url
+                for a in its
+            ]
+
+        self.instead(updates, answer=answer)
+
+    def flaw(self, name: str, *ranges: tuple[str, str | None], **more: object) -> None:
+        """Make up a flaw of a package: where it is, and which version corrects it."""
+        self.said.setdefault(name, []).append(
+            {
+                'severity': 'medium',
+                'html_url': 'https://x/1',
+                'withdrawn_at': None,
+                'vulnerabilities': [
+                    {
+                        'package': {'name': name},
+                        'vulnerable_version_range': where,
+                        'first_patched_version': then,
+                    }
+                    for where, then in ranges
+                ],
+                **more,
+            }
+        )
+
+    def test_none(self) -> None:
+        """None."""
+        self.assertEqual(updates.say_flaws(), 0)
+        self.assertIn('No known security flaw', self.printed.getvalue())
+
+    def test_one_that_a_part_of_a_part_has(self) -> None:
+        """One that a part of a part has, with the worst, and what corrects them all."""
+        self.flaw('tar', ('>= 5.0.0, < 6.0.0', '6.0.0'), ('>= 7.0.0, < 7.5.2', '7.5.2'))
+        self.flaw('tar', ('<= 7.5.9', '7.5.10'), severity='high', html_url='https://x/2')
+        self.flaw('tar', ('> 7.0.0', None), severity='low')
+        self.flaw('tar', ('= 7.5.0', '9.0.0'), withdrawn_at=OLD)
+        self.flaw('pillow', ('<= 1.0', None))
+        self.flaw('ruff', ('< 1.1', '1.1'))
+        self.assertEqual(updates.say_flaws(), 3)
+        said = self.printed.getvalue()
+        self.assertIn(
+            'SECURITY tar 7.5.0: 3 known, the last of them corrected in 7.5.10, '
+            '1 not corrected yet. The worst: high, https://x/2',
+            said,
+        )
+        self.assertIn('SECURITY pillow 1.0: 1 known, 1 not corrected yet', said)
+        self.assertIn('ruff 1.0: 1 known, the last of them corrected in 1.1. The', said)
+
+    def test_a_full_answer_is_asked_in_halves(self) -> None:
+        """An answer can only have 100, so then fewer parts are asked for at a time."""
+        for _ in range(60):
+            self.flaw('a', ('< 2', '2'))
+            self.flaw('b', ('< 2', '2'))
+        real = updates.answer
+        self.instead(updates, answer=lambda url: real(url)[:100])
+        found = updates.listed_flaws('npm', {'a': {'1'}, 'b': {'1'}})
+        self.assertEqual({k: len(v) for k, v in found.items()}, {('a', '1'): 60, ('b', '1'): 60})
+
+    def test_node_says_it_itself(self) -> None:
+        """Node's own list says which versions correct a flaw."""
+        self.site.has[updates.NODE] = json.dumps(
+            [
+                {'version': 'v26.16.0', 'date': '2026-12-29', 'security': True},
+                {'version': 'v26.15.1', 'date': '2026-12-17', 'security': True},
+            ]
+        )
+        self.assertEqual(updates.say_flaws(), 1)
+        self.assertIn('Node 26.15.1: 26.16.0 corrects one', self.printed.getvalue())
+
+    def test_when_it_cannot_be_looked_up(self) -> None:
+        """That's said, and isn't taken for none."""
+        self.site.has[updates.NODE] = OSError('gone')
+        self.instead(updates.time, sleep=lambda _: None)
+        self.assertEqual(updates.say_flaws(), -1)
+        self.assertIn('COULD NOT LOOK for security flaws', self.printed.getvalue())
+
+
 class Started(Newer):
     """Made-up programs, for what starts some."""
 
@@ -779,6 +876,7 @@ class Commands(Case):
             updates,
             latest=lambda *a: did.append(('latest', *a)),
             report=lambda: did.append('report'),
+            say_flaws=lambda: did.append('flaws') or len(did) % 2,
             hold=lambda *a: did.append(a),
             let=lambda *a: did.append(a),
             test=lambda: did.append('test'),
@@ -802,10 +900,13 @@ class Commands(Case):
                 ('x', '1', 'why'),
                 ('x', '1', 'why', 'yes'),
                 'report',
+                'flaws',
                 'test',
             ],
         )
         self.assertEqual(self.printed.getvalue(), 'java=27\nlint=24.0\n')
+        self.stops('0', updates.main, ['flaws'])
+        self.stops('1', updates.main, ['flaws'])
         self.stops('python tools/build/updates.py', updates.main, ['what'])
 
     def test_a_fault_in_its_own_cases_is_said(self) -> None:

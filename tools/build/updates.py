@@ -11,9 +11,10 @@ KEEP IT THIS WAY. It's on purpose: don't put a version, a range, or a lock on an
 safe", and don't make the wait longer or shorter.
 
     python tools/build/updates.py                      what's newer than what the last build had,
-        and what waits (seconds; changes nothing)
+        what waits, and what has a known security flaw (seconds; changes nothing)
     python tools/build/updates.py latest         take the newest of everything that has waited.
         tools/release/github.py check does it first, and so does GitHub at every push to main
+    python tools/build/updates.py flaws          only the known security flaws in what's used
     python tools/build/updates.py let-in <name> <version> <why> <yes>     take one version without
         the wait, such as one that corrects a security flaw. <yes> is what the human developer
         said, and when: without their yes, it waits
@@ -78,6 +79,7 @@ import tempfile
 import threading
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
 from collections.abc import Callable, Collection, Mapping
@@ -98,6 +100,7 @@ FLOWS = sorted((PANE / '.github').rglob('*.yml'))
 PACKAGE, INSTALLER = PANE / 'tools/build/package.py', PANE / 'tools/build/installer'
 HELD = PANE / 'tools/build/updates.held.json'  # { name: { version: what it broke } }
 LET_IN = PANE / 'tools/build/updates.let.in.json'  # { name: { version: { why, yes } } }
+BAD = ('critical', 'high', 'medium', 'low')  # how bad a security flaw is, the worst first
 SET_UP = PANE / 'tools/build/set.up.json'  # what .github sets up on each computer
 WAIT = dt.timedelta(days=3)  # how long a version has been out before it's taken
 NEEDS = PANE / 'tests/helpers/requirements.txt'
@@ -903,7 +906,7 @@ def report(only: str = '') -> list[tuple[str, str, str, str]]:
     return new
 
 
-# ---- every part there is
+# ---- a version with a known security flaw
 
 
 def parts_of(lock: Path) -> dict[str, set[str]]:
@@ -918,7 +921,7 @@ def parts_of(lock: Path) -> dict[str, set[str]]:
 
 
 def used() -> dict[str, dict[str, set[str]]]:
-    """Return everything in use that has a list: {kind: {name: versions}}."""
+    """Return everything in use that GitHub's list of flaws can know: {kind: {name: versions}}."""
     npm: dict[str, set[str]] = {}
     for its in (parts_of(PANE / 'package-lock.json'), parts_of(INSTALLER / 'package-lock.json')):
         for name, there in its.items():
@@ -930,6 +933,99 @@ def used() -> dict[str, dict[str, set[str]]]:
         'pip': {n: {v} for n, v in (*python_list(CHECKERS), *python_list(NEEDS))},
         'maven': {f'{g}:{a}': {v} for (g, a), (v, _, _) in listed().items()},
     }
+
+
+def within(v: str, limits: str) -> bool:
+    """Say whether a version is in a range as GitHub's list has it, such as >= 7.0.0, < 7.8.6."""
+    holds = {
+        '<': lambda a, b: a < b,
+        '<=': lambda a, b: a <= b,
+        '>': lambda a, b: a > b,
+        '>=': lambda a, b: a >= b,
+        '=': lambda a, b: a == b,
+    }
+    return all(
+        holds[sign](order(v), order(than))
+        for sign, than in (x.split() for x in limits.split(',') if x.strip())
+    )
+
+
+def said_flaws(kind: str, asked: list[str]) -> list[dict[str, Any]]:
+    """Return what GitHub's list has about these: name@version. Everyone can ask it, for free."""
+    out: list[dict[str, Any]] = []
+    for sort in ('reviewed', 'malware'):
+        these = urllib.parse.quote(','.join(asked), safe=',')
+        url = f'{GITHUB}/advisories?ecosystem={kind}&type={sort}&per_page=100&affects={these}'
+        said = answer(url)
+        if len(said) == 100 and len(asked) > 1:  # as many as one answer can have
+            half = len(asked) // 2
+            return said_flaws(kind, asked[:half]) + said_flaws(kind, asked[half:])
+        out += said
+    return out
+
+
+def listed_flaws(kind: str, its: dict[str, set[str]]) -> dict[tuple[str, str], list[list[str]]]:
+    """Return GitHub's known flaws: {(name, version): [[how bad, corrected in, address]]}."""
+    out: dict[tuple[str, str], list[list[str]]] = {}
+    asked = [f'{n}@{v}' for n in sorted(its) for v in sorted(its[n])]
+    at_once = 200  # an address can't be much longer
+    said = [
+        a
+        for i in range(0, len(asked), at_once)
+        for a in said_flaws(kind, asked[i : i + at_once])
+        if not a['withdrawn_at']
+    ]
+    for a in said:
+        for flaw in a['vulnerabilities']:
+            name = flaw['package']['name']
+            for v in its.get(name, ()):
+                if within(v, flaw['vulnerable_version_range']):
+                    corrected = flaw['first_patched_version'] or ''
+                    out.setdefault((name, v), []).append([a['severity'], corrected, a['html_url']])
+    return out
+
+
+def flaws() -> list[str]:
+    """Return what's used that has a known security flaw, by GitHub's list and Node's own."""
+    out = []
+    for kind, its in used().items():
+        for (name, v), known in sorted(listed_flaws(kind, its).items()):
+            worst = min(known, key=lambda x: (*BAD, x[0]).index(x[0]))
+            ends = [x[1] for x in known if x[1]]
+            then = f'the last of them corrected in {max(ends, key=order)}' if ends else ''
+            if len(ends) < len(known):
+                open_ = f'{len(known) - len(ends)} not corrected yet'
+                then = f'{then}, {open_}' if then else open_
+            out.append(
+                f'{name} {v}: {len(known)} known, {then}. The worst: {worst[0]}, {worst[2]}'
+            )
+    now = set_up()['Node']
+    out += [
+        f'Node {now}: {v} corrects one. https://nodejs.org/en/blog/vulnerability'
+        for n in answer(NODE)
+        if n['security']
+        and order(v := n['version'].removeprefix('v')) > order(now)
+        and finished(v)
+    ]
+    return out
+
+
+def say_flaws() -> int:
+    """Say which flaws are known, and return how many. -1: it couldn't be looked up."""
+    try:
+        found = flaws()
+    except (OSError, KeyError, ValueError) as e:
+        print(f'COULD NOT LOOK for security flaws: {type(e).__name__}: {e}')
+        return -1
+    for x in found:
+        print(f'SECURITY {x}')
+    if found:
+        print(
+            "Tell the human developer. With their yes, `let-in` takes a correction that's waiting"
+        )
+    else:
+        print('No known security flaw in what the study pane uses')
+    return len(found)
 
 
 # ---- a version that breaks something
@@ -1321,6 +1417,8 @@ def main(a: list[str]) -> None:
         latest()
     elif a == ['set-up']:
         latest('set up')
+    elif a == ['flaws']:
+        sys.exit(1 if say_flaws() else 0)
     elif len(a) == 4 and a[0] == 'hold':
         hold(*a[1:])
     elif len(a) == 5 and a[0] == 'let-in':
@@ -1330,6 +1428,7 @@ def main(a: list[str]) -> None:
             print(f'{n.split()[-1].lower()}={v}')
     elif not a:
         report()
+        say_flaws()
     else:
         sys.exit(__doc__)
 
