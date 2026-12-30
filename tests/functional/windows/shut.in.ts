@@ -291,9 +291,17 @@ export const run: WindowTest['run'] = async t => {
     await sizes(),
   );
   await viewer.executeJavaScript('delete screen.height;1');
-  // and Present again, the moment that the pages are back
+  // and Present again, the moment that the pages are back. The window is slow
+  // here, as on a busy computer, so it's never waiting for that press already
+  const {webContents} = pdf;
+  const bar = webContents.removeInsertedCSS.bind(webContents);
+  webContents.removeInsertedCSS = async key => {
+    await until(async () => viewer.executeJavaScript('!!window.isAgain'));
+    webContents.removeInsertedCSS = bar;
+    return bar(key);
+  };
   await viewer.executeJavaScript(
-    `(()=>{const r=document.querySelector('pdf-viewer').shadowRoot,p=r.querySelector('#scroller');const f=()=>{if(document.fullscreenElement)return;p.removeEventListener('fullscreenchange',f);window.isAgain=true;setTimeout(()=>r.querySelector('#toolbar').dispatchEvent(new CustomEvent('present-click')))};p.addEventListener('fullscreenchange',f)})()`,
+    `(()=>{const r=document.querySelector('pdf-viewer').shadowRoot,p=r.querySelector('#scroller');const f=()=>{if(document.fullscreenElement)return;p.removeEventListener('fullscreenchange',f);setTimeout(()=>{r.querySelector('#toolbar').dispatchEvent(new CustomEvent('present-click'));window.isAgain=true})};p.addEventListener('fullscreenchange',f)})()`,
   );
   await present();
   await until(async () => pdf.isFullScreen() && (await top()));
