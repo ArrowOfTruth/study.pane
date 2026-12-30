@@ -85,6 +85,7 @@ class GitHub(Case):
         self.lines: list[dict[str, Any]] = []
         self.app = ''
         self.reached = False
+        self.failed: list[dict[str, Any]] = []
         self.waits: list[float] = []
         self.looks = 0
         self.programs = Programs(self.gh)
@@ -111,6 +112,10 @@ class GitHub(Case):
         if name == github.PASSED:
             if self.app:
                 (to / self.app).write_text('the app')
+        elif name.startswith('failed-tests.'):
+            for x in self.failed:
+                (to / x['folder']).mkdir(parents=True)
+                (to / x['folder'] / 'failure.json').write_text(json.dumps(x['entry']))
         elif name == github.REACHED:
             if self.reached:
                 (to / 'what.the.tests.reach.tar.gz').write_text('numbers')
@@ -345,6 +350,40 @@ class Checking(GitHub):
         self.assertIn('What it left: gh run download 7', self.printed.getvalue())
         self.stops('No such test', github.repeat, BRANCH, 'zz')
         self.stops('A branch is named', github.repeat, 'main', 'front')
+
+
+class Tries(Checking):
+    """What a run kept of the tries of tests that failed."""
+
+    def test_a_second_try_is_listed_last_though_all_passed(self) -> None:
+        """The check ends with the test, why it failed, and where its files are."""
+        entry = {'test': 'rub', 'on': 'tablet', 'try': 1, 'why': 'gone', 'ran_again': 'passed'}
+        self.failed = [{'folder': 'rub.try.1', 'entry': entry}]
+        self.lines = [{'took': {}}]
+        self.app = 'study.pane.apk'
+        with self.assertRaises(SystemExit) as why:
+            github.main(['check', BRANCH, 'the computer syncs'])
+        self.assertEqual(why.exception.code, 0)
+        self.assertEqual(
+            self.printed.getvalue().splitlines()[-2:],
+            [
+                '  rub (tablet), ran again, and passed: gone',
+                f'    gh run download 7 -R {github.REPO} -n failed-tests.x, folder rub.try.1',
+            ],
+        )
+
+    def test_a_program_can_read_them(self) -> None:
+        """The same, as a list, and nothing is said of a run without any."""
+        entry = {'test': 'notes', 'on': 'windows', 'try': 1, 'why': 'w', 'ran_again': None}
+        self.failed = [{'folder': 'notes.try.1', 'entry': entry}]
+        github.main(['tries', '7', '--json'])
+        self.assertEqual(
+            json.loads(self.printed.getvalue()),
+            [{**entry, 'folder': 'notes.try.1', 'kept': 'failed-tests.x', 'run': 7}],
+        )
+        self.failed = []
+        github.main(['tries', '7'])
+        self.assertTrue(self.printed.getvalue().endswith('No try of a test failed.\n'))
 
 
 class Waiting(Case):
