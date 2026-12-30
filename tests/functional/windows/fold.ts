@@ -83,6 +83,12 @@ export const run: WindowTest['run'] = async t => {
     await text('.reading'),
   );
   await shot(m, 'folded');
+  await click('.reading h2 .folds');
+  say(
+    await js<boolean>(m, "!!document.querySelector('.reading .list')"),
+    'and unfolds from it again',
+  );
+  await click('.reading h2 .folds');
   await js(m, `show('${C}','lec','${C}/lec/ch.28')`);
   await calm();
   say(
@@ -90,10 +96,13 @@ export const run: WindowTest['run'] = async t => {
     'another chapter keeps its own',
   );
   await js(m, `show('${C}','lec','${C}/lec/ch.18')`);
+  // isOld: the page from before is still there for a moment
+  await js(m, 'window.isOld=true');
   m.webContents.reload();
-  await calm();
   await until(async () =>
-    js<boolean>(m, "!!document.querySelector('.reading')").catch(() => 0),
+    js<boolean>(m, "!window.isOld&&!!document.querySelector('.reading')").catch(
+      () => 0,
+    ),
   );
   await calm();
   say(

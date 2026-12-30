@@ -145,9 +145,15 @@ export const run: WindowTest['run'] = async t => {
     "document.getElementById('split').dispatchEvent(new KeyboardEvent('keydown',{key:'Enter'}))",
   );
   say((await now()) === '30', 'and Enter does what a press does', await now());
-  await js(m, "localStorage.setItem('split','29');location.reload()");
+  // isOld: the page from before is still there for a moment
+  await js(
+    m,
+    "localStorage.setItem('split','29');window.isOld=true;location.reload()",
+  );
   await until(async () =>
-    js<boolean>(m, "!!document.querySelector('.row')").catch(() => 0),
+    js<boolean>(m, "!window.isOld&&!!document.querySelector('.row')").catch(
+      () => 0,
+    ),
   );
   await calm();
   say(Math.abs((await box('#fit')).y - y1) < 2, 'and it stays there');

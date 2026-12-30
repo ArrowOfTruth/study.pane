@@ -183,9 +183,13 @@ export const run: WindowTest['run'] = async t => {
   await click(`g${g.id}`);
   await click('kite.101|lab');
   await click('kite.101|lec');
-  await js(m, 'location.reload()').catch(() => {});
+  // isOld: the page from before is still there for a moment
+  await js(m, 'window.isOld=true;location.reload()').catch(() => {});
   await until(async () =>
-    js<boolean>(m, "!!document.querySelector('nav .fold')").catch(() => 0),
+    js<boolean>(
+      m,
+      "!window.isOld&&!!document.querySelector('nav .fold')",
+    ).catch(() => 0),
   );
   const folded = await heads();
   say(
