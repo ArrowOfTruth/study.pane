@@ -113,6 +113,21 @@ class Fake implements Memory {
     this.log.push(x.id);
     return x;
   }
+  /**
+   * Work out every file's check value now, before anyone asks. Else the first
+   * question about a folder waits for all of its files, and with it the pane,
+   * which runs in the same program: for longer than it waits for Microsoft, on a
+   * slow computer that also counts what runs (2026.12.30).
+   */
+  async ready() {
+    for (const x of this.items.values()) {
+      if (x.data) once(x.data);
+      // whatever else waits comes in between
+      await new Promise<void>(resolve => {
+        setImmediate(resolve);
+      });
+    }
+  }
   del(p: string) {
     const x = this.look(p);
     if (x) this.gone(x);

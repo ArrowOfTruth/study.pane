@@ -233,7 +233,7 @@ def phone_vid() -> None:
     )
     settle(1)
     shot('phone.vid.whole')
-    fits_in('Back', 'Wksht', 'Play', '10 seconds back', '10 seconds ahead', 'Full screen')
+    fits_in('Back', 'Wksht', 'Play', '\N{MINUS SIGN}10 seconds', '+10 seconds', 'Full screen')
     size(*PHONE, wide=True)
     settle(1.5)
     shot('phone.vid.whole.wide')

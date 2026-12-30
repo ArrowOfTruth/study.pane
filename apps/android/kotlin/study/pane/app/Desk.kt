@@ -232,6 +232,7 @@ internal class Desk(
     val words = "P.${sheet.page() + 1}$all"
     if (words.contentEquals(placed.text)) return
     placed.text = words
+    placed.stateDescription = words // its name only says what it opens
     if (seen()) look() else bar.arrange()
   }
 

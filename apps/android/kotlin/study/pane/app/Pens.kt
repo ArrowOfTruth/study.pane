@@ -78,6 +78,7 @@ internal class Pens(
     toolbar.setAnnotationToolbarListener(Listener())
     scroll.addView(row)
     rubber.contentDescription = "Eraser"
+    rubber.accessibilityDelegate = Look.Button
     rubber.setOnClickListener { erase() }
     plus.contentDescription = "Add a favorite pen"
     plus.setOnClickListener {
@@ -87,6 +88,7 @@ internal class Pens(
     arrows.setTint(Look.color(screen, R.color.text))
     arrows.setBounds(0, 0, px(17f), px(17f))
     swap.setCompoundDrawables(null, arrows, null, null)
+    swap.accessibilityDelegate = Look.Button
     swap.setOnClickListener { swap() }
     swap.setOnLongClickListener {
       bars()
@@ -379,6 +381,7 @@ internal class Pens(
       val name = Ink.name(pen.kind).lowercase(Locale.ROOT)
       contentDescription =
         "Favorite ${place + 1}: $name ${Ink.size(pen.width)}, ${Ink.hex(pen.color)}"
+      accessibilityDelegate = Look.Button
       tag = Scroll.PEN
       setOnClickListener { if (pen == now()) change(place) else use(pen) }
       setOnLongClickListener {

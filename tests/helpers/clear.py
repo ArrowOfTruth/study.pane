@@ -26,7 +26,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'tools/common'))
 from where import AWAY
 
-LEFT = re.compile(r'(tablet|pane)\.tests\.\w+(\.first)?')
+LEFT = re.compile(r'(tablet|pane)\.tests\.\w+(\.first|\.failed)?')
 BUSY = 5 * 60
 
 

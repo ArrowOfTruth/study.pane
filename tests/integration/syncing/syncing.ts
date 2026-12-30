@@ -437,6 +437,23 @@ void test('a new computer: nothing until you sign in, then every file comes, and
   assert.ok(s.fake.look(`${T}/kite.101/product/f1.md`));
 });
 
+void test('what stops it is said, a fault of our own too, and it goes on the next time', async t => {
+  const {mine, make, signIn} = await ground(t);
+  const y = make();
+  await signIn();
+  fs.mkdirSync(mine);
+  const {drive} = y;
+  const named = drive.named.bind(drive);
+  drive.named = () => Promise.reject(new Error('the list is odd'));
+  await y.run();
+  assert.equal(y.trouble, 'Syncing stopped: the list is odd');
+  assert.equal(y.running, false);
+  drive.named = named;
+  await y.run();
+  assert.equal(y.trouble, '');
+  assert.equal(y.s.step, 'on');
+});
+
 void test('stopped halfway, and its folder emptied or gone meanwhile: it goes on, and never takes anything away in OneDrive', async t => {
   for (const lost of ['nothing', 'some', 'everything']) {
     const {s, T, mine, setting, make, used, signIn} = await ground(t);
