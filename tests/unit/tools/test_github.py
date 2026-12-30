@@ -14,6 +14,7 @@ from typing import Any, override
 from unittest import mock
 
 import github
+import python
 from standins import PANE, Case, Programs
 
 BRANCH = 'feat/computer-syncs-itself-7k3m9x2p'
@@ -39,6 +40,7 @@ def job(n: int, name: str, went: str, status: str = 'completed') -> dict[str, An
     }
 
 
+SCRIPT = github.script
 LAST = {'all', 'gate'}  # the jobs of tests.yml that need every test to have passed
 PREPARE = {'plan', 'made-up', 'risk'}  # and the ones that test nothing themselves
 # what comes after the mark, and a rehearsal, which has a run of its own: they hand nothing over
@@ -245,6 +247,8 @@ class Checking(GitHub):
         self.stale = ''
         self.instead(github.touched, tests=lambda _: self.touches)
         self.instead(github, newer=lambda: ('', []))
+        self.quick = 0
+        self.instead(github, quick=self.passes_here)
         self.instead(
             github.tested,
             code=NOW.__getitem__,
@@ -260,6 +264,11 @@ class Checking(GitHub):
         if a[0] == 'push':
             self.pushed.append(a)
         return 'behind' if self.behind and a[0] == 'merge-base' else 'abc'
+
+    def passes_here(self) -> None:
+        """Take the place of the quick checks: they come before anything is sent."""
+        self.assertEqual((self.pushed, self.started), ([], []))
+        self.quick += 1
 
     def take(self, lines: list[str]) -> list[str]:
         """Take up results."""
@@ -287,9 +296,22 @@ class Checking(GitHub):
         self.assertTrue(self.asked()['final'])
         self.assertEqual(json.loads((self.folder / github.TIMES).read_text()), {'a': 12})
         self.assertEqual((self.folder / 'here/study.pane.apk').read_text(), 'the app')
-        self.assertEqual(self.pushed[0][-1], f'HEAD:refs/heads/{BRANCH}')
+        self.assertEqual(self.pushed[0][-1], f'abc:refs/heads/{BRANCH}')
         self.assertRegex(self.title(), rf'^test what is left: {BRANCH} @\w+, the computer syncs$')
         self.assertIn('Next, unless there is more to do', self.printed.getvalue())
+        self.assertEqual(self.quick, 1)
+
+    def test_a_fault_found_here_sends_nothing(self) -> None:
+        """Neither the commits nor a run, when the quick checks find something."""
+
+        def stops() -> None:
+            raise SystemExit('Nothing was sent')
+
+        self.instead(github, quick=stops)
+        self.stops('Nothing was sent', self.check)
+        self.stops('Nothing was sent', self.check, '--all')
+        self.stops('Nothing was sent', self.check, 'a')
+        self.assertEqual((self.pushed, self.started), ([], []))
 
     def test_what_the_tests_reach_comes_back(self) -> None:
         """What the tests reach comes back, in place of the numbers of older code."""
@@ -302,6 +324,7 @@ class Checking(GitHub):
         self.assertEqual((its, there.exists()), ([], True), 'nothing was measured')
         self.reached, self.looks, self.record = True, 0, {}
         self.started.clear()
+        self.pushed.clear()
         self.check()
         self.assertEqual((its, there.exists()), ([['what.the.tests.reach.tar.gz']], False))
 
@@ -324,7 +347,7 @@ class Checking(GitHub):
         """Nothing is left."""
         self.record = DONE
         self.assertEqual(self.check(), 0)
-        self.assertEqual(self.started, [])
+        self.assertEqual((self.started, self.quick), ([], 0), 'nothing is sent, so it is quick')
 
     def test_only_what_the_change_touches(self) -> None:
         """Main asks for the tests that the change touches, and for no other."""
@@ -337,6 +360,7 @@ class Checking(GitHub):
         self.assertEqual(self.wrote, [[]], 'the changelog is written first')
         self.touches, self.record = {'windows': [], 'tablet': [], 'app': []}, {}
         self.started.clear()
+        self.pushed.clear()
         self.assertEqual(self.check(), 0)
         self.assertEqual(self.started, [], 'a tool, whose own tests this commit has passed')
         self.looks = 0
@@ -412,6 +436,7 @@ class Checking(GitHub):
     def test_one_test_again_and_again(self) -> None:
         """One test again and again."""
         self.assertFalse(github.repeat(BRANCH, 'front', '2'))
+        self.assertEqual(self.quick, 0, 'a fault that shows now and then is looked for at once')
         its = self.asked()['tablet']
         self.assertEqual((len(its), its[0]['names']), (github.TABLETS, 'front --times 2'))
         self.assertRegex(self.title(), rf'^repeat front: {BRANCH} @\w+, \d+ times, for what fails')
@@ -424,6 +449,84 @@ class Checking(GitHub):
         )
         self.stops('No such test', github.repeat, BRANCH, 'zz')
         self.stops('A branch is named', github.repeat, 'main', 'front')
+
+
+class Quick(Case):
+    """The quick checks that run here, before anything is sent."""
+
+    @override
+    def setUp(self) -> None:
+        super().setUp()
+        self.tree, self.open = 'one', list[str]()
+        self.bad, self.stale = '', ''
+        self.ran: list[str] = []
+        self.instead(github, CHECKED=self.folder / 'there/quick.json', changes=lambda: self.open)
+        self.instead(github, git=lambda *_: self.tree, script=self.script)
+        self.instead(github.changelog, wrong=lambda: self.stale)
+
+    def script(self, a: tuple[str, ...]) -> tuple[int, str]:
+        """Say how one of them went."""
+        self.ran.append(' '.join(a))
+        bad = bool(self.bad) and self.bad in a[0]
+        return int(bad), 'ok    ruff: fine\nERROR ty: planted' if bad else 'ok    all'
+
+    def test_each_runs_once_on_the_same_code(self) -> None:
+        """Both run, and not again until something in the code is another."""
+        its = [
+            'tools/code.standards/standards.py check',
+            'tools/release/github.py own',
+        ]
+        github.main(['quick'])
+        self.assertEqual(sorted(self.ran), its)
+        self.assertIn('ok    the code checks\n', self.printed.getvalue())
+        github.main(['quick'])
+        self.assertEqual(len(self.ran), 2)
+        self.assertIn('passed on this very code before', self.printed.getvalue())
+        self.tree = 'two'
+        github.quick()
+        self.assertEqual(sorted(self.ran), sorted(its * 2))
+        self.assertEqual(list(json.loads(github.CHECKED.read_text())), ['one', 'two'])
+
+    def test_a_planted_fault(self) -> None:
+        """It says what was found and in which, and that code hasn't passed."""
+        for self.bad in ('standards.py', 'github.py'):
+            self.stops('Nothing was sent, since there are faults in', github.quick)
+        self.assertEqual(len(self.ran), 4, 'both are always looked at to the end')
+        said = self.printed.getvalue()
+        self.assertIn('    ERROR ty: planted\n', said)
+        self.assertNotIn('ruff', said)
+        self.assertFalse(github.CHECKED.exists())
+
+    def test_the_changelog_goes_by_the_history(self) -> None:
+        """The same files with other commits before them can lack something in it."""
+        github.quick()
+        self.stale = "changelog.md isn't what the commits say"
+        self.stops(self.stale, github.quick)
+
+    def test_code_that_changed_meanwhile(self) -> None:
+        """Another commit, or a file that's open: what passed isn't what the commit has."""
+        names = iter(['one', 'another'])
+        self.instead(github, git=lambda *_: next(names))
+        self.stops("there's another commit here", github.quick)
+        self.instead(github, git=lambda *_: 'one')
+        self.open = [github.TIMES]
+        github.quick()
+        self.assertFalse(github.CHECKED.exists())
+
+    def test_only_the_newest_are_kept(self) -> None:
+        """The list never grows without end."""
+        self.instead(github, KEPT=2)
+        for self.tree in ('one', 'two', 'three'):
+            github.quick()
+        self.assertEqual(list(json.loads(github.CHECKED.read_text())), ['two', 'three'])
+
+    def test_a_script_is_started_from_the_repo(self) -> None:
+        """What it said comes back whole, with how it ended."""
+        programs = Programs(lambda _: 3)
+        self.instead(github.subprocess, run=programs.run)
+        self.enterContext(mock.patch.object(github, 'script', SCRIPT))
+        self.assertEqual(github.script(('a/b.py', 'own')), (3, 'it failedit failed'))
+        self.assertEqual(programs.ran[0][-2:], [str(PANE / 'a/b.py'), 'own'])
 
 
 class Final(Checking):
@@ -455,7 +558,7 @@ class Final(Checking):
         self.assertIn(title, self.started[-1], 'as every run is called')
         self.assertEqual(self.wrote, [['next']], 'the changelog is only read')
         self.assertIn('in run 7: version 2026.12.06.0917', self.printed.getvalue())
-        self.assertEqual(self.pushed[0][-1], f'HEAD:refs/heads/{BRANCH}')
+        self.assertEqual(self.pushed[0][-1], f'abc:refs/heads/{BRANCH}')
 
     def test_what_it_measured_comes_back(self) -> None:
         """The numbers come back, since the next release may not go under them."""
@@ -471,6 +574,16 @@ class Final(Checking):
         """It isn't tested twice, so the night's run counts."""
         self.passes = self.after
         self.assertEqual(self.final(), 0)
+        self.assertEqual((self.started, self.pushed, self.quick), ([], [], 0))
+
+    def test_a_fault_found_here_sends_no_final_pass(self) -> None:
+        """Nothing is sent before the quick checks have passed."""
+
+        def stops() -> None:
+            raise SystemExit('Nothing was sent')
+
+        self.instead(github, quick=stops)
+        self.stops('Nothing was sent', self.final)
         self.assertEqual((self.started, self.pushed), ([], []))
 
     def test_one_that_fails(self) -> None:
@@ -480,6 +593,7 @@ class Final(Checking):
         self.assertIn('gh run rerun 7 --failed', self.printed.getvalue())
         self.went, self.looks, self.after = 'success', 0, (0, '', 'no mark')
         self.started.clear()
+        self.pushed.clear()
         self.stops('no mark', self.final)
 
     def test_what_stops_a_final_pass(self) -> None:
@@ -766,6 +880,21 @@ class OnGitHub(Case):
         self.stale = "changelog.md isn't what the commits say"
         self.stops('1', github.own)
         self.assertIn(f'ERROR {self.stale}', self.printed.getvalue())
+
+    def test_none_of_the_tools_own_tests_is_left_out(self) -> None:
+        """Every test in this folder, and every script that kinds.json says tests itself, once."""
+        its = github.own_tests()
+        self.assertEqual(len(its), len(set(its)))
+        scripts = [a[0] for a in its if a[1:] == ('test',)]
+        named = {n for n in github.kinds.names('unit/tools') if '/' in n}
+        self.assertEqual(sorted(scripts), sorted(named))
+        rest = [a[1:] for a in its if a[0] == 'tests/helpers/python.py']
+        self.assertEqual(len(rest) + len(scripts), len(its))
+        parts = [x.id() for a in rest for x in python.each(python.chosen([*a]))]
+        self.assertEqual(sorted(parts), sorted(x.id() for x in python.each(python.chosen([]))))
+        self.assertGreater(len(parts), 300)
+        self.stops('There is no part 9/8', python.chosen, ['--part', '9/8'])
+        self.assertEqual({x.id()[:9] for x in python.each(python.chosen(['kit']))}, {'test_kit.'})
 
     def test_commands(self) -> None:
         """Commands."""

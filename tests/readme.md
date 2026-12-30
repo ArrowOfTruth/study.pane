@@ -53,6 +53,8 @@ This repo is public, so GitHub's standard computers are free, and do the heavy w
 
 How: `python tools/release/github.py check <branch> "<what changed>"` runs every test there that the change touches (`tools/release/touched.py`) and that hasn't passed on this very code. `final <branch> "<what changed>"` runs them all on the commit as it is, before a release, `night` says what the last night showed, and `repeat <branch> <test> <times>` runs one over and over. A push starts nothing by itself, on no branch but `release`. When something in the change is risky (`tools/release/risky.py`), `check` says so, and `main` has to wait for a yes.
 
+**The quick checks come first, here.** `check` and `final` run the code checks and the tools' own tests before they send anything, side by side, in about two minutes. When one finds a fault, nothing is sent, and it says what was found. Code that has passed them isn't checked twice. `python tools/release/github.py quick` runs only these. `repeat` doesn't wait for them.
+
 If this repo ever becomes private, each run there uses up a free amount. The full set of tests then runs here before a push to `main`, and GitHub runs it only at night or when asked.
 
 ## When a test fails

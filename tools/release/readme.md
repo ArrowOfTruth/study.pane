@@ -21,6 +21,8 @@ A release is a push to the branch `release`, and nothing else is one:
 | `changelog.py`        | writes `changelog.md`                                                          |
 | `may_be_released.py`  | what a commit needs before `release` takes it                                  |
 
+`check` and `final` run the quick checks here before they send anything: `github.py quick`, which is `standards.py check` and `github.py own`.
+
 ## What needs a yes before `main` has it
 
 Whatever is in `main` can be released by itself. So a person looks at what's risky before it gets there:

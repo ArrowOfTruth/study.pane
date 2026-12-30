@@ -2,7 +2,8 @@
 
     python tools/release/github.py check <branch> "<what changed>"        before main: send the
         commits here to that branch, and have the tests that the change touches run on them
-        (touched.py), if they haven't passed yet. All of it passed: the app comes back
+        (touched.py), if they haven't passed yet. All of it passed: the app comes back. The quick
+        checks run here first, and nothing is sent before they pass (quick)
     python tools/release/github.py check <branch> "<what changed>" --all  every test again
     python tools/release/github.py check <branch> "<what changed>" front lasso    only these
 
@@ -25,7 +26,9 @@
         that measures it
     python tools/release/github.py made          one name for the made-up courses that this code
         makes, by which they're kept
-    python tools/release/github.py own           the tools' own tests
+    python tools/release/github.py own           the tools' own tests, side by side
+    python tools/release/github.py quick         the quick checks of the commit here, unless this
+        very code has passed them: check and final do it themselves before they send anything
     python tools/release/github.py test
 
 seconds.per.test.json has how long each test took there, so the virtual tablets all end at about
@@ -40,14 +43,17 @@ random characters, and it's the same branch for as long as that work goes on. A 
 it's a test or a try is refused (named).
 
 Commit first, on main here, in small commits. A check sends those very commits to the branch, and
-starts the tests on them, once find_private.py has found nothing private. It never overwrites the
-branch: a correction is one more commit. What comes back is written down here as if they had run
-here, so it's the same rule wherever a test ran. When the code is as the published standards want
-it, and every test that the change touches has passed on the last commit, GitHub lets main have it:
-push main, and the branch can go. GitHub refuses a push to main of any commit that hasn't been
-marked as tested (GATE, by the last job of .github/workflows/tests.yml). What's risky in a change
-(risky.py) holds that mark back until the human developer has said yes to it. A push to main starts
-nothing, and neither does one to a branch: that's how unfinished work is kept safe.
+starts the tests on them, once find_private.py has found nothing private, and the code checks and
+the tools' own tests have passed here (quick). GitHub runs those two again. Here they take about
+two minutes, and there a fault in one is only seen while the tablets are already at work. It never
+overwrites the branch: a correction is one more commit. What comes back is written down here as if
+they had run here, so it's the same rule wherever a test ran. When the code is as the published
+standards want it, and every test that the change touches has passed on the last commit, GitHub
+lets main have it: push main, and the branch can go. GitHub refuses a push to main of any commit
+that hasn't been marked as tested (GATE, by the last job of .github/workflows/tests.yml). What's
+risky in a change (risky.py) holds that mark back until the human developer has said yes to it. A
+push to main starts nothing, and neither does one to a branch: that's how unfinished work is kept
+safe.
 
 Every night, all of main is tested, if it or one of the newest parts changed. GitHub goes only by
 the timers of the default branch, which is release, so there's nothing but a timer there
@@ -79,6 +85,8 @@ import sys
 import tempfile
 import time
 import zipfile
+from collections.abc import Sequence
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
@@ -94,7 +102,7 @@ import package
 import passed_tests as tested
 import risky
 import touched
-from repo import DEV, PANE, REPO, digest, files, git
+from repo import DEV, PANE, REPO, TRIAL, digest, files, git
 from where import utf8
 
 ABOUT = {
@@ -124,6 +132,29 @@ PASSED = 'android-app-that-passed-every-test'  # what the run leaves then
 OFFER = 'what-a-release-would-bring'  # and this, at night
 NIGHT = ', the run of the night'  # how tests.yml ends such a run's name
 REACHED = 'what-the-tests-reach'  # and this, once it's measured
+# the scripts that test themselves, with their command test. The rest is in tests/unit/tools/
+ITSELF = (
+    'tools/release/github.py',
+    'tests/helpers/passed_tests.py',
+    'tools/release/find_private.py',
+    'tools/build/build_pages.py',
+    'tools/build/package.py',
+    'tests/helpers/covered.py',
+    'tools/release/pictures.py',
+    'course.data/cards.py',
+    'course.data/places.py',
+    'course.data/moments.py',
+    'course.data/answer_times.py',
+    'tools/build/updates.py',
+    'tests/helpers/clear.py',
+)
+PARTS = 8  # tests/unit/tools/ is divided into so many, and so many programs run at once, at most
+QUICK = (  # what runs here before anything is sent, and how it's called
+    ('the code checks', ('tools/code.standards/standards.py', 'check')),
+    ("the tools' own tests", ('tools/release/github.py', 'own')),
+)
+CHECKED = TRIAL / 'quick.checks.json'  # { the name of code that passed them: when }
+KEPT = 200  # of so many, the newest
 TYPES = [
     'feat',
     'fix',
@@ -314,47 +345,45 @@ def made() -> str:
     return str(tested.load('tests/helpers/made.up/made_up.py', PANE).stamp()[:32])
 
 
-def own() -> None:
-    """Run the tools' own tests.
+def script(a: Sequence[str]) -> tuple[int, str]:
+    """Run one of the scripts here. Return how it ended, and all it said."""
+    p = subprocess.run(
+        [sys.executable, '-X', 'utf8', str(PANE / a[0]), *a[1:]],
+        cwd=PANE,
+        capture_output=True,
+        text=True,
+        encoding='utf-8',
+        errors='replace',
+        check=False,
+    )
+    return p.returncode, p.stdout + p.stderr
 
-    All of them, then an error if one found a fault.
+
+def own_tests() -> list[tuple[str, ...]]:
+    """Return what each of the tools' own tests starts: the parts, and every script by itself."""
+    parts = [f'{n}/{PARTS}' for n in range(1, PARTS + 1)]
+    its = [('tests/helpers/python.py', '--part', part) for part in parts]
+    return [*its, *((f, 'test') for f in ITSELF)]
+
+
+def own() -> None:
+    """Run the tools' own tests, side by side.
+
+    All of them, then an error if one found a fault. Each is a program of its own, with folders of
+    its own, and what it said is told in one piece.
     """
     bad = 0
     if why := changelog.wrong():
         bad = 1
         print(f'ERROR {why}', flush=True)
-    for f in (
-        'tests/helpers/python.py',
-        'tools/release/github.py',
-        'tests/helpers/passed_tests.py',
-        'tools/release/find_private.py',
-        'tools/build/build_pages.py',
-        'tools/build/package.py',
-        'tests/helpers/covered.py',
-        'tools/release/pictures.py',
-        'course.data/cards.py',
-        'course.data/places.py',
-        'course.data/moments.py',
-        'course.data/answer_times.py',
-        'tools/build/updates.py',
-        'tests/helpers/clear.py',
-    ):
-        p = subprocess.run(
-            [
-                *(sys.executable, '-X', 'utf8', str(PANE / f)),
-                *([] if f.endswith('/python.py') else ['test']),  # that one runs unit/tools/
-            ],
-            cwd=PANE,
-            capture_output=True,
-            text=True,
-            encoding='utf-8',
-            errors='replace',
-            check=False,
-        )
-        print(f'{"ERROR" if p.returncode else "ok   "} {f}', flush=True)
-        if p.returncode:
-            bad = 1
-            print('\n'.join('    ' + x for x in (p.stdout + p.stderr).splitlines()[-25:]))
+    its = own_tests()
+    with ThreadPoolExecutor(min(PARTS, os.cpu_count() or 1)) as pool:
+        for a, (code, said) in zip(its, pool.map(script, its), strict=True):
+            name = a[0] if a[1] == 'test' else f'tests/unit/tools/, part {a[2]}'
+            print(f'{"ERROR" if code else "ok   "} {name}', flush=True)
+            if code:
+                bad = 1
+                print('\n'.join('    ' + x for x in said.splitlines()[-60:]))
     sys.exit(bad)
 
 
@@ -664,6 +693,46 @@ def passed(sha: str, mark: str = TESTED) -> bool:
     )
 
 
+def quick() -> None:
+    """Stop, unless the quick checks pass on the commit that's here.
+
+    They're side by side, and each says all it found. What passed is written down by the name that
+    Git has for all of the code, so it's there for every copy of it, and isn't checked twice. The
+    changelog also goes by the commits before this one, so it's always looked at.
+    """
+    if why := changelog.wrong():
+        sys.exit(why)
+    name = git('rev-parse', 'HEAD^{tree}')
+    had = json.loads(CHECKED.read_text(encoding='utf-8')) if CHECKED.is_file() else {}
+    if name in had:
+        print(f'The quick checks passed on this very code before, {had[name]}.', flush=True)
+        return
+    print(f'First here: {" and ".join(what for what, _ in QUICK)}.', flush=True)
+    wrong = []
+    with ThreadPoolExecutor(len(QUICK)) as pool:
+        for (what, _), (code, said) in zip(
+            QUICK, pool.map(script, [a for _, a in QUICK]), strict=True
+        ):
+            print(f'{"ERROR" if code else "ok   "} {what}', flush=True)
+            if code:
+                wrong.append(what)
+                found = [x for x in said.splitlines() if x[:5] != 'ok   ']
+                print('\n'.join('    ' + x for x in found), flush=True)
+    if wrong:
+        sys.exit(f'Nothing was sent, since there are faults in {" and ".join(wrong)}.')
+    if git('rev-parse', 'HEAD^{tree}') != name:
+        sys.exit("Nothing was sent: there's another commit here than when the checks began.")
+    if open_ := changes():  # in a check, only how long the tests took
+        print(f"They passed. It isn't written down: {', '.join(open_)} isn't committed.")
+        return
+    had = json.loads(CHECKED.read_text(encoding='utf-8')) if CHECKED.is_file() else {}
+    kept = [*had.items(), (name, time.strftime('%Y.%m.%d %H:%M'))][-KEPT:]
+    CHECKED.parent.mkdir(parents=True, exist_ok=True)
+    new = CHECKED.with_suffix(f'.{os.getpid()}.new')  # another check can be writing its own
+    new.write_text(json.dumps(dict(kept), indent=1) + '\n', encoding='utf-8')
+    new.replace(CHECKED)
+
+
 def reach(at: Path) -> None:
     """Take up what the tests reach of the code, from this folder, if a run measured it."""
     if reached := [*at.glob('*.tar.gz')]:
@@ -736,7 +805,8 @@ def check(branch: str, changed: str, names: list[str]) -> int:
             + (f' ({", ".join(v)})' if 0 < len(v) < 12 else '')
         )
     find_private.stop()
-    git('push', '-q', 'origin', f'HEAD:refs/heads/{branch}')
+    quick()
+    git('push', '-q', 'origin', f'{sha}:refs/heads/{branch}')
     todo = ask({k: v['app'] for k, v in now.items()}, left, times(), final)
     if done or not (names or its['app']):  # only words, a tool, or the computer's own part
         todo['app'] = False
@@ -827,7 +897,8 @@ def final(branch: str, changed: str) -> int:
     number, version, why = may_be_released.passed(sha)
     if why:
         find_private.stop()
-        git('push', '-q', 'origin', f'HEAD:refs/heads/{branch}')
+        quick()
+        git('push', '-q', 'origin', f'{sha}:refs/heads/{branch}')
         number, ok = start(branch, sha, titled('test all', branch, sha, changed), None)
         LAST[:] = [number]
         if not ok:
@@ -967,6 +1038,7 @@ def main(a: list[str]) -> None:
     does = {
         'plan': plan,
         'own': own,
+        'quick': quick,
         'night': night,
         'test': test,
         'measured': lambda: print(measured_code()),
