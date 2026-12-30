@@ -214,7 +214,7 @@ jobs:
           name: failed-tests.smoke
           path: '${{ runner.temp }}/shots/**/smoke.failed*'
           if-no-files-found: ignore
-          retention-days: 2
+          retention-days: 14
 
   tablet: # 16 at most. With smoke, syncing, the windows, and the installer that's the 20 computers GitHub gives at a time
     needs: [plan, app]
@@ -245,6 +245,7 @@ jobs:
           PANE_GPU: lavapipe
           PANE_SLOW: '3'
           TMPDIR: '${{ runner.temp }}/shots'
+          PANE_FAILED: '${{ runner.temp }}/failed'
           PANE_RESULTS: '${{ runner.temp }}/results.jsonl'
           GH_TOKEN: '${{ github.token }}'
         run: |
@@ -279,16 +280,21 @@ jobs:
           path: show
           if-no-files-found: ignore
           retention-days: 7
-      - name: keep the pictures and logs of tests that failed
+      - name: list in the run's summary each try of a test that failed, also when it then passed
+        if: always()
+        env:
+          KEPT: 'failed-tests.tablet.${{ matrix.its.n }}'
+        run: python3 tests/helpers/failures.py summary "$RUNNER_TEMP/failed" "$KEPT" >> "$GITHUB_STEP_SUMMARY"
+      - name: keep all there is to know of each try that failed
         if: always() # also of a test that passed the second time: why it didn't the first is worth knowing
         uses: actions/upload-artifact@v7
         with:
           name: failed-tests.tablet.${{ matrix.its.n }}
           if-no-files-found: ignore
-          retention-days: 2
+          retention-days: 14
           path: |
-            ${{ runner.temp }}/shots/**/*.failed*.png
-            ${{ runner.temp }}/shots/**/*.log
+            ${{ runner.temp }}/failed/**
+            ${{ runner.temp }}/shots/**/emulator.*.log
 
   made-up: # the courses the windows are tested on. They need ffmpeg, and only a change to them needs them again
     name: 'make the made-up courses that the windows are tested on'
@@ -355,6 +361,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/pane"
       - name: run the unit tests, and each window's test in hidden windows
         env:
+          PANE_FAILED: '${{ runner.temp }}/failed'
           NAMES: '${{ needs.plan.outputs.windows }}'
         run: |
           export PANE_RESULTS="$RUNNER_TEMP\\results.jsonl" TMP="$RUNNER_TEMP\\pane" TEMP="$RUNNER_TEMP\\pane"
@@ -376,13 +383,18 @@ jobs:
           path: show
           if-no-files-found: ignore
           retention-days: 7
-      - name: keep the pictures and logs of tests that failed
-        if: failure()
+      - name: list in the run's summary each try of a test that failed, also when it then passed
+        if: always()
+        run: python tests/helpers/failures.py summary "$RUNNER_TEMP/failed" failed-tests.windows >> "$GITHUB_STEP_SUMMARY"
+      - name: keep all there is to know of each try that failed
+        if: always() # also of a test that passed the second time: why it didn't the first is worth knowing
         uses: actions/upload-artifact@v7
         with:
           name: failed-tests.windows
-          path: '${{ runner.temp }}/pane/**'
-          retention-days: 2
+          if-no-files-found: ignore
+          retention-days: 14
+          path: |
+            ${{ runner.temp }}/failed/**
 
   installer: # the pane as an installer. It's tried for real: an older one is installed, updates itself to this one, and is uninstalled
     name: 'Windows: install the pane, let it update itself, uninstall it'
@@ -537,6 +549,8 @@ jobs:
           python tools/build/get_program.py "$RUNNER_TEMP" > get.txt 2>&1 || { cat get.txt; exit 1; }
           mkdir -p "$RUNNER_TEMP/pane"
       - name: run them, measured
+        env:
+          PANE_FAILED: '${{ runner.temp }}/failed'
         run: |
           export TMP="$RUNNER_TEMP\\pane" TEMP="$RUNNER_TEMP\\pane"
           ended=0
@@ -552,15 +566,18 @@ jobs:
           overwrite: true
           path: windows.tar.gz
           retention-days: 2
-      - name: keep the pictures and logs of tests that failed
-        if: failure()
+      - name: list in the run's summary each try of a test that failed, also when it then passed
+        if: always()
+        run: python tests/helpers/failures.py summary "$RUNNER_TEMP/failed" failed-tests.windows.measured >> "$GITHUB_STEP_SUMMARY"
+      - name: keep all there is to know of each try that failed
+        if: always() # also of a test that passed the second time: why it didn't the first is worth knowing
         uses: actions/upload-artifact@v7
         with:
           name: failed-tests.windows.measured
+          if-no-files-found: ignore
+          retention-days: 14
           path: |
-            ${{ runner.temp }}/pane/**/*.png
-            ${{ runner.temp }}/pane/**/log.txt
-          retention-days: 2
+            ${{ runner.temp }}/failed/**
 
   measure-tablet: # 16 at most, as above
     needs: [plan, tablet, measured-app]
@@ -595,6 +612,7 @@ jobs:
           PANE_AWAY: '${{ runner.temp }}/away'
           PANE_GPU: lavapipe
           PANE_SLOW: '3'
+          PANE_FAILED: '${{ runner.temp }}/failed'
           TMPDIR: '${{ runner.temp }}/shots'
         run: |
           python3 tools/build/build_app.py --measured --sign app/measured.apk --out signed # with a key of its own: the test of an update makes a newer app, and Android only takes one with the same
@@ -613,16 +631,21 @@ jobs:
           overwrite: true
           path: 'tablet.${{ matrix.its.n }}.tar.gz'
           retention-days: 2
-      - name: keep the pictures and logs of tests that failed
-        if: failure()
+      - name: list in the run's summary each try of a test that failed, also when it then passed
+        if: always()
+        env:
+          KEPT: 'failed-tests.tablet.${{ matrix.its.n }}.measured'
+        run: python3 tests/helpers/failures.py summary "$RUNNER_TEMP/failed" "$KEPT" >> "$GITHUB_STEP_SUMMARY"
+      - name: keep all there is to know of each try that failed
+        if: always() # also of a test that passed the second time: why it didn't the first is worth knowing
         uses: actions/upload-artifact@v7
         with:
           name: failed-tests.tablet.${{ matrix.its.n }}.measured
           if-no-files-found: ignore
-          retention-days: 2
+          retention-days: 14
           path: |
-            ${{ runner.temp }}/shots/**/*.failed*.png
-            ${{ runner.temp }}/shots/**/*.log
+            ${{ runner.temp }}/failed/**
+            ${{ runner.temp }}/shots/**/emulator.*.log
 
   coverage:
     name: 'judge how much of the code the tests reach'
