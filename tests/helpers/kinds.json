@@ -158,7 +158,9 @@
       "inside_fitted": ["tablet"],
       "inside_sent": ["tablet", "reliability"],
       "inside_ended": ["tablet", "reliability"],
-      "inside_cut": ["tablet", "reliability"]
+      "inside_cut": ["tablet", "reliability"],
+      "inside_meantime": ["tablet", "reliability"],
+      "inside_elsewhere": ["tablet", "reliability"]
     },
     "functional/windows": {
       "adding": ["windows", "reliability", "usability"],

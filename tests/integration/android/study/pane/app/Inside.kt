@@ -194,6 +194,8 @@ internal class Inside : Instrumentation() {
         "unlikely" to { on -> Unlikely(on).run() },
         "ended" to { on -> Ended(on).run() },
         "cut" to { on -> Cut(on).run() },
+        "meantime" to { on -> Meantime(on).tools() },
+        "elsewhere" to { on -> Meantime(on).places() },
       )
 
     /** Long enough for what ran to be written down (Measure). */

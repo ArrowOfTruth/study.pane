@@ -1,0 +1,210 @@
+package study.pane.app
+
+import android.os.SystemClock
+import android.view.MotionEvent
+import java.io.File
+import kotlin.math.abs
+
+/**
+ * What you write while a save goes on, and what you do right after it: another pen, another page.
+ *
+ * The pen has to wait then, since the library forgets what's written meanwhile. It's done after the
+ * save, but as it was drawn: with that pen, and at that place on that page.
+ */
+internal class Meantime(private val on: Inside) {
+  private var its = Penned(on)
+  private var held = Held(on, its)
+  private val file = File(Store.here(on.targetContext), Inside.WKSHT)
+
+  /** How many there are, and where each one so far has to be. */
+  private var count = 0
+  private val drawn = mutableListOf<Line>()
+
+  /** What went wrong, and the strokes that came of it: each of these is only told once. */
+  private val wrong = mutableListOf<String>()
+  private val odd = mutableListOf<Held.Drawn>()
+
+  /** One that was drawn: where on the first page, and with which pen. */
+  private data class Line(val x: Float, val y: Float, val pen: String)
+
+  /** With another tool taken up. */
+  fun tools() {
+    on.main { pen(BLACK) }
+    for (time in TIMES) {
+      meanwhile("nothing else, for $time ms", time) {}
+      meanwhile("another pen, for $time ms", time) { pen(RED) }
+      others(time)
+    }
+    meanwhile("the highlighter", LONG) { pen(LIGHT) }
+    meanwhile("the eraser", LONG) { Its(its.desk.pens).call("erase") }
+    meanwhile("the lasso", LONG) { Its(its.desk).call("pick") }
+    erases()
+    ends()
+  }
+
+  /** With another place in the wksht gone to, or left. */
+  fun places() {
+    on.main { pen(BLACK) }
+    for (time in TIMES.drop(1)) {
+      meanwhile("a turn to another page, for $time ms", time) { its.sheet.go(1) }
+      meanwhile("a page as high as the screen, for $time ms", time) { its.sheet.fit(high = true) }
+      meanwhile("a page that moved, for $time ms", time) {
+        checkNotNull(its.sheet.pdf).scrollBy(x = 0, y = MOVED)
+      }
+    }
+    leaves()
+    ends()
+  }
+
+  private fun ends() {
+    on.close(its.screen)
+    check(wrong.isEmpty()) { wrong.joinToString("\n") }
+  }
+
+  private fun pen(which: String) {
+    Its(its.desk.pens).call("use", Ink.of(which))
+  }
+
+  /** Has everything as it was. */
+  private fun again() {
+    on.main {
+      if (its.desk.lasso.on()) Its(its.desk).call("pick")
+      pen(BLACK)
+      its.sheet.go(0)
+    }
+    on.wait("the first page") { its.sheet.page() == 0 && its.sheet.isSized() }
+    on.main { its.sheet.fit(high = false, to = 0) }
+    its.rests()
+  }
+
+  /** Gives the place of the next one: below the one before, or in the next column. */
+  private fun next(with: String): Line {
+    val line = Line(x = LEFT + count / DOWN * WIDTH, y = TOP + count % DOWN * APART, pen = with)
+    count++
+    drawn += line
+    return line
+  }
+
+  /** Draws across the page here, with the pen that's picked. */
+  private fun draws(with: String = BLACK) {
+    val (x, y) = next(with)
+    its.pen(x to y, x + 40 to y, x + 80 to y, end = MotionEvent.ACTION_UP)
+  }
+
+  /** Draws with one pen after another during one save. */
+  private fun others(time: Long) {
+    begins(time)
+    draws()
+    on.main { pen(LIGHT) }
+    draws(LIGHT)
+    on.main { pen(RED) }
+    draws(RED)
+    on.main { pen(LEAD) }
+    draws(LEAD)
+    ends("a stroke with each pen, for $time ms")
+    again()
+  }
+
+  /** Rubs over one during a save, and takes up the pen again right after. */
+  private fun erases() {
+    begins(LONG)
+    on.main { Its(its.desk.pens).call("erase") }
+    val (x, y) = drawn.removeAt(drawn.lastIndex)
+    its.pen(x + 40 to y - 6, x + 40 to y + 10, end = MotionEvent.ACTION_UP)
+    on.main { pen(BLACK) }
+    ends("one that was rubbed out")
+    again()
+  }
+
+  /** Has a save held up, draws, and does this. Then all of it is in the file, as it was drawn. */
+  private fun meanwhile(what: String, time: Long, does: () -> Unit) {
+    begins(time)
+    draws()
+    on.main(does)
+    ends(what)
+    again()
+  }
+
+  /** Has a save begin beside the screen, and held up this long. */
+  private fun begins(time: Long) {
+    val (x, y) = next(BLACK)
+    its.write(its.stroke(x = x, y = y))
+    SystemClock.sleep(STILL) // or it's done at once, and the pen doesn't have to wait
+    held.hold(Held.Step.APPLY, time)
+    on.main { its.desk.saves.save() }
+    held.comes(Held.Step.APPLY)
+  }
+
+  private fun ends(what: String) {
+    on.wait("$what: that save") { !its.desk.saves.isWriting }
+    held.hold(null)
+    on.wait("$what: all of it on its page") { !its.desk.isOnItsWay() }
+    on.main { its.desk.saves.save() }
+    on.wait("$what: it's saved") { its.desk.saves.isDone() && !its.sheet.isChanged() }
+    its.rests()
+    has(what)
+  }
+
+  private fun has(what: String) {
+    val there = Held.written(file).filterNot { one -> odd.any { one.isNear(it) } }
+    val left = drawn.toMutableList()
+    val more = there.filterNot { one -> left.remove(left.firstOrNull { it.isIt(one) }) }
+    if (left.isNotEmpty() || more.isNotEmpty()) wrong += "$what: $left isn't there, and $more is"
+    drawn -= left
+    odd += more
+  }
+
+  private fun Held.Drawn.isNear(other: Held.Drawn) =
+    page == other.page &&
+      color == other.color &&
+      abs(place.left - other.place.left) < 1 &&
+      abs(place.centerY() - other.place.centerY()) < 1
+
+  private fun Line.isIt(one: Held.Drawn): Boolean {
+    val ink = checkNotNull(Ink.of(pen))
+    val middle = if (one.place.height() > THIN) one.place.centerY() else one.place.top
+    return one.page == 0 &&
+      abs(middle - y) < NEAR &&
+      abs(one.place.left - x) < ink.width + NEAR &&
+      one.place.height() < ink.width * 2 + NEAR &&
+      one.color == ink.color
+  }
+
+  /** You leave right after you've written during a save, or go Home. */
+  private fun leaves() {
+    for (time in TIMES) {
+      begins(time)
+      draws()
+      on.main(its.screen::leave)
+      on.wait("the wksht closed, for $time ms", its.screen::isDestroyed)
+      has("left, for $time ms")
+      its = Penned(on)
+      held = Held(on, its)
+    }
+  }
+
+  private companion object {
+    val TIMES = listOf(20L, 300L, 2000L)
+    const val LONG = 300L
+    const val BLACK = "PEN 2 #000000"
+    const val RED = "PEN 6 #FF0000"
+    const val LEAD = "PENCIL 2 #0000FF"
+    const val LIGHT = "HIGHLIGHTER 8 #FFFF00"
+
+    /** Where they are on the page, in points, and how many there are in a column. */
+    const val LEFT = 150f
+    const val WIDTH = 220f
+    const val TOP = 60f
+    const val APART = 16f
+    const val DOWN = 30
+
+    const val NEAR = 5f
+    const val THIN = 5f
+
+    /** How far the page is moved, in pixels. */
+    const val MOVED = 90
+
+    /** How long the pen has to be away for a save beside the screen, in ms (Sheet). */
+    const val STILL = 2100L
+  }
+}

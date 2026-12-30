@@ -1,8 +1,10 @@
 package study.pane.app
 
+import android.graphics.Color
 import android.graphics.RectF
 import android.graphics.pdf.PdfRenderer
 import android.graphics.pdf.component.HighlightAnnotation
+import android.graphics.pdf.component.PdfPagePathObject
 import android.graphics.pdf.component.StampAnnotation
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
@@ -120,21 +122,29 @@ internal class Held(private val on: Inside, private val pen: Penned) {
   companion object {
     private const val LONGEST = 20_000L
 
-    /** Gives everything that's written in a file: on which page, from 0, and where on it. */
-    fun written(file: File): List<Pair<Int, RectF>> =
+    /** Gives everything that's written in a file. */
+    fun written(file: File): List<Drawn> =
       PdfRenderer(ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)).use { its ->
         (0 until its.pageCount).flatMap { page ->
-          its.openPage(page).use { on ->
-            on.pageAnnotations.map { page to place(it.second) }
-          }
+          its.openPage(page).use { on -> on.pageAnnotations.map { drawn(page, it.second) } }
         }
       }
 
-    private fun place(its: Any): RectF =
+    private fun drawn(page: Int, its: Any): Drawn =
       when (its) {
-        is StampAnnotation -> its.bounds
-        is HighlightAnnotation -> RectF().also { all -> its.boundsList.forEach(all::union) }
+        is StampAnnotation -> Drawn(page, its.bounds, color(its))
+        is HighlightAnnotation ->
+          Drawn(page, RectF().also { all -> its.boundsList.forEach(all::union) }, its.color)
         else -> error("what's that: $its")
       }
+
+    private fun color(its: StampAnnotation): Int {
+      val shape = its.objects.filterIsInstance<PdfPagePathObject>().first()
+      val isFilled = shape.renderMode == PdfPagePathObject.RENDER_MODE_FILL
+      return (if (isFilled) shape.fillColor else shape.strokeColor) or Color.BLACK
+    }
   }
+
+  /** Something that's written: on which page, from 0, where on it, and its color. */
+  data class Drawn(val page: Int, val place: RectF, val color: Int)
 }

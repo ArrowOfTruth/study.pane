@@ -10,6 +10,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.ProgressBar
 import androidx.annotation.RequiresExtension
+import androidx.core.graphics.ColorUtils
 import androidx.ink.authoring.InProgressStrokeId
 import androidx.ink.authoring.InProgressStrokesFinishedListener
 import androidx.ink.authoring.InProgressStrokesView
@@ -25,6 +26,7 @@ import androidx.pdf.annotation.highlights.models.HighlightState
 import androidx.pdf.ink.EditableDocumentViewModel
 import androidx.pdf.ink.EditablePdfViewerFragment
 import androidx.pdf.ink.WetStrokesViewTouchHandler
+import androidx.pdf.ink.state.AnnotationDrawingMode
 import androidx.pdf.view.PdfView
 import androidx.pdf.viewer.fragment.R as ViewerR
 import androidx.test.espresso.idling.CountingIdlingResource
@@ -328,10 +330,43 @@ internal class Sheet : EditablePdfViewerFragment(), Lasso.Home {
     return isLaid && desk?.run { lasso.page(page()) }?.isEmpty == false
   }
 
+  /** Gives where you are in it. */
+  fun spot(): Spot? = pdf?.let { Spot(zoom = it.zoom, x = it.scrollX, y = it.scrollY) }
+
+  /** Goes there at once. */
+  fun see(spot: Spot) {
+    val pdf = pdf ?: return
+    if (pdf.zoom != spot.zoom) pdf.zoom = spot.zoom
+    pdf.scrollTo(x = spot.x, y = spot.y)
+  }
+
   /** Keeps where you are in it, for opening it again there. */
   fun spot(intent: Intent) {
-    val pdf = pdf ?: return
-    intent.putExtra(ZOOM, pdf.zoom).putExtra(X, pdf.scrollX).putExtra(Y, pdf.scrollY)
+    val here = spot() ?: return
+    intent.putExtra(ZOOM, here.zoom).putExtra(X, here.x).putExtra(Y, here.y)
+  }
+
+  /** Has the library write with this pen, or with the one that's picked again. */
+  fun lend(pen: Ink?) {
+    val mode =
+      when {
+        pen == null -> model.drawingMode.value
+        pen.isLight -> light(pen)
+        else -> AnnotationDrawingMode.PenMode(pen.width, pen.color)
+      }
+    val sets = TYPE.getDeclaredMethod("updateDrawingMode", AnnotationDrawingMode::class.java)
+    sets.isAccessible = true
+    sets.invoke(this, mode)
+  }
+
+  /** A highlighter, as see-through as the library makes its own. */
+  private fun light(pen: Ink): AnnotationDrawingMode {
+    val color = ColorUtils.setAlphaComponent(pen.color, SEEN)
+    return AnnotationDrawingMode.HighlighterMode(
+      pen.width,
+      color,
+      checkNotNull(model.editablePdfDocument),
+    )
   }
 
   // ---- Undo and Redo
@@ -599,6 +634,9 @@ internal class Sheet : EditablePdfViewerFragment(), Lasso.Home {
         ViewerR.id.pdfLoadingProgressBar,
         ViewerR.id.savingProgressBar,
       )
+
+    /** How much of a highlighter's color there is, of 255: as much as in the library's own. */
+    private const val SEEN = 102
 
     /**
      * Gives where to scroll to.
