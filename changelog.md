@@ -2,7 +2,7 @@
 
 What changed in each version of Study Pane, for whoever uses it. A version is called by the date and time (UTC) it was made. The form is [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/).
 
-A program writes this from the commits (`tools/release/changelog.py`), so don't change it by hand.
+A program writes this from the commits (`tools/release/changelog.py`), so don't change it by hand. A version gets its name only after its last commit: on the branch `release`, what's under Unreleased is in the version that's out.
 
 ## [Unreleased]
 

@@ -209,6 +209,8 @@ Every test is in the folder of its type. What it needs (`linux`, `windows`, `tab
 | `main`    | Finished and tested work, which can be ahead of what's released         |
 | `release` | Exactly the version that's out                                          |
 
+GitHub shows `release` first, so what you see there is the version you can download. Work goes to `main`, not to `release`: `git switch main`.
+
 1. Each change has a small branch of its own, and goes into `main` once the tests it touches have passed.
 2. Every night, GitHub runs every test on `main`.
 3. When something changed that's installed on a device, a commit of `main` is picked, and every test runs on that very code.
