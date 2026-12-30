@@ -105,7 +105,47 @@ export const run: WindowTest['run'] = async t => {
     'or moved with the arrow keys',
     [y0, y1],
   );
-  await js(m, 'location.reload()');
+  // a press on it, without dragging: the next of three sizes
+  const now = async () =>
+    js<string>(
+      m,
+      "document.getElementById('split').getAttribute('aria-valuenow')",
+    );
+  const tap = async (twice = false) => {
+    const was = await now();
+    const l = await box('#split');
+    const at = {x: Math.round(l.x + l.w / 2), y: Math.round(l.y + l.h / 2)};
+    for (const clickCount of twice ? [1, 2] : [1]) {
+      for (const type of ['mouseDown', 'mouseUp'] as const) {
+        m.webContents.sendInputEvent({type, button: 'left', clickCount, ...at});
+      }
+    }
+    await until(async () => (await now()) !== was);
+    return now();
+  };
+  const taps = [
+    await tap(),
+    await tap(),
+    await tap(),
+    await tap(),
+    await tap(),
+  ];
+  say(
+    taps.join(',') === '44,60,30,44,60',
+    'or by a press on it: each goes to the next of three sizes',
+    taps,
+  );
+  say((await tap(true)) === '44', 'two at once put it back, as before');
+  say((await tap()) === '60', 'and it stays there until the next press');
+  await drag(800);
+  say(!['30', '44', '60'].includes(await now()), 'a drag is no press');
+  await js(m, "document.getElementById('split').focus()");
+  await js(
+    m,
+    "document.getElementById('split').dispatchEvent(new KeyboardEvent('keydown',{key:'Enter'}))",
+  );
+  say((await now()) === '30', 'and Enter does what a press does', await now());
+  await js(m, "localStorage.setItem('split','29');location.reload()");
   await until(async () =>
     js<boolean>(m, "!!document.querySelector('.row')").catch(() => 0),
   );

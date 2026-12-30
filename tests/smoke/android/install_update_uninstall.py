@@ -34,6 +34,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / 'tools/build'))
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / 'tests/helpers'))
 import build_app
+import standards
 import tablet as virtual
 from device import APP, ROOT, WKSHT, Frozen, adb, sh, shot, tablet, until
 from kit import AT, LINE, chapter, fresh, ink, leave, look, opened, pen, screen, stamps
@@ -74,6 +75,18 @@ def build(*options: str, code: Path = PANE, to: Path) -> Path:
     return to / 'unsigned.apk'
 
 
+def lend(code: Path) -> None:
+    """Give this code what the pane here is built with, when it's the same, so it isn't got again.
+
+    Only when all of it is here: standards.py writes its mark once npm is done. Without it, or
+    with another package-lock.json, the build gets it by itself.
+    """
+    mine, lock = PANE / 'node_modules', code / 'package-lock.json'
+    same = lock.is_file() and lock.read_bytes() == (PANE / lock.name).read_bytes()
+    if same and not standards.stale(mine, PANE / lock.name):
+        shutil.copytree(mine, code / mine.name)
+
+
 def released() -> Path:
     """Return the last released version, not signed. It's built when it isn't here yet."""
     tag = git('describe', '--tags', '--abbrev=0', '--match', 'v2*', check=False)
@@ -88,10 +101,7 @@ def released() -> Path:
             ).stdout
             with tarfile.open(fileobj=io.BytesIO(packed)) as its:
                 its.extractall(code, filter='data')
-            lock, tools = code / 'package-lock.json', PANE / 'node_modules'
-            is_same = lock.is_file() and lock.read_bytes() == (PANE / lock.name).read_bytes()
-            if is_same and tools.is_dir():  # here already, so it isn't got again
-                shutil.copytree(tools, code / tools.name)
+            lend(code)
             # every other version is newer than this
             made = build('--version', '1', code=code, to=Path(temporary) / 'out')
             HERE.mkdir(parents=True, exist_ok=True)

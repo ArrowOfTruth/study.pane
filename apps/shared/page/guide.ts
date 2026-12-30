@@ -15,7 +15,13 @@ function ready(d: Document) {
   d.head.append(s);
   for (const b of d.querySelectorAll<HTMLElement>('nav button')) {
     b.onclick = () => {
-      one(`#${CSS.escape(b.dataset['to'] ?? '')}`, d).scrollIntoView();
+      const its = one(`#${CSS.escape(b.dataset['to'] ?? '')}`, d);
+      its.scrollIntoView();
+      // the keyboard goes along, and a screen reader says the heading
+      const heading = one('h2', its);
+      heading.tabIndex = -1;
+      heading.style.outline = 'none'; // it's no button
+      heading.focus({preventScroll: true});
     };
   }
 }

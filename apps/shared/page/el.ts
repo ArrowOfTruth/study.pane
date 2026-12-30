@@ -69,6 +69,13 @@ export const focused = (box: Element) => {
     ? (e.dataset['k'] ?? '')
     : '';
 };
+/**
+ * Tell a screen reader what no focus says, once it's done with what it says now
+ * (main.html has the line). Nobody sees it.
+ */
+export function aloud(said: readonly string[]) {
+  document.querySelector('#said')?.replaceChildren(el('p', said.join(' ')));
+}
 /** What was clicked, or typed in. */
 export const its = <E extends HTMLElement>(
   e: Event,

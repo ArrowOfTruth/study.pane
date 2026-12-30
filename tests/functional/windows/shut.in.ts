@@ -216,10 +216,16 @@ export const run: WindowTest['run'] = async t => {
     ),
     'the PDF viewer',
   );
+  const present = async () =>
+    viewer.executeJavaScript(
+      "document.querySelector('pdf-viewer').shadowRoot.querySelector('#toolbar').dispatchEvent(new CustomEvent('present-click'))",
+      true,
+    );
+  // how high the viewer was at each change, for when a step below fails
   await viewer.executeJavaScript(
-    "document.querySelector('pdf-viewer').shadowRoot.querySelector('#toolbar').dispatchEvent(new CustomEvent('present-click'))",
-    true,
+    "window.heights=[innerHeight];addEventListener('resize',()=>{heights.push(innerHeight)});1",
   );
+  await present();
   // what's at the top of the viewer, where its bar is
   const top = async () =>
     viewer.executeJavaScript(
@@ -238,15 +244,70 @@ export const run: WindowTest['run'] = async t => {
       )) === 'none',
     "by the window, so it stays in its page, and without the pane's tab",
   );
-  pdf.webContents.sendInputEvent({type: 'keyDown', keyCode: 'Escape'});
-  say(
+  const esc = () => {
+    pdf.webContents.sendInputEvent({type: 'keyDown', keyCode: 'Escape'});
+  };
+  // out of full screen, with the viewer's bar over the pages again
+  const isBack = async () =>
     !!(await until(() => !pdf.isFullScreen())) &&
-      !!(await until(async () => !(await top()))) &&
-      (await viewer.executeJavaScript(
-        "(()=>{const v=document.querySelector('pdf-viewer');return v.loadState_==='success'&&!v.shadowRoot.querySelector('#error-dialog')})()",
-      )),
+    !!(await until(async () => !(await top()))) &&
+    (await viewer.executeJavaScript(
+      "(()=>{const v=document.querySelector('pdf-viewer');return v.loadState_==='success'&&!v.shadowRoot.querySelector('#error-dialog')})()",
+    ));
+  const sizes = async () =>
+    viewer.executeJavaScript(
+      "heights.splice(0).join(' ')+' of a screen of '+screen.height",
+    );
+  esc();
+  say(
+    await isBack(),
     'and Esc leaves it, with the PDF still there',
+    await sizes(),
   );
+  // on a slow computer Esc can come before the page has its new size
+  let isOut = false;
+  pdf.once('enter-full-screen', esc);
+  pdf.once('leave-full-screen', () => {
+    isOut = true;
+  });
+  await present();
+  await until(() => isOut && !pdf.presents);
+  say(
+    await isBack(),
+    'also when Esc comes before the PDF is that large',
+    await sizes(),
+  );
+  // with Windows' scaling, a page can be a dot lower than its screen
+  await viewer.executeJavaScript(
+    "(h=>{Object.defineProperty(screen,'height',{configurable:true,get:()=>h})})(screen.height+2)",
+  );
+  await present();
+  await until(async () => pdf.isFullScreen() && (await top()));
+  await calm();
+  esc();
+  say(
+    await isBack(),
+    "and when it's never quite as high as the screen",
+    await sizes(),
+  );
+  await viewer.executeJavaScript('delete screen.height;1');
+  // and Present again, the moment that the pages are back
+  await viewer.executeJavaScript(
+    `(()=>{const r=document.querySelector('pdf-viewer').shadowRoot,p=r.querySelector('#scroller');const f=()=>{if(document.fullscreenElement)return;p.removeEventListener('fullscreenchange',f);window.isAgain=true;setTimeout(()=>r.querySelector('#toolbar').dispatchEvent(new CustomEvent('present-click')))};p.addEventListener('fullscreenchange',f)})()`,
+  );
+  await present();
+  await until(async () => pdf.isFullScreen() && (await top()));
+  esc();
+  await until(async () => viewer.executeJavaScript('!!window.isAgain'));
+  await until(() => pdf.presents && pdf.isFullScreen());
+  await calm();
+  say(
+    pdf.isFullScreen() && (await top()),
+    'Present again right after Esc fills the screen again',
+    await sizes(),
+  );
+  esc();
+  say(await isBack(), 'and Esc leaves that too', await sizes());
   t.app.exit(0);
 };
 export const before: WindowTest['before'] = () => {
