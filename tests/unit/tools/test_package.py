@@ -66,27 +66,13 @@ class Installer(Case):
 
     def test_another_electron_builder(self) -> None:
         """Another electron builder."""
-
-        def does(words: list[str]) -> None:
-            self.assertIn('--package-lock-only', words)
-            parts = {'x': {'integrity': 'y', 'deprecated': 'z', 'funding': 'z'}}
-            file = Path(where[0]) / 'package-lock.json'
-            file.write_text(json.dumps({'packages': parts}))
-
-        where: list[str] = []
-
-        def run(a: list[str], cwd: str, check: bool) -> None:
-            where.append(cwd)
-            Programs(does).run(a, check=check)
-
-        self.instead(package.subprocess, run=run)
+        parts, asked = {'packages': {'x': {'integrity': 'y'}}}, list[str]()
+        self.instead(package.updates, npm_lock=lambda asks, _: asked.append(asks) or parts)
         package.main(['lock', '2.0.0'])
         its = self.folder / 'installer'
         self.assertIn('"electron-builder": "2.0.0"', (its / 'package.json').read_text())
-        self.assertEqual(
-            json.loads((its / 'package-lock.json').read_text()),
-            {'packages': {'x': {'integrity': 'y'}}},
-        )
+        self.assertEqual(asked, [(its / 'package.json').read_text()])
+        self.assertEqual(json.loads((its / 'package-lock.json').read_text()), parts)
 
     def test_it_is_tried_only_on_githubs_computers(self) -> None:
         """It is tried only on GitHubs computers."""

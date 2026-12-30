@@ -165,7 +165,7 @@ Each folder has a readme that says what belongs in it.
 A course is a folder with `agent/course/course.json` in it, beside the other courses. `apps/shared/kinds.json` says what kinds of files it can have, and where. To see one, make the six made-up courses that the tests use (needs Python and FFmpeg):
 
 ```
-python -m pip install -r tests/helpers/requirements.txt
+python -m pip install --no-deps -r tests/helpers/requirements.txt
 python tests/helpers/made.up/made_up.py
 ```
 
@@ -202,9 +202,9 @@ Every test is in the folder of its type. What it needs (`linux`, `windows`, `tab
 
 `python tests/helpers/covered.py here` and `report` show how many of the branches the tests reach, file by file, and `missing <file>` which ones they don't. c8, JaCoCo, and coverage.py measure it. `python tools/code.standards/standards.py coverage --since <commit>` then judges it: at least 90% in each language, no less than at the last release, and every new or changed line reached.
 
-## Always the newest
+## Always the newest, after 3 days
 
-On purpose, nothing is fixed to a version. Each run starts by taking the newest of everything: GitHub's computers, Java, Python, and Node by name, and Electron, Google's libraries, and the build tools with `tools/build/updates.py`. All the tests then run on just that, so a new version that breaks something stops the release, and what's in use stays as it is. If the pane can't be made to work with it, just that version is left out until there's a newer one (`updates.py hold`).
+On purpose, nobody picks a version. Each run starts by taking the newest of everything that has been out for 3 days, with `tools/build/updates.py`: Electron, Google's libraries, the build tools, what checks the code, and Java, Python, and Node. By then, a version that was tampered with, or that breaks things, has mostly been found and taken away. The day comes from its maker's own server. All the tests then run on just that, so a new version that breaks something stops the release, and what's in use stays as it is. If the pane can't be made to work with it, just that version is left out until there's a newer one (`updates.py hold`). A version that corrects a security flaw can be let in at once, once it's approved (`updates.py let-in`). GitHub's own computers, and what they get from Ubuntu, can't wait: GitHub updates them itself.
 
 ## License
 

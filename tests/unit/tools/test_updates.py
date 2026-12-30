@@ -1,9 +1,13 @@
 """Tests of tools/build/updates.py: what's newer, taking it, and leaving one out."""
 
+import datetime as dt
+import gzip
 import hashlib
+import io
 import json
 import os
 import re
+import shutil
 import urllib.error
 import urllib.request
 from email.message import Message
@@ -14,13 +18,64 @@ from unittest import mock
 import updates
 from standins import Case, Programs, Site
 
-NPM, PYPI = 'https://registry.npmjs.org', 'https://pypi.org/pypi'
+NPM = 'https://registry.npmjs.org'
 RELEASES = 'https://api.github.com/repos'
 LICENSE = 'You  may\nuse it.\n\nReally.'
+PACKED = '<archive><complete><url>{}.zip</url></complete></archive><uses-license ref="x"/>'
 LIST = f"""<list><license id="x">{LICENSE}</license>
-<remotePackage path="build-tools;38.0.0"><uses-license ref="x"/></remotePackage>
-<remotePackage path="platforms;android-38"><uses-license ref="x"/></remotePackage></list>"""
+<remotePackage path="build-tools;38.0.0">{PACKED.format('tools')}</remotePackage>
+<remotePackage path="build-tools;39.0.0-rc1">{PACKED.format('early')}</remotePackage>
+<remotePackage path="platforms;android-38">{PACKED.format('platform')}</remotePackage>
+<remotePackage path="cmdline-tools;24.0">{PACKED.format('lint')}</remotePackage></list>"""
 AGREED = hashlib.sha1(b'You may use it.\n\nReally.', usedforsecurity=False).hexdigest()
+
+
+NOW = dt.datetime(2026, 12, 29, 12, tzinfo=dt.UTC)
+OLD, NEW = '2026-12-01T00:00:00Z', '2026-12-29T00:00:00Z'  # long ago, and today
+HTTP = '%a, %d %b %Y %H:%M:%S GMT'
+
+
+def ago(**how_long: float) -> dt.datetime:
+    """Return a time before NOW."""
+    return NOW - dt.timedelta(**how_long)
+
+
+class Said(io.BytesIO):
+    """An answer with nothing in it, but what's said about it."""
+
+    def __init__(self, headers: Message) -> None:
+        """Set what's said."""
+        super().__init__()
+        self.headers = headers
+
+
+class Dated(Site):
+    """A made-up internet that says since when each file is there: long ago, unless it's named."""
+
+    def __init__(self, has: dict[str, str | bytes | OSError]) -> None:
+        """Set what's there."""
+        super().__init__(has)
+        self.days: dict[str, dt.datetime | None] = {}
+
+    @override
+    def urlopen(self, what: str | urllib.request.Request, **more: object) -> io.BytesIO:
+        """Give what's there, or only what's said about it."""
+        if not isinstance(what, urllib.request.Request) or what.get_method() != 'HEAD':
+            return super().urlopen(what, **more)
+        self.asked.append(what)
+        day = self.days.get(what.full_url, ago(days=30))
+        said = Message()
+        if what.full_url == updates.MAVEN:
+            said['Date'] = NOW.strftime(HTTP)
+        elif day is not None:
+            said['Last-Modified'] = day.strftime(HTTP)
+        return Said(said)
+
+
+def npm(**versions: str) -> str:
+    """Return what npm says of a package: {version: since when}, with _ for each dot."""
+    its = {v.strip('_').replace('_', '.'): day for v, day in versions.items()}
+    return json.dumps({'versions': {v: {} for v in its}, 'time': its})
 
 
 def variant(kind: str, needs: tuple[str, ...] = (), **more: object) -> dict[str, object]:
@@ -183,7 +238,14 @@ class Libraries(Case):
 class Newer(Case):
     """A made-up internet where some things are newer, and copies of the real lists."""
 
-    site: Site
+    ours: dict[str, str] = {  # noqa: RUF012 - nothing changes it
+        'Java': '27.0.1+4',
+        'Python': '3.15.3',
+        'Node': '26.15.1',
+        'Android Lint': '24.0',
+    }
+    site: Dated
+    pip: dict[str, str]
 
     @override
     def setUp(self) -> None:
@@ -200,6 +262,9 @@ class Newer(Case):
         }
         self.put('installer/package.json', '{"devDependencies": {"electron-builder": "1.0.0"}}')
         self.put('package.json', '{"devDependencies": {"c8": "1.0.0"}}')
+        for remembered in (updates.today, updates.npm_all):
+            remembered.cache_clear()
+            self.addCleanup(remembered.cache_clear)
         self.instead(
             updates,
             PANE=self.folder,
@@ -207,23 +272,59 @@ class Newer(Case):
             INSTALLER=self.folder / 'installer',
             CHECKERS=self.put('standards.txt', 'ruff==1.0\n'),
             HELD=self.folder / 'held.json',
-            NEEDS=self.put('needs.txt', '# what is needed\npymupdf\npillow\n'),
+            LET_IN=self.folder / 'let.in.json',
+            SET_UP=self.put('set.up.json', json.dumps(self.ours)),
+            NEEDS=self.put('needs.txt', '# what is needed\npillow==1.0\n'),
             SDK=self.folder / 'sdk',
             ON_GITHUB=False,
             **copies,
         )
         have = updates.in_use(updates.listed())
         lock = json.loads(copies['CHECKERS_LOCK'].read_text())
-        self.site = Site(
+        self.site = Dated(
             {
                 updates.LIST: LIST,
                 f'{NPM}/-/package/electron/dist-tags': '{"latest": "999.0.0"}',
                 f'{NPM}/-/package/electron-builder/dist-tags': '{"latest": "1.0.0"}',
-                f'{NPM}/c8/latest': '{"version": "1.0.1"}',
-                f'{PYPI}/ruff/json': json.dumps(
-                    {'info': {'version': '1.0'}, 'releases': {'1.0': 1, '0.9': 1}}
+                f'{NPM}/electron': npm(_998_0_0=OLD, _999_0_0=OLD),
+                f'{NPM}/-/package/c8/dist-tags': '{"latest": "1.0.1"}',
+                f'{NPM}/c8': npm(_1_0_0=OLD, _1_0_1=OLD, _1_0_2=OLD),
+                f'{RELEASES}/actions/cache/releases?per_page=100': json.dumps(
+                    [
+                        {'tag_name': 'v7.0.0', 'published_at': OLD, 'prerelease': True},
+                        *(
+                            {'tag_name': f'v{v}', 'published_at': OLD}
+                            for v in ('6.1.0', '6.0.0', '4.0.0')
+                        ),
+                    ]
                 ),
-                f'{RELEASES}/actions/cache/releases/latest': '{"tag_name": "v6.1"}',
+                f'{RELEASES}/actions/python-versions/releases?per_page=100': json.dumps(
+                    [
+                        {'tag_name': '3.15.3-1', 'published_at': OLD},
+                        {'tag_name': '3.15.4-2', 'published_at': NEW},
+                    ]
+                ),
+                updates.PYTHON: json.dumps(
+                    [
+                        {'version': v, 'stable': 'a' not in v, 'release_url': f'x/tag/{v}-{n}'}
+                        for v, n in (('3.16.0-alpha.3', 3), ('3.15.4', 2), ('3.15.3', 1))
+                    ]
+                ),
+                updates.NODE: json.dumps(
+                    [
+                        {'version': 'v27.0.0-alpha.1', 'date': '2026-12-01', 'security': False},
+                        {'version': 'v26.15.1', 'date': '2026-12-17', 'security': True},
+                    ]
+                ),
+                updates.JAVA.format('27'): json.dumps(
+                    [
+                        {
+                            'version_data': {'semver': '27.0.1+4'},
+                            'binaries': [{'updated_at': OLD}],
+                        },
+                        {'version_data': {'semver': '27.0.2+1'}, 'binaries': []},
+                    ]
+                ),
                 **{
                     f'{updates.place(*k)}maven-metadata.xml': f'<version>{v}</version>'
                     for k, v in have.items()
@@ -237,14 +338,36 @@ class Newer(Case):
                     for its in lock.values()
                 },
                 **{
-                    f'{RELEASES}/{"/".join(its["url"].split("/")[3:5])}/releases?per_page=30': (
-                        json.dumps([{'tag_name': f'v{its["version"]}'}])
+                    f'{RELEASES}/{"/".join(its["url"].split("/")[3:5])}/releases?per_page=100': (
+                        self.released(its['url'], {its['version']: OLD}, lock)
                     )
                     for its in lock.values()
                 },
             }
         )
         self.instead(urllib.request, urlopen=self.site.urlopen)
+        self.pip = {'ruff': '1.0', 'pillow': '1.0'}
+        self.instead(updates, pip_finds=lambda _: self.pip)
+
+    @staticmethod
+    def released(url: str, versions: dict[str, str], lock: dict[str, dict[str, str]]) -> str:
+        """Return what GitHub says of the releases with a checker's file, or its other one."""
+        repo = url.split('/releases/', maxsplit=1)[0]
+        files = [x['url'] for x in lock.values() if x['url'].startswith(repo)]
+        return json.dumps(
+            [
+                {
+                    'tag_name': f'v{v}',
+                    'published_at': OLD,
+                    'assets': [
+                        {'name': f.format(version=v).rsplit('/', 1)[1], 'updated_at': day}
+                        for f in files
+                    ],
+                }
+                for v, day in versions.items()
+            ]
+            + [{'tag_name': 'v99.0', 'published_at': OLD, 'assets': []}, {'draft': True}]
+        )
 
 
 class Looking(Newer):
@@ -267,34 +390,29 @@ class Looking(Newer):
 
     def test_what_could_not_be_looked_up_is_said(self) -> None:
         """What could not be looked up is said."""
-        del self.site.has[f'{NPM}/c8/latest']
+        del self.site.has[f'{NPM}/-/package/c8/dist-tags']
         updates.report()
-        self.assertIn('COULD NOT LOOK: HTTPError', self.printed.getvalue())
+        self.assertIn('COULD NOT LOOK: c8: HTTPError', self.printed.getvalue())
 
     def test_nothing_newer(self) -> None:
         """Nothing newer."""
-        self.instead(updates, versions=lambda: ([('a', 'b', '1', '1')], []))
+        self.instead(updates, versions=lambda _: updates.Found([('a', 'b', '1', '1')], [], [], []))
         self.assertEqual(updates.report(), [])
-        self.assertIn('newest of everything: 1 parts', self.printed.getvalue())
+        self.assertIn('has been out for 3 days: 1 parts', self.printed.getvalue())
 
     def test_one_that_broke_something_is_left_out(self) -> None:
         """One that broke something is left out."""
         updates.hold('electron', '999.0.0', 'pages stay white')
         updates.hold('c8', '1.0.1', 'counts wrong')
         updates.hold('ruff', '1.0', 'stops')
-        updates.hold('pymupdf', '2.10', 'no text')
-        updates.hold('pymupdf', '2.9', 'no text')
-        self.site.has |= {
-            f'{NPM}/electron': '{"versions": {"998.0.0": {}, "999.0.0": {}}}',
-            f'{NPM}/c8': '{"versions": {"1.0.0": {}, "1.0.1": {}}}',
-        }
+        self.pip['ruff'] = '0.9'
+        self.site.has[f'{NPM}/c8'] = npm(_1_0_0=OLD, _1_0_1=OLD)
         new = {x[1]: x[3] for x in updates.report()}
         self.assertNotIn('c8', new)
-        self.assertEqual(new['ruff'], '0.9')
+        self.assertEqual((new['ruff'], new['Electron']), ('0.9', '998.0.0'))
         self.assertIn(
             'Left out: c8 1.0.1, which broke this: counts wrong', self.printed.getvalue()
         )
-        self.assertIn('\npymupdf!=2.9,!=2.10\npillow\n', updates.NEEDS.read_text())
 
     def test_a_license_that_nobody_agreed_to(self) -> None:
         """A license that nobody agreed to."""
@@ -304,8 +422,182 @@ class Looking(Newer):
         self.assertIsNone(updates.agreed(['build-tools;38.0.0']))
 
 
-class Taking(Newer):
-    """Taking what's newer, with made-up programs."""
+class Waiting(Newer):
+    """A version is taken once it has been out for 3 days."""
+
+    def chosen(self, *days: tuple[str, dt.datetime | None], now: str = '1.0') -> str:
+        """Return which version is used, of these."""
+        there = dict(days)
+        its = updates.Part('', 'x', now, [now, *there], there.get)
+        return updates.choose(its)[0]
+
+    def test_one_day_is_too_short(self) -> None:
+        """A version of one day waits, and says until when."""
+        self.site.has[f'{NPM}/electron'] = npm(_999_0_0='2026-12-28T12:00:00Z')
+        updates.report()
+        said = self.printed.getvalue()
+        self.assertNotIn('NEWER Electron', said)
+        self.assertIn('WAITS Electron: 999.0.0, until 2026.12.31 12:00 UTC', said)
+
+    def test_three_days_to_the_hour(self) -> None:
+        """At 3 days it's taken, and a second before that it isn't."""
+        self.assertEqual(self.chosen(('1.1', ago(days=3))), '1.1')
+        self.assertEqual(self.chosen(('1.1', ago(days=3, seconds=-1))), '1.0')
+
+    def test_the_newest_that_has_waited(self) -> None:
+        """While the newest waits, the one before it is taken."""
+        days = (('1.1', ago(days=9)), ('1.2', ago(days=4)), ('1.3', ago(days=1)))
+        self.assertEqual(self.chosen(*days), '1.2')
+
+    def test_one_without_a_day_waits(self) -> None:
+        """Nobody guesses the day of a version that has none."""
+        self.site.days['https://dl.google.com/android/repository/tools.zip'] = None
+        new = {x[1] for x in updates.report()}
+        self.assertNotIn('Android build tools', new)
+        self.assertIn('WAITS Android build tools: 38.0.0. Nobody says', self.printed.getvalue())
+
+    def test_a_wrong_clock_here_changes_nothing(self) -> None:
+        """The time is the server's. A version from the future waits too."""
+        self.instead(updates.time, time=lambda: 0.0)
+        self.assertEqual(updates.today(), NOW)
+        self.assertEqual(self.chosen(('1.1', NOW + dt.timedelta(days=400))), '1.0')
+
+    def test_without_a_time_nothing_is_taken(self) -> None:
+        """When no server says what time it is, everything stays."""
+        self.instead(updates, said_time=lambda *_: None)
+        self.assertEqual(updates.report(), [])
+        self.assertIn('does not say what time it is', self.printed.getvalue())
+
+    def test_what_is_in_use_stays_however_young(self) -> None:
+        """A version never goes back by itself."""
+        self.assertEqual(self.chosen(('0.9', ago(days=90)), now='1.0'), '1.0')
+
+    def test_a_library_that_only_has_test_versions(self) -> None:
+        """Test versions wait too, and none goes past a finished one that waits."""
+        beta = '1.0.0-beta01'
+        self.assertEqual(self.chosen(('1.0.0-beta02', ago(days=1)), now=beta), beta)
+        self.assertEqual(self.chosen(('1.0.0-beta02', ago(days=4)), now=beta), '1.0.0-beta02')
+        days = (
+            ('1.0.0', ago(days=1)),
+            ('1.0.0-rc01', ago(days=8)),
+            ('1.1.0-alpha01', ago(days=8)),
+        )
+        self.assertEqual(self.chosen(*days, now=beta), '1.0.0-rc01')
+
+    def test_one_that_was_taken_down(self) -> None:
+        """One that was taken down is never taken, and it's said when it's in use."""
+        lock = json.loads(updates.CHECKERS_LOCK.read_text())
+        its = self.released(lock['ktfmt']['url'], {}, lock)
+        self.site.has[f'{RELEASES}/facebook/ktfmt/releases?per_page=100'] = its
+        gone = json.loads(npm(_1_0_0=OLD, _1_0_1=OLD))
+        gone['versions']['1.0.1'] = {'deprecated': 'do not use it'}
+        self.site.has[f'{NPM}/c8'] = json.dumps(gone)
+        del gone['versions']['1.0.0']  # its day stays in npm's list
+        new = {x[1] for x in updates.report()}
+        self.assertFalse(new & {'ktfmt', 'c8'})
+        self.assertIn('TAKEN AWAY ktfmt: ', self.printed.getvalue())
+
+    def test_a_file_that_was_replaced_waits_again(self) -> None:
+        """A checker's file on GitHub counts from when that file was put there."""
+        lock = json.loads(updates.CHECKERS_LOCK.read_text())
+        url, now = lock['ktfmt']['url'], lock['ktfmt']['version']
+        its = self.released(url, {now: OLD, '98.0': NEW, '97.0': OLD}, lock)
+        self.site.has[f'{RELEASES}/facebook/ktfmt/releases?per_page=100'] = its
+        self.assertEqual({x[1]: x[3] for x in updates.report()}['ktfmt'], '97.0')
+
+    def test_what_github_sets_up(self) -> None:
+        """Java, Python, and Node wait too. Node's list has no hour, so its day counts whole."""
+        nodes = json.loads(str(self.site.has[updates.NODE]))
+        for version, day in (('v26.16.0', '2026-12-26'), ('v26.15.2', '2026-12-25')):
+            nodes.append({'version': version, 'date': day, 'security': False})
+        self.site.has[updates.NODE] = json.dumps(nodes)
+        updates.latest('set up')
+        self.assertEqual(updates.set_up(), {**self.ours, 'Node': '26.15.2'})
+        self.assertIn('WAITS Python: 3.15.4', self.printed.getvalue())
+        self.assertIn('WAITS Node: 26.16.0, until 2026.12.30 00:00', self.printed.getvalue())
+        self.assertTrue(updates.finished('29.0.1+8.0.LTS'))
+
+    def test_a_list_can_come_compressed(self) -> None:
+        """A list can come compressed."""
+        self.site.has['https://x/'] = gzip.compress(b'[1]')
+        self.assertEqual(updates.answer('https://x/'), [1])
+
+
+class Pip(Newer):
+    """What comes from PyPI, where pip does the waiting."""
+
+    @override
+    def setUp(self) -> None:
+        real = updates.pip_finds
+        super().setUp()
+        real.cache_clear()
+        self.addCleanup(real.cache_clear)
+        self.instead(updates, pip_finds=real)
+        said = {'install': [{'metadata': {'name': n, 'version': '1.1'}} for n in ('ruff', 'A_b')]}
+        self.programs = Programs(lambda _: 'a warning\n' + json.dumps(said))
+        self.instead(updates.subprocess, run=self.programs.run)
+
+    def test_pip_is_told_to_wait(self) -> None:
+        """Pip is told to wait, and to leave out what broke something, and is asked once."""
+        updates.hold('ruff', '1.2', 'stops')
+        updates.hold('ruff', '1.3', 'stops')
+        updates.CHECKERS.write_text(f'ruff==1.0\n{updates.THEIRS}\na-b==1.0\n')
+        new = {x[1]: x[3] for x in updates.report()}
+        self.assertEqual((new['ruff'], new['a-b']), ('1.1', '1.1'))
+        ran = self.programs.with_('--dry-run', 'ruff')
+        self.assertEqual(len(ran), 1)
+        self.assertIn('--uploaded-prior-to=2026-12-26T12:00:00Z', ran[0])
+        self.assertEqual(ran[0][-1], 'ruff!=1.2,!=1.3')
+
+    def test_what_is_in_use_does_not_go_back(self) -> None:
+        """When pip finds an older one, the one in use stays."""
+        updates.CHECKERS.write_text('ruff==1.5\n')
+        self.assertNotIn('ruff', {x[1] for x in updates.report()})
+
+    def test_one_that_is_let_in(self) -> None:
+        """Pip doesn't find it yet, and it's taken all the same."""
+        updates.let('ruff', '1.7', 'corrects a flaw', '"yes", 2026.12.29')
+        self.assertEqual({x[1]: x[3] for x in updates.report()}['ruff'], '1.7')
+
+
+class LettingIn(Newer):
+    """Taking one version without the wait, with the human developer's yes."""
+
+    def test_it_is_taken_at_once_and_the_yes_is_kept(self) -> None:
+        """It's taken at once, and only that one."""
+        young = npm(_998_0_0='2026-12-29T10:00:00Z', _999_0_0='2026-12-29T11:00:00Z')
+        self.site.has[f'{NPM}/electron'] = young
+        updates.let('Electron', '998.0.0', 'corrects a flaw', '"yes", 2026.12.29')
+        self.assertEqual({x[1]: x[3] for x in updates.report()}['Electron'], '998.0.0')
+        said = json.loads(updates.LET_IN.read_text())
+        self.assertEqual(
+            said,
+            {'Electron': {'998.0.0': {'why': 'corrects a flaw', 'yes': '"yes", 2026.12.29'}}},
+        )
+
+    def test_one_after_what_its_maker_calls_the_latest(self) -> None:
+        """A correction in another line of versions can be let in too."""
+        self.site.has[f'{NPM}/electron-builder'] = npm(_1_0_0=OLD, _1_0_1=NEW)
+        self.assertNotIn('electron-builder', {x[1] for x in updates.report()})
+        updates.let('electron-builder', '1.0.1', 'corrects a flaw', '"yes", 2026.12.29')
+        self.assertEqual({x[1]: x[3] for x in updates.report()}['electron-builder'], '1.0.1')
+
+    def test_what_is_refused(self) -> None:
+        """Without a why or a yes, for something else, or for one that broke something."""
+        updates.hold('Electron', '999.0.0', 'pages stay white')
+        for says, name, version, why, yes in (
+            ("isn't something", 'electorn', '1', 'why', 'yes'),
+            ('Say why', 'Electron', '1', ' ', 'yes'),
+            ('Say why', 'Electron', '1', 'why', ''),
+            ('is left out', 'electron', '999.0.0', 'why', 'yes'),
+        ):
+            self.put('package.json', '{"devDependencies": {"electron": "1.0.0"}}')
+            self.stops(says, updates.let, name, version, why, yes)
+        self.assertFalse(updates.LET_IN.exists())
+
+
+class Started(Newer):
+    """Made-up programs, for what starts some."""
 
     programs: Programs
 
@@ -316,14 +608,24 @@ class Taking(Newer):
         def does(words: list[str]) -> str:
             if 'install' in words and '--prefix' in words:
                 at = Path(words[words.index('--prefix') + 1]) / 'package-lock.json'
-                parts = {'c8': {'version': '1.0.1', 'funding': 'x', 'deprecated': 'y'}}
-                at.write_text(json.dumps({'packages': parts}))
+                at.write_text(json.dumps({'packages': self.npm_makes(words)}))
             return ''
 
         self.programs = Programs(does)
         self.instead(updates.subprocess, run=self.programs.run)
-        self.instead(updates.shutil, which=lambda _: 'npm')
+        self.put('node/node_modules/npm/bin/npm-cli.js')
+        self.instead(updates.shutil, which=lambda _: str(self.put('node/node.exe')))
         self.put('sdk/licenses/x', AGREED)
+
+    def npm_makes(self, _: list[str]) -> dict[str, dict[str, object]]:
+        """Return the parts that npm lists."""
+        return {
+            'node_modules/c8': {'version': '1.0.1', 'funding': 'x', 'deprecated': 'y'},
+        }
+
+
+class Taking(Started):
+    """Taking what's newer, with made-up programs."""
 
     def test_everything_newer_is_taken(self) -> None:
         """Everything newer is taken."""
@@ -343,7 +645,7 @@ class Taking(Newer):
         node = json.loads((self.folder / 'package.json').read_text())
         self.assertEqual(node, {'devDependencies': {'c8': '1.0.1'}})
         lock = json.loads((self.folder / 'package-lock.json').read_text())
-        self.assertEqual(lock, {'packages': {'c8': {'version': '1.0.1'}}})
+        self.assertEqual(lock, {'packages': {'node_modules/c8': {'version': '1.0.1'}}})
         self.assertTrue(self.programs.with_('get_program.py'))
         self.assertTrue(self.programs.with_('sdk', 'install', 'build-tools/38.0.0'))
 
@@ -370,8 +672,12 @@ class Taking(Newer):
         """The other parts."""
         updates.installer([('installer', 'electron-builder', '1.0.0', '2.0.0')])
         self.assertEqual(self.programs.ran[-1][-2:], ['lock', '2.0.0'])
+        self.pip = {'ruff': '2.0', 'new-one': '3'}
         updates.python_checkers([('checkers from PyPI', 'ruff', '1.0', '2.0')])
-        self.assertEqual(updates.CHECKERS.read_text(), 'ruff==2.0\n')
+        theirs = f'{updates.THEIRS}\nnew-one==3\n'
+        self.assertEqual(updates.CHECKERS.read_text(), f'ruff==2.0\n{theirs}')
+        updates.python_checkers([('needs of the tests', 'pillow', '1.0', '2.0')])
+        self.assertIn('# what is needed\npillow==2.0\n', updates.NEEDS.read_text())
         url = json.loads(updates.CHECKERS_LOCK.read_text())['ktfmt']['url']
         self.site.has[url.format(version='9.9')] = b'newer'
         updates.other_checkers([('checkers', 'ktfmt', '0', '9.9')])
@@ -391,6 +697,78 @@ class Taking(Newer):
             updates.run('x')
 
 
+class Locking(Started):
+    """What npm's list of every part gets."""
+
+    makes: list[dict[str, dict[str, object]]]
+
+    @override
+    def npm_makes(self, _: list[str]) -> dict[str, dict[str, object]]:
+        """Return the parts that npm lists, one answer after the other, and then the last."""
+        return self.makes.pop(0) if len(self.makes) > 1 else self.makes[0]
+
+    def lock(self, *makes: dict[str, dict[str, object]], had: str = '{}') -> dict[str, object]:
+        """Make the list, when npm says these, and this was there."""
+        self.makes = list(makes)
+        old = self.put('package-lock.json', f'{{"packages": {had}}}')
+        parts = updates.npm_lock('{"devDependencies": {"c8": "1.0.1"}}', old)['packages']
+        return {name.removeprefix('node_modules/'): p['version'] for name, p in parts.items()}
+
+    def test_npm_is_told_to_wait(self) -> None:
+        """Npm is told to wait, but not with what was chosen already."""
+        self.lock({'node_modules/c8': {'version': '1.0.1'}})
+        ran = self.programs.ran[-1]
+        self.assertIn('--before=2026-12-26T12:00:00Z', ran)
+        self.assertIn('--min-release-age-exclude=c8', ran)
+
+    def test_a_young_part_that_npm_took_anyway_is_refused(self) -> None:
+        """A young part that npm took anyway is refused, unless it's let in, or was there."""
+        self.site.has[f'{NPM}/deep'] = npm(_2_0_0=NEW)
+        its: dict[str, dict[str, object]] = {'node_modules/deep': {'version': '2.0.0'}}
+        with self.assertRaisesRegex(ValueError, 'deep 2.0.0'):
+            self.lock(its)
+        self.assertEqual(self.lock(its, had=json.dumps(its)), {'deep': '2.0.0'})
+        self.put('let.in.json', '{"deep": {"2.0.0": {"why": "x", "yes": "y"}}}')
+        self.assertEqual(self.lock(its), {'deep': '2.0.0'})
+
+    def test_a_part_in_use_does_not_go_back(self) -> None:
+        """When npm goes back with one, it's asked again without the wait for that one."""
+        had = '{"node_modules/deep": {"version": "2.0.0"}}'
+        got = self.lock(
+            {'node_modules/deep': {'version': '1.0.0'}},
+            {'node_modules/deep': {'version': '2.0.0'}},
+            had=had,
+        )
+        self.assertEqual(got, {'deep': '2.0.0'})
+        self.assertIn('--min-release-age-exclude=deep', self.programs.ran[-1])
+
+    def test_a_part_that_npm_left_out_is_asked_for(self) -> None:
+        """Npm says nothing when the program for a kind of computer is too young."""
+        self.site.has |= {f'{NPM}/c8-{x}': npm(_1_0_1=NEW) for x in ('win', 'linux')}
+        c8: dict[str, object] = {
+            'version': '1.0.1',
+            'optionalDependencies': {'c8-win': '1.0.1', 'other': 'npm:c8-linux@1.0.1'},
+        }
+        whole: dict[str, dict[str, object]] = {
+            'node_modules/c8': c8,
+            'node_modules/c8-win': {'version': '1.0.1'},
+            'node_modules/other': {'version': '1.0.1', 'name': 'c8-linux'},
+        }
+        with self.assertRaisesRegex(ValueError, "hasn't been out 3 days"):
+            self.lock({'node_modules/c8': c8}, whole)
+        self.put('let.in.json', '{"c8": {"1.0.1": {"why": "x", "yes": "y"}}}')
+        got = self.lock({'node_modules/c8': c8}, whole)
+        self.assertEqual(got, {'c8': '1.0.1', 'c8-win': '1.0.1', 'other': '1.0.1'})
+
+    def test_npm_is_the_one_beside_node(self) -> None:
+        """Npm is the one beside Node, on Linux too."""
+        shutil.rmtree(self.folder / 'node/node_modules')
+        with self.assertRaisesRegex(ValueError, 'no npm beside it'):
+            updates.npm_program()
+        file = self.put('lib/node_modules/npm/bin/npm-cli.js')
+        self.assertEqual(Path(updates.npm_program()[1]), file.resolve())
+
+
 class Commands(Case):
     """What each command does."""
 
@@ -399,16 +777,35 @@ class Commands(Case):
         did: list[object] = []
         self.instead(
             updates,
-            latest=lambda: did.append('latest'),
+            latest=lambda *a: did.append(('latest', *a)),
             report=lambda: did.append('report'),
             hold=lambda *a: did.append(a),
+            let=lambda *a: did.append(a),
             test=lambda: did.append('test'),
-            HELD=self.folder / 'none.json',
+            SET_UP=self.put('set.up.json', '{"Java": "27", "Android Lint": "24.0"}'),
         )
-        for command in (['latest'], ['hold', 'x', '1', 'why'], [], ['test'], ['names']):
+        for command in (
+            ['latest'],
+            ['set-up'],
+            ['hold', 'x', '1', 'why'],
+            ['let-in', 'x', '1', 'why', 'yes'],
+            [],
+            ['test'],
+            ['names'],
+        ):
             updates.main(command)
-        self.assertEqual(did, ['latest', ('x', '1', 'why'), 'report', 'test'])
-        self.assertEqual(self.printed.getvalue(), 'java=latest\npython=3.x\nnode=latest\n')
+        self.assertEqual(
+            did,
+            [
+                ('latest',),
+                ('latest', 'set up'),
+                ('x', '1', 'why'),
+                ('x', '1', 'why', 'yes'),
+                'report',
+                'test',
+            ],
+        )
+        self.assertEqual(self.printed.getvalue(), 'java=27\nlint=24.0\n')
         self.stops('python tools/build/updates.py', updates.main, ['what'])
 
     def test_a_fault_in_its_own_cases_is_said(self) -> None:
