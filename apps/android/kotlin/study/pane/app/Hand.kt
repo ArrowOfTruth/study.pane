@@ -46,12 +46,15 @@ internal class Hand(private val sheet: Sheet, private val desk: Desk) : View.OnT
   /** How wide the line being drawn is, in points. */
   private var width = 1f
 
+  /** A touch that waits, and whether the pen's button was held then. */
+  private data class Kept(val event: MotionEvent, val isHeld: Boolean)
+
   /**
    * What the pen starts while a save goes on beside the screen, or an Undo waits its turn.
    *
    * It's done right after.
    */
-  private val kept = ArrayDeque<MotionEvent>()
+  private val kept = ArrayDeque<Kept>()
   private var isHolding = false
 
   private fun its(name: String) = History.get(EditablePdfViewerFragment::class.java, name, sheet)
@@ -87,22 +90,28 @@ internal class Hand(private val sheet: Sheet, private val desk: Desk) : View.OnT
   fun hold(on: Boolean) {
     isHolding = on
     while (!isHolding && kept.isNotEmpty()) {
-      val event = kept.removeFirst()
-      onTouch(sheet.part(ViewerR.id.pdfContentLayout), event)
-      event.recycle()
+      val its = kept.removeFirst()
+      touch(sheet.part(ViewerR.id.pdfContentLayout), its.event, its.isHeld)
+      its.event.recycle()
     }
   }
 
   @SuppressLint("ClickableViewAccessibility") // it's for the pen: there's nothing to click
   override fun onTouch(view: View, event: MotionEvent): Boolean {
+    val isHeld = isHeld(event)
     val isFirst = event.actionMasked == MotionEvent.ACTION_DOWN
     if (isHolding && Stylus.isPen(event) && (isFirst || kept.isNotEmpty())) {
-      kept.add(MotionEvent.obtain(event))
+      kept.add(Kept(MotionEvent.obtain(event), isHeld))
       return true
     }
-    if (isFirst) begin(event)
+    return touch(view, event, isHeld)
+  }
+
+  private fun touch(view: View, event: MotionEvent, isHeld: Boolean): Boolean {
+    val isFirst = event.actionMasked == MotionEvent.ACTION_DOWN
+    if (isFirst) begin(event, isHeld)
     if (popup.onTouch(view, event)) return true
-    if (event.actionMasked == MotionEvent.ACTION_MOVE && does == Does.WRITE && isHeld(event)) {
+    if (event.actionMasked == MotionEvent.ACTION_MOVE && does == Does.WRITE && isHeld) {
       turn(view, event)
       return true
     }
@@ -115,13 +124,13 @@ internal class Hand(private val sheet: Sheet, private val desk: Desk) : View.OnT
     return true
   }
 
-  private fun begin(event: MotionEvent) {
+  private fun begin(event: MotionEvent, isHeld: Boolean) {
     val isErasing = sheet.model.drawingMode.value is AnnotationDrawingMode.EraserMode
     does =
       when {
         // Over the answers, the pen moves the page too
         !Stylus.isPen(event) || desk.isCovered() -> Does.MOVE
-        isHeld(event) -> Does.ERASE
+        isHeld -> Does.ERASE
         desk.lasso.on() -> Does.PICK
         isErasing -> Does.ERASE
         else -> Does.WRITE

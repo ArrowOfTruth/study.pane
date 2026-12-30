@@ -132,6 +132,15 @@ internal class Writing(private val on: Inside) {
     check(on.main { hand.key(KeyEvent(KeyEvent.ACTION_UP, button)) })
     check(!on.main { hand.key(Inside.key(KeyEvent.KEYCODE_A)) })
     its.has(before + 1)
+    // Held while the pen has to wait: it still erases once that's over
+    on.main {
+      hand.hold(on = true)
+      its.send(its.touch(SAMSUNGS_DOWN, x = 150f, y = 490f))
+      its.send(its.touch(SAMSUNGS_MOVE, x = 150f, y = 510f))
+      its.send(its.touch(SAMSUNGS_UP, x = 150f, y = 510f))
+      hand.hold(on = false)
+    }
+    its.has(before)
   }
 
   /**
@@ -276,6 +285,7 @@ internal class Writing(private val on: Inside) {
     const val FROM = InputDevice.SOURCE_STYLUS
 
     /** Samsung's own numbers for a touch with the button held (Stylus). */
+    const val SAMSUNGS_DOWN = 211
     const val SAMSUNGS_UP = 212
     const val SAMSUNGS_MOVE = 213
     const val PEN = MotionEvent.TOOL_TYPE_STYLUS
