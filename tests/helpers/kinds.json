@@ -151,6 +151,7 @@
       "inside_late": ["tablet", "reliability"],
       "inside_rubs": ["tablet", "reliability"],
       "inside_moves": ["tablet", "reliability"],
+      "inside_moved": ["tablet", "reliability"],
       "inside_behind": ["tablet", "reliability"],
       "inside_fitted": ["tablet"]
     },

@@ -23,7 +23,7 @@ internal class Moves(private val on: Inside) {
   private val sheet
     get() = its.sheet
 
-  /** Does all of it. */
+  /** Does the first half: what comes right after a move. */
   fun run() {
     leaves()
     closes()
@@ -32,6 +32,11 @@ internal class Moves(private val on: Inside) {
     writes()
     turns()
     erases()
+    on.close(its.screen)
+  }
+
+  /** Does the other half: several at once, and what a save makes of their names. */
+  fun others() {
     after()
     both()
     twice()

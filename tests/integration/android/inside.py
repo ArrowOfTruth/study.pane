@@ -9,7 +9,7 @@ from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor, wait
 from types import FunctionType
 
-from device import APP, FILM, KEY, ROOT, SAID, adb, push, until
+from device import APP, FILM, KEY, ROOT, SAID, Frozen, adb, push, until
 from kit import kept, movie, sh
 
 LINES = [
@@ -63,7 +63,11 @@ def test(
                 while not its.done():
                     helps()
                     wait([its], timeout=0.2)
-            said = its.result().decode()
+            try:
+                said = its.result().decode()
+            except Frozen:  # this one takes too long, unless the tablet doesn't answer this either
+                assert 'here' not in sh('echo here'), 'it takes too long, on a tablet that answers'
+                raise
             assert 'said=fine' in said, said
         finally:
             if after:
@@ -86,5 +90,5 @@ INSIDE = [
     *(test(name, begun) for name in ('lending', 'listing')),
     *(test(name, begun) for name in ('fingers', 'showing', 'parting')),
     *(test(name, begun) for name in ('hearing', 'toolbox', 'unlikely', 'between', 'setting')),
-    *(test(name, begun) for name in ('late', 'rubs', 'moves', 'behind', 'fitted')),
+    *(test(name, begun) for name in ('late', 'rubs', 'moves', 'moved', 'behind', 'fitted')),
 ]

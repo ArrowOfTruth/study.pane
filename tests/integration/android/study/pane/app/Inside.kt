@@ -171,6 +171,7 @@ internal class Inside : Instrumentation() {
         "late" to { on -> Late(on).run() },
         "rubs" to { on -> Rubs(on).run() },
         "moves" to { on -> Moves(on).run() },
+        "moved" to { on -> Moves(on).others() },
         "behind" to { on -> Behind(on).run() },
         "fitted" to { on -> Fitted(on).run() },
         "docked" to { on -> Docked(on).run() },
