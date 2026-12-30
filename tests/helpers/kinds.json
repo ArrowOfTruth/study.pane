@@ -271,6 +271,7 @@
       "spoken": ["tablet", "accessibility"],
       "stays": ["tablet"],
       "stays_late": ["tablet"],
+      "dies": ["tablet", "reliability"],
       "starts": ["tablet"],
       "studies": ["tablet"],
       "swatches": ["tablet"],

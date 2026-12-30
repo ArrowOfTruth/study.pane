@@ -1,5 +1,7 @@
 package study.pane.app
 
+import android.content.res.Configuration.ORIENTATION_LANDSCAPE
+import android.content.res.Configuration.ORIENTATION_PORTRAIT
 import android.os.SystemClock
 import android.view.MotionEvent
 import java.io.File
@@ -52,6 +54,7 @@ internal class Meantime(private val on: Inside) {
         checkNotNull(its.sheet.pdf).scrollBy(x = 0, y = MOVED)
       }
     }
+    turned()
     leaves()
     ends()
   }
@@ -170,6 +173,24 @@ internal class Meantime(private val on: Inside) {
       one.color == ink.color
   }
 
+  /** The tablet is turned on its side meanwhile: the page is smaller then, and lies elsewhere. */
+  private fun turned() {
+    begins(TURNING)
+    draws()
+    turn(1)
+    check(its.desk.saves.isWriting) { "the save was over before it was turned" }
+    ends("a tablet that was turned")
+    turn(0)
+    again()
+  }
+
+  private fun turn(to: Int) {
+    on.asks("shell wm user-rotation lock $to")
+    val way = if (to == 0) ORIENTATION_LANDSCAPE else ORIENTATION_PORTRAIT
+    on.wait("the tablet turned") { its.screen.resources.configuration.orientation == way }
+    on.wait("the page in its place") { its.sheet.isSized() }
+  }
+
   /** You leave right after you've written during a save, or go Home. */
   private fun leaves() {
     for (time in TIMES) {
@@ -186,6 +207,9 @@ internal class Meantime(private val on: Inside) {
   private companion object {
     val TIMES = listOf(20L, 300L, 2000L)
     const val LONG = 300L
+
+    /** Long enough for the tablet to be turned, in ms. */
+    const val TURNING = 6000L
     const val BLACK = "PEN 2 #000000"
     const val RED = "PEN 6 #FF0000"
     const val LEAD = "PENCIL 2 #0000FF"

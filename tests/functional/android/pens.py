@@ -380,6 +380,38 @@ def stays_late() -> None:
     assert same(page, was, head), 'words are marked that the highlighter never came near'
 
 
+def dies() -> None:
+    """End the app at any moment of the save that leaving it begins.
+
+    What was saved before is always there, and the wksht is never half a file. What was written
+    last is there from the moment that save is whole, also when it wasn't in its place yet.
+    """
+    rows: list[int] = []
+    came: dict[float, bool] = {}
+
+    def there(y: int) -> bool:
+        return ink(look(saved()[0]), (290, y - 8, 910, y + 8)) > 40
+
+    for n, after in enumerate((3, 0, 0.1, 0.15, 0.2, 0.4)):
+        y = 300 + n * 50
+        opened()
+        pen(('p=0.5', (300, y), (900, y)))
+        whole()
+        app = sh(f'pidof {APP}').strip()
+        sh(f'input keyevent HOME; sleep {after}; kill -9 {app}')
+        until(lambda app=app: app not in sh(f'pidof {APP}; true').split(), 'the end of the app')
+        now = {row: there(row) for row in rows}
+        assert all(now.values()), f'ended after {after} s, what was saved before is gone: {now}'
+        opened()  # one that was whole, but not in its place yet, gets there now
+        leave()
+        came[after] = there(y)
+        if came[after]:
+            rows.append(y)
+        assert all(map(there, rows)), f'ended after {after} s, not all of it is there: {rows}'
+    print('ended this long after leaving, in s, and whether the last line is there:', came)
+    assert came[3], 'with all the time there is, what was written last is not there'
+
+
 def eraser() -> None:
     """Check that the eraser takes away pencil shading too.
 
