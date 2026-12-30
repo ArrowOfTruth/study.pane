@@ -1039,10 +1039,15 @@ def test() -> None:
     for mark, times_ in ((GATE, 2), (TESTED, 1), (may_be_released.READY, 1)):
         said = flow.count(f"-f context='{mark}'")
         assert said == times_, 'the last job of tests.yml gives each, and a yes gives GATE too'
-    a = ask({'windows': 'w', 'tablet': 't'}, {'windows': ['x'], 'tablet': []}, {})
-    assert a['app'] and a['tablet'] == [] and a['windows'] == ['x'], (
+    a = ask({'windows': 'w', 'tablet': 't'}, {'windows': ['x'], 'tablet': [], 'inside': []}, {})
+    assert a['app'] and a['tablet'] == a['inside'] == [] and a['windows'] == ['x'], (
         'the app is signed at the end, whatever was left'
     )
+    own = sorted(kinds.inside())
+    apart = within(own, {})
+    assert len(apart) <= WITHIN, 'the rest of the 20 computers have other tests'
+    every = [n for x in apart for n in x['names'].removeprefix('integration android ').split()]
+    assert sorted(every) == own, 'each test inside the app once'
     print('github.py: all right')
 
 
