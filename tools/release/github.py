@@ -1,15 +1,21 @@
 """The study pane's tests and its Android app, on GitHub's computers.
 
-    python tools/release/github.py check <branch> "<what changed>"        send the commits here to
-        that branch, and have what's left tested on them. All of it passed: the app comes back
+    python tools/release/github.py check <branch> "<what changed>"        before main: send the
+        commits here to that branch, and have the tests that the change touches run on them
+        (touched.py), if they haven't passed yet. All of it passed: the app comes back
     python tools/release/github.py check <branch> "<what changed>" --all  every test again
     python tools/release/github.py check <branch> "<what changed>" front lasso    only these
+
+    python tools/release/github.py final <branch> "<what changed>"        before a release: every
+        test on the commit here, as it is, measured, and its packages kept for 14 days
+    python tools/release/github.py night         what the last run of the night said: which tests
+        failed or needed a second try, and whether a release is offered
 
     python tools/release/github.py repeat <branch> <test> [times]         one of the virtual
         tablet's tests, this many times on each of 16 of them, to catch what fails only now and
         then
 
-    python tools/release/github.py plan          on GitHub: what this push needs, for
+    python tools/release/github.py plan          on GitHub: what this run has to do, for
         .github/workflows/tests.yml
     python tools/release/github.py measured      one name for all the code that's measured, and all
         that measures it
@@ -31,14 +37,19 @@ refused (named).
 Commit first, on main here, in small commits. A check sends those very commits to the branch, and
 starts the tests on them, once find_private.py has found nothing private. It never overwrites the
 branch: a correction is one more commit. What comes back is written down here as if they had run
-here, so it's the same rule wherever a test ran. When every test has passed on the last commit,
-GitHub lets main have it: push main, and the branch can go. GitHub refuses a push to main of any
-commit that hasn't been marked as tested (GATE, by the last job of .github/workflows/tests.yml).
-The push runs whatever hasn't passed on that very code yet, and then releases it. A push to a
-branch alone tests nothing: it's how unfinished work is kept safe.
+here, so it's the same rule wherever a test ran. When the code is as the published standards want
+it, and every test that the change touches has passed on the last commit, GitHub lets main have it:
+push main, and the branch can go. GitHub refuses a push to main of any commit that hasn't been
+marked as tested (GATE, by the last job of .github/workflows/tests.yml). A push to main starts
+nothing, and neither does one to a branch: that's how unfinished work is kept safe.
 
-Before main can have a commit, its code is also checked against the published standards, and every
-test runs a second time, measured, to see how much of the code they all reach. That needs an app
+Every night, all of main is tested, if it or one of the newest parts changed. A release is a push
+to the branch release (may_be_released.py, .github/workflows/release.yml), of a commit on which
+every test has passed in one run: the night's, or a final pass. That run marks it, and what goes
+out is the very packages it made.
+
+At night and in a final pass every test runs a second time, measured, to see how much of the code
+they all reach. That needs an app
 made for measuring, which writes down what runs of it: it's signed with a key that's gone with its
 computer, and is never the one that's kept as tested. Its 16 virtual tablets come after the first
 16, once those have passed. The same code is only measured once. What the tests reach comes back
@@ -61,10 +72,15 @@ from pathlib import Path
 from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'tests/helpers'))
+import changelog
 import covered
 import find_private
+import installed
 import kinds
+import may_be_released
+import package
 import passed_tests as tested
+import touched
 from repo import DEV, PANE, REPO, digest, files, git
 from where import utf8
 
@@ -90,6 +106,7 @@ TABLETS, SHORT = (
     # syncing, the windows, the installer, and the smoke test have the other four
 )
 PASSED = 'android-app-that-passed-every-test'  # what the run leaves then
+OFFER = 'what-a-release-would-bring'  # and this, at night
 REACHED = 'what-the-tests-reach'  # and this, once it's measured
 TYPES = [
     'feat',
@@ -198,7 +215,7 @@ def ask(
 ) -> dict[str, Any]:
     """Return what to have tested.
 
-    final: with these, everything has passed, so the app is signed at the end.
+    final: with these, all that main asks for has passed, so the app is signed at the end.
     """
     return {
         'windows': left['windows'],
@@ -230,25 +247,37 @@ def on_windows(names: list[str]) -> str:
 
 
 def plan() -> None:
-    """Say what a run has to test, and share it out over the computers."""
-    if asks := os.environ.get('ASK', ''):  # a push to main sets it too, with nothing in it
+    """Say what a run has to do, and share it out over the computers.
+
+    KIND says what kind of run it is: asked (only what ASK says), final (every test on a commit as
+    it is), night (the same, on the newest of everything), or rehearsal (no test at all). NEWER is
+    whether there are newer parts than the commit has. Then nothing is marked: what passed isn't
+    that commit.
+    """
+    kind = os.environ.get('KIND') or 'asked'
+    every = kind in ('final', 'night') and os.environ.get('SAME') != 'true'
+    idle = kind != 'asked' and not every
+    mark = every and os.environ.get('NEWER') != 'true'
+    if kind == 'asked' and (asks := os.environ.get('ASK', '')):
         a = json.loads(asks)
-    else:  # a push to main: nothing, if this very code has passed
+    else:
         now = {k: tested.code(k) for k in tested.RUN}
-        done = os.environ.get('PASSED') == 'true'
         a = ask(
             {k: v['app'] for k, v in now.items()},
             {
-                k: [] if done or (k == 'tablet' and not TABLET) else list(v['tests'])
+                k: [] if idle or (k == 'tablet' and not TABLET) else list(v['tests'])
                 for k, v in now.items()
             },
             times(),
-            False,
+            mark,
         )
-        a['app'] = not done
+        a['app'] = not idle
     # the numbers of this very code can be there from an earlier run. Then they're only judged
-    measure = a['final'] and os.environ.get('MEASURED') != 'true'
+    measure = every and os.environ.get('MEASURED') != 'true'
     out = {
+        'idle': str(idle).lower(),
+        'every': str(every).lower(),
+        'ready': str(mark).lower(),
         'measure': str(measure).lower(),
         'measured': json.dumps(measured_tablets(times()) if measure else []),
         'windows': on_windows(a['windows']),
@@ -270,6 +299,9 @@ def own() -> None:
     All of them, then an error if one found a fault.
     """
     bad = 0
+    if why := changelog.wrong():
+        bad = 1
+        print(f'ERROR {why}', flush=True)
     for f in (
         'tests/helpers/python.py',
         'tools/release/github.py',
@@ -371,8 +403,8 @@ def runs(sha: str) -> list[dict[str, Any]]:
     ]
 
 
-def start(branch: str, sha: str, changed: str, asks: dict[str, Any]) -> tuple[int, bool]:
-    """Have these tests (ask) run on that commit, and wait for them.
+def start(branch: str, sha: str, changed: str, asks: dict[str, Any] | None) -> tuple[int, bool]:
+    """Have these tests (ask) run on that commit, and wait for them. None: a final pass.
 
     The commit is on the branch there. Each part is told as soon as it has ended. Returns (the
     run's id, whether all of it passed).
@@ -389,7 +421,7 @@ def start(branch: str, sha: str, changed: str, asks: dict[str, Any]) -> tuple[in
         '-f',
         f'what={changed}',
         '-f',
-        f'ask={json.dumps(asks)}',
+        'kind=final' if asks is None else f'ask={json.dumps(asks)}',
     )
     for _ in range(30):
         run = next((r for r in runs(sha) if r['id'] not in had), None)
@@ -508,11 +540,12 @@ def changes() -> list[str]:
     ]
 
 
-def keep(message: str) -> None:
+def keep(message: str, footers: list[str] | None = None) -> None:
     """Commit what a tool here wrote by itself, if it wrote anything."""
     if changes():
         git('add', '-A')
-        git('commit', '-q', '-m', message + SIGNED)
+        # Git takes only the last paragraph for footers
+        git('commit', '-q', '-m', f'{message}\n\n' + '\n'.join([*(footers or []), SIGNED.strip()]))
 
 
 def passed(sha: str) -> bool:
@@ -545,34 +578,41 @@ def check(branch: str, changed: str, names: list[str]) -> int:
         sys.exit(
             f"Commit it first, since what's tested is what goes into main: {', '.join(open_)}"
         )
-    keep('test: how long each test took on GitHub, so the tablets share them evenly')
+    refs = [f'Refs: {branch}']
+    keep('test: how long each test took on GitHub, so the tablets share them evenly', refs)
     subprocess.run(
         [sys.executable, '-X', 'utf8', str(PANE / 'tools/build/updates.py'), 'latest'], check=True
     )  # GitHub does the same first: a run is always on the newest of everything
-    keep('build: the newest versions of what the pane is built with')
+    parts, safer = newer()
+    keep('build: the newest versions of what the pane is built with' + parts, [*safer, *refs])
     git('fetch', '-q', 'origin')
     if git('merge-base', 'HEAD', 'origin/main') != git('rev-parse', 'origin/main'):
         sys.exit("GitHub's main has commits that aren't here: git pull --ff-only first.")
+    changelog.main([])
+    keep('docs: write in the changelog what changed since the last version', refs)
     now, record, build = {k: tested.code(k) for k in tested.RUN}, tested.read(), tested.builder()
-    left = {
-        k: list(now[k]['tests']) if names else tested.left(k, record.get(k, {}), now[k])
-        for k in now
-    }
+    its = touched.tests('origin/main')
+
+    def rest_of(kind: str, record: dict[str, Any]) -> list[str]:
+        """Return what main asks for of this kind and hasn't passed on this very code."""
+        return [n for n in tested.left(kind, record.get(kind, {}), now[kind]) if n in its[kind]]
+
+    left = {k: list(now[k]['tests']) if names else rest_of(k, record) for k in now}
     final = True
     if names and names != ['--all']:
         some = {k: [n for n in v if n in names] for k, v in left.items()}
         if unknown := set(names) - {n for v in some.values() for n in v}:
             sys.exit(f'No such test: {", ".join(sorted(unknown))}')
-        final = all(set(tested.left(k, record.get(k, {}), now[k])) <= set(some[k]) for k in now)
+        final = all(set(rest_of(k, record)) <= set(some[k]) for k in now)
         left = some
     sha = git('rev-parse', 'HEAD')
     done = (
         not names
         and not any(left.values())
-        and tested.contents() == record.get('tablet', {}).get('apk')
+        and (not its['tablet'] or tested.contents() == record.get('tablet', {}).get('apk'))
     )
     if done and passed(sha):
-        print('Every test has passed on this very code, and the app is here.')
+        print('Every test that this change touches has passed on this very code.')
         return yours()
     here = [] if TABLET else left['tablet']  # these run on this computer, on the same app
     if here:
@@ -585,7 +625,7 @@ def check(branch: str, changed: str, names: list[str]) -> int:
     find_private.stop()
     git('push', '-q', 'origin', f'HEAD:refs/heads/{branch}')
     todo = ask({k: v['app'] for k, v in now.items()}, left, times(), final)
-    if done:  # only words changed, or a tool: its own tests, and then main can have it
+    if done or not (names or its['app']):  # only words, a tool, or the computer's own part
         todo['app'] = False
     run, ok = start(branch, sha, changed.strip(), todo)
     with tempfile.TemporaryDirectory() as temporary:
@@ -635,16 +675,120 @@ def check(branch: str, changed: str, names: list[str]) -> int:
     record = tested.read()
     for k, v in now.items():
         print(tested.say(k, record.get(k, {}), v))
-    rest = {k: tested.left(k, record.get(k, {}), now[k]) for k in now}
+    rest = {k: rest_of(k, record) for k in now}
     if ok and not any(rest.values()):
         return yours()
     if ok and here and not rest['windows']:
         print(
             'Everything GitHub runs has passed. The virtual tablet is tested here: '
-            f'{tested.RUN["tablet"]}. Then: a push to main'
+            f'{tested.RUN["tablet"]}. Then main can have it'
         )
         return 0
     return 1
+
+
+def newer() -> tuple[str, list[str]]:
+    """Return the newer parts in the files here, as the body of their commit, and its footers.
+
+    There's a footer for each that corrects a security fault, or can (offer.py): the changelog has
+    those.
+    """
+    import offer  # noqa: PLC0415 - it asks GitHub, and only a check of newer parts needs it
+
+    why = [
+        (f'{part}, from {was} to {now}', offer.corrects(part, was, now))
+        for part, was, now in installed.newer('HEAD', None)
+    ]
+    lines = [says + (f': {x}' if x else '') for says, x in why]
+    safer = [f'{package.SECURITY}: {says}: {x}' for says, x in why if 'security' in x]
+    return ''.join(['\n\n', '\n'.join(lines)]) if lines else '', safer
+
+
+def final(branch: str, changed: str) -> int:
+    """Have every test run on the commit here, as it is, so it can be released.
+
+    It's one of main's, or an urgent correction that goes on from release. Nothing is written or
+    committed first: what's released is this very commit.
+    """
+    if wrong := named(branch):
+        sys.exit(wrong)
+    if ' ' not in changed.strip():
+        sys.exit("Say what's in it, in words: it is the title of the run on GitHub.")
+    if open_ := [n for n in changes() if n != TIMES]:
+        sys.exit(f'Commit it first, since that very commit is tested: {", ".join(open_)}')
+    git('fetch', '-q', '--tags', 'origin')
+    sha = git('rev-parse', 'HEAD')
+    if not may_be_released.forward(may_be_released.stands(installed.last()), sha):
+        sys.exit('release has commits that this lacks, so it could not go on to this one.')
+    if why := changelog.wrong():
+        sys.exit(why)
+    number, version, why = may_be_released.passed(sha)
+    if why:
+        find_private.stop()
+        git('push', '-q', 'origin', f'HEAD:refs/heads/{branch}')
+        number, ok = start(branch, sha, changed.strip(), None)
+        if not ok:
+            print(
+                "It isn't marked. Only what failed, again: "
+                f'gh run rerun {number} --failed -R {REPO}'
+            )
+            return 1
+        _, version, why = may_be_released.passed(sha)
+        if why:
+            sys.exit(why)
+    print(f'Every test has passed on {sha}, in run {number}: version {version}.')
+    changelog.main(['next'])
+    print(
+        "\nIt's released by: git push origin "
+        f'{sha[:12]}:refs/heads/release, once the human developer has said yes to that version.'
+    )
+    return 0
+
+
+def tried(run: int) -> list[str]:
+    """Return a line for each test of a run that failed or needed a second try."""
+    p = subprocess.run(
+        [sys.executable, '-X', 'utf8', str(Path(__file__)), 'tries', str(run), '--json'],
+        capture_output=True,
+        encoding='utf-8',
+        check=False,
+    )
+    if p.returncode:
+        why = (p.stderr or 'it failed').strip().splitlines()[-1]
+        return [f"Which tests failed or needed a second try can't be told: {why}"]
+    went = {'passed': 'passed when it ran again', 'failed': 'failed again', None: 'failed'}
+    return [
+        f'- {x["test"]} ({x["on"]}) {went[x["ran_again"]]}: {x["why"]}. '
+        f'What it left: gh run download {x["run"]} -R {REPO} -n {x["kept"]}'
+        for x in json.loads(p.stdout)
+    ] or ['No test failed or needed a second try.']
+
+
+def night() -> None:
+    """Say how the last run of the night went, and what a release would bring by it.
+
+    With the tests that failed or needed a second try, as github.py tries has them.
+    """
+    said = json.loads(
+        gh(
+            *('run', 'list', '-R', REPO, '--workflow', 'tests.yml', '--event', 'schedule'),
+            *('--limit', '1', '--json', 'databaseId,url,conclusion,headSha,createdAt'),
+        )
+    )
+    if not said:
+        print('There has been no run of the night yet.')
+        return
+    its = said[0]
+    went = its['conclusion'] or 'still runs'
+    print(f'{its["createdAt"]} {its["headSha"][:7]} {went}: {its["url"]}')
+    print('\n'.join(tried(its['databaseId'])))
+    with tempfile.TemporaryDirectory() as t:
+        gh(
+            *('run', 'download', str(its['databaseId']), '-R', REPO, '-n', OFFER, '-D', t),
+            check=False,
+        )
+        for f in Path(t).glob('*.md'):
+            print(f.read_text(encoding='utf-8'))
 
 
 def test() -> None:
@@ -699,7 +843,8 @@ def test() -> None:
     assert len(its) <= TABLETS and {*names, *kinds.inside()} <= set(every), 'measured too'
     assert all('Android tablet' in x['name'] and ', measured: ' in x['name'] for x in its)
     flow = (PANE / '.github/workflows/tests.yml').read_text(encoding='utf-8')
-    assert flow.count(f"-f context='{GATE}'") == 1, 'the last job of tests.yml gives that mark'
+    for mark in (GATE, may_be_released.READY):
+        assert flow.count(f"-f context='{mark}'") == 1, 'the last job of tests.yml gives that mark'
     a = ask({'windows': 'w', 'tablet': 't'}, {'windows': ['x'], 'tablet': []}, {})
     assert a['app'] and a['tablet'] == [] and a['windows'] == ['x'], (
         'the app is signed at the end, whatever was left'
@@ -711,11 +856,14 @@ def main(a: list[str]) -> None:
     """Do what the command says."""
     if a[:1] == ['check']:
         sys.exit(check(*([*a, '', ''])[1:3], a[3:]))
+    if a[:1] == ['final'] and len(a) == 3:
+        sys.exit(final(*a[1:]))
     if a[:1] == ['repeat'] and len(a) in (3, 4):
         sys.exit(repeat(*a[1:]))
     does = {
         'plan': plan,
         'own': own,
+        'night': night,
         'test': test,
         'hash': lambda: print(code_hash()),
         'measured': lambda: print(measured_code()),
