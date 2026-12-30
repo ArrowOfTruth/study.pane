@@ -90,5 +90,9 @@
   "75807ff599e70bebc845d4e3f33a59c701be7a27": {
     "says": "Close a window with a PDF also when its viewer doesn't answer anymore",
     "why": "plainer"
+  },
+  "53e5cd4906d08c88d464e69419a13c65131681fc": {
+    "says": null,
+    "why": "only about how the pane is made: whoever uses it notices nothing"
   }
 }
