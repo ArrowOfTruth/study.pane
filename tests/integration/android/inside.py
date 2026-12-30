@@ -94,4 +94,5 @@ INSIDE = [
         test(name, begun)
         for name in ('late', 'rubs', 'moves', 'moved', 'behind', 'fitted', 'sent')
     ),
+    *(test(name, begun) for name in ('cost_pens', 'cost_pencil', 'cost_steps', 'cost_names')),
 ]
