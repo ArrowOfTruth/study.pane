@@ -310,8 +310,11 @@ def swatches() -> None:
     tap_at(*cell(0, 3))
     settle(0.7)
     assert like(0, 0, 0.75), ('a gray', code())
+    before = place()
     tap('Hex')
     until(typing, 'the keyboard, for the number')
+    # the box moves up for it, and a tap beside the box would close it
+    until(lambda: place() != before and rests(place), 'the box at rest above the keyboard')
     tap_at(*cell(8, 6))
     until(lambda: not typing(), 'the keyboard gone, once a swatch is touched')
     assert like(210, 1, 1), ('the swatch touched while typing', code())
