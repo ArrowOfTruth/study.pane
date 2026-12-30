@@ -4,6 +4,8 @@
         GitHub doesn't have yet: its files, its message, and who it says made it
     python tools/release/find_private.py hook    have Git do that before each push, in this copy
         of the repo
+    python tools/release/find_private.py text    in the text on its standard input, such as a
+        comment or a branch's name. It says where, and never what
     python tools/release/find_private.py test
 
 It looks for email addresses, keys, and folders of someone's own, and for the words in private.txt,
@@ -106,6 +108,28 @@ def found(text: str, private: re.Pattern[str]) -> Iterator[tuple[int, str]]:
                 yield i, f'{what}: {m[0][:60]}'
 
 
+def in_text(text: str) -> list[str]:
+    """What's in a text or a name that shouldn't be, a line each: where it is, and never the word.
+
+    A word is found across two lines too.
+    """
+    bad: list[tuple[int, str]] = []
+    shapes = {what: re.compile(x) for what, x in SHAPES.items()}
+    for what, shape in {'a private word': finder(words()), **shapes}.items():
+        for m in shape.finditer(text):
+            line = text.count('\n', 0, m.start()) + 1
+            at = m.start() - text.rfind('\n', 0, m.start())
+            letters = f'letters {at} to {at + len(m[0]) - 1}'
+            bad.append((m.start(), f'line {line}, {letters}: {what}'))
+    return [says for _, says in sorted(bad)]
+
+
+def stop_text(what: str, text: str) -> None:
+    """End here if there's anything private in a text that's about to be sent."""
+    if bad := in_text(text):
+        sys.exit(f'NOT SENT. In {what} is something private:\n  ' + '\n  '.join(bad))
+
+
 def look() -> list[str]:
     """Everything that shouldn't be there, a line each."""
     private = finder(words())
@@ -204,6 +228,9 @@ def main(a: list[str]) -> None:
             newline='\n',
         )
         print('Git looks before each push now.')
+    elif a == ['text']:
+        stop_text('the text', sys.stdin.read())
+        print('Nothing private.')
     elif not a:
         stop()
         print('Nothing private.')

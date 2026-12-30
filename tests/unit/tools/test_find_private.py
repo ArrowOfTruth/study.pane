@@ -1,5 +1,6 @@
 """Tests of tools/release/find_private.py: nothing private goes where everyone can read it."""
 
+import io
 import json
 from collections.abc import Callable
 from typing import override
@@ -130,3 +131,60 @@ class Looking(Case):
             'tools/release/find_private.py', (self.folder / '.git/hooks/pre-push').read_text()
         )
         self.stops('python tools/release/find_private.py', find_private.main, ['what'])
+
+
+class Texts(Case):
+    """What's in a text or a name that isn't in a file."""
+
+    @override
+    def setUp(self) -> None:
+        super().setUp()
+        self.instead(find_private, words=lambda: ['Dr. Lark', 'KITE 101'])
+
+    def test_a_text_with_nothing_private(self) -> None:
+        """A text with nothing private, also with words that only look alike."""
+        for text in ('', 'fine', 'larks and kites', 'kite.1015', 'Dr. Larkin', 'skite 101'):
+            self.assertEqual(find_private.in_text(text), [], text)
+
+    def test_it_says_where_and_never_the_word(self) -> None:
+        """It says where and never the word."""
+        at = '@'
+        text = f'fine\nby dr lark, {"x" * 4}\nme{at}example.com'
+        self.assertEqual(
+            find_private.in_text(text),
+            [
+                'line 2, letters 4 to 10: a private word',
+                'line 3, letters 1 to 14: an email address',
+            ],
+        )
+
+    def test_a_word_across_two_lines(self) -> None:
+        """A word that goes on in the next line."""
+        self.assertEqual(
+            find_private.in_text('by Dr.\nLark'), ['line 1, letters 4 to 11: a private word']
+        )
+
+    def test_a_name(self) -> None:
+        """A name of a branch."""
+        self.assertEqual(
+            find_private.in_text('fix/kite-101-map-7k3m9x2p'),
+            ['line 1, letters 5 to 12: a private word'],
+        )
+
+    def test_it_stops_what_would_be_sent(self) -> None:
+        """It stops what would be sent, and says what that is."""
+        find_private.stop_text("the run's title", 'fine')
+        self.stops(
+            "NOT SENT. In the run's title is something private:\n  line 1, letters 1 to 7",
+            find_private.stop_text,
+            "the run's title",
+            'Dr Lark',
+        )
+
+    def test_the_command(self) -> None:
+        """The command, with the text on its standard input."""
+        self.instead(find_private.sys, stdin=io.StringIO('fine'))
+        find_private.main(['text'])
+        self.assertEqual(self.printed.getvalue(), 'Nothing private.\n')
+        self.instead(find_private.sys, stdin=io.StringIO('by Dr. Lark'))
+        self.stops('NOT SENT. In the text is', find_private.main, ['text'])

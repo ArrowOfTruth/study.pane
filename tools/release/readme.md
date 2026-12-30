@@ -10,6 +10,12 @@ To look for anything private before it's pushed:
 python tools/release/find_private.py
 ```
 
+The same for a text that isn't in a file, such as a comment, before it's sent:
+
+```
+python tools/release/find_private.py text < comment.md
+```
+
 A release is a push to the branch `release`, and nothing else is one:
 
 | Script                | What it's for                                                                  |
