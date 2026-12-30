@@ -3680,6 +3680,11 @@ button.left3:hover {
   -webkit-line-clamp: 2;
 }
 
+/* each thing that waits has a line of its own */
+.pickfrom .says {
+  white-space: pre-line;
+}
+
 .fits .btn {
   font-size: 14px;
   font-family:

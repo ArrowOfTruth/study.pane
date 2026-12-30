@@ -23,8 +23,11 @@ export interface Can {
 export interface SyncState {
   /** When what's shown was read or written: in ms, or as a date's text. */
   readonly asOf: number | string | null | undefined;
-  readonly state: 'ok' | 'off' | 'busy' | 'trouble' | 'waits';
+  readonly state: 'asks' | 'busy' | 'off' | 'ok' | 'trouble' | 'waits';
+  /** How many files wait to go to OneDrive, where that's known. */
   readonly n?: number;
+  /** How many files changed in two places, and wait for your choice. */
+  readonly asks?: number;
   readonly how: string;
   readonly more: string;
 }
@@ -293,6 +296,8 @@ export interface Pane {
   sync: (now?: boolean) => Promise<string>;
   /** Only in the app. */
   signIn?: () => void;
+  /** Ask about a file that changed in two places. */
+  choose: () => unknown;
   mark: (key: string, done: boolean) => unknown;
   /** Put a section or a vid on a day ("2027-02-04"), or on none. */
   plan: (key: string, day: string | null) => Promise<void>;

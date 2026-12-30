@@ -62,6 +62,7 @@
       "apps/shared/page/panel.ts": ["+panel"],
       "apps/shared/page/menus.ts": ["+panel"],
       "apps/shared/page/tools.ts": ["+panel", "spoken"],
+      "apps/shared/page/stands.ts": ["+panel"],
       "apps/shared/page/calendar.ts": [
         "calendar",
         "cards",
@@ -270,7 +271,8 @@
         "wakes",
         "pinches",
         "large",
-        "notices"
+        "notices",
+        "choice_drawn"
       ],
       "ink": [
         "mixes",
@@ -353,7 +355,8 @@
         "midnight",
         "notes_unsaved",
         "ticks_and_cards_unsaved",
-        "studies"
+        "studies",
+        "choice_drawn"
       ]
     },
     "files": {
@@ -366,6 +369,7 @@
       "apps/shared/page/panel.ts": ["+main"],
       "apps/shared/page/menus.ts": ["+main"],
       "apps/shared/page/tools.ts": ["+main"],
+      "apps/shared/page/stands.ts": ["+sync", "front"],
       "apps/shared/rules/keys.ts": ["+main"],
       "apps/shared/rules/shapes.ts": ["+main"],
       "apps/shared/page/screen.ts": ["+main"],

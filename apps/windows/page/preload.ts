@@ -80,6 +80,7 @@ contextBridge.exposeInMainWorld('pane', {
     how: "Save everything now, and look for what's new. OneDrive sends it",
     more: 'OneDrive takes what you save to your other devices.',
   }),
+  choose: async () => ask('settings'), // it asks there
   sync: async () => ask('sync'), // gives what the button says after it
   mark: async (key, done) => ask('mark', key, done),
   // put a section or a vid on a day ("2027-02-04"), or on none (null)

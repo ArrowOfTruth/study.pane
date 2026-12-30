@@ -96,7 +96,7 @@ function sync() {
     pane.signIn?.();
     return;
   }
-  if (s.state === 'trouble') {
+  if (s.state === 'trouble' || s.state === 'asks') {
     void menu('sync');
     return;
   }
@@ -133,6 +133,7 @@ const syncs = (s: SyncState): Looks =>
         ok: {name: 'Sync'},
         busy: {name: 'Syncing', dim: true},
         trouble: {name: 'Not synced', warns: true},
+        asks: {name: 'Not synced', warns: true},
         off: {name: 'Signed out', warns: true},
         waits: {name: 'Sync', n: s.n},
       }[s.state];
@@ -243,8 +244,12 @@ function list(): Tool[] {
         [
           [s.asOf ? `This list is from ${rules.when(s.asOf)}.` : '', s.more]
             .filter(Boolean)
-            .join(' '),
+            // each thing that waits has a line of its own
+            .join(s.state === 'asks' ? '\n' : ' '),
         ],
+        ...(s.asks && s.state !== 'off'
+          ? [['Choose', () => pane.choose()] satisfies Entry]
+          : []),
         s.state === 'off'
           ? ['Sign in', () => pane.signIn?.()]
           : ['Sync now', async () => pane.sync(true)],
