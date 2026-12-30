@@ -1,5 +1,6 @@
-// The concept map for a screen reader and the keyboard alone: what leads to each
-// box, which one is picked, where you are, and a table's rows.
+// The maps for a screen reader and the keyboard alone. The concept map: what
+// leads to each box, which one is picked, where you are, and a table's rows.
+// The course map: what a search found.
 import {ipcMain} from 'electron';
 import {sure} from '../../../apps/shared/rules/sure.ts';
 import type {WholeMap} from '../../../apps/shared/rules/chart.ts';
@@ -160,5 +161,32 @@ export const run: WindowTest['run'] = async t => {
     'from more than one, what holds it back, and one that leads to itself',
     all,
   );
+
+  // the course map
+  await js(m, "tools.open('course.map')");
+  await until(async () => js(m, "!!document.querySelector('.chap.on')"));
+  await calm();
+  const find = async (what: string) => {
+    await js(
+      m,
+      `(i=>{i.value='${what}';i.dispatchEvent(new Event('input'))})(document.querySelector('[data-k=find]'))`,
+    );
+    await calm();
+    return js<string>(m, "document.querySelector('#said').textContent");
+  };
+  const there = async () =>
+    js<number>(m, "document.querySelectorAll('.courses3 .topic').length");
+  const said = await find('bridle');
+  const n = await there();
+  say(
+    n > 0 && said === `${n} ${n === 1 ? 'topic' : 'topics'}`,
+    'a search on it says how many it found',
+    [said, n],
+  );
+  say(
+    (await find('zzz')) === 'Nothing on this map has "zzz".',
+    'or that it found nothing',
+  );
+  say((await find('')) === '', 'and nothing once the box is empty');
   t.app.exit(0);
 };
