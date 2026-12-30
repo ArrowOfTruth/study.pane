@@ -415,6 +415,8 @@ class Final(Checking):
         """It has GitHub run a final pass, commits nothing, and says which version it is."""
         self.assertEqual(self.final(), 0)
         self.assertEqual(self.started[-1][-1], 'kind=final')
+        title = f'what=test all: {BRANCH} @abc, the computer syncs'
+        self.assertIn(title, self.started[-1], 'as every run is called')
         self.assertEqual(self.wrote, [['next']], 'the changelog is only read')
         self.assertIn('in run 7: version 2026.12.06.0917', self.printed.getvalue())
         self.assertEqual(self.pushed[0][-1], f'HEAD:refs/heads/{BRANCH}')
@@ -474,20 +476,23 @@ class Night(GitHub):
             if words[2] == 'download' and words[3] == '9':
                 Path(words[-1]).mkdir()
                 Path(words[-1], 'offer.md').write_text('A release is offered.', encoding='utf-8')
-            return json.dumps(tries if 'tries' in words else runs)
+            return json.dumps(runs)
 
-        tries: list[dict[str, object]] = []
-        runs = [its]
-
+        runs, listed = [its], ['', 'rub failed']
+        self.instead(github, listing=lambda _: listed.pop(0) if listed else '')
         self.programs.does = does
         github.main(['night'])
         said = self.printed.getvalue()
-        self.assertIn('abcdef0 failure: https://github.com/x/runs/9\nNo test failed', said)
-        self.assertIn('second try.\nA release is offered.', said)
+        self.assertIn(
+            'abcdef0 failure: https://github.com/x/runs/9\nNo try of a test failed.\n', said
+        )
+        self.assertIn('failed.\nA release is offered.', said)
         self.assertTrue(self.programs.with_('--event', 'schedule', 'tests.yml'))
         its['conclusion'] = ''
         github.main(['night'])
-        self.assertIn('still runs', self.printed.getvalue())
+        self.assertIn(
+            'still runs: https://github.com/x/runs/9\nrub failed\n', self.printed.getvalue()
+        )
         runs.insert(0, {**its, 'conclusion': 'success', 'databaseId': 10, 'url': 'the idle one'})
         github.main(['night'])
         said = self.printed.getvalue().split('success: the idle one\nNothing had changed')[1]
@@ -495,24 +500,6 @@ class Night(GitHub):
         self.programs.does = lambda _: '[]'
         github.main(['night'])
         self.assertIn('no run of the night yet', self.printed.getvalue())
-
-    def test_failures_and_second_tries(self) -> None:
-        """Each is told with what it left. When they can't be asked for, that's said."""
-        one = {'on': 'windows', 'why': 'no answer', 'kept': 'failed-tests.windows', 'run': 9}
-        tries = [
-            {**one, 'test': name, 'ran_again': went}
-            for name, went in (('notes', 'passed'), ('cards', 'failed'), ('speed', None))
-        ]
-        self.programs.does = lambda _: json.dumps(tries)
-        said = github.tried(9)
-        went = ('notes (windows) passed when it ran again', 'cards (windows) failed again')
-        for line, says in zip(said, (*went, 'speed (windows) failed'), strict=True):
-            self.assertTrue(line.startswith(f'- {says}: no answer. What it left: gh run'), line)
-        self.programs.does = lambda _: 1
-        self.assertEqual(
-            github.tried(9),
-            ["Which tests failed or needed a second try can't be told: it failed"],
-        )
 
     def test_newer_parts_in_a_commit(self) -> None:
         """Each is named with both versions, and a footer says what counts as security."""

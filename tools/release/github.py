@@ -786,7 +786,8 @@ def final(branch: str, changed: str) -> int:
     if why:
         find_private.stop()
         git('push', '-q', 'origin', f'HEAD:refs/heads/{branch}')
-        number, ok = start(branch, sha, changed.strip(), None)
+        number, ok = start(branch, sha, titled('test all', branch, sha, changed), None)
+        LAST[:] = [number]
         if not ok:
             print(
                 "It isn't marked. Only what failed, again: "
@@ -806,25 +807,6 @@ def final(branch: str, changed: str) -> int:
         f'{sha[:12]}:refs/heads/release, once the human developer has said yes to that version.'
     )
     return 0
-
-
-def tried(run: int) -> list[str]:
-    """Return a line for each test of a run that failed or needed a second try."""
-    p = subprocess.run(
-        [sys.executable, '-X', 'utf8', str(Path(__file__)), 'tries', str(run), '--json'],
-        capture_output=True,
-        encoding='utf-8',
-        check=False,
-    )
-    if p.returncode:
-        why = (p.stderr or 'it failed').strip().splitlines()[-1]
-        return [f"Which tests failed or needed a second try can't be told: {why}"]
-    went = {'passed': 'passed when it ran again', 'failed': 'failed again', None: 'failed'}
-    return [
-        f'- {x["test"]} ({x["on"]}) {went[x["ran_again"]]}: {x["why"]}. '
-        f'What it left: gh run download {x["run"]} -R {REPO} -n {x["kept"]}'
-        for x in json.loads(p.stdout)
-    ] or ['No test failed or needed a second try.']
 
 
 def night() -> None:
@@ -847,7 +829,7 @@ def night() -> None:
             offer = [f.read_text(encoding='utf-8') for f in Path(t).glob('n/*.md')]
         print(f'{its["createdAt"]} {its["headSha"][:7]} {went}: {its["url"]}')
         if offer or went != 'success':
-            print('\n'.join([*tried(run), *offer]))
+            print('\n'.join([listing(run) or 'No try of a test failed.', *offer]))
             return
         print(
             'Nothing had changed since the night before, so nothing was tested.'
@@ -921,9 +903,9 @@ def test() -> None:
 
 def main(a: list[str]) -> None:
     """Do what the command says."""
-    if a[:1] == ['check']:
+    if a[:1] == ['check'] or (a[:1] == ['final'] and len(a) == 3):
         LAST.clear()
-        went = check(*([*a, '', ''])[1:3], a[3:])
+        went = final(*a[1:]) if a[0] == 'final' else check(*([*a, '', ''])[1:3], a[3:])
         for line in filter(None, map(listing, LAST)):
             print(line)
         sys.exit(went)
@@ -931,8 +913,6 @@ def main(a: list[str]) -> None:
         its = tries(int(a[1]))
         print(json.dumps(its, indent=1) if a[2:] else said(its) or 'No try of a test failed.')
         return
-    if a[:1] == ['final'] and len(a) == 3:
-        sys.exit(final(*a[1:]))
     if a[:1] == ['repeat'] and len(a) in (3, 4):
         sys.exit(repeat(*a[1:]))
     does = {
