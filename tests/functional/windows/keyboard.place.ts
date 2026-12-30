@@ -1,5 +1,6 @@
-// Where the keyboard is left: after Sync, after Add, and on leaving a typed note
-// with Esc. It's back where it was, or at the first thing of what opened.
+// Where the keyboard is left: after Sync, after Add, on leaving a typed note
+// with Esc, and after a study guide's topic button. It's back where it was, or
+// at the first thing of what opened.
 import {ipcMain} from 'electron';
 import {sure} from '../../../apps/shared/rules/sure.ts';
 import type {WindowTest} from '../../helpers/window.kit.ts';
@@ -138,5 +139,24 @@ export const run: WindowTest['run'] = async t => {
   );
   await press(line);
   await left(mine, "and to the chapter's line of notes it was opened from");
+
+  // a study guide's topics take the keyboard along
+  await js(m, "tools.open('study.guide')");
+  const inGuide = (code: string) =>
+    `(d=>${code})(document.querySelector('.guide1 iframe').contentDocument)`;
+  await until(async () => js(m, inGuide("!!d?.querySelector('nav button')")));
+  await calm();
+  await js(m, inGuide("d.querySelectorAll('nav button')[2].click()"));
+  const topic = await js<string[]>(
+    m,
+    inGuide(
+      "[d.activeElement.textContent,d.querySelectorAll('nav button')[2].textContent,getComputedStyle(d.activeElement).outlineStyle]",
+    ),
+  );
+  say(
+    topic[0] === topic[1] && topic[2] === 'none',
+    "a study guide's topic button takes the keyboard to its heading, and nothing shows there",
+    topic,
+  );
   t.app.exit(0);
 };
