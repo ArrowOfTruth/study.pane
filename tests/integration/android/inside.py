@@ -92,6 +92,17 @@ INSIDE = [
     *(test(name, begun) for name in ('hearing', 'toolbox', 'unlikely', 'between', 'setting')),
     *(
         test(name, begun)
-        for name in ('late', 'rubs', 'moves', 'moved', 'behind', 'fitted', 'sent')
+        for name in (
+            'late',
+            'rubs',
+            'moves',
+            'moved',
+            'behind',
+            'fitted',
+            'sent',
+            'handing',
+            'raced',
+            'resized',
+        )
     ),
 ]
