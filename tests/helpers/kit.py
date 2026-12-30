@@ -41,6 +41,7 @@ from device import (
     SLOW,
     VID2,
     WKSHT,
+    memory,
     own,
     push,
     read,
@@ -507,7 +508,10 @@ def look_now(ask: str = '') -> str:
         for its in answer:
             line = its.rstrip(b'\r\n')
             if line == b'end':
-                return b'\n'.join(says).decode(errors='replace').strip()
+                said = b'\n'.join(says).decode(errors='replace').strip()
+                if not memory.readouts or memory.readouts[-1] != said:
+                    memory.readouts.append(said)
+                return said
             says.append(line)
     except OSError:
         pass
