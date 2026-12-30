@@ -52,7 +52,10 @@ def table(kind: str) -> dict[str, set[str]]:
     def flat(names: list[str]) -> set[str]:
         return {x for n in names for x in (flat(t['groups'][n[1:]]) if n[0] == '+' else {n})}
 
-    return {f: flat(names) | set(t.get('always', [])) for f, names in t['files'].items()}
+    any_file = set(t.get('always', []))
+    if 'measured' in t:  # what a test that came later reaches isn't known
+        any_file |= {n for n in tests(kind) if n not in t['measured']}
+    return {f: flat(names) | any_file for f, names in t['files'].items()}
 
 
 def files(kind: str) -> dict[str, str]:
@@ -337,6 +340,10 @@ def test() -> None:
         assert not (wrong := {t for all_ in by.values() for t in all_} - plain), (
             f'{kind}: covers.json names tests that are not there: {wrong}'
         )
+        listed = json.loads((HERE / 'covers.json').read_text(encoding='utf-8'))[kind]
+        assert not (gone := set(listed.get('measured', [])) - plain), f'{kind}: not there: {gone}'
+        new_ones = plain - set(listed.get('measured', plain))
+        assert all(new_ones <= all_ for all_ in by.values()), f'{kind}: every file can break these'
         was = now(kind, its, parts, by)
         r = {kind: dict(was)}
         assert not due(kind, was, r)
