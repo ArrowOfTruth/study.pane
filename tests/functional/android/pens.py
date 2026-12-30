@@ -349,6 +349,34 @@ def stays() -> None:
     assert not any(any(its) for its in left.values()), left
 
 
+def stays_late() -> None:
+    """Check the same while the app is too busy to look at what the pen does.
+
+    Android then hands it all the places since the button at once. The eraser has gone over each of
+    them, and the stroke still ends where the button was pressed.
+    """
+    rows = {1: 400, 3: 560, 5: 720}  # the pen, the pencil, and the highlighter
+    opened()
+    for n, y in rows.items():
+        favorite(1)
+        pen(('p=0.5', (700, y), (900, y)))
+        favorite(n)
+        back = ((400, y), (800, y - 60), (800, y + 60))
+        app = sh(f'pidof {APP}').strip()
+        sh(f'kill -STOP {app}')
+        try:
+            pen(('p=0.5 b=2', (300, y), (400, y), (500, y), *back), rest=0)
+        finally:
+            sh(f'kill -CONT {app}')
+        settle(1.2)
+        whole()
+        shot(f'stays.late.{n}')
+    page = look(leave()[0])
+    for n, y in rows.items():
+        kept, gone = (ink(page, (x, y - 30, to, y + 35)) for x, to in ((290, 510), (530, 910)))
+        assert kept > 40 and gone < 5, f'pen {n}: {kept} of it is left, and {gone} past its end'
+
+
 def eraser() -> None:
     """Check that the eraser takes away pencil shading too.
 

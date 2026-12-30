@@ -139,12 +139,13 @@ internal class Writing(private val on: Inside) {
    *
    * What was being written stays, though the eraser goes back over it, and what else it meets goes.
    * Each is a step of its own for Undo and Redo, and the next time the button takes that stroke
-   * too.
+   * too. It's the same when the screen was busy, and all the places since the press come at once.
    */
   private fun stays() {
     val pens = desk.pens
     val used = checkNotNull(on.main(pens::now))
-    for ((pen, y) in listOf("PEN 3 #DD0000" to 450f, LEAD to 450f, LIGHT to 450f, LIGHT to 76f)) {
+    val rows = listOf("PEN 3 #DD0000" to 450f, LEAD to 450f, LIGHT to 450f, LIGHT to 76f)
+    for ((pen, y) in rows) for (isLate in listOf(false, true)) {
       val before = its.all().size
       its.write(its.stroke(x = 500f, y = y))
       on.main { Its(pens).call("use", Ink.of(pen)) }
@@ -156,16 +157,13 @@ internal class Writing(private val on: Inside) {
         }
       }
       val back = arrayOf(100f to y, 60f to y, 550f to y - 20, 550f to y + 20)
-      its.pen(
-        20f to y,
-        60f to y,
-        100f to y,
-        140f to y,
-        *back,
-        end = MotionEvent.ACTION_UP,
-        from = 4,
-      )
-      there("the button in the middle", true, false)
+      val line = arrayOf(20f to y, 60f to y, 100f to y, 140f to y)
+      if (isLate) {
+        its.late(before = line.toList(), since = back.toList())
+      } else {
+        its.pen(*line, *back, end = MotionEvent.ACTION_UP, from = 4)
+      }
+      there("the button in the middle, late: $isLate", true, false)
       val shape = (its.all().last().annotation as StampAnnotation).pdfObjects.first()
       val corners = (shape as PathPdfObject).inputs.size
       check(corners < BOX == y < 100) { "$pen at $y: on words it's a box, and else ink: $corners" }

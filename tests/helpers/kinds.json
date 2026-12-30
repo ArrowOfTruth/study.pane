@@ -262,6 +262,7 @@
       "shading": ["tablet"],
       "spoken": ["tablet", "accessibility"],
       "stays": ["tablet"],
+      "stays_late": ["tablet"],
       "starts": ["tablet"],
       "studies": ["tablet"],
       "swatches": ["tablet"],

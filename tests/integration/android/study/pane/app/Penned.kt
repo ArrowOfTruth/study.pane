@@ -106,6 +106,13 @@ internal class Penned(private val on: Inside, more: Intent.() -> Unit = {}) {
     )
   }
 
+  /** Hands a touch on the page to the whole screen, as Android does. */
+  fun send(event: MotionEvent) {
+    val (left, top) = IntArray(2).also(desk.lasso::getLocationInWindow)
+    event.offsetLocation(left.toFloat(), top.toFloat())
+    screen.dispatchTouchEvent(event)
+  }
+
   /** Hands touches at these places to a tool, and lifts the pen in this way, or doesn't. */
   fun drag(vararg places: Pair<Float, Float>, end: Int?, to: (MotionEvent) -> Unit) {
     val send = { action: Int, (x, y): Pair<Float, Float> ->
@@ -128,6 +135,34 @@ internal class Penned(private val on: Inside, more: Intent.() -> Unit = {}) {
    */
   fun loop(isOn: Boolean) {
     on.main { if (desk.lasso.on() != isOn) Its(desk).call("pick") }
+  }
+
+  /**
+   * Draws a line with the pen's button pressed in the middle, on a screen that was busy since.
+   *
+   * Android hands over all the places after the press at once then: `before` came one by one.
+   */
+  fun late(before: List<Pair<Float, Float>>, since: List<Pair<Float, Float>>) {
+    val held = MotionEvent.BUTTON_STYLUS_PRIMARY
+    val hand = { event: MotionEvent ->
+      on.main { send(event) }
+      SystemClock.sleep(10) // as a pen does
+    }
+    before.forEachIndexed { i, (x, y) ->
+      val action = if (i == 0) MotionEvent.ACTION_DOWN else MotionEvent.ACTION_MOVE
+      hand(touch(action, x = x, y = y))
+    }
+    val all = since.map { (x, y) ->
+      touch(action = MotionEvent.ACTION_MOVE, x = x, y = y, button = held)
+    }
+    val at = MotionEvent.PointerCoords()
+    for (next in all.drop(1)) {
+      next.getPointerCoords(0, at)
+      all.first().addBatch(next.eventTime, arrayOf(at), 0)
+    }
+    hand(all.first())
+    val (x, y) = since.last()
+    hand(touch(action = MotionEvent.ACTION_UP, x = x, y = y, button = held))
   }
 
   /**

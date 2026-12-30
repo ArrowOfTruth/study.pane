@@ -28,4 +28,49 @@ internal object Stylus {
     if (action == null || !isPen(event)) return null
     return MotionEvent.obtain(event).also { it.action = action }
   }
+
+  /**
+   * Gives some of a touch's places as a touch of their own, which is to be recycled.
+   *
+   * Android hands over several places at once when the screen was busy: `historySize` older ones,
+   * and the newest after them. `put` may move each place.
+   */
+  fun part(
+    event: MotionEvent,
+    places: IntRange,
+    action: Int,
+    put: (MotionEvent.PointerCoords) -> Unit = {},
+  ): MotionEvent {
+    val who = MotionEvent.PointerProperties().also { event.getPointerProperties(0, it) }
+    val at = MotionEvent.PointerCoords()
+    val here = arrayOf(at)
+    val load = { i: Int ->
+      val isPast = i < event.historySize
+      if (isPast) event.getHistoricalPointerCoords(0, i, at) else event.getPointerCoords(0, at)
+      put(at)
+      if (isPast) event.getHistoricalEventTime(i) else event.eventTime
+    }
+    val part =
+      MotionEvent.obtain(
+        event.downTime,
+        load(places.first),
+        action,
+        1,
+        arrayOf(who),
+        here,
+        event.metaState,
+        event.buttonState,
+        1f,
+        1f,
+        event.deviceId,
+        event.edgeFlags,
+        event.source,
+        event.flags,
+      )
+    for (i in places.drop(1)) {
+      val time = load(i)
+      part.addBatch(time, here, event.metaState)
+    }
+    return part
+  }
 }

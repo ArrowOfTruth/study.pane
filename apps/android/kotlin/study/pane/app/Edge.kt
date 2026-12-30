@@ -55,39 +55,10 @@ internal class Edge(private val where: Lasso) {
     if (event.actionMasked == MotionEvent.ACTION_DOWN) page = room(event, width)
     val page = page
     if (page == null || event.pointerCount != 1 || page.holds(event)) return event
-    val who = MotionEvent.PointerProperties().also { event.getPointerProperties(0, it) }
-    val at = MotionEvent.PointerCoords()
-    val places = arrayOf(at)
-    var moved: MotionEvent? = null
-    for (i in 0..event.historySize) {
-      val isPast = i < event.historySize
-      if (isPast) event.getHistoricalPointerCoords(0, i, at) else event.getPointerCoords(0, at)
+    return Stylus.part(event, places = 0..event.historySize, action = event.action) { at ->
       at.x = at.x.coerceIn(page.left, page.right - INSIDE)
       at.y = at.y.coerceIn(page.top, page.bottom - INSIDE)
-      val time = if (isPast) event.getHistoricalEventTime(i) else event.eventTime
-      if (moved == null) {
-        moved =
-          MotionEvent.obtain(
-            event.downTime,
-            time,
-            event.action,
-            1,
-            arrayOf(who),
-            places,
-            event.metaState,
-            event.buttonState,
-            1f,
-            1f,
-            event.deviceId,
-            event.edgeFlags,
-            event.source,
-            event.flags,
-          )
-      } else {
-        moved.addBatch(time, places, event.metaState)
-      }
     }
-    return moved ?: event
   }
 
   /** Gives where the middle of a line this wide may be, or nothing where that's no room. */

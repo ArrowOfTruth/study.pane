@@ -145,19 +145,18 @@ internal class Hand(private val sheet: Sheet, private val desk: Desk) : View.OnT
   /**
    * Hears that the button is pressed while writing: that stroke ends here, and stays.
    *
-   * The tip is still on it, so the eraser is told to leave it until the pen is lifted.
+   * The tip is still on it, so the eraser is told to leave it until the pen is lifted. When the
+   * screen was busy, this touch has all the places since the press: they're the eraser's.
    */
   private fun turn(view: View, event: MotionEvent) {
     val staying = sheet.stays()
-    val last = MotionEvent.obtain(event)
-    last.action = MotionEvent.ACTION_UP
+    val last = Stylus.part(event, places = 0..0, action = MotionEvent.ACTION_UP)
     write(view, last)
     last.recycle()
     does = Does.ERASE
-    val first = MotionEvent.obtainNoHistory(event)
-    first.action = MotionEvent.ACTION_DOWN
-    erase(first, staying)
-    first.recycle()
+    val all = Stylus.part(event, places = 0..event.historySize, action = MotionEvent.ACTION_DOWN)
+    erase(all, staying)
+    all.recycle()
   }
 
   /** Tells the eraser and the lasso of a stroke that has begun, when they still have work to do. */

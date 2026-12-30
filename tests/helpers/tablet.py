@@ -110,6 +110,7 @@ from pens import (  # noqa: E402 - found once the path above is set
     shading,
     starts,
     stays,
+    stays_late,
     writes,
 )
 from phones import phone_book, phone_pen, phone_reads, phone_vid, phone_wksht  # noqa: E402 - found once the path above is set
@@ -148,6 +149,7 @@ TESTS: list[FunctionType] = [
     meanwhile,
     button,
     stays,
+    stays_late,
     eraser,
     rub,
     flick,
