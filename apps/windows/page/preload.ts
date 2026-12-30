@@ -2,6 +2,7 @@
 import {contextBridge, ipcRenderer, webUtils} from 'electron';
 import {isBox} from './typed.in.ts';
 import {readOwn} from '../../shared/rules/sure.ts';
+import {stands} from '../../shared/page/stands.ts';
 import type {Calls, Pane} from '../../shared/page/pane.ts';
 
 /** Ask the pane, by a name both parts know, and wait for what it says. */
@@ -18,6 +19,8 @@ const hear = (name: string, f: (...a: never[]) => void) => {
     f(...(a as never[]));
   });
 };
+/** How the computer's syncing stands, as the pane last said it (main.ts). */
+let syncs: Awaited<ReturnType<Calls['syncs']>> | null = null;
 // when the list was last read, and which pane this is: when it was last changed
 let read = 0;
 let version = 0;
@@ -73,13 +76,33 @@ contextBridge.exposeInMainWorld('pane', {
     read = Date.now();
     return v;
   },
-  // for the Sync button (tools.ts)
-  status: () => ({
-    asOf: read,
-    state: 'ok',
-    how: "Save everything now, and look for what's new. OneDrive sends it",
-    more: 'OneDrive takes what you save to your other devices.',
-  }),
+  // for the Sync button (tools.ts). A copy for working on the code syncs
+  // nothing, and has nothing to say of it
+  status: () => {
+    const s = syncs && syncs.step !== 'none' ? syncs : null;
+    return stands({
+      asOf: read,
+      signedIn: !s || s.signedIn,
+      doing: s?.running ? s.doing : '',
+      trouble: s ? s.trouble || s.left : '',
+      asks: s ? s.asks.length : 0,
+      well: {
+        how: "Save everything now, and look for what's new. OneDrive sends it",
+        more: 'OneDrive takes what you save to your other devices.',
+      },
+    });
+  },
+  onStatus: f => {
+    const look = async () => {
+      syncs = await ask('syncs');
+      f();
+    };
+    hear('syncing', () => {
+      void look();
+    });
+    void look();
+  },
+  signIn: async () => ask('syncing', 'signIn'),
   choose: async () => ask('settings'), // it asks there
   sync: async () => ask('sync'), // gives what the button says after it
   mark: async (key, done) => ask('mark', key, done),

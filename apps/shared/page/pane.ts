@@ -292,10 +292,14 @@ export interface Pane {
   readonly touch?: boolean;
   view: (again?: boolean) => Promise<Shown>;
   status: () => SyncState;
+  /**
+   * Hear that status() has something else to say. Not in the app, which draws
+   * the button itself then (window.synced).
+   */
+  onStatus?: (f: () => void) => void;
   /** Gives what the button says after it. */
   sync: (now?: boolean) => Promise<string>;
-  /** Only in the app. */
-  signIn?: () => void;
+  signIn?: () => unknown;
   /** Ask about a file that changed in two places. */
   choose: () => unknown;
   mark: (key: string, done: boolean) => unknown;

@@ -57,6 +57,7 @@ type NotHere =
   | 'onFull'
   | 'onGo'
   | 'onMouse'
+  | 'onStatus'
   | 'onSyncing'
   | 'onTime'
   | 'onWindow'
