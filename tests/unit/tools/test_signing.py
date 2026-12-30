@@ -20,8 +20,13 @@ class Signing(Case):
     @override
     def setUp(self) -> None:
         super().setUp()
-        flow = (GITHUB / 'workflows/tests.yml').read_text(encoding='utf-8')
-        self.jobs = re.split(r'(?m)^  (?=[\w-]+:)', flow.split('\njobs:\n', 1)[1])[1:]
+        self.jobs = [
+            job
+            for flow in sorted((GITHUB / 'workflows').glob('*.yml'))
+            for job in re.split(
+                r'(?m)^  (?=[\w-]+:)', flow.read_text(encoding='utf-8').split('\njobs:\n', 1)[1]
+            )[1:]
+        ]
         self.job = steps(next(j for j in self.jobs if 'secrets.PANE_KEY' in j))
         self.android = steps(
             (GITHUB / 'actions/android/action.yml').read_text(encoding='utf-8'),

@@ -5,6 +5,8 @@ refuse is in test_package.py and test_may_be_released.py.
 """
 
 import re
+import subprocess
+import sys
 from typing import ClassVar
 
 from standins import PANE, Case
@@ -58,6 +60,28 @@ def ways_in(flows: dict[str, str]) -> list[str]:
     if re.search(r'always\(\)|cancelled\(\)|failure\(\)|continue-on-error', flows[RELEASE]):
         out.append('it goes on after something failed')
     return out
+
+
+class Scripts(Case):
+    """The scripts that a release goes through."""
+
+    def test_each_starts_and_says_what_it_does(self) -> None:
+        """Each is started as a program, in a way that does nothing but say what it's for."""
+        for name in (
+            'tools/build/installed.py',
+            'tools/release/changelog.py',
+            'tools/release/may_be_released.py',
+            'tools/release/offer.py',
+            'tools/release/touched.py',
+        ):
+            p = subprocess.run(
+                [sys.executable, str(PANE / name), '--help'],
+                capture_output=True,
+                encoding='utf-8',
+                check=False,
+            )
+            self.assertEqual((p.returncode, p.stdout), (1, ''), name)
+            self.assertIn(f'python {name}', p.stderr)
 
 
 class Flow(Case):
