@@ -7,8 +7,12 @@ The tests themselves take them, so they always show the version that was release
     python tools/release/pictures.py keep <folder> <to>     on GitHub: the ones in SHOW, from what
         a job's tests left in that folder. The other jobs have none
     python tools/release/pictures.py send <folder>  on GitHub, after a release: all of them
-        together, to the branch `main-readme-pictures`, in place of the ones before
+        together, to the branch `release-readme-pictures`, in place of the ones before
+    python tools/release/pictures.py all <folder>   whether every one is there, before a release
     python tools/release/pictures.py test
+
+It's renewed only by a release: main can be ahead of what's out, and both have the same readme.
+The pictures of what isn't released yet are kept with the run of the night, for 14 days.
 
 The test called semester takes them, on the made-up courses, while it checks that all of it is
 there and nothing is over another thing. So nothing runs only for them. The branch has a single
@@ -26,7 +30,7 @@ import repo
 from repo import PANE, git
 from where import utf8
 
-BRANCH = 'main-readme-pictures'
+BRANCH = 'release-readme-pictures'
 WHERE = f'https://raw.githubusercontent.com/{repo.REPO}/{BRANCH}'
 KINDS = ('Computer', 'Tablet', 'Phone')
 # what it shows, and the picture's name. One test takes all of them, on each kind of screen: the
@@ -96,11 +100,17 @@ def keep(at: Path, to: Path) -> None:
                 print(what, kind)
 
 
-def send(at: Path) -> None:
-    """Put the pictures on their branch on GitHub."""
+def every(at: Path) -> set[str]:
+    """Return the names of all of them, or stop when one isn't there."""
     want = {name(what, k) for what in SHOW for k in KINDS}
     if gone := sorted(want - {f.name for f in at.glob('*.webp')}):
         sys.exit(f'No test took these: {", ".join(gone)}')
+    return want
+
+
+def send(at: Path) -> None:
+    """Put the pictures on their branch on GitHub."""
+    want = every(at)
     me = {
         f'GIT_{x}_{k}': v
         for x in ('AUTHOR', 'COMMITTER')
@@ -124,7 +134,7 @@ def send(at: Path) -> None:
             git('write-tree', env=env),
             '-m',
             "docs: the readme's pictures, from the tests of "
-            f'{os.environ.get("GITHUB_SHA", "this version")[:7]}\n\nThe version of main '
+            f'{os.environ.get("GITHUB_SHA", "this version")[:7]}\n\nThe version '
             'that was released last. Each release puts its own in place of these.',
             env=env,
         )
@@ -163,6 +173,8 @@ def main(a: list[str]) -> None:
         f.write_text(readme(f.read_text(encoding='utf-8')), encoding='utf-8', newline='\n')
     elif a[:1] == ['keep'] and len(a) == 3:
         keep(Path(a[1]), Path(a[2]))
+    elif a[:1] == ['all'] and len(a) == 2:
+        print(f'{len(every(Path(a[1])))} pictures, all there')
     elif a[:1] == ['send'] and len(a) == 2:
         send(Path(a[1]))
     else:
