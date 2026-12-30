@@ -349,13 +349,8 @@
     },
     "apps/shared/page/adding.ts": {
       "lines": {
-        "Object.assign(r, {": 1,
         "again();": 1,
-        "on: false,": 1,
-        "r.on = its(e, HTMLInputElement).checked;": 1,
-        "wrong: got.get(r.id)?.wrong || \"It couldn't be added.\",": 1,
-        "}": 1,
-        "});": 1
+        "r.on = its(e, HTMLInputElement).checked;": 1
       }
     },
     "apps/shared/page/apart.ts": {
@@ -525,10 +520,8 @@
         "const z = Math.max(s, across ? t.r : t.b) + 12;": 1,
         "else app.openPage(c, u, f.page);": 1,
         "else {": 1,
-        "if (e.key === 'Enter') pick();": 1,
         "if (i) app.openSpot(c, u, sure(spot));": 1,
         "path = `M${xy(s, c)}L${xy(z, c)}L${xy(z, d)}L${xy(tip + 2, d)}`;": 1,
-        "show({n, name: r.cells[0], facts: r.facts});": 1,
         "stage.scrollTop = lit.offsetTop - stage.clientHeight / 2;": 1,
         "tip = across ? t.r : t.b;": 1,
         "}": 2
@@ -572,22 +565,6 @@
         "import './shape.ts';": 1,
         "import './study.ts';": 1,
         "import './tools.ts';": 1
-      }
-    },
-    "apps/shared/page/shape.ts": {
-      "lines": {
-        "const by = e.key === 'ArrowUp' ? -4 : e.key === 'ArrowDown' ? 4 : 0;": 1,
-        "const top = one('main').getBoundingClientRect().top;": 1,
-        "e.preventDefault();": 2,
-        "if (!line.hasPointerCapture(e.pointerId)) return;": 1,
-        "if (by) {": 1,
-        "keep();": 2,
-        "line.setPointerCapture(e.pointerId);": 1,
-        "localStorage.setItem('split', at.toFixed(1));": 1,
-        "put((100 * (e.clientY - top)) / (innerHeight - top));": 1,
-        "put(44);": 1,
-        "put(at + by);": 1,
-        "}": 1
       }
     },
     "apps/shared/page/sheet.ts": {
@@ -1011,7 +988,6 @@
         "/* the look each minute finds it */": 1,
         "`There's no course in ${this.s.where} in your OneDrive.`,": 1,
         "const {was: _, ...rest} = this.s;": 1,
-        "e instanceof Trouble ? e.message : `Syncing stopped: ${wordsOf(e)}`;": 1,
         "if (this.s.mine !== from) {": 1,
         "return 'Pick an empty folder.';": 1,
         "return `It couldn't be moved, so the pane stays where it is: ${wordsOf(e)}`;": 1,
@@ -1020,9 +996,8 @@
         "this.left.push(wordsOf(e));": 1,
         "this.s = {...rest, mine: from};": 1,
         "this.save();": 1,
-        "this.trouble =": 1,
         "throw new Trouble(": 2,
-        "}": 9
+        "}": 8
       }
     },
     "apps/windows/update.ts": {
@@ -1035,11 +1010,8 @@
     "apps/windows/viewer.ts": {
       "lines": {
         "kind = Object.getPrototypeOf(kind);": 1,
-        "port.fitToPage({page});": 1,
-        "port?.goToPage(page);": 1,
         "setTimeout(parts, 10);": 1,
-        "}": 3,
-        "} else {": 1
+        "}": 2
       }
     },
     "course.data/answer_times.py": {
