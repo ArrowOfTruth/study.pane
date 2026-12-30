@@ -404,8 +404,22 @@ def said(its: list[dict[str, Any]]) -> str:
     return '\n'.join(lines)
 
 
-# what a check says last, after all else
-LAST: list[str] = []
+# the run a check has started, for what it says last
+LAST: list[int] = []
+
+
+def listing(run: int) -> str:
+    """Return a run's list of failed tries, or one line when it can't be had.
+
+    It comes after a check has done all else, and must not change how that went.
+    """
+    try:
+        return said(tries(run))
+    except (Exception, SystemExit) as e:  # noqa: BLE001 - gh() ends the program when it fails
+        return (
+            f'The list of failed tries could not be had ({" ".join(str(e).split())}). Later: '
+            f'python tools/release/github.py tries {run}'
+        )
 
 
 def start(branch: str, sha: str, changed: str, asks: dict[str, Any]) -> tuple[int, bool]:
@@ -625,7 +639,7 @@ def check(branch: str, changed: str, names: list[str]) -> int:
     if done:  # only words changed, or a tool: its own tests, and then main can have it
         todo['app'] = False
     run, ok = start(branch, sha, changed.strip(), todo)
-    LAST[:] = [said(tries(run))]
+    LAST[:] = [run]
     with tempfile.TemporaryDirectory() as temporary:
         t = Path(temporary)
         for a in api(f'actions/runs/{run}/artifacts?per_page=100')['artifacts']:
@@ -750,7 +764,7 @@ def main(a: list[str]) -> None:
     if a[:1] == ['check']:
         LAST.clear()
         went = check(*([*a, '', ''])[1:3], a[3:])
-        for line in filter(None, LAST):
+        for line in filter(None, map(listing, LAST)):
             print(line)
         sys.exit(went)
     if a[:1] == ['tries'] and len(a) in (2, 3) and a[2:] in ([], ['--json']):

@@ -86,6 +86,7 @@ class GitHub(Case):
         self.app = ''
         self.reached = False
         self.failed: list[dict[str, Any]] = []
+        self.lost = ''  # an artifact that can't be downloaded
         self.waits: list[float] = []
         self.looks = 0
         self.programs = Programs(self.gh)
@@ -96,6 +97,8 @@ class GitHub(Case):
 
     def gh(self, words: list[str]) -> str | int:
         """Answer as GitHub's program does."""
+        if self.lost and words[1:3] == ['run', 'download'] and self.lost in words:
+            return 1
         if words[0] != 'gh':
             return 0
         if words[1:3] == ['workflow', 'run']:
@@ -371,6 +374,20 @@ class Tries(Checking):
                 f'    gh run download 7 -R {github.REPO} -n failed-tests.x, folder rub.try.1',
             ],
         )
+
+    def test_a_list_that_cannot_be_had_leaves_the_check_as_it_was(self) -> None:
+        """The results and the app come back, the check passes, and one line says so."""
+        self.lost = 'failed-tests.x'
+        self.lines = [{'took': {'a': 12}}]
+        self.app = 'study.pane.apk'
+        with self.assertRaises(SystemExit) as why:
+            github.main(['check', BRANCH, 'the computer syncs'])
+        self.assertEqual(why.exception.code, 0)
+        self.assertEqual((self.folder / 'here/study.pane.apk').read_text(), 'the app')
+        last = self.printed.getvalue().splitlines()[-1]
+        self.assertIn('could not be had', last)
+        self.assertIn('github.py tries 7', last)
+        self.stops('gh run download', github.main, ['tries', '7'])
 
     def test_a_program_can_read_them(self) -> None:
         """The same, as a list, and nothing is said of a run without any."""
