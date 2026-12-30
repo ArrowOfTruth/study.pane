@@ -86,19 +86,24 @@ internal class Paper(
    * it. It gives its name then, and nothing when the wksht itself was saved.
    *
    * One that can't get there is kept (Unsaved), and it fails all the same: it isn't saved yet.
+   *
+   * `isIn` hears where it is, before anything else can come there.
    */
-  fun keep(part: File): String? {
+  fun keep(part: File, isIn: (File) -> Unit = {}): String? {
     val whole = Unsaved.written(part)
     try {
       if (count.of(whole) != pages) {
         throw IOException("the saved copy has the wrong number of pages")
       }
       synchronized(Store.lock) {
-        var isIn = false
+        var isPlaced = false
         try {
-          return place(whole).also { isIn = true }
+          return place(whole).also {
+            isPlaced = true
+            isIn(file)
+          }
         } finally {
-          if (!isIn) hold(whole)
+          if (!isPlaced) hold(whole)
         }
       }
     } finally {

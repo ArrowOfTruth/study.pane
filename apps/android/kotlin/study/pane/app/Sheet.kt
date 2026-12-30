@@ -4,6 +4,7 @@ import android.content.Intent
 import android.graphics.RectF
 import android.os.Build
 import android.os.Bundle
+import android.os.ParcelFileDescriptor
 import android.util.SparseArray
 import android.view.MotionEvent
 import android.view.View
@@ -17,7 +18,6 @@ import androidx.ink.authoring.InProgressStrokesView
 import androidx.pdf.PdfDocument
 import androidx.pdf.PdfWriteHandle
 import androidx.pdf.R as PdfR
-import androidx.pdf.SandboxedPdfDocument
 import androidx.pdf.annotation.AnnotationsView
 import androidx.pdf.annotation.content.PdfAnnotation
 import androidx.pdf.annotation.highlights.InProgressHighlightsView
@@ -30,7 +30,6 @@ import androidx.pdf.ink.state.AnnotationDrawingMode
 import androidx.pdf.view.PdfView
 import androidx.pdf.viewer.fragment.R as ViewerR
 import androidx.test.espresso.idling.CountingIdlingResource
-import java.io.File
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -479,7 +478,7 @@ internal class Sheet : EditablePdfViewerFragment(), Lasso.Home {
   override fun onLoadDocumentSuccess(document: PdfDocument) {
     super.onLoadDocumentSuccess(document)
     @Suppress("MissingUseCall") // the library closes the PDF, and close() the rest
-    steady = Steady(document as SandboxedPdfDocument).also(model::maybeInitialiseForDocument)
+    steady = Steady.of(document)?.also(model::maybeInitialiseForDocument)
     isEditModeEnabled = true
     val desk = desk ?: return
     val pdf = pdf ?: return
@@ -553,14 +552,19 @@ internal class Sheet : EditablePdfViewerFragment(), Lasso.Home {
   /** Says whether what reads the PDF has ended: a save has to wait until it's there again. */
   fun isGone(): Boolean = steady?.isGone() == true
 
+  /** Shows the pages again, when one couldn't be read while that had ended. */
+  fun show() {
+    if (steady?.lacked() == true) undo?.draw()
+  }
+
   /** Has it start again, with all that was written. */
   suspend fun wake() {
     steady?.wake()
   }
 
   /** Hears that all that was written is in this file. */
-  suspend fun saved(file: File) {
-    steady?.saved(file)
+  suspend fun saved(file: ParcelFileDescriptor) {
+    steady?.saved(file) ?: file.close()
   }
 
   /**

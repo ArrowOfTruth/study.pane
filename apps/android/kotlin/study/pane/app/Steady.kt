@@ -7,12 +7,14 @@ import android.os.Build
 import android.os.DeadObjectException
 import android.os.ParcelFileDescriptor
 import android.os.RemoteException
+import android.os.SystemClock
 import android.system.Os
 import android.system.OsConstants
 import android.util.Log
 import androidx.annotation.RequiresExtension
 import androidx.pdf.EditablePdfDocument
 import androidx.pdf.EditsDraft
+import androidx.pdf.PdfDocument
 import androidx.pdf.PdfDocumentRemote
 import androidx.pdf.PdfEditApplyException
 import androidx.pdf.PdfWriteHandle
@@ -25,9 +27,9 @@ import androidx.pdf.annotation.processor.BatchPdfAnnotationsProcessor
 import androidx.pdf.service.PdfDocumentServiceImpl
 import androidx.pdf.service.connect.PdfServiceConnection
 import androidx.pdf.service.connect.PdfServiceConnectionImpl
-import java.io.File
 import java.io.IOException
 import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
@@ -64,6 +66,9 @@ internal class Steady(private val real: SandboxedPdfDocument) : EditablePdfDocum
   /** What isn't in the file yet, in order. Only whoever has the turn touches it. */
   private val steps = mutableListOf<Step>()
 
+  /** When it was started of late. Only whoever has the turn touches it. */
+  private val began = mutableListOf<Long>()
+
   /** What the screen was told is on each page, since the PDF was last changed. */
   private val told = mutableMapOf<Int, List<KeyedPdfAnnotation>>()
 
@@ -77,6 +82,9 @@ internal class Steady(private val real: SandboxedPdfDocument) : EditablePdfDocum
 
   /** The program that has all of it. */
   @Volatile private var its: PdfDocumentRemote? = line.documentBinder
+
+  /** Whether a page couldn't be given what's on it. */
+  @Volatile private var isLacking = false
 
   /** The file it was given before this one: it may be reading it right now. */
   private var last: ParcelFileDescriptor? = null
@@ -95,12 +103,14 @@ internal class Steady(private val real: SandboxedPdfDocument) : EditablePdfDocum
     if (!isGone()) return
     withContext(Dispatchers.IO) {
       turn.withLock {
+        // The one way to see on a tablet how often it happens (adb logcat -s pane)
+        Log.w("pane", "what reads the PDF has ended. Steps since the last save: ${steps.size}")
         var tries = 0
         while (isGone()) {
-          if (tries++ == TRIES) throw IOException(ENDS)
+          if (tries++ == TRIES || isOften()) throw IOException(ENDS)
           try {
             // When it ends just as it's waited for, Android never says so
-            withTimeoutOrNull(START * tries) { begin() }
+            withTimeoutOrNull(START * tries) { started() }?.let { begin(it) }
           } catch (e: RemoteException) {
             // It ended too
             Log.w("pane", "what reads the PDF isn't there yet", e)
@@ -111,20 +121,30 @@ internal class Steady(private val real: SandboxedPdfDocument) : EditablePdfDocum
     }
   }
 
+  /**
+   * Says whether it was started too often of late. One save asks it many things: each of them would
+   * try for as long again, and it would never say that it isn't saved.
+   */
+  private fun isOften(): Boolean {
+    val now = SystemClock.uptimeMillis()
+    began.removeAll { now - it > LATELY }
+    return began.size >= OFTEN || !began.add(now)
+  }
+
   /** Opens the last saved file there, always from the start: so nothing goes into it twice. */
-  private suspend fun begin() {
-    val now = started()
+  private suspend fun begin(now: PdfDocumentRemote) {
     History.set(
       type = TYPE,
-      field = "batchPdfAnnotationsProcessor",
+      field = WORKS,
       of = real,
       to = BatchPdfAnnotationsProcessor(now),
     )
     for (step in steps) {
-      val there = step.was.mapValues { (page, was) -> called(page, was) }
+      val there = step.was.mapValues { (page, was) -> called(now, page, was) }
       real.applyEdits(step.draft.by(there))
     }
-    val all = synchronized(told) { told.toMap() }.mapValues { (page, was) -> called(page, was) }
+    val all =
+      synchronized(told) { told.toMap() }.mapValues { (page, was) -> called(now, page, was) }
     synchronized(told) {
       if (told.keys != all.keys) return // the screen was told of one more page: once again
       names = all
@@ -151,8 +171,8 @@ internal class Steady(private val real: SandboxedPdfDocument) : EditablePdfDocum
       while (new.documentBinder == null) delay(SHORT)
       val now = new.documentBinder ?: throw DeadObjectException()
       val file = History.get(TYPE, FILE, real) as ParcelFileDescriptor
-      now.openPdfDocument(file, History.find(TYPE, "password", real) as? String)
-      History.set(type = TYPE, field = "connection", of = real, to = new)
+      now.openPdfDocument(file, History.find(TYPE, WORD, real) as? String)
+      History.set(type = TYPE, field = LINE, of = real, to = new)
       isIn = true
       left(old)
       old.onServiceConnected(null, now.asBinder()) // what still waits there goes on with this one
@@ -171,9 +191,26 @@ internal class Steady(private val real: SandboxedPdfDocument) : EditablePdfDocum
     }
   }
 
-  /** Gives what these are called there now, by what they were called. */
-  private suspend fun called(page: Int, was: List<KeyedPdfAnnotation>): Map<String, String> {
-    val now = lent { real.getAnnotationsForPage(page) }.await()
+  /**
+   * Gives what these are called in this one, by what they were called.
+   *
+   * It has no longest time: with much on the page this can take a while. But when it ends, nobody
+   * says so to what waits for it.
+   */
+  private suspend fun called(
+    by: PdfDocumentRemote,
+    page: Int,
+    was: List<KeyedPdfAnnotation>,
+  ): Map<String, String> {
+    val answer = lent { real.getAnnotationsForPage(page) }
+    while (answer.isActive) {
+      if (!by.asBinder().isBinderAlive) {
+        answer.cancel()
+        throw DeadObjectException()
+      }
+      withTimeoutOrNull(SOON) { answer.join() }
+    }
+    val now = answer.await()
     return History.names(was = mapOf(page to was), now = mapOf(page to now))
       ?: History.found(was, now)
   }
@@ -218,8 +255,25 @@ internal class Steady(private val real: SandboxedPdfDocument) : EditablePdfDocum
     throw IOException(ENDS)
   }
 
+  /**
+   * Gives what's on a page.
+   *
+   * When it can't, what asked for it is called off. The library asks by itself to show a page, and
+   * any other failure there would end the app.
+   */
   override suspend fun getAnnotationsForPage(pageNum: Int): List<KeyedPdfAnnotation> =
-    asked(then = { told(pageNum, it) }) { real.getAnnotationsForPage(pageNum) }
+    try {
+      asked(then = { told(pageNum, it) }) { real.getAnnotationsForPage(pageNum) }
+    } catch (e: IOException) {
+      isLacking = true
+      throw CancellationException("There's nothing to read page $pageNum with.", e)
+    } catch (e: RemoteException) {
+      isLacking = true
+      throw CancellationException("Page $pageNum couldn't be read.", e)
+    }
+
+  /** Says whether a page went without what's on it, and forgets it: it's to be shown again. */
+  fun lacked(): Boolean = isLacking.also { isLacking = false }
 
   /** Gives them by the names the screen knows them by, if it does. */
   private fun told(page: Int, now: List<KeyedPdfAnnotation>): List<KeyedPdfAnnotation> {
@@ -281,8 +335,7 @@ internal class Steady(private val real: SandboxedPdfDocument) : EditablePdfDocum
   }
 
   /** Hears that all of it is in this file: from now on that's what the library starts with. */
-  suspend fun saved(file: File) {
-    val now = ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)
+  suspend fun saved(now: ParcelFileDescriptor) {
     turn.withLock {
       val old = History.get(TYPE, FILE, real) as ParcelFileDescriptor
       History.set(type = TYPE, field = FILE, of = real, to = now)
@@ -298,30 +351,40 @@ internal class Steady(private val real: SandboxedPdfDocument) : EditablePdfDocum
     last = null
   }
 
-  private companion object {
+  companion object {
     /** How many were started, for the name of the next. */
-    val starts = AtomicInteger()
-    val TYPE = SandboxedPdfDocument::class.java
-    const val FILE = "fileDescriptor"
-    const val ENDS = "Android keeps ending what reads the PDF."
+    private val starts = AtomicInteger()
+    private val TYPE = SandboxedPdfDocument::class.java
+    private const val FILE = "fileDescriptor"
+    private const val LINE = "connection"
+    private const val WORKS = "batchPdfAnnotationsProcessor"
+    private const val WORD = "password"
+
+    /** What the library keeps to itself, and this can't do without. */
+    val NEEDS: List<String> = listOf(FILE, LINE, WORKS, WORD)
+    private const val ENDS = "Android keeps ending what reads the PDF."
 
     /** How often it's tried again when that one ends too. */
-    const val TRIES = 3
+    private const val TRIES = 3
+
+    /** How often it's started in how long, in ms: after that it has to stay quiet first. */
+    private const val OFTEN = 8
+    private const val LATELY = 30_000L
 
     /** How long it has to start and to open the PDF, in ms: each time as much more. */
-    const val START = 2500L
+    private const val START = 2500L
 
     /** How long until it looks whether it's there, in ms. */
-    const val SHORT = 10L
+    private const val SHORT = 10L
 
     /** How long until then, in ms. */
-    const val SOON = 100L
+    private const val SOON = 100L
 
     /** How long one that was cancelled can take to end, in ms. */
-    const val LONGEST = 1000L
+    private const val LONGEST = 1000L
 
     /** The name of the stroke that it changes or takes away, or nothing for a new one. */
-    val DraftEditOperation.name: String?
+    private val DraftEditOperation.name: String?
       get() =
         when (this) {
           is UpdateDraftEditOperation -> id
@@ -329,8 +392,20 @@ internal class Steady(private val real: SandboxedPdfDocument) : EditablePdfDocum
           else -> null
         }
 
+    /**
+     * Gives it for this PDF, or nothing when the library has changed since: then the app does
+     * without, and only a save after the program ended fails.
+     */
+    fun of(document: PdfDocument, needs: List<String> = NEEDS): Steady? {
+      val real = document as? SandboxedPdfDocument
+      val lacks = needs - TYPE.declaredFields.map { it.name }.toSet()
+      if (real != null && lacks.isEmpty()) return Steady(real)
+      Log.e("pane", "Google's PDF library changed: $lacks")
+      return null
+    }
+
     /** Gives the same, by these names. It never guesses which stroke is meant. */
-    fun EditsDraft.by(names: Map<Int, Map<String, String>>): EditsDraft =
+    private fun EditsDraft.by(names: Map<Int, Map<String, String>>): EditsDraft =
       EditsDraft(
         operations.map { its ->
           val now = {

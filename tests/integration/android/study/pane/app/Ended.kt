@@ -1,10 +1,13 @@
 package study.pane.app
 
+import android.os.DeadObjectException
+import android.os.Process
 import android.os.SystemClock
 import android.view.MotionEvent
 import android.widget.TextView
 import androidx.core.widget.doAfterTextChanged
 import androidx.pdf.EditsDraft
+import androidx.pdf.PdfDocument
 import androidx.pdf.PdfEditApplyException
 import androidx.pdf.annotation.content.InsertDraftEditOperation
 import androidx.pdf.annotation.content.RemoveDraftEditOperation
@@ -31,8 +34,8 @@ internal class Ended(private val on: Inside) {
     names()
     during()
     amid()
-    often()
-    partly()
+    partly(often())
+    without()
     on.close(its.screen)
   }
 
@@ -130,42 +133,92 @@ internal class Ended(private val on: Inside) {
   }
 
   /** Again and again, as when memory stays short: the save fails, and works once that's over. */
-  private fun often() {
+  private fun often(): List<Float> {
     val enough = File(on.targetContext.filesDir, "enough")
     enough.delete()
-    writes(500f)
-    val until = "[ ! -e $enough ] && [ \$SECONDS -lt $MOST ]"
+    val here = "[ -d /proc/${Process.myPid()} ]"
+    val until = "[ ! -e $enough ] && $here && [ \$SECONDS -lt $MOST ]"
     val goesOn = "while $until; do p=$WHICH; [ -n \"\$p\" ] && kill -9 \$p; sleep 0.05; done"
     on.asks("shell setsid sh -c '$goesOn' >/dev/null 2>&1 </dev/null &")
-    val says = Its(Its(its.desk.saves).get<Ground>("ground")).get<TextView>("says")
+    val there = mutableListOf(350f, 400f, 450f)
     try {
-      val failed = CountDownLatch(1) // it tries for longer than others are waited for
-      says.doAfterTextChanged { if (it?.startsWith("NOT SAVED") == true) failed.countDown() }
-      on.main { its.desk.saves.save() }
-      check(failed.await(MOST, TimeUnit.SECONDS)) { "it never says that it isn't saved" }
+      fails(there)
+      // The library shows a page by itself, and doesn't expect that to go wrong
+      on.main { Its(its.undo).call("draw") }
+      SystemClock.sleep(SHOWN)
     } finally {
       enough.writeText("") // also when it went wrong
     }
-    saves("after it was ended many times")
-    has("after it was ended many times", 350f, 400f, 450f, 500f)
+    // It stays quiet for a while first, and then the app saves by itself
+    val end = SystemClock.uptimeMillis() + QUIET
+    while (!on.main { its.desk.saves.isDone() && !its.sheet.isChanged() }) {
+      check(SystemClock.uptimeMillis() < end) { "it isn't saved once that's over" }
+      SystemClock.sleep(500)
+      on.main { its.desk.saves.save() }
+    }
+    its.rests()
+    has("after it was ended many times", *there.toFloatArray())
     enough.delete()
+    return there
+  }
+
+  /** Writes and saves until it says that it isn't saved. One can get through between two ends. */
+  private fun fails(there: MutableList<Float>) {
+    val steady = Its(checkNotNull(its.sheet.model.editablePdfDocument))
+    on.wait("it's given up for now") { steady.get<List<Long>>("began").size == OFTEN }
+    val says = Its(Its(its.desk.saves).get<Ground>("ground")).get<TextView>("says")
+    val failed = CountDownLatch(1)
+    says.doAfterTextChanged { if (it?.startsWith("NOT SAVED") == true) failed.countDown() }
+    val end = SystemClock.uptimeMillis() + MOST * 1000
+    do {
+      check(SystemClock.uptimeMillis() < end) { "it never says that it isn't saved" }
+      if (on.main { its.desk.saves.isDone() && !its.sheet.isChanged() }) {
+        val y = there.last() + LOWER
+        writes(y)
+        there += y
+      }
+      on.main { its.desk.saves.save() }
+    } while (!failed.await(1, TimeUnit.SECONDS))
+  }
+
+  /**
+   * A newer library may have named what it keeps to itself otherwise: then the app does without.
+   */
+  @Suppress("MissingUseCall") // there is none
+  private fun without() {
+    val steady = checkNotNull(its.sheet.model.editablePdfDocument) as Steady
+    val real = Its(steady).get<PdfDocument>("real")
+    check(Steady.of(real, needs = listOf("nothing")) == null) { "it does what it can't" }
+  }
+
+  /** Puts this into the PDF, as a save does: again when there's just nothing to put it into. */
+  private fun puts(steady: Steady, draft: EditsDraft): Result<List<String>> {
+    val end = SystemClock.uptimeMillis() + QUIET
+    while (true) {
+      val its = runCatching {
+        runBlocking {
+          steady.wake()
+          steady.applyEdits(draft)
+        }
+      }
+      if (its.exceptionOrNull() !is DeadObjectException) return its
+      check(SystemClock.uptimeMillis() < end) { "there's never anything to put it into" }
+    }
   }
 
   /** The library takes in only a part of what it's given, and what it doesn't know is refused. */
-  private fun partly() {
+  private fun partly(there: List<Float>) {
     val steady = Its(its.sheet).get<Steady>("steady")
-    val more = InsertDraftEditOperation(its.stroke(x = X, y = 550f))
+    val more = InsertDraftEditOperation(its.stroke(x = X, y = 620f))
     val none = RemoveDraftEditOperation("999", 0)
-    runBlocking { steady.wake() } // the library can have started one more meanwhile
-    val part = runCatching { runBlocking { steady.applyEdits(EditsDraft(listOf(more, none))) } }
+    val part = puts(steady, EditsDraft(listOf(more, none)))
     check(part.exceptionOrNull() is PdfEditApplyException) { "it took in all of $part" }
     ends()
-    runBlocking { steady.wake() }
-    val all = runCatching { runBlocking { steady.applyEdits(EditsDraft(listOf(none))) } }
+    val all = puts(steady, EditsDraft(listOf(none)))
     check(all.exceptionOrNull() is IOException) { "it erased one that isn't there: $all" }
-    writes(600f)
+    writes(650f)
     saves("after it took in a part")
-    has("after it took in a part", 350f, 400f, 450f, 500f, 550f, 600f)
+    has("after it took in a part", *there.toFloatArray(), 620f, 650f)
   }
 
   private companion object {
@@ -173,6 +226,18 @@ internal class Ended(private val on: Inside) {
     const val NEAR = 3f
 
     /** Gives its number, on the tablet. */
+
+    /** How much lower the next one is, in points. */
+    const val LOWER = 15f
+
+    /** How often it's started before it's given up for a while (Steady). */
+    const val OFTEN = 8
+
+    /** How long the library has to show a page, in ms. */
+    const val SHOWN = 1000L
+
+    /** How long until it's surely saved once that's over, in ms. */
+    const val QUIET = 60_000L
     const val WHICH = "\$(pgrep -f app:androidx.pd[f])"
 
     /** How long that goes on at most, in seconds: also when this goes wrong, it stops. */

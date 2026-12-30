@@ -11,6 +11,7 @@ import android.util.Log
 import androidx.annotation.RequiresExtension
 import androidx.pdf.PdfWriteHandle
 import java.io.File
+import java.io.IOException
 import java.util.Date
 import kotlin.math.min
 import kotlinx.coroutines.CoroutineScope
@@ -77,7 +78,7 @@ internal class Saves(private val desk: Desk, private val ground: Ground) {
     calm()
     val sheet = desk.sheet
     // Not only once there's something to save: a page you turn to would stay empty
-    if (sheet.isGone() && !isBusy()) wake()
+    if (!sheet.isGone()) sheet.show() else if (!isBusy()) wake()
     if (!sheet.isChanged() && !desk.isOnItsWay() && !isUnsaved) return
     val now = SystemClock.uptimeMillis()
     if (firstInk == 0L) firstInk = now
@@ -186,10 +187,28 @@ internal class Saves(private val desk: Desk, private val ground: Ground) {
         handle.writeTo(out)
         out.fileDescriptor.sync()
       }
-      desk.paper.keep(part).also { desk.sheet.saved(desk.paper.file) }
+      place(part)
     } finally {
       part.delete() // it's only still there if something went wrong
       wrong(handle::close)?.let { Log.w(TAG, "the library's own copy stays open", it) }
+    }
+
+  /** Moves it into its place. From then on that's what the library starts with, if it has to. */
+  @Suppress("MissingUseCall") // the library keeps it open
+  private suspend fun place(part: File): String? {
+    var start: ParcelFileDescriptor? = null
+    val name = desk.paper.keep(part) { start = opened(it) }
+    start?.let { desk.sheet.saved(it) }
+    return name
+  }
+
+  /** Opens it, or gives nothing: what was given to the PDF since the save before is kept then. */
+  private fun opened(file: File): ParcelFileDescriptor? =
+    try {
+      ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)
+    } catch (e: IOException) {
+      Log.w(TAG, "the save is there, but it can't be read", e)
+      null
     }
 
   private fun saved(other: String?) {

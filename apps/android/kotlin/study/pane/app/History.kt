@@ -270,7 +270,7 @@ internal class History(private val model: EditableDocumentViewModel) {
   }
 
   /** Shows the pages as they are now. */
-  private fun draw() {
+  fun draw() {
     val pages = model.visiblePageRange
     model.fetchAnnotationsForPageRange(startPage = pages.first, endPage = pages.last)
   }

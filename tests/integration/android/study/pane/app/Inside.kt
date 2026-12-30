@@ -193,6 +193,7 @@ internal class Inside : Instrumentation() {
         "parting" to { on -> Parting(on).run() },
         "unlikely" to { on -> Unlikely(on).run() },
         "ended" to { on -> Ended(on).run() },
+        "lead" to { on -> Lead(on).run() },
         "cut" to { on -> Cut(on).run() },
         "meantime" to { on -> Meantime(on).tools() },
         "elsewhere" to { on -> Meantime(on).places() },
