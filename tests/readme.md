@@ -55,6 +55,12 @@ How: `python tools/release/github.py check <branch> "<what changed>"` runs every
 
 If this repo ever becomes private, each run there uses up a free amount. The full set of tests then runs here before a push to `main`, and GitHub runs it only for `main` or when asked.
 
+## When a test fails
+
+Each try that fails has a folder of its own, so a second try never writes over the first: why it failed, what it had read, pictures of the screen, the logs, and the saved files ([`helpers/failures.py`](helpers/failures.py)). Here it's beside the run's other files, and the run names it at its end. On GitHub it's `failed-tests.<job>`, for 14 days.
+
+A test that failed and then passed is listed too: in the run's summary, at the end of `github.py check`, and by `python tools/release/github.py tries <run>`, with `--json` for a program.
+
 ## A new test
 
 Put it in the folder of its type, and give it a line with its labels in `kinds.json`. This says what's missing:

@@ -92,6 +92,7 @@
       "container": ["linux", "security"],
       "covered": ["linux"],
       "device": ["linux", "reliability"],
+      "failures": ["linux", "security"],
       "find_private": ["linux", "security"],
       "get_program": ["linux", "installation"],
       "github": ["linux", "reliability"],
