@@ -1,18 +1,23 @@
 # The study pane's tests and its Android app. tools/release/github.py says how it works, and `tools/release/github.py check` starts it.
-name: 'Test and release the study pane'
-# a run on main goes by its commit's title, and one on a branch by what tools/release/github.py check was told is new. A push to a branch runs nothing by itself
-run-name: ${{ inputs.what }}
+name: 'Test the study pane'
+# a run goes by what tools/release/github.py was told is new. No push runs anything here: main takes only what has passed, and a push to release is .github/workflows/release.yml's
+run-name: "${{ inputs.what || format('test all: main @{0}, the run of the night', github.sha) }}"
 on:
-  push:
-    branches: [main]
+  schedule:
+    - cron: '17 9 * * *' # UTC, so 3:17 at night in winter where it's worked on. Nothing is tested when neither main nor a newest part changed
   workflow_dispatch:
     inputs:
       what:
         description: 'what changed, in words that still mean something months from now'
         type: string
       ask:
-        description: "which tests to run, as tools/release/github.py check writes it. Nothing: all that haven't passed on this very code"
+        description: 'which tests to run, as tools/release/github.py check writes it. Nothing: all of them, and it marks nothing'
         type: string
+      kind:
+        description: 'asked: what the line above says. final: every test on this commit as it is, so it can be released. night: what runs each night. rehearsal: no test, and all of a release up to where it would go out'
+        type: choice
+        options: [asked, final, night, rehearsal]
+        default: asked
 concurrency:
   group: tests-${{ github.ref }}
   cancel-in-progress: true
@@ -25,10 +30,14 @@ env:
 
 jobs:
   plan:
-    name: 'choose which tests this push still needs'
+    name: 'choose what this run has to do'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
+      idle: ${{ steps.plan.outputs.idle }}
+      every: ${{ steps.plan.outputs.every }}
+      ready: ${{ steps.plan.outputs.ready }}
+      night: ${{ steps.newer.outputs.night }}
       windows: ${{ steps.plan.outputs.windows }}
       tablet: ${{ steps.plan.outputs.tablet }}
       app: ${{ steps.plan.outputs.app }}
@@ -37,7 +46,6 @@ jobs:
       measure: ${{ steps.plan.outputs.measure }}
       measured: ${{ steps.plan.outputs.measured }}
       reached: ${{ steps.hash.outputs.reached }}
-      hash: ${{ steps.hash.outputs.hash }}
     steps:
       - name: get the code
         uses: actions/checkout@v7
@@ -47,18 +55,23 @@ jobs:
         uses: ./.github/actions/latest
         with:
           first: 'true'
-      - name: work out the name of this very code
-        id: hash
+          take: "${{ inputs.kind != 'final' && inputs.kind != 'rehearsal' }}"
+      - name: see whether that's newer than the commit has, and name what this night tests
+        id: newer
         run: |
-          echo "hash=$(python3 tools/release/github.py hash)" >> "$GITHUB_OUTPUT"
-          echo "reached=$(python3 tools/release/github.py measured)" >> "$GITHUB_OUTPUT"
-      - name: look whether every test has passed on it before
-        id: passed
+          echo "newer=$(git diff --quiet && echo false || echo true)" >> "$GITHUB_OUTPUT"
+          echo "night=$( (git rev-parse 'HEAD^{tree}'; git diff; python3 --version; node --version) | sha256sum | cut -c1-32)" >> "$GITHUB_OUTPUT"
+      - name: look whether a night has tested just that before
+        id: night
+        if: github.event_name == 'schedule' || inputs.kind == 'night'
         uses: actions/cache/restore@v6
         with:
-          path: passed.txt
-          key: 'passed-${{ steps.hash.outputs.hash }}'
+          path: night.txt
+          key: 'night-${{ steps.newer.outputs.night }}'
           lookup-only: true
+      - name: work out the name of this very code
+        id: hash
+        run: echo "reached=$(python3 tools/release/github.py measured)" >> "$GITHUB_OUTPUT"
       - name: look whether it was measured before what the tests reach of it
         id: measured
         uses: actions/cache/restore@v6
@@ -69,7 +82,9 @@ jobs:
       - name: choose the tests, and divide them among the virtual tablets
         id: plan
         env:
-          PASSED: '${{ steps.passed.outputs.cache-hit }}'
+          KIND: "${{ github.event_name == 'schedule' && 'night' || inputs.kind }}"
+          NEWER: '${{ steps.newer.outputs.newer }}'
+          SAME: '${{ steps.night.outputs.cache-hit }}'
           MEASURED: '${{ steps.measured.outputs.cache-hit }}'
           ASK: '${{ inputs.ask }}'
         run: python3 tools/release/github.py plan
@@ -77,12 +92,14 @@ jobs:
   own: # the tools' own tests
     name: 'test the scripts that test, package, and update the pane'
     needs: plan
+    if: needs.plan.outputs.idle != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 12
     steps:
-      - name: get the code
+      - name: get the code, with every commit and tag, which the changelog is written from
         uses: actions/checkout@v7
         with:
+          fetch-depth: 0
           persist-credentials: false
       - name: use the versions that the first job took
         uses: ./.github/actions/latest
@@ -99,6 +116,7 @@ jobs:
   standards: # with the newest version of each tool, as everything here
     name: 'check the code against the published standards'
     needs: plan
+    if: needs.plan.outputs.idle != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 12
     steps:
@@ -275,10 +293,10 @@ jobs:
       - name: keep them for the release
         uses: actions/upload-artifact@v7
         with:
-          name: 'main-readme-pictures.tablet.${{ matrix.its.n }}'
+          name: 'readme-pictures.tablet.${{ matrix.its.n }}'
           path: show
           if-no-files-found: ignore
-          retention-days: 7
+          retention-days: 14 # at night they show what isn't released yet
       - name: keep the pictures and logs of tests that failed
         if: always() # also of a test that passed the second time: why it didn't the first is worth knowing
         uses: actions/upload-artifact@v7
@@ -372,10 +390,10 @@ jobs:
       - name: keep them for the release
         uses: actions/upload-artifact@v7
         with:
-          name: main-readme-pictures.windows
+          name: readme-pictures.windows
           path: show
           if-no-files-found: ignore
-          retention-days: 7
+          retention-days: 14
       - name: keep the pictures and logs of tests that failed
         if: failure()
         uses: actions/upload-artifact@v7
@@ -390,6 +408,8 @@ jobs:
     if: needs.plan.outputs.windows != ''
     runs-on: windows-latest
     timeout-minutes: 25
+    outputs:
+      version: ${{ steps.version.outputs.version }}
     env:
       PANE_AWAY: '${{ github.workspace }}/../away'
       PANE_MADE_UP: made.up
@@ -426,8 +446,11 @@ jobs:
           python tools/build/package.py windows packages
           wait "$older" || { cat older.txt; exit 1; }
           python tests/run.py smoke windows packages older
+      - name: say which version it is, for the mark
+        id: version
+        run: python -c "import json; print('version=' + json.load(open('packages/windows.json'))['version'])" >> "$GITHUB_OUTPUT"
       - name: keep the installer for the release
-        if: github.ref == 'refs/heads/main'
+        if: needs.plan.outputs.ready == 'true'
         uses: actions/upload-artifact@v7
         with:
           name: windows-installer
@@ -437,7 +460,7 @@ jobs:
           retention-days: 1
           compression-level: 0
 
-  # ---- every test once more, measured, before main can have a commit: how much of the code they reach. The same code is only measured once. It starts after the first virtual tablets: GitHub gives 20 computers at a time
+  # ---- every test once more, measured, at night and before a release: how much of the code they reach. The same code is only measured once. It starts after the first virtual tablets: GitHub gives 20 computers at a time
 
   measured-app: # its key is made here, and gone with this computer. It's never the app that's kept as tested
     name: 'build the Android app that writes down what runs of it'
@@ -627,7 +650,7 @@ jobs:
   coverage:
     name: 'judge how much of the code the tests reach'
     needs: [plan, measured-app, measure-linux, measure-windows, measure-tablet]
-    if: ${{ !cancelled() && !failure() && needs.plan.outputs.final == 'true' }}
+    if: ${{ !cancelled() && !failure() && needs.plan.outputs.every == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 12
     env:
@@ -680,11 +703,11 @@ jobs:
         run: |
           rm -rf measured what.the.tests.reach.tar.gz # they're no code of ours
           python3 tools/build/build_pages.py
-          since=$(git describe --tags --abbrev=0 --match 'v[0-9]*' origin/main) # main can be a few commits further, which no release has yet
+          since=$(git describe --tags --abbrev=0 --match 'v[0-9]*') # the last release that this commit has in it
           python3 tools/code.standards/standards.py coverage --since "$since"
 
-  all: # every test has passed on this very code, and here's the app they ran on. tools/release/github.py check signs it on the computer that asked
-    name: 'every test passed: keep the Android app they ran on'
+  all: # here's the app the tests ran on. tools/release/github.py check signs it on the computer that asked. After every test it's a part of what a release puts out: just what was tested
+    name: 'every test this run was for has passed: keep the packages they ran on'
     needs:
       [
         plan,
@@ -717,9 +740,98 @@ jobs:
           name: android-app-that-passed-every-test
           path: signed
           retention-days: 7
+      - name: get the installer that was tried
+        if: needs.plan.outputs.ready == 'true'
+        uses: actions/download-artifact@v8
+        with:
+          name: windows-installer
+          path: release/packages
+      - name: get the readme's pictures from the tests
+        if: needs.plan.outputs.ready == 'true'
+        uses: actions/download-artifact@v8
+        with:
+          pattern: 'readme-pictures.*'
+          merge-multiple: true
+          path: release/show
+      - name: put the app beside them
+        if: needs.plan.outputs.ready == 'true'
+        run: mkdir release/app && cp signed/unsigned.apk release/app/
+      - name: keep all that a release of this commit puts out
+        if: needs.plan.outputs.ready == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: what-a-release-puts-out
+          path: release
+          retention-days: 14 # so a commit can be released for as long
+          compression-level: 0
+
+  offer: # what changed decides whether there's a reason for a release. It asks nobody, and releases nothing
+    name: 'say whether a release is offered, and what it would bring'
+    needs: [plan, all, gate]
+    if: ${{ !cancelled() && !failure() && needs.plan.outputs.every == 'true' && needs.gate.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: get the code, with every commit and tag
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: use the versions that the first job took
+        uses: ./.github/actions/latest
+        with:
+          node: 'false'
+      - name: compare what's installed with the last release
+        env:
+          GH_TOKEN: '${{ github.token }}'
+        run: |
+          python3 tools/release/offer.py > offer.md
+          cat offer.md >> "$GITHUB_STEP_SUMMARY"
+      - name: keep it for tools/release/github.py night
+        uses: actions/upload-artifact@v7
+        with:
+          name: what-a-release-would-bring
+          path: offer.md
+          retention-days: 14
+
+  tonight: # also when something failed: the same code isn't tested again the next night. Not when the tests couldn't even start
+    name: 'note that this was tested tonight'
+    needs: [plan, made-up, app, gate]
+    if: ${{ !cancelled() && needs.plan.outputs.every == 'true' && needs.made-up.result != 'failure' && needs.app.result != 'failure' && (github.event_name == 'schedule' || inputs.kind == 'night') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: write the note
+        run: echo "$GITHUB_SHA" > night.txt
+      - name: keep it for the nights to come
+        uses: actions/cache/save@v6
+        with:
+          path: night.txt
+          key: 'night-${{ needs.plan.outputs.night }}'
+
+  rehearsal: # every step of a release up to where it would go out, with the packages of this commit's final pass. It can only read, and has no key
+    name: 'rehearse the release of this commit, and end before it goes out'
+    needs: plan
+    if: inputs.kind == 'rehearsal'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    permissions: # what the release's own first job has, and no more
+      contents: read # to get the code
+      actions: read # to get the packages from the run that tested them
+      statuses: read # to see that they passed
+    steps:
+      - name: get the code, with every commit and tag
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: see whether it may be released, and get its packages ready
+        uses: ./.github/actions/ready
+        with:
+          token: '${{ github.token }}'
 
   gate: # GitHub lets main have a commit only once this has marked it as tested. A mark (a commit status), since GitHub doesn't count the jobs of a run that was asked for (workflow_dispatch) toward a protected branch
-    name: "${{ (needs.plan.outputs.final == 'true' || github.ref == 'refs/heads/main') && 'every test has passed on this very commit' || 'only some of the tests were asked for' }}"
+    name: "${{ needs.plan.outputs.ready == 'true' && 'every test has passed on this very commit' || needs.plan.outputs.final == 'true' && 'every test this change touches has passed' || 'nothing to mark in this run' }}"
     needs:
       [
         plan,
@@ -747,99 +859,22 @@ jobs:
       - name: stop if any part failed or was stopped
         env:
           WENT: "${{ join(needs.*.result, ' ') }}"
-          FINAL: '${{ needs.plan.outputs.final }}'
-          JUDGED: '${{ needs.coverage.result }}'
+          EVERY: '${{ needs.plan.outputs.every }}'
+          RAN: '${{ needs.own.result }} ${{ needs.standards.result }} ${{ needs.app.result }} ${{ needs.sync.result }} ${{ needs.smoke.result }} ${{ needs.tablet.result }} ${{ needs.windows.result }} ${{ needs.installer.result }} ${{ needs.coverage.result }}'
         run: |
           echo "$WENT"
           case " $WENT " in *failure*|*cancelled*) exit 1;; esac
-          [ "$FINAL" != true ] || [ "$JUDGED" = success ] # before main has it, this is never passed over
+          [ "$EVERY" != true ] || [ -z "$(tr ' ' '\n' <<< "$RAN" | grep -vx success)" ] # before a release, none of them is ever passed over
       - name: mark this commit as tested, so main can have it
         if: needs.plan.outputs.final == 'true'
         env:
           GH_TOKEN: '${{ github.token }}'
-        run: gh api "repos/$GITHUB_REPOSITORY/statuses/$GITHUB_SHA" -f state=success -f context='tested, so main can have it' -f description='every test has passed on this very commit' -f target_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
-
-  package: # only for main, and only here is the key that tablets know the app by: the environment gives it to no other branch
-    name: "sign the app, release the new version, and renew the readme's pictures"
-    needs:
-      [
-        plan,
-        own,
-        standards,
-        app,
-        sync,
-        smoke,
-        tablet,
-        windows,
-        installer,
-        measured-app,
-        measure-linux,
-        measure-windows,
-        measure-tablet,
-        coverage,
-      ]
-    if: ${{ !cancelled() && !failure() && github.ref == 'refs/heads/main' && needs.app.result == 'success' && needs.own.result == 'success' && needs.windows.result == 'success' && needs.installer.result == 'success' }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 12
-    environment: packages
-    permissions:
-      contents: write # to release the pane, and to renew the branch with the readme's pictures
-    steps:
-      - name: get the code, with every commit, to say what changed in the release
-        uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      - name: use the versions that the first job took
-        uses: ./.github/actions/latest
-        with:
-          node: 'false'
-      - name: set up only what signing needs, which is Java and Android's build tools
-        uses: ./.github/actions/android
-        with:
-          sign: 'true'
-      - name: get the app that passed
-        uses: actions/download-artifact@v8
-        with:
-          name: android-app-unsigned
-          path: app
-      - name: get the installer that was tried
-        uses: actions/download-artifact@v8
-        with:
-          name: windows-installer
-          path: packages
-      - name: sign the app, and release both
+        run: gh api "repos/$GITHUB_REPOSITORY/statuses/$GITHUB_SHA" -f state=success -f context='tested, so main can have it' -f description='the code checks and every test it touches have passed on this very commit' -f target_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+      - name: mark it as ready for a release, with the version of its packages
+        if: needs.plan.outputs.ready == 'true'
         env:
-          KEY: ${{ secrets.PANE_KEY }}
-          PASSWORD: ${{ secrets.PANE_KEY_PASSWORD }}
-          PANE_KEYS: ${{ runner.temp }}/keys
-          PANE_AWAY: ${{ runner.temp }}/away
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: '${{ github.token }}'
+          VERSION: '${{ needs.installer.outputs.version }}'
         run: |
-          if [ -z "$KEY" ]; then echo "The key isn't on GitHub, so there are no packages."; exit; fi
-          umask 077
-          mkdir "$PANE_KEYS"
-          printf %s "$KEY" | base64 -d > "$PANE_KEYS/study.pane.jks"
-          printf %s "$PASSWORD" > "$PANE_KEYS/password.txt"
-          python3 tools/build/build_app.py --sign app/unsigned.apk --out packages
-          rm -rf "$PANE_KEYS"
-          python3 tools/build/package.py release packages
-      - name: get the readme's pictures from the tests
-        uses: actions/download-artifact@v8
-        with:
-          pattern: 'main-readme-pictures.*'
-          merge-multiple: true
-          path: show
-      - name: put them in the branch main-readme-pictures, in place of the last version's
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh auth setup-git # Git asks gh for the token, which only this step has
-          python3 tools/release/pictures.py send show
-      - name: note that every test passed on this very code
-        run: echo "$GITHUB_SHA" > passed.txt
-      - name: keep that note, so the same code isn't tested twice
-        uses: actions/cache/save@v6
-        with:
-          path: passed.txt
-          key: 'passed-${{ needs.plan.outputs.hash }}'
+          [ -n "$VERSION" ]
+          gh api "repos/$GITHUB_REPOSITORY/statuses/$GITHUB_SHA" -f state=success -f context='every test passed, so it can be released' -f description="every test has passed on this very commit: version $VERSION" -f target_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
