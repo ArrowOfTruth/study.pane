@@ -1,8 +1,12 @@
 """Tests of tests/helpers/failures.py and evidence.py: what a failed try leaves behind."""
 
+import gzip
+import io
 import json
 import os
 import subprocess
+import tarfile
+import zipfile
 from pathlib import Path
 from typing import override
 from unittest import mock
@@ -59,6 +63,72 @@ class Kept(Case):
         for f in d.rglob('*'):
             if f.is_file():
                 self.assertNotIn(KEY.encode(), f.read_bytes(), f.name)
+
+
+def tar_of(data: bytes) -> bytes:
+    """Return these bytes packed as the app's files are."""
+    out = io.BytesIO()
+    with tarfile.open(fileobj=out, mode='w:gz') as packed:
+        member = tarfile.TarInfo('shared_prefs/sync.xml')
+        member.size = len(data)
+        packed.addfile(member, io.BytesIO(data))
+    return out.getvalue()
+
+
+def zip_of(data: bytes) -> bytes:
+    """Return these bytes in a zip, as a Word file is one."""
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, 'w', zipfile.ZIP_DEFLATED) as packed:
+        packed.writestr('word/document.xml', data)
+    return out.getvalue()
+
+
+class Packed(Case):
+    """Packed files are looked into too, since what goes up is public."""
+
+    def sweep(self) -> str:
+        """Run the summary, and return what it says beside it."""
+        with mock.patch('sys.stderr', new_callable=io.StringIO) as said:
+            failures.main(['summary', str(self.folder), 'x'])
+        return said.getvalue()
+
+    def test_a_key_inside_a_packed_file_leaves_it_out(self) -> None:
+        """However it's packed, also twice, and that's said."""
+        inside = f'token={KEY}'.encode()
+        names = ['saved.files.tar.gz', 'a.docx', 'log.gz', 'twice.zip']
+        packed = [tar_of(inside), zip_of(inside), gzip.compress(inside), zip_of(tar_of(inside))]
+        for name, data in zip(names, packed, strict=True):
+            self.put(name, data)
+        said = self.sweep()
+        for name in names:
+            self.assertFalse((self.folder / name).exists(), name)
+            note = (self.folder / f'{name}.left.out.txt').read_text(encoding='utf-8')
+            self.assertIn('a key', note)
+            self.assertIn(name, said)
+
+    def test_one_that_cannot_be_opened_is_left_out(self) -> None:
+        """Cut off, or of a kind nothing here opens."""
+        self.put('saved.files.tar.gz', tar_of(b'x' * 5000)[:40])
+        self.put('other.7z', b'7z\xbc\xaf\x27\x1c and more')
+        self.sweep()
+        for name in ('saved.files.tar.gz', 'other.7z'):
+            self.assertFalse((self.folder / name).exists(), name)
+            note = (self.folder / f'{name}.left.out.txt').read_text(encoding='utf-8')
+            self.assertIn('could not be opened', note)
+
+    def test_a_clean_one_stays_as_it_is(self) -> None:
+        """Nothing in it, so it goes up unchanged."""
+        data = tar_of(b'made up')
+        self.put('saved.files.tar.gz', data)
+        self.assertEqual(self.sweep(), '')
+        self.assertEqual((self.folder / 'saved.files.tar.gz').read_bytes(), data)
+
+    def test_a_file_beside_the_folder_is_looked_at_too(self) -> None:
+        """What else goes up with it, such as the virtual tablet's own log."""
+        log = self.put('shots/emulator.5580.log', f'said {KEY}')
+        with mock.patch('sys.stderr'):
+            failures.main(['summary', str(self.folder / 'none'), 'x', str(log), 'no/such.log'])
+        self.assertNotIn(KEY, log.read_text(encoding='utf-8'))
 
 
 class Evidence(Case):

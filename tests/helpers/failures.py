@@ -11,17 +11,28 @@ beside why.txt, and everything that could be kept of that try. On GitHub the fol
 failed-tests.<job>, for 14 days, and `tools/release/github.py tries <run>` puts the lists of a
 run's jobs together.
 
-    python tests/helpers/failures.py summary <folder> <name of what's uploaded>
-        for the run's summary on GitHub: what failed, also what then passed on its second try
+    python tests/helpers/failures.py summary <folder> <name of what's uploaded> [<more>...]
+        for the run's summary on GitHub: what failed, also what then passed on its second try.
+        more: files or folders that go up with it
 
 Only made-up courses and the virtual tablet's own things are ever put there, and never what's in
-the environment. summary looks once more for anything shaped like a key, and takes it out.
+the environment. summary looks once more through everything that goes up for anything shaped like
+a key, and takes it out. It looks inside packed files too (gzip, tar, zip, bzip2, xz; not into the
+compression within a picture or a PDF). A packed file with a key in it, or one that can't be
+opened, is left out, and <name>.left.out.txt says so.
 """
 
+import bz2
+import gzip
+import io
 import itertools
 import json
+import lzma
 import re
 import sys
+import tarfile
+import zipfile
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
@@ -34,6 +45,7 @@ KEYS = re.compile(
     rb'gh[pousr]_\w{30,}|github_pat_\w{30,}|eyJ[\w-]{20,}\.eyJ[\w-]{20,}\.[\w-]+|'
     rb'-----BEGIN [A-Z ]*PRIVATE KEY-----[^-]*-----END [A-Z ]*PRIVATE KEY-----'
 )
+NOT_OPENED = (b'7z\xbc\xaf\x27\x1c', b'Rar!', b'\x28\xb5\x2f\xfd')  # 7-Zip, RAR, Zstandard
 SHORT = 300  # as much of why as a list shows. All of it is in why.txt
 
 
@@ -96,28 +108,72 @@ def summary(base: Path, uploaded: str) -> str:
     return '\n'.join(lines) + '\n'
 
 
-def sweep(base: Path) -> list[Path]:
-    """Take out of every file anything shaped like a key. Return which files had one."""
-    had: list[Path] = []
-    if not base.is_dir():
-        return had
-    for f in base.rglob('*'):
-        if f.is_file():
-            b = f.read_bytes()
-            clean, n = KEYS.subn(b'(a key was here)', b)
-            if n:
-                f.write_bytes(clean)
-                had.append(f)
-    return had
+def inside(data: bytes) -> Iterator[bytes]:
+    """Return the bytes to look through: these, or all that's packed in them, however deep.
+
+    It raises when something that's packed can't be opened.
+    """
+    if data.startswith(b'\x1f\x8b'):
+        yield from inside(gzip.decompress(data))
+    elif data.startswith(b'BZh'):
+        yield from inside(bz2.decompress(data))
+    elif data.startswith(b'\xfd7zXZ'):
+        yield from inside(lzma.decompress(data))
+    elif data.startswith((b'PK\x03\x04', b'PK\x05\x06')):
+        with zipfile.ZipFile(io.BytesIO(data)) as packed:
+            for name in packed.namelist():
+                yield name.encode()
+                yield from inside(packed.read(name))
+    elif data[257:262] == b'ustar':
+        with tarfile.open(fileobj=io.BytesIO(data)) as packed_:
+            for member in packed_:
+                yield member.name.encode()
+                if (one := packed_.extractfile(member) if member.isfile() else None) is not None:
+                    yield from inside(one.read())
+    elif data.startswith(NOT_OPENED):
+        raise ValueError('nothing here opens this kind of file')
+    else:
+        yield data
+
+
+def swept(f: Path) -> str:
+    """Take anything shaped like a key out of a file, or all of it. Return what was done, or ''."""
+    data = f.read_bytes()
+    packed = data.startswith((b'\x1f\x8b', b'BZh', b'\xfd7zXZ', b'PK', *NOT_OPENED)) or (
+        data[257:262] == b'ustar'
+    )
+    if not packed:
+        clean, n = KEYS.subn(b'(a key was here)', data)
+        if not n:
+            return ''
+        f.write_bytes(clean)
+        return f'Something shaped like a key was taken out of {f.name}.'
+    try:
+        if not any(KEYS.search(x) for x in inside(data)):
+            return ''
+        why = 'it has something shaped like a key in it'
+    except Exception as e:  # noqa: BLE001 - whatever is wrong with it, it was not looked through
+        why = f'it could not be opened ({type(e).__name__}: {e})'
+    f.unlink()
+    said = f'{f.name} was left out: {why}.'
+    f.with_name(f'{f.name}.left.out.txt').write_text(said + '\n', encoding='utf-8')
+    return said
+
+
+def sweep(at: Path) -> list[str]:
+    """Look through a file, or every file in a folder, and return what was done about keys."""
+    files = [at] if at.is_file() else [f for f in at.rglob('*') if f.is_file()]
+    return [said for f in files if (said := swept(f))]
 
 
 def main(a: list[str]) -> None:
     """Do what the command says."""
-    if len(a) != 3 or a[0] != 'summary':
+    if len(a) < 3 or a[0] != 'summary':
         sys.exit(__doc__)
     base = Path(a[1])
-    for f in sweep(base):
-        print(f'Something shaped like a key was taken out of {f.name}.', file=sys.stderr)
+    for at in (base, *map(Path, a[3:])):
+        for said in sweep(at):
+            print(said, file=sys.stderr)
     print(summary(base, a[2]), end='')
 
 
