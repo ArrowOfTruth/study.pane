@@ -62,7 +62,7 @@
       "apps/shared/page/panel.ts": ["+panel"],
       "apps/shared/page/menus.ts": ["+panel"],
       "apps/shared/page/tools.ts": ["+panel", "spoken"],
-      "apps/shared/page/stands.ts": ["+panel"],
+      "apps/shared/page/stands.ts": ["settings.syncing.drawn", "up.to.date"],
       "apps/shared/page/calendar.ts": [
         "calendar",
         "cards",

@@ -18,7 +18,7 @@ const FILE = 'kite.101/product/x.waits.md';
 const HERE = path.join(MINE, FILE);
 const DONE = 'Everything is up to date';
 const DECIDE =
-  'Something waits for you to decideChoose below. Everything else is up to date';
+  '1 file waits for your choice.Choose below. Everything else is up to date';
 let s: Stand | null = null;
 
 export const run: WindowTest['run'] = async t => {
