@@ -92,6 +92,7 @@
       "changelog": ["linux", "reliability"],
       "container": ["linux", "security"],
       "covered": ["linux"],
+      "device": ["linux", "reliability"],
       "find_private": ["linux", "security"],
       "get_program": ["linux", "installation"],
       "github": ["linux", "reliability"],

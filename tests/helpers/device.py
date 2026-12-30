@@ -7,6 +7,7 @@ import functools
 import itertools
 import os
 import re
+import shlex
 import struct
 import subprocess
 import time
@@ -251,6 +252,35 @@ def push(data: bytes | str, to: str) -> None:
     adb('push', f, to)
     if to.startswith(ROOT):
         own(f'/data/data/{APP}/files')
+
+
+READS = 4  # how often a file is read before only part of it counts as a failure
+
+
+@timed('files')
+def read(path: Path | str) -> bytes:
+    """Return a file as it's on the virtual tablet, all of it.
+
+    Its size comes along in the same command. When there are fewer bytes than that, or more, they
+    aren't that file: only part of it came, or another one took its place meanwhile. Then it's read
+    again, and that's printed. A file that really is cut off is returned as it is, at once.
+
+    Of a file that isn't there, it's what Android says about it.
+    """
+    at = shlex.quote(str(path))
+    said = []
+    for left in range(READS - 1, -1, -1):
+        came = adb('exec-out', f'stat -c %s {at} && cat {at}')
+        size, _, data = came.partition(b'\n')
+        if size and not size.isdigit():
+            return came
+        if size and len(data) == int(size):
+            return data
+        said.append(f'{len(data)} of {size.decode() or "?"} bytes')
+        if left:
+            print(f'  read again: {PurePosixPath(path).name} came with {said[-1]}', flush=True)
+            time.sleep(0.5)
+    raise AssertionError(f'{path} never came whole: {", ".join(said)}')
 
 
 @timed('pictures')

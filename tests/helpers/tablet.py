@@ -58,7 +58,22 @@ sys.path[:0] = [
 ]
 import covers  # noqa: E402 - found once the path above is set
 import passed_tests as tested  # noqa: E402 - found once the path above is set
-from device import APP, FROZE, SDK, SPENT, Frozen, adb, own, phone, sh, shot, size, tablet, until  # noqa: E402 - found once the path above is set
+from device import (  # noqa: E402 - found once the path above is set
+    APP,
+    FROZE,
+    SDK,
+    SPENT,
+    Frozen,
+    adb,
+    own,
+    phone,
+    read,
+    sh,
+    shot,
+    size,
+    tablet,
+    until,
+)
 from drawn import map_drawn, phone_large, phone_notices  # noqa: E402 - found once the path above is set
 from drive import (  # noqa: E402 - found once the path above is set
     costs,
@@ -823,7 +838,7 @@ def collected(name: int | str) -> None:
     time.sleep(1)
     to = Path(MEASURES) / 'kotlin'
     for f in sh(f'cd {MEASURED} && ls *.exec').split():
-        (to / f'{name}.{tablet.device}.{f}').write_bytes(adb('exec-out', f'cat {MEASURED}/{f}'))
+        (to / f'{name}.{tablet.device}.{f}').write_bytes(read(f'{MEASURED}/{f}'))
     sh(f'am force-stop {APP}; cd {MEASURED} && rm -f *.exec *.part here.*')
 
 

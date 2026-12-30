@@ -21,9 +21,9 @@ from device import (
     ROOT,
     SAID,
     WKSHT,
-    adb,
     phone,
     push,
+    read,
     sh,
     shot,
     size,
@@ -471,7 +471,7 @@ def tries() -> None:
     press('back')
     until(lambda: top() != 'WkshtActivity', 'leaving it')
     d = pymupdf.open(
-        stream=adb('exec-out', f'cat /data/data/{APP}/files/pen.test/pen.test.wksht.pdf'),
+        stream=read(f'/data/data/{APP}/files/pen.test/pen.test.wksht.pdf'),
         filetype='pdf',
     )
     assert stamps(d) == 1 and {k: v for k, v in here().items() if k.endswith('.pdf')} == {
