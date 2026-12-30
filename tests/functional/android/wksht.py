@@ -66,6 +66,7 @@ from kit import (
     says,
     screen,
     settle,
+    sized,
     stamps,
     stamps_on,
     tap,
@@ -254,19 +255,24 @@ def mixes() -> None:
 def swatches() -> None:
     """Check that a color picked by touch is the pen's: a swatch, how light it is, or a last one.
 
-    A finger can slide over the swatches, and the keyboard goes away once you touch them.
+    A finger can slide over the swatches. The keyboard goes away once it lifts, and the color that
+    was under the finger is the one.
     """
+
+    def words() -> list[list[int]]:
+        """Return where Swatches and Spectrum are, to press."""
+        return [
+            [int(v) for v in m]
+            for w in ('Swatches', 'Spectrum')
+            for m in re.findall(rf'text="{w}"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', dump())
+        ]
 
     def place() -> tuple[int, int, int, int]:
         """Return where the swatches are, or the spectrum: under the two words, and as wide.
 
         Not while the keyboard is up: the words can be out of sight then, and have no place.
         """
-        a, b = (
-            [int(v) for v in m]
-            for w in ('Swatches', 'Spectrum')
-            for m in re.findall(rf'text="{w}"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', dump())
-        )
+        a, b = words()
         dp = (a[3] - a[1]) / 40  # they're 40 high
         assert dp > 0, 'the two words are out of sight'
         return a[0], round(a[3] + 14 * dp), b[2], round(a[3] + (14 + 284) * dp)
@@ -301,6 +307,42 @@ def swatches() -> None:
     def typing() -> bool:
         return 'mInputShown=true' in sh('dumpsys input_method')
 
+    def finger(*places: tuple[int, int]) -> None:
+        """Touch these places with one finger, while the keyboard is up.
+
+        It stays on the first until nothing moves. If the keyboard went before the finger lifts,
+        the box would move under it.
+        """
+        (x, y), (to_x, to_y) = places[0], places[-1]
+        sh(f'input motionevent DOWN {x} {y}')
+        settle(0.7)
+        # a real finger is never quite still
+        sh('; '.join(f'input motionevent MOVE {a} {b}' for a, b in [*places, (to_x + 1, to_y)]))
+        sh(f'input motionevent UP {to_x + 1} {to_y}')
+        until(lambda: not typing(), 'the keyboard gone, once the finger lifts')
+        settle(0.7)
+
+    def held(*places: tuple[int, int]) -> None:
+        """Type in the number, and touch these places. They're where they were before that.
+
+        The box moves for the keyboard, and can scroll, with the two words out of sight. All in it
+        goes along with the number.
+        """
+        before = sure(bounds('Hex'))[1]
+        up = type_in('Hex')[1] - before
+        its = [(x, y + up) for x, y in places]
+        assert min(y for _, y in its) > 0, 'out of sight'
+        finger(*its)
+
+    def pressed(which: int) -> None:
+        """Type in the number, and press one of the two words."""
+        x, y, *_ = type_in('Hex')
+        sh(f'input mouse scroll {x} {y - 60} --axis VSCROLL,20')  # a wheel is no touch
+        settle(0.7)
+        a, b, c, d = until(lambda: sized(words()[which]), 'the two words in sight')
+        assert typing(), 'the wheel put the keyboard away'
+        finger(((a + c) // 2, (b + d) // 2))
+
     opened()
     favorite(2, change=True)
     tap('Any color')
@@ -315,14 +357,11 @@ def swatches() -> None:
     tap_at(*cell(0, 3))
     settle(0.7)
     assert like(0, 0, 0.75), ('a gray', code())
-    # the box moves for the keyboard, and can scroll, with the two words out of sight. A swatch
-    # goes along with the number under it
-    (x, y), before = cell(8, 6), sure(bounds('Hex'))[1]
-    y += type_in('Hex')[1] - before
-    assert y > 0, 'the swatch is out of sight'
-    tap_at(x, y)
-    until(lambda: not typing(), 'the keyboard gone, once a swatch is touched')
+    held(cell(8, 6))
     assert like(210, 1, 1), ('the swatch touched while typing', code())
+    held(cell(8, 6), cell(6, 9))
+    assert like(145, 0.96, 0.7), ('the one a finger slid to while typing', code())
+    held(cell(8, 6))
     first = code()
     write(500)
 
@@ -345,6 +384,20 @@ def swatches() -> None:
     assert like(210, 1, 0.6, most=4), ('back from black, the same color', code())
     shot('swatches.light')
     second = code()
+    across, top_ = (x1 + x2) // 2, place()[1]
+    middle_ = top_ + (y2 - top_) * 118 // 284  # the spectrum is 236 high
+    held((across - 100, middle_), (across, middle_))
+    assert like(180, 0.5, 0.6, most=4), ('the spectrum touched while typing', code())
+    held(light(0.3), light(0.8))
+    assert like(180, 0.5, 0.8, most=4), ('how light, while typing', code())
+    pressed(0)
+    tap_at(*cell(0, 3))
+    settle(0.7)
+    assert like(0, 0, 0.75), ('Swatches pressed while typing, and a gray', code())
+    pressed(1)
+    tap('#{:02X}{:02X}{:02X}'.format(*first))
+    drag(*light(0.1), *light(0.6))
+    assert code() == second, ('the same as before', code(), second)
     write(600)
 
     favorite(2, change=True)

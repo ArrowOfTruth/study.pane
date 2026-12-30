@@ -127,13 +127,15 @@ internal class Numbers(
     isFilling = false
   }
 
+  /** Lets go of the box you type in, so it shows the picked color too. The keyboard stays. */
+  fun leave() {
+    all.find { it.hasFocus() }?.clearFocus()
+  }
+
   /** Lets go of the box you type in, and puts the keyboard away. */
   fun close() {
-    val box = all.find { it.hasFocus() } ?: return
-    box.clearFocus()
-    context
-      .getSystemService(InputMethodManager::class.java)
-      .hideSoftInputFromWindow(box.windowToken, 0)
+    leave()
+    context.getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(windowToken, 0)
   }
 
   private companion object {

@@ -58,10 +58,19 @@ internal class ColorDialog(activity: Activity, from: Int, private val then: (Int
       changed()
     }
 
-  /** Puts the keyboard away on a touch outside the box you type in. */
+  /**
+   * Puts the keyboard away on a touch outside the box you type in.
+   *
+   * Only once the finger lifts from what it picks with: the box moves when the keyboard goes, and
+   * another color would be under the finger then.
+   */
   @SuppressLint("ClickableViewAccessibility") // the view still gets the touch
   private fun touched(view: View, event: MotionEvent): Boolean {
-    if (event.actionMasked == MotionEvent.ACTION_DOWN && view !== numbers) numbers.close()
+    when (event.actionMasked) {
+      MotionEvent.ACTION_DOWN -> if (view === all) numbers.close() else numbers.leave()
+      MotionEvent.ACTION_UP,
+      MotionEvent.ACTION_CANCEL -> numbers.close()
+    }
     return false
   }
 
