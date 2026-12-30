@@ -65,3 +65,12 @@ class Signing(Case):
         self.assertRegex(tools, r'"\$SIGN" = true \] \|\|[^\n]* --libs')
         (parts,) = [s for s in left if 'parts=' in s]
         self.assertRegex(parts, r'"\$SIGN" != true \] \|\| parts="\$\{tools/\\//;\}"\n')
+
+    def test_what_was_kept_can_be_unpacked(self) -> None:
+        """Android's folders are made the user's before what an earlier run kept goes in them."""
+        whose = next(i for i, s in enumerate(self.android) if 'sudo chown -R' in s)
+        (kept,) = [i for i, s in enumerate(self.android) if 'actions/cache/restore@' in s]
+        self.assertLess(whose, kept)
+        (paths,) = [s for s in self.android if 'paths=' in s]
+        for part in set(re.findall(r'\$ANDROID_HOME/([a-z-]+)"', paths)):
+            self.assertIn(f' {part}', self.android[whose])
