@@ -88,10 +88,10 @@ def released() -> Path:
             ).stdout
             with tarfile.open(fileobj=io.BytesIO(packed)) as its:
                 its.extractall(code, filter='data')
-            lock = code / 'package-lock.json'
-            if lock.is_file() and lock.read_bytes() == (PANE / lock.name).read_bytes():
-                # what it's built with is the same, so it isn't got again
-                shutil.copytree(PANE / 'node_modules', code / 'node_modules')
+            lock, tools = code / 'package-lock.json', PANE / 'node_modules'
+            is_same = lock.is_file() and lock.read_bytes() == (PANE / lock.name).read_bytes()
+            if is_same and tools.is_dir():  # here already, so it isn't got again
+                shutil.copytree(tools, code / tools.name)
             # every other version is newer than this
             made = build('--version', '1', code=code, to=Path(temporary) / 'out')
             HERE.mkdir(parents=True, exist_ok=True)
