@@ -16,6 +16,7 @@ import {
 import type {Choice} from '../../../apps/windows/syncing/cloud.ts';
 import {Live} from '../../../apps/windows/syncing/live.ts';
 import {Drive} from '../../../apps/windows/syncing/onedrive.ts';
+import {Progress} from '../../../apps/windows/progress.ts';
 import {Syncing, kind} from '../../../apps/windows/syncing/syncing.ts';
 import {PANE, assert, fs, os, path} from '../../helpers/unit.kit.ts';
 import type {Memory} from '../../helpers/unit.kit.ts';
@@ -493,6 +494,44 @@ void test('the folder it worked from is gone: the pane is set up again, and OneD
   await until(() => z.s.step === 'on', 'full again');
   assert.equal(fs.readdirSync(path.join(mine, 'kite.101/product')).length, 40);
   assert.ok(s.fake.look(`${T}/kite.101/product/f7.md`));
+});
+
+void test("the courses' folder is dragged away while the pane runs, and your progress is saved: OneDrive keeps everything", async t => {
+  const {s, d, T, mine, make, put, signIn} = await ground(t);
+  // few enough that nothing else would stop it
+  for (let i = 20; i < 40; i++) s.fake.del(`${T}/kite.101/product/f${i}.md`);
+  put('study.pane/cloud.sync/x.json', '{}');
+  await signIn();
+  const first = make();
+  first.start();
+  await until(() => first.s.step === 'on', 'full');
+  await first.end();
+  const y = make(mine);
+  y.start();
+  await until(() => y.last && !y.going, 'the first look');
+  const progress = new Progress(
+    path.join(mine, 'study.pane/cloud.sync/progress'),
+    'pc',
+  );
+  const all = [...s.fake.files(T).keys()].filter(p => p.startsWith('kite.101'));
+  assert.equal(all.length, 21);
+  const elsewhere = path.join(d, 'elsewhere');
+  fs.renameSync(mine, elsewhere);
+  progress.record('kite.101', {id: 'a', start: '2027-02-02', seconds: 60});
+  assert.deepEqual(progress.save(), []);
+  assert.deepEqual(fs.readdirSync(mine), ['study.pane']);
+  await y.run();
+  await y.run();
+  assert.equal(
+    y.status().trouble,
+    `There's no course in ${mine} anymore, so nothing was changed in OneDrive.`,
+  );
+  for (const p of all) assert.ok(s.fake.look(`${T}/${p}`), p);
+  // back in its place, it goes on
+  fs.rmSync(mine, {recursive: true});
+  fs.renameSync(elsewhere, mine);
+  await y.run();
+  assert.equal(y.status().trouble, '');
 });
 
 void test("what OneDrive's own program has here is copied, only read, only when it's the same, and never once the folder is used", async t => {

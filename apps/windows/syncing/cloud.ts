@@ -146,6 +146,9 @@ const wrong = (name: string) =>
     name,
   );
 
+/** Whether this is what makes a folder a course. */
+const isCourse = (p: string) => /^[^/]+\/agent\/course\/course\.json$/.test(p);
+
 /**
  * OneDrive's own check value of a file (quickXorHash): each byte is mixed in 11
  * bits further round a ring of 160, then the length at the end.
@@ -439,9 +442,7 @@ class Cloud {
     this.waits = [];
     this.tell('Looking through your OneDrive.');
     if (!fs.existsSync(this.root)) {
-      throw new Trouble(
-        `The courses' folder isn't there: ${this.root}. Nothing was changed.`,
-      );
+      throw missing(this.root);
     }
     const every = all || Math.abs(this.now() - (this.state.full ?? 0)) > ALL;
     const there = await this.look(every);
@@ -459,6 +460,15 @@ class Cloud {
     if (!here.size && Object.values(this.state.files).some(f => f.b)) {
       throw new Trouble(
         `There's nothing in ${this.root} anymore, so nothing was changed in OneDrive.`,
+      );
+    }
+    // made again after it went, such as by the pane as it saved your progress
+    if (
+      ![...here.keys()].some(p => isCourse(p)) &&
+      Object.entries(this.state.files).some(([p, f]) => f.b && isCourse(p))
+    ) {
+      throw new Trouble(
+        `There's no course in ${this.root} anymore, so nothing was changed in OneDrive.`,
       );
     }
     if (every) this.state.full = this.now();
@@ -697,10 +707,12 @@ class Cloud {
 
   /**
    * Every file here, by its place: { "kite.101/product/...": its size and time
-   * }.
+   * }. When the courses' folder, or one right in it, goes away meanwhile, what
+   * wasn't looked at yet would seem removed: then there's no list.
    */
   list() {
     const all = new Map<string, fs.Stats>();
+    const tops = new Set([this.root]);
     const look = (at: string[]) => {
       for (const d of fs.readdirSync(path.join(this.root, ...at), {
         withFileTypes: true,
@@ -708,7 +720,9 @@ class Cloud {
         if (passed(d.name)) continue;
         const p = [...at, d.name];
         if (d.isDirectory()) {
-          if (d.name !== '.git') look(p);
+          if (d.name === '.git') continue;
+          if (!at.length) tops.add(this.file(d.name));
+          look(p);
         } else if (d.isFile()) {
           try {
             all.set(p.join('/'), fs.statSync(path.join(this.root, ...p)));
@@ -718,7 +732,15 @@ class Cloud {
         }
       }
     };
-    look([]);
+    const stands = () => {
+      const gone = [...tops].find(d => !fs.existsSync(d));
+      if (gone) throw missing(gone);
+    };
+    try {
+      look([]);
+    } finally {
+      stands();
+    }
     return all;
   }
 
@@ -1299,6 +1321,8 @@ class Cloud {
     }
   }
 }
+const missing = (at: string) =>
+  new Trouble(`The courses' folder isn't there: ${at}. Nothing was changed.`);
 const stopped = () =>
   new Trouble('Syncing was stopped, and carries on the next time.', -1);
 const busy = (e: unknown) => ['EBUSY', 'EPERM', 'EACCES'].includes(codeOf(e));

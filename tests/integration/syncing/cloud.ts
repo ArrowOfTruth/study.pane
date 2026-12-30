@@ -88,6 +88,88 @@ void test('an empty or missing folder on either side never empties the other', a
   await assert.rejects(c.run(), /^Error: offline$/);
 });
 
+/** Two courses, the second with this many files, on both sides alike. */
+async function courses(t: TestContext, files: number) {
+  const d = folder(t);
+  const root = path.join(d, 'r');
+  fs.mkdirSync(root);
+  const drive: Memory = new Fake(() => 0.9);
+  for (const c of ['kite.101', 'tide.102']) {
+    drive.put(`${T}/${c}/agent/course/course.json`, Buffer.from('{}'), 1.7e12);
+  }
+  for (let i = 0; i < files; i += 1) {
+    drive.put(`${T}/tide.102/w/f${i}.pdf`, Buffer.from(`w${i}`), 1.7e12);
+  }
+  const c = new Cloud({root, keep: path.join(d, 'k'), drive, where: T});
+  c.quick = true;
+  await c.run();
+  const at = (p: string) => path.join(root, ...p.split('/'));
+  return {
+    c,
+    drive,
+    at,
+    /** Dragged somewhere else, as Explorer does it: the whole folder, or one in it. */
+    away: (p = '') => {
+      fs.renameSync(at(p), path.join(d, 'elsewhere'));
+    },
+    there: () =>
+      [...drive.files(T).keys()].filter(p => p.endsWith('.pdf')).length,
+    here: () => fs.readdirSync(at('tide.102/w')).length,
+  };
+}
+
+for (const files of [20, 40]) {
+  void test(`the courses' folder is gone, with ${files} files in a course: OneDrive keeps them all`, async t => {
+    const x = await courses(t, files);
+    x.away();
+    await assert.rejects(x.c.run(), /folder isn't there: .* Nothing was/);
+    fs.mkdirSync(x.at(''));
+    await assert.rejects(x.c.run(), /There's nothing in .* anymore/);
+    // the pane made it again, as it saved your progress
+    const own = x.at('study.pane/cloud.sync/progress/devices/pc/a.json');
+    fs.mkdirSync(path.dirname(own), {recursive: true});
+    fs.writeFileSync(own, '{}');
+    await assert.rejects(x.c.run(), {
+      message: `There's no course in ${x.at('')} anymore, so nothing was changed in OneDrive.`,
+    });
+    assert.equal(x.there(), files);
+    // one course that goes, while there's another, is meant
+    fs.mkdirSync(x.at('kite.101/agent/course'), {recursive: true});
+    fs.writeFileSync(x.at('kite.101/agent/course/course.json'), '{}');
+    if (files < 25) {
+      await x.c.run();
+      assert.equal(x.there(), 0);
+    }
+  });
+
+  // each folder is read, and then the files in it are looked at
+  for (const [what, gone, at] of [
+    ["the courses' folder", '', 'tide.102/w'],
+    ["the courses' folder, with nothing in it looked at yet,", '', ''],
+    ["a course's folder", 'tide.102', 'tide.102/w'],
+  ] as const) {
+    void test(`${what} goes while the ${files} files are listed: nothing is taken away`, async t => {
+      const x = await courses(t, files);
+      const {readdirSync} = fs;
+      let isGone = false;
+      t.mock.method(fs, 'readdirSync', (...a: [string]) => {
+        const all = readdirSync(...a);
+        if (!isGone && a[0] === x.at(at)) {
+          isGone = true;
+          x.away(gone);
+        }
+        return all;
+      });
+      const its = x.at(gone);
+      await assert.rejects(x.c.run(), {
+        message: `The courses' folder isn't there: ${its}. Nothing was changed.`,
+      });
+      assert.ok(isGone);
+      assert.equal(x.there(), files);
+    });
+  }
+}
+
 void test('what OneDrive says that cannot be right stops it before anything is touched', async t => {
   const {c, drive, there} = await same(t);
   drive.put(`${T}/k/con`, Buffer.from('x'), later);
