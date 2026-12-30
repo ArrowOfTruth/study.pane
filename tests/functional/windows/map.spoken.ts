@@ -1,6 +1,6 @@
 // The maps for a screen reader and the keyboard alone. The concept map: what
 // leads to each box, which one is picked, where you are, and a table's rows.
-// The course map: what a search found.
+// The course map: which chapter you're on, and what a search found.
 import {ipcMain} from 'electron';
 import {sure} from '../../../apps/shared/rules/sure.ts';
 import type {WholeMap} from '../../../apps/shared/rules/chart.ts';
@@ -166,6 +166,13 @@ export const run: WindowTest['run'] = async t => {
   await js(m, "tools.open('course.map')");
   await until(async () => js(m, "!!document.querySelector('.chap.on')"));
   await calm();
+  say(
+    await js<boolean>(
+      m,
+      "(all=>all.length===1&&all[0].closest('.chap').matches('.on'))([...document.querySelectorAll('.courses3 [aria-current=true]')])",
+    ),
+    "the course map says which chapter you're on",
+  );
   const find = async (what: string) => {
     await js(
       m,

@@ -129,6 +129,7 @@ async function draw(): Promise<HTMLElement | Wrong> {
             {
               'data-k': `cg${k}`,
               title: 'Go to this chapter',
+              ...(isOn && {'aria-current': 'true'}),
               onclick: u
                 ? () => {
                     if (state.big) enlarge(false);
