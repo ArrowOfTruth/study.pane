@@ -281,12 +281,14 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
       - name: list in the run's summary each try of a test that failed, also when it then passed
+        id: swept
         if: always()
         env:
           KEPT: 'failed-tests.tablet.${{ matrix.its.n }}'
-        run: python3 tests/helpers/failures.py summary "$RUNNER_TEMP/failed" "$KEPT" >> "$GITHUB_STEP_SUMMARY"
+        run: python3 tests/helpers/failures.py summary "$RUNNER_TEMP/failed" "$KEPT" "$RUNNER_TEMP"/shots/*/emulator.*.log >> "$GITHUB_STEP_SUMMARY"
       - name: keep all there is to know of each try that failed
-        if: always() # also of a test that passed the second time: why it didn't the first is worth knowing
+        # also of a test that passed the second time. Never what the step before didn't look through
+        if: always() && steps.swept.outcome == 'success'
         uses: actions/upload-artifact@v7
         with:
           name: failed-tests.tablet.${{ matrix.its.n }}
@@ -384,10 +386,12 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
       - name: list in the run's summary each try of a test that failed, also when it then passed
+        id: swept
         if: always()
         run: python tests/helpers/failures.py summary "$RUNNER_TEMP/failed" failed-tests.windows >> "$GITHUB_STEP_SUMMARY"
       - name: keep all there is to know of each try that failed
-        if: always() # also of a test that passed the second time: why it didn't the first is worth knowing
+        # also of a test that passed the second time. Never what the step before didn't look through
+        if: always() && steps.swept.outcome == 'success'
         uses: actions/upload-artifact@v7
         with:
           name: failed-tests.windows
@@ -567,10 +571,12 @@ jobs:
           path: windows.tar.gz
           retention-days: 2
       - name: list in the run's summary each try of a test that failed, also when it then passed
+        id: swept
         if: always()
         run: python tests/helpers/failures.py summary "$RUNNER_TEMP/failed" failed-tests.windows.measured >> "$GITHUB_STEP_SUMMARY"
       - name: keep all there is to know of each try that failed
-        if: always() # also of a test that passed the second time: why it didn't the first is worth knowing
+        # also of a test that passed the second time. Never what the step before didn't look through
+        if: always() && steps.swept.outcome == 'success'
         uses: actions/upload-artifact@v7
         with:
           name: failed-tests.windows.measured
@@ -632,12 +638,14 @@ jobs:
           path: 'tablet.${{ matrix.its.n }}.tar.gz'
           retention-days: 2
       - name: list in the run's summary each try of a test that failed, also when it then passed
+        id: swept
         if: always()
         env:
           KEPT: 'failed-tests.tablet.${{ matrix.its.n }}.measured'
-        run: python3 tests/helpers/failures.py summary "$RUNNER_TEMP/failed" "$KEPT" >> "$GITHUB_STEP_SUMMARY"
+        run: python3 tests/helpers/failures.py summary "$RUNNER_TEMP/failed" "$KEPT" "$RUNNER_TEMP"/shots/*/emulator.*.log >> "$GITHUB_STEP_SUMMARY"
       - name: keep all there is to know of each try that failed
-        if: always() # also of a test that passed the second time: why it didn't the first is worth knowing
+        # also of a test that passed the second time. Never what the step before didn't look through
+        if: always() && steps.swept.outcome == 'success'
         uses: actions/upload-artifact@v7
         with:
           name: failed-tests.tablet.${{ matrix.its.n }}.measured

@@ -4,6 +4,7 @@ import gzip
 import io
 import json
 import os
+import re
 import subprocess
 import tarfile
 import zipfile
@@ -15,7 +16,7 @@ import device
 import evidence
 import failures
 from PIL import Image
-from standins import Case
+from standins import PANE, Case
 
 KEY = 'ghs_' + 'a1' * 20  # the shape of GitHub's own, and made up
 
@@ -129,6 +130,21 @@ class Packed(Case):
         with mock.patch('sys.stderr'):
             failures.main(['summary', str(self.folder / 'none'), 'x', str(log), 'no/such.log'])
         self.assertNotIn(KEY, log.read_text(encoding='utf-8'))
+
+
+class Workflow(Case):
+    """What GitHub is told to do with the folders."""
+
+    def test_nothing_goes_up_that_was_not_looked_at(self) -> None:
+        """Each upload of failed tries waits for its own sweep to have succeeded."""
+        flow = (PANE / '.github/workflows/tests.yml').read_text(encoding='utf-8')
+        steps = re.split(r'(?m)^      - ', flow)
+        ups = [i for i, step in enumerate(steps) if '/failed/**' in step]
+        self.assertEqual(len(ups), 4)
+        for i in ups:
+            self.assertIn('id: swept', steps[i - 1])
+            self.assertIn('failures.py summary', steps[i - 1])
+            self.assertIn("if: always() && steps.swept.outcome == 'success'", steps[i])
 
 
 class Evidence(Case):
