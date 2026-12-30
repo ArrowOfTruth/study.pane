@@ -15,6 +15,10 @@
         tablet's tests, this many times on each of 16 of them, to catch what fails only now and
         then
 
+    python tools/release/github.py tries <run> [--json]    every try of a test that failed in a
+        run, also of one that then passed, and where its files are. check ends with the same list.
+        --json: for a program, a list of { test, on, try, why, ran_again, folder, kept, run }
+
     python tools/release/github.py plan          on GitHub: what this run has to do, for
         .github/workflows/tests.yml
     python tools/release/github.py measured      one name for all the code that's measured, and all
@@ -73,6 +77,7 @@ from typing import Any
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'tests/helpers'))
 import changelog
 import covered
+import failures
 import find_private
 import installed
 import kinds
@@ -395,6 +400,38 @@ def runs(sha: str) -> list[dict[str, Any]]:
     ]
 
 
+def tries(run: int) -> list[dict[str, Any]]:
+    """Return every try of a test that failed in a run, also of one that then passed.
+
+    From what each job kept (failures.py). folder: the try's own, in what's called kept.
+    """
+    out: list[dict[str, Any]] = []
+    with tempfile.TemporaryDirectory() as temporary:
+        for a in api(f'actions/runs/{run}/artifacts?per_page=100')['artifacts']:
+            if a['name'].startswith('failed-tests.'):
+                to = Path(temporary) / a['name']
+                gh('run', 'download', str(run), '-R', REPO, '-n', a['name'], '-D', str(to))
+                out += [{**x, 'kept': a['name'], 'run': run} for x in failures.listed(to)]
+    return sorted(out, key=lambda x: (x['on'], x['test'], x['kept'], x['try']))
+
+
+def said(its: list[dict[str, Any]]) -> str:
+    """Return the list of failed tries, in words, or '' when there was none."""
+    if not its:
+        return ''
+    lines = [f'Tries of tests that failed, also of those that then passed ({len(its)}):']
+    for x in its:
+        lines += [
+            f'  {x["test"]} ({x["on"]}), {failures.after(x)}: {failures.first_line(x["why"])}',
+            f'    gh run download {x["run"]} -R {REPO} -n {x["kept"]}, folder {x["folder"]}',
+        ]
+    return '\n'.join(lines)
+
+
+# what a check says last, after all else
+LAST: list[str] = []
+
+
 def start(branch: str, sha: str, changed: str, asks: dict[str, Any] | None) -> tuple[int, bool]:
     """Have these tests (ask) run on that commit, and wait for them. None: a final pass.
 
@@ -639,6 +676,7 @@ def check(branch: str, changed: str, names: list[str]) -> int:
     some = [n for n in names if n != '--all']
     does = f'test {" ".join(some) or ("all" if names else "what is left")}'
     run, ok = start(branch, sha, titled(does, branch, sha, changed), todo)
+    LAST[:] = [said(tries(run))]
     with tempfile.TemporaryDirectory() as temporary:
         t = Path(temporary)
         for a in api(f'actions/runs/{run}/artifacts?per_page=100')['artifacts']:
@@ -870,7 +908,15 @@ def test() -> None:
 def main(a: list[str]) -> None:
     """Do what the command says."""
     if a[:1] == ['check']:
-        sys.exit(check(*([*a, '', ''])[1:3], a[3:]))
+        LAST.clear()
+        went = check(*([*a, '', ''])[1:3], a[3:])
+        for line in filter(None, LAST):
+            print(line)
+        sys.exit(went)
+    if a[:1] == ['tries'] and len(a) in (2, 3) and a[2:] in ([], ['--json']):
+        its = tries(int(a[1]))
+        print(json.dumps(its, indent=1) if a[2:] else said(its) or 'No try of a test failed.')
+        return
     if a[:1] == ['final'] and len(a) == 3:
         sys.exit(final(*a[1:]))
     if a[:1] == ['repeat'] and len(a) in (3, 4):
