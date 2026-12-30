@@ -25,6 +25,10 @@ Whether a newer part corrects a security fault, and how far that can be trusted:
   counts as security, whatever it is.
 - esbuild and Android's build tools make the packages and aren't on a device, so they never count.
 
+A newer part is only in place once it has been out for 3 days, or was let in with the human
+developer's yes (updates.py). So one that corrects something is offered at once from then on, and
+not before. While it waits, this says so, and how it's let in. It lets nothing in by itself.
+
 It decides nothing. What may be released, may_be_released.py says, and what needs the human
 developer's yes before main has it, risky.py.
 """
@@ -142,6 +146,20 @@ def not_in_main() -> list[str]:
     return package.named(installed.newer('HEAD', None))
 
 
+def waiting() -> list[str]:
+    """Return the newer parts that wait for their 3 days, and would be a reason for a release."""
+    out: list[str] = []
+    for kind in ('electron', 'libraries'):  # what's on a device
+        found = updates.versions(kind)
+        now = {name: v for _, name, v, _ in found.parts}
+        out += [f"it can't be told what waits: {x}" for x in found.wrong]
+        for part, version, day in found.waits:
+            if why := corrects(part, now[part], version):
+                ends = f'{day + updates.WAIT:%Y.%m.%d %H:%M} UTC' if day else 'it is let in'
+                out.append(f'{part}, from {now[part]} to {version}, until {ends}: {why}')
+    return out
+
+
 def main(a: list[str]) -> None:
     """Say it."""
     if len(a) > 1 or a[:1] == ['--help']:
@@ -151,6 +169,10 @@ def main(a: list[str]) -> None:
     if at is None and (its := not_in_main()):
         print("\nNot in the code yet, so it can't be released as it is. A check takes them in:\n")
         print('\n'.join(f'- {x}' for x in its))
+    if at is None and (its := waiting()):
+        print("\nWaits for its 3 days, or for the human developer's yes to go in now:\n")
+        print('\n'.join(f'- {x}' for x in its))
+        print('\nWith that yes: python tools/build/updates.py let-in <name> <version> <why> <yes>')
     print(f'\n{package.history("").split("\n\n## ", 1)[0]}')
 
 
