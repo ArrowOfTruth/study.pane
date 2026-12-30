@@ -25,13 +25,13 @@
 seconds.per.test.json has how long each test took there, so the virtual tablets all end at about
 the same time.
 
-What changed is the title of the run on GitHub, so say it in words that still mean something months
-from now: "class notes by date, and the course map with a column for each exam".
+What changed is in the title of the run on GitHub (titled), so say it in words that still mean
+something months from now: "class notes by date, and the course map with a column for each exam".
 
-The branch is named for the work that's on it, as <type>/<what-it-does>, such as
-feat/computer-syncs-without-onedrives-program: the types are those of the commits (TYPES), and it's
-the same branch for as long as that work goes on. A name that only says it's a test or a try is
-refused (named).
+The branch has the name of the work that's on it, <type>/<words>-<id>, such as
+feat/class-notes-by-date-7k3m9x2p: the types are those of the commits (TYPES), the ID is eight
+random characters, and it's the same branch for as long as that work goes on. A name that only says
+it's a test or a try is refused (named).
 
 Commit first, on main here, in small commits. A check sends those very commits to the branch, and
 starts the tests on them, once find_private.py has found nothing private. It never overwrites the
@@ -470,10 +470,11 @@ def repeat(branch: str, name: str, times: str = '8') -> bool:
         }
         for n in range(1, TABLETS + 1)
     ]
+    sha, often = git('rev-parse', 'HEAD'), TABLETS * int(times)
     run, ok = start(
         branch,
-        git('rev-parse', 'HEAD'),
-        f'look for what makes the test {name} fail now and then: {TABLETS * int(times)} times',
+        sha,
+        titled(f'repeat {name}', branch, sha, f'{often} times, for what fails it now and then'),
         {'windows': '', 'tablet': each, 'app': True, 'final': False},
     )
     print(
@@ -510,18 +511,26 @@ def named(branch: str) -> str:
 
     Whoever reads only that, in a list, months from now, has to know what the work was.
     """
-    m = re.fullmatch(rf'({"|".join(TYPES)})/([a-z0-9]+(?:-[a-z0-9]+)*)', branch)
+    m = re.fullmatch(
+        rf'({"|".join(TYPES)})/([a-z0-9]+(?:-[a-z0-9]+)*)-[a-hjkmnp-z2-9]{{8}}(?:-[a-z])?', branch
+    )
     if not m or len(branch) > 70:
         return (
-            'A branch is named <type>/<what-it-does>, in lowercase with hyphens, at '
-            f'most 70 characters. Types: {", ".join(TYPES)}.'
+            'A branch is named <type>/<words>-<id>, such as fix/known-bugs-7k3m9x2p, in lowercase '
+            f'with hyphens, at most 70 characters. Types: {", ".join(TYPES)}. The ID is eight '
+            'random characters, without 0, o, 1, l, and i.'
         )
-    if len(words := m[2].split('-')) < 3 or len(set(words) - VAGUE) < 2:
+    if not set(m[2].split('-')) - VAGUE:
         return (
             "That doesn't say what the work is. Name what it does, and to what, such as "
-            'feat/computer-syncs-without-onedrives-program.'
+            'feat/class-notes-by-date-7k3m9x2p.'
         )
     return ''
+
+
+def titled(does: str, branch: str, sha: str, changed: str) -> str:
+    """Return the title of a run: what it does, the work's name, the commit, and what changed."""
+    return f'{does}: {branch} @{sha[:7]}, {changed.strip()}'
 
 
 def changes() -> list[str]:
@@ -627,7 +636,9 @@ def check(branch: str, changed: str, names: list[str]) -> int:
     todo = ask({k: v['app'] for k, v in now.items()}, left, times(), final)
     if done or not (names or its['app']):  # only words, a tool, or the computer's own part
         todo['app'] = False
-    run, ok = start(branch, sha, changed.strip(), todo)
+    some = [n for n in names if n != '--all']
+    does = f'test {" ".join(some) or ("all" if names else "what is left")}'
+    run, ok = start(branch, sha, titled(does, branch, sha, changed), todo)
     with tempfile.TemporaryDirectory() as temporary:
         t = Path(temporary)
         for a in api(f'actions/runs/{run}/artifacts?per_page=100')['artifacts']:
@@ -794,22 +805,26 @@ def night() -> None:
 def test() -> None:
     """Check this script on made-up cases."""
     for good in (
-        'feat/computer-syncs-without-onedrives-program',
-        'fix/calendar-opens-again-on-android',
-        'test/measure-code-no-test-reaches',
+        'fix/known-bugs-7k3m9x2p',
+        'feat/class-notes-by-date-7k3m9x2p',
+        'fix/calendar-opens-again-umhkgheg-b',
     ):
         assert not named(good), good
     for bad in (
         'tests-before-release',
         'main',
-        'test/tests-before-release',
-        'feat/update',
-        'feat/new-changes-test',
-        'Feat/Computer-syncs-by-itself',
-        'feat/computer syncs itself',
-        'feat/' + 'a-' * 40 + 'b',
+        'test/tests-before-release-7k3m9x2p',
+        'feat/update-7k3m9x2p',
+        'feat/class-notes-by-date',
+        'feat/7k3m9x2p',
+        'fix/known-bugs-7k3m9xl0',
+        'Feat/Class-notes-7k3m9x2p',
+        'feat/class notes-7k3m9x2p',
+        'feat/' + 'a-' * 40 + '7k3m9x2p',
     ):
         assert named(bad), bad
+    title = titled('test all', 'fix/known-bugs-7k3m9x2p', '4230eca' + 'a' * 33, 'kites fly ')
+    assert title == 'test all: fix/known-bugs-7k3m9x2p @4230eca, kites fly', title
     names = list(tested.code('tablet')['tests'])
     t = tablets(names, {})
     assert (

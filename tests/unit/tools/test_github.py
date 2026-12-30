@@ -14,7 +14,7 @@ from unittest import mock
 import github
 from standins import PANE, Case, Programs
 
-BRANCH = 'feat/computer-syncs-without-onedrives-program'
+BRANCH = 'feat/computer-syncs-itself-7k3m9x2p'
 NOW: dict[str, dict[str, Any]] = {
     'windows': {'app': 'w', 'tests': {'a': '1', 'b': '2'}},
     'tablet': {'app': 't', 'tests': {'front': '3', 'rub': '4'}},
@@ -244,6 +244,10 @@ class Checking(GitHub):
         """Return what GitHub was asked to test."""
         return json.loads(self.started[-1][-1].removeprefix('ask='))
 
+    def title(self) -> str:
+        """Return what the run was called."""
+        return next(x for x in self.started[-1] if x.startswith('what=')).removeprefix('what=')
+
     def check(self, *names: str) -> int:
         """Run it."""
         return github.check(BRANCH, 'the computer syncs', list(names))
@@ -258,6 +262,7 @@ class Checking(GitHub):
         self.assertEqual(json.loads((self.folder / github.TIMES).read_text()), {'a': 12})
         self.assertEqual((self.folder / 'here/study.pane.apk').read_text(), 'the app')
         self.assertEqual(self.pushed[0][-1], f'HEAD:refs/heads/{BRANCH}')
+        self.assertRegex(self.title(), rf'^test what is left: {BRANCH} @\w+, the computer syncs$')
         self.assertIn('Next, unless there is more to do', self.printed.getvalue())
 
     def test_what_the_tests_reach_comes_back(self) -> None:
@@ -279,11 +284,13 @@ class Checking(GitHub):
         self.lines = [{}]
         self.app = 'unsigned.apk'
         self.assertEqual(self.check('--all'), 0)
+        self.assertIn(f'test all: {BRANCH} @', self.title())
         self.assertEqual([f.name for f in self.signed], ['unsigned.apk'])
 
     def test_some_tests_alone_are_not_enough(self) -> None:
         """Some tests alone are not enough."""
         self.assertEqual(self.check('a'), 1)
+        self.assertIn(f'test a: {BRANCH} @', self.title())
         self.assertEqual((self.asked()['windows'], self.asked()['final']), (['a'], False))
         self.stops('No such test: zz', self.check, 'zz')
 
@@ -365,6 +372,7 @@ class Checking(GitHub):
         self.assertFalse(github.repeat(BRANCH, 'front', '2'))
         its = self.asked()['tablet']
         self.assertEqual((len(its), its[0]['names']), (github.TABLETS, 'front --times 2'))
+        self.assertRegex(self.title(), rf'^repeat front: {BRANCH} @\w+, \d+ times, for what fails')
         self.assertIn('It never failed', self.printed.getvalue())
         self.went, self.looks = 'failure', 0
         self.started.clear()
@@ -678,7 +686,8 @@ class OnGitHub(Case):
 
     def test_names_of_branches(self) -> None:
         """Names of branches."""
-        self.assertIn("doesn't say what the work is", github.named('feat/new-changes-test'))
+        said = github.named('feat/new-changes-test-7k3m9x2p')
+        self.assertIn("doesn't say what the work is", said)
 
     def test_what_is_not_committed(self) -> None:
         """What is not committed."""
