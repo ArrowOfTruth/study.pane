@@ -3,9 +3,11 @@
 GitHub, Git, and the app are all made up here.
 """
 
+import io
 import json
 import os
 import re
+import zipfile
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, override
@@ -74,6 +76,16 @@ def not_waited_for(flow: str) -> list[str]:
     return sorted(wrong)
 
 
+def packed(tries: list[dict[str, Any]]) -> bytes:
+    """Return the failed tries of a job as GitHub hands them over."""
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, 'w') as z:
+        for x in tries:
+            z.writestr(f'{x["folder"]}/failure.json', json.dumps(x['entry']))
+            z.writestr(f'{x["folder"]}/app.log', 'what it said')
+    return out.getvalue()
+
+
 class GitHub(Case):
     """A made-up GitHub: the runs it has, and what each says."""
 
@@ -88,6 +100,8 @@ class GitHub(Case):
         self.app = ''
         self.reached = False
         self.failed: list[dict[str, Any]] = []
+        self.earlier: list[dict[str, Any]] = []  # the same, from the run's first attempt
+        self.more = 0  # so many other files that the run left, before those
         self.lost = ''  # an artifact that can't be downloaded
         self.waits: list[float] = []
         self.looks = 0
@@ -97,10 +111,12 @@ class GitHub(Case):
         self.enterContext(mock.patch.dict(os.environ))
         os.environ.pop('ASK', None)
 
-    def gh(self, words: list[str]) -> str | int:
+    def gh(self, words: list[str]) -> str | bytes | int:
         """Answer as GitHub's program does."""
-        if self.lost and words[1:3] == ['run', 'download'] and self.lost in words:
+        if self.lost and self.lost in words[-1]:
             return 1
+        if words[1:2] == ['api'] and words[-1].endswith('/zip'):
+            return packed(self.earlier if '/artifacts/21/' in words[-1] else self.failed)
         if words[0] != 'gh':
             return 0
         if words[1:3] == ['workflow', 'run']:
@@ -117,10 +133,6 @@ class GitHub(Case):
         if name == github.PASSED:
             if self.app:
                 (to / self.app).write_text('the app')
-        elif name.startswith('failed-tests.'):
-            for x in self.failed:
-                (to / x['folder']).mkdir(parents=True)
-                (to / x['folder'] / 'failure.json').write_text(json.dumps(x['entry']))
         elif name == github.REACHED:
             if self.reached:
                 (to / 'what.the.tests.reach.tar.gz').write_text('numbers')
@@ -150,8 +162,13 @@ class GitHub(Case):
             ]
             return json.dumps({'jobs': jobs})
         if '/artifacts' in path:
-            names = ('test-results.windows', github.PASSED, github.REACHED, 'failed-tests.x')
-            return json.dumps({'artifacts': [{'name': n} for n in names]})
+            names = ['picture'] * self.more
+            names += ['test-results.windows', github.PASSED, github.REACHED, 'failed-tests.x']
+            its = [{'name': n, 'id': 90 + i} for i, n in enumerate(names)]
+            # one of the first attempt has the same name, and can come first or last
+            its += [{'name': 'failed-tests.x', 'id': 21}] if self.earlier else []
+            page = int((re.findall(r'[?&]page=(\d+)', path) or ['1'])[0])
+            return json.dumps({'artifacts': its[100 * (page - 1) : 100 * page]})
         if path.endswith('/actions/runs/7'):
             self.looks += 1
             status = 'completed' if self.looks > 1 else 'in_progress'
@@ -402,7 +419,9 @@ class Checking(GitHub):
         self.went, self.looks = 'failure', 0
         self.started.clear()
         self.assertTrue(github.repeat(BRANCH, 'front'))
-        self.assertIn('What it left: gh run download 7', self.printed.getvalue())
+        self.assertIn(
+            'What it left: python tools/release/github.py tries 7', self.printed.getvalue()
+        )
         self.stops('No such test', github.repeat, BRANCH, 'zz')
         self.stops('A branch is named', github.repeat, 'main', 'front')
 
@@ -551,17 +570,18 @@ class Tries(Checking):
         with self.assertRaises(SystemExit) as why:
             github.main(['check', BRANCH, 'the computer syncs'])
         self.assertEqual(why.exception.code, 0)
+        its = f'repos/{github.REPO}/actions/artifacts/93/zip'
         self.assertEqual(
             self.printed.getvalue().splitlines()[-2:],
             [
                 '  rub (tablet), ran again, and passed: gone',
-                f'    gh run download 7 -R {github.REPO} -n failed-tests.x, folder rub.try.1',
+                f'    gh api {its} > failed-tests.x.93.zip, folder rub.try.1',
             ],
         )
 
     def test_a_list_that_cannot_be_had_leaves_the_check_as_it_was(self) -> None:
         """The results and the app come back, the check passes, and one line says so."""
-        self.lost = 'failed-tests.x'
+        self.lost = '/artifacts/93/zip'
         self.lines = [{'took': {'a': 12}}]
         self.app = 'study.pane.apk'
         with self.assertRaises(SystemExit) as why:
@@ -571,7 +591,7 @@ class Tries(Checking):
         last = self.printed.getvalue().splitlines()[-1]
         self.assertIn('could not be had', last)
         self.assertIn('github.py tries 7', last)
-        self.stops('gh run download', github.main, ['tries', '7'])
+        self.stops('gh api', github.main, ['tries', '7'])
 
     def test_a_program_can_read_them(self) -> None:
         """The same, as a list, and nothing is said of a run without any."""
@@ -580,11 +600,28 @@ class Tries(Checking):
         github.main(['tries', '7', '--json'])
         self.assertEqual(
             json.loads(self.printed.getvalue()),
-            [{**entry, 'folder': 'notes.try.1', 'kept': 'failed-tests.x', 'run': 7}],
+            [{**entry, 'folder': 'notes.try.1', 'kept': 'failed-tests.x', 'id': 93, 'run': 7}],
         )
         self.failed = []
         github.main(['tries', '7'])
         self.assertTrue(self.printed.getvalue().endswith('No try of a test failed.\n'))
+
+    def test_a_job_that_was_started_again(self) -> None:
+        """What each attempt left is seen, though both have one name and the same files in them."""
+        entry = {'test': 'panel', 'on': 'tablet', 'try': 1, 'why': 'gone', 'ran_again': 'failed'}
+        self.earlier = [{'folder': 'panel.try.1', 'entry': entry}]
+        self.failed = [{'folder': 'panel.try.1', 'entry': {**entry, 'ran_again': 'passed'}}]
+        its = {(x['id'], x['ran_again']) for x in github.tries(7)}
+        self.assertEqual(its, {(21, 'failed'), (93, 'passed')})
+        self.failed = []  # it passed at once then
+        self.assertEqual([x['ran_again'] for x in github.tries(7)], ['failed'])
+
+    def test_a_run_that_left_a_lot(self) -> None:
+        """GitHub lists a hundred at a time. The ones after those count too."""
+        entry = {'test': 'panel', 'on': 'tablet', 'try': 1, 'why': 'gone', 'ran_again': 'failed'}
+        self.earlier = [{'folder': 'panel.try.1', 'entry': entry}]
+        self.more = 120
+        self.assertEqual([x['id'] for x in github.tries(7)], [21])
 
 
 class Waiting(Case):

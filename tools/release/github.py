@@ -17,7 +17,7 @@
 
     python tools/release/github.py tries <run> [--json]    every try of a test that failed in a
         run, also of one that then passed, and where its files are. check ends with the same list.
-        --json: for a program, a list of { test, on, try, why, ran_again, folder, kept, run }
+        --json: for a program, a list of { test, on, try, why, ran_again, folder, kept, id, run }
 
     python tools/release/github.py plan          on GitHub: what this run has to do, for
         .github/workflows/tests.yml
@@ -68,6 +68,8 @@ this computer as one of them: anyone could have it run something.
 """
 
 import hashlib
+import io
+import itertools
 import json
 import os
 import re
@@ -76,6 +78,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import zipfile
 from pathlib import Path
 from typing import Any
 
@@ -414,19 +417,45 @@ def runs(sha: str) -> list[dict[str, Any]]:
     ]
 
 
+def leavings(run: int, *names: str) -> list[dict[str, Any]]:
+    """Return what a run left whose name starts with one of these. GitHub lists 100 at a time."""
+    out: list[dict[str, Any]] = []
+    for page in itertools.count(1):
+        its = api(f'actions/runs/{run}/artifacts?per_page=100&page={page}')['artifacts']
+        out += its
+        if len(its) < 100:
+            break
+    return [x for x in out if x['name'].startswith(names)]
+
+
+def fetch(one: int, to: Path) -> None:
+    """Unpack one thing that a run left, by its number.
+
+    A job that's started again leaves what failed under the same name as before, and by a name gh
+    gets only one of the two, without a word about the other.
+    """
+    path = f'repos/{REPO}/actions/artifacts/{one}/zip'
+    p = subprocess.run(['gh', 'api', path], capture_output=True, check=False)
+    if p.returncode:
+        sys.exit(f'gh api {path}: {p.stderr.decode("utf-8", "replace").strip()[:400]}')
+    with zipfile.ZipFile(io.BytesIO(p.stdout)) as z:
+        z.extractall(to)
+
+
 def tries(run: int) -> list[dict[str, Any]]:
     """Return every try of a test that failed in a run, also of one that then passed.
 
-    From what each job kept (failures.py). folder: the try's own, in what's called kept.
+    From what each job kept (failures.py), in every attempt of the run. folder: the try's own, in
+    what's called kept and has this id.
     """
     out: list[dict[str, Any]] = []
     with tempfile.TemporaryDirectory() as temporary:
-        for a in api(f'actions/runs/{run}/artifacts?per_page=100')['artifacts']:
-            if a['name'].startswith('failed-tests.'):
-                to = Path(temporary) / a['name']
-                gh('run', 'download', str(run), '-R', REPO, '-n', a['name'], '-D', str(to))
-                out += [{**x, 'kept': a['name'], 'run': run} for x in failures.listed(to)]
-    return sorted(out, key=lambda x: (x['on'], x['test'], x['kept'], x['try']))
+        for a in leavings(run, 'failed-tests.'):
+            to = Path(temporary) / str(a['id'])
+            fetch(a['id'], to)
+            its = {'kept': a['name'], 'id': a['id'], 'run': run}
+            out += [{**x, **its} for x in failures.listed(to)]
+    return sorted(out, key=lambda x: (x['on'], x['test'], x['kept'], x['id'], x['try']))
 
 
 def said(its: list[dict[str, Any]]) -> str:
@@ -435,9 +464,10 @@ def said(its: list[dict[str, Any]]) -> str:
         return ''
     lines = [f'Tries of tests that failed, also of those that then passed ({len(its)}):']
     for x in its:
+        path, to = f'repos/{REPO}/actions/artifacts/{x["id"]}/zip', f'{x["kept"]}.{x["id"]}.zip'
         lines += [
             f'  {x["test"]} ({x["on"]}), {failures.after(x)}: {failures.first_line(x["why"])}',
-            f'    gh run download {x["run"]} -R {REPO} -n {x["kept"]}, folder {x["folder"]}',
+            f'    gh api {path} > {to}, folder {x["folder"]}',
         ]
     return '\n'.join(lines)
 
@@ -543,9 +573,7 @@ def repeat(branch: str, name: str, times: str = '8') -> bool:
         {'windows': '', 'tablet': each, 'app': True, 'final': False},
     )
     print(
-        'It never failed.'
-        if ok
-        else f'What it left: gh run download {run} -R {REPO} -p "failed-tests*"'
+        'It never failed.' if ok else f'What it left: python tools/release/github.py tries {run}'
     )
     return not ok
 
@@ -718,19 +746,8 @@ def check(branch: str, changed: str, names: list[str]) -> int:
     LAST[:] = [run]
     with tempfile.TemporaryDirectory() as temporary:
         t = Path(temporary)
-        for a in api(f'actions/runs/{run}/artifacts?per_page=100')['artifacts']:
-            if a['name'].startswith(('test-results.', PASSED, REACHED)):
-                gh(
-                    'run',
-                    'download',
-                    str(run),
-                    '-R',
-                    REPO,
-                    '-n',
-                    a['name'],
-                    '-D',
-                    str(t / a['name']),
-                )
+        for a in leavings(run, 'test-results.', PASSED, REACHED):  # one of each name (tests.yml)
+            gh('run', 'download', str(run), '-R', REPO, '-n', a['name'], '-D', str(t / a['name']))
         lines = [
             x
             for f in sorted(t.glob('test-results.*/*'))

@@ -208,6 +208,7 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: android-app-unsigned
+          overwrite: true
           retention-days: 2
           path: app/unsigned.apk
       - name: test the app's own rules, one part at a time (JUnit)
@@ -336,6 +337,7 @@ jobs:
         with:
           name: 'test-results.tablet.${{ matrix.its.n }}'
           path: '${{ runner.temp }}/results.jsonl'
+          overwrite: true
           retention-days: 2
       - name: pick out the pictures that the readme shows
         run: python3 tools/release/pictures.py keep "$RUNNER_TEMP/shots" show
@@ -345,6 +347,7 @@ jobs:
           name: 'readme-pictures.tablet.${{ matrix.its.n }}'
           path: show
           if-no-files-found: ignore
+          overwrite: true
           retention-days: 14 # at night they show what isn't released yet
       - name: list in the run's summary each try of a test that failed, also when it then passed
         id: swept
@@ -441,6 +444,7 @@ jobs:
         with:
           name: test-results.windows
           path: '${{ runner.temp }}/results.jsonl'
+          overwrite: true
           retention-days: 2
       - name: pick out the pictures that the readme shows
         run: pip install -q pillow && python tools/release/pictures.py keep "$RUNNER_TEMP/pane" show
@@ -450,6 +454,7 @@ jobs:
           name: readme-pictures.windows
           path: show
           if-no-files-found: ignore
+          overwrite: true
           retention-days: 14
       - name: list in the run's summary each try of a test that failed, also when it then passed
         id: swept
@@ -521,6 +526,7 @@ jobs:
           path: |
             packages/study.pane.setup.exe
             packages/windows.json
+          overwrite: true
           retention-days: 1
           compression-level: 0
 
@@ -549,6 +555,7 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: android-app-only-for-measuring
+          overwrite: true
           retention-days: 2
           path: app/measured.apk
 
@@ -778,6 +785,7 @@ jobs:
         with:
           name: what-the-tests-reach
           path: what.the.tests.reach.tar.gz
+          overwrite: true
           retention-days: 7
       - name: judge it, by language, and for every line that's new since the last release
         run: |
@@ -819,6 +827,7 @@ jobs:
         with:
           name: android-app-that-passed-every-test
           path: signed
+          overwrite: true
           retention-days: 7
       - name: get the installer that was tried
         if: needs.plan.outputs.ready == 'true'
@@ -842,6 +851,7 @@ jobs:
         with:
           name: what-a-release-puts-out
           path: release
+          overwrite: true
           retention-days: 14 # so a commit can be released for as long
           compression-level: 0
 
@@ -872,6 +882,7 @@ jobs:
         with:
           name: what-a-release-would-bring
           path: offer.md
+          overwrite: true
           retention-days: 14
 
   tonight: # also when something failed: the same code isn't tested again the next night. Not when the tests couldn't even start

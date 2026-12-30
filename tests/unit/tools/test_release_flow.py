@@ -238,6 +238,20 @@ class Flow(Case):
         for x in ALONE:
             self.assertNotIn(x, ready)
 
+    def test_a_job_that_was_started_again(self) -> None:
+        """One name is one file, the last attempt's. Only failed tries are kept from every one.
+
+        gh and actions/download-artifact take one of two with the same name, and not always the
+        newer. It would be a package that nothing was tested on, or a failed try that nobody sees.
+        """
+        texts = [x.read_text(encoding='utf-8') for x in sorted(PANE.glob('.github/**/*.yml'))]
+        steps = [x for t in texts for x in re.split(r'\n +- name: ', t) if 'upload-artifact@' in x]
+        self.assertGreater(len(steps), 15)
+        for step in steps:
+            name = re.findall(r'\n +name: (.*)', step)[0].strip("'")
+            wants = not name.startswith('failed-tests.')
+            self.assertEqual(bool(re.search(r'\n +overwrite: true\b', step)), wants, name)
+
     def test_an_approval_after_days(self) -> None:
         """All that the last job needs is there for 14 days, and later it says what to do."""
         ready = (PANE / '.github/actions/ready/action.yml').read_text(encoding='utf-8')
