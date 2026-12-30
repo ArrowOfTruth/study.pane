@@ -20,7 +20,6 @@
     python tools/release/github.py measured      one name for all the code that's measured, and all
         that measures it
     python tools/release/github.py own           the tools' own tests
-    python tools/release/github.py hash          one name for this very code
     python tools/release/github.py test
 
 seconds.per.test.json has how long each test took there, so the virtual tablets all end at about
@@ -335,13 +334,6 @@ def own() -> None:
             bad = 1
             print('\n'.join('    ' + x for x in (p.stdout + p.stderr).splitlines()[-25:]))
     sys.exit(bad)
-
-
-def code_hash() -> str:
-    """One name for this very code, all the tests with it."""
-    return hashlib.sha256(
-        json.dumps({k: tested.code(k) for k in tested.RUN}, sort_keys=True).encode()
-    ).hexdigest()[:32]
 
 
 def measured_code() -> str:
@@ -780,23 +772,23 @@ def night() -> None:
     said = json.loads(
         gh(
             *('run', 'list', '-R', REPO, '--workflow', 'tests.yml', '--event', 'schedule'),
-            *('--limit', '1', '--json', 'databaseId,url,conclusion,headSha,createdAt'),
+            *('--limit', '14', '--json', 'databaseId,url,conclusion,headSha,createdAt'),
         )
     )
     if not said:
         print('There has been no run of the night yet.')
-        return
-    its = said[0]
-    went = its['conclusion'] or 'still runs'
-    print(f'{its["createdAt"]} {its["headSha"][:7]} {went}: {its["url"]}')
-    print('\n'.join(tried(its['databaseId'])))
-    with tempfile.TemporaryDirectory() as t:
-        gh(
-            *('run', 'download', str(its['databaseId']), '-R', REPO, '-n', OFFER, '-D', t),
-            check=False,
-        )
-        for f in Path(t).glob('*.md'):
-            print(f.read_text(encoding='utf-8'))
+    for its in said:
+        run, went = its['databaseId'], its['conclusion'] or 'still runs'
+        with tempfile.TemporaryDirectory() as t:
+            gh('run', 'download', str(run), '-R', REPO, '-n', OFFER, '-D', f'{t}/n', check=False)
+            offer = [f.read_text(encoding='utf-8') for f in Path(t).glob('n/*.md')]
+        print(f'{its["createdAt"]} {its["headSha"][:7]} {went}: {its["url"]}')
+        if offer or went != 'success':
+            print('\n'.join([*tried(run), *offer]))
+            return
+        print(
+            'Nothing had changed since the night before, so nothing was tested.'
+        )  # one more back
 
 
 def test() -> None:
@@ -873,7 +865,6 @@ def main(a: list[str]) -> None:
         'own': own,
         'night': night,
         'test': test,
-        'hash': lambda: print(code_hash()),
         'measured': lambda: print(measured_code()),
     }
     if len(a) != 1 or a[0] not in does:
