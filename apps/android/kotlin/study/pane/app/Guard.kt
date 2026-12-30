@@ -135,14 +135,28 @@ internal object Guard {
   }
 
   private class Holds(private val shapes: View) : SurfaceHolder.Callback {
+    /** What ends the last one. */
+    private var over = CountDownLatch(0)
+
     override fun surfaceCreated(holder: SurfaceHolder) = Unit
 
     override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
-      hold(shapes)
+      hold()
     }
 
     override fun surfaceDestroyed(holder: SurfaceHolder) {
-      hold(shapes)
+      hold()
+    }
+
+    /**
+     * The last one ends first: all have been told of it by now, but Android puts off what's posted
+     * while the screen is to be drawn. This one would wait for that, and the app stood still for 3
+     * seconds.
+     */
+    private fun hold() {
+      over.countDown()
+      over = CountDownLatch(1)
+      hold(shapes, over)
     }
   }
 
@@ -218,12 +232,11 @@ internal object Guard {
     return History.get(type = now.javaClass, field = name, of = now)
   }
 
-  private fun hold(shapes: View) {
+  private fun hold(shapes: View, over: CountDownLatch) {
     val draws = part(shapes, DRAWS) ?: return
     val thread =
       History.get(type = draws.javaClass, field = "renderThreadExecutor", of = draws) as Executor
     val here = CountDownLatch(1)
-    val over = CountDownLatch(1)
     val at = place(shapes)
     val end = SystemClock.uptimeMillis() + ENDS
     val stops =
