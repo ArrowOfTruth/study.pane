@@ -125,6 +125,7 @@
         "list",
         "look",
         "map.narrow",
+        "map.spoken",
         "trouble"
       ],
       "apps/shared/rules/maps.ts": ["cards", "here", "list", "look", "trouble"],

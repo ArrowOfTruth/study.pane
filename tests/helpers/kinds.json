@@ -178,6 +178,7 @@
       "list": ["windows", "reliability"],
       "look": ["windows", "compatibility", "usability"],
       "map.narrow": ["windows", "accessibility", "usability"],
+      "map.spoken": ["windows", "accessibility"],
       "marks": ["windows"],
       "names": ["windows", "accessibility"],
       "notes": ["windows", "reliability"],
