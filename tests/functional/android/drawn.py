@@ -357,7 +357,7 @@ def phone_notices() -> None:
                 under('A newer version', 'Update')
 
 
-# ---- a file that changed in two places, with the six made-up courses
+# ---- a file that changed in two places, and what's written large, with the six made-up courses
 
 MINUTE = '020209552027.00'  # five minutes before a class: Tue, Feb 2, 2027, 9:55
 Files = dict[str, bytes]
@@ -534,3 +534,50 @@ def choice_drawn() -> None:
         tap('Choose')
         says('changed in two places')
         assert not microsoft.wrong, microsoft.wrong
+
+
+def edges() -> list[tuple[str, int, int, int]]:
+    """Return each line about the exam and what there is to do now.
+
+    How far its words run out of it or off the screen, to the right and below, and how high it is.
+    """
+    return [
+        (name, right, low, high)
+        for name, right, low, high in asked(
+            """[...document.querySelectorAll('.going .btn,.soon .btn,nav .btn.until')]
+            .filter(b=>b.offsetWidth).map(b=>{
+            const r=b.getBoundingClientRect(),g=document.createRange();g.selectNodeContents(b);
+            const all=[...g.getClientRects()],most=k=>Math.max(...all.map(x=>x[k]));
+            return [b.innerText.replace(/\\s+/g,' '),
+              Math.round(Math.max(most('right'),r.right)-Math.min(r.right,innerWidth)),
+              Math.round(most('bottom')-r.bottom),Math.round(r.height)]})"""
+        )
+    ]
+
+
+def exam_drawn() -> None:
+    """Keep "Start notes" and the line about the exam whole on the screen with larger text.
+
+    What's longer goes on on the next line. With the text as it comes, each has one line.
+    """
+    one_line = 60
+    with six_courses():
+        for name, its, scale in (
+            ('phone.text.1.0', PHONE, '1.0'),
+            ('phone.text.1.3', PHONE, '1.3'),
+            ('phone.text.1.5', PHONE, '1.5'),
+            ('phone.text.2.0', PHONE, '2.0'),
+            ('tablet.text.1.0', None, '1.0'),
+            ('tablet.text.2.0', None, '2.0'),
+        ):
+            with form(its, scale):
+                before_class()
+                shot(name)
+                found = edges()
+                words = ' '.join(x[0] for x in found)
+                assert 'Start notes' in words, found
+                assert 'Exam 1' in words, found
+                for what, right, low, high in found:
+                    assert right <= 0, f'{name}: {what} runs {right} off the right edge'
+                    assert low <= 0, f'{name}: {what} runs {low} out of its button'
+                    assert scale != '1.0' or high <= one_line, f'{name}: {what} is {high} high'

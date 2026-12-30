@@ -228,6 +228,7 @@
       "colors": ["tablet"],
       "costs": ["tablet", "reliability", "security"],
       "choice_drawn": ["tablet", "usability"],
+      "exam_drawn": ["tablet", "usability"],
       "map_drawn": ["tablet", "usability"],
       "mobile": ["tablet", "reliability"],
       "shares": ["tablet", "security"],
