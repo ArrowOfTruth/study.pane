@@ -1,6 +1,6 @@
 # The Python tools that check the code (standards.py), in an environment of their own. updates.py keeps them the newest.
 coverage==7.18.1
-diff-cover==12.1.0
+diff-cover==12.1.1
 ruff==0.17.8
 ty==1.5.0
 zizmor==1.34.0
