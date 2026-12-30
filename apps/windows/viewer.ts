@@ -7,7 +7,7 @@
 // nothing, and the PDF opens as it does anywhere else.
 import fs from 'node:fs';
 import path from 'node:path';
-import type {WebContents} from 'electron';
+import type {BrowserWindow, WebFrameMain} from 'electron';
 import {sure} from '../shared/rules/sure.ts';
 
 /**
@@ -103,15 +103,107 @@ const dress = (c: typeof COLORS, above: number) => {
         }
       }
     }
-    if (Object.keys(its).length && n++ < 400) setTimeout(parts, 10);
+    const pages = v?.shadowRoot?.querySelector<HTMLElement>('#scroller');
+    if (pages && !isPresent) {
+      isPresent = true;
+      presents(pages);
+    }
+    if ((!isPresent || Object.keys(its).length) && n++ < 400) {
+      setTimeout(parts, 10);
+    }
+  };
+  // Present asks for the pages to fill the screen, which lifts this whole frame
+  // out of the pane's page and puts it back. That can start the PDF engine again
+  // with nothing left to load ("Failed to load PDF document"). So the window is
+  // asked to fill the screen (present(), below), and the viewer is told what it
+  // waits for: it looks the same.
+  let isPresent = false;
+  const presents = (pages: HTMLElement) => {
+    const change = (isOn: boolean) => {
+      // over the viewer's bars, as a page in full screen is, and as large as the
+      // screen until the window is back: the viewer sees one change of size
+      pages.style.cssText = isOn
+        ? `position: fixed; inset: 0; z-index: 9999; width: ${screen.width}px; height: ${screen.height}px; max-width: none; max-height: none; margin: 0; overflow: hidden;`
+        : '';
+      full = isOn ? pages : null;
+      pages.dispatchEvent(new Event('fullscreenchange'));
+    };
+    window.presented = () => {
+      change(true);
+      let isLarge = false;
+      const look = () => {
+        isLarge ||= innerHeight >= screen.height;
+        // the first step back, before the pane's own bar is there again
+        if (!isLarge || innerHeight >= screen.height) return;
+        removeEventListener('resize', look);
+        const port = v?.viewport;
+        const page = port?.getMostVisiblePage() ?? 0;
+        change(false);
+        // the window takes a few steps back. After the last one, the page that
+        // was showing is there again, as after the pane's own full screen
+        let same = 0;
+        let was = '';
+        const settle = () => {
+          const now = `${innerWidth} ${innerHeight}`;
+          same = now === was ? same + 1 : 0;
+          was = now;
+          if (same < 4) {
+            setTimeout(settle, 25);
+          } else if (port?.fittingType === 'fit-to-page') {
+            port.fitToPage({page});
+          } else {
+            port?.goToPage(page);
+          }
+        };
+        settle();
+      };
+      addEventListener('resize', look);
+      look();
+    };
+    // the viewer looks here too
+    let full: Element | null = null;
+    Object.defineProperty(document, 'fullscreenElement', {get: () => full});
+    // oxlint-disable-next-line typescript/require-await -- the viewer waits for it, as for the page's own
+    pages.requestFullscreen = async () => {
+      window.present?.();
+    };
   };
   parts();
   return isFound;
 };
 
+/**
+ * Fill the screen with this window, without the pane's own tab, each time that
+ * Present is pressed in this viewer, until it's left.
+ */
+async function present(win: BrowserWindow, frame: WebFrameMain) {
+  for (;;) {
+    await frame.executeJavaScript(
+      'new Promise(done => { window.present = () => done(1); })',
+    );
+    if (win.isDestroyed() || win.isFullScreen()) continue;
+    const css = await win.webContents.insertCSS(
+      '.pull { display: none !important; }',
+    );
+    const left = new Promise<void>(resolve => {
+      win.once('leave-full-screen', resolve);
+    });
+    const isIn = new Promise<void>(resolve => {
+      win.once('enter-full-screen', resolve);
+    });
+    win.presents = true;
+    win.wasMax = win.isMaximized();
+    win.setFullScreen(true);
+    await isIn;
+    await frame.executeJavaScript('window.presented()').catch(() => {});
+    await left;
+    win.presents = false;
+    await win.webContents.removeInsertedCSS(css);
+  }
+}
 /** Dress every PDF viewer that opens in this window. */
-function viewer(contents: WebContents) {
-  contents.on('frame-created', (_, {frame}) => {
+function viewer(win: BrowserWindow) {
+  win.webContents.on('frame-created', (_, {frame}) => {
     frame?.on('dom-ready', () => {
       // 45: how high the pane's bar above it is, so the light goes on from
       // there
@@ -121,6 +213,10 @@ function viewer(contents: WebContents) {
             `(${String(dress)})(${JSON.stringify(COLORS)}, 45)`,
           )
           .catch(() => {});
+        // loaded again meanwhile, it's no longer presented
+        if (win.presents) win.setFullScreen(false);
+        // the frame goes when the PDF is closed, or loaded again
+        present(win, frame).catch(() => {});
       }
     });
   });

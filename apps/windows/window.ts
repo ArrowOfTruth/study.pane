@@ -83,6 +83,9 @@ declare global {
   interface Window {
     /** The page the viewer was sent to, from 0. */
     wanted?: number;
+    /** Present was pressed, and the window fills the screen. */
+    present?: () => void;
+    presented?: () => void;
     /** The boxes over a page. */
     spots?: {readonly away: () => void} | null;
   }
@@ -95,6 +98,8 @@ declare global {
       place?: string;
       /** The part of the panel it's for. */
       part?: string;
+      /** It fills the screen by the PDF viewer's own Present. */
+      presents?: boolean;
       /** The PDF in it. */
       file?: string;
       /** A vid's: which one, and its wksht. */

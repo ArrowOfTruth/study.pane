@@ -1031,7 +1031,7 @@ function start() {
     });
     win.kind = kind;
     win.key = key;
-    viewer(win.webContents);
+    viewer(win);
     win.place = place;
     win.toFull = kind === 'pages' && !!full; // a PDF has to load first
     win.removeMenu();
@@ -2119,6 +2119,11 @@ function start() {
    */
   async function fullPdf(win: BrowserWindow) {
     const on = !win.isFullScreen();
+    // the viewer's own Present puts everything back by itself
+    if (win.presents && !on) {
+      fill(win, false);
+      return;
+    }
     const page = await inViewer(win, () => {
       const v = document.querySelector('pdf-viewer');
       return v?.loadState_ === 'success' && v.viewport.getMostVisiblePage();

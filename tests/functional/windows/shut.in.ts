@@ -220,13 +220,32 @@ export const run: WindowTest['run'] = async t => {
     "document.querySelector('pdf-viewer').shadowRoot.querySelector('#toolbar').dispatchEvent(new CustomEvent('present-click'))",
     true,
   );
+  // what's at the top of the viewer, where its bar is
+  const top = async () =>
+    viewer.executeJavaScript(
+      "!!document.querySelector('pdf-viewer').shadowRoot.elementFromPoint(innerWidth/2,20)?.closest('#scroller')",
+    );
   say(
-    !!(await until(async () =>
-      viewer.executeJavaScript(
-        "!!document.querySelector('pdf-viewer').shadowRoot.fullscreenElement",
-      ),
-    )),
+    !!(await until(() => pdf.isFullScreen())) && !!(await until(top)),
     'and a PDF still fills the screen',
+  );
+  // lifted out of its page, the PDF can fail to load as it's put back
+  say(
+    !(await js(pdf, '!!document.fullscreenElement')) &&
+      (await js(
+        pdf,
+        "getComputedStyle(document.querySelector('.pull')).display",
+      )) === 'none',
+    "by the window, so it stays in its page, and without the pane's tab",
+  );
+  pdf.webContents.sendInputEvent({type: 'keyDown', keyCode: 'Escape'});
+  say(
+    !!(await until(() => !pdf.isFullScreen())) &&
+      !!(await until(async () => !(await top()))) &&
+      (await viewer.executeJavaScript(
+        "(()=>{const v=document.querySelector('pdf-viewer');return v.loadState_==='success'&&!v.shadowRoot.querySelector('#error-dialog')})()",
+      )),
+    'and Esc leaves it, with the PDF still there',
   );
   t.app.exit(0);
 };
