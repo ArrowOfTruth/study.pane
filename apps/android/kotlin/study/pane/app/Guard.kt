@@ -31,12 +31,41 @@ import java.util.concurrent.TimeUnit
 internal object Guard {
   private const val TAG = "pane"
 
+  /** Where the library keeps the page it goes to later. */
+  private const val LATER = "deferredScrollTarget"
+
   /** How often a lost picture is asked for again, at most. */
   private const val TIMES = 20
   private val views = Collections.newSetFromMap(WeakHashMap<PdfView, Boolean>())
   private val main = Handler(Looper.getMainLooper())
   private var isWatching = false
   private var times = 0
+
+  /**
+   * Goes to a page, from 0, once the view has a size, and to no other one that was asked for
+   * before.
+   *
+   * The library puts off going to a page whose size it hasn't read yet. It does so later even if it
+   * was sent to another page since, which it knew already (found 2026.12.29).
+   */
+  fun go(view: PdfView, to: () -> Int?) {
+    sized(view) {
+      val page = to()
+      if (page != null) {
+        stay(view)
+        view.scrollToPage(page)
+      }
+    }
+  }
+
+  /**
+   * Has it stay where it is: a page it still was to go to is let go of. Says whether there was one.
+   */
+  fun stay(view: PdfView): Boolean {
+    val isGoing = History.find(PdfView::class.java, LATER, view) != null
+    if (isGoing) History.set(type = PdfView::class.java, field = LATER, of = view, to = null)
+    return isGoing
+  }
 
   /** Does this now, or as soon as the view has a size. */
   fun sized(view: PdfView, then: Runnable) {

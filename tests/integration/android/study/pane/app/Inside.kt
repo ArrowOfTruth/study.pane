@@ -174,6 +174,7 @@ internal class Inside : Instrumentation() {
         "moved" to { on -> Moves(on).others() },
         "behind" to { on -> Behind(on).run() },
         "fitted" to { on -> Fitted(on).run() },
+        "sent" to { on -> Fitted(on).sent() },
         "docked" to { on -> Docked(on).run() },
         "hearing" to { on -> Hearing(on).run() },
         "toolbox" to { on -> Toolbox(on).run() },

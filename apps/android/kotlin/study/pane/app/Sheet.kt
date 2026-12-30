@@ -174,7 +174,19 @@ internal class Sheet : EditablePdfViewerFragment(), Lasso.Home {
     isRising = false
     aim = to.coerceIn(0, pages - 1)
     desk?.run { side.asked(aim) }
-    Guard.sized(pdf) { pdf.scrollToPage(aim) }
+    Guard.go(pdf) { aim }
+  }
+
+  /**
+   * Stays at the page that shows, though the wksht may still have been on its way to another one.
+   *
+   * It's for the pen, and for a finger that moves the page: neither may have it jump away.
+   */
+  fun stay() {
+    val pdf = pdf
+    if (pdf == null || !Guard.stay(pdf)) return
+    aim = page()
+    desk?.run { side.asked(aim) }
   }
 
   /**
@@ -214,7 +226,8 @@ internal class Sheet : EditablePdfViewerFragment(), Lasso.Home {
     val desk = desk
     if (!isReady || pdf == null || desk == null) return
     if (isDrawing() || !isSized()) { // the last stroke gets to its page first
-      pdf.postDelayed({ fit(high, to, stays) }, SOON)
+      val asked = aim
+      pdf.postDelayed({ fit(high, if (to < 0 || aim == asked) to else aim, stays) }, SOON)
       return
     }
     val place = desk.lasso.page(page()) ?: return
@@ -415,7 +428,7 @@ internal class Sheet : EditablePdfViewerFragment(), Lasso.Home {
     val to = if (at in 1 until pages) at else 0
     if (to > 0) {
       aim = to
-      pdf.post { Guard.sized(pdf) { pdf.scrollToPage(to) } }
+      pdf.post { Guard.go(pdf) { aim } } // or another one was asked for since
     }
     if (intent.hasExtra(ZOOM)) again(desk, pdf, intent)
     pdf.post(::hideTools)

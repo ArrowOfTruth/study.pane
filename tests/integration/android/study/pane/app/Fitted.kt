@@ -1,7 +1,9 @@
 package study.pane.app
 
+import android.graphics.RectF
 import android.os.Looper
 import android.os.SystemClock
+import android.view.MotionEvent
 import androidx.pdf.PdfDocument
 import androidx.pdf.view.PdfView
 import java.lang.reflect.InvocationTargetException
@@ -21,6 +23,9 @@ internal class Fitted(private val on: Inside) {
   private val side = its.desk.side
   private val pdf = Its(sheet).get<PdfView>("pdf")
 
+  /** All of its pages, whatever the view is given meanwhile. */
+  private val real: Any = checkNotNull(on.main { pdf.pdfDocument })
+
   /** Does all of it. */
   fun run() {
     late("a window at its right") { narrows() }
@@ -38,6 +43,13 @@ internal class Fitted(private val on: Inside) {
     alone()
     stays("the only page")
     byHand()
+    on.close(its.screen)
+  }
+
+  /** It's sent to a page while it's still on its way to another one. */
+  fun sent() {
+    newest()
+    works()
     on.close(its.screen)
   }
 
@@ -122,6 +134,103 @@ internal class Fitted(private val on: Inside) {
     on.main { sheet.fit(high = false) }
   }
 
+  /**
+   * It's at the page that was asked for last, whatever was still to be done for the one before.
+   *
+   * As when a wksht opens where you were, and its book sends it to the start of a section.
+   */
+  private fun newest() {
+    val known = CountDownLatch(1)
+    opensPartly(known)
+    on.main {
+      sheet.go(FURTHER)
+      sheet.go(1)
+    }
+    known.countDown()
+    isAt(1, "the other page had no size yet")
+    on.main {
+      beside(right = pdf.width / 3, isSettled = false)
+      sheet.go(FURTHER)
+      beside(right = pdf.width / 3)
+    }
+    isAt(FURTHER, "while the window was dragged")
+    val again = CountDownLatch(1)
+    on.main {
+      opens(again)
+      sheet.fit(high = false, to = FURTHER)
+      sheet.go(1)
+    }
+    again.countDown()
+    isAt(1, "it was still to be fitted")
+    on.main { beside() }
+  }
+
+  /**
+   * The wksht opens where you were, but not once the pen or a finger is at work on another page.
+   *
+   * What the pen writes is on the page it began on.
+   */
+  private fun works() {
+    opening("nothing else", FURTHER) {}
+    opening("a finger that rests", FURTHER) {
+      slide(MotionEvent.TOOL_TYPE_FINGER, from = 300f, to = 300f)
+    }
+    opening("a finger that moves the page", null) {
+      slide(MotionEvent.TOOL_TYPE_FINGER, from = 500f, to = 300f)
+    }
+    val before = its.all().size
+    opening("the pen", 0, isLifted = false) {
+      slide(MotionEvent.TOOL_TYPE_STYLUS, from = 300f, to = 400f)
+    }
+    on.main { its.send(its.touch(MotionEvent.ACTION_UP, x = 300f, y = 400f)) }
+    its.has(before + 1)
+    isAt(0, "after the pen")
+  }
+
+  /** Has it open on its way to a page with no size yet, does this, and says where it is then. */
+  private fun opening(what: String, page: Int?, isLifted: Boolean = true, does: () -> Unit) {
+    val known = CountDownLatch(1)
+    opensPartly(known)
+    on.main { sheet.go(0) }
+    on.wait("the first page again") { its.desk.lasso.page(0)?.isEmpty == false }
+    on.main { sheet.go(FURTHER) }
+    does()
+    val was = on.main { pdf.scrollY }
+    if (isLifted) on.main { its.screen.dispatchTouchEvent(Inside.touch(MotionEvent.ACTION_CANCEL)) }
+    known.countDown()
+    if (page != null) isAt(page, what)
+    if (page != FURTHER) check(on.main { pdf.scrollY } == was) { "$what: the page moved" }
+  }
+
+  /** Puts a finger or the pen down on the page, and moves it up or down, without lifting it. */
+  private fun slide(tool: Int, from: Float, to: Float) {
+    val page = on.main { RectF(its.page) } // where it was at first: it moves along with a finger
+    for (step in 0..STEPS) {
+      val action = if (step == 0) MotionEvent.ACTION_DOWN else MotionEvent.ACTION_MOVE
+      val y = from + (to - from) * step / STEPS
+      on.main { its.send(its.touch(action = action, x = 300f, y = y, tool = tool, on = page)) }
+      SystemClock.sleep(10) // as a hand does
+    }
+  }
+
+  /**
+   * Opens it, and goes to page 2, as soon as the library knows it. It doesn't know those after it.
+   */
+  private fun opensPartly(known: CountDownLatch) {
+    on.main { opens(known, from = FURTHER) }
+    on.wait("page 2 has a size") {
+      val isThere = its.desk.lasso.page(1)?.isEmpty == false
+      if (!isThere) sheet.go(1)
+      isThere
+    }
+  }
+
+  private fun isAt(page: Int, what: String) {
+    SystemClock.sleep(MOMENT * 2)
+    val at = on.main { pdf.firstVisiblePage to sheet.page() }
+    check(at.second == page) { "$what: it's at page $at, and not $page" }
+  }
+
   /** Says how large the page is, by what the library told and by what it draws with. */
   private fun says(isMain: Boolean = false): String {
     if (!isMain) return on.main { says(isMain = true) }
@@ -135,9 +244,13 @@ internal class Fitted(private val on: Inside) {
     side.room(left = 0, top = 0, right = pdf.width * 2 / 5, settled = true)
   }
 
-  /** Opens it anew, or its first pages, and nothing is known of them yet, as on a new screen. */
-  private fun opens(known: CountDownLatch, count: Int? = null) {
-    pdf.pdfDocument = PdfDocument::class.java.cast(slow(known, count))
+  /**
+   * Opens it anew, or its first pages, and nothing is known of them yet, as on a new screen.
+   *
+   * Or only of those from this one on.
+   */
+  private fun opens(known: CountDownLatch, count: Int? = null, from: Int = 0) {
+    pdf.pdfDocument = PdfDocument::class.java.cast(slow(known, count, from))
     its.desk.lasso.at.clear()
   }
 
@@ -168,14 +281,13 @@ internal class Fitted(private val on: Inside) {
   }
 
   /** Gives the same document, or its first pages, and says how large one is only once it may. */
-  private fun slow(known: CountDownLatch, count: Int?): Any {
-    val real: Any = checkNotNull(pdf.pdfDocument)
+  private fun slow(known: CountDownLatch, count: Int?, from: Int): Any {
     val kinds = generateSequence<Class<*>>(real.javaClass) { it.superclass }
     val all = kinds.flatMap { it.interfaces.asSequence() }.distinct().toList().toTypedArray()
     return Proxy.newProxyInstance(PdfDocument::class.java.classLoader, all) { _, asked, given ->
       if (asked.name.startsWith("getPageInfo")) {
         check(!Looper.getMainLooper().isCurrentThread) { "the screen would wait" }
-        known.await()
+        if (given.orEmpty().first() as Int >= from) known.await()
       }
       try {
         val its = asked.invoke(real, *given.orEmpty())
@@ -189,6 +301,7 @@ internal class Fitted(private val on: Inside) {
   private companion object {
     /** A page that isn't the first, from 0. */
     const val FURTHER = 2
+    const val STEPS = 10
 
     /** How large a page is, in points. */
     const val WIDE = 1224f

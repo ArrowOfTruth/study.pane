@@ -24,7 +24,7 @@ internal class Penned(private val on: Inside, more: Intent.() -> Unit = {}) {
   val undo: History = on.until("its history") { sheet.undo }
 
   /** Where the first page is on the screen. While the wksht opens, that can change. */
-  private val page: RectF
+  val page: RectF
     get() = checkNotNull(desk.lasso.page(0))
 
   init {
@@ -77,11 +77,12 @@ internal class Penned(private val on: Inside, more: Intent.() -> Unit = {}) {
     y: Float,
     tool: Int = PEN,
     button: Int = 0,
+    on: RectF = page,
   ): MotionEvent {
-    val by = page.width() / WIDE
+    val by = on.width() / WIDE
     val at = MotionEvent.PointerCoords()
-    at.x = page.left + x * by
-    at.y = page.top + y * by
+    at.x = on.left + x * by
+    at.y = on.top + y * by
     at.pressure = 0.5f
     val its = MotionEvent.PointerProperties()
     its.id = 0

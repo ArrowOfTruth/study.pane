@@ -153,7 +153,8 @@
       "inside_moves": ["tablet", "reliability"],
       "inside_moved": ["tablet", "reliability"],
       "inside_behind": ["tablet", "reliability"],
-      "inside_fitted": ["tablet"]
+      "inside_fitted": ["tablet"],
+      "inside_sent": ["tablet", "reliability"]
     },
     "functional/windows": {
       "adding": ["windows", "reliability", "usability"],

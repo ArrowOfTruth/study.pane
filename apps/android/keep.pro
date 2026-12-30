@@ -25,6 +25,8 @@
 -keepclassmembers class androidx.pdf.annotation.AnnotationsView { *; }
 -keepclassmembers class androidx.pdf.annotation.highlights.InProgressHighlightsView { *; }
 -keepclassmembers class androidx.pdf.annotation.highlights.WetHighlightsViewTouchHandler { *; }
+# and for the page it's sent to (Guard)
+-keepclassmembers class androidx.pdf.view.PdfView { androidx.pdf.view.DeferredScrollTarget deferredScrollTarget; }
 # and for a save beside the screen (Saver), which stands in for the PDF
 -keep interface androidx.pdf.EditablePdfDocument { *; }
 -keep interface androidx.pdf.PdfDocument { *; }

@@ -60,6 +60,7 @@ internal class Side(private val desk: Desk, private val ground: Ground, private 
 
   /** Hears that a page was asked for. */
   fun asked(page: Int) {
+    if (held >= 0) held = page
     if (next >= 0) next = page
   }
 

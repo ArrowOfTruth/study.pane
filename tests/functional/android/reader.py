@@ -216,7 +216,8 @@ def book() -> None:
     b = until(lambda: bounds('Book window'), 'the window')
     assert b[2] == tablet.w and b[0] > 0.45 * tablet.w, b
     d = leave(BWKSHT)
-    assert [stamps_on(p) for p in d] == [0, 0, 1, 1, 0, 0], [stamps_on(p) for p in d]
+    its = [stamps_on(p) for p in d]
+    assert its == [0, 0, 1, 1, 0, 0], f'a stroke on page 4, and one on page 3: {its}'
     f = f'{ROOT}/study.pane/cloud.sync/progress/devices/*/test.999.json'
     until(
         lambda: (
@@ -240,10 +241,12 @@ def book() -> None:
     until(lambda: top() == 'WkshtActivity', 'its wksht')
     book_at(3)
     settle(1)
+    says('P.2/6')  # where the section starts, and not where the wksht was the last time
     pen(('p=0.5', (200, 640), (600, 640)))
     shot('book.from.it')
     d = leave(BWKSHT)
-    assert [stamps_on(p) for p in d] == [0, 1, 1, 1, 0, 0], [stamps_on(p) for p in d]
+    its = [stamps_on(p) for p in d]
+    assert its == [0, 1, 1, 1, 0, 0], f'then one on page 2, opened from the book: {its}'
     until(lambda: top() == 'MainActivity', 'the main screen')
     assert here()[BOOK] == md5(rainbow(612, 792))
 

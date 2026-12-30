@@ -185,11 +185,10 @@ internal class Page : PdfViewerFragment() {
   private fun jump(to: Int) {
     val view = pdf ?: return
     topOf = to
-    Guard.sized(view) {
-      if (topOf == to) { // or it was sent to another one since
-        view.scrollToPage(to)
-        view.postDelayed(::top, 100) // if it was there already, nothing says so
-      }
+    Guard.go(view) {
+      val isStill = topOf == to // or it was sent to another one since
+      if (isStill) view.postDelayed(::top, 100) // if it was there already, nothing says so
+      to.takeIf { isStill }
     }
   }
 

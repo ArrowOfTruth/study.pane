@@ -540,5 +540,16 @@ internal class History(private val model: EditableDocumentViewModel) {
       } catch (e: ReflectiveOperationException) {
         throw IllegalStateException("Google's PDF library changed", e)
       }
+
+    /** Changes that. */
+    fun set(type: Class<*>, field: String, of: Any, to: Any?) {
+      try {
+        val its = type.getDeclaredField(field)
+        its.isAccessible = true
+        its.set(of, to)
+      } catch (e: ReflectiveOperationException) {
+        throw IllegalStateException("Google's PDF library changed", e)
+      }
+    }
   }
 }

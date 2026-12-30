@@ -116,7 +116,7 @@ internal class Hand(private val sheet: Sheet, private val desk: Desk) : View.OnT
       return true
     }
     when (does) {
-      Does.MOVE -> sheet.pdf?.dispatchTouchEvent(event)
+      Does.MOVE -> move(event)
       Does.PICK -> if (desk.pens.isVisible()) desk.lasso.touch(event)
       Does.ERASE -> erase(event)
       Does.WRITE -> return write(view, event).also { if (isFirst) wrote() }
@@ -135,6 +135,7 @@ internal class Hand(private val sheet: Sheet, private val desk: Desk) : View.OnT
         isErasing -> Does.ERASE
         else -> Does.WRITE
       }
+    if (does != Does.MOVE) sheet.stay()
     if (does == Does.ERASE || does == Does.WRITE) desk.lasso.clear()
     if (does == Does.WRITE) take(desk.pens.now())
   }
@@ -174,6 +175,16 @@ internal class Hand(private val sheet: Sheet, private val desk: Desk) : View.OnT
     val stroke = sheet.stays()
     desk.rub.wrote(stroke)
     desk.lasso.wrote(stroke)
+  }
+
+  /**
+   * Has the library move the page. A finger that only rests on it doesn't keep it from its place.
+   */
+  private fun move(event: MotionEvent) {
+    val pdf = sheet.pdf ?: return
+    val was = pdf.scrollY
+    pdf.dispatchTouchEvent(event)
+    if (pdf.scrollY != was) sheet.stay()
   }
 
   private fun erase(event: MotionEvent, staying: Staying? = null) {
