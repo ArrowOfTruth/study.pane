@@ -190,6 +190,7 @@ internal class Inside : Instrumentation() {
         "showing" to { on -> Showing(on).run() },
         "parting" to { on -> Parting(on).run() },
         "unlikely" to { on -> Unlikely(on).run() },
+        "ended" to { on -> Ended(on).run() },
       )
 
     /** Long enough for what ran to be written down (Measure). */

@@ -1,0 +1,140 @@
+package study.pane.app
+
+import android.graphics.RectF
+import android.graphics.pdf.PdfRenderer
+import android.graphics.pdf.component.HighlightAnnotation
+import android.graphics.pdf.component.StampAnnotation
+import android.os.ParcelFileDescriptor
+import android.os.SystemClock
+import androidx.pdf.EditablePdfDocument
+import androidx.pdf.EditsDraft
+import androidx.pdf.PdfWriteHandle
+import androidx.pdf.annotation.content.KeyedPdfAnnotation
+import java.io.File
+import java.util.concurrent.CopyOnWriteArrayList
+import kotlinx.coroutines.delay
+
+/**
+ * Google's library, whose answers come later than usual.
+ *
+ * What it does on the thread that asks holds that thread up here too, and what it does beside it
+ * only comes later: so nothing happens in an order that it couldn't happen in by itself.
+ */
+internal class Held(private val on: Inside, private val pen: Penned) {
+  /** What it's asked for on the way from the page to the file. */
+  enum class Step {
+    /**
+     * What's written on a page: before a save, right after it, and for the eraser and the lasso.
+     */
+    READ,
+
+    /** What was written, to be put into the PDF. */
+    APPLY,
+
+    /** The PDF, to be written to the file. */
+    WRITE,
+  }
+
+  private val real = checkNotNull(pen.sheet.model.editablePdfDocument)
+  private val slow = Slow()
+
+  /** Which step is held up, and for how long, in ms. */
+  @Volatile private var which: Step? = null
+  @Volatile private var time = 0L
+
+  /** The steps it was asked for since. */
+  private val asked = CopyOnWriteArrayList<Step>()
+
+  /** What happens in the middle of a step, on whatever thread that's on. */
+  @Volatile private var meanwhile: (() -> Unit)? = null
+
+  init {
+    put(slow)
+  }
+
+  /** Has the app ask this one. */
+  private fun put(document: EditablePdfDocument) {
+    val manager = checkNotNull(Its(pen.sheet.model).find("annotationsManager"))
+    val pages = Its(manager).get<Any>("annotationsRepository")
+    on.main {
+      pen.sheet.model.editablePdfDocument = document
+      Its(pages).set("document", document)
+    }
+  }
+
+  /** Holds this step up from now on, and does something in the middle of the first one. */
+  fun hold(step: Step?, ms: Long = 0, does: (() -> Unit)? = null) {
+    asked.clear()
+    meanwhile = does
+    time = ms
+    which = step
+  }
+
+  /** Waits until it's asked for this. */
+  fun comes(step: Step) {
+    val end = SystemClock.uptimeMillis() + LONGEST
+    while (step !in asked) {
+      check(SystemClock.uptimeMillis() < end) { "it never came to $step, only to $asked" }
+      SystemClock.sleep(1)
+    }
+  }
+
+  /** Has the app ask the library itself again. */
+  fun ends() {
+    which = null
+    put(real)
+  }
+
+  private fun begin(step: Step): Long {
+    val isHeld = step == which
+    asked += step
+    if (!isHeld) return 0
+    val does = meanwhile
+    meanwhile = null
+    if (does != null) does()
+    return time
+  }
+
+  private inner class Slow : EditablePdfDocument by real {
+    override suspend fun getAnnotationsForPage(pageNum: Int): List<KeyedPdfAnnotation> {
+      delay(begin(Step.READ))
+      return real.getAnnotationsForPage(pageNum)
+    }
+
+    override suspend fun applyEdits(editsDraft: EditsDraft): List<String> {
+      SystemClock.sleep(begin(Step.APPLY)) // the library does it on the thread that asks
+      return real.applyEdits(editsDraft)
+    }
+
+    @Suppress("MissingUseCall") // the save closes it
+    override fun createWriteHandle(): PdfWriteHandle = Writes(real.createWriteHandle())
+  }
+
+  private inner class Writes(private val theirs: PdfWriteHandle) : PdfWriteHandle by theirs {
+    override suspend fun writeTo(destination: ParcelFileDescriptor) {
+      delay(begin(Step.WRITE))
+      theirs.writeTo(destination)
+    }
+  }
+
+  companion object {
+    private const val LONGEST = 20_000L
+
+    /** Gives everything that's written in a file: on which page, from 0, and where on it. */
+    fun written(file: File): List<Pair<Int, RectF>> =
+      PdfRenderer(ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)).use { its ->
+        (0 until its.pageCount).flatMap { page ->
+          its.openPage(page).use { on ->
+            on.pageAnnotations.map { page to place(it.second) }
+          }
+        }
+      }
+
+    private fun place(its: Any): RectF =
+      when (its) {
+        is StampAnnotation -> its.bounds
+        is HighlightAnnotation -> RectF().also { all -> its.boundsList.forEach(all::union) }
+        else -> error("what's that: $its")
+      }
+  }
+}

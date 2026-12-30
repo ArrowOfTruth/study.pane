@@ -60,6 +60,12 @@ internal class Saves(private val desk: Desk, private val ground: Ground) {
   private var fails = 0
   private var isAsking = false
 
+  /** Whether it waits until what reads the PDF is there again. */
+  private var isWaking = false
+
+  /** Whether a save was asked for meanwhile. */
+  private var isAsked = false
+
   /** Says whether one is under way, or about to be. */
   fun isBusy(): Boolean = isWriting || after != null
 
@@ -70,6 +76,8 @@ internal class Saves(private val desk: Desk, private val ground: Ground) {
   fun look() {
     calm()
     val sheet = desk.sheet
+    // Not only once there's something to save: a page you turn to would stay empty
+    if (sheet.isGone() && !isBusy()) wake()
     if (!sheet.isChanged() && !desk.isOnItsWay() && !isUnsaved) return
     val now = SystemClock.uptimeMillis()
     if (firstInk == 0L) firstInk = now
@@ -93,7 +101,8 @@ internal class Saves(private val desk: Desk, private val ground: Ground) {
   fun save(then: (() -> Unit)? = null) {
     if (then != null) after = then
     val sheet = desk.sheet
-    if (isWriting || sheet.isApplyEditsInProgress) return // the one under way does it
+    if (isWaking) isAsked = true
+    if (isWriting || isWaking || sheet.isApplyEditsInProgress) return // the one under way does it
     main.removeCallbacks(again)
     if (desk.isOnItsWay() && waits < WAITS) {
       waits++
@@ -112,10 +121,37 @@ internal class Saves(private val desk: Desk, private val ground: Ground) {
       its?.invoke()
       return
     }
+    if (sheet.isGone()) {
+      isAsked = true
+      wake()
+      return
+    }
     isWriting = true
     isUnsaved = true
     ground.say(screen.getString(R.string.saving))
     if (undo == null) apply() else undo.before(::apply)
+  }
+
+  /**
+   * Has what reads the PDF start again, and then saves, if that was asked for.
+   *
+   * You can write on until then: nothing was taken from the page yet.
+   */
+  private fun wake() {
+    if (isWaking) return
+    isWaking = true
+    scope.launch {
+      val sheet = desk.sheet
+      val wrong = wrong { sheet.wake() }
+      val isNow = isAsked || after != null || !screen.isFront
+      isWaking = false
+      isAsked = false
+      if (isNow && wrong != null && (sheet.isChanged() || isUnsaved)) {
+        failed(wrong)
+      } else if (isNow) {
+        save()
+      }
+    }
   }
 
   private fun apply() {
@@ -150,7 +186,7 @@ internal class Saves(private val desk: Desk, private val ground: Ground) {
         handle.writeTo(out)
         out.fileDescriptor.sync()
       }
-      desk.paper.keep(part)
+      desk.paper.keep(part).also { desk.sheet.saved(desk.paper.file) }
     } finally {
       part.delete() // it's only still there if something went wrong
       wrong(handle::close)?.let { Log.w(TAG, "the library's own copy stays open", it) }

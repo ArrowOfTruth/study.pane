@@ -30,6 +30,8 @@
 # and for a save beside the screen (Saver), which stands in for the PDF
 -keep interface androidx.pdf.EditablePdfDocument { *; }
 -keep interface androidx.pdf.PdfDocument { *; }
+# and for when the program that reads the PDF has ended (Steady)
+-keepclassmembers class androidx.pdf.SandboxedPdfDocument { *; }
 # what the pen's native code (libgraphics-core.so) looks up by name when it's loaded, and calls.
 # The library asks for it itself, but only through -if rules, which R8 doesn't always follow: once
 # it left most of this out. left_out in build_app.py looks at what came out

@@ -15,6 +15,7 @@ import androidx.ink.authoring.InProgressStrokesView
 import androidx.pdf.PdfDocument
 import androidx.pdf.PdfWriteHandle
 import androidx.pdf.R as PdfR
+import androidx.pdf.SandboxedPdfDocument
 import androidx.pdf.annotation.AnnotationsView
 import androidx.pdf.annotation.content.PdfAnnotation
 import androidx.pdf.annotation.highlights.InProgressHighlightsView
@@ -25,6 +26,7 @@ import androidx.pdf.ink.WetStrokesViewTouchHandler
 import androidx.pdf.view.PdfView
 import androidx.pdf.viewer.fragment.R as ViewerR
 import androidx.test.espresso.idling.CountingIdlingResource
+import java.io.File
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -56,6 +58,9 @@ internal class Sheet : EditablePdfViewerFragment(), Lasso.Home {
 
   private val desk: Desk?
     get() = (activity as? WkshtActivity)?.desk
+
+  /** The PDF, as the library is to read and change it. */
+  private var steady: Steady? = null
 
   /** Counts the strokes that were started and aren't handed over yet. */
   private val strokes = CountingIdlingResource("strokes")
@@ -406,6 +411,8 @@ internal class Sheet : EditablePdfViewerFragment(), Lasso.Home {
 
   override fun onLoadDocumentSuccess(document: PdfDocument) {
     super.onLoadDocumentSuccess(document)
+    @Suppress("MissingUseCall") // the library closes the PDF, and close() the rest
+    steady = Steady(document as SandboxedPdfDocument).also(model::maybeInitialiseForDocument)
     isEditModeEnabled = true
     val desk = desk ?: return
     val pdf = pdf ?: return
@@ -476,6 +483,19 @@ internal class Sheet : EditablePdfViewerFragment(), Lasso.Home {
 
   // ---- saving
 
+  /** Says whether what reads the PDF has ended: a save has to wait until it's there again. */
+  fun isGone(): Boolean = steady?.isGone() == true
+
+  /** Has it start again, with all that was written. */
+  suspend fun wake() {
+    steady?.wake()
+  }
+
+  /** Hears that all that was written is in this file. */
+  suspend fun saved(file: File) {
+    steady?.saved(file)
+  }
+
   /**
    * Puts what was written into the PDF, beside the screen's own work.
    *
@@ -517,6 +537,7 @@ internal class Sheet : EditablePdfViewerFragment(), Lasso.Home {
   /** Lets go of what it had. */
   fun close() {
     pencil?.close()
+    steady?.release()
   }
 
   companion object {
