@@ -5,6 +5,7 @@ import android.graphics.RectF
 import android.os.Build
 import android.os.Bundle
 import android.util.SparseArray
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.ProgressBar
@@ -20,6 +21,7 @@ import androidx.pdf.annotation.AnnotationsView
 import androidx.pdf.annotation.content.PdfAnnotation
 import androidx.pdf.annotation.highlights.InProgressHighlightsView
 import androidx.pdf.annotation.highlights.WetHighlightsViewTouchHandler
+import androidx.pdf.annotation.highlights.models.HighlightState
 import androidx.pdf.ink.EditableDocumentViewModel
 import androidx.pdf.ink.EditablePdfViewerFragment
 import androidx.pdf.ink.WetStrokesViewTouchHandler
@@ -116,10 +118,17 @@ internal class Sheet : EditablePdfViewerFragment(), Lasso.Home {
    */
   private fun isMarking(): Boolean {
     val lights = lights ?: return false
-    if (desk?.run { rest.isDown } == true && mark(lights) in marks(lights)) return true
+    val isOn = desk?.run { rest.isDown || hand.isEnding() } == true
+    if (isOn && mark(lights) in marks(lights)) return true
+    return marking.isBusy(jobs().toSet())
+  }
+
+  /** Gives what the library is still finding out for its marks, in the order it began. */
+  private fun jobs(): List<Job> {
+    val lights = lights ?: return emptyList()
     val scope = History.find(type = LIGHTS, field = "viewScope", of = lights) as? CoroutineScope
-    val jobs = scope?.run { coroutineContext[Job] }?.children.orEmpty()
-    return marking.isBusy(jobs.drop(1).toSet()) // the first is there for as long as the view is
+    val all = scope?.run { coroutineContext[Job] }?.children.orEmpty()
+    return all.drop(1).toList() // the first is there for as long as the view is
   }
 
   /** Gives the mark the pen is on. */
@@ -127,6 +136,27 @@ internal class Sheet : EditablePdfViewerFragment(), Lasso.Home {
     val type = WetHighlightsViewTouchHandler::class.java
     val marker = History.find(type = LIGHTS, field = "touchHandler", of = lights) ?: return null
     return History.find(type = type, field = "currentAnnotationId", of = marker)
+  }
+
+  /** Says whether the library is still to find out if the mark the pen is on began on words. */
+  fun isAsking(): Boolean {
+    val lights = lights ?: return false
+    val its = marks(lights)[mark(lights)] as? HighlightState
+    return its?.isClaimed == false
+  }
+
+  /**
+   * Lets go of the mark along words the pen is on, at this touch: only its ink stays.
+   *
+   * The library stops asking too. An answer that came after that would count for the next stroke,
+   * whichever pen it's of: it could be only a mark then, or only ink, or nothing at all.
+   */
+  fun unmark(at: MotionEvent) {
+    jobs().lastOrNull()?.cancel() // the mark's own is the newest: no other can begin meanwhile
+    val off = MotionEvent.obtain(at)
+    off.action = MotionEvent.ACTION_CANCEL
+    (lights as? View)?.onTouchEvent(off)
+    off.recycle()
   }
 
   /** Gives the library's list of the marks that aren't on their page. */
@@ -176,6 +206,7 @@ internal class Sheet : EditablePdfViewerFragment(), Lasso.Home {
   fun go(to: Int) {
     val pdf = pdf
     if (!isReady || pdf == null) return
+    desk?.run { hand.settle() }
     isRising = false
     aim = to.coerceIn(0, pages - 1)
     desk?.run { side.asked(aim) }
@@ -313,6 +344,7 @@ internal class Sheet : EditablePdfViewerFragment(), Lasso.Home {
    */
   fun step(forward: Boolean) {
     if (undo == null) return
+    desk?.run { hand.settle() }
     steps.add(forward)
     if (steps.size == 1) next()
     pause()

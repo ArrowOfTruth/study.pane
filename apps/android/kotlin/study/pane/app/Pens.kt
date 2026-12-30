@@ -32,12 +32,14 @@ import kotlinx.coroutines.launch
  * The pens: the one in use, with any width and color, and your favorites, in a bar that scrolls.
  *
  * The eraser is first in it. At its end are the button for the next bar, and the +. The library's
- * own row does the work out of sight, so it and the PDF always agree. `changed` hears that another
- * tool is picked, and that there's something else to undo or redo.
+ * own row does the work out of sight, so it and the PDF always agree. `changes` hears that another
+ * tool is about to be picked, and `changed` that one is, and that there's something else to undo or
+ * redo.
  */
 internal class Pens(
   private val screen: AppCompatActivity,
   toolbar: AnnotationToolbarView,
+  private val changes: () -> Unit,
   private val changed: () -> Unit,
 ) {
   /** The bar. */
@@ -189,6 +191,7 @@ internal class Pens(
   }
 
   private fun update(to: AnnotationToolbarState) {
+    changes()
     val pen = if (kind == Ink.LIGHT) Ink.PEN else kind
     tools.updateState(
       to.copy(
