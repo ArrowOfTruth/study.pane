@@ -14,12 +14,17 @@ A release is a push to the branch release, which always is at the version that's
   into main right after it's out. Until it is, nothing else can be released.
 - every test has passed on this very commit, in one run, which marked it (READY). GitHub's own
   computers give that mark, and nobody else's counts. The packages of that run are what goes out.
+- it's in main, or was marked so main can have it: nothing in it was risky, or the human developer
+  said yes to it (risky.py). That's where a person decides, also for an urgent correction. What's
+  in main can go out by itself.
+- no test had to be tried a second time, unless why it does is known (tests/helpers/
+  known.tries.json).
+- the last version is a day old, unless something could be lost until this is out, or it corrects
+  a security fault (the footers Urgent and Security, changelog.py).
 - something that's installed changed since the last version (installed.py).
-
-It can't see whether the human developer said yes. The hook before a push asks for that, and
-GitHub itself, once an approval is asked for in the environment that has the key.
 """
 
+import datetime as dt
 import json
 import re
 import subprocess
@@ -36,11 +41,15 @@ from where import utf8
 READY = (
     'every test passed, so it can be released'  # the mark, which the last job of tests.yml gives
 )
+GATE = 'tested, so main can have it'  # and the one that main's protection asks for, by this name
 BOT = 'github-actions[bot]'
 FLOW = '.github/workflows/tests.yml'
 BRANCH = 'release'
 NONE = '0' * 40
 SAME = "nothing that's installed changed since"
+DAILY = 'there is one release a day at most, and the last one is'
+DAY = dt.timedelta(days=1)
+KNOWN = PANE / 'tests/helpers/known.tries.json'
 
 
 def api(path: str) -> Any:  # noqa: ANN401 - whatever GitHub answers
@@ -57,6 +66,36 @@ def forward(old: str, new: str) -> bool:
         check=False,
     )
     return p.returncode == 0
+
+
+def allowed(commit: str) -> bool:
+    """Say whether main has a commit, or can have it: then a person has seen what's risky in it."""
+    if forward(commit, 'origin/main'):
+        return True
+    marks = api(f'commits/{commit}/statuses?per_page=100') or []
+    its = next((x for x in marks if x['context'] == GATE), None)
+    return its is not None and (its['state'], its['creator']['login']) == ('success', BOT)
+
+
+def tried_again(run: int) -> list[str]:
+    """Return the tests that were tried again in a run without anyone knowing why they have to."""
+    import github  # noqa: PLC0415 - it needs this file itself
+
+    known = json.loads(KNOWN.read_text(encoding='utf-8'))['tests']
+    return sorted({x['test'] for x in github.tries(run)} - set(known))
+
+
+def now() -> dt.datetime:
+    """Return the time it is, as a version has it."""
+    return dt.datetime.now(dt.UTC)
+
+
+def too_soon(tag: str, new: str) -> bool:
+    """Say whether the last version is less than a day old, and nothing since can't wait."""
+    made = dt.datetime.strptime(tag, 'v%Y.%m.%d.%H%M').replace(tzinfo=dt.UTC)
+    since = f'{tag}..{new}'
+    waits = not any(package.footers(x, since, git) for x in (package.URGENT, package.SECURITY))
+    return now() - made < DAY and waits
 
 
 def passed(commit: str) -> tuple[int, str, str]:
@@ -94,11 +133,17 @@ def wrong(new: str, old: str) -> tuple[str, list[str]]:
         out.append('release is there already')
     if not forward(old, 'origin/main'):
         out.append(f'main lacks something that release has ({old[:12]}): merge it into main first')
-    _, version, why = passed(new)
+    if not allowed(new):
+        out.append("it isn't in main, and nobody said that main can have it (risky.py)")
+    run, version, why = passed(new)
     out += [why] if why else []
+    if run and (again := tried_again(run)):
+        out.append(f'tried a second time, and nobody knows why: {", ".join(again)}')
     tag = installed.last(new)
     if tag and version and version <= tag[1:]:
         out.append(f"its packages, {version}, aren't newer than {tag[1:]}, which is out")
+    if tag and too_soon(tag, new):
+        out.append(f'{DAILY} {tag[1:]}')
     if tag and installed.code(tag) == installed.code(new) and not installed.newer(tag, new):
         out.append(f'{SAME} {tag[1:]}')
     return version, out
@@ -122,9 +167,10 @@ def main(a: list[str]) -> None:
         sys.exit(__doc__)
     new = git('rev-parse', f'{a[0]}^{{commit}}')
     version, why = wrong(new, a[1] if len(a) == 2 else stands(installed.last(new)))
-    if len(a) == 1 and (same := [x for x in why if x.startswith(SAME)]):
-        print(f'A release would be refused, since {same[0]}. The rest is rehearsed all the same.')
-        why = [x for x in why if x not in same]
+    if len(a) == 1 and (later := [x for x in why if x.startswith((SAME, DAILY))]):
+        for x in later:
+            print(f'A release would be refused, since {x}. The rest is rehearsed all the same.')
+        why = [x for x in why if x not in later]
     if why:
         sys.exit('\n'.join([f'{new[:12]} may not be released:', *(f'- {x}' for x in why)]))
     if not forward(new, 'origin/main'):

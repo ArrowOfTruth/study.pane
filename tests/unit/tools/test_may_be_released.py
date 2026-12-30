@@ -1,17 +1,19 @@
 """Tests of tools/release/may_be_released.py: every way in that isn't a release is refused."""
 
+import datetime as dt
 import json
 import re
 import subprocess
 from typing import Any, override
 
+import github  # it's read before anything here is made up
 import may_be_released as may
 from standins import PANE, Commits, Programs
 
 RUN = f'https://github.com/{may.REPO}/actions/runs/7'
 NEXT = '2026.1203.917'  # as the installer has it, and the tag that comes of it below
 VERSION = '2026.12.03.0917'
-REAL = subprocess.run
+REAL, NOW = subprocess.run, may.now
 
 
 class Release(Commits):
@@ -40,6 +42,14 @@ class Release(Commits):
             'conclusion': 'success',
         }
         self.marked = True
+        self.gate: dict[str, Any] = {**self.mark, 'context': may.GATE}
+        self.tried: list[str] = []
+        self.known: dict[str, Any] = {}
+        known = self.folder / 'known.json'
+        known.write_text('{"tests": {}}')
+        self.time = dt.datetime(2026, 12, 3, 12, tzinfo=dt.UTC)
+        self.instead(may, now=lambda: self.time, KNOWN=known)
+        self.instead(github, tries=lambda run: [{'test': x} for x in self.tried if run])
         self.programs = Programs(self.github)
         self.instead(may.subprocess, run=self.go)
 
@@ -51,7 +61,12 @@ class Release(Commits):
         """Answer as GitHub does."""
         if words[-1].endswith('/statuses?per_page=100'):
             other = {**self.mark, 'context': 'another'}
-            return json.dumps([other, self.mark] if self.marked else [other])
+            its = [
+                other,
+                *([self.mark] if self.marked else []),
+                *([self.gate] if self.gate else []),
+            ]
+            return json.dumps(its)
         return json.dumps(self.run_of) if words[-1].endswith('/runs/7') else 1
 
     def main_is(self, commit: str) -> None:
@@ -60,11 +75,13 @@ class Release(Commits):
 
     def refused(self, says: str, new: str = '', old: str = '') -> None:
         """Check that a push to release is refused, and that it says why."""
+        may.KNOWN.write_text(json.dumps({'tests': self.known}))
         self.stops(says, may.main, [new or self.new, old or self.old])
         self.assertNotIn('version ', self.printed.getvalue())
 
     def test_one_that_passed(self) -> None:
         """What passed every test can be released, under the version of its packages."""
+        self.gate = {}  # it's in main, which had asked for that
         may.main([self.new, self.old])
         self.assertEqual(self.printed.getvalue(), f'version {VERSION}\n')
 
@@ -96,6 +113,51 @@ class Release(Commits):
         self.main_is(self.old)
         may.main([self.new, self.old])
         self.assertIn('merge it into main as soon as', self.printed.getvalue())
+
+    def test_one_that_nobody_said_yes_to(self) -> None:
+        """An urgent correction goes through the same gate as main, before it goes out."""
+        self.main_is(self.old)
+        its = self.gate
+        for gate in (
+            {},
+            {**its, 'state': 'failure'},
+            {**its, 'creator': {'login': 'ArrowOfTruth'}},
+        ):
+            self.gate = gate
+            self.refused("it isn't in main, and nobody said that main can have it")
+
+    def test_a_second_try(self) -> None:
+        """A test that passed only when it was tried again stops it, until it's known why."""
+        self.tried = ['rub', 'front', 'rub']
+        self.refused('tried a second time, and nobody knows why: front, rub')
+        self.known = {'rub': {'why': 'x'}}
+        self.refused('nobody knows why: front')
+        self.known['front'] = {'why': 'y'}
+        may.KNOWN.write_text(json.dumps({'tests': self.known}))
+        may.main([self.new, self.old])
+        self.assertIn(f'version {VERSION}', self.printed.getvalue())
+
+    def test_one_a_day(self) -> None:
+        """Not another one within a day, but for what could be lost until it's out."""
+        self.time = dt.datetime(2026, 12, 3, 11, 59, tzinfo=dt.UTC)
+        self.refused('one release a day at most, and the last one is 2026.12.02.1200')
+        self.git('remote', 'add', 'origin', str(self.at))
+        may.main([self.new])
+        said = self.printed.getvalue()
+        self.assertIn('would be refused, since there is one release a day', said)
+        for footer in ('Urgent: what you write', 'Security: a page could read a file'):
+            self.git('checkout', '-q', '--detach', self.new)
+            its = self.commit(f'fix: the pen\n\n{footer}')
+            self.run_of['head_sha'] = its
+            may.main([its, self.old])
+        self.assertGreaterEqual(NOW(), dt.datetime(2026, 12, 30, tzinfo=dt.UTC))
+
+    def test_each_known_second_try_says_why(self) -> None:
+        """The list has the cause of each, the day, and the work that found it."""
+        its = json.loads((PANE / 'tests/helpers/known.tries.json').read_text(encoding='utf-8'))
+        self.assertEqual(
+            [k for k, x in its['tests'].items() if set(x) != {'why', 'since', 'refs'}], []
+        )
 
     def test_a_commit_that_has_not_passed(self) -> None:
         """No mark, one that isn't GitHub's, and one that leads to no good run of this commit."""
