@@ -3,6 +3,7 @@ package study.pane.app
 import android.content.SharedPreferences
 import android.view.View
 import android.view.ViewGroup
+import android.view.inspector.WindowInspector
 import androidx.core.content.edit
 
 /**
@@ -17,6 +18,7 @@ internal class Toolbox(private val on: Inside) {
   /** Does all of it. */
   fun run() {
     on.wait("a pen in use") { pens.now() != null }
+    roles()
     adds()
     kinds()
     erases()
@@ -38,6 +40,36 @@ internal class Toolbox(private val on: Inside) {
 
   private fun all() = on.main { favorites.pens }
 
+  /** All on the bar are buttons to a screen reader, and so is all in the box for a pen. */
+  private fun roles() {
+    val buttons = { views: List<View> ->
+      on.main {
+        for (view in views) {
+          val its = view.createAccessibilityNodeInfo()
+          check("${its.className}" == Fingers.BUTTON) { "${its.contentDescription}: no button" }
+        }
+      }
+    }
+    val row = Its(pens).get<ViewGroup>("row")
+    buttons(List(row.childCount) { row.getChildAt(it) })
+    favorite(1, View::performLongClick)
+    val pen = all().first()
+    val kinds = Ink.KINDS.map { shown(Ink.name(it)) }
+    buttons(kinds + listOf(CANCEL, "Done").map(::shown))
+    val picked = { on.main { Ink.KINDS.filterIndexed { i, _ -> kinds[i].isSelected } } }
+    check(picked() == listOf(pen.kind)) { "picked: ${picked()}, and not ${pen.kind}" }
+    val other = Ink.KINDS.first { it != pen.kind }
+    on.press(Ink.name(other))
+    check(picked() == listOf(other)) { "then it's ${picked()}, and not $other" }
+    on.press(CANCEL)
+  }
+
+  private fun shown(name: String): View =
+    on.until(name) {
+      // the one in front first: the bar behind it has a pen too
+      WindowInspector.getGlobalWindowViews().asReversed().firstNotNullOfOrNull { on.find(it, name) }
+    }
+
   /** One that's there already isn't there twice. */
   private fun adds() {
     val had = all()
@@ -45,7 +77,7 @@ internal class Toolbox(private val on: Inside) {
     on.press("Add")
     check(all() == had) { "it's there twice" }
     favorite(1, View::performLongClick)
-    on.press("Cancel")
+    on.press(CANCEL)
   }
 
   /** Another kind of pen keeps the color, and going back loses nothing. */
@@ -137,7 +169,7 @@ internal class Toolbox(private val on: Inside) {
     on.press(SWAP)
     on.main { Its(pens).call("bars") }
     on.press("Remove this bar")
-    on.press("Cancel")
+    on.press(CANCEL)
     on.main { Its(pens).call("bars") }
     on.press("Remove this bar")
     on.press(REMOVE)
@@ -165,6 +197,7 @@ internal class Toolbox(private val on: Inside) {
   }
 
   private companion object {
+    const val CANCEL = "Cancel"
     const val MORE = "Add another favorites bar"
     const val REMOVE = "Remove"
     const val SWAP = "Swap favorites bars (2 of 2)"

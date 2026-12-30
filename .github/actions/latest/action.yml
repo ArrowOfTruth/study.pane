@@ -4,6 +4,9 @@ inputs:
   first:
     description: whether this is the run's first job and takes the newest
     default: 'false'
+  take:
+    description: whether the first job takes newer versions. A commit that's to be released keeps the ones it has
+    default: 'true'
   node:
     description: whether the job uses Node
     default: 'true'
@@ -27,7 +30,8 @@ runs:
       shell: bash
       env:
         GH_TOKEN: '${{ github.token }}'
-      run: python3 tools/build/updates.py set-up
+        TAKE: '${{ inputs.take }}'
+      run: '[ "$TAKE" != true ] || python3 tools/build/updates.py set-up'
     - name: ask which Python and Node
       id: ask # the ones in tools/build/set.up.json, so every computer of the run has the same
       shell: bash
@@ -48,8 +52,9 @@ runs:
       shell: bash
       env:
         GH_TOKEN: '${{ github.token }}'
+        TAKE: '${{ inputs.take }}'
       run: |
-        python tools/build/updates.py latest
+        [ "$TAKE" != true ] || python tools/build/updates.py latest
         git diff > "$RUNNER_TEMP/latest.patch"; git diff --stat
     - name: hand them to the other jobs
       if: inputs.first == 'true'
@@ -57,4 +62,5 @@ runs:
       with:
         name: newest-versions
         path: '${{ runner.temp }}/latest.patch'
+        overwrite: true # a rehearsal of a release has two such jobs, and both change nothing
         retention-days: 14 # as long as this repo keeps its runs

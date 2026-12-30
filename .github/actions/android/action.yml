@@ -60,6 +60,14 @@ runs:
       if: inputs.sign != 'true'
       shell: bash # this too: the last step waits for it
       run: (pip install -q --no-deps -r tests/helpers/requirements.txt > "$RUNNER_TEMP/pip.txt" 2>&1; echo $? > "$RUNNER_TEMP/pip.over") &
+    - name: make Android's folders this computer's user's, so what an earlier run kept can be unpacked
+      if: inputs.sign != 'true'
+      shell: bash
+      # they come with GitHub's computers, and are root's. Unpacking into them put every file there and still counted as failed (found 2026.12.30), so each branch kept its own 2.5 GB again
+      run: |
+        for part in build-tools platforms platform-tools emulator system-images; do
+          [ ! -e "$ANDROID_HOME/$part" ] || sudo chown -R "$(id -u):$(id -g)" "$ANDROID_HOME/$part"
+        done
     - name: get Android's tools from an earlier run
       id: kept # from an earlier run, in GitHub's free storage, so a slow download from Google holds nothing up
       if: inputs.sign != 'true'

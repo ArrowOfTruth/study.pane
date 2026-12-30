@@ -225,6 +225,7 @@ internal class WkshtActivity : AppCompatActivity() {
     if (desk == null) {
       finish()
     } else {
+      desk.hand.settle()
       desk.rub.finish()
       desk.saves.save(::finish)
     }

@@ -63,6 +63,7 @@ internal open class Box protected constructor(protected val activity: Activity) 
     text(words = words, size = size, color = R.color.text).apply {
       setTypeface(null, Typeface.BOLD)
       gravity = Gravity.CENTER
+      accessibilityDelegate = Look.Button
       setOnClickListener { then() }
     }
 

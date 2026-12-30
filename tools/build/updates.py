@@ -13,7 +13,7 @@ safe", and don't make the wait longer or shorter.
     python tools/build/updates.py                      what's newer than what the last build had,
         what waits, and what has a known security flaw (seconds; changes nothing)
     python tools/build/updates.py latest         take the newest of everything that has waited.
-        tools/release/github.py check does it first, and so does GitHub at every push to main
+        tools/release/github.py check does it first, and so does GitHub each night
     python tools/build/updates.py flaws          only the known security flaws in what's used
     python tools/build/updates.py let-in <name> <version> <why> <yes>     take one version without
         the wait, such as one that corrects a security flaw. <yes> is what the human developer

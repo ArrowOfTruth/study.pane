@@ -6,7 +6,16 @@
 import {apart} from './apart.ts';
 import {app, state} from './app.ts';
 import {bar, plural} from './chapters.ts';
-import {BACK, NEXT, PLAY, el, focused, icon, shown as present} from './el.ts';
+import {
+  BACK,
+  NEXT,
+  PLAY,
+  aloud,
+  el,
+  focused,
+  icon,
+  shown as present,
+} from './el.ts';
 import {menus} from './menus.ts';
 import {act, enlarge, fit} from './panel.ts';
 import {parts} from './parts.ts';
@@ -671,20 +680,16 @@ function reveal(pick?: number) {
   draw1(true);
   sayAnswer();
 }
-/**
- * Tell a screen reader what no focus says: the answer once it shows, and the
- * next question once it's graded (main.html has the line).
- */
-function aloud(said: readonly string[]) {
-  document.querySelector('#said')?.replaceChildren(el('p', said.join(' ')));
-}
 /** What these parts of the card say, one after the other. */
 const wordsIn = (q: string) =>
   [...sure(root).querySelectorAll(q)].map(e => e.textContent);
 /** A picture says what it is, where there are no words. */
 const pictures = (q: string) =>
   [...sure(root).querySelectorAll<HTMLImageElement>(q)].map(i => i.alt);
-/** The right choice and yours, the answer, and its note. */
+/**
+ * What no focus says: the answer once it shows, with the right choice and yours
+ * and its note.
+ */
 function sayAnswer() {
   const [right] = wordsIn('.choice.right .what');
   const said = [

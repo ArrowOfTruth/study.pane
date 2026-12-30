@@ -13,9 +13,11 @@ an older one is deleted, and never changed. Every version's code stays marked wi
                                                           uninstall it. Then the same with the one
                                                           that's out (tests/smoke/windows/)
     python tools/build/package.py notes               what the next release would say, as it is now
-    python tools/build/package.py release <folder>    on GitHub: that installer, the signed app,
-        and version.json, which the installed pane and the app look at, as the newest release. Only
-        when something in them changed since the last one
+    python tools/build/package.py release <folder>    on GitHub, and only for the branch release:
+        that installer, the signed app, and version.json, which the installed pane and the app look
+        at, as the newest release. Only when something in them changed since the last one
+    python tools/build/package.py rehearse <folder>   the same up to there, with an app that isn't
+        signed yet: everything is looked at and written, and nothing is released
 
 electron-builder makes the installer (MIT license, free). installer/ has what it's told, and
     package-lock.json the fingerprint of every part of it (without npm's "deprecated" lines, which
@@ -26,7 +28,9 @@ no administrator. Courses and progress stay in the courses' folder, and settings
         of is looked up, nothing is installed (tools/build/updates.py)
     python tools/build/package.py test
 
-The workflow (.github/workflows/tests.yml) does this after a push to main that passed every test.
+The workflow .github/workflows/release.yml does this after a push to release, with the very
+packages that passed every test. Their version is when they were made, and the release has the same
+one.
 """
 
 import json
@@ -44,6 +48,7 @@ from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'tests/helpers'))
 import build_pages
+import installed
 import passed_tests as tested
 import updates
 from repo import PANE, PROGRAM, REPO, git
@@ -55,6 +60,7 @@ CODE = (
     'apps/shared',
     'tools/build/get_program.py',  # it names the Electron that goes out
 )  # what the pane is made from
+BRANCH = 'refs/heads/release'  # the one branch whose push releases, always at what's out
 KEEP = 5  # how many releases stay, the new one counted (the human developer, 2026.12.29)
 OWN = re.compile(r'v\d{4}\.\d\d\.\d\d\.\d{4}')  # what a release of the pane is called
 INSTALLER = PANE / 'tools/build/installer'
@@ -75,6 +81,9 @@ KINDS = {
     # what of https://keepachangelog.com/en/1.1.0/ a commit's type says. The other types change
     # nothing for whoever uses it
 }
+NEWER = 'Changed'  # and where a newer part goes that others made
+SECURITY = 'Security'  # what a footer of that name says: the security fault that a commit corrects
+URGENT = 'Urgent'  # and this one: what could be lost until the version with this commit is out
 OURS = {'build', 'environments', 'privacy', 'release', 'standards', 'tests', 'tools'}
 # scopes that are only about how it's made: whoever uses it notices nothing
 WORDS = PANE / 'tools/build/release.notes.json'
@@ -94,10 +103,13 @@ def titles(log: str) -> list[str]:
     return out
 
 
-def changes(titles: list[str]) -> str:
+def changes(
+    titles: list[str], newer: list[str] | None = None, safer: list[str] | None = None
+) -> str:
     """Return what changed, for people, from the commits' titles (Conventional Commits).
 
-    One that breaks something comes first.
+    One that breaks something comes first. newer: the newer parts, in words. safer: what the
+    footers say of security.
     """
     its: dict[str, list[str]] = {k: [] for k in KINDS}
     first: list[str] = []
@@ -109,6 +121,8 @@ def changes(titles: list[str]) -> str:
         to = first if m[3] else its[kind] if kind is not None else None
         if to is not None:
             to.append(f'- {m[2] + ": " if m[2] else ""}{m[4][0].upper() + m[4][1:]}')
+    its[NEWER] += [f'- {x}' for x in newer or []]
+    its[SECURITY] = [f'- {x[0].upper()}{x[1:]}' for x in safer or []]
     return '\n\n'.join(
         '\n'.join([f'### {k}', '', *v])
         for k, v in {'Changed, and works another way now': first, **its}.items()
@@ -116,24 +130,76 @@ def changes(titles: list[str]) -> str:
     )
 
 
-def history(tag: str, git: Callable[..., Any] = git) -> str:
-    """Every version so far, the newest first, with what changed in each. tag: this one."""
-    tags = [
-        x
-        for x in git('tag', '--list', 'v2*', '--sort=-refname', '--merged', 'HEAD').split()
-        if x != tag
+def named(newer: list[installed.Newer]) -> list[str]:
+    """Return the newer parts in words, each with both versions: a line for each place."""
+    where = {
+        '': [x for x in newer if x[0] == installed.ELECTRON],
+        "The Android app's libraries: ": [x for x in newer if ':' in x[0]],
+        'What makes the packages: ': [x for x in newer if x[0] in installed.MAKERS],
+    }
+    return [
+        says + '; '.join(f'{part}, from {was} to {now}' for part, was, now in its)
+        for says, its in where.items()
+        if its
     ]
+
+
+def reason(titles: str, newer: list[str], safer: list[str], urgent: list[str]) -> str:
+    """Return why there's a release, or ''. titles: what changes() makes of the titles alone."""
+    if urgent:
+        return f'it corrects what could be lost: {"; ".join(urgent)}'
+    if safer:
+        return 'it corrects a security fault'
+    if titles:
+        return 'the pane itself changed'
+    return 'it has newer parts' if newer else ''
+
+
+def footers(name: str, commits: str, git: Callable[..., Any]) -> list[str]:
+    """Return what the commits say in the footers of this name, each once."""
+    said = git('log', f'--format=%(trailers:key={name},valueonly)', commits).splitlines()
+    return list(dict.fromkeys(x.strip() for x in said if x.strip()))
+
+
+def heading(tag: str) -> str:
+    """Return a version's heading, with its day. '': what isn't released yet."""
+    return f'## [{tag[1:]}] - {tag[1:11].replace(".", "-")}' if tag else '## [Unreleased]'
+
+
+def released(git: Callable[..., Any] = git) -> list[str]:
+    """Return the tags of the releases that are in this commit, the newest first."""
+    said = git('tag', '--list', 'v2*', '--sort=-refname', '--merged', 'HEAD')
+    return str(said).split()
+
+
+def history(
+    tag: str,
+    git: Callable[..., Any] = git,
+    newer: Callable[[str, str], list[installed.Newer]] = installed.newer,
+    unknown: str = '',
+) -> str:
+    """Every version so far, the newest first, with what changed in each.
+
+    tag: this one, or '' for what isn't released yet. unknown: a tag that's left out, as if it
+    weren't there yet.
+    """
+    tags = [x for x in released(git) if x not in (tag, unknown)]
     out = []
     for new, old in zip([tag, *tags], [*tags, None], strict=False):
         at = 'HEAD' if new == tag else new
-        says = changes(titles(git('log', '--format=%H %s', f'{old}..{at}' if old else at)))
-        out.append(f'## {new[1:]}\n\n{says or "Nothing that you would notice."}')
+        commits = at if old is None else f'{old}..{at}'
+        its = titles(git('log', '--format=%H %s', commits))
+        parts = [] if old is None else named(newer(old, at))
+        safer, urgent = (footers(x, commits, git) for x in (SECURITY, URGENT))
+        why = reason(changes(its), parts, safer, urgent)
+        says = changes(its, parts, safer) or 'Nothing that you would notice.'
+        out.append('\n\n'.join([heading(new), *([f'Reason: {why}.'] if why else []), says]))
     return '\n\n'.join(out)
 
 
 def notes() -> None:
     """Print what the next release says, and find words for a commit that isn't there."""
-    print(f'{NOTES}\n{history(time.strftime("v%Y.%m.%d.%H%M"))}')
+    print(f'{NOTES}\n{history("")}')
     there = set(git('log', '--format=%H').split())
     if lost := json.loads(WORDS.read_text(encoding='utf-8')).keys() - there:
         sys.exit(f'{WORDS.name} has words for no commit of this branch: {", ".join(sorted(lost))}')
@@ -315,10 +381,10 @@ def attempt(at: Path, old: Path) -> None:
     return None
 
 
-def about(apk: Path) -> dict[str, Any]:
-    """version.json, for an app."""
+def about(apk: Path, signed: bool = True) -> dict[str, Any]:
+    """version.json, for an app. signed: whether it has to be, with the key in use."""
     b = tested.builder()
-    if b.signer(apk) != b.SIGNER:
+    if signed and b.signer(apk) != b.SIGNER:
         sys.exit(
             'The app is signed with another key than the one in use, so no tablet would '
             'take it. Nothing was released.'
@@ -365,16 +431,72 @@ def tidy(new: str) -> list[str]:
     return gone
 
 
-def release(at: Path) -> None:
-    """Release what's in this folder, unless nothing in it changed."""
-    now = {**about(at / NAMES[1]), 'windows': json.loads((at / 'windows.json').read_text())}
+def tag_of(version: str) -> str:
+    """Return what a release is called, by the version of its installer.
+
+    2026.1225.930 is v2026.12.25.0930.
+    """
+    year, day, minute = map(int, version.split('.'))
+    return f'v{year}.{day // 100:02}.{day % 100:02}.{minute:04}'
+
+
+def elsewhere() -> str:
+    """Return why this run may not release anything, or ''.
+
+    Only a push to the branch release does, and only while its commit is the newest there: a run
+    from before that's started again would put an older version out as the newest.
+    """
+    if (os.environ.get('GITHUB_EVENT_NAME'), os.environ.get('GITHUB_REF')) != ('push', BRANCH):
+        return 'Only a push to the branch release releases anything'
+    there = git('ls-remote', 'origin', BRANCH).split('\t')[0]
+    if there != os.environ['GITHUB_SHA']:
+        return f'The branch release is at {there[:12] or "nothing"} now, and not at this commit'
+    return ''
+
+
+def ready(at: Path, signed: bool = True) -> str:
+    """Write what the release in this folder says, and return what it's called.
+
+    '' when nothing in it changed since the last one. signed: False in a rehearsal, which goes on
+    then too.
+    """
+    now = {
+        **about(at / NAMES[1], signed),
+        'windows': json.loads((at / 'windows.json').read_text()),
+    }
+    if why := tested.builder().check(at / NAMES[1]):
+        sys.exit(f'The app {why}. Nothing was released.')
+    if now['windows']['pane'] != now['pane']:
+        sys.exit("The installer is of other code than this commit's. Nothing was released.")
     with tempfile.TemporaryDirectory() as t:
         had = latest(t)
     if all(had.get(k) == now[k] for k in made()):
-        return print('Nothing in the packages changed, so the last ones stay.')
+        print('Nothing in the packages changed, so the last ones stay.')
+        if signed:
+            return ''
+    tag, tags = tag_of(now['windows']['version']), released()
+    if tags and tag <= tags[0]:
+        sys.exit(f"{tag} isn't newer than {tags[0]}, which is out. Nothing was released.")
     (at / NAMES[2]).write_text(json.dumps(now, indent=1) + '\n', encoding='utf-8')
-    tag = time.strftime('v%Y.%m.%d.%H%M')
     (at / 'notes.md').write_text(f'{NOTES}\n{history(tag)}\n', encoding='utf-8')
+    return tag
+
+
+def rehearse(at: Path) -> None:
+    """Do all that comes before a release, and end there."""
+    tag = ready(at, signed=False)
+    for n in (*NAMES, 'notes.md'):
+        print(f'{n}: {(at / n).stat().st_size:,} bytes, {tested.sha(at / n)[:12]}')
+    print((at / 'notes.md').read_text(encoding='utf-8').split('\n## ', 2)[1])
+    print(f'It ends here. A release would be {tag} now.')
+
+
+def release(at: Path) -> None:
+    """Release what's in this folder, unless nothing in it changed."""
+    if why := elsewhere():
+        sys.exit(f'{why}. Nothing was released.')
+    if not (tag := ready(at)):
+        return
     gh(
         'release',
         'create',
@@ -391,7 +513,6 @@ def release(at: Path) -> None:
     print(f'{tag} is the latest now.', flush=True)
     if gone := tidy(tag):
         print(f'Gone: {", ".join(gone)}')
-    return None
 
 
 def test() -> None:
@@ -446,10 +567,14 @@ def test() -> None:
         'v2026.01.01.0300..v2026.01.02.0300': '2 docs: b',
         'v2026.01.01.0300': '1 feat: a',
     }
-    said = history('v2026.01.03.0300', lambda *a: fake[a[0] if a[0] == 'tag' else a[-1]])
+
+    def says(*a: str) -> str:
+        return '' if 'trailers' in a[1] else fake[a[0] if a[0] == 'tag' else a[-1]]
+
+    said = history('v2026.01.03.0300', says, lambda *_: [])
     assert (
-        [x for x in said.splitlines() if x[:3] == '## ']
-        == ['## 2026.01.03.0300', '## 2026.01.02.0300', '## 2026.01.01.0300']
+        [x[3:19] for x in said.splitlines() if x[:3] == '## ']
+        == ['[2026.01.03.0300', '[2026.01.02.0300', '[2026.01.01.0300']
         and '- C' in said
         and 'Nothing that' in said
         and '- A' in said
@@ -468,6 +593,9 @@ def test() -> None:
     print('package.py: all right')
 
 
+DOES = {'windows': windows, 'older': older, 'rehearse': rehearse, 'release': release}
+
+
 def main(a: list[str]) -> None:
     """Do what the command says."""
     if a == ['test']:
@@ -478,8 +606,8 @@ def main(a: list[str]) -> None:
         lock(a[1])
     elif len(a) == 3 and a[0] == 'try-installer':
         attempt(Path(a[1]).resolve(), Path(a[2]).resolve())
-    elif len(a) == 2 and a[0] in ('windows', 'older', 'release'):
-        {'windows': windows, 'older': older, 'release': release}[a[0]](Path(a[1]).resolve())
+    elif len(a) == 2 and a[0] in DOES:
+        DOES[a[0]](Path(a[1]).resolve())
     else:
         sys.exit(__doc__)
 

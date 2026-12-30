@@ -1,0 +1,4 @@
+{
+  "about": "Tests that now and then need a second try, and why: only once the cause is known, and it lies in what the test runs on and not in the pane or the app. A release is refused when any other one needed a second try (tools/release/may_be_released.py). A new line is an exception to a check, so it needs the human developer's yes. Each: { why: the cause, in words, since: the day it was found, refs: the work that found it }.",
+  "tests": {}
+}

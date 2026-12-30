@@ -85,7 +85,11 @@ declare global {
     wanted?: number;
     /** Present was pressed, and the window fills the screen. */
     present?: () => void;
+    /** It was pressed before anything waited for it. */
+    isAsked?: boolean;
     presented?: () => void;
+    /** The window is out of the full screen again. */
+    left?: () => void;
     /** The boxes over a page. */
     spots?: {readonly away: () => void} | null;
   }

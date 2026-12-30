@@ -1,5 +1,6 @@
 // What a screen reader is told: that a save failed, and nothing when it worked,
-// a flashcard's answer and the next question, and what the vid's button does.
+// a flashcard's answer and the next question, how Sync and Add went, and what
+// the vid's button does.
 import {ipcMain} from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -116,6 +117,43 @@ export const run: WindowTest['run'] = async t => {
   await told('with its note', 'The front loop At the front.');
   await press('[data-k=g4]');
   await told('and at the end, that that was all', "That's all that was ready.");
+
+  // Sync by its key: with the menu open, the keyboard is on its own line there
+  await js(m, "tools.open('calendar')");
+  await calm();
+  await forget();
+  await js(m, "act('sync')");
+  await until(async () => (await heard()).includes(' / '));
+  await told('Sync says that it began, and how it went', 'Syncing / Saved');
+
+  // Add files, one of two that can't be added
+  ipcMain.removeHandler('add');
+  ipcMain.handle('add', (_, what: unknown) => {
+    const x = {id: 'slides', label: 'Slides', says: 'Nothing is made.'};
+    const row = (id: string) => ({id, name: `${id}.pptx`, choices: [x]});
+    return what === 'choose'
+      ? {rows: [row('a'), row('b')], places: {}}
+      : what === 'guess'
+        ? {what: 'slides', sure: true}
+        : what === 'put'
+          ? [
+              {id: 'a', ok: true},
+              {id: 'b', ok: false, wrong: 'The disk is full.'},
+            ]
+          : null;
+  });
+  await js(m, "act('add')");
+  await calm();
+  await press('[data-k=choose]');
+  await until(async () =>
+    js(m, "document.querySelector('[data-k=put]').textContent==='Add 2 files'"),
+  );
+  await forget();
+  await press('[data-k=put]');
+  await told(
+    'Add says what it does, how it went, and what went wrong',
+    'Adding 2 files / 1 file added. b.pptx: The disk is full.',
+  );
 
   // the vid's button is named by what it would do now
   await js(m, "localStorage.setItem('answers','closed')");

@@ -33,6 +33,10 @@ internal class Tool(context: Context, icon: Drawable) : View(context) {
   /** Whether it's pressed, and the finger is still on it. */
   private var isHeld = false
 
+  init {
+    accessibilityDelegate = Look.Button
+  }
+
   override fun onInitializeAccessibilityNodeInfo(info: AccessibilityNodeInfo) {
     super.onInitializeAccessibilityNodeInfo(info)
     info.isEnabled = !isOff

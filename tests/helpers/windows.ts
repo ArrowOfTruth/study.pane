@@ -21,14 +21,15 @@
 // In a copy for working on the code, how each one went is written down as soon
 // as it has ended: a release goes by that (tests/helpers/passed_tests.py). One that fails
 // runs once more at the end, by itself. If it passes then, that counts, and
-// it's named: it can be a fault that shows only now and then. Run it all after
+// it's named: it can be a fault that shows only now and then. What a failed try
+// leaves behind is kept in a folder of its own (failures.py). Run it all after
 // changing the pane, or getting another version of Electron. Pictures and logs
 // go in the folder it names.
 import cp from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import {readOwn, sure} from '../../apps/shared/rules/sure.ts';
+import {hasFields, readOwn, sure} from '../../apps/shared/rules/sure.ts';
 import {DEV, PANE, PROGRAM} from '../../apps/windows/where.ts';
 
 const TESTS = path.resolve(import.meta.dirname, '..');
@@ -175,6 +176,81 @@ if (!todo.length) {
 const out = fs.mkdtempSync(path.join(os.tmpdir(), 'pane.tests.'));
 console.log(`\nWindows: ${todo.join(', ')}\nLogs and pictures: ${out}`);
 
+// ---- what a failed try leaves behind, a folder for each (failures.py)
+const FAILED = process.env['PANE_FAILED'] || `${out}.failed`;
+// The pane's own files in its folder. All else there is Chromium's: large, and
+// with the key it locks its cookies with
+const OWN =
+  /^(?:notes|notes\.pictures|syncing|windows\.json|settings\.json|keys\.json|starts\.txt)$/;
+// keys and sign-ins, made up or not, never go up
+const NEVER = /^(?:keys|link|local|onedrive\.sign\.in)$/;
+/** Copy a folder's files, those written since then. One that can't be is named. */
+const copy = (from: string, to: string, since = 0, only?: RegExp) => {
+  for (const e of fs.readdirSync(from, {withFileTypes: true})) {
+    if (only ? !only.test(e.name) : NEVER.test(e.name)) continue;
+    const a = path.join(from, e.name);
+    const b = path.join(to, e.name);
+    try {
+      if (e.isDirectory()) {
+        copy(a, b, since);
+      } else if (!since || fs.statSync(a).mtimeMs >= since) {
+        fs.mkdirSync(to, {recursive: true});
+        fs.copyFileSync(a, b);
+      }
+    } catch (error) {
+      fs.mkdirSync(to, {recursive: true});
+      fs.appendFileSync(
+        path.join(to, 'not.kept.txt'),
+        `${e.name}: ${String(error)}\n`,
+      );
+    }
+  }
+};
+/** What failures.py reads of each try. */
+interface Failure {
+  test: string;
+  on: 'windows';
+  try: number;
+  why: string;
+  ran_again: 'passed' | 'failed' | null;
+}
+const write = (folder: string, entry: Failure) => {
+  fs.writeFileSync(
+    path.join(folder, 'failure.json'),
+    `${JSON.stringify(entry, null, 1)}\n`,
+  );
+};
+/** Every failed try of this run, and its folder. */
+const failures: Array<{folder: string; entry: Failure}> = [];
+/** Keep a try that failed: its folder, and what it wrote in the courses'. */
+const keep = (name: string, dir: string, why: string, since: number) => {
+  fs.mkdirSync(FAILED, {recursive: true});
+  let n = 1;
+  let folder = '';
+  for (; ; n++) {
+    folder = path.join(FAILED, `${name}.try.${n}`);
+    try {
+      fs.mkdirSync(folder);
+      break;
+    } catch (e) {
+      if (!hasFields(e) || e['code'] !== 'EEXIST') throw e;
+    }
+  }
+  const entry: Failure = {
+    test: name,
+    on: 'windows',
+    try: n,
+    why,
+    ran_again: null,
+  };
+  failures.push({folder, entry});
+  fs.writeFileSync(path.join(folder, 'why.txt'), `${why}\n`);
+  write(folder, entry);
+  copy(dir, folder);
+  copy(path.join(dir, 'local'), path.join(folder, 'local'), 0, OWN);
+  copy(made.stdout.trim(), path.join(folder, 'courses.written'), since);
+};
+
 // oxlint-disable-next-line typescript/promise-function-async -- it's ended by hand, when the pane ends
 const start = (name: string, again?: boolean) =>
   new Promise<void>(resolve => {
@@ -200,15 +276,19 @@ const start = (name: string, again?: boolean) =>
     // its folder from the very start, not only once main.ts says so
     // (own.folder.ts)
     const own = `--user-data-dir=${env.STUDY_PANE_LOCAL}`;
+    const since = Date.now();
+    // what the pane itself prints
+    const printed = fs.openSync(path.join(dir, 'pane.output.txt'), 'a');
     const p = cp.spawn(EXE, [own, ...((again && ARGS[name]) || [])], {
       env,
-      stdio: 'ignore',
+      stdio: ['ignore', printed, printed],
     });
     const stop = setTimeout(() => {
       p.kill();
     }, LONGEST * 1000);
     p.on('exit', code => {
       clearTimeout(stop);
+      fs.closeSync(printed);
       const lines = fs.existsSync(log)
         ? fs.readFileSync(log, 'utf8').trim().split('\n')
         : [];
@@ -220,6 +300,18 @@ const start = (name: string, again?: boolean) =>
       );
       for (const l of wrong) {
         console.log(`     ${l.slice(0, 400)}`);
+      }
+      if (!ok) {
+        const ended =
+          code === null
+            ? `it was ended after ${LONGEST} s`
+            : `it ended with ${code}`;
+        keep(
+          name,
+          dir,
+          [...wrong, ended, lines.length ? '' : 'it wrote no log'].join('\n'),
+          since,
+        );
       }
       resolve();
     });
@@ -240,7 +332,23 @@ if (failed.length) {
   fs.renameSync(out, `${out}.first`);
   fs.mkdirSync(out);
   todo.push(...failed);
+  const first = [...failures];
   await next();
+  for (const {folder, entry} of first) {
+    entry.ran_again = went[entry.test] ? 'passed' : 'failed';
+    write(folder, entry);
+  }
+}
+if (failures.length) {
+  console.log(`Kept of each failed try, in ${FAILED}:`);
+  for (const {folder, entry} of failures) {
+    const after = entry.ran_again
+      ? `ran again, and ${entry.ran_again}`
+      : 'did not run again';
+    console.log(
+      `  ${path.basename(folder)}, ${after}: ${entry.why.replaceAll(/\s+/g, ' ').slice(0, 300)}`,
+    );
+  }
 }
 if (Object.values(went).includes(false)) bad = 1;
 covers(
