@@ -251,31 +251,6 @@ const both = (s: Syncs) =>
         }),
       )
     : null;
-const many = (s: Syncs) =>
-  s.many
-    ? part(
-        'Many files gone',
-        s.many.which === 'remove'
-          ? 'More than 25 files went away on this computer at once, so nothing was removed from OneDrive yet.'
-          : 'More than 25 files went away in OneDrive at once, so nothing was removed from this computer yet.',
-        line(
-          `${count(s.many.files.length, 'file')}${s.many.of ? ` of ${s.many.of}` : ''}`,
-          s.many.which === 'remove'
-            ? "Removed ones stay in OneDrive's recycle bin for a while"
-            : 'Removed ones stay in the older copies for 30 days',
-          [
-            button('Show them', 'many.show', async () => ask('many.show')),
-            button('Remove them', 'many.yes', async () => ask('many', 'yes')),
-            button(
-              'Bring them back',
-              'many.no',
-              async () => ask('many', 'no'),
-              true,
-            ),
-          ],
-        ),
-      )
-    : null;
 
 function draw() {
   const s = stands;
@@ -285,7 +260,6 @@ function draw() {
     ...shown([
       ...(s.first ? [steps(s)] : on(s)),
       both(s),
-      many(s),
       said ? el('p.small', {role: 'status'}, said) : null,
     ]),
   );

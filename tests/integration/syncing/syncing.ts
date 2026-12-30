@@ -216,7 +216,6 @@ void test("what isn't kept on this computer stays in OneDrive, and is fetched wh
     ? fs.readdirSync(path.join(root, 'k/source'))
     : [];
   assert.deepEqual(left, []);
-  assert.equal(c.state.many ?? null, null);
   assert.equal([...f.files('T')].length, 41);
   c = make();
   await c.run();
@@ -496,6 +495,46 @@ void test('the folder it worked from is gone: the pane is set up again, and OneD
   assert.ok(s.fake.look(`${T}/kite.101/product/f7.md`));
 });
 
+void test("when OneDrive's list of a folder can't be read to its end, nothing here counts as gone", async t => {
+  const s = await server({page: 10});
+  t.after(s.close);
+  s.any = true;
+  for (let i = 0; i < 40; i++) {
+    s.fake.put(`T/k/f${i}.md`, Buffer.from(`t${i}`), 1.7e12);
+  }
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'cut.'));
+  t.after(() => fs.rmSync(d, {recursive: true}));
+  const root = path.join(d, 'r');
+  fs.mkdirSync(root);
+  for (const [what, says] of [
+    [[500, {}], /problem of its own/],
+    [[404, {}], /went away meanwhile, so nothing was changed/],
+    [[403, {}], /OneDrive said no/],
+    [[200, {}], /no list in it, so nothing was changed/],
+    [[200, {value: null}], /no list in it, so nothing was changed/],
+    [[200, Buffer.from('{"value":[{"id"')], /something else answered/],
+    // last, since it's then left alone for that long
+    [[503, {}, {'retry-after': '99'}], /asked the pane to wait/],
+  ] satisfies Array<
+    [NonNullable<ReturnType<NonNullable<typeof s.say>>>, RegExp]
+  >) {
+    const drive = new Drive({
+      fetch,
+      kept: {get: () => 'x', set: () => {}},
+      test: s.test,
+    });
+    const c = new Cloud({root, keep: path.join(d, 'k'), drive, where: 'T'});
+    c.quick = true;
+    await c.run();
+    // the third page of four
+    s.say = q => (q.url?.includes('skip=20') ? what : null);
+    await assert.rejects(c.run(true), says);
+    s.say = null;
+    assert.equal(fs.readdirSync(path.join(root, 'k')).length, 40);
+    assert.deepEqual(c.copies(), []);
+  }
+});
+
 void test("the courses' folder is dragged away while the pane runs, and your progress is saved: OneDrive keeps everything", async t => {
   const {s, d, T, mine, make, put, signIn} = await ground(t);
   // few enough that nothing else would stop it
@@ -598,7 +637,7 @@ void test('where the courses are in OneDrive, also before any device has made th
   await assert.rejects(y.place(), /weren't found/);
 });
 
-void test('what is written goes up, what is written elsewhere comes down, many files gone at once are asked about, and the folder can be moved', async t => {
+void test('what is written goes up, what is written elsewhere comes down, many files removed here go in OneDrive too, and the folder can be moved', async t => {
   const {s, d, T, mine, make, used, signIn} = await ground(t);
   const at = (p: string) => path.join(mine, 'kite.101/product', p);
   const there = (p: string) => s.fake.look(`${T}/kite.101/product/${p}`);
@@ -620,12 +659,11 @@ void test('what is written goes up, what is written elsewhere comes down, many f
   for (let i = 2; i < 40; i++) {
     fs.rmSync(at(`f${i}.md`));
   }
-  await until(() => y.status().many, 'asked');
-  assert.equal(sure(y.status().many).files.length, 38);
-  assert.ok(there('f5.md'));
-  y.chooseMany('no');
-  await until(() => fs.existsSync(at('f39.md')) && !y.going, 'back');
-  assert.equal(y.status().many, null);
+  await until(() => !there('f39.md') && !y.going, 'gone there too');
+  for (let i = 2; i < 40; i++) {
+    assert.ok(!there(`f${i}.md`));
+  }
+  assert.ok(there('f1.md') && there('new.md'));
   y.want('books', false);
   assert.equal(y.s.off.join(','), 'books');
   y.want('books', true);

@@ -12,7 +12,6 @@ const GB = 1e9;
 export const NEW: Syncs = {
   step: 'filling',
   asks: [],
-  many: null,
   off: [],
   first: true,
   paused: false,

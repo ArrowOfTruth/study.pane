@@ -5,7 +5,8 @@
 // here, it goes up; only there, it comes down; both, you choose, and neither is
 // touched until you have. Unlike the app it also takes away in OneDrive what
 // was removed here, since this is where files are filed and renamed: into
-// OneDrive's own recycle bin, and never many at once without asking.
+// OneDrive's own recycle bin. However many went, it's taken as meant, but never
+// when the courses' folder, or every course in it, is gone.
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -45,12 +46,6 @@ export interface Ask {
   readonly by: string;
   pick?: Choice;
 }
-/** Many files gone at once: from here (remove), or from OneDrive (drop). */
-export interface Many {
-  readonly which: 'remove' | 'drop';
-  readonly files: string[];
-  pick?: 'yes' | 'no';
-}
 /** What's kept between two times. mark: OneDrive's own, for what's changed. */
 interface State {
   readonly root: string;
@@ -58,7 +53,6 @@ interface State {
   files: Record<string, Known>;
   folders: Record<string, {readonly id: string; readonly in: Item[]}>;
   asks: Record<string, Ask>;
-  many?: Many | null;
   full?: number;
   mark?: string;
 }
@@ -102,8 +96,6 @@ const TRIES = 3;
 const LONGEST = 60;
 // ms: how often every folder in OneDrive is read, changed or not
 const ALL = 6 * 3_600_000;
-// more files than this gone at once, on either side, wait for your word
-const MANY = 25;
 const ROOM = 2_000_000_000; // left free on the disk
 const KEEP = 30 * 86_400_000; // how long a replaced file stays
 // ms: a disk can give two writes this close together the same time
@@ -315,7 +307,6 @@ class Cloud {
   seen: ReadonlyMap<string, Item> = new Map();
   /** What was renamed here: the new place, and the one before. */
   moves = new Map<string, string>();
-  gone: ReadonlySet<string> = new Set();
   /** For tests: don't wait. */
   quick = false;
 
@@ -358,13 +349,16 @@ class Cloud {
        * same on both sides is simply known again
        */
     }
+    if (s.root !== root || s.where !== where) s = {};
+    // only these: a version before this one kept more
     this.state = {
-      files: {},
-      folders: {},
-      asks: {},
-      ...(s.root === root && s.where === where && s),
       root,
       where,
+      files: s.files ?? {},
+      folders: s.folders ?? {},
+      asks: s.asks ?? {},
+      ...(s.full && {full: s.full}),
+      ...(s.mark && {mark: s.mark}),
     };
   }
   /**
@@ -406,8 +400,7 @@ class Cloud {
   }
 
   /**
-   * Make both sides the same, as far as it can. Gives { asks, many, waits,
-   * failed }.
+   * Make both sides the same, as far as it can. Gives { asks, waits, failed }.
    */
   async run(all = false) {
     this.stopped = false;
@@ -421,7 +414,6 @@ class Cloud {
         this.tell('');
         return {
           asks: this.state.asks,
-          many: this.state.many ?? null,
           waits: this.waits,
           failed: this.failed,
           came: this.came,
@@ -576,45 +568,6 @@ class Cloud {
     this.off = away;
     this.state.asks = asks;
     this.renamed(todo, was, there);
-    // a folder that was emptied by mistake, here or there, never empties the
-    // other side by itself
-    for (const k of ['remove', 'drop'] as const) {
-      const its = todo[k].filter(p => !this.gone.has(p));
-      const {many} = this.state;
-      // the same ones you were asked about before
-      const same =
-        many?.which === k &&
-        many.files.length === its.length &&
-        many.files.every((p, i) => p === its[i])
-          ? many
-          : null;
-      if (its.length <= MANY || same?.pick === 'yes') {
-        continue;
-      }
-      if (same?.pick === 'no') {
-        // bring them back
-        for (const p of its) {
-          const e = this.entry(p);
-          delete e.b;
-        }
-        this.again = true;
-      }
-      this.state.many =
-        same?.pick === 'no' ? null : (same ?? {which: k, files: its});
-      todo[k] = [];
-    }
-    const {many} = this.state;
-    if (
-      many &&
-      !todo[many.which].length &&
-      many.files.every(
-        p =>
-          decide(wasOf(p), this.base(p), there.get(p)?.hash ?? null) !==
-          many.which,
-      )
-    ) {
-      this.state.many = null;
-    }
     this.write();
 
     for (const [i, p] of todo.up.entries()) {
@@ -664,7 +617,6 @@ class Cloud {
     for (const p of off) {
       if (!this.held(p)) await this.takes(p, wasOf(p), had => fs.rmSync(had));
     }
-    if (this.state.many?.pick === 'yes') this.state.many = null;
     this.write();
     if (this.failed.length) {
       throw new Trouble(
@@ -701,7 +653,6 @@ class Cloud {
       }
     }
     const taken = new Set(this.moves.values());
-    this.gone = taken;
     todo.remove = todo.remove.filter(p => !taken.has(p));
   }
 
@@ -1171,16 +1122,6 @@ class Cloud {
     this.write();
     return true;
   }
-  /**
-   * Many files gone at once: 'yes', take them away on the other side too, or
-   * 'no', bring them back.
-   */
-  chooseMany(pick: 'yes' | 'no') {
-    if (!this.state.many) return false;
-    this.state.many.pick = pick;
-    this.write();
-    return true;
-  }
   /** Keep both: the one from here gets a name of its own beside it. */
   aside(p: string, was: string) {
     const f = this.file(p);
@@ -1459,5 +1400,4 @@ export {
   Missing,
   Over,
   mb,
-  MANY,
 };

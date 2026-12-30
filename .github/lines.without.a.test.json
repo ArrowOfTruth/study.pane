@@ -1005,7 +1005,6 @@
         "fs.rmSync(had);": 1,
         "if (codeOf(e) !== 'ENOENT') throw e;": 1,
         "return false;": 2,
-        "this.state.many = null;": 1,
         "}": 6
       }
     },

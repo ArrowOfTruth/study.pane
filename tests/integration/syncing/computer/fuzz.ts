@@ -354,7 +354,7 @@ async function round(seed: number) {
       let bad: Trouble | null = null;
       try {
         const r = await cloud.run();
-        if (!Object.keys(r.asks).length && !r.waits.length && !r.many) break;
+        if (!Object.keys(r.asks).length && !r.waits.length) break;
       } catch (e) {
         if (!(e instanceof Trouble)) throw e;
         bad = e;

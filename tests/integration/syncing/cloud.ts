@@ -136,10 +136,8 @@ for (const files of [20, 40]) {
     // one course that goes, while there's another, is meant
     fs.mkdirSync(x.at('kite.101/agent/course'), {recursive: true});
     fs.writeFileSync(x.at('kite.101/agent/course/course.json'), '{}');
-    if (files < 25) {
-      await x.c.run();
-      assert.equal(x.there(), 0);
-    }
+    await x.c.run();
+    assert.equal(x.there(), 0);
   });
 
   // each folder is read, and then the files in it are looked at
@@ -169,6 +167,81 @@ for (const files of [20, 40]) {
     });
   }
 }
+
+void test('forty files gone at once are taken away on the other side too, and a copy of each stays', async t => {
+  const x = await courses(t, 40);
+  const drive = sure(x.drive instanceof Fake ? x.drive : null);
+  const all = Array.from({length: 40}, (_, i) => `w${i}`).toSorted();
+  fs.rmSync(x.at('tide.102/w'), {recursive: true});
+  assert.deepEqual((await x.c.run()).asks, {});
+  assert.equal(x.there(), 0);
+  assert.deepEqual(
+    drive.bin.map(String).toSorted(),
+    all,
+    "in OneDrive's recycle bin",
+  );
+  const y = await courses(t, 40);
+  for (let i = 0; i < 40; i += 1) y.drive.del(`${T}/tide.102/w/f${i}.pdf`);
+  assert.deepEqual((await y.c.run()).asks, {});
+  assert.equal(fs.existsSync(y.at('tide.102/w')), false);
+  assert.deepEqual(
+    y.c
+      .copies()
+      .map(k => fs.readFileSync(k.file, 'utf8'))
+      .toSorted(),
+    all,
+    'with the older copies',
+  );
+});
+
+void test('of forty files gone at once, those that were written on since stay, on either side', async t => {
+  const x = await courses(t, 40);
+  for (let i = 0; i < 40; i += 1) x.drive.del(`${T}/tide.102/w/f${i}.pdf`);
+  for (let i = 0; i < 30; i += 1) {
+    fs.writeFileSync(x.at(`tide.102/w/f${i}.pdf`), `mine ${i}`);
+  }
+  await x.c.run();
+  assert.equal(x.here(), 30);
+  assert.equal(x.there(), 30);
+  assert.equal(x.c.copies().length, 10);
+  const y = await courses(t, 40);
+  fs.rmSync(y.at('tide.102/w'), {recursive: true});
+  for (let i = 0; i < 30; i += 1) {
+    y.drive.put(`${T}/tide.102/w/f${i}.pdf`, Buffer.from('tablet'), later);
+  }
+  await y.c.run();
+  assert.equal(y.here(), 30);
+  assert.equal(y.there(), 30);
+  assert.equal(fs.readFileSync(y.at('tide.102/w/f7.pdf'), 'utf8'), 'tablet');
+});
+
+void test('a question about many files that the version before left open is gone, and its files go, unless they came back', async t => {
+  for (const which of ['remove', 'drop']) {
+    for (const pick of [undefined, 'yes', 'no']) {
+      const x = await courses(t, 40);
+      const names = Array.from({length: 40}, (_, i) => `tide.102/w/f${i}.pdf`);
+      const back = sure(names[3]);
+      for (const p of names) {
+        if (which === 'remove') fs.rmSync(x.at(p));
+        else x.drive.del(`${T}/${p}`);
+      }
+      const {root, keep, drive} = x.c;
+      fs.writeFileSync(
+        x.c.at,
+        JSON.stringify({...x.c.state, many: {which, files: names, pick}}),
+      );
+      if (which === 'remove') fs.writeFileSync(x.at(back), 'w3');
+      else x.drive.put(`${T}/${back}`, Buffer.from('w3'), 1.7e12);
+      const c = new Cloud({root, keep, drive, where: T});
+      assert.ok(c.base(back), 'what was known is still known');
+      await c.run();
+      assert.equal(x.here(), 1);
+      assert.equal(x.there(), 1);
+      assert.ok(fs.existsSync(x.at(back)));
+      assert.doesNotMatch(fs.readFileSync(c.at, 'utf8'), /"many"/);
+    }
+  }
+});
 
 void test('what OneDrive says that cannot be right stops it before anything is touched', async t => {
   const {c, drive, there} = await same(t);
@@ -424,7 +497,6 @@ void test('one that is only in OneDrive is lent when it comes through whole', as
 
 void test('older copies go after a while, and a choice counts only for what was asked about', async t => {
   const {c, drive, at} = await same(t);
-  assert.equal(c.chooseMany('yes'), false);
   drive.put(`${T}/k/a.md`, Buffer.from('newer'), later);
   await c.run();
   assert.equal(c.copies().length, 1);

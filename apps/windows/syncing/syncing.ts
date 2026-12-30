@@ -27,7 +27,7 @@ import {
 import {joined} from '../progress.ts';
 import {OWN, courses} from '../where.ts';
 import {readOwn, wordsOf} from '../../shared/rules/sure.ts';
-import type {Ask, Choice, Many, Rules} from './cloud.ts';
+import type {Ask, Choice, Rules} from './cloud.ts';
 import type {Live} from './live.ts';
 import type {Drive} from './onedrive.ts';
 
@@ -133,7 +133,6 @@ export interface Status {
   readonly waits: number;
   readonly line: boolean;
   readonly asks: Array<Ask & {readonly path: string}>;
-  readonly many: Omit<Many, 'pick'> | null;
 }
 
 // ms: how often it looks by itself; after the last change here; for several
@@ -767,18 +766,10 @@ class Syncing {
       asks: Object.entries(c?.state.asks ?? {})
         .filter(([, q]) => !q.pick)
         .map(([p, q]) => ({path: p, ...q})),
-      many: c?.state.many
-        ? {which: c.state.many.which, files: c.state.many.files}
-        : null,
     };
   }
   choose(p: string, pick: Choice, here: string, there: string) {
     const ok = !!this.cloud?.choose(p, pick, here, there);
-    if (ok) this.soon(0);
-    return ok;
-  }
-  chooseMany(pick: 'yes' | 'no') {
-    const ok = !!this.cloud?.chooseMany(pick);
     if (ok) this.soon(0);
     return ok;
   }
