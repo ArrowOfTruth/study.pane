@@ -382,7 +382,7 @@ internal class UnsavedTest : Answered() {
     const val NOTES = "kite.101/product/notes/lec/2026.12.28/kite.101.2026.12.28.notes.pdf"
     const val OTHER = "kite.101/product/notes/lec/2026.12.28/other.notes.pdf"
     const val WKSHT = "kite.101/product/wkshts/lec/ch.03/a.wksht.pdf"
-    const val WRITTEN = "2 pages /ObjStm"
+    const val WRITTEN = "2 pages, %PDF- to %%EOF /ObjStm"
     const val FIRST = "$WRITTEN first"
     const val SECOND = "$WRITTEN second"
     const val MORE = "$WRITTEN more"

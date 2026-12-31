@@ -147,7 +147,7 @@ function on(s: Syncs) {
       ? `Last change came in ${count(Math.max(1, Math.round(l.ms / 1000)), 'second')} after it was made${l.by ? ` on ${l.by}` : ''}`
       : `Last change came in ${rules.when(l.at)}`);
   const syncs = (s.running && s.doing) || s.changed || s.waits;
-  // all is well but for what stands under "Both changed"
+  // all is well but for what stands under "Both changed" and "Damaged"
   const decide = s.signedIn && !wrong && !syncs && s.asks.length > 0;
   const looks =
     'It looks once a minute, and as soon as OneDrive says something changed';
@@ -224,13 +224,59 @@ function on(s: Syncs) {
     ),
   ];
 }
-/** What waits for your choice. */
-const both = (s: Syncs) =>
-  s.asks.length
+type SyncingAsks = Syncs['asks'];
+/** Files that a crash or a full disk left broken, here or in OneDrive. */
+function damaged(all: SyncingAsks) {
+  const bad = all.filter(q => q.damaged);
+  if (!bad.length) return null;
+  return part(
+    'Damaged',
+    'A crash or a full disk can leave a file empty or cut short. Nothing is sent or replaced until you choose.',
+    ...bad.map(q => {
+      const isHere = q.damaged?.side === 'here';
+      const is = q.damaged?.fault === 'empty' ? 'is empty' : "can't be read";
+      const time = (t: number) => (t ? `, from ${rules.when(t)}` : '');
+      const pick = (words: string, p: 'mine' | 'theirs', main = false) =>
+        button(
+          words,
+          `${p}.${q.path}`,
+          async () => ask('choose', q.path, p, q.here, q.there),
+          main,
+        );
+      // the one that keeps the good file stands out
+      if (!isHere) {
+        return line(
+          q.title,
+          `OneDrive's ${is}. This computer's is whole${time(q.mine)}`,
+          [
+            pick("Take OneDrive's", 'theirs'),
+            pick("Send this computer's", 'mine', true),
+          ],
+        );
+      }
+      return q.there
+        ? line(
+            q.title,
+            `This computer's ${is}. OneDrive's is whole${time(q.theirs)}`,
+            [
+              pick('Send it anyway', 'mine'),
+              pick("Get OneDrive's back", 'theirs', true),
+            ],
+          )
+        : line(q.title, `This computer's ${is}, and OneDrive has none`, [
+            pick('Send it anyway', 'mine', true),
+          ]);
+    }),
+  );
+}
+/** What changed in two places, and waits for your choice. */
+function both(all: SyncingAsks) {
+  const changed = all.filter(q => !q.damaged);
+  return changed.length
     ? part(
         'Both changed',
         'Only when the same file was changed in two places at once. Nothing is touched until you choose.',
-        ...s.asks.map(q => {
+        ...changed.map(q => {
           const time = (t: number) => (t ? `, ${rules.when(t)}` : '');
           const pick = (p: 'mine' | 'theirs' | 'both') => async () =>
             ask('choose', q.path, p, q.here, q.there);
@@ -259,6 +305,7 @@ const both = (s: Syncs) =>
         }),
       )
     : null;
+}
 
 function draw() {
   const s = stands;
@@ -267,7 +314,8 @@ function draw() {
   root.replaceChildren(
     ...shown([
       ...(s.first ? [steps(s)] : on(s)),
-      both(s),
+      both(s.asks),
+      damaged(s.asks),
       said ? el('p.small', {role: 'status'}, said) : null,
     ]),
   );

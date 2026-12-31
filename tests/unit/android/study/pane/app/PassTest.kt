@@ -3,6 +3,7 @@ package study.pane.app
 import android.net.ConnectivityManager
 import android.net.Network
 import java.io.File
+import java.io.IOException
 import java.io.RandomAccessFile
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.CountDownLatch
@@ -12,6 +13,7 @@ import kotlin.concurrent.thread
 import org.json.JSONObject
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -355,10 +357,8 @@ internal class PassTest : Answered() {
   }
 
   @Test
-  fun `one you wrote that's empty, or that arrives damaged, doesn't count as there`() {
+  fun `one you wrote that arrives damaged doesn't count as there`() {
     synced()
-    write(WKSHT, text = "")
-    assertEquals("1 file couldn't be synced: $WKSHT (it's empty)", its.sync())
     write(WKSHT, text = WRITTEN)
     there.lies[WKSHT] = { put("file", JSONObject("""{"hashes": {"quickXorHash": "x"}}""")) }
     assertEquals("1 file couldn't be synced: $WKSHT (came through damaged)", its.sync())
@@ -436,31 +436,31 @@ internal class PassTest : Answered() {
   @Test
   fun `changed on both sides, you choose, and nothing is lost`() {
     synced()
-    for ((pick, left) in listOf("mine" to "here", "theirs" to THERE, "both" to THERE)) {
-      there.files[WKSHT] = "$pick there$MARK"
+    for ((pick, left) in listOf(MINE to HERE, THEIRS to THERE, "both" to THERE)) {
+      there.files[WKSHT] = "%PDF-1.7 $pick there$MARK"
       anew() // before a sync begins by itself, since both would write what's known
-      write(WKSHT, text = "$pick here$MARK")
+      write(WKSHT, text = "%PDF-1.7 $pick here$MARK")
       its.sync()
       val question = checkNotNull(Asks.all(its.context).optJSONObject(WKSHT)) { "no question" }
       assertEquals(1L, JSONObject(Sync.status(its.context)).optLong("asks"))
-      assertEquals("$pick here$MARK", here(WKSHT).readText())
+      assertEquals("%PDF-1.7 $pick here$MARK", here(WKSHT).readText())
       val isTaken =
         Asks.answer(
           context = its.context,
           path = WKSHT,
           pick = pick,
-          here = question.getString("here"),
-          there = question.getString("there"),
+          here = question.getString(HERE),
+          there = question.getString(THERE),
         )
       assertTrue(isTaken)
       synced()
-      assertEquals("$pick $left$MARK", here(WKSHT).readText())
-      assertEquals("$pick $left$MARK", there.files[WKSHT])
+      assertEquals("%PDF-1.7 $pick $left$MARK", here(WKSHT).readText())
+      assertEquals("%PDF-1.7 $pick $left$MARK", there.files[WKSHT])
       assertEquals(0L, JSONObject(Sync.status(its.context)).optLong("asks"))
     }
     val kept = Kept.all(its.context).map { it.file.readText() }
-    assertEquals(setOf("mine there$MARK", "theirs here$MARK"), kept.toSet())
-    assertTrue(there.files.values.any { it == "both here$MARK" }, "${there.files}")
+    assertEquals(setOf("%PDF-1.7 mine there$MARK", "%PDF-1.7 theirs here$MARK"), kept.toSet())
+    assertTrue(there.files.values.any { it == "%PDF-1.7 both here$MARK" }, "${there.files}")
   }
 
   /** Writes class notes here while the computer puts these pages there, and syncs. */
@@ -521,9 +521,9 @@ internal class PassTest : Answered() {
   fun `what you shared leaves here once the computer has it, and no copy stays`() {
     there.files["${SHARED.substringBeforeLast('/')}/b.pdf"] = ELSE // so its folder is there
     synced()
-    write(SHARED, text = "shared$MARK")
+    write(SHARED, text = "%PDF-1.7 shared$MARK")
     synced()
-    assertEquals("shared$MARK", there.files.remove(SHARED))
+    assertEquals("%PDF-1.7 shared$MARK", there.files.remove(SHARED))
     anew()
     synced()
     assertFalse(here(SHARED).exists())
@@ -554,11 +554,150 @@ internal class PassTest : Answered() {
     for (vid in vids) assertEquals(FILM, here(vid).readText())
   }
 
+  /** Changes something here and there, syncs, and gives the question about it, if there is one. */
+  private fun asked(path: String, here: String? = null, there: String? = null): JSONObject? {
+    if (there != null) this.there.files[path] = there
+    anew()
+    if (here != null) write(path, text = here)
+    assertEquals("", its.sync())
+    return Asks.all(its.context).optJSONObject(path)
+  }
+
+  private fun chooses(path: String, pick: String) {
+    val question = checkNotNull(Asks.all(its.context).optJSONObject(path)) { "no question" }
+    val isTaken =
+      Asks.answer(
+        context = its.context,
+        path = path,
+        pick = pick,
+        here = question.getString(HERE),
+        there = question.getString(THERE),
+      )
+    assertTrue(isTaken)
+    anew()
+    synced()
+    assertFalse(Asks.all(its.context).has(path))
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = ["", CUT, ZEROS])
+  fun `a damaged wksht never goes up over a good one, or takes one's place, until you choose`(
+    damaged: String,
+  ) {
+    there.files[WKSHT] = PDF
+    synced()
+    for (pick in listOf(THEIRS, MINE)) {
+      repeat(2) {
+        val question = asked(WKSHT, here = damaged)
+        assertEquals(HERE, question?.optString(DAMAGED))
+        assertEquals(PDF, there.files[WKSHT])
+        assertEquals(setOf(WKSHT), Asks.waiting(its.context))
+      }
+      chooses(WKSHT, pick = pick)
+      val left = if (pick == MINE) damaged else PDF
+      assertEquals(listOf(left, left), listOf(there.files[WKSHT], here(WKSHT).readText()))
+      assertTrue(Asks.waiting(its.context).isEmpty())
+      // a wrong choice can be undone
+      val kept = Kept.all(its.context).filter { it.isTheirs }.map { it.file.readText() }
+      assertEquals(if (pick == MINE) listOf(PDF) else emptyList(), kept)
+      val mine = Kept.all(its.context).filter { !it.isTheirs }.map { it.file.readText() }
+      assertEquals(if (damaged.isEmpty()) emptyList() else listOf(damaged), mine)
+    }
+    assertEquals(null, asked(WKSHT, here = PDF)) // whole again, it goes by itself
+    for (pick in listOf(MINE, THEIRS)) {
+      repeat(2) {
+        assertEquals(THERE, asked(WKSHT, there = damaged)?.optString(DAMAGED))
+        assertEquals(PDF, here(WKSHT).readText())
+      }
+      chooses(WKSHT, pick = pick)
+      val left = if (pick == THEIRS) damaged else PDF
+      assertEquals(listOf(left, left), listOf(there.files[WKSHT], here(WKSHT).readText()))
+      val kept = Kept.all(its.context).filter { !it.isTheirs }.map { it.file.readText() }
+      assertEquals(pick == THEIRS, PDF in kept)
+    }
+  }
+
+  @Test
+  fun `a damaged one that OneDrive hasn't got waits for you too, and goes up if you say so`() {
+    synced()
+    for (damaged in listOf("", CUT)) {
+      assertEquals("", asked(OTHER, here = damaged)?.optString(THERE))
+      assertFalse(OTHER in there.files)
+      chooses(OTHER, pick = MINE)
+      assertEquals(damaged, there.files.remove(OTHER))
+      anew()
+      synced()
+      assertFalse(here(OTHER).exists())
+    }
+  }
+
+  @Test
+  fun `a damaged list in OneDrive doesn't take the place of the good one here, and a whole one does`() {
+    synced()
+    val good = here(LIST).readText()
+    assertEquals(THERE, asked(LIST, there = """{"saved": """)?.optString(DAMAGED))
+    assertEquals(good, here(LIST).readText())
+    assertTrue(Asks.waiting(its.context).isEmpty())
+    assertEquals(null, asked(LIST, there = """{"saved": 2}"""))
+    assertEquals("""{"saved": 2}""", here(LIST).readText())
+  }
+
+  @Test
+  fun `a page with nothing but zeros is damaged too, and one with zeros in it isn't`() {
+    there.files[PAGE] = GUIDE
+    synced()
+    for (damaged in listOf("", ZEROS, ZEROS.repeat(50_000))) {
+      assertEquals(THERE, asked(PAGE, there = damaged)?.optString(DAMAGED))
+      assertEquals(GUIDE, here(PAGE).readText())
+    }
+    val more = "${ZEROS.repeat(50_000)}a"
+    assertEquals(null, asked(PAGE, there = more))
+    assertEquals(more, here(PAGE).readText())
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = ["", """{"items": {"a": """, ZEROS])
+  fun `this device's own progress comes back by itself when it's damaged here`(damaged: String) {
+    synced()
+    val own = "${Store.MINE}${Store.device()}/$KITE.json"
+    there.files[own] = "{}" // so its folder is there
+    write(own, text = MANY)
+    synced()
+    assertEquals(null, asked(own, here = damaged))
+    assertEquals(listOf(MANY, MANY), listOf(there.files[own], here(own).readText()))
+    // damaged there too, it begins anew, and what's marked goes up
+    there.files[own] = damaged
+    assertEquals(null, asked(own, here = "$damaged "))
+    assertEquals("", Store.mine(its.context, KITE))
+    synced()
+    assertEquals("", Store.mine(its.context, KITE))
+    assertEquals(null, asked(own, here = MANY))
+    assertEquals(MANY, there.files[own])
+  }
+
+  @Test
+  fun `one mark never takes the place of all of them`() {
+    synced()
+    val own = "${Store.MINE}${Store.device()}/$KITE.json"
+    write(own, text = "")
+    assertThrows(IOException::class.java) { Store.mine(its.context, KITE) }
+  }
+
   private companion object {
     val BLANK = Note.blank("Kites").toString(Charsets.ISO_8859_1)
     const val LONG = "long"
+    const val DAMAGED = "damaged"
+    const val HERE = "here"
+    const val KITE = "kite.101"
+    const val MINE = "mine"
+    const val THEIRS = "theirs"
+    const val END = " %%EOF"
+    const val PDF = "%PDF-1.7 a wksht$END"
+    const val CUT = "%PDF-1.7 a wk"
+    const val ZEROS = "\u0000\u0000\u0000"
+    const val MANY = """{"items": {"a": {}, "b": {}}}"""
     const val SHARED = "${Rules.ADDED}android.20261228.101010/a.pdf"
-    const val CLASS = "a class"
+    const val CLASS = "%PDF-1.7 a class$END"
     const val ELSE = "another"
     const val NEW = "written on"
     const val FILM = "a vid"
@@ -566,7 +705,7 @@ internal class PassTest : Answered() {
     const val LIST = Store.SNAPSHOT
 
     /** What a wksht has that was written on (Store). */
-    const val MARK = " /ObjStm"
+    const val MARK = " /ObjStm$END"
     const val TEXT = "a wksht"
     const val MORE = "written, and more"
     const val NOTES = "kite.101/product/notes/lec/2026.12.28/a.notes.pdf"
@@ -577,6 +716,8 @@ internal class PassTest : Answered() {
     const val WRITTEN = "written"
     const val WKSHT = "kite.101/product/wkshts/lec/ch.03/a.wksht.pdf"
     const val OTHER = "kite.101/product/wkshts/lec/ch.03/b.wksht.pdf"
+    const val PAGE = "kite.101/product/study.guides/lec/ch.03/a.study.guide.html"
+    const val GUIDE = "<p>A kite needs wind.</p>"
     const val VID = "kite.101/_untracked/source/vids/lec/ch.03/moss/a.mkv"
   }
 }

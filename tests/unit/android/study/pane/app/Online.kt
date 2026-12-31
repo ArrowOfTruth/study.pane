@@ -52,18 +52,19 @@ internal class Online(private val its: Answers) {
         if (its in folders()) say(200, folder(its).toString()) else say(404)
       }
       at.endsWith("/children") -> say(200, JSONObject().put("value", inside(path)).toString())
+      at.endsWith("/content") && asked.startsWith("PUT ") -> took(to(at, path))
       at.endsWith("/content") -> say(302, "", "Location" to "${its.at}/get/${Uri.encode(path)}")
-      at.endsWith("/createUploadSession") -> {
-        val name =
-          Uri.decode(
-            at.substringAfter(delimiter = ":/", missingDelimiterValue = "").substringBefore(':'),
-          )
-        val to = Uri.encode(if (name.isEmpty()) path else Rules.inside(path, name))
-        say(200, """{"uploadUrl": "${its.at}/up/$to"}""")
-      }
+      at.endsWith("/createUploadSession") ->
+        say(200, """{"uploadUrl": "${its.at}/up/${Uri.encode(to(at, path))}"}""")
       path in files -> say(200, file(path).toString())
       else -> null
     }
+  }
+
+  /** Where something goes up to: a file that's there, or a new one in a folder. */
+  private fun to(at: String, path: String): String {
+    val name = at.substringAfter(delimiter = ":/", missingDelimiterValue = "").substringBefore(':')
+    return if (name.isEmpty()) path else Rules.inside(at = path, name = Uri.decode(name))
   }
 
   /** What went up is what's on the device. */

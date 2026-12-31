@@ -7,7 +7,7 @@ internal object Choices {
   private val WKSHT = Devices.wksht(1)
   private val A = Devices.NAMES[0]
   private val B = Devices.NAMES[1]
-  private const val FIRST = "%PDF version 1"
+  private const val FIRST = "%PDF-1.7 version 1\n%%EOF"
   private const val MINE = "mine"
   private const val THEIRS = "theirs"
   private const val BOTH = "both"

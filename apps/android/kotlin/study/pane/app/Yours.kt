@@ -1,9 +1,10 @@
 package study.pane.app
 
 import android.app.Activity
+import android.content.Context
 import android.webkit.JavascriptInterface
+import androidx.core.content.edit
 import java.io.IOException
-import java.util.concurrent.ConcurrentHashMap
 
 /**
  * What a small page of the pane's own, inside one of the app's screens, can ask for.
@@ -11,6 +12,10 @@ import java.util.concurrent.ConcurrentHashMap
  * It's what's yours, from every device, and to keep it (apps/android/page/kept.ts).
  */
 internal open class Yours(protected val activity: Activity) {
+  /** What couldn't be written, for every page of the app's. */
+  private val waiting
+    get() = activity.getSharedPreferences("held", Context.MODE_PRIVATE)
+
   /** Gives one kind of what's yours in a course, from every device. */
   @JavascriptInterface
   fun files(course: String, ext: String): String = Store.files(activity, course, ext)
@@ -29,6 +34,9 @@ internal open class Yours(protected val activity: Activity) {
     } catch (_: IOException) {
       null
     }
+
+  /** Says whether that's because it's damaged: then OneDrive's comes in its place (Pass). */
+  @JavascriptInterface fun isDamaged(course: String): Boolean = Store.isDamaged(activity, course)
 
   /** Keeps this device's own progress, and says whether that worked. */
   @JavascriptInterface
@@ -53,19 +61,19 @@ internal open class Yours(protected val activity: Activity) {
   }
 
   /** Gives what of a kind couldn't be written yet, or nothing. */
-  @JavascriptInterface fun held(kind: String): String = waiting[kind].orEmpty()
+  @JavascriptInterface fun held(kind: String): String = waiting.text(kind)
 
   /**
-   * Has it wait until it can be: in the app and not in a page, so closing one drops nothing. It's
-   * gone when the app ends.
+   * Has it wait until it can be: in the app and not in a page, so closing one drops nothing, and
+   * it's still there when the app starts again.
+   *
+   * It can be a while: what's marked while your own progress is damaged waits until OneDrive's is
+   * here (Pass).
    */
   @JavascriptInterface
   fun hold(kind: String, changes: String) {
-    if (changes.isEmpty()) waiting.remove(kind) else waiting[kind] = changes
-  }
-
-  private companion object {
-    /** What couldn't be written, for every page of the app's. */
-    val waiting = ConcurrentHashMap<String, String>()
+    waiting.edit(commit = true) {
+      if (changes.isEmpty()) remove(kind) else putString(kind, changes)
+    }
   }
 }

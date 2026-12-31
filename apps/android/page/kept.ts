@@ -2,8 +2,8 @@
 // for the main screen, and for the typed page beside the written one
 // (typed.html).
 //   What can't be written waits, and is tried again until it is. It waits in
-// the app and not in a page (Yours.kt), so closing one drops nothing, for as
-// long as the app runs.
+// the app and not in a page (Yours.kt), so closing one, or the app, drops
+// nothing.
 import {readOwn, sure, wordsOf} from '../../shared/rules/sure.ts';
 import {YOURS} from '../../shared/rules/yours.ts';
 import type {AnyKind} from '../../shared/rules/yours.ts';

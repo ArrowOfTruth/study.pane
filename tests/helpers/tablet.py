@@ -93,6 +93,7 @@ from drawn import (  # noqa: E402 - found once the path above is set
     phone_notices,
 )
 from drive import (  # noqa: E402 - found once the path above is set
+    broken,
     costs,
     downloads,
     folder,
@@ -230,6 +231,7 @@ TESTS: list[FunctionType] = [
     folder,
     troubles,
     syncs,
+    broken,
     lives,
     unsaved,
     replaces,

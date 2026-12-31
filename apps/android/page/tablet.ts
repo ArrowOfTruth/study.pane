@@ -12,7 +12,7 @@ import * as rules from '../../shared/rules/rules.ts';
 import {readOwn, sure, wordsOf} from '../../shared/rules/sure.ts';
 import {YOURS} from '../../shared/rules/yours.ts';
 import {one} from '../../shared/page/el.ts';
-import {stands} from '../../shared/page/stands.ts';
+import {choices, stands} from '../../shared/page/stands.ts';
 import type {
   HowToOpen,
   Pane,
@@ -114,7 +114,9 @@ function overlay(d: Snapshot) {
       // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- 'progress' reads its own kind of file (rules.ts)
       own = (keptHere.own('progress', c.code) as rules.ProgressFile).items;
     } catch (e) {
-      problem = `Progress you made here for ${c.name} can't be used: ${wordsOf(e)}.`;
+      problem = device.isDamaged(c.code)
+        ? `Your progress on this device is damaged, for ${c.name}. It comes back from your OneDrive by itself, once there's internet. What you mark until then is kept.`
+        : `Progress you made here for ${c.name} can't be used: ${wordsOf(e)}.`;
       continue;
     }
     for (const i of c.groups.flatMap(g => g.units).flatMap(u => u.items)) {
@@ -333,7 +335,7 @@ function top() {
   }
   if (s.asks) {
     line(
-      `${s.asks} ${s.asks === 1 ? 'wksht' : 'wkshts'} changed both here and in OneDrive. Nothing happens to ${s.asks === 1 ? 'it' : 'them'} until you choose.`,
+      `${choices(s.asks)} Nothing happens to ${s.asks === 1 ? 'it' : 'them'} until you choose.`,
       button('Choose', () => device.choose(true)),
     );
     device.choose(false);

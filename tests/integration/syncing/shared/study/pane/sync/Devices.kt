@@ -178,7 +178,7 @@ internal open class Devices(private val name: String) {
     @Volatile var app: List<URL> = emptyList()
 
     /** Gives what a stroke is in a file. */
-    fun stamp(stroke: String): String = "\n/Stamp $stroke"
+    fun stamp(stroke: String): String = "\n/Stamp $stroke\n%%EOF"
 
     /** Gives the place of one of the wkshts. */
     fun wksht(n: Int): String = "test.999/product/wkshts/lec/ch.0$n/a.wksht.pdf"

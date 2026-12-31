@@ -155,11 +155,25 @@ internal object Store {
     return File(folder, "$course.json")
   }
 
-  /** Gives this device's own progress in a course. */
+  /**
+   * Gives this device's own progress in a course.
+   *
+   * It fails when that's damaged: OneDrive's comes in its place first (Pass), and what's marked
+   * meanwhile waits (Yours). Else one mark would take the place of all of them.
+   */
   fun mine(context: Context, course: String): String {
     val file = mineFile(context, course)
-    return if (file.exists()) text(file) else ""
+    return if (file.exists()) Damage.text(file) else ""
   }
+
+  /** Says whether this device's own progress in a course is there, and is damaged. */
+  fun isDamaged(context: Context, course: String): Boolean =
+    try {
+      val file = mineFile(context, course)
+      file.exists() && Damage.of(file, file.path) != null
+    } catch (_: IOException) {
+      false
+    }
 
   /** Keeps it: written beside it first, then moved in whole, so there is never half a file. */
   @WorkerThread

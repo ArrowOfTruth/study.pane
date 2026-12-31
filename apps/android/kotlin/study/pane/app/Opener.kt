@@ -5,6 +5,7 @@ import android.app.Activity
 import android.app.AlertDialog
 import android.content.ActivityNotFoundException
 import android.content.Context
+import android.content.DialogInterface
 import android.content.DialogInterface.BUTTON_NEGATIVE
 import android.content.DialogInterface.BUTTON_NEUTRAL
 import android.content.DialogInterface.BUTTON_POSITIVE
@@ -23,6 +24,13 @@ import org.json.JSONObject
 internal object Opener {
   private const val NOT_HERE = "That wksht isn't on this device yet."
   private const val NO_APP = "No app on this device opens that kind of file."
+
+  /** What a question says about which of the two is damaged (Asks). */
+  private const val DAMAGED = "damaged"
+
+  /** This device's own, and OneDrive's: when each is from, and which one you chose (Asks). */
+  private const val MINE = "mine"
+  private const val THEIRS = "theirs"
 
   /** Opens a file, with nothing more to say about it. */
   fun open(activity: Activity, path: String) {
@@ -306,10 +314,12 @@ internal object Opener {
     val name = path.substringAfterLast('/')
     val here = question.optString("here")
     val there = question.optString("there")
-    val mine = whenIn(question.optLong("mine"))
-    val theirs = whenIn(question.optLong("theirs"))
+    val mine = whenIn(question.optLong(MINE))
+    val theirs = whenIn(question.optLong(THEIRS))
     val builder = AlertDialog.Builder(activity)
-    if (there.isEmpty()) {
+    if (question.optString(DAMAGED).isNotEmpty()) {
+      damaged(builder, path, question)
+    } else if (there.isEmpty()) {
       builder
         .setTitle("This ${Note.word(path)} is gone from OneDrive")
         .setMessage(
@@ -318,10 +328,10 @@ internal object Opener {
             "Settings for ${Kept.DAYS} days.",
         )
         .setPositiveButton("Keep it") { _, _ ->
-          Sync.answer(context = activity, path = path, pick = "mine", here = here, there = there)
+          Sync.answer(context = activity, path = path, pick = MINE, here = here, there = there)
         }
         .setNeutralButton("Delete it here") { _, _ ->
-          Sync.answer(context = activity, path = path, pick = "theirs", here = here, there = there)
+          Sync.answer(context = activity, path = path, pick = THEIRS, here = here, there = there)
         }
     } else {
       builder
@@ -348,6 +358,57 @@ internal object Opener {
     val dialog = builder.setOnDismissListener { closed(isCompared) }.create()
     still(dialog)
     onlyItsOwn(dialog)
+  }
+
+  /** Asks about a file that a crash or a full disk left broken, here or in OneDrive (Damage). */
+  private fun damaged(builder: AlertDialog.Builder, path: String, question: JSONObject) {
+    val here = question.optString("here")
+    val there = question.optString("there")
+    val isHere = question.optString(DAMAGED) == Damage.HERE
+    val fault = if (question.optString("fault") == Damage.EMPTY) "is empty" else "can't be read"
+    val isWksht = Rules.yours(path) && !Rules.added(path) && path.endsWith(".pdf")
+    val word = if (isWksht) Note.word(path) else "file"
+    val pick = { pick: String ->
+      DialogInterface.OnClickListener { _, _ ->
+        Sync.answer(
+          context = builder.context,
+          path = path,
+          pick = pick,
+          here = here,
+          there = there,
+        )
+      }
+    }
+    val says =
+      when {
+        !isHere ->
+          "OneDrive's $fault. The one on this device is whole" + whenIn(question.optLong(MINE))
+        there.isEmpty() -> "The one on this device $fault, and OneDrive has none"
+        else ->
+          "The one on this device $fault. OneDrive's is whole" + whenIn(question.optLong(THEIRS))
+      }
+    builder
+      .setTitle("This $word is damaged" + if (isHere) "" else " in OneDrive")
+      .setMessage(
+        listOf(
+            path.substringAfterLast('/'),
+            "$says. Nothing is sent or replaced until you choose.",
+            "A crash or a full disk can leave a file empty or cut short.",
+          )
+          .joinToString("\n\n"),
+      )
+      .setNegativeButton("Later", null)
+    when {
+      !isHere ->
+        builder
+          .setPositiveButton("Send this device's", pick(MINE))
+          .setNeutralButton("Take OneDrive's", pick(THEIRS))
+      there.isEmpty() -> builder.setPositiveButton("Send it anyway", pick(MINE))
+      else ->
+        builder
+          .setPositiveButton("Get OneDrive's back", pick(THEIRS))
+          .setNeutralButton("Send it anyway", pick(MINE))
+    }
   }
 
   /**

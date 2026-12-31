@@ -173,6 +173,7 @@ interface Tab {
   /** What couldn't be written, by its kind. */
   waiting: Record<string, string>;
   newer: string;
+  damaged: string;
   /** The device can't write: keep() says no. */
   full?: boolean;
   asked?: boolean;
@@ -215,6 +216,7 @@ function tablet(first: Snapshot) {
     others: [],
     waiting: {},
     newer: '',
+    damaged: '',
     device: {
       tablet: () => true,
       parts: () => '[]',
@@ -227,6 +229,7 @@ function tablet(first: Snapshot) {
         dev.offered++;
       },
       mine: c => files[c] ?? '',
+      isDamaged: c => dev.damaged === c,
       far: () => '[]',
       sync: () => JSON.stringify(dev.sync),
       drive() {},

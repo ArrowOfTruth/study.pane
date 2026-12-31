@@ -11,6 +11,7 @@
         "apps/android/kotlin/study/pane/app/CompareActivity.kt",
         "apps/android/kotlin/study/pane/app/Completed.kt",
         "apps/android/kotlin/study/pane/app/Contour.kt",
+        "apps/android/kotlin/study/pane/app/Damage.kt",
         "apps/android/kotlin/study/pane/app/Desk.kt",
         "apps/android/kotlin/study/pane/app/Drive.kt",
         "apps/android/kotlin/study/pane/app/DriveActivity.kt",

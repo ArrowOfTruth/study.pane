@@ -136,6 +136,7 @@
     },
     "integration/syncing": {
       "cloud": ["linux", "reliability"],
+      "damaged": ["linux", "reliability"],
       "syncing": ["linux", "reliability", "security"],
       "rounds": ["linux", "reliability", "stress"],
       "rules": ["linux", "reliability"]
@@ -238,6 +239,7 @@
       "bars": ["tablet"],
       "beside": ["tablet"],
       "book": ["tablet"],
+      "broken": ["tablet", "reliability"],
       "button": ["tablet"],
       "captions": ["tablet"],
       "colors": ["tablet"],

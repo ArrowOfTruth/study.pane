@@ -41,7 +41,7 @@ internal class Round(number: Long) : Devices("$number") {
 
   /** Goes through it. */
   fun run() {
-    for (n in 1..WKSHTS) cloud.put(path = wksht(n), text = "%PDF version ${version()}")
+    for (n in 1..WKSHTS) cloud.put(path = wksht(n), text = "%PDF-1.7 version ${version()}\n%%EOF")
     cloud.put(path = "study.pane/cloud.sync/tablet/snapshot.json", text = "{}")
     for (who in NAMES) {
       start(who)
@@ -129,11 +129,11 @@ internal class Round(number: Long) : Devices("$number") {
     val what = percent()
     if (what < 60) {
       val answers = "test.999/product/wksht.answers/lec/ch.01/a.wksht.answers.pdf"
-      cloud.put(path = answers, text = "%PDF answers ${version()}")
+      cloud.put(path = answers, text = "%PDF-1.7 answers ${version()}\n%%EOF")
       return
     }
     val isBuilt = what < 90
-    val new = "%PDF version ${version()}"
+    val new = "%PDF-1.7 version ${version()}\n%%EOF"
     synchronized(cloud) {
       // What's written on that version is only kept: you're asked before a wksht is built again
       given += strokes(cloud.text(wksht))

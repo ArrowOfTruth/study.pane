@@ -107,8 +107,8 @@ internal class StoreTest {
       Build.MODEL = model
       assertEquals(name, Store.device())
       assertEquals("", mine())
-      Store.keep(context, course = KITE, text = model)
-      assertEquals(model, mine())
+      Store.keep(context, course = KITE, text = """["$model"]""")
+      assertEquals("""["$model"]""", mine())
       Store.keep(context, course = "$KITE.cards", text = "$model's")
     }
     assertEquals("no place for ../x", wrong { Store.mine(context, "../x") })
@@ -127,20 +127,20 @@ internal class StoreTest {
   fun `progress is on the disk before anything else has to wait for it, and nothing stays beside`() {
     val context = Context(folder.toFile(), mutableMapOf())
     Store.begin(context)
-    Store.keep(context, course = KITE, text = "before")
+    Store.keep(context, course = KITE, text = BEFORE)
     val part = File(Store.here(context), "study.pane/$KITE.tmp")
     var n = 0
-    held({ Store.keep(context, course = KITE, text = "mine") }) {
+    held({ Store.keep(context, course = KITE, text = MINE) }) {
       if (part.exists()) {
-        assertEquals(listOf("mine", "before"), listOf(part.readText(), Store.mine(context, KITE)))
+        assertEquals(listOf(MINE, BEFORE), listOf(part.readText(), Store.mine(context, KITE)))
         n++
       }
     }
     assertTrue(n > 0)
-    assertEquals("mine", Store.mine(context, KITE))
+    assertEquals(MINE, Store.mine(context, KITE))
     assertFalse(part.exists())
     // written over and over from two threads, it's one of them, whole
-    val texts = List(2) { "$it".repeat(50_000) }
+    val texts = List(2) { """["${"$it".repeat(50_000)}"]""" }
     texts
       .map { text -> thread { repeat(20) { Store.keep(context, course = KITE, text = text) } } }
       .forEach(Thread::join)
@@ -307,6 +307,8 @@ internal class StoreTest {
   }
 
   private companion object {
+    const val BEFORE = """["before"]"""
+    const val MINE = """["mine"]"""
     const val CARDS = ".cards"
     const val KITE = "kite.101"
     const val FILE = "a/b.md"

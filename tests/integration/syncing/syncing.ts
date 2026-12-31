@@ -63,6 +63,9 @@ void test('for each file, what is done follows from what both sides had the last
   }
 });
 
+/** A PDF that's whole, as far as the pane looks. */
+const whole = (words: string): string => `%PDF-1.7 ${words} %%EOF`;
+
 void test('one that changed in two places is asked about, nothing is touched until you choose, and each choice does what it says', async () => {
   for (const pick of ['mine', 'theirs', 'both'] satisfies Choice[]) {
     const d = fs.mkdtempSync(path.join(os.tmpdir(), 'asks.'));
@@ -70,17 +73,17 @@ void test('one that changed in two places is asked about, nothing is touched unt
     const f: Memory = new Fake(() => 0.9);
     const at = path.join(root, 'k/w.pdf');
     fs.mkdirSync(root);
-    f.put('T/k/w.pdf', Buffer.from('first'), 1.7e12);
+    f.put('T/k/w.pdf', Buffer.from(whole('first')), 1.7e12);
     const c = new Cloud({root, keep: path.join(d, 'k'), drive: f, where: 'T'});
     await c.run();
-    fs.writeFileSync(at, 'mine');
-    f.put('T/k/w.pdf', Buffer.from('theirs'), 1.8e12);
+    fs.writeFileSync(at, whole('mine'));
+    f.put('T/k/w.pdf', Buffer.from(whole('theirs')), 1.8e12);
     for (let n = 0; n < 2; n++) {
       const q = (await c.run()).asks['k/w.pdf'];
       assert.ok(q && !q.pick);
       assert.equal(
         fs.readFileSync(at, 'utf8') + String(f.files('T').get('k/w.pdf')),
-        'minetheirs',
+        whole('mine') + whole('theirs'),
       );
     }
     const q = sure(c.state.asks['k/w.pdf']);
@@ -89,10 +92,10 @@ void test('one that changed in two places is asked about, nothing is touched unt
     await c.run();
     const want: Record<string, string> =
       pick === 'mine'
-        ? {'k/w.pdf': 'mine'}
+        ? {'k/w.pdf': whole('mine')}
         : pick === 'theirs'
-          ? {'k/w.pdf': 'theirs'}
-          : {'k/w.copy.2.pdf': 'mine', 'k/w.pdf': 'theirs'};
+          ? {'k/w.pdf': whole('theirs')}
+          : {'k/w.copy.2.pdf': whole('mine'), 'k/w.pdf': whole('theirs')};
     assert.deepEqual(
       Object.fromEntries(
         // oxlint-disable-next-line typescript/require-array-sort-compare -- by the names, which are all different
@@ -108,7 +111,7 @@ void test('one that changed in two places is asked about, nothing is touched unt
     if (pick !== 'both') {
       assert.deepEqual(
         c.copies().map(x => fs.readFileSync(x.file, 'utf8')),
-        [pick === 'mine' ? 'theirs' : 'mine'],
+        [whole(pick === 'mine' ? 'theirs' : 'mine')],
         'the other one stays for a while',
       );
     }
@@ -267,7 +270,9 @@ void test('signing in, large and empty files, a rename as a move, being told to 
   let r = await c.run();
   assert.equal(r.came, 9);
   const big = Buffer.alloc(23_000_000, 7);
-  big[5] = 1;
+  big[9] = 1;
+  big.write('%PDF-1.7', 0);
+  big.write('%%EOF', big.length - 5);
   fs.mkdirSync(path.join(root, 'a/new'), {recursive: true});
   fs.writeFileSync(path.join(root, 'a/new/big.pdf'), big);
   fs.writeFileSync(path.join(root, 'a/empty.txt'), '');

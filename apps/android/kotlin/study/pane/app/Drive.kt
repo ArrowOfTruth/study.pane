@@ -330,14 +330,9 @@ internal object Drive {
     stop: () -> Boolean,
   ): Item {
     val size = from.length()
-    val wrong =
-      when {
-        size == 0L -> "the file is empty"
-        was != null && was.tag.isEmpty() ->
-          "OneDrive didn't say which version is there, so nothing was uploaded."
-        else -> null
-      }
-    if (wrong != null) throw IOException(wrong)
+    if (was != null && was.tag.isEmpty()) {
+      throw IOException("OneDrive didn't say which version is there, so nothing was uploaded.")
+    }
     val place =
       if (was != null) {
         item(context = context, id = was.id, more = "")
@@ -349,7 +344,12 @@ internal object Drive {
           more = ":/${Uri.encode(path.substringAfterLast('/'))}:",
         )
       }
-    val how = JSONObject().put(CONFLICT, if (was == null) "fail" else "replace")
+    val over = if (was == null) "fail" else "replace"
+    if (size == 0L) {
+      val address = "$place/content?$CONFLICT=$over"
+      return empty(context = context, address = address, version = was?.tag)
+    }
+    val how = JSONObject().put(CONFLICT, over)
     val answer =
       ask(
         context = context,
@@ -369,6 +369,21 @@ internal object Drive {
         put(context = context, to = to, piece = piece, at = at, size = size)
       }
     }
+  }
+
+  /** Has a file with nothing in it there: in pieces, there'd be none. */
+  private fun empty(context: Context, address: String, version: String?): Item {
+    val question = { pass: String ->
+      Microsoft.Question(
+        how = "PUT",
+        address = address,
+        pass = pass,
+        type = "application/octet-stream",
+        body = ByteArray(0),
+        version = version,
+      )
+    }
+    return Item.of(ask(context, question).body)
   }
 
   /** Sends one piece of a file, and gives the file once that was the last one. */
@@ -435,21 +450,25 @@ internal object Drive {
     address: String,
     json: JSONObject? = null,
     version: String? = null,
-  ): Microsoft.Answer {
+  ): Microsoft.Answer =
+    ask(context) { pass ->
+      Microsoft.Question(
+        how = if (json == null) "GET" else "POST",
+        address = address,
+        pass = pass,
+        type = json?.let { "application/json" },
+        body = json?.run { toString().toByteArray() },
+        version = version,
+      )
+    }
+
+  /** Asks it with what lets the app in, and once more with a new one when that's refused. */
+  private fun ask(context: Context, question: (String) -> Microsoft.Question): Microsoft.Answer {
     val left = hold - SystemClock.elapsedRealtime()
     if (left > 0) throw busy((left / 1000).toInt() + 1)
     val pass = Account.pass(context, refused = null)
     val asks = { its: String ->
-      val question =
-        Microsoft.Question(
-          how = if (json == null) "GET" else "POST",
-          address = address,
-          pass = its,
-          type = json?.let { "application/json" },
-          body = json?.run { toString().toByteArray() },
-          version = version,
-        )
-      Microsoft.ask(context, Net.use(context, large = false), question)
+      Microsoft.ask(context, Net.use(context, large = false), question(its))
     }
     val first = asks(pass)
     val isRefused = first.status == HttpURLConnection.HTTP_UNAUTHORIZED

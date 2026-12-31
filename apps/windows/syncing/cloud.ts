@@ -22,6 +22,8 @@ import {
   settled,
   whole,
 } from '../whole.ts';
+import {faultOf} from './damaged.ts';
+import type {Damage} from './damaged.ts';
 import type {Drive} from './onedrive.ts';
 
 /** A file or a folder in OneDrive. tag: which version. time: in ms. */
@@ -39,19 +41,26 @@ export interface Item {
 }
 /**
  * What's known of a file. b: its check value when both sides were last the
- * same. h: the one it had here, when it had this size (s) and time (t).
+ * same. h: the one it had here, when it had this size (s) and time (t). odd:
+ * OneDrive's own can't be read either, such as a .pdf that isn't one, so there's
+ * no good one to keep.
  */
 interface Known {
   b?: string;
+  odd?: boolean;
   h?: string;
   s?: number;
   t?: number;
 }
 export type Choice = 'mine' | 'theirs' | 'both';
-/** A file that changed on both sides, and what you chose for it. */
+/**
+ * A file that changed on both sides, or where one of the two is damaged, and
+ * what you chose for it. there: empty when OneDrive has none.
+ */
 export interface Ask {
   readonly here: string;
   readonly there: string;
+  readonly damaged?: Damage;
   readonly mine: number;
   readonly theirs: number;
   readonly by: string;
@@ -111,6 +120,8 @@ const ROOM = 2_000_000_000; // left free on the disk
 const KEEP = 30 * 86_400_000; // how long a replaced file stays
 // ms: a disk can give two writes this close together the same time
 const TICK = 3000;
+// ms: a program can be just saving it, and then it's whole the next time
+const SAVING = 5000;
 const SMALL = 4_000_000; // bytes: read in one go, so nothing comes in between
 
 /**
@@ -535,21 +546,36 @@ class Cloud {
         this.waits.push(p);
         continue;
       }
-      if (a === 'ask' && this.its(p)) {
+      const isOne = a === 'up' || a === 'down' || a === 'ask';
+      const damaged =
+        s && h !== null && isOne ? await this.damage(p, a, h, t) : null;
+      if (
+        damaged?.side === 'here' &&
+        s &&
+        Math.abs(this.now() - s.mtimeMs) < SAVING
+      ) {
+        this.waits.push(p);
+        continue;
+      }
+      if (damaged) {
+        a = 'ask';
+      } else if (a === 'ask' && this.its(p)) {
         a = 'up';
       } else if (a === 'ask' && s && t && this.made(p)) {
         a = s.mtimeMs >= t.time ? 'up' : 'down';
-      } else if (a === 'ask' && s && t && h !== null) {
+      }
+      if (a === 'ask' && s && h !== null) {
         const q = this.state.asks[p];
-        const pick = q?.here === h && q.there === th ? q.pick : '';
+        const pick = q?.here === h && q.there === (th ?? '') ? q.pick : '';
         // nothing is touched
         if (!q || !pick) {
           asks[p] = {
             here: h,
-            there: t.hash,
+            there: th ?? '',
             mine: s.mtimeMs,
-            theirs: t.time,
-            by: t.by ?? '',
+            theirs: t?.time ?? 0,
+            by: t?.by ?? '',
+            ...(damaged && {damaged}),
           };
           continue;
         }
@@ -637,6 +663,36 @@ class Cloud {
       );
     }
     return this.again;
+  }
+  /**
+   * Which of the two is damaged, before one takes the other's place: then you're
+   * asked. Only when there's a good one to lose, or to miss.
+   */
+  async damage(
+    p: string,
+    a: ReturnType<typeof decide>,
+    h: string,
+    t: Item | undefined,
+  ): Promise<Damage | null> {
+    const fault = await faultOf(this.file(p), p).catch(() => null);
+    if (a !== 'down' && fault === 'unread') {
+      // one that OneDrive has just like that already, such as one that was only
+      // moved, isn't newly damaged
+      const isKnown =
+        this.state.files[p]?.odd ||
+        [...this.seen.values()].some(x => x.hash === h);
+      if (!isKnown) return {side: 'here', fault};
+    }
+    if (a !== 'down' && fault === 'empty' && t?.size) {
+      return {side: 'here', fault};
+    }
+    if (fault || !t || a === 'up') return null;
+    if (!t.size) return {side: 'there', fault: 'empty'};
+    // seen as it came the last time
+    const q = this.state.asks[p];
+    return q?.there === t.hash && q.damaged?.side === 'there'
+      ? q.damaged
+      : null;
   }
   free() {
     const s = fs.statfsSync(this.root);
@@ -833,6 +889,18 @@ class Cloud {
           why = 'came through damaged';
           continue;
         }
+        const fault = await faultOf(part, p);
+        if (fault && was !== null && (await this.asksFirst(p, now, was))) {
+          this.state.asks[p] = {
+            here: was,
+            there: now.hash,
+            mine: fs.statSync(up).mtimeMs,
+            theirs: now.time,
+            by: now.by ?? '',
+            damaged: {side: 'there', fault},
+          };
+          return;
+        }
         // on the disk before it's in its place, with the time it has there
         fs.utimesSync(part, new Date(), new Date(now.time || this.now()));
         await settled(part);
@@ -860,6 +928,7 @@ class Cloud {
           return;
         }
         this.known(p, now.hash, its);
+        if (fault === 'unread') this.entry(p).odd = true;
         delete this.state.asks[p];
         this.came++;
         // how long it was on its way
@@ -883,6 +952,18 @@ class Cloud {
     } finally {
       fs.rmSync(part, {force: true});
     }
+  }
+
+  /**
+   * Whether a damaged one from OneDrive needs your say first: there's a good one
+   * here, and you didn't choose OneDrive's yet.
+   */
+  async asksFirst(p: string, t: Item, was: string) {
+    const q = this.state.asks[p];
+    const isChosen =
+      q?.here === was && q.there === t.hash && q.pick === 'theirs';
+    if (isChosen) return false;
+    return !(await faultOf(this.file(p), p).catch(() => 'empty'));
   }
 
   /**
@@ -943,6 +1024,8 @@ class Cloud {
         return;
       }
       this.entry(p).b = h;
+      if ((await faultOf(part, p)) === 'unread') this.entry(p).odd = true;
+      else delete this.entry(p).odd;
       delete this.state.asks[p];
       this.reread(p); // what was seen there is the version before this one
       this.went++;
@@ -1056,16 +1139,17 @@ class Cloud {
   }
   /**
    * A file here was replaced: it goes with the older copies. Not what's made
-   * again anyway, and not an empty wksht. had: where it is now. Written on up to
-   * the last moment, it stays there, beside the new one, and goes up like any
-   * other.
+   * again anyway, and not an empty wksht, unless you chose it, since one of the
+   * two was damaged. had: where it is now. Written on up to the last moment, it
+   * stays there, beside the new one, and goes up like any other.
    */
   async older(p: string, had: string, was: string | null) {
-    if (this.made(p)) {
+    const isChosen = !!this.state.asks[p]?.damaged;
+    if (this.made(p) && !isChosen) {
       fs.rmSync(had);
     } else if ((await hashNow(had)) !== was) {
       this.again = true;
-    } else if (this.its(p) || !(await this.written(had))) {
+    } else if (!isChosen && (this.its(p) || !(await this.written(had)))) {
       fs.rmSync(had);
     } else {
       this.keeps(p, had);
@@ -1140,6 +1224,10 @@ class Cloud {
   choose(p: string, pick: Choice, here: string, there: string) {
     const q = this.state.asks[p];
     if (q?.here !== here || q.there !== there) return false;
+    // OneDrive has none to get back, and a damaged one isn't worth keeping too
+    if (q.damaged && (pick === 'both' || (!there && pick !== 'mine'))) {
+      return false;
+    }
     q.pick = pick;
     this.write();
     return true;

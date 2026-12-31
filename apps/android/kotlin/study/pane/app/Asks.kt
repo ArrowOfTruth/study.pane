@@ -96,6 +96,12 @@ internal object Asks {
     return true
   }
 
+  /** Asks one more. */
+  @Synchronized
+  fun add(context: Context, path: String, question: JSONObject) {
+    keep(context, all(context).put(path, question))
+  }
+
   /**
    * Takes these questions in place of the ones there were, with what you chose meanwhile.
    *

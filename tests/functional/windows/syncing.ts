@@ -27,6 +27,9 @@ const T = 'school/courses';
 const WAS = path.join(LOCAL, 'courses.before');
 const LEFT = 'kite.101/left.behind.md';
 let s: Stand | null = null;
+/** A PDF that's whole, as OneDrive has it. */
+const THEIRS = '%PDF-1.7 B\n%%EOF';
+
 export const run: WindowTest['run'] = async t => {
   const {app, say, until, byKind, js, calm, shot} = t;
   // oxlint-disable-next-line eslint/no-unmodified-loop-condition -- before() sets it
@@ -194,7 +197,7 @@ export const run: WindowTest['run'] = async t => {
   await until(async () => !(await state()).running);
   s.say = () => [503, {}];
   fs.appendFileSync(here, '\n% A');
-  s.fake.put(`${T}/${one}`, Buffer.from('%PDF B'), Date.now());
+  s.fake.put(`${T}/${one}`, Buffer.from(THEIRS), Date.now());
   s.say = null;
   s.tell();
   say(
@@ -204,7 +207,7 @@ export const run: WindowTest['run'] = async t => {
   await picture('5.both');
   say(
     String(fs.readFileSync(here)).endsWith('% A') &&
-      String(s.fake.files(T).get(one)) === '%PDF B',
+      String(s.fake.files(T).get(one)) === THEIRS,
     'and touches neither',
   );
   await click(`both.${one}`);
@@ -215,12 +218,70 @@ export const run: WindowTest['run'] = async t => {
           .fake.files(T)
           .get(one.replace('.wksht.pdf', '.copy.2.wksht.pdf')),
       ).endsWith('% A'),
-    )) && String(fs.readFileSync(here)) === '%PDF B',
+    )) && String(fs.readFileSync(here)) === THEIRS,
     'both are kept',
   );
-  await until(
-    async () => !(await state()).running && !(await state()).asks.length,
+  const quiet = async () =>
+    until(async () => !(await state()).running && !(await state()).asks.length);
+  await quiet();
+  // as a crash can leave it. One that's this new could still be on its way to
+  // the disk, and only waits
+  const breakIt = (f: string, what: string) => {
+    fs.writeFileSync(f, what);
+    const before = new Date(Date.now() - 600_000);
+    fs.utimesSync(f, before, before);
+  };
+  breakIt(here, '');
+  say(
+    !!(await until(async () => has(`theirs.${one}`))) &&
+      (await text()).includes(
+        "This computer's is empty. OneDrive's is whole",
+      ) &&
+      String(s.fake.files(T).get(one)) === THEIRS,
+    "empty here: it asks, and doesn't send it",
+    await text(),
   );
+  await picture('6.damaged');
+  await click(`theirs.${one}`);
+  say(
+    !!(await until(() => String(fs.readFileSync(here)) === THEIRS)),
+    "and gets OneDrive's back",
+  );
+  await quiet();
+  s.fake.put(`${T}/${one}`, Buffer.alloc(0), Date.now());
+  s.tell();
+  say(
+    !!(await until(async () => has(`mine.${one}`))) &&
+      (await text()).includes(
+        "OneDrive's is empty. This computer's is whole",
+      ) &&
+      String(fs.readFileSync(here)) === THEIRS,
+    "empty in OneDrive: it asks, and doesn't take it",
+    await text(),
+  );
+  await click(`mine.${one}`);
+  say(
+    !!(await until(() => String(sure(s).fake.files(T).get(one)) === THEIRS)),
+    "and sends this computer's",
+  );
+  await quiet();
+  const added = 'kite.101/product/new.pdf';
+  fs.mkdirSync(path.dirname(path.join(mine, added)), {recursive: true});
+  breakIt(path.join(mine, added), 'cut short');
+  say(
+    !!(await until(async () => has(`mine.${added}`))) &&
+      (await text()).includes("can't be read, and OneDrive has none") &&
+      !(await has(`theirs.${added}`)) &&
+      !s.fake.look(`${T}/${added}`),
+    "a new one that can't be read: it asks, with one button",
+    await text(),
+  );
+  await click(`mine.${added}`);
+  say(
+    !!(await until(() => sure(s).fake.look(`${T}/${added}`))),
+    'and sends it all the same, once you say so',
+  );
+  await quiet();
   const gone = all
     .map(([p]) => p)
     .filter(p => p.includes('/product/') && p !== one)

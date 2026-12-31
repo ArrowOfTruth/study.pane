@@ -92,6 +92,13 @@ void test("the tablet never writes over a file it can't read, and says so when i
   tab.pane.mark(`${C}|${R}`, true);
   assert.equal(tab.files[C], '{"items": {"x');
   assert.equal(tab.said.length, 1);
+  assert.match(tab.bar.lines.join(','), /can't be used/);
+  tab.damaged = C;
+  await tab.item();
+  assert.match(
+    tab.bar.lines.join(','),
+    /Your progress on this device is damaged, for .*comes back from your OneDrive by itself/,
+  );
   delete tab.files[C];
   tab.full = true;
   tab.pane.mark(`${C}|${R}`, true);
@@ -168,7 +175,7 @@ void test('what the tablet says about syncing', async () => {
   );
   assert.match(
     await says({trouble: '', waiting: 0, asks: 2}),
-    /2 wkshts changed both here and in OneDrive.*until you choose/,
+    /2 files wait for your choice\. Nothing happens to them until you choose/,
   );
   assert.match(
     await says({on: false, asks: 0}),

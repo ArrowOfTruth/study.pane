@@ -42,6 +42,8 @@ export interface YoursDevice {
 
 /** The main screen's, and a part's own screen (MainActivity.kt). */
 export interface TabletDevice extends YoursDevice {
+  /** Whether this device's own progress in a course is there, and is damaged. */
+  readonly isDamaged: (course: string) => boolean;
   /** How high Android's own bars are, as JSON: [above, below]. */
   readonly edges: () => string;
   /** As JSON: SyncStatus. */

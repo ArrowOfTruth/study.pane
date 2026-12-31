@@ -218,7 +218,10 @@ export interface Adding {
 
 /** The files that are on this computer only if you want them. */
 export type Wanted = 'books' | 'vids';
-/** A file that changed in two places: its fingerprints, and the times. */
+/**
+ * A file that changed in two places, or where one of the two is damaged: its
+ * fingerprints ('' when OneDrive has none), and the times.
+ */
 export interface BothChanged {
   readonly path: string;
   readonly title: string;
@@ -226,6 +229,11 @@ export interface BothChanged {
   readonly there: string;
   readonly mine: number;
   readonly theirs: number;
+  /** Which of the two is damaged, and how: there's nothing in it, or it can't be read. */
+  readonly damaged?: {
+    readonly side: 'here' | 'there';
+    readonly fault: 'empty' | 'unread';
+  };
 }
 /** How the computer's syncing stands, for the first start and Settings. */
 export interface Syncs {

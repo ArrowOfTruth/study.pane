@@ -2679,9 +2679,10 @@ function start() {
       }
       case 'choose': {
         const [p, pick, here, there] = a.map(String);
+        // OneDrive has none of a damaged one that's new
         return p &&
           here &&
-          there &&
+          there !== undefined &&
           isChoice(pick) &&
           s.choose(p, pick, here, there)
           ? ''

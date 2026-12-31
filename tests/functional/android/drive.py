@@ -1510,6 +1510,82 @@ def syncs() -> None:
         assert not m.wrong, m.wrong
 
 
+def broken() -> None:
+    """Check that a file which a crash left broken never takes a good one's place by itself.
+
+    A wksht that's empty here, or cut short in OneDrive, waits until you choose. This device's own
+    progress comes back from OneDrive by itself, with what was marked meanwhile.
+    """
+
+    def asks(says_: str, title: str) -> str:
+        sync('Choose: ')
+        tap('Choose: ' + PurePosixPath(WKSHT).name)
+        says(title)
+        s = screen()
+        assert says_ in s and 'Nothing is sent or replaced until you choose.' in s, s
+        return s
+
+    with Microsoft(cloud()) as m:
+        drive()
+        m.sign_in()
+        says('just now')
+        until(settled, 'the first sync')
+        good = local()
+
+        push(b'', f'{ROOT}/{WKSHT}')
+        asks("The one on this device is empty. OneDrive's is whole", 'This wksht is damaged')
+        shot('broken.here')
+        assert local() == b'' and m.get(WKSHT) == good, 'it chose for you'
+        reply("Get OneDrive's back")
+        until(lambda: local() == good, "OneDrive's back", 40)
+        until(settled, 'the end of it')
+
+        m.put(WKSHT, good[: len(good) // 2])
+        asks(
+            "OneDrive's can't be read. The one on this device is whole",
+            'This wksht is damaged in OneDrive',
+        )
+        shot('broken.there')
+        assert local() == good, 'it chose for you'
+        reply('Later')
+        sh(f'am start -W -n {APP}/.MainActivity')
+        says('This wksht is damaged in OneDrive')
+        reply('Later')
+        says('1 file waits for your choice.')
+        shot('broken.later')
+        tap_first('Choose')
+        says('This wksht is damaged in OneDrive')
+        reply("Send this device's")
+        until(lambda: m.get(WKSHT) == good, 'the good one in OneDrive', 40)
+        assert local() == good
+
+        chapter()
+        tap_first('Completed: vid:bbbbbbbbbbb')
+        name = 'test.999.json'
+
+        def path() -> str | None:
+            return next((p for p in here() if '/devices/' in p and p.endswith(f'/{name}')), None)
+
+        own = until(path, 'your progress, written')
+        until(lambda: m.get(own) == local(own), 'your progress in OneDrive', 40)
+        whole_ = local(own)
+        m.line(False)
+        sh(f'am force-stop {APP}')
+        push(whole_[: len(whole_) // 2], f'{ROOT}/{own}')
+        sh(f'am start -W -n {APP}/.MainActivity')
+        says('Your progress on this device is damaged, for TEST 999.')
+        shot('broken.own')
+        m.line(True)
+        sync()
+        until(
+            lambda: 'vid:bbbbbbbbbbb' in json.loads(local(own) or b'{"items":{}}')['items'],
+            'your progress back',
+            40,
+        )
+        sh(f'am start -W -n {APP}/.MainActivity')
+        until(lambda: 'is damaged' not in screen(), 'nothing said of it anymore', 40)
+
+
 def unsaved() -> None:
     """Return what you wrote once its save failed, you went Home, and Android ended the app.
 

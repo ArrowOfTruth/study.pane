@@ -166,6 +166,7 @@ internal class Pass(private val context: Context) {
     }
     val isYours = isReady && Rules.yours(path)
     val here = here(path, isYours)
+    if (Rules.own(path) && isOwnDamaged(path = path, here = here, item = item, work = work)) return
     val act =
       Rules.decide(
         here = here,
@@ -174,6 +175,7 @@ internal class Pass(private val context: Context) {
         yours = isYours,
         own = Rules.own(path),
       )
+    if (isDamaged(path = path, act = act, here = here, work = work)) return
     if (act == Rules.Act.ASK && here != null) {
       // From here on the network can go away, or the app can end, at any moment
       Asks.waits(context, path, on = true)
@@ -183,6 +185,69 @@ internal class Pass(private val context: Context) {
       if (isYours && path in waited && act != Rules.Act.UP) rests(path, here)
       does(path = path, act = act, here = here, work = work)
     }
+  }
+
+  /**
+   * Sees whether one of the two is damaged, before one takes the other's place.
+   *
+   * Then you choose, and it says that there's nothing more to do now. Only when there's a good one
+   * to lose or to miss.
+   */
+  private fun isDamaged(path: String, act: Rules.Act, here: String?, work: Work): Boolean {
+    val isAsked = act == Rules.Act.UP || act == Rules.Act.DOWN || act == Rules.Act.ASK
+    if (!isAsked || here == null) return false
+    val item = there[path]
+    val fault = Damage.of(File(root, path), path)
+    val damage =
+      when {
+        act == Rules.Act.DOWN && fault != null -> null
+        fault == Damage.EMPTY || fault != null && !known.isOdd(path) -> Damage.HERE to fault
+        fault != null || item == null || act == Rules.Act.UP -> null
+        item.size == 0L -> Damage.THERE to Damage.EMPTY
+        else -> damageThere(path, item)
+      } ?: return false
+    if (Rules.yours(path)) Asks.waits(context, path, on = true)
+    val choice = ask(path = path, here = here, item = item, work = work, damage = damage)
+    if (choice != null) does(path = path, act = choice.act, here = choice.here, work = work)
+    return true
+  }
+
+  /**
+   * Sees whether this device's own progress is damaged, and then there's nothing else to do now.
+   *
+   * It needs no choice: OneDrive's comes back by itself, and what's marked until then waits. If
+   * OneDrive has none that can be read, it begins anew, and the first mark puts it there.
+   */
+  private fun isOwnDamaged(
+    path: String,
+    here: String?,
+    item: Drive.Item?,
+    work: Work,
+  ): Boolean {
+    if (here == null) return known.isOdd(path)
+    if (Damage.of(File(root, path), path) == null) return false
+    if (item == null || item.size == 0L || item.hash == here) {
+      anew(path, here)
+    } else {
+      work.down[path] = here
+    }
+    return true
+  }
+
+  /** Gives what was wrong with OneDrive's as it came the last time, if it's still that one. */
+  private fun damageThere(path: String, item: Drive.Item): Pair<String, String>? =
+    before
+      .optJSONObject(path)
+      ?.takeIf { it.optString("there") == item.hash && it.optString(DAMAGED) == Damage.THERE }
+      ?.let { Damage.THERE to it.optString(FAULT) }
+
+  /** Takes away this device's own progress that can't be read: there's nothing better anywhere. */
+  private fun anew(path: String, was: String) {
+    synchronized(Store.lock) {
+      if (isStill(path, was)) File(root, path).delete()
+    }
+    known.odd(path, Damage.UNREAD)
+    Asks.waits(context, path, on = false)
   }
 
   /** Gives the check value of the file here, if there is one. */
@@ -214,15 +279,21 @@ internal class Pass(private val context: Context) {
   private fun isOpen(path: String) = isReady && path == WkshtActivity.open()
 
   /** Goes by your choice, or asks you. It gives nothing as long as there's nothing to do. */
-  private fun ask(path: String, here: String, item: Drive.Item?, work: Work): Choice? {
+  private fun ask(
+    path: String,
+    here: String,
+    item: Drive.Item?,
+    work: Work,
+    damage: Pair<String, String>? = null,
+  ): Choice? {
     // The computer made the pages meanwhile, and there's nothing on them
-    val isNew = known.base(path) == null && item != null && Note.isNote(path)
+    val isNew = damage == null && known.base(path) == null && item != null && Note.isNote(path)
     if (isNew && isEmpty(path, item)) return Choice(Rules.Act.UP, here)
     val there = item?.hash.orEmpty()
     val old = before.optJSONObject(path)?.takeIf { Asks.isOf(it, here, there) }
     val question = old ?: Asks.question(here, there)
-    question.put("mine", File(root, path).lastModified()).put("theirs", item?.time ?: 0L)
-    val pick = question.optString("pick")
+    tells(question = question, path = path, item = item, damage = damage)
+    val pick = question.optString(PICK)
     return when {
       // both, and there's none there now: the one here is all there is
       pick == MINE || pick == BOTH && item == null -> {
@@ -242,6 +313,17 @@ internal class Pass(private val context: Context) {
         Choice(if (item == null) Rules.Act.DROP else Rules.Act.DOWN, here)
       }
     }
+  }
+
+  /** Puts in a question from when each of the two is, and which one is damaged, if one is. */
+  private fun tells(
+    question: JSONObject,
+    path: String,
+    item: Drive.Item?,
+    damage: Pair<String, String>?,
+  ) {
+    question.put(MINE, File(root, path).lastModified()).put(THEIRS, item?.time ?: 0L)
+    if (damage != null) question.put(DAMAGED, damage.first).put(FAULT, damage.second)
   }
 
   private fun does(path: String, act: Rules.Act, here: String?, work: Work) {
@@ -345,8 +427,7 @@ internal class Pass(private val context: Context) {
           // it may have been saved again since
           val now = if (n == 0) item else Patience.patient { Drive.item(context, item.id) }
           if (comes(now, part, large = !Rules.kind(path).isNullOrEmpty())) {
-            Store.settle(part)
-            take(path = path, was = was, part = part, hash = now.hash)
+            came(path = path, was = was, item = now, part = part)
             return null
           }
           why = "came through damaged"
@@ -363,6 +444,29 @@ internal class Pass(private val context: Context) {
       return "$path ($why)"
     } finally {
       part.delete()
+    }
+  }
+
+  /**
+   * Takes a file that came whole, as OneDrive has it. If that one is damaged, and there's a good
+   * one here, you choose first.
+   */
+  private fun came(path: String, was: String?, item: Drive.Item, part: File) {
+    val fault = Damage.of(part, path)
+    val isGood = was != null && Damage.of(File(root, path), path) == null
+    val old = before.optJSONObject(path)
+    val isAsked = was != null && Asks.isOf(question = old, here = was, there = item.hash)
+    val isChosen = isAsked && old?.optString(PICK) == THEIRS
+    if (fault == null || was == null || !isGood && !Rules.own(path) || isChosen) {
+      Store.settle(part)
+      take(path = path, was = was, part = part, hash = item.hash)
+      known.odd(path, fault)
+    } else if (!isGood) {
+      anew(path, was)
+    } else {
+      val question = Asks.question(here = was, there = item.hash)
+      tells(question = question, path = path, item = item, damage = Damage.THERE to fault)
+      Asks.add(context, path, question)
     }
   }
 
@@ -479,7 +583,17 @@ internal class Pass(private val context: Context) {
   private fun isKept(path: String): Boolean {
     val file = File(root, path)
     val isWksht = isReady && Rules.yours(path) && path.endsWith(".pdf")
-    return isWksht && file.isFile && Store.written(file)
+    return isWksht && file.isFile && isWorthIt(path, file)
+  }
+
+  /**
+   * Says whether a copy of it has to stay: there's writing on it, or one of the two was damaged.
+   *
+   * That was your choice then, and it can be undone.
+   */
+  private fun isWorthIt(path: String, file: File): Boolean {
+    val isChosen = !before.optJSONObject(path)?.optString(DAMAGED).isNullOrEmpty()
+    return if (isChosen) file.length() > 0 else Store.written(file)
   }
 
   /** Does the same for OneDrive's, when you chose this device's. */
@@ -487,7 +601,7 @@ internal class Pass(private val context: Context) {
     val part = part("theirs $path")
     try {
       if (!comes(item, part, large = false)) throw Drive.Changed()
-      if (!Store.written(part)) return
+      if (!isWorthIt(path, part)) return
       Kept.ahead(context, part) { copy ->
         Kept.put(context = context, path = path, from = part, theirs = true, copy = copy)
       }
@@ -521,10 +635,6 @@ internal class Pass(private val context: Context) {
     val file = File(root, path)
     try {
       file.copyTo(part, overwrite = true) // you may go on writing meanwhile
-      if (part.length() == 0L) {
-        failed.add("$path (it's empty)")
-        return
-      }
       val hash = Hash.of(part)
       if (item != null && path in chosen) keepTheirs(path, item)
       val to = "${Sync.where(context)}/$path"
@@ -536,6 +646,7 @@ internal class Pass(private val context: Context) {
         return
       }
       known.base(path, hash)
+      known.odd(path, Damage.of(part, path))
       WkshtActivity.went(path)
       known.reread(path) // what was seen there is the version before this one
       rests(path, hash)
@@ -564,6 +675,10 @@ internal class Pass(private val context: Context) {
     /** No empty pages are as long as this, in bytes. */
     const val LARGEST = 50_000
     const val MINE = "mine"
+    const val THEIRS = "theirs"
+    const val DAMAGED = "damaged"
+    const val FAULT = "fault"
+    const val PICK = "pick"
     const val BOTH = "both"
 
     /** Says where a file is in a folder: "kite.101/product/...". The tests run on Windows too. */

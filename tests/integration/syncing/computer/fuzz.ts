@@ -263,7 +263,13 @@ async function round(seed: number) {
   let n = 0;
   let clock = 1.7e12;
   const text = (p: string, who: 'here' | 'there') => {
-    const s = `${who}.${++n}`;
+    const said = `${who}.${++n}`;
+    // each as a whole one of its kind is: a damaged one is asked about (damaged.ts)
+    const s = p.endsWith('.pdf')
+      ? `%PDF-1.7 ${said} %%EOF`
+      : p.endsWith('.json')
+        ? `"${said}"`
+        : said;
     wrote.set(s, p);
     return Buffer.from(s);
   };

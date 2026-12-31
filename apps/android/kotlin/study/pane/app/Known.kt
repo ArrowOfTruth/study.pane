@@ -86,6 +86,23 @@ internal class Known(context: Context) {
     entry(path).put("b", hash)
   }
 
+  /**
+   * Says whether OneDrive's can't be read either, such as a .pdf that isn't one.
+   *
+   * There's no good one to keep then, so nothing is asked about it.
+   */
+  @Synchronized fun isOdd(path: String): Boolean = files.optJSONObject(path)?.has(ODD) == true
+
+  /** Hears whether it can be read, for a file that just came or went. */
+  @Synchronized
+  fun odd(path: String, damage: String?) {
+    if (damage == Damage.UNREAD) {
+      entry(path).put(ODD, true)
+    } else {
+      files.optJSONObject(path)?.remove(ODD)
+    }
+  }
+
   /** Hears that a file just came. It's what OneDrive has: no need to read it all again. */
   @Synchronized
   fun came(path: String, file: File, hash: String) {
@@ -124,6 +141,7 @@ internal class Known(context: Context) {
     private const val FOLDERS = "folders"
     private const val MARK = "mark"
     private const val FULL = "full"
+    private const val ODD = "odd"
 
     /** Writes a file beside its place first, and then moves it there whole. */
     @WorkerThread

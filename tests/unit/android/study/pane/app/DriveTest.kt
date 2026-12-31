@@ -188,6 +188,16 @@ internal class DriveTest : Answered() {
   }
 
   @Test
+  fun `one with nothing in it goes up in one step, over that version only`() {
+    its.next(say(201, THERE))
+    assertEquals("h", up(item(), "").hash)
+    val asked = its.asked.last()
+    assertTrue(asked.startsWith("PUT ") && "/content?" in asked && "=replace" in asked, asked)
+    its.next(say(412))
+    assertThrows(Drive.Changed::class.java) { up(item(), "") }
+  }
+
+  @Test
   fun `a large one goes up in pieces, each only after the one before it`() {
     val large = folder.resolve("large").toFile()
     RandomAccessFile(large, "rw").use { it.setLength(PIECE + 1) }
@@ -204,7 +214,6 @@ internal class DriveTest : Answered() {
 
   @Test
   fun `one that can't go up is taken back, and what's there stays`() {
-    assertEquals("the file is empty", wrong { up(item(), "") })
     assertTrue("which version" in wrong { up(item(tag = "")) })
     for (status in listOf(409, 412)) {
       its.next(to, say(status))
