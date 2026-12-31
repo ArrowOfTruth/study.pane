@@ -8,6 +8,9 @@ import {sure} from '../../../apps/shared/rules/sure.ts';
 import type {BrowserWindow} from 'electron';
 import type {WindowTest} from '../../helpers/window.kit.ts';
 
+// a copy of its own, since the other tests that run beside it use the courses too
+const FROM = sure(process.env['STUDY_PANE_COURSES']);
+const MINE = path.join(sure(process.env['STUDY_PANE_LOCAL']), 'courses');
 const U = 'kite.101/lec/ch.18';
 const PAGES = [
   ['study.guide', 'study guide', 'ch.18.study.guide.html'],
@@ -16,15 +19,15 @@ const PAGES = [
 ] as const;
 
 export const run: WindowTest['run'] = async t => {
-  const {app, AT, say, until, byKind, js, calm, shot, wins} = t;
+  const {app, say, until, byKind, js, calm, shot, wins} = t;
   const m = sure(await until(() => byKind('main')[0]), 'the main window');
   await until(async () => js<boolean>(m, "!!document.querySelector('.row')"));
   m.setBounds({x: 60, y: 60, width: 1400, height: 900});
   await js(m, `show('kite.101','lec','${U}')`);
-  const all = fs.readdirSync(AT, {recursive: true}).map(String);
+  const all = fs.readdirSync(MINE, {recursive: true}).map(String);
   const files = PAGES.map(([kind, what, end]) => {
     const its = path.join(
-      AT,
+      MINE,
       sure(
         all.find(f => f.endsWith(end)),
         end,
@@ -179,4 +182,8 @@ export const run: WindowTest['run'] = async t => {
     }
   }
   app.exit(0);
+};
+export const before: WindowTest['before'] = () => {
+  fs.cpSync(FROM, MINE, {recursive: true, preserveTimestamps: true});
+  process.env['STUDY_PANE_COURSES'] = MINE;
 };
