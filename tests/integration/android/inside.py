@@ -120,6 +120,8 @@ INSIDE = [
             'meantime_long',
             'lent',
             'elsewhere',
+            'gone',
+            'gone_long',
             'written',
             'written_long',
             'anew',
@@ -127,6 +129,7 @@ INSIDE = [
             'parts',
             'parts_long',
             'giving',
+            'giving_anew',
         )
     ),
 ]

@@ -25,6 +25,10 @@
 -keepclassmembers class androidx.pdf.annotation.AnnotationsView { *; }
 -keepclassmembers class androidx.pdf.annotation.highlights.InProgressHighlightsView { *; }
 -keepclassmembers class androidx.pdf.annotation.highlights.WetHighlightsViewTouchHandler { *; }
+# and for how a save went that's still going on when the screen is gone (Sheet)
+-keep class androidx.pdf.ink.model.ApplyEditsState* { *; }
+# and for what the pen did during such a save (Hand)
+-keepclassmembers class androidx.pdf.ink.PdfContentLayoutTouchListener { *; }
 # and for the page it's sent to (Guard)
 -keepclassmembers class androidx.pdf.view.PdfView { androidx.pdf.view.DeferredScrollTarget deferredScrollTarget; }
 # and for a save beside the screen (Saver), which stands in for the PDF

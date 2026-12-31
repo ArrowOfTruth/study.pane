@@ -74,6 +74,28 @@ internal class Meantime(private val on: Inside, private val times: List<Long> = 
     ends()
   }
 
+  /**
+   * With its screen made again meanwhile, as when the language is changed.
+   *
+   * It's a save beside the screen: that one is still going on when the screen is gone.
+   */
+  fun gone() {
+    on.main { pen(BLACK) }
+    for (time in times) {
+      begins(time)
+      draws()
+      draws()
+      anew("two were drawn, and the screen made again, for $time ms")
+      begins(time)
+      rubs()
+      anew("one was rubbed out, and the screen made again, for $time ms")
+      on.main { pen(BLACK) }
+      begins(time)
+      anew("nothing else, and the screen made again, for $time ms")
+    }
+    ends()
+  }
+
   /** With another part of a save held up: what's read of the page around it, or the file. */
   fun parts(part: Held.Step) {
     on.main { pen(BLACK) }
@@ -96,6 +118,15 @@ internal class Meantime(private val on: Inside, private val times: List<Long> = 
       goesHome("one was drawn right before Home, and $said")
     }
     ends()
+  }
+
+  /** Android makes the screen again right away, as when the language is changed. */
+  private fun anew(what: String) {
+    val old = its
+    its = Penned(on, on.opens(WkshtActivity::class) { on.main(old.screen::recreate) })
+    held = Held(on, its)
+    has(what)
+    check(its.all().size == drawn.size + odd.size) { "$what: ${its.all().size} on the screen" }
   }
 
   /** You go Home, and Android closes the wksht once it's saved. Then it's opened again. */

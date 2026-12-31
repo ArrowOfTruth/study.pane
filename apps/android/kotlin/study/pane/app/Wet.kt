@@ -32,6 +32,9 @@ internal class Wet(private val brush: WetStrokesViewTouchHandler) {
     page: Matrix,
   ) {
     var isDone = false
+
+    /** Whether it's on its way to its page without the library. */
+    var isGiven = false
     private val places = MutableStrokeInputBatch()
     private val began = down.eventTime
     private val toPage = Matrix(page)
@@ -112,6 +115,11 @@ internal class Wet(private val brush: WetStrokesViewTouchHandler) {
   private fun its(name: String) =
     History.find(type = WetStrokesViewTouchHandler::class.java, field = name, of = brush)
 
+  /** Hears that these are on their way to their pages: each goes there once. */
+  fun given(ids: Set<InProgressStrokeId>) {
+    for (line in lines) if (line.id in ids) line.isGiven = true
+  }
+
   /** Hears that these are on their pages. */
   fun placed(ids: List<InProgressStrokeId>) {
     lines.removeAll { it.id in ids }
@@ -124,7 +132,7 @@ internal class Wet(private val brush: WetStrokesViewTouchHandler) {
 
   /** Makes them, in order: also the one the pen is still on, or only those that are done. */
   fun strokes(isAll: Boolean): Map<InProgressStrokeId, Stroke> =
-    lines.filter { isAll || it.isDone }.associate { it.id to it.stroke() }
+    lines.filter { (isAll || it.isDone) && !it.isGiven }.associate { it.id to it.stroke() }
 
   private companion object {
     /** How far a pen can lean at most. */

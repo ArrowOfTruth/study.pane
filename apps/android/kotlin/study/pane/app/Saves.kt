@@ -165,7 +165,10 @@ internal class Saves(private val desk: Desk, private val ground: Ground) {
       return false
     }
     waits++
-    val wrong = if (waits == INK) wrong { desk.sheet.give(isAll = after != null) } else null
+    // Once the screen is gone, the library hands nothing over anymore
+    val isGone = screen.isDestroyed
+    val isNow = waits == INK || isGone
+    val wrong = if (isNow) wrong { desk.sheet.give(isAll = after != null || isGone) } else null
     val isOver = waits > WAITS
     if (wrong == null && !isOver) {
       main.postDelayed(again, SOON)

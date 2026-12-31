@@ -120,6 +120,30 @@ internal class Giving(private val on: Inside) {
   }
 
   /**
+   * Android makes the screen again right after a stroke, as when the language is changed.
+   *
+   * What was still on its way is in the file, and on the new one.
+   */
+  fun anew() {
+    for (pen in PENS) for (time in TIMES) {
+      draws(pen)
+      SystemClock.sleep(time)
+      val old = its
+      its = Penned(on, on.opens(WkshtActivity::class) { on.main(old.screen::recreate) })
+      on.wait("$pen, made again after $time ms: it's saved") { !old.desk.saves.isUnderWay() }
+      arrives("$pen, made again after $time ms")
+    }
+    for (pen in PENS) {
+      waits(isOn = true)
+      draws(pen)
+      val old = its
+      its = Penned(on, on.opens(WkshtActivity::class) { on.main(old.screen::recreate) })
+      arrives("$pen, made again before it's handed over")
+    }
+    on.close(its.screen)
+  }
+
+  /**
    * Has the library hand nothing over from now on, or go on with it.
    *
    * It goes as with a fault it had (Guard): what it hands over is lost on the way, so it goes on
@@ -192,6 +216,7 @@ internal class Giving(private val on: Inside) {
     const val STROKES = "inProgressStrokesManager"
     const val HANDS = "inProgressStrokesRenderHelper"
     const val THEIRS = "theirs"
+    val TIMES = listOf(0L, 20L, 300L)
     const val TOP = 60f
     const val APART = 24f
 

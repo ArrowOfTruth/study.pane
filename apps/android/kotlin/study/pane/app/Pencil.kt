@@ -17,7 +17,9 @@ import androidx.pdf.annotation.content.KeyedPdfAnnotation
 import androidx.pdf.annotation.content.PathPdfObject
 import androidx.pdf.annotation.content.PdfAnnotation
 import androidx.pdf.annotation.content.StampAnnotation
-import java.util.concurrent.Executors
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.ThreadPoolExecutor
+import java.util.concurrent.TimeUnit
 
 /**
  * A pencil that shades.
@@ -30,7 +32,8 @@ import java.util.concurrent.Executors
  *
  * `theirs` goes on taking every other stroke. `then` gets each finished pencil stroke, in one piece
  * or several. `placed` hears which strokes have just been put on their page, in order, and whether
- * there was anything to put there.
+ * there was anything to put there. `takes` hears which ones the library hands over, and says
+ * whether they can be put on their page now. If not, they're put there later (give).
  */
 internal class Pencil(
   private val view: InProgressStrokesView,
@@ -38,11 +41,20 @@ internal class Pencil(
   private val pages: Map<InProgressStrokeId, Int>,
   private val then: (List<PdfAnnotation>) -> Unit,
   private val placed: (List<InProgressStrokeId>, Boolean) -> Unit,
+  private val takes: (Set<InProgressStrokeId>) -> Boolean,
 ) : InProgressStrokesFinishedListener {
   private val main = Handler(Looper.getMainLooper())
 
-  /** One at a time, so strokes stay in order. */
-  private val work = Executors.newSingleThreadExecutor()
+  /**
+   * One at a time, so strokes stay in order.
+   *
+   * Its thread ends by itself once there's nothing to do. Nobody else may end it: strokes can still
+   * come after the wksht's screen is gone (Saves).
+   */
+  private val work =
+    ThreadPoolExecutor(1, 1, REST, TimeUnit.SECONDS, LinkedBlockingQueue()).apply {
+      allowCoreThreadTimeOut(true)
+    }
 
   /** How many strokes are being cut into shapes. */
   private var left = 0
@@ -58,11 +70,12 @@ internal class Pencil(
 
   /** Takes these though the library hasn't handed them over. If it still does, they stay once. */
   fun give(strokes: Map<InProgressStrokeId, Stroke>) {
-    given += strokes.keys
     put(strokes)
+    given += strokes.keys
   }
 
   override fun onStrokesFinished(strokes: Map<InProgressStrokeId, Stroke>) {
+    if (!takes(strokes.keys)) return
     val late = strokes.keys intersect given
     if (late.isNotEmpty()) view.removeFinishedStrokes(late)
     put(strokes - late)
@@ -119,14 +132,12 @@ internal class Pencil(
   /** Says whether a stroke isn't in the PDF yet. */
   fun isBusy(): Boolean = left > 0
 
-  /** Lets go of its thread. */
-  fun close() {
-    work.shutdown()
-  }
-
   @OptIn(ExperimentalInkCustomBrushApi::class)
   companion object {
     private const val GRAIN = "pencil"
+
+    /** How long its thread stays for the next stroke, in seconds. */
+    private const val REST = 5L
     private val covers = Grain.LAYERS.map { it.cover }.toSet()
 
     /** The brushes there are, by the pen's width and how much pressing counts. */

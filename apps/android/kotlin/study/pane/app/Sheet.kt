@@ -4,6 +4,8 @@ import android.content.Intent
 import android.graphics.RectF
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.os.ParcelFileDescriptor
 import android.util.Log
 import android.util.SparseArray
@@ -35,6 +37,11 @@ import java.lang.reflect.Method
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.mapNotNull
+import kotlinx.coroutines.launch
 
 /** The PDF itself: the library's own screen, with the app's undo, pencil, and page keys. */
 @RequiresExtension(extension = Build.VERSION_CODES.S, version = WkshtActivity.NEEDS)
@@ -61,8 +68,10 @@ internal class Sheet : EditablePdfViewerFragment(), Lasso.Home {
   override val ink: AnnotationsView?
     get() = History.find(TYPE, "annotationView", this) as? AnnotationsView
 
+  /** The screen it's on. A save can still go on once that's gone, and needs it until then. */
+  private var home: WkshtActivity? = null
   private val desk: Desk?
-    get() = (activity as? WkshtActivity)?.desk
+    get() = home?.desk
 
   /**
    * Tells the library which pen to write with. It keeps this to itself.
@@ -108,6 +117,8 @@ internal class Sheet : EditablePdfViewerFragment(), Lasso.Home {
 
   /** The last page with a real size: while a phone turns, nothing shows for a moment. */
   private var here = 0
+
+  private val main = Handler(Looper.getMainLooper())
 
   /** The steps that wait: whether each is a Redo. */
   private val steps = ArrayDeque<Boolean>()
@@ -160,6 +171,7 @@ internal class Sheet : EditablePdfViewerFragment(), Lasso.Home {
     Log.w(TAG, "strokes the ink library kept: ${its.size}")
     isGiven = true
     pencil.give(its)
+    wet.given(its.keys)
   }
 
   /**
@@ -244,6 +256,17 @@ internal class Sheet : EditablePdfViewerFragment(), Lasso.Home {
     }
 
     override fun onAnnotationError(throwable: Throwable) = Unit // then there is none (isMarking)
+  }
+
+  /**
+   * Hears what the library hands over, and says whether it can be put on its page now.
+   *
+   * While a save goes on it would be forgotten. The pen waits then, but when the screen goes, the
+   * library hands over all it has at once. What was noted here is put there afterward (give).
+   */
+  private fun takes(ids: Set<InProgressStrokeId>): Boolean {
+    if (isApplyEditsInProgress) isGiven = true else wet.given(ids)
+    return !isApplyEditsInProgress
   }
 
   private fun placed(ids: List<InProgressStrokeId>, isAny: Boolean) {
@@ -451,7 +474,7 @@ internal class Sheet : EditablePdfViewerFragment(), Lasso.Home {
     }
     // A save, or the last step, goes first
     if (undo.isBusy || desk.saves.isWriting || desk.isOnItsWay()) {
-      pdf?.postDelayed(::next, SOON)
+      main.postDelayed(::next, SOON) // also once its view is gone
       return
     }
     val isRedo = steps.removeFirst()
@@ -526,10 +549,13 @@ internal class Sheet : EditablePdfViewerFragment(), Lasso.Home {
         pages = pages,
         then = { undo?.add(it) },
         placed = ::placed,
+        takes = ::takes,
       )
     ink?.addOnAnnotationEditListener(Marks())
     for (id in SPINNERS) view.findViewById<ProgressBar>(id)?.indeterminateDrawable = null
-    (requireActivity() as WkshtActivity).begin(this)
+    val screen = requireActivity() as WkshtActivity
+    home = screen
+    screen.begin(this)
   }
 
   override fun onLoadDocumentSuccess(document: PdfDocument) {
@@ -622,6 +648,7 @@ internal class Sheet : EditablePdfViewerFragment(), Lasso.Home {
   /** Hears that all that was written is in this file. */
   suspend fun saved(file: ParcelFileDescriptor) {
     steady?.saved(file) ?: file.close()
+    if (view == null) steady?.release()
   }
 
   /**
@@ -634,6 +661,7 @@ internal class Sheet : EditablePdfViewerFragment(), Lasso.Home {
     val isStill = desk?.run { rest.isStill(NEAR) } == true
     if (!isStill || isDrawing() || !isResumed) {
       applyDraftEdits()
+      if (view == null) hears()
       return
     }
     beside(on = true)
@@ -662,15 +690,54 @@ internal class Sheet : EditablePdfViewerFragment(), Lasso.Home {
     desk?.run { saves.failed(error) }
   }
 
+  override fun onDestroyView() {
+    // From now on only what was noted here counts: the library may never hand over the rest
+    if (!strokes.isIdleNow && wet.isAny()) isGiven = true
+    super.onDestroyView()
+    // Also when it's over by now, and the library hasn't come to telling it
+    if (states().value?.let(::name) != "Ready") hears()
+  }
+
+  /**
+   * Hears how the save under way went, now that the screen is gone.
+   *
+   * The library only tells it while its view is there. Without this, a save that was still going on
+   * when Android made the screen again never got into the file, and what you wrote was lost.
+   */
+  private fun hears() {
+    MainScope().launch {
+      when (val said = states().mapNotNull(::end).first()) {
+        is PdfWriteHandle -> onApplyEditsSuccess(said)
+        is Throwable -> onApplyEditsFailed(said)
+      }
+    }
+  }
+
+  /** How a save stands, as the library says it. */
+  private fun states(): StateFlow<*> {
+    val type = EditableDocumentViewModel::class.java
+    return History.get(type = type, field = "_applyEditsStatus", of = model) as StateFlow<*>
+  }
+
+  private fun name(state: Any) = state.javaClass.name.substringAfterLast('$')
+
+  /** Gives what the library says with it when a save is over, or nothing until then. */
+  private fun end(state: Any?): Any? {
+    val field = state?.let { ENDS[name(it)] } ?: return null
+    return History.get(type = state.javaClass, field = field, of = state)
+  }
+
   /** Lets go of what it had. */
   fun close() {
-    pencil?.close()
     steady?.release()
   }
 
   companion object {
     private val TYPE = EditablePdfViewerFragment::class.java
     private val LIGHTS = InProgressHighlightsView::class.java
+
+    /** How the library says that a save is over, and what it says with it. */
+    private val ENDS = mapOf("Success" to "handle", "Failure" to "error")
 
     /** What the screen's intent has, when it opens again where you were. */
     const val HIGH: String = "high"

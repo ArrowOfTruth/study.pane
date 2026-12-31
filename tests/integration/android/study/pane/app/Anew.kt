@@ -24,7 +24,20 @@ internal class Anew(private val on: Inside) {
     for (step in listOf(Held.Step.APPLY, Held.Step.WRITE)) {
       for (time in listOf(0L, 300L, 2000L)) again(step, time)
     }
+    language()
     on.close(its.screen)
+  }
+
+  /** Another language: Android leaves the screen as it is, and what's just being written too. */
+  private fun language() {
+    val was = its.screen.resources.configuration.locales
+    on.asks("shell cmd locale set-app-locales ${on.targetContext.packageName} --locales fr-FR")
+    try {
+      on.wait("another language") { its.screen.resources.configuration.locales != was }
+      check(!its.screen.isDestroyed && !its.screen.isChangingConfigurations) { "it's made again" }
+    } finally {
+      on.asks("shell cmd locale set-app-locales ${on.targetContext.packageName} --locales ''")
+    }
   }
 
   private fun files() = folder.list().orEmpty().toSet()
