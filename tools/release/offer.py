@@ -11,6 +11,9 @@
     it can't be told what a newer part corrects      it counts as security
     other newer parts                                none: they come along with the next one
     only tests, tools, or words changed              none
+    no night found that the tests reach enough of    none yet, since it would be refused
+    this very code (judged.py)                       (may_be_released.py), but for what's urgent
+                                                     and what corrects a known security fault
 
 Whether a newer part corrects a security fault, and how far that can be trusted:
 
@@ -43,6 +46,7 @@ from urllib.parse import quote
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'build'))
 import installed
+import judged
 import package
 import updates
 from repo import git
@@ -77,8 +81,9 @@ def notes_say(was: str, now: str) -> str | None:
         return None
     between = [v for v in notes if low < updates.order(v) <= high and updates.finished(v)]
     lines = [x.strip('* ') for v in between for x in notes[v].splitlines() if x[:1] == '*']
-    said = [x for x in lines if SAFER.search(x)]
-    return re.sub(r'\s*(\[#|<sup).*', '', said[0]) if said else ''
+    said = [re.sub(r'\s*(\[#|<sup).*', '', x) for x in lines if SAFER.search(x)]
+    named = [x for x in said if re.search(judged.FLAW, x)]  # a release can go by that (judged.py)
+    return (named or said or [''])[0]
 
 
 def corrects(part: str, was: str, now: str) -> str:
@@ -124,7 +129,23 @@ def offers(at: str | None, day: str, why: Callable[..., str] | None = None) -> l
             if today
             else (TODAY, 'our own code changed')
         )
-    return out
+    if all(x == NOT for x, _ in out) or goes_without(tag, commit, at, why or corrects):
+        return out
+    waits = judged.wrong(commit)
+    return [(NOT, f'not yet, since {waits}'), *((NOT, x) for _, x in out)] if waits else out
+
+
+def goes_without(tag: str, commit: str, at: str | None, why: Callable[..., str]) -> bool:
+    """Say whether something in it can't wait for a night to judge what the tests reach.
+
+    A newer part that's in no commit yet counts when it corrects a known flaw: the check that
+    takes it in writes the footer that says so.
+    """
+    new = {part for part, _, _ in (installed.newer(commit, None) if at is None else [])}
+    return judged.goes_without(commit) or any(
+        part in new and judged.known_flaw(why(part, was, now))
+        for part, was, now in installed.newer(tag, at)
+    )
 
 
 def says(its: list[Offer]) -> str:

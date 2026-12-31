@@ -64,7 +64,7 @@ export const run: WindowTest['run'] = async t => {
     'set in Settings',
   );
   say(!globalShortcut.isRegistered(C), 'not taken while no vid is open');
-  say(!(await js<string[]>(s, 'taken')).length, 'free');
+  say(!(await js<string[]>(s, 'pane.takenKeys()')).length, 'free');
   s.destroy();
   await js(m, `pane.open('${K}')`);
   const v = sure(await until(() => byKind('vid')[0]), 'the vid window');

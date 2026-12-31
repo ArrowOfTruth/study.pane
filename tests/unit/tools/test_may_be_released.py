@@ -22,7 +22,7 @@ class Release(Commits):
     @override
     def setUp(self) -> None:
         super().setUp()
-        for where in (may, may.package, may.installed, may.installed.repo):
+        for where in (may, may.package, may.installed, may.judged, may.judged.repo):
             self.instead(where, PANE=self.at, git=self.git)
         self.write('apps/windows/main.ts', 'one')
         self.old = self.commit('feat: the pane', 'v2026.12.02.1200')
@@ -43,6 +43,7 @@ class Release(Commits):
         }
         self.marked = True
         self.gate: dict[str, Any] = {**self.mark, 'context': may.GATE}
+        self.judged = 'success'  # how the night judged this very code. '': none did
         self.tried: list[str] = []
         self.known: dict[str, Any] = {}
         known = self.folder / 'known.json'
@@ -51,7 +52,7 @@ class Release(Commits):
         self.instead(may, now=lambda: self.time, KNOWN=known)
         self.instead(github, tries=lambda run: [{'test': x} for x in self.tried if run])
         self.programs = Programs(self.github)
-        self.instead(may.subprocess, run=self.go)
+        self.instead(may.judged.repo.subprocess, run=self.go)
 
     def go(self, a: list[str], **how: Any) -> Any:  # noqa: ANN401 - as subprocess.run has it
         """Run Git itself, and GitHub's program as it's made up here."""
@@ -67,6 +68,21 @@ class Release(Commits):
                 *([self.gate] if self.gate else []),
             ]
             return json.dumps(its)
+        if '/runs?branch=main&' in words[-1]:
+            # the newest night of main's, on whatever is there now
+            night = {
+                'id': 8,
+                'head_sha': self.run_of['head_sha'],
+                'head_branch': 'main',
+                'path': may.FLOW,
+                'status': 'completed',
+                'conclusion': 'success',
+                'html_url': 'the night',
+            }
+            return json.dumps({'workflow_runs': [night] if self.judged else []})
+        if words[-1].endswith('/runs/8/jobs?per_page=100'):
+            job = {'name': may.judged.JOB, 'conclusion': self.judged, 'completed_at': '2026'}
+            return json.dumps({'jobs': [job]})
         return json.dumps(self.run_of) if words[-1].endswith('/runs/7') else 1
 
     def main_is(self, commit: str) -> None:
@@ -109,15 +125,19 @@ class Release(Commits):
         self.assertIn(f'version {VERSION}', self.printed.getvalue())
 
     def test_an_urgent_correction_itself(self) -> None:
-        """It goes out from release, before main has it, and says to merge it then."""
+        """It goes out from release, before main has it or a night saw it, and says to merge it."""
         self.main_is(self.old)
-        may.main([self.new, self.old])
+        self.refused('no night has judged')
+        its = self.commit('fix: more of it\n\nUrgent: what you write')
+        self.run_of['head_sha'] = its
+        may.main([its, self.old])
         self.assertIn('merge it into main as soon as', self.printed.getvalue())
 
     def test_one_that_nobody_said_yes_to(self) -> None:
         """An urgent correction goes through the same gate as main, before it goes out."""
         self.main_is(self.old)
         its = self.gate
+        self.judged = ''  # nothing of it was in main at night
         for gate in (
             {},
             {**its, 'state': 'failure'},
@@ -140,6 +160,49 @@ class Release(Commits):
         may.main([self.new, self.old])
         self.assertIn(f'version {VERSION}', self.printed.getvalue())
 
+    def test_what_no_night_has_judged(self) -> None:
+        """How much the tests reach is asked of a night, by the code, but for what can't wait."""
+        self.judged = ''
+        self.refused('no night has judged how much of this very code the tests reach')
+        self.judged = 'failure'
+        self.refused('reach too little of this very code: the night')
+        self.git('remote', 'add', 'origin', str(self.at))
+        may.main([self.new])
+        said = self.printed.getvalue()
+        self.assertIn(
+            'refused, since the tests may not reach enough of it: a night',
+            said,
+            'a rehearsal goes on',
+        )
+        for footer in ('Urgent: what you write', 'Security: a page could read a file'):
+            self.git('checkout', '-q', '--detach', self.new)
+            its = self.commit(f'fix: the pen\n\n{footer}')
+            self.run_of['head_sha'] = its
+            may.main([its, self.old])
+        part = 'Security: Electron, from 1 to 2: it'
+        self.git('checkout', '-q', '--detach', self.new)
+        its = self.commit(f"build: a\n\n{part} can't be told, so it counts as security")
+        self.main_is(its)
+        self.run_of['head_sha'] = its
+        self.stops('reach too little of this very code', may.main, [its, self.old])
+        its = self.commit(f'build: a\n\n{part} corrects a security fault: CVE-2026-12345')
+        self.run_of['head_sha'] = its
+        may.main([its, self.old])
+        self.git('tag', 'v2026.12.03.0800')  # it's out, and the night after found too little
+        self.git('checkout', '-q', '-B', 'main')
+        self.write('apps/windows/main.ts', 'three')
+        its = self.commit('fix: another')
+        self.main_is(its)
+        self.run_of['head_sha'], self.time = its, dt.datetime(2026, 12, 5, tzinfo=dt.UTC)
+        self.stops('reach too little of this very code', may.main, [its, f'{its}^'])
+
+    def test_a_mark_by_hand_judges_nothing(self) -> None:
+        """Whoever can push here can also set a mark, so no mark says how much is reached."""
+        self.judged = ''
+        its = {**self.mark, 'context': may.judged.JOB, 'description': 'enough'}
+        for self.gate in (its, {**its, 'creator': {'login': 'ArrowOfTruth'}}):
+            self.refused('no night has judged')
+
     def test_one_a_day(self) -> None:
         """Not another one within a day, but for what could be lost until it's out."""
         self.time = dt.datetime(2026, 12, 3, 11, 59, tzinfo=dt.UTC)
@@ -148,9 +211,14 @@ class Release(Commits):
         may.main([self.new])
         said = self.printed.getvalue()
         self.assertIn('would be refused, since there is one release a day', said)
-        for footer in ('Urgent: what you write', 'Security: a page could read a file'):
+        for footer in (
+            'Urgent: what you write',
+            'Security: a page could read a file',
+            'Security: Electron, from 1 to 2: it counts as security',  # once a night judged it
+        ):
             self.git('checkout', '-q', '--detach', self.new)
             its = self.commit(f'fix: the pen\n\n{footer}')
+            self.main_is(its)
             self.run_of['head_sha'] = its
             may.main([its, self.old])
         self.assertGreaterEqual(NOW(), dt.datetime(2026, 12, 30, tzinfo=dt.UTC))

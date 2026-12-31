@@ -14,6 +14,7 @@ from standins import Case
 NOW: dict[str, dict[str, Any]] = {
     'windows': {'app': 'w', 'tests': {'a': '1', 'b': '2'}},
     'tablet': {'app': 't', 'tests': {'c': '3'}},
+    'inside': {'app': 't', 'tests': {'inside_d': '4'}},
 }
 
 
@@ -97,6 +98,10 @@ class Record(Case):
         tested.main([])
         self.assertIn('1 of 1 have passed on this app', self.printed.getvalue())
         self.assertIn('FAILED ONCE', self.printed.getvalue())
+        self.record['inside'] = {'app': 't', 'passed': {'inside_d': '4'}, 'again': []}
+        tested.main([])
+        said = self.printed.getvalue().rsplit('--apk <the app of', 1)[1]
+        self.assertIn("1 of 1 have passed on the app's code as it is", said, 'in another build')
 
     def test_commands(self) -> None:
         """Commands."""
