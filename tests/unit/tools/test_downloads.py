@@ -532,6 +532,18 @@ class MadeUpPrograms(Downloading):
 class EveryDownload(Case):
     """Nothing here gets something from the internet in a way of its own."""
 
+    def test_the_workflows_and_the_container(self) -> None:
+        """Each goes through this, with the folder it fills taken away before another try."""
+        gets = re.compile(r'\b(pip install|gh run download|npm (ci|install)|curl -)|sdkmanager" ')
+        files = [*(PANE / '.github').rglob('*.yml'), PANE / 'tools/environments/linux/Dockerfile']
+        lines = [x for f in files for x in f.read_text(encoding='utf-8').splitlines()]
+        its = [x for x in lines if gets.search(x) and not x.strip().startswith('#')]
+        self.assertGreater(len(its), 8)
+        for line in its:
+            self.assertIn('downloads.py ', line)
+            if to := re.search(r'gh run download .* -D (\S+)', line):
+                self.assertIn(f'--anew {to[1]} ', line, 'gh refuses what is there already')
+
     def test_the_scripts(self) -> None:
         """Only this one asks an address."""
         ours = [*(PANE / 'tools').rglob('*.py'), *(PANE / 'tests/helpers').rglob('*.py')]
