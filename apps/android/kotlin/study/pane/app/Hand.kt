@@ -327,7 +327,8 @@ internal class Hand(private val sheet: Sheet, private val desk: Desk) : View.OnT
   private fun write(view: View, event: MotionEvent): Boolean {
     val within = edge.keep(event, width)
     try {
-      return ink.onTouch(view, within).also { sheet.hear(within) }
+      val isMark = sheet.isMark()
+      return ink.onTouch(view, within).also { sheet.hear(within, isMark) }
     } finally {
       if (within !== event) within.recycle()
     }

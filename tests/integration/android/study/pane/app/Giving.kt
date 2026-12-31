@@ -6,10 +6,12 @@ import android.view.MotionEvent
 import android.view.View
 import androidx.ink.authoring.InProgressStrokeId
 import androidx.ink.authoring.InProgressStrokesFinishedListener
+import androidx.ink.authoring.InProgressStrokesView
 import androidx.ink.strokes.Stroke
 import androidx.pdf.R as PdfR
 import androidx.pdf.annotation.content.StampAnnotation
 import java.io.IOException
+import java.lang.reflect.Proxy
 import kotlin.math.abs
 
 /**
@@ -22,23 +24,33 @@ internal class Giving(private val on: Inside) {
   private var its = Penned(on)
   private var count = 0
 
+  /** Hands over what the library was to hand over, once it did. */
+  private var kept: (() -> Any?)? = null
+
   /** Does all of it. */
   fun run() {
     PENS.forEach(::draws)
     arrives()
-    same(shapes())
+    same()
     leaves()
     asks()
+    marks()
     on.close(its.screen)
   }
 
-  /** A save without leaving: each is on its page once, as the library makes them. */
-  private fun same(real: List<RectF>) {
+  /**
+   * A save without leaving: each is on its page once, as the library makes them.
+   *
+   * Both are looked at after that save, since it rounds them.
+   */
+  private fun same() {
     waits(isOn = true)
     PENS.forEach(::draws)
     on.main { its.desk.saves.save() }
     arrives()
-    val made = shapes().drop(real.size)
+    isMade()
+    on.wait("it's saved") { its.desk.saves.isDone() && !its.sheet.isChanged() }
+    val (real, made) = shapes().chunked(PENS.size)
     for ((i, pen) in PENS.withIndex()) {
       val (one, other) = real[i] to made[i]
       val by = other.centerY() - one.centerY()
@@ -79,7 +91,7 @@ internal class Giving(private val on: Inside) {
       }
     pencil.set(THEIRS, fails)
     on.main(its.screen::leave)
-    on.wait("it asks") { on.has("Try again") }
+    on.wait("it asks") { Its(its.desk.saves).get("isAsking") }
     check(!its.screen.isFinishing) { "it closed without the last stroke" }
     pencil.set(THEIRS, theirs)
     on.press("Try again")
@@ -88,27 +100,81 @@ internal class Giving(private val on: Inside) {
     arrives()
   }
 
-  /** Has the library wait for good before it hands the next one over, or go on. */
+  /** A mark along words, after a stroke that never comes: it's only that, and no ink over it. */
+  private fun marks() {
+    waits(isOn = true)
+    draws(PENS.first())
+    takes("HIGHLIGHTER 24 #FFFF00")
+    its.pen(20f to WORDS, 60f to WORDS, 140f to WORDS, 200f to WORDS, end = MotionEvent.ACTION_UP)
+    count++
+    on.main { its.desk.saves.save() }
+    arrives()
+    isMade()
+    val mark = shapes().single { abs(it.centerY() - WORDS) < APART / 2 && it.height() > THIN }
+    check(mark.left > WORD) { "it isn't along the words: $mark" }
+    on.close(its.screen)
+    its = Penned(on)
+    arrives()
+  }
+
+  /**
+   * Has the library hand nothing over from now on, or go on with it.
+   *
+   * It goes as with a fault it had (Guard): what it hands over is lost on the way, so it goes on
+   * showing it, and all that comes after that waits. Only having it pause isn't enough: it goes on
+   * by itself half a second after a stroke, and once it has something new to draw on.
+   */
   private fun waits(isOn: Boolean) {
     on.main {
-      val live = its.sheet.part<View>(PdfR.id.pdf_wet_strokes_view)
-      val shapes = Its(live).get<View>("inProgressShapesView")
-      val strokes = Its(Its(shapes).get<Any>("initializedState")).get<Any>(STROKES)
-      Its(strokes).call("setPauseStrokeCohortHandoffs", isOn)
+      val gives = kept
+      kept = null
+      if (isOn) keeps() else gives?.invoke()
     }
   }
 
-  private fun draws(pen: String) {
+  private fun keeps() {
+    val live = its.sheet.part<InProgressStrokesView>(PdfR.id.pdf_wet_strokes_view)
+    live.eagerInit() // a wksht that has just opened has nothing to draw with yet
+    val shapes = Its(live).get<View>("inProgressShapesView")
+    val strokes = Its(Its(Its(shapes).get<Any>("initializedState")).get<Any>(STROKES))
+    val real = strokes.get<Any>(HANDS)
+    val kind = Class.forName("androidx.ink.authoring.internal.InProgressStrokesRenderHelper")
+    val stands =
+      Proxy.newProxyInstance(kind.classLoader, arrayOf(kind)) { _, asked, given ->
+        val goes = { asked.invoke(real, *given.orEmpty()) }
+        if (asked.name == "requestStrokeCohortHandoffToHwui") {
+          kept = {
+            strokes.set(HANDS, to = real)
+            goes()
+          }
+          null
+        } else {
+          goes()
+        }
+      }
+    strokes.set(HANDS, to = stands)
+  }
+
+  /** Checks that it's the app that put them there, and not the library after all. */
+  private fun isMade() {
+    check(on.main { Its(its.sheet).get("isGiven") }) { "the library handed them over" }
+  }
+
+  private fun takes(pen: String) {
     on.main { Its(its.desk.pens).call("use", Ink.of(pen)) }
+  }
+
+  private fun draws(pen: String) {
+    takes(pen)
     val y = TOP + count * APART
     count++
     its.pen(150f to y, 200f to y + 4, 250f to y, end = MotionEvent.ACTION_UP)
   }
 
-  private fun arrives() {
-    on.wait("all of it on its page") { !its.desk.isOnItsWay() }
+  private fun arrives(what: String = "") {
+    on.wait("$what: all of it on its page") { !its.desk.isOnItsWay() }
     its.rests()
-    check(shapes().size == count) { "there are ${shapes()}, and not $count" }
+    check(shapes().size == count) { "$what: there are ${shapes()}, and not $count" }
   }
 
   /** Gives where each stroke is: a pencil's can be in several pieces. */
@@ -122,10 +188,20 @@ internal class Giving(private val on: Inside) {
   private companion object {
     val PENS = listOf("PEN 2 #000000", "PENCIL 2 #0000FF", "PEN 6 #FF0000")
     const val STROKES = "inProgressStrokesManager"
+    const val HANDS = "inProgressStrokesRenderHelper"
     const val THEIRS = "theirs"
     const val TOP = 60f
-    const val APART = 30f
-    const val NEAR = 0.5f
+    const val APART = 24f
+
+    /** Where the words are on the page, in points. */
+    const val WORDS = 76f
+
+    /** What's higher isn't from a pen, and ink begins further left than the words do, in points. */
+    const val THIN = 12f
+    const val WORD = 20f
+
+    /** A save rounds each side to a whole point. */
+    const val NEAR = 1.5f
 
     /** Longer than the library waits by itself, in ms. */
     const val LATER = 1000L

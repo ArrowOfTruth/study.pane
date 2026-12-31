@@ -83,16 +83,18 @@ internal class Wet(private val brush: WetStrokesViewTouchHandler) {
   /** Says whether there's anything. */
   fun isAny(): Boolean = lines.isNotEmpty()
 
-  /** Hears what the pen did, right after the library has. */
-  fun hear(event: MotionEvent) {
+  /** Hears what the pen did, right after the library has. A mark along words has no ink. */
+  fun hear(event: MotionEvent, isMark: Boolean) {
     val now = its("currentStrokeId") as? InProgressStrokeId
-    when (event.actionMasked) {
-      MotionEvent.ACTION_DOWN -> begin(now, event)
-      MotionEvent.ACTION_CANCEL -> lines.removeAll { !it.isDone }
+    val action = event.actionMasked
+    when {
+      isMark || action == MotionEvent.ACTION_CANCEL -> lines.removeAll { !it.isDone }
+      action == MotionEvent.ACTION_DOWN -> begin(now, event)
       else -> {
         val line = lines.lastOrNull()?.takeIf { !it.isDone } ?: return
-        line.add(event)
-        line.isDone = now !== line.id // it was lifted, or the library has ended it
+        // It was lifted, or the library has ended it at the edge of the page, before this place
+        line.isDone = now !== line.id
+        if (!line.isDone || action == MotionEvent.ACTION_UP) line.add(event)
       }
     }
   }

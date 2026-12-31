@@ -136,10 +136,15 @@ internal class Sheet : EditablePdfViewerFragment(), Lasso.Home {
 
   private fun isInking(): Boolean = if (isGiven) wet.isAny() else !strokes.isIdleNow
 
-  /** Hears what the pen has just drawn. */
-  fun hear(event: MotionEvent) {
+  /**
+   * Hears what the pen has just drawn, and whether it was a mark along words before that.
+   *
+   * The library finds that out in between two touches, and lets go of the ink then.
+   */
+  fun hear(event: MotionEvent, wasMark: Boolean) {
     if (!isInking()) wet.clear()
-    wet.hear(event)
+    val isFirst = event.actionMasked == MotionEvent.ACTION_DOWN
+    wet.hear(event, isMark = wasMark && !isFirst || isMark())
   }
 
   /**
@@ -150,7 +155,7 @@ internal class Sheet : EditablePdfViewerFragment(), Lasso.Home {
   fun give(isAll: Boolean) {
     val pencil = pencil
     if (pencil == null || !isInking()) return
-    val its = wet.strokes(isAll)
+    val its = wet.strokes(isAll && !isMark())
     if (its.isEmpty()) return
     Log.w(TAG, "strokes the ink library kept: ${its.size}")
     isGiven = true
@@ -190,6 +195,12 @@ internal class Sheet : EditablePdfViewerFragment(), Lasso.Home {
     val lights = lights ?: return false
     val its = marks(lights)[mark(lights)] as? HighlightState
     return its?.isClaimed == false
+  }
+
+  /** Says whether what the pen is on is a mark along words: there's no ink of it then. */
+  fun isMark(): Boolean {
+    val lights = lights ?: return false
+    return (marks(lights)[mark(lights)] as? HighlightState)?.isClaimed == true
   }
 
   /**
