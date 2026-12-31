@@ -141,6 +141,7 @@ INSIDE = [
             'lost',
             'parts',
             'parts_long',
+            'recalled',
             'giving',
             'giving_anew',
             'shades',

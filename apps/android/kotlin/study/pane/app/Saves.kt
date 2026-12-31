@@ -285,7 +285,7 @@ internal class Saves(private val desk: Desk, private val ground: Ground) {
    * Also when Android has made the screen again: only this one still has what you wrote then.
    */
   private fun retry() {
-    if (screen.isFront || screen.isFinishing) return
+    if (screen.isFront || screen.isOver()) return
     main.removeCallbacks(later)
     main.postDelayed(later, pause(fails))
     fails++

@@ -332,9 +332,14 @@ internal class Desk(
     saves.send()
   }
 
+  /** Has everything the pen did go to its page at once, also what waits for a save. */
+  fun goes() {
+    hand.goes()
+  }
+
   /** Lets go of everything. */
   fun close() {
-    if (screen.isFinishing) saves.calm() // or a save that failed is still to be tried again
+    if (screen.isOver()) saves.calm() // or a save that failed is still to be tried again
     sheet.close()
     over?.close()
     side.film?.close()

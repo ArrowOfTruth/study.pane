@@ -17,6 +17,8 @@ import android.view.MotionEvent
 import androidx.activity.OnBackPressedCallback
 import androidx.annotation.ChecksSdkIntAtLeast
 import androidx.appcompat.app.AppCompatActivity
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.ViewModelStore
 import java.io.File
 import java.io.IOException
 import java.util.Collections
@@ -64,6 +66,26 @@ internal class WkshtActivity : AppCompatActivity() {
   private var isLeaving = false
   private val silent = Runnable(::unheard)
 
+  /** Whether it goes on without its screen, until what you wrote is in the file. */
+  private var isKept = false
+  private val kept = Runnable(::lets)
+
+  /**
+   * What the PDF's own screen keeps, which is the PDF and what puts your strokes into it.
+   *
+   * When Android closes the wksht by itself, as when you tap the app's icon after Home, it asks
+   * nothing before: it clears this, and what wasn't in the file yet was lost. So while something
+   * isn't, it's given an empty one to clear, and this one is cleared after the save.
+   */
+  override val viewModelStore: ViewModelStore
+    get() {
+      val its = super.viewModelStore
+      val isEnd = lifecycle.currentState == Lifecycle.State.DESTROYED && !isChangingConfigurations
+      if (!isEnd) return its
+      isKept = isUnsaved()
+      return if (isKept) ViewModelStore() else its
+    }
+
   /** Whether the touch under way is in the window beside the page. */
   private var isAside = false
 
@@ -102,7 +124,7 @@ internal class WkshtActivity : AppCompatActivity() {
     }
     // It goes on trying, and what it has isn't here yet. One that you left on purpose doesn't
     others
-      .filterNot { it.isFinishing }
+      .filterNot { it.isOver() }
       .firstNotNullOfOrNull { it.desk?.run { saves.failure } }
       ?.let { Opener.say(this, "NOT SAVED: ${it.words}") }
     val saved = sortedSetOf<String>()
@@ -353,19 +375,46 @@ internal class WkshtActivity : AppCompatActivity() {
   override fun onDestroy() {
     all.remove(this)
     main.removeCallbacks(silent)
+    // What waited for the save goes to its page now: once the screen is gone, it can't
+    if (isKept) desk?.goes()
     desk?.close()
     if (opened === this) {
       opened = null
       if (Store.ready(this)) Sync.kick(this, all = false)
     }
-    paper?.close()
+    if (isKept) main.postDelayed(kept, AGAIN) else paper?.close()
     super.onDestroy()
+  }
+
+  /** Says whether it closed, and nothing of it is still to be saved. */
+  fun isOver(): Boolean = isFinishing && !isKept
+
+  /** Says whether something isn't in the file yet. What you chose to leave doesn't count. */
+  private fun isUnsaved(): Boolean {
+    val desk = desk ?: return false
+    if (desk.paper.isLeft) return false
+    return !desk.saves.isDone() || desk.sheet.isChanged() || desk.isOnItsWay()
+  }
+
+  /** Lets go of the PDF, once all that was written is in the file. */
+  private fun lets() {
+    if (isUnsaved()) {
+      main.postDelayed(kept, AGAIN)
+      return
+    }
+    isKept = false
+    desk?.run { sheet.clear() }
+    super.viewModelStore.clear()
+    paper?.close()
   }
 
   companion object {
     /** The version of Android's PDF part that can write ink. */
     const val NEEDS: Int = 18
     private const val TAG = "pane"
+
+    /** How long until it looks again whether all is saved, once its screen is gone, in ms. */
+    private const val AGAIN = 1000L
 
     /**
      * How long nothing comes from a pen that's down until it counts as lifted, in ms.

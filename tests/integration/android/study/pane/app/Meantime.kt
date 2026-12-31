@@ -6,6 +6,7 @@ import android.content.res.Configuration.ORIENTATION_PORTRAIT
 import android.os.SystemClock
 import android.view.MotionEvent
 import java.io.File
+import java.io.IOException
 import java.util.concurrent.Executor
 import kotlin.math.abs
 
@@ -119,6 +120,49 @@ internal class Meantime(private val on: Inside, private val times: List<Long> = 
       goesHome("one was drawn right before Home, and $said")
     }
     ends()
+  }
+
+  /**
+   * With the app's icon tapped after Home: Android then closes the wksht by itself, and asks
+   * nothing.
+   *
+   * What was drawn is still on its way then, or its save is.
+   */
+  fun recalled() {
+    for (time in listOf(0L, SOON)) {
+      on.main { pen(BLACK) }
+      draws()
+      recalls("one that's on its page at once", time)
+      shades(LATE)
+      recalls("a pencil's stroke that took $LATE ms more", time)
+      on.main { pen(BLACK) }
+      begins(LATE)
+      draws()
+      recalls("one that was drawn while a save took $LATE ms more", time)
+      begins(LATE, Held.Step.WRITE)
+      recalls("a file that took $LATE ms more", time)
+      begins(LATE)
+      held.hold(Held.Step.WRITE) {
+        SystemClock.sleep(LATE)
+        throw IOException("the first try fails")
+      }
+      recalls("a save that failed $LATE ms later", time)
+    }
+    ends()
+  }
+
+  /** You go Home, tap the app's icon this long after, and open the wksht again. */
+  private fun recalls(what: String, time: Long) {
+    val said = "$what, Home, and the icon after $time ms"
+    val home = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+    on.targetContext.startActivity(home.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    on.wait("$said: Home") { !its.screen.isFront }
+    SystemClock.sleep(time)
+    on.asks("shell am start -W -a $MAIN -c $ICON -n study.pane.app/.MainActivity")
+    on.wait("$said: Android closed it", its.screen::isDestroyed)
+    its = Penned(on)
+    held = Held(on, its)
+    has(said)
   }
 
   /** With no save at first: a pencil's stroke that takes long to be cut into shapes. */
@@ -459,6 +503,12 @@ internal class Meantime(private val on: Inside, private val times: List<Long> = 
     val SHORT: List<Long> = TIMES.dropLast(1)
     val LAST: List<Long> = TIMES.takeLast(1)
     private const val LONG = 300L
+
+    /** How much longer it takes than Android needs to close the wksht, in ms. */
+    private const val LATE = 2000L
+    private const val SOON = 500L
+    private const val MAIN = Intent.ACTION_MAIN
+    private const val ICON = Intent.CATEGORY_LAUNCHER
     private const val LENDS = "lends"
 
     /** Long enough for the tablet to be turned, in ms. */

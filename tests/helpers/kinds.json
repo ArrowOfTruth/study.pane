@@ -193,6 +193,7 @@
       "inside_meantime_tools": ["tablet", "reliability"],
       "inside_meantime": ["tablet", "reliability"],
       "inside_parts_long": ["tablet", "reliability"],
+      "inside_recalled": ["tablet", "reliability"],
       "inside_parts": ["tablet", "reliability"],
       "inside_giving_anew": ["tablet", "reliability"],
       "inside_giving": ["tablet", "reliability"],

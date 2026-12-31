@@ -215,6 +215,12 @@ internal class Inside : Instrumentation() {
         "gone" to { on -> Meantime(on, Meantime.SHORT).gone() },
         "gone_long" to { on -> Meantime(on, Meantime.LAST).gone() },
         "parts" to { on -> Meantime(on, Meantime.SHORT).parts(Held.Step.READ) },
+        "recalled" to
+          { on ->
+            val main = on.open(MainActivity::class)
+            Meantime(on).recalled()
+            on.close(main)
+          },
         "parts_long" to { on -> Meantime(on, Meantime.LAST).parts(Held.Step.READ) },
         "written" to { on -> Meantime(on, Meantime.SHORT).parts(Held.Step.WRITE) },
         "written_long" to { on -> Meantime(on, Meantime.LAST).parts(Held.Step.WRITE) },
