@@ -1369,41 +1369,86 @@ export function redraw() {
 }
 // Drawing again puts new buttons in place of the old ones, so a click that has
 // only begun would be lost. That's every click that also brings the window back
-// to the front. So the list waits until the button or key is up.
+// to the front. So the list waits until the button or key is up. A swipe would
+// be lost too: the list under the finger would be another one.
 let pressed = false;
 let late = false;
 let up = 0;
+/**
+ * It's a swipe now: Chrome has said "pointercancel", and nothing more of that
+ * pointer, though the finger is still down. Only its touch says when it's up.
+ */
+let swipes = false;
+let fingers = 0;
+/** For so long a finger can lie still in a swipe, or never say that it's up. */
+const STILL = 5000;
+/** The click comes so long after a finger or a pen is up, at the most. */
+const AFTER = 350;
 const press = (on: boolean) => {
   clearTimeout(up);
   pressed = on;
-  if (!on && late) {
+  if (on) return;
+  swipes = false;
+  if (late) {
     late = false;
     draw();
   }
 };
-for (const e of ['pointerdown', 'keydown']) {
-  addEventListener(
-    e,
-    () => {
-      press(true);
-    },
-    true,
-  );
-}
+const over = (after: number) => {
+  clearTimeout(up);
+  up = window.setTimeout(press, after, false);
+};
+/** The swipe goes on for now. It always ends by itself: this timer runs. */
+const goesOn = () => {
+  if (swipes) over(fingers ? STILL : AFTER);
+};
+const touched = (e: Event) => {
+  if (e instanceof TouchEvent) fingers = e.touches.length;
+  goesOn();
+};
+addEventListener(
+  'pointerdown',
+  e => {
+    if (e.isPrimary) [fingers, swipes] = [0, false];
+    press(true);
+  },
+  true,
+);
+addEventListener(
+  'keydown',
+  () => {
+    press(true);
+  },
+  true,
+);
+addEventListener(
+  'touchstart',
+  e => {
+    touched(e);
+    // where the finger began hears of it, even once that's gone from the page
+    for (const k of ['touchend', 'touchcancel'] as const) {
+      e.target?.addEventListener(k, touched);
+    }
+  },
+  {capture: true, passive: true},
+);
+addEventListener('touchmove', goesOn, {capture: true, passive: true});
 // the click comes right after, or for a finger or a pen, a moment later
 for (const e of ['pointerup', 'pointercancel', 'keyup', 'click'] as const) {
   addEventListener(
     e,
     x => {
-      clearTimeout(up);
-      up = window.setTimeout(
-        press,
+      if (x.type === 'pointercancel' && fingers) swipes = true;
+      if (swipes) {
+        goesOn();
+        return;
+      }
+      over(
         x.type === 'pointerup' &&
           x instanceof PointerEvent &&
           x.pointerType !== 'mouse'
-          ? 350
+          ? AFTER
           : 0,
-        false,
       );
     },
     true,

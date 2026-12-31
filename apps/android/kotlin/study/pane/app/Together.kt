@@ -16,6 +16,10 @@ import androidx.annotation.RequiresExtension
 internal class Together(private val desk: Desk) {
   /** What was just sent somewhere, and takes a moment to be there. */
   private enum class Sent {
+    /** The book opens, and each of them goes to a page of its own: one turned meanwhile counts. */
+    OPENS,
+
+    /** Both get another size, and stay where they are. */
     BOTH,
     BOOK,
     WKSHT,
@@ -113,9 +117,16 @@ internal class Together(private val desk: Desk) {
     main.postDelayed(look, after)
   }
 
-  /** Hears that both are on their way to another place. */
-  fun sent() {
-    sent(Sent.BOTH)
+  /** Hears that the book opens, at this page of its own, beside this one of the wksht, from 1. */
+  fun opens(book: Int, wksht: Int) {
+    bookAt = book
+    pageAt = wksht
+    sent(Sent.OPENS)
+  }
+
+  /** Hears that both get another size. That's often a part of the book's opening. */
+  fun sized() {
+    sent(if (sent == Sent.OPENS) Sent.OPENS else Sent.BOTH)
   }
 
   private fun sent(what: Sent) {
@@ -134,9 +145,11 @@ internal class Together(private val desk: Desk) {
         again(SETTLE)
         return
       }
-      if (sent != Sent.WKSHT) bookAt = at
-      if (sent != Sent.BOOK) pageAt = page
-      this.sent = null // the other one may have been turned again meanwhile, which is seen to now
+      // The one that was sent is where it is. The other one, and both as the book opens, may have
+      // been turned meanwhile, which is seen to now
+      if (sent == Sent.BOOK || sent == Sent.BOTH) bookAt = at
+      if (sent == Sent.WKSHT) pageAt = page
+      this.sent = null
     }
     val isThere = book.isTogether(book = at, wksht = page)
     if (!Follow.wanted(screen)) {

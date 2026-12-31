@@ -2,8 +2,10 @@ package study.pane.app
 
 import android.app.Activity
 import android.app.Instrumentation
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ActivityInfo
 import android.graphics.Canvas
 import android.graphics.pdf.PdfDocument
 import android.os.Bundle
@@ -23,6 +25,9 @@ import androidx.core.content.edit
 import androidx.core.graphics.createBitmap
 import java.io.File
 import java.util.concurrent.CompletableFuture
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.TimeoutException
 import kotlin.math.max
 import kotlin.reflect.KClass
 
@@ -35,6 +40,12 @@ import kotlin.reflect.KClass
  */
 internal class Inside : Instrumentation() {
   private var name = ""
+
+  /** What waits for a screen that's made: its kind, and where it's put. */
+  private val awaited = CopyOnWriteArrayList<Pair<Class<*>, CompletableFuture<Activity>>>()
+
+  /** The screens that were made and aren't gone yet. */
+  private val there = CopyOnWriteArrayList<Activity>()
 
   override fun onCreate(arguments: Bundle) {
     super.onCreate(arguments)
@@ -79,21 +90,53 @@ internal class Inside : Instrumentation() {
     check(until(what) { isSo().takeIf { it } })
   }
 
-  /** Opens a screen. */
+  /**
+   * Opens a screen.
+   *
+   * Android makes only one of some kinds. While that's there, it would only come back.
+   */
   fun <T : Activity> open(kind: KClass<T>, more: Intent.() -> Unit = {}): T {
+    val name = ComponentName(targetContext, kind.java)
+    val mode = targetContext.packageManager.getActivityInfo(name, 0).launchMode
+    val isThere = there.any { it.javaClass == kind.java && !it.isFinishing }
+    check(!isThere || mode != ActivityInfo.LAUNCH_SINGLE_TASK) {
+      "${kind.java.simpleName} is there already: close it first"
+    }
     val intent = Intent(targetContext, kind.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     val its = opens(kind) { targetContext.startActivity(intent.apply(more)) }
     waitForIdleSync()
     return its
   }
 
-  /** Does something that opens a screen of this kind, and gives that. */
+  override fun callActivityOnCreate(activity: Activity, icicle: Bundle?) {
+    there += activity
+    super.callActivityOnCreate(activity, icicle)
+    for ((kind, its) in awaited) if (kind == activity.javaClass) its.complete(activity)
+  }
+
+  override fun callActivityOnDestroy(activity: Activity) {
+    super.callActivityOnDestroy(activity)
+    there -= activity
+  }
+
+  /**
+   * Does something that opens a screen of this kind, and gives the one that was made.
+   *
+   * Android's own ActivityMonitor also names one that was there already and comes back to the
+   * front, and gives the last it named: the wrong one, when both happen at nearly the same time.
+   */
   fun <T : Activity> opens(kind: KClass<T>, does: () -> Unit): T {
-    val monitor = addMonitor(kind.java.name, null, false)
-    does()
-    val its = monitor.waitForActivityWithTimeout(LONGEST)
-    removeMonitor(monitor)
-    return checkNotNull(kind.java.cast(its)) { "${kind.java.simpleName} never opened" }
+    val made = CompletableFuture<Activity>()
+    val waits = kind.java to made
+    awaited.add(waits)
+    try {
+      does()
+      return checkNotNull(kind.java.cast(made.get(LONGEST, TimeUnit.MILLISECONDS)))
+    } catch (e: TimeoutException) {
+      throw IllegalStateException("${kind.java.simpleName} never opened", e)
+    } finally {
+      awaited.remove(waits)
+    }
   }
 
   /** Closes a screen, and waits until it's gone. */
@@ -180,6 +223,7 @@ internal class Inside : Instrumentation() {
         "fitted" to { on -> Fitted(on).run() },
         "sent" to { on -> Fitted(on).sent() },
         "docked" to { on -> Docked(on).run() },
+        "turned" to { on -> Docked(on).turned() },
         "hearing" to { on -> Hearing(on).run() },
         "toolbox" to { on -> Toolbox(on).run() },
         "quiet" to { on -> Quiet(on).run() },

@@ -10,7 +10,9 @@ import java.io.File
 import java.io.IOException
 import java.net.InetAddress
 import java.net.ServerSocket
+import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.concurrent.thread
 import org.json.JSONObject
@@ -206,23 +208,25 @@ internal class Lending(private val on: Inside) {
     on.wait("it changed once more, so there's nothing to compare", other::isDestroyed)
     check(Asks.all(context).has(Inside.WKSHT)) { "it isn't asked again" }
     ask()
-    val late = CopyOnWriteArrayList<CompareActivity>()
+    val opened = CompletableFuture<CompareActivity>()
     cloud.says {
-      on.close(late.first())
+      // It can be asked before the screen is known here
+      on.close(opened.get(LONGEST, TimeUnit.SECONDS))
       wksht(HASH)
     }
-    val monitor = on.addMonitor(CompareActivity::class.java.name, null, false)
-    context.startActivity(
-      Intent(context, CompareActivity::class.java)
-        .putExtra("path", Inside.WKSHT)
-        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-    )
-    late.add(checkNotNull(monitor.waitForActivityWithTimeout(10_000)) as CompareActivity)
-    on.removeMonitor(monitor)
-    on.wait("it's closed first") { late.first().isDestroyed }
+    val late =
+      on.opens(CompareActivity::class) {
+        context.startActivity(
+          Intent(context, CompareActivity::class.java)
+            .putExtra("path", Inside.WKSHT)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+        )
+      }
+    opened.complete(late)
+    on.wait("it's closed first", late::isDestroyed)
     on.wait("OneDrive's is here") { threads().none { "CompareActivity" in it } }
     on.waitForIdleSync()
-    check(Its(late.first()).get<List<*>>("both").isEmpty()) { "it opens them on no screen" }
+    check(Its(late).get<List<*>>("both").isEmpty()) { "it opens them on no screen" }
     Asks.take(context, emptyMap())
   }
 
@@ -284,6 +288,7 @@ internal class Lending(private val on: Inside) {
     const val HASH = "theirs"
     const val HOST = "127.0.0.1"
     const val KEY = "test.999|vid:far"
+    const val LONGEST = 20L
     const val MAP = "test.999/a.course.map.html"
     const val MOVED = "302 Found\r\nLocation: https://example.com/a"
     const val VID = "test.999/_untracked/source/vids/far.mkv"
