@@ -200,7 +200,7 @@ export const run: WindowTest['run'] = async t => {
     (await js<string>(
       w,
       `pane.syncing('choose', ${JSON.stringify(one)}, 'mine', 'other', ${JSON.stringify(sure(q).there)})`,
-    )) === 'It changed again meanwhile. Look at it once more.',
+    )) === 'It changed again. Choose once more.',
     'a choice about another version does nothing',
   );
   say(
@@ -213,6 +213,69 @@ export const run: WindowTest['run'] = async t => {
     !!(await until(() => fs.readFileSync(here).equals(its))),
     "OneDrive's comes in its place",
   );
+  await quiet();
+  // a choice that comes too late: another device was faster, and this page
+  // hasn't heard of it yet
+  s.say = () => [503, {}];
+  fs.appendFileSync(here, '\n% C');
+  const more = Buffer.concat([its, Buffer.from('\n% D')]);
+  s.fake.put(`${T}/${one}`, more, Date.now());
+  s.say = null;
+  s.tell();
+  const page = w.webContents;
+  const send = page.send.bind(page);
+  const drawn = async (name: string) => {
+    const [wide = 0, high = 0] = w.getContentSize();
+    for (const [form, zoom, width, height] of [
+      ['computer', 1, 760, 676],
+      ['computer.text.twice.as.large', 2, 1120, 1460],
+    ] as const) {
+      page.setZoomFactor(zoom);
+      w.setContentSize(width, height);
+      await calm();
+      await js(w, "document.getElementById('syncing').scrollIntoView()");
+      await calm();
+      await t.shot(w, `${name}.${form}`);
+    }
+    page.setZoomFactor(1);
+    w.setContentSize(wide, high);
+  };
+  for (const [name, newer, words] of [
+    [
+      'changed',
+      Buffer.concat([more, Buffer.from('\n% E')]),
+      'It changed again. Choose once more.',
+    ],
+    ['settled', fs.readFileSync(here), 'Already settled. Nothing was chosen.'],
+  ] as const) {
+    await until(async () => has(`both.${one}`));
+    await quiet();
+    const asks = (await state()).asks[0]?.there;
+    page.send = (channel, ...a: unknown[]) => {
+      if (channel !== 'syncing') send(channel, ...a);
+    };
+    s.fake.put(`${T}/${one}`, newer, Date.now());
+    s.tell();
+    await until(async () => (await state()).asks[0]?.there !== asks);
+    page.send = send;
+    await click(`both.${one}`);
+    say(
+      !!(await says(words)),
+      `a choice that comes too late says so: ${name}`,
+      await text(),
+    );
+    await drawn(name);
+  }
+  say(
+    fs.readFileSync(here).equals(sure(s.fake.files(T).get(one))) &&
+      [...s.fake.files(T).keys()].filter(p => p.endsWith('.wksht.pdf'))
+        .length === all.filter(([p]) => p.endsWith('.wksht.pdf')).length,
+    'and nothing was chosen: there is one of it, here and in OneDrive',
+  );
+  // as it was before, for what comes next
+  s.fake.put(`${T}/${one}`, its, Date.now());
+  s.tell();
+  await until(() => fs.readFileSync(here).equals(its));
   await quiet();
   // and one of a kind that the pane doesn't open
   const other = 'kite.101/other.xyz';

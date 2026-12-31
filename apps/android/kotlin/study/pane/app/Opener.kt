@@ -10,7 +10,9 @@ import android.content.DialogInterface.BUTTON_POSITIVE
 import android.content.Intent
 import android.os.Build
 import android.os.SystemClock
+import android.view.View
 import android.view.ViewConfiguration
+import android.widget.ScrollView
 import android.widget.Toast
 import androidx.core.net.toUri
 import java.io.File
@@ -291,6 +293,11 @@ internal object Opener {
     val there = question.optString("there")
     val mine = whenIn(question.optLong("mine"))
     val theirs = whenIn(question.optLong("theirs"))
+    val answer = { pick: String ->
+      val isTaken =
+        Sync.answer(context = activity, path = path, pick = pick, here = here, there = there)
+      if (!isTaken) late(activity, path)
+    }
     val builder = AlertDialog.Builder(activity)
     if (there.isEmpty()) {
       builder
@@ -300,12 +307,8 @@ internal object Opener {
             "puts it back in OneDrive. If you delete it, a copy with writing on it stays in " +
             "Settings for ${Kept.DAYS} days.",
         )
-        .setPositiveButton("Keep it") { _, _ ->
-          Sync.answer(context = activity, path = path, pick = "mine", here = here, there = there)
-        }
-        .setNeutralButton("Delete it here") { _, _ ->
-          Sync.answer(context = activity, path = path, pick = "theirs", here = here, there = there)
-        }
+        .setPositiveButton("Keep it") { _, _ -> answer("mine") }
+        .setNeutralButton("Delete it here") { _, _ -> answer("theirs") }
     } else {
       builder
         .setTitle("This ${Note.word(path)} changed in two places")
@@ -324,9 +327,7 @@ internal object Opener {
           CompareActivity.ask(activity, path)
         }
         .setNegativeButton("Later", null)
-        .setNeutralButton("Keep both") { _, _ ->
-          Sync.answer(context = activity, path = path, pick = "both", here = here, there = there)
-        }
+        .setNeutralButton("Keep both") { _, _ -> answer("both") }
     }
     val dialog = builder.setOnDismissListener { closed(isCompared) }.create()
     still(dialog)
@@ -388,6 +389,22 @@ internal object Opener {
     say(activity, said)
   }
 
+  /**
+   * Says that your choice about a wksht came too late, and why.
+   *
+   * Android gives it two lines, which these fit in with text twice as large, too.
+   */
+  private fun late(activity: Activity, path: String) {
+    say(
+      activity,
+      if (path in Asks.open(activity)) {
+        "It changed again. Choose once more."
+      } else {
+        "Already settled. Nothing was chosen."
+      },
+    )
+  }
+
   /** Shows a dialog with no animation. */
   fun still(dialog: AlertDialog) {
     val context = dialog.context
@@ -405,6 +422,25 @@ internal object Opener {
       Look.glass(window, fill, edge)
     }
     dialog.show()
+    allButtons(dialog)
+  }
+
+  /**
+   * Gives a question's buttons all of their room, so none is out of sight: its text scrolls.
+   *
+   * With large text they're one under the other, and Android itself then only keeps room for one
+   * and a half. What they need is looked at before each picture, since it's another one once the
+   * device is turned.
+   */
+  private fun allButtons(dialog: AlertDialog) {
+    val row = dialog.getButton(BUTTON_POSITIVE).parent as? View
+    val room = row?.parent as? ScrollView ?: return
+    room.isFillViewport = false // or the row stays as high as it once was
+    room.viewTreeObserver.addOnPreDrawListener {
+      val isRight = room.minimumHeight == row.height
+      if (!isRight) room.minimumHeight = row.height
+      isRight
+    }
   }
 
   /** Closes a screen with no animation: as the last thing it does. */

@@ -88,6 +88,7 @@ from device import (  # noqa: E402 - found once the path above is set
 from drawn import (  # noqa: E402 - found once the path above is set
     cards_damaged_drawn,
     choice_drawn,
+    choice_late,
     damaged_pages_drawn,
     exam_drawn,
     map_drawn,
@@ -248,6 +249,7 @@ TESTS: list[FunctionType] = [
     mobile,
     shares,
     choice_drawn,
+    choice_late,
     exam_drawn,
     phone_large,
     phone_notices,
