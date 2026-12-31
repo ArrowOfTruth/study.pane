@@ -53,6 +53,12 @@ internal open class MainActivity : Activity() {
   /** Which wkshts were asked about already, so Back leaves them until the app is opened anew. */
   private val asked = mutableSetOf<String>()
 
+  /** A question about one is open: the next one waits until it's closed, never over it. */
+  private var isAsking = false
+
+  /** The two versions of one are being compared: the next question waits until you're back. */
+  private var isComparing = false
+
   // Now and then nothing of the page was on the screen after a long time in the background, only
   // the light behind it, until the app was closed for good (the user, 2026.12.26). Android can
   // take away what draws it, or what it drew, without saying so. So each time you come back,
@@ -225,6 +231,7 @@ internal open class MainActivity : Activity() {
     if (part().isEmpty()) last = WeakReference(this)
     Look.bars(this, !isWhole)
     isInFront = true
+    isComparing = false
     if (isUnread) {
       isUnread = false
       web?.loadUrl(url())
@@ -282,16 +289,29 @@ internal open class MainActivity : Activity() {
     startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION))
   }
 
-  /** Asks about the first wksht that changed in two places. */
+  /**
+   * Asks about the wkshts that changed in two places, one after the other.
+   *
+   * The next question opens once the one before is closed, so a tap never counts for one that just
+   * came over it. While another screen is in front it waits: the page asks for it again when you're
+   * back. again: also about the ones you left for later.
+   */
   private fun choose(again: Boolean) {
+    if (isAsking || isComparing || !isInFront) return
+    if (again) asked.clear()
     val questions = Asks.all(this)
-    val first =
+    val next =
       questions.keys().asSequence().firstOrNull { path ->
         val its = questions.optJSONObject(path)
         val isOpen = its?.has("pick") == false
-        isOpen && (asked.add(path + its.optString("here") + its.optString("there")) || again)
-      }
-    if (first != null) Opener.choose(this, first)
+        isOpen && asked.add(path + its.optString("here") + its.optString("there"))
+      } ?: return
+    isAsking = true
+    Opener.choose(this, next, questions.optJSONObject(next)) { isCompared ->
+      isAsking = false
+      isComparing = isCompared
+      choose(again = false)
+    }
   }
 
   /** Has the main page do something for a part's, and brings it to the front. */

@@ -4,6 +4,7 @@
 // drawing. The page, its words, and its looks are the pane's.
 import {ipcMain} from 'electron';
 import type {BrowserWindow} from 'electron';
+import {sure} from '../../apps/shared/rules/sure.ts';
 import type {Syncs} from '../../apps/shared/page/pane.ts';
 import type {Given} from './window.kit.ts';
 
@@ -28,6 +29,29 @@ export const NEW: Syncs = {
   trouble: '',
   left: '',
   last: 0,
+};
+
+/** Signed in, and all of it synced: how it nearly always is. */
+export const ON: Syncs = {
+  ...NEW,
+  step: 'on',
+  first: false,
+  signedIn: true,
+  last: 1,
+};
+
+/**
+ * Have the pane signed in, for a test of something else: a test's own pane
+ * never is, and its Sync button says so. m: the main window.
+ */
+export const signedIn = async (t: Given, m: BrowserWindow) => {
+  ipcMain.removeHandler('syncs');
+  ipcMain.handle('syncs', () => ON);
+  m.webContents.send('syncing');
+  sure(
+    await t.until(async () => t.js<boolean>(m, "pane.status().state === 'ok'")),
+    'the Sync button, signed in',
+  );
 };
 
 /** A state, the height of the drawing of it, and what the page then has to say. */

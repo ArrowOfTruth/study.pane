@@ -70,6 +70,7 @@ from kit import (
     rainbow,
     reach,
     red,
+    reply,
     saved,
     says,
     screen,
@@ -989,7 +990,7 @@ def keep(whose: str) -> None:
 def compare() -> None:
     """From the question about two versions, to both of them side by side."""
     says('Nothing happens to either one until you choose')
-    tap_last('Compare')
+    reply('Compare')
     until(
         lambda: re.search(r'\(\d+ of \d+\)|No page looks different', screen()), 'what differs', 40
     )
@@ -1417,7 +1418,7 @@ def syncs() -> None:
         assert local() == mine and m.get(WKSHT) == theirs, 'it chose for you the second time'
         tap('Choose: ' + PurePosixPath(WKSHT).name)
         s = says('changed in two places')
-        tap_last('Keep both')
+        reply('Keep both')
         until(lambda: local() == theirs, "OneDrive's in its place", 40)
         other = until(
             lambda: next((p for p, b in m.files().items() if b == mine), None),
@@ -1501,7 +1502,7 @@ def syncs() -> None:
         assert local() == mine
         tap('Choose: ' + PurePosixPath(WKSHT).name)
         says('is gone from OneDrive')
-        tap_last('Keep it')
+        reply('Keep it')
         until(lambda: m.get(WKSHT) == mine, 'it back in OneDrive', 40)
         assert not sh(
             f'find {ROOT} /data/data/{APP}/cache -name "*.part" -o -name "*.tmp"'

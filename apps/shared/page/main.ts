@@ -1424,6 +1424,14 @@ Object.assign(app, {
 pane.onChange(() => {
   void load(false);
 });
+// how syncing goes
+pane.onStatus?.(() => {
+  if (pressed) {
+    late = true;
+  } else {
+    tools.draw();
+  }
+});
 pane.onDrop((ids, at) => {
   void adding.dropped(ids, at);
 });
