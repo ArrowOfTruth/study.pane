@@ -17,7 +17,7 @@ import {
   shown as present,
 } from './el.ts';
 import {menus} from './menus.ts';
-import {act, enlarge, fit} from './panel.ts';
+import {act, enlarge, fit, sorry} from './panel.ts';
 import {parts} from './parts.ts';
 import {shape} from './shape.ts';
 import {tools} from './tools.ts';
@@ -116,6 +116,8 @@ let of: string | null = null;
 let run: Run | null = null;
 let root: HTMLElement | null = null;
 let problems: string[] = [];
+// the list itself can't be read, or shown here: that's no list without any
+let broken = false;
 // the one you're on: { id, o: the card, shown: its answer, pick, g: your
 // answer, when, since, ink, shots }. None at the end
 const on = () => run && run.trail[run.at];
@@ -136,6 +138,7 @@ async function load() {
     ],
   );
   ({stamp, list} = d);
+  broken = d.problems.length > 0;
   lines = Object.fromEntries(read.map(([c, x]) => [c, x.lines]));
   problems = [
     ...d.problems,
@@ -382,6 +385,7 @@ function home(): Child[] {
         )
       : null,
   );
+  if (broken) return [head, sorry(problems.join(' '), 'cards')];
   if (!list || !every1.length) {
     return [
       head,
@@ -391,6 +395,7 @@ function home(): Child[] {
           ? 'No chapter has flashcards yet.'
           : "The list of flashcards isn't here yet. It comes from the computer.",
       ),
+      ...problems.map(p => el('p.soft', p)),
     ];
   }
   const here = {kind: 'unit', c, u};
@@ -1653,6 +1658,10 @@ export const study = {
     'card.map': onMap,
   },
   load,
+  // one that can't be read is read again, also when it's as old as before
+  forget: () => {
+    if (broken) stamp = '';
+  },
   draw,
   refresh,
   menu,

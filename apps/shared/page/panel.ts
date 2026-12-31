@@ -107,7 +107,7 @@ export async function frame() {
   }
 }
 /** Never an empty panel: what's wrong, and what to do about it. */
-function sorry(says: string, kind: string, u?: Unit | null) {
+export function sorry(says: string, kind: string, u?: Unit | null) {
   const n = (u ?? on().c).links.findIndex(l => l.kind === kind && !l.gone);
   return el(
     'div.sorry',
@@ -118,9 +118,11 @@ function sorry(says: string, kind: string, u?: Unit | null) {
         'button.btn',
         {
           'data-k': 'retry',
-          onclick: () => {
+          onclick: async () => {
             // what it kept may be what's wrong
-            parts.its(kind).forget?.();
+            const p = parts.its(kind);
+            p.forget?.();
+            await p.load?.();
             state.shows = '';
             void frame();
           },

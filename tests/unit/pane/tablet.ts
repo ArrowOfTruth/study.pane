@@ -327,6 +327,25 @@ void test('answers on the tablet are kept at once and go up when you stop', asyn
   assert.deepEqual(sent, [`${C}.cards`]);
 });
 
+void test('a list of flashcards that is damaged or empty is told, and none at all is not', async () => {
+  const tab = tablet(snapshot({}));
+  await tab.item();
+  const told = async (text: string, stamp: string) => {
+    Object.assign(tab.device, {
+      text: () => text,
+      cardStamp: () => stamp,
+    } satisfies Partial<TabletDevice>);
+    return sure(await tab.pane.yours('cards', '')).problems;
+  };
+  assert.deepEqual(await told('', ''), [], 'none has synced yet');
+  assert.deepEqual(await told(JSON.stringify(deck(2)), '9,90'), []);
+  for (const text of ['{"format":1,"cour', '']) {
+    const [is = '', ...more] = await told(text, '9,17');
+    assert.match(is, /^The list of flashcards can't be read \(.+\)\.$/);
+    assert.equal(more.length, 0);
+  }
+});
+
 void test('each kind of what is yours is kept the same way on the tablet as on a computer', async t => {
   const change: Record<string, unknown> = {
     progress: {id: R, patch: {at: 9}, now: 5},

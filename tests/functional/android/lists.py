@@ -622,6 +622,19 @@ def studies() -> None:
     says(
         'Flashcards: 3 ready' if small() else '1 of 3 started'
     )  # the first one is ready once more, in 10 minutes
+    good = sh(f'cat {at}/cards.json')
+    for damaged in ('', good[:60]):  # nothing in it, or only the start of it
+        push(damaged, f'{at}/cards.json')
+        sh(f'am force-stop {APP}')
+        sh(f'am start -W -n {APP}/.MainActivity')
+        says('Flashcards: none ready' if small() else 'Calendar', 60)
+        tap_like('Flashcards: none') if small() else pick('Flashcards')
+        see = says("The list of flashcards can't be read (")
+        assert 'No chapter has flashcards yet.' not in see, see
+    shot('cards.damaged')
+    push(good, f'{at}/cards.json')
+    tap('Try again')
+    says('1 of 3 started')
 
 
 def marked() -> None:

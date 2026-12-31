@@ -99,7 +99,8 @@
         "list",
         "look",
         "marks",
-        "spoken"
+        "spoken",
+        "trouble"
       ],
       "apps/shared/rules/cards.ts": ["cards", "here", "look", "marks"],
       "apps/shared/page/notes.ts": [

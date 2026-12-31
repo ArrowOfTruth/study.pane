@@ -219,8 +219,8 @@ def numbers_level() -> None:
 def phone_large() -> None:
     """On a phone, a heading has no button over it, and larger text leaves every name whole.
 
-    The calendar, the flashcards and their topics, and a chapter's vids, with the text as it comes
-    and twice as large.
+    The calendar, the flashcards and their topics, a chapter's vids, and a damaged list of
+    flashcards, with the text as it comes and twice as large.
     """
     named()
     for text, scale in SIZES:
@@ -253,6 +253,25 @@ def phone_large() -> None:
             shot(f'phone.chapter.vids.text.{text}')
             if text != 'normal':
                 names_whole()
+    damaged()
+    for text, scale in SIZES:
+        with text_of(scale):
+            started()
+            until(lambda: tap_like('Flashcards'), 'the flashcards', 20)
+            says("The list of flashcards can't be read (")
+            settle(2)
+            shot(f'phone.flashcards.damaged.text.{text}')
+            heading_free()
+            [[left, _, right, _], wide] = asked(
+                f"[{RECT}(document.querySelector('.sorry')),innerWidth]"
+            )
+            assert left >= 0 and right <= wide, f'it is from {left} to {right}, of {wide}'
+
+
+def damaged() -> None:
+    """Leave only the start of the list of flashcards."""
+    f = f'{ROOT}/study.pane/cloud.sync/tablet/cards/cards.json'
+    push(sh(f'cat {f}')[:60], f)
 
 
 def under(words: str, button: str) -> None:
