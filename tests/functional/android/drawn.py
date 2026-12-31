@@ -428,6 +428,101 @@ def damaged() -> None:
     push(sh(f'cat {f}')[:60], f)
 
 
+HERE = 'test.999/product'
+# what each is called, its kind, and its file
+ALONE = (
+    (
+        'study guide',
+        'study.guide',
+        f'{HERE}/study.guides/lec/ch.01/test.999.ch.01.study.guide.html',
+    ),
+    ('concept map', 'concept.map', f'{HERE}/maps/lec/ch.01/test.999.ch.01.concept.map.html'),
+    ('course map', 'course.map', f'{HERE}/maps/test.999.course.map.html'),
+)
+GOOD = (
+    '<!DOCTYPE html><html lang="en"><body style="font-size:30px"><header>Kites</header>'
+    '<main><h1>Kites</h1><p>They fly.</p></main></body></html>'
+)
+
+
+def damaged_pages_drawn() -> None:
+    """Check that a study guide or a map whose file is damaged says so, and can be tried again.
+
+    The guide beside its chapter, in a window of its own, and as a page by itself, and each map as
+    a page by itself: on a tablet and on a phone, with the text as it comes and twice as large. One
+    that's only cut off shows as far as it goes.
+    """
+    named()
+    f = f'{ROOT}/study.pane/cloud.sync/tablet/snapshot.json'
+    s = json.loads(sh(f'cat {f}'))
+    _, kind, file = ALONE[0]
+    s['courses'][0]['groups'][0]['units'][0]['links'].append(
+        {'kind': kind, 'label': 'Study guide', 'by': '', 'file': file}
+    )
+    push(json.dumps(s), f)
+    for form, its, scale in (
+        ('', (), '1.0'),
+        ('', PHONE, '1.0'),
+        ('.text.twice.as.large', PHONE, '2.0'),
+    ):
+        size(*its)
+        try:
+            with text_of(scale):
+                guide_beside(form)
+                for what, kind_, path in ALONE:
+                    alone(what, kind_, path, form)
+        except Exception:
+            shot(f'damaged_pages_drawn.failed{form}')
+            raise
+        finally:
+            size()
+
+
+def guide_beside(form: str) -> None:
+    """Open the damaged guide beside its chapter: on a phone, on the whole screen."""
+    _, _, file = ALONE[0]
+    push(bytes(5000), f'{ROOT}/{file}')
+    started()
+    asked("[(show('test.999','lec','lec/ch.01'),1)]")
+    settle(2)
+    if small():
+        asked("[document.querySelector('[data-k^=topstudy]').click()]")
+    else:
+        asked("[(look('study.guide'),1)]")
+    says("This study guide can't be read.")
+    settle(2)
+    shot(f'study.guide.pane{form}')
+    assert 'Open it as a page' not in screen(), 'it offers a page that would be empty'
+    if not small():
+        asked("[document.querySelector('#fit [data-k^=pop]').click()]")
+        settle(2)
+        says("This study guide can't be read.")
+        settle(2)
+        shot('study.guide.window')
+    push(GOOD, f'{ROOT}/{file}')
+    tap('Try again')
+    says('They fly.')
+
+
+def alone(what: str, kind: str, path: str, form: str) -> None:
+    """Open one as a page by itself: with only zeros, empty, whole again, and cut off."""
+    line = f"This {what} can't be read."
+    for its in (bytes(5000), b''):
+        push(its, f'{ROOT}/{path}')
+        sh(f'am force-stop {APP}; am start -W -n {APP}/.MapActivity --es path {path}')
+        says(line)
+    settle(2)
+    shot(f'{kind}.page{form}')
+    push(GOOD, f'{ROOT}/{path}')
+    tap('Try again')
+    says('They fly.')
+    assert line not in screen(), 'a good one is said to be damaged'
+    push(GOOD[: GOOD.index(' fly')], f'{ROOT}/{path}')
+    sh(f'am force-stop {APP}; am start -W -n {APP}/.MapActivity --es path {path}')
+    says('They')
+    assert line not in screen(), 'one that is only cut off is said to be damaged'
+
+
 def under(words: str, button: str) -> None:
     """Check that a note's button is under its words, and that they have the whole width."""
     note, says_, at = asked(

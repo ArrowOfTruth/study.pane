@@ -1,8 +1,10 @@
 // For a concept or course map opened as a page of its own: tells main.ts while
 // you're typing in one, so that a letter goes in its search box instead of
 // working as a key, and gives it an X to leave it. And it says which link to a
-// page of the web you pressed: only that one opens in the browser.
+// page of the web you pressed: only that one opens in the browser. One whose
+// file is damaged says so.
 import {ipcRenderer} from 'electron';
+import {sayUnread} from '../../shared/page/unread.ts';
 import {isBox} from './typed.in.ts';
 
 addEventListener('focusin', e => {
@@ -32,6 +34,7 @@ for (const type of ['click', 'auxclick'] as const) {
   );
 }
 addEventListener('DOMContentLoaded', () => {
+  sayUnread(); // before it has the X
   const b = document.createElement('button');
   const top = document.querySelector('header');
   b.id = 'leave';

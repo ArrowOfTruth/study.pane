@@ -20,6 +20,11 @@ import java.io.IOException
 internal class MapActivity : Activity() {
   private var web: WebView? = null
 
+  /** Says so in the page when its file is damaged (apps/shared/page/unread.ts). */
+  private val unread by lazy {
+    assets.open("page/unread.js").bufferedReader().use { it.readText() }
+  }
+
   @SuppressLint(
     "SetJavaScriptEnabled",
   ) // the maps are the course's own, and can't reach the network
@@ -75,6 +80,7 @@ internal class MapActivity : Activity() {
 
     override fun onPageFinished(view: WebView, url: String) {
       view.evaluateJavascript(ARRANGE, null)
+      view.evaluateJavascript(unread, null)
     }
   }
 

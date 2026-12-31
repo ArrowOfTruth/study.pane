@@ -33,6 +33,7 @@ import {
   pairs,
   single,
 } from '../shared/rules/keys.ts';
+import {damage} from '../shared/rules/damaged.ts';
 import * as maps from '../shared/rules/maps.ts';
 import * as notes from '../shared/rules/notebook.ts';
 import * as rules from '../shared/rules/rules.ts';
@@ -2708,7 +2709,9 @@ function start() {
     // its study guide's page
     const u = unitAt(course, at);
     const l = u?.links.find(x => x.kind === 'study.guide');
-    return l ? {html: fs.readFileSync(l.file, 'utf8')} : null;
+    if (!l) return null;
+    const html = fs.readFileSync(l.file, 'utf8');
+    return damage(html, 'study guide') ?? {html};
   });
 
   const DECK = path.join(TABLET, 'cards'); // made by cards.py
