@@ -118,6 +118,7 @@
       "passed_tests": ["linux"],
       "updates": ["linux", "reliability"],
       "whole_file": ["linux", "reliability"],
+      "written_whole": ["linux", "structure", "reliability"],
       "course.data/answer_times.py": ["linux"],
       "course.data/cards.py": ["linux"],
       "course.data/moments.py": ["linux"],
