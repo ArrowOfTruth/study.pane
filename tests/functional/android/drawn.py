@@ -403,14 +403,28 @@ def form(its: tuple[int, int, int] | None, scale: str) -> Generator[None]:
         size()
 
 
-def before_class(questions: bool = False) -> None:
-    """Open the app anew, at that minute, and put off what it asks about."""
+def before_class(questions: int = 0) -> None:
+    """Open the app anew, at that minute, and put off what it asks about.
+
+    questions: how many files changed in two places. It asks about each of them once, and about the
+    next one when it hears from the sync again, over the one before. So all of them are had open
+    first: one that comes while another is put off would be closed in its place.
+    """
     sh(f'am force-stop {APP}; date {MINUTE}; am start -W -n {APP}/.MainActivity')
-    if questions:
-        says('changed in two places', 60)
-        while 'changed in two places' in screen():
-            tap_last('Later')
-            settle(2)
+
+    def open_now() -> int:
+        return screen().count('changed in two places')
+
+    def all_open() -> bool:
+        n = open_now()
+        if 0 < n < questions:
+            asked('[(window.synced&&synced(),1)]')  # as the app tells it
+        return n == questions
+
+    until(all_open, f'{questions} questions', 60)
+    for left in range(questions - 1, -1, -1):
+        tap('Later')  # the one on top is read out first
+        until(lambda left=left: open_now() == left, f'{left} questions left')
     says('Start notes', 60)
     settle(3)
 
@@ -503,10 +517,10 @@ def choice_drawn() -> None:
             if f.startswith('kite.101/product/wkshts/') and f.endswith('.wksht.pdf')
         )
 
-        def looks(state: str, says_: list[str], fault: str = '') -> None:
+        def looks(state: str, says_: list[str], questions: int = 1, fault: str = '') -> None:
             for name, screen_, scale in FORMS:
                 with form(screen_, scale):
-                    before_class(questions=True)
+                    before_class(questions)
                     button_says(state, name, 'Not synced', [*says_, *menu])
                     settings_say(state, name, [fault, *says_])
 
@@ -515,7 +529,7 @@ def choice_drawn() -> None:
         sh(f'am force-stop {APP}')
         microsoft.line(False)
         still_to_go(its[2:4])
-        looks('mixed', [one, goes], why)
+        looks('mixed', [one, goes], fault=why)
         # signing out says both too
         sh(f'am force-stop {APP}; am start -W -n {APP}/.DriveActivity')  # from its top
         reach('Sign out')
@@ -526,9 +540,9 @@ def choice_drawn() -> None:
         tap('Cancel')
         microsoft.line(True)
         both_changed(microsoft, files, its[1])
-        looks('two', [two])
+        looks('two', [two], questions=2)
         # Choose asks about one of them
-        before_class(questions=True)
+        before_class(questions=2)
         asked("[(tools.menu('sync'),1)]")
         settle(2)
         tap('Choose')
