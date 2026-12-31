@@ -72,6 +72,7 @@ from device import (  # noqa: E402 - found once the path above is set
     SDK,
     SPENT,
     Frozen,
+    StoodStill,
     adb,
     memory,
     own,
@@ -80,6 +81,7 @@ from device import (  # noqa: E402 - found once the path above is set
     sh,
     shot,
     size,
+    still_drawing,
     tablet,
     until,
 )
@@ -468,6 +470,7 @@ def share(
     A virtual tablet sometimes freezes after a quarter of an hour (2026.12.24: four times, each in
     another test, and all of those passed in other runs). Why isn't known. That says nothing about
     the app, so what it hadn't finished runs on a new one, once. Freezing there too is a failure.
+    One that stops drawing (StoodStill) is the same, and what it ran then is kept too.
     """
     took = json.loads(TIMES.read_text()) if TIMES.exists() else {}
     todo = sorted(todo, key=lambda t: -took.get(t.__name__, 60))
@@ -536,7 +539,8 @@ def share(
     )
     if left and FROZE in codes and again:
         print(
-            f'On a new virtual tablet, from one that froze: {", ".join(t.__name__ for t in left)}',
+            'On a new virtual tablet, from one that froze or stopped drawing: '
+            f'{", ".join(t.__name__ for t in left)}',
             flush=True,
         )
         os.environ['PANE_FAILED'] = str(failed)
@@ -776,6 +780,20 @@ def uncovered() -> None:
             sh(f'am force-stop {p}; am kill {p}')
 
 
+def lost(name: str, e: Frozen, before: dict[Path, int]) -> None:
+    """Keep what's known of a test whose virtual tablet froze or stopped drawing.
+
+    A new tablet runs it again, so that comes first.
+    """
+    failures.ran_again(evidence.base(), name, ok=False)
+    last = '\n'.join(list(memory.commands)[-3:])
+    why = f'The virtual tablet {e.what} while {name} ran: {e}'
+    said = f'{why}\n{traceback.format_exc()}\nAsked of it last:\n{last}'
+    with contextlib.suppress(Frozen):  # one that stopped drawing may stop answering, too
+        evidence.keep(name, said, before, answers=isinstance(e, StoodStill))
+    print(f'LOST {name}: {why}', flush=True)
+
+
 def one(t: FunctionType, name: int | str) -> bool:
     """Run one test, and say how it went. name: what it's written down as."""
     start, wrong, trace = time.time(), '', ''
@@ -804,12 +822,15 @@ def one(t: FunctionType, name: int | str) -> bool:
                     flush=True,
                 )
     except Frozen as e:  # a new tablet runs it again, so what's known is kept first
-        failures.ran_again(evidence.base(), t.__name__, ok=False)
-        why = f'The virtual tablet froze: {e}\n{traceback.format_exc()}'
-        evidence.keep(t.__name__, why, before, answers=False)
+        lost(t.__name__, e, before)
         raise
     except Exception as e:  # noqa: BLE001 - a test can go wrong in any way, and the next one runs all the same
         wrong, trace = f'{type(e).__name__}: {e}', traceback.format_exc()
+        try:
+            still_drawing()
+        except Frozen as gone:
+            lost(t.__name__, gone, before)
+            raise
     log = sh('logcat -d -s AndroidRuntime:E pane:W')
     if 'the ink was still being drawn' in log and not wrong:
         wrong = "the ink library's drawing thread didn't stop in time (Guard)"
@@ -976,5 +997,5 @@ if __name__ == '__main__':
     try:
         main()
     except Frozen as e:
-        print(f'STOPPED: the virtual tablet froze. {e}.', flush=True)
+        print(f'STOPPED: the virtual tablet {e.what}. {e}.', flush=True)
         sys.exit(FROZE)
