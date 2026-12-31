@@ -512,7 +512,11 @@
       "apps/android/kotlin/study/pane/app/Staying.kt": ["+ink"],
       "apps/android/kotlin/study/pane/app/Sweep.kt": ["+ink"],
       "apps/android/kotlin/study/pane/app/Turn.kt": ["+ink"],
-      "apps/android/kotlin/study/pane/app/PartActivity.kt": ["popped"],
+      "apps/android/kotlin/study/pane/app/Half.kt": ["popped", "hurried"],
+      "apps/android/kotlin/study/pane/app/PartActivity.kt": [
+        "popped",
+        "hurried"
+      ],
       "apps/android/kotlin/study/pane/app/Net.kt": ["+sync"],
       "apps/android/kotlin/study/pane/app/ShareActivity.kt": ["shares"],
       "apps/android/kotlin/study/pane/app/Over.kt": ["answers", "vid", "book"],
@@ -628,6 +632,7 @@
       "inside_film",
       "inside_fingers",
       "inside_fitted",
+      "inside_halves",
       "inside_hearing",
       "inside_late",
       "inside_lending",
@@ -648,6 +653,7 @@
       "inside_showing",
       "inside_toolbox",
       "inside_unlikely",
+      "inside_untold",
       "inside_writing"
     ],
     "files": {
@@ -709,6 +715,12 @@
         "inside_panel",
         "inside_setting"
       ],
+      "apps/android/kotlin/study/pane/app/Half.kt": [
+        "inside_halves",
+        "inside_panel",
+        "inside_parting",
+        "inside_untold"
+      ],
       "apps/android/kotlin/study/pane/app/Hash.kt": [
         "inside_choosing",
         "inside_listing"
@@ -743,6 +755,7 @@
         "inside_docked",
         "inside_film",
         "inside_fingers",
+        "inside_halves",
         "inside_lending",
         "inside_panel",
         "inside_parting",
@@ -795,6 +808,7 @@
         "inside_docked",
         "inside_film",
         "inside_fingers",
+        "inside_halves",
         "inside_lending",
         "inside_panel",
         "inside_parting",
@@ -834,6 +848,7 @@
       "apps/android/kotlin/study/pane/app/ReadActivity.kt": [
         "inside_choosing",
         "inside_docked",
+        "inside_halves",
         "inside_lending",
         "inside_parting",
         "inside_quiet",

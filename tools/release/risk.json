@@ -20,6 +20,7 @@
         "apps/android/kotlin/study/pane/app/Finder.kt",
         "apps/android/kotlin/study/pane/app/Grain.kt",
         "apps/android/kotlin/study/pane/app/Guard.kt",
+        "apps/android/kotlin/study/pane/app/Half.kt",
         "apps/android/kotlin/study/pane/app/Hand.kt",
         "apps/android/kotlin/study/pane/app/Hash.kt",
         "apps/android/kotlin/study/pane/app/History.kt",

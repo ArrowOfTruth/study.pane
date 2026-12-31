@@ -192,6 +192,8 @@ internal class Inside : Instrumentation() {
         "showing" to { on -> Showing(on).run() },
         "parting" to { on -> Parting(on).run() },
         "unlikely" to { on -> Unlikely(on).run() },
+        "halves" to { on -> Halves(on).run() },
+        "untold" to { on -> Halves(on).untold() },
         "handing" to { on -> Handing(on).parts() },
         "raced" to { on -> Handing(on).races() },
         "resized" to { on -> Handing(on).real() },

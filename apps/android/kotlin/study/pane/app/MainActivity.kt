@@ -5,6 +5,7 @@ import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
+import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.Rect
@@ -244,6 +245,26 @@ internal open class MainActivity : Activity() {
     if (part().isEmpty()) Follow.stop(vid)
     Sync.watch.remove(synced)
     super.onPause()
+  }
+
+  override fun onConfigurationChanged(newConfig: Configuration) {
+    super.onConfigurationChanged(newConfig)
+    placed()
+  }
+
+  override fun onStop() {
+    super.onStop()
+    hidden()
+  }
+
+  /** Hears that Android gave it another place or size. */
+  protected open fun placed() {
+    Half.mainPlaced(this)
+  }
+
+  /** Hears that it can't be seen anymore. */
+  protected open fun hidden() {
+    Half.mainHidden()
   }
 
   override fun onDestroy() {

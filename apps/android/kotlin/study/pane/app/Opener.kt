@@ -89,8 +89,9 @@ internal object Opener {
   }
 
   private fun read(activity: Activity, path: String, more: Intent) {
+    val isApart = more.getBooleanExtra("apart", false)
     val beside =
-      if (more.getBooleanExtra("apart", false)) {
+      if (isApart) {
         Intent.FLAG_ACTIVITY_NEW_TASK or
           Intent.FLAG_ACTIVITY_NEW_DOCUMENT or
           Intent.FLAG_ACTIVITY_MULTIPLE_TASK or
@@ -98,12 +99,16 @@ internal object Opener {
       } else {
         0
       }
-    activity.startActivity(
+    val its =
       Intent(activity, ReadActivity::class.java)
         .putExtras(more)
         .putExtra("path", path)
-        .addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION or beside),
-    )
+        .addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION or beside)
+    if (isApart) {
+      Half.open(activity) { activity.startActivity(its) }
+    } else {
+      activity.startActivity(its)
+    }
   }
 
   /** Gives the wksht of a vid, or of a book's wksht's own key, if it's on this device. */
