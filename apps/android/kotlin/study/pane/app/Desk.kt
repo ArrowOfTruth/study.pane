@@ -333,7 +333,7 @@ internal class Desk(
 
   /** Lets go of everything. */
   fun close() {
-    if (screen.isFinishing) saves.calm() // or a save that failed is still to be tried again
+    if (screen.isOver()) saves.calm() // or a save that failed is still to be tried again
     sheet.close()
     over?.close()
     side.film?.close()

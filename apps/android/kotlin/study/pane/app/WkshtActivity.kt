@@ -17,6 +17,8 @@ import android.view.MotionEvent
 import androidx.activity.OnBackPressedCallback
 import androidx.annotation.ChecksSdkIntAtLeast
 import androidx.appcompat.app.AppCompatActivity
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.ViewModelStore
 import java.io.File
 import java.io.IOException
 import java.util.Collections
@@ -56,6 +58,20 @@ internal class WkshtActivity : AppCompatActivity() {
 
   /** Whether it's about to open again. */
   private var isAnew = false
+
+  /** A trial: whether the PDF stays open without its screen, until all is in the file. */
+  private var isKept = false
+  private val kept = Runnable(::lets)
+
+  /** What Android clears when it closes the wksht: an empty one, while something isn't saved. */
+  override val viewModelStore: ViewModelStore
+    get() {
+      val its = super.viewModelStore
+      val isEnd = lifecycle.currentState == Lifecycle.State.DESTROYED && !isChangingConfigurations
+      if (!isEnd) return its
+      isKept = isUnsaved()
+      return if (isKept) ViewModelStore() else its
+    }
 
   /** Whether the touch under way is in the window beside the page. */
   private var isAside = false
@@ -298,8 +314,29 @@ internal class WkshtActivity : AppCompatActivity() {
       opened = null
       if (Store.ready(this)) Sync.kick(this, all = false)
     }
-    paper?.close()
+    if (isKept) main.postDelayed(kept, 1000L) else paper?.close()
     super.onDestroy()
+  }
+
+  /** Says whether it closed, and nothing of it is still to be saved. */
+  fun isOver(): Boolean = isFinishing && !isKept
+
+  /** Says whether something isn't in the file yet. */
+  private fun isUnsaved(): Boolean {
+    val desk = desk ?: return false
+    return !desk.saves.isDone() || desk.sheet.isChanged() || desk.isOnItsWay()
+  }
+
+  /** Lets go of the PDF, once all is in the file. */
+  private fun lets() {
+    if (isUnsaved()) {
+      main.postDelayed(kept, 1000L)
+      return
+    }
+    isKept = false
+    desk?.run { sheet.clear() }
+    super.viewModelStore.clear()
+    paper?.close()
   }
 
   companion object {
