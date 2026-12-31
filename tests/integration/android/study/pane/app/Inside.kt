@@ -2,8 +2,10 @@ package study.pane.app
 
 import android.app.Activity
 import android.app.Instrumentation
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ActivityInfo
 import android.graphics.Canvas
 import android.graphics.pdf.PdfDocument
 import android.os.Bundle
@@ -41,6 +43,9 @@ internal class Inside : Instrumentation() {
 
   /** What waits for a screen that's made: its kind, and where it's put. */
   private val awaited = CopyOnWriteArrayList<Pair<Class<*>, CompletableFuture<Activity>>>()
+
+  /** The screens that were made and aren't gone yet. */
+  private val there = CopyOnWriteArrayList<Activity>()
 
   override fun onCreate(arguments: Bundle) {
     super.onCreate(arguments)
@@ -85,8 +90,18 @@ internal class Inside : Instrumentation() {
     check(until(what) { isSo().takeIf { it } })
   }
 
-  /** Opens a screen. */
+  /**
+   * Opens a screen.
+   *
+   * Android makes only one of some kinds. While that's there, it would only come back.
+   */
   fun <T : Activity> open(kind: KClass<T>, more: Intent.() -> Unit = {}): T {
+    val name = ComponentName(targetContext, kind.java)
+    val mode = targetContext.packageManager.getActivityInfo(name, 0).launchMode
+    val isThere = there.any { it.javaClass == kind.java && !it.isFinishing }
+    check(!isThere || mode != ActivityInfo.LAUNCH_SINGLE_TASK) {
+      "${kind.java.simpleName} is there already: close it first"
+    }
     val intent = Intent(targetContext, kind.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     val its = opens(kind) { targetContext.startActivity(intent.apply(more)) }
     waitForIdleSync()
@@ -94,8 +109,14 @@ internal class Inside : Instrumentation() {
   }
 
   override fun callActivityOnCreate(activity: Activity, icicle: Bundle?) {
+    there += activity
     super.callActivityOnCreate(activity, icicle)
     for ((kind, its) in awaited) if (kind == activity.javaClass) its.complete(activity)
+  }
+
+  override fun callActivityOnDestroy(activity: Activity) {
+    super.callActivityOnDestroy(activity)
+    there -= activity
   }
 
   /**

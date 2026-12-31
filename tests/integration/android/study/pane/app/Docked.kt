@@ -394,6 +394,7 @@ internal class Docked(private val on: Inside) {
       on.opens(WkshtActivity::class) { on.main { Note.open(host, path = NOTE, head = HEAD) } }
     on.wait("what's typed, left open") { again.desk?.run { side.film } is Typed }
     on.close(again)
+    on.close(host) // or it only comes back when the next one opens it
   }
 
   /** Notes that can't be made. */
