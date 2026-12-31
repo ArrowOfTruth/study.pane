@@ -52,7 +52,7 @@ async function same(t: TestContext, more: Partial<Rules> = {}) {
 function fails(
   t: TestContext,
   on: Memory,
-  name: 'at' | 'list' | 'since' | 'remove',
+  name: 'at' | 'list' | 'since' | 'remove' | 'upload',
   e: Error,
   times = 1,
 ) {
@@ -446,6 +446,17 @@ void test('what goes up can come through damaged, and what is taken away can be 
   assert.equal('k/b.md' in there(), false);
 });
 
+void test("what can't go up stays as it is here, is told, and goes up the next time", async t => {
+  const {c, drive, at, there} = await same(t);
+  fs.writeFileSync(at('k/a.md'), 'mine');
+  fails(t, drive, 'upload', new Trouble('offline'));
+  await assert.rejects(c.run(), /^Error: offline$/);
+  assert.equal(fs.readFileSync(at('k/a.md'), 'utf8'), 'mine');
+  assert.equal(there()['k/a.md'], 'a');
+  await c.run();
+  assert.equal(there()['k/a.md'], 'mine');
+});
+
 void test('it waits as long as OneDrive says, stops when it is told to, and gives up when that never ends', async t => {
   const {c, drive} = await same(t);
   fails(t, drive, 'since', new Trouble('busy', 1), 2);
@@ -591,6 +602,24 @@ void test('what is written here at any moment of a sync goes up', async t => {
     });
     await goes(moment);
   }
+});
+
+void test('one that is removed here while the folder is looked through is removed in OneDrive', async t => {
+  const {c, at, there} = await same(t);
+  const file = at('k/b.md');
+  const {statSync} = fs;
+  let isGone = false;
+  t.mock.method(fs, 'statSync', (...a: Parameters<typeof statSync>) => {
+    // its name was listed already, and it goes right before it's looked at
+    if (a[0] === file && !isGone) {
+      isGone = true;
+      fs.rmSync(file);
+    }
+    return statSync(...a);
+  });
+  assert.deepEqual((await c.run()).asks, {});
+  assert.ok(isGone);
+  assert.deepEqual(Object.keys(there()), ['k/a.md', 'k/c.md']);
 });
 
 void test('one that is removed here while a newer one is on its way comes back as the newer one', async t => {
