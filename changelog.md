@@ -14,6 +14,7 @@ Reason: it corrects what could be lost: what you write right after you turn the 
 
 ### Fixed
 
+- reading: Keep the answers readable when you open them over a book or a vid
 - pens: A stroke also gets to its page right after a wksht opens
 - pens: The app doesn't stand still for 3 seconds when the screen is split
 - pens: What you write after the tablet was turned gets to its page

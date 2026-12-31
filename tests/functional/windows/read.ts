@@ -260,6 +260,25 @@ export const run: WindowTest['run'] = async t => {
     !!(await until(async () => js<boolean>(b, '!sheetOn'), 3000)),
     'and puts them away',
   );
+  // blurred or unblurred while the details are still on their way: they say how it was before
+  const after = async (first: boolean, meanwhile: string) =>
+    js<boolean>(
+      b,
+      `(() => {
+        sheet.clear(${String(first)});
+        const its = sheet.start('${W}');
+        ${meanwhile}
+        return its.then(() => sheet.root.classList.contains('clear'));
+      })()`,
+    );
+  say(
+    await after(false, 'sheet.clear(true);'),
+    'unblurred before their details are there, they stay readable',
+  );
+  say(
+    !(await after(true, '')),
+    'and with nothing said meanwhile, they are blurred as the details say',
+  );
   // a vid leads while you look something up from it
   await js(m, "pane.open('kite.101|vid:madeup01801')");
   const v = sure(await until(() => byKind('vid')[0]), 'the vid window');
