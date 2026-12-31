@@ -6,12 +6,25 @@ A program writes this from the commits (`tools/release/changelog.py`), so don't 
 
 ## [Unreleased]
 
-Reason: the pane itself changed.
+Reason: it corrects what could be lost: what you write right before Android makes the app's screen again, when that save fails; what you write right before Android makes the app's screen again, or during a save.
 
 ### Fixed
 
+- android: Go on trying when a save fails after its screen was made again
+- pens: No other stroke is erased after two saves in a row that failed
 - pens: A stroke made during a save ends where you lifted the pen
+- android: Keep what you've just written when Android makes the screen again
+- pens: Keep the order you drew in when pen and pencil come together
+- pens: Never put a mark along words on the page a second time, as ink
 - vid: Go by when a click was made, so half a double-click never presses the bar
+- pens: A stroke is never given up silently when you leave
+- pens: The pen that was lent for a stroke comes back, also if it never ends
+- android: All the rest is saved when one stroke isn't found again
+- android: A wksht that's opened again waits for its own save
+- android: The PDF's program starts again, however long that takes
+- pens: A stroke made during a save keeps its pen and its place
+- pens: What you write after a highlight isn't lost, together with this
+- android: What you write is saved when the PDF's own program ends
 
 ## [2026.12.31.0127] - 2026-12-31
 
