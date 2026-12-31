@@ -28,6 +28,10 @@
         that measures it
     python tools/release/github.py made          one name for the made-up courses that this code
         makes, by which they're kept
+    python tools/release/github.py share 2/6     what the second of six virtual tablets runs at a
+        push, for .github/workflows/check.yml
+    python tools/release/github.py at_once       in a run that was started again: whether what
+        failed before was a test
     python tools/release/github.py own           the tools' own tests, side by side
     python tools/release/github.py quick         the quick checks of the commit here, unless this
         very code has passed them: check and final do it themselves before they send anything
@@ -127,6 +131,8 @@ TIMES = '.github/seconds.per.test.json'
 GATE = may_be_released.GATE
 # the same run gives this first: when something in the change is risky, main waits for a yes too
 TESTED = 'every test this change touches has passed'
+# and this one is what .github/workflows/check.yml gives a commit once every part of it passed
+MARK = 'the check of this push has passed'
 # whether the virtual tablet runs there too. It needs a public repo's computers, with 4 processors
 # and 16 GB: with 2 and 8 it froze
 TABLET: bool = True
@@ -140,6 +146,7 @@ TABLETS, SHORT = (
     # syncing, the windows, the installer, and the smoke test have the other four
 )
 WITHIN = 4  # and at most so many more for the tests inside the app, once its build is there
+SHARES = 6  # and so many for them at each push, when nothing else is on a tablet (check.yml)
 PASSED = 'android-app-that-passed-every-test'  # what the run leaves then
 OFFER = 'what-a-release-would-bring'  # and this, at night
 NIGHT = ', the run of the night'  # how tests.yml ends such a run's name
@@ -160,6 +167,12 @@ ITSELF = (
     'tools/build/updates.py',
     'tests/helpers/clear.py',
 )
+TESTING = (
+    'run ',
+    'check ',
+    'look for ',
+    'count ',
+)  # how a step's name starts that tests something
 PARTS = 8  # tests/unit/tools/ is divided into so many, and so many programs run at once, at most
 QUICK = (  # what runs here before anything is sent, and how it's called
     ('the code checks', ('tools/code.standards/standards.py', 'check')),
@@ -254,7 +267,7 @@ def tablets(names: list[str], took: dict[str, int], most: int = TABLETS) -> list
     ]
 
 
-def within(names: list[str], took: dict[str, int]) -> list[dict[str, Any]]:
+def within(names: list[str], took: dict[str, int], most: int = WITHIN) -> list[dict[str, Any]]:
     """Virtual tablets for the tests that run inside the app. It's a build of its own for them."""
     return [
         {
@@ -262,7 +275,7 @@ def within(names: list[str], took: dict[str, int]) -> list[dict[str, Any]]:
             'name': f'Android tablet, from inside the app {x["n"]}: {x["names"]}',
             'names': f'integration android {x["names"]}',
         }
-        for x in tablets(names, took, WITHIN)
+        for x in tablets(names, took, most)
     ]
 
 
@@ -369,6 +382,43 @@ def plan() -> None:
     with Path(os.environ['GITHUB_OUTPUT']).open('a', encoding='utf-8') as g:
         g.write(''.join(f'{k}={v}\n' for k, v in out.items()))
     print(json.dumps(out, indent=1))
+
+
+def share(part: str) -> str:
+    """Return what one of the tablets of a push runs, such as the second of six (2/6).
+
+    It's what run.py wants, or '' when there's less to do than there are tablets.
+    """
+    n, of = map(int, part.split('/'))
+    if of != SHARES or not 1 <= n <= of:
+        sys.exit(f'There are {SHARES} parts, and {part} is none of them')
+    each = within([*tested.code('inside')['tests']], times(), of)
+    return str(each[n - 1]['names']) if n <= len(each) else ''
+
+
+def failed_before(run: int, attempt: int) -> list[str]:
+    """Return what was tested and failed in the earlier attempts of a run, a line each.
+
+    A run can be started again for what failed in it. When that was a computer or a download, it
+    counts as if it had gone well at once. When it was a test or a check, it doesn't: one that
+    fails and then passes is a fault to look into. The steps that test something are the ones
+    whose name starts with one of TESTING.
+    """
+    return [
+        f'{j["name"]}: {s["name"]}, in attempt {n}'
+        for n in range(1, attempt)
+        for j in api(f'actions/runs/{run}/attempts/{n}/jobs?per_page=100')['jobs']
+        for s in j.get('steps', [])
+        if s['conclusion'] == 'failure' and s['name'].startswith(TESTING)
+    ]
+
+
+def at_once() -> None:
+    """Stop, if anything was tested and failed in an earlier attempt of the run this is in."""
+    its = failed_before(int(os.environ['GITHUB_RUN_ID']), int(os.environ['GITHUB_RUN_ATTEMPT']))
+    if its:
+        sys.exit('\n'.join(['Not at the first try, so this commit gets no mark:', *its]))
+    print('Nothing that was tested failed in an earlier attempt.')
 
 
 def made() -> str:
@@ -1088,11 +1138,15 @@ def main(a: list[str]) -> None:
         its = tries(int(a[1]))
         print(json.dumps(its, indent=1) if a[2:] else said(its) or 'No try of a test failed.')
         return
+    if a[:1] == ['share'] and len(a) == 2:
+        print(share(a[1]))
+        return
     if a[:1] == ['repeat'] and len(a) in (3, 4):
         sys.exit(repeat(*a[1:]))
     does = {
         'plan': plan,
         'own': own,
+        'at_once': at_once,
         'quick': quick,
         'night': night,
         'test': test,

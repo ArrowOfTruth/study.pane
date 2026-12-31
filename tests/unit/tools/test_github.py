@@ -821,6 +821,124 @@ class Waiting(Case):
         )
 
 
+ITS = {'scripts', 'rules', 'windows', 'standards', 'build', 'inside'}  # what a push has tested
+
+
+def not_every_part(flow: str) -> list[str]:
+    """Find what would let check.yml mark a commit without all of it having passed at once."""
+    its = jobs(flow)
+    wrong: list[str] = []
+    mark = flow[flow.index('\n  mark:') :]
+    steps = re.split(r'\n {6}- name: ', mark)
+    if missing := set(its) - {'mark'} - its['mark'][0]:
+        wrong.append(f'the mark does not wait for {", ".join(sorted(missing))}')
+    said = re.findall(r"""\[ "\$WENT" = '((?:success ?)+)' \]""", mark)
+    if [x.split() for x in said] != [['success'] * (len(its) - 1)]:
+        wrong.append('the mark does not ask each part how it went')
+    order = ['check that every', 'count them', 'see that nothing', 'mark this commit']
+    if [n for n, x in enumerate(order) if any(s.startswith(x) for s in steps)] != [0, 1, 2, 3]:
+        wrong.append('a step before the mark is gone')
+    if not steps[-1].startswith('mark this commit') or re.search(r'\n {8}if:', steps[-1]):
+        wrong.append('the mark is not the last step, or it has a condition')
+    if flow.count('statuses: write') != 1 or 'statuses: write' not in mark:
+        wrong.append('another part can give a mark')
+    if 'continue-on-error' in flow or re.search(r'\|\| *true\b', flow):
+        wrong.append('a fault is passed over')
+    if re.search(r'(?m)^ {4,}paths(-ignore)?:', flow):
+        wrong.append('it goes by what changed')
+    return wrong
+
+
+class EachPush(GitHub):
+    """The check of each push: .github/workflows/check.yml."""
+
+    flow = (PANE / '.github/workflows/check.yml').read_text(encoding='utf-8')
+
+    def test_the_mark_waits_for_every_part(self) -> None:
+        """All of it has to pass, and no tablet starts after a unit test that failed."""
+        self.assertEqual(not_every_part(self.flow), [])
+        its = jobs(self.flow)
+        self.assertEqual(set(its), {*ITS, 'mark'})
+        self.assertLessEqual({'scripts', 'rules', 'build'}, its['inside'][0])
+        self.assertEqual(self.flow.count(f"-f context='{github.MARK}'"), 1)
+        self.assertNotIn(github.MARK, (github.GATE, github.TESTED), 'they mean something else')
+
+    def test_each_planted_hole_is_found(self) -> None:
+        """A check that lets something through looks just like a good one."""
+        for was, now in (
+            ('needs: [scripts, rules, windows,', 'needs: [scripts, windows,'),
+            ("= 'success success ", "= 'success "),
+            ('\n  mark:', '\n  new:\n    runs-on: ubuntu-latest\n\n  mark:'),
+            ('- name: count them', '- name: look at them'),
+            (
+                'mark this commit, so main can have it\n',
+                'mark this commit\n        if: always()\n',
+            ),
+            ('contents: read # to get the code\nenv', 'statuses: write\nenv'),
+            ('run: python3 tests/run.py unit pane\n', 'run: python3 tests/run.py unit || true\n'),
+            ('[main, release]', "[main, release]\n    paths-ignore: ['**.md']"),
+        ):
+            with self.subTest(now):
+                self.assertIn(was, self.flow)
+                self.assertNotEqual(not_every_part(self.flow.replace(was, now, 1)), [])
+
+    def test_what_starts_it(self) -> None:
+        """Every push but one to main or release, and a newer one ends it."""
+        top = self.flow.split('\njobs:\n', 1)[0]
+        self.assertRegex(top, r'\non:\n  push:.*\n    branches-ignore: \[main, release\]')
+        self.assertNotIn('workflow_dispatch', top)
+        self.assertIn('  group: check-${{ github.ref }}\n  cancel-in-progress: true', top)
+
+    def test_it_tests_the_commit_as_it_is(self) -> None:
+        """No job takes a newer version of anything, and none checks out something else."""
+        n = self.flow.count('uses: ./.github/actions/latest\n')
+        self.assertEqual(self.flow.count("          alone: 'true'\n"), n)
+        self.assertNotRegex(self.flow, r'\n +ref: ')
+
+    def test_as_many_tablets_as_there_are_shares(self) -> None:
+        """The workflow's list of tablets is the one the tests are divided over."""
+        listed = ', '.join(str(n) for n in range(1, github.SHARES + 1))
+        self.assertIn(f'        n: [{listed}]', self.flow)
+        self.assertIn(f'github.py share "$N/{github.SHARES}"', self.flow)
+        self.assertIn(f'}}}} of {github.SHARES}: ', self.flow)
+
+    def test_a_share(self) -> None:
+        """With less to do than there are tablets, the last ones have nothing."""
+        self.instead(github.tested, code=NOW.__getitem__)
+        github.main(['share', f'1/{github.SHARES}'])
+        self.assertEqual(self.printed.getvalue(), 'integration android inside_film\n')
+        self.assertEqual(github.share(f'2/{github.SHARES}'), '')
+        for bad in ('0/6', '7/6', '1/5'):
+            self.stops('is none of them', github.share, bad)
+
+    def test_a_run_that_was_started_again(self) -> None:
+        """A computer that went away may have another try. A test that failed may not."""
+        steps = [('get the code', 'failure'), ('run a test', 'success')]
+        asked: list[str] = []
+
+        def api(path: str) -> dict[str, Any]:
+            asked.append(path)
+            each = [{'name': n, 'conclusion': c} for n, c in steps]
+            return {'jobs': [{'name': 'a part', 'steps': each}, {'name': 'none'}]}
+
+        self.instead(github, api=api)
+        env = {'GITHUB_RUN_ID': '7', 'GITHUB_RUN_ATTEMPT': '1'}
+        self.enterContext(mock.patch.dict(os.environ, env))
+        github.main(['at_once'])
+        self.assertEqual(asked, [])
+        os.environ['GITHUB_RUN_ATTEMPT'] = '3'
+        github.main(['at_once'])
+        self.assertEqual([x.split('/')[4] for x in asked], ['1', '2'])
+        steps[1] = ('run a test', 'failure')
+        self.stops('a part: run a test, in attempt 1', github.at_once)
+
+    def test_each_step_that_tests_says_so(self) -> None:
+        """What starts a test has a name that at_once knows."""
+        for step in re.split(r'\n {6}- name: ', self.flow)[1:]:
+            if re.search(r'run\.py|standards\.py|github\.py own|find_private|every_test', step):
+                self.assertTrue(step.startswith(github.TESTING), step.split('\n', 1)[0])
+
+
 class OnGitHub(Case):
     """What a run there does first."""
 
