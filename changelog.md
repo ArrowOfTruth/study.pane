@@ -13,6 +13,8 @@ Reason: the pane itself changed.
 - calendar: Let an exam's flashcards button go on to a second line
 - flashcards: Say wherever they show that their list can't be read
 - windows: Save and read the folder before the Sync button signs you in
+- syncing: Never wait on for a file that OneDrive goes quiet on
+- updates: Give up on GitHub once it says nothing for 30 seconds
 - cards: Move only the list when you swipe over what there is to study
 - pens: A stroke made during a save ends where you lifted the pen
 - android: Ask about files that changed in two places one at a time
