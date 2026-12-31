@@ -162,6 +162,7 @@ internal class Side(private val desk: Desk, private val ground: Ground, private 
     val isThere = its.isTogether(book = from, wksht = at + 1)
     val to = if (asked > 0 || isThere) asked else its.wksht(from)
     if (to > 0) sheet.go(to - 1)
+    desk.together.opens(book = from, wksht = if (to > 0) to else at + 1)
   }
 
   /** Opens it at this page of the book. The wksht's page may not be there yet. */
@@ -189,8 +190,10 @@ internal class Side(private val desk: Desk, private val ground: Ground, private 
   private fun book(at: Int): Book {
     val key = desk.key.orEmpty()
     val book = Book(screen = screen, key = key, at = at, home = this) { desk.together.soon() }
-    if (at == 0) book.go(max(1, book.start(sheet.page() + 1)))
-    desk.together.sent()
+    val page = sheet.page() + 1
+    val from = if (at > 0) at else max(1, book.start(page))
+    if (at == 0) book.go(from)
+    desk.together.opens(book = from, wksht = page)
     return book
   }
 
@@ -224,7 +227,7 @@ internal class Side(private val desk: Desk, private val ground: Ground, private 
    * A zoom made by hand isn't kept.
    */
   private fun refit() {
-    if (film is Book) desk.together.sent()
+    if (film is Book) desk.together.sized()
     next = held
     held = -1
     main.removeCallbacks(fits)

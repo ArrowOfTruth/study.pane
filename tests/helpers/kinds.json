@@ -143,6 +143,7 @@
       "inside_alone": ["tablet"],
       "inside_film": ["tablet"],
       "inside_docked": ["tablet"],
+      "inside_turned": ["tablet", "reliability"],
       "inside_quiet": ["tablet"],
       "inside_called": ["tablet"],
       "inside_shapes": ["tablet"],

@@ -162,6 +162,64 @@ internal class Docked(private val on: Inside) {
     }
   }
 
+  /** Whichever you turn as the book opens, or gets another place, the other one goes with it. */
+  fun turned() {
+    lists(context)
+    val screen = wksht { putExtra(ID, BOOK).putExtra("followed", true) }
+    val desk = checkNotNull(screen.desk)
+    val wrong = mutableListOf<String>()
+    val meets = { what: String, does: () -> Unit ->
+      on.main(does)
+      val isSo = { (desk.side.film as? Book)?.now() == 2 && desk.sheet.page() == 1 }
+      val end = SystemClock.uptimeMillis() + SOON
+      while (!on.main(isSo) && SystemClock.uptimeMillis() < end) SystemClock.sleep(50)
+      rested(desk)
+      on.main {
+        if (!isSo()) {
+          val book = desk.side.film as? Book
+          wrong += "$what: the book is at ${book?.now()}, and the wksht at ${desk.sheet.page() + 1}"
+        }
+      }
+    }
+    for (from in listOf(1, 4)) {
+      val opens = { what: String, does: (Book) -> Unit ->
+        on.main { desk.sheet.go(from - 1) }
+        on.wait("page $from") { desk.sheet.page() == from - 1 }
+        on.main {
+          desk.rest.forget()
+          desk.side.toggle()
+        }
+        meets("$what, from page $from") { does(book(desk)) }
+      }
+      opens("the wksht turned before the book is there") { desk.sheet.go(1) }
+      on.main { desk.side.toggle() }
+      opens("the book turned before it's there") { it.go(2) }
+      on.main { desk.side.toggle() }
+    }
+    on.main { desk.sheet.go(3) }
+    on.main { desk.side.toggle() }
+    val book = book(screen)
+    meets("the wksht turned as soon as the book is there") { desk.sheet.go(1) }
+    on.main { book.go(4) }
+    on.wait("the wksht after the book") { desk.sheet.page() == 3 }
+    rested(desk)
+    on.press("Dock the book right")
+    meets("the wksht turned as the book gets another place") { desk.sheet.go(1) }
+    on.press("Dock the book left")
+    rested(desk)
+    on.close(screen)
+    check(wrong.isEmpty()) { wrong.joinToString("\n", prefix = "\n") }
+  }
+
+  private fun book(desk: Desk): Book = desk.side.film as Book
+
+  /** Waits until neither is on its way anymore, and what comes of that is done. */
+  private fun rested(desk: Desk) {
+    on.wait("both at rest") { Its(desk.together).find("sent") == null }
+    SystemClock.sleep(FITS)
+    on.wait("both at rest again") { Its(desk.together).find("sent") == null }
+  }
+
   /** A newer copy takes its place, and everything is as it was: the book too. */
   private fun keeps() {
     val first = wksht { putExtra(ID, BOOK).putExtra(BESIDE, true).putExtra("page", 2) }
@@ -371,6 +429,9 @@ internal class Docked(private val on: Inside) {
     /** The page the wksht is left at, from 0. */
     private const val LEFT_AT = 3
     private const val NOTE = "test.999/product/notes/lec/2026.12.22/test.999.2026.12.22.notes.pdf"
+
+    /** How long the other one may take to be at the same part, in ms. */
+    private const val SOON = 6000L
     const val OTHER = "test.999|vid:bbbbbbbbbbb"
     private const val WITH = "wksht"
 
