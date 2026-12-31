@@ -179,6 +179,7 @@ internal class Inside : Instrumentation() {
         "fitted" to { on -> Fitted(on).run() },
         "sent" to { on -> Fitted(on).sent() },
         "docked" to { on -> Docked(on).run() },
+        "docked_vid" to { on -> Docked(on).others() },
         "hearing" to { on -> Hearing(on).run() },
         "toolbox" to { on -> Toolbox(on).run() },
         "quiet" to { on -> Quiet(on).run() },
