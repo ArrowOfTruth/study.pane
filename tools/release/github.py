@@ -108,6 +108,7 @@ import may_be_released
 import package
 import passed_tests as tested
 import risky
+import standards
 import touched
 from repo import DEV, PANE, REPO, TRIAL, digest, files, git
 from where import utf8
@@ -768,6 +769,7 @@ def reach(at: Path) -> None:
     if reached := [*at.glob('*.tar.gz')]:
         shutil.rmtree(covered.where(), ignore_errors=True)  # it was of other code
         covered.unpack(reached)
+        judged.main(['nights', str(covered.where() / standards.NIGHTS)])
         print(f'What the tests reach is in {covered.where()}')
 
 

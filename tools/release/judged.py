@@ -3,6 +3,9 @@
     python tools/release/judged.py <commit>          say it. An error unless it was enough
     python tools/release/judged.py since [<commit>]  the release that the night judges what's new
         since: the last one in that commit that was judged itself
+    python tools/release/judged.py nights <file> [<run>]    write what the last nights missed of
+        the lines that are listed as without a test, for standards.py coverage. run: this one's
+        number, which only takes the ones before it
 
 Only the night measures that (.github/workflows/tests.yml, kind night). So a release takes only
 code that a night has judged (may_be_released.py), but for what can't wait: a commit since the last
@@ -16,11 +19,17 @@ together with all that's new since the release before.
   commit is never asked for, since whoever can push here can set one. A run on a branch doesn't
   count either: the workflow can be another one there.
 - When the same code was judged more than once, the newest time counts.
+- What a night missed is kept by the part that judges (NIGHTS), also when it found a fault. It's
+  only taken from runs of that workflow on main, too. When GitHub can't be asked, no night is
+  known, and then no listed line counts as covered.
 """
 
 import functools
 import hashlib
+import json
+import subprocess
 import sys
+import tempfile
 from pathlib import Path
 from typing import Any
 
@@ -37,6 +46,9 @@ JOB = 'judge how much of the code the tests reach'  # the part of a night that d
 OWN = 'tools/release/judged.py'  # a version without it had a final pass that measured
 # what only GitHub reads, but for what the judge goes by
 JUDGES = ('.github/coverage.at.last.release.json', '.github/lines.without.a.test.json')
+NIGHTS = 'listed-lines-that-a-night-missed'  # what the part that judges keeps, for nights to come
+KEPT = 'tonight.json'  # and the file in it
+LAST = 3  # as many as standards.py looks at
 RUNS = 'actions/workflows/tests.yml/runs?branch=main&event=workflow_dispatch&per_page=100'
 
 
@@ -67,10 +79,7 @@ def on_this(commit: str) -> list[tuple[dict[str, Any], dict[str, Any]]]:
     its = [
         x
         for x in (api(RUNS) or {}).get('workflow_runs', [])
-        if x['head_branch'] == 'main'
-        and x['path'].split('@')[0] == FLOW
-        and forward(x['head_sha'], 'origin/main')  # and no tag that's called main
-        and code(x['head_sha']) == code(git('rev-parse', f'{commit}^{{commit}}'))
+        if on_main(x) and code(x['head_sha']) == code(git('rev-parse', f'{commit}^{{commit}}'))
     ]
     out = []
     for run in its:
@@ -105,6 +114,45 @@ def wrong(commit: str) -> str:
     )
 
 
+def on_main(run: dict[str, Any]) -> bool:
+    """Say whether a run is one of our workflow's that was started on main."""
+    return bool(
+        run['head_branch'] == 'main'
+        and run['path'].split('@')[0] == FLOW
+        and forward(run['head_sha'], 'origin/main')  # and no tag that's called main
+    )
+
+
+def nights(before: int) -> list[dict[str, Any]]:
+    """Return what the last nights missed of the listed lines, the newest first.
+
+    It ends at one that can't be read: that one may have missed what the ones before it reached.
+    """
+    said = (api(f'actions/artifacts?name={NIGHTS}&per_page=100') or {}).get('artifacts', [])
+    numbers = {x['workflow_run']['id'] for x in said if not x['expired']}
+    out: list[dict[str, Any]] = []
+    for number in sorted((x for x in numbers if x < before), reverse=True):
+        run = api(f'actions/runs/{number}')
+        if not run:
+            break
+        if run['event'] != 'workflow_dispatch' or not on_main(run):
+            continue
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as t:
+            to = Path(t) / 'its'
+            what = ('-R', REPO, '-n', NIGHTS, '-D', str(to))
+            got = subprocess.run(
+                ['gh', 'run', 'download', str(number), *what], capture_output=True, check=False
+            )
+            if got.returncode:
+                break
+            its = json.loads((to / KEPT).read_text(encoding='utf-8'))
+        if its['commit'] == run['head_sha']:
+            out.append({**its, 'url': run['html_url']})
+        if len(out) == LAST:
+            break
+    return out
+
+
 def cannot_wait(commit: str) -> bool:
     """Say whether something since the last release could be lost, or corrects a security fault."""
     tag = installed.last(commit)
@@ -127,6 +175,12 @@ def main(a: list[str]) -> None:
     """Say it."""
     if a[:1] == ['since'] and len(a) < 3:
         print(since(a[1] if len(a) == 2 else 'HEAD'))
+        return
+    if a[:1] == ['nights'] and len(a) in (2, 3):
+        to, its = Path(a[1]), nights(int(a[2]) if len(a) == 3 else sys.maxsize)
+        to.parent.mkdir(parents=True, exist_ok=True)
+        to.write_text(json.dumps(its), encoding='utf-8')
+        print(f'What {len(its)} nights before missed is in {to}')
         return
     if len(a) != 1 or a[0].startswith('-'):
         sys.exit(__doc__)

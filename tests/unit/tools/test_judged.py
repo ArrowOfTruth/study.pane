@@ -3,6 +3,7 @@
 import json
 import re
 import subprocess
+from pathlib import Path
 from typing import Any, override
 
 import judged
@@ -54,6 +55,8 @@ class Judged(Commits):
         self.main_is(self.new)
         self.runs: list[dict[str, Any]] = [run(7, self.new)]
         self.jobs: dict[int, list[dict[str, Any]]] = {7: [job('success')]}
+        self.kept: list[dict[str, Any]] = []  # what the nights kept, the newest first
+        self.has: dict[int, dict[str, Any]] = {}
         self.programs = Programs(self.github)
         self.instead(judged.repo.subprocess, run=self.go)
 
@@ -65,6 +68,15 @@ class Judged(Commits):
         """Answer as GitHub does."""
         if '/actions/workflows/tests.yml/runs?branch=main&' in words[-1]:
             return json.dumps({'workflow_runs': self.runs})
+        if words[1:3] == ['run', 'download']:
+            to = Path(words[words.index('-D') + 1])
+            to.mkdir(parents=True)
+            (to / judged.KEPT).write_text(json.dumps(self.has[int(words[3])]), encoding='utf-8')
+            return ''
+        if words[-1].endswith(f'/actions/artifacts?name={judged.NIGHTS}&per_page=100'):
+            return json.dumps({'artifacts': self.kept})
+        if one := re.search(r'/actions/runs/(\d+)$', words[-1]):
+            return json.dumps(next(x for x in self.runs if x['id'] == int(one[1])))
         its = re.search(r'/actions/runs/(\d+)/jobs\?', words[-1])
         return json.dumps({'jobs': self.jobs[int(its[1])]}) if its else 1
 
@@ -167,6 +179,59 @@ class Judged(Commits):
         self.git('tag', '-d', 'v2026.12.30.0835')
         self.stops('No release before', judged.since, 'HEAD')
 
+    def nights(self, *numbers: int, **other: object) -> None:
+        """Make up nights with these numbers, each with what it kept, the newest first."""
+        self.runs = [run(n, self.new, event='workflow_dispatch', **other) for n in numbers]
+        self.kept = [{'expired': False, 'workflow_run': {'id': n}} for n in numbers]
+        self.has = {n: {'commit': self.new, 'missed': {'a.ts': [[n, 'x']]}} for n in numbers}
+
+    def earlier(self, before: str = '') -> list[str]:
+        """Return the addresses of the nights that count before this run."""
+        file = self.folder / 'its/nights.json'
+        judged.main(['nights', str(file), *([before] if before else [])])
+        its = json.loads(file.read_text(encoding='utf-8'))
+        for x in its:
+            self.assertEqual(x['missed'], {'a.ts': [[int(x['url'].rsplit('/')[-1]), 'x']]})
+        return [x['url'].removeprefix(AT) for x in its]
+
+    def test_what_the_last_nights_missed(self) -> None:
+        """The last three before this one, the newest first, wherever the list has them."""
+        self.nights(9, 8, 5, 7, 6)
+        self.assertEqual(self.earlier(), ['9', '8', '7'])
+        self.assertEqual(self.earlier('9'), ['8', '7', '6'], 'not its own first try')
+        self.assertEqual(self.earlier('6'), ['5'], 'nor a later one')
+        self.kept[1]['expired'] = True
+        self.assertEqual(self.earlier('9'), ['7', '6', '5'])
+
+    def test_a_made_up_night(self) -> None:
+        """What a run on a branch kept, on a tag, or of another workflow or start, is nothing."""
+        for other in (
+            {'head_branch': BUILD},
+            {'path': '.github/workflows/other.yml'},
+            {'head_sha': 'f' * 40},
+            {'event': 'push'},
+        ):
+            self.nights(7)
+            self.runs[0].update(other)
+            self.assertEqual(self.earlier(), [], other)
+        self.nights(7)
+        self.has[7]['commit'] = self.old
+        self.assertEqual(self.earlier(), [], 'it says another commit than it ran on')
+        self.nights(7)
+        self.assertEqual(self.earlier(), ['7'])
+        self.main_is(self.old)
+        self.assertEqual(self.earlier(), [], 'it ran on a tag called main')
+
+    def test_nights_that_cannot_be_asked_for(self) -> None:
+        """Then none is known, which counts no line as covered. Nor is any before a gap."""
+        self.nights(8, 7, 6)
+        its = self.github
+        for one in ('download 7', 'runs/7'):
+            self.programs.does = lambda words, one=one: 1 if one in ' '.join(words) else its(words)
+            self.assertEqual(self.earlier(), ['8'], 'the one before could have missed it')
+        self.programs.does = lambda _: 1
+        self.assertEqual(self.earlier(), [])
+
     def test_what_cannot_wait(self) -> None:
         """A footer since the last release says so, and one from before it doesn't."""
         self.assertFalse(judged.cannot_wait(self.new))
@@ -197,3 +262,10 @@ class Judged(Commits):
         self.assertEqual(flow.count(judged.JOB), 1)
         self.assertIn('since=$(python3 tools/release/judged.py since)', part)
         self.assertEqual(judged.JUDGES, (standards.RECORD, standards.LISTED), 'what it goes by')
+        # and it looks at the nights before, and keeps its own also when it finds a fault
+        self.assertIn(f'judged.py nights "$PANE_AWAY/covered/{standards.NIGHTS}"', part)
+        self.assertIn(f"tonight='--tonight {judged.KEPT}'", part)
+        self.assertIn(f'          name: {judged.NIGHTS}\n          path: {judged.KEPT}\n', part)
+        self.assertIn(f"if: ${{{{ !cancelled() && hashFiles('{judged.KEPT}') != '' }}}}", part)
+        self.assertEqual(flow.count(judged.NIGHTS), 1, 'no other part keeps one')
+        self.assertEqual(judged.LAST, standards.LAST)

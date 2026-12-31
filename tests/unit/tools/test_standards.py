@@ -570,16 +570,23 @@ class Coverage(Case):
         self.git('add', '-A')
         self.git('commit', '-qm', 'a')
 
-    def measure(self, *numbers: int) -> None:
-        """Measure from nothing a test that calls the script with these numbers."""
+    def measure(self, *numbers: int, also: str = '') -> None:
+        """Measure from nothing a test that calls the script with these numbers.
+
+        also: its other functions that are called, each by its letter.
+        """
         shutil.rmtree(self.folder / 'ran', ignore_errors=True)
-        self.write('a_tests.py', f'from a import f\n\nfor n in {numbers}:\n    f(n)\n')
+        more = ''.join(f'a.{name}()\n' for name in also)
+        its = f'import a\nfrom a import f\n\nfor n in {numbers}:\n    f(n)\n{more}'
+        self.write('a_tests.py', its)
         self.assertEqual(covered.run(['python', str(self.repo / 'a_tests.py')], self.repo), 0)
 
-    def judged(self, since: str = 'HEAD', *, release: bool = False) -> tuple[bool, str]:
+    def judged(
+        self, since: str = 'HEAD', *, release: bool = False, tonight: Path | None = None
+    ) -> tuple[bool, str]:
         """Judge it. Give whether all is well, and what was said."""
         before = len(self.printed.getvalue())
-        well = standards.coverage(self.repo, since, release=release)
+        well = standards.coverage(self.repo, since, release=release, tonight=tonight)
         return well, self.printed.getvalue()[before:]
 
     def record(self) -> dict[str, float]:
@@ -834,12 +841,188 @@ class Coverage(Case):
         self.assertFalse(standards.write_list(self.repo, base), 'nor is a list made of those')
         self.assertIn('ERROR no list was written:', self.printed.getvalue())
 
+    # ---- a listed line that's reached by chance: the last three nights that measured
+
+    def released(self, *, real: bool = False) -> str:
+        """Release what has two listed lines, g's and h's. Return that commit.
+
+        real: each night measures. That takes seconds, so else it's only worked out what it'd miss.
+        """
+        self.nights: list[dict[str, object]] = []
+        self.real, self.also = real, ''
+        self.listing()
+        if not real:
+            its = covered.measured(self.repo)
+            self.instead(covered, measured=lambda _: its, listed=lambda _: None)
+            self.instead(standards, unreached=self.worked_out, too_few=lambda *_: [])
+        self.git('add', '-A')
+        self.git('commit', '-qm', 'released')
+        return self.asked('rev-parse', 'HEAD')
+
+    def worked_out(self, at: Path, since: str, _: object) -> standards.Missed:
+        """Find each line that returns a number, in a new function that nothing calls."""
+        had, name, lines = standards.git(at, 'show', f'{since}:a.py'), '', []
+        text = (at / 'a.py').read_text(encoding='utf-8').splitlines()
+        for number, line in enumerate(text, 1):
+            if line.startswith('def '):
+                name = line[4]
+            elif line == '    return 1' and name not in self.also and f'def {name}(' not in had:
+                lines.append(number)
+        return standards.Missed([], {}, {'a.py': lines} if lines else {})
+
+    def night(self, since: str, also: str = '') -> tuple[bool, str]:
+        """Have a night measure and judge what's there, with these functions reached as well."""
+        self.git('add', '-A')
+        self.git('commit', '-qm', 'more', '--allow-empty')
+        self.also = also
+        if self.real:
+            self.measure(-1, 100, also=also)
+        self.earlier()
+        tonight = self.folder / 'tonight.json'
+        tonight.unlink(missing_ok=True)
+        went = self.judged(since, tonight=tonight)
+        its = json.loads(tonight.read_text(encoding='utf-8'))
+        self.assertEqual(its['commit'], self.asked('rev-parse', 'HEAD'))
+        self.nights.insert(0, {**its, 'url': f'night {len(self.nights) + 1}'})
+        return went
+
+    def earlier(self) -> None:
+        """Put the earlier nights where judged.py puts them."""
+        self.put(f'ran/{standards.NIGHTS}', json.dumps(self.nights))
+
+    def fine(self, went: tuple[bool, str], *says: str) -> None:
+        """See that nothing is wrong, and that this is said."""
+        self.assertTrue(went[0], went[1])
+        for one in says:
+            self.assertIn(one, went[1])
+
+    def wrong(self, went: tuple[bool, str], says: str) -> None:
+        """See that it's an error, and why."""
+        self.assertFalse(went[0], went[1])
+        self.assertIn(says, went[1])
+
+    def test_a_listed_line_reached_now_and_then(self) -> None:
+        """Reached in one or two of the last three nights: it's named, and it's no error."""
+        since = self.released()
+        few = 'a.py: return 1 (1 of 2): now. Only 1 of the 3 nights it takes is known'
+        self.fine(self.night(since, 'g'), 'reached by chance', few)
+        self.assertNotIn('by chance', self.night(since)[1], 'both are missed, as listed')
+        self.fine(self.night(since, 'g'), 'a.py: return 1 (1 of 2): now, and in night 1\n')
+        self.fine(self.night(since, 'g'), 'a.py: return 1 (1 of 2): now, and in night 3\n')
+
+    def test_a_listed_line_reached_three_nights_in_a_row(self) -> None:
+        """Then it's covered, and an error until it's off the list."""
+        since = self.released(real=True)
+        self.fine(self.night(since, 'g'))
+        self.fine(self.night(since, 'g'), 'Only 2 of the 3 nights')
+        covered_now = 'a.py: return 1 (1 of 2) was reached in each of the last 3 nights'
+        self.wrong(self.night(since, 'g'), covered_now)
+        self.wrong(self.night(since, 'gh'), covered_now)
+        self.earlier()
+        self.assertTrue(standards.write_list(self.repo, standards.ONCE))
+        self.assertEqual(self.its(), {'a.py': {'lines': {'return 1': 1}}}, "h's was by chance")
+        self.fine(self.night(since, 'g'))
+
+    def test_another_line_each_night(self) -> None:
+        """Lines that say the same are told apart: none of them was reached each time."""
+        since = self.released()
+        for one in 'ghgh':
+            self.fine(self.night(since, one), 'by chance')
+
+    def test_a_line_that_is_not_listed_never_gets_through(self) -> None:
+        """Not in the place of a listed one that's reached, nor for having been reached once."""
+        since = self.released()
+        self.fine(self.night(since, 'g'))
+        self.write('a.py', SCRIPT + UNTESTED + '\n\ndef k():\n    return 1\n')
+        new = 'that no test is seen to reach:\n    a.py: 34'
+        self.wrong(self.night(since, 'g'), new)
+        self.wrong(self.night(since, 'g'), new)
+        self.fine(self.night(since, 'gk'))
+        self.wrong(self.night(since, 'gh'), new)
+        # nor by adding it to the list
+        self.git('remote', 'add', 'origin', 'nowhere')
+        self.git('update-ref', 'refs/remotes/origin/main', since)
+        self.relist(standards.ONCE, a_py={'lines': {'return 1': 3}})
+        for says in ('\n    a.py: 34\n', "a.py: return 1 (3, and main's has 2)"):
+            self.wrong(self.night(since, 'g'), says)
+
+    def test_the_nights_do_not_help_since_the_list_began(self) -> None:
+        """Where the list lets lines through, one that's reached is an error at once, as ever."""
+        since = self.released()
+        self.fine(self.night(since, 'g'))
+        self.write('a.py', SCRIPT + UNTESTED + '\n\ndef k():\n    return 1\n')
+        self.wrong(self.night(standards.ONCE, 'gk'), 'a.py: return 1 (1 of 2) is reached now')
+
+    def test_code_that_changed_between_the_nights(self) -> None:
+        """A line is known again where it moved to. What can't be told isn't covered."""
+        since = self.released()
+        self.fine(self.night(since, 'g'))
+        self.write('a.py', SCRIPT.replace('\n', '\n\n\n', 1) + UNTESTED)
+        self.fine(self.night(since, 'g'))
+        self.wrong(self.night(since, 'g'), 'each of the last 3 nights')
+
+    def test_a_line_that_was_written_anew(self) -> None:
+        """One of the same words in another place can be the one that was missed."""
+        since = self.released()
+        self.fine(self.night(since))
+        others = ''.join(f'def {x}():\n    return 1\n\n\n' for x in 'km')
+        self.write('a.py', SCRIPT.replace('def f', f'{others}def f', 1))
+        for _ in range(2):
+            self.fine(self.night(since, 'km'), 'a.py: return 1 (2 of 2): now')
+        self.wrong(self.night(since, 'km'), '(2 of 2) was reached in each of the last 3 nights')
+
+    def test_a_line_that_is_gone(self) -> None:
+        """That's plain from the code itself, so it takes no other night."""
+        since = self.released()
+        self.write('a.py', SCRIPT + '\n\ndef g():\n    return 1\n')
+        self.wrong(self.night(since), 'a.py: return 1 (1 of 2) is gone')
+
+    def test_the_same_numbers_are_no_other_night(self) -> None:
+        """Judging what an earlier night measured counts for nothing."""
+        since = self.released()
+        for _ in range(2):
+            self.fine(self.night(since, 'g'))
+        self.earlier()
+        self.fine(self.judged(since), 'Only 2 of the 3 nights')
+
+    def test_numbers_that_say_nothing_are_not_kept(self) -> None:
+        """A night with numbers of other code, or of no code, would have reached every line."""
+        since = self.released(real=True)
+        tonight = self.folder / 'tonight.json'
+        self.write('a.py', SCRIPT + UNTESTED + '\n\nx = 1\n')
+        self.wrong(self.judged(since, tonight=tonight), 'not of the code as it is now')
+        self.assertFalse(tonight.exists())
+        shutil.rmtree(self.folder / 'ran')
+        self.wrong(self.judged(since, tonight=tonight), 'nothing was measured of it')
+        self.assertFalse(tonight.exists())
+
+    def test_a_listed_file_that_is_measured_now(self) -> None:
+        """A whole file counts as a line does."""
+        since = self.released()
+        lines = {'a_py': {'lines': {'return 1': 2}}}
+        whole = {'whole': True, 'why': 'x'}
+        self.relist(standards.ONCE, a_py={**lines['a_py'], **whole})
+        self.fine(self.night(since), 'a.py: the whole file (1 of 1): now. Only 1')
+        self.relist(standards.ONCE, **lines, b_py=whole)
+        self.wrong(self.night(since), 'b.py: the whole file (1 of 1) is gone')
+
+    def test_where_a_line_moved_to(self) -> None:
+        """By Git's own words for what changed."""
+        diff = '--- a/x\n+++ b/x\n@@ -2,0 +3,2 @@\n+a\n+b\n@@ -5,2 +7 @@\n-@@ -1 +9 @@\n-c\n+d\n'
+        diff += '@@ -9 +9,0 @@\n-e\n'
+        moved = {n: standards.moved(diff, n) for n in range(1, 11)}
+        self.assertEqual(
+            moved, {1: 1, 2: 2, 3: 5, 4: 6, 5: None, 6: None, 7: 8, 8: 9, 9: None, 10: 10}
+        )
+        self.assertEqual(standards.moved('', 7), 7)
+
     def test_how_it_is_started(self) -> None:
         """How it is started."""
         asked: list[tuple[Path, str, bool]] = []
 
-        def judge(at: Path, since: str, *, release: bool) -> bool:
+        def judge(at: Path, since: str, *, release: bool, tonight: Path | None) -> bool:
             asked.append((at, since, release))
+            self.assertIsNone(tonight)
             return not release
 
         self.instead(standards, get=lambda **_: None, coverage=judge)

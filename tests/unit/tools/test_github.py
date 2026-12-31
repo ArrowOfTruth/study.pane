@@ -648,9 +648,11 @@ class Night(GitHub):
 
         there = self.put('covered/python/old').parents[1]
         took: list[list[str]] = []
+        nights: list[list[str]] = []
         self.instead(github.covered, unpack=lambda x: took.append([f.name for f in x]))
         self.enterContext(mock.patch.object(github.covered, 'where', lambda: there))
         runs, listed = [asked, its], ['', 'rub failed']
+        self.instead(github.judged, main=nights.append)
         self.instead(github, listing=lambda _: listed.pop(0) if listed else '')
         self.programs.does = does
         github.main(['night'])
@@ -661,6 +663,7 @@ class Night(GitHub):
         self.assertIn('failed.\nA release is offered.', said)
         self.assertNotIn('one asked for', said)
         self.assertEqual((took, there.exists()), ([['what.the.tests.reach.tar.gz']], False))
+        self.assertEqual(nights, [['nights', str(there / 'nights.json')]])
         self.assertIn('What the tests reach is in', said, 'in place of the numbers of older code')
         self.assertTrue(self.programs.with_('--branch', 'main', 'tests.yml'))
         its['conclusion'] = ''
