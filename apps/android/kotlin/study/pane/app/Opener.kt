@@ -339,7 +339,7 @@ internal object Opener {
    * It goes by when the finger came down, so a slow device never takes one for the other.
    */
   @SuppressLint("ClickableViewAccessibility") // a tap that counts still gets to the button
-  private fun onlyItsOwn(dialog: AlertDialog) {
+  fun onlyItsOwn(dialog: AlertDialog) {
     val from = SystemClock.uptimeMillis() + ViewConfiguration.getDoubleTapTimeout()
     for (which in listOf(BUTTON_POSITIVE, BUTTON_NEGATIVE, BUTTON_NEUTRAL)) {
       dialog.getButton(which)?.setOnTouchListener { _, touch -> touch.downTime < from }
