@@ -23,6 +23,7 @@ import standards
 PANE = Path(__file__).resolve().parents[2]
 HERE = PANE / 'tests/unit/android'
 DEVICE = PANE / 'tests/helpers/android.stand.ins'
+REPORTS = os.environ.get('PANE_RAN', '')  # where to write down which ran (every_test.py)
 
 
 def main(*names: str) -> int:
@@ -44,6 +45,7 @@ def main(*names: str) -> int:
                 '--disable-ansi-colors',
                 *('--class-path', classpath, '--details', 'tree', '--fail-if-no-tests'),
                 *(which or [f'--scan-class-path={tests}']),
+                *([f'--reports-dir={REPORTS}'] if REPORTS else []),
             ],
             check=False,
         ).returncode

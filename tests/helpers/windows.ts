@@ -144,11 +144,21 @@ const tell = (went: Record<string, boolean | undefined>) =>
 const windows = among(WINDOWS);
 const without =
   windows.length && !has('--just') ? Object.keys(WITHOUT) : among(WITHOUT);
+/** Where to write down which of these ran, for every_test.py. */
+const RAN = process.env['PANE_RAN'];
+const reports = RAN
+  ? [
+      '--test-reporter=spec',
+      '--test-reporter-destination=stdout',
+      '--test-reporter=junit',
+      `--test-reporter-destination=${path.join(RAN, `pane.${process.pid}.xml`)}`,
+    ]
+  : [];
 let bad =
   without.length &&
   cp.spawnSync(
     process.execPath,
-    ['--test', ...without.map(n => sure(WITHOUT[n]))],
+    ['--test', ...reports, ...without.map(n => sure(WITHOUT[n]))],
     {
       stdio: 'inherit',
     },

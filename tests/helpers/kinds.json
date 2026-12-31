@@ -95,6 +95,7 @@
       "changelog": ["linux", "reliability"],
       "container": ["linux", "security"],
       "covered": ["linux"],
+      "every_test": ["linux"],
       "device": ["linux", "reliability"],
       "downloads": ["linux", "reliability"],
       "failures": ["linux", "security"],

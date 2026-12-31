@@ -11,6 +11,8 @@ What each tool can test of itself, on the real files, is its own command `test`.
 """
 
 import itertools
+import json
+import os
 import sys
 import unittest
 from collections.abc import Iterator
@@ -18,6 +20,7 @@ from pathlib import Path
 
 PANE = Path(__file__).resolve().parents[2]
 HERE = PANE / 'tests/unit/tools'
+RAN = os.environ.get('PANE_RAN', '')  # where to write down which passed (every_test.py)
 TOOLS = (
     'tools/build',
     'tools/code.standards',
@@ -58,8 +61,17 @@ def chosen(a: list[str]) -> unittest.TestSuite:
 def main(a: list[str]) -> bool:
     """Run them, and return whether all passed."""
     sys.path[:0] = [str(HERE), *(str(PANE / d) for d in TOOLS)]
-    runner = unittest.TextTestRunner(stream=sys.stdout, buffer=False)
-    return runner.run(chosen(a)).wasSuccessful()
+    its = chosen(a)
+    names = [x.id() for x in each(its)]  # asked first: a suite lets go of each that has run
+    went = unittest.TextTestRunner(stream=sys.stdout, buffer=False).run(its)
+    if RAN:
+        not_passed = {
+            x.id().split(' ')[0] for x, _ in [*went.failures, *went.errors, *went.skipped]
+        }
+        passed = [n for n in names if n not in not_passed]
+        name = f'tools.{"-".join(a).strip("-").replace("/", ".of.") or "all"}.json'
+        (Path(RAN) / name).write_text(json.dumps(passed, indent=1) + '\n', encoding='utf-8')
+    return went.wasSuccessful()
 
 
 if __name__ == '__main__':
