@@ -10,10 +10,7 @@ Reason: the pane itself changed.
 
 ### Fixed
 
-- android: Keep what you wrote through a crash right after it's saved
-- android: Wait for the disk before a file is moved into its place
-- windows: Put every file in its place whole, also after a crash
-- course.data: Put every file in its place whole, also after a crash
+- pens: A stroke made during a save ends where you lifted the pen
 - vid: Go by when a click was made, so half a double-click never presses the bar
 
 ## [2026.12.31.0127] - 2026-12-31
