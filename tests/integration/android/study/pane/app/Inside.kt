@@ -196,6 +196,7 @@ internal class Inside : Instrumentation() {
         "later" to { on -> Ended(on).later() },
         "lead" to { on -> Lead(on).run() },
         "faults" to { on -> Faults(on).run() },
+        "faults_anew" to { on -> Faults(on).anew() },
         "anew" to { on -> Anew(on).run() },
         "lost" to { on -> Lost(on).run() },
         "cut" to { on -> Cut(on).run() },

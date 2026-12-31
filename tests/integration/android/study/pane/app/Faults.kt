@@ -3,6 +3,7 @@ package study.pane.app
 import android.content.ComponentName
 import android.os.DeadObjectException
 import android.os.Looper
+import android.os.SystemClock
 import android.view.MotionEvent
 import androidx.pdf.EditsDraft
 import androidx.pdf.annotation.content.UpdateDraftEditOperation
@@ -24,12 +25,13 @@ import kotlinx.coroutines.runBlocking
  * What goes wrong at one very moment only, and still mustn't cost anything that was written.
  *
  * The program that reads the PDF ends just as it's started again, or each time it's asked for a
- * page. Google's libraries don't have what they had.
+ * page. A save fails when its screen is gone. Google's libraries don't have what they had.
  */
 internal class Faults(private val on: Inside) {
-  private val its = Penned(on)
+  private var its = Penned(on)
   private val file = File(Store.here(on.targetContext), Inside.WKSHT)
   private val steady = Its(its.sheet).get<Steady>("steady")
+  private val were = checkNotNull(file.parentFile).listFiles().orEmpty().toSet()
 
   /** Does all of it. */
   fun run() {
@@ -38,6 +40,7 @@ internal class Faults(private val on: Inside) {
     pages()
     lacks()
     same()
+    gone()
     on.close(its.screen)
   }
 
@@ -206,6 +209,63 @@ internal class Faults(private val on: Inside) {
     saves("the same place twice", 160f, 220f, 280f, 335f)
   }
 
+  /** A save fails when its screen has just been made again: it's tried again without it. */
+  private fun gone() {
+    val old = fails(y = 400f) { false }
+    on.wait("the save of the one before") { old.desk.saves.isDone() }
+    has("failed without its screen", 160f, 220f, 280f, 335f, 400f)
+    its.has(5)
+  }
+
+  /**
+   * It fails again and again. The new screen doesn't wait for good: it opens with what's in the
+   * file, and what isn't comes there later, or beside what was written since.
+   */
+  fun anew() {
+    its.write(its.stroke(x = X, y = 100f))
+    saves("the first", 100f)
+    val isOver = AtomicBoolean()
+    val old = fails(y = 160f) { !isOver.get() }
+    // What's there if the app is ended now: the save before, whole, and nothing half done
+    has("before it worked", 100f)
+    its.has(1)
+    check(!old.desk.saves.isDone()) { "it's let go of" }
+    its.write(its.stroke(x = X, y = 220f))
+    saves("on the new screen", 100f, 220f)
+    isOver.set(true)
+    // By itself it does that after a pause, which has grown to 10 or 20 seconds by now
+    on.main { old.desk.saves.save() }
+    on.wait("the save of the one before") { old.desk.saves.isDone() }
+    has("on the new screen, and after that", 100f, 220f)
+    val beside = checkNotNull(file.parentFile).listFiles().orEmpty().filter { it !in were }
+    val there = Held.written(beside.single()).map { it.place.top }
+    check(there.size == 2 && abs(there.last() - 160f) < NEAR) { "it isn't beside it: $there" }
+    beside.single().delete()
+    on.close(its.screen)
+  }
+
+  /** Has saves fail after its screen was made again, as long as they're to, and gives that one. */
+  private fun fails(y: Float, goesOn: () -> Boolean): Penned {
+    val old = its
+    val held = Held(on, old)
+    fun next() {
+      held.hold(Held.Step.APPLY) {
+        // It's only tried again once that's so, and then on the screen's own thread
+        val isBeside = !Looper.getMainLooper().isCurrentThread
+        if (isBeside) on.wait("its screen is gone") { old.sheet.view == null }
+        if (goesOn()) next() else held.hold(null)
+        throw DeadObjectException()
+      }
+    }
+    old.write(old.stroke(x = X, y = y))
+    SystemClock.sleep(STILL) // so the save goes on beside the screen
+    next()
+    on.main { old.desk.saves.save() }
+    held.comes(Held.Step.APPLY)
+    its = Penned(on, on.opens(WkshtActivity::class) { on.main(old.screen::recreate) })
+    return old
+  }
+
   private companion object {
     const val X = 100f
     const val NEAR = 5f
@@ -213,6 +273,8 @@ internal class Faults(private val on: Inside) {
     /** What the library calls its connection to the program that reads the PDF. */
     const val LINE = "connection"
 
+    /** How long the pen has to be away for a save beside the screen, in ms (Sheet). */
+    const val STILL = 2100L
     const val WHICH = "\$(pgrep -f app:androidx.pd[f])"
   }
 }
