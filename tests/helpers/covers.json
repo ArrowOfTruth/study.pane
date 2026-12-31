@@ -240,6 +240,14 @@
       "apps/windows/page/settings.ts": ["home", "keys", "over.vid", "settings"],
       "apps/shared/rules/yours.ts": ["+saved"],
       "apps/windows/progress.ts": ["+saved", "up.to.date"],
+      "apps/windows/whole.ts": [
+        "+saved",
+        "calendar",
+        "follow",
+        "list",
+        "notes",
+        "up.to.date"
+      ],
       "apps/windows/pages.ts": ["calendar", "notes"],
       "apps/windows/snapshot.ts": ["list", "calendar"],
       "apps/windows/update.ts": ["home"],

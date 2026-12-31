@@ -6,8 +6,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import type {Course} from '../shared/rules/list.ts';
-import {codeOf} from '../shared/rules/sure.ts';
 import * as notes from '../shared/rules/notebook.ts';
+import {wholeNew} from './whole.ts';
 
 type Named = Pick<Course, 'code' | 'name'>;
 
@@ -102,13 +102,7 @@ function written(dir: string) {
  */
 function make(dir: string, c: Named, key: string) {
   const to = path.join(dir, `${notes.place(c.code, key)}.pdf`);
-  if (fs.existsSync(to)) return;
-  fs.mkdirSync(path.dirname(to), {recursive: true});
-  try {
-    fs.writeFileSync(to, blank(notes.head(c, key)), {flag: 'wx'});
-  } catch (e) {
-    if (codeOf(e) !== 'EEXIST') throw e;
-  }
+  if (!fs.existsSync(to)) wholeNew(to, blank(notes.head(c, key)));
 }
 
 /**

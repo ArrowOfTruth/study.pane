@@ -53,7 +53,8 @@
       "shape": ["linux", "compatibility"],
       "tablet": ["linux"],
       "unsaved": ["linux", "reliability"],
-      "update": ["windows"]
+      "update": ["windows"],
+      "whole": ["windows", "reliability"]
     },
     "unit/android": {
       "Account": ["linux", "security"],

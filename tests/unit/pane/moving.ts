@@ -5,6 +5,7 @@
 import test from 'node:test';
 import type {TestContext} from 'node:test';
 import {Progress} from '../../../apps/windows/progress.ts';
+import {OURS} from '../../../apps/windows/whole.ts';
 import {Syncing} from '../../../apps/windows/syncing/syncing.ts';
 import type {About} from '../../../apps/windows/syncing/syncing.ts';
 import {sure} from '../../../apps/shared/rules/sure.ts';
@@ -188,7 +189,7 @@ void test("what can't be put in the new folder just now leaves the one that's th
     throw Object.assign(new Error('no links'), {code: 'EPERM'});
   });
   t.mock.method(fs, 'renameSync', (a: string, b: string) => {
-    if (a.endsWith('.part')) throw new Error('the disk has gone');
+    if (OURS.test(a)) throw new Error('the disk has gone');
     renameSync(a, b);
   });
   await make(to).clear(trash);

@@ -110,6 +110,7 @@
         "apps/windows/snapshot.ts",
         "apps/windows/syncing/",
         "apps/windows/where.ts",
+        "apps/windows/whole.ts",
         "course.data/cards.py",
         "course.data/places.py",
         "course.data/whole_file.py",
@@ -117,6 +118,7 @@
       ],
       "lines": [
         "\\bwrite(File|FileSync|Text|Bytes)\\b",
+        "\\bwhole(New)?\\(|\\bcopied\\(|\\bStore\\.(put|settle|add)\\(",
         "\\b(rename|unlink|rm|copyFile|appendFile|cp)(Sync)?\\(",
         "\\brenameTo\\(|\\bdelete(Recursively)?\\(\\)|\\bFiles\\.(move|delete|copy)",
         "\\blocalStorage\\b|\\bindexedDB\\b",

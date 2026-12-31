@@ -83,6 +83,7 @@ import type {Choice} from './syncing/cloud.ts';
 import type {Open} from './follow.ts';
 import type {Status} from './syncing/syncing.ts';
 import type {Version} from './update.ts';
+import {clearIn, whole} from './whole.ts';
 
 // a copy for working on the code has settings, progress, and a lock of its own
 const LOCAL =
@@ -170,7 +171,7 @@ const kept = {
       throw new Error("Windows can't lock the sign-in, so it isn't kept.");
     }
     // oxlint-disable-next-line typescript/no-deprecated -- the newer way is later work
-    fs.writeFileSync(SIGN, safeStorage.encryptString(t));
+    whole(SIGN, safeStorage.encryptString(t));
   },
 };
 // near: the tests' stand-in. A copy for working on the code never syncs your
@@ -671,6 +672,10 @@ function start() {
   for (const k of Object.values(progress.kept)) {
     k.keepIn(app.getPath('userData'));
   }
+  // what a crash left half written. In the courses' folder the syncing looks
+  for (const d of [app.getPath('userData'), where.OWN]) {
+    clearIn(d, Date.now());
+  }
   let courses: FoundCourse[] = [];
   let missing: string[] = []; // what the scan couldn't find, in plain words
   let main: BrowserWindow; // it's there once the pane shows
@@ -813,7 +818,8 @@ function start() {
         sentAt = Date.now();
       }
     } catch {
-      /* the tablet keeps the last one; the next save tries again */
+      // the tablet keeps the last one. A program can have it open for a moment
+      sending = setTimeout(tellTablet, TELL_TABLET * 1000);
     }
   }
 
@@ -832,7 +838,7 @@ function start() {
         .save()
         .map(
           p =>
-            `Couldn't save your ${x.kind.what} (${p}). ${x.safe ? "They're kept on this computer, and the pane" : 'The pane'} will try again.`,
+            `Couldn't save your ${x.kind.what} (${p}). ${x.isAlways ? "They're kept on this computer, and the pane" : 'The pane'} will try again.`,
         );
     }
     if (now.length) {
@@ -847,6 +853,7 @@ function start() {
   const noteFile = (c: FoundCourse, key: string, ext: string) =>
     path.join(NOTES, c.folder, `${notes.place(c.code, key)}.${ext}`);
   const paged: Record<string, string> = {};
+  let pageAgain: NodeJS.Timeout | undefined;
   function writePages() {
     for (const c of courses) {
       try {
@@ -860,12 +867,13 @@ function start() {
           if (notes.empty(n.html) && !there) continue;
           const text = `# ${c.name} ${side.toUpperCase()}, ${day.replaceAll('-', '.')}: typed notes\n\n${notes.markdown(n.html)}\n`;
           if (there && fs.readFileSync(to, 'utf8') === text) continue;
-          fs.mkdirSync(path.dirname(to), {recursive: true});
-          fs.writeFileSync(to, text);
+          whole(to, text);
         }
         paged[c.code] = stamp;
       } catch {
-        /* the notes themselves are safe: the next change tries again */
+        // the notes themselves are safe. A program can have the page open
+        clearTimeout(pageAgain);
+        pageAgain = setTimeout(writePages, 60_000);
       }
     }
   }
@@ -939,7 +947,7 @@ function start() {
   }
   const saveOwn = () => {
     try {
-      fs.writeFileSync(ownFile, JSON.stringify(own, null, 1));
+      whole(ownFile, JSON.stringify(own, null, 1));
     } catch {
       /* it still counts until the pane closes */
     }
@@ -988,7 +996,7 @@ function start() {
     }
     bounds[win.place] = {...b, max, full};
     try {
-      fs.writeFileSync(boundsFile, JSON.stringify(bounds));
+      whole(boundsFile, JSON.stringify(bounds));
     } catch {
       /* only the window's place is lost */
     }
@@ -2818,7 +2826,7 @@ function start() {
             fs.rmSync(path.join(PICTURES, old), {force: true});
           }
         }
-        fs.writeFileSync(to, picture);
+        whole(to, picture);
       }
       return pathToFileURL(to).href;
     };
@@ -2910,7 +2918,7 @@ function start() {
   handle('keys.set', (_, k) => {
     keys = clean(k);
     try {
-      fs.writeFileSync(keysFile, JSON.stringify(keys, null, 1));
+      whole(keysFile, JSON.stringify(keys, null, 1));
     } catch {
       /* they still work until the pane closes */
     }
