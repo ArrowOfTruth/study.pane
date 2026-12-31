@@ -2984,6 +2984,11 @@ button.left3:hover {
 } /* the whole window */
 
 /* the flashcards: what there is to study, then one card at a time. The question and its answer lie on a solid card, and the four buttons stay in one place */
+.study > .calbody {
+  overflow-y: auto;
+  margin: -4px;
+  padding: 4px;
+} /* it moves in the panel, or the whole page would. The 4px are for the ring around what the keyboard is on */
 .study .whole {
   gap: 22px;
 }
@@ -5419,6 +5424,7 @@ input[type='range']:focus-visible {
   .big .cal > .calbody {
     flex: none;
     overflow: visible;
+    margin: 0;
     padding: 0;
   }
 

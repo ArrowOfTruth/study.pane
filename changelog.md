@@ -12,6 +12,8 @@ Reason: the pane itself changed.
 
 - syncing: Never wait on for a file that OneDrive goes quiet on
 - updates: Give up on GitHub once it says nothing for 30 seconds
+- cards: Move only the list when you swipe over what there is to study
+- pens: A stroke made during a save ends where you lifted the pen
 - vid: Go by when a click was made, so half a double-click never presses the bar
 
 ## [2026.12.31.0127] - 2026-12-31
