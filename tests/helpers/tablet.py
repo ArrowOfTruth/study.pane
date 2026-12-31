@@ -81,7 +81,9 @@ from device import (  # noqa: E402 - found once the path above is set
     sh,
     shot,
     size,
+    started_at,
     still_drawing,
+    still_the_same,
     tablet,
     until,
 )
@@ -412,6 +414,7 @@ tag.id = google_apis
             '-port',
             str(port),
             '-no-window',
+            '-show-kernel',  # in its log too: the only place that says why the kernel broke down
             '-no-audio',
             '-no-boot-anim',
             '-no-snapshot',
@@ -484,7 +487,8 @@ def share(
     A virtual tablet sometimes freezes after a quarter of an hour (2026.12.24: four times, each in
     another test, and all of those passed in other runs). Why isn't known. That says nothing about
     the app, so what it hadn't finished runs on a new one, once. Freezing there too is a failure.
-    One that stops drawing (StoodStill) is the same, and what it ran then is kept too.
+    One that starts again by itself (Restarted) or stops drawing (StoodStill) is the same, and what
+    it ran then is kept too.
     """
     took = json.loads(TIMES.read_text()) if TIMES.exists() else {}
     todo = sorted(todo, key=lambda t: -took.get(t.__name__, 60))
@@ -519,6 +523,7 @@ def share(
                         'PANE_LINE': str(line),
                         'PANE_EYES': str(eyes()),
                         'PANE_FAILED': str(failed),
+                        'PANE_CONSOLE': str(tablet.out / f'emulator.{port}.log'),
                     },
                 )
             )
@@ -553,7 +558,7 @@ def share(
     )
     if left and FROZE in codes and again:
         print(
-            'On a new virtual tablet, from one that froze or stopped drawing: '
+            'On a new virtual tablet, from one that froze, stopped drawing, or started again: '
             f'{", ".join(t.__name__ for t in left)}',
             flush=True,
         )
@@ -795,12 +800,12 @@ def uncovered() -> None:
 
 
 def lost(name: str, e: Frozen, before: dict[Path, int]) -> None:
-    """Keep what's known of a test whose virtual tablet froze or stopped drawing.
+    """Keep what's known of a test whose virtual tablet froze, stopped drawing, or started again.
 
     A new tablet runs it again, so that comes first.
     """
     failures.ran_again(evidence.base(), name, ok=False)
-    last = '\n'.join(list(memory.commands)[-3:])
+    last = '\n'.join([c for c in memory.commands if not c.startswith('$ getprop')][-3:])
     why = f'The virtual tablet {e.what} while {name} ran: {e}'
     said = f'{why}\n{traceback.format_exc()}\nAsked of it last:\n{last}'
     with contextlib.suppress(Frozen):  # one that stopped drawing may stop answering, too
@@ -835,12 +840,14 @@ def one(t: FunctionType, name: int | str) -> bool:
                     'in all the pen did',
                     flush=True,
                 )
+        still_the_same(tablet.since)
     except Frozen as e:  # a new tablet runs it again, so what's known is kept first
         lost(t.__name__, e, before)
         raise
     except Exception as e:  # noqa: BLE001 - a test can go wrong in any way, and the next one runs all the same
         wrong, trace = f'{type(e).__name__}: {e}', traceback.format_exc()
         try:
+            still_the_same(tablet.since)
             still_drawing()
         except Frozen as gone:
             lost(t.__name__, gone, before)
@@ -935,6 +942,7 @@ def prepare() -> None:
         'the virtual tablet letting the tests in',
         60,
     )
+    tablet.since = until(started_at, 'the virtual tablet saying when it started')
     until(
         lambda: (
             adb(

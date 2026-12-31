@@ -91,6 +91,50 @@ class Read(Case):
         self.assertEqual(len(self.asked), 1)
 
 
+class StartedAgain(Case):
+    """A made-up virtual tablet that may have started again by itself."""
+
+    says: dict[str, list[str]]
+
+    @override
+    def setUp(self) -> None:
+        super().setUp()
+        self.says = {}
+        self.instead(device, sh=self.sh, time=SimpleNamespace(sleep=lambda _: None))
+        self.instead(device.tablet, device='emulator-5580')
+
+    def sh(self, asks: str) -> str:
+        """Give the next answer to this, or the last one again."""
+        its = self.says.get(asks.removeprefix('getprop '), [''])
+        return f'{its.pop(0) if len(its) > 1 else its[0]}\n'
+
+    def test_one_that_kept_running_goes_on(self) -> None:
+        """It started when it did before."""
+        self.says = {'ro.boottime.init': ['11']}
+        device.still_the_same('11')
+
+    def test_one_that_was_gone_for_a_moment_goes_on(self) -> None:
+        """No answer isn't a new start."""
+        self.says = {'ro.boottime.init': ['', '11'], 'sys.boot_completed': ['', '1']}
+        device.still_the_same('11')
+
+    def test_one_that_started_again_stops_the_tests(self) -> None:
+        """With the reason that Android gives, also when it's still starting."""
+        self.says = {
+            'ro.boottime.init': ['', '22'],
+            'sys.boot_completed': ['', '', '1'],
+            'ro.boot.bootreason': ['kernel_panic,fatal_exception'],
+        }
+        with self.assertRaisesRegex(device.Restarted, 'kernel_panic,fatal_exception'):
+            device.still_the_same('11')
+
+    def test_without_a_reason_it_stops_too(self) -> None:
+        """Android doesn't always say why."""
+        self.says = {'ro.boottime.init': ['22'], 'sys.boot_completed': ['1']}
+        with self.assertRaisesRegex(device.Restarted, r'why: \?'):
+            device.still_the_same('11')
+
+
 MAIN = '"main" prio=5 tid=1 Native\n  at android.graphics.HardwareRenderer.nSetStopped(Native)\n\n'
 IDLE = '"RenderThread" daemon prio=7 tid=31 Native\n  native: #00 pc 000de2d7  (read+7)\n\n'
 
