@@ -18,7 +18,7 @@ import {Live} from '../../../apps/windows/syncing/live.ts';
 import {Drive} from '../../../apps/windows/syncing/onedrive.ts';
 import {Progress} from '../../../apps/windows/progress.ts';
 import {Syncing, kind} from '../../../apps/windows/syncing/syncing.ts';
-import {PANE, assert, fs, os, path} from '../../helpers/unit.kit.ts';
+import {PANE, assert, folder, fs, os, path} from '../../helpers/unit.kit.ts';
 import type {Memory} from '../../helpers/unit.kit.ts';
 import {Fake, round} from './computer/fuzz.ts';
 import {server} from './computer/server.ts';
@@ -549,6 +549,64 @@ void test("when OneDrive's list of a folder can't be read to its end, nothing he
     s.say = null;
     assert.equal(fs.readdirSync(path.join(root, 'k')).length, 40);
     assert.deepEqual(c.copies(), []);
+  }
+});
+
+void test('one file that OneDrive goes quiet on: the rest comes, what is written here goes up, and that one comes the next time', async t => {
+  for (const how of ['no answer', 'halfway'] as const) {
+    const s = await server();
+    t.after(s.close);
+    s.any = true;
+    const root = folder(t);
+    const keep = folder(t);
+    for (let i = 0; i < 12; i++) {
+      s.fake.put(`T/k/f${i}.md`, Buffer.from(`text ${i}`), 1.7e12);
+    }
+    const drive = new Drive({
+      fetch,
+      kept: {get: () => 'x', set: () => {}},
+      test: s.test,
+      wait: 1000,
+    });
+    const c = new Cloud({root, keep, drive, where: 'T'});
+    c.quick = true;
+    const names = () => fs.readdirSync(path.join(root, 'k')).toSorted();
+    const asked = () => {
+      const all = s.asked.filter(x => x.startsWith('GET /data/'));
+      s.asked.length = 0;
+      return all;
+    };
+    s.hush.set('T/k/f0.md', how); // the first of all
+    fs.mkdirSync(path.join(root, 'k'));
+    fs.writeFileSync(path.join(root, 'k/mine.md'), 'written here');
+    await assert.rejects(c.run(), /can't be reached/, how);
+    assert.equal(names().length, 12);
+    assert.ok(!names().includes('f0.md'));
+    assert.equal(String(s.fake.files('T').get('k/mine.md')), 'written here');
+    assert.deepEqual(fs.readdirSync(path.join(keep, 'parts')), []);
+    const its = sure(asked()[0]);
+    // still quiet: what's new comes first, and it's asked for again
+    for (let i = 20; i < 25; i++) {
+      s.fake.put(`T/k/f${i}.md`, Buffer.from(`text ${i}`), 1.7e12);
+    }
+    await assert.rejects(c.run(), /can't be reached/, how);
+    assert.equal(names().length, 17);
+    assert.equal(asked().at(-1), its);
+    // more than are fetched at once: it stops, and the others have been first
+    for (let i = 0; i < 9; i++) {
+      s.fake.put(`T/k/a${i}.md`, Buffer.from(`text ${i}`), 1.7e12);
+      s.hush.set(`T/k/a${i}.md`, how);
+    }
+    await assert.rejects(c.run(), /can't be reached/, how);
+    assert.ok(asked().length < 9);
+    for (let n = 0; n < 5 && !names().includes('z.md'); n++) {
+      s.fake.put('T/k/z.md', Buffer.from('new'), 1.7e12);
+      await assert.rejects(c.run(), /can't be reached/, how);
+    }
+    assert.ok(names().includes('z.md'), 'they never keep the others away');
+    s.hush.clear();
+    assert.equal((await c.run()).came, 10);
+    assert.equal(names().length, 28);
   }
 });
 
