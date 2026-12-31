@@ -98,6 +98,11 @@ class Touched(Commits):
         (self.at / CLOUD).unlink()
         self.assertEqual(touched.tests(self.first), ALL)
 
+    def test_a_new_file_of_the_tests_inside_the_app(self) -> None:
+        """No test is made of it yet, and it isn't one that everything can use."""
+        its = self.after('tests/integration/android/kotlin/New.kt')
+        self.assertEqual({**its, 'app': []}, {**NONE, 'windows': ['unit']})
+
     def test_the_unit_tests_and_the_app(self) -> None:
         """What only those have to do with."""
         unit = {**NONE, 'windows': ['unit']}

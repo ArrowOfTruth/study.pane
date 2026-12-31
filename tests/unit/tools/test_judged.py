@@ -113,6 +113,16 @@ class Judged(Commits):
             self.assertIn('no night has judged', judged.wrong(its), name)
             self.assertIn('--ref main -f kind=night', judged.wrong(its), name)
 
+    def test_a_picture(self) -> None:
+        """It has no text to look for versions in, and another one is other code."""
+        for says, wrong in ((b'\x89PNG\xff', ''), (b'\x89PNG\xfe', 'no night has judged')):
+            (self.at / 'apps/windows/icon.png').write_bytes(says)
+            its = self.commit('feat: a picture')
+            if not wrong:
+                self.main_is(its)
+                self.runs[0]['head_sha'] = its
+            self.assertEqual(judged.wrong(its)[: len(wrong) or None], wrong)
+
     def test_a_night_that_found_too_little(self) -> None:
         """It's refused, and the newest judgment of the same code counts."""
         self.jobs[7] = [job('failure')]
