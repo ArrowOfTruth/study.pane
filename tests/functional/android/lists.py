@@ -968,7 +968,8 @@ def notes_unsaved() -> None:
     }
     push(json.dumps(s), f)
     key = f'lec/{day:%Y-%m-%d}'
-    # where the app writes the file first: with a folder there, it can't
+    # where the app writes the file first: with a folder there it can't, and with something in it,
+    # it can't take that away either
     block = f'{ROOT}/study.pane/test.999.notes.tmp'
 
     def written() -> str:
@@ -1028,7 +1029,7 @@ def notes_unsaved() -> None:
         reach('Typed notes')
         until(lambda: 'alpha' in screen().lower(), 'the note on the main screen')
         settle(1)
-        sh(f'mkdir {block}')
+        sh(f'mkdir -p {block}/stays')
         type_at_end(' bravo')
         says('Not saved')
         time.sleep(13)  # a pause, which is when it was said to be saved
@@ -1039,20 +1040,20 @@ def notes_unsaved() -> None:
         assert all(n.startswith('Not') for n in lines), lines
         assert len(lines) == 1, ('a screen reader is told once, by the message', lines)
         assert 'bravo' not in written()
-        sh(f'rmdir {block}')
+        sh(f'rm -r {block}')
         until(lambda: 'bravo' in written(), 'written by itself, once it can be', 40)
         says('Saved ')
         keyboard_away()
         press('back')  # out of the note
-        sh(f'mkdir {block}')
+        sh(f'mkdir -p {block}/stays')
         beside(' charlie')  # its page is gone with the panel
         time.sleep(3)
         assert 'charlie' not in written()
-        sh(f'rmdir {block}')
+        sh(f'rm -r {block}')
         until(lambda: 'charlie' in written(), 'what the closed panel had, written', 40)
         assert all(w in written() for w in ('alpha', 'bravo', 'charlie')), written()
     finally:
-        sh(f'rmdir {block} 2>/dev/null || true')
+        sh(f'rm -rf {block}')
 
 
 def ticks_and_cards_unsaved() -> None:
@@ -1087,8 +1088,8 @@ def ticks_and_cards_unsaved() -> None:
         ),
         f'{at}/cards.json',
     )
-    # where the app writes each file first: with a folder there, it can't
-    blocks = ' '.join(f'{ROOT}/study.pane/{name}.tmp' for name in ('test.999', 'test.999.cards'))
+    # where the app writes each file first: with a folder there, and something in it, it can't
+    blocks = [f'{ROOT}/study.pane/{name}.tmp' for name in ('test.999', 'test.999.cards')]
     mine = f'{ROOT}/study.pane/cloud.sync/progress/devices/*/test.999'
 
     def ticked() -> bool:
@@ -1102,7 +1103,7 @@ def ticks_and_cards_unsaved() -> None:
     sh(f'am start -W -n {APP}/.MainActivity')
     says('1 of 3 completed')
     try:
-        sh(f'mkdir -p {blocks}')
+        sh(' && '.join(f'mkdir -p {b}/stays' for b in blocks))
         tap_first('Completed: vid:bbbbbbbbbbb')
         says('2 of 3 completed')
         pick('Flashcards 2')
@@ -1117,7 +1118,7 @@ def ticks_and_cards_unsaved() -> None:
         says('1 of 2 started')
         time.sleep(3)
         assert not ticked() and answers() == [], (ticked(), answers())
-        sh(f'rmdir {blocks}')
+        sh('rm -r ' + ' '.join(blocks))
         until(
             lambda: ticked() and answers() == [['ch.01:A-1', 3]],
             'both written by themselves, once they can be',
@@ -1126,7 +1127,7 @@ def ticks_and_cards_unsaved() -> None:
         time.sleep(12)  # past the next try
         assert answers() == [['ch.01:A-1', 3]], answers()
     finally:
-        sh(f'rmdir {blocks} 2>/dev/null || true')
+        sh('rm -rf ' + ' '.join(blocks))
     sh(f'am force-stop {APP}')
     sh(f'am start -W -n {APP}/.MainActivity')
     says('1 of 2 started')
