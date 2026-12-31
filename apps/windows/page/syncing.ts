@@ -10,6 +10,7 @@ import {
   one,
   shown,
 } from '../../shared/page/el.ts';
+import {choices} from '../../shared/page/stands.ts';
 import type {Child} from '../../shared/page/el.ts';
 import type {SyncingAsk, Syncs} from '../../shared/page/pane.ts';
 import * as rules from '../../shared/rules/rules.ts';
@@ -165,7 +166,7 @@ function on(s: Syncs) {
             : syncs
               ? 'Syncing'
               : decide
-                ? 'Something waits for you to decide'
+                ? choices(s.asks.length)
                 : 'Everything is up to date',
         !s.signedIn
           ? 'What you write stays here until you sign in again'
