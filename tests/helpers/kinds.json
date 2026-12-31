@@ -204,6 +204,7 @@
       "notes.unsaved": ["windows", "reliability"],
       "over.vid": ["windows"],
       "own.folder": ["windows", "reliability"],
+      "panel.slides": ["windows", "compatibility", "usability"],
       "places": ["windows"],
       "read": ["windows"],
       "safety": ["windows", "security"],
