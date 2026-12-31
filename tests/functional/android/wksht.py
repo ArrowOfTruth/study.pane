@@ -493,7 +493,8 @@ def bar_taps() -> None:
     until(lambda: FILM in kept('vids').get('all', '').replace('\\/', '/'), 'the list of vids')
     sh(f"am start -W -n {APP}/.VidActivity --es key '{KEY}'")
 
-    def asked(what: str) -> Any:  # noqa: ANN401 - whatever the vid's page answers
+    def asked(what: str) -> object:
+        """Return what the vid's page answers, or None when it isn't there."""
         question = ['Runtime.evaluate', {'expression': what, 'returnByValue': True}]
         its = [x for x in ask_page(question) if 'vid.html' in x['url']]
         return its[0]['answers'][0]['result'].get('value') if its else None
@@ -511,11 +512,12 @@ def bar_taps() -> None:
     )
     where = """(({x, y, width, height}) => [x + width / 2, y + height / 2].map(
       n => Math.round(n * devicePixelRatio)
-    ))(document.querySelector('.pull').getBoundingClientRect())"""
+    ).join(' '))(document.querySelector('.pull').getBoundingClientRect())"""
     for _ in range(5):  # a slow tablet can take too long between the two, and then it's no double
-        tap_twice(*asked(where))
-        until(lambda: len(asked('heard')) > 1, 'both taps')
-        if asked('heard[1]') > 1:
+        x, y = str(asked(where)).split()
+        tap_twice(int(x), int(y))
+        until(lambda: asked('heard.length > 1'), 'both taps')
+        if asked('heard[1] > 1'):
             break
         asked(
             """document.querySelector('#done:checked')?.click();
