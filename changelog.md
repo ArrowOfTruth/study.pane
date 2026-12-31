@@ -11,9 +11,13 @@ Reason: it corrects what could be lost: what you write right before Android make
 ### Fixed
 
 - pens: You can write on while a save takes out all that you erased
+- android: Keep what you wrote through a crash right after it's saved
 - android: Go on trying when a save fails after its screen was made again
 - windows: Save and read the folder before the Sync button signs you in
 - pens: No other stroke is erased after two saves in a row that failed
+- android: Wait for the disk before a file is moved into its place
+- windows: Put every file in its place whole, also after a crash
+- course.data: Put every file in its place whole, also after a crash
 - cards: Move only the list when you swipe over what there is to study
 - pens: A stroke made during a save ends where you lifted the pen
 - android: Keep what you've just written when Android makes the screen again
