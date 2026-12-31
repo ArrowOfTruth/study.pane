@@ -4,6 +4,7 @@ Part of tablet.py, which runs it.
 """
 
 import contextlib
+import datetime as dt
 import json
 import re
 from collections.abc import Generator
@@ -26,13 +27,17 @@ from device import (
     small,
     until,
 )
-from drive import Microsoft, drive, newer_app
+from drive import Microsoft, drive, newer_app, settled
 from kit import (
     ask_page,
     dump,
+    kept,
     pick,
+    prefs,
     press,
     rainbow,
+    reach,
+    reply,
     says,
     screen,
     settle,
@@ -41,6 +46,7 @@ from kit import (
     tap_like,
     today,
 )
+from semester import courses6
 from where import sure
 
 # a phone as large as the drawing's: 375 x 813 dp, two dots to each
@@ -473,7 +479,7 @@ def phone_notices() -> None:
             with text_of(scale):
                 sh(f'am force-stop {APP}; am start -W -n {APP}/.MainActivity')
                 says('changed in two places')
-                tap_last('Later')
+                reply('Later')
                 says('1 wksht changed both here')
                 shot(f'phone.choose.text.{text}')
                 under('changed both here', 'Choose')
@@ -490,3 +496,237 @@ def phone_notices() -> None:
                 says('A newer version of this app is here')
                 shot(f'phone.update.text.{text}')
                 under('A newer version', 'Update')
+
+
+# ---- a file that changed in two places, and what's written large, with the six made-up courses
+
+MINUTE = '020209552027.00'  # five minutes before a class: Tue, Feb 2, 2027, 9:55
+Files = dict[str, bytes]
+# how a screen is called in the drawings, its size, and how large its text is
+FORMS = (
+    ('tablet', None, '1.0'),
+    ('phone', PHONE, '1.0'),
+    ('phone.text.twice.as.large', PHONE, '2.0'),
+)
+
+
+@contextlib.contextmanager
+def six_courses() -> Generator[tuple[Microsoft, Files]]:
+    """Have the six courses on the device, a few minutes before a class of KITE 101."""
+    files, _ = courses6()
+    sh(f'settings put global auto_time 0; date {MINUTE}; rm -rf {ROOT}')
+    prefs('sync')  # nothing has come yet
+    try:
+        with Microsoft(files) as microsoft:
+            drive()
+            microsoft.sign_in()
+            until(lambda: kept('sync').get('moved') == 'true', 'the first sync', 120)
+            until(settled, 'the end of it', 120)
+            sh(f'am force-stop {APP}; am start -W -n {APP}/.MainActivity')
+            says('Start notes', 60)
+            pick('KITE 101 LEC', 'Classes')
+            settle(2)
+            yield microsoft, files
+    finally:
+        sh(f'date {dt.datetime.now(dt.UTC):%m%d%H%M%Y.%S}; settings put global auto_time 1')
+
+
+@contextlib.contextmanager
+def form(its: tuple[int, int, int] | None, scale: str) -> Generator[None]:
+    """Have a screen of this size, with its text this many times as large."""
+    if its:
+        size(*its)
+    try:
+        with text_of(scale):
+            settle(2)
+            yield
+    finally:
+        size()
+
+
+def before_class(questions: int = 0) -> None:
+    """Open the app anew, at that minute, and put off what it asks about.
+
+    questions: how many files changed in two places. It asks about each of them once, and about the
+    next one only when the one before is closed.
+    """
+    sh(f'am force-stop {APP}; date {MINUTE}; am start -W -n {APP}/.MainActivity')
+    put_off: list[str] = []
+
+    def another() -> str | None:
+        its = re.search(r'changed in two places\s+(\S+)', screen())
+        return str(its[1]) if its and its[1] not in put_off else None
+
+    for n in range(1, questions + 1):
+        put_off.append(until(another, f'question {n} of {questions}', 60))
+        reply('Later')
+    says('Start notes', 60)
+    settle(3)
+
+
+def both_changed(microsoft: Microsoft, files: Files, path: str) -> None:
+    """Change a wksht here, and the same one in OneDrive."""
+    sh(f'am force-stop {APP}')
+    push(files[path] + b'\n% here\n', f'{ROOT}/{path}')
+    own(ROOT)
+    microsoft.put(path, files[path] + b'\n% there\n')
+
+
+def still_to_go(paths: list[str]) -> None:
+    """Have the app know of these that OneDrive doesn't have them yet."""
+    f = f'/data/data/{APP}/shared_prefs/sync.xml'
+    was = sh(f'cat {f}')
+    more = ''.join(f'<string>{p}</string>' for p in paths)
+    now = was.replace('<set name="waiting">', f'<set name="waiting">{more}')
+    assert now != was, was
+    push(now, '/data/local/tmp/sync.xml')
+    sh(f'cat /data/local/tmp/sync.xml > {f}')
+
+
+def button_says(state: str, form_: str, button: str, lines: list[str]) -> None:
+    """Check what the Sync button says, in the menu and with its own menu, and take pictures."""
+    until(lambda: asked('[pane.status().state]') != ['busy'], 'the end of the sync', 60)
+    asked(
+        """[(menus.open('menu'),document.querySelector('.tools [data-k=sync]')
+        .scrollIntoView({block:'center'}),1)]"""
+    )
+    settle(2)
+    shot(f'{state}.menu.{form_}')
+    [line, number] = asked(
+        """[document.querySelector('.tools [data-k=sync] .name').textContent,
+        document.querySelector('.tools [data-k=sync] .count')?.textContent??'']"""
+    )
+    assert (line, number) == (button, ''), (state, form_, line, number)
+    asked("[(menus.close(),tools.menu('sync'),1)]")
+    settle(2)
+    shot(f'{state}.sync.{form_}')
+    [its] = asked("[document.querySelector('dialog').innerText]")
+    found = [x for x in its.split('\n') if x]
+    assert found[0] == button, found
+    assert found[-len(lines) :] == lines, (state, form_, found)
+    # what doesn't fit is a swipe away, also the last line, and a finger can press it
+    [there] = asked(
+        """[(()=>{const b=[...document.querySelectorAll('dialog button')].at(-1);
+        b.scrollIntoView({block:'end'});const r=b.getBoundingClientRect();
+        return b.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2))})()]"""
+    )
+    assert there, f'{state}.{form_}: its last line is out of reach'
+    asked('[(menus.close(),1)]')
+
+
+def settings_say(state: str, form_: str, lines: list[str]) -> None:
+    """Check what Settings says of it, and take a picture."""
+    sh(f'am start -W -n {APP}/.DriveActivity')
+    settle(3)
+    x, y = ('500 1100', '500 700') if form_ == 'tablet' else ('500 1700', '500 1100')
+
+    def seen() -> bool | None:
+        if 'for your choice.' in screen():
+            return True
+        sh(f'input swipe {x} {y} 600')
+        settle(2)
+        return None
+
+    until(seen, 'how it goes, in Settings', 60)
+    shot(f'{state}.settings.{form_}')
+    text = screen().replace('&#10;', '\n')
+    for line in lines:
+        assert line in text, (state, form_, line, text)
+    assert ' to go to OneDrive' not in text or any(' to go to OneDrive' in x for x in lines), text
+
+
+def choice_drawn() -> None:
+    """Check that a file that changed in two places waits for your choice, and not for OneDrive.
+
+    The Sync button, its menu, and Settings say so, on a tablet and on a phone, also with the text
+    twice as large. Alone, together with what really has to go, and two of them.
+    """
+    one, two = '1 file waits for your choice.', '2 files wait for your choice.'
+    goes = '2 files wait to go to OneDrive.'
+    why = "Microsoft can't be reached. Check that this device is online."
+    menu = ['Choose', 'Sync now', 'Settings']
+    with six_courses() as (microsoft, files):
+        its = sorted(
+            f
+            for f in files
+            if f.startswith('kite.101/product/wkshts/') and f.endswith('.wksht.pdf')
+        )
+
+        def looks(state: str, says_: list[str], questions: int = 1, fault: str = '') -> None:
+            for name, screen_, scale in FORMS:
+                with form(screen_, scale):
+                    before_class(questions)
+                    button_says(state, name, 'Not synced', [*says_, *menu])
+                    settings_say(state, name, [fault, *says_])
+
+        both_changed(microsoft, files, its[0])
+        looks('one', [one])
+        sh(f'am force-stop {APP}')
+        microsoft.line(False)
+        still_to_go(its[2:4])
+        looks('mixed', [one, goes], fault=why)
+        # signing out says both too
+        sh(f'am force-stop {APP}; am start -W -n {APP}/.DriveActivity')  # from its top
+        reach('Sign out')
+        says('Sign out of OneDrive?')
+        text = screen()
+        shot('mixed.sign.out')
+        assert f"2 files you wrote on aren't in OneDrive yet. {one}" in text, text
+        tap('Cancel')
+        microsoft.line(True)
+        both_changed(microsoft, files, its[1])
+        looks('two', [two], questions=2)
+        # Choose asks about one of them
+        before_class(questions=2)
+        asked("[(tools.menu('sync'),1)]")
+        settle(2)
+        tap('Choose')
+        says('changed in two places')
+        assert not microsoft.wrong, microsoft.wrong
+
+
+def edges() -> list[tuple[str, int, int, int]]:
+    """Return each line about the exam and what there is to do now.
+
+    How far its words run out of it or off the screen, to the right and below, and how high it is.
+    """
+    return [
+        (name, right, low, high)
+        for name, right, low, high in asked(
+            """[...document.querySelectorAll('.going .btn,.soon .btn,nav .btn.until')]
+            .filter(b=>b.offsetWidth).map(b=>{
+            const r=b.getBoundingClientRect(),g=document.createRange();g.selectNodeContents(b);
+            const all=[...g.getClientRects()],most=k=>Math.max(...all.map(x=>x[k]));
+            return [b.innerText.replace(/\\s+/g,' '),
+              Math.round(Math.max(most('right'),r.right)-Math.min(r.right,innerWidth)),
+              Math.round(most('bottom')-r.bottom),Math.round(r.height)]})"""
+        )
+    ]
+
+
+def exam_drawn() -> None:
+    """Keep "Start notes" and the line about the exam whole on the screen with larger text.
+
+    What's longer goes on on the next line. With the text as it comes, each has one line.
+    """
+    one_line = 60
+    with six_courses():
+        for name, its, scale in (
+            ('phone.text.1.0', PHONE, '1.0'),
+            ('phone.text.1.3', PHONE, '1.3'),
+            ('phone.text.1.5', PHONE, '1.5'),
+            ('phone.text.2.0', PHONE, '2.0'),
+            ('tablet.text.1.0', None, '1.0'),
+            ('tablet.text.2.0', None, '2.0'),
+        ):
+            with form(its, scale):
+                before_class()
+                shot(name)
+                found = edges()
+                words = ' '.join(x[0] for x in found)
+                assert 'Start notes' in words, found
+                assert 'Exam 1' in words, found
+                for what, right, low, high in found:
+                    assert right <= 0, f'{name}: {what} runs {right} off the right edge'
+                    assert low <= 0, f'{name}: {what} runs {low} out of its button'
+                    assert scale != '1.0' or high <= one_line, f'{name}: {what} is {high} high'

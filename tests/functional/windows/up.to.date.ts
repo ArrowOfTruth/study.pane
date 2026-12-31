@@ -1,6 +1,7 @@
 // Settings, Syncing, says "Everything is up to date" only once it is: not while
-// the pane knows of something that OneDrive doesn't have yet. With a stand-in
-// for Microsoft, and a folder of the test's own
+// the pane knows of something that OneDrive doesn't have yet. And the Sync
+// button on the main screen says when something didn't sync, and why. With a
+// stand-in for Microsoft, and a folder of the test's own
 import {shell} from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -18,7 +19,17 @@ const FILE = 'kite.101/product/x.waits.md';
 const HERE = path.join(MINE, FILE);
 const DONE = 'Everything is up to date';
 const DECIDE =
-  'Something waits for you to decideChoose below. Everything else is up to date';
+  '1 file waits for your choice.Choose below. Everything else is up to date';
+/** What the Sync button says: its name, whether it's yellow, and its own menu. */
+interface Button {
+  readonly name: string;
+  readonly warns: boolean;
+  readonly says: string;
+  readonly lines: string[];
+}
+const BUTTON = `(async()=>{await tools.menu('sync');const d=document.querySelector('dialog.ask');
+ const its={name:d.querySelector('h2').textContent,says:d.querySelector('.says').innerText,lines:[...d.querySelectorAll('.pickfrom button')].map(b=>b.textContent),warns:!!document.querySelector('.dock [data-k="menu"].warns')};
+ menus.close();return its})()`;
 let s: Stand | null = null;
 
 export const run: WindowTest['run'] = async t => {
@@ -73,11 +84,43 @@ export const run: WindowTest['run'] = async t => {
   await until(async () =>
     js<boolean>(w, '!!document.querySelector(\'[data-k="s.in"]\')'),
   );
+  const button = async () => js<Button>(m, BUTTON);
+  /** Wait until the button has this name, and give all it says then. */
+  const named = async (name: string) =>
+    (await until(async () => {
+      const its = await button();
+      return its.name === name && its;
+    }, 30_000)) ?? {...(await button()), late: true};
+  /** Press a line of the menu, or of the button's own. */
+  const presses = async (what: string) =>
+    js(
+      m,
+      `[...document.querySelectorAll('dialog.ask .pickfrom button')].find(b=>b.textContent.startsWith(${JSON.stringify(what)}))?.click()`,
+    );
+  const out = await named('Signed out');
+  await js(m, "menus.open('menu')");
+  await presses('Signed out');
+  say(
+    out.warns &&
+      out.says.endsWith("You're signed out of OneDrive, so nothing syncs.") &&
+      String(out.lines) === 'Sign in,Settings' &&
+      !!(await until(() => web.length)),
+    'signed out, the Sync button says so, and pressing it signs in',
+    {out, web: web.length},
+  );
+  await js(m, 'menus.close()');
+  web.length = 0;
   await js(w, 'document.querySelector(\'[data-k="s.in"]\').click()');
   await until(() => web.length);
   app.emit('second-instance', {}, ['x', s.yes(sure(web[0]))]);
   await until(async () => (await state()).last, 30_000);
   say(!!(await says(DONE)), 'once all of it is in OneDrive, it says so');
+  const well = await named('Sync');
+  say(
+    !well.warns && String(well.lines) === 'Sync now,Settings',
+    'and the Sync button has nothing to warn of',
+    well,
+  );
 
   fs.writeFileSync(HERE, 'A');
   const isKnown = await waits();
@@ -145,6 +188,22 @@ export const run: WindowTest['run'] = async t => {
   await js(w, "document.getElementById('syncing').scrollIntoView()");
   await calm();
   await shot(w, '2.decide');
+  const choice = await named('Not synced');
+  let isOpened = false;
+  t.first('settings', () => {
+    isOpened = true;
+  });
+  await js(m, "tools.menu('sync')");
+  await presses('Choose');
+  say(
+    choice.warns &&
+      choice.says.endsWith('\n1 file waits for your choice.') &&
+      String(choice.lines) === 'Choose,Sync now,Settings' &&
+      !!(await until(() => isOpened)),
+    'the Sync button says that a file waits for your choice, and Choose opens Settings',
+    {choice, isOpened},
+  );
+  t.first('settings');
   await js(
     w,
     `document.querySelector(${JSON.stringify(`[data-k="s.both.${FILE}"]`)}).click()`,
@@ -158,6 +217,24 @@ export const run: WindowTest['run'] = async t => {
       !(await text()).includes(DECIDE),
     'nor while a file waits for your choice: it says so, until you have chosen',
     {isAsked, isSettled, open, isOver},
+  );
+  const chosen = await named('Sync');
+  say(!chosen.warns, 'and then the Sync button warns of nothing', chosen);
+
+  // OneDrive has a fault of its own, and is well again
+  s.say = () => [500, {}];
+  s.tell();
+  const wrong = await named('Not synced');
+  s.say = null;
+  s.tell();
+  const again = await named('Sync');
+  say(
+    wrong.warns &&
+      wrong.says.includes('Not synced: OneDrive has a problem of its own') &&
+      String(wrong.lines) === 'Sync now,Settings' &&
+      !again.warns,
+    'when syncing fails, the Sync button says why, until it works again',
+    {wrong, again},
   );
   app.exit(0);
 };

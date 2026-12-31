@@ -291,19 +291,13 @@ internal class DriveActivity : Activity() {
   }
 
   private fun signOut() {
-    val count = Asks.waiting(this).size
-    val lost =
-      when (count) {
-        0 -> ""
-        1 -> "1 file you wrote on isn't in OneDrive yet. "
-        else -> "$count files you wrote on aren't in OneDrive yet. "
-      }
+    val missing = Going.missing(this)
     val stays = "Everything on this device stays, and what you write is kept here."
     ask(
       title = "Sign out of OneDrive?",
       words =
         listOf(
-            "${lost}Nothing syncs until you sign in again. $stays",
+            "$missing Nothing syncs until you sign in again. $stays".trim(),
             "To take back the app's access altogether, use account.microsoft.com, under Privacy.",
           )
           .joinToString("\n\n"),

@@ -41,7 +41,7 @@ export const run: WindowTest['run'] = async t => {
   const waits = {
     state: both,
     says: [
-      'Something waits for you to decide\nChoose below. Everything else is up to date',
+      '1 file waits for your choice.\nChoose below. Everything else is up to date',
       'Both changed',
       'Ch 18: Txtbk wksht',
     ],

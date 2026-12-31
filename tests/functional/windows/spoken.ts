@@ -4,6 +4,7 @@
 import {ipcMain} from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
+import {signedIn} from '../../helpers/drawn.states.ts';
 import {sure} from '../../../apps/shared/rules/sure.ts';
 import type {WindowTest} from '../../helpers/window.kit.ts';
 
@@ -17,6 +18,7 @@ export const run: WindowTest['run'] = async t => {
   await until(async () =>
     js(m, "!!document.querySelector('.row')&&!!notes.ICON"),
   );
+  await signedIn(t, m);
   await js(m, "show('kite.101','lec','kite.101/lec/ch.18')");
   await calm();
   await js(m, HEAR);

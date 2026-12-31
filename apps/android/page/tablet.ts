@@ -12,6 +12,7 @@ import * as rules from '../../shared/rules/rules.ts';
 import {readOwn, sure, wordsOf} from '../../shared/rules/sure.ts';
 import {YOURS} from '../../shared/rules/yours.ts';
 import {one} from '../../shared/page/el.ts';
+import {stands} from '../../shared/page/stands.ts';
 import type {
   HowToOpen,
   Pane,
@@ -56,6 +57,7 @@ type NotHere =
   | 'onFull'
   | 'onGo'
   | 'onMouse'
+  | 'onStatus'
   | 'onSyncing'
   | 'onTime'
   | 'onWindow'
@@ -262,44 +264,23 @@ function tellVids() {
 }
 
 let said = '';
-/**
- * How syncing is going, for the Sync button (tools.ts): its state, how many
- * files wait, and all of it in words.
- */
+/** How syncing is going, for the Sync button (tools.ts). */
 function status(): SyncState {
   const s = readOwn<SyncStatus>(device.sync());
-  const waits = s.waiting
-    ? `${s.waiting} ${s.waiting === 1 ? 'file waits' : 'files wait'} to go to OneDrive.`
-    : '';
-  const how = !s.on
-    ? "You're signed out of OneDrive, so nothing syncs."
-    : s.doing ||
-      (s.trouble && `Not synced: ${s.trouble}`) ||
-      waits ||
-      (s.last ? `Synced ${when(s.last)}.` : 'Nothing has synced yet.');
-  return {
+  const synced = s.last ? `Synced ${when(s.last)}.` : 'Nothing has synced yet.';
+  return stands({
     asOf: last === null ? null : last.saved,
-    state: !s.on
-      ? 'off'
-      : s.doing
-        ? 'busy'
-        : s.trouble
-          ? 'trouble'
-          : s.waiting
-            ? 'waits'
-            : 'ok',
-    n: s.waiting,
-    how,
-    more: [
-      how,
-      s.trouble && !s.doing && waits,
-      last &&
-        waiting &&
-        `Progress on ${waiting} ${waiting === 1 ? 'item' : 'items'} here isn't in the computer's list yet.`,
-    ]
-      .filter(Boolean)
-      .join(' '),
-  };
+    signedIn: s.on,
+    doing: s.doing,
+    trouble: s.trouble,
+    asks: s.asks,
+    waiting: s.waiting,
+    well: {how: synced, more: synced},
+    also:
+      last && waiting
+        ? `Progress on ${waiting} ${waiting === 1 ? 'item' : 'items'} here isn't in the computer's list yet.`
+        : '',
+  });
 }
 
 /**
@@ -585,6 +566,7 @@ window.pane = {
   // waits there (ShareActivity.kt)
   adding: async () => null,
   status: () => status(),
+  choose: () => device.choose(true),
   keys: async () => noKeys(),
   view: async () => {
     stamp = device.stamp();

@@ -420,6 +420,15 @@ input[type='checkbox']:checked::before {
   font-weight: 400;
 }
 
+/* the exam, and what there is to do now: with large text they go on on another line, and nothing runs off the edge */
+.going .btn:not(#resume),
+.soon .btn {
+  flex-wrap: wrap;
+  row-gap: 0;
+  white-space: normal;
+  text-wrap: balance;
+}
+
 #resume {
   display: block;
   overflow: hidden;
@@ -2992,6 +3001,11 @@ button.left3:hover {
 } /* the whole window */
 
 /* the flashcards: what there is to study, then one card at a time. The question and its answer lie on a solid card, and the four buttons stay in one place */
+.study > .calbody {
+  overflow-y: auto;
+  margin: -4px;
+  padding: 4px;
+} /* it moves in the panel, or the whole page would. The 4px are for the ring around what the keyboard is on */
 .study .whole {
   gap: 22px;
 }
@@ -3686,6 +3700,11 @@ button.left3:hover {
 
 .pickfrom .t {
   -webkit-line-clamp: 2;
+}
+
+/* each thing that waits has a line of its own */
+.pickfrom .says {
+  white-space: pre-line;
 }
 
 .fits .btn {
@@ -5427,6 +5446,7 @@ input[type='range']:focus-visible {
   .big .cal > .calbody {
     flex: none;
     overflow: visible;
+    margin: 0;
     padding: 0;
   }
 

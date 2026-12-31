@@ -99,16 +99,20 @@ internal class SyncTest : Answered() {
     val mine = Asks.question(here = "a", there = "b")
     Asks.take(its.context, mapOf(WKSHT to mine))
     ConnectivityManager.now = null
-    val asks = { JSONObject(Sync.status(its.context)).optLong("asks") }
+    Asks.waits(its.context, WKSHT, on = true)
+    val says = { what: String -> JSONObject(Sync.status(its.context)).optLong(what) }
+    val asks = { says("asks") }
     val picks = { there: String ->
       Sync.answer(context = its.context, path = WKSHT, pick = "mine", here = "a", there = there)
     }
     its.sync()
     assertEquals(1, asks())
+    assertEquals(0, says("waiting"), "it waits for you, and not to go to OneDrive")
     assertFalse(picks("c"))
     assertEquals(1, asks())
     assertTrue(picks("b"))
     assertEquals(0, asks())
+    assertEquals(1, says("waiting"), "once you've chosen, it goes as any other")
   }
 
   @Test

@@ -10,8 +10,15 @@ Reason: the pane itself changed.
 
 ### Fixed
 
+- windows: Save and read the folder before the Sync button signs you in
+- cards: Move only the list when you swipe over what there is to study
 - pens: A stroke made during a save ends where you lifted the pen
+- android: Ask about files that changed in two places one at a time
 - vid: Go by when a click was made, so half a double-click never presses the bar
+- Keep "Start notes" and the exam's line on the screen with large text
+- windows: Show on the Sync button when something didn't sync
+- windows: Say in Settings how many files wait for your choice
+- android: Say that a file which changed in two places waits for your choice
 
 ## [2026.12.31.0127] - 2026-12-31
 

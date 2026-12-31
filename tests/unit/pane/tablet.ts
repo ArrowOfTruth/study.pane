@@ -176,6 +176,39 @@ void test('what the tablet says about syncing', async () => {
   );
 });
 
+void test('a file that changed in two places waits for your choice, and not to go to OneDrive', async () => {
+  const tab = tablet(snapshot({}));
+  await tab.pane.view();
+  const says = (s: Partial<Tab['sync']>) => {
+    Object.assign(tab.sync, s);
+    const {state, how, more, asks, n} = tab.pane.status();
+    return {state, how, more, asks, n};
+  };
+  const one = '1 file waits for your choice.';
+  const its = says({waiting: 0, asks: 1, last: Date.now()});
+  assert.deepEqual(its, {state: 'asks', how: one, more: one, asks: 1, n: 0});
+  const two = says({asks: 2});
+  assert.equal(two.more, '2 files wait for your choice.');
+  // each on a line of its own, and what went wrong comes first
+  const all = says({asks: 1, waiting: 2, trouble: 'No Wi-Fi.'});
+  assert.deepEqual(
+    [all.state, all.more],
+    [
+      'trouble',
+      `Not synced: No Wi-Fi.\n${one}\n2 files wait to go to OneDrive.`,
+    ],
+  );
+  const goes = says({doing: 'Uploading: 1 of 2.', trouble: ''});
+  assert.deepEqual(
+    [goes.state, goes.more],
+    ['busy', `Uploading: 1 of 2.\n${one}`],
+  );
+  const out = says({on: false, doing: ''});
+  assert.deepEqual([out.state, out.more.includes(one)], ['off', false]);
+  tab.pane.choose();
+  assert.equal(tab.asked, true, 'and it asks when you press Choose');
+});
+
 void test("a section's Wksht and Answers on the tablet open its book's wksht there, and your place in a book is written down once", async () => {
   const section: Part<AppItem> = {
     type: 'reading',
