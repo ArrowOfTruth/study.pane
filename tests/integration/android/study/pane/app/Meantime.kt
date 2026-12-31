@@ -5,6 +5,7 @@ import android.content.res.Configuration.ORIENTATION_PORTRAIT
 import android.os.SystemClock
 import android.view.MotionEvent
 import java.io.File
+import java.io.IOException
 import java.util.concurrent.Executor
 import kotlin.math.abs
 
@@ -109,7 +110,24 @@ internal class Meantime(private val on: Inside, private val times: List<Long> = 
         on.main { its.sheet.step(forward = false) }
       }
     }
+    fails()
     ends()
+  }
+
+  /** You leave, Android makes the screen again meanwhile, and that save fails: it's tried again. */
+  private fun fails() {
+    val what = "you left, the screen was made again, and the save failed"
+    val (x, y) = next(BLACK)
+    its.write(its.stroke(x = x, y = y))
+    SystemClock.sleep(STILL)
+    val screen = its.screen
+    held.hold(Held.Step.APPLY) {
+      on.wait("$what: made again", screen::isDestroyed)
+      throw IOException("no room")
+    }
+    on.main(screen::leave)
+    held.comes(Held.Step.APPLY)
+    anew(what)
   }
 
   private fun during(what: String, part: Held.Step, does: () -> Unit) {
