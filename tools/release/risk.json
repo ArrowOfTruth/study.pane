@@ -240,6 +240,7 @@
     "apps/shared/page/screen.ts",
     "apps/shared/page/shape.ts",
     "apps/shared/page/sheet.ts",
+    "apps/shared/page/stands.ts",
     "apps/shared/page/start.ts",
     "apps/shared/page/style.css",
     "apps/shared/page/tools.ts",
