@@ -10,6 +10,7 @@ Reason: the pane itself changed.
 
 ### Fixed
 
+- app: Let a screen beside another close only once Android is done with it
 - vid: Go by when a click was made, so half a double-click never presses the bar
 
 ## [2026.12.31.0127] - 2026-12-31
