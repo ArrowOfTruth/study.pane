@@ -6,7 +6,16 @@ A program writes this from the commits (`tools/release/changelog.py`), so don't 
 
 ## [Unreleased]
 
-Nothing that you would notice.
+Reason: the pane itself changed.
+
+### Fixed
+
+- android: Say the truth on the compare screen when a choice comes too late
+- Say so when a choice about a changed file comes too late
+- android: Show every button of a question, also with large text
+- Say so when a map inside the pane is damaged
+- android: Ask about a newer version and about changed files one at a time
+- Say so when a study guide's or a map's file is damaged
 
 ## [2026.12.31.1816] - 2026-12-31
 
@@ -14,16 +23,10 @@ Reason: it corrects what could be lost: what you write right before Android make
 
 ### Fixed
 
-- android: Say the truth on the compare screen when a choice comes too late
-- Say so when a choice about a changed file comes too late
-- android: Show every button of a question, also with large text
 - android: Ask about a failed save only on a wksht's screen that's still there
 - android: Draw nothing on a wksht's screen that's gone
-- Say so when a map inside the pane is damaged
 - pages: Draw the page again only once the finger of a swipe is up
-- android: Ask about a newer version and about changed files one at a time
 - android: Take the book along when you turn the worksheet right after opening it, and the other way around
-- Say so when a study guide's or a map's file is damaged
 - calendar: Let an exam's flashcards button go on to a second line
 - flashcards: Say wherever they show that their list can't be read
 - android: Go on trying when a save fails after its screen was made again
