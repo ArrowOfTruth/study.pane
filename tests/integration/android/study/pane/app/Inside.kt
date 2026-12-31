@@ -202,6 +202,8 @@ internal class Inside : Instrumentation() {
         "stops" to { on -> Erasing(on).stops() },
         "stopped" to { on -> Erasing(on).stopped() },
         "lead" to { on -> Lead(on).run() },
+        "faults" to { on -> Faults(on).run() },
+        "faults_anew" to { on -> Faults(on).anew() },
         "anew" to { on -> Anew(on).run() },
         "lost" to { on -> Lost(on).run() },
         "cut" to { on -> Cut(on).run() },

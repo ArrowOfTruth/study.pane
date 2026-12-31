@@ -337,7 +337,7 @@ internal class Steady(private val real: SandboxedPdfDocument) : EditablePdfDocum
   fun taken(): Map<Int, Set<String>> = synchronized(told) { taken.toMap() }
 
   /** Gives what's still in the PDF of what the screen was told is on a page. */
-  private fun left(page: Int): List<KeyedPdfAnnotation> =
+  private fun remaining(page: Int): List<KeyedPdfAnnotation> =
     synchronized(told) {
       told[page].orEmpty().filter { it.key !in taken[page].orEmpty() }
     }
@@ -370,7 +370,7 @@ internal class Steady(private val real: SandboxedPdfDocument) : EditablePdfDocum
         val there = names.orEmpty()[page].orEmpty()
         val next = (erased - taken()[page].orEmpty()).take(most).toSet()
         // From the last to the first, or the next one would have another name by then
-        val out = left(page).map { it.key }.filter { it in next }.asReversed()
+        val out = remaining(page).map { it.key }.filter { it in next }.asReversed()
         check(out.isNotEmpty()) { "What's erased isn't there." }
         val from = SystemClock.uptimeMillis()
         real.applyEdits(EditsDraft(out.map { RemoveDraftEditOperation(there.getValue(it), page) }))
@@ -387,7 +387,7 @@ internal class Steady(private val real: SandboxedPdfDocument) : EditablePdfDocum
 
   /** Finds the strokes that are left on a page again, and what each is called now. */
   private suspend fun find(page: Int) {
-    val left = left(page)
+    val left = remaining(page)
     val now = called(its ?: throw DeadObjectException(), page, left)
     check(now.size == left.size) { "Not every stroke of page $page was found again." }
     val all =
@@ -430,7 +430,7 @@ internal class Steady(private val real: SandboxedPdfDocument) : EditablePdfDocum
     val same = names?.let { rest.draft.by(it) } ?: rest
     try {
       val done = real.applyEdits(same.draft)
-      val left = was.mapValues { (page) -> left(page) }
+      val left = was.mapValues { (page) -> remaining(page) }
       steps += listOfNotNull(ahead(), Step(rest.draft, left))
       synchronized(told) {
         told.clear()

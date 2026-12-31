@@ -158,8 +158,11 @@ internal class Hand(private val sheet: Sheet, private val desk: Desk) : View.OnT
     // A finger that came down while a highlight waited for its end goes on waiting with it
     val isRest = kept.any { it.event.downTime == event.downTime }
     if (isPens || isRest || isEnding()) {
-      val way = if (isFirst && Stylus.isPen(event)) way(event, isHeld) else null
-      kept.add(Kept(MotionEvent.obtain(event), isHeld, way))
+      val isDown = isFirst && Stylus.isPen(event)
+      // Or Android hands over the pen's places only once for each picture, and may add one it has
+      // guessed: the stroke got too long. The library asks for this by itself, but hears of it late
+      if (isDown) view.requestUnbufferedDispatch(event)
+      kept.add(Kept(MotionEvent.obtain(event), isHeld, if (isDown) way(event, isHeld) else null))
       return true
     }
     if (isFirst) forget()

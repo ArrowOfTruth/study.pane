@@ -57,6 +57,10 @@ internal class Saves(private val desk: Desk, private val ground: Ground) {
   private var firstInk = 0L
   private var waits = 0
 
+  /** Why the last one failed, until one works. */
+  var failure: Throwable? = null
+    private set
+
   /** How many in a row have failed in the back. */
   private var fails = 0
   private var isAsking = false
@@ -70,9 +74,18 @@ internal class Saves(private val desk: Desk, private val ground: Ground) {
   /** Says whether one is under way, or about to be. */
   fun isBusy(): Boolean = isWriting || after != null
 
-  /** Says whether something goes on by itself, until it's saved or has failed. */
+  /**
+   * Says whether something goes on by itself, until it's saved or has failed.
+   *
+   * One that failed is tried again at once, and once more a few seconds later. What comes after
+   * that takes too long to wait for.
+   */
   fun isUnderWay(): Boolean =
-    isBusy() || isWaking || desk.sheet.isTakingOut() || main.hasCallbacks(again)
+    isBusy() ||
+      isWaking ||
+      desk.sheet.isTakingOut() ||
+      main.hasCallbacks(again) ||
+      fails <= FEW && main.hasCallbacks(later)
 
   /** Says whether everything is in the file. */
   fun isDone(): Boolean = !isBusy() && !isUnsaved
@@ -246,6 +259,7 @@ internal class Saves(private val desk: Desk, private val ground: Ground) {
     val paper = desk.paper
     isWriting = false
     isUnsaved = false
+    failure = null
     firstInk = 0
     calm()
     if (!desk.isCopy && !paper.isFresh) {
@@ -271,9 +285,11 @@ internal class Saves(private val desk: Desk, private val ground: Ground) {
    *
    * The first time that's at once, with what came while the one that failed was under way: then
    * that's kept too (Unsaved).
+   *
+   * Also when Android has made the screen again: only this one still has what you wrote then.
    */
   private fun retry() {
-    if (screen.isFront || screen.isFinishing || screen.isDestroyed) return
+    if (screen.isFront || screen.isFinishing) return
     main.removeCallbacks(later)
     main.postDelayed(later, pause(fails))
     fails++
@@ -282,6 +298,7 @@ internal class Saves(private val desk: Desk, private val ground: Ground) {
   /** Hears that it didn't work: says so, and tries again after a pause. */
   fun failed(error: Throwable) {
     Log.e(TAG, "not saved", error)
+    failure = error
     isWriting = false
     firstInk = SystemClock.uptimeMillis()
     desk.rest.touch()
@@ -343,6 +360,9 @@ internal class Saves(private val desk: Desk, private val ground: Ground) {
     /** The first pause in the back after the one right away, and the longest, in ms. */
     private const val FIRST = 5_000L
     private const val LATEST = 600_000L
+
+    /** How many of those a new screen of the same wksht waits for. */
+    private const val FEW = 2
 
     /** Gives how long until it's tried again in the back, after this many that failed there. */
     fun pause(fails: Int): Long =

@@ -84,10 +84,19 @@ internal class WkshtActivity : AppCompatActivity() {
    */
   private fun open(until: Long) {
     if (isFinishing || isDestroyed) return
-    if (left.any(::isSavedBy) && SystemClock.uptimeMillis() < until) {
+    val others = left.filter(::isSame)
+    if (
+      others.any { it.desk?.run { saves.isUnderWay() } == true } &&
+        SystemClock.uptimeMillis() < until
+    ) {
       main.postDelayed({ open(until) }, SOON)
       return
     }
+    // It goes on trying, and what it has isn't here yet. One that you left on purpose doesn't
+    others
+      .filterNot { it.isFinishing }
+      .firstNotNullOfOrNull { it.desk?.run { saves.failure } }
+      ?.let { Opener.say(this, "NOT SAVED: ${it.words}") }
     val saved = sortedSetOf<String>()
     val its =
       synchronized(Store.lock) { // so no sync is just putting a newer one there
@@ -108,10 +117,10 @@ internal class WkshtActivity : AppCompatActivity() {
     if (isFront) follow()
   }
 
-  private fun isSavedBy(other: WkshtActivity): Boolean {
+  /** Says whether that one is another screen of the same wksht. */
+  private fun isSame(other: WkshtActivity): Boolean {
     val path = intent.getStringExtra("path")
-    val isSame = path != null && path == other.intent.getStringExtra("path")
-    return isSame && other !== this && other.desk?.run { saves.isUnderWay() } == true
+    return other !== this && path != null && path == other.intent.getStringExtra("path")
   }
 
   private fun follow() {

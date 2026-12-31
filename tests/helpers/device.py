@@ -48,6 +48,7 @@ class Memory:
         self.commands: collections.deque[str] = collections.deque(maxlen=300)  # with each answer
         self.files: collections.deque[tuple[str, bytes]] = collections.deque(maxlen=8)
         self.readouts: collections.deque[str] = collections.deque(maxlen=10)  # Android's
+        self.threads: list[str] = []  # what each of the app's threads did as it failed
         self.screen: Image.Image | None = None  # the last picture of it
 
     def forget(self) -> None:
@@ -189,6 +190,14 @@ class Frozen(BaseException):
     No test can go on, so none may catch it.
     """
 
+    what = 'froze'
+
+
+class StoodStill(Frozen):
+    """The virtual tablet still answers, but has stopped drawing, so the app waits for it."""
+
+    what = 'stopped drawing'
+
 
 def adb(*a: Path | str, data: bytes | None = None, check: bool = True) -> bytes:
     """Have adb do something on the virtual tablet, again if it was too busy."""
@@ -256,6 +265,36 @@ def until[T](f: Callable[[], T | None], what: str, seconds: float = 20) -> T:
             return v
         time.sleep(0.4)
     raise AssertionError(f'never happened: {what}')
+
+
+# The call to the emulator that a thread waits in. Android hands it what's to be drawn through a
+# pipe (qemu_pipe), and every such call ends in _enc
+WAITS = re.compile(r'\bqemu_pipe_read\+.*?\b(\w+_enc)\+\d', re.DOTALL)
+
+
+def waits_in(threads: str) -> str:
+    """Return the call to the emulator that the app's drawing waits in, or '' when it doesn't."""
+    drawing = re.search(r'^"RenderThread".*?(?:\n\n|\Z)', threads, re.MULTILINE | re.DOTALL)
+    call = WAITS.search(drawing[0]) if drawing else None
+    return str(call[1]) if call else ''
+
+
+def still_drawing() -> None:
+    """Stop when the app only waits for the virtual tablet to draw: that isn't the app's fault.
+
+    Drawing always waits a little, so one look says nothing. In 238 looks at tests that ran, 6 or 7
+    seconds apart, it was in the same call 3 times in a row only when the tablet had stopped for
+    good (2026.12.30: for 105 seconds, in 1 of 20 tries).
+    """
+    for i in range(3):
+        if i:
+            time.sleep(6)
+        asks = f'timeout 20 debuggerd -j $(pidof {APP})'
+        memory.threads.append(adb('shell', asks, check=False).decode(errors='replace'))
+        call = waits_in(memory.threads[-1])
+        if not call or call != waits_in(memory.threads[0]):
+            return
+    raise StoodStill(f'{tablet.device} has not answered {call} for 12 seconds, so the app waits')
 
 
 def own(at: str) -> None:
