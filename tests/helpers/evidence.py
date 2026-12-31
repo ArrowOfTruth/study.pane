@@ -2,9 +2,9 @@
 
 In the folder of that try (failures.py): why, what the test had read (the files' bytes, what
 Android read out, the last picture it took, and every command with its answer), what each of the
-app's threads did, the pictures it saved, the screen and what's on it now, the app's log and
-Android's, and the app's own files. All of it is the virtual tablet's, with made-up courses. Part
-of tablet.py.
+app's threads did, the pictures it saved, what the emulator and its kernel said, the screen and
+what's on it now, the app's log and Android's, and the app's own files. All of it is the virtual
+tablet's, with made-up courses. Part of tablet.py.
 """
 
 import json
@@ -22,6 +22,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable
 
 MOST = 30_000_000  # more of the app's files than this isn't kept: the made-up ones are far less
+CONSOLE = 1_000_000  # as much of the end of the emulator's log: starting once is 300 KB of it
 SAVED = 'files/onedrive* files/kept files/unsaved shared_prefs'  # where the app keeps things
 
 
@@ -102,6 +103,9 @@ def keep(test: str, why: str, before: dict[Path, int], answers: bool = True) -> 
         is_one = f.suffix in ('.png', '.txt', '.json', '.log') and f.name != 'push.tmp'
         if is_one and not f.name.startswith('emulator') and before.get(f) != when:
             shutil.copyfile(f, d / f.name)
+    console = Path(os.environ.get('PANE_CONSOLE', ''))
+    if console.is_file():  # what the emulator and its kernel said: the end of it
+        (d / 'console.log').write_bytes(console.read_bytes()[-CONSOLE:])
     if not answers:
         return d
     asks: list[tuple[str, Callable[[], object]]] = [
