@@ -218,7 +218,8 @@ void test('everything the main screen asks for is there in both apps', () => {
     'apps/android/page/tablet.ts',
   ]) {
     for (const a of asked) {
-      if (a !== 'signIn' || f !== 'apps/windows/page/preload.ts') {
+      // Android's page is told by the app itself (window.synced)
+      if (a !== 'onStatus' || f !== 'apps/android/page/tablet.ts') {
         assert.match(
           read(f),
           new RegExp(`^\\s+${a}: `, 'm'),
@@ -226,7 +227,6 @@ void test('everything the main screen asks for is there in both apps', () => {
         );
       }
     }
-    // only the Android app signs in
     for (const c of can) {
       assert.match(
         read(f),

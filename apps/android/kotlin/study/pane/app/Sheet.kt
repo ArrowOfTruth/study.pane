@@ -4,12 +4,17 @@ import android.content.Intent
 import android.graphics.RectF
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.os.ParcelFileDescriptor
+import android.util.Log
 import android.util.SparseArray
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.ProgressBar
 import androidx.annotation.RequiresExtension
+import androidx.core.graphics.ColorUtils
 import androidx.ink.authoring.InProgressStrokeId
 import androidx.ink.authoring.InProgressStrokesFinishedListener
 import androidx.ink.authoring.InProgressStrokesView
@@ -24,12 +29,19 @@ import androidx.pdf.annotation.highlights.models.HighlightState
 import androidx.pdf.ink.EditableDocumentViewModel
 import androidx.pdf.ink.EditablePdfViewerFragment
 import androidx.pdf.ink.WetStrokesViewTouchHandler
+import androidx.pdf.ink.state.AnnotationDrawingMode
 import androidx.pdf.view.PdfView
 import androidx.pdf.viewer.fragment.R as ViewerR
 import androidx.test.espresso.idling.CountingIdlingResource
+import java.lang.reflect.Method
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.mapNotNull
+import kotlinx.coroutines.launch
 
 /** The PDF itself: the library's own screen, with the app's undo, pencil, and page keys. */
 @RequiresExtension(extension = Build.VERSION_CODES.S, version = WkshtActivity.NEEDS)
@@ -56,12 +68,33 @@ internal class Sheet : EditablePdfViewerFragment(), Lasso.Home {
   override val ink: AnnotationsView?
     get() = History.find(TYPE, "annotationView", this) as? AnnotationsView
 
+  /** The screen it's on. A save can still go on once that's gone, and needs it until then. */
+  private var home: WkshtActivity? = null
   private val desk: Desk?
-    get() = (activity as? WkshtActivity)?.desk
+    get() = home?.desk
+
+  /**
+   * Tells the library which pen to write with. It keeps this to itself.
+   *
+   * If a newer one doesn't have it any more, a stroke that waited is written with the pen in use.
+   */
+  private val lends: Method? = lends(TYPE)
+
+  /** The PDF, as the library is to read and change it. */
+  private var steady: Steady? = null
+
+  /** What takes out of it what you erased, before a save. */
+  private var erased: Erased? = null
 
   /** Counts the strokes that were started and aren't handed over yet. */
   private val strokes = CountingIdlingResource("strokes")
   private var pencil: Pencil? = null
+
+  /** The same strokes, noted here: for when the library doesn't hand them over. */
+  private val wet by lazy { Wet(its("wetStrokesViewTouchHandler") as WetStrokesViewTouchHandler) }
+
+  /** Whether some were put on their pages from there. The library's count is wrong since then. */
+  private var isGiven = false
   private val marking = Marking()
 
   /** The library's view that has the marks along words until they're on their page. */
@@ -79,6 +112,8 @@ internal class Sheet : EditablePdfViewerFragment(), Lasso.Home {
 
   /** The last page with a real size: while a phone turns, nothing shows for a moment. */
   private var here = 0
+
+  private val main = Handler(Looper.getMainLooper())
 
   /** The steps that wait: whether each is a Redo. */
   private val steps = ArrayDeque<Boolean>()
@@ -103,7 +138,36 @@ internal class Sheet : EditablePdfViewerFragment(), Lasso.Home {
    * The library hands them to the PDF a moment after the pen lifts, and a save before then would
    * lose them. (Its flush() does it at once, but can crash the pen's drawing.)
    */
-  fun isDrawing(): Boolean = !strokes.isIdleNow || pencil?.isBusy() == true || isMarking()
+  fun isDrawing(): Boolean = isInking() || pencil?.isBusy() == true || isMarking()
+
+  private fun isInking(): Boolean = if (isGiven) wet.isAny() else !strokes.isIdleNow
+
+  /**
+   * Hears what the pen has just drawn, and whether it was a mark along words before that.
+   *
+   * The library finds that out in between two touches, and lets go of the ink then.
+   */
+  fun hear(event: MotionEvent, wasMark: Boolean) {
+    if (!isInking()) wet.clear()
+    val isFirst = event.actionMasked == MotionEvent.ACTION_DOWN
+    wet.hear(event, isMark = wasMark && !isFirst || isMark())
+  }
+
+  /**
+   * Puts what the library hasn't handed over on its page, as it was drawn.
+   *
+   * A stroke the pen is still on counts only when it's now or never: when you leave.
+   */
+  fun give(isAll: Boolean) {
+    val pencil = pencil
+    if (pencil == null || !isInking()) return
+    val its = wet.strokes(isAll && !isMark())
+    if (its.isEmpty()) return
+    Log.w(TAG, "strokes the ink library kept: ${its.size}")
+    isGiven = true
+    pencil.give(its)
+    wet.given(its.keys)
+  }
 
   /**
    * Says whether a mark along words isn't on its page yet.
@@ -138,6 +202,12 @@ internal class Sheet : EditablePdfViewerFragment(), Lasso.Home {
     val lights = lights ?: return false
     val its = marks(lights)[mark(lights)] as? HighlightState
     return its?.isClaimed == false
+  }
+
+  /** Says whether what the pen is on is a mark along words: there's no ink of it then. */
+  fun isMark(): Boolean {
+    val lights = lights ?: return false
+    return (marks(lights)[mark(lights)] as? HighlightState)?.isClaimed == true
   }
 
   /**
@@ -183,7 +253,19 @@ internal class Sheet : EditablePdfViewerFragment(), Lasso.Home {
     override fun onAnnotationError(throwable: Throwable) = Unit // then there is none (isMarking)
   }
 
+  /**
+   * Hears what the library hands over, and says whether it can be put on its page now.
+   *
+   * While a save goes on it would be forgotten. The pen waits then, but when the screen goes, the
+   * library hands over all it has at once. What was noted here is put there afterward (give).
+   */
+  private fun takes(ids: Set<InProgressStrokeId>): Boolean {
+    if (isApplyEditsInProgress) isGiven = true else wet.given(ids)
+    return !isApplyEditsInProgress
+  }
+
   private fun placed(ids: List<InProgressStrokeId>, isAny: Boolean) {
+    wet.placed(ids)
     for (its in staying) {
       its.inked(ids) { back -> if (isAny) undo?.latest(back).orEmpty() else emptyList() }
     }
@@ -323,10 +405,42 @@ internal class Sheet : EditablePdfViewerFragment(), Lasso.Home {
     return isLaid && desk?.run { lasso.page(page()) }?.isEmpty == false
   }
 
+  /** Gives where you are in it. */
+  fun spot(): Spot? = pdf?.let { Spot(zoom = it.zoom, x = it.scrollX, y = it.scrollY) }
+
+  /** Goes there at once. */
+  fun see(spot: Spot) {
+    val pdf = pdf ?: return
+    if (pdf.zoom != spot.zoom) pdf.zoom = spot.zoom
+    pdf.scrollTo(x = spot.x, y = spot.y)
+  }
+
   /** Keeps where you are in it, for opening it again there. */
   fun spot(intent: Intent) {
-    val pdf = pdf ?: return
-    intent.putExtra(ZOOM, pdf.zoom).putExtra(X, pdf.scrollX).putExtra(Y, pdf.scrollY)
+    val here = spot() ?: return
+    intent.putExtra(ZOOM, here.zoom).putExtra(X, here.x).putExtra(Y, here.y)
+  }
+
+  /** Has the library write with this pen, or with the one that's picked again. */
+  fun lend(pen: Ink?) {
+    val sets = lends ?: return
+    val mode =
+      when {
+        pen == null -> model.drawingMode.value
+        pen.isLight -> light(pen)
+        else -> AnnotationDrawingMode.PenMode(pen.width, pen.color)
+      }
+    sets.invoke(this, mode)
+  }
+
+  /** A highlighter, as see-through as the library makes its own. */
+  private fun light(pen: Ink): AnnotationDrawingMode {
+    val color = ColorUtils.setAlphaComponent(pen.color, SEEN)
+    return AnnotationDrawingMode.HighlighterMode(
+      pen.width,
+      color,
+      checkNotNull(model.editablePdfDocument),
+    )
   }
 
   // ---- Undo and Redo
@@ -355,7 +469,7 @@ internal class Sheet : EditablePdfViewerFragment(), Lasso.Home {
     }
     // A save, or the last step, goes first
     if (undo.isBusy || desk.saves.isWriting || desk.isOnItsWay()) {
-      pdf?.postDelayed(::next, SOON)
+      main.postDelayed(::next, SOON) // also once its view is gone
       return
     }
     val isRedo = steps.removeFirst()
@@ -430,14 +544,19 @@ internal class Sheet : EditablePdfViewerFragment(), Lasso.Home {
         pages = pages,
         then = { undo?.add(it) },
         placed = ::placed,
+        takes = ::takes,
       )
     ink?.addOnAnnotationEditListener(Marks())
     for (id in SPINNERS) view.findViewById<ProgressBar>(id)?.indeterminateDrawable = null
-    (requireActivity() as WkshtActivity).begin(this)
+    val screen = requireActivity() as WkshtActivity
+    home = screen
+    screen.begin(this)
   }
 
   override fun onLoadDocumentSuccess(document: PdfDocument) {
     super.onLoadDocumentSuccess(document)
+    @Suppress("MissingUseCall") // the library closes the PDF, and close() the rest
+    steady = Steady.of(document)?.also(model::maybeInitialiseForDocument)
     isEditModeEnabled = true
     val desk = desk ?: return
     val pdf = pdf ?: return
@@ -449,6 +568,7 @@ internal class Sheet : EditablePdfViewerFragment(), Lasso.Home {
       desk.rub.renamed(names)
     }
     this.undo = undo
+    erased = steady?.let { Erased(undo, it) }
     desk.pens.begin()
     pages = document.pageCount
     isReady = true
@@ -508,6 +628,31 @@ internal class Sheet : EditablePdfViewerFragment(), Lasso.Home {
 
   // ---- saving
 
+  /** Says whether what reads the PDF has ended: a save has to wait until it's there again. */
+  fun isGone(): Boolean = steady?.isGone() == true
+
+  /** Reads and shows the pages again, when one lacks something since that had ended. */
+  fun show() {
+    if (steady?.lacked() == true) undo?.reads()
+  }
+
+  /** Has it start again, with all that was written. */
+  suspend fun wake() {
+    steady?.wake()
+  }
+
+  /** Says whether what you erased is being taken out of the PDF, before a save. */
+  fun isTakingOut(): Boolean = erased?.isOn == true
+
+  /** Has a lot that you erased taken out first, and says whether that goes on (Erased). */
+  fun takesOut(isNow: Boolean, then: () -> Unit): Boolean = erased?.goesOn(isNow, then) == true
+
+  /** Hears that all that was written is in this file. */
+  suspend fun saved(file: ParcelFileDescriptor) {
+    steady?.saved(file) ?: file.close()
+    if (view == null) steady?.release()
+  }
+
   /**
    * Puts what was written into the PDF, beside the screen's own work.
    *
@@ -518,6 +663,7 @@ internal class Sheet : EditablePdfViewerFragment(), Lasso.Home {
     val isStill = desk?.run { rest.isStill(NEAR) } == true
     if (!isStill || isDrawing() || !isResumed) {
       applyDraftEdits()
+      if (view == null) hears()
       return
     }
     beside(on = true)
@@ -546,14 +692,54 @@ internal class Sheet : EditablePdfViewerFragment(), Lasso.Home {
     desk?.run { saves.failed(error) }
   }
 
+  override fun onDestroyView() {
+    // From now on only what was noted here counts: the library may never hand over the rest
+    if (!strokes.isIdleNow && wet.isAny()) isGiven = true
+    super.onDestroyView()
+    // Also when it's over by now, and the library hasn't come to telling it
+    if (states().value?.let(::name) != "Ready") hears()
+  }
+
+  /**
+   * Hears how the save under way went, now that the screen is gone.
+   *
+   * The library only tells it while its view is there. Without this, a save that was still going on
+   * when Android made the screen again never got into the file, and what you wrote was lost.
+   */
+  private fun hears() {
+    MainScope().launch {
+      when (val said = states().mapNotNull(::end).first()) {
+        is PdfWriteHandle -> onApplyEditsSuccess(said)
+        is Throwable -> onApplyEditsFailed(said)
+      }
+    }
+  }
+
+  /** How a save stands, as the library says it. */
+  private fun states(): StateFlow<*> {
+    val type = EditableDocumentViewModel::class.java
+    return History.get(type = type, field = "_applyEditsStatus", of = model) as StateFlow<*>
+  }
+
+  private fun name(state: Any) = state.javaClass.name.substringAfterLast('$')
+
+  /** Gives what the library says with it when a save is over, or nothing until then. */
+  private fun end(state: Any?): Any? {
+    val field = state?.let { ENDS[name(it)] } ?: return null
+    return History.get(type = state.javaClass, field = field, of = state)
+  }
+
   /** Lets go of what it had. */
   fun close() {
-    pencil?.close()
+    steady?.release()
   }
 
   companion object {
     private val TYPE = EditablePdfViewerFragment::class.java
     private val LIGHTS = InProgressHighlightsView::class.java
+
+    /** How the library says that a save is over, and what it says with it. */
+    private val ENDS = mapOf("Success" to "handle", "Failure" to "error")
 
     /** What the screen's intent has, when it opens again where you were. */
     const val HIGH: String = "high"
@@ -563,6 +749,8 @@ internal class Sheet : EditablePdfViewerFragment(), Lasso.Home {
     private const val ZOOM = "zoom"
     private const val X = "x"
     private const val Y = "y"
+
+    private const val TAG = "pane"
 
     /** How long until it looks again, in ms. */
     private const val SOON = 40L
@@ -579,6 +767,9 @@ internal class Sheet : EditablePdfViewerFragment(), Lasso.Home {
         ViewerR.id.savingProgressBar,
       )
 
+    /** How much of a highlighter's color there is, of 255: as much as in the library's own. */
+    private const val SEEN = 102
+
     /**
      * Gives where to scroll to.
      *
@@ -589,6 +780,17 @@ internal class Sheet : EditablePdfViewerFragment(), Lasso.Home {
         page - (room - size) / 2
       } else {
         (page + spot * size - room / 2).coerceIn(page, page + size - room)
+      }
+
+    /** Finds what tells the library which pen to write with, if it has that. */
+    fun lends(type: Class<*>): Method? =
+      try {
+        type.getDeclaredMethod("updateDrawingMode", AnnotationDrawingMode::class.java).apply {
+          isAccessible = true
+        }
+      } catch (e: NoSuchMethodException) {
+        Log.e("pane", "Google's PDF library changed", e)
+        null
       }
   }
 }

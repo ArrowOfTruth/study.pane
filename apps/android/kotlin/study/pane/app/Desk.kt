@@ -321,7 +321,7 @@ internal class Desk(
 
   /** Hears that it's being put aside: what you wrote is saved, and goes to OneDrive. */
   fun pause() {
-    hand.settle()
+    if (screen.isChangingConfigurations) hand.goes() else hand.settle()
     side.film?.pause()
     places().edit {
       putInt(paper.file.name, sheet.page())
@@ -333,7 +333,7 @@ internal class Desk(
 
   /** Lets go of everything. */
   fun close() {
-    saves.calm()
+    if (screen.isFinishing) saves.calm() // or a save that failed is still to be tried again
     sheet.close()
     over?.close()
     side.film?.close()

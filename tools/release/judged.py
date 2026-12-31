@@ -35,13 +35,14 @@ import functools
 import hashlib
 import json
 import re
-import subprocess
 import sys
 import tempfile
 from pathlib import Path
 from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'build'))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'common'))
+import downloads
 import installed
 import package
 import repo
@@ -154,9 +155,7 @@ def nights(before: int) -> list[dict[str, Any]]:
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as t:
             to = Path(t) / 'its'
             what = ('-R', REPO, '-n', NIGHTS, '-D', str(to))
-            got = subprocess.run(
-                ['gh', 'run', 'download', str(number), *what], capture_output=True, check=False
-            )
+            got = downloads.run(['gh', 'run', 'download', str(number), *what], anew=to)
             if got.returncode:
                 break
             its = json.loads((to / KEPT).read_text(encoding='utf-8'))

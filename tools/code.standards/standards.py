@@ -77,7 +77,6 @@ import tarfile
 import tempfile
 import threading
 import time
-import urllib.request
 import zipfile
 from collections import Counter
 from collections.abc import Callable, Generator, Sequence
@@ -87,6 +86,7 @@ from typing import TYPE_CHECKING, Any, cast
 from xml.etree import ElementTree as ET
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'common'))
+import downloads
 from repo import AWAY, PANE, digest, of_commit
 
 if TYPE_CHECKING:  # covered.py uses this script, so what it has is only named here
@@ -191,6 +191,12 @@ class Check:
 def fingerprint(file: Path) -> str:
     """Give a file's SHA-256."""
     return hashlib.sha256(file.read_bytes()).hexdigest()
+
+
+def getting(command: Sequence[str | Path], minutes: float) -> tuple[int, str]:
+    """Run a command that downloads something, as run does. When it's held up, it's run again."""
+    ended = downloads.run(command, minutes, together=True, cwd=PANE)
+    return ended.returncode, ended.stdout.decode('utf-8', 'replace')
 
 
 def run(command: Sequence[str | Path], at: Path) -> tuple[int, str]:
@@ -310,7 +316,7 @@ def install_npm() -> None:
         if program is None:
             sys.exit('npm is missing. It comes with Node.js.')
         quiet = ('--ignore-scripts', '--no-audit', '--no-fund')
-        finish(*run([program, 'ci', *quiet], PANE), 'The tools from npm')
+        finish(*getting([program, 'ci', *quiet], 4), 'The tools from npm')
         (MODULES / STAMP).write_text(wanted, encoding='ascii')
 
 
@@ -330,33 +336,29 @@ def install_python() -> None:
         finish(*run([sys.executable, '-m', 'venv', ENVIRONMENT], PANE), "The tools' environment")
         install = [python('python'), '-m', 'pip', 'install', '-q', '--disable-pip-version-check']
         # only what the list names: what's in it has waited (updates.py), and another part hasn't
-        finish(*run([*install, '--no-deps', '-r', NEEDS], PANE), "Python's tools")
+        finish(*getting([*install, '--no-deps', '-r', NEEDS], 2), "Python's tools")
         finish(*run([python('python'), '-m', 'pip', 'check'], PANE), "What Python's tools need")
         (ENVIRONMENT / STAMP).write_text(wanted, encoding='ascii')
 
 
-def download(url: str) -> bytes:
-    """Get what's at an address, again after a while if the connection fails."""
-    for wait in (5, 15, 45):
-        try:
-            with urllib.request.urlopen(url, timeout=120) as answer:  # noqa: S310 - only what standards.lock.json names
-                return bytes(answer.read())
-        except OSError as wrong:
-            print(f'{url}: {wrong}. Trying again in {wait} seconds', flush=True)
-            time.sleep(wait)
-    with urllib.request.urlopen(url, timeout=120) as answer:  # noqa: S310 - the same
-        return bytes(answer.read())
-
-
 def get_other(name: str) -> None:
-    """Download one of the rest, unless the right one is here already."""
+    """Download one of the rest, unless the right one is here already.
+
+    Two at once would write the same file, so the second waits, and then finds it there.
+    """
+    OTHERS.mkdir(parents=True, exist_ok=True)
+    with alone(OTHERS / f'{name}.lock'):
+        install_other(name)
+
+
+def install_other(name: str) -> None:
+    """Download it, unless another program just did."""
     said, file = lock()[name], other(name)
     if not file.is_file() or fingerprint(file) != said['sha256']:
         url = said['url'].format(version=said['version'])
-        content = download(url)
+        content = downloads.get(url)
         if hashlib.sha256(content).hexdigest() != said['sha256']:
             sys.exit(f"{url} isn't the file that standards.lock.json names")
-        OTHERS.mkdir(parents=True, exist_ok=True)
         part = file.with_suffix('.part')
         part.write_bytes(content)
         part.replace(file)

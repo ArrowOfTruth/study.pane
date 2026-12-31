@@ -24,11 +24,11 @@ OneDrive sends only a version that's kept. The old one moves out the same way.
 import os
 import re
 import shutil
-import subprocess
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'common'))
+import downloads
 from where import AWAY, PROGRAM
 
 PANE = Path(__file__).resolve().parents[2]
@@ -109,17 +109,9 @@ def main() -> None:
     npm = shutil.which('npm')
     if npm is None:
         sys.exit('Node.js is not installed (npm not found)')
-    subprocess.run(
-        [
-            npm,
-            'install',
-            '--save-exact',
-            'electron@' + (sys.argv[2] if len(sys.argv) > 2 else VERSION),
-        ],
-        cwd=work,
-        check=True,
-    )
-    subprocess.run(['node', 'node_modules/electron/install.js'], cwd=work, check=True)
+    wanted = sys.argv[2] if len(sys.argv) > 2 else VERSION
+    downloads.must([npm, 'install', '--save-exact', f'electron@{wanted}'], cwd=work)
+    downloads.must(['node', 'node_modules/electron/install.js'], 3, cwd=work)
     dist = work / 'node_modules/electron/dist'
     shutil.rmtree(NEW, ignore_errors=True)
     shutil.copytree(dist, NEW)

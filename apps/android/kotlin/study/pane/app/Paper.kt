@@ -86,22 +86,24 @@ internal class Paper(
    * it. It gives its name then, and nothing when the wksht itself was saved.
    *
    * One that can't get there is kept (Unsaved), and it fails all the same: it isn't saved yet.
+   *
+   * `isIn` hears where it is, before anything else can come there.
    */
-  fun keep(part: File): String? {
+  fun keep(part: File, isIn: (File) -> Unit = {}): String? {
     val whole = Unsaved.written(part)
     try {
       if (count.of(whole) != pages) {
         throw IOException("the saved copy has the wrong number of pages")
       }
-      var isIn = false
+      var isPlaced = false
       try {
-        val other = placed(whole)
-        isIn = true
+        val other = placed(whole, isIn)
+        isPlaced = true
         // Unsaved has all others, by a name that the disk has too, until this one is in its place
         if (whole == part) file.parentFile?.let(Store::settleNames)
         return other
       } finally {
-        if (!isIn) synchronized(Store.lock) { hold(whole) }
+        if (!isPlaced) synchronized(Store.lock) { hold(whole) }
       }
     } finally {
       Unsaved.end(whole)
@@ -112,14 +114,14 @@ internal class Paper(
    * Puts it there. If all of it is erased, the empty one it was is copied before the lock is held,
    * since the disk is waited for. When that isn't the right one anymore by then, it's done again.
    */
-  private fun placed(part: File): String? {
+  private fun placed(part: File, isIn: (File) -> Unit): String? {
     var tries = TRIES
     while (true) {
       val empty = empty(part)
       try {
         synchronized(Store.lock) {
           val isRight = !isAsIs() || source(part) == empty.from
-          if (isRight || --tries == 0) return place(part, empty)
+          if (isRight || --tries == 0) return place(part, empty).also { isIn(file) }
         }
       } finally {
         empty.copy.delete()

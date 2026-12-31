@@ -146,7 +146,8 @@ internal class Inside : Instrumentation() {
     }
   }
 
-  private fun windows(): List<View> = WindowInspector.getGlobalWindowViews().asReversed()
+  /** Gives every window of the app, the one in front first. */
+  fun windows(): List<View> = WindowInspector.getGlobalWindowViews().asReversed()
 
   /** Finds what has this name or these words, in a view. */
   fun find(view: View, name: String): View? {
@@ -162,6 +163,7 @@ internal class Inside : Instrumentation() {
         "alone" to { on -> Alone(on).run() },
         "film" to { on -> Film(on).run() },
         "choosing" to { on -> Choosing(on).run() },
+        "asking" to { on -> Asking(on).run() },
         "panel" to { on -> Panel(on).run() },
         "reading" to { on -> Reading(on).run() },
         "sharing" to { on -> Sharing(on).run() },
@@ -192,6 +194,37 @@ internal class Inside : Instrumentation() {
         "showing" to { on -> Showing(on).run() },
         "parting" to { on -> Parting(on).run() },
         "unlikely" to { on -> Unlikely(on).run() },
+        "ended" to { on -> Ended(on).run() },
+        "later" to { on -> Ended(on).later() },
+        "erasing" to { on -> Erasing(on).run() },
+        "chance" to { on -> Erasing(on).chance(first = 1) },
+        "chance_on" to { on -> Erasing(on).chance(first = 3) },
+        "pause" to { on -> Erasing(on).pause() },
+        "names" to { on -> Erasing(on).names() },
+        "stopped" to { on -> Erasing(on).stopped() },
+        "lead" to { on -> Lead(on).run() },
+        "faults" to { on -> Faults(on).run() },
+        "faults_anew" to { on -> Faults(on).anew() },
+        "anew" to { on -> Anew(on).run() },
+        "lost" to { on -> Lost(on).run() },
+        "cut" to { on -> Cut(on).run() },
+        "meantime" to { on -> Meantime(on, Meantime.SHORT).tools() },
+        "meantime_long" to { on -> Meantime(on, Meantime.LAST).tools() },
+        "meantime_tools" to { on -> Meantime(on).kinds() },
+        "lent" to { on -> Meantime(on).lends() },
+        "elsewhere" to { on -> Meantime(on).places() },
+        "gone" to { on -> Meantime(on, Meantime.SHORT).gone() },
+        "gone_long" to { on -> Meantime(on, Meantime.LAST).gone() },
+        "parts" to { on -> Meantime(on, Meantime.SHORT).parts(Held.Step.READ) },
+        "parts_long" to { on -> Meantime(on, Meantime.LAST).parts(Held.Step.READ) },
+        "written" to { on -> Meantime(on, Meantime.SHORT).parts(Held.Step.WRITE) },
+        "written_long" to { on -> Meantime(on, Meantime.LAST).parts(Held.Step.WRITE) },
+        "shades" to { on -> Meantime(on, Meantime.SHORT).shades() },
+        "shades_long" to { on -> Meantime(on, Meantime.LAST).shades() },
+        "reads" to { on -> Meantime(on, Meantime.SHORT).reads() },
+        "reads_long" to { on -> Meantime(on, Meantime.LAST).reads() },
+        "giving" to { on -> Giving(on).run() },
+        "giving_anew" to { on -> Giving(on).anew() },
         "handing" to { on -> Handing(on).parts() },
         "raced" to { on -> Handing(on).races() },
         "resized" to { on -> Handing(on).real() },

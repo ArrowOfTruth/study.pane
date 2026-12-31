@@ -39,11 +39,11 @@ import subprocess
 import sys
 import tempfile
 import time
-import urllib.request
 import zipfile
 from pathlib import Path
 
-import build_pages  # it puts the folders of the next two on the path
+import build_pages  # it puts the folders of the next three on the path
+import downloads
 import standards
 from where import AWAY, EXE, LIVE, sure
 
@@ -142,35 +142,28 @@ def lib(line: str) -> Path:
             if g.startswith(('androidx', 'com.google.android'))
             else 'https://repo1.maven.org/maven2'
         )
-        for wait in (5, 15, 45, 0):  # Google can say for a moment that it's asked too much
-            try:
-                with urllib.request.urlopen(  # noqa: S310 - only the two hosts above
-                    f'{host}/{g.replace(".", "/")}/{n}/{v}/{n}-{v}.{ext}', timeout=120
-                ) as r:
-                    b = r.read()
-            except OSError:
-                if not wait:
-                    raise
-                time.sleep(wait)
-            else:
-                if hashlib.sha256(b).hexdigest() == sha:
-                    tmp = f.with_suffix('.tmp')
-                    tmp.write_bytes(b)
-                    tmp.replace(f)
-                break
+        b = downloads.get(f'{host}/{g.replace(".", "/")}/{n}/{v}/{n}-{v}.{ext}')
+        if hashlib.sha256(b).hexdigest() == sha:
+            tmp = f.with_suffix('.tmp')
+            tmp.write_bytes(b)
+            tmp.replace(f)
     if not f.exists() or hashlib.sha256(f.read_bytes()).hexdigest() != sha:
         sys.exit(f"{coord} isn't the file libs.txt names")
     return f
 
 
 def libs() -> list[Path]:
-    """Every part of it, got if it isn't here yet."""
+    """Every part of it, got if it isn't here yet.
+
+    Two builds at once would write the same files, so the second waits, and then finds them there.
+    """
     lines = [
         x
         for x in (HERE / 'libs.txt').read_text(encoding='utf-8').splitlines()
         if x and not x.startswith('#')
     ]
-    with concurrent.futures.ThreadPoolExecutor(8) as x:
+    LIBS.mkdir(parents=True, exist_ok=True)
+    with standards.alone(LIBS / 'get.lock'), concurrent.futures.ThreadPoolExecutor(8) as x:
         return list(x.map(lib, lines))
 
 

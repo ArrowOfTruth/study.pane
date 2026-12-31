@@ -212,16 +212,21 @@ const from = (e: IpcMainEvent | IpcMainInvokeEvent): BrowserWindow =>
   sure(BrowserWindow.fromWebContents(e.sender), 'the window');
 /**
  * Tell a window that syncing went on, four times a second at most. to: which
- * windows.
+ * windows. its: what they show of it. With that, they're told only when that
+ * changed.
  */
-const teller = (to: Kind) => {
+const teller = (to: Kind, its?: () => unknown) => {
   let at = 0;
+  let was = '';
   let next: NodeJS.Timeout | undefined;
   return () => {
     clearTimeout(next);
     next = setTimeout(
       () => {
         at = Date.now();
+        const now = its ? JSON.stringify(its()) : '';
+        if (its && now === was) return;
+        was = now;
         for (const w of BrowserWindow.getAllWindows()) {
           if (w.kind === to) w.webContents.send('syncing');
         }
@@ -304,7 +309,13 @@ async function syncingAsked(
       // so the browser can come back here. A test never changes that
       if (!near) app.setAsDefaultProtocolClient(SCHEME);
       s.trouble = ''; // why it didn't work the last time
-      web(s.drive.signIn());
+      try {
+        await shell.openExternal(s.drive.signIn());
+      } catch (x) {
+        s.trouble = `The page to sign in on can't be opened: ${wordsOf(x)}`;
+        s.told();
+        return '';
+      }
       return 'Sign in on the page that opened in your browser. It comes back here by itself.';
     }
     case 'signOut': {
@@ -697,11 +708,20 @@ function start() {
   let syncing: Syncing | null = null;
   let fresh: NodeJS.Timeout | undefined;
   const tellSettings = teller('settings');
+  // the main window's Sync button (status in preload.ts)
+  const tellButton = teller('main', () => {
+    if (!syncing) return null;
+    const s = syncing.status();
+    return [s.signedIn, s.running && s.doing, s.trouble, s.left, s.asks.length];
+  });
   progress.told = tellSettings;
   async function startSyncing() {
     if (!may) return;
     syncing = makeSyncing({
-      told: tellSettings,
+      told: () => {
+        tellSettings();
+        tellButton();
+      },
       came: () => {
         if (!shown) return;
         clearTimeout(fresh);
@@ -730,6 +750,7 @@ function start() {
     }
     openSettings();
     tellSettings();
+    tellButton();
   }
   /** A file that may be only in OneDrive, to open it now. */
   const got = async (f: string) => {

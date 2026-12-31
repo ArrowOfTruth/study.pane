@@ -49,8 +49,30 @@ def over() -> None:
 def helps() -> None:
     """Do what an app may not do itself, such as switching the Wi-Fi off, when its test asks."""
     if asked := sh(f'cat {ASKS} 2>/dev/null').split():
-        adb(*asked)
-        sh(f'rm {ASKS}')
+        try:
+            adb(*asked)
+        finally:  # or the next test would ask it too
+            sh(f'rm {ASKS}')
+
+
+def runs(name: str) -> str:
+    """Run this one there, and give what it said."""
+    with ThreadPoolExecutor() as beside:
+        its = beside.submit(adb, 'shell', f'am instrument -w -e test {name} {APP}/.Inside')
+        while not its.done():
+            helps()
+            wait([its], timeout=0.2)
+    try:
+        return its.result().decode()
+    except Frozen:  # this one takes too long, unless the tablet doesn't answer this either
+        assert 'here' not in sh('echo here'), 'it takes too long, on a tablet that answers'
+        raise
+
+
+def stopped() -> None:
+    """Run its first half, which ends the app in the middle of a save, as Android can."""
+    said = runs('stopped')
+    assert 'said=' not in said, f"it wasn't ended: {said}"
 
 
 def test(
@@ -61,16 +83,7 @@ def test(
     def run() -> None:
         try:
             before()
-            with ThreadPoolExecutor() as beside:
-                its = beside.submit(adb, 'shell', f'am instrument -w -e test {name} {APP}/.Inside')
-                while not its.done():
-                    helps()
-                    wait([its], timeout=0.2)
-            try:
-                said = its.result().decode()
-            except Frozen:  # this one takes too long, unless the tablet doesn't answer this either
-                assert 'here' not in sh('echo here'), 'it takes too long, on a tablet that answers'
-                raise
+            said = runs(name)
             assert 'said=fine' in said, said
         finally:
             if after:
@@ -88,7 +101,11 @@ def begun() -> None:
 INSIDE = [
     *(test(name, film) for name in ('alone', 'film', 'docked', 'quiet')),
     test('called', called, over),
-    *(test(name, begun) for name in ('choosing', 'panel', 'reading', 'sharing', 'writing')),
+    test('stopped', stopped),
+    *(
+        test(name, begun)
+        for name in ('choosing', 'asking', 'panel', 'reading', 'sharing', 'writing')
+    ),
     *(test(name, begun) for name in ('shapes', 'even', 'redoing', 'saving')),
     *(test(name, begun) for name in ('lending', 'listing')),
     *(test(name, begun) for name in ('fingers', 'showing', 'parting')),
@@ -108,6 +125,41 @@ INSIDE = [
             'handing',
             'raced',
             'resized',
+        )
+    ),
+    *(
+        test(name, begun)
+        for name in (
+            'ended',
+            'later',
+            'lead',
+            'faults',
+            'faults_anew',
+            'cut',
+            'meantime',
+            'meantime_tools',
+            'meantime_long',
+            'lent',
+            'elsewhere',
+            'gone',
+            'gone_long',
+            'written',
+            'written_long',
+            'anew',
+            'lost',
+            'parts',
+            'parts_long',
+            'giving',
+            'giving_anew',
+            'shades',
+            'shades_long',
+            'reads',
+            'reads_long',
+            'erasing',
+            'chance',
+            'chance_on',
+            'pause',
+            'names',
         )
     ),
 ]

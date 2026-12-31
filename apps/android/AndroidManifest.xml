@@ -50,8 +50,9 @@
       </intent-filter>
     </activity>
     <service android:name=".SyncJob" android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE" />
+    <!-- never made again under the pen, whatever changes: nothing here goes by the language either -->
     <activity android:name=".WkshtActivity" android:exported="false" android:theme="@style/Wksht"
-        android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|density|fontScale|uiMode" />
+        android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|density|fontScale|uiMode|locale|layoutDirection|mcc|mnc|touchscreen|colorMode|fontWeightAdjustment|grammaticalGender" />
     <!-- open to other apps, because the browser brings Microsoft's answer back to it. It takes only the answer to its own question -->
     <activity android:name=".DriveActivity" android:exported="true" android:launchMode="singleTask"
         android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|density|fontScale|uiMode">
