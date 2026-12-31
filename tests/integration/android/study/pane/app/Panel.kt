@@ -37,6 +37,13 @@ internal class Panel(private val on: Inside) {
     asks()
     ends()
     turned()
+    leaves()
+  }
+
+  /** Back, with nothing to go back to, leaves the app. */
+  private fun leaves() {
+    on.main { screen.onBackPressed() }
+    on.wait("the app is left") { screen.isFinishing || screen.isDestroyed }
   }
 
   private fun isLoaded() = Its(screen).get<WebView>("web").progress == 100
@@ -62,6 +69,9 @@ internal class Panel(private val on: Inside) {
     val folder = File(root, "${Store.CARDS}folder.jpg").apply { mkdirs() }
     check(ask(PICTURE, "${Store.CARDS}${folder.name}") == "")
     folder.delete()
+    for (path in listOf(cards, picture)) check(File(root, path).setReadable(false))
+    check(ask("text", cards) == "" && ask(PICTURE, picture) == "") { "what can't be read" }
+    for (path in listOf(cards, picture)) check(File(root, path).setReadable(true))
     for (what in listOf("stamp", "cardStamp", "sync", "far", "spots", "marks", "edges", "name")) {
       checkNotNull(ask(what)) { "it has no $what" }
     }

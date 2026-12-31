@@ -3,6 +3,7 @@ package study.pane.app
 import android.content.Intent
 import android.net.Uri
 import android.widget.TextView
+import java.io.File
 
 /** Settings: what's asked before anything large, and what each answer does. */
 internal class Setting(private val on: Inside) {
@@ -17,6 +18,7 @@ internal class Setting(private val on: Inside) {
     follows()
     keeps()
     finds()
+    colorless()
     updates()
     comes()
     out()
@@ -26,6 +28,25 @@ internal class Setting(private val on: Inside) {
 
   private fun says(words: String) {
     on.wait(words) { on.find(screen.window.decorView, words) != null }
+  }
+
+  /** Your colors come from the computer's list: one that can't be read gives none. */
+  private fun colorless() {
+    val list = File(Store.here(context), Store.SNAPSHOT)
+    list.parentFile?.mkdirs()
+    val had = list.takeIf(File::isFile)?.readBytes()
+    list.writeText("{}")
+    val page =
+      Class.forName("study.pane.app.Colors\$Page")
+        .declaredConstructors
+        .first()
+        .apply { isAccessible = true }
+        .newInstance(Its(screen).lazy<Colors>("colors"), screen)
+    check(Its(page).ask<String>("snapshot") == "{}")
+    check(list.setReadable(false))
+    check(Its(page).ask<String>("snapshot") == "")
+    check(list.setReadable(true))
+    if (had == null) list.delete() else list.writeBytes(had)
   }
 
   private fun over() {

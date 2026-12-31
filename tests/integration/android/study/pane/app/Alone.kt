@@ -2,8 +2,10 @@ package study.pane.app
 
 import android.content.BroadcastReceiver
 import android.content.Intent
+import android.os.SystemClock
 import android.view.KeyEvent
 import android.webkit.WebView
+import java.io.File
 import org.json.JSONObject
 
 /** A vid by itself: what Android and a headset do to it, and what its page is told. */
@@ -18,6 +20,7 @@ internal class Alone(private val on: Inside) {
     val web = Its(screen).get<WebView>("web")
     on.wait("its page") { web.progress == 100 }
     hears(screen)
+    stays(web)
     tells(screen)
     ends(screen, web)
   }
@@ -40,6 +43,14 @@ internal class Alone(private val on: Inside) {
     on.main { plug.onReceive(context, Intent()) }
   }
 
+  /** Nothing on the page can take the screen anywhere else. */
+  private fun stays(web: WebView) {
+    val was = on.main { web.url }
+    on.main { web.evaluateJavascript("location.href = 'https://elsewhere.test/'", null) }
+    SystemClock.sleep(LEFT_BY_NOW)
+    on.main { check(web.url == was) { "it went to ${web.url.orEmpty()}" } }
+  }
+
   /** What the page hears about the vid, also when its captions or its wksht are odd. */
   private fun tells(screen: VidActivity) {
     val kind = Class.forName("study.pane.app.VidActivity\$Bridge")
@@ -51,6 +62,7 @@ internal class Alone(private val on: Inside) {
     val all = JSONObject().put(Inside.KEY, JSONObject().put("captions", "none"))
     Store.vids(context, "$all")
     check(vid().getJSONArray("said").length() == 0 && !vid().getBoolean("wksht"))
+    damaged(vid)
     Store.vids(context, "{}")
     check(Its(bridge).call("vid") == "")
     val open =
@@ -67,6 +79,19 @@ internal class Alone(private val on: Inside) {
     on.waitForIdleSync()
   }
 
+  /** Captions that are damaged, or can't be read: the page still hears all the rest. */
+  private fun damaged(vid: () -> JSONObject) {
+    val file = File(Store.here(context), "test.999/damaged.captions.json")
+    file.parentFile?.mkdirs()
+    file.writeText("no captions")
+    val its = JSONObject().put("captions", "test.999/damaged.captions.json")
+    Store.vids(context, "${JSONObject().put(Inside.KEY, its)}")
+    check(vid().has("spot") && !vid().has("said")) { "damaged: ${vid()}" }
+    check(file.setReadable(false))
+    check(vid().has("spot") && !vid().has("said")) { "unreadable: ${vid()}" }
+    check(file.delete())
+  }
+
   /** Android ends what draws the page: the screen starts over. Closed, nothing asks it anymore. */
   private fun ends(screen: VidActivity, web: WebView) {
     val client = on.main { web.webViewClient }
@@ -77,5 +102,10 @@ internal class Alone(private val on: Inside) {
       Its(screen).call("run", "1")
       Its(screen).call("onBackPressed")
     }
+  }
+
+  private companion object {
+    /** By then it would have gone there. */
+    const val LEFT_BY_NOW = 1_000L
   }
 }

@@ -1,5 +1,6 @@
 package study.pane.app
 
+import android.content.ContentValues
 import android.database.Cursor
 import android.graphics.Color
 import android.graphics.Paint
@@ -12,6 +13,7 @@ import java.io.File
 import java.io.FileNotFoundException
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
+import org.json.JSONObject
 
 /**
  * The list of a wksht's slides, and its file as others see it.
@@ -25,15 +27,54 @@ internal class Listing(private val on: Inside) {
 
   /** Does all of it. */
   fun run() {
-    paper()
+    paper(here)
     lists()
     busy()
     broken()
     others()
+    specks()
+    marks()
+  }
+
+  /** A speck doesn't make two versions of a page look different. */
+  private fun specks() {
+    val speck = File(context.cacheDir, "speck.pdf")
+    Kept.dir(context).deleteRecursively()
+    paper(here)
+    paper(speck, hasSpeck = true)
+    Kept.put(context = context, path = Inside.WKSHT, from = speck, theirs = false)
+    val screen =
+      on.open(CompareActivity::class) {
+        putExtra("path", Inside.WKSHT).putExtra("kept", Kept.all(context).first().file.name)
+      }
+    val where = Its(screen).lazy<TextView>("where")
+    on.wait("that they look alike") { "${where.text}" == "No page looks different" }
+    on.close(screen)
+    speck.delete()
+  }
+
+  /** Marking a wksht completed says so. */
+  private fun marks() {
+    val screen =
+      on.open(WkshtActivity::class) {
+        putExtra("path", Inside.WKSHT).putExtra("key", "test.999|w1")
+      }
+    on.wait("the wksht") { screen.desk?.run { sheet.isReady } == true }
+    on.press(MENU)
+    val said = runCatching {
+      on.uiAutomation.executeAndWaitForEvent(
+        { on.press(DONE) },
+        { "This wksht is marked completed." in "${it.text}" },
+        SAID_WITHIN,
+      )
+    }
+    check(said.isSuccess) { "it didn't say that the wksht is marked completed" }
+    check(JSONObject(Store.waiting(context)).has("test.999|w1")) { Store.waiting(context) }
+    on.close(screen)
   }
 
   /** Makes a wksht with a title on some of its pages, as a vid's has. */
-  private fun paper() {
+  private fun paper(to: File, hasSpeck: Boolean = false) {
     val titles =
       listOf(
         "Cover",
@@ -49,9 +90,10 @@ internal class Listing(private val on: Inside) {
       val page = its.startPage(PdfDocument.PageInfo.Builder(1224, 792, 1).create())
       page.canvas.drawColor(Color.WHITE)
       page.canvas.drawText(title, 40f, 60f, pen)
+      if (hasSpeck) page.canvas.drawRect(300f, 300f, 301.5f, 301.5f, pen)
       its.finishPage(page)
     }
-    here.outputStream().use(its::writeTo)
+    to.outputStream().use(its::writeTo)
     its.close()
   }
 
@@ -165,9 +207,17 @@ internal class Listing(private val on: Inside) {
     }
     check(opens(uri, "r") == here.length() && opens(none, "r") == null)
     check(opens(uri, "rw") == null) { "another app can write over your wksht" }
+    val resolver = context.contentResolver
+    val other = ContentValues().apply { put(OpenableColumns.DISPLAY_NAME, "other.pdf") }
+    check(resolver.delete(uri, null, null) == 0 && here.isFile) { "another app can delete it" }
+    check(resolver.insert(uri, other) == null) { "another app can add a file" }
+    check(resolver.update(uri, other, null, null) == 0) { "another app can change it" }
   }
 
   private companion object {
     const val CONTENTS = "contents"
+    const val SAID_WITHIN = 10_000L
+    const val MENU = "Menu"
+    const val DONE = "Completed"
   }
 }

@@ -3,13 +3,17 @@ package study.pane.app
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.SharedPreferences
+import android.graphics.SurfaceTexture
 import android.media.AudioManager
 import android.media.MediaPlayer
 import android.view.KeyEvent
 import android.view.MotionEvent
+import android.view.Surface
 import android.view.TextureView
 import android.widget.SeekBar
 import android.widget.TextView
+import androidx.core.content.edit
 import java.io.File
 import org.json.JSONArray
 import org.json.JSONObject
@@ -129,12 +133,23 @@ internal class Film(private val on: Inside) {
     on.wait("it's near its middle") { Its(vid).ask<Int>("now") in 15_000..25_000 }
     val speeds =
       List(6) {
-        on.press("${Its(vid).get<TextView>("speed").text}, speed")
+        on.press("${Its(vid).get<TextView>(SPEED).text}, speed")
         Its(vid).get<MediaPlayer>(PLAYER).playbackParams.speed == Its(vid).ask<Float>("rate")
       }
     check(plays() && speeds.all { it }) { "it plays on as fast as before" }
+    refused()
     on.press("+10 seconds")
     on.press("\u221210 seconds")
+  }
+
+  /** A speed that this device won't play at: it goes on as it was. */
+  private fun refused() {
+    val saved = Its(vid).ask<SharedPreferences>("saved")
+    val speed = saved.getFloat(SPEED, 1f)
+    saved.edit(commit = true) { putFloat(SPEED, -1f) }
+    does("rate", Its(vid).get<MediaPlayer>(PLAYER))
+    check(plays()) { "a speed it can't play at stops it" }
+    saved.edit(commit = true) { putFloat(SPEED, speed) }
   }
 
   /** In a narrow window the timeline has the room: only where it is shows, and not its length. */
@@ -180,6 +195,18 @@ internal class Film(private val on: Inside) {
     on.wait("it says that it's broken") { "can't be played" in says() }
     does("open")
     on.wait("it plays again", vid::isPlaying)
+    gone()
+  }
+
+  /** The place for its picture is gone already, when it's opened. */
+  private fun gone() {
+    val place = Its(vid).find(SURFACE)
+    Its(vid).set(SURFACE, to = Surface(SurfaceTexture(0)).apply { release() })
+    does(LOAD, checkNotNull(Playing.here(screen, Inside.KEY)).path)
+    check(says().startsWith("This vid can't be played: ")) { says() }
+    Its(vid).set(SURFACE, to = place)
+    does("open")
+    on.wait("it plays once more", vid::isPlaying)
   }
 
   /** One that comes from OneDrive: the Wi-Fi goes, or its address is over. */
@@ -271,11 +298,15 @@ internal class Film(private val on: Inside) {
 
         override fun close() = Unit
       }
-    for (key in listOf("test.999|none", ODD)) {
+    // its captions are damaged, and then they can't even be read
+    val captions = File(Store.here(context), DAMAGED).apply { writeText("no captions") }
+    for ((key, isReadable) in listOf("test.999|none" to true, ODD to true, ODD to false)) {
+      check(captions.setReadable(isReadable))
       val turns = JSONArray("""[[3, 1], [9, 2], "none"]""")
       val kept = context.getSharedPreferences("vids", Context.MODE_PRIVATE)
       val all = JSONObject(kept.getString("all", null) ?: "{}")
-      Store.vids(context, "${all.put(ODD, JSONObject().put("turns", turns).put("at", 4))}")
+      val odd = JSONObject().put("turns", turns).put("at", 4).put("captions", DAMAGED)
+      Store.vids(context, "${all.put(ODD, odd)}")
       Store.spot(context, key = ODD, what = """{"at": 4}""")
       on.main {
         val its = Vid(screen, key, room)
@@ -287,11 +318,15 @@ internal class Film(private val on: Inside) {
         Its(its).call(CHARGED)
       }
     }
+    captions.delete()
   }
 
   private companion object {
     const val CHARGED = "charged"
     const val CLOCK = "clock"
+    const val DAMAGED = "damaged.captions.json"
+    const val SURFACE = "surface"
+    const val SPEED = "speed"
     const val FROM = "from"
     const val LOAD = "load"
     const val ODD = "test.999|odd"

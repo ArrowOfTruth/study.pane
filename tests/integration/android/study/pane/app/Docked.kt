@@ -318,7 +318,15 @@ internal class Docked(private val on: Inside) {
     val desk = checkNotNull(screen.desk)
     on.main { desk.side.toggle() }
     val typed = on.until("what's typed") { desk.side.film as? Typed }
-    on.wait("its page") { Its(Its(typed).get<OwnPage>("page")).get<WebView>("web").progress == 100 }
+    val web = Its(Its(typed).get<OwnPage>("page")).get<WebView>("web")
+    on.wait("its page") { web.progress == 100 }
+    val was = on.main { web.url }
+    on.main { web.evaluateJavascript("location.href = 'https://elsewhere.test/'", null) }
+    SystemClock.sleep(LEFT_BY_NOW)
+    on.main { check(web.url == was) { "it went to ${web.url.orEmpty()}" } }
+    on.press("Float the typed notes")
+    on.wait("it floats, taller than it's wide") { typed.height > typed.width }
+    on.press("Dock the typed notes right")
     on.main {
       typed.getChildAt(0).requestFocus()
       screen.dispatchTouchEvent(Inside.touch(MotionEvent.ACTION_DOWN))
@@ -365,6 +373,9 @@ internal class Docked(private val on: Inside) {
     private const val FITS = 1400L
     const val FILE = "test.999/source/reading/test/chapters/a.book.pdf"
     private const val HEAD = "Notes"
+
+    /** By then a page would have gone elsewhere. */
+    private const val LEFT_BY_NOW = 1_000L
     const val ID = "key"
     private const val LEFT = "LEFT"
 
