@@ -22,6 +22,7 @@ Reason: it corrects what could be lost: what you write right before Android make
 - updates: Give up on GitHub once it says nothing for 30 seconds
 - pens: No other stroke is erased after two saves in a row that failed
 - cards: Move only the list when you swipe over what there is to study
+- app: Let a screen beside another close only once Android is done with it
 - pens: A stroke made during a save ends where you lifted the pen
 - android: Keep what you've just written when Android makes the screen again
 - pens: Keep the order you drew in when pen and pencil come together
