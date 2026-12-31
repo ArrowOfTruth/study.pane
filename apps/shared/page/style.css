@@ -451,13 +451,13 @@ input[type='checkbox']:checked::before {
   flex: 1;
   min-height: 0;
   display: grid;
-  grid-template: auto minmax(0, 1fr) / 74px minmax(0, 1fr);
+  grid-template: auto minmax(0, 1fr) / var(--strip, 74px) minmax(0, 1fr);
   gap: 0 18px;
   padding: 0 22px;
 }
 
 body:not(.big) .app:has(> #fit:not([hidden])) {
-  grid-template-columns: 74px minmax(0, 6fr) minmax(505px, 7fr);
+  grid-template-columns: var(--strip, 74px) minmax(0, 6fr) minmax(505px, 7fr);
 }
 
 .rail {
@@ -482,10 +482,9 @@ body:not(.big) .app:has(> #fit:not([hidden])) {
 }
 
 [data-shape='large']:not(.big) .app:has(> #fit:not([hidden])) {
-  grid-template: auto calc(var(--upper, 44) * 1%) minmax(0, 1fr) / 74px minmax(
-      0,
-      1fr
-    );
+  grid-template:
+    auto calc(var(--upper, 44) * 1%) minmax(0, 1fr) / var(--strip, 74px)
+    minmax(0, 1fr);
 
   > .rail {
     grid-area: 1 / 1 / 4 / 2;
@@ -904,6 +903,7 @@ button.what {
 
 /* text set larger on the device: a name is never cut */
 [data-text='large'] .t {
+  display: block;
   -webkit-line-clamp: none;
 }
 
@@ -2344,7 +2344,7 @@ button.what:hover {
   }
 } /* "Prac 1" */
 
-@container day (max-width: 68px) {
+@container day (max-width: 68px) or ((max-width: 108px) and style(--much: 1)) {
   .entry {
     letter-spacing: -0.03em;
   }
@@ -2893,7 +2893,7 @@ button.left3:hover {
   }
 }
 
-@container fit (max-width: 480px) {
+@container fit (max-width: 480px) or ((max-width: 900px) and style(--much: 1)) {
   .days {
     display: block;
     border-top: 0;
@@ -5630,5 +5630,178 @@ input[type='range']:focus-visible {
     inset: auto auto calc(100% + 2px) 50%;
     width: 2px;
     height: 14px;
+  }
+}
+
+/* text set larger on the device (shape.ts says how much: --larger is 2 for twice as large, and --much is 1 from half as large again). What holds words grows with them, or they go on on another line */
+[data-text='large'] {
+  --large: 1;
+  --strip: minmax(74px, max-content);
+
+  /* the strip of chapters, and on a phone the list of them */
+  nav .fold {
+    padding-inline: 10px;
+  }
+
+  nav .unit .t {
+    white-space: normal;
+  }
+
+  .tabs,
+  .over3,
+  section :is(h2, h3, .folds) {
+    flex-wrap: wrap;
+  }
+
+  /* how much of a chapter is completed: under its arc */
+  .arc {
+    width: max-content;
+    min-width: 96px;
+  }
+
+  .arc svg {
+    width: 96px;
+    margin: 0 auto;
+  }
+
+  .arc span {
+    position: static;
+  }
+
+  /* the calendar */
+  .wholemonth {
+    --week: max(140px, 100px * var(--larger));
+  }
+
+  .day .no {
+    min-width: calc(20px * var(--larger));
+    height: calc(20px * var(--larger));
+  }
+
+  .oneday {
+    grid-template-columns: calc(24px + 20px * var(--larger)) minmax(0, 1fr);
+  }
+
+  .dayname .no {
+    min-width: calc(28px * var(--larger));
+    height: calc(28px * var(--larger));
+  }
+
+  .small3 button {
+    width: 100%;
+    height: auto;
+    min-height: 46px;
+    border-radius: 14px;
+  }
+
+  .ask:not(.menu) {
+    width: calc(370px * var(--larger));
+  }
+
+  .allnotes .either {
+    flex-wrap: wrap;
+    border-radius: 24px;
+  }
+
+  .pickfrom .row.line,
+  .class2 .row.line {
+    flex: none;
+    flex-wrap: wrap;
+    height: auto;
+    row-gap: 0;
+  }
+
+  :is(.pickfrom, .class2) .row.line > .t {
+    flex: 1 0 calc(100% - 100px);
+    min-width: 0;
+  }
+
+  :is(.pickfrom, .class2) .row.line > .num:last-child:not(strong) {
+    flex: 1 0 100%;
+    padding-left: 26px;
+  }
+
+  /* a topic's flashcards: how many are ready goes under its name */
+  .row.sec:has(> .how1) {
+    flex-wrap: wrap;
+    row-gap: 2px;
+  }
+
+  .row.sec > .how1 {
+    flex: 1 0 100%;
+    grid-column: 2 / -1;
+    text-align: left;
+  }
+
+  .ask select,
+  .picks select {
+    min-width: 0;
+    text-overflow: ellipsis;
+  }
+
+  /* a heading is never narrower than its longest word: what's beside it goes under it */
+  .calhead .what {
+    min-width: min-content;
+  }
+
+  &:not([data-shape='small']) .calhead .picks {
+    flex-basis: 100%;
+    min-width: 0;
+  }
+
+  /* the flashcards */
+  .now2 .what p:first-child {
+    white-space: normal;
+  }
+
+  .place1 {
+    grid-template-columns: minmax(58px, max-content) minmax(0, 1fr) auto;
+  }
+
+  .kind1 {
+    padding-inline: 6px;
+  }
+
+  .words {
+    flex-wrap: wrap;
+  }
+
+  .words .what {
+    flex-basis: 60%;
+  }
+
+  #resume {
+    white-space: normal;
+  }
+}
+
+@container fit (max-width: 480px) and style(--large: 1) {
+  .grades:not(.one1, .said) {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .grades .btn:first-child {
+    grid-column: auto;
+    margin-right: 0;
+  }
+}
+
+/* a day's column is narrow: its words grow only until they'd break */
+@container day (max-width: 108px) and style(--large: 1) {
+  .day .entry {
+    font-size: min(10.5px, 18px / var(--larger));
+  }
+}
+
+@container day (max-width: 60px) and style(--large: 1) {
+  .day .entry {
+    font-size: min(10.5px, 13.5px / var(--larger));
+  }
+}
+
+/* half of a tablet held upright: a line's buttons go under its name, which has the whole width */
+@container piece (max-width: 440px) and style(--much: 1) {
+  .row.sec > .acts {
+    grid-column: 2 / -1;
   }
 }
