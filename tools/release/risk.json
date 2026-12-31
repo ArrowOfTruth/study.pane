@@ -15,6 +15,7 @@
         "apps/android/kotlin/study/pane/app/Drive.kt",
         "apps/android/kotlin/study/pane/app/DriveActivity.kt",
         "apps/android/kotlin/study/pane/app/Edge.kt",
+        "apps/android/kotlin/study/pane/app/Erased.kt",
         "apps/android/kotlin/study/pane/app/Favorites.kt",
         "apps/android/kotlin/study/pane/app/Files.kt",
         "apps/android/kotlin/study/pane/app/Finder.kt",

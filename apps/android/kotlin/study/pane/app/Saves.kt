@@ -71,7 +71,8 @@ internal class Saves(private val desk: Desk, private val ground: Ground) {
   fun isBusy(): Boolean = isWriting || after != null
 
   /** Says whether something goes on by itself, until it's saved or has failed. */
-  fun isUnderWay(): Boolean = isBusy() || isWaking || main.hasCallbacks(again)
+  fun isUnderWay(): Boolean =
+    isBusy() || isWaking || desk.sheet.isTakingOut() || main.hasCallbacks(again)
 
   /** Says whether everything is in the file. */
   fun isDone(): Boolean = !isBusy() && !isUnsaved
@@ -89,7 +90,7 @@ internal class Saves(private val desk: Desk, private val ground: Ground) {
     val isLate = now - firstInk > LONGEST && desk.rest.isStill(NEAR)
     if (isPause || isLate) {
       save()
-    } else if (!isWriting) {
+    } else if (!isWriting && !sheet.isTakingOut()) {
       ground.say(screen.getString(R.string.not_saved))
     }
   }
@@ -125,9 +126,12 @@ internal class Saves(private val desk: Desk, private val ground: Ground) {
       wake()
       return
     }
-    isWriting = true
     isUnsaved = true
     ground.say(screen.getString(R.string.saving))
+    // You can write meanwhile. If you leave there's nothing to write, so then it's all done at once
+    val isNow = after != null || !screen.isFront
+    if (sheet.takesOut(isNow) { save() }) return
+    isWriting = true
     if (undo == null) apply() else undo.before(::apply)
   }
 

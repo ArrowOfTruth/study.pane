@@ -1,11 +1,13 @@
 package study.pane.app
 
+import android.annotation.SuppressLint
 import android.graphics.RectF
 import android.util.Log
 import androidx.pdf.annotation.content.HighlightAnnotation
 import androidx.pdf.annotation.content.KeyedPdfAnnotation
 import androidx.pdf.annotation.content.PathPdfObject
 import androidx.pdf.annotation.content.PdfAnnotation
+import androidx.pdf.annotation.content.RemoveDraftEditOperation
 import androidx.pdf.annotation.content.StampAnnotation
 import androidx.pdf.annotation.history.AnnotationRecordsHistoryImpl
 import androidx.pdf.annotation.history.AnnotationRecordsHistoryManager
@@ -223,6 +225,21 @@ internal class History(private val model: EditableDocumentViewModel) {
       draw()
     }
   }
+
+  /**
+   * Gives what you erased that the next save has to take out of the PDF: by page, what each is
+   * called there, those that were erased first at the start.
+   */
+  @SuppressLint("VisibleForTests") // the library has these of its drafts for its own tests
+  fun erased(): Map<Int, List<String>> =
+    asked("erased") {
+        (part("operationsTracker") as AnnotationOperationsTracker)
+          .getModificationsSnapshot()
+          .operations
+          .filterIsInstance<RemoveDraftEditOperation>()
+          .groupBy({ it.pageNum }) { it.id }
+      }
+      .orEmpty()
 
   // ---- what it asks of the library
 

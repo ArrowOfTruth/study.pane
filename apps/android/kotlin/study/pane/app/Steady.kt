@@ -56,6 +56,9 @@ import kotlinx.coroutines.withTimeoutOrNull
 @RequiresExtension(extension = Build.VERSION_CODES.S, version = WkshtActivity.NEEDS)
 @SuppressLint("VisibleForTests") // the library has these of its drafts for its own tests
 internal class Steady(private val real: SandboxedPdfDocument) : EditablePdfDocument by real {
+  /** How long it took to take some out, and to find what's left again, in ms. */
+  data class Took(val out: Long, val find: Long)
+
   /** What the PDF was given, and what was on those pages before, by the names it goes by there. */
   private data class Step(val draft: EditsDraft, val was: Strokes)
 
@@ -83,6 +86,16 @@ internal class Steady(private val real: SandboxedPdfDocument) : EditablePdfDocum
 
   /** What the screen was told is on each page, since the PDF was last changed. */
   private val told = mutableMapOf<Int, List<KeyedPdfAnnotation>>()
+
+  /**
+   * What's out of the PDF already, by page and by the names the screen knows (take).
+   *
+   * The screen isn't told: until the save is done, those pages are given as they were before.
+   */
+  private val taken = mutableMapOf<Int, Set<String>>()
+
+  /** A page is read, or something is taken out of it: never both at once. */
+  private val still = Mutex()
 
   /**
    * What a stroke the screen knows is called in the program that's there now, when it's another.
@@ -151,6 +164,7 @@ internal class Steady(private val real: SandboxedPdfDocument) : EditablePdfDocum
       of = real,
       to = BatchPdfAnnotationsProcessor(now),
     )
+    synchronized(told) { taken.clear() } // that's not in the file, so all of it is there again
     for (step in steps) {
       val there = step.was.mapValues { (page, was) -> called(now, page, was) }
       val same = step.draft.by(there)
@@ -287,6 +301,13 @@ internal class Steady(private val real: SandboxedPdfDocument) : EditablePdfDocum
    * any other failure there would end the app.
    */
   override suspend fun getAnnotationsForPage(pageNum: Int): List<KeyedPdfAnnotation> =
+    synchronized(told) { before(pageNum) }
+      ?: still.withLock { synchronized(told) { before(pageNum) } ?: given(pageNum) }
+
+  /** Gives a page as it was before anything was taken out of it, or nothing when all is there. */
+  private fun before(page: Int): List<KeyedPdfAnnotation>? = told[page]?.takeIf { page in taken }
+
+  private suspend fun given(pageNum: Int): List<KeyedPdfAnnotation> =
     try {
       asked(then = { told(pageNum, it) }) { real.getAnnotationsForPage(pageNum) }
     } catch (e: IOException) {
@@ -312,6 +333,82 @@ internal class Steady(private val real: SandboxedPdfDocument) : EditablePdfDocum
     return its
   }
 
+  /** Gives what's out of the PDF already, by page. */
+  fun taken(): Map<Int, Set<String>> = synchronized(told) { taken.toMap() }
+
+  /** Gives what's still in the PDF of what the screen was told is on a page. */
+  private fun left(page: Int): List<KeyedPdfAnnotation> =
+    synchronized(told) {
+      told[page].orEmpty().filter { it.key !in taken[page].orEmpty() }
+    }
+
+  /** Gives all that's out already as one step, from the last to the first. */
+  private fun ahead(): Step? =
+    synchronized(told) {
+      val was = told.filterKeys { it in taken }
+      val out = was.flatMap { (page, its) ->
+        its
+          .filter { it.key in taken[page].orEmpty() }
+          .asReversed()
+          .map { RemoveDraftEditOperation(it.key, page) }
+      }
+      if (out.isEmpty()) null else Step(EditsDraft(out), was)
+    }
+
+  /**
+   * Takes some of what's erased on a page out of the PDF before the save, beside all else.
+   *
+   * Each is found again by what it looks like: its name is only its place among those that are
+   * left. If anything goes wrong, it's as if none of it had been taken out.
+   */
+  suspend fun take(page: Int, erased: List<String>, most: Int): Took = still.withLock {
+    turn.withLock {
+      if (isGone()) throw DeadObjectException()
+      var isDone = false
+      try {
+        if (page !in taken()) find(page)
+        val there = names.orEmpty()[page].orEmpty()
+        val next = (erased - taken()[page].orEmpty()).take(most).toSet()
+        // From the last to the first, or the next one would have another name by then
+        val out = left(page).map { it.key }.filter { it in next }.asReversed()
+        check(out.isNotEmpty()) { "What's erased isn't there." }
+        val from = SystemClock.uptimeMillis()
+        real.applyEdits(EditsDraft(out.map { RemoveDraftEditOperation(there.getValue(it), page) }))
+        val then = SystemClock.uptimeMillis()
+        synchronized(told) { taken[page] = taken[page].orEmpty() + out }
+        find(page)
+        isDone = true
+        Took(out = then - from, find = SystemClock.uptimeMillis() - then)
+      } finally {
+        if (!isDone) again()
+      }
+    }
+  }
+
+  /** Finds the strokes that are left on a page again, and what each is called now. */
+  private suspend fun find(page: Int) {
+    val left = left(page)
+    val now = called(its ?: throw DeadObjectException(), page, left)
+    check(now.size == left.size) { "Not every stroke of page $page was found again." }
+    val all =
+      names
+        ?: synchronized(told) {
+          told.mapValues { (_, its) -> its.associate { it.key to it.key } }
+        }
+    names = all + (page to now)
+  }
+
+  /** Has the PDF as if nothing had been taken out of it yet: something of that was undone. */
+  suspend fun back() {
+    turn.withLock { again() }
+    wake()
+  }
+
+  /** Has it start again from the last saved file, with what isn't in there yet (begin). */
+  private fun again() {
+    its = null
+  }
+
   /**
    * Puts what was written into the PDF. It never waits, so that nothing is written meanwhile.
    *
@@ -329,20 +426,38 @@ internal class Steady(private val real: SandboxedPdfDocument) : EditablePdfDocum
   private suspend fun applied(draft: EditsDraft): List<String> {
     val pages = draft.operations.filter { it.name != null }.map { it.pageNum }.toSet()
     val was = synchronized(told) { told.filterKeys { it in pages } }
-    val same = names?.let { draft.by(it) } ?: Same(draft, draft.operations.indices.toList())
+    val rest = rest(draft)
+    val same = names?.let { rest.draft.by(it) } ?: rest
     try {
       val done = real.applyEdits(same.draft)
-      steps += Step(draft, was)
+      val left = was.mapValues { (page) -> left(page) }
+      steps += listOfNotNull(ahead(), Step(rest.draft, left))
       synchronized(told) {
         told.clear()
+        taken.clear()
         names = null
       }
       return done
     } catch (e: PdfEditApplyException) {
-      val at = same.places.getOrElse(e.failureIndex) { draft.operations.size }
+      val at = same.places.getOrNull(e.failureIndex)?.let(rest.places::get) ?: draft.operations.size
       steps += Step(draft.splitAt(at).first, was) // it took in as much as this
+      if (taken.isNotEmpty()) again()
       throw if (at == e.failureIndex) e else PdfEditApplyException(at, e.appliedEditIds, e)
     }
+  }
+
+  /** Gives it without what's out of the PDF already. */
+  private fun rest(draft: EditsDraft): Same {
+    val out = taken()
+    val isOut = { its: DraftEditOperation ->
+      its is RemoveDraftEditOperation && its.id in out[its.pageNum].orEmpty()
+    }
+    val rest = draft.operations.withIndex().filterNot { isOut(it.value) }
+    if (draft.operations.size - rest.size != out.values.sumOf { it.size }) {
+      again() // the next save has it back
+      throw IOException("Something that was taken out of the PDF isn't erased any more.")
+    }
+    return Same(EditsDraft(rest.map { it.value }), rest.map { it.index })
   }
 
   @Suppress("MissingUseCall") // the save closes it
