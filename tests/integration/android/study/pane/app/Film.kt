@@ -101,7 +101,7 @@ internal class Film(private val on: Inside) {
     val said = Its(vid).get<Said>("said")
     check(said.any()) { "there are no captions" }
     for (size in listOf(Said.NAMES.lastIndex, 0, 2)) {
-      on.press("Captions")
+      on.press("CC, captions")
       on.press(Said.NAMES[size])
       on.wait("the captions are ${Said.NAMES[size]}") { said.size() == size }
     }
@@ -129,12 +129,12 @@ internal class Film(private val on: Inside) {
     on.wait("it's near its middle") { Its(vid).ask<Int>("now") in 15_000..25_000 }
     val speeds =
       List(6) {
-        on.press("Speed")
+        on.press("${Its(vid).get<TextView>("speed").text}, speed")
         Its(vid).get<MediaPlayer>(PLAYER).playbackParams.speed == Its(vid).ask<Float>("rate")
       }
     check(plays() && speeds.all { it }) { "it plays on as fast as before" }
-    on.press("10 seconds ahead")
-    on.press("10 seconds back")
+    on.press("+10 seconds")
+    on.press("\u221210 seconds")
   }
 
   /** In a narrow window the timeline has the room: only where it is shows, and not its length. */

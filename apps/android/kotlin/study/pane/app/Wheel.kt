@@ -21,6 +21,7 @@ internal class Wheel(context: Context) : View(context) {
 
   init {
     contentDescription = "Any color"
+    accessibilityDelegate = Look.Button
   }
 
   /** Shows the pen's color in its middle, or only that there are more. */

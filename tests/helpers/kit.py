@@ -41,9 +41,10 @@ from device import (
     SLOW,
     VID2,
     WKSHT,
-    adb,
+    memory,
     own,
     push,
+    read,
     sh,
     shot,
     small,
@@ -65,7 +66,7 @@ def md5(b: bytes) -> str:
 
 def local(path: str | Path = WKSHT) -> bytes:
     """Return a file as it's on the virtual tablet."""
-    return adb('exec-out', f"cat '{ROOT}/{path}'")
+    return read(f'{ROOT}/{path}')
 
 
 def red(p: tuple[int, int, int]) -> bool:
@@ -102,7 +103,7 @@ def paper(
 
 def saved(path: str = WKSHT) -> pymupdf.Document:
     """Open the PDF as it's saved on the virtual tablet."""
-    data = adb('exec-out', f'cat {ROOT}/{path}')
+    data = read(f'{ROOT}/{path}')
     try:
         return pymupdf.open(stream=data, filetype='pdf')
     except pymupdf.FileDataError:
@@ -507,7 +508,10 @@ def look_now(ask: str = '') -> str:
         for its in answer:
             line = its.rstrip(b'\r\n')
             if line == b'end':
-                return b'\n'.join(says).decode(errors='replace').strip()
+                said = b'\n'.join(says).decode(errors='replace').strip()
+                if not memory.readouts or memory.readouts[-1] != said:
+                    memory.readouts.append(said)
+                return said
             says.append(line)
     except OSError:
         pass

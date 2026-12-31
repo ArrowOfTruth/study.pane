@@ -6,7 +6,7 @@
 import {apart} from './apart.ts';
 import {app, state} from './app.ts';
 import {plural} from './chapters.ts';
-import {el, icon} from './el.ts';
+import {aloud, el, icon} from './el.ts';
 import {menus} from './menus.ts';
 import {act, enlarge, fit, focusFirst, look, there, whereNow} from './panel.ts';
 import {parts} from './parts.ts';
@@ -102,10 +102,12 @@ function sync() {
   }
   told = 'Syncing';
   draw();
+  aloud([told]);
   const say = (says: string) => {
     told = says || '';
     draw();
     if (told) {
+      aloud([told]);
       setTimeout(() => {
         told = '';
         draw();

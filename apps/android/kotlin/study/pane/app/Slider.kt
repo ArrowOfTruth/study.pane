@@ -45,6 +45,7 @@ internal class Slider(context: Context, name: String, private val set: (Int) -> 
     word(size = 24f).apply {
       text = sign
       contentDescription = name
+      accessibilityDelegate = Look.Button
       setOnClickListener {
         val to = bar.progress + by
         if (to in 0..bar.max) set(to)

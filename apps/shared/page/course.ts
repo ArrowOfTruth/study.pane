@@ -5,7 +5,16 @@
 // (the user's choice, 2026.12.25).
 import {app, on as current, state} from './app.ts';
 import {SIDES, WHOLE, plural, sidesOf} from './chapters.ts';
-import {NEXT, byName, el, focused, icon, its as targetOf, one} from './el.ts';
+import {
+  NEXT,
+  aloud,
+  byName,
+  el,
+  focused,
+  icon,
+  its as targetOf,
+  one,
+} from './el.ts';
 import {enlarge, fit} from './panel.ts';
 import {parts} from './parts.ts';
 import {study} from './study.ts';
@@ -45,6 +54,7 @@ async function draw(): Promise<HTMLElement | Wrong> {
     return {wrong: all?.wrong || says, of: null};
   }
   const root = el('div.cal.course');
+  const none = () => `Nothing on this map has "${find}".`;
   const body = () => {
     const side = current().s || sidesOf(c)[0];
     const words1 = find.toLowerCase().split(/\s+/).filter(Boolean);
@@ -105,6 +115,7 @@ async function draw(): Promise<HTMLElement | Wrong> {
     const card = ({ch, u, topics}: Shows) => {
       const k = keyOf(ch, u);
       const on = words1.length > 0 || !closed.has(k);
+      const isOn = !!u && u.path === current().u?.path;
       const label = `${ch.pre || 'Ch '}${ch.c}`;
       const its: NonNullable<MapChapter['parts']> = ch.parts?.length
         ? ch.parts
@@ -112,12 +123,13 @@ async function draw(): Promise<HTMLElement | Wrong> {
       return el(
         'div.card3',
         el(
-          `div.chap${u && u.path === current().u?.path ? '.on' : ''}`,
+          `div.chap${isOn ? '.on' : ''}`,
           el(
             u ? 'button.what' : 'div.what',
             {
               'data-k': `cg${k}`,
               title: 'Go to this chapter',
+              ...(isOn && {'aria-current': 'true'}),
               onclick: u
                 ? () => {
                     if (state.big) enlarge(false);
@@ -199,13 +211,16 @@ async function draw(): Promise<HTMLElement | Wrong> {
       ...cols.map(({g, chs}) =>
         el('section', el('h3', g.h), ...chs.map(x => card(x))),
       ),
-      ...(cols.length
-        ? []
-        : [el('p.soft', `Nothing on this map has "${find}".`)]),
+      ...(cols.length ? [] : [el('p.soft', none())]),
     );
     if (at) {
       byName(at, root)?.focus({preventScroll: true});
     }
+  };
+  /** Tell a screen reader how much your search found: you're still in its box. */
+  const found = () => {
+    const n = root.querySelectorAll('.topic').length;
+    aloud(find.trim() ? [n ? plural(n, 'topic') : none()] : []);
   };
   root.append(
     parts.head(
@@ -220,6 +235,7 @@ async function draw(): Promise<HTMLElement | Wrong> {
         oninput: e => {
           find = targetOf(e, HTMLInputElement).value;
           body();
+          found();
         },
         onkeydown: e => {
           if (e.key === 'Escape' && find) {
@@ -227,6 +243,7 @@ async function draw(): Promise<HTMLElement | Wrong> {
             find = '';
             targetOf(e, HTMLInputElement).value = '';
             body();
+            found();
           }
         },
       }),
