@@ -6,7 +6,7 @@ A program writes this from the commits (`tools/release/changelog.py`), so don't 
 
 ## [Unreleased]
 
-Reason: the pane itself changed.
+Reason: it corrects what could be lost: what you write right after you turn the tablet, or while the app's window changes size.
 
 ### Added
 
@@ -14,7 +14,9 @@ Reason: the pane itself changed.
 
 ### Fixed
 
-- Get the tools' environment before it's needed, and only once at a time
+- pens: A stroke also gets to its page right after a wksht opens
+- pens: The app doesn't stand still for 3 seconds when the screen is split
+- pens: What you write after the tablet was turned gets to its page
 - reading: Bring a PDF's bar back however soon you leave Present
 - syncing: Say in Settings when a file waits for your choice
 - syncing: Take nothing away in OneDrive when no course is left here
