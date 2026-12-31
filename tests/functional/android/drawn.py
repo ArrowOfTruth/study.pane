@@ -715,6 +715,11 @@ def choice_drawn() -> None:
         assert not microsoft.wrong, microsoft.wrong
 
 
+def questions() -> str:
+    """Return what the app asks about, or nothing while it's just writing that down."""
+    return kept('sync').get('asks', '')
+
+
 def choice_late() -> None:
     """Say so when a choice about a wksht comes too late, since another device was faster.
 
@@ -748,11 +753,11 @@ def choice_late() -> None:
                     sh(f'am start -W -n {APP}/.MainActivity')
                     says('changed in two places', 90)
                     settle(2)
-                    asks = kept('sync')['asks']
+                    asks = until(questions, "the app's questions")
                     now = mine if how == 'settled' else theirs + b'% again\n'
                     microsoft.put(WKSHT, now)
                     asked('[(pane.sync(true),1)]')  # at once, and not in a minute
-                    until(lambda a=asks: kept('sync')['asks'] != a, 'the app hearing of it', 90)
+                    until(lambda a=asks: questions() not in {'', a}, 'the app hearing of it', 90)
                     reply('Keep both')
                     until(lambda w=words: said(w), f'"{words}"', 5)
                     shot(f'{how}.{name}')
