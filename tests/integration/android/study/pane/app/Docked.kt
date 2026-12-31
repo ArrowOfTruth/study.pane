@@ -138,7 +138,7 @@ internal class Docked(private val on: Inside) {
     val book = book(screen)
     val desk = checkNotNull(screen.desk)
     val meets = { what: String, does: () -> Unit, isSo: () -> Boolean ->
-      on.wait("both at rest") { Its(desk.together).find("sent") == null }
+      on.wait(AT_REST) { Its(desk.together).find("sent") == null }
       on.main { desk.rest.forget() }
       on.main(does)
       on.wait(what, isSo)
@@ -176,8 +176,8 @@ internal class Docked(private val on: Inside) {
       rested(desk)
       on.main {
         if (!isSo()) {
-          val book = desk.side.film as? Book
-          wrong += "$what: the book is at ${book?.now()}, and the wksht at ${desk.sheet.page() + 1}"
+          val book = (desk.side.film as? Book)?.now() ?: "no page"
+          wrong += "$what: the book is at $book, and the wksht at ${desk.sheet.page() + 1}"
         }
       }
     }
@@ -211,11 +211,11 @@ internal class Docked(private val on: Inside) {
     check(wrong.isEmpty()) { wrong.joinToString("\n", prefix = "\n") }
   }
 
-  private fun book(desk: Desk): Book = desk.side.film as Book
+  private fun book(desk: Desk): Book = checkNotNull(desk.side.film) as Book
 
   /** Waits until neither is on its way anymore, and what comes of that is done. */
   private fun rested(desk: Desk) {
-    on.wait("both at rest") { Its(desk.together).find("sent") == null }
+    on.wait(AT_REST) { Its(desk.together).find("sent") == null }
     SystemClock.sleep(FITS)
     on.wait("both at rest again") { Its(desk.together).find("sent") == null }
   }
@@ -230,7 +230,7 @@ internal class Docked(private val on: Inside) {
     check(!WkshtActivity.take(Inside.WKSHT) { error("it was only just touched") })
     rests(first)
     check(!WkshtActivity.take(Inside.WKSHT) { false }) { "it opened again for nothing" }
-    on.wait("both at rest") { Its(desk.together).find("sent") == null }
+    on.wait(AT_REST) { Its(desk.together).find("sent") == null }
     on.main { desk.sheet.go(LEFT_AT) }
     on.wait("the book at the same part") { beside.now() == LEFT_AT + 1 }
     on.main {
@@ -432,6 +432,7 @@ internal class Docked(private val on: Inside) {
 
     /** How long the other one may take to be at the same part, in ms. */
     private const val SOON = 6000L
+    private const val AT_REST = "both at rest"
     const val OTHER = "test.999|vid:bbbbbbbbbbb"
     private const val WITH = "wksht"
 
