@@ -10,6 +10,7 @@ Reason: the pane itself changed.
 
 ### Fixed
 
+- pages: Draw the page again only once the finger of a swipe is up
 - calendar: Let an exam's flashcards button go on to a second line
 - flashcards: Say wherever they show that their list can't be read
 - windows: Save and read the folder before the Sync button signs you in
