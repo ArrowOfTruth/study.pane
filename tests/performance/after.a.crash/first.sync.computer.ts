@@ -71,7 +71,8 @@ drive.download = async (id: string, to: string) => {
   } finally {
     await out.close();
   }
-  if (how === 'each' || (how === 'small' && b.length < 100_000)) await flush(to);
+  if (how === 'each' || (how === 'small' && b.length < 100_000))
+    await flush(to);
 };
 const busy = () => {
   const t = os.cpus().map(c => c.times);
@@ -130,5 +131,7 @@ for (const [way, x] of Object.entries(got)) {
   );
 }
 if (read.length) {
-  console.log(`reading every file again to compare it: middle ${middle(read)} ms`);
+  console.log(
+    `reading every file again to compare it: middle ${middle(read)} ms`,
+  );
 }

@@ -85,7 +85,11 @@ async function same(at = os.tmpdir()) {
   const root = path.join(d, 'r');
   fs.mkdirSync(root);
   const drive = new Fake(() => 0.9);
-  drive.put(`${T}/kite.101/agent/course/course.json`, Buffer.from('{}'), 1.7e12);
+  drive.put(
+    `${T}/kite.101/agent/course/course.json`,
+    Buffer.from('{}'),
+    1.7e12,
+  );
   drive.put(
     `${T}/${OWN}`,
     Buffer.from(JSON.stringify({course: 'kite.101', items: items(1), log: []})),
@@ -109,7 +113,8 @@ async function same(at = os.tmpdir()) {
   const good = (p: string, b?: Buffer) => {
     if (!b) return 'gone';
     if (!b.length) return 'EMPTY';
-    if (p === PAGE) return b.toString().endsWith('<end>\n') ? 'whole' : 'CUT SHORT';
+    if (p === PAGE)
+      return b.toString().endsWith('<end>\n') ? 'whole' : 'CUT SHORT';
     try {
       JSON.parse(b.toString());
       return 'whole';
@@ -163,8 +168,8 @@ async function stopped(times: number, isHeld = false) {
       await wait(400 + Math.random() * 300);
       child.kill('SIGKILL');
       await new Promise(resolve => {
-          child.once('close', resolve);
-        });
+        child.once('close', resolve);
+      });
       if (holder) {
         holder.kill();
         await new Promise(resolve => {
@@ -214,8 +219,8 @@ async function full(at: string) {
     await Promise.race([
       wait(3000),
       new Promise(resolve => {
-          child.once('close', resolve);
-        }),
+        child.once('close', resolve);
+      }),
     ]);
     child.kill('SIGKILL');
     const here = x.here(p);
