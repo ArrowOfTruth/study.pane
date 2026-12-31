@@ -491,7 +491,8 @@ const WITH: Partial<
       const problems: string[] = [];
       try {
         const text = device.text(`${CARDS}cards.json`);
-        if (text) list = readOwn(text);
+        // an empty one is damaged. Without a stamp, there's none yet
+        if (text || device.cardStamp()) list = readOwn(text);
       } catch (e) {
         problems.push(`The list of flashcards can't be read (${wordsOf(e)}).`);
       }
