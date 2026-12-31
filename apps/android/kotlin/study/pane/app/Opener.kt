@@ -10,7 +10,9 @@ import android.content.DialogInterface.BUTTON_POSITIVE
 import android.content.Intent
 import android.os.Build
 import android.os.SystemClock
+import android.view.View
 import android.view.ViewConfiguration
+import android.widget.ScrollView
 import android.widget.Toast
 import androidx.core.net.toUri
 import java.io.File
@@ -405,6 +407,25 @@ internal object Opener {
       Look.glass(window, fill, edge)
     }
     dialog.show()
+    allButtons(dialog)
+  }
+
+  /**
+   * Gives a question's buttons all of their room, so none is out of sight: its text scrolls.
+   *
+   * With large text they're one under the other, and Android itself then only keeps room for one
+   * and a half. What they need is looked at before each picture, since it's another one once the
+   * device is turned.
+   */
+  private fun allButtons(dialog: AlertDialog) {
+    val row = dialog.getButton(BUTTON_POSITIVE).parent as? View
+    val room = row?.parent as? ScrollView ?: return
+    room.isFillViewport = false // or the row stays as high as it once was
+    room.viewTreeObserver.addOnPreDrawListener {
+      val isRight = room.minimumHeight == row.height
+      if (!isRight) room.minimumHeight = row.height
+      isRight
+    }
   }
 
   /** Closes a screen with no animation: as the last thing it does. */

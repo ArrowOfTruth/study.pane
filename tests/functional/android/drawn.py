@@ -25,6 +25,7 @@ from device import (
     shot,
     size,
     small,
+    tablet,
     until,
 )
 from drive import Microsoft, drive, newer_app, settled
@@ -544,11 +545,36 @@ def form(its: tuple[int, int, int] | None, scale: str) -> Generator[None]:
         size()
 
 
-def before_class(questions: int = 0) -> None:
+def buttons_whole(form_: str) -> None:
+    """Check that a question shows each of its buttons whole, and take a picture.
+
+    Also when a phone with large text is turned on its side, and back.
+    """
+
+    def whole() -> bool:
+        on = dump()
+        at: list[int] = []
+        for name in ('Compare', 'Later', 'Keep both'):
+            its = re.search(rf' text="{name}"[^>]*bounds="\[\d+,(\d+)\]\[\d+,(\d+)\]"', on)
+            at.append(int(its[2]) - int(its[1]) if its else 0)
+        # one that's cut off is lower than the others, and one out of sight isn't there
+        return min(at) > 0 and max(at) - min(at) <= 1
+
+    for turned in (0, 1, 0) if form_.endswith('large') else (0,):
+        sh(f'wm user-rotation lock {turned}')
+        until(lambda t=turned: shot().size == (tablet.w, tablet.h)[:: -1 if t else 1], 'turned')
+        settle(2)
+        name = f'question.{form_}{".on.its.side" if turned else ""}'
+        shot(name)
+        until(whole, f'every button of {name}', 15)
+
+
+def before_class(questions: int = 0, form_: str = '') -> None:
     """Open the app anew, at that minute, and put off what it asks about.
 
     questions: how many files changed in two places. It asks about each of them once, and about the
     next one only when the one before is closed.
+    form_: how the screen is called, to look at the questions' buttons too.
     """
     sh(f'am force-stop {APP}; date {MINUTE}; am start -W -n {APP}/.MainActivity')
     put_off: list[str] = []
@@ -559,6 +585,8 @@ def before_class(questions: int = 0) -> None:
 
     for n in range(1, questions + 1):
         put_off.append(until(another, f'question {n} of {questions}', 60))
+        if form_:
+            buttons_whole(form_)
         reply('Later')
     says('Start notes', 60)
     settle(3)
@@ -639,7 +667,8 @@ def choice_drawn() -> None:
     """Check that a file that changed in two places waits for your choice, and not for OneDrive.
 
     The Sync button, its menu, and Settings say so, on a tablet and on a phone, also with the text
-    twice as large. Alone, together with what really has to go, and two of them.
+    twice as large. Alone, together with what really has to go, and two of them. The question
+    itself shows each of its buttons whole.
     """
     one, two = '1 file waits for your choice.', '2 files wait for your choice.'
     goes = '2 files wait to go to OneDrive.'
@@ -655,7 +684,7 @@ def choice_drawn() -> None:
         def looks(state: str, says_: list[str], questions: int = 1, fault: str = '') -> None:
             for name, screen_, scale in FORMS:
                 with form(screen_, scale):
-                    before_class(questions)
+                    before_class(questions, name if state == 'one' else '')
                     button_says(state, name, 'Not synced', [*says_, *menu])
                     settings_say(state, name, [fault, *says_])
 
