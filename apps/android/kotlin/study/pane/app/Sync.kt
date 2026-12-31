@@ -316,8 +316,6 @@ internal object Sync {
 
   /** Says how it is, for the main screen's page (apps/android/page/tablet.ts). */
   fun status(context: Context): String {
-    val asks = Asks.all(context)
-    val open = asks.keys().asSequence().count { asks.optJSONObject(it)?.has("pick") == false }
     return JSONObject()
       .put("on", Drive.signedIn(context))
       .put("ready", Store.ready(context))
@@ -325,8 +323,8 @@ internal object Sync {
       .put("doing", doing)
       .put(LAST, last(context))
       .put(TROUBLE, trouble(context))
-      .put("waiting", Asks.waiting(context).size)
-      .put("asks", open)
+      .put("waiting", Asks.going(context).size)
+      .put("asks", Asks.open(context).size)
       .toString()
   }
 

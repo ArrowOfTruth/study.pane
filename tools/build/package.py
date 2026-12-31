@@ -41,13 +41,13 @@ import subprocess
 import sys
 import tempfile
 import time
-import urllib.request
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'tests/helpers'))
 import build_pages
+import downloads
 import installed
 import passed_tests as tested
 import updates
@@ -278,10 +278,8 @@ def setup(to: Path, version: str, pane: str, program: Path, quick: bool = False)
         )
         (work / 'package.json').write_text(json.dumps(said))
         npm = sure(shutil.which('npm'))
-        subprocess.run(
-            [npm, 'ci', '--ignore-scripts', '--no-audit', '--no-fund'], cwd=work, check=True
-        )
-        subprocess.run(
+        downloads.must([npm, 'ci', '--ignore-scripts', '--no-audit', '--no-fund'], 4, cwd=work)
+        downloads.must(  # it gets parts of its own, too
             [
                 'node',
                 'node_modules/electron-builder/cli.js',
@@ -293,8 +291,8 @@ def setup(to: Path, version: str, pane: str, program: Path, quick: bool = False)
                 '--publish',
                 'never',
             ],
+            6,
             cwd=work,
-            check=True,
         )
     f = to / NAMES[0]
     print(f'{f}: {f.stat().st_size >> 20} MB, {version}')
@@ -341,11 +339,7 @@ def out(to: Path) -> dict[str, Any]:
     to.mkdir()
     for n in (NAMES[2], NAMES[0]):
         address = f'https://github.com/{REPO}/releases/latest/download/{n}'
-        with (
-            urllib.request.urlopen(address, timeout=60) as its,
-            (to / n).open('wb') as f,
-        ):
-            shutil.copyfileobj(its, f)
+        (to / n).write_bytes(downloads.get(address))
     said: dict[str, Any] = json.loads((to / NAMES[2]).read_text(encoding='utf-8'))['windows']
     f = to / NAMES[0]
     if (f.stat().st_size, tested.sha(f)) != (said['size'], said['sha256']):
@@ -409,7 +403,8 @@ def gh(*a: str, check: bool = True) -> str:
 
 def latest(to: str | Path) -> dict[str, Any]:
     """Return what the newest release says of itself, or nothing."""
-    gh('release', 'download', '-p', 'version.json', '-D', str(to), '--clobber', check=False)
+    what = ('-p', 'version.json', '-D', str(to), '--clobber')
+    downloads.run(['gh', 'release', 'download', *what, '-R', REPO])  # nothing, when none is out
     f = Path(to) / 'version.json'
     return json.loads(f.read_text(encoding='utf-8')) if f.exists() else {}
 

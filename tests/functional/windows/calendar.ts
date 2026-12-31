@@ -1,6 +1,7 @@
 // the calendar: the first view beside a chapter, the classes from schedule.md,
 // what you put on a day, moving it, and its screens without the room for a
 // panel
+import {signedIn} from '../../helpers/drawn.states.ts';
 import {sure} from '../../../apps/shared/rules/sure.ts';
 import type {Shown} from '../../../apps/shared/page/pane.ts';
 import type {ShownReading} from '../../../apps/shared/rules/list.ts';
@@ -10,6 +11,7 @@ export const run: WindowTest['run'] = async t => {
   const {say, calm, until, byKind, js, clock, shot, J} = t;
   const m = sure(await until(() => byKind('main')[0]), 'the main window');
   await until(async () => js<boolean>(m, "!!document.querySelector('.row')"));
+  await signedIn(t, m);
   await js(m, "show('kite.101','lec','kite.101/lec/ch.18')");
   const C = 'kite.101';
   const K = (n: number) => `read:ch.18:hale:18-${n}`;

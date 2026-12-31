@@ -141,6 +141,10 @@ export const run: WindowTest['run'] = async t => {
   m.setBounds(want.main);
   let x = await openAll();
   await calm();
+  // on a busy computer its first picture comes later than its length and size
+  await until(async () =>
+    js<boolean>(x.v, "document.querySelector('video').readyState>=2"),
+  );
   const T = await js<[boolean, number, number]>(
     x.v,
     "(()=>{const v=document.querySelector('video');return [v.paused,v.currentTime,v.readyState]})()",

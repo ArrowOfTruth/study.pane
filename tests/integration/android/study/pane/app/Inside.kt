@@ -168,7 +168,8 @@ internal class Inside : Instrumentation() {
     }
   }
 
-  private fun windows(): List<View> = WindowInspector.getGlobalWindowViews().asReversed()
+  /** Gives every window of the app, the one in front first. */
+  fun windows(): List<View> = WindowInspector.getGlobalWindowViews().asReversed()
 
   /** Finds what has this name or these words, in a view. */
   fun find(view: View, name: String): View? {
@@ -184,6 +185,7 @@ internal class Inside : Instrumentation() {
         "alone" to { on -> Alone(on).run() },
         "film" to { on -> Film(on).run() },
         "choosing" to { on -> Choosing(on).run() },
+        "asking" to { on -> Asking(on).run() },
         "panel" to { on -> Panel(on).run() },
         "reading" to { on -> Reading(on).run() },
         "sharing" to { on -> Sharing(on).run() },
