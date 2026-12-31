@@ -117,6 +117,7 @@ export const run: WindowTest['run'] = async t => {
       say(
         line === button &&
           own.startsWith(`${button}\n`) &&
+          own.includes('This list is from ') &&
           own.replaceAll(/\n+/g, '\n').endsWith(says) &&
           isWarned === (button !== 'Sync' && button !== 'Syncing'),
         `${name}${end}: it says what the drawing says`,

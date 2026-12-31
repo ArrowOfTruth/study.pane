@@ -1,6 +1,6 @@
 // Runs the pane with its windows hidden, and one test in it.
 // ../run.py and windows.ts start it: see there.
-import {BrowserWindow, app, dialog, ipcMain} from 'electron';
+import {BrowserWindow, app, dialog, ipcMain, shell} from 'electron';
 import type {MessageBoxOptions, NativeImage, WebContents} from 'electron';
 import cp from 'node:child_process';
 import fs from 'node:fs';
@@ -127,6 +127,11 @@ app.on('web-contents-created', (_e, w) => {
 });
 app.on('child-process-gone', (_e, d) => say(false, 'process gone', d));
 app.on('render-process-gone', (_e, _w, d) => say(false, 'renderer gone', d));
+// no test opens a page in your browser. One that's about that has its own
+// oxlint-disable-next-line typescript/require-await -- the pane waits for it, as for the real one
+shell.openExternal = async u => {
+  fs.appendFileSync(`${env('PT_LOG')}.console.txt`, `would open ${u}\n`);
+};
 let asked: MessageBoxOptions[] = [];
 let answers: number[] = [];
 Object.assign(dialog, {
