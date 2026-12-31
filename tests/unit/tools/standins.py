@@ -7,11 +7,13 @@ import io
 import os
 import subprocess
 import tempfile
+import threading
 import unittest
 import urllib.error
 import urllib.request
 import warnings
 from collections.abc import Callable, Mapping
+from concurrent.futures import ThreadPoolExecutor
 from email.message import Message
 from pathlib import Path
 from typing import Any, override
@@ -53,6 +55,19 @@ class Case(unittest.TestCase):
         with self.assertRaises(SystemExit) as why:
             what(*a)
         self.assertIn(says, str(why.exception.code))
+
+
+def at_once(what: Callable[[], object]) -> None:
+    """Have two do this at the very same time, and fail if one of them does."""
+    both = threading.Barrier(2)
+
+    def go() -> None:
+        both.wait()
+        what()
+
+    with ThreadPoolExecutor(2) as pool:
+        for one in [pool.submit(go) for _ in range(2)]:
+            one.result()
 
 
 class Commits(Case):

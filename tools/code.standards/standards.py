@@ -349,14 +349,23 @@ def download(url: str) -> bytes:
 
 
 def get_other(name: str) -> None:
-    """Download one of the rest, unless the right one is here already."""
+    """Download one of the rest, unless the right one is here already.
+
+    Two at once would write the same file, so the second waits, and then finds it there.
+    """
+    OTHERS.mkdir(parents=True, exist_ok=True)
+    with alone(OTHERS / f'{name}.lock'):
+        install_other(name)
+
+
+def install_other(name: str) -> None:
+    """Download it, unless another program just did."""
     said, file = lock()[name], other(name)
     if not file.is_file() or fingerprint(file) != said['sha256']:
         url = said['url'].format(version=said['version'])
         content = download(url)
         if hashlib.sha256(content).hexdigest() != said['sha256']:
             sys.exit(f"{url} isn't the file that standards.lock.json names")
-        OTHERS.mkdir(parents=True, exist_ok=True)
         part = file.with_suffix('.part')
         part.write_bytes(content)
         part.replace(file)
