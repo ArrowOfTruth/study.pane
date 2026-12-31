@@ -180,6 +180,7 @@ internal class Inside : Instrumentation() {
         "fitted" to { on -> Fitted(on).run() },
         "sent" to { on -> Fitted(on).sent() },
         "docked" to { on -> Docked(on).run() },
+        "turned" to { on -> Docked(on).turned() },
         "hearing" to { on -> Hearing(on).run() },
         "toolbox" to { on -> Toolbox(on).run() },
         "quiet" to { on -> Quiet(on).run() },
