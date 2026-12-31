@@ -35,7 +35,10 @@ import contextlib
 import io
 import json
 import math
+import os
 import re
+import shutil
+import subprocess
 import sys
 import tempfile
 from collections import Counter
@@ -422,7 +425,101 @@ def test() -> None:
         with contextlib.redirect_stdout(out):
             file.write_text('SA-01\n', encoding='utf-8')
             settle(unit, file, root=d)
+    test_slides_and_picks()
     print('moments.py: all right')
+
+
+def test_slides_and_picks() -> None:
+    """Check slides, a choice made by hand, and what the command says."""
+    import pymupdf  # noqa: PLC0415 - not every environment has it
+
+    with tempfile.TemporaryDirectory() as d:
+        c = Path(d) / 'test.1'
+        at, slides = c / 'agent/lec/ch.01', c / 'source/slides/lec/ch.01/professor'
+        for x in (at / 'flashcards/course', at / 'vids/extracurricular.x', slides):
+            x.mkdir(parents=True)
+        (at / 'flashcards/course/test.1.ch.01.flashcards.md').write_text(
+            '## 01 One\n\n### SA-01\nQ: What does the zorble gland secrete?\nA: **Blinkin**\n\n'
+            '### SA-02\nQ: The zorble gland is which letter a?\nA: **Blinkin**\n',
+            encoding='utf-8',
+        )
+        pdf = pymupdf.open()
+        for title, body in (
+            ('Rivers and mills', 'Barley grows on both banks.'),
+            ('The zorble gland', 'It secretes blinkin at night.'),
+        ):
+            page = pdf.new_page()
+            page.insert_text((72, 80), title, fontsize=28)
+            page.insert_text((72, 200), body, fontsize=12)
+        pdf.save(slides / 'test.1.ch.01.professor.lecture.pdf')
+        pdf.close()
+        stem = at / 'vids/extracurricular.x/test.1.ch.01.extracurricular.x'
+        talk = (
+            'Welcome back to all of you. ' * 20
+            + 'The zorble gland will secrete blinkin. '
+            + 'Next we look at rivers and mills. ' * 40
+            + 'Once more, the zorble gland secretes blinkin. '
+        ).split()
+        Path(f'{stem}.transcript.words.md').write_text(
+            '# Word times\n\n'
+            + ''.join(
+                f'0:{int(n * 0.5 // 60):02}:{n * 0.5 % 60:05.2f} {w}\n' for n, w in enumerate(talk)
+            ),
+            encoding='utf-8',
+        )
+        Path(f'{stem}.transcript.md').write_text(
+            '- Video: <https://youtu.be/abcdefghijk>\n', encoding='utf-8'
+        )
+        unit, file = 'test.1/lec/ch.01', Path(d) / 'how.txt'
+        kept = at / 'flashcards/course/test.1.ch.01.moments.json'
+
+        def say(*args: str) -> subprocess.CompletedProcess[str]:
+            return subprocess.run(
+                [sys.executable, __file__, *args],
+                env={**os.environ, 'STUDY_PANE_COURSES': d},
+                capture_output=True,
+                text=True,
+                encoding='utf-8',
+                check=False,
+            )
+
+        def settled(picks: str) -> dict[str, Any]:
+            file.write_text(picks, encoding='utf-8')
+            done = say('settle', unit, str(file))
+            assert done.returncode == 0, done.stderr
+            return json.loads(kept.read_text(encoding='utf-8'))
+
+        assert say('check').returncode == 1, 'nothing was looked for yet'
+        assert 'slide 1:' in say('suggest', unit).stdout
+        first = settled('* vid slide\n')
+        # the slide that says it, by its own title
+        assert first['SA-01']['slide'] == [
+            'test.1.ch.01.professor.lecture.pdf',
+            2,
+            'The zorble gland',
+        ], first
+        # a part of a picture isn't said in a vid
+        assert 'vid' not in first['SA-02'] and first['SA-02']['slide'][1] == 2, first
+        assert say('check').returncode == 0, say('check').stdout
+        # the other place is taken when it's asked for, and the rest stays
+        other = settled('SA-01 vid 2\n\n')
+        assert abs(other['SA-01']['vid'][1] - first['SA-01']['vid'][1]) > 60, (first, other)
+        assert other['SA-02'] == first['SA-02'], other
+        file.write_text('SA-09\n', encoding='utf-8')
+        assert 'no such flashcard: SA-09' in say('settle', unit, str(file)).stderr
+        # a course that's put away, and one with nothing to look through, are left out
+        for name in ('_old', 'test.2'):
+            deck = Path(d) / name / 'agent/lec/ch.01/flashcards/course'
+            deck.mkdir(parents=True)
+            (deck / f'{name}.ch.01.flashcards.md').write_text(
+                '## 01 One\n\n### SA-01\nQ: Why?\nA: **So**\n', encoding='utf-8'
+            )
+        put_away = Path(d) / '_old/source/slides/lec/ch.01/professor'
+        put_away.mkdir(parents=True)
+        shutil.copy(slides / 'test.1.ch.01.professor.lecture.pdf', put_away)
+        assert say('check').returncode == 0, say('check').stdout
+        assert 'no vid with word times' in say('suggest', 'test.2/lec/ch.01').stdout
+        assert 'moments.py suggest' in say('no such command').stderr
 
 
 def main() -> None:

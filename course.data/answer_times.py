@@ -972,6 +972,84 @@ def test() -> None:
         assert bad == 1 and out.split()[:3] == ['out', 'of', 'date'] and out.count('\n') == 1, out
         answers_of(at('moss')).unlink()
         assert 'NO ANSWERS PDF  moss' in run()[1]
+
+        # a covered figure: each part's page goes where its own labels are said, not the order
+        # they're in. And a slide too short for its pages is shared evenly
+        own_data = c / 'agent/lec/ch.01/wkshts/extracurricular.lark'
+        spoken = c / 'agent/lec/ch.01/vids/extracurricular.lark'
+        for x in (own_data, spoken):
+            x.mkdir(parents=True)
+        (own_data / 'lark.wksht.md').write_text(
+            '## Before\n\n[a](figure:1-1.frame)\n\n## Slide 1: Frame (0:00:00–0:01:59)\n\n'
+            '![a](figure:9-9.gone)\n\n![b](figure:1-1.frame)\n',
+            encoding='utf-8',
+        )
+        (own_data.parent / 'ch.01.figures.json').write_text(
+            json.dumps(
+                {
+                    'pdf': 'source/figures.pdf',
+                    'first_page': 10,
+                    'figures': {
+                        '1-1.frame': {
+                            'page': 10,
+                            'blank': ['spar', 'spool'],
+                            'parts': [[0, 0, 300, 100], [0, 150, 300, 260]],
+                        }
+                    },
+                }
+            ),
+            encoding='utf-8',
+        )
+        with pymupdf.open() as doc:
+            page = doc.new_page()
+            page.insert_text((50, 60), 'spar')
+            page.insert_text((50, 200), 'spool')
+            doc.save(c / 'source/figures.pdf')
+
+        def covered(k: int) -> list[str]:
+            return [
+                f'Slide 1: WKSHT A {k}: Frame (0:00:00–0:01:59)',
+                f'Figure 1-1. The frame (p. 10, part {k} of 2)',
+            ]
+
+        quick = 'WKSHT A {}/2: Quick (0:02:00–0:02:03)'
+        pdf(at('lark'), ['the questions'])
+        pdf(
+            answers_of(at('lark')),
+            covered(1),
+            covered(2),
+            [f'Slide 2: {quick.format(1)}', 'swivel'],
+            [f'Slide 2: {quick.format(2)}', 'thread'],
+        )
+        (spoken / 'lark.transcript.words.md').write_text(
+            ''.join(
+                f'0:{s // 60:02}:{s % 60:02}.50 {"spool" if s < 60 else "spar"}\n'
+                for s in range(2, 118, 4)
+            )
+            + '0:02:00.50 swivel\n0:02:02.50 thread\n',
+            encoding='utf-8',
+        )
+        assert run('lark.wksht.pdf')[0] == 0
+        got = json.loads((own_data / 'lark.wksht.pdf.times.json').read_text(encoding='utf-8'))
+        first, second, third, fourth = (p['at'] for p in got['pages'])
+        assert second[1] <= first[0], 'the part whose label is said first comes first'
+        assert (third, fourth) == ([120, 122], [122, 124]), got
+
+        # a wksht that nothing can be found for is named
+        pdf(answers_of(at('lark')), ['no title'])
+        assert 'NO ANSWER PAGES FOUND  lark' in run('lark.wksht.pdf')[1]
+        pdf(answers_of(at('hale')), ['the first page'])
+        assert 'NO ANSWER PAGES FOUND  hale' in run('hale.wksht.pdf')[1]
+        answers_of(at('hale')).unlink()
+        bad, out = run('hale.wksht.pdf')
+        assert bad == 1 and out.startswith('NO ANSWERS PDF  hale'), out
+        other, its = c / 'agent/lec/ch.01/wkshts/reed', c / 'source/reading/reed'
+        for x in (other, its):
+            x.mkdir(parents=True)
+        (other / 'reed.wksht.md').write_text('a draft\n', encoding='utf-8')
+        (its / 'readme.md').write_text('## ch.02: Another\n', encoding='utf-8')
+        pdf(at('reed'), ['the questions'])
+        assert run('reed.wksht.pdf')[1].startswith('NO READING TABLE  reed')
     print('answer_times.py: all right')
 
 

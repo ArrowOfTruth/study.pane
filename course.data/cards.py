@@ -55,6 +55,8 @@ import io
 import json
 import os
 import re
+import shutil
+import subprocess
 import sys
 import tempfile
 from collections import defaultdict
@@ -404,15 +406,52 @@ def test() -> None:
             ('## 02 Two', '## 02 Too', "aren't those of the Topics table"),
             ('Q: Name it.\n', '', 'needs a question'),
             ('### SA-01\n', '### SA-01\nWell\n', 'text before its question'),
+            ('## 01 One', '### SA-09\nQ: a\nA: b\n\n## 01 One', 'SA-09 is under no topic'),
+            (
+                '### CP-01',
+                '### CP-09',
+                'CP-09: no such question in test.1.ch.01.book.questions.md',
+            ),
         ):
             assert old in text
             file.write_text(text.replace(old, new), encoding='utf-8')
             assert any(what in x for x in check((), d)[1]), (what, check((), d))
+        # a part of a question goes by that question
+        file.write_text(text.replace('### CP-01', '### CP-01.a'), encoding='utf-8')
+        assert check((), d)[1] == [], check((), d)
         file.write_text(text, encoding='utf-8')
+        # another chapter is left alone when one is named, and a course that's put away always
+        for name, unit in (('test.1', 'ch.02'), ('_old', 'ch.01')):
+            other = d / name / 'agent/lec' / unit / 'flashcards/course'
+            other.mkdir(parents=True)
+            (other / f'{name}.{unit}.flashcards.md').write_text(
+                '### SA-01\nQ: a\nA: b\n', encoding='utf-8'
+            )
+        assert check(['test.1/lec/ch.01'], d) == (3, [])
+        bad = check((), d)[1]
+        assert bad and all(x.startswith('test.1/lec/ch.02: ') for x in bad), bad
+
+        def say(*args: str) -> subprocess.CompletedProcess[str]:
+            return subprocess.run(
+                [sys.executable, __file__, *args],
+                env={**os.environ, 'STUDY_PANE_COURSES': temporary},
+                capture_output=True,
+                text=True,
+                encoding='utf-8',
+                check=False,
+            )
+
+        done = say('check', 'test.1/lec/ch.01')
+        assert done.returncode == 0 and '3 flashcards: all right.' in done.stdout, done
+        done = say('check')
+        assert done.returncode == 1 and '3 flashcards: 2 to fix.' in done.stdout, done
+        assert 'cards.py check' in say('no such command').stderr
+        shutil.rmtree(d / 'test.1/agent/lec/ch.02')
         out = d / 'out'
         assert make(d, out, check=True) and not out.exists()
         assert make(d, out) and not make(d, out), 'the second time there is nothing to do'
         got = json.loads((out / 'cards.json').read_text(encoding='utf-8'))
+        assert list(got['courses']) == ['test.1'], 'a course that was put away has no flashcards'
         u = got['courses']['test.1']['test.1/lec/ch.01']
         assert u['topics'] == [['01 One', '1-1, 1-2'], ['02 Two', 'pp. 4-9']], u['topics']
         a, b, c = u['cards']
@@ -438,6 +477,10 @@ def test() -> None:
             'small, and white where it could be seen through'
         )
         i.close()
+        written = one(
+            {'id': 'MC-02', 'Q': ['Which?', '(a) this', '(b) that'], 'A': ['both']}, 0, str
+        )
+        assert written['q'] == 'Which?\n(a) this\n(b) that' and 'o' not in written, written
         Image.new('RGB', (10, 10)).save(home / 'a.png')
         assert make(d, out)
         assert [p.name for p in out.glob('*.jpg')] != [first] and len(

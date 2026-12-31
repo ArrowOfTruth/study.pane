@@ -34,7 +34,9 @@ import hashlib
 import io
 import json
 import math
+import os
 import re
+import subprocess
 import sys
 import tempfile
 import unicodedata
@@ -752,7 +754,128 @@ def test() -> None:
         (cards_ / 'test.1.ch.01.places.json').write_text(json.dumps(got), encoding='utf-8')
         assert 'SA-01' in check(d)[0], 'its words are somewhere else'
         book.cache_clear()
+    test_choosing()
     print('places.py: all right')
+
+
+def made_up_book(c: Path, deck: str) -> Path:
+    """Make a course with one chapter, whose book has a table, a question, and a definition."""
+    import pymupdf  # noqa: PLC0415 - not every environment has it
+
+    at, chapters = c / 'agent/lec/ch.01/flashcards/course', c / 'source/reading/test/chapters'
+    for x in (at, chapters, c / 'agent/course'):
+        x.mkdir(parents=True)
+    (c / 'agent/course/course.json').write_text('{}', encoding='utf-8')
+    (c / 'agent/lec/ch.01/readme.md').write_text(
+        '## Topics\n\n| Topic | Book sections | Covers |\n|---|---|---|\n| 01 One | 1-1 | x |\n',
+        encoding='utf-8',
+    )
+    (chapters.parent / 'readme.md').write_text(
+        '## ch.01: One\n\n| Section | Title | Pages | PDF pages |\n|---|---|---|---|\n| '
+        '1-1 | All | 10-11 | 1-2 |\n',
+        encoding='utf-8',
+    )
+    pdf = pymupdf.open()
+    pdf.new_page()
+    pdf.new_page()
+    table, prose = pdf[0], pdf[1]
+    for y, row in ((100, ('Gland', 'Juice')), (130, ('Zorble gland', 'blinkin'))):
+        table.insert_text((72, y), row[0])
+        table.insert_text((250, y), row[1])
+    # a word in bold that the book sets as a piece of its own
+    wide = pymupdf.get_text_length
+    table.insert_text((72, 300), 'A ')
+    x = pymupdf.Point(72 + wide('A ', 'helv', 11), 300)
+    table.insert_text(x, 'slithy tove', fontname='hebo', morph=(x, pymupdf.Matrix(3)))
+    table.insert_text(
+        (x.x + wide('slithy tove', 'hebo', 11) + 2.5, 300), ' is a badger with a corkscrew nose.'
+    )
+    table.insert_text((72, 400), 'Gardeners fear that a slithy tove digs under every sundial.')
+    prose.insert_text((72, 100), 'Explain how the mimsy node warms the borogoves at night.')
+    prose.insert_text(
+        (72, 160), 'Say what does the mimsy node do for the borogoves as it warms them at night.'
+    )
+    prose.insert_text((72, 220), 'At night the mimsy node warms the borogoves as they sleep.')
+    for n, t in enumerate(
+        [
+            'Hunters walk the hills in autumn and carry',
+            'long nets, heavy boots and bright lanterns.',
+            'The jubjub bird sings only before thunder.',
+            'Nobody in the village has drawn its portrait,',
+            'though many painters have waited all summer',
+            'beside the river with their brushes ready.',
+        ]
+    ):
+        prose.insert_text((72, 400 + 13 * n), t)
+    pdf.save(chapters / 'ch.01.one.pdf')
+    pdf.close()
+    (at / f'{c.name}.ch.01.flashcards.md').write_text(deck, encoding='utf-8')
+    return at / f'{c.name}.ch.01.places.json'
+
+
+def test_choosing() -> None:
+    """Check which spot is chosen, what stays as it was settled, and what the command says."""
+    cards_ = [
+        ('What juice does the zorble gland secrete?', 'blinkin', 'Table 1-1'),
+        (
+            'What does the mimsy node do for the borogoves?',
+            'It **warms** them at night',
+            'Checkpoint 4',
+        ),
+        ('What is the badger with a corkscrew nose?', 'slithy tove', 'Checkpoint 1'),
+        ('When does the jubjub bird sing?', 'only before thunder', 'Checkpoint 2'),
+        ('What is a quasar?', 'A bright galaxy', 'Checkpoint 3'),
+    ]
+    deck = '## 01 One\n\n' + ''.join(
+        f'### SA-0{n}\nQ: {q}\nA: {a}\nSource: Test 1e, {where_}, p. 10\n\n'
+        for n, (q, a, where_) in enumerate(cards_, 1)
+    )
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
+        kept = made_up_book(Path(d) / 'test.1', deck)
+        unit, file = 'test.1/lec/ch.01', Path(d) / 'how.txt'
+
+        def say(*args: str) -> subprocess.CompletedProcess[str]:
+            return subprocess.run(
+                [sys.executable, __file__, *args],
+                env={**os.environ, 'STUDY_PANE_COURSES': d},
+                capture_output=True,
+                text=True,
+                encoding='utf-8',
+                check=False,
+            )
+
+        def spots() -> dict[str, Any]:
+            return json.loads(kept.read_text(encoding='utf-8'))
+
+        assert say('check').returncode == 1, 'no spot yet'
+        assert say('suggest', unit).returncode == 0
+        file.write_text('\nSA-02 yes\n\nSA-03 yes\nSA-04 yes\nSA-05 none never said\n', 'utf-8')
+        done = say('settle', unit, str(file))
+        assert done.returncode == 0, done.stderr
+        got = spots()
+        # a table's cell is marked together with the name in its row
+        assert got['SA-01']['words'] == 'blinkin / Zorble gland', got['SA-01']
+        # what explains it, never the question the book asks
+        assert (
+            got['SA-02']['words'] == 'At night the mimsy node warms the borogoves as they sleep.'
+        ), got
+        # where the book says what it is, with the bold word's line in one piece
+        assert got['SA-03']['words'].startswith('A slithy tove is a badger'), got['SA-03']
+        # of a long paragraph only the sentence that says it
+        assert len(got['SA-04']['at']) == 1 and 'jubjub' in got['SA-04']['words'], got['SA-04']
+        assert got['SA-05']['none'] == 'never said', got['SA-05']
+        assert say('check').returncode == 0, say('check').stdout
+        # a course that's put away is left out
+        made_up_book(Path(d) / '_old', deck)
+        assert say('check').returncode == 0, say('check').stdout
+        # what was settled stays, unless every one is looked for again
+        got['SA-01']['words'] = 'by hand'
+        kept.write_text(json.dumps(got), encoding='utf-8')
+        say('suggest', unit)
+        assert spots()['SA-01']['words'] == 'by hand'
+        say('suggest', unit, '--all')
+        assert spots()['SA-01']['words'] == 'blinkin / Zorble gland'
+        assert 'places.py suggest' in say('no such command').stderr
 
 
 def main() -> None:
