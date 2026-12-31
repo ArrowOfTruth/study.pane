@@ -26,7 +26,7 @@ class Getting(Case):
                 self.put(f'{at}/resources/default_app.asar')
 
         self.programs = Programs(does)
-        self.instead(get_program.subprocess, run=self.programs.run)
+        self.instead(get_program.downloads.subprocess, run=self.programs.run)
         self.instead(get_program.shutil, which=lambda _: 'npm')
         self.instead(
             get_program,

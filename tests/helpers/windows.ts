@@ -71,6 +71,16 @@ if (made.status) {
 }
 // for everything started from here
 process.env['STUDY_PANE_COURSES'] = made.stdout.trim();
+/**
+ * A OneDrive that isn't there: each test's pane is signed out, wherever it runs.
+ * Without it, one that's worked on (DEV) syncs nothing and says nothing of it,
+ * and one on GitHub's computers says it's signed out. A test that signs in has
+ * a stand-in of its own.
+ */
+const NOWHERE = JSON.stringify({
+  login: 'http://127.0.0.1:9',
+  files: 'http://127.0.0.1:9',
+});
 
 /**
  * { a test, as run.py names it: its file }, for each in a folder. None is a
@@ -265,6 +275,7 @@ const start = (name: string, again?: boolean) =>
       STUDY_PANE_PROGRESS: path.join(dir, 'cloud.sync', 'progress'),
       STUDY_PANE_LOCAL: path.join(dir, 'local'),
       STUDY_PANE_DEVICE: 'test',
+      STUDY_PANE_ONEDRIVE: NOWHERE,
       STUDY_PANE_FOLLOW: `127.0.0.1:${47_410 + all.indexOf(name)}`,
       /* each its own, or one hears the others */ PT_CASE: sure(files[name]),
       PT_LOG: log,

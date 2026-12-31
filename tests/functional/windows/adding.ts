@@ -8,6 +8,7 @@ import path from 'node:path';
 import {HOME} from '../../../apps/windows/where.ts';
 import type {Shown} from '../../../apps/shared/page/pane.ts';
 import type {OpenDialogOptions} from 'electron';
+import {signedIn} from '../../helpers/drawn.states.ts';
 import {readOwn, sure} from '../../../apps/shared/rules/sure.ts';
 import type {WindowTest} from '../../helpers/window.kit.ts';
 
@@ -26,6 +27,7 @@ export const run: WindowTest['run'] = async t => {
   const {say, calm, until, byKind, js, shot} = t;
   const m = sure(await until(() => byKind('main')[0]), 'the main window');
   await until(async () => js<boolean>(m, "!!document.querySelector('.row')"));
+  await signedIn(t, m);
   await js(m, "show('kite.101','lec','kite.101/lec/ch.18')");
   await calm();
   const K = async (k: string) => {

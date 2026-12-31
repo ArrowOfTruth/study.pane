@@ -11,12 +11,19 @@ Reason: it corrects what could be lost: what you write right before Android make
 ### Fixed
 
 - android: Go on trying when a save fails after its screen was made again
+- windows: Save and read the folder before the Sync button signs you in
 - pens: No other stroke is erased after two saves in a row that failed
+- cards: Move only the list when you swipe over what there is to study
 - pens: A stroke made during a save ends where you lifted the pen
 - android: Keep what you've just written when Android makes the screen again
 - pens: Keep the order you drew in when pen and pencil come together
 - pens: Never put a mark along words on the page a second time, as ink
+- android: Ask about files that changed in two places one at a time
 - vid: Go by when a click was made, so half a double-click never presses the bar
+- Keep "Start notes" and the exam's line on the screen with large text
+- windows: Show on the Sync button when something didn't sync
+- windows: Say in Settings how many files wait for your choice
+- android: Say that a file which changed in two places waits for your choice
 - pens: A stroke is never given up silently when you leave
 - pens: The pen that was lent for a stroke comes back, also if it never ends
 - android: All the rest is saved when one stroke isn't found again

@@ -149,6 +149,7 @@ type TabletPane = Pick<
   Pane,
   | 'view'
   | 'status'
+  | 'choose'
   | 'mark'
   | 'plan'
   | 'open'
