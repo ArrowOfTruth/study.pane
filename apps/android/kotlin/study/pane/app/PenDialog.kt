@@ -53,12 +53,19 @@ internal class PenDialog(
 
     init {
       contentDescription = Ink.name(kind)
+      accessibilityDelegate = Look.Button
       setOnClickListener {
         if (pen.kind != kind) {
           others[pen.kind] = pen
           change(of(kind))
         }
       }
+    }
+
+    /** Raises the one that's picked, and tells a screen reader which it is. */
+    fun look() {
+      isSelected = pen.kind == kind
+      invalidate()
     }
 
     override fun onDraw(canvas: Canvas) {
@@ -77,7 +84,7 @@ internal class PenDialog(
     val row = row()
     for (name in Ink.KINDS) {
       val kind = Kind(name)
-      look(kind::invalidate)
+      look(kind::look)
       row.addView(kind, LinearLayout.LayoutParams(px(58), px(92)))
     }
     val sample = Sample(activity)

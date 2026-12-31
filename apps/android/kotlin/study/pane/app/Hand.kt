@@ -2,6 +2,8 @@ package study.pane.app
 
 import android.annotation.SuppressLint
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
@@ -57,6 +59,12 @@ internal class Hand(private val sheet: Sheet, private val desk: Desk) : View.OnT
   private val kept = ArrayDeque<Kept>()
   private var isHolding = false
 
+  /** How a highlight ends that the library doesn't know enough about yet (look). */
+  private var end: Kept? = null
+  private val main = Handler(Looper.getMainLooper())
+  private val looks = Runnable(::look)
+  private var looked = 0
+
   private fun its(name: String) = History.get(EditablePdfViewerFragment::class.java, name, sheet)
 
   /**
@@ -89,18 +97,26 @@ internal class Hand(private val sheet: Sheet, private val desk: Desk) : View.OnT
   /** Keeps what the pen does from now on, or does all that was kept. */
   fun hold(on: Boolean) {
     isHolding = on
-    while (!isHolding && kept.isNotEmpty()) {
-      val its = kept.removeFirst()
-      touch(sheet.part(ViewerR.id.pdfContentLayout), its.event, its.isHeld)
-      its.event.recycle()
-    }
+    goOn()
+  }
+
+  private fun goOn() {
+    while (!isHolding && !isEnding() && kept.isNotEmpty()) redo(kept.removeFirst())
+  }
+
+  private fun redo(its: Kept) {
+    touch(sheet.part(ViewerR.id.pdfContentLayout), its.event, its.isHeld)
+    its.event.recycle()
   }
 
   @SuppressLint("ClickableViewAccessibility") // it's for the pen: there's nothing to click
   override fun onTouch(view: View, event: MotionEvent): Boolean {
     val isHeld = isHeld(event)
     val isFirst = event.actionMasked == MotionEvent.ACTION_DOWN
-    if (isHolding && Stylus.isPen(event) && (isFirst || kept.isNotEmpty())) {
+    val isPens = Stylus.isPen(event) && (isHolding && isFirst || kept.isNotEmpty())
+    // A finger that came down while a highlight waited for its end goes on waiting with it
+    val isRest = kept.any { it.event.downTime == event.downTime }
+    if (isPens || isRest || isEnding()) {
       kept.add(Kept(MotionEvent.obtain(event), isHeld))
       return true
     }
@@ -108,10 +124,23 @@ internal class Hand(private val sheet: Sheet, private val desk: Desk) : View.OnT
   }
 
   private fun touch(view: View, event: MotionEvent, isHeld: Boolean): Boolean {
-    val isFirst = event.actionMasked == MotionEvent.ACTION_DOWN
-    if (isFirst) begin(event, isHeld)
+    val action = event.actionMasked
+    val isTurn = action == MotionEvent.ACTION_MOVE && isHeld
+    val isEnd = does == Does.WRITE && (isTurn || action == MotionEvent.ACTION_UP)
+    if (isEnd && sheet.isAsking()) {
+      end = Kept(MotionEvent.obtain(event), isHeld)
+      looked = 0
+      look()
+      return true
+    }
+    return act(view, event, isHeld)
+  }
+
+  private fun act(view: View, event: MotionEvent, isHeld: Boolean): Boolean {
+    val action = event.actionMasked
+    if (action == MotionEvent.ACTION_DOWN) begin(event, isHeld)
     if (popup.onTouch(view, event)) return true
-    if (event.actionMasked == MotionEvent.ACTION_MOVE && does == Does.WRITE && isHeld) {
+    if (action == MotionEvent.ACTION_MOVE && does == Does.WRITE && isHeld) {
       turn(view, event)
       return true
     }
@@ -119,9 +148,41 @@ internal class Hand(private val sheet: Sheet, private val desk: Desk) : View.OnT
       Does.MOVE -> move(event)
       Does.PICK -> if (desk.pens.isVisible()) desk.lasso.touch(event)
       Does.ERASE -> erase(event)
-      Does.WRITE -> return write(view, event).also { if (isFirst) wrote() }
+      Does.WRITE ->
+        return write(view, event).also { if (action == MotionEvent.ACTION_DOWN) wrote() }
     }
     return true
+  }
+
+  // ---- how a highlight ends. The library first reads the page, to know whether it began on words.
+  // If it's told of the end before then, it also marks words the pen never came near
+
+  /** Says whether the end of a highlight waits until the library knows. */
+  fun isEnding(): Boolean = end != null
+
+  /** Ends it once the library knows, or after a while without: then it's only ink. */
+  private fun look() {
+    if (sheet.isAsking() && looked++ < LOOKS) main.postDelayed(looks, SOON) else finish()
+  }
+
+  /**
+   * Ends it now, and does what the pen did since.
+   *
+   * It's for whatever can't wait: another tool, another page, Undo, or leaving. What was drawn is
+   * on its page then, as ink if the library doesn't know yet.
+   */
+  fun settle() {
+    while (isEnding()) finish()
+  }
+
+  private fun finish() {
+    main.removeCallbacks(looks)
+    val its = end ?: return
+    end = null
+    if (sheet.isAsking()) sheet.unmark(its.event)
+    act(sheet.part(ViewerR.id.pdfContentLayout), its.event, its.isHeld)
+    its.event.recycle()
+    goOn()
   }
 
   private fun begin(event: MotionEvent, isHeld: Boolean) {
@@ -203,6 +264,10 @@ internal class Hand(private val sheet: Sheet, private val desk: Desk) : View.OnT
   }
 
   companion object {
+    /** How long until it looks again, in ms, and how often: 2 seconds. */
+    private const val SOON = 20L
+    private const val LOOKS = 100
+
     private const val BUTTONS =
       MotionEvent.BUTTON_STYLUS_PRIMARY or
         MotionEvent.BUTTON_STYLUS_SECONDARY or

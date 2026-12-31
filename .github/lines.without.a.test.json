@@ -320,46 +320,36 @@
         "\"The list from your computer isn't in OneDrive yet. Open the study pane there once.\",": 1,
         "'',": 2,
         "'This version of the app is too old to show your newest flashcards.',": 1,
-        ");": 5,
+        ");": 4,
         "// Kotlin's key can't be null, and this gives it where the vid it goes with isn't there: a fault, left as it was": 1,
         "// oxlint-disable-next-line typescript/no-non-null-assertion -- a vid always has its address (list.ts)": 1,
         "// oxlint-disable-next-line typescript/no-non-null-assertion -- see the line above": 1,
-        "`${s.asks} ${s.asks === 1 ? 'wksht' : 'wkshts'} changed both here and in OneDrive. Nothing happens to ${s.asks === 1 ? 'it' : 'them'} until you choose.`,": 1,
         "`${unitOf(key).label}: ${w.title}, answers`,": 1,
         "`This version of the app is too old to show your newest list. ${v ? 'Update it.' : 'The update comes with the next sync.'}`,": 1,
-        "button('Choose', () => device.choose(true)),": 1,
         "const its = i.of ? `${key.split('|')[0]}|${i.of}` : key;": 1,
         "const of = items().find(([k]) => k === its)?.[1];": 1,
         "device.answers(file),": 1,
-        "device.choose(false);": 1,
         "device.read(": 1,
         "device.say(`Couldn't save that day: ${wordsOf(e)}.`);": 1,
-        "device.shut(id);": 1,
         "device.web(rules.watchUrl(i, at)!);": 1,
         "device.wksht(i.file, (of ? its : null)!, !!of?.done, !!i.of, 0);": 1,
         "failed = wordsOf(e);": 1,
         "false,": 1,
         "i.part || 1,": 1,
         "if (i.file) {": 1,
-        "line(": 3,
+        "line(": 2,
         "list = {courses: {}};": 1,
         "problem = `What you marked on a wksht couldn't be saved yet: ${wordsOf(e)}.`;": 1,
         "problem = `Your place in a vid or a book couldn't be saved yet: ${wordsOf(e)}.`;": 1,
         "problems.push(": 1,
-        "problems.push(`The list of flashcards can't be read (${wordsOf(e)}).`);": 1,
         "return;": 1,
-        "}": 13
+        "}": 10
       }
     },
     "apps/shared/page/adding.ts": {
       "lines": {
-        "Object.assign(r, {": 1,
         "again();": 1,
-        "on: false,": 1,
-        "r.on = its(e, HTMLInputElement).checked;": 1,
-        "wrong: got.get(r.id)?.wrong || \"It couldn't be added.\",": 1,
-        "}": 1,
-        "});": 1
+        "r.on = its(e, HTMLInputElement).checked;": 1
       }
     },
     "apps/shared/page/apart.ts": {
@@ -489,7 +479,6 @@
         "console.error(e);": 1,
         "const i = [...first, ...sectionsOf(u)].find(": 1,
         "const i = sectionsOf(u).find(x => x.file && rules.pdfPage(x, printed));": 1,
-        "delete state.at.shut?.[k];": 1,
         "document.body.classList.remove('big');": 1,
         "draw();": 1,
         "el(": 2,
@@ -530,10 +519,8 @@
         "const z = Math.max(s, across ? t.r : t.b) + 12;": 1,
         "else app.openPage(c, u, f.page);": 1,
         "else {": 1,
-        "if (e.key === 'Enter') pick();": 1,
         "if (i) app.openSpot(c, u, sure(spot));": 1,
         "path = `M${xy(s, c)}L${xy(z, c)}L${xy(z, d)}L${xy(tip + 2, d)}`;": 1,
-        "show({n, name: r.cells[0], facts: r.facts});": 1,
         "stage.scrollTop = lit.offsetTop - stage.clientHeight / 2;": 1,
         "tip = across ? t.r : t.b;": 1,
         "}": 2
@@ -577,22 +564,6 @@
         "import './shape.ts';": 1,
         "import './study.ts';": 1,
         "import './tools.ts';": 1
-      }
-    },
-    "apps/shared/page/shape.ts": {
-      "lines": {
-        "const by = e.key === 'ArrowUp' ? -4 : e.key === 'ArrowDown' ? 4 : 0;": 1,
-        "const top = one('main').getBoundingClientRect().top;": 1,
-        "e.preventDefault();": 2,
-        "if (!line.hasPointerCapture(e.pointerId)) return;": 1,
-        "if (by) {": 1,
-        "keep();": 2,
-        "line.setPointerCapture(e.pointerId);": 1,
-        "localStorage.setItem('split', at.toFixed(1));": 1,
-        "put((100 * (e.clientY - top)) / (innerHeight - top));": 1,
-        "put(44);": 1,
-        "put(at + by);": 1,
-        "}": 1
       }
     },
     "apps/shared/page/sheet.ts": {
@@ -1003,10 +974,8 @@
         "fs.renameSync(t, to);": 1,
         "fs.rmSync(from);": 1,
         "fs.rmSync(had);": 1,
-        "if (codeOf(e) !== 'ENOENT') throw e;": 1,
-        "return false;": 2,
-        "this.state.many = null;": 1,
-        "}": 6
+        "return false;": 1,
+        "}": 3
       }
     },
     "apps/windows/syncing/syncing.ts": {
@@ -1016,7 +985,6 @@
         "/* the look each minute finds it */": 1,
         "`There's no course in ${this.s.where} in your OneDrive.`,": 1,
         "const {was: _, ...rest} = this.s;": 1,
-        "e instanceof Trouble ? e.message : `Syncing stopped: ${wordsOf(e)}`;": 1,
         "if (this.s.mine !== from) {": 1,
         "return 'Pick an empty folder.';": 1,
         "return `It couldn't be moved, so the pane stays where it is: ${wordsOf(e)}`;": 1,
@@ -1025,9 +993,8 @@
         "this.left.push(wordsOf(e));": 1,
         "this.s = {...rest, mine: from};": 1,
         "this.save();": 1,
-        "this.trouble =": 1,
         "throw new Trouble(": 2,
-        "}": 9
+        "}": 8
       }
     },
     "apps/windows/update.ts": {
@@ -1040,11 +1007,8 @@
     "apps/windows/viewer.ts": {
       "lines": {
         "kind = Object.getPrototypeOf(kind);": 1,
-        "port.fitToPage({page});": 1,
-        "port?.goToPage(page);": 1,
         "setTimeout(parts, 10);": 1,
-        "}": 3,
-        "} else {": 1
+        "}": 2
       }
     },
     "course.data/answer_times.py": {

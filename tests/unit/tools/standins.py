@@ -4,6 +4,7 @@ Nothing here reaches GitHub, a site, or a real file of the repo.
 """
 
 import io
+import os
 import subprocess
 import tempfile
 import unittest
@@ -52,6 +53,52 @@ class Case(unittest.TestCase):
         with self.assertRaises(SystemExit) as why:
             what(*a)
         self.assertIn(says, str(why.exception.code))
+
+
+class Commits(Case):
+    """A real repo of its own in this test's folder, for what goes by commits and tags."""
+
+    @override
+    def setUp(self) -> None:
+        super().setUp()
+        self.at = self.folder / 'pane'
+        self.at.mkdir()
+        self.git('init', '-q', '-b', 'main')
+
+    def git(self, *a: str, env: dict[str, str] | None = None, check: bool = True) -> str:
+        """Run Git there, with nothing of this computer's own settings."""
+        own = {
+            **os.environ,
+            'GIT_CONFIG_GLOBAL': os.devnull,
+            'GIT_CONFIG_NOSYSTEM': '1',
+            **{f'GIT_{x}_NAME': 'A' for x in ('AUTHOR', 'COMMITTER')},
+            **{f'GIT_{x}_EMAIL': 'a@b' for x in ('AUTHOR', 'COMMITTER')},
+            **(env or {}),
+        }
+        for name in ('GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE'):  # a hook has these
+            own.pop(name, None)
+        p = subprocess.run(
+            ['git', '-C', str(self.at), *a], env=own, capture_output=True, check=False
+        )
+        if check and p.returncode:
+            raise SystemExit(p.stderr.decode())
+        return p.stdout.decode().strip()
+
+    def commit(self, message: str, tag: str = '', **its: str) -> str:
+        """Commit these files, by their names with _ for /, and return the commit's name."""
+        for name, text in its.items():
+            self.write(name.replace('__', '/'), text)
+        self.git('add', '-A')
+        self.git('commit', '-q', '--allow-empty', '-m', message)
+        if tag:
+            self.git('tag', tag)
+        return self.git('rev-parse', 'HEAD')
+
+    def write(self, name: str, text: str) -> None:
+        """Write a file in the repo, by its path there."""
+        file = self.at / name
+        file.parent.mkdir(parents=True, exist_ok=True)
+        file.write_text(text, encoding='utf-8', newline='\n')
 
 
 class Site:

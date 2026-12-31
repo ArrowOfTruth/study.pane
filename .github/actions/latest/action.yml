@@ -1,17 +1,39 @@
 name: 'use the newest version of everything'
-description: The newest of everything, on purpose (tools/build/updates.py says why, and what happens when a new version breaks something). Python and Node here, and what the pane is made of as this run's first job found it, so every computer of the run has the same
+description: The newest of everything that has been out for 3 days, on purpose (tools/build/updates.py says why, and what happens when a new version breaks something). Python and Node here, and what the pane is made of as this run's first job found it, so every computer of the run has the same
 inputs:
   first:
     description: whether this is the run's first job and takes the newest
     default: 'false'
+  take:
+    description: whether the first job takes newer versions. A commit that's to be released keeps the ones it has
+    default: 'true'
   node:
     description: whether the job uses Node
     default: 'true'
 runs:
   using: composite
   steps:
+    - name: get the versions that the first job took
+      if: inputs.first != 'true'
+      uses: actions/download-artifact@v8
+      with:
+        name: newest-versions
+        path: '${{ runner.temp }}/latest'
+    - name: put them in the code
+      if: inputs.first != 'true'
+      shell: bash
+      run: |
+        f="$RUNNER_TEMP/latest/latest.patch"
+        [ ! -s "$f" ] || { git apply --whitespace=nowarn "$f"; git diff --stat; }
+    - name: look for a newer Java, Python, Node, and Android Lint
+      if: inputs.first == 'true'
+      shell: bash
+      env:
+        GH_TOKEN: '${{ github.token }}'
+        TAKE: '${{ inputs.take }}'
+      run: '[ "$TAKE" != true ] || python3 tools/build/updates.py set-up'
     - name: ask which Python and Node
-      id: ask # "latest", or any but one that broke something
+      id: ask # the ones in tools/build/set.up.json, so every computer of the run has the same
       shell: bash
       run: $(command -v python3 || command -v python) tools/build/updates.py names | tr -d '\r' >> "$GITHUB_OUTPUT"
     - name: set up Python
@@ -30,8 +52,9 @@ runs:
       shell: bash
       env:
         GH_TOKEN: '${{ github.token }}'
+        TAKE: '${{ inputs.take }}'
       run: |
-        python tools/build/updates.py latest
+        [ "$TAKE" != true ] || python tools/build/updates.py latest
         git diff > "$RUNNER_TEMP/latest.patch"; git diff --stat
     - name: hand them to the other jobs
       if: inputs.first == 'true'
@@ -39,16 +62,5 @@ runs:
       with:
         name: newest-versions
         path: '${{ runner.temp }}/latest.patch'
+        overwrite: true # a rehearsal of a release has two such jobs, and both change nothing
         retention-days: 14 # as long as this repo keeps its runs
-    - name: get the versions that the first job took
-      if: inputs.first != 'true'
-      uses: actions/download-artifact@v8
-      with:
-        name: newest-versions
-        path: '${{ runner.temp }}/latest'
-    - name: put them in the code
-      if: inputs.first != 'true'
-      shell: bash
-      run: |
-        f="$RUNNER_TEMP/latest/latest.patch"
-        [ ! -s "$f" ] || { git apply --whitespace=nowarn "$f"; git diff --stat; }

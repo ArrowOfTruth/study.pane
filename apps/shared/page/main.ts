@@ -372,6 +372,14 @@ const label = (() => {
       point();
     });
   }
+  // Esc puts it away with the mouse still there, and does what it does anyway
+  addEventListener(
+    'keydown',
+    e => {
+      if (e.key === 'Escape') point();
+    },
+    true,
+  );
   // what a long press showed stays until the next touch
   addEventListener(
     'pointerdown',

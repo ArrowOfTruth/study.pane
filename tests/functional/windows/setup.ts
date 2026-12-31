@@ -18,6 +18,9 @@ const OWN = path.join(LOCAL, 'own');
 const MINE = path.join(OWN, 'courses');
 const SETTING = path.join(OWN, 'courses.folder.json');
 const T = 'school/courses';
+// ms for all of the files to come. The pane checks each byte of them, and counting
+// what runs, for how much the tests reach, makes just that take twice as long
+const COMES = process.env['NODE_V8_COVERAGE'] ? 60_000 : 40_000;
 const PORT = path.join(LOCAL, 'port.txt');
 const port = fs.existsSync(PORT)
   ? Number(fs.readFileSync(PORT, 'utf8'))
@@ -119,7 +122,7 @@ export const run: WindowTest['run'] = async t => {
   s.say = null;
   await click('pause');
   say(
-    Boolean(await until(() => again === 1, 40_000)),
+    Boolean(await until(() => again === 1, COMES)),
     'once every file is here, the pane starts again by itself',
     await text(),
   );
@@ -182,7 +185,7 @@ export const before: WindowTest['before'] = () => {
     login: `http://127.0.0.1:${port}`,
     files: `http://127.0.0.1:${port}`,
   });
-  const ready = (x: Stand) => {
+  const ready = async (x: Stand) => {
     for (const [p, f] of files()) {
       x.fake.put(
         `${T}/${p}`,
@@ -201,6 +204,7 @@ export const before: WindowTest['before'] = () => {
       x.any = true;
       x.fake.log.push(...Array.from({length: 1e5}, () => 'R'));
     }
+    await x.fake.ready();
     s = x;
   };
   server({port})

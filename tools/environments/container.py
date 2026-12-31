@@ -82,6 +82,7 @@ LISTS = (
     'tools/code.standards/standards.lock.json',
     'tests/helpers/requirements.txt',
     'apps/android/libs.txt',
+    'tools/build/set.up.json',
 )
 # Never handed over, and neither is what find_private.py keeps out of the repo: signing/,
 # cloud.sync/, and every file that a key could be in

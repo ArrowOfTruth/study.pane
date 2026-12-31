@@ -60,10 +60,13 @@ export const run: WindowTest['run'] = async t => {
         "window.leave=()=>{};removeEventListener('pagehide',leave);addEventListener('pagehide',e=>e.stopImmediatePropagation(),true);const h1=localStorage.getItem('here');addEventListener('unload',()=>localStorage.setItem('here',h1))",
       );
     }
+    // isOld: the page from before is still there for a moment
+    await js(m, 'window.isOld=true');
     m.webContents.reload();
-    await calm();
     await until(async () =>
-      js<boolean>(m, "!!document.querySelector('.row')").catch(() => null),
+      js<boolean>(m, "!window.isOld&&!!document.querySelector('.row')").catch(
+        () => null,
+      ),
     );
     await calm();
   };

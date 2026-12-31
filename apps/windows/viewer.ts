@@ -128,44 +128,70 @@ const dress = (c: typeof COLORS, above: number) => {
       full = isOn ? pages : null;
       pages.dispatchEvent(new Event('fullscreenchange'));
     };
+    // once the size has stayed the same for a tenth of a second
+    const whenStill = (then: () => void) => {
+      let same = 0;
+      let was = '';
+      const settle = () => {
+        const now = `${innerWidth} ${innerHeight}`;
+        same = now === was ? same + 1 : 0;
+        was = now;
+        if (same < 4) {
+          setTimeout(settle, 25);
+        } else {
+          then();
+        }
+      };
+      settle();
+    };
     window.presented = () => {
+      // still there from the time before
+      stop();
       change(true);
       let isLarge = false;
-      const look = () => {
-        isLarge ||= innerHeight >= screen.height;
-        // the first step back, before the pane's own bar is there again
-        if (!isLarge || innerHeight >= screen.height) return;
-        removeEventListener('resize', look);
+      const back = () => {
+        stop();
         const port = v?.viewport;
         const page = port?.getMostVisiblePage() ?? 0;
         change(false);
         // the window takes a few steps back. After the last one, the page that
         // was showing is there again, as after the pane's own full screen
-        let same = 0;
-        let was = '';
-        const settle = () => {
-          const now = `${innerWidth} ${innerHeight}`;
-          same = now === was ? same + 1 : 0;
-          was = now;
-          if (same < 4) {
-            setTimeout(settle, 25);
-          } else if (port?.fittingType === 'fit-to-page') {
+        whenStill(() => {
+          if (port?.fittingType === 'fit-to-page') {
             port.fitToPage({page});
           } else {
             port?.goToPage(page);
           }
-        };
-        settle();
+        });
+      };
+      const look = () => {
+        isLarge ||= innerHeight >= screen.height;
+        // the first step back, before the pane's own bar is there again
+        if (isLarge && innerHeight < screen.height) back();
+      };
+      let isOver = false;
+      stop = () => {
+        isOver = true;
+        removeEventListener('resize', look);
+      };
+      // The window has left the full screen. The page may never have been as high
+      // as the screen: Esc came first, or Windows' scaling left it a dot lower
+      window.left = () => {
+        whenStill(() => {
+          if (!isOver) back();
+        });
       };
       addEventListener('resize', look);
       look();
     };
+    let stop = () => {};
     // the viewer looks here too
     let full: Element | null = null;
     Object.defineProperty(document, 'fullscreenElement', {get: () => full});
     // oxlint-disable-next-line typescript/require-await -- the viewer waits for it, as for the page's own
     pages.requestFullscreen = async () => {
-      window.present?.();
+      if (window.present) window.present();
+      else window.isAsked = true;
     };
   };
   parts();
@@ -179,7 +205,12 @@ const dress = (c: typeof COLORS, above: number) => {
 async function present(win: BrowserWindow, frame: WebFrameMain) {
   for (;;) {
     await frame.executeJavaScript(
-      'new Promise(done => { window.present = () => done(1); })',
+      `new Promise(done => {
+        window.present = () => { window.present = undefined; done(1); };
+        // pressed again before this was waiting for it
+        if (window.isAsked) window.present();
+        window.isAsked = false;
+      })`,
     );
     if (win.isDestroyed() || win.isFullScreen()) continue;
     const css = await win.webContents.insertCSS(
@@ -199,6 +230,7 @@ async function present(win: BrowserWindow, frame: WebFrameMain) {
     await left;
     win.presents = false;
     await win.webContents.removeInsertedCSS(css);
+    await frame.executeJavaScript('window.left()').catch(() => {});
   }
 }
 /** Dress every PDF viewer that opens in this window. */

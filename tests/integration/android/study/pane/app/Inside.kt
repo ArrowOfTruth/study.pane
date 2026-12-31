@@ -169,6 +169,8 @@ internal class Inside : Instrumentation() {
         "between" to { on -> Between(on).run() },
         "setting" to { on -> Setting(on).run() },
         "late" to { on -> Late(on).run() },
+        "soon" to { on -> Late(on).soon() },
+        "kept" to { on -> Late(on).kept() },
         "rubs" to { on -> Rubs(on).run() },
         "moves" to { on -> Moves(on).run() },
         "moved" to { on -> Moves(on).others() },
@@ -190,6 +192,9 @@ internal class Inside : Instrumentation() {
         "showing" to { on -> Showing(on).run() },
         "parting" to { on -> Parting(on).run() },
         "unlikely" to { on -> Unlikely(on).run() },
+        "handing" to { on -> Handing(on).parts() },
+        "raced" to { on -> Handing(on).races() },
+        "resized" to { on -> Handing(on).real() },
       )
 
     /** Long enough for what ran to be written down (Measure). */

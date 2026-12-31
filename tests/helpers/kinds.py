@@ -14,7 +14,6 @@ A new test gets a line in kinds.json, or the unit tests fail. So does a test in 
 another type, or a need or a purpose that isn't in its lists.
 """
 
-import ast
 import json
 import re
 import sys
@@ -62,14 +61,7 @@ def on_a_tablet(folder: str) -> set[str]:
 
 def inside() -> set[str]:
     """Return the tests that run inside the app: the names in the list in inside.py."""
-    tree = ast.parse((AT / 'integration/android/inside.py').read_text(encoding='utf-8'))
-    listed = next(
-        n.value
-        for n in tree.body
-        if isinstance(n, ast.Assign) and ast.unparse(n.targets[0]) == 'INSIDE'
-    )
-    its = [n.value for n in ast.walk(listed) if isinstance(n, ast.Constant)]
-    return {f'inside_{name}' for name in its}
+    return set(covers.tests('inside'))
 
 
 def names(folder: str) -> set[str]:

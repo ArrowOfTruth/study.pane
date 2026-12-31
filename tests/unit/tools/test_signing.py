@@ -20,8 +20,13 @@ class Signing(Case):
     @override
     def setUp(self) -> None:
         super().setUp()
-        flow = (GITHUB / 'workflows/tests.yml').read_text(encoding='utf-8')
-        self.jobs = re.split(r'(?m)^  (?=[\w-]+:)', flow.split('\njobs:\n', 1)[1])[1:]
+        self.jobs = [
+            job
+            for flow in sorted((GITHUB / 'workflows').glob('*.yml'))
+            for job in re.split(
+                r'(?m)^  (?=[\w-]+:)', flow.read_text(encoding='utf-8').split('\njobs:\n', 1)[1]
+            )[1:]
+        ]
         self.job = steps(next(j for j in self.jobs if 'secrets.PANE_KEY' in j))
         self.android = steps(
             (GITHUB / 'actions/android/action.yml').read_text(encoding='utf-8'),
@@ -60,3 +65,12 @@ class Signing(Case):
         self.assertRegex(tools, r'"\$SIGN" = true \] \|\|[^\n]* --libs')
         (parts,) = [s for s in left if 'parts=' in s]
         self.assertRegex(parts, r'"\$SIGN" != true \] \|\| parts="\$\{tools/\\//;\}"\n')
+
+    def test_what_was_kept_can_be_unpacked(self) -> None:
+        """Android's folders are made the user's before what an earlier run kept goes in them."""
+        whose = next(i for i, s in enumerate(self.android) if 'sudo chown -R' in s)
+        (kept,) = [i for i, s in enumerate(self.android) if 'actions/cache/restore@' in s]
+        self.assertLess(whose, kept)
+        (paths,) = [s for s in self.android if 'paths=' in s]
+        for part in set(re.findall(r'\$ANDROID_HOME/([a-z-]+)"', paths)):
+            self.assertIn(f' {part}', self.android[whose])
