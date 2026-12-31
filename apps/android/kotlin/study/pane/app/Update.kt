@@ -199,11 +199,16 @@ internal object Update {
     return digest.digest().toHexString()
   }
 
-  /** Asks whether to install the newer version. */
-  fun ask(activity: Activity) {
+  /**
+   * Asks whether to install the newer version, and says whether it does ask.
+   *
+   * closed: hears that the question is closed, and whether that's to install it.
+   */
+  fun ask(activity: Activity, closed: (isInstalled: Boolean) -> Unit = {}): Boolean {
     val its = newer(activity)
-    if (its == null || activity.isFinishing || activity.isDestroyed) return
-    Opener.still(
+    if (its == null || activity.isFinishing || activity.isDestroyed) return false
+    var isInstalled = false
+    val dialog =
       AlertDialog.Builder(activity)
         .setTitle("Update Study Pane?")
         .setMessage(
@@ -213,9 +218,15 @@ internal object Update {
             )
             .joinToString("\n\n"),
         )
-        .setPositiveButton("Install") { _, _ -> Opener.open(activity, OURS) }
+        .setPositiveButton("Install") { _, _ ->
+          isInstalled = true
+          Opener.open(activity, OURS)
+        }
         .setNegativeButton("Later", null)
-        .create(),
-    )
+        .setOnDismissListener { closed(isInstalled) }
+        .create()
+    Opener.still(dialog)
+    Opener.onlyItsOwn(dialog)
+    return true
   }
 }

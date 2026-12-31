@@ -53,11 +53,15 @@ internal open class MainActivity : Activity() {
   /** Which wkshts were asked about already, so Back leaves them until the app is opened anew. */
   private val asked = mutableSetOf<String>()
 
-  /** A question about one is open: the next one waits until it's closed, never over it. */
+  /** A question is open: the next one waits until it's closed, never over it. */
   private var isAsking = false
 
-  /** The two versions of one are being compared: the next question waits until you're back. */
-  private var isComparing = false
+  /**
+   * Your answer opens another screen: the next question waits until you're back.
+   *
+   * That's the one that compares two versions, or Android's own that installs.
+   */
+  private var isGoing = false
 
   // Now and then nothing of the page was on the screen after a long time in the background, only
   // the light behind it, until the app was closed for good (the user, 2026.12.26). Android can
@@ -231,7 +235,7 @@ internal open class MainActivity : Activity() {
     if (part().isEmpty()) last = WeakReference(this)
     Look.bars(this, !isWhole)
     isInFront = true
-    isComparing = false
+    isGoing = false
     if (isUnread) {
       isUnread = false
       web?.loadUrl(url())
@@ -272,16 +276,28 @@ internal open class MainActivity : Activity() {
     web?.evaluateJavascript("!!(window.goBack && goBack())") { did -> if (did != "true") away() }
   }
 
+  /** Says whether a question can open now: only one at a time, and only on this screen. */
+  private fun canAsk() = isInFront && !isAsking && !isGoing && !isFinishing
+
   /**
-   * Asks whether to install the newer version that's here.
+   * Asks whether to install the newer version that's here, in line with the other questions.
    *
    * The page's Update button stays for later.
    */
   private fun offer() {
+    if (!canAsk()) return
     val newer = Update.newer(this) ?: return
-    if (newer.code == offered || isFinishing) return
+    if (newer.code == offered) return
     offered = newer.code
-    Update.ask(this)
+    isAsking = Update.ask(this, ::closed)
+  }
+
+  /** Hears that a question is closed, and asks the next. on: the answer opens another screen. */
+  private fun closed(on: Boolean) {
+    isAsking = false
+    isGoing = on
+    choose(again = false)
+    offer()
   }
 
   private fun settings() {
@@ -297,7 +313,8 @@ internal open class MainActivity : Activity() {
    * back. again: also about the ones you left for later.
    */
   private fun choose(again: Boolean) {
-    if (isAsking || isComparing || !isInFront) return
+    if (again) isGoing = false // you asked for it here, so no other screen opened
+    if (!canAsk()) return
     if (again) asked.clear()
     val questions = Asks.all(this)
     val next =
@@ -307,11 +324,12 @@ internal open class MainActivity : Activity() {
         isOpen && asked.add(path + its.optString("here") + its.optString("there"))
       } ?: return
     isAsking = true
-    Opener.choose(this, next, questions.optJSONObject(next)) { isCompared ->
-      isAsking = false
-      isComparing = isCompared
-      choose(again = false)
-    }
+    Opener.choose(
+      activity = this,
+      path = next,
+      question = questions.optJSONObject(next),
+      closed = ::closed,
+    )
   }
 
   /** Has the main page do something for a part's, and brings it to the front. */
