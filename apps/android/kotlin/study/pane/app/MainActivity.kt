@@ -139,6 +139,9 @@ internal open class MainActivity : Activity() {
     page.settings.domStorageEnabled = true // the chapter shown last
     page.settings.blockNetworkLoads = true
     page.settings.setSupportZoom(false) // only a PDF's pages zoom
+    // Android's own least is before the device's larger text: a month's words couldn't stay small
+    page.settings.minimumFontSize = 1
+    page.settings.minimumLogicalFontSize = 1
     page.addJavascriptInterface(Bridge(), "device")
     page.webViewClient =
       object : WebViewClient() {
