@@ -149,7 +149,15 @@ internal interface Sheets : AutoCloseable {
         }
       val out = ByteArrayOutputStream()
       bitmap.compress(Bitmap.CompressFormat.JPEG, QUALITY, out)
-      picture.writeBytes(out.toByteArray())
+      // its name says it's right as long as the notes are, so it has to be
+      val part = File.createTempFile("picture", ".part", context.cacheDir)
+      try {
+        part.writeBytes(out.toByteArray())
+        Store.settle(part)
+        Store.put(from = part, to = picture)
+      } finally {
+        part.delete()
+      }
       return picture
     }
   }

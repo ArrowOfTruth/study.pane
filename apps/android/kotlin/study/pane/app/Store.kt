@@ -3,12 +3,17 @@ package study.pane.app
 import android.content.Context
 import android.content.SharedPreferences
 import android.os.Build
+import android.os.Looper
+import android.util.Log
 import android.webkit.MimeTypeMap
+import androidx.annotation.WorkerThread
 import androidx.core.content.edit
 import java.io.File
 import java.io.IOException
+import java.nio.channels.FileChannel
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
+import java.nio.file.StandardOpenOption
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -44,6 +49,9 @@ internal object Store {
 
   /** Held by whoever puts a file of yours in its place, or needs one to stay as it is. */
   val lock: Any = Any()
+
+  /** Held while progress is written, so that the newest is the last one there. Before lock. */
+  private val keeping = Any()
 
   private fun saved(context: Context, name: String): SharedPreferences =
     context.getSharedPreferences(name, Context.MODE_PRIVATE)
@@ -151,12 +159,18 @@ internal object Store {
   }
 
   /** Keeps it: written beside it first, then moved in whole, so there is never half a file. */
+  @WorkerThread
   fun keep(context: Context, course: String, text: String) {
-    synchronized(lock) {
-      val file = mineFile(context, course)
+    synchronized(keeping) {
+      mineFile(context, course) // it fails before anything is written
       val part = File(here(context), "study.pane/$course.tmp")
-      part.writeText(text)
-      put(from = part, to = file)
+      try {
+        part.writeText(text)
+        settle(part)
+        synchronized(lock) { put(from = part, to = mineFile(context, course)) }
+      } finally {
+        part.delete()
+      }
     }
   }
 
@@ -166,7 +180,29 @@ internal object Store {
     Sync.changed(context, "$MINE${device()}/$course.json")
   }
 
-  /** Moves a file to its place whole, over the one that's there. */
+  /**
+   * Waits until the disk has all of a file that was just written.
+   *
+   * Only then can it go to its place (put). Without that, a tablet that crashes soon after can have
+   * an empty file there, or one with nothing but zeros, and neither the old one nor the new one.
+   *
+   * It takes a few ms, and far longer while the disk has much to do. So it's never on the main
+   * thread, and never while a lock is held that the main thread takes: Store.lock, Known, Update.
+   * The tests refuse one that is (tests/helpers/tablet.py).
+   */
+  @WorkerThread
+  fun settle(file: File) {
+    if (Looper.myLooper() == Looper.getMainLooper()) {
+      Log.e("pane", "the screen waits for the disk", IOException(file.name))
+    }
+    FileChannel.open(file.toPath(), StandardOpenOption.WRITE).use { it.force(true) }
+  }
+
+  /**
+   * Moves a file to its place whole, over the one that's there.
+   *
+   * What was only just written is waited for before (settle).
+   */
   fun put(from: File, to: File) {
     Files.move(
       from.toPath(),
@@ -179,7 +215,8 @@ internal object Store {
   /**
    * Puts a new file in the folder, never over one that's there: then it gets a number.
    *
-   * It gives the place it got. No sync takes its folder away before the file is in it.
+   * It gives the place it got. No sync takes its folder away before the file is in it. The disk has
+   * all of it already (settle).
    */
   fun add(context: Context, from: File, path: String): String {
     val root = checkNotNull(root(context))

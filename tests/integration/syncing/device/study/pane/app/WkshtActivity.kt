@@ -1,5 +1,6 @@
 package study.pane.app
 
+import android.os.Looper
 import java.io.File
 
 /** Stands in for the wksht screen: only which wksht is open, and whether the pen is at work. */
@@ -42,7 +43,8 @@ internal class WkshtActivity {
     fun take(path: String, swap: () -> Boolean): Boolean =
       synchronized(Store.lock) {
         val its = paper
-        val isTaken = !isBusy && its != null && path == its.path && !its.isFresh && swap()
+        val isTaken =
+          !isBusy && its != null && path == its.path && !its.isFresh && Looper.asMain(swap)
         if (isTaken) again()
         isTaken
       }

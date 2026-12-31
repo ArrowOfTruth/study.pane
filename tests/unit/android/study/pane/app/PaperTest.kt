@@ -4,6 +4,7 @@ import android.content.Context
 import java.io.File
 import java.io.IOException
 import java.nio.file.Path
+import java.util.concurrent.ExecutionException
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
@@ -68,9 +69,9 @@ internal class PaperTest {
   @Test
   fun `one that changed from outside stays, and this one goes on beside it`() {
     val its = paper()
-    wksht.writeText("2 pages, newer")
+    wksht.writeText(NEWER)
     val name = checkNotNull(its.saves(WRITTEN))
-    assertEquals("2 pages, newer", wksht.readText())
+    assertEquals(NEWER, wksht.readText())
     assertEquals(WKSHT.replaceAfterLast('/', name), its.path)
     assertEquals(WRITTEN, its.file.readText())
     assertNull(its.saves("$WRITTEN more"))
@@ -78,6 +79,68 @@ internal class PaperTest {
     wksht.setLastModified(1)
     assertTrue(checkNotNull(copy.saves(WRITTEN, isCopy = true)).isNotEmpty())
     assertNull(copy.path)
+  }
+
+  /** Saves it with all erased, while something else comes there just before it's in its place. */
+  private fun Paper.erases(between: () -> Unit): String? = held({ saves(ERASED) }, between)
+
+  @Test
+  fun `one that comes from outside right as all is erased stays, and this one goes beside it`() {
+    val its = paper()
+    assertNull(its.saves(WRITTEN))
+    var n = 0
+    val name = its.erases { if (n++ == 0) wksht.writeText(NEWER) }
+    assertEquals(NEWER, wksht.readText())
+    assertEquals(ERASED, File(wksht.parentFile, checkNotNull(name)).readText())
+    its.close()
+  }
+
+  /** Has the wksht be what it was, or written on, as when an older save gets into its place. */
+  private fun Paper.goesOn(text: String) {
+    goesOn(wksht.apply { writeText(text) })
+  }
+
+  @Test
+  fun `the empty one is right however often it changes right before it's put there`() {
+    for (most in listOf(1, Int.MAX_VALUE)) {
+      wksht.writeText(WRITTEN)
+      val its = paper()
+      var n = 0
+      val name = its.erases {
+        if (n < most) its.goesOn(if (n % 2 == 0) BLANK else WRITTEN)
+        n++
+      }
+      assertNull(name)
+      assertTrue(n > 1)
+      assertEquals(BLANK, wksht.readText())
+      its.close()
+    }
+  }
+
+  @Test
+  fun `when the empty one can't be copied, what you saved is kept, and doesn't count as saved`() {
+    wksht.writeText(WRITTEN)
+    val its = paper()
+    val part = its.beside(copy = false).apply { makeFolder() }
+    part.writeText(ERASED)
+    var n = 0
+    val no =
+      assertThrows(ExecutionException::class.java) {
+        held({ its.keep(part) }) {
+          if (n++ == 0) {
+            its.goesOn(BLANK)
+            val inTheWay = File(part, "x")
+            inTheWay.makeFolder()
+            inTheWay.writeText("x")
+          }
+        }
+      }
+    assertTrue(no.cause is IOException && its.isHeld())
+    assertEquals(BLANK, wksht.readText())
+    assertTrue(part.deleteRecursively())
+    assertEquals(setOf(WKSHT), Unsaved.settle(context))
+    assertEquals(ERASED, wksht.readText())
+    its.close()
   }
 
   @ParameterizedTest
@@ -169,6 +232,8 @@ internal class PaperTest {
   private companion object {
     const val BLANK = "2 pages"
     const val NOTES = "kite.101/product/notes/lec/2026.12.28/kite.101.2026.12.28.notes.pdf"
+    const val ERASED = "2 pages, all erased"
+    const val NEWER = "2 pages, newer"
     const val WKSHT = "kite.101/product/wkshts/lec/ch.03/a.wksht.pdf"
     const val WRITTEN = "2 pages /ObjStm"
   }
