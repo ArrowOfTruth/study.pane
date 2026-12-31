@@ -3,15 +3,22 @@ package study.pane.app
 import android.net.ConnectivityManager
 import android.net.Network
 import android.os.SystemClock
+import java.io.IOException
+import java.net.InetAddress
+import java.net.Socket
 import java.time.Instant
+import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
+import javax.net.SocketFactory
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.ValueSource
 import study.pane.app.Answers.Companion.say
 import study.pane.app.Talk.Companion.begin
 
@@ -187,6 +194,85 @@ internal class LiveTest : Answered() {
   }
 
   @Test
+  fun `a line that's gone already as it's closed doesn't end the app`() {
+    val ended = ConcurrentLinkedQueue<Throwable>()
+    val before = Thread.getDefaultUncaughtExceptionHandler()
+    Thread.setDefaultUncaughtExceptionHandler { _, why -> ended += why }
+    ConnectivityManager.now = Failing(sockets = GoneAsItCloses())
+    says = { on ->
+      on.say("41") // OneDrive closes it, and so does the app
+      listen(on)
+    }
+    Live.front(its.context, on = true)
+    until { its.asked.any { SOCKET in it } && !hasThread("live ends") }
+    Thread.sleep(200)
+    Thread.setDefaultUncaughtExceptionHandler(before)
+    assertEquals(emptyList<Throwable>(), ended.toList())
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = ["address", "not allowed", "not ready"])
+  fun `whatever goes wrong as the line opens, the app stays, and it's tried again`(what: String) {
+    val ended = ConcurrentLinkedQueue<Throwable>()
+    val before = Thread.getDefaultUncaughtExceptionHandler()
+    Thread.setDefaultUncaughtExceptionHandler { _, why -> ended += why }
+    when (what) {
+      // one that makes no sense
+      "address" -> its.always = { asked ->
+          say(200, """{"notificationUrl": "https://a b/"}""").takeIf { ADDRESS in asked }
+        }
+      "not allowed" ->
+        ConnectivityManager.now = Failing(sockets = Refuses(SecurityException("refused")))
+      else -> ConnectivityManager.now = Failing(sockets = Refuses(IllegalStateException("refused")))
+    }
+    Live.front(its.context, on = true)
+    until { its.asked.any { ADDRESS in it } }
+    until {
+      Live.again() // or it would wait a few seconds
+      Thread.sleep(50)
+      its.asked.count { ADDRESS in it } > 1 || ended.isNotEmpty()
+    }
+    Thread.setDefaultUncaughtExceptionHandler(before)
+    assertEquals(emptyList<Throwable>(), ended.toList())
+  }
+
+  /** Gives lines that say they were gone already, as they're closed. */
+  private class GoneAsItCloses : SocketFactory() {
+    override fun createSocket(): Socket =
+      object : Socket() {
+        override fun close() {
+          super.close()
+          throw IOException("it was gone already")
+        }
+      }
+
+    override fun createSocket(host: String, port: Int): Socket = error(UNUSED)
+
+    override fun createSocket(host: String, port: Int, here: InetAddress, at: Int): Socket =
+      error(UNUSED)
+
+    override fun createSocket(host: InetAddress, port: Int): Socket = error(UNUSED)
+
+    override fun createSocket(host: InetAddress, port: Int, here: InetAddress, at: Int): Socket =
+      error(UNUSED)
+  }
+
+  /** Gives no line at all. */
+  private class Refuses(private val why: RuntimeException) : SocketFactory() {
+    override fun createSocket(): Socket = throw why
+
+    override fun createSocket(host: String, port: Int): Socket = throw why
+
+    override fun createSocket(host: String, port: Int, here: InetAddress, at: Int): Socket =
+      throw why
+
+    override fun createSocket(host: InetAddress, port: Int): Socket = throw why
+
+    override fun createSocket(host: InetAddress, port: Int, here: InetAddress, at: Int): Socket =
+      throw why
+  }
+
+  @Test
   fun `signed out, nothing is asked`() {
     Account.signOut(its.context)
     Live.front(its.context, on = true)
@@ -195,6 +281,7 @@ internal class LiveTest : Answered() {
   }
 
   private companion object {
+    const val UNUSED = "the line makes its own socket"
     const val ADDRESS = "subscriptions"
     const val OPEN = "40/some/where,{}"
     const val SOCKET = "socket.io"

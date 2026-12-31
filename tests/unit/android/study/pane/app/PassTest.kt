@@ -4,6 +4,7 @@ import android.net.ConnectivityManager
 import android.net.Network
 import java.io.File
 import java.io.RandomAccessFile
+import java.nio.file.Path
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.FutureTask
@@ -359,6 +360,53 @@ internal class PassTest : Answered() {
         "If you moved it, type its new place in Settings.",
       its.sync(),
     )
+  }
+
+  /** Gives every file in a folder, as a sync and the space used find them. */
+  private fun listed(folder: File): Set<String> {
+    val companion = Pass::class.java.getDeclaredField("Companion").apply { isAccessible = true }
+    val its = checkNotNull(companion.get(null))
+    val files = its.javaClass.getDeclaredMethod("files", File::class.java)
+    files.isAccessible = true
+    return (files.invoke(its, folder) as Map<*, *>).keys.map { checkNotNull(it).toString() }.toSet()
+  }
+
+  @Test
+  fun `a file that a save moves away as the folder is read doesn't stop the list`() {
+    File(folder.toFile(), "read/a").apply { makeFolder() }.writeText("a")
+    var looks = 0
+    // the first time, what's looked for has just gone
+    val busy =
+      object : File(folder.toFile(), "read") {
+        override fun toPath(): Path =
+          if (looks++ == 0) resolve("just.gone").toPath() else super.toPath()
+      }
+    assertEquals(setOf("a"), listed(busy))
+    assertEquals(2, looks)
+  }
+
+  @Test
+  fun `a folder that goes away while the list is made has it made again, whole`() {
+    val read = File(folder.toFile(), "read")
+    val all = List(4) { File(read, "$it/file").apply { makeFolder() } }
+    all.forEach { it.writeText("x") }
+    var looks = 0
+    var gone = 0
+    val busy =
+      object : File(read.path) {
+        override fun toPath(): Path = super.toPath().also { looks++ }
+
+        // asked for as each file is listed: the folders not looked into yet go away
+        override fun getPath(): String {
+          if (looks > 0 && gone == 0) {
+            gone = all.drop(1).count { checkNotNull(it.parentFile).deleteRecursively() }
+          }
+          return super.getPath()
+        }
+      }
+    val there = listed(busy)
+    assertEquals(setOf("0/file"), there)
+    assertEquals(3 to 2, gone to looks) // they went as it was read, and it was read again
   }
 
   @Test

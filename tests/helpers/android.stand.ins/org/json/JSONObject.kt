@@ -65,6 +65,12 @@ class JSONObject() {
   /** Gives a number, or this. */
   fun optInt(name: String, or: Int): Int = (all[name] as? Number)?.toInt() ?: or
 
+  /** Gives a number, or 0. */
+  fun optInt(name: String): Int = optInt(name, 0)
+
+  /** Gives a yes, or no. */
+  fun optBoolean(name: String): Boolean = all[name] as? Boolean ?: false
+
   /** Gives an object, or nothing. */
   fun optJSONObject(name: String): JSONObject? = all[name] as? JSONObject
 

@@ -10,6 +10,11 @@ class JSONArray() {
     for (one in its.all) put(one)
   }
 
+  /** Makes one of these. */
+  constructor(from: Collection<*>) : this() {
+    for (one in from) all += checkNotNull(one)
+  }
+
   /** Gives how many there are. */
   fun length(): Int = all.size
 

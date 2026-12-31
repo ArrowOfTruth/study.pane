@@ -59,6 +59,7 @@
       "Asks": ["linux"],
       "Drive": ["linux", "reliability"],
       "Favorites": ["linux", "reliability"],
+      "Follow": ["linux", "reliability", "security"],
       "Going": ["linux"],
       "Hash": ["linux", "reliability"],
       "History": ["linux", "reliability"],

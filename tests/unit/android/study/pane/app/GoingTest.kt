@@ -56,4 +56,13 @@ internal class GoingTest : Answered() {
     file.writeText("""{"saved": 1000}""")
     assertEquals(" The list from your computer is from ${Kept.time(1000)}.", list())
   }
+
+  @Test
+  fun `a list that can't be read says nothing about how new it is`() {
+    Store.begin(its.context)
+    val file = File(Store.here(its.context), Store.SNAPSHOT)
+    file.makeFolder()
+    file.writeText("""{"saved": 1000}""")
+    assertEquals("", unreadable(file) { Going.list(its.context) })
+  }
 }

@@ -1,11 +1,13 @@
 package study.pane.app
 
+import android.app.Activity
 import android.content.Context
 import android.os.Build
 import java.io.File
 import java.nio.file.Path
 import kotlin.concurrent.thread
 import kotlin.io.path.writeText
+import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -244,6 +246,41 @@ internal class StoreTest {
     assertNull(Store.vid(context, null))
     Store.vids(context, "no JSON")
     assertNull(Store.vid(context, "a"))
+  }
+
+  /** A new device that has had everything once. */
+  private fun device(at: File = folder.toFile()): Context =
+    Context(at, mutableMapOf()).also(Store::begin)
+
+  @Test
+  fun `a note that can't be read counts as written on, so it's listed`() {
+    val device = device()
+    val note = File(Store.here(device), "$KITE/product/notes/lec/2026.01.02/a.notes.pdf")
+    note.makeFolder()
+    note.writeText("pages")
+    val listed = unreadable(note) { Note.written(device, KITE) }
+    assertEquals("product/notes/lec/2026.01.02/a.notes.pdf", JSONArray(listed).optString(0))
+  }
+
+  @Test
+  fun `a name that no file can have gives no file`() {
+    val device = device()
+    assertNull(Store.file(device, "$KITE/a\u0000.pdf"))
+  }
+
+  @Test
+  fun `when the true place of the app's folder can't be told, it's used by its own name`() {
+    val device = device(File("a\u0000b"))
+    assertEquals("onedrive", Store.here(device).name)
+  }
+
+  @Test
+  fun `progress that can't be read or kept is said to be, never that there's none`() {
+    val screen = Activity(device())
+    val page = Yours(screen)
+    File(Store.here(screen), "${Store.MINE}${Store.device()}/$KITE.json").mkdirs()
+    assertNull(page.mine(KITE))
+    assertFalse(page.keep(course = KITE, text = "{}"))
   }
 
   private companion object {
