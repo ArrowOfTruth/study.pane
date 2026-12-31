@@ -155,6 +155,15 @@ class Flow(Case):
             self.assertIn(what, self.flows[TESTS])
             self.assertEqual([k for k, x in its.items() if what in x], [], what)
 
+    def test_a_commit_to_be_released_keeps_its_versions(self) -> None:
+        """Whatever takes newer versions first asks whether this run may."""
+        action = (PANE / '.github/actions/latest/action.yml').read_text(encoding='utf-8')
+        takes = [x for x in action.splitlines() if re.search(r'updates\.py (latest|set-up)', x)]
+        self.assertEqual(len(takes), 2)
+        for x in takes:
+            self.assertIn('[ "$TAKE" != true ] || ', x)
+        self.assertEqual(action.count("TAKE: '${{ inputs.take }}'"), 2)
+
     def test_every_planted_way_in_is_found(self) -> None:
         """Each of these would let something out that nobody said yes to."""
         plants = (

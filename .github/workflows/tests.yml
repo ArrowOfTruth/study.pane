@@ -25,7 +25,7 @@ concurrency:
 permissions:
   contents: read # to get the code
   actions: read # to ask for the app that another job of the run has built
-# Everything is the newest there is, at every run, ON PURPOSE: keep it so, and put no version on anything. tools/build/updates.py says why, and what to do when a new version breaks something
+# Everything is the newest that has been out for 3 days, at every run, ON PURPOSE: keep it so, and put no version on anything. tools/build/updates.py says why, and what to do when a new version breaks something
 env:
   PYTHONUTF8: 1
 
@@ -154,7 +154,7 @@ jobs:
       - name: use the versions that the first job took
         uses: ./.github/actions/latest
       - name: install what the tests need (pymupdf and pillow)
-        run: pip install -q -r tests/helpers/requirements.txt
+        run: pip install -q --no-deps -r tests/helpers/requirements.txt
       - name: run each script's own test
         env:
           PANE_AWAY: '${{ runner.temp }}/away'
@@ -399,7 +399,7 @@ jobs:
       - name: make them (PDFs, vids, and maps)
         if: steps.kept.outputs.cache-hit != 'true'
         run: |
-          (sudo apt-get update -q; sudo apt-get install -y -q ffmpeg) > /dev/null; pip install -q -r tests/helpers/requirements.txt
+          (sudo apt-get update -q; sudo apt-get install -y -q ffmpeg) > /dev/null; pip install -q --no-deps -r tests/helpers/requirements.txt
           python3 tests/helpers/made.up/made_up.py
 
   windows:
@@ -454,7 +454,7 @@ jobs:
           overwrite: true
           retention-days: 2
       - name: pick out the pictures that the readme shows
-        run: pip install -q pillow && python tools/release/pictures.py keep "$RUNNER_TEMP/pane" show
+        run: pip install -q --no-deps -r tests/helpers/requirements.txt && python tools/release/pictures.py keep "$RUNNER_TEMP/pane" show
       - name: keep them for the release
         uses: actions/upload-artifact@v7
         with:
@@ -649,7 +649,7 @@ jobs:
       - name: set up Java and Android's tools
         uses: ./.github/actions/android
       - name: install what makes the made-up courses, which the test of large ones opens
-        run: (sudo apt-get update -q; sudo apt-get install -y -q ffmpeg) > /dev/null; pip install -q -r tests/helpers/requirements.txt
+        run: (sudo apt-get update -q; sudo apt-get install -y -q ffmpeg) > /dev/null; pip install -q --no-deps -r tests/helpers/requirements.txt
       - name: run them, and the published standards' own test, measured
         run: |
           ended=0

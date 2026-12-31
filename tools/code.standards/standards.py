@@ -329,7 +329,9 @@ def install_python() -> None:
     if wanted:
         finish(*run([sys.executable, '-m', 'venv', ENVIRONMENT], PANE), "The tools' environment")
         install = [python('python'), '-m', 'pip', 'install', '-q', '--disable-pip-version-check']
-        finish(*run([*install, '-r', NEEDS], PANE), "Python's tools")
+        # only what the list names: what's in it has waited (updates.py), and another part hasn't
+        finish(*run([*install, '--no-deps', '-r', NEEDS], PANE), "Python's tools")
+        finish(*run([python('python'), '-m', 'pip', 'check'], PANE), "What Python's tools need")
         (ENVIRONMENT / STAMP).write_text(wanted, encoding='ascii')
 
 

@@ -235,6 +235,12 @@ class Change(Commits):
         self.one('tools/code.standards/standards.lock.json', '{"d": {}}', 'd is new')
         self.one('tools/code.standards/standards.txt', '# x\nruff==1\n', 'ruff is new')
         self.git('checkout', '-q', '-f', self.main)
+        name = 'tools/build/set.up.json'
+        was = self.commit('build: a', **{name: '{"Node": "26.1.0"}'})
+        now = self.commit('build: b', **{name: '{"Node": "26.2.0"}'})
+        self.assertEqual(risky.risks(now, was), [], 'a newer Node')
+        now = self.commit('build: c', **{name: '{"Node": "26.2.0", "Go": "1"}'})
+        self.assertIn(('parts', name, 'Go is new'), risky.risks(now, was))
         name = 'tools/build/get_program.py'
         was = self.commit('build: a', **{name: "VERSION = '1.0'\nx = 1\n"})
         now = self.commit('build: b', **{name: "VERSION = '1.1'\nx = 1\n"})

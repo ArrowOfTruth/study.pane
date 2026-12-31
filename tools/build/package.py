@@ -50,6 +50,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'tests/helpers'))
 import build_pages
 import installed
 import passed_tests as tested
+import updates
 from repo import PANE, PROGRAM, REPO, git
 from where import sure
 
@@ -302,34 +303,15 @@ def setup(to: Path, version: str, pane: str, program: Path, quick: bool = False)
 
 def lock(version: str) -> None:
     """Use this electron-builder, and write down every part of it with its fingerprint."""
-    with tempfile.TemporaryDirectory() as t:
-        at = Path(t) / 'package.json'
-        text = re.sub(
-            r'("electron-builder": )"[^"]+"',
-            rf'\1"{version}"',
-            (INSTALLER / 'package.json').read_text(encoding='utf-8'),
-        )
-        at.write_text(text, encoding='utf-8', newline='\n')
-        subprocess.run(
-            [
-                sure(shutil.which('npm')),
-                'install',
-                '--package-lock-only',
-                '--ignore-scripts',
-                '--no-audit',
-                '--no-fund',
-            ],
-            cwd=t,
-            check=True,
-        )
-        parts = json.loads((Path(t) / 'package-lock.json').read_text(encoding='utf-8'))
-        for p in parts['packages'].values():
-            p.pop('deprecated', None)
-            p.pop('funding', None)
-        (INSTALLER / 'package.json').write_text(text, encoding='utf-8', newline='\n')
-        (INSTALLER / 'package-lock.json').write_text(
-            json.dumps(parts, indent=1) + '\n', encoding='utf-8', newline='\n'
-        )
+    package, parts = INSTALLER / 'package.json', INSTALLER / 'package-lock.json'
+    text = re.sub(
+        r'("electron-builder": )"[^"]+"',
+        rf'\1"{version}"',
+        package.read_text(encoding='utf-8'),
+    )
+    found = json.dumps(updates.npm_lock(text, parts), indent=1) + '\n'
+    package.write_text(text, encoding='utf-8', newline='\n')
+    parts.write_text(found, encoding='utf-8', newline='\n')
 
 
 def now() -> str:

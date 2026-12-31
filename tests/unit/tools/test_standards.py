@@ -82,10 +82,11 @@ class Getting(Case):
         self.assertEqual((self.folder / 'others/tool.jar').read_bytes(), b'a tool')
         self.assertTrue((self.folder / 'others/kotlin/lib/a.jar').exists())
         self.assertTrue(standards.actionlint().exists())
-        self.assertEqual(len(self.programs.ran), 3, "npm's, and Python's in two steps")
+        self.assertEqual(len(self.programs.ran), 4, "npm's, and Python's in three steps")
         asked = len(self.site.asked)
         standards.get()
-        self.assertEqual((len(self.site.asked), len(self.programs.ran)), (asked, 3))
+        self.assertEqual((len(self.site.asked), len(self.programs.ran)), (asked, 4))
+        self.assertTrue(self.programs.with_('install', '--no-deps'), 'only what the list names')
 
     def test_without_what_only_kotlin_needs(self) -> None:
         """Without what only Kotlin's checks need, which is large."""
@@ -137,8 +138,8 @@ class Getting(Case):
         self.two_at_once(standards.get_npm, steps=1)
 
     def test_two_at_once_install_pythons_once(self) -> None:
-        """The same for the tools' environment, which is made and then filled."""
-        self.two_at_once(standards.get_python, steps=2)
+        """The same for the tools' environment, which is made, filled, and then looked over."""
+        self.two_at_once(standards.get_python, steps=3)
 
     def two_at_once(self, getting: Callable[[], None], steps: int) -> None:
         """Have two get the same at once: it's done once, in so many steps."""
