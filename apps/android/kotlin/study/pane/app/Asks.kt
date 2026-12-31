@@ -29,6 +29,20 @@ internal object Asks {
    */
   @Synchronized fun waiting(context: Context): Set<String> = noted(context) + Unsaved.paths(context)
 
+  /** Gives the places of what waits for your choice: changed both here and in OneDrive. */
+  @Synchronized
+  fun open(context: Context): Set<String> {
+    val all = all(context)
+    return all.keys().asSequence().filter { all.optJSONObject(it)?.has(PICK) == false }.toSet()
+  }
+
+  /**
+   * Gives the places of what goes to OneDrive by itself, as soon as it can.
+   *
+   * That's all that waits but for what waits for your choice.
+   */
+  @Synchronized fun going(context: Context): Set<String> = waiting(context) - open(context)
+
   private fun noted(context: Context): Set<String> =
     saved(context).getStringSet(WAITING, null).orEmpty().toSortedSet()
 
