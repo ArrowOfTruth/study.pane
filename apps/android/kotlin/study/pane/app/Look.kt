@@ -294,9 +294,11 @@ internal object Look {
     row.background = pill(context = context, fill = color(context, R.color.side), edge = 0)
     val pad = px(context, 4)
     row.setPadding(pad, pad, pad, pad)
+    row.isBaselineAligned = false // or one with two lines is lower than the row
     names.forEachIndexed { i, name ->
       val button = button(context, name, main = false) { then.accept(i) }
-      row.addView(button, LinearLayout.LayoutParams(0, WRAP, 1f))
+      button.setPadding(px(context, 20), px(context, 6), px(context, 20), px(context, 6))
+      row.addView(button, LinearLayout.LayoutParams(0, MATCH, 1f))
     }
     return row
   }

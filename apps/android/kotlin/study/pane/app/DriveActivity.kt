@@ -80,7 +80,7 @@ internal class DriveActivity : Activity() {
     // No line is too long to read
     val side = max(px(16), (resources.displayMetrics.widthPixels - px(WIDEST)) / 2)
     all.setPadding(side, px(12), side, px(24))
-    all.addView(top())
+    all.addView(top(resources.displayMetrics.widthPixels - 2 * side))
     addSyncing(all)
     addDrive(all)
     addKeeping(all)
@@ -96,19 +96,31 @@ internal class DriveActivity : Activity() {
 
   // ---- its parts
 
-  private fun top(): View {
+  /**
+   * Makes the first line: with larger text the buttons are under the title, if it needs the width.
+   */
+  private fun top(room: Int): View {
     val top = LinearLayout(this)
     top.gravity = Gravity.CENTER_VERTICAL
     val title = Look.text(context = this, words = "Settings", size = 34f, color = R.color.text)
     title.typeface = Typeface.create("sans-serif-light", Typeface.NORMAL)
     title.isAccessibilityHeading = true
-    top.addView(title, LinearLayout.LayoutParams(0, WRAP, 1f))
     // The pane's own page there, as on the computer
     val github = Look.button(this, "GitHub", main = false) { Opener.web(this, Update.REPO) }
     github.setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.github, 0, 0, 0)
     github.compoundDrawablePadding = px(8)
-    top.addView(github, beside())
-    top.addView(Look.button(this, "Done", main = false) { leave() })
+    val buttons = LinearLayout(this)
+    buttons.addView(github, beside())
+    buttons.addView(Look.button(this, "Done", main = false) { leave() })
+    for (part in listOf(title, buttons)) part.measure(0, 0)
+    if (title.measuredWidth + buttons.measuredWidth > room) {
+      top.orientation = LinearLayout.VERTICAL
+      top.gravity = Gravity.START
+      top.addView(title)
+    } else {
+      top.addView(title, LinearLayout.LayoutParams(0, WRAP, 1f))
+    }
+    top.addView(buttons)
     return top
   }
 
@@ -194,9 +206,9 @@ internal class DriveActivity : Activity() {
     return list
   }
 
-  private fun row(vararg buttons: View): LinearLayout {
-    val row = LinearLayout(this)
-    for (button in buttons) row.addView(button, beside())
+  private fun row(vararg buttons: View): Flow {
+    val row = Flow(this, px(8))
+    for (button in buttons) row.addView(button)
     return row
   }
 

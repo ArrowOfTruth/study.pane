@@ -9,6 +9,7 @@ import android.text.InputType
 import android.text.TextWatcher
 import android.view.Gravity
 import android.view.KeyEvent
+import android.view.View
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
@@ -36,12 +37,30 @@ internal class Numbers(
   /** Whether they're being filled in here, and not typed in. */
   private var isFilling = false
 
+  /** With text this much larger, red, green, and blue have a line of their own. */
+  private val isTwo = resources.configuration.fontScale > ONE_LINE
+
+  /** The line with the color itself, and its code. */
+  private val first = if (isTwo) line() else this
+
   init {
     gravity = Gravity.CENTER_VERTICAL
-    add("Hex", code, 1.6f)
-    for (box in parts) add(box.contentDescription, box, 1f)
+    if (isTwo) orientation = VERTICAL
+    val second = if (isTwo) line() else this
+    add(to = first, name = "Hex", box = code, share = 1.6f)
+    for (box in parts) add(to = second, name = box.contentDescription, box = box, share = 1f)
     for (box in all) listen(box)
   }
+
+  private fun line(): LinearLayout {
+    val line = LinearLayout(context)
+    line.gravity = Gravity.CENTER_VERTICAL
+    addView(line, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+    return line
+  }
+
+  /** Puts the color itself in front of its numbers. */
+  fun lead(view: View, place: LayoutParams) = first.addView(view, 0, place)
 
   private fun box(name: String, type: Int, longest: Int): EditText {
     val box = EditText(context)
@@ -76,15 +95,16 @@ internal class Numbers(
     }
   }
 
-  private fun add(name: CharSequence, box: EditText, share: Float) {
+  private fun add(to: LinearLayout, name: CharSequence, box: EditText, share: Float) {
     val label = Look.text(context = context, words = "$name", size = 12f, color = R.color.soft)
     label.gravity = Gravity.CENTER
     val one = Look.column(context)
     one.addView(label, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
     one.addView(box, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
     val place = LayoutParams(0, LayoutParams.WRAP_CONTENT, share)
-    place.leftMargin = Look.px(context, 8f)
-    addView(one, place)
+    val isStart = isTwo && name == parts[0].contentDescription
+    place.leftMargin = if (isStart) 0 else Look.px(context, 8f)
+    to.addView(one, place)
   }
 
   /** Gives the color that's in a box, or in the three, or nothing when it's none yet. */
@@ -139,6 +159,9 @@ internal class Numbers(
   }
 
   private companion object {
+    /** The largest text that has room for all of it on one line. */
+    const val ONE_LINE = 1.3f
+
     const val CODE =
       InputType.TYPE_CLASS_TEXT or
         InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS or
