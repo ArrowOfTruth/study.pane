@@ -1,6 +1,5 @@
 package study.pane.app
 
-import android.content.Intent
 import android.graphics.PointF
 import android.graphics.RectF
 import android.os.DeadObjectException
@@ -307,10 +306,8 @@ internal class Late(private val on: Inside) {
     its = Penned(on)
     has("left", INK)
     quick(INK)
-    val home = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
-    on.targetContext.startActivity(home.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-    on.wait("Home") { !its.screen.isFront }
-    on.wait("it's saved in the back") { its.desk.saves.isDone() && !its.sheet.isChanged() }
+    its.home()
+    on.wait("it's saved in the back", its::isSaved)
     on.close(its.screen)
     its = Penned(on)
     has("Home", INK)

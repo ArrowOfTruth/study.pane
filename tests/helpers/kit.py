@@ -1005,10 +1005,15 @@ def read_out[T](find: Callable[[], T | None], what: str, seconds: float = 20) ->
     """Wait until find has this from what Android reads out, and return that.
 
     A screen reader that asks while a page is still loading can get a part of it with nothing in
-    it yet. Now and then Android's WebView keeps that part so, and gives it again and again, also
-    to another reader, though Chrome itself has all of the page (seen in WebView 134). So every few
-    seconds the page itself is asked. When it shows this, Chrome is made to tell it anew, and
-    that's printed.
+    it yet. Android's WebView 134 keeps what it once gave of a part. When something is added to it
+    later, it gives the part's new place, but the old, empty contents, also to another reader,
+    though Chrome itself has all of the page. That's WebView's own fault: a page with nothing of
+    the pane's shows it each time, with <div><div></div></div>, the inner one 24 pixels high and
+    without an id or a role, read while it's empty, and then given a button. By Chromium's source
+    it's so up to 137, and corrected from 138 on. That newer one wasn't tried here.
+
+    So every few seconds the page itself is asked. When it shows this, Chrome is made to tell it
+    anew, and that's printed.
 
     It counts only once Android reads it out, at its place on the screen. What the page doesn't
     show, or leaves out for a screen reader, is never helped along.

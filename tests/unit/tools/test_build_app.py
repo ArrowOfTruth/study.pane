@@ -9,6 +9,7 @@ import io
 import shutil
 import struct
 import sys
+import threading
 import urllib.request
 import zipfile
 from pathlib import Path
@@ -16,7 +17,7 @@ from typing import override
 from unittest import mock
 
 import build_app
-from standins import Case, Programs, Site
+from standins import Case, Programs, Site, at_once
 
 BADGING = "package: name='study.pane.app' versionCode='7' versionName='x'"
 SIGNED = 'Signer #1 certificate SHA-256 digest: ab12\n'
@@ -366,7 +367,7 @@ class Library(Case):
         self.site = Site({'https://repo1.maven.org/maven2/g/x/a/1/a-1.jar': b'its file'})
         self.waits: list[float] = []
         self.instead(urllib.request, urlopen=self.site.urlopen)
-        self.instead(build_app.time, sleep=self.waits.append)
+        self.instead(build_app.downloads, sleep=self.waits.append)
         self.instead(build_app, LIBS=self.folder / 'libs')
         self.line = f'g.x:a:1 jar {hashlib.sha256(b"its file").hexdigest()}'
 
@@ -377,14 +378,33 @@ class Library(Case):
         self.assertEqual(build_app.lib(self.line), file)
         self.assertEqual(len(self.site.asked), 1)
 
+    def test_two_builds_at_once_get_it_once(self) -> None:
+        """The second waits for the first, and then finds it there."""
+        self.instead(build_app, HERE=self.put('libs.txt', f'# the parts\n{self.line}\n').parent)
+        gives = self.site.urlopen
+
+        def slowly(what: str, **more: object) -> io.BytesIO:
+            answer = gives(what, **more)
+            threading.Event().wait(0.3)  # so the other one is there too
+            return answer
+
+        self.instead(urllib.request, urlopen=slowly)
+        at_once(build_app.libs)
+        self.assertEqual(len(self.site.asked), 1)
+        self.assertEqual([f.read_bytes() for f in build_app.libs()], [b'its file'])
+
     def test_another_file_is_refused(self) -> None:
         """Another file is refused."""
         self.stops("isn't the file libs.txt names", build_app.lib, 'g.x:a:1 jar 0')
         self.assertEqual(list((self.folder / 'libs').iterdir()), [])
 
     def test_a_site_that_is_gone(self) -> None:
-        """A site that is gone."""
+        """A site that is gone for a moment is asked again. A file that isn't there never is."""
         with self.assertRaises(OSError):
             build_app.lib('androidx.a:a:1 jar 0')
-        self.assertEqual(self.waits, [5, 15, 45])
+        self.assertEqual((len(self.site.asked), self.waits), (1, []))
         self.assertIn('dl.google.com', self.site.asked[0].full_url)
+        self.site.has[self.site.asked[0].full_url] = OSError('gone')
+        with self.assertRaises(OSError):
+            build_app.lib('androidx.a:a:1 jar 0')
+        self.assertEqual(self.waits, [10, 20, 45])

@@ -229,6 +229,8 @@ class Trouble extends Error {
     this.wait = wait;
   }
 }
+/** One file that OneDrive says nothing more of. The others can still come. */
+class Quiet extends Trouble {}
 class Changed extends Error {
   constructor() {
     super('It changed in OneDrive meanwhile.');
@@ -307,6 +309,11 @@ class Cloud {
   seen: ReadonlyMap<string, Item> = new Map();
   /** What was renamed here: the new place, and the one before. */
   moves = new Map<string, string>();
+  /** The files that OneDrive went quiet on. The next time they come last. */
+  readonly last = new Set<string>();
+  /** What was said for each in this time through, and how many in a row. */
+  quiet: Quiet[] = [];
+  row = 0;
   /** For tests: don't wait. */
   quick = false;
 
@@ -569,10 +576,15 @@ class Cloud {
     this.state.asks = asks;
     this.renamed(todo, was, there);
     this.write();
+    this.quiet = [];
+    this.row = 0;
+    for (const its of [todo.up, todo.down]) {
+      its.sort((a, b) => Number(this.last.has(a)) - Number(this.last.has(b)));
+    }
 
     for (const [i, p] of todo.up.entries()) {
       this.tell(`Uploading: ${i + 1} of ${todo.up.length}.`);
-      await this.send(p, there.get(p));
+      await this.heard(p, async () => this.send(p, there.get(p)));
       this.soon();
     }
     for (const p of todo.remove) {
@@ -597,7 +609,10 @@ class Cloud {
           todo.down.map(p => async () => {
             if (this.stopped) throw stopped();
             const t = sure(there.get(p));
-            await this.fetch(p, t, wasOf(p));
+            const isHere = await this.heard(p, async () =>
+              this.fetch(p, t, wasOf(p)),
+            );
+            if (!isHere) return;
             got += t.size;
             this.share = got / size;
             this.tell(
@@ -611,7 +626,9 @@ class Cloud {
       }
     } else {
       for (const p of todo.down) {
-        await this.fetch(p, sure(there.get(p)), wasOf(p));
+        await this.heard(p, async () =>
+          this.fetch(p, sure(there.get(p)), wasOf(p)),
+        );
       }
     }
     for (const p of off) {
@@ -624,7 +641,30 @@ class Cloud {
         0,
       );
     }
+    // the rest is done, and this one is asked for again the next time
+    const [quiet] = this.quiet;
+    if (quiet) throw quiet;
     return this.again;
+  }
+  /**
+   * Do this with one file: whether OneDrive was heard to its end. When it goes
+   * quiet, the others go on. When it does so on as many in a row as are fetched
+   * at once, it isn't about one file, and syncing stops until the next time.
+   */
+  async heard(p: string, its: () => Promise<void>) {
+    try {
+      await its();
+      this.last.delete(p);
+      this.row = 0;
+      return true;
+    } catch (e) {
+      if (!(e instanceof Quiet)) throw e;
+      this.last.add(p);
+      this.quiet.push(e);
+      this.row++;
+      if (this.row >= AT_ONCE) throw e;
+      return false;
+    }
   }
   free() {
     const s = fs.statfsSync(this.root);
@@ -1396,6 +1436,7 @@ export {
   passed,
   wrong,
   Trouble,
+  Quiet,
   Changed,
   Missing,
   Over,

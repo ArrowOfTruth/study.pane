@@ -6,20 +6,41 @@ A program writes this from the commits (`tools/release/changelog.py`), so don't 
 
 ## [Unreleased]
 
-Reason: the pane itself changed.
+Reason: it corrects what could be lost: what you write right before Android makes the app's screen again, when that save fails; what you write right before Android makes the app's screen again, or during a save.
 
 ### Fixed
 
-- app: Let a screen beside another close only once Android is done with it
+- android: Ask about a failed save only on a wksht's screen that's still there
+- android: Draw nothing on a wksht's screen that's gone
+- pages: Draw the page again only once the finger of a swipe is up
+- android: Take the book along when you turn the worksheet right after opening it, and the other way around
+- calendar: Let an exam's flashcards button go on to a second line
+- flashcards: Say wherever they show that their list can't be read
+- android: Go on trying when a save fails after its screen was made again
 - windows: Save and read the folder before the Sync button signs you in
+- syncing: Never wait on for a file that OneDrive goes quiet on
+- updates: Give up on GitHub once it says nothing for 30 seconds
+- pens: No other stroke is erased after two saves in a row that failed
 - cards: Move only the list when you swipe over what there is to study
 - pens: A stroke made during a save ends where you lifted the pen
+- android: Keep what you've just written when Android makes the screen again
+- pens: Keep the order you drew in when pen and pencil come together
+- pens: Never put a mark along words on the page a second time, as ink
 - android: Ask about files that changed in two places one at a time
+- flashcards: Say so when the list of flashcards can't be read
 - vid: Go by when a click was made, so half a double-click never presses the bar
 - Keep "Start notes" and the exam's line on the screen with large text
 - windows: Show on the Sync button when something didn't sync
 - windows: Say in Settings how many files wait for your choice
 - android: Say that a file which changed in two places waits for your choice
+- pens: A stroke is never given up silently when you leave
+- pens: The pen that was lent for a stroke comes back, also if it never ends
+- android: All the rest is saved when one stroke isn't found again
+- android: A wksht that's opened again waits for its own save
+- android: The PDF's program starts again, however long that takes
+- pens: A stroke made during a save keeps its pen and its place
+- pens: What you write after a highlight isn't lost, together with this
+- android: What you write is saved when the PDF's own program ends
 
 ## [2026.12.31.0127] - 2026-12-31
 

@@ -9,6 +9,7 @@ from collections.abc import Callable, Iterator, Sequence
 from pathlib import Path
 from typing import Any
 
+import downloads
 from where import AWAY, DEV, HOME, LIVE, PANE, PROGRAM, SYNC  # noqa: F401 - the other tools get them from here
 
 REPO = 'ArrowOfTruth/study.pane'
@@ -21,12 +22,11 @@ TRIAL = (
 
 def git(*a: str, env: dict[str, str] | None = None, check: bool = True) -> str:
     """Run Git, and return what it says."""
-    p = subprocess.run(
-        ['git', '-C', str(PANE), *a],
-        capture_output=True,
-        env={**os.environ, **(env or {})},
-        check=False,
-    )
+    words, its = ['git', '-C', str(PANE), *a], {**os.environ, **(env or {})}
+    if a[0] in ('fetch', 'ls-remote'):  # these only get something, so they can be tried again
+        p = downloads.run(words, env=its)
+    else:
+        p = subprocess.run(words, capture_output=True, env=its, check=False)
     if check and p.returncode:
         sys.exit(f'git {" ".join(a[:2])}: {p.stderr.decode("utf-8", "replace").strip()}')
     return p.stdout.decode('utf-8', 'replace').strip()
@@ -34,7 +34,7 @@ def git(*a: str, env: dict[str, str] | None = None, check: bool = True) -> str:
 
 def api(path: str) -> Any:  # noqa: ANN401 - whatever GitHub answers
     """Ask GitHub about this repo, and return nothing when it doesn't know."""
-    p = subprocess.run(['gh', 'api', f'repos/{REPO}/{path}'], capture_output=True, check=False)
+    p = downloads.run(['gh', 'api', f'repos/{REPO}/{path}'])
     return json.loads(p.stdout.decode('utf-8')) if not p.returncode else None
 
 

@@ -86,6 +86,7 @@ from device import (  # noqa: E402 - found once the path above is set
     until,
 )
 from drawn import (  # noqa: E402 - found once the path above is set
+    cards_damaged_drawn,
     choice_drawn,
     exam_drawn,
     map_drawn,
@@ -130,6 +131,7 @@ from long import long  # noqa: E402 - found once the path above is set
 from pens import (  # noqa: E402 - found once the path above is set
     around,
     button,
+    dies,
     edge,
     eraser,
     flick,
@@ -184,6 +186,7 @@ TESTS: list[FunctionType] = [
     button,
     stays,
     stays_late,
+    dies,
     eraser,
     rub,
     flick,
@@ -219,6 +222,7 @@ TESTS: list[FunctionType] = [
     guides,
     opens,
     beside,
+    cards_damaged_drawn,
     map_drawn,
     notes,
     midnight,

@@ -76,6 +76,7 @@
         "up.to.date"
       ],
       "apps/shared/page/calendar.ts": [
+        "cards.damaged.drawn",
         "calendar",
         "cards",
         "here",
@@ -107,6 +108,7 @@
         "settings"
       ],
       "apps/shared/page/study.ts": [
+        "cards.damaged.drawn",
         "cards",
         "here",
         "home",
@@ -114,7 +116,8 @@
         "look",
         "marks",
         "panel.slides",
-        "spoken"
+        "spoken",
+        "trouble"
       ],
       "apps/shared/rules/cards.ts": ["cards", "here", "look", "marks"],
       "apps/shared/page/notes.ts": [
@@ -331,6 +334,7 @@
         "button",
         "stays",
         "stays_late",
+        "dies",
         "eraser",
         "rub",
         "flick",
@@ -421,6 +425,7 @@
       "apps/android/page/start.ts": ["+main"],
       "apps/shared/page/chapters.ts": ["+main"],
       "apps/shared/page/calendar.ts": [
+        "cards_damaged_drawn",
         "beside",
         "front",
         "notes",
@@ -432,6 +437,7 @@
       ],
       "apps/shared/rules/dates.ts": ["beside", "notes", "returns", "studies"],
       "apps/shared/page/study.ts": [
+        "cards_damaged_drawn",
         "beside",
         "marked",
         "returns",

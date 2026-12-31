@@ -36,6 +36,8 @@ interface Told {
   readonly sockets: Set<Line>;
   /** What it answers instead, when a test says so. */
   say: ((q: http.IncomingMessage, where: string) => Instead | null) | null;
+  /** Files it takes the question for, by their place, and then says nothing. */
+  readonly hush: Map<string, 'halfway' | 'no answer'>;
   readonly up: Map<string, Upload>;
 }
 /** What server() gives. */
@@ -63,6 +65,7 @@ async function server({page = 200, port = 0} = {}): Promise<Stand> {
     codes: new Map(),
     sockets: new Set(),
     say: null,
+    hush: new Map(),
     up: new Map(),
   };
   const give = (x: Stored) => {
@@ -83,6 +86,13 @@ async function server({page = 200, port = 0} = {}): Promise<Stand> {
     const a = sure(web.address(), 'its address');
     if (typeof a === 'string') throw new TypeError('it listens on a pipe');
     return `http://127.0.0.1:${a.port}`;
+  };
+  const place = (x: Stored) => {
+    const out: string[] = [];
+    for (; x.up; x = sure(fake.items.get(x.up))) {
+      out.unshift(x.name);
+    }
+    return out.join('/');
   };
   const answer = async (q: http.IncomingMessage, r: http.ServerResponse) => {
     const body = await new Promise<Buffer>(resolve => {
@@ -139,6 +149,11 @@ async function server({page = 200, port = 0} = {}): Promise<Stand> {
         return say(400, {error: {message: 'the pass came along'}});
       }
       const x = fake.items.get(p.slice(6));
+      const hush = x && s.hush.get(place(x));
+      if (hush) {
+        const b = sure(x.data);
+        return hush === 'halfway' && r.write(b.subarray(0, b.length / 2));
+      }
       return x ? say(200, x.data, {'content-type': 'x'}) : say(404);
     }
     if (p.startsWith('/put/')) {
@@ -178,13 +193,6 @@ async function server({page = 200, port = 0} = {}): Promise<Stand> {
     if (!s.passes.has((q.headers.authorization || '').slice(7))) {
       return say(401, {error: {code: 'InvalidAuthenticationToken'}});
     }
-    const place = (x: Stored) => {
-      const out: string[] = [];
-      for (; x.up; x = sure(fake.items.get(x.up))) {
-        out.unshift(x.name);
-      }
-      return out.join('/');
-    };
     const m = /^\/me\/drive\/items\/([^/:]+)(?::\/([^:]+):)?(?:\/(.*))?$/.exec(
       p,
     );

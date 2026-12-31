@@ -1,6 +1,5 @@
 package study.pane.app
 
-import android.content.Intent
 import android.os.SystemClock
 import android.view.MotionEvent
 import android.view.View
@@ -165,11 +164,9 @@ internal class Moves(private val on: Inside) {
     strokes(300f)
     saving {
       shifts(300f, to = 400f)
-      val home = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
-      on.targetContext.startActivity(home.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-      on.wait("Home") { !its.screen.isFront }
+      its.home()
     }
-    on.wait("it's saved in the back") { desk.saves.isDone() && !sheet.isChanged() }
+    on.wait("it's saved in the back", its::isSaved)
     check(!its.screen.isFront) { "it came back" }
     on.close(its.screen)
     its = Penned(on)

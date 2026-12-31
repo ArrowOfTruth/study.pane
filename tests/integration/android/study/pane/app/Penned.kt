@@ -12,13 +12,8 @@ import androidx.pdf.annotation.content.PdfAnnotation
 import androidx.pdf.annotation.content.StampAnnotation
 
 /** A wksht that's open, for the tests that write on it. */
-internal class Penned(private val on: Inside, more: Intent.() -> Unit = {}) {
-  /** Its screen, what's on that, the PDF itself, and what can be undone. */
-  val screen: WkshtActivity =
-    on.open(WkshtActivity::class) {
-      putExtra("path", Inside.WKSHT)
-      more()
-    }
+internal class Penned(private val on: Inside, val screen: WkshtActivity) {
+  /** What's on its screen, the PDF itself, and what can be undone. */
   val desk: Desk = on.until("the wksht") { screen.desk?.takeIf { it.sheet.isReady } }
   val sheet: Sheet = desk.sheet
   val undo: History = on.until("its history") { sheet.undo }
@@ -35,6 +30,18 @@ internal class Penned(private val on: Inside, more: Intent.() -> Unit = {}) {
 
   /** When the pen was put down. */
   private var began = 0L
+
+  /** Opens it first. */
+  constructor(
+    on: Inside,
+    more: Intent.() -> Unit = {},
+  ) : this(
+    on,
+    on.open(WkshtActivity::class) {
+      putExtra("path", Inside.WKSHT)
+      more()
+    },
+  )
 
   /** Makes a stroke across this place, in points. */
   fun stroke(x: Float, y: Float): PdfAnnotation {
@@ -59,6 +66,22 @@ internal class Penned(private val on: Inside, more: Intent.() -> Unit = {}) {
   /** Waits until all that was asked of it is done. */
   fun rests() {
     on.wait("the history at rest") { !undo.isBusy && !sheet.isSaving() && !desk.isOnItsWay() }
+  }
+
+  /**
+   * Says whether all you wrote is in the file, also what's still on its way to its page.
+   *
+   * That counts neither as unsaved nor as a change until it's there, and it can take a while: once
+   * nothing draws any more, the ink library hands it over late, or never (Giving).
+   */
+  fun isSaved(): Boolean =
+    desk.saves.run { isDone() && !isUnderWay() } && !desk.isOnItsWay() && !sheet.isChanged()
+
+  /** You press Home. */
+  fun home() {
+    val home = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+    on.targetContext.startActivity(home.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    on.wait("Home") { !screen.isFront }
   }
 
   /** Writes these, as one step. The page was just touched then, so no save starts by itself. */

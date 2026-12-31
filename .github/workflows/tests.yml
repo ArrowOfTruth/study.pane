@@ -28,6 +28,10 @@ permissions:
 # Everything is the newest that has been out for 3 days, at every run, ON PURPOSE: keep it so, and put no version on anything. tools/build/updates.py says why, and what to do when a new version breaks something
 env:
   PYTHONUTF8: 1
+  # a download that stands still is given up and tried again, not waited for (tools/common/downloads.py has the rest)
+  SEGMENT_DOWNLOAD_TIMEOUT_MINS: 2 # what an earlier run kept. Without it, it's made again
+  GIT_HTTP_LOW_SPEED_LIMIT: 1000 # the code, in bytes a second
+  GIT_HTTP_LOW_SPEED_TIME: 60 # seconds
 
 jobs:
   plan:
@@ -154,7 +158,7 @@ jobs:
       - name: use the versions that the first job took
         uses: ./.github/actions/latest
       - name: install what the tests need (pymupdf and pillow)
-        run: pip install -q --no-deps -r tests/helpers/requirements.txt
+        run: python3 tools/common/downloads.py pip install -q --no-deps -r tests/helpers/requirements.txt
       - name: run each script's own test
         env:
           PANE_AWAY: '${{ runner.temp }}/away'
@@ -328,7 +332,7 @@ jobs:
             for i in $(seq 60); do # it's asked for sparingly: all the tablets together have 1,000 questions an hour
               sleep 8
               if [ "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?name=android-app-unsigned" -q .total_count)" = 1 ]; then
-                gh run download "$GITHUB_RUN_ID" -n android-app-unsigned -D got && python3 tools/build/build_app.py --sign got/unsigned.apk --out signed && mv signed/study.pane.apk app/ && return
+                python3 tools/common/downloads.py --anew got gh run download "$GITHUB_RUN_ID" -n android-app-unsigned -D got && python3 tools/build/build_app.py --sign got/unsigned.apk --out signed && mv signed/study.pane.apk app/ && return
               fi
               [ $((i % 8)) = 0 ] && [ "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?per_page=100" -q '.jobs[] | select(.name == "build the Android app, and test its own rules one by one") | .conclusion')" = failure ] && break
             done
@@ -399,7 +403,8 @@ jobs:
       - name: make them (PDFs, vids, and maps)
         if: steps.kept.outputs.cache-hit != 'true'
         run: |
-          (sudo apt-get update -q; sudo apt-get install -y -q ffmpeg) > /dev/null; pip install -q --no-deps -r tests/helpers/requirements.txt
+          python3 tools/common/downloads.py apt ffmpeg
+          python3 tools/common/downloads.py pip install -q --no-deps -r tests/helpers/requirements.txt
           python3 tests/helpers/made.up/made_up.py
 
   windows:
@@ -454,7 +459,7 @@ jobs:
           overwrite: true
           retention-days: 2
       - name: pick out the pictures that the readme shows
-        run: pip install -q --no-deps -r tests/helpers/requirements.txt && python tools/release/pictures.py keep "$RUNNER_TEMP/pane" show
+        run: python tools/common/downloads.py pip install -q --no-deps -r tests/helpers/requirements.txt && python tools/release/pictures.py keep "$RUNNER_TEMP/pane" show
       - name: keep them for the release
         uses: actions/upload-artifact@v7
         with:
@@ -654,7 +659,9 @@ jobs:
       - name: set up Java and Android's tools
         uses: ./.github/actions/android
       - name: install what makes the made-up courses, which the test of large ones opens
-        run: (sudo apt-get update -q; sudo apt-get install -y -q ffmpeg) > /dev/null; pip install -q --no-deps -r tests/helpers/requirements.txt
+        run: |
+          python3 tools/common/downloads.py apt ffmpeg
+          python3 tools/common/downloads.py pip install -q --no-deps -r tests/helpers/requirements.txt
       - name: run them, and the published standards' own test, measured
         run: |
           ended=0

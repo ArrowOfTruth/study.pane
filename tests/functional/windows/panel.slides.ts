@@ -125,6 +125,76 @@ export const run: WindowTest['run'] = async t => {
     await Promise.all([...down, touch('touchEnd')]);
   };
 
+  /** Put fingers here on the panel, or none, and don't wait for the answer. */
+  const fingers = (type: string, ...at: number[]) => {
+    const touchPoints = at.map((y, id) => ({x: 960 + 90 * id, y, id}));
+    const how = {type, touchPoints};
+    sent.push(line.sendCommand('Input.dispatchTouchEvent', how));
+  };
+  const sent: Array<Promise<unknown>> = [];
+  const past = async (at: number) =>
+    until(async () => (await list()) > at, 4000);
+  const isSame = async () => js<boolean>(m, 'under.isConnected');
+  const isNew = async () => until(async () => !(await isSame()), 4000);
+  /** Begin a swipe, and have the page read everything again meanwhile. */
+  const swiped = async () => {
+    // what waited for the finger before this one is drawn first
+    await js(m, 'new Promise(done=>setTimeout(done,500))');
+    await calm();
+    await js(m, `(window.under=${MOVES},under.scrollTop=0,1)`);
+    fingers('touchStart', 600);
+    fingers('touchMove', 500);
+    await past(0);
+    fingers('touchMove', 499);
+    await js(m, 'load(false)');
+    fingers('touchMove', 500);
+    return list();
+  };
+  /** What a swipe does when the page has to be drawn again before it's over. */
+  const drawn = async () => {
+    const half = await swiped();
+    fingers('touchMove', 400);
+    await past(half);
+    const to = await list();
+    say(
+      (await isSame()) && to > half,
+      'a swipe goes on, though the page is to be drawn again',
+      [half, to],
+    );
+    fingers('touchEnd');
+    say(
+      (await isNew()) && (await list()) >= to,
+      "it's drawn again once the finger is up, and the list stays where it is",
+      [to, await list()],
+    );
+
+    await swiped();
+    fingers('touchStart', 500, 500);
+    fingers('touchMove', 500); // only the first is left
+    await js(m, 'load(false)');
+    say(await isSame(), 'a second finger that comes and goes changes nothing');
+    fingers('touchEnd');
+    say(await isNew(), "and it's drawn again after the first");
+
+    await swiped();
+    await js(m, 'under.replaceChildren()');
+    const lifted = Date.now();
+    fingers('touchEnd');
+    say(
+      (await isNew()) && Date.now() - lifted < 4000,
+      "what the finger was on is gone: it's drawn again once it's up",
+      Date.now() - lifted,
+    );
+
+    await swiped();
+    say(
+      (await isSame()) && (await until(async () => !(await isSame()), 9000)),
+      "a finger that never says it's up: it's drawn again after a while",
+    );
+    fingers('touchCancel');
+    await Promise.all(sent);
+  };
+
   m.setMinimumSize(300, 300);
   for (const {name, w, h, finger} of SIZES) {
     m.setContentSize(w, h);
@@ -156,6 +226,7 @@ export const run: WindowTest['run'] = async t => {
       `${name}: ${finger ? 'a swipe' : 'the wheel'} over the flashcards moves only their list`,
       [moved, await page()],
     );
+    if (name === 'a tablet') await drawn();
     await js(m, `(e=>{if(e)e.scrollTop=e.scrollHeight})(${MOVES})`);
     say(
       await js<boolean>(
