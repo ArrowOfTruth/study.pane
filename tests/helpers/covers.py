@@ -203,7 +203,7 @@ def in_kotlin(files: dict[str, str]) -> dict[str, str]:
     the other files. One that no test is seen to use, such as what only Android starts, can be used
     by any.
     """
-    line = re.compile(r'"(\w+)" to \{ on -> (\w+)\(on\)[^\n]*')
+    line = re.compile(r'"(\w+)" to \{ on -> (\w+)\(on[,)][^\n]*')
     first = files['Inside']
     runs = {m[1]: (m[2], m[0]) for m in line.finditer(first)}
     files = {**files, 'Inside': line.sub('', first)}  # each test has only its own line of that
@@ -392,7 +392,7 @@ def test() -> None:
         assert (pieces(made, **of) == pieces(made.replace(old, new), **of)) == same, old
     kotlin = {
         'Inside': 'class Inside {\n  "a" to { on -> A(on).run() },\n'
-        '  "b" to { on -> A(on).b() },\n  "c" to { on -> C(on).run() },\n}\n',
+        '  "b" to { on -> A(on).b() },\n  "c" to { on -> C(on, C.D).run() },\n}\n',
         'A': 'internal class A(on: Inside) {\n  Its(on)\n}\n',
         'C': 'class C {}\n',
         'Its': 'internal class Its {}\nfun more() = 1\n',

@@ -17,7 +17,9 @@ import androidx.pdf.annotation.content.KeyedPdfAnnotation
 import androidx.pdf.annotation.content.PathPdfObject
 import androidx.pdf.annotation.content.PdfAnnotation
 import androidx.pdf.annotation.content.StampAnnotation
-import java.util.concurrent.Executors
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.ThreadPoolExecutor
+import java.util.concurrent.TimeUnit
 
 /**
  * A pencil that shades.
@@ -30,7 +32,8 @@ import java.util.concurrent.Executors
  *
  * `theirs` goes on taking every other stroke. `then` gets each finished pencil stroke, in one piece
  * or several. `placed` hears which strokes have just been put on their page, in order, and whether
- * there was anything to put there.
+ * there was anything to put there. `takes` hears which ones the library hands over, and says
+ * whether they can be put on their page now. If not, they're put there later (give).
  */
 internal class Pencil(
   private val view: InProgressStrokesView,
@@ -38,11 +41,20 @@ internal class Pencil(
   private val pages: Map<InProgressStrokeId, Int>,
   private val then: (List<PdfAnnotation>) -> Unit,
   private val placed: (List<InProgressStrokeId>, Boolean) -> Unit,
+  private val takes: (Set<InProgressStrokeId>) -> Boolean,
 ) : InProgressStrokesFinishedListener {
   private val main = Handler(Looper.getMainLooper())
 
-  /** One at a time, so strokes stay in order. */
-  private val work = Executors.newSingleThreadExecutor()
+  /**
+   * One at a time, so strokes stay in order.
+   *
+   * Its thread ends by itself once there's nothing to do. Nobody else may end it: strokes can still
+   * come after the wksht's screen is gone (Saves).
+   */
+  private val work =
+    ThreadPoolExecutor(1, 1, REST, TimeUnit.SECONDS, LinkedBlockingQueue()).apply {
+      allowCoreThreadTimeOut(true)
+    }
 
   /** How many strokes are being cut into shapes. */
   private var left = 0
@@ -53,26 +65,54 @@ internal class Pencil(
     view.addFinishedStrokesListener(this)
   }
 
+  /** Those that are on their pages already, though the library hadn't handed them over (Sheet). */
+  private val given = mutableSetOf<InProgressStrokeId>()
+
+  /** Takes these though the library hasn't handed them over. If it still does, they stay once. */
+  fun give(strokes: Map<InProgressStrokeId, Stroke>) {
+    put(strokes)
+    given += strokes.keys
+  }
+
   override fun onStrokesFinished(strokes: Map<InProgressStrokeId, Stroke>) {
-    val mine = strokes.filterValues { families.containsValue(it.brush.family) }
-    val rest = strokes - mine.keys
-    if (rest.isNotEmpty()) {
-      // After the pencil stroke before it, so Undo goes in order
-      if (left == 0) give(rest) else aside({}) { give(rest) }
-    }
-    // Beside the screen's own work, or the next stroke would wait for a large one
-    for ((id, stroke) in mine) {
-      val page = pages[id]
-      aside({ page?.let { Sheets.tried("pencil") { Shading.of(stroke, it) } }.orEmpty() }) { shades
-        ->
-        view.removeFinishedStrokes(setOf(id))
-        if (shades.isNotEmpty()) then(shades)
-        placed(listOf(id), shades.isNotEmpty())
+    if (!takes(strokes.keys)) return
+    val late = strokes.keys intersect given
+    if (late.isNotEmpty()) view.removeFinishedStrokes(late)
+    put(strokes - late)
+  }
+
+  /** Puts them on their pages in the order they were drawn, which Undo goes by. */
+  private fun put(strokes: Map<InProgressStrokeId, Stroke>) {
+    val rest = mutableMapOf<InProgressStrokeId, Stroke>()
+    for ((id, stroke) in strokes) {
+      if (families.containsValue(stroke.brush.family)) {
+        follow(rest.toMap())
+        rest.clear()
+        shade(id, stroke)
+      } else {
+        rest[id] = stroke
       }
+    }
+    follow(rest)
+  }
+
+  /** Has the library put these there, after the pencil stroke before them. */
+  private fun follow(strokes: Map<InProgressStrokeId, Stroke>) {
+    if (strokes.isEmpty()) return
+    if (left == 0) pass(strokes) else aside({}) { pass(strokes) }
+  }
+
+  /** Beside the screen's own work, or the next stroke would wait for a large one. */
+  private fun shade(id: InProgressStrokeId, stroke: Stroke) {
+    val page = pages[id]
+    aside({ page?.let { Sheets.tried("pencil") { Shading.of(stroke, it) } }.orEmpty() }) { shades ->
+      view.removeFinishedStrokes(setOf(id))
+      if (shades.isNotEmpty()) then(shades)
+      placed(listOf(id), shades.isNotEmpty())
     }
   }
 
-  private fun give(strokes: Map<InProgressStrokeId, Stroke>) {
+  private fun pass(strokes: Map<InProgressStrokeId, Stroke>) {
     theirs.onStrokesFinished(strokes)
     placed(strokes.keys.toList(), true)
   }
@@ -92,14 +132,12 @@ internal class Pencil(
   /** Says whether a stroke isn't in the PDF yet. */
   fun isBusy(): Boolean = left > 0
 
-  /** Lets go of its thread. */
-  fun close() {
-    work.shutdown()
-  }
-
   @OptIn(ExperimentalInkCustomBrushApi::class)
   companion object {
     private const val GRAIN = "pencil"
+
+    /** How long its thread stays for the next stroke, in seconds. */
+    private const val REST = 5L
     private val covers = Grain.LAYERS.map { it.cover }.toSet()
 
     /** The brushes there are, by the pen's width and how much pressing counts. */

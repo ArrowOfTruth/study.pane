@@ -269,6 +269,14 @@ internal class History(private val model: EditableDocumentViewModel) {
     change(listOf(stroke)) // it may have been moved before it was erased
   }
 
+  /** Has the library read the pages again, and shows them. */
+  fun reads() {
+    begin {
+      forgets()
+      draw()
+    }
+  }
+
   /** Shows the pages as they are now. */
   private fun draw() {
     val pages = model.visiblePageRange
@@ -343,6 +351,11 @@ internal class History(private val model: EditableDocumentViewModel) {
     val pages = model.visiblePageRange
     val other = if (pages.first > 0) pages.first - 1 else pages.last + 1
     asked("another page") { document.getAnnotationsForPage(other) }
+    forgets()
+  }
+
+  /** Has the library forget what it read. */
+  private fun forgets() {
     asked("undo") { (part("annotationsRepository") as AnnotationsRepository).clear() }
   }
 

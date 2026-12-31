@@ -132,6 +132,7 @@ from long import long  # noqa: E402 - found once the path above is set
 from pens import (  # noqa: E402 - found once the path above is set
     around,
     button,
+    dies,
     edge,
     eraser,
     flick,
@@ -186,6 +187,7 @@ TESTS: list[FunctionType] = [
     button,
     stays,
     stays_late,
+    dies,
     eraser,
     rub,
     flick,

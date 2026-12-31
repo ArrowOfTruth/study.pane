@@ -340,6 +340,7 @@
         "button",
         "stays",
         "stays_late",
+        "dies",
         "eraser",
         "rub",
         "flick",
