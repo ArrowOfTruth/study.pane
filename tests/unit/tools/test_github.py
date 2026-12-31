@@ -272,8 +272,8 @@ class Checking(GitHub):
         self.assertNotIn('--force', self.pushed[0])
         said = self.printed.getvalue()
         self.assertIn(f'abc, of {self.folder}, is on {BRANCH}.', said, 'which copy it was')
-        self.assertIn('GitHub checks it: https://github.com/x/runs/8', said)
-        self.assertIn('Once it has passed', said)
+        self.assertTrue(said.endswith('GitHub checks it: https://github.com/x/runs/8\n'), said)
+        self.assertIn('Once its check has passed', said)
         self.assertEqual((self.started, self.quick), ([], 1), 'nothing is asked for')
         self.assertEqual(self.wrote, [[]], 'the changelog is written first')
 

@@ -704,7 +704,7 @@ def waits(sha: str) -> str:
             f'https://github.com/{REPO}/compare/{since[:12]}...{sha[:12]}\n'
             f'A yes is for the change {risky.name_of(sha, since)}, commit {sha}.'
         )
-    return 'Once it has passed, unless there is more to do: git push origin HEAD:main'
+    return 'Once its check has passed, unless there is more to do: git push origin HEAD:main'
 
 
 def on_github(branch: str) -> bool:
@@ -851,7 +851,8 @@ def check(branch: str = '') -> None:
     yours()
     sha = git('rev-parse', 'HEAD')
     git('push', '-q', 'origin', f'{sha}:refs/heads/{branch}')
-    print(f'{sha[:7]}, of {PANE}, is on {branch}. {its_run(sha)}\n{waits(sha)}')
+    # what's risky can be hundreds of lines, so the link is the last thing said
+    print(f'{waits(sha)}\n\n{sha[:7]}, of {PANE}, is on {branch}. {its_run(sha)}')
 
 
 def its_run(sha: str) -> str:
