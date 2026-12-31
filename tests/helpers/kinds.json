@@ -198,6 +198,7 @@
       "inside_reads": ["tablet", "reliability"],
       "inside_lent": ["tablet", "reliability"],
       "inside_gone_long": ["tablet", "reliability"],
+      "inside_closed": ["tablet", "reliability"],
       "inside_gone": ["tablet", "reliability"],
       "inside_written_long": ["tablet", "reliability"],
       "inside_written": ["tablet", "reliability"],

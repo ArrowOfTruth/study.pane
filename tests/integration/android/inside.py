@@ -131,6 +131,7 @@ INSIDE = [
             'elsewhere',
             'gone',
             'gone_long',
+            'closed',
             'written',
             'written_long',
             'anew',

@@ -111,7 +111,9 @@ internal class Hand(private val sheet: Sheet, private val desk: Desk) : View.OnT
   }
 
   private fun goOn() {
-    while (!isHolding && !isEnding() && kept.isNotEmpty()) redo(kept.removeFirst())
+    // A save can end once its screen is gone, and then there's nothing to draw on anymore
+    val isThere = sheet.view != null
+    while (isThere && !isHolding && !isEnding() && kept.isNotEmpty()) redo(kept.removeFirst())
   }
 
   /** Does what was kept, with the pen and at the place it had. */

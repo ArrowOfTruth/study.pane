@@ -96,6 +96,42 @@ internal class Meantime(private val on: Inside, private val times: List<Long> = 
     ends()
   }
 
+  /**
+   * You go Home while a save goes on, and the wksht is closed then, as a tap on the app's icon
+   * does.
+   *
+   * What comes once that save is over finds no screen anymore. What was saved before stays.
+   */
+  fun closed() {
+    for (part in Held.Step.entries) {
+      during("one was drawn while $part was held up", part) {}
+      during("Undo was pressed while $part was held up", part) {
+        on.main { its.sheet.step(forward = false) }
+      }
+    }
+    ends()
+  }
+
+  private fun during(what: String, part: Held.Step, does: () -> Unit) {
+    on.main { pen(BLACK) }
+    draws()
+    ends("one before, and then $what")
+    val before = drawn.toList()
+    val screen = its.screen
+    begins(READS, part) { on.wait("$what: it closed during the save", screen::isDestroyed) }
+    draws()
+    does()
+    its.home()
+    on.close(screen)
+    on.wait("$what: that save is over") { !its.desk.saves.isWriting }
+    its = Penned(on)
+    held = Held(on, its)
+    // What wasn't saved yet may be there or not. If it is, it stays
+    val there = Held.written(file)
+    drawn.retainAll { line -> line in before || there.any { line.isIt(it) } }
+    has(what)
+  }
+
   /** With another part of a save held up: what's read of the page around it, or the file. */
   fun parts(part: Held.Step) {
     on.main { pen(BLACK) }
@@ -370,12 +406,18 @@ internal class Meantime(private val on: Inside, private val times: List<Long> = 
     again()
   }
 
-  /** Has a save begin beside the screen, with a part of it held up this long. */
-  private fun begins(time: Long, part: Held.Step = Held.Step.APPLY) {
+  /** Has a save begin beside the screen, with a part of it held up this long, or until then. */
+  private fun begins(
+    time: Long,
+    part: Held.Step = Held.Step.APPLY,
+    until: (() -> Unit)? = null,
+  ) {
     val (x, y) = next(BLACK)
     its.write(its.stroke(x = x, y = y))
     SystemClock.sleep(STILL) // or it's done at once, and the pen doesn't have to wait
-    held.hold(part, time)
+    // What's read is asked for on the main thread, which can't wait for anything
+    val isLong = until != null && part != Held.Step.READ
+    held.hold(part, if (isLong) 0 else time, until.takeIf { isLong })
     on.main { its.desk.saves.save() }
     held.comes(part)
   }
@@ -457,6 +499,9 @@ internal class Meantime(private val on: Inside, private val times: List<Long> = 
     val LAST: List<Long> = TIMES.takeLast(1)
     private const val LONG = 300L
     private const val LENDS = "lends"
+
+    /** How long each thing that's read takes, when a wksht is closed meanwhile, in ms. */
+    private const val READS = 1500L
 
     /** Long enough for the tablet to be turned, in ms. */
     private const val TURNING = 6000L

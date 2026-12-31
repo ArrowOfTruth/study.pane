@@ -208,6 +208,7 @@ internal class Inside : Instrumentation() {
         "lent" to { on -> Meantime(on).lends() },
         "elsewhere" to { on -> Meantime(on).places() },
         "gone" to { on -> Meantime(on, Meantime.SHORT).gone() },
+        "closed" to { on -> Meantime(on).closed() },
         "gone_long" to { on -> Meantime(on, Meantime.LAST).gone() },
         "parts" to { on -> Meantime(on, Meantime.SHORT).parts(Held.Step.READ) },
         "parts_long" to { on -> Meantime(on, Meantime.LAST).parts(Held.Step.READ) },
