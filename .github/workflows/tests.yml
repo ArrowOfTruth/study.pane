@@ -877,7 +877,7 @@ jobs:
           name: listed-lines-that-a-night-missed
           path: tonight.json
           overwrite: true
-          retention-days: 90
+          retention-days: 14
 
   all: # here's the app the tests ran on. tools/release/github.py check signs it on the computer that asked. After every test it's a part of what a release puts out: just what was tested
     name: 'every test this run was for has passed: keep the packages they ran on'
