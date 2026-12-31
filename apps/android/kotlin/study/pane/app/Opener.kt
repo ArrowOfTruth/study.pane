@@ -394,7 +394,7 @@ internal object Opener {
    *
    * Android gives it two lines, which these fit in with text twice as large, too.
    */
-  private fun late(activity: Activity, path: String) {
+  fun late(activity: Activity, path: String) {
     say(
       activity,
       if (path in Asks.open(activity)) {
