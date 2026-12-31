@@ -5744,6 +5744,11 @@ input[type='range']:focus-visible {
     min-width: min-content;
   }
 
+  /* a month's longest name has both arrows beside it on a phone */
+  &[data-shape='small'] .calhead h2 {
+    font-size: min(30px, 50px / var(--larger));
+  }
+
   &:not([data-shape='small']) .calhead .picks {
     flex-basis: 100%;
     min-width: 0;
@@ -5795,7 +5800,7 @@ input[type='range']:focus-visible {
 
 @container day (max-width: 60px) and style(--large: 1) {
   .day .entry {
-    font-size: min(10.5px, 13.5px / var(--larger));
+    font-size: min(10.5px, 12.5px / var(--larger));
   }
 }
 
