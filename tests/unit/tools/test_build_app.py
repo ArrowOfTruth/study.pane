@@ -367,7 +367,7 @@ class Library(Case):
         self.site = Site({'https://repo1.maven.org/maven2/g/x/a/1/a-1.jar': b'its file'})
         self.waits: list[float] = []
         self.instead(urllib.request, urlopen=self.site.urlopen)
-        self.instead(build_app.time, sleep=self.waits.append)
+        self.instead(build_app.downloads, sleep=self.waits.append)
         self.instead(build_app, LIBS=self.folder / 'libs')
         self.line = f'g.x:a:1 jar {hashlib.sha256(b"its file").hexdigest()}'
 
@@ -399,8 +399,12 @@ class Library(Case):
         self.assertEqual(list((self.folder / 'libs').iterdir()), [])
 
     def test_a_site_that_is_gone(self) -> None:
-        """A site that is gone."""
+        """A site that is gone for a moment is asked again. A file that isn't there never is."""
         with self.assertRaises(OSError):
             build_app.lib('androidx.a:a:1 jar 0')
-        self.assertEqual(self.waits, [5, 15, 45])
+        self.assertEqual((len(self.site.asked), self.waits), (1, []))
         self.assertIn('dl.google.com', self.site.asked[0].full_url)
+        self.site.has[self.site.asked[0].full_url] = OSError('gone')
+        with self.assertRaises(OSError):
+            build_app.lib('androidx.a:a:1 jar 0')
+        self.assertEqual(self.waits, [10, 20, 45])

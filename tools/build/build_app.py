@@ -39,11 +39,11 @@ import subprocess
 import sys
 import tempfile
 import time
-import urllib.request
 import zipfile
 from pathlib import Path
 
-import build_pages  # it puts the folders of the next two on the path
+import build_pages  # it puts the folders of the next three on the path
+import downloads
 import standards
 from where import AWAY, EXE, LIVE, sure
 
@@ -142,22 +142,11 @@ def lib(line: str) -> Path:
             if g.startswith(('androidx', 'com.google.android'))
             else 'https://repo1.maven.org/maven2'
         )
-        for wait in (5, 15, 45, 0):  # Google can say for a moment that it's asked too much
-            try:
-                with urllib.request.urlopen(  # noqa: S310 - only the two hosts above
-                    f'{host}/{g.replace(".", "/")}/{n}/{v}/{n}-{v}.{ext}', timeout=120
-                ) as r:
-                    b = r.read()
-            except OSError:
-                if not wait:
-                    raise
-                time.sleep(wait)
-            else:
-                if hashlib.sha256(b).hexdigest() == sha:
-                    tmp = f.with_suffix('.tmp')
-                    tmp.write_bytes(b)
-                    tmp.replace(f)
-                break
+        b = downloads.get(f'{host}/{g.replace(".", "/")}/{n}/{v}/{n}-{v}.{ext}')
+        if hashlib.sha256(b).hexdigest() == sha:
+            tmp = f.with_suffix('.tmp')
+            tmp.write_bytes(b)
+            tmp.replace(f)
     if not f.exists() or hashlib.sha256(f.read_bytes()).hexdigest() != sha:
         sys.exit(f"{coord} isn't the file libs.txt names")
     return f

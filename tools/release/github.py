@@ -99,6 +99,7 @@ from typing import Any
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'tests/helpers'))
 import changelog
 import covered
+import downloads
 import failures
 import find_private
 import installed
@@ -434,7 +435,11 @@ def measured_code() -> str:
 
 def gh(*a: str, check: bool = True) -> str:
     """Run GitHub's own program, and return what it says."""
-    p = subprocess.run(['gh', *a], capture_output=True, check=False)
+    if a[0] == 'api' or a[:2] == ('run', 'download'):  # these only read, so again if held up
+        to = Path(a[a.index('-D') + 1]) if '-D' in a else None
+        p = downloads.run(['gh', *a], anew=to)
+    else:
+        p = subprocess.run(['gh', *a], capture_output=True, check=False)
     if check and p.returncode:
         sys.exit(f'gh {" ".join(a[:2])}: {p.stderr.decode("utf-8", "replace").strip()[:400]}')
     return p.stdout.decode('utf-8', 'replace') if not p.returncode else ''
@@ -494,7 +499,7 @@ def fetch(one: int, to: Path) -> None:
     gets only one of the two, without a word about the other.
     """
     path = f'repos/{REPO}/actions/artifacts/{one}/zip'
-    p = subprocess.run(['gh', 'api', path], capture_output=True, check=False)
+    p = downloads.run(['gh', 'api', path])
     if p.returncode:
         sys.exit(f'gh api {path}: {p.stderr.decode("utf-8", "replace").strip()[:400]}')
     with zipfile.ZipFile(io.BytesIO(p.stdout)) as z:

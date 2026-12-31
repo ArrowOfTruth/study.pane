@@ -58,7 +58,7 @@ class Getting(Case):
         for name in ('modules', 'environment'):
             (self.folder / name).mkdir()
         self.instead(urllib.request, urlopen=self.site.urlopen)
-        self.instead(standards.time, sleep=self.waits.append)
+        self.instead(standards.downloads, sleep=self.waits.append)
         self.instead(standards.subprocess, run=self.programs.run)
         self.instead(standards.shutil, which=lambda _: 'npm')
         self.instead(
@@ -111,8 +111,8 @@ class Getting(Case):
         """A dropped connection."""
         self.site.has['https://x/'] = OSError('gone')
         with self.assertRaises(OSError):
-            standards.download('https://x/')
-        self.assertEqual(self.waits, [5, 15, 45])
+            standards.downloads.get('https://x/')
+        self.assertEqual(self.waits, [10, 20, 45])
 
     def test_what_cannot_be_installed_stops_it(self) -> None:
         """What cannot be installed stops it."""
