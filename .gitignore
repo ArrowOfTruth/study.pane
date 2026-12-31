@@ -8,3 +8,5 @@ __pycache__/
 /node_modules/
 /node_modules.lock
 /built/
+# the made-up courses, where a run on GitHub puts them (PANE_MADE_UP)
+/made.up/
