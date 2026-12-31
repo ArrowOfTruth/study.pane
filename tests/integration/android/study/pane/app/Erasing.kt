@@ -1,7 +1,6 @@
 package study.pane.app
 
 import android.content.Context
-import android.content.Intent
 import android.content.res.Configuration.ORIENTATION_LANDSCAPE
 import android.content.res.Configuration.ORIENTATION_PORTRAIT
 import android.graphics.RectF
@@ -21,7 +20,6 @@ import androidx.pdf.annotation.content.StampAnnotation
 import java.io.File
 import java.io.IOException
 import kotlin.math.abs
-import kotlin.math.max
 import kotlin.math.roundToInt
 import kotlin.random.Random
 import kotlinx.coroutines.runBlocking
@@ -213,8 +211,11 @@ internal class Erasing(private val on: Inside) {
     check(takes(STEP) && steady.isGone()) { "it goes on, with what it doesn't know" }
     ends("a step that failed", ALL - 2, ALL - 1)
     starts()
-    Its(erased).set("began", 1L)
-    SystemClock.sleep(max(0, LONGEST - SystemClock.uptimeMillis())) // since the tablet began
+    goesOnSince(LONGEST)
+    check(takes(STEP) && out() == ALL - 2) { "after a while, ${out()} are taken out" }
+    ends("it took long", ALL - 2, ALL - 1)
+    starts()
+    goesOnSince(LATEST)
     check(!takes(STEP)) { "it takes as long as it likes" }
     ends("it took too long", ALL - 2, ALL - 1)
     starts()
@@ -232,6 +233,9 @@ internal class Erasing(private val on: Inside) {
     check(at == all.lastIndex) { "it took in ${at ?: "all"} of ${all.size}: $part" }
     ends("only a part was taken in", ALL - 2, ALL - 1)
   }
+
+  /** It's as if the first step of this save had begun so many ms ago. */
+  private fun goesOnSince(ms: Long) = Its(erased).set("began", SystemClock.uptimeMillis() - ms)
 
   /** The storage is full when it's to be written, and then the PDF's program ends, too. */
   private fun full() {
@@ -277,23 +281,32 @@ internal class Erasing(private val on: Inside) {
     has("one more after two that failed", ALL + 2)
   }
 
-  /** You leave it, or go Home. It's saved all the same, and opens so. */
+  /**
+   * You leave it, or go Home. It's saved all the same, and opens so.
+   *
+   * What's left is taken out in one step then, before the save. If that fails, the save does it.
+   */
   private fun leaves() {
-    val home = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
-    home.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-    for (isHome in listOf(true, false)) {
+    for (way in listOf("Home", "Back", "Home, and a step that fails")) {
       starts()
-      if (isHome) {
-        on.targetContext.startActivity(home)
-        on.wait("Home") { !its.screen.isFront }
-        on.wait("it's saved in the back") { its.desk.saves.isDone() && !its.sheet.isChanged() }
-        on.close(its.screen)
-      } else {
+      if (way.endsWith("fails")) {
+        Its(steady).set(NAMES, mapOf(0 to emptyMap<String, String>()))
+      }
+      val most = Most()
+      on.main(most::begins)
+      if (way == "Back") {
         on.main(its.screen::leave)
         on.wait("the wksht closed", its.screen::isDestroyed)
+      } else {
+        its.home()
+        on.wait("$way: it's saved", its::isSaved)
+        on.close(its.screen)
       }
+      on.main(most::ends)
+      val goal = if (way.endsWith("fails")) 2 * STEP else ALL - 2
+      check(most.out == goal) { "$way: ${most.out} were taken out before the save" }
       its = Penned(on)
-      has("left, Home: $isHome", ALL - 2, ALL - 1)
+      has(way, ALL - 2, ALL - 1)
     }
   }
 
@@ -559,6 +572,28 @@ internal class Erasing(private val on: Inside) {
     }
   }
 
+  /** Looks all the time how many are taken out, and keeps the most. */
+  private inner class Most : Runnable {
+    private val main = Handler(Looper.getMainLooper())
+    private val steady = this@Erasing.steady
+
+    var out = 0
+      private set
+
+    fun begins() {
+      main.post(this)
+    }
+
+    fun ends() {
+      main.removeCallbacks(this)
+    }
+
+    override fun run() {
+      out = steady.taken().values.sumOf { it.size }.coerceAtLeast(out)
+      main.post(this)
+    }
+  }
+
   private companion object {
     const val TAG = "pane"
 
@@ -593,7 +628,8 @@ internal class Erasing(private val on: Inside) {
 
     /** How often it's put back, and how long it can take, in ms (Erased). */
     const val BACKS = 2
-    const val LONGEST = 61_000L
+    const val LONGEST = 60_001L
+    const val LATEST = 120_001L
 
     val PENS = listOf("PEN 3 #000000", "PENCIL 12 #0000DD", "HIGHLIGHTER 8 #FFFF00")
     val PRESSES = listOf(0, 5)
