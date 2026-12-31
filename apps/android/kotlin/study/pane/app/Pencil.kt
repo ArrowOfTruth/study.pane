@@ -68,22 +68,34 @@ internal class Pencil(
     put(strokes - late)
   }
 
+  /** Puts them on their pages in the order they were drawn, which Undo goes by. */
   private fun put(strokes: Map<InProgressStrokeId, Stroke>) {
-    val mine = strokes.filterValues { families.containsValue(it.brush.family) }
-    val rest = strokes - mine.keys
-    if (rest.isNotEmpty()) {
-      // After the pencil stroke before it, so Undo goes in order
-      if (left == 0) pass(rest) else aside({}) { pass(rest) }
-    }
-    // Beside the screen's own work, or the next stroke would wait for a large one
-    for ((id, stroke) in mine) {
-      val page = pages[id]
-      aside({ page?.let { Sheets.tried("pencil") { Shading.of(stroke, it) } }.orEmpty() }) { shades
-        ->
-        view.removeFinishedStrokes(setOf(id))
-        if (shades.isNotEmpty()) then(shades)
-        placed(listOf(id), shades.isNotEmpty())
+    val rest = mutableMapOf<InProgressStrokeId, Stroke>()
+    for ((id, stroke) in strokes) {
+      if (families.containsValue(stroke.brush.family)) {
+        follow(rest.toMap())
+        rest.clear()
+        shade(id, stroke)
+      } else {
+        rest[id] = stroke
       }
+    }
+    follow(rest)
+  }
+
+  /** Has the library put these there, after the pencil stroke before them. */
+  private fun follow(strokes: Map<InProgressStrokeId, Stroke>) {
+    if (strokes.isEmpty()) return
+    if (left == 0) pass(strokes) else aside({}) { pass(strokes) }
+  }
+
+  /** Beside the screen's own work, or the next stroke would wait for a large one. */
+  private fun shade(id: InProgressStrokeId, stroke: Stroke) {
+    val page = pages[id]
+    aside({ page?.let { Sheets.tried("pencil") { Shading.of(stroke, it) } }.orEmpty() }) { shades ->
+      view.removeFinishedStrokes(setOf(id))
+      if (shades.isNotEmpty()) then(shades)
+      placed(listOf(id), shades.isNotEmpty())
     }
   }
 

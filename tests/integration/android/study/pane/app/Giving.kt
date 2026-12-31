@@ -29,8 +29,10 @@ internal class Giving(private val on: Inside) {
 
   /** Does all of it. */
   fun run() {
-    PENS.forEach(::draws)
-    arrives()
+    for (pen in PENS) {
+      draws(pen)
+      arrives() // one by one, so they're in the order they were drawn
+    }
     same()
     leaves()
     asks()
@@ -39,7 +41,7 @@ internal class Giving(private val on: Inside) {
   }
 
   /**
-   * A save without leaving: each is on its page once, as the library makes them.
+   * A save without leaving: each is on its page once, as the library makes them, and in that order.
    *
    * Both are looked at after that save, since it rounds them.
    */
