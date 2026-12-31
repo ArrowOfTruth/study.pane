@@ -2,6 +2,8 @@ package study.pane.app
 
 import android.content.Context
 import android.os.Build
+import android.os.Looper
+import android.util.Log
 import java.io.File
 import java.nio.file.Path
 import kotlin.concurrent.thread
@@ -118,6 +120,45 @@ internal class StoreTest {
     assertEquals("", Store.cardStamp(context))
     assertNull(Store.anyWksht(Context(folder.resolve("new").toFile(), mutableMapOf())))
     Build.MODEL = ""
+  }
+
+  @Test
+  fun `progress is on the disk before anything else has to wait for it, and nothing stays beside`() {
+    val context = Context(folder.toFile(), mutableMapOf())
+    Store.begin(context)
+    Store.keep(context, course = KITE, text = "before")
+    val part = File(Store.here(context), "study.pane/$KITE.tmp")
+    var n = 0
+    held({ Store.keep(context, course = KITE, text = "mine") }) {
+      if (part.exists()) {
+        assertEquals(listOf("mine", "before"), listOf(part.readText(), Store.mine(context, KITE)))
+        n++
+      }
+    }
+    assertTrue(n > 0)
+    assertEquals("mine", Store.mine(context, KITE))
+    assertFalse(part.exists())
+    // written over and over from two threads, it's one of them, whole
+    val texts = List(2) { "$it".repeat(50_000) }
+    texts
+      .map { text -> thread { repeat(20) { Store.keep(context, course = KITE, text = text) } } }
+      .forEach(Thread::join)
+    assertTrue(Store.mine(context, KITE) in texts)
+    // one that can't be written leaves what was there
+    assertTrue(part.mkdirs())
+    wrong { Store.keep(context, course = KITE, text = "newer") }
+    assertTrue(Store.mine(context, KITE) in texts)
+  }
+
+  @Test
+  fun `the main thread never waits for the disk without a word of it`() {
+    val file = folder.resolve("a").toFile().apply { writeText("x") }
+    Log.wrong = null
+    Store.settle(file)
+    assertNull(Log.wrong)
+    Looper.asMain { Store.settle(file) }
+    assertEquals("a", Log.wrong?.message)
+    Log.wrong = null
   }
 
   @Test

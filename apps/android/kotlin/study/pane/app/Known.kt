@@ -1,6 +1,7 @@
 package study.pane.app
 
 import android.content.Context
+import androidx.annotation.WorkerThread
 import java.io.File
 import java.io.IOException
 import org.json.JSONException
@@ -15,6 +16,9 @@ import org.json.JSONObject
  */
 internal class Known(context: Context) {
   private val place = File(context.filesDir, "onedrive.json")
+
+  /** Held while it's written, so that the newest is the last one there. */
+  private val writing = Any()
   private val state =
     try {
       JSONObject(Store.text(place))
@@ -49,16 +53,23 @@ internal class Known(context: Context) {
   }
 
   /** Has the folder of a file read again the next time. */
-  @Synchronized
   fun reread(path: String) {
-    folders.remove(path.substringBeforeLast('/'))
+    synchronized(this) { folders.remove(path.substringBeforeLast('/')) }
     write()
   }
 
-  /** Writes it down. */
-  @Synchronized
+  /**
+   * Writes it down.
+   *
+   * Never with this one's own lock held: the main thread takes that when a newer one comes for the
+   * open wksht, and would wait for the disk.
+   */
+  @WorkerThread
   fun write() {
-    whole(place, state.toString())
+    synchronized(writing) {
+      val text = synchronized(this) { state.toString() }
+      whole(place, text)
+    }
   }
 
   private fun entry(path: String): JSONObject =
@@ -115,9 +126,11 @@ internal class Known(context: Context) {
     private const val FULL = "full"
 
     /** Writes a file beside its place first, and then moves it there whole. */
+    @WorkerThread
     fun whole(file: File, text: String) {
       val part = File("${file.path}.tmp")
       part.writeText(text)
+      Store.settle(part)
       Store.put(from = part, to = file)
     }
   }
