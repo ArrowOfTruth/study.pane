@@ -7,17 +7,38 @@ import io
 import os
 import subprocess
 import tempfile
+import threading
 import unittest
 import urllib.error
 import urllib.request
 import warnings
 from collections.abc import Callable, Mapping
+from concurrent.futures import ThreadPoolExecutor
 from email.message import Message
 from pathlib import Path
 from typing import Any, override
 from unittest import mock
 
+import downloads
+
 PANE = Path(__file__).resolve().parents[3]
+
+
+def made_up(
+    words: list[Any],
+    _: float,
+    *,
+    together: bool = False,
+    cwd: Path | None = None,
+    env: Mapping[str, str] | None = None,
+) -> subprocess.CompletedProcess[Any]:
+    """Do as downloads.once does, by subprocess.run: that's what a test has its own of."""
+    both = subprocess.STDOUT if together else subprocess.PIPE
+    said = subprocess.run(
+        [str(x) for x in words], stdout=subprocess.PIPE, stderr=both, check=False, cwd=cwd, env=env
+    )
+    said.stderr = b'' if together else said.stderr
+    return said
 
 
 class Case(unittest.TestCase):
@@ -35,6 +56,9 @@ class Case(unittest.TestCase):
         )
         self.printed = io.StringIO()
         self.enterContext(mock.patch('sys.stdout', self.printed))
+        self.instead(downloads, once=made_up, sleep=lambda _: None)
+        self.enterContext(mock.patch.dict(os.environ))
+        os.environ.pop('GITHUB_STEP_SUMMARY', None)  # a run's own has nothing made up in it
 
     def put(self, name: str, text: str | bytes = '') -> Path:
         """Write a file in this test's folder, and return where it is."""
@@ -53,6 +77,19 @@ class Case(unittest.TestCase):
         with self.assertRaises(SystemExit) as why:
             what(*a)
         self.assertIn(says, str(why.exception.code))
+
+
+def at_once(what: Callable[[], object]) -> None:
+    """Have two do this at the very same time, and fail if one of them does."""
+    both = threading.Barrier(2)
+
+    def go() -> None:
+        both.wait()
+        what()
+
+    with ThreadPoolExecutor(2) as pool:
+        for one in [pool.submit(go) for _ in range(2)]:
+            one.result()
 
 
 class Commits(Case):

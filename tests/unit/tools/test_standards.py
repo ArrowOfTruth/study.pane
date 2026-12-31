@@ -23,7 +23,7 @@ from unittest import mock
 
 import covered
 import standards
-from standins import PANE, Case, Programs, Site
+from standins import PANE, Case, Programs, Site, at_once
 
 
 def packed(*names: str) -> bytes:
@@ -58,7 +58,7 @@ class Getting(Case):
         for name in ('modules', 'environment'):
             (self.folder / name).mkdir()
         self.instead(urllib.request, urlopen=self.site.urlopen)
-        self.instead(standards.time, sleep=self.waits.append)
+        self.instead(standards.downloads, sleep=self.waits.append)
         self.instead(standards.subprocess, run=self.programs.run)
         self.instead(standards.shutil, which=lambda _: 'npm')
         self.instead(
@@ -111,8 +111,8 @@ class Getting(Case):
         """A dropped connection."""
         self.site.has['https://x/'] = OSError('gone')
         with self.assertRaises(OSError):
-            standards.download('https://x/')
-        self.assertEqual(self.waits, [5, 15, 45])
+            standards.downloads.get('https://x/')
+        self.assertEqual(self.waits, [10, 20, 45])
 
     def test_what_cannot_be_installed_stops_it(self) -> None:
         """What cannot be installed stops it."""
@@ -140,6 +140,20 @@ class Getting(Case):
     def test_two_at_once_install_pythons_once(self) -> None:
         """The same for the tools' environment, which is made, filled, and then looked over."""
         self.two_at_once(standards.get_python, steps=3)
+
+    def test_two_at_once_get_kotlins_compiler_once(self) -> None:
+        """Two tests can begin with it at once: it's downloaded and unpacked by one of them."""
+        gives = self.site.urlopen
+
+        def slowly(what: str, **more: object) -> io.BytesIO:
+            answer = gives(what, **more)
+            threading.Event().wait(0.3)  # so the other one is there too
+            return answer
+
+        self.instead(urllib.request, urlopen=slowly)
+        at_once(lambda: standards.get_other('kotlin-compiler'))
+        self.assertEqual(len(self.site.asked), 1)
+        self.assertTrue((self.folder / 'others/kotlin/lib/a.jar').exists())
 
     def two_at_once(self, getting: Callable[[], None], steps: int) -> None:
         """Have two get the same at once: it's done once, in so many steps."""

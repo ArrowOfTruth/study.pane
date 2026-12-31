@@ -59,7 +59,7 @@ runs:
     - name: begin to install what the tests need (pymupdf and pillow)
       if: inputs.sign != 'true'
       shell: bash # this too: the last step waits for it
-      run: (pip install -q --no-deps -r tests/helpers/requirements.txt > "$RUNNER_TEMP/pip.txt" 2>&1; echo $? > "$RUNNER_TEMP/pip.over") &
+      run: (python3 tools/common/downloads.py pip install -q --no-deps -r tests/helpers/requirements.txt > "$RUNNER_TEMP/pip.txt" 2>&1; echo $? > "$RUNNER_TEMP/pip.over") &
     - name: make Android's folders this computer's user's, so what an earlier run kept can be unpacked
       if: inputs.sign != 'true'
       shell: bash
@@ -86,7 +86,7 @@ runs:
       # the licenses are agreed to on GitHub's computers already; it stops if a new one comes up
       run: |
         read -ra parts <<< "$PARTS"
-        "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "${parts[@]}" < /dev/null | tail -1
+        python3 tools/common/downloads.py --minutes 4 "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "${parts[@]}" < /dev/null | tail -1
         [ "$TABLET" = true ] || [ "$SIGN" = true ] || python3 tools/build/build_app.py --libs
     - name: keep them for later runs
       if: steps.kept.outputs.cache-hit != 'true' && inputs.keep == 'true' && inputs.sign != 'true'
@@ -102,7 +102,7 @@ runs:
       # GitHub's computers have one from years ago (12.0, when 24.0 was out), which finds faults that aren't there. It can't take its own place while it runs, so the new one is made beside it
       run: |
         mkdir -p "$RUNNER_TEMP/lint" && cp -r "$ANDROID_HOME/licenses" "$RUNNER_TEMP/lint/"
-        "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$RUNNER_TEMP/lint" "cmdline-tools;$VERSION" < /dev/null | tail -1
+        python3 tools/common/downloads.py --minutes 3 "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$RUNNER_TEMP/lint" "cmdline-tools;$VERSION" < /dev/null | tail -1
         rm -rf "$ANDROID_HOME/cmdline-tools/latest"
         mv "$RUNNER_TEMP/lint/cmdline-tools/$VERSION" "$ANDROID_HOME/cmdline-tools/latest"
         cat "$ANDROID_HOME/cmdline-tools/latest/source.properties"

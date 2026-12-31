@@ -90,10 +90,12 @@
     },
     "unit/tools": {
       "build_app": ["linux", "security"],
+      "build_pages": ["linux", "reliability"],
       "changelog": ["linux", "reliability"],
       "container": ["linux", "security"],
       "covered": ["linux"],
       "device": ["linux", "reliability"],
+      "downloads": ["linux", "reliability"],
       "failures": ["linux", "security"],
       "find_private": ["linux", "security"],
       "get_program": ["linux", "installation"],
