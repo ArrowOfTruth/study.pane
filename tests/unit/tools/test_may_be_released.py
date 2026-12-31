@@ -179,6 +179,15 @@ class Release(Commits):
             its = self.commit(f'fix: the pen\n\n{footer}')
             self.run_of['head_sha'] = its
             may.main([its, self.old])
+        part = 'Security: Electron, from 1 to 2: it'
+        self.git('checkout', '-q', '--detach', self.new)
+        its = self.commit(f"build: a\n\n{part} can't be told, so it counts as security")
+        self.main_is(its)
+        self.run_of['head_sha'] = its
+        self.stops('reach too little of this very code', may.main, [its, self.old])
+        its = self.commit(f'build: a\n\n{part} corrects a security fault: CVE-2026-12345')
+        self.run_of['head_sha'] = its
+        may.main([its, self.old])
         self.git('tag', 'v2026.12.03.0800')  # it's out, and the night after found too little
         self.git('checkout', '-q', '-B', 'main')
         self.write('apps/windows/main.ts', 'three')
@@ -202,9 +211,14 @@ class Release(Commits):
         may.main([self.new])
         said = self.printed.getvalue()
         self.assertIn('would be refused, since there is one release a day', said)
-        for footer in ('Urgent: what you write', 'Security: a page could read a file'):
+        for footer in (
+            'Urgent: what you write',
+            'Security: a page could read a file',
+            'Security: Electron, from 1 to 2: it counts as security',  # once a night judged it
+        ):
             self.git('checkout', '-q', '--detach', self.new)
             its = self.commit(f'fix: the pen\n\n{footer}')
+            self.main_is(its)
             self.run_of['head_sha'] = its
             may.main([its, self.old])
         self.assertGreaterEqual(NOW(), dt.datetime(2026, 12, 30, tzinfo=dt.UTC))

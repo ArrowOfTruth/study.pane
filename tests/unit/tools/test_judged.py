@@ -16,6 +16,7 @@ SCRIPT = 'tools/release/judged.py'
 KEEPS = '.github/coverage.at.last.release.json'
 LISTED = '.github/lines.without.a.test.json'
 BUILD = 'tools/build/get_program.py'
+CVE, GHSA = 'CVE-2026-12345', 'GHSA-2f3g-4h5j-6m7p'
 
 
 def run(number: int, sha: str, **other: object) -> dict[str, Any]:
@@ -242,6 +243,47 @@ class Judged(Commits):
         self.assertFalse(judged.cannot_wait(self.commit('fix: b')))
         self.git('tag', '-d', 'v2026.12.31.1200', 'v2026.12.30.0835')
         self.assertFalse(judged.cannot_wait('HEAD'), 'the very first')
+
+    def goes(self, message: str) -> bool:
+        """Say whether a release with this commit goes out without a night."""
+        self.git('checkout', '-q', '--detach', self.new)
+        return judged.goes_without(self.commit(message))
+
+    def test_what_goes_without_a_night(self) -> None:
+        """What's urgent, a fault of our own, and a newer part that corrects a known flaw."""
+        self.assertFalse(self.goes('fix: a'))
+        for footer in (
+            'Urgent: what you write',
+            'Security: a page could read a file',
+            f'Security: Electron, from 1 to 2: it corrects a security fault: {CVE}, {GHSA}',
+            f'Security: a:b, from 1 to 2: it corrects a security fault: {GHSA}',
+            f'Security: E, from 1 to 2: its notes say "Fix for {CVE}.", which counts as security',
+        ):
+            self.assertTrue(self.goes(f'fix: a\n\n{footer}'), footer)
+        self.git('tag', 'v2026.12.31.1200')
+        self.assertFalse(judged.goes_without(self.commit('fix: b')), 'it went out')
+        self.git('tag', '-d', 'v2026.12.31.1200', 'v2026.12.30.0835')
+        self.assertFalse(judged.goes_without('HEAD'), 'the very first')
+
+    def test_a_newer_part_without_a_known_flaw_waits(self) -> None:
+        """Also with a number anywhere but where GitHub's list or the notes have it."""
+        part = 'Security: Electron, from 1 to 2: '
+        for says in (
+            f"{part}it can't be told what it corrects, so it counts as security",
+            f'{part}its notes say "Updated Chromium to 1.", which counts as security',
+            f'{part}it comes after 1.5, which was left out: no security, as {CVE} is in it',
+            f"{part}it can't be told what it corrects ({CVE}), so it counts as security",
+            f'{part}it corrects a security fault: CVE-2026-1',  # too short to be one
+            f'{part}it corrects a security fault: the one of CVE',
+            f'{part}its notes say "X{CVE}", which counts as security',
+            f'{part}its notes say "A menu.", which counts as security, unlike {CVE}',
+            f'{part}{CVE}',
+            f"{part}it can't be told what it corrects,\n so it counts as security",
+        ):
+            self.assertFalse(self.goes(f'build: the newest versions, for {CVE}\n\n{says}'), says)
+            self.assertFalse(self.goes(f'build: a\n\nIt has {CVE}.\n\n{says}\nRefs: {CVE}'), says)
+            self.assertTrue(judged.cannot_wait('HEAD'), 'the day between two is another matter')
+            self.assertTrue(self.goes(f'build: a\n\n{says}\nSecurity: a page could read a file'))
 
     def test_commands(self) -> None:
         """It says it, and what the judge goes by. An error when no night found it good."""

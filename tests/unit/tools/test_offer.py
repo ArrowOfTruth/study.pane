@@ -12,6 +12,7 @@ NOTES = f'{API}repos/electron/electron/releases?per_page=100'
 ELECTRON = ('Electron', '45.0.0', '45.0.2')
 CORE = ('androidx.core:core', '1.0.0', '1.1.0')
 ESBUILD = ('esbuild', '0.25.0', '0.26.0')
+CVE, GHSA = 'CVE-2026-12345', 'GHSA-2f3g-4h5j-6m7p'
 TODAY, TOMORROW = '2026.12.02', '2026.12.03'
 
 
@@ -73,6 +74,31 @@ class Corrects(Commits):
             v45_0_0='', v45_0_2='* A menu.', v45_0_1_beta_1='* Updated Node.js.'
         )
         self.assertEqual(offer.corrects(*ELECTRON), '', "a beta isn't one we'd have taken")
+
+    def test_a_line_that_names_a_flaw_comes_first(self) -> None:
+        """That one is what a release can go by, so it's the one that's said."""
+        self.site.has[NOTES] = notes(
+            v45_0_0='', v45_0_1='* Updated Chromium to 1.', v45_0_2=f'* Fix for {CVE}. [#1](x)'
+        )
+        self.assertIn(f'say "Fix for {CVE}."', offer.corrects(*ELECTRON))
+
+    def test_what_a_release_goes_by(self) -> None:
+        """The words that are said here are the ones that judged.py tells a known flaw by."""
+
+        def known(part: tuple[str, str, str]) -> bool:
+            return offer.judged.known_flaw(offer.corrects(*part))
+
+        self.assertFalse(known(CORE), "it can't be told")
+        self.assertFalse(known(ELECTRON), 'nothing')
+        self.site.has[listed('maven', 'androidx.core:core@1.0.0')] = json.dumps(
+            [fault(CVE), fault(None, GHSA)]
+        )
+        self.assertTrue(known(CORE))
+        for line, its in (('Updated Chromium to 1.', False), (f'Backported {CVE}.', True)):
+            self.site.has[NOTES] = notes(v45_0_0='', v45_0_2=f'* {line}')
+            self.assertEqual(known(ELECTRON), its, line)
+        self.put('held.json', json.dumps({'Electron': {'45.0.1': f'security, as in {CVE}'}}))
+        self.assertFalse(known(ELECTRON), 'our own words')
 
     def test_what_cannot_be_told_counts_as_security(self) -> None:
         """No notes, notes with nothing in them, a library, and a GitHub that doesn't answer."""
@@ -158,11 +184,17 @@ class Offers(Commits):
         """Once a check takes it in, it says that it corrects something, and then it can go."""
         self.unjudged = 'no night has judged it'
         self.write('tools/build/get_program.py', "VERSION = '45.0.2'\n")
-        its = offer.offers(None, TODAY, lambda *_: 'it corrects a security fault')
+        known = f'it corrects a security fault: {CVE}'
+        its = offer.offers(None, TODAY, lambda *_: known)
         self.assertIn('A release is offered at once.', offer.says(its))
+        its = offer.offers(None, TODAY, lambda *_: 'it counts as security')
+        self.assertIn('- not yet, since no night has judged it', offer.says(its))
         self.commit('build: the newest versions')  # without what a check writes with it
         self.assertEqual(self.when(TODAY, 'it corrects a fault'), 'No release is offered.')
-        self.commit('fix: a\n\nSecurity: Electron')
+        part = 'Security: Electron, from 45.0.0 to 45.0.2'
+        self.commit(f'fix: a\n\n{part}: it counts as security')
+        self.assertEqual(self.when(TODAY, 'it corrects a fault'), 'No release is offered.')
+        self.commit(f'fix: a\n\n{part}: {known}')
         self.assertEqual(self.when(TODAY, 'it corrects a fault'), 'A release is offered at once.')
 
     def test_nothing_to_release_needs_no_night(self) -> None:

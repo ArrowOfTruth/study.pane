@@ -12,6 +12,13 @@ code that a night has judged (may_be_released.py), but for what can't wait: a co
 release with the footer Urgent or Security. That goes out without it, and the next night judges it,
 together with all that's new since the release before.
 
+A newer part that others made is one of those only when a flaw is known that it corrects (the human
+developer, 2026.12.30): offer.py calls nearly every one security, since it can't be told. Known is
+one that GitHub's list of flaws has, or that the part's own notes name, by its number: CVE-, a
+year, and four digits or more, or GHSA- and three times four letters or digits. It counts only
+where offer.py puts it in the footer, and nowhere else: not in a title, or in our own words on a
+version.
+
 - It goes by the code, and not by the commit: all but the words and what only GitHub reads, without
   the versions of what others made. A night can have newer ones than the commit it's on.
 - The numbers it may not go under, and the list of lines without a test, count as code here.
@@ -27,6 +34,7 @@ together with all that's new since the release before.
 import functools
 import hashlib
 import json
+import re
 import subprocess
 import sys
 import tempfile
@@ -49,6 +57,12 @@ JUDGES = ('.github/coverage.at.last.release.json', '.github/lines.without.a.test
 NIGHTS = 'listed-lines-that-a-night-missed'  # what the part that judges keeps, for nights to come
 KEPT = 'tonight.json'  # and the file in it
 LAST = 3  # as many as standards.py looks at
+FLAW = r'(?:CVE-\d{4}-\d{4,}|GHSA(?:-[23456789cfghjmpqrvwx]{4}){3})'  # a flaw's number
+KNOWN = (  # what offer.py says of a newer part that corrects a known one
+    re.compile(rf'it corrects a security fault: {FLAW}(?:, {FLAW})*'),
+    re.compile(rf'its notes say ".*(?<![\w-]){FLAW}(?![\w-]).*", which counts as security'),
+)
+PART = re.compile(r'.+?, from \S+ to \S+: (.+)')  # a newer part's footer, as github.py writes it
 RUNS = 'actions/workflows/tests.yml/runs?branch=main&event=workflow_dispatch&per_page=100'
 
 
@@ -158,6 +172,29 @@ def cannot_wait(commit: str) -> bool:
     tag = installed.last(commit)
     its = (package.URGENT, package.SECURITY)
     return bool(tag) and any(package.footers(x, f'{tag}..{commit}', git) for x in its)
+
+
+def known_flaw(why: str) -> bool:
+    """Say whether what offer.py says of a newer part is that it corrects a known flaw."""
+    return any(x.fullmatch(why) for x in KNOWN)
+
+
+def goes_without(commit: str) -> bool:
+    """Say whether a release goes out before a night has judged how much its tests reach.
+
+    That's what's urgent, a security fault that a footer of our own names, and a newer part that
+    corrects a known flaw.
+    """
+    if not (tag := installed.last(commit)):
+        return False
+    new = f'{tag}..{commit}'
+    # each in one line, or the rest of a long one would look like a footer of our own
+    said = git('log', f'--format=%(trailers:key={package.SECURITY},valueonly,unfold)', new)
+    its = [x.strip() for x in said.splitlines() if x.strip()]
+    parts = [PART.fullmatch(x) for x in its]
+    return bool(package.footers(package.URGENT, new, git)) or any(
+        part is None or known_flaw(part[1]) for part in parts
+    )
 
 
 def since(commit: str) -> str:

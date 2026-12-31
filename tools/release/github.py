@@ -944,7 +944,7 @@ def final(branch: str, changed: str) -> int:
             sys.exit(why)
     print(f'Every test has passed on {sha}, in run {number}: version {version}.')
     changelog.main(['next'])
-    if not judged.cannot_wait(sha) and (why := judged.wrong(sha)):
+    if not judged.goes_without(sha) and (why := judged.wrong(sha)):
         print(f'\nA release would still be refused, since {why}.')
     print(
         f"\nIt's released by: git push origin {sha[:12]}:refs/heads/release. Only the very first "

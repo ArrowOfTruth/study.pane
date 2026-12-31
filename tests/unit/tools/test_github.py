@@ -548,9 +548,9 @@ class Final(Checking):
             forward=lambda *_: self.ahead,
         )
         self.instead(github.installed, last=lambda: 'v1')
-        self.unjudged, self.cannot_wait = '', False
+        self.unjudged, self.goes = '', False
         self.instead(
-            github.judged, wrong=lambda _: self.unjudged, cannot_wait=lambda _: self.cannot_wait
+            github.judged, wrong=lambda _: self.unjudged, goes_without=lambda _: self.goes
         )
 
     def final(self) -> int:
@@ -578,7 +578,7 @@ class Final(Checking):
         self.assertEqual(self.final(), 0)
         said = self.printed.getvalue()
         self.assertIn('A release would still be refused, since no night has judged it.', said)
-        self.cannot_wait = True
+        self.goes = True
         self.assertEqual(self.final(), 0)
         self.assertEqual(self.printed.getvalue().count('would still be refused'), 1)
 

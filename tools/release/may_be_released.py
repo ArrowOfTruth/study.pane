@@ -18,8 +18,9 @@ A release is a push to the branch release, which always is at the version that's
   said yes to it (risky.py). That's where a person decides, also for an urgent correction. What's
   in main can go out by itself.
 - a night has judged how much of this very code the tests reach, and it was enough (judged.py).
-  What can't wait, by the footer Urgent or Security, goes out without that. The next night judges
-  it then, and until one finds enough, nothing else can be released.
+  What can't wait, by the footer Urgent or Security, goes out without that, but a newer part only
+  when it corrects a known flaw. The next night judges it then, and until one finds enough,
+  nothing else can be released.
 - no test had to be tried a second time, unless why it does is known (tests/helpers/
   known.tries.json).
 - the last version is a day old, unless something could be lost until this is out, or it corrects
@@ -125,7 +126,7 @@ def wrong(new: str, old: str) -> tuple[str, list[str]]:
     out += [why] if why else []
     if run and (again := tried_again(run)):
         out.append(f'tried a second time, and nobody knows why: {", ".join(again)}')
-    if not judged.cannot_wait(new) and (why := judged.wrong(new)):
+    if not judged.goes_without(new) and (why := judged.wrong(new)):
         out.append(f'{UNJUDGED}: {why}')
     tag = installed.last(new)
     if tag and version and version <= tag[1:]:

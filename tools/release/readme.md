@@ -47,7 +47,7 @@ The name stays the same when a change is only moved onto a newer `main`, and is 
 
 A test that needed a second try holds a release back too, until `tests/helpers/known.tries.json` says why it does. An addition there is an exception, so it needs a yes.
 
-How much of the code the tests reach holds one back as well. Only the night measures it, on `main`, and how that part of its run ended is what counts, by the code and not by the commit. A mark that somebody sets is never looked at. With the footer `Urgent:` or `Security:` a release goes out without it. The next night then judges all that's new since the last release that was judged, and until that's enough, only what can't wait is released:
+How much of the code the tests reach holds one back as well. Only the night measures it, on `main`, and how that part of its run ended is what counts, by the code and not by the commit. A mark that somebody sets is never looked at. With the footer `Urgent:` or `Security:` a release goes out without it. A newer part that others made only does when it corrects a known flaw: one that GitHub's list has, or that its notes name by a CVE or GHSA number. The next night then judges all that's new since the last release that was judged, and until that's enough, only what can't wait is released:
 
 ```
 python tools/release/judged.py <commit>
