@@ -6,8 +6,11 @@ of the code, and one that failed is due until it passes.
 
     python tests/run.py local windows --changed    the tests in windows that are due
     python tests/run.py local tablet --changed     the Android app's
-    python tests/run.py due                        what is due, of both
+    python tests/run.py due                        what is due, of all three
     python tests/run.py due test
+
+There are three kinds: windows, tablet, and inside, the tests that run inside the Android app
+(tests/integration/android/).
 
 covers.json says which tests a file can break. A file it doesn't name is one that everything uses,
 so it makes every test due. The unit tests take a second, so all of them always run. This is only
@@ -19,6 +22,7 @@ import ast
 import hashlib
 import importlib.util
 import json
+import re
 import sys
 from pathlib import Path
 from typing import Any
@@ -30,6 +34,9 @@ from where import AWAY, sure
 HERE = Path(__file__).resolve().parent
 TESTS, PANE = HERE.parent, HERE.parents[1]
 TYPES = ('functional', 'performance', 'end.to.end')  # the folders with a test of a whole app
+KINDS = ('windows', 'tablet', 'inside')
+INSIDE = 'INSIDE'  # the list in inside.py of the tests that run inside the app
+HELPS = ('tablet.py', 'device.py', 'kit.py')  # what every test on a tablet is run with
 RECORD = AWAY / 'tests/passed.json'
 
 
@@ -45,7 +52,10 @@ def table(kind: str) -> dict[str, set[str]]:
     def flat(names: list[str]) -> set[str]:
         return {x for n in names for x in (flat(t['groups'][n[1:]]) if n[0] == '+' else {n})}
 
-    return {f: flat(names) | set(t.get('always', [])) for f, names in t['files'].items()}
+    any_file = set(t.get('always', []))
+    if 'measured' in t:  # what a test that came later reaches isn't known
+        any_file |= {n for n in tests(kind) if n not in t['measured']}
+    return {f: flat(names) | any_file for f, names in t['files'].items()}
 
 
 def files(kind: str) -> dict[str, str]:
@@ -53,7 +63,7 @@ def files(kind: str) -> dict[str, str]:
 
     { its name: its hash }.
     """
-    if kind == 'tablet':
+    if kind != 'windows':
         s = sure(
             importlib.util.spec_from_file_location('build_app', PANE / 'tools/build/build_app.py')
         )
@@ -94,13 +104,15 @@ def files(kind: str) -> dict[str, str]:
 
 def pieces(
     text: str,
-    runs: tuple[str, str, str] = ('each', 'fresh', 'whole'),
-    stop: tuple[str] = ('TESTS',),
+    runs: tuple[str, ...] = ('each', 'fresh', 'whole'),
+    stop: tuple[str, ...] = ('TESTS',),
+    made_by: str = '',
 ) -> dict[str, str]:
     """Return { test: a hash of all the code it uses }, for a file with a list TESTS.
 
     That's its own code, every helper it uses, and what those use. What runs around every test
-    (runs) counts for each. Imports don't.
+    (runs) counts for each. Imports don't. made_by: another list, whose tests are made and have no
+    function of their own. Then it's one hash, by the list's name, of all that it uses.
     """
     tree, lines = ast.parse(text), text.split('\n')
     has, rest = (
@@ -146,7 +158,7 @@ def pieces(
             ]
         )
 
-    listed = has['TESTS'][0].value.elts  # written with its type or without
+    listed = [] if made_by else has['TESTS'][0].value.elts  # written with its type or without
 
     def named(t: str) -> str:
         return '_'.join(
@@ -169,6 +181,8 @@ def pieces(
             for x in e.value.args[1].elts
         }
     )
+    if made_by:
+        tests = {made_by: uses[made_by]}
     out = {}
     for t, names in tests.items():
         all_ = closure(
@@ -182,11 +196,72 @@ def pieces(
     return out
 
 
+def in_kotlin(files: dict[str, str]) -> dict[str, str]:
+    """Return { test: a hash of the Kotlin it uses }, of these files ({ name: text }).
+
+    Inside.kt says which class runs each test. What that uses is found by the names of what's in
+    the other files. One that no test is seen to use, such as what only Android starts, can be used
+    by any.
+    """
+    line = re.compile(r'"(\w+)" to \{ on -> (\w+)\(on\)[^\n]*')
+    first = files['Inside']
+    runs = {m[1]: (m[2], m[0]) for m in line.finditer(first)}
+    files = {**files, 'Inside': line.sub('', first)}  # each test has only its own line of that
+    made = (
+        r'(?m)^(?:[\w@]+ )*(?:class|object|interface|typealias|fun|val|var) '
+        r'(?:<.*?> )?(?:\w+\.)?(\w+)'
+    )
+    has = {n: {n, *re.findall(made, text)} for n, text in files.items()}
+    uses = {
+        n: {m for m in files if has[m] & set(re.findall(r'\w+', text))}
+        for n, text in files.items()
+    }
+
+    def closure(name: str) -> set[str]:
+        got: set[str] = set()
+        new = {name, 'Inside'} & set(files)
+        while new:
+            got |= new
+            new = {y for x in new for y in uses[x]} - got
+        return got
+
+    of = {t: closure(name) if name in files else set(files) for t, (name, _) in runs.items()}
+    loose = set(files) - {n for its in of.values() for n in its}
+    return {
+        t: sha('\n'.join([runs[t][1], *(files[n] for n in sorted(its | loose))]).encode())
+        for t, its in of.items()
+    }
+
+
+def in_the_list(text: str) -> list[str]:
+    """Return the names in the list INSIDE of inside.py, which the tests there are called by."""
+    listed = next(
+        n.value
+        for n in ast.parse(text).body
+        if isinstance(n, ast.Assign) and ast.unparse(n.targets[0]) == INSIDE
+    )
+    its = [n.value for n in ast.walk(listed) if isinstance(n, ast.Constant)]
+    return [str(x) for x in its]
+
+
+def inside() -> dict[str, str]:
+    """Return every test that runs inside the app, and the hash of what it's made of."""
+    at = TESTS / 'integration/android'
+    own = (at / 'inside.py').read_text(encoding='utf-8')
+    text = '\n'.join([*((HERE / n).read_text(encoding='utf-8') for n in HELPS), own])
+    around = pieces(text, stop=('TESTS', INSIDE), made_by=INSIDE)[INSIDE]
+    kotlin = in_kotlin({f.stem: f.read_text(encoding='utf-8') for f in at.rglob('*.kt')})
+    return {f'inside_{n}': sha(f'{around} {kotlin.get(n)}'.encode()) for n in in_the_list(own)}
+
+
 def tests(kind: str) -> dict[str, str]:
     """Every test, and the hash of what it's made of.
 
-    On windows its file, on a tablet its function and the helpers it uses (device.py, kit.py).
+    On windows its file, on a tablet its function and the helpers it uses (device.py, kit.py), and
+    inside the app its Kotlin and what starts it there.
     """
+    if kind == 'inside':
+        return inside()
     if kind == 'windows':
         its = [f for kind in TYPES for f in (TESTS / kind / 'windows').glob('*.ts')]
         return {f.stem: sha(f.read_bytes()) for f in its}
@@ -194,7 +269,7 @@ def tests(kind: str) -> dict[str, str]:
         '\n'.join(
             f.read_text(encoding='utf-8')
             for f in [
-                *(HERE / name for name in ('tablet.py', 'device.py', 'kit.py')),
+                *(HERE / name for name in HELPS),
                 *sorted(f for kind in TYPES for f in (TESTS / kind / 'android').glob('*.py')),
                 TESTS / 'integration/android/inside.py',
             ]
@@ -256,7 +331,7 @@ def passed(kind: str, names: list[str], before: dict[str, str]) -> None:
 
 def test() -> None:
     """Check this script on made-up cases."""
-    for kind in ('windows', 'tablet'):
+    for kind in KINDS:
         its, parts, by = files(kind), tests(kind), table(kind)
         assert not [f for f in its if f.endswith('/readme.md')], f'{kind}: a readme breaks no test'
         gone = [f for f in by if f not in its]
@@ -265,6 +340,10 @@ def test() -> None:
         assert not (wrong := {t for all_ in by.values() for t in all_} - plain), (
             f'{kind}: covers.json names tests that are not there: {wrong}'
         )
+        listed = json.loads((HERE / 'covers.json').read_text(encoding='utf-8'))[kind]
+        assert not (gone := set(listed.get('measured', [])) - plain), f'{kind}: not there: {gone}'
+        new_ones = plain - set(listed.get('measured', plain))
+        assert all(new_ones <= all_ for all_ in by.values()), f'{kind}: every file can break these'
         was = now(kind, its, parts, by)
         r = {kind: dict(was)}
         assert not due(kind, was, r)
@@ -304,6 +383,40 @@ def test() -> None:
         and 'phone_colors' in tests('tablet')
         and 'phone_pen' in tests('tablet')
     )
+    made = 'def low():\n    1\ndef test():\n    low()\ndef other():\n    1\nINSIDE = [test()]\n'
+    of = {'runs': (), 'stop': (INSIDE,), 'made_by': INSIDE}
+    for old, new, same in (
+        ('    1\ndef test', '    2\ndef test', False),
+        ('1\nINS', '2\nINS', True),
+    ):
+        assert (pieces(made, **of) == pieces(made.replace(old, new), **of)) == same, old
+    kotlin = {
+        'Inside': 'class Inside {\n  "a" to { on -> A(on).run() },\n'
+        '  "b" to { on -> A(on).b() },\n  "c" to { on -> C(on).run() },\n}\n',
+        'A': 'internal class A(on: Inside) {\n  Its(on)\n}\n',
+        'C': 'class C {}\n',
+        'Its': 'internal class Its {}\nfun more() = 1\n',
+        'Odd': 'class Odd : ContentProvider() {}\n',
+    }
+    was = in_kotlin(kotlin)
+    for file, old, new, want in (
+        ('A', 'Its(on)', 'Its(on) ', {'a', 'b'}),
+        ('Its', '= 1', '= 2', {'a', 'b'}),
+        ('C', '{}', '{ }', {'c'}),
+        ('C', '{}', '{ more() }', {'c'}),
+        ('Odd', '{}', '{ }', {'a', 'b', 'c'}),  # nothing names it, so any can use it
+        ('Inside', '{\n', '{ \n', {'a', 'b', 'c'}),
+        ('Inside', 'A(on).b()', 'A(on).c()', {'b'}),
+    ):
+        now_ = in_kotlin({**kotlin, file: kotlin[file].replace(old, new, 1)})
+        assert {t for t, h in now_.items() if h != was[t]} == want, f'{file}: {old}'
+    assert set(in_kotlin({**kotlin, 'D': 'class D { more() }'})) == set(was)
+    real = {
+        f.stem: f.read_text(encoding='utf-8') for f in TESTS.glob('integration/android/**/*.kt')
+    }
+    assert {f'inside_{t}' for t in in_kotlin(real)} == set(tests('inside')), (
+        'inside.py and Inside.kt name other tests'
+    )
     print('all passed')
 
 
@@ -318,5 +431,5 @@ if __name__ == '__main__':
     ]:  # and after: the tests' names, with what `now` said on the standard input
         passed(a[1], a[2:], json.load(sys.stdin)['code'])
     else:
-        for kind in ('windows', 'tablet'):
+        for kind in KINDS:
             print(f'{kind}: {", ".join(due(kind)) or "nothing"}')

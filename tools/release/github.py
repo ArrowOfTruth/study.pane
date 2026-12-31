@@ -2,14 +2,17 @@
 
     python tools/release/github.py check <branch> "<what changed>"        before main: send the
         commits here to that branch, and have the tests that the change touches run on them
-        (touched.py), if they haven't passed yet. All of it passed: the app comes back
+        (touched.py), if they haven't passed yet. All of it passed: the app comes back. The quick
+        checks run here first, and nothing is sent before they pass (quick)
     python tools/release/github.py check <branch> "<what changed>" --all  every test again
     python tools/release/github.py check <branch> "<what changed>" front lasso    only these
 
     python tools/release/github.py final <branch> "<what changed>"        before a release: every
-        test on the commit here, as it is, measured, and its packages kept for 14 days
+        test on the commit here, as it is, and its packages kept for 14 days. It says so when no
+        night has judged yet how much of this very code the tests reach
     python tools/release/github.py night         what the last run of the night said: which tests
-        failed or needed a second try, and whether a release is offered
+        failed or needed a second try, and whether a release is offered. What the tests reach
+        comes back with it
 
     python tools/release/github.py repeat <branch> <test> [times]         one of the virtual
         tablet's tests, this many times on each of 16 of them, to catch what fails only now and
@@ -25,7 +28,9 @@
         that measures it
     python tools/release/github.py made          one name for the made-up courses that this code
         makes, by which they're kept
-    python tools/release/github.py own           the tools' own tests
+    python tools/release/github.py own           the tools' own tests, side by side
+    python tools/release/github.py quick         the quick checks of the commit here, unless this
+        very code has passed them: check and final do it themselves before they send anything
     python tools/release/github.py test
 
 seconds.per.test.json has how long each test took there, so the virtual tablets all end at about
@@ -40,14 +45,17 @@ random characters, and it's the same branch for as long as that work goes on. A 
 it's a test or a try is refused (named).
 
 Commit first, on main here, in small commits. A check sends those very commits to the branch, and
-starts the tests on them, once find_private.py has found nothing private. It never overwrites the
-branch: a correction is one more commit. What comes back is written down here as if they had run
-here, so it's the same rule wherever a test ran. When the code is as the published standards want
-it, and every test that the change touches has passed on the last commit, GitHub lets main have it:
-push main, and the branch can go. GitHub refuses a push to main of any commit that hasn't been
-marked as tested (GATE, by the last job of .github/workflows/tests.yml). What's risky in a change
-(risky.py) holds that mark back until the human developer has said yes to it. A push to main starts
-nothing, and neither does one to a branch: that's how unfinished work is kept safe.
+starts the tests on them, once find_private.py has found nothing private, and the code checks and
+the tools' own tests have passed here (quick). GitHub runs those two again. Here they take about
+two minutes, and there a fault in one is only seen while the tablets are already at work. It never
+overwrites the branch: a correction is one more commit. What comes back is written down here as if
+they had run here, so it's the same rule wherever a test ran. When the code is as the published
+standards want it, and every test that the change touches has passed on the last commit, GitHub
+lets main have it: push main, and the branch can go. GitHub refuses a push to main of any commit
+that hasn't been marked as tested (GATE, by the last job of .github/workflows/tests.yml). What's
+risky in a change (risky.py) holds that mark back until the human developer has said yes to it. A
+push to main starts nothing, and neither does one to a branch: that's how unfinished work is kept
+safe.
 
 Every night, all of main is tested, if it or one of the newest parts changed. GitHub goes only by
 the timers of the default branch, which is release, so there's nothing but a timer there
@@ -56,12 +64,16 @@ to the branch release (may_be_released.py, .github/workflows/release.yml), of a 
 every test has passed in one run: the night's, or a final pass. That run marks it, and what goes
 out is the very packages it made.
 
-At night and in a final pass every test runs a second time, measured, to see how much of the code
-they all reach. That needs an app
-made for measuring, which writes down what runs of it: it's signed with a key that's gone with its
-computer, and is never the one that's kept as tested. Its 16 virtual tablets come after the first
-16, once those have passed. The same code is only measured once. What the tests reach comes back
-here, for standards.py coverage and the container's judge.
+The tests that run inside the app (tests/integration/android/) need a build with them in it, which
+never goes out: build_app.py --measured. A final pass and the night run all of them, and a check
+the ones that the change touches, on at most 4 virtual tablets more (WITHIN).
+
+At night, and only then, every test runs a second time, measured, to see how much of the code they
+all reach. That needs that same build, which writes down what runs of it: it's signed with a key
+that's gone with its computer, and is never the one that's kept as tested. Its 16 virtual tablets
+come after the first ones, once those have passed. The same code is only measured once. A release
+takes only code that a night has judged so, but for what can't wait (judged.py). What the tests
+reach comes back here with night, for standards.py coverage and the container's judge.
 
 Only GitHub's standard computers, which are free for a public repo. Never a larger one, and never
 this computer as one of them: anyone could have it run something.
@@ -79,6 +91,8 @@ import sys
 import tempfile
 import time
 import zipfile
+from collections.abc import Sequence
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
@@ -88,13 +102,15 @@ import covered
 import failures
 import find_private
 import installed
+import judged
 import kinds
 import may_be_released
 import package
 import passed_tests as tested
 import risky
+import standards
 import touched
-from repo import DEV, PANE, REPO, digest, files, git
+from repo import DEV, PANE, REPO, TRIAL, digest, files, git
 from where import utf8
 
 ABOUT = {
@@ -113,6 +129,8 @@ TESTED = 'every test this change touches has passed'
 # whether the virtual tablet runs there too. It needs a public repo's computers, with 4 processors
 # and 16 GB: with 2 and 8 it froze
 TABLET: bool = True
+# the kinds of tests that need a virtual tablet, and what run.py wants before a name of each
+ON_TABLETS = {'tablet': '', 'inside': 'integration android '}
 TABLETS, SHORT = (
     16,
     150,
@@ -120,10 +138,34 @@ TABLETS, SHORT = (
     # worth another one. GitHub gives 20 computers at a time (docs.github.com, Actions limits):
     # syncing, the windows, the installer, and the smoke test have the other four
 )
+WITHIN = 4  # and at most so many more for the tests inside the app, once its build is there
 PASSED = 'android-app-that-passed-every-test'  # what the run leaves then
 OFFER = 'what-a-release-would-bring'  # and this, at night
 NIGHT = ', the run of the night'  # how tests.yml ends such a run's name
 REACHED = 'what-the-tests-reach'  # and this, once it's measured
+# the scripts that test themselves, with their command test. The rest is in tests/unit/tools/
+ITSELF = (
+    'tools/release/github.py',
+    'tests/helpers/passed_tests.py',
+    'tools/release/find_private.py',
+    'tools/build/build_pages.py',
+    'tools/build/package.py',
+    'tests/helpers/covered.py',
+    'tools/release/pictures.py',
+    'course.data/cards.py',
+    'course.data/places.py',
+    'course.data/moments.py',
+    'course.data/answer_times.py',
+    'tools/build/updates.py',
+    'tests/helpers/clear.py',
+)
+PARTS = 8  # tests/unit/tools/ is divided into so many, and so many programs run at once, at most
+QUICK = (  # what runs here before anything is sent, and how it's called
+    ('the code checks', ('tools/code.standards/standards.py', 'check')),
+    ("the tools' own tests", ('tools/release/github.py', 'own')),
+)
+CHECKED = TRIAL / 'quick.checks.json'  # { the name of code that passed them: when }
+KEPT = 200  # of so many, the newest
 TYPES = [
     'feat',
     'fix',
@@ -211,6 +253,18 @@ def tablets(names: list[str], took: dict[str, int], most: int = TABLETS) -> list
     ]
 
 
+def within(names: list[str], took: dict[str, int]) -> list[dict[str, Any]]:
+    """Virtual tablets for the tests that run inside the app. It's a build of its own for them."""
+    return [
+        {
+            'n': x['n'],
+            'name': f'Android tablet, from inside the app {x["n"]}: {x["names"]}',
+            'names': f'integration android {x["names"]}',
+        }
+        for x in tablets(names, took, WITHIN)
+    ]
+
+
 def measured_tablets(took: dict[str, int]) -> list[dict[str, Any]]:
     """Virtual tablets for every test again, measured, with those that run inside the app."""
     inside = kinds.inside()
@@ -236,6 +290,7 @@ def ask(
     return {
         'windows': left['windows'],
         'tablet': tablets(left['tablet'], took),
+        'inside': within(left['inside'], took),
         'app': bool(left['tablet']) or final,
         'final': final,
         'code': now,
@@ -266,7 +321,8 @@ def plan() -> None:
     """Say what a run has to do, and share it out over the computers.
 
     KIND says what kind of run it is: asked (only what ASK says), final (every test on a commit as
-    it is), night (the same, on the newest of everything), rehearsal, or yes (no test at all).
+    it is), night (the same, on the newest of everything, and once more to measure and judge how
+    much of the code they reach), rehearsal, or approved (no test at all).
     NEWER is whether there are newer parts than the commit has. Then nothing is marked: what
     passed isn't that commit.
     """
@@ -281,25 +337,30 @@ def plan() -> None:
         a = ask(
             {k: v['app'] for k, v in now.items()},
             {
-                k: [] if idle or (k == 'tablet' and not TABLET) else list(v['tests'])
+                k: [] if idle or (k in ON_TABLETS and not TABLET) else list(v['tests'])
                 for k, v in now.items()
             },
             times(),
             mark,
         )
         a['app'] = not idle
-    # the numbers of this very code can be there from an earlier run. Then they're only judged
-    measure = every and os.environ.get('MEASURED') != 'true'
+    if every:  # it presses a real key, so on somebody's own computer it only runs when it's named
+        a['windows'] = [*a['windows'], tested.KEY]
+    judge = every and kind == 'night'
+    # the numbers of this very code can be there from an earlier night. Then they're only judged
+    measure = judge and os.environ.get('MEASURED') != 'true'
     out = {
         'idle': str(idle).lower(),
         'every': str(every).lower(),
         'ready': str(mark).lower(),
+        'judge': str(judge).lower(),
         'measure': str(measure).lower(),
         'measured': json.dumps(measured_tablets(times()) if measure else []),
         'windows': on_windows(a['windows']),
         'tablet': json.dumps(
             [{**x, 'names': kinds.words(x['names'].split(), 'android')} for x in a['tablet']]
         ),
+        'inside': json.dumps(a['inside']),
         'app': str(a['app']).lower(),
         'final': str(a['final']).lower(),
         'made': made(),
@@ -314,47 +375,45 @@ def made() -> str:
     return str(tested.load('tests/helpers/made.up/made_up.py', PANE).stamp()[:32])
 
 
-def own() -> None:
-    """Run the tools' own tests.
+def script(a: Sequence[str]) -> tuple[int, str]:
+    """Run one of the scripts here. Return how it ended, and all it said."""
+    p = subprocess.run(
+        [sys.executable, '-X', 'utf8', str(PANE / a[0]), *a[1:]],
+        cwd=PANE,
+        capture_output=True,
+        text=True,
+        encoding='utf-8',
+        errors='replace',
+        check=False,
+    )
+    return p.returncode, p.stdout + p.stderr
 
-    All of them, then an error if one found a fault.
+
+def own_tests() -> list[tuple[str, ...]]:
+    """Return what each of the tools' own tests starts: the parts, and every script by itself."""
+    parts = [f'{n}/{PARTS}' for n in range(1, PARTS + 1)]
+    its = [('tests/helpers/python.py', '--part', part) for part in parts]
+    return [*its, *((f, 'test') for f in ITSELF)]
+
+
+def own() -> None:
+    """Run the tools' own tests, side by side.
+
+    All of them, then an error if one found a fault. Each is a program of its own, with folders of
+    its own, and what it said is told in one piece.
     """
     bad = 0
     if why := changelog.wrong():
         bad = 1
         print(f'ERROR {why}', flush=True)
-    for f in (
-        'tests/helpers/python.py',
-        'tools/release/github.py',
-        'tests/helpers/passed_tests.py',
-        'tools/release/find_private.py',
-        'tools/build/build_pages.py',
-        'tools/build/package.py',
-        'tests/helpers/covered.py',
-        'tools/release/pictures.py',
-        'course.data/cards.py',
-        'course.data/places.py',
-        'course.data/moments.py',
-        'course.data/answer_times.py',
-        'tools/build/updates.py',
-        'tests/helpers/clear.py',
-    ):
-        p = subprocess.run(
-            [
-                *(sys.executable, '-X', 'utf8', str(PANE / f)),
-                *([] if f.endswith('/python.py') else ['test']),  # that one runs unit/tools/
-            ],
-            cwd=PANE,
-            capture_output=True,
-            text=True,
-            encoding='utf-8',
-            errors='replace',
-            check=False,
-        )
-        print(f'{"ERROR" if p.returncode else "ok   "} {f}', flush=True)
-        if p.returncode:
-            bad = 1
-            print('\n'.join('    ' + x for x in (p.stdout + p.stderr).splitlines()[-25:]))
+    its = own_tests()
+    with ThreadPoolExecutor(min(PARTS, os.cpu_count() or 1)) as pool:
+        for a, (code, said) in zip(its, pool.map(script, its), strict=True):
+            name = a[0] if a[1] == 'test' else f'tests/unit/tools/, part {a[2]}'
+            print(f'{"ERROR" if code else "ok   "} {name}', flush=True)
+            if code:
+                bad = 1
+                print('\n'.join('    ' + x for x in said.splitlines()[-60:]))
     sys.exit(bad)
 
 
@@ -553,7 +612,8 @@ def repeat(branch: str, name: str, times: str = '8') -> bool:
     """
     if wrong := named(branch):
         sys.exit(wrong)
-    if name not in tested.code('tablet')['tests']:
+    kind = next((k for k in ON_TABLETS if name in tested.code(k)['tests']), '')
+    if not kind:
         sys.exit(f'No such test: {name}')
     find_private.stop()
     git('push', '-q', 'origin', f'HEAD:refs/heads/{branch}')
@@ -561,7 +621,7 @@ def repeat(branch: str, name: str, times: str = '8') -> bool:
         {
             'n': n,
             'name': f'Android tablet {n}: {name}, {times} times',
-            'names': f'{name} --times {int(times)}',
+            'names': f'{ON_TABLETS[kind]}{name} --times {int(times)}',
         }
         for n in range(1, TABLETS + 1)
     ]
@@ -570,7 +630,7 @@ def repeat(branch: str, name: str, times: str = '8') -> bool:
         branch,
         sha,
         titled(f'repeat {name}', branch, sha, f'{often} times, for what fails it now and then'),
-        {'windows': '', 'tablet': each, 'app': True, 'final': False},
+        {'windows': '', 'tablet': [], 'inside': [], kind: each, 'app': True, 'final': False},
     )
     print(
         'It never failed.' if ok else f'What it left: python tools/release/github.py tries {run}'
@@ -664,11 +724,52 @@ def passed(sha: str, mark: str = TESTED) -> bool:
     )
 
 
+def quick() -> None:
+    """Stop, unless the quick checks pass on the commit that's here.
+
+    They're side by side, and each says all it found. What passed is written down by the name that
+    Git has for all of the code, so it's there for every copy of it, and isn't checked twice. The
+    changelog also goes by the commits before this one, so it's always looked at.
+    """
+    if why := changelog.wrong():
+        sys.exit(why)
+    name = git('rev-parse', 'HEAD^{tree}')
+    had = json.loads(CHECKED.read_text(encoding='utf-8')) if CHECKED.is_file() else {}
+    if name in had:
+        print(f'The quick checks passed on this very code before, {had[name]}.', flush=True)
+        return
+    print(f'First here: {" and ".join(what for what, _ in QUICK)}.', flush=True)
+    wrong = []
+    with ThreadPoolExecutor(len(QUICK)) as pool:
+        for (what, _), (code, said) in zip(
+            QUICK, pool.map(script, [a for _, a in QUICK]), strict=True
+        ):
+            print(f'{"ERROR" if code else "ok   "} {what}', flush=True)
+            if code:
+                wrong.append(what)
+                found = [x for x in said.splitlines() if x[:5] != 'ok   ']
+                print('\n'.join('    ' + x for x in found), flush=True)
+    if wrong:
+        sys.exit(f'Nothing was sent, since there are faults in {" and ".join(wrong)}.')
+    if git('rev-parse', 'HEAD^{tree}') != name:
+        sys.exit("Nothing was sent: there's another commit here than when the checks began.")
+    if open_ := changes():  # in a check, only how long the tests took
+        print(f"They passed. It isn't written down: {', '.join(open_)} isn't committed.")
+        return
+    had = json.loads(CHECKED.read_text(encoding='utf-8')) if CHECKED.is_file() else {}
+    kept = [*had.items(), (name, time.strftime('%Y.%m.%d %H:%M'))][-KEPT:]
+    CHECKED.parent.mkdir(parents=True, exist_ok=True)
+    new = CHECKED.with_suffix(f'.{os.getpid()}.new')  # another check can be writing its own
+    new.write_text(json.dumps(dict(kept), indent=1) + '\n', encoding='utf-8')
+    new.replace(CHECKED)
+
+
 def reach(at: Path) -> None:
     """Take up what the tests reach of the code, from this folder, if a run measured it."""
     if reached := [*at.glob('*.tar.gz')]:
         shutil.rmtree(covered.where(), ignore_errors=True)  # it was of other code
         covered.unpack(reached)
+        judged.main(['nights', str(covered.where() / standards.NIGHTS)])
         print(f'What the tests reach is in {covered.where()}')
 
 
@@ -727,16 +828,18 @@ def check(branch: str, changed: str, names: list[str]) -> int:
     if done and passed(sha):
         print('Every test that this change touches has passed on this very code.')
         return yours()
-    here = [] if TABLET else left['tablet']  # these run on this computer, on the same app
+    # these run on this computer, on the same app
+    here = [] if TABLET else [n for k in ON_TABLETS for n in left[k]]
     if here:
-        left = {**left, 'tablet': []}
+        left = {**left, **{k: [] for k in ON_TABLETS}}
     for k, v in left.items():
         print(
             f'{k}: {len(v)} of {len(now[k]["tests"])}'
             + (f' ({", ".join(v)})' if 0 < len(v) < 12 else '')
         )
     find_private.stop()
-    git('push', '-q', 'origin', f'HEAD:refs/heads/{branch}')
+    quick()
+    git('push', '-q', 'origin', f'{sha}:refs/heads/{branch}')
     todo = ask({k: v['app'] for k, v in now.items()}, left, times(), final)
     if done or not (names or its['app']):  # only words, a tool, or the computer's own part
         todo['app'] = False
@@ -746,7 +849,7 @@ def check(branch: str, changed: str, names: list[str]) -> int:
     LAST[:] = [run]
     with tempfile.TemporaryDirectory() as temporary:
         t = Path(temporary)
-        for a in leavings(run, 'test-results.', PASSED, REACHED):  # one of each name (tests.yml)
+        for a in leavings(run, 'test-results.', PASSED):  # one of each name (tests.yml)
             gh('run', 'download', str(run), '-R', REPO, '-n', a['name'], '-D', str(t / a['name']))
         lines = [
             x
@@ -773,7 +876,6 @@ def check(branch: str, changed: str, names: list[str]) -> int:
                 else:
                     shutil.copyfile(f, tested.APK)
                 break
-        reach(t / REACHED)
     record = tested.read()
     for k, v in now.items():
         print(tested.say(k, record.get(k, {}), v))
@@ -783,7 +885,7 @@ def check(branch: str, changed: str, names: list[str]) -> int:
     if ok and here and not rest['windows']:
         print(
             'Everything GitHub runs has passed. The virtual tablet is tested here: '
-            f'{tested.RUN["tablet"]}. Then main can have it'
+            f'{" and ".join(tested.RUN[k] for k in ON_TABLETS)}. Then main can have it'
         )
         return 0
     return 1
@@ -827,7 +929,8 @@ def final(branch: str, changed: str) -> int:
     number, version, why = may_be_released.passed(sha)
     if why:
         find_private.stop()
-        git('push', '-q', 'origin', f'HEAD:refs/heads/{branch}')
+        quick()
+        git('push', '-q', 'origin', f'{sha}:refs/heads/{branch}')
         number, ok = start(branch, sha, titled('test all', branch, sha, changed), None)
         LAST[:] = [number]
         if not ok:
@@ -839,11 +942,10 @@ def final(branch: str, changed: str) -> int:
         _, version, why = may_be_released.passed(sha)
         if why:
             sys.exit(why)
-    with tempfile.TemporaryDirectory() as t:
-        gh('run', 'download', str(number), '-R', REPO, '-n', REACHED, '-D', f'{t}/n', check=False)
-        reach(Path(t, 'n'))
     print(f'Every test has passed on {sha}, in run {number}: version {version}.')
     changelog.main(['next'])
+    if not judged.goes_without(sha) and (why := judged.wrong(sha)):
+        print(f'\nA release would still be refused, since {why}.')
     print(
         f"\nIt's released by: git push origin {sha[:12]}:refs/heads/release. Only the very first "
         "one is asked for: what's in main has had its yes (risky.py)."
@@ -878,6 +980,10 @@ def night() -> None:
         print(f'{its["createdAt"]} {its["headSha"][:7]} {went}: {its["url"]}')
         if offer or went != 'success':
             print('\n'.join([listing(run) or 'No try of a test failed.', *offer]))
+            with tempfile.TemporaryDirectory() as t:
+                what = ('-n', REACHED, '-D', f'{t}/n')
+                gh('run', 'download', str(run), '-R', REPO, *what, check=False)
+                reach(Path(t, 'n'))
             return
         print(
             'Nothing had changed since the night before, so nothing was tested.'
@@ -943,10 +1049,15 @@ def test() -> None:
     for mark, times_ in ((GATE, 2), (TESTED, 1), (may_be_released.READY, 1)):
         said = flow.count(f"-f context='{mark}'")
         assert said == times_, 'the last job of tests.yml gives each, and a yes gives GATE too'
-    a = ask({'windows': 'w', 'tablet': 't'}, {'windows': ['x'], 'tablet': []}, {})
-    assert a['app'] and a['tablet'] == [] and a['windows'] == ['x'], (
+    a = ask({'windows': 'w', 'tablet': 't'}, {'windows': ['x'], 'tablet': [], 'inside': []}, {})
+    assert a['app'] and a['tablet'] == a['inside'] == [] and a['windows'] == ['x'], (
         'the app is signed at the end, whatever was left'
     )
+    own = sorted(kinds.inside())
+    apart = within(own, {})
+    assert len(apart) <= WITHIN, 'the rest of the 20 computers have other tests'
+    every = [n for x in apart for n in x['names'].removeprefix('integration android ').split()]
+    assert sorted(every) == own, 'each test inside the app once'
     print('github.py: all right')
 
 
@@ -967,6 +1078,7 @@ def main(a: list[str]) -> None:
     does = {
         'plan': plan,
         'own': own,
+        'quick': quick,
         'night': night,
         'test': test,
         'measured': lambda: print(measured_code()),

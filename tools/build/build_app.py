@@ -56,6 +56,7 @@ KEYS = Path(
     # the one key, also for a copy for working on the code. On GitHub's computers the tests make
     # one of their own, and only the last step has this one
 )
+MEASURES = 'jacoco-agent.properties'  # what only the app has that's built with --measured
 # which key that is: the fingerprint Android goes by, and no secret
 SIGNER = '17a73818e58abf29c271c6dac5ce4599cea76c040d4c5b36a9bb5b537eddfe9b'
 LIBS = SDK / 'pane.libs'  # not in the repo or OneDrive: got again from libs.txt when it's missing
@@ -296,6 +297,15 @@ def check(apk: Path) -> str:
     except (KeyError, zipfile.BadZipFile):
         return 'is from before the check, or damaged'
     return '' if made == fingerprint() else 'is older than its code'
+
+
+def has_tests(apk: Path) -> bool:
+    """Say whether an app is one with the tests that run inside it, so it never goes out."""
+    try:
+        with zipfile.ZipFile(apk) as z:
+            return MEASURES in z.namelist()
+    except (OSError, zipfile.BadZipFile):  # it isn't there yet, or it's no app at all
+        return False
 
 
 def parts(apk: Path) -> dict[str, str]:
@@ -673,7 +683,7 @@ def main() -> None:
                     ):  # the services are how Kotlin finds Android's main thread
                         z.writestr(n, y.read(n))
             if a.measured:
-                z.writestr('jacoco-agent.properties', 'output=none\nsessionid=app\n')
+                z.writestr(MEASURES, 'output=none\nsessionid=app\n')
             for n, so in sorted(native.items()):
                 z.writestr(n, so)
         run(TOOLS / f'zipalign{EXE}', '-f', '-P', '16', '4', t / 'a.apk', t / 'b.apk')

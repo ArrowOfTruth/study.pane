@@ -24,7 +24,7 @@ import repo
 from repo import PANE, git
 from where import AWAY, utf8
 
-KINDS = ('windows', 'tablet')
+KINDS = ('windows', 'tablet', 'inside')
 # only words, and what GitHub alone reads. No test looks at these
 WORDS = (
     'license.txt',
@@ -56,6 +56,8 @@ UNIT = (
 )
 # the app's own rules, and the rounds of syncing, which run beside its build
 APP = ('tests/unit/android/', 'tests/integration/syncing/')
+# the tests that run inside the app, which covers.py looks at itself
+INSIDE = 'tests/integration/android/'
 # what it says, and which of these each test uses, is in what covers.py gives
 BY_ITSELF = ('tests/helpers/covers.json', 'tests/helpers/kit.py', 'tests/helpers/device.py')
 
@@ -66,16 +68,25 @@ def of_app(name: str) -> bool:
 
 
 def a_test(name: str) -> bool:
-    """Say whether it's a test in a window or on a tablet, which covers.py looks at itself."""
+    """Say whether it's a test in a window, on a tablet, or in the app: covers.py has those."""
+    if name.startswith(INSIDE):
+        return True
     parts = name.split('/')
     folders = tuple(f'tests/{kind}' for kind in ('functional', 'performance', 'end.to.end'))
     return name.startswith(folders) and len(parts) == 4 and parts[2] in ('windows', 'android')
 
 
 def made_of(at: Path) -> dict[str, dict[str, str]]:
-    """Return each test, and the hash of all that can break it, in a copy of the code."""
+    """Return each test, and the hash of all that can break it, in a copy of the code.
+
+    None of a kind that the copy doesn't know yet, so each of those is as good as new.
+    """
     out: dict[str, dict[str, str]] = {}
+    known = json.loads((at / 'tests/helpers/covers.json').read_text(encoding='utf-8'))
     for kind in KINDS:
+        if kind not in known:
+            out[kind] = {}
+            continue
         p = subprocess.run(
             [sys.executable, '-X', 'utf8', str(at / 'tests/helpers/covers.py'), 'now', kind],
             env={**os.environ, 'PANE_AWAY': str(AWAY)},
@@ -138,7 +149,7 @@ def tests(commit: str) -> dict[str, list[str]]:
         return {**code, 'app': ['all']}
     seen = [n for n in names if not n.endswith('.md') and n not in WORDS]
     if not [n for n in seen if not n.startswith(TOOLS)]:
-        return {'windows': [], 'tablet': [], 'app': []}
+        return {**{kind: [] for kind in KINDS}, 'app': []}
     was, now = before(commit), made_of(PANE)
     out: dict[str, list[str]] = {
         kind: [t for t in code[kind] if t in now[kind] and was[kind].get(t) != now[kind][t]]

@@ -12,6 +12,8 @@
     python tests/run.py functional android writes            the app, on virtual tablets
     python tests/run.py functional android phone             the same, only at a phone's size
     python tests/run.py performance, end.to.end              as the others
+    python tests/run.py integration android --apk measured.apk    the ones that run inside the
+        app, in the build that has them (tools/build/build_app.py --measured)
     python tests/run.py smoke android            whether the app installs and opens at all
 
     python tests/run.py local                    everything that this computer may run, one kind
@@ -42,6 +44,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent / 'helpers'))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'tools/build'))
 import build_pages
 import kinds
+import passed_tests
 
 PANE = Path(__file__).resolve().parents[1]
 HELPERS = PANE / 'tests/helpers'
@@ -51,7 +54,7 @@ TYPES = [kind for kind in kinds.TYPES if kind != kinds.NONE]
 FLAGS = ('--changed', '--left', '--slow', '--look')
 VALUES = ('--tablets', '--apk', '--device', '--times')  # each with what comes after it
 SOME = ('--changed', '--left')  # what the windows take too
-KEY = 'hotkeys'  # it presses a real key, so it runs only when it's named
+KEY = passed_tests.KEY  # it presses a real key, so it runs only when it's named
 HERE = [need for need in kinds.NEEDS if need != 'clean windows']  # what this computer may run
 Asks = list[tuple[str, str, list[str]]]
 Asked = list[tuple[str, list[str]]]  # each folder, and its tests. None named: all of them
@@ -63,11 +66,18 @@ def waits(folder: str, options: list[str]) -> str:
         return "it installs and uninstalls the pane, so it's only for GitHub's computers"
     if folder == 'smoke/android' and 'PANE_MEASURED' in os.environ:
         return "the app that's made for measuring can't take the place of the released one"
-    if folder == 'integration/android' and not (
-        'PANE_MEASURED' in os.environ and '--apk' in options
-    ):
-        return "it needs the app that's made for measuring: tests/helpers/covered.py says how"
+    if folder == 'integration/android' and not ('--apk' in options and has_them(options)):
+        return (
+            'they run inside the app, and need the one with them in it: '
+            'python tools/build/build_app.py --measured, and then --apk measured.apk'
+        )
     return ''
+
+
+def has_them(options: list[str]) -> bool:
+    """Say whether the app that's given (--apk) has the tests in it that run inside the app."""
+    apk = [*options, ''][options.index('--apk') + 1]
+    return bool(passed_tests.builder().has_tests(Path(apk)))
 
 
 def split(a: list[str]) -> tuple[list[str], list[str]]:

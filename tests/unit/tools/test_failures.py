@@ -140,7 +140,7 @@ class Workflow(Case):
         flow = (PANE / '.github/workflows/tests.yml').read_text(encoding='utf-8')
         steps = re.split(r'(?m)^      - ', flow)
         ups = [i for i, step in enumerate(steps) if '/failed/**' in step]
-        self.assertEqual(len(ups), 4)
+        self.assertEqual(len(ups), 5)
         for i in ups:
             self.assertIn('id: swept', steps[i - 1])
             self.assertIn('failures.py summary', steps[i - 1])

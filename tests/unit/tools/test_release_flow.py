@@ -103,6 +103,7 @@ class Scripts(Case):
         for name in (
             'tools/build/installed.py',
             'tools/release/changelog.py',
+            'tools/release/judged.py',
             'tools/release/may_be_released.py',
             'tools/release/risky.py',
             'tools/release/offer.py',
@@ -153,6 +154,25 @@ class Flow(Case):
         for what in ('github.py own', 'run.py local linux', 'risky.py', 'offer.py'):
             self.assertIn(what, self.flows[TESTS])
             self.assertEqual([k for k, x in its.items() if what in x], [], what)
+
+    def test_a_commit_to_be_released_keeps_its_versions(self) -> None:
+        """Whatever takes newer versions first asks whether this run may."""
+        action = (PANE / '.github/actions/latest/action.yml').read_text(encoding='utf-8')
+        takes = [x for x in action.splitlines() if re.search(r'updates\.py (latest|set-up)', x)]
+        self.assertEqual(len(takes), 2)
+        for x in takes:
+            self.assertIn('[ "$TAKE" != true ] || ', x)
+        self.assertEqual(action.count("TAKE: '${{ inputs.take }}'"), 2)
+
+    def test_two_installers_are_made_side_by_side_only_with_the_parts_there(self) -> None:
+        """Two that get the installer maker's parts at once take them away from each other."""
+        steps = re.split(r'\n {6}- name: ', self.flows[TESTS])
+        its = next(x for x in steps if 'package.py windows packages' in x)
+        self.assertIn("KEPT: '${{ steps.maker.outputs.cache-hit }}'", its)
+        self.assertRegex(its, r'\[ "\$KEPT" = true \] \|\| older')
+        self.assertRegex(its, r'\[ "\$KEPT" != true \] \|\| \{ older & ')
+        kept = [x for x in steps if '\n        id: maker\n' in x]
+        self.assertEqual(['installer-maker-' in x for x in kept], [True])
 
     def test_every_planted_way_in_is_found(self) -> None:
         """Each of these would let something out that nobody said yes to."""

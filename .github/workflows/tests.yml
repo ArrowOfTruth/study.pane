@@ -12,7 +12,7 @@ on:
         description: 'which tests to run, as tools/release/github.py check writes it. Nothing: all of them, and it marks nothing'
         type: string
       kind:
-        description: 'asked: what the line above says. final: every test on this commit as it is, so it can be released. night: what runs each night. rehearsal: no test, and all of a release up to where it would go out. approved: no test, and main can have what has passed already, by the yes to the change below'
+        description: 'asked: what the line above says. final: every test on this commit as it is, so it can be released. night: what runs each night, with how much of the code the tests reach. rehearsal: no test, and all of a release up to where it would go out. approved: no test, and main can have what has passed already, by the yes to the change below'
         type: choice
         options: [asked, final, night, rehearsal, approved]
         default: asked
@@ -25,7 +25,7 @@ concurrency:
 permissions:
   contents: read # to get the code
   actions: read # to ask for the app that another job of the run has built
-# Everything is the newest there is, at every run, ON PURPOSE: keep it so, and put no version on anything. tools/build/updates.py says why, and what to do when a new version breaks something
+# Everything is the newest that has been out for 3 days, at every run, ON PURPOSE: keep it so, and put no version on anything. tools/build/updates.py says why, and what to do when a new version breaks something
 env:
   PYTHONUTF8: 1
 
@@ -41,9 +41,11 @@ jobs:
       night: ${{ steps.newer.outputs.night }}
       windows: ${{ steps.plan.outputs.windows }}
       tablet: ${{ steps.plan.outputs.tablet }}
+      inside: ${{ steps.plan.outputs.inside }}
       app: ${{ steps.plan.outputs.app }}
       final: ${{ steps.plan.outputs.final }}
       made: ${{ steps.plan.outputs.made }}
+      judge: ${{ steps.plan.outputs.judge }}
       measure: ${{ steps.plan.outputs.measure }}
       measured: ${{ steps.plan.outputs.measured }}
       reached: ${{ steps.hash.outputs.reached }}
@@ -152,7 +154,7 @@ jobs:
       - name: use the versions that the first job took
         uses: ./.github/actions/latest
       - name: install what the tests need (pymupdf and pillow)
-        run: pip install -q -r tests/helpers/requirements.txt
+        run: pip install -q --no-deps -r tests/helpers/requirements.txt
       - name: run each script's own test
         env:
           PANE_AWAY: '${{ runner.temp }}/away'
@@ -182,6 +184,11 @@ jobs:
         env:
           PANE_AWAY: '${{ runner.temp }}/away'
         run: python3 tools/code.standards/standards.py check
+      - name: plant a fault for each of them, and see that it's found
+        if: ${{ !cancelled() }}
+        env:
+          PANE_AWAY: '${{ runner.temp }}/away'
+        run: python3 tools/code.standards/standards.py test
 
   app:
     name: 'build the Android app, and test its own rules one by one'
@@ -392,7 +399,7 @@ jobs:
       - name: make them (PDFs, vids, and maps)
         if: steps.kept.outputs.cache-hit != 'true'
         run: |
-          (sudo apt-get update -q; sudo apt-get install -y -q ffmpeg) > /dev/null; pip install -q -r tests/helpers/requirements.txt
+          (sudo apt-get update -q; sudo apt-get install -y -q ffmpeg) > /dev/null; pip install -q --no-deps -r tests/helpers/requirements.txt
           python3 tests/helpers/made.up/made_up.py
 
   windows:
@@ -447,7 +454,7 @@ jobs:
           overwrite: true
           retention-days: 2
       - name: pick out the pictures that the readme shows
-        run: pip install -q pillow && python tools/release/pictures.py keep "$RUNNER_TEMP/pane" show
+        run: pip install -q --no-deps -r tests/helpers/requirements.txt && python tools/release/pictures.py keep "$RUNNER_TEMP/pane" show
       - name: keep them for the release
         uses: actions/upload-artifact@v7
         with:
@@ -502,6 +509,7 @@ jobs:
           enableCrossOsArchive: true
           fail-on-cache-miss: true
       - name: use the parts of the installer maker from an earlier run
+        id: maker
         uses: actions/cache@v6 # downloading them took 2 1/2 of this job's 7 minutes (2026.12.26)
         with:
           path: |
@@ -509,11 +517,15 @@ jobs:
             ~/AppData/Local/npm-cache
           key: "installer-maker-${{ hashFiles('tools/build/installer/package-lock.json') }}"
       - name: build the installer, and try it for real
+        env:
+          KEPT: '${{ steps.maker.outputs.cache-hit }}'
         run: |
           python tools/build/get_program.py "$RUNNER_TEMP" > get.txt 2>&1 || { cat get.txt; exit 1; }
-          python tools/build/package.py older older > older.txt 2>&1 & older=$!
+          older() { python tools/build/package.py older older > older.txt 2>&1 || { cat older.txt; return 1; }; }
+          [ "$KEPT" = true ] || older # side by side only once the parts are there: two that get them at once take them away from each other
+          [ "$KEPT" != true ] || { older & beside=$!; }
           python tools/build/package.py windows packages
-          wait "$older" || { cat older.txt; exit 1; }
+          [ "$KEPT" != true ] || wait "$beside"
           python tests/run.py smoke windows packages older
       - name: say which version it is, for the mark
         id: version
@@ -530,12 +542,10 @@ jobs:
           retention-days: 1
           compression-level: 0
 
-  # ---- every test once more, measured, at night and before a release: how much of the code they reach. The same code is only measured once. It starts after the first virtual tablets: GitHub gives 20 computers at a time
-
-  measured-app: # its key is made here, and gone with this computer. It's never the app that's kept as tested
-    name: 'build the Android app that writes down what runs of it'
+  measured-app: # its key is made here, and gone with this computer. It's never the app that's kept as tested. The tests that run inside the app are in it, also when nothing is measured
+    name: 'build the Android app with the tests in it that run inside it'
     needs: plan
-    if: needs.plan.outputs.measure == 'true'
+    if: needs.plan.outputs.measure == 'true' || needs.plan.outputs.inside != '[]'
     runs-on: ubuntu-latest
     timeout-minutes: 12
     steps:
@@ -551,13 +561,79 @@ jobs:
         env:
           PANE_AWAY: '${{ runner.temp }}/away'
         run: python3 tools/build/build_app.py --measured --out app
-      - name: hand it to the virtual tablets that measure
+      - name: hand it to the virtual tablets
         uses: actions/upload-artifact@v7
         with:
           name: android-app-only-for-measuring
           overwrite: true
           retention-days: 2
           path: app/measured.apk
+
+  inside: # what a finger or Android does only now and then. 4 at most: they begin once the first computers are done
+    needs: [plan, measured-app]
+    if: needs.plan.outputs.inside != '[]'
+    name: ${{ matrix.its.name }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        its: '${{ fromJSON(needs.plan.outputs.inside) }}'
+    steps:
+      - name: get the code
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: use the versions that the first job took
+        uses: ./.github/actions/latest
+      - name: set up Java and Android's tools
+        uses: ./.github/actions/android
+        with:
+          tablet: 'true'
+      - name: get the app with these tests in it
+        uses: actions/download-artifact@v8
+        with:
+          name: android-app-only-for-measuring
+          path: app
+      - name: start the virtual tablet, and run its tests
+        env:
+          NAMES: '${{ matrix.its.names }}'
+          PANE_AWAY: '${{ runner.temp }}/away'
+          PANE_GPU: lavapipe
+          PANE_SLOW: '3'
+          TMPDIR: '${{ runner.temp }}/shots'
+          PANE_FAILED: '${{ runner.temp }}/failed'
+          PANE_RESULTS: '${{ runner.temp }}/results.jsonl'
+        run: |
+          read -ra names <<< "$NAMES"
+          timeout -k 20 1200 python3 tests/run.py "${names[@]}" --tablets 1 --apk app/measured.apk
+      - name: keep which tests passed, and how long each took
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: 'test-results.inside.${{ matrix.its.n }}'
+          path: '${{ runner.temp }}/results.jsonl'
+          overwrite: true
+          retention-days: 2
+      - name: list in the run's summary each try of a test that failed, also when it then passed
+        id: swept
+        if: always()
+        env:
+          KEPT: 'failed-tests.inside.${{ matrix.its.n }}'
+        run: python3 tests/helpers/failures.py summary "$RUNNER_TEMP/failed" "$KEPT" "$RUNNER_TEMP"/shots/*/emulator.*.log >> "$GITHUB_STEP_SUMMARY"
+      - name: keep all there is to know of each try that failed
+        # also of a test that passed the second time. Never what the step before didn't look through
+        if: always() && steps.swept.outcome == 'success'
+        uses: actions/upload-artifact@v7
+        with:
+          name: failed-tests.inside.${{ matrix.its.n }}
+          if-no-files-found: ignore
+          retention-days: 14
+          path: |
+            ${{ runner.temp }}/failed/**
+            ${{ runner.temp }}/shots/**/emulator.*.log
+
+  # ---- every test once more, measured, and only at night: how much of the code they reach. A release takes only code that a night has judged (tools/release/judged.py). The same code is only measured once. It starts after the first virtual tablets: GitHub gives 20 computers at a time
 
   measure-linux:
     name: 'measure what the tests without a window or a tablet reach'
@@ -578,7 +654,7 @@ jobs:
       - name: set up Java and Android's tools
         uses: ./.github/actions/android
       - name: install what makes the made-up courses, which the test of large ones opens
-        run: (sudo apt-get update -q; sudo apt-get install -y -q ffmpeg) > /dev/null; pip install -q -r tests/helpers/requirements.txt
+        run: (sudo apt-get update -q; sudo apt-get install -y -q ffmpeg) > /dev/null; pip install -q --no-deps -r tests/helpers/requirements.txt
       - name: run them, and the published standards' own test, measured
         run: |
           ended=0
@@ -734,10 +810,10 @@ jobs:
             ${{ runner.temp }}/failed/**
             ${{ runner.temp }}/shots/**/emulator.*.log
 
-  coverage:
+  coverage: # how this ends is what a release goes by, so its name is in tools/release/judged.py
     name: 'judge how much of the code the tests reach'
     needs: [plan, measured-app, measure-linux, measure-windows, measure-tablet]
-    if: ${{ !cancelled() && !failure() && needs.plan.outputs.every == 'true' }}
+    if: ${{ !cancelled() && !failure() && needs.plan.outputs.judge == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 12
     env:
@@ -787,12 +863,26 @@ jobs:
           path: what.the.tests.reach.tar.gz
           overwrite: true
           retention-days: 7
-      - name: judge it, by language, and for every line that's new since the last release
+      - name: judge it, by language, and for every line that's new since the last release that was judged
+        env:
+          GH_TOKEN: '${{ github.token }}'
+          MEASURED_NOW: '${{ needs.plan.outputs.measure }}'
         run: |
           rm -rf measured what.the.tests.reach.tar.gz # they're no code of ours
           python3 tools/build/build_pages.py
-          since=$(git describe --tags --abbrev=0 --match 'v[0-9]*') # the last release that this commit has in it
-          python3 tools/code.standards/standards.py coverage --since "$since"
+          since=$(python3 tools/release/judged.py since) # one that couldn't wait went out without it, so what was new in that is judged now
+          python3 tools/release/judged.py nights "$PANE_AWAY/covered/nights.json" "$GITHUB_RUN_ID" # to tell a listed line that's covered from one that was reached by chance
+          tonight=()
+          [ "$MEASURED_NOW" != true ] || tonight=(--tonight tonight.json) # numbers that were there already are no other night
+          python3 tools/code.standards/standards.py coverage --since "$since" "${tonight[@]}"
+      - name: keep which listed lines this night missed, for the nights to come
+        if: ${{ !cancelled() && hashFiles('tonight.json') != '' }} # also when it found a fault: it did measure
+        uses: actions/upload-artifact@v7
+        with:
+          name: listed-lines-that-a-night-missed
+          path: tonight.json
+          overwrite: true
+          retention-days: 14
 
   all: # here's the app the tests ran on. tools/release/github.py check signs it on the computer that asked. After every test it's a part of what a release puts out: just what was tested
     name: 'every test this run was for has passed: keep the packages they ran on'
@@ -805,6 +895,7 @@ jobs:
         sync,
         smoke,
         tablet,
+        inside,
         windows,
         installer,
         measured-app,
@@ -933,6 +1024,7 @@ jobs:
         sync,
         smoke,
         tablet,
+        inside,
         made-up,
         windows,
         installer,
@@ -952,11 +1044,13 @@ jobs:
         env:
           WENT: "${{ join(needs.*.result, ' ') }}"
           EVERY: '${{ needs.plan.outputs.every }}'
-          RAN: '${{ needs.own.result }} ${{ needs.standards.result }} ${{ needs.app.result }} ${{ needs.sync.result }} ${{ needs.smoke.result }} ${{ needs.tablet.result }} ${{ needs.windows.result }} ${{ needs.installer.result }} ${{ needs.coverage.result }}'
+          RAN: '${{ needs.own.result }} ${{ needs.standards.result }} ${{ needs.app.result }} ${{ needs.sync.result }} ${{ needs.smoke.result }} ${{ needs.tablet.result }} ${{ needs.inside.result }} ${{ needs.windows.result }} ${{ needs.installer.result }}'
+          JUDGED: '${{ needs.plan.outputs.judge }} ${{ needs.coverage.result }}'
         run: |
           echo "$WENT"
           case " $WENT " in *failure*|*cancelled*) exit 1;; esac
           [ "$EVERY" != true ] || ! tr ' ' '\n' <<< "$RAN" | grep -qvx success # before a release, none of them is ever passed over
+          case "$JUDGED" in "true success"|"false skipped") ;; *) exit 1;; esac # and how much they reach is judged at night, and only then
       - name: mark this commit as tested
         if: needs.plan.outputs.final == 'true'
         env:
