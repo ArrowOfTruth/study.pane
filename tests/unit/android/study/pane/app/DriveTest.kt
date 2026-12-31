@@ -4,9 +4,13 @@ import android.net.ConnectivityManager
 import android.os.SystemClock
 import java.io.File
 import java.io.RandomAccessFile
+import java.net.SocketException
+import java.net.SocketTimeoutException
+import java.net.UnknownHostException
 import java.util.concurrent.TimeUnit
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
@@ -242,6 +246,49 @@ internal class DriveTest : Answered() {
   }
 
   @Test
+  fun `a name that isn't found, or no answer in time, is said as no connection`() {
+    for (why in listOf(UnknownHostException("no such name"), SocketTimeoutException("no answer"))) {
+      ConnectivityManager.now = Failing { why }
+      val trouble = assertThrows(Drive.Trouble::class.java) { Drive.item(its.context, "i") }
+      assertEquals(OFFLINE, trouble.message)
+      assertEquals(why, trouble.cause)
+    }
+  }
+
+  @Test
+  fun `a file that can't be found where OneDrive points says there's no connection`() {
+    val to = folder.resolve("to").toFile()
+    val why = UnknownHostException("no such name")
+    ConnectivityManager.now = Failing { url -> why.takeIf { "/elsewhere" in url.path } }
+    its.next(say(302, "", LOCATION to "${its.at}/elsewhere"))
+    val said = wrong {
+      Drive.download(context = its.context, id = "i", to = to, large = true) { false }
+    }
+    assertEquals(OFFLINE, said)
+    assertFalse(to.exists())
+  }
+
+  @Test
+  fun `why a file couldn't go up is said, also when it can't be taken back`() {
+    var sent = 0
+    val gone = SocketException("gone")
+    // the file goes to /up, and then it's asked there to forget it
+    ConnectivityManager.now = Failing { url -> gone.takeIf { url.path == "/up" && ++sent > 1 } }
+    its.next(to, say(507))
+    assertEquals("Your OneDrive is full, so nothing more can be uploaded.", wrong { up(item()) })
+    assertEquals(2, sent)
+  }
+
+  @Test
+  fun `a trouble that's copied to show where it came from says and asks the same`() {
+    val trouble = Drive.Trouble("Wait.", wait = 600)
+    val copy = trouble.copyForStackTraceRecovery()
+    assertEquals("Wait.", copy.message)
+    assertEquals(600, copy.wait)
+    assertEquals(trouble, copy.cause)
+  }
+
+  @Test
   fun `only this computer can stand in for Microsoft`() {
     assertEquals(its.at, Drive.server(its.context, "real"))
     its.saved.edit().putString("test.server", "https://x.example").commit()
@@ -252,6 +299,7 @@ internal class DriveTest : Answered() {
   private companion object {
     const val LOCATION = "Location"
     const val TAKEN_BACK = "DELETE /up"
+    const val OFFLINE = "Microsoft can't be reached. Check that this device is online."
     const val THERE = """{"id": "i", "file": {"hashes": {"quickXorHash": "h"}}}"""
     const val ELSEWHERE = "where the file goes"
 

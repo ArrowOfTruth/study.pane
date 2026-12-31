@@ -2,6 +2,7 @@ package study.pane.app
 
 import android.net.Uri
 import android.security.keystore.Keys
+import java.security.UnrecoverableKeyException
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -18,6 +19,8 @@ internal class AccountTest : Answered() {
   @AfterEach
   fun end() {
     Keys.isBroken = false
+    Keys.isUnreadable = false
+    Keys.refusal = null
   }
 
   private fun finish(vararg says: Pair<String, String>): String {
@@ -32,7 +35,7 @@ internal class AccountTest : Answered() {
     assertTrue(Account.signedIn(its.context))
     assertEquals("a", Account.pass(its.context, refused = null))
     assertEquals("a", Account.now())
-    assertFalse("r" == its.saved.getString("token", null))
+    assertFalse("r" == its.saved.getString(TOKEN, null))
     its.next(say(200, pass()))
     assertEquals("a", Account.pass(its.context, refused = "a"))
     assertEquals(listOf("POST /token"), its.asked.toList())
@@ -104,7 +107,7 @@ internal class AccountTest : Answered() {
   @CsvSource("AAAA AAAA", "AAAAAAAAAAAAAAAA AAAA", "! !")
   fun `what can't be unlocked anymore is forgotten`(locked: String) {
     its.signIn(seconds = 0)
-    its.saved.edit().putString("token", locked).commit()
+    its.saved.edit().putString(TOKEN, locked).commit()
     val said = wrong { Account.pass(its.context, refused = null) }
     assertTrue("can't be read anymore" in said, said)
     assertFalse(Account.signedIn(its.context))
@@ -118,7 +121,39 @@ internal class AccountTest : Answered() {
     assertFalse(Account.signedIn(its.context))
   }
 
+  @Test
+  fun `it signs out also when the key storage can't be opened`() {
+    its.signIn()
+    Keys.isUnreadable = true
+    Account.signOut(its.context)
+    assertFalse(Account.signedIn(its.context))
+    assertNull(Account.now())
+  }
+
+  @Test
+  fun `when the sign-in can't be kept safe, it says so and keeps nothing`() {
+    Keys.refusal = UnrecoverableKeyException("no key")
+    its.next(say(200, pass()))
+    val said = finish("code" to "c")
+    assertEquals(
+      "This device couldn't keep the sign-in safe, so it wasn't kept (no key).",
+      said,
+    )
+    assertFalse(Account.signedIn(its.context))
+    assertNull(its.saved.getString(TOKEN, null))
+  }
+
+  @Test
+  fun `a key storage that isn't ready counts as a sign-in that can't be read`() {
+    its.signIn(seconds = 0)
+    Keys.refusal = IllegalStateException("not ready")
+    val said = wrong { Account.pass(its.context, refused = null) }
+    assertTrue("can't be read anymore" in said, said)
+    assertFalse(Account.signedIn(its.context))
+  }
+
   private companion object {
     const val ERROR = "error"
+    const val TOKEN = "token"
   }
 }

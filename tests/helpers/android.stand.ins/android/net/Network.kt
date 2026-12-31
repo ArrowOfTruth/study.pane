@@ -12,7 +12,7 @@ open class Network(@Volatile var can: NetworkCapabilities? = NetworkCapabilities
     get() = SocketFactory.getDefault()
 
   /** Opens an address on it. */
-  fun openConnection(url: URL): URLConnection = url.openConnection()
+  open fun openConnection(url: URL): URLConnection = url.openConnection()
 
   /** Gives where a name is. */
   fun getByName(host: String): InetAddress = InetAddress.getByName(host)

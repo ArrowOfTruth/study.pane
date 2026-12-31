@@ -1,5 +1,6 @@
 package android.security.keystore
 
+import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
 import java.security.InvalidParameterException
@@ -47,7 +48,10 @@ class Keys : Provider("AndroidKeyStore", 1.0, "keys in memory") {
 
   /** Where they are. Only what the app asks for is there. */
   class Store : KeyStoreSpi() {
-    override fun engineGetKey(name: String, password: CharArray?): Key? = all[name]
+    override fun engineGetKey(name: String, password: CharArray?): Key? {
+      refusal?.let { throw it }
+      return all[name]
+    }
 
     override fun engineDeleteEntry(name: String) {
       if (isBroken) throw KeyStoreException("the storage is broken")
@@ -56,6 +60,7 @@ class Keys : Provider("AndroidKeyStore", 1.0, "keys in memory") {
 
     override fun engineLoad(from: InputStream?, password: CharArray?) {
       // they're there already
+      if (isUnreadable) throw IOException("the storage can't be opened")
     }
 
     override fun engineAliases(): Enumeration<String> = Collections.enumeration(all.keys)
@@ -99,5 +104,11 @@ class Keys : Provider("AndroidKeyStore", 1.0, "keys in memory") {
 
     /** Whether nothing can be taken out of it. */
     @Volatile var isBroken: Boolean = false
+
+    /** Whether it can't be opened at all. */
+    @Volatile var isUnreadable: Boolean = false
+
+    /** What it throws in place of giving a key, or nothing. */
+    @Volatile var refusal: Exception? = null
   }
 }

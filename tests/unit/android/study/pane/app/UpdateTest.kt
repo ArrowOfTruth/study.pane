@@ -4,11 +4,15 @@ import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
 import android.net.ConnectivityManager
 import java.io.File
+import java.io.IOException
+import java.net.SocketTimeoutException
+import java.net.UnknownHostException
 import java.security.MessageDigest
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -82,6 +86,17 @@ internal class UpdateTest : Answered() {
     assertEquals("GitHub can't be reached now. Try again later.", wrong(::look))
     ConnectivityManager.now = null
     assertEquals("This device is offline.", wrong(::look))
+  }
+
+  @Test
+  fun `a name that isn't found, or no answer in time, says GitHub can't be reached`() {
+    for (why in listOf(UnknownHostException("no such name"), SocketTimeoutException("no answer"))) {
+      ConnectivityManager.now = Failing { why }
+      val trouble = assertThrows(IOException::class.java, ::look)
+      assertEquals("GitHub can't be reached now. Try again later.", trouble.message)
+      assertEquals(why, trouble.cause)
+    }
+    assertNull(Update.newer(its.context))
   }
 
   @Test
