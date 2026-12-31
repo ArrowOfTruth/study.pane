@@ -146,6 +146,7 @@ from where import AWAY, DEV, EXE, sure  # noqa: E402 - found once the path above
 from whole import spoken  # noqa: E402 - found once the path above is set
 from wksht import (  # noqa: E402 - found once the path above is set
     answers,
+    bar_taps,
     bars,
     captions,
     colors,
@@ -193,6 +194,7 @@ TESTS: list[FunctionType] = [
     goes,
     tries,
     plays,
+    bar_taps,
     captions,
     drops,
     bars,
