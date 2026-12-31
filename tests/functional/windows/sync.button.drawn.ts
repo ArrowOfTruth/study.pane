@@ -4,14 +4,13 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import {ipcMain} from 'electron';
-import {NEW} from '../../helpers/drawn.states.ts';
+import {ON} from '../../helpers/drawn.states.ts';
 import {sure} from '../../../apps/shared/rules/sure.ts';
 import type {BothChanged, Syncs} from '../../../apps/shared/page/pane.ts';
 import type {WindowTest} from '../../helpers/window.kit.ts';
 
 const OFFLINE =
   "Microsoft can't be reached. Check that this computer is online.";
-const ON: Syncs = {...NEW, step: 'on', first: false, signedIn: true, last: 1};
 const asks = (n: number): BothChanged[] =>
   Array.from({length: n}, (_, k) => ({
     path: `kite.101/${k}.pdf`,
