@@ -509,6 +509,7 @@ jobs:
           enableCrossOsArchive: true
           fail-on-cache-miss: true
       - name: use the parts of the installer maker from an earlier run
+        id: maker
         uses: actions/cache@v6 # downloading them took 2 1/2 of this job's 7 minutes (2026.12.26)
         with:
           path: |
@@ -516,11 +517,15 @@ jobs:
             ~/AppData/Local/npm-cache
           key: "installer-maker-${{ hashFiles('tools/build/installer/package-lock.json') }}"
       - name: build the installer, and try it for real
+        env:
+          KEPT: '${{ steps.maker.outputs.cache-hit }}'
         run: |
           python tools/build/get_program.py "$RUNNER_TEMP" > get.txt 2>&1 || { cat get.txt; exit 1; }
-          python tools/build/package.py older older > older.txt 2>&1 & older=$!
+          older() { python tools/build/package.py older older > older.txt 2>&1 || { cat older.txt; return 1; }; }
+          [ "$KEPT" = true ] || older # side by side only once the parts are there: two that get them at once take them away from each other
+          [ "$KEPT" != true ] || { older & beside=$!; }
           python tools/build/package.py windows packages
-          wait "$older" || { cat older.txt; exit 1; }
+          [ "$KEPT" != true ] || wait "$beside"
           python tests/run.py smoke windows packages older
       - name: say which version it is, for the mark
         id: version

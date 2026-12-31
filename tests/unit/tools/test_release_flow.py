@@ -164,6 +164,16 @@ class Flow(Case):
             self.assertIn('[ "$TAKE" != true ] || ', x)
         self.assertEqual(action.count("TAKE: '${{ inputs.take }}'"), 2)
 
+    def test_two_installers_are_made_side_by_side_only_with_the_parts_there(self) -> None:
+        """Two that get the installer maker's parts at once take them away from each other."""
+        steps = re.split(r'\n {6}- name: ', self.flows[TESTS])
+        its = next(x for x in steps if 'package.py windows packages' in x)
+        self.assertIn("KEPT: '${{ steps.maker.outputs.cache-hit }}'", its)
+        self.assertRegex(its, r'\[ "\$KEPT" = true \] \|\| older')
+        self.assertRegex(its, r'\[ "\$KEPT" != true \] \|\| \{ older & ')
+        kept = [x for x in steps if '\n        id: maker\n' in x]
+        self.assertEqual(['installer-maker-' in x for x in kept], [True])
+
     def test_every_planted_way_in_is_found(self) -> None:
         """Each of these would let something out that nobody said yes to."""
         plants = (
