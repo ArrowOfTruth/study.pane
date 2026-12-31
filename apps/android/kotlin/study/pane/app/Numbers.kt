@@ -38,7 +38,7 @@ internal class Numbers(
   private var isFilling = false
 
   /** With text this much larger, red, green, and blue have a line of their own. */
-  private val isTwo = resources.configuration.fontScale > ONE_LINE
+  private val isTwo = Look.needsTwo(resources.configuration)
 
   /** The line with the color itself, and its code. */
   private val first = if (isTwo) line() else this
@@ -159,9 +159,6 @@ internal class Numbers(
   }
 
   private companion object {
-    /** The largest text that has room for all of it on one line. */
-    const val ONE_LINE = 1.3f
-
     const val CODE =
       InputType.TYPE_CLASS_TEXT or
         InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS or

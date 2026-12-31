@@ -33,6 +33,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.core.graphics.createBitmap
 import androidx.core.graphics.drawable.toDrawable
+import androidx.core.view.updateLayoutParams
 import java.util.function.IntConsumer
 import kotlin.math.max
 import kotlin.math.min
@@ -49,6 +50,9 @@ import kotlin.math.roundToInt
 internal object Look {
   /** The height of a bar, and the least of anything to tap, in dp. */
   const val HIGH: Int = 48
+
+  /** The largest text that has room for a row of short words on one line. */
+  private const val ONE_LINE = 1.3f
 
   /** Google's own line between a phone's window and a tablet's, in dp. */
   const val SMALL: Int = 600
@@ -74,6 +78,20 @@ internal object Look {
   /** Says whether this window is as small as a phone's, whichever way it's held. */
   fun small(configuration: Configuration): Boolean =
     min(configuration.screenWidthDp, configuration.screenHeightDp) < SMALL
+
+  /** Says whether text is so much larger than usual that a row of short words needs two lines. */
+  fun needsTwo(configuration: Configuration): Boolean = configuration.fontScale > ONE_LINE
+
+  /** Lets a bar's words go on on another line with larger text, and the bar be higher then. */
+  fun grows(bar: View, words: TextView) {
+    if (bar.resources.configuration.fontScale <= 1) return
+    words.isSingleLine = false
+    words.ellipsize = null
+    val edge = px(bar.context, 4)
+    words.setPadding(words.paddingLeft, edge, words.paddingRight, edge)
+    bar.minimumHeight = px(bar.context, HIGH)
+    bar.updateLayoutParams { height = ViewGroup.LayoutParams.WRAP_CONTENT }
+  }
 
   /** Turns dp into pixels. */
   fun px(context: Context, dp: Float): Int =

@@ -17,6 +17,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.graphics.createBitmap
+import androidx.core.view.updateLayoutParams
 import java.io.File
 import java.io.IOException
 import kotlin.concurrent.thread
@@ -47,6 +48,11 @@ internal class CompareActivity : AppCompatActivity() {
   private val differ = mutableListOf<Int>()
   private val pair by lazy { Versions(this) }
   private val tabs by lazy { Look.bar(this) }
+
+  /** The line that has one of the two on each half: with much larger text it's one of its own. */
+  private val choice by lazy {
+    if (Look.needsTwo(resources.configuration)) LinearLayout(this) else tabs
+  }
   private val where by lazy { Look.word(this, "", null) }
   private val name by lazy { Look.title(this, path.substringAfterLast('/')) }
   private val before by lazy { Look.word(this, "Previous") { step(-1) } }
@@ -82,8 +88,16 @@ internal class CompareActivity : AppCompatActivity() {
     }
     val all = Look.column(this)
     val back = Look.back(this, if (ask == null) "Done" else "Later") { finish() }
-    all.addView(Look.strip(this, back, bar()), LinearLayout.LayoutParams(MATCH, WRAP))
-    all.addView(tabs, LinearLayout.LayoutParams(MATCH, Look.px(this, Look.HIGH.toFloat())))
+    val bar = bar()
+    all.addView(Look.strip(this, back, bar), LinearLayout.LayoutParams(MATCH, WRAP))
+    Look.grows(bar, where)
+    val high = Look.px(this, Look.HIGH.toFloat())
+    all.addView(tabs, LinearLayout.LayoutParams(MATCH, high))
+    if (choice !== tabs) {
+      tabs.orientation = LinearLayout.VERTICAL
+      tabs.updateLayoutParams { height = WRAP }
+      tabs.addView(choice, LinearLayout.LayoutParams(MATCH, high))
+    }
     ask?.let(::toChoose)
     kept?.let(::toPutBack)
     all.addView(pair, LinearLayout.LayoutParams(MATCH, 0, 1f))
@@ -114,7 +128,9 @@ internal class CompareActivity : AppCompatActivity() {
     side(short = "OneDrive's", what = "OneDrive's, ${Kept.time(its.optLong("theirs"))}") {
       add(words = "Keep this one", whose = ": OneDrive's") { pick("theirs") }
     }
-    tabs.addView(Look.word(this, "Keep both") { pick("both") })
+    val both = Look.word(this, "Keep both") { pick("both") }
+    if (choice !== tabs) both.minHeight = Look.px(this, Look.HIGH.toFloat())
+    tabs.addView(both)
   }
 
   private fun toPutBack(its: Kept.One) {
@@ -139,16 +155,18 @@ internal class CompareActivity : AppCompatActivity() {
   private fun side(short: String, what: String, more: LinearLayout.() -> Unit) {
     val me = sides.size
     val bar = Look.bar(this)
-    bar.addView(Look.title(this, what), LinearLayout.LayoutParams(0, MATCH, 1f))
+    val title = Look.title(this, what)
+    bar.addView(title, LinearLayout.LayoutParams(0, MATCH, 1f))
     bar.more()
     val box = FrameLayout(this)
     box.id = View.generateViewId()
     val one = Look.column(this)
     one.addView(bar, LinearLayout.LayoutParams(MATCH, Look.px(this, Look.HIGH.toFloat())))
+    Look.grows(bar, title)
     one.addView(box, LinearLayout.LayoutParams(MATCH, 0, 1f))
     pair.addView(one)
     val tab = Look.word(this, short) { flip(me) }
-    tabs.addView(tab, LinearLayout.LayoutParams(0, MATCH, 1f))
+    choice.addView(tab, LinearLayout.LayoutParams(0, MATCH, 1f))
     sides.add(Side(box, tab))
   }
 
