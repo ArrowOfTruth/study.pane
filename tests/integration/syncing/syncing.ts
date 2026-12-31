@@ -584,14 +584,16 @@ void test('one file that OneDrive goes quiet on: the rest comes, what is written
     assert.ok(!names().includes('f0.md'));
     assert.equal(String(s.fake.files('T').get('k/mine.md')), 'written here');
     assert.deepEqual(fs.readdirSync(path.join(keep, 'parts')), []);
-    const its = sure(asked()[0]);
-    // still quiet: what's new comes first, and it's asked for again
-    for (let i = 20; i < 25; i++) {
+    const its = `GET /data/${sure(s.fake.look('T/k/f0.md')).id}`;
+    assert.ok(asked().includes(its));
+    // still quiet: what's new comes first, and it's asked for again. Four are
+    // asked for at once, so the last three can be heard after it
+    for (let i = 20; i < 28; i++) {
       s.fake.put(`T/k/f${i}.md`, Buffer.from(`text ${i}`), 1.7e12);
     }
     await assert.rejects(c.run(), /can't be reached/, how);
-    assert.equal(names().length, 17);
-    assert.equal(asked().at(-1), its);
+    assert.equal(names().length, 20);
+    assert.ok(asked().indexOf(its) >= 5, 'the others are started first');
     // more than are fetched at once: it stops, and the others have been first
     for (let i = 0; i < 9; i++) {
       s.fake.put(`T/k/a${i}.md`, Buffer.from(`text ${i}`), 1.7e12);
@@ -606,7 +608,7 @@ void test('one file that OneDrive goes quiet on: the rest comes, what is written
     assert.ok(names().includes('z.md'), 'they never keep the others away');
     s.hush.clear();
     assert.equal((await c.run()).came, 10);
-    assert.equal(names().length, 28);
+    assert.equal(names().length, 31);
   }
 });
 
