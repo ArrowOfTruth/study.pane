@@ -121,9 +121,10 @@ internal class Larger(private val on: Inside) {
   }
 
   private fun texts(view: View): Sequence<TextView> = sequence {
-    if (!view.isShown) return@sequence
-    if (view is TextView && view.text.isNotEmpty()) yield(view)
-    if (view is ViewGroup) for (i in 0 until view.childCount) yieldAll(texts(view.getChildAt(i)))
+    if (view.isShown) {
+      if (view is TextView && view.text.isNotEmpty()) yield(view)
+      if (view is ViewGroup) for (i in 0 until view.childCount) yieldAll(texts(view.getChildAt(i)))
+    }
   }
 
   private fun how(its: TextView, all: View): String? {
