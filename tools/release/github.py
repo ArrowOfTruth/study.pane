@@ -39,10 +39,10 @@ the same time.
 What changed is in the title of the run on GitHub (titled), so say it in words that still mean
 something months from now: "class notes by date, and the course map with a column for each exam".
 
-The branch has the name of the work that's on it, <type>/<words>-<id>, such as
-feat/class-notes-by-date-7k3m9x2p: the types are those of the commits (TYPES), the ID is eight
-random characters, and it's the same branch for as long as that work goes on. A name that only says
-it's a test or a try is refused (named).
+The branch has the name of the work that's on it, <type>/t<ticket>-<words>, such as
+feat/t34-class-notes-by-date: the types are those of the commits (TYPES), the number after the t is
+the ticket's number, and it's the same branch for as long as that work goes on. A name that only
+says it's a test or a try is refused (named).
 
 Commit first, on main here, in small commits. A check sends those very commits to the branch, and
 starts the tests on them, once find_private.py has found nothing private, and the code checks and
@@ -670,24 +670,35 @@ def yours() -> int:
     return 0
 
 
+def on_github(branch: str) -> bool:
+    """Say whether GitHub has a branch of exactly this name."""
+    ref = f'refs/heads/{branch}'
+    said = git('ls-remote', '--heads', 'origin', ref)
+    return any(x.split('\t')[-1] == ref for x in said.splitlines())
+
+
 def named(branch: str) -> str:
     """What's wrong with a branch's name, or ''.
 
-    Whoever reads only that, in a list, months from now, has to know what the work was.
+    Whoever reads only that, in a list, months from now, has to know what the work was. A name of
+    the old form, with eight random characters at the end, is only for a branch that GitHub has
+    already: work that began under it keeps it.
     """
-    m = re.fullmatch(
-        rf'({"|".join(TYPES)})/([a-z0-9]+(?:-[a-z0-9]+)*)-[a-hjkmnp-z2-9]{{8}}(?:-[a-z])?', branch
-    )
+    start, words = rf'({"|".join(TYPES)})/', r'(?P<words>[a-z0-9]+(?:-[a-z0-9]+)*?)'
+    new = re.fullmatch(rf'{start}t[1-9][0-9]*-{words}(?:-[a-z])?', branch)
+    old = re.fullmatch(rf'{start}{words}-[a-hjkmnp-z2-9]{{8}}(?:-[a-z])?', branch)
+    m = new or (old if old and on_github(branch) else None)
     if not m or len(branch) > 70:
         return (
-            'A branch is named <type>/<words>-<id>, such as fix/known-bugs-7k3m9x2p, in lowercase '
-            f'with hyphens, at most 70 characters. Types: {", ".join(TYPES)}. The ID is eight '
-            'random characters, without 0, o, 1, l, and i.'
+            'A branch is named <type>/t<ticket>-<words>, such as fix/t21-known-bugs: the '
+            "ticket's number after a small t, then what the work is, in lowercase with hyphens, "
+            f'at most 70 characters. Types: {", ".join(TYPES)}. A name with eight random '
+            'characters at the end is only taken for a branch that GitHub has already.'
         )
-    if not set(m[2].split('-')) - VAGUE:
+    if not set(m['words'].split('-')) - VAGUE:
         return (
             "That doesn't say what the work is. Name what it does, and to what, such as "
-            'feat/class-notes-by-date-7k3m9x2p.'
+            'feat/t34-class-notes-by-date.'
         )
     return ''
 
@@ -993,26 +1004,25 @@ def night() -> None:
 def test() -> None:
     """Check this script on made-up cases."""
     for good in (
-        'fix/known-bugs-7k3m9x2p',
-        'feat/class-notes-by-date-7k3m9x2p',
-        'fix/calendar-opens-again-umhkgheg-b',
+        'fix/t21-known-bugs',
+        'feat/t34-class-notes-by-date',
+        'fix/t7-calendar-opens-again-b',
     ):
         assert not named(good), good
     for bad in (
         'tests-before-release',
         'main',
-        'test/tests-before-release-7k3m9x2p',
-        'feat/update-7k3m9x2p',
+        'test/t5-tests-before-release',
+        'feat/t5-update',
         'feat/class-notes-by-date',
-        'feat/7k3m9x2p',
-        'fix/known-bugs-7k3m9xl0',
-        'Feat/Class-notes-7k3m9x2p',
-        'feat/class notes-7k3m9x2p',
-        'feat/' + 'a-' * 40 + '7k3m9x2p',
+        'feat/t5',
+        'Feat/t5-class-notes',
+        'feat/t5-class notes',
+        'feat/t5-' + 'a-' * 40 + 'a',
     ):
         assert named(bad), bad
-    title = titled('test all', 'fix/known-bugs-7k3m9x2p', '4230eca' + 'a' * 33, 'kites fly ')
-    assert title == 'test all: fix/known-bugs-7k3m9x2p @4230eca, kites fly', title
+    title = titled('test all', 'fix/t21-known-bugs', '4230eca' + 'a' * 33, 'kites fly ')
+    assert title == 'test all: fix/t21-known-bugs @4230eca, kites fly', title
     names = list(tested.code('tablet')['tests'])
     t = tablets(names, {})
     assert (
