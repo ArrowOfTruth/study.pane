@@ -771,11 +771,13 @@ def one(t: FunctionType, name: int | str) -> bool:
     crash = ('FATAL EXCEPTION: ' in log and f'Process: {APP}' in log) or re.search(
         r'am_crash.*\b' + re.escape(APP), sh('logcat -b events -d -s am_crash:I')
     )  # the second: also one in native code, as in a library that draws
+    # it's ended then, as after a fault: what wasn't saved yet is gone, whatever the test says
+    stuck = evidence.not_responding(sh('logcat -b events -d -v raw -s am_anr:I'))
     # one of the tests inside the app gives the guard that fault on purpose
     given = t.__name__ == 'inside_unlikely'
     if not wrong and not given and 'picture had no size' in log:
         wrong = 'a page was gone to before its view had a size (Guard)'
-    ok = not (wrong or crash)
+    ok = not (wrong or crash or stuck)
     if ok and MEASURES:
         try:
             collected(name)
@@ -792,7 +794,15 @@ def one(t: FunctionType, name: int | str) -> bool:
             '0.1]'
         )  # how busy this computer was
         why = '\n'.join(
-            x for x in (wrong, 'THE APP CRASHED' if crash else '', slow.strip(), trace) if x
+            x
+            for x in (
+                wrong,
+                'THE APP CRASHED' if crash else '',
+                f'THE APP DID NOT RESPOND, SO ANDROID ENDED IT: {stuck}' if stuck else '',
+                slow.strip(),
+                trace,
+            )
+            if x
         )
         kept = evidence.keep(t.__name__, why, before)
         print(f'  kept of it: {kept}', flush=True)
@@ -804,7 +814,8 @@ def one(t: FunctionType, name: int | str) -> bool:
     )
     print(
         f'{"PASS" if ok else "FAIL"} {t.__name__} ({time.time() - start:.0f} s: {spent})'
-        f'{": " + str(wrong)[:600] if wrong else ""}{" THE APP CRASHED" if crash else ""}{slow}',
+        f'{": " + str(wrong)[:600] if wrong else ""}{" THE APP CRASHED" if crash else ""}'
+        f'{" THE APP DID NOT RESPOND" if stuck else ""}{slow}',
         flush=True,
     )
     if 'PANE_LINE' in os.environ:

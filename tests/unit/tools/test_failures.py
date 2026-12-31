@@ -228,6 +228,31 @@ class Evidence(Case):
         self.assertIn('nothing', (d / 'page.json').read_text(encoding='utf-8'))
         self.assertTrue((d / 'android.log').is_file())
 
+    def test_where_the_app_was_when_it_did_not_respond_is_kept(self) -> None:
+        """What Android wrote down then, and nothing when it wrote nothing."""
+
+        def android(asks: str) -> str:
+            return '"main" prio=5 tid=1 Runnable' if '/data/anr' in asks else ''
+
+        self.instead(evidence, sh=lambda asks: '' if '/data/anr' in asks else 'log')
+        without = evidence.keep('flick', 'why', {})
+        self.assertFalse((without / 'not.responding.txt').exists())
+        self.instead(evidence, sh=android)
+        d = evidence.keep('flick', 'why', {})
+        self.assertIn('"main"', (d / 'not.responding.txt').read_text(encoding='utf-8'))
+
+    def test_an_app_that_did_not_respond_is_told_from_another_one(self) -> None:
+        """By Android's own line about it, as it was on 2026.12.31."""
+        said = (
+            '[0,6693,study.pane.app,816332356,Input dispatching timed out (b6c991f '
+            'study.pane.app/study.pane.app.WkshtActivity is not responding. Waited 5001ms for '
+            'MotionEvent(deviceId=21, action=MOVE))]'
+        )
+        other = said.replace('study.pane.app', 'com.android.systemui')
+        self.assertEqual(evidence.not_responding(''), '')
+        self.assertEqual(evidence.not_responding(other), '')
+        self.assertIn('Waited 5001ms', evidence.not_responding(f'{other}\n{said}\n'))
+
     def test_a_tablet_that_froze_is_not_asked(self) -> None:
         """What's known already is kept."""
         self.broken = True

@@ -287,7 +287,7 @@ def fresh(tool: str = 'PEN', **more: object) -> None:
     )
     prefs('sync', moved=True, where='My files/courses')
     prefs('wksht.pens', favorites=PENS, set=3, tool=tool, **more)
-    sh('logcat -b all -c')
+    sh('logcat -b all -c; rm -f /data/anr/*')
 
 
 def opened(path: str = WKSHT, key: str = KEY, tools: bool = True, vid: bool = True) -> None:

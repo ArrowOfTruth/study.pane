@@ -3,6 +3,7 @@
 In the folder of that try (failures.py): why, what the test had read (the files' bytes, what
 Android read out, the last picture it took, and every command with its answer), the pictures it
 saved, the screen and what's on it now, the app's log and Android's, and the app's own files.
+When Android ended the app because it didn't respond, also where each of its threads was then.
 All of it is the virtual tablet's, with made-up courses. Part of tablet.py.
 """
 
@@ -22,6 +23,7 @@ if TYPE_CHECKING:
 
 MOST = 30_000_000  # more of the app's files than this isn't kept: the made-up ones are far less
 SAVED = 'files/onedrive* files/kept files/unsaved shared_prefs'  # where the app keeps things
+STUCK = '/data/anr'  # where Android writes down what an app did that didn't respond
 
 
 def base() -> Path:
@@ -78,6 +80,23 @@ def android_log() -> str:
     )
 
 
+def not_responding(events: str) -> str:
+    """Return Android's own line about the app when it didn't respond, or ''.
+
+    events: its log of am_anr. On a virtual tablet the app is ended right then: there's no question
+    whether to wait (hide_error_dialogs).
+    """
+    return next((x.strip() for x in events.splitlines() if f',{APP},' in x), '')
+
+
+def threads_then() -> str:
+    """Return where each thread was when the app didn't respond, as Android wrote it down, or ''.
+
+    fresh() empties the folder, so all of it is this try's.
+    """
+    return sh(f'cat {STUCK}/anr_* 2>/dev/null | head -c {MOST}')
+
+
 def keep(test: str, why: str, before: dict[Path, int], answers: bool = True) -> Path:
     """Keep everything about the try that just failed, and return its folder.
 
@@ -108,12 +127,13 @@ def keep(test: str, why: str, before: dict[Path, int], answers: bool = True) -> 
         ('page.json', page_state),
         ('app.log', lambda: sh('logcat -d -s AndroidRuntime:E pane:W')),
         ('android.log', android_log),
+        ('not.responding.txt', threads_then),
         ('saved.files.tar.gz', saved_files),
     ]
     for name, ask in asks:
         try:
             got = ask()
-            if isinstance(got, str):
+            if isinstance(got, str) and (got or name != 'not.responding.txt'):
                 (d / name).write_text(got, encoding='utf-8')
             elif isinstance(got, bytes):
                 (d / name).write_bytes(got)
