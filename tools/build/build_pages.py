@@ -31,7 +31,8 @@ BUILT = PANE / 'built'
 ESBUILD = PANE / 'node_modules/esbuild'
 STYLE = 'apps/shared/page/style.css'
 
-# Each page: its script, and the file it starts with. The html has the page's name too.
+# Each page: its script, and the file it starts with. The html has the page's name too. Only
+# unread has none: it runs in a course's own page (MapActivity.kt).
 PAGES = {
     'windows': {
         'main': 'apps/shared/page/start.ts',
@@ -46,6 +47,7 @@ PAGES = {
         'vid': 'apps/android/page/start.vid.ts',
         'typed': 'apps/android/page/typed.ts',
         'colors': 'apps/android/page/in.settings.ts',
+        'unread': 'apps/android/page/start.unread.ts',
     },
 }
 HTML = {

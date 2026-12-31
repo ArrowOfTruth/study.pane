@@ -54,6 +54,10 @@ import type {Course, Unit} from '../rules/list.ts';
 export interface Wrong {
   readonly wrong: string;
   readonly of?: Unit | null | undefined;
+  /** Its file is: then it's no page by itself either. */
+  readonly damaged?: true | undefined;
+  /** Its title, if that stays. */
+  readonly head?: HTMLElement | undefined;
 }
 /** A part's own place in a chapter's page. */
 export interface Section {

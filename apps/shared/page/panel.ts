@@ -83,7 +83,7 @@ export async function frame() {
         of: on().u,
       }));
       if (state.it !== me || state.shows !== key) return;
-      fit.append(e instanceof HTMLElement ? e : sorry(e.wrong, p.id, e.of));
+      fit.append(e instanceof HTMLElement ? e : instead(e, p.id));
       // the next time, it's tried again
       if (!(e instanceof HTMLElement)) state.shows = '';
     } else {
@@ -106,9 +106,24 @@ export async function frame() {
     byName(focus, fit)?.focus({preventScroll: true});
   }
 }
-/** Never an empty panel: what's wrong, and what to do about it. */
-export function sorry(says: string, kind: string, u?: Unit | null) {
-  const n = (u ?? on().c).links.findIndex(l => l.kind === kind && !l.gone);
+/** What stands in a part's place, under its title if that stays. */
+function instead({wrong, of, damaged, head}: Wrong, kind: string) {
+  const says = sorry(wrong, kind, of, damaged);
+  return head ? el('div.guide1', head, says) : says;
+}
+/**
+ * Never an empty panel: what's wrong, and what to do about it. A damaged file
+ * isn't there as a page by itself either.
+ */
+export function sorry(
+  says: string,
+  kind: string,
+  u?: Unit | null,
+  damaged = false,
+) {
+  const n = damaged
+    ? -1
+    : (u ?? on().c).links.findIndex(l => l.kind === kind && !l.gone);
   return el(
     'div.sorry',
     el('p', says),

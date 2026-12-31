@@ -135,7 +135,12 @@
       ],
       "apps/shared/rules/notebook.ts": ["calendar", "notes"],
       "apps/shared/page/classnotes.ts": ["notes", "panel.slides", "semester"],
-      "apps/shared/page/guide.ts": ["list", "look", "panel.slides"],
+      "apps/shared/page/guide.ts": [
+        "damaged.pages.drawn",
+        "list",
+        "look",
+        "panel.slides"
+      ],
       "apps/shared/page/course.ts": [
         "here",
         "look",
@@ -169,7 +174,7 @@
         "panel.slides",
         "trouble"
       ],
-      "apps/windows/page/typing.ts": ["keys", "list"],
+      "apps/windows/page/typing.ts": ["damaged.pages.drawn", "keys", "list"],
       "apps/shared/page/adding.ts": [
         "adding",
         "keyboard.place",
@@ -471,7 +476,7 @@
       ],
       "apps/android/page/typed.html": ["notes", "notes_unsaved"],
       "apps/android/page/typed.ts": ["notes", "notes_unsaved"],
-      "apps/shared/page/guide.ts": ["beside", "front"],
+      "apps/shared/page/guide.ts": ["beside", "damaged_pages_drawn", "front"],
       "apps/shared/page/course.ts": ["beside", "front"],
       "apps/shared/page/map.ts": ["beside", "front", "map_drawn", "studies"],
       "apps/shared/rules/maps.ts": ["beside", "front", "map_drawn", "studies"],
@@ -612,6 +617,7 @@
         "follows_book"
       ],
       "apps/android/kotlin/study/pane/app/MapActivity.kt": [
+        "damaged_pages_drawn",
         "opens",
         "guides",
         "front",

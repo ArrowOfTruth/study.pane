@@ -68,11 +68,7 @@ function here() {
 /**
  * A chapter's whole map: { panels, facts }, or { wrong: what's wrong with it }.
  */
-async function read({
-  key,
-  c,
-  u,
-}: It): Promise<WholeMap | {readonly wrong: string}> {
+async function read({key, c, u}: It): Promise<WholeMap | Wrong> {
   if (known[key]) return known[key];
   try {
     // oxlint-disable-next-line unicorn/no-array-callback-reference, unicorn/no-array-method-this-argument -- a map's file, and no array
@@ -81,7 +77,10 @@ async function read({
       known[key] = m;
       return m;
     }
-    return {wrong: m?.wrong || "This map can't be drawn here."};
+    return {
+      wrong: m?.wrong || "This map can't be drawn here.",
+      damaged: m?.damaged,
+    };
   } catch (e) {
     return {wrong: `This map can't be read: ${wordsOf(e)}.`};
   }
@@ -91,7 +90,7 @@ async function draw(): Promise<HTMLElement | Wrong> {
   root = null;
   map = null;
   const m = await read(current());
-  if (!('panels' in m)) return {wrong: m.wrong, of: u};
+  if (!('panels' in m)) return {...m, of: u};
   map = m;
   return (root = el('div.inmap'));
 }

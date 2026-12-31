@@ -55,7 +55,8 @@ export interface Yours {
 }
 /** Something of a file, or why it can't be shown yet. */
 export type OrWrong<T> =
-  (T & {readonly wrong?: undefined}) | {readonly wrong: string};
+  | (T & {readonly wrong?: undefined; readonly damaged?: undefined})
+  | {readonly wrong: string; readonly damaged?: true};
 
 /** A caption. The 1: a paragraph starts here. */
 export type Caption =

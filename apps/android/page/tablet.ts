@@ -6,6 +6,7 @@ import {keptHere} from './kept.ts';
 import {noKeys} from './no.keys.ts';
 import {app} from '../../shared/page/app.ts';
 import * as cards from '../../shared/rules/cards.ts';
+import {damage} from '../../shared/rules/damaged.ts';
 import * as maps from '../../shared/rules/maps.ts';
 import type {DeckList} from '../../shared/rules/deck.ts';
 import * as rules from '../../shared/rules/rules.ts';
@@ -637,21 +638,29 @@ window.pane = {
   map: async (course, at) => {
     // a chapter's whole concept map
     const [u, f] = fileOf(course, at, 'concept.map');
-    return !f
-      ? null
-      : (away(f) ??
-          maps.whole(
-            maps.read(device.text(f)),
-            u.items.filter(
-              (i): i is Here<'reading'> => i.type === 'reading' && !i.optional,
-            ),
-          ));
+    if (!f) return null;
+    const gone = away(f);
+    if (gone) return gone;
+    const text = device.text(f);
+    return (
+      damage(text, 'concept map') ??
+      maps.whole(
+        maps.read(text),
+        u.items.filter(
+          (i): i is Here<'reading'> => i.type === 'reading' && !i.optional,
+        ),
+      )
+    );
   },
   courseMap: async course => {
     const f = courseOf(course).links.find(
       l => l.kind === 'course.map' && !l.gone,
     )?.file;
-    return !f ? null : (away(f) ?? maps.course(device.text(f)));
+    if (!f) return null;
+    const gone = away(f);
+    if (gone) return gone;
+    const text = device.text(f);
+    return damage(text, 'course map') ?? maps.course(text);
   },
   yours: async (kind, was) => {
     // one kind of what's yours, from every device
@@ -694,7 +703,11 @@ window.pane = {
   guide: async (course, at) => {
     // its study guide's page
     const [, f] = fileOf(course, at, 'study.guide');
-    return f ? (away(f) ?? {html: device.text(f)}) : null;
+    if (!f) return null;
+    const gone = away(f);
+    if (gone) return gone;
+    const html = device.text(f);
+    return damage(html, 'study guide') ?? {html};
   },
   // part: the section's of its wksht, or of the answers
   open: (key, {page, part, marks, at}: HowToOpen = {}) => {
