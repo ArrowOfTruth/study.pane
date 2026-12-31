@@ -10,6 +10,7 @@ Reason: the pane itself changed.
 
 ### Fixed
 
+- android: Take the book along when you turn the worksheet right after opening it, and the other way around
 - windows: Save and read the folder before the Sync button signs you in
 - cards: Move only the list when you swipe over what there is to study
 - pens: A stroke made during a save ends where you lifted the pen
