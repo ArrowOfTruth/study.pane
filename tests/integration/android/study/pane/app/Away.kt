@@ -69,8 +69,7 @@ internal class Away(private val on: Inside) {
     val now = Held.written(file)
     val back = now.count { !it.isAside() } - before.count { !it.isAside() }
     val more = now.count { it.isAside() } - before.count { it.isAside() }
-    if (back != 0)
-      wrong += "$said: $back more than before are in the file, so what's erased is back"
+    if (back != 0) wrong += "$said: $back more than before are in the file: what's erased is back"
     if (more != written) wrong += "$said: $more of the $written written since are in the file"
     on.close(its.screen)
   }
