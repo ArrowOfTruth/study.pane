@@ -10,6 +10,7 @@ Reason: it corrects what could be lost: what you write right before Android make
 
 ### Fixed
 
+- pens: You can write on while a save takes out all that you erased
 - android: Go on trying when a save fails after its screen was made again
 - windows: Save and read the folder before the Sync button signs you in
 - pens: No other stroke is erased after two saves in a row that failed
