@@ -315,7 +315,9 @@
         "large",
         "notices",
         "choice_drawn",
-        "exam_drawn"
+        "exam_drawn",
+        "words_whole",
+        "words_as_usual"
       ],
       "ink": [
         "mixes",

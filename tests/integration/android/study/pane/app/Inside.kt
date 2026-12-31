@@ -189,6 +189,7 @@ internal class Inside : Instrumentation() {
         "fingers" to { on -> Fingers(on).run() },
         "redoing" to { on -> Redoing(on).run() },
         "lending" to { on -> Lending(on).run() },
+        "larger" to { on -> Larger(on).run() },
         "listing" to { on -> Listing(on).run() },
         "saving" to { on -> Saving(on).run() },
         "showing" to { on -> Showing(on).run() },
