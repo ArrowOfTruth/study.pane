@@ -785,8 +785,6 @@
         "/* it still counts until the pane closes */": 1,
         "/* only the window's place is lost */": 1,
         "/* the next look tries again */": 1,
-        "/* the notes themselves are safe: the next change tries again */": 1,
-        "/* the tablet keeps the last one; the next save tries again */": 1,
         "/* they still work until the pane closes */": 1,
         "/* try the next one */": 1,
         "// a whole book: its name says enough": 1,
@@ -932,15 +930,12 @@
     },
     "apps/windows/pages.ts": {
       "lines": {
-        "if (codeOf(e) !== 'EEXIST') throw e;": 1,
         "return true;": 1,
         "}": 1
       }
     },
     "apps/windows/progress.ts": {
       "lines": {
-        "fs.rmSync(tmp, {force: true});": 1,
-        "fs.writeFileSync(to, text);": 1,
         "return wordsOf(e);": 1,
         "throw e;": 2,
         "}": 4
@@ -955,8 +950,6 @@
         "const progress = new Progress(": 1,
         "const root = sure(HOME, \"the courses' folder\");": 1,
         "const sync = sure(YOURS);": 1,
-        "fs.rmSync(tmp, {force: true});": 1,
-        "fs.writeFileSync(file, whole);": 1,
         "os.hostname(),": 1,
         "path.join(sync, 'progress'),": 1,
         "path.resolve(sync, '..', 'progress'),": 1,
@@ -969,9 +962,6 @@
       "lines": {
         "/* it stays beside it */": 1,
         "a = 'up';": 1,
-        "const t = `${to}.tmp`;": 1,
-        "fs.copyFileSync(from, t);": 1,
-        "fs.renameSync(t, to);": 1,
         "fs.rmSync(from);": 1,
         "fs.rmSync(had);": 1,
         "return false;": 1,
