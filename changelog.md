@@ -10,8 +10,13 @@ Reason: the pane itself changed.
 
 ### Fixed
 
+- Say so when a choice about a changed file comes too late
+- android: Show every button of a question, also with large text
+- Say so when a map inside the pane is damaged
 - pages: Draw the page again only once the finger of a swipe is up
+- android: Ask about a newer version and about changed files one at a time
 - android: Take the book along when you turn the worksheet right after opening it, and the other way around
+- Say so when a study guide's or a map's file is damaged
 - calendar: Let an exam's flashcards button go on to a second line
 - flashcards: Say wherever they show that their list can't be read
 - windows: Save and read the folder before the Sync button signs you in
