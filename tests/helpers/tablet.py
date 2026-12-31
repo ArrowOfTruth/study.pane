@@ -85,7 +85,13 @@ from device import (  # noqa: E402 - found once the path above is set
     tablet,
     until,
 )
-from drawn import map_drawn, phone_large, phone_notices  # noqa: E402 - found once the path above is set
+from drawn import (  # noqa: E402 - found once the path above is set
+    choice_drawn,
+    exam_drawn,
+    map_drawn,
+    phone_large,
+    phone_notices,
+)
 from drive import (  # noqa: E402 - found once the path above is set
     costs,
     downloads,
@@ -237,6 +243,8 @@ TESTS: list[FunctionType] = [
     costs,
     mobile,
     shares,
+    choice_drawn,
+    exam_drawn,
     phone_large,
     phone_notices,
     phone_pen,

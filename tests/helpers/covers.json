@@ -17,6 +17,7 @@
         "look",
         "marks",
         "notes",
+        "panel.slides",
         "semester",
         "settings",
         "shapes",
@@ -61,7 +62,19 @@
       "apps/shared/page/parts.ts": ["+panel"],
       "apps/shared/page/panel.ts": ["+panel"],
       "apps/shared/page/menus.ts": ["+panel"],
-      "apps/shared/page/tools.ts": ["+panel", "spoken"],
+      "apps/shared/page/tools.ts": [
+        "+panel",
+        "signs.in",
+        "spoken",
+        "sync.button.drawn",
+        "up.to.date"
+      ],
+      "apps/shared/page/stands.ts": [
+        "settings.syncing.drawn",
+        "signs.in",
+        "sync.button.drawn",
+        "up.to.date"
+      ],
       "apps/shared/page/calendar.ts": [
         "calendar",
         "cards",
@@ -69,6 +82,7 @@
         "home",
         "look",
         "notes",
+        "panel.slides",
         "semester",
         "under.bar"
       ],
@@ -99,6 +113,7 @@
         "list",
         "look",
         "marks",
+        "panel.slides",
         "spoken"
       ],
       "apps/shared/rules/cards.ts": ["cards", "here", "look", "marks"],
@@ -116,9 +131,15 @@
         "spoken"
       ],
       "apps/shared/rules/notebook.ts": ["calendar", "notes"],
-      "apps/shared/page/classnotes.ts": ["notes", "semester"],
-      "apps/shared/page/guide.ts": ["list", "look"],
-      "apps/shared/page/course.ts": ["here", "look", "map.spoken", "trouble"],
+      "apps/shared/page/classnotes.ts": ["notes", "panel.slides", "semester"],
+      "apps/shared/page/guide.ts": ["list", "look", "panel.slides"],
+      "apps/shared/page/course.ts": [
+        "here",
+        "look",
+        "map.spoken",
+        "panel.slides",
+        "trouble"
+      ],
       "apps/shared/page/map.ts": [
         "cards",
         "here",
@@ -126,12 +147,32 @@
         "look",
         "map.narrow",
         "map.spoken",
+        "panel.slides",
         "trouble"
       ],
-      "apps/shared/rules/maps.ts": ["cards", "here", "list", "look", "trouble"],
-      "apps/windows/maps.ts": ["cards", "here", "list", "look", "trouble"],
+      "apps/shared/rules/maps.ts": [
+        "cards",
+        "here",
+        "list",
+        "look",
+        "panel.slides",
+        "trouble"
+      ],
+      "apps/windows/maps.ts": [
+        "cards",
+        "here",
+        "list",
+        "look",
+        "panel.slides",
+        "trouble"
+      ],
       "apps/windows/page/typing.ts": ["keys", "list"],
-      "apps/shared/page/adding.ts": ["adding", "keyboard.place", "spoken"],
+      "apps/shared/page/adding.ts": [
+        "adding",
+        "keyboard.place",
+        "panel.slides",
+        "spoken"
+      ],
       "apps/windows/adding.ts": ["adding"],
       "apps/windows/page/answers.html": [
         "answers",
@@ -280,7 +321,9 @@
         "wakes",
         "pinches",
         "large",
-        "notices"
+        "notices",
+        "choice_drawn",
+        "exam_drawn"
       ],
       "ink": [
         "mixes",
@@ -364,7 +407,8 @@
         "midnight",
         "notes_unsaved",
         "ticks_and_cards_unsaved",
-        "studies"
+        "studies",
+        "choice_drawn"
       ]
     },
     "files": {
@@ -377,6 +421,7 @@
       "apps/shared/page/panel.ts": ["+main"],
       "apps/shared/page/menus.ts": ["+main"],
       "apps/shared/page/tools.ts": ["+main"],
+      "apps/shared/page/stands.ts": ["+sync", "front"],
       "apps/shared/rules/keys.ts": ["+main"],
       "apps/shared/rules/shapes.ts": ["+main"],
       "apps/shared/page/screen.ts": ["+main"],

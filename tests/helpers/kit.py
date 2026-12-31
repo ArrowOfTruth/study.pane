@@ -1069,6 +1069,16 @@ def tap_last(name: str) -> None:
     settle(0.7)
 
 
+def reply(name: str) -> None:
+    """Tap a button of a question about a wksht, once the screen is still.
+
+    The app leaves out a tap that comes within 0.3 seconds after the question opened: a person
+    can't have read it yet, and meant what was there before.
+    """
+    settle(1)
+    tap_last(name)
+
+
 def chapter() -> None:
     """Return the main screen, with the chapter open: on a phone, the list of them comes first."""
     sh(f'am start -W -n {APP}/.MainActivity')

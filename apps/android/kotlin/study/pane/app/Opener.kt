@@ -1,16 +1,23 @@
 package study.pane.app
 
+import android.annotation.SuppressLint
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.ActivityNotFoundException
 import android.content.Context
+import android.content.DialogInterface.BUTTON_NEGATIVE
+import android.content.DialogInterface.BUTTON_NEUTRAL
+import android.content.DialogInterface.BUTTON_POSITIVE
 import android.content.Intent
 import android.os.Build
+import android.os.SystemClock
+import android.view.ViewConfiguration
 import android.widget.Toast
 import androidx.core.net.toUri
 import java.io.File
 import java.io.IOException
 import kotlin.concurrent.thread
+import org.json.JSONObject
 
 /** Opens a file where it should open. */
 internal object Opener {
@@ -285,11 +292,17 @@ internal object Opener {
   /**
    * Asks about a wksht that changed here and in OneDrive.
    *
-   * Nothing happens to either one until you choose. Going back leaves it for later.
+   * Nothing happens to either one until you choose. Going back leaves it for later. closed: hears
+   * that the question is closed, and whether that's to compare the two.
    */
-  fun choose(activity: Activity, path: String) {
-    val question = Asks.all(activity).optJSONObject(path) ?: return
-    if (question.has("pick")) return
+  fun choose(
+    activity: Activity,
+    path: String,
+    question: JSONObject? = Asks.all(activity).optJSONObject(path),
+    closed: (isCompared: Boolean) -> Unit = {},
+  ) {
+    if (question?.has("pick") != false) return
+    var isCompared = false
     val name = path.substringAfterLast('/')
     val here = question.optString("here")
     val there = question.optString("there")
@@ -323,13 +336,31 @@ internal object Opener {
             )
             .joinToString("\n\n"),
         )
-        .setPositiveButton("Compare") { _, _ -> CompareActivity.ask(activity, path) }
+        .setPositiveButton("Compare") { _, _ ->
+          isCompared = true
+          CompareActivity.ask(activity, path)
+        }
         .setNegativeButton("Later", null)
         .setNeutralButton("Keep both") { _, _ ->
           Sync.answer(context = activity, path = path, pick = "both", here = here, there = there)
         }
     }
-    still(builder.create())
+    val dialog = builder.setOnDismissListener { closed(isCompared) }.create()
+    still(dialog)
+    onlyItsOwn(dialog)
+  }
+
+  /**
+   * Leaves out a second tap that was meant for the question before, at the same place.
+   *
+   * It goes by when the finger came down, so a slow device never takes one for the other.
+   */
+  @SuppressLint("ClickableViewAccessibility") // a tap that counts still gets to the button
+  private fun onlyItsOwn(dialog: AlertDialog) {
+    val from = SystemClock.uptimeMillis() + ViewConfiguration.getDoubleTapTimeout()
+    for (which in listOf(BUTTON_POSITIVE, BUTTON_NEGATIVE, BUTTON_NEUTRAL)) {
+      dialog.getButton(which)?.setOnTouchListener { _, touch -> touch.downTime < from }
+    }
   }
 
   private fun whenIn(time: Long) = if (time > 0) " (${Kept.time(time)})" else ""
