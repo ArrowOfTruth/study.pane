@@ -1,0 +1,53 @@
+name: 'see whether a commit may be released, and get its packages ready'
+description: All of a release up to where it goes out. The release and its rehearsal both do this, so what's rehearsed is what happens. It needs the code with every commit and tag, and only reads
+inputs:
+  was:
+    description: where the branch release was before this. Nothing, in a rehearsal
+    default: ''
+  token:
+    description: a key that reads the runs of this repo, and their files
+    required: true
+runs:
+  using: composite
+  steps:
+    - name: set up Python as the tests have it, and keep this commit's versions
+      uses: ./.github/actions/latest
+      with:
+        first: 'true'
+        take: 'false'
+        node: 'false'
+    - name: see whether this commit may be released
+      shell: bash
+      env:
+        GH_TOKEN: '${{ inputs.token }}'
+        WAS: '${{ inputs.was }}'
+      run: python tools/release/may_be_released.py "$GITHUB_SHA" ${WAS:+"$WAS"}
+    - name: set up only what looks into an app and signs it, which is Java and Android's build tools
+      uses: ./.github/actions/android
+      with:
+        sign: 'true'
+    - name: get the very packages that passed every test
+      shell: bash
+      env:
+        GH_TOKEN: '${{ inputs.token }}'
+      run: |
+        number=$(python tools/release/may_be_released.py run "$GITHUB_SHA")
+        gh run download "$number" -R "$GITHUB_REPOSITORY" -n what-a-release-puts-out -D ready || { echo "::error::The packages that passed are gone: they're kept for 14 days. Have every test run on this commit once more (tools/release/github.py final), and then start all of this run again."; exit 1; }
+        cp ready/app/unsigned.apk ready/packages/study.pane.apk
+    - name: do all of the release but for the key, and end before it goes out
+      shell: bash
+      env:
+        GH_TOKEN: '${{ inputs.token }}'
+        PANE_AWAY: '${{ runner.temp }}/away'
+      run: |
+        python tools/release/pictures.py all ready/show
+        python tools/build/package.py rehearse ready/packages | tee ready.md
+        cat ready.md >> "$GITHUB_STEP_SUMMARY"
+    - name: hand over what goes out
+      uses: actions/upload-artifact@v7
+      with:
+        name: ready-to-go-out
+        path: ready
+        overwrite: true # when all of the run is started again
+        retention-days: 14 # as long as this repo keeps anything. An approval can take days
+        compression-level: 0

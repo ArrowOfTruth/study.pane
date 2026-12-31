@@ -46,11 +46,15 @@ addEventListener('resize', () => {
 });
 
 /**
- * The line between the chapter and the panel, in the large shape: drag it, or
- * move it with the arrow keys. Where it is stays on this device.
+ * The line between the chapter and the panel, in the large shape: drag it, move
+ * it with the arrow keys, or press it for the next of three sizes. Where it is
+ * stays on this device.
  */
 const LEAST = 25;
 const MOST = 75;
+const SIZES = [30, 44, 60] as const;
+const SLACK = 4; // how far a finger may slip, and it's still a press
+const TWICE = 300; // how soon a second press comes, in ms
 const line = one('#split');
 // how much of the height the chapter has, in percent
 let at = Number(localStorage.getItem('split')) || 44;
@@ -63,17 +67,38 @@ const keep = () => {
   localStorage.setItem('split', at.toFixed(1));
 };
 put(at);
+/** The next of the three sizes, and after the largest the smallest. */
+const step = () => {
+  put(SIZES.find(x => x > at + 1) ?? SIZES[0]);
+  keep();
+};
+let from = 0;
+let isDragged = false;
+let waits = 0;
 line.addEventListener('pointerdown', e => {
   e.preventDefault();
+  clearTimeout(waits);
+  from = e.clientY;
+  isDragged = false;
   line.setPointerCapture(e.pointerId);
 });
 line.addEventListener('pointermove', e => {
   if (!line.hasPointerCapture(e.pointerId)) return;
+  isDragged ||= Math.abs(e.clientY - from) >= SLACK;
+  if (!isDragged) return;
   const top = one('main').getBoundingClientRect().top;
   put((100 * (e.clientY - top)) / (innerHeight - top));
 });
 line.addEventListener('lostpointercapture', keep);
+// a screen reader's press is a click too. It waits for a second one, which would
+// miss the line if that had moved already
+line.addEventListener('click', () => {
+  clearTimeout(waits);
+  if (!isDragged) waits = window.setTimeout(step, TWICE);
+  isDragged = false;
+});
 line.addEventListener('dblclick', () => {
+  clearTimeout(waits);
   put(44);
   keep();
 });
@@ -83,6 +108,8 @@ line.addEventListener('keydown', e => {
     e.preventDefault();
     put(at + by);
     keep();
+  } else if (e.key === 'Enter') {
+    step();
   }
 });
 

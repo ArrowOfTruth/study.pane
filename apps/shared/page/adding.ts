@@ -6,7 +6,7 @@
 // and it waits here.
 import {app, state} from './app.ts';
 import {plural} from './chapters.ts';
-import {el, focused, icon, its} from './el.ts';
+import {aloud, el, focused, icon, its} from './el.ts';
 import {fit, focusFirst, frame} from './panel.ts';
 import {parts} from './parts.ts';
 import {tools} from './tools.ts';
@@ -128,6 +128,7 @@ async function put() {
   busy = true;
   told = `Adding ${plural(go.length, 'file')}`;
   again();
+  aloud([told]);
   const its1 = await pane.adding(
     'put',
     go.map(({id, what: kind, where}) => ({id, what: kind, where})),
@@ -151,6 +152,10 @@ async function put() {
     ? `${plural(done.length, 'file')} added.${made ? ' What gets made is on the list for Claude.' : ''}`
     : '';
   again();
+  aloud([
+    told,
+    ...go.filter(r => !done.includes(r)).map(r => `${r.name}: ${r.wrong}`),
+  ]);
   // there's nothing to add now, so the button can't keep the keyboard
   if (held && document.activeElement === document.body) focusFirst();
 }

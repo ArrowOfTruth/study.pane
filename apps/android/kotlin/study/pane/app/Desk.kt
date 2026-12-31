@@ -51,7 +51,13 @@ internal class Desk(
   val lasso: Lasso = Lasso(screen, sheet)
   val rub: Rub = Rub(screen, sheet, lasso)
   val hand: Hand = Hand(sheet, this)
-  val pens: Pens = Pens(screen, sheet.annotationToolbar, ::changed)
+  val pens: Pens =
+    Pens(
+      screen = screen,
+      toolbar = sheet.annotationToolbar,
+      changes = hand::settle,
+      changed = ::changed,
+    )
   val saves: Saves = Saves(this, ground)
   val together: Together = Together(this)
 
@@ -232,6 +238,7 @@ internal class Desk(
     val words = "P.${sheet.page() + 1}$all"
     if (words.contentEquals(placed.text)) return
     placed.text = words
+    placed.stateDescription = words // its name only says what it opens
     if (seen()) look() else bar.arrange()
   }
 
@@ -314,6 +321,7 @@ internal class Desk(
 
   /** Hears that it's being put aside: what you wrote is saved, and goes to OneDrive. */
   fun pause() {
+    if (screen.isChangingConfigurations) hand.goes() else hand.settle()
     side.film?.pause()
     places().edit {
       putInt(paper.file.name, sheet.page())

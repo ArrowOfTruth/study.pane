@@ -46,14 +46,24 @@ This repo is public, so GitHub's standard computers are free, and do the heavy w
 4. **What could change your own programs or files is only tried on GitHub,** on a computer that's thrown away afterward, such as installing or removing an app.
 5. **What can't leave this computer is only tested here:** tests that need private files, other people's work, or a program or hardware GitHub doesn't have.
 6. **`main` takes nothing untested.**
-7. **The full set of tests runs on GitHub,** not here, once for each finished piece of work. Pieces that are ready at the same time share one run.
+7. **The full set of tests runs on GitHub,** not here: every night when something changed, and once on the very commit that's released. A finished piece of work only has the tests it touches run there.
 8. **A change that touches nearly everything goes there sooner,** once it builds and the quick tests pass here.
 9. **Tests that fail now and then are repeated there,** many at once. Only one that has to be watched up close is repeated here.
 10. **Only GitHub's standard computers are used.** The larger ones cost money in a public repo too.
 
-How: `python tools/release/github.py check <branch> "<what changed>"` runs every test there that hasn't passed on this very code, and `repeat <branch> <test> <times>` runs one over and over. A push to a branch starts nothing by itself.
+How: `python tools/release/github.py check <branch> "<what changed>"` runs every test there that the change touches (`tools/release/touched.py`) and that hasn't passed on this very code. `final <branch> "<what changed>"` runs them all on the commit as it is, before a release, `night` says what the last night showed and brings back what the tests reach, and `repeat <branch> <test> <times>` runs one over and over. The tests that run inside the app (`integration/android/`) have a build of their own there, and `check`, `final`, and the night run them as they do the others. A push starts nothing by itself, on no branch but `release`. When something in the change is risky (`tools/release/risky.py`), `check` says so, and `main` has to wait for a yes.
 
-If this repo ever becomes private, each run there uses up a free amount. The full set of tests then runs here before a push to `main`, and GitHub runs it only for `main` or when asked.
+**The quick checks come first, here.** `check` and `final` run the code checks and the tools' own tests before they send anything, side by side, in about two minutes. When one finds a fault, nothing is sent, and it says what was found. Code that has passed them isn't checked twice. `python tools/release/github.py quick` runs only these. `repeat` doesn't wait for them.
+
+**How much of the code the tests reach is measured at night, and only then.** A final pass runs every test once, and doesn't measure. The night runs them once more, measured, when the code changed, and judges it. A line that's listed as without a test (`.github/lines.without.a.test.json`) counts as covered once each of the last 3 nights reached it. Until then it was reached by chance: the night names it, and it's no error. A release takes only code that a night found good (`tools/release/judged.py`), so pick such a commit for `final`: it says so at its end when no night has judged it yet. What can't wait, by the footer `Urgent:` or `Security:`, goes out without that, and the next night judges it. A newer part only does when it corrects a known security flaw.
+
+If this repo ever becomes private, each run there uses up a free amount. The full set of tests then runs here before a push to `main`, and GitHub runs it only at night or when asked.
+
+## When a test fails
+
+Each try that fails has a folder of its own, so a second try never writes over the first: why it failed, what it had read, pictures of the screen, the logs, and the saved files ([`helpers/failures.py`](helpers/failures.py)). Here it's beside the run's other files, and the run names it at its end. On GitHub it's `failed-tests.<job>`, for 14 days.
+
+A test that failed and then passed is listed too: in the run's summary, at the end of `github.py check`, and by `python tools/release/github.py tries <run>`, with `--json` for a program.
 
 ## A new test
 

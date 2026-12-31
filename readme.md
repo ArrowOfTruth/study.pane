@@ -6,9 +6,9 @@ A course is a textbook, hours of vids, worksheets, flashcards, notes from class,
 what makes it hard to start. Study Pane does them for you: it knows what's next, opens it at the right spot, with whatever goes with it beside it, and remembers how far you got on every device.
 
 <!-- pictures: Main screen -->
-<p><a href="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/main-readme-pictures/main.screen.computer.webp"><img src="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/main-readme-pictures/main.screen.computer.webp" width="42%" alt="Main screen, computer"></a>
-<a href="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/main-readme-pictures/main.screen.tablet.webp"><img src="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/main-readme-pictures/main.screen.tablet.webp" width="42%" alt="Main screen, tablet"></a>
-<a href="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/main-readme-pictures/main.screen.phone.webp"><img src="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/main-readme-pictures/main.screen.phone.webp" width="12%" alt="Main screen, phone"></a></p>
+<p><a href="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/release-readme-pictures/main.screen.computer.webp"><img src="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/release-readme-pictures/main.screen.computer.webp" width="42%" alt="Main screen, computer"></a>
+<a href="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/release-readme-pictures/main.screen.tablet.webp"><img src="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/release-readme-pictures/main.screen.tablet.webp" width="42%" alt="Main screen, tablet"></a>
+<a href="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/release-readme-pictures/main.screen.phone.webp"><img src="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/release-readme-pictures/main.screen.phone.webp" width="12%" alt="Main screen, phone"></a></p>
 <!-- end -->
 
 <sub>Computer, tablet, and phone. The tests of the newest version take these pictures, on made-up courses, so they always show the pane as it is now. Pick one to see it larger.</sub>
@@ -22,9 +22,9 @@ The main screen answers that. It has each chapter's reading, vids, and worksheet
 ### Watch a vid without losing your place
 
 <!-- pictures: Vid player -->
-<p><a href="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/main-readme-pictures/vid.player.computer.webp"><img src="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/main-readme-pictures/vid.player.computer.webp" width="42%" alt="Vid player, computer"></a>
-<a href="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/main-readme-pictures/vid.player.tablet.webp"><img src="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/main-readme-pictures/vid.player.tablet.webp" width="42%" alt="Vid player, tablet"></a>
-<a href="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/main-readme-pictures/vid.player.phone.webp"><img src="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/main-readme-pictures/vid.player.phone.webp" width="12%" alt="Vid player, phone"></a></p>
+<p><a href="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/release-readme-pictures/vid.player.computer.webp"><img src="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/release-readme-pictures/vid.player.computer.webp" width="42%" alt="Vid player, computer"></a>
+<a href="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/release-readme-pictures/vid.player.tablet.webp"><img src="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/release-readme-pictures/vid.player.tablet.webp" width="42%" alt="Vid player, tablet"></a>
+<a href="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/release-readme-pictures/vid.player.phone.webp"><img src="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/release-readme-pictures/vid.player.phone.webp" width="12%" alt="Vid player, phone"></a></p>
 <!-- end -->
 
 - It starts where you stopped, and counts only what you really watched.
@@ -38,9 +38,9 @@ The main screen answers that. It has each chapter's reading, vids, and worksheet
 ### Write on worksheets like on paper
 
 <!-- pictures: Worksheet -->
-<p><a href="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/main-readme-pictures/worksheet.computer.webp"><img src="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/main-readme-pictures/worksheet.computer.webp" width="42%" alt="Worksheet, computer"></a>
-<a href="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/main-readme-pictures/worksheet.tablet.webp"><img src="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/main-readme-pictures/worksheet.tablet.webp" width="42%" alt="Worksheet, tablet"></a>
-<a href="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/main-readme-pictures/worksheet.phone.webp"><img src="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/main-readme-pictures/worksheet.phone.webp" width="12%" alt="Worksheet, phone"></a></p>
+<p><a href="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/release-readme-pictures/worksheet.computer.webp"><img src="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/release-readme-pictures/worksheet.computer.webp" width="42%" alt="Worksheet, computer"></a>
+<a href="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/release-readme-pictures/worksheet.tablet.webp"><img src="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/release-readme-pictures/worksheet.tablet.webp" width="42%" alt="Worksheet, tablet"></a>
+<a href="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/release-readme-pictures/worksheet.phone.webp"><img src="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/release-readme-pictures/worksheet.phone.webp" width="12%" alt="Worksheet, phone"></a></p>
 <!-- end -->
 
 - Pens, highlighters, and a pencil that shades when it leans, with pressure, in any color, and as many favorites as you want.
@@ -51,9 +51,9 @@ The main screen answers that. It has each chapter's reading, vids, and worksheet
 ### Read the section, not the whole book
 
 <!-- pictures: Textbook -->
-<p><a href="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/main-readme-pictures/textbook.computer.webp"><img src="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/main-readme-pictures/textbook.computer.webp" width="42%" alt="Textbook, computer"></a>
-<a href="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/main-readme-pictures/textbook.tablet.webp"><img src="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/main-readme-pictures/textbook.tablet.webp" width="42%" alt="Textbook, tablet"></a>
-<a href="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/main-readme-pictures/textbook.phone.webp"><img src="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/main-readme-pictures/textbook.phone.webp" width="12%" alt="Textbook, phone"></a></p>
+<p><a href="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/release-readme-pictures/textbook.computer.webp"><img src="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/release-readme-pictures/textbook.computer.webp" width="42%" alt="Textbook, computer"></a>
+<a href="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/release-readme-pictures/textbook.tablet.webp"><img src="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/release-readme-pictures/textbook.tablet.webp" width="42%" alt="Textbook, tablet"></a>
+<a href="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/release-readme-pictures/textbook.phone.webp"><img src="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/release-readme-pictures/textbook.phone.webp" width="12%" alt="Textbook, phone"></a></p>
 <!-- end -->
 
 A section opens at its first page, or where you stopped, two pages at a time. Its worksheet and answers follow the page you're on, and marking the section done covers both.
@@ -61,9 +61,9 @@ A section opens at its first page, or where you stopped, two pages at a time. It
 ### Flashcards that come back at the right time
 
 <!-- pictures: Flashcards -->
-<p><a href="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/main-readme-pictures/flashcards.computer.webp"><img src="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/main-readme-pictures/flashcards.computer.webp" width="42%" alt="Flashcards, computer"></a>
-<a href="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/main-readme-pictures/flashcards.tablet.webp"><img src="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/main-readme-pictures/flashcards.tablet.webp" width="42%" alt="Flashcards, tablet"></a>
-<a href="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/main-readme-pictures/flashcards.phone.webp"><img src="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/main-readme-pictures/flashcards.phone.webp" width="12%" alt="Flashcards, phone"></a></p>
+<p><a href="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/release-readme-pictures/flashcards.computer.webp"><img src="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/release-readme-pictures/flashcards.computer.webp" width="42%" alt="Flashcards, computer"></a>
+<a href="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/release-readme-pictures/flashcards.tablet.webp"><img src="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/release-readme-pictures/flashcards.tablet.webp" width="42%" alt="Flashcards, tablet"></a>
+<a href="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/release-readme-pictures/flashcards.phone.webp"><img src="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/release-readme-pictures/flashcards.phone.webp" width="12%" alt="Flashcards, phone"></a></p>
 <!-- end -->
 
 - They're scheduled with FSRS and by the date of your exam, and show how much you'd be expected to remember on that day.
@@ -74,23 +74,23 @@ A section opens at its first page, or where you stopped, two pages at a time. It
 ### Class notes that are ready when class is
 
 <!-- pictures: Typed class notes -->
-<p><a href="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/main-readme-pictures/typed.class.notes.computer.webp"><img src="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/main-readme-pictures/typed.class.notes.computer.webp" width="42%" alt="Typed class notes, computer"></a>
-<a href="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/main-readme-pictures/typed.class.notes.tablet.webp"><img src="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/main-readme-pictures/typed.class.notes.tablet.webp" width="42%" alt="Typed class notes, tablet"></a>
-<a href="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/main-readme-pictures/typed.class.notes.phone.webp"><img src="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/main-readme-pictures/typed.class.notes.phone.webp" width="12%" alt="Typed class notes, phone"></a></p>
+<p><a href="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/release-readme-pictures/typed.class.notes.computer.webp"><img src="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/release-readme-pictures/typed.class.notes.computer.webp" width="42%" alt="Typed class notes, computer"></a>
+<a href="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/release-readme-pictures/typed.class.notes.tablet.webp"><img src="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/release-readme-pictures/typed.class.notes.tablet.webp" width="42%" alt="Typed class notes, tablet"></a>
+<a href="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/release-readme-pictures/typed.class.notes.phone.webp"><img src="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/release-readme-pictures/typed.class.notes.phone.webp" width="12%" alt="Typed class notes, phone"></a></p>
 <!-- end -->
 
 When it's time for a class, a button for its notes is on the main screen, right above what you were reading. Type them, with an outline that numbers itself (I, 1, A, a), or write them with the pen, or both, one beside the other.
 
 <!-- pictures: Written class notes -->
-<p><a href="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/main-readme-pictures/written.class.notes.computer.webp"><img src="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/main-readme-pictures/written.class.notes.computer.webp" width="42%" alt="Written class notes, computer"></a>
-<a href="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/main-readme-pictures/written.class.notes.tablet.webp"><img src="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/main-readme-pictures/written.class.notes.tablet.webp" width="42%" alt="Written class notes, tablet"></a>
-<a href="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/main-readme-pictures/written.class.notes.phone.webp"><img src="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/main-readme-pictures/written.class.notes.phone.webp" width="12%" alt="Written class notes, phone"></a></p>
+<p><a href="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/release-readme-pictures/written.class.notes.computer.webp"><img src="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/release-readme-pictures/written.class.notes.computer.webp" width="42%" alt="Written class notes, computer"></a>
+<a href="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/release-readme-pictures/written.class.notes.tablet.webp"><img src="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/release-readme-pictures/written.class.notes.tablet.webp" width="42%" alt="Written class notes, tablet"></a>
+<a href="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/release-readme-pictures/written.class.notes.phone.webp"><img src="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/release-readme-pictures/written.class.notes.phone.webp" width="12%" alt="Written class notes, phone"></a></p>
 <!-- end -->
 
 <!-- pictures: Class notes by date -->
-<p><a href="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/main-readme-pictures/class.notes.by.date.computer.webp"><img src="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/main-readme-pictures/class.notes.by.date.computer.webp" width="42%" alt="Class notes by date, computer"></a>
-<a href="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/main-readme-pictures/class.notes.by.date.tablet.webp"><img src="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/main-readme-pictures/class.notes.by.date.tablet.webp" width="42%" alt="Class notes by date, tablet"></a>
-<a href="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/main-readme-pictures/class.notes.by.date.phone.webp"><img src="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/main-readme-pictures/class.notes.by.date.phone.webp" width="12%" alt="Class notes by date, phone"></a></p>
+<p><a href="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/release-readme-pictures/class.notes.by.date.computer.webp"><img src="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/release-readme-pictures/class.notes.by.date.computer.webp" width="42%" alt="Class notes by date, computer"></a>
+<a href="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/release-readme-pictures/class.notes.by.date.tablet.webp"><img src="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/release-readme-pictures/class.notes.by.date.tablet.webp" width="42%" alt="Class notes by date, tablet"></a>
+<a href="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/release-readme-pictures/class.notes.by.date.phone.webp"><img src="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/release-readme-pictures/class.notes.by.date.phone.webp" width="12%" alt="Class notes by date, phone"></a></p>
 <!-- end -->
 
 All of them are in one list by date, and a chapter shows the notes of the classes that covered it.
@@ -98,25 +98,25 @@ All of them are in one list by date, and a chapter shows the notes of the classe
 ### See how it fits together
 
 <!-- pictures: Concept map -->
-<p><a href="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/main-readme-pictures/concept.map.computer.webp"><img src="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/main-readme-pictures/concept.map.computer.webp" width="42%" alt="Concept map, computer"></a>
-<a href="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/main-readme-pictures/concept.map.tablet.webp"><img src="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/main-readme-pictures/concept.map.tablet.webp" width="42%" alt="Concept map, tablet"></a>
-<a href="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/main-readme-pictures/concept.map.phone.webp"><img src="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/main-readme-pictures/concept.map.phone.webp" width="12%" alt="Concept map, phone"></a></p>
+<p><a href="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/release-readme-pictures/concept.map.computer.webp"><img src="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/release-readme-pictures/concept.map.computer.webp" width="42%" alt="Concept map, computer"></a>
+<a href="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/release-readme-pictures/concept.map.tablet.webp"><img src="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/release-readme-pictures/concept.map.tablet.webp" width="42%" alt="Concept map, tablet"></a>
+<a href="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/release-readme-pictures/concept.map.phone.webp"><img src="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/release-readme-pictures/concept.map.phone.webp" width="12%" alt="Concept map, phone"></a></p>
 <!-- end -->
 
 The concept map shows a chapter's parts and how they're connected, with the section you're reading lit up. Pick a part to see what the book says about it, and go to that page.
 
 <!-- pictures: Course map -->
-<p><a href="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/main-readme-pictures/course.map.computer.webp"><img src="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/main-readme-pictures/course.map.computer.webp" width="42%" alt="Course map, computer"></a>
-<a href="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/main-readme-pictures/course.map.tablet.webp"><img src="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/main-readme-pictures/course.map.tablet.webp" width="42%" alt="Course map, tablet"></a>
-<a href="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/main-readme-pictures/course.map.phone.webp"><img src="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/main-readme-pictures/course.map.phone.webp" width="12%" alt="Course map, phone"></a></p>
+<p><a href="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/release-readme-pictures/course.map.computer.webp"><img src="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/release-readme-pictures/course.map.computer.webp" width="42%" alt="Course map, computer"></a>
+<a href="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/release-readme-pictures/course.map.tablet.webp"><img src="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/release-readme-pictures/course.map.tablet.webp" width="42%" alt="Course map, tablet"></a>
+<a href="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/release-readme-pictures/course.map.phone.webp"><img src="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/release-readme-pictures/course.map.phone.webp" width="12%" alt="Course map, phone"></a></p>
 <!-- end -->
 
 The course map has every topic of the course, under the exam that covers it. Search it, and go right to a topic.
 
 <!-- pictures: Study guide -->
-<p><a href="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/main-readme-pictures/study.guide.computer.webp"><img src="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/main-readme-pictures/study.guide.computer.webp" width="42%" alt="Study guide, computer"></a>
-<a href="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/main-readme-pictures/study.guide.tablet.webp"><img src="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/main-readme-pictures/study.guide.tablet.webp" width="42%" alt="Study guide, tablet"></a>
-<a href="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/main-readme-pictures/study.guide.phone.webp"><img src="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/main-readme-pictures/study.guide.phone.webp" width="12%" alt="Study guide, phone"></a></p>
+<p><a href="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/release-readme-pictures/study.guide.computer.webp"><img src="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/release-readme-pictures/study.guide.computer.webp" width="42%" alt="Study guide, computer"></a>
+<a href="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/release-readme-pictures/study.guide.tablet.webp"><img src="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/release-readme-pictures/study.guide.tablet.webp" width="42%" alt="Study guide, tablet"></a>
+<a href="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/release-readme-pictures/study.guide.phone.webp"><img src="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/release-readme-pictures/study.guide.phone.webp" width="12%" alt="Study guide, phone"></a></p>
 <!-- end -->
 
 The study guide has what to know by topic, with questions whose answers stay hidden until you ask.
@@ -124,9 +124,9 @@ The study guide has what to know by topic, with questions whose answers stay hid
 ### Never surprised by an exam
 
 <!-- pictures: Calendar -->
-<p><a href="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/main-readme-pictures/calendar.computer.webp"><img src="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/main-readme-pictures/calendar.computer.webp" width="42%" alt="Calendar, computer"></a>
-<a href="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/main-readme-pictures/calendar.tablet.webp"><img src="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/main-readme-pictures/calendar.tablet.webp" width="42%" alt="Calendar, tablet"></a>
-<a href="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/main-readme-pictures/calendar.phone.webp"><img src="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/main-readme-pictures/calendar.phone.webp" width="12%" alt="Calendar, phone"></a></p>
+<p><a href="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/release-readme-pictures/calendar.computer.webp"><img src="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/release-readme-pictures/calendar.computer.webp" width="42%" alt="Calendar, computer"></a>
+<a href="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/release-readme-pictures/calendar.tablet.webp"><img src="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/release-readme-pictures/calendar.tablet.webp" width="42%" alt="Calendar, tablet"></a>
+<a href="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/release-readme-pictures/calendar.phone.webp"><img src="https://raw.githubusercontent.com/ArrowOfTruth/study.pane/release-readme-pictures/calendar.phone.webp" width="12%" alt="Calendar, phone"></a></p>
 <!-- end -->
 
 The calendar has your classes, quizzes, and exams, and how much is left before each. Put a section or a vid on a day if you like to plan, or don't. The course's syllabus is one button away.
@@ -165,7 +165,7 @@ Each folder has a readme that says what belongs in it.
 A course is a folder with `agent/course/course.json` in it, beside the other courses. `apps/shared/kinds.json` says what kinds of files it can have, and where. To see one, make the six made-up courses that the tests use (needs Python and FFmpeg):
 
 ```
-python -m pip install -r tests/helpers/requirements.txt
+python -m pip install --no-deps -r tests/helpers/requirements.txt
 python tests/helpers/made.up/made_up.py
 ```
 
@@ -196,15 +196,33 @@ The ones that need no window or tablet also run in a container, which needs only
 
 While working, run only the tests your change is about. The full set is for GitHub: [`tests/readme.md`](tests/readme.md) says what runs where.
 
-GitHub runs them at every push to `main`, on up to 20 computers at once: the windows on Windows, the installer on another, and the Android app on up to 16 virtual tablets, some at a phone's size. Only when all of them pass is there a new release.
+GitHub runs them all every night when something changed, and again on the very code that's released, on up to 20 computers at once: the windows on Windows, the installer on another, and the Android app on up to 16 virtual tablets, some at a phone's size. Only when all of them pass can there be a new release.
 
 Every test is in the folder of its type. What it needs (`linux`, `windows`, `tablet`, or `clean windows`), and its other purposes (security, accessibility, reliability, and so on), are in `tests/helpers/kinds.json`. A new one can't be added without a line there, and no purpose may be left without a test.
 
 `python tests/helpers/covered.py here` and `report` show how many of the branches the tests reach, file by file, and `missing <file>` which ones they don't. c8, JaCoCo, and coverage.py measure it. `python tools/code.standards/standards.py coverage --since <commit>` then judges it: at least 90% in each language, no less than at the last release, and every new or changed line reached.
 
-## Always the newest
+GitHub measures it at night, when the code changed. A release takes only code that a night has judged so. A correction that can't wait goes out without it, and is judged the night after.
 
-On purpose, nothing is fixed to a version. Each run starts by taking the newest of everything: GitHub's computers, Java, Python, and Node by name, and Electron, Google's libraries, and the build tools with `tools/build/updates.py`. All the tests then run on just that, so a new version that breaks something stops the release, and what's in use stays as it is. If the pane can't be made to work with it, just that version is left out until there's a newer one (`updates.py hold`).
+## How a new version comes out
+
+| Branch    | What's in it                                                           |
+| --------- | ---------------------------------------------------------------------- |
+| `main`    | Finished and tested work, which can be ahead of what's released         |
+| `release` | Exactly the version that's out                                          |
+
+GitHub shows `release` first, so what you see there is the version you can download. Work goes to `main`, not to `release`: `git switch main`.
+
+1. Each change has a small branch of its own, and goes into `main` once the tests it touches have passed. A risky one also needs a person's yes, after they've seen it: one about how your writing, progress, or settings are saved and synced, about signing in, about updates and releases, one that takes out or loosens a test, or one with a part that wasn't used before. [A program decides](tools/release/readme.md) which ones those are.
+2. Every night, GitHub runs every test on `main`, and judges how much of the code they reach.
+3. When something changed that's installed on a device, a commit of `main` is picked whose code a night has judged, and every test runs on that very code.
+4. When all of them passed, `release` moves forward to that commit, at most once a day unless something could be lost or it corrects a security fault. GitHub then signs the Android app, tags the version, and puts it out.
+
+An urgent correction starts from `release`, and goes into `main` as well. [`changelog.md`](changelog.md) says what changed in each version, and what isn't out yet.
+
+## Always the newest, after 3 days
+
+On purpose, nobody picks a version. A check of a change, and each night, starts by taking the newest of everything that has been out for 3 days, with `tools/build/updates.py`: Electron, Google's libraries, the build tools, what checks the code, and Java, Python, and Node. By then, a version that was tampered with, or that breaks things, has mostly been found and taken away. The day comes from its maker's own server. The tests then run on just that, so a new version that breaks something never gets into a release, and what's in use stays as it is. If the pane can't be made to work with it, just that version is left out until there's a newer one (`updates.py hold`). A version that corrects a security flaw can be let in at once, once it's approved (`updates.py let-in`), and `updates.py flaws` says which known flaws there are in what's used. GitHub's own computers, and what they get from Ubuntu, can't wait: GitHub updates them itself.
 
 ## License
 

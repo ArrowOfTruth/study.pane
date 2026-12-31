@@ -15,7 +15,9 @@ stopped loses nothing:
     { "windows": { "app": a hash of the pane's code, "passed": { test: a hash of what it's made of
         }, "failed": the same, "again": [the ones that failed, and then passed unchanged] },
       "tablet":  { the same, with "apk": the hash of what's in the app (contents in build_app.py),
-                 which is APK here } }
+                 which is APK here },
+      "inside":  { the same as windows, for the tests that run inside the app. They run in another
+                 build of the same code, with them in it (build_app.py --measured) } }
 
 On GitHub's computers (.github/workflows/tests.yml) each test is written in the file PANE_RESULTS
 names instead, and `tools/release/github.py check` takes that up here. It's the same rule, wherever
@@ -66,10 +68,13 @@ PANE_ONLY = (
 APK = SYNC / 'tablet/study.pane.apk'  # the app that the tests have been running on
 YOURS = 'tests/unit/pane/courses.ts'  # what the pane needs of a course's files
 RECORD = TRIAL / 'tested.json'
+KEY = 'hotkeys'  # it presses a real key, so it only counts where nobody works: on GitHub
+ON = {'windows': 'the pane as it is', 'tablet': 'this app', 'inside': "the app's code as it is"}
 RESULTS = os.environ.get('PANE_RESULTS', '')
 RUN = {
     'windows': 'python tests/run.py local windows --left',
     'tablet': 'python tests/run.py local tablet --left',
+    'inside': 'python tests/run.py integration android --apk <the app of build_app.py --measured>',
 }
 
 
@@ -115,16 +120,14 @@ def code(kind: str, at: Path = PANE) -> dict[str, Any]:
     { app: a hash of it, tests: { test: a hash of what it's made of } }.
     """
     its = load('tests/helpers/covers.py', at).tests(kind)
-    if kind == 'tablet':
+    if kind != 'windows':
         return {'app': builder(at).fingerprint(), 'tests': its}
     around = b''.join(
         (at / 'tests/helpers' / f).read_bytes().replace(b'\r\n', b'\n')
         for f in ('inside.the.pane.ts', 'windows.ts')
     )
     its = {
-        t: hashlib.sha256(h.encode() + around).hexdigest()
-        for t, h in its.items()
-        if t != 'hotkeys'
+        t: hashlib.sha256(h.encode() + around).hexdigest() for t, h in its.items() if t != KEY
     }  # that one presses a real key, so it runs only when it's named
     return {
         'app': pane(at, PANE_ONLY),
@@ -264,7 +267,7 @@ def say(kind: str, r: dict[str, Any] | None = None, now: dict[str, Any] | None =
     rest = left(kind, r, now)
     out = (
         f'For a release, {len(now["tests"]) - len(rest)} of {len(now["tests"])} have passed '
-        f'on {"this app" if kind == "tablet" else "the pane as it is"}.'
+        f'on {ON[kind]}.'
     ) + (f' Left: {", ".join(rest)}' if rest else '')
     return out + ('\n' + again(r) if r.get('app') == now['app'] and r.get('again') else '')
 
@@ -294,6 +297,7 @@ def test() -> None:
     now: dict[str, dict[str, Any]] = {
         'windows': {'app': 'w', 'tests': {'a': '1', 'b': '2'}},
         'tablet': {'app': 't', 'tests': {'c': '3', 'd': '4'}},
+        'inside': {'app': 't', 'tests': {'e': '5'}},
     }
     passed = {'app': 't', 'passed': {'c': '3', 'd': '4'}}
     assert left('tablet', passed, now['tablet']) == [] and left(
@@ -347,6 +351,12 @@ def test() -> None:
         ) and list(read(r)['windows']['passed']) == ['a']
         write('tablet', None, r)
         assert list(read(r)) == ['windows']
+        x = {'kind': 'inside', 'before': now['inside'], 'how': {'e': True, 'c': True}, 'apk': None}
+        assert take([json.dumps(x)], r, now) == [] and set(read(r)) == {'windows', 'inside'}
+        assert left('inside', read(r)['inside'], now['inside']) == [], (
+            'one that ran inside the app'
+        )
+        assert list(read(r)['inside']['passed']) == ['e'], 'and no other that ran beside it'
         lines = [
             json.dumps(
                 {

@@ -1,5 +1,5 @@
 // the computer's own syncing, from Settings: signing in, one that changed in
-// two places, and many gone at once. The first start is in setup.ts. With a
+// two places, and many removed at once. The first start is in setup.ts. With a
 // stand-in for Microsoft, and a folder of the test's own
 import {shell} from 'electron';
 import assert from 'node:assert/strict';
@@ -7,15 +7,17 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {failsAt} from '../../helpers/sign.in.fails.ts';
 import {server} from '../../integration/syncing/computer/server.ts';
-import {sure} from '../../../apps/shared/rules/sure.ts';
+import {readOwn, sure} from '../../../apps/shared/rules/sure.ts';
 import type {Stand} from '../../integration/syncing/computer/server.ts';
 import type {Syncs} from '../../../apps/shared/page/pane.ts';
+import type {Stored} from '../../helpers/unit.kit.ts';
 import type {Given, WindowTest} from '../../helpers/window.kit.ts';
 
 const LOCAL = sure(process.env['STUDY_PANE_LOCAL']);
 const AT = process.env['STUDY_PANE_COURSES'];
 const MINE = path.join(LOCAL, 'courses');
 const PORT = path.join(LOCAL, 'port.txt');
+const THERE = path.join(LOCAL, 'onedrive.as.left.json');
 const port = fs.existsSync(PORT)
   ? Number(fs.readFileSync(PORT, 'utf8'))
   : 21_000 + (process.pid % 20_000);
@@ -227,23 +229,24 @@ export const run: WindowTest['run'] = async t => {
     fs.rmSync(path.join(mine, p));
   }
   say(
-    !!(await until(async () => has('many.no'), 20_000)),
-    'many gone at once: it asks',
-    gone.length,
+    gone.length > 25 &&
+      !!(await until(
+        () => gone.every(p => !sure(s).fake.look(`${T}/${p}`)),
+        20_000,
+      )),
+    'many gone at once: they go in OneDrive too, and nothing is asked',
+    [gone.length, await text()],
   );
-  await picture('6.many');
   say(
-    gone.every(p => sure(s).fake.look(`${T}/${p}`)),
-    'and OneDrive still has them',
+    sure(s).fake.bin.length >= gone.length,
+    "into OneDrive's recycle bin",
+    sure(s).fake.bin.length,
   );
-  await click('many.no');
-  say(
-    !!(await until(
-      () => gone.every(p => fs.existsSync(path.join(mine, p))),
-      20_000,
-    )),
-    'they are brought back',
+  await until(
+    async () => !(await state()).running && !(await state()).changed,
+    30_000,
   );
+  leave(s);
   t.app.exit(0);
 };
 // started by Windows, or as the pane closed: it syncs without a window, opens
@@ -331,24 +334,30 @@ export const before: WindowTest['before'] = () => {
       throw e; // the runner writes it down
     });
 };
-// OneDrive as the first start left it, with the sign-in that's kept
-// its list of changes goes on from where the first one's ended
+// OneDrive as the first start left it, with the sign-in that's kept: every file
+// and folder as it was known there. What's in a file is the same as here
 const again = (x: Stand) => {
-  const go = (at: string, rel: string[]) => {
-    for (const d of fs.readdirSync(at, {withFileTypes: true})) {
-      const f = path.join(at, d.name);
-      if (d.isDirectory()) {
-        go(f, [...rel, d.name]);
-      } else {
-        x.fake.put(
-          `${T}/${[...rel, d.name].join('/')}`,
-          fs.readFileSync(f),
-          Math.round(fs.statSync(f).mtimeMs),
-        );
-      }
-    }
+  const was = readOwn<Pick<Stand['fake'], 'log' | 'n'> & {items: Stored[]}>(
+    fs.readFileSync(THERE, 'utf8'),
+  );
+  const its = new Map(was.items.map(i => [i.id, i]));
+  const place = (i: Stored): string[] => {
+    const up = its.get(i.up ?? '');
+    return up ? [...place(up), i.name] : [];
   };
-  go(path.join(LOCAL, 'courses'), []);
+  for (const i of was.items) {
+    const f = path.join(MINE, path.relative(T, place(i).join('/')));
+    x.fake.items.set(
+      i.id,
+      i.folder ? i : {...i, data: Buffer.from(fs.readFileSync(f))},
+    );
+  }
   x.any = true;
-  x.fake.log.push(...Array.from({length: 1e5}, () => 'R'));
+  x.fake.n = was.n;
+  x.fake.log.push(...was.log);
+};
+/** Keep how it is there, for the new start. */
+const leave = ({fake}: Stand) => {
+  const items = [...fake.items.values()].map(({data: _, ...i}) => i);
+  fs.writeFileSync(THERE, JSON.stringify({log: fake.log, n: fake.n, items}));
 };

@@ -21,9 +21,9 @@ from device import (
     ROOT,
     SAID,
     WKSHT,
-    adb,
     phone,
     push,
+    read,
     sh,
     shot,
     size,
@@ -34,6 +34,7 @@ from device import (
 from kit import (
     AT,
     LINE,
+    ask_page,
     blue,
     bounds,
     completed,
@@ -75,6 +76,7 @@ from kit import (
     tap_first,
     tap_last,
     tap_like,
+    tap_twice,
     top,
     type_,
     type_in,
@@ -471,12 +473,61 @@ def tries() -> None:
     press('back')
     until(lambda: top() != 'WkshtActivity', 'leaving it')
     d = pymupdf.open(
-        stream=adb('exec-out', f'cat /data/data/{APP}/files/pen.test/pen.test.wksht.pdf'),
+        stream=read(f'/data/data/{APP}/files/pen.test/pen.test.wksht.pdf'),
         filetype='pdf',
     )
     assert stamps(d) == 1 and {k: v for k, v in here().items() if k.endswith('.pdf')} == {
         k: v for k, v in was.items() if k.endswith('.pdf')
     }, 'a real wksht changed'
+
+
+def bar_taps() -> None:
+    """Check that the second half of a double tap presses nothing on the bar of a vid.
+
+    In full screen a tap on the tab brings the bar, and the page is kept busy right after it. So
+    the second one is handled late, as on a busy tablet. The computer's pane has the same test:
+    this one is about what Android says of a finger, and when it says that it was there.
+    """
+    push(movie(), f'{ROOT}/{FILM}')
+    sh(f'am start -W -n {APP}/.MainActivity')
+    until(lambda: FILM in kept('vids').get('all', '').replace('\\/', '/'), 'the list of vids')
+    sh(f"am start -W -n {APP}/.VidActivity --es key '{KEY}'")
+
+    def asked(what: str) -> object:
+        """Return what the vid's page answers, or None when it isn't there."""
+        question = ['Runtime.evaluate', {'expression': what, 'returnByValue': True}]
+        its = [x for x in ask_page(question) if 'vid.html' in x['url']]
+        return its[0]['answers'][0]['result'].get('value') if its else None
+
+    # the main screen has a button of that name too
+    until(lambda: top() == 'VidActivity' and asked("!!document.querySelector('.pull')"), 'the vid')
+    tap('Full screen')
+    until(lambda: asked("document.documentElement.classList.contains('full')"), 'full screen')
+    asked(
+        """heard = []; addEventListener('click', e => heard.push(e.detail), true);
+        addEventListener('click', e => {  // once the tab has heard it
+          if (e.target.closest('.pull'))
+            for (const end = performance.now() + 700; performance.now() < end;);
+        }); 1"""
+    )
+    where = """(({x, y, width, height}) => [x + width / 2, y + height / 2].map(
+      n => Math.round(n * devicePixelRatio)
+    ).join(' '))(document.querySelector('.pull').getBoundingClientRect())"""
+    for _ in range(5):  # a slow tablet can take too long between the two, and then it's no double
+        x, y = str(asked(where)).split()
+        tap_twice(int(x), int(y))
+        until(lambda: asked('heard.length > 1'), 'both taps')
+        if asked('heard[1] > 1'):
+            break
+        asked(
+            """document.querySelector('#done:checked')?.click();
+            document.querySelector('.down .pull')?.click();
+            heard.length = 0; 1"""
+        )
+    shot('bar.taps')
+    assert asked('heard[1]') == 2, 'the tablet is too slow for a double tap'
+    assert asked("document.documentElement.classList.contains('down')"), 'the bar is gone again'
+    assert not asked("document.getElementById('done').checked"), 'it marked the vid done'
 
 
 def captions() -> None:
@@ -501,7 +552,7 @@ def captions() -> None:
         return int(until(lambda: re.search(r'0:(\d\d) / 0:40', screen()), 'where it is')[1])
 
     until(lambda: red(pixel(shot(), (tablet.w // 2, low()))), 'the vid')
-    tap('10 seconds ahead')  # it opens at its start, and waits
+    tap('+10 seconds')  # it opens at its start, and waits
     assert at() == 10
     settle(0.5)
     page_ = shot()
@@ -636,7 +687,7 @@ def plays() -> None:
 
     assert at() == 0, 'it waits until you play it'
     names = fits_in(
-        'Back', 'Wksht', 'Mark completed', 'Play', '10 seconds back', '1×', 'Full screen'
+        'Back', 'Wksht', 'Mark completed', 'Play', '\N{MINUS SIGN}10 seconds', '1×', 'Full screen'
     )
     assert not {'Keys', 'Answers window', 'Unblur answers'} & set(names), names
     still = shot()
@@ -648,12 +699,12 @@ def plays() -> None:
     assert at() == 0 and top() == 'VidActivity' and same(still, shot('vid.alone.keys')), (
         'a key did something'
     )
-    tap('10 seconds ahead')
-    tap('10 seconds ahead')
+    tap('+10 seconds')
+    tap('+10 seconds')
     assert at() == 20
     shot('vid.alone')
     for _ in range(3):
-        tap('10 seconds back')
+        tap('\N{MINUS SIGN}10 seconds')
     assert at() == 0
     tap('1×')
     says('1.25×')
@@ -665,7 +716,7 @@ def plays() -> None:
     tap('Completed')
     says('Mark completed')
     for _ in range(3):  # not to its end: there, Play starts it again
-        tap('10 seconds ahead')
+        tap('+10 seconds')
     assert at() == 30
     tap('Play')
     says('0:40 / 0:40', 20)
@@ -1030,9 +1081,9 @@ def vid() -> None:
     tap('Dock the vid right')
     r = bounds('Vid window')
 
-    tap('10 seconds back')  # from the start, however long the vid played before
-    tap('10 seconds back')
-    tap('10 seconds ahead')  # which is page 2
+    tap('\N{MINUS SIGN}10 seconds')  # from the start, however long the vid played before
+    tap('\N{MINUS SIGN}10 seconds')
+    tap('+10 seconds')  # which is page 2
     play_ = middle('Play')
     sh(
         f'input tap {play_}; sleep 5; input tap {play_}'
@@ -1049,11 +1100,11 @@ def vid() -> None:
     y = (int(a) + int(b)) // 2
     pen(('p=0.5', (200, y), (600, y)))
     shot('vid.page.2')
-    tap('10 seconds ahead')  # past what no slow start gets to, and that was skipped, not watched
-    tap('10 seconds ahead')
-    tap('10 seconds ahead')
+    tap('+10 seconds')  # past what no slow start gets to, and that was skipped, not watched
+    tap('+10 seconds')
+    tap('+10 seconds')
     for _ in range(4):
-        tap('10 seconds back')
+        tap('\N{MINUS SIGN}10 seconds')
     settle(1)
     assert '0:00 / 0:40' in screen()
     press('back')
@@ -1080,7 +1131,7 @@ def vid() -> None:
     tap('Watch')  # by itself, on the whole screen
     until(lambda: red(pixel(shot(), (tablet.w // 2, low()))), 'the vid')
     for _ in range(3):  # it waits at its start, until you play it
-        tap('10 seconds ahead')
+        tap('+10 seconds')
     until(lambda: blue(pixel(shot(), (tablet.w // 2, low()))), 'the second half')
     tap('Back')
     until(lambda: top() == 'MainActivity', 'the main screen')

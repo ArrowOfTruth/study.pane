@@ -41,9 +41,10 @@ from device import (
     SLOW,
     VID2,
     WKSHT,
-    adb,
+    memory,
     own,
     push,
+    read,
     sh,
     shot,
     small,
@@ -65,7 +66,7 @@ def md5(b: bytes) -> str:
 
 def local(path: str | Path = WKSHT) -> bytes:
     """Return a file as it's on the virtual tablet."""
-    return adb('exec-out', f"cat '{ROOT}/{path}'")
+    return read(f'{ROOT}/{path}')
 
 
 def red(p: tuple[int, int, int]) -> bool:
@@ -102,7 +103,7 @@ def paper(
 
 def saved(path: str = WKSHT) -> pymupdf.Document:
     """Open the PDF as it's saved on the virtual tablet."""
-    data = adb('exec-out', f'cat {ROOT}/{path}')
+    data = read(f'{ROOT}/{path}')
     try:
         return pymupdf.open(stream=data, filetype='pdf')
     except pymupdf.FileDataError:
@@ -507,7 +508,10 @@ def look_now(ask: str = '') -> str:
         for its in answer:
             line = its.rstrip(b'\r\n')
             if line == b'end':
-                return b'\n'.join(says).decode(errors='replace').strip()
+                said = b'\n'.join(says).decode(errors='replace').strip()
+                if not memory.readouts or memory.readouts[-1] != said:
+                    memory.readouts.append(said)
+                return said
             says.append(line)
     except OSError:
         pass
@@ -774,39 +778,58 @@ def play(name: str, ev: list[dict[str, Any]]) -> None:
     assert 'no pen' not in said, 'Android never knew the virtual pen'
 
 
+def fingers(name: str) -> dict[str, Any]:
+    """Return what tells Android of a virtual screen that two fingers can touch."""
+    return {
+        'id': 1,
+        'command': 'register',
+        'name': name,
+        'vid': 0x2D1F,
+        'pid': 0x1112,
+        'bus': 'usb',
+        'configuration': [
+            {'type': 100, 'data': [1, 3]},
+            {'type': 101, 'data': [0x14A]},
+            {'type': 103, 'data': [0x2F, 0x35, 0x36, 0x39]},
+            {'type': 110, 'data': [1]},
+        ],
+        'abs_info': [
+            {
+                'code': c,
+                'info': {
+                    'value': 0,
+                    'minimum': 0,
+                    'maximum': m,
+                    'fuzz': 0,
+                    'flat': 0,
+                    'resolution': 0,
+                },
+            }
+            for c, m in ((0x2F, 1), (0x35, tablet.w - 1), (0x36, tablet.h - 1), (0x39, 65535))
+        ],
+    }
+
+
+def tap_twice(x: int, y: int) -> None:
+    """Tap there twice, as quickly as a double tap: "input tap" takes too long for that."""
+    name = f'Test Fingers {next(PENS_MADE)}'
+    down = [3, 0x2F, 0, 3, 0x39, 50, 3, 0x35, x, 3, 0x36, y, 1, 0x14A, 1, 0, 0, 0]
+    up = [3, 0x2F, 0, 3, 0x39, -1, 1, 0x14A, 0, 0, 0, 0]
+    ev = [
+        its
+        for events, rest in ((down, 50), (up, 50), (down, 50), (up, 400))
+        for its in (
+            {'id': 1, 'command': 'inject', 'events': events},
+            {'id': 1, 'command': 'delay', 'duration': rest},
+        )
+    ]  # the last one is longer: once the fingers are gone, Android drops what it hadn't read
+    play(name, [fingers(name), *ev])
+
+
 def spread(x: float, y: int, a: int = 60, b: int = 420) -> None:
     """Two fingers there, moving apart from each other."""
     name = f'Test Fingers {next(PENS_MADE)}'
-    ev: list[dict[str, Any]] = [
-        {
-            'id': 1,
-            'command': 'register',
-            'name': name,
-            'vid': 0x2D1F,
-            'pid': 0x1112,
-            'bus': 'usb',
-            'configuration': [
-                {'type': 100, 'data': [1, 3]},
-                {'type': 101, 'data': [0x14A]},
-                {'type': 103, 'data': [0x2F, 0x35, 0x36, 0x39]},
-                {'type': 110, 'data': [1]},
-            ],
-            'abs_info': [
-                {
-                    'code': c,
-                    'info': {
-                        'value': 0,
-                        'minimum': 0,
-                        'maximum': m,
-                        'fuzz': 0,
-                        'flat': 0,
-                        'resolution': 0,
-                    },
-                }
-                for c, m in ((0x2F, 1), (0x35, tablet.w - 1), (0x36, tablet.h - 1), (0x39, 65535))
-            ],
-        }
-    ]
+    ev: list[dict[str, Any]] = [fingers(name)]
     for i in range(26):
         d = a + (b - a) * i // 25
         both = [

@@ -3,6 +3,7 @@ package study.pane.app
 import android.os.ParcelFileDescriptor
 import android.view.MotionEvent
 import android.widget.TextView
+import androidx.core.widget.doAfterTextChanged
 import androidx.pdf.EditablePdfDocument
 import androidx.pdf.PdfFeature
 import androidx.pdf.PdfWriteHandle
@@ -19,9 +20,13 @@ import java.io.IOException
 internal class Saving(private val on: Inside) {
   private val context = on.targetContext
 
+  /** All that the wksht has said. It says why a save failed only until it looks again (Saves). */
+  private val heard = mutableListOf<String>()
+
   /** Does all of it. */
   fun run() {
     val pen = Penned(on)
+    hears(pen.desk)
     fails(pen)
     refused(pen)
     unread(pen)
@@ -62,24 +67,31 @@ internal class Saving(private val on: Inside) {
     val aside = { File(context.filesDir, "unsaved").list().orEmpty().toList() }
     check(aside().isEmpty()) { "${aside()} was there before" }
     for (why in listOf(FULL, null)) {
-      on.main {
+      unsaved {
         desk.rest.touch()
         desk.saves.write(Bad(why))
       }
-      on.wait(SAID) { says(desk).startsWith(LOST) }
-      if (why != null) check(says(desk) == "$LOST: $why") { says(desk) }
+      if (why != null) check("$LOST: $why" in heard) { "$heard" }
       check(file.readBytes().contentEquals(was)) { "the wksht that was there is broken" }
       check(aside().isEmpty()) { "half a file is left behind: ${aside()}" }
-      on.main { Its(desk.saves).get<Ground>("ground").say("") }
     }
     check(pen.sheet.isChanged()) { "it forgot that something isn't saved" }
     saves(pen)
     check(!file.readBytes().contentEquals(was) && Store.written(file))
   }
 
-  private fun says(desk: Desk): String {
-    val ground = Its(desk.saves).get<Ground>("ground")
-    return Its(ground).get<TextView>("says").text.toString()
+  private fun hears(desk: Desk) {
+    val says = Its(Its(desk.saves).get<Ground>("ground")).get<TextView>("says")
+    on.main { says.doAfterTextChanged { heard += says.text.toString() } }
+  }
+
+  /** Does this, and waits until it's said that it isn't saved. */
+  private fun unsaved(does: () -> Unit) {
+    on.main {
+      heard.clear()
+      does()
+    }
+    on.wait("it's said") { heard.any { it.startsWith(LOST) } }
   }
 
   /** Android can't write into the PDF: it's said, and the pen doesn't have to wait forever. */
@@ -93,12 +105,11 @@ internal class Saving(private val on: Inside) {
         override fun isFeatureSupported(feature: PdfFeature) = false
       }
     pen.write(pen.stroke(x = 100f, y = 200f))
-    on.main {
+    unsaved {
       model.editablePdfDocument = no
       desk.rest.forget() // so it's done beside the screen's own work
       desk.saves.save()
     }
-    on.wait(SAID) { says(desk).startsWith(LOST) }
     check(!Its(desk.hand).get<Boolean>("isHolding")) { "the pen waits for a save that's over" }
     on.main { model.editablePdfDocument = real }
     saves(pen)
@@ -110,12 +121,11 @@ internal class Saving(private val on: Inside) {
     val model = pen.sheet.model
     val real = checkNotNull(model.editablePdfDocument)
     pen.write(pen.stroke(x = 100f, y = 300f))
-    on.main {
+    unsaved {
       model.editablePdfDocument = null
       desk.rest.forget()
       desk.saves.save()
     }
-    on.wait(SAID) { says(desk).startsWith(LOST) }
     on.main {
       model.editablePdfDocument = real
       Its(pen.sheet).set(UNDO, null)
@@ -189,7 +199,6 @@ internal class Saving(private val on: Inside) {
     /** How often a save waits for a stroke, at most (Saves). */
     const val ENOUGH = 200
     const val NOTE = "test.999/product/notes/lec/2026.12.24/test.999.2026.12.24.notes.pdf"
-    const val SAID = "it's said"
     const val UNDO = "undo"
   }
 }

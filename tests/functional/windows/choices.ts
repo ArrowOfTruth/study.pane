@@ -270,34 +270,37 @@ export const run: WindowTest['run'] = async t => {
   );
 
   // many gone at once in OneDrive
-  await js(w, "pane.syncing('many.show')"); // nothing is asked: nothing shows
   const gone = all
     .map(([p]) => p)
     .filter(p => p.startsWith('kite.101/product/') && p !== one)
     .slice(0, 45);
+  const had = new Map(
+    gone.map(p => [p, fs.readFileSync(path.join(MINE, p))] as const),
+  );
   for (const p of gone) s.fake.del(`${T}/${p}`);
   s.tell();
-  await until(async () => has('many.show'), 20_000);
   say(
-    (await text()).includes('went away in OneDrive at once') &&
-      sure((await state()).many).of.startsWith('KITE 101') &&
-      gone.every(p => fs.existsSync(path.join(MINE, p))),
-    'many gone in OneDrive at once: it asks, says of which course, and removes nothing',
-    await text(),
+    gone.length > 25 &&
+      !!(await until(
+        () => gone.every(p => !fs.existsSync(path.join(MINE, p))),
+        20_000,
+      )),
+    'many gone in OneDrive at once: they go here too, and nothing is asked',
+    [gone.length, await text()],
   );
-  await click('many.show');
-  const names = await last(x => x.message.endsWith(' files'));
+  const kept = fs
+    .readdirSync(older, {recursive: true, encoding: 'utf8'})
+    .map(f => f.replaceAll('\\', '/'));
   say(
-    names?.message === `${gone.length} files` &&
-      sure(names.detail).includes(sure(gone.toSorted()[0])) &&
-      /and \d more$/.test(String(names.detail)) === gone.length > 40,
-    'Show them names them',
-    names,
-  );
-  await click('many.yes');
-  say(
-    !!(await until(() => gone.every(p => !fs.existsSync(path.join(MINE, p))))),
-    'Remove them takes them away here too',
+    gone.every(p =>
+      kept.some(
+        f =>
+          f.endsWith(`/${p}`) &&
+          fs.readFileSync(path.join(older, f)).equals(sure(had.get(p))),
+      ),
+    ),
+    'and each is with the older copies',
+    kept.length,
   );
   await quiet();
 

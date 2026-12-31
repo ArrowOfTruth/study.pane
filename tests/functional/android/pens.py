@@ -11,7 +11,7 @@ import time
 from collections.abc import Generator
 
 import pymupdf
-from device import APP, KEY, ROOT, SLOW, WKSHT, adb, push, sh, shot, size, tablet, until
+from device import APP, KEY, ROOT, SLOW, WKSHT, push, sh, shot, size, tablet, until
 from kit import (
     AT,
     BLOCK,
@@ -22,6 +22,7 @@ from kit import (
     fresh,
     ink,
     leave,
+    local,
     look,
     look_now,
     middle,
@@ -375,6 +376,41 @@ def stays_late() -> None:
     for n, y in rows.items():
         kept, gone = (ink(page, (x, y - 30, to, y + 35)) for x, to in ((290, 510), (530, 910)))
         assert kept > 40 and gone < 5, f'pen {n}: {kept} of it is left, and {gone} past its end'
+    head = (0, 0, page.width, round((230 - tablet.top) / tablet.pt))
+    was = look(pymupdf.open(stream=paper())[0])
+    assert same(page, was, head), 'words are marked that the highlighter never came near'
+
+
+def dies() -> None:
+    """End the app at any moment of the save that leaving it begins.
+
+    What was saved before is always there, and the wksht is never half a file. What was written
+    last is there from the moment that save is whole, also when it wasn't in its place yet.
+    """
+    rows: list[int] = []
+    came: dict[float, bool] = {}
+
+    def there(y: int) -> bool:
+        return ink(look(saved()[0]), (290, y - 8, 910, y + 8)) > 40
+
+    for n, after in enumerate((3, 0, 0.1, 0.15, 0.2, 0.4)):
+        y = 300 + n * 50
+        opened()
+        pen(('p=0.5', (300, y), (900, y)))
+        whole()
+        app = sh(f'pidof {APP}').strip()
+        sh(f'input keyevent HOME; sleep {after}; kill -9 {app}')
+        until(lambda app=app: app not in sh(f'pidof {APP}; true').split(), 'the end of the app')
+        now = {row: there(row) for row in rows}
+        assert all(now.values()), f'ended after {after} s, what was saved before is gone: {now}'
+        opened()  # one that was whole, but not in its place yet, gets there now
+        leave()
+        came[after] = there(y)
+        if came[after]:
+            rows.append(y)
+        assert all(map(there, rows)), f'ended after {after} s, not all of it is there: {rows}'
+    print('ended this long after leaving, in s, and whether the last line is there:', came)
+    assert came[3], 'with all the time there is, what was written last is not there'
 
 
 def eraser() -> None:
@@ -445,7 +481,7 @@ def flick() -> None:
     favorite(3)
     pen(shade('p=0.4 t=66', *BLOCK))
     leave()
-    full = adb('exec-out', f"cat '{ROOT}/{WKSHT}'")
+    full = local()
     (tablet.out / 'flick.pdf').write_bytes(full)
     left = []
     for _n in range(6):

@@ -56,6 +56,22 @@ class Pictures(Case):
         self.assertIn(pictures.BRANCH, self.did[-1][-1])
         self.assertEqual(sum(a[0] == 'update-index' for a in self.did), len(WANT))
 
+    def test_whether_all_are_there(self) -> None:
+        """A release looks before it's too late, and sends nothing by that."""
+        self.stops('No test took these', pictures.main, ['all', str(self.folder)])
+        for name in WANT:
+            self.put(name)
+        pictures.main(['all', str(self.folder)])
+        self.assertIn(f'{len(WANT)} pictures, all there', self.printed.getvalue())
+        self.assertEqual(self.did, [])
+
+    def test_they_have_the_releases_branch(self) -> None:
+        """The readme shows the released version's, and never another branch's."""
+        self.assertEqual(pictures.BRANCH, 'release-readme-pictures')
+        readme = (pictures.PANE / 'readme.md').read_text(encoding='utf-8')
+        self.assertIn(f'/{pictures.BRANCH}/', readme)
+        self.assertNotIn('main-readme-pictures', readme)
+
     def test_commands(self) -> None:
         """Commands."""
         what = next(iter(pictures.SHOW))

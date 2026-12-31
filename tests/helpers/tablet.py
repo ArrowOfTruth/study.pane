@@ -41,6 +41,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import traceback
 from collections.abc import Callable
 from pathlib import Path
 from types import FunctionType
@@ -57,8 +58,26 @@ sys.path[:0] = [
     *(str(PANE / d) for d in ('tests/helpers', 'tools/common')),
 ]
 import covers  # noqa: E402 - found once the path above is set
+import evidence  # noqa: E402 - found once the path above is set
+import failures  # noqa: E402 - found once the path above is set
 import passed_tests as tested  # noqa: E402 - found once the path above is set
-from device import APP, FROZE, SDK, SPENT, Frozen, adb, own, phone, sh, shot, size, tablet, until  # noqa: E402 - found once the path above is set
+from device import (  # noqa: E402 - found once the path above is set
+    APP,
+    FROZE,
+    SDK,
+    SPENT,
+    Frozen,
+    adb,
+    memory,
+    own,
+    phone,
+    read,
+    sh,
+    shot,
+    size,
+    tablet,
+    until,
+)
 from drawn import map_drawn, phone_large, phone_notices  # noqa: E402 - found once the path above is set
 from drive import (  # noqa: E402 - found once the path above is set
     costs,
@@ -78,7 +97,7 @@ from drive import (  # noqa: E402 - found once the path above is set
 )
 from evening import evening  # noqa: E402 - found once the path above is set
 from inside import INSIDE  # noqa: E402 - found once the path above is set
-from kit import ask_page, eyes, fresh, look_now, tap, whole  # noqa: E402 - found once the path above is set
+from kit import eyes, fresh, tap, whole  # noqa: E402 - found once the path above is set
 from lists import (  # noqa: E402 - found once the path above is set
     front,
     marked,
@@ -97,6 +116,7 @@ from long import long  # noqa: E402 - found once the path above is set
 from pens import (  # noqa: E402 - found once the path above is set
     around,
     button,
+    dies,
     edge,
     eraser,
     flick,
@@ -120,6 +140,7 @@ from where import AWAY, DEV, EXE, sure  # noqa: E402 - found once the path above
 from whole import spoken  # noqa: E402 - found once the path above is set
 from wksht import (  # noqa: E402 - found once the path above is set
     answers,
+    bar_taps,
     bars,
     captions,
     colors,
@@ -150,6 +171,7 @@ TESTS: list[FunctionType] = [
     button,
     stays,
     stays_late,
+    dies,
     eraser,
     rub,
     flick,
@@ -167,6 +189,7 @@ TESTS: list[FunctionType] = [
     goes,
     tries,
     plays,
+    bar_taps,
     captions,
     drops,
     bars,
@@ -242,8 +265,6 @@ TESTS: list[FunctionType] = [
     # only what looks or works another way there: tests/helpers/covered.py says what a test reaches
     # that no other does
 ]
-if MEASURES:
-    TESTS.extend(INSIDE)  # only the app that's made for measuring has them
 
 
 def rules() -> None:
@@ -409,6 +430,7 @@ def share(
     first = 5580 if again else 5600  # a new one never waits for what the frozen one still holds
     line = tablet.out / f'line.{first}'  # which tests are taken, and how they went
     line.mkdir()
+    failed = evidence.base()  # one for all of them, also for a new tablet after one that froze
     tablets, runs, codes = [], [], []
     try:
         tablets.extend(boot(first + 2 * i) for i in range(n))
@@ -430,7 +452,12 @@ def share(
                         *(['--slow'] if args.slow else []),
                         *(t.__name__ for t in todo),
                     ],
-                    env={**os.environ, 'PANE_LINE': str(line), 'PANE_EYES': str(eyes())},
+                    env={
+                        **os.environ,
+                        'PANE_LINE': str(line),
+                        'PANE_EYES': str(eyes()),
+                        'PANE_FAILED': str(failed),
+                    },
                 )
             )
         heard = set()
@@ -467,9 +494,14 @@ def share(
             f'On a new virtual tablet, from one that froze: {", ".join(t.__name__ for t in left)}',
             flush=True,
         )
+        os.environ['PANE_FAILED'] = str(failed)
         return bad + share(left, n, lambda: apk, tell, False)
     for t in left:
         print(f'FAIL {t.__name__}: it never ended', flush=True)
+    if its := failures.listed(failed):
+        print(f'Kept of each failed try, in {failed}:')
+        for x in its:
+            print(f'  {x["folder"]}, {failures.after(x)}: {failures.first_line(x["why"])}')
     return bad + len(left)
 
 
@@ -570,6 +602,11 @@ def main() -> None:
     a.parse_args(namespace=args)
     tablet.device = args.device or ''
     tablet.apk = Path(args.apk) if args.apk else None
+    # another build of the same code, which never goes out. No other one has these
+    has_tests = tablet.apk is not None and tested.builder().has_tests(tablet.apk)
+    kind = 'inside' if has_tests else 'tablet'
+    if has_tests:
+        TESTS.extend(INSIDE)
     todo = [t for t in TESTS if not args.names or t.__name__ in args.names] * args.times
     if args.each:
         todo = [t for n in args.names for t in TESTS if t.__name__ == n]
@@ -594,19 +631,17 @@ def main() -> None:
         if not todo:
             sys.exit(0)
     if args.left:
-        want = set(tested.left('tablet')) if tested.kept() else {t.__name__ for t in TESTS}
+        known = has_tests or tested.kept() is not None
+        want = set(tested.left(kind)) if known else {t.__name__ for t in TESTS}
         todo = [t for t in todo if t.__name__ in want]
         if not todo:
-            sys.exit(print(tested.say('tablet')))
+            sys.exit(print(tested.say(kind)))
         print(f'Left: {", ".join(t.__name__ for t in todo)}', flush=True)
     if not tablet.device:
         rules()
-        code, counts = (
-            tested.code('tablet'),
-            [],
-            # counts: the hash of the app's file, once it's sure that these tests count for a
-            # release
-        )
+        code = tested.code(kind)
+        # the hash of the app's file, once it's sure that these tests count for a release
+        counts: list[str | None] = []
         same = tested.kept() if DEV and not tablet.apk else None
         if same is not None:
             print(f'The app they ran on before: {same}', flush=True)
@@ -641,10 +676,13 @@ def main() -> None:
             if not app.exists():
                 sys.exit("There's no app to test: it couldn't be built.")
             if MEASURES:
-                # it isn't the one that goes out, so nothing it passes counts for a release
+                # each test has to run without being measured too, so this counts for nothing
                 return app
             if (DEV or tested.RESULTS) and not tested.builder().check(app):
                 to = tested.APK
+                if has_tests:  # only the tests inside it count: the others are for the real one
+                    counts.append(None)
+                    return app
                 if DEV and (not to.exists() or tested.sha(to) != tested.sha(app)):
                     to.parent.mkdir(parents=True, exist_ok=True)
                     shutil.copyfile(app, to)
@@ -658,7 +696,7 @@ def main() -> None:
             return app
 
         def tell(name: str, ok: bool, took: int) -> None:
-            if counts and not tested.tell('tablet', code, {name: ok}, counts[0], {name: took}):
+            if counts and not tested.tell(kind, code, {name: ok}, counts[0], {name: took}):
                 print(
                     'The code changed while the tests ran, so this run no longer counts for '
                     'a release.',
@@ -671,7 +709,7 @@ def main() -> None:
         bad = share(todo, max(1, args.tablets), ready, tell)
         print('all of them passed' if not bad else 'some failed')
         if counts and DEV:
-            print(tested.say('tablet'))
+            print(tested.say(kind))
         sys.exit(1 if bad else 0)
     each(todo)
 
@@ -693,36 +731,12 @@ def uncovered() -> None:
             sh(f'am force-stop {p}; am kill {p}')
 
 
-def shown(name: str) -> None:
-    """Keep what tells a page that isn't read out whole from one that didn't draw.
-
-    Everything Android has of the screen, also what it leaves out and why (.failed.all.txt), and
-    the page's own state: its size, its text, and what Chrome would have a screen reader say of
-    it (.failed.page.json).
-    """
-    (tablet.out / f'{name}.failed.all.txt').write_text(look_now('all'), encoding='utf-8')
-    state = (
-        '({size: [innerWidth, innerHeight], seen: document.visibilityState, '
-        'body: document.body.className, shape: document.body.dataset.shape, '
-        'text: document.body.innerText})'
-    )
-    try:
-        says = json.dumps(
-            ask_page(
-                ['Runtime.evaluate', {'expression': state, 'returnByValue': True}],
-                ['Accessibility.getFullAXTree'],
-            ),
-            indent=1,
-        )
-    except (RuntimeError, ValueError, subprocess.TimeoutExpired) as e:  # it may have no page now
-        says = json.dumps(f'nothing: {e}')
-    (tablet.out / f'{name}.failed.page.json').write_text(says, encoding='utf-8')
-
-
 def one(t: FunctionType, name: int | str) -> bool:
     """Run one test, and say how it went. name: what it's written down as."""
-    start, wrong, system = time.time(), '', ''
+    start, wrong, trace = time.time(), '', ''
     SPENT.clear()
+    memory.forget()
+    before = evidence.written()  # the pictures that are there now are of other tries
     try:
         for again in range(3, -1, -1):
             uncovered()
@@ -744,21 +758,14 @@ def one(t: FunctionType, name: int | str) -> bool:
                     'in all the pen did',
                     flush=True,
                 )
+    except Frozen as e:  # a new tablet runs it again, so what's known is kept first
+        failures.ran_again(evidence.base(), t.__name__, ok=False)
+        why = f'The virtual tablet froze: {e}\n{traceback.format_exc()}'
+        evidence.keep(t.__name__, why, before, answers=False)
+        raise
     except Exception as e:  # noqa: BLE001 - a test can go wrong in any way, and the next one runs all the same
-        wrong = f'{type(e).__name__}: {e}'
-        system = sh(
-            'logcat -b all -d -v time | grep -vE '
-            "'SettingsToPropertiesMapper|gs.intelligence|PrefCtrlListHelper|"
-            "CredManRegistration' | tail -n 20000"
-        )  # what Android itself says: whether it closed the app, and why
-        shot(f'{t.__name__}.failed')
-        (tablet.out / f'{t.__name__}.failed.txt').write_text(
-            look_now() or '', encoding='utf-8'
-        )  # and what a screen reader would read on it
-        shown(t.__name__)
+        wrong, trace = f'{type(e).__name__}: {e}', traceback.format_exc()
     log = sh('logcat -d -s AndroidRuntime:E pane:W')
-    if MEASURES:
-        collected(name)
     if 'the ink was still being drawn' in log and not wrong:
         wrong = "the ink library's drawing thread didn't stop in time (Guard)"
     crash = ('FATAL EXCEPTION: ' in log and f'Process: {APP}' in log) or re.search(
@@ -769,7 +776,14 @@ def one(t: FunctionType, name: int | str) -> bool:
     if not wrong and not given and 'picture had no size' in log:
         wrong = 'a page was gone to before its view had a size (Guard)'
     ok = not (wrong or crash)
+    if ok and MEASURES:
+        try:
+            collected(name)
+        except Exception as e:  # noqa: BLE001 - what can't be measured has failed, as any other
+            wrong, trace = f'{type(e).__name__}: {e}', traceback.format_exc()
+            ok = False
     slow = ''
+    failures.ran_again(evidence.base(), t.__name__, ok)
     if not ok:
         asked = time.time()
         sh(':')
@@ -777,8 +791,14 @@ def one(t: FunctionType, name: int | str) -> bool:
             f' [the tablet took {time.time() - asked:.1f} s to answer, and usually '
             '0.1]'
         )  # how busy this computer was
-        (tablet.out / f'{t.__name__}.log').write_text(log, encoding='utf-8')
-        (tablet.out / f'{t.__name__}.android.log').write_text(system, encoding='utf-8')
+        why = '\n'.join(
+            x for x in (wrong, 'THE APP CRASHED' if crash else '', slow.strip(), trace) if x
+        )
+        kept = evidence.keep(t.__name__, why, before)
+        print(f'  kept of it: {kept}', flush=True)
+        if MEASURES:
+            with contextlib.suppress(Exception):  # it's already failed, and that's kept
+                collected(name)
     spent = ', '.join(
         f'{n} {s:.0f}' for n, s in sorted(SPENT.items(), key=lambda x: -x[1]) if s >= 1
     )
@@ -823,7 +843,7 @@ def collected(name: int | str) -> None:
     time.sleep(1)
     to = Path(MEASURES) / 'kotlin'
     for f in sh(f'cd {MEASURED} && ls *.exec').split():
-        (to / f'{name}.{tablet.device}.{f}').write_bytes(adb('exec-out', f'cat {MEASURED}/{f}'))
+        (to / f'{name}.{tablet.device}.{f}').write_bytes(read(f'{MEASURED}/{f}'))
     sh(f'am force-stop {APP}; cd {MEASURED} && rm -f *.exec *.part here.*')
 
 

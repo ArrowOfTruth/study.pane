@@ -75,17 +75,20 @@ export function fullButton(
   pull.innerHTML =
     '<svg viewBox="0 0 24 24" aria-hidden="true"><path class="wire" d="M4.5 8.5L12 16l7.5-7.5"/></svg>';
   pull.onmousedown = e => e.preventDefault(); // the PDF keeps the keyboard
-  pull.onclick = () => {
-    pulled = performance.now();
+  pull.onclick = e => {
+    pulled = e.timeStamp;
     pullBar();
   };
   // the second half of a double-click lands on what's there now: it isn't meant
-  // for that
+  // for that. It goes by when each was clicked, not by when it's handled: a busy
+  // page can be late. A dblclick says only the latter, so it goes by its click
+  let clicked = 0;
   for (const type of ['mousedown', 'click', 'dblclick'] as const) {
     addEventListener(
       type,
       e => {
-        if (e.detail > 1 && performance.now() - pulled < 500) {
+        if (type !== 'dblclick') clicked = e.timeStamp;
+        if (e.detail > 1 && clicked - pulled < 500) {
           e.preventDefault();
           e.stopPropagation();
         }
@@ -191,6 +194,8 @@ export class Sheet {
     readonly answers: Paper<AnswerPage>;
     readonly slides: Paper<SlidePage>;
   };
+  /** Whether it has been blurred or unblurred since it asked for its details. */
+  declare isTold: boolean;
   /** Set by who wants to hear of it: the answers' own window. */
   declare oncleared?: (on: boolean) => void;
 
@@ -253,10 +258,12 @@ export class Sheet {
   }
 
   async start(key: string) {
+    this.isTold = false;
     const info = await pane.answers(key);
     this.info = info;
     if (info && info.by) this.h1.after(tag(info.by));
-    this.clear(!!info && info.clear);
+    // what was said meanwhile is newer than the details
+    if (!this.isTold) this.clear(!!info && info.clear);
     if (!info) {
       this.button.hidden = true;
       this.h1.textContent = 'This wksht has no answers yet.';
@@ -373,6 +380,7 @@ export class Sheet {
    * them.
    */
   clear(on: boolean) {
+    this.isTold = true;
     this.root.classList.toggle('clear', on);
     this.oncleared?.(on);
   }

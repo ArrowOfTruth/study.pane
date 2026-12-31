@@ -169,10 +169,23 @@ app.on('web-contents-created', (_event, contents) => {
     if (method === 'Target.detachedFromTarget') its.delete(params.sessionId);
   });
   start();
-  contents.on('will-navigate', () => {
-    void take(contents);
+  // What ran of a page is gone once it's loaded again, which can be before the
+  // answer is here. So it's only loaded again after that
+  const again = contents.reload.bind(contents);
+  contents.reload = () => {
+    void patient(take(contents)).then(() => {
+      if (!contents.isDestroyed()) again();
+    });
+  };
+  contents.on('will-navigate', e => {
+    if (e.url === contents.getURL()) {
+      e.preventDefault();
+      contents.reload();
+    } else {
+      void take(contents);
+    }
   });
-  for (const name of ['reload', 'loadFile', 'loadURL'] as const) {
+  for (const name of ['loadFile', 'loadURL'] as const) {
     const now = contents[name];
     Object.assign(contents, {
       [name]: function loaded(...a: unknown[]) {

@@ -15,7 +15,7 @@ import android.widget.SeekBar
 /**
  * The small parts you press, drag, and type in: a tool, a slider, the row of pens, and a color.
  *
- * Each is on a screen by itself, and gets a touch that goes a little wrong.
+ * Each is on a screen by itself, gets a touch that goes a little wrong, and says what it is.
  */
 internal class Fingers(private val on: Inside) {
   private val screen = on.open(MainActivity::class)
@@ -33,6 +33,7 @@ internal class Fingers(private val on: Inside) {
     sliders()
     wheel()
     numbers()
+    roles()
     on.close(screen)
   }
 
@@ -164,6 +165,27 @@ internal class Fingers(private val on: Inside) {
     check("${box("Blue").text}" == "255") { "it doesn't show the picked color" }
   }
 
+  /** What a screen reader hears of each: that it's a button, and whether it's the one picked. */
+  private fun roles() {
+    val slider = Slider(screen, WIDTH) {}
+    show(slider, wide = 800, high = 301)
+    val steps =
+      listOf("less", "more").map { checkNotNull(on.main { on.find(slider, "$WIDTH, $it") }) }
+    val dot = Dot(screen, Color.RED)
+    val alone = listOf(Tool(screen, Icons.loop()), dot, Wheel(screen))
+    for (view in alone) show(view, SIZE, SIZE)
+    val all = alone + steps
+    for (view in all) check(role(view) == BUTTON) { "$view is a ${role(view)}" }
+    for (isOn in listOf(true, false)) {
+      on.main { dot.show(isOn) }
+      check(on.main { dot.createAccessibilityNodeInfo().isSelected } == isOn) { "a picked color" }
+    }
+  }
+
+  private fun role(view: View): String = on.main {
+    "${view.createAccessibilityNodeInfo().className}"
+  }
+
   /** Presses the keyboard's own Done, and then Enter, down and up. Gives how often it's taken. */
   private fun finishes(box: EditText): Int {
     done = 0
@@ -177,9 +199,11 @@ internal class Fingers(private val on: Inside) {
     return done
   }
 
-  private companion object {
-    const val FAR = 400f
-    const val SIZE = 100
-    const val WIDTH = "Width"
+  companion object {
+    /** What a button says it is. */
+    const val BUTTON: String = "android.widget.Button"
+    private const val FAR = 400f
+    private const val SIZE = 100
+    private const val WIDTH = "Width"
   }
 }

@@ -11,6 +11,7 @@ import android.util.Log
 import androidx.annotation.RequiresExtension
 import androidx.pdf.PdfWriteHandle
 import java.io.File
+import java.io.IOException
 import java.util.Date
 import kotlin.math.min
 import kotlinx.coroutines.CoroutineScope
@@ -60,8 +61,17 @@ internal class Saves(private val desk: Desk, private val ground: Ground) {
   private var fails = 0
   private var isAsking = false
 
+  /** Whether it waits until what reads the PDF is there again. */
+  private var isWaking = false
+
+  /** Whether a save was asked for meanwhile. */
+  private var isAsked = false
+
   /** Says whether one is under way, or about to be. */
   fun isBusy(): Boolean = isWriting || after != null
+
+  /** Says whether something goes on by itself, until it's saved or has failed. */
+  fun isUnderWay(): Boolean = isBusy() || isWaking || main.hasCallbacks(again)
 
   /** Says whether everything is in the file. */
   fun isDone(): Boolean = !isBusy() && !isUnsaved
@@ -70,6 +80,8 @@ internal class Saves(private val desk: Desk, private val ground: Ground) {
   fun look() {
     calm()
     val sheet = desk.sheet
+    // Not only once there's something to save: a page you turn to would stay empty
+    if (!sheet.isGone()) sheet.show() else if (!isBusy()) wake()
     if (!sheet.isChanged() && !desk.isOnItsWay() && !isUnsaved) return
     val now = SystemClock.uptimeMillis()
     if (firstInk == 0L) firstInk = now
@@ -93,14 +105,10 @@ internal class Saves(private val desk: Desk, private val ground: Ground) {
   fun save(then: (() -> Unit)? = null) {
     if (then != null) after = then
     val sheet = desk.sheet
-    if (isWriting || sheet.isApplyEditsInProgress) return // the one under way does it
+    if (isWaking) isAsked = true
+    if (isWriting || isWaking || sheet.isApplyEditsInProgress) return // the one under way does it
     main.removeCallbacks(again)
-    if (desk.isOnItsWay() && waits < WAITS) {
-      waits++
-      main.postDelayed(again, SOON)
-      return
-    }
-    waits = 0
+    if (isWaiting()) return
     val undo = sheet.undo
     if (undo != null && (undo.isBusy || sheet.isStepping())) {
       main.postDelayed(again, SOON)
@@ -112,10 +120,66 @@ internal class Saves(private val desk: Desk, private val ground: Ground) {
       its?.invoke()
       return
     }
+    if (sheet.isGone()) {
+      isAsked = true
+      wake()
+      return
+    }
     isWriting = true
     isUnsaved = true
     ground.say(screen.getString(R.string.saving))
     if (undo == null) apply() else undo.before(::apply)
+  }
+
+  /**
+   * Has what reads the PDF start again, and then saves, if that was asked for.
+   *
+   * You can write on until then: nothing was taken from the page yet.
+   */
+  private fun wake() {
+    if (isWaking) return
+    isWaking = true
+    scope.launch {
+      val sheet = desk.sheet
+      val wrong = wrong { sheet.wake() }
+      val isNow = isAsked || after != null || !screen.isFront
+      isWaking = false
+      isAsked = false
+      if (isNow && wrong != null && (sheet.isChanged() || isUnsaved)) {
+        failed(wrong)
+      } else if (isNow) {
+        save()
+      }
+    }
+  }
+
+  /**
+   * Waits for what's still on its way to its page, and says whether it does, or has failed.
+   *
+   * What the ink library keeps for that long is put there without it (Sheet). If that can't be done
+   * either, it isn't saved, and says so: nothing you wrote is let go of silently.
+   */
+  private fun isWaiting(): Boolean {
+    if (!desk.isOnItsWay()) {
+      waits = 0
+      return false
+    }
+    waits++
+    // Once the screen is gone, the library hands nothing over anymore
+    val isGone = screen.isDestroyed
+    val isNow = waits == INK || isGone
+    val wrong = if (isNow) wrong { desk.sheet.give(isAll = after != null || isGone) } else null
+    val isOver = waits > WAITS
+    if (wrong == null && !isOver) {
+      main.postDelayed(again, SOON)
+      return true
+    }
+    waits = 0
+    // Here, what's still being drawn is in the next save. If you leave there is none
+    val isLast = after != null || !screen.isFront
+    if (wrong == null && !(isLast && desk.sheet.isDrawing())) return false
+    failed(wrong ?: IOException(screen.getString(R.string.not_saved)))
+    return true
   }
 
   private fun apply() {
@@ -150,10 +214,28 @@ internal class Saves(private val desk: Desk, private val ground: Ground) {
         handle.writeTo(out)
         out.fileDescriptor.sync()
       }
-      desk.paper.keep(part)
+      place(part)
     } finally {
       part.delete() // it's only still there if something went wrong
       wrong(handle::close)?.let { Log.w(TAG, "the library's own copy stays open", it) }
+    }
+
+  /** Moves it into its place. From then on that's what the library starts with, if it has to. */
+  @Suppress("MissingUseCall") // the library keeps it open
+  private suspend fun place(part: File): String? {
+    var start: ParcelFileDescriptor? = null
+    val name = desk.paper.keep(part) { start = opened(it) }
+    start?.let { desk.sheet.saved(it) }
+    return name
+  }
+
+  /** Opens it, or gives nothing: what was given to the PDF since the save before is kept then. */
+  private fun opened(file: File): ParcelFileDescriptor? =
+    try {
+      ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)
+    } catch (e: IOException) {
+      Log.w(TAG, "the save is there, but it can't be read", e)
+      null
     }
 
   private fun saved(other: String?) {
@@ -245,6 +327,9 @@ internal class Saves(private val desk: Desk, private val ground: Ground) {
     /** How long until it looks again, in ms, and how often: 10 seconds, on a device that slow. */
     private const val SOON = 50L
     private const val WAITS = 200
+
+    /** After how many of these a stroke is no longer waited for, but put on its page: 2 seconds. */
+    private const val INK = 40
 
     private const val MODE =
       ParcelFileDescriptor.MODE_READ_WRITE or

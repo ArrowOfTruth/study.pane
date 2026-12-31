@@ -2,6 +2,7 @@
 
 import os
 import re
+import zipfile
 from pathlib import Path
 from unittest import mock
 
@@ -69,8 +70,14 @@ class Run(Case):
         self.enterContext(mock.patch.dict(os.environ))
         for its in ('GITHUB_ACTIONS', 'PANE_MEASURED'):
             os.environ.pop(its, None)
+        given = ['integration', 'android', 'inside_film', '--apk', str(self.folder / 'x.apk')]
+        for name in ('assets/a', run.passed_tests.builder().MEASURES):
+            self.stops('need the one with them in it', run.main, given)
+            with zipfile.ZipFile(self.folder / 'x.apk', 'w') as z:
+                z.writestr(name, 'x')
+        self.assertEqual(self.started(*given), [['tablet.py', 'inside_film', *given[3:]]])
         self.stops('only for GitHub', run.main, ['smoke', 'windows', 'a', 'b'])
-        self.stops('for measuring', run.main, ['integration', 'android'])
+        self.stops('they run inside the app', run.main, ['integration', 'android'])
         self.stops('has no test nope', run.main, ['functional', 'windows', 'nope'])
         self.stops('has no part nope', run.main, ['unit', 'nope'])
         self.stops('Never here', run.main, ['local', 'clean', 'windows'])

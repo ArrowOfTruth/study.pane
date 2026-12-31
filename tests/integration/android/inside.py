@@ -1,4 +1,7 @@
-"""Tests that run inside the app itself (the Kotlin here), in the app that's made for measuring.
+"""Tests that run inside the app itself (the Kotlin here), in a build that has them in it.
+
+That build never goes out: tools/build/build_app.py --measured. With PANE_MEASURED it's
+measured too.
 
 They hand it what a finger or Android gives it only now and then: a call that comes in, a vid
 that's broken, a save that fails. Part of tablet.py, which runs them.
@@ -46,8 +49,10 @@ def over() -> None:
 def helps() -> None:
     """Do what an app may not do itself, such as switching the Wi-Fi off, when its test asks."""
     if asked := sh(f'cat {ASKS} 2>/dev/null').split():
-        adb(*asked)
-        sh(f'rm {ASKS}')
+        try:
+            adb(*asked)
+        finally:  # or the next test would ask it too
+            sh(f'rm {ASKS}')
 
 
 def test(
@@ -92,7 +97,48 @@ INSIDE = [
     *(test(name, begun) for name in ('hearing', 'toolbox', 'unlikely', 'between', 'setting')),
     *(
         test(name, begun)
-        for name in ('late', 'rubs', 'moves', 'moved', 'behind', 'fitted', 'sent')
+        for name in (
+            'late',
+            'rubs',
+            'moves',
+            'moved',
+            'behind',
+            'fitted',
+            'sent',
+            'soon',
+            'kept',
+            'handing',
+            'raced',
+            'resized',
+        )
+    ),
+    *(
+        test(name, begun)
+        for name in (
+            'ended',
+            'later',
+            'lead',
+            'cut',
+            'meantime',
+            'meantime_tools',
+            'meantime_long',
+            'lent',
+            'elsewhere',
+            'gone',
+            'gone_long',
+            'written',
+            'written_long',
+            'anew',
+            'lost',
+            'parts',
+            'parts_long',
+            'giving',
+            'giving_anew',
+            'shades',
+            'shades_long',
+            'reads',
+            'reads_long',
+        )
     ),
     *(test(name, begun) for name in ('cost_pens', 'cost_pencil', 'cost_steps', 'cost_names')),
 ]

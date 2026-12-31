@@ -1,0 +1,86 @@
+# A release, and nothing else is one: a push to the branch release. What goes out is what passed every test in .github/workflows/tests.yml, not made again here. tools/release/may_be_released.py says what it asks for
+name: 'Release the study pane'
+run-name: 'release: the code of @${{ github.sha }}'
+# Nothing else starts it, and that's on purpose: not a person, not another branch, not a tag. tests/unit/tools/test_release_flow.py sees to it. To try it: kind rehearsal in tests.yml
+on:
+  push:
+    branches: [release]
+concurrency:
+  group: release
+  cancel-in-progress: false # one that's under way always ends
+permissions:
+  contents: read # to get the code
+  actions: read # to get the packages from the run that tested them
+  statuses: read # to see that they passed
+env:
+  PYTHONUTF8: 1
+
+jobs:
+  ready: # it has no key and can only read
+    name: 'see whether this commit may be released, and get its packages ready'
+    if: github.repository == 'ArrowOfTruth/study.pane'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - name: get the code, with every commit and tag
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: see whether it may be released, and get its packages ready
+        uses: ./.github/actions/ready
+        with:
+          was: '${{ github.event.before }}'
+          token: '${{ github.token }}'
+
+  release: # only here is the key that tablets know the app by: the environment gives it to no other branch. An approval that the environment asks for comes before this job
+    name: "sign the app, release the new version, and renew the readme's pictures"
+    needs: ready
+    if: github.event_name == 'push' && github.ref == 'refs/heads/release'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    environment: packages
+    permissions:
+      actions: read # to get what the first job made ready
+      contents: write # to release the pane, and to renew the branch with the readme's pictures
+    steps:
+      - name: get the code, with every commit and tag, to say what changed in the release
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: set up Python as before
+        uses: ./.github/actions/latest
+        with:
+          node: 'false'
+      - name: set up only what signing needs, which is Java and Android's build tools
+        uses: ./.github/actions/android
+        with:
+          sign: 'true'
+      - name: get what goes out, which is there for 14 days
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run download "$GITHUB_RUN_ID" -R "$GITHUB_REPOSITORY" -n ready-to-go-out -D ready || { echo "::error::This was approved after more than 14 days, and what goes out is gone. Nothing was released. Have every test run on this commit once more (tools/release/github.py final), and then start all of this run again: it has a new version then, which needs a new approval."; exit 1; }
+      - name: sign the app, and release both
+        env:
+          KEY: ${{ secrets.PANE_KEY }}
+          PASSWORD: ${{ secrets.PANE_KEY_PASSWORD }}
+          PANE_KEYS: ${{ runner.temp }}/keys
+          PANE_AWAY: ${{ runner.temp }}/away
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [ -n "$KEY" ] || { echo "The key isn't on GitHub, so nothing is released."; exit 1; }
+          umask 077
+          mkdir "$PANE_KEYS"
+          printf %s "$KEY" | base64 -d > "$PANE_KEYS/study.pane.jks"
+          printf %s "$PASSWORD" > "$PANE_KEYS/password.txt"
+          python3 tools/build/build_app.py --sign ready/app/unsigned.apk --out ready/packages
+          rm -rf "$PANE_KEYS"
+          python3 tools/build/package.py release ready/packages
+      - name: put the readme's pictures in the branch release-readme-pictures, in place of the last version's
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh auth setup-git # Git asks gh for the token, which only this step has
+          python3 tools/release/pictures.py send ready/show

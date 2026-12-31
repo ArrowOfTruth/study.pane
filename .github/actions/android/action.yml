@@ -11,7 +11,7 @@ inputs:
     description: only what signing needs, which is Java and Android's build tools, straight from where they're made
     default: 'false'
   lint:
-    description: the newest Android Lint too, which is in Android's command line tools
+    description: Android Lint too, which is in Android's command line tools
     default: 'false'
 runs:
   using: composite
@@ -59,7 +59,15 @@ runs:
     - name: begin to install what the tests need (pymupdf and pillow)
       if: inputs.sign != 'true'
       shell: bash # this too: the last step waits for it
-      run: (pip install -q -r tests/helpers/requirements.txt > "$RUNNER_TEMP/pip.txt" 2>&1; echo $? > "$RUNNER_TEMP/pip.over") &
+      run: (pip install -q --no-deps -r tests/helpers/requirements.txt > "$RUNNER_TEMP/pip.txt" 2>&1; echo $? > "$RUNNER_TEMP/pip.over") &
+    - name: make Android's folders this computer's user's, so what an earlier run kept can be unpacked
+      if: inputs.sign != 'true'
+      shell: bash
+      # they come with GitHub's computers, and are root's. Unpacking into them put every file there and still counted as failed (found 2026.12.30), so each branch kept its own 2.5 GB again
+      run: |
+        for part in build-tools platforms platform-tools emulator system-images; do
+          [ ! -e "$ANDROID_HOME/$part" ] || sudo chown -R "$(id -u):$(id -g)" "$ANDROID_HOME/$part"
+        done
     - name: get Android's tools from an earlier run
       id: kept # from an earlier run, in GitHub's free storage, so a slow download from Google holds nothing up
       if: inputs.sign != 'true'
@@ -86,15 +94,17 @@ runs:
       with:
         path: '${{ steps.what.outputs.paths }}'
         key: '${{ steps.what.outputs.key }}'
-    - name: get the newest Android Lint
+    - name: get Android Lint
       if: inputs.lint == 'true'
       shell: bash
+      env:
+        VERSION: '${{ steps.ask.outputs.lint }}'
       # GitHub's computers have one from years ago (12.0, when 24.0 was out), which finds faults that aren't there. It can't take its own place while it runs, so the new one is made beside it
       run: |
         mkdir -p "$RUNNER_TEMP/lint" && cp -r "$ANDROID_HOME/licenses" "$RUNNER_TEMP/lint/"
-        "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$RUNNER_TEMP/lint" "cmdline-tools;latest" < /dev/null | tail -1
+        "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$RUNNER_TEMP/lint" "cmdline-tools;$VERSION" < /dev/null | tail -1
         rm -rf "$ANDROID_HOME/cmdline-tools/latest"
-        mv "$RUNNER_TEMP/lint/cmdline-tools/latest" "$ANDROID_HOME/cmdline-tools/latest"
+        mv "$RUNNER_TEMP/lint/cmdline-tools/$VERSION" "$ANDROID_HOME/cmdline-tools/latest"
         cat "$ANDROID_HOME/cmdline-tools/latest/source.properties"
     - name: wait until what the tests need is installed
       if: inputs.sign != 'true'

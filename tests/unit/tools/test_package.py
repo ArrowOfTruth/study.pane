@@ -66,27 +66,13 @@ class Installer(Case):
 
     def test_another_electron_builder(self) -> None:
         """Another electron builder."""
-
-        def does(words: list[str]) -> None:
-            self.assertIn('--package-lock-only', words)
-            parts = {'x': {'integrity': 'y', 'deprecated': 'z', 'funding': 'z'}}
-            file = Path(where[0]) / 'package-lock.json'
-            file.write_text(json.dumps({'packages': parts}))
-
-        where: list[str] = []
-
-        def run(a: list[str], cwd: str, check: bool) -> None:
-            where.append(cwd)
-            Programs(does).run(a, check=check)
-
-        self.instead(package.subprocess, run=run)
+        parts, asked = {'packages': {'x': {'integrity': 'y'}}}, list[str]()
+        self.instead(package.updates, npm_lock=lambda asks, _: asked.append(asks) or parts)
         package.main(['lock', '2.0.0'])
         its = self.folder / 'installer'
         self.assertIn('"electron-builder": "2.0.0"', (its / 'package.json').read_text())
-        self.assertEqual(
-            json.loads((its / 'package-lock.json').read_text()),
-            {'packages': {'x': {'integrity': 'y'}}},
-        )
+        self.assertEqual(asked, [(its / 'package.json').read_text()])
+        self.assertEqual(json.loads((its / 'package-lock.json').read_text()), parts)
 
     def test_it_is_tried_only_on_githubs_computers(self) -> None:
         """It is tried only on GitHubs computers."""
@@ -166,21 +152,42 @@ class Release(Case):
 
         self.programs = Programs(does)
         self.put(APP, b'the app')
-        self.put('windows.json', '{"version": "1.2.3"}')
+        self.put('windows.json', '{"version": "2026.1206.917", "pane": "p"}')
         self.instead(package.subprocess, run=self.programs.run)
-        self.instead(package, made=lambda: {'pane': 'p', 'app': 'a'}, history=lambda _: 'what')
         self.instead(
-            package.tested,
-            builder=lambda: SimpleNamespace(signer=lambda _: 'k', SIGNER='k', version=lambda _: 7),
+            package,
+            made=lambda: {'pane': 'p', 'app': 'a'},
+            history=lambda x: f'## {x}\n\nwhat\n\n## before\n\nmore',
+            released=lambda: self.tags,
+            git=lambda *_: f'{self.tip}\trefs/heads/release',
         )
-        self.enterContext(mock.patch.dict(os.environ, GITHUB_SHA='abc'))
+        self.tags = ['v2026.12.05.1200']
+        self.tip = 'abc'
+        self.signer, self.lacks = 'k', ''
+        its = SimpleNamespace(
+            signer=lambda _: self.signer,
+            SIGNER='k',
+            version=lambda _: 7,
+            check=lambda _: self.lacks,
+        )
+        self.instead(package.tested, builder=lambda: its)
+        self.enterContext(
+            mock.patch.dict(
+                os.environ,
+                GITHUB_SHA='abc',
+                GITHUB_REF='refs/heads/release',
+                GITHUB_EVENT_NAME='push',
+            )
+        )
 
     def test_the_first_one(self) -> None:
         """The first one."""
         package.main(['release', str(self.folder)])
         said = json.loads((self.folder / SAYS).read_text())
-        self.assertEqual((said['version'], said['windows']), (7, {'version': '1.2.3'}))
-        self.assertEqual(len(self.programs.with_('create', '--latest')), 1)
+        self.assertEqual((said['version'], said['windows']['version']), (7, '2026.1206.917'))
+        made = self.programs.with_('create', '--latest')
+        self.assertEqual([x[3] for x in made], ['v2026.12.06.0917'], 'as its installer')
+        self.assertIn('what', (self.folder / 'notes.md').read_text())
         self.assertTrue(re.search(r'is the latest now\.$', self.printed.getvalue().strip()))
 
     def release(self, *there: str) -> list[str]:
@@ -229,10 +236,65 @@ class Release(Case):
 
     def test_an_app_with_another_key_is_never_released(self) -> None:
         """An app with another key is never released."""
-        its = SimpleNamespace(signer=lambda _: 'another', SIGNER='k')
-        self.instead(package.tested, builder=lambda: its)
+        self.signer = 'another'
         self.stops('Nothing was released', package.main, ['release', str(self.folder)])
         self.assertEqual(self.programs.ran, [])
+
+    def refused(self, says: str, **how: str) -> None:
+        """Check that nothing goes out, and that it says why."""
+        with mock.patch.dict(os.environ, how):
+            self.stops(says, package.main, ['release', str(self.folder)])
+        self.assertFalse(self.programs.with_('create'))
+
+    def test_only_a_push_to_release_releases(self) -> None:
+        """Not main, another branch, a tag, a person, a schedule, or this computer."""
+        only = 'Only a push to the branch release'
+        for ref in (
+            'refs/heads/main',
+            'refs/heads/feat/release-by-itself-sfa3nnec',
+            'refs/heads/release/2026.12.06',
+            'refs/tags/release',
+            'refs/pull/1/merge',
+            '',
+        ):
+            self.refused(only, GITHUB_REF=ref)
+        for event in ('workflow_dispatch', 'schedule', 'pull_request', 'workflow_run', ''):
+            self.refused(only, GITHUB_EVENT_NAME=event)
+
+    def test_an_old_run_that_is_started_again(self) -> None:
+        """Release has moved on, or is gone: the older version doesn't go out as the newest."""
+        self.tip = 'def4567890123'
+        self.refused('The branch release is at def456789012 now')
+        self.instead(package, git=lambda *_: '')
+        self.refused('is at nothing now')
+
+    def test_other_packages_than_this_commits(self) -> None:
+        """What was made of other code, and what's older than what's out, never goes out."""
+        self.lacks = 'is of other code'
+        self.refused('The app is of other code')
+        self.lacks = ''
+        self.tags = ['v2026.12.06.0917', 'v2026.12.05.1200']
+        self.refused("v2026.12.06.0917 isn't newer than v2026.12.06.0917")
+        self.put('windows.json', '{"version": "2026.1207.1", "pane": "another"}')
+        self.refused("The installer is of other code than this commit's")
+
+    def test_a_rehearsal_ends_before_it_goes_out(self) -> None:
+        """It looks at everything, wherever it runs, and says what would go out."""
+        self.signer = 'nobody'
+        self.put(SETUP, b'the installer')
+        lasts: tuple[dict[str, object], ...] = ({}, {'pane': 'p', 'app': 'a'})
+        for last in lasts:
+            self.last = last
+            with mock.patch.dict(os.environ, GITHUB_REF='refs/heads/a', GITHUB_EVENT_NAME='x'):
+                package.main(['rehearse', str(self.folder)])
+        said = self.printed.getvalue()
+        self.assertEqual(said.count('A release would be v2026.12.06.0917 now.'), 2)
+        self.assertIn('v2026.12.06.0917\n\nwhat\n', said)
+        self.assertNotIn('more', said)
+        self.assertIn('Nothing in the packages changed', said)
+        self.assertEqual({x[2] for x in self.programs.ran}, {'download'})
+        self.lacks = 'is of other code'
+        self.stops('Nothing was released', package.main, ['rehearse', str(self.folder)])
 
     def test_github_says_no(self) -> None:
         """Github says no."""
