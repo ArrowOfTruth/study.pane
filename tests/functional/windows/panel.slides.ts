@@ -177,6 +177,23 @@ export const run: WindowTest['run'] = async t => {
     say(await isNew(), "and it's drawn again after the first");
 
     await swiped();
+    // a hidden window is drawn about once a second, and only then says it scrolled
+    await js(
+      m,
+      `(window.glides=new Promise(done=>under.addEventListener('touchend',()=>{
+        let n=0;const on=setInterval(()=>{
+          under.dispatchEvent(new Event('scroll'));
+          if(++n<20&&under.isConnected)return;
+          clearInterval(on);done(under.isConnected)},40)})),1)`,
+    );
+    fingers('touchEnd');
+    say(
+      await js<boolean>(m, 'glides'),
+      'a list that glides on after the finger is up does so',
+    );
+    say(await isNew(), "and it's drawn again once the list is at rest");
+
+    await swiped();
     await js(m, 'under.replaceChildren()');
     const lifted = Date.now();
     fingers('touchEnd');
