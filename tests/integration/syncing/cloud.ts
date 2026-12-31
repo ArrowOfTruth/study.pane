@@ -52,7 +52,7 @@ async function same(t: TestContext, more: Partial<Rules> = {}) {
 function fails(
   t: TestContext,
   on: Memory,
-  name: 'at' | 'list' | 'since' | 'remove',
+  name: 'at' | 'list' | 'since' | 'remove' | 'upload',
   e: Error,
   times = 1,
 ) {
@@ -444,6 +444,17 @@ void test('what goes up can come through damaged, and what is taken away can be 
   fails(t, drive, 'remove', new Missing());
   await c.run();
   assert.equal('k/b.md' in there(), false);
+});
+
+void test("what can't go up stays as it is here, is told, and goes up the next time", async t => {
+  const {c, drive, at, there} = await same(t);
+  fs.writeFileSync(at('k/a.md'), 'mine');
+  fails(t, drive, 'upload', new Trouble('offline'));
+  await assert.rejects(c.run(), /^Error: offline$/);
+  assert.equal(fs.readFileSync(at('k/a.md'), 'utf8'), 'mine');
+  assert.equal(there()['k/a.md'], 'a');
+  await c.run();
+  assert.equal(there()['k/a.md'], 'mine');
 });
 
 void test('it waits as long as OneDrive says, stops when it is told to, and gives up when that never ends', async t => {

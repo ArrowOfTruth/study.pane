@@ -158,7 +158,7 @@ internal class Panel(private val on: Inside) {
     Its(theirs).call("tell", "", NONE)
     on.wait("the main one in front") { screen.on() }
     Its(theirs).call("tell", "", NONE)
-    ask("shut", CARDS)
+    screen.run("pane.back('$CARDS')") // as "Bring it back here" does
     on.wait("it's closed") { !isOpen(CARDS) }
     gone(cards)
     val calendar = over(CALENDAR)
