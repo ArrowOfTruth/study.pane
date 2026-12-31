@@ -17,6 +17,10 @@ A release is a push to the branch release, which always is at the version that's
 - it's in main, or was marked so main can have it: nothing in it was risky, or the human developer
   said yes to it (risky.py). That's where a person decides, also for an urgent correction. What's
   in main can go out by itself.
+- a night has judged how much of this very code the tests reach, and it was enough (judged.py).
+  What can't wait, by the footer Urgent or Security, goes out without that, but a newer part only
+  when it corrects a known flaw. The next night judges it then, and until one finds enough,
+  nothing else can be released.
 - no test had to be tried a second time, unless why it does is known (tests/helpers/
   known.tries.json).
 - the last version is a day old, unless something could be lost until this is out, or it corrects
@@ -27,15 +31,14 @@ A release is a push to the branch release, which always is at the version that's
 import datetime as dt
 import json
 import re
-import subprocess
 import sys
 from pathlib import Path
-from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'build'))
 import installed
+import judged
 import package
-from repo import PANE, REPO, git
+from repo import PANE, REPO, api, forward, git
 from where import utf8
 
 READY = (
@@ -48,25 +51,10 @@ BRANCH = 'release'
 NONE = '0' * 40
 SAME = "nothing that's installed changed since"
 UNSAID = "it isn't in main, and nobody said that main can have it"
+UNJUDGED = 'the tests may not reach enough of it'
 DAILY = 'there is one release a day at most, and the last one is'
 DAY = dt.timedelta(days=1)
 KNOWN = PANE / 'tests/helpers/known.tries.json'
-
-
-def api(path: str) -> Any:  # noqa: ANN401 - whatever GitHub answers
-    """Ask GitHub, and return nothing when it doesn't know."""
-    p = subprocess.run(['gh', 'api', f'repos/{REPO}/{path}'], capture_output=True, check=False)
-    return json.loads(p.stdout.decode('utf-8')) if not p.returncode else None
-
-
-def forward(old: str, new: str) -> bool:
-    """Say whether a commit has everything that another has. One that isn't here has nothing."""
-    p = subprocess.run(
-        ['git', '-C', str(PANE), 'merge-base', '--is-ancestor', old, new],
-        capture_output=True,
-        check=False,
-    )
-    return p.returncode == 0
 
 
 def allowed(commit: str) -> bool:
@@ -94,9 +82,7 @@ def now() -> dt.datetime:
 def too_soon(tag: str, new: str) -> bool:
     """Say whether the last version is less than a day old, and nothing since can't wait."""
     made = dt.datetime.strptime(tag, 'v%Y.%m.%d.%H%M').replace(tzinfo=dt.UTC)
-    since = f'{tag}..{new}'
-    waits = not any(package.footers(x, since, git) for x in (package.URGENT, package.SECURITY))
-    return now() - made < DAY and waits
+    return now() - made < DAY and not judged.cannot_wait(new)
 
 
 def passed(commit: str) -> tuple[int, str, str]:
@@ -140,6 +126,8 @@ def wrong(new: str, old: str) -> tuple[str, list[str]]:
     out += [why] if why else []
     if run and (again := tried_again(run)):
         out.append(f'tried a second time, and nobody knows why: {", ".join(again)}')
+    if not judged.goes_without(new) and (why := judged.wrong(new)):
+        out.append(f'{UNJUDGED}: {why}')
     tag = installed.last(new)
     if tag and version and version <= tag[1:]:
         out.append(f"its packages, {version}, aren't newer than {tag[1:]}, which is out")
@@ -168,7 +156,9 @@ def main(a: list[str]) -> None:
         sys.exit(__doc__)
     new = git('rev-parse', f'{a[0]}^{{commit}}')
     version, why = wrong(new, a[1] if len(a) == 2 else stands(installed.last(new)))
-    if len(a) == 1 and (later := [x for x in why if x.startswith((SAME, DAILY, UNSAID))]):
+    if len(a) == 1 and (
+        later := [x for x in why if x.startswith((SAME, DAILY, UNSAID, UNJUDGED))]
+    ):
         for x in later:
             print(f'A release would be refused, since {x}. The rest is rehearsed all the same.')
         why = [x for x in why if x not in later]

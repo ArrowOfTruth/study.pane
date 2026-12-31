@@ -11,6 +11,9 @@
     it can't be told what a newer part corrects      it counts as security
     other newer parts                                none: they come along with the next one
     only tests, tools, or words changed              none
+    no night found that the tests reach enough of    none yet, since it would be refused
+    this very code (judged.py)                       (may_be_released.py), but for what's urgent
+                                                     and what corrects a known security fault
 
 Whether a newer part corrects a security fault, and how far that can be trusted:
 
@@ -24,6 +27,10 @@ Whether a newer part corrects a security fault, and how far that can be trusted:
 - Google and JetBrains say nothing a program can read about a version of a library. So a newer one
   counts as security, whatever it is.
 - esbuild and Android's build tools make the packages and aren't on a device, so they never count.
+
+A newer part is only in place once it has been out for 3 days, or was let in with the human
+developer's yes (updates.py). So one that corrects something is offered at once from then on, and
+not before. While it waits, this says so, and how it's let in. It lets nothing in by itself.
 
 It decides nothing. What may be released, may_be_released.py says, and what needs the human
 developer's yes before main has it, risky.py.
@@ -39,6 +46,7 @@ from urllib.parse import quote
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'build'))
 import installed
+import judged
 import package
 import updates
 from repo import git
@@ -73,8 +81,9 @@ def notes_say(was: str, now: str) -> str | None:
         return None
     between = [v for v in notes if low < updates.order(v) <= high and updates.finished(v)]
     lines = [x.strip('* ') for v in between for x in notes[v].splitlines() if x[:1] == '*']
-    said = [x for x in lines if SAFER.search(x)]
-    return re.sub(r'\s*(\[#|<sup).*', '', said[0]) if said else ''
+    said = [re.sub(r'\s*(\[#|<sup).*', '', x) for x in lines if SAFER.search(x)]
+    named = [x for x in said if re.search(judged.FLAW, x)]  # a release can go by that (judged.py)
+    return (named or said or [''])[0]
 
 
 def corrects(part: str, was: str, now: str) -> str:
@@ -120,7 +129,23 @@ def offers(at: str | None, day: str, why: Callable[..., str] | None = None) -> l
             if today
             else (TODAY, 'our own code changed')
         )
-    return out
+    if all(x == NOT for x, _ in out) or goes_without(tag, commit, at, why or corrects):
+        return out
+    waits = judged.wrong(commit)
+    return [(NOT, f'not yet, since {waits}'), *((NOT, x) for _, x in out)] if waits else out
+
+
+def goes_without(tag: str, commit: str, at: str | None, why: Callable[..., str]) -> bool:
+    """Say whether something in it can't wait for a night to judge what the tests reach.
+
+    A newer part that's in no commit yet counts when it corrects a known flaw: the check that
+    takes it in writes the footer that says so.
+    """
+    new = {part for part, _, _ in (installed.newer(commit, None) if at is None else [])}
+    return judged.goes_without(commit) or any(
+        part in new and judged.known_flaw(why(part, was, now))
+        for part, was, now in installed.newer(tag, at)
+    )
 
 
 def says(its: list[Offer]) -> str:
@@ -142,6 +167,20 @@ def not_in_main() -> list[str]:
     return package.named(installed.newer('HEAD', None))
 
 
+def waiting() -> list[str]:
+    """Return the newer parts that wait for their 3 days, and would be a reason for a release."""
+    out: list[str] = []
+    for kind in ('electron', 'libraries'):  # what's on a device
+        found = updates.versions(kind)
+        now = {name: v for _, name, v, _ in found.parts}
+        out += [f"it can't be told what waits: {x}" for x in found.wrong]
+        for part, version, day in found.waits:
+            if why := corrects(part, now[part], version):
+                ends = f'{day + updates.WAIT:%Y.%m.%d %H:%M} UTC' if day else 'it is let in'
+                out.append(f'{part}, from {now[part]} to {version}, until {ends}: {why}')
+    return out
+
+
 def main(a: list[str]) -> None:
     """Say it."""
     if len(a) > 1 or a[:1] == ['--help']:
@@ -151,6 +190,10 @@ def main(a: list[str]) -> None:
     if at is None and (its := not_in_main()):
         print("\nNot in the code yet, so it can't be released as it is. A check takes them in:\n")
         print('\n'.join(f'- {x}' for x in its))
+    if at is None and (its := waiting()):
+        print("\nWaits for its 3 days, or for the human developer's yes to go in now:\n")
+        print('\n'.join(f'- {x}' for x in its))
+        print('\nWith that yes: python tools/build/updates.py let-in <name> <version> <why> <yes>')
     print(f'\n{package.history("").split("\n\n## ", 1)[0]}')
 
 

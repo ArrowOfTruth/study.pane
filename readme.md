@@ -165,7 +165,7 @@ Each folder has a readme that says what belongs in it.
 A course is a folder with `agent/course/course.json` in it, beside the other courses. `apps/shared/kinds.json` says what kinds of files it can have, and where. To see one, make the six made-up courses that the tests use (needs Python and FFmpeg):
 
 ```
-python -m pip install -r tests/helpers/requirements.txt
+python -m pip install --no-deps -r tests/helpers/requirements.txt
 python tests/helpers/made.up/made_up.py
 ```
 
@@ -202,6 +202,8 @@ Every test is in the folder of its type. What it needs (`linux`, `windows`, `tab
 
 `python tests/helpers/covered.py here` and `report` show how many of the branches the tests reach, file by file, and `missing <file>` which ones they don't. c8, JaCoCo, and coverage.py measure it. `python tools/code.standards/standards.py coverage --since <commit>` then judges it: at least 90% in each language, no less than at the last release, and every new or changed line reached.
 
+GitHub measures it at night, when the code changed. A release takes only code that a night has judged so. A correction that can't wait goes out without it, and is judged the night after.
+
 ## How a new version comes out
 
 | Branch    | What's in it                                                           |
@@ -212,15 +214,15 @@ Every test is in the folder of its type. What it needs (`linux`, `windows`, `tab
 GitHub shows `release` first, so what you see there is the version you can download. Work goes to `main`, not to `release`: `git switch main`.
 
 1. Each change has a small branch of its own, and goes into `main` once the tests it touches have passed. A risky one also needs a person's yes, after they've seen it: one about how your writing, progress, or settings are saved and synced, about signing in, about updates and releases, one that takes out or loosens a test, or one with a part that wasn't used before. [A program decides](tools/release/readme.md) which ones those are.
-2. Every night, GitHub runs every test on `main`.
-3. When something changed that's installed on a device, a commit of `main` is picked, and every test runs on that very code.
+2. Every night, GitHub runs every test on `main`, and judges how much of the code they reach.
+3. When something changed that's installed on a device, a commit of `main` is picked whose code a night has judged, and every test runs on that very code.
 4. When all of them passed, `release` moves forward to that commit, at most once a day unless something could be lost or it corrects a security fault. GitHub then signs the Android app, tags the version, and puts it out.
 
 An urgent correction starts from `release`, and goes into `main` as well. [`changelog.md`](changelog.md) says what changed in each version, and what isn't out yet.
 
-## Always the newest
+## Always the newest, after 3 days
 
-On purpose, nothing is fixed to a version. A check of a change, and each night, starts by taking the newest of everything: GitHub's computers, Java, Python, and Node by name, and Electron, Google's libraries, and the build tools with `tools/build/updates.py`. The tests then run on just that, so a new version that breaks something never gets into a release, and what's in use stays as it is. If the pane can't be made to work with it, just that version is left out until there's a newer one (`updates.py hold`).
+On purpose, nobody picks a version. A check of a change, and each night, starts by taking the newest of everything that has been out for 3 days, with `tools/build/updates.py`: Electron, Google's libraries, the build tools, what checks the code, and Java, Python, and Node. By then, a version that was tampered with, or that breaks things, has mostly been found and taken away. The day comes from its maker's own server. The tests then run on just that, so a new version that breaks something never gets into a release, and what's in use stays as it is. If the pane can't be made to work with it, just that version is left out until there's a newer one (`updates.py hold`). A version that corrects a security flaw can be let in at once, once it's approved (`updates.py let-in`), and `updates.py flaws` says which known flaws there are in what's used. GitHub's own computers, and what they get from Ubuntu, can't wait: GitHub updates them itself.
 
 ## License
 

@@ -99,6 +99,7 @@
       "github": ["linux", "reliability"],
       "install_update_uninstall": ["linux", "installation"],
       "installed": ["linux", "reliability"],
+      "judged": ["linux", "reliability"],
       "kit": ["linux", "reliability"],
       "may_be_released": ["linux", "security"],
       "offer": ["linux", "security"],
@@ -125,6 +126,7 @@
       "tools/release/find_private.py": ["linux", "security"],
       "tools/release/github.py": ["linux"],
       "tools/release/pictures.py": ["linux"],
+      "tools/code.standards/standards.py": ["linux"],
       "tests/helpers/passed_tests.py": ["linux"]
     },
     "integration/syncing": {
@@ -159,6 +161,9 @@
       "inside_between": ["tablet"],
       "inside_setting": ["tablet"],
       "inside_late": ["tablet", "reliability"],
+      "inside_handing": ["tablet", "reliability"],
+      "inside_raced": ["tablet", "reliability"],
+      "inside_resized": ["tablet", "reliability"],
       "inside_soon": ["tablet", "reliability"],
       "inside_kept": ["tablet", "reliability"],
       "inside_rubs": ["tablet", "reliability"],

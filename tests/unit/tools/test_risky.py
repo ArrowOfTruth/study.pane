@@ -235,6 +235,12 @@ class Change(Commits):
         self.one('tools/code.standards/standards.lock.json', '{"d": {}}', 'd is new')
         self.one('tools/code.standards/standards.txt', '# x\nruff==1\n', 'ruff is new')
         self.git('checkout', '-q', '-f', self.main)
+        name = 'tools/build/set.up.json'
+        was = self.commit('build: a', **{name: '{"Node": "26.1.0"}'})
+        now = self.commit('build: b', **{name: '{"Node": "26.2.0"}'})
+        self.assertEqual(risky.risks(now, was), [], 'a newer Node')
+        now = self.commit('build: c', **{name: '{"Node": "26.2.0", "Go": "1"}'})
+        self.assertIn(('parts', name, 'Go is new'), risky.risks(now, was))
         name = 'tools/build/get_program.py'
         was = self.commit('build: a', **{name: "VERSION = '1.0'\nx = 1\n"})
         now = self.commit('build: b', **{name: "VERSION = '1.1'\nx = 1\n"})
@@ -262,6 +268,26 @@ class Change(Commits):
         self.assertNotEqual(risky.name_of(other, risky.start(other)), name, 'an old yes')
         spaces = self.commit('fix: z', **{SAVES: '// first\n' + text.replace('= 20;', '=  21;')})
         self.assertNotEqual(risky.name_of(spaces, risky.start(spaces)), name, 'also by a space')
+
+    def test_a_yes_stays_when_the_changelog_is_written(self) -> None:
+        """A check writes changelog.md after the yes. Only that file is left out of the name."""
+
+        def name(**its: str) -> str:
+            self.git('checkout', '-q', '-f', self.main)
+            change = self.commit('fix: x', **{SAVES: 'export const keep = 2;\n', **its})
+            return risky.name_of(change, self.main)
+
+        was = name()
+        self.assertEqual(name(**{'changelog.md': '# Changelog\n\n- x\n'}), was)
+        others = ('a/changelog.md', 'changelog.md.txt', 'changelog.mdx', 'my.changelog.md')
+        names = {name(**{'changelog.md': '- x\n', f: '- x\n'}) for f in (*others, 'readme.md')}
+        self.assertEqual(len(names - {was}), len(others) + 1, 'each is another change')
+        other = name(**{'changelog.md': '- x\n', SAVES: 'export const keep = 3;\n'})
+        self.assertNotEqual(other, was, 'one more character anywhere else')
+        self.git('checkout', '-q', '-f', self.main)
+        only = self.commit('docs: x', **{'changelog.md': '- x\n'})
+        self.assertRegex(risky.name_of(only, self.main), r'^[0-9a-f]{20}$')
+        self.assertEqual(risky.risks(only, self.main), [])
 
     def test_commands(self) -> None:
         """What each says, and that something risky ends it with an error."""

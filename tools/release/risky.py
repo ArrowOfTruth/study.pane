@@ -4,7 +4,8 @@
         where. Left out: the commit here, since it left main. It ends with an error when there is
         anything
     python tools/release/risky.py name [<commit> [<since>]]    the name of that very change. A yes
-        is for that: it stays the same when the change is only moved onto a newer main
+        is for that: it stays the same when the change is only moved onto a newer main, and when
+        changelog.md is written, which github.py check does after a yes
     python tools/release/risky.py past <how many>    how many of main's last commits it would have
         held back, each by itself, and by which rule
 
@@ -48,6 +49,9 @@ TESTS = SAYS['tests']
 NAMES = [re.compile(x) for x in TESTS['names']]
 CHECKS, EXCEPTIONS = re.compile(TESTS['checks']), re.compile(TESTS['exceptions'])
 LINES = {rule: [re.compile(x) for x in its.get('lines', [])] for rule, its in RULES.items()}
+# what no name of a change goes by: this one file. It comes from the commits' titles by itself, and
+# one that was written by hand is refused (changelog.py)
+WRITTEN = 'changelog.md'
 PRODUCT = ('apps/', 'course.data/')  # where the rules' lines are looked for
 QUOTED = re.compile(r"""'(?:[^'\\\n]|\\.)*'|"(?:[^"\\\n]|\\.)*\"""")
 UNKNOWN = 'no line of the list has it'
@@ -84,7 +88,7 @@ def named(name: str, text: str) -> set[str] | None:
         return {k for x, v in its.items() if x.endswith('ependencies') for k in v}
     if file == 'package-lock.json':
         return {k for k in json.loads(text or '{}').get('packages', {}) if k}
-    if file == 'standards.lock.json':
+    if file in ('standards.lock.json', 'set.up.json'):
         return set(json.loads(text or '{}'))
     return None
 
@@ -281,10 +285,14 @@ def risks(commit: str, since: str) -> list[Risk]:
 
 
 def name_of(commit: str, since: str) -> str:
-    """Return the name of a change: the same wherever in the files it stands, and only then."""
+    """Return the name of a change: the same wherever in the files it stands, and only then.
+
+    Only what's in changelog.md isn't looked at (WRITTEN).
+    """
     how = ('--no-ext-diff', '--no-textconv', '--no-renames', '--no-color', '--full-index')
     how = (*how, '--binary', '-U3', '--diff-algorithm=myers', '--src-prefix=a/', '--dst-prefix=b/')
-    text = git('-c', 'core.quotepath=on', 'diff', *how, since, commit)
+    all_ = ('--', ':(top)', f':(top,exclude,literal){WRITTEN}')
+    text = git('-c', 'core.quotepath=on', 'diff', *how, since, commit, *all_)
     text = re.sub(r'(?m)^@@ .*$', '@@', text)
     # which files Git goes from and to says where a text moved as well. What isn't text is below it
     text = re.sub(r'(?m)^index [0-9a-f]+\.\.[0-9a-f]+', 'index', text)

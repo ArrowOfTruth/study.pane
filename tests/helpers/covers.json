@@ -1,5 +1,5 @@
 {
-  "about": "Which tests a file can break. covers.py goes by it. A file that isn't here is one that everything uses, so all the tests run: leave it out when in doubt. In 'windows' a name is a file in the windows/ of functional, performance, or end.to.end, and in 'tablet' a test in their android/, with the one on a phone's screen (phone_...) too: semester there is the one on a tablet. +name is one of the groups. always: what every file can break.",
+  "about": "Which tests a file can break. covers.py goes by it. A file that isn't here is one that everything uses, so all the tests run: leave it out when in doubt. In 'windows' a name is a file in the windows/ of functional, performance, or end.to.end, and in 'tablet' a test in their android/, with the one on a phone's screen (phone_...) too: semester there is the one on a tablet. In 'inside' it's a test that runs inside the Android app (tests/integration/android), by what was measured of each on 2026.12.30, twice: a file is here when both times few of them ran anything in it. measured: the ones that were. What isn't, such as a new one, every file can break. +name is one of the groups. always: what every file can break.",
   "windows": {
     "always": ["safety", "shut.in", "names", "axe", "speed", "long"],
     "groups": {
@@ -611,6 +611,356 @@
       ],
       "apps/android/kotlin/study/pane/app/Update.kt": ["updates", "returns"],
       "apps/android/kotlin/study/pane/app/Files.kt": ["updates", "opens"]
+    }
+  },
+  "inside": {
+    "measured": [
+      "inside_alone",
+      "inside_behind",
+      "inside_between",
+      "inside_called",
+      "inside_choosing",
+      "inside_docked",
+      "inside_even",
+      "inside_film",
+      "inside_fingers",
+      "inside_fitted",
+      "inside_hearing",
+      "inside_late",
+      "inside_lending",
+      "inside_listing",
+      "inside_moved",
+      "inside_moves",
+      "inside_panel",
+      "inside_parting",
+      "inside_quiet",
+      "inside_reading",
+      "inside_redoing",
+      "inside_rubs",
+      "inside_saving",
+      "inside_sent",
+      "inside_setting",
+      "inside_shapes",
+      "inside_sharing",
+      "inside_showing",
+      "inside_toolbox",
+      "inside_unlikely",
+      "inside_writing"
+    ],
+    "files": {
+      "apps/android/kotlin/study/pane/app/Beside.kt": [
+        "inside_called",
+        "inside_docked",
+        "inside_film",
+        "inside_lending",
+        "inside_parting",
+        "inside_quiet",
+        "inside_showing"
+      ],
+      "apps/android/kotlin/study/pane/app/Book.kt": [
+        "inside_between",
+        "inside_docked",
+        "inside_late",
+        "inside_moved",
+        "inside_moves",
+        "inside_quiet",
+        "inside_redoing",
+        "inside_rubs",
+        "inside_writing"
+      ],
+      "apps/android/kotlin/study/pane/app/Box.kt": ["inside_toolbox"],
+      "apps/android/kotlin/study/pane/app/Contour.kt": [
+        "inside_even",
+        "inside_moved",
+        "inside_rubs",
+        "inside_shapes",
+        "inside_writing"
+      ],
+      "apps/android/kotlin/study/pane/app/Dot.kt": [
+        "inside_fingers",
+        "inside_toolbox"
+      ],
+      "apps/android/kotlin/study/pane/app/DriveActivity.kt": [
+        "inside_lending",
+        "inside_panel",
+        "inside_setting"
+      ],
+      "apps/android/kotlin/study/pane/app/Edge.kt": [
+        "inside_even",
+        "inside_late",
+        "inside_moved",
+        "inside_moves",
+        "inside_redoing",
+        "inside_rubs",
+        "inside_sent",
+        "inside_shapes",
+        "inside_writing"
+      ],
+      "apps/android/kotlin/study/pane/app/Finder.kt": [
+        "inside_lending",
+        "inside_setting",
+        "inside_sharing"
+      ],
+      "apps/android/kotlin/study/pane/app/Going.kt": [
+        "inside_lending",
+        "inside_panel",
+        "inside_setting"
+      ],
+      "apps/android/kotlin/study/pane/app/Hash.kt": [
+        "inside_choosing",
+        "inside_listing"
+      ],
+      "apps/android/kotlin/study/pane/app/Json.kt": [
+        "inside_docked",
+        "inside_quiet",
+        "inside_reading"
+      ],
+      "apps/android/kotlin/study/pane/app/Known.kt": [
+        "inside_lending",
+        "inside_setting",
+        "inside_sharing"
+      ],
+      "apps/android/kotlin/study/pane/app/Lent.kt": [
+        "inside_alone",
+        "inside_called",
+        "inside_choosing",
+        "inside_docked",
+        "inside_film",
+        "inside_fingers",
+        "inside_lending",
+        "inside_panel",
+        "inside_parting",
+        "inside_quiet",
+        "inside_saving",
+        "inside_showing"
+      ],
+      "apps/android/kotlin/study/pane/app/MainActivity.kt": [
+        "inside_alone",
+        "inside_called",
+        "inside_docked",
+        "inside_film",
+        "inside_fingers",
+        "inside_lending",
+        "inside_panel",
+        "inside_parting",
+        "inside_quiet",
+        "inside_reading",
+        "inside_saving",
+        "inside_setting",
+        "inside_sharing",
+        "inside_showing"
+      ],
+      "apps/android/kotlin/study/pane/app/MapActivity.kt": [
+        "inside_choosing",
+        "inside_lending",
+        "inside_parting",
+        "inside_reading"
+      ],
+      "apps/android/kotlin/study/pane/app/Microsoft.kt": [
+        "inside_lending",
+        "inside_setting",
+        "inside_sharing"
+      ],
+      "apps/android/kotlin/study/pane/app/Moving.kt": [
+        "inside_between",
+        "inside_late",
+        "inside_moved",
+        "inside_moves",
+        "inside_writing"
+      ],
+      "apps/android/kotlin/study/pane/app/Numbers.kt": ["inside_fingers"],
+      "apps/android/kotlin/study/pane/app/Outlines.kt": [
+        "inside_between",
+        "inside_even",
+        "inside_late",
+        "inside_moved",
+        "inside_moves",
+        "inside_rubs",
+        "inside_shapes",
+        "inside_writing"
+      ],
+      "apps/android/kotlin/study/pane/app/OwnPage.kt": [
+        "inside_docked",
+        "inside_lending",
+        "inside_panel",
+        "inside_setting",
+        "inside_showing"
+      ],
+      "apps/android/kotlin/study/pane/app/PartActivity.kt": [
+        "inside_alone",
+        "inside_called",
+        "inside_docked",
+        "inside_film",
+        "inside_fingers",
+        "inside_lending",
+        "inside_panel",
+        "inside_parting",
+        "inside_quiet",
+        "inside_saving",
+        "inside_showing"
+      ],
+      "apps/android/kotlin/study/pane/app/Pass.kt": [
+        "inside_lending",
+        "inside_setting",
+        "inside_sharing"
+      ],
+      "apps/android/kotlin/study/pane/app/Patience.kt": [
+        "inside_lending",
+        "inside_setting",
+        "inside_sharing",
+        "inside_unlikely"
+      ],
+      "apps/android/kotlin/study/pane/app/PenDialog.kt": ["inside_toolbox"],
+      "apps/android/kotlin/study/pane/app/Place.kt": [
+        "inside_choosing",
+        "inside_docked",
+        "inside_lending",
+        "inside_parting",
+        "inside_quiet",
+        "inside_reading"
+      ],
+      "apps/android/kotlin/study/pane/app/Playing.kt": [
+        "inside_alone",
+        "inside_called",
+        "inside_docked",
+        "inside_film",
+        "inside_lending",
+        "inside_panel",
+        "inside_parting"
+      ],
+      "apps/android/kotlin/study/pane/app/ReadActivity.kt": [
+        "inside_choosing",
+        "inside_docked",
+        "inside_lending",
+        "inside_parting",
+        "inside_quiet",
+        "inside_reading"
+      ],
+      "apps/android/kotlin/study/pane/app/Said.kt": [
+        "inside_called",
+        "inside_docked",
+        "inside_film",
+        "inside_lending",
+        "inside_parting"
+      ],
+      "apps/android/kotlin/study/pane/app/Sample.kt": ["inside_toolbox"],
+      "apps/android/kotlin/study/pane/app/Shade.kt": ["inside_fingers"],
+      "apps/android/kotlin/study/pane/app/Shading.kt": [
+        "inside_even",
+        "inside_moved",
+        "inside_rubs",
+        "inside_shapes",
+        "inside_writing"
+      ],
+      "apps/android/kotlin/study/pane/app/ShareActivity.kt": [
+        "inside_hearing",
+        "inside_sharing"
+      ],
+      "apps/android/kotlin/study/pane/app/Sheets.kt": [
+        "inside_choosing",
+        "inside_docked",
+        "inside_even",
+        "inside_lending",
+        "inside_listing",
+        "inside_moved",
+        "inside_panel",
+        "inside_rubs",
+        "inside_showing",
+        "inside_unlikely",
+        "inside_writing"
+      ],
+      "apps/android/kotlin/study/pane/app/Slider.kt": [
+        "inside_fingers",
+        "inside_toolbox"
+      ],
+      "apps/android/kotlin/study/pane/app/Staying.kt": [
+        "inside_moves",
+        "inside_rubs",
+        "inside_writing"
+      ],
+      "apps/android/kotlin/study/pane/app/Stylus.kt": [
+        "inside_docked",
+        "inside_even",
+        "inside_late",
+        "inside_moved",
+        "inside_moves",
+        "inside_redoing",
+        "inside_rubs",
+        "inside_saving",
+        "inside_sent",
+        "inside_shapes",
+        "inside_unlikely",
+        "inside_writing"
+      ],
+      "apps/android/kotlin/study/pane/app/Sweep.kt": [
+        "inside_between",
+        "inside_late",
+        "inside_moved",
+        "inside_moves",
+        "inside_redoing",
+        "inside_rubs",
+        "inside_writing"
+      ],
+      "apps/android/kotlin/study/pane/app/Track.kt": [
+        "inside_called",
+        "inside_docked",
+        "inside_film",
+        "inside_lending",
+        "inside_parting"
+      ],
+      "apps/android/kotlin/study/pane/app/Typed.kt": [
+        "inside_docked",
+        "inside_showing"
+      ],
+      "apps/android/kotlin/study/pane/app/Update.kt": [
+        "inside_alone",
+        "inside_called",
+        "inside_docked",
+        "inside_film",
+        "inside_fingers",
+        "inside_lending",
+        "inside_panel",
+        "inside_parting",
+        "inside_quiet",
+        "inside_saving",
+        "inside_setting",
+        "inside_sharing",
+        "inside_showing"
+      ],
+      "apps/android/kotlin/study/pane/app/Versions.kt": [
+        "inside_choosing",
+        "inside_lending",
+        "inside_listing"
+      ],
+      "apps/android/kotlin/study/pane/app/VidActivity.kt": [
+        "inside_alone",
+        "inside_panel"
+      ],
+      "apps/android/kotlin/study/pane/app/Watched.kt": [
+        "inside_called",
+        "inside_docked",
+        "inside_film",
+        "inside_lending",
+        "inside_parting"
+      ],
+      "apps/android/kotlin/study/pane/app/Wheel.kt": [
+        "inside_fingers",
+        "inside_toolbox"
+      ],
+      "apps/android/kotlin/study/pane/app/Yours.kt": [
+        "inside_alone",
+        "inside_called",
+        "inside_docked",
+        "inside_film",
+        "inside_fingers",
+        "inside_lending",
+        "inside_panel",
+        "inside_parting",
+        "inside_quiet",
+        "inside_saving",
+        "inside_setting",
+        "inside_showing"
+      ]
     }
   }
 }
