@@ -6,6 +6,7 @@ import android.content.res.Configuration.ORIENTATION_PORTRAIT
 import android.os.SystemClock
 import android.view.MotionEvent
 import java.io.File
+import java.util.concurrent.Executor
 import kotlin.math.abs
 
 /**
@@ -118,6 +119,134 @@ internal class Meantime(private val on: Inside, private val times: List<Long> = 
       goesHome("one was drawn right before Home, and $said")
     }
     ends()
+  }
+
+  /** With no save at first: a pencil's stroke that takes long to be cut into shapes. */
+  fun shades() {
+    for (time in times) {
+      shaded("another pen", time) {
+        on.main { pen(RED) }
+        draws(RED)
+      }
+      shaded("the highlighter", time) {
+        on.main { pen(LIGHT) }
+        draws(LIGHT)
+      }
+      shaded("one more, and the eraser over it", time) {
+        draws(LEAD)
+        rubs()
+      }
+      shaded("the eraser over it", time, ::rubs)
+      shaded("Undo", time, ::undoes)
+      shaded("a turn to another page", time) { on.main { its.sheet.go(1) } }
+      shaded("a save", time) { on.main { its.desk.saves.save() } }
+      shaded("another page, and a save", time) {
+        on.main {
+          its.sheet.go(1)
+          its.desk.saves.save()
+        }
+      }
+      shades(time)
+      closes("a pencil's stroke that took $time ms more, and left")
+      shades(time)
+      anew("a pencil's stroke that took $time ms more, and the screen made again")
+    }
+    ends()
+  }
+
+  /** With no save at first: what's read of the page takes long, for the eraser and the lasso. */
+  fun reads() {
+    on.main { pen(BLACK) }
+    for (time in times) {
+      read("the eraser, and then the pen", time) {
+        rubs()
+        on.main { pen(BLACK) }
+        draws()
+      }
+      read("the pen's button, and then the pen", time) {
+        val (x, y) = drawn.removeAt(drawn.lastIndex)
+        its.pen(x + 40 to y - 6, x + 40 to y + 6, end = MotionEvent.ACTION_UP, from = 0)
+        draws()
+      }
+      read("the eraser, and then Undo", time) {
+        val last = drawn.last()
+        rubs()
+        on.main { its.sheet.step(forward = false) }
+        drawn += last
+      }
+      read("the eraser, and then another page", time) {
+        rubs()
+        on.main { its.sheet.go(1) }
+      }
+      read("Undo, and then the pen", time) {
+        undoes()
+        draws()
+      }
+      read("the lasso, and then the pen", time) {
+        picks(drawn.last())
+        on.main { Its(its.desk).call("pick") }
+        draws()
+      }
+      reads(time)
+      rubs()
+      closes("the eraser, left, and what's read took $time ms more")
+      reads(time)
+      rubs()
+      anew("the eraser, the screen made again, and what's read took $time ms more")
+    }
+    ends()
+  }
+
+  /** Draws one with the pencil, and does this while it isn't on its page yet. */
+  private fun shaded(what: String, time: Long, does: () -> Unit) {
+    shades(time)
+    does()
+    ends("$what, and a pencil's stroke before it that took $time ms more")
+    again()
+  }
+
+  private fun shades(time: Long) {
+    on.main { pen(LEAD) }
+    val pencil = Its(its.sheet).get<Pencil>("pencil")
+    Its(pencil).get<Executor>("work").execute { SystemClock.sleep(time) }
+    draws(LEAD)
+  }
+
+  /** Draws one, and does this while what's read of the page takes this long each time. */
+  private fun read(what: String, time: Long, does: () -> Unit) {
+    reads(time)
+    does()
+    ends("$what, and what's read took $time ms more")
+    again()
+  }
+
+  private fun reads(time: Long) {
+    on.main { pen(BLACK) }
+    draws()
+    on.wait("it's on its page") { !its.desk.isOnItsWay() }
+    held.hold(Held.Step.READ, time)
+  }
+
+  private fun undoes() {
+    on.main { its.sheet.step(forward = false) }
+    drawn.removeAt(drawn.lastIndex)
+  }
+
+  /** Draws a loop around one, without waiting until it's picked. */
+  private fun picks(line: Line) {
+    on.main { Its(its.desk).call("pick") }
+    val (x, y) = line
+    val around = arrayOf(x - 8 to y - 7, x + 95 to y - 7, x + 95 to y + 7, x - 8 to y + 7)
+    its.drag(*around, end = MotionEvent.ACTION_UP, to = its.desk.lasso::touch)
+  }
+
+  /** You leave right away. */
+  private fun closes(what: String) {
+    on.main(its.screen::leave)
+    on.wait("$what: it closed", its.screen::isDestroyed)
+    has(what)
+    its = Penned(on)
+    held = Held(on, its)
   }
 
   /** Android makes the screen again right away, as when the language is changed. */

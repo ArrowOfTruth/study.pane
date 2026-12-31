@@ -130,6 +130,10 @@ INSIDE = [
             'parts_long',
             'giving',
             'giving_anew',
+            'shades',
+            'shades_long',
+            'reads',
+            'reads_long',
         )
     ),
 ]
