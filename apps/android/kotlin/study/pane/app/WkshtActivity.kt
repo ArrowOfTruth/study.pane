@@ -286,6 +286,7 @@ internal class WkshtActivity : AppCompatActivity() {
     main.removeCallbacks(tick)
     desk?.run {
       Follow.stop(together.heard)
+      rest.isDown = false
       pause()
     }
     left += this

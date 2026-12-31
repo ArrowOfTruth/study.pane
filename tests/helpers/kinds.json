@@ -315,6 +315,7 @@
       "stays": ["tablet"],
       "stays_late": ["tablet"],
       "dies": ["tablet", "reliability"],
+      "dies_down": ["tablet", "reliability"],
       "starts": ["tablet"],
       "studies": ["tablet"],
       "swatches": ["tablet"],
