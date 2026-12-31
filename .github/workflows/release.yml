@@ -14,6 +14,10 @@ permissions:
   statuses: read # to see that they passed
 env:
   PYTHONUTF8: 1
+  # a download that stands still is given up and tried again, not waited for (tools/common/downloads.py has the rest)
+  SEGMENT_DOWNLOAD_TIMEOUT_MINS: 2 # what an earlier run kept. Without it, it's made again
+  GIT_HTTP_LOW_SPEED_LIMIT: 1000 # the code, in bytes a second
+  GIT_HTTP_LOW_SPEED_TIME: 60 # seconds
 
 jobs:
   ready: # it has no key and can only read
@@ -61,7 +65,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh run download "$GITHUB_RUN_ID" -R "$GITHUB_REPOSITORY" -n ready-to-go-out -D ready || { echo "::error::This was approved after more than 14 days, and what goes out is gone. Nothing was released. Have every test run on this commit once more (tools/release/github.py final), and then start all of this run again: it has a new version then, which needs a new approval."; exit 1; }
+          python3 tools/common/downloads.py --minutes 3 --anew ready gh run download "$GITHUB_RUN_ID" -R "$GITHUB_REPOSITORY" -n ready-to-go-out -D ready || { echo "::error::This was approved after more than 14 days, and what goes out is gone. Nothing was released. Have every test run on this commit once more (tools/release/github.py final), and then start all of this run again: it has a new version then, which needs a new approval."; exit 1; }
       - name: sign the app, and release both
         env:
           KEY: ${{ secrets.PANE_KEY }}

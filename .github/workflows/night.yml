@@ -11,6 +11,10 @@ concurrency:
 permissions: {} # each job has its own
 env:
   PYTHONUTF8: 1
+  # a download that stands still is given up and tried again, not waited for (tools/common/downloads.py has the rest)
+  SEGMENT_DOWNLOAD_TIMEOUT_MINS: 2 # what an earlier run kept. Without it, it's made again
+  GIT_HTTP_LOW_SPEED_LIMIT: 1000 # the code, in bytes a second
+  GIT_HTTP_LOW_SPEED_TIME: 60 # seconds
 
 jobs:
   keep: # a new branch can use only what its own runs kept, and the default branch's. So that's kept here, for main's code, with the newest of everything
@@ -44,7 +48,8 @@ jobs:
       - name: make them (PDFs, vids, and maps)
         if: steps.kept.outputs.cache-hit != 'true'
         run: |
-          (sudo apt-get update -q; sudo apt-get install -y -q ffmpeg) > /dev/null; pip install -q --no-deps -r tests/helpers/requirements.txt
+          python3 tools/common/downloads.py apt ffmpeg
+          python3 tools/common/downloads.py pip install -q --no-deps -r tests/helpers/requirements.txt
           python3 tests/helpers/made.up/made_up.py
       - name: keep what the app is built with
         uses: ./.github/actions/android

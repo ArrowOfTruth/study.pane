@@ -9,7 +9,8 @@
 FROM ubuntu:latest
 
 # Ubuntu's own packages, with the newest Java it has
-RUN apt-get update -q \
+RUN printf 'Acquire::Retries "3";\nAcquire::http::Timeout "30";\n' > /etc/apt/apt.conf.d/80held-up \
+ && apt-get update -q \
  && export DEBIAN_FRONTEND=noninteractive \
  && java=$(apt-cache search --names-only '^openjdk-[0-9]+-jdk-headless$' | cut -d' ' -f1 | sort -V | tail -1) \
  && apt-get install -y -q --no-install-recommends \
@@ -17,20 +18,23 @@ RUN apt-get update -q \
  && rm -rf /var/lib/apt/lists/*
 SHELL ["/bin/bash", "-euo", "pipefail", "-c"]
 
+# What gets the rest: with a limit on time, and again when it's held up
+COPY tools/common/downloads.py /opt/downloads.py
+
 # Node, the same as on GitHub
 COPY tools/build/set.up.json /tmp/set.up.json
 RUN version=v$(python3 -c 'import json; print(json.load(open("/tmp/set.up.json"))["Node"])') \
  && file="node-$version-linux-x64.tar.xz" \
  && cd /tmp \
- && curl -fsSLO --retry 3 "https://nodejs.org/dist/$version/$file" \
- && curl -fsSL --retry 3 "https://nodejs.org/dist/$version/SHASUMS256.txt" | grep " $file\$" | sha256sum -c - \
+ && python3 /opt/downloads.py curl -fsSLO "https://nodejs.org/dist/$version/$file" \
+ && python3 /opt/downloads.py curl -fsSL "https://nodejs.org/dist/$version/SHASUMS256.txt" | grep " $file\$" | sha256sum -c - \
  && tar -xJf "$file" -C /usr/local --strip-components=1 --no-same-owner \
  && rm -f "$file"
 
 # Python's packages for the tests
 COPY tests/helpers/requirements.txt /tmp/requirements.txt
 RUN python3 -m venv /opt/python \
- && /opt/python/bin/pip install -q --no-deps --no-cache-dir -r /tmp/requirements.txt
+ && python3 /opt/downloads.py /opt/python/bin/pip install -q --no-deps --no-cache-dir -r /tmp/requirements.txt
 
 # Whoever works in it isn't the administrator, and has these folders
 RUN useradd --home-dir /work --create-home --shell /bin/bash worker \
@@ -53,10 +57,13 @@ import hashlib
 import json
 import os
 import re
-import urllib.request
 import subprocess
+import sys
 from pathlib import Path
 from xml.etree import ElementTree as ET
+
+sys.path.insert(0, '/opt')
+import downloads
 
 ACCEPTED = '24333f8a63b6825ea9c5514f83c2829b004d1fee'
 sdk = Path(os.environ['ANDROID_HOME'])
@@ -79,7 +86,7 @@ for name in ('cmdline-tools/latest', *wanted):
     file = next(a for a in its.iter('archive') if a.findtext('host-os') in (None, 'linux'))
     zipped, new = Path('/tmp/part.zip'), Path('/tmp/part')
     url = f'https://dl.google.com/android/repository/{file.findtext("complete/url")}'
-    urllib.request.urlretrieve(url, zipped)
+    zipped.write_bytes(downloads.get(url))
     if hashlib.sha1(zipped.read_bytes()).hexdigest() != file.findtext('complete/checksum'):
         raise SystemExit(f"{url} isn't the file that Google's list names")
     subprocess.run(['unzip', '-q', zipped, '-d', new], check=True)
