@@ -1,6 +1,5 @@
 package study.pane.app
 
-import android.content.Intent
 import android.content.res.Configuration.ORIENTATION_LANDSCAPE
 import android.content.res.Configuration.ORIENTATION_PORTRAIT
 import android.os.SystemClock
@@ -260,10 +259,8 @@ internal class Meantime(private val on: Inside, private val times: List<Long> = 
 
   /** You go Home, and Android closes the wksht once it's saved. Then it's opened again. */
   private fun goesHome(what: String) {
-    val home = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
-    on.targetContext.startActivity(home.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-    on.wait("$what: Home") { !its.screen.isFront }
-    on.wait("$what: it's saved in the back") { its.desk.saves.isDone() && !its.sheet.isChanged() }
+    its.home()
+    on.wait("$what: it's saved in the back", its::isSaved)
     on.close(its.screen)
     has(what)
     its = Penned(on)
