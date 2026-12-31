@@ -1,0 +1,277 @@
+diff --git a/apps/android/kotlin/study/pane/app/Pass.kt b/apps/android/kotlin/study/pane/app/Pass.kt
+index d4e1775..1fdd474 100644
+--- a/apps/android/kotlin/study/pane/app/Pass.kt
++++ b/apps/android/kotlin/study/pane/app/Pass.kt
+@@ -174,6 +174,11 @@ internal class Pass(private val context: Context) {
+         yours = isYours,
+         own = Rules.own(path),
+       )
++    if (act == Rules.Act.UP && item != null && here != null && isBroken(path, item)) {
++      // GUARD (a trial): it's no good, so OneDrive's comes again
++      does(path = path, act = Rules.Act.DOWN, here = here, work = work)
++      return
++    }
+     if (act == Rules.Act.ASK && here != null) {
+       // From here on the network can go away, or the app can end, at any moment
+       Asks.waits(context, path, on = true)
+@@ -185,6 +190,24 @@ internal class Pass(private val context: Context) {
+     }
+   }
+ 
++  /** Says whether what would replace a good one in OneDrive can't be what you saved. */
++  private fun isBroken(path: String, item: Drive.Item): Boolean {
++    if (!File(context.filesDir, "guard").exists() || item.size == 0L) return false
++    val file = File(root, path)
++    val size = file.length()
++    if (size == 0L) return true
++    if (path.endsWith(".json")) return runCatching { JSONObject(Store.text(file)) }.isFailure
++    if (!path.endsWith(".pdf")) return false
++    return java.io.RandomAccessFile(file, "r").use { its ->
++      val part = ByteArray(minOf(size, 1024L).toInt())
++      its.readFully(part)
++      if ("%PDF-" !in part.toString(Charsets.ISO_8859_1)) return true
++      its.seek(size - part.size)
++      its.readFully(part)
++      "%%EOF" !in part.toString(Charsets.ISO_8859_1)
++    }
++  }
++
+   /** Gives the check value of the file here, if there is one. */
+   private fun here(path: String, isYours: Boolean): String? {
+     val file = File(root, path)
+@@ -324,7 +347,16 @@ internal class Pass(private val context: Context) {
+         }
+       }
+     }
+-    Patience.each(pool, jobs)
++    Trial.timed("fetch $how") {
++      if (how == "together") {
++        for (some in jobs.chunked(TOGETHER)) {
++          Patience.each(pool, some)
++          together()
++        }
++      } else {
++        Patience.each(pool, jobs)
++      }
++    }
+   }
+ 
+   // ---- one file
+@@ -345,6 +377,11 @@ internal class Pass(private val context: Context) {
+           // it may have been saved again since
+           val now = if (n == 0) item else Patience.patient { Drive.item(context, item.id) }
+           if (comes(now, part, large = !Rules.kind(path).isNullOrEmpty())) {
++            if (Trial.waits(how, path, now.size)) Trial.file(part)
++            if (how == "together") {
++              held.add(Held(path = path, was = was, part = part, hash = now.hash))
++              return null
++            }
+             take(path = path, was = was, part = part, hash = now.hash)
+             return null
+           }
+@@ -361,10 +398,30 @@ internal class Pass(private val context: Context) {
+       }
+       return "$path ($why)"
+     } finally {
+-      part.delete()
++      if (held.none { it.part == part }) part.delete()
+     }
+   }
+ 
++  private class Held(val path: String, val was: String?, val part: File, val hash: String)
++
++  private val held = java.util.concurrent.ConcurrentLinkedQueue<Held>()
++  private val how = Trial.how(context)
++
++  /** One wait for all that came, and then each goes in its place. */
++  private fun together() {
++    if (held.isEmpty()) return
++    Trial.all()
++    while (true) {
++      val one = held.poll() ?: break
++      try {
++        take(path = one.path, was = one.was, part = one.part, hash = one.hash)
++      } finally {
++        one.part.delete()
++      }
++    }
++    known.write()
++  }
++
+   /** Sees that it isn't ending. */
+   private fun goOn() {
+     if (isOver) throw Patience.stopped()
+@@ -406,6 +463,7 @@ internal class Pass(private val context: Context) {
+       val to = File(root, path)
+       to.makeFolder()
+       Store.put(part, to)
++      if (how == "both") Trial.folder(checkNotNull(to.parentFile))
+       known.came(path, to, hash)
+       settled(path)
+       return true
+@@ -529,6 +587,7 @@ internal class Pass(private val context: Context) {
+ 
+   private companion object {
+     const val AT_ONCE = 4
++    const val TOGETHER = 32
+ 
+     /** How often every folder is read, changed or not, in ms. */
+     const val ALL = 6 * 3_600_000L
+diff --git a/apps/android/kotlin/study/pane/app/Store.kt b/apps/android/kotlin/study/pane/app/Store.kt
+index ec89e6f..f7e157e 100644
+--- a/apps/android/kotlin/study/pane/app/Store.kt
++++ b/apps/android/kotlin/study/pane/app/Store.kt
+@@ -147,6 +147,10 @@ internal object Store {
+   /** Gives this device's own progress in a course. */
+   fun mine(context: Context, course: String): String {
+     val file = mineFile(context, course)
++    // GUARD (a trial): never taken for nothing marked yet
++    if (File(context.filesDir, "guard").exists() && file.exists() && file.length() == 0L) {
++      throw IOException("$file is empty")
++    }
+     return if (file.exists()) text(file) else ""
+   }
+ 
+diff --git a/apps/android/kotlin/study/pane/app/Trial.kt b/apps/android/kotlin/study/pane/app/Trial.kt
+new file mode 100644
+index 0000000..b3c9772
+--- /dev/null
++++ b/apps/android/kotlin/study/pane/app/Trial.kt
+@@ -0,0 +1,64 @@
++package study.pane.app
++
++import android.content.Context
++import android.os.SystemClock
++import android.util.Log
++import java.io.File
++import java.io.FileOutputStream
++import java.util.concurrent.atomic.AtomicLong
++
++/** ONLY FOR MEASURING (ticket's trial): how a file that came waits for the disk. files/how says it. */
++internal object Trial {
++  private val waited = AtomicLong()
++  private val count = AtomicLong()
++
++  fun how(context: Context): String =
++    File(context.filesDir, "how").takeIf(File::exists)?.readText()?.trim().orEmpty()
++
++  fun file(file: File) {
++    val from = System.nanoTime()
++    FileOutputStream(file, true).use { it.fd.sync() }
++    waited.addAndGet(System.nanoTime() - from)
++    count.incrementAndGet()
++  }
++
++  fun folder(folder: File) {
++    val from = System.nanoTime()
++    val fd = android.system.Os.open(folder.path, android.system.OsConstants.O_RDONLY, 0)
++    try {
++      android.system.Os.fsync(fd)
++    } finally {
++      android.system.Os.close(fd)
++    }
++    waited.addAndGet(System.nanoTime() - from)
++    count.incrementAndGet()
++  }
++
++  /** One wait for the whole disk. */
++  fun all() {
++    val from = System.nanoTime()
++    val code = ProcessBuilder("/system/bin/sync").start().waitFor()
++    check(code == 0) { "sync said $code" }
++    waited.addAndGet(System.nanoTime() - from)
++    count.incrementAndGet()
++  }
++
++  /** Whether this one waits by itself. */
++  fun waits(how: String, path: String, size: Long): Boolean =
++    when (how) {
++      "each", "both" -> true
++      "yours" -> Rules.yours(path)
++      "small" -> size < 100_000
++      else -> false
++    }
++
++  fun <T> timed(what: String, does: () -> T): T {
++    waited.set(0)
++    count.set(0)
++    val from = SystemClock.elapsedRealtime()
++    val out = does()
++    val took = SystemClock.elapsedRealtime() - from
++    Log.i("trial", "$what took $took ms, waited ${waited.get() / 1_000_000} ms in ${count.get()}")
++    return out
++  }
++}
+diff --git a/apps/windows/syncing/cloud.ts b/apps/windows/syncing/cloud.ts
+index ae77c0d..a9e16d1 100644
+--- a/apps/windows/syncing/cloud.ts
++++ b/apps/windows/syncing/cloud.ts
+@@ -556,6 +556,25 @@ class Cloud {
+           this.again = true;
+         }
+       }
++      // GUARD (a trial): what would replace a good one in OneDrive has to be
++      // whole. One that isn't is fetched again, once nothing writes it anymore
++      if (GUARD && a === 'up' && s && t?.size && isBroken(this.file(p))) {
++        if (th === b && Math.abs(this.now() - s.mtimeMs) > SETTLED) {
++          a = 'down';
++        } else if (th === b) {
++          this.waits.push(p);
++          continue;
++        } else {
++          asks[p] = {
++            here: h ?? '',
++            there: t.hash,
++            mine: s.mtimeMs,
++            theirs: t.time,
++            by: t.by ?? '',
++          };
++          continue;
++        }
++      }
+       if (a === 'same') {
+         if (h !== null && b !== h) this.entry(p).b = h;
+       } else if (a === 'forget') {
+@@ -1262,6 +1281,35 @@ class Cloud {
+     }
+   }
+ }
++const GUARD = !process.env['PANE_NO_GUARD'];
++const SETTLED = 60_000; // ms: how long nothing has written it
++/**
++ * Whether a file can't be what anyone meant to save: it's empty, or a PDF or a
++ * progress file that can't be read to its end.
++ */
++function isBroken(f: string) {
++  const {size} = fs.statSync(f);
++  if (!size) return true;
++  if (f.endsWith('.pdf')) {
++    const fd = fs.openSync(f, 'r');
++    try {
++      const part = Buffer.alloc(Math.min(size, 1024));
++      fs.readSync(fd, part, 0, part.length, 0);
++      if (!part.includes('%PDF-')) return true;
++      fs.readSync(fd, part, 0, part.length, size - part.length);
++      return !part.includes('%%EOF');
++    } finally {
++      fs.closeSync(fd);
++    }
++  }
++  if (!f.endsWith('.json')) return false;
++  try {
++    JSON.parse(fs.readFileSync(f, 'utf8'));
++    return false;
++  } catch {
++    return true;
++  }
++}
+ const missing = (at: string) =>
+   new Trouble(`The courses' folder isn't there: ${at}. Nothing was changed.`);
+ const stopped = () =>
+@@ -1399,5 +1447,6 @@ export {
+   Changed,
+   Missing,
+   Over,
++  isBroken,
+   mb,
+ };
