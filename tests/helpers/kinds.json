@@ -89,6 +89,7 @@
     },
     "unit/tools": {
       "build_app": ["linux", "security"],
+      "build_pages": ["linux", "reliability"],
       "changelog": ["linux", "reliability"],
       "container": ["linux", "security"],
       "covered": ["linux"],
