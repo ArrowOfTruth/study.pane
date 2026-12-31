@@ -833,6 +833,11 @@ def choice_drawn() -> None:
         assert not microsoft.wrong, microsoft.wrong
 
 
+def questions() -> str:
+    """Return what the app asks about, or nothing while it's just writing that down."""
+    return kept('sync').get('asks', '')
+
+
 def said(words: str) -> bool:
     """Whether Android shows the app's message with just these words now."""
     return f' text={words} ' in sh('dumpsys notification --noredact').partition('Toast Q')[2]
@@ -872,11 +877,11 @@ def too_late(*cases: tuple[str, list[str], str, bool]) -> None:
                     for button in first:
                         reply(button)
                         says('Keep this one')
-                    asks = kept('sync')['asks']
+                    asks = until(questions, "the app's questions")
                     now = theirs + b'% again\n' if is_changed else mine
                     microsoft.put(WKSHT, now)
                     asked('[(pane.sync(true),1)]')  # at once, and not in a minute
-                    until(lambda a=asks: kept('sync')['asks'] != a, 'the app hearing of it', 90)
+                    until(lambda a=asks: questions() not in {'', a}, 'the app hearing of it', 90)
                     reply(then)
                     until(lambda w=words: said(w), f'"{words}"', 5)
                     until(lambda: 'Keep this one' not in screen(), 'the main screen')
