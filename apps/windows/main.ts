@@ -2677,7 +2677,9 @@ function start() {
           isChoice(pick) &&
           s.choose(p, pick, here, there)
           ? ''
-          : 'It changed again meanwhile. Look at it once more.';
+          : s.status().asks.some(x => x.path === p)
+            ? 'It changed again. Choose once more.'
+            : 'Already settled. Nothing was chosen.';
       }
       case 'compare': {
         const p = s.status().asks.find(x => x.path === a[0])?.path;

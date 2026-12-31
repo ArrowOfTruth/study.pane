@@ -244,6 +244,7 @@
       "costs": ["tablet", "reliability", "security"],
       "cards_damaged_drawn": ["tablet", "usability"],
       "choice_drawn": ["tablet", "usability"],
+      "choice_late": ["tablet", "reliability", "usability"],
       "exam_drawn": ["tablet", "usability"],
       "map_drawn": ["tablet", "usability"],
       "mobile": ["tablet", "reliability"],

@@ -28,11 +28,12 @@ from device import (
     tablet,
     until,
 )
-from drive import Microsoft, drive, newer_app, settled
+from drive import Microsoft, cloud, drive, newer_app, settled
 from kit import (
     ask_page,
     dump,
     kept,
+    local,
     pick,
     prefs,
     press,
@@ -711,6 +712,52 @@ def choice_drawn() -> None:
         settle(2)
         tap('Choose')
         says('changed in two places')
+        assert not microsoft.wrong, microsoft.wrong
+
+
+def choice_late() -> None:
+    """Say so when a choice about a wksht comes too late, since another device was faster.
+
+    It was settled there while the question was open, or changed once more. On a tablet and on a
+    phone, also with the text twice as large. Nothing is chosen then.
+    """
+
+    def said(words: str) -> bool:
+        return f' text={words} ' in sh('dumpsys notification --noredact').partition('Toast Q')[2]
+
+    was = local()
+    with Microsoft(cloud()) as microsoft:
+        drive()
+        microsoft.sign_in()
+        says('just now')
+        until(settled, 'the first sync', 60)
+        for name, its, scale in FORMS:
+            with form(its, scale):
+                for how, words in (
+                    ('settled', 'Already settled. Nothing was chosen.'),
+                    ('changed', 'It changed again. Choose once more.'),
+                ):
+                    sh(f'am force-stop {APP}')
+                    mine, theirs = (
+                        was + f'\n% {where}, {name}, {how}\n'.encode()
+                        for where in ('here', 'there')
+                    )
+                    push(mine, f'{ROOT}/{WKSHT}')
+                    own(ROOT)
+                    microsoft.put(WKSHT, theirs)
+                    sh(f'am start -W -n {APP}/.MainActivity')
+                    says('changed in two places', 90)
+                    settle(2)
+                    asks = kept('sync')['asks']
+                    now = mine if how == 'settled' else theirs + b'% again\n'
+                    microsoft.put(WKSHT, now)
+                    asked('[(pane.sync(true),1)]')  # at once, and not in a minute
+                    until(lambda a=asks: kept('sync')['asks'] != a, 'the app hearing of it', 90)
+                    reply('Keep both')
+                    until(lambda w=words: said(w), f'"{words}"', 5)
+                    shot(f'{how}.{name}')
+                    assert local() == mine, f'{how}: another one is here now'
+                    assert microsoft.get(WKSHT) == now, f'{how}: another one is in OneDrive now'
         assert not microsoft.wrong, microsoft.wrong
 
 

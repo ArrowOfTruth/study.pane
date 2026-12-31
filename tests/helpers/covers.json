@@ -318,6 +318,7 @@
         "large",
         "notices",
         "choice_drawn",
+        "choice_late",
         "exam_drawn"
       ],
       "ink": [
@@ -403,7 +404,8 @@
         "notes_unsaved",
         "ticks_and_cards_unsaved",
         "studies",
-        "choice_drawn"
+        "choice_drawn",
+        "choice_late"
       ]
     },
     "files": {
