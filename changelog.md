@@ -10,6 +10,8 @@ Reason: the pane itself changed.
 
 ### Fixed
 
+- syncing: Never wait on for a file that OneDrive goes quiet on
+- updates: Give up on GitHub once it says nothing for 30 seconds
 - vid: Go by when a click was made, so half a double-click never presses the bar
 
 ## [2026.12.31.0127] - 2026-12-31
