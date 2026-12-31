@@ -114,6 +114,7 @@ INSIDE = [
             'sent',
             'soon',
             'kept',
+            'undoing',
             'handing',
             'raced',
             'resized',

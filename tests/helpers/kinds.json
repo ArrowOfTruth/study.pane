@@ -168,6 +168,7 @@
       "inside_resized": ["tablet", "reliability"],
       "inside_soon": ["tablet", "reliability"],
       "inside_kept": ["tablet", "reliability"],
+      "inside_undoing": ["tablet", "reliability"],
       "inside_rubs": ["tablet", "reliability"],
       "inside_moves": ["tablet", "reliability"],
       "inside_moved": ["tablet", "reliability"],
