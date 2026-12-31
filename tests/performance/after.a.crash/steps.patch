@@ -1,0 +1,39 @@
+diff --git a/apps/android/kotlin/study/pane/app/Saves.kt b/apps/android/kotlin/study/pane/app/Saves.kt
+index 734fe09..ff13506 100644
+--- a/apps/android/kotlin/study/pane/app/Saves.kt
++++ b/apps/android/kotlin/study/pane/app/Saves.kt
+@@ -146,11 +146,19 @@ internal class Saves(private val desk: Desk, private val ground: Ground) {
+   /** Puts it in its place, and gives its name if that's another one now. */
+   private suspend fun put(handle: PdfWriteHandle, part: File): String? =
+     try {
++      val a = System.nanoTime()
+       ParcelFileDescriptor.open(part, MODE).use { out ->
+         handle.writeTo(out)
++        Log.i("cost", "written ${(System.nanoTime() - a) / 1000}")
++        val b = System.nanoTime()
+         out.fileDescriptor.sync()
++        Log.i("cost", "file ${(System.nanoTime() - b) / 1000}")
++      }
++      val c = System.nanoTime()
++      desk.paper.keep(part).also {
++        Log.i("cost", "kept ${(System.nanoTime() - c) / 1000}")
++        Log.i("cost", "all ${(System.nanoTime() - a) / 1000}")
+       }
+-      desk.paper.keep(part)
+     } finally {
+       part.delete() // it's only still there if something went wrong
+       wrong(handle::close)?.let { Log.w(TAG, "the library's own copy stays open", it) }
+diff --git a/apps/android/kotlin/study/pane/app/Unsaved.kt b/apps/android/kotlin/study/pane/app/Unsaved.kt
+index 77e20b5..ecd23e2 100644
+--- a/apps/android/kotlin/study/pane/app/Unsaved.kt
++++ b/apps/android/kotlin/study/pane/app/Unsaved.kt
+@@ -122,7 +122,9 @@ internal object Unsaved {
+     val whole = File(part.path.removeSuffix(TMP))
+     if (whole !in writing) return part
+     Store.put(from = part, to = whole)
++    val at = System.nanoTime()
+     whole.parentFile?.let(Store::settleNames)
++    Log.i("cost", "names ${(System.nanoTime() - at) / 1000}")
+     return whole
+   }
+ 

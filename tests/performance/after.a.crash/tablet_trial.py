@@ -8,7 +8,17 @@
     python tablet_trial.py disks <app> <times> <way> ...    crash it while a shell puts files in
         their place as the app does, on both kinds of disk: ext4, which a virtual tablet has, and
         f2fs, which a tablet of Samsung's has. PANE_BUSY=1: while another app saves safely
+    python tablet_trial.py saves <app> <times>    write a line, and crash the tablet right after
+        the app says it's saved, at another moment each time. Is the line there afterwards?
+    python tablet_trial.py marks <app> <times>    the same with something that's marked done
+    python tablet_trial.py order <app> <times>    crash it after newer files came from OneDrive. Is
+        its list of them ever ahead of a file, or a newer one there without a copy of the older?
+    python tablet_trial.py steps <app> <times>    how long each step of a save takes, in ms, with
+        steps.patch in it
 
+PANE_F2FS=1: the app keeps everything on a disk of the kind f2fs, for all but disks. Else it's
+ext4. On f2fs, saves loses every line with an app from before "keep what you wrote through a crash
+right after it's saved" (fix/only-whole-files-zc59cgnp), and none with one from after it.
 It starts one virtual tablet of its own and stops it again, so run it through tablet_turn.py.
 <app> is a build with tries.patch in it, which reads the way a file waits from files/how:
 
@@ -41,11 +51,18 @@ sys.path[:0] = [str(HERE.parents[1] / 'helpers')]
 import tablet as t  # noqa: E402, I001 - found once the path above is set, and it finds drive
 import drive  # noqa: E402 - the same
 from device import APP, ROOT, WKSHT, Frozen, adb, sh, tablet, until  # noqa: E402 - the same
-from kit import fresh, local, prefs  # noqa: E402 - the same
+from kit import (  # noqa: E402 - the same
+    fresh, local, opened, pen, prefs, saved, says, screen, stamps, tap_first,
+)  # fmt: skip
 
 PORT = int(os.environ.get('PANE_TRIAL_PORT', '5670'))
 TOP = 'kite.101'
 DATA = f'/data/data/{APP}'
+IMAGE = '/data/local/tmp/pane.f2fs'
+MOUNT = (
+    f'L=$(losetup -s -f --direct-io=on {IMAGE} 2>/dev/null || losetup -s -f {IMAGE}); '
+    f'mount -t f2fs $L /data/user/0/{APP}'
+)
 
 
 def quick(b: bytes) -> str:
@@ -95,6 +112,23 @@ def started() -> subprocess.Popen[bytes]:
     t.started(running, PORT)
     t.prepare()
     adb('install', '-r', sure_apk())
+    if 'PANE_F2FS' in os.environ:
+        # else each app sees its own folder from before the disk was put there
+        sh('setprop persist.zygote.app_data_isolation false; sync; sleep 2')
+        again(running, 'reboot')
+        assert sh('getprop persist.zygote.app_data_isolation').strip() == 'false'
+        sh(
+            f'am force-stop {APP}; C=$(stat -c %C {DATA}); '
+            f'dd if=/dev/zero of={IMAGE} bs=1M count=900 2>/dev/null; '
+            f'make_f2fs -f {IMAGE} >/dev/null 2>&1; cp -a {DATA} {IMAGE}.was; {MOUNT}; '
+            f'cp -a {IMAGE}.was/. {DATA}/; chown $(stat -c %u:%g {IMAGE}.was) {DATA}; '
+            f'chmod 700 {DATA}; chcon -R $C {DATA}; rm -r {IMAGE}.was; sync'
+        )
+        sh(f'am start -W -n {APP}/.MainActivity; sleep 3')
+        seen = sh(f'grep {APP} /proc/$(pidof {APP})/mounts').strip()
+        assert ' f2fs ' in seen, f'the app sees another disk: {seen}'
+        print(f'the app sees it: {seen.splitlines()[0][:60]}', flush=True)
+        print(sh('logcat -d -s AndroidRuntime:E | tail -n 20').strip(), flush=True)
     return running
 
 
@@ -124,11 +158,22 @@ def first_sync(seconds: int = 300) -> tuple[float, str]:
     """Have the first sync run. How long until the app is ready, and what the trial says."""
     sh(f'am start -W -n {APP}/.DriveActivity')
     begun = time.time()
-    until(
-        lambda: 'name="moved" value="true"' in sh(f'cat {DATA}/shared_prefs/sync.xml'),
-        'the first sync',
-        seconds,
-    )
+    try:
+        until(
+            lambda: 'name="moved" value="true"' in sh(f'cat {DATA}/shared_prefs/sync.xml'),
+            'the first sync',
+            seconds,
+        )
+    except AssertionError:
+        # what the app says and has, or nobody can tell later why it didn't come
+        print('on the screen:', screen().replace('\n', ' / '), flush=True)
+        for what in (
+            f'cat {DATA}/shared_prefs/sync.xml',
+            f'find {DATA}/files | wc -l; df {DATA}; mount | grep {APP}; ps -A | grep {APP}',
+            'logcat -d -t 400 | grep -iE "study.pane|AndroidRuntime|ANR|f2fs|JobSch" | tail -60',
+        ):
+            print(what, '\n', sh(what), flush=True)
+        raise
     return time.time() - begun, sh('logcat -d -s trial')
 
 
@@ -196,12 +241,20 @@ def kind(p: str) -> str:
 
 def crashed(running: subprocess.Popen[bytes]) -> None:
     """Crash its kernel at once, as a fault in Android itself would, and wait until it's back."""
+    again(running, 'echo 1 > /proc/sys/kernel/sysrq; echo c > /proc/sysrq-trigger')
+    if 'PANE_F2FS' in os.environ:
+        sh(f'am force-stop {APP}; {MOUNT}')
+        assert 'f2fs' in sh(f'mount | grep {APP}'), 'its disk is not there again'
+
+
+def again(running: subprocess.Popen[bytes], how: str) -> None:
+    """End it in this way, and wait until it has started again."""
     was = sh('cat /proc/sys/kernel/random/boot_id')
     with contextlib.suppress(subprocess.TimeoutExpired):
         subprocess.run(
             [
                 str(t.SDK / f'platform-tools/adb{t.EXE}'), '-s', tablet.device,
-                'shell', 'echo 1 > /proc/sys/kernel/sysrq; echo c > /proc/sysrq-trigger',
+                'shell', how,
             ],
             timeout=8, capture_output=True, check=False,
         )  # fmt: skip
@@ -228,6 +281,76 @@ def crashed(running: subprocess.Popen[bytes]) -> None:
     time.sleep(3)
     until(lambda: sh('id -u').strip() == '0', 'being let in', 60)
     sh('wm dismiss-keyguard')
+
+
+def saves(running: subprocess.Popen[bytes]) -> None:
+    """Crash it right after a save, and see whether what was written is still there."""
+    for n in range(int(sys.argv[3])):
+        fresh()
+        opened()
+        was = sh(f'stat -c %Y.%s {ROOT}/{WKSHT}')
+        sh('sync; sleep 1')
+        pen(('p=0.5', (300, 300), (900, 300)))
+        until(lambda was=was: sh(f'stat -c %Y.%s {ROOT}/{WKSHT}') != was, 'a save by itself', 40)
+        after = (0, 0.5, 1.5, 3, 8, 20)[n % 6]
+        time.sleep(after)
+        crashed(running)
+        left = sh(f'cd {DATA}/files/unsaved 2>/dev/null && ls -s').split()
+        try:
+            there: object = stamps(saved())
+        except AssertionError as e:
+            there = str(e)[:160]
+        try:
+            opened()
+            time.sleep(2)
+            then: object = stamps(saved())
+        except AssertionError as e:
+            then = str(e)[:160]
+        print(
+            json.dumps(
+                {
+                    'crashed after': after,
+                    'lines there': there,
+                    'and once it is opened again': then,
+                    'was in unsaved': [x[:20] + '...' + x[-8:] for x in left[2:]],
+                }
+            ),
+            flush=True,
+        )
+
+
+def steps(_running: subprocess.Popen[bytes]) -> None:
+    """Say how long each step of a save takes, in ms: the middle one, nine of ten, and the most."""
+    fresh()
+    opened()
+    for n in range(int(sys.argv[3])):
+        was = sh(f'stat -c %Y.%s {ROOT}/{WKSHT}')
+        y = 200 + n % 40 * 20
+        pen(('p=0.5', (300, y), (900, y)))
+        until(lambda was=was: sh(f'stat -c %Y.%s {ROOT}/{WKSHT}') != was, 'a save by itself', 40)
+    all_: dict[str, list[float]] = {}
+    for what, us in re.findall(r'cost *: (\w+) (\d+)', sh('logcat -d -s cost:I')):
+        all_.setdefault(what, []).append(int(us) / 1000)
+    for what, ms in all_.items():
+        ms.sort()
+        print(f'{what}: {len(ms)}, {ms[len(ms) // 2]}, {ms[len(ms) * 9 // 10]}, {ms[-1]}')
+
+
+def marks(running: subprocess.Popen[bytes]) -> None:
+    """Crash it right after something is marked done, and see whether the mark is still there."""
+    mine = f'{ROOT}/study.pane/cloud.sync/progress/devices/*/test.999.json'
+    name = 'Completed: vid:bbbbbbbbbbb'
+    for n in range(int(sys.argv[3])):
+        fresh()
+        sh(f'sync; sleep 1; am start -W -n {APP}/.MainActivity')
+        says(name)
+        tap_first(name)
+        until(lambda: '"done"' in sh(f'cat {mine} 2>/dev/null'), 'the mark in the file', 40)
+        after = (0, 1.5, 8, 20)[n % 4]
+        time.sleep(after)
+        crashed(running)
+        there = '"done"' in sh(f'cat {mine} 2>/dev/null')
+        print(json.dumps({'crashed after': after, 'the mark is there': there}), flush=True)
 
 
 def crash(running: subprocess.Popen[bytes]) -> None:
@@ -286,6 +409,116 @@ def crash(running: subprocess.Popen[bytes]) -> None:
                 )
     for k, v in sorted(all_.items()):
         print(*k, v, sep=' | ', flush=True)
+
+
+def written_down() -> dict[str, dict[str, object]]:
+    """Return what the app's own list says of each file, as it's on the disk."""
+    try:
+        return json.loads(known())['files']
+    except (ValueError, KeyError):
+        return {}
+
+
+def order(running: subprocess.Popen[bytes]) -> None:
+    """Crash it after newer files came, and see whether its list or a copy is ahead of the files.
+
+    By turns it's as soon as the list has the first of them, and once it has all of them.
+    """
+    paths = [f'{TOP}/product/wkshts/lec/ch.{i:02}/{TOP}.w{i}.wksht.pdf' for i in range(40)]
+    paths += [f'{TOP}/product/maps/lec/ch.{i:02}/{TOP}.m{i}.html' for i in range(40)]
+    wrong = 0
+    first_round = int(sys.argv[4]) if len(sys.argv) > 4 else 0
+    for n in range(first_round, int(sys.argv[3])):
+        # the builder's mark of a PDF that's written on: a copy of it is kept
+        old, new = (
+            {p: b'%PDF-1.7 /ObjStm ' + os.urandom(3000 + i * 3700) for i, p in enumerate(paths)}
+            for _ in range(2)
+        )
+        value = {p: {quick(old[p]): 'old', quick(new[p]): 'new'} for p in paths}
+        with drive.Microsoft({**old, drive_list(): b'{}'}) as m:
+            signed_in(m)
+            empty('each')
+            first_sync()
+            until(drive.settled, 'the end of the first sync')
+            sh(f'am force-stop {APP}; sync; sleep 1')
+            for p, b in new.items():
+                m.put(p, b)
+            sh(f'am start -n {APP}/.DriveActivity')
+
+            def listed(value: dict[str, dict[str, str]] = value) -> int:
+                its = written_down()
+                return sum(value[p].get(str(its.get(p, {}).get('b'))) == 'new' for p in paths)
+
+            least = (1, len(paths))[n % 2]
+            until(lambda least=least: listed() >= least, 'the newer ones in the list', 120)
+            after = (0, 0, 0.5, 1.5, 3, 8, 20, 20)[n % 8]
+            time.sleep(after)
+            at_crash = listed()
+            crashed(running)
+            of = {p: {hashlib.sha256(x[p]).hexdigest(): k for k, x in (('old', old), ('new', new))}
+                  for p in paths}  # fmt: skip
+            sums = {
+                x.split(None, 1)[1][2:]: x.split()[0]
+                for x in sh(f'cd {ROOT} && find . -type f -exec sha256sum {{}} +').splitlines()
+            }
+            times = {
+                x.split(' ', 2)[2][2:]: x.split(' ', 2)[:2]
+                for x in sh(
+                    f"cd {ROOT} && find . -type f -exec stat -c '%s %Y %n' {{}} +"
+                ).splitlines()
+            }
+            copies = {
+                x.split()[0] for x in sh(f'sha256sum {DATA}/files/kept/* 2>/dev/null').splitlines()
+            }
+            its = written_down()
+            said: collections.Counter[str] = collections.Counter()
+            for p in paths:
+                here = of[p].get(sums.get(p, ''), 'broken' if p in sums else 'gone')
+                x = its.get(p, {})
+                says_both = value[p].get(str(x.get('b')), 'nothing')
+                said[f'the file is {here}, the list says {says_both}'] += 1
+                if says_both == 'new' != here:
+                    said['WRONG: the list is ahead of the file'] += 1
+                size, time_ = times.get(p, ('', '0'))
+                is_its = str(x.get('s')) == size and int(str(x.get('t', 0))) // 1000 == int(time_)
+                if is_its and value[p].get(str(x.get('h'))) != here:
+                    said['WRONG: the list takes it for another one'] += 1
+                first = next(iter(of[p]))  # the old one
+                if p.endswith('.pdf') and here != 'old' and first not in copies:
+                    said['WRONG: the newer one is there without a copy of the older'] += 1
+            adb('reverse', f'tcp:{m.port}', f'tcp:{m.port}')
+            sh(f'am start -W -n {APP}/.DriveActivity; sleep 3')
+            until(drive.settled, 'one more sync', 120)
+            time.sleep(1)
+            there = m.files()
+            changed = sum(there.get(p) != new[p] for p in paths)
+            sums = {
+                x.split(None, 1)[1][2:]: x.split()[0]
+                for x in sh(f'cd {ROOT} && find . -type f -exec sha256sum {{}} +').splitlines()
+            }
+            behind = sum(of[p].get(sums.get(p, '')) != 'new' for p in paths)
+            copies = {
+                x.split()[0] for x in sh(f'sha256sum {DATA}/files/kept/* 2>/dev/null').splitlines()
+            }
+            lost = sum(next(iter(of[p])) not in copies for p in paths if p.endswith('.pdf'))
+            wrong += sum(v for k, v in said.items() if k.startswith('WRONG'))
+            wrong += changed + behind + lost
+            print(
+                json.dumps(
+                    {
+                        'crashed after': after,
+                        'newer ones in the list right before it': at_crash,
+                        'right after it': said,
+                        'after one more sync': {
+                            'changed in OneDrive': changed,
+                            'not the newer one here': behind,
+                            'without a copy of the older': lost,
+                        },
+                    }
+                ),
+                flush=True,
+            )
+    print(f'wrong in all: {wrong}', flush=True)
 
 
 def disks(running: subprocess.Popen[bytes]) -> None:
@@ -443,8 +676,16 @@ if __name__ == '__main__':
     device = started()
     try:
         what = sys.argv[1]
-        if what in ('crash', 'disks'):
-            {'crash': crash, 'disks': disks}[what](device)
+        crashes = {
+            'crash': crash,
+            'disks': disks,
+            'marks': marks,
+            'order': order,
+            'saves': saves,
+            'steps': steps,
+        }
+        if what in crashes:
+            crashes[what](device)
         else:
             {'cost': cost, 'broken': broken}[what]()
     except Frozen as e:
