@@ -6,7 +6,14 @@ A program writes this from the commits (`tools/release/changelog.py`), so don't 
 
 ## [Unreleased]
 
-Nothing that you would notice.
+Reason: the pane itself changed.
+
+### Fixed
+
+- Keep "Start notes" and the exam's line on the screen with large text
+- windows: Show on the Sync button when something didn't sync
+- windows: Say in Settings how many files wait for your choice
+- android: Say that a file which changed in two places waits for your choice
 
 ## [2026.12.31.0127] - 2026-12-31
 
