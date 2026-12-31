@@ -10,6 +10,8 @@ Reason: it corrects what could be lost: what you write right before Android make
 
 ### Fixed
 
+- android: Ask about a failed save only on a wksht's screen that's still there
+- android: Draw nothing on a wksht's screen that's gone
 - calendar: Let an exam's flashcards button go on to a second line
 - flashcards: Say wherever they show that their list can't be read
 - android: Go on trying when a save fails after its screen was made again
