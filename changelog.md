@@ -10,6 +10,7 @@ Reason: it corrects what could be lost: what you write right before Android make
 
 ### Fixed
 
+- android: Say the truth on the compare screen when a choice comes too late
 - Say so when a choice about a changed file comes too late
 - android: Show every button of a question, also with large text
 - android: Ask about a failed save only on a wksht's screen that's still there
