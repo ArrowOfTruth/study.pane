@@ -68,6 +68,22 @@ internal class Penned(private val on: Inside, val screen: WkshtActivity) {
     on.wait("the history at rest") { !undo.isBusy && !sheet.isSaving() && !desk.isOnItsWay() }
   }
 
+  /**
+   * Says whether all you wrote is in the file, also what's still on its way to its page.
+   *
+   * That counts neither as unsaved nor as a change until it's there, and it can take a while: once
+   * nothing draws any more, the ink library hands it over late, or never (Giving).
+   */
+  fun isSaved(): Boolean =
+    desk.saves.run { isDone() && !isUnderWay() } && !desk.isOnItsWay() && !sheet.isChanged()
+
+  /** You press Home. */
+  fun home() {
+    val home = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+    on.targetContext.startActivity(home.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    on.wait("Home") { !screen.isFront }
+  }
+
   /** Writes these, as one step. The page was just touched then, so no save starts by itself. */
   fun write(vararg pieces: PdfAnnotation) {
     on.main {

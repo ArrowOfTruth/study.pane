@@ -16,8 +16,28 @@ const at = fs.mkdtempSync(path.join(os.tmpdir(), 'pane.update.'));
 const mine = path.join(at, 'mine.json');
 const kept = path.join(at, 'update');
 const files: Record<string, string | Buffer> = {};
+/** How one of them comes, when it isn't at once. */
+const how: Record<string, 'halfway' | 'no answer' | 'slowly'> = {};
 const server = http.createServer((q, r) => {
-  const f = files[sure(q.url).slice(1)];
+  const name = sure(q.url).slice(1);
+  const f = files[name];
+  if (how[name] === 'no answer') return;
+  if (f && how[name]) {
+    const b = Buffer.from(f);
+    if (how[name] === 'halfway') {
+      r.write(b.subarray(0, b.length / 2));
+      return;
+    }
+    let n = 0;
+    const next = setInterval(() => {
+      r.write(b.subarray((n * b.length) / 24, (++n * b.length) / 24));
+      if (n === 24) {
+        clearInterval(next);
+        r.end();
+      }
+    }, 50);
+    return;
+  }
   r.writeHead(f ? 200 : 404);
   r.end(f);
 });
@@ -168,6 +188,29 @@ void test('one that is damaged, too long, missing, or gone meanwhile is never in
   await u.look();
   fs.appendFileSync(path.join(kept, setup), 'x');
   assert.ok(!u.whole() && !u.newer);
+});
+
+void test('GitHub goes quiet: it is given up in time, and what comes slowly is not', async () => {
+  there('2026.1226.1', 'b');
+  const u = new Update(kept, mine);
+  u.wait = 1000;
+  for (const [name, its, says] of [
+    ['version.json', 'no answer', /can't be reached now/],
+    ['version.json', 'halfway', /couldn't be read/],
+    [setup, 'no answer', /can't be reached now/],
+    [setup, 'halfway', /can't be reached now/],
+  ] as const) {
+    how[name] = its;
+    await assert.rejects(u.look(), says, `${name}, ${its}`);
+    assert.ok(!u.newer && !fs.existsSync(path.join(kept, setup)));
+    how[name] = 'slowly'; // longer than the limit in all
+  }
+  await u.look();
+  assert.ok(u.whole());
+  assert.ok(fs.readFileSync(path.join(kept, setup)).equals(exe));
+  delete how[setup];
+  delete how['version.json'];
+  u.clear();
 });
 
 void test('nothing newer, or only the Android app: nothing comes down', async () => {

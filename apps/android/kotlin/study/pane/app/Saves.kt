@@ -310,7 +310,8 @@ internal class Saves(private val desk: Desk, private val ground: Ground) {
     retry()
     val isLeaving = after != null
     after = null
-    if (isLeaving && !isAsking && !screen.isFinishing) ask(error)
+    val isThere = !screen.isFinishing && !screen.isDestroyed
+    if (isLeaving && !isAsking && isThere) ask(error)
   }
 
   private fun ask(error: Throwable) {

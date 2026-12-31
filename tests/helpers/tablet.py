@@ -86,6 +86,7 @@ from device import (  # noqa: E402 - found once the path above is set
     until,
 )
 from drawn import (  # noqa: E402 - found once the path above is set
+    cards_damaged_drawn,
     choice_drawn,
     exam_drawn,
     map_drawn,
@@ -220,6 +221,7 @@ TESTS: list[FunctionType] = [
     guides,
     opens,
     beside,
+    cards_damaged_drawn,
     map_drawn,
     notes,
     midnight,

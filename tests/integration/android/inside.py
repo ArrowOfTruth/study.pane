@@ -99,7 +99,7 @@ def begun() -> None:
 
 
 INSIDE = [
-    *(test(name, film) for name in ('alone', 'film', 'docked', 'quiet')),
+    *(test(name, film) for name in ('alone', 'film', 'docked', 'turned', 'quiet')),
     test('called', called, over),
     test('stopped', stopped),
     *(
@@ -143,6 +143,7 @@ INSIDE = [
             'elsewhere',
             'gone',
             'gone_long',
+            'closed',
             'written',
             'written_long',
             'anew',

@@ -10,9 +10,16 @@ Reason: it corrects what could be lost: what you write right before Android make
 
 ### Fixed
 
-- pens: You can write on while a save takes out all that you erased
+- android: Ask about a failed save only on a wksht's screen that's still there
+- android: Draw nothing on a wksht's screen that's gone
+- pages: Draw the page again only once the finger of a swipe is up
+- android: Take the book along when you turn the worksheet right after opening it, and the other way around
+- calendar: Let an exam's flashcards button go on to a second line
+- flashcards: Say wherever they show that their list can't be read
 - android: Go on trying when a save fails after its screen was made again
 - windows: Save and read the folder before the Sync button signs you in
+- syncing: Never wait on for a file that OneDrive goes quiet on
+- updates: Give up on GitHub once it says nothing for 30 seconds
 - pens: No other stroke is erased after two saves in a row that failed
 - cards: Move only the list when you swipe over what there is to study
 - pens: A stroke made during a save ends where you lifted the pen
@@ -20,6 +27,7 @@ Reason: it corrects what could be lost: what you write right before Android make
 - pens: Keep the order you drew in when pen and pencil come together
 - pens: Never put a mark along words on the page a second time, as ink
 - android: Ask about files that changed in two places one at a time
+- flashcards: Say so when the list of flashcards can't be read
 - vid: Go by when a click was made, so half a double-click never presses the bar
 - Keep "Start notes" and the exam's line on the screen with large text
 - windows: Show on the Sync button when something didn't sync

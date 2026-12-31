@@ -35,6 +35,7 @@ internal class Giving(private val on: Inside) {
     }
     same()
     leaves()
+    home()
     asks()
     marks()
     on.close(its.screen)
@@ -76,6 +77,17 @@ internal class Giving(private val on: Inside) {
     PENS.forEach(::draws)
     on.main(its.screen::leave)
     on.wait("the wksht closed", its.screen::isDestroyed)
+    its = Penned(on)
+    arrives()
+  }
+
+  /** You go Home, where the library draws nothing any more: all of it is in the file. */
+  private fun home() {
+    waits(isOn = true)
+    PENS.forEach(::draws)
+    its.home()
+    on.wait("it's saved in the back", its::isSaved)
+    on.close(its.screen)
     its = Penned(on)
     arrives()
   }

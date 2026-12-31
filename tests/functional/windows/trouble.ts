@@ -1,13 +1,15 @@
 // what the panel says when something can't be shown, how to go on from there,
 // and the menus of its buttons
 import {ipcMain} from 'electron';
+import fs from 'node:fs';
+import path from 'node:path';
 import {signedIn} from '../../helpers/drawn.states.ts';
 import {sure} from '../../../apps/shared/rules/sure.ts';
 import type {MapSide, WholeMap} from '../../../apps/shared/rules/chart.ts';
 import type {WindowTest} from '../../helpers/window.kit.ts';
 
 export const run: WindowTest['run'] = async t => {
-  const {say, until, byKind, js, calm} = t;
+  const {say, until, byKind, js, calm, shot} = t;
   const U = 'kite.101/lec/ch.18';
   const m = sure(await until(() => byKind('main')[0]), 'the main window');
   await until(async () => js<boolean>(m, "!!document.querySelector('.row')"));
@@ -226,5 +228,74 @@ export const run: WindowTest['run'] = async t => {
     "[...document.querySelectorAll('dialog button.line')].pop().click()",
   );
   say(!!(await until(() => byKind('settings')[0])), 'Settings');
+  byKind('settings')[0]?.close();
+  // the flashcards: none, then a list that can't be read, and it's back
+  const deck = path.join(t.D, '../tablet/cards/cards.json');
+  const card = {
+    id: 'CP-01',
+    t: 0,
+    q: 'What tugs?',
+    a: 'The **line**',
+    s: 'p. 6',
+  };
+  const list = JSON.stringify({
+    format: 1,
+    courses: {
+      'kite.101': {[U]: {topics: [['01 Flyers', '18-1']], cards: [card]}},
+    },
+  });
+  const deckSays = async () =>
+    js<string>(m, "fit.querySelector('.study')?.innerText||''");
+  const read = async (has: string) => {
+    await js(m, 'load()');
+    await until(async () => (await deckSays()).includes(has));
+    await calm();
+    return deckSays();
+  };
+  const NONE = 'No chapter has flashcards yet.';
+  const BAD = "The list of flashcards can't be read (";
+  fs.mkdirSync(path.dirname(deck), {recursive: true});
+  await js(m, "look('cards')");
+  let page = await read(NONE);
+  say(
+    page.includes(NONE) && !page.includes("can't be read"),
+    'without a list, no chapter has flashcards',
+    page,
+  );
+  fs.writeFileSync(deck, list.slice(0, 60));
+  page = await read(BAD);
+  say(
+    page.includes(BAD) && !page.includes(NONE),
+    "a list of flashcards that is damaged says so, and not that there's none",
+    page,
+  );
+  await shot(m, 'cards.damaged');
+  await js(m, "look('calendar')");
+  await js(m, "look('cards')");
+  await calm();
+  page = await deckSays();
+  say(page.includes(BAD), 'and still, when you come back to it', page);
+  // put right, without its time saying so: only Try again looks at it anew
+  const {atime, mtime} = fs.statSync(deck);
+  fs.writeFileSync(deck, list);
+  fs.utimesSync(deck, atime, mtime);
+  await press('retry');
+  say(
+    !!(await until(async () => (await deckSays()).includes('0 of 1 started'))),
+    'Try again reads it again, and shows it once it can be read',
+    await deckSays(),
+  );
+  // your own answers can't be read, and there's no list
+  const mine = path.join(t.D, 'devices/other/kite.101.cards.json');
+  fs.mkdirSync(path.dirname(mine), {recursive: true});
+  fs.writeFileSync(mine, '{half');
+  fs.rmSync(deck);
+  page = await read(NONE);
+  say(
+    page.includes(NONE) &&
+      page.includes("Some of your answers for kite.101 can't be read: other"),
+    'answers that are damaged are said without any flashcards too',
+    page,
+  );
   t.app.exit(0);
 };

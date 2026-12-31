@@ -7,6 +7,7 @@ import {
   Changed,
   Missing,
   Over,
+  Quiet,
   Trouble,
 } from '../../../apps/windows/syncing/cloud.ts';
 import type {Item} from '../../../apps/windows/syncing/cloud.ts';
@@ -28,7 +29,8 @@ const json = (o: unknown, status = 200, headers: Record<string, string> = {}) =>
   Response.json(o, {status, headers});
 
 /** What the drive gets back: an answer, a failure, or what makes an answer. */
-type Says = Response | Error | (() => Response);
+type Says =
+  Response | Error | ((how: RequestInit) => Response | Promise<Response>);
 /** A drive that's signed in, and gets these answers in this order. */
 function drive(...says: Says[]) {
   const asked: Array<[how: string, where: string]> = [];
@@ -52,8 +54,8 @@ function drive(...says: Says[]) {
       asked.push([how.method ?? 'GET', url.replace(AT, '')]);
       const next = says.shift();
       if (next instanceof Error) throw next;
-      // oxlint-disable-next-line typescript/no-unsafe-type-assertion, typescript/non-nullable-type-assertion-style -- when none are left, nothing comes back, and the drive fails on that
-      return (typeof next === 'function' ? next() : next) as Response;
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- when none are left, nothing comes back, and the drive fails on that
+      return (typeof next === 'function' ? next(how) : next) as Response;
     },
   });
   its.pass = 'a';
@@ -224,6 +226,45 @@ void test('a file that comes down: refused, stopped, or gone quiet', async t => 
   await says(drive(go, silent).its.download('i', to), /can't be reached/);
   await drive(go, new Response('text')).its.download('i', to);
   assert.equal(fs.readFileSync(to, 'utf8'), 'text');
+});
+
+void test('a file that OneDrive takes the question for, and never answers, is given up in time', async t => {
+  const to = path.join(folder(t), 'f');
+  const go = new Response(null, {status: 302, headers: {location: `${AT}/f`}});
+  let line: AbortSignal | null | undefined;
+  const never = async (how: RequestInit) => {
+    line = how.signal;
+    return new Promise<Response>(() => {});
+  };
+  await says(
+    drive(go, never).its.download('i', to),
+    /can't be reached/,
+    Quiet, // so the others go on
+  );
+  assert.ok(sure(line).aborted, 'the line is let go');
+});
+
+void test('a file that comes slowly is never cut off, however long it takes', async t => {
+  const to = path.join(folder(t), 'f');
+  const go = new Response(null, {status: 302, headers: {location: `${AT}/f`}});
+  t.mock.timers.enable({apis: ['setTimeout']});
+  let n = 0;
+  // each piece comes at the last moment, 100 times as long as the limit in all
+  const slow = new ReadableStream<Uint8Array>(
+    {
+      pull(c) {
+        t.mock.timers.tick(49);
+        if (n++ < 100) c.enqueue(Buffer.from('x'));
+        else c.close();
+      },
+    },
+    {highWaterMark: 0},
+  );
+  await drive(go, () => {
+    t.mock.timers.tick(49); // and so does its answer
+    return new Response(slow);
+  }).its.download('i', to);
+  assert.equal(fs.readFileSync(to, 'utf8'), 'x'.repeat(100));
 });
 
 void test('a file that goes up: stopped, refused, or changed there meanwhile', async t => {
