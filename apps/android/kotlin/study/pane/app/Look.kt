@@ -90,7 +90,9 @@ internal object Look {
     val edge = px(bar.context, 4)
     words.setPadding(words.paddingLeft, edge, words.paddingRight, edge)
     bar.minimumHeight = px(bar.context, HIGH)
-    bar.updateLayoutParams { height = ViewGroup.LayoutParams.WRAP_CONTENT }
+    for (view in listOf(bar, words)) {
+      view.updateLayoutParams { height = ViewGroup.LayoutParams.WRAP_CONTENT }
+    }
   }
 
   /** Turns dp into pixels. */
