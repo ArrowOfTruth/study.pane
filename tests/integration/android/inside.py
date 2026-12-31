@@ -55,6 +55,26 @@ def helps() -> None:
             sh(f'rm {ASKS}')
 
 
+def runs(name: str) -> str:
+    """Run this one there, and give what it said."""
+    with ThreadPoolExecutor() as beside:
+        its = beside.submit(adb, 'shell', f'am instrument -w -e test {name} {APP}/.Inside')
+        while not its.done():
+            helps()
+            wait([its], timeout=0.2)
+    try:
+        return its.result().decode()
+    except Frozen:  # this one takes too long, unless the tablet doesn't answer this either
+        assert 'here' not in sh('echo here'), 'it takes too long, on a tablet that answers'
+        raise
+
+
+def stopped() -> None:
+    """Run its first half, which ends the app in the middle of a save, as Android can."""
+    said = runs('stopped')
+    assert 'said=' not in said, f"it wasn't ended: {said}"
+
+
 def test(
     name: str, before: Callable[[], None], after: Callable[[], None] | None = None
 ) -> FunctionType:
@@ -63,16 +83,7 @@ def test(
     def run() -> None:
         try:
             before()
-            with ThreadPoolExecutor() as beside:
-                its = beside.submit(adb, 'shell', f'am instrument -w -e test {name} {APP}/.Inside')
-                while not its.done():
-                    helps()
-                    wait([its], timeout=0.2)
-            try:
-                said = its.result().decode()
-            except Frozen:  # this one takes too long, unless the tablet doesn't answer this either
-                assert 'here' not in sh('echo here'), 'it takes too long, on a tablet that answers'
-                raise
+            said = runs(name)
             assert 'said=fine' in said, said
         finally:
             if after:
@@ -90,6 +101,7 @@ def begun() -> None:
 INSIDE = [
     *(test(name, film) for name in ('alone', 'film', 'docked', 'turned', 'quiet')),
     test('called', called, over),
+    test('stopped', stopped),
     *(
         test(name, begun)
         for name in ('choosing', 'asking', 'panel', 'reading', 'sharing', 'writing')
@@ -152,6 +164,12 @@ INSIDE = [
             'shades_long',
             'reads',
             'reads_long',
+            'erasing',
+            'away',
+            'chance',
+            'chance_on',
+            'pause',
+            'names',
         )
     ),
 ]

@@ -87,6 +87,9 @@ internal class Sheet : EditablePdfViewerFragment(), Lasso.Home {
   /** What the library keeps for longer than its screen: the PDF, and what changes it. */
   private var store: ViewModelStore? = null
 
+  /** What takes out of it what you erased, before a save. */
+  private var erased: Erased? = null
+
   /** Counts the strokes that were started and aren't handed over yet. */
   private val strokes = CountingIdlingResource("strokes")
   private var pencil: Pencil? = null
@@ -570,6 +573,7 @@ internal class Sheet : EditablePdfViewerFragment(), Lasso.Home {
       desk.rub.renamed(names)
     }
     this.undo = undo
+    erased = steady?.let { Erased(undo, it) }
     desk.pens.begin()
     pages = document.pageCount
     isReady = true
@@ -641,6 +645,12 @@ internal class Sheet : EditablePdfViewerFragment(), Lasso.Home {
   suspend fun wake() {
     steady?.wake()
   }
+
+  /** Says whether what you erased is being taken out of the PDF, before a save. */
+  fun isTakingOut(): Boolean = erased?.isOn == true
+
+  /** Has a lot that you erased taken out first, and says whether that goes on (Erased). */
+  fun takesOut(isNow: Boolean, then: () -> Unit): Boolean = erased?.goesOn(isNow, then) == true
 
   /** Hears that all that was written is in this file. */
   suspend fun saved(file: ParcelFileDescriptor) {
