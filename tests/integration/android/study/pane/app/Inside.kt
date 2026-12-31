@@ -23,6 +23,9 @@ import androidx.core.content.edit
 import androidx.core.graphics.createBitmap
 import java.io.File
 import java.util.concurrent.CompletableFuture
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.TimeoutException
 import kotlin.math.max
 import kotlin.reflect.KClass
 
@@ -35,6 +38,9 @@ import kotlin.reflect.KClass
  */
 internal class Inside : Instrumentation() {
   private var name = ""
+
+  /** What waits for a screen that's made: its kind, and where it's put. */
+  private val awaited = CopyOnWriteArrayList<Pair<Class<*>, CompletableFuture<Activity>>>()
 
   override fun onCreate(arguments: Bundle) {
     super.onCreate(arguments)
@@ -87,13 +93,29 @@ internal class Inside : Instrumentation() {
     return its
   }
 
-  /** Does something that opens a screen of this kind, and gives that. */
+  override fun callActivityOnCreate(activity: Activity, icicle: Bundle?) {
+    super.callActivityOnCreate(activity, icicle)
+    for ((kind, its) in awaited) if (kind == activity.javaClass) its.complete(activity)
+  }
+
+  /**
+   * Does something that opens a screen of this kind, and gives the one that was made.
+   *
+   * Android's own ActivityMonitor also names one that was there already and comes back to the
+   * front, and gives the last it named: the wrong one, when both happen at nearly the same time.
+   */
   fun <T : Activity> opens(kind: KClass<T>, does: () -> Unit): T {
-    val monitor = addMonitor(kind.java.name, null, false)
-    does()
-    val its = monitor.waitForActivityWithTimeout(LONGEST)
-    removeMonitor(monitor)
-    return checkNotNull(kind.java.cast(its)) { "${kind.java.simpleName} never opened" }
+    val made = CompletableFuture<Activity>()
+    val waits = kind.java to made
+    awaited.add(waits)
+    try {
+      does()
+      return checkNotNull(kind.java.cast(made.get(LONGEST, TimeUnit.MILLISECONDS)))
+    } catch (e: TimeoutException) {
+      throw IllegalStateException("${kind.java.simpleName} never opened", e)
+    } finally {
+      awaited.remove(waits)
+    }
   }
 
   /** Closes a screen, and waits until it's gone. */
