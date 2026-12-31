@@ -380,3 +380,109 @@ void test('a folder gives every file in it, but not what a computer makes for it
     ['a.pdf', 'b.pptx'],
   );
 });
+
+void test('a file that only says who made it is taken for their study guide, slides, or handout', () => {
+  for (const [name, what] of [
+    ['KITE 101 Lark chapter 18 study guide.pdf', 'their.guide|dr.lark'],
+    ['KITE 101 Lark chapter 18.pptx', 'their.slides|dr.lark'],
+    ['KITE 101 Lark chapter 18 summary.pdf', 'their.handout|dr.lark'],
+  ] satisfies Array<[string, string]>) {
+    assert.equal(guess(name, '', courses, TODAY).what, what, name);
+  }
+});
+
+void test('the words are read of a text file, and of a Word file with something after its end', async t => {
+  const dir = folder(t);
+  const at = (n: string, b: string | Buffer) => {
+    fs.writeFileSync(path.join(dir, n), b);
+    return path.join(dir, n);
+  };
+  for (const n of ['a.txt', 'a.md', 'a.url', 'a.csv']) {
+    assert.equal(await words(at(n, 'Long tails')), 'Long tails', n);
+  }
+  const docx = zip({'word/document.xml': '<w:p><w:t>Bridles</w:t></w:p>'});
+  const more = Buffer.concat([docx, Buffer.from('a note added after it')]);
+  assert.match(await words(at('a.docx', more)), /Bridles/);
+});
+
+void test("a saved vid goes by the name its link has, another one isn't put over it, and nobody's files go where the course has none from them", async t => {
+  const root = folder(t);
+  const from = folder(t);
+  fs.cpSync(
+    path.join(home, 'kite.101/agent'),
+    path.join(root, 'kite.101/agent'),
+    {recursive: true},
+  );
+  const its = scan(root).courses;
+  const mine = (n: string, text: string) => {
+    fs.writeFileSync(path.join(from, n), text);
+    return path.join(from, n);
+  };
+  const at = 'kite.101|lec/ch.18';
+  const add = async (file: string, what = 'vid|dr.lark') =>
+    sure(
+      (
+        await put(
+          root,
+          path.join(from, 'added'),
+          [{id: 1, file, what, where: at, stem: 'its.own.name'}],
+          its,
+          'pc',
+        )
+      )[0],
+    );
+  const one = mine('one.mkv', 'one');
+  const first = await add(one);
+  assert.match(sure(first.ok ? first.at : null), /\/its\.own\.name\.mkv$/);
+  const again = await add(one);
+  assert.ok(again.ok && again.there, 'the same one is there already');
+  assert.deepEqual(await add(mine('two.mkv', 'two')), {
+    id: 1,
+    wrong: "There's another saved copy of this vid already.",
+  });
+  assert.deepEqual(await add(mine('n.pdf', 'n'), 'their.handout|dr.nobody'), {
+    id: 1,
+    wrong:
+      'KITE 101 has nothing from dr nobody yet. Leave it for Claude, who can add them.',
+  });
+});
+
+void test('a list that is only half here says nothing yet, and placing one waiting file leaves the others', async t => {
+  const root = folder(t);
+  const list = path.join(folder(t), 'added');
+  const waits = path.join(list, 'files/tablet.1');
+  fs.cpSync(
+    path.join(home, 'kite.101/agent'),
+    path.join(root, 'kite.101/agent'),
+    {recursive: true},
+  );
+  fs.mkdirSync(waits, {recursive: true});
+  for (const n of ['Ch 18.pptx', 'other.pdf']) {
+    fs.writeFileSync(path.join(waits, n), n);
+  }
+  fs.writeFileSync(path.join(list, 'pc.json'), '{"format": 1, "files": [');
+  assert.equal(waiting(list).length, 2);
+  const [r] = await put(
+    root,
+    list,
+    [
+      {
+        id: 1,
+        file: path.join(waits, 'Ch 18.pptx'),
+        what: 'slides',
+        where: 'kite.101|lec/ch.18',
+      },
+    ],
+    scan(root).courses,
+    'pc',
+  );
+  assert.ok(sure(r).ok);
+  assert.deepEqual(waiting(list), [path.join(waits, 'other.pdf')]);
+});
+
+void test('a file that has gone meanwhile is passed over, and the others are added', t => {
+  const d = folder(t);
+  const there = path.join(d, 'there.pdf');
+  fs.writeFileSync(there, 'x');
+  assert.deepEqual(all([path.join(d, 'gone.pdf'), there]), [there]);
+});

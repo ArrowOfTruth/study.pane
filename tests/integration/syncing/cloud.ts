@@ -1029,3 +1029,57 @@ void test('a folder .git in a course in OneDrive is passed over like one here, a
   }
   assert.deepEqual(there(), was); // and what's there stays as it was
 });
+
+void test("what only this computer writes goes up when both changed, and nobody's asked", async t => {
+  const {c, drive, at, there} = await same(t, {its: p => p === 'k/a.md'});
+  for (const n of ['a', 'b']) {
+    fs.writeFileSync(at(`k/${n}.md`), `${n}, written here`);
+    drive.put(`${T}/k/${n}.md`, Buffer.from(`${n}, written there`), later);
+  }
+  assert.deepEqual(Object.keys((await c.run()).asks), ['k/b.md']);
+  assert.equal(there()['k/a.md'], 'a, written here');
+  assert.equal(there()['k/b.md'], 'b, written there');
+});
+
+void test("a newer one takes a file's place without an older copy of what's this computer's own, or is made again anyway", async t => {
+  const {c, drive, at} = await same(t, {
+    its: p => p === 'k/a.md',
+    made: p => p === 'k/b.md',
+  });
+  for (const n of ['a', 'b', 'c']) {
+    drive.put(`${T}/k/${n}.md`, Buffer.from(`${n}, newer`), later);
+  }
+  await c.run();
+  assert.deepEqual(
+    ['a', 'b', 'c'].map(n => fs.readFileSync(at(`k/${n}.md`), 'utf8')),
+    ['a, newer', 'b, newer', 'c, newer'],
+  );
+  assert.deepEqual(
+    c.copies().map(x => x.path),
+    ['k/c.md'],
+  );
+  assert.deepEqual(fs.readdirSync(at('k')).toSorted(), [
+    'a.md',
+    'b.md',
+    'c.md',
+  ]);
+});
+
+void test("one that can't be put back after all stays beside its place, whole", async t => {
+  let isKept = true;
+  const {c, at} = await same(t, {kept: p => isKept || p !== 'k/a.md'});
+  isKept = false;
+  const file = at('k/a.md');
+  const aside = at('k/a.copy.2.md');
+  // it can't be taken away just now, and then it can't go back either
+  breaks(t, 'rmSync', 'EBUSY', from => from === aside);
+  t.mock.method(fs, 'linkSync', () => {
+    throw error('EPERM');
+  });
+  const count = breaks(t, 'renameSync', 'EIO', (_, to) => to === file);
+  assert.deepEqual((await c.run()).waits, ['k/a.md']);
+  t.mock.restoreAll();
+  assert.ok(count() > 0);
+  assert.equal(fs.readFileSync(aside, 'utf8'), 'a');
+  assert.ok(!fs.existsSync(file));
+});

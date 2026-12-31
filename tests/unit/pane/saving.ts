@@ -429,3 +429,41 @@ void test('answers that waited in the older way are taken up, also when the last
     assert.equal(sure(its.waits[C]).length, n);
   }
 });
+
+void test('a save gets through also while something holds the file, and leaves nothing half made', t => {
+  const d = folder(t);
+  const pc = new Progress(d, 'pc');
+  mark(pc, 'a', true);
+  t.mock.method(fs, 'renameSync', () => {
+    throw Object.assign(new Error('held'), {code: 'EPERM'});
+  });
+  mark(pc, 'b', true);
+  t.mock.restoreAll();
+  const later = new Progress(d, 'pc');
+  assert.ok(done(later, 'a') && done(later, 'b'));
+  assert.deepEqual(fs.readdirSync(path.dirname(pc.file(C))), [`${C}.json`]);
+});
+
+void test("progress that can't be read just now is never taken for none: it's said, and nothing is written over it", t => {
+  const d = folder(t);
+  const pc = new Progress(d, 'pc');
+  mark(pc, 'a', true);
+  const was = fs.readFileSync(pc.file(C), 'utf8');
+  const busy = () => {
+    throw Object.assign(new Error('busy'), {code: 'EBUSY'});
+  };
+  const {readFileSync, readdirSync} = fs;
+  t.mock.method(fs, 'readFileSync', (f: string, o: 'utf8') =>
+    f === pc.file(C) ? busy() : readFileSync(f, o),
+  );
+  assert.equal(pc.get(C).problems.length, 1);
+  pc.change(C, 'b', {done: new Date().toISOString()});
+  assert.equal(pc.save().length, 1);
+  t.mock.restoreAll();
+  assert.equal(fs.readFileSync(pc.file(C), 'utf8'), was);
+  // nor is a folder of devices that can't be looked through taken for an empty one
+  t.mock.method(fs, 'readdirSync', (f: string, o: {withFileTypes: true}) =>
+    f === path.join(d, 'devices') ? busy() : readdirSync(f, o),
+  );
+  assert.throws(() => pc.get(C), /busy/);
+});

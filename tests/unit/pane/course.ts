@@ -1,7 +1,8 @@
 // A course, read from its folders (courses.ts).
+import {spawnSync} from 'node:child_process';
 import test from 'node:test';
 import type {FoundItem} from '../../../apps/shared/rules/list.ts';
-import {sure} from '../../../apps/shared/rules/sure.ts';
+import {readOwn, sure} from '../../../apps/shared/rules/sure.ts';
 import {
   answers,
   answersPdf,
@@ -9,6 +10,8 @@ import {
   scan,
   slidesPdf,
 } from '../../../apps/windows/courses.ts';
+import {Progress} from '../../../apps/windows/progress.ts';
+import {view, write} from '../../../apps/windows/snapshot.ts';
 import * as where from '../../../apps/windows/where.ts';
 import {V, assert, folder, fs, path, put} from '../../helpers/unit.kit.ts';
 /**
@@ -229,5 +232,67 @@ void test('a course is read from its source, product, and agent folders', t => {
     answers(d, w).pages,
     [],
     'built again since: its times are old',
+  );
+});
+
+/** The list for the tablet and phone, as far as what's asked of it here. */
+const listed = (file: string) =>
+  readOwn<{courses: Array<{code: string}>}>(fs.readFileSync(file, 'utf8'));
+
+void test("on the tablet, a book's wksht turns to the page that goes with where its section starts, and stays where it is for a section it leaves out", t => {
+  const d = folder(t);
+  const agent = path.join(course(d), 'agent/lec/ch.01/wkshts/big');
+  const wksht = 'x.1.ch.01.big.wksht';
+  put(path.join(agent, `${wksht}.answers.pdf.sha256`), 'CC  c');
+  const turn = (pages: unknown[]) => {
+    put(path.join(agent, `${wksht}.pdf.times.json`), {built: 'CC', pages});
+    const progress = new Progress(path.join(d, 'progress'), 'pc');
+    const its = view(d, scan(d), progress, true);
+    const reading = its.courses[0]?.groups[0]?.units[0]?.items[0];
+    return reading && 'turn' in reading ? reading.turn : undefined;
+  };
+  const before = {page: 1, section: '0', at: [1, 2]};
+  assert.equal(turn([before, {page: 4, section: '1', at: [3, 5]}]), 4);
+  assert.equal(turn([before, {page: 4, section: '2', at: [3, 5]}]), 0);
+});
+
+void test("the tablet's list can be made on its own, and says whether anything in it changed", t => {
+  const d = folder(t);
+  course(d);
+  const make = () => {
+    const made = spawnSync(
+      process.execPath,
+      [path.join(where.PANE, 'apps/windows/snapshot.ts')],
+      {encoding: 'utf8', env: {...process.env, STUDY_PANE_COURSES: d}},
+    );
+    assert.equal(made.status, 0, made.stderr);
+    return made.stdout.trim();
+  };
+  assert.equal(make(), "The tablet's list: updated.");
+  const file = path.join(d, 'study.pane/cloud.sync/tablet/snapshot.json');
+  assert.deepEqual(
+    listed(file).courses.map(c => c.code),
+    ['x.1'],
+  );
+  assert.equal(make(), "The tablet's list: nothing in it changed.");
+});
+
+void test("the tablet's list is written also while something holds the one that's there, and nothing half made is left", t => {
+  const d = folder(t);
+  course(d);
+  const file = path.join(d, 'tablet', 'snapshot.json');
+  const progress = new Progress(path.join(d, 'progress'), 'pc');
+  put(file, 'an older one');
+  t.mock.method(fs, 'renameSync', () => {
+    throw Object.assign(new Error('held'), {code: 'EPERM'});
+  });
+  assert.equal(write(d, file, progress), true);
+  assert.deepEqual(
+    listed(file).courses.map(c => c.code),
+    ['x.1'],
+  );
+  assert.deepEqual(
+    fs.readdirSync(path.dirname(file)).filter(f => f.endsWith('.tmp')),
+    [],
   );
 });

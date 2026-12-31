@@ -819,3 +819,66 @@ void test('at random, for a few rounds: nothing anyone wrote is lost', async () 
     await round((Date.now() % 1e6) + i);
   }
 });
+
+void test('paused, nothing goes up, also after a restart, until you go on, and whether it goes on while the pane is closed is your choice', async t => {
+  const {s, T, mine, make, signIn} = await ground(t);
+  const there = () => s.fake.look(`${T}/kite.101/product/new.md`);
+  await signIn();
+  const first = make();
+  first.start();
+  await until(() => first.s.step === 'on', 'full');
+  await first.end();
+  const y = make(mine);
+  assert.equal(y.goesOn, true);
+  y.whileClosed(false);
+  assert.equal(y.goesOn, false);
+  assert.equal(make(mine).status().closed, false, 'also after a restart');
+  y.pause(true);
+  y.start();
+  fs.writeFileSync(path.join(mine, 'kite.101/product/new.md'), 'mine');
+  await y.run();
+  assert.ok(!there());
+  y.stop();
+  const z = make(mine);
+  assert.deepEqual([z.status().paused, z.status().closed], [true, false]);
+  z.start();
+  z.pause(false);
+  await until(there, 'up');
+  z.whileClosed(true);
+  assert.equal(z.goesOn, true);
+});
+
+void test('books taken off this computer are listed as only in OneDrive, and each can still be opened', async t => {
+  const {s, mine, make, put, signIn} = await ground(t);
+  put('kite.101/source/reading/big/chapters/a.pdf', 'a book');
+  const book = path.join(mine, 'kite.101/source/reading/big/chapters/a.pdf');
+  await signIn();
+  const y = make();
+  await assert.rejects(y.lend(book), /hasn't looked in your OneDrive yet/);
+  y.start();
+  await until(() => y.s.step === 'on', 'full');
+  assert.ok(fs.existsSync(book));
+  y.want('books', false);
+  assert.deepEqual(make(mine).status().off, ['books'], 'also after a restart');
+  await until(() => !fs.existsSync(book), 'taken off');
+  await until(() => y.away().has(book), 'listed');
+  assert.equal(fs.readFileSync(await y.lend(book), 'utf8'), 'a book');
+  assert.ok(!fs.existsSync(book), 'it stays off');
+  assert.ok(
+    s.fake.look('edu/current/kite.101/source/reading/big/chapters/a.pdf'),
+  );
+});
+
+void test('signed out, nothing goes up anymore', async t => {
+  const {s, T, mine, make, drive, signIn} = await ground(t);
+  await signIn();
+  const y = make();
+  y.start();
+  await until(() => y.s.step === 'on' && !y.going, 'full');
+  y.signOut();
+  assert.equal(drive.signedIn, false);
+  assert.equal(y.status().signedIn, false);
+  fs.writeFileSync(path.join(mine, 'kite.101/product/new.md'), 'mine');
+  await y.run();
+  assert.ok(!s.fake.look(`${T}/kite.101/product/new.md`));
+});

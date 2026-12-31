@@ -2,10 +2,15 @@
 import test from 'node:test';
 import crypto from 'node:crypto';
 import dgram from 'node:dgram';
+import os from 'node:os';
 import type {NetworkInterfaceInfo} from 'node:os';
 import {readOwn, sure} from '../../../apps/shared/rules/sure.ts';
 import type * as Following from '../../../apps/windows/follow.ts';
-import {networks} from '../../../apps/windows/follow.ts';
+import {
+  Follow as Teller,
+  networks,
+  PORT,
+} from '../../../apps/windows/follow.ts';
 import {
   C,
   V,
@@ -113,4 +118,91 @@ void test('what the tablet hears is encrypted, new each second, says so when the
     fs.readFileSync(path.join(dir, 'link', 'key.json'), 'utf8'),
     secret,
   );
+});
+
+/** Waits until this is so. */
+const soon = async (so: () => boolean) => {
+  for (let i = 0; i < 100 && !so(); i++) {
+    await new Promise(resolve => {
+      setTimeout(resolve, 20);
+    });
+  }
+  assert.ok(so(), 'it never came to that');
+};
+
+void test('the tablet is also told where it last was, which it leaves in the synced folder: home and school addresses only, and half a file is passed over', t => {
+  t.mock.timers.enable({apis: ['Date'], now: 1_000_000});
+  const link = path.join(folder(t), 'link');
+  const f = new Teller(link, () => null);
+  assert.deepEqual(f.devices(), []); // no folder yet
+  fs.mkdirSync(link);
+  const leaves = (name: string, text: string) => {
+    fs.writeFileSync(path.join(link, name), text);
+  };
+  leaves('at.tablet.json', '{"at": ["192.168.1.30", "8.8.8.8", 5]}');
+  leaves('at.phone.json', '{"at": ["10.0.0.7"]');
+  leaves('other.json', '{"at": ["192.168.1.31"]}');
+  assert.deepEqual(f.devices(), []); // it looked just now
+  t.mock.timers.tick(15_000);
+  assert.deepEqual(f.devices(), ['192.168.1.30']);
+  leaves('at.phone.json', '{"at": ["10.0.0.7"]}');
+  t.mock.timers.tick(15_000);
+  assert.deepEqual(f.devices().toSorted(), ['10.0.0.7', '192.168.1.30']);
+});
+
+void test('each message goes to everyone on each of your networks, and to where the tablet was', t => {
+  const link = path.join(folder(t), 'link');
+  fs.mkdirSync(link);
+  fs.writeFileSync(
+    path.join(link, 'at.tablet.json'),
+    '{"at": ["192.168.1.30"]}',
+  );
+  t.mock.method(os, 'networkInterfaces', () => ({
+    wifi: [
+      standIn<NetworkInterfaceInfo>({
+        family: 'IPv4',
+        address: '192.168.1.20',
+        netmask: '255.255.255.0',
+        internal: false,
+      }),
+    ],
+  }));
+  const f = new Teller(link, () =>
+    standIn<Following.Open>({key: `${C}|${V}`, page: 1}),
+  );
+  const sent = t.mock.method(f, 'send', () => {});
+  f.tell();
+  assert.deepEqual(
+    sent.mock.calls.map(c => c.arguments.slice(1)),
+    [
+      ['192.168.1.20', '192.168.1.255'],
+      ['192.168.1.20', '192.168.1.30'],
+    ],
+  );
+});
+
+void test('a network that has gone is let go of, and tried again with the next message', async t => {
+  const f = new Teller(path.join(folder(t), 'link'), () => null);
+  t.after(() => {
+    f.stop();
+  });
+  const gone = '203.0.113.7'; // an address this computer doesn't have
+  f.send(Buffer.from('x'), gone, '127.0.0.1', PORT);
+  assert.ok(f.sockets.has(gone));
+  await soon(() => !f.sockets.has(gone));
+  f.send(Buffer.from('x'), gone, '127.0.0.1', PORT);
+  assert.ok(f.sockets.has(gone));
+  await soon(() => !f.sockets.has(gone));
+});
+
+void test("nothing that goes wrong as it tells the tablet, or as it stops, gets in a vid's way", async t => {
+  const f = new Teller(path.join(folder(t), 'link'), () => {
+    throw new Error('the pane is closing');
+  });
+  f.tell();
+  const way = f.open('127.0.0.1');
+  await way.ready;
+  way.socket.close();
+  f.stop();
+  assert.equal(f.sockets.size, 0);
 });

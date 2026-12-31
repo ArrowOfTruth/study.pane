@@ -28,7 +28,7 @@ function ground(t: TestContext) {
   const from = path.join(d, 'from');
   const to = path.join(d, 'to');
   const bin = path.join(d, 'bin');
-  const make = (using: string) => {
+  const make = (using: string | null) => {
     const its = new Syncing({
       drive: standIn<About['drive']>({signedIn: false}),
       live: () =>
@@ -315,4 +315,66 @@ void test("what can't come along keeps the folder before, the pane says so, and 
   assert.equal(here(WKSHT), 'written on here');
   assert.deepEqual(names(WKSHT), ['a.wksht.pdf'], 'it came along once');
   assert.ok(!fs.existsSync(from));
+});
+
+void test("the courses stay where they are when the new folder has something in it, or no room, or doesn't get them whole, or it can't be noted", async t => {
+  const {d, from, to, make, here} = ground(t);
+  const its = make(from);
+  put(path.join(to, 'other.txt'), 'x');
+  assert.equal(await its.move(to), 'Pick an empty folder.');
+  const again = () => {
+    t.mock.restoreAll();
+    fs.rmSync(to, {recursive: true, force: true});
+  };
+  again();
+  t.mock.method(fs, 'statfsSync', () => ({bavail: 1, bsize: 4096}));
+  assert.match(await its.move(to), /^There isn't enough free space there for /);
+  again();
+  const {copyFile} = fs.promises;
+  t.mock.method(fs.promises, 'copyFile', async (a: string, b: string) => {
+    await copyFile(a, b);
+    if (a.endsWith('.pdf')) fs.appendFileSync(b, 'cut');
+  });
+  assert.equal(
+    await its.move(to),
+    `Not everything arrived the same, so the pane stays where it is: ${WKSHT}.`,
+  );
+  again();
+  // the very last step: the note of which folder it is
+  const setting = path.join(d, 'courses.folder.json');
+  const {renameSync} = fs;
+  t.mock.method(fs, 'renameSync', (a: string, b: string) => {
+    if (b === setting) throw new Error('the disk is full');
+    renameSync(a, b);
+  });
+  assert.equal(
+    await its.move(to),
+    "It couldn't be moved, so the pane stays where it is: the disk is full",
+  );
+  t.mock.restoreAll();
+  assert.equal(its.status().mine, from);
+  assert.equal(make(null).status().mine, from, 'also after a restart');
+  assert.equal(fs.readFileSync(path.join(from, WKSHT), 'utf8'), 'first');
+  fs.rmSync(to, {recursive: true});
+  assert.equal(await its.move(to), '');
+  assert.equal(here(WKSHT), 'first');
+});
+
+void test("when the folder before can't be looked through, it says so and that one stays", async t => {
+  const {from, to, make, trash, before} = ground(t);
+  assert.equal(await make(from).move(to), '');
+  before(MINE, 'after the move');
+  const {readdirSync} = fs;
+  t.mock.method(fs, 'readdirSync', (at: string, o: object) => {
+    if (at === from) throw new Error('the disk is gone');
+    return readdirSync(at, o);
+  });
+  const its = make(to);
+  await its.clear(trash);
+  assert.match(
+    its.status().left,
+    /^A file couldn't be brought over from the folder your courses were in before, so that one stays: the disk is gone\./,
+  );
+  t.mock.restoreAll();
+  assert.ok(fs.existsSync(path.join(from, MINE)));
 });
