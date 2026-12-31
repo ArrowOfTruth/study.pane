@@ -10,6 +10,7 @@ Reason: the pane itself changed.
 
 ### Fixed
 
+- windows: Save and read the folder before the Sync button signs you in
 - android: Ask about files that changed in two places one at a time
 - vid: Go by when a click was made, so half a double-click never presses the bar
 - Keep "Start notes" and the exam's line on the screen with large text
