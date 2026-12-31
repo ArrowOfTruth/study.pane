@@ -78,15 +78,7 @@ internal class Sheet : EditablePdfViewerFragment(), Lasso.Home {
    *
    * If a newer one doesn't have it any more, a stroke that waited is written with the pen in use.
    */
-  private val lends: Method? =
-    try {
-      TYPE.getDeclaredMethod("updateDrawingMode", AnnotationDrawingMode::class.java).apply {
-        isAccessible = true
-      }
-    } catch (e: NoSuchMethodException) {
-      Log.e("pane", "Google's PDF library changed", e)
-      null
-    }
+  private val lends: Method? = lends(TYPE)
 
   /** The PDF, as the library is to read and change it. */
   private var steady: Steady? = null
@@ -778,6 +770,17 @@ internal class Sheet : EditablePdfViewerFragment(), Lasso.Home {
         page - (room - size) / 2
       } else {
         (page + spot * size - room / 2).coerceIn(page, page + size - room)
+      }
+
+    /** Finds what tells the library which pen to write with, if it has that. */
+    fun lends(type: Class<*>): Method? =
+      try {
+        type.getDeclaredMethod("updateDrawingMode", AnnotationDrawingMode::class.java).apply {
+          isAccessible = true
+        }
+      } catch (e: NoSuchMethodException) {
+        Log.e("pane", "Google's PDF library changed", e)
+        null
       }
   }
 }

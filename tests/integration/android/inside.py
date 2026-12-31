@@ -118,6 +118,7 @@ INSIDE = [
             'ended',
             'later',
             'lead',
+            'faults',
             'cut',
             'meantime',
             'meantime_tools',
