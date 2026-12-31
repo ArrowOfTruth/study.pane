@@ -45,7 +45,12 @@ import traceback
 from collections.abc import Callable
 from pathlib import Path
 from types import FunctionType
-from typing import Any
+from typing import IO, Any
+
+if sys.platform == 'win32':
+    import msvcrt
+else:
+    import fcntl
 
 HERE = Path(__file__).resolve().parent
 MEASURES = os.environ.get(
@@ -67,6 +72,7 @@ from device import (  # noqa: E402 - found once the path above is set
     SDK,
     SPENT,
     Frozen,
+    StoodStill,
     adb,
     memory,
     own,
@@ -75,6 +81,7 @@ from device import (  # noqa: E402 - found once the path above is set
     sh,
     shot,
     size,
+    still_drawing,
     tablet,
     until,
 )
@@ -291,8 +298,63 @@ GPU = os.environ.get(
 )
 
 
+PORTS = range(5580, 5680, 2)  # a virtual tablet takes one of these, and the next one up for adb
+HELD: dict[int, IO[bytes]] = {}  # the locked file of each port that this run has or had
+
+
+def lock(f: IO[bytes]) -> bool:
+    """Lock this file for this program without waiting, and say whether it has it now."""
+    try:
+        if sys.platform == 'win32':
+            msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1)
+        else:
+            fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:  # another run has it
+        return False
+    return True
+
+
+def is_free(port: int) -> bool:
+    """Say whether nothing uses this port, and clear away the disk that an ended run left there."""
+    with contextlib.suppress(OSError), socket.create_connection(('127.0.0.1', port), 1):
+        return False  # a virtual tablet that outlived its run, or another program
+    disk = SDK / f'pane.avd/pane.{port}.avd'
+    gone = disk.with_suffix(f'.gone.{os.getpid()}')
+    try:
+        disk.rename(gone)  # Windows refuses while a program has a file open in it
+    except FileNotFoundError:
+        return True
+    except OSError:
+        return False
+    shutil.rmtree(gone, ignore_errors=True)
+    return True
+
+
+def take_port() -> int:
+    """Return a port that's this run's alone, also when others start at the same moment.
+
+    Its file is locked before anything of that port is touched, and the system lets go of it when
+    this run ends, however it ends. Two runs that began on one port removed each other's disk
+    (2026.12.30). A port this run had before isn't taken again: what froze there may still hold it.
+    """
+    locks = SDK / 'pane.ports'
+    locks.mkdir(parents=True, exist_ok=True)
+    for port in PORTS:
+        if port in HELD:
+            continue
+        f = (locks / str(port)).open('ab')
+        if lock(f) and is_free(port):
+            HELD[port] = f
+            return port
+        f.close()
+    sys.exit(f'No port is free for a virtual tablet, of {PORTS[0]} to {PORTS[-1]}.')
+
+
 def boot(port: int) -> subprocess.Popen[bytes]:
-    """Start a virtual tablet. It can be used once `started` returns."""
+    """Start a virtual tablet at a port of this run's own (take_port).
+
+    It can be used once `started` returns.
+    """
     images = sorted(
         SDK.glob('system-images/android-*/google_apis/x86_64')
     )  # one that lets adb be root
@@ -305,18 +367,7 @@ def boot(port: int) -> subprocess.Popen[bytes]:
     # each its own disk: two that start on one at the same moment can end up with neither
     name = f'pane.{port}'
     d = home / f'{name}.avd'
-    with (
-        contextlib.suppress(OSError),
-        socket.create_connection(('127.0.0.1', port), 1),
-    ):  # before its disk is removed: two runs at once ruin each other
-        sys.exit(
-            f'Another run is using the virtual tablet at {port}. Wait for it, or stop it, '
-            'and start this one again.'
-        )
-    shutil.rmtree(
-        d, ignore_errors=True
-    )  # a new one each time, removed again at the end (about 4 GB)
-    d.mkdir(parents=True)
+    d.mkdir(parents=True)  # a new one each time, removed again at the end (about 4 GB)
     (home / f'{name}.ini').write_text(f'avd.ini.encoding=UTF-8\npath={d}\ntarget=android-36\n')
     (d / 'config.ini').write_text(f"""AvdId = {name}
 PlayStore.enabled = false
@@ -421,20 +472,21 @@ def share(
     A virtual tablet sometimes freezes after a quarter of an hour (2026.12.24: four times, each in
     another test, and all of those passed in other runs). Why isn't known. That says nothing about
     the app, so what it hadn't finished runs on a new one, once. Freezing there too is a failure.
+    One that stops drawing (StoodStill) is the same, and what it ran then is kept too.
     """
     took = json.loads(TIMES.read_text()) if TIMES.exists() else {}
     todo = sorted(todo, key=lambda t: -took.get(t.__name__, 60))
     n = min(n, len(todo))
-    first = 5580 if again else 5600  # a new one never waits for what the frozen one still holds
-    line = tablet.out / f'line.{first}'  # which tests are taken, and how they went
+    line = tablet.out / f'line.{1 if again else 2}'  # which tests are taken, and how they went
     line.mkdir()
     failed = evidence.base()  # one for all of them, also for a new tablet after one that froze
+    ports = [take_port() for _ in range(n)]
     tablets, runs, codes = [], [], []
     try:
-        tablets.extend(boot(first + 2 * i) for i in range(n))
+        tablets.extend(map(boot, ports))
         apk = ready()
-        for i in range(n):
-            started(tablets[i], first + 2 * i)
+        for port, t in zip(ports, tablets, strict=True):
+            started(t, port)
             runs.append(
                 subprocess.Popen(
                     [
@@ -474,8 +526,8 @@ def share(
     finally:
         for r in runs:
             r.kill()
-        for i, t in enumerate(tablets):
-            end(t, first + 2 * i)
+        for port, t in zip(ports, tablets, strict=False):  # one may not have begun
+            end(t, port)
     went = {
         int(f.stem.split('.')[0]): json.loads(f.read_text())
         for f in sorted(line.glob('*.json'), key=lambda f: len(f.name))
@@ -489,7 +541,8 @@ def share(
     )
     if left and FROZE in codes and again:
         print(
-            f'On a new virtual tablet, from one that froze: {", ".join(t.__name__ for t in left)}',
+            'On a new virtual tablet, from one that froze or stopped drawing: '
+            f'{", ".join(t.__name__ for t in left)}',
             flush=True,
         )
         os.environ['PANE_FAILED'] = str(failed)
@@ -729,6 +782,20 @@ def uncovered() -> None:
             sh(f'am force-stop {p}; am kill {p}')
 
 
+def lost(name: str, e: Frozen, before: dict[Path, int]) -> None:
+    """Keep what's known of a test whose virtual tablet froze or stopped drawing.
+
+    A new tablet runs it again, so that comes first.
+    """
+    failures.ran_again(evidence.base(), name, ok=False)
+    last = '\n'.join(list(memory.commands)[-3:])
+    why = f'The virtual tablet {e.what} while {name} ran: {e}'
+    said = f'{why}\n{traceback.format_exc()}\nAsked of it last:\n{last}'
+    with contextlib.suppress(Frozen):  # one that stopped drawing may stop answering, too
+        evidence.keep(name, said, before, answers=isinstance(e, StoodStill))
+    print(f'LOST {name}: {why}', flush=True)
+
+
 def one(t: FunctionType, name: int | str) -> bool:
     """Run one test, and say how it went. name: what it's written down as."""
     start, wrong, trace = time.time(), '', ''
@@ -757,12 +824,15 @@ def one(t: FunctionType, name: int | str) -> bool:
                     flush=True,
                 )
     except Frozen as e:  # a new tablet runs it again, so what's known is kept first
-        failures.ran_again(evidence.base(), t.__name__, ok=False)
-        why = f'The virtual tablet froze: {e}\n{traceback.format_exc()}'
-        evidence.keep(t.__name__, why, before, answers=False)
+        lost(t.__name__, e, before)
         raise
     except Exception as e:  # noqa: BLE001 - a test can go wrong in any way, and the next one runs all the same
         wrong, trace = f'{type(e).__name__}: {e}', traceback.format_exc()
+        try:
+            still_drawing()
+        except Frozen as gone:
+            lost(t.__name__, gone, before)
+            raise
     log = sh('logcat -d -s AndroidRuntime:E pane:W')
     if 'the ink was still being drawn' in log and not wrong:
         wrong = "the ink library's drawing thread didn't stop in time (Guard)"
@@ -829,6 +899,7 @@ def measures() -> subprocess.Popen[bytes]:
             APP,
             str(to / 'javascript'),
         ],
+        stdin=subprocess.PIPE,  # closed when this ends, also when it's stopped: then that ends too
         stderr=(to / f'pages.{tablet.device}.log').open('w'),
     )
 
@@ -879,6 +950,13 @@ def prepare() -> None:
         'settings put system screen_off_timeout 1800000; settings put global '
         'stay_on_while_plugged_in 7; wm dismiss-keyguard'
     )
+    # Android slides in each screen that a test starts, for half a second, from 144 pixels too far
+    # left. A tap meanwhile lands beside what it's for, since Android already gives the place where
+    # the screen will be. What an app moves itself still moves (animator_duration_scale)
+    sh(
+        'settings put global window_animation_scale 0; '
+        'settings put global transition_animation_scale 0'
+    )
     rested()
 
 
@@ -928,5 +1006,5 @@ if __name__ == '__main__':
     try:
         main()
     except Frozen as e:
-        print(f'STOPPED: the virtual tablet froze. {e}.', flush=True)
+        print(f'STOPPED: the virtual tablet {e.what}. {e}.', flush=True)
         sys.exit(FROZE)
