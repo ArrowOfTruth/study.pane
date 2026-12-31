@@ -6,7 +6,11 @@ A program writes this from the commits (`tools/release/changelog.py`), so don't 
 
 ## [Unreleased]
 
-Reason: the pane itself changed.
+Nothing that you would notice.
+
+## [2026.12.31.0127] - 2026-12-31
+
+Reason: it corrects what could be lost: what you write right after you turn the tablet, or while the app's window changes size.
 
 ### Added
 
@@ -14,6 +18,10 @@ Reason: the pane itself changed.
 
 ### Fixed
 
+- reading: Keep the answers readable when you open them over a book or a vid
+- pens: A stroke also gets to its page right after a wksht opens
+- pens: The app doesn't stand still for 3 seconds when the screen is split
+- pens: What you write after the tablet was turned gets to its page
 - reading: Bring a PDF's bar back however soon you leave Present
 - syncing: Say in Settings when a file waits for your choice
 - syncing: Take nothing away in OneDrive when no course is left here
@@ -192,7 +200,8 @@ Reason: the pane itself changed.
 - Packages from GitHub, updates only from there, and faster tests
 - The study pane, for Windows and Android
 
-[Unreleased]: https://github.com/ArrowOfTruth/study.pane/compare/v2026.12.30.0835...main
+[Unreleased]: https://github.com/ArrowOfTruth/study.pane/compare/v2026.12.31.0127...main
+[2026.12.31.0127]: https://github.com/ArrowOfTruth/study.pane/compare/v2026.12.30.0835...v2026.12.31.0127
 [2026.12.30.0835]: https://github.com/ArrowOfTruth/study.pane/compare/v2026.12.27.1938...v2026.12.30.0835
 [2026.12.27.1938]: https://github.com/ArrowOfTruth/study.pane/compare/v2026.12.27.1701...v2026.12.27.1938
 [2026.12.27.1701]: https://github.com/ArrowOfTruth/study.pane/compare/v2026.12.27.0028...v2026.12.27.1701

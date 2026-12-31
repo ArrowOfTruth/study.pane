@@ -84,7 +84,7 @@ def named(name: str, text: str) -> set[str] | None:
         return {k for x, v in its.items() if x.endswith('ependencies') for k in v}
     if file == 'package-lock.json':
         return {k for k in json.loads(text or '{}').get('packages', {}) if k}
-    if file == 'standards.lock.json':
+    if file in ('standards.lock.json', 'set.up.json'):
         return set(json.loads(text or '{}'))
     return None
 

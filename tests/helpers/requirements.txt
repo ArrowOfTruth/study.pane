@@ -1,3 +1,4 @@
-# what the tests need of Python, besides itself, always the newest: python -m pip install -r tests/helpers/requirements.txt
-pymupdf
-pillow
+# What the tests need of Python, besides itself: python -m pip install --no-deps -r tests/helpers/requirements.txt.
+# Only what's here is installed. updates.py keeps them the newest.
+pillow==13.0.0
+pymupdf==1.28.2

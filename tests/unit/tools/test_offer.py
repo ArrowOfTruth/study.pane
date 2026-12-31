@@ -1,5 +1,6 @@
 """Tests of tools/release/offer.py: when a release is offered, and what can be told of a part."""
 
+import datetime as dt
 import json
 from typing import override
 from urllib.parse import quote
@@ -176,7 +177,7 @@ class Offers(Commits):
 
     def test_commands(self) -> None:
         """It says what isn't in a commit yet, and what the next version has so far."""
-        self.instead(offer, corrects=lambda *_: '')
+        self.instead(offer, corrects=lambda *_: '', waiting=list)
         self.instead(offer.package, history=lambda _: '## [Unreleased]\n\n- a\n\n## [1]')
         self.write('tools/build/get_program.py', "VERSION = '45.0.2'\n")
         offer.main([])
@@ -187,3 +188,30 @@ class Offers(Commits):
         offer.main(['HEAD'])
         self.assertEqual(self.printed.getvalue().count('Not in the code yet'), 1)
         self.stops('python tools/release/offer.py', offer.main, ['a', 'b'])
+
+    def test_a_correction_that_waits(self) -> None:
+        """It's said, with until when and how it goes in now, and it's no reason for a release."""
+        day = dt.datetime(2026, 12, 2, 9, tzinfo=dt.UTC)
+        found = {
+            'electron': offer.updates.Found(
+                [('electron', 'Electron', '45.0.0', '45.0.0')],
+                [('Electron', '45.0.3', day), ('Electron', '45.0.2', None)],
+                [],
+                [],
+            ),
+            'libraries': offer.updates.Found([], [], [], ['a:b: OSError: no internet']),
+        }
+        why = {'45.0.3': 'it corrects a security fault: CVE-2026-1', '45.0.2': 'its notes say so'}
+        self.instead(offer.updates, versions=lambda kind: found[kind])
+        self.instead(offer, corrects=lambda _part, _was, now: why[now])
+        self.instead(offer.package, history=lambda _: '## [Unreleased]')
+        offer.main([])
+        said = self.printed.getvalue()
+        self.assertIn('No release is offered.', said)
+        self.assertIn('45.0.3, until 2026.12.05 09:00 UTC: it corrects a security fault', said)
+        self.assertIn('45.0.2, until it is let in: its notes say so', said)
+        self.assertIn("it can't be told what waits: a:b: OSError", said)
+        self.assertIn('updates.py let-in', said)
+        why = dict.fromkeys(why, '')
+        found['libraries'].wrong.clear()
+        self.assertEqual(offer.waiting(), [], 'one that can wait is not worth a word')

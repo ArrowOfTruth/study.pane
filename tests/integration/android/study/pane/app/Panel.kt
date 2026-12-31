@@ -1,5 +1,6 @@
 package study.pane.app
 
+import android.content.Intent
 import android.content.res.Configuration
 import android.net.Uri
 import android.webkit.WebView
@@ -11,6 +12,7 @@ internal class Panel(private val on: Inside) {
   private val context = on.targetContext
   private val screen = on.open(MainActivity::class)
   private val bridge = bridge(screen)
+  private val whole = screen.windowManager.maximumWindowMetrics.bounds.width()
 
   private fun bridge(of: MainActivity): Any =
     Class.forName("study.pane.app.MainActivity\$Bridge")
@@ -91,11 +93,46 @@ internal class Panel(private val on: Inside) {
     check(ask("note", "none") == "")
   }
 
-  private fun part(id: String): PartActivity {
-    val its = on.opens(PartActivity::class) { ask("pop", id, """{"at":1}""") }
+  /**
+   * Gives a part its own screen beside the panel, and waits until the panel has only its half.
+   *
+   * Android puts the part there first, and gives them their size a moment later. When the part is
+   * closed in between, Android can keep the screen split, with nothing in the part's half. That's a
+   * known fault of its own, which a person can meet too. This test waits, so it never looks for it.
+   */
+  private fun beside(id: String): PartActivity {
+    val its = begun(id) { ask("pop", id, """{"at":1}""") }
+    on.wait("the panel has its half") { width() < whole }
+    return its
+  }
+
+  /**
+   * Gives a part its own screen over the panel.
+   *
+   * Only one is opened beside it here: when the next one comes too soon after the one before is
+   * gone, Android can take it for that one, and puts its home screen in front.
+   */
+  private fun over(id: String): PartActivity =
+    begun(id) {
+      val part = Intent(context, PartActivity::class.java).setData(Uri.fromParts("pane", id, null))
+      context.startActivity(part.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    }
+
+  private fun begun(id: String, opens: () -> Unit): PartActivity {
+    val its = on.opens(PartActivity::class, opens)
     on.wait("$id has begun") { Its(its).find("hasBegun") == true }
     return its
   }
+
+  /** Waits until a part is gone, and the panel has the whole screen again. */
+  private fun gone(its: PartActivity) {
+    on.wait("it's gone", its::isDestroyed)
+    on.wait("the panel has the whole screen") {
+      !screen.isInMultiWindowMode && width() == whole && screen.on()
+    }
+  }
+
+  private fun width() = screen.windowManager.currentWindowMetrics.bounds.width()
 
   private fun isOpen(id: String) = "\"$id\"" in said("parts")
 
@@ -111,7 +148,7 @@ internal class Panel(private val on: Inside) {
       val odd = on.open(PartActivity::class) { setData(Uri.fromParts("pane", id, null)) }
       on.wait("it's no part", odd::isDestroyed)
     }
-    val cards = part(CARDS)
+    val cards = beside(CARDS)
     ask("pop", CARDS, "null") // it's in front already
     ask("tell", CARDS, NONE)
     ask("at", "null")
@@ -121,18 +158,17 @@ internal class Panel(private val on: Inside) {
     Its(theirs).call("tell", "", NONE)
     on.wait("the main one in front") { screen.on() }
     Its(theirs).call("tell", "", NONE)
-    ask("shut", CARDS)
+    screen.run("pane.back('$CARDS')") // as "Bring it back here" does
     on.wait("it's closed") { !isOpen(CARDS) }
-    on.wait("it's gone", cards::isDestroyed)
-    val calendar = part(CALENDAR)
+    gone(cards)
+    val calendar = over(CALENDAR)
     Its(bridge(calendar)).call("left", "null")
-    on.wait("it left", calendar::isDestroyed)
-    val taken = part("quiz.now")
+    gone(calendar)
+    val taken = over("quiz.now")
     on.main { Its(taken).call("onDestroy") }
     check(!isOpen("quiz.now"))
     on.main(taken::finishAndRemoveTask)
-    on.wait("it's gone", taken::isDestroyed)
-    on.wait("the split is over") { !screen.isInMultiWindowMode && screen.on() }
+    gone(taken)
   }
 
   /** What the page opens on screens of their own. */
