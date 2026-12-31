@@ -68,10 +68,10 @@ class Made(Case):
         for name in container.LISTS:
             self.put(f'repo/{name}', 'a list')
         self.put('repo/tools/build/build_app.py', "'build-tools/1.0.0', 'platforms/android-1'")
-        self.put('repo/tests/helpers/kinds.json', '{"tests": {"unit/a": {"b": ["linux"]}}}')
         for name in (*PUBLIC, *PRIVATE):
             self.put(f'repo/{name}', name)
         self.instead(container, PANE=self.folder / 'repo', OUTSIDE=self.away)
+        self.instead(container.kinds, there=lambda: {'unit/a': {'b': 'linux'}})
         self.instead(container.shutil, which=lambda name: name)
         self.has = {'images': 'an-id\n', 'ps': ''}
         self.programs = Programs(lambda words: self.has.get(words[1], ''))
@@ -201,11 +201,11 @@ class Tests(Case):
             for kind, part, names in run.read(container.tests(task).split()):
                 self.assertEqual(kind, task)
                 folder = f'{kind}/{part}'
-                runs += [f'{folder} {name}' for name in names or kinds.TESTS[folder]]
+                runs += [f'{folder} {name}' for name in names or kinds.names(folder)]
         wanted = [
             f'{folder} {name}'
-            for folder, its in kinds.TESTS.items()
-            for name, (need, *_) in its.items()
+            for folder, its in kinds.there().items()
+            for name, need in its.items()
             if need == 'linux'
         ]
         self.assertEqual(sorted(runs), sorted(wanted))
@@ -216,7 +216,7 @@ class Tests(Case):
             ('unit pane', 'unit pane ' + ' '.join(self.linux('unit/pane'))),
             ('unit tools', 'unit tools'),
             ('unit container updates', 'unit tools container updates'),
-            ('unit Ink calendar', 'unit pane calendar unit android Ink'),
+            ('unit Ink calendar', 'unit android Ink unit pane calendar'),
             ('unit tools course.data/cards.py', 'unit tools course.data/cards.py'),
             ('integration syncing', 'integration syncing'),
             ('integration syncing 4000 300', 'integration syncing 4000 300'),
@@ -229,7 +229,7 @@ class Tests(Case):
 
     def linux(self, folder: str) -> list[str]:
         """Return the tests of a folder that need only the tools."""
-        return [name for name, (need, *_) in kinds.TESTS[folder].items() if need == 'linux']
+        return [name for name, need in kinds.there()[folder].items() if need == 'linux']
 
     def test_a_name_that_is_not_in_the_list_gets_nowhere(self) -> None:
         """A name that isn't in the list gets nowhere, whatever is in it."""
@@ -258,7 +258,7 @@ class Tests(Case):
 
     def test_no_name_in_the_list_is_more_than_a_name(self) -> None:
         """No name in the list is more than a name, for a shell too."""
-        for folder in kinds.TESTS:
+        for folder in kinds.there():
             for name in self.linux(folder):
                 self.assertRegex(name, r'^\w[\w./]*$')
 

@@ -31,7 +31,7 @@ files that are in the repo, or would be after a commit, and can't change it. Wha
 containers/<task>/ of the folder for what is tried (AWAY in where.py), and what it said in log.txt.
 
 After a type of tests, what run.py takes for it, or only the names: unit pane, unit container
-updates, integration syncing 4000 300. Whatever isn't in kinds.json stops it before it starts.
+updates, integration syncing 4000 300. Whatever is no test stops it before it starts.
 
 A container never writes to the code, for fix either: it gives out a patch, which is put in here.
 Only if it changes nothing but files that were handed over, and those are still as they were.
@@ -50,7 +50,6 @@ import argparse
 import filecmp
 import hashlib
 import io
-import json
 import os
 import re
 import shlex
@@ -65,7 +64,9 @@ from pathlib import Path
 from typing import NamedTuple
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'release'))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'tests/helpers'))
 import find_private  # it puts the folder of the next two on the path
+import kinds
 import repo
 from where import AWAY, PANE, utf8
 
@@ -203,12 +204,11 @@ def tests(kind: str, asked: Sequence[str] = ()) -> str:
 
     asked: only this part of them, or these names. For syncing also the first round, and how many.
     """
-    said = json.loads((PANE / 'tests/helpers/kinds.json').read_text(encoding='utf-8'))
-    every = {f.split('/')[1]: its for f, its in said['tests'].items() if f.startswith(f'{kind}/')}
+    every = {f.split('/')[1]: its for f, its in kinds.there().items() if f.startswith(f'{kind}/')}
     some = {
         part: here
         for part, its in every.items()
-        if (here := [name for name, (need, *_) in its.items() if need == 'linux'])
+        if (here := [name for name, need in its.items() if need == 'linux'])
     }
     left = list(asked)
     if left and left[0] in some:

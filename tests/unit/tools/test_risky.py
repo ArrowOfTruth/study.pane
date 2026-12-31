@@ -165,13 +165,6 @@ class Change(Commits):
         self.one(
             TEST, CHECKED.split('    def test_two', maxsplit=1)[0], 'the test test_two is gone'
         )
-        listed = {'tests': {'unit/pane': {'cards': ['linux'], 'keys': ['linux']}}}
-        self.git('checkout', '-q', '-f', self.main)
-        name = 'tests/helpers/kinds.json'
-        was = self.commit('test: list', **{name: json.dumps(listed)})
-        listed['tests']['unit/pane'].pop('keys')
-        now = self.commit('test: list', **{name: json.dumps(listed)})
-        self.assertIn('unit/pane has no keys anymore', risky.told(risky.risks(now, was)))
 
     def test_a_loosened_check(self) -> None:
         """Another check in its place, one that's gone, or another number to wait or to reach."""
@@ -202,23 +195,6 @@ class Change(Commits):
         was = self.commit('test: x', **{TEST: f'{CHECKED}a = 1  # {NO}: X1 - why\n'})
         now = self.commit('test: y', **{TEST: CHECKED, SHOWS: f'{its}a = 1  # {NO}: X1 - why\n'})
         self.assertEqual(risky.risks(now, was), [])
-
-    def test_which_tests_run(self) -> None:
-        """A file that fewer tests run for, or that had every test, is a weaker check."""
-
-        def table(**files: list[str]) -> str:
-            its = {'always': ['long'], 'groups': {'main': ['front']}, 'files': files}
-            return json.dumps({'about': 'x', 'tablet': its})
-
-        self.git('checkout', '-q', '-f', self.main)
-        name = 'tests/helpers/covers.json'
-        was = self.commit('test: a', **{name: table(a=['+main', 'rub'])})
-        now = self.commit('test: b', **{name: table(a=['+main'], b=['rub'])})
-        said = risky.told(risky.risks(now, was))
-        self.assertIn('for a, on tablet, no longer runs rub', said)
-        self.assertIn('for b, on tablet, no longer every test runs', said)
-        more = self.commit('test: c', **{name: table(a=['+main', 'rub', 'flick'])})
-        self.assertEqual(risky.risks(more, was), [])
 
     def test_parts(self) -> None:
         """A newer version isn't risky, and a part that wasn't used before is."""
@@ -330,7 +306,7 @@ def open_gate(flow: str) -> list[str]:
         'a yes is for this very change': '[ "$SAID" = "$CHANGE" ] || {' in allow
         and '[ -n "$CHANGE" ] &&' in allow,
         'its tests have passed': "'success github-actions\\[bot\\]'" in allow
-        and f'"{github.TESTED}"' in allow,
+        and f'"{github.MARK}"' in allow,
         'a no ends it before the mark': allow.count(asks) == 2
         and allow.count(mark) == 1
         and allow.rindex(asks) < allow.index(mark),

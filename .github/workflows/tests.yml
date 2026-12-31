@@ -1,6 +1,6 @@
-# The study pane's tests and its Android app. tools/release/github.py says how it works, and `tools/release/github.py check` starts it.
+# Every test there is, at night and before a release. tools/release/github.py says how it works. What each push has to pass is .github/workflows/check.yml's
 name: 'Test the study pane'
-# a run goes by what tools/release/github.py was told is new. No push runs anything here: main takes only what has passed, and a push to release is .github/workflows/release.yml's
+# no push starts this: one to a branch is .github/workflows/check.yml's, and one to release is .github/workflows/release.yml's
 run-name: "${{ inputs.what || format('test all: {0} @{1}{2}', github.ref_name, github.sha, inputs.kind == 'night' && ', the run of the night' || '') }}"
 on:
   workflow_dispatch: # each night by .github/workflows/night.yml. Nothing is tested then when neither main nor a newest part changed
@@ -9,7 +9,7 @@ on:
         description: 'what changed, in words that still mean something months from now'
         type: string
       ask:
-        description: 'which tests to run, as tools/release/github.py check writes it. Nothing: all of them, and it marks nothing'
+        description: 'one test over and over, as tools/release/github.py repeat writes it. Nothing: every test, and it marks nothing'
         type: string
       kind:
         description: 'asked: what the line above says. final: every test on this commit as it is, so it can be released. night: what runs each night, with how much of the code the tests reach. rehearsal: no test, and all of a release up to where it would go out. approved: no test, and main can have what has passed already, by the yes to the change below'
@@ -136,7 +136,7 @@ jobs:
           CHANGE: '${{ needs.risk.outputs.change }}'
         run: |
           [ -n "$CHANGE" ] && [ "$SAID" = "$CHANGE" ] || { echo "::error::The yes is for another change ($SAID), and this one is $CHANGE. A change that isn't the same anymore needs a new yes."; exit 1; }
-          gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/statuses?per_page=100" -q '[.[] | select(.context == "every test this change touches has passed")][0] | .state + " " + .creator.login' | grep -qx 'success github-actions\[bot\]' || { echo "::error::Its tests haven't passed on this very commit yet: tools/release/github.py check"; exit 1; }
+          gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/statuses?per_page=100" -q '[.[] | select(.context == "the check of this push has passed")][0] | .state + " " + .creator.login' | grep -qx 'success github-actions\[bot\]' || { echo "::error::The check of its push hasn't passed on this very commit: .github/workflows/check.yml"; exit 1; }
       - name: mark it, so main can have it
         env:
           GH_TOKEN: '${{ github.token }}'
@@ -891,7 +891,7 @@ jobs:
           overwrite: true
           retention-days: 14
 
-  all: # here's the app the tests ran on. tools/release/github.py check signs it on the computer that asked. After every test it's a part of what a release puts out: just what was tested
+  all: # here's the app the tests ran on. After every test it's a part of what a release puts out: just what was tested
     name: 'every test this run was for has passed: keep the packages they ran on'
     needs:
       [
@@ -1019,8 +1019,8 @@ jobs:
         with:
           token: '${{ github.token }}'
 
-  gate: # GitHub lets main have a commit only once this has marked it as tested. A mark (a commit status), since GitHub doesn't count the jobs of a run that was asked for (workflow_dispatch) toward a protected branch
-    name: "${{ needs.plan.outputs.ready == 'true' && 'every test has passed on this very commit' || needs.plan.outputs.final == 'true' && 'every test this change touches has passed' || 'nothing to mark in this run' }}"
+  gate: # this marks a commit as ready for a release. A mark (a commit status), since GitHub doesn't count the jobs of a run that was asked for (workflow_dispatch)
+    name: "${{ needs.plan.outputs.ready == 'true' && 'every test has passed on this very commit' || 'nothing to mark in this run' }}"
     needs:
       [
         plan,
@@ -1058,11 +1058,6 @@ jobs:
           case " $WENT " in *failure*|*cancelled*) exit 1;; esac
           [ "$EVERY" != true ] || ! tr ' ' '\n' <<< "$RAN" | grep -qvx success # before a release, none of them is ever passed over
           case "$JUDGED" in "true success"|"false skipped") ;; *) exit 1;; esac # and how much they reach is judged at night, and only then
-      - name: mark this commit as tested
-        if: needs.plan.outputs.final == 'true'
-        env:
-          GH_TOKEN: '${{ github.token }}'
-        run: gh api "repos/$GITHUB_REPOSITORY/statuses/$GITHUB_SHA" -f state=success -f context='every test this change touches has passed' -f description='the code checks and every test it touches have passed on this very commit' -f target_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
       - name: mark it so main can have it, since nothing in it needs a yes
         if: needs.plan.outputs.final == 'true' && needs.risk.outputs.risky == 'false'
         env:

@@ -14,8 +14,7 @@ A release is a push to the branch `release`, and nothing else is one:
 
 | Script                | What it's for                                                                  |
 | --------------------- | ------------------------------------------------------------------------------ |
-| `github.py`           | `check` before `main`, `final` before a release, and `night` for what the night showed |
-| `touched.py`          | which tests a change touches, so `main` asks for them                          |
+| `github.py`           | `check` before a push, `final` before a release, and `night` for what the night showed |
 | `risky.py`            | what in a change needs a person's yes before `main` has it, by `risk.json`     |
 | `offer.py`            | whether what changed is a reason for a release                                 |
 | `changelog.py`        | writes `changelog.md`                                                          |
@@ -34,7 +33,7 @@ python tools/release/risky.py
 
 It says which rule a change meets, and where. [`risk.json`](risk.json) has the rules, with the files, folders, and lines they go by. A new file that no line of it knows counts as risky, so give it a line. A changed list is judged by the one `main` has, and is risky itself.
 
-`main` takes only a commit with the mark "tested, so main can have it". The run of `check` gives it when every test the change touches passed and nothing in it is risky. Otherwise the change waits, and a run of the kind `approved` gives the mark, for the one change that was said yes to:
+`main` takes only a commit with the mark "the check of this push has passed". [`check.yml`](../../.github/workflows/check.yml) gives it at a push, once every part passed at the first try: [`tests/readme.md`](../../tests/readme.md) has the rest. It doesn't look at what's risky: `github.py check` says that when it pushes. A run of the kind `approved` gives the older mark, "tested, so main can have it", for the one change that was said yes to:
 
 ```
 python tools/release/risky.py name

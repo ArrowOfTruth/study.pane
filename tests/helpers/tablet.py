@@ -8,10 +8,8 @@ checked.
     python tests/run.py functional android pencil lasso    only these
     python tests/run.py functional android phone        only the ones at a phone's size, whose
         names start with phone_
-    python tests/run.py local tablet --changed          of every type, only those whose own part
-        of the app changed since they passed last (covers.py)
-    python tests/run.py local tablet --left             only those that haven't passed yet on this
-        very app: what a release still asks for
+    python tests/run.py local tablet --left             of every type, only those that haven't
+        passed yet on this very app
     python tests/run.py local tablet --apk FILE         test this build instead
     python tests/run.py functional android lasso --device emulator-5554    on a virtual tablet
         that's running already, which is left running
@@ -62,7 +60,6 @@ sys.path[:0] = [
     *(str(PANE / f'tests/{kind}/android') for kind in TYPES),
     *(str(PANE / d) for d in ('tests/helpers', 'tools/common')),
 ]
-import covers  # noqa: E402 - found once the path above is set
 import evidence  # noqa: E402 - found once the path above is set
 import failures  # noqa: E402 - found once the path above is set
 import passed_tests as tested  # noqa: E402 - found once the path above is set
@@ -659,11 +656,6 @@ def main() -> None:
     a.add_argument('--device')
     a.add_argument('--apk')
     a.add_argument(
-        '--changed',
-        action='store_true',
-        help='only the tests whose own part of the app changed since they passed last (covers.py)',
-    )
-    a.add_argument(
         '--left',
         action='store_true',
         help="only the tests that haven't passed yet on this very app (passed_tests.py)",
@@ -696,16 +688,6 @@ def main() -> None:
         sys.exit('only a virtual tablet: these tests remove files')
     tablet.out = Path(tempfile.mkdtemp(prefix='tablet.tests.'))
     print(f'Pictures: {tablet.out}', flush=True)
-    before = {} if tablet.device or tablet.apk else covers.now('tablet')
-    if args.changed:
-        want = set(covers.due('tablet', before))
-        todo = [t for t in todo if t.__name__ in want]
-        print(
-            f'Changed since they passed: {", ".join(t.__name__ for t in todo) or "nothing"}',
-            flush=True,
-        )
-        if not todo:
-            sys.exit(0)
     if args.left:
         known = has_tests or tested.kept() is not None
         want = set(tested.left(kind)) if known else {t.__name__ for t in TESTS}
@@ -779,8 +761,6 @@ def main() -> None:
                     flush=True,
                 )
                 counts.clear()
-            if before and ok:
-                covers.passed('tablet', [name], before)
 
         bad = share(todo, max(1, args.tablets), ready, tell)
         print('all of them passed' if not bad else 'some failed')

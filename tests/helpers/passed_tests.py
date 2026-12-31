@@ -19,9 +19,8 @@ stopped loses nothing:
       "inside":  { the same as windows, for the tests that run inside the app. They run in another
                  build of the same code, with them in it (build_app.py --measured) } }
 
-On GitHub's computers (.github/workflows/tests.yml) each test is written in the file PANE_RESULTS
-names instead, and `tools/release/github.py check` takes that up here. It's the same rule, wherever
-a test ran.
+On GitHub's computers each test is written in the file PANE_RESULTS names instead, which says how
+long it took too. What passed there counts there, by the mark its run gives the commit.
 
     python tests/helpers/passed_tests.py                  what has passed on the code as it is
         now, and what is left
@@ -68,6 +67,7 @@ PANE_ONLY = (
 APK = SYNC / 'tablet/study.pane.apk'  # the app that the tests have been running on
 YOURS = 'tests/unit/pane/courses.ts'  # what the pane needs of a course's files
 RECORD = TRIAL / 'tested.json'
+WINDOWS = ('functional', 'performance', 'end.to.end')  # the types with a test in windows
 KEY = 'hotkeys'  # it presses a real key, so it only counts where nobody works: on GitHub
 ON = {'windows': 'the pane as it is', 'tablet': 'this app', 'inside': "the app's code as it is"}
 RESULTS = os.environ.get('PANE_RESULTS', '')
@@ -119,16 +119,13 @@ def code(kind: str, at: Path = PANE) -> dict[str, Any]:
 
     { app: a hash of it, tests: { test: a hash of what it's made of } }.
     """
-    its = load('tests/helpers/covers.py', at).tests(kind)
-    if kind != 'windows':
-        return {'app': builder(at).fingerprint(), 'tests': its}
-    around = b''.join(
-        (at / 'tests/helpers' / f).read_bytes().replace(b'\r\n', b'\n')
-        for f in ('inside.the.pane.ts', 'windows.ts')
-    )
-    its = {
-        t: hashlib.sha256(h.encode() + around).hexdigest() for t, h in its.items() if t != KEY
-    }  # that one presses a real key, so it runs only when it's named
+    names = load('tests/helpers/kinds.py', at).of(kind)
+    if kind != 'windows':  # any of them can use what another file there has
+        folders = ('functional', 'performance', 'end.to.end', 'integration')
+        made_of = pane(at, ('tests/helpers', *(f'tests/{f}/android' for f in folders)))
+        return {'app': builder(at).fingerprint(), 'tests': dict.fromkeys(names, made_of)}
+    made_of = pane(at, ('tests/helpers', *(f'tests/{f}/windows' for f in WINDOWS)))
+    its = {t: made_of for t in names if t != KEY}  # that one runs only when it's named
     return {
         'app': pane(at, PANE_ONLY),
         'tests': {**its, 'unit': pane(at)},
@@ -217,21 +214,6 @@ def tell(
             )
         return True
     return went(kind, before, how, apk=apk)
-
-
-def take(
-    lines: list[str], record: Path = RECORD, now: dict[str, dict[str, Any]] | None = None
-) -> list[str]:
-    """Take up results from GitHub, in the order they came.
-
-    Which of them are of other code than what's here now: they don't count.
-    """
-    now = now or {k: code(k) for k in RUN}
-    other: list[str] = []
-    for x in map(json.loads, lines):
-        if not went(x['kind'], x['before'], x['how'], record, now[x['kind']], x['apk']):
-            other += x['how']
-    return other
 
 
 def left(
@@ -351,26 +333,12 @@ def test() -> None:
         ) and list(read(r)['windows']['passed']) == ['a']
         write('tablet', None, r)
         assert list(read(r)) == ['windows']
-        x = {'kind': 'inside', 'before': now['inside'], 'how': {'e': True, 'c': True}, 'apk': None}
-        assert take([json.dumps(x)], r, now) == [] and set(read(r)) == {'windows', 'inside'}
+        its = {'e': True, 'c': True}
+        assert went('inside', now['inside'], its, r, now['inside'])
         assert left('inside', read(r)['inside'], now['inside']) == [], (
             'one that ran inside the app'
         )
         assert list(read(r)['inside']['passed']) == ['e'], 'and no other that ran beside it'
-        lines = [
-            json.dumps(
-                {
-                    'kind': 'tablet',
-                    'before': n if x != 'old' else {**n, 'app': 'old'},
-                    'how': {t_: x is True},
-                    'apk': 'z',
-                }
-            )
-            for t_, x in (('c', False), ('d', True), ('c', True), ('d', 'old'))
-        ]
-        assert (
-            take(lines, r, now) == ['d'] and rest() == [] and read(r)['tablet']['again'] == ['c']
-        ), "GitHub's results, in order, without the ones of other code"
         for n, s in (
             ('apps/shared/a.js', 'a\n'),
             ('apps/windows/b.js', 'b'),

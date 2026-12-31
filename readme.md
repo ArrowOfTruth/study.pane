@@ -188,7 +188,7 @@ python tests/run.py integration syncing   syncing, with a OneDrive in memory
 python tests/run.py functional windows    the pane, in hidden windows
 python tests/run.py functional android    the Android app, on virtual tablets
 python tests/run.py local                 all that can run on this computer
-python tests/run.py kinds                 what each test is for
+python tests/run.py kinds                 how many tests there are of each type
 python tests/run.py clear                 remove what they left behind
 ```
 
@@ -196,9 +196,11 @@ The ones that need no window or tablet also run in a container, which needs only
 
 While working, run only the tests your change is about. The full set is for GitHub: [`tests/readme.md`](tests/readme.md) says what runs where.
 
-GitHub runs them all every night when something changed, and again on the very code that's released, on up to 20 computers at once: the windows on Windows, the installer on another, and the Android app on up to 16 virtual tablets, some at a phone's size. Only when all of them pass can there be a new release.
+Every push to a branch is checked on GitHub by itself: the code, every unit test, and every test inside the app. `main` takes only a commit that passed that.
 
-Every test is in the folder of its type. What it needs (`linux`, `windows`, `tablet`, or `clean windows`), and its other purposes (security, accessibility, reliability, and so on), are in `tests/helpers/kinds.json`. A new one can't be added without a line there, and no purpose may be left without a test.
+GitHub runs all of the tests every night when something changed, and again on the very code that's released, on up to 20 computers at once: the windows on Windows, the installer on another, and the Android app on up to 16 virtual tablets, some at a phone's size. Only when all of them pass can there be a new release.
+
+Every test is in the folder of its type. That also says what it needs: `linux`, `windows`, `tablet`, or `clean windows`.
 
 `python tests/helpers/covered.py here` and `report` show how many of the branches the tests reach, file by file, and `missing <file>` which ones they don't. c8, JaCoCo, and coverage.py measure it. `python tools/code.standards/standards.py coverage --since <commit>` then judges it: at least 90% in each language, no less than at the last release, and every new or changed line reached.
 
@@ -213,7 +215,7 @@ GitHub measures it at night, when the code changed. A release takes only code th
 
 GitHub shows `release` first, so what you see there is the version you can download. Work goes to `main`, not to `release`: `git switch main`.
 
-1. Each change has a small branch of its own, and goes into `main` once the tests it touches have passed. A risky one also needs a person's yes, after they've seen it: one about how your writing, progress, or settings are saved and synced, about signing in, about updates and releases, one that takes out or loosens a test, or one with a part that wasn't used before. [A program decides](tools/release/readme.md) which ones those are.
+1. Each change has a small branch of its own, and goes into `main` once the check of its last push has passed. A risky one also needs a person's yes, after they've seen it: one about how your writing, progress, or settings are saved and synced, about signing in, about updates and releases, one that takes out or loosens a test, or one with a part that wasn't used before. [A program decides](tools/release/readme.md) which ones those are.
 2. Every night, GitHub runs every test on `main`, and judges how much of the code they reach.
 3. When something changed that's installed on a device, a commit of `main` is picked whose code a night has judged, and every test runs on that very code.
 4. When all of them passed, `release` moves forward to that commit, at most once a day unless something could be lost or it corrects a security fault. GitHub then signs the Android app, tags the version, and puts it out.

@@ -250,7 +250,7 @@ jobs:
             ${{ runner.temp }}/results.jsonl
             ${{ runner.temp }}/failed/**/failure.json
           overwrite: true
-          retention-days: 14 # tools/release/github.py night learns from it how long each takes
+          retention-days: 2
       - name: list in the run's summary each try of a test that failed, also when it then passed
         id: swept
         if: always()

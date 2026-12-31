@@ -9,9 +9,6 @@
 //     the tests without one
 //   python tests/run.py functional windows list books
 //     only these, and the ones without a window
-//   python tests/run.py local windows --changed
-//     only those whose own part of the pane changed since they passed last
-//     (covers.py)
 //   python tests/run.py functional windows hotkeys
 //     presses a real key, so only when you name it
 //   python tests/run.py local windows --left
@@ -175,18 +172,11 @@ const files = Object.fromEntries(
   Object.entries(WINDOWS).map(([n, f]) => [short(n), f]),
 );
 const all = Object.keys(files).toSorted();
-const covers = (a: string[], input?: string) =>
-  cp.spawnSync('python', [path.join(import.meta.dirname, 'covers.py'), ...a], {
-    encoding: 'utf8',
-    input,
-  }).stdout;
-const before = readOwn<{due: string[]}>(covers(['now', 'windows']));
 /** How each test that ran went. */
 const went: Record<string, boolean> = {};
 const todo = windows
   .filter(n => short(n) !== 'hotkeys' || asked.includes(n))
   .map(n => short(n))
-  .filter(n => !has('--changed') || before.due.includes(n))
   .filter(n => !has('--left') || !start0 || start0.left.includes(n))
   .toSorted();
 if (!todo.length) {
@@ -372,9 +362,5 @@ if (failures.length) {
   }
 }
 if (Object.values(went).includes(false)) bad = 1;
-covers(
-  ['passed', 'windows', ...Object.keys(went).filter(n => went[n])],
-  JSON.stringify(before),
-);
 if (says) console.log(says);
 process.exit(bad);
