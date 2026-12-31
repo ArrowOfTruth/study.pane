@@ -224,7 +224,7 @@ def crashed(running: subprocess.Popen[bytes]) -> None:
     else:
         raise AssertionError("it didn't start again")
     time.sleep(3)
-    adb('root')
+    adb('root', check=False)
     time.sleep(3)
     until(lambda: sh('id -u').strip() == '0', 'being let in', 60)
     sh('wm dismiss-keyguard')
@@ -368,6 +368,11 @@ def broken() -> None:
         ('a wksht that is empty in OneDrive', WKSHT, 'there', None),
         ('a file that is only shown, empty in OneDrive', shown, 'there', None),
         ('its own progress, empty in OneDrive', own, 'there', None),
+        # what a crash leaves on f2fs: the right size and time, and nothing in it
+        *((f'{what}: zeros', p, 'zeros', lost) for lost in (False, True) for what, p in (
+            ('a wksht', WKSHT), ('a file that is only shown', shown), ('its own progress', own),
+        )),
+        ('its own progress: zeros, and then something is marked done', own, 'zeros', None),
     ]  # fmt: skip
 
     def size(b: bytes | None, whole: bytes) -> str:
@@ -375,6 +380,8 @@ def broken() -> None:
             return 'gone'
         if b == whole:
             return 'good'
+        if b and not b.strip(b'\0'):
+            return 'ZEROS'
         if b and p == own:
             try:
                 n = len(json.loads(b)['items'])
@@ -396,9 +403,13 @@ def broken() -> None:
             if how == 'there':
                 m.put(p, b'')
             else:
-                n = 0 if how == 'empty' else len(good[p]) // 2
+                n = {'empty': 0, 'cut short': len(good[p]) // 2, 'zeros': len(good[p])}[how]
                 at = f'{ROOT}/{p}'
-                sh(f'T=$(stat -c %y {at}); truncate -s {n} {at}; touch -d "$T" {at}')
+                first = 0 if how == 'zeros' else n  # made longer again, it's filled with zeros
+                sh(
+                    f'T=$(stat -c %y {at}); truncate -s {first} {at}; truncate -s {n} {at}; '
+                    f'touch -d "$T" {at}'
+                )
                 assert len(local(p)) == n
             if 'PANE_GUARD' in os.environ:  # see tries.patch
                 sh(f'touch {DATA}/files/guard')
