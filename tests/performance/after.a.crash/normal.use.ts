@@ -41,7 +41,7 @@ const writers: Record<string, (root: string) => void> = {
       'pc',
     );
     for (let n = 0; ; n++) {
-      p.record('kite.101', {id: 'vid:1', start: n, seconds: 1});
+      p.record('kite.101', {id: 'vid:1', start: String(n), seconds: 1});
       p.save();
     }
   },

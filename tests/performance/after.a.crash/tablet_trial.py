@@ -45,6 +45,7 @@ import sys
 import tempfile
 import time
 from pathlib import Path
+from typing import cast
 
 HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE.parents[1] / 'helpers')]
@@ -414,9 +415,10 @@ def crash(running: subprocess.Popen[bytes]) -> None:
 def written_down() -> dict[str, dict[str, object]]:
     """Return what the app's own list says of each file, as it's on the disk."""
     try:
-        return json.loads(known())['files']
+        files: object = json.loads(known())['files']
     except (ValueError, KeyError):
         return {}
+    return cast('dict[str, dict[str, object]]', files) if isinstance(files, dict) else {}
 
 
 def order(running: subprocess.Popen[bytes]) -> None:
