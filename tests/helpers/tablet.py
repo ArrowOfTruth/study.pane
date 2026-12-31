@@ -948,6 +948,13 @@ def prepare() -> None:
         'settings put system screen_off_timeout 1800000; settings put global '
         'stay_on_while_plugged_in 7; wm dismiss-keyguard'
     )
+    # Android slides in each screen that a test starts, for half a second, from 144 pixels too far
+    # left. A tap meanwhile lands beside what it's for, since Android already gives the place where
+    # the screen will be. What an app moves itself still moves (animator_duration_scale)
+    sh(
+        'settings put global window_animation_scale 0; '
+        'settings put global transition_animation_scale 0'
+    )
     rested()
 
 

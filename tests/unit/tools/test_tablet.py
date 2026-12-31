@@ -1,4 +1,4 @@
-"""Tests of tests/helpers/tablet.py: the port a run of the tests takes for its virtual tablet."""
+"""Tests of tests/helpers/tablet.py: the port of a virtual tablet, and what it's set to."""
 
 import socket
 import subprocess
@@ -132,3 +132,22 @@ class Port(Case):
         tablet.take_port()
         with self.assertRaisesRegex(SystemExit, 'No port is free'):
             tablet.take_port()
+
+
+class Prepared(Case):
+    """What a virtual tablet is set to before the first test."""
+
+    def test_android_slides_no_screen_in(self) -> None:
+        """A tap while a screen slides in lands beside what was tapped: "Sign out" once."""
+        asked: list[str] = []
+        self.instead(
+            tablet,
+            sh=lambda c: asked.append(c) or '',
+            adb=lambda *_, **__: b'',
+            until=lambda *_: '',
+            eyes=lambda: '',
+            rested=lambda: None,
+        )
+        tablet.prepare()
+        for what in ('window', 'transition'):
+            self.assertIn(f'settings put global {what}_animation_scale 0', '; '.join(asked))
