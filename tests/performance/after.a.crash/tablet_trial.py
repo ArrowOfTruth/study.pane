@@ -7,7 +7,7 @@
         comes of it, from this case on. PANE_GUARD=1: with the guard of tries.patch
     python tablet_trial.py disks <app> <times> <way> ...    crash it while a shell puts files in
         their place as the app does, on both kinds of disk: ext4, which a virtual tablet has, and
-        f2fs, which a tablet of Samsung's has
+        f2fs, which a tablet of Samsung's has. PANE_BUSY=1: while another app saves safely
 
 It starts one virtual tablet of its own and stops it again, so run it through tablet_turn.py.
 <app> is a build with tries.patch in it, which reads the way a file waits from files/how:
@@ -62,9 +62,7 @@ def quick(b: bytes) -> str:
     return base64.b64encode(out.to_bytes(20, 'little')).decode()
 
 
-assert all(
-    quick(b) == drive.quick(b) for b in (b'', b'J', os.urandom(159), os.urandom(5000))
-)
+assert all(quick(b) == drive.quick(b) for b in (b'', b'J', os.urandom(159), os.urandom(5000)))
 vars(drive)['quick'] = quick  # the stand-in uses this one, which is faster
 
 
@@ -309,16 +307,18 @@ def disks(running: subprocess.Popen[bytes]) -> None:
     all_: collections.Counter[tuple[str, str, str, str]] = collections.Counter()
     for n in range(times):
         for way in ways:
-            sh(f'rm -f {at}/ext4/* {at}/f2fs/*; sync; sleep 1')
+            sh(f'rm -rf {at}/ext4/* {at}/f2fs/*; sync; sleep 1')
             put = {
                 'now': 'mv $d/part $d/$i.$k',
                 'each': 'fsync $d/part && mv $d/part $d/$i.$k',
                 'both': 'fsync $d/part && mv $d/part $d/$i.$k && fsync $d',
             }[way]
+            # another app that saves safely, which has the disk write down what it knows
+            other = 'mkdir $d/x$i; fsync $d/x$i; ' if 'PANE_BUSY' in os.environ else ''
             go = (
                 f'cd {at}; for i in $(seq 60); do for d in ext4 f2fs; do for k in small small '
                 f'small middle large; do i=$((i+1000)); cat $k > $d/part; {put}; '
-                'done; done; sleep 0.05; done'
+                f'done; {other}done; sleep 0.05; done'
             )
             with subprocess.Popen(
                 [str(t.SDK / f'platform-tools/adb{t.EXE}'), '-s', tablet.device, 'shell', go]
@@ -417,7 +417,7 @@ def broken() -> None:
                 json.dumps(
                     {
                         'case': what,
-                        "what it knew of its files": 'lost too' if lost is True else 'kept',
+                        'what it knew of its files': 'lost too' if lost is True else 'kept',
                         'OneDrive': size(m.get(p), good[p]),
                         'here': size(local(p), good[p]),
                         'it says': said.get('trouble', '').replace(p, '<the file>'),
