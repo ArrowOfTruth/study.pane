@@ -71,8 +71,9 @@ drive.download = async (id: string, to: string) => {
   } finally {
     await out.close();
   }
-  if (how === 'each' || (how === 'small' && b.length < 100_000))
+  if (how === 'each' || (how === 'small' && b.length < 100_000)) {
     await flush(to);
+  }
 };
 const busy = () => {
   const t = os.cpus().map(c => c.times);

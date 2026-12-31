@@ -113,8 +113,9 @@ async function same(at = os.tmpdir()) {
   const good = (p: string, b?: Buffer) => {
     if (!b) return 'gone';
     if (!b.length) return 'EMPTY';
-    if (p === PAGE)
+    if (p === PAGE) {
       return b.toString().endsWith('<end>\n') ? 'whole' : 'CUT SHORT';
+    }
     try {
       JSON.parse(b.toString());
       return 'whole';
