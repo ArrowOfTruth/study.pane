@@ -29,6 +29,7 @@
   "tests": {
     "unit/pane": {
       "adding": ["linux", "reliability"],
+      "always.ends": ["linux", "reliability"],
       "calendar": ["linux"],
       "captions": ["linux"],
       "cards": ["linux"],

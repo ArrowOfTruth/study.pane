@@ -29,6 +29,7 @@ import cp from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import {pathToFileURL} from 'node:url';
 import {hasFields, readOwn, sure} from '../../apps/shared/rules/sure.ts';
 import {DEV, PANE, PROGRAM} from '../../apps/windows/where.ts';
 
@@ -57,6 +58,8 @@ const TWICE: Record<string, boolean> = {
 const ARGS: Record<string, string[]> = {syncing: ['--syncing']};
 const AT_ONCE = 3;
 const LONGEST = 100; // tests side by side, and seconds for one
+// seconds for one without a window. The longest took 47, with the processor full
+const UNSEEN = 240;
 
 const made = cp.spawnSync(
   'python',
@@ -138,9 +141,15 @@ let bad =
   without.length &&
   cp.spawnSync(
     process.execPath,
-    ['--test', ...without.map(n => sure(WITHOUT[n]))],
+    [
+      `--import=${pathToFileURL(path.join(import.meta.dirname, 'always.ends.ts')).href}`,
+      '--test',
+      `--test-timeout=${UNSEEN * 1000}`,
+      ...without.map(n => sure(WITHOUT[n])),
+    ],
     {
       stdio: 'inherit',
+      env: {...process.env, PANE_TEST_LONGEST: String(UNSEEN)},
     },
   ).status
     ? 1
