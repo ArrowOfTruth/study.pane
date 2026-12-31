@@ -19,7 +19,7 @@ import python
 import run
 from standins import PANE, Case, Programs
 
-BRANCH = 'feat/computer-syncs-itself-7k3m9x2p'
+BRANCH = 'feat/t12-computer-syncs'
 NOW: dict[str, dict[str, Any]] = {
     'windows': {'app': 'w', 'tests': {'a': '1', 'b': '2'}},
     'tablet': {'app': 't', 'tests': {'front': '3', 'rub': '4'}},
@@ -1036,8 +1036,32 @@ class OnGitHub(Case):
 
     def test_names_of_branches(self) -> None:
         """Names of branches."""
-        said = github.named('feat/new-changes-test-7k3m9x2p')
-        self.assertIn("doesn't say what the work is", said)
+        self.there: list[str] = []
+        self.instead(github, git=self.listed)
+        for new in ('fix/t21-known-bugs', 'ci/t91-names-by-ticket', 'feat/t3-kites-b'):
+            self.assertEqual(github.named(new), '', new)
+        for vague in ('feat/t21-new-changes-test', 'fix/t21-tests-b'):
+            self.assertIn("doesn't say what the work is", github.named(vague), vague)
+        for other in ('fix/t21', 'fix/21-kites', 'fix/t0-kites', 'fix/T21-kites', 'fix/kites'):
+            self.assertIn('such as fix/t21-known-bugs', github.named(other), other)
+
+    def test_a_name_of_the_old_form_is_only_for_a_branch_that_is_there(self) -> None:
+        """A name of the old form is only for a branch that GitHub has already."""
+        old = 'fix/known-bugs-7k3m9x2p'
+        self.there = []
+        self.instead(github, git=self.listed)
+        said = github.named(old)
+        self.assertIn("the ticket's number", said)
+        self.assertIn('such as fix/t21-known-bugs', said)
+        self.there = [old, f'{old}-b']
+        for one in self.there:
+            self.assertEqual(github.named(one), '', one)
+
+    def listed(self, *a: str) -> str:
+        """Answer as Git does, when asked which branches GitHub has."""
+        self.assertEqual(a[:3], ('ls-remote', '--heads', 'origin'))
+        name = a[3].removeprefix('refs/heads/')
+        return f'{"a" * 40}\trefs/heads/{name}' if name in self.there else ''
 
     def test_what_is_not_committed(self) -> None:
         """What is not committed."""

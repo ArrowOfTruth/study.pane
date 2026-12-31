@@ -156,6 +156,7 @@
         "apps/android/kotlin/study/pane/app/Update.kt",
         "apps/windows/update.ts",
         "tools/build/",
+        "tools/common/downloads.py",
         "tools/common/repo.py",
         "tools/release/"
       ]

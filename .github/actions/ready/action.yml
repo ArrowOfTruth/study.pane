@@ -32,7 +32,7 @@ runs:
         GH_TOKEN: '${{ inputs.token }}'
       run: |
         number=$(python tools/release/may_be_released.py run "$GITHUB_SHA")
-        gh run download "$number" -R "$GITHUB_REPOSITORY" -n what-a-release-puts-out -D ready || { echo "::error::The packages that passed are gone: they're kept for 14 days. Have every test run on this commit once more (tools/release/github.py final), and then start all of this run again."; exit 1; }
+        python3 tools/common/downloads.py --minutes 3 --anew ready gh run download "$number" -R "$GITHUB_REPOSITORY" -n what-a-release-puts-out -D ready || { echo "::error::The packages that passed are gone: they're kept for 14 days. Have every test run on this commit once more (tools/release/github.py final), and then start all of this run again."; exit 1; }
         cp ready/app/unsigned.apk ready/packages/study.pane.apk
     - name: do all of the release but for the key, and end before it goes out
       shell: bash
