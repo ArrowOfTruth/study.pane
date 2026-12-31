@@ -75,6 +75,7 @@ internal class Docked(private val on: Inside) {
       on.press("Dock the book $name")
       on.waitForIdleSync()
       check(dockOf(book) == dock) { "it isn't docked $name" }
+      steps(book)
       drag(grip(book), 500f to 500f, 560f to 540f, 480f to 470f)
     }
     val title = checkNotNull(on.main { on.find(book, "The book") } as? TextView)
@@ -84,11 +85,42 @@ internal class Docked(private val on: Inside) {
     check(dockOf(book) == "FLOAT") { "it didn't come loose" }
     drag(grip(book), 500f to 500f, 600f to 640f, -900f to -900f)
     on.press("Float the book")
+    steps(book)
     on.press("Dock the book left")
     on.main { checkNotNull(screen.desk).side.fitsNow() }
     on.press("Close the book")
     check(on.main { screen.desk?.run { side.film } } == null)
     on.close(screen)
+  }
+
+  /** A tap on what it's resized by, or a screen reader's press, gives it the next size. */
+  private fun steps(book: Book) {
+    val grip = grip(book)
+    val isAcross = dockOf(book) != "TOP"
+    val size = { if (isAcross) book.width else book.height }
+    val taps = {
+      on.main {
+        for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
+          val touch = Inside.touch(action, x = 5f, y = 5f)
+          grip.dispatchTouchEvent(touch)
+          touch.recycle()
+        }
+      }
+    }
+    val sizes =
+      List(6) { n ->
+        if (n % 2 == 0) taps() else on.main { check(grip.performClick()) }
+        on.waitForIdleSync()
+        on.main(size)
+      }
+    // a loose one can have too little room for the largest
+    val many = if (dockOf(book) == "FLOAT") 2..3 else 3..3
+    check(sizes.distinct().size in many) { "how many sizes it has: $sizes" }
+    check(sizes.zipWithNext().all { (a, b) -> if (a == sizes.max()) b == sizes.min() else b > a }) {
+      "each is larger, and after the largest comes the smallest: $sizes"
+    }
+    val its = on.main { grip.createAccessibilityNodeInfo() }
+    check("${its.className}" == Fingers.BUTTON && its.isClickable) { "it's no button" }
   }
 
   private fun dockOf(book: Book): String = Its(book).get<Enum<*>>("mode").name

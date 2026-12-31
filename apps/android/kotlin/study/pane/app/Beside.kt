@@ -14,6 +14,7 @@ import android.view.Gravity
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewConfiguration
 import android.view.ViewOutlineProvider
 import android.widget.FrameLayout
 import android.widget.ImageView
@@ -85,6 +86,9 @@ internal abstract class Beside(
   private var fromTop = 0f
   private var fromSize = 0f
 
+  /** Whether the finger went anywhere since it came down: if not, it's a tap. */
+  private var isMoved = false
+
   init {
     background = Look.glow(activity)
     val round = resources.getDimension(R.dimen.round)
@@ -142,11 +146,13 @@ internal abstract class Beside(
   }
 
   /** Adds what to resize it by, over the rest of it. */
-  @SuppressLint("ClickableViewAccessibility") // there's nothing to click
+  @SuppressLint("ClickableViewAccessibility") // a tap is a click too (resize)
   protected fun grips() {
     for (handle in listOf(corner, edge)) {
       handle.contentDescription = "Resize the $what"
-      handle.setOnTouchListener { _, event -> resize(event) }
+      handle.accessibilityDelegate = Look.Button
+      handle.setOnClickListener { step() }
+      handle.setOnTouchListener { view, event -> resize(view, event) }
     }
     addView(corner, LayoutParams(px(30), px(30), Gravity.BOTTOM or Gravity.END))
     addView(edge)
@@ -231,15 +237,18 @@ internal abstract class Beside(
 
   /** Gives the place of one that floats, all of it in the room there is. */
   private fun floating(): LayoutParams {
-    val shape = shape()
-    val bars = px(rows * ROW)
-    val most = min(roomWide.toFloat(), (roomHigh - bars) * shape)
-    val width = max(px(LEAST_WIDE).toFloat(), min(wide * roomWide, most)).roundToInt()
-    val height = min(roomHigh, (width / shape).roundToInt() + bars)
+    val width = floats(wide)
+    val height = min(roomHigh, (width / shape()).roundToInt() + px(rows * ROW))
     val place = LayoutParams(width, height)
     place.leftMargin = within(left * roomWide, roomWide - width).roundToInt()
     place.topMargin = within(top * roomHigh, roomHigh - height).roundToInt()
     return place
+  }
+
+  /** Gives how wide one that floats is, when it would have this much of the room. */
+  private fun floats(part: Float): Int {
+    val most = min(roomWide.toFloat(), (roomHigh - px(rows * ROW)) * shape())
+    return max(px(LEAST_WIDE).toFloat(), min(part * roomWide, most)).roundToInt()
   }
 
   /** Gives the place, from 0 to the last one there's room for. */
@@ -300,11 +309,28 @@ internal abstract class Beside(
     fromTop = max(0f, fromY - y - above - px(ROW) / 2f)
   }
 
-  /** Drags the corner of a floating one, or the edge between a docked one and the page. */
-  private fun resize(event: MotionEvent): Boolean {
+  /** Gives it the next of three sizes, and after the largest the smallest. */
+  private fun step() {
+    val isLoose = place() == Dock.FLOAT
+    val now = if (isLoose) width.toFloat() / roomWide else side
+    val next =
+      SIZES.firstOrNull { (if (isLoose) floats(it).toFloat() / roomWide else it) > now + NEAR }
+        ?: SIZES.first()
+    if (isLoose) wide = next else side = next
+    keep()
+    lay(isSettled = true)
+  }
+
+  /**
+   * Drags the corner of a floating one, or the edge between a docked one and the page.
+   *
+   * A tap there does without dragging.
+   */
+  private fun resize(handle: View, event: MotionEvent): Boolean {
     val mode = place()
     when (event.actionMasked) {
       MotionEvent.ACTION_DOWN -> {
+        isMoved = false
         fromX = event.rawX
         fromY = event.rawY
         fromSize =
@@ -316,13 +342,18 @@ internal abstract class Beside(
           }
       }
       MotionEvent.ACTION_MOVE -> {
-        resize(mode = mode, across = event.rawX - fromX, down = event.rawY - fromY)
+        val across = event.rawX - fromX
+        val down = event.rawY - fromY
+        val far = ViewConfiguration.get(context).scaledTouchSlop
+        if (hypot(x = across, y = down) >= far) isMoved = true
+        resize(mode = mode, across = across, down = down)
         lay(isSettled = false)
       }
       MotionEvent.ACTION_UP,
       MotionEvent.ACTION_CANCEL -> {
         keep()
         lay(isSettled = true)
+        if (event.actionMasked == MotionEvent.ACTION_UP && !isMoved) handle.performClick()
       }
     }
     return true
@@ -393,6 +424,10 @@ internal abstract class Beside(
     /** How much of the room a docked one takes, at least and at most. */
     private const val LEAST = 0.2f
     private const val MOST = 0.7f
+
+    /** The sizes a tap goes to, and how near one is still the same. */
+    private val SIZES = listOf(0.3f, 0.45f, 0.6f)
+    private const val NEAR = 0.01f
     private const val MATCH = LayoutParams.MATCH_PARENT
   }
 }

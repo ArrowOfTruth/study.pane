@@ -191,6 +191,8 @@ export class Sheet {
     readonly answers: Paper<AnswerPage>;
     readonly slides: Paper<SlidePage>;
   };
+  /** Whether it has been blurred or unblurred since it asked for its details. */
+  declare isTold: boolean;
   /** Set by who wants to hear of it: the answers' own window. */
   declare oncleared?: (on: boolean) => void;
 
@@ -253,10 +255,12 @@ export class Sheet {
   }
 
   async start(key: string) {
+    this.isTold = false;
     const info = await pane.answers(key);
     this.info = info;
     if (info && info.by) this.h1.after(tag(info.by));
-    this.clear(!!info && info.clear);
+    // what was said meanwhile is newer than the details
+    if (!this.isTold) this.clear(!!info && info.clear);
     if (!info) {
       this.button.hidden = true;
       this.h1.textContent = 'This wksht has no answers yet.';
@@ -373,6 +377,7 @@ export class Sheet {
    * them.
    */
   clear(on: boolean) {
+    this.isTold = true;
     this.root.classList.toggle('clear', on);
     this.oncleared?.(on);
   }

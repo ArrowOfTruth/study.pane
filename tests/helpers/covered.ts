@@ -461,24 +461,91 @@ function ours({result}: Ran): Ran {
   };
 }
 
+/** What's said of the functions that are asked for, script by script. */
+const only = (ran: Ran, asks: (url: string, f: Func) => boolean): Ran => ({
+  result: ran.result
+    .map(x => ({...x, functions: x.functions.filter(f => asks(x.url, f))}))
+    .filter(x => x.functions.length),
+});
+const placed = (url: string, {ranges: [its]}: Func) =>
+  `${url} ${sure(its).startOffset} ${sure(its).endOffset}`;
+
+/**
+ * Add up what ran, some at a time. Now and then Chrome only says that a function
+ * ran, and not which of its branches. That counts as all of them, so it's only
+ * taken for a function of which nothing better is known. Added up with the
+ * others, it would depend on which files are taken together.
+ */
+function sumOf(all: Iterable<Ran[]>) {
+  let sum: Ran = {result: []};
+  let vague: Ran = {result: []};
+  for (const some of all) {
+    sum = mergeProcessCovs([
+      sum,
+      ...some.map(x => only(x, (_, f) => f.isBlockCoverage)),
+    ]);
+    vague = mergeProcessCovs([
+      vague,
+      ...some.map(x => only(x, (_, f) => !f.isBlockCoverage)),
+    ]);
+  }
+  const exact = new Set(
+    sum.result.flatMap(x => x.functions.map(f => placed(x.url, f))),
+  );
+  return mergeProcessCovs([
+    sum,
+    only(vague, (url, f) => !exact.has(placed(url, f))),
+  ]);
+}
+
 /** Add up what's in a folder, and write it in one file. */
 function add(from: string, to: string) {
-  let sum: Ran = {result: []};
   const files = fs
     .readdirSync(from, {recursive: true, withFileTypes: true})
     .filter(f => f.isFile() && /^coverage-.*\.json$/.test(f.name))
     .map(f => path.join(f.parentPath, f.name));
-  for (let i = 0; i < files.length; i += AT_ONCE) {
-    const some = files
-      .slice(i, i + AT_ONCE)
-      .map(file => ours(readOwn<Ran>(fs.readFileSync(file, 'utf8'))));
-    sum = mergeProcessCovs([sum, ...some]);
+  function* some() {
+    for (let i = 0; i < files.length; i += AT_ONCE) {
+      yield files
+        .slice(i, i + AT_ONCE)
+        .map(file => ours(readOwn<Ran>(fs.readFileSync(file, 'utf8'))));
+    }
   }
-  fs.writeFileSync(to, JSON.stringify(sum));
+  fs.writeFileSync(to, JSON.stringify(sumOf(some())));
+}
+
+/** What's added up is the same, whichever files are taken together. */
+function steady() {
+  const ran = (isBlockCoverage: boolean, ...ranges: Range[]): Ran => ({
+    result: [
+      {
+        scriptId: '0',
+        url: 'file:///a',
+        functions: [{functionName: 'a', ranges, isBlockCoverage}],
+      },
+    ],
+  });
+  const whole = {startOffset: 10, endOffset: 100, count: 1};
+  const exact = ran(true, whole, {startOffset: 20, endOffset: 40, count: 0});
+  const vague = ran(false, whole);
+  // the branch at 20, and whether anything says that it ran
+  const isRun = (all: Ran[][]) =>
+    !sumOf(all).result[0]?.functions[0]?.ranges.some(r => !r.count);
+  for (const all of [
+    [[exact, vague, vague]],
+    [[exact], [vague, vague]],
+    [[vague, vague], [exact]],
+  ]) {
+    if (isRun(all)) {
+      throw new Error('a branch counts that nothing shows to run');
+    }
+  }
+  if (!isRun([[vague], [vague]])) throw new Error('what ran is lost');
 }
 
 /** Take every function of every page back: each has to be one of ours. */
 function test() {
+  steady();
   let count = 0;
   for (const kind of ['windows', 'android']) {
     const folder = path.join(PANE, 'built', kind);

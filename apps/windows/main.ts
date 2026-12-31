@@ -269,16 +269,11 @@ const isChoice = (x: unknown): x is Choice =>
   x === 'mine' || x === 'theirs' || x === 'both';
 /**
  * How syncing stands, for a page: with what to call each file that changed in
- * two places, and what many that went away belong to.
+ * two places.
  */
-const withTitles = (
-  s: Status,
-  titleOf = (p: string) => p,
-  ofAll: (files: readonly string[]) => string = () => '',
-): Syncs => ({
+const withTitles = (s: Status, titleOf = (p: string) => p): Syncs => ({
   ...s,
   asks: s.asks.map(q => ({...q, title: titleOf(q.path)})),
-  many: s.many && {...s.many, of: ofAll(s.many.files)},
 });
 /**
  * What the first start and Settings both ask for. Gives undefined for anything
@@ -2612,28 +2607,14 @@ function start() {
     const i = [...index.values()].find(x => x.item.file === f);
     return i ? `${i.unit.label}: ${i.item.title}` : p;
   };
-  /** What all of these files belong to, if it's one thing. */
-  const ofAll = (files: readonly string[]) => {
-    const c = courses.find(
-      x => files.length && files.every(p => p.startsWith(`${x.folder}/`)),
-    );
-    const u = c?.groups
-      .flatMap(g => g.units)
-      .find(x =>
-        files.every(p =>
-          p.includes(`/${x.path.split('/').slice(1).join('/')}/`),
-        ),
-      );
-    return c ? `${c.name}${u ? `, ${u.label}` : ''}` : '';
-  };
   handle('syncs', (): Syncs | SyncsNot =>
     syncing
       ? {
-          ...withTitles(syncing.status(), titleOf, ofAll),
+          ...withTitles(syncing.status(), titleOf),
           // what the pane hasn't written in the folder yet waits too
           ...(progress.busy && {changed: true}),
         }
-      : {step: 'none', asks: [], many: null, off: []},
+      : {step: 'none', asks: [], off: []},
   );
   handle('syncing', async (e, what, ...a) => {
     const s = syncing;
@@ -2684,25 +2665,6 @@ function start() {
         const theirs = await sure(s.cloud).lend(p, path.join(s.keep, 'lent'));
         await openFile(mine, `This computer: ${titleOf(p)}`, titleOf(p));
         await openFile(theirs, `OneDrive: ${titleOf(p)}`, titleOf(p));
-        return '';
-      }
-      case 'many': {
-        s.chooseMany(a[0] === 'yes' ? 'yes' : 'no');
-        return '';
-      }
-      case 'many.show': {
-        const m = s.status().many;
-        if (m) {
-          await dialog.showMessageBox(from(e), {
-            type: 'info',
-            title: 'Study Pane',
-            message: `${m.files.length} files`,
-            detail:
-              m.files.slice(0, 40).join('\n') +
-              (m.files.length > 40 ? `\nand ${m.files.length - 40} more` : ''),
-            buttons: ['OK'],
-          });
-        }
         return '';
       }
       default: {

@@ -1,9 +1,11 @@
 # Everything that checks, tests, and builds the pane and its Android app, in one Linux image.
 # tools/environments/container.py makes it and uses it: python tools/environments/container.py image
 #
-# Always the newest, ON PURPOSE: no version is written here. What has one is in the lists there are:
-# package-lock.json, standards.txt, standards.lock.json, requirements.txt, libs.txt, and the two
-# Android names in build_app.py. Everyone can read this file, so nothing private goes in it.
+# Always the newest that has been out for 3 days, ON PURPOSE: no version is written here. What has
+# one is in the lists that updates.py keeps: package-lock.json, standards.txt, standards.lock.json,
+# requirements.txt, libs.txt, set.up.json, and the two Android names in build_app.py. Ubuntu, and
+# what comes from it (Java and Python too), can't wait: it's the newest it has. Everyone can read
+# this file, so nothing private goes in it.
 FROM ubuntu:latest
 
 # Ubuntu's own packages, with the newest Java it has
@@ -15,21 +17,20 @@ RUN apt-get update -q \
  && rm -rf /var/lib/apt/lists/*
 SHELL ["/bin/bash", "-euo", "pipefail", "-c"]
 
-# Node: the first in its own list that's finished (27.0.0-alpha isn't) is the newest. The list is
-# asked for each time, so a new one shows
-ADD https://nodejs.org/dist/index.json /tmp/node.json
-RUN version=$(python3 -c 'import json; print(next(v for n in json.load(open("/tmp/node.json")) if "-" not in (v := n["version"])))') \
+# Node, the same as on GitHub
+COPY tools/build/set.up.json /tmp/set.up.json
+RUN version=v$(python3 -c 'import json; print(json.load(open("/tmp/set.up.json"))["Node"])') \
  && file="node-$version-linux-x64.tar.xz" \
  && cd /tmp \
  && curl -fsSLO --retry 3 "https://nodejs.org/dist/$version/$file" \
  && curl -fsSL --retry 3 "https://nodejs.org/dist/$version/SHASUMS256.txt" | grep " $file\$" | sha256sum -c - \
  && tar -xJf "$file" -C /usr/local --strip-components=1 --no-same-owner \
- && rm -f "$file" node.json
+ && rm -f "$file"
 
 # Python's packages for the tests
 COPY tests/helpers/requirements.txt /tmp/requirements.txt
 RUN python3 -m venv /opt/python \
- && /opt/python/bin/pip install -q --no-cache-dir -r /tmp/requirements.txt
+ && /opt/python/bin/pip install -q --no-deps --no-cache-dir -r /tmp/requirements.txt
 
 # Whoever works in it isn't the administrator, and has these folders
 RUN useradd --home-dir /work --create-home --shell /bin/bash worker \
@@ -49,6 +50,7 @@ COPY --chown=worker:worker tools/build/build_app.py tools/build/
 ADD --chown=worker:worker https://dl.google.com/android/repository/repository2-3.xml /tmp/android.xml
 RUN python - <<'END'
 import hashlib
+import json
 import os
 import re
 import urllib.request
@@ -66,9 +68,10 @@ licenses = {
     for its in every.iter('license')
 }
 builder = Path('tools/build/build_app.py').read_text()
+lint = json.loads(Path('/tmp/set.up.json').read_text())['Android Lint']
 wanted = sorted(set(re.findall(r'(?:build-tools|platforms)/[a-z0-9.-]*[a-z0-9]', builder)))
 for name in ('cmdline-tools/latest', *wanted):
-    path = name.replace('/', ';')
+    path = name.replace('/', ';').replace('latest', lint)
     its = [p for p in every.iter('remotePackage') if p.get('path') == path][-1]
     text = licenses[its.find('uses-license').get('ref')]
     if hashlib.sha1(text.encode()).hexdigest() != ACCEPTED:

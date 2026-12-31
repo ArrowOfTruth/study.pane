@@ -1,11 +1,13 @@
 """What the tools here share: this repo, and Git in it."""
 
 import hashlib
+import json
 import os
 import subprocess
 import sys
 from collections.abc import Callable, Iterator, Sequence
 from pathlib import Path
+from typing import Any
 
 from where import AWAY, DEV, HOME, LIVE, PANE, PROGRAM, SYNC  # noqa: F401 - the other tools get them from here
 
@@ -28,6 +30,22 @@ def git(*a: str, env: dict[str, str] | None = None, check: bool = True) -> str:
     if check and p.returncode:
         sys.exit(f'git {" ".join(a[:2])}: {p.stderr.decode("utf-8", "replace").strip()}')
     return p.stdout.decode('utf-8', 'replace').strip()
+
+
+def api(path: str) -> Any:  # noqa: ANN401 - whatever GitHub answers
+    """Ask GitHub about this repo, and return nothing when it doesn't know."""
+    p = subprocess.run(['gh', 'api', f'repos/{REPO}/{path}'], capture_output=True, check=False)
+    return json.loads(p.stdout.decode('utf-8')) if not p.returncode else None
+
+
+def forward(old: str, new: str) -> bool:
+    """Say whether a commit has everything that another has. One that isn't here has nothing."""
+    p = subprocess.run(
+        ['git', '-C', str(PANE), 'merge-base', '--is-ancestor', old, new],
+        capture_output=True,
+        check=False,
+    )
+    return p.returncode == 0
 
 
 def digest(f: Path) -> str:

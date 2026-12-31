@@ -224,17 +224,10 @@ export interface BothChanged {
   readonly mine: number;
   readonly theirs: number;
 }
-/** Many files that went away at once. of: what they all belong to. */
-export interface ManyGone {
-  readonly which: 'remove' | 'drop';
-  readonly files: string[];
-  readonly of: string;
-}
 /** How the computer's syncing stands, for the first start and Settings. */
 export interface Syncs {
   readonly step: 'on' | 'filling';
   readonly asks: BothChanged[];
-  readonly many: ManyGone | null;
   readonly off: Wanted[];
   /** The first start: nothing else is there yet. */
   readonly first?: boolean;
@@ -261,17 +254,13 @@ export interface Syncs {
   readonly last: number;
 }
 /** In a copy for working on the code, which syncs nothing. */
-export interface SyncsNot extends Pick<Syncs, 'asks' | 'many' | 'off'> {
+export interface SyncsNot extends Pick<Syncs, 'asks' | 'off'> {
   readonly step: 'none';
 }
 /** What you can choose about it, and what goes with each. */
 export type SyncingAsk =
-  | [
-      what:
-        'many.show' | 'move' | 'older' | 'open' | 'signIn' | 'signOut' | 'want',
-    ]
+  | [what: 'move' | 'older' | 'open' | 'signIn' | 'signOut' | 'want']
   | [what: 'closed' | 'pause', on: boolean]
-  | [what: 'many', are: 'no' | 'yes']
   | [what: 'compare', path: string, here: string, there: string]
   | [
       what: 'choose',
