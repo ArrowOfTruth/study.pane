@@ -15,17 +15,43 @@ internal object Going {
 
   /** Says how it's going. */
   fun now(context: Context): String {
-    val waiting = Asks.waiting(context).size
+    val choice = choice(context)
+    val waiting = Asks.going(context).size
     val trouble = Sync.trouble(context)
-    val files = if (waiting == 1) "1 file waits" else "$waiting files wait"
+    val goes = if (waiting == 0) "" else "${files(waiting)} to go to OneDrive."
     return when {
       !Drive.signedIn(context) -> "not signed in, so nothing syncs."
       Sync.isRunning && Sync.doing.isNotEmpty() -> Sync.doing
-      waiting > 0 -> "$trouble $files to go to OneDrive.".trim()
+      choice.isNotEmpty() -> lines(trouble, choice, goes)
+      goes.isNotEmpty() -> "$trouble $goes".trim()
       trouble.isNotEmpty() -> trouble
       Sync.last(context) == 0L -> "Nothing has synced yet"
       else -> "Everything is up to date"
     }
+  }
+
+  /** Says how many files wait for your choice, or nothing. As the pages do (stands.ts). */
+  private fun choice(context: Context): String {
+    val count = Asks.open(context).size
+    return if (count == 0) "" else "${files(count)} for your choice."
+  }
+
+  private fun files(count: Int) = if (count == 1) "1 file waits" else "$count files wait"
+
+  /** Puts each on a line of its own. */
+  private fun lines(vararg words: String) =
+    words.filter { it.isNotEmpty() }.joinToString(separator = "\n")
+
+  /** Says what OneDrive doesn't have yet, for before you sign out, or nothing. */
+  fun missing(context: Context): String {
+    val count = Asks.going(context).size
+    val goes =
+      when (count) {
+        0 -> ""
+        1 -> "1 file you wrote on isn't in OneDrive yet."
+        else -> "$count files you wrote on aren't in OneDrive yet."
+      }
+    return listOf(goes, choice(context)).filter { it.isNotEmpty() }.joinToString(separator = " ")
   }
 
   /** Says when it last did, and over what. */

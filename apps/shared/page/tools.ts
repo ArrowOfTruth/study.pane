@@ -90,30 +90,39 @@ const menuOf = (p: Part) => {
   );
 };
 
+/** Have the Sync button say this for a moment, and a screen reader too. */
+function say(says: string) {
+  told = says || '';
+  draw();
+  if (told) {
+    aloud([told]);
+    setTimeout(() => {
+      told = '';
+      draw();
+    }, 4000);
+  }
+}
+async function signIn() {
+  try {
+    const its = await pane.signIn?.();
+    if (typeof its === 'string') aloud([its]);
+  } catch (e) {
+    say(wordsOf(e));
+  }
+}
 function sync() {
   const s = pane.status();
   if (s.state === 'off') {
-    pane.signIn?.();
+    void signIn();
     return;
   }
-  if (s.state === 'trouble') {
+  if (s.state === 'trouble' || s.state === 'asks') {
     void menu('sync');
     return;
   }
   told = 'Syncing';
   draw();
   aloud([told]);
-  const say = (says: string) => {
-    told = says || '';
-    draw();
-    if (told) {
-      aloud([told]);
-      setTimeout(() => {
-        told = '';
-        draw();
-      }, 4000);
-    }
-  };
   Promise.resolve(pane.sync())
     .then(say)
     .catch((e: unknown) => {
@@ -133,6 +142,7 @@ const syncs = (s: SyncState): Looks =>
         ok: {name: 'Sync'},
         busy: {name: 'Syncing', dim: true},
         trouble: {name: 'Not synced', warns: true},
+        asks: {name: 'Not synced', warns: true},
         off: {name: 'Signed out', warns: true},
         waits: {name: 'Sync', n: s.n},
       }[s.state];
@@ -243,10 +253,14 @@ function list(): Tool[] {
         [
           [s.asOf ? `This list is from ${rules.when(s.asOf)}.` : '', s.more]
             .filter(Boolean)
-            .join(' '),
+            // each thing that waits has a line of its own
+            .join(s.state === 'asks' ? '\n' : ' '),
         ],
+        ...(s.asks && s.state !== 'off'
+          ? [['Choose', () => pane.choose()] satisfies Entry]
+          : []),
         s.state === 'off'
-          ? ['Sign in', () => pane.signIn?.()]
+          ? ['Sign in', signIn]
           : ['Sync now', async () => pane.sync(true)],
         ['Settings', () => pane.settings()],
       ],
