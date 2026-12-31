@@ -58,6 +58,8 @@ class Update {
   /** The newer version that's here. */
   newer: Version | null;
   going: Promise<void> | null = null;
+  /** How long GitHub may say nothing, in ms. */
+  wait = 30_000;
 
   /**
    * at: the folder a newer one is kept in until it's installed. mine: what this
@@ -106,7 +108,13 @@ class Update {
 
   async get(mine: Version, found?: (v: Version) => void) {
     const o = await this.ask('version.json')
-      .then(async r => readOwn<{windows: Version}>(await r.text()))
+      .then(async its => {
+        const all: Uint8Array[] = [];
+        for await (const b of its) {
+          all.push(b);
+        }
+        return readOwn<{windows: Version}>(Buffer.concat(all).toString());
+      })
       .catch((e: unknown) => {
         if (e instanceof Said) throw e;
         throw new Error("GitHub's answer couldn't be read.");
@@ -124,7 +132,7 @@ class Update {
     let n = 0;
     const to = await fs.promises.open(part, 'w');
     try {
-      for await (const b of (await this.ask(SETUP)).body ?? []) {
+      for await (const b of await this.ask(SETUP)) {
         n += b.length;
         if (n > Math.min(size, MOST)) break;
         h.update(b);
@@ -154,17 +162,48 @@ class Update {
     );
   }
 
+  /**
+   * What GitHub gives, as it comes. It may take as long as it needs, but not
+   * without a word: no answer, or nothing more of it, for as long as wait.
+   */
   async ask(name: string) {
+    const line = new AbortController();
+    let quiet: NodeJS.Timeout | undefined;
+    const again = () => {
+      clearTimeout(quiet);
+      quiet = setTimeout(() => line.abort(), this.wait);
+    };
     let r: Response;
+    again();
     try {
-      r = await fetch(`${LATEST}/${name}`, {cache: 'no-store'});
+      r = await fetch(`${LATEST}/${name}`, {
+        cache: 'no-store',
+        signal: line.signal,
+      });
     } catch {
       throw new Said("GitHub can't be reached now. Try again later.");
+    } finally {
+      clearTimeout(quiet);
     }
     if (!r.ok) {
       throw new Said(`GitHub has no newer version to give now (${r.status}).`);
     }
-    return r;
+    return (async function* its() {
+      const from = r.body?.getReader();
+      if (!from) return;
+      try {
+        for (;;) {
+          again();
+          const {done, value} = await from.read();
+          clearTimeout(quiet);
+          if (done) return;
+          yield value;
+        }
+      } finally {
+        clearTimeout(quiet);
+        line.abort();
+      }
+    })();
   }
 
   /**
