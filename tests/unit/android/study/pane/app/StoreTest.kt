@@ -3,6 +3,7 @@ package study.pane.app
 import android.content.Context
 import android.os.Build
 import android.os.Looper
+import android.system.Os
 import android.util.Log
 import java.io.File
 import java.nio.file.Path
@@ -159,6 +160,23 @@ internal class StoreTest {
     Looper.asMain { Store.settle(file) }
     assertEquals("a", Log.wrong?.message)
     Log.wrong = null
+    Store.settleNames(folder.toFile())
+    assertNull(Log.wrong)
+    Looper.asMain { Store.settleNames(folder.toFile()) }
+    assertEquals(folder.toFile().name, Log.wrong?.message)
+    Log.wrong = null
+  }
+
+  @Test
+  fun `your progress is only kept once the disk has its name too`() {
+    val context = Context(folder.toFile(), mutableMapOf())
+    Store.begin(context)
+    val its = File(Store.here(context), Store.MINE + Store.device())
+    Os.waited -= its
+    Store.keep(context, course = KITE, text = "mine")
+    assertEquals(1, Os.waited.count { it == its })
+    val gone = folder.resolve("gone").toFile()
+    assertEquals("the disk didn't take it", wrong { Store.settleNames(gone) })
   }
 
   @Test
@@ -238,6 +256,7 @@ internal class StoreTest {
     assertEquals(listOf("$ADDED/a", "$ADDED/a 2"), List(2) { add("$ADDED/a", "3") })
     val texts = listOf(ONE, "$ADDED/one 2.pdf").map { File(Store.here(context), it).readText() }
     assertEquals(listOf("1", "2"), texts)
+    assertEquals(File(Store.here(context), ADDED), Os.waited.last())
   }
 
   /** A sync holds the lock while it takes an empty folder away. */

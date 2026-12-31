@@ -95,7 +95,11 @@ internal class Paper(
       }
       var isIn = false
       try {
-        return placed(whole).also { isIn = true }
+        val other = placed(whole)
+        isIn = true
+        // Unsaved has all others, by a name that the disk has too, until this one is in its place
+        if (whole == part) file.parentFile?.let(Store::settleNames)
+        return other
       } finally {
         if (!isIn) synchronized(Store.lock) { hold(whole) }
       }

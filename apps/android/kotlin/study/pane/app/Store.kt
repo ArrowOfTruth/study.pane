@@ -4,6 +4,9 @@ import android.content.Context
 import android.content.SharedPreferences
 import android.os.Build
 import android.os.Looper
+import android.system.ErrnoException
+import android.system.Os
+import android.system.OsConstants
 import android.util.Log
 import android.webkit.MimeTypeMap
 import androidx.annotation.WorkerThread
@@ -167,7 +170,9 @@ internal object Store {
       try {
         part.writeText(text)
         settle(part)
-        synchronized(lock) { put(from = part, to = mineFile(context, course)) }
+        val to = mineFile(context, course)
+        synchronized(lock) { put(from = part, to = to) }
+        to.parentFile?.let(::settleNames)
       } finally {
         part.delete()
       }
@@ -199,6 +204,30 @@ internal object Store {
   }
 
   /**
+   * Waits until the disk also has the names of a folder's files, once one was moved there.
+   *
+   * On f2fs, the kind of disk that most tablets and phones have, that takes up to a minute by
+   * itself. A crash until then leaves what was there before, though what's new was called saved. So
+   * it's for what you made yourself. It's as slow as settle, and never where that can't be either.
+   */
+  @WorkerThread
+  fun settleNames(folder: File) {
+    if (Looper.myLooper() == Looper.getMainLooper()) {
+      Log.e("pane", "the screen waits for the disk", IOException(folder.name))
+    }
+    try {
+      val names = Os.open(folder.path, OsConstants.O_RDONLY, 0)
+      try {
+        Os.fsync(names)
+      } finally {
+        Os.close(names)
+      }
+    } catch (e: ErrnoException) {
+      throw IOException("the disk didn't take it", e)
+    }
+  }
+
+  /**
    * Moves a file to its place whole, over the one that's there.
    *
    * What was only just written is waited for before (settle).
@@ -216,17 +245,19 @@ internal object Store {
    * Puts a new file in the folder, never over one that's there: then it gets a number.
    *
    * It gives the place it got. No sync takes its folder away before the file is in it. The disk has
-   * all of it already (settle).
+   * all of it already (settle), and once this is over its name too.
    */
   fun add(context: Context, from: File, path: String): String {
     val root = checkNotNull(root(context))
-    synchronized(lock) {
-      val place = free(root, path)
-      val to = File(root, place)
-      to.makeFolder()
-      put(from, to)
-      return place
-    }
+    val to =
+      synchronized(lock) {
+        File(root, free(root, path)).also { place ->
+          place.makeFolder()
+          put(from, place)
+        }
+      }
+    to.parentFile?.let(::settleNames)
+    return to.relativeTo(root).invariantSeparatorsPath
   }
 
   /** Gives a path that isn't there yet: with a number, if need be. */

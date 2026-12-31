@@ -22,6 +22,7 @@ Waiting for the disk takes a few ms, and far longer while the disk has much to d
 |---|---|---|---|
 | `Saves.put`, a save of a wksht or notes | in the back | nothing | `Store.lock` |
 | `Paper.keep`, when all is erased: the empty one it was | in the back | nothing | `Store.lock` |
+| `Paper.keep`, the names in the folder of what isn't saved yet | in the back | nothing | nothing |
 | `Unsaved`, a save that couldn't get into its place | main as a wksht opens, a sync's, or a save's | no wait: `Saves.put` did | `Store.lock` |
 | `Store.keep`, this device's progress | the page's own, not main | `keeping` | `keeping`, `Store.lock` |
 | `Store.add`, what another app shares | in the back | nothing | `Store.lock` |
@@ -34,6 +35,7 @@ Waiting for the disk takes a few ms, and far longer while the disk has much to d
 | `Follow`, this device's address | its own | nothing | nothing |
 | `Sheets`, small pictures of notes | the page's own, not main | nothing | nothing |
 
+- **A file that was moved can still go by its old name after a crash,** for up to a minute on f2fs, the kind of disk that most tablets and phones have. So for what you made yourself, a save, this device's progress, and what's shared to it, the folder is waited for too (`Store.settleNames`), before anything says it's saved. What comes from OneDrive isn't: it comes again. What's known of it is moved after it, and the disk takes moves in their order, so nothing counts as here that isn't. The same goes for the copy of a wksht that's replaced: it's there before the new one is.
 - **The order of the locks,** so that no two threads wait for each other: `keeping`, then `Store.lock`, then `Kept`'s, then `Known`'s own. `Known`'s for writing comes before `Known`'s own, and is never taken with `Store.lock` held.
 - **What's copied before the lock can be out of date once it's held.** So the check value of the copy, or which file it's of, is compared again under the lock. If you wrote on it since, it's copied once more, and after three times with the lock held. What's kept never lacks the last strokes.
 - **The tests refuse a wait on the main thread:** `Store.settle` writes it down as a fault, and every test on a tablet looks for that. `tests/unit/tools/test_written_whole.py` refuses a new line that writes a file any other way.
