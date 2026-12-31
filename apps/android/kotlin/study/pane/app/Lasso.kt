@@ -9,6 +9,8 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.PointF
 import android.graphics.RectF
+import android.os.Handler
+import android.os.Looper
 import android.util.SparseArray
 import android.view.MotionEvent
 import android.view.View
@@ -106,6 +108,7 @@ internal class Lasso(context: Context, private val home: Home) : View(context) {
   private val patience = Marking()
   private var isMoving = false
   private var isWaiting = false
+  private val main = Handler(Looper.getMainLooper())
 
   init {
     visibility = GONE
@@ -342,7 +345,7 @@ internal class Lasso(context: Context, private val home: Home) : View(context) {
   private fun again() {
     if (isWaiting) return
     isWaiting = true
-    postDelayed(
+    main.postDelayed( // a view does nothing later once its screen is gone
       {
         isWaiting = false
         work()

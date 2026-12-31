@@ -48,16 +48,26 @@ internal class Hand(private val sheet: Sheet, private val desk: Desk) : View.OnT
   /** How wide the line being drawn is, in points. */
   private var width = 1f
 
-  /** A touch that waits, and whether the pen's button was held then. */
-  private data class Kept(val event: MotionEvent, val isHeld: Boolean)
+  /** What a stroke does, with which pen, and where the pages were when it began. */
+  private data class Way(val does: Does, val pen: Ink?, val isShown: Boolean, val spot: Spot)
+
+  /**
+   * A touch that waits, and whether the pen's button was held then. A stroke's first one has its
+   * way.
+   */
+  private data class Kept(val event: MotionEvent, val isHeld: Boolean, val way: Way? = null)
 
   /**
    * What the pen starts while a save goes on beside the screen, or an Undo waits its turn.
    *
-   * It's done right after.
+   * It's done right after, as it was drawn: also when you've taken up another pen since, or gone to
+   * another page.
    */
   private val kept = ArrayDeque<Kept>()
   private var isHolding = false
+
+  /** The way of the stroke under way, when it was kept. */
+  private var way: Way? = null
 
   /** How a highlight ends that the library doesn't know enough about yet (look). */
   private var end: Kept? = null
@@ -104,9 +114,40 @@ internal class Hand(private val sheet: Sheet, private val desk: Desk) : View.OnT
     while (!isHolding && !isEnding() && kept.isNotEmpty()) redo(kept.removeFirst())
   }
 
+  /** Does what was kept, with the pen and at the place it had. */
   private fun redo(its: Kept) {
-    touch(sheet.part(ViewerR.id.pdfContentLayout), its.event, its.isHeld)
+    val new = its.way
+    if (its.event.actionMasked == MotionEvent.ACTION_DOWN) forget()
+    if (new != null) {
+      way = new
+      if (new.does == Does.WRITE && new.pen != null) sheet.lend(new.pen)
+    }
+    placed { touch(sheet.part(ViewerR.id.pdfContentLayout), its.event, its.isHeld) }
     its.event.recycle()
+  }
+
+  /**
+   * Forgets the way of a stroke that was kept, and gives the pen back that was lent for it.
+   *
+   * That's when it ends. If Android never says so, it's when the next one begins.
+   */
+  private fun forget() {
+    if (way == null) return
+    way = null
+    sheet.lend(null)
+  }
+
+  /** Does this with the pages where they were, and all in one go: so you never see them move. */
+  private fun placed(does: () -> Unit) {
+    val there = way?.spot
+    val here = sheet.spot()
+    if (there == null || here == null || there == here) {
+      does()
+      return
+    }
+    sheet.see(there)
+    does()
+    sheet.see(here)
   }
 
   @SuppressLint("ClickableViewAccessibility") // it's for the pen: there's nothing to click
@@ -117,9 +158,14 @@ internal class Hand(private val sheet: Sheet, private val desk: Desk) : View.OnT
     // A finger that came down while a highlight waited for its end goes on waiting with it
     val isRest = kept.any { it.event.downTime == event.downTime }
     if (isPens || isRest || isEnding()) {
-      kept.add(Kept(MotionEvent.obtain(event), isHeld))
+      val isDown = isFirst && Stylus.isPen(event)
+      // Or Android hands over the pen's places only once for each picture, and may add one it has
+      // guessed: the stroke got too long. The library asks for this by itself, but hears of it late
+      if (isDown) view.requestUnbufferedDispatch(event)
+      kept.add(Kept(MotionEvent.obtain(event), isHeld, if (isDown) way(event, isHeld) else null))
       return true
     }
+    if (isFirst) forget()
     return touch(view, event, isHeld)
   }
 
@@ -136,7 +182,15 @@ internal class Hand(private val sheet: Sheet, private val desk: Desk) : View.OnT
     return act(view, event, isHeld)
   }
 
+  /** Does it, and gives the pen back that was lent for it, once it's lifted. */
   private fun act(view: View, event: MotionEvent, isHeld: Boolean): Boolean {
+    val action = event.actionMasked
+    val isTaken = does(view, event, isHeld)
+    if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) forget()
+    return isTaken
+  }
+
+  private fun does(view: View, event: MotionEvent, isHeld: Boolean): Boolean {
     val action = event.actionMasked
     if (action == MotionEvent.ACTION_DOWN) begin(event, isHeld)
     if (popup.onTouch(view, event)) return true
@@ -146,7 +200,7 @@ internal class Hand(private val sheet: Sheet, private val desk: Desk) : View.OnT
     }
     when (does) {
       Does.MOVE -> move(event)
-      Does.PICK -> if (desk.pens.isVisible()) desk.lasso.touch(event)
+      Does.PICK -> if (isShown()) desk.lasso.touch(event)
       Does.ERASE -> erase(event)
       Does.WRITE ->
         return write(view, event).also { if (action == MotionEvent.ACTION_DOWN) wrote() }
@@ -175,30 +229,63 @@ internal class Hand(private val sheet: Sheet, private val desk: Desk) : View.OnT
     while (isEnding()) finish()
   }
 
+  /**
+   * Does all that was kept, though a save may still go on: the screen is about to be made again.
+   *
+   * There would be nothing to draw on after that. What was drawn is noted, and put on its page once
+   * that save is over (Saves). Until then the library lets the pen only move the page.
+   */
+  fun goes() {
+    History.set(type = ink.javaClass, field = "isAnnotationInteractionEnabled", of = ink, to = true)
+    isHolding = false
+    settle()
+    goOn()
+    settle()
+  }
+
   private fun finish() {
     main.removeCallbacks(looks)
     val its = end ?: return
     end = null
     if (sheet.isAsking()) sheet.unmark(its.event)
-    act(sheet.part(ViewerR.id.pdfContentLayout), its.event, its.isHeld)
+    placed { act(sheet.part(ViewerR.id.pdfContentLayout), its.event, its.isHeld) }
     its.event.recycle()
     goOn()
   }
 
-  private fun begin(event: MotionEvent, isHeld: Boolean) {
+  /** Says whether what you wrote shows, or did when this began. */
+  private fun isShown() = way?.isShown ?: desk.pens.isVisible()
+
+  /** Gives what a stroke that begins now is to do. */
+  private fun way(event: MotionEvent, isHeld: Boolean): Way? {
+    val spot = sheet.spot() ?: return null
+    val pens = desk.pens
+    return Way(
+      does = does(event, isHeld),
+      pen = pens.now(),
+      isShown = pens.isVisible(),
+      spot = spot,
+    )
+  }
+
+  private fun does(event: MotionEvent, isHeld: Boolean): Does {
     val isErasing = sheet.model.drawingMode.value is AnnotationDrawingMode.EraserMode
-    does =
-      when {
-        // Over the answers, the pen moves the page too
-        !Stylus.isPen(event) || desk.isCovered() -> Does.MOVE
-        isHeld -> Does.ERASE
-        desk.lasso.on() -> Does.PICK
-        isErasing -> Does.ERASE
-        else -> Does.WRITE
-      }
-    if (does != Does.MOVE) sheet.stay()
+    return when {
+      // Over the answers, the pen moves the page too
+      !Stylus.isPen(event) || desk.isCovered() -> Does.MOVE
+      isHeld -> Does.ERASE
+      desk.lasso.on() -> Does.PICK
+      isErasing -> Does.ERASE
+      else -> Does.WRITE
+    }
+  }
+
+  private fun begin(event: MotionEvent, isHeld: Boolean) {
+    val way = way
+    does = way?.does ?: does(event, isHeld)
+    if (does != Does.MOVE && way == null) sheet.stay() // or a page you've asked for since is let go
     if (does == Does.ERASE || does == Does.WRITE) desk.lasso.clear()
-    if (does == Does.WRITE) take(desk.pens.now())
+    if (does == Does.WRITE) take(if (way == null) desk.pens.now() else way.pen)
   }
 
   /**
@@ -249,7 +336,7 @@ internal class Hand(private val sheet: Sheet, private val desk: Desk) : View.OnT
   }
 
   private fun erase(event: MotionEvent, staying: Staying? = null) {
-    if (desk.pens.isVisible()) desk.rub.touch(event, staying)
+    if (isShown()) desk.rub.touch(event, staying)
     val action = event.actionMasked
     if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) isHovered = false
   }
@@ -257,7 +344,8 @@ internal class Hand(private val sheet: Sheet, private val desk: Desk) : View.OnT
   private fun write(view: View, event: MotionEvent): Boolean {
     val within = edge.keep(event, width)
     try {
-      return ink.onTouch(view, within)
+      val isMark = sheet.isMark()
+      return ink.onTouch(view, within).also { sheet.hear(within, isMark) }
     } finally {
       if (within !== event) within.recycle()
     }

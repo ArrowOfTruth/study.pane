@@ -25,11 +25,17 @@
 -keepclassmembers class androidx.pdf.annotation.AnnotationsView { *; }
 -keepclassmembers class androidx.pdf.annotation.highlights.InProgressHighlightsView { *; }
 -keepclassmembers class androidx.pdf.annotation.highlights.WetHighlightsViewTouchHandler { *; }
+# and for how a save went that's still going on when the screen is gone (Sheet)
+-keep class androidx.pdf.ink.model.ApplyEditsState* { *; }
+# and for what the pen did during such a save (Hand)
+-keepclassmembers class androidx.pdf.ink.PdfContentLayoutTouchListener { *; }
 # and for the page it's sent to (Guard)
 -keepclassmembers class androidx.pdf.view.PdfView { androidx.pdf.view.DeferredScrollTarget deferredScrollTarget; }
 # and for a save beside the screen (Saver), which stands in for the PDF
 -keep interface androidx.pdf.EditablePdfDocument { *; }
 -keep interface androidx.pdf.PdfDocument { *; }
+# and for when the program that reads the PDF has ended (Steady)
+-keepclassmembers class androidx.pdf.SandboxedPdfDocument { *; }
 # what the pen's native code (libgraphics-core.so) looks up by name when it's loaded, and calls.
 # The library asks for it itself, but only through -if rules, which R8 doesn't always follow: once
 # it left most of this out. left_out in build_app.py looks at what came out

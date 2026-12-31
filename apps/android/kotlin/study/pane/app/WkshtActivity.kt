@@ -19,6 +19,8 @@ import androidx.annotation.ChecksSdkIntAtLeast
 import androidx.appcompat.app.AppCompatActivity
 import java.io.File
 import java.io.IOException
+import java.util.Collections
+import java.util.WeakHashMap
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.FutureTask
 import java.util.concurrent.TimeUnit
@@ -70,6 +72,31 @@ internal class WkshtActivity : AppCompatActivity() {
     still()
     super.onCreate(null) // always opened anew from the file, which has everything
     onBackPressedDispatcher.addCallback(this, Back())
+    open(until = SystemClock.uptimeMillis() + LASTS)
+  }
+
+  /**
+   * Opens it, once it's saved by the screen it was on before.
+   *
+   * Android makes the screen again when you change the language, for example, and that can be in
+   * the middle of a save. The file doesn't have your last strokes then, and what you write here
+   * would go into a second one, beside it.
+   */
+  private fun open(until: Long) {
+    if (isFinishing || isDestroyed) return
+    val others = left.filter(::isSame)
+    if (
+      others.any { it.desk?.run { saves.isUnderWay() } == true } &&
+        SystemClock.uptimeMillis() < until
+    ) {
+      main.postDelayed({ open(until) }, SOON)
+      return
+    }
+    // It goes on trying, and what it has isn't here yet. One that you left on purpose doesn't
+    others
+      .filterNot { it.isFinishing }
+      .firstNotNullOfOrNull { it.desk?.run { saves.failure } }
+      ?.let { Opener.say(this, "NOT SAVED: ${it.words}") }
     val saved = sortedSetOf<String>()
     val its =
       synchronized(Store.lock) { // so no sync is just putting a newer one there
@@ -87,6 +114,17 @@ internal class WkshtActivity : AppCompatActivity() {
     val sheet = Sheet()
     supportFragmentManager.beginTransaction().replace(ground.pages.id, sheet).commitNow()
     sheet.documentUri = Uri.fromFile(its.file)
+    if (isFront) follow()
+  }
+
+  /** Says whether that one is another screen of the same wksht. */
+  private fun isSame(other: WkshtActivity): Boolean {
+    val path = intent.getStringExtra("path")
+    return other !== this && path != null && path == other.intent.getStringExtra("path")
+  }
+
+  private fun follow() {
+    desk?.let { Follow.start(this, it.together.heard) }
   }
 
   /** Puts what couldn't be saved the last time in its place first, or says why it still can't. */
@@ -239,7 +277,7 @@ internal class WkshtActivity : AppCompatActivity() {
     still()
     Look.whole(this)
     main.post(tick)
-    desk?.let { Follow.start(this, it.together.heard) }
+    follow()
   }
 
   override fun onPause() {
@@ -250,6 +288,7 @@ internal class WkshtActivity : AppCompatActivity() {
       Follow.stop(together.heard)
       pause()
     }
+    left += this
     super.onPause()
   }
 
@@ -276,6 +315,13 @@ internal class WkshtActivity : AppCompatActivity() {
 
     /** How long a newer copy waits for a screen that's busy, in seconds. */
     private const val BUSY = 10L
+
+    /** How long it waits at most for a save of the screen before it, and looks again, in ms. */
+    private const val LASTS = 120_000L
+    private const val SOON = 50L
+
+    /** The ones that were left, for as long as anything needs them, as a save does. */
+    private val left: MutableSet<WkshtActivity> = Collections.newSetFromMap(WeakHashMap())
 
     /**
      * The one that's open now, which Sync leaves alone.

@@ -12,13 +12,8 @@ import androidx.pdf.annotation.content.PdfAnnotation
 import androidx.pdf.annotation.content.StampAnnotation
 
 /** A wksht that's open, for the tests that write on it. */
-internal class Penned(private val on: Inside, more: Intent.() -> Unit = {}) {
-  /** Its screen, what's on that, the PDF itself, and what can be undone. */
-  val screen: WkshtActivity =
-    on.open(WkshtActivity::class) {
-      putExtra("path", Inside.WKSHT)
-      more()
-    }
+internal class Penned(private val on: Inside, val screen: WkshtActivity) {
+  /** What's on its screen, the PDF itself, and what can be undone. */
   val desk: Desk = on.until("the wksht") { screen.desk?.takeIf { it.sheet.isReady } }
   val sheet: Sheet = desk.sheet
   val undo: History = on.until("its history") { sheet.undo }
@@ -35,6 +30,18 @@ internal class Penned(private val on: Inside, more: Intent.() -> Unit = {}) {
 
   /** When the pen was put down. */
   private var began = 0L
+
+  /** Opens it first. */
+  constructor(
+    on: Inside,
+    more: Intent.() -> Unit = {},
+  ) : this(
+    on,
+    on.open(WkshtActivity::class) {
+      putExtra("path", Inside.WKSHT)
+      more()
+    },
+  )
 
   /** Makes a stroke across this place, in points. */
   fun stroke(x: Float, y: Float): PdfAnnotation {
@@ -169,9 +176,15 @@ internal class Penned(private val on: Inside, more: Intent.() -> Unit = {}) {
   /**
    * Draws with the pen on the screen itself, as Android hands it over.
    *
-   * Its button is held from one of the places on, if at all.
+   * Its button is held from one of the places on, if at all. It's at the next one `after` so many
+   * ms.
    */
-  fun pen(vararg places: Pair<Float, Float>, end: Int?, from: Int = places.size + 1) {
+  fun pen(
+    vararg places: Pair<Float, Float>,
+    end: Int?,
+    from: Int = places.size + 1,
+    after: Long = 10,
+  ) {
     val (left, top) = on.main { IntArray(2).also(desk.lasso::getLocationOnScreen) }
     var count = 0
     val send = { action: Int, (x, y): Pair<Float, Float> ->
@@ -180,7 +193,7 @@ internal class Penned(private val on: Inside, more: Intent.() -> Unit = {}) {
       count++
       event.offsetLocation(left.toFloat(), top.toFloat())
       on.sendPointerSync(event)
-      SystemClock.sleep(10) // as a pen does
+      SystemClock.sleep(after) // as a pen does
     }
     send(MotionEvent.ACTION_DOWN, places.first())
     for (place in places.drop(1)) send(MotionEvent.ACTION_MOVE, place)
