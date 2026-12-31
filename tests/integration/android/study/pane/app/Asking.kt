@@ -74,7 +74,10 @@ internal class Asking(private val on: Inside) {
   /** Checks that only this one is open, or none, and that hearing from the sync changes nothing. */
   private fun only(path: String?) {
     val name = listOfNotNull(path?.substringAfterLast('/'))
-    runCatching { on.wait("only $name is open") { shown() == name } } // else it's told below
+    runCatching { on.wait("only $name is open") { shown() == name } }
+      .onFailure {
+        throw IllegalStateException("never only $name, but these are open: ${open()}", it)
+      }
     for (after in listOf("closing the one before", "the sync")) {
       val its = open()
       check(its == name) { "after $after these are open, and not only $name: $its" }
