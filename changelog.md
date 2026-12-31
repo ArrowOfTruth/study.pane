@@ -10,10 +10,7 @@ Reason: the pane itself changed.
 
 ### Fixed
 
-- Keep "Start notes" and the exam's line on the screen with large text
-- windows: Show on the Sync button when something didn't sync
-- windows: Say in Settings how many files wait for your choice
-- android: Say that a file which changed in two places waits for your choice
+- vid: Go by when a click was made, so half a double-click never presses the bar
 
 ## [2026.12.31.0127] - 2026-12-31
 
