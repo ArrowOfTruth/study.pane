@@ -191,6 +191,7 @@ class Evidence(Case):
         device.memory.readouts.append('<before>')
         device.memory.commands.append('$ ls\nfiles')
         device.memory.screen = Image.new('RGB', (4, 4))
+        device.memory.threads += ['"main"', '"main" again']
         d = evidence.keep('flick', 'why it failed', before)
 
         def text(name: str) -> str:
@@ -202,6 +203,7 @@ class Evidence(Case):
         )
         self.assertEqual((d / 'read/1.wksht.pdf').read_bytes(), b'%PDF one')
         self.assertEqual(text('read.out.before.txt'), '<before>')
+        self.assertEqual(text('threads.1.txt') + text('threads.2.txt'), '"main""main" again')
         self.assertEqual(text('commands.txt'), '$ ls\nfiles')
         self.assertEqual(text('read.out.all.txt'), '<now all>')
         self.assertEqual((d / 'saved.files.tar.gz').read_bytes(), b'the packed files')

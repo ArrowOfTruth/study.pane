@@ -42,7 +42,6 @@ from repo import PANE, git
 from where import AWAY, utf8
 
 HERE = AWAY / 'smoke'  # the last released version, and the key
-PORT = 5578  # beside the other tests' own (tablet.py)
 FIRST = 'Everything comes from your OneDrive. Sign in to begin.'
 MINUTE = 60
 
@@ -208,12 +207,13 @@ def main() -> int:
     start = time.time()
     with ThreadPoolExecutor(1) as beside:  # while the virtual tablet starts
         apps = beside.submit(lambda: (released(), given or build(to=tablet.out / 'built')))
-        running = virtual.boot(PORT)
+        port = virtual.take_port()
+        running = virtual.boot(port)
         try:
             old, app = (tablet.out / n for n in ('released.apk', 'this.apk'))
             for plain, signed in zip(apps.result(), (old, app), strict=True):
                 build_app.sign(plain, signed, HERE / 'keys')
-            virtual.started(running, PORT)
+            virtual.started(running, port)
             virtual.prepare()
             sh('cmd connectivity airplane-mode enable')
             print(f'Ready after {time.time() - start:.0f} s', flush=True)
@@ -226,7 +226,7 @@ def main() -> int:
             print(f'STOPPED: the virtual tablet froze. {e}.', flush=True)
             return virtual.FROZE
         finally:
-            virtual.end(running, PORT)
+            virtual.end(running, port)
     print(f'{"All is well" if went else "FAILED"} after {time.time() - start:.0f} s', flush=True)
     return 0 if went else 1
 
