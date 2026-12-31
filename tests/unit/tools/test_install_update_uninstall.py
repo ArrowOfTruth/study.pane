@@ -1,4 +1,4 @@
-"""Tests of tests/smoke/android/install_update_uninstall.py: building the released app."""
+"""Tests of tests/smoke/android/install_update_uninstall.py, without a virtual tablet."""
 
 import hashlib
 import io
@@ -6,11 +6,13 @@ import sys
 import tarfile
 from pathlib import Path
 from typing import override
+from unittest import mock
 
 from standins import PANE, Case, Programs
 
 sys.path.insert(0, str(PANE / 'tests/smoke/android'))
 import install_update_uninstall as smoke
+from device import Frozen, StoodStill
 
 LOCK = b'{"lockfileVersion": 3}'
 
@@ -73,3 +75,28 @@ class Released(Case):
         self.installed()
         self.go(b'{"lockfileVersion": 2}')
         self.assertEqual(self.had, [])
+
+
+class Stopped(Case):
+    """A made-up virtual tablet that goes wrong before the first test."""
+
+    def end(self, wrong: Frozen) -> int:
+        """Return how it ends when this happens to its virtual tablet."""
+        gone = mock.Mock(side_effect=wrong)
+        self.instead(
+            smoke.virtual, take_port=lambda: 5580, boot=mock.Mock(), started=gone, end=mock.Mock()
+        )
+        self.instead(smoke.build_app, sign=mock.Mock())
+        self.instead(smoke, released=mock.Mock(), build=mock.Mock())
+        self.instead(smoke.tablet, out=smoke.tablet.out)
+        self.instead(smoke.tempfile, mkdtemp=lambda **_: str(self.folder))
+        self.instead(sys, argv=['install_update_uninstall.py'])
+        return smoke.main()
+
+    def test_it_says_what_the_virtual_tablet_did(self) -> None:
+        """One that stopped drawing didn't freeze."""
+        self.assertEqual(self.end(Frozen('no answer')), smoke.virtual.FROZE)
+        self.assertIn('STOPPED: the virtual tablet froze. no answer.', self.printed.getvalue())
+        self.end(StoodStill('it waits'))
+        said = 'STOPPED: the virtual tablet stopped drawing. it waits.'
+        self.assertIn(said, self.printed.getvalue())
