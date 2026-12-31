@@ -34,6 +34,7 @@ from device import (
 from kit import (
     AT,
     LINE,
+    ask_page,
     blue,
     bounds,
     completed,
@@ -75,6 +76,7 @@ from kit import (
     tap_first,
     tap_last,
     tap_like,
+    tap_twice,
     top,
     type_,
     type_in,
@@ -477,6 +479,53 @@ def tries() -> None:
     assert stamps(d) == 1 and {k: v for k, v in here().items() if k.endswith('.pdf')} == {
         k: v for k, v in was.items() if k.endswith('.pdf')
     }, 'a real wksht changed'
+
+
+def bar_taps() -> None:
+    """Check that the second half of a double tap presses nothing on the bar of a vid.
+
+    In full screen a tap on the tab brings the bar, and the page is kept busy right after it. So
+    the second one is handled late, as on a busy tablet. The computer's pane has the same test:
+    this one is about what Android says of a finger, and when it says that it was there.
+    """
+    push(movie(), f'{ROOT}/{FILM}')
+    sh(f'am start -W -n {APP}/.MainActivity')
+    until(lambda: FILM in kept('vids').get('all', '').replace('\\/', '/'), 'the list of vids')
+    sh(f"am start -W -n {APP}/.VidActivity --es key '{KEY}'")
+
+    def asked(what: str) -> Any:  # noqa: ANN401 - whatever the vid's page answers
+        question = ['Runtime.evaluate', {'expression': what, 'returnByValue': True}]
+        its = [x for x in ask_page(question) if 'vid.html' in x['url']]
+        return its[0]['answers'][0]['result'].get('value') if its else None
+
+    # the main screen has a button of that name too
+    until(lambda: top() == 'VidActivity' and asked("!!document.querySelector('.pull')"), 'the vid')
+    tap('Full screen')
+    until(lambda: asked("document.documentElement.classList.contains('full')"), 'full screen')
+    asked(
+        """heard = []; addEventListener('click', e => heard.push(e.detail), true);
+        addEventListener('click', e => {  // once the tab has heard it
+          if (e.target.closest('.pull'))
+            for (const end = performance.now() + 700; performance.now() < end;);
+        }); 1"""
+    )
+    where = """(({x, y, width, height}) => [x + width / 2, y + height / 2].map(
+      n => Math.round(n * devicePixelRatio)
+    ))(document.querySelector('.pull').getBoundingClientRect())"""
+    for _ in range(5):  # a slow tablet can take too long between the two, and then it's no double
+        tap_twice(*asked(where))
+        until(lambda: len(asked('heard')) > 1, 'both taps')
+        if asked('heard[1]') > 1:
+            break
+        asked(
+            """document.querySelector('#done:checked')?.click();
+            document.querySelector('.down .pull')?.click();
+            heard.length = 0; 1"""
+        )
+    shot('bar.taps')
+    assert asked('heard[1]') == 2, 'the tablet is too slow for a double tap'
+    assert asked("document.documentElement.classList.contains('down')"), 'the bar is gone again'
+    assert not asked("document.getElementById('done').checked"), 'it marked the vid done'
 
 
 def captions() -> None:

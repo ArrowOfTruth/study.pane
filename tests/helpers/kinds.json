@@ -205,6 +205,7 @@
       "places": ["windows"],
       "read": ["windows"],
       "safety": ["windows", "security"],
+      "second.click": ["windows", "reliability", "usability"],
       "settings": ["windows"],
       "settings.syncing.drawn": ["windows", "usability"],
       "setup": ["windows", "reliability", "usability"],
@@ -224,6 +225,7 @@
     "functional/android": {
       "answers": ["tablet"],
       "around": ["tablet"],
+      "bar_taps": ["tablet", "reliability", "usability"],
       "bars": ["tablet"],
       "beside": ["tablet"],
       "book": ["tablet"],
