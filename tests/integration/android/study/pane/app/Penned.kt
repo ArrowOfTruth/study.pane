@@ -169,9 +169,15 @@ internal class Penned(private val on: Inside, more: Intent.() -> Unit = {}) {
   /**
    * Draws with the pen on the screen itself, as Android hands it over.
    *
-   * Its button is held from one of the places on, if at all.
+   * Its button is held from one of the places on, if at all. It's at the next one `after` so many
+   * ms.
    */
-  fun pen(vararg places: Pair<Float, Float>, end: Int?, from: Int = places.size + 1) {
+  fun pen(
+    vararg places: Pair<Float, Float>,
+    end: Int?,
+    from: Int = places.size + 1,
+    after: Long = 10,
+  ) {
     val (left, top) = on.main { IntArray(2).also(desk.lasso::getLocationOnScreen) }
     var count = 0
     val send = { action: Int, (x, y): Pair<Float, Float> ->
@@ -180,7 +186,7 @@ internal class Penned(private val on: Inside, more: Intent.() -> Unit = {}) {
       count++
       event.offsetLocation(left.toFloat(), top.toFloat())
       on.sendPointerSync(event)
-      SystemClock.sleep(10) // as a pen does
+      SystemClock.sleep(after) // as a pen does
     }
     send(MotionEvent.ACTION_DOWN, places.first())
     for (place in places.drop(1)) send(MotionEvent.ACTION_MOVE, place)
