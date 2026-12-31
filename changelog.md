@@ -13,9 +13,12 @@ Reason: the pane itself changed.
 - android: Say the truth on the compare screen when a choice comes too late
 - Say so when a choice about a changed file comes too late
 - android: Show every button of a question, also with large text
+- app: Keep the PDF until late strokes are in it, as a first draft
 - Say so when a map inside the pane is damaged
 - android: Ask about a newer version and about changed files one at a time
 - Say so when a study guide's or a map's file is damaged
+- app: Save what you write in class notes before their half closes
+- pens: The stroke under the pen stays when the wksht is put away
 - app: Let a screen beside another close only once Android is done with it
 
 ## [2026.12.31.1816] - 2026-12-31
