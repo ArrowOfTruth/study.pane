@@ -14,7 +14,7 @@ import kotlin.math.abs
  * The pen has to wait then, since the library forgets what's written meanwhile. It's done after the
  * save, but as it was drawn: with that pen, and at that place on that page.
  */
-internal class Meantime(private val on: Inside) {
+internal class Meantime(private val on: Inside, private val times: List<Long> = TIMES) {
   private var its = Penned(on)
   private var held = Held(on, its)
   private val file = File(Store.here(on.targetContext), Inside.WKSHT)
@@ -33,15 +33,27 @@ internal class Meantime(private val on: Inside) {
   /** With another tool taken up. */
   fun tools() {
     on.main { pen(BLACK) }
-    for (time in TIMES) {
+    for (time in times) {
       meanwhile("nothing else, for $time ms", time) {}
       meanwhile("another pen, for $time ms", time) { pen(RED) }
       others(time)
     }
+    ends()
+  }
+
+  /** With the other tools, and one that's taken up while the pen is on the page. */
+  fun kinds() {
+    on.main { pen(BLACK) }
     meanwhile("the highlighter", LONG) { pen(LIGHT) }
     meanwhile("the eraser", LONG) { Its(its.desk.pens).call("erase") }
     meanwhile("the lasso", LONG) { Its(its.desk).call("pick") }
     erases()
+    ends()
+  }
+
+  /** With a pen that's lent for a stroke that waited, and what can go wrong with that. */
+  fun lends() {
+    on.main { pen(BLACK) }
     endless()
     without()
     ends()
@@ -50,7 +62,7 @@ internal class Meantime(private val on: Inside) {
   /** With another place in the wksht gone to, or left. */
   fun places() {
     on.main { pen(BLACK) }
-    for (time in TIMES.drop(1)) {
+    for (time in times) {
       meanwhile("a turn to another page, for $time ms", time) { its.sheet.go(1) }
       meanwhile("a page as high as the screen, for $time ms", time) { its.sheet.fit(high = true) }
       meanwhile("a page that moved, for $time ms", time) {
@@ -62,28 +74,26 @@ internal class Meantime(private val on: Inside) {
     ends()
   }
 
-  /** With another part of a save held up: what's read of the page around it, and the file. */
-  fun parts() {
+  /** With another part of a save held up: what's read of the page around it, or the file. */
+  fun parts(part: Held.Step) {
     on.main { pen(BLACK) }
-    for (part in listOf(Held.Step.READ, Held.Step.WRITE)) {
-      for (time in TIMES) {
-        val said = "$part took $time ms more"
-        begins(time, part)
-        draws()
-        ends("one was drawn, and $said")
-        begins(time, part)
-        rubs()
-        ends("one was rubbed out, and $said")
-        on.main { pen(BLACK) }
-        begins(time, part)
-        draws()
-        on.main { its.sheet.step(forward = false) }
-        drawn.removeAt(drawn.lastIndex)
-        ends("one was undone, and $said")
-        begins(time, part)
-        draws()
-        goesHome("one was drawn right before Home, and $said")
-      }
+    for (time in times) {
+      val said = "$part took $time ms more"
+      begins(time, part)
+      draws()
+      ends("one was drawn, and $said")
+      begins(time, part)
+      rubs()
+      ends("one was rubbed out, and $said")
+      on.main { pen(BLACK) }
+      begins(time, part)
+      draws()
+      on.main { its.sheet.step(forward = false) }
+      drawn.removeAt(drawn.lastIndex)
+      ends("one was undone, and $said")
+      begins(time, part)
+      draws()
+      goesHome("one was drawn right before Home, and $said")
     }
     ends()
   }
@@ -158,14 +168,19 @@ internal class Meantime(private val on: Inside) {
     again()
   }
 
-  /** Begins one that Android never says the end of. The next has its own pen all the same. */
+  /**
+   * Begins one that isn't lifted. The next has its own pen all the same.
+   *
+   * Android sends the first one an end when the next begins. Hand doesn't count on that, but this
+   * can't show it.
+   */
   private fun endless() {
-    begins(LONG)
+    begins(TIMES.last()) // the pen has to come down before it's over, also on a busy tablet
     val hand = Its(its.desk.hand)
     val (x, y) = next(BLACK)
     its.pen(x to y, x + 40 to y, end = MotionEvent.ACTION_MOVE)
+    on.main { pen(RED) } // now: a pen that's picked later is taken up either way
     on.wait("that save") { !its.desk.saves.isWriting && hand.find("way") != null }
-    on.main { pen(RED) }
     drawn.removeAt(drawn.lastIndex)
     draws(RED)
     check(hand.find("way") == null) { "the pen it was begun with is still lent" }
@@ -178,7 +193,7 @@ internal class Meantime(private val on: Inside) {
     val sheet = Its(its.sheet)
     val lends = checkNotNull(sheet.find(LENDS)) { "Google's library changed: Sheet.lends" }
     sheet.set(LENDS, to = null)
-    meanwhile("nothing that lends a pen", LONG) { pen(RED) }
+    meanwhile("nothing that lends a pen", TIMES.last()) { pen(RED) }
     sheet.set(LENDS, to = lends)
   }
 
@@ -213,7 +228,10 @@ internal class Meantime(private val on: Inside) {
     held.hold(null)
     on.wait("$what: all of it on its page") { !its.desk.isOnItsWay() }
     on.main { its.desk.saves.save() }
-    on.wait("$what: it's saved") { its.desk.saves.isDone() && !its.sheet.isChanged() }
+    // Also not one that's still asked for: it would take the first stroke of what comes next
+    on.wait("$what: it's saved") {
+      its.desk.saves.run { isDone() && !isUnderWay() } && !its.sheet.isChanged()
+    }
     its.rests()
     has(what)
   }
@@ -263,7 +281,7 @@ internal class Meantime(private val on: Inside) {
 
   /** You leave right after you've written during a save, or go Home. */
   private fun leaves() {
-    for (time in TIMES) {
+    for (time in times) {
       begins(time)
       draws()
       on.main(its.screen::leave)
@@ -274,32 +292,36 @@ internal class Meantime(private val on: Inside) {
     }
   }
 
-  private companion object {
-    val TIMES = listOf(20L, 300L, 2000L)
-    const val LONG = 300L
-    const val LENDS = "lends"
+  companion object {
+    private val TIMES = listOf(20L, 300L, 2000L)
+
+    /** The same in two parts, for what takes long. */
+    val SHORT: List<Long> = TIMES.dropLast(1)
+    val LAST: List<Long> = TIMES.takeLast(1)
+    private const val LONG = 300L
+    private const val LENDS = "lends"
 
     /** Long enough for the tablet to be turned, in ms. */
-    const val TURNING = 6000L
-    const val BLACK = "PEN 2 #000000"
-    const val RED = "PEN 6 #FF0000"
-    const val LEAD = "PENCIL 2 #0000FF"
-    const val LIGHT = "HIGHLIGHTER 8 #FFFF00"
+    private const val TURNING = 6000L
+    private const val BLACK = "PEN 2 #000000"
+    private const val RED = "PEN 6 #FF0000"
+    private const val LEAD = "PENCIL 2 #0000FF"
+    private const val LIGHT = "HIGHLIGHTER 8 #FFFF00"
 
     /** Where they are on the page, in points, and how many there are in a column. */
-    const val LEFT = 150f
-    const val WIDTH = 220f
-    const val TOP = 60f
-    const val APART = 16f
-    const val DOWN = 30
+    private const val LEFT = 150f
+    private const val WIDTH = 220f
+    private const val TOP = 60f
+    private const val APART = 16f
+    private const val DOWN = 30
 
-    const val NEAR = 5f
-    const val THIN = 5f
+    private const val NEAR = 5f
+    private const val THIN = 5f
 
     /** How far the page is moved, in pixels. */
-    const val MOVED = 90
+    private const val MOVED = 90
 
     /** How long the pen has to be away for a save beside the screen, in ms (Sheet). */
-    const val STILL = 2100L
+    private const val STILL = 2100L
   }
 }
