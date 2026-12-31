@@ -299,6 +299,7 @@ export interface Pane {
   onStatus?: (f: () => void) => void;
   /** Gives what the button says after it. */
   sync: (now?: boolean) => Promise<string>;
+  /** Gives what to say aloud of it, if anything. */
   signIn?: () => unknown;
   /** Ask about a file that changed in two places. */
   choose: () => unknown;

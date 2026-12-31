@@ -36,6 +36,7 @@ from kit import (
     press,
     rainbow,
     reach,
+    reply,
     says,
     screen,
     settle,
@@ -338,7 +339,7 @@ def phone_notices() -> None:
             with text_of(scale):
                 sh(f'am force-stop {APP}; am start -W -n {APP}/.MainActivity')
                 says('changed in two places')
-                tap_last('Later')
+                reply('Later')
                 says('1 wksht changed both here')
                 shot(f'phone.choose.text.{text}')
                 under('changed both here', 'Choose')
@@ -407,24 +408,18 @@ def before_class(questions: int = 0) -> None:
     """Open the app anew, at that minute, and put off what it asks about.
 
     questions: how many files changed in two places. It asks about each of them once, and about the
-    next one when it hears from the sync again, over the one before. So all of them are had open
-    first: one that comes while another is put off would be closed in its place.
+    next one only when the one before is closed.
     """
     sh(f'am force-stop {APP}; date {MINUTE}; am start -W -n {APP}/.MainActivity')
+    put_off: list[str] = []
 
-    def open_now() -> int:
-        return screen().count('changed in two places')
+    def another() -> str | None:
+        its = re.search(r'changed in two places\s+(\S+)', screen())
+        return str(its[1]) if its and its[1] not in put_off else None
 
-    def all_open() -> bool:
-        n = open_now()
-        if 0 < n < questions:
-            asked('[(window.synced&&synced(),1)]')  # as the app tells it
-        return n == questions
-
-    until(all_open, f'{questions} questions', 60)
-    for left in range(questions - 1, -1, -1):
-        tap('Later')  # the one on top is read out first
-        until(lambda left=left: open_now() == left, f'{left} questions left')
+    for n in range(1, questions + 1):
+        put_off.append(until(another, f'question {n} of {questions}', 60))
+        reply('Later')
     says('Start notes', 60)
     settle(3)
 

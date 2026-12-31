@@ -1,6 +1,7 @@
 // what the panel says when something can't be shown, how to go on from there,
 // and the menus of its buttons
 import {ipcMain} from 'electron';
+import {signedIn} from '../../helpers/drawn.states.ts';
 import {sure} from '../../../apps/shared/rules/sure.ts';
 import type {MapSide, WholeMap} from '../../../apps/shared/rules/chart.ts';
 import type {WindowTest} from '../../helpers/window.kit.ts';
@@ -10,6 +11,7 @@ export const run: WindowTest['run'] = async t => {
   const U = 'kite.101/lec/ch.18';
   const m = sure(await until(() => byKind('main')[0]), 'the main window');
   await until(async () => js<boolean>(m, "!!document.querySelector('.row')"));
+  await signedIn(t, m);
   m.setBounds({x: 60, y: 60, width: 1400, height: 900});
   await js(m, `show('kite.101','lec','${U}')`);
   await calm();

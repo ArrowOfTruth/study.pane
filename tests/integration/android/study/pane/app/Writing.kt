@@ -32,6 +32,7 @@ internal class Writing(private val on: Inside) {
     pens()
     stays()
     waits()
+    keeps()
     library()
     fails()
     detached()
@@ -201,6 +202,34 @@ internal class Writing(private val on: Inside) {
     its.has(before + 1)
   }
 
+  /**
+   * What the pen does during a save is kept as it was drawn, with no place that Android guessed.
+   *
+   * Android can add one when a touch has to wait for the next picture. The longer it waits, the
+   * surer that is: so this pen is quick, as a real one is.
+   */
+  private fun keeps() {
+    val before = its.all().size
+    val drawn = listOf(20f, 80f, 140f, 200f)
+    val ends = List(STROKES) { 560f + 3 * it }
+    on.main { desk.hand.hold(on = true) }
+    for (y in ends) {
+      its.pen(*drawn.map { it to y }.toTypedArray(), end = MotionEvent.ACTION_UP, after = QUICK)
+    }
+    val kept = on.main {
+      Its(desk.hand)
+        .get<Collection<Any>>("kept")
+        .map { Its(it).get<MotionEvent>("event") }
+        .map {
+          it.historySize + 1
+        }
+    }
+    on.main { desk.hand.hold(on = false) }
+    its.has(before + STROKES)
+    val most = STROKES * (drawn.size + 1) // and the lift
+    check(kept.sum() == most) { "${kept.sum()} places were kept, and $most were drawn: $kept" }
+  }
+
   /** The PDF library has nothing to give, as when it's just closing. */
   private fun library() {
     val model = sheet.model
@@ -298,5 +327,11 @@ internal class Writing(private val on: Inside) {
 
     /** More corners than a box along words has, and fewer than a line of ink. */
     const val BOX = 10
+
+    /** How long a quick pen is at one place, in ms. */
+    const val QUICK = 2L
+
+    /** So many that Android adds a place to some of them, if it does at all. */
+    const val STROKES = 40
   }
 }

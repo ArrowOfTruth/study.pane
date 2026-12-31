@@ -89,3 +89,56 @@ class Read(Case):
         self.answers = [b"stat: '/x': No such file or directory\n"]
         self.assertEqual(device.read('/x'), b"stat: '/x': No such file or directory\n")
         self.assertEqual(len(self.asked), 1)
+
+
+MAIN = '"main" prio=5 tid=1 Native\n  at android.graphics.HardwareRenderer.nSetStopped(Native)\n\n'
+IDLE = '"RenderThread" daemon prio=7 tid=31 Native\n  native: #00 pc 000de2d7  (read+7)\n\n'
+
+
+def waits(call: str, thread: str = 'RenderThread') -> str:
+    """Return what Android says of a thread that waits in this call, with most lines left out."""
+    return (
+        f'"{thread}" daemon prio=7 tid=31 Native\n'
+        '  native: #01 pc 0001f4e2  /vendor/lib64/egl/libEGL_emulation.so (qemu_pipe_read+18)\n'
+        '  native: #03 pc 0000e12a  /vendor/lib64/lib_renderControl_enc.so '
+        f'((anonymous namespace)::{call}+282)\n\n'
+    )
+
+
+class StoodStill(Case):
+    """A made-up virtual tablet that may have stopped drawing."""
+
+    @override
+    def setUp(self) -> None:
+        super().setUp()
+        self.slept: list[float] = []
+        self.instead(device, time=SimpleNamespace(sleep=self.slept.append))
+        self.instead(device.tablet, device='emulator-5580')
+        device.memory.forget()
+
+    def looks(self, *threads: str) -> None:
+        """Have each look at the threads find the next of these."""
+        says = iter(threads)
+        self.instead(device, adb=lambda *_, **__: (MAIN + next(says)).encode())
+        device.still_drawing()
+
+    def test_the_same_wait_three_times_is_the_tablet(self) -> None:
+        """It says what it waited for, and every look is kept."""
+        its = waits('rcCreateWindowSurface_enc')
+        with self.assertRaisesRegex(device.StoodStill, 'rcCreateWindowSurface_enc'):
+            self.looks(its, its, its)
+        self.assertEqual(self.slept, [6, 6])
+        self.assertEqual(device.memory.threads, [MAIN + its] * 3)
+
+    def test_a_wait_that_ends_is_none(self) -> None:
+        """Drawing always waits a little, also twice in a row in the same call."""
+        its = waits('rcMakeCurrent_enc')
+        self.looks(its, its, waits('glGenTextures_enc'))
+        self.looks(its, its, IDLE)
+        self.assertEqual(len(device.memory.threads), 6)
+
+    def test_one_that_draws_is_looked_at_once(self) -> None:
+        """Only the app's own drawing counts, and an app that's gone has no threads."""
+        self.looks(IDLE + waits('glGenTextures_enc', 'Chrome_InProcGpuThread'))
+        self.looks('')
+        self.assertEqual(self.slept, [])

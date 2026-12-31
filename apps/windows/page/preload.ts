@@ -102,7 +102,15 @@ contextBridge.exposeInMainWorld('pane', {
     });
     void look();
   },
-  signIn: async () => ask('syncing', 'signIn'),
+  // what you have goes first, as with Sync: saved, and the folder read again
+  signIn: async () => {
+    const its = await ask('sync');
+    await ask('syncing', 'signIn');
+    const {trouble} = {trouble: '', ...(await ask('syncs'))};
+    if (trouble) throw new Error(trouble);
+    const go = 'Sign in on the page that opened in your browser.';
+    return its === 'Saved' ? go : `${its}. ${go}`;
+  },
   choose: async () => ask('settings'), // it asks there
   sync: async () => ask('sync'), // gives what the button says after it
   mark: async (key, done) => ask('mark', key, done),

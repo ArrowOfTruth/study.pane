@@ -8,6 +8,9 @@
 // of its own, and waits at its start until this has taken it, so that no page
 // runs unseen. What ran is asked for again and again, because the tests end the
 // app without warning.
+//
+// It ends when its input is closed. The system does that when the run that
+// started it ends, however it ends.
 import {execFile} from 'node:child_process';
 import {mkdirSync, writeFileSync} from 'node:fs';
 import path from 'node:path';
@@ -124,6 +127,7 @@ async function measure(pid: string) {
   }
 }
 
+process.stdin.on('close', () => process.exit()).resume();
 mkdirSync(sure(folder), {recursive: true});
 for (;;) {
   const names = await ask('shell', 'cat /proc/net/unix');

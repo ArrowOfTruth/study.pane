@@ -141,6 +141,10 @@ export const run: WindowTest['run'] = async t => {
   m.setBounds(want.main);
   let x = await openAll();
   await calm();
+  // on a busy computer its first picture comes later than its length and size
+  await until(async () =>
+    js<boolean>(x.v, "document.querySelector('video').readyState>=2"),
+  );
   const T = await js<[boolean, number, number]>(
     x.v,
     "(()=>{const v=document.querySelector('video');return [v.paused,v.currentTime,v.readyState]})()",
@@ -260,7 +264,12 @@ export const run: WindowTest['run'] = async t => {
   );
   await mv(x.v, 900, 600);
   say((await tab(x.v)).on, 'and comes back when it moves');
-  await pull(x.v);
+  // a double-click: both at once, so that nothing of the test comes in between
+  p = await tab(x.v);
+  for (const n of [1, 2]) {
+    await press(x.v, p.x + p.w / 2, p.y + p.h / 2, n);
+  }
+  await calm();
   p = await tab(x.v);
   say(
     (await op(x.v, '#bars')) === 1 &&
@@ -269,8 +278,6 @@ export const run: WindowTest['run'] = async t => {
     'a click on it brings the bar, and it hangs under it',
     p,
   );
-  await press(x.v, p.x + p.w / 2, 14, 2);
-  await calm();
   say(
     !(await js<boolean>(x.v, "document.getElementById('done').checked")) &&
       (await op(x.v, '#bars')) === 1,
