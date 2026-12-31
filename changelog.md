@@ -10,10 +10,13 @@ Reason: the pane itself changed.
 
 ### Fixed
 
+- calendar: Let an exam's flashcards button go on to a second line
+- flashcards: Say wherever they show that their list can't be read
 - windows: Save and read the folder before the Sync button signs you in
 - cards: Move only the list when you swipe over what there is to study
 - pens: A stroke made during a save ends where you lifted the pen
 - android: Ask about files that changed in two places one at a time
+- flashcards: Say so when the list of flashcards can't be read
 - vid: Go by when a click was made, so half a double-click never presses the bar
 - Keep "Start notes" and the exam's line on the screen with large text
 - windows: Show on the Sync button when something didn't sync
