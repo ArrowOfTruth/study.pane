@@ -1,5 +1,6 @@
 package study.pane.app
 
+import android.system.Os
 import java.io.File
 import java.io.IOException
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -127,6 +128,16 @@ internal class UnsavedTest : Answered() {
   }
 
   @Test
+  fun `the disk has a save's name before anything else is done with it`() {
+    val folder = apart()
+    Os.waited -= folder
+    var before = 0
+    val paper = paper { before = Os.waited.count { it == folder } }
+    paper.saves("$WRITTEN first")
+    assertEquals(1, before)
+  }
+
+  @Test
   fun `the next save that works leaves nothing of it behind`() {
     val paper = paper()
     paper.fails(FIRST)
@@ -184,7 +195,7 @@ internal class UnsavedTest : Answered() {
 
   @Test
   fun `one that can't be kept either only fails, and the pen test's is never kept`() {
-    val inTheWay = File(its.context.filesDir, "unsaved").apply { writeText(IN_THE_WAY) }
+    val inTheWay = apart().apply { writeText(IN_THE_WAY) }
     paper().fails(WRITTEN)
     assertTrue(waiting().isEmpty() && inTheWay.delete())
     val copy = File(its.context.filesDir, "pen.test/a.wksht.pdf")
@@ -355,10 +366,14 @@ internal class UnsavedTest : Answered() {
     val long = NOTES.replaceAfterLast('/', "${"a".repeat(200)}.notes.pdf")
     paper(long).saves(WRITTEN)
     assertEquals(WRITTEN, here(long).readText())
+    assertEquals(here(long).parentFile, Os.waited.last())
   }
 
+  /** Gives the folder of what isn't in its place yet. */
+  private fun apart() = File(its.context.filesDir, "unsaved")
+
   /** Gives the names of those that are kept. */
-  private fun kept() = File(its.context.filesDir, "unsaved").list().orEmpty().toList()
+  private fun kept() = apart().list().orEmpty().toList()
 
   private companion object {
     const val BLANK = "2 pages"

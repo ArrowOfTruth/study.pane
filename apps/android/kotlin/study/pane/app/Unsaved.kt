@@ -122,6 +122,7 @@ internal object Unsaved {
     val whole = File(part.path.removeSuffix(TMP))
     if (whole !in writing) return part
     Store.put(from = part, to = whole)
+    whole.parentFile?.let(Store::settleNames)
     return whole
   }
 
