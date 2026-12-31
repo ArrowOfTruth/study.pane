@@ -45,7 +45,12 @@ import traceback
 from collections.abc import Callable
 from pathlib import Path
 from types import FunctionType
-from typing import Any
+from typing import IO, Any
+
+if sys.platform == 'win32':
+    import msvcrt
+else:
+    import fcntl
 
 HERE = Path(__file__).resolve().parent
 MEASURES = os.environ.get(
@@ -289,8 +294,63 @@ GPU = os.environ.get(
 )
 
 
+PORTS = range(5580, 5680, 2)  # a virtual tablet takes one of these, and the next one up for adb
+HELD: dict[int, IO[bytes]] = {}  # the locked file of each port that this run has or had
+
+
+def lock(f: IO[bytes]) -> bool:
+    """Lock this file for this program without waiting, and say whether it has it now."""
+    try:
+        if sys.platform == 'win32':
+            msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1)
+        else:
+            fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:  # another run has it
+        return False
+    return True
+
+
+def is_free(port: int) -> bool:
+    """Say whether nothing uses this port, and clear away the disk that an ended run left there."""
+    with contextlib.suppress(OSError), socket.create_connection(('127.0.0.1', port), 1):
+        return False  # a virtual tablet that outlived its run, or another program
+    disk = SDK / f'pane.avd/pane.{port}.avd'
+    gone = disk.with_suffix(f'.gone.{os.getpid()}')
+    try:
+        disk.rename(gone)  # Windows refuses while a program has a file open in it
+    except FileNotFoundError:
+        return True
+    except OSError:
+        return False
+    shutil.rmtree(gone, ignore_errors=True)
+    return True
+
+
+def take_port() -> int:
+    """Return a port that's this run's alone, also when others start at the same moment.
+
+    Its file is locked before anything of that port is touched, and the system lets go of it when
+    this run ends, however it ends. Two runs that began on one port removed each other's disk
+    (2026.12.30). A port this run had before isn't taken again: what froze there may still hold it.
+    """
+    locks = SDK / 'pane.ports'
+    locks.mkdir(parents=True, exist_ok=True)
+    for port in PORTS:
+        if port in HELD:
+            continue
+        f = (locks / str(port)).open('ab')
+        if lock(f) and is_free(port):
+            HELD[port] = f
+            return port
+        f.close()
+    sys.exit(f'No port is free for a virtual tablet, of {PORTS[0]} to {PORTS[-1]}.')
+
+
 def boot(port: int) -> subprocess.Popen[bytes]:
-    """Start a virtual tablet. It can be used once `started` returns."""
+    """Start a virtual tablet at a port of this run's own (take_port).
+
+    It can be used once `started` returns.
+    """
     images = sorted(
         SDK.glob('system-images/android-*/google_apis/x86_64')
     )  # one that lets adb be root
@@ -303,18 +363,7 @@ def boot(port: int) -> subprocess.Popen[bytes]:
     # each its own disk: two that start on one at the same moment can end up with neither
     name = f'pane.{port}'
     d = home / f'{name}.avd'
-    with (
-        contextlib.suppress(OSError),
-        socket.create_connection(('127.0.0.1', port), 1),
-    ):  # before its disk is removed: two runs at once ruin each other
-        sys.exit(
-            f'Another run is using the virtual tablet at {port}. Wait for it, or stop it, '
-            'and start this one again.'
-        )
-    shutil.rmtree(
-        d, ignore_errors=True
-    )  # a new one each time, removed again at the end (about 4 GB)
-    d.mkdir(parents=True)
+    d.mkdir(parents=True)  # a new one each time, removed again at the end (about 4 GB)
     (home / f'{name}.ini').write_text(f'avd.ini.encoding=UTF-8\npath={d}\ntarget=android-36\n')
     (d / 'config.ini').write_text(f"""AvdId = {name}
 PlayStore.enabled = false
@@ -423,16 +472,16 @@ def share(
     took = json.loads(TIMES.read_text()) if TIMES.exists() else {}
     todo = sorted(todo, key=lambda t: -took.get(t.__name__, 60))
     n = min(n, len(todo))
-    first = 5580 if again else 5600  # a new one never waits for what the frozen one still holds
-    line = tablet.out / f'line.{first}'  # which tests are taken, and how they went
+    line = tablet.out / f'line.{1 if again else 2}'  # which tests are taken, and how they went
     line.mkdir()
     failed = evidence.base()  # one for all of them, also for a new tablet after one that froze
+    ports = [take_port() for _ in range(n)]
     tablets, runs, codes = [], [], []
     try:
-        tablets.extend(boot(first + 2 * i) for i in range(n))
+        tablets.extend(map(boot, ports))
         apk = ready()
-        for i in range(n):
-            started(tablets[i], first + 2 * i)
+        for port, t in zip(ports, tablets, strict=True):
+            started(t, port)
             runs.append(
                 subprocess.Popen(
                     [
@@ -472,8 +521,8 @@ def share(
     finally:
         for r in runs:
             r.kill()
-        for i, t in enumerate(tablets):
-            end(t, first + 2 * i)
+        for port, t in zip(ports, tablets, strict=False):  # one may not have begun
+            end(t, port)
     went = {
         int(f.stem.split('.')[0]): json.loads(f.read_text())
         for f in sorted(line.glob('*.json'), key=lambda f: len(f.name))

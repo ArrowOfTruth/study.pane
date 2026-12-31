@@ -1,0 +1,134 @@
+"""Tests of tests/helpers/tablet.py: the port a run of the tests takes for its virtual tablet."""
+
+import socket
+import subprocess
+import sys
+from pathlib import Path
+from typing import override
+from unittest import mock
+
+import tablet
+from standins import PANE, Case
+
+# A run of one test, up to where its virtual tablet would start: the emulator is made up
+RUN = """
+import sys
+from pathlib import Path
+from types import SimpleNamespace
+sys.path.insert(0, sys.argv[1])
+import tablet
+tablet.SDK = Path(sys.argv[2])
+tablet.TIMES = tablet.tablet.out = Path(sys.argv[3])
+tablet.TIMES = tablet.TIMES / 'times.json'
+tablet.args = SimpleNamespace(slow=False)
+tablet.adb = lambda *_, **__: b''
+tablet.subprocess = SimpleNamespace(
+    Popen=lambda *_, **__: SimpleNamespace(wait=lambda _: 0, pid=0), STDOUT=0,
+    TimeoutExpired=TimeoutError,
+)
+def closed(*_):
+    raise ConnectionRefusedError
+tablet.socket.create_connection = closed
+
+def ready():
+    port = tablet.tablet.device.removeprefix('emulator-')
+    print(port, flush=True)
+    sys.stdin.readline()
+    print((tablet.SDK / f'pane.avd/pane.{port}.avd/config.ini').is_file(), flush=True)
+    sys.exit(0)
+
+tablet.share([ready], 1, ready, print)
+"""
+
+
+class Port(Case):
+    """Which one a run gets, beside others that run or have ended."""
+
+    @override
+    def setUp(self) -> None:
+        """Make a folder in place of Android's tools, with a system image."""
+        super().setUp()
+        (self.folder / 'system-images/android-36/google_apis/x86_64').mkdir(parents=True)
+        self.instead(tablet, SDK=self.folder, HELD={})
+        self.instead(socket, create_connection=mock.Mock(side_effect=ConnectionRefusedError))
+        self.addCleanup(self.let_go)
+
+    @staticmethod
+    def let_go() -> None:
+        """Give back the ports this test took itself."""
+        for f in tablet.HELD.values():
+            f.close()
+
+    def run_one(self, name: str) -> subprocess.Popen[str]:
+        """Start another run of the tests, which goes on until it's given a line."""
+        (self.folder / name).mkdir()
+        its = subprocess.Popen(
+            [
+                sys.executable,
+                '-c',
+                RUN,
+                str(PANE / 'tests/helpers'),
+                str(self.folder),
+                str(self.folder / name),
+            ],
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            text=True,
+        )
+        self.addCleanup(its.communicate)
+        self.addCleanup(its.kill)
+        return its
+
+    def test_two_at_the_same_moment_have_one_each(self) -> None:
+        """Neither removes the other's disk, and an ended run's port can be had again."""
+        runs = [self.run_one('one'), self.run_one('two')]
+        ports = [its.stdout.readline().strip() for its in runs if its.stdout]
+        kept = [its.communicate('\n')[0].strip() for its in runs]
+        self.assertEqual(kept, ['True', 'True'])
+        self.assertEqual(sorted(ports), ['5580', '5582'])
+        self.assertEqual(tablet.take_port(), 5580)
+
+    def test_a_run_that_was_killed_leaves_its_port_free(self) -> None:
+        """The system lets go of it, and what it left is cleared away."""
+        its = self.run_one('one')
+        self.assertEqual(its.stdout.readline().strip() if its.stdout else '', '5580')
+        disk = self.folder / 'pane.avd/pane.5580.avd'
+        self.assertTrue(disk.is_dir())
+        its.kill()
+        its.wait()
+        self.assertEqual(tablet.take_port(), 5580)
+        self.assertFalse(disk.exists())
+
+    def test_one_that_is_used_is_passed_over(self) -> None:
+        """By a virtual tablet that runs, by a disk in use, or by this run before."""
+        for port in (5580, 5582):
+            self.put(f'pane.avd/pane.{port}.avd/config.ini', 'x')
+        taken = mock.MagicMock()
+        self.instead(
+            socket, create_connection=lambda at, _: taken if at[1] == 5580 else self.refused()
+        )
+        moves = Path.rename
+
+        def rename(old: Path, new: Path) -> Path:
+            if '5582' in old.name:
+                raise PermissionError
+            return moves(old, new)
+
+        self.instead(Path, rename=rename)
+        self.assertEqual([tablet.take_port(), tablet.take_port()], [5584, 5586])
+        self.assertEqual(
+            sorted(f.name for f in (self.folder / 'pane.avd').iterdir()),
+            ['pane.5580.avd', 'pane.5582.avd'],
+        )
+
+    @staticmethod
+    def refused() -> None:
+        """Answer as a port that nothing uses."""
+        raise ConnectionRefusedError
+
+    def test_without_a_free_one_it_says_so(self) -> None:
+        """It stops before anything is started."""
+        self.instead(tablet, PORTS=range(5580, 5582, 2))
+        tablet.take_port()
+        with self.assertRaisesRegex(SystemExit, 'No port is free'):
+            tablet.take_port()
