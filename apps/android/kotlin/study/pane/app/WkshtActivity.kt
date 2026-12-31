@@ -17,6 +17,8 @@ import android.view.MotionEvent
 import androidx.activity.OnBackPressedCallback
 import androidx.annotation.ChecksSdkIntAtLeast
 import androidx.appcompat.app.AppCompatActivity
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.ViewModelStore
 import java.io.File
 import java.io.IOException
 import java.util.Collections
@@ -57,6 +59,33 @@ internal class WkshtActivity : AppCompatActivity() {
   /** Whether it's about to open again. */
   private var isAnew = false
 
+  /** What closes it, if it goes along with what's under it. */
+  private var then: (() -> Unit)? = null
+
+  /** Whether it leaves as soon as the pen is lifted. */
+  private var isLeaving = false
+  private val silent = Runnable(::unheard)
+
+  /** Whether it goes on without its screen, until what you wrote is in the file. */
+  private var isKept = false
+  private val kept = Runnable(::lets)
+
+  /**
+   * What the PDF's own screen keeps, which is the PDF and what puts your strokes into it.
+   *
+   * When Android closes the wksht by itself, as when you tap the app's icon after Home, it asks
+   * nothing before: it clears this, and what wasn't in the file yet was lost. So while something
+   * isn't, it's given an empty one to clear, and this one is cleared after the save.
+   */
+  override val viewModelStore: ViewModelStore
+    get() {
+      val its = super.viewModelStore
+      val isEnd = lifecycle.currentState == Lifecycle.State.DESTROYED && !isChangingConfigurations
+      if (!isEnd) return its
+      isKept = isUnsaved()
+      return if (isKept) ViewModelStore() else its
+    }
+
   /** Whether the touch under way is in the window beside the page. */
   private var isAside = false
 
@@ -70,6 +99,7 @@ internal class WkshtActivity : AppCompatActivity() {
 
   override fun onCreate(savedInstanceState: Bundle?) {
     still()
+    all.add(this)
     super.onCreate(null) // always opened anew from the file, which has everything
     onBackPressedDispatcher.addCallback(this, Back())
     open(until = SystemClock.uptimeMillis() + LASTS)
@@ -94,7 +124,7 @@ internal class WkshtActivity : AppCompatActivity() {
     }
     // It goes on trying, and what it has isn't here yet. One that you left on purpose doesn't
     others
-      .filterNot { it.isFinishing }
+      .filterNot { it.isOver() }
       .firstNotNullOfOrNull { it.desk?.run { saves.failure } }
       ?.let { Opener.say(this, "NOT SAVED: ${it.words}") }
     val saved = sortedSetOf<String>()
@@ -217,6 +247,8 @@ internal class WkshtActivity : AppCompatActivity() {
     when (event.actionMasked) {
       MotionEvent.ACTION_DOWN -> {
         rest.isDown = true
+        // It's leaving with what's under it, and you write on: that stroke is finished first
+        if (then != null && Stylus.isPen(event) && desk?.run { saves.stay() } == true) waits()
         isAside = desk?.run { side.has(event) } == true
       }
       MotionEvent.ACTION_UP,
@@ -225,13 +257,18 @@ internal class WkshtActivity : AppCompatActivity() {
         if (!isAside || desk?.run { side.film } !is Typed) ground.rest()
       }
     }
+    if (isLeaving) {
+      waits()
+      // The library would throw the stroke away
+      if (event.actionMasked == MotionEvent.ACTION_CANCEL) desk?.run { hand.lift() }
+    }
     // Turning the book or moving the vid isn't writing: the wksht may follow at once
     if (!isAside) rest.touch()
     desk?.run {
       if (!rest.isDown) together.soon()
       sheet.grip?.touch(event)
     }
-    return super.dispatchTouchEvent(event)
+    return super.dispatchTouchEvent(event).also { if (!rest.isDown) lifted() }
   }
 
   override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean {
@@ -257,8 +294,17 @@ internal class WkshtActivity : AppCompatActivity() {
     }
   }
 
-  /** Saves, and closes it. */
+  /**
+   * Saves, and closes it. If it can't be saved, it stays, and asks what to do.
+   *
+   * What's under it stays, also when it was to go along once, and you chose to stay then.
+   */
   fun leave() {
+    if (!isLeaving && desk?.run { saves.isBusy() } != true) then = null
+    away()
+  }
+
+  private fun away() {
     val desk = desk
     if (desk == null) {
       finish()
@@ -267,6 +313,38 @@ internal class WkshtActivity : AppCompatActivity() {
       desk.rub.finish()
       desk.saves.save(::finish)
     }
+  }
+
+  /** Says whether the pen is in the middle of something here. A hand that only rests isn't. */
+  private fun isAtWork(): Boolean = isFront && rest.isDown && desk?.isOnItsWay() == true
+
+  /** Closes it, or all of its task with it. One after the other, Android's split wouldn't end. */
+  override fun finish() {
+    val closes = then
+    then = null
+    if (closes == null) super.finish() else closes()
+  }
+
+  /** Leaves once the pen is lifted, or once nothing came from it for a while. */
+  private fun waits() {
+    isLeaving = true
+    main.removeCallbacks(silent)
+    main.postDelayed(silent, SILENT)
+  }
+
+  /** Hears nothing from the pen anymore: what it did ends where it was last. */
+  private fun unheard() {
+    desk?.run { hand.lift() }
+    rest.isDown = false
+    lifted()
+  }
+
+  /** Hears that the pen was lifted, or is gone: it leaves, if that waited for it. */
+  private fun lifted() {
+    if (!isLeaving) return
+    isLeaving = false
+    main.removeCallbacks(silent)
+    away()
   }
 
   // ---- as it comes and goes
@@ -286,26 +364,64 @@ internal class WkshtActivity : AppCompatActivity() {
     main.removeCallbacks(tick)
     desk?.run {
       Follow.stop(together.heard)
+      rest.isDown = false
       pause()
     }
     left += this
+    lifted()
     super.onPause()
   }
 
   override fun onDestroy() {
+    all.remove(this)
+    main.removeCallbacks(silent)
+    // What waited for the save goes to its page now: once the screen is gone, it can't
+    if (isKept) desk?.goes()
     desk?.close()
     if (opened === this) {
       opened = null
       if (Store.ready(this)) Sync.kick(this, all = false)
     }
-    paper?.close()
+    if (isKept) main.postDelayed(kept, AGAIN) else paper?.close()
     super.onDestroy()
+  }
+
+  /** Says whether it closed, and nothing of it is still to be saved. */
+  fun isOver(): Boolean = isFinishing && !isKept
+
+  /** Says whether something isn't in the file yet. What you chose to leave doesn't count. */
+  private fun isUnsaved(): Boolean {
+    val desk = desk ?: return false
+    if (desk.paper.isLeft) return false
+    return !desk.saves.isDone() || desk.sheet.isChanged() || desk.isOnItsWay()
+  }
+
+  /** Lets go of the PDF, once all that was written is in the file. */
+  private fun lets() {
+    if (isUnsaved()) {
+      main.postDelayed(kept, AGAIN)
+      return
+    }
+    isKept = false
+    desk?.run { sheet.clear() }
+    super.viewModelStore.clear()
+    paper?.close()
   }
 
   companion object {
     /** The version of Android's PDF part that can write ink. */
     const val NEEDS: Int = 18
     private const val TAG = "pane"
+
+    /** How long until it looks again whether all is saved, once its screen is gone, in ms. */
+    private const val AGAIN = 1000L
+
+    /**
+     * How long nothing comes from a pen that's down until it counts as lifted, in ms.
+     *
+     * Android can fail to say that it was. A pen that writes, or only rests, says so all the time.
+     */
+    private const val SILENT = 10_000L
 
     /** How long without the pen before what you wrote goes to OneDrive, or a newer copy comes. */
     private const val STOPPED = 10_000L
@@ -330,6 +446,28 @@ internal class WkshtActivity : AppCompatActivity() {
      * again.
      */
     @Volatile private var opened: WkshtActivity? = null
+
+    /** All that are there: there can be one on each half of the screen. */
+    private val all = mutableSetOf<WkshtActivity>()
+
+    /**
+     * Has the one on top of a screen's own task save, and then does this, which closes both.
+     *
+     * What you're drawing is finished first. If it can't be saved, the wksht stays and asks what to
+     * do, and what's under it stays for as long. Without one on top, it's done at once.
+     */
+    fun leaves(task: Int, then: (wasThere: Boolean) -> Unit) {
+      val its = all.lastOrNull { it.taskId == task && !it.isFinishing }
+      if (its == null) {
+        then(false)
+        return
+      }
+      its.then = {
+        all.remove(its)
+        leaves(task) { then(true) }
+      }
+      if (its.isAtWork()) its.waits() else its.away()
+    }
 
     /** Says whether this device can write on PDFs here. */
     @ChecksSdkIntAtLeast(api = NEEDS, extension = Build.VERSION_CODES.S)

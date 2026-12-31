@@ -49,7 +49,8 @@ internal class Paper(
   @Volatile private var unsaved: Unsaved.One? = null
 
   /** Whether you left without what couldn't be saved. */
-  private var isLeft = false
+  var isLeft: Boolean = false
+    private set
 
   // The file as last read or written here, to see a change from outside
   private var size = file.length()

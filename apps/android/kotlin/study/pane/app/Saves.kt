@@ -104,6 +104,9 @@ internal class Saves(private val desk: Desk, private val ground: Ground) {
     }
   }
 
+  /** Lets go of what was to be done once all is saved, and says whether there was something. */
+  fun stay(): Boolean = (after != null).also { after = null }
+
   /** Has what was saved go to OneDrive. */
   fun send() {
     if (!isNew) return
@@ -282,7 +285,7 @@ internal class Saves(private val desk: Desk, private val ground: Ground) {
    * Also when Android has made the screen again: only this one still has what you wrote then.
    */
   private fun retry() {
-    if (screen.isFront || screen.isFinishing) return
+    if (screen.isFront || screen.isOver()) return
     main.removeCallbacks(later)
     main.postDelayed(later, pause(fails))
     fails++

@@ -18,6 +18,7 @@ import androidx.core.graphics.ColorUtils
 import androidx.ink.authoring.InProgressStrokeId
 import androidx.ink.authoring.InProgressStrokesFinishedListener
 import androidx.ink.authoring.InProgressStrokesView
+import androidx.lifecycle.ViewModelStore
 import androidx.pdf.PdfDocument
 import androidx.pdf.PdfWriteHandle
 import androidx.pdf.R as PdfR
@@ -82,6 +83,9 @@ internal class Sheet : EditablePdfViewerFragment(), Lasso.Home {
 
   /** The PDF, as the library is to read and change it. */
   private var steady: Steady? = null
+
+  /** What the library keeps for longer than its screen: the PDF, and what changes it. */
+  private var store: ViewModelStore? = null
 
   /** Counts the strokes that were started and aren't handed over yet. */
   private val strokes = CountingIdlingResource("strokes")
@@ -547,6 +551,7 @@ internal class Sheet : EditablePdfViewerFragment(), Lasso.Home {
     for (id in SPINNERS) view.findViewById<ProgressBar>(id)?.indeterminateDrawable = null
     val screen = requireActivity() as WkshtActivity
     home = screen
+    store = viewModelStore
     screen.begin(this)
   }
 
@@ -717,6 +722,11 @@ internal class Sheet : EditablePdfViewerFragment(), Lasso.Home {
   private fun end(state: Any?): Any? {
     val field = state?.let { ENDS[name(it)] } ?: return null
     return History.get(type = state.javaClass, field = field, of = state)
+  }
+
+  /** Has the library let go of the PDF. That's for when Android left it open (WkshtActivity). */
+  fun clear() {
+    store?.clear()
   }
 
   /** Lets go of what it had. */

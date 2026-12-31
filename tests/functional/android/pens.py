@@ -7,6 +7,7 @@ import contextlib
 import html
 import itertools
 import re
+import threading
 import time
 from collections.abc import Generator
 
@@ -411,6 +412,38 @@ def dies() -> None:
         assert all(map(there, rows)), f'ended after {after} s, not all of it is there: {rows}'
     print('ended this long after leaving, in s, and whether the last line is there:', came)
     assert came[3], 'with all the time there is, what was written last is not there'
+
+
+def dies_down() -> None:
+    """End the app soon after Home, with the pen still down.
+
+    The stroke ends where the pen was then, and is saved, also when the app ends right after.
+    """
+    came: dict[float, tuple[int, int]] = {}
+
+    def drawn(y: int) -> bool:
+        there = shot('dies_down').crop((396, y - 6, 404, y + 7)).convert('L')
+        return any(there.histogram()[:171])
+
+    for n, after in enumerate((3, 0.5, 0.2, 0)):
+        y = 300 + n * 50
+        opened()
+        app = sh(f'pidof {APP}').strip()
+        writes = threading.Thread(target=pen, args=(('p=0.5 v=1', (300, y), (1100, y)),))
+        writes.start()
+        until(lambda y=y: drawn(y), 'the start of the stroke')
+        assert writes.is_alive(), 'the pen was lifted before Home'
+        sh(f'input keyevent HOME; sleep {after}; kill -9 {app}')
+        until(lambda app=app: app not in sh(f'pidof {APP}; true').split(), 'the end of the app')
+        writes.join()
+        now = ink(look(saved()[0]), (290, y - 8, 1110, y + 8))
+        opened()  # one that was whole, but not in its place yet, gets there now
+        leave()
+        came[after] = now, ink(look(saved()[0]), (290, y - 8, 1110, y + 8))
+    print(
+        'ended this long after Home, in s, and the ink then, and after it was opened again:', came
+    )
+    assert came[3][0] > 40, f'with all the time there is, the stroke is not there: {came}'
 
 
 def eraser() -> None:

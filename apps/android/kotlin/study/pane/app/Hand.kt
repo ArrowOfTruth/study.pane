@@ -66,6 +66,12 @@ internal class Hand(private val sheet: Sheet, private val desk: Desk) : View.OnT
   private val kept = ArrayDeque<Kept>()
   private var isHolding = false
 
+  /** The last that came of what the pen is doing. */
+  private var last: MotionEvent? = null
+
+  /** Whether that touch has ended here, though the pen may still be on the screen. */
+  private var isOver = false
+
   /** The way of the stroke under way, when it was kept. */
   private var way: Way? = null
 
@@ -156,6 +162,9 @@ internal class Hand(private val sheet: Sheet, private val desk: Desk) : View.OnT
   override fun onTouch(view: View, event: MotionEvent): Boolean {
     val isHeld = isHeld(event)
     val isFirst = event.actionMasked == MotionEvent.ACTION_DOWN
+    if (isFirst) isOver = false
+    if (isOver) return true
+    keep(event)
     val isPens = Stylus.isPen(event) && (isHolding && isFirst || kept.isNotEmpty())
     // A finger that came down while a highlight waited for its end goes on waiting with it
     val isRest = kept.any { it.event.downTime == event.downTime }
@@ -169,6 +178,29 @@ internal class Hand(private val sheet: Sheet, private val desk: Desk) : View.OnT
     }
     if (isFirst) forget()
     return touch(view, event, isHeld)
+  }
+
+  /** Keeps where the pen is now, until it's lifted. */
+  private fun keep(event: MotionEvent) {
+    last?.recycle()
+    val isEnd =
+      event.actionMasked == MotionEvent.ACTION_UP || event.actionMasked == MotionEvent.ACTION_CANCEL
+    last = if (isEnd || !Stylus.isPen(event)) null else MotionEvent.obtain(event)
+  }
+
+  /**
+   * Ends what the pen is doing where it is now, as if it was lifted there.
+   *
+   * It's for when the wksht is put away under it: Android would only break that off, and the ink
+   * library then throws the whole stroke away.
+   */
+  fun lift() {
+    val its = last ?: return
+    val newest = its.historySize..its.historySize
+    val up = Stylus.part(its, places = newest, action = MotionEvent.ACTION_UP)
+    onTouch(sheet.part(ViewerR.id.pdfContentLayout), up)
+    up.recycle()
+    isOver = true
   }
 
   private fun touch(view: View, event: MotionEvent, isHeld: Boolean): Boolean {

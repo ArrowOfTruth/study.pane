@@ -240,6 +240,11 @@ internal class Inside : Instrumentation() {
         "unlikely" to { on -> Unlikely(on).run() },
         "halves" to { on -> Halves(on).run() },
         "untold" to { on -> Halves(on).untold() },
+        "parted" to { on -> Parted(on).stays() },
+        "covered" to { on -> Parted(on).put() },
+        "leaving" to { on -> Parted(on).closes() },
+        "hurrying" to { on -> Parted(on).hurries() },
+        "keeping" to { on -> Parted(on).keeps() },
         "ended" to { on -> Ended(on).run() },
         "later" to { on -> Ended(on).later() },
         "lead" to { on -> Lead(on).run() },
@@ -257,6 +262,12 @@ internal class Inside : Instrumentation() {
         "closed" to { on -> Meantime(on).closed() },
         "gone_long" to { on -> Meantime(on, Meantime.LAST).gone() },
         "parts" to { on -> Meantime(on, Meantime.SHORT).parts(Held.Step.READ) },
+        "recalled" to
+          { on ->
+            val main = on.open(MainActivity::class)
+            Meantime(on).recalled()
+            on.close(main)
+          },
         "parts_long" to { on -> Meantime(on, Meantime.LAST).parts(Held.Step.READ) },
         "written" to { on -> Meantime(on, Meantime.SHORT).parts(Held.Step.WRITE) },
         "written_long" to { on -> Meantime(on, Meantime.LAST).parts(Held.Step.WRITE) },
