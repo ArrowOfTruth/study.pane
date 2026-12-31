@@ -29,6 +29,7 @@ class Tablet:
     device = ''  # its name for adb
     apk: Path | None = None  # the app that's tested
     out = Path()  # the folder for pictures
+    since = ''  # when it started (started_at)
     eyes: subprocess.Popen[bytes] | None = None  # what reads the screen (Eyes.kt) while it runs
     w, h = 1920, 1200
     pt, top = (
@@ -193,6 +194,12 @@ class Frozen(BaseException):
     what = 'froze'
 
 
+class Restarted(Frozen):
+    """The virtual tablet has started again by itself, and what it was set to is gone."""
+
+    what = 'started again'
+
+
 class StoodStill(Frozen):
     """The virtual tablet still answers, but has stopped drawing, so the app waits for it."""
 
@@ -265,6 +272,29 @@ def until[T](f: Callable[[], T | None], what: str, seconds: float = 20) -> T:
             return v
         time.sleep(0.4)
     raise AssertionError(f'never happened: {what}')
+
+
+def started_at() -> str:
+    """Return what's the same until the virtual tablet starts again, or '' when it can't say."""
+    return sh('getprop ro.boottime.init').strip()
+
+
+def still_the_same(first: str) -> None:
+    """Stop when the virtual tablet has started again since it said this (started_at).
+
+    It does that when its kernel breaks down (2026.12.30: once in 744 tests). Then adb may do
+    less, so every test after it would fail for that alone.
+    """
+    if started_at() == first:
+        return
+    for _ in range(60):  # it may still be starting
+        if sh('getprop sys.boot_completed').strip() == '1':
+            break
+        time.sleep(1)
+    if started_at() == first:
+        return  # it was only gone for a moment
+    why = sh('getprop ro.boot.bootreason').strip() or sh('getprop sys.boot.reason').strip()
+    raise Restarted(f'{tablet.device} started again by itself. Android says why: {why or "?"}')
 
 
 # The call to the emulator that a thread waits in. Android hands it what's to be drawn through a
