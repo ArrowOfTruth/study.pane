@@ -1,6 +1,7 @@
 package study.pane.app
 
 import android.annotation.SuppressLint
+import android.content.res.Configuration
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -33,6 +34,7 @@ internal class ReadActivity : AppCompatActivity() {
   private var isSmall = false
 
   private var place = Place(null)
+  private val half = Half(this)
 
   override fun dispatchTouchEvent(event: MotionEvent): Boolean {
     page.grip?.touch(event)
@@ -42,6 +44,7 @@ internal class ReadActivity : AppCompatActivity() {
   override fun onCreate(savedInstanceState: Bundle?) {
     WkshtActivity.still()
     super.onCreate(null)
+    if (intent.getBooleanExtra("apart", false)) half.begins()
     val file = Store.file(this, intent.getStringExtra("path"))
     if (file == null) {
       finish()
@@ -190,9 +193,33 @@ internal class ReadActivity : AppCompatActivity() {
     }
   }
 
+  override fun onConfigurationChanged(newConfig: Configuration) {
+    super.onConfigurationChanged(newConfig)
+    half.placed()
+  }
+
+  /** Closes it, once it has its half when it's beside another one. */
   override fun finish() {
-    super.finish()
-    Opener.still(this)
+    half.close {
+      half.goes()
+      super.finish()
+      Opener.still(this)
+    }
+  }
+
+  override fun onStart() {
+    super.onStart()
+    half.shown()
+  }
+
+  override fun onStop() {
+    super.onStop()
+    half.hidden()
+  }
+
+  override fun onDestroy() {
+    super.onDestroy()
+    half.gone()
   }
 
   override fun onPause() {

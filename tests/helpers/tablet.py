@@ -119,6 +119,7 @@ from inside import INSIDE  # noqa: E402 - found once the path above is set
 from kit import eyes, fresh, tap, whole  # noqa: E402 - found once the path above is set
 from lists import (  # noqa: E402 - found once the path above is set
     front,
+    hurried,
     marked,
     midnight,
     notes,
@@ -236,6 +237,7 @@ TESTS: list[FunctionType] = [
     studies,
     marked,
     popped,
+    hurried,
     onedrive,
     folder,
     troubles,

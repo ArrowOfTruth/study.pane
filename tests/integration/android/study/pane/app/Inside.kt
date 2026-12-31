@@ -238,6 +238,8 @@ internal class Inside : Instrumentation() {
         "showing" to { on -> Showing(on).run() },
         "parting" to { on -> Parting(on).run() },
         "unlikely" to { on -> Unlikely(on).run() },
+        "halves" to { on -> Halves(on).run() },
+        "untold" to { on -> Halves(on).untold() },
         "ended" to { on -> Ended(on).run() },
         "later" to { on -> Ended(on).later() },
         "lead" to { on -> Lead(on).run() },

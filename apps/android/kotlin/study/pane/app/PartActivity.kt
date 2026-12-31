@@ -25,6 +25,7 @@ internal class PartActivity : MainActivity() {
   /** Where you are in it, each time you leave. */
   @Volatile private var where = "null"
   private var part = ""
+  private val half = Half(this)
 
   override fun part(): String = part
 
@@ -37,6 +38,7 @@ internal class PartActivity : MainActivity() {
       return
     }
     open[part] = this
+    half.begins()
     val name =
       if (part == "cards") {
         "Flashcards"
@@ -73,17 +75,40 @@ internal class PartActivity : MainActivity() {
 
   override fun left(at: String) {
     where = at
-    finish()
+    close()
+  }
+
+  /** Closes it. If it has to wait, its page saves again: you may have done more meanwhile. */
+  private fun close() {
+    if (half.isReady()) finish() else half.close(::save)
   }
 
   /** Closes it: its page saves first. If it can't, it closes all the same. */
   override fun away() {
+    half.close(::save)
+  }
+
+  private fun save() {
     run("pane.back('$part')")
-    val then = Runnable { if (!isFinishing && !isDestroyed) finish() }
+    val then = Runnable { if (!isFinishing && !isDestroyed) close() }
     window.decorView.postDelayed(then, 1500)
   }
 
+  override fun onStart() {
+    super.onStart()
+    half.shown()
+  }
+
+  override fun placed() {
+    half.placed()
+  }
+
+  override fun hidden() {
+    half.hidden()
+  }
+
   override fun finish() {
+    half.goes()
     if (!isTold && open.remove(part, this)) {
       isTold = true
       tell("""{"id":"$part","where":$where}""")
@@ -94,6 +119,7 @@ internal class PartActivity : MainActivity() {
   override fun onDestroy() {
     if (!isTold && open.remove(part, this)) tell("null") // Android closed it
     super.onDestroy()
+    half.gone()
   }
 
   companion object {
@@ -117,15 +143,15 @@ internal class PartActivity : MainActivity() {
       val its = open[id]
       if (its?.on() == true) return
       if (its == null) was[id] = at
-      activity.startActivity(
+      val part =
         Intent(activity, PartActivity::class.java)
           .setData(Uri.fromParts("pane", id, null))
           .addFlags(
             Intent.FLAG_ACTIVITY_NEW_TASK or
               Intent.FLAG_ACTIVITY_LAUNCH_ADJACENT or
               Intent.FLAG_ACTIVITY_NO_ANIMATION,
-          ),
-      )
+          )
+      Half.open(activity) { activity.startActivity(part) }
     }
 
     /** Closes a part's screen. */

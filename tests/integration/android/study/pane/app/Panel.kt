@@ -96,9 +96,8 @@ internal class Panel(private val on: Inside) {
   /**
    * Gives a part its own screen beside the panel, and waits until the panel has only its half.
    *
-   * Android puts the part there first, and gives them their size a moment later. When the part is
-   * closed in between, Android can keep the screen split, with nothing in the part's half. That's a
-   * known fault of its own, which a person can meet too. This test waits, so it never looks for it.
+   * Android puts the part there first, and gives them their size a moment later. What happens when
+   * it's closed in between is in Halves.
    */
   private fun beside(id: String): PartActivity {
     val its = begun(id) { ask("pop", id, """{"at":1}""") }
@@ -109,8 +108,7 @@ internal class Panel(private val on: Inside) {
   /**
    * Gives a part its own screen over the panel.
    *
-   * Only one is opened beside it here: when the next one comes too soon after the one before is
-   * gone, Android can take it for that one, and puts its home screen in front.
+   * Only one is opened beside it here. One that comes right after another is in Halves.
    */
   private fun over(id: String): PartActivity =
     begun(id) {

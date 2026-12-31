@@ -16,6 +16,7 @@ Reason: the pane itself changed.
 - Say so when a map inside the pane is damaged
 - android: Ask about a newer version and about changed files one at a time
 - Say so when a study guide's or a map's file is damaged
+- app: Let a screen beside another close only once Android is done with it
 
 ## [2026.12.31.1816] - 2026-12-31
 
