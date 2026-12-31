@@ -112,6 +112,7 @@
         "apps/windows/where.ts",
         "course.data/cards.py",
         "course.data/places.py",
+        "course.data/whole_file.py",
         "tools/common/where.py"
       ],
       "lines": [

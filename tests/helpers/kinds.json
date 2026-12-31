@@ -116,6 +116,7 @@
       "touched": ["linux", "reliability"],
       "passed_tests": ["linux"],
       "updates": ["linux", "reliability"],
+      "whole_file": ["linux", "reliability"],
       "course.data/answer_times.py": ["linux"],
       "course.data/cards.py": ["linux"],
       "course.data/moments.py": ["linux"],

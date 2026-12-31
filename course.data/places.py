@@ -47,6 +47,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'tools/common'))
 import where
 from where import HOME as ROOT
 from where import sure
+from whole_file import whole
 
 SMALL = {
     'a',
@@ -557,7 +558,7 @@ class Chapter:
             + '\n}\n'
         )
         if not self.file.exists() or self.file.read_text(encoding='utf-8') != text:
-            self.file.write_text(text, encoding='utf-8', newline='\n')
+            whole(self.file, text)
 
 
 def some(ids: list[str], most: int = 8) -> str:
