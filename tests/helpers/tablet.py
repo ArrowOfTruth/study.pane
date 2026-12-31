@@ -876,6 +876,7 @@ def measures() -> subprocess.Popen[bytes]:
             APP,
             str(to / 'javascript'),
         ],
+        stdin=subprocess.PIPE,  # closed when this ends, also when it's stopped: then that ends too
         stderr=(to / f'pages.{tablet.device}.log').open('w'),
     )
 
