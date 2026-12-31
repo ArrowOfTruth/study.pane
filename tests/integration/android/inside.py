@@ -83,6 +83,8 @@ def test(
     def run() -> None:
         try:
             before()
+            if name.startswith('away_'):  # it looks again afterwards, also if the app was ended
+                runs(name)
             said = runs(name)
             assert 'said=fine' in said, said
         finally:
@@ -157,6 +159,20 @@ INSIDE = [
             'reads',
             'reads_long',
             'erasing',
+            'away_5_0_none_home',
+            'away_5_0_none_icon',
+            'away_5_0_1000_home',
+            'away_5_0_1000_icon',
+            'away_5_1_none_home',
+            'away_5_1_none_icon',
+            'away_5_1_none_end',
+            'away_5_1_1000_home',
+            'away_5_1_1000_icon',
+            'away_5_1_1000_end',
+            'away_10_1_none_end',
+            'away_10_1_1000_end',
+            'away_20_1_none_end',
+            'away_20_1_1000_end',
             'away_20_0_none_home',
             'away_20_0_none_icon',
             'away_20_0_none_back',

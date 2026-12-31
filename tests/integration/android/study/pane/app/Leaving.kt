@@ -2,6 +2,7 @@ package study.pane.app
 
 import android.os.Handler
 import android.os.Looper
+import android.os.Process
 import android.os.SystemClock
 import android.util.Log
 import android.view.MotionEvent
@@ -16,6 +17,9 @@ import kotlin.math.max
 internal class Leaving(private val on: Inside) {
   private var its = Penned(on)
   private val file = File(Store.here(on.targetContext), Inside.WKSHT)
+
+  /** What was in the file before you left, for the look at it afterwards. */
+  private val kept = File(on.targetContext.filesDir, "leaving.pdf")
 
   private class Beats : Runnable {
     private val main = Handler(Looper.getMainLooper())
@@ -54,6 +58,7 @@ internal class Leaving(private val on: Inside) {
    * the save began you leave (-1: there was none yet), and how: home, back, or icon.
    */
   fun run(case: String) {
+    if (kept.exists()) return looks(case)
     val (count, steps, time, how) = case.split(" ")
     val lines = count.toInt()
     val isTaking = steps.toBoolean()
@@ -86,12 +91,20 @@ internal class Leaving(private val on: Inside) {
       SystemClock.sleep(at)
       its.pen(700f to 100f, 740f to 100f, 780f to 100f, end = MotionEvent.ACTION_UP)
     }
+    kept.writeBytes(file.readBytes())
     val beats = Beats()
     val left = SystemClock.uptimeMillis()
     on.main { beats.starts() }
     val old = its
     if (how == "back") on.main(old.screen::leave) else old.home()
     val gone = SystemClock.uptimeMillis() - left
+    if (how == "end") {
+      val isOn = until(5_000) { old.sheet.isTakingOut() }
+      SystemClock.sleep(300)
+      Log.i("pane", "TIMED ended in the one step: ${isOn && on.main { old.sheet.isTakingOut() }}")
+      SystemClock.sleep(100) // the log gets it
+      Process.killProcess(Process.myPid())
+    }
     if (how == "icon") {
       on.main(old.screen::finish)
       until(30_000) { old.screen.isDestroyed }
@@ -115,6 +128,21 @@ internal class Leaving(private val on: Inside) {
     val opens = SystemClock.uptimeMillis()
     its = Penned(on)
     Log.i("pane", "TIMED opened again after ${SystemClock.uptimeMillis() - opens} ms")
+    on.close(its.screen)
+  }
+
+  /** The same test once more, when the app has begun anew: what's in the wksht now. */
+  private fun looks(case: String) {
+    val isSame = kept.readBytes().contentEquals(file.readBytes())
+    kept.delete()
+    val written = Held.written(file).map { it.place.left }
+    val there = its.places().map { it.left }
+    Log.i(
+      "pane",
+      "TIMED $case, looked at anew: the file is as before: $isSame. In the file ${written.size}, " +
+        "written since ${written.count { it > 690 }}. On the page ${there.size}, " +
+        "written since ${there.count { it > 690 }}",
+    )
     on.close(its.screen)
   }
 }
