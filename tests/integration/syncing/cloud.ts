@@ -10,8 +10,8 @@ import {
   Missing,
   Over,
   Trouble,
-  into,
 } from '../../../apps/windows/syncing/cloud.ts';
+import {into} from '../../../apps/windows/whole.ts';
 import type {Item, Rules} from '../../../apps/windows/syncing/cloud.ts';
 import {assert, folder, fs, path} from '../../helpers/unit.kit.ts';
 import type {Memory, Stored} from '../../helpers/unit.kit.ts';
