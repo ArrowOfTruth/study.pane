@@ -70,8 +70,8 @@ def runs(name: str) -> str:
 
 
 def stopped() -> None:
-    """End the app in the middle of a save, as Android does when it needs the room."""
-    said = runs('stops')
+    """Run its first half, which ends the app in the middle of a save, as Android can."""
+    said = runs('stopped')
     assert 'said=' not in said, f"it wasn't ended: {said}"
 
 

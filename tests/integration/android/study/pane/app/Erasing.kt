@@ -310,17 +310,20 @@ internal class Erasing(private val on: Inside) {
 
   // ---- the app itself is ended
 
-  /** That happens with half of them taken out, and two that were written since. Then stopped. */
-  fun stops() {
-    starts()
-    writes(ALL)
-    writes(ALL + 1)
-    kept.writeBytes(was)
-    Process.killProcess(Process.myPid())
-  }
-
-  /** What was saved before is there, whole. What wasn't saved yet is gone, as in any save. */
+  /**
+   * That happens with half of them taken out, and two that were written since.
+   *
+   * It's run twice. The first time it ends the app. The second time it sees what's there then: what
+   * was saved before, whole. What wasn't saved yet is gone, as in any save.
+   */
   fun stopped() {
+    if (!kept.exists()) {
+      starts()
+      writes(ALL)
+      writes(ALL + 1)
+      kept.writeBytes(was)
+      Process.killProcess(Process.myPid())
+    }
     was = kept.readBytes()
     kept.delete()
     has("after the app was ended", *IntArray(ALL) { it }, isSaved = false)

@@ -201,7 +201,6 @@ internal class Inside : Instrumentation() {
         "chance_on" to { on -> Erasing(on).chance(first = 3) },
         "pause" to { on -> Erasing(on).pause() },
         "names" to { on -> Erasing(on).names() },
-        "stops" to { on -> Erasing(on).stops() },
         "stopped" to { on -> Erasing(on).stopped() },
         "lead" to { on -> Lead(on).run() },
         "faults" to { on -> Faults(on).run() },
