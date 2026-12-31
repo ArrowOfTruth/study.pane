@@ -156,7 +156,9 @@
         "keys",
         "marks",
         "over.vid",
+        "places",
         "read",
+        "second.click",
         "slides",
         "vids"
       ],
@@ -329,6 +331,7 @@
       "vid": [
         "plays",
         "captions",
+        "bar_taps",
         "vid",
         "follows",
         "done",
