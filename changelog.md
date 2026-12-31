@@ -10,6 +10,7 @@ Reason: the pane itself changed.
 
 ### Fixed
 
+- cards: Move only the list when you swipe over what there is to study
 - vid: Go by when a click was made, so half a double-click never presses the bar
 
 ## [2026.12.31.0127] - 2026-12-31
