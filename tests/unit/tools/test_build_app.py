@@ -9,6 +9,7 @@ import io
 import shutil
 import struct
 import sys
+import threading
 import urllib.request
 import zipfile
 from pathlib import Path
@@ -16,7 +17,7 @@ from typing import override
 from unittest import mock
 
 import build_app
-from standins import Case, Programs, Site
+from standins import Case, Programs, Site, at_once
 
 BADGING = "package: name='study.pane.app' versionCode='7' versionName='x'"
 SIGNED = 'Signer #1 certificate SHA-256 digest: ab12\n'
@@ -376,6 +377,21 @@ class Library(Case):
         self.assertEqual(file.read_bytes(), b'its file')
         self.assertEqual(build_app.lib(self.line), file)
         self.assertEqual(len(self.site.asked), 1)
+
+    def test_two_builds_at_once_get_it_once(self) -> None:
+        """The second waits for the first, and then finds it there."""
+        self.instead(build_app, HERE=self.put('libs.txt', f'# the parts\n{self.line}\n').parent)
+        gives = self.site.urlopen
+
+        def slowly(what: str, **more: object) -> io.BytesIO:
+            answer = gives(what, **more)
+            threading.Event().wait(0.3)  # so the other one is there too
+            return answer
+
+        self.instead(urllib.request, urlopen=slowly)
+        at_once(build_app.libs)
+        self.assertEqual(len(self.site.asked), 1)
+        self.assertEqual([f.read_bytes() for f in build_app.libs()], [b'its file'])
 
     def test_another_file_is_refused(self) -> None:
         """Another file is refused."""

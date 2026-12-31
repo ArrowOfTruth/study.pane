@@ -164,13 +164,17 @@ def lib(line: str) -> Path:
 
 
 def libs() -> list[Path]:
-    """Every part of it, got if it isn't here yet."""
+    """Every part of it, got if it isn't here yet.
+
+    Two builds at once would write the same files, so the second waits, and then finds them there.
+    """
     lines = [
         x
         for x in (HERE / 'libs.txt').read_text(encoding='utf-8').splitlines()
         if x and not x.startswith('#')
     ]
-    with concurrent.futures.ThreadPoolExecutor(8) as x:
+    LIBS.mkdir(parents=True, exist_ok=True)
+    with standards.alone(LIBS / 'get.lock'), concurrent.futures.ThreadPoolExecutor(8) as x:
         return list(x.map(lib, lines))
 
 
