@@ -5549,6 +5549,8 @@ input[type='range']:focus-visible {
   }
 
   nav .btn.until {
+    white-space: normal;
+    text-wrap: balance;
     display: flex !important;
     justify-content: flex-start;
     width: 100%;
@@ -5560,6 +5562,8 @@ input[type='range']:focus-visible {
   }
 
   .until .what {
+    flex: 1;
+    min-width: 0;
     text-align: left;
     font-weight: 400;
   }

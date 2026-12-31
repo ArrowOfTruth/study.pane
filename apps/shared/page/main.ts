@@ -483,7 +483,10 @@ export function draw() {
           },
         },
         icon(study.icon),
-        el('span.what', `Flashcards: ${study.ready() || 'none'} ready`),
+        el(
+          'span.what',
+          study.broken() || `Flashcards: ${study.ready() || 'none'} ready`,
+        ),
         icon(NEXT),
       ),
       u && g && nowCard(c, s, g, u),

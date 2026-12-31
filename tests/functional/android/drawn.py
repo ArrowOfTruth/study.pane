@@ -9,9 +9,38 @@ import re
 from collections.abc import Generator
 from typing import Any
 
-from device import APP, BOOK, KEY2, MADE_UP, ROOT, WKSHT, own, phone, push, sh, shot, size, until
+from device import (
+    APP,
+    BOOK,
+    KEY2,
+    MADE_UP,
+    PHONE,
+    ROOT,
+    WKSHT,
+    own,
+    phone,
+    push,
+    sh,
+    shot,
+    size,
+    small,
+    until,
+)
 from drive import Microsoft, drive, newer_app
-from kit import ask_page, dump, press, rainbow, says, screen, settle, tap, tap_last, tap_like
+from kit import (
+    ask_page,
+    dump,
+    pick,
+    press,
+    rainbow,
+    says,
+    screen,
+    settle,
+    tap,
+    tap_last,
+    tap_like,
+    today,
+)
 from where import sure
 
 # a phone as large as the drawing's: 375 x 813 dp, two dots to each
@@ -266,6 +295,118 @@ def phone_large() -> None:
                 f"[{RECT}(document.querySelector('.sorry')),innerWidth]"
             )
             assert left >= 0 and right <= wide, f'it is from {left} to {right}, of {wide}'
+
+
+def arrow_free() -> None:
+    """Check that the words of each button on the first screen end before its arrow."""
+    rows = asked(
+        f"""[...document.querySelectorAll('nav .until')].filter(e=>e.offsetHeight).map(e=>{{
+        const r=document.createRange();r.selectNodeContents(e.querySelector('.what'));
+        return [e.textContent,{RECT}(r)[2],{RECT}([...e.querySelectorAll('svg')].pop())[0]]}})"""
+    )
+    assert rows, 'the first screen has no such button'
+    for name, words, arrow in rows:
+        assert words <= arrow, f'{name}: its words end at {words}, and its arrow starts at {arrow}'
+
+
+EXAM = "document.querySelector('.class2:has(> .entry.test)')"
+
+
+def exam_today() -> None:
+    """Put the chapter's exam on today."""
+    f = f'{ROOT}/study.pane/cloud.sync/tablet/snapshot.json'
+    s = json.loads(sh(f'cat {f}'))
+    c = s['courses'][0]
+    g = c['groups'][0]
+    test = {
+        'id': g['id'],
+        'test': g['label'],
+        'title': g['label'],
+        'units': [u['path'] for u in g['units']],
+    }
+    c['dates'] = {
+        'by': 'Dr. Test',
+        'tentative': False,
+        'days': [{'day': f'{today():%Y-%m-%d}', 'lec': test}],
+    }
+    push(json.dumps(s), f)
+
+
+def exam_shown(name: str) -> str:
+    """Show the day of the exam, which is today, and return what its card says."""
+    if small():
+        asked("[document.querySelector('nav .until').click()]")
+    until(lambda: asked(f'[!!{EXAM}]')[0], "the exam's day", 20)
+    settle(2)
+    asked(f"[{EXAM}.querySelector('.test').scrollIntoView({{block:'center'}})]")
+    settle(1)
+    shot(name)
+    return str(asked(f'[{EXAM}.innerText]')[0])
+
+
+def cards_damaged_drawn() -> None:
+    """With a damaged list of flashcards, every place that shows them says so.
+
+    The first screen of a phone, a chapter's page, and the day of its exam, on a tablet and on a
+    phone, with the text as it comes and twice as large. With a good list, they're as before.
+    """
+    named()
+    for state in ('good', 'damaged'):
+        if state == 'damaged':
+            damaged()
+        for form, its, scale in (
+            ('', (), '1.0'),
+            ('', PHONE, '1.0'),
+            ('.text.twice.as.large', PHONE, '2.0'),
+        ):
+            size(*its)
+            try:
+                with text_of(scale):
+                    places_drawn(state, form)
+            except Exception:
+                shot(f'cards_damaged_drawn.failed{form}')
+                raise
+            finally:
+                size()
+
+
+def places_drawn(state: str, form: str) -> None:
+    """Take a picture of each place, and check what it says. A phone's has 'phone' in its name."""
+    good = state == 'good'
+    started()
+    if small():
+        says('Flashcards: 3 ready' if good else "Flashcards: can't be read", 20)
+        settle(2)
+        shot(f'first.screen.{state}{form}')
+        arrow_free()
+        until(lambda: 'Reading' in screen() or (tap_like('Ch 01') and None), 'the chapter', 40)
+        until(lambda: tap_like('Flashcards'), 'its flashcards', 20)
+    says('3 ready, about' if good else "The list of flashcards can't be read")
+    settle(2)
+    shot(f'chapter.{state}{form}')
+    if not good and not small():
+        pick('Flashcards')
+        says("The list of flashcards can't be read (")
+        settle(2)
+        shot(f'flashcards.{state}')
+    f = f'{ROOT}/study.pane/cloud.sync/tablet/snapshot.json'
+    before = sh(f'cat {f}')
+    exam_today()
+    try:
+        sh(f'am force-stop {APP}; am start -W -n {APP}/.MainActivity')
+        says('Exam 1 today', 60)
+        settle(2)
+        said = exam_shown(f'exam.{state}{form}')
+        button = 'Flashcards: 0 of 3 started' if good else "Flashcards: can't be read"
+        assert button in said, said
+        if not good:
+            asked(f"[{EXAM}.querySelector('button').click()]")
+            says("The list of flashcards can't be read (")
+            settle(2)
+            if small():
+                shot(f'flashcards.{state}{form}')
+    finally:
+        push(before, f)
 
 
 def damaged() -> None:

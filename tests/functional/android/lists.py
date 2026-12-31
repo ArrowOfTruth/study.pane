@@ -627,8 +627,9 @@ def studies() -> None:
         push(damaged, f'{at}/cards.json')
         sh(f'am force-stop {APP}')
         sh(f'am start -W -n {APP}/.MainActivity')
-        says('Flashcards: none ready' if small() else 'Calendar', 60)
-        tap_like('Flashcards: none') if small() else pick('Flashcards')
+        says("Flashcards: can't be read" if small() else "flashcards can't be read", 60)
+        shot('cards.damaged.first.screen')
+        tap_like('Flashcards: can') if small() else pick('Flashcards')
         see = says("The list of flashcards can't be read (")
         assert 'No chapter has flashcards yet.' not in see, see
     shot('cards.damaged')

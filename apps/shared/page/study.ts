@@ -103,6 +103,8 @@ interface Saved {
 const STOP = 'M19 12H5.500M11 6.500L5.500 12l5.500 5.500';
 const ICON =
   'M8 4.500h9.500A1.500 1.500 0 0 1 19 6v11M5 7.500h9.500A1.500 1.500 0 0 1 16 9v9.500a1.500 1.500 0 0 1-1.500 1.500H5a1.500 1.500 0 0 1-1.500-1.500V9A1.500 1.500 0 0 1 5 7.500z';
+// what a button that leads to them says when their list can't be read
+const UNREAD = "Flashcards: can't be read";
 const UNDO = 'M8.500 5.500L4.500 9.500l4 4M5 9.500h9a5 5 0 0 1 0 10H9';
 // run: what you're studying now, with its trail: the cards you've seen, in
 // order
@@ -1533,6 +1535,44 @@ addEventListener('keydown', e => {
  * what's ready and the ways to study, and each topic with how far you are.
  */
 function section(c: Course, u: Unit): Section | null {
+  if (broken) {
+    // it can't be told whether this chapter has any
+    return {
+      id: 'deck',
+      name: 'Flashcards',
+      says: null,
+      body: [
+        el(
+          'div.list.secs',
+          el(
+            'div.card.deck1',
+            el(
+              'div.top2',
+              icon(ICON),
+              el('div.what', el('h3', "The list of flashcards can't be read")),
+            ),
+            el(
+              'div.end',
+              el(
+                'div.acts',
+                el(
+                  'button.btn',
+                  {
+                    'data-k': 'cardsagain',
+                    onclick: async () => {
+                      study.forget();
+                      if (await load()) app.redraw();
+                    },
+                  },
+                  'Try again',
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
+    };
+  }
   const mine = inUnit(c, u);
   if (!mine.length) return null;
   const n = count(mine);
@@ -1615,6 +1655,19 @@ function section(c: Course, u: Unit): Section | null {
 }
 /** The same for an exam, on its day in the calendar. */
 function exam(c: Course, g: Group | undefined) {
+  if (broken) {
+    return el(
+      'button.btn.nextclass',
+      {
+        'data-k': `xc${c.code}${g?.id ?? ''}`,
+        onclick: () => {
+          act('cards', true);
+        },
+      },
+      icon(ICON),
+      UNREAD,
+    );
+  }
   const own = g ? inGroup(c, g) : [];
   if (!own.length) return null;
   const s = cards.stand(own, now());
@@ -1669,6 +1722,7 @@ export const study = {
   where,
   resume,
   ready,
+  broken: () => (broken ? UNREAD : ''),
   exam,
   topic,
   begin,

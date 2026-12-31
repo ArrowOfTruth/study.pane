@@ -122,7 +122,8 @@ export function sorry(says: string, kind: string, u?: Unit | null) {
             // what it kept may be what's wrong
             const p = parts.its(kind);
             p.forget?.();
-            await p.load?.();
+            // the main screen says the same
+            if (await p.load?.()) app.redraw();
             state.shows = '';
             void frame();
           },
