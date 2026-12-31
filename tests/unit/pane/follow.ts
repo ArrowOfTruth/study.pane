@@ -83,6 +83,8 @@ void test('what the tablet hears is encrypted, new each second, says so when the
       ),
     );
   });
+  // its seconds pass only when they're told to, so what comes can be counted
+  t.mock.timers.enable({apis: ['setInterval']});
   const until = async (so: () => boolean) => {
     for (let i = 0; i < 100 && !so(); i++) {
       await new Promise(resolve => {
@@ -97,8 +99,14 @@ void test('what the tablet hears is encrypted, new each second, says so when the
   open = {...open, page: 4};
   f.moved('4');
   f.moved('4');
-  await until(() => got.some(m => m.page === 4));
-  assert.ok(got.length <= 3);
+  await until(() => got.length === 2);
+  t.mock.timers.tick(1000);
+  await until(() => got.length === 3);
+  // told at once and only once, and then each second
+  assert.deepEqual(
+    got.map(m => m.page),
+    [3, 4, 4],
+  );
   const secret = fs.readFileSync(path.join(dir, 'link', 'key.json'), 'utf8');
   open = null;
   f.start();
