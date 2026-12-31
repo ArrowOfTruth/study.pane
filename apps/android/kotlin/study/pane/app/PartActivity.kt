@@ -27,6 +27,9 @@ internal class PartActivity : MainActivity() {
   private var part = ""
   private val half = Half(this)
 
+  /** Its page didn't answer: it closes without. */
+  private val silent = Runnable { if (!isFinishing && !isDestroyed) close() }
+
   override fun part(): String = part
 
   override fun onCreate(savedInstanceState: Bundle?) {
@@ -74,13 +77,25 @@ internal class PartActivity : MainActivity() {
   }
 
   override fun left(at: String) {
+    window.decorView.removeCallbacks(silent)
     where = at
     close()
   }
 
-  /** Closes it. If it has to wait, its page saves again: you may have done more meanwhile. */
+  /**
+   * Closes it. If it has to wait, its page saves again: you may have done more meanwhile.
+   *
+   * A wksht or notes you opened from it are on top of it, and go with it: so they leave first.
+   */
   private fun close() {
-    if (half.isReady()) finish() else half.close(::save)
+    if (!half.isReady()) {
+      half.close(::save)
+      return
+    }
+    WkshtActivity.leaves(taskId) { wasThere ->
+      if (wasThere) half.shown()
+      finish()
+    }
   }
 
   /** Closes it: its page saves first. If it can't, it closes all the same. */
@@ -90,8 +105,8 @@ internal class PartActivity : MainActivity() {
 
   private fun save() {
     run("pane.back('$part')")
-    val then = Runnable { if (!isFinishing && !isDestroyed) close() }
-    window.decorView.postDelayed(then, 1500)
+    window.decorView.removeCallbacks(silent)
+    window.decorView.postDelayed(silent, 1500)
   }
 
   override fun onStart() {

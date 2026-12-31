@@ -104,6 +104,9 @@ internal class Saves(private val desk: Desk, private val ground: Ground) {
     }
   }
 
+  /** Lets go of what was to be done once all is saved, and says whether there was something. */
+  fun stay(): Boolean = (after != null).also { after = null }
+
   /** Has what was saved go to OneDrive. */
   fun send() {
     if (!isNew) return
