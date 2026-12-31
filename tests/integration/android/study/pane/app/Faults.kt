@@ -41,6 +41,7 @@ internal class Faults(private val on: Inside) {
     lacks()
     same()
     gone()
+    back()
     on.close(its.screen)
   }
 
@@ -244,17 +245,50 @@ internal class Faults(private val on: Inside) {
     on.close(its.screen)
   }
 
+  /**
+   * Back is pressed while the new screen still waits for the save of the one before.
+   *
+   * It closes, and the save goes on by itself, also when it fails once.
+   */
+  private fun back() {
+    val old = its
+    val held = Held(on, old)
+    val isLeft = AtomicBoolean()
+    held.hold(Held.Step.APPLY) {
+      on.wait("Back closes the one that waits") { isLeft.get() }
+      throw DeadObjectException() // it's tried again, though nothing waits for it anymore
+    }
+    old.write(old.stroke(x = X, y = 460f))
+    SystemClock.sleep(STILL)
+    on.main { old.desk.saves.save() }
+    held.comes(Held.Step.APPLY)
+    val next = on.opens(WkshtActivity::class) { on.main(old.screen::recreate) }
+    on.wait("it's in front") { next.hasWindowFocus() }
+    check(next.desk == null) { "it doesn't wait for the save" }
+    on.asks("shell input keyevent KEYCODE_BACK")
+    on.wait("it's closed") { next.isDestroyed }
+    check(next.desk == null && !old.desk.saves.isDone()) { "it didn't close while it waited" }
+    isLeft.set(true)
+    its = Penned(on) // opened again, it waits for the same save
+    has("left while it waited", 160f, 220f, 280f, 335f, 400f, 460f)
+    its.has(6)
+  }
+
   /** Has saves fail after its screen was made again, as long as they're to, and gives that one. */
   private fun fails(y: Float, goesOn: () -> Boolean): Penned {
     val old = its
     val held = Held(on, old)
+    val isFirst = AtomicBoolean(true)
     fun next() {
       held.hold(Held.Step.APPLY) {
         // It's only tried again once that's so, and then on the screen's own thread
         val isBeside = !Looper.getMainLooper().isCurrentThread
         if (isBeside) on.wait("its screen is gone") { old.sheet.view == null }
-        if (goesOn()) next() else held.hold(null)
-        throw DeadObjectException()
+        if (isFirst.getAndSet(false) || goesOn()) {
+          next()
+          throw DeadObjectException()
+        }
+        held.hold(null)
       }
     }
     old.write(old.stroke(x = X, y = y))
