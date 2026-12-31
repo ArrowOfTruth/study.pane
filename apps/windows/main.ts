@@ -308,7 +308,13 @@ async function syncingAsked(
       // so the browser can come back here. A test never changes that
       if (!near) app.setAsDefaultProtocolClient(SCHEME);
       s.trouble = ''; // why it didn't work the last time
-      web(s.drive.signIn());
+      try {
+        await shell.openExternal(s.drive.signIn());
+      } catch (x) {
+        s.trouble = `The page to sign in on can't be opened: ${wordsOf(x)}`;
+        s.told();
+        return '';
+      }
       return 'Sign in on the page that opened in your browser. It comes back here by itself.';
     }
     case 'signOut': {

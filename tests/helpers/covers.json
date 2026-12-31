@@ -63,12 +63,14 @@
       "apps/shared/page/menus.ts": ["+panel"],
       "apps/shared/page/tools.ts": [
         "+panel",
+        "signs.in",
         "spoken",
         "sync.button.drawn",
         "up.to.date"
       ],
       "apps/shared/page/stands.ts": [
         "settings.syncing.drawn",
+        "signs.in",
         "sync.button.drawn",
         "up.to.date"
       ],

@@ -214,6 +214,7 @@
       "setup": ["windows", "reliability", "usability"],
       "shapes": ["windows", "compatibility", "usability"],
       "shut.in": ["windows", "security"],
+      "signs.in": ["windows", "reliability"],
       "slides": ["windows"],
       "spoken": ["windows", "accessibility"],
       "sync.button.drawn": ["windows", "usability"],
