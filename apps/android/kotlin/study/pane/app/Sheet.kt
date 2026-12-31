@@ -555,6 +555,7 @@ internal class Sheet : EditablePdfViewerFragment(), Lasso.Home {
         takes = ::takes,
       )
     ink?.addOnAnnotationEditListener(Marks())
+    ink?.let(Drawn::by)
     for (id in SPINNERS) view.findViewById<ProgressBar>(id)?.indeterminateDrawable = null
     val screen = requireActivity() as WkshtActivity
     home = screen

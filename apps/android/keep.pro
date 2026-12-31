@@ -25,6 +25,9 @@
 -keepclassmembers class androidx.pdf.annotation.AnnotationsView { *; }
 -keepclassmembers class androidx.pdf.annotation.highlights.InProgressHighlightsView { *; }
 -keepclassmembers class androidx.pdf.annotation.highlights.WetHighlightsViewTouchHandler { *; }
+# and for what draws the strokes on a page (Drawn), which stands in for theirs
+-keep interface androidx.pdf.annotation.drawer.PdfAnnotationDrawerFactory { *; }
+-keep interface androidx.pdf.annotation.drawer.PdfAnnotationDrawer { *; }
 # and for how a save went that's still going on when the screen is gone (Sheet)
 -keep class androidx.pdf.ink.model.ApplyEditsState* { *; }
 # and for what the pen did during such a save (Hand)
