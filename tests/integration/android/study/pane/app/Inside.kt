@@ -193,6 +193,7 @@ internal class Inside : Instrumentation() {
         "parting" to { on -> Parting(on).run() },
         "unlikely" to { on -> Unlikely(on).run() },
         "ended" to { on -> Ended(on).run() },
+        "later" to { on -> Ended(on).later() },
         "lead" to { on -> Lead(on).run() },
         "anew" to { on -> Anew(on).run() },
         "lost" to { on -> Lost(on).run() },

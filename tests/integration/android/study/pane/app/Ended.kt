@@ -1,5 +1,6 @@
 package study.pane.app
 
+import android.graphics.pdf.PdfDocument as Pages
 import android.os.DeadObjectException
 import android.os.Process
 import android.os.SystemClock
@@ -25,7 +26,7 @@ import kotlinx.coroutines.runBlocking
  * one knows the PDF only as it was when the wksht was opened.
  */
 internal class Ended(private val on: Inside) {
-  private val its = Penned(on)
+  private var its = Penned(on)
   private val file = File(Store.here(on.targetContext), Inside.WKSHT)
 
   /** Does all of it. */
@@ -114,6 +115,47 @@ internal class Ended(private val on: Inside) {
     saves("and once more")
     has("and once more", 300f, 350f, 400f)
     held.ends()
+  }
+
+  /**
+   * One save fails, and in the next one it's ended: what you erased is those very strokes.
+   *
+   * Neither is in the file, so the one that's started gets both once more, one after the other. A
+   * stroke's name is its place on the page, so after the first it's another one, and has to be
+   * looked up again. The library keeps what it read of a page until it's asked for another one, and
+   * a wksht with one page has no other.
+   */
+  fun later() {
+    erased()
+    val one = Pages()
+    one.finishPage(one.startPage(Pages.PageInfo.Builder(WIDE, HIGH, 1).create()))
+    file.outputStream().use(one::writeTo)
+    one.close()
+    its = Penned(on)
+    check(its.sheet.model.editablePdfDocument?.pageCount == 1) { "it has more than one page" }
+    erased()
+  }
+
+  private fun erased() {
+    for (y in listOf(100f, 150f, 200f, 250f)) writes(y)
+    saves("before that")
+    val held = Held(on, its)
+    erases(100f)
+    held.hold(Held.Step.WRITE) { throw IOException("no space left") }
+    on.main { its.desk.saves.save() }
+    held.comes(Held.Step.WRITE)
+    on.wait("that it isn't saved") { !its.desk.saves.isBusy() }
+    its.rests()
+    erases(150f)
+    held.hold(Held.Step.WRITE, does = ::ends)
+    saves("ended after one that failed")
+    held.hold(null)
+    has("ended after one that failed", 200f, 250f)
+    erases(200f)
+    saves("one erased after that")
+    has("one erased after that", 250f)
+    held.ends()
+    on.close(its.screen)
   }
 
   /** While it writes the file: it stands still in the middle of that, and then it's gone. */
@@ -235,6 +277,10 @@ internal class Ended(private val on: Inside) {
   private companion object {
     const val X = 100f
     const val NEAR = 3f
+
+    /** How large the page is of a wksht that has only one, in points: as large as the others. */
+    const val WIDE = 1224
+    const val HIGH = 720
 
     /** Gives its number, on the tablet. */
 

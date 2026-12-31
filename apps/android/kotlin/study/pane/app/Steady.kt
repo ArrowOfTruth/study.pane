@@ -216,7 +216,7 @@ internal class Steady(private val real: SandboxedPdfDocument) : EditablePdfDocum
     page: Int,
     was: List<KeyedPdfAnnotation>,
   ): Map<String, String> {
-    val answer = lent { real.getAnnotationsForPage(page) }
+    val answer = lent { read(page) }
     while (answer.isActive) {
       if (!by.asBinder().isBinderAlive) {
         answer.cancel()
@@ -227,6 +227,17 @@ internal class Steady(private val real: SandboxedPdfDocument) : EditablePdfDocum
     val now = answer.await()
     return History.names(was = mapOf(page to was), now = mapOf(page to now))
       ?: History.found(was, now)
+  }
+
+  /**
+   * Reads what's on a page now.
+   *
+   * The library keeps what it read there, also when it was changed since, until it's asked for
+   * another page. So first it's asked for one there never is.
+   */
+  private suspend fun read(page: Int): List<KeyedPdfAnnotation> {
+    real.getAnnotationsForPage(real.pageCount)
+    return real.getAnnotationsForPage(page)
   }
 
   /**
