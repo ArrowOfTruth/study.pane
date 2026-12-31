@@ -592,6 +592,105 @@ export const run: WindowTest['run'] = async t => {
   await js(m, 'side(true);draw()');
   await calm();
   await shot(m, 'phone.list');
+  // the other ways in: beside the chapter, by topic, by exam, and the menu of
+  // the flashcards' button. And by hand on a flashcard
+  await size(1440, 1000);
+  for (const n of [2, 3]) await mark(n);
+  const chapter = async () => {
+    await js(m, `if(big)enlarge(false);show('${C}','lec','${U}')`);
+    await calm();
+  };
+  const asked = async (what: string, button: string) => {
+    await chapter();
+    await click(button);
+    say(!!(await text('.ask1')), what, (await text('.study')).slice(0, 200));
+    await key('Escape');
+  };
+  await asked('beside the chapter: Study begins', '.deck [data-k="here"]');
+  await asked("a topic's line beside the chapter", '.deck [data-k^="t"]');
+  await chapter();
+  await key('FF');
+  await click('.study [data-k^="st"]');
+  say(!!(await text('.ask1')), "a topic's line among the flashcards");
+  await key('Escape');
+  await click('.study [data-k^="gkite.101"]');
+  say(!!(await text('.ask1')), "an exam's box begins its flashcards");
+  await key('Escape');
+  await chapter();
+  await js(m, "calendar.show('month');calendar.at('2027-02-11')");
+  await calm();
+  await click('[data-k^="xckite.101"]');
+  say(!!(await text('.ask1')), "and so does the exam's day in the calendar");
+  await key('Escape');
+  const entries = async () => {
+    await chapter();
+    await js(
+      m,
+      `menus.open('menu');document.querySelector('.tools [data-k="cards"]').dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true}))`,
+    );
+    await calm();
+    return js<string[]>(
+      m,
+      "[...document.querySelectorAll('dialog button.line')].map(b=>b.textContent)",
+    );
+  };
+  const choose = async (n: number) => {
+    await js(
+      m,
+      `document.querySelectorAll('dialog button.line')[${n}].click()`,
+    );
+    await calm();
+  };
+  const menu = await entries();
+  say(
+    menu.some(x => /^What's ready: \d+ flashcards?$/.test(x)) &&
+      menu.some(x => /^Ch 18: \d+ flashcards?$/.test(x)),
+    "the menu of the flashcards' button says what's ready, and how many",
+    menu,
+  );
+  await choose(0);
+  say(!!(await text('.ask1')), 'and begins it');
+  await key('Escape');
+  const weak = (await entries()).findIndex(x => x.endsWith('weakest first'));
+  await choose(weak);
+  say(weak !== -1 && !!(await text('.ask1')), 'also the weakest first');
+  // the pen writes on a flashcard, and Clear takes it away
+  const drawn = async () =>
+    js<boolean>(
+      m,
+      "(c=>!!c&&c.width>0&&c.getContext('2d').getImageData(0,0,c.width,c.height).data.some((v,i)=>i%4===3&&v>0))(document.querySelector('.study canvas'))",
+    );
+  const pen = async (type: string, x: number, y: number) =>
+    js(
+      m,
+      `(o=>{const r=o.getBoundingClientRect();o.dispatchEvent(new PointerEvent('${type}',{bubbles:true,cancelable:true,pointerId:1,pointerType:'pen',clientX:r.left+${x},clientY:r.top+${y}}))})(document.querySelector('.study canvas').parentElement)`,
+    ).catch(() => {});
+  await pen('pointerdown', 40, 40);
+  await pen('pointermove', 120, 90);
+  await pen('pointerup', 120, 90);
+  say(await drawn(), 'what the pen writes on a flashcard shows');
+  await click('[data-k="wipe"]');
+  say(!(await drawn()), 'and Clear takes it away');
+  // a finger's swipe goes on, and the button goes back
+  const swipe = async (by: number) => {
+    await js(
+      m,
+      `(o=>{const e=(t,x)=>o.dispatchEvent(new PointerEvent(t,{bubbles:true,pointerId:2,pointerType:'touch',clientX:x,clientY:300}));e('pointerdown',500);e('pointerup',${500 + by})})(document.querySelector('.study'))`,
+    );
+    await calm();
+  };
+  const first = await text('.ask1');
+  await swipe(-200);
+  const second = await text('.ask1');
+  say(
+    second !== first && !!second,
+    'a finger swiped to the left brings the next flashcard',
+    [first, second],
+  );
+  await click('[data-k="before"]');
+  say((await text('.ask1')) === first, 'and the button before goes back');
+  await key('Escape');
+  await chapter();
   // the professor's slides that have what a flashcard asks, on the computer
   const W = 'wool.130';
   const UW = `${W}/lec/ch.01`;
