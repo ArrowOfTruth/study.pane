@@ -141,7 +141,7 @@ internal class Saves(private val desk: Desk, private val ground: Ground) {
     }
     isUnsaved = true
     ground.say(screen.getString(R.string.saving))
-    // You can write meanwhile. If you leave there's nothing to write, so then it's all done at once
+    // You can write meanwhile. If you leave there's nothing to write, so then it's in one step
     val isNow = after != null || !screen.isFront
     if (sheet.takesOut(isNow) { save() }) return
     isWriting = true

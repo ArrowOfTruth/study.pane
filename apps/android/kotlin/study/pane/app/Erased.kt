@@ -20,8 +20,12 @@ import kotlinx.coroutines.launch
  * so you can write, erase, and undo all the while, and the file stays as it is until the save.
  *
  * If something is undone that was taken out already, the PDF is read from the file again, and it's
- * as if none of it had been. When a step fails, or it goes on for too long, the save does what's
- * left by itself, as it does with a few.
+ * as if none of it had been.
+ *
+ * When you leave, or it goes on for too long, all that's left on a page goes in one step. That's
+ * sooner done, and it's still beside all else: the save itself does it on the main thread then, and
+ * after five seconds without an answer Android can end the app. Only when a step fails, or that
+ * takes too long as well, does the save do what's left by itself, as it does with a few.
  */
 @RequiresExtension(extension = Build.VERSION_CODES.S, version = WkshtActivity.NEEDS)
 internal class Erased(private val undo: History, private val steady: Steady) {
@@ -40,31 +44,38 @@ internal class Erased(private val undo: History, private val steady: Steady) {
   /** How many are taken out at once: as many as the last step says there's time for. */
   private var size = FIRST
 
-  /** When the first step of this save began, or 0, and how often it was all put back since. */
-  private var began = 0L
+  /** When the first step of this save began, and how often it was all put back since. */
+  private var began: Long? = null
   private var backs = 0
+
+  /** How many steps of this save have failed. */
+  private var fails = 0
 
   /**
    * Says whether a step goes on, and begins one when there's a lot to take out.
    *
    * `then` comes after it: that's for looking again whether it's time to save. When it has to be
-   * saved right now, none begins, unless something that was taken out has to be back first.
+   * saved right now, there's only one for each page.
    */
   fun goesOn(isNow: Boolean, then: () -> Unit): Boolean {
     if (isOn) return true
     val step = next(isNow)
     if (step == null) {
-      began = 0
+      began = null
       backs = 0
+      fails = 0
       return false
     }
-    if (began == 0L) began = SystemClock.uptimeMillis()
+    began = began ?: SystemClock.uptimeMillis()
     isOn = true
     scope.launch {
       // One that failed or was called off counts as put back, and the save goes on
       val its = scope.launch(Dispatchers.IO + says) { step() }
       its.join()
-      if (its.isCancelled) backs++
+      if (its.isCancelled) {
+        backs++
+        fails++
+      }
       isOn = false
       then()
     }
@@ -82,16 +93,18 @@ internal class Erased(private val undo: History, private val steady: Steady) {
         steady.back()
       }
     }
-    if (isNow) return null
     val left = erased.mapValues { (page, its) -> its - taken[page].orEmpty() }
-    val isLate = began > 0 && SystemClock.uptimeMillis() - began > LONGEST
-    if (isLate || backs > BACKS || left.values.sumOf { it.size } <= size) return null
-    val (page, _) = left.entries.first { it.value.isNotEmpty() }
-    return { take(page, erased.getValue(page)) }
+    val time = began?.let { SystemClock.uptimeMillis() - it } ?: 0
+    val isOver = if (isNow) fails > 0 else backs > BACKS || time > LATEST
+    if (isOver || left.values.sumOf { it.size } <= if (isNow) FIRST else size) return null
+    val (page, its) = left.entries.first { it.value.isNotEmpty() }
+    val isWhole = isNow || time > LONGEST
+    return { take(page, erased.getValue(page), if (isWhole) its.size else size) }
   }
 
-  private suspend fun take(page: Int, erased: List<String>) {
-    val took = steady.take(page, erased, most = size)
+  private suspend fun take(page: Int, erased: List<String>, most: Int) {
+    val took = steady.take(page, erased, most)
+    if (most > size) return // it was all of the page: that says nothing about a few
     // Reading a full page can take longer than the goal: as few reads as that's worth, then
     val goal = max(GOAL, took.find)
     size = (size * goal / max(1, took.out)).toInt().coerceIn(1, size * MORE)
@@ -105,8 +118,13 @@ internal class Erased(private val undo: History, private val steady: Steady) {
     /** How long a step is to take them out, in ms: a page you turn to is shown after it. */
     const val GOAL = 1000L
 
-    /** How long all of them can take before the save does the rest, in ms. */
+    /**
+     * How long they can go on by a few, in ms, and when the save does the rest by itself.
+     *
+     * In between, all that's left on a page is taken out at once.
+     */
     const val LONGEST = 60_000L
+    const val LATEST = 120_000L
 
     /** How often the PDF can be read again for one save, as something was undone. */
     const val BACKS = 2
