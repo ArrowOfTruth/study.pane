@@ -151,6 +151,7 @@
       "inside_showing": ["tablet"],
       "inside_parting": ["tablet"],
       "inside_choosing": ["tablet"],
+      "inside_asking": ["tablet", "reliability"],
       "inside_panel": ["tablet"],
       "inside_reading": ["tablet"],
       "inside_sharing": ["tablet"],
