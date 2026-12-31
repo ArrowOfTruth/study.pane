@@ -399,6 +399,13 @@ def places_drawn(state: str, form: str) -> None:
         said = exam_shown(f'exam.{state}{form}')
         button = 'Flashcards: 0 of 3 started' if good else "Flashcards: can't be read"
         assert button in said, said
+        # its words, the button, and the card around it
+        words, end, card = asked(
+            f"""(()=>{{const c={EXAM},b=c.querySelector('button.nextclass');
+            const r=document.createRange();r.selectNodeContents(b);
+            return [r,b,c].map({RECT}).map(x=>x[2])}})()"""
+        )
+        assert words <= end <= card, f'its words end at {words}, it at {end}, its card at {card}'
         if not good:
             asked(f"[{EXAM}.querySelector('button').click()]")
             says("The list of flashcards can't be read (")

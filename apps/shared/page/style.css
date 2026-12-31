@@ -2468,6 +2468,14 @@ button.what:hover {
   align-self: flex-start;
 }
 
+/* an exam's flashcards: words that don't fit go on on another line */
+.class2 .nextclass {
+  max-width: 100%;
+  border-radius: 18px;
+  text-align: left;
+  white-space: normal;
+}
+
 /* under the calendar: the day you picked, its classes at the left, and what's still left at the right, or last */
 .under {
   container: under / inline-size;

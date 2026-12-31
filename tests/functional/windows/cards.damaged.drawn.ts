@@ -98,6 +98,19 @@ export const run: WindowTest['run'] = async t => {
       `the day of the exam has its button: ${state}`,
       says,
     );
+    // its words, the button, and the card around it
+    const ends = await js<number[]>(
+      m,
+      `(()=>{const b=document.querySelector('[data-k="xckite.101lec/exam.01"]');
+      if(!b)return [];const r=document.createRange();r.selectNodeContents(b);
+      return [r,b,b.closest('.class2')].map(e=>e.getBoundingClientRect().right)})()`,
+    );
+    const [words = 1, button = 0, around = 0] = ends;
+    say(
+      words <= button && button <= around,
+      `its words end in the button, and the button in its card: ${state}`,
+      ends.join(' '),
+    );
   }
   await press('xckite.101lec/exam.01');
   say(
