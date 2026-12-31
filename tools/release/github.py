@@ -870,9 +870,9 @@ def learn(run: int) -> None:
     """Take up how long each test took in a run, so the tablets share them evenly."""
     took = times()
     with tempfile.TemporaryDirectory() as t:
-        for a in leavings(run, 'test-results.'):  # one of each name
+        for a in leavings(run, 'test-results.', 'ran.inside.'):  # of all tests, or of a push
             gh('run', 'download', str(run), '-R', REPO, '-n', a['name'], '-D', f'{t}/{a["name"]}')
-        for f in sorted(Path(t).glob('*/*')):
+        for f in sorted(x for x in Path(t).glob('*/**/*') if x.is_file() and x.suffix != '.json'):
             for x in map(json.loads, f.read_text(encoding='utf-8').splitlines()):
                 took.update(x.get('took', {}))
     if took != times():
