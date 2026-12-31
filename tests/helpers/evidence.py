@@ -1,9 +1,10 @@
 """Keep all there is to know about a test that just failed on the virtual tablet.
 
 In the folder of that try (failures.py): why, what the test had read (the files' bytes, what
-Android read out, the last picture it took, and every command with its answer), the pictures it
-saved, the screen and what's on it now, the app's log and Android's, and the app's own files.
-All of it is the virtual tablet's, with made-up courses. Part of tablet.py.
+Android read out, the last picture it took, and every command with its answer), what each of the
+app's threads did, the pictures it saved, the screen and what's on it now, the app's log and
+Android's, and the app's own files. All of it is the virtual tablet's, with made-up courses. Part
+of tablet.py.
 """
 
 import json
@@ -86,13 +87,15 @@ def keep(test: str, why: str, before: dict[Path, int], answers: bool = True) -> 
     """
     # what the test had read, as it was before anything more is asked
     commands, files = list(memory.commands), list(memory.files)
-    readouts, screen = list(memory.readouts), memory.screen
+    readouts, screen, threads = list(memory.readouts), memory.screen, list(memory.threads)
     d = failures.new_try(base(), test, 'tablet', why)
     (d / 'commands.txt').write_text('\n'.join(commands), encoding='utf-8')
     (d / 'read.out.before.txt').write_text('\n\n'.join(readouts), encoding='utf-8')
     for i, (path, data) in enumerate(files, 1):
         (d / 'read').mkdir(exist_ok=True)
         (d / 'read' / f'{i}.{Path(path).name}').write_bytes(data)
+    for i, said in enumerate(threads, 1):
+        (d / f'threads.{i}.txt').write_text(said, encoding='utf-8')
     if screen is not None:
         screen.save(d / 'screen.the.test.saw.last.png')
     for f, when in written().items():

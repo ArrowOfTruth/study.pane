@@ -6,7 +6,12 @@ A program writes this from the commits (`tools/release/changelog.py`), so don't 
 
 ## [Unreleased]
 
-Nothing that you would notice.
+Reason: the pane itself changed.
+
+### Fixed
+
+- pens: A stroke made during a save ends where you lifted the pen
+- vid: Go by when a click was made, so half a double-click never presses the bar
 
 ## [2026.12.31.0127] - 2026-12-31
 
