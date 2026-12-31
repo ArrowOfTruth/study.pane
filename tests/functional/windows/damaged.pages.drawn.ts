@@ -94,6 +94,48 @@ export const run: WindowTest['run'] = async t => {
   );
   fs.writeFileSync(guide.its, guide.good);
 
+  // the maps inside the pane
+  for (const {kind, what, its, good} of files.slice(1)) {
+    for (const [state, bytes] of DAMAGED) {
+      fs.writeFileSync(its, bytes);
+      await js(m, "for (const p of parts.all) p.forget?.(); look('calendar')");
+      await js(m, `look('${kind}')`);
+      const says = await until(async () => panel(m));
+      say(
+        says?.replaceAll(/\s+/g, ' ') ===
+          `This ${what} can't be read. Try again`,
+        `a ${what} in the pane says so, and only offers Try again: ${state}`,
+        says,
+      );
+      await calm();
+      await shot(m, `${kind}.pane.${state}`);
+      fs.writeFileSync(its, good);
+      await press(m, '#fit [data-k="retry"]');
+      say(
+        !!(await until(async () =>
+          js<boolean>(
+            m,
+            "!document.querySelector('#fit .sorry')&&document.querySelector('#fit').innerText.length>100",
+          ),
+        )),
+        `and Try again draws it, once it is whole again: ${state}`,
+        await panel(m),
+      );
+    }
+    // one that's cut off can't be drawn, which is said as before
+    fs.writeFileSync(its, good.subarray(0, 300));
+    await js(m, "for (const p of parts.all) p.forget?.(); look('calendar')");
+    await js(m, `look('${kind}')`);
+    const cut = await until(async () => panel(m));
+    say(
+      cut?.replaceAll(/\s+/g, ' ') ===
+        "This map can't be drawn here. Try again Open it as a page",
+      `a ${what} that is only cut off is no damaged one`,
+      cut,
+    );
+    fs.writeFileSync(its, good);
+  }
+
   // as a page by itself
   const page = async (kind: string) => {
     const had = new Set(wins());

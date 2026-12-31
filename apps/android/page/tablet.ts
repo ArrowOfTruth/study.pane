@@ -638,21 +638,29 @@ window.pane = {
   map: async (course, at) => {
     // a chapter's whole concept map
     const [u, f] = fileOf(course, at, 'concept.map');
-    return !f
-      ? null
-      : (away(f) ??
-          maps.whole(
-            maps.read(device.text(f)),
-            u.items.filter(
-              (i): i is Here<'reading'> => i.type === 'reading' && !i.optional,
-            ),
-          ));
+    if (!f) return null;
+    const gone = away(f);
+    if (gone) return gone;
+    const text = device.text(f);
+    return (
+      damage(text, 'concept map') ??
+      maps.whole(
+        maps.read(text),
+        u.items.filter(
+          (i): i is Here<'reading'> => i.type === 'reading' && !i.optional,
+        ),
+      )
+    );
   },
   courseMap: async course => {
     const f = courseOf(course).links.find(
       l => l.kind === 'course.map' && !l.gone,
     )?.file;
-    return !f ? null : (away(f) ?? maps.course(device.text(f)));
+    if (!f) return null;
+    const gone = away(f);
+    if (gone) return gone;
+    const text = device.text(f);
+    return damage(text, 'course map') ?? maps.course(text);
   },
   yours: async (kind, was) => {
     // one kind of what's yours, from every device

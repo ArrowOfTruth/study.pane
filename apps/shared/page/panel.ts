@@ -106,9 +106,9 @@ export async function frame() {
     byName(focus, fit)?.focus({preventScroll: true});
   }
 }
-/** What stands in a part's place, under its title when its file is damaged. */
-function instead({wrong, of, head}: Wrong, kind: string) {
-  const says = sorry(wrong, kind, of, !!head);
+/** What stands in a part's place, under its title if that stays. */
+function instead({wrong, of, damaged, head}: Wrong, kind: string) {
+  const says = sorry(wrong, kind, of, damaged);
   return head ? el('div.guide1', head, says) : says;
 }
 /**

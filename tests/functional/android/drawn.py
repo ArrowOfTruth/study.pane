@@ -8,6 +8,7 @@ import datetime as dt
 import json
 import re
 from collections.abc import Generator
+from pathlib import Path
 from typing import Any
 
 from device import (
@@ -448,17 +449,16 @@ GOOD = (
 def damaged_pages_drawn() -> None:
     """Check that a study guide or a map whose file is damaged says so, and can be tried again.
 
-    The guide beside its chapter, in a window of its own, and as a page by itself, and each map as
-    a page by itself: on a tablet and on a phone, with the text as it comes and twice as large. One
-    that's only cut off shows as far as it goes.
+    The guide beside its chapter and in a window of its own, each map in the panel, and all three
+    as a page by itself: on a tablet and on a phone, with the text as it comes and twice as large.
+    A page that's only cut off shows as far as it goes.
     """
     named()
     f = f'{ROOT}/study.pane/cloud.sync/tablet/snapshot.json'
     s = json.loads(sh(f'cat {f}'))
-    _, kind, file = ALONE[0]
-    s['courses'][0]['groups'][0]['units'][0]['links'].append(
-        {'kind': kind, 'label': 'Study guide', 'by': '', 'file': file}
-    )
+    for what, kind, file in ALONE:
+        of = s['courses'][0] if kind == 'course.map' else s['courses'][0]['groups'][0]['units'][0]
+        of['links'].append({'kind': kind, 'label': what.capitalize(), 'by': '', 'file': file})
     push(json.dumps(s), f)
     for form, its, scale in (
         ('', (), '1.0'),
@@ -469,6 +469,8 @@ def damaged_pages_drawn() -> None:
         try:
             with text_of(scale):
                 guide_beside(form)
+                map_inside(*ALONE[1], MADE_UP / 'kite.101.ch.18.concept.map.html', form)
+                map_inside(*ALONE[2], MADE_UP / 'kite.101.course.map.html', form)
                 for what, kind_, path in ALONE:
                     alone(what, kind_, path, form)
         except Exception:
@@ -502,6 +504,27 @@ def guide_beside(form: str) -> None:
     push(GOOD, f'{ROOT}/{file}')
     tap('Try again')
     says('They fly.')
+
+
+def map_inside(what: str, kind: str, path: str, whole: Path, form: str) -> None:
+    """Open a damaged map in the panel: on a phone, on the whole screen."""
+    push(b'', f'{ROOT}/{path}')
+    started()
+    asked("[(show('test.999','lec','lec/ch.01'),1)]")
+    settle(2)
+    if not small():
+        asked(f"[(look('{kind}'),1)]")
+    elif kind == 'course.map':
+        asked(f"[(void tools.open('{kind}'),1)]")
+    else:
+        asked("[document.querySelector('[data-k^=topconcept]').click()]")
+    says(f"This {what} can't be read.")
+    settle(2)
+    shot(f'{kind}.pane{form}')
+    assert 'Open it as a page' not in screen(), 'it offers a page that would be empty'
+    push(whole.read_bytes(), f'{ROOT}/{path}')
+    tap('Try again')
+    until(lambda: asked("[!document.querySelector('#fit .sorry')]")[0], 'the map')
 
 
 def alone(what: str, kind: str, path: str, form: str) -> None:

@@ -2611,18 +2611,23 @@ function start() {
   handle('map', (_, course, at) => {
     const u = unitAt(course, at);
     const l = u?.links.find(x => x.kind === 'concept.map');
-    return u && l
-      ? maps.whole(
-          mapOf(l.file),
-          u.items.filter(i => i.type === 'reading').filter(i => !i.optional),
-        )
-      : null;
+    if (!u || !l) return null;
+    const map = mapOf(l.file);
+    if (!map && fs.existsSync(l.file)) {
+      return damage(fs.readFileSync(l.file, 'utf8'), 'concept map');
+    }
+    return maps.whole(
+      map,
+      u.items.filter(i => i.type === 'reading').filter(i => !i.optional),
+    );
   });
   handle('courseMap', (_, course) => {
     const l = courses
       .find(c => c.code === course)
       ?.links.find(x => x.kind === 'course.map');
-    return l ? maps.course(fs.readFileSync(l.file, 'utf8')) : null;
+    if (!l) return null;
+    const text = fs.readFileSync(l.file, 'utf8');
+    return damage(text, 'course map') ?? maps.course(text);
   });
   const titleOf = (p: string) => {
     const f = path.join(ROOT, ...p.split('/'));

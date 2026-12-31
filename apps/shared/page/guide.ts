@@ -52,6 +52,7 @@ parts.add({
       return {
         wrong: page?.wrong || "This study guide can't be shown here.",
         of: u,
+        damaged: page?.damaged,
         head: page?.damaged && head,
       };
     }
