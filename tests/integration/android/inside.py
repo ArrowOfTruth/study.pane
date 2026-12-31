@@ -12,7 +12,7 @@ from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor, wait
 from types import FunctionType
 
-from device import APP, FILM, KEY, ROOT, SAID, Frozen, adb, push, until
+from device import APP, FILM, KEY, ROOT, SAID, Frozen, adb, push, timed, until
 from kit import kept, movie, sh
 
 LINES = [
@@ -53,6 +53,24 @@ def helps() -> None:
         sh(f'rm {ASKS}')
 
 
+@timed('inside the app')
+def there(name: str) -> str:
+    """Run this one inside the app, as one command, and return what it says.
+
+    A command may only take so long (adb), so this time is what the run says apart.
+    """
+    with ThreadPoolExecutor() as beside:
+        its = beside.submit(adb, 'shell', f'am instrument -w -e test {name} {APP}/.Inside')
+        while not its.done():
+            helps()
+            wait([its], timeout=0.2)
+    try:
+        return its.result().decode()
+    except Frozen:  # this one takes too long, unless the tablet doesn't answer this either
+        assert 'here' not in sh('echo here'), 'it takes too long, on a tablet that answers'
+        raise
+
+
 def test(
     name: str, before: Callable[[], None], after: Callable[[], None] | None = None
 ) -> FunctionType:
@@ -61,16 +79,7 @@ def test(
     def run() -> None:
         try:
             before()
-            with ThreadPoolExecutor() as beside:
-                its = beside.submit(adb, 'shell', f'am instrument -w -e test {name} {APP}/.Inside')
-                while not its.done():
-                    helps()
-                    wait([its], timeout=0.2)
-            try:
-                said = its.result().decode()
-            except Frozen:  # this one takes too long, unless the tablet doesn't answer this either
-                assert 'here' not in sh('echo here'), 'it takes too long, on a tablet that answers'
-                raise
+            said = there(name)
             assert 'said=fine' in said, said
         finally:
             if after:
