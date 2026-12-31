@@ -306,7 +306,7 @@ class Judged(Commits):
         self.assertEqual(judged.JUDGES, (standards.RECORD, standards.LISTED), 'what it goes by')
         # and it looks at the nights before, and keeps its own also when it finds a fault
         self.assertIn(f'judged.py nights "$PANE_AWAY/covered/{standards.NIGHTS}"', part)
-        self.assertIn(f"tonight='--tonight {judged.KEPT}'", part)
+        self.assertIn(f'tonight=(--tonight {judged.KEPT})', part)
         self.assertIn(f'          name: {judged.NIGHTS}\n          path: {judged.KEPT}\n', part)
         self.assertIn(f"if: ${{{{ !cancelled() && hashFiles('{judged.KEPT}') != '' }}}}", part)
         self.assertEqual(flow.count(judged.NIGHTS), 1, 'no other part keeps one')

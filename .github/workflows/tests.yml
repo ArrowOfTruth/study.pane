@@ -867,9 +867,9 @@ jobs:
           python3 tools/build/build_pages.py
           since=$(python3 tools/release/judged.py since) # one that couldn't wait went out without it, so what was new in that is judged now
           python3 tools/release/judged.py nights "$PANE_AWAY/covered/nights.json" "$GITHUB_RUN_ID" # to tell a listed line that's covered from one that was reached by chance
-          tonight=''
-          [ "$MEASURED_NOW" != true ] || tonight='--tonight tonight.json' # numbers that were there already are no other night
-          python3 tools/code.standards/standards.py coverage --since "$since" $tonight
+          tonight=()
+          [ "$MEASURED_NOW" != true ] || tonight=(--tonight tonight.json) # numbers that were there already are no other night
+          python3 tools/code.standards/standards.py coverage --since "$since" "${tonight[@]}"
       - name: keep which listed lines this night missed, for the nights to come
         if: ${{ !cancelled() && hashFiles('tonight.json') != '' }} # also when it found a fault: it did measure
         uses: actions/upload-artifact@v7
