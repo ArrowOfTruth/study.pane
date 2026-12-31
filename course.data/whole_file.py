@@ -36,13 +36,12 @@ def ready(to: Path) -> Path:
     ending has to be told what kind of file it is.
     """
     to = Path(os.path.abspath(to))  # noqa: PTH100 - a link to it stays a link
-    for n in COUNT:
-        end = f'.study.pane.{os.getpid()}.{n}.tmp'
+    while True:
+        end = f'.study.pane.{os.getpid()}.{next(COUNT)}.tmp'
         room = max(1, LONGEST - len(str(to.parent)) - 1 - len(end))
         part = to.parent / (to.name[:room] + end)
         if not part.exists():
             return part
-    raise AssertionError  # the count never ends
 
 
 def move(part: Path, to: Path) -> None:

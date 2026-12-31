@@ -1029,3 +1029,29 @@ void test('a folder .git in a course in OneDrive is passed over like one here, a
   }
   assert.deepEqual(there(), was); // and what's there stays as it was
 });
+
+void test('an older copy is kept whole on another disk too, where nothing can be moved to in one step', async t => {
+  const {c, at, drive} = await same(t, {written: () => true});
+  const {renameSync, linkSync} = fs;
+  const isFar = (a: fs.PathLike, b: fs.PathLike) =>
+    String(a).startsWith(c.keep) !== String(b).startsWith(c.keep);
+  t.mock.method(fs, 'renameSync', (a: fs.PathLike, b: fs.PathLike) => {
+    if (isFar(a, b)) throw error('EXDEV');
+    renameSync(a, b);
+  });
+  t.mock.method(fs, 'linkSync', (a: fs.PathLike, b: fs.PathLike) => {
+    if (isFar(a, b)) throw error('EXDEV');
+    linkSync(a, b);
+  });
+  drive.put(`${T}/k/a.md`, Buffer.from('newer'), later);
+  await c.run();
+  assert.equal(fs.readFileSync(at('k/a.md'), 'utf8'), 'newer');
+  const [copy, ...more] = c.copies();
+  assert.deepEqual([copy?.path, more], ['k/a.md', []]);
+  assert.equal(fs.readFileSync(sure(copy).file, 'utf8'), 'a');
+  assert.deepEqual(fs.readdirSync(at('k')).toSorted(), [
+    'a.md',
+    'b.md',
+    'c.md',
+  ]);
+});
