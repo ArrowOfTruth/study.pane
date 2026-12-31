@@ -535,6 +535,129 @@ export const run: WindowTest['run'] = async t => {
   await size(1440, 1060);
   await js(m, 'if(big)enlarge(false)');
   await calm();
+  // turning the month, and a day that something is dragged over
+  await js(m, `document.querySelector('[data-k="d2027-02-02"]').focus()`);
+  await key('PageUp');
+  say(
+    (await text('.calhead h2')).startsWith('January 2027'),
+    'Page Up: the month before',
+  );
+  await click('[data-k="turn1"]');
+  await calm();
+  say(
+    (await text('.calhead h2')).startsWith('February 2027'),
+    'the arrow beside the month turns it too',
+  );
+  const over = async (type: string) =>
+    js<boolean>(
+      m,
+      `(()=>{const e=document.querySelector('[data-k="d2027-02-10"]');e.dispatchEvent(new DragEvent('${type}',{bubbles:true,cancelable:true,dataTransfer:new DataTransfer()}));return e.classList.contains('drop')})()`,
+    );
+  say(
+    (await over('dragover')) && !(await over('dragleave')),
+    'a day lights up while something is dragged over it, and not after',
+  );
+  // the day under the month: what's on it opens, and Move takes a double click
+  await plan(K(5), NOW);
+  await click('[data-k="d2027-02-02"]');
+  await calm();
+  await click(`[data-k="cm${C}|${K(5)}"]`);
+  await calm();
+  await click('[data-k="mt1"]');
+  await calm();
+  say(
+    await js<boolean>(
+      m,
+      'document.querySelector(\'[data-k="md2027-03-09"]\')!==null',
+    ),
+    'the days to move it to go on into the next month',
+  );
+  await js(
+    m,
+    `document.querySelector('[data-k="md2027-03-09"]').dispatchEvent(new MouseEvent('dblclick',{bubbles:true}))`,
+  );
+  await calm();
+  say(
+    day(5) === '2027-03-09' &&
+      (await js<boolean>(m, "!document.querySelector('dialog')")),
+    'a double click on a day puts it there at once',
+  );
+  await plan(K(5), NOW);
+  await click(`[data-k="co${C}|${K(5)}"]`);
+  const book = await until(() => byKind('pages')[0]);
+  say(!!book, 'a click on what is on a day opens it');
+  book?.close();
+  await until(() => byKind('pages').length === 0);
+  await calm();
+  await click('[title="Open the book there"]');
+  const there = await until(() => byKind('pages')[0]);
+  say(!!there, 'and a class opens the book where it starts');
+  there?.close();
+  await until(() => byKind('pages').length === 0);
+  await calm();
+  // an exam: nothing left once all of it is completed, and to its chapters
+  const g = sure(
+    V.courses
+      .find(c => c.code === 'kite.101')
+      ?.groups.find(x => x.units.some(y => y.scope === 'ch.18')),
+  );
+  const all = g.units.flatMap(x => x.items.map(i => i.id));
+  const all2 = async (done: boolean) => {
+    await js(
+      m,
+      `for (const id of ${JSON.stringify(all)}) pane.mark('${C}|'+id,${done})`,
+    );
+    await calm();
+  };
+  await all2(true);
+  say(
+    (await text('.left2')).includes('Nothing left'),
+    'an exam with all of it completed says Nothing left',
+    await text('.left2'),
+  );
+  await all2(false);
+  await click('[data-k="ekite.101lec/exam.01"]');
+  await calm();
+  await click(`[data-k="t${C}kite.101/lec/ch.28"]`);
+  await calm();
+  say(
+    (await text('.where')) === 'KITE 101 LEC, Ch 28',
+    'a chapter in the list of an exam goes to it',
+    await text('.where'),
+  );
+  await js(m, `show('${C}','lec','kite.101/lec/ch.18')`);
+  await calm();
+  // the menu of its button has the month and the week
+  await key('KV');
+  await js(
+    m,
+    `menus.open('menu');document.querySelector('.tools [data-k="cal"]').dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true}))`,
+  );
+  await calm();
+  await js(
+    m,
+    "[...document.querySelectorAll('dialog button.line')].find(b=>b.textContent==='Month').click()",
+  );
+  await calm();
+  say(
+    (await text('.calhead h2')).startsWith('February 2027'),
+    "the calendar button's menu: the month",
+    await text('.calhead h2'),
+  );
+  // before the term, the next class is one click away
+  await clock(m, '2026-12-24', 6);
+  await js(m, "draw();calendar.at('2026-12-24')");
+  await calm();
+  await click('[data-k="nextclass"]');
+  await calm();
+  say(
+    (await text('.dayrow h2')) === 'Tuesday, January 19',
+    'Next class picks that day',
+    await text('.dayrow h2'),
+  );
+  await pretend();
+  await js(m, "calendar.show('month');calendar.at('2027-02-02')");
+  await calm();
   // without the room for a panel
   await size(1000, 800);
   say(
@@ -609,6 +732,19 @@ export const run: WindowTest['run'] = async t => {
       "document.getElementById('fit').hidden&&!!document.querySelector('nav').offsetWidth",
     ),
     'back to the chapters',
+  );
+  // a choice of courses that can't be read is as if none were made
+  await size(1440, 1060);
+  await js(m, "localStorage.setItem('calendar.courses','{oops')");
+  m.webContents.reload();
+  say(
+    !!(await until(async () =>
+      js<boolean>(
+        m,
+        "!!document.querySelector('.filter .btn[aria-pressed=true]')",
+      ).catch(() => false),
+    )) && (await picked()) === 'All',
+    'a damaged choice shows every course',
   );
   t.app.exit(0);
 };

@@ -1,6 +1,7 @@
 // five formats at once, tracking, closing question, second start
 import {sure} from '../../../apps/shared/rules/sure.ts';
 import type {Shown} from '../../../apps/shared/page/pane.ts';
+import {shell} from 'electron';
 import type {BrowserWindow} from 'electron';
 import type {WindowTest} from '../../helpers/window.kit.ts';
 
@@ -143,6 +144,32 @@ export const run: WindowTest['run'] = async t => {
   await js(sure(W['vp9']), "document.querySelector('video').play()");
   await wait(2500);
   t.answer(1, 1, 1);
+  // a vid that isn't saved opens in the browser, at the time asked for
+  const went: string[] = [];
+  // oxlint-disable-next-line typescript/require-await -- the pane waits for it, as for the real one
+  shell.openExternal = async u => {
+    went.push(u);
+  };
+  const listed = await js<Shown>(m, 'pane.view(false)');
+  const far = sure(
+    listed.courses
+      .flatMap(course =>
+        course.groups.flatMap(g =>
+          g.units.flatMap(u => u.items.map(i => ({c: course, i}))),
+        ),
+      )
+      .find(
+        x => x.i.type === 'vid' && !x.i.file && /^vid:[\w-]{11}$/.test(x.i.id),
+      ),
+    'a vid with no saved copy',
+  );
+  await js(m, `pane.open('${far.c.code}|${far.i.id}',{at:90})`);
+  say(
+    !!(await until(() => went.length)) &&
+      went[0] === `https://www.youtube.com/watch?v=${far.i.id.slice(4)}&t=90s`,
+    'a vid with no saved copy opens in the browser, at the time asked for',
+    went,
+  );
   t.app.once('will-quit', () => {
     d = J('kite.101');
     const s = sure(d).items[sure(sure(keys['vp9']).split('|')[1])];

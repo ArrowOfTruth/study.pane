@@ -333,6 +333,36 @@ export const run: WindowTest['run'] = async t => {
     !!(await until(() => byKind('pages')[0], 8000)),
     'YY from one of them opens the syllabus',
   );
+  // one part's window asks for another part's, and the calendar in its own
+  // is asked from here, and asks back
+  co.webContents.sendInputEvent({type: 'keyDown', keyCode: 'PK'});
+  // asked for while that window is still opening: it gets it once it can
+  const coming = sure(
+    await until(() => byKind('part').find(x => x.part === 'calendar')),
+    'the calendar window, again',
+  );
+  const early = !!coming.calls;
+  await js(m, "calendar.at('2027-02-11')");
+  const k3 = sure(await own('calendar'), 'the calendar window, open');
+  say(!!k3, "a part's key for a window of its own works in another part's too");
+  say(
+    !!(await until(
+      async () => (await text(k3, '.dayrow h2')) === 'Thursday, February 11',
+      5000,
+    )),
+    'a day asked for while the calendar window opens shows in it',
+    [early, await text(k3, '.dayrow h2')],
+  );
+  await click(k3, `[data-k="ekite.101lec/exam.01"]`);
+  await click(k3, `[data-k="t${C}${C}/lec/ch.28"]`);
+  say(
+    !!(await until(
+      async () => (await text(m, '.where')) === 'KITE 101 LEC, Ch 28',
+      5000,
+    )),
+    'a chapter picked in the calendar window shows in the main one',
+    await text(m, '.where'),
+  );
   t.app.once('will-quit', () =>
     say(true, 'closing the main window closes them all'),
   );

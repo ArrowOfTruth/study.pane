@@ -460,6 +460,23 @@ export const run: WindowTest['run'] = async t => {
     'with a small picture of what is written',
     {z, in1, out1},
   );
+  // written on again: a picture of what's there now, and the old one goes
+  fs.writeFileSync(
+    path.join(pen, `${C}.lab.2027.01.19.notes.pdf`),
+    pdf.replace('0 0 1 rg', '1 0 0 rg'),
+  );
+  const again = fileURLToPath(
+    await js<string>(
+      m,
+      `pane.note('${C}','product/notes/lab/2027.01.19/${C}.lab.2027.01.19.notes.pdf')`,
+    ),
+  );
+  const was = fileURLToPath(sure(src));
+  say(
+    again !== was && fs.existsSync(again) && !fs.existsSync(was),
+    'after more writing there is a new picture, and the old one is gone',
+    [was, again],
+  );
   await calm();
   await shot(m, 'all');
   await click('.note1 .what');

@@ -103,6 +103,27 @@ export const run: WindowTest['run'] = async t => {
   say(heard.length === q, 'then nothing is sent');
   say((await js(m, 'pane.following(true)')) === true, 'on again');
   say(!!(await until(() => sure(last()).key === K, 5000)), 'the vid again');
+  // with a book open too, the tablet goes with the one you're at
+  await js(m, "pane.open('kite.101|read:ch.18:hale:18-1')");
+  const b = sure(await until(() => byKind('pages')[0]), 'the book window');
+  const book = await until(() => {
+    const key = last()?.key;
+    return key && key !== K ? key : null;
+  }, 8000);
+  say(!!book, 'a book you open is followed', last());
+  v.emit('focus');
+  say(
+    !!(await until(() => last()?.key === K, 5000)),
+    'going to the vid: the vid again',
+    last(),
+  );
+  b.emit('focus');
+  say(
+    !!(await until(() => last()?.key === book, 5000)),
+    'going to the book: the book again',
+    last(),
+  );
+  b.close();
   byKind('answers')[0]?.close();
   v.close();
   say(

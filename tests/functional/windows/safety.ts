@@ -158,6 +158,23 @@ export const run: WindowTest['run'] = async t => {
     )) === 'refused',
     "a page can't ask the internet for anything",
   );
+  // a map is a page made from a course's files: it can't save a file either
+  await js(
+    m,
+    "pane.view().then(v=>{const n=v.courses.find(c=>c.code==='kite.101').links.findIndex(l=>/map/i.test(l.label));return pane.link('kite.101',null,n)})",
+  );
+  const map = sure(await until(() => byKind('map')[0]), 'the course map');
+  await until(async () => js(map, "document.querySelectorAll('.t').length>20"));
+  const stopped = new Promise<boolean>(resolve => {
+    map.webContents.session.once('will-download', e => {
+      resolve(e.defaultPrevented);
+    });
+  });
+  await js(
+    map,
+    "{const a=document.createElement('a');a.href='data:application/octet-stream,hit';a.download='hit.exe';document.body.append(a);a.click();a.remove()};1",
+  );
+  say(await stopped, "a map can't put a file on the computer");
   t.app.exit(0);
 };
 export const before: WindowTest['before'] = t => {

@@ -196,6 +196,7 @@
       "map.narrow": ["windows", "accessibility", "usability"],
       "map.spoken": ["windows", "accessibility"],
       "marks": ["windows"],
+      "mishaps": ["windows", "reliability", "usability"],
       "names": ["windows", "accessibility"],
       "notes": ["windows", "reliability"],
       "notes.unsaved": ["windows", "reliability"],
@@ -217,6 +218,7 @@
       "under.bar": ["windows", "accessibility", "usability"],
       "up.to.date": ["windows", "reliability"],
       "update": ["windows", "installation"],
+      "update.fails": ["windows", "installation", "reliability"],
       "vids": ["windows"],
       "zoom": ["windows", "usability"]
     },
