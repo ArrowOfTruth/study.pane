@@ -324,6 +324,7 @@
         "notices",
         "choice_drawn",
         "choice_late",
+        "compare_late",
         "exam_drawn"
       ],
       "ink": [
@@ -411,7 +412,8 @@
         "ticks_and_cards_unsaved",
         "studies",
         "choice_drawn",
-        "choice_late"
+        "choice_late",
+        "compare_late"
       ]
     },
     "files": {
@@ -663,7 +665,8 @@
       "apps/android/kotlin/study/pane/app/CompareActivity.kt": [
         "replaces",
         "syncs",
-        "outside"
+        "outside",
+        "compare_late"
       ],
       "apps/android/kotlin/study/pane/app/Sheets.kt": [
         "notes",

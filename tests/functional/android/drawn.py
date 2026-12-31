@@ -833,16 +833,17 @@ def choice_drawn() -> None:
         assert not microsoft.wrong, microsoft.wrong
 
 
-def choice_late() -> None:
-    """Say so when a choice about a wksht comes too late, since another device was faster.
+def said(words: str) -> bool:
+    """Whether Android shows the app's message with just these words now."""
+    return f' text={words} ' in sh('dumpsys notification --noredact').partition('Toast Q')[2]
 
-    It was settled there while the question was open, or changed once more. On a tablet and on a
-    phone, also with the text twice as large. Nothing is chosen then.
+
+def too_late(*cases: tuple[str, list[str], str, bool]) -> None:
+    """Choose about a wksht once another device was faster, on a tablet and on phones.
+
+    Each case has its name, what's pressed before the other device does something, what's pressed
+    after it, and whether the wksht changed once more there or was settled. Nothing is chosen then.
     """
-
-    def said(words: str) -> bool:
-        return f' text={words} ' in sh('dumpsys notification --noredact').partition('Toast Q')[2]
-
     was = local()
     with Microsoft(cloud()) as microsoft:
         drive()
@@ -851,10 +852,12 @@ def choice_late() -> None:
         until(settled, 'the first sync', 60)
         for name, its, scale in FORMS:
             with form(its, scale):
-                for how, words in (
-                    ('settled', 'Already settled. Nothing was chosen.'),
-                    ('changed', 'It changed again. Choose once more.'),
-                ):
+                for how, first, then, is_changed in cases:
+                    words = (
+                        'It changed again. Choose once more.'
+                        if is_changed
+                        else 'Already settled. Nothing was chosen.'
+                    )
                     sh(f'am force-stop {APP}')
                     mine, theirs = (
                         was + f'\n% {where}, {name}, {how}\n'.encode()
@@ -866,17 +869,42 @@ def choice_late() -> None:
                     sh(f'am start -W -n {APP}/.MainActivity')
                     says('changed in two places', 90)
                     settle(2)
+                    for button in first:
+                        reply(button)
+                        says('Keep this one')
                     asks = kept('sync')['asks']
-                    now = mine if how == 'settled' else theirs + b'% again\n'
+                    now = theirs + b'% again\n' if is_changed else mine
                     microsoft.put(WKSHT, now)
                     asked('[(pane.sync(true),1)]')  # at once, and not in a minute
                     until(lambda a=asks: kept('sync')['asks'] != a, 'the app hearing of it', 90)
-                    reply('Keep both')
+                    reply(then)
                     until(lambda w=words: said(w), f'"{words}"', 5)
+                    until(lambda: 'Keep this one' not in screen(), 'the main screen')
                     shot(f'{how}.{name}')
                     assert local() == mine, f'{how}: another one is here now'
                     assert microsoft.get(WKSHT) == now, f'{how}: another one is in OneDrive now'
         assert not microsoft.wrong, microsoft.wrong
+
+
+def choice_late() -> None:
+    """Say so when a choice about a wksht comes too late, since another device was faster.
+
+    It was settled there while the question was open, or changed once more. On a tablet and on a
+    phone, also with the text twice as large. Nothing is chosen then.
+    """
+    too_late(('settled', [], 'Keep both', False), ('changed', [], 'Keep both', True))
+
+
+def compare_late() -> None:
+    """Say the same where both versions are compared, and when there's nothing left to compare.
+
+    It was settled or changed once more while both were open, or settled before they opened.
+    """
+    too_late(
+        ('compared.settled', ['Compare'], 'Keep both', False),
+        ('compared.changed', ['Compare'], 'Keep both', True),
+        ('compared.gone', [], 'Compare', False),
+    )
 
 
 def edges() -> list[tuple[str, int, int, int]]:

@@ -77,6 +77,7 @@ internal class CompareActivity : AppCompatActivity() {
     }
     val here = Store.file(this, path)
     if (here == null || ask == null && kept == null) {
+      if (old == null && ask == null) Opener.late(this, path)
       finish()
       return
     }
@@ -305,16 +306,12 @@ internal class CompareActivity : AppCompatActivity() {
         here = its.optString("here"),
         there = its.optString("there"),
       )
-    Opener.say(
-      this,
-      when {
-        !isTaken ->
-          "It changed again meanwhile, so nothing was chosen. You're asked again about the new " +
-            "versions."
-        which == "both" -> "Both are kept."
-        else -> "The other one stays in Settings for ${Kept.DAYS} days, if there's writing on it."
-      },
-    )
+    if (isTaken) {
+      val other = "The other one stays in Settings for ${Kept.DAYS} days, if there's writing on it."
+      Opener.say(this, if (which == "both") "Both are kept." else other)
+    } else {
+      Opener.late(this, path)
+    }
     finish()
   }
 
