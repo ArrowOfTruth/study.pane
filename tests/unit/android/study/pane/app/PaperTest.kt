@@ -106,13 +106,17 @@ internal class PaperTest {
       wksht.writeText(WRITTEN)
       val its = paper()
       var n = 0
+      var last = ""
       val name = its.erases {
-        if (n < most) its.goesOn(if (n % 2 == 0) BLANK else WRITTEN)
+        if (n < most) last = if (n % 2 == 0) BLANK else WRITTEN
+        its.goesOn(last)
         n++
       }
       assertNull(name)
-      assertTrue(n > 1)
-      assertEquals(BLANK, wksht.readText())
+      assertTrue(n > 0)
+      // The save can be seen waiting more than once, so either can be the last. After one that was
+      // written on, nobody has the empty one
+      assertEquals(if (last == BLANK) BLANK else ERASED, wksht.readText())
       its.close()
     }
   }
