@@ -121,6 +121,7 @@ class Microsoft:
         self.asked: list[tuple[str, str]] = []
         self.wrong: list[str] = []
         self.tokens = 0
+        self.opened = 0  # how much it had asked when the line for news was last opened
         self.good: str | None = None
         self.code: str | None = None
         self.hash: str | None = None
@@ -432,6 +433,8 @@ class Microsoft:
                         mask, b = self.rfile.read(4), self.rfile.read(n)
                         s = bytes(x ^ mask[i & 3] for i, x in enumerate(b)).decode()
                         me.heard.append(s)
+                        if s == '40/notifications,':
+                            me.opened = len(me.asked)  # before the answer, which starts a look
                         if s.startswith('40'):
                             me.say(self, s.rstrip(',') + (',' if '/' in s else '') + '{"sid":"b"}')
                         if s == '40/notifications,':
@@ -669,7 +672,7 @@ class Microsoft:
         self.hash = (
             base64.urlsafe_b64encode(hashlib.sha256(proof.encode()).digest()).rstrip(b'=').decode()
         )
-        time.sleep(2)
+        until(lambda: top() != 'DriveActivity', 'the browser coming to the front')
         answer(code='good')
 
 
@@ -723,7 +726,6 @@ def sync(what: str = 'just now', seconds: int = 60, button: str = 'Sync now') ->
     """Sync now, from the OneDrive screen, and what it says once it's done."""
     if top() != 'DriveActivity':
         sh(f'am start -W -n {APP}/.DriveActivity')
-        time.sleep(1)
         until(settled, 'the sync before this one', seconds)
     until(
         lambda: settled() and screen() == screen(), 'Settings at rest', seconds
@@ -1601,8 +1603,12 @@ def lives() -> None:
         until(settled, 'the first sync')
         until(lambda: m.lines and '3' in m.heard, 'the line to OneDrive', 40)
         says('OneDrive tells this device when something changes')
-        until(settled, 'the look once it is open')
-        time.sleep(3)
+        # it asks for what changed once the line is open: after that, only being told brings more
+        until(
+            lambda: ('GET', '/me/drive/root/delta') in m.asked[m.opened :],
+            'the look once it is open',
+        )
+        until(settled, 'the end of that look')
         m.put(VID2, paper(title='NEWER'))
         m.tell()
         until(lambda: local(VID2) == m.get(VID2), 'what changed, as soon as OneDrive said so', 25)
@@ -1657,7 +1663,9 @@ def lives() -> None:
         pen(('p=0.5', (tablet.w * 0.3, tablet.h * 0.55), (tablet.w * 0.6, tablet.h * 0.55)))
         until(lambda: stamps(pymupdf.open(stream=local())) == 3, 'all three strokes', 40)
         mine = local()
-        time.sleep(16)  # longer than the pen has to rest
+        # a set time, as nothing can be waited for when nothing may happen: longer than the pen
+        # has to rest, so that it would have chosen by now
+        time.sleep(16)
         assert local() == mine and m.get(WKSHT) == theirs, 'it chose for you'
         sh(f'am start -W -n {APP}/.DriveActivity')
         says('Choose: ', 60)
