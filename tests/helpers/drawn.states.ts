@@ -63,6 +63,8 @@ export interface Drawn {
   readonly says: readonly string[];
   /** Where the middle of the heading "Syncing" is in the drawing, from the top. */
   readonly head?: number;
+  /** The drawing is of the end of the page. */
+  readonly end?: boolean;
   /** How much larger everything is than usual, such as 2. */
   readonly zoom?: number;
 }
@@ -89,6 +91,13 @@ export const drawn = async (
       await js(
         w,
         `(()=>{const h=[...document.querySelectorAll('#syncing h2')][0];h.scrollIntoView();const r=h.getBoundingClientRect();scrollBy(0,r.top+r.height/2-${d.head})})()`,
+      );
+      await calm();
+    }
+    if (d.end) {
+      await js(
+        w,
+        "for(let e=document.querySelector('#asof');e;e=e.parentElement)e.scrollTop=e.scrollHeight",
       );
       await calm();
     }

@@ -8,7 +8,8 @@
     "part: true when a vid's own words can sit in the name (part.01). topic: true when a word can follow the type, for several files of one kind.",
     "need: always (every chapter or exercise named in units, for its main book), vid (every vid link), saved (every saved vid), slides or views (every saved vid of a source marked so in course.json), lecture (every slides file from the professor), never (kept when it exists).",
     "tick: how it is marked done in the study pane. sections: each row of its Reading table, on its own. once: as a whole. vid: each vid, on its own. No tick: a button.",
-    "label: what the study pane and the status table call it."
+    "label: what the study pane and the status table call it.",
+    "yours: true when it has what you wrote yourself, which nothing can make again. The computer keeps a copy of everything in such a folder each night (apps/windows/backup.ts). Only for a product."
   ],
   "kinds": [
     {
@@ -195,7 +196,8 @@
       "file": ".wksht",
       "ext": ["pdf"],
       "need": "always",
-      "tick": "once"
+      "tick": "once",
+      "yours": true
     },
     {
       "id": "wksht.answers",
@@ -219,7 +221,8 @@
       "part": true,
       "file": ".wksht",
       "ext": ["pdf"],
-      "need": "vid"
+      "need": "vid",
+      "yours": true
     },
     {
       "id": "vid.wksht.answers",
@@ -301,7 +304,8 @@
       "from": null,
       "file": ".notes",
       "ext": ["pdf", "md"],
-      "need": "never"
+      "need": "never",
+      "yours": true
     },
     {
       "id": "profile",
