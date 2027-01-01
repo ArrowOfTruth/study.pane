@@ -2,6 +2,7 @@ package study.pane.app
 
 import android.net.ConnectivityManager
 import android.net.Network
+import android.system.Os
 import java.io.File
 import java.io.RandomAccessFile
 import java.util.concurrent.ConcurrentLinkedQueue
@@ -461,6 +462,14 @@ internal class PassTest : Answered() {
     val kept = Kept.all(its.context).map { it.file.readText() }
     assertEquals(setOf("mine there$MARK", "theirs here$MARK"), kept.toSet())
     assertTrue(there.files.values.any { it == "both here$MARK" }, "${there.files}")
+  }
+
+  @Test
+  fun `what comes, and what's known of it, is on the disk before it's in its place`() {
+    Os.settled.clear()
+    synced()
+    assertTrue(TEXT in Os.settled)
+    assertTrue(File(its.context.filesDir, STATE).readText() in Os.settled)
   }
 
   /** Writes class notes here while the computer puts these pages there, and syncs. */

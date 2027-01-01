@@ -175,6 +175,7 @@ internal class StoreTest {
     Os.waited -= its
     Store.keep(context, course = KITE, text = "mine")
     assertEquals(1, Os.waited.count { it == its })
+    assertTrue("mine" in Os.settled)
     val gone = folder.resolve("gone").toFile()
     assertEquals("the disk didn't take it", wrong { Store.settleNames(gone) })
   }

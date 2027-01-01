@@ -13,10 +13,8 @@ import androidx.annotation.WorkerThread
 import androidx.core.content.edit
 import java.io.File
 import java.io.IOException
-import java.nio.channels.FileChannel
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
-import java.nio.file.StandardOpenOption
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -197,10 +195,11 @@ internal object Store {
    */
   @WorkerThread
   fun settle(file: File) {
-    if (Looper.myLooper() == Looper.getMainLooper()) {
-      Log.e("pane", "the screen waits for the disk", IOException(file.name))
+    try {
+      sync(file)
+    } catch (e: ErrnoException) {
+      throw IOException(Os.strerror(e.errno), e)
     }
-    FileChannel.open(file.toPath(), StandardOpenOption.WRITE).use { it.force(true) }
   }
 
   /**
@@ -212,18 +211,22 @@ internal object Store {
    */
   @WorkerThread
   fun settleNames(folder: File) {
-    if (Looper.myLooper() == Looper.getMainLooper()) {
-      Log.e("pane", "the screen waits for the disk", IOException(folder.name))
-    }
     try {
-      val names = Os.open(folder.path, OsConstants.O_RDONLY, 0)
-      try {
-        Os.fsync(names)
-      } finally {
-        Os.close(names)
-      }
+      sync(folder)
     } catch (e: ErrnoException) {
       throw IOException("the disk didn't take it", e)
+    }
+  }
+
+  private fun sync(its: File) {
+    if (Looper.myLooper() == Looper.getMainLooper()) {
+      Log.e("pane", "the screen waits for the disk", IOException(its.name))
+    }
+    val at = Os.open(its.path, OsConstants.O_RDONLY, 0)
+    try {
+      Os.fsync(at)
+    } finally {
+      Os.close(at)
     }
   }
 
