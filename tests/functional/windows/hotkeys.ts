@@ -20,6 +20,24 @@ export const run: WindowTest['run'] = async t => {
         resolve,
       );
     });
+  // The key held down, as a keyboard does it: Windows says it's pressed again
+  // and again. One program that stays, so that it answers at once
+  const held = cp.spawn('pwsh', [
+    '-NoProfile',
+    '-c',
+    '$k=Add-Type -Name H -PassThru -MemberDefinition \'[DllImport("user32.dll")] public static extern void keybd_event(byte v,byte s,uint f,int e);\'; while($l=[Console]::In.ReadLine()){ if($l -eq "down"){foreach($v in 17,18,16,0x83){$k::keybd_event($v,0,0,0)}} elseif($l -eq "repeat"){1..8|%{$k::keybd_event(0x83,0,0,0);Start-Sleep -Milliseconds 30}} elseif($l -eq "up"){foreach($v in 0x83,16,18,17){$k::keybd_event($v,0,2,0)}}; [Console]::Out.WriteLine("ok") }',
+  ]);
+  let done = 0;
+  held.stdout.on('data', (d: Buffer) => {
+    done += d.toString().split('ok').length - 1;
+  });
+  let asked = 0;
+  const send = (word: string) => {
+    asked++;
+    held.stdin.write(`${word}\n`);
+  };
+  const answered = async () => until(() => done >= asked, 20_000);
+
   const m = sure(await until(() => byKind('main')[0]), 'the main window');
   await until(async () => js(m, "!!document.querySelector('.row')"));
   await js(m, "show('kite.101','lec','kite.101/lec/ch.18')");
@@ -79,6 +97,57 @@ export const run: WindowTest['run'] = async t => {
   await wait(400);
   await press();
   say(!!(await until(async () => js(v, 'v.paused'), 4000)), 'and pauses it');
+
+  await js(
+    v,
+    "(window.turns=0,['play','pause'].forEach(e=>v.addEventListener(e,()=>turns++)),1)",
+  );
+  /** How often the vid was played or paused while the key was down once. */
+  const hold = async (between: () => Promise<unknown>) => {
+    await js(v, '(v.currentTime=1,turns=0,1)');
+    send('down');
+    await until(async () => (await js<number>(v, 'turns')) > 0, 20_000);
+    await between();
+    send('up');
+    await answered();
+    await wait(250);
+    return js<number>(v, 'turns');
+  };
+  const often = async (times: number, between: () => Promise<unknown>) => {
+    const got: number[] = [];
+    for (let n = 0; n < times; n++) {
+      got.push(await hold(between));
+    }
+    return {more: got.filter(x => x > 1).length, of: times};
+  };
+  const atOnce = await often(5, async () => {
+    send('repeat');
+    await answered();
+  });
+  say(
+    !atOnce.more,
+    'a key that is held, and repeats at once, counts once',
+    atOnce,
+  );
+  const busy = await often(50, async () => {
+    send('repeat');
+    // the pane is busy: nothing else runs in it, and the presses wait
+    const end = Date.now() + 400;
+    while (Date.now() < end);
+    await answered();
+  });
+  say(!busy.more, 'held while the pane is busy, it counts once', busy);
+  const waits = await often(5, async () => {
+    await wait(500); // as long as Windows waits before a key repeats
+    send('repeat');
+    await answered();
+  });
+  say(
+    !waits.more,
+    'held as long as a keyboard waits to repeat, it counts once',
+    waits,
+  );
+  held.kill();
   v.destroy();
   await wait(200);
   say(!globalShortcut.isRegistered(C), 'given back when the vid closes');
