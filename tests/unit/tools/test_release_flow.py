@@ -103,7 +103,6 @@ class Scripts(Case):
         for name in (
             'tools/build/installed.py',
             'tools/release/changelog.py',
-            'tools/release/judged.py',
             'tools/release/may_be_released.py',
             'tools/release/offer.py',
         ):

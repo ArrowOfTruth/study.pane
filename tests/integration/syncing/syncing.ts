@@ -229,18 +229,19 @@ void test("what isn't kept on this computer stays in OneDrive, and is fetched wh
   fs.rmSync(d, {recursive: true});
 });
 
-void test('signing in, large and empty files, a rename as a move, being told to wait, the live line, and a sign-in that is over', async () => {
+void test('signing in, large and empty files, a rename as a move, being told to wait, the live line, and a sign-in that is over', async t => {
   const s = await server({page: 3});
+  t.after(s.close);
   let tok: string | null = null;
   const kept = {
     get: () => tok,
-    set: (t: string | null) => {
-      tok = t;
+    set: (x: string | null) => {
+      tok = x;
     },
   };
   const d = new Drive({fetch, kept, test: s.test});
   const TOP = 'edu/current';
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'five.'));
+  const dir = folder(t);
   const root = path.join(dir, 'c');
   const keep = path.join(dir, 'k');
   fs.mkdirSync(root);
@@ -295,7 +296,7 @@ void test('signing in, large and empty files, a rename as a move, being told to 
   s.say = null;
   d.hold = 0;
   let news = 0;
-  let on: boolean | number = 0;
+  let on = false;
   const l = new Live({
     address: () => d.live(),
     news: () => {
@@ -306,22 +307,16 @@ void test('signing in, large and empty files, a rename as a move, being told to 
     },
     first: 50,
   });
+  t.after(() => l.end());
   l.start();
-  await new Promise(resolve => {
-    setTimeout(resolve, 400);
-  });
+  await until(() => news, 'the line is open');
   assert.equal(on, true);
   s.tell();
-  await new Promise(resolve => {
-    setTimeout(resolve, 100);
-  });
-  assert.equal(news, 2);
+  await until(() => news > 1, 'it says that something changed');
   for (const k of s.sockets) {
     k.destroy();
   }
-  await new Promise(resolve => {
-    setTimeout(resolve, 500);
-  });
+  await until(() => news > 2, 'it is open again');
   assert.equal(on, true);
   assert.equal(news, 3);
   l.end();
@@ -329,8 +324,6 @@ void test('signing in, large and empty files, a rename as a move, being told to 
   s.passes.clear();
   await assert.rejects(c.run(), /sign in again: It is over\.$/);
   assert.equal(tok, null);
-  s.close();
-  fs.rmSync(dir, {recursive: true});
 });
 
 /**
@@ -386,9 +379,7 @@ async function ground(t: TestContext) {
       y.stop();
     }
     s.close();
-    await new Promise(resolve => {
-      setTimeout(resolve, 100);
-    });
+    await Promise.all(made.map(async y => y.going)); // it writes until then
     fs.rmSync(d, {recursive: true, force: true, maxRetries: 5});
   });
   return {

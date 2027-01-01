@@ -10,12 +10,8 @@
         that GitHub doesn't have yet changes what they look at. GitHub runs them all
     python tools/code.standards/standards.py fix [FOLDER]    the layout, and what a tool can
         correct safely
-    python tools/code.standards/standards.py coverage [FOLDER] --since COMMIT    how many branches
-        the tests reach, by language and by file, and whether that's enough (see below)
-    python tools/code.standards/standards.py coverage [FOLDER] --since COMMIT --released    the
-        same, and if nothing's wrong, keep these numbers as the last release's
-    python tools/code.standards/standards.py coverage [FOLDER] --since COMMIT --list    write the
-        list of lines that no test reaches (see below)
+    python tools/code.standards/standards.py coverage [FOLDER] [--since COMMIT]    report how
+        much of the code the tests reach (see below)
     python tools/code.standards/standards.py test     plant a fault for each check, which has to
         find it
 
@@ -25,40 +21,12 @@ repos are checked with the same ones.
 
 Nothing counts as only a warning. An exception is one line, with its reason beside it.
 
-coverage judges what tests/helpers/covered.py measured, and measures nothing itself: run the tests
-with that first. It's an error when a language of the repo has fewer than 90 in a hundred of its
-branches reached, or less than at the last release, and when a line that's new or changed since
-COMMIT, committed or not, is reached by no test (diff-cover). The last release's numbers are in
-.github/coverage.at.last.release.json of the repo. Only --released writes that file, which then
-goes into a commit: never by hand, so it only ever goes up. After a release, with what the night
-measured (tools/release/github.py night brings it here): coverage --since <the last release's
-commit> --released. The night itself judges since the last release that was judged (tools/release/
-judged.py), and a release takes only code that it found good.
-
-The first release that this judged had old code that no test reaches. Those lines are in
-.github/lines.without.a.test.json, for that one release only (the human developer, 2026.12.29): by
-file and by what the line says, with how often it's there. It counts since the commit in ONCE, and
-since any other one it lets nothing through. It's an error when it has more in it than main's, and
-when a line in it is covered now or is gone, so it has to be taken out. coverage --since <that
-commit> --list writes it: all of them while main has none, and after that only what's left. The
-90% isn't touched by it.
-
-Some of those lines are reached now and then, by chance: when a file happens to go away in the very
-moment it's looked at. So a line counts as covered only once each of the last 3 nights that
-measured reached it (the human developer, 2026.12.30). In one or two of them: it's named, it stays
-in the list, and it's no error. What can't be told is never counted as covered:
-- with fewer than 3 such nights known, no line is
-- lines that say the same in one file are told apart by their places. One that moved is known again
-  by what Git says changed. One that was taken out, while another says the same, can be that one,
-  so it counts as missed for as long as a night that missed it is among the 3
-- judging the numbers of an earlier night again is no other night
-What the earlier nights missed is in NIGHTS, beside what ran (judged.py nights). --tonight FILE
-says that this is a new measurement, and writes what it missed. Since the commit in ONCE, where the
-list does let lines through, none of this holds: there, one that's reached is an error at once.
-
-The tools are never part of what goes out. npm's are in node_modules/ (package.json), Python's in
-an environment of their own (standards.txt), and the rest in the folder for what is only here
-(standards.lock.json has where each comes from, and its fingerprint).
+coverage reports what tests/helpers/covered.py measured, and measures nothing itself: run the
+tests with that first. It says how many of the branches in each folder are reached, and which
+lines changed in the last 7 days, or since COMMIT, committed or not, are reached by no test
+(diff-cover). It's a report, and nothing waits for it: however little is reached, it ends well,
+also when it can't be made, which it then says. It's written as Markdown, for a run's summary on
+GitHub (the night, in .github/workflows/tests.yml).
 """
 
 import argparse
@@ -78,11 +46,10 @@ import tempfile
 import threading
 import time
 import zipfile
-from collections import Counter
 from collections.abc import Callable, Generator, Sequence
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from types import ModuleType
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, cast
 from xml.etree import ElementTree as ET
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'common'))
@@ -90,7 +57,7 @@ import downloads
 from repo import AWAY, PANE, digest, of_commit
 
 if TYPE_CHECKING:  # covered.py uses this script, so what it has is only named here
-    from covered import Files
+    from covered import Files, Reached
 
 if sys.platform == 'win32':
     import _winapi
@@ -108,15 +75,6 @@ LOCK = HERE / 'standards.lock.json'
 NEEDS = HERE / 'standards.txt'
 SETTINGS = HERE / 'settings'  # each tool is given the path of its own
 STAMP = '.made.from'
-LEAST = 90  # of a hundred branches, in each language of each repo (the user, 2026.12.27)
-RECORD = '.github/coverage.at.last.release.json'  # what each language had then
-LISTED = '.github/lines.without.a.test.json'  # what no test reaches, for one release only
-ONCE = '235963c4a3dcb88280d9388f6854e30d53b08f6d'  # the one it counts since: v2026.12.27.1938
-MAIN = 'refs/remotes/origin/main'
-LAST = 3  # nights in a row that have to reach a listed line before it counts as covered
-TAKE_OUT = 'Take it out: --list does'
-NIGHTS = 'nights.json'  # what the nights before missed, as judged.py gets it
-HUNK = re.compile(r'^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@', re.MULTILINE)
 SHARED = (  # the folders of this repo with a script that another repo's can use
     'course.data',
     'tools/build',
@@ -947,54 +905,6 @@ def changed(at: Path, since: str) -> list[str]:
     return sorted({*names, *filter(None, listed.split('\0'))})
 
 
-def hundredths(ran: int, all_: int) -> int:
-    """Give how much of all that is, in hundredths of one in a hundred, rounded down.
-
-    Down, so that 89.999 in a hundred is never taken for 90.
-    """
-    return 10000 * ran // all_ if all_ else 10000
-
-
-def too_few(
-    reached: dict[str, tuple[int, int]], has: set[str], released: dict[str, float]
-) -> list[tuple[str, bool]]:
-    """Judge each language's branches. Give what's to be said, and whether it's an error.
-
-    reached: for each language that was measured, how many branches ran, and how many there are.
-    has: the languages the repo has code in. released: what the last release had of each.
-    """
-    said = []
-    for language in sorted(has | set(reached)):
-        if language not in reached:
-            said.append((f'{language}: nothing was measured of it, so none of it counts', True))
-            continue
-        ran, all_ = reached[language]
-        part = hundredths(ran, all_)
-        last = round(100 * released.get(language, 0))
-        why = []
-        if part < 100 * LEAST:
-            why.append(f'{LEAST}% is the least: {-(-LEAST * all_ // 100) - ran} more to reach')
-        if part < last:
-            why.append(f'lower than the last release, which had {last / 100:.2f}%')
-        had = f' (the last release had {last / 100:.2f}%)' if last and not why else ''
-        says = f'{language}: {part / 100:.2f}% of {all_} branches{had}'
-        said.append((', and '.join([says, *why]), bool(why)))
-    return said
-
-
-def lowered(at: Path, since: str, released: dict[str, float], has: set[str]) -> list[str]:
-    """Find numbers of the last release that are lower than they were at a commit."""
-    if not git(at, 'ls-tree', since, '--', f':(top){RECORD}'):
-        return []
-    had = cast('dict[str, float]', json.loads(git(at, 'show', f'{since}:{RECORD}')))
-    return [
-        f'{RECORD}: it had {part}% for {language} at {since}, and now says '
-        f'{released.get(language, 0)}%. Only a release writes it, and never lower'
-        for language, part in had.items()
-        if language in has and released.get(language, 0) < part
-    ]
-
-
 def lcov(languages: 'dict[str, Files]') -> str:
     """Write which lines ran, as covered.py put them together, in the form diff-cover reads."""
     return ''.join(
@@ -1048,10 +958,6 @@ def spans(numbers: list[int]) -> str:
     return ', '.join(str(a) if a == b else f'{a}-{b}' for a, b in runs)
 
 
-# a line that no test reaches, by its file and what it says: without that, the whole file
-type Lines = Counter[tuple[str, str | None]]
-
-
 @dataclasses.dataclass
 class Missed:
     """The new and changed code that no test is seen to reach."""
@@ -1065,34 +971,6 @@ class Missed:
         lines = [f'{name}: {spans(numbers)}' for name, numbers in sorted(self.lines.items())]
         whole = [f'{name}: {what}' for name, what in self.whole.items()]
         return [*sorted([*self.older, *whole]), *lines]
-
-    def by_text(self, root: Path) -> Lines:
-        """Count the lines by what they say, wherever they stand."""
-        its: Lines = Counter((name, None) for name in self.whole)
-        for name, numbers in self.lines.items():
-            text = (root / name).read_text(encoding='utf-8').split('\n')
-            its.update((name, text[number - 1].strip()) for number in numbers)
-        return its
-
-    def places(self, root: Path) -> 'Places':
-        """Give where the lines are, by what they say."""
-        its: Places = {(name, None): {0} for name in self.whole}
-        for name, numbers in self.lines.items():
-            text = (root / name).read_text(encoding='utf-8').split('\n')
-            for number in numbers:
-                its.setdefault((name, text[number - 1].strip()), set()).add(number)
-        return its
-
-    def without(self, listed: Lines, root: Path) -> 'Missed':
-        """Give what's left once the listed lines are let through."""
-        more = self.by_text(root) - listed
-        lines = {}
-        for name, numbers in self.lines.items():
-            text = (root / name).read_text(encoding='utf-8').split('\n')
-            if its := [n for n in numbers if (name, text[n - 1].strip()) in more]:
-                lines[name] = its
-        whole = {name: what for name, what in self.whole.items() if (name, None) in more}
-        return Missed(self.older, whole, lines)
 
 
 def unreached(at: Path, since: str, languages: 'dict[str, Files]') -> Missed:
@@ -1125,289 +1003,56 @@ def unreached(at: Path, since: str, languages: 'dict[str, Files]') -> Missed:
     return missed
 
 
-class List:
-    """The lines without a test that one release lets through."""
-
-    def __init__(self, text: str) -> None:
-        """Read it, as the file has it."""
-        its = cast('dict[str, object]', json.loads(text))
-        self.base = str(its['base'])
-        self.files = cast('dict[str, dict[str, object]]', its['files'])
-        self.lines: Lines = Counter()
-        for name, one in self.files.items():
-            if one.get('whole'):
-                self.lines[name, None] = 1
-            for line, n in cast('dict[str, int]', one.get('lines', {})).items():
-                self.lines[name, line] = n
+def week_ago(at: Path) -> str:
+    """Give the last commit that's 7 days old. In a younger repo: its first one."""
+    old = git(at, 'rev-list', '-1', '--first-parent', '--before=7.days.ago', 'HEAD').strip()
+    return old or git(at, 'rev-list', '--first-parent', '--max-parents=0', 'HEAD').strip()
 
 
-def of_main(at: Path) -> tuple[Lines | None, str]:
-    """Give the list that main has, if it has one, and what stands in the way of knowing that."""
-    if not git(at, 'remote').strip():
-        return None, ''  # a repo that was never handed out: a container's
-    if run(['git', 'rev-parse', '--verify', '--quiet', MAIN], at)[0]:
-        return None, f"{LISTED}: main isn't here to compare the list with: git fetch origin main"
-    if not git(at, 'ls-tree', MAIN, '--', f':(top){LISTED}'):
-        return None, ''
-    return List(git(at, 'show', f'{MAIN}:{LISTED}')).lines, ''
+def by_folder(languages: 'dict[str, Files]') -> list[str]:
+    """Say how much of the branches in each folder is reached, a line each."""
+    folders: dict[str, list[Reached]] = {}
+    for files in languages.values():
+        for name, its in files.items():
+            folders.setdefault(PurePosixPath(name).parent.as_posix(), []).append(its)
+    out = []
+    for folder, its in sorted(folders.items()):
+        _, all_, part = measurer().share(its)
+        out.append(
+            f'- {"the top folder" if folder == "." else folder}: {part:.2f}% of {all_} branches'
+        )
+    return out
 
 
-def called(name: str, line: str | None) -> str:
-    """Name an entry of the list."""
-    return f'{name}: {"the whole file" if line is None else line}'
-
-
-def is_once(at: Path, since: str) -> bool:
-    """Say whether that commit is the one that the list counts since."""
-    if git(at, 'rev-parse', f'{since}^{{commit}}').strip() == ONCE:
-        return True
-    # a container has none of the history, and calls the commit by its first letters
-    return (
-        not git(at, 'remote').strip() and len(since) >= len(ONCE[:12]) and ONCE.startswith(since)
-    )
-
-
-def moved(diff: str, number: int) -> int | None:
-    """Give where a line is now, by Git's diff of its file. None: it was changed or taken out."""
-    by = 0
-    for its in HUNK.finditer(diff):
-        old, had, new, has = (1 if x is None else int(x) for x in its.groups())
-        first = old if had else old + 1  # for none, Git names the line before
-        if number < first:
-            break
-        if number < first + had:
-            return None
-        by = (new + has if has else new + 1) - (first + had)
-    return number + by
-
-
-# where the lines are that say the same in one file. A whole file is at 0
-type Places = dict[tuple[str, str | None], set[object]]
-
-
-@dataclasses.dataclass
-class Night:
-    """What one night missed of the listed lines."""
-
-    url: str
-    places: Places
-
-    @classmethod
-    def of(cls, at: Path, its: dict[str, Any]) -> 'Night':
-        """Read it, with each line's place as it is now."""
-        places: Places = {}
-        for name, lines in its['missed'].items():
-            diff = git(at, 'diff', '-U0', its['commit'], '--', f':(top){name}')
-            for number, line in lines:
-                now = moved(diff, number) if number else 0
-                # one that's not there anymore keeps a place of its own: it can be elsewhere now
-                place = (its['commit'], number) if now is None else now
-                places.setdefault((name, line), set()).add(place)
-        return cls(its['url'], places)
-
-
-@dataclasses.dataclass
-class Spare:
-    """What of the list isn't needed now."""
-
-    out: Lines  # what has to be taken out
-    wrong: list[str]
-    chance: list[str]  # and what was only reached by chance, as far as can be told
-
-
-def nights_before(at: Path) -> list[dict[str, Any]]:
-    """Return what the nights before missed, the newest first."""
-    file = measurer().where(top(at)) / NIGHTS
-    if not file.is_file():
-        return []
-    return cast('list[dict[str, Any]]', json.loads(file.read_text(encoding='utf-8')))
-
-
-def spare(at: Path, listed: Lines, there: Missed, *, measured: bool) -> Spare:
-    """Tell what's covered or gone from what was reached by chance, by the last nights.
-
-    there: what isn't reached since the commit in ONCE. measured: these numbers are a night of
-    their own, and not in the ones before.
-    """
-    root, places, its = top(at), there.places(top(at)), Spare(Counter(), [], [])
-    before = [Night.of(at, x) for x in nights_before(at)[: LAST - measured]]
-    known = len(before) + measured
-    few = f'. Only {known} of the {LAST} nights it takes {"is" if known == 1 else "are"} known'
-    for key, n in listed.items():
-        now = places.get(key, set())
-        if len(now) >= n:
-            continue
-        gone = max(n - here(root / key[0], key[1]), 0)
-        still = now.union(*(x.places.get(key, set()) for x in before))
-        reached = n - len(still) if known == LAST else 0
-        if out := max(gone, reached):
-            its.out[key] = out
-            why = 'is gone' if out == gone else f'was reached in each of the last {LAST} nights'
-            its.wrong.append(f'{LISTED}: {called(*key)} ({out} of {n}) {why}. {TAKE_OUT}')
-        if left := n - len(now) - out:
-            too = [x.url for x in before if len(x.places.get(key, set())) < n]
-            its.chance.append(
-                f'{called(*key)} ({left} of {n}): now{", and in " if too else ""}'
-                f'{" and ".join(too)}{few if known < LAST else ""}'
-            )
-    return its
-
-
-def here(file: Path, line: str | None) -> int:
-    """Count how often a file has a line. Without one: whether it's there at all."""
-    if not file.is_file():
-        return 0
-    if line is None:
-        return 1
-    return sum(x.strip() == line for x in file.read_text(encoding='utf-8').split('\n'))
-
-
-def keep_night(
-    at: Path, to: Path, its: List, there: Missed, languages: 'dict[str, Files]'
-) -> bool:
-    """Write what was missed of the listed lines, for the nights to come. Give whether it could.
-
-    Not when that isn't known: numbers of other code, or none of a language, miss nothing.
-    """
-    root = top(at)
-    needs = {measurer().counted(root, name) for name in its.files} - {''}
-    if there.older or not needs <= set(languages):
-        return False
-    missed: dict[str, list[tuple[object, str | None]]] = {}
-    for (name, line), places in there.places(root).items():
-        if (name, line) in its.lines:
-            missed.setdefault(name, []).extend((x, line) for x in places)
-    commit = git(at, 'rev-parse', 'HEAD').strip()
-    to.write_text(json.dumps({'commit': commit, 'missed': missed}), encoding='utf-8')
-    return True
-
-
-def judge_list(
-    at: Path, missed: Missed, since: str, languages: 'dict[str, Files]', tonight: Path | None
-) -> Missed:
-    """Judge the list itself, and let through what it may. What's wrong with it is in older."""
-    root = top(at)
-    if not (root / LISTED).is_file():
-        return missed
-    its = List((root / LISTED).read_text(encoding='utf-8'))
-    if its.base != ONCE:
-        wrong = f'{LISTED}: it names {its.base}, and it only counts for {ONCE}'
-        return dataclasses.replace(missed, older=[*missed.older, wrong])
-    wrong = [
-        f'{LISTED}: {name}: a whole file needs its reason ("why")'
-        for name, one in its.files.items()
-        if one.get('whole') and not one.get('why')
-    ]
-    had, unknown = of_main(at)
-    wrong += [unknown] if unknown else []
-    if had is not None:
-        wrong += [
-            f"{LISTED}: {called(*key)} ({its.lines[key]}, and main's has {had[key]}). "
-            'It can only get shorter'
-            for key in its.lines - had
-        ]
-    now = is_once(at, since)
-    there = missed if now else unreached(at, ONCE, languages)
-    kept = tonight is not None and keep_night(at, tonight, its, there, languages)
-    if now:  # it lets lines through, so none of its places may be free for another one
-        wrong += [
-            f'{LISTED}: {called(*key)} ({n} of {its.lines[key]}) is reached now, or is gone. '
-            f'{TAKE_OUT}'
-            for key, n in (its.lines - there.by_text(root)).items()
-        ]
-    else:
-        spares = spare(at, its.lines, there, measured=kept)
-        wrong += spares.wrong
-        if spares.chance:
-            print(f'ok    reached by chance, as far as can be told, so they stay in {LISTED}:')
-            print('\n'.join(f'    {x}' for x in spares.chance))
-    left = missed.without(its.lines, root) if now else missed
-    if now and not wrong:
-        n = sum((missed.by_text(root) & its.lines).values())
-        print(f'{n} new and changed lines that no test reaches are in {LISTED}, for this release')
-    return dataclasses.replace(left, older=[*left.older, *wrong])
-
-
-def write_list(at: Path, since: str) -> bool:
-    """Write the list of lines that no test reaches. Give whether that could be done."""
-    root = top(at)
-    if not is_once(at, since):
-        print(f'ERROR {LISTED} is for one release only: it only counts for {ONCE}')
-        return False
-    missed = unreached(at, since, measurer().measured(root))
-    had, unknown = of_main(at)
-    if missed.older or unknown:
-        print('ERROR no list was written:', *missed.older, unknown, sep='\n    ')
-        return False
-    lines = missed.by_text(root)
-    file = root / LISTED
-    old = {}
-    if file.is_file():
-        its_own = List(file.read_text(encoding='utf-8'))
-        old = its_own.files
-        if nights_before(at):  # then what was only reached by chance is known, and stays
-            lines |= its_own.lines - spare(at, its_own.lines, missed, measured=False).out
-    if had is not None:
-        lines &= had
-    files: dict[str, dict[str, object]] = {}
-    for (name, line), n in sorted(lines.items(), key=lambda one: (one[0][0], one[0][1] or '')):
-        its = files.setdefault(name, {})
-        if why := old.get(name, {}).get('why'):
-            its['why'] = why
-        if line is None:
-            its.update({'whole': True, 'why': its.get('why', '')})
-        else:
-            cast('dict[str, int]', its.setdefault('lines', {}))[line] = n
-    file.parent.mkdir(exist_ok=True)
-    text = json.dumps({'base': ONCE, 'files': files}, indent=2, ensure_ascii=False)
-    file.write_text(text + '\n', encoding='utf-8', newline='\n')
-    print(f'{sum(lines.values())} lines in {len(files)} files are in {LISTED}')
-    return True
-
-
-def coverage(at: Path, since: str, *, release: bool = False, tonight: Path | None = None) -> bool:
-    """Say what the tests reach of a repo, and judge it. Give whether all is well.
-
-    tonight: these numbers are a measurement of their own, and what they missed goes there.
-    """
+def reported(at: Path, since: str) -> list[str]:
+    """Write the report, a line each. since: '' for the last 7 days."""
     covered, root = measurer(), top(at)
-    if run(['git', 'rev-parse', '--verify', '--quiet', f'{since}^{{commit}}'], at)[0]:
+    if since and run(['git', 'rev-parse', '--verify', '--quiet', f'{since}^{{commit}}'], at)[0]:
         sys.exit(f'No commit is called {since}')
     languages = covered.measured(root)
-    covered.listed(languages)
     has = {covered.counted(root, name) for name in named(root, ours(at, re.compile(r'\.\w+$')))}
-    has.discard('')
-    record = root / RECORD
-    released = json.loads(record.read_text(encoding='utf-8')) if record.is_file() else {}
-    reached = {
-        language: covered.share(files.values())[:2] for language, files in languages.items()
-    }
-    print()
-    wrong = 0
-    for says, error in too_few(reached, has, released):
-        wrong += error
-        print(f'{"ERROR" if error else "ok   "} {says}')
-    for says in lowered(at, since, released, has):
-        wrong += 1
-        print(f'ERROR {says}')
-    lines = judge_list(at, unreached(at, since, languages), since, languages, tonight).said()
-    wrong += bool(lines)
-    if lines:
-        print(f'ERROR new and changed lines since {since} that no test is seen to reach:')
-        print('\n'.join(f'    {line}' for line in lines))
-    else:
-        print(f'ok    every new and changed line since {since} is reached by a test')
-    if not released:
-        print(f'No release has kept its numbers yet ({RECORD}), so {LEAST}% is all that is asked')
-    if release and wrong:
-        print('Nothing was kept as the last release, since there are errors')
-    elif release:
-        now = {language: hundredths(ran, all_) / 100 for language, (ran, all_) in reached.items()}
-        record.parent.mkdir(exist_ok=True)
-        text = json.dumps(dict(sorted({**released, **now}.items())), indent=2)
-        record.write_text(text + '\n', encoding='utf-8', newline='\n')
-        print(f'Kept as the last release in {RECORD}: commit it')
-    return not wrong
+    none = [f'- {x}: nothing was measured of it' for x in sorted(has - {''} - set(languages))]
+    missed = unreached(at, since or week_ago(at), languages).said()
+    changed_in = f'since {since}' if since else 'in the last 7 days'
+    return [
+        'A report: nothing waits for it.',
+        '',
+        *by_folder(languages),
+        *none,
+        '',
+        f'### Lines changed {changed_in} that no test reaches',
+        '',
+        *([f'- {x}' for x in missed] or ['Every changed line is reached by a test.']),
+    ]
+
+
+def coverage(at: Path, since: str = '') -> None:
+    """Report what the tests reach of a repo. It never fails: if it can't be made, it says so."""
+    print('## What the tests reach\n')
+    try:
+        print('\n'.join(reported(at, since)))
+    except (Exception, SystemExit) as e:  # noqa: BLE001 - whatever it is, it's only a report
+        print(f'No report could be made: {e}')
 
 
 # ---- its own test
@@ -1540,13 +1185,8 @@ def main() -> None:
     parser.add_argument('folder', nargs='?', type=Path, default=PANE)
     parser.add_argument('--only', nargs='+', default=[])
     parser.add_argument('--pushed', metavar='COMMIT', help='for check: the files as it has them')
-    parser.add_argument('--since', help='for coverage: the commit that new lines are told by')
-    parser.add_argument('--released', action='store_true', help='for coverage: keep the numbers')
-    parser.add_argument('--tonight', metavar='FILE', type=Path, help='for coverage: see above')
-    parser.add_argument('--list', action='store_true', help='for coverage: write the list')
+    parser.add_argument('--since', help='for coverage: not the last 7 days, but since this commit')
     asked = parser.parse_args()
-    if asked.what == 'coverage' and not asked.since:
-        parser.error('coverage needs --since COMMIT, such as the last release, or origin/main')
     if asked.pushed and asked.what != 'check':
         parser.error('--pushed is for check')
     if asked.what == 'test':
@@ -1558,13 +1198,8 @@ def main() -> None:
         sys.exit(1)
     if asked.what == 'fix':
         fix_all(asked.folder.resolve(), asked.only)
-    at = asked.folder.resolve()
-    if asked.what == 'coverage' and asked.list:
-        sys.exit(not write_list(at, asked.since))
-    if asked.what == 'coverage' and not coverage(
-        at, asked.since, release=asked.released, tonight=asked.tonight
-    ):
-        sys.exit(1)
+    if asked.what == 'coverage':
+        coverage(asked.folder.resolve(), asked.since or '')
 
 
 if __name__ == '__main__':

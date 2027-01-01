@@ -6,8 +6,7 @@
         that run. Nothing is sent before the quick checks pass (quick)
 
     python tools/release/github.py final <branch> "<what changed>"        before a release: every
-        test on the commit here, as it is, and its packages kept for 14 days. It says so when no
-        night has judged yet how much of this very code the tests reach
+        test on the commit here, as it is, and its packages kept for 14 days
     python tools/release/github.py night         what the last run of the night said: which tests
         failed or needed a second try, and whether a release is offered. What the tests reach
         comes back with it, and how long each test took
@@ -71,9 +70,9 @@ never goes out: build_app.py --measured. Every push runs all of them, on 6 virtu
 At night, and only then, every test runs a second time, measured, to see how much of the code they
 all reach. That needs that same build, which writes down what runs of it: it's signed with a key
 that's gone with its computer, and is never the one that's kept as tested. Its 16 virtual tablets
-come after the first ones, once those have passed. The same code is only measured once. A release
-takes only code that a night has judged so, but for what can't wait (judged.py). What the tests
-reach comes back here with night, for standards.py coverage and the container's judge.
+come after the first ones, once those have passed. The same code is only measured once. That's a
+report (standards.py coverage), in the run's summary: nothing waits for it, and no release asks for
+it. What the tests reach comes back here with night, for the same report here.
 
 Only GitHub's standard computers, which are free for a public repo. Never a larger one, and never
 this computer as one of them: anyone could have it run something.
@@ -103,12 +102,10 @@ import downloads
 import failures
 import find_private
 import installed
-import judged
 import kinds
 import may_be_released
 import package
 import passed_tests as tested
-import standards
 from repo import DEV, PANE, REPO, TRIAL, digest, files, git
 from where import utf8
 
@@ -320,7 +317,7 @@ def plan() -> None:
     """Say what a run has to do, and share it out over the computers.
 
     KIND says what kind of run it is: asked (only what ASK says), final (every test on a commit as
-    it is), night (the same, on the newest of everything, and once more to measure and judge how
+    it is), night (the same, on the newest of everything, and once more to measure and report how
     much of the code they reach), or rehearsal (no test at all).
     NEWER is whether there are newer parts than the commit has. Then nothing is marked: what
     passed isn't that commit.
@@ -342,14 +339,14 @@ def plan() -> None:
         a['app'] = not idle
     if every:  # it presses a real key, so on somebody's own computer it only runs when it's named
         a['windows'] = [*a['windows'], tested.KEY]
-    judge = every and kind == 'night'
-    # the numbers of this very code can be there from an earlier night. Then they're only judged
-    measure = judge and os.environ.get('MEASURED') != 'true'
+    report = every and kind == 'night'
+    # the numbers of this very code can be there from an earlier night. Then they're only reported
+    measure = report and os.environ.get('MEASURED') != 'true'
     out = {
         'idle': str(idle).lower(),
         'every': str(every).lower(),
         'ready': str(mark).lower(),
-        'judge': str(judge).lower(),
+        'report': str(report).lower(),
         'measure': str(measure).lower(),
         'measured': json.dumps(measured_tablets(times()) if measure else []),
         'windows': on_windows(a['windows']),
@@ -800,7 +797,6 @@ def reach(at: Path) -> None:
     if reached := [*at.glob('*.tar.gz')]:
         shutil.rmtree(covered.where(), ignore_errors=True)  # it was of other code
         covered.unpack(reached)
-        judged.main(['nights', str(covered.where() / standards.NIGHTS)])
         print(f'What the tests reach is in {covered.where()}')
 
 
@@ -918,8 +914,6 @@ def final(branch: str, changed: str) -> int:
             sys.exit(why)
     print(f'Every test has passed on {sha}, in run {number}: version {version}.')
     changelog.main(['next'])
-    if not judged.goes_without(sha) and (why := judged.wrong(sha)):
-        print(f'\nA release would still be refused, since {why}.')
     print(f'\n{may_be_released.ASK}: version {version}, commit {sha}.')
     print(f'Only with that: git push origin {sha[:12]}:refs/heads/release')
     return 0

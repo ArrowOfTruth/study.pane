@@ -22,12 +22,17 @@ import org.json.JSONObject
 internal class Docked(private val on: Inside) {
   private val context = on.targetContext
 
-  /** Does all of it. */
+  /** Its book. */
   fun run() {
     lists(context)
     places()
     turns()
     keeps()
+  }
+
+  /** Its vid, and what you type: a test of its own, or one takes too long on a slow computer. */
+  fun others() {
+    lists(context)
     vid()
     follows()
     typed()

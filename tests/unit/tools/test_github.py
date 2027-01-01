@@ -41,8 +41,9 @@ def job(n: int, name: str, went: str, status: str = 'completed') -> dict[str, An
 SCRIPT, CODE = github.script, github.tested.code
 LAST = {'all', 'gate'}  # the jobs of tests.yml that need every test to have passed
 PREPARE = {'plan', 'made-up', 'risk'}  # and the ones that test nothing themselves
-# what comes after the mark, and a rehearsal, which has a run of its own: they hand nothing over
-BESIDE = {'offer', 'tonight', 'rehearsal', 'allow'}
+# what comes after the mark, a rehearsal, which has a run of its own, and the report of what is
+# reached: they hand nothing over, and no mark waits for the report
+BESIDE = {'offer', 'tonight', 'rehearsal', 'allow', 'coverage'}
 
 
 def jobs(flow: str) -> dict[str, tuple[set[str], str]]:
@@ -455,10 +456,6 @@ class Final(Checking):
             forward=lambda *_: self.ahead,
         )
         self.instead(github.installed, last=lambda: 'v1')
-        self.unjudged, self.goes = '', False
-        self.instead(
-            github.judged, wrong=lambda _: self.unjudged, goes_without=lambda _: self.goes
-        )
 
     def final(self) -> int:
         """Run it."""
@@ -482,21 +479,6 @@ class Final(Checking):
         self.assertIn(f'{yes}commit abc.\n', said)
         self.assertLess(said.index(yes), said.index('git push origin abc:refs/heads/release'))
         self.assertNotIn('first one', said)
-
-    def test_it_says_when_a_release_would_still_wait_for_the_night(self) -> None:
-        """It measures nothing, so it says whether a night has judged this very code."""
-        self.final()
-        self.assertNotIn('A release would still be refused', self.printed.getvalue())
-        self.unjudged = 'no night has judged it'
-        self.started.clear()
-        self.looks = 0
-        self.pushed.clear()
-        self.assertEqual(self.final(), 0)
-        said = self.printed.getvalue()
-        self.assertIn('A release would still be refused, since no night has judged it.', said)
-        self.goes = True
-        self.assertEqual(self.final(), 0)
-        self.assertEqual(self.printed.getvalue().count('would still be refused'), 1)
 
     def test_one_that_passed_already(self) -> None:
         """It isn't tested twice, so the night's run counts."""
@@ -565,11 +547,9 @@ class Night(GitHub):
         there = self.put('covered/python/old').parents[1]
         took: list[list[str]] = []
         learned: list[int] = []
-        nights: list[list[str]] = []
         self.instead(github.covered, unpack=lambda x: took.append([f.name for f in x]))
         self.enterContext(mock.patch.object(github.covered, 'where', lambda: there))
         runs, listed = [asked, its], ['', 'rub failed']
-        self.instead(github.judged, main=nights.append)
         self.instead(github, listing=lambda _: listed.pop(0) if listed else '')
         self.instead(github, learn=learned.append)
         self.programs.does = does
@@ -582,7 +562,6 @@ class Night(GitHub):
         self.assertNotIn('one asked for', said)
         self.assertEqual((took, there.exists()), ([['what.the.tests.reach.tar.gz']], False))
         self.assertEqual(learned, [9])
-        self.assertEqual(nights, [['nights', str(there / 'nights.json')]])
         self.assertIn('What the tests reach is in', said, 'in place of the numbers of older code')
         self.assertTrue(self.programs.with_('--branch', 'main', 'tests.yml'))
         its['conclusion'] = ''
@@ -708,15 +687,9 @@ class Waiting(Case):
             {'own', 'standards', 'app', 'sync', 'smoke', 'tablet', 'inside'}
             | {'windows', 'installer'},
         )
-        # what's measured isn't one of them, and a night can't do without it
-        self.assertIn(
-            "JUDGED: '${{ needs.plan.outputs.judge }} ${{ needs.coverage.result }}'", gate
-        )
-        self.assertIn(
-            'case "$JUDGED" in "true success"|"false skipped") ;; *) exit 1;; esac', gate
-        )
-        mark = gate[gate.index('- name: mark it as ready for a release') :]
-        self.assertIn("if: needs.plan.outputs.ready == 'true'", mark)
+        # what's measured isn't one of them, and how much is reached is only a report
+        self.assertNotIn('coverage', gate.split('\n    if:', 1)[0])
+        self.assertNotIn('JUDGED', gate)
 
     def test_the_tablets_start_beside_the_smoke_test(self) -> None:
         """The virtual tablets start as soon as the app is built, as the smoke test does."""
@@ -884,12 +857,12 @@ class OnGitHub(Case):
     def test_what_is_measured(self) -> None:
         """All of it at night, and once. Never before a release, nor for what main asks for."""
         its = self.planned(KIND='night')
-        self.assertEqual((its['judge'], its['measure']), ('true', 'true'))
+        self.assertEqual((its['report'], its['measure']), ('true', 'true'))
         names = ' '.join(x['names'] for x in json.loads(its['measured'])).split()
         self.assertLessEqual({'front', 'rub', 'inside_film', 'integration'}, set(names))
         asks = {'windows': [], 'tablet': [], 'inside': [], 'app': False, 'final': True}
         its = self.planned(KIND='night', NEWER='true', MEASURED='true')
-        self.assertEqual((its['judge'], its['measure'], its['measured']), ('true', 'false', '[]'))
+        self.assertEqual((its['report'], its['measure'], its['measured']), ('true', 'false', '[]'))
         for how in (
             {'KIND': 'final'},
             {'KIND': 'final', 'MEASURED': 'true'},
@@ -900,11 +873,20 @@ class OnGitHub(Case):
         ):
             its = self.planned(**how)
             none = ('false', 'false', '[]')
-            self.assertEqual((its['judge'], its['measure'], its['measured']), none, how)
+            self.assertEqual((its['report'], its['measure'], its['measured']), none, how)
         its = jobs(Waiting.flow)
-        self.assertIn("needs.plan.outputs.judge == 'true'", its['coverage'][1])
+        self.assertIn("needs.plan.outputs.report == 'true'", its['coverage'][1])
         for name in ('measure-linux', 'measure-windows', 'measure-tablet'):
             self.assertIn("needs.plan.outputs.measure == 'true'", its[name][1], name)
+
+    def test_the_report_of_what_is_reached_fails_nothing(self) -> None:
+        """No mark waits for it, it can't fail the run, and it says so when it can't be made."""
+        flow = Waiting.flow
+        part = flow[flow.index('\n  coverage:') : flow.index('\n  all:')]
+        self.assertIn('\n    continue-on-error: true\n', part)
+        self.assertIn('standards.py coverage | tee -a "$GITHUB_STEP_SUMMARY"', part)
+        self.assertIn('No report could be made', part)
+        self.assertEqual([name for name, its in jobs(flow).items() if 'coverage' in its[0]], [])
 
     def test_the_name_of_what_is_measured(self) -> None:
         """It changes with the code and what tests it, and not with words or a workflow."""

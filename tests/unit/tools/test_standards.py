@@ -1,7 +1,7 @@
 """Tests of tools/code.standards/standards.py: getting the tools, and what it says of theirs.
 
 Whether each tool finds a fault is in its own test (standards.py test), which starts them all.
-What coverage judges is tried with the real tools, at the end.
+What coverage reports is tried with the real tools, at the end.
 """
 
 import hashlib
@@ -13,12 +13,13 @@ import subprocess
 import sys
 import tarfile
 import threading
+import time
 import urllib.request
 import zipfile
 from collections.abc import Callable
 from pathlib import Path
 from types import SimpleNamespace
-from typing import cast, override
+from typing import override
 from unittest import mock
 
 import covered
@@ -578,12 +579,14 @@ class Coverage(Case):
         """Write a file of the made-up repo."""
         self.put(f'repo/{name}', text)
 
-    def commit(self, **files: str) -> None:
-        """Commit these files: their names with _ for the dot."""
+    def commit(self, days: int = 0, **files: str) -> None:
+        """Commit these files: their names with _ for the dot. days: how long ago."""
         for name, text in files.items():
             self.write('.'.join(name.rsplit('_', 1)), text)
-        self.git('add', '-A')
-        self.git('commit', '-qm', 'a')
+        when = f'{int(time.time()) - days * 86400} +0000'
+        with mock.patch.dict(os.environ, GIT_COMMITTER_DATE=when):
+            self.git('add', '-A')
+            self.git('commit', '-qm', 'a')
 
     def measure(self, *numbers: int, also: str = '') -> None:
         """Measure from nothing a test that calls the script with these numbers.
@@ -596,106 +599,74 @@ class Coverage(Case):
         self.write('a_tests.py', its)
         self.assertEqual(covered.run(['python', str(self.repo / 'a_tests.py')], self.repo), 0)
 
-    def judged(
-        self, since: str = 'HEAD', *, release: bool = False, tonight: Path | None = None
-    ) -> tuple[bool, str]:
-        """Judge it. Give whether all is well, and what was said."""
+    def report(self, since: str = 'HEAD') -> str:
+        """Give the report."""
         before = len(self.printed.getvalue())
-        well = standards.coverage(self.repo, since, release=release, tonight=tonight)
-        return well, self.printed.getvalue()[before:]
+        standards.coverage(self.repo, since)
+        return self.printed.getvalue()[before:]
 
-    def record(self) -> dict[str, float]:
-        """Return what's kept as the last release's."""
-        file = self.repo / standards.RECORD
-        text = file.read_text(encoding='utf-8') if file.exists() else '{}'
-        return cast('dict[str, float]', json.loads(text))
-
-    def test_one_that_is_fine(self) -> None:
-        """One that is fine: and a release keeps its numbers."""
-        self.commit(a_py=SCRIPT)
-        self.measure(-1, 100)
-        well, said = self.judged()
-        self.assertTrue(well, said)
-        self.assertIn('ok    Python: 100.00% of 20 branches\n', said)
-        self.assertIn('ok    every new and changed line since HEAD is reached by a test', said)
-        self.assertIn('No release has kept its numbers yet', said)
-        self.assertEqual(self.record(), {}, 'only a release writes it')
-        self.assertTrue(self.judged(release=True)[0])
-        self.assertEqual(self.record(), {'Python': 100.0})
-        self.assertIn('(the last release had 100.00%)', self.judged()[1])
-
-    def test_under_90(self) -> None:
-        """Under 90: and no release keeps that."""
+    def test_how_much_is_reached_of_each_folder(self) -> None:
+        """Each folder's branches, however few they are, and nothing is an error."""
         self.commit(a_py=SCRIPT)
         self.measure(100)
-        well, said = self.judged(release=True)
-        self.assertFalse(well, said)
-        self.assertIn(
-            'ERROR Python: 50.00% of 20 branches, and 90% is the least: 8 more to reach', said
-        )
-        self.assertIn('Nothing was kept', said)
-        self.assertEqual(self.record(), {})
+        said = self.report()
+        self.assertIn('- the top folder: 50.00% of 20 branches\n', said)
+        self.assertIn('Every changed line is reached by a test.', said)
+        self.assertNotIn('ERROR', said)
 
-    def test_lower_than_the_last_release(self) -> None:
-        """Lower than the last release, though over 90."""
-        self.commit(a_py=ONE_WAY_MORE)
-        self.write(standards.RECORD, '{"Python": 100.0}\n')
-        self.git('add', '-A')
-        self.git('commit', '-qm', 'released')
-        self.measure(-1, 100)
-        well, said = self.judged()
-        self.assertFalse(well, said)
-        self.assertIn(
-            'ERROR Python: 95.45% of 22 branches, and lower than the last release, '
-            'which had 100.00%',
-            said,
-        )
-        # and lowering what's kept doesn't get it through
-        self.write(standards.RECORD, '{"Python": 90.0}\n')
-        well, said = self.judged()
-        self.assertFalse(well, said)
-        self.assertIn('it had 100.0% for Python at HEAD, and now says 90.0%', said)
-
-    def test_a_changed_line_that_no_test_reaches(self) -> None:
-        """A changed line that no test reaches, committed or not."""
+    def test_a_night_with_a_line_that_no_test_reaches(self) -> None:
+        """It passes, and the report names the line. Committed or not."""
         self.commit(a_py=SCRIPT)
         self.write('a.py', SCRIPT + '\n\ndef g():\n    return 1\n')
         self.write('b.py', 'def h():\n    return 2\n')  # new, and nothing ran it
         self.measure(-1, 100)
-        well, said = self.judged()
-        self.assertFalse(well, said)
-        self.assertIn('ok    Python: 100.00% of 20 branches\n', said)
-        self.assertIn('    a.py: 26\n    b.py: 1-2\n', said)
+        words = ['standards.py', 'coverage', str(self.repo), '--since', 'HEAD']
+        self.instead(standards, get=lambda **_: None)
+        with mock.patch.object(sys, 'argv', words):
+            standards.main()  # it ends with no error
+        self.assertIn('- a.py: 26\n- b.py: 1-2\n', self.printed.getvalue())
         self.git('add', 'a.py', 'b.py')
         self.git('commit', '-qm', 'more')
-        self.assertIn('    a.py: 26\n    b.py: 1-2\n', self.judged('HEAD~1')[1])
-        self.assertTrue(self.judged('HEAD')[0], 'nothing is new since this commit')
+        self.assertIn('- a.py: 26\n- b.py: 1-2\n', self.report('HEAD~1'))
+        self.assertNotIn('a.py: 26', self.report(), 'nothing is new since this commit')
+
+    def test_what_changed_in_the_last_7_days(self) -> None:
+        """Without a commit to count from: what changed in the last 7 days."""
+        old = '\n\ndef g():\n    return 1\n'
+        self.commit(30, a_py=SCRIPT + old)
+        self.commit(1, a_py=SCRIPT + old + '\n\ndef h():\n    return 1\n')
+        self.measure(-1, 100)
+        said = self.report('')
+        self.assertIn('Lines changed in the last 7 days that no test reaches', said)
+        self.assertIn('- a.py: 30\n', said)
+        self.assertNotIn('26', said.split('### ')[1], 'that one is 30 days old')
+
+    def test_a_repo_younger_than_7_days(self) -> None:
+        """Then since its first commit."""
+        self.commit(a_py=SCRIPT)
+        self.commit(a_py=SCRIPT + '\n\ndef g():\n    return 1\n')
+        self.measure(-1, 100)
+        self.assertIn('- a.py: 26\n', self.report(''))
 
     def test_numbers_of_older_code(self) -> None:
         """Numbers of older code say nothing about a line that changed since."""
         self.commit(a_py=SCRIPT)
         self.measure(-1, 100)
         self.write('a.py', SCRIPT.replace('n += 1', 'n += 2'))
-        well, said = self.judged()
-        self.assertFalse(well, said)
-        self.assertIn('a.py: the numbers are not of the code as it is now', said)
+        self.assertIn('a.py: the numbers are not of the code as it is now', self.report())
 
     def test_what_nothing_measures(self) -> None:
         """A language that nothing measures is not taken for reached."""
         self.commit(a_py=SCRIPT, b_js='export const b = 1;\n')
         self.measure(-1, 100)
-        well, said = self.judged()
-        self.assertFalse(well, said)
-        self.assertIn('ERROR JavaScript: nothing was measured of it', said)
+        self.assertIn('- JavaScript: nothing was measured of it\n', self.report())
 
     def test_a_script_that_coverage_py_passes_over(self) -> None:
         """A new script that no number names, such as one with a dot in its name, is said."""
         self.commit(a_py=SCRIPT)
         self.write('c.d.py', 'x = 1\n')
         self.measure(-1, 100)
-        well, said = self.judged()
-        self.assertFalse(well, said)
-        self.assertIn('c.d.py: nothing was measured of it', said)
+        self.assertIn('c.d.py: nothing was measured of it', self.report())
 
     def test_a_script_in_no_measured_folder(self) -> None:
         """A new script in a folder of the pane's that isn't measured is said."""
@@ -717,10 +688,18 @@ class Coverage(Case):
         self.commit(a_py=SCRIPT)
         self.stops('diff-cover said nothing', standards.diff_cover, self.repo, 'nothing', '')
 
-    def test_a_commit_that_is_not_there(self) -> None:
-        """A commit that is not there."""
+    def test_a_report_that_cannot_be_made(self) -> None:
+        """It says so, and fails nothing."""
         self.commit(a_py=SCRIPT)
-        self.stops('No commit is called nothing', standards.coverage, self.repo, 'nothing')
+        self.assertIn(
+            'No report could be made: No commit is called nothing', self.report('nothing')
+        )
+
+        def broken(*_: object) -> object:
+            raise OSError('the disk is full')
+
+        self.instead(covered, measured=broken)
+        self.assertIn('No report could be made: the disk is full', self.report())
 
     def test_a_renamed_file_has_no_new_lines(self) -> None:
         """A file that's only renamed has no new line: nor one with lines only taken out."""
@@ -734,325 +713,12 @@ class Coverage(Case):
         """Line numbers in few words."""
         self.assertEqual(standards.spans([8, 3, 5, 6, 7, 10]), '3, 5-8, 10')
 
-    # ---- the list of lines without a test, which counts for one release
-
-    def listing(self) -> str:
-        """Make a repo with two such lines, both listed. Return the commit the list counts for."""
-        self.commit(a_py=SCRIPT)
-        base = self.asked('rev-parse', 'HEAD')
-        self.instead(standards, ONCE=base)
-        self.write('a.py', SCRIPT + UNTESTED)
-        self.measure(-1, 100)
-        self.assertTrue(standards.write_list(self.repo, base))
-        return base
-
-    def asked(self, *a: str) -> str:
-        """Ask Git something of the made-up repo. Return its answer."""
-        return standards.git(self.repo, *a).strip()
-
-    def its(self) -> dict[str, dict[str, dict[str, int]]]:
-        """Return the files in the list."""
-        text = (self.repo / standards.LISTED).read_text(encoding='utf-8')
-        return cast('dict[str, dict[str, dict[str, int]]]', json.loads(text)['files'])
-
-    def relist(self, base: str, **files: object) -> None:
-        """Write a list by hand: the files' names with _ for the dot."""
-        its = {name.replace('_', '.'): one for name, one in files.items()}
-        self.write(standards.LISTED, json.dumps({'base': base, 'files': its}))
-
-    def refused(self, says: str, since: str) -> None:
-        """See that it's refused, and why."""
-        well, said = self.judged(since)
-        self.assertFalse(well, said)
-        self.assertIn(says, said)
-
-    def test_listed_lines_pass_for_one_release(self) -> None:
-        """Lines in the list pass, wherever they stand, and no others."""
-        base = self.listing()
-        self.assertEqual(self.its(), {'a.py': {'lines': {'return 1': 2}}})
-        well, said = self.judged(base)
-        self.assertTrue(well, said)
-        self.assertIn('2 new and changed lines that no test reaches are in', said)
-        # an edit above them doesn't matter
-        self.write('a.py', SCRIPT.replace('\n', '\n\n\n', 1) + UNTESTED)
-        self.measure(-1, 100)
-        self.assertTrue(self.judged(base)[0])
-        # one more of the same, or another one
-        for more in ('\n\ndef k():\n    return 1\n', '\n\ndef k():\n    return 3\n'):
-            self.write('a.py', SCRIPT + UNTESTED + more)
-            self.measure(-1, 100)
-            self.refused('that no test is seen to reach:\n    a.py: ', base)
-
-    def test_a_listed_line_that_is_reached_or_gone(self) -> None:
-        """A listed line that a test reaches now, or that's gone, has to be taken out."""
-        base = self.listing()
-        self.write('a.py', SCRIPT + UNTESTED + '\n\ng()\n')
-        self.measure(-1, 100)
-        self.refused('a.py: return 1 (1 of 2)', base)
-        self.write('a.py', SCRIPT)
-        self.measure(-1, 100)
-        self.refused('a.py: return 1 (2 of 2)', base)
-        self.assertTrue(standards.write_list(self.repo, base))
-        self.assertEqual(self.its(), {})
-        self.assertTrue(self.judged(base)[0])
-
-    def test_a_list_for_an_earlier_base(self) -> None:
-        """Against any later base the list lets nothing through, and still may only shrink."""
-        base = self.listing()
-        self.git('add', '-A')
-        self.git('commit', '-qm', 'released')
-        self.assertTrue(self.judged('HEAD')[0], 'nothing changed since')
-        self.write('a.py', SCRIPT + UNTESTED + '\n\ndef k():\n    return 1\n')
-        self.measure(-1, 100)
-        self.refused('that no test is seen to reach:\n    a.py: 34', 'HEAD')
-        # nor does a list that names the later one
-        self.relist(self.asked('rev-parse', 'HEAD'), a_py={'lines': {'return 1': 3}})
-        self.refused(f'it only counts for {base}', 'HEAD')
-        self.assertFalse(standards.write_list(self.repo, 'HEAD'), 'only for that one release')
-
-    def test_a_list_that_grew(self) -> None:
-        """A list with more in it than main's, once main has one."""
-        base = self.listing()
-        self.git('remote', 'add', 'origin', 'nowhere')
-        self.refused("main isn't here to compare the list with", base)
-        self.git('update-ref', 'refs/remotes/origin/main', base)
-        self.assertTrue(self.judged(base)[0], 'main has none yet')
-        self.git('add', '-A')
-        self.git('commit', '-qm', 'listed')
-        self.git('update-ref', 'refs/remotes/origin/main', 'HEAD')
-        self.assertTrue(self.judged(base)[0], 'as long as it was')
-        self.write('a.py', SCRIPT + UNTESTED + '\n\ndef k():\n    return 1\n')
-        self.measure(-1, 100)
-        self.relist(base, a_py={'lines': {'return 1': 3}})
-        self.refused("a.py: return 1 (3, and main's has 2)", base)
-        # and writing it anew adds nothing either
-        self.assertTrue(standards.write_list(self.repo, base))
-        self.assertEqual(self.its(), {'a.py': {'lines': {'return 1': 2}}})
-        self.refused('that no test is seen to reach:\n    a.py: ', base)
-
-    def test_a_whole_file_in_the_list(self) -> None:
-        """A file that nothing measures needs its reason in the list."""
-        base = self.listing()
-        self.write('c.d.py', 'x = 1\n')
-        self.measure(-1, 100)
-        self.refused('c.d.py: nothing was measured of it', base)
-        self.assertTrue(standards.write_list(self.repo, base))
-        self.refused('c.d.py: a whole file needs its reason', base)
-        both = {'a_py': {'lines': {'return 1': 2}}}
-        self.relist(base, **both, c_d_py={'whole': True, 'why': 'It only starts it'})
-        well, said = self.judged(base)
-        self.assertTrue(well, said)
-        self.assertTrue(standards.write_list(self.repo, base))
-        self.assertEqual(self.its()['c.d.py'], {'whole': True, 'why': 'It only starts it'})
-
-    def test_a_list_does_not_help_the_90(self) -> None:
-        """The list changes nothing about the 90%, nor about numbers of older code."""
-        base = self.listing()
-        self.measure(100)
-        self.refused('ERROR Python: 50.00% of 20 branches', base)
-        self.measure(-1, 100)
-        self.write('a.py', SCRIPT.replace('n += 1', 'n += 2') + UNTESTED)
-        self.refused('a.py: the numbers are not of the code as it is now', base)
-        self.assertFalse(standards.write_list(self.repo, base), 'nor is a list made of those')
-        self.assertIn('ERROR no list was written:', self.printed.getvalue())
-
-    # ---- a listed line that's reached by chance: the last three nights that measured
-
-    def released(self, *, real: bool = False) -> str:
-        """Release what has two listed lines, g's and h's. Return that commit.
-
-        real: each night measures. That takes seconds, so else it's only worked out what it'd miss.
-        """
-        self.nights: list[dict[str, object]] = []
-        self.real, self.also = real, ''
-        self.listing()
-        if not real:
-            its = covered.measured(self.repo)
-            self.instead(covered, measured=lambda _: its, listed=lambda _: None)
-            self.instead(standards, unreached=self.worked_out, too_few=lambda *_: [])
-        self.git('add', '-A')
-        self.git('commit', '-qm', 'released')
-        return self.asked('rev-parse', 'HEAD')
-
-    def worked_out(self, at: Path, since: str, _: object) -> standards.Missed:
-        """Find each line that returns a number, in a new function that nothing calls."""
-        had, name, lines = standards.git(at, 'show', f'{since}:a.py'), '', []
-        text = (at / 'a.py').read_text(encoding='utf-8').splitlines()
-        for number, line in enumerate(text, 1):
-            if line.startswith('def '):
-                name = line[4]
-            elif line == '    return 1' and name not in self.also and f'def {name}(' not in had:
-                lines.append(number)
-        return standards.Missed([], {}, {'a.py': lines} if lines else {})
-
-    def night(self, since: str, also: str = '') -> tuple[bool, str]:
-        """Have a night measure and judge what's there, with these functions reached as well."""
-        self.git('add', '-A')
-        self.git('commit', '-qm', 'more', '--allow-empty')
-        self.also = also
-        if self.real:
-            self.measure(-1, 100, also=also)
-        self.earlier()
-        tonight = self.folder / 'tonight.json'
-        tonight.unlink(missing_ok=True)
-        went = self.judged(since, tonight=tonight)
-        its = json.loads(tonight.read_text(encoding='utf-8'))
-        self.assertEqual(its['commit'], self.asked('rev-parse', 'HEAD'))
-        self.nights.insert(0, {**its, 'url': f'night {len(self.nights) + 1}'})
-        return went
-
-    def earlier(self) -> None:
-        """Put the earlier nights where judged.py puts them."""
-        self.put(f'ran/{standards.NIGHTS}', json.dumps(self.nights))
-
-    def fine(self, went: tuple[bool, str], *says: str) -> None:
-        """See that nothing is wrong, and that this is said."""
-        self.assertTrue(went[0], went[1])
-        for one in says:
-            self.assertIn(one, went[1])
-
-    def wrong(self, went: tuple[bool, str], says: str) -> None:
-        """See that it's an error, and why."""
-        self.assertFalse(went[0], went[1])
-        self.assertIn(says, went[1])
-
-    def test_a_listed_line_reached_now_and_then(self) -> None:
-        """Reached in one or two of the last three nights: it's named, and it's no error."""
-        since = self.released()
-        few = 'a.py: return 1 (1 of 2): now. Only 1 of the 3 nights it takes is known'
-        self.fine(self.night(since, 'g'), 'reached by chance', few)
-        self.assertNotIn('by chance', self.night(since)[1], 'both are missed, as listed')
-        self.fine(self.night(since, 'g'), 'a.py: return 1 (1 of 2): now, and in night 1\n')
-        self.fine(self.night(since, 'g'), 'a.py: return 1 (1 of 2): now, and in night 3\n')
-
-    def test_a_listed_line_reached_three_nights_in_a_row(self) -> None:
-        """Then it's covered, and an error until it's off the list."""
-        since = self.released(real=True)
-        self.fine(self.night(since, 'g'))
-        self.fine(self.night(since, 'g'), 'Only 2 of the 3 nights')
-        covered_now = 'a.py: return 1 (1 of 2) was reached in each of the last 3 nights'
-        self.wrong(self.night(since, 'g'), covered_now)
-        self.wrong(self.night(since, 'gh'), covered_now)
-        self.earlier()
-        self.assertTrue(standards.write_list(self.repo, standards.ONCE))
-        self.assertEqual(self.its(), {'a.py': {'lines': {'return 1': 1}}}, "h's was by chance")
-        self.fine(self.night(since, 'g'))
-
-    def test_another_line_each_night(self) -> None:
-        """Lines that say the same are told apart: none of them was reached each time."""
-        since = self.released()
-        for one in 'ghgh':
-            self.fine(self.night(since, one), 'by chance')
-
-    def test_a_line_that_is_not_listed_never_gets_through(self) -> None:
-        """Not in the place of a listed one that's reached, nor for having been reached once."""
-        since = self.released()
-        self.fine(self.night(since, 'g'))
-        self.write('a.py', SCRIPT + UNTESTED + '\n\ndef k():\n    return 1\n')
-        new = 'that no test is seen to reach:\n    a.py: 34'
-        self.wrong(self.night(since, 'g'), new)
-        self.wrong(self.night(since, 'g'), new)
-        self.fine(self.night(since, 'gk'))
-        self.wrong(self.night(since, 'gh'), new)
-        # nor by adding it to the list
-        self.git('remote', 'add', 'origin', 'nowhere')
-        self.git('update-ref', 'refs/remotes/origin/main', since)
-        self.relist(standards.ONCE, a_py={'lines': {'return 1': 3}})
-        for says in ('\n    a.py: 34\n', "a.py: return 1 (3, and main's has 2)"):
-            self.wrong(self.night(since, 'g'), says)
-
-    def test_the_nights_do_not_help_since_the_list_began(self) -> None:
-        """Where the list lets lines through, one that's reached is an error at once, as ever."""
-        since = self.released()
-        self.fine(self.night(since, 'g'))
-        self.write('a.py', SCRIPT + UNTESTED + '\n\ndef k():\n    return 1\n')
-        self.wrong(self.night(standards.ONCE, 'gk'), 'a.py: return 1 (1 of 2) is reached now')
-
-    def test_code_that_changed_between_the_nights(self) -> None:
-        """A line is known again where it moved to. What can't be told isn't covered."""
-        since = self.released()
-        self.fine(self.night(since, 'g'))
-        self.write('a.py', SCRIPT.replace('\n', '\n\n\n', 1) + UNTESTED)
-        self.fine(self.night(since, 'g'))
-        self.wrong(self.night(since, 'g'), 'each of the last 3 nights')
-
-    def test_a_line_that_was_written_anew(self) -> None:
-        """One of the same words in another place can be the one that was missed."""
-        since = self.released()
-        self.fine(self.night(since))
-        others = ''.join(f'def {x}():\n    return 1\n\n\n' for x in 'km')
-        self.write('a.py', SCRIPT.replace('def f', f'{others}def f', 1))
-        for _ in range(2):
-            self.fine(self.night(since, 'km'), 'a.py: return 1 (2 of 2): now')
-        self.wrong(self.night(since, 'km'), '(2 of 2) was reached in each of the last 3 nights')
-
-    def test_a_line_that_is_gone(self) -> None:
-        """That's plain from the code itself, so it takes no other night."""
-        since = self.released()
-        self.write('a.py', SCRIPT + '\n\ndef g():\n    return 1\n')
-        self.wrong(self.night(since), 'a.py: return 1 (1 of 2) is gone')
-
-    def test_the_same_numbers_are_no_other_night(self) -> None:
-        """Judging what an earlier night measured counts for nothing."""
-        since = self.released()
-        for _ in range(2):
-            self.fine(self.night(since, 'g'))
-        self.earlier()
-        self.fine(self.judged(since), 'Only 2 of the 3 nights')
-
-    def test_numbers_that_say_nothing_are_not_kept(self) -> None:
-        """A night with numbers of other code, or of no code, would have reached every line."""
-        since = self.released(real=True)
-        tonight = self.folder / 'tonight.json'
-        self.write('a.py', SCRIPT + UNTESTED + '\n\nx = 1\n')
-        self.wrong(self.judged(since, tonight=tonight), 'not of the code as it is now')
-        self.assertFalse(tonight.exists())
-        shutil.rmtree(self.folder / 'ran')
-        self.wrong(self.judged(since, tonight=tonight), 'nothing was measured of it')
-        self.assertFalse(tonight.exists())
-
-    def test_a_listed_file_that_is_measured_now(self) -> None:
-        """A whole file counts as a line does."""
-        since = self.released()
-        lines = {'a_py': {'lines': {'return 1': 2}}}
-        whole = {'whole': True, 'why': 'x'}
-        self.relist(standards.ONCE, a_py={**lines['a_py'], **whole})
-        self.fine(self.night(since), 'a.py: the whole file (1 of 1): now. Only 1')
-        self.relist(standards.ONCE, **lines, b_py=whole)
-        self.wrong(self.night(since), 'b.py: the whole file (1 of 1) is gone')
-
-    def test_where_a_line_moved_to(self) -> None:
-        """By Git's own words for what changed."""
-        diff = '--- a/x\n+++ b/x\n@@ -2,0 +3,2 @@\n+a\n+b\n@@ -5,2 +7 @@\n-@@ -1 +9 @@\n-c\n+d\n'
-        diff += '@@ -9 +9,0 @@\n-e\n'
-        moved = {n: standards.moved(diff, n) for n in range(1, 11)}
-        self.assertEqual(
-            moved, {1: 1, 2: 2, 3: 5, 4: 6, 5: None, 6: None, 7: 8, 8: 9, 9: None, 10: 10}
-        )
-        self.assertEqual(standards.moved('', 7), 7)
-
     def test_how_it_is_started(self) -> None:
-        """How it is started."""
-        asked: list[tuple[Path, str, bool]] = []
-
-        def judge(at: Path, since: str, *, release: bool, tonight: Path | None) -> bool:
-            asked.append((at, since, release))
-            self.assertIsNone(tonight)
-            return not release
-
-        self.instead(standards, get=lambda **_: None, coverage=judge)
-        words = ['standards.py', 'coverage', str(self.repo), '--since', 'main']
-        with mock.patch.object(sys, 'argv', words):
-            standards.main()
-        with mock.patch.object(sys, 'argv', [*words, '--released']):
-            self.stops('1', standards.main)
-        self.instead(standards, write_list=lambda _, since: since == 'main')
-        with mock.patch.object(sys, 'argv', [*words, '--list']):
-            self.stops('False', standards.main)  # nothing went wrong
-        self.assertEqual(asked, [(self.repo, 'main', False), (self.repo, 'main', True)])
-        with (
-            mock.patch.object(sys, 'argv', words[:3]),
-            mock.patch('sys.stderr', io.StringIO()) as said,
-        ):
-            self.stops('2', standards.main)
-        self.assertIn('coverage needs --since', said.getvalue())
+        """How it is started: also without a commit to count from."""
+        asked: list[tuple[Path, str]] = []
+        self.instead(standards, get=lambda **_: None, coverage=lambda *a: asked.append(a))
+        words = ['standards.py', 'coverage', str(self.repo)]
+        for more in ([], ['--since', 'main']):
+            with mock.patch.object(sys, 'argv', [*words, *more]):
+                standards.main()
+        self.assertEqual(asked, [(self.repo, ''), (self.repo, 'main')])
