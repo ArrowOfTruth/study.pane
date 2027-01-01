@@ -36,7 +36,7 @@ export interface YoursDevice {
   readonly say: (text: string) => void;
   /** What of a kind couldn't be written yet, as JSON, or ''. */
   readonly held: (kind: string) => string;
-  /** Has that wait, for every page, while the app runs. '': nothing does. */
+  /** Has that wait, for every page, until it's written. '': nothing does. */
   readonly hold: (kind: string, changes: string) => void;
 }
 
