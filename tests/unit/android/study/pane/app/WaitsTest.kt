@@ -170,13 +170,41 @@ internal class WaitsTest {
 
   @Test
   fun `a folder that can't be made is no different`() {
-    folder.writeText("in the way")
+    folder.writeText(IN_THE_WAY)
     val its = started()
     its.hold(kind = NOTES, changes = text(KITE to "a"))
     assertEquals(text(KITE to "a"), its.held(NOTES))
     check(folder.delete())
     its.hold(kind = CARDS, changes = text(KITE to "b")) // anything that comes next takes it along
     assertEquals(text(KITE to "a"), started().held(NOTES))
+  }
+
+  @Test
+  fun `what the disk doesn't let go of is tried again each time it's asked`() {
+    val its = started()
+    its.hold(kind = NOTES, changes = text(KITE to "a"))
+    val (note) = all()
+    // a folder with something in it can't be deleted
+    check(note.delete() && File(note, IN_THE_WAY).mkdirs())
+    its.hold(kind = NOTES, changes = "")
+    assertTrue(note.exists())
+    check(File(note, IN_THE_WAY).delete())
+    assertEquals("", its.held(NOTES))
+    assertTrue(!note.exists(), "asked for, before anything newer is written")
+    disk.asked.clear()
+    its.held(NOTES)
+    assertEquals(emptyList<String>(), disk.asked, "and then no more")
+  }
+
+  @Test
+  fun `a folder that can be made later has its own name on the disk too`() {
+    folder.writeText(IN_THE_WAY)
+    val its = started()
+    its.hold(kind = NOTES, changes = text(KITE to "a"))
+    check(folder.delete())
+    disk.asked.clear()
+    its.hold(kind = NOTES, changes = text(KITE to "a"))
+    assertEquals("the names in ${files.toFile().name}", disk.asked.first())
   }
 
   @Test
@@ -199,6 +227,7 @@ internal class WaitsTest {
     const val FIRST = "first.1"
     const val ANSWERS = "answers"
     const val NOTES = "notes"
+    const val IN_THE_WAY = "in the way"
     const val CARDS = "cards"
     const val PROGRESS = "progress"
     const val TAKEN = "taken"

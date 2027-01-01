@@ -42,12 +42,16 @@ internal class Waits(private val folder: File, private val disk: Disk) {
    */
   private var newest = 0L
 
+  /** What was written, and that the disk didn't let go of yet. */
+  private val left = mutableSetOf<File>()
+
   /** Whether the disk has the name of the folder itself. */
   private var isThere = false
 
   /** Gives what of a kind waits, oldest first, by what it's of: as JSON, or nothing. */
   @Synchronized
   fun held(kind: String): String {
+    letGo()
     val its = all.filterKeys { it.kind == kind }
     if (its.isEmpty()) return ""
     return JSONObject(its.entries.associate { (key, one) -> key.of to one.what }).toString()
@@ -57,7 +61,10 @@ internal class Waits(private val folder: File, private val disk: Disk) {
   @Synchronized
   fun hold(kind: String, changes: String) {
     val now = if (changes.isEmpty()) JSONObject() else JSONObject(changes)
-    for (key in all.keys.filter { it.kind == kind && !now.has(it.of) }) drop(key)
+    for (key in all.keys.filter { it.kind == kind && !now.has(it.of) }) {
+      all.remove(key)?.let { left += it.file }
+    }
+    letGo()
     for (of in now.keys()) {
       val key = Of(kind, of)
       val what = now.getString(of)
@@ -82,7 +89,7 @@ internal class Waits(private val folder: File, private val disk: Disk) {
     val part = File(folder, one.file.name + TMP)
     val its = JSONObject().put("kind", key.kind).put("of", key.of).put("what", one.what)
     try {
-      folder.mkdirs()
+      if (!folder.isDirectory && !folder.mkdirs()) throw IOException("can't make $folder")
       if (!isThere) folder.parentFile?.let(disk::settleNames)
       isThere = true
       part.writeText(its.toString())
@@ -96,13 +103,18 @@ internal class Waits(private val folder: File, private val disk: Disk) {
     }
   }
 
-  /** It's in its place. If it's still here after a crash, it's put there again: that's no harm. */
-  private fun drop(key: Of) {
-    val one = all.remove(key) ?: return
-    if (!one.file.exists()) return
+  /**
+   * Deletes what's in its place by now. After a start it would be put there again, and an older
+   * note could go over a newer one. So what the disk doesn't let go of is tried each time a page
+   * asks, which is also before it writes anything newer.
+   */
+  private fun letGo() {
+    if (left.isEmpty()) return
     try {
-      one.file.delete()
+      val gone = left.filter { it.delete() || !it.exists() }
+      if (gone.isEmpty()) throw IOException("${left.size} can't be deleted")
       disk.settleNames(folder)
+      left -= gone.toSet()
     } catch (e: IOException) {
       Log.w("pane", "what was written may come again", e)
     }

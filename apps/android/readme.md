@@ -31,6 +31,7 @@ Waiting for the disk takes a few ms, and far longer while the disk has much to d
 | `Paper.keep`, the names in the folder of what isn't saved yet | in the back | nothing | nothing |
 | `Unsaved`, a save that couldn't get into its place | main as a wksht opens, a sync's, or a save's | no wait: `Saves.put` did | `Store.lock` |
 | `Store.keep`, this device's progress | the page's own, not main | `keeping` | `keeping`, `Store.lock` |
+| `Waits`, what you made that can't be in its place yet | the page's own, not main | its own | its own |
 | `Store.add`, what another app shares | in the back | nothing | `Store.lock` |
 | `Pass`, what comes from OneDrive | a sync's | nothing | `Store.lock`, on main for the wksht that's open |
 | `Kept.ahead`, the copy of a wksht that's replaced | a sync's, or in the back | nothing | `Store.lock` and `Kept`'s own, on main for the wksht that's open |
