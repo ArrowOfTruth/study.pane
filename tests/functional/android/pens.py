@@ -381,6 +381,19 @@ def stays_late() -> None:
     assert same(page, was, head), 'words are marked that the highlighter never came near'
 
 
+def has_ended(app: str) -> bool:
+    """Whether the app with this process number has ended, and Android has dealt with that.
+
+    Android hears of it only after the process is gone, and a busy tablet takes up to a second
+    more. A wksht opened before then gets the screen of the app that ended. That one goes away
+    right after, and the home screen stays.
+    """
+    if app in sh(f'pidof {APP}; true').split():
+        return False
+    screens = sh('dumpsys activity activities')
+    return 'ACTIVITY MANAGER ACTIVITIES' in screens and f' {app}:{APP}/' not in screens
+
+
 def dies() -> None:
     """End the app at any moment of the save that leaving it begins.
 
@@ -400,7 +413,7 @@ def dies() -> None:
         whole()
         app = sh(f'pidof {APP}').strip()
         sh(f'input keyevent HOME; sleep {after}; kill -9 {app}')
-        until(lambda app=app: app not in sh(f'pidof {APP}; true').split(), 'the end of the app')
+        until(lambda app=app: has_ended(app), 'the end of the app')
         now = {row: there(row) for row in rows}
         assert all(now.values()), f'ended after {after} s, what was saved before is gone: {now}'
         opened()  # one that was whole, but not in its place yet, gets there now
