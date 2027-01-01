@@ -1,8 +1,11 @@
 package study.pane.app
 
 import android.content.Context
+import android.system.Os
 import java.io.File
 import java.nio.file.Path
+import java.util.concurrent.FutureTask
+import kotlin.concurrent.thread
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -105,15 +108,79 @@ internal class KeptTest {
     assertEquals("two", Kept.all(context).single().file.readText())
   }
 
+  /** Gives what's half done in there. */
+  private fun half() = Kept.dir(context).list().orEmpty().filter { it.endsWith(".tmp") }
+
+  @Test
+  fun `what's saved right as another one is put back is what's kept, however often that is`() {
+    val here = File(Store.here(context), PATH)
+    here.makeFolder()
+    here.writeText(WRITTEN)
+    for (most in listOf(1, Int.MAX_VALUE)) {
+      put("put back $most")
+      val one = Kept.all(context).first()
+      var n = 0
+      val isBack =
+        held({ Kept.back(context, one) }) {
+          if (n < most && "put back" !in here.readText()) here.writeText("$WRITTEN $most ${++n}")
+        }
+      assertTrue(isBack && n > 0)
+      assertEquals("put back $most", here.readText())
+      assertEquals("$WRITTEN $most $n", Kept.all(context).first().file.readText())
+      assertEquals(emptyList<String>(), half())
+      here.writeText(WRITTEN)
+    }
+  }
+
+  @Test
+  fun `pressed twice, it's put back once, and what was there is kept once`() {
+    val here = File(Store.here(context), PATH)
+    here.makeFolder()
+    here.writeText(WRITTEN)
+    put("one")
+    val one = Kept.all(context).single()
+    val jobs = List(2) { FutureTask { Kept.back(context, one) } }
+    jobs.map { job -> thread { job.run() } }.forEach(Thread::join)
+    assertEquals(listOf(true, true), jobs.map { it.get() })
+    assertEquals("one", here.readText())
+    assertEquals(listOf(WRITTEN), Kept.all(context).map { it.file.readText() })
+    assertTrue(Kept.back(context, one))
+    assertEquals("one", here.readText())
+    assertEquals(emptyList<String>(), half())
+  }
+
+  @Test
+  fun `one that's gone for good can't be put back, and what's there stays`() {
+    put("one")
+    val one = Kept.all(context).single()
+    assertTrue(one.file.delete())
+    val here = File(Store.here(context), PATH)
+    here.makeFolder()
+    here.writeText(BUILT)
+    wrong { Kept.back(context, one) }
+    assertEquals(BUILT, here.readText())
+  }
+
+  @Test
+  fun `a copy that can't be made leaves nothing, and one the app was ended in goes after a while`() {
+    wrong { Kept.ahead(context, folder.resolve("none").toFile()) { "a copy" } }
+    assertEquals(emptyList<String>(), half())
+    val (old, new) = List(2) { File(Kept.dir(context), "new$it.tmp").apply { writeText(BUILT) } }
+    assertTrue(old.setLastModified(System.currentTimeMillis() - 2 * HOUR))
+    Kept.tidy(context)
+    assertEquals(listOf(false, true), listOf(old, new).map(File::exists))
+  }
+
   @Test
   fun `what was there with nothing written on it isn't kept`() {
     put("one")
     val here = File(Store.here(context), PATH)
     here.makeFolder()
-    here.writeText("from the builder")
+    here.writeText(BUILT)
     assertTrue(Kept.back(context, Kept.all(context).single()))
     assertEquals("one", here.readText())
     assertTrue(Kept.all(context).isEmpty())
+    assertEquals(here.parentFile, Os.waited.last()) // the disk has its name before it's said
   }
 
   @Test
@@ -158,6 +225,8 @@ internal class KeptTest {
 
   private companion object {
     const val DAY = 86_400_000L
+    const val HOUR = 3_600_000L
+    const val BUILT = "from the builder"
     /** For how many ms after now there is one already: longer than keeping one takes. */
     const val MOMENTS = 2000
     const val OTHER = "kite.101/product/wkshts/lec/ch.04/a.wksht.pdf"

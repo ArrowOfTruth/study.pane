@@ -7,6 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type {Caption} from '../shared/page/pane.ts';
 import {sure} from '../shared/rules/sure.ts';
+import {whole} from './whole.ts';
 // letters at once, which is two lines, and the seconds between two words that
 // end a caption
 const LONG = 80;
@@ -116,8 +117,7 @@ function write(files: readonly string[], folder: string) {
       const old = fs.existsSync(to) ? fs.readFileSync(to, 'utf8') : '';
       if (!old.startsWith(start) || fs.statSync(to).mtimeMs < when) {
         const all = `${start}"captions":${JSON.stringify(read(file))}}\n`;
-        fs.mkdirSync(folder, {recursive: true});
-        if (all !== old) fs.writeFileSync(to, all);
+        if (all !== old) whole(to, all);
       }
       seen.set(to, when);
     } catch {

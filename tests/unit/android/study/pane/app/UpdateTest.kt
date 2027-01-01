@@ -5,6 +5,10 @@ import android.content.pm.PackageManager
 import android.net.ConnectivityManager
 import java.io.File
 import java.security.MessageDigest
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.FutureTask
+import java.util.concurrent.TimeUnit
+import kotlin.concurrent.thread
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -37,7 +41,7 @@ internal class UpdateTest : Answered() {
   @Test
   fun `a newer one is fetched once, and goes when it's installed`() {
     assertNull(Update.newer(its.context))
-    val app = "study.pane.app 2.0 2"
+    val app = NEXT
     its.next(version(2, app), say(200, app))
     look()
     assertEquals(Update.Newer("2.0", 2), Update.newer(its.context))
@@ -53,8 +57,32 @@ internal class UpdateTest : Answered() {
   }
 
   @Test
+  fun `while one is fetched, the screens can ask which one is here`() {
+    val app = NEXT
+    val asked = CountDownLatch(1)
+    val held = CountDownLatch(1)
+    val slow: Answer = { line, heads ->
+      asked.countDown()
+      held.await()
+      say(200, app)(line, heads)
+    }
+    its.next(version(2, app), slow)
+    val job = thread { look() }
+    asked.await()
+    val one = FutureTask { Update.newer(its.context) }
+    thread { one.run() }
+    try {
+      assertNull(one.get(10, TimeUnit.SECONDS))
+    } finally {
+      held.countDown()
+    }
+    job.join()
+    assertEquals(Update.Newer("2.0", 2), Update.newer(its.context))
+  }
+
+  @Test
   fun `one that's damaged isn't kept, nor another app`() {
-    val app = "study.pane.app 2.0 2"
+    val app = NEXT
     its.next(version(2, app), say(200, "cut"))
     assertTrue("came through damaged" in wrong(::look))
     its.next(version(2, app), say(200, app.reversed()))
@@ -94,5 +122,9 @@ internal class UpdateTest : Answered() {
     assertTrue(Update.looked(its.context) > 0)
     Update.quietly(its.context)
     assertEquals(2, its.asked.size)
+  }
+
+  private companion object {
+    const val NEXT = "study.pane.app 2.0 2"
   }
 }

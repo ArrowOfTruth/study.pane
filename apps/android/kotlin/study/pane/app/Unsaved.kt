@@ -117,7 +117,12 @@ internal object Unsaved {
     return null
   }
 
-  /** Hears that it's written to its end, and gives it. From now on it's never lost. */
+  /**
+   * Hears that it's written to its end, and gives it.
+   *
+   * From now on it's never lost when the app is ended, and once the disk has its name too
+   * (Store.settleNames), not when the tablet crashes either.
+   */
   fun written(part: File): File {
     val whole = File(part.path.removeSuffix(TMP))
     if (whole !in writing) return part

@@ -88,7 +88,7 @@ internal class Wet(private val brush: WetStrokesViewTouchHandler) {
 
   /** Hears what the pen did, right after the library has. A mark along words has no ink. */
   fun hear(event: MotionEvent, isMark: Boolean) {
-    val now = its("currentStrokeId") as? InProgressStrokeId
+    val now = its(Reflected.STROKE) as? InProgressStrokeId
     val action = event.actionMasked
     when {
       isMark || action == MotionEvent.ACTION_CANCEL -> lines.removeAll { !it.isDone }
@@ -104,7 +104,7 @@ internal class Wet(private val brush: WetStrokesViewTouchHandler) {
 
   private fun begin(now: InProgressStrokeId?, event: MotionEvent) {
     lines.removeAll { !it.isDone } // the library lets go of one that never ended
-    val page = its("currentPageInfo") as? PageInfoProvider.PageInfo
+    val page = its(Reflected.STROKE_PAGE) as? PageInfoProvider.PageInfo
     if (now == null || page == null) return
     val line =
       Line(id = now, brush = brush.brushForInking, down = event, page = page.viewToPageTransform)
@@ -112,8 +112,7 @@ internal class Wet(private val brush: WetStrokesViewTouchHandler) {
     lines += line
   }
 
-  private fun its(name: String) =
-    History.find(type = WetStrokesViewTouchHandler::class.java, field = name, of = brush)
+  private fun its(name: Reflected) = History.find(name, of = brush)
 
   /** Hears that these are on their way to their pages: each goes there once. */
   fun given(ids: Set<InProgressStrokeId>) {

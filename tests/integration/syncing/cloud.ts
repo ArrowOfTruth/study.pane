@@ -10,8 +10,8 @@ import {
   Missing,
   Over,
   Trouble,
-  into,
 } from '../../../apps/windows/syncing/cloud.ts';
+import {OURS, into} from '../../../apps/windows/whole.ts';
 import type {Item, Rules} from '../../../apps/windows/syncing/cloud.ts';
 import {assert, folder, fs, path} from '../../helpers/unit.kit.ts';
 import type {Memory, Stored} from '../../helpers/unit.kit.ts';
@@ -1028,4 +1028,58 @@ void test('a folder .git in a course in OneDrive is passed over like one here, a
     assert.deepEqual([came, went], [0, 0]);
   }
   assert.deepEqual(there(), was); // and what's there stays as it was
+});
+
+void test('an older copy is kept whole on another disk too, where nothing can be moved to in one step', async t => {
+  const {c, at, drive} = await same(t, {written: () => true});
+  const {renameSync, linkSync} = fs;
+  const isFar = (a: fs.PathLike, b: fs.PathLike) =>
+    String(a).startsWith(c.keep) !== String(b).startsWith(c.keep);
+  t.mock.method(fs, 'renameSync', (a: fs.PathLike, b: fs.PathLike) => {
+    if (isFar(a, b)) throw error('EXDEV');
+    renameSync(a, b);
+  });
+  t.mock.method(fs, 'linkSync', (a: fs.PathLike, b: fs.PathLike) => {
+    if (isFar(a, b)) throw error('EXDEV');
+    linkSync(a, b);
+  });
+  drive.put(`${T}/k/a.md`, Buffer.from('newer'), later);
+  await c.run();
+  assert.equal(fs.readFileSync(at('k/a.md'), 'utf8'), 'newer');
+  const [copy, ...more] = c.copies();
+  assert.deepEqual([copy?.path, more], ['k/a.md', []]);
+  assert.equal(fs.readFileSync(sure(copy).file, 'utf8'), 'a');
+  assert.deepEqual(fs.readdirSync(at('k')).toSorted(), [
+    'a.md',
+    'b.md',
+    'c.md',
+  ]);
+});
+
+void test('what came counts as here only once the disk has its name, so a crash never has it seem removed', async t => {
+  const {c, drive, there} = await same(t);
+  for (const n of ['a', 'b', 'd']) {
+    drive.put(`${T}/k/${n}.md`, Buffer.from(`newer ${n}`), later);
+  }
+  const did: string[] = [];
+  const {linkSync, openSync, renameSync} = fs;
+  const isPlace = (f: fs.PathLike) =>
+    String(f).startsWith(c.root) && !OURS.test(String(f));
+  t.mock.method(fs, 'linkSync', (a: fs.PathLike, b: fs.PathLike) => {
+    linkSync(a, b);
+    if (isPlace(b)) did.push('placed');
+  });
+  t.mock.method(fs, 'openSync', (f: fs.PathLike, how: string) => {
+    if (isPlace(f) && how === 'r+') did.push('named');
+    return openSync(f, how);
+  });
+  t.mock.method(fs, 'renameSync', (a: fs.PathLike, b: fs.PathLike) => {
+    if (b === c.at) did.push('known');
+    renameSync(a, b);
+  });
+  await c.run();
+  t.mock.restoreAll();
+  assert.equal(did.filter(x => x === 'placed').length, 3);
+  assert.match(did.join(' '), /^(known )*(placed )+named known( known)*$/);
+  assert.equal(there()['k/d.md'], 'newer d');
 });
