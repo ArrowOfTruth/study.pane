@@ -29,6 +29,11 @@ import {
 
 const error = (code: string) => Object.assign(new Error(code), {code});
 const HOUR = 3_600_000;
+const onlyWindows = {
+  skip:
+    process.platform !== 'win32' &&
+    'only Windows keeps a file that a program has open from being replaced',
+};
 
 /** Have a program of its own hold a file open, until what's given is called. */
 async function heldOpen(t: TestContext, file: string) {
@@ -214,7 +219,7 @@ void test('a program that is ended at any moment while it writes leaves a whole 
 });
 const sureOf = (text: string) => text.slice(0, 1);
 
-void test("one that a program has open stays as it is, and it's tried again for a moment", async t => {
+void test('one that a program has open stays as it is', onlyWindows, async t => {
   const d = folder(t);
   const to = path.join(d, 'a.pdf');
   fs.writeFileSync(to, 'before');
@@ -227,7 +232,12 @@ void test("one that a program has open stays as it is, and it's tried again for 
   await close();
   whole(to, 'newer');
   assert.equal(fs.readFileSync(to, 'utf8'), 'newer');
-  // only for a moment: one of the tries gets through
+});
+
+void test("one that can't be moved just now is tried again for a moment", t => {
+  const to = path.join(folder(t), 'a.pdf');
+  fs.writeFileSync(to, 'before');
+  // one of the tries gets through
   const {renameSync} = fs;
   let n = 0;
   t.mock.method(fs, 'renameSync', (a: string, b: string) => {
@@ -249,7 +259,7 @@ void test("one that a program has open stays as it is, and it's tried again for 
   assert.equal(n, 1);
 });
 
-void test("progress that can't be written because its file is open is said, survives the pane, and is written once it can be", async t => {
+void test("progress that can't be written because its file is open is said, survives the pane, and is written once it can be", onlyWindows, async t => {
   const d = folder(t);
   const here = path.join(d, 'own');
   const at = new Date().toISOString();
