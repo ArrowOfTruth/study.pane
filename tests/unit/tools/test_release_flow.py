@@ -105,7 +105,6 @@ class Scripts(Case):
             'tools/release/changelog.py',
             'tools/release/judged.py',
             'tools/release/may_be_released.py',
-            'tools/release/risky.py',
             'tools/release/offer.py',
         ):
             p = subprocess.run(
@@ -129,16 +128,16 @@ class Flow(Case):
         self.assertEqual(ways_in(self.flows), [])
 
     def test_no_name_is_read_as_true_or_false(self) -> None:
-        """An input called yes was one GitHub didn't know, so no yes could get through."""
+        """An input called yes was one GitHub didn't know, so no run could be given it."""
         files = [*(PANE / '.github').rglob('*.yml')]
         self.assertGreater(len(files), len([*FLOWS.glob('*.yml')]), 'the actions too')
         for file in files:
             self.assertEqual(misread(file.read_text(encoding='utf-8')), [], file)
         flow = (FLOWS / TESTS).read_text(encoding='utf-8')
         for was, now, word in (
-            ('      change:', '      yes:', 'yes'),
-            ('      change:', '      Off :', 'Off'),
-            (', approved]', ', yes]', 'yes'),
+            ('      ask:', '      yes:', 'yes'),
+            ('      ask:', '      Off :', 'Off'),
+            (', rehearsal]', ', yes]', 'yes'),
             ('        default: asked', '        default: no # why', 'no'),
             ('        type: choice\n', '        type: choice\n        - on\n', 'on'),
         ):
@@ -150,7 +149,7 @@ class Flow(Case):
         its = {
             k: x for k, x in parts(self.flows[TESTS]).items() if k and 'fetch-depth: 0' not in x
         }
-        for what in ('github.py own', 'run.py local linux', 'risky.py', 'offer.py'):
+        for what in ('github.py own', 'run.py local linux', 'offer.py'):
             self.assertIn(what, self.flows[TESTS])
             self.assertEqual([k for k, x in its.items() if what in x], [], what)
 

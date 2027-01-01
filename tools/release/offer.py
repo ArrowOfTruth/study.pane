@@ -32,8 +32,8 @@ A newer part is only in place once it has been out for 3 days, or was let in wit
 developer's yes (updates.py). So one that corrects something is offered at once from then on, and
 not before. While it waits, this says so, and how it's let in. It lets nothing in by itself.
 
-It decides nothing. What may be released, may_be_released.py says, and what needs the human
-developer's yes before main has it, risky.py.
+It decides nothing. What may be released, may_be_released.py says, and each release needs the human
+developer's yes to it.
 """
 
 import json
@@ -47,6 +47,7 @@ from urllib.parse import quote
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'build'))
 import installed
 import judged
+import may_be_released
 import package
 import updates
 from repo import git
@@ -159,6 +160,8 @@ def says(its: list[Offer]) -> str:
         else 'No release is offered.'
     )
     lines = [f'- {why}' for x in (AT_ONCE, TODAY, NOT) for at, why in its if at == x]
+    if AT_ONCE in when or TODAY in when:
+        lines += ['', f'{may_be_released.ASK}.']
     return '\n'.join([head, '', *(lines or ['- nothing changed in what is installed'])])
 
 

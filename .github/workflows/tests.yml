@@ -12,13 +12,10 @@ on:
         description: 'one test over and over, as tools/release/github.py repeat writes it. Nothing: every test, and it marks nothing'
         type: string
       kind:
-        description: 'asked: what the line above says. final: every test on this commit as it is, so it can be released. night: what runs each night, with how much of the code the tests reach. rehearsal: no test, and all of a release up to where it would go out. approved: no test, and main can have what has passed already, by the yes to the change below'
+        description: 'asked: what the line above says. final: every test on this commit as it is, so it can be released. night: what runs each night, with how much of the code the tests reach. rehearsal: no test, and all of a release up to where it would go out.'
         type: choice
-        options: [asked, final, night, rehearsal, approved]
+        options: [asked, final, night, rehearsal]
         default: asked
-      change: # never called yes: YAML reads that as true, and GitHub then knows no such input
-        description: 'the name of the very change that the human developer has seen and said yes to (tools/release/risky.py name)'
-        type: string
 concurrency:
   group: tests-${{ github.ref }}
   cancel-in-progress: true
@@ -62,7 +59,7 @@ jobs:
         uses: ./.github/actions/latest
         with:
           first: 'true'
-          take: "${{ inputs.kind != 'final' && inputs.kind != 'rehearsal' && inputs.kind != 'approved' }}"
+          take: "${{ inputs.kind != 'final' && inputs.kind != 'rehearsal' }}"
       - name: see whether that's newer than the commit has, and name what this night tests
         id: newer
         run: |
@@ -95,53 +92,6 @@ jobs:
           MEASURED: '${{ steps.measured.outputs.cache-hit }}'
           ASK: '${{ inputs.ask }}'
         run: python3 tools/release/github.py plan
-
-  risk: # what's in main can be released by itself, so a risky change gets there only with a yes (tools/release/risky.py)
-    name: "look for what needs the human developer's yes before main can have it"
-    if: inputs.kind != 'rehearsal'
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    outputs:
-      risky: ${{ steps.look.outputs.risky }}
-      change: ${{ steps.look.outputs.change }}
-    steps:
-      - name: get the code, with every commit
-        uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      - name: look at it by the list that main has, and not by the change's own
-        id: look
-        run: |
-          at="$RUNNER_TEMP/main"
-          git worktree add -q --detach "$at" origin/main
-          [ -f "$at/tools/release/risky.py" ] || at=. # only until main has it for the first time
-          echo "change=$(python3 "$at/tools/release/risky.py" name "$GITHUB_SHA")" >> "$GITHUB_OUTPUT"
-          if python3 "$at/tools/release/risky.py" "$GITHUB_SHA" > risky.txt 2>&1; then echo "risky=false" >> "$GITHUB_OUTPUT"; else echo "risky=true" >> "$GITHUB_OUTPUT"; fi # also when it couldn't be told
-          cat risky.txt; { echo '```'; cat risky.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
-
-  allow: # the tests have passed already, and the yes came after them
-    name: 'let main have a change that has its yes'
-    needs: risk
-    if: inputs.kind == 'approved'
-    runs-on: ubuntu-latest
-    timeout-minutes: 2
-    permissions:
-      statuses: write # to mark the commit
-    steps:
-      - name: see that the yes is for this very change, and that its tests have passed
-        env:
-          GH_TOKEN: '${{ github.token }}'
-          SAID: '${{ inputs.change }}'
-          CHANGE: '${{ needs.risk.outputs.change }}'
-        run: |
-          [ -n "$CHANGE" ] && [ "$SAID" = "$CHANGE" ] || { echo "::error::The yes is for another change ($SAID), and this one is $CHANGE. A change that isn't the same anymore needs a new yes."; exit 1; }
-          gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/statuses?per_page=100" -q '[.[] | select(.context == "the check of this push has passed")][0] | .state + " " + .creator.login' | grep -qx 'success github-actions\[bot\]' || { echo "::error::The check of its push hasn't passed on this very commit: .github/workflows/check.yml"; exit 1; }
-      - name: mark it, so main can have it
-        env:
-          GH_TOKEN: '${{ github.token }}'
-          CHANGE: '${{ needs.risk.outputs.change }}'
-        run: gh api "repos/$GITHUB_REPOSITORY/statuses/$GITHUB_SHA" -f state=success -f context='tested, so main can have it' -f description="its tests have passed, and the human developer said yes to the change $CHANGE" -f target_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
 
   own: # the tools' own tests
     name: 'test the scripts that test, package, and update the pane'
@@ -1024,7 +974,6 @@ jobs:
     needs:
       [
         plan,
-        risk,
         own,
         standards,
         app,
@@ -1058,16 +1007,6 @@ jobs:
           case " $WENT " in *failure*|*cancelled*) exit 1;; esac
           [ "$EVERY" != true ] || ! tr ' ' '\n' <<< "$RAN" | grep -qvx success # before a release, none of them is ever passed over
           case "$JUDGED" in "true success"|"false skipped") ;; *) exit 1;; esac # and how much they reach is judged at night, and only then
-      - name: mark it so main can have it, since nothing in it needs a yes
-        if: needs.plan.outputs.final == 'true' && needs.risk.outputs.risky == 'false'
-        env:
-          GH_TOKEN: '${{ github.token }}'
-        run: gh api "repos/$GITHUB_REPOSITORY/statuses/$GITHUB_SHA" -f state=success -f context='tested, so main can have it' -f description='its tests have passed, and nothing in it is risky' -f target_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
-      - name: say that it waits for a yes
-        if: needs.plan.outputs.final == 'true' && needs.risk.outputs.risky != 'false'
-        env:
-          CHANGE: '${{ needs.risk.outputs.change }}'
-        run: echo "::notice::main can't have this yet. Something in it needs the human developer's yes, for the change $CHANGE. The job before says what."
       - name: mark it as ready for a release, with the version of its packages
         if: needs.plan.outputs.ready == 'true'
         env:

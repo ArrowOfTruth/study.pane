@@ -99,7 +99,10 @@ class Release(Commits):
         """What passed every test can be released, under the version of its packages."""
         self.gate = {}  # it's in main, which had asked for that
         may.main([self.new, self.old])
-        self.assertEqual(self.printed.getvalue(), f'version {VERSION}\n')
+        said = self.printed.getvalue()
+        self.assertTrue(said.endswith(f'version {VERSION}\n'), 'the hook reads that line')
+        self.assertIn("needs the human developer's yes to this very release", said)
+        self.assertIn('Nobody is asked before main', said)
 
     def test_release_only_moves_forward(self) -> None:
         """No commit before it, none beside it, and not the same one again."""
@@ -133,8 +136,9 @@ class Release(Commits):
         may.main([its, self.old])
         self.assertIn('merge it into main as soon as', self.printed.getvalue())
 
-    def test_one_that_nobody_said_yes_to(self) -> None:
-        """An urgent correction goes through the same gate as main, before it goes out."""
+    def test_one_whose_push_was_not_checked(self) -> None:
+        """An urgent correction has passed the same check as main's, before it goes out."""
+        self.assertEqual(may.GATE, github.MARK, 'the one that main asks for')
         self.main_is(self.old)
         its = self.gate
         self.judged = ''  # nothing of it was in main at night
@@ -144,7 +148,7 @@ class Release(Commits):
             {**its, 'creator': {'login': 'ArrowOfTruth'}},
         ):
             self.gate = gate
-            self.refused("it isn't in main, and nobody said that main can have it")
+            self.refused("it isn't in main, and the check of its push hasn't passed")
         self.git('remote', 'add', 'origin', str(self.at))
         may.main([self.new])
         self.assertIn("would be refused, since it isn't in main", self.printed.getvalue())

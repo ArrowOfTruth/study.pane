@@ -14,9 +14,7 @@ A release is a push to the branch release, which always is at the version that's
   into main right after it's out. Until it is, nothing else can be released.
 - every test has passed on this very commit, in one run, which marked it (READY). GitHub's own
   computers give that mark, and nobody else's counts. The packages of that run are what goes out.
-- it's in main, or was marked so main can have it: nothing in it was risky, or the human developer
-  said yes to it (risky.py). That's where a person decides, also for an urgent correction. What's
-  in main can go out by itself.
+- it's in main, or has the mark that main asks for: the check of its push has passed (check.yml).
 - a night has judged how much of this very code the tests reach, and it was enough (judged.py).
   What can't wait, by the footer Urgent or Security, goes out without that, but a newer part only
   when it corrects a known flaw. The next night judges it then, and until one finds enough,
@@ -26,6 +24,10 @@ A release is a push to the branch release, which always is at the version that's
 - the last version is a day old, unless something could be lost until this is out, or it corrects
   a security fault (the footers Urgent and Security, changelog.py).
 - something that's installed changed since the last version (installed.py).
+
+That's what a program can tell, and it isn't enough. Nobody is asked before main, so being there
+doesn't mean that a person saw it. Each release needs the human developer's yes to that very commit
+and version (ASK), and nothing releases by itself.
 """
 
 import datetime as dt
@@ -44,13 +46,14 @@ from where import utf8
 READY = (
     'every test passed, so it can be released'  # the mark, which the last job of tests.yml gives
 )
-GATE = 'tested, so main can have it'  # and the one that main's protection asks for, by this name
+GATE = 'the check of this push has passed'  # the one that main's protection asks for, by this name
 BOT = 'github-actions[bot]'
 FLOW = '.github/workflows/tests.yml'
 BRANCH = 'release'
 NONE = '0' * 40
 SAME = "nothing that's installed changed since"
-UNSAID = "it isn't in main, and nobody said that main can have it"
+UNCHECKED = "it isn't in main, and the check of its push hasn't passed"
+ASK = "Nobody is asked before main, so it needs the human developer's yes to this very release"
 UNJUDGED = 'the tests may not reach enough of it'
 DAILY = 'there is one release a day at most, and the last one is'
 DAY = dt.timedelta(days=1)
@@ -58,7 +61,7 @@ KNOWN = PANE / 'tests/helpers/known.tries.json'
 
 
 def allowed(commit: str) -> bool:
-    """Say whether main has a commit, or can have it: then a person has seen what's risky in it."""
+    """Say whether main has a commit, or can have it: then the check of its push has passed."""
     if forward(commit, 'origin/main'):
         return True
     marks = api(f'commits/{commit}/statuses?per_page=100') or []
@@ -121,7 +124,7 @@ def wrong(new: str, old: str) -> tuple[str, list[str]]:
     if not forward(old, 'origin/main'):
         out.append(f'main lacks something that release has ({old[:12]}): merge it into main first')
     if not allowed(new):
-        out.append(f'{UNSAID} (risky.py)')
+        out.append(UNCHECKED)
     run, version, why = passed(new)
     out += [why] if why else []
     if run and (again := tried_again(run)):
@@ -157,7 +160,7 @@ def main(a: list[str]) -> None:
     new = git('rev-parse', f'{a[0]}^{{commit}}')
     version, why = wrong(new, a[1] if len(a) == 2 else stands(installed.last(new)))
     if len(a) == 1 and (
-        later := [x for x in why if x.startswith((SAME, DAILY, UNSAID, UNJUDGED))]
+        later := [x for x in why if x.startswith((SAME, DAILY, UNCHECKED, UNJUDGED))]
     ):
         for x in later:
             print(f'A release would be refused, since {x}. The rest is rehearsed all the same.')
@@ -166,7 +169,7 @@ def main(a: list[str]) -> None:
         sys.exit('\n'.join([f'{new[:12]} may not be released:', *(f'- {x}' for x in why)]))
     if not forward(new, 'origin/main'):
         print("main doesn't have this commit yet: merge it into main as soon as it's out.")
-    print(f'version {version}')
+    print(f'{ASK}.\nversion {version}')
 
 
 if __name__ == '__main__':

@@ -217,7 +217,9 @@ class Running(GitHub):
         its = {'statuses': [{'context': github.MARK, 'state': 'success'}]}
         self.programs.does = lambda _: json.dumps(its)
         self.assertTrue(github.passed('abc'))
-        self.assertFalse(github.passed('abc', github.GATE), 'main waits for a yes')
+        self.assertFalse(
+            github.passed('abc', github.may_be_released.READY), 'no release can have it'
+        )
 
 
 class Checking(GitHub):
@@ -240,9 +242,6 @@ class Checking(GitHub):
         self.quick = 0
         self.instead(github, quick=self.passes_here)
         self.instead(github.tested, code=NOW.__getitem__)
-        self.its: list[tuple[str, str, str]] = []
-        self.instead(github.risky, risks=lambda *_: self.its, start=lambda _: 'b' * 40)
-        self.instead(github.risky, name_of=lambda *_: 'thisverychange')
 
     def git(self, *a: str) -> str:
         """Answer as Git does."""
@@ -273,7 +272,7 @@ class Checking(GitHub):
         said = self.printed.getvalue()
         self.assertIn(f'abc, of {self.folder}, is on {BRANCH}.', said, 'which copy it was')
         self.assertTrue(said.endswith('GitHub checks it: https://github.com/x/runs/8\n'), said)
-        self.assertIn('Once its check has passed', said)
+        self.assertIn('Once its check has passed: git push origin HEAD:main\n', said)
         self.assertEqual((self.started, self.quick), ([], 1), 'nothing is asked for')
         self.assertEqual(self.wrote, [[]], 'the changelog is written first')
 
@@ -336,16 +335,6 @@ class Checking(GitHub):
         self.assertEqual([a[0] for a in did], ['add', 'commit'])
         github.keep('build: x\n\nwhy', ['Security: y'])
         self.assertIn('build: x\n\nwhy\n\nSecurity: y\nCo-', did[-1][-1], 'one last paragraph')
-
-    def test_a_risky_change_waits_for_a_yes(self) -> None:
-        """It says what's risky, where to see the change, and which one a yes is for."""
-        self.its = [('saving', 'a.ts', '')]
-        github.check()
-        said = self.printed.getvalue()
-        self.assertIn("needs the human developer's yes", said)
-        self.assertIn(f'/compare/{"b" * 12}...', said)
-        self.assertIn('A yes is for the change thisverychange, commit ', said)
-        self.assertNotIn('git push origin HEAD:main', said)
 
     def test_one_test_again_and_again(self) -> None:
         """One test again and again."""
@@ -484,6 +473,15 @@ class Final(Checking):
         self.assertEqual(self.wrote, [['next']], 'the changelog is only read')
         self.assertIn('in run 7: version 2026.12.06.0917', self.printed.getvalue())
         self.assertEqual(self.pushed[0][-1], f'abc:refs/heads/{BRANCH}')
+
+    def test_it_asks_for_the_yes_to_this_release(self) -> None:
+        """Nobody was asked before main, so each release says what its yes is for, and waits."""
+        self.final()
+        said = self.printed.getvalue()
+        yes = "needs the human developer's yes to this very release: version 2026.12.06.0917, "
+        self.assertIn(f'{yes}commit abc.\n', said)
+        self.assertLess(said.index(yes), said.index('git push origin abc:refs/heads/release'))
+        self.assertNotIn('first one', said)
 
     def test_it_says_when_a_release_would_still_wait_for_the_night(self) -> None:
         """It measures nothing, so it says whether a night has judged this very code."""
@@ -782,7 +780,7 @@ class EachPush(GitHub):
         self.assertEqual(set(its), {*ITS, 'mark'})
         self.assertLessEqual({'scripts', 'rules', 'build'}, its['inside'][0])
         self.assertEqual(self.flow.count(f"-f context='{github.MARK}'"), 1)
-        self.assertNotEqual(github.MARK, github.GATE, 'they mean something else')
+        self.assertNotEqual(github.MARK, github.may_be_released.READY, 'they mean something else')
 
     def test_each_planted_hole_is_found(self) -> None:
         """A check that lets something through looks just like a good one."""
@@ -1007,8 +1005,8 @@ class OnGitHub(Case):
         self.assertEqual(its['windows'], 'functional windows hotkeys a b')
 
     def test_a_night_with_nothing_new(self) -> None:
-        """Nothing is tested when a night had just that already, nor in a rehearsal or a yes."""
-        idle = ({'KIND': 'night', 'SAME': 'true'}, {'KIND': 'rehearsal'}, {'KIND': 'approved'})
+        """Nothing is tested when a night had just that already, nor in a rehearsal."""
+        idle = ({'KIND': 'night', 'SAME': 'true'}, {'KIND': 'rehearsal'})
         for how in idle:
             its = self.planned(**how)
             self.assertEqual((its['windows'], its['tablet'], its['app']), ('', '[]', 'false'))

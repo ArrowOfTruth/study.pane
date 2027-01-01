@@ -46,7 +46,6 @@ import downloads
 import installed
 import package
 import repo
-import risky
 from repo import PANE, REPO, api, forward, git
 from where import utf8
 
@@ -64,6 +63,15 @@ KNOWN = (  # what offer.py says of a newer part that corrects a known one
     re.compile(rf'its notes say ".*(?<![\w-]){FLAW}(?![\w-]).*", which counts as security'),
 )
 PART = re.compile(r'.+?, from \S+ to \S+: (.+)')  # a newer part's footer, as github.py writes it
+# what names nothing but the versions of what others made
+VERSIONS = (
+    'libs.txt',
+    'standards.txt',
+    'requirements.txt',
+    'package-lock.json',
+    'standards.lock.json',
+    'set.up.json',
+)
 RUNS = 'actions/workflows/tests.yml/runs?branch=main&event=workflow_dispatch&per_page=100'
 
 
@@ -74,10 +82,17 @@ def counts(name: str) -> bool:
 
 def bare(name: str, says: bytes) -> bytes:
     """Return what a file says, without the versions of what others made."""
-    try:
-        return risky.besides(name, says.decode('utf-8')).encode()
-    except UnicodeDecodeError:  # a picture, for one
-        return says
+    file = name.rsplit('/', 1)[-1]
+    if file in VERSIONS:
+        return b''
+    if file == 'package.json':
+        its = json.loads(says or b'{}').items()
+        return json.dumps(
+            {k: v for k, v in its if not k.endswith('ependencies')}, sort_keys=True
+        ).encode()
+    for version in installed.VERSIONS:
+        says = re.sub(version, b'', says)
+    return says
 
 
 @functools.cache
