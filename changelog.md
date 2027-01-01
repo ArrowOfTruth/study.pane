@@ -10,8 +10,10 @@ Reason: it corrects what could be lost: the copy of OneDrive's version could be 
 
 ### Fixed
 
+- Count a held hotkey once while another program takes one
 - android: Keep each text in a note once, wherever the app ends
 - android: Let go of what was written, also when the disk refuses at first
+- A global hotkey that you hold down counts once
 - Have OneDrive's version safe on the computer before yours takes its place
 - Keep the old courses folder until the disk has all that came from it
 - Leave what's just being written alone on every kind of disk
