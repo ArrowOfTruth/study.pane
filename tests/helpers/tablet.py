@@ -153,6 +153,12 @@ from pens import (  # noqa: E402 - found once the path above is set
 from phones import phone_book, phone_pen, phone_reads, phone_vid, phone_wksht  # noqa: E402 - found once the path above is set
 from reader import beside, book, follows, follows_book, guides, opens, reads, sections  # noqa: E402 - found once the path above is set
 from semester import semester  # noqa: E402 - found once the path above is set
+from waits import (  # noqa: E402 - found once the path above is set
+    waits_beside_newer,
+    waits_note,
+    waits_once,
+    waits_rest,
+)
 from where import AWAY, DEV, EXE, sure  # noqa: E402 - found once the path above is set
 from whole import spoken  # noqa: E402 - found once the path above is set
 from wksht import (  # noqa: E402 - found once the path above is set
@@ -231,6 +237,10 @@ TESTS: list[FunctionType] = [
     midnight,
     notes_unsaved,
     ticks_and_cards_unsaved,
+    waits_note,
+    waits_beside_newer,
+    waits_once,
+    waits_rest,
     studies,
     marked,
     popped,
