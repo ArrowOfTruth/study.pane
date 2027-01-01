@@ -7,10 +7,8 @@ import androidx.pdf.annotation.content.KeyedPdfAnnotation
 import androidx.pdf.annotation.content.PathPdfObject
 import androidx.pdf.annotation.content.PdfAnnotation
 import androidx.pdf.annotation.content.StampAnnotation
-import androidx.pdf.annotation.history.AnnotationRecordsHistoryImpl
 import androidx.pdf.annotation.history.AnnotationRecordsHistoryManager
 import androidx.pdf.annotation.manager.PdfAnnotationsManager
-import androidx.pdf.annotation.manager.PdfDocumentAnnotationsManager
 import androidx.pdf.annotation.models.KeyedAnnotationRecord
 import androidx.pdf.annotation.operations.AnnotationOperationsTracker
 import androidx.pdf.annotation.registry.AnnotationHandleRegistry
@@ -260,12 +258,12 @@ internal class History(private val model: EditableDocumentViewModel) {
   /** Puts a stroke back. One that's in the saved PDF is only no longer removed, never added. */
   private suspend fun back(stroke: KeyedPdfAnnotation) {
     val manager = manager() ?: return
-    val names = part("handleRegistry") as AnnotationHandleRegistry
+    val names = part(Reflected.HANDLES) as AnnotationHandleRegistry
     if (names.getSourceId(stroke.key) == null) {
       manager.addAnnotation(stroke)
       return
     }
-    (part("operationsTracker") as AnnotationOperationsTracker).removeEntry(stroke.key)
+    (part(Reflected.OPERATIONS) as AnnotationOperationsTracker).removeEntry(stroke.key)
     change(listOf(stroke)) // it may have been moved before it was erased
   }
 
@@ -356,7 +354,7 @@ internal class History(private val model: EditableDocumentViewModel) {
 
   /** Has the library forget what it read. */
   private fun forgets() {
-    asked("undo") { (part("annotationsRepository") as AnnotationsRepository).clear() }
+    asked("undo") { (part(Reflected.READ_PAGES) as AnnotationsRepository).clear() }
   }
 
   private suspend fun back() {
@@ -412,37 +410,33 @@ internal class History(private val model: EditableDocumentViewModel) {
   // ---- the library's own lists, which it keeps to itself
 
   private fun manager(): PdfAnnotationsManager? =
-    find(MODEL, "annotationsManager", model) as? PdfAnnotationsManager
+    find(Reflected.MANAGER, of = model) as? PdfAnnotationsManager
 
-  private fun part(name: String): Any =
-    get(PdfDocumentAnnotationsManager::class.java, name, checkNotNull(manager()))
+  private fun part(name: Reflected): Any = get(name, of = checkNotNull(manager()))
 
   private fun records(): AnnotationRecordsHistoryManager? =
-    find(MODEL, "recordsHistoryManager", model) as? AnnotationRecordsHistoryManager
+    find(Reflected.RECORDS, of = model) as? AnnotationRecordsHistoryManager
 
-  private fun lists(): Any? =
-    records()?.let {
-      get(AnnotationRecordsHistoryManager::class.java, "annotationRecordsHistory", it)
-    }
+  private fun lists(): Any? = records()?.let { get(Reflected.RECORD_LISTS, of = it) }
 
   /** Gives the library's list of what can be undone, or redone. */
   private fun stack(forward: Boolean): LinkedList<KeyedAnnotationRecord> {
     val lists = lists() ?: return LinkedList()
-    val name = if (forward) "redoStack" else "undoStack"
+    val name = if (forward) Reflected.REDO_LIST else Reflected.UNDO_LIST
     @Suppress("UNCHECKED_CAST") // that's what it's a list of
-    return get(type = LISTS, field = name, of = lists) as LinkedList<KeyedAnnotationRecord>
+    return get(name, of = lists) as LinkedList<KeyedAnnotationRecord>
   }
 
   /** Tells the library's buttons. */
   private fun flags() {
-    show("_canUndo", can(forward = false))
-    show("_canRedo", can(forward = true))
+    show(Reflected.CAN_UNDO, can(forward = false))
+    show(Reflected.CAN_REDO, can(forward = true))
   }
 
-  private fun show(name: String, on: Boolean) {
+  private fun show(name: Reflected, on: Boolean) {
     val lists = lists() ?: return
     @Suppress("UNCHECKED_CAST") // both are
-    (get(type = LISTS, field = name, of = lists) as MutableStateFlow<Boolean>).value = on
+    (get(name, of = lists) as MutableStateFlow<Boolean>).value = on
   }
 
   companion object {
@@ -453,8 +447,6 @@ internal class History(private val model: EditableDocumentViewModel) {
 
     /** How far a stroke's middle may be from where it was, in points: saving rounds it. */
     private const val NEAR = 3
-    private val MODEL = EditableDocumentViewModel::class.java
-    private val LISTS = AnnotationRecordsHistoryImpl::class.java
 
     /**
      * Gives each stroke's name after a save by the one before it, or nothing if they don't match.
@@ -539,27 +531,21 @@ internal class History(private val model: EditableDocumentViewModel) {
       one.size == other.size && one.zip(other).all { (a, b) -> a === b }
 
     /** Reads what one of Google's classes keeps to itself, which is always there. */
-    fun get(type: Class<*>, field: String, of: Any): Any =
-      checkNotNull(find(type = type, field = field, of = of)) {
-        "Google's PDF library has no $field"
-      }
+    fun get(name: Reflected, of: Any): Any =
+      checkNotNull(find(name, of = of)) { "Google's library has nothing in $name" }
 
     /** Reads that, or gives nothing while it has none. */
-    fun find(type: Class<*>, field: String, of: Any): Any? =
+    fun find(name: Reflected, of: Any): Any? =
       try {
-        val its = type.getDeclaredField(field)
-        its.isAccessible = true
-        its.get(of)
+        name.field().get(of)
       } catch (e: ReflectiveOperationException) {
         throw IllegalStateException("Google's PDF library changed", e)
       }
 
     /** Changes that. */
-    fun set(type: Class<*>, field: String, of: Any, to: Any?) {
+    fun set(name: Reflected, of: Any, to: Any?) {
       try {
-        val its = type.getDeclaredField(field)
-        its.isAccessible = true
-        its.set(of, to)
+        name.field().set(of, to)
       } catch (e: ReflectiveOperationException) {
         throw IllegalStateException("Google's PDF library changed", e)
       }

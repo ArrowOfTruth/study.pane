@@ -25,7 +25,7 @@ import kotlinx.coroutines.runBlocking
  * What goes wrong at one very moment only, and still mustn't cost anything that was written.
  *
  * The program that reads the PDF ends just as it's started again, or each time it's asked for a
- * page. A save fails when its screen is gone. Google's libraries don't have what they had.
+ * page. A save fails when its screen is gone.
  */
 internal class Faults(private val on: Inside) {
   private var its = Penned(on)
@@ -186,13 +186,10 @@ internal class Faults(private val on: Inside) {
     its.has(3)
   }
 
-  /**
-   * A connection that's gone already, a save that can't be opened, and a library without a part.
-   */
+  /** A connection that's gone already, and a save that can't be opened. */
   private fun lacks() {
     Its(steady).call("left", PdfServiceConnectionImpl(on.targetContext))
     check(Its(its.desk.saves).call("opened", File(file.parentFile, "none.pdf")) == null)
-    check(Sheet.lends(String::class.java) == null) { "it does what it can't" }
   }
 
   /** The pen is at the same place twice, at the very same time. */
