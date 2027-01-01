@@ -10,6 +10,8 @@ Reason: the pane itself changed.
 
 ### Fixed
 
+- The days before and after the month are easier to read in the calendar
+- A screen reader says how many more things there are on a day
 - android: Say the truth on the compare screen when a choice comes too late
 - Say so when a choice about a changed file comes too late
 - android: Show every button of a question, also with large text

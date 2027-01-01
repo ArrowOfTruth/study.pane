@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import {createRequire} from 'node:module';
 import {sure} from '../../../apps/shared/rules/sure.ts';
 import type {BrowserWindow} from 'electron';
+import {crowded} from '../../helpers/crowded.ts';
 import type {WindowTest} from '../../helpers/window.kit.ts';
 
 const AXE = fs.readFileSync(
@@ -16,7 +17,7 @@ const LOOK = `(async()=>{
 })()`;
 
 export const run: WindowTest['run'] = async t => {
-  const {say, calm, until, byKind, js} = t;
+  const {say, calm, until, byKind, js, clock} = t;
   const m = sure(await until(() => byKind('main')[0]), 'the main window');
   await until(async () => js<boolean>(m, "!!document.querySelector('.row')"));
   const at = async (w: BrowserWindow, what: string) => {
@@ -28,12 +29,25 @@ export const run: WindowTest['run'] = async t => {
       found.length ? found : undefined,
     );
   };
-  await at(m, 'the main screen');
-  await js(m, "show('kite.101','lec','kite.101/lec/ch.18')");
-  await calm();
-  await at(m, 'a chapter');
+  // today, whatever day that is, and two days when every course has classes: the
+  // end of a month, with the next one's first days beside it, and February
+  const DAYS = ['2027-01-29', '2027-02-02', undefined];
+  for (const d of DAYS) {
+    await clock(m, d, 6);
+    await js(m, 'draw()');
+    await crowded(t, m);
+    await at(m, `the main screen, ${d ?? 'today'}`);
+  }
+  for (const d of DAYS) {
+    await clock(m, d, 6);
+    await js(m, "show('kite.101','lec','kite.101/lec/ch.18');draw()");
+    await crowded(t, m);
+    await at(m, `a chapter, ${d ?? 'today'}`);
+    await js(m, "tools.open('calendar')");
+    await crowded(t, m);
+    await at(m, `calendar, ${d ?? 'today'}`);
+  }
   for (const k of [
-    'calendar',
     'cards',
     'study.guide',
     'course.map',
