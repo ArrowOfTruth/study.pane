@@ -96,7 +96,11 @@ const item = (x: Partial<Raw>): Item => ({
  */
 class Drive {
   readonly fetch: (url: string, o: RequestInit) => Promise<Response>;
-  readonly kept: {get: () => string | null; set: (x: string | null) => void};
+  readonly kept: {
+    get: () => string | null;
+    /** It's over once the disk has it. Taking it away is done at once. */
+    set: (x: string | null) => Promise<void> | void;
+  };
   readonly wait: number;
   readonly login: string;
   readonly files: string;
@@ -196,7 +200,7 @@ class Drive {
   /** Forget the sign-in on this computer. */
   signOut() {
     this.pass = null;
-    this.kept.set(null);
+    void this.kept.set(null);
   }
 
   async token(b: Record<string, string>) {
@@ -226,9 +230,16 @@ class Drive {
     if (!a.body.access_token) {
       throw new Trouble("Microsoft's answer had no sign-in in it.");
     }
-    if (a.body.refresh_token) this.kept.set(a.body.refresh_token);
+    // first, so that signing out while the disk takes it ends both
     this.pass = a.body.access_token;
     this.until = Date.now() + ((a.body.expires_in ?? 3600) - 300) * 1000;
+    if (!a.body.refresh_token) return;
+    try {
+      await this.kept.set(a.body.refresh_token);
+    } catch (e) {
+      this.pass = null;
+      throw e;
+    }
   }
   /**
    * The pass to send. Give the one that was refused, to get another. Only one

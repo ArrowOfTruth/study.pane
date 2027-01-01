@@ -84,7 +84,7 @@ import type {Choice} from './syncing/cloud.ts';
 import type {Open} from './follow.ts';
 import type {Status} from './syncing/syncing.ts';
 import type {Version} from './update.ts';
-import {clearIn, whole} from './whole.ts';
+import {allNow, away, clearIn, wholeLater} from './whole.ts';
 
 // a copy for working on the code has settings, progress, and a lock of its own
 const LOCAL =
@@ -153,6 +153,7 @@ function web(url: string) {
 
 // locked by Windows for you alone
 const SIGN = path.join(app.getPath('userData'), 'onedrive.sign.in');
+let sign: Buffer | null = null; // the newest one, until the disk has it
 const kept = {
   get: () => {
     try {
@@ -162,9 +163,10 @@ const kept = {
       return null;
     }
   },
-  set: (t: string | null) => {
+  set: async (t: string | null) => {
     if (t === null) {
-      fs.rmSync(SIGN, {force: true});
+      sign = null;
+      away(SIGN);
       return;
     }
     // oxlint-disable-next-line typescript/no-deprecated -- the newer way is later work
@@ -172,7 +174,8 @@ const kept = {
       throw new Error("Windows can't lock the sign-in, so it isn't kept.");
     }
     // oxlint-disable-next-line typescript/no-deprecated -- the newer way is later work
-    whole(SIGN, safeStorage.encryptString(t));
+    sign = safeStorage.encryptString(t);
+    await wholeLater(SIGN, () => sign);
   },
 };
 // near: the tests' stand-in. A copy for working on the code never syncs your
@@ -333,7 +336,7 @@ async function syncingAsked(
       return '';
     }
     case 'pause': {
-      s.pause(!!a[0]);
+      await s.pause(!!a[0]);
       return '';
     }
     case 'want': {
@@ -347,7 +350,9 @@ async function syncingAsked(
           type: 'checkbox',
           checked: !s.s.off.includes(k),
           click: i => {
-            s.want(k, i.checked);
+            s.want(k, i.checked).catch(() => {
+              /* it still counts until the pane closes */
+            });
           },
         })),
       ).popup({window: win});
@@ -716,6 +721,8 @@ function start() {
     return [s.signedIn, s.running && s.doing, s.trouble, s.left, s.asks.length];
   });
   progress.told = tellSettings;
+  // before Windows tells of it, or it'd look done until then
+  progress.wrote = () => syncing?.saw();
   async function startSyncing() {
     if (!may) return;
     syncing = makeSyncing({
@@ -821,16 +828,18 @@ function start() {
   // from OneDrive (apps/android/).
   let sentAt = 0;
   let sending: NodeJS.Timeout | undefined;
-  function tellTablet(now?: boolean) {
+  async function tellTablet(now?: boolean) {
     clearTimeout(sending);
     const rest = sentAt + TELL_TABLET * 1000 - Date.now();
     if (!now && rest > 0) {
-      sending = setTimeout(tellTablet, rest);
+      sending = setTimeout(() => {
+        void tellTablet();
+      }, rest);
       return;
     }
     try {
       if (
-        snapshot.write(
+        await snapshot.write(
           ROOT,
           path.join(TABLET, 'snapshot.json'),
           progress,
@@ -841,35 +850,42 @@ function start() {
       }
     } catch {
       // the tablet keeps the last one. A program can have it open for a moment
-      sending = setTimeout(tellTablet, TELL_TABLET * 1000);
+      clearTimeout(sending);
+      sending = setTimeout(() => {
+        void tellTablet();
+      }, TELL_TABLET * 1000);
     }
   }
 
   /**
    * What's yours (apps/shared/rules/yours.ts) is kept on this computer at once,
    * and put in OneDrive when you stop, or after a while. `name`: only this kind
-   * of it. Gives what couldn't be saved.
+   * of it. What you did shows at once, and the disk takes it in the back. Gives
+   * what couldn't be saved.
    */
   const unsaved: Record<string, string[]> = {}; // for each kind, what went wrong the last time
-  function save(name?: string) {
+  async function save(name?: string) {
     const now = Object.entries(progress.kept).filter(
       ([k, x]) => (!name || k === name) && x.busy,
     );
-    for (const [k, x] of now) {
-      unsaved[k] = x
-        .save()
-        .map(
+    if (!now.length) return [];
+    const over = Promise.all(
+      now.map(async ([k, x]) => {
+        const wrong = await x.save();
+        unsaved[k] = wrong.map(
           p =>
             `Couldn't save your ${x.kind.what} (${p}). ${x.isAlways ? "They're kept on this computer, and the pane" : 'The pane'} will try again.`,
         );
-    }
-    if (now.length) {
-      syncing?.saw(); // before Windows tells of it, or it'd look done until then
-      tellAll();
-      tellSettings();
-    }
+      }),
+    );
+    const before = problemsNow();
+    tellAll();
+    await over;
+    tellSettings();
+    if (problemsNow() !== before) tellAll();
     return now.flatMap(([k]) => unsaved[k] ?? []);
   }
+  const problemsNow = () => JSON.stringify(Object.values(unsaved).flat());
 
   /** Each typed note is a page to read too, in the course's product/notes/. */
   const noteFile = (c: FoundCourse, key: string, ext: string) =>
@@ -877,6 +893,11 @@ function start() {
   const paged: Record<string, string> = {};
   let pageAgain: NodeJS.Timeout | undefined;
   function writePages() {
+    const later = () => {
+      // the notes themselves are safe. A program can have the page open
+      clearTimeout(pageAgain);
+      pageAgain = setTimeout(writePages, 60_000);
+    };
     for (const c of courses) {
       try {
         const {files, stamp} = progress.kept.notes.all(c.code);
@@ -885,17 +906,18 @@ function start() {
           const n = sure(its, key);
           const to = noteFile(c, key, 'md');
           const [side = '', day = ''] = key.split('/');
-          const there = fs.existsSync(to);
-          if (notes.empty(n.html) && !there) continue;
+          if (notes.empty(n.html) && !fs.existsSync(to)) continue;
           const text = `# ${c.name} ${side.toUpperCase()}, ${day.replaceAll('-', '.')}: typed notes\n\n${notes.markdown(n.html)}\n`;
-          if (there && fs.readFileSync(to, 'utf8') === text) continue;
-          whole(to, text);
+          const isThere = () =>
+            fs.existsSync(to) && fs.readFileSync(to, 'utf8') === text;
+          wholeLater(to, () => (isThere() ? null : text)).catch(() => {
+            delete paged[c.code];
+            later();
+          });
         }
         paged[c.code] = stamp;
       } catch {
-        // the notes themselves are safe. A program can have the page open
-        clearTimeout(pageAgain);
-        pageAgain = setTimeout(writePages, 60_000);
+        later();
       }
     }
   }
@@ -906,27 +928,32 @@ function start() {
    * read count as typed, so their pages stay.
    */
   function readyPages() {
+    const nextTime = () => {
+      /*
+       * the next time the courses are read tries again, and opening one makes it
+       * too
+       */
+    };
     for (const c of courses) {
       try {
         const {notes: its, problems} = notes.gather(
           progress.kept.notes.all(c.code).files,
         );
-        pages.ready(path.join(NOTES, c.folder), c, key => {
-          const n = its[key];
-          return problems.length > 0 || (!!n && !notes.empty(n.html));
-        });
+        pages
+          .ready(path.join(NOTES, c.folder), c, key => {
+            const n = its[key];
+            return problems.length > 0 || (!!n && !notes.empty(n.html));
+          })
+          .catch(nextTime);
       } catch {
-        /*
-         * the next time the courses are read tries again, and opening one makes
-         * it too
-         */
+        nextTime();
       }
     }
   }
 
   function tellAll() {
     writePages();
-    tellTablet();
+    void tellTablet();
     for (const w of BrowserWindow.getAllWindows()) {
       w.webContents.send('changed');
     }
@@ -968,11 +995,9 @@ function start() {
     /* none changed yet */
   }
   const saveOwn = () => {
-    try {
-      whole(ownFile, JSON.stringify(own, null, 1));
-    } catch {
+    wholeLater(ownFile, () => JSON.stringify(own, null, 1)).catch(() => {
       /* it still counts until the pane closes */
-    }
+    });
   };
 
   // the one theme there is, for title bars, menus, and Chrome's PDF viewer too
@@ -1017,11 +1042,9 @@ function start() {
       }
     }
     bounds[win.place] = {...b, max, full};
-    try {
-      whole(boundsFile, JSON.stringify(bounds));
-    } catch {
+    wholeLater(boundsFile, () => JSON.stringify(bounds)).catch(() => {
       /* only the window's place is lost */
-    }
+    });
   }
 
   function open(
@@ -1393,8 +1416,7 @@ function start() {
       }
     }
     quitting = true;
-    save();
-    app.quit();
+    app.quit(); // it saves everything before it closes (before-quit)
   }
 
   /**
@@ -2270,7 +2292,7 @@ function start() {
       const its = windows.get(`answers|${course}|${id}`);
       if (its) its.withVid = true; // closing with the vid isn't you closing it
       win.asked = true;
-      save('progress');
+      void save('progress');
     }
     if (!win.isDestroyed()) {
       win.destroyOnClose = true;
@@ -2459,7 +2481,7 @@ function start() {
       {done: done ? new Date().toISOString() : null},
       f.item.was,
     );
-    save();
+    void save();
   });
 
   // put it on a day of the calendar, or take it off
@@ -2473,7 +2495,7 @@ function start() {
       {planned: isDay ? day : null},
       f.item.was,
     );
-    save();
+    void save();
   });
 
   /**
@@ -2657,7 +2679,7 @@ function start() {
     const asked = String(what);
     switch (asked) {
       case 'closed': {
-        s.whileClosed(!!a[0]);
+        await s.whileClosed(!!a[0]);
         withWindows(s.goesOn);
         return '';
       }
@@ -2711,11 +2733,11 @@ function start() {
   });
 
   // this gives it everything there is, and reads what came
-  handle('sync', () => {
+  handle('sync', async () => {
     rescan();
-    save();
+    await save();
     tellAll();
-    tellTablet(true);
+    void tellTablet(true);
     syncing?.soon(0);
     return Object.values(unsaved).flat().length ? 'Not saved' : 'Saved';
   });
@@ -2793,16 +2815,16 @@ function start() {
           ...more?.read(),
         };
   });
-  handle('keep', (_, kind, course, change) => {
+  handle('keep', async (_, kind, course, change) => {
     const its = keptOf(String(kind));
     const c = String(course);
     return its && about(its.kind).includes(c)
       ? its.keep(c, change)
       : 'no such course';
   });
-  handle('stopped', (_, kind) => {
+  handle('stopped', async (_, kind) => {
     const its = String(kind);
-    return keptOf(its) ? (save(its)[0] ?? '') : '';
+    return keptOf(its) ? ((await save(its))[0] ?? '') : '';
   });
   handle('picture', (_, name) => {
     const its = String(name);
@@ -2810,7 +2832,7 @@ function start() {
       ? pathToFileURL(path.join(DECK, its)).href
       : '';
   });
-  handle('write', (_, course, at) => {
+  handle('write', async (_, course, at) => {
     // to read here: there's no pen
     const c = courses.find(x => x.code === course);
     const its = String(at);
@@ -2818,7 +2840,9 @@ function start() {
     const key = `${side}/${day.replaceAll('.', '-')}`;
     if (!c || !notes.KEY.test(key)) return;
     const dir = path.join(NOTES, c.folder);
-    if (its === `${notes.place(c.code, key)}.pdf`) pages.make(dir, c, key);
+    if (its === `${notes.place(c.code, key)}.pdf`) {
+      await pages.make(dir, c, key);
+    }
     if (pages.all(dir).includes(its)) {
       openPdf(
         `file|${path.join(dir, its)}`,
@@ -2857,7 +2881,7 @@ function start() {
             fs.rmSync(path.join(PICTURES, old), {force: true});
           }
         }
-        whole(to, picture);
+        await wholeLater(to, () => picture);
       }
       return pathToFileURL(to).href;
     };
@@ -2948,11 +2972,9 @@ function start() {
   handle('keys', () => keys);
   handle('keys.set', (_, k) => {
     keys = clean(k);
-    try {
-      whole(keysFile, JSON.stringify(keys, null, 1));
-    } catch {
+    wholeLater(keysFile, () => JSON.stringify(keys, null, 1)).catch(() => {
       /* they still work until the pane closes */
-    }
+    });
     takeKeys(BrowserWindow.getFocusedWindow()?.kind === 'settings');
     tellAll();
     return keys;
@@ -3301,14 +3323,16 @@ function start() {
   });
   app.on('will-quit', () => {
     globalShortcut.unregisterAll();
+    allNow(); // where the windows were as they closed
   });
   let ended = false;
   app.on('before-quit', e => {
     if (shown) {
-      progress.save();
+      progress.saveNow();
       writePages();
-      tellTablet(true);
+      void tellTablet(true);
     }
+    allNow(); // the settings too, and those two
     if (!syncing || ended || anew || installing) {
       syncing?.stop();
       return;
@@ -3353,18 +3377,19 @@ function start() {
     shown = true;
     rescan();
     openMain();
-    tellTablet();
+    void tellTablet();
     // Windows is shutting down
     main.on('session-end', () => {
-      progress.save();
+      progress.saveNow();
+      allNow();
     });
     // in case the page couldn't say that you stopped
     for (const [k, seconds] of Object.entries(SAVE_EVERY)) {
       setInterval(() => {
-        save(k);
+        void save(k);
       }, seconds * 1000);
     }
-    save(); // what was kept last, if the computer stopped then
+    void save(); // what was kept last, if the computer stopped then
     writePages();
     readyPages();
     if (update.mine) {

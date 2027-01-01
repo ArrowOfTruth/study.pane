@@ -138,7 +138,7 @@ void test('its numbered lists count the same way in Markdown as on the page: I, 
   );
 });
 
-void test("the pages for each class's notes: the same as the Android app makes, never over yours, and gone again when the class is", () => {
+void test("the pages for each class's notes: the same as the Android app makes, never over yours, and gone again when the class is", async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pages.'));
   const c = standIn<Course>({
     code: 'test.999',
@@ -170,7 +170,7 @@ void test("the pages for each class's notes: the same as the Android app makes, 
         !pages.empty(Buffer.concat([b, Buffer.from('\n/Ink')])) &&
         !pages.empty(Buffer.from('%PDF-1.4 other')),
     );
-    pages.ready(dir, c, () => false);
+    await pages.ready(dir, c, () => false);
     assert.deepEqual(
       pages.all(dir).length,
       2,
@@ -180,7 +180,7 @@ void test("the pages for each class's notes: the same as the Android app makes, 
     assert.deepEqual(pages.written(dir), [], 'empty pages are no notes');
     const mine = Buffer.concat([b, Buffer.from('\nmore')]);
     fs.writeFileSync(at(one), mine);
-    pages.ready(dir, c, () => false);
+    await pages.ready(dir, c, () => false);
     assert.ok(
       fs.readFileSync(at(one)).equals(mine),
       'never over what is there',
@@ -193,7 +193,7 @@ void test("the pages for each class's notes: the same as the Android app makes, 
         days: [{day: '2027-01-25', to: '2027-01-29', off: 'Break'}],
       }),
     ]) {
-      pages.ready(dir, {...c, dates: none}, () => false);
+      await pages.ready(dir, {...c, dates: none}, () => false);
     }
     assert.equal(
       pages.all(dir).length,
@@ -204,9 +204,9 @@ void test("the pages for each class's notes: the same as the Android app makes, 
       ...c,
       dates: standIn<Dates>({days: [{day: '2027-01-20', lec: {units: []}}]}),
     };
-    pages.ready(dir, moved, key => key === two);
+    await pages.ready(dir, moved, key => key === two);
     assert.ok(fs.existsSync(at(two)), 'something is typed in that class');
-    pages.ready(dir, moved, () => false);
+    await pages.ready(dir, moved, () => false);
     assert.deepEqual(
       [
         fs.existsSync(at(two)),

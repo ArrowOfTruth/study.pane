@@ -625,7 +625,7 @@ void test("the courses' folder is dragged away while the pane runs, and your pro
   const elsewhere = path.join(d, 'elsewhere');
   fs.renameSync(mine, elsewhere);
   progress.record('kite.101', {id: 'a', start: '2027-02-02', seconds: 60});
-  assert.deepEqual(progress.save(), []);
+  assert.deepEqual(await progress.save(), []);
   assert.deepEqual(fs.readdirSync(mine), ['study.pane']);
   await y.run();
   await y.run();
@@ -732,9 +732,9 @@ void test('what is written goes up, what is written elsewhere comes down, many f
     assert.ok(!there(`f${i}.md`));
   }
   assert.ok(there('f1.md') && there('new.md'));
-  y.want('books', false);
+  await y.want('books', false);
   assert.equal(y.s.off.join(','), 'books');
-  y.want('books', true);
+  await y.want('books', true);
   const to = path.join(d, 'other');
   assert.match(await y.move(path.join(mine, 'in')), /isn't in/);
   assert.equal(await y.move(to), '');

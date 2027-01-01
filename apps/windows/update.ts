@@ -9,7 +9,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import {Said, readOwn} from '../shared/rules/sure.ts';
-import {moved, settled, whole} from './whole.ts';
+import {moved, settled, wholeLater} from './whole.ts';
 
 /** A version of the pane, as version.json has it. pane: what it's made from. */
 export interface Version {
@@ -158,7 +158,8 @@ class Update {
     moved(part, this.setup);
     const {pane} = o.windows;
     this.newer = {version, ...(pane && {pane}), size, sha256};
-    whole(path.join(this.at, 'version.json'), JSON.stringify(this.newer));
+    const line = JSON.stringify(this.newer);
+    await wholeLater(path.join(this.at, 'version.json'), () => line);
   }
 
   /**

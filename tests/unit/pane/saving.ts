@@ -69,18 +69,18 @@ void test('a vid watched in two places adds up, and picks up where it was last',
   const pc = new Progress(d, 'pc');
   const lp = new Progress(d, 'lp');
   pc.change(C, V, {at: 60, length: 200, watched: [[0, 60]]});
-  pc.save();
+  await pc.save();
   await new Promise(resolve => {
     setTimeout(resolve, 5);
   });
   lp.change(C, V, {at: 100, length: 200, watched: [[50, 100]]});
-  lp.save();
+  await lp.save();
   const s = pc.get(C).of(V);
   assert.equal(s.at, 100);
   assert.equal(rules.share(s), 0.5);
 });
 
-void test('progress from before device files still counts, and that file never changes', t => {
+void test('progress from before device files still counts, and that file never changes', async t => {
   const d = folder(t);
   const f = path.join(d, `${C}.json`);
   const old = JSON.stringify({
@@ -101,12 +101,12 @@ void test('progress from before device files still counts, and that file never c
   mark(p, R, true, WAS);
   assert.ok(done(p, R, WAS));
   p.change(C, V, {at: 200, length: 4289, watched: [[100, 200]]});
-  p.save();
+  await p.save();
   assert.deepEqual(p.get(C).of(V).watched, [[0, 200]]);
   assert.equal(fs.readFileSync(f, 'utf8'), old);
 });
 
-void test('a damaged or newer file is reported, never written over, and hides only itself', t => {
+void test('a damaged or newer file is reported, never written over, and hides only itself', async t => {
   const d = folder(t);
   const pc = new Progress(d, 'pc');
   const other = path.join(d, 'devices/tab', `${C}.json`);
@@ -123,11 +123,11 @@ void test('a damaged or newer file is reported, never written over, and hides on
   }
   put(pc.file(C), '{"items": {"x');
   pc.change(C, 'b', {done: new Date().toISOString()});
-  assert.equal(pc.save().length, 1);
+  assert.equal((await pc.save()).length, 1);
   assert.equal(fs.readFileSync(pc.file(C), 'utf8'), '{"items": {"x');
   assert.ok(done(pc, 'b'), 'the change is kept for the next try');
   fs.rmSync(pc.file(C));
-  assert.deepEqual(pc.save(), []);
+  assert.deepEqual(await pc.save(), []);
   assert.ok(done(pc, 'b'));
 });
 
@@ -207,17 +207,17 @@ void test('an old progress folder that comes back is read, and never written', t
   );
 });
 
-void test('the day you put something on: the newest change on any device wins, and one that makes no sense is left out', t => {
+void test('the day you put something on: the newest change on any device wins, and one that makes no sense is left out', async t => {
   const d = folder(t);
   const a = new Progress(d, 'pc');
   const b = new Progress(d, 'laptop');
   a.change(C, R, {planned: '2027-02-04'});
-  a.save();
+  await a.save();
   b.change(C, R, {planned: '2027-02-05'});
-  b.save();
+  await b.save();
   assert.equal(a.get(C).of(R).planned, '2027-02-05');
   a.change(C, R, {planned: null});
-  a.save();
+  await a.save();
   assert.equal(b.get(C).of(R).planned, null, 'taken off');
   assert.equal(a.get(C).of(R).done, undefined, 'and nothing else changed');
   assert.equal(
@@ -229,7 +229,7 @@ void test('the day you put something on: the newest change on any device wins, a
   );
 });
 
-void test("answers are kept on this computer at once, saved to this device's own file, and put together with the others'", t => {
+void test("answers are kept on this computer at once, saved to this device's own file, and put together with the others'", async t => {
   const d = folder(t);
   const a = new Progress(d, 'pc');
   const b = new Progress(d, 'laptop');
@@ -237,17 +237,17 @@ void test("answers are kept on this computer at once, saved to this device's own
   const lines = (p: Progress) => cards.gather(p.kept.cards.all(C).files).lines;
   const file = path.join(d, 'devices/pc', `${C}.cards.json`);
   a.kept.cards.keepIn(d);
-  a.kept.cards.keep(C, [key(1), 3, 1000, 5]);
-  a.kept.cards.keep(C, [key(1), 7, 1000, 5]);
+  await a.kept.cards.keep(C, [key(1), 3, 1000, 5]);
+  await a.kept.cards.keep(C, [key(1), 7, 1000, 5]);
   assert.ok(!fs.existsSync(file), 'not in OneDrive yet');
   // it stopped before saving
   const again = new Progress(d, 'pc');
   again.kept.cards.keepIn(d);
   assert.deepEqual(lines(again), [[key(1), 3, 1000, 5]]);
-  assert.deepEqual(again.kept.cards.save(), []);
-  assert.deepEqual(a.kept.cards.save(), []);
-  b.kept.cards.keep(C, [key(2), 1, 2000, 5]);
-  b.kept.cards.save();
+  assert.deepEqual(await again.kept.cards.save(), []);
+  assert.deepEqual(await a.kept.cards.save(), []);
+  await b.kept.cards.keep(C, [key(2), 1, 2000, 5]);
+  await b.kept.cards.save();
   assert.deepEqual(
     lines(a)
       .map(l => l[0])
@@ -260,9 +260,9 @@ void test("answers are kept on this computer at once, saved to this device's own
   put(path.join(d, 'devices/pc', `${C}.cards-LAPTOP.json`), '{}');
   assert.equal(a.conflicts([C]).length, 1);
   put(file, '{"answers": [');
-  a.kept.cards.keep(C, [key(3), 3, 3000, 5]);
+  await a.kept.cards.keep(C, [key(3), 3, 3000, 5]);
   assert.equal(
-    a.kept.cards.save().length,
+    (await a.kept.cards.save()).length,
     1,
     "it can't be read, so it isn't written over",
   );
@@ -270,11 +270,11 @@ void test("answers are kept on this computer at once, saved to this device's own
   assert.equal(cards.gather(a.kept.cards.all(C).files).problems.length, 1);
   assert.deepEqual(a.get(C).problems, [], 'and progress is a file of its own');
   fs.rmSync(file);
-  assert.deepEqual(a.kept.cards.save(), []);
+  assert.deepEqual(await a.kept.cards.save(), []);
   assert.equal(lines(a).length, 2);
 });
 
-void test('notes are kept on this computer as you type, then in its own file, and a file that cannot be read is never written over', t => {
+void test('notes are kept on this computer as you type, then in its own file, and a file that cannot be read is never written over', async t => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pane.'));
   t.after(() => fs.rmSync(dir, {recursive: true}));
   const K = 'lec/2027-01-19';
@@ -288,31 +288,43 @@ void test('notes are kept on this computer as you type, then in its own file, an
     notes.gather(p.kept.notes.all(C).files).notes[K]?.html;
   let p = make();
   assert.equal(
-    p.kept.notes.keep(C, {key: K, note: {html: 'a', at: 5, saw: {}}, last: 0}),
+    await p.kept.notes.keep(C, {
+      key: K,
+      note: {html: 'a', at: 5, saw: {}},
+      last: 0,
+    }),
     '',
   );
   assert.equal(
-    p.kept.notes.keep(C, {key: K, note: {html: 'ab', at: 6, saw: {}}, last: 5}),
+    await p.kept.notes.keep(C, {
+      key: K,
+      note: {html: 'ab', at: 6, saw: {}},
+      last: 5,
+    }),
     '',
   );
   assert.ok(!fs.existsSync(mine));
   p = make();
   assert.equal(text(p), 'ab', 'the pane stopped before it was saved');
-  assert.deepEqual(p.kept.notes.save(), []);
+  assert.deepEqual(await p.kept.notes.save(), []);
   assert.equal(text(make()), 'ab');
   assert.ok(!fs.existsSync(path.join(dir, 'notes.json')));
-  p.kept.notes.keep(C, {key: K, note: {html: 'abc', at: 7, saw: {}}, last: 6});
-  p.kept.notes.save();
+  await p.kept.notes.keep(C, {
+    key: K,
+    note: {html: 'abc', at: 7, saw: {}},
+    last: 6,
+  });
+  await p.kept.notes.save();
   assert.equal(text(p), 'abc', 'the version before gives way');
-  p.kept.notes.keep(C, {
+  await p.kept.notes.keep(C, {
     key: K,
     note: {html: 'other', at: 9, saw: {}},
     last: 6,
   });
-  p.kept.notes.save();
+  await p.kept.notes.save();
   assert.match(sure(text(p)), /other.*abc/, 'one it had not seen stays');
   assert.notEqual(
-    p.kept.notes.keep(C, {
+    await p.kept.notes.keep(C, {
       key: '../../x',
       note: {html: '', at: 1, saw: {}},
       last: 0,
@@ -320,13 +332,17 @@ void test('notes are kept on this computer as you type, then in its own file, an
     '',
   );
   fs.writeFileSync(mine, '{half');
-  p.kept.notes.keep(C, {key: K, note: {html: 'new', at: 12, saw: {}}, last: 9});
-  assert.equal(p.kept.notes.save().length, 1);
+  await p.kept.notes.keep(C, {
+    key: K,
+    note: {html: 'new', at: 12, saw: {}},
+    last: 9,
+  });
+  assert.equal((await p.kept.notes.save()).length, 1);
   assert.equal(fs.readFileSync(mine, 'utf8'), '{half');
   assert.deepEqual(new Progress(dir, 'PC').conflicts([C]), []);
 });
 
-void test('every kind of what is yours is kept at once, saved in a file of its own, read back the same, and never written over', t => {
+void test('every kind of what is yours is kept at once, saved in a file of its own, read back the same, and never written over', async t => {
   const change: Record<string, unknown> = {
     progress: {id: V, patch: {at: 9}, now: 5},
     cards: [key(1), 3, 1000, 5],
@@ -364,10 +380,10 @@ void test('every kind of what is yours is kept at once, saved in a file of its o
     const has = (x: unknown) => JSON.stringify(kind.mark(x));
     its.keepIn(d);
     for (const x of [null, {}, [], 'x']) {
-      assert.notEqual(its.keep(C, x), '', `${name}: not a change`);
+      assert.notEqual(await its.keep(C, x), '', `${name}: not a change`);
     }
     assert.ok(!its.busy);
-    assert.equal(its.keep(C, change[name]), '');
+    assert.equal(await its.keep(C, change[name]), '');
     assert.ok(
       its.busy && !fs.existsSync(file) && (!waits || fs.existsSync(waits)),
     );
@@ -382,7 +398,7 @@ void test('every kind of what is yours is kept at once, saved in a file of its o
     }
     const now = has(its.own(C));
     assert.notEqual(now, has(kind.blank(C)));
-    assert.deepEqual(its.save(), []);
+    assert.deepEqual(await its.save(), []);
     assert.ok(!its.busy && (!waits || !fs.existsSync(waits)));
     const text = fs.readFileSync(file, 'utf8');
     assert.equal(
@@ -390,8 +406,8 @@ void test('every kind of what is yours is kept at once, saved in a file of its o
       now,
       `${name}: the same when it's read back`,
     );
-    its.keep(C, change[name]);
-    its.save();
+    await its.keep(C, change[name]);
+    await its.save();
     assert.equal(has(its.own(C)), now, `${name}: twice is the same as once`);
     for (const broken of [
       '{half',
@@ -399,8 +415,12 @@ void test('every kind of what is yours is kept at once, saved in a file of its o
       JSON.stringify({...readOwn<object>(text), version: 99}),
     ]) {
       fs.writeFileSync(file, broken);
-      its.keep(C, change[name]);
-      assert.equal(its.save().length, 1, `${name}: ${broken.slice(0, 20)}`);
+      await its.keep(C, change[name]);
+      assert.equal(
+        (await its.save()).length,
+        1,
+        `${name}: ${broken.slice(0, 20)}`,
+      );
       assert.equal(fs.readFileSync(file, 'utf8'), broken);
       const got = its.all(C).files.map(f => f.text);
       assert.ok(
@@ -409,7 +429,7 @@ void test('every kind of what is yours is kept at once, saved in a file of its o
       );
     }
     fs.rmSync(file);
-    assert.deepEqual(its.save(), []);
+    assert.deepEqual(await its.save(), []);
     assert.equal(has(its.own(C)), now);
   }
 });
@@ -426,6 +446,6 @@ void test('answers that waited in the older way are taken up, also when the last
     const its = new Progress(d, 'pc').kept.cards;
     put(path.join(d, 'answers.jsonl'), text);
     its.keepIn(d);
-    assert.equal(sure(its.waits[C]).length, n);
+    assert.equal(sure(its.waits[C]).flat().length, n);
   }
 });

@@ -5,11 +5,17 @@
 // stopped by force, the place has the file from before or the new one, whole.
 // The scripts do the same (course.data/whole_file.py), and the Android app
 // (Store.kt).
+//   Waiting for the disk can take a second or more while it has much to do. In
+// the main program every window stands still for that long, so what a click or a
+// key asks for is written with wholeLater(): only the two waits are in the back, and
+// the move itself is one step of the program, like all that's read or written in
+// between. What has to be there before the next line runs is written with
+// whole(), as when the pane closes.
 //   What fails throws, and leaves the file from before as it was. Whoever asked
 // for it keeps what wasn't written, and says so.
 import fs from 'node:fs';
 import path from 'node:path';
-import {codeOf} from '../shared/rules/sure.ts';
+import {codeOf, sure} from '../shared/rules/sure.ts';
 
 /**
  * How the name of one that's being written ends. The study pane on the computer
@@ -100,6 +106,25 @@ function named(f: string, dir = path.dirname(f)) {
   }
 }
 
+/**
+ * The same in the back, with a file of our own beside it, as in through(). The
+ * file itself would be open for as long as the disk takes, and Windows lets
+ * nothing be put over an open one: not even what's newest, as the pane closes.
+ */
+async function namedLater(f: string) {
+  const at = ready(`${f}.name`);
+  try {
+    fs.writeFileSync(at, '');
+    await settled(at);
+    return true;
+  } catch (e) {
+    if (!isAway(e)) throw e;
+    return false;
+  } finally {
+    gone(at);
+  }
+}
+
 /** Take one away that's not needed anymore, or leave it to clear(). */
 function gone(part: string) {
   try {
@@ -146,21 +171,161 @@ function into(from: string, to: string) {
   return true;
 }
 
+type Data = string | Uint8Array;
+/**
+ * What goes in a file, as it is right when it's asked. null: there's nothing to
+ * write anymore.
+ */
+type Make = () => Data | null;
+/** One write in the back: what it's of, and whether it's been done elsewhere. */
+interface Turn {
+  make: Make;
+  isOver: boolean;
+  readonly whenOver: Promise<null>;
+  readonly done: () => void;
+  readonly failed: (e: unknown) => void;
+}
+/** The one that's being written to a place, and the one after it. */
+interface Line {
+  now: Turn;
+  next: Turn | null;
+  /** How often something was put there, or taken away, without this line. */
+  others: number;
+}
+const lines = new Map<string, Line>();
+const turn = (make: Make): Turn => {
+  const {promise, resolve, reject} = Promise.withResolvers<null>();
+  return {
+    make,
+    isOver: false,
+    whenOver: promise,
+    done: () => {
+      resolve(null);
+    },
+    failed: reject,
+  };
+};
+/** Which file is there: another one, or the same changed, is another. */
+function seen(f: string) {
+  const s = fs.statSync(f, {bigint: true, throwIfNoEntry: false});
+  return s ? `${s.ino} ${s.size} ${s.mtimeNs}` : '';
+}
+const AGAIN = 3; // times that another program may come in between
+
+/** Write one in the back, once. false: another was put there meanwhile. */
+async function tried(to: string, line: Line, its: Turn) {
+  // all of this up to the first wait is one step
+  const {others} = line;
+  const was = seen(to);
+  const data = its.make();
+  if (data === null) return true;
+  fs.mkdirSync(path.dirname(to), {recursive: true});
+  const part = ready(to);
+  try {
+    fs.writeFileSync(part, data);
+    await settled(part);
+    if (its.isOver) return true;
+    // and this is one: nothing gets between the look and the move
+    if (line.others !== others || seen(to) !== was) return false;
+    moved(part, to);
+  } finally {
+    gone(part);
+  }
+  await namedLater(to);
+  return true;
+}
+async function write(to: string, line: Line) {
+  const its = line.now;
+  try {
+    for (let n = 1; !its.isOver && !(await tried(to, line, its)); n++) {
+      if (n < AGAIN) continue;
+      // it never gets its turn in the back: then in one step
+      const data = its.make();
+      if (data !== null) whole(to, data);
+      break;
+    }
+    its.done();
+  } catch (e) {
+    // what's been written elsewhere is there, whatever went wrong here
+    if (its.isOver) its.done();
+    else its.failed(e);
+  }
+  if (line.next) {
+    line.now = line.next;
+    line.next = null;
+    void write(to, line);
+  } else {
+    lines.delete(to);
+  }
+}
+/**
+ * Put this in a file, over the one that's there, and have the disk take it in
+ * the back. It's over once the disk has it, and its name. One at a time for each
+ * place: what's asked for meanwhile is written once after it, as it is by then.
+ *   make() is asked right before it's written, in the same step. If anything
+ * else was put in that place while the disk was waited for, it's asked again, so
+ * what it reads there and adds to is never lost.
+ */
+async function wholeLater(file: string, make: Make) {
+  const to = path.resolve(file);
+  const line = lines.get(to);
+  if (line?.next) {
+    line.next.make = make;
+    return line.next.whenOver;
+  }
+  const its = turn(make);
+  if (line) {
+    line.next = its;
+  } else {
+    const first = {now: its, next: null, others: 0};
+    lines.set(to, first);
+    void write(to, first);
+  }
+  return its.whenOver;
+}
+/**
+ * Write everything that's still in the back, before the next line runs: the pane
+ * closes, or Windows does. What can't be written stays in the back.
+ */
+function allNow() {
+  for (const [to, line] of lines) {
+    const all = [line.now, ...(line.next ? [line.next] : [])];
+    try {
+      const data = sure(all.at(-1)).make();
+      if (data !== null) whole(to, data);
+      for (const its of all) its.isOver = true;
+    } catch {
+      /* it's tried for as long as the pane is still there */
+    }
+  }
+}
+/** Say that something was put there, or taken away, without the line. */
+function other(file: string) {
+  const line = lines.get(path.resolve(file));
+  if (line) line.others++;
+}
+/** Take a file away. One that's being written there in the back is asked again. */
+function away(file: string) {
+  fs.rmSync(file, {force: true});
+  other(file);
+}
+
 /** Put this in a file, over the one that's there. Its folder is made too. */
-function whole(to: string, data: string | Uint8Array) {
+function whole(to: string, data: Data) {
   fs.mkdirSync(path.dirname(to), {recursive: true});
   const part = ready(to);
   try {
     fs.writeFileSync(part, data);
     settle(part);
     moved(part, to);
+    other(to);
     named(to);
   } finally {
     gone(part); // it's only there if something went wrong
   }
 }
 /** The same for a new one. One that's there already stays: false. */
-function wholeNew(to: string, data: string | Uint8Array) {
+function wholeNew(to: string, data: Data) {
   if (fs.existsSync(to)) return false;
   fs.mkdirSync(path.dirname(to), {recursive: true});
   const part = ready(to);
@@ -169,6 +334,21 @@ function wholeNew(to: string, data: string | Uint8Array) {
     settle(part);
     const isIn = into(part, to);
     if (isIn) named(to);
+    return isIn;
+  } finally {
+    gone(part);
+  }
+}
+/** The same in the back. */
+async function wholeNewLater(to: string, data: Data) {
+  if (fs.existsSync(to)) return false;
+  fs.mkdirSync(path.dirname(to), {recursive: true});
+  const part = ready(to);
+  try {
+    fs.writeFileSync(part, data);
+    await settled(part);
+    const isIn = into(part, to);
+    if (isIn) await namedLater(to);
     return isIn;
   } finally {
     gone(part);
@@ -189,10 +369,7 @@ async function copied(from: string, to: string) {
     await copy(from, part);
     const isIn = into(part, to);
     if (isIn) {
-      await settled(to).catch((e: unknown) => {
-        if (!isAway(e)) throw e;
-        through(path.dirname(to));
-      });
+      await namedLater(to);
     }
     return isIn;
   } finally {
@@ -231,12 +408,15 @@ function clearIn(dir: string, now: number) {
 }
 
 export {
+  allNow,
+  away,
   OURS,
   clear,
   clearIn,
   copied,
   copy,
   into,
+  wholeNewLater,
   moved,
   named,
   ready,
@@ -244,5 +424,6 @@ export {
   settled,
   through,
   whole,
+  wholeLater,
   wholeNew,
 };
