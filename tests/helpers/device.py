@@ -349,6 +349,17 @@ def push(data: bytes | str, to: str) -> None:
         own(f'/data/data/{APP}/files')
 
 
+def whole_pdf(path: Path | str, data: bytes) -> None:
+    """Fail when a PDF is empty, or has no end (%%EOF): it was short in its place."""
+    if b'%%EOF' in data[-1024:]:
+        return
+    folder = shlex.quote(str(PurePosixPath(path).parent))
+    raise AssertionError(
+        f'{path} was short in its place: only {len(data)} bytes, from {data[:120]} to '
+        f'{data[-40:]}.\nIn its folder right after: {sh(f"date +%T.%N; ls -lai {folder}")}'
+    )
+
+
 READS = 4  # how often a file is read before only part of it counts as a failure
 
 
@@ -356,21 +367,26 @@ READS = 4  # how often a file is read before only part of it counts as a failure
 def read(path: Path | str) -> bytes:
     """Return a file as it's on the virtual tablet, all of it.
 
-    Its size comes along in the same command. When there are fewer bytes than that, or more, they
-    aren't that file: only part of it came, or another one took its place meanwhile. Then it's read
-    again, and that's printed. A file that really is cut off is returned as it is, at once.
+    It's opened once, and its size and its bytes are both asked of that open file. So a save that
+    moves another one into its place meanwhile changes nothing. With fewer bytes than that, or
+    more, it didn't come whole. Then it's read again, and that's printed.
+
+    A PDF that's short on the tablet itself fails at once (whole_pdf): the app moves only whole
+    ones into place, and a test that waits for any change would take half of one for a save.
 
     Of a file that isn't there, it's what Android says about it.
     """
     at = shlex.quote(str(path))
     said = []
     for left in range(READS - 1, -1, -1):
-        came = adb('exec-out', f'stat -c %s {at} && cat {at}')
+        came = adb('exec-out', f'{{ stat -L -c %s /proc/self/fd/0 && cat; }} < {at}')
         size, _, data = came.partition(b'\n')
         if size and not size.isdigit():
             return came
         memory.file(str(path), data)  # part of it too: that's what the test got
         if size and len(data) == int(size):
+            if str(path).endswith('.pdf'):
+                whole_pdf(path, data)
             return data
         said.append(f'{len(data)} of {size.decode() or "?"} bytes')
         if left:
