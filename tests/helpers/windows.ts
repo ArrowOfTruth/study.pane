@@ -194,6 +194,9 @@ if (!todo.length) {
   process.exit(bad);
 }
 const out = fs.mkdtempSync(path.join(os.tmpdir(), 'pane.tests.'));
+/** Whose folder this is: clear.py takes away only what its own copy made. */
+const mark = () => fs.writeFileSync(path.join(out, 'made.by'), PANE);
+mark();
 console.log(`\nWindows: ${todo.join(', ')}\nLogs and pictures: ${out}`);
 
 // ---- what a failed try leaves behind, a folder for each (failures.py)
@@ -352,6 +355,7 @@ if (failed.length) {
   console.log(`Once more, one at a time: ${failed.join(', ')}`);
   fs.renameSync(out, `${out}.first`);
   fs.mkdirSync(out);
+  mark();
   todo.push(...failed);
   const first = [...failures];
   await next();

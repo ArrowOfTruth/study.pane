@@ -21,8 +21,9 @@
         only says which they are
     python tests/run.py kinds [<a word>]         what each test is: how many there are of each
                                                  type and need, or the ones it fits
-    python tests/run.py clear                    remove what the tests left behind on this
-                                                 computer: once the work is finished
+    python tests/run.py clear                    remove what this copy's tests left on this
+                                                 computer, once the work is finished. With
+                                                 --everyone: every copy's, if older than a day
 
 More than one type can be named, each with its part and its names. What one program runs then goes
 in one run: functional windows notes performance windows speed.

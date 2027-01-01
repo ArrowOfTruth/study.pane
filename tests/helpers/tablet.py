@@ -159,7 +159,7 @@ from waits import (  # noqa: E402 - found once the path above is set
     waits_once,
     waits_rest,
 )
-from where import AWAY, DEV, EXE, sure  # noqa: E402 - found once the path above is set
+from where import AWAY, DEV, EXE, made_by, sure  # noqa: E402 - found once the path above is set
 from whole import spoken  # noqa: E402 - found once the path above is set
 from wksht import (  # noqa: E402 - found once the path above is set
     answers,
@@ -697,6 +697,7 @@ def main() -> None:
     if tablet.device and not tablet.device.startswith('emulator-'):
         sys.exit('only a virtual tablet: these tests remove files')
     tablet.out = Path(tempfile.mkdtemp(prefix='tablet.tests.'))
+    made_by(tablet.out)
     print(f'Pictures: {tablet.out}', flush=True)
     if args.left:
         known = has_tests or tested.kept() is not None

@@ -67,7 +67,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'tests/helpers'))
 import find_private  # it puts the folder of the next two on the path
 import kinds
 import repo
-from where import AWAY, PANE, utf8
+from where import AWAY, PANE, made_by, utf8
 
 HERE = Path(__file__).resolve().parent
 LINUX = HERE / 'linux'
@@ -405,6 +405,7 @@ def add_numbers(out: Path) -> None:
     to = Path(os.environ.get('PANE_MEASURED') or AWAY / 'covered').resolve()
     for language in LANGUAGES:
         shutil.copytree(out / language, empty(to / language / 'container'), dirs_exist_ok=True)
+    made_by(to)
     report = 'python tools/environments/container.py report --since <commit>'
     print(f'The numbers are in {to}: {report}')
 
