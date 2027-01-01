@@ -1,0 +1,336 @@
+package study.pane.app
+
+import android.util.Log
+import androidx.annotation.WorkerThread
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.io.IOException
+import java.util.concurrent.ExecutionException
+import java.util.concurrent.Executor
+import java.util.concurrent.FutureTask
+
+/**
+ * What was written on a wksht since its PDF was last saved, on the disk within a moment.
+ *
+ * Each finished stroke is added to a file of the app's own, and the disk confirms it. A save of the
+ * PDF can then fail, be late, or be ended: what it doesn't have is put back when the wksht is
+ * opened again (open). JournalFormat says what's in the file, and JournalFolder where it is.
+ *
+ * Around a save:
+ * 1. The library takes what's on the pages: taken. What's written from then on isn't in that save.
+ * 2. Its file is written to its end, and isn't in its place yet: saved, with its fingerprint. Only
+ *    once this is on the disk may it go there. So wherever the app is ended, and also when the file
+ *    gets to its place only later (Unsaved), it's known again as this wksht's own save. Any other
+ *    PDF there is someone else's, and nothing is put onto it.
+ * 3. It's in its place: placed. A new journal begins, with what was written since 1.
+ *
+ * One thread does all of it, in order, and the pen never waits for it. What the disk didn't take
+ * stays in memory, and is written first the next time (again).
+ */
+internal class Journal(
+  path: String,
+  private val folder: JournalFolder,
+  private val disk: JournalDisk,
+  private val thread: Executor,
+) {
+  /**
+   * What an older journal has that the PDF doesn't.
+   *
+   * aside: where that journal is kept when something of it can't be put back, and why it can't.
+   */
+  data class Opened(
+    val entries: List<JournalEntry>,
+    val aside: File? = null,
+    val why: String? = null,
+  )
+
+  /** Why the last try failed, or nothing when the disk has everything. */
+  @Volatile
+  var failure: Exception? = null
+    private set
+
+  /** How many entries are only in memory. */
+  @Volatile
+  var unwritten: Int = 0
+    private set
+
+  /** How many strokes it couldn't write down at all, since it doesn't know what they are. */
+  @Volatile
+  var unknown: Int = 0
+    private set
+
+  // ---- only the journal's own thread touches what's below
+
+  /** An entry that's on its way to the disk. */
+  private data class Waiting(val entry: JournalEntry, val bytes: ByteArray)
+
+  private val waiting = mutableListOf<Waiting>()
+
+  /** The wksht, and the PDF that's open. */
+  private var header = JournalContent.Header(path, after = null)
+  private var file = folder.file(path)
+
+  /** How much of the file is confirmed, in bytes, or nothing when it has to be begun. */
+  private var length: Long? = null
+
+  /** The journal from before this one: it goes once this one is on the disk, or isn't needed. */
+  private var old: File? = null
+
+  /** One that has to get another name before anything is written here: from, and to. */
+  private var moves: Pair<File, File>? = null
+
+  // ---- what's told
+
+  /** Hears that something was written: a stroke, or all its pieces. The thread asks what it is. */
+  fun put(marks: () -> List<JournaledMark>?) {
+    add { marks()?.takeIf { it.isNotEmpty() }?.let { JournalEntry.Put(it) } }
+  }
+
+  /** Hears that a save takes the pages now. */
+  fun taken() {
+    add { JournalEntry.Taken }
+  }
+
+  private fun add(entry: () -> JournalEntry?) {
+    thread.execute {
+      tried {
+        made(entry)?.let(::wait)
+        write()
+      }
+    }
+  }
+
+  /** Makes an entry, or counts it: one that can't be made keeps no other from the disk. */
+  @Suppress("TooGenericExceptionCaught") // it reads what Google's library gave
+  private fun made(entry: () -> JournalEntry?): JournalEntry? {
+    val its =
+      try {
+        entry()
+      } catch (e: Exception) {
+        Log.e("pane", "the journal can't tell what that is", e)
+        null
+      }
+    if (its == null) unknown++
+    return its
+  }
+
+  /**
+   * Hears which file the save is that took the pages last, before it goes to its place.
+   *
+   * It waits until the disk has that, and fails when it can't.
+   */
+  @WorkerThread
+  fun saved(file: PdfFingerprint) {
+    ask {
+      wait(JournalEntry.Saved(file))
+      write()
+    }
+  }
+
+  /** Hears that it's in its place, and where that is: it can be beside a newer one. */
+  fun placed(path: String, file: PdfFingerprint) {
+    thread.execute {
+      tried {
+        val since = since(file)
+        waiting.clear()
+        waiting += since
+        if (length != null) old = this.file
+        header = JournalContent.Header(path, after = file)
+        this.file = folder.file(path)
+        length = null
+        write()
+      }
+    }
+  }
+
+  /** Tries again what the disk didn't take. */
+  fun again() {
+    thread.execute { tried(::write) }
+  }
+
+  /** Waits until all that was told is on the disk, and fails when it can't be. */
+  @WorkerThread
+  fun settle() {
+    ask(::write)
+  }
+
+  /**
+   * Gives what this PDF lacks of what was written, before anything new is. None: notes without a
+   * file yet.
+   *
+   * What's given stays in the journal until it's in a save. So nothing is lost when the app is
+   * ended again before that.
+   */
+  @WorkerThread fun open(pdf: PdfFingerprint?): Opened = ask { opened(pdf) }
+
+  // ---- what the thread does
+
+  /** Does this, and notes how it went. Nothing that goes wrong here may end the app. */
+  @Suppress("TooGenericExceptionCaught") // see above
+  private fun tried(work: () -> Unit) {
+    try {
+      work()
+      failure = null
+    } catch (e: Exception) {
+      failure = e
+      Log.e("pane", "the journal isn't written", e)
+    } finally {
+      unwritten = waiting.size
+    }
+  }
+
+  /** Does this on the thread, waits for it, and fails as it does. */
+  private fun <T> ask(work: () -> T): T {
+    val task = FutureTask {
+      try {
+        work().also { failure = null }
+      } catch (e: IOException) {
+        failure = e
+        throw e
+      } finally {
+        unwritten = waiting.size
+      }
+    }
+    thread.execute(task)
+    try {
+      return task.get()
+    } catch (e: ExecutionException) {
+      throw IOException(e.cause?.message, e)
+    }
+  }
+
+  private fun wait(entry: JournalEntry) {
+    waiting += Waiting(entry, JournalFormat.entry(entry))
+  }
+
+  /** Gives these bytes, and then all that waits. */
+  private fun with(before: ByteArray): ByteArray {
+    val all = ByteArrayOutputStream()
+    all.write(before)
+    for (one in waiting) all.write(one.bytes)
+    return all.toByteArray()
+  }
+
+  private fun write() {
+    moves?.let { (from, to) -> disk.move(from = from, to = to) }
+    moves = null
+    if (waiting.isNotEmpty()) length?.let(::append)
+    if (waiting.isNotEmpty()) begin()
+    old?.let { if (length == null || it != file) disk.delete(it) }
+    old = null
+  }
+
+  private fun append(at: Long) {
+    val bytes = with(ByteArray(0))
+    if (disk.append(file, at, bytes)) {
+      length = at + bytes.size
+      waiting.clear()
+      return
+    }
+    // Someone took it away, or a part of it. What's left is kept, and a new one begins
+    if (disk.read(file) != null) disk.move(from = file, to = folder.aside(file))
+    length = null
+  }
+
+  private fun begin() {
+    val bytes = with(JournalFormat.header(header))
+    disk.replace(file, bytes)
+    length = bytes.size.toLong()
+    waiting.clear()
+  }
+
+  /**
+   * Gives what this save doesn't have.
+   *
+   * When nobody told of it before, that's everything: a stroke that's there twice is seen and
+   * erased, and one that's gone isn't.
+   */
+  private fun since(save: PdfFingerprint): List<Waiting> {
+    val all = written() + waiting
+    val from = all.map { it.entry }.from(save) ?: 0
+    val lacks = all.drop(from).filter { it.entry !is JournalEntry.Saved }
+    // The next save can have taken the pages by now, and counts from there
+    return if (lacks.all { it.entry is JournalEntry.Taken }) emptyList() else lacks
+  }
+
+  /** Gives the entries that are in the file, each with its own bytes. */
+  private fun written(): List<Waiting> {
+    val bytes = length?.let { disk.read(file)?.copyOf(it.toInt()) } ?: return emptyList()
+    return JournalFormat.read(bytes).entries.map {
+      Waiting(it.entry, bytes.copyOfRange(fromIndex = it.start, toIndex = it.end))
+    }
+  }
+
+  // ---- as the wksht opens
+
+  private fun opened(pdf: PdfFingerprint?): Opened {
+    val bytes =
+      try {
+        now()
+      } catch (e: IOException) {
+        return aside(pdf, "it can't be read: ${e.message.orEmpty()}")
+      }
+    if (bytes == null) {
+      header = JournalContent.Header(header.path, after = pdf)
+      return Opened(emptyList())
+    }
+    val content =
+      try {
+        JournalFormat.read(bytes)
+      } catch (e: UnreadableJournalException) {
+        return aside(pdf, e.message.orEmpty())
+      }
+    if (content.header.path != header.path) return aside(pdf, "it's of another wksht")
+    val entries = content.since(pdf) ?: return aside(pdf, "the PDF is another one now")
+    val lacks =
+      when {
+        content.isDamaged -> "a part of it is damaged"
+        entries.any { it is JournalEntry.Unknown } -> "a newer version of the app wrote it"
+        else -> null
+      }
+    val kept = lacks?.let { folder.aside(file) }
+    if (kept != null) disk.replace(kept, bytes)
+    header = JournalContent.Header(header.path, after = pdf)
+    val its = entries.filter { it !is JournalEntry.Taken && it !is JournalEntry.Saved }
+    if (its.isEmpty()) {
+      waiting.clear()
+      old = file
+      length = null
+      write()
+    } else if (waiting.isEmpty()) {
+      length = content.good.toLong()
+    }
+    return Opened(entries = its, aside = kept, why = lacks)
+  }
+
+  /**
+   * Gives what the journal is right now, or nothing when there is none.
+   *
+   * Another screen of this wksht may have left something that the disk doesn't take. That counts
+   * too, and goes on waiting.
+   */
+  private fun now(): ByteArray? {
+    if (waiting.isEmpty()) return disk.read(file)
+    try {
+      write()
+      return disk.read(file)
+    } catch (e: IOException) {
+      Log.w("pane", "some of the journal is only in memory", e)
+    }
+    val before = length?.let { disk.read(file)?.copyOf(it.toInt()) }
+    return with(before ?: JournalFormat.header(header))
+  }
+
+  /**
+   * Keeps an older journal under another name, whole. This one begins anew, and only after that.
+   */
+  private fun aside(pdf: PdfFingerprint?, why: String): Opened {
+    if (waiting.isNotEmpty()) throw IOException("the disk doesn't take the older journal: $why")
+    val to = folder.aside(file)
+    header = JournalContent.Header(header.path, after = pdf)
+    length = null
+    moves = file to to
+    write()
+    return Opened(entries = emptyList(), aside = to, why = why)
+  }
+}
