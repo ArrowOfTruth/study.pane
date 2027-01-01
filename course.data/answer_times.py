@@ -57,6 +57,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'tools/common'))
 import where
 from where import HOME as ROOT
 from where import sure, utf8
+from whole_file import whole
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
@@ -659,7 +660,7 @@ def books(only: set[str], check: bool, score: bool) -> int:
             f'{json.dumps(now["reading"])},\n "pages": [\n  {body}\n]}}\n'
         )
         if not out.exists() or out.read_text(encoding='utf-8') != text:
-            out.write_text(text, encoding='utf-8', newline='\n')
+            whole(out, text)
         without = [r['section'] for r in rows if not any(p['row'] is r for p in pages)]
         print(
             f'{len(pages)} answer pages by book '
@@ -796,7 +797,7 @@ def main() -> None:
             f' "slides_built": {json.dumps(slides_hash)},\n "slides": [\n  {shown}\n]}}\n'
         )
         if not out.exists() or out.read_text(encoding='utf-8') != text:
-            out.write_text(text, encoding='utf-8', newline='\n')
+            whole(out, text)
         if lost:
             late += 1
             print(f'SLIDE PAGES WITH NO TIMES  {lost}  {slides_of(pdf).name}')

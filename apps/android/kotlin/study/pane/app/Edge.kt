@@ -37,13 +37,7 @@ internal class Edge(private val where: Lasso) {
           return null
         }
       }
-    try {
-      val field = WetStrokesViewTouchHandler::class.java.getDeclaredField("motionEventPredictor")
-      field.isAccessible = true
-      field.set(brush, careful)
-    } catch (e: ReflectiveOperationException) {
-      throw IllegalStateException("Google's PDF library changed", e)
-    }
+    History.set(Reflected.PEN_GUESS, of = brush, to = careful)
   }
 
   /**

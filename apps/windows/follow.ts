@@ -11,6 +11,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {codeOf, readOwn} from '../shared/rules/sure.ts';
+import {wholeNew} from './whole.ts';
 
 const PORT = 47_402;
 const EVERY = 1000; // ms
@@ -96,9 +97,9 @@ class Follow {
     } catch (e) {
       if (codeOf(e) !== 'ENOENT') return null;
     }
-    fs.mkdirSync(this.dir, {recursive: true});
     const k = crypto.randomBytes(32);
-    fs.writeFileSync(f, JSON.stringify({key: k.toString('hex')}), {flag: 'wx'});
+    // one came just then: that one counts, the next time
+    if (!wholeNew(f, JSON.stringify({key: k.toString('hex')}))) return null;
     this.secret = k;
     return k;
   }

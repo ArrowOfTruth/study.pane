@@ -218,11 +218,7 @@ internal class Late(private val on: Inside) {
   /** Gives what the library marks words with. */
   private fun lights(): Its =
     Its(
-      History.get(
-        type = AnnotationsView::class.java,
-        field = "inProgressHighlightsView",
-        of = checkNotNull(its.sheet.ink),
-      ),
+      History.get(Reflected.LIGHTS, of = checkNotNull(its.sheet.ink)),
     )
 
   /** Checks that what's on the page is at these heights, and takes it all away. */

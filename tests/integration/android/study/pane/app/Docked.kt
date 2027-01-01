@@ -9,7 +9,6 @@ import android.view.MotionEvent
 import android.view.View
 import android.webkit.WebView
 import android.widget.TextView
-import androidx.pdf.view.PdfView
 import java.io.File
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -247,7 +246,7 @@ internal class Docked(private val on: Inside) {
       Its(desk.side).get<Int>("next") < 0 &&
       !Its(desk.sheet).get<Boolean>("isRising") &&
       desk.sheet.isSized() &&
-      History.find(PdfView::class.java, LATER, checkNotNull(desk.sheet.pdf)) == null
+      History.find(Reflected.PAGE_LATER, of = checkNotNull(desk.sheet.pdf)) == null
   }
 
   /** A newer copy takes its place, and everything is as it was: the book too. */
@@ -454,9 +453,6 @@ internal class Docked(private val on: Inside) {
     private const val HEAD = "Notes"
     const val ID = "key"
     private const val LEFT = "LEFT"
-
-    /** Where the PDF library keeps a page it has yet to go to (Guard). */
-    private const val LATER = "deferredScrollTarget"
 
     /** The page the wksht is left at, from 0. */
     private const val LEFT_AT = 3

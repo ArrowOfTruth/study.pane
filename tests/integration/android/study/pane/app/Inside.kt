@@ -243,6 +243,7 @@ internal class Inside : Instrumentation() {
         "halves" to { on -> Halves(on).run() },
         "untold" to { on -> Halves(on).untold() },
         "ended" to { on -> Ended(on).run() },
+        "missing" to { on -> Missing(on).run() },
         "later" to { on -> Ended(on).later() },
         "lead" to { on -> Lead(on).run() },
         "faults" to { on -> Faults(on).run() },

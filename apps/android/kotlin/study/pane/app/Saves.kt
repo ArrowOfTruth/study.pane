@@ -234,7 +234,13 @@ internal class Saves(private val desk: Desk, private val ground: Ground) {
   @Suppress("MissingUseCall") // the library keeps it open
   private suspend fun place(part: File): String? {
     var start: ParcelFileDescriptor? = null
-    val name = desk.paper.keep(part) { start = opened(it) }
+    val name =
+      try {
+        desk.paper.keep(part) { start = opened(it) }
+      } catch (e: IOException) {
+        start?.close() // it's there, but the disk may not have its name: it's saved again
+        throw e
+      }
     start?.let { desk.sheet.saved(it) }
     return name
   }

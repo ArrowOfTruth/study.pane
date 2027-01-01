@@ -345,6 +345,7 @@ internal class Pass(private val context: Context) {
           // it may have been saved again since
           val now = if (n == 0) item else Patience.patient { Drive.item(context, item.id) }
           if (comes(now, part, large = !Rules.kind(path).isNullOrEmpty())) {
+            Store.settle(part)
             take(path = path, was = was, part = part, hash = now.hash)
             return null
           }
@@ -380,14 +381,21 @@ internal class Pass(private val context: Context) {
     return part.length() == item.size && Hash.of(part) == item.hash
   }
 
-  /** Puts a file that came in its place, also in the wksht that's open. */
+  /**
+   * Puts a file that came in its place, also in the wksht that's open.
+   *
+   * What's kept of the one here is copied before: the swap can be on the main thread. If you wrote
+   * on it since, it isn't what it was, and nothing is swapped at all.
+   */
   private fun take(path: String, was: String?, part: File, hash: String) {
-    val swap = { swap(path = path, was = was, part = part, hash = hash) }
     val isTaken =
-      if (isOpen(path)) {
-        WkshtActivity.take(path, swap).also { if (!it) Sync.newer = path }
-      } else {
-        synchronized(Store.lock) { !isOpen(path) && swap() }
+      ahead(path) { copy ->
+        val swap = { swap(path = path, was = was, part = part, hash = hash, copy = copy) }
+        if (isOpen(path)) {
+          WkshtActivity.take(path, swap).also { if (!it) Sync.newer = path }
+        } else {
+          synchronized(Store.lock) { !isOpen(path) && swap() }
+        }
       }
     if (!isTaken) Log.i("pane", "it changed here meanwhile, so it stays: $path")
   }
@@ -399,10 +407,16 @@ internal class Pass(private val context: Context) {
   }
 
   /** Puts the one that came in its place, if what's there is still what it was. */
-  private fun swap(path: String, was: String?, part: File, hash: String): Boolean {
+  private fun swap(
+    path: String,
+    was: String?,
+    part: File,
+    hash: String,
+    copy: Kept.Copy?,
+  ): Boolean {
     synchronized(Store.lock) {
       if (!isStill(path, was)) return false
-      keep(path)
+      keep(path, copy)
       val to = File(root, path)
       to.makeFolder()
       Store.put(part, to)
@@ -426,12 +440,15 @@ internal class Pass(private val context: Context) {
   }
 
   private fun drop(path: String, was: String?) {
-    synchronized(Store.lock) {
-      if (isOpen(path) || !isStill(path, was)) return
-      if (!Rules.added(path)) keep(path)
-      File(root, path).delete()
-      known.forget(path)
-      settled(path)
+    ahead(path) { copy ->
+      synchronized(Store.lock) {
+        if (!isOpen(path) && isStill(path, was)) {
+          if (!Rules.added(path)) keep(path, copy)
+          File(root, path).delete()
+          known.forget(path)
+          settled(path)
+        }
+      }
     }
   }
 
@@ -449,12 +466,20 @@ internal class Pass(private val context: Context) {
    *
    * If there's writing on it, a copy stays for a while (Kept).
    */
-  private fun keep(path: String) {
+  private fun keep(path: String, copy: Kept.Copy?) {
+    if (!isKept(path)) return
+    val file = File(root, path)
+    Kept.put(context = context, path = path, from = file, theirs = false, copy = copy)
+  }
+
+  /** Makes that copy ahead, if there will have to be one, and does this with it. */
+  private fun <T> ahead(path: String, then: (Kept.Copy?) -> T): T =
+    Kept.ahead(context, File(root, path).takeIf { isKept(path) }, then)
+
+  private fun isKept(path: String): Boolean {
     val file = File(root, path)
     val isWksht = isReady && Rules.yours(path) && path.endsWith(".pdf")
-    if (isWksht && file.isFile && Store.written(file)) {
-      Kept.put(context = context, path = path, from = file, theirs = false)
-    }
+    return isWksht && file.isFile && Store.written(file)
   }
 
   /** Does the same for OneDrive's, when you chose this device's. */
@@ -462,7 +487,10 @@ internal class Pass(private val context: Context) {
     val part = part("theirs $path")
     try {
       if (!comes(item, part, large = false)) throw Drive.Changed()
-      if (Store.written(part)) Kept.put(context = context, path = path, from = part, theirs = true)
+      if (!Store.written(part)) return
+      Kept.ahead(context, part) { copy ->
+        Kept.put(context = context, path = path, from = part, theirs = true, copy = copy)
+      }
     } finally {
       part.delete()
     }

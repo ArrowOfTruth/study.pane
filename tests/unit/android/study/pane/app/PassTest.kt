@@ -166,6 +166,36 @@ internal class PassTest : Answered() {
     assertEquals(setOf(WKSHT), Asks.waiting(its.context))
   }
 
+  /**
+   * Holds the app right before a newer one takes a wksht's place, and saves what's written then.
+   *
+   * What's kept of the wksht was copied before that, without it. So nothing may be swapped.
+   */
+  @ParameterizedTest
+  @ValueSource(booleans = [true, false])
+  fun `a save right before a newer one takes its place stays, and nothing of it is lost`(
+    comes: Boolean,
+  ) {
+    write(WKSHT, text = "$comes$MARK")
+    synced()
+    if (comes) there.files[WKSHT] = "newer" else there.files.remove(WKSHT)
+    anew()
+    val held = CountDownLatch(1)
+    val sync = begins(asks = if (comes) GET else "/drive/", held = held)
+    synchronized(Store.lock) {
+      sync.goesOn(held, until = Pass::class.java)
+      here(WKSHT).writeText("$comes, and $MORE$MARK")
+      waits(WKSHT)
+    }
+    sync.get()
+    assertEquals("$comes, and $MORE$MARK", here(WKSHT).readText())
+    assertEquals(emptyList<String>(), Kept.all(its.context).map { it.file.readText() })
+    assertTrue(Kept.dir(its.context).list().orEmpty().none { it.endsWith(".tmp") })
+    its.sync() // the next one asks which one counts
+    assertTrue(Asks.all(its.context).has(WKSHT))
+    assertEquals(if (comes) "newer" else null, there.files[WKSHT])
+  }
+
   @Test
   fun `what isn't there yet waits at every moment of a sync`() {
     synced()
