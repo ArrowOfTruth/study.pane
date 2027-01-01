@@ -174,6 +174,7 @@ INSIDE = [
             'giving_soon',
             'journal_lands',
             'journal_fails',
+            'journal_unsure',
             'journal_pens',
             'journal_slow',
             'journal_refused',

@@ -4,9 +4,14 @@ import android.graphics.RectF
 import android.os.SystemClock
 import android.util.Log
 import android.view.MotionEvent
+import androidx.pdf.DraftEditOperation
+import androidx.pdf.DraftEditResult
 import androidx.pdf.EditablePdfDocument
 import androidx.pdf.EditsDraft
+import androidx.pdf.PdfDocumentRemote
 import androidx.pdf.PdfEditApplyException
+import androidx.pdf.SandboxedPdfDocument
+import androidx.pdf.annotation.processor.BatchPdfAnnotationsProcessor
 import java.io.File
 import java.io.IOException
 import java.nio.channels.FileChannel
@@ -80,7 +85,7 @@ internal class Journaling(private val on: Inside) {
     held.ends()
     its.rests()
     has("after the save", its.places(), 100f, 200f, 300f, 306f)
-    has("in the file", Held.written(file).map { it.place }, 100f)
+    has(SAVED, Held.written(file).map { it.place }, 100f)
     check(its.sheet.isChanged()) { "nothing says that it isn't saved" }
     steps(forward = false)
     has("one undone", its.places(), 100f, 200f)
@@ -137,9 +142,45 @@ internal class Journaling(private val on: Inside) {
     its.rests()
     has("after it failed", its.places(), 100f, 200f, 300f)
     saves()
-    has("in the file", Held.written(file).map { it.place }, 100f, 200f, 300f)
+    has(SAVED, Held.written(file).map { it.place }, 100f, 200f, 300f)
     journal.settle()
     check(noted().isEmpty()) { "the journal still has ${noted()}" }
+    on.close(its.screen)
+  }
+
+  /** What reads the PDF, which takes everything in, and then says once that it failed. */
+  private class Unsure(private val real: PdfDocumentRemote) : PdfDocumentRemote by real {
+    private var isSure = false
+
+    override fun applyDraftEdits(edits: List<DraftEditOperation>): DraftEditResult {
+      val done = real.applyDraftEdits(edits)
+      check(isSure.also { isSure = true }) { "Page already closed" }
+      return done
+    }
+  }
+
+  /**
+   * A save fails, and nobody knows how much of it the PDF has taken in: each is there once after
+   * it.
+   *
+   * It does when a page is read right then, for one.
+   */
+  fun unsure() {
+    its.write(its.stroke(x = X, y = 100f))
+    its.write(its.stroke(x = X, y = 200f))
+    val steady = Its(checkNotNull(its.sheet.model.editablePdfDocument))
+    val now = Unsure(steady.get<PdfDocumentRemote>("its"))
+    History.set(
+      Reflected.PDF_WORKS,
+      of = steady.get<SandboxedPdfDocument>("real"),
+      to = BatchPdfAnnotationsProcessor(now),
+    )
+    on.main { its.desk.saves.save() }
+    on.wait("it failed") { its.desk.saves.failure != null }
+    its.rests()
+    has("after it failed", its.places(), 100f, 200f)
+    saves()
+    has(SAVED, Held.written(file).map { it.place }, 100f, 200f)
     on.close(its.screen)
   }
 
@@ -239,6 +280,7 @@ internal class Journaling(private val on: Inside) {
   }
 
   private companion object {
+    const val SAVED = "in the file"
     const val MANAGER = "annotationsManager"
     const val X = 100f
     const val NEAR = 3f

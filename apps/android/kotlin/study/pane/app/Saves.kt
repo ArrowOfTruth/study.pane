@@ -96,8 +96,6 @@ internal class Saves(private val desk: Desk, private val ground: Ground) {
     // Not only once there's something to save: a page you turn to would stay empty
     if (!sheet.isGone()) sheet.show() else if (!isBusy()) wake()
     desk.paper.again()
-    // What it began to read before they were there can come later than they do
-    if (isOwing && !isWriting) sheet.undo?.reads()
     if (!sheet.isChanged() && !desk.isOnItsWay() && !isUnsaved) {
       if (!isBusy() && sheet.undo?.isBusy == false) desk.paper.emptied()
       return
@@ -109,6 +107,10 @@ internal class Saves(private val desk: Desk, private val ground: Ground) {
     if (isPause || isLate) {
       save()
     } else if (!isWriting) {
+      // What it began to read before they were there can come later than they do. Never right
+      // before
+      // a save: the library can fail to do both at once
+      if (isOwing) sheet.undo?.reads()
       ground.say(screen.getString(R.string.not_saved))
     }
   }

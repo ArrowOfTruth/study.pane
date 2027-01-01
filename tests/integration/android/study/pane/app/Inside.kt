@@ -274,6 +274,7 @@ internal class Inside : Instrumentation() {
         "resized" to { on -> Handing(on).real() },
         "giving_soon" to { on -> Giving(on).soon() },
         "journal_lands" to { on -> Journaling(on).lands() },
+        "journal_unsure" to { on -> Journaling(on).unsure() },
         "journal_fails" to { on -> Journaling(on).failing() },
         "journal_pens" to { on -> Journaling(on).pens() },
         "journal_slow" to { on -> Journaling(on).slowly() },
