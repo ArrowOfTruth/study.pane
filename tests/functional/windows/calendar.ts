@@ -4,6 +4,7 @@
 import {signedIn} from '../../helpers/drawn.states.ts';
 import {sure} from '../../../apps/shared/rules/sure.ts';
 import {crowded} from '../../helpers/crowded.ts';
+import {SEEN} from '../../helpers/seen.ts';
 import type {Shown} from '../../../apps/shared/page/pane.ts';
 import type {ShownReading} from '../../../apps/shared/rules/list.ts';
 import type {WindowTest} from '../../helpers/window.kit.ts';
@@ -40,11 +41,17 @@ export const run: WindowTest['run'] = async t => {
     await calm();
   };
   const day = (n: number) => J(C)?.items[K(n)]?.planned;
-  const on = async (d: string) => text(`[data-k="d${d}"]`);
+  // what's seen on a day: not the ones there's no room for, which "more" names
+  // for a screen reader
+  const on = async (d: string) =>
+    js<string>(
+      m,
+      `[...document.querySelectorAll('[data-k="d${d}"] .entry:not([hidden])')].map(${SEEN}).join(' ')`,
+    );
   const holds = async (d: string) =>
     js<string>(
       m,
-      `(()=>{const its=document.querySelector('[data-k="d${d}"] .entries').cloneNode(true);its.querySelectorAll('.aloud').forEach(x=>x.remove());return its.textContent.replace(/\\s+/g,' ')})()`,
+      `${SEEN}(document.querySelector('[data-k="d${d}"] .entries')).replace(/\\s+/g,' ')`,
     );
   // what a day is called for a screen reader: all that isn't hidden on it
   const called = async (d: string) =>

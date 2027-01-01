@@ -6,6 +6,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import {sure} from '../../../apps/shared/rules/sure.ts';
+import {SEEN} from '../../helpers/seen.ts';
 import type {BrowserWindow} from 'electron';
 import type {Kind} from '../../../apps/windows/window.ts';
 import type {WindowTest} from '../../helpers/window.kit.ts';
@@ -141,9 +142,9 @@ export const run: WindowTest['run'] = async t => {
   const cut = async () =>
     js<unknown[]>(
       m,
-      `(()=>{const bad=[],days=[...document.querySelectorAll('.month .day')];for(const d of days){const r=d.getBoundingClientRect(),its=[...d.querySelectorAll('.entry')],shown=its.filter(e=>!e.hidden),more=shown.find(e=>e.matches('.more')),away=its.filter(e=>e.hidden&&!e.matches('.more')).length;
+      `(()=>{const seen=${SEEN},bad=[],days=[...document.querySelectorAll('.month .day')];for(const d of days){const r=d.getBoundingClientRect(),its=[...d.querySelectorAll('.entry')],shown=its.filter(e=>!e.hidden),more=shown.find(e=>e.matches('.more')),away=its.filter(e=>e.hidden&&!e.matches('.more')).length;
   for(const e of shown){const b=e.getBoundingClientRect(),t=e.querySelector('.words1')||e;if(b.bottom>r.bottom+1||b.right>r.right+1||t.scrollWidth>t.clientWidth+1)bad.push(d.dataset.day+' '+e.textContent)}
-  if(away?!more||more.textContent!==away+' more':!!more)bad.push(d.dataset.day+' says '+(more&&more.textContent)+' of '+away);if(away&&shown.length<2)bad.push(d.dataset.day+' shows nothing');const n=days.indexOf(d),week=days.slice(n-n%7,n-n%7+7);if(Math.abs(r.height-week[0].getBoundingClientRect().height)>2)bad.push(d.dataset.day+' is '+r.height);if(d===week[0]&&!document.querySelector('.big')&&r.height>52&&!week.some(x=>[...x.querySelectorAll('.entry')].some(e=>!e.hidden&&e.getBoundingClientRect().bottom>r.bottom-22)))bad.push(d.dataset.day+' has room for nothing')}return bad})()`,
+  if(away?!more||seen(more)!==away+' more':!!more)bad.push(d.dataset.day+' says '+(more&&seen(more))+' of '+away);if(away&&shown.length<2)bad.push(d.dataset.day+' shows nothing');const n=days.indexOf(d),week=days.slice(n-n%7,n-n%7+7);if(Math.abs(r.height-week[0].getBoundingClientRect().height)>2)bad.push(d.dataset.day+' is '+r.height);if(d===week[0]&&!document.querySelector('.big')&&r.height>52&&!week.some(x=>[...x.querySelectorAll('.entry')].some(e=>!e.hidden&&e.getBoundingClientRect().bottom>r.bottom-22)))bad.push(d.dataset.day+' has room for nothing')}return bad})()`,
     );
   for (const w of [1110, 1205, 1440]) {
     await size(w, 800);
