@@ -81,10 +81,8 @@ internal class Parting(private val on: Inside) {
       }
     on.wait("the first one has begun") { begun(first) && first.on() }
     on.waitForIdleSync()
-    val second =
-      on.open(PartActivity::class) {
-        setData(Uri.fromParts("pane", CARDS, "again"))
-      }
+    val second = again(first)
+    check(second !== first) { "it's given the first one, which only came back to the front" }
     on.wait("the second one closes", second::isDestroyed)
     check(PartActivity.parts() == "[\"$CARDS\"]" && !first.isFinishing)
     check("${first.title}" == "Flashcards")
@@ -93,6 +91,22 @@ internal class Parting(private val on: Inside) {
       first.left("3")
     }
     on.wait("it's closed", first::isDestroyed)
+  }
+
+  /** Opens a second one of the same, and looks for it only once the first is in front again. */
+  private fun again(first: PartActivity): PartActivity {
+    val names = on.addMonitor(PartActivity::class.java.name, null, false)
+    val second =
+      on.opens(PartActivity::class) {
+        context.startActivity(
+          Intent(context, PartActivity::class.java)
+            .setData(Uri.fromParts("pane", CARDS, "again"))
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+        )
+        on.wait("the first one in front again") { names.lastActivity === first }
+      }
+    on.removeMonitor(names)
+    return second
   }
 
   /** Going back on the main screen puts it away when its page has nowhere to go back to. */

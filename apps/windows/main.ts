@@ -33,6 +33,7 @@ import {
   pairs,
   single,
 } from '../shared/rules/keys.ts';
+import {damage} from '../shared/rules/damaged.ts';
 import * as maps from '../shared/rules/maps.ts';
 import * as notes from '../shared/rules/notebook.ts';
 import * as rules from '../shared/rules/rules.ts';
@@ -2610,18 +2611,23 @@ function start() {
   handle('map', (_, course, at) => {
     const u = unitAt(course, at);
     const l = u?.links.find(x => x.kind === 'concept.map');
-    return u && l
-      ? maps.whole(
-          mapOf(l.file),
-          u.items.filter(i => i.type === 'reading').filter(i => !i.optional),
-        )
-      : null;
+    if (!u || !l) return null;
+    const map = mapOf(l.file);
+    if (!map && fs.existsSync(l.file)) {
+      return damage(fs.readFileSync(l.file, 'utf8'), 'concept map');
+    }
+    return maps.whole(
+      map,
+      u.items.filter(i => i.type === 'reading').filter(i => !i.optional),
+    );
   });
   handle('courseMap', (_, course) => {
     const l = courses
       .find(c => c.code === course)
       ?.links.find(x => x.kind === 'course.map');
-    return l ? maps.course(fs.readFileSync(l.file, 'utf8')) : null;
+    if (!l) return null;
+    const text = fs.readFileSync(l.file, 'utf8');
+    return damage(text, 'course map') ?? maps.course(text);
   });
   const titleOf = (p: string) => {
     const f = path.join(ROOT, ...p.split('/'));
@@ -2677,7 +2683,9 @@ function start() {
           isChoice(pick) &&
           s.choose(p, pick, here, there)
           ? ''
-          : 'It changed again meanwhile. Look at it once more.';
+          : s.status().asks.some(x => x.path === p)
+            ? 'It changed again. Choose once more.'
+            : 'Already settled. Nothing was chosen.';
       }
       case 'compare': {
         const p = s.status().asks.find(x => x.path === a[0])?.path;
@@ -2708,7 +2716,9 @@ function start() {
     // its study guide's page
     const u = unitAt(course, at);
     const l = u?.links.find(x => x.kind === 'study.guide');
-    return l ? {html: fs.readFileSync(l.file, 'utf8')} : null;
+    if (!l) return null;
+    const html = fs.readFileSync(l.file, 'utf8');
+    return damage(html, 'study guide') ?? {html};
   });
 
   const DECK = path.join(TABLET, 'cards'); // made by cards.py

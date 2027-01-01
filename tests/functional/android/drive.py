@@ -1537,10 +1537,13 @@ def unsaved() -> None:
         sh('input keyevent HOME')
         # while it's still being written it has another name, with its number of pages at the end
         until(lambda: '.pdf\n' in sh(keeps), 'what could not be saved, kept')
-        its = set(sh(f'pidof {APP}').split())
         # As Android does when it needs the room: only once the app's screen is put away. Ended
-        # before that, Android forgets that screen, and there's none to come back to
-        until(lambda: not its & set(sh(f'am kill {APP}; pidof {APP}').split()), 'the app closing')
+        # before that, Android forgets that screen, and there's none to come back to. No job may be
+        # left that Android starts the app for again: it would put what's kept in its place itself,
+        # before this has looked. The app asks for them again once it's open
+        jobs = f'cmd jobscheduler cancel {APP} >/dev/null 2>&1'
+        ends = f'{jobs}; am kill {APP}; {jobs}; pidof {APP}'
+        until(lambda: not sh(ends).split(), 'the app closing')
         sh(f"rm '{at}'; mv '{at}.aside' '{at}'")
         assert local() == was, 'it was saved after all, so this shows nothing'
         # The app tries it again in the back, and can have been in the middle of that

@@ -51,7 +51,7 @@ async function draw(): Promise<HTMLElement | Wrong> {
   }
   if (!all || !Array.isArray(all) || all.wrong) {
     known[c.code] = null;
-    return {wrong: all?.wrong || says, of: null};
+    return {wrong: all?.wrong || says, of: null, damaged: all?.damaged};
   }
   const root = el('div.cal.course');
   const none = () => `Nothing on this map has "${find}".`;

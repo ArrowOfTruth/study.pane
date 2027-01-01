@@ -8,10 +8,8 @@ checked.
     python tests/run.py functional android pencil lasso    only these
     python tests/run.py functional android phone        only the ones at a phone's size, whose
         names start with phone_
-    python tests/run.py local tablet --changed          of every type, only those whose own part
-        of the app changed since they passed last (covers.py)
-    python tests/run.py local tablet --left             only those that haven't passed yet on this
-        very app: what a release still asks for
+    python tests/run.py local tablet --left             of every type, only those that haven't
+        passed yet on this very app
     python tests/run.py local tablet --apk FILE         test this build instead
     python tests/run.py functional android lasso --device emulator-5554    on a virtual tablet
         that's running already, which is left running
@@ -62,7 +60,6 @@ sys.path[:0] = [
     *(str(PANE / f'tests/{kind}/android') for kind in TYPES),
     *(str(PANE / d) for d in ('tests/helpers', 'tools/common')),
 ]
-import covers  # noqa: E402 - found once the path above is set
 import evidence  # noqa: E402 - found once the path above is set
 import failures  # noqa: E402 - found once the path above is set
 import passed_tests as tested  # noqa: E402 - found once the path above is set
@@ -81,12 +78,18 @@ from device import (  # noqa: E402 - found once the path above is set
     sh,
     shot,
     size,
+    started_at,
     still_drawing,
+    still_the_same,
     tablet,
     until,
 )
 from drawn import (  # noqa: E402 - found once the path above is set
+    cards_damaged_drawn,
     choice_drawn,
+    choice_late,
+    compare_late,
+    damaged_pages_drawn,
     exam_drawn,
     map_drawn,
     phone_large,
@@ -113,6 +116,7 @@ from inside import INSIDE  # noqa: E402 - found once the path above is set
 from kit import eyes, fresh, tap, whole  # noqa: E402 - found once the path above is set
 from lists import (  # noqa: E402 - found once the path above is set
     front,
+    hurried,
     marked,
     midnight,
     notes,
@@ -129,6 +133,7 @@ from long import long  # noqa: E402 - found once the path above is set
 from pens import (  # noqa: E402 - found once the path above is set
     around,
     button,
+    dies,
     edge,
     eraser,
     flick,
@@ -183,6 +188,7 @@ TESTS: list[FunctionType] = [
     button,
     stays,
     stays_late,
+    dies,
     eraser,
     rub,
     flick,
@@ -218,6 +224,8 @@ TESTS: list[FunctionType] = [
     guides,
     opens,
     beside,
+    cards_damaged_drawn,
+    damaged_pages_drawn,
     map_drawn,
     notes,
     midnight,
@@ -226,6 +234,7 @@ TESTS: list[FunctionType] = [
     studies,
     marked,
     popped,
+    hurried,
     onedrive,
     folder,
     troubles,
@@ -244,6 +253,8 @@ TESTS: list[FunctionType] = [
     mobile,
     shares,
     choice_drawn,
+    choice_late,
+    compare_late,
     exam_drawn,
     phone_large,
     phone_notices,
@@ -408,6 +419,7 @@ tag.id = google_apis
             '-port',
             str(port),
             '-no-window',
+            '-show-kernel',  # in its log too: the only place that says why the kernel broke down
             '-no-audio',
             '-no-boot-anim',
             '-no-snapshot',
@@ -480,7 +492,8 @@ def share(
     A virtual tablet sometimes freezes after a quarter of an hour (2026.12.24: four times, each in
     another test, and all of those passed in other runs). Why isn't known. That says nothing about
     the app, so what it hadn't finished runs on a new one, once. Freezing there too is a failure.
-    One that stops drawing (StoodStill) is the same, and what it ran then is kept too.
+    One that starts again by itself (Restarted) or stops drawing (StoodStill) is the same, and what
+    it ran then is kept too.
     """
     took = json.loads(TIMES.read_text()) if TIMES.exists() else {}
     todo = sorted(todo, key=lambda t: -took.get(t.__name__, 60))
@@ -515,6 +528,7 @@ def share(
                         'PANE_LINE': str(line),
                         'PANE_EYES': str(eyes()),
                         'PANE_FAILED': str(failed),
+                        'PANE_CONSOLE': str(tablet.out / f'emulator.{port}.log'),
                     },
                 )
             )
@@ -549,7 +563,7 @@ def share(
     )
     if left and FROZE in codes and again:
         print(
-            'On a new virtual tablet, from one that froze or stopped drawing: '
+            'On a new virtual tablet, from one that froze, stopped drawing, or started again: '
             f'{", ".join(t.__name__ for t in left)}',
             flush=True,
         )
@@ -642,11 +656,6 @@ def main() -> None:
     a.add_argument('--device')
     a.add_argument('--apk')
     a.add_argument(
-        '--changed',
-        action='store_true',
-        help='only the tests whose own part of the app changed since they passed last (covers.py)',
-    )
-    a.add_argument(
         '--left',
         action='store_true',
         help="only the tests that haven't passed yet on this very app (passed_tests.py)",
@@ -679,16 +688,6 @@ def main() -> None:
         sys.exit('only a virtual tablet: these tests remove files')
     tablet.out = Path(tempfile.mkdtemp(prefix='tablet.tests.'))
     print(f'Pictures: {tablet.out}', flush=True)
-    before = {} if tablet.device or tablet.apk else covers.now('tablet')
-    if args.changed:
-        want = set(covers.due('tablet', before))
-        todo = [t for t in todo if t.__name__ in want]
-        print(
-            f'Changed since they passed: {", ".join(t.__name__ for t in todo) or "nothing"}',
-            flush=True,
-        )
-        if not todo:
-            sys.exit(0)
     if args.left:
         known = has_tests or tested.kept() is not None
         want = set(tested.left(kind)) if known else {t.__name__ for t in TESTS}
@@ -762,8 +761,6 @@ def main() -> None:
                     flush=True,
                 )
                 counts.clear()
-            if before and ok:
-                covers.passed('tablet', [name], before)
 
         bad = share(todo, max(1, args.tablets), ready, tell)
         print('all of them passed' if not bad else 'some failed')
@@ -791,12 +788,12 @@ def uncovered() -> None:
 
 
 def lost(name: str, e: Frozen, before: dict[Path, int]) -> None:
-    """Keep what's known of a test whose virtual tablet froze or stopped drawing.
+    """Keep what's known of a test whose virtual tablet froze, stopped drawing, or started again.
 
     A new tablet runs it again, so that comes first.
     """
     failures.ran_again(evidence.base(), name, ok=False)
-    last = '\n'.join(list(memory.commands)[-3:])
+    last = '\n'.join([c for c in memory.commands if not c.startswith('$ getprop')][-3:])
     why = f'The virtual tablet {e.what} while {name} ran: {e}'
     said = f'{why}\n{traceback.format_exc()}\nAsked of it last:\n{last}'
     with contextlib.suppress(Frozen):  # one that stopped drawing may stop answering, too
@@ -831,12 +828,14 @@ def one(t: FunctionType, name: int | str) -> bool:
                     'in all the pen did',
                     flush=True,
                 )
+        still_the_same(tablet.since)
     except Frozen as e:  # a new tablet runs it again, so what's known is kept first
         lost(t.__name__, e, before)
         raise
     except Exception as e:  # noqa: BLE001 - a test can go wrong in any way, and the next one runs all the same
         wrong, trace = f'{type(e).__name__}: {e}', traceback.format_exc()
         try:
+            still_the_same(tablet.since)
             still_drawing()
         except Frozen as gone:
             lost(t.__name__, gone, before)
@@ -931,6 +930,7 @@ def prepare() -> None:
         'the virtual tablet letting the tests in',
         60,
     )
+    tablet.since = until(started_at, 'the virtual tablet saying when it started')
     until(
         lambda: (
             adb(

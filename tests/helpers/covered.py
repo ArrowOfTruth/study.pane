@@ -62,7 +62,7 @@ from xml.etree import ElementTree as ET
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'tools/build'))
 import build_pages
-import covers
+import kinds
 import standards
 from repo import AWAY, PANE, digest
 from where import utf8
@@ -313,10 +313,10 @@ def javascript(at: Path, made: Path, repo: Path = PANE) -> Files:
     if repo == PANE:
         joined = one / 'all.json'
         quiet('node', '--expose-internals', HERE / 'covered.ts', at / 'javascript', joined)
-        kinds = list(SCRIPTS)
+        ours = list(SCRIPTS)
     else:
-        kinds = scripts_of(repo)
-        if not kinds:  # c8 would count everything it finds
+        ours = scripts_of(repo)
+        if not ours:  # c8 would count everything it finds
             return {}
         # c8 reads one folder, and a container hands its numbers over in a folder of their own
         for number, file in enumerate(found):
@@ -326,7 +326,7 @@ def javascript(at: Path, made: Path, repo: Path = PANE) -> Files:
         'report',
         *('--temp-directory', one, '--reports-dir', made, '--reporter', 'lcovonly'),
         *('--all', '--src', repo),
-        *(part for kind in kinds for part in ('--include', kind)),
+        *(part for script in ours for part in ('--include', script)),
         at=repo,
     )
     files = lcov((made / 'lcov.info').read_text(encoding='utf-8'), repo)
@@ -459,12 +459,10 @@ def here() -> bool:
     """Run every test that this computer can, measured, at the same time where that's possible."""
     environment = measuring()
     commands = [
-        ['tests/run.py', *(x for kind in covers.TYPES for x in (kind, 'windows'))],
+        ['tests/run.py', *(x for kind in kinds.APPS for x in (kind, 'windows'))],
         ['tests/run.py', 'unit', 'android'],
         ['tests/run.py', 'integration', 'syncing', '0', '300'],
         ['tools/release/github.py', 'own'],
-        ['tests/helpers/covers.py', 'test'],
-        ['tests/helpers/kinds.py', 'test'],
         ['tools/code.standards/standards.py', 'test'],
     ]
     standards.builder().compiled()  # more than one of them needs it

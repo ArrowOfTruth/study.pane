@@ -12,10 +12,10 @@ For any agent that changes this repo. [`readme.md`](readme.md) says what the pan
 
 1. `python tools/code.standards/standards.py check`: layout, mistakes, and types, in every language. Nothing counts as only a warning, and an exception is one line with its reason beside it.
 2. `python tests/run.py`: every unit test.
-3. Only the other tests your change is about, such as `python tests/run.py local windows --changed`. The full set runs on GitHub: [`tests/readme.md`](tests/readme.md) says what runs where.
+3. Only the other tests your change is about, such as `python tests/run.py functional windows notes`. The full set runs on GitHub: [`tests/readme.md`](tests/readme.md) says what runs where.
 
 - **A fault that got through gets a test first,** one that fails because of it. Then it's fixed.
-- **A new test gets its line** in `tests/helpers/kinds.json`, and a new file of the pane or the app one in `tools/release/risk.json`.
+- **A new file of the pane or the app gets its line** in `tools/release/risk.json`.
 - **Never run the tests labeled `clean windows` on someone's own computer.** They install and uninstall the pane.
 - **Never a fixed wait in a test:** wait for what should happen.
 

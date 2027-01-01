@@ -19,19 +19,17 @@
     python tests/run.py local                    everything that this computer may run, one kind
         after the other. With what a test needs after it, only those: local linux. With --look it
         only says which they are
-    python tests/run.py due                      which tests a change since they last passed has
-                                                 made due
     python tests/run.py kinds [<a word>]         what each test is: how many there are of each
-                                                 type, need, and purpose, or the ones it fits
+                                                 type and need, or the ones it fits
     python tests/run.py clear                    remove what the tests left behind on this
                                                  computer: once the work is finished
 
 More than one type can be named, each with its part and its names. What one program runs then goes
 in one run: functional windows notes performance windows speed.
 
-The tests in windows and on a tablet can also take --changed (only what's due) or --left (what a
-release still asks for): local windows --left has every type. Those on a tablet take --tablets,
---apk, --device, --times, and --slow too. A type by itself is all of its parts, but for what can't
+The tests in windows and on a tablet can also take --left (what hasn't passed yet on this very
+code): local windows --left has every type. Those on a tablet take --tablets, --apk, --device,
+--times, and --slow too. A type by itself is all of its parts, but for what can't
 run just then, which it says. What runs each of them is in helpers/, and says more.
 """
 
@@ -49,11 +47,11 @@ import passed_tests
 PANE = Path(__file__).resolve().parents[1]
 HELPERS = PANE / 'tests/helpers'
 
-HOW = {'due': 'covers.py', 'kinds': 'kinds.py', 'clear': 'clear.py'}
+HOW = {'kinds': 'kinds.py', 'clear': 'clear.py'}
 TYPES = [kind for kind in kinds.TYPES if kind != kinds.NONE]
-FLAGS = ('--changed', '--left', '--slow', '--look')
+FLAGS = ('--left', '--slow', '--look')
 VALUES = ('--tablets', '--apk', '--device', '--times')  # each with what comes after it
-SOME = ('--changed', '--left')  # what the windows take too
+SOME = ('--left',)  # what the windows take too
 KEY = passed_tests.KEY  # it presses a real key, so it runs only when it's named
 HERE = [need for need in kinds.NEEDS if need != 'clean windows']  # what this computer may run
 Asks = list[tuple[str, str, list[str]]]
@@ -220,18 +218,17 @@ def local(a: list[str]) -> int:
     for need in needs or HERE:
         asked: Asked = []
         print(f'\n==== {need}', flush=True)
-        for folder, its in kinds.TESTS.items():
-            some = sorted(n for n, (what, *_) in its.items() if what == need)
+        for folder, its in kinds.there().items():
+            some = [n for n, what in its.items() if what == need]
             if not some:
                 continue
-            twins = sorted(f'phone_{n}' for n in some if f'phone_{n}' in kinds.names(folder))
-            print(f'{folder}: {", ".join([*some, *twins])}', flush=True)
+            print(f'{folder}: {", ".join(some)}', flush=True)
             if why := waits(folder, given):
                 print(f'    not now: {why}', flush=True)
                 continue
             if KEY in some:
                 print(f'    not {KEY}: it presses a real key, so only when it is named')
-            asked.append((folder, [] if len(some) == len(its) else [*some, *twins]))
+            asked.append((folder, [] if len(some) == len(its) else some))
         if not look:
             takes = {'linux': [], 'windows': [x for x in given if x in SOME], 'tablet': given}
             left = set(given) & set(SOME)  # a release asks for the ones without a window too

@@ -1,17 +1,21 @@
 package study.pane.app
 
 import android.R.id.message
+import android.content.Intent
+import android.content.IntentFilter
+import android.content.pm.PackageManager
 import android.os.SystemClock
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
 import android.widget.TextView
+import java.io.File
 
 /**
  * More than one wksht changed in two places: the app asks about them one after the other.
  *
  * The next question opens only once the one before is closed, in whatever way. It's never over
- * another one, and none is left out.
+ * another one, and none is left out. The one about a newer version of the app is in the same line.
  */
 internal class Asking(private val on: Inside) {
   private val context = on.targetContext
@@ -19,6 +23,9 @@ internal class Asking(private val on: Inside) {
 
   /** How often there were new questions: then each is about other versions than before. */
   private var times = 0
+
+  /** The app's file for a newer version of itself. */
+  private val update = File(context.filesDir, Update.OURS)
 
   /** Does all of it. */
   fun run() {
@@ -32,7 +39,10 @@ internal class Asking(private val on: Inside) {
       away()
       turned()
       anew()
+      updated()
+      installed()
     } finally {
+      update.delete()
       Asks.take(context, emptyMap())
       turn(isOn = false)
     }
@@ -46,19 +56,26 @@ internal class Asking(private val on: Inside) {
   }
 
   /** Asks this of the app, as its page does. */
-  private fun choose(isAgain: Boolean) {
+  private fun ask(what: String, vararg with: Any?) {
     Class.forName("study.pane.app.MainActivity\$Bridge")
       .declaredConstructors
       .first()
       .apply { isAccessible = true }
       .newInstance(screen)
-      .let { Its(it).call("choose", isAgain) }
+      .let { Its(it).call(what, *with) }
     on.waitForIdleSync()
+  }
+
+  private fun choose(isAgain: Boolean) {
+    ask("choose", isAgain)
   }
 
   /** The page hears from the sync, more than once. */
   private fun hears() {
-    repeat(MANY) { choose(isAgain = false) }
+    repeat(MANY) {
+      ask("offer")
+      choose(isAgain = false)
+    }
   }
 
   /** Gives what each open question is about, the one on top first. */
@@ -122,7 +139,7 @@ internal class Asking(private val on: Inside) {
     only(FIRST)
     on.press(BOTH)
     only(SECOND)
-    check(picked(FIRST) == "both" && picked(SECOND) == "") { "it counts for the other one" }
+    check(picked(FIRST) == "both" && picked(SECOND) == "") { OTHER }
     on.press(BOTH)
     only(null)
     check(picked(SECOND) == "both") { "it doesn't count" }
@@ -168,7 +185,7 @@ internal class Asking(private val on: Inside) {
     only(FIRST) // it never goes away under your finger
     on.press(BOTH)
     only(THIRD)
-    check(picked(FIRST) == null && picked(THIRD) == "") { "it counts for the other one" }
+    check(picked(FIRST) == null && picked(THIRD) == "") { OTHER }
     on.press(LATER)
     only(null)
   }
@@ -186,13 +203,13 @@ internal class Asking(private val on: Inside) {
 
   /** With another screen in front it asks nothing, and then it does. */
   private fun away() {
-    val settings = on.opens(DriveActivity::class) { choose("settings") }
+    val settings = settings()
     on.wait("in the background") { !screen.on() }
     wait(FIRST, SECOND)
     only(null)
     on.close(settings)
     only(FIRST)
-    on.close(on.opens(DriveActivity::class) { choose("settings") })
+    on.close(settings())
     on.wait("in front again") { screen.on() }
     only(FIRST)
     on.press(LATER)
@@ -200,6 +217,9 @@ internal class Asking(private val on: Inside) {
     on.press(LATER)
     only(null)
   }
+
+  /** Opens Settings over the main screen. */
+  private fun settings() = on.opens(DriveActivity::class) { choose("settings") }
 
   private fun choose(what: String) {
     on.main { Its(screen).call(what) }
@@ -241,10 +261,88 @@ internal class Asking(private val on: Inside) {
     only(null)
   }
 
+  /** A newer version of the app is here. It gives how the question about it begins. */
+  private fun newer(): String {
+    times++
+    update.parentFile?.mkdirs()
+    update.writeText("version $times")
+    val its =
+      context.packageManager.getPackageInfo(context.packageName, PackageManager.GET_META_DATA)
+    its.longVersionCode += times
+    its.versionName = "next.$times"
+    // as if it had been read from that file
+    Its(Update).set("its", to = its)
+    Its(Update).set("of", to = "${update.lastModified()},${update.length()}")
+    return "A newer version is here: next.$times"
+  }
+
+  /** The one about a newer version is never over one about a wksht, nor under it. */
+  private fun updated() {
+    wait(FIRST, SECOND)
+    var version = newer()
+    hears()
+    only(version)
+    val before = SystemClock.uptimeMillis()
+    on.press(LATER)
+    only(FIRST)
+    version = newer() // it comes while you're asked about a wksht
+    hears()
+    only(FIRST)
+    on.press(BOTH)
+    only(SECOND)
+    check(picked(FIRST) == "both" && picked(SECOND) == "") { OTHER }
+    on.press(LATER)
+    only(version)
+    tap(LATER, at = before)
+    only(version)
+    tap(LATER, at = SystemClock.uptimeMillis() + LONG)
+    only(null)
+  }
+
+  /** Until you're back from Android's own installer it asks nothing, and then it does. */
+  private fun installed() {
+    val version = newer()
+    hears()
+    only(version)
+    wait(FIRST, SECOND)
+    hears()
+    only(version)
+    // the installer itself doesn't open: Android's screens come and go in their own time
+    val its = IntentFilter(Intent.ACTION_VIEW, Store.type(Update.OURS))
+    val installer = on.addMonitor(its, null, true)
+    on.press("Install")
+    only(null)
+    on.removeMonitor(installer)
+    check(installer.hits == 1) { "the installer was asked for ${installer.hits} times" }
+    on.close(settings())
+    only(FIRST)
+    on.press(LATER)
+    only(SECOND)
+    on.press(LATER)
+    only(null)
+    gone(newer())
+  }
+
+  /** Its file went away while it asks, so no installer opens: the Choose button still asks. */
+  private fun gone(version: String) {
+    hears()
+    only(version)
+    check(update.delete())
+    on.press("Install")
+    only(null)
+    choose(isAgain = true)
+    only(FIRST)
+    on.press(LATER)
+    only(SECOND)
+    on.press(LATER)
+    only(null)
+  }
+
   private companion object {
     const val LATER = "Later"
     const val BOTH = "Keep both"
     const val DELETE = "Delete it here"
+    const val OTHER = "it counts for the other one"
     const val FIRST = Inside.WKSHT
     val SECOND = Inside.WKSHT.replace(oldValue = "part.01", newValue = "part.02")
     val THIRD = Inside.WKSHT.replace(oldValue = "part.01", newValue = "part.03")

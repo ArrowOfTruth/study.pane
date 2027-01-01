@@ -7,7 +7,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import {readOwn, sure} from '../../shared/rules/sure.ts';
-import {Changed, Missing, Over, Trouble} from './cloud.ts';
+import {Changed, Missing, Over, Quiet, Trouble} from './cloud.ts';
 import type {Item} from './cloud.ts';
 import type {Address} from './live.ts';
 
@@ -354,9 +354,30 @@ class Drive {
       `${this.files}/me/drive/items/${encodeURIComponent(id)}/content`,
     );
     const out = await fs.promises.open(to, 'w');
+    // it may take as long as it needs, but not without a word: no answer, or
+    // nothing more of the file, for as long as any other question waits
+    const line = new AbortController();
+    let quiet: NodeJS.Timeout | undefined;
+    let ends: (e: Error) => void = () => {};
+    const over = new Promise<never>((_resolve, reject) => {
+      ends = reject;
+    });
+    const again = () => {
+      clearTimeout(quiet);
+      quiet = setTimeout(() => {
+        ends(new Quiet(OFFLINE));
+        line.abort();
+      }, this.wait);
+    };
+    over.catch(() => {});
     try {
+      const from = this.there(a.to);
+      again();
       // this address is good for a few minutes, and gets no pass
-      const r = await this.go(this.there(a.to), {});
+      const r = await Promise.race([
+        this.go(from, {signal: line.signal}),
+        over,
+      ]);
       if (r.status !== 200) {
         throw this.no({
           status: r.status,
@@ -365,16 +386,6 @@ class Drive {
           body: {},
         });
       }
-      let quiet: NodeJS.Timeout | undefined;
-      let ends: (e: Error) => void = () => {};
-      const over = new Promise<never>((_resolve, reject) => {
-        ends = reject;
-      });
-      const again = () => {
-        clearTimeout(quiet);
-        quiet = setTimeout(() => ends(offline()), this.wait);
-      };
-      over.catch(() => {});
       const read = sure(r.body).getReader();
       again();
       try {
@@ -386,14 +397,15 @@ class Drive {
               'Syncing was stopped, and carries on the next time.',
             );
           }
-          again();
+          clearTimeout(quiet); // the disk may be slow too
           await out.write(value);
+          again();
         }
       } finally {
-        clearTimeout(quiet);
         read.cancel().catch(() => {});
       }
     } finally {
+      clearTimeout(quiet);
       await out.close();
     }
   }
@@ -672,9 +684,8 @@ const busy = (s: number) =>
     `OneDrive asked the pane to wait${s ? ` ${s} seconds` : ''}. It's tried again after that.`,
     s,
   );
-const offline = () =>
-  new Trouble(
-    "Microsoft can't be reached. Check that this computer is online.",
-  );
+const OFFLINE =
+  "Microsoft can't be reached. Check that this computer is online.";
+const offline = () => new Trouble(OFFLINE);
 
 export {Drive, SCHEME, BACK, AGAIN};

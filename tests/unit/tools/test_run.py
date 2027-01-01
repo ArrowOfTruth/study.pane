@@ -93,7 +93,7 @@ class Run(Case):
         ]
         every = [
             f'{folder} {name}'
-            for folder in kinds.TESTS
+            for folder in kinds.there()
             if folder != 'smoke/windows'
             for name in kinds.names(folder)
         ]

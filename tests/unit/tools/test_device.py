@@ -8,7 +8,8 @@ import kit
 from standins import Case
 
 AT = '/data/data/study.pane.app/files/a wksht.pdf'
-WHOLE = b'%PDF-1.7\n' + b'x' * 4031  # 4040 bytes, with a line's end in it, as in a real one
+END = b'\nstartxref\n9\n%%EOF\n'
+WHOLE = b'%PDF-1.7\n' + b'x' * (4031 - len(END)) + END  # 4040 bytes
 PART = WHOLE[:2048]
 
 
@@ -35,16 +36,18 @@ class Read(Case):
         self.waited += seconds
 
     def test_a_whole_file_is_read_once(self) -> None:
-        """Its size and its bytes are asked for in one command, and nothing is printed."""
+        """Its size and its bytes are asked of one open file, and nothing is printed."""
         self.answers = [b'4040\n' + WHOLE]
         self.assertEqual(device.read(AT), WHOLE)
-        self.assertEqual(self.asked, [('exec-out', f"stat -c %s '{AT}' && cat '{AT}'")])
+        self.assertEqual(
+            self.asked, [('exec-out', f"{{ stat -L -c %s /proc/self/fd/0 && cat; }} < '{AT}'")]
+        )
         self.assertEqual((self.printed.getvalue(), self.waited), ('', 0))
 
     def test_an_empty_file_is_whole(self) -> None:
         """A file can have nothing in it."""
         self.answers = [b'0\n']
-        self.assertEqual(device.read(AT), b'')
+        self.assertEqual(device.read('/data/notes.json'), b'')
 
     def test_only_part_of_it_is_read_again(self) -> None:
         """Fewer bytes than its size aren't the file, and that's said."""
@@ -62,8 +65,8 @@ class Read(Case):
         self.assertIn('0 of ? bytes', self.printed.getvalue())
         self.assertIn('0 of 40 bytes', self.printed.getvalue())
 
-    def test_one_that_is_replaced_meanwhile_is_read_again(self) -> None:
-        """The size of the one before with the bytes of the next, larger or smaller."""
+    def test_more_or_less_than_its_size_is_read_again(self) -> None:
+        """Whatever isn't as long as the open file said isn't that file."""
         for size in (b'3000', b'5000'):
             self.answers = [size + b'\n' + WHOLE, b'4040\n' + WHOLE]
             self.assertEqual(device.read(AT), WHOLE)
@@ -78,17 +81,73 @@ class Read(Case):
 
     def test_one_that_is_really_cut_off_fails_at_once(self) -> None:
         """Half a file on the tablet itself is a fault of the app, and no second look hides it."""
-        self.answers = [b'2048\n' + PART]
+        for data in (PART, b''):
+            self.asked.clear()
+            device.memory.forget()
+            self.answers = [str(len(data)).encode() + b'\n' + data]
+            self.instead(device, sh=lambda _: 'its folder')
+            with self.assertRaisesRegex(AssertionError, f'only {len(data)} bytes.*\n.*its folder'):
+                device.read(AT)
+            self.assertEqual((len(self.asked), self.printed.getvalue()), (1, ''))
+            self.assertEqual(list(device.memory.files), [(AT, data)])  # so the try keeps it
+
+    def test_what_is_no_pdf_at_all_is_said_by_whoever_opens_it(self) -> None:
+        """It has an end, but nothing can be read in it."""
+        data = b'no such thing' + END
+        self.answers = [str(len(data)).encode() + b'\n' + data]
         self.instead(kit, sh=lambda _: 'its folder')
-        with self.assertRaisesRegex(AssertionError, 'is no PDF: 2048 bytes'):
+        with self.assertRaisesRegex(AssertionError, 'is no PDF'):
             kit.saved()
-        self.assertEqual((len(self.asked), self.printed.getvalue()), (1, ''))
 
     def test_what_android_says_of_one_that_is_gone(self) -> None:
         """A test can wait for a file, so one that isn't there yet is no failure."""
         self.answers = [b"stat: '/x': No such file or directory\n"]
         self.assertEqual(device.read('/x'), b"stat: '/x': No such file or directory\n")
         self.assertEqual(len(self.asked), 1)
+
+
+class StartedAgain(Case):
+    """A made-up virtual tablet that may have started again by itself."""
+
+    says: dict[str, list[str]]
+
+    @override
+    def setUp(self) -> None:
+        super().setUp()
+        self.says = {}
+        self.instead(device, sh=self.sh, time=SimpleNamespace(sleep=lambda _: None))
+        self.instead(device.tablet, device='emulator-5580')
+
+    def sh(self, asks: str) -> str:
+        """Give the next answer to this, or the last one again."""
+        its = self.says.get(asks.removeprefix('getprop '), [''])
+        return f'{its.pop(0) if len(its) > 1 else its[0]}\n'
+
+    def test_one_that_kept_running_goes_on(self) -> None:
+        """It started when it did before."""
+        self.says = {'ro.boottime.init': ['11']}
+        device.still_the_same('11')
+
+    def test_one_that_was_gone_for_a_moment_goes_on(self) -> None:
+        """No answer isn't a new start."""
+        self.says = {'ro.boottime.init': ['', '11'], 'sys.boot_completed': ['', '1']}
+        device.still_the_same('11')
+
+    def test_one_that_started_again_stops_the_tests(self) -> None:
+        """With the reason that Android gives, also when it's still starting."""
+        self.says = {
+            'ro.boottime.init': ['', '22'],
+            'sys.boot_completed': ['', '', '1'],
+            'ro.boot.bootreason': ['kernel_panic,fatal_exception'],
+        }
+        with self.assertRaisesRegex(device.Restarted, 'kernel_panic,fatal_exception'):
+            device.still_the_same('11')
+
+    def test_without_a_reason_it_stops_too(self) -> None:
+        """Android doesn't always say why."""
+        self.says = {'ro.boottime.init': ['22'], 'sys.boot_completed': ['1']}
+        with self.assertRaisesRegex(device.Restarted, r'why: \?'):
+            device.still_the_same('11')
 
 
 MAIN = '"main" prio=5 tid=1 Native\n  at android.graphics.HardwareRenderer.nSetStopped(Native)\n\n'

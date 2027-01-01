@@ -6,7 +6,8 @@
 // It's given what to ask as JSON on its standard input: a list of [method,
 // params, event], as Chrome's protocol has them. With an event, the next one
 // waits until the page has told of it. It answers with a list too: of each
-// page, its address and what came of each question.
+// page, its address and what came of each question. A page that closes meanwhile
+// isn't in it, unless there was no other.
 import {execFileSync} from 'node:child_process';
 import {readFileSync} from 'node:fs';
 import {sure} from '../../apps/shared/rules/sure.ts';
@@ -28,6 +29,9 @@ const run = (...what: string[]) =>
     timeout: LONGEST,
   });
 
+/** A page that closed before it answered. */
+class Gone extends Error {}
+
 /** What one page answers. */
 async function asked(address: string, questions: Question[]) {
   const socket = new WebSocket(address);
@@ -40,9 +44,15 @@ async function asked(address: string, questions: Question[]) {
   await new Promise((resolve, reject) => {
     socket.addEventListener('open', resolve);
     socket.addEventListener('error', () => {
-      reject(new Error('the page has no debugging line'));
+      reject(new Gone('the page has no debugging line'));
     });
   });
+  const gone = new Promise<never>((_resolve, reject) => {
+    socket.addEventListener('close', () => {
+      reject(new Gone('the page closed before it answered'));
+    });
+  });
+  gone.catch(() => {}); // it's closed here in the end, too
   const hears = async (what: number | string) =>
     new Promise<Message>(resolve => {
       waits.set(what, resolve);
@@ -52,8 +62,8 @@ async function asked(address: string, questions: Question[]) {
     const news = event === undefined ? null : hears(event);
     const answer = hears(i + 1);
     socket.send(JSON.stringify({id: i + 1, method, params: params ?? {}}));
-    const {result, error} = await answer;
-    await news;
+    const {result, error} = await Promise.race([answer, gone]);
+    await Promise.race([news, gone]);
     answers.push(result ?? error);
   }
   socket.close();
@@ -74,10 +84,17 @@ try {
     await fetch(`http://127.0.0.1:${port}/json/list`)
   ).json();
   const says = [];
+  let without: Gone | null = null;
   for (const {url, webSocketDebuggerUrl} of pages) {
-    const answers = await asked(webSocketDebuggerUrl, questions);
-    says.push({url, answers});
+    try {
+      const answers = await asked(webSocketDebuggerUrl, questions);
+      says.push({url, answers});
+    } catch (e) {
+      if (!(e instanceof Gone)) throw e;
+      without = e;
+    }
   }
+  if (without && !says.length) throw without;
   process.stdout.write(JSON.stringify(says));
 } finally {
   run('forward', '--remove', `tcp:${port}`);

@@ -8,6 +8,7 @@ import datetime as dt
 import json
 import re
 from collections.abc import Generator
+from pathlib import Path
 from typing import Any
 
 from device import (
@@ -24,13 +25,16 @@ from device import (
     sh,
     shot,
     size,
+    small,
+    tablet,
     until,
 )
-from drive import Microsoft, drive, newer_app, settled
+from drive import Microsoft, cloud, drive, newer_app, settled
 from kit import (
     ask_page,
     dump,
     kept,
+    local,
     pick,
     prefs,
     press,
@@ -43,6 +47,7 @@ from kit import (
     tap,
     tap_last,
     tap_like,
+    today,
 )
 from semester import courses6
 from where import sure
@@ -252,8 +257,8 @@ def numbers_level() -> None:
 def phone_large() -> None:
     """On a phone, a heading has no button over it, and larger text leaves every name whole.
 
-    The calendar, the flashcards and their topics, and a chapter's vids, with the text as it comes
-    and twice as large.
+    The calendar, the flashcards and their topics, a chapter's vids, and a damaged list of
+    flashcards, with the text as it comes and twice as large.
     """
     named()
     for text, scale in SIZES:
@@ -286,6 +291,261 @@ def phone_large() -> None:
             shot(f'phone.chapter.vids.text.{text}')
             if text != 'normal':
                 names_whole()
+    damaged()
+    for text, scale in SIZES:
+        with text_of(scale):
+            started()
+            until(lambda: tap_like('Flashcards'), 'the flashcards', 20)
+            says("The list of flashcards can't be read (")
+            settle(2)
+            shot(f'phone.flashcards.damaged.text.{text}')
+            heading_free()
+            [[left, _, right, _], wide] = asked(
+                f"[{RECT}(document.querySelector('.sorry')),innerWidth]"
+            )
+            assert left >= 0 and right <= wide, f'it is from {left} to {right}, of {wide}'
+
+
+def arrow_free() -> None:
+    """Check that the words of each button on the first screen end before its arrow."""
+    rows = asked(
+        f"""[...document.querySelectorAll('nav .until')].filter(e=>e.offsetHeight).map(e=>{{
+        const r=document.createRange();r.selectNodeContents(e.querySelector('.what'));
+        return [e.textContent,{RECT}(r)[2],{RECT}([...e.querySelectorAll('svg')].pop())[0]]}})"""
+    )
+    assert rows, 'the first screen has no such button'
+    for name, words, arrow in rows:
+        assert words <= arrow, f'{name}: its words end at {words}, and its arrow starts at {arrow}'
+
+
+EXAM = "document.querySelector('.class2:has(> .entry.test)')"
+
+
+def exam_today() -> None:
+    """Put the chapter's exam on today."""
+    f = f'{ROOT}/study.pane/cloud.sync/tablet/snapshot.json'
+    s = json.loads(sh(f'cat {f}'))
+    c = s['courses'][0]
+    g = c['groups'][0]
+    test = {
+        'id': g['id'],
+        'test': g['label'],
+        'title': g['label'],
+        'units': [u['path'] for u in g['units']],
+    }
+    c['dates'] = {
+        'by': 'Dr. Test',
+        'tentative': False,
+        'days': [{'day': f'{today():%Y-%m-%d}', 'lec': test}],
+    }
+    push(json.dumps(s), f)
+
+
+def exam_shown(name: str) -> str:
+    """Show the day of the exam, which is today, and return what its card says."""
+    if small():
+        asked("[document.querySelector('nav .until').click()]")
+    until(lambda: asked(f'[!!{EXAM}]')[0], "the exam's day", 20)
+    settle(2)
+    asked(f"[{EXAM}.querySelector('.test').scrollIntoView({{block:'center'}})]")
+    settle(1)
+    shot(name)
+    return str(asked(f'[{EXAM}.innerText]')[0])
+
+
+def cards_damaged_drawn() -> None:
+    """With a damaged list of flashcards, every place that shows them says so.
+
+    The first screen of a phone, a chapter's page, and the day of its exam, on a tablet and on a
+    phone, with the text as it comes and twice as large. With a good list, they're as before.
+    """
+    named()
+    for state in ('good', 'damaged'):
+        if state == 'damaged':
+            damaged()
+        for form, its, scale in (
+            ('', (), '1.0'),
+            ('', PHONE, '1.0'),
+            ('.text.twice.as.large', PHONE, '2.0'),
+        ):
+            size(*its)
+            try:
+                with text_of(scale):
+                    places_drawn(state, form)
+            except Exception:
+                shot(f'cards_damaged_drawn.failed{form}')
+                raise
+            finally:
+                size()
+
+
+def places_drawn(state: str, form: str) -> None:
+    """Take a picture of each place, and check what it says. A phone's has 'phone' in its name."""
+    good = state == 'good'
+    started()
+    if small():
+        says('Flashcards: 3 ready' if good else "Flashcards: can't be read", 20)
+        settle(2)
+        shot(f'first.screen.{state}{form}')
+        arrow_free()
+        until(lambda: 'Reading' in screen() or (tap_like('Ch 01') and None), 'the chapter', 40)
+        until(lambda: tap_like('Flashcards'), 'its flashcards', 20)
+    says('3 ready, about' if good else "The list of flashcards can't be read")
+    settle(2)
+    shot(f'chapter.{state}{form}')
+    if not good and not small():
+        pick('Flashcards')
+        says("The list of flashcards can't be read (")
+        settle(2)
+        shot(f'flashcards.{state}')
+    f = f'{ROOT}/study.pane/cloud.sync/tablet/snapshot.json'
+    before = sh(f'cat {f}')
+    exam_today()
+    try:
+        sh(f'am force-stop {APP}; am start -W -n {APP}/.MainActivity')
+        says('Exam 1 today', 60)
+        settle(2)
+        said = exam_shown(f'exam.{state}{form}')
+        button = 'Flashcards: 0 of 3 started' if good else "Flashcards: can't be read"
+        assert button in said, said
+        # its words, the button, and the card around it
+        words, end, card = asked(
+            f"""(()=>{{const c={EXAM},b=c.querySelector('button.nextclass');
+            const r=document.createRange();r.selectNodeContents(b);
+            return [r,b,c].map({RECT}).map(x=>x[2])}})()"""
+        )
+        assert words <= end <= card, f'its words end at {words}, it at {end}, its card at {card}'
+        if not good:
+            asked(f"[{EXAM}.querySelector('button').click()]")
+            says("The list of flashcards can't be read (")
+            settle(2)
+            if small():
+                shot(f'flashcards.{state}{form}')
+    finally:
+        push(before, f)
+
+
+def damaged() -> None:
+    """Leave only the start of the list of flashcards."""
+    f = f'{ROOT}/study.pane/cloud.sync/tablet/cards/cards.json'
+    push(sh(f'cat {f}')[:60], f)
+
+
+HERE = 'test.999/product'
+# what each is called, its kind, and its file
+ALONE = (
+    (
+        'study guide',
+        'study.guide',
+        f'{HERE}/study.guides/lec/ch.01/test.999.ch.01.study.guide.html',
+    ),
+    ('concept map', 'concept.map', f'{HERE}/maps/lec/ch.01/test.999.ch.01.concept.map.html'),
+    ('course map', 'course.map', f'{HERE}/maps/test.999.course.map.html'),
+)
+GOOD = (
+    '<!DOCTYPE html><html lang="en"><body style="font-size:30px"><header>Kites</header>'
+    '<main><h1>Kites</h1><p>They fly.</p></main></body></html>'
+)
+
+
+def damaged_pages_drawn() -> None:
+    """Check that a study guide or a map whose file is damaged says so, and can be tried again.
+
+    The guide beside its chapter and in a window of its own, each map in the panel, and all three
+    as a page by itself: on a tablet and on a phone, with the text as it comes and twice as large.
+    A page that's only cut off shows as far as it goes.
+    """
+    named()
+    f = f'{ROOT}/study.pane/cloud.sync/tablet/snapshot.json'
+    s = json.loads(sh(f'cat {f}'))
+    for what, kind, file in ALONE:
+        of = s['courses'][0] if kind == 'course.map' else s['courses'][0]['groups'][0]['units'][0]
+        of['links'].append({'kind': kind, 'label': what.capitalize(), 'by': '', 'file': file})
+    push(json.dumps(s), f)
+    for form, its, scale in (
+        ('', (), '1.0'),
+        ('', PHONE, '1.0'),
+        ('.text.twice.as.large', PHONE, '2.0'),
+    ):
+        size(*its)
+        try:
+            with text_of(scale):
+                guide_beside(form)
+                map_inside(*ALONE[1], MADE_UP / 'kite.101.ch.18.concept.map.html', form)
+                map_inside(*ALONE[2], MADE_UP / 'kite.101.course.map.html', form)
+                for what, kind_, path in ALONE:
+                    alone(what, kind_, path, form)
+        except Exception:
+            shot(f'damaged_pages_drawn.failed{form}')
+            raise
+        finally:
+            size()
+
+
+def guide_beside(form: str) -> None:
+    """Open the damaged guide beside its chapter: on a phone, on the whole screen."""
+    _, _, file = ALONE[0]
+    push(bytes(5000), f'{ROOT}/{file}')
+    started()
+    asked("[(show('test.999','lec','lec/ch.01'),1)]")
+    settle(2)
+    if small():
+        asked("[document.querySelector('[data-k^=topstudy]').click()]")
+    else:
+        asked("[(look('study.guide'),1)]")
+    says("This study guide can't be read.")
+    settle(2)
+    shot(f'study.guide.pane{form}')
+    assert 'Open it as a page' not in screen(), 'it offers a page that would be empty'
+    if not small():
+        asked("[document.querySelector('#fit [data-k^=pop]').click()]")
+        settle(2)
+        says("This study guide can't be read.")
+        settle(2)
+        shot('study.guide.window')
+    push(GOOD, f'{ROOT}/{file}')
+    tap('Try again')
+    says('They fly.')
+
+
+def map_inside(what: str, kind: str, path: str, whole: Path, form: str) -> None:
+    """Open a damaged map in the panel: on a phone, on the whole screen."""
+    push(b'', f'{ROOT}/{path}')
+    started()
+    asked("[(show('test.999','lec','lec/ch.01'),1)]")
+    settle(2)
+    if not small():
+        asked(f"[(look('{kind}'),1)]")
+    elif kind == 'course.map':
+        asked(f"[(void tools.open('{kind}'),1)]")
+    else:
+        asked("[document.querySelector('[data-k^=topconcept]').click()]")
+    says(f"This {what} can't be read.")
+    settle(2)
+    shot(f'{kind}.pane{form}')
+    assert 'Open it as a page' not in screen(), 'it offers a page that would be empty'
+    push(whole.read_bytes(), f'{ROOT}/{path}')
+    tap('Try again')
+    until(lambda: asked("[!document.querySelector('#fit .sorry')]")[0], 'the map')
+
+
+def alone(what: str, kind: str, path: str, form: str) -> None:
+    """Open one as a page by itself: with only zeros, empty, whole again, and cut off."""
+    line = f"This {what} can't be read."
+    for its in (bytes(5000), b''):
+        push(its, f'{ROOT}/{path}')
+        sh(f'am force-stop {APP}; am start -W -n {APP}/.MapActivity --es path {path}')
+        says(line)
+    settle(2)
+    shot(f'{kind}.page{form}')
+    push(GOOD, f'{ROOT}/{path}')
+    tap('Try again')
+    says('They fly.')
+    assert line not in screen(), 'a good one is said to be damaged'
+    push(GOOD[: GOOD.index(' fly')], f'{ROOT}/{path}')
+    sh(f'am force-stop {APP}; am start -W -n {APP}/.MapActivity --es path {path}')
+    says('They')
+    assert line not in screen(), 'one that is only cut off is said to be damaged'
 
 
 def under(words: str, button: str) -> None:
@@ -404,11 +664,36 @@ def form(its: tuple[int, int, int] | None, scale: str) -> Generator[None]:
         size()
 
 
-def before_class(questions: int = 0) -> None:
+def buttons_whole(form_: str) -> None:
+    """Check that a question shows each of its buttons whole, and take a picture.
+
+    Also when a phone with large text is turned on its side, and back.
+    """
+
+    def whole() -> bool:
+        on = dump()
+        at: list[int] = []
+        for name in ('Compare', 'Later', 'Keep both'):
+            its = re.search(rf' text="{name}"[^>]*bounds="\[\d+,(\d+)\]\[\d+,(\d+)\]"', on)
+            at.append(int(its[2]) - int(its[1]) if its else 0)
+        # one that's cut off is lower than the others, and one out of sight isn't there
+        return min(at) > 0 and max(at) - min(at) <= 1
+
+    for turned in (0, 1, 0) if form_.endswith('large') else (0,):
+        sh(f'wm user-rotation lock {turned}')
+        until(lambda t=turned: shot().size == (tablet.w, tablet.h)[:: -1 if t else 1], 'turned')
+        settle(2)
+        name = f'question.{form_}{".on.its.side" if turned else ""}'
+        shot(name)
+        until(whole, f'every button of {name}', 15)
+
+
+def before_class(questions: int = 0, form_: str = '') -> None:
     """Open the app anew, at that minute, and put off what it asks about.
 
     questions: how many files changed in two places. It asks about each of them once, and about the
     next one only when the one before is closed.
+    form_: how the screen is called, to look at the questions' buttons too.
     """
     sh(f'am force-stop {APP}; date {MINUTE}; am start -W -n {APP}/.MainActivity')
     put_off: list[str] = []
@@ -419,6 +704,8 @@ def before_class(questions: int = 0) -> None:
 
     for n in range(1, questions + 1):
         put_off.append(until(another, f'question {n} of {questions}', 60))
+        if form_:
+            buttons_whole(form_)
         reply('Later')
     says('Start notes', 60)
     settle(3)
@@ -499,7 +786,8 @@ def choice_drawn() -> None:
     """Check that a file that changed in two places waits for your choice, and not for OneDrive.
 
     The Sync button, its menu, and Settings say so, on a tablet and on a phone, also with the text
-    twice as large. Alone, together with what really has to go, and two of them.
+    twice as large. Alone, together with what really has to go, and two of them. The question
+    itself shows each of its buttons whole.
     """
     one, two = '1 file waits for your choice.', '2 files wait for your choice.'
     goes = '2 files wait to go to OneDrive.'
@@ -515,7 +803,7 @@ def choice_drawn() -> None:
         def looks(state: str, says_: list[str], questions: int = 1, fault: str = '') -> None:
             for name, screen_, scale in FORMS:
                 with form(screen_, scale):
-                    before_class(questions)
+                    before_class(questions, name if state == 'one' else '')
                     button_says(state, name, 'Not synced', [*says_, *menu])
                     settings_say(state, name, [fault, *says_])
 
@@ -543,6 +831,85 @@ def choice_drawn() -> None:
         tap('Choose')
         says('changed in two places')
         assert not microsoft.wrong, microsoft.wrong
+
+
+def questions() -> str:
+    """Return what the app asks about, or nothing while it's just writing that down."""
+    return kept('sync').get('asks', '')
+
+
+def said(words: str) -> bool:
+    """Whether Android shows the app's message with just these words now."""
+    return f' text={words} ' in sh('dumpsys notification --noredact').partition('Toast Q')[2]
+
+
+def too_late(*cases: tuple[str, list[str], str, bool]) -> None:
+    """Choose about a wksht once another device was faster, on a tablet and on phones.
+
+    Each case has its name, what's pressed before the other device does something, what's pressed
+    after it, and whether the wksht changed once more there or was settled. Nothing is chosen then.
+    """
+    was = local()
+    with Microsoft(cloud()) as microsoft:
+        drive()
+        microsoft.sign_in()
+        says('just now')
+        until(settled, 'the first sync', 60)
+        for name, its, scale in FORMS:
+            with form(its, scale):
+                for how, first, then, is_changed in cases:
+                    words = (
+                        'It changed again. Choose once more.'
+                        if is_changed
+                        else 'Already settled. Nothing was chosen.'
+                    )
+                    sh(f'am force-stop {APP}')
+                    mine, theirs = (
+                        was + f'\n% {where}, {name}, {how}\n'.encode()
+                        for where in ('here', 'there')
+                    )
+                    push(mine, f'{ROOT}/{WKSHT}')
+                    own(ROOT)
+                    microsoft.put(WKSHT, theirs)
+                    sh(f'am start -W -n {APP}/.MainActivity')
+                    says('changed in two places', 90)
+                    settle(2)
+                    for button in first:
+                        reply(button)
+                        says('Keep this one')
+                    asks = until(questions, "the app's questions")
+                    now = theirs + b'% again\n' if is_changed else mine
+                    microsoft.put(WKSHT, now)
+                    asked('[(pane.sync(true),1)]')  # at once, and not in a minute
+                    until(lambda a=asks: questions() not in {'', a}, 'the app hearing of it', 90)
+                    reply(then)
+                    until(lambda w=words: said(w), f'"{words}"', 5)
+                    until(lambda: 'Keep this one' not in screen(), 'the main screen')
+                    shot(f'{how}.{name}')
+                    assert local() == mine, f'{how}: another one is here now'
+                    assert microsoft.get(WKSHT) == now, f'{how}: another one is in OneDrive now'
+        assert not microsoft.wrong, microsoft.wrong
+
+
+def choice_late() -> None:
+    """Say so when a choice about a wksht comes too late, since another device was faster.
+
+    It was settled there while the question was open, or changed once more. On a tablet and on a
+    phone, also with the text twice as large. Nothing is chosen then.
+    """
+    too_late(('settled', [], 'Keep both', False), ('changed', [], 'Keep both', True))
+
+
+def compare_late() -> None:
+    """Say the same where both versions are compared, and when there's nothing left to compare.
+
+    It was settled or changed once more while both were open, or settled before they opened.
+    """
+    too_late(
+        ('compared.settled', ['Compare'], 'Keep both', False),
+        ('compared.changed', ['Compare'], 'Keep both', True),
+        ('compared.gone', [], 'Compare', False),
+    )
 
 
 def edges() -> list[tuple[str, int, int, int]]:

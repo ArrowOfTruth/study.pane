@@ -105,12 +105,12 @@ class Installer(Case):
         there = {SETUP: setup, SAYS: json.dumps({'windows': its}).encode()}
 
         def urlopen(address: str, timeout: int) -> io.BytesIO:
-            self.assertEqual(timeout, 60)
+            self.assertEqual(timeout, package.downloads.STILL)
             start = 'https://github.com/ArrowOfTruth/study.pane/releases/latest/download/'
             self.assertTrue(address.startswith(start), address)
             return io.BytesIO(there[address.removeprefix(start)])
 
-        self.instead(package.urllib.request, urlopen=urlopen)
+        self.instead(package.downloads.urllib.request, urlopen=urlopen)
         self.assertEqual(package.out(self.folder / 'out'), its)
         self.assertEqual((self.folder / 'out' / SETUP).read_bytes(), setup)
         there[SETUP] = b'the released installeR'

@@ -49,8 +49,10 @@ def over() -> None:
 def helps() -> None:
     """Do what an app may not do itself, such as switching the Wi-Fi off, when its test asks."""
     if asked := sh(f'cat {ASKS} 2>/dev/null').split():
-        adb(*asked)
-        sh(f'rm {ASKS}')
+        try:
+            adb(*asked)
+        finally:  # or the next test would ask it too
+            sh(f'rm {ASKS}')
 
 
 @timed('inside the app')
@@ -95,7 +97,7 @@ def begun() -> None:
 
 
 INSIDE = [
-    *(test(name, film) for name in ('alone', 'film', 'docked', 'docked_vid', 'quiet')),
+    *(test(name, film) for name in ('alone', 'film', 'docked', 'docked_vid', 'turned', 'quiet')),
     test('called', called, over),
     *(
         test(name, begun)
@@ -118,9 +120,42 @@ INSIDE = [
             'soon',
             'kept',
             'undoing',
+            'halves',
+            'untold',
             'handing',
             'raced',
             'resized',
+        )
+    ),
+    *(
+        test(name, begun)
+        for name in (
+            'ended',
+            'later',
+            'lead',
+            'faults',
+            'faults_anew',
+            'cut',
+            'meantime',
+            'meantime_tools',
+            'meantime_long',
+            'lent',
+            'elsewhere',
+            'gone',
+            'gone_long',
+            'closed',
+            'written',
+            'written_long',
+            'anew',
+            'lost',
+            'parts',
+            'parts_long',
+            'giving',
+            'giving_anew',
+            'shades',
+            'shades_long',
+            'reads',
+            'reads_long',
         )
     ),
 ]

@@ -114,7 +114,6 @@ class Corrects(Commits):
             with self.subTest(its):
                 self.site.has[NOTES] = its
                 self.assertIn('counts as security', offer.corrects(*ELECTRON))
-        self.instead(offer.updates.time, sleep=lambda _: None)
         self.site.has[listed('npm', 'electron@45.0.0')] = OSError('no internet')
         self.assertIn('OSError', offer.corrects(*ELECTRON))
 

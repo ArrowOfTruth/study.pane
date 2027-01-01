@@ -101,10 +101,10 @@ class Asking(Case):
         """A dropped connection is tried again three times."""
         site, waits = Site({'https://x/': OSError('gone')}), list[int]()
         self.instead(urllib.request, urlopen=site.urlopen)
-        self.instead(updates.time, sleep=waits.append)
+        self.instead(updates.downloads, sleep=waits.append)
         with self.assertRaises(OSError):
             updates.get('https://x/')
-        self.assertEqual((len(site.asked), waits), (4, [3, 3, 3]))
+        self.assertEqual((len(site.asked), waits), (4, [10, 20, 45]))
 
     def test_the_token_goes_to_github_and_nowhere_else(self) -> None:
         """The token goes to GitHub and nowhere else."""
@@ -131,7 +131,6 @@ class Libraries(Case):
         """Have these files at Maven's."""
         site = Site({updates.MAVEN + k: v for k, v in has.items()})
         self.instead(urllib.request, urlopen=site.urlopen)
-        self.instead(updates.time, sleep=lambda _: None)
 
     def test_the_android_kind_goes_before_the_others(self) -> None:
         """The android kind goes before the others."""
@@ -458,7 +457,7 @@ class Waiting(Newer):
 
     def test_a_wrong_clock_here_changes_nothing(self) -> None:
         """The time is the server's. A version from the future waits too."""
-        self.instead(updates.time, time=lambda: 0.0)
+        self.instead(updates.downloads.time, time=lambda: 0.0)
         self.assertEqual(updates.today(), NOW)
         self.assertEqual(self.chosen(('1.1', NOW + dt.timedelta(days=400))), '1.0')
 
@@ -536,6 +535,12 @@ class Pip(Newer):
         said = {'install': [{'metadata': {'name': n, 'version': '1.1'}} for n in ('ruff', 'A_b')]}
         self.programs = Programs(lambda _: 'a warning\n' + json.dumps(said))
         self.instead(updates.subprocess, run=self.programs.run)
+
+    def test_a_pip_that_fails(self) -> None:
+        """It says why, and nothing is taken."""
+        self.programs.does = lambda _: 1
+        with self.assertRaisesRegex(ValueError, 'it failed'):
+            updates.getting('pip', 'x')
 
     def test_pip_is_told_to_wait(self) -> None:
         """Pip is told to wait, and to leave out what broke something, and is asked once."""
@@ -688,7 +693,6 @@ class Flaws(Newer):
     def test_when_it_cannot_be_looked_up(self) -> None:
         """That's said, and isn't taken for none."""
         self.site.has[updates.NODE] = OSError('gone')
-        self.instead(updates.time, sleep=lambda _: None)
         self.assertEqual(updates.say_flaws(), -1)
         self.assertIn('COULD NOT LOOK for security flaws', self.printed.getvalue())
 

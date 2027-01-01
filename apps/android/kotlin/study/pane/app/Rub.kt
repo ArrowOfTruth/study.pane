@@ -6,6 +6,8 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.PointF
 import android.graphics.RectF
+import android.os.Handler
+import android.os.Looper
 import android.view.MotionEvent
 import android.view.View
 import androidx.pdf.annotation.content.HighlightAnnotation
@@ -96,6 +98,7 @@ internal class Rub(context: Context, private val home: Lasso.Home, private val w
   private val sweeps = ArrayDeque<Sweep>()
   private var isReading = false
   private var isWaiting = false
+  private val main = Handler(Looper.getMainLooper())
 
   /** Where it was last: the page, and the place on it. */
   private var page = 0
@@ -207,7 +210,7 @@ internal class Rub(context: Context, private val home: Lasso.Home, private val w
   private fun again() {
     if (isWaiting) return
     isWaiting = true
-    postDelayed(
+    main.postDelayed( // a view does nothing later once its screen is gone
       {
         isWaiting = false
         work()

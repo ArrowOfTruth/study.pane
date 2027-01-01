@@ -70,12 +70,10 @@ nodejs.org, adoptium.net, and github.com.
 import concurrent.futures as cf
 import dataclasses
 import datetime as dt
-import email.message
 import email.utils
 import functools
 import gzip
 import hashlib
-import io
 import json
 import os
 import re
@@ -84,7 +82,6 @@ import subprocess
 import sys
 import tempfile
 import threading
-import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -95,6 +92,7 @@ from typing import Any
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'common'))
+import downloads
 from where import AWAY, PROGRAM, sure, utf8
 
 PANE = Path(__file__).resolve().parents[2]
@@ -142,51 +140,31 @@ JAVA = (
 
 
 def ask[T](url: str, take: Callable[[Any], T], method: str = 'GET', packed: bool = False) -> T:
-    """Return what `take` makes of a site's answer, again if the connection drops.
+    """Return what `take` makes of a site's answer, again when it's held up (downloads.py).
 
     packed: the site may send it compressed.
     """
-    # a connection can drop now and then, and a site can be asked too often: GitHub's computers
-    # share an address, and with it how often it can be asked
+    # GitHub's computers share an address, and with it how often it can be asked
     token = os.environ.get('GH_TOKEN', '') if url.startswith(f'{GITHUB}/') else ''
-    left = 3
-    while True:
-        try:
-            with urllib.request.urlopen(  # noqa: S310 - only the addresses at the top of this file
-                urllib.request.Request(  # noqa: S310 - the same
-                    url,
-                    headers={
-                        'User-Agent': 'updates.py',  # Java's site refuses Python's own name
-                        **({'Accept-Encoding': 'gzip'} if packed else {}),
-                        **({'Authorization': f'Bearer {token}'} if token else {}),
-                    },
-                    method=method,
-                ),
-                timeout=120,
-            ) as r:
-                return take(r)
-        except urllib.error.HTTPError as e:
-            if not left or e.code not in (429, 500, 502, 503, 504):
-                raise
-            said = e.headers.get('Retry-After') or ''
-            time.sleep(
-                min(60, int(said)) if said.isdigit() else 45 // left
-            )  # 15, 22, and 45 seconds
-        except OSError:
-            if not left:
-                raise
-            time.sleep(3)
-        left -= 1
+    headers = {
+        'User-Agent': 'updates.py',  # Java's site refuses Python's own name
+        **({'Accept-Encoding': 'gzip'} if packed else {}),
+        **({'Authorization': f'Bearer {token}'} if token else {}),
+    }
+    return downloads.ask(
+        urllib.request.Request(url, headers=headers, method=method),  # noqa: S310 - only the addresses at the top of this file
+        take,
+    )
 
 
 def get(url: str) -> bytes:
     """Return what's at an address."""
-    return ask(url, lambda r: bytes(r.read()))
+    return ask(url, downloads.body)
 
 
 def answer(url: str) -> Any:  # noqa: ANN401 - whatever a site's list has in it
     """Return a list that's at an address. Some are many megabytes, so they come compressed."""
-    text = ask(url, lambda r: bytes(r.read()), packed=True)
+    text = ask(url, downloads.body, packed=True)
     return json.loads(gzip.decompress(text) if text.startswith(b'\x1f\x8b') else text)
 
 
@@ -208,34 +186,6 @@ def today() -> dt.datetime:
 def moment(text: str) -> dt.datetime:
     """Return the time that a list has as text, such as 2026-12-29T10:00:00Z."""
     return dt.datetime.fromisoformat(text)
-
-
-def patient(code: int, times: int) -> tuple[int | str, list[int]]:
-    """Return what get() gives, and how long it waited, when a site says `code` so often.
-
-    For the test. The second time the site itself says to wait 7 seconds.
-    """
-    waits: list[int] = []
-    n = 0
-
-    def urlopen(r: urllib.request.Request, timeout: int) -> io.BytesIO:  # noqa: ARG001 - what stands in for it takes what it takes
-        nonlocal n
-        n += 1
-        if n <= times:
-            says = email.message.Message()
-            if n > 1:
-                says['Retry-After'] = '7'
-            raise urllib.error.HTTPError(r.full_url, code, '', says, None)
-        return io.BytesIO(b'there')
-
-    with (
-        mock.patch.object(urllib.request, 'urlopen', urlopen),
-        mock.patch.object(time, 'sleep', waits.append),
-    ):
-        try:
-            return get('https://example.com/').decode(), waits
-        except urllib.error.HTTPError as e:
-            return e.code, waits
 
 
 def host(g: str) -> str:
@@ -677,7 +627,7 @@ def pip_finds(file: Path) -> dict[str, str]:
     asks = [
         name + ','.join(f'!={v}' for v in sorted(about(skip, name))) for name in first_names(file)
     ]
-    report = run(
+    report = getting(
         *(sys.executable, '-m', 'pip', 'install', '--dry-run', '--ignore-installed', '--quiet'),
         *('--disable-pip-version-check', '--only-binary=:all:', '--report=-'),
         f'--uploaded-prior-to={today() - WAIT:%Y-%m-%dT%H:%M:%SZ}',
@@ -1147,6 +1097,15 @@ def let(name: str, version: str, why: str, yes: str) -> None:
 # ---- taking it
 
 
+def getting(*a: str | Path) -> str:
+    """Do as run, with a program that downloads something: again when it's held up."""
+    p = downloads.run(a, 3, together=True)
+    said = p.stdout.decode('utf-8', 'replace').replace('\r\n', '\n')
+    if p.returncode:
+        raise ValueError(' | '.join(said.splitlines()[-5:])[:500])
+    return said
+
+
 def run(*a: str | Path) -> str:
     """Run a program, and return what it said, or raise that if it fails."""
     p = subprocess.run(
@@ -1200,7 +1159,7 @@ def tools(new: list[tuple[str, str, str, str]]) -> None:
     if wrong is not None:
         raise ValueError(wrong)
     if not ON_GITHUB:  # there, what gets the app's parts goes by build_app.py
-        run(
+        getting(
             SDK / 'cmdline-tools/latest/bin/android.exe',
             f'--sdk={SDK}',
             'sdk',
@@ -1286,7 +1245,7 @@ def npm_lock(asks: str, old: Path) -> dict[str, Any]:
         names |= more
         with tempfile.TemporaryDirectory() as t:
             (Path(t) / 'package.json').write_text(asks, encoding='utf-8', newline='\n')
-            run(
+            getting(
                 *program,
                 *('--prefix', t, 'install', '--package-lock-only', '--ignore-scripts'),
                 *('--no-audit', '--no-fund', f'--before={today() - WAIT:%Y-%m-%dT%H:%M:%SZ}'),
@@ -1490,12 +1449,6 @@ def test() -> None:
         },
         'the highest version asked for, what that one needs, and nothing left over from the '
         'lower one',
-    )
-    same(
-        [patient(429, 2), patient(503, 9), patient(404, 1)],
-        [('there', [15, 7]), (503, [15, 7, 7]), (404, [])],
-        'a site that is asked too often is asked again after a while, and one that has '
-        'nothing is not',
     )
     same(*trials(), 'only that version, and nothing that begins like it')
     same(

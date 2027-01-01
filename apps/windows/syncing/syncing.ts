@@ -14,6 +14,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {
   Cloud,
+  Quiet,
   Trouble,
   apart,
   back,
@@ -694,6 +695,8 @@ class Syncing {
         }
       }
     } catch (e) {
+      // the others came all the same
+      if (e instanceof Quiet && this.cloud?.came) this.came(this.cloud.came);
       if (!this.cloud?.stopped) {
         this.trouble =
           e instanceof Trouble ? e.message : `Syncing stopped: ${wordsOf(e)}`;

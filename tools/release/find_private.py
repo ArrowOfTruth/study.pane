@@ -2,6 +2,9 @@
 
     python tools/release/find_private.py         in every file, and in every commit that
         GitHub doesn't have yet: its files, its message, and who it says made it
+    python tools/release/find_private.py shapes  on GitHub, which has no list of private words:
+        only for what's known by its shape alone, in every file, and in every commit that main
+        doesn't have yet
     python tools/release/find_private.py hook    have Git do that before each push, in this copy
         of the repo
     python tools/release/find_private.py test
@@ -106,11 +109,12 @@ def found(text: str, private: re.Pattern[str]) -> Iterator[tuple[int, str]]:
                 yield i, f'{what}: {m[0][:60]}'
 
 
-def look() -> list[str]:
-    """Everything that shouldn't be there, a line each."""
-    private = finder(words())
+def look(*, shapes: bool = False) -> list[str]:
+    """Everything that shouldn't be there, a line each. shapes: without the list of words."""
+    private = finder([] if shapes else words())
     bad: list[str] = []
-    new = list(git('rev-list', '--all', '--not', '--remotes').splitlines())
+    since = ('HEAD', '--not', 'origin/main') if shapes else ('--all', '--not', '--remotes')
+    new = list(git('rev-list', *since).splitlines())
     seen = {}
     for n in repo.files():
         seen[git('hash-object', str(PANE / n))] = (n, (PANE / n).read_bytes())
@@ -144,12 +148,17 @@ def look() -> list[str]:
     return bad
 
 
-def stop() -> None:
+def stop(*, shapes: bool = False) -> None:
     """End here if there's anything private."""
-    bad = look()
+    bad = look(shapes=shapes)
     if bad:
         sys.exit(
-            'NOT PUSHED. This would be private no more:\n  '
+            (
+                'PUSHED ALREADY, and private no more'
+                if shapes
+                else 'NOT PUSHED. This would be private no more'
+            )
+            + ':\n  '
             + '\n  '.join(bad[:60])
             + (f'\n  and {len(bad) - 60} more' if len(bad) > 60 else '')
         )
@@ -195,6 +204,9 @@ def main(a: list[str]) -> None:
     """Do what the command says."""
     if a == ['test']:
         test()
+    elif a == ['shapes']:
+        stop(shapes=True)
+        print('Nothing private, by its shape.')
     elif a == ['hook']:
         f = PANE / '.git/hooks/pre-push'
         f.write_text(

@@ -31,7 +31,8 @@ BUILT = PANE / 'built'
 ESBUILD = PANE / 'node_modules/esbuild'
 STYLE = 'apps/shared/page/style.css'
 
-# Each page: its script, and the file it starts with. The html has the page's name too.
+# Each page: its script, and the file it starts with. The html has the page's name too. Only
+# unread has none: it runs in a course's own page (MapActivity.kt).
 PAGES = {
     'windows': {
         'main': 'apps/shared/page/start.ts',
@@ -46,6 +47,7 @@ PAGES = {
         'vid': 'apps/android/page/start.vid.ts',
         'typed': 'apps/android/page/typed.ts',
         'colors': 'apps/android/page/in.settings.ts',
+        'unread': 'apps/android/page/start.unread.ts',
     },
 }
 HTML = {
@@ -164,9 +166,18 @@ def make(to: Path, kind: str) -> None:
 
 
 def build(built: Path = BUILT, kinds: tuple[str, ...] = ('windows', 'android')) -> None:
-    """Make them, and put in place what's different."""
+    """Make them, and put in place what's different.
+
+    Two at once, such as two installers, would write the same files, so the second waits.
+    """
     standards.get_npm()  # esbuild, if it isn't here yet or package-lock.json says another
     built.mkdir(parents=True, exist_ok=True)
+    with standards.alone(built / 'build.lock'):
+        put_together(built, kinds)
+
+
+def put_together(built: Path, kinds: tuple[str, ...]) -> None:
+    """Do that, while no other program does."""
     for kind in kinds:
         to = built / kind
         # as deep as where they go, since a source map says where its files are from there

@@ -1,34 +1,40 @@
-"""What each test is: its type, what it needs, and what else it's for.
+"""What each test is, by the folder it's in: its type, and what it needs to run.
 
-The type (unit, integration, functional ...) is the folder it's in. What it needs (linux, windows,
-tablet, clean windows) says where it can run. kinds.json has that, and its other purposes
-(security, accessibility ...).
+The type (unit, integration, functional ...) is the folder in tests/, and the one in that says what
+it tests. What a test needs is one of NEEDS, and follows from both. No list has to be kept: what's
+in the folders is what there is.
 
-    python tests/run.py kinds              a table of how many there are of each, and where nothing
-                                           is
-    python tests/run.py kinds security     the tests for that purpose, that need that, or of that
-                                           type
-    python tests/run.py kinds test
-
-A new test gets a line in kinds.json, or the unit tests fail. So does a test in the folder of
-another type, or a need or a purpose that isn't in its lists.
+    python tests/run.py kinds              a table of how many there are of each
+    python tests/run.py kinds windows      the tests that need that, or of that type
 """
 
-import json
+import ast
 import re
 import sys
 from pathlib import Path
-from typing import cast
-
-import covers
 
 HERE = Path(__file__).resolve().parent
 AT = HERE.parent
-ALL = json.loads((HERE / 'kinds.json').read_text(encoding='utf-8'))
-TYPES, NEEDS, PURPOSES = list(ALL['types']), list(ALL['needs']), list(ALL['purposes'])
-# { type/part: { test: what it needs, and what it's for } }
-TESTS = cast('dict[str, dict[str, list[str]]]', ALL['tests'])
 NONE = 'acceptance'  # the one type that no program does
+TYPES = (
+    'unit',
+    'integration',
+    'functional',
+    'end.to.end',
+    NONE,
+    'performance',
+    'smoke',
+)  # each folder's readme says what it's for
+APPS = ('functional', 'performance', 'end.to.end')  # the ones with a test of a whole app
+NEEDS = {
+    'linux': 'nothing but the tools: on GitHub, and here',
+    'windows': "a Windows with a screen, such as for the pane's windows: on GitHub, and here",
+    'tablet': 'a virtual tablet or phone: on GitHub, and here, three at most',
+    'clean windows': "a Windows that's thrown away, since it installs and uninstalls the pane: "
+    'only on GitHub, and never here',
+}
+# it leaves a part of itself out on Linux, which only Windows can do
+ALSO_WINDOWS = {'unit/pane': ('update',)}
 SEVERAL = {  # a program with more than one test in it
     'integration/syncing/sync': ('rounds', 'rules'),
     'smoke/android/install_update_uninstall': (
@@ -49,113 +55,137 @@ def parts(kind: str) -> list[str]:
     return sorted(d.name for d in (AT / kind).glob('*/') if d.name != '__pycache__')
 
 
-def on_a_tablet(folder: str) -> set[str]:
-    """Return the tests in a folder that run on a virtual tablet, a phone's too."""
-    its = {
-        name
-        for file in (AT / folder).glob('*.py')
-        for name in re.findall(r'(?m)^def (\w+)\(', file.read_text(encoding='utf-8'))
-    }
-    return {t for t in covers.tests('tablet') if t in its or t.removeprefix('phone_') in its}
+def need(folder: str, name: str) -> str:
+    """Return what a test needs, by its folder."""
+    kind, part = folder.split('/')
+    if folder == 'smoke/windows':
+        return 'clean windows'
+    if part == 'android' and kind != 'unit':
+        return 'tablet'
+    return 'windows' if part == 'windows' or name in ALSO_WINDOWS.get(folder, ()) else 'linux'
+
+
+def listed(file: Path, name: str) -> list[ast.expr]:
+    """Return what's in a list of a Python file, without running it."""
+    for n in ast.parse(file.read_text(encoding='utf-8')).body:
+        target = n.target if isinstance(n, ast.AnnAssign) else None
+        if isinstance(n, ast.Assign):
+            target = n.targets[0]
+        value = n.value if isinstance(n, (ast.Assign, ast.AnnAssign)) else None
+        if isinstance(target, ast.Name) and target.id == name and isinstance(value, ast.List):
+            return value.elts
+    raise LookupError(f'{file.name} has no list {name}')
 
 
 def inside() -> set[str]:
     """Return the tests that run inside the app: the names in the list in inside.py."""
-    return set(covers.tests('inside'))
+    its = listed(AT / 'integration/android/inside.py', 'INSIDE')
+    names = [n.value for x in its for n in ast.walk(x) if isinstance(n, ast.Constant)]
+    return {f'inside_{n}' for n in names}
+
+
+def on_a_tablet() -> dict[str, set[str]]:
+    """Return the tests in tablet.py's list, by the folder that has them.
+
+    phone runs one at a phone's size too. Its name then says so.
+    """
+    at: dict[str, str] = {}
+    small: set[str] = set()
+    for kind in APPS:
+        for file in (AT / kind).glob('android/*.py'):
+            for n in ast.parse(file.read_text(encoding='utf-8')).body:
+                if isinstance(n, ast.FunctionDef):
+                    at[n.name] = f'{kind}/android'
+                    if any(isinstance(d, ast.Name) and d.id == 'phone' for d in n.decorator_list):
+                        small.add(n.name)
+    out: dict[str, set[str]] = {}
+    for x in listed(HERE / 'tablet.py', 'TESTS'):
+        names = [n.id for n in ast.walk(x) if isinstance(n, ast.Name) and n.id in at]
+        phone = isinstance(x, ast.Starred)
+        for n in names:
+            its = f'phone_{n}' if (phone or n in small) and not n.startswith('phone_') else n
+            out.setdefault(at[n], set()).add(its)
+    return out
+
+
+def themselves() -> set[str]:
+    """Return the scripts with a test of their own, on the real files: their command test."""
+    return {
+        f.relative_to(AT.parent).as_posix()
+        for folder in ('tools', 'course.data', 'tests/helpers')
+        for f in (AT.parent / folder).rglob('*.py')
+        if re.search(r'(?m)^def test\(\)', f.read_text(encoding='utf-8'))
+    }
 
 
 def names(folder: str) -> set[str]:
-    """Return the tests there really are in a folder, such as functional/android."""
+    """Return the tests there are in a folder, such as functional/android."""
     kind, part = folder.split('/')
     if folder == 'unit/android':
         return {f.stem.removesuffix('Test') for f in (AT / folder).rglob('*Test.kt')}
-    if folder == 'unit/tools':  # and what each tool tests of itself, which its list has
-        own = {n for n in TESTS[folder] if '/' in n and (AT.parent / n).is_file()}
-        return own | {f.stem.removeprefix('test_') for f in (AT / folder).glob('test_*.py')}
+    if folder == 'unit/tools':
+        return themselves() | {
+            f.stem.removeprefix('test_') for f in (AT / folder).glob('test_*.py')
+        }
     if part == 'android' and kind != 'smoke':
-        return inside() if kind == 'integration' else on_a_tablet(folder)
+        return inside() if kind == 'integration' else on_a_tablet().get(folder, set())
     its = {f.stem for f in (AT / folder).glob('*.py' if part == 'android' else '*.ts')}
     several = {k.rsplit('/', 1)[1]: v for k, v in SEVERAL.items() if k.startswith(f'{folder}/')}
     return (its - set(several)) | {name for more in several.values() for name in more}
 
 
-def there() -> dict[str, set[str]]:
-    """Return the tests there really are, in each folder. A phone's count with the tablet's."""
-    out = {}
-    for folder in (f'{kind}/{part}' for kind in TYPES for part in parts(kind)):
-        its = names(folder)
-        out[folder] = {n for n in its if n.removeprefix('phone_') not in its - {n}}
-    return out
+def there() -> dict[str, dict[str, str]]:
+    """Return every test, by its folder, with what it needs."""
+    return {
+        folder: {n: need(folder, n) for n in sorted(names(folder))}
+        for folder in (f'{kind}/{part}' for kind in TYPES if kind != NONE for part in parts(kind))
+    }
+
+
+def of(kind: str) -> list[str]:
+    """Return the tests of a whole app in windows, on a tablet, or from inside the app."""
+    if kind == 'inside':
+        return sorted(inside())
+    part = 'android' if kind == 'tablet' else kind
+    its = [n for app in APPS if part in parts(app) for n in names(f'{app}/{part}')]
+    if len(its) != len(set(its)):
+        raise ValueError(f'two tests in {part}/ have the same name')
+    return sorted(its)
 
 
 def words(its: list[str], part: str) -> str:
     """Return what to give run.py for these tests of windows or android, whatever their type."""
-    said = []
-    for folder in TESTS:
-        kind, its_part = folder.split('/')
-        if its_part == part and kind in covers.TYPES:
-            here = names(folder)
-            if chosen := [n for n in its if n in here]:
-                said += [kind, part, *chosen]
+    said: list[str] = []
+    for kind in APPS:
+        here = names(f'{kind}/{part}') if part in parts(kind) else set[str]()
+        if chosen := [n for n in its if n in here]:
+            said += [kind, part, *chosen]
     known = set(said)
     return ' '.join([*said, *(n for n in its if n not in known)])
 
 
-def test() -> None:
-    """Check that kinds.json has every test once, as it is."""
-    real = there()
-    assert set(real) == set(TESTS), (
-        f'kinds.json and tests/ have other folders: {sorted(set(real) ^ set(TESTS))}'
-    )
-    for folder, its in real.items():
-        listed = set(TESTS[folder])
-        assert not its - listed, (
-            f'{folder}: these have no line in kinds.json, which says what each test needs and '
-            f"what it's for: {sorted(its - listed)}"
-        )
-        assert not listed - its, (
-            f'{folder}: kinds.json names tests that are not there: {sorted(listed - its)}'
-        )
-    for folder, its in TESTS.items():
-        for n, (need, *purposes) in its.items():
-            assert need in NEEDS and set(purposes) <= set(PURPOSES), (
-                f'{folder} {n}: {need}, {purposes}'
-            )
-    for part in ('windows', 'android'):  # one run has them all, so a name says which one is meant
-        every = [n for kind in covers.TYPES for n in names(f'{kind}/{part}')]
-        assert len(every) == len(set(every)), f'{part}: two tests have the same name'
-        assert set(every) == set(covers.tests('tablet' if part == 'android' else part)), part
-        assert not set(every) & set(TYPES), f'{part}: a test is called as a type is'
-    used = {p for its in TESTS.values() for _, *ps in its.values() for p in ps}
-    assert used == set(PURPOSES), f'nothing tests this: {set(PURPOSES) - used}'
-    assert {need for its in TESTS.values() for need, *_ in its.values()} == set(NEEDS)
-    assert {folder.split('/')[0] for folder in TESTS} == set(TYPES) - {NONE}
-    assert words(['semester', 'long', 'notes', '--times', '2'], 'windows') == (
-        'functional windows notes end.to.end windows semester performance windows long --times 2'
-    )
-    print('Every test has its type and what it needs, and every purpose has a test.')
-
-
 def table() -> None:
-    """Print how many tests there are of each type, by what they need and what they're for."""
-    every = [(folder.split('/')[0], x) for folder, its in TESTS.items() for x in its.values()]
+    """Print how many tests there are of each type, by what they need."""
+    every = [(f.split('/')[0], x) for f, its in there().items() for x in its.values()]
     types = [kind for kind in TYPES if kind != NONE]
-    wide = max(map(len, [*PURPOSES, *NEEDS])) + 2
+    wide = max(map(len, NEEDS)) + 2
     print(' ' * wide + ''.join(f'{kind:>13}' for kind in types))
-    for listed in (NEEDS, PURPOSES):
-        for label in listed:
-            counts = [sum(kind == k and label in x for k, x in every) for kind in types]
-            print(f'{label:{wide}}' + ''.join(f'{n or "-":>13}' for n in counts))
-        print()
+    for label in NEEDS:
+        counts = [sum(kind == k and label == x for k, x in every) for kind in types]
+        print(f'{label:{wide}}' + ''.join(f'{n or "-":>13}' for n in counts))
+
+
+def main(a: list[str]) -> None:
+    """Do what the command says."""
+    asked = ' '.join(a)
+    if not asked:
+        table()
+    elif asked not in {*NEEDS, *TYPES}:
+        sys.exit(f'No type, and nothing a test needs: {asked}. {", ".join([*TYPES, *NEEDS])}')
+    for folder, its in there().items() if asked else ():
+        if found := [n for n, x in its.items() if asked in (x, folder.split('/')[0])]:
+            print(f'{folder}: {", ".join(found)}')
 
 
 if __name__ == '__main__':
-    asked = ' '.join(sys.argv[1:])
-    if asked == 'test':
-        test()
-    elif asked:
-        for folder, its in TESTS.items():
-            if found := [n for n, x in its.items() if asked in x or asked == folder.split('/')[0]]:
-                print(f'{folder}: {", ".join(found)}')
-    else:
-        table()
+    main(sys.argv[1:])

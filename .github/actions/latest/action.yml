@@ -7,6 +7,9 @@ inputs:
   take:
     description: whether the first job takes newer versions. A commit that's to be released keeps the ones it has
     default: 'true'
+  alone:
+    description: whether the job keeps the versions its commit has, and neither gets any from a first job nor hands any on
+    default: 'false'
   node:
     description: whether the job uses Node
     default: 'true'
@@ -14,13 +17,13 @@ runs:
   using: composite
   steps:
     - name: get the versions that the first job took
-      if: inputs.first != 'true'
+      if: inputs.first != 'true' && inputs.alone != 'true'
       uses: actions/download-artifact@v8
       with:
         name: newest-versions
         path: '${{ runner.temp }}/latest'
     - name: put them in the code
-      if: inputs.first != 'true'
+      if: inputs.first != 'true' && inputs.alone != 'true'
       shell: bash
       run: |
         f="$RUNNER_TEMP/latest/latest.patch"

@@ -107,7 +107,6 @@ class Scripts(Case):
             'tools/release/may_be_released.py',
             'tools/release/risky.py',
             'tools/release/offer.py',
-            'tools/release/touched.py',
         ):
             p = subprocess.run(
                 [sys.executable, str(PANE / name), '--help'],

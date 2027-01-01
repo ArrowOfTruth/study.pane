@@ -622,6 +622,20 @@ def studies() -> None:
     says(
         'Flashcards: 3 ready' if small() else '1 of 3 started'
     )  # the first one is ready once more, in 10 minutes
+    good = sh(f'cat {at}/cards.json')
+    for damaged in ('', good[:60]):  # nothing in it, or only the start of it
+        push(damaged, f'{at}/cards.json')
+        sh(f'am force-stop {APP}')
+        sh(f'am start -W -n {APP}/.MainActivity')
+        says("Flashcards: can't be read" if small() else "flashcards can't be read", 60)
+        shot('cards.damaged.first.screen')
+        tap_like('Flashcards: can') if small() else pick('Flashcards')
+        see = says("The list of flashcards can't be read (")
+        assert 'No chapter has flashcards yet.' not in see, see
+    shot('cards.damaged')
+    push(good, f'{at}/cards.json')
+    tap('Try again')
+    says('1 of 3 started')
 
 
 def marked() -> None:
@@ -838,6 +852,109 @@ def popped() -> None:
     settle(3)
     shot('popped.back')
     assert parts() == 0
+
+
+def hurried() -> None:
+    """Check that nothing is lost when a part closes before Android gave it its half.
+
+    A note is typed in a part, its X is pressed three times, and it's typed on after that. Only
+    that part closes. The next one opens as soon as it's gone, has its half, and what's answered
+    in it is kept. In the end the main screen has the whole tablet again.
+    """
+    f = f'{ROOT}/study.pane/cloud.sync/tablet/snapshot.json'
+    s, day = json.loads(sh(f'cat {f}')), today()
+    s['courses'][0]['dates'] = {
+        'tentative': False,
+        'by': 'Dr. Test',
+        'lec': {'time': f'12:00-11:59 {sh("date +%p").strip()}', 'room': 'Hall 7'},
+        'lab': None,
+        'days': [
+            {'day': f'{day:%Y-%m-%d}', 'lec': {'units': ['lec/ch.01'], 'title': 'Beginnings'}}
+        ],
+    }
+    s['courses'][0]['groups'][0]['units'][0]['items'][0]['done'] = '2026-12-20T00:00:00.000Z'
+    push(json.dumps(s), f)
+    card = {'id': 'A-1', 't': 0, 'q': 'What is it?', 'a': 'It', 's': 'Test 1e, p. 3'}
+    unit = {'topics': [['01 Beginnings', '1-1']], 'cards': [card]}
+    push(
+        json.dumps({'format': 1, 'courses': {'test.999': {'test.999/lec/ch.01': unit}}}),
+        f'{ROOT}/study.pane/cloud.sync/tablet/cards/cards.json',
+    )
+
+    def asked(part: str, does: str) -> object:
+        """Have a part's page do this, or the main one (''). None when it isn't there."""
+        only = f"""(async () => {{
+          if ((new URLSearchParams(location.search).get('part') ?? '') !== '{part}') return null;
+          const until = async f => {{
+            for (let i = 0; i < 400; i++) {{
+              const its = f();
+              if (its) return its;
+              await new Promise(r => setTimeout(r, 25));
+            }}
+            throw new Error(`never happened: ${{f}}`);
+          }};
+          {does}
+        }})()"""
+        question = {'expression': only, 'returnByValue': True, 'awaitPromise': True}
+        for its in ask_page(['Runtime.evaluate', question]):
+            said = its['answers'][0]
+            assert 'exceptionDetails' not in said, said
+            if said['result'].get('value') is not None:
+                return said['result']['value']
+        return None
+
+    def kept_in(file: str) -> str:
+        return sh(f'cat {ROOT}/study.pane/cloud.sync/progress/devices/*/{file} 2>/dev/null')
+
+    def wide(part: str) -> bool:
+        return bool(asked(part, 'return innerWidth > screen.width * 0.75;'))
+
+    sh(f'am start -W -n {APP}/.MainActivity')
+    says('Start notes')
+    reach('Type notes')
+    says('Bold')
+    # they're part of the class notes' window
+    assert asked(
+        '', """document.querySelector('[data-k="pop.class.notes"]').click(); return true;"""
+    )
+    until(lambda: asked('class.notes', "return !!document.querySelector('.typed');"), 'its notes')
+    typed = asked(
+        'class.notes',
+        """const page = document.querySelector('.typed');
+        const type = words => document.execCommand('insertText', false, words);
+        page.focus();
+        type('alpha ');
+        for (let i = 0; i < 3; i++) document.querySelector('[data-k="close"]').click();
+        type('bravo');
+        return page.textContent.replaceAll('\\u00a0', ' ');""",
+    )
+    assert typed == 'alpha bravo', typed
+    assert asked(
+        '',
+        """await until(() => !device.parts().includes('class.notes'));
+        device.pop('cards', 'null');
+        return true;""",
+    )
+    until(lambda: asked('cards', 'return true;'), 'the next part')
+    until(lambda: not wide('') and not wide('cards'), 'both beside each other', 20)
+    shot('hurried.next')
+    assert asked(
+        'cards',
+        """const press = async words => (await until(() =>
+          [...document.querySelectorAll('button')].find(b => b.textContent.includes(words))
+        )).click();
+        await press('Study 1');
+        await press('Show the answer');
+        await press('Good');
+        device.shut('cards');
+        return true;""",
+    )
+    until(lambda: top() == 'MainActivity' and wide(''), 'the main screen by itself', 20)
+    shot('hurried.back')
+    notes = json.loads(kept_in('test.999.notes.json'))['notes'][f'lec/{day:%Y-%m-%d}']['html']
+    assert 'alpha' in notes and 'bravo' in notes, notes
+    answers = [x[:2] for x in json.loads(kept_in('test.999.cards.json'))['answers']]
+    assert answers == [['ch.01:A-1', 3]], answers
 
 
 def midnight() -> None:

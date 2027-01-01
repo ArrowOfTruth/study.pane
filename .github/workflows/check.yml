@@ -1,0 +1,310 @@
+# The one check that main asks for. It starts by itself at every push to a branch where something is worked on, and is always the same: nobody picks tests, and no list says what a change touches. Every other test runs at night, and before a release (.github/workflows/tests.yml)
+name: 'Check each push'
+run-name: 'check: ${{ github.ref_name }} @${{ github.sha }}'
+on:
+  push: # by the file that the branch itself has
+    branches-ignore: [main, release] # main takes only a commit that has passed this already, and a push to release is .github/workflows/release.yml's
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: true # a newer push to the branch ends the check of the one before
+permissions:
+  contents: read # to get the code
+env:
+  PYTHONUTF8: 1
+  # a download that stands still is given up and tried again, not waited for (tools/common/downloads.py has the rest)
+  SEGMENT_DOWNLOAD_TIMEOUT_MINS: 2 # what an earlier run kept. Without it, it's made again
+  GIT_HTTP_LOW_SPEED_LIMIT: 1000 # the code, in bytes a second
+  GIT_HTTP_LOW_SPEED_TIME: 60 # seconds
+# A step that tests something has a name that starts with run, check, look for, or count: github.py at_once goes by that
+
+jobs:
+  scripts: # the quickest first: a fault here is told in two or three minutes, before a virtual tablet starts
+    name: 'unit tests of the pane and the tools, and a look for anything private'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      PANE_AWAY: '${{ github.workspace }}/../away'
+      PANE_MADE_UP: made.up
+    steps:
+      - name: get the code, with every commit and tag, which the changelog is written from
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: set up Python and Node, in the versions this commit has
+        uses: ./.github/actions/latest
+        with:
+          alone: 'true'
+      - name: look for anything private, by its shape
+        run: python3 tools/release/find_private.py shapes
+      - name: name the made-up courses that this code makes
+        id: made
+        run: echo "made=$(python3 tools/release/github.py made)" >> "$GITHUB_OUTPUT"
+      - name: use the ones from an earlier run, if nothing in them changed
+        uses: actions/cache@v6
+        id: kept
+        with:
+          path: made.up
+          key: 'made-up-${{ steps.made.outputs.made }}'
+          enableCrossOsArchive: true
+      - name: install what the tests need (pymupdf and pillow, and ffmpeg to make the courses)
+        env:
+          KEPT: '${{ steps.kept.outputs.cache-hit }}'
+        run: |
+          mkdir -p "$RUNNER_TEMP/ran"
+          python3 tools/common/downloads.py pip install -q --no-deps -r tests/helpers/requirements.txt
+          [ "$KEPT" = true ] || python3 tools/common/downloads.py apt ffmpeg
+      - name: run every unit test of the pane that Linux can
+        env:
+          PANE_RAN: '${{ runner.temp }}/ran'
+        run: python3 tests/run.py unit pane
+      - name: run every unit test of the tools
+        if: ${{ !cancelled() }} # both are told at once
+        env:
+          PANE_RAN: '${{ runner.temp }}/ran'
+        run: python3 tools/release/github.py own
+      - name: keep which tests passed, to count them
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: ran.scripts
+          path: '${{ runner.temp }}/ran'
+          overwrite: true
+          retention-days: 2
+
+  rules:
+    name: 'unit tests of the Android app'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    env:
+      PANE_AWAY: '${{ github.workspace }}/../away'
+    steps:
+      - name: get the code
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: set up Python and Node, in the versions this commit has
+        uses: ./.github/actions/latest
+        with:
+          alone: 'true'
+      - name: set up Java and Android's tools
+        uses: ./.github/actions/android
+      - name: run every unit test of the app
+        env:
+          PANE_RAN: '${{ runner.temp }}/ran'
+        run: mkdir -p "$PANE_RAN" && python3 tests/run.py unit android
+      - name: keep which tests passed, to count them
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: ran.rules
+          path: '${{ runner.temp }}/ran'
+          overwrite: true
+          retention-days: 2
+
+  windows: # two of the pane's unit tests leave themselves out on Linux: one is about what only Windows does, and one looks at the Electron that's there
+    name: 'unit tests of the pane that only Windows can run'
+    needs: scripts # which has the made-up courses ready
+    runs-on: windows-latest
+    timeout-minutes: 12
+    env: # on the same disk, or the pane's program can't be moved into place
+      PANE_AWAY: '${{ github.workspace }}/../away'
+      PANE_MADE_UP: made.up
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: keep line endings as they are in the repo
+        run: git config --global core.autocrlf false
+      - name: get the code
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: set up Python and Node, in the versions this commit has
+        uses: ./.github/actions/latest
+        with:
+          alone: 'true'
+      - name: name the made-up courses that this code makes
+        id: made
+        run: echo "made=$(python tools/release/github.py made | tr -d '\r')" >> "$GITHUB_OUTPUT"
+      - name: get the made-up courses
+        uses: actions/cache/restore@v6
+        with:
+          path: made.up
+          key: 'made-up-${{ steps.made.outputs.made }}'
+          enableCrossOsArchive: true
+          fail-on-cache-miss: true
+      - name: get Electron, which runs the pane
+        run: python tools/build/get_program.py "$RUNNER_TEMP" > get.txt 2>&1 || { cat get.txt; exit 1; }
+      - name: run the unit tests in the files that have one for Windows
+        env:
+          PANE_RAN: '${{ runner.temp }}/ran'
+        run: mkdir -p "$PANE_RAN" && python tests/run.py unit pane update pages
+      - name: keep which tests passed, to count them
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: ran.windows
+          path: '${{ runner.temp }}/ran'
+          overwrite: true
+          retention-days: 2
+
+  standards:
+    name: 'check the code against the published standards'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    env:
+      PANE_AWAY: '${{ github.workspace }}/../away'
+    steps:
+      - name: get the code
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: set up Python and Node, in the versions this commit has
+        uses: ./.github/actions/latest
+        with:
+          alone: 'true'
+      - name: set up Java and Android's tools
+        uses: ./.github/actions/android
+        with:
+          lint: 'true'
+      - name: check it with every tool (tools/code.standards/readme.md)
+        run: python3 tools/code.standards/standards.py check
+      - name: check that each tool finds a fault that's planted for it
+        if: ${{ !cancelled() }}
+        run: python3 tools/code.standards/standards.py test
+
+  build: # signed with a key that's made here, and gone with this computer. It's never the app that goes out
+    name: 'build the Android app with the tests in it that run inside it'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    env:
+      PANE_AWAY: '${{ github.workspace }}/../away'
+    steps:
+      - name: get the code
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: set up Python and Node, in the versions this commit has
+        uses: ./.github/actions/latest
+        with:
+          alone: 'true'
+      - name: set up Java and Android's tools
+        uses: ./.github/actions/android
+      - name: check that the app can be built
+        run: python3 tools/build/build_app.py --measured --out app
+      - name: hand it to the virtual tablets
+        uses: actions/upload-artifact@v7
+        with:
+          name: android-app-only-for-testing
+          overwrite: true
+          retention-days: 2
+          path: app/measured.apk
+
+  inside:
+    name: 'Android tablet ${{ matrix.n }} of 6: tests from inside the app'
+    needs: [scripts, rules, build] # no tablet starts after a unit test that failed
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false # every fault is told at once
+      matrix:
+        n: [1, 2, 3, 4, 5, 6] # SHARES in tools/release/github.py
+    steps:
+      - name: get the code
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: set up Python and Node, in the versions this commit has
+        uses: ./.github/actions/latest
+        with:
+          alone: 'true'
+      - name: set up Java and Android's tools
+        uses: ./.github/actions/android
+        with:
+          tablet: 'true'
+      - name: get the app with these tests in it
+        uses: actions/download-artifact@v8
+        with:
+          name: android-app-only-for-testing
+          path: app
+      - name: run this tablet's part of the tests
+        env:
+          N: '${{ matrix.n }}'
+          PANE_AWAY: '${{ runner.temp }}/away'
+          PANE_GPU: lavapipe
+          PANE_SLOW: '3'
+          TMPDIR: '${{ runner.temp }}/shots'
+          PANE_FAILED: '${{ runner.temp }}/failed'
+          PANE_RESULTS: '${{ runner.temp }}/results.jsonl'
+        run: |
+          its=$(python3 tools/release/github.py share "$N/6")
+          read -ra names <<< "$its"
+          [ ${#names[@]} = 0 ] || timeout -k 20 1000 python3 tests/run.py "${names[@]}" --tablets 1 --apk app/measured.apk
+      - name: keep which tests passed, and each try that failed, to count them
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: 'ran.inside.${{ matrix.n }}'
+          path: |
+            ${{ runner.temp }}/results.jsonl
+            ${{ runner.temp }}/failed/**/failure.json
+          overwrite: true
+          retention-days: 2
+      - name: list in the run's summary each try of a test that failed, also when it then passed
+        id: swept
+        if: always()
+        env:
+          KEPT: 'failed-tests.inside.${{ matrix.n }}'
+        run: python3 tests/helpers/failures.py summary "$RUNNER_TEMP/failed" "$KEPT" "$RUNNER_TEMP"/shots/*/emulator.*.log >> "$GITHUB_STEP_SUMMARY"
+      - name: keep all there is to know of each try that failed
+        # also of a test that passed the second time. Never what the step before didn't look through
+        if: always() && steps.swept.outcome == 'success'
+        uses: actions/upload-artifact@v7
+        with:
+          name: failed-tests.inside.${{ matrix.n }}
+          if-no-files-found: ignore
+          retention-days: 14
+          path: |
+            ${{ runner.temp }}/failed/**
+            ${{ runner.temp }}/shots/**/emulator.*.log
+
+  mark: # GitHub lets main have a commit only with this mark. It's given when everything above passed at the first try, and no test was left out
+    name: 'count the tests that passed, and mark the commit if that was every one'
+    needs: [scripts, rules, windows, standards, build, inside]
+    if: ${{ !cancelled() }} # one that a newer push ended has nothing to say
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read # to get the code
+      actions: read # to see what failed before, in a run that was started again
+      statuses: write # to mark the commit
+    steps:
+      - name: check that every part passed
+        env:
+          WENT: "${{ join(needs.*.result, ' ') }}"
+        run: |
+          echo "$WENT"
+          [ "$WENT" = 'success success success success success success' ]
+      - name: get the code
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: get which tests passed
+        uses: actions/download-artifact@v8
+        with:
+          pattern: 'ran.*'
+          path: ran
+      - name: count them, and look for one that was left out or needed a second try
+        run: |
+          python3 tests/helpers/every_test.py ran > counted.txt || ended=$?
+          cat counted.txt; { echo '```'; cat counted.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          exit "${ended:-0}"
+      - name: see that nothing that was tested failed before, if this run was started again
+        env:
+          GH_TOKEN: '${{ github.token }}'
+        run: python3 tools/release/github.py at_once
+      - name: mark this commit, so main can have it
+        env:
+          GH_TOKEN: '${{ github.token }}'
+        run: gh api "repos/$GITHUB_REPOSITORY/statuses/$GITHUB_SHA" -f state=success -f context='the check of this push has passed' -f description='the code checks, every unit test, and every test inside the app passed at the first try' -f target_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"

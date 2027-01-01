@@ -1,6 +1,7 @@
 """Tests of tools/common/repo.py and where.py beside it: this repo, Git in it, and what's where."""
 
 import io
+import subprocess
 import sys
 from unittest import mock
 
@@ -17,6 +18,18 @@ class Repo(Case):
         self.instead(repo.subprocess, run=Programs(lambda _: 1).run)
         self.stops('git push x: it failed', repo.git, 'push', 'x', 'y')
         self.assertEqual(repo.git('push', check=False), 'it failed')
+
+    def test_what_only_gets_something_is_tried_again(self) -> None:
+        """A fetch that's held up is. A push isn't: it could have arrived."""
+        said = {'fetch': [b'fatal: early EOF', b''], 'push': [b'fatal: early EOF', b'']}
+
+        def run(words: list[str], **_: object) -> subprocess.CompletedProcess[bytes]:
+            its = said[words[3]].pop(0)
+            return subprocess.CompletedProcess(words, int(bool(its)), b'', its)
+
+        self.instead(repo.subprocess, run=run)
+        self.assertEqual(repo.git('fetch', 'origin'), '')
+        self.stops('git push origin: fatal: early EOF', repo.git, 'push', 'origin')
 
     def test_line_endings_do_not_count(self) -> None:
         """Line endings do not count."""

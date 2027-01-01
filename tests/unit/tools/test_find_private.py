@@ -114,13 +114,32 @@ class Looking(Case):
     def test_it_stops_a_push(self) -> None:
         """It stops a push."""
 
-        def many(n: int) -> Callable[[], list[str]]:
-            return lambda: [f'fault {i}' for i in range(n)]
+        def many(n: int) -> Callable[..., list[str]]:
+            return lambda **_: [f'fault {i}' for i in range(n)]
 
         self.instead(find_private, look=many(2))
         self.stops('NOT PUSHED', find_private.stop)
         self.instead(find_private, look=many(70))
         self.stops('and 10 more', find_private.stop)
+
+    def test_on_github_only_the_shapes(self) -> None:
+        """GitHub has no list of words, and its copy has every commit: only main's are left out."""
+        asked: list[tuple[str, ...]] = []
+
+        def git(*a: str) -> str:
+            asked.append(a)
+            return ''
+
+        at = '@'
+        self.instead(find_private, git=git, words=lambda: self.fail('it has no list'))
+        find_private.main(['shapes'])
+        self.assertIn(('rev-list', 'HEAD', '--not', 'origin/main'), asked)
+        self.assertIn('Nothing private', self.printed.getvalue())
+        self.put('a.txt', f'me{at}example.com by Dr. Lark')
+        self.stops('PUSHED ALREADY', find_private.main, ['shapes'])
+        self.assertEqual(
+            find_private.look(shapes=True), [f'a.txt:1: an email address: me{at}example.com']
+        )
 
     def test_commands(self) -> None:
         """Commands."""

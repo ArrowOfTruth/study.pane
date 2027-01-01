@@ -140,35 +140,6 @@ def less(was: Counter[str], now: Counter[str]) -> list[str]:
     return list((was - now).elements())
 
 
-def runs(text: str) -> dict[tuple[str, str], set[str]]:
-    """Return which tests covers.json says each file of the pane and the app can break."""
-    out: dict[tuple[str, str], set[str]] = {}
-    for kind, its in json.loads(text).items():
-        if kind == 'about':
-            continue
-        groups = its.get('groups', {})
-
-        def flat(names: list[str], groups: dict[str, list[str]] = groups) -> set[str]:
-            return {x for n in names for x in (flat(groups[n[1:]]) if n[0] == '+' else {n})}
-
-        for file, names in its['files'].items():
-            out[kind, file] = flat(names) | set(its.get('always', []))
-    return out
-
-
-def fewer(name: str, old: str, new: str) -> list[Risk]:
-    """Return for which files fewer tests run than before. One that had no line had every test."""
-    was, now = runs(old), runs(new)
-    out: list[Risk] = []
-    for at, tests in sorted(now.items()):
-        what = f'for {at[1]}, on {at[0]},'
-        if at not in was:
-            out.append(('checks', name, f'{what} no longer every test runs'))
-        elif less_ := was[at] - tests:
-            out.append(('checks', name, f'{what} no longer runs {", ".join(sorted(less_))}'))
-    return out
-
-
 def in_tests(was: dict[str, str], now: dict[str, str]) -> list[Risk]:
     """Return what the tests lost: whole ones, checks, and numbers. One that moved is there."""
     out: list[Risk] = []
@@ -189,12 +160,6 @@ def in_tests(was: dict[str, str], now: dict[str, str]) -> list[Risk]:
             for x in sorted(gone)
             if any(x in what.findall(old) for what in NAMES)
         ]
-        if name.endswith('kinds.json') and old and new:
-            a, b = (json.loads(x).get('tests', {}) for x in (old, new))
-            lost = {(k, t) for k in a for t in a[k]} - {(k, t) for k in b for t in b[k]}
-            out += [('checks', name, f'{k} has no {t} anymore') for k, t in sorted(lost)]
-        if name.endswith('covers.json') and old and new:
-            out += fewer(name, old, new)
         for x, n in (checks(old) & left).items():
             left[x] -= n
             out.append(('checks', name, f'a check is gone or another one: {x}'))

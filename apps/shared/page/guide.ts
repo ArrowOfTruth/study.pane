@@ -43,15 +43,22 @@ parts.add({
       }
     };
     const page = await read();
+    const head = parts.head(
+      'study.guide',
+      `${c.name}, ${sure(u).label}`,
+      'Study guide',
+    );
     if (!page || page.wrong !== undefined) {
       return {
         wrong: page?.wrong || "This study guide can't be shown here.",
         of: u,
+        damaged: page?.damaged,
+        head: page?.damaged && head,
       };
     }
     return el(
       'div.guide1',
-      parts.head('study.guide', `${c.name}, ${sure(u).label}`, 'Study guide'),
+      head,
       el('iframe', {
         title: 'Study guide',
         sandbox: 'allow-same-origin', // for ready(), and nothing else: no script
