@@ -1382,8 +1382,15 @@ let swipes = false;
 let fingers = 0;
 /** For so long a finger can lie still in a swipe, or never say that it's up. */
 const STILL = 5000;
-/** The click comes so long after a finger or a pen is up, at the most. */
+/**
+ * The click comes so long after a finger or a pen is up, at the most. And a list
+ * that glides on after a swipe moves again within this.
+ */
 const AFTER = 350;
+/** For so long a list can glide on after the finger is up, at the most. */
+const GLIDE = 5000;
+/** When the last finger of this swipe came up, or 0 while one is down. */
+let lifted = 0;
 const press = (on: boolean) => {
   clearTimeout(up);
   pressed = on;
@@ -1398,9 +1405,14 @@ const over = (after: number) => {
   clearTimeout(up);
   up = window.setTimeout(press, after, false);
 };
-/** The swipe goes on for now. It always ends by itself: this timer runs. */
+/**
+ * The swipe goes on for now. It always ends by itself: this timer runs, and what
+ * scrolls on once the finger is up only has until GLIDE.
+ */
 const goesOn = () => {
-  if (swipes) over(fingers ? STILL : AFTER);
+  if (!swipes) return;
+  lifted = fingers ? 0 : lifted || performance.now();
+  over(fingers ? STILL : Math.min(AFTER, lifted + GLIDE - performance.now()));
 };
 const touched = (e: Event) => {
   if (e instanceof TouchEvent) fingers = e.touches.length;
@@ -1432,7 +1444,9 @@ addEventListener(
   },
   {capture: true, passive: true},
 );
-addEventListener('touchmove', goesOn, {capture: true, passive: true});
+for (const e of ['touchmove', 'scroll']) {
+  addEventListener(e, goesOn, {capture: true, passive: true});
+}
 // the click comes right after, or for a finger or a pen, a moment later
 for (const e of ['pointerup', 'pointercancel', 'keyup', 'click'] as const) {
   addEventListener(

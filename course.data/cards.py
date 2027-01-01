@@ -53,7 +53,6 @@ losing them.
 import hashlib
 import io
 import json
-import os
 import re
 import sys
 import tempfile
@@ -65,6 +64,7 @@ from typing import Any
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'tools/common'))
 from where import HOME as ROOT
 from where import YOURS
+from whole_file import whole
 
 OUT = YOURS / 'tablet' / 'cards'
 FORMAT = 1  # add one when an older app couldn't show it
@@ -341,10 +341,8 @@ def make(root: Path = ROOT, out: Path = OUT, check: bool = False) -> bool:
         return changed
     out.mkdir(parents=True, exist_ok=True)
     for name in sorted(set(pictures) - had):
-        (out / name).write_bytes(small(pictures[name]))
-    part = out / f'cards.{os.getpid()}.tmp'
-    part.write_text(text, encoding='utf-8', newline='\n')
-    part.replace(list_)
+        whole(out / name, small(pictures[name]))
+    whole(list_, text)
     for name in had - set(
         pictures
     ):  # its card has another picture now, or none. It can be made again

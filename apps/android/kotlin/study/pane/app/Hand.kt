@@ -9,7 +9,6 @@ import android.view.MotionEvent
 import android.view.View
 import androidx.annotation.RequiresExtension
 import androidx.pdf.R as PdfR
-import androidx.pdf.ink.EditablePdfViewerFragment
 import androidx.pdf.ink.PopupDismissalTouchListener
 import androidx.pdf.ink.WetStrokesViewTouchHandler
 import androidx.pdf.ink.state.AnnotationDrawingMode
@@ -38,8 +37,8 @@ internal class Hand(private val sheet: Sheet, private val desk: Desk) : View.OnT
   private var isHovered = false
 
   private val popup = PopupDismissalTouchListener(sheet.annotationToolbar)
-  private val ink = its("pdfContentLayoutTouchListener") as View.OnTouchListener
-  private val brush = its("wetStrokesViewTouchHandler") as WetStrokesViewTouchHandler
+  private val ink = its(Reflected.TOUCH_LISTENER) as View.OnTouchListener
+  private val brush = its(Reflected.PEN_HANDLER) as WetStrokesViewTouchHandler
   private val edge by lazy {
     Edge(desk.lasso).apply { mind(brush, sheet.part(PdfR.id.pdf_wet_strokes_view)) }
   }
@@ -75,7 +74,7 @@ internal class Hand(private val sheet: Sheet, private val desk: Desk) : View.OnT
   private val looks = Runnable(::look)
   private var looked = 0
 
-  private fun its(name: String) = History.get(EditablePdfViewerFragment::class.java, name, sheet)
+  private fun its(name: Reflected) = History.get(name, of = sheet)
 
   /**
    * Says whether the pen should erase: with its eraser end, or its button.
@@ -238,7 +237,7 @@ internal class Hand(private val sheet: Sheet, private val desk: Desk) : View.OnT
    * that save is over (Saves). Until then the library lets the pen only move the page.
    */
   fun goes() {
-    History.set(type = ink.javaClass, field = "isAnnotationInteractionEnabled", of = ink, to = true)
+    History.set(Reflected.LETS_WRITE, of = ink, to = true)
     isHolding = false
     settle()
     goOn()

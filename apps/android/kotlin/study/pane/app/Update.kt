@@ -16,8 +16,6 @@ import java.net.SocketException
 import java.net.SocketTimeoutException
 import java.net.URI
 import java.net.UnknownHostException
-import java.nio.file.Files
-import java.nio.file.StandardCopyOption
 import java.security.MessageDigest
 import kotlin.math.abs
 import org.json.JSONException
@@ -43,6 +41,9 @@ internal object Update {
   private const val MOST = 300_000_000L
   private const val LOOKED = "github"
   private const val UNREACHED = "GitHub can't be reached now. Try again later."
+
+  /** Held while one is looked for and fetched. */
+  private val getting = Any()
 
   /** A newer version that's here. */
   data class Newer(val versionName: String, val code: Long)
@@ -110,10 +111,12 @@ internal object Update {
   /**
    * Gets the version that's on GitHub, if it's newer than this one and the one that's here.
    *
-   * What came has to be exactly what version.json says.
+   * What came has to be exactly what version.json says. One at a time, with a lock of its own: the
+   * screens ask for newer() meanwhile, and never wait for GitHub or the disk.
    */
-  @Synchronized
-  private fun github(context: Context) {
+  private fun github(context: Context) = synchronized(getting) { get(context) }
+
+  private fun get(context: Context) {
     val to = File(context.filesDir, OURS)
     val part = File(context.cacheDir, "update.part")
     val have = newer(context)
@@ -129,12 +132,8 @@ internal object Update {
           throw IOException("The new version came through damaged. Try again in a moment.")
         }
         to.makeFolder()
-        Files.move(
-          part.toPath(),
-          to.toPath(),
-          StandardCopyOption.REPLACE_EXISTING,
-          StandardCopyOption.ATOMIC_MOVE,
-        )
+        Store.settle(part)
+        Store.put(from = part, to = to)
       }
       saved(context).edit(commit = true) {
         putLong(LOOKED, System.currentTimeMillis())

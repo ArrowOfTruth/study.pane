@@ -107,6 +107,7 @@ internal object Lent {
           "That file changed in OneDrive, or came through damaged. Try again in a moment.",
         )
       }
+      Store.settle(part) // or an empty one would be opened from then on
       Store.put(part, to)
       return to
     } finally {

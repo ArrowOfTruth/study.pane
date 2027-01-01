@@ -59,8 +59,8 @@ internal class Pens(
   private var kind = Ink.PEN
   private var hasBegun = false
 
-  private val tools = its(toolbar, "viewModel") as AnnotationToolbarViewModel
-  private val theirs = its(toolbar, "annotationToolbarListener") as AnnotationToolbarListener
+  private val tools = its(toolbar, Reflected.TOOLS) as AnnotationToolbarViewModel
+  private val theirs = its(toolbar, Reflected.TOOLS_LISTENER) as AnnotationToolbarListener
   private val like = getPenPaletteItems(screen).first() as Color
 
   private val state: AnnotationToolbarState
@@ -100,8 +100,7 @@ internal class Pens(
     screen.lifecycleScope.launch { tools.state.collect { changed() } }
   }
 
-  private fun its(toolbar: AnnotationToolbarView, name: String) =
-    History.get(AnnotationToolbarView::class.java, name, toolbar)
+  private fun its(toolbar: AnnotationToolbarView, name: Reflected) = History.get(name, of = toolbar)
 
   private fun px(dp: Float): Int = (dp * density).roundToInt()
 

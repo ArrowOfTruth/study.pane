@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.ActivityNotFoundException
+import android.content.Context
 import android.content.DialogInterface.BUTTON_NEGATIVE
 import android.content.DialogInterface.BUTTON_NEUTRAL
 import android.content.DialogInterface.BUTTON_POSITIVE
@@ -254,20 +255,36 @@ internal object Opener {
       old(activity)
       return
     }
-    val copy = File(activity.filesDir, "pen.test/pen.test.wksht.pdf")
-    try {
-      if (!copy.isFile) {
-        val from = Store.anyWksht(activity)
-        if (from == null) {
-          say(activity, "No wksht has synced to this device yet.")
-          return
+    thread {
+      try {
+        val copy = forPen(activity)
+        activity.runOnUiThread {
+          if (copy == null) {
+            say(activity, "No wksht has synced to this device yet.")
+          } else if (!activity.isDestroyed) {
+            showCopy(activity, copy)
+          }
         }
-        from.copyTo(copy)
+      } catch (e: IOException) {
+        say(activity, "The copy couldn't be made: ${e.words}")
       }
-    } catch (e: IOException) {
-      say(activity, "The copy couldn't be made: ${e.words}")
-      return
     }
+  }
+
+  /** Gives the copy for the pen test, made once, or nothing when there's no wksht to copy yet. */
+  private fun forPen(context: Context): File? {
+    val copy = File(context.filesDir, "pen.test/pen.test.wksht.pdf")
+    if (copy.isFile) return copy
+    val from = Store.anyWksht(context) ?: return null
+    copy.makeFolder()
+    val part = File("${copy.path}.tmp")
+    from.copyTo(part, overwrite = true)
+    Store.settle(part)
+    Store.put(from = part, to = copy)
+    return copy
+  }
+
+  private fun showCopy(activity: Activity, copy: File) {
     say(
       activity,
       "This is a copy, for trying the pen. Nothing you write here reaches your wkshts.",
@@ -383,15 +400,17 @@ internal object Opener {
     )
   }
 
-  /** Puts such a one back, and says how that went. */
+  /** Puts such a one back, and says how that went once it did: also when you've left the screen. */
   fun back(activity: Activity, one: Kept.One) {
-    val said =
-      try {
-        if (Kept.back(activity, one)) "It's back." else "That wksht is open. Close it first."
-      } catch (e: IOException) {
-        "It couldn't be put back: ${e.words}"
-      }
-    say(activity, said)
+    thread {
+      val said =
+        try {
+          if (Kept.back(activity, one)) "It's back." else "That wksht is open. Close it first."
+        } catch (e: IOException) {
+          "It couldn't be put back: ${e.words}"
+        }
+      say(activity, said)
+    }
   }
 
   /**

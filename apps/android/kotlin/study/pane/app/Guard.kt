@@ -8,8 +8,6 @@ import android.view.SurfaceHolder
 import android.view.SurfaceView
 import android.view.View
 import android.view.ViewGroup
-import androidx.ink.authoring.ExperimentalCustomShapeWorkflowApi
-import androidx.ink.authoring.InProgressShapesView
 import androidx.ink.authoring.InProgressStrokesView
 import androidx.pdf.view.PdfView
 import java.util.Collections
@@ -34,10 +32,10 @@ internal object Guard {
   private const val TAG = "pane"
 
   /** Where the library keeps the page it goes to later. */
-  private const val LATER = "deferredScrollTarget"
+  private val LATER = Reflected.PAGE_LATER
 
   /** What the ink library draws with. */
-  private const val DRAWS = "renderHelper"
+  private val DRAWS = Reflected.INK_DRAWS
 
   /** How long until it looks again whether the ink has something to be drawn on, in ms. */
   private const val SOON = 5L
@@ -76,8 +74,8 @@ internal object Guard {
    * Has it stay where it is: a page it still was to go to is let go of. Says whether there was one.
    */
   fun stay(view: PdfView): Boolean {
-    val isGoing = History.find(PdfView::class.java, LATER, view) != null
-    if (isGoing) History.set(type = PdfView::class.java, field = LATER, of = view, to = null)
+    val isGoing = History.find(LATER, of = view) != null
+    if (isGoing) History.set(LATER, of = view, to = null)
     return isGoing
   }
 
@@ -121,8 +119,7 @@ internal object Guard {
    * there. Half a second later that closed the app too.
    */
   fun still(strokes: InProgressStrokesView) {
-    val shapes =
-      History.get(InProgressStrokesView::class.java, "inProgressShapesView", strokes) as ViewGroup
+    val shapes = History.get(Reflected.INK_SHAPES, of = strokes) as ViewGroup
     shapes.setOnHierarchyChangeListener(
       object : ViewGroup.OnHierarchyChangeListener {
         override fun onChildViewRemoved(parent: View, child: View) = Unit
@@ -214,50 +211,46 @@ internal object Guard {
   /** Gives what the ink library draws on now: another one after each change of size. */
   private fun place(shapes: View): Any? {
     val draws = part(shapes, DRAWS) ?: return null
-    return History.find(type = draws.javaClass, field = "currentViewport", of = draws)
+    return History.find(Reflected.INK_PLACE, of = draws)
   }
 
   /** Says whether that has been made, not only begun, and has nothing left to be cleaned. */
   private fun isReady(place: Any): Boolean {
-    val state = History.get(type = place.javaClass, field = "buffersState", of = place)
-    val its = History.get(type = state.javaClass, field = "stateInternal", of = state)
+    val state = History.get(Reflected.INK_BUFFERS, of = place)
+    val its = History.get(Reflected.INK_BUFFERS_NOW, of = state)
     val both = (its as AtomicReference<*>).get() ?: return false
-    return History.get(type = both.javaClass, field = "inactiveIsReady", of = both) as Boolean
+    return History.get(Reflected.INK_IS_CLEAN, of = both) as Boolean
   }
 
   /** Says whether something is being drawn there. To be asked on the library's drawing thread. */
   private fun isDrawing(place: Any): Boolean {
-    val state = History.get(type = place.javaClass, field = "renderThreadState", of = place)
-    return History.find(type = state.javaClass, field = "drawingTo", of = state) != null
+    val state = History.get(Reflected.INK_DRAWING, of = place)
+    return History.find(Reflected.INK_DRAWING_TO, of = state) != null
   }
 
   /** Has it hand no stroke over, or go on with that. */
   private fun pause(shapes: View, on: Boolean) {
-    val strokes = part(shapes, "inProgressStrokesManager") ?: return
-    strokes.javaClass
-      .getMethod("setPauseStrokeCohortHandoffs", Boolean::class.javaPrimitiveType)
-      .invoke(strokes, on)
+    val strokes = part(shapes, Reflected.INK_STROKES) ?: return
+    Reflected.INK_PAUSE.method().invoke(strokes, on)
   }
 
   /** Has it draw what it was asked to and hasn't yet: only then is a stroke done. */
   private fun draw(shapes: View) {
     val draws = part(shapes, DRAWS) ?: return
-    draws.javaClass.getMethod("requestDraw").invoke(draws)
+    Reflected.INK_DRAW.method().invoke(draws)
   }
 
   /** Gives a part of the ink library, on the Androids where it works in this way. */
-  @OptIn(ExperimentalCustomShapeWorkflowApi::class)
-  private fun part(shapes: View, name: String): Any? {
-    val now = History.find(InProgressShapesView::class.java, "initializedState", shapes)
-    val draws = now?.let { History.get(type = it.javaClass, field = DRAWS, of = it) }
-    if (now == null || draws?.javaClass?.simpleName?.endsWith("V33") != true) return null
-    return History.get(type = now.javaClass, field = name, of = now)
+  private fun part(shapes: View, name: Reflected): Any? {
+    val now = History.find(Reflected.INK_STATE, of = shapes)
+    val draws = now?.let { History.get(DRAWS, of = it) }
+    if (now == null || draws == null || !Reflected.INK_DRAWER.isTypeOf(draws)) return null
+    return History.get(name, of = now)
   }
 
   private fun hold(shapes: View, over: CountDownLatch) {
     val draws = part(shapes, DRAWS) ?: return
-    val thread =
-      History.get(type = draws.javaClass, field = "renderThreadExecutor", of = draws) as Executor
+    val thread = History.get(Reflected.INK_THREAD, of = draws) as Executor
     val here = CountDownLatch(1)
     val at = place(shapes)
     val end = SystemClock.uptimeMillis() + ENDS
