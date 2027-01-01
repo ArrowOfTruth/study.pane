@@ -464,6 +464,36 @@ internal class PassTest : Answered() {
     assertTrue(there.files.values.any { it == "both here$MARK" }, "${there.files}")
   }
 
+  /** Syncs while the disk doesn't take the names in this folder, and then once more when it does. */
+  private fun without(folder: File, then: () -> Unit) {
+    Os.broken = folder
+    try {
+      its.sync()
+      then()
+    } finally {
+      Os.broken = null
+    }
+    synced()
+  }
+
+  @Test
+  fun `nothing you make counts as yours before the disk has the names of all that came first`() {
+    // or this device's own progress could be gone after a crash, and a new one would replace it
+    without(Store.here(its.context)) { assertFalse(Store.ready(its.context)) }
+    assertTrue(Store.ready(its.context))
+  }
+
+  @Test
+  fun `this device's own progress is waited for when it comes back later too`() {
+    synced()
+    val own = "${Store.MINE}${Store.device()}/tide.102.json"
+    there.files[own] = "{}"
+    anew()
+    Os.waited.clear()
+    synced()
+    assertEquals(listOf(here(own).parentFile), Os.waited.toList())
+  }
+
   @Test
   fun `what comes, and what's known of it, is on the disk before it's in its place`() {
     Os.settled.clear()
