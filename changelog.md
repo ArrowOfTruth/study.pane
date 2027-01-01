@@ -6,6 +6,19 @@ A program writes this from the commits (`tools/release/changelog.py`), so don't 
 
 ## [Unreleased]
 
+Reason: it corrects what could be lost: what was saved seconds before Windows crashes or the power fails; a line that the app said was saved, when the tablet or phone crashes soon after; your progress, and what comes from OneDrive, when the tablet or phone crashes; your progress, and what comes from OneDrive, when the computer crashes.
+
+### Fixed
+
+- android: Keep a save whose name the disk doesn't take
+- windows: Keep what was just saved when Windows crashes right after it
+- android: Keep what you wrote through a crash right after it's saved
+- android: Wait for the disk before a file is moved into its place
+- windows: Put every file in its place whole, also after a crash
+- course.data: Put every file in its place whole, also after a crash
+
+## [2027.01.01.1404] - 2027-01-01
+
 Reason: the pane itself changed.
 
 ### Changed, and works another way now
@@ -254,7 +267,8 @@ Reason: the pane itself changed.
 - Packages from GitHub, updates only from there, and faster tests
 - The study pane, for Windows and Android
 
-[Unreleased]: https://github.com/ArrowOfTruth/study.pane/compare/v2026.12.31.1816...main
+[Unreleased]: https://github.com/ArrowOfTruth/study.pane/compare/v2027.01.01.1404...main
+[2027.01.01.1404]: https://github.com/ArrowOfTruth/study.pane/compare/v2026.12.31.1816...v2027.01.01.1404
 [2026.12.31.1816]: https://github.com/ArrowOfTruth/study.pane/compare/v2026.12.31.0127...v2026.12.31.1816
 [2026.12.31.0127]: https://github.com/ArrowOfTruth/study.pane/compare/v2026.12.30.0835...v2026.12.31.0127
 [2026.12.30.0835]: https://github.com/ArrowOfTruth/study.pane/compare/v2026.12.27.1938...v2026.12.30.0835
