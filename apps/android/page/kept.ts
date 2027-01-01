@@ -25,6 +25,8 @@ declare const device: YoursDevice;
 
 /** Where what waited goes when it can't be used. Nothing takes it from there. */
 const DAMAGED = 'damaged';
+/** What was taken from a wksht's or a vid's screen, and waits (tablet.ts). */
+const TAKEN = 'taken';
 
 // for each kind, the courses whose changes wait here until you stop
 const unsent: Partial<Record<string, Set<string>>> = {};
@@ -140,6 +142,9 @@ function heldOf(kind: string, course: string): unknown {
     kindOf(kind).join(blank(course), sure(readOwn(text), 'it'), device.name());
     return readOwn(text);
   } catch {
+    // what was taken from a wksht's screen can be in it, and only in it. Its mark
+    // is there still, and is put in again
+    if (kind === 'progress') device.hold(TAKEN, '');
     const all = held(DAMAGED);
     all[`${kind} ${course} ${Object.keys(all).length}`] = text;
     device.hold(DAMAGED, JSON.stringify(all));

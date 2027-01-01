@@ -326,6 +326,16 @@ void test('so is every other kind, also when one of them is damaged', () => {
   }
 });
 
+void test('when the progress that waits is damaged, no mark counts as taken, and only then', () => {
+  const taken = JSON.stringify({[`mark ${C}|a`]: '1 100'});
+  for (const kind of ['progress', 'cards', 'notes']) {
+    const t = app();
+    Object.assign(t.waiting, {taken, [kind]: JSON.stringify({[C]: 'x'})});
+    t.page().stopped(kind);
+    assert.equal(t.waiting['taken'], kind === 'progress' ? '' : taken, kind);
+  }
+});
+
 void test("what waits and is damaged is kept aside, and what's made after it is written", () => {
   for (const bad of ['x', 'null', '5', '{}', '[{}]']) {
     const t = app();
@@ -505,6 +515,24 @@ void test('a mark from the wksht screen that waits shows, and never goes over a 
     assert.equal((await tab.item()).done, null);
     assert.equal(itemOf(tab.files[C], R).done, null);
     assert.deepEqual(tab.marked, {});
+  }
+});
+
+void test('a mark that was in the progress that waits is written from the wksht screen once that is damaged', async () => {
+  const item = `${C}|${R}`;
+  for (const isRead of [false, true]) {
+    const tab = tablet(snapshot({}));
+    await tab.item();
+    tab.full = true;
+    tab.marked[item] = `1 ${Date.now() - 5000}`;
+    await tab.item();
+    tab.full = false;
+    tab.waiting['progress'] = JSON.stringify({[C]: 'x'});
+    // another page can have found it damaged first, or the mark itself does
+    if (isRead) await tab.pane.stopped('progress');
+    assert.ok((await tab.item()).done);
+    assert.ok(itemOf(tab.files[C], R).done, 'in the file');
+    assert.deepEqual([tab.marked, tab.waiting['taken']], [{}, '']);
   }
 });
 
