@@ -1138,16 +1138,24 @@ class Cloud {
       this.keeps(p, had);
     }
   }
-  /** The same for OneDrive's, when you chose this computer's. */
+  /**
+   * The same for OneDrive's, when you chose this computer's. Yours goes up over
+   * it next, so the disk has all of it before, and its name.
+   */
   async theirs(p: string, t: Item) {
-    const to = this.olderPlace(p, '.onedrive');
-    fs.mkdirSync(path.dirname(to), {recursive: true});
-    await this.patient(async () =>
-      this.drive.download(t.id, to, () => this.stopped),
-    );
-    if ((await hash(to)) !== t.hash) {
-      fs.rmSync(to);
-      throw new Changed();
+    const part = this.part();
+    try {
+      await this.patient(async () =>
+        this.drive.download(t.id, part, () => this.stopped),
+      );
+      if ((await hash(part)) !== t.hash) throw new Changed();
+      await settled(part);
+      const to = this.olderPlace(p, '.onedrive');
+      fs.mkdirSync(path.dirname(to), {recursive: true});
+      put(part, to);
+      if (!named(to)) throw new Changed(); // the next time through
+    } finally {
+      fs.rmSync(part, {force: true});
     }
   }
   /** [{ at, path, file, from }] the newest first. */

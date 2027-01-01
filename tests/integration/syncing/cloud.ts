@@ -1136,6 +1136,56 @@ void test('what went up, or away, counts only once the disk has the names here',
   assert.deepEqual(bases(c), ['k/b.md', 'k/c.md']);
 });
 
+void test("yours goes up only once the disk has a whole copy of OneDrive's, and its name", async t => {
+  const {c, drive, at, there} = await same(t);
+  const choose = async () => {
+    const q = sure((await c.run()).asks['k/b.md']);
+    c.choose('k/b.md', 'mine', q.here, q.there);
+  };
+  fs.writeFileSync(at('k/b.md'), 'mine');
+  drive.put(`${T}/k/b.md`, Buffer.from('theirs'), later);
+  await choose();
+  const did: string[] = [];
+  const {download, upload} = drive;
+  const older = path.join(c.keep, 'older');
+  t.mock.method(
+    drive,
+    'download',
+    async (...a: Parameters<typeof download>) => {
+      did.push(a[1].startsWith(older) ? 'in place' : 'beside');
+      return download.apply(drive, a);
+    },
+  );
+  t.mock.method(drive, 'upload', async (...a: Parameters<typeof upload>) => {
+    did.push('up');
+    return upload.apply(drive, a);
+  });
+  const {openSync} = fs;
+  t.mock.method(fs, 'openSync', (f: fs.PathLike, how: string) => {
+    if (how === 'r+' && String(f).startsWith(older)) did.push('named');
+    return openSync(f, how);
+  });
+  await c.run();
+  t.mock.restoreAll();
+  assert.deepEqual(did, ['beside', 'named', 'up']);
+  assert.equal(there()['k/b.md'], 'mine');
+  const [copy] = c.copies();
+  assert.equal(fs.readFileSync(sure(copy).file, 'utf8'), 'theirs');
+  // the disk can't say it has it: OneDrive's stays, and it's tried again
+  drive.put(`${T}/k/b.md`, Buffer.from('theirs, newer'), later + 1);
+  fs.writeFileSync(at('k/b.md'), 'mine, newer');
+  await choose();
+  t.mock.method(fs, 'openSync', (f: fs.PathLike, how: string) => {
+    if (how === 'r+' && String(f).startsWith(older)) throw error('EBUSY');
+    return openSync(f, how);
+  });
+  await assert.rejects(c.run(), /kept changing/);
+  assert.equal(there()['k/b.md'], 'theirs, newer');
+  t.mock.restoreAll();
+  await c.run();
+  assert.equal(there()['k/b.md'], 'mine, newer');
+});
+
 void test('what came counts as here only once the disk has its name, so a crash never has it seem removed', async t => {
   const {c, drive, there} = await same(t);
   for (const n of ['a', 'b', 'd']) {
