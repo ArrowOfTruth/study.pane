@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.Intent
 import android.graphics.Color
 import android.graphics.Rect
+import android.util.Log
 import android.view.MotionEvent
 import android.webkit.WebView
 import java.io.File
@@ -23,8 +24,8 @@ internal class Halves(private val on: Inside) {
   fun run() {
     on.wait("the main one in front", host::on)
     Inside.pdf(File(Store.here(on.targetContext), BOOK), Color.RED, Color.BLUE)
-    early { PartActivity.shut(CALENDAR) }
-    early { it.left("null") } // as its own page does
+    gone(early({ show(CALENDAR) }) { PartActivity.shut(CALENDAR) })
+    gone(early({ show(CALENDAR) }) { (it as PartActivity).left("null") }) // as its own page does
     next()
     books()
     on.close(host)
@@ -55,8 +56,10 @@ internal class Halves(private val on: Inside) {
 
   /** Waits until both have their half. */
   private fun beside(its: Activity) {
-    on.wait("both have their half") { !isOut(its) && bounds(host).width() < whole.width() }
+    on.wait("both have their half") { isBeside(its) }
   }
+
+  private fun isBeside(its: Activity) = !isOut(its) && bounds(host).width() < whole.width()
 
   /** Waits until it's gone, and says whether it had its half by then. */
   private fun gone(its: Activity) {
@@ -67,12 +70,30 @@ internal class Halves(private val on: Inside) {
     }
   }
 
-  /** Closes a part before it has its half. */
-  private fun early(closes: (PartActivity) -> Unit) {
-    val its = show(CALENDAR)
-    on.wait("it's outside the screen") { isOut(its) }
-    on.main { closes(its) }
-    gone(its)
+  /**
+   * Opens one, and closes it while Android has it outside the screen.
+   *
+   * That lasts only a moment. When the main thread is busy for longer, it can be over before the
+   * app itself hears of it: then there was nothing to close too soon, and it's opened once more.
+   */
+  private fun <T : Activity> early(opens: () -> T, closes: (Activity) -> Unit): T {
+    repeat(OPENED) {
+      var isClosed = false
+      on.placed = { its ->
+        if (!isClosed && its !== host && isOut(its)) {
+          isClosed = true
+          closes(its)
+        }
+      }
+      val its = opens()
+      on.wait("it's outside the screen, or both have their half") { isClosed || isBeside(its) }
+      on.placed = {}
+      if (isClosed) return its
+      Log.i("pane", "the app never heard that it was outside the screen")
+      on.main { closes(its) }
+      gone(its)
+    }
+    error("$OPENED times, the app never heard that it was outside the screen")
   }
 
   /** Opens the next part right after the one before has closed. */
@@ -90,9 +111,7 @@ internal class Halves(private val on: Inside) {
 
   /** The same with a book beside it: closed early, and another one right after. */
   private fun books() {
-    val first = book()
-    on.wait("the book is outside the screen") { isOut(first) }
-    on.main(first::finish)
+    val first = early(::book, Activity::finish)
     on.wait("the book closes", first::isFinishing)
     val second = book()
     check(first.isDestroyed) { "the next book opened before the one before was gone" }
@@ -113,9 +132,7 @@ internal class Halves(private val on: Inside) {
   /** Before Android 13, only the sizes say something: it closes once it has its half. */
   private fun older() {
     telling({ _, then -> then() }) {
-      val its = show(CALENDAR)
-      on.wait("it's outside the screen of an older one") { isOut(its) }
-      on.main { PartActivity.shut(CALENDAR) }
+      val its = early({ show(CALENDAR) }) { PartActivity.shut(CALENDAR) }
       on.wait("it's gone from an older one", its::isDestroyed)
       check(!on.main { isOut(its) }) { "it closed before it had its half" }
     }
@@ -175,5 +192,8 @@ internal class Halves(private val on: Inside) {
     const val BOOK = "test.999/source/reading/test/chapters/halves.book.pdf"
     const val CALENDAR = "calendar"
     const val CARDS = "cards"
+
+    /** How often one is opened at most until the app hears that it's outside the screen. */
+    const val OPENED = 10
   }
 }

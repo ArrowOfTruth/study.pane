@@ -165,8 +165,7 @@ internal class Ended(private val on: Inside) {
     erases(300f)
     held.hold(Held.Step.WRITE) { on.asks("shell kill -STOP $WHICH") }
     on.main { its.desk.saves.save() }
-    held.comes(Held.Step.WRITE)
-    SystemClock.sleep(ASKED)
+    held.writes()
     ends()
     on.wait("it's saved") { its.desk.saves.isDone() && !its.sheet.isChanged() }
     its.rests()
@@ -304,7 +303,7 @@ internal class Ended(private val on: Inside) {
     /** How long that goes on at most, in seconds: also when this goes wrong, it stops. */
     const val MOST = 90L
 
-    /** How long until it was surely asked to write, in ms: nothing tells when it was. */
+    /** How long until it's tried again, in ms. */
     const val ASKED = 500L
   }
 }

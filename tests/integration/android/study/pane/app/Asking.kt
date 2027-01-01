@@ -111,7 +111,7 @@ internal class Asking(private val on: Inside) {
     only(FIRST)
     on.press(LATER)
     only(SECOND)
-    on.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+    back()
     only(THIRD)
     on.main {
       val window = on.windows().first { on.find(it, LATER) != null }
@@ -120,6 +120,19 @@ internal class Asking(private val on: Inside) {
       }
     }
     only(null)
+  }
+
+  /**
+   * Presses Back, once the question has the keys.
+   *
+   * It can be seen a moment before that. When one closes and the next opens, the screen under them
+   * has the keys in between, and a Back from then is called off: nothing closes.
+   */
+  private fun back() {
+    on.wait("the question has the keys") {
+      on.windows().any { it.hasWindowFocus() && on.find(it, LATER) != null }
+    }
+    on.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
   }
 
   /** The button asks about all of them once more. */

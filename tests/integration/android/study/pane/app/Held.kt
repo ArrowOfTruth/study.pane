@@ -14,7 +14,9 @@ import androidx.pdf.PdfWriteHandle
 import androidx.pdf.annotation.content.KeyedPdfAnnotation
 import java.io.File
 import java.util.concurrent.CopyOnWriteArrayList
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.job
 
 /**
  * Google's library, whose answers come later than usual.
@@ -47,6 +49,9 @@ internal class Held(private val on: Inside, private val pen: Penned) {
   /** The steps it was asked for since. */
   private val asked = CopyOnWriteArrayList<Step>()
 
+  /** The ones of them that went on to the library, after what happened in the middle. */
+  private val begun = CopyOnWriteArrayList<Step>()
+
   /** What happens in the middle of a step, on whatever thread that's on. */
   @Volatile private var meanwhile: (() -> Unit)? = null
 
@@ -66,6 +71,7 @@ internal class Held(private val on: Inside, private val pen: Penned) {
   /** Holds this step up from now on, and does something in the middle of the first one. */
   fun hold(step: Step?, ms: Long = 0, does: (() -> Unit)? = null) {
     asked.clear()
+    begun.clear()
     meanwhile = does
     time = ms
     which = step
@@ -80,6 +86,19 @@ internal class Held(private val on: Inside, private val pen: Penned) {
     }
   }
 
+  /**
+   * Waits until the library was asked to write the file after what happened meanwhile, and hasn't
+   * answered yet: that's a job of its own (Steady).
+   */
+  fun writes() {
+    val jobs = Its(real).get<CoroutineScope>("asks").coroutineContext.job
+    val end = SystemClock.uptimeMillis() + LONGEST
+    while (Step.WRITE !in begun || jobs.children.none { it.isActive }) {
+      check(SystemClock.uptimeMillis() < end) { "it never began to write, only $begun" }
+      SystemClock.sleep(1)
+    }
+  }
+
   /** Has the app ask the library itself again. */
   fun ends() {
     which = null
@@ -89,11 +108,13 @@ internal class Held(private val on: Inside, private val pen: Penned) {
   private fun begin(step: Step): Long {
     val isHeld = step == which
     asked += step
-    if (!isHeld) return 0
-    val does = meanwhile
-    meanwhile = null
-    if (does != null) does()
-    return time
+    if (isHeld) {
+      val does = meanwhile
+      meanwhile = null
+      if (does != null) does()
+    }
+    begun += step
+    return if (isHeld) time else 0
   }
 
   private inner class Slow : EditablePdfDocument by real {

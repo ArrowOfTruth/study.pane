@@ -2,10 +2,12 @@ package study.pane.app
 
 import android.app.Activity
 import android.app.Instrumentation
+import android.content.ComponentCallbacks
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ActivityInfo
+import android.content.res.Configuration
 import android.graphics.Canvas
 import android.graphics.pdf.PdfDocument
 import android.os.Bundle
@@ -46,6 +48,15 @@ internal class Inside : Instrumentation() {
 
   /** The screens that were made and aren't gone yet. */
   private val there = CopyOnWriteArrayList<Activity>()
+
+  /**
+   * Hears on the main thread each time a screen has a place: once it can be used, and when Android
+   * gives it another one. What looks now and then can miss a place while that thread is busy.
+   */
+  @Volatile var placed: (Activity) -> Unit = {}
+
+  /** Who asks the computer for something has this until it's done. */
+  private val asking = Any()
 
   override fun onCreate(arguments: Bundle) {
     super.onCreate(arguments)
@@ -111,7 +122,19 @@ internal class Inside : Instrumentation() {
   override fun callActivityOnCreate(activity: Activity, icicle: Bundle?) {
     there += activity
     super.callActivityOnCreate(activity, icicle)
+    activity.registerComponentCallbacks(
+      object : ComponentCallbacks {
+        override fun onConfigurationChanged(newConfig: Configuration) = placed(activity)
+
+        @Deprecated("Android says so") override fun onLowMemory() = Unit
+      },
+    )
     for ((kind, its) in awaited) if (kind == activity.javaClass) its.complete(activity)
+  }
+
+  override fun callActivityOnResume(activity: Activity) {
+    super.callActivityOnResume(activity)
+    placed(activity)
   }
 
   override fun callActivityOnDestroy(activity: Activity) {
@@ -175,17 +198,20 @@ internal class Inside : Instrumentation() {
    * Has the computer that's connected to the tablet do this with adb, and waits for it.
    *
    * An app may not switch the Wi-Fi off or hang up. inside.py looks for this file, and takes it
-   * away once it's done.
+   * away once it's done. There's only that one file, so a second thread waits until the first has
+   * what it asked for: otherwise one of the two would be lost, and both would take it for done.
    */
   fun asks(what: String) {
-    val file = File(targetContext.filesDir, "ask")
-    val part = File(file.path + ".part")
-    part.writeText(what)
-    check(part.renameTo(file)) { "it can't be asked" }
-    val end = SystemClock.uptimeMillis() + LONGEST
-    while (file.exists()) {
-      check(SystemClock.uptimeMillis() < end) { "nobody did it: $what" }
-      SystemClock.sleep(50)
+    synchronized(asking) {
+      val file = File(targetContext.filesDir, "ask")
+      val part = File(file.path + ".part")
+      part.writeText(what)
+      check(part.renameTo(file)) { "it can't be asked" }
+      val end = SystemClock.uptimeMillis() + LONGEST
+      while (file.exists()) {
+        check(SystemClock.uptimeMillis() < end) { "nobody did it: $what" }
+        SystemClock.sleep(50)
+      }
     }
   }
 
@@ -242,6 +268,7 @@ internal class Inside : Instrumentation() {
         "unlikely" to { on -> Unlikely(on).run() },
         "halves" to { on -> Halves(on).run() },
         "untold" to { on -> Halves(on).untold() },
+        "turns" to { on -> Turns(on).run() },
         "ended" to { on -> Ended(on).run() },
         "missing" to { on -> Missing(on).run() },
         "later" to { on -> Ended(on).later() },

@@ -58,6 +58,8 @@ export interface KindOf {
   readonly ext: string[];
   readonly need: string;
   readonly tick?: 'sections' | 'once' | 'vid';
+  /** It has what you wrote: the nightly backup has it too (backup.ts). */
+  readonly yours?: boolean;
 }
 /** What sets a file apart from others of its kind. */
 interface Apart {
