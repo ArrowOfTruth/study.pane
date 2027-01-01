@@ -2,8 +2,8 @@
 
     python tools/release/github.py check [<branch>]       before main: the quick checks of the
         commits here, and then they're pushed to that branch, or to the one that's checked out.
-        GitHub checks each push by itself (.github/workflows/check.yml), and this gives the link of
-        that run. Nothing is sent before the quick checks pass (quick)
+        GitHub checks each push by itself, and this gives the link of that run. Nothing is sent
+        before the quick checks pass (quick)
 
     python tools/release/github.py final <branch> "<what changed>"        before a release: every
         test on the commit here, as it is, and its packages kept for 14 days
@@ -26,7 +26,7 @@
     python tools/release/github.py made          one name for the made-up courses that this code
         makes, by which they're kept
     python tools/release/github.py share 2/6     what the second of six virtual tablets runs at a
-        push, for .github/workflows/check.yml
+        push, for the check of each push (CHECK)
     python tools/release/github.py at_once       in a run that was started again: whether what
         failed before was a test
     python tools/release/github.py older         in a release: end an earlier one that still waits
@@ -62,10 +62,11 @@ tools' own tests. A plain git push is checked just the same.
 
 Every night, all of main is tested, if it or one of the newest parts changed. GitHub goes only by
 the timers of the default branch, which is release, so there's nothing but a timer there
-(.github/workflows/night.yml): it starts what main itself says a night is. A release is a push
-to the branch release (may_be_released.py, .github/workflows/release.yml), of a commit on which
-every test has passed in one run: the night's, or a final pass. That run marks it, and what goes
-out is the very packages it made.
+(.github/workflows/agents.main.nightly.start.all.tests.yml): it starts what main itself says a
+night is. A release is a push to the branch release (may_be_released.py,
+.github/workflows/humans.release.always.publish.release.yml), of a commit on which every test has
+passed in one run: the night's, or a final pass. That run marks it, and what goes out is the very
+packages it made.
 
 The tests that run inside the app (tests/integration/android/) need a build with them in it, which
 never goes out: build_app.py --measured. Every push runs all of them, on 6 virtual tablets
@@ -122,11 +123,16 @@ ABOUT = {
     'semester': 'six courses in the middle of a semester',
 }  # tests/<type>/android/<this>.py
 TIMES = '.github/seconds.per.test.json'
-# what .github/workflows/check.yml gives a commit once every part of it passed at the first try.
-# main's protection asks for it by this name
+# what the check of each push gives a commit once every part of it passed at the first try. main's
+# protection asks for it by this name
 MARK = 'the check of this push has passed'
-CHECK, FULL = 'check.yml', 'tests.yml'  # what runs at each push, and every test there is
-WAITS = 'waits for Approve'  # how the name of the job in release.yml starts that Approve is for
+CHECK = 'agents.not.main.not.release.always.baseline.tests.yml'  # what runs at each push
+# every test there is. GitHub starts on demand only what it knows from the default branch, which is
+# release. So this keeps its old name until a release has had STARTER, which only starts it
+FULL, STARTER = 'tests.yml', 'mixed.all.jit.all.tests.yml'
+# a release's own, and as it was called before: one that waits can still be by that name
+RELEASES = ('humans.release.always.publish.release.yml', 'release.yml')
+WAITS = 'waits for Approve'  # how the name of the job in a release starts that Approve is for
 # the kinds of tests that need a virtual tablet, and what run.py wants before a name of each
 ON_TABLETS = {'tablet': '', 'inside': 'integration android '}
 TABLETS, SHORT = (  # GitHub's computers have 4 processors and 16 GB: with 2 and 8 it froze
@@ -137,7 +143,7 @@ TABLETS, SHORT = (  # GitHub's computers have 4 processors and 16 GB: with 2 and
     # syncing, the windows, the installer, and the smoke test have the other four
 )
 WITHIN = 4  # and at most so many more for the tests inside the app, once its build is there
-SHARES = 6  # and so many for them at each push, when nothing else is on a tablet (check.yml)
+SHARES = 6  # and so many for them at each push, when nothing else is on a tablet (CHECK)
 PASSED = 'android-app-that-passed-every-test'  # what the run leaves then
 OFFER = 'what-a-release-would-bring'  # and this, at night
 NIGHT = ', the run of the night'  # how tests.yml ends such a run's name
@@ -413,8 +419,10 @@ def older() -> None:
     One that was approved and began is left alone: it always ends by itself.
     """
     mine = int(os.environ['GITHUB_RUN_ID'])
-    for run in api('actions/workflows/release.yml/runs?per_page=100')['workflow_runs']:
-        if run['id'] >= mine or run['status'] == 'completed':
+    its = api('actions/runs?branch=release&event=push&per_page=100')['workflow_runs']
+    for run in its:
+        known = run['path'].split('@')[0].rpartition('/')[2] in RELEASES
+        if not known or run['id'] >= mine or run['status'] == 'completed':
             continue
         jobs = api(f'actions/runs/{run["id"]}/jobs?per_page=100')['jobs']
         last = next((x['status'] for x in jobs if x['name'].startswith(WAITS)), '')
@@ -892,7 +900,7 @@ def its_run(sha: str) -> str:
         time.sleep(4)
     sys.exit(
         f'GitHub started no check of {sha}. See https://www.githubstatus.com, and whether '
-        '.github/workflows/check.yml is in that commit.'
+        f'.github/workflows/{CHECK} is in that commit.'
     )
 
 

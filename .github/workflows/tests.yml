@@ -1,9 +1,9 @@
-# Every test there is, at night and before a release. tools/release/github.py says how it works. What each push has to pass is .github/workflows/check.yml's
+# Every test there is, at night and before a release. tools/release/github.py says how it works. What each push has to pass is .github/workflows/agents.not.main.not.release.always.baseline.tests.yml's
 name: 'Test the study pane'
-# no push starts this: one to a branch is .github/workflows/check.yml's, and one to release is .github/workflows/release.yml's
+# no push starts this: one to a branch is .github/workflows/agents.not.main.not.release.always.baseline.tests.yml's, and one to release is .github/workflows/humans.release.always.publish.release.yml's
 run-name: "${{ inputs.what || format('test all: {0} @{1}{2}', github.ref_name, github.sha, inputs.kind == 'night' && ', the run of the night' || '') }}"
 on:
-  workflow_dispatch: # each night by .github/workflows/night.yml. Nothing is tested then when neither main nor a newest part changed
+  workflow_dispatch: # each night by .github/workflows/agents.main.nightly.start.all.tests.yml. Nothing is tested then when neither main nor a newest part changed
     inputs:
       what:
         description: 'what changed, in words that still mean something months from now'
