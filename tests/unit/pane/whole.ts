@@ -219,20 +219,24 @@ void test('a program that is ended at any moment while it writes leaves a whole 
 });
 const sureOf = (text: string) => text.slice(0, 1);
 
-void test('one that a program has open stays as it is', onlyWindows, async t => {
-  const d = folder(t);
-  const to = path.join(d, 'a.pdf');
-  fs.writeFileSync(to, 'before');
-  const close = await heldOpen(t, to);
-  assert.throws(() => {
+void test(
+  'one that a program has open stays as it is',
+  onlyWindows,
+  async t => {
+    const d = folder(t);
+    const to = path.join(d, 'a.pdf');
+    fs.writeFileSync(to, 'before');
+    const close = await heldOpen(t, to);
+    assert.throws(() => {
+      whole(to, 'newer');
+    }, /EPERM|EACCES|EBUSY/);
+    assert.equal(fs.readFileSync(to, 'utf8'), 'before');
+    assert.deepEqual(fs.readdirSync(d), ['a.pdf']);
+    await close();
     whole(to, 'newer');
-  }, /EPERM|EACCES|EBUSY/);
-  assert.equal(fs.readFileSync(to, 'utf8'), 'before');
-  assert.deepEqual(fs.readdirSync(d), ['a.pdf']);
-  await close();
-  whole(to, 'newer');
-  assert.equal(fs.readFileSync(to, 'utf8'), 'newer');
-});
+    assert.equal(fs.readFileSync(to, 'utf8'), 'newer');
+  },
+);
 
 void test("one that can't be moved just now is tried again for a moment", t => {
   const to = path.join(folder(t), 'a.pdf');
@@ -259,46 +263,50 @@ void test("one that can't be moved just now is tried again for a moment", t => {
   assert.equal(n, 1);
 });
 
-void test("progress that can't be written because its file is open is said, survives the pane, and is written once it can be", onlyWindows, async t => {
-  const d = folder(t);
-  const here = path.join(d, 'own');
-  const at = new Date().toISOString();
-  const made = () => {
-    const p = new Progress(path.join(d, 'progress'), 'pc');
-    p.kept.progress.keepIn(here);
-    return p;
-  };
-  const does = (p: Progress, id: string) => {
-    assert.equal(p.kept.progress.keep(C, {id, patch: {done: at}}), '');
-  };
-  const first = made();
-  does(first, 'a');
-  assert.deepEqual(first.save(), []);
-  assert.ok(!fs.existsSync(here), 'nothing waits, so nothing is kept twice');
-  const close = await heldOpen(t, first.file(C));
-  does(first, 'b');
-  assert.match(first.save().join('\n'), /^kite\.101\.json: /);
-  // the pane is closed, and opened again: it's all still there
-  const second = made();
-  assert.ok(second.busy);
-  assert.ok(done(second, 'a') && done(second, 'b'));
-  assert.equal(second.save().length, 1);
-  await close();
-  assert.deepEqual(second.save(), []);
-  assert.deepEqual(fs.readdirSync(here), []);
-  const third = made();
-  assert.ok(!third.busy);
-  assert.ok(done(third, 'a') && done(third, 'b'));
-  // and when that can't be kept either, both are said
-  const again = await heldOpen(t, first.file(C));
-  does(third, 'c');
-  fs.rmSync(here, {recursive: true});
-  fs.writeFileSync(here, 'a file, where the folder should be');
-  assert.equal(third.save().length, 2);
-  await again();
-  fs.rmSync(here);
-  assert.deepEqual(third.save(), []);
-});
+void test(
+  "progress that can't be written because its file is open is said, survives the pane, and is written once it can be",
+  onlyWindows,
+  async t => {
+    const d = folder(t);
+    const here = path.join(d, 'own');
+    const at = new Date().toISOString();
+    const made = () => {
+      const p = new Progress(path.join(d, 'progress'), 'pc');
+      p.kept.progress.keepIn(here);
+      return p;
+    };
+    const does = (p: Progress, id: string) => {
+      assert.equal(p.kept.progress.keep(C, {id, patch: {done: at}}), '');
+    };
+    const first = made();
+    does(first, 'a');
+    assert.deepEqual(first.save(), []);
+    assert.ok(!fs.existsSync(here), 'nothing waits, so nothing is kept twice');
+    const close = await heldOpen(t, first.file(C));
+    does(first, 'b');
+    assert.match(first.save().join('\n'), /^kite\.101\.json: /);
+    // the pane is closed, and opened again: it's all still there
+    const second = made();
+    assert.ok(second.busy);
+    assert.ok(done(second, 'a') && done(second, 'b'));
+    assert.equal(second.save().length, 1);
+    await close();
+    assert.deepEqual(second.save(), []);
+    assert.deepEqual(fs.readdirSync(here), []);
+    const third = made();
+    assert.ok(!third.busy);
+    assert.ok(done(third, 'a') && done(third, 'b'));
+    // and when that can't be kept either, both are said
+    const again = await heldOpen(t, first.file(C));
+    does(third, 'c');
+    fs.rmSync(here, {recursive: true});
+    fs.writeFileSync(here, 'a file, where the folder should be');
+    assert.equal(third.save().length, 2);
+    await again();
+    fs.rmSync(here);
+    assert.deepEqual(third.save(), []);
+  },
+);
 
 void test('a new one never takes the place of another', async t => {
   const d = folder(t);
