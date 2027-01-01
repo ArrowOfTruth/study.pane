@@ -1,6 +1,8 @@
 package study.pane.app
 
 import android.graphics.RectF
+import androidx.ink.brush.ExperimentalInkCustomBrushApi
+import androidx.ink.strokes.Stroke
 import androidx.pdf.annotation.content.HighlightAnnotation
 import androidx.pdf.annotation.content.PathPdfObject
 import androidx.pdf.annotation.content.PathPdfObject.PathInput
@@ -63,5 +65,27 @@ internal fun JournaledMark.annotation(): PdfAnnotation =
       )
     is JournaledMark.Highlight -> HighlightAnnotation(page, boxes.map { it.rect() }, color)
   }
+
+/** Gives how the pen made a stroke, as the journal has it. Only the pencil's brush has a name. */
+@OptIn(ExperimentalInkCustomBrushApi::class)
+internal fun Stroke.pen(): JournaledMark.Pen =
+  JournaledMark.Pen(
+    brush = brush.family.clientBrushFamilyId,
+    color = brush.colorIntArgb,
+    size = brush.size,
+    epsilon = brush.epsilon,
+    inputs =
+      List(inputs.size) { n ->
+        val its = inputs[n]
+        JournaledMark.Input(
+          x = its.x,
+          y = its.y,
+          time = its.elapsedTimeMillis,
+          pressure = its.pressure,
+          tilt = its.tiltRadians,
+          orientation = its.orientationRadians,
+        )
+      },
+  )
 
 private fun JournaledMark.Box.rect() = RectF(left, top, right, bottom)

@@ -111,7 +111,11 @@ internal class ReflectedTest {
     val files = File(app, "kotlin").walk().filter { it.extension == "kt" }.toList()
     assertTrue(files.size > 50) { "the app's code isn't in $app" }
     val reaches =
-      Regex("""\bgetDeclared\w+|\bgetMethods?\(|\bdeclared(Field|Method)s\b|forName\(""")
+      Regex(
+        """\bgetDeclared\w+|\bget(Method|Field|Constructor)s?\(|\bdeclared\w*(Field|Method)s\b""" +
+          """|\bdeclared(Member|Function|Constructor)\w*|\bmember(Propertie|Function|Extension)\w*""" +
+          """|\b(for|load)(Name|Class)\(|\.(methods|fields|constructors)\b""",
+      )
     val found =
       files
         .mapNotNull { file -> file.name.takeIf { reaches.containsMatchIn(file.readText()) } }
@@ -246,7 +250,7 @@ internal class ReflectedTest {
 
   private companion object {
     /** How many there are. It may only get lower. */
-    const val MOST = 51
+    const val MOST = 50
     const val VIEW = "androidx.pdf.view.PdfView"
     const val INK = "androidx.ink.authoring.InProgressStrokesView"
     const val THERE = "isThere"

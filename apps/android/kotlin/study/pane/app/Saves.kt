@@ -71,6 +71,9 @@ internal class Saves(private val desk: Desk, private val ground: Ground) {
   /** Whether a save was asked for meanwhile. */
   private var isAsked = false
 
+  /** Whether strokes were put back that the file doesn't have, and the library may not show yet. */
+  private var isOwing = false
+
   /** Says whether one is under way, or about to be. */
   fun isBusy(): Boolean = isWriting || after != null
 
@@ -92,7 +95,13 @@ internal class Saves(private val desk: Desk, private val ground: Ground) {
     val sheet = desk.sheet
     // Not only once there's something to save: a page you turn to would stay empty
     if (!sheet.isGone()) sheet.show() else if (!isBusy()) wake()
-    if (!sheet.isChanged() && !desk.isOnItsWay() && !isUnsaved) return
+    desk.paper.again()
+    // What it began to read before they were there can come later than they do
+    if (isOwing && !isWriting) sheet.undo?.reads()
+    if (!sheet.isChanged() && !desk.isOnItsWay() && !isUnsaved) {
+      if (!isBusy() && sheet.undo?.isBusy == false) desk.paper.emptied()
+      return
+    }
     val now = SystemClock.uptimeMillis()
     if (firstInk == 0L) firstInk = now
     val isPause = desk.rest.isStill(PAUSE) && desk.rest.isAway(HOVER)
@@ -102,6 +111,12 @@ internal class Saves(private val desk: Desk, private val ground: Ground) {
     } else if (!isWriting) {
       ground.say(screen.getString(R.string.not_saved))
     }
+  }
+
+  /** Hears that strokes were put back on the pages that the file doesn't have: it's to be saved. */
+  fun owes() {
+    isUnsaved = true
+    isOwing = true
   }
 
   /** Has what was saved go to OneDrive. */
@@ -125,6 +140,7 @@ internal class Saves(private val desk: Desk, private val ground: Ground) {
       return
     }
     if (!sheet.isChanged() && !isUnsaved) {
+      if (undo != null) desk.paper.emptied()
       val its = after
       after = null
       its?.invoke()
@@ -258,6 +274,7 @@ internal class Saves(private val desk: Desk, private val ground: Ground) {
     val paper = desk.paper
     isWriting = false
     isUnsaved = false
+    isOwing = false
     failure = null
     firstInk = 0
     calm()
@@ -349,8 +366,8 @@ internal class Saves(private val desk: Desk, private val ground: Ground) {
     private const val SOON = 50L
     private const val WAITS = 200
 
-    /** After how many of these a stroke is no longer waited for, but put on its page: 2 seconds. */
-    private const val INK = 40
+    /** After how many of these a stroke is no longer waited for: half a second, as in Sheet. */
+    private const val INK = 10
 
     private const val MODE =
       ParcelFileDescriptor.MODE_READ_WRITE or

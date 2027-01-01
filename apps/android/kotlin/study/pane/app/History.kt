@@ -2,17 +2,17 @@ package study.pane.app
 
 import android.graphics.RectF
 import android.util.Log
+import androidx.ink.strokes.Stroke
+import androidx.pdf.PdfDocument
+import androidx.pdf.annotation.PdfAnnotationsEditor
 import androidx.pdf.annotation.content.HighlightAnnotation
 import androidx.pdf.annotation.content.KeyedPdfAnnotation
 import androidx.pdf.annotation.content.PathPdfObject
 import androidx.pdf.annotation.content.PdfAnnotation
 import androidx.pdf.annotation.content.StampAnnotation
 import androidx.pdf.annotation.history.AnnotationRecordsHistoryManager
-import androidx.pdf.annotation.manager.PdfAnnotationsManager
 import androidx.pdf.annotation.models.KeyedAnnotationRecord
-import androidx.pdf.annotation.operations.AnnotationOperationsTracker
 import androidx.pdf.annotation.registry.AnnotationHandleRegistry
-import androidx.pdf.annotation.repository.AnnotationsRepository
 import androidx.pdf.ink.EditableDocumentViewModel
 import java.util.IdentityHashMap
 import java.util.LinkedList
@@ -91,6 +91,67 @@ internal class History(private val model: EditableDocumentViewModel) {
     scope.launch(start = CoroutineStart.UNDISPATCHED, block = work)
   }
 
+  // ---- the journal, which hears of all that comes onto the pages
+
+  /**
+   * Has the library use the app's own manager from now on, which tells the journal (the screen's).
+   *
+   * Before the pen can write, and right after the library has made its own.
+   */
+  fun begin(document: PdfDocument, journal: Journal?, by: Any) {
+    val theirs = find(Reflected.MANAGER, of = model)
+    val records = records()
+    if (theirs == null || records == null) return // it can't be written on
+    val its =
+      JournalingAnnotationsManager.of(
+        document = document,
+        journal = journal,
+        by = by,
+        handles = get(Reflected.HANDLES, of = theirs) as AnnotationHandleRegistry,
+        again = ::again,
+      )
+    set(Reflected.MANAGER, of = model, to = its)
+    set(Reflected.EDITOR, of = model, to = PdfAnnotationsEditor(records, its))
+  }
+
+  /**
+   * Puts what the PDF lacks on its pages, from the journal, and gives what went wrong.
+   *
+   * Each goes as far as it can: one that can't be put there keeps no other away. It's no step for
+   * Undo, and nothing says that it's changed: the screen has to save it (Saves.owes).
+   */
+  @Suppress("TooGenericExceptionCaught") // Google's library can fail in any way
+  fun putBack(steps: List<List<JournaledMark>>): Exception? {
+    val manager = manager()
+    var wrong: Exception? = null
+    for (mark in steps.flatten()) {
+      try {
+        checkNotNull(manager).quietly { manager.addAnnotation(mark.annotation()) }
+      } catch (e: Exception) {
+        Log.e(TAG, "a stroke can't be put back", e)
+        wrong = e
+      }
+    }
+    return wrong
+  }
+
+  /** Puts these back, which the library forgot: they came while a save went on that lacks them. */
+  private fun again(steps: List<List<KeyedPdfAnnotation>>) {
+    Log.w(TAG, "written while a save went on: ${steps.size}")
+    val manager = manager() ?: return
+    for (step in steps) {
+      manager.quietly { for (stroke in step) manager.addAnnotation(stroke) }
+      records()?.recordAdd(step.first())
+      if (step.size > 1) remember(from = emptyList(), to = step)
+    }
+  }
+
+  /** Puts something there that the pen has made, whose own places the journal notes too. */
+  fun made(stroke: Stroke, puts: () -> Unit) {
+    val manager = manager()
+    if (manager == null) puts() else manager.made(stroke::pen, puts)
+  }
+
   /** Says whether anything was written, erased, undone, or redone since the last save. */
   fun isChanged(): Boolean = !isSame(one = stack(forward = false), other = saved)
 
@@ -159,7 +220,9 @@ internal class History(private val model: EditableDocumentViewModel) {
   /** Adds a stroke that comes in one piece or several, as one step for Undo. */
   fun add(pieces: List<PdfAnnotation>) {
     val manager = manager() ?: return
-    val strokes = pieces.map { KeyedPdfAnnotation(manager.addAnnotation(it), it) }
+    val strokes = manager.together {
+      pieces.map { KeyedPdfAnnotation(manager.addAnnotation(it), it) }
+    }
     records()?.recordAdd(strokes.first())
     if (strokes.size > 1) remember(from = emptyList(), to = strokes)
     draw()
@@ -258,12 +321,11 @@ internal class History(private val model: EditableDocumentViewModel) {
   /** Puts a stroke back. One that's in the saved PDF is only no longer removed, never added. */
   private suspend fun back(stroke: KeyedPdfAnnotation) {
     val manager = manager() ?: return
-    val names = part(Reflected.HANDLES) as AnnotationHandleRegistry
-    if (names.getSourceId(stroke.key) == null) {
+    if (manager.handles.getSourceId(stroke.key) == null) {
       manager.addAnnotation(stroke)
       return
     }
-    (part(Reflected.OPERATIONS) as AnnotationOperationsTracker).removeEntry(stroke.key)
+    manager.operations.removeEntry(stroke.key)
     change(listOf(stroke)) // it may have been moved before it was erased
   }
 
@@ -338,6 +400,19 @@ internal class History(private val model: EditableDocumentViewModel) {
   }
 
   /**
+   * Hears that the library couldn't save, and shows the pages as they are now.
+   *
+   * It lets go of what the PDF has taken in until then. That's read from there, or it would be
+   * neither on the page nor known to be missing.
+   */
+  fun refused() {
+    begin {
+      fresh()
+      draw()
+    }
+  }
+
+  /**
    * Has the library read the pages again.
    *
    * It keeps a page's strokes as they were before the save, until another page's are asked for. So
@@ -354,7 +429,7 @@ internal class History(private val model: EditableDocumentViewModel) {
 
   /** Has the library forget what it read. */
   private fun forgets() {
-    asked("undo") { (part(Reflected.READ_PAGES) as AnnotationsRepository).clear() }
+    asked("undo") { manager()?.run { pages.clear() } }
   }
 
   private suspend fun back() {
@@ -366,6 +441,8 @@ internal class History(private val model: EditableDocumentViewModel) {
     isBusy = false
     val old = IdentityHashMap(moves)
     moves.clear()
+    // What was written since isn't named again: its steps are as they were (again)
+    for (step in stack(forward = false) + stack(forward = true)) old[step]?.let { moves[step] = it }
     renamed(names, all)
     draw() // the screen still has the old names, and the eraser would look for them
     if (its == null) return
@@ -409,10 +486,11 @@ internal class History(private val model: EditableDocumentViewModel) {
 
   // ---- the library's own lists, which it keeps to itself
 
-  private fun manager(): PdfAnnotationsManager? =
-    find(Reflected.MANAGER, of = model) as? PdfAnnotationsManager
-
-  private fun part(name: Reflected): Any = get(name, of = checkNotNull(manager()))
+  /** Gives the app's own, or nothing while there is none. Any other would keep nothing. */
+  private fun manager(): JournalingAnnotationsManager? =
+    find(Reflected.MANAGER, of = model)?.let {
+      checkNotNull(it as? JournalingAnnotationsManager) { "Google's library has its own manager" }
+    }
 
   private fun records(): AnnotationRecordsHistoryManager? =
     find(Reflected.RECORDS, of = model) as? AnnotationRecordsHistoryManager

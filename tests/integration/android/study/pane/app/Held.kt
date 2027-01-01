@@ -56,11 +56,10 @@ internal class Held(private val on: Inside, private val pen: Penned) {
 
   /** Has the app ask this one. */
   private fun put(document: EditablePdfDocument) {
-    val manager = checkNotNull(Its(pen.sheet.model).find("annotationsManager"))
-    val pages = Its(manager).get<Any>("annotationsRepository")
+    val manager = Its(pen.sheet.model).get<JournalingAnnotationsManager>("annotationsManager")
     on.main {
       pen.sheet.model.editablePdfDocument = document
-      Its(pages).set("document", document)
+      Its(manager.pages).set("document", document)
     }
   }
 

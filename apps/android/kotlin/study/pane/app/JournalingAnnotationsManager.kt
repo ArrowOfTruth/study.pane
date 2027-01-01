@@ -22,11 +22,15 @@ import androidx.pdf.annotation.repository.AnnotationsRepository
  *
  * It makes the library's own manager of the same parts as the library does, and has those parts at
  * hand.
+ *
+ * What comes onto the pages after a save took them isn't in that save, and the library forgets it
+ * all the same once it's over. `again` gets those strokes then, each step by itself.
  */
 internal class JournalingAnnotationsManager
 private constructor(
-  private val journal: Journal,
-  private val pen: (PdfAnnotation) -> JournaledMark.Pen?,
+  private val journal: Journal?,
+  private val by: Any,
+  private val again: (List<List<KeyedPdfAnnotation>>) -> Unit,
   /** Whether a stroke is in the PDF already, by its key. */
   val handles: AnnotationHandleRegistry,
   /** What was changed since the last save. */
@@ -36,35 +40,90 @@ private constructor(
   private val real: PdfAnnotationsManager,
 ) : PdfAnnotationsManager by real {
   /** What one step has put on the pages so far, or nothing when each is a step of its own. */
-  private var step: List<PdfAnnotation>? = null
+  private var step: List<KeyedPdfAnnotation>? = null
   private var isQuiet = false
 
+  /** How the pen made what comes next, where that's known. */
+  private var pen: (() -> JournaledMark.Pen)? = null
+
+  /** What came since a save took the pages, while that one goes on. */
+  private var since: List<List<KeyedPdfAnnotation>>? = null
+
   override fun addAnnotation(annotation: PdfAnnotation): String =
-    real.addAnnotation(annotation).also { added(annotation) }
+    real.addAnnotation(annotation).also { added(KeyedPdfAnnotation(it, annotation)) }
 
   override fun addAnnotation(keyedAnnotation: KeyedPdfAnnotation): String =
-    real.addAnnotation(keyedAnnotation).also { added(keyedAnnotation.annotation) }
+    real.addAnnotation(keyedAnnotation).also { added(keyedAnnotation) }
 
-  private fun added(annotation: PdfAnnotation) {
+  private fun added(stroke: KeyedPdfAnnotation) {
     val its = step
-    when {
-      isQuiet -> Unit
-      its != null -> step = its + annotation
-      else -> put(listOf(annotation))
-    }
+    if (its != null) step = its + stroke else put(listOf(stroke))
   }
 
-  private fun put(all: List<PdfAnnotation>) {
-    val pens = all.map(pen)
-    journal.put {
-      // On the journal's thread: a large pencil stroke has many thousands of points
-      val marks = all.zip(pens) { annotation, pen -> annotation.journaled(pen) }
+  private fun put(all: List<KeyedPdfAnnotation>) {
+    since = since?.plusElement(all)
+    if (isQuiet) return
+    val how = pen
+    pen = null
+    journal?.put {
+      // On the journal's thread: a large pencil stroke has many thousands of points. It has one pen
+      // for all its pieces, which the first one has
+      val marks = all.mapIndexed { n, its ->
+        its.annotation.journaled(how?.takeIf { n == 0 }?.invoke())
+      }
       marks.filterNotNull().takeIf { it.size == marks.size }
     }
   }
 
+  override suspend fun removeAnnotation(annotationId: String): PdfAnnotation? =
+    real.removeAnnotation(annotationId).also {
+      since = since?.map { step -> step.filter { it.key != annotationId } }
+    }
+
+  override suspend fun updateAnnotation(
+    annotationId: String,
+    newAnnotation: PdfAnnotation,
+  ): PdfAnnotation =
+    real.updateAnnotation(annotationId, newAnnotation).also {
+      val now = KeyedPdfAnnotation(annotationId, newAnnotation)
+      since = since?.map { step -> step.map { if (it.key == annotationId) now else it } }
+    }
+
   override suspend fun getAnnotationModifications(): EditsDraft =
-    real.getAnnotationModifications().also { journal.taken() }
+    real.getAnnotationModifications().also {
+      journal?.taken(by)
+      since = emptyList()
+    }
+
+  override fun discardChanges() {
+    val its = since.orEmpty().filter { it.isNotEmpty() }
+    since = null
+    real.discardChanges()
+    if (its.isNotEmpty()) again(its)
+  }
+
+  /**
+   * The save failed, and the library lets go of the first so many that the PDF has taken in.
+   *
+   * It counts them in what there is now. So what came since is taken out first, and put back then.
+   */
+  override suspend fun clearAppliedEdits(appliedCount: Int) {
+    val its = since.orEmpty().filter { it.isNotEmpty() }
+    since = null
+    for (one in its.flatten()) real.removeAnnotation(one.key)
+    real.clearAppliedEdits(appliedCount)
+    if (its.isNotEmpty()) again(its)
+  }
+
+  /** Puts something on the pages that the pen made in this way. */
+  fun <T> made(pen: () -> JournaledMark.Pen, work: () -> T): T {
+    this.pen = pen
+    try {
+      return work()
+    } finally {
+      this.pen = null
+    }
+  }
 
   /** Puts several on the pages as one step: all of them are put back, or none. */
   fun <T> together(work: () -> T): T {
@@ -90,19 +149,26 @@ private constructor(
   }
 
   companion object {
-    /** Makes it for this PDF. `pen` gives how the pen made something, where that's known. */
+    /**
+     * Makes it for this PDF, and the screen that it's on.
+     *
+     * journal: none for a copy, which goes nowhere. handles: the ones the library has made already.
+     * It can still be reading a page for its own manager, and what comes of that has these keys.
+     */
     fun of(
       document: PdfDocument,
-      journal: Journal,
-      pen: (PdfAnnotation) -> JournaledMark.Pen? = { null },
+      journal: Journal?,
+      by: Any,
+      handles: AnnotationHandleRegistry = AnnotationHandleRegistry.create(),
+      again: (List<List<KeyedPdfAnnotation>>) -> Unit = {},
     ): JournalingAnnotationsManager {
-      val handles = AnnotationHandleRegistry.create()
       val operations = AnnotationOperationsTracker.create(handles)
       val pages = AnnotationsRepository.create(document)
       val drafts = AnnotationEditsDraftState.create()
       return JournalingAnnotationsManager(
         journal = journal,
-        pen = pen,
+        by = by,
+        again = again,
         handles = handles,
         operations = operations,
         pages = pages,

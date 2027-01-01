@@ -2,6 +2,7 @@ package study.pane.app
 
 import android.graphics.Matrix
 import android.os.Build
+import android.os.SystemClock
 import android.view.MotionEvent
 import androidx.annotation.RequiresExtension
 import androidx.ink.authoring.InProgressStrokeId
@@ -32,6 +33,11 @@ internal class Wet(private val brush: WetStrokesViewTouchHandler) {
     page: Matrix,
   ) {
     var isDone = false
+      private set
+
+    /** When it was lifted. */
+    var end = 0L
+      private set
 
     /** Whether it's on its way to its page without the library. */
     var isGiven = false
@@ -40,6 +46,11 @@ internal class Wet(private val brush: WetStrokesViewTouchHandler) {
     private val toPage = Matrix(page)
     private val at = FloatArray(2)
     private val coords = MotionEvent.PointerCoords()
+
+    fun ends() {
+      isDone = true
+      end = SystemClock.uptimeMillis()
+    }
 
     fun add(event: MotionEvent) {
       for (i in 0..event.historySize) {
@@ -96,7 +107,7 @@ internal class Wet(private val brush: WetStrokesViewTouchHandler) {
       else -> {
         val line = lines.lastOrNull()?.takeIf { !it.isDone } ?: return
         // It was lifted, or the library has ended it at the edge of the page, before this place
-        line.isDone = now !== line.id
+        if (now !== line.id) line.ends()
         if (!line.isDone || action == MotionEvent.ACTION_UP) line.add(event)
       }
     }
@@ -132,6 +143,9 @@ internal class Wet(private val brush: WetStrokesViewTouchHandler) {
   /** Makes them, in order: also the one the pen is still on, or only those that are done. */
   fun strokes(isAll: Boolean): Map<InProgressStrokeId, Stroke> =
     lines.filter { (isAll || it.isDone) && !it.isGiven }.associate { it.id to it.stroke() }
+
+  /** Gives when the first was lifted that isn't on its way to its page yet, if there's one. */
+  fun first(): Long? = lines.firstOrNull { it.isDone && !it.isGiven }?.end
 
   private companion object {
     /** How far a pen can lean at most. */

@@ -54,6 +54,9 @@ internal class WkshtActivity : AppCompatActivity() {
   private val ground by lazy { Ground(this) }
   private var paper: Paper? = null
 
+  /** What was written that the file doesn't have, from the journal, until it's put back. */
+  private var lacks = emptyList<JournalEntry>()
+
   /** Whether it's about to open again. */
   private var isAnew = false
 
@@ -113,8 +116,57 @@ internal class WkshtActivity : AppCompatActivity() {
     setContentView(ground)
     val sheet = Sheet()
     supportFragmentManager.beginTransaction().replace(ground.pages.id, sheet).commitNow()
-    sheet.documentUri = Uri.fromFile(its.file)
+    reads(its) { sheet.documentUri = Uri.fromFile(its.file) }
     if (isFront) follow()
+  }
+
+  /**
+   * Reads what was written since the file was (Journal), and only then has the file shown.
+   *
+   * So nothing can be written before that. It's beside the screen's own work: it waits for the
+   * disk.
+   */
+  private fun reads(paper: Paper, then: () -> Unit) {
+    if (intent.hasExtra("copy")) {
+      then()
+      return
+    }
+    Journals.aside {
+      val its =
+        try {
+          paper.takesUp(Journals.of(this))
+        } catch (e: IOException) {
+          Log.e(TAG, "the journal can't be read", e)
+          Journal.Opened(emptyList(), why = e.words)
+        }
+      main.post {
+        if (!isFinishing && !isDestroyed) {
+          its.why?.let { Opener.say(this, "NOT SAVED: $it") }
+          lacks = its.entries
+          then()
+        }
+      }
+    }
+  }
+
+  /** Puts what the file lacks back on its pages, before the pen can write. It's saved soon then. */
+  fun putBack(undo: History, saves: Saves) {
+    val steps = lacks.strokesToPutBack(emptyList())
+    lacks = emptyList()
+    if (steps.isEmpty()) return
+    Log.w(TAG, "strokes put back: ${steps.size}")
+    val wrong = undo.putBack(steps)
+    saves.owes()
+    if (wrong == null) return
+    Opener.say(this, "NOT SAVED: ${wrong.words}")
+    val journal = paper?.journal
+    Journals.aside { // as it is: the next save begins a new one
+      try {
+        journal?.keep()
+      } catch (e: IOException) {
+        Log.e(TAG, "what can't be put back couldn't be kept either", e)
+      }
+    }
   }
 
   /** Says whether that one is another screen of the same wksht. */
@@ -192,6 +244,7 @@ internal class WkshtActivity : AppCompatActivity() {
     val isTaken = opened === this && path == paper?.path && isResting() && swap()
     if (isTaken) {
       isAnew = true
+      paper?.emptied() // or what's undone would seem to be for the one that's there now
       desk?.keep(intent)
       recreate()
     }

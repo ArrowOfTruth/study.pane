@@ -32,7 +32,7 @@ internal class JournalingAnnotationsManagerTest {
   /** A PDF with nothing on its pages. */
   private val document = standIn<EditablePdfDocument>()
 
-  private val manager by lazy { JournalingAnnotationsManager.of(document, journal) }
+  private val manager by lazy { JournalingAnnotationsManager.of(document, journal, by = journal) }
 
   /** Stands in for something of the library's that nobody asks anything. */
   private inline fun <reified T : Any> standIn(): T =
@@ -96,9 +96,19 @@ internal class JournalingAnnotationsManagerTest {
   @Test
   fun `how the pen made it comes with it where that's known`() {
     val pen = quickPen()
-    val knows = JournalingAnnotationsManager.of(document, journal) { pen }
-    knows.addAnnotation(spot(at = 1f))
-    assertEquals(listOf(JournalEntry.Put(listOf(known(spot(at = 1f), pen)))), entries())
+    manager.made({ pen }) { manager.addAnnotation(spot(at = 1f)) }
+    manager.addAnnotation(spot(at = 2f))
+    manager.made({ pen }) {
+      manager.together { for (at in listOf(3f, 4f)) manager.addAnnotation(spot(at)) }
+    }
+    // Two that are each a step: it's only sure of the first
+    manager.made({ pen }) { for (at in listOf(5f, 6f)) manager.addAnnotation(spot(at)) }
+    fun one(at: Float) = JournalEntry.Put(listOf(known(spot(at), pen)))
+    val large = JournalEntry.Put(listOf(known(spot(at = 3f), pen), known(spot(at = 4f))))
+    assertEquals(
+      listOf(one(at = 1f), put(spot(at = 2f)), large, one(at = 5f), put(spot(at = 6f))),
+      entries(),
+    )
   }
 
   @Test

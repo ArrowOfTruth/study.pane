@@ -7,6 +7,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.ParcelFileDescriptor
+import android.os.SystemClock
 import android.util.Log
 import android.util.SparseArray
 import android.view.MotionEvent
@@ -88,6 +89,8 @@ internal class Sheet : EditablePdfViewerFragment(), Lasso.Home {
   /** The same strokes, noted here: for when the library doesn't hand them over. */
   private val wet by lazy { Wet(its(Reflected.PEN_HANDLER) as WetStrokesViewTouchHandler) }
 
+  private val lates = Runnable(::late)
+
   /** Whether some were put on their pages from there. The library's count is wrong since then. */
   private var isGiven = false
   private val marking = Marking()
@@ -144,6 +147,28 @@ internal class Sheet : EditablePdfViewerFragment(), Lasso.Home {
     if (!isInking()) wet.clear()
     val isFirst = event.actionMasked == MotionEvent.ACTION_DOWN
     wet.hear(event, isMark = wasMark && !isFirst || isMark())
+    if (event.actionMasked == MotionEvent.ACTION_UP) main.postDelayed(lates, LATE)
+  }
+
+  /**
+   * Puts what the library still keeps half a second after the pen was lifted on its page.
+   *
+   * Until it's there, the journal doesn't have it, and nobody would know: it's seen all the same.
+   */
+  @Suppress("TooGenericExceptionCaught") // Google's library can, in any way. The next save says so
+  private fun late() {
+    val first = if (isInking()) wet.first() else null
+    first ?: return
+    val left = first + LATE - SystemClock.uptimeMillis()
+    if (left > 0 || isApplyEditsInProgress) { // it would forget it
+      main.postDelayed(lates, left.coerceAtLeast(SOON))
+      return
+    }
+    try {
+      give(isAll = false)
+    } catch (e: Exception) {
+      Log.e(TAG, "a stroke can't be put on its page", e)
+    }
   }
 
   /**
@@ -535,6 +560,7 @@ internal class Sheet : EditablePdfViewerFragment(), Lasso.Home {
         then = { undo?.add(it) },
         placed = ::placed,
         takes = ::takes,
+        made = { stroke, puts -> undo?.made(stroke, puts) ?: puts() },
       )
     ink?.addOnAnnotationEditListener(Marks())
     for (id in SPINNERS) view.findViewById<ProgressBar>(id)?.indeterminateDrawable = null
@@ -547,10 +573,11 @@ internal class Sheet : EditablePdfViewerFragment(), Lasso.Home {
     super.onLoadDocumentSuccess(document)
     @Suppress("MissingUseCall") // the library closes the PDF, and close() the rest
     steady = Steady.of(document)?.also(model::maybeInitialiseForDocument)
+    val undo = History(model)
+    desk?.run { undo.begin(steady ?: document, paper.journal, by = paper) }
     isEditModeEnabled = true
     val desk = desk ?: return
     val pdf = pdf ?: return
-    val undo = History(model)
     undo.also = desk.lasso::page
     undo.waits = desk.lasso::waits
     undo.renamed = { names, all ->
@@ -558,6 +585,7 @@ internal class Sheet : EditablePdfViewerFragment(), Lasso.Home {
       desk.rub.renamed(names)
     }
     this.undo = undo
+    desk.screen.putBack(undo, desk.saves)
     desk.pens.begin()
     pages = document.pageCount
     isReady = true
@@ -671,6 +699,7 @@ internal class Sheet : EditablePdfViewerFragment(), Lasso.Home {
   }
 
   override fun onApplyEditsFailed(error: Throwable) {
+    undo?.refused()
     beside(on = false)
     desk?.run { saves.failed(error) }
   }
@@ -732,6 +761,9 @@ internal class Sheet : EditablePdfViewerFragment(), Lasso.Home {
 
     /** How often it looks for a page that isn't there yet, at most. */
     private const val TRIES = 100
+
+    /** How long the library has to hand over a stroke once it's finished, in ms. */
+    private const val LATE = 500L
 
     /** How long ago the pen has to be for a save beside the screen, in ms. */
     private const val NEAR = 2000L

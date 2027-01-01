@@ -33,7 +33,8 @@ import java.util.concurrent.TimeUnit
  * `theirs` goes on taking every other stroke. `then` gets each finished pencil stroke, in one piece
  * or several. `placed` hears which strokes have just been put on their page, in order, and whether
  * there was anything to put there. `takes` hears which ones the library hands over, and says
- * whether they can be put on their page now. If not, they're put there later (give).
+ * whether they can be put on their page now. If not, they're put there later (give). `made` has
+ * something put on its page that's all of one stroke, where the journal notes the pen's places too.
  */
 internal class Pencil(
   private val view: InProgressStrokesView,
@@ -42,6 +43,7 @@ internal class Pencil(
   private val then: (List<PdfAnnotation>) -> Unit,
   private val placed: (List<InProgressStrokeId>, Boolean) -> Unit,
   private val takes: (Set<InProgressStrokeId>) -> Boolean,
+  private val made: (Stroke, () -> Unit) -> Unit,
 ) : InProgressStrokesFinishedListener {
   private val main = Handler(Looper.getMainLooper())
 
@@ -107,13 +109,16 @@ internal class Pencil(
     val page = pages[id]
     aside({ page?.let { Sheets.tried("pencil") { Shading.of(stroke, it) } }.orEmpty() }) { shades ->
       view.removeFinishedStrokes(setOf(id))
-      if (shades.isNotEmpty()) then(shades)
+      if (shades.isNotEmpty()) made(stroke) { then(shades) }
       placed(listOf(id), shades.isNotEmpty())
     }
   }
 
   private fun pass(strokes: Map<InProgressStrokeId, Stroke>) {
-    theirs.onStrokesFinished(strokes)
+    // Of several at once, nothing says which is which once they're on the page
+    val one = strokes.values.singleOrNull()
+    val puts = { theirs.onStrokesFinished(strokes) }
+    if (one == null) puts() else made(one, puts)
     placed(strokes.keys.toList(), true)
   }
 

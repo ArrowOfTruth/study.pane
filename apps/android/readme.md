@@ -30,6 +30,8 @@ Waiting for the disk takes a few ms, and far longer while the disk has much to d
 | `Paper.keep`, when all is erased: the empty one it was | in the back | nothing | `Store.lock` |
 | `Paper.keep`, the names in the folder of what isn't saved yet | in the back | nothing | nothing |
 | `Unsaved`, a save that couldn't get into its place | main as a wksht opens, a sync's, or a save's | no wait: `Saves.put` did | `Store.lock` |
+| `FileJournalDisk.append`, what the pen just wrote | the journal's own | nothing | it's never moved (below) |
+| `FileJournalDisk.replace`, a new journal | the journal's own | nothing | nothing |
 | `Store.keep`, this device's progress | the page's own, not main | `keeping` | `keeping`, `Store.lock` |
 | `Store.add`, what another app shares | in the back | nothing | `Store.lock` |
 | `Pass`, what comes from OneDrive | a sync's | nothing | `Store.lock`, on main for the wksht that's open |
@@ -44,4 +46,20 @@ Waiting for the disk takes a few ms, and far longer while the disk has much to d
 - **A file that was moved can still go by its old name after a crash,** for up to a minute on f2fs, the kind of disk that most tablets and phones have. So for what you made yourself, a save, this device's progress, what's shared to it, and a wksht that's put back, the folder is waited for too (`Store.settleNames`), before anything says it's saved. What comes from OneDrive isn't: it comes again. What's known of it is moved after it, and the disk takes moves in their order, so nothing counts as here that isn't. The same goes for the copy of a wksht that's replaced: it's there before the new one is.
 - **The order of the locks,** so that no two threads wait for each other: `keeping`, then `Store.lock`, then `Kept`'s, then `Known`'s own. `Known`'s for writing comes before `Known`'s own, and is never taken with `Store.lock` held.
 - **What's copied before the lock can be out of date once it's held.** So the check value of the copy, or which file it's of, is compared again under the lock. If you wrote on it since, it's copied once more, and after three times with the lock held. What's kept never lacks the last strokes.
+- **The journal's thread takes none of these locks,** so a save may wait for it with any of them held.
 - **The tests refuse a wait on the main thread:** `Store.settle` writes it down as a fault, and every test on a tablet looks for that. `tests/unit/tools/test_written_whole.py` refuses a new line that writes a file any other way.
+
+## What you wrote since the last save
+
+Each stroke and highlight is on the disk a moment after the pen lifts, in the wksht's own journal (`files/journal/`, one file for each wksht). If the app ends before a save, for whatever reason, it's put back as the wksht opens, and saved then. [`JournalFormat.kt`](kotlin/study/pane/app/JournalFormat.kt) has the form of that file, and this is when what is written in it:
+
+1. **A stroke gets on its page,** whoever puts it there: `JournalingAnnotationsManager` tells the journal. The ink library has half a second to hand one over, and then the app puts it there itself (`Sheet.late`).
+2. **A save takes the pages.** What comes after that isn't in it. The library forgets that once the save is over, so `History` puts it back on the page.
+3. **The save is written, and before it has the name it's found by, the journal is told which file it is** (`Paper.named`). If the disk doesn't take that, the save goes nowhere: everything is still on the page and in the journal. So any file of this device's that can be in the wksht's place is one the journal knows.
+4. **It's in its place, and the disk has its name.** Only then does a new journal begin, with what that save lacks (`Journal.placed`).
+
+So as a wksht opens, the file in its place says what's lacking: everything, if it's the one the journal began with, or what came after the save that it is. If it's neither, another device's came in between: nothing is put on that one, the journal is kept under another name, and the screen says so.
+
+- **One thread does all of it,** and neither the pen nor the screen waits for it. Only a save does, in the back.
+- **If you undo all you wrote,** no save comes of it, so the journal is emptied by itself (`Journal.emptied`).
+- **What isn't in it yet:** what's erased, moved, or undone after the last save. If the app ends before the next one, that comes back as it was.
