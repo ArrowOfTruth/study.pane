@@ -558,9 +558,10 @@ class Commands(Case):
             'tests/unit/android/C.kt',
             stands,
             'tests/integration/syncing/shared/D.kt',
+            'tests/integration/android/study/pane/app/Its.kt',  # unit/android has a test of it
         ]
         its = [command[command.index('--input') + 1] for command in standards.detekt(PANE, files)]
-        self.assertEqual([len(part.split(os.pathsep)) for part in its], [1, 2, 2])
+        self.assertEqual([len(part.split(os.pathsep)) for part in its], [2, 3, 2])
 
     def test_a_check_that_had_to_guess_fails(self) -> None:
         """A check that had to guess what the code means fails, whatever it says at its end."""
