@@ -197,8 +197,6 @@ class Building(Case):
         self.assertEqual(its, {f'assets/page/{n}' for n in ('app.html', 'main.js', 'made.from')})
         self.assertIn('version 7', self.printed.getvalue())
         self.assertEqual(len(self.programs.with_('r8.R8')), 1)
-        for n in range(8):
-            self.put(f'away/build/dex/{n}.zip')
         self.go('--unsigned')
         self.assertEqual(len(self.programs.with_('r8.R8')), 1, 'the same code: R8 is not needed')
         self.assertEqual(self.names('unsigned.apk'), has)
@@ -206,7 +204,25 @@ class Building(Case):
         self.instead(build_app, TOOLS=self.folder / 'tools.2')
         self.go()
         self.assertEqual(len(self.programs.with_('r8.R8')), 2, 'another R8')
-        self.assertEqual(len(list((self.folder / 'away/build/dex').glob('*.zip'))), 5)
+
+    def test_kept_code_that_was_used_lately_stays(self) -> None:
+        """What R8 made goes only when nobody used it for a day, however old it is."""
+        at = self.folder / 'away/build/dex'
+        self.go()
+        used = next(at.glob('*.zip'))
+        recent = [self.put(f'away/build/dex/{n}.zip') for n in range(5)]
+        unused, ended = self.put('away/build/dex/old.zip'), self.put('away/build/dex/a.123')
+        long_ago = time.time() - 25 * 60 * 60
+        for file in (used, unused, ended):
+            os.utime(file, (long_ago, long_ago))
+        self.go()  # used again, long after it was made
+        self.put('tools.2/x')
+        self.instead(build_app, TOOLS=self.folder / 'tools.2')
+        self.go()  # another build makes its own, and looks for what can go
+        left = set(at.iterdir())
+        self.assertIn(used, left, 'the one in use')
+        self.assertLessEqual(set(recent), left, 'the ones that were used in the last day')
+        self.assertEqual({unused, ended} & left, set())
 
     def test_code_without_what_native_code_needs_is_no_app(self) -> None:
         """R8 left out what the native code looks up: it stops, says what, and keeps nothing."""

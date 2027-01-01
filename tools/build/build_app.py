@@ -29,6 +29,7 @@ removed from the tablet and installed again. It stays out of git, and off the ta
 
 import argparse
 import concurrent.futures
+import contextlib
 import hashlib
 import os
 import re
@@ -559,6 +560,9 @@ def dex(t: Path, jars: list[Path], native: dict[str, bytes]) -> None:
     made again. What it's kept by is everything R8 is given. For the same code it should give the
     same thing, but once it left out what the native code needs. So what it made is looked at
     before it's kept, and again each time it's used.
+
+    Another folder of the code may be reading any of it right now. So each use marks it, and only
+    what nobody used for a day goes.
     """
     h = hashlib.sha256(TOOLS.name.encode() + PLATFORM.read_bytes())
     for f in sorted((t / 'classes').rglob('*.class')):
@@ -569,6 +573,9 @@ def dex(t: Path, jars: list[Path], native: dict[str, bytes]) -> None:
             hashlib.sha256(re.sub(rb'(?m)^#.*$', b'', b) if f.suffix == '.pro' else b).digest()
         )  # its remarks name the folder of this build
     kept = AWAY / 'build/dex' / f'{h.hexdigest()[:32]}.zip'
+    # used now: the time it was made says nothing about that
+    with contextlib.suppress(FileNotFoundError):
+        os.utime(kept)
     if kept.exists() and left_out(kept, native):
         kept.unlink(missing_ok=True)
     if not kept.exists():
@@ -601,8 +608,14 @@ def dex(t: Path, jars: list[Path], native: dict[str, bytes]) -> None:
                 'stays, name the class in apps/android/keep.pro.'
             )
         kept.parent.mkdir(parents=True, exist_ok=True)
-        for old in sorted(kept.parent.glob('*.zip'), key=lambda f: -f.stat().st_mtime)[4:]:
-            old.unlink(missing_ok=True)
+        day_ago = time.time() - 24 * 60 * 60
+        for old in kept.parent.glob('*'):  # also what an ended build left half made
+            try:
+                unused = old.stat().st_mtime < day_ago
+            except FileNotFoundError:  # another run has just removed it
+                continue
+            if unused:
+                old.unlink(missing_ok=True)
         new = kept.with_suffix(f'.{os.getpid()}')
         shutil.copyfile(t / 'dex.zip', new)
         new.replace(kept)
