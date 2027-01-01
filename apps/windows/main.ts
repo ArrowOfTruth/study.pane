@@ -2663,8 +2663,9 @@ function start() {
     const asked = String(what);
     switch (asked) {
       case 'closed': {
-        await s.whileClosed(!!a[0]);
-        withWindows(s.goesOn);
+        const over = s.whileClosed(!!a[0]);
+        withWindows(s.goesOn); // in the same step as the window shows it
+        await over;
         return '';
       }
       case 'open': {
