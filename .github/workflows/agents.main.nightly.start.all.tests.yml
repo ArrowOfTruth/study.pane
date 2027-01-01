@@ -1,10 +1,10 @@
-# Only a timer: it starts the run of the night on main, which is .github/workflows/tests.yml as main has it. GitHub goes by the timers of the default branch alone, as they are there, and that's release. So what a night tests is never written here: it would count only once it's released
-name: 'Start the run of the night'
+# Only a timer: it starts the run of the night on main, which is .github/workflows/mixed.all.jit.all.tests.yml as main has it. GitHub goes by the timers of the default branch alone, as they are there, and that's release. So what a night tests is never written here: it would count only once it's released
+name: '[Audience-Agents][Branches-Main][When-Nightly][What-Start All Tests]'
 run-name: 'start the run of the night: main, and keep what new branches begin with'
 on:
   schedule:
     - cron: '17 9 * * *' # UTC, so 3:17 at night in winter where it's worked on
-  workflow_dispatch: # by hand, to see that it works: gh workflow run night.yml
+  workflow_dispatch: # by hand, to see that it works: gh workflow run agents.main.nightly.start.all.tests.yml
 concurrency:
   group: night
   cancel-in-progress: false
@@ -73,4 +73,4 @@ jobs:
       - name: start main's own run of the night
         env:
           GH_TOKEN: '${{ github.token }}'
-        run: gh workflow run tests.yml -R "$GITHUB_REPOSITORY" --ref main -f kind=night
+        run: gh workflow run mixed.all.jit.all.tests.yml -R "$GITHUB_REPOSITORY" --ref main -f kind=night

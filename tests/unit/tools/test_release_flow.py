@@ -1,12 +1,14 @@
-"""Tests of .github/workflows/release.yml: nothing but a push to release can release anything.
+"""Tests of the release's workflow: nothing but a push to release can release anything.
 
 This looks at every workflow as text, the way test_github.py does. What the scripts themselves
 refuse is in test_package.py and test_may_be_released.py.
 """
 
+import os
 import re
 import subprocess
 import sys
+import unittest
 from typing import ClassVar
 
 import github
@@ -15,7 +17,8 @@ from standins import PANE, Case
 FLOWS = PANE / '.github/workflows'
 STARTS = '\non:\n  push:\n    branches: [release]\npermissions:'
 GUARD = "    if: github.event_name == 'push' && github.ref == 'refs/heads/release'\n"
-TESTS, RELEASE, NIGHT = 'tests.yml', 'release.yml', 'night.yml'
+TESTS, STARTER, RELEASE = github.FULL, github.STARTER, github.RELEASES[0]
+NIGHT = 'agents.main.nightly.start.all.tests.yml'
 # a practice release waits for Approve as well, in an environment of its own, which has no key
 PRACTICE = '    environment: practice-release\n'
 # what only the one job that releases may have or do
@@ -92,7 +95,7 @@ def takes_the_default(code: dict[str, str]) -> list[str]:
     for name, text in code.items():
         starts = re.findall(r"""workflow',? '?run(?:.*\n){0,2}|gh workflow run.*""", text)
         if re.search(r'origin/HEAD|default_branch|defaultBranch', text) or any(
-            '--ref' not in x and not x.endswith('night.yml') for x in starts
+            '--ref' not in x and not x.endswith(NIGHT) for x in starts
         ):
             out.append(name)
     return out
@@ -205,7 +208,7 @@ class Flow(Case):
         """The timer is the default branch's, and all that a night is comes from main."""
         its = parts(self.flows[NIGHT])
         self.assertIn('permissions: {}', its[''])
-        starts = 'gh workflow run tests.yml -R "$GITHUB_REPOSITORY" --ref main -f kind=night\n'
+        starts = f'gh workflow run {STARTER} -R "$GITHUB_REPOSITORY" --ref main -f kind=night\n'
         self.assertIn(starts, its['start'])
         self.assertIn('    if: ${{ !cancelled() }}\n', its['start'])
         self.assertEqual(re.findall(r'(?m)^ +([a-z-]+): write', self.flows[NIGHT]), ['actions'])
@@ -216,6 +219,57 @@ class Flow(Case):
                 self.assertNotIn('schedule', parts(flow)[''], name)
         said = parts(self.flows[TESTS])['']
         self.assertIn(github.NIGHT, said)
+
+    def test_the_starter_passes_on_what_it_was_given(self) -> None:
+        """It takes the same as the workflow with the tests, and has no right but to start it."""
+        its, tests = self.flows[STARTER], self.flows[TESTS]
+        given = [re.findall(r'\n    inputs:\n(?: {6}.*\n)+', x) for x in (its, tests)]
+        self.assertEqual(given[0], given[1])
+        self.assertEqual(len(given[0]), 1)
+        self.assertIn('permissions: {}', parts(its)[''])
+        self.assertEqual(re.findall(r'(?m)^ {6}([a-z-]+): (?:write|read)\b', its), ['actions'])
+        self.assertNotIn(github.NIGHT, its, 'its own run is none of the night')
+        # so the run that it starts is of tests.yml, which is what the mark has to lead to
+        self.assertEqual(github.may_be_released.FLOW, f'.github/workflows/{TESTS}')
+
+    def starts(self, kind: str, *, at: str) -> tuple[int, list[str]]:
+        """Run the starter's own step with a made-up git and gh. Return its end, and gh's words."""
+        script = self.flows[STARTER].split('        run: |\n', 1)[1].replace('\n          ', '\n')
+        asked = self.put(f'{kind}.{at}.txt')
+        made_up = (
+            f'git() {{ echo "{at}	refs/heads/fix/t7-the-pen"; }}\n'
+            f"gh() {{ printf '%s\\n' \"$@\" > '{asked.as_posix()}'; }}\n"
+        )
+        env = {
+            **os.environ,
+            'GITHUB_SERVER_URL': 'https://github.com',
+            'GITHUB_REPOSITORY': github.REPO,
+            'GITHUB_REF': 'refs/heads/fix/t7-the-pen',
+            'GITHUB_REF_NAME': 'fix/t7-the-pen',
+            'GITHUB_SHA': 'a' * 40,
+            'KIND': kind,
+            'WHAT': 'test all: "the pen" & $HOME',
+            'ASK': '{"app": true}',
+        }
+        words = ['bash', '-e', '-c', made_up + script.lstrip()]
+        p = subprocess.run(words, env=env, capture_output=True, check=False)
+        return p.returncode, asked.read_text(encoding='utf-8').splitlines()
+
+    @unittest.skipIf(os.name == 'nt', "it is for the shell of GitHub's Linux")
+    def test_each_kind_gets_through_the_starter(self) -> None:
+        """Every word is the same, on the same branch, while that is at the same commit."""
+        kinds = re.findall(r'options: \[(.*)\]', self.flows[TESTS])[0].split(', ')
+        self.assertEqual(kinds, ['asked', 'final', 'night', 'rehearsal'])
+        for kind in kinds:
+            wants = [
+                *('workflow', 'run', TESTS, '-R', github.REPO, '--ref', 'fix/t7-the-pen'),
+                *('-f', f'kind={kind}', '-f', 'what=test all: "the pen" & $HOME'),
+                *('-f', 'ask={"app": true}'),
+            ]
+            self.assertEqual(self.starts(kind, at='a' * 40), (0, wants))
+            moved = (0, wants) if kind == 'night' else (1, [])
+            self.assertEqual(self.starts(kind, at='b' * 40), moved, 'the night is of any main')
+            self.assertEqual(self.starts(kind, at=''), moved, 'GitHub gave no answer')
 
     def test_what_a_new_branch_begins_with(self) -> None:
         """The night keeps it by the same names as the tests look for it."""

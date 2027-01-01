@@ -1,5 +1,5 @@
 # A release, and nothing else is one: a push to the branch release. It gets everything ready, says in the run's summary what's in it, and waits for the human developer's Approve. Only then it goes out. What goes out is what passed every test in .github/workflows/tests.yml, not made again here. tools/release/may_be_released.py says what it asks for
-name: 'Release the study pane'
+name: '[Audience-Humans][Branches-Release][When-Always][What-Publish Release]'
 run-name: 'release, once approved: the code of @${{ github.sha }}'
 # Nothing else starts it, and that's on purpose: not a person, not another branch, not a tag. tests/unit/tools/test_release_flow.py sees to it. To try it: kind rehearsal in tests.yml
 on:

@@ -659,7 +659,24 @@ CHECKS = (
 )
 REASONS = 'reasons'
 WORKFLOWS = 'workflows'
-WORDS, DAYS = 6, 14  # of a workflow's name, and for what a run keeps (the user, 2026.12.29)
+DAYS = 14  # for what a run keeps (the human developer, 2026.12.29)
+# A workflow's name says who it's for, on which branches it runs, what starts it, and what it does
+# (the human developer, 2027.01.01). T and a number is one that was made for that ticket alone.
+# Always is each push to those branches, and JIT, just in time, is when someone starts it
+TITLE = re.compile(
+    r'\[Audience-(?P<audience>Agents|Humans|Mixed|T[1-9]\d*)\]'
+    r'\[Branches-(?P<branches>All|T[1-9]\d*|!?[A-Z][a-z]+(?: !?[A-Z][a-z]+)*)\]'
+    r'\[When-(?P<when>Always|Nightly|JIT)\]'
+    r'\[What-(?P<what>[A-Z0-9][A-Za-z0-9]*(?: [A-Z0-9][A-Za-z0-9]*)*)\]'
+)
+SHAPE = (
+    '[Audience-Agents, Humans, Mixed, or T and a ticket][Branches-All, or each one, as in Main or '
+    '!Release, or the same T][When-Always, Nightly, or JIT][What-It Does], with nothing between'
+)
+# The one that keeps its older name, and why: GitHub starts on demand only what the default branch
+# has, which is release. It goes once a release has had mixed.all.jit.all.tests.yml there, which
+# is the work ci/t178-workflow-names
+OLDER = ('tests.yml', 'Test the study pane')
 GITHUBS = re.compile(r'(actions|github)/')  # actions that GitHub itself makes
 REVIEWED = re.compile(
     r"@[0-9a-f]{40}['\"]? +# not GitHub's: by .*\w.*, approved \d{4}\.\d\d\.\d\d\b"
@@ -720,6 +737,26 @@ def unexplained(at: Path) -> str:
     return '\n'.join(wrong)
 
 
+def misnamed(file: str, title: str) -> str:
+    """Return what's wrong with what a workflow or its file is called, or ''."""
+    if (file, title) == OLDER:
+        return ''
+    its = TITLE.fullmatch(title)
+    branches = its['branches'].split() if its else []
+    tickets = [x for x in (its['audience'], *branches) if re.fullmatch(r'T\d+', x)] if its else []
+    if (
+        not its
+        or len(set(branches)) < len(branches)
+        or (len(branches) > 1 and 'All' in branches)
+        or '!All' in branches
+        or (tickets and (len(tickets), len(set(tickets))) != (2, 1))
+    ):
+        return f'its name has to be {SHAPE}: "{title}"'
+    parts = ' '.join(its.groups()).replace('!', 'not ')
+    wants = f'{parts.lower().replace(" ", ".")}.yml'
+    return '' if file == wants else f'its file has to be {wants}, as its name says'
+
+
 def workflow_faults(at: Path) -> str:
     """Find what breaks our own rules for GitHub's workflows, which no tool knows.
 
@@ -732,8 +769,8 @@ def workflow_faults(at: Path) -> str:
         name, text = file.relative_to(root).as_posix(), file.read_text(encoding='utf-8')
         said = re.search(r'(?m)^name:\s*(.*?)\s*(?: #.*)?$', text)
         title = said[1].strip('\'"') if said else ''
-        if '/workflows/' in name and not 0 < len(title.split()) <= WORDS:
-            wrong.append(f'{name}: its name has to be there, in at most {WORDS} words: "{title}"')
+        if '/workflows/' in name and (why := misnamed(file.name, title)):
+            wrong.append(f'{name}: {why}')
         for number, line in enumerate(text.splitlines(), 1):
             uses = re.match(r'\s*(?:- )?[\'"]?uses[\'"]?:\s*[\'"]?(?P<it>[^\s\'"]+)', line)
             it = uses['it'] if uses else './'
@@ -1100,7 +1137,7 @@ PLANTED = {
         INJECTED,
     ),
     REASONS: ('a.py', '"""A."""\n\nx = 1  # noqa: E501\n'),
-    WORKFLOWS: ('.github/workflows/a.yml', 'name: a name with far more words than six\n'),
+    WORKFLOWS: ('.github/workflows/a.yml', 'name: a name that says nothing of when\n'),
 }
 TYPES = {
     'tsconfig.json': '{"compilerOptions": {"strict": true, "noEmit": true, "types": []}}\n',

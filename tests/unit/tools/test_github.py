@@ -8,6 +8,8 @@ import io
 import json
 import os
 import re
+import subprocess
+import unittest
 import zipfile
 from pathlib import Path
 from typing import Any, override
@@ -148,7 +150,7 @@ class GitHub(Case):
             runs = [{'id': 1, 'path': '.github/workflows/other.yml@main'}]
             if not self.never:
                 link = {'html_url': 'https://github.com/x/runs/8'}
-                runs.append({'id': 8, 'path': '.github/workflows/check.yml@x', **link})
+                runs.append({'id': 8, 'path': f'.github/workflows/{github.CHECK}@x', **link})
             if self.started and not self.never:
                 runs.append(
                     {
@@ -538,6 +540,10 @@ class Approving(Case):
             {'id': 10, 'status': 'waiting'},
             {'id': 5, 'status': 'completed'},
         ]
+        for its in self.runs:
+            its['path'] = f'.github/workflows/{github.RELEASES[0]}'
+        # something else that a push to release would start, and that waits as well
+        self.runs.append({'id': 9, 'status': 'waiting', 'path': '.github/workflows/a.yml'})
         self.last = 'waiting'  # how the job that releases is, in the run from before
         self.ends = True
         self.approvals: list[dict[str, Any]] = []
@@ -549,7 +555,7 @@ class Approving(Case):
         if path.endswith('/approvals'):
             self.assertEqual(path, 'actions/runs/20/approvals')
             return self.approvals
-        if path.startswith('actions/workflows/release.yml/runs?'):
+        if path == 'actions/runs?branch=release&event=push&per_page=100':
             return {'workflow_runs': self.runs}
         self.assertEqual(path, 'actions/runs/10/jobs?per_page=100', 'no other is looked at')
         jobs = [job(1, 'see whether it may', 'success')]
@@ -571,6 +577,13 @@ class Approving(Case):
             github.main(['older'])
             self.assertEqual(self.ended, [f'repos/{github.REPO}/actions/runs/10/cancel'])
         self.assertIn('Ended, since a newer release is asked for', self.printed.getvalue())
+
+    def test_one_by_the_older_name_is_ended_too(self) -> None:
+        """A release can wait for 30 days, so also while its workflow gets another name."""
+        its = next(x for x in self.runs if x['id'] == 10)
+        its['path'] = f'.github/workflows/{github.RELEASES[1]}@release'
+        github.main(['older'])
+        self.assertEqual(self.ended, [f'repos/{github.REPO}/actions/runs/10/cancel'])
 
     def test_one_that_goes_out_already_is_left_alone(self) -> None:
         """Once it was approved and began, it always ends by itself."""
@@ -604,7 +617,7 @@ class Approving(Case):
 
     def test_the_job_is_known_by_its_name(self) -> None:
         """The workflow calls the job that waits by the words that older looks for."""
-        flow = (PANE / '.github/workflows/release.yml').read_text(encoding='utf-8')
+        flow = (PANE / '.github/workflows' / github.RELEASES[0]).read_text(encoding='utf-8')
         named = re.findall(r'(?m)^    name: ["\']?(.*)', flow)
         self.assertEqual([x.startswith(github.WAITS) for x in named], [False, False, True])
 
@@ -805,16 +818,22 @@ class Waiting(Case):
 
 
 ITS = {'scripts', 'rules', 'windows', 'standards', 'build', 'inside'}  # what a push has tested
+UNLESS = "needs.had.outputs.passed != 'true'"  # it has passed already: the job had looks
 
 
 def not_every_part(flow: str) -> list[str]:
-    """Find what would let check.yml mark a commit without all of it having passed at once."""
+    """Find what would let the check of a push mark a commit that didn't pass all at once."""
     its = jobs(flow)
     wrong: list[str] = []
     mark = flow[flow.index('\n  mark:') :]
     steps = re.split(r'\n {6}- name: ', mark)
     if missing := set(its) - {'mark'} - its['mark'][0]:
         wrong.append(f'the mark does not wait for {", ".join(sorted(missing))}')
+    if [n for n, (needs, when) in its.items() if n != 'had' and ('had' not in needs or not when)]:
+        wrong.append('a part does not look whether the commit has passed already')
+    ifs = {n: when.split(' #', 1)[0] for n, (_, when) in its.items() if when}
+    if ifs != {**dict.fromkeys(ITS, UNLESS), 'mark': f'${{{{ !cancelled() && {UNLESS} }}}}'}:
+        wrong.append('a part is left out for another reason than a mark that is there')
     said = re.findall(r"""\[ "\$WENT" = '((?:success ?)+)' \]""", mark)
     if [x.split() for x in said] != [['success'] * (len(its) - 1)]:
         wrong.append('the mark does not ask each part how it went')
@@ -832,16 +851,68 @@ def not_every_part(flow: str) -> list[str]:
     return wrong
 
 
-class EachPush(GitHub):
-    """The check of each push: .github/workflows/check.yml."""
+class PassedAlready(Case):
+    """The first job of the check of a push, with the real shell."""
 
-    flow = (PANE / '.github/workflows/check.yml').read_text(encoding='utf-8')
+    flow = (PANE / '.github/workflows' / github.CHECK).read_text(encoding='utf-8')
+
+    def puts_out(self, answer: str, ends: int = 0) -> str:
+        """Run the step that looks for the mark, with a made-up gh. Return what it puts out."""
+        step = self.flow.split('- name: look whether', 1)[1].split('\n\n', 1)[0]
+        script = step.split('        run: |\n', 1)[1].replace('\n          ', '\n').lstrip()
+        made_up = f"timeout() {{ printf '%s\\n' '{answer}'; return {ends}; }}\n"
+        out, summary = self.put('out.txt'), self.put('summary.txt')
+        env = {
+            **os.environ,
+            'GITHUB_SERVER_URL': 'https://github.com',
+            'GITHUB_REPOSITORY': github.REPO,
+            'GITHUB_SHA': 'a' * 40,
+            'GITHUB_OUTPUT': out.as_posix(),
+            'GITHUB_STEP_SUMMARY': summary.as_posix(),
+        }
+        subprocess.run(['bash', '-e', '-c', made_up + script], env=env, check=True)
+        self.assertEqual(bool(out.read_text()), bool(summary.read_text()), 'it says why')
+        return out.read_text()
+
+    @unittest.skipIf(os.name == 'nt', "it is for the shell of GitHub's Linux")
+    def test_a_commit_that_has_passed_already(self) -> None:
+        """A new branch is a push too. Only the mark ends it, and no answer never does."""
+        run = f'https://github.com/{github.REPO}/actions/runs/7'
+        self.assertEqual(self.puts_out(run), 'passed=true\n')
+        for answer, ends in (
+            ('', 0),
+            (run, 1),  # it broke off
+            ('', 124),
+            ('{"message": "Not Found", "status": "404"}', 1),
+            ('{"message": "Server Error"}', 0),
+            ('https://example.com/actions/runs/7', 0),
+        ):
+            self.assertEqual(self.puts_out(answer, ends), '', (answer, ends))
+
+    def test_whose_mark_it_looks_for(self) -> None:
+        """The newest of that name, when it's good and GitHub's own computers gave it."""
+        step = self.flow.split('- name: look whether', 1)[1].split('\n\n', 1)[0]
+        bot = github.may_be_released.BOT
+        for x in (
+            f'[.[] | select(.context == "{github.MARK}")][0]',
+            f'select(.state == "success" and .creator.login == "{bot}") | .target_url',
+            '/commits/$GITHUB_SHA/statuses?per_page=100',
+        ):
+            self.assertIn(x, step)
+        had = self.flow[self.flow.index('\n  had:') : self.flow.index('\n  scripts:')]
+        self.assertEqual(re.findall(r'(?m)^ {6}(\S+: \w+) #', had), ['statuses: read'])
+
+
+class EachPush(GitHub):
+    """The check of each push (github.CHECK)."""
+
+    flow = (PANE / '.github/workflows' / github.CHECK).read_text(encoding='utf-8')
 
     def test_the_mark_waits_for_every_part(self) -> None:
         """All of it has to pass, and no tablet starts after a unit test that failed."""
         self.assertEqual(not_every_part(self.flow), [])
         its = jobs(self.flow)
-        self.assertEqual(set(its), {*ITS, 'mark'})
+        self.assertEqual(set(its), {*ITS, 'had', 'mark'})
         self.assertLessEqual({'scripts', 'rules', 'build'}, its['inside'][0])
         self.assertEqual(self.flow.count(f"-f context='{github.MARK}'"), 1)
         self.assertNotEqual(github.MARK, github.may_be_released.READY, 'they mean something else')
@@ -849,7 +920,11 @@ class EachPush(GitHub):
     def test_each_planted_hole_is_found(self) -> None:
         """A check that lets something through looks just like a good one."""
         for was, now in (
-            ('needs: [scripts, rules, windows,', 'needs: [scripts, windows,'),
+            ('needs: [had, scripts, rules, windows,', 'needs: [had, scripts, windows,'),
+            (f'    if: {UNLESS}\n', ''),
+            (f'    if: {UNLESS}\n', "    if: github.actor != 'reed'\n"),
+            (f'!cancelled() && {UNLESS}', '!cancelled()'),
+            ('statuses: read', 'statuses: write'),
             ("= 'success success ", "= 'success "),
             ('\n  mark:', '\n  new:\n    runs-on: ubuntu-latest\n\n  mark:'),
             ('- name: count them', '- name: look at them'),
