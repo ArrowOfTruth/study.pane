@@ -6,7 +6,11 @@ A program writes this from the commits (`tools/release/changelog.py`), so don't 
 
 ## [Unreleased]
 
-Reason: it corrects what could be lost: what was saved seconds before Windows crashes or the power fails; a line that the app said was saved, when the tablet or phone crashes soon after; your progress, and what comes from OneDrive, when the tablet or phone crashes; your progress, and what comes from OneDrive, when the computer crashes.
+Reason: it corrects what could be lost: a wksht, class notes, or progress that's deleted or damaged on one device goes on every device, with no other copy; what was saved seconds before Windows crashes or the power fails; a line that the app said was saved, when the tablet or phone crashes soon after; your progress, and what comes from OneDrive, when the tablet or phone crashes; your progress, and what comes from OneDrive, when the computer crashes.
+
+### Added
+
+- Keep a copy of what you wrote each night on the computer
 
 ### Fixed
 
