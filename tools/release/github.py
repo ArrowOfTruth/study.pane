@@ -29,6 +29,10 @@
         push, for .github/workflows/check.yml
     python tools/release/github.py at_once       in a run that was started again: whether what
         failed before was a test
+    python tools/release/github.py older         in a release: end an earlier one that still waits
+        for Approve, since release has moved on
+    python tools/release/github.py approved <environment>    in a release, and a practice one: stop
+        unless somebody pressed Approve for it
     python tools/release/github.py own           the tools' own tests, side by side
     python tools/release/github.py quick         the quick checks of the commit here, unless this
         very code has passed them: check and final do it themselves before they send anything
@@ -122,6 +126,7 @@ TIMES = '.github/seconds.per.test.json'
 # main's protection asks for it by this name
 MARK = 'the check of this push has passed'
 CHECK, FULL = 'check.yml', 'tests.yml'  # what runs at each push, and every test there is
+WAITS = 'waits for Approve'  # how the name of the job in release.yml starts that Approve is for
 # the kinds of tests that need a virtual tablet, and what run.py wants before a name of each
 ON_TABLETS = {'tablet': '', 'inside': 'integration android '}
 TABLETS, SHORT = (  # GitHub's computers have 4 processors and 16 GB: with 2 and 8 it froze
@@ -399,6 +404,50 @@ def at_once() -> None:
     if its:
         sys.exit('\n'.join(['Not at the first try, so this commit gets no mark:', *its]))
     print('Nothing that was tested failed in an earlier attempt.')
+
+
+def older() -> None:
+    """End each release from before the one this is in, unless it goes out already.
+
+    release has moved on, so Approve could do nothing for it anymore (elsewhere in package.py).
+    One that was approved and began is left alone: it always ends by itself.
+    """
+    mine = int(os.environ['GITHUB_RUN_ID'])
+    for run in api('actions/workflows/release.yml/runs?per_page=100')['workflow_runs']:
+        if run['id'] >= mine or run['status'] == 'completed':
+            continue
+        jobs = api(f'actions/runs/{run["id"]}/jobs?per_page=100')['jobs']
+        last = next((x['status'] for x in jobs if x['name'].startswith(WAITS)), '')
+        if last in ('in_progress', 'completed'):
+            continue
+        path = f'repos/{REPO}/actions/runs/{run["id"]}/cancel'
+        ended = gh('api', '-i', '-X', 'POST', path, check=False)  # -i: a yes has no words
+        says = (
+            'Ended, since a newer release is asked for'
+            if ended
+            else "It couldn't be ended, but Approve would release nothing there anymore"
+        )
+        print(f'{says}: https://github.com/{REPO}/actions/runs/{run["id"]}')
+
+
+def approved(where: str) -> None:
+    """Stop, unless somebody approved the run this is in, for this environment of GitHub.
+
+    GitHub itself holds the job back until then. But an environment that lost its reviewer lets
+    everything through at once, and then it ends here.
+    """
+    its: Any = api(f'actions/runs/{os.environ["GITHUB_RUN_ID"]}/approvals')  # a list
+    who = [
+        x['user']['login']
+        for x in its
+        if x['state'] == 'approved' and where in [y['name'] for y in x['environments']]
+    ]
+    if not who:
+        sys.exit(
+            f'Nobody pressed Approve for {where}, so this ends here. The environment has to have '
+            f'its required reviewer: https://github.com/{REPO}/settings/environments'
+        )
+    print(f'Approved by {who[-1]}.')
 
 
 def made() -> str:
@@ -1049,6 +1098,9 @@ def main(a: list[str]) -> None:
         its = tries(int(a[1]))
         print(json.dumps(its, indent=1) if a[2:] else said(its) or 'No try of a test failed.')
         return
+    if a[:1] == ['approved'] and len(a) == 2:
+        approved(a[1])
+        return
     if a[:1] == ['share'] and len(a) == 2:
         print(share(a[1]))
         return
@@ -1058,6 +1110,7 @@ def main(a: list[str]) -> None:
         'plan': plan,
         'own': own,
         'at_once': at_once,
+        'older': older,
         'quick': quick,
         'night': night,
         'test': test,

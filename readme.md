@@ -218,7 +218,7 @@ GitHub shows `release` first, so what you see there is the version you can downl
 1. Each change has a small branch of its own, and goes into `main` once the check of its last push has passed. Nobody is asked before that.
 2. Every night, GitHub runs every test on `main`, and reports how much of the code they reach.
 3. When something changed that's installed on a device, a commit of `main` is picked, and every test runs on that very code.
-4. When all of them passed and a person said yes to this very release, `release` moves forward to that commit, at most once a day unless something could be lost or it corrects a security fault. GitHub then signs the Android app, tags the version, and puts it out.
+4. When all of them passed at the first try, `release` moves forward to that commit, at most once in 7 days unless something could be lost or it corrects a security fault. GitHub gets the release ready, says what's in it, and waits until the person who decides presses Approve. Only then it signs the Android app, tags the version, and puts it out.
 
 An urgent correction starts from `release`, and goes into `main` as well. [`changelog.md`](changelog.md) says what changed in each version, and what isn't out yet.
 

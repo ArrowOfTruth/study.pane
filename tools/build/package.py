@@ -478,12 +478,12 @@ def ready(at: Path, signed: bool = True) -> str:
 
 
 def rehearse(at: Path) -> None:
-    """Do all that comes before a release, and end there."""
+    """Do all that comes before a release, and say what's in it: for whoever approves it."""
     tag = ready(at, signed=False)
+    print('## ' + (at / 'notes.md').read_text(encoding='utf-8').split('\n## ', 2)[1])
+    print(f'As a release, this is {tag}. Its files:\n')
     for n in (*NAMES, 'notes.md'):
-        print(f'{n}: {(at / n).stat().st_size:,} bytes, {tested.sha(at / n)[:12]}')
-    print((at / 'notes.md').read_text(encoding='utf-8').split('\n## ', 2)[1])
-    print(f'It ends here. A release would be {tag} now.')
+        print(f'- {n}: {(at / n).stat().st_size:,} bytes, {tested.sha(at / n)[:12]}')
 
 
 def release(at: Path) -> None:

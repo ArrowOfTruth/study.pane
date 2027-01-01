@@ -32,8 +32,24 @@ A release is a push to the branch `release`, and nothing else is one:
 
 How much of the code the tests reach holds nothing back. The night reports it (`standards.py coverage`), and no release asks for it.
 
-To see all of a release without releasing anything, on a commit that has had its `final`:
+## How a release goes
+
+1. **It's offered** (`offer.py`, each night): at most once in 7 days for an ordinary one, and at once when a commit has the footer `Urgent:` or `Security:`, or a newer part corrects a security fault.
+2. **Every test passes** on one commit of `main`: the night's run of it, or `github.py final`.
+3. **That commit is pushed to `release`.** [`release.yml`](../../.github/workflows/release.yml) starts, and first ends an earlier release that still waits. Then it gets the packages ready that were tested, and says in the run's summary what Approve does and what's in the release.
+4. **The job "waits for Approve" waits.** The human developer opens the run, presses **Review deployments**, chooses `packages`, and presses **Approve and deploy**, or **Reject**. Until then nothing has the key, and nothing is signed.
+5. **It goes out.** The job first looks whether somebody really approved it, signs the app, and releases both.
+
+A release that waits ends by itself after 30 days ([GitHub's limits](https://docs.github.com/en/actions/reference/limits)), and its packages are kept for 14.
+
+The lock is on GitHub, and not in this repo: the environment `packages` has the key, gives it only to the branch `release`, and has the human developer as its required reviewer. Whoever starts a release can't approve it.
+
+## A practice release
+
+It goes the same way, with the same wait, and nothing goes out. It needs a commit on which every test has passed:
 
 ```
-gh workflow run tests.yml --ref <branch> -f kind=rehearsal -f what="rehearse a release"
+gh workflow run tests.yml --ref <branch> -f kind=rehearsal -f what="practice a release: <why>"
 ```
+
+It waits in an environment of its own, `practice-release`, which has the same reviewer and no key. It can't use `packages`, since that only takes the branch `release`. A newer practice release, or another run of the tests on that branch, ends one that waits.

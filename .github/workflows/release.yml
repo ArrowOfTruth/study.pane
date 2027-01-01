@@ -1,13 +1,10 @@
-# A release, and nothing else is one: a push to the branch release. What goes out is what passed every test in .github/workflows/tests.yml, not made again here. tools/release/may_be_released.py says what it asks for
+# A release, and nothing else is one: a push to the branch release. It gets everything ready, says in the run's summary what's in it, and waits for the human developer's Approve. Only then it goes out. What goes out is what passed every test in .github/workflows/tests.yml, not made again here. tools/release/may_be_released.py says what it asks for
 name: 'Release the study pane'
-run-name: 'release: the code of @${{ github.sha }}'
+run-name: 'release, once approved: the code of @${{ github.sha }}'
 # Nothing else starts it, and that's on purpose: not a person, not another branch, not a tag. tests/unit/tools/test_release_flow.py sees to it. To try it: kind rehearsal in tests.yml
 on:
   push:
     branches: [release]
-concurrency:
-  group: release
-  cancel-in-progress: false # one that's under way always ends
 permissions:
   contents: read # to get the code
   actions: read # to get the packages from the run that tested them
@@ -20,11 +17,43 @@ env:
   GIT_HTTP_LOW_SPEED_TIME: 60 # seconds
 
 jobs:
-  ready: # it has no key and can only read
-    name: 'see whether this commit may be released, and get its packages ready'
+  older: # one that waits could release nothing anymore, now that release has moved on, so nobody should be asked about it
+    name: 'end an earlier release that still waits for Approve'
     if: github.repository == 'ArrowOfTruth/study.pane'
     runs-on: ubuntu-latest
+    timeout-minutes: 5
+    concurrency: # with the next job: a newer release ends what an earlier one still gets ready
+      group: release-gets-ready
+      cancel-in-progress: true
+    permissions:
+      contents: read # to get the code
+      actions: write # to end a run
+    steps:
+      - name: get the code
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: set up Python as the tests have it, and keep this commit's versions
+        uses: ./.github/actions/latest
+        with:
+          first: 'true'
+          take: 'false'
+          node: 'false'
+      - name: end it, unless it goes out already
+        env:
+          GH_TOKEN: '${{ github.token }}'
+        run: python tools/release/github.py older
+
+  ready: # it has no key and can only read
+    name: 'see whether this commit may be released, get its packages ready, and say what is in it'
+    needs: older
+    runs-on: ubuntu-latest
     timeout-minutes: 12
+    concurrency:
+      group: release-gets-ready
+      cancel-in-progress: true
+    outputs:
+      version: '${{ steps.ready.outputs.version }}'
     steps:
       - name: get the code, with every commit and tag
         uses: actions/checkout@v7
@@ -32,17 +61,21 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - name: see whether it may be released, and get its packages ready
+        id: ready
         uses: ./.github/actions/ready
         with:
-          was: '${{ github.event.before }}'
+          approve: 'Approve signs the Android app with the key that tablets know it by, and puts this version out for every device. Reject ends it, and nothing goes out.'
           token: '${{ github.token }}'
 
-  release: # only here is the key that tablets know the app by: the environment gives it to no other branch. An approval that the environment asks for comes before this job
-    name: "sign the app, release the new version, and renew the readme's pictures"
+  release: # only here is the key that tablets know the app by: the environment packages gives it to no other branch, and not before the human developer has pressed Approve. GitHub holds all of this job back until then
+    name: 'waits for Approve: sign the app, and release version ${{ needs.ready.outputs.version }}'
     needs: ready
     if: github.event_name == 'push' && github.ref == 'refs/heads/release'
     runs-on: ubuntu-latest
     timeout-minutes: 12
+    concurrency:
+      group: release
+      cancel-in-progress: false # one that goes out always ends
     environment: packages
     permissions:
       actions: read # to get what the first job made ready
@@ -57,6 +90,10 @@ jobs:
         uses: ./.github/actions/latest
         with:
           node: 'false'
+      - name: see that somebody approved it, before anything gets the key
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python tools/release/github.py approved packages
       - name: set up only what signing needs, which is Java and Android's build tools
         uses: ./.github/actions/android
         with:

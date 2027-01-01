@@ -43,7 +43,7 @@ LAST = {'all', 'gate'}  # the jobs of tests.yml that need every test to have pas
 PREPARE = {'plan', 'made-up', 'risk'}  # and the ones that test nothing themselves
 # what comes after the mark, a rehearsal, which has a run of its own, and the report of what is
 # reached: they hand nothing over, and no mark waits for the report
-BESIDE = {'offer', 'tonight', 'rehearsal', 'allow', 'coverage'}
+BESIDE = {'offer', 'tonight', 'rehearsal', 'practice', 'allow', 'coverage'}
 
 
 def jobs(flow: str) -> dict[str, tuple[set[str], str]]:
@@ -525,6 +525,90 @@ class Final(Checking):
         self.assertEqual((self.started, self.pushed), ([], []))
 
 
+class Approving(Case):
+    """What a release does about Approve."""
+
+    @override
+    def setUp(self) -> None:
+        super().setUp()
+        self.ended: list[str] = []
+        self.runs = [
+            {'id': 30, 'status': 'queued'},  # one asked for after this one
+            {'id': 20, 'status': 'in_progress'},
+            {'id': 10, 'status': 'waiting'},
+            {'id': 5, 'status': 'completed'},
+        ]
+        self.last = 'waiting'  # how the job that releases is, in the run from before
+        self.ends = True
+        self.approvals: list[dict[str, Any]] = []
+        self.instead(github, api=self.api, gh=self.gh)
+        os.environ['GITHUB_RUN_ID'] = '20'
+
+    def api(self, path: str) -> Any:  # noqa: ANN401 - as GitHub has it
+        """Answer as GitHub does."""
+        if path.endswith('/approvals'):
+            self.assertEqual(path, 'actions/runs/20/approvals')
+            return self.approvals
+        if path.startswith('actions/workflows/release.yml/runs?'):
+            return {'workflow_runs': self.runs}
+        self.assertEqual(path, 'actions/runs/10/jobs?per_page=100', 'no other is looked at')
+        jobs = [job(1, 'see whether it may', 'success')]
+        if self.last:
+            jobs.append(job(2, f'{github.WAITS}: release version 1', '', self.last))
+        return {'jobs': jobs}
+
+    def gh(self, *a: str, check: bool = True) -> str:
+        """End a run, unless GitHub won't."""
+        self.assertFalse(check)
+        self.assertEqual(a[:4], ('api', '-i', '-X', 'POST'))
+        self.ended.append(a[4])
+        return 'HTTP/2.0 202 Accepted' if self.ends else ''
+
+    def test_an_older_one_that_waits_is_ended(self) -> None:
+        """Also one that hasn't come that far yet. Never this one, or one asked for later."""
+        for self.last in ('waiting', 'queued', ''):
+            self.ended.clear()
+            github.main(['older'])
+            self.assertEqual(self.ended, [f'repos/{github.REPO}/actions/runs/10/cancel'])
+        self.assertIn('Ended, since a newer release is asked for', self.printed.getvalue())
+
+    def test_one_that_goes_out_already_is_left_alone(self) -> None:
+        """Once it was approved and began, it always ends by itself."""
+        for self.last in ('in_progress', 'completed'):
+            github.main(['older'])
+        self.assertEqual(self.ended, [])
+
+    def test_one_that_cannot_be_ended_holds_nothing_up(self) -> None:
+        """It could release nothing anymore, and that's said."""
+        self.ends = False
+        github.main(['older'])
+        self.assertIn("couldn't be ended", self.printed.getvalue())
+
+    def test_only_what_somebody_approved_goes_on(self) -> None:
+        """An environment that lost its reviewer lets the job through at once: it stops here."""
+        its = {
+            'state': 'approved',
+            'user': {'login': 'somebody'},
+            'environments': [{'name': 'packages'}],
+        }
+        bad: tuple[list[dict[str, Any]], ...] = (
+            [],
+            [{**its, 'state': 'rejected'}],
+            [{**its, 'environments': [{'name': 'practice-release'}]}],
+        )
+        for self.approvals in bad:
+            self.stops('Nobody pressed Approve', github.main, ['approved', 'packages'])
+        self.approvals = [its]
+        github.main(['approved', 'packages'])
+        self.assertIn('Approved by somebody.', self.printed.getvalue())
+
+    def test_the_job_is_known_by_its_name(self) -> None:
+        """The workflow calls the job that waits by the words that older looks for."""
+        flow = (PANE / '.github/workflows/release.yml').read_text(encoding='utf-8')
+        named = re.findall(r'(?m)^    name: ["\']?(.*)', flow)
+        self.assertEqual([x.startswith(github.WAITS) for x in named], [False, False, True])
+
+
 class Night(GitHub):
     """What the run of the night said."""
 
@@ -682,6 +766,7 @@ class Waiting(Case):
         for after in ('offer', 'tonight'):
             self.assertIn('gate', its[after][0], after)
         self.assertEqual(its['rehearsal'], ({'plan'}, "inputs.kind == 'rehearsal'"))
+        self.assertEqual(its['practice'], ({'rehearsal'}, ''), 'it follows that one, and no other')
 
     def test_only_every_test_gives_the_mark_for_a_release(self) -> None:
         """That mark is given only after all of them, and nothing that was passed over counts."""

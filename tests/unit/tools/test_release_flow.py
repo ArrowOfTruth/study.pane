@@ -13,9 +13,11 @@ import github
 from standins import PANE, Case
 
 FLOWS = PANE / '.github/workflows'
-STARTS = '\non:\n  push:\n    branches: [release]\nconcurrency:'
+STARTS = '\non:\n  push:\n    branches: [release]\npermissions:'
 GUARD = "    if: github.event_name == 'push' && github.ref == 'refs/heads/release'\n"
 TESTS, RELEASE, NIGHT = 'tests.yml', 'release.yml', 'night.yml'
+# a practice release waits for Approve as well, in an environment of its own, which has no key
+PRACTICE = '    environment: practice-release\n'
 # what only the one job that releases may have or do
 ALONE = (
     'contents: write',
@@ -47,7 +49,8 @@ def ways_in(flows: dict[str, str]) -> list[str]:
             f'{name} has "{x}" in {job or "its top"}'
             for job, text in parts(flow).items()
             for x in ALONE
-            if x in text and (name, job) != (RELEASE, 'release')
+            if x in (text.replace(PRACTICE, '') if (name, job) == (TESTS, 'practice') else text)
+            and (name, job) != (RELEASE, 'release')
         ]
         top = parts(flow)['']
         if re.search(r'(?m)^  (pull_request_target|workflow_run|repository_dispatch):', top):
@@ -187,6 +190,8 @@ class Flow(Case):
             (TESTS, '\non:\n', '\non:\n  push:\n    branches: [main]\n'),
             (TESTS, '\non:\n', '\non:\n  pull_request_target:\n'),
             (TESTS, '\n  gate:', '\n  out:\n    environment: packages\n\n  gate:'),
+            (TESTS, '\n  gate:', f'\n  out:\n{PRACTICE}\n  gate:'),
+            (TESTS, PRACTICE, '    environment: packages\n'),
             (TESTS, '\n  gate:', '\n  out:\n    permissions:\n      contents: write\n\n  gate:'),
             (TESTS, '\n  gate:', '\n  out:\n    run: gh release create v1\n\n  gate:'),
         )
@@ -247,7 +252,6 @@ class Flow(Case):
         its = '        uses: ./.github/actions/ready\n'
         self.assertIn(its, parts(self.flows[RELEASE])['ready'])
         self.assertIn(its, parts(self.flows[TESTS])['rehearsal'])
-        self.assertIn('was: ${{ github.event.before }}', self.flows[RELEASE].replace("'", ''))
         self.assertLess(ready.index('may_be_released.py "$GITHUB_SHA"'), ready.index('download'))
         self.assertIn("take: 'false'", ready)
         for text in (ready, self.flows[RELEASE]):
@@ -268,6 +272,41 @@ class Flow(Case):
             name = re.findall(r'\n +name: (.*)', step)[0].strip("'")
             wants = not name.startswith('failed-tests.')
             self.assertEqual(bool(re.search(r'\n +overwrite: true\b', step)), wants, name)
+
+    def test_both_wait_for_approve_the_same_way(self) -> None:
+        """The job that waits says so by its name, and that somebody approved is looked at first.
+
+        What it's for and what's in it is in the run's summary before that, since a job that waits
+        has none yet.
+        """
+        ready = (PANE / '.github/actions/ready/action.yml').read_text(encoding='utf-8')
+        self.assertIn('echo "$APPROVE"; echo; cat ready.md; } >> "$GITHUB_STEP_SUMMARY"', ready)
+        for flow, before, waits, where in (
+            (RELEASE, 'ready', 'release', 'packages'),
+            (TESTS, 'rehearsal', 'practice', 'practice-release'),
+        ):
+            its = parts(self.flows[flow])
+            self.assertRegex(its[before], r'\n {10}approve: .*Approve.*Reject')
+            self.assertIn("version: '${{ steps.ready.outputs.version }}'", its[before])
+            name = re.findall(r'\n    name: ["\'](.*)["\']\n', its[waits])[0]
+            self.assertTrue(name.startswith(github.WAITS), name)
+            self.assertTrue(name.endswith(f'${{{{ needs.{before}.outputs.version }}}}'), name)
+            self.assertIn(f'\n    needs: {before}\n', its[waits])
+            steps = re.split(r'\n {6}- name: ', its[waits])
+            looks = f'github.py approved {where}'
+            first = next(i for i, x in enumerate(steps) if x.endswith(looks))
+            self.assertNotRegex(''.join(steps[:first]), r'secrets\.|--sign|sign: |gh release')
+
+    def test_an_older_release_that_waits_is_ended(self) -> None:
+        """Before anything else, and never one that goes out already: only that job is alone."""
+        its = parts(self.flows[RELEASE])
+        self.assertIn('run: python tools/release/github.py older\n', its['older'])
+        self.assertIn('      actions: write #', its['older'])
+        self.assertIn('\n    needs: older\n', its['ready'])
+        alone = '    concurrency:\n      group: release\n      cancel-in-progress: false'
+        self.assertIn(alone, its['release'])
+        self.assertNotIn('\nconcurrency:', self.flows[RELEASE], 'a newer one could not begin')
+        self.assertEqual(self.flows[RELEASE].count('actions: write'), 1)
 
     def test_an_approval_after_days(self) -> None:
         """All that the last job needs is there for 14 days, and later it says what to do."""

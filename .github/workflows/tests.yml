@@ -12,7 +12,7 @@ on:
         description: 'one test over and over, as tools/release/github.py repeat writes it. Nothing: every test, and it marks nothing'
         type: string
       kind:
-        description: 'asked: what the line above says. final: every test on this commit as it is, so it can be released. night: what runs each night, with how much of the code the tests reach. rehearsal: no test, and all of a release up to where it would go out.'
+        description: 'asked: what the line above says. final: every test on this commit as it is, so it can be released. night: what runs each night, with how much of the code the tests reach. rehearsal: a practice release. No test, and all of a release, with its wait for Approve, up to where it would go out.'
         type: choice
         options: [asked, final, night, rehearsal]
         default: asked
@@ -939,8 +939,8 @@ jobs:
           path: night.txt
           key: 'night-${{ needs.plan.outputs.night }}'
 
-  rehearsal: # every step of a release up to where it would go out, with the packages of this commit's final pass. It can only read, and has no key
-    name: 'rehearse the release of this commit, and end before it goes out'
+  rehearsal: # every step of a release up to where it waits for Approve, with the packages of this commit's final pass. It can only read, and has no key
+    name: 'practice the release of this commit: get its packages ready, and say what is in it'
     needs: plan
     if: inputs.kind == 'rehearsal'
     runs-on: ubuntu-latest
@@ -949,6 +949,8 @@ jobs:
       contents: read # to get the code
       actions: read # to get the packages from the run that tested them
       statuses: read # to see that they passed
+    outputs:
+      version: '${{ steps.ready.outputs.version }}'
     steps:
       - name: get the code, with every commit and tag
         uses: actions/checkout@v7
@@ -956,9 +958,33 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - name: see whether it may be released, and get its packages ready
+        id: ready
         uses: ./.github/actions/ready
         with:
+          approve: 'This is only a practice release. Approve lets it go on to its end, and Reject ends it here. Nothing goes out either way.'
           token: '${{ github.token }}'
+
+  practice: # its wait is the release's own, in an environment that has no key. packages can't be used here: it only takes the branch release, and has to stay so
+    name: "waits for Approve: only a practice, and nothing goes out. As a release it's version ${{ needs.rehearsal.outputs.version }}"
+    needs: rehearsal
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: practice-release
+    steps:
+      - name: get the code
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: set up Python as before
+        uses: ./.github/actions/latest
+        with:
+          node: 'false'
+      - name: see that somebody approved it, as a release does before anything gets the key
+        env:
+          GH_TOKEN: '${{ github.token }}'
+        run: python tools/release/github.py approved practice-release
+      - name: end here, where a release would go out
+        run: echo 'Approved, and it went on. A release would sign the app and go out now. This one ends here.'
 
   gate: # this marks a commit as ready for a release. A mark (a commit status), since GitHub doesn't count the jobs of a run that was asked for (workflow_dispatch)
     name: "${{ needs.plan.outputs.ready == 'true' && 'every test has passed on this very commit' || 'nothing to mark in this run' }}"

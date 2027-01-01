@@ -288,8 +288,9 @@ class Release(Case):
             with mock.patch.dict(os.environ, GITHUB_REF='refs/heads/a', GITHUB_EVENT_NAME='x'):
                 package.main(['rehearse', str(self.folder)])
         said = self.printed.getvalue()
-        self.assertEqual(said.count('A release would be v2026.12.06.0917 now.'), 2)
+        self.assertEqual(said.count('As a release, this is v2026.12.06.0917.'), 2)
         self.assertIn('v2026.12.06.0917\n\nwhat\n', said)
+        self.assertLess(said.index('what\n'), said.index(SETUP), "first what's in it")
         self.assertNotIn('more', said)
         self.assertIn('Nothing in the packages changed', said)
         self.assertEqual({x[2] for x in self.programs.ran}, {'download'})
