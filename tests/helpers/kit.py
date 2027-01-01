@@ -1059,8 +1059,11 @@ def here(at: Path | None = None) -> dict[str, str]:
     }
 
 
-def tap_last(name: str) -> None:
-    """Tap the last thing of this name: a dialog's button, not the one under it."""
+def tap_last(name: str, rest: bool = True) -> None:
+    """Tap the last thing of this name: a dialog's button, not the one under it.
+
+    rest: whether to wait until the screen is still again. Not for what goes away by itself.
+    """
 
     def at() -> list[list[int]]:
         its = re.findall(
@@ -1071,17 +1074,18 @@ def tap_last(name: str) -> None:
 
     a, b, c, d = read_out(lambda: rests(at), name)[0]
     tap_at((a + c) // 2, (b + d) // 2)
-    settle(0.7)
+    if rest:
+        settle(0.7)
 
 
-def reply(name: str) -> None:
+def reply(name: str, rest: bool = True) -> None:
     """Tap a button of a question about a wksht, once the screen is still.
 
     The app leaves out a tap that comes within 0.3 seconds after the question opened: a person
     can't have read it yet, and meant what was there before.
     """
     settle(1)
-    tap_last(name)
+    tap_last(name, rest)
 
 
 def chapter() -> None:

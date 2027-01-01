@@ -882,8 +882,11 @@ def too_late(*cases: tuple[str, list[str], str, bool]) -> None:
                     microsoft.put(WKSHT, now)
                     asked('[(pane.sync(true),1)]')  # at once, and not in a minute
                     until(lambda a=asks: questions() not in {'', a}, 'the app hearing of it', 90)
-                    reply(then)
+                    # Android takes the message away after about 4 seconds, and the main screen
+                    # can take longer than that to rest, so it's looked for at once
+                    reply(then, rest=False)
                     until(lambda w=words: said(w), f'"{words}"', 5)
+                    settle(0.7)
                     until(lambda: 'Keep this one' not in screen(), 'the main screen')
                     shot(f'{how}.{name}')
                     assert local() == mine, f'{how}: another one is here now'
