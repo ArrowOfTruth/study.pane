@@ -371,6 +371,25 @@ void test('only what we left half written goes, and only once it is old', t => {
   clearIn(path.join(d, 'no such folder'), Date.now());
 });
 
+void test("one that's just being written stays, also on a disk that only knows when it was made", t => {
+  const d = folder(t);
+  const now = Date.now();
+  const at = path.join(d, 'a.pdf.study.pane.12.3.tmp');
+  fs.writeFileSync(at, '');
+  const {lstatSync} = fs;
+  const made = (ms: number) => {
+    t.mock.method(fs, 'lstatSync', (f: string) =>
+      Object.assign(lstatSync(f), {ctimeMs: 0, birthtimeMs: ms}),
+    );
+    clearIn(d, now);
+    t.mock.restoreAll();
+  };
+  made(now);
+  assert.ok(fs.existsSync(at));
+  made(now - 2 * HOUR);
+  assert.ok(!fs.existsSync(at));
+});
+
 void test('the name of one that is open, or gone on, is waited for with a file of our own', t => {
   const d = folder(t);
   const to = path.join(d, 'a.pdf');

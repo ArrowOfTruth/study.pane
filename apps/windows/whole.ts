@@ -202,15 +202,17 @@ async function copied(from: string, to: string) {
 
 /**
  * Take away what a crash left of these: only files, only with a name of ours,
- * and only once nothing can be writing them anymore. By when they were last
- * touched, since one that comes from OneDrive has the time it has there.
+ * and only once nothing can be writing them anymore. By when they were made and
+ * last touched, since one that comes from OneDrive has the time it has there, and
+ * not every disk knows both.
  */
 function clear(files: readonly string[], now: number) {
   for (const f of files) {
     if (!OURS.test(f) || f.split(/[\\/]/).includes('_archive')) continue;
     try {
       const s = fs.lstatSync(f);
-      if (s.isFile() && now - s.ctimeMs > OLD) fs.rmSync(f);
+      const last = Math.max(s.ctimeMs, s.birthtimeMs);
+      if (s.isFile() && now - last > OLD) fs.rmSync(f);
     } catch {
       /* another time */
     }
