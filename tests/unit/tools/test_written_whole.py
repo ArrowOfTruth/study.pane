@@ -98,6 +98,13 @@ def python(text: str) -> list[str]:
     return out
 
 
+def came(text: str) -> list[str]:
+    """Return where each file that comes from OneDrive is written first, as its caller says it."""
+    typescript = r'\bdrive\.download\(\s*[^,]+,\s*([^,]+?)\s*,'
+    kotlin = r'\bDrive\.download\([^{]*?\bto = ([^,]+),'
+    return [str(m[1]) for way in (typescript, kotlin) for m in re.finditer(way, text)]
+
+
 def files() -> list[Path]:
     """Return every file of the pane, the app, and the scripts that make what they show."""
     roots = {'apps/windows': '*.ts', 'apps/android/kotlin': '*.kt', 'course.data': '*.py'}
@@ -122,6 +129,18 @@ class WrittenWhole(TestCase):
                 )
                 left -= its
         self.assertEqual(left, set(), 'these are gone from the code')
+
+    def test_what_comes_down_is_written_beside_its_place(self) -> None:
+        """Whoever has OneDrive's file written says where: never the place it's meant for."""
+        seen = []
+        for file in files():
+            for to in came(file.read_text(encoding='utf-8')):
+                seen.append(file.name)
+                self.assertEqual(to, 'part', f"{file.name} writes one where it's meant to be")
+        self.assertEqual({*seen}, {'cloud.ts', 'Lent.kt', 'Pass.kt'})
+        self.assertEqual(came('this.drive.download(t.id, to, () => x)'), ['to'])
+        self.assertEqual(came('this.drive.download(\n  t.id,\n  f(to),\n)'), ['f(to)'])
+        self.assertEqual(came('Drive.download(context = c, id = i.id, to = place, x)'), ['place'])
 
     def test_each_way_to_write_is_seen(self) -> None:
         """In all three languages. What only reads isn't one."""

@@ -746,7 +746,20 @@ void test('what is written goes up, what is written elsewhere comes down, many f
   fs.writeFileSync(at('f2.md'), 'just after the move');
   y = make(to);
   assert.equal(y.s.mine, to);
-  await y.clear(async f => fs.rmSync(f, {recursive: true}));
+  // the old one only goes once the disk has the name of what came from it last
+  const came = path.join(to, 'kite.101/product/f2.md');
+  const {openSync} = fs;
+  const did: string[] = [];
+  const look = t.mock.method(fs, 'openSync', (f: fs.PathLike, how: string) => {
+    if (f === came && how === 'r+') did.push('named');
+    return openSync(f, how);
+  });
+  await y.clear(async f => {
+    did.push('gone');
+    fs.rmSync(f, {recursive: true});
+  });
+  look.mock.restore();
+  assert.deepEqual(did, ['named', 'gone']);
   assert.ok(!fs.existsSync(mine));
   y.start();
   await until(() => y.last && !y.going, 'after the move');

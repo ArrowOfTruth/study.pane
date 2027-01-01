@@ -6,11 +6,18 @@ A program writes this from the commits (`tools/release/changelog.py`), so don't 
 
 ## [Unreleased]
 
-Reason: it corrects what could be lost: what you wrote could be lost when Android ended the app; what was saved seconds before Windows crashes or the power fails; a line that the app said was saved, when the tablet or phone crashes soon after; your progress, and what comes from OneDrive, when the tablet or phone crashes; your progress, and what comes from OneDrive, when the computer crashes.
+Reason: it corrects what could be lost: the copy of OneDrive's version could be lost in a crash after yours went up; a file could go to OneDrive's recycle bin after a crash; this device's progress could be replaced in OneDrive by an almost empty one; what was saved seconds before Windows crashes or the power fails; a line that the app said was saved, when the tablet or phone crashes soon after; your progress, and what comes from OneDrive, when the tablet or phone crashes; your progress, and what comes from OneDrive, when the computer crashes.
 
 ### Fixed
 
-- android: Keep what you wrote on a full tablet when the app is closed
+- Have OneDrive's version safe on the computer before yours takes its place
+- Keep the old courses folder until the disk has all that came from it
+- Leave what's just being written alone on every kind of disk
+- Never take a file for removed after the computer crashed while it was open
+- Find a newer version again after a crash right after it came
+- Save your progress also when a sync just took its empty folder away
+- Have OneDrive's version safe on the tablet before yours takes its place
+- Keep this device's progress when the tablet crashes soon after its first sync
 - pages: Draw the page again even when a swiped list never stops
 - pages: Draw the page again only once a swiped list has come to rest
 - android: Keep a save whose name the disk doesn't take

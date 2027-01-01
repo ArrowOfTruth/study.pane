@@ -3,6 +3,7 @@ package study.pane.app
 import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
 import android.net.ConnectivityManager
+import android.system.Os
 import java.io.File
 import java.security.MessageDigest
 import java.util.concurrent.CountDownLatch
@@ -54,6 +55,21 @@ internal class UpdateTest : Answered() {
     its.next(version(2, app))
     look()
     assertFalse(File(its.context.filesDir, Update.OURS).exists())
+  }
+
+  @Test
+  fun `it was only looked for once the disk has what came, and its name`() {
+    val app = NEXT
+    Os.settled.clear()
+    Os.broken = File(its.context.filesDir, Update.OURS).parentFile
+    its.next(version(2, app), say(200, app))
+    try {
+      assertEquals("the disk didn't take it", wrong(::look))
+    } finally {
+      Os.broken = null
+    }
+    assertEquals(listOf(app), Os.settled.toList())
+    assertEquals(0, Update.looked(its.context))
   }
 
   @Test
