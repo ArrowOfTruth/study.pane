@@ -266,6 +266,16 @@ def get_npm() -> None:
         install_npm()
 
 
+def own_modules() -> None:
+    """Take out a link in the place of the tools, before npm writes there.
+
+    A copy of the code can share another one's, by a link. npm would
+    empty the folder that the link leads to, and every other copy would be without its tools.
+    """
+    if MODULES.is_symlink() or MODULES.is_junction():
+        MODULES.unlink()  # only the link
+
+
 def install_npm() -> None:
     """Install them, unless another program just did."""
     wanted = stale(MODULES, PANE / 'package-lock.json')
@@ -273,6 +283,7 @@ def install_npm() -> None:
         program = shutil.which('npm')
         if program is None:
             sys.exit('npm is missing. It comes with Node.js.')
+        own_modules()
         quiet = ('--ignore-scripts', '--no-audit', '--no-fund')
         finish(*getting([program, 'ci', *quiet], 4), 'The tools from npm')
         (MODULES / STAMP).write_text(wanted, encoding='ascii')
