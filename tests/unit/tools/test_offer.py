@@ -14,7 +14,8 @@ ELECTRON = ('Electron', '45.0.0', '45.0.2')
 CORE = ('androidx.core:core', '1.0.0', '1.1.0')
 ESBUILD = ('esbuild', '0.25.0', '0.26.0')
 CVE, GHSA = 'CVE-2026-12345', 'GHSA-2f3g-4h5j-6m7p'
-TODAY, TOMORROW = '2026.12.02', '2026.12.03'
+# the day of the last release, and 6 and 7 days after it
+SAME_DAY, SIXTH, SEVENTH = (dt.date(2026, 12, 2 + n) for n in (0, 6, 7))
 
 
 def listed(kind: str, name: str) -> str:
@@ -130,7 +131,7 @@ class Offers(Commits):
         self.write('apps/windows/main.ts', 'one')
         self.commit('feat: the pane', 'v2026.12.02.1200')
 
-    def when(self, day: str = TOMORROW, why: str = '') -> str:
+    def when(self, day: dt.date = SEVENTH, why: str = '') -> str:
         """Return the first line of what's said on a day. why: what a newer part corrects."""
         return offer.says(offer.offers('HEAD', day, lambda *_: why)).splitlines()[0]
 
@@ -140,35 +141,52 @@ class Offers(Commits):
         self.commit('build: the newest versions')
 
     def test_our_own_code(self) -> None:
-        """It's offered, and at most once a day."""
+        """It's offered, and at most once in 7 days: on the seventh, and not on the sixth."""
         self.write('apps/windows/main.ts', 'two')
         self.commit('fix: a')
-        self.assertEqual(self.when(), 'A release is offered.')
         yes = 'once the human developer presses Approve on GitHub'
-        self.assertIn(yes, offer.says(offer.offers('HEAD', TOMORROW)))
-        self.assertEqual(self.when(TODAY), 'No release is offered.')
-        self.assertNotIn(yes, offer.says(offer.offers('HEAD', TODAY)), 'nothing to say yes to')
-        self.assertIn('tomorrow', offer.says(offer.offers('HEAD', TODAY)))
+        self.assertEqual(self.when(SEVENTH), 'A release is offered.')
+        self.assertIn(yes, offer.says(offer.offers('HEAD', SEVENTH)))
+        for day in (SAME_DAY, SIXTH):
+            self.assertEqual(self.when(day), 'No release is offered.')
+            said = offer.says(offer.offers('HEAD', day))
+            self.assertNotIn(yes, said, 'nothing to say yes to')
+            self.assertIn('the last release was on 2026.12.02: from 2026.12.09 on', said)
 
-    def test_what_could_be_lost(self) -> None:
-        """It's offered at once, also on a day that had a release."""
+    def test_what_cannot_wait(self) -> None:
+        """It's offered at once, also on a day that had a release, and says what it is."""
+        for footer, says in (
+            ('Urgent: a stroke near the edge', 'what could be lost: a stroke near the edge'),
+            ('Security: a page could read a file', 'a security fault: a page could read a file'),
+        ):
+            with self.subTest(footer):
+                self.write('apps/windows/main.ts', footer)
+                self.commit(f'fix: a\n\n{footer}')
+                for day in (SAME_DAY, SIXTH, SEVENTH):
+                    self.assertEqual(self.when(day), 'A release is offered at once.')
+                self.assertIn(f'- {says}', offer.says(offer.offers('HEAD', SAME_DAY)))
+                self.git('reset', '-q', '--hard', 'HEAD~1')
+
+    def test_what_could_not_wait_is_out(self) -> None:
+        """Once it's released, what comes after it waits its 7 days from then."""
         self.write('apps/windows/main.ts', 'two')
-        self.commit('fix: a\n\nUrgent: a stroke near the edge')
-        self.assertEqual(self.when(TODAY), 'A release is offered at once.')
-        said = offer.says(offer.offers('HEAD', TODAY))
-        self.assertIn('- what could be lost: a stroke near the edge', said)
+        self.commit('fix: a\n\nUrgent: a stroke', 'v2026.12.05.0900')
+        self.write('apps/windows/main.ts', 'three')
+        self.commit('fix: b')
+        self.assertEqual(self.when(SEVENTH), 'No release is offered.')
+        self.assertEqual(self.when(dt.date(2026, 12, 12)), 'A release is offered.')
 
     def test_a_newer_part_that_corrects_something(self) -> None:
         """A security fault, what we left a version out for, or what can't be told: at once."""
         self.newer()
         for why in ('it corrects a security fault: CVE-2026-1', 'it comes after 45.0.1', 'maybe'):
-            self.assertEqual(self.when(TODAY, why), 'A release is offered at once.')
+            self.assertEqual(self.when(SAME_DAY, why), 'A release is offered at once.')
 
     def test_another_newer_part(self) -> None:
         """None of its own: it comes along with the next one."""
         self.newer()
         self.assertEqual(self.when(), 'No release is offered.')
-        said = offer.says(offer.offers('HEAD', TOMORROW, lambda *_: ''))
+        said = offer.says(offer.offers('HEAD', SEVENTH, lambda *_: ''))
         self.assertIn('- Electron, from 45.0.0 to 45.0.2: comes along', said)
 
     def test_only_a_test_changed(self) -> None:
@@ -176,7 +194,7 @@ class Offers(Commits):
         for name in ('tests/unit/tools/test_a.py', 'tools/release/github.py', 'readme.md'):
             self.write(name, 'new')
         self.commit('test: a')
-        said = offer.says(offer.offers('HEAD', TOMORROW))
+        said = offer.says(offer.offers('HEAD', SEVENTH))
         self.assertIn('No release is offered.', said)
         self.assertIn('nothing changed in what is installed', said)
 

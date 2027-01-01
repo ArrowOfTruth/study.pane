@@ -1,16 +1,20 @@
-"""Say whether a release is offered now, and why: what changed decides, and not the calendar.
+"""Say whether a release is offered now, and why: what changed decides, and at most once in 7 days.
 
     python tools/release/offer.py            for the code and the parts as they are here. GitHub
                                              asks it each night, with the newest parts in place
     python tools/release/offer.py <commit>   for a commit
 
-    our own code changed                             offered, unless one came out today already
+    our own code changed                             offered, from the 7th day after the last one
     a commit has the footer Urgent (changelog.py)    offered at once: something could be lost
+    a commit has the footer Security                 offered at once
     a newer part corrects a security fault           offered at once
     a newer part comes after a version we left out   offered at once (updates.held.json)
     it can't be told what a newer part corrects      it counts as security
     other newer parts                                none: they come along with the next one
     only tests, tools, or words changed              none
+
+The days are counted by the date (UTC), from the last release, whatever that one was for. So one on
+a Wednesday is followed by the next on a Wednesday, at whatever time of the day.
 
 Whether a newer part corrects a security fault, and how far that can be trusted:
 
@@ -33,10 +37,10 @@ It decides nothing. What may be released, may_be_released.py says, and each rele
 human developer's Approve on GitHub.
 """
 
+import datetime as dt
 import json
 import re
 import sys
-import time
 from collections.abc import Callable
 from pathlib import Path
 from urllib.parse import quote
@@ -52,7 +56,8 @@ from where import utf8
 API = 'https://api.github.com/'
 # what a line of Electron's notes has in it when the version corrects, or can correct, such a fault
 SAFER = re.compile(r'(?i)CVE-|secur|vulnerab|sandbox|backported|updated (chromium|node)')
-AT_ONCE, TODAY, NOT = 'at once', 'now', 'not'
+AT_ONCE, NOW, NOT = 'at once', 'now', 'not'
+APART = dt.timedelta(days=7)  # an ordinary release comes so long after the last one, at least
 FLAW = r'(?:CVE-\d{4}-\d{4,}|GHSA(?:-[23456789cfghjmpqrvwx]{4}){3})'  # a flaw's number
 type Offer = tuple[str, str]  # when, and why
 
@@ -104,29 +109,30 @@ def corrects(part: str, was: str, now: str) -> str:
     return f'its notes say "{said}", which counts as security' if said else ''
 
 
-def offers(at: str | None, day: str, why: Callable[..., str] | None = None) -> list[Offer]:
+def cannot_wait(commits: str) -> list[str]:
+    """Return what these commits correct that can't wait for its day, by their footers."""
+    its = ((package.URGENT, 'what could be lost'), (package.SECURITY, 'a security fault'))
+    return [f'{what}: {x}' for name, what in its for x in package.footers(name, commits, git)]
+
+
+def offers(at: str | None, day: dt.date, why: Callable[..., str] | None = None) -> list[Offer]:
     """Return each reason for a release, and when it would be offered.
 
-    at: a commit, or None for what's here. day: today's, as a tag has it (2026.12.31).
+    at: a commit, or None for what's here. day: today's.
     """
     commit = at or 'HEAD'
     if not (tag := installed.last(commit)):
-        return [(TODAY, 'nothing has been released yet')]
-    out = [
-        (AT_ONCE, f'what could be lost: {x}')
-        for x in package.footers(package.URGENT, f'{tag}..{commit}', git)
-    ]
+        return [(NOW, 'nothing has been released yet')]
+    out = [(AT_ONCE, x) for x in cannot_wait(f'{tag}..{commit}')]
     for part, was, now in installed.newer(tag, at):
         says = f'{part}, from {was} to {now}'
         its = (why or corrects)(part, was, now)
         out.append((AT_ONCE, f'{says}: {its}') if its else (NOT, f'{says}: comes along'))
     if installed.code(tag) != installed.code(at):
-        today = tag[1:11] == day
-        out.append(
-            (NOT, 'our own code changed, and one came out today already: tomorrow')
-            if today
-            else (TODAY, 'our own code changed')
-        )
+        last = dt.datetime.strptime(tag[1:11], '%Y.%m.%d').replace(tzinfo=dt.UTC).date()
+        waits = f', and the last release was on {last:%Y.%m.%d}: from {last + APART:%Y.%m.%d} on'
+        soon = day < last + APART
+        out.append((NOT if soon else NOW, f'our own code changed{waits if soon else ""}'))
     return out
 
 
@@ -137,11 +143,11 @@ def says(its: list[Offer]) -> str:
         'A release is offered at once.'
         if AT_ONCE in when
         else 'A release is offered.'
-        if TODAY in when
+        if NOW in when
         else 'No release is offered.'
     )
-    lines = [f'- {why}' for x in (AT_ONCE, TODAY, NOT) for at, why in its if at == x]
-    if AT_ONCE in when or TODAY in when:
+    lines = [f'- {why}' for x in (AT_ONCE, NOW, NOT) for at, why in its if at == x]
+    if AT_ONCE in when or NOW in when:
         lines += ['', f'{may_be_released.YES}.']
     return '\n'.join([head, '', *(lines or ['- nothing changed in what is installed'])])
 
@@ -170,7 +176,7 @@ def main(a: list[str]) -> None:
     if len(a) > 1 or a[:1] == ['--help']:
         sys.exit(__doc__)
     at = a[0] if a else None
-    print(says(offers(at, time.strftime('%Y.%m.%d', time.gmtime()))))
+    print(says(offers(at, dt.datetime.now(dt.UTC).date())))
     if at is None and (its := not_in_main()):
         print("\nNot in the code yet, so it can't be released as it is. A check takes them in:\n")
         print('\n'.join(f'- {x}' for x in its))

@@ -15,7 +15,7 @@ A release is a push to the branch `release`, and nothing else is one:
 | Script                | What it's for                                                                  |
 | --------------------- | ------------------------------------------------------------------------------ |
 | `github.py`           | `check` before a push, `final` before a release, and `night` for what the night showed |
-| `offer.py`            | whether what changed is a reason for a release                                 |
+| `offer.py`            | whether a release is offered: at most once in 7 days, unless it can't wait      |
 | `changelog.py`        | writes `changelog.md`                                                          |
 | `may_be_released.py`  | what a commit needs before `release` takes it                                  |
 

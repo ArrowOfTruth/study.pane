@@ -10,8 +10,9 @@ same (history in tools/build/package.py). Its form is Keep a Changelog 1.1.0. Tw
 commit go in it as well:
 
     Security: <what>    the security fault it corrects, also in a newer part
-    Urgent: <what>      what could be lost until this is out, such as writing: then it's offered
-                        at once (offer.py)
+    Urgent: <what>      what could be lost until this is out, such as writing
+
+With either of them, a release is offered at once (offer.py).
 
 github.py check writes it and commits it, and the tools' own tests refuse a commit whose changelog
 isn't right. A release gets its tag after its commit, so until the next commit the changelog can't
