@@ -723,6 +723,9 @@ function start() {
         new Backup({
           home: ROOT,
           own: where.OWN,
+          onedrive: ['OneDriveConsumer', 'OneDrive', 'OneDriveCommercial']
+            .map(name => process.env[name] ?? '')
+            .filter(Boolean),
           // a test's own: many of them share the courses
           at: near && path.join(app.getPath('userData'), 'backups'),
         }),

@@ -75,6 +75,8 @@ export interface About {
   /** The pane's own folder, for when there's no place beside the courses. */
   readonly own: string;
   readonly now?: () => number;
+  /** The folders of OneDrive's own program on this computer. */
+  readonly onedrive?: readonly string[];
   /** Where the nights are, for a test of the whole pane. */
   readonly at?: string | undefined;
   /** How long to wait before a file is tried again, in ms. */
@@ -164,14 +166,26 @@ function isOurs(at: string) {
 /**
  * Where the nights are: backups/ beside the courses' folder. With a folder of
  * that name that's someone else's, another name, since old nights are removed
- * from it. With the courses at the top of a disk, in the pane's own folder.
+ * from it. The one that has them already stays the one. With the courses at the
+ * top of a disk, in the pane's own folder. Never in a folder of OneDrive's own
+ * program, which would send each night up in full.
  */
-function placeOf(home: string, own: string) {
+function placeOf(home: string, own: string, onedrive: readonly string[]) {
   const top = path.dirname(path.resolve(home));
   const at = top === path.resolve(home) ? own : top;
-  const place = ['backups', 'study.pane.backups']
-    .map(name => path.join(at, name))
-    .find(f => isOurs(f));
+  const cloud = onedrive.find(f => {
+    const rest = path.relative(f, at);
+    return !/^\.\.(?:[\\/]|$)/.test(rest) && !path.isAbsolute(rest);
+  });
+  if (cloud !== undefined) {
+    throw new Said(
+      `Your courses are in ${cloud}, where OneDrive's program would send the nightly copies up too.`,
+    );
+  }
+  const both = ['backups', 'study.pane.backups'].map(n => path.join(at, n));
+  const place =
+    both.find(f => fs.existsSync(path.join(f, MARK))) ??
+    both.find(f => isOurs(f));
   if (!place) {
     throw new Said(`There are other files in ${path.join(at, 'backups')}.`);
   }
@@ -181,6 +195,7 @@ function placeOf(home: string, own: string) {
 class Backup {
   readonly home: string;
   readonly own: string;
+  readonly onedrive: readonly string[];
   readonly now: () => number;
   readonly pause: number;
   readonly read: NonNullable<About['read']>;
@@ -193,6 +208,7 @@ class Backup {
   constructor({
     home,
     own,
+    onedrive = [],
     at,
     now = Date.now,
     pause = 1000,
@@ -205,6 +221,7 @@ class Backup {
   }: About) {
     this.home = home;
     this.own = own;
+    this.onedrive = onedrive;
     this.now = now;
     this.pause = pause;
     this.read = read;
@@ -215,7 +232,7 @@ class Backup {
 
   /** The folder they're in. It may not be there yet. */
   get at() {
-    this.#at ??= placeOf(this.home, this.own);
+    this.#at ??= placeOf(this.home, this.own, this.onedrive);
     return this.#at;
   }
 

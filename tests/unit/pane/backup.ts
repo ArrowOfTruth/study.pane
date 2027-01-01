@@ -431,6 +431,32 @@ void test('a folder called backups that is someone else’s is left alone', asyn
   assert.deepEqual(await m.b.nights(), ['2027.01.01']);
 });
 
+void test('the folder that has the nights stays theirs, whatever is free beside it', async t => {
+  const m = made(t);
+  const theirs = path.join(m.backups, 'x.txt');
+  fs.mkdirSync(m.backups);
+  fs.writeFileSync(theirs, 'x');
+  await m.b.run();
+  fs.rmSync(m.backups, {recursive: true});
+  const next = new Backup(m.about); // as the pane starts again
+  assert.equal(next.at, path.join(m.own, 'study.pane.backups'));
+  assert.deepEqual(await next.nights(), ['2027.01.01']);
+});
+
+void test('no night is made where OneDrive’s own program would send it up', async t => {
+  const m = made(t);
+  const cloud = (...onedrive: string[]) => new Backup({...m.about, onedrive});
+  const n = new Nightly(
+    cloud(m.own.toUpperCase()),
+    path.join(m.own, 'failed.json'),
+    () => {},
+  );
+  await n.look();
+  assert.match(n.trouble, /OneDrive/);
+  assert.ok(!fs.existsSync(m.backups));
+  assert.equal(cloud(`${m.own}.2`, m.home).at, m.backups, 'beside it is fine');
+});
+
 void test('the nights are beside the courses, and never in their folder', t => {
   const m = made(t);
   assert.equal(m.b.at, m.backups);
