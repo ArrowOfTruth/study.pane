@@ -280,6 +280,12 @@ async function go() {
     before,
     'what the older one kept is there, and the same',
   );
+  assert.deepEqual(
+    readOwn(fs.readFileSync(path.join(tried, 'hotkey.json'), 'utf8')),
+    {has: true, byElectron: false, trouble: ''},
+    'its hotkeys have the library that they ask Windows with',
+  );
+  console.log('ok    its hotkeys have the library they ask Windows with');
   try {
     await until(() => !left().length, 'and keeps no file of the installer');
   } catch (e) {
