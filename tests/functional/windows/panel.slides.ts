@@ -194,6 +194,19 @@ export const run: WindowTest['run'] = async t => {
     say(await isNew(), "and it's drawn again once the list is at rest");
 
     await swiped();
+    // it says it scrolled, on and on, as if it never came to rest
+    await js(
+      m,
+      "(window.rolls=setInterval(()=>under.dispatchEvent(new Event('scroll')),40),1)",
+    );
+    fingers('touchEnd');
+    say(
+      await until(async () => !(await isSame()), 9000),
+      "a list that never comes to rest: it's drawn again after a while all the same",
+    );
+    await js(m, '(clearInterval(window.rolls),1)');
+
+    await swiped();
     await js(m, 'under.replaceChildren()');
     const lifted = Date.now();
     fingers('touchEnd');
