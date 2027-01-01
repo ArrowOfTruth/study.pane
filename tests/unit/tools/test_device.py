@@ -8,7 +8,8 @@ import kit
 from standins import Case
 
 AT = '/data/data/study.pane.app/files/a wksht.pdf'
-WHOLE = b'%PDF-1.7\n' + b'x' * 4031  # 4040 bytes, with a line's end in it, as in a real one
+END = b'\nstartxref\n9\n%%EOF\n'
+WHOLE = b'%PDF-1.7\n' + b'x' * (4031 - len(END)) + END  # 4040 bytes
 PART = WHOLE[:2048]
 
 
@@ -46,7 +47,7 @@ class Read(Case):
     def test_an_empty_file_is_whole(self) -> None:
         """A file can have nothing in it."""
         self.answers = [b'0\n']
-        self.assertEqual(device.read(AT), b'')
+        self.assertEqual(device.read('/data/notes.json'), b'')
 
     def test_only_part_of_it_is_read_again(self) -> None:
         """Fewer bytes than its size aren't the file, and that's said."""
@@ -80,11 +81,23 @@ class Read(Case):
 
     def test_one_that_is_really_cut_off_fails_at_once(self) -> None:
         """Half a file on the tablet itself is a fault of the app, and no second look hides it."""
-        self.answers = [b'2048\n' + PART]
+        for data in (PART, b''):
+            self.asked.clear()
+            device.memory.forget()
+            self.answers = [str(len(data)).encode() + b'\n' + data]
+            self.instead(device, sh=lambda _: 'its folder')
+            with self.assertRaisesRegex(AssertionError, f'only {len(data)} bytes.*\n.*its folder'):
+                device.read(AT)
+            self.assertEqual((len(self.asked), self.printed.getvalue()), (1, ''))
+            self.assertEqual(list(device.memory.files), [(AT, data)])  # so the try keeps it
+
+    def test_what_is_no_pdf_at_all_is_said_by_whoever_opens_it(self) -> None:
+        """It has an end, but nothing can be read in it."""
+        data = b'no such thing' + END
+        self.answers = [str(len(data)).encode() + b'\n' + data]
         self.instead(kit, sh=lambda _: 'its folder')
-        with self.assertRaisesRegex(AssertionError, 'is no PDF: 2048 bytes'):
+        with self.assertRaisesRegex(AssertionError, 'is no PDF'):
             kit.saved()
-        self.assertEqual((len(self.asked), self.printed.getvalue()), (1, ''))
 
     def test_what_android_says_of_one_that_is_gone(self) -> None:
         """A test can wait for a file, so one that isn't there yet is no failure."""
