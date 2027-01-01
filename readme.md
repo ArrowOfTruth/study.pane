@@ -189,7 +189,7 @@ python tests/run.py functional windows    the pane, in hidden windows
 python tests/run.py functional android    the Android app, on virtual tablets
 python tests/run.py local                 all that can run on this computer
 python tests/run.py kinds                 how many tests there are of each type
-python tests/run.py clear                 remove what they left behind
+python tests/run.py clear                 remove what this copy's tests left behind
 ```
 
 The ones that need no window or tablet also run in a container, which needs only Docker and Python: [`tools/environments/`](tools/environments/readme.md) says how.

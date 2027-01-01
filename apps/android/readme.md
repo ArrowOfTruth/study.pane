@@ -33,17 +33,20 @@ Waiting for the disk takes a few ms, and far longer while the disk has much to d
 | `FileJournalDisk.append`, what the pen just wrote | the journal's own | nothing | it's never moved (below) |
 | `FileJournalDisk.replace`, a new journal | the journal's own | nothing | nothing |
 | `Store.keep`, this device's progress | the page's own, not main | `keeping` | `keeping`, `Store.lock` |
+| `Waits`, what you made that can't be in its place yet | the page's own, not main | its own | its own |
 | `Store.add`, what another app shares | in the back | nothing | `Store.lock` |
 | `Pass`, what comes from OneDrive | a sync's | nothing | `Store.lock`, on main for the wksht that's open |
 | `Kept.ahead`, the copy of a wksht that's replaced | a sync's, or in the back | nothing | `Store.lock` and `Kept`'s own, on main for the wksht that's open |
 | `Kept.back`, one that's put back | in the back | nothing | `Store.lock` and `Kept`'s own |
 | `Known.write`, what the last sync knew | a sync's | `Known`'s for writing | the same |
 | `Lent`, a file that's fetched to open it | in the back | nothing | nothing |
+| `Pass`, the names of all that came in a first sync, and of OneDrive's copy before yours goes up | a sync's | nothing | nothing |
 | `Update`, a newer version of the app | a sync's, or in the back | `getting` | `getting` |
 | `Follow`, this device's address | its own | nothing | nothing |
 | `Sheets`, small pictures of notes | the page's own, not main | nothing | nothing |
 
-- **A file that was moved can still go by its old name after a crash,** for up to a minute on f2fs, the kind of disk that most tablets and phones have. So for what you made yourself, a save, this device's progress, what's shared to it, and a wksht that's put back, the folder is waited for too (`Store.settleNames`), before anything says it's saved. What comes from OneDrive isn't: it comes again. What's known of it is moved after it, and the disk takes moves in their order, so nothing counts as here that isn't. The same goes for the copy of a wksht that's replaced: it's there before the new one is.
+- **A file that was moved can still go by its old name after a crash,** for up to a minute on f2fs, the kind of disk that most tablets and phones have. So for what you made yourself, a save, this device's progress, what's shared to it, and a wksht that's put back, the folder is waited for too (`Store.settleNames`), before anything says it's saved. What comes from OneDrive isn't: it comes again. What's known of it is moved after it, and the disk takes moves in their order, so nothing counts as here that isn't. The same goes for the copy of a wksht that's replaced by OneDrive's: it's there before the new one is, since both are on this disk.
+- **What isn't moved on this disk doesn't keep to that order:** a setting (`SharedPreferences`) is on the disk right away, and what went to OneDrive stays there. So before either of them counts on files that were moved, their folder is waited for: the whole folder before a first sync says it has everything (`Store.begin`), or this device's own progress could be missing after a crash, and a new one would go up over it. The same goes for that progress when it comes back later, for the copy of OneDrive's wksht before yours replaces it there, and for a newer version of the app before it's noted that one was looked for.
 - **The order of the locks,** so that no two threads wait for each other: `keeping`, then `Store.lock`, then `Kept`'s, then `Known`'s own. `Known`'s for writing comes before `Known`'s own, and is never taken with `Store.lock` held.
 - **What's copied before the lock can be out of date once it's held.** So the check value of the copy, or which file it's of, is compared again under the lock. If you wrote on it since, it's copied once more, and after three times with the lock held. What's kept never lacks the last strokes.
 - **The journal's thread takes none of these locks,** so a save may wait for it with any of them held.

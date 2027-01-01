@@ -21,6 +21,7 @@ import {
   ready,
   settle,
   settled,
+  through,
   whole,
 } from '../whole.ts';
 import type {Drive} from './onedrive.ts';
@@ -306,6 +307,8 @@ class Cloud {
   wrote = 0;
   /** The last one put in its place whose name the disk may not have yet, or ''. */
   placed = '';
+  /** Whether what went up, or away, may have names here that the disk hasn't. */
+  isNamed = true;
   /** Whether to go again right away. */
   again = false;
   failed: string[] = [];
@@ -395,11 +398,24 @@ class Cloud {
     }
     whole(this.at, JSON.stringify({root, where: this.where, files}));
   }
+  /**
+   * Write down what's known. What came, or went up, counts as here only once the
+   * disk has its name too: without the file it would seem removed here, and
+   * would go in OneDrive as well. The courses can be on another disk than this
+   * list, and then it isn't in the same order by itself. If that can't be waited
+   * for just now, the list stays as it was, which loses nothing.
+   */
   write() {
-    // what came counts as here only once the disk has its name too: without the
-    // file it would seem removed here, and would go in OneDrive as well
-    if (this.placed) named(this.placed);
+    if (
+      this.placed
+        ? !named(this.placed, this.root)
+        : !this.isNamed && !through(this.root)
+    ) {
+      this.dirty = true;
+      return;
+    }
     this.placed = '';
+    this.isNamed = true;
     whole(this.at, JSON.stringify(this.state));
     this.dirty = false;
   }
@@ -817,6 +833,7 @@ class Cloud {
       had = s && (isRead || s.size <= SMALL) ? apart(f, s) : null;
       if (had && (isRead || (await hashNow(had)) === was)) {
         then(had);
+        this.isNamed = false;
         // another one can be in its place by now, made from this one
         if (fs.existsSync(f)) this.again = true;
         else delete this.state.files[p];
@@ -991,6 +1008,7 @@ class Cloud {
         return;
       }
       this.entry(p).b = h;
+      this.isNamed = false;
       delete this.state.asks[p];
       this.reread(p); // what was seen there is the version before this one
       this.went++;
@@ -1023,6 +1041,7 @@ class Cloud {
     }
     try {
       await this.patient(async () => this.drive.remove(t));
+      this.isNamed = false;
       delete this.state.files[p];
       this.reread(p);
       this.went++;
@@ -1119,16 +1138,24 @@ class Cloud {
       this.keeps(p, had);
     }
   }
-  /** The same for OneDrive's, when you chose this computer's. */
+  /**
+   * The same for OneDrive's, when you chose this computer's. Yours goes up over
+   * it next, so the disk has all of it before, and its name.
+   */
   async theirs(p: string, t: Item) {
-    const to = this.olderPlace(p, '.onedrive');
-    fs.mkdirSync(path.dirname(to), {recursive: true});
-    await this.patient(async () =>
-      this.drive.download(t.id, to, () => this.stopped),
-    );
-    if ((await hash(to)) !== t.hash) {
-      fs.rmSync(to);
-      throw new Changed();
+    const part = this.part();
+    try {
+      await this.patient(async () =>
+        this.drive.download(t.id, part, () => this.stopped),
+      );
+      if ((await hash(part)) !== t.hash) throw new Changed();
+      await settled(part);
+      const to = this.olderPlace(p, '.onedrive');
+      fs.mkdirSync(path.dirname(to), {recursive: true});
+      put(part, to);
+      if (!named(to)) throw new Changed(); // the next time through
+    } finally {
+      fs.rmSync(part, {force: true});
     }
   }
   /** [{ at, path, file, from }] the newest first. */
@@ -1197,6 +1224,7 @@ class Cloud {
     const f = this.file(p);
     if (!this.same(p, was)) return false;
     fs.renameSync(f, beside(f));
+    this.isNamed = false;
     delete this.state.asks[p];
     return true;
   }

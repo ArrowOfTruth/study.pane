@@ -194,6 +194,7 @@ def fresh(tool: str = 'PEN', **more: object) -> None:
         f'am force-stop {APP}; rm -rf {KEPT} /data/data/{APP}/shared_prefs '
         f'/data/data/{APP}/files/onedrive* /data/data/{APP}/files/update '
         f'/data/data/{APP}/files/unsaved /data/data/{APP}/files/journal '
+        f'/data/data/{APP}/files/waits '
         f'/data/data/{APP}/cache/* /data/data/{APP}/app_webview*'
     )  # the last: what the main screen folded out
 

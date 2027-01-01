@@ -286,7 +286,7 @@ class Coverage(Made):
             if f.is_file()
         }
         its = {f'{language}/container/new' for language in ('javascript', 'kotlin', 'python')}
-        self.assertEqual(here, {*its, 'kotlin/tablet.exec'})
+        self.assertEqual(here, {*its, 'kotlin/tablet.exec', 'made.by'})  # whose folder it is
         # and it says what judges them
         self.assertIn('container.py report --since <commit>', self.printed.getvalue())
 

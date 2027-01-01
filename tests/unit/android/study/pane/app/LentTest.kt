@@ -3,6 +3,7 @@ package study.pane.app
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
+import android.system.Os
 import java.io.File
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
@@ -50,7 +51,9 @@ internal class LentTest : Answered() {
   @Test
   fun `it's fetched once, and never without a sign-in`() {
     its.next(go, say(200, "text"))
+    Os.settled.clear()
     assertEquals("text", lend().readText())
+    assertTrue("text" in Os.settled) // or an empty one could be there after a crash
     assertEquals("text", lend().readText())
     assertEquals(2, its.asked.size)
     Account.signOut(its.context)
