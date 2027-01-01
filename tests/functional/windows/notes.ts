@@ -203,6 +203,53 @@ export const run: WindowTest['run'] = async t => {
     fs.existsSync(md) && fs.readFileSync(md, 'utf8'),
   );
   await shot(m, 'typed');
+  // a program has that page open, and the tablet's list: neither is written over
+  // in part, and both are there once it's closed. Here a minute goes by at once
+  const list = path.join(D, '../tablet/snapshot.json');
+  const {renameSync} = fs;
+  const {setTimeout: later} = globalThis;
+  const {now} = Date;
+  const held = new Set<string>();
+  Object.assign(fs, {
+    renameSync: (from: string, to: string) => {
+      if (to !== md && to !== list) {
+        renameSync(from, to);
+        return;
+      }
+      held.add(to);
+      throw Object.assign(new Error('open'), {code: 'EPERM'});
+    },
+  });
+  Object.assign(globalThis, {
+    setTimeout: (f: () => void, ms?: number) =>
+      later(f, ms === 60_000 ? 100 : ms),
+  });
+  Date.now = () => now() + 120_000;
+  const were = [md, list].map(f => fs.readFileSync(f, 'utf8'));
+  await type(' and held');
+  await js(m, 'notes.done()');
+  const done = {id: 'vid:madeup01801', patch: {done: '2027-01-19T10:00:00Z'}};
+  await js(m, `pane.keep('progress', '${C}', ${JSON.stringify(done)})`);
+  await js(m, "pane.stopped('progress')");
+  await until(() => held.size === 2);
+  const stay = [md, list].map(f => fs.readFileSync(f, 'utf8'));
+  Object.assign(fs, {renameSync});
+  await until(
+    () =>
+      fs.readFileSync(md, 'utf8').includes('and held') &&
+      fs.readFileSync(list, 'utf8') !== were[1],
+  );
+  Object.assign(globalThis, {setTimeout: later});
+  Date.now = now;
+  say(
+    held.size === 2 &&
+      stay.every((x, i) => x === were[i]) &&
+      fs.readFileSync(md, 'utf8').includes('and held') &&
+      fs.readFileSync(list, 'utf8') !== were[1] &&
+      !fs.readdirSync(path.dirname(md)).some(n => n.endsWith('.tmp')),
+    'what a program has open is written once it is closed',
+    [[...held], fs.readdirSync(path.dirname(md))],
+  );
   // a numbered list, a level further in each time: how it looks is in one
   // place,
   // and none of it is in the note

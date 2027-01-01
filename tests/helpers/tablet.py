@@ -860,6 +860,8 @@ def one(t: FunctionType, name: int | str) -> bool:
     given = t.__name__ == 'inside_unlikely'
     if not wrong and not given and 'picture had no size' in log:
         wrong = 'a page was gone to before its view had a size (Guard)'
+    if not wrong and 'the screen waits for the disk' in log:
+        wrong = 'the main thread waited for the disk (Store.settle)'
     ok = not (wrong or crash)
     if ok and MEASURES:
         try:

@@ -2,6 +2,9 @@ package study.pane.app
 
 import android.content.Context
 import android.os.Build
+import android.os.Looper
+import android.system.Os
+import android.util.Log
 import java.io.File
 import java.nio.file.Path
 import kotlin.concurrent.thread
@@ -121,6 +124,62 @@ internal class StoreTest {
   }
 
   @Test
+  fun `progress is on the disk before anything else has to wait for it, and nothing stays beside`() {
+    val context = Context(folder.toFile(), mutableMapOf())
+    Store.begin(context)
+    Store.keep(context, course = KITE, text = "before")
+    val part = File(Store.here(context), "study.pane/$KITE.tmp")
+    var n = 0
+    held({ Store.keep(context, course = KITE, text = "mine") }) {
+      if (part.exists()) {
+        assertEquals(listOf("mine", "before"), listOf(part.readText(), Store.mine(context, KITE)))
+        n++
+      }
+    }
+    assertTrue(n > 0)
+    assertEquals("mine", Store.mine(context, KITE))
+    assertFalse(part.exists())
+    // written over and over from two threads, it's one of them, whole
+    val texts = List(2) { "$it".repeat(50_000) }
+    texts
+      .map { text -> thread { repeat(20) { Store.keep(context, course = KITE, text = text) } } }
+      .forEach(Thread::join)
+    assertTrue(Store.mine(context, KITE) in texts)
+    // one that can't be written leaves what was there
+    assertTrue(part.mkdirs())
+    wrong { Store.keep(context, course = KITE, text = "newer") }
+    assertTrue(Store.mine(context, KITE) in texts)
+  }
+
+  @Test
+  fun `the main thread never waits for the disk without a word of it`() {
+    val file = folder.resolve("a").toFile().apply { writeText("x") }
+    Log.wrong = null
+    Store.settle(file)
+    assertNull(Log.wrong)
+    Looper.asMain { Store.settle(file) }
+    assertEquals("a", Log.wrong?.message)
+    Log.wrong = null
+    Store.settleNames(folder.toFile())
+    assertNull(Log.wrong)
+    Looper.asMain { Store.settleNames(folder.toFile()) }
+    assertEquals(folder.toFile().name, Log.wrong?.message)
+    Log.wrong = null
+  }
+
+  @Test
+  fun `your progress is only kept once the disk has its name too`() {
+    val context = Context(folder.toFile(), mutableMapOf())
+    Store.begin(context)
+    val its = File(Store.here(context), Store.MINE + Store.device())
+    Os.waited -= its
+    Store.keep(context, course = KITE, text = "mine")
+    assertEquals(1, Os.waited.count { it == its })
+    val gone = folder.resolve("gone").toFile()
+    assertEquals("the disk didn't take it", wrong { Store.settleNames(gone) })
+  }
+
+  @Test
   fun `when its folder can't be made, it says which, and what was there stays`() {
     val context = Context(folder.toFile(), mutableMapOf())
     Store.begin(context)
@@ -197,6 +256,7 @@ internal class StoreTest {
     assertEquals(listOf("$ADDED/a", "$ADDED/a 2"), List(2) { add("$ADDED/a", "3") })
     val texts = listOf(ONE, "$ADDED/one 2.pdf").map { File(Store.here(context), it).readText() }
     assertEquals(listOf("1", "2"), texts)
+    assertEquals(File(Store.here(context), ADDED), Os.waited.last())
   }
 
   /** A sync holds the lock while it takes an empty folder away. */

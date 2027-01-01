@@ -21,12 +21,12 @@ import {
   beside,
   hash,
   hashNow,
-  into,
   mb,
   passed,
 } from './cloud.ts';
 import {joined} from '../progress.ts';
 import {OWN, courses} from '../where.ts';
+import {copied, copy, into, ready, whole} from '../whole.ts';
 import {readOwn, wordsOf} from '../../shared/rules/sure.ts';
 import type {Ask, Choice, Rules} from './cloud.ts';
 import type {Live} from './live.ts';
@@ -166,13 +166,8 @@ const read = <T extends object>(f: string): Partial<T> => {
   }
 };
 const stat = (f: string) => fs.statSync(f, {throwIfNoEntry: false});
-function put(f: string, text: string) {
-  fs.mkdirSync(path.dirname(f), {recursive: true});
-  fs.writeFileSync(`${f}.tmp`, text);
-  fs.renameSync(`${f}.tmp`, f);
-}
 const write = (f: string, o: object) => {
-  put(f, `${JSON.stringify(o, null, 1)}\n`);
+  whole(f, `${JSON.stringify(o, null, 1)}\n`);
 };
 
 /**
@@ -399,9 +394,8 @@ class Syncing {
       }
       for (const [p, s] of all) {
         const f = path.join(to, ...p);
-        fs.mkdirSync(path.dirname(f), {recursive: true});
-        await fs.promises.copyFile(path.join(from, ...p), f);
-        fs.utimesSync(f, s.atime, s.mtime);
+        fs.rmSync(f, {force: true}); // from a move that didn't get to its end
+        await copied(path.join(from, ...p), f);
         done += s.size;
         this.doing = `Moving: ${mb(done)} of ${mb(size)}.`;
         this.told();
@@ -480,19 +474,17 @@ class Syncing {
       // Read and written in one step, so nothing is saved in between
       const both = joined(p, to, f);
       if (both !== null) {
-        if (both !== fs.readFileSync(to, 'utf8')) put(to, both);
+        if (both !== fs.readFileSync(to, 'utf8')) whole(to, both);
         return;
       }
     }
     const isOver = there !== null && there === first;
     const at = there === null || isOver ? to : beside(to);
     fs.mkdirSync(path.dirname(at), {recursive: true});
-    const part = `${at}.part`;
+    const part = ready(at);
     try {
-      await fs.promises.copyFile(f, part);
+      await copy(f, part);
       if ((await hash(part)) !== h) throw new Error('it was written meanwhile');
-      const s = fs.statSync(f);
-      fs.utimesSync(part, s.atime, s.mtime);
       // the one that's there gives way only as it was seen (cloud.ts)
       const had = isOver && seen ? apart(to, seen) : null;
       let isIn = false;

@@ -11,6 +11,18 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import {codeOf, readOwn, sure, wordsOf} from '../../shared/rules/sure.ts';
+import {
+  OURS,
+  clear,
+  clearIn,
+  into,
+  moved,
+  named,
+  ready,
+  settle,
+  settled,
+  whole,
+} from '../whole.ts';
 import type {Drive} from './onedrive.ts';
 
 /** A file or a folder in OneDrive. tag: which version. time: in ms. */
@@ -292,6 +304,8 @@ class Cloud {
   stopped = false;
   dirty = false;
   wrote = 0;
+  /** The last one put in its place whose name the disk may not have yet, or ''. */
+  placed = '';
   /** Whether to go again right away. */
   again = false;
   failed: string[] = [];
@@ -347,6 +361,7 @@ class Cloud {
     this.written = written;
     this.began = now();
     this.at = path.join(keep, 'onedrive.json');
+    clearIn(keep, this.began);
     let s: Partial<State> = {};
     try {
       s = readOwn(fs.readFileSync(this.at, 'utf8'));
@@ -381,6 +396,10 @@ class Cloud {
     whole(this.at, JSON.stringify({root, where: this.where, files}));
   }
   write() {
+    // what came counts as here only once the disk has its name too: without the
+    // file it would seem removed here, and would go in OneDrive as well
+    if (this.placed) named(this.placed);
+    this.placed = '';
     whole(this.at, JSON.stringify(this.state));
     this.dirty = false;
   }
@@ -704,11 +723,17 @@ class Cloud {
   list() {
     const all = new Map<string, fs.Stats>();
     const tops = new Set([this.root]);
+    const left: string[] = []; // what a crash left half written
     const look = (at: string[]) => {
       for (const d of fs.readdirSync(path.join(this.root, ...at), {
         withFileTypes: true,
       })) {
-        if (passed(d.name)) continue;
+        if (passed(d.name)) {
+          if (OURS.test(d.name)) {
+            left.push(this.file([...at, d.name].join('/')));
+          }
+          continue;
+        }
         const p = [...at, d.name];
         if (d.isDirectory()) {
           if (d.name === '.git') continue;
@@ -732,6 +757,7 @@ class Cloud {
     } finally {
       stands();
     }
+    clear(left, this.now());
     return all;
   }
 
@@ -854,6 +880,9 @@ class Cloud {
           why = 'came through damaged';
           continue;
         }
+        // on the disk before it's in its place, with the time it has there
+        fs.utimesSync(part, new Date(), new Date(now.time || this.now()));
+        await settled(part);
         const seen = await this.still(p, was);
         if (seen === false) {
           this.again = !this.held(p);
@@ -861,16 +890,16 @@ class Cloud {
           return;
         }
         fs.mkdirSync(path.dirname(up), {recursive: true});
-        fs.utimesSync(part, new Date(), new Date(now.time || this.now()));
         const its = fs.statSync(part);
-        const ready = atHand(part, up);
+        const next = atHand(part, up);
         const had = seen && apart(up, seen);
         let isIn = false;
         try {
-          isIn = (!seen || !!had) && into(ready, up);
+          isIn = (!seen || !!had) && into(next, up);
+          if (isIn) this.placed = up;
         } finally {
           if (had && !fs.existsSync(up)) back(had, up);
-          fs.rmSync(ready, {force: true});
+          fs.rmSync(next, {force: true});
         }
         if (had && fs.existsSync(had)) await this.older(p, had, was);
         // it was written, or there's another one in its place just then
@@ -1049,6 +1078,7 @@ class Cloud {
         );
       }
       fs.mkdirSync(path.dirname(f), {recursive: true});
+      await settled(part);
       put(part, f);
       return f;
     } finally {
@@ -1377,31 +1407,14 @@ function back(from: string, to: string) {
  * copied, which can take a while, so that's done before the place is emptied.
  */
 function atHand(from: string, place: string) {
-  const to = `${place}.tmp`;
-  fs.rmSync(to, {force: true});
+  const to = ready(place);
   try {
     fs.linkSync(from, to);
   } catch {
     fs.copyFileSync(from, to);
+    settle(to);
   }
   return to;
-}
-/**
- * Move a file into an empty place on the same disk. One that came there
- * meanwhile is never replaced: false.
- */
-function into(from: string, to: string) {
-  try {
-    fs.linkSync(from, to);
-    fs.rmSync(from);
-    return true;
-  } catch (e) {
-    if (codeOf(e) === 'EEXIST') return false;
-  }
-  // a disk that can't do that, such as a USB stick
-  if (fs.existsSync(to)) return false;
-  fs.renameSync(from, to);
-  return true;
 }
 /** Move a file into place, from another disk too. */
 function put(from: string, to: string) {
@@ -1409,16 +1422,11 @@ function put(from: string, to: string) {
     fs.renameSync(from, to);
   } catch (e) {
     if (codeOf(e) !== 'EXDEV') throw e;
-    const t = `${to}.tmp`;
-    fs.copyFileSync(from, t);
-    fs.renameSync(t, to);
+    const t = atHand(from, to);
+    moved(t, to);
+    named(to);
     fs.rmSync(from);
   }
-}
-function whole(f: string, text: string) {
-  fs.mkdirSync(path.dirname(f), {recursive: true});
-  fs.writeFileSync(`${f}.tmp`, text);
-  fs.renameSync(`${f}.tmp`, f);
 }
 
 export {
@@ -1431,7 +1439,6 @@ export {
   decide,
   hash,
   hashNow,
-  into,
   Quick,
   passed,
   wrong,

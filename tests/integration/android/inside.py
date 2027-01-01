@@ -131,6 +131,7 @@ INSIDE = [
         test(name, begun)
         for name in (
             'ended',
+            'missing',
             'later',
             'lead',
             'faults',

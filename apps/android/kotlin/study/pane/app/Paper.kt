@@ -95,27 +95,55 @@ internal class Paper(
       if (count.of(whole) != pages) {
         throw IOException("the saved copy has the wrong number of pages")
       }
-      synchronized(Store.lock) {
-        var isPlaced = false
-        try {
-          return place(whole).also {
+      var isPlaced = false
+      try {
+        // Until it's in its place it's in Unsaved, by a name that the disk has too. Without one
+        // there, its place is waited for
+        if (whole != part) whole.parentFile?.let(Store::settleNames)
+        val other =
+          placed(whole) { place ->
             isPlaced = true
-            isIn(file)
+            isIn(place)
           }
-        } finally {
-          if (!isPlaced) hold(whole)
-        }
+        if (whole == part) file.parentFile?.let(Store::settleNames)
+        return other
+      } finally {
+        if (!isPlaced) synchronized(Store.lock) { hold(whole) }
       }
     } finally {
       Unsaved.end(whole)
     }
   }
 
-  private fun place(part: File): String? =
+  /**
+   * Puts it there. If all of it is erased, the empty one it was is copied before the lock is held,
+   * since the disk is waited for. When that isn't the right one anymore by then, it's done again.
+   *
+   * `isIn` is told with the lock still held, as keep says.
+   */
+  private fun placed(part: File, isIn: (File) -> Unit): String? {
+    var tries = TRIES
+    while (true) {
+      val empty = empty(part)
+      try {
+        synchronized(Store.lock) {
+          val isRight = !isAsIs() || source(part) == empty.from
+          if (isRight || --tries == 0) return place(part, empty).also { isIn(file) }
+        }
+      } finally {
+        empty.copy.delete()
+      }
+    }
+  }
+
+  /** Says whether nothing changed the wksht from outside. */
+  private fun isAsIs() = !isFresh && file.lastModified() == changed && file.length() == size
+
+  private fun place(part: File, empty: Empty): String? =
     when {
       isFresh -> begin(part)
-      file.lastModified() == changed && file.length() == size -> {
-        erased(part)
+      isAsIs() -> {
+        erased(part, empty)
         into(file, part)
       }
       else -> into(Store.beside(file), part)
@@ -154,26 +182,42 @@ internal class Paper(
     unsaved = null
   }
 
+  /** The empty one that takes a save's place, if one does, and a copy of it that's on the disk. */
+  private data class Empty(val from: File?, val copy: File)
+
+  /** Gives the empty one it was, if all you wrote in this save is erased again. */
+  private fun source(part: File): File? {
+    if (isFresh || Store.written(part)) return null
+    return (blank ?: file).takeIf { it.isFile && !Store.written(it) }
+  }
+
+  private fun empty(part: File): Empty {
+    // Not right over it: a copy that fails halfway would leave neither
+    val its = Empty(from = source(part), copy = File("${part.path}.tmp"))
+    if (its.from == null) return its
+    var isWhole = false
+    try {
+      its.from.copyTo(its.copy, overwrite = true)
+      Store.settle(its.copy)
+      isWhole = true
+    } finally {
+      if (!isWhole) its.copy.delete()
+    }
+    return its
+  }
+
   /**
    * Sees whether all you wrote is erased again.
    *
    * Then the wksht is what it was, to the letter, and not one that only looks the same.
    */
-  private fun erased(part: File) {
-    val isWritten = Store.written(part)
-    if (isWritten && blank == null && !Store.written(file)) {
+  private fun erased(part: File, empty: Empty) {
+    if (Store.written(part) && blank == null && !Store.written(file)) {
       blank = file.copyTo(File.createTempFile("blank", ".pdf", context.cacheDir), overwrite = true)
     }
-    val was = blank ?: file
-    if (isWritten || !was.isFile || Store.written(was)) return
-    // Not right over it: a copy that fails halfway would leave neither
-    val copy = File("${part.path}.tmp")
-    try {
-      was.copyTo(copy, overwrite = true)
-      Store.put(from = copy, to = part)
-    } finally {
-      copy.delete()
-    }
+    val from = source(part) ?: return
+    val its = if (empty.from == from) empty else empty(part)
+    Store.put(from = its.copy, to = part)
   }
 
   /**
@@ -226,5 +270,10 @@ internal class Paper(
   /** Lets go of it. */
   fun close() {
     blank?.delete()
+  }
+
+  private companion object {
+    /** How often the empty one is copied again when the wksht changed meanwhile. */
+    const val TRIES = 3
   }
 }

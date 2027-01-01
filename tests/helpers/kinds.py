@@ -34,7 +34,7 @@ NEEDS = {
     'only on GitHub, and never here',
 }
 # it leaves a part of itself out on Linux, which only Windows can do
-ALSO_WINDOWS = {'unit/pane': ('update',)}
+ALSO_WINDOWS = {'unit/pane': ('update', 'whole')}
 SEVERAL = {  # a program with more than one test in it
     'integration/syncing/sync': ('rounds', 'rules'),
     'smoke/android/install_update_uninstall': (

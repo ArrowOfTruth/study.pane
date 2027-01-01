@@ -103,6 +103,7 @@ internal class ShareActivity : Activity() {
     try {
       part.outputStream().use { from.copyTo(it) }
       if (part.length() == 0L) throw IOException("the file is empty.")
+      Store.settle(part)
       Sync.changed(this, Store.add(this, part, path))
     } finally {
       part.delete()
