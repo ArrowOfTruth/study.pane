@@ -294,6 +294,9 @@ function allNow() {
       const data = sure(all.at(-1)).make();
       if (data !== null) whole(to, data);
       for (const its of all) its.isOver = true;
+      // what's asked for from here on is a new one, and not put with this
+      line.next?.done();
+      line.next = null;
     } catch {
       /* it's tried for as long as the pane is still there */
     }

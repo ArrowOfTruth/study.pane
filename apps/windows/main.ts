@@ -422,7 +422,10 @@ function setUp() {
     app.quit();
   });
   // it goes on from there the next time
-  app.on('before-quit', () => syncing?.stop());
+  app.on('before-quit', () => {
+    syncing?.stop();
+    allNow(); // what was chosen, and a sign-in
+  });
   handle('syncs', () => ({...withTitles(sure(syncing).status()), first: true}));
   handle('syncing', async (e, what, ...a) =>
     syncingAsked(sure(syncing), e, String(what), a),
