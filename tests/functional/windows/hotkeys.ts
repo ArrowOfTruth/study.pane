@@ -46,18 +46,20 @@ export const run: WindowTest['run'] = async t => {
   // The key held down, as a keyboard does it: Windows says it's pressed again
   // and again. One program that stays, so that it answers at once. Each line is
   // what to do, with which key, and for how many ms. It answers with how long it
-  // took. "take" has Windows give the key to that program
+  // took, and, before each repeat, whether Windows had the key as down (1) or up
+  // (0). "take" has Windows give the key to that program
   const held = cp.spawn('pwsh', [
     '-NoProfile',
     '-c',
-    '$k=Add-Type -Name H -PassThru -MemberDefinition \'[DllImport("user32.dll")] public static extern void keybd_event(byte v,byte s,uint f,int e); [DllImport("user32.dll")] public static extern bool RegisterHotKey(IntPtr w,int id,uint m,uint v);\'; while($l=[Console]::In.ReadLine()){ $a,$n,$ms=$l -split " "; $t=0; if($a -in "down","press"){foreach($v in 17,18,16,$n){$k::keybd_event($v,0,0,0)}}; if($a -eq "press"){$w=[Diagnostics.Stopwatch]::StartNew();Start-Sleep -Milliseconds $ms;$t=$w.ElapsedMilliseconds} elseif($a -eq "repeat"){1..8|%{$k::keybd_event($n,0,0,0);Start-Sleep -Milliseconds 30}} elseif($a -eq "take"){$null=$k::RegisterHotKey(0,1,7,$n)}; if($a -in "up","press"){foreach($v in $n,16,18,17){$k::keybd_event($v,0,2,0)}}; [Console]::Out.WriteLine("ok $t") }',
+    '$k=Add-Type -Name H -PassThru -MemberDefinition \'[DllImport("user32.dll")] public static extern void keybd_event(byte v,byte s,uint f,int e); [DllImport("user32.dll")] public static extern bool RegisterHotKey(IntPtr w,int id,uint m,uint v); [DllImport("user32.dll")] public static extern short GetAsyncKeyState(int v);\'; while($l=[Console]::In.ReadLine()){ $a,$n,$ms=$l -split " "; $t=0; $s=""; if($a -in "down","press"){foreach($v in 17,18,16,$n){$k::keybd_event($v,0,0,0)}}; if($a -eq "press"){$w=[Diagnostics.Stopwatch]::StartNew();Start-Sleep -Milliseconds $ms;$t=$w.ElapsedMilliseconds} elseif($a -eq "repeat"){1..8|%{$s+=[int]($k::GetAsyncKeyState($n) -lt 0);$k::keybd_event($n,0,0,0);Start-Sleep -Milliseconds 30}} elseif($a -eq "take"){$null=$k::RegisterHotKey(0,1,7,$n)}; if($a -in "up","press"){foreach($v in $n,16,18,17){$k::keybd_event($v,0,2,0)}}; [Console]::Out.WriteLine("ok $t $s") }',
   ]);
   let answers = '';
   held.stdout.on('data', (d: Buffer) => {
     answers += d.toString();
   });
+  const wasDown = () => [...answers.matchAll(/ok \d+ ([01]+)\r?\n/g)].at(-1);
   const took = () =>
-    [...answers.matchAll(/ok (\d+)\r?\n/g)].map(x => Number(x[1]));
+    [...answers.matchAll(/ok (\d+) ([01]*)\r?\n/g)].map(x => Number(x[1]));
   let asked = 0;
   const send = (word: string, key = PLAY, ms = 0) => {
     asked++;
@@ -147,9 +149,18 @@ export const run: WindowTest['run'] = async t => {
   };
   const often = async (times: number, between: () => Promise<unknown>) => {
     const got: number[] = [];
+    // of each hold that counted more than once: what was said, and what Windows
+    // said of the key meanwhile
+    const wrong: string[] = [];
     heard.length = 0;
     for (let n = 0; n < times; n++) {
+      const from = heard.length;
       got.push(await hold(between));
+      const its = heard.slice(from);
+      if (its.length !== 2) {
+        const said = its.map(h => (h.is === 'up' ? `up ${h.ms}` : h.is));
+        wrong.push(`${said.join(', ')}; was down: ${wasDown()?.[1]}`);
+      }
     }
     return {
       more: got.filter(x => x !== 1).length,
@@ -157,6 +168,7 @@ export const run: WindowTest['run'] = async t => {
       downs: count('down'),
       again: count('again'),
       ups: ups().length,
+      wrong,
     };
   };
   const atOnce = await often(5, async () => {
@@ -167,6 +179,19 @@ export const run: WindowTest['run'] = async t => {
     !atOnce.more && atOnce.downs === 5 && !atOnce.again && atOnce.ups === 5,
     'a key that is held, and repeats at once, counts once',
     atOnce,
+  );
+  const beside = await often(10, async () => {
+    send('repeat');
+    const isDone = () => took().length >= asked;
+    while (!isDone()) {
+      isTaken('Ctrl+Alt+Shift+F22');
+      await wait(5);
+    }
+  });
+  say(
+    !beside.more && beside.downs === 10 && beside.ups === 10,
+    'held while other programs take hotkeys and give them back, it counts once',
+    beside,
   );
   const busy = await often(50, async () => {
     send('repeat');
