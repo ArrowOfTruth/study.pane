@@ -116,7 +116,9 @@ export const run: WindowTest['run'] = async t => {
   await picture('2.paused');
   await wait(300);
   say(
-    !fs.existsSync(SETTING) && again === 0,
+    !fs.existsSync(SETTING) &&
+      again === 0 &&
+      !fs.existsSync(path.join(LOCAL, 'backups')),
     'nothing works from the folder while it is being filled',
   );
   s.say = null;
@@ -144,6 +146,25 @@ export const run: WindowTest['run'] = async t => {
 
 /** The start after that: the pane itself, from the new folder. */
 async function opened({app, say, until, byKind, js, calm, shot}: Given) {
+  const nights = path.join(LOCAL, 'backups');
+  const night = await until(
+    () =>
+      fs.existsSync(nights) &&
+      fs.readdirSync(nights).find(n => /^\d{4}\.\d\d\.\d\d$/.test(n)),
+    30_000,
+  );
+  const yours = files().filter(([p]) =>
+    /^[^/]+\/product\/(?:wkshts|notes)\/|^study\.pane\/cloud\.sync\/progress\//.test(
+      p,
+    ),
+  );
+  say(
+    !!night &&
+      yours.length > 0 &&
+      yours.every(([p]) => fs.existsSync(path.join(nights, night, p))),
+    'the first nightly copy has every file of yours, now that all are here',
+    [night, yours.length],
+  );
   const m = await until(() => byKind('main')[0]);
   say(
     !!m &&

@@ -83,6 +83,8 @@ export interface About {
   readonly pause?: number;
   readonly read?: (f: string) => Buffer;
   readonly link?: (from: string, to: string) => Promise<void>;
+  /** Wait until the disk has all of a file. */
+  readonly settle?: (f: string) => Promise<void>;
   /** How much is free on the disk of this folder, in bytes. */
   readonly free?: (at: string) => Promise<number>;
 }
@@ -200,6 +202,7 @@ class Backup {
   readonly pause: number;
   readonly read: NonNullable<About['read']>;
   readonly link: NonNullable<About['link']>;
+  readonly settle: NonNullable<About['settle']>;
   readonly free: NonNullable<About['free']>;
   /** The night that's being made. */
   going: Promise<Night> | null = null;
@@ -214,6 +217,7 @@ class Backup {
     pause = 1000,
     read = f => fs.readFileSync(f),
     link = async (from, to) => fs.promises.link(from, to),
+    settle = settled,
     free = async place => {
       const room = await fs.promises.statfs(place);
       return room.bavail * room.bsize;
@@ -227,6 +231,7 @@ class Backup {
     this.read = read;
     this.#at = at;
     this.link = link;
+    this.settle = settle;
     this.free = free;
   }
 
@@ -511,7 +516,7 @@ class Backup {
     await this.#patient(async () => {
       await fs.promises.writeFile(to, data);
       await fs.promises.utimes(to, time / 1000, time / 1000);
-      await settled(to);
+      await this.settle(to);
     });
   }
 

@@ -13,7 +13,7 @@ import {
 } from '../../../apps/windows/backup.ts';
 import type {About} from '../../../apps/windows/backup.ts';
 import {KINDS} from '../../../apps/windows/where.ts';
-import {whole} from '../../../apps/windows/whole.ts';
+import {settled, whole} from '../../../apps/windows/whole.ts';
 import type {KindOf} from '../../../apps/windows/courses.ts';
 import {readOwn} from '../../../apps/shared/rules/sure.ts';
 import {PANE, assert, folder, fs, path} from '../../helpers/unit.kit.ts';
@@ -217,6 +217,31 @@ await new Backup({home, own, now: () => ${at(2)}, read: f => {
   assert.deepEqual(all(m, '2027.01.01'), YOURS);
 });
 
+void test('what one that was cut off left is in no night', async t => {
+  const m = made(t);
+  await m.b.run();
+  const left = m.in('half.night', 'kite.101/product/notes/old.notes.md');
+  fs.mkdirSync(path.dirname(left), {recursive: true});
+  fs.writeFileSync(left, 'from a night that was cut off');
+  m.clock.now = at(2);
+  await m.b.run();
+  assert.deepEqual(all(m, '2027.01.02'), YOURS);
+});
+
+void test('a night gets its name only once the disk has each new file in it', async t => {
+  const on: string[] = [];
+  const m: Made = made(t, {
+    settle: async f => {
+      await settled(f);
+      assert.deepEqual(m.nights(), ['half.night']);
+      assert.ok(fs.statSync(f).size > 0);
+      on.push(path.relative(m.in('half.night', ''), f).replaceAll('\\', '/'));
+    },
+  });
+  await m.b.run();
+  assert.deepEqual(on.toSorted(), Object.keys(YOURS).toSorted());
+});
+
 void test('night 31 removes night 1: what only that one had is gone, and what others share stays', async t => {
   const m = made(t);
   const only = 'kite.101/product/notes/lec/2027.01.01/only.notes.md';
@@ -337,7 +362,7 @@ void test('a file or a folder that can not be read is missed at once, and all el
   const {readdir} = fs.promises;
   t.mock.method(fs.promises, 'readdir', async (...a: unknown[]) => {
     if (a[0] === closed) throw failed('EPERM');
-    return Reflect.apply(readdir, fs.promises, a) as unknown;
+    return (await Reflect.apply(readdir, fs.promises, a)) as unknown;
   });
   m.clock.now = at(2);
   assert.deepEqual((await m.b.run()).missed.toSorted(), [
@@ -350,7 +375,10 @@ void test('a file or a folder that can not be read is missed at once, and all el
 
 void test('what goes wrong in the night itself ends it', async t => {
   const m = made(t, {
-    free: async () => Promise.reject(failed('EIO')),
+    free: async () => {
+      await Promise.resolve();
+      throw failed('EIO');
+    },
   });
   await assert.rejects(m.b.run(), /EIO/);
   assert.deepEqual(m.nights(), []);
@@ -572,7 +600,11 @@ void test('what was missed is told, and filled in an hour later: no second night
   m.put(NOTES, 'the next day');
   m.clock.now += AGAIN;
   await again.look();
-  assert.equal(ino(m.in('2027.01.02', NOTES)), was, 'nothing is missed anymore');
+  assert.equal(
+    ino(m.in('2027.01.02', NOTES)),
+    was,
+    'nothing is missed anymore',
+  );
 });
 
 void test('a folder that was missed is filled in too', async t => {
@@ -584,7 +616,7 @@ void test('a folder that was missed is filled in too', async t => {
     if (isClosed && a[0] === path.join(m.home, folderOf.slice(0, -1))) {
       throw failed('EPERM');
     }
-    return Reflect.apply(readdir, fs.promises, a) as unknown;
+    return (await Reflect.apply(readdir, fs.promises, a)) as unknown;
   });
   const n = new Nightly(m.b, path.join(m.own, 'failed.json'), () => {});
   await n.look();
