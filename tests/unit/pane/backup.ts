@@ -620,6 +620,39 @@ void test('what was missed is told, and filled in an hour later: no second night
   );
 });
 
+void test('filling in goes on past a file that a program has open in the night', async t => {
+  let isLocked = true;
+  const m = made(t, {
+    read: from => {
+      if (isLocked && from.endsWith('.pdf')) throw failed('EBUSY');
+      return fs.readFileSync(from);
+    },
+  });
+  isLocked = false;
+  await m.b.run();
+  isLocked = true;
+  m.put(WKSHT, 'newer');
+  m.put(NOTES, 'newer notes');
+  m.clock.now = at(2);
+  assert.equal((await m.b.run()).missed.length, 3);
+  isLocked = false;
+  // Windows refuses to replace a file that's open
+  let open = m.in('2027.01.02', WKSHT);
+  const {rename} = fs.promises;
+  t.mock.method(fs.promises, 'rename', async (from: string, to: string) => {
+    if (to === open) throw failed('EPERM');
+    await rename(from, to);
+  });
+  assert.deepEqual((await m.b.fill()).missed, [WKSHT]);
+  assert.deepEqual(await m.b.missed(), [WKSHT], 'it is written down');
+  assert.equal(m.read('2027.01.02', NOTES), 'newer notes');
+  assert.equal(m.read('2027.01.02', WKSHT), YOURS[WKSHT]);
+  open = '';
+  assert.deepEqual((await m.b.fill()).missed, []);
+  assert.equal(m.read('2027.01.02', WKSHT), 'newer');
+  assert.deepEqual(m.nights(), ['2027.01.01', '2027.01.02']);
+});
+
 void test('a folder that was missed is filled in too', async t => {
   const m = made(t);
   const folderOf = 'tide.102/product/notes/';

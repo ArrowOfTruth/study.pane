@@ -317,9 +317,14 @@ class Backup {
           if (how !== 'new' && how !== 'same') continue;
           const to = path.join(this.#in(night), p);
           await fs.promises.mkdir(path.dirname(to), {recursive: true});
-          // over the one that's there, which the nights before have too
-          await this.#rename(part, to);
-          count++;
+          try {
+            // over the one that's there, which the nights before have too
+            await this.#rename(part, to);
+            count++;
+          } catch (e) {
+            if (!BUSY.has(codeOf(e))) throw e;
+            missed.push(p); // a program has that one open: the next time
+          }
         }
       }
     } finally {
