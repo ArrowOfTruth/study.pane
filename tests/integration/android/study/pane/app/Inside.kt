@@ -2,10 +2,12 @@ package study.pane.app
 
 import android.app.Activity
 import android.app.Instrumentation
+import android.content.ComponentCallbacks
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ActivityInfo
+import android.content.res.Configuration
 import android.graphics.Canvas
 import android.graphics.pdf.PdfDocument
 import android.os.Bundle
@@ -46,6 +48,12 @@ internal class Inside : Instrumentation() {
 
   /** The screens that were made and aren't gone yet. */
   private val there = CopyOnWriteArrayList<Activity>()
+
+  /**
+   * Hears on the main thread each time a screen has a place: once it can be used, and when Android
+   * gives it another one. What looks now and then can miss a place while that thread is busy.
+   */
+  @Volatile var placed: (Activity) -> Unit = {}
 
   /** Who asks the computer for something has this until it's done. */
   private val asking = Any()
@@ -114,7 +122,19 @@ internal class Inside : Instrumentation() {
   override fun callActivityOnCreate(activity: Activity, icicle: Bundle?) {
     there += activity
     super.callActivityOnCreate(activity, icicle)
+    activity.registerComponentCallbacks(
+      object : ComponentCallbacks {
+        override fun onConfigurationChanged(newConfig: Configuration) = placed(activity)
+
+        @Deprecated("Android says so") override fun onLowMemory() = Unit
+      },
+    )
     for ((kind, its) in awaited) if (kind == activity.javaClass) its.complete(activity)
+  }
+
+  override fun callActivityOnResume(activity: Activity) {
+    super.callActivityOnResume(activity)
+    placed(activity)
   }
 
   override fun callActivityOnDestroy(activity: Activity) {
