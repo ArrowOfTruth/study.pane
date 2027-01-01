@@ -247,6 +247,29 @@ void test('a file is copied under the name the pane looks for, never over anothe
     ),
     'one',
   );
+  // another one gets there while it's copied: that one stays, and nothing else
+  const taken = path.join(
+    root,
+    placed(r).replace('lecture.2.pptx', 'lecture.3.pptx'),
+  );
+  const {utimes} = fs.promises;
+  const late = async (...a: Parameters<typeof utimes>) => {
+    fs.writeFileSync(taken, 'theirs');
+    await utimes(...a);
+  };
+  t.mock.method(fs.promises, 'utimes', late, {times: 1});
+  r = first(
+    await add([
+      {id: 2, file: mine('late.pptx', 'three'), what: 'slides', where: at},
+    ]),
+  );
+  assert.deepEqual(r, {
+    id: 2,
+    wrong: "It couldn't be copied: another file came there just now.",
+  });
+  assert.equal(fs.readFileSync(taken, 'utf8'), 'theirs');
+  assert.equal(fs.readdirSync(path.dirname(taken)).length, 3);
+  fs.rmSync(taken);
   const got = await add([
     {
       id: 3,

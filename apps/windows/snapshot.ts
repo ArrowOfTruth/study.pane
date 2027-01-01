@@ -14,6 +14,7 @@ import * as captions from './captions.ts';
 import {answers, scan} from './courses.ts';
 import {Progress} from './progress.ts';
 import {HOME, YOURS} from './where.ts';
+import {whole} from './whole.ts';
 import type {
   Course,
   FoundCourse,
@@ -193,17 +194,7 @@ function write(
     /* the first one */
   }
   if (old.startsWith(start) && old.endsWith(`,${text}\n`)) return false;
-  fs.mkdirSync(path.dirname(file), {recursive: true});
-  const tmp = `${file}.${process.pid}.tmp`;
-  const whole = `${start}${JSON.stringify(new Date().toISOString())},${text}\n`;
-  fs.writeFileSync(tmp, whole);
-  // OneDrive can hold the file for a moment
-  try {
-    fs.renameSync(tmp, file);
-  } catch {
-    fs.rmSync(tmp, {force: true});
-    fs.writeFileSync(file, whole);
-  }
+  whole(file, `${start}${JSON.stringify(new Date().toISOString())},${text}\n`);
   return true;
 }
 

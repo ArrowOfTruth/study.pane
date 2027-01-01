@@ -46,6 +46,7 @@ from typing import Any
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from places import brief, of, some, telling, words
 from where import HOME as ROOT
+from whole_file import whole
 
 LONG, STEP, BEFORE = (
     45,
@@ -231,7 +232,7 @@ class Unit:
         ]
         text = '{\n' + ',\n'.join(rows) + '\n}\n'
         if not self.file.exists() or self.file.read_text(encoding='utf-8') != text:
-            self.file.write_text(text, encoding='utf-8', newline='\n')
+            whole(self.file, text)
 
     def left(self, every: bool = False) -> list[dict[str, Any]]:
         """Return the flashcards still to look for."""

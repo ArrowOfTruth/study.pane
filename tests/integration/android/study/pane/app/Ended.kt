@@ -230,7 +230,11 @@ internal class Ended(private val on: Inside) {
   private fun without() {
     val steady = checkNotNull(its.sheet.model.editablePdfDocument) as Steady
     val real = Its(steady).get<PdfDocument>("real")
-    check(Steady.of(real, needs = listOf("nothing")) == null) { "it does what it can't" }
+    val word = Its(Reflected.PDF_WORD)
+    val were = listOf("field", "found").associateWith(word::find)
+    for ((part, to) in were.keys.zip(listOf("nothing", null))) word.set(part, to = to)
+    check(Steady.of(real) == null) { "it does what it can't" }
+    for ((part, was) in were) word.set(part, to = was)
   }
 
   /**

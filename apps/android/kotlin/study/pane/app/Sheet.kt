@@ -23,8 +23,6 @@ import androidx.pdf.PdfWriteHandle
 import androidx.pdf.R as PdfR
 import androidx.pdf.annotation.AnnotationsView
 import androidx.pdf.annotation.content.PdfAnnotation
-import androidx.pdf.annotation.highlights.InProgressHighlightsView
-import androidx.pdf.annotation.highlights.WetHighlightsViewTouchHandler
 import androidx.pdf.annotation.highlights.models.HighlightState
 import androidx.pdf.ink.EditableDocumentViewModel
 import androidx.pdf.ink.EditablePdfViewerFragment
@@ -66,7 +64,7 @@ internal class Sheet : EditablePdfViewerFragment(), Lasso.Home {
     get() = documentViewModel
 
   override val ink: AnnotationsView?
-    get() = History.find(TYPE, "annotationView", this) as? AnnotationsView
+    get() = History.find(Reflected.MARKS_VIEW, of = this) as? AnnotationsView
 
   /** The screen it's on. A save can still go on once that's gone, and needs it until then. */
   private var home: WkshtActivity? = null
@@ -78,7 +76,7 @@ internal class Sheet : EditablePdfViewerFragment(), Lasso.Home {
    *
    * If a newer one doesn't have it any more, a stroke that waited is written with the pen in use.
    */
-  private val lends: Method? = lends(TYPE)
+  private val lends: Method? = Reflected.PEN_SETTER.takeIf { it.isThere() }?.method()
 
   /** The PDF, as the library is to read and change it. */
   private var steady: Steady? = null
@@ -88,7 +86,7 @@ internal class Sheet : EditablePdfViewerFragment(), Lasso.Home {
   private var pencil: Pencil? = null
 
   /** The same strokes, noted here: for when the library doesn't hand them over. */
-  private val wet by lazy { Wet(its("wetStrokesViewTouchHandler") as WetStrokesViewTouchHandler) }
+  private val wet by lazy { Wet(its(Reflected.PEN_HANDLER) as WetStrokesViewTouchHandler) }
 
   /** Whether some were put on their pages from there. The library's count is wrong since then. */
   private var isGiven = false
@@ -96,9 +94,7 @@ internal class Sheet : EditablePdfViewerFragment(), Lasso.Home {
 
   /** The library's view that has the marks along words until they're on their page. */
   private val lights: Any?
-    get() = ink?.let {
-      History.find(type = AnnotationsView::class.java, field = "inProgressHighlightsView", of = it)
-    }
+    get() = ink?.let { History.find(Reflected.LIGHTS, of = it) }
 
   /** The strokes the eraser leaves, for as long as they may not be on their page yet. */
   private val staying = mutableListOf<Staying>()
@@ -121,7 +117,7 @@ internal class Sheet : EditablePdfViewerFragment(), Lasso.Home {
   /** Whether a save goes on, beside the screen's own work (apply). */
   private var isBeside = false
 
-  private fun its(name: String) = History.get(TYPE, name, this)
+  private fun its(name: Reflected) = History.get(name, of = this)
 
   /** Gives a part of the library's screen. */
   fun <T : View> part(id: Int): T = requireView().findViewById(id)
@@ -182,16 +178,15 @@ internal class Sheet : EditablePdfViewerFragment(), Lasso.Home {
   /** Gives what the library is still finding out for its marks, in the order it began. */
   private fun jobs(): List<Job> {
     val lights = lights ?: return emptyList()
-    val scope = History.find(type = LIGHTS, field = "viewScope", of = lights) as? CoroutineScope
+    val scope = History.find(Reflected.LIGHTS_JOBS, of = lights) as? CoroutineScope
     val all = scope?.run { coroutineContext[Job] }?.children.orEmpty()
     return all.drop(1).toList() // the first is there for as long as the view is
   }
 
   /** Gives the mark the pen is on. */
   private fun mark(lights: Any): Any? {
-    val type = WetHighlightsViewTouchHandler::class.java
-    val marker = History.find(type = LIGHTS, field = "touchHandler", of = lights) ?: return null
-    return History.find(type = type, field = "currentAnnotationId", of = marker)
+    val marker = History.find(Reflected.LIGHTS_HANDLER, of = lights) ?: return null
+    return History.find(Reflected.LIGHT, of = marker)
   }
 
   /** Says whether the library is still to find out if the mark the pen is on began on words. */
@@ -222,17 +217,15 @@ internal class Sheet : EditablePdfViewerFragment(), Lasso.Home {
   }
 
   /** Gives the library's list of the marks that aren't on their page. */
-  private fun marks(lights: Any) =
-    History.get(type = LIGHTS, field = "activeHighlights", of = lights) as Map<*, *>
+  private fun marks(lights: Any) = History.get(Reflected.LIGHTS_ALL, of = lights) as Map<*, *>
 
   /** Follows the stroke that's being written: the eraser has to leave it (Hand). */
   fun stays(): Staying {
-    val inks = WetStrokesViewTouchHandler::class.java
-    val brush = its("wetStrokesViewTouchHandler")
+    val brush = its(Reflected.PEN_HANDLER)
     val lights = checkNotNull(lights)
     val now =
       Staying(
-        ink = History.find(type = inks, field = "currentStrokeId", of = brush),
+        ink = History.find(Reflected.STROKE, of = brush),
         mark = mark(lights),
         marks = marks(lights),
       )
@@ -532,8 +525,8 @@ internal class Sheet : EditablePdfViewerFragment(), Lasso.Home {
     Guard.still(live)
     annotationToolbar.areAnimationsEnabled = false
     @Suppress("UNCHECKED_CAST") // that's what it's a map of
-    val pages = its("strokeIdToPageNumMap") as Map<InProgressStrokeId, Int>
-    val theirs = its("wetStrokesOnFinishedListener") as InProgressStrokesFinishedListener
+    val pages = its(Reflected.STROKE_PAGES) as Map<InProgressStrokeId, Int>
+    val theirs = its(Reflected.STROKES_LISTENER) as InProgressStrokesFinishedListener
     pencil =
       Pencil(
         view = live,
@@ -687,7 +680,7 @@ internal class Sheet : EditablePdfViewerFragment(), Lasso.Home {
     if (!strokes.isIdleNow && wet.isAny()) isGiven = true
     super.onDestroyView()
     // Also when it's over by now, and the library hasn't come to telling it
-    if (states().value?.let(::name) != "Ready") hears()
+    if (states().value?.run { javaClass.name } != Reflected.SAVE_NONE.type) hears()
   }
 
   /**
@@ -706,17 +699,12 @@ internal class Sheet : EditablePdfViewerFragment(), Lasso.Home {
   }
 
   /** How a save stands, as the library says it. */
-  private fun states(): StateFlow<*> {
-    val type = EditableDocumentViewModel::class.java
-    return History.get(type = type, field = "_applyEditsStatus", of = model) as StateFlow<*>
-  }
-
-  private fun name(state: Any) = state.javaClass.name.substringAfterLast('$')
+  private fun states(): StateFlow<*> = History.get(Reflected.SAVE_STATE, of = model) as StateFlow<*>
 
   /** Gives what the library says with it when a save is over, or nothing until then. */
   private fun end(state: Any?): Any? {
-    val field = state?.let { ENDS[name(it)] } ?: return null
-    return History.get(type = state.javaClass, field = field, of = state)
+    val said = ENDS.find { it.type == state?.run { javaClass.name } } ?: return null
+    return state?.let { History.get(said, of = it) }
   }
 
   /** Lets go of what it had. */
@@ -725,11 +713,8 @@ internal class Sheet : EditablePdfViewerFragment(), Lasso.Home {
   }
 
   companion object {
-    private val TYPE = EditablePdfViewerFragment::class.java
-    private val LIGHTS = InProgressHighlightsView::class.java
-
     /** How the library says that a save is over, and what it says with it. */
-    private val ENDS = mapOf("Success" to "handle", "Failure" to "error")
+    private val ENDS = listOf(Reflected.SAVE_DONE, Reflected.SAVE_FAILED)
 
     /** What the screen's intent has, when it opens again where you were. */
     const val HIGH: String = "high"
@@ -770,17 +755,6 @@ internal class Sheet : EditablePdfViewerFragment(), Lasso.Home {
         page - (room - size) / 2
       } else {
         (page + spot * size - room / 2).coerceIn(page, page + size - room)
-      }
-
-    /** Finds what tells the library which pen to write with, if it has that. */
-    fun lends(type: Class<*>): Method? =
-      try {
-        type.getDeclaredMethod("updateDrawingMode", AnnotationDrawingMode::class.java).apply {
-          isAccessible = true
-        }
-      } catch (e: NoSuchMethodException) {
-        Log.e("pane", "Google's PDF library changed", e)
-        null
       }
   }
 }

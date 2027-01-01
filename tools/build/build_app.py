@@ -403,7 +403,9 @@ def code(t: Path, jars: list[Path]) -> None:
 def compiled() -> list[Path]:
     """Return what the app's code is compiled with, and its own classes: detekt reads those too.
 
-    It's kept until something it's made from changes.
+    It's kept until something it's made from changes, and then for as long as anyone uses it:
+    another folder of the code may be compiling with it right now. So each use marks it, and only
+    what nobody used for a day goes.
     """
     h = hashlib.sha256(PLATFORM.as_posix().encode() + standards.LOCK.read_bytes())
     for f in sorted(
@@ -422,8 +424,14 @@ def compiled() -> list[Path]:
             jars, res, packages, _, _ = unpack(t)
             resources(t, HERE / 'AndroidManifest.xml', 1, res, packages)
             code(t, jars)
-            for old in sorted(kept.parent.glob('?' * 32), key=lambda f: -f.stat().st_mtime)[1:]:
-                shutil.rmtree(old, ignore_errors=True)
+            day_ago = time.time() - 24 * 60 * 60
+            for old in (*kept.parent.glob('?' * 32), *kept.parent.glob('tmp*')):
+                try:
+                    unused = old.stat().st_mtime < day_ago
+                except FileNotFoundError:  # another run has just removed it
+                    continue
+                if unused:
+                    shutil.rmtree(old, ignore_errors=True)
             new.mkdir()
             for part in ('jars', 'classes'):
                 (t / part).replace(new / part)
@@ -432,6 +440,7 @@ def compiled() -> list[Path]:
             except OSError:  # another run has put the same there meanwhile
                 if not kept.is_dir():
                     raise
+    os.utime(kept)  # used now: the time it was made says nothing about that
     return [PLATFORM, *sorted((kept / 'jars').glob('*.jar')), kept / 'classes']
 
 

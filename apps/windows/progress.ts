@@ -39,6 +39,7 @@ import {
 } from '../shared/rules/sure.ts';
 import {YOURS} from '../shared/rules/yours.ts';
 import type {Kind} from '../shared/rules/yours.ts';
+import {whole} from './whole.ts';
 
 /** A computer's name as a folder name: MY-PC -> my.pc */
 const folderName = (s: string) =>
@@ -46,22 +47,6 @@ const folderName = (s: string) =>
     .toLowerCase()
     .replaceAll(/[^a-z0-9]+/g, '.')
     .replaceAll(/^\.|\.$/g, '') || 'computer';
-
-/**
- * Put a file in place whole, so there's never half of one. OneDrive can hold it
- * for a moment: then it's written over.
- */
-function write(to: string, text: string) {
-  const tmp = `${to}.tmp`;
-  fs.mkdirSync(path.dirname(to), {recursive: true});
-  fs.writeFileSync(tmp, text);
-  try {
-    fs.renameSync(tmp, to);
-  } catch {
-    fs.writeFileSync(to, text);
-    fs.rmSync(tmp, {force: true});
-  }
-}
 
 /** A file of this kind, as text. */
 const said = <D>(kind: Pick<Kind<D, never, never>, 'text'>, d: D) =>
@@ -104,6 +89,8 @@ class Kept<D extends object, C, W> {
   waits: Record<string, W> = {};
   /** A file on this computer that has those too, so none is lost if it stops. */
   safe = '';
+  /** Whether it has them all the time, or only once they couldn't be written. */
+  isAlways = false;
 
   constructor(home: Progress, kind: Kind<D, C, W>) {
     this.home = home;
@@ -118,24 +105,28 @@ class Kept<D extends object, C, W> {
 
   /**
    * Keep what waits in a file in this folder until it's written, and take up
-   * what is still in it. Not for a kind that's saved every few seconds anyway.
+   * what is still in it. A kind that's saved every few seconds anyway goes there
+   * only when it couldn't be written: the pane may be closed before it can.
    */
   keepIn(folder: string) {
-    if (!this.kind.safe) return;
-    this.safe = path.join(folder, this.kind.safe);
+    this.isAlways = !!this.kind.safe;
+    this.safe = path.join(
+      folder,
+      this.kind.safe ?? `${this.kind.what}.unsaved.json`,
+    );
     let text = '';
-    let whole: unknown = null;
+    let its: unknown = null;
     try {
       text = fs.readFileSync(this.safe, 'utf8');
     } catch {
       return;
     }
     try {
-      whole = JSON.parse(text);
+      its = JSON.parse(text);
     } catch {
       /* lines */
     }
-    if (hasFields(whole) && !whole['line']) {
+    if (hasFields(its) && !its['line']) {
       this.waits = readOwn(text);
     } else {
       // the answers' until 2026.12.25: a line for each, and the last one can be
@@ -170,7 +161,7 @@ class Kept<D extends object, C, W> {
     this.waits[course] = this.kind.add(this.waits[course], change);
     if (isFirst) this.home.told();
     try {
-      if (this.safe) write(this.safe, JSON.stringify(this.waits));
+      if (this.isAlways) whole(this.safe, JSON.stringify(this.waits));
       return '';
     } catch (e) {
       return wordsOf(e);
@@ -185,13 +176,22 @@ class Kept<D extends object, C, W> {
     for (const course of Object.keys(this.waits)) {
       try {
         const d = this.own(course);
-        write(this.file(course), said(this.kind, d));
+        whole(this.file(course), said(this.kind, d));
         delete this.waits[course];
       } catch (e) {
         problems.push(`${course}${this.kind.ext}.json: ${wordsOf(e)}`);
       }
     }
-    if (!problems.length && this.safe) fs.rmSync(this.safe, {force: true});
+    if (!this.safe) return problems;
+    if (!problems.length) {
+      fs.rmSync(this.safe, {force: true});
+    } else if (!this.isAlways) {
+      try {
+        whole(this.safe, JSON.stringify(this.waits));
+      } catch (e) {
+        problems.push(`${path.basename(this.safe)}: ${wordsOf(e)}`);
+      }
+    }
     return problems;
   }
   /**
@@ -383,11 +383,11 @@ class Progress {
     const ends = Object.values(YOURS)
       .filter(k => !k.whole)
       .map(k => k.ext);
-    const whole = Object.values(YOURS).flatMap(k =>
+    const shared = Object.values(YOURS).flatMap(k =>
       k.whole ? [k.whole + k.ext] : [],
     );
     const ok = new Set(
-      [...whole, ...courses.flatMap(c => ends.map(e => `${c}${e}`))].map(
+      [...shared, ...courses.flatMap(c => ends.map(e => `${c}${e}`))].map(
         f => `${f}.json`,
       ),
     );
@@ -400,7 +400,7 @@ class Progress {
             f =>
               f.endsWith('.json') &&
               !ok.has(f) &&
-              (whole.some(w => f.startsWith(w)) ||
+              (shared.some(w => f.startsWith(w)) ||
                 courses.some(
                   c =>
                     f.startsWith(`${c}-`) ||

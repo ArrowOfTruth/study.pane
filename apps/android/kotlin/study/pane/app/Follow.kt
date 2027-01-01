@@ -282,7 +282,10 @@ internal object Follow {
         val file = File(folder, "at.${Store.device()}.json")
         val text = JSONObject().put("at", JSONArray(at)).toString()
         if (at.isEmpty() || file.isFile && Store.text(file) == text) return
-        file.writeText(text)
+        val part = File(context.cacheDir, "at.part")
+        part.writeText(text)
+        Store.settle(part)
+        Store.put(from = part, to = file)
         Sync.changed(context, "$LINK/${file.name}")
       } catch (e: IOException) {
         Log.i(TAG, "the computer isn't told where this device is", e)

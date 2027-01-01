@@ -16,6 +16,7 @@ import zlib from 'node:zlib';
 import {named} from './courses.ts';
 import type {KindOf} from './courses.ts';
 import {KINDS as FILE_OF_KINDS} from './where.ts';
+import {copied, wholeNew} from './whole.ts';
 import type {
   Added,
   ChoiceOfKind,
@@ -23,7 +24,7 @@ import type {
   PlaceList,
 } from '../shared/page/pane.ts';
 import type {FoundCourse, FoundItem, Side} from '../shared/rules/list.ts';
-import {codeOf, readOwn, sure, wordsOf} from '../shared/rules/sure.ts';
+import {readOwn, sure, wordsOf} from '../shared/rules/sure.ts';
 
 /** What a file can be. What each part means is said at WHAT. */
 interface What {
@@ -703,12 +704,8 @@ async function target(
 
 /** A copy, or nothing: what couldn't be finished doesn't stay behind. */
 async function copy(from: string, to: string) {
-  fs.mkdirSync(path.dirname(to), {recursive: true});
-  try {
-    await fs.promises.copyFile(from, to, fs.constants.COPYFILE_EXCL);
-  } catch (e) {
-    if (codeOf(e) !== 'EEXIST') fs.rmSync(to, {force: true});
-    throw e;
+  if (!(await copied(from, to))) {
+    throw new Error('another file came there just now');
   }
 }
 const stamp = () =>
@@ -805,12 +802,15 @@ async function put(
     }
   }
   if (made.length) {
-    fs.mkdirSync(list, {recursive: true});
-    fs.writeFileSync(
-      free(device, at => path.join(list, `${at}.json`)),
-      `${JSON.stringify({format: 1, when: new Date().toISOString(), files: made}, null, 1)}\n`,
-      {flag: 'wx'},
-    );
+    const text = `${JSON.stringify({format: 1, when: new Date().toISOString(), files: made}, null, 1)}\n`;
+    // another may take the name just then
+    let isIn = false;
+    while (!isIn) {
+      isIn = wholeNew(
+        free(device, at => path.join(list, `${at}.json`)),
+        text,
+      );
+    }
   }
   return out;
 }

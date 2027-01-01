@@ -2,14 +2,16 @@
 -dontobfuscate
 -dontwarn **
 -keep class study.pane.app.** { *; }
+# Every name in Reflected.kt needs a -keep here, and ReflectedTest sees to it. With -keepclassmembers R8 may
+# still make one class of two, and the name of one of them is gone.
 # reached by name: the wksht screen's pen and finger handling (Hand), and Kotlin's main thread
--keepclassmembers class androidx.pdf.ink.EditablePdfViewerFragment { *; }
+-keep class androidx.pdf.ink.EditablePdfViewerFragment { *; }
 -keep class androidx.pdf.service.PdfDocumentServiceImpl { *; }
 -keep class kotlinx.coroutines.android.** { *; }
 -keep class androidx.ink.** { *; }
 -keep class androidx.pdf.view.annotation.brush.model.BrushSizes { *; }
 # and for Undo, the lasso, and the pens (History, Lasso, Pens)
--keepclassmembers class androidx.pdf.ink.EditableDocumentViewModel { *; }
+-keep class androidx.pdf.ink.EditableDocumentViewModel { *; }
 -keep class androidx.pdf.annotation.history.** { *; }
 -keep class androidx.pdf.annotation.models.KeyedAnnotationRecord* { *; }
 -keep class androidx.pdf.view.annotation.AnnotationToolbarView { *; }
@@ -22,20 +24,22 @@
 -keep class androidx.pdf.ink.WetStrokesViewTouchHandler { *; }
 -keep class androidx.pdf.annotation.repository.** { *; }
 # and for the stroke that stays when the pen's button is pressed in it, on words too (Sheet)
--keepclassmembers class androidx.pdf.annotation.AnnotationsView { *; }
--keepclassmembers class androidx.pdf.annotation.highlights.InProgressHighlightsView { *; }
--keepclassmembers class androidx.pdf.annotation.highlights.WetHighlightsViewTouchHandler { *; }
+-keep class androidx.pdf.annotation.AnnotationsView { *; }
+-keep class androidx.pdf.annotation.highlights.InProgressHighlightsView { *; }
+-keep class androidx.pdf.annotation.highlights.WetHighlightsViewTouchHandler { *; }
+-keep interface androidx.pdf.ink.state.AnnotationDrawingMode
+-keep class androidx.pdf.EditsDraft { *; }
 # and for how a save went that's still going on when the screen is gone (Sheet)
 -keep class androidx.pdf.ink.model.ApplyEditsState* { *; }
 # and for what the pen did during such a save (Hand)
--keepclassmembers class androidx.pdf.ink.PdfContentLayoutTouchListener { *; }
+-keep class androidx.pdf.ink.PdfContentLayoutTouchListener { *; }
 # and for the page it's sent to (Guard)
--keepclassmembers class androidx.pdf.view.PdfView { androidx.pdf.view.DeferredScrollTarget deferredScrollTarget; }
+-keep class androidx.pdf.view.PdfView { androidx.pdf.view.DeferredScrollTarget deferredScrollTarget; }
 # and for a save beside the screen (Saver), which stands in for the PDF
 -keep interface androidx.pdf.EditablePdfDocument { *; }
 -keep interface androidx.pdf.PdfDocument { *; }
 # and for when the program that reads the PDF has ended (Steady)
--keepclassmembers class androidx.pdf.SandboxedPdfDocument { *; }
+-keep class androidx.pdf.SandboxedPdfDocument { *; }
 # what the pen's native code (libgraphics-core.so) looks up by name when it's loaded, and calls.
 # The library asks for it itself, but only through -if rules, which R8 doesn't always follow: once
 # it left most of this out. left_out in build_app.py looks at what came out

@@ -146,8 +146,7 @@ internal class Steady(private val real: SandboxedPdfDocument) : EditablePdfDocum
   /** Opens the last saved file there, always from the start: so nothing goes into it twice. */
   private suspend fun begin(now: PdfDocumentRemote) {
     History.set(
-      type = TYPE,
-      field = WORKS,
+      WORKS,
       of = real,
       to = BatchPdfAnnotationsProcessor(now),
     )
@@ -184,9 +183,9 @@ internal class Steady(private val real: SandboxedPdfDocument) : EditablePdfDocum
       old.context.bindIsolatedService(its, Context.BIND_AUTO_CREATE, name, main, new)
       while (new.documentBinder == null) delay(SHORT)
       val now = new.documentBinder ?: throw DeadObjectException()
-      val file = History.get(TYPE, FILE, real) as ParcelFileDescriptor
-      now.openPdfDocument(file, History.find(TYPE, WORD, real) as? String)
-      History.set(type = TYPE, field = LINE, of = real, to = new)
+      val file = History.get(FILE, of = real) as ParcelFileDescriptor
+      now.openPdfDocument(file, History.find(WORD, of = real) as? String)
+      History.set(LINE, of = real, to = new)
       isIn = true
       left(old)
       old.onServiceConnected(null, now.asBinder()) // what still waits there goes on with this one
@@ -364,8 +363,8 @@ internal class Steady(private val real: SandboxedPdfDocument) : EditablePdfDocum
   /** Hears that all of it is in this file: from now on that's what the library starts with. */
   suspend fun saved(now: ParcelFileDescriptor) {
     turn.withLock {
-      val old = History.get(TYPE, FILE, real) as ParcelFileDescriptor
-      History.set(type = TYPE, field = FILE, of = real, to = now)
+      val old = History.get(FILE, of = real) as ParcelFileDescriptor
+      History.set(FILE, of = real, to = now)
       last?.close()
       last = old
       steps.clear()
@@ -381,17 +380,16 @@ internal class Steady(private val real: SandboxedPdfDocument) : EditablePdfDocum
   companion object {
     /** How many were started, for the name of the next. */
     private val starts = AtomicInteger()
-    private val TYPE = SandboxedPdfDocument::class.java
-    private const val FILE = "fileDescriptor"
-    private const val LINE = "connection"
-    private const val WORKS = "batchPdfAnnotationsProcessor"
-    private const val WORD = "password"
+    private val FILE = Reflected.PDF_FILE
+    private val LINE = Reflected.PDF_LINE
+    private val WORKS = Reflected.PDF_WORKS
+    private val WORD = Reflected.PDF_WORD
 
     /** What the name of a stroke begins with that the screen doesn't know. */
     private const val OTHER = "other."
 
     /** What the library keeps to itself, and this can't do without. */
-    val NEEDS: List<String> = listOf(FILE, LINE, WORKS, WORD)
+    private val NEEDS = listOf(FILE, LINE, WORKS, WORD)
     private const val ENDS = "Android keeps ending what reads the PDF."
 
     /** How often it's tried again when that one ends too. */
@@ -426,9 +424,9 @@ internal class Steady(private val real: SandboxedPdfDocument) : EditablePdfDocum
      * Gives it for this PDF, or nothing when the library has changed since: then the app does
      * without, and only a save after the program ended fails.
      */
-    fun of(document: PdfDocument, needs: List<String> = NEEDS): Steady? {
+    fun of(document: PdfDocument): Steady? {
       val real = document as? SandboxedPdfDocument
-      val lacks = needs - TYPE.declaredFields.map { it.name }.toSet()
+      val lacks = NEEDS.filterNot { it.isThere() }
       if (real != null && lacks.isEmpty()) return Steady(real)
       Log.e("pane", "Google's PDF library changed: $lacks")
       return null

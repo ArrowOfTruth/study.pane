@@ -6,10 +6,12 @@ out of it, is what the virtual tablets test.
 
 import hashlib
 import io
+import os
 import shutil
 import struct
 import sys
 import threading
+import time
 import urllib.request
 import zipfile
 from pathlib import Path
@@ -284,14 +286,29 @@ class Building(Case):
 
     def test_the_classes_are_kept_until_something_changes(self) -> None:
         """The classes are kept until something changes."""
-        for n in ('1' * 32, '2' * 32):
-            (self.folder / 'away/build/compiled' / n).mkdir(parents=True)
         its = build_app.compiled()
         self.assertTrue((its[-1] / 'A.class').exists())
         ran = len(self.programs.ran)
         self.assertEqual(build_app.compiled(), its)
         self.assertEqual(len(self.programs.ran), ran)
-        self.assertEqual(len(list((self.folder / 'away/build/compiled').iterdir())), 2)
+
+    def test_what_another_build_may_be_using_stays(self) -> None:
+        """Only what nobody used for a day goes, also of a build that was ended."""
+        at = self.folder / 'away/build/compiled'
+        used = build_app.compiled()[-1].parent
+        recent, unused, ended, running = at / ('1' * 32), at / ('2' * 32), at / 'tmpa', at / 'tmpb'
+        for folder in (recent, unused, ended, running):
+            folder.mkdir()
+        long_ago = time.time() - 25 * 60 * 60
+        for folder in (used, unused, ended):
+            os.utime(folder, (long_ago, long_ago))
+        build_app.compiled()  # used again, long after it was made
+        self.put('apps/android/kotlin/A.kt')
+        self.instead(build_app, HERE=self.folder / 'apps/android')
+        self.put('apps/android/AndroidManifest.xml')
+        self.put('apps/android/res/values/a.xml')
+        new = build_app.compiled()[-1].parent
+        self.assertEqual(set(at.iterdir()), {used, recent, running, new})
 
     def test_two_that_compile_at_once_both_get_the_classes(self) -> None:
         """Two that compile at once both get the classes: the later one takes the first's."""
