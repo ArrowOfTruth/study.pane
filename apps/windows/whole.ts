@@ -12,9 +12,9 @@ import path from 'node:path';
 import {codeOf} from '../shared/rules/sure.ts';
 
 /**
- * How the name of one that's being written ends. No device ever syncs a name
- * that ends in .tmp (cloud.ts, passed), and this very form is only ours, so
- * what a crash left can be told from anyone else's.
+ * How the name of one that's being written ends. The study pane on the computer
+ * never sends a name that ends in .tmp (cloud.ts, passed), and this very form
+ * is only ours, so what a crash left can be told from anyone else's.
  */
 const OURS = /\.study\.pane\.\d+\.\d+\.tmp$/;
 const LONGEST = 250; // letters: Windows allows 259 to a path in most programs

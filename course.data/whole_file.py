@@ -31,9 +31,9 @@ COUNT = itertools.count(1)
 def ready(to: Path) -> Path:
     """Return a place beside this one that nothing ever had, to write it first.
 
-    No device syncs a name that ends in .tmp. The rest of its end says it's ours, so the study pane
-    can take away what a crash left (apps/windows/whole.ts, OURS). A library that goes by a name's
-    ending has to be told what kind of file it is.
+    The study pane on the computer never sends a name that ends in .tmp. The rest of its end says
+    it's ours, so the study pane can take away what a crash left (apps/windows/whole.ts, OURS). A
+    library that goes by a name's ending has to be told what kind of file it is.
     """
     to = Path(os.path.abspath(to))  # noqa: PTH100 - a link to it stays a link
     while True:

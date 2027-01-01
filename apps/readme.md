@@ -16,4 +16,4 @@ No program of ours writes a file where it is. It's written beside its place, the
 - **Kotlin:** `Store.settle` and `Store.put`, with who waits where in [`android/`](android/readme.md)
 - **Python:** [`course.data/whole_file.py`](../course.data/whole_file.py)
 
-What's beside a file ends in `.study.pane.<program>.<number>.tmp` on a computer. It never syncs, and one that a crash left goes after an hour, as the pane looks through the courses' folder. If a file can't be moved because a program has it open, the old one stays and it's tried again. `tests/unit/tools/test_written_whole.py` refuses a new line that writes a file any other way.
+What's beside a file ends in `.study.pane.<program>.<number>.tmp` on a computer. The pane never sends it to OneDrive, and one that a crash left goes after an hour, as the pane looks through the courses' folder. If a file can't be moved because a program has it open, the old one stays and it's tried again. `tests/unit/tools/test_written_whole.py` refuses a new line that writes a file any other way.
