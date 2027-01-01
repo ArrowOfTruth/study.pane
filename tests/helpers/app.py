@@ -7,7 +7,8 @@ They run on this computer's own Java, with Google's PDF library as the app has i
 unit/android/android/ for the few parts of Android that the rules calculate with. What asks
 Microsoft something gets its answers from a server on this computer (Answers.kt), and has the same
 stand-ins for the device as syncing (android.stand.ins/). What needs a real screen is tested on
-a virtual tablet (tablet.py), and how several devices sync by sync.py.
+a virtual tablet (tablet.py), and how several devices sync by sync.py. Its.kt of the tests inside
+the app needs no tablet, so its test runs here too.
 """
 
 import os
@@ -23,6 +24,7 @@ import standards
 PANE = Path(__file__).resolve().parents[2]
 HERE = PANE / 'tests/unit/android'
 DEVICE = PANE / 'tests/helpers/android.stand.ins'
+ITS = PANE / 'tests/integration/android/study/pane/app/Its.kt'
 REPORTS = os.environ.get('PANE_RAN', '')  # where to write down which ran (every_test.py)
 
 
@@ -33,7 +35,7 @@ def main(*names: str) -> int:
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temporary:
         tests = Path(temporary) / 'tests'
         needs = [junit, *app]
-        sources = sorted(file for at in (HERE, DEVICE) for file in at.rglob('*.kt'))
+        sources = [ITS, *sorted(file for at in (HERE, DEVICE) for file in at.rglob('*.kt'))]
         b.run(*standards.kotlin(sources, needs, tests))
         # the stand-ins come first, or Android's own empty ones would be taken
         classpath = os.pathsep.join(map(str, [tests, *needs]))

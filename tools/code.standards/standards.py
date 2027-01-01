@@ -478,7 +478,10 @@ def detekt(at: Path, files: list[str]) -> list[list[str]]:
     apart = re.compile(
         r'(^|/)tests/(unit/android|integration/syncing|helpers/android\.stand\.ins)/'
     )
-    app_too = re.compile(r'(^|/)tests/(unit/android|helpers/android\.stand\.ins)/')
+    app_too = re.compile(
+        # with the one file of the tests inside the app that one of these tests
+        r'(^|/)tests/((unit/android|helpers/android\.stand\.ins)/|integration/android/.*/Its\.kt$)'
+    )
     sync = re.compile(r'(^|/)tests/(integration/syncing|helpers/android\.stand\.ins)/')
     parts = [
         [file for file, name in all_of.items() if not apart.search(name)],
