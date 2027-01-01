@@ -421,6 +421,14 @@ class Progress {
   /** Some of it just went in a file, and doesn't wait anymore. */
   wrote: () => void = () => {};
 
+  /** What couldn't be saved the last time: the files, by their place in top. */
+  late(top: string) {
+    return Object.values(this.kept)
+      .flatMap(k => [...k.failed].map(c => path.relative(top, k.file(c))))
+      .filter(f => !f.startsWith('..') && !path.isAbsolute(f))
+      .map(f => f.replaceAll('\\', '/'));
+  }
+
   /** readOnly: only to look, so not even this device's folder is made. */
   constructor(dir: string, device: string, old = '', readOnly = false) {
     this.dir = dir;

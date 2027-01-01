@@ -739,6 +739,11 @@ function start() {
             .filter(Boolean),
           // a test's own: many of them share the courses
           at: near && path.join(app.getPath('userData'), 'backups'),
+          // what shows as saved can still wait on this computer only
+          first: async () => {
+            await save();
+            return progress.late(ROOT);
+          },
         }),
         path.join(app.getPath('userData'), 'backup.failed.json'),
         tellSettings,

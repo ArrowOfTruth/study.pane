@@ -16,7 +16,14 @@ import {KINDS} from '../../../apps/windows/where.ts';
 import {settled, whole} from '../../../apps/windows/whole.ts';
 import type {KindOf} from '../../../apps/windows/courses.ts';
 import {readOwn} from '../../../apps/shared/rules/sure.ts';
-import {PANE, assert, folder, fs, path} from '../../helpers/unit.kit.ts';
+import {
+  PANE,
+  Progress,
+  assert,
+  folder,
+  fs,
+  path,
+} from '../../helpers/unit.kit.ts';
 
 const WKSHT = 'kite.101/product/wkshts/lec/ch.18/kite.101.ch.18.hale.wksht.pdf';
 const NOTES =
@@ -766,4 +773,171 @@ void test('what the pane saves while it is being copied is saved: the copy never
     assert.equal(copy.length, 3e6);
     assert.ok(copy.equals(Buffer.alloc(3e6, copy.subarray(0, 1))), 'whole');
   }
+});
+
+/** Your progress in the courses' folder, and a disk that waits this long. */
+function saving(t: TestContext, m: Made, wait: (f: string) => Promise<void>) {
+  const top = path.join(m.home, 'study.pane/cloud.sync/progress');
+  const {open} = fs.promises;
+  t.mock.method(fs.promises, 'open', async (...a: Parameters<typeof open>) => {
+    const file = await open(...a);
+    const sync = file.sync.bind(file);
+    file.sync = async () => {
+      await wait(String(a[0]));
+      await sync();
+    };
+    return file;
+  });
+  const its = 'study.pane/cloud.sync/progress/devices/pc/kite.101.json';
+  return {
+    p: new Progress(top, 'pc'),
+    its,
+    /** The newest vid in this night's copy. It throws when that's half a file. */
+    last: (night: string) => {
+      const text = m.read(night, its);
+      const {items} = readOwn<{items: object}>(text);
+      return Math.max(...Object.keys(items).map(k => Number(k.slice(4))));
+    },
+  };
+}
+
+void test('a night made while the disk takes what the pane saves has it whole: as before, or as it is now', async t => {
+  const m = made(t);
+  const waits: Array<[file: string, go: () => void]> = [];
+  let isHeld = false;
+  const {p, its, last} = saving(t, m, async f => {
+    if (!isHeld || !f.startsWith(path.join(m.home, its))) return;
+    await new Promise<void>(resolve => {
+      waits.push([f, resolve]);
+    });
+  });
+  const next = async () => {
+    while (!waits.length) {
+      await new Promise<void>(resolve => {
+        setImmediate(resolve);
+      });
+    }
+    return waits.splice(0)[0] ?? assert.fail();
+  };
+  p.change('kite.101', 'vid:1', {done: 'x'});
+  assert.deepEqual(await p.save(), []);
+  isHeld = true;
+  p.change('kite.101', 'vid:2', {done: 'x'});
+  let isSaid = false;
+  const over = (async () => {
+    await p.save();
+    isSaid = true;
+  })();
+  const [, moves] = await next(); // what's in it is waited for
+  const one = await m.b.run();
+  assert.deepEqual([last(one.night), one.missed, isSaid], [1, [], false]);
+  moves();
+  const [, named] = await next(); // and here its name
+  m.clock.now = at(2);
+  const two = await m.b.run();
+  assert.deepEqual([last(two.night), two.missed, isSaid], [2, [], false]);
+  named();
+  await over;
+  for (const night of await m.b.nights()) {
+    const names = Object.keys(all(m, night));
+    assert.ok(!names.some(f => f.includes('.tmp')), 'nothing that is halfway');
+  }
+});
+
+void test('a night never has an older one than the pane said was saved by the time that it was read', async t => {
+  let said = 0;
+  const least: number[] = [];
+  let its = '';
+  const m = made(t, {
+    read: f => {
+      if (its && f.endsWith(path.normalize(its))) least.push(said);
+      return fs.readFileSync(f);
+    },
+  });
+  let n = 0;
+  const pane = saving(t, m, async () => {
+    n += 1;
+    for (let k = n % 7; k > 0; k--) {
+      await new Promise<void>(resolve => {
+        setImmediate(resolve);
+      });
+    }
+  });
+  ({its} = pane);
+  const {p, last} = pane;
+  let going = true;
+  let did = 0;
+  const change = async () => {
+    did += 1;
+    const now = did;
+    p.change('kite.101', `vid:${now}`, {done: 'x'.repeat(5000)});
+    assert.deepEqual(await p.save(), []);
+    said = Math.max(said, now);
+  };
+  await change();
+  const saves = (async () => {
+    // oxlint-disable-next-line eslint/no-unmodified-loop-condition -- it's over once the nights are made
+    while (going) await change();
+  })();
+  const had: number[] = [];
+  try {
+    for (let day = 1; day <= 12; day++) {
+      m.clock.now = at(day);
+      const {night, missed} = await m.b.run();
+      assert.deepEqual(missed, []);
+      had.push(last(night));
+    }
+  } finally {
+    going = false;
+    await saves;
+  }
+  assert.equal(least.length, 12, 'each was read once');
+  for (const [k, has] of had.entries()) {
+    assert.ok(has >= (least[k] ?? Infinity), `${has} of ${least[k]}`);
+  }
+  assert.ok(said > 12, 'it saved all the while');
+});
+
+void test('what shows as saved, and only waits on this computer, is in the night, or it says that it is missed', async t => {
+  const C = 'kite.101';
+  let p: Progress | null = null;
+  const m = made(t, {
+    first: async () => {
+      await p?.save();
+      return p?.late(m.home) ?? [];
+    },
+  });
+  const pane = new Progress(
+    path.join(m.home, 'study.pane/cloud.sync/progress'),
+    'pc',
+  );
+  p = pane;
+  for (const k of Object.values(pane.kept)) k.keepIn(m.own);
+  const note = async (html: string, n: number) =>
+    pane.kept.notes.keep(C, {
+      key: 'lec/2027-01-19',
+      last: n - 1,
+      note: {html, at: n, saw: {}},
+    });
+  const its = `study.pane/cloud.sync/progress/devices/pc/${C}.notes.json`;
+  assert.equal(await note('one', 1), '', 'the page says Saved');
+  const one = await m.b.run();
+  assert.match(m.read(one.night, its), /"html": "one"/);
+  assert.deepEqual(one.missed, []);
+  // its file can't be written: the night has the one before, and says so
+  const {renameSync} = fs;
+  const locked = t.mock.method(fs, 'renameSync', (a: string, b: string) => {
+    if (b.endsWith(path.normalize(its))) throw failed('EBUSY');
+    renameSync(a, b);
+  });
+  assert.equal(await note('two', 2), '');
+  m.clock.now = at(2);
+  const two = await m.b.run();
+  assert.match(m.read(two.night, its), /"html": "one"/);
+  assert.deepEqual([two.missed, await m.b.missed()], [[its], [its]]);
+  assert.deepEqual((await m.b.fill()).missed, [its], 'still');
+  locked.mock.restore();
+  assert.deepEqual((await m.b.fill()).missed, []);
+  assert.match(m.read(two.night, its), /"html": "two"/);
+  assert.match(m.read(one.night, its), /"html": "one"/);
 });
