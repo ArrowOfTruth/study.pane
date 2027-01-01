@@ -64,6 +64,11 @@ BRANCH = 'refs/heads/release'  # the one branch whose push releases, always at w
 KEEP = 5  # how many releases stay, the new one counted (the human developer, 2026.12.29)
 OWN = re.compile(r'v\d{4}\.\d\d\.\d\d\.\d{4}')  # what a release of the pane is called
 INSTALLER = PANE / 'tools/build/installer'
+MODULES = PANE / 'node_modules'
+LIBRARY = (  # koffi, which the hotkeys ask Windows with: what of it the installed pane needs
+    ('koffi', ('package.json', 'LICENSE*', 'vendor/*/LICENSE*', 'index.js', 'src/**/*.js')),
+    ('@koromix/koffi-win32-x64', ('package.json', 'index.js', '**/*.node')),
+)
 NOTES = """Study Pane for Windows, and its Android app.
 
 - **Windows:** open `study.pane.setup.exe`. Windows may warn that it doesn't know who made it. \
@@ -133,7 +138,7 @@ def changes(
 def named(newer: list[installed.Newer]) -> list[str]:
     """Return the newer parts in words, each with both versions: a line for each place."""
     where = {
-        '': [x for x in newer if x[0] == installed.ELECTRON],
+        '': [x for x in newer if x[0] in (installed.ELECTRON, installed.KOFFI)],
         "The Android app's libraries: ": [x for x in newer if ':' in x[0]],
         'What makes the packages: ': [x for x in newer if x[0] in installed.MAKERS],
     }
@@ -213,11 +218,27 @@ def made() -> dict[str, str]:
     return {'pane': tested.pane(parts=CODE), 'app': tested.builder().fingerprint()}
 
 
-def folder(at: Path, version: str, pane: str, program: Path) -> None:
+def library(app: Path, modules: Path) -> None:
+    """Put koffi beside the pane's code, where Node looks for it.
+
+    Without its own source, its words, and what only other systems need.
+    """
+    for name, wanted in LIBRARY:
+        for what in wanted:
+            found = [f for f in (modules / name).glob(what) if f.is_file()]
+            if not found:
+                sys.exit(f'{name} has no {what}. npm gives the part for Windows only on Windows.')
+            for f in found:
+                to = app / 'node_modules' / f.relative_to(modules)
+                to.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(f, to)
+
+
+def folder(at: Path, version: str, pane: str, program: Path, modules: Path = MODULES) -> None:
     """Make the installed pane, as a folder.
 
-    Electron, and in resources/app/ the pane's code, other people's licenses, and which version it
-    is.
+    Electron, and in resources/app/ the pane's code, the library it has (library()), other
+    people's licenses, and which version it is.
     """
     if not (program / 'study.pane.exe').exists():
         sys.exit(f'{program} has no program in it: tools/build/get_program.py gets it.')
@@ -237,6 +258,7 @@ def folder(at: Path, version: str, pane: str, program: Path) -> None:
         n = f.relative_to(PANE)
         (app / n).parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(f, app / n)
+    library(app, modules)  # build_pages.py has npm get it
     shutil.copyfile(PANE / 'license.txt', app / 'license.txt')
     (app / 'package.json').write_text(
         json.dumps(
@@ -517,7 +539,15 @@ def test() -> None:
         (t / 'program/resources/app').mkdir(parents=True)
         (t / 'program/study.pane.exe').write_text('x')
         (t / 'program/resources/app/index.js').write_text('old')
-        folder(t / 'out', '2026.1225.930', 'abc', t / 'program')
+        its, part = ('npm/koffi/', 'npm/@koromix/koffi-win32-x64/')
+        for f in (
+            *(its + n for n in ('package.json', 'LICENSE.txt', 'index.js', 'src/koffi/index.js')),
+            *(its + n for n in ('vendor/a/LICENSE', 'src/koffi/a.cc', 'doc/a.md', 'cnoke.cjs')),
+            *(part + n for n in ('package.json', 'index.js', 'win/koffi.node', 'win/koffi.lib')),
+        ):
+            (t / f).parent.mkdir(parents=True, exist_ok=True)
+            (t / f).write_text('x')
+        folder(t / 'out', '2026.1225.930', 'abc', t / 'program', t / 'npm')
         has = {f.relative_to(t / 'out').as_posix() for f in (t / 'out').rglob('*')}
         app = 'resources/app/'
         assert {
@@ -532,6 +562,9 @@ def test() -> None:
             app + 'built/windows/main.js',
             app + 'apps/shared/kinds.json',
             app + 'notices/readme.md',
+            app + 'apps/windows/hotkeys.process.ts',
+            app + 'node_modules/koffi/src/koffi/index.js',
+            app + 'node_modules/@koromix/koffi-win32-x64/win/koffi.node',
         } <= has, has
         assert not [
             n
@@ -540,7 +573,8 @@ def test() -> None:
             or '/android' in n
             or '/course.data' in n
             or 'signing' in n
-            or n.endswith(('.py', '.map'))
+            or n.endswith(('.py', '.map', '.cc', '.cjs', '.lib'))
+            or '/doc' in n
         ]
         assert (t / 'out/resources/app/index.js').read_text() != 'old'
     said = changes(

@@ -878,12 +878,21 @@ def versions(only: str = '') -> Found:
     return out
 
 
+OF_NPM = ('dependencies', 'devDependencies')  # koffi, which is in the pane, and the checkers
+
+
+def asked_of_npm(said: Mapping[str, Any]) -> dict[str, str]:
+    """Return what a package.json asks for, whatever it's for: {name: version}."""
+    return {name: version for k in OF_NPM for name, version in said.get(k, {}).items()}
+
+
 def checkers() -> list[tuple[str, str, str]]:
     """Give what checks the code (standards.py), and what the tests need, with their versions.
 
+    koffi, which the pane itself has (package.py), comes with npm's.
     [(part, name, version)].
     """
-    node = json.loads((PANE / 'package.json').read_text(encoding='utf-8'))['devDependencies']
+    node = asked_of_npm(json.loads((PANE / 'package.json').read_text(encoding='utf-8')))
     others = json.loads(CHECKERS_LOCK.read_text(encoding='utf-8'))
     return [
         *(('checkers from npm', *x) for x in node.items()),
@@ -1254,7 +1263,7 @@ def npm_lock(asks: str, old: Path) -> dict[str, Any]:
     was = {name: max(there, key=order) for name, there in before.items()}
     program = npm_program()
     names: set[str] = set()
-    more = {str(n) for n in (*json.loads(asks)['devDependencies'], *let)}  # chosen already
+    more = {str(n) for n in (*asked_of_npm(json.loads(asks)), *let)}  # chosen already
     while True:
         names |= more
         with tempfile.TemporaryDirectory() as t:
@@ -1289,8 +1298,8 @@ def npm_checkers(new: list[tuple[str, str, str, str]]) -> None:
     """Take newer checkers from npm, and write down every part of them with its fingerprint."""
     file = PANE / 'package.json'
     said = json.loads(file.read_text(encoding='utf-8'))
-    ours = said['devDependencies']  # the others are raised by `overrides`
-    ours.update({name: version for _, name, _, version in new if name in ours})
+    for ours in (said.get(k, {}) for k in OF_NPM):  # the others are raised by `overrides`
+        ours.update({name: version for _, name, _, version in new if name in ours})
     text = json.dumps(said, indent=2) + '\n'
     lock = json.dumps(npm_lock(text, PANE / 'package-lock.json'), indent=1) + '\n'
     file.write_text(text, encoding='utf-8', newline='\n')

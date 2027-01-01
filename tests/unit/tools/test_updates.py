@@ -952,6 +952,15 @@ class Raising(Started):
         updates.npm_checkers([('checkers from npm', 'glob', '15.0.5', '15.0.17')])
         self.assertEqual(json.loads(file.read_text()), {'devDependencies': {'c8': '1.0.0'}})
 
+    def test_what_is_in_the_pane_is_kept_the_newest_too(self) -> None:
+        """One under dependencies goes up like the checkers, and stays where it is."""
+        its = {'dependencies': {'koffi': '1.0.0'}, 'devDependencies': {'c8': '1.0.0'}}
+        file = self.put('package.json', json.dumps(its))
+        self.assertIn(('checkers from npm', 'koffi', '1.0.0'), updates.checkers())
+        updates.npm_checkers([('checkers from npm', 'koffi', '1.0.0', '1.0.1')])
+        its['dependencies']['koffi'] = '1.0.1'
+        self.assertEqual(json.loads(file.read_text()), its)
+
     def test_it_is_said_when_a_line_can_come_out(self) -> None:
         """Once electron-builder asks for a corrected version itself."""
         for which in ('^8.0.0', '^9.0.0', '~8.0.0', '>=7', '8.0.1', '^7.0.0 || ^8.0.0'):
