@@ -437,7 +437,7 @@ internal class PassTest : Answered() {
   @Test
   fun `changed on both sides, you choose, and nothing is lost`() {
     synced()
-    for ((pick, left) in listOf("mine" to "here", "theirs" to THERE, "both" to THERE)) {
+    for ((pick, left) in listOf("mine" to HERE, "theirs" to THERE, "both" to THERE)) {
       there.files[WKSHT] = "$pick there$MARK"
       anew() // before a sync begins by itself, since both would write what's known
       write(WKSHT, text = "$pick here$MARK")
@@ -450,8 +450,8 @@ internal class PassTest : Answered() {
           context = its.context,
           path = WKSHT,
           pick = pick,
-          here = question.getString("here"),
-          there = question.getString("there"),
+          here = question.getString(HERE),
+          there = question.getString(THERE),
         )
       assertTrue(isTaken)
       synced()
@@ -464,7 +464,9 @@ internal class PassTest : Answered() {
     assertTrue(there.files.values.any { it == "both here$MARK" }, "${there.files}")
   }
 
-  /** Syncs while the disk doesn't take the names in this folder, and then once more when it does. */
+  /**
+   * Syncs while the disk doesn't take the names in this folder, and then once more when it does.
+   */
   private fun without(folder: File, then: () -> Unit) {
     Os.broken = folder
     try {
@@ -492,6 +494,35 @@ internal class PassTest : Answered() {
     Os.waited.clear()
     synced()
     assertEquals(listOf(here(own).parentFile), Os.waited.toList())
+  }
+
+  @Test
+  fun `yours takes the place of OneDrive's only once the disk has the name of the copy of that`() {
+    synced()
+    val theirs = "theirs$MARK"
+    there.files[WKSHT] = theirs
+    anew()
+    write(WKSHT, text = "mine$MARK")
+    val answers = {
+      its.sync()
+      val question = checkNotNull(Asks.all(its.context).optJSONObject(WKSHT))
+      val isTaken =
+        Asks.answer(
+          context = its.context,
+          path = WKSHT,
+          pick = "mine",
+          here = question.getString(HERE),
+          there = question.getString(THERE),
+        )
+      assertTrue(isTaken)
+    }
+    answers()
+    without(Kept.dir(its.context)) {
+      assertEquals(theirs, there.files[WKSHT])
+      answers() // it's asked again, since nothing came of it
+    }
+    assertEquals("mine$MARK", there.files[WKSHT])
+    assertEquals(theirs, Kept.all(its.context).single().file.readText())
   }
 
   @Test
@@ -611,6 +642,7 @@ internal class PassTest : Answered() {
     const val NOTES = "kite.101/product/notes/lec/2026.12.28/a.notes.pdf"
     val NAME = LIST.substringAfterLast('/')
     const val STATE = "onedrive.json"
+    const val HERE = "here"
     const val THERE = "there"
     const val UP = "/up/"
     const val WRITTEN = "written"

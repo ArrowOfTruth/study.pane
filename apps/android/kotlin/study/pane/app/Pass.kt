@@ -499,6 +499,8 @@ internal class Pass(private val context: Context) {
       Kept.ahead(context, part) { copy ->
         Kept.put(context = context, path = path, from = part, theirs = true, copy = copy)
       }
+      // yours goes up over it next, and that's never undone by a crash here
+      Store.settleNames(Kept.dir(context))
     } finally {
       part.delete()
     }
