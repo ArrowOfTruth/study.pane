@@ -158,7 +158,11 @@ class Kept<D extends object, C, W> {
   keep(course: string, change: unknown) {
     if (!this.kind.fits(change)) return "this can't be kept";
     const isFirst = !this.busy;
-    this.waits[course] = this.kind.add(this.waits[course], change);
+    this.waits[course] = this.kind.add(
+      this.waits[course],
+      change,
+      this.home.device,
+    );
     if (isFirst) this.home.told();
     try {
       if (this.isAlways) whole(this.safe, JSON.stringify(this.waits));

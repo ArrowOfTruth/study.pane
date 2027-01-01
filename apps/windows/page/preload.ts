@@ -135,6 +135,8 @@ contextBridge.exposeInMainWorld('pane', {
   keep: async (kind, course, change) => ask('keep', kind, course, change),
   // you stopped for now: put it where the other devices get it. The same
   stopped: async kind => ask('stopped', kind),
+  // a note is in one place at a time here (apart.ts), so none has more of it
+  typedHere: () => {},
   // the address of a card's picture
   picture: async name => ask('picture', name),
   // the part written with the pen, by its place in the course's folder: to

@@ -6,6 +6,7 @@ import type {MapSide, WholeMap} from '../rules/chart.ts';
 import type {DeckList, Mark} from '../rules/deck.ts';
 import type {Keys} from '../rules/keys.ts';
 import type {DeviceFile, List, Piece, Side} from '../rules/list.ts';
+import type {Version} from '../rules/notebook.ts';
 import type {SheetPage} from '../rules/rules.ts';
 
 /** What a page may offer here, beyond a list to mark done. */
@@ -320,6 +321,11 @@ export interface Pane {
   keep: (kind: string, course: string, change: unknown) => Promise<string>;
   /** You stopped for now: put it where the other devices get it. */
   stopped: (kind: string) => Promise<string>;
+  /**
+   * A typed note as this device has it by now, where it can be open in two
+   * places at once: in the app.
+   */
+  typedHere: (course: string, key: string) => Version | undefined;
   /** The address of a flashcard's picture. */
   picture: (name: string) => Promise<string>;
   /** The part of a class's notes that's written with the pen. */

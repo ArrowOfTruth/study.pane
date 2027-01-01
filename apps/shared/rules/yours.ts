@@ -15,7 +15,7 @@
 //   text(d)            the file again. Without it, plain JSON
 //   fits(change)       whether a change is one. What isn't, is never kept
 //   add(waits, change) what waits to be written, with one more change. waits is
-//                      undefined at first
+//                      undefined at first. It can ask for the device, as join
 //   join(d, waits, me) put what waits in this device's file. me: the device.
 //                      Doing it twice is the same as once
 //   both(d, other, me) put another version of this same device's file in it: it
@@ -38,7 +38,7 @@ export interface Kind<D, C, W> {
   readonly parse: (text: string) => D;
   readonly text?: (d: D) => string;
   readonly fits: (change: unknown) => change is C;
-  readonly add: (waits: W | undefined, change: C) => W;
+  readonly add: (waits: W | undefined, change: C, me?: string) => W;
   readonly join: (d: D, waits: W, me: string) => void;
   readonly both: (d: D, other: D, me: string) => void;
   readonly mark: (d: D) => unknown;

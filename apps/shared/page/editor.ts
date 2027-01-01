@@ -7,6 +7,7 @@ import {el, icon, its as targetOf} from './el.ts';
 import {keyTip} from '../rules/keys.ts';
 import * as notebook from '../rules/notebook.ts';
 import {sure} from '../rules/sure.ts';
+import {together} from '../rules/together.ts';
 import type {Course, Side} from '../rules/list.ts';
 import type {Note} from '../rules/notebook.ts';
 
@@ -244,6 +245,11 @@ let later: ReturnType<typeof setTimeout> | 0 = 0;
 let since = 0;
 // unkept: something typed couldn't be kept yet. retry: when it's tried again
 let unkept = false;
+// kept: when this page last put the note in this device's file
+let kept = 0;
+// isFront: what you type goes to this page's window. On Android's split screen
+// a page isn't told otherwise (Typed.kt and MainActivity.kt say it)
+let isFront = true;
 let retry: ReturnType<typeof setTimeout> | 0 = 0;
 /** The page that's typed on, which is there while anything here is used. */
 const sheetNow = () => sure(page, 'the page');
@@ -558,6 +564,121 @@ document.addEventListener('selectionchange', () => {
   }
 });
 
+/** What's typed, as it's kept. */
+const typedNow = () =>
+  page?.textContent.trim() ? clean(sheetNow().innerHTML) : '';
+/** A note's lines. An empty one has one too: you type in it. */
+function linesOf(html: string) {
+  const all = document.createElement('div');
+  all.innerHTML = html || '<div><br></div>';
+  return [...all.childNodes].map(x => lineOf(x));
+}
+const lineOf = (x: Node) => {
+  const all = document.createElement('div');
+  all.append(x.cloneNode(true));
+  return clean(all.innerHTML);
+};
+/** The line the cursor is in: its place among them, or -1. */
+function lineNow(all: readonly Node[]) {
+  const {anchorNode: x, anchorOffset} = selection();
+  if (x && x === page) return Math.min(anchorOffset, all.length - 1);
+  return x ? all.findIndex(y => y.contains(x)) : -1;
+}
+/**
+ * What was only typed on at the end of the line you're in is put there, so the
+ * line stays and the cursor with it. Whether it was.
+ */
+function grows(node: Node | undefined, line: string) {
+  const was = node && lineOf(node);
+  const end = was?.match(/(?:<\/\w+>)+$/)?.[0];
+  const text = node && document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
+  let last: Node | null = null;
+  while (text?.nextNode()) last = text.currentNode;
+  if (!was || !end || !last || !line.endsWith(end)) return false;
+  const before = was.slice(0, -end.length);
+  const more = line.slice(before.length, -end.length);
+  if (!line.startsWith(before) || more.includes('<')) return false;
+  const its = document.createElement('div');
+  its.innerHTML = more;
+  const old = last.nodeValue;
+  last.nodeValue = `${old}${its.textContent}`;
+  const isIt = lineOf(sure(node)) === line;
+  if (!isIt) last.nodeValue = old;
+  return isIt;
+}
+/**
+ * In the Android app, a note can be open in two places. What was typed in the
+ * other one meanwhile comes in here, with what's typed here. The line you're in
+ * stays as it is, and so does the cursor. When more would change in that line
+ * than what's after it though nothing was typed here, all of it waits until you
+ * leave the page, or type on.
+ */
+function meets() {
+  if (!on || !page) return;
+  const n = pane.typedHere(on.c.code, on.key);
+  const its = n && notebook.news({...on, kept}, n);
+  if (!its) return;
+  const nodes = [...page.childNodes];
+  const line = lineNow(nodes);
+  const isHere =
+    isFront && document.hasFocus() && document.activeElement === page;
+  const isTyped = typedNow() !== on.html;
+  const all = together(
+    linesOf(on.html),
+    nodes.map(x => lineOf(x)),
+    linesOf(its.now.html),
+    {knew: its.knew, ...(isHere && isTyped && {stays: line})},
+  );
+  if (!isTyped && line !== -1 && !all.includes(line)) {
+    const at = all.findIndex(
+      x => typeof x === 'string' && grows(nodes[line], x),
+    );
+    if (at !== -1) all[at] = line;
+    else if (isHere) return;
+  }
+  shows(all, nodes, line);
+  Object.assign(on, its.now);
+}
+/** The same while nothing typed here waits to be saved. */
+function comesIn() {
+  if (!on || !page || typedNow() !== on.html) return;
+  meets();
+  // both are in it now, and the other place has only its own
+  if (typedNow() !== on.html) changed();
+}
+/**
+ * Have the page show these lines, by touching only what's new or gone. Where
+ * the cursor is, nothing moves.
+ */
+function shows(
+  all: ReturnType<typeof together>,
+  nodes: readonly ChildNode[],
+  line: number,
+) {
+  const top = () => {
+    const x = nodes[line];
+    return x instanceof Element ? x.getBoundingClientRect().top : 0;
+  };
+  const was = top();
+  const stay = new Set(all);
+  for (const [n, x] of nodes.entries()) {
+    if (!stay.has(n)) x.remove();
+  }
+  let next = sheetNow().firstChild;
+  for (const x of all) {
+    if (typeof x === 'number') {
+      next = sure(nodes[x], 'the line').nextSibling;
+    } else {
+      const made = document.createElement('template');
+      made.innerHTML = live(x);
+      sheetNow().insertBefore(made.content, next);
+    }
+  }
+  if (!sheetNow().firstChild) sheetNow().innerHTML = '<div><br></div>';
+  if (stay.has(line)) {
+    sure(sheetNow().parentElement, 'the paper').scrollTop += top() - was;
+  }
+}
 /**
  * Keep what's typed: on this device now, and with `all`, for the other devices
  * too.
@@ -565,11 +686,14 @@ document.addEventListener('selectionchange', () => {
 function save(all?: boolean) {
   clearTimeout(soon);
   if (!on || !page) return;
-  const html = page.textContent.trim() ? clean(page.innerHTML) : '';
+  if (typedNow() !== on.html) meets();
+  const html = typedNow();
   if (html !== on.html) {
     const last = on.at;
+    const sum = notebook.sum(on.html);
     on.html = html;
     on.at = Math.max(Date.now(), on.at + 1);
+    kept = on.at;
     since ||= Date.now();
     hears.kept(on);
     void told(
@@ -577,6 +701,7 @@ function save(all?: boolean) {
         key: on.key,
         note: {html, at: on.at, saw: on.saw},
         last,
+        sum,
       }),
     );
   }
@@ -686,6 +811,7 @@ function sheet() {
       );
     },
     ondrop: e => e.preventDefault(),
+    onblur: left,
     onfocus: () => {
       // oxlint-disable-next-line typescript/no-deprecated -- the browser's own editing, which nothing takes the place of
       document.execCommand('defaultParagraphSeparator', false, 'div');
@@ -753,6 +879,7 @@ function begin(note: Open) {
   on = note;
   root = null;
   since = 0;
+  kept = 0;
   // what couldn't be kept is tried again, and said if it still can't be
   void stillUnkept();
 }
@@ -762,7 +889,8 @@ async function stillUnkept() {
 }
 /**
  * A newer version from another device shows when nothing here is waiting. What
- * you're typing stays.
+ * you're typing stays. What was typed in another place on this one comes in at
+ * once.
  */
 function takes(n: Note | null | undefined) {
   if (!on || !page) return;
@@ -775,6 +903,8 @@ function takes(n: Note | null | undefined) {
   ) {
     Object.assign(on, n);
     fill();
+  } else {
+    comesIn();
   }
   rule();
 }
@@ -783,6 +913,16 @@ function shut() {
   on = null;
   page = null;
   root = null;
+}
+// Android's own word for it, where a page beside another one hears nothing
+addEventListener('front', e => {
+  isFront = e instanceof CustomEvent && e.detail === true;
+  if (!isFront) left();
+});
+/** You're somewhere else now: what's typed is kept, and what waited comes in. */
+function left() {
+  save();
+  comesIn();
 }
 addEventListener('resize', () => {
   rule();
