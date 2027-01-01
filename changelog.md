@@ -10,6 +10,7 @@ Reason: it corrects what could be lost: the copy of OneDrive's version could be 
 
 ### Added
 
+- Say in Settings how many files the nightly copy misses
 - Keep a copy of what you wrote each night on the computer
 
 ### Fixed
