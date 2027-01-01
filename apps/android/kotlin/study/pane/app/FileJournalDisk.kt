@@ -7,7 +7,6 @@ import java.nio.ByteBuffer
 import java.nio.channels.FileChannel
 import java.nio.file.Files
 import java.nio.file.NoSuchFileException
-import java.nio.file.StandardCopyOption
 import java.nio.file.StandardOpenOption
 
 /**
@@ -64,12 +63,7 @@ internal open class FileJournalDisk(private val settleNames: (File) -> Unit) : J
   }
 
   override fun move(from: File, to: File) {
-    Files.move(
-      from.toPath(),
-      to.toPath(),
-      StandardCopyOption.REPLACE_EXISTING,
-      StandardCopyOption.ATOMIC_MOVE,
-    )
+    Store.put(from = from, to = to)
     to.absoluteFile.parentFile?.let(settleNames)
   }
 
