@@ -297,6 +297,64 @@ void test('a file that is removed meanwhile is left out', async t => {
   assert.ok(!fs.existsSync(m.in('2027.01.01', NOTES)));
 });
 
+void test('the courses’ folder, or one course, goes away meanwhile: no night is made of what is left', async t => {
+  for (const gone of ['', 'kite.101', 'tide.102', 'study.pane']) {
+    for (const after of [1, 2, 3, 4]) {
+      let n = 0;
+      const m: Made = made(t, {
+        read: from => {
+          const data = fs.readFileSync(from);
+          n += 1;
+          if (n === after) {
+            fs.renameSync(path.join(m.home, gone), path.join(m.own, 'away'));
+          }
+          return data;
+        },
+      });
+      await assert.rejects(m.b.run(), /gone/, `${gone} after ${after}`);
+      assert.deepEqual(m.nights(), [], `${gone} after ${after}`);
+    }
+  }
+});
+
+void test('a file or a folder that can not be read is missed at once, and all else is in the night', async t => {
+  let n = 0;
+  let broken = false;
+  const m = made(t, {
+    read: from => {
+      if (broken && from.endsWith(path.basename(WKSHT))) {
+        n += 1;
+        throw failed('UNKNOWN'); // as from a disk that's damaged
+      }
+      return fs.readFileSync(from);
+    },
+  });
+  await m.b.run();
+  broken = true;
+  m.put(DONE, 'newer');
+  const closed = path.join(m.home, 'tide.102/product/notes/lec');
+  const {readdir} = fs.promises;
+  t.mock.method(fs.promises, 'readdir', async (...a: unknown[]) => {
+    if (a[0] === closed) throw failed('EPERM');
+    return Reflect.apply(readdir, fs.promises, a) as unknown;
+  });
+  m.clock.now = at(2);
+  assert.deepEqual((await m.b.run()).missed.toSorted(), [
+    WKSHT,
+    'tide.102/product/notes/lec/',
+  ]);
+  assert.equal(n, 1);
+  assert.deepEqual(all(m, '2027.01.02'), {...YOURS, [DONE]: 'newer'});
+});
+
+void test('what goes wrong in the night itself ends it', async t => {
+  const m = made(t, {
+    free: async () => Promise.reject(failed('EIO')),
+  });
+  await assert.rejects(m.b.run(), /EIO/);
+  assert.deepEqual(m.nights(), []);
+});
+
 void test('a disk without links has a full copy each night, and the room says so', async t => {
   const m = made(t, {
     link: async () => {

@@ -14,7 +14,7 @@
 // every night with it.
 import fs from 'node:fs';
 import path from 'node:path';
-import {Said, codeOf, readOwn, wordsOf} from '../shared/rules/sure.ts';
+import {Said, codeOf, readOwn, sure, wordsOf} from '../shared/rules/sure.ts';
 import {passed} from './syncing/cloud.ts';
 import {KINDS} from './where.ts';
 import {clearIn, settled, whole} from './whole.ts';
@@ -54,8 +54,9 @@ export interface Night {
   readonly night: string;
   readonly files: number;
   /**
-   * The files that were locked, or kept changing. Each is there as it was the
-   * night before, if it was.
+   * The files that were locked, kept changing, or couldn't be read, and the
+   * folders that couldn't be looked through, as "product/notes/". Each is there
+   * as it was the night before, if it was.
    */
   readonly missed: readonly string[];
 }
@@ -100,18 +101,31 @@ async function names(at: string) {
   try {
     return await fs.promises.readdir(at, {withFileTypes: true});
   } catch (e) {
-    if (codeOf(e) === 'ENOENT') return [];
+    if (codeOf(e) === 'ENOENT' || codeOf(e) === 'ENOTDIR') return [];
     throw e;
   }
 }
 
-/** Every file in this folder of top, by its path in top. */
-async function within(top: string, folder: string): Promise<string[]> {
+/**
+ * Every file in this folder of top, by its path in top. closed: gets each
+ * folder that can't be looked through, as "product/notes/".
+ */
+async function within(
+  top: string,
+  folder: string,
+  closed: string[],
+): Promise<string[]> {
   const out: string[] = [];
-  for (const d of await names(path.join(top, folder))) {
+  let has: fs.Dirent[] = [];
+  try {
+    has = await names(path.join(top, folder));
+  } catch {
+    closed.push(`${folder}/`);
+  }
+  for (const d of has) {
     const p = folder ? `${folder}/${d.name}` : d.name;
     if (d.isDirectory()) {
-      out.push(...(await within(top, p)));
+      out.push(...(await within(top, p, closed)));
     } else if (d.isFile() && !passed(d.name)) {
       out.push(p);
     }
@@ -235,8 +249,10 @@ class Backup {
     const made = this.now();
     const night = nightOf(made);
     const before = (await this.nights()).toReversed();
-    const files = await this.#yours();
-    if (!files.length) {
+    const tops = await this.#tops();
+    const closed: string[] = [];
+    const files = await this.#yours(tops, closed);
+    if (!files.length && !closed.length) {
       throw new Said(`There's nothing of yours in ${this.home} to copy.`);
     }
     await fs.promises.mkdir(this.at, {recursive: true});
@@ -245,7 +261,7 @@ class Backup {
     clearIn(this.at, made); // what a crash left of that
     const half = this.#in(HALF);
     await remove(half); // one that was cut off
-    const missed: string[] = [];
+    const missed = [...closed];
     let count = 0;
     try {
       for (const p of files) {
@@ -253,6 +269,10 @@ class Backup {
         if (how === 'missed') missed.push(p);
         if (how !== 'gone') count++;
       }
+      for (const folder of closed) {
+        count += await this.#kept(folder, half, before);
+      }
+      for (const top of tops) this.#stillHas(top);
       await fs.promises.utimes(half, made / 1000, made / 1000); // for stands()
       await this.#rename(half, this.#in(night));
     } catch (e) {
@@ -264,22 +284,52 @@ class Backup {
     return {night, files: count, missed};
   }
 
+  /** Each course's folder, and the pane's own. */
+  async #tops() {
+    const all = await names(this.home);
+    return all.filter(d => d.isDirectory()).map(d => d.name);
+  }
+  /**
+   * The courses' folder can go away meanwhile, such as on a disk that's
+   * unplugged, and one course's too. Then what's left is no night.
+   */
+  #stillHas(top: string) {
+    const at = [this.home, path.join(this.home, top)].find(
+      f => !fs.existsSync(f),
+    );
+    if (at) throw new Said(`${at} is gone, so there's no copy of it.`);
+  }
+
   /** Every file you wrote, by its path in the courses' folder. */
-  async #yours() {
-    const out = await within(this.home, PROGRESS);
+  async #yours(tops: readonly string[], closed: string[]) {
+    const out = await within(this.home, PROGRESS, closed);
     const kinds = places();
-    for (const d of await names(this.home)) {
-      if (!d.isDirectory()) continue;
+    for (const top of tops) {
       for (const p of kinds) {
-        out.push(...(await within(this.home, `${d.name}/${p}`)));
+        out.push(...(await within(this.home, `${top}/${p}`, closed)));
       }
     }
     return out;
   }
 
+  /** What the newest earlier night has of a folder. How many files that is. */
+  async #kept(folder: string, half: string, before: readonly string[]) {
+    for (const night of before) {
+      const its = await within(this.#in(night), folder.slice(0, -1), []);
+      for (const p of its) {
+        const to = path.join(half, p);
+        await fs.promises.mkdir(path.dirname(to), {recursive: true});
+        await this.#again(path.join(this.#in(night), p), p, to);
+      }
+      if (its.length) return its.length;
+    }
+    return 0;
+  }
+
   /**
    * Put one file in the night: as a link to the newest earlier copy, if that's
    * the same, and else as a copy. One that changes meanwhile is copied again.
+   * One that can't be read is missed. What goes wrong in the night ends it.
    */
   async #one(p: string, to: string, before: readonly string[]) {
     const from = path.join(this.home, p);
@@ -295,13 +345,15 @@ class Backup {
     let isGone = false;
     for (let n = 0; n < TRIES; n++) {
       if (n) await this.#wait(n);
+      let data: Buffer;
+      let time: number;
       try {
         isGone = false;
         // In one turn. Windows refuses to replace a file that's open, so the
         // pane couldn't save it if this let go in between: its save waits
         // without giving up its turn, and then this would never close it
         const was = fs.statSync(from, {bigint: true});
-        const data = this.read(from);
+        data = this.read(from);
         const now = fs.statSync(from, {bigint: true});
         const isWhole =
           was.size === now.size &&
@@ -309,18 +361,21 @@ class Backup {
           was.ino === now.ino &&
           BigInt(data.length) === now.size;
         if (!isWhole) continue;
-        if (had && data.equals(await fs.promises.readFile(had))) {
-          await this.#again(had, p, to);
-          return 'same';
-        }
-        await this.#put(to, data, Number(now.mtimeMs));
-        return 'new';
+        time = Number(now.mtimeMs);
       } catch (e) {
-        if (!BUSY.has(codeOf(e))) throw e;
         isGone = codeOf(e) === 'ENOENT';
+        if (isGone) this.#stillHas(sure(p.split('/')[0], 'its course'));
+        if (!BUSY.has(codeOf(e))) break;
+        continue;
       }
+      const its = had && (await fs.promises.readFile(had).catch(() => null));
+      if (had && its && data.equals(its)) {
+        await this.#again(had, p, to);
+        return 'same';
+      }
+      await this.#put(to, data, time);
+      return 'new';
     }
-    await fs.promises.rm(to, {force: true});
     if (isGone && !fs.existsSync(from)) return 'gone';
     if (had) await this.#again(had, p, to);
     return 'missed';
@@ -365,9 +420,11 @@ class Backup {
     if ((await this.free(this.at)) - data.length < SPARE) {
       throw new Said("There isn't enough free space for the nightly copy.");
     }
-    await fs.promises.writeFile(to, data);
-    await fs.promises.utimes(to, time / 1000, time / 1000);
-    await settled(to);
+    await this.#patient(async () => {
+      await fs.promises.writeFile(to, data);
+      await fs.promises.utimes(to, time / 1000, time / 1000);
+      await settled(to);
+    });
   }
 
   /** Keep the newest nights, and never remove the one that was just made. */
@@ -392,7 +449,7 @@ class Backup {
     const seen = new Set<bigint>();
     let size = 0;
     for (const night of await this.nights()) {
-      for (const p of await within(this.#in(night), '')) {
+      for (const p of await within(this.#in(night), '', [])) {
         const f = path.join(this.#in(night), p);
         const s = await fs.promises.stat(f, {bigint: true});
         if (s.nlink > 1n && seen.has(s.ino)) continue;
@@ -416,11 +473,17 @@ class Backup {
   #write(mark: Partial<Mark>) {
     whole(this.#in(MARK), `${JSON.stringify(mark)}\n`);
   }
-  /** Move it. A program that looks for viruses can have it open for a moment. */
   async #rename(from: string, to: string) {
+    await this.#patient(async () => fs.promises.rename(from, to));
+  }
+  /**
+   * Do something in the nights. A program that looks for viruses can have a file
+   * open for a moment, so it's tried a few times.
+   */
+  async #patient(act: () => Promise<void>) {
     for (let n = 1; ; n++) {
       try {
-        await fs.promises.rename(from, to);
+        await act();
         return;
       } catch (e) {
         if (n === TRIES || !BUSY.has(codeOf(e))) throw e;
