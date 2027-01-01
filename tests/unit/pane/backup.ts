@@ -471,19 +471,31 @@ void test('the folder that has the nights stays theirs, whatever is free beside 
   assert.deepEqual(await next.nights(), ['2027.01.01']);
 });
 
-void test('no night is made where OneDrive’s own program would send it up', async t => {
+void test('with the courses in the folder of OneDrive’s own program, the nights are in the pane’s own', async t => {
   const m = made(t);
-  const cloud = (...onedrive: string[]) => new Backup({...m.about, onedrive});
+  const own = folder(t); // the pane's own, which isn't in it
+  // on Windows that's the same folder
+  const cloud = process.platform === 'win32' ? m.own.toUpperCase() : m.own;
+  const b = new Backup({...m.about, own, onedrive: [cloud]});
+  assert.equal(b.at, path.join(own, 'backups'));
+  await b.run();
+  assert.deepEqual(await b.nights(), ['2027.01.01']);
+  assert.equal(
+    fs.readFileSync(path.join(b.at, '2027.01.01', WKSHT), 'utf8'),
+    YOURS[WKSHT],
+  );
+  assert.ok(!fs.existsSync(m.backups), 'nothing is beside the courses');
+  const beside = new Backup({...m.about, onedrive: [`${m.own}.2`, m.home]});
+  assert.equal(beside.at, m.backups, 'a folder beside it, or in it, is fine');
+  // the pane's own folder is in it too: then there's none, and the pane knows why
   const n = new Nightly(
-    // on Windows that's the same folder
-    cloud(process.platform === 'win32' ? m.own.toUpperCase() : m.own),
-    path.join(m.own, 'failed.json'),
+    new Backup({...m.about, onedrive: [cloud]}),
+    path.join(own, 'failed.json'),
     () => {},
   );
   await n.look();
   assert.match(n.trouble, /OneDrive/);
   assert.ok(!fs.existsSync(m.backups));
-  assert.equal(cloud(`${m.own}.2`, m.home).at, m.backups, 'beside it is fine');
 });
 
 void test('the nights are beside the courses, and never in their folder', t => {

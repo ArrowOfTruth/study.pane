@@ -168,20 +168,21 @@ function isOurs(at: string) {
 /**
  * Where the nights are: backups/ beside the courses' folder. With a folder of
  * that name that's someone else's, another name, since old nights are removed
- * from it. The one that has them already stays the one. With the courses at the
- * top of a disk, in the pane's own folder. Never in a folder of OneDrive's own
+ * from it. The one that has them already stays the one. In the pane's own folder
+ * when the courses are at the top of a disk, or in the folder of OneDrive's own
  * program, which would send each night up in full.
  */
 function placeOf(home: string, own: string, onedrive: readonly string[]) {
+  const isSent = (at: string) =>
+    onedrive.some(f => {
+      const rest = path.relative(f, at);
+      return !/^\.\.(?:[\\/]|$)/.test(rest) && !path.isAbsolute(rest);
+    });
   const top = path.dirname(path.resolve(home));
-  const at = top === path.resolve(home) ? own : top;
-  const cloud = onedrive.find(f => {
-    const rest = path.relative(f, at);
-    return !/^\.\.(?:[\\/]|$)/.test(rest) && !path.isAbsolute(rest);
-  });
-  if (cloud !== undefined) {
+  const at = top === path.resolve(home) || isSent(top) ? own : top;
+  if (isSent(at)) {
     throw new Said(
-      `Your courses are in ${cloud}, where OneDrive's program would send the nightly copies up too.`,
+      `${at} is in OneDrive's own folder, where its program would send the nightly copies up too.`,
     );
   }
   const both = ['backups', 'study.pane.backups'].map(n => path.join(at, n));
