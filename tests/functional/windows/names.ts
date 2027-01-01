@@ -3,6 +3,7 @@
 // something else
 import {sure} from '../../../apps/shared/rules/sure.ts';
 import type {BrowserWindow} from 'electron';
+import {crowded} from '../../helpers/crowded.ts';
 import type {WindowTest} from '../../helpers/window.kit.ts';
 
 const LOOK = `(()=>{const seen=e=>{const r=e.getBoundingClientRect();return r.width&&r.height&&getComputedStyle(e).visibility!=='hidden'&&!e.closest('[hidden],[inert]')},all=[...document.querySelectorAll('button,a[href],input,select,textarea,[role=button],[role=slider],[contenteditable]')].filter(seen);
@@ -12,11 +13,9 @@ const LOOK = `(()=>{const seen=e=>{const r=e.getBoundingClientRect();return r.wi
   other:all.filter(e=>e.hasAttribute('aria-label')&&!e.matches('select,input,textarea,[contenteditable]')).map(e=>{const p=s=>s.toLowerCase().replace(/[^\\p{L}\\p{N}+−]+/gu,' ').trim(),c=e.cloneNode(true);c.querySelectorAll('[aria-hidden=true],[hidden],.aloud').forEach(x=>x.remove());const w=document.createTreeWalker(c,4),on=[];while(w.nextNode())on.push(p(w.currentNode.data));return [name(e),...on.filter(x=>!p(name(e)).includes(x))]}).filter(x=>x.length>1),
   dialogs:[...document.querySelectorAll('dialog[open]')].filter(e=>!e.ariaLabel).map(e=>e.outerHTML.slice(0,140))}})()`;
 export const run: WindowTest['run'] = async t => {
-  const {say, calm, until, byKind, js} = t;
+  const {say, calm, until, byKind, js, clock} = t;
   const m = sure(await until(() => byKind('main')[0]), 'the main window');
   await until(async () => js<boolean>(m, "!!document.querySelector('.row')"));
-  await js(m, "show('kite.101','lec','kite.101/lec/ch.18')");
-  await calm();
   const at = async (w: BrowserWindow, what: string) => {
     const r = await js<{
       n: number;
@@ -50,9 +49,18 @@ export const run: WindowTest['run'] = async t => {
     say(!r.dialogs.length, `${what}: what opens over it has a name`, r.dialogs);
     say(r.lang === 'en', `${what}: it says it's in English`, r.lang);
   };
-  await at(m, 'a chapter');
+  // today, whatever day that is, and two days when every course has classes: the
+  // end of a month, with the next one's first days beside it, and February
+  for (const d of ['2027-01-29', '2027-02-02', undefined]) {
+    await clock(m, d, 6);
+    await js(m, "show('kite.101','lec','kite.101/lec/ch.18');draw()");
+    await crowded(t, m);
+    await at(m, `a chapter, ${d ?? 'today'}`);
+    await js(m, "tools.open('calendar')");
+    await crowded(t, m);
+    await at(m, `calendar, ${d ?? 'today'}`);
+  }
   for (const k of [
-    'calendar',
     'cards',
     'study.guide',
     'course.map',
