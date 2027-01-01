@@ -44,6 +44,12 @@ def ready(to: Path) -> Path:
             return part
 
 
+def settle(file: Path) -> None:
+    """Wait until the disk has all of it, and the name it has now."""
+    with file.open('r+b') as f:
+        os.fsync(f.fileno())
+
+
 def move(part: Path, to: Path) -> None:
     """Move it there. A program can have the file there open for a moment, so it's tried again."""
     for n in range(1, TRIES + 1):
@@ -65,9 +71,10 @@ def beside(to: Path | str) -> Generator[Path]:
     part = ready(to)
     try:
         yield part
-        with part.open('r+b') as f:
-            os.fsync(f.fileno())
+        settle(part)
         move(part, to)
+        with contextlib.suppress(PermissionError, FileNotFoundError):  # a program has it just now
+            settle(to)  # its new name: up to then, a crash leaves the one from before
     finally:
         with contextlib.suppress(OSError):  # it's only there if something went wrong
             part.unlink(missing_ok=True)

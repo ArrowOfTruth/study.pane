@@ -1,5 +1,6 @@
 // The one way a file gets into its place, for the whole pane on a computer:
 // written beside it, on the disk for sure, and then moved over it in one step.
+// Its new name is waited for too, so what's saved is still there after a crash.
 // So whatever happens meanwhile, a crash, a full disk, or a program that's
 // stopped by force, the place has the file from before or the new one, whole.
 // The scripts do the same (course.data/whole_file.py), and the Android app
@@ -59,6 +60,26 @@ async function settled(f: string) {
   }
 }
 
+/**
+ * Whether the wait for a name can be left to Windows, which has it on the disk
+ * within seconds by itself: a program has the file open just now, or it's gone
+ * on to another place.
+ */
+const canWait = (e: unknown) => isBusy(e) || codeOf(e) === 'ENOENT';
+/**
+ * Wait until the disk also has the name of a file that was just moved there. Up
+ * to then a crash leaves the one from before, though the new one was called
+ * saved. NTFS writes its moves down in their order, so the disk has all the
+ * earlier ones on it then, too.
+ */
+function named(f: string) {
+  try {
+    settle(f);
+  } catch (e) {
+    if (!canWait(e)) throw e;
+  }
+}
+
 /** Take one away that's not needed anymore, or leave it to clear(). */
 function gone(part: string) {
   try {
@@ -113,6 +134,7 @@ function whole(to: string, data: string | Uint8Array) {
     fs.writeFileSync(part, data);
     settle(part);
     moved(part, to);
+    named(to);
   } finally {
     gone(part); // it's only there if something went wrong
   }
@@ -125,7 +147,9 @@ function wholeNew(to: string, data: string | Uint8Array) {
   try {
     fs.writeFileSync(part, data);
     settle(part);
-    return into(part, to);
+    const isIn = into(part, to);
+    if (isIn) named(to);
+    return isIn;
   } finally {
     gone(part);
   }
@@ -143,7 +167,13 @@ async function copied(from: string, to: string) {
   const part = ready(to);
   try {
     await copy(from, part);
-    return into(part, to);
+    const isIn = into(part, to);
+    if (isIn) {
+      await settled(to).catch((e: unknown) => {
+        if (!canWait(e)) throw e;
+      });
+    }
+    return isIn;
   } finally {
     gone(part);
   }
@@ -185,6 +215,7 @@ export {
   copy,
   into,
   moved,
+  named,
   ready,
   settle,
   settled,

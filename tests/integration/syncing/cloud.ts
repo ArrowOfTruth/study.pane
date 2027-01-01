@@ -11,7 +11,7 @@ import {
   Over,
   Trouble,
 } from '../../../apps/windows/syncing/cloud.ts';
-import {into} from '../../../apps/windows/whole.ts';
+import {OURS, into} from '../../../apps/windows/whole.ts';
 import type {Item, Rules} from '../../../apps/windows/syncing/cloud.ts';
 import {assert, folder, fs, path} from '../../helpers/unit.kit.ts';
 import type {Memory, Stored} from '../../helpers/unit.kit.ts';
@@ -1054,4 +1054,32 @@ void test('an older copy is kept whole on another disk too, where nothing can be
     'b.md',
     'c.md',
   ]);
+});
+
+void test('what came counts as here only once the disk has its name, so a crash never has it seem removed', async t => {
+  const {c, drive, there} = await same(t);
+  for (const n of ['a', 'b', 'd']) {
+    drive.put(`${T}/k/${n}.md`, Buffer.from(`newer ${n}`), later);
+  }
+  const did: string[] = [];
+  const {linkSync, openSync, renameSync} = fs;
+  const isPlace = (f: fs.PathLike) =>
+    String(f).startsWith(c.root) && !OURS.test(String(f));
+  t.mock.method(fs, 'linkSync', (a: fs.PathLike, b: fs.PathLike) => {
+    linkSync(a, b);
+    if (isPlace(b)) did.push('placed');
+  });
+  t.mock.method(fs, 'openSync', (f: fs.PathLike, how: string) => {
+    if (isPlace(f) && how === 'r+') did.push('named');
+    return openSync(f, how);
+  });
+  t.mock.method(fs, 'renameSync', (a: fs.PathLike, b: fs.PathLike) => {
+    if (b === c.at) did.push('known');
+    renameSync(a, b);
+  });
+  await c.run();
+  t.mock.restoreAll();
+  assert.equal(did.filter(x => x === 'placed').length, 3);
+  assert.match(did.join(' '), /^(known )*(placed )+named known( known)*$/);
+  assert.equal(there()['k/d.md'], 'newer d');
 });

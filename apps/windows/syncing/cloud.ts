@@ -17,6 +17,7 @@ import {
   clearIn,
   into,
   moved,
+  named,
   ready,
   settle,
   settled,
@@ -303,6 +304,8 @@ class Cloud {
   stopped = false;
   dirty = false;
   wrote = 0;
+  /** The last one put in its place whose name the disk may not have yet, or ''. */
+  placed = '';
   /** Whether to go again right away. */
   again = false;
   failed: string[] = [];
@@ -393,6 +396,10 @@ class Cloud {
     whole(this.at, JSON.stringify({root, where: this.where, files}));
   }
   write() {
+    // what came counts as here only once the disk has its name too: without the
+    // file it would seem removed here, and would go in OneDrive as well
+    if (this.placed) named(this.placed);
+    this.placed = '';
     whole(this.at, JSON.stringify(this.state));
     this.dirty = false;
   }
@@ -889,6 +896,7 @@ class Cloud {
         let isIn = false;
         try {
           isIn = (!seen || !!had) && into(next, up);
+          if (isIn) this.placed = up;
         } finally {
           if (had && !fs.existsSync(up)) back(had, up);
           fs.rmSync(next, {force: true});
@@ -1416,6 +1424,7 @@ function put(from: string, to: string) {
     if (codeOf(e) !== 'EXDEV') throw e;
     const t = atHand(from, to);
     moved(t, to);
+    named(to);
     fs.rmSync(from);
   }
 }

@@ -59,7 +59,7 @@ class Whole(TestCase):
         to = self.folder / 'new/b.md'
         with mock.patch('os.fsync', waits), mock.patch.object(Path, 'replace', moves):
             whole_file.whole(str(to), 'ä\r\nb\n')
-        self.assertEqual(did, ['waited', 'moved'])
+        self.assertEqual(did, ['waited', 'moved', 'waited'])
         self.assertEqual(to.read_bytes(), 'ä\r\nb\n'.encode())
         whole_file.whole(to, b'\x00\xff')
         self.assertEqual(to.read_bytes(), b'\x00\xff')

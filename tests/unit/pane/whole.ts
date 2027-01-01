@@ -57,14 +57,13 @@ async function heldOpen(t: TestContext, file: string) {
   };
 }
 
-void test('it is on the disk before it is moved into its place', t => {
+void test('it is on the disk before it is moved into its place, and then its name is too', async t => {
   const d = folder(t);
   const to = path.join(d, 'new/a.json');
   const did: string[] = [];
   const {fsyncSync, renameSync} = fs;
   t.mock.method(fs, 'fsyncSync', (n: number) => {
-    assert.ok(!fs.existsSync(to));
-    did.push('waited');
+    did.push(fs.existsSync(to) ? 'named' : 'waited');
     fsyncSync(n);
   });
   t.mock.method(fs, 'renameSync', (a: string, b: string) => {
@@ -74,9 +73,62 @@ void test('it is on the disk before it is moved into its place', t => {
     renameSync(a, b);
   });
   whole(to, 'one');
-  assert.deepEqual(did, ['waited', 'moved']);
+  assert.deepEqual(did, ['waited', 'moved', 'named']);
   assert.equal(fs.readFileSync(to, 'utf8'), 'one');
   assert.deepEqual(fs.readdirSync(path.dirname(to)), ['a.json']);
+  // a new one, and a copy, which has its own way to wait
+  fs.rmSync(to);
+  did.length = 0;
+  assert.equal(wholeNew(to, 'two'), true);
+  assert.deepEqual(did, ['waited', 'named']);
+  const from = path.join(d, 'from');
+  fs.writeFileSync(from, 'three');
+  fs.rmSync(to);
+  const {open} = fs.promises;
+  const opened: string[] = [];
+  t.mock.method(fs.promises, 'open', async (f: string, how: string) => {
+    opened.push(OURS.test(f) ? 'waited' : f);
+    return open(f, how);
+  });
+  assert.equal(await copied(from, to), true);
+  assert.deepEqual(opened, ['waited', to]);
+});
+
+void test("when its name can't be waited for, that's said, unless it's only open just then", async t => {
+  const d = folder(t);
+  const to = path.join(d, 'a.json');
+  const from = path.join(d, 'from');
+  fs.writeFileSync(from, 'copy');
+  const {openSync} = fs;
+  const {open} = fs.promises;
+  const fails = (code: string) => {
+    t.mock.restoreAll();
+    t.mock.method(fs, 'openSync', (f: string, how: string) => {
+      if (f === to && how === 'r+') throw error(code);
+      return openSync(f, how);
+    });
+    t.mock.method(fs.promises, 'open', async (f: string, how: string) => {
+      if (f === to) throw error(code);
+      return open(f, how);
+    });
+  };
+  for (const code of ['EBUSY', 'ENOENT']) {
+    fails(code);
+    whole(to, code);
+    assert.equal(fs.readFileSync(to, 'utf8'), code);
+    fs.rmSync(to);
+    assert.equal(await copied(from, to), true);
+  }
+  fails('EIO');
+  assert.throws(() => {
+    whole(to, 'newer');
+  }, /EIO/);
+  // whole all the same
+  assert.equal(fs.readFileSync(to, 'utf8'), 'newer');
+  fs.rmSync(to);
+  await assert.rejects(copied(from, to), /EIO/);
+  t.mock.restoreAll();
+  assert.deepEqual(fs.readdirSync(d).toSorted(), ['a.json', 'from']);
 });
 
 void test('a full disk, or one that breaks, leaves the one from before, says so, and leaves nothing beside it', async t => {
