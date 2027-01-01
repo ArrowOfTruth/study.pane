@@ -10,6 +10,7 @@ Reason: it corrects what could be lost: the copy of OneDrive's version could be 
 
 ### Fixed
 
+- Count a held hotkey once while another program takes one
 - A global hotkey that you hold down counts once
 - Have OneDrive's version safe on the computer before yours takes its place
 - Keep the old courses folder until the disk has all that came from it
