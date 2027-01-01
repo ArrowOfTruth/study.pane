@@ -7,10 +7,10 @@ package.py names the newer parts in the changelog with it, and offer.py decides 
 there's a reason for a release. Tests, tools, and words aren't in it, so a change to those alone
 changes nothing that's installed.
 
-A part is known by the file that names its version: Electron in get_program.py, Google's and
-JetBrains' libraries in libs.txt, and what only makes the packages (esbuild, Android's build tools)
-in package-lock.json and build_app.py. Those files are found by their names, since they were in
-other folders in older versions.
+A part is known by the file that names its version: Electron in get_program.py, koffi in
+package-lock.json, Google's and JetBrains' libraries in libs.txt, and what only makes the packages
+(esbuild, Android's build tools) in package-lock.json and build_app.py. Those files are found by
+their names, since they were in other folders in older versions.
 """
 
 import hashlib
@@ -33,6 +33,7 @@ SCRIPTS = (  # they say what goes in the packages, and how the pages are put tog
 )
 NAMED = ('get_program.py', 'build_app.py', 'libs.txt', 'package-lock.json')  # who names versions
 ELECTRON = 'Electron'
+KOFFI = 'koffi'  # what the pane asks Windows with, for its hotkeys
 MAKERS = ('esbuild', "Android's build tools", "Android's platform")  # none of it is on a device
 VERSIONS = (  # what in our own files is only the version of a part
     rb"(?m)^VERSION = '[^']+'",
@@ -86,9 +87,10 @@ def of(its: dict[str, bytes]) -> dict[str, str]:
             for m in re.finditer(r'(?m)^([\w.-]+:[\w.-]+):(\S+) ', text):
                 out[m[1]] = m[2]
         elif file == 'package-lock.json':
-            lock = json.loads(text)['packages'].get('node_modules/esbuild')
-            if lock is not None:
-                out[MAKERS[0]] = str(lock['version'])
+            lock = json.loads(text)['packages']
+            for part in (KOFFI, MAKERS[0]):
+                if (found := lock.get(f'node_modules/{part}')) is not None:
+                    out[part] = str(found['version'])
     return out
 
 

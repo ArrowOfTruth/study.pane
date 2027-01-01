@@ -84,4 +84,6 @@ export interface WindowTest {
   readonly run: (t: Given) => Promise<void>;
   /** What the pages' consoles may say here: it's meant to be refused. */
   readonly refused?: RegExp;
+  /** The name of a process that the test ends itself. Any other is a fault. */
+  readonly gone?: string;
 }
