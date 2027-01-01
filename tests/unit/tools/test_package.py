@@ -64,6 +64,17 @@ class Installer(Case):
         self.enterContext(mock.patch.object(package, 'folder', wraps=REAL_FOLDER))
         self.stops('has no program in it', package.folder, self.folder, '1', 'p', self.program)
 
+    def test_the_library_has_to_be_there(self) -> None:
+        """Without its part for Windows there's no installer, or its hotkeys would be poorer."""
+        for f in ('package.json', 'LICENSE.txt', 'vendor/a/LICENSE', 'index.js', 'src/a.js'):
+            self.put(f'npm/koffi/{f}')
+        self.stops(
+            'koffi-win32-x64 has no package.json',
+            package.library,
+            self.folder / 'app',
+            self.folder / 'npm',
+        )
+
     def test_another_electron_builder(self) -> None:
         """Another electron builder."""
         parts, asked = {'packages': {'x': {'integrity': 'y'}}}, list[str]()
