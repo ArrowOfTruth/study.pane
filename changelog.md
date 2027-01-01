@@ -6,6 +6,10 @@ A program writes this from the commits (`tools/release/changelog.py`), so don't 
 
 ## [Unreleased]
 
+Nothing that you would notice.
+
+## [2027.01.01.1404] - 2027-01-01
+
 Reason: the pane itself changed.
 
 ### Changed, and works another way now
@@ -254,7 +258,8 @@ Reason: the pane itself changed.
 - Packages from GitHub, updates only from there, and faster tests
 - The study pane, for Windows and Android
 
-[Unreleased]: https://github.com/ArrowOfTruth/study.pane/compare/v2026.12.31.1816...main
+[Unreleased]: https://github.com/ArrowOfTruth/study.pane/compare/v2027.01.01.1404...main
+[2027.01.01.1404]: https://github.com/ArrowOfTruth/study.pane/compare/v2026.12.31.1816...v2027.01.01.1404
 [2026.12.31.1816]: https://github.com/ArrowOfTruth/study.pane/compare/v2026.12.31.0127...v2026.12.31.1816
 [2026.12.31.0127]: https://github.com/ArrowOfTruth/study.pane/compare/v2026.12.30.0835...v2026.12.31.0127
 [2026.12.30.0835]: https://github.com/ArrowOfTruth/study.pane/compare/v2026.12.27.1938...v2026.12.30.0835
