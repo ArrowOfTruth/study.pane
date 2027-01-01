@@ -76,11 +76,13 @@ internal class Hearing(private val on: Inside) {
 
   /** Sends one, again and again as the computer does, until it's heard. */
   private fun comes(what: String, says: JSONObject, isSo: () -> Boolean) {
+    val sends = mutableListOf<Thread>()
     var tries = 0
     on.wait(what) {
-      if (tries++ % 20 == 0) Thread { send(says) }.start()
+      if (tries++ % 20 == 0) sends += Thread { send(says) }.apply { start() }
       isSo()
     }
+    sends.forEach(Thread::join) // one that's still to be sent would undo what comes after it
   }
 
   /** None of these means anything, and it goes on hearing. */
