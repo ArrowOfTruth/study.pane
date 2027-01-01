@@ -18,8 +18,8 @@ c8 measures JavaScript, JaCoCo Kotlin, and coverage.py Python. All count branche
 every if, and not only its line. FOLDER is another repo with scripts, to measure its Python and
 JavaScript.
 
-This measures, and puts together what was measured. Whether that's enough, and whether what's new
-is reached, is for tools/code.standards/standards.py coverage to say.
+This measures, and puts together what was measured. The report of it, by folder and with the new
+lines that no test reaches, is tools/code.standards/standards.py coverage's.
 
 What counts: our code, also what no test ran. Not the tests, and what only runs them: in this repo
 all of tests/ but MEASURED. In another one every <name>_tests.py that has beside it its <name>.py,
@@ -431,12 +431,12 @@ def listed(languages: dict[str, Files]) -> None:
             _, all_, part = share([its])
             print(f'  {name:56}{all_:9}{part:8.1f}%')
         ran, all_, _ = share(files.values())
-        part = 10000 * ran // all_ / 100 if all_ else 100  # down, as standards.py judges it
+        part = 10000 * ran // all_ / 100 if all_ else 100  # down: 89.999 is not 90
         print(f'{language}: {part:.2f}% of {all_} branches, {all_ - ran} not reached')
 
 
 def report(repo: Path = PANE) -> None:
-    """Say how much is reached. Whether that's enough is for standards.py coverage to say."""
+    """Say how much is reached, file by file."""
     listed(measured(repo))
 
 

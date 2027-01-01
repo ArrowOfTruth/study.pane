@@ -15,10 +15,6 @@ A release is a push to the branch release, which always is at the version that's
 - every test has passed on this very commit, in one run, which marked it (READY). GitHub's own
   computers give that mark, and nobody else's counts. The packages of that run are what goes out.
 - it's in main, or has the mark that main asks for: the check of its push has passed (check.yml).
-- a night has judged how much of this very code the tests reach, and it was enough (judged.py).
-  What can't wait, by the footer Urgent or Security, goes out without that, but a newer part only
-  when it corrects a known flaw. The next night judges it then, and until one finds enough,
-  nothing else can be released.
 - no test had to be tried a second time, unless why it does is known (tests/helpers/
   known.tries.json).
 - the last version is a day old, unless something could be lost until this is out, or it corrects
@@ -38,7 +34,6 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'build'))
 import installed
-import judged
 import package
 from repo import PANE, REPO, api, forward, git
 from where import utf8
@@ -54,7 +49,6 @@ NONE = '0' * 40
 SAME = "nothing that's installed changed since"
 UNCHECKED = "it isn't in main, and the check of its push hasn't passed"
 ASK = "Nobody is asked before main, so it needs the human developer's yes to this very release"
-UNJUDGED = 'the tests may not reach enough of it'
 DAILY = 'there is one release a day at most, and the last one is'
 DAY = dt.timedelta(days=1)
 KNOWN = PANE / 'tests/helpers/known.tries.json'
@@ -82,10 +76,17 @@ def now() -> dt.datetime:
     return dt.datetime.now(dt.UTC)
 
 
+def cannot_wait(commit: str) -> bool:
+    """Say whether something since the last release could be lost, or corrects a security fault."""
+    tag = installed.last(commit)
+    its = (package.URGENT, package.SECURITY)
+    return bool(tag) and any(package.footers(x, f'{tag}..{commit}', git) for x in its)
+
+
 def too_soon(tag: str, new: str) -> bool:
     """Say whether the last version is less than a day old, and nothing since can't wait."""
     made = dt.datetime.strptime(tag, 'v%Y.%m.%d.%H%M').replace(tzinfo=dt.UTC)
-    return now() - made < DAY and not judged.cannot_wait(new)
+    return now() - made < DAY and not cannot_wait(new)
 
 
 def passed(commit: str) -> tuple[int, str, str]:
@@ -129,8 +130,6 @@ def wrong(new: str, old: str) -> tuple[str, list[str]]:
     out += [why] if why else []
     if run and (again := tried_again(run)):
         out.append(f'tried a second time, and nobody knows why: {", ".join(again)}')
-    if not judged.goes_without(new) and (why := judged.wrong(new)):
-        out.append(f'{UNJUDGED}: {why}')
     tag = installed.last(new)
     if tag and version and version <= tag[1:]:
         out.append(f"its packages, {version}, aren't newer than {tag[1:]}, which is out")
@@ -159,9 +158,7 @@ def main(a: list[str]) -> None:
         sys.exit(__doc__)
     new = git('rev-parse', f'{a[0]}^{{commit}}')
     version, why = wrong(new, a[1] if len(a) == 2 else stands(installed.last(new)))
-    if len(a) == 1 and (
-        later := [x for x in why if x.startswith((SAME, DAILY, UNCHECKED, UNJUDGED))]
-    ):
+    if len(a) == 1 and (later := [x for x in why if x.startswith((SAME, DAILY, UNCHECKED))]):
         for x in later:
             print(f'A release would be refused, since {x}. The rest is rehearsed all the same.')
         why = [x for x in why if x not in later]

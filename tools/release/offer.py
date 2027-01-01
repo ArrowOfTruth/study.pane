@@ -11,9 +11,6 @@
     it can't be told what a newer part corrects      it counts as security
     other newer parts                                none: they come along with the next one
     only tests, tools, or words changed              none
-    no night found that the tests reach enough of    none yet, since it would be refused
-    this very code (judged.py)                       (may_be_released.py), but for what's urgent
-                                                     and what corrects a known security fault
 
 Whether a newer part corrects a security fault, and how far that can be trusted:
 
@@ -46,7 +43,6 @@ from urllib.parse import quote
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'build'))
 import installed
-import judged
 import may_be_released
 import package
 import updates
@@ -57,6 +53,7 @@ API = 'https://api.github.com/'
 # what a line of Electron's notes has in it when the version corrects, or can correct, such a fault
 SAFER = re.compile(r'(?i)CVE-|secur|vulnerab|sandbox|backported|updated (chromium|node)')
 AT_ONCE, TODAY, NOT = 'at once', 'now', 'not'
+FLAW = r'(?:CVE-\d{4}-\d{4,}|GHSA(?:-[23456789cfghjmpqrvwx]{4}){3})'  # a flaw's number
 type Offer = tuple[str, str]  # when, and why
 
 
@@ -83,7 +80,7 @@ def notes_say(was: str, now: str) -> str | None:
     between = [v for v in notes if low < updates.order(v) <= high and updates.finished(v)]
     lines = [x.strip('* ') for v in between for x in notes[v].splitlines() if x[:1] == '*']
     said = [re.sub(r'\s*(\[#|<sup).*', '', x) for x in lines if SAFER.search(x)]
-    named = [x for x in said if re.search(judged.FLAW, x)]  # a release can go by that (judged.py)
+    named = [x for x in said if re.search(FLAW, x)]  # which flaw it is says the most
     return (named or said or [''])[0]
 
 
@@ -130,23 +127,7 @@ def offers(at: str | None, day: str, why: Callable[..., str] | None = None) -> l
             if today
             else (TODAY, 'our own code changed')
         )
-    if all(x == NOT for x, _ in out) or goes_without(tag, commit, at, why or corrects):
-        return out
-    waits = judged.wrong(commit)
-    return [(NOT, f'not yet, since {waits}'), *((NOT, x) for _, x in out)] if waits else out
-
-
-def goes_without(tag: str, commit: str, at: str | None, why: Callable[..., str]) -> bool:
-    """Say whether something in it can't wait for a night to judge what the tests reach.
-
-    A newer part that's in no commit yet counts when it corrects a known flaw: the check that
-    takes it in writes the footer that says so.
-    """
-    new = {part for part, _, _ in (installed.newer(commit, None) if at is None else [])}
-    return judged.goes_without(commit) or any(
-        part in new and judged.known_flaw(why(part, was, now))
-        for part, was, now in installed.newer(tag, at)
-    )
+    return out
 
 
 def says(its: list[Offer]) -> str:

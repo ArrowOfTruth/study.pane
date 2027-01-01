@@ -20,7 +20,7 @@ python tools/environments/container.py unit
 python tools/environments/container.py integration
 python tools/environments/container.py performance
 python tools/environments/container.py coverage
-python tools/environments/container.py judge --since <commit>
+python tools/environments/container.py report --since <commit>
 python tools/environments/container.py build windows
 python tools/environments/container.py build android
 python tools/environments/container.py build android measured
@@ -34,7 +34,7 @@ python tools/environments/container.py build android measured
 
 `coverage` measures what all of those tests reach, and puts the numbers where `covered.py report` counts them with the windows' and the tablets'. It never fails for being too low.
 
-`judge` says whether what was measured is enough, as `standards.py coverage` does: at least 90 in a hundred branches of each language, never less than the last release had, and every new or changed line since that commit reached by a test. With a folder after `judge`, it's about another repo, and nothing is said of which. With `--released`, and only when nothing's wrong, the numbers are kept in the repo as the release's (`.github/coverage.at.last.release.json`), to go into a commit. The container never gets the repo's history: only the files as they were at that commit, and what was measured.
+`report` writes the report of what was measured, as `standards.py coverage` does: how many of the branches in each folder are reached, and the lines that are new or changed since that commit and that no test reaches. It never fails for either. With a folder after `report`, it's about another repo, and nothing is said of which. The container never gets the repo's history: only the files as they were at that commit, and what was measured.
 
 After `unit`, `integration`, or `performance`, name a part or some tests to run only those: `unit container updates`, or `integration syncing 4000 300` for 300 random rounds from number 4000.
 

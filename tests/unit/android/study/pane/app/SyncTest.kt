@@ -8,6 +8,7 @@ import android.net.NetworkCapabilities
 import android.os.SystemClock
 import java.io.FileNotFoundException
 import java.io.IOException
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import org.json.JSONObject
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -40,6 +41,19 @@ internal class SyncTest : Answered() {
     Store.file(its.context, WKSHT)?.writeText(text)
     Sync.changed(its.context, WKSHT)
     its.sync()
+  }
+
+  /**
+   * Waits until the sync that was just started is over, if one was. It asks nothing of its own.
+   *
+   * Syncs go one at a time, in the order they came, so the job of a device that isn't signed in is
+   * done only after those before it. Sync.isQueued and Sync.isRunning can't tell: both are false
+   * for a moment while one starts.
+   */
+  private fun over() {
+    val done = CountDownLatch(1)
+    Sync.job(Answers.Disk(folder.resolve("signed out").toFile()), done::countDown)
+    check(done.await(20, TimeUnit.SECONDS)) { "it's still syncing" }
   }
 
   @Test
@@ -122,7 +136,7 @@ internal class SyncTest : Answered() {
       its.asked.clear()
       SystemClock.ahead = TimeUnit.MINUTES.toMillis(minutes)
       Sync.look(its.context)
-      while (Sync.isQueued() || Sync.isRunning) Thread.sleep(5)
+      over()
       its.asked.isNotEmpty()
     }
     assertFalse(looks(0))
