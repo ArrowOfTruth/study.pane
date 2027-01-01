@@ -162,6 +162,33 @@ void test('a program that writes a file where it is, or removes it, changes no n
   assert.deepEqual(all(m, '2027.01.01'), YOURS);
 });
 
+void test('a file dragged out of a night is never one with a night that is made after', async t => {
+  const to = 'kite.101/product/wkshts/lec/ch.18/put.back.wksht.pdf';
+  for (const back of [WKSHT, to, '../elsewhere.pdf']) {
+    const m = made(t);
+    await m.b.run();
+    m.clock.now = at(2);
+    await m.b.run();
+    // as Explorer does on one disk: the file itself moves
+    const f = path.join(m.home, back);
+    fs.rmSync(f, {force: true});
+    fs.renameSync(m.in('2027.01.01', WKSHT), f);
+    for (const day of [3, 4]) {
+      m.clock.now = at(day);
+      await m.b.run();
+    }
+    fs.writeFileSync(f, ''); // a program saves it where it is
+    for (const night of ['2027.01.03', '2027.01.04']) {
+      assert.equal(m.read(night, WKSHT), YOURS[WKSHT], `${back}, ${night}`);
+    }
+    assert.equal(
+      ino(m.in('2027.01.03', WKSHT)),
+      ino(m.in('2027.01.04', WKSHT)),
+      'from then on they share again',
+    );
+  }
+});
+
 void test('ended in the middle: no half night counts, and the next one is whole', async t => {
   const m = made(t);
   await m.b.run();

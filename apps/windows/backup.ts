@@ -310,7 +310,7 @@ class Backup {
           BigInt(data.length) === now.size;
         if (!isWhole) continue;
         if (had && data.equals(await fs.promises.readFile(had))) {
-          await this.#again(had, to);
+          await this.#again(had, p, to);
           return 'same';
         }
         await this.#put(to, data, Number(now.mtimeMs));
@@ -322,14 +322,37 @@ class Backup {
     }
     await fs.promises.rm(to, {force: true});
     if (isGone && !fs.existsSync(from)) return 'gone';
-    if (had) await this.#again(had, to);
+    if (had) await this.#again(had, p, to);
     return 'missed';
   }
 
-  /** An earlier copy once more: a link, or a copy on a disk that has none. */
-  async #again(had: string, to: string) {
+  /**
+   * Whether every name this copy has is in a night. Explorer moves what's
+   * dragged out of one, so that file is then one with the nights it was in, and
+   * a program that saves it where it is changes them too. Nothing can undo that
+   * for those nights, until the file is replaced, as the pane does each time it
+   * saves. But no later night links to it.
+   */
+  async #isOnlyOurs(had: string, p: string) {
+    const its = await fs.promises.stat(had, {bigint: true});
+    let count = 0n;
+    for (const night of await this.nights()) {
+      const s = await fs.promises
+        .stat(path.join(this.#in(night), p), {bigint: true})
+        .catch(() => null);
+      if (s?.ino === its.ino) count++;
+    }
+    return count === its.nlink;
+  }
+
+  /**
+   * An earlier copy once more: a link, or a copy on a disk that has none, and
+   * of one that's also somewhere else.
+   */
+  async #again(had: string, p: string, to: string) {
     await fs.promises.rm(to, {force: true});
     try {
+      if (!(await this.#isOnlyOurs(had, p))) throw new Error('shared');
       await this.link(had, to);
     } catch {
       const {mtimeMs} = await fs.promises.stat(had);
