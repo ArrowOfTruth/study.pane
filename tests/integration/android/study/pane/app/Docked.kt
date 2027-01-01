@@ -9,6 +9,7 @@ import android.view.MotionEvent
 import android.view.View
 import android.webkit.WebView
 import android.widget.TextView
+import androidx.pdf.view.PdfView
 import java.io.File
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -237,7 +238,7 @@ internal class Docked(private val on: Inside) {
     on.wait("both at rest again") { isAtRest(desk) }
   }
 
-  /** No page is sent anywhere, no look at the two waits its turn, and no fit does. */
+  /** No page is sent anywhere, no look at the two waits its turn, no fit does, and no scroll. */
   private fun isAtRest(desk: Desk): Boolean {
     val together = Its(desk.together)
     val isLookWaiting = together.get<Handler>("main").hasCallbacks(together.get<Runnable>("look"))
@@ -245,7 +246,8 @@ internal class Docked(private val on: Inside) {
       !isLookWaiting &&
       Its(desk.side).get<Int>("next") < 0 &&
       !Its(desk.sheet).get<Boolean>("isRising") &&
-      desk.sheet.isSized()
+      desk.sheet.isSized() &&
+      History.find(PdfView::class.java, LATER, checkNotNull(desk.sheet.pdf)) == null
   }
 
   /** A newer copy takes its place, and everything is as it was: the book too. */
@@ -296,7 +298,7 @@ internal class Docked(private val on: Inside) {
     }
     val end = SystemClock.uptimeMillis() + LONGEST
     while (!on.main(isSo) && SystemClock.uptimeMillis() < end) SystemClock.sleep(50)
-    SystemClock.sleep(FITS)
+    rested(desk) // or it's so only for a moment, and something still moves the page
     on.main {
       check(isSo()) {
         val page = desk.sheet.page()
@@ -373,7 +375,7 @@ internal class Docked(private val on: Inside) {
     on.main { checkNotNull(desk.sheet.pdf).run { zoom *= CLOSER } }
     turn(there)
     on.wait("the vid's page, closer") { desk.sheet.page() == 2 }
-    SystemClock.sleep(FITS)
+    rested(desk)
     on.main {
       val place = checkNotNull(desk.lasso.page(2))
       val room = checkNotNull(desk.sheet.pdf).width
@@ -448,12 +450,13 @@ internal class Docked(private val on: Inside) {
     /** How long something may take that has to happen, in ms. */
     private const val LONGEST = 20_000L
 
-    /** Longer than it takes to fit a page (Side), in ms. */
-    private const val FITS = 1400L
     const val FILE = "test.999/source/reading/test/chapters/a.book.pdf"
     private const val HEAD = "Notes"
     const val ID = "key"
     private const val LEFT = "LEFT"
+
+    /** Where the PDF library keeps a page it has yet to go to (Guard). */
+    private const val LATER = "deferredScrollTarget"
 
     /** The page the wksht is left at, from 0. */
     private const val LEFT_AT = 3
