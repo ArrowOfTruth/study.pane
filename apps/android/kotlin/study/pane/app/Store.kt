@@ -168,8 +168,10 @@ internal object Store {
       try {
         part.writeText(text)
         settle(part)
-        val to = mineFile(context, course)
-        synchronized(lock) { put(from = part, to = to) }
+        val to =
+          synchronized(lock) { // a sync could have taken its empty folder away meanwhile
+            mineFile(context, course).also { put(from = part, to = it) }
+          }
         to.parentFile?.let(::settleNames)
       } finally {
         part.delete()
