@@ -180,7 +180,8 @@ interface Tab {
   device: Device;
 }
 
-function tablet(first: Snapshot) {
+/** waiting: what waited already when the app started. */
+function tablet(first: Snapshot, waiting: Record<string, string> = {}) {
   const files: Record<string, string> = {};
   const said: string[] = [];
   const node = (): Shows => ({
@@ -213,7 +214,7 @@ function tablet(first: Snapshot) {
     offered: 0,
     sent: [],
     others: [],
-    waiting: {},
+    waiting,
     newer: '',
     device: {
       tablet: () => true,

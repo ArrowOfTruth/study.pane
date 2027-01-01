@@ -131,7 +131,9 @@ void test('what was typed on while it could not be written is there once, the ne
   page.keep('notes', C, change('<div>ab</div>', 20, 10));
   page.keep('notes', C, change('<div>abc</div>', 30, 20));
   assert.equal(
-    readOwn<Record<string, unknown[]>>(page.waits('notes'))[C]?.length,
+    readOwn<unknown[]>(
+      sure(readOwn<Record<string, string>>(page.waits('notes'))[C]),
+    ).length,
     1,
     "they don't pile up",
   );
@@ -172,6 +174,56 @@ void test('an older try never goes over a newer one', () => {
     readOwn<NotesFile>(sure(t.files[`${C}.notes`])).notes[DAY]?.at,
     30,
   );
+});
+
+void test('what was written just before the app ended is not written twice, after 3 starts either', () => {
+  // one alone, and after another page's in the same note
+  for (const two of [false, true]) {
+    const t = app();
+    t.full = true;
+    const was = t.page();
+    if (two) was.keep('notes', C, change('<div>first</div>', 10));
+    t.page().keep('notes', C, change('<div>second</div>', 20));
+    const waits = was.waits('notes');
+    t.full = false;
+    assert.equal(was.stopped('notes'), '');
+    const once = sure(t.written());
+    for (let n = 0; n < 3; n++) {
+      t.waiting['notes'] = waits; // it ended before it let go of it
+      const next = t.page();
+      const [mine] = next.files('notes', C);
+      assert.equal(notes.parse(sure(mine).text).notes[DAY]?.html, once);
+      assert.equal(next.stopped('notes'), '');
+      assert.deepEqual([t.written(), next.waits('notes')], [once, '']);
+    }
+    // and what's typed on from there takes its place
+    t.waiting['notes'] = waits;
+    const saw = {tab: 20};
+    t.page().keep('notes', C, change(`${once}<div>on</div>`, 30, 20, saw));
+    assert.equal(t.written(), `${once}<div>on</div>`);
+  }
+});
+
+void test('what waits goes under no other text only because it has the same time', () => {
+  const t = app();
+  t.full = true;
+  t.page().keep('notes', C, change('<div>here</div>', 10));
+  const other: NotesFile = {version: 1, course: C, notes: {}};
+  other.notes[DAY] = {html: '<div>hers</div>', at: 10, saw: {}};
+  t.files[`${C}.notes`] = JSON.stringify(other);
+  t.full = false;
+  assert.equal(t.page().stopped('notes'), '');
+  assert.ok(sure(t.written()).includes('here'), t.written());
+  assert.ok(sure(t.written()).includes('hers'), t.written());
+});
+
+void test('what waited when the app ended is written as soon as it starts', () => {
+  const was = app();
+  was.full = true;
+  was.page().keep('progress', C, patch({done: DONE}, 100));
+  const tab = tablet(snapshot({}), was.waiting);
+  assert.equal(itemOf(tab.files[C], V).done, DONE);
+  assert.deepEqual([tab.sent, tab.waiting['progress']], [[C], '']);
 });
 
 void test("one kept late doesn't go over another device's newer one", () => {

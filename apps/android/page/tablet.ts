@@ -470,13 +470,17 @@ setInterval(() => {
     keptHere.stopped(kind);
   }
 }, 180_000);
-// what couldn't be written is tried again soon, also what a page that's closed
-// by now couldn't
-setInterval(() => {
+/**
+ * What couldn't be written is tried again soon, also what a page that's closed
+ * by now couldn't.
+ */
+const again = () => {
   for (const kind of Object.keys(YOURS)) {
     if (keptHere.waits(kind)) keptHere.stopped(kind);
   }
-}, 10_000);
+};
+setInterval(again, 10_000);
+again(); // and what still waited when the app ended
 /**
  * What this app itself has to go with a kind of what's yours. `stamp` changes
  * when it does.

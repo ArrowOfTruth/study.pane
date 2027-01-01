@@ -8,19 +8,31 @@ import {readOwn, sure, wordsOf} from '../../shared/rules/sure.ts';
 import {YOURS} from '../../shared/rules/yours.ts';
 import type {AnyKind} from '../../shared/rules/yours.ts';
 import type {DeviceFile} from '../../shared/rules/list.ts';
-import type {NotesChange} from '../../shared/rules/notebook.ts';
+import type {
+  Note,
+  NotesChange,
+  NotesFile,
+} from '../../shared/rules/notebook.ts';
 import type {YoursDevice} from './device.ts';
 
 declare const device: YoursDevice;
 
 // for each kind, the courses whose changes wait here until you stop
 const unsent: Partial<Record<string, Set<string>>> = {};
-/** What of a kind couldn't be written, by course. */
+/**
+ * What of a kind couldn't be written, by course: each as text, which the app
+ * keeps to the letter and doesn't look into.
+ */
 const held = (kind: string) =>
-  readOwn<Record<string, unknown>>(device.held(kind) || '{}');
+  readOwn<Record<string, string>>(device.held(kind) || '{}');
+/** The same of one course, or nothing. */
+const heldOf = (kind: string, course: string): unknown => {
+  const text = held(kind)[course];
+  return text ? readOwn(text) : undefined;
+};
 const hold = (kind: string, course: string, waits?: unknown) => {
   const all = held(kind);
-  if (waits) all[course] = waits;
+  if (waits) all[course] = JSON.stringify(waits);
   else delete all[course];
   device.hold(kind, Object.keys(all).length ? JSON.stringify(all) : '');
 };
@@ -43,6 +55,26 @@ const after = (
   ];
 };
 /**
+ * Whether this very change is in the file: as it is, or with what was there
+ * before under it (put(), notebook.ts).
+ */
+const isIn = (n: Note | undefined, {note}: NotesChange) =>
+  n?.at === note.at &&
+  (n.html === note.html || n.html.startsWith(`${note.html}<div><br></div>`));
+/**
+ * Those that aren't in the file yet. The app can end, or a write be called
+ * failed, just when they got there and before they're let go of: put there once
+ * more, a text would be in the note twice. They're all written at once, so with
+ * one of them, the ones before it are there too.
+ */
+const notIn = (d: NotesFile, waits: readonly NotesChange[]) =>
+  waits.filter(
+    (c, n) =>
+      !waits.some(
+        (w, m) => m >= n && w.key === c.key && isIn(d.notes[w.key], w),
+      ),
+  );
+/**
  * How what waits comes together, and goes into the file: by each kind's own add
  * and join, as on a computer. Typed notes can't: their add keeps only the
  * newest, so what another page typed meanwhile would be dropped. So their
@@ -54,8 +86,10 @@ const ONE_BY_ONE: Partial<Record<string, Pick<AnyKind, 'add' | 'join'>>> = {
     add: after as AnyKind['add'],
     join: (d, waits, me) => {
       const {add, join} = sure(YOURS['notes'], 'notes');
-      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- its own: add() above gave it
-      for (const c of waits as NotesChange[]) join(d, add(undefined, c), me);
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- its own: add() above gave it, and d is a file of notes
+      for (const c of notIn(d as NotesFile, waits as NotesChange[])) {
+        join(d, add(undefined, c), me);
+      }
     },
   },
 };
@@ -75,7 +109,7 @@ function written(kind: string, course: string) {
 /** The same with what waits to be written in it. */
 function own(kind: string, course: string) {
   const d = written(kind, course);
-  const waits = held(kind)[course];
+  const waits = heldOf(kind, course);
   if (waits) kindOf(kind).join(d, waits, device.name());
   return d;
 }
@@ -85,7 +119,7 @@ function own(kind: string, course: string) {
  */
 function keep(kind: string, course: string, change?: unknown) {
   const its = kindOf(kind);
-  const were = held(kind)[course];
+  const were = heldOf(kind, course);
   let waits = were;
   try {
     if (change) {
