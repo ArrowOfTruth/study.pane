@@ -10,6 +10,7 @@ Reason: it corrects what could be lost: what was saved seconds before Windows cr
 
 ### Fixed
 
+- A global hotkey that you hold down counts once
 - pages: Draw the page again even when a swiped list never stops
 - pages: Draw the page again only once a swiped list has come to rest
 - android: Keep a save whose name the disk doesn't take
