@@ -104,6 +104,9 @@ internal class Pass(private val context: Context) {
     val size = sizeOf(work.down)
     fits(size)
     fetch(pool = pool, down = work.down, size = size, isExtra = false)
+    // what only this device writes never comes again once there's a new one here
+    val own = work.down.keys.filter(Rules::own).mapNotNull { File(root, it).parentFile }
+    if (isReady) own.distinct().filter(File::isDirectory).forEach(Store::settleNames)
     if (isReady) extra(pool, work.extra)
     empty(root)
     count()
@@ -111,8 +114,13 @@ internal class Pass(private val context: Context) {
       val files = if (failed.size == 1) "file" else "files"
       throw IOException("${failed.size} $files couldn't be synced: ${failed.joinToString()}")
     }
-    // everything is here, so what you make here counts from now on
-    if (!isReady) Store.begin(context)
+    // everything is here, so what you make here counts from now on. Only once the disk has all the
+    // names: it has a setting right away, and without this device's progress a new one would begin,
+    // and go up over the one in OneDrive
+    if (!isReady) {
+      Store.settleNames(root)
+      Store.begin(context)
+    }
     return isAgain || !isReady
   }
 
@@ -491,6 +499,8 @@ internal class Pass(private val context: Context) {
       Kept.ahead(context, part) { copy ->
         Kept.put(context = context, path = path, from = part, theirs = true, copy = copy)
       }
+      // yours goes up over it next, and that's never undone by a crash here
+      Store.settleNames(Kept.dir(context))
     } finally {
       part.delete()
     }
