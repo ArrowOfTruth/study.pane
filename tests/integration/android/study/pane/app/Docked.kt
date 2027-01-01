@@ -3,12 +3,15 @@ package study.pane.app
 import android.content.Context
 import android.content.Intent
 import android.graphics.Color
+import android.os.Handler
 import android.os.SystemClock
 import android.view.MotionEvent
 import android.view.View
 import android.webkit.WebView
 import android.widget.TextView
 import java.io.File
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import kotlin.math.abs
 import org.json.JSONArray
 import org.json.JSONObject
@@ -218,11 +221,31 @@ internal class Docked(private val on: Inside) {
 
   private fun book(desk: Desk): Book = checkNotNull(desk.side.film) as Book
 
-  /** Waits until neither is on its way anymore, and what comes of that is done. */
+  /**
+   * Waits until neither is on its way anymore, and nothing that comes of that is still to be done.
+   *
+   * What a page's move sets off is only heard of once it's drawn, so it's asked again after that.
+   */
   private fun rested(desk: Desk) {
-    on.wait(AT_REST) { Its(desk.together).find("sent") == null }
-    SystemClock.sleep(FITS)
-    on.wait("both at rest again") { Its(desk.together).find("sent") == null }
+    on.wait(AT_REST) { isAtRest(desk) }
+    val drawn = CountDownLatch(1)
+    on.main {
+      val pdf = checkNotNull(desk.sheet.pdf)
+      pdf.postOnAnimation { pdf.postOnAnimation { drawn.countDown() } }
+    }
+    check(drawn.await(LONGEST, TimeUnit.MILLISECONDS)) { "nothing was drawn anymore" }
+    on.wait("both at rest again") { isAtRest(desk) }
+  }
+
+  /** No page is sent anywhere, no look at the two waits its turn, and no fit does. */
+  private fun isAtRest(desk: Desk): Boolean {
+    val together = Its(desk.together)
+    val isLookWaiting = together.get<Handler>("main").hasCallbacks(together.get<Runnable>("look"))
+    return together.find("sent") == null &&
+      !isLookWaiting &&
+      Its(desk.side).get<Int>("next") < 0 &&
+      !Its(desk.sheet).get<Boolean>("isRising") &&
+      desk.sheet.isSized()
   }
 
   /** A newer copy takes its place, and everything is as it was: the book too. */
