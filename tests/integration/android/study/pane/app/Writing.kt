@@ -249,7 +249,7 @@ internal class Writing(private val on: Inside) {
       check(!isMoved)
       undo.before {}
       undo.after()
-      Its(undo).call("show", "_canUndo", true)
+      Its(undo).call("show", Reflected.CAN_UNDO, true)
     }
     on.wait("it gives up") { read == null && !undo.isBusy }
     on.main { for ((name, its) in names.zip(had)) Its(model).set(name, its) }

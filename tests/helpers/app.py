@@ -42,7 +42,8 @@ def main(*names: str) -> int:
         which = [f'--select-class=study.pane.app.{name}Test' for name in names]
         return subprocess.run(
             [
-                *(str(b.jdk('java')), *standards.measuring('app'), '-jar', str(junit)),
+                *(str(b.jdk('java')), *standards.measuring('app')),
+                *(f'-Dpane.app={b.HERE}', '-jar', str(junit)),
                 *('execute', '--disable-banner'),
                 '--disable-ansi-colors',
                 *('--class-path', classpath, '--details', 'tree', '--fail-if-no-tests'),

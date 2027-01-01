@@ -12,15 +12,6 @@ Nothing that you would notice.
 
 Reason: the pane itself changed.
 
-### Fixed
-
-- pages: Draw the page again even when a swiped list never stops
-- pages: Draw the page again only once a swiped list has come to rest
-
-## [2027.01.01.1404] - 2027-01-01
-
-Reason: the pane itself changed.
-
 ### Changed, and works another way now
 
 - Ask for a yes at each release, and no longer before main
