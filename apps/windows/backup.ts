@@ -7,6 +7,8 @@
 //     study.pane.json       that the folder is the pane's, when each night was
 //                           made and what it misses, and how much room all take
 //     half.night/           one that's being made, or that's being removed
+//     replaced.night/       one from a clock that was ahead, until the real night
+//                           of that name is there
 // A night is made in half.night, and gets its name only once all of it is there
 // and on the disk. A file that's the same as in the night before is a hard link
 // to that one, so it takes its room once. It's never a link to the file in the
@@ -33,6 +35,7 @@ const MINUTE = 60_000;
 const AGAIN = 60 * MINUTE;
 const PROGRESS = 'study.pane/cloud.sync/progress';
 const HALF = 'half.night';
+const REPLACED = 'replaced.night';
 const MARK = 'study.pane.json';
 const NIGHT = /^\d{4}\.\d\d\.\d\d$/;
 /** What a program that has a file open answers with, and what may soon pass. */
@@ -44,6 +47,12 @@ interface Made {
   readonly at: number;
   /** What's still to be filled in (Night.missed). */
   readonly missed: readonly string[];
+  /**
+   * It was seen to be later than tonight, so the clock was ahead when it was
+   * made. What's in it is older than its name says, and the real one replaces
+   * it.
+   */
+  readonly ahead?: true;
 }
 /** What's written down about all of them. */
 interface Mark {
@@ -252,21 +261,44 @@ class Backup {
 
   /** Whether this night has no copy yet. */
   async due() {
-    return !(await this.nights()).includes(nightOf(this.now()));
+    const night = nightOf(this.now());
+    return !(await this.nights()).includes(night) || this.#isAhead(night);
+  }
+
+  /** Write down which nights are later than tonight (Made.ahead). */
+  async note() {
+    const tonight = nightOf(this.now());
+    const nights = {...this.#mark().nights};
+    let isNew = false;
+    for (const night of await this.nights()) {
+      if (night <= tonight || nights[night]?.ahead) continue;
+      const {mtimeMs} = await fs.promises.stat(this.#in(night));
+      nights[night] = {at: mtimeMs, missed: [], ...nights[night], ahead: true};
+      isNew = true;
+    }
+    if (isNew) this.#write({...this.#mark(), nights});
+  }
+  #isAhead(night: string) {
+    return this.#mark().nights?.[night]?.ahead === true;
   }
 
   /**
-   * The nights up to this one, the newest first. Later ones are from a clock that
-   * was ahead. They aren't used, and aren't removed either.
+   * The nights up to this one, the newest first, and after them those that were
+   * made ahead. Later ones aren't used, and aren't removed either.
    */
   async #upTo(night: string) {
-    return (await this.nights()).filter(n => n <= night).toReversed();
+    const its = (await this.nights()).filter(n => n <= night).toReversed();
+    const {nights} = this.#mark();
+    return [
+      ...its.filter(n => !nights?.[n]?.ahead),
+      ...its.filter(n => nights?.[n]?.ahead),
+    ];
   }
 
   /** When the last night was made, and the room all take. null: there's none. */
   async stands(): Promise<Stands | null> {
     const [night] = await this.#upTo(nightOf(this.now()));
-    if (!night) return null;
+    if (!night || this.#isAhead(night)) return null;
     const mark = this.#mark();
     const made =
       mark.nights?.[night]?.at ??
@@ -340,6 +372,7 @@ class Backup {
   async #make(): Promise<Night> {
     const made = this.now();
     const night = nightOf(made);
+    await this.note();
     const before = await this.#upTo(night);
     const tops = await this.#tops();
     const closed: string[] = [];
@@ -365,11 +398,22 @@ class Backup {
         count += await this.#kept(folder, half, before);
       }
       for (const top of tops) this.#stillHas(top);
-      // Before it gets its name, so that none is ever there without its time
-      const mark = this.#mark();
-      const nights = {...mark.nights, [night]: {at: made, missed}};
-      this.#write({...mark, nights});
-      await this.#rename(half, this.#in(night));
+      const its = () => {
+        const mark = this.#mark();
+        const nights = {...mark.nights, [night]: {at: made, missed}};
+        this.#write({...mark, nights});
+      };
+      if (fs.existsSync(this.#in(night))) {
+        // Written down after: cut off in between, the one that's there counts as
+        // made ahead still, and the night is made once more
+        await this.#replace(night, half);
+        its();
+      } else {
+        // Before it gets its name, so that none is ever there without its time
+        its();
+        await this.#rename(half, this.#in(night));
+      }
+      await remove(this.#in(REPLACED)).catch(() => {}); // or with the next night
     } catch (e) {
       await remove(half).catch(() => {}); // or at the next start
       throw e;
@@ -381,6 +425,22 @@ class Backup {
     );
     this.#write({night, size: await this.#size(), nights});
     return {night, files: count, missed};
+  }
+
+  /**
+   * Put a night that's whole in the place of one that was made ahead, which goes
+   * only once the other is there.
+   */
+  async #replace(night: string, half: string) {
+    const [at, old] = [this.#in(night), this.#in(REPLACED)];
+    await remove(old); // one whose night has come since
+    await this.#rename(at, old);
+    try {
+      await this.#rename(half, at);
+    } catch (e) {
+      await this.#rename(old, at);
+      throw e;
+    }
   }
 
   /** Each course's folder, and the pane's own. */
@@ -689,6 +749,7 @@ class Nightly {
   }
   async #see() {
     const was = JSON.stringify(this.stands);
+    await this.backup.note();
     this.stands = await this.backup.stands();
     this.missed = await this.backup.missed();
     if (JSON.stringify(this.stands) !== was) this.told();
