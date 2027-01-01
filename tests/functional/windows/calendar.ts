@@ -3,6 +3,7 @@
 // panel
 import {signedIn} from '../../helpers/drawn.states.ts';
 import {sure} from '../../../apps/shared/rules/sure.ts';
+import {crowded} from '../../helpers/crowded.ts';
 import type {Shown} from '../../../apps/shared/page/pane.ts';
 import type {ShownReading} from '../../../apps/shared/rules/list.ts';
 import type {WindowTest} from '../../helpers/window.kit.ts';
@@ -43,7 +44,13 @@ export const run: WindowTest['run'] = async t => {
   const holds = async (d: string) =>
     js<string>(
       m,
-      `document.querySelector('[data-k="d${d}"] .entries').textContent.replace(/\\s+/g,' ')`,
+      `(()=>{const its=document.querySelector('[data-k="d${d}"] .entries').cloneNode(true);its.querySelectorAll('.aloud').forEach(x=>x.remove());return its.textContent.replace(/\\s+/g,' ')})()`,
+    );
+  // what a day is called for a screen reader: all that isn't hidden on it
+  const called = async (d: string) =>
+    js<string>(
+      m,
+      `(()=>{const its=document.querySelector('[data-k="d${d}"]').cloneNode(true);its.querySelectorAll('[hidden]').forEach(x=>x.remove());return its.ariaLabel??its.textContent.replace(/\\s+/g,' ')})()`,
     );
   const pretend = async () => {
     await clock(m, NOW, 6);
@@ -85,6 +92,15 @@ export const run: WindowTest['run'] = async t => {
       (await holds('2027-02-15')).includes('102 Exam 1'),
     'every course: classes, quizzes, exams, and practicals',
     [await holds(NOW), await holds('2027-02-11'), await holds('2027-02-15')],
+  );
+  // the classes of all six, more than a day has room for
+  await crowded(t, m);
+  say(
+    /^Wednesday, February 3(, [A-Z]+ \d+ [^,]+)+, \d+ more(, [A-Z]+ \d+ [^,]+)+$/.test(
+      await called('2027-02-03'),
+    ),
+    "a day's name has what's on it, how many more there are, and which",
+    await called('2027-02-03'),
   );
   for (const n of [1, 2, 3]) {
     await js(m, `pane.mark('${C}|${K(n)}',true)`);

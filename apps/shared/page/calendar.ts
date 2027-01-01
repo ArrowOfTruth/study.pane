@@ -198,6 +198,17 @@ const test = (t: string) =>
     .replace(/ (?=\d)/, '\u00A0')
     .split('tical')
     .flatMap((x, n) => (n ? [el('i', 'tical'), x] : [x]));
+const aloud = (says: string) => el('span.aloud', says);
+/**
+ * A bar in the month, with what a screen reader says besides what's on it: ",
+ * KITE 101 LEC Ch 18". So a day is called what's seen on it, in that order.
+ */
+function told(its: HTMLElement, c: Course, kind = '', after = '') {
+  its.prepend(aloud(`, ${c.name.slice(0, -sure(short(c)).length)}`));
+  if (kind) its.lastChild?.before(aloud(`${kind} `));
+  if (after) its.append(aloud(`, ${after}`));
+  return its;
+}
 const sort = (i: Dated) =>
   i.done ? 'done' : i.type === 'vid' ? 'vid' : 'read';
 
@@ -730,33 +741,30 @@ function monthOf(all: readonly Own[]) {
         quizzes(classes.filter(x => x.c === c)),
       ])
       .filter(([, q]) => q);
-    const full = [
-      dates.long(d),
-      off,
-      ...classes.map(
-        x => `${x.c.name} ${x.test || `${side[x.side]} ${brief(x)}`}`,
-      ),
-      ...byCourse.map(([c, q]) => `${short(c)} ${q}`),
-      classes.some(x => noted(x)) && 'with notes',
-      ...its.map(o => (o.i.done ? `${name(o)}, completed` : name(o))),
-    ]
-      .filter(Boolean)
-      .join(', ');
+    const no = `${Number(d.slice(8))}`;
     const on = (
       [
-        off && ['off', el('span.entry.off', el('span.words1', off))],
+        off && [
+          'off',
+          el('span.entry.off', aloud(', '), el('span.words1', off)),
+        ],
         ...classes.map((x): [Kind, HTMLElement] =>
           x.test
-            ? ['test', bar('test', x.c, ...test(x.test))]
-            : [x.side, bar(x.side, x.c, brief(x))],
+            ? ['test', told(bar('test', x.c, ...test(x.test)), x.c)]
+            : [x.side, told(bar(x.side, x.c, brief(x)), x.c, side[x.side])],
         ),
         ...byCourse.map(([c, q]): [Kind, HTMLElement] => [
           'quiz1',
-          bar('quiz1', c, q.replace(/ (?=\d)/, '\u00A0')),
+          told(bar('quiz1', c, q.replace(/ (?=\d)/, '\u00A0')), c),
         ]),
         ...its.map((o): [Kind, HTMLElement] => [
           sort(o.i),
-          bar(sort(o.i), o.c, name(o)),
+          told(
+            bar(sort(o.i), o.c, name(o)),
+            o.c,
+            '',
+            o.i.done ? 'completed' : '',
+          ),
         ]),
       ] satisfies Array<'' | [Kind, HTMLElement]>
     ).filter(x => !!x);
@@ -768,14 +776,15 @@ function monthOf(all: readonly Own[]) {
           'data-k': `d${d}`,
           'data-day': d,
           'aria-pressed': d === day,
-          'aria-label': full,
           onclick: () => {
             pick(d);
           },
           ...steps(d),
         },
-        el('span.no.num', `${Number(d.slice(8))}`),
+        aloud(dates.long(d).slice(0, -no.length)),
+        el('span.no.num', no),
         el('span.entries', ...on.map(([, e]) => e), el('span.entry.more', '')),
+        classes.some(x => noted(x)) && aloud(', with notes'),
       ),
       d,
     );
@@ -859,7 +868,16 @@ function crowd(grid: HTMLElement) {
       e.hidden = k >= fits;
     }
     more.hidden = all;
-    more.textContent = `${its.length - fits} more`;
+    more.replaceChildren(
+      aloud(', '),
+      `${its.length - fits} more`,
+      aloud(
+        its
+          .slice(fits)
+          .map(e => e.textContent)
+          .join(''),
+      ),
+    );
   }
 }
 
