@@ -134,6 +134,7 @@ internal object Update {
         to.makeFolder()
         Store.settle(part)
         Store.put(from = part, to = to)
+        to.parentFile?.let(Store::settleNames) // or it's gone after a crash, and not looked for
       }
       saved(context).edit(commit = true) {
         putLong(LOOKED, System.currentTimeMillis())

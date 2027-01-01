@@ -175,8 +175,22 @@ internal class StoreTest {
     Os.waited -= its
     Store.keep(context, course = KITE, text = "mine")
     assertEquals(1, Os.waited.count { it == its })
+    assertTrue("mine" in Os.settled)
     val gone = folder.resolve("gone").toFile()
     assertEquals("the disk didn't take it", wrong { Store.settleNames(gone) })
+  }
+
+  /** A sync holds the lock while it takes an empty folder away. */
+  @Test
+  fun `your progress makes its folder again if a sync just took the empty one away`() {
+    val context = Context(folder.toFile(), mutableMapOf())
+    Store.begin(context)
+    val its = File(Store.here(context), Store.MINE + Store.device())
+    held({ Store.keep(context, course = KITE, text = "mine") }) {
+      // only the empty ones go: one with something in it stays
+      Store.here(context).walkBottomUp().filter(File::isDirectory).forEach(File::delete)
+    }
+    assertEquals("mine", File(its, "$KITE.json").readText())
   }
 
   @Test

@@ -26,7 +26,7 @@ import {
 } from './cloud.ts';
 import {joined} from '../progress.ts';
 import {OWN, courses} from '../where.ts';
-import {copied, copy, into, ready, whole} from '../whole.ts';
+import {copied, copy, into, named, ready, whole} from '../whole.ts';
 import {readOwn, wordsOf} from '../../shared/rules/sure.ts';
 import type {Ask, Choice, Rules} from './cloud.ts';
 import type {Live} from './live.ts';
@@ -495,6 +495,8 @@ class Syncing {
       }
       if (had && (await hashNow(had)) === there) fs.rmSync(had);
       if (!isIn) throw new Error('the one there was written meanwhile');
+      // the folder it came from goes once all of it is here
+      if (!named(at)) throw new Error("the disk doesn't have it yet");
     } finally {
       fs.rmSync(part, {force: true});
     }
