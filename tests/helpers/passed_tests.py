@@ -96,6 +96,13 @@ def sha(f: Path) -> str:
     return hashlib.sha256(Path(f).read_bytes()).hexdigest()
 
 
+def library(at: Path) -> str:
+    """Return the version of koffi that's in that copy's pane, or '' before it had one."""
+    lock = at / 'package-lock.json'
+    its = json.loads(lock.read_text(encoding='utf-8'))['packages'] if lock.is_file() else {}
+    return str(its.get('node_modules/koffi', {}).get('version', ''))
+
+
 def pane(at: Path = PANE, parts: tuple[str, ...] = PARTS) -> str:
     """One hash of all the pane's code, the app's and the tests' too, or only of these.
 
@@ -110,7 +117,7 @@ def pane(at: Path = PANE, parts: tuple[str, ...] = PARTS) -> str:
         n = f.relative_to(at)
         if n.name != 'readme.md' and not {'signing', '__pycache__'} & set(n.parts):
             h.update(f'{n.as_posix()}\n'.encode() + f.read_bytes().replace(b'\r\n', b'\n'))
-    h.update(build_pages.how(at).encode())
+    h.update(f'{build_pages.how(at)}{library(at)}'.encode())
     return h.hexdigest()
 
 

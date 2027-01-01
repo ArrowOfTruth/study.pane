@@ -126,8 +126,8 @@ internal class LiveTest : Answered() {
   fun `once its address is over, it asks for another`() {
     lateinit var line: Talk
     says = { on ->
-      on.say(OPEN)
       line = on
+      on.say(OPEN)
       listen(on)
     }
     Sync.watch += Runnable { heard += "told" }

@@ -4,7 +4,8 @@
 // - answers yes to the question whether to install a newer version. Before
 //   that, the older pane saves some of everything it keeps for you, and what it
 //   shows of it then is written down
-// - writes down what the newer pane shows of it, once that one is open.
+// - writes down what the newer pane shows of it, once that one is open, and
+//   whether its hotkeys have the library there that they ask Windows with.
 // The pane that's out loads this too, with require(): its own code is
 // JavaScript, in other folders. So nothing here waits at the top, and it uses
 // only what both have.
@@ -12,9 +13,17 @@
 import fs from 'node:fs';
 import {createRequire} from 'node:module';
 import path from 'node:path';
-import {BrowserWindow, app, dialog, safeStorage} from 'electron';
+import {pathToFileURL} from 'node:url';
+import {
+  BrowserWindow,
+  app,
+  dialog,
+  globalShortcut,
+  safeStorage,
+} from 'electron';
 import {sure} from '../../apps/shared/rules/sure.ts';
 import type {BaseWindow, MessageBoxOptions, WebContents} from 'electron';
+import type {Hotkeys} from '../../apps/windows/hotkeys.ts';
 
 const CODE = path.join(process.resourcesPath, 'app');
 const TRIED = sure(process.env['PANE_TRIED'], 'PANE_TRIED');
@@ -118,6 +127,27 @@ const wrong = (e: unknown) => {
   );
 };
 
+/** Take a hotkey for a moment, by the code and the library that are installed. */
+const hotkey = async () => {
+  const code = pathToFileURL(path.join(CODE, 'apps/windows/hotkeys.ts')).href;
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- it's that very file, where it's installed
+  const its = (await import(code)) as {Hotkeys: typeof Hotkeys};
+  const key = 'Ctrl+Alt+Shift+F22';
+  const hotkeys = new its.Hotkeys({struck: () => {}});
+  hotkeys.take([['play', key]]);
+  await hotkeys.settled();
+  const trouble = path.join(app.getPath('userData'), 'hotkeys.trouble.txt');
+  fs.writeFileSync(
+    file('hotkey.json'),
+    JSON.stringify({
+      has: hotkeys.has(key),
+      byElectron: globalShortcut.isRegistered(key),
+      trouble: fs.existsSync(trouble) ? fs.readFileSync(trouble, 'utf8') : '',
+    }),
+  );
+  hotkeys.take([]);
+};
+
 const older = async (contents: WebContents) => {
   fs.writeFileSync(file('version.txt'), version());
   // oxlint-disable-next-line typescript/no-deprecated -- as main.ts does it
@@ -156,7 +186,10 @@ app.on('browser-window-created', (_, w) => {
     if (!fs.existsSync(had) || fs.readFileSync(had, 'utf8') === version()) {
       return; // the older one
     }
-    write('after', w.webContents).catch(wrong);
+    hotkey()
+      .catch(wrong)
+      .then(async () => write('after', w.webContents))
+      .catch(wrong);
   });
 });
 

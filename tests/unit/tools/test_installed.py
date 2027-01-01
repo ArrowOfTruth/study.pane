@@ -51,6 +51,15 @@ class Installed(Commits):
         self.assertNotIn('esbuild', installed.parts(None))
         self.assertNotIn('a.b:c', installed.parts(None), 'nothing of a test is installed')
 
+    def test_the_library_in_the_pane(self) -> None:
+        """A newer koffi is a newer part, and no code of ours."""
+        for version in ('3.6.0', '3.6.1'):
+            its = {'node_modules/koffi': {'version': version}}
+            self.write(LOCK, json.dumps({'packages': its}))
+            self.commit('build: koffi')
+        self.assertEqual(installed.newer('HEAD^', 'HEAD'), [('koffi', '3.6.0', '3.6.1')])
+        self.assertEqual(installed.code('HEAD^'), installed.code('HEAD'))
+
     def test_a_newer_part_is_not_our_own_code(self) -> None:
         """A newer part changes no code of ours, whether it's committed yet or not."""
         self.write(PROGRAM, "VERSION = '45.0.1'\n")

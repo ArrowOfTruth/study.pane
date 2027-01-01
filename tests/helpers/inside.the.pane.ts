@@ -125,7 +125,9 @@ app.on('web-contents-created', (_e, w) => {
     }
   });
 });
-app.on('child-process-gone', (_e, d) => say(false, 'process gone', d));
+app.on('child-process-gone', (_e, d) => {
+  if (!d.name || d.name !== one?.gone) say(false, 'process gone', d);
+});
 app.on('render-process-gone', (_e, _w, d) => say(false, 'renderer gone', d));
 // no test opens a page in your browser. One that's about that has its own
 // oxlint-disable-next-line typescript/require-await -- the pane waits for it, as for the real one

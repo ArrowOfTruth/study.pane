@@ -6,12 +6,19 @@ A program writes this from the commits (`tools/release/changelog.py`), so don't 
 
 ## [Unreleased]
 
-Reason: it corrects what could be lost: the copy of OneDrive's version could be lost in a crash after yours went up; a file could go to OneDrive's recycle bin after a crash; this device's progress could be replaced in OneDrive by an almost empty one; what you wrote could be lost when Android ended the app; what was saved seconds before Windows crashes or the power fails; a line that the app said was saved, when the tablet or phone crashes soon after; your progress, and what comes from OneDrive, when the tablet or phone crashes; your progress, and what comes from OneDrive, when the computer crashes.
+Reason: it corrects what could be lost: the copy of OneDrive's version could be lost in a crash after yours went up; a file could go to OneDrive's recycle bin after a crash; this device's progress could be replaced in OneDrive by an almost empty one; a wksht, class notes, or progress that's deleted or damaged on one device goes on every device, with no other copy; what you wrote could be lost when Android ended the app; what was saved seconds before Windows crashes or the power fails; a line that the app said was saved, when the tablet or phone crashes soon after; your progress, and what comes from OneDrive, when the tablet or phone crashes; your progress, and what comes from OneDrive, when the computer crashes.
+
+### Added
+
+- Say in Settings how many files the nightly copy misses
+- Keep a copy of what you wrote each night on the computer
 
 ### Fixed
 
+- Count a held hotkey once while another program takes one
 - android: Keep each text in a note once, wherever the app ends
 - android: Let go of what was written, also when the disk refuses at first
+- A global hotkey that you hold down counts once
 - Have OneDrive's version safe on the computer before yours takes its place
 - Keep the old courses folder until the disk has all that came from it
 - Leave what's just being written alone on every kind of disk

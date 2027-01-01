@@ -9,7 +9,6 @@ import {
   Menu,
   app,
   dialog,
-  globalShortcut,
   ipcMain,
   nativeTheme,
   safeStorage,
@@ -39,13 +38,16 @@ import * as notes from '../shared/rules/notebook.ts';
 import * as rules from '../shared/rules/rules.ts';
 import {hasFields, readOwn, sure, wordsOf} from '../shared/rules/sure.ts';
 import * as adding from './adding.ts';
+import {Backup, Nightly} from './backup.ts';
 import * as captions from './captions.ts';
 import {answers, answersPdf, opens, scan, slidesPdf} from './courses.ts';
 import {Follow} from './follow.ts';
+import {Hotkeys, isFree} from './hotkeys.ts';
 import {Live} from './syncing/live.ts';
 import {load as mapOf} from './maps.ts';
 import {Drive, SCHEME} from './syncing/onedrive.ts';
 import * as pages from './pages.ts';
+import {REPEATS} from './presses.ts';
 import {Progress} from './progress.ts';
 import * as snapshot from './snapshot.ts';
 import {Syncing} from './syncing/syncing.ts';
@@ -82,6 +84,7 @@ import type {DeckList, Mark} from '../shared/rules/deck.ts';
 import type {FoundCourse, FoundItem, Piece} from '../shared/rules/list.ts';
 import type {Choice} from './syncing/cloud.ts';
 import type {Open} from './follow.ts';
+import type {Hotkey} from './presses.ts';
 import type {Status} from './syncing/syncing.ts';
 import type {Version} from './update.ts';
 import {clearIn, whole} from './whole.ts';
@@ -716,6 +719,22 @@ function start() {
     return [s.signedIn, s.running && s.doing, s.trouble, s.left, s.asks.length];
   });
   progress.told = tellSettings;
+  // what you wrote, copied each night to where no syncing reaches it
+  const nightly = ROOT
+    ? new Nightly(
+        new Backup({
+          home: ROOT,
+          own: where.OWN,
+          onedrive: ['OneDriveConsumer', 'OneDrive', 'OneDriveCommercial']
+            .map(name => process.env[name] ?? '')
+            .filter(Boolean),
+          // a test's own: many of them share the courses
+          at: near && path.join(app.getPath('userData'), 'backups'),
+        }),
+        path.join(app.getPath('userData'), 'backup.failed.json'),
+        tellSettings,
+      )
+    : null;
   async function startSyncing() {
     if (!may) return;
     syncing = makeSyncing({
@@ -738,6 +757,7 @@ function start() {
       syncing.clear(async f => shell.trashItem(f)).catch(() => {});
     }
     syncing.start();
+    nightly?.start();
   }
   /** The browser came back from Microsoft's page. */
   async function signedIn(address: string) {
@@ -1701,48 +1721,30 @@ function start() {
   ) {
     if (!action || !vid) return;
     e?.preventDefault();
-    if (k.isAutoRepeat && action !== 'back' && action !== 'ahead') return;
+    if (k.isAutoRepeat && !REPEATS.has(action)) return;
     act(vid, action);
   }
 
-  // Global hotkeys: they reach the vid used last from any program. They're only
-  // taken from Windows while a vid is open, and not while Settings is in front,
-  // where pressing one has to reach the page.
+  // Global hotkeys (hotkeys.ts): they reach the vid used last from any program.
+  // They're only taken from Windows while a vid is open, and not while Settings
+  // is in front, where pressing one has to reach the page.
   let lastVid: BrowserWindow | null = null;
-  const struck: Record<string, number> = {};
   const vids = () =>
     [...windows.values()].filter(w => w.kind === 'vid' && !w.isDestroyed());
   const latest = () =>
     lastVid && vids().includes(lastVid) ? lastVid : vids().pop();
   const taking = () =>
-    ACTIONS.flatMap(([a]): Array<[action: string, key: string]> => {
+    ACTIONS.flatMap(([a]): Hotkey[] => {
       const k = a.startsWith(GLOBAL) ? keys[a]?.[0] : '';
-      return k ? [[a, accelerator(k)]] : [];
+      return k ? [[a.slice(GLOBAL.length), accelerator(k)]] : [];
     });
-  const take = (key: string, f: () => void) => {
-    try {
-      return globalShortcut.register(key, f);
-    } catch {
-      return false;
-    }
-  };
+  const hotkeys = new Hotkeys({
+    struck(action, isHeld) {
+      toVid(latest(), null, {isAutoRepeat: isHeld}, action);
+    },
+  });
   function takeKeys(pause = false) {
-    globalShortcut.unregisterAll();
-    if (pause || !vids().length) return;
-    for (const [a, key] of taking()) {
-      take(key, () => {
-        strike(a.slice(GLOBAL.length));
-      });
-    }
-  }
-  function strike(action: string) {
-    const vid = latest();
-    const now = Date.now();
-    const held = now - (struck[action] ?? 0) < 200;
-    struck[action] = now;
-    if (!(held && action !== 'back' && action !== 'ahead')) {
-      toVid(vid, null, {}, action);
-    }
+    hotkeys.take(pause || !vids().length ? [] : taking());
   }
 
   function openSettings() {
@@ -2648,6 +2650,7 @@ function start() {
           ...withTitles(syncing.status(), titleOf),
           // what the pane hasn't written in the folder yet waits too
           ...(progress.busy && {changed: true}),
+          ...(nightly?.copies !== undefined && {copies: nightly.copies}),
         }
       : {step: 'none', asks: [], off: []},
   );
@@ -2676,6 +2679,10 @@ function start() {
         const no = await s.move(at);
         if (!no) again();
         return no;
+      }
+      case 'copies': {
+        if (nightly) void shell.openPath(nightly.backup.at);
+        return '';
       }
       case 'older': {
         const f = path.join(s.keep, 'older');
@@ -2958,16 +2965,12 @@ function start() {
     return keys;
   });
   // tried for a moment, since Windows has no other way to tell
-  handle('keys.taken', () =>
-    taking()
-      .filter(([, key]) => {
-        if (globalShortcut.isRegistered(key)) return false;
-        const free = take(key, () => {});
-        if (free) globalShortcut.unregister(key);
-        return !free;
-      })
-      .map(([a]) => a),
-  );
+  handle('keys.taken', async () => {
+    await hotkeys.settled(); // or the pane's own would count as another's
+    return taking()
+      .filter(([, key]) => !hotkeys.has(key) && !isFree(key))
+      .map(([a]) => GLOBAL + a);
+  });
   handle('answers', (_, key): AnswersInfo | null => {
     const w = wkshtOf(key);
     if (!w) return null;
@@ -3300,7 +3303,7 @@ function start() {
     app.quit();
   });
   app.on('will-quit', () => {
-    globalShortcut.unregisterAll();
+    hotkeys.take([]);
   });
   let ended = false;
   app.on('before-quit', e => {
