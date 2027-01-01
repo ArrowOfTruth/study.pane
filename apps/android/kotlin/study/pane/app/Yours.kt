@@ -1,9 +1,10 @@
 package study.pane.app
 
 import android.app.Activity
+import android.content.Context
 import android.webkit.JavascriptInterface
+import java.io.File
 import java.io.IOException
-import java.util.concurrent.ConcurrentHashMap
 
 /**
  * What a small page of the pane's own, inside one of the app's screens, can ask for.
@@ -53,19 +54,29 @@ internal open class Yours(protected val activity: Activity) {
   }
 
   /** Gives what of a kind couldn't be written yet, or nothing. */
-  @JavascriptInterface fun held(kind: String): String = waiting[kind].orEmpty()
+  @JavascriptInterface fun held(kind: String): String = waits(activity).held(kind)
 
   /**
-   * Has it wait until it can be: in the app and not in a page, so closing one drops nothing. It's
-   * gone when the app ends.
+   * Has it wait until it can be: in the app and not in a page, and on the disk (Waits). So neither
+   * closing a page nor the end of the app drops anything.
    */
   @JavascriptInterface
   fun hold(kind: String, changes: String) {
-    if (changes.isEmpty()) waiting.remove(kind) else waiting[kind] = changes
+    waits(activity).hold(kind, changes)
   }
 
   private companion object {
+    private var its: Waits? = null
+
     /** What couldn't be written, for every page of the app's. */
-    val waiting = ConcurrentHashMap<String, String>()
+    @Synchronized
+    fun waits(context: Context): Waits =
+      its ?: Waits(File(context.filesDir, "waits"), OnDisk).also { its = it }
+  }
+
+  private object OnDisk : Waits.Disk {
+    override fun settle(file: File) = Store.settle(file)
+
+    override fun settleNames(folder: File) = Store.settleNames(folder)
   }
 }

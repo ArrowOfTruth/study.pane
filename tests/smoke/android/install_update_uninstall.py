@@ -39,7 +39,7 @@ import tablet as virtual
 from device import APP, ROOT, WKSHT, Frozen, adb, sh, shot, tablet, until
 from kit import AT, LINE, chapter, fresh, ink, leave, look, opened, pen, screen, stamps
 from repo import PANE, git
-from where import AWAY, utf8
+from where import AWAY, made_by, utf8
 
 HERE = AWAY / 'smoke'  # the last released version, and the key
 FIRST = 'Everything comes from your OneDrive. Sign in to begin.'
@@ -203,6 +203,7 @@ def main() -> int:
     said = a.parse_args().apk
     given = said if isinstance(said, Path) else None
     tablet.out = Path(tempfile.mkdtemp(prefix='tablet.tests.'))
+    made_by(tablet.out)
     print(f'Pictures: {tablet.out}', flush=True)
     start = time.time()
     with ThreadPoolExecutor(1) as beside:  # while the virtual tablet starts

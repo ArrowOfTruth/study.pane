@@ -46,6 +46,8 @@ function app() {
     waiting: {} as Record<string, string>,
     sent: [] as string[],
     full: false,
+    // what's written is there, and is called failed all the same
+    unsure: false,
     others: [] as DeviceFile[],
   };
   const device: Omit<YoursDevice, 'stampOf'> = {
@@ -53,7 +55,7 @@ function app() {
     mine: course => its.files[course] ?? '',
     keep: (course, text) => {
       if (!its.full) its.files[course] = text;
-      return !its.full;
+      return !its.full && !its.unsure;
     },
     send: course => {
       its.sent.push(course);
@@ -131,7 +133,9 @@ void test('what was typed on while it could not be written is there once, the ne
   page.keep('notes', C, change('<div>ab</div>', 20, 10));
   page.keep('notes', C, change('<div>abc</div>', 30, 20));
   assert.equal(
-    readOwn<Record<string, unknown[]>>(page.waits('notes'))[C]?.length,
+    readOwn<unknown[]>(
+      sure(readOwn<Record<string, string>>(page.waits('notes'))[C]),
+    ).length,
     1,
     "they don't pile up",
   );
@@ -172,6 +176,233 @@ void test('an older try never goes over a newer one', () => {
     readOwn<NotesFile>(sure(t.files[`${C}.notes`])).notes[DAY]?.at,
     30,
   );
+});
+
+void test('what was written just before the app ended is not written twice, after 3 starts either', () => {
+  // one alone, and after another page's in the same note
+  for (const two of [false, true]) {
+    const t = app();
+    t.full = true;
+    const was = t.page();
+    if (two) was.keep('notes', C, change('<div>first</div>', 10));
+    t.page().keep('notes', C, change('<div>second</div>', 20));
+    const waits = was.waits('notes');
+    t.full = false;
+    assert.equal(was.stopped('notes'), '');
+    const once = sure(t.written());
+    for (let n = 0; n < 3; n++) {
+      t.waiting['notes'] = waits; // it ended before it let go of it
+      const next = t.page();
+      const [mine] = next.files('notes', C);
+      assert.equal(notes.parse(sure(mine).text).notes[DAY]?.html, once);
+      assert.equal(next.stopped('notes'), '');
+      assert.deepEqual([t.written(), next.waits('notes')], [once, '']);
+    }
+    // and what's typed on from there takes its place
+    t.waiting['notes'] = waits;
+    const saw = {tab: 20};
+    t.page().keep('notes', C, change(`${once}<div>on</div>`, 30, 20, saw));
+    assert.equal(t.written(), `${once}<div>on</div>`);
+  }
+});
+
+void test('what was typed on as there was room again is there once, when the app ended before it let go of the older', () => {
+  const t = app();
+  t.full = true;
+  const was = t.page();
+  was.keep('notes', C, change('<div>ab</div>', 20));
+  t.full = false;
+  // as it is on the disk when the file gets there
+  let waits = '';
+  const {files} = t;
+  t.files = new Proxy(files, {
+    set(all, name: string, text: string) {
+      all[name] = text;
+      waits = was.waits('notes');
+      return true;
+    },
+  });
+  was.keep('notes', C, change('<div>abc</div>', 30, 20));
+  t.files = files;
+  t.waiting['notes'] = waits;
+  assert.equal(t.page().stopped('notes'), '');
+  assert.equal(t.written(), '<div>abc</div>');
+  assert.equal(
+    readOwn<NotesFile>(sure(files[`${C}.notes`])).notes[DAY]?.at,
+    30,
+  );
+});
+
+void test('what was called failed though it got there, and was typed on, is there once', () => {
+  for (const more of [0, 1, 3]) {
+    const t = app();
+    const page = t.page();
+    page.keep('notes', C, change('<div>a</div>', 10));
+    t.unsure = true;
+    page.keep('notes', C, change('<div>ab</div>', 20, 10));
+    // typed on with no room at all, so the file still has that one
+    Object.assign(t, {unsure: false, full: true});
+    for (let n = 0; n < more; n++) {
+      page.keep('notes', C, change(`<div>ab${n}</div>`, 21 + n, 20 + n));
+    }
+    t.full = false;
+    page.keep('notes', C, change('<div>abc</div>', 30, 20 + more));
+    assert.equal(t.written(), '<div>abc</div>');
+  }
+  // but not what another page's text is under: that one stays
+  const t = app();
+  const [page, other] = [t.page(), t.page()];
+  t.full = true;
+  other.keep('notes', C, change('<div>other</div>', 10));
+  Object.assign(t, {unsure: true, full: false});
+  page.keep('notes', C, change('<div>ab</div>', 20));
+  t.unsure = false;
+  page.keep('notes', C, change('<div>abc</div>', 30, 20));
+  assert.ok(sure(t.written()).includes('other'), t.written());
+});
+
+/** What ends the app, in the test below. */
+class Ended extends Error {}
+/**
+ * One page that types, tries again, and runs out of room, while the app ends
+ * now and then before or after anything that's written. Gives what it typed,
+ * and what's in the file in the end.
+ */
+function ends(seed: number) {
+  const t = app();
+  let now = seed;
+  const any = (n: number) => (now = (now * 48_271) % 2_147_483_647) % n;
+  // how many steps until it ends: one before each write, and one after
+  let left = Infinity;
+  const step = () => {
+    if (left-- <= 0) throw new Ended();
+  };
+  const slow = (all: Record<string, string>) =>
+    new Proxy(all, {
+      set(its, name: string, text: string) {
+        step();
+        its[name] = text;
+        step();
+        return true;
+      },
+    });
+  Object.assign(t, {files: slow(t.files), waiting: slow(t.waiting)});
+  const open = () => {
+    const page = t.page();
+    const note = notes.gather(page.files('notes', C)).notes[DAY];
+    return {page, html: '', at: 0, saw: {}, ...note};
+  };
+  const typed: string[] = [];
+  let its = open();
+  for (let n = 0; n < 14; n++) {
+    if (!any(6)) left = any(8);
+    try {
+      const what = any(10);
+      if (what < 2) {
+        t.full = !t.full;
+      } else if (what < 3) {
+        t.unsure = !t.unsure;
+      } else if (what < 5) {
+        its.page.stopped('notes');
+      } else {
+        const last = its.at;
+        its.html += `w${n}w`;
+        its.at = 100 + n;
+        its.page.keep('notes', C, change(its.html, its.at, last, its.saw));
+        if (left >= 0) typed.push(`w${n}w`);
+      }
+    } catch (e) {
+      if (left >= 0) throw e;
+    }
+    if (left < 0) {
+      left = Infinity;
+      its = open();
+    }
+  }
+  Object.assign(t, {full: false, unsure: false});
+  left = Infinity;
+  t.page().stopped('notes');
+  return {typed, end: t.written() ?? ''};
+}
+
+void test('wherever the app ends, each text is in the note once', () => {
+  for (let seed = 1; seed <= 1500; seed++) {
+    const {typed, end} = ends(seed);
+    for (const x of typed) assert.equal(times(end, x), 1, `${seed}: ${end}`);
+  }
+});
+
+void test('what waits goes under no other text only because it has the same time', () => {
+  const t = app();
+  t.full = true;
+  t.page().keep('notes', C, change('<div>here</div>', 10));
+  const other: NotesFile = {version: 1, course: C, notes: {}};
+  other.notes[DAY] = {html: '<div>hers</div>', at: 10, saw: {}};
+  t.files[`${C}.notes`] = JSON.stringify(other);
+  t.full = false;
+  assert.equal(t.page().stopped('notes'), '');
+  assert.ok(sure(t.written()).includes('here'), t.written());
+  assert.ok(sure(t.written()).includes('hers'), t.written());
+});
+
+void test('what waited when the app ended is written as soon as it starts', () => {
+  const was = app();
+  was.full = true;
+  was.page().keep('progress', C, patch({done: DONE}, 100));
+  const tab = tablet(snapshot({}), was.waiting);
+  assert.equal(itemOf(tab.files[C], V).done, DONE);
+  assert.deepEqual([tab.sent, tab.waiting['progress']], [[C], '']);
+});
+
+void test('so is every other kind, also when one of them is damaged', () => {
+  const was = app();
+  was.full = true;
+  const page = was.page();
+  const answer: Answer = ['C-1', 3, 1, 5];
+  const order = [2, 1, 3, 4, 5, 6];
+  const choice: ColorsChange = {list: 'items', is: order, at: 100};
+  page.keep('progress', C, patch({done: DONE}, 100));
+  page.keep('cards', C, answer);
+  page.keep('notes', C, change('<div>late</div>', 10));
+  page.keep('colors', 'all', choice);
+  const all = {...was.waiting};
+  for (const bad of ['', 'x', 'null', '5', '{}', '[{}]']) {
+    for (const kind of bad ? Object.keys(all) : ['']) {
+      const waiting = {...all};
+      const of = kind === 'colors' ? 'all' : C;
+      if (kind) waiting[kind] = JSON.stringify({[of]: bad});
+      const tab = tablet(snapshot({}), waiting);
+      const there = {
+        progress: tab.files[C],
+        cards: tab.files[`${C}.cards`],
+        notes: tab.files[`${C}.notes`],
+        colors: tab.files['all.colors'],
+      };
+      for (const [its, text] of Object.entries(there)) {
+        const why = `${its}, with ${bad} for ${kind}`;
+        if (its !== kind) assert.ok(text, why);
+        assert.equal(tab.waiting[its] ?? '', '', why);
+      }
+    }
+  }
+});
+
+void test("what waits and is damaged is kept aside, and what's made after it is written", () => {
+  for (const bad of ['x', 'null', '5', '{}', '[{}]']) {
+    const t = app();
+    t.waiting['notes'] = JSON.stringify({[C]: bad});
+    const page = t.page();
+    assert.equal(page.keep('notes', C, change('<div>new</div>', 10)), '');
+    assert.equal(t.written(), '<div>new</div>');
+    // one more doesn't take its place
+    t.waiting['notes'] = JSON.stringify({[C]: 'y'});
+    assert.equal(page.stopped('notes'), '');
+    assert.equal(page.waits('notes'), '');
+    assert.deepEqual(
+      Object.values(readOwn<Record<string, string>>(page.waits('damaged'))),
+      [bad, 'y'],
+    );
+  }
 });
 
 void test("one kept late doesn't go over another device's newer one", () => {
