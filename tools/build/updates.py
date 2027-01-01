@@ -64,7 +64,9 @@ libraries the app itself uses are in ROOTS; everything else in libs.txt is what 
 versions they ask for, worked out as Google's own build tool does.
 
 Everything comes from the maker's own server: dl.google.com, repo1.maven.org, npm, PyPI,
-nodejs.org, adoptium.net, and github.com.
+nodejs.org, adoptium.net, and github.com. When repo1.maven.org refuses, its lists and what a
+library needs come from Google's copy of it (downloads.py), but never a file that a new
+fingerprint is made of: that version waits for the next run.
 """
 
 import concurrent.futures as cf
@@ -128,7 +130,7 @@ EMPTY = (
     'org.jetbrains.kotlin:kotlin-stdlib-jdk8',
     'org.jetbrains.kotlin:kotlin-stdlib-common',
 )  # nothing in them anymore
-GOOGLE, MAVEN = 'https://dl.google.com/android/maven2/', 'https://repo1.maven.org/maven2/'
+GOOGLE, MAVEN = 'https://dl.google.com/android/maven2/', downloads.MAVEN
 NPM, GITHUB = 'https://registry.npmjs.org', 'https://api.github.com'
 NODE = 'https://nodejs.org/dist/index.json'
 PYTHON = 'https://raw.githubusercontent.com/actions/python-versions/main/versions-manifest.json'
@@ -139,10 +141,16 @@ JAVA = (
 )  # what actions/setup-java asks
 
 
-def ask[T](url: str, take: Callable[[Any], T], method: str = 'GET', packed: bool = False) -> T:
+def ask[T](
+    url: str,
+    take: Callable[[Any], T],
+    method: str = 'GET',
+    packed: bool = False,
+    mirrored: bool = True,
+) -> T:
     """Return what `take` makes of a site's answer, again when it's held up (downloads.py).
 
-    packed: the site may send it compressed.
+    packed: the site may send it compressed. mirrored: as in downloads.py.
     """
     # GitHub's computers share an address, and with it how often it can be asked
     token = os.environ.get('GH_TOKEN', '') if url.startswith(f'{GITHUB}/') else ''
@@ -154,7 +162,13 @@ def ask[T](url: str, take: Callable[[Any], T], method: str = 'GET', packed: bool
     return downloads.ask(
         urllib.request.Request(url, headers=headers, method=method),  # noqa: S310 - only the addresses at the top of this file
         take,
+        mirrored=mirrored,
     )
+
+
+def own_server(url: str) -> bytes:
+    """Return what the maker's own server has, for a new fingerprint: never a copy's."""
+    return ask(url, downloads.body, mirrored=False)
 
 
 def get(url: str) -> bytes:
@@ -465,7 +479,7 @@ def write_libs(roots: Mapping[tuple[str, str], str]) -> None:
         v, kind = found[k]
         return (
             f'{k[0]}:{k[1]}:{v} {kind} '
-            f'{hashlib.sha256(get(place(*k, v) + "." + kind)).hexdigest()}'
+            f'{hashlib.sha256(own_server(place(*k, v) + "." + kind)).hexdigest()}'
         )
 
     with cf.ThreadPoolExecutor(8) as x:
@@ -1301,7 +1315,8 @@ def other_checkers(new: list[tuple[str, str, str, str]]) -> None:
     lock = json.loads(CHECKERS_LOCK.read_text(encoding='utf-8'))
     for _, name, _, version in new:
         its = lock[name]
-        its['sha256'] = hashlib.sha256(get(its['url'].format(version=version))).hexdigest()
+        url = its['url'].format(version=version)
+        its['sha256'] = hashlib.sha256(own_server(url)).hexdigest()
         its['version'] = version
     CHECKERS_LOCK.write_text(json.dumps(lock, indent=2) + '\n', encoding='utf-8', newline='\n')
 

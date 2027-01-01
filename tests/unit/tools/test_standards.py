@@ -96,6 +96,32 @@ class Getting(Case):
         self.assertIn('actionlint', self.site.asked[0].full_url + standards.actionlint().name)
         self.assertFalse((self.folder / 'others/tool.jar').exists())
 
+    def test_a_check_gets_only_what_it_uses(self) -> None:
+        """What only the measuring uses isn't got for a check, and so can't stop one."""
+        self.files['jacoco-cli'] = ('https://x/{version}/cli.jar', b'measures')
+        self.site.has['https://x/1/cli.jar'] = b'measures'
+        self.locks({name: hashlib.sha256(b).hexdigest() for name, (_, b) in self.files.items()})
+        standards.get(checking=True)
+        self.assertTrue((self.folder / 'others/tool.jar').exists())
+        self.assertFalse((self.folder / 'others/cli.jar').exists())
+        standards.get()
+        self.assertTrue((self.folder / 'others/cli.jar').exists())
+
+    def test_the_copy_of_maven_passes_the_same_check(self) -> None:
+        """A file from Google's copy of Maven Central is checked as one from Maven itself is."""
+        central = f'{standards.downloads.MAVEN}t/1/tool.jar'
+        copy = f'{standards.downloads.MIRROR}t/1/tool.jar'
+        self.files = {'tool': (central.replace('/1/', '/{version}/'), b'a tool')}
+        self.locks({'tool': hashlib.sha256(b'a tool').hexdigest()})
+        self.instead(standards.downloads, refusing=threading.Event())
+        self.site.has = {central: OSError('refused'), copy: b'another tool'}
+        self.stops("isn't the file", standards.get_other, 'tool')
+        self.assertFalse((self.folder / 'others/tool.jar').exists())
+        self.assertEqual([x.full_url for x in self.site.asked].count(copy), 1)
+        self.site.has[copy] = b'a tool'
+        standards.get_other('tool')
+        self.assertEqual((self.folder / 'others/tool.jar').read_bytes(), b'a tool')
+
     def test_on_linux(self) -> None:
         """On linux."""
         self.instead(standards, WINDOWS=False)
@@ -375,7 +401,7 @@ class Pushed(Case):
         its = (check('one', r'\.(py|ya?ml|json|html)$'), check('detekt', r'\.kt$'))
         got = self.kotlin.append
         self.instead(standards, run=run, CHECKS=its, AWAY=self.folder / 'away')
-        self.instead(standards, get=lambda *, kotlin=True: got(kotlin))
+        self.instead(standards, get=lambda *, kotlin=True, **_: got(kotlin))
         self.put('repo/a.py', 'x = 1\n')
         self.git('init', '-q')
         self.commit()
