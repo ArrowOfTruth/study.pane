@@ -23,7 +23,7 @@ A release is a push to the branch `release`, and nothing else is one:
 
 ## What `main` takes, and what a release needs
 
-`main` takes only a commit with the mark "the check of this push has passed". [`check.yml`](../../.github/workflows/check.yml) gives it at a push, once every part passed at the first try: [`tests/readme.md`](../../tests/readme.md) has the rest. Nobody is asked before that.
+`main` takes only a commit with the mark "the check of this push has passed". [`agents.not.main.not.release.always.baseline.tests.yml`](../../.github/workflows/agents.not.main.not.release.always.baseline.tests.yml) gives it at a push, once every part passed at the first try: [`tests/readme.md`](../../tests/readme.md) has the rest. Nobody is asked before that.
 
 **A release goes out when two things are true,** and nothing else is asked:
 
@@ -36,7 +36,7 @@ How much of the code the tests reach holds nothing back. The night reports it (`
 
 1. **It's offered** (`offer.py`, each night): at most once in 7 days for an ordinary one, and at once when a commit has the footer `Urgent:` or `Security:`, or a newer part corrects a security fault.
 2. **Every test passes** on one commit of `main`: the night's run of it, or `github.py final`.
-3. **That commit is pushed to `release`.** [`release.yml`](../../.github/workflows/release.yml) starts, and first ends an earlier release that still waits. Then it gets the packages ready that were tested, and says in the run's summary what Approve does and what's in the release.
+3. **That commit is pushed to `release`.** [`humans.release.always.publish.release.yml`](../../.github/workflows/humans.release.always.publish.release.yml) starts, and first ends an earlier release that still waits. Then it gets the packages ready that were tested, and says in the run's summary what Approve does and what's in the release.
 4. **The job "waits for Approve" waits.** The human developer opens the run, presses **Review deployments**, chooses `packages`, and presses **Approve and deploy**, or **Reject**. Until then nothing has the key, and nothing is signed.
 5. **It goes out.** The job first looks whether somebody really approved it, signs the app, and releases both.
 

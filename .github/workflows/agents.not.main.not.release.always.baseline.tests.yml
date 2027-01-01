@@ -1,9 +1,9 @@
 # The one check that main asks for. It starts by itself at every push to a branch where something is worked on, and is always the same: nobody picks tests, and no list says what a change touches. Every other test runs at night, and before a release (.github/workflows/tests.yml)
-name: 'Check each push'
+name: '[Audience-Agents][Branches-!Main !Release][When-Always][What-Baseline Tests]'
 run-name: 'check: ${{ github.ref_name }} @${{ github.sha }}'
 on:
   push: # by the file that the branch itself has
-    branches-ignore: [main, release] # main takes only a commit that has passed this already, and a push to release is .github/workflows/release.yml's
+    branches-ignore: [main, release] # main takes only a commit that has passed this already, and a push to release is .github/workflows/humans.release.always.publish.release.yml's
 concurrency:
   group: check-${{ github.ref }}
   cancel-in-progress: true # a newer push to the branch ends the check of the one before

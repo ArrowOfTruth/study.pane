@@ -1,0 +1,43 @@
+# It only starts tests.yml, which has every test there is, and passes on all that it was given. It's here because GitHub starts on demand only what the default branch has, and that's release. Once a release has had this name there, and the run of the night was started by it and passed, every test moves into this file, and tests.yml goes (ci/t178-workflow-names)
+name: '[Audience-Mixed][Branches-All][When-JIT][What-All Tests]'
+run-name: 'start tests.yml: ${{ inputs.kind }}, ${{ github.ref_name }} @${{ github.sha }}'
+on:
+  workflow_dispatch: # the same as in tests.yml. Each night by .github/workflows/agents.main.nightly.start.all.tests.yml
+    inputs:
+      what:
+        description: 'what changed, in words that still mean something months from now'
+        type: string
+      ask:
+        description: 'one test over and over, as tools/release/github.py repeat writes it. Nothing: every test, and it marks nothing'
+        type: string
+      kind:
+        description: 'asked: what the line above says. final: every test on this commit as it is, so it can be released. night: what runs each night, with how much of the code the tests reach. rehearsal: a practice release. No test, and all of a release, with its wait for Approve, up to where it would go out.'
+        type: choice
+        options: [asked, final, night, rehearsal]
+        default: asked
+concurrency:
+  group: start-tests-${{ github.ref }}
+  cancel-in-progress: false
+permissions: {} # the job has its own
+
+jobs:
+  start:
+    name: 'start every test, with the same words, on the same commit'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write # to start a workflow
+    steps:
+      - name: start tests.yml, unless the branch has moved on
+        # it's started on a branch, and not on a commit. The night is of main as it is then, whatever came into it just now
+        env:
+          GH_TOKEN: '${{ github.token }}'
+          KIND: '${{ inputs.kind }}'
+          WHAT: '${{ inputs.what }}'
+          ASK: '${{ inputs.ask }}'
+        run: |
+          if [ "$KIND" != night ]; then
+            now=$(git ls-remote "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" "$GITHUB_REF" | cut -f1)
+            [ "$now" = "$GITHUB_SHA" ] || { echo "::error::$GITHUB_REF_NAME is at ${now:-no commit that GitHub named}, and this was asked for $GITHUB_SHA. Nothing was started."; exit 1; }
+          fi
+          gh workflow run tests.yml -R "$GITHUB_REPOSITORY" --ref "$GITHUB_REF_NAME" -f kind="$KIND" -f what="$WHAT" -f ask="$ASK"

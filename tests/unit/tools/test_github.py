@@ -148,7 +148,7 @@ class GitHub(Case):
             runs = [{'id': 1, 'path': '.github/workflows/other.yml@main'}]
             if not self.never:
                 link = {'html_url': 'https://github.com/x/runs/8'}
-                runs.append({'id': 8, 'path': '.github/workflows/check.yml@x', **link})
+                runs.append({'id': 8, 'path': f'.github/workflows/{github.CHECK}@x', **link})
             if self.started and not self.never:
                 runs.append(
                     {
@@ -538,6 +538,10 @@ class Approving(Case):
             {'id': 10, 'status': 'waiting'},
             {'id': 5, 'status': 'completed'},
         ]
+        for its in self.runs:
+            its['path'] = f'.github/workflows/{github.RELEASES[0]}'
+        # something else that a push to release would start, and that waits as well
+        self.runs.append({'id': 9, 'status': 'waiting', 'path': '.github/workflows/a.yml'})
         self.last = 'waiting'  # how the job that releases is, in the run from before
         self.ends = True
         self.approvals: list[dict[str, Any]] = []
@@ -549,7 +553,7 @@ class Approving(Case):
         if path.endswith('/approvals'):
             self.assertEqual(path, 'actions/runs/20/approvals')
             return self.approvals
-        if path.startswith('actions/workflows/release.yml/runs?'):
+        if path == 'actions/runs?branch=release&event=push&per_page=100':
             return {'workflow_runs': self.runs}
         self.assertEqual(path, 'actions/runs/10/jobs?per_page=100', 'no other is looked at')
         jobs = [job(1, 'see whether it may', 'success')]
@@ -571,6 +575,13 @@ class Approving(Case):
             github.main(['older'])
             self.assertEqual(self.ended, [f'repos/{github.REPO}/actions/runs/10/cancel'])
         self.assertIn('Ended, since a newer release is asked for', self.printed.getvalue())
+
+    def test_one_by_the_older_name_is_ended_too(self) -> None:
+        """A release can wait for 30 days, so also while its workflow gets another name."""
+        its = next(x for x in self.runs if x['id'] == 10)
+        its['path'] = f'.github/workflows/{github.RELEASES[1]}@release'
+        github.main(['older'])
+        self.assertEqual(self.ended, [f'repos/{github.REPO}/actions/runs/10/cancel'])
 
     def test_one_that_goes_out_already_is_left_alone(self) -> None:
         """Once it was approved and began, it always ends by itself."""
@@ -604,7 +615,7 @@ class Approving(Case):
 
     def test_the_job_is_known_by_its_name(self) -> None:
         """The workflow calls the job that waits by the words that older looks for."""
-        flow = (PANE / '.github/workflows/release.yml').read_text(encoding='utf-8')
+        flow = (PANE / '.github/workflows' / github.RELEASES[0]).read_text(encoding='utf-8')
         named = re.findall(r'(?m)^    name: ["\']?(.*)', flow)
         self.assertEqual([x.startswith(github.WAITS) for x in named], [False, False, True])
 
@@ -808,7 +819,7 @@ ITS = {'scripts', 'rules', 'windows', 'standards', 'build', 'inside'}  # what a 
 
 
 def not_every_part(flow: str) -> list[str]:
-    """Find what would let check.yml mark a commit without all of it having passed at once."""
+    """Find what would let the check of a push mark a commit that didn't pass all at once."""
     its = jobs(flow)
     wrong: list[str] = []
     mark = flow[flow.index('\n  mark:') :]
@@ -833,9 +844,9 @@ def not_every_part(flow: str) -> list[str]:
 
 
 class EachPush(GitHub):
-    """The check of each push: .github/workflows/check.yml."""
+    """The check of each push (github.CHECK)."""
 
-    flow = (PANE / '.github/workflows/check.yml').read_text(encoding='utf-8')
+    flow = (PANE / '.github/workflows' / github.CHECK).read_text(encoding='utf-8')
 
     def test_the_mark_waits_for_every_part(self) -> None:
         """All of it has to pass, and no tablet starts after a unit test that failed."""
