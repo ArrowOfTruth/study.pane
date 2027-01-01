@@ -13,7 +13,7 @@ import {Presses, REPEATS, forWindows} from './presses.ts';
 import type {Hotkey} from './presses.ts';
 
 const LOOK = 5; // ms between two looks at a key that's down. Windows takes up to 16
-const NO_REPEAT = 0x40_00; // MOD_NOREPEAT
+const NO_REPEAT = 0x40_00; // MOD_NOREPEAT. Windows can forget it (presses.ts)
 const PRESSED = 0x03_12; // WM_HOTKEY
 const ENDED = 0; // WAIT_OBJECT_0: the pane is gone
 const FAILED = 0xff_ff_ff_ff; // WAIT_FAILED, and INFINITE is the same number

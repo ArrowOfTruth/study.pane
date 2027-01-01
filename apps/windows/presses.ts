@@ -21,6 +21,14 @@ export const REPEATS: ReadonlySet<string> = new Set(['back', 'ahead']);
  * many ms, and how long it was isn't known.
  */
 const UNSEEN = 30;
+/**
+ * Windows is asked to say a press once (MOD_NOREPEAT), but it forgets that
+ * whenever any program takes a hotkey or gives one back, and says it again for
+ * as long as the key is held. So one that's said again this many ms after its key
+ * was down, or sooner, is the same press. Nobody lets go and presses again that
+ * fast without a look in between that sees the key up.
+ */
+const SAME = 40;
 /** And one that Windows never calls up is let go of after this many ms. */
 const LONGEST = 10_000;
 
@@ -34,7 +42,8 @@ const between = (from: number, to: number) => {
 export class Presses {
   readonly #held = new Map<
     string,
-    {readonly at: number; last: number; seen: boolean}
+    // last: when its key was down for sure. said: when Windows last said it
+    {readonly at: number; last: number; said: number; seen: boolean}
   >();
   readonly #say: (said: Said) => void;
   constructor(say: (said: Said) => void) {
@@ -51,12 +60,17 @@ export class Presses {
     const its = this.#held.get(action);
     if (its && REPEATS.has(action)) {
       its.last = at;
+      its.said = at;
       this.#say({is: 'again', action});
       return;
     }
-    // the others are only said once for each press, so it was let go meanwhile
+    if (its && between(its.last, at) <= SAME) {
+      its.last = at;
+      return;
+    }
+    // it was let go meanwhile, and no look came in between
     if (its) this.#over(action, at);
-    this.#held.set(action, {at, last: at, seen: false});
+    this.#held.set(action, {at, last: at, said: at, seen: false});
     this.#say({is: 'down', action});
   }
 
@@ -64,10 +78,13 @@ export class Presses {
   looked(action: string, isDown: boolean, now: number) {
     const its = this.#held.get(action);
     if (!its) return;
-    if (isDown) its.seen = true;
+    if (isDown) {
+      its.seen = true;
+      its.last = now;
+    }
     const waits = isDown
-      ? between(its.last, now) < LONGEST
-      : !its.seen && between(its.last, now) < UNSEEN;
+      ? between(its.said, now) < LONGEST
+      : !its.seen && between(its.at, now) < UNSEEN;
     if (!waits) this.#over(action, now);
   }
 

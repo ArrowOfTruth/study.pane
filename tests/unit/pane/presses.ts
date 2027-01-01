@@ -44,6 +44,24 @@ void test('a press counts when it goes down, and once, however long it is held',
   assert.equal(said.length, 2, 'it is over once');
 });
 
+void test('a press that Windows says again while its key is held is the same one', () => {
+  const {its, said} = heard();
+  its.struck('play', 0);
+  look(its, 'play', true, 0, 500);
+  for (let at = 500; at < 1100; at += 30) {
+    its.struck('play', at);
+    look(its, 'play', true, at, at + 25);
+  }
+  its.looked('play', false, 1105);
+  assert.deepEqual(said, ['down play', 'up play 1105']);
+  // also when the looks are late: what's said that often is a key that repeats
+  its.struck('play', 2000);
+  for (let at = 2030; at < 2300; at += 30) its.struck('play', at);
+  its.looked('play', true, 2300);
+  its.looked('play', false, 2310);
+  assert.deepEqual(said.slice(2), ['down play', 'up play 310']);
+});
+
 void test('two quick presses are two', () => {
   const {its, said} = heard();
   its.struck('play', 0);
