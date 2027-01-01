@@ -10,7 +10,10 @@ const ENDS = pathToFileURL(
   path.join(PANE, 'tests/helpers/always.ends.ts'),
 ).href;
 
-/** Run these files as windows.ts does, with much shorter limits. */
+/**
+ * Run these files as windows.ts does, with much shorter limits. None of their lines starts with a
+ * test: every_test.py would count it as one of ours that never ran.
+ */
 const run = async (
   t: TestContext,
   files: Record<string, string>,
@@ -67,8 +70,7 @@ void test('a file that is slow to end, with nothing open, is left to it', async 
     t,
     {
       // work of Node's own that it doesn't name
-      'slow.mjs': `import crypto from 'node:crypto';
-test('good', () => {
+      'slow.mjs': `import crypto from 'node:crypto'; test('good', () => {
   crypto.pbkdf2('a', 'b', 900_000, 32, 'sha512', () => {});
 });`,
     },
@@ -84,8 +86,7 @@ void test('a request that is never answered fails its test by name, and the next
   ${SERVER}
   t.after(() => { web.closeAllConnections(); web.close(); });
   await fetch('http://127.0.0.1:' + web.address().port);
-});
-test('the next', () => {});`,
+}); test('the next', () => {});`,
   });
   assert.equal(code, 1, said);
   assert.match(said, /not ok \d+ - no answer/);
