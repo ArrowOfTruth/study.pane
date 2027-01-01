@@ -302,6 +302,8 @@ function allNow() {
     }
   }
 }
+/** Whether anything is still being written in the back. */
+const isWriting = () => lines.size > 0;
 /** Say that something was put there, or taken away, without the line. */
 function other(file: string) {
   const line = lines.get(path.resolve(file));
@@ -419,6 +421,7 @@ export {
   copied,
   copy,
   into,
+  isWriting,
   wholeNewLater,
   moved,
   named,
