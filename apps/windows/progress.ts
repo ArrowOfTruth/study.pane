@@ -78,9 +78,37 @@ function joined(at: string, a: string, b: string) {
   }
 }
 
-/** What the file on this computer has, while a part of it is being written. */
-interface Parts<W> {
-  readonly parts: Array<Record<string, W>>;
+/** What's beside the safe file while something is done during a write. */
+interface Apart<W> {
+  /** The safe file that these are the parts of, and the one before it. */
+  readonly of: string;
+  readonly before: string;
+  readonly parts: Record<string, W[]>;
+}
+
+/** Something done one at a time. What's asked for meanwhile is done once after. */
+class InTurn<T> {
+  readonly act: () => Promise<T>;
+  now: Promise<T> | null = null;
+  after: Promise<T> | null = null;
+  constructor(act: () => Promise<T>) {
+    this.act = act;
+  }
+  private async next(now: Promise<T>) {
+    await now.catch(() => {}); // whoever asked for that one hears of it
+    this.after = null;
+    return this.ask();
+  }
+  async ask(): Promise<T> {
+    if (!this.now) {
+      this.now = this.act().finally(() => {
+        this.now = null;
+      });
+      return this.now;
+    }
+    this.after ??= this.next(this.now);
+    return this.after;
+  }
 }
 
 /**
@@ -106,13 +134,25 @@ class Kept<D extends object, C, W> {
   failed = new Set<string>();
   /** The parts that are on their way to a file: nothing more goes in one. */
   going = new Set<W>();
+  /**
+   * With more parts than one, all of them in one, as if nothing had been on its
+   * way. A version of the pane before 2027.01.02 knows no parts, so that's what
+   * is in the safe file, and the parts are beside it. Without them a note would
+   * be in its file twice, if a crash came right after its first part was.
+   */
+  joined: Record<string, W> = {};
+  /** Whether that can be there: at the start one may be left. */
+  isApart = true;
   /** What was done since those, to put it with them if they don't get there. */
   since: Record<string, C[]> = {};
   /** How many changes there were, and how many of them the safe file had. */
   made = 0;
   had = 0;
-  saving: Promise<string[]> | null = null;
-  after: Promise<string[]> | null = null;
+  /** How often the pane wrote all of it at once, since it closes. */
+  left = 0;
+  /** One at a time, or a change made between two would be with neither. */
+  readonly saving = new InTurn(async () => this.saves());
+  readonly safing = new InTurn(async () => this.safes());
 
   constructor(home: Progress, kind: Kind<D, C, W>) {
     this.home = home;
@@ -123,6 +163,10 @@ class Kept<D extends object, C, W> {
   }
   file(course: string) {
     return this.home.file(`${course}${this.kind.ext}`);
+  }
+  /** The file with the parts, beside the safe one. */
+  get apart() {
+    return `${this.safe}.parts`;
   }
 
   /**
@@ -149,11 +193,12 @@ class Kept<D extends object, C, W> {
       /* lines */
     }
     if (hasFields(its) && !its['line']) {
-      const all = Array.isArray(its['parts'])
-        ? readOwn<Parts<W>>(text).parts
-        : [readOwn<Record<string, W>>(text)];
-      for (const [course, w] of all.flatMap(x => Object.entries(x))) {
-        (this.waits[course] ??= []).push(w);
+      const apart = this.partsOf(text);
+      const all = readOwn<Record<string, W>>(apart?.of ?? text);
+      for (const [course, w] of Object.entries(all)) {
+        const parts = apart?.parts[course] ?? [w];
+        this.waits[course] = parts;
+        if (parts.length > 1) this.joined[course] = w;
       }
     } else {
       // the answers' until 2026.12.25: a line for each, and the last one can be
@@ -168,13 +213,37 @@ class Kept<D extends object, C, W> {
       }
     }
   }
-  /** What the safe file has: one part for each course, or more in their order. */
-  private said() {
-    const parts: Array<Record<string, W>> = [];
-    for (const [course, all] of Object.entries(this.waits)) {
-      for (const [n, w] of all.entries()) (parts[n] ??= {})[course] = w;
+  /** The parts beside the safe file, if they're of just this one. */
+  private partsOf(text: string): Apart<W> | null {
+    try {
+      const its = readOwn<Apart<W>>(fs.readFileSync(this.apart, 'utf8'));
+      return its.of === text || its.before === text ? its : null;
+    } catch {
+      return null; // there are none, or it can't be read: all of it is in the safe file
     }
-    return JSON.stringify(parts.length > 1 ? {parts} : (parts[0] ?? {}));
+  }
+  /** What goes in the safe file, and beside it. null: nothing. */
+  private said() {
+    if (!this.busy || !(this.isAlways || this.failed.size)) return null;
+    const text = JSON.stringify(
+      Object.fromEntries(
+        Object.entries(this.waits).map(([c, all]) => [
+          c,
+          this.joined[c] ?? all[0],
+        ]),
+      ),
+    );
+    if (Object.values(this.waits).every(all => all.length < 2)) {
+      return {text, apart: ''};
+    }
+    let before = '';
+    try {
+      before = fs.readFileSync(this.safe, 'utf8');
+    } catch {
+      /* there's none yet */
+    }
+    const apart: Apart<W> = {before, of: text, parts: this.waits};
+    return {text, apart: JSON.stringify(apart)};
   }
   /** Put a change with what waits, but never in a part that's on its way. */
   private add(course: string, change: C) {
@@ -185,6 +254,13 @@ class Kept<D extends object, C, W> {
       all[all.length - 1] = this.kind.add(last, change);
     } else {
       all.push(this.kind.add(undefined, change));
+      if (last !== undefined) {
+        this.joined[course] ??= structuredClone(last);
+      }
+    }
+    const one = this.joined[course];
+    if (one !== undefined) {
+      this.joined[course] = this.kind.add(one, change);
     }
     this.since[course]?.push(change);
   }
@@ -210,41 +286,73 @@ class Kept<D extends object, C, W> {
     this.made++;
     if (isFirst) this.home.told();
     try {
-      if (this.isAlways) await this.keptSafe();
+      if (this.isAlways) await this.safing.ask();
       return '';
     } catch (e) {
       return wordsOf(e);
     }
   }
-  /** Have the safe file as it should be by then: with what waits, or gone. */
-  private async keptSafe() {
-    let made = 0;
-    await wholeLater(this.safe, () => {
-      ({made} = this);
-      if (this.busy && (this.isAlways || this.failed.size)) return this.said();
-      fs.rmSync(this.safe, {force: true});
-      return null;
-    });
+  /**
+   * Have the safe file as it should be by then: with what waits, or gone. What's
+   * beside it is there first, and goes last.
+   */
+  private async safes(): Promise<void> {
+    const {made, left} = this;
+    const its = this.said();
+    if (!its) {
+      this.noSafe();
+      return;
+    }
+    let isOld = false;
+    const still = (text: string) => () => {
+      // the pane closed meanwhile, and wrote all of it then
+      isOld ||= left !== this.left;
+      return isOld ? null : text;
+    };
+    if (its.apart) {
+      this.isApart = true;
+      await wholeLater(this.apart, still(its.apart));
+    }
+    await wholeLater(this.safe, still(its.text));
+    if (isOld) {
+      await this.safes();
+      return;
+    }
     this.had = Math.max(this.had, made);
+    if (!its.apart) this.noApart();
+  }
+  /** The same before the next line runs. */
+  private safeNow() {
+    const its = this.said();
+    if (!its) {
+      this.noSafe();
+      return;
+    }
+    if (its.apart) {
+      this.isApart = true;
+      whole(this.apart, its.apart);
+    }
+    whole(this.safe, its.text);
+    this.had = this.made;
+    if (!its.apart) this.noApart();
+  }
+  private noSafe() {
+    away(this.safe);
+    this.noApart();
+  }
+  private noApart() {
+    if (!this.isApart) return;
+    away(this.apart);
+    this.isApart = false;
   }
 
   /**
    * Write what waits to this device's files. Returns the problems, one line
    * each, once the disk has the rest; a course that failed keeps its changes for
-   * next time. One at a time: what's asked for meanwhile is done once after it.
+   * next time.
    */
-  async save(): Promise<string[]> {
-    if (!this.saving) {
-      this.saving = this.saves().finally(() => {
-        this.saving = null;
-      });
-      return this.saving;
-    }
-    this.after ??= this.saving.then(async () => {
-      this.after = null;
-      return this.save();
-    });
-    return this.after;
+  async save() {
+    return this.saving.ask();
   }
   private async saves() {
     const all = Object.entries(this.waits).map(
@@ -255,9 +363,10 @@ class Kept<D extends object, C, W> {
       this.since[course] = [];
     }
     // The safe file never has less than the files get: after a crash it would
-    // put an older version of a note over the newer one
+    // put an older version of a note over the newer one. If it can't be
+    // written, they're written all the same: twice is better than gone
     if (this.isAlways && this.had < this.made) {
-      await this.keptSafe().catch(() => {});
+      await this.safing.ask().catch(() => {});
     }
     const problems = (
       await Promise.all(
@@ -268,7 +377,7 @@ class Kept<D extends object, C, W> {
     this.since = {};
     if (this.safe && !(this.isAlways && this.busy)) {
       try {
-        await this.keptSafe();
+        await this.safing.ask();
       } catch (e) {
         problems.push(`${path.basename(this.safe)}: ${wordsOf(e)}`);
       }
@@ -282,6 +391,7 @@ class Kept<D extends object, C, W> {
     try {
       await wholeLater(file, () => {
         // all of it can have been written meanwhile, as the pane closed
+        // And only these: what's done meanwhile isn't said to be in it
         const its = parts.filter(w => this.waits[course]?.includes(w));
         if (!its.length) return null;
         text = said(this.kind, this.own(course, its));
@@ -303,6 +413,7 @@ class Kept<D extends object, C, W> {
     this.failed.delete(course);
     this.home.wrote();
     const left = this.waits[course]?.filter(w => !parts.includes(w)) ?? [];
+    if (left.length < 2) delete this.joined[course];
     if (left.length) this.waits[course] = left;
     else delete this.waits[course];
   }
@@ -331,6 +442,7 @@ class Kept<D extends object, C, W> {
     let one: W = last;
     for (const change of more) one = this.kind.add(one, change);
     this.waits[course] = [...all.slice(0, all.indexOf(last)), one];
+    if (this.waits[course].length < 2) delete this.joined[course];
   }
   /**
    * The same before the next line runs, also for what's on its way: the pane
@@ -339,12 +451,10 @@ class Kept<D extends object, C, W> {
   saveNow() {
     const problems: string[] = [];
     if (!this.busy) return problems;
+    this.left++;
     try {
       // as in saves()
-      if (this.isAlways && this.had < this.made) {
-        whole(this.safe, this.said());
-        this.had = this.made;
-      }
+      if (this.isAlways && this.had < this.made) this.safeNow();
     } catch {
       /* then it's all the more needed in the files */
     }
@@ -359,8 +469,7 @@ class Kept<D extends object, C, W> {
     }
     if (!this.safe) return problems;
     try {
-      if (!this.busy) away(this.safe);
-      else if (!this.isAlways) whole(this.safe, this.said());
+      if (!this.busy || !this.isAlways) this.safeNow();
     } catch (e) {
       problems.push(`${path.basename(this.safe)}: ${wordsOf(e)}`);
     }

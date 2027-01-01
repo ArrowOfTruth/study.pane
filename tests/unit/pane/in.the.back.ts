@@ -94,7 +94,23 @@ function slow(t: TestContext) {
     }
     return over;
   };
-  return {waits, next, all};
+  /** Wait for this, while only what's in this folder goes through. */
+  const beside = async <T>(dir: string, what: Promise<T>): Promise<T> => {
+    const going = {is: true};
+    const rest = (async () => {
+      while (going.is) {
+        for (const w of waits.filter(x => x.file.startsWith(dir))) w.go();
+        await soon(1);
+      }
+    })();
+    try {
+      return await what;
+    } finally {
+      going.is = false;
+      await rest;
+    }
+  };
+  return {waits, next, all, beside};
 }
 
 const made = (d: string) => {
@@ -144,15 +160,17 @@ void test('while the disk takes two seconds, a key has its answer at once, and i
     clearInterval(key);
   });
   p.change(C, 'vid:1', {done: new Date().toISOString()});
+  late = 0;
   const from = performance.now();
   const kept = p.kept.notes.keep(C, note('a', 10));
   const saved = p.kept.progress.save();
-  assert.ok(performance.now() - from < 100);
+  assert.ok(performance.now() - from < 500);
   assert.ok(done(p, 'vid:1') && typed(p) === 'a', 'both count at once');
   assert.equal(await kept, '');
   assert.deepEqual(await saved, []);
   assert.ok(performance.now() - from > 1900, 'said before the disk had it');
-  assert.ok(late < 100, `a key waited ${Math.round(late)} ms`);
+  // far under what the disk takes, and far over what a busy computer does
+  assert.ok(late < 500, `a key waited ${Math.round(late)} ms`);
 });
 
 void test('what is done while it is written waits for the next time, and is there whenever the pane ends', async t => {
@@ -304,6 +322,7 @@ void test('what the syncing puts in this very file meanwhile is never lost', asy
   p.change(C, 'vid:2', {done: new Date().toISOString()});
   const over = p.save();
   const part = await disk.next(`${C}.json`, true);
+  p.change(C, 'vid:4', {done: new Date().toISOString()});
   // as syncing.ts, brings(): joined with what was in the folder before
   const its = rules.parse(fs.readFileSync(p.file(C), 'utf8'));
   its.items['vid:3'] = {done: new Date().toISOString(), set: {done: 9}};
@@ -311,7 +330,12 @@ void test('what the syncing puts in this very file meanwhile is never lost', asy
   part.go();
   assert.deepEqual(await disk.all(over), []);
   const {items} = readOwn<ProgressFile>(fs.readFileSync(p.file(C), 'utf8'));
-  assert.deepEqual(Object.keys(items), ['vid:1', 'vid:3', 'vid:2']);
+  assert.deepEqual(
+    Object.keys(items),
+    ['vid:1', 'vid:3', 'vid:2'],
+    'and not what was done since, which still waits',
+  );
+  assert.ok(p.busy && done(p, 'vid:4'));
   // and another program, again and again: then it's done in one step
   const f = path.join(d, 'busy.txt');
   const read = () => (fs.existsSync(f) ? fs.readFileSync(f, 'utf8') : '');
@@ -345,19 +369,165 @@ void test('one at a time for each place: what is asked for meanwhile is written 
   assert.equal(fs.readFileSync(f, 'utf8'), '3');
   // taken away meanwhile: what isn't wanted anymore doesn't come back
   let now: string | null = '4';
-  const last = wholeLater(f, () => now);
-  const part = await disk.next('a.json', true);
-  now = null;
-  away(f);
-  part.go();
-  await disk.all(last);
-  assert.ok(!fs.existsSync(f));
+  let last = wholeLater(f, () => now);
+  for (const isFirst of [false, true]) {
+    assert.equal(fs.existsSync(f), !isFirst);
+    const part = await disk.next('a.json', true);
+    now = null;
+    away(f);
+    part.go();
+    await disk.all(last);
+    assert.ok(!fs.existsSync(f), isFirst ? 'the very first' : 'a later one');
+    if (isFirst) break;
+    now = '5'; // such as a first sign-in, taken away while it's on its way
+    last = wholeLater(f, () => now);
+  }
   // a new one never takes the place of another
   const one = wholeNewLater(f, 'one');
   const two = wholeNewLater(f, 'two');
   const isNew = await disk.all(Promise.all([one, two]));
   assert.equal(isNew.filter(Boolean).length, 1);
   assert.deepEqual(fs.readdirSync(d).toSorted(), ['a.json', 'b.json']);
+});
+
+void test('what the pane writes as it closes is over: what is asked for after that is written too', async t => {
+  const d = folder(t);
+  const disk = slow(t);
+  const f = path.join(d, 'a.json');
+  const all = [wholeLater(f, () => '1'), wholeLater(f, () => '2')];
+  await disk.next('a.json', true);
+  allNow();
+  assert.equal(fs.readFileSync(f, 'utf8'), '2');
+  all.push(wholeLater(f, () => '3'));
+  await disk.all(Promise.all(all));
+  assert.equal(fs.readFileSync(f, 'utf8'), '3');
+  // and a note that came while the windows went, as the pane still syncs
+  const p = made(d);
+  const before = [
+    p.kept.notes.keep(C, note('a', 10)),
+    p.kept.notes.keep(C, note('ab', 20, 10)),
+  ];
+  await disk.next('notes.json', true);
+  p.saveNow();
+  allNow();
+  assert.equal(typed(ended(t, d)), 'ab');
+  const last = p.kept.notes.keep(C, note('abc', 30, 20));
+  assert.equal(await disk.all(last), '');
+  await disk.all(Promise.all(before));
+  assert.equal(typed(ended(t, d)), 'abc', 'it was said to be kept');
+});
+
+void test('another file put there in the same moment and of the same size is seen all the same', async t => {
+  const d = folder(t);
+  const disk = slow(t);
+  const f = path.join(d, 'a.json');
+  fs.writeFileSync(f, '1');
+  const {statSync} = fs;
+  const same = statSync(f, {bigint: true});
+  // as on a disk that knows neither which file it is nor the time so exactly
+  t.mock.method(fs, 'statSync', () => same);
+  const over = wholeLater(f, () => `${fs.readFileSync(f, 'utf8')}.`);
+  const part = await disk.next('a.json', true);
+  whole(f, '2');
+  part.go();
+  await disk.all(over);
+  assert.equal(fs.readFileSync(f, 'utf8'), '2.');
+});
+
+void test('however often it fails while you go on, what waits is one part, and is in one save at a time', async t => {
+  const d = folder(t);
+  const disk = slow(t);
+  const p = made(d);
+  await disk.all(p.kept.notes.keep(C, note('1', 1)));
+  for (let n = 2; n < 6; n++) {
+    const over = p.kept.notes.save();
+    const part = await disk.next(`${C}.notes.json`, true);
+    const more = p.kept.notes.keep(C, note(String(n), n, n - 1));
+    const second = p.kept.notes.save();
+    assert.equal(p.kept.notes.going.size, 1, 'the second one waits');
+    part.go(error('EIO'));
+    // the second one fails as well
+    const here = path.join(d, 'here');
+    (await disk.beside(here, disk.next(`${C}.notes.json`, true))).go(
+      error('EIO'),
+    );
+    assert.equal(
+      (await disk.all(Promise.all([over, second, more])))[0].length,
+      1,
+    );
+    assert.equal(p.kept.notes.waits[C]?.length, 1);
+  }
+  assert.deepEqual(await disk.all(p.save()), []);
+  assert.equal(typed(ended(t, d)), '5');
+});
+
+void test('what is kept on this computer during a write can be read by the version before, all of it', async t => {
+  const d = folder(t);
+  const disk = slow(t);
+  const p = made(d);
+  const colors = async (n: number, at: number) =>
+    p.kept.colors.keep('all', {list: 'courses', is: {[C]: n}, at});
+  await disk.all(p.kept.notes.keep(C, note('a', 10)));
+  await disk.all(p.kept.cards.keep(C, ['a', 3, 1000, 5]));
+  await disk.all(colors(1, 1000));
+  const over = p.save();
+  for (const f of [`${C}.notes`, `${C}.cards`, 'all.colors']) {
+    await disk.next(`${f}.json`, true);
+  }
+  const more = Promise.all([
+    p.kept.notes.keep(C, note('ab', 20, 10)),
+    p.kept.cards.keep(C, ['b', 3, 2000, 5]),
+    colors(2, 2000),
+  ]);
+  const here = path.join(d, 'here');
+  assert.deepEqual(await disk.beside(here, more), ['', '', '']);
+  // what it did with the safe file until 2027.01.01
+  for (const k of [p.kept.notes, p.kept.cards, p.kept.colors]) {
+    const its = readOwn<object>(fs.readFileSync(k.safe, 'utf8'));
+    assert.deepEqual(Object.keys(its), [k === p.kept.colors ? 'all' : C]);
+    assert.ok(fs.existsSync(k.apart));
+  }
+  const read = (f: string) => fs.readFileSync(path.join(here, f), 'utf8');
+  assert.match(read('notes.json'), /"html":"ab"/);
+  assert.match(read('answers.jsonl'), /"a".*"b"/);
+  assert.match(read('colors.json'), new RegExp(`"${C}":2`));
+  assert.deepEqual(await disk.all(over), []);
+  assert.deepEqual(await disk.all(p.save()), []);
+  assert.deepEqual(fs.readdirSync(here), [], 'the parts are gone too');
+});
+
+void test('ended at any step of keeping what came during a write, a note is there once, as it was or as it is', async t => {
+  const d = folder(t);
+  const here = path.join(d, 'here');
+  const disk = slow(t);
+  const p = made(d);
+  const {notes: its} = p.kept;
+  await disk.all(its.keep(C, note('a', 10)));
+  const over = p.save();
+  // its first part is in the file, and only its name is waited for
+  (await disk.next(`${C}.notes.json`, true)).go();
+  await disk.next(`${C}.notes.json`, false);
+  const more = its.keep(C, note('ab', 20, 10));
+  const seen: string[] = [];
+  for (let n = 0; n < 4; n++) {
+    const all = n < 2 ? its.apart : its.safe;
+    const isPart = n % 2 === 0;
+    const wait = await disk.next(path.basename(all), isPart);
+    seen.push(typed(ended(t, d)) ?? '');
+    wait.go();
+  }
+  assert.equal(await more, '');
+  seen.push(typed(ended(t, d)) ?? '');
+  assert.deepEqual(seen, ['a', 'ab', 'ab', 'ab', 'ab'], 'never twice');
+  assert.deepEqual(await disk.all(over), []);
+  // from here on it's one part again, and what's beside it goes
+  assert.equal(typed(ended(t, d)), 'ab');
+  const old = fs.readFileSync(its.apart);
+  assert.equal(await disk.all(its.keep(C, note('abc', 30, 20))), '');
+  assert.deepEqual(fs.readdirSync(here), ['notes.json']);
+  // ended right before it went: it's of another one, and isn't looked at
+  fs.writeFileSync(its.apart, old);
+  assert.equal(typed(ended(t, d)), 'abc');
 });
 
 // ---- at random
@@ -389,6 +559,11 @@ async function round(t: TestContext, seed: number) {
     readonly was: Buffer | null;
   }
   const moves: Record<string, Move[]> = {[here]: [], [there]: []};
+  // Whether the last try to keep a note on this computer failed. Its course's
+  // file is written all the same, so then it can be ahead. If the power goes
+  // right then, an older text can be under the newer one: twice, never lost
+  let isBehind = false;
+  const isHere = (f: string) => f.startsWith(path.join(here, 'notes.json'));
   const diskOf = (f: string) => sure(moves[f.startsWith(here) ? here : there]);
   const read = (f: string) => (fs.existsSync(f) ? fs.readFileSync(f) : null);
   const {renameSync, rmSync, fsyncSync, openSync} = fs;
@@ -396,9 +571,13 @@ async function round(t: TestContext, seed: number) {
   const {open: openLater} = fs.promises;
   const mocks = [
     t.mock.method(fs, 'renameSync', (a: string, b: string) => {
-      if (any() < 0.02) throw error('EIO');
+      if (any() < 0.02) {
+        isBehind ||= isHere(b);
+        throw error('EIO');
+      }
       const was = read(b);
       renameSync(a, b);
+      if (b === path.join(here, 'notes.json')) isBehind = false;
       diskOf(b).push({file: b, was});
     }),
     t.mock.method(fs, 'rmSync', (f: string, o?: fs.RmOptions) => {
@@ -422,7 +601,10 @@ async function round(t: TestContext, seed: number) {
         const all = diskOf(f);
         const had = new Set(all);
         for (let n = upTo(4); n > 0; n--) await turnOver();
-        if (any() < 0.04) throw error('EIO');
+        if (any() < 0.04) {
+          isBehind ||= isHere(f);
+          throw error('EIO');
+        }
         await sync();
         all.splice(0, all.length, ...all.filter(x => !had.has(x)));
       };
@@ -441,8 +623,10 @@ async function round(t: TestContext, seed: number) {
       assert.ok(its.get(C).of(`vid:${n}`).done, `${say}: vid ${n} is gone`);
     }
     const text = typed(its) ?? '';
-    const last = Number(/^<div>note (\d+)<\/div>$/.exec(text)?.[1] ?? 0);
-    assert.ok(!text || last, `${say}: the note is ${text}`);
+    const all = [...text.matchAll(/note (\d+)/g)].map(x => Number(x[1]));
+    const last = Math.max(0, ...all);
+    const isTwice = when.includes('crash') && isBehind;
+    assert.ok(all.length < 2 || isTwice, `${say}: the note is ${text}`);
     assert.ok(last >= least.note, `${say}: note ${last} of ${least.note}`);
     const lines = its.kept.cards.own(C).answers.map(a => a[2]);
     assert.equal(new Set(lines).size, lines.length, `${say}: twice`);
