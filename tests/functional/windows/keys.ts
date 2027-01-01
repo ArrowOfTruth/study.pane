@@ -1,10 +1,10 @@
 // the same keys in every window, the answers over a wksht, and unblurring them
 // from the vid
 import assert from 'node:assert/strict';
-import {globalShortcut} from 'electron';
+import {utilityProcess} from 'electron';
 import {sure} from '../../../apps/shared/rules/sure.ts';
 import type {Shown} from '../../../apps/shared/page/pane.ts';
-import type {BrowserWindow} from 'electron';
+import type {BrowserWindow, UtilityProcess} from 'electron';
 import type {WindowTest} from '../../helpers/window.kit.ts';
 
 // what a viewer in a window shows
@@ -324,12 +324,14 @@ export const run: WindowTest['run'] = async t => {
   await K(v, 'FS');
   say(!v.isFullScreen(), 'FS leaves it');
   // a global hotkey, as Windows would call it (hotkeys.ts presses the real one)
-  // oxlint-disable-next-line typescript/unbound-method -- it's called on globalShortcut, as before
-  const real = globalShortcut.register;
-  const took: Partial<Record<string, () => void>> = {};
-  globalShortcut.register = function register(k, f) {
-    took[k] = f;
-    return real.call(this, k, f);
+  const fork = utilityProcess.fork.bind(utilityProcess);
+  const forked: UtilityProcess[] = [];
+  let given = '';
+  utilityProcess.fork = (file, its, o) => {
+    given = its?.[1] ?? '';
+    const child = fork(file, its, o);
+    forked.push(child);
+    return child;
   };
   await js(
     m,
@@ -337,10 +339,14 @@ export const run: WindowTest['run'] = async t => {
   );
   const c0 = await label(a2);
   /* not the blur itself: it's off while the real mouse is over the window */ say(
-    typeof took['Ctrl+Alt+F19'] === 'function',
+    await until(() => given === '[["clear","Ctrl+Alt+F19"]]'),
     'Unblur can be a global hotkey',
   );
-  took['Ctrl+Alt+F19']?.();
+  await js(m, 'pane.takenKeys()'); // once it has the key
+  sure(forked.at(-1), "the hotkeys' process").emit('message', {
+    is: 'down',
+    action: 'clear',
+  });
   say(
     !!(await until(async () => (await label(a2)) !== c0, 3000)),
     'and it works on the vid used last',
