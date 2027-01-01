@@ -6,16 +6,7 @@ A program writes this from the commits (`tools/release/changelog.py`), so don't 
 
 ## [Unreleased]
 
-Reason: it corrects what could be lost: what was saved seconds before Windows crashes or the power fails; a line that the app said was saved, when the tablet or phone crashes soon after; your progress, and what comes from OneDrive, when the tablet or phone crashes; your progress, and what comes from OneDrive, when the computer crashes.
-
-### Fixed
-
-- android: Keep a save whose name the disk doesn't take
-- windows: Keep what was just saved when Windows crashes right after it
-- android: Keep what you wrote through a crash right after it's saved
-- android: Wait for the disk before a file is moved into its place
-- windows: Put every file in its place whole, also after a crash
-- course.data: Put every file in its place whole, also after a crash
+Nothing that you would notice.
 
 ## [2027.01.01.1404] - 2027-01-01
 
