@@ -12,6 +12,7 @@ import {
   copied,
   into,
   moved,
+  named,
   ready,
   whole,
   wholeNew,
@@ -368,6 +369,36 @@ void test('only what we left half written goes, and only once it is old', t => {
   clear([...all, path.join(d, `gone.${ours}`)], Date.now() + 2 * HOUR);
   assert.deepEqual(left(), [path.join(d, 'k', ours)]);
   clearIn(path.join(d, 'no such folder'), Date.now());
+});
+
+void test('the name of one that is open, or gone on, is waited for with a file of our own', t => {
+  const d = folder(t);
+  const to = path.join(d, 'a.pdf');
+  fs.writeFileSync(to, 'x');
+  const {fsyncSync, openSync} = fs;
+  const held = (is: (f: string) => boolean) => {
+    t.mock.restoreAll();
+    let n = 0;
+    t.mock.method(fs, 'openSync', (f: string, how: string) => {
+      if (how === 'r+' && is(f)) throw error('EBUSY');
+      return openSync(f, how);
+    });
+    t.mock.method(fs, 'fsyncSync', (its: number) => {
+      n++;
+      fsyncSync(its);
+    });
+    return () => n;
+  };
+  const n = held(f => f === to);
+  assert.equal(named(to), true);
+  assert.equal(named(path.join(d, 'gone.pdf')), true);
+  assert.equal(n(), 2);
+  assert.equal(named(path.join(d, 'gone/a.pdf')), false);
+  assert.equal(named(path.join(d, 'gone/a.pdf'), d), true);
+  held(() => true);
+  assert.equal(named(to), false);
+  t.mock.restoreAll();
+  assert.deepEqual(fs.readdirSync(d), ['a.pdf']);
 });
 
 void test('the name beside it is never the same twice, and never too long for Windows', t => {

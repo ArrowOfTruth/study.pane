@@ -61,22 +61,42 @@ async function settled(f: string) {
 }
 
 /**
- * Whether the wait for a name can be left to Windows, which has it on the disk
- * within seconds by itself: a program has the file open just now, or it's gone
- * on to another place.
+ * Whether a file can't be waited for itself: a program has it open just now, or
+ * it's gone on to another place.
  */
-const canWait = (e: unknown) => isBusy(e) || codeOf(e) === 'ENOENT';
+const isAway = (e: unknown) => isBusy(e) || codeOf(e) === 'ENOENT';
 /**
- * Wait until the disk also has the name of a file that was just moved there. Up
- * to then a crash leaves the one from before, though the new one was called
- * saved. NTFS writes its moves down in their order, so the disk has all the
- * earlier ones on it then, too.
+ * Wait until the disk has every name on it that was given up to now, with a new
+ * file of our own in this folder. NTFS writes its moves down in their order, so
+ * once it has this one it has all the earlier ones. false: not even that could be
+ * made just now, so it's left to Windows, which takes a few seconds.
  */
-function named(f: string) {
+function through(dir: string) {
+  const at = ready(path.join(dir, 'names'));
+  try {
+    fs.writeFileSync(at, '');
+    settle(at);
+    return true;
+  } catch (e) {
+    if (!isAway(e)) throw e;
+    return false;
+  } finally {
+    gone(at);
+  }
+}
+/**
+ * Wait until the disk also has the name of a file that was just moved there, and
+ * with it all the earlier ones. Up to then a crash leaves the one from before,
+ * though the new one was called saved. dir: a folder on the same disk, if its own
+ * can be gone by now. Whether it has it for sure.
+ */
+function named(f: string, dir = path.dirname(f)) {
   try {
     settle(f);
+    return true;
   } catch (e) {
-    if (!canWait(e)) throw e;
+    if (!isAway(e)) throw e;
+    return through(dir);
   }
 }
 
@@ -170,7 +190,8 @@ async function copied(from: string, to: string) {
     const isIn = into(part, to);
     if (isIn) {
       await settled(to).catch((e: unknown) => {
-        if (!canWait(e)) throw e;
+        if (!isAway(e)) throw e;
+        through(path.dirname(to));
       });
     }
     return isIn;
@@ -219,6 +240,7 @@ export {
   ready,
   settle,
   settled,
+  through,
   whole,
   wholeNew,
 };

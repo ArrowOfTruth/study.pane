@@ -4,7 +4,7 @@
 /* oxlint-disable typescript/unbound-method, typescript/require-await -- a stand-in calls the real one on its own object, and answers with a promise as that one does */
 import test from 'node:test';
 import type {TestContext} from 'node:test';
-import {sure} from '../../../apps/shared/rules/sure.ts';
+import {readOwn, sure} from '../../../apps/shared/rules/sure.ts';
 import {
   Cloud,
   Missing,
@@ -1054,6 +1054,86 @@ void test('an older copy is kept whole on another disk too, where nothing can be
     'b.md',
     'c.md',
   ]);
+});
+
+/**
+ * Write down what's known, and what the disk was waited for right before that:
+ * 'named' for a place in the courses' folder, 'through' for a file of ours made
+ * for it. `held`: what can't be opened just now.
+ */
+function watched(t: TestContext, c: Cloud, held: (f: string) => boolean) {
+  const did: string[] = [];
+  const {fsyncSync, openSync, renameSync} = fs;
+  const open = new Map<number, string>();
+  t.mock.method(fs, 'openSync', (f: fs.PathLike, how: string) => {
+    if (how === 'r+' && held(String(f))) throw error('EBUSY');
+    const its = openSync(f, how);
+    open.set(its, String(f));
+    return its;
+  });
+  t.mock.method(fs, 'fsyncSync', (its: number) => {
+    fsyncSync(its);
+    const f = open.get(its) ?? '';
+    if (path.dirname(f) === c.root && OURS.test(f)) did.push('through');
+    else if (f.startsWith(c.root) && !OURS.test(f)) did.push('named');
+  });
+  t.mock.method(fs, 'renameSync', (a: fs.PathLike, b: fs.PathLike) => {
+    renameSync(a, b);
+    if (b === c.at) did.push('known');
+  });
+  return did;
+}
+const bases = (c: Cloud) =>
+  Object.keys(
+    readOwn<Cloud['state']>(fs.readFileSync(c.at, 'utf8')).files,
+  ).toSorted();
+
+void test("a file that came and is open right then: what's known waits for its name all the same", async t => {
+  const {c, drive, at, there} = await same(t);
+  drive.put(`${T}/k/new.md`, Buffer.from('new'), later);
+  const did = watched(t, c, f => f === at('k/new.md'));
+  await c.run();
+  assert.match(did.join(' '), /through known( known)*$/);
+  assert.ok(bases(c).includes('k/new.md'));
+  // nothing at all can be waited for: it doesn't count as here yet, or a crash
+  // could have it taken away in OneDrive
+  t.mock.restoreAll();
+  drive.put(`${T}/k/next.md`, Buffer.from('next'), later);
+  const more = watched(t, c, f => f.startsWith(c.root));
+  await c.run();
+  assert.ok(!bases(c).includes('k/next.md'), more.join(' '));
+  assert.equal(c.placed, at('k/next.md'));
+  t.mock.restoreAll();
+  await c.run();
+  assert.ok(bases(c).includes('k/next.md'));
+  assert.equal(c.placed, '');
+  assert.equal(there()['k/next.md'], 'next');
+  assert.deepEqual(
+    fs.readdirSync(c.root).filter(n => OURS.test(n)),
+    [],
+  );
+});
+
+void test('what went up, or away, counts only once the disk has the names here', async t => {
+  const {c, drive, at} = await same(t);
+  for (const does of [
+    () => {
+      fs.writeFileSync(at('k/filed.md'), 'filed'); // moved here by another program
+    },
+    () => {
+      fs.rmSync(at('k/filed.md'));
+    },
+    () => {
+      drive.del(`${T}/k/a.md`);
+    },
+  ]) {
+    does();
+    const did = watched(t, c, () => false);
+    await c.run();
+    t.mock.restoreAll();
+    assert.match(did.join(' '), /through known( known)*$/);
+  }
+  assert.deepEqual(bases(c), ['k/b.md', 'k/c.md']);
 });
 
 void test('what came counts as here only once the disk has its name, so a crash never has it seem removed', async t => {
