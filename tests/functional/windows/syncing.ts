@@ -26,6 +26,10 @@ const T = 'school/courses';
 // a folder in its place
 const WAS = path.join(LOCAL, 'courses.before');
 const LEFT = 'kite.101/left.behind.md';
+// the nightly copies
+const NIGHTS = path.join(LOCAL, 'backups');
+const nights = () =>
+  fs.readdirSync(NIGHTS).filter(n => /^\d{4}\.\d\d\.\d\d$/.test(n));
 let s: Stand | null = null;
 export const run: WindowTest['run'] = async t => {
   const {app, say, until, byKind, js, calm, shot} = t;
@@ -126,6 +130,37 @@ export const run: WindowTest['run'] = async t => {
     'every file is compared with the one in OneDrive',
   );
   await picture('2.on');
+  // the nightly copy (backup.ts), which the pane made as it started
+  const line = 'A copy each night of what you wrote';
+  say(
+    !!(await until(async () => (await text()).includes(`${line}Last made `))),
+    'Settings says when what you wrote was copied last',
+    await text(),
+  );
+  const shows: string[] = [];
+  // oxlint-disable-next-line typescript/require-await -- the pane waits for it, as for the real one
+  shell.openPath = async f => {
+    shows.push(f);
+    return '';
+  };
+  await click('copies');
+  await until(() => shows.length);
+  say(shows.join(',') === NIGHTS, 'its button opens their folder', shows);
+  const copy = path.join(NIGHTS, sure(nights()[0]));
+  const yours = all
+    .map(([p]) => p)
+    .filter(p => /^[^/]+\/product\/(wkshts|notes)\//.test(p));
+  say(
+    yours.length > 0 &&
+      yours.every(p =>
+        fs
+          .readFileSync(path.join(copy, p))
+          .equals(fs.readFileSync(path.join(mine, p))),
+      ) &&
+      !fs.existsSync(path.join(copy, 'kite.101', 'source')),
+    'it has every wksht and all class notes, and no book',
+    yours.length,
+  );
   say(
     (await text()).includes(sure((await state()).left)),
     "signed in, it says what couldn't be brought over after a move",
@@ -246,6 +281,8 @@ export const run: WindowTest['run'] = async t => {
     async () => !(await state()).running && !(await state()).changed,
     30_000,
   );
+  // the new start finds that tonight's isn't there yet
+  fs.renameSync(copy, path.join(NIGHTS, '2020.01.01'));
   leave(s);
   t.app.exit(0);
 };
@@ -273,6 +310,11 @@ const behind = async (t: Given) => {
       30_000,
     )),
     'and what is written here goes up',
+  );
+  say(
+    !!(await until(() => nights().length === 2, 30_000)),
+    'and what you wrote is copied for the night',
+    nights(),
   );
   say(wins().length === 0, 'nothing is on the screen', wins().length);
   app.emit('second-instance', {}, ['x']);

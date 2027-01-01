@@ -32,6 +32,16 @@ BESIDE = "it's written beside its place, and waited for and moved from there"
 RIGHT = (
     ('apps/windows/whole.ts', '', 'this is the one way itself'),
     ('course.data/whole_file.py', '', 'this is the one way itself'),
+    (
+        'apps/windows/backup.ts',
+        'fs.promises.writeFile(to, data)',
+        'in half.night, which gets its name only once all of it is on the disk',
+    ),
+    (
+        'apps/windows/backup.ts',
+        'fs.promises.rename(from, to)',
+        'a whole night, which is a folder. whole.ts would hold up the windows as it waits',
+    ),
     ('apps/windows/syncing/cloud.ts', 'fs.promises.copyFile(f, part)', BESIDE),
     ('apps/windows/syncing/cloud.ts', 'fs.copyFileSync(f, part)', 'only a copy to send from'),
     ('apps/windows/syncing/cloud.ts', 'fs.copyFileSync(from, to)', BESIDE),

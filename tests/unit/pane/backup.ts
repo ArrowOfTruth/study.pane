@@ -4,9 +4,16 @@ import test from 'node:test';
 import type {TestContext} from 'node:test';
 import cp from 'node:child_process';
 import {pathToFileURL} from 'node:url';
-import {Backup, NIGHTS, nightOf} from '../../../apps/windows/backup.ts';
+import {
+  AGAIN,
+  Backup,
+  NIGHTS,
+  Nightly,
+  nightOf,
+} from '../../../apps/windows/backup.ts';
 import type {About} from '../../../apps/windows/backup.ts';
 import {KINDS} from '../../../apps/windows/where.ts';
+import {whole} from '../../../apps/windows/whole.ts';
 import type {KindOf} from '../../../apps/windows/courses.ts';
 import {readOwn} from '../../../apps/shared/rules/sure.ts';
 import {PANE, assert, folder, fs, path} from '../../helpers/unit.kit.ts';
@@ -162,9 +169,9 @@ void test('ended in the middle: no half night counts, and the next one is whole'
 import fs from 'node:fs';
 const [home, own] = process.argv.slice(1);
 let n = 0;
-await new Backup({home, own, now: () => ${at(2)}, copy: async (from, to) => {
-  await fs.promises.copyFile(from, to);
-  if (++n === 2) { fs.truncateSync(to, 3); process.kill(process.pid, 'SIGKILL'); }
+await new Backup({home, own, now: () => ${at(2)}, read: f => {
+  if (++n === 3) process.kill(process.pid, 'SIGKILL'); // two are there
+  return fs.readFileSync(f);
 }}).run();`;
   for (const p of Object.keys(YOURS)) m.put(p, `${p}, written on again`);
   const p = cp.spawnSync(
@@ -215,14 +222,13 @@ void test('night 31 removes night 1: what only that one had is gone, and what ot
 void test('a file that is written meanwhile is copied again, until it is whole', async t => {
   let n = 0;
   const m = made(t, {
-    copy: async (from, to) => {
-      await fs.promises.copyFile(from, to);
-      if (!from.endsWith('ch.18.hale.wksht.pdf')) return;
+    read: from => {
+      const data = fs.readFileSync(from);
+      if (!from.endsWith('ch.18.hale.wksht.pdf')) return data;
       n += 1;
-      if (n < 3) {
-        fs.truncateSync(to, 2); // it got only as far as it was written
-        fs.appendFileSync(from, '+');
-      }
+      if (n >= 3) return data;
+      fs.appendFileSync(from, '+');
+      return data.subarray(0, 2); // it got only as far as it was written
     },
   });
   assert.deepEqual((await m.b.run()).missed, []);
@@ -233,9 +239,9 @@ void test('a file that is written meanwhile is copied again, until it is whole',
 void test('a file that stays locked is there as it was the night before, and is told', async t => {
   let locked = '';
   const m = made(t, {
-    copy: async (from, to) => {
+    read: from => {
       if (locked && from.endsWith(path.basename(locked))) throw failed('EBUSY');
-      await fs.promises.copyFile(from, to);
+      return fs.readFileSync(from);
     },
   });
   await m.b.run();
@@ -254,9 +260,9 @@ void test('a file that stays locked is there as it was the night before, and is 
 
 void test('a file that is removed meanwhile is left out', async t => {
   const m = made(t, {
-    copy: async (from, to) => {
+    read: from => {
       if (from.endsWith('notes.pdf')) fs.rmSync(from, {force: true});
-      await fs.promises.copyFile(from, to);
+      return fs.readFileSync(from);
     },
   });
   const {files, missed} = await m.b.run();
@@ -345,4 +351,99 @@ void test('the nights are beside the courses, and never in their folder', t => {
   // the courses are all of a disk: there's no place beside them
   const top = path.parse(m.home).root;
   assert.equal(new Backup({...m.about, home: top}).at, m.backups);
+});
+
+// ---- when
+
+void test('it is made at the start when one is due, and then once a night', async t => {
+  const m = made(t);
+  let told = 0;
+  const n = new Nightly(m.b, path.join(m.own, 'failed.json'), () => {
+    told += 1;
+  });
+  assert.equal(n.stands, undefined);
+  await n.look();
+  assert.deepEqual(await m.b.nights(), ['2027.01.01']);
+  assert.equal(n.stands?.made, at(1));
+  assert.equal(told, 2, 'that there was none, and that there is one');
+  for (const [hour, minute] of [
+    [3, 0],
+    [23, 59],
+    [25, 59],
+  ] as const) {
+    m.clock.now = at(1, hour, minute);
+    await n.look();
+  }
+  assert.deepEqual(await m.b.nights(), ['2027.01.01']);
+  assert.equal(told, 2);
+  m.clock.now = at(2, 2, 0);
+  await n.look();
+  assert.deepEqual(await m.b.nights(), ['2027.01.01', '2027.01.02']);
+  assert.equal(n.stands?.made, at(2, 2, 0));
+});
+
+void test('after one that failed it waits an hour, and says what went wrong', async t => {
+  let tries = 0;
+  let free = 0;
+  const m = made(t, {
+    free: async () => {
+      await Promise.resolve();
+      tries += 1;
+      return free;
+    },
+  });
+  const keep = path.join(m.own, 'failed.json');
+  const n = new Nightly(m.b, keep, () => {});
+  await n.look();
+  assert.equal(tries, 1);
+  assert.match(n.trouble, /enough free space/);
+  assert.equal(n.stands, null);
+  const full = new Nightly(m.b, m.home, () => {}); // a folder: it can't be written
+  await full.look();
+  await full.look();
+  assert.equal(tries, 2, 'also where that it failed can not be written down');
+  tries = 1;
+  free = 5e9;
+  m.clock.now += AGAIN - 1;
+  await n.look();
+  assert.equal(tries, 1, 'not within the hour');
+  await new Nightly(m.b, keep, () => {}).look();
+  assert.equal(tries, 1, 'nor by a pane that is started again meanwhile');
+  m.clock.now += 1;
+  await n.look();
+  assert.deepEqual(await m.b.nights(), ['2027.01.01']);
+  assert.equal(n.trouble, '');
+});
+
+void test('what the pane saves while it is being copied is saved: the copy never has it open then', async t => {
+  const m = made(t);
+  const f = path.join(m.home, WKSHT);
+  fs.writeFileSync(f, Buffer.alloc(3e6, 'x')); // so that reading it takes a while
+  let going = true;
+  let saved = 0;
+  // as the pane does, at each turn it gets. whole() throws if it can't
+  const saves = (async () => {
+    // oxlint-disable-next-line eslint/no-unmodified-loop-condition -- it's over once the nights are made
+    while (going) {
+      whole(f, Buffer.alloc(3e6, String(saved % 10)));
+      saved += 1;
+      await new Promise<void>(resolve => {
+        setImmediate(resolve);
+      });
+    }
+  })();
+  try {
+    await m.b.run();
+    m.clock.now = at(2);
+    await m.b.run(); // and where each is compared with the last night's
+  } finally {
+    going = false;
+    await saves;
+  }
+  assert.ok(saved > 5, String(saved));
+  for (const night of await m.b.nights()) {
+    const copy = fs.readFileSync(path.join(m.b.at, night, WKSHT));
+    assert.equal(copy.length, 3e6);
+    assert.ok(copy.equals(Buffer.alloc(3e6, copy.subarray(0, 1))), 'whole');
+  }
 });

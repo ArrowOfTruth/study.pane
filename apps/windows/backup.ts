@@ -14,9 +14,10 @@
 // every night with it.
 import fs from 'node:fs';
 import path from 'node:path';
-import {Said, codeOf, readOwn} from '../shared/rules/sure.ts';
+import {Said, codeOf, readOwn, wordsOf} from '../shared/rules/sure.ts';
 import {passed} from './syncing/cloud.ts';
 import {KINDS} from './where.ts';
+import {clearIn, settled, whole} from './whole.ts';
 import type {KindOf} from './courses.ts';
 
 /** How many nights are kept. */
@@ -27,7 +28,9 @@ const HOUR = 2;
 const TRIES = 5;
 /** What stays free on the disk, so that what you write still has room. */
 const SPARE = 1e9;
-const CHUNK = 1 << 20;
+const MINUTE = 60_000;
+/** How long after one that failed it's tried again. */
+const AGAIN = 60 * MINUTE;
 const PROGRESS = 'study.pane/cloud.sync/progress';
 const HALF = 'half.night';
 const MARK = 'study.pane.json';
@@ -62,15 +65,16 @@ export interface About {
   /** The pane's own folder, for when there's no place beside the courses. */
   readonly own: string;
   readonly now?: () => number;
+  /** Where the nights are, for a test of the whole pane. */
+  readonly at?: string | undefined;
   /** How long to wait before a file is tried again, in ms. */
   readonly pause?: number;
-  readonly copy?: (from: string, to: string) => Promise<void>;
+  readonly read?: (f: string) => Buffer;
   readonly link?: (from: string, to: string) => Promise<void>;
   /** How much is free on the disk of this folder, in bytes. */
   readonly free?: (at: string) => Promise<number>;
 }
 
-const stat = async (f: string) => fs.promises.stat(f, {bigint: true});
 const remove = async (at: string) =>
   fs.promises.rm(at, {recursive: true, force: true, maxRetries: TRIES});
 const isThere = async (f: string) => {
@@ -115,40 +119,6 @@ async function within(top: string, folder: string): Promise<string[]> {
   return out;
 }
 
-/** Whether two files have the very same bytes. */
-async function isSame(one: string, other: string) {
-  const a = await fs.promises.open(one);
-  try {
-    const b = await fs.promises.open(other);
-    try {
-      if ((await a.stat()).size !== (await b.stat()).size) return false;
-      const x = Buffer.alloc(CHUNK);
-      const y = Buffer.alloc(CHUNK);
-      for (let at = 0; ;) {
-        const {bytesRead: n} = await a.read(x, 0, CHUNK, at);
-        const {bytesRead: m} = await b.read(y, 0, CHUNK, at);
-        if (n !== m || !x.subarray(0, n).equals(y.subarray(0, m))) return false;
-        if (!n) return true;
-        at += n;
-      }
-    } finally {
-      await b.close();
-    }
-  } finally {
-    await a.close();
-  }
-}
-
-/** Wait until the disk has all of a file that was just written. */
-async function settle(f: string) {
-  const its = await fs.promises.open(f, 'r+');
-  try {
-    await its.sync();
-  } finally {
-    await its.close();
-  }
-}
-
 /** The night that a time belongs to, by its day: up to 2:00, the day before. */
 function nightOf(time: number) {
   const d = new Date(time);
@@ -190,21 +160,23 @@ class Backup {
   readonly own: string;
   readonly now: () => number;
   readonly pause: number;
-  readonly copy: NonNullable<About['copy']>;
+  readonly read: NonNullable<About['read']>;
   readonly link: NonNullable<About['link']>;
   readonly free: NonNullable<About['free']>;
   /** The night that's being made. */
   going: Promise<Night> | null = null;
+  #at: string | undefined;
 
   constructor({
     home,
     own,
+    at,
     now = Date.now,
     pause = 1000,
-    copy = async (from, to) => fs.promises.copyFile(from, to),
+    read = f => fs.readFileSync(f),
     link = async (from, to) => fs.promises.link(from, to),
-    free = async at => {
-      const room = await fs.promises.statfs(at);
+    free = async place => {
+      const room = await fs.promises.statfs(place);
       return room.bavail * room.bsize;
     },
   }: About) {
@@ -212,14 +184,16 @@ class Backup {
     this.own = own;
     this.now = now;
     this.pause = pause;
-    this.copy = copy;
+    this.read = read;
+    this.#at = at;
     this.link = link;
     this.free = free;
   }
 
   /** The folder they're in. It may not be there yet. */
   get at() {
-    return placeOf(this.home, this.own);
+    this.#at ??= placeOf(this.home, this.own);
+    return this.#at;
   }
 
   /** The nights there are, the oldest first. */
@@ -267,7 +241,8 @@ class Backup {
     }
     await fs.promises.mkdir(this.at, {recursive: true});
     // from here on the folder is the pane's
-    if (!fs.existsSync(this.#in(MARK))) await this.#write({});
+    if (!fs.existsSync(this.#in(MARK))) this.#write({});
+    clearIn(this.at, made); // what a crash left of that
     const half = this.#in(HALF);
     await remove(half); // one that was cut off
     const missed: string[] = [];
@@ -285,16 +260,17 @@ class Backup {
       throw e;
     }
     await this.#clear(night);
-    await this.#write({night, size: await this.#size()});
+    this.#write({night, size: await this.#size()});
     return {night, files: count, missed};
   }
 
   /** Every file you wrote, by its path in the courses' folder. */
   async #yours() {
     const out = await within(this.home, PROGRESS);
+    const kinds = places();
     for (const d of await names(this.home)) {
       if (!d.isDirectory()) continue;
-      for (const p of places()) {
+      for (const p of kinds) {
         out.push(...(await within(this.home, `${d.name}/${p}`)));
       }
     }
@@ -321,34 +297,31 @@ class Backup {
       if (n) await this.#wait(n);
       try {
         isGone = false;
-        if (had && (await isSame(from, had))) {
-          await this.#again(had, to);
-          return 'same';
-        }
-        const was = await stat(from);
-        if ((await this.free(this.at)) - Number(was.size) < SPARE) {
-          throw new Said("There isn't enough free space for the nightly copy.");
-        }
-        await this.copy(from, to);
-        const now = await stat(from);
-        if (
+        // In one turn. Windows refuses to replace a file that's open, so the
+        // pane couldn't save it if this let go in between: its save waits
+        // without giving up its turn, and then this would never close it
+        const was = fs.statSync(from, {bigint: true});
+        const data = this.read(from);
+        const now = fs.statSync(from, {bigint: true});
+        const isWhole =
           was.size === now.size &&
           was.mtimeNs === now.mtimeNs &&
           was.ino === now.ino &&
-          (await stat(to)).size === now.size
-        ) {
-          const time = Number(now.mtimeMs) / 1000;
-          await fs.promises.utimes(to, time, time);
-          await settle(to);
-          return 'new';
+          BigInt(data.length) === now.size;
+        if (!isWhole) continue;
+        if (had && data.equals(await fs.promises.readFile(had))) {
+          await this.#again(had, to);
+          return 'same';
         }
+        await this.#put(to, data, Number(now.mtimeMs));
+        return 'new';
       } catch (e) {
         if (!BUSY.has(codeOf(e))) throw e;
         isGone = codeOf(e) === 'ENOENT';
       }
     }
     await fs.promises.rm(to, {force: true});
-    if (isGone && !(await isThere(from))) return 'gone';
+    if (isGone && !fs.existsSync(from)) return 'gone';
     if (had) await this.#again(had, to);
     return 'missed';
   }
@@ -359,14 +332,19 @@ class Backup {
     try {
       await this.link(had, to);
     } catch {
-      const {size, mtimeMs} = await fs.promises.stat(had);
-      if ((await this.free(this.at)) - size < SPARE) {
-        throw new Said("There isn't enough free space for the nightly copy.");
-      }
-      await fs.promises.copyFile(had, to);
-      await fs.promises.utimes(to, mtimeMs / 1000, mtimeMs / 1000);
-      await settle(to);
+      const {mtimeMs} = await fs.promises.stat(had);
+      await this.#put(to, await fs.promises.readFile(had), mtimeMs);
     }
+  }
+
+  /** A file of its own in the night, on the disk, with the time it had. */
+  async #put(to: string, data: Buffer, time: number) {
+    if ((await this.free(this.at)) - data.length < SPARE) {
+      throw new Said("There isn't enough free space for the nightly copy.");
+    }
+    await fs.promises.writeFile(to, data);
+    await fs.promises.utimes(to, time / 1000, time / 1000);
+    await settled(to);
   }
 
   /** Keep the newest nights, and never remove the one that was just made. */
@@ -392,7 +370,8 @@ class Backup {
     let size = 0;
     for (const night of await this.nights()) {
       for (const p of await within(this.#in(night), '')) {
-        const s = await stat(path.join(this.#in(night), p));
+        const f = path.join(this.#in(night), p);
+        const s = await fs.promises.stat(f, {bigint: true});
         if (s.nlink > 1n && seen.has(s.ino)) continue;
         seen.add(s.ino);
         size += Number(s.size);
@@ -411,11 +390,8 @@ class Backup {
       return {};
     }
   }
-  async #write(mark: Partial<Mark>) {
-    const part = this.#in(`${MARK}.tmp`);
-    await fs.promises.writeFile(part, `${JSON.stringify(mark)}\n`);
-    await settle(part);
-    await this.#rename(part, this.#in(MARK));
+  #write(mark: Partial<Mark>) {
+    whole(this.#in(MARK), `${JSON.stringify(mark)}\n`);
   }
   /** Move it. A program that looks for viruses can have it open for a moment. */
   async #rename(from: string, to: string) {
@@ -436,4 +412,90 @@ class Backup {
   }
 }
 
-export {Backup, NIGHTS, nightOf};
+/**
+ * When the nights are made, for as long as the pane runs, with a window or
+ * without: at the start when this night has none yet, and else at the first
+ * look after 2:00. After one that failed, not before an hour later.
+ */
+class Nightly {
+  readonly backup: Backup;
+  readonly keep: string;
+  readonly told: () => void;
+  /** How it stands. undefined: nobody looked yet. null: there's none. */
+  stands: Stands | null | undefined;
+  /** What went wrong the last time, in words, or ''. */
+  trouble = '';
+  /** When one failed last, or null. */
+  #last: number | null = null;
+  #timer: NodeJS.Timeout | null = null;
+  #isLooking = false;
+
+  /**
+   * keep: a file for when one failed last, since closing the window starts the
+   * pane again. told(): something to show changed.
+   */
+  constructor(backup: Backup, keep: string, told: () => void) {
+    this.backup = backup;
+    this.keep = keep;
+    this.told = told;
+  }
+
+  start() {
+    if (this.#timer) return;
+    // a timer until 2:00 would stand still while the computer sleeps
+    const look = () => {
+      this.look().catch(() => {}); // it never throws
+    };
+    this.#timer = setInterval(look, MINUTE);
+    this.#timer.unref();
+    look();
+  }
+
+  /** Make this night's copy if it's due. It never throws. */
+  async look() {
+    if (this.#isLooking) return;
+    this.#isLooking = true;
+    try {
+      await this.#see();
+      // also right when the clock was set back meanwhile
+      const since = Math.abs(this.backup.now() - this.#failed());
+      if (since < AGAIN || !(await this.backup.due())) return;
+      await this.backup.run();
+      this.#last = null;
+      fs.rmSync(this.keep, {force: true});
+      this.trouble = '';
+      await this.#see();
+    } catch (e) {
+      this.trouble = wordsOf(e);
+      this.#fails();
+      this.stands ??= null;
+      this.told();
+    } finally {
+      this.#isLooking = false;
+    }
+  }
+  /** When one failed last, or long ago if none did. */
+  #failed() {
+    if (this.#last !== null) return this.#last;
+    try {
+      return readOwn<{at: number}>(fs.readFileSync(this.keep, 'utf8')).at;
+    } catch {
+      return -Infinity;
+    }
+  }
+  #fails() {
+    this.#last = this.backup.now();
+    try {
+      whole(this.keep, JSON.stringify({at: this.#last}));
+    } catch {
+      /* no room for that either: then only this pane knows it */
+    }
+  }
+  async #see() {
+    const was = JSON.stringify(this.stands);
+    this.stands = await this.backup.stands();
+    if (JSON.stringify(this.stands) !== was) this.told();
+  }
+}
+
+export {AGAIN, Backup, NIGHTS, Nightly, nightOf};
