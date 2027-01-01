@@ -69,9 +69,14 @@ def lines(file: Path) -> list[str]:
     """Return the lines of a file that write or move one by themselves."""
     text = file.read_text(encoding='utf-8')
     if file.suffix != '.py':
-        what = TS if file.suffix == '.ts' else KOTLIN
-        return [x.strip() for x in text.splitlines() if what.search(x)]
+        return found(text, TS if file.suffix == '.ts' else KOTLIN)
     return python(text)
+
+
+def found(text: str, what: re.Pattern[str]) -> list[str]:
+    """Return the lines where one of these begins. What it's given can be on the next ones."""
+    starts = {text.count('\n', 0, m.start()) for m in what.finditer(text)}
+    return [text.splitlines()[n].strip() for n in sorted(starts)]
 
 
 def python(text: str) -> list[str]:
@@ -130,6 +135,8 @@ class WrittenWhole(TestCase):
             self.assertNotRegex(line, TS)
         for line in ('file.writeText(x)', 'Files.move(a, b)', 'FileOutputStream(to)'):
             self.assertRegex(line, KOTLIN)
+        self.assertEqual(found("x\nfs.openSync(\n  to,\n  'w',\n)", TS), ['fs.openSync('])
+        self.assertEqual(found('RandomAccessFile(\n  to, "rw")', KOTLIN), ['RandomAccessFile('])
         for line in (
             'Store.put(a, b)',
             'line.outputStream.write(body)',
