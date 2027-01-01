@@ -106,7 +106,7 @@ import kinds
 import may_be_released
 import package
 import passed_tests as tested
-from repo import DEV, PANE, REPO, TRIAL, digest, files, git
+from repo import DEV, PANE, REPO, TRIAL, digest, files, forward, git
 from where import utf8
 
 ABOUT = {
@@ -118,8 +118,9 @@ ABOUT = {
     'semester': 'six courses in the middle of a semester',
 }  # tests/<type>/android/<this>.py
 TIMES = '.github/seconds.per.test.json'
-# what .github/workflows/check.yml gives a commit once every part of it passed at the first try
-MARK = may_be_released.GATE
+# what .github/workflows/check.yml gives a commit once every part of it passed at the first try.
+# main's protection asks for it by this name
+MARK = 'the check of this push has passed'
 CHECK, FULL = 'check.yml', 'tests.yml'  # what runs at each push, and every test there is
 # the kinds of tests that need a virtual tablet, and what run.py wants before a name of each
 ON_TABLETS = {'tablet': '', 'inside': 'integration android '}
@@ -878,6 +879,12 @@ def newer() -> tuple[str, list[str]]:
     return ''.join(['\n\n', '\n'.join(lines)]) if lines else '', safer
 
 
+def stands() -> str:
+    """Return where release is on GitHub, or the last version while it isn't there yet."""
+    there = git('ls-remote', 'origin', 'refs/heads/release').split('\t')[0]
+    return there or git('rev-parse', f'{installed.last()}^{{commit}}')
+
+
 def final(branch: str, changed: str) -> int:
     """Have every test run on the commit here, as it is, so it can be released.
 
@@ -892,7 +899,7 @@ def final(branch: str, changed: str) -> int:
         sys.exit(f'Commit it first, since that very commit is tested: {", ".join(open_)}')
     git('fetch', '-q', '--tags', 'origin')
     sha = git('rev-parse', 'HEAD')
-    if not may_be_released.forward(may_be_released.stands(installed.last()), sha):
+    if not forward(stands(), sha):
         sys.exit('release has commits that this lacks, so it could not go on to this one.')
     if why := changelog.wrong():
         sys.exit(why)
@@ -912,10 +919,11 @@ def final(branch: str, changed: str) -> int:
         _, version, why = may_be_released.passed(sha)
         if why:
             sys.exit(why)
-    print(f'Every test has passed on {sha}, in run {number}: version {version}.')
+    print(f'Every test passed on {sha} at the first try, in run {number}: version {version}.')
     changelog.main(['next'])
-    print(f'\n{may_be_released.ASK}: version {version}, commit {sha}.')
-    print(f'Only with that: git push origin {sha[:12]}:refs/heads/release')
+    print(f'\n{may_be_released.YES}.')
+    print(f'To ask for that: git push origin {sha[:12]}:refs/heads/release')
+    print("Its run then waits, and says what's in it. Give the human developer its link.")
     return 0
 
 

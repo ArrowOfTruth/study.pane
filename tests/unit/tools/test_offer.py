@@ -144,7 +144,7 @@ class Offers(Commits):
         self.write('apps/windows/main.ts', 'two')
         self.commit('fix: a')
         self.assertEqual(self.when(), 'A release is offered.')
-        yes = "needs the human developer's yes to this very release"
+        yes = 'once the human developer presses Approve on GitHub'
         self.assertIn(yes, offer.says(offer.offers('HEAD', TOMORROW)))
         self.assertEqual(self.when(TODAY), 'No release is offered.')
         self.assertNotIn(yes, offer.says(offer.offers('HEAD', TODAY)), 'nothing to say yes to')

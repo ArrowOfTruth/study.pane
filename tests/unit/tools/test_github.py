@@ -452,9 +452,8 @@ class Final(Checking):
         self.instead(
             github.may_be_released,
             passed=lambda _: self.after if self.started else self.passes,
-            stands=lambda _: 'here',
-            forward=lambda *_: self.ahead,
         )
+        self.instead(github, forward=lambda *_: self.ahead)
         self.instead(github.installed, last=lambda: 'v1')
 
     def final(self) -> int:
@@ -471,14 +470,21 @@ class Final(Checking):
         self.assertIn('in run 7: version 2026.12.06.0917', self.printed.getvalue())
         self.assertEqual(self.pushed[0][-1], f'abc:refs/heads/{BRANCH}')
 
-    def test_it_asks_for_the_yes_to_this_release(self) -> None:
-        """Nobody was asked before main, so each release says what its yes is for, and waits."""
+    def test_it_says_that_approve_is_the_yes(self) -> None:
+        """Nothing is asked before the push, and what's in it goes with the link of its run."""
         self.final()
         said = self.printed.getvalue()
-        yes = "needs the human developer's yes to this very release: version 2026.12.06.0917, "
-        self.assertIn(f'{yes}commit abc.\n', said)
+        yes = 'once the human developer presses Approve on GitHub, and nothing else is asked.\n'
+        self.assertIn(yes, said)
         self.assertLess(said.index(yes), said.index('git push origin abc:refs/heads/release'))
-        self.assertNotIn('first one', said)
+
+    def test_where_release_is(self) -> None:
+        """Where it is on GitHub, or at the last version while it isn't there yet."""
+        says = {'ls-remote': 'abc\trefs/heads/release', 'rev-parse': 'the last version'}
+        self.instead(github, git=lambda *a: says[a[0]])
+        self.assertEqual(github.stands(), 'abc')
+        says['ls-remote'] = ''
+        self.assertEqual(github.stands(), 'the last version')
 
     def test_one_that_passed_already(self) -> None:
         """It isn't tested twice, so the night's run counts."""
@@ -826,8 +832,11 @@ class EachPush(GitHub):
 
     def test_each_step_that_tests_says_so(self) -> None:
         """What starts a test has a name that at_once knows."""
-        for step in re.split(r'\n {6}- name: ', self.flow)[1:]:
-            if re.search(r'run\.py|standards\.py|github\.py own|find_private|every_test', step):
+        tests = r'tests/run\.py|standards\.py (check|test)|github\.py own|find_private|every_test'
+        for flow, least in ((self.flow, 8), (Waiting.flow, 12)):  # a push, and every test
+            its = [x for x in re.split(r'\n {6}- name: ', flow)[1:] if re.search(tests, x)]
+            self.assertGreaterEqual(len(its), least)
+            for step in its:
                 self.assertTrue(step.startswith(github.TESTING), step.split('\n', 1)[0])
 
 

@@ -1,92 +1,48 @@
-"""Say whether a commit may be released, and as which version. Whatever is wrong is a line.
+"""Say whether every test passed on a commit, and as which version it would go out.
 
-    python tools/release/may_be_released.py <commit> <where release was>    before a push to
-        release (the hook), and at the start of .github/workflows/release.yml
-    python tools/release/may_be_released.py <commit>    in a rehearsal: as if release stood where
-        it does on GitHub, or at the last version while it isn't there yet. One of what's out
-        already goes on as well, and says so
+    python tools/release/may_be_released.py <commit>        before a push to release (the hook), at
+        the start of .github/workflows/release.yml, and in a practice release
     python tools/release/may_be_released.py run <commit>    the number of the run it passed in
 
-A release is a push to the branch release, which always is at the version that's out. So:
+A release goes out when two things are true, and nothing else is asked:
 
-- release only moves forward, to a commit that has everything it had.
-- main has everything that release has. An urgent correction starts from release, and is merged
-  into main right after it's out. Until it is, nothing else can be released.
-- every test has passed on this very commit, in one run, which marked it (READY). GitHub's own
-  computers give that mark, and nobody else's counts. The packages of that run are what goes out.
-- it's in main, or has the mark that main asks for: the check of its push has passed (check.yml).
-- no test had to be tried a second time, unless why it does is known (tests/helpers/
-  known.tries.json).
-- the last version is a day old, unless something could be lost until this is out, or it corrects
-  a security fault (the footers Urgent and Security, changelog.py).
-- something that's installed changed since the last version (installed.py).
+1. Every test passed on this very commit, in one run, at the first try. This says so. A final pass
+   counts (github.py final), and so does the run of the night, when it was of this commit. GitHub's
+   own computers mark the commit then (READY), and nobody else's mark counts. The packages of that
+   run are what goes out.
+2. The human developer pressed Approve on GitHub. GitHub sees to that, and no program here: the
+   environment packages, which has the key, holds the last job back until then (release.yml).
 
-That's what a program can tell, and it isn't enough. Nobody is asked before main, so being there
-doesn't mean that a person saw it. Each release needs the human developer's yes to that very commit
-and version (ASK), and nothing releases by itself.
+What isn't looked at here is refused where it would happen. GitHub only moves release forward, and
+only to a commit with that mark. An older version, or one in which nothing changed, never goes out
+(package.py). How often a release is offered, offer.py says.
 """
 
-import datetime as dt
-import json
 import re
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'build'))
-import installed
 import package
-from repo import PANE, REPO, api, forward, git
+from repo import REPO, api, git
 from where import utf8
 
 READY = (
     'every test passed, so it can be released'  # the mark, which the last job of tests.yml gives
 )
-GATE = 'the check of this push has passed'  # the one that main's protection asks for, by this name
 BOT = 'github-actions[bot]'
 FLOW = '.github/workflows/tests.yml'
-BRANCH = 'release'
-NONE = '0' * 40
-SAME = "nothing that's installed changed since"
-UNCHECKED = "it isn't in main, and the check of its push hasn't passed"
-ASK = "Nobody is asked before main, so it needs the human developer's yes to this very release"
-DAILY = 'there is one release a day at most, and the last one is'
-DAY = dt.timedelta(days=1)
-KNOWN = PANE / 'tests/helpers/known.tries.json'
+YES = 'It goes out once the human developer presses Approve on GitHub, and nothing else is asked'
 
 
-def allowed(commit: str) -> bool:
-    """Say whether main has a commit, or can have it: then the check of its push has passed."""
-    if forward(commit, 'origin/main'):
-        return True
-    marks = api(f'commits/{commit}/statuses?per_page=100') or []
-    its = next((x for x in marks if x['context'] == GATE), None)
-    return its is not None and (its['state'], its['creator']['login']) == ('success', BOT)
+def second_tries(run: int, attempt: int) -> list[str]:
+    """Return what failed in a run and then passed, in its last attempt or an earlier one.
 
-
-def tried_again(run: int) -> list[str]:
-    """Return the tests that were tried again in a run without anyone knowing why they have to."""
+    A computer that went away, or a download, may have another try. A test may not.
+    """
     import github  # noqa: PLC0415 - it needs this file itself
 
-    known = json.loads(KNOWN.read_text(encoding='utf-8'))['tests']
-    return sorted({x['test'] for x in github.tries(run)} - set(known))
-
-
-def now() -> dt.datetime:
-    """Return the time it is, as a version has it."""
-    return dt.datetime.now(dt.UTC)
-
-
-def cannot_wait(commit: str) -> bool:
-    """Say whether something since the last release could be lost, or corrects a security fault."""
-    tag = installed.last(commit)
-    its = (package.URGENT, package.SECURITY)
-    return bool(tag) and any(package.footers(x, f'{tag}..{commit}', git) for x in its)
-
-
-def too_soon(tag: str, new: str) -> bool:
-    """Say whether the last version is less than a day old, and nothing since can't wait."""
-    made = dt.datetime.strptime(tag, 'v%Y.%m.%d.%H%M').replace(tzinfo=dt.UTC)
-    return now() - made < DAY and not cannot_wait(new)
+    return [*sorted({x['test'] for x in github.tries(run)}), *github.failed_before(run, attempt)]
 
 
 def passed(commit: str) -> tuple[int, str, str]:
@@ -110,63 +66,24 @@ def passed(commit: str) -> tuple[int, str, str]:
             '',
             f'Its run was of another commit, or something in it failed: {its["target_url"]}',
         )
+    if again := second_tries(int(run[1]), said['run_attempt']):
+        return 0, '', f'Every test passed, but not at the first try: {", ".join(again)}'
     return int(run[1]), package.tag_of(version[1])[1:], ''
 
 
-def wrong(new: str, old: str) -> tuple[str, list[str]]:
-    """Return the version a commit would be released as, and why it can't be."""
-    out: list[str] = []
-    if old == NONE:
-        return '', ["release isn't there yet: it starts at the last version, not at a new one"]
-    if not forward(old, new):
-        out.append(f'release only moves forward, and this has not everything of {old[:12]}')
-    if new == old:
-        out.append('release is there already')
-    if not forward(old, 'origin/main'):
-        out.append(f'main lacks something that release has ({old[:12]}): merge it into main first')
-    if not allowed(new):
-        out.append(UNCHECKED)
-    run, version, why = passed(new)
-    out += [why] if why else []
-    if run and (again := tried_again(run)):
-        out.append(f'tried a second time, and nobody knows why: {", ".join(again)}')
-    tag = installed.last(new)
-    if tag and version and version <= tag[1:]:
-        out.append(f"its packages, {version}, aren't newer than {tag[1:]}, which is out")
-    if tag and too_soon(tag, new):
-        out.append(f'{DAILY} {tag[1:]}')
-    if tag and installed.code(tag) == installed.code(new) and not installed.newer(tag, new):
-        out.append(f'{SAME} {tag[1:]}')
-    return version, out
-
-
-def stands(last: str) -> str:
-    """Return where release is on GitHub, or the last version while it isn't there yet."""
-    there = git('ls-remote', 'origin', f'refs/heads/{BRANCH}').split('\t')[0]
-    return there or git('rev-parse', f'{last}^{{commit}}')
-
-
 def main(a: list[str]) -> None:
-    """Say it. It ends with an error when the commit may not be released."""
-    if a[:1] == ['run'] and len(a) == 2:
-        number, _, why = passed(git('rev-parse', a[1]))
-        if why:
-            sys.exit(why)
+    """Say it. It ends with an error when not every test has passed."""
+    number_only = a[:1] == ['run']
+    if len(a) != 1 + number_only or a[-1].startswith('-'):
+        sys.exit(__doc__)
+    commit = git('rev-parse', f'{a[-1]}^{{commit}}')
+    number, version, why = passed(commit)
+    if why:
+        sys.exit(f'{commit[:12]} may not be released. {why}')
+    if number_only:
         print(number)
         return
-    if len(a) not in (1, 2) or a[0].startswith('-'):
-        sys.exit(__doc__)
-    new = git('rev-parse', f'{a[0]}^{{commit}}')
-    version, why = wrong(new, a[1] if len(a) == 2 else stands(installed.last(new)))
-    if len(a) == 1 and (later := [x for x in why if x.startswith((SAME, DAILY, UNCHECKED))]):
-        for x in later:
-            print(f'A release would be refused, since {x}. The rest is rehearsed all the same.')
-        why = [x for x in why if x not in later]
-    if why:
-        sys.exit('\n'.join([f'{new[:12]} may not be released:', *(f'- {x}' for x in why)]))
-    if not forward(new, 'origin/main'):
-        print("main doesn't have this commit yet: merge it into main as soon as it's out.")
-    print(f'{ASK}.\nversion {version}')
+    print(f'Every test passed on {commit} at the first try, in run {number}.\nversion {version}')
 
 
 if __name__ == '__main__':

@@ -29,8 +29,8 @@ A newer part is only in place once it has been out for 3 days, or was let in wit
 developer's yes (updates.py). So one that corrects something is offered at once from then on, and
 not before. While it waits, this says so, and how it's let in. It lets nothing in by itself.
 
-It decides nothing. What may be released, may_be_released.py says, and each release needs the human
-developer's yes to it.
+It decides nothing. What may be released, may_be_released.py says, and each release waits for the
+human developer's Approve on GitHub.
 """
 
 import json
@@ -142,7 +142,7 @@ def says(its: list[Offer]) -> str:
     )
     lines = [f'- {why}' for x in (AT_ONCE, TODAY, NOT) for at, why in its if at == x]
     if AT_ONCE in when or TODAY in when:
-        lines += ['', f'{may_be_released.ASK}.']
+        lines += ['', f'{may_be_released.YES}.']
     return '\n'.join([head, '', *(lines or ['- nothing changed in what is installed'])])
 
 

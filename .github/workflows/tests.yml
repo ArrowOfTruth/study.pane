@@ -29,6 +29,7 @@ env:
   SEGMENT_DOWNLOAD_TIMEOUT_MINS: 2 # what an earlier run kept. Without it, it's made again
   GIT_HTTP_LOW_SPEED_LIMIT: 1000 # the code, in bytes a second
   GIT_HTTP_LOW_SPEED_TIME: 60 # seconds
+# A step that tests something has a name that starts with run, check, look for, or count: tools/release/may_be_released.py goes by that
 
 jobs:
   plan:
@@ -138,7 +139,7 @@ jobs:
         env:
           PANE_AWAY: '${{ runner.temp }}/away'
         run: python3 tools/code.standards/standards.py check
-      - name: plant a fault for each of them, and see that it's found
+      - name: check that each of them finds a fault that's planted for it
         if: ${{ !cancelled() }}
         env:
           PANE_AWAY: '${{ runner.temp }}/away'
@@ -172,7 +173,7 @@ jobs:
           overwrite: true
           retention-days: 2
           path: app/unsigned.apk
-      - name: test the app's own rules, one part at a time (JUnit)
+      - name: run the tests of the app's own rules, one part at a time (JUnit)
         env:
           PANE_AWAY: '${{ runner.temp }}/away'
         run: python3 tests/run.py unit android
@@ -192,7 +193,7 @@ jobs:
         uses: ./.github/actions/latest
       - name: set up Java and Android's tools
         uses: ./.github/actions/android
-      - name: write, sync, fail, and stop at random, and look for every stroke
+      - name: look for every stroke, after writing, syncing, failing, and stopping at random
         env:
           PANE_AWAY: '${{ runner.temp }}/away'
         run: python3 tests/run.py integration syncing "${GITHUB_RUN_NUMBER}000" 300 # other rounds each time
@@ -228,7 +229,7 @@ jobs:
         with:
           name: android-app-unsigned
           path: app
-      - name: install, update, and uninstall it on a virtual tablet
+      - name: check that it installs, updates, and uninstalls on a virtual tablet
         env:
           PANE_AWAY: '${{ runner.temp }}/away'
           PANE_GPU: lavapipe
@@ -266,7 +267,7 @@ jobs:
         with:
           tablet: 'true'
           keep: '${{ matrix.its.n == 1 }}'
-      - name: start the virtual tablet, and run its tests once the app is built
+      - name: run its tests on the virtual tablet, once the app is built
         env:
           NAMES: '${{ matrix.its.names }}'
           PANE_AWAY: '${{ runner.temp }}/away'
@@ -471,7 +472,7 @@ jobs:
             ~/AppData/Local/electron-builder/Cache
             ~/AppData/Local/npm-cache
           key: "installer-maker-${{ hashFiles('tools/build/installer/package-lock.json') }}"
-      - name: build the installer, and try it for real
+      - name: check the installer for real, once it's built
         env:
           KEPT: '${{ steps.maker.outputs.cache-hit }}'
         run: |
@@ -550,7 +551,7 @@ jobs:
         with:
           name: android-app-only-for-measuring
           path: app
-      - name: start the virtual tablet, and run its tests
+      - name: run its tests on the virtual tablet
         env:
           NAMES: '${{ matrix.its.names }}'
           PANE_AWAY: '${{ runner.temp }}/away'
@@ -723,7 +724,7 @@ jobs:
         with:
           name: android-app-only-for-measuring
           path: app
-      - name: start the virtual tablet, and run its tests, measured
+      - name: run its tests on the virtual tablet, measured
         env:
           N: '${{ matrix.its.n }}'
           NAMES: '${{ matrix.its.names }}'

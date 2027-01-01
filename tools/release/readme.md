@@ -25,9 +25,10 @@ A release is a push to the branch `release`, and nothing else is one:
 
 `main` takes only a commit with the mark "the check of this push has passed". [`check.yml`](../../.github/workflows/check.yml) gives it at a push, once every part passed at the first try: [`tests/readme.md`](../../tests/readme.md) has the rest. Nobody is asked before that.
 
-**So each release needs a person's yes** to that very commit and version, and nothing releases by itself. `may_be_released.py` says what a program can tell. `github.py final` and `offer.py` say that the yes is needed, too.
+**A release goes out when two things are true,** and nothing else is asked:
 
-A test that needed a second try holds a release back too, until `tests/helpers/known.tries.json` says why it does. An addition there is an exception, with its reason beside it.
+1. **Every test passed on that very commit, at the first try:** the pane's windows, the tablets, inside the app, and the clean Windows. A final pass counts, and so does the run of the night when it was of that commit. `may_be_released.py` says so. A test that failed and then passed holds the release back, without exceptions: it's a fault to look into. A computer or a download that failed may have another try.
+2. **The human developer pressed Approve on GitHub.** That's their one yes for a release.
 
 How much of the code the tests reach holds nothing back. The night reports it (`standards.py coverage`), and no release asks for it.
 
