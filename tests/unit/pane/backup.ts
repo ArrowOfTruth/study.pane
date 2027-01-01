@@ -579,7 +579,13 @@ void test('what was missed is told, and filled in an hour later: no second night
     },
   });
   const keep = path.join(m.own, 'failed.json');
-  const pane = () => new Nightly(m.b, keep, () => {});
+  const says: Array<number | undefined> = [];
+  const pane = () => {
+    const its: Nightly = new Nightly(m.b, keep, () => {
+      says.push(its.copies?.missed);
+    });
+    return its;
+  };
   locked = [];
   await pane().look();
   locked = [WKSHT, NOTES];
@@ -607,6 +613,8 @@ void test('what was missed is told, and filled in an hour later: no second night
   await again.look();
   assert.equal(m.read('2027.01.02', NOTES), 'newer notes');
   assert.deepEqual([again.missed, again.trouble], [[], '']);
+  const changes = says.filter((x, i) => x !== says[i - 1]);
+  assert.deepEqual(changes, [0, 2, 1, 0], 'Settings is told each time');
   assert.deepEqual(m.nights(), ['2027.01.01', '2027.01.02']);
   assert.equal((await m.b.stands())?.made, at(2), 'made when it was made');
   const was = ino(m.in('2027.01.02', NOTES));

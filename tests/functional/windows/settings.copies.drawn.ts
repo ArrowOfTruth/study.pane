@@ -1,6 +1,6 @@
 // The line in Settings about the nightly copies of what you wrote
-// (apps/windows/page/syncing.ts): pictures of it in the three states of its
-// drawing, at their size, from when it says there's been none, and its button.
+// (apps/windows/page/syncing.ts): pictures of it in the five states of its
+// drawings, at their size, from when it says there's been none, and its button.
 import {ipcMain} from 'electron';
 import {drawn, ON} from '../../helpers/drawn.states.ts';
 import type {Drawn} from '../../helpers/drawn.states.ts';
@@ -44,6 +44,20 @@ export const run: WindowTest['run'] = async t => {
       state: state({made: today, size: 412e6}),
       says: [
         `${LINE}\nLast made ${rules.when(today)}. All copies take 412 MB\nOpen`,
+      ],
+    },
+    {
+      name: 'several.missed',
+      state: state({made: today, size: 412e6, missed: 3}),
+      says: [
+        `${LINE}\nLast made ${rules.when(today)}. All copies take 412 MB. 3 files couldn't be copied. They're tried again within the hour.\nOpen`,
+      ],
+    },
+    {
+      name: 'one.missed',
+      state: state({made: today, size: 412e6, missed: 1}),
+      says: [
+        `${LINE}\nLast made ${rules.when(today)}. All copies take 412 MB. 1 file couldn't be copied. It's tried again within the hour.\nOpen`,
       ],
     },
     {
@@ -93,6 +107,12 @@ export const run: WindowTest['run'] = async t => {
       its,
     );
   }
+  const whole = await line(state({made: today, size: 412e6, missed: 0}));
+  say(
+    whole.includes('take 412 MB\n') && !whole.includes('copied'),
+    'with no file missing it says nothing of it',
+    whole,
+  );
   let asked = '';
   ipcMain.removeHandler('syncing');
   ipcMain.handle('syncing', (_, what) => {

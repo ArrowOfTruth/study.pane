@@ -611,7 +611,7 @@ class Nightly {
   stands: Stands | null | undefined;
   /** What went wrong the last time, in words, or ''. */
   trouble = '';
-  /** What tonight's misses (Night.missed). No screen says it yet. */
+  /** What tonight's misses (Night.missed). */
   missed: readonly string[] = [];
   /** When one failed or missed something last, or null. */
   #last: number | null = null;
@@ -626,6 +626,11 @@ class Nightly {
     this.backup = backup;
     this.keep = keep;
     this.told = told;
+  }
+
+  /** What Settings shows of it. undefined: nobody looked yet. */
+  get copies() {
+    return this.stands && {...this.stands, missed: this.missed.length};
   }
 
   start() {
@@ -688,10 +693,10 @@ class Nightly {
     }
   }
   async #see() {
-    const was = JSON.stringify(this.stands);
+    const was = JSON.stringify(this.copies);
     this.stands = await this.backup.stands();
     this.missed = await this.backup.missed();
-    if (JSON.stringify(this.stands) !== was) this.told();
+    if (JSON.stringify(this.copies) !== was) this.told();
   }
 }
 

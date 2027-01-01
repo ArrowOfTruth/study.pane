@@ -2650,7 +2650,7 @@ function start() {
           ...withTitles(syncing.status(), titleOf),
           // what the pane hasn't written in the folder yet waits too
           ...(progress.busy && {changed: true}),
-          ...(nightly?.stands !== undefined && {copies: nightly.stands}),
+          ...(nightly?.copies !== undefined && {copies: nightly.copies}),
         }
       : {step: 'none', asks: [], off: []},
   );
