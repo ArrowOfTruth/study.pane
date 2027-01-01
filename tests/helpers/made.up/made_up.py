@@ -47,7 +47,7 @@ sys.path[:0] = [str(PANE / 'tools/common'), str(HERE)]
 import itertools  # noqa: E402 - found once the path above is set
 
 import made_semester  # noqa: E402 - found once the path above is set
-from where import AWAY, sure  # noqa: E402 - found once the path above is set
+from where import AWAY, MADE_BY, made_by, sure  # noqa: E402 - found once the path above is set
 
 PAGES = HERE / 'pages'
 STILL = (
@@ -1547,6 +1547,7 @@ def make(to: Path = OUT, maps: bool = True, films: bool = True) -> Path:
         }
     )
     (new / 'clips').mkdir(parents=True)
+    made_by(new)  # until it's whole: a run that is ended leaves it behind (clear.py)
     with cf.ThreadPoolExecutor(min(6, os.cpu_count() or 1)) as x:
         clips: dict[Film, Path] = {}
         jobs: list[tuple[Any, ...]] = []
@@ -1577,6 +1578,7 @@ def make(to: Path = OUT, maps: bool = True, films: bool = True) -> Path:
             shutil.copyfile(f, to_)
         made_semester.make(new, COURSES, section)
         put(new / 'made', stamp())
+    (new / MADE_BY).unlink()
     old = to.with_name(f'{to.name}.old.{os.getpid()}')
     if to.exists():
         to.rename(old)

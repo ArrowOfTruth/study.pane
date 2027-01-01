@@ -153,7 +153,7 @@ from pens import (  # noqa: E402 - found once the path above is set
 from phones import phone_book, phone_pen, phone_reads, phone_vid, phone_wksht  # noqa: E402 - found once the path above is set
 from reader import beside, book, follows, follows_book, guides, opens, reads, sections  # noqa: E402 - found once the path above is set
 from semester import semester  # noqa: E402 - found once the path above is set
-from where import AWAY, DEV, EXE, sure  # noqa: E402 - found once the path above is set
+from where import AWAY, DEV, EXE, made_by, sure  # noqa: E402 - found once the path above is set
 from whole import spoken  # noqa: E402 - found once the path above is set
 from wksht import (  # noqa: E402 - found once the path above is set
     answers,
@@ -687,6 +687,7 @@ def main() -> None:
     if tablet.device and not tablet.device.startswith('emulator-'):
         sys.exit('only a virtual tablet: these tests remove files')
     tablet.out = Path(tempfile.mkdtemp(prefix='tablet.tests.'))
+    made_by(tablet.out)
     print(f'Pictures: {tablet.out}', flush=True)
     if args.left:
         known = has_tests or tested.kept() is not None
