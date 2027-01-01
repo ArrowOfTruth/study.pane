@@ -239,11 +239,12 @@ void test('night 31 removes night 1: what only that one had is gone, and what ot
   assert.equal(m.nights()[0], '2027.01.02');
   assert.deepEqual(all(m, '2027.01.02'), YOURS);
   assert.deepEqual(all(m, '2027.01.31'), YOURS);
-  // a clock that was wrong, years ahead: the night just made is never removed
+  // a clock that was wrong, years ahead: the night just made is never removed,
+  // and neither are those that are later than it
   m.clock.now = new Date(2020, 0, 1, 3).getTime();
   await m.b.run();
   assert.ok(m.nights().includes('2020.01.01'));
-  assert.equal(m.nights().length, 30);
+  assert.equal(m.nights().length, 31);
 });
 
 void test('a file that is written meanwhile is copied again, until it is whole', async t => {
@@ -498,6 +499,100 @@ void test('after one that failed it waits an hour, and says what went wrong', as
   await n.look();
   assert.deepEqual(await m.b.nights(), ['2027.01.01']);
   assert.equal(n.trouble, '');
+});
+
+void test('what was missed is told, and filled in an hour later: no second night, and no older one goes', async t => {
+  let locked = [WKSHT];
+  const m = made(t, {
+    read: from => {
+      if (locked.some(p => from.endsWith(path.basename(p)))) {
+        throw failed('EBUSY');
+      }
+      return fs.readFileSync(from);
+    },
+  });
+  const keep = path.join(m.own, 'failed.json');
+  const pane = () => new Nightly(m.b, keep, () => {});
+  locked = [];
+  await pane().look();
+  locked = [WKSHT, NOTES];
+  m.put(WKSHT, 'newer');
+  m.put(NOTES, 'newer notes');
+  m.clock.now = at(2);
+  const n = pane();
+  await n.look();
+  assert.deepEqual(n.missed.toSorted(), [WKSHT, NOTES]);
+  assert.match(n.trouble, /2 /);
+  assert.equal(m.read('2027.01.02', WKSHT), YOURS[WKSHT]);
+  locked = [NOTES];
+  m.clock.now += AGAIN - 1;
+  await n.look();
+  assert.equal(m.read('2027.01.02', WKSHT), YOURS[WKSHT], 'not yet');
+  m.clock.now += 1;
+  const again = pane(); // closing the window started the pane again
+  await again.look();
+  assert.equal(m.read('2027.01.02', WKSHT), 'newer');
+  assert.equal(m.read('2027.01.02', NOTES), YOURS[NOTES]);
+  assert.equal(m.read('2027.01.01', WKSHT), YOURS[WKSHT], 'the one before');
+  assert.deepEqual(again.missed, [NOTES]);
+  locked = [];
+  m.clock.now += AGAIN;
+  await again.look();
+  assert.equal(m.read('2027.01.02', NOTES), 'newer notes');
+  assert.deepEqual([again.missed, again.trouble], [[], '']);
+  assert.deepEqual(m.nights(), ['2027.01.01', '2027.01.02']);
+  assert.equal((await m.b.stands())?.made, at(2), 'made when it was made');
+  const was = ino(m.in('2027.01.02', NOTES));
+  m.put(NOTES, 'the next day');
+  m.clock.now += AGAIN;
+  await again.look();
+  assert.equal(ino(m.in('2027.01.02', NOTES)), was, 'nothing is missed anymore');
+});
+
+void test('a folder that was missed is filled in too', async t => {
+  const m = made(t);
+  const folderOf = 'tide.102/product/notes/';
+  let isClosed = true;
+  const {readdir} = fs.promises;
+  t.mock.method(fs.promises, 'readdir', async (...a: unknown[]) => {
+    if (isClosed && a[0] === path.join(m.home, folderOf.slice(0, -1))) {
+      throw failed('EPERM');
+    }
+    return Reflect.apply(readdir, fs.promises, a) as unknown;
+  });
+  const n = new Nightly(m.b, path.join(m.own, 'failed.json'), () => {});
+  await n.look();
+  assert.deepEqual(n.missed, [folderOf]);
+  assert.ok(!fs.existsSync(m.in('2027.01.01', NOTES)));
+  isClosed = false;
+  const course = path.join(m.home, 'tide.102');
+  fs.renameSync(course, `${m.own}/away`);
+  m.clock.now += AGAIN;
+  await n.look();
+  assert.deepEqual(n.missed, [folderOf], 'not while its course is gone');
+  fs.renameSync(`${m.own}/away`, course);
+  m.clock.now += AGAIN;
+  await n.look();
+  assert.deepEqual(n.missed, []);
+  assert.deepEqual(all(m, '2027.01.01'), YOURS);
+});
+
+void test('when a night was made is what the pane wrote down, and one that is later than tonight says nothing', async t => {
+  const m = made(t);
+  m.clock.now = new Date(2031, 5, 1, 3).getTime(); // a clock that was ahead
+  await m.b.run();
+  m.clock.now = at(1);
+  assert.equal(await m.b.stands(), null);
+  await m.b.run();
+  const late = m.in('2031.06.01', WKSHT);
+  assert.notEqual(ino(m.in('2027.01.01', WKSHT)), ino(late), 'nor is it used');
+  fs.writeFileSync(m.in('2027.01.01', 'put.in.by.someone.txt'), 'x');
+  fs.utimesSync(m.in('2027.01.01', ''), at(20) / 1000, at(20) / 1000);
+  assert.equal((await m.b.stands())?.made, at(1));
+  m.clock.now = at(2);
+  await m.b.run();
+  assert.equal((await m.b.stands())?.made, at(2));
+  assert.ok(m.nights().includes('2031.06.01'), 'it is not removed either');
 });
 
 void test('what the pane saves while it is being copied is saved: the copy never has it open then', async t => {

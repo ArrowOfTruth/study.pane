@@ -4,8 +4,8 @@
 // "yours" in kinds.json), and all of the progress.
 //   backups/                beside the courses' folder, and never in it
 //     2027.01.01/           one for each night, with the same paths inside
-//     study.pane.json       that the folder is the pane's, and how much room
-//                           all the nights took after the last one
+//     study.pane.json       that the folder is the pane's, when each night was
+//                           made and what it misses, and how much room all take
 //     half.night/           one that's being made, or that's being removed
 // A night is made in half.night, and gets its name only once all of it is there
 // and on the disk. A file that's the same as in the night before is a hard link
@@ -38,11 +38,20 @@ const NIGHT = /^\d{4}\.\d\d\.\d\d$/;
 /** What a program that has a file open answers with, and what may soon pass. */
 const BUSY = new Set(['EBUSY', 'EPERM', 'EACCES', 'ENOENT']);
 
-/** What's written down about the last night. */
+/** What's written down about one night. */
+interface Made {
+  /** When it was made, in ms. Its folder's time changes with what's put in it. */
+  readonly at: number;
+  /** What's still to be filled in (Night.missed). */
+  readonly missed: readonly string[];
+}
+/** What's written down about all of them. */
 interface Mark {
+  /** The last one that `size` counts. */
   readonly night: string;
   /** How much room all the nights take, in bytes. */
   readonly size: number;
+  readonly nights: Record<string, Made>;
 }
 /** How it stands, for Settings. */
 export interface Stands extends Pick<Mark, 'size'> {
@@ -223,18 +232,30 @@ class Backup {
     return !(await this.nights()).includes(nightOf(this.now()));
   }
 
+  /**
+   * The nights up to this one, the newest first. Later ones are from a clock that
+   * was ahead. They aren't used, and aren't removed either.
+   */
+  async #upTo(night: string) {
+    return (await this.nights()).filter(n => n <= night).toReversed();
+  }
+
   /** When the last night was made, and the room all take. null: there's none. */
   async stands(): Promise<Stands | null> {
-    let night = '';
-    let made = 0;
-    for (const name of await this.nights()) {
-      const {mtimeMs} = await fs.promises.stat(this.#in(name));
-      if (mtimeMs > made) [night, made] = [name, mtimeMs];
-    }
+    const [night] = await this.#upTo(nightOf(this.now()));
     if (!night) return null;
     const mark = this.#mark();
+    const made =
+      mark.nights?.[night]?.at ??
+      (await fs.promises.stat(this.#in(night))).mtimeMs;
     const isLast = mark.night === night && mark.size !== undefined;
     return {made, size: isLast ? mark.size : await this.#size()};
+  }
+
+  /** What tonight's still misses. None while there's no night yet. */
+  async missed(): Promise<readonly string[]> {
+    if (await this.due()) return [];
+    return this.#mark().nights?.[nightOf(this.now())]?.missed ?? [];
   }
 
   /** Make this night's copy. Asked twice at once, it's made once. */
@@ -245,10 +266,53 @@ class Backup {
     return this.going;
   }
 
+  /** Fill in what tonight's misses. It stays the same night, made when it was. */
+  async fill() {
+    this.going ??= this.#fill().finally(() => {
+      this.going = null;
+    });
+    return this.going;
+  }
+  async #fill(): Promise<Night> {
+    const night = nightOf(this.now());
+    const before = (await this.#upTo(night)).filter(n => n !== night);
+    const half = this.#in(HALF);
+    await remove(half);
+    const missed: string[] = [];
+    let count = 0;
+    try {
+      for (const was of await this.missed()) {
+        this.#stillHas(sure(was.split('/')[0], 'its course'));
+        const isFolder = was.endsWith('/');
+        const files = isFolder
+          ? await within(this.home, was.slice(0, -1), missed)
+          : [was];
+        for (const p of files) {
+          const part = path.join(half, p);
+          const how = await this.#one(p, part, before);
+          if (how === 'missed') missed.push(p);
+          if (how !== 'new' && how !== 'same') continue;
+          const to = path.join(this.#in(night), p);
+          await fs.promises.mkdir(path.dirname(to), {recursive: true});
+          // over the one that's there, which the nights before have too
+          await this.#rename(part, to);
+          count++;
+        }
+      }
+    } finally {
+      await remove(half).catch(() => {}); // or at the next start
+    }
+    const mark = this.#mark();
+    const at = mark.nights?.[night]?.at ?? this.now();
+    const nights = {...mark.nights, [night]: {at, missed}};
+    this.#write({night, size: await this.#size(), nights});
+    return {night, files: count, missed};
+  }
+
   async #make(): Promise<Night> {
     const made = this.now();
     const night = nightOf(made);
-    const before = (await this.nights()).toReversed();
+    const before = await this.#upTo(night);
     const tops = await this.#tops();
     const closed: string[] = [];
     const files = await this.#yours(tops, closed);
@@ -273,14 +337,21 @@ class Backup {
         count += await this.#kept(folder, half, before);
       }
       for (const top of tops) this.#stillHas(top);
-      await fs.promises.utimes(half, made / 1000, made / 1000); // for stands()
+      // Before it gets its name, so that none is ever there without its time
+      const mark = this.#mark();
+      const nights = {...mark.nights, [night]: {at: made, missed}};
+      this.#write({...mark, nights});
       await this.#rename(half, this.#in(night));
     } catch (e) {
       await remove(half).catch(() => {}); // or at the next start
       throw e;
     }
     await this.#clear(night);
-    this.#write({night, size: await this.#size()});
+    const there = new Set(await this.nights());
+    const nights = Object.fromEntries(
+      Object.entries(this.#mark().nights ?? {}).filter(([n]) => there.has(n)),
+    );
+    this.#write({night, size: await this.#size(), nights});
     return {night, files: count, missed};
   }
 
@@ -429,7 +500,7 @@ class Backup {
 
   /** Keep the newest nights, and never remove the one that was just made. */
   async #clear(made: string) {
-    const rest = (await this.nights()).filter(night => night !== made);
+    const rest = (await this.nights()).filter(night => night < made);
     for (const night of rest.slice(0, Math.max(0, rest.length - NIGHTS + 1))) {
       // by another name first: one that's half removed doesn't count either
       const half = this.#in(HALF);
@@ -501,7 +572,8 @@ class Backup {
 /**
  * When the nights are made, for as long as the pane runs, with a window or
  * without: at the start when this night has none yet, and else at the first
- * look after 2:00. After one that failed, not before an hour later.
+ * look after 2:00. After one that failed, not before an hour later. What one
+ * missed is filled in then, too.
  */
 class Nightly {
   readonly backup: Backup;
@@ -511,7 +583,9 @@ class Nightly {
   stands: Stands | null | undefined;
   /** What went wrong the last time, in words, or ''. */
   trouble = '';
-  /** When one failed last, or null. */
+  /** What tonight's misses (Night.missed). No screen says it yet. */
+  missed: readonly string[] = [];
+  /** When one failed or missed something last, or null. */
   #last: number | null = null;
   #timer: NodeJS.Timeout | null = null;
   #isLooking = false;
@@ -545,12 +619,20 @@ class Nightly {
       await this.#see();
       // also right when the clock was set back meanwhile
       const since = Math.abs(this.backup.now() - this.#failed());
-      if (since < AGAIN || !(await this.backup.due())) return;
-      await this.backup.run();
+      if (since < AGAIN) return;
+      const isDue = await this.backup.due();
+      if (!isDue && !this.missed.length) return;
+      await (isDue ? this.backup.run() : this.backup.fill());
+      await this.#see();
+      const n = this.missed.length;
+      if (n) {
+        this.trouble = `${n} ${n === 1 ? "file or folder wasn't" : "files or folders weren't"} copied. It's tried again in an hour.`;
+        this.#fails();
+        return;
+      }
       this.#last = null;
       fs.rmSync(this.keep, {force: true});
       this.trouble = '';
-      await this.#see();
     } catch (e) {
       this.trouble = wordsOf(e);
       this.#fails();
@@ -580,6 +662,7 @@ class Nightly {
   async #see() {
     const was = JSON.stringify(this.stands);
     this.stands = await this.backup.stands();
+    this.missed = await this.backup.missed();
     if (JSON.stringify(this.stands) !== was) this.told();
   }
 }
