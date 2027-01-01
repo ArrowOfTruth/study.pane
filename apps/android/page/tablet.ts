@@ -476,7 +476,11 @@ setInterval(() => {
  */
 const again = () => {
   for (const kind of Object.keys(YOURS)) {
-    if (keptHere.waits(kind)) keptHere.stopped(kind);
+    try {
+      if (keptHere.waits(kind)) keptHere.stopped(kind);
+    } catch {
+      /* it's tried again, and holds up neither the others nor the start */
+    }
   }
 };
 setInterval(again, 10_000);

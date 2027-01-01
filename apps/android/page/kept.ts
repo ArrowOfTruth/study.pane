@@ -4,6 +4,12 @@
 //   What can't be written waits, and is tried again until it is. It waits in
 // the app and not in a page, and in a file of its own (Waits.kt). So closing a
 // page drops nothing, and neither does the end of the app.
+//   Each kind puts itself on the list as its file is read. They're all named
+// here, so that what waits of any kind is tried as soon as the app starts.
+import '../../shared/rules/cards.ts';
+import '../../shared/rules/notebook.ts';
+import '../../shared/rules/palette.ts';
+import '../../shared/rules/rules.ts';
 import {readOwn, sure, wordsOf} from '../../shared/rules/sure.ts';
 import {YOURS} from '../../shared/rules/yours.ts';
 import type {AnyKind} from '../../shared/rules/yours.ts';
@@ -17,6 +23,9 @@ import type {YoursDevice} from './device.ts';
 
 declare const device: YoursDevice;
 
+/** Where what waited goes when it can't be used. Nothing takes it from there. */
+const DAMAGED = 'damaged';
+
 // for each kind, the courses whose changes wait here until you stop
 const unsent: Partial<Record<string, Set<string>>> = {};
 /**
@@ -25,11 +34,6 @@ const unsent: Partial<Record<string, Set<string>>> = {};
  */
 const held = (kind: string) =>
   readOwn<Record<string, string>>(device.held(kind) || '{}');
-/** The same of one course, or nothing. */
-const heldOf = (kind: string, course: string): unknown => {
-  const text = held(kind)[course];
-  return text ? readOwn(text) : undefined;
-};
 const hold = (kind: string, course: string, waits?: unknown) => {
   const all = held(kind);
   if (waits) all[course] = JSON.stringify(waits);
@@ -37,22 +41,47 @@ const hold = (kind: string, course: string, waits?: unknown) => {
   device.hold(kind, Object.keys(all).length ? JSON.stringify(all) : '');
 };
 /**
+ * A typed note's change that waits. from: the versions it was typed on from,
+ * which waited before it: when each was, and how long.
+ */
+interface Waiting extends NotesChange {
+  readonly from?: ReadonlyArray<readonly [at: number, size: number]>;
+}
+/**
  * One more typed note's change after those that wait. What was typed on from
  * one of them takes its place, so they don't pile up. One from another page
  * goes after.
  */
 const after = (
-  before: readonly NotesChange[] | undefined,
+  before: readonly Waiting[] | undefined,
   change: NotesChange,
-) => {
+): readonly Waiting[] => {
   const waits = before ?? [];
   const was = waits.find(
     w => w.key === change.key && w.note.at === change.last,
   );
   return [
     ...waits.filter(w => w !== was),
-    was ? {...change, last: was.last} : change,
+    was
+      ? {
+          ...change,
+          last: was.last ?? 0,
+          from: [...(was.from ?? []), [was.note.at, was.note.html.length]],
+        }
+      : change,
   ];
+};
+/**
+ * The same change, for the file as it is. A write can be called failed though
+ * it got there. What was typed on from that one takes its place there too, and
+ * doesn't go above it. With another page's text under it, it's longer: then
+ * both stay.
+ */
+const onFrom = (d: NotesFile, {from = [], ...change}: Waiting): NotesChange => {
+  const n = d.notes[change.key];
+  return n && from.some(([at, size]) => n.at === at && n.html.length === size)
+    ? {...change, last: n.at}
+    : change;
 };
 /**
  * Whether this very change is in the file: as it is, or with what was there
@@ -67,7 +96,7 @@ const isIn = (n: Note | undefined, {note}: NotesChange) =>
  * more, a text would be in the note twice. They're all written at once, so with
  * one of them, the ones before it are there too.
  */
-const notIn = (d: NotesFile, waits: readonly NotesChange[]) =>
+const notIn = (d: NotesFile, waits: readonly Waiting[]) =>
   waits.filter(
     (c, n) =>
       !waits.some(
@@ -87,8 +116,9 @@ const ONE_BY_ONE: Partial<Record<string, Pick<AnyKind, 'add' | 'join'>>> = {
     join: (d, waits, me) => {
       const {add, join} = sure(YOURS['notes'], 'notes');
       // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- its own: add() above gave it, and d is a file of notes
-      for (const c of notIn(d as NotesFile, waits as NotesChange[])) {
-        join(d, add(undefined, c), me);
+      for (const c of notIn(d as NotesFile, waits as Waiting[])) {
+        // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the same file
+        join(d, add(undefined, onFrom(d as NotesFile, c)), me);
       }
     },
   },
@@ -96,6 +126,27 @@ const ONE_BY_ONE: Partial<Record<string, Pick<AnyKind, 'add' | 'join'>>> = {
 const kindOf = (kind: string) =>
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- a kind that isn't on the list fails where it's used, in keep()'s try
   ({...YOURS[kind], ...ONE_BY_ONE[kind]}) as AnyKind;
+/**
+ * What of a kind waits in a course, or nothing. What's damaged would hold up
+ * all that comes after it, at each start. So it's kept aside, as it is.
+ */
+function heldOf(kind: string, course: string): unknown {
+  const text = held(kind)[course];
+  if (!text) return undefined;
+  const {blank} = sure(YOURS[kind], kind);
+  try {
+    // whether it can be used at all. It's read again after, since this can
+    // change it
+    kindOf(kind).join(blank(course), sure(readOwn(text), 'it'), device.name());
+    return readOwn(text);
+  } catch {
+    const all = held(DAMAGED);
+    all[`${kind} ${course} ${Object.keys(all).length}`] = text;
+    device.hold(DAMAGED, JSON.stringify(all));
+    hold(kind, course);
+    return undefined;
+  }
+}
 /**
  * This device's own file of a course, as it is. Throws if it's there but can't
  * be read, so it's never written over.
@@ -119,13 +170,18 @@ function own(kind: string, course: string) {
  */
 function keep(kind: string, course: string, change?: unknown) {
   const its = kindOf(kind);
-  const were = heldOf(kind, course);
-  let waits = were;
+  let waits: unknown;
   try {
+    const were = heldOf(kind, course);
+    waits = were;
     if (change) {
       if (!its.fits(change)) throw new Error("this can't be kept");
       waits = its.add(waits, change);
+      // The app can end once it's in the file and before the older one is let
+      // go of. That one would go over it at the next start
+      if (were) hold(kind, course, waits);
     }
+    if (!waits) return ''; // it was damaged, and is kept aside
     const d = written(kind, course);
     its.join(d, waits, device.name());
     if (
