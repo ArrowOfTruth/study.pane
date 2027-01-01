@@ -162,6 +162,13 @@ internal class KeptTest {
   }
 
   @Test
+  fun `a copy is on the disk before anything is done with it`() {
+    val from = folder.resolve("from").toFile().apply { writeText(WRITTEN) }
+    Os.settled.clear()
+    Kept.ahead(context, from) { assertEquals(listOf(WRITTEN), Os.settled.toList()) }
+  }
+
+  @Test
   fun `a copy that can't be made leaves nothing, and one the app was ended in goes after a while`() {
     wrong { Kept.ahead(context, folder.resolve("none").toFile()) { "a copy" } }
     assertEquals(emptyList<String>(), half())
