@@ -10,6 +10,7 @@ Reason: it corrects what could be lost: what you wrote since the last save was l
 
 ### Fixed
 
+- android: Save each stroke once, also after a save that failed halfway
 - android: Keep what you write, however the app ends before it's saved
 - Count a held hotkey once while another program takes one
 - android: Keep each text in a note once, wherever the app ends
