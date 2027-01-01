@@ -165,7 +165,10 @@ class Offers(Commits):
         self.write('apps/windows/main.ts', 'two')
         self.commit('fix: a')
         self.assertEqual(self.when(), 'A release is offered.')
+        yes = "needs the human developer's yes to this very release"
+        self.assertIn(yes, offer.says(offer.offers('HEAD', TOMORROW)))
         self.assertEqual(self.when(TODAY), 'No release is offered.')
+        self.assertNotIn(yes, offer.says(offer.offers('HEAD', TODAY)), 'nothing to say yes to')
         self.assertIn('tomorrow', offer.says(offer.offers('HEAD', TODAY)))
 
     def test_code_that_no_night_found_good(self) -> None:

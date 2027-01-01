@@ -113,6 +113,23 @@ class Judged(Commits):
             self.assertIn('no night has judged', judged.wrong(its), name)
             self.assertIn('--ref main -f kind=night', judged.wrong(its), name)
 
+    def test_only_versions_differ(self) -> None:
+        """A night can have newer ones than the commit it's on, and it's the same code then."""
+        names = ('libs.txt', 'standards.txt', 'requirements.txt', 'package-lock.json')
+        for name in (*names, 'standards.lock.json', 'set.up.json'):
+            self.assertEqual(judged.bare(f'a/{name}', b'{"a": "1"}'), b'', name)
+        for now, same in (
+            ({'type': 'module', 'devDependencies': {'a': '2'}}, True),
+            ({'type': 'x', 'devDependencies': {'a': '1'}}, False),
+        ):
+            was = json.dumps({'type': 'module', 'devDependencies': {'a': '1'}}).encode()
+            its = judged.bare('package.json', json.dumps(now).encode())
+            self.assertEqual(its == judged.bare('package.json', was), same, now)
+        name = 'tools/build/get_program.py'
+        was = judged.bare(name, b"VERSION = '1.0'\nx = 1\n")
+        self.assertEqual(judged.bare(name, b"VERSION = '1.1'\nx = 1\n"), was)
+        self.assertNotEqual(judged.bare(name, b"VERSION = '1.1'\nx = 2\n"), was)
+
     def test_a_picture(self) -> None:
         """It has no text to look for versions in, and another one is other code."""
         for says, wrong in ((b'\x89PNG\xff', ''), (b'\x89PNG\xfe', 'no night has judged')):

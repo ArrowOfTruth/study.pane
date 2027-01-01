@@ -108,7 +108,6 @@ import kinds
 import may_be_released
 import package
 import passed_tests as tested
-import risky
 import standards
 from repo import DEV, PANE, REPO, TRIAL, digest, files, git
 from where import utf8
@@ -122,11 +121,8 @@ ABOUT = {
     'semester': 'six courses in the middle of a semester',
 }  # tests/<type>/android/<this>.py
 TIMES = '.github/seconds.per.test.json'
-# the mark that a full run gives a commit with nothing risky in it, and a yes one that has some
-GATE = may_be_released.GATE
-# what .github/workflows/check.yml gives a commit once every part of it passed at the first try.
-# This name is in main's protection on GitHub too
-MARK = 'the check of this push has passed'
+# what .github/workflows/check.yml gives a commit once every part of it passed at the first try
+MARK = may_be_released.GATE
 CHECK, FULL = 'check.yml', 'tests.yml'  # what runs at each push, and every test there is
 # the kinds of tests that need a virtual tablet, and what run.py wants before a name of each
 ON_TABLETS = {'tablet': '', 'inside': 'integration android '}
@@ -325,7 +321,7 @@ def plan() -> None:
 
     KIND says what kind of run it is: asked (only what ASK says), final (every test on a commit as
     it is), night (the same, on the newest of everything, and once more to measure and judge how
-    much of the code they reach), rehearsal, or approved (no test at all).
+    much of the code they reach), or rehearsal (no test at all).
     NEWER is whether there are newer parts than the commit has. Then nothing is marked: what
     passed isn't that commit.
     """
@@ -694,19 +690,6 @@ def yours() -> None:
         )
 
 
-def waits(sha: str) -> str:
-    """Return what has to be done once the check of a commit has passed, before main has it."""
-    since = risky.start(sha)
-    if its := risky.risks(sha, since):
-        return (
-            "Something in it needs the human developer's yes, once they have seen it.\n"
-            f'{risky.told(its)}\nThe change: '
-            f'https://github.com/{REPO}/compare/{since[:12]}...{sha[:12]}\n'
-            f'A yes is for the change {risky.name_of(sha, since)}, commit {sha}.'
-        )
-    return 'Once its check has passed, unless there is more to do: git push origin HEAD:main'
-
-
 def on_github(branch: str) -> bool:
     """Say whether GitHub has a branch of exactly this name."""
     ref = f'refs/heads/{branch}'
@@ -851,8 +834,8 @@ def check(branch: str = '') -> None:
     yours()
     sha = git('rev-parse', 'HEAD')
     git('push', '-q', 'origin', f'{sha}:refs/heads/{branch}')
-    # what's risky can be hundreds of lines, so the link is the last thing said
-    print(f'{waits(sha)}\n\n{sha[:7]}, of {PANE}, is on {branch}. {its_run(sha)}')
+    print('Once its check has passed: git push origin HEAD:main\n')
+    print(f'{sha[:7]}, of {PANE}, is on {branch}. {its_run(sha)}')
 
 
 def its_run(sha: str) -> str:
@@ -937,10 +920,8 @@ def final(branch: str, changed: str) -> int:
     changelog.main(['next'])
     if not judged.goes_without(sha) and (why := judged.wrong(sha)):
         print(f'\nA release would still be refused, since {why}.')
-    print(
-        f"\nIt's released by: git push origin {sha[:12]}:refs/heads/release. Only the very first "
-        "one is asked for: what's in main has had its yes (risky.py)."
-    )
+    print(f'\n{may_be_released.ASK}: version {version}, commit {sha}.')
+    print(f'Only with that: git push origin {sha[:12]}:refs/heads/release')
     return 0
 
 
@@ -1037,9 +1018,8 @@ def test() -> None:
     assert len(its) <= TABLETS and {*names, *kinds.inside()} <= set(every), 'measured too'
     assert all('Android tablet' in x['name'] and ', measured: ' in x['name'] for x in its)
     flow = (PANE / '.github/workflows/tests.yml').read_text(encoding='utf-8')
-    for mark, times_ in ((GATE, 2), (MARK, 0), (may_be_released.READY, 1)):
-        said = flow.count(f"-f context='{mark}'")
-        assert said == times_, 'the last job of tests.yml gives each, and a yes gives GATE too'
+    marks = re.findall(r'-f context=(.*?) -f ', flow)
+    assert marks == [f"'{may_be_released.READY}'"], 'the last job gives that one, and no other'
     a = ask({'windows': 'w', 'tablet': 't'}, {'windows': ['x'], 'tablet': [], 'inside': []}, {})
     assert a['app'] and a['tablet'] == a['inside'] == [] and a['windows'] == ['x'], (
         'the app is signed at the end, whatever was left'

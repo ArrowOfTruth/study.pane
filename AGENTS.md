@@ -15,7 +15,6 @@ For any agent that changes this repo. [`readme.md`](readme.md) says what the pan
 3. Only the other tests your change is about, such as `python tests/run.py functional windows notes`. The full set runs on GitHub: [`tests/readme.md`](tests/readme.md) says what runs where.
 
 - **A fault that got through gets a test first,** one that fails because of it. Then it's fixed.
-- **A new file of the pane or the app gets its line** in `tools/release/risk.json`.
 - **Never run the tests labeled `clean windows` on someone's own computer.** They install and uninstall the pane.
 - **Never a fixed wait in a test:** wait for what should happen.
 
@@ -31,6 +30,9 @@ For any agent that changes this repo. [`readme.md`](readme.md) says what the pan
 ## Commits and branches
 
 - **[Conventional Commits 1.0.0](https://www.conventionalcommits.org/en/v1.0.0/),** signed, and one for each change that stands by itself. The titles of a `feat` or `fix` are for whoever uses the pane.
-- **Work happens on a small branch of its own,** and goes into `main` once the tests it touches have passed. What `tools/release/risky.py` calls risky also needs a person's yes to that very change.
+- **Work happens on a small branch of its own.** Every push is checked by itself, and `main` takes only what passed. Each release needs a person's yes.
+- **A change to saving or syncing is reviewed by a second agent** that didn't write it, before `main` has it. Its task is to find an order of events that loses something. These files count:
+  - In `apps/android/kotlin/study/pane/app/`: `Saves.kt`, `Sheet.kt`, `Steady.kt`, `History.kt`, `Unsaved.kt`, `Paper.kt`, `Store.kt`, `Sync.kt`, `Pass.kt`, `Drive.kt`, `Rules.kt`, `Asks.kt`, `Known.kt`, and the journal's files once they exist.
+  - In `apps/windows/`: `syncing/`, `progress.ts`, and `update.ts`.
 - **`release` is the version that's out,** and only a push to it publishes. Nothing is worked on there, and only a commit that passed every test gets in. "How a new version comes out" in [`readme.md`](readme.md) has the steps.
 - **Never overwrite a pushed branch, and never go around a hook or a check.**

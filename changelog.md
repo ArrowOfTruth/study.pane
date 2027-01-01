@@ -8,6 +8,10 @@ A program writes this from the commits (`tools/release/changelog.py`), so don't 
 
 Reason: the pane itself changed.
 
+### Changed, and works another way now
+
+- Ask for a yes at each release, and no longer before main
+
 ### Fixed
 
 - The days before and after the month are easier to read in the calendar
