@@ -97,12 +97,14 @@ internal class Paper(
       }
       var isPlaced = false
       try {
+        // Until it's in its place it's in Unsaved, by a name that the disk has too. Without one
+        // there, its place is waited for
+        if (whole != part) whole.parentFile?.let(Store::settleNames)
         val other =
           placed(whole) { place ->
             isPlaced = true
             isIn(place)
           }
-        // Unsaved has all others, by a name that the disk has too, until this one is in its place
         if (whole == part) file.parentFile?.let(Store::settleNames)
         return other
       } finally {

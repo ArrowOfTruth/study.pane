@@ -182,7 +182,10 @@ internal object Kept {
           }
         }
     }
-    if (isBack) Sync.changed(context, one.path)
+    if (isBack) {
+      Sync.changed(context, one.path)
+      to.parentFile?.let(Store::settleNames) // or it's back only until the tablet crashes
+    }
     return isBack
   }
 

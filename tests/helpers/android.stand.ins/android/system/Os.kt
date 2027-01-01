@@ -11,6 +11,9 @@ object Os {
   /** The folders whose names were waited for, in order. */
   val waited: MutableList<File> = CopyOnWriteArrayList()
 
+  /** A folder that the disk doesn't take the names of. */
+  var broken: File? = null
+
   private val open = ConcurrentHashMap<FileDescriptor, File>()
 
   /** Opens a folder, which has to be there. */
@@ -24,7 +27,9 @@ object Os {
   /** Waits until the disk has all of it. */
   @JvmStatic
   fun fsync(at: FileDescriptor) {
-    waited += open.getValue(at)
+    val folder = open.getValue(at)
+    if (folder == broken) throw ErrnoException("fsync")
+    waited += folder
   }
 
   /** Lets go of it. */

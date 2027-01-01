@@ -128,13 +128,35 @@ internal class UnsavedTest : Answered() {
   }
 
   @Test
-  fun `the disk has a save's name before anything else is done with it`() {
+  fun `the disk has a save's name before it goes to its place`() {
     val folder = apart()
+    val paper = paper()
+    val part = paper.beside(copy = false)
+    part.makeFolder()
+    part.writeText("$WRITTEN first")
     Os.waited -= folder
     var before = 0
-    val paper = paper { before = Os.waited.count { it == folder } }
-    paper.saves("$WRITTEN first")
+    paper.keep(part) { _ -> before = Os.waited.count { it == folder } }
     assertEquals(1, before)
+  }
+
+  @Test
+  fun `when the disk doesn't take its name, it isn't saved, but waits, and is in the next save`() {
+    val paper = paper()
+    Os.broken = apart()
+    try {
+      assertThrows(IOException::class.java) { paper.saves(FIRST) }
+    } finally {
+      Os.broken = null
+    }
+    assertTrue(paper.isHeld())
+    assertEquals(BLANK, here(WKSHT).readText())
+    assertEquals(setOf(WKSHT), waiting())
+    // the very same screen goes on: nothing of it goes beside
+    assertNull(paper.saves(SECOND))
+    synced()
+    assertEquals(mapOf(WKSHT to SECOND), written().toMap())
+    assertTrue(waiting().isEmpty() && kept().isEmpty())
   }
 
   @Test

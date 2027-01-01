@@ -1,6 +1,7 @@
 package study.pane.app
 
 import android.content.Context
+import android.system.Os
 import java.io.File
 import java.nio.file.Path
 import java.util.concurrent.FutureTask
@@ -179,6 +180,7 @@ internal class KeptTest {
     assertTrue(Kept.back(context, Kept.all(context).single()))
     assertEquals("one", here.readText())
     assertTrue(Kept.all(context).isEmpty())
+    assertEquals(here.parentFile, Os.waited.last()) // the disk has its name before it's said
   }
 
   @Test

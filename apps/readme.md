@@ -10,7 +10,7 @@ What only builds or tests the pane doesn't go here. It goes in [`tools/`](../too
 
 ## Every file is whole
 
-No program of ours writes a file where it is. It's written beside its place, the disk is waited for, and then it's moved there in one step. So a crash, a full disk, or a stop leaves the file from before or the new one, and nothing broken syncs. One way for each language:
+No program of ours writes a file where it is. It's written beside its place, the disk is waited for, and then it's moved there in one step. So a crash, a full disk, or a stop leaves the file from before or the new one, and nothing broken syncs. Before anything you made counts as saved, its new name is waited for too: until the disk has that, a crash leaves the file from before. One way for each language:
 
 - **TypeScript:** [`windows/whole.ts`](windows/whole.ts)
 - **Kotlin:** `Store.settle` and `Store.put`, with who waits where in [`android/`](android/readme.md)
