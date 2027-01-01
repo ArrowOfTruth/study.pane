@@ -69,6 +69,32 @@ internal class Journal(
 
   // ---- only the journal's own thread touches what's below
 
+  /**
+   * A stroke that's in here since the pen was lifted, though it isn't on its page yet.
+   *
+   * It can't get there while a save goes on, and the ink library takes half a second otherwise.
+   * marks: what it was told as, or nothing when that isn't known. Each is its own, also when two
+   * look the same. Only the journal's thread asks it anything.
+   */
+  class Early internal constructor() {
+    private var marks: List<JournaledMark> = emptyList()
+
+    internal fun tell(marks: List<JournaledMark>) {
+      this.marks = marks
+    }
+
+    internal fun isKnown() = marks.isNotEmpty()
+
+    internal fun isJust(marks: List<JournaledMark>) = marks.isSame(this.marks)
+
+    internal fun put() = JournalEntry.Put(marks)
+
+    internal fun gone() = JournalEntry.Gone(marks)
+  }
+
+  /** Those whose place on a page no save can have: each has to come after it in here. */
+  private val early = mutableSetOf<Early>()
+
   /** An entry that's on its way to the disk. */
   private data class Waiting(val entry: JournalEntry, val bytes: ByteArray)
 
@@ -97,28 +123,66 @@ internal class Journal(
 
   // ---- what's told
 
-  /** Hears that something was written: a stroke, or all its pieces. The thread asks what it is. */
-  fun put(marks: () -> List<JournaledMark>?) {
+  /**
+   * Hears that something is on its page: a stroke, or all its pieces. The thread asks what it is.
+   *
+   * early: what it was told as before. If it's just that, there's nothing to add. Otherwise it
+   * takes that one's place: it's added first, so a cut between the two leaves one too many.
+   */
+  fun put(early: Early? = null, marks: () -> List<JournaledMark>?) {
     isAny = true
-    add { marks()?.takeIf { it.isNotEmpty() }?.let { JournalEntry.Put(it) } }
-  }
-
-  /** Hears that a save takes the pages now. */
-  fun taken(by: Any = this) {
-    thread.execute {
-      if (by === owner) {
-        tried {
-          wait(JournalEntry.Taken)
-          write()
-        }
+    add {
+      val its = made { marks()?.takeIf { it.isNotEmpty() } }
+      if (its == null) unknown++
+      if (early != null) this.early -= early
+      if (its != null && early?.isJust(its) != true) {
+        wait(JournalEntry.Put(its))
+        if (early?.isKnown() == true) wait(early.gone())
       }
     }
   }
 
-  private fun add(entry: () -> JournalEntry?) {
+  /**
+   * Hears of a stroke as the pen is lifted, before it's on its page.
+   *
+   * Once it's there, put is to be told with what this gives, or dropped if it never gets there.
+   */
+  fun early(marks: () -> List<JournaledMark>?): Early {
+    val its = Early()
+    isAny = true
+    add {
+      its.tell(made(marks).orEmpty())
+      if (its.isKnown()) {
+        early += its
+        wait(its.put())
+      }
+    }
+    return its
+  }
+
+  /** Hears that there's no such stroke on a page, and won't be. */
+  fun dropped(early: Early) {
+    add { if (this.early.remove(early)) wait(early.gone()) }
+  }
+
+  /** Hears that a save takes the pages now. What isn't on its page yet comes after that, too. */
+  fun taken(by: Any = this) {
+    add {
+      if (by === owner) {
+        wait(JournalEntry.Taken)
+        tellEarly()
+      }
+    }
+  }
+
+  private fun tellEarly() {
+    for (one in early) wait(one.put())
+  }
+
+  private fun add(what: () -> Unit) {
     thread.execute {
       tried {
-        made(entry)?.let(::wait)
+        what()
         write()
       }
     }
@@ -138,25 +202,22 @@ internal class Journal(
           placed()
           waiting.clear()
           anew()
+          tellEarly()
           write()
         }
       }
     }
   }
 
-  /** Makes an entry, or counts it: one that can't be made keeps no other from the disk. */
+  /** Gives what it is, or nothing: one that can't be told keeps no other from the disk. */
   @Suppress("TooGenericExceptionCaught") // it reads what Google's library gave
-  private fun made(entry: () -> JournalEntry?): JournalEntry? {
-    val its =
-      try {
-        entry()
-      } catch (e: Exception) {
-        Log.e("pane", "the journal can't tell what that is", e)
-        null
-      }
-    if (its == null) unknown++
-    return its
-  }
+  private fun made(marks: () -> List<JournaledMark>?): List<JournaledMark>? =
+    try {
+      marks()
+    } catch (e: Exception) {
+      Log.e("pane", "the journal can't tell what that is", e)
+      null
+    }
 
   /**
    * Hears which file the save is that took the pages last, before it goes to its place.
@@ -255,6 +316,7 @@ internal class Journal(
   fun open(pdf: PdfFingerprint?, by: Any = this): Opened = ask {
     owner = by
     begins = null // the one that's there now says what it has
+    early.clear() // that screen gets them on its pages from here
     opened(pdf)
   }
 

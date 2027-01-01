@@ -98,7 +98,12 @@ internal class History(private val model: EditableDocumentViewModel) {
    *
    * Before the pen can write, and right after the library has made its own.
    */
-  fun begin(document: PdfDocument, journal: Journal?, by: Any) {
+  fun begin(
+    document: PdfDocument,
+    journal: Journal?,
+    by: Any,
+    mark: () -> Journal.Early? = { null },
+  ) {
     val theirs = find(Reflected.MANAGER, of = model)
     val records = records()
     if (theirs == null || records == null) return // it can't be written on
@@ -109,6 +114,7 @@ internal class History(private val model: EditableDocumentViewModel) {
         by = by,
         handles = get(Reflected.HANDLES, of = theirs) as AnnotationHandleRegistry,
         again = ::again,
+        mark = mark,
       )
     set(Reflected.MANAGER, of = model, to = its)
     set(Reflected.EDITOR, of = model, to = PdfAnnotationsEditor(records, its))
@@ -146,10 +152,14 @@ internal class History(private val model: EditableDocumentViewModel) {
     }
   }
 
-  /** Puts something there that the pen has made, whose own places the journal notes too. */
-  fun made(stroke: Stroke, puts: () -> Unit) {
+  /**
+   * Puts something there that the pen has made, whose own places the journal notes too.
+   *
+   * early: what the journal has of it already.
+   */
+  fun made(stroke: Stroke, early: Journal.Early?, puts: () -> Unit) {
     val manager = manager()
-    if (manager == null) puts() else manager.made(stroke::pen, puts)
+    if (manager == null) puts() else manager.made(pen = stroke::pen, early = early, work = puts)
   }
 
   /** Says whether anything was written, erased, undone, or redone since the last save. */

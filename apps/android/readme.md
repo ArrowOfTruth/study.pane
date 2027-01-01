@@ -56,10 +56,11 @@ Waiting for the disk takes a few ms, and far longer while the disk has much to d
 
 Each stroke and highlight is on the disk a moment after the pen lifts, in the wksht's own journal (`files/journal/`, one file for each wksht). If the app ends before a save, for whatever reason, it's put back as the wksht opens, and saved then. [`JournalFormat.kt`](kotlin/study/pane/app/JournalFormat.kt) has the form of that file, and this is when what is written in it:
 
-1. **A stroke gets on its page,** whoever puts it there: `JournalingAnnotationsManager` tells the journal. The ink library has half a second to hand one over, and then the app puts it there itself (`Sheet.late`).
-2. **A save takes the pages.** What comes after that isn't in it. The library forgets that once the save is over, so `History` puts it back on the page.
-3. **The save is written, and before it has the name it's found by, the journal is told which file it is** (`Paper.named`). If the disk doesn't take that, the save goes nowhere: everything is still on the page and in the journal. So any file of this device's that can be in the wksht's place is one the journal knows.
-4. **It's in its place, and the disk has its name.** Only then does a new journal begin, with what that save lacks (`Journal.placed`).
+1. **The pen is lifted:** the journal has the stroke right then (`Lifted`), made from what the pen did. It isn't on its page yet: the ink library takes half a second to hand one over, and while a save puts what you wrote into the PDF, the pen waits, so it isn't even drawn. A save that takes the pages in the meantime doesn't have it, and the journal knows that (`Journal.early`).
+2. **It gets on its page,** whoever puts it there: `JournalingAnnotationsManager` tells the journal, which adds nothing when it's the same. If it became something else, such as a mark along words, that takes its place. What the library doesn't hand over, the app puts there itself (`Sheet.late`).
+3. **A save takes the pages.** What comes after that isn't in it. The library forgets that once the save is over, so `History` puts it back on the page.
+4. **The save is written, and before it has the name it's found by, the journal is told which file it is** (`Paper.named`). If the disk doesn't take that, the save goes nowhere: everything is still on the page and in the journal. So any file of this device's that can be in the wksht's place is one the journal knows.
+5. **It's in its place, and the disk has its name.** Only then does a new journal begin, with what that save lacks (`Journal.placed`).
 
 So as a wksht opens, the file in its place says what's lacking: everything, if it's the one the journal began with, or what came after the save that it is. If it's neither, another device's came in between: nothing is put on that one, the journal is kept under another name, and the screen says so.
 

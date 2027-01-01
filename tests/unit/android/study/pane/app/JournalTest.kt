@@ -100,6 +100,125 @@ internal class JournalTest {
     assertEquals(listOf(listOf(1, 2), listOf(3)), its.map { one -> one.map { it.number() } })
   }
 
+  // ---- a stroke that isn't on its page yet
+
+  /** One point between its ends is elsewhere, as when the library drew it, and not the app. */
+  private fun other(number: Int): JournaledMark.Ink {
+    val its = written(number)
+    val path = its.paths.single()
+    val (from, to) = path.points
+    val between = JournaledMark.Point(x = 15f, y = 25f, command = 1)
+    return its.copy(paths = listOf(path.copy(points = listOf(from, between, to))))
+  }
+
+  private fun put(vararg its: JournaledMark) = JournalEntry.Put(its.toList())
+
+  @Test
+  fun `what's told as the pen lifts is there before it's on its page`() {
+    val journal = journal()
+    journal.early { listOf(written(1)) }
+    journal.settle()
+    assertEquals(listOf(1), begun().opened().numbers())
+  }
+
+  @Test
+  fun `once it's on its page just like that, nothing more is written`() {
+    val journal = journal()
+    val early = journal.early { listOf(written(1, pen = quickPen())) }
+    journal.put(early) { listOf(written(1)) }
+    journal.settle()
+    assertEquals(listOf(put(written(1, pen = quickPen()))), begun().opened().entries)
+  }
+
+  @Test
+  fun `once it's on its page as something else, only that comes back`() {
+    val light = JournaledMark.Highlight(page = 0, boxes = listOf(written(2).bounds), color = 2)
+    val journal = journal()
+    val early = journal.early { listOf(written(1)) }
+    val word = journal.early { listOf(written(2)) }
+    journal.put(early) { listOf(other(1)) }
+    journal.put(word) { listOf(light) }
+    journal.settle()
+    val its = begun().opened().entries
+    assertEquals(listOf(listOf(other(1)), listOf(light)), its.strokesToPutBack(emptyList()))
+  }
+
+  @Test
+  fun `cut off between the two, both come back, and not none`() {
+    val journal = journal()
+    val early = journal.early { listOf(written(1)) }
+    journal.put(early) { listOf(other(1)) }
+    journal.settle()
+    val bytes = file().readBytes()
+    val last = JournalFormat.read(bytes).entries.last()
+    assertEquals(JournalEntry.Gone(listOf(written(1))), last.entry)
+    file().writeBytes(bytes.copyOf(last.start + 5))
+    assertEquals(
+      listOf(listOf(written(1)), listOf(other(1))),
+      begun().opened().entries.strokesToPutBack(emptyList()),
+    )
+  }
+
+  @Test
+  fun `one that never got on a page doesn't come back`() {
+    val journal = journal()
+    journal.dropped(journal.early { listOf(written(1)) })
+    journal.write(2)
+    journal.settle()
+    assertEquals(listOf(2), begun().opened().numbers())
+  }
+
+  @Test
+  fun `a save that takes the pages without it doesn't have it, and one after that does`() {
+    val journal = journal()
+    val early = journal.early { listOf(written(1)) }
+    journal.taken()
+    journal.saved(saved)
+    assertEquals(listOf(1), begun().opened(saved).numbers())
+    journal.placed(WKSHT, saved)
+    journal.put(early) { listOf(written(1)) }
+    journal.settle()
+    assertEquals(listOf(1), begun().opened(saved).numbers())
+    journal.taken()
+    val next = fingerprint(NEWER)
+    journal.saved(next)
+    assertEquals(emptyList<Int>(), begun().opened(next).numbers())
+  }
+
+  @Test
+  fun `when all else is undone, it's still there`() {
+    val journal = journal()
+    journal.write(1)
+    journal.early { listOf(written(2)) }
+    journal.emptied()
+    journal.settle()
+    assertEquals(listOf(2), begun().opened().numbers())
+  }
+
+  @Test
+  fun `the next screen has put it back, so the save of that one has it`() {
+    val folder = begun()
+    val journal = folder.journal(WKSHT)
+    journal.open(blank, by = "before")
+    journal.early { listOf(written(1)) }
+    assertEquals(listOf(1), journal.open(blank, by = "now").numbers())
+    journal.taken(by = "now")
+    journal.saved(saved, by = "now")
+    assertEquals(emptyList<Int>(), begun().opened(saved).numbers())
+  }
+
+  @Test
+  fun `one that can't be told early is told once it's on its page`() {
+    val journal = journal()
+    val early = journal.early { error("the ink library can't make it") }
+    val none = journal.early { null }
+    assertEquals(0, journal.unknown)
+    journal.put(early) { listOf(written(1)) }
+    journal.dropped(none)
+    journal.settle()
+    assertEquals(listOf(put(written(1))), begun().opened().entries)
+  }
+
   // ---- around a save
 
   @Test

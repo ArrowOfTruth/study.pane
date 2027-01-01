@@ -67,6 +67,41 @@ internal class JournalingAnnotationsManagerTest {
   }
 
   @Test
+  fun `what was told as the pen was lifted isn't told again once it's on its page`() {
+    val early = journal.early { listOf(known(spot(at = 1f), pen = quickPen())) }
+    manager.made(pen = ::quickPen, early = early) { manager.addAnnotation(spot(at = 1f)) }
+    manager.addAnnotation(spot(at = 2f))
+    assertEquals(
+      listOf(JournalEntry.Put(listOf(known(spot(at = 1f), pen = quickPen()))), put(spot(at = 2f))),
+      entries(),
+    )
+  }
+
+  @Test
+  fun `a mark along words takes the place of its ink, and one that's done again takes none`() {
+    val early = ArrayDeque(listOf(1f, 2f).map { journal.early { listOf(known(spot(at = it))) } })
+    val manager =
+      JournalingAnnotationsManager.of(
+        document = document,
+        journal = journal,
+        by = journal,
+        mark = early::removeFirstOrNull,
+      )
+    val light = spot(at = 9f) // the library makes it a stroke like any other
+    manager.addAnnotation(KeyedPdfAnnotation("0_a", spot(at = 7f)))
+    manager.made(pen = ::quickPen) { manager.addAnnotation(spot(at = 8f)) }
+    manager.together { manager.addAnnotation(spot(at = 8.5f)) }
+    assertEquals(2, early.size)
+    manager.addAnnotation(light)
+    assertEquals(
+      listOf(2f, 7f, 8f, 8.5f, 9f),
+      entries().strokesToPutBack(emptyList()).flatten().map {
+        (it as JournaledMark.Ink).bounds.left
+      },
+    )
+  }
+
+  @Test
   fun `a stroke that's put back by its key, as Redo does, is one again`() {
     manager.addAnnotation(KeyedPdfAnnotation("0_a", spot(at = 1f)))
     assertEquals(listOf(put(spot(at = 1f))), entries())

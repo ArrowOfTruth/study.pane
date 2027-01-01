@@ -155,6 +155,7 @@ internal class Hand(private val sheet: Sheet, private val desk: Desk) : View.OnT
   override fun onTouch(view: View, event: MotionEvent): Boolean {
     val isHeld = isHeld(event)
     val isFirst = event.actionMasked == MotionEvent.ACTION_DOWN
+    if (Stylus.isPen(event)) lift(event, isHeld)
     val isPens = Stylus.isPen(event) && (isHolding && isFirst || kept.isNotEmpty())
     // A finger that came down while a highlight waited for its end goes on waiting with it
     val isRest = kept.any { it.event.downTime == event.downTime }
@@ -168,6 +169,16 @@ internal class Hand(private val sheet: Sheet, private val desk: Desk) : View.OnT
     }
     if (isFirst) forget()
     return touch(view, event, isHeld)
+  }
+
+  /** Has the journal hear of a stroke as the pen is lifted: also of one that waits here. */
+  private fun lift(event: MotionEvent, isHeld: Boolean) {
+    if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+      val isWriting = does(event, isHeld) == Does.WRITE
+      desk.lifted.begin(event, desk.pens.now().takeIf { isWriting })
+    } else {
+      desk.lifted.goes(event, isHeld)
+    }
   }
 
   private fun touch(view: View, event: MotionEvent, isHeld: Boolean): Boolean {
@@ -187,7 +198,10 @@ internal class Hand(private val sheet: Sheet, private val desk: Desk) : View.OnT
   private fun act(view: View, event: MotionEvent, isHeld: Boolean): Boolean {
     val action = event.actionMasked
     val isTaken = does(view, event, isHeld)
-    if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) forget()
+    if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+      if (!sheet.hasBegun(event.downTime)) desk.lifted.drop(listOf(event.downTime))
+      forget()
+    }
     return isTaken
   }
 
@@ -289,16 +303,12 @@ internal class Hand(private val sheet: Sheet, private val desk: Desk) : View.OnT
     if (does == Does.WRITE) take(if (way == null) desk.pens.now() else way.pen)
   }
 
-  /**
-   * Gives the library the pen in use.
-   *
-   * Its own hardly feels pressure, and it has no pencil.
-   */
+  /** Gives the library the pen in use, if it's one of ours (Sheet.brush). */
   private fun take(pen: Ink?) {
     width = pen?.width ?: 1f
     edge // it's there before the first stroke
     if (pen == null || pen.isLight) return
-    brush.brushForInking = if (pen.kind == Ink.LEAD) Pencil.brush(pen) else Press.pen(pen)
+    brush.brushForInking = sheet.brush(pen)
   }
 
   /**
@@ -346,6 +356,8 @@ internal class Hand(private val sheet: Sheet, private val desk: Desk) : View.OnT
     val within = edge.keep(event, width)
     try {
       val isMark = sheet.isMark()
+      // Before the library hears of it: it can put the mark on its page right there
+      if (isMark && event.actionMasked == MotionEvent.ACTION_UP) desk.lifted.isMark(event.downTime)
       return ink.onTouch(view, within).also { sheet.hear(within, isMark) }
     } finally {
       if (within !== event) within.recycle()

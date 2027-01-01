@@ -3,6 +3,7 @@ package study.pane.app
 import android.graphics.RectF
 import android.os.Process
 import android.os.SystemClock
+import android.view.MotionEvent
 import androidx.pdf.EditablePdfDocument
 import androidx.pdf.PdfFeature
 import androidx.pdf.annotation.content.PdfAnnotation
@@ -22,6 +23,17 @@ internal class Crashed(private val on: Inside) {
   enum class Moment(val isSaving: Boolean = false) {
     /** A while after the last stroke, with no save. */
     RESTING,
+
+    /** Right after the pen was lifted: the ink library hasn't handed the last stroke over. */
+    LIFTED,
+
+    /** A while after that: the strokes are on their page, and the journal has each only once. */
+    DRAWN,
+
+    /**
+     * While a save is put into the PDF. The pen waits, so what it drew isn't even on the screen.
+     */
+    WAITING,
 
     /** After the program that reads the PDF was ended, while strokes waited. */
     PROGRAM,
@@ -74,6 +86,7 @@ internal class Crashed(private val on: Inside) {
 
   private val context = on.targetContext
   private val file = File(Store.here(context), Inside.WKSHT)
+  private val folder = File(context.filesDir, "journal")
 
   /** Where each stroke has to be, for the second half. */
   private val expected = File(context.filesDir, "expected")
@@ -89,13 +102,17 @@ internal class Crashed(private val on: Inside) {
 
   private fun run(moment: Moment, isMore: Boolean): Nothing {
     val disk = Disk()
-    Its(Journals).set("folder", JournalFolder(File(context.filesDir, "journal"), disk))
+    Its(Journals).set("folder", JournalFolder(folder, disk))
     val its = Penned(on)
     writes(its, 100f)
     writes(its, 130f, 136f) // in two pieces, as a large pencil stroke
+    if (moment == Moment.LIFTED || moment == Moment.DRAWN) draws(its)
+    if (moment == Moment.LIFTED) lifted(its)
+    if (moment == Moment.WAITING) waiting(its)
     if (moment == Moment.PROGRAM) program(its)
     if (moment == Moment.FAILED) failed(its)
     if (moment == Moment.UNTOLD) untold(its, disk)
+    if (moment == Moment.DRAWN) drawn(its)
     if (moment.isSaving) during(its = its, disk = disk, moment = moment, isMore = isMore)
     SystemClock.sleep(AWHILE)
     end()
@@ -114,6 +131,49 @@ internal class Crashed(private val on: Inside) {
       its.desk.rest.touch()
       its.undo.add(all)
     }
+  }
+
+  /** Draws with the pen itself: a line, and one with the pencil. */
+  private fun draws(its: Penned) {
+    draws(its = its, pen = "PEN 2 #000000", y = 160f)
+    draws(its = its, pen = "PENCIL 2 #000000", y = 190f)
+  }
+
+  private fun draws(its: Penned, pen: String, y: Float) {
+    drawn += y
+    expected.writeText(drawn.joinToString("\n"))
+    on.main {
+      its.desk.rest.touch()
+      Its(its.desk.pens).call("use", checkNotNull(Ink.of(pen)) { "there's no $pen" })
+    }
+    its.pen(X to y, X + 40 to y, X + 80 to y, end = MotionEvent.ACTION_UP)
+  }
+
+  /** Says how the library made them: just as the journal had them, or a bit different. */
+  private fun drawn(on: Penned) {
+    on.rests()
+    checkNotNull(on.desk.paper.journal).settle()
+    val journal = folder.listFiles().orEmpty().single()
+    val its = JournalFormat.read(journal.readBytes()).entries.map { it.entry }
+    check(its.all { it is JournalEntry.Put } && its.size == drawn.size - 1) { "it has $its" }
+  }
+
+  private fun lifted(its: Penned): Nothing {
+    SystemClock.sleep(SOON)
+    check(its.desk.isOnItsWay()) { "the last one is on its page already" }
+    end()
+  }
+
+  private fun waiting(its: Penned): Nothing {
+    val held = Held(on, its)
+    SystemClock.sleep(STILL) // so the save goes on beside the screen
+    held.hold(Held.Step.APPLY, ms = LONG)
+    on.main { its.desk.saves.save() }
+    held.comes(Held.Step.APPLY)
+    draws(its)
+    SystemClock.sleep(SOON)
+    check(its.sheet.isApplyEditsInProgress) { "the save was over before they were drawn" }
+    end()
   }
 
   private fun saves(its: Penned) {
@@ -201,7 +261,7 @@ internal class Crashed(private val on: Inside) {
     its = Penned(on)
     opens("once more", its)
     checkNotNull(its.desk.paper.journal).settle()
-    val left = File(context.filesDir, "journal").list().orEmpty().toList()
+    val left = folder.list().orEmpty().toList()
     check(left.isEmpty()) { "the journal is still there: $left" }
     on.close(its.screen)
   }
@@ -225,13 +285,24 @@ internal class Crashed(private val on: Inside) {
 
   companion object {
     private const val X = 100f
-    private const val NEAR = 3f
+
+    /** How far the top of a stroke can be from where the pen was: half the widest, and a bit. */
+    private const val NEAR = 4f
 
     /** How long a page can take to be read again after a save, in ms. */
     private const val SETTLED = 3000L
 
     /** Within this time each stroke has to be on the disk, in ms. */
     private const val AWHILE = 1000L
+
+    /** Within this time a stroke has to be on the disk once the pen is lifted, in ms. */
+    private const val SOON = 150L
+
+    /** How long the pen has to be away for a save beside the screen, in ms. */
+    private const val STILL = 2500L
+
+    /** How long that one is held up, in ms. */
+    private const val LONG = 8000L
 
     /** How long a save is held up, in ms: enough to write something meanwhile. */
     private const val HELD = 1500L

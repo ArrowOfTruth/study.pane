@@ -31,6 +31,8 @@ private constructor(
   private val journal: Journal?,
   private val by: Any,
   private val again: (List<List<KeyedPdfAnnotation>>) -> Unit,
+  /** Gives what the journal has already of the mark along words that the library puts there. */
+  private val mark: () -> Journal.Early?,
   /** Whether a stroke is in the PDF already, by its key. */
   val handles: AnnotationHandleRegistry,
   /** What was changed since the last save. */
@@ -46,11 +48,17 @@ private constructor(
   /** How the pen made what comes next, where that's known. */
   private var pen: (() -> JournaledMark.Pen)? = null
 
+  /** What the journal has of it already, since the pen was lifted. */
+  private var early: Journal.Early? = null
+
   /** What came since a save took the pages, while that one goes on. */
   private var since: List<List<KeyedPdfAnnotation>>? = null
 
-  override fun addAnnotation(annotation: PdfAnnotation): String =
-    real.addAnnotation(annotation).also { added(KeyedPdfAnnotation(it, annotation)) }
+  override fun addAnnotation(annotation: PdfAnnotation): String {
+    // The app puts everything else there in one of these ways, and tells what it is
+    if (pen == null && step == null && !isQuiet) early = mark()
+    return real.addAnnotation(annotation).also { added(KeyedPdfAnnotation(it, annotation)) }
+  }
 
   override fun addAnnotation(keyedAnnotation: KeyedPdfAnnotation): String =
     real.addAnnotation(keyedAnnotation).also { added(keyedAnnotation) }
@@ -64,8 +72,10 @@ private constructor(
     since = since?.plusElement(all)
     if (isQuiet) return
     val how = pen
+    val before = early
     pen = null
-    journal?.put {
+    early = null
+    journal?.put(before) {
       // On the journal's thread: a large pencil stroke has many thousands of points. It has one pen
       // for all its pieces, which the first one has
       val marks = all.mapIndexed { n, its ->
@@ -115,13 +125,23 @@ private constructor(
     if (its.isNotEmpty()) again(its)
   }
 
-  /** Puts something on the pages that the pen made in this way. */
-  fun <T> made(pen: () -> JournaledMark.Pen, work: () -> T): T {
+  /**
+   * Puts something on the pages that the pen made in this way.
+   *
+   * early: what the journal has of it already.
+   */
+  fun <T> made(
+    pen: () -> JournaledMark.Pen,
+    early: Journal.Early? = null,
+    work: () -> T,
+  ): T {
     this.pen = pen
+    this.early = early
     try {
       return work()
     } finally {
       this.pen = null
+      this.early = null
     }
   }
 
@@ -161,6 +181,7 @@ private constructor(
       by: Any,
       handles: AnnotationHandleRegistry = AnnotationHandleRegistry.create(),
       again: (List<List<KeyedPdfAnnotation>>) -> Unit = {},
+      mark: () -> Journal.Early? = { null },
     ): JournalingAnnotationsManager {
       val operations = AnnotationOperationsTracker.create(handles)
       val pages = AnnotationsRepository.create(document)
@@ -169,6 +190,7 @@ private constructor(
         journal = journal,
         by = by,
         again = again,
+        mark = mark,
         handles = handles,
         operations = operations,
         pages = pages,

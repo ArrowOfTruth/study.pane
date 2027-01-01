@@ -19,6 +19,8 @@ import androidx.core.graphics.ColorUtils
 import androidx.ink.authoring.InProgressStrokeId
 import androidx.ink.authoring.InProgressStrokesFinishedListener
 import androidx.ink.authoring.InProgressStrokesView
+import androidx.ink.brush.Brush
+import androidx.ink.strokes.Stroke
 import androidx.pdf.PdfDocument
 import androidx.pdf.PdfWriteHandle
 import androidx.pdf.R as PdfR
@@ -29,6 +31,7 @@ import androidx.pdf.ink.EditableDocumentViewModel
 import androidx.pdf.ink.EditablePdfViewerFragment
 import androidx.pdf.ink.WetStrokesViewTouchHandler
 import androidx.pdf.ink.state.AnnotationDrawingMode
+import androidx.pdf.ink.util.toInkBrush
 import androidx.pdf.view.PdfView
 import androidx.pdf.viewer.fragment.R as ViewerR
 import androidx.test.espresso.idling.CountingIdlingResource
@@ -153,10 +156,13 @@ internal class Sheet : EditablePdfViewerFragment(), Lasso.Home {
     if (event.actionMasked == MotionEvent.ACTION_UP) main.postDelayed(lates, LATE)
   }
 
+  /** Says whether the library began a stroke when the pen came down then. */
+  fun hasBegun(down: Long): Boolean = wet.began == down
+
   /**
    * Puts what the library still keeps half a second after the pen was lifted on its page.
    *
-   * Until it's there, the journal doesn't have it, and nobody would know: it's seen all the same.
+   * Until it's there, no save has it, and nobody would know: it's seen all the same.
    */
   @Suppress("TooGenericExceptionCaught") // Google's library can, in any way. The next save says so
   private fun late() {
@@ -268,7 +274,10 @@ internal class Sheet : EditablePdfViewerFragment(), Lasso.Home {
       for (its in staying) its.marked(last)
     }
 
-    override fun onAnnotationError(throwable: Throwable) = Unit // then there is none (isMarking)
+    /** Then there is none (isMarking). */
+    override fun onAnnotationError(throwable: Throwable) {
+      desk?.run { lifted.unmarked() }
+    }
   }
 
   /**
@@ -282,7 +291,14 @@ internal class Sheet : EditablePdfViewerFragment(), Lasso.Home {
     return !isApplyEditsInProgress
   }
 
+  /** Puts one there. The journal has had it since the pen was lifted (Lifted). */
+  private fun made(id: InProgressStrokeId, stroke: Stroke, puts: () -> Unit) {
+    val adds = { early: Journal.Early? -> undo?.made(stroke, early, puts) ?: puts() }
+    desk?.run { lifted.put(wet.down(id), adds) } ?: adds(null)
+  }
+
   private fun placed(ids: List<InProgressStrokeId>, isAny: Boolean) {
+    desk?.run { lifted.drop(ids.mapNotNull(wet::down)) } // there was nothing to put there
     wet.placed(ids)
     for (its in staying) {
       its.inked(ids) { back -> if (isAny) undo?.latest(back).orEmpty() else emptyList() }
@@ -451,8 +467,16 @@ internal class Sheet : EditablePdfViewerFragment(), Lasso.Home {
     sets.invoke(this, mode)
   }
 
+  /** Gives what a pen draws with. The library's own hardly feels pressure, and has no pencil. */
+  fun brush(pen: Ink): Brush =
+    when {
+      pen.isLight -> light(pen).toInkBrush()
+      pen.kind == Ink.LEAD -> Pencil.brush(pen)
+      else -> Press.pen(pen)
+    }
+
   /** A highlighter, as see-through as the library makes its own. */
-  private fun light(pen: Ink): AnnotationDrawingMode {
+  private fun light(pen: Ink): AnnotationDrawingMode.HighlighterMode {
     val color = ColorUtils.setAlphaComponent(pen.color, SEEN)
     return AnnotationDrawingMode.HighlighterMode(
       pen.width,
@@ -563,7 +587,7 @@ internal class Sheet : EditablePdfViewerFragment(), Lasso.Home {
         then = { undo?.add(it) },
         placed = ::placed,
         takes = ::takes,
-        made = { stroke, puts -> undo?.made(stroke, puts) ?: puts() },
+        made = ::made,
         isLeft = { desk?.run { screen.isDestroyed && !screen.isChangingConfigurations } == true },
       )
     ink?.addOnAnnotationEditListener(Marks())
@@ -578,7 +602,14 @@ internal class Sheet : EditablePdfViewerFragment(), Lasso.Home {
     @Suppress("MissingUseCall") // the library closes the PDF, and close() the rest
     steady = Steady.of(document)?.also(model::maybeInitialiseForDocument)
     val undo = History(model)
-    desk?.run { undo.begin(steady ?: document, paper.journal, by = paper) }
+    desk?.run {
+      undo.begin(
+        document = steady ?: document,
+        journal = paper.journal,
+        by = paper,
+        mark = lifted::mark,
+      )
+    }
     isEditModeEnabled = true
     val desk = desk ?: return
     val pdf = pdf ?: return

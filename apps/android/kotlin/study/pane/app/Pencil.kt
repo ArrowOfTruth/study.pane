@@ -45,7 +45,7 @@ internal class Pencil(
   private val then: (List<PdfAnnotation>) -> Unit,
   private val placed: (List<InProgressStrokeId>, Boolean) -> Unit,
   private val takes: (Set<InProgressStrokeId>) -> Boolean,
-  private val made: (Stroke, () -> Unit) -> Unit,
+  private val made: (InProgressStrokeId, Stroke, () -> Unit) -> Unit,
   private val isLeft: () -> Boolean,
 ) : InProgressStrokesFinishedListener {
   private val main = Handler(Looper.getMainLooper())
@@ -112,25 +112,22 @@ internal class Pencil(
     val page = pages[id]
     aside({ page?.let { Sheets.tried("pencil") { Shading.of(stroke, it) } }.orEmpty() }) { shades ->
       view.removeFinishedStrokes(setOf(id))
-      if (shades.isNotEmpty()) made(stroke) { then(shades) }
+      if (shades.isNotEmpty()) made(id, stroke) { then(shades) }
       placed(listOf(id), shades.isNotEmpty())
     }
   }
 
   private fun pass(strokes: Map<InProgressStrokeId, Stroke>) {
-    // Of several at once, nothing says which is which once they're on the page
-    val one = strokes.values.singleOrNull()
-    val puts = { theirs.onStrokesFinished(strokes) }
-    if (isLeft()) leave(strokes) else if (one == null) puts() else made(one, puts)
-    placed(strokes.keys.toList(), true)
-  }
-
-  /** Puts them there as the library would: what it does that with ends with the screen. */
-  private fun leave(strokes: Map<InProgressStrokeId, Stroke>) {
+    // One by one: of several at once, nothing says which is which once they're on the page
     for ((id, stroke) in strokes) {
-      val page = pages[id] ?: continue
-      made(stroke) { then(listOf(stroke.toStampAnnotation(page))) }
+      if (!isLeft()) {
+        made(id, stroke) { theirs.onStrokesFinished(mapOf(id to stroke)) }
+      } else {
+        // As the library would: what it does that with ends with the screen
+        pages[id]?.let { made(id, stroke) { then(listOf(stroke.toStampAnnotation(it))) } }
+      }
     }
+    placed(strokes.keys.toList(), true)
   }
 
   /** Does the first beside the screen's own work, and then the second on the screen. */

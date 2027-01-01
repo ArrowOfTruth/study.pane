@@ -190,6 +190,9 @@ INSIDE = [
         ends(name)
         for name in (
             'ends_resting',
+            'ends_lifted',
+            'ends_drawn',
+            'ends_waiting',
             'ends_program',
             'ends_failed',
             'ends_untold',
