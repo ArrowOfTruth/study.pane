@@ -3,12 +3,16 @@ package study.pane.app
 import android.content.Context
 import android.content.Intent
 import android.graphics.Color
+import android.os.Handler
 import android.os.SystemClock
 import android.view.MotionEvent
 import android.view.View
 import android.webkit.WebView
 import android.widget.TextView
+import androidx.pdf.view.PdfView
 import java.io.File
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import kotlin.math.abs
 import org.json.JSONArray
 import org.json.JSONObject
@@ -218,11 +222,32 @@ internal class Docked(private val on: Inside) {
 
   private fun book(desk: Desk): Book = checkNotNull(desk.side.film) as Book
 
-  /** Waits until neither is on its way anymore, and what comes of that is done. */
+  /**
+   * Waits until neither is on its way anymore, and nothing that comes of that is still to be done.
+   *
+   * What a page's move sets off is only heard of once it's drawn, so it's asked again after that.
+   */
   private fun rested(desk: Desk) {
-    on.wait(AT_REST) { Its(desk.together).find("sent") == null }
-    SystemClock.sleep(FITS)
-    on.wait("both at rest again") { Its(desk.together).find("sent") == null }
+    on.wait(AT_REST) { isAtRest(desk) }
+    val drawn = CountDownLatch(1)
+    on.main {
+      val pdf = checkNotNull(desk.sheet.pdf)
+      pdf.postOnAnimation { pdf.postOnAnimation { drawn.countDown() } }
+    }
+    check(drawn.await(LONGEST, TimeUnit.MILLISECONDS)) { "nothing was drawn anymore" }
+    on.wait("both at rest again") { isAtRest(desk) }
+  }
+
+  /** No page is sent anywhere, no look at the two waits its turn, no fit does, and no scroll. */
+  private fun isAtRest(desk: Desk): Boolean {
+    val together = Its(desk.together)
+    val isLookWaiting = together.get<Handler>("main").hasCallbacks(together.get<Runnable>("look"))
+    return together.find("sent") == null &&
+      !isLookWaiting &&
+      Its(desk.side).get<Int>("next") < 0 &&
+      !Its(desk.sheet).get<Boolean>("isRising") &&
+      desk.sheet.isSized() &&
+      History.find(PdfView::class.java, LATER, checkNotNull(desk.sheet.pdf)) == null
   }
 
   /** A newer copy takes its place, and everything is as it was: the book too. */
@@ -273,7 +298,7 @@ internal class Docked(private val on: Inside) {
     }
     val end = SystemClock.uptimeMillis() + LONGEST
     while (!on.main(isSo) && SystemClock.uptimeMillis() < end) SystemClock.sleep(50)
-    SystemClock.sleep(FITS)
+    rested(desk) // or it's so only for a moment, and something still moves the page
     on.main {
       check(isSo()) {
         val page = desk.sheet.page()
@@ -350,7 +375,7 @@ internal class Docked(private val on: Inside) {
     on.main { checkNotNull(desk.sheet.pdf).run { zoom *= CLOSER } }
     turn(there)
     on.wait("the vid's page, closer") { desk.sheet.page() == 2 }
-    SystemClock.sleep(FITS)
+    rested(desk)
     on.main {
       val place = checkNotNull(desk.lasso.page(2))
       val room = checkNotNull(desk.sheet.pdf).width
@@ -425,12 +450,13 @@ internal class Docked(private val on: Inside) {
     /** How long something may take that has to happen, in ms. */
     private const val LONGEST = 20_000L
 
-    /** Longer than it takes to fit a page (Side), in ms. */
-    private const val FITS = 1400L
     const val FILE = "test.999/source/reading/test/chapters/a.book.pdf"
     private const val HEAD = "Notes"
     const val ID = "key"
     private const val LEFT = "LEFT"
+
+    /** Where the PDF library keeps a page it has yet to go to (Guard). */
+    private const val LATER = "deferredScrollTarget"
 
     /** The page the wksht is left at, from 0. */
     private const val LEFT_AT = 3
