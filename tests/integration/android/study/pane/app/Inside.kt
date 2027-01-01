@@ -47,6 +47,9 @@ internal class Inside : Instrumentation() {
   /** The screens that were made and aren't gone yet. */
   private val there = CopyOnWriteArrayList<Activity>()
 
+  /** Who asks the computer for something has this until it's done. */
+  private val asking = Any()
+
   override fun onCreate(arguments: Bundle) {
     super.onCreate(arguments)
     name = arguments.getString("test").orEmpty()
@@ -175,17 +178,20 @@ internal class Inside : Instrumentation() {
    * Has the computer that's connected to the tablet do this with adb, and waits for it.
    *
    * An app may not switch the Wi-Fi off or hang up. inside.py looks for this file, and takes it
-   * away once it's done.
+   * away once it's done. There's only that one file, so a second thread waits until the first has
+   * what it asked for: otherwise one of the two would be lost, and both would take it for done.
    */
   fun asks(what: String) {
-    val file = File(targetContext.filesDir, "ask")
-    val part = File(file.path + ".part")
-    part.writeText(what)
-    check(part.renameTo(file)) { "it can't be asked" }
-    val end = SystemClock.uptimeMillis() + LONGEST
-    while (file.exists()) {
-      check(SystemClock.uptimeMillis() < end) { "nobody did it: $what" }
-      SystemClock.sleep(50)
+    synchronized(asking) {
+      val file = File(targetContext.filesDir, "ask")
+      val part = File(file.path + ".part")
+      part.writeText(what)
+      check(part.renameTo(file)) { "it can't be asked" }
+      val end = SystemClock.uptimeMillis() + LONGEST
+      while (file.exists()) {
+        check(SystemClock.uptimeMillis() < end) { "nobody did it: $what" }
+        SystemClock.sleep(50)
+      }
     }
   }
 
@@ -242,6 +248,7 @@ internal class Inside : Instrumentation() {
         "unlikely" to { on -> Unlikely(on).run() },
         "halves" to { on -> Halves(on).run() },
         "untold" to { on -> Halves(on).untold() },
+        "turns" to { on -> Turns(on).run() },
         "ended" to { on -> Ended(on).run() },
         "missing" to { on -> Missing(on).run() },
         "later" to { on -> Ended(on).later() },
