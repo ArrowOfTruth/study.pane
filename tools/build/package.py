@@ -28,9 +28,9 @@ no administrator. Courses and progress stay in the courses' folder, and settings
         of is looked up, nothing is installed (tools/build/updates.py)
     python tools/build/package.py test
 
-The workflow .github/workflows/release.yml does this after a push to release, with the very
-packages that passed every test. Their version is when they were made, and the release has the same
-one.
+The workflow .github/workflows/humans.release.always.publish.release.yml does this after a push to
+release, with the very packages that passed every test. Their version is when they were made, and
+the release has the same one.
 """
 
 import json

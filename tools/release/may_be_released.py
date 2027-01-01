@@ -1,7 +1,8 @@
 """Say whether every test passed on a commit, and as which version it would go out.
 
     python tools/release/may_be_released.py <commit>        before a push to release (the hook), at
-        the start of .github/workflows/release.yml, and in a practice release
+        the start of .github/workflows/humans.release.always.publish.release.yml, and in a practice
+        release
     python tools/release/may_be_released.py run <commit>    the number of the run it passed in
 
 A release goes out when two things are true, and nothing else is asked:
@@ -11,7 +12,7 @@ A release goes out when two things are true, and nothing else is asked:
    own computers mark the commit then (READY), and nobody else's mark counts. The packages of that
    run are what goes out.
 2. The human developer pressed Approve on GitHub. GitHub sees to that, and no program here: the
-   environment packages, which has the key, holds the last job back until then (release.yml).
+   environment packages, which has the key, holds the last job back until then.
 
 What isn't looked at here is refused where it would happen. GitHub only moves release forward, and
 only to a commit with that mark. An older version, or one in which nothing changed, never goes out

@@ -4,9 +4,10 @@
     python tests/helpers/every_test.py <folder>     and which of them didn't run, or didn't pass at
         the first try, by what the runners wrote in there
 
-A check that leaves tests out looks just like a good one. So .github/workflows/check.yml counts
-them at its end. What there is comes from the tests' own files, read as text, and never from the
-lists that the runners go by: a test that a runner doesn't know is one that's missing here.
+A check that leaves tests out looks just like a good one. So the check of each push counts
+them at its end (.github/workflows/agents.not.main.not.release.always.baseline.tests.yml).
+What there is comes from the tests' own files, read as text, and never from the lists that the
+runners go by: a test that a runner doesn't know is one that's missing here.
 
 What ran is written down by what runs it, in the folder that PANE_RAN names: Node.js and JUnit in
 their own form (*.xml), and python.py (tools.*.json). A virtual tablet's tests are in the file of
