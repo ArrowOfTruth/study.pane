@@ -80,13 +80,18 @@ internal class Late(private val on: Inside) {
   }
 
   /**
-   * What the highlighter draws while a save goes on, or while an Undo waits for one.
+   * What the highlighter draws while a save goes on.
    *
    * It's all done at once after that, so the library never knows in time what it's on, however long
    * it took to draw. It's there once, and so is what comes next, with either pen.
    */
-  fun kept() {
-    for (isUndo in listOf(false, true)) for (pen in listOf(RED, YELLOW)) {
+  fun kept() = goesOnAfter(isUndo = false)
+
+  /** The same while an Undo waits for that save: a test of its own, or one has too many steps. */
+  fun undoing() = goesOnAfter(isUndo = true)
+
+  private fun goesOnAfter(isUndo: Boolean) {
+    for (pen in listOf(RED, YELLOW)) {
       for (y in listOf(WORDS, INK)) goesOnAfter(isUndo, pen, y)
       goesOnAfter(isUndo, pen, WORDS, INK, MORE)
     }

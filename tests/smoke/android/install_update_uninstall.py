@@ -223,7 +223,7 @@ def main() -> int:
                 and tried('it is uninstalled', uninstalls)
             )
         except Frozen as e:
-            print(f'STOPPED: the virtual tablet froze. {e}.', flush=True)
+            print(f'STOPPED: the virtual tablet {e.what}. {e}.', flush=True)
             return virtual.FROZE
         finally:
             virtual.end(running, port)
