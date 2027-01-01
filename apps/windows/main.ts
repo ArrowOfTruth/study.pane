@@ -166,12 +166,11 @@ const kept = {
       return null;
     }
   },
-  set: async (t: string | null) => {
-    if (t === null) {
-      sign = null;
-      away(SIGN);
-      return;
-    }
+  drop: () => {
+    away(SIGN);
+    sign = null;
+  },
+  set: async (t: string) => {
     // oxlint-disable-next-line typescript/no-deprecated -- the newer way is later work
     if (!safeStorage.isEncryptionAvailable()) {
       throw new Error("Windows can't lock the sign-in, so it isn't kept.");

@@ -90,7 +90,7 @@ const item = (x: Partial<Raw>): Item => ({
 });
 
 /**
- * fetch: how it asks. kept: { get(), set(text or null) }, where the sign-in
+ * fetch: how it asks. kept: { get(), set(text), drop() }, where the sign-in
  * stays, locked by Windows for this user. test: { login, files }, the tests'
  * stand-in, on this computer only.
  */
@@ -98,8 +98,10 @@ class Drive {
   readonly fetch: (url: string, o: RequestInit) => Promise<Response>;
   readonly kept: {
     get: () => string | null;
-    /** It's over once the disk has it. Taking it away is done at once. */
-    set: (x: string | null) => Promise<void> | void;
+    /** It's over once the disk has it. */
+    set: (x: string) => Promise<void> | void;
+    /** Done at once. It throws if you're still signed in after it. */
+    drop: () => void;
   };
   readonly wait: number;
   readonly login: string;
@@ -200,7 +202,7 @@ class Drive {
   /** Forget the sign-in on this computer. */
   signOut() {
     this.pass = null;
-    void this.kept.set(null);
+    this.kept.drop(); // in this step, and it throws if it can't
   }
 
   async token(b: Record<string, string>) {

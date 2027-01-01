@@ -235,8 +235,11 @@ void test('signing in, large and empty files, a rename as a move, being told to 
   let tok: string | null = null;
   const kept = {
     get: () => tok,
-    set: (x: string | null) => {
+    set: (x: string) => {
       tok = x;
+    },
+    drop: () => {
+      tok = null;
     },
   };
   const d = new Drive({fetch, kept, test: s.test});
@@ -348,8 +351,11 @@ async function ground(t: TestContext) {
     fetch,
     kept: {
       get: () => tok,
-      set: (x: string | null) => {
+      set: (x: string) => {
         tok = x;
+      },
+      drop: () => {
+        tok = null;
       },
     },
     test: s.test,
@@ -528,7 +534,7 @@ void test("when OneDrive's list of a folder can't be read to its end, nothing he
   >) {
     const drive = new Drive({
       fetch,
-      kept: {get: () => 'x', set: () => {}},
+      kept: {get: () => 'x', set: () => {}, drop: () => {}},
       test: s.test,
     });
     const c = new Cloud({root, keep: path.join(d, 'k'), drive, where: 'T'});
@@ -555,7 +561,7 @@ void test('one file that OneDrive goes quiet on: the rest comes, what is written
     }
     const drive = new Drive({
       fetch,
-      kept: {get: () => 'x', set: () => {}},
+      kept: {get: () => 'x', set: () => {}, drop: () => {}},
       test: s.test,
       wait: 1000,
     });
