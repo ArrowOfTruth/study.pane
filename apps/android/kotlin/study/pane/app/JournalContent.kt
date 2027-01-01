@@ -25,12 +25,16 @@ internal class JournalContent(
    *
    * It's all of it for the PDF that it comes after. Once a save is in its place and the app ended
    * before the new journal was, it's what came after that save took the pages.
+   *
+   * It can be both: when all is erased again, the PDF from before takes the save's place. Then the
+   * pages were as that one is when the save took them, so what's from before that is erased.
    */
   fun since(pdf: PdfFingerprint?): List<JournalEntry>? {
     val after = header.after
     val all = entries.map { it.entry }
-    if (if (after == null) pdf == null else after.isSame(pdf)) return all
-    return all.from(pdf)?.let(all::drop)
+    val from = all.from(pdf)
+    val isAfter = if (after == null) pdf == null else after.isSame(pdf)
+    return if (from == null && isAfter) all else from?.let(all::drop)
   }
 }
 

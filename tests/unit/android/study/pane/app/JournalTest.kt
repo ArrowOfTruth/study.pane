@@ -241,6 +241,173 @@ internal class JournalTest {
     assertNotNull(begun().opened(saved).aside)
   }
 
+  // ---- what using it turned up
+
+  @Test
+  fun `what was undone before any save doesn't come back`() {
+    val journal = journal()
+    journal.write(1)
+    journal.emptied()
+    journal.settle()
+    assertEquals(emptySet<String>(), names())
+    assertEquals(emptyList<Int>(), begun().opened().numbers())
+    journal.write(2)
+    journal.settle()
+    assertEquals(listOf(2), begun().opened().numbers())
+  }
+
+  @Test
+  fun `what's written right after something was undone stays`() {
+    val journal = journal()
+    journal.write(1)
+    journal.settle()
+    journal.emptied()
+    journal.write(2)
+    journal.settle()
+    assertEquals(listOf(2), begun().opened().numbers())
+  }
+
+  @Test
+  fun `once all is erased again, the PDF is the one from before, and nothing comes back`() {
+    val journal = journal()
+    journal.write(1)
+    journal.taken()
+    journal.write(2)
+    journal.saved(fingerprint("erased".toByteArray()))
+    journal.saved(blank) // what really goes there: the empty one it was
+    assertEquals(listOf(2), begun().opened(blank).numbers())
+    journal.placed(WKSHT, blank)
+    journal.settle()
+    assertEquals(listOf(2), begun().opened(blank).numbers())
+  }
+
+  @Test
+  fun `new notes whose writing is all erased have no file, and nothing comes back`() {
+    val journal = begun().journal(WKSHT).apply { open(null) }
+    journal.write(1)
+    journal.taken()
+    journal.write(2)
+    journal.saved(saved)
+    journal.placed(WKSHT, saved, now = null)
+    journal.settle()
+    assertEquals(listOf(2), begun().opened(null).numbers())
+  }
+
+  @Test
+  fun `a save that was kept gets to its place while the next one is under way`() {
+    val journal = journal()
+    val next = fingerprint("next".toByteArray())
+    journal.write(1)
+    journal.taken()
+    journal.saved(saved) // it can't get to its place, and waits
+    journal.write(2)
+    journal.taken()
+    journal.write(3)
+    journal.saved(next)
+    journal.placed(WKSHT, saved) // a sync puts it there, right before the next one goes over it
+    journal.settle()
+    assertEquals(listOf(2, 3), begun().opened(saved).numbers())
+    assertEquals(listOf(3), begun().opened(next).numbers())
+  }
+
+  @Test
+  fun `the new one begins only once the disk has the name of the PDF`() {
+    val journal = journal()
+    journal.write(1)
+    journal.taken()
+    journal.write(2)
+    journal.saved(saved)
+    journal.placed(WKSHT, saved) { throw IOException(LATER) }
+    journal.settle()
+    assertEquals(listOf(1, 2), begun().opened(blank).numbers())
+    assertEquals(listOf(2), begun().opened(saved).numbers())
+  }
+
+  @Test
+  fun `until the disk has that name, nothing else lets go of the older one either`() {
+    var isThere = false
+    val journal = journal()
+    journal.write(1)
+    journal.taken()
+    journal.saved(saved)
+    journal.placed(WKSHT, saved) { if (!isThere) throw IOException(LATER) }
+    journal.emptied() // nothing was written since
+    journal.settle()
+    assertTrue(journal.isBehind())
+    assertEquals(listOf(1), begun().opened(blank).numbers())
+    isThere = true
+    journal.again()
+    journal.settle()
+    assertFalse(journal.isBehind())
+    assertEquals(emptySet<String>(), names())
+  }
+
+  @Test
+  fun `a save of a screen that's gone takes nothing from the one that's open now`() {
+    val folder = begun()
+    val journal = folder.journal(WKSHT)
+    journal.open(blank, by = "old")
+    journal.write(1)
+    journal.open(blank, by = "new")
+    journal.write(2)
+    journal.taken(by = "old")
+    journal.write(3)
+    journal.saved(saved, by = "old")
+    journal.placed(WKSHT, saved, by = "old")
+    journal.emptied(by = "old")
+    journal.settle()
+    assertEquals(listOf(1, 2, 3), begun().opened(blank).numbers())
+  }
+
+  @Test
+  fun `after a save went beside a newer file, that one has a journal of its own`() {
+    val folder = begun()
+    val journal = folder.journal(WKSHT)
+    journal.open(blank)
+    journal.write(1)
+    journal.taken()
+    journal.saved(saved)
+    journal.placed(BESIDE, saved)
+    val newer = folder.journal(WKSHT)
+    assertEquals(emptyList<Int>(), newer.open(fingerprint(NEWER)).numbers())
+    newer.write(2)
+    journal.write(3)
+    newer.settle()
+    assertSame(journal, folder.journal(BESIDE))
+    val again = begun()
+    assertEquals(listOf(2), again.opened(fingerprint(NEWER)).numbers())
+    assertEquals(listOf(3), again.journal(BESIDE).open(saved).numbers())
+  }
+
+  @Test
+  fun `one that can't be put back is kept as it is, and goes on`() {
+    val journal = journal()
+    journal.write(1)
+    journal.settle()
+    val before = file().readBytes()
+    val kept = checkNotNull(journal.keep())
+    assertArrayEquals(before, kept.readBytes())
+    journal.write(2)
+    journal.settle()
+    assertEquals(listOf(1, 2), begun().opened().numbers())
+  }
+
+  @Test
+  fun `a damaged one is never written over, also when there's no room to keep a copy`() {
+    journal().apply { write(1, 2, 3) }.settle()
+    val bytes = file().readBytes()
+    bytes[JournalFormat.read(bytes).entries[1].end - 1]++
+    file().writeBytes(bytes)
+    disk.room = 10
+    val again = begun()
+    val opened = again.opened()
+    assertEquals(DAMAGED, opened.why)
+    assertArrayEquals(bytes, opened.aside?.readBytes())
+    disk.room = Int.MAX_VALUE
+    again.journal(WKSHT).apply { write(4) }.settle()
+    assertEquals(listOf(4), begun().opened().numbers())
+  }
+
   // ---- nothing is thrown away
 
   /** Gives what's kept under another name, by the numbers of its strokes. */
@@ -257,13 +424,13 @@ internal class JournalTest {
       settle()
     }
     val again = begun()
-    val opened = again.opened(fingerprint("newer".toByteArray()))
+    val opened = again.opened(fingerprint(NEWER))
     assertEquals(emptyList<Int>(), opened.numbers())
     assertEquals("the PDF is another one now", opened.why)
     assertEquals(listOf(1, 2), kept(opened))
     again.journal(WKSHT).apply { write(3) }.settle()
     assertEquals(listOf(1, 2), kept(opened))
-    assertEquals(listOf(3), begun().opened(fingerprint("newer".toByteArray())).numbers())
+    assertEquals(listOf(3), begun().opened(fingerprint(NEWER)).numbers())
   }
 
   @Test
@@ -311,7 +478,7 @@ internal class JournalTest {
     val again = begun()
     val opened = again.opened()
     assertEquals(listOf(1), opened.numbers())
-    assertEquals("a part of it is damaged", opened.why)
+    assertEquals(DAMAGED, opened.why)
     assertArrayEquals(bytes, opened.aside?.readBytes())
     // What's new goes where the wrong one was, as long as that. The third isn't read behind it
     again.journal(WKSHT).apply { write(4) }.settle()
@@ -427,6 +594,9 @@ internal class JournalTest {
   }
 
   private companion object {
+    const val DAMAGED = "a part of it is damaged"
+    const val LATER = "not yet"
+    val NEWER = "newer".toByteArray()
     const val WKSHT = "kite.101/product/wkshts/lec/ch.03/a b.wksht.pdf"
     const val BESIDE = "kite.101/product/wkshts/lec/ch.03/a b.copy.2.wksht.pdf"
   }

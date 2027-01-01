@@ -3,9 +3,9 @@ package study.pane.app
 import android.net.Uri
 import androidx.annotation.WorkerThread
 import java.io.File
-import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executor
 import java.util.concurrent.Executors
+import java.util.concurrent.FutureTask
 
 /**
  * Where the journals are, one file for each wksht.
@@ -25,12 +25,27 @@ internal class JournalFolder(
 ) {
   /**
    * The journals that were opened, by their wksht's path: two of one file would undo each other.
+   *
+   * Only their own thread touches it. So one that's just moving to another path is there by then.
    */
-  private val open = ConcurrentHashMap<String, Journal>()
+  private val open = mutableMapOf<String, Journal>()
 
   /** Gives the journal of a wksht. It's the same one for every screen it's on. */
-  fun journal(path: String): Journal =
-    open.computeIfAbsent(path) { Journal(path = it, folder = this, disk = disk, thread = thread) }
+  @WorkerThread
+  fun journal(path: String): Journal {
+    val its = FutureTask {
+      open.getOrPut(path) { Journal(path = path, folder = this, disk = disk, thread = thread) }
+    }
+    thread.execute(its)
+    return its.get()
+  }
+
+  /** Hears that one is of another path now, since its save went beside a newer file. */
+  @WorkerThread
+  fun moved(journal: Journal, from: String, to: String) {
+    open.remove(from, journal)
+    open[to] = journal
+  }
 
   /** Gives a wksht's file. */
   fun file(path: String): File {
@@ -63,9 +78,9 @@ internal class JournalFolder(
     private const val AROUND = 20 + KEPT.length
     private const val LONGEST = MOST - AROUND
 
-    /** Makes the one thread that writes, in order. */
-    fun oneThread(): Executor = Executors.newSingleThreadExecutor { work ->
-      Thread(work, "journal").apply { isDaemon = true }
+    /** Makes a thread that does one thing after the other. */
+    fun oneThread(name: String = "journal"): Executor = Executors.newSingleThreadExecutor { work ->
+      Thread(work, name).apply { isDaemon = true }
     }
   }
 }

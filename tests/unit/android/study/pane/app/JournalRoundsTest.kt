@@ -4,6 +4,7 @@ import java.io.File
 import java.io.IOException
 import kotlin.random.Random
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
@@ -34,8 +35,11 @@ internal class JournalRoundsTest {
     /** The last stroke that the disk has for certain. */
     private var certain = 0
 
-    /** Whether a save went to its place though the journal couldn't be told. */
-    private var isUntold = false
+    /** What's in the PDF that's in its place. */
+    private var saved = emptyList<JournaledMark>()
+
+    /** Whether the last save failed, or strokes were put back that no save has yet. */
+    private var isUnsaved = false
 
     fun run() {
       disk.replace(place, pdf(emptyList()))
@@ -74,22 +78,17 @@ internal class JournalRoundsTest {
       val opened = journal.open(fingerprint(its))
       page.clear()
       page += read(its)
+      saved = page.toList()
       page += opened.entries.strokesToPutBack(page).flatten()
       assertEquals(page, page + opened.entries.strokesToPutBack(page).flatten()) {
         "put back twice"
       }
       val numbers = page.map { it.number() }
       assertEquals(numbers.distinct().sorted(), numbers) { "each once, and in order" }
-      val kept =
-        opened.aside?.let { aside ->
-          assertTrue(isUntold) { "it's put aside: ${opened.why.orEmpty()}" }
-          val content = JournalFormat.read(checkNotNull(disk.read(aside)))
-          content.entries.mapNotNull { it.entry as? JournalEntry.Put }.flatMap { it.marks }
-        }
-      val there = numbers + kept.orEmpty().map { it.number() }
-      assertEquals(emptyList<Int>(), (certain downTo 1).filter { it !in there && it !in gone })
+      assertNull(opened.why) { "every file that can be in its place is known" }
+      assertEquals(emptyList<Int>(), (certain downTo 1).filter { it !in numbers && it !in gone })
       gone += (1..last).filter { it !in numbers }
-      isUntold = false
+      isUnsaved = page.size > saved.size
       certain = last
     }
 
@@ -99,6 +98,7 @@ internal class JournalRoundsTest {
         1 -> save()
         2 -> disk.isFull = random.nextInt(3) == 0
         3 -> journal.again()
+        4 -> undo()
         else -> page.add(write())
       }
       if (disk.isEnded) throw MadeUpDisk.Ended()
@@ -111,14 +111,28 @@ internal class JournalRoundsTest {
       return its
     }
 
+    /** Undoes all that the PDF lacks. No save comes of that. */
+    private fun undo() {
+      if (isUnsaved) return
+      gone += page.drop(saved.size).map { it.number() }
+      page.clear()
+      page += saved
+      journal.emptied()
+    }
+
     private fun save() {
+      isUnsaved = true
+      val all = page.toList()
       journal.taken()
       val its = pdf(page)
       // This save doesn't have it, and the journal can hear of it once more when that's over
       val meanwhile = if (random.nextInt(3) == 0) write() else null
       if (journal.unwritten == 0) certain = last
       try {
-        if (random.nextInt(5) > 0) keep(its)
+        if (random.nextInt(5) > 0 && keep(its)) {
+          saved = all
+          isUnsaved = false
+        }
       } catch (e: IOException) {
         if (disk.isEnded) throw e
       }
@@ -128,20 +142,18 @@ internal class JournalRoundsTest {
       }
     }
 
-    private fun keep(pdf: ByteArray) {
+    /** Puts a save in its place, if nothing goes wrong, and says whether it's there. */
+    private fun keep(pdf: ByteArray): Boolean {
       disk.replace(part, pdf)
       val print = fingerprint(pdf)
-      try {
-        journal.saved(print)
-      } catch (e: IOException) {
-        if (disk.isEnded) throw e
-        isUntold = true
-      }
-      if (random.nextInt(8) == 0) return // something else goes wrong
+      journal.saved(print) // or it goes nowhere
+      if (random.nextInt(8) == 0) return false // something else goes wrong
       disk.move(from = part, to = whole)
       disk.move(from = whole, to = place)
-      journal.placed("a.wksht.pdf", print)
-      if (journal.failure == null) isUntold = false
+      journal.placed("a.wksht.pdf", print) {
+        if (random.nextInt(8) == 0) throw IOException("the disk didn't confirm its name")
+      }
+      return true
     }
   }
 

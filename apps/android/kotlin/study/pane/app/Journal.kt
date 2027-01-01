@@ -26,6 +26,11 @@ import java.util.concurrent.FutureTask
  *
  * One thread does all of it, in order, and the pen never waits for it. What the disk didn't take
  * stays in memory, and is written first the next time (again).
+ *
+ * A screen of a wksht can still save while the next one of it is open already, as when Android
+ * makes it again. They have this one journal. What either writes goes in it, but only the one that
+ * opened it last says what a save has: `by` is that screen. The other's save doesn't have what was
+ * written here since.
  */
 internal class Journal(
   path: String,
@@ -59,6 +64,9 @@ internal class Journal(
   var unknown: Int = 0
     private set
 
+  /** Whether anything was told since it was last emptied. */
+  @Volatile private var isAny = false
+
   // ---- only the journal's own thread touches what's below
 
   /** An entry that's on its way to the disk. */
@@ -79,16 +87,32 @@ internal class Journal(
   /** One that has to get another name before anything is written here: from, and to. */
   private var moves: Pair<File, File>? = null
 
+  /**
+   * A save that's in its place, when the disk didn't confirm that yet: the new one waits for it.
+   */
+  @Volatile private var begins: (() -> Unit)? = null
+
+  /** The screen that opened it last. */
+  private var owner: Any = this
+
   // ---- what's told
 
   /** Hears that something was written: a stroke, or all its pieces. The thread asks what it is. */
   fun put(marks: () -> List<JournaledMark>?) {
+    isAny = true
     add { marks()?.takeIf { it.isNotEmpty() }?.let { JournalEntry.Put(it) } }
   }
 
   /** Hears that a save takes the pages now. */
-  fun taken() {
-    add { JournalEntry.Taken }
+  fun taken(by: Any = this) {
+    thread.execute {
+      if (by === owner) {
+        tried {
+          wait(JournalEntry.Taken)
+          write()
+        }
+      }
+    }
   }
 
   private fun add(entry: () -> JournalEntry?) {
@@ -96,6 +120,26 @@ internal class Journal(
       tried {
         made(entry)?.let(::wait)
         write()
+      }
+    }
+  }
+
+  /**
+   * Hears that the pages are as the PDF has them: all that was written since is undone again.
+   *
+   * No save comes of that, so nothing else would say it, and it would be there again the next time.
+   */
+  fun emptied(by: Any = this) {
+    if (!isAny) return
+    isAny = false
+    thread.execute {
+      if (by === owner) {
+        tried {
+          placed()
+          waiting.clear()
+          anew()
+          write()
+        }
       }
     }
   }
@@ -120,32 +164,78 @@ internal class Journal(
    * It waits until the disk has that, and fails when it can't.
    */
   @WorkerThread
-  fun saved(file: PdfFingerprint) {
+  fun saved(file: PdfFingerprint, by: Any = this) {
     ask {
-      wait(JournalEntry.Saved(file))
-      write()
-    }
-  }
-
-  /** Hears that it's in its place, and where that is: it can be beside a newer one. */
-  fun placed(path: String, file: PdfFingerprint) {
-    thread.execute {
-      tried {
-        val since = since(file)
-        waiting.clear()
-        waiting += since
-        if (length != null) old = this.file
-        header = JournalContent.Header(path, after = file)
-        this.file = folder.file(path)
-        length = null
+      if (by === owner) {
+        wait(JournalEntry.Saved(file))
         write()
       }
     }
   }
 
+  /**
+   * Hears that it's in its place, and where that is: it can be beside a newer one.
+   *
+   * now: the PDF that's there, or nothing when notes have no file, since all in them is erased.
+   * isThere waits until the disk has the PDF's name. Until then the older journal stays: it knows
+   * the PDF from before, and this one.
+   */
+  fun placed(
+    path: String,
+    file: PdfFingerprint,
+    now: PdfFingerprint? = file,
+    by: Any = this,
+    isThere: () -> Unit = {},
+  ) {
+    thread.execute {
+      if (by === owner) {
+        tried {
+          begins = { begin(path = path, save = file, now = now, isThere = isThere) }
+          placed()
+        }
+      }
+    }
+  }
+
+  private fun placed() {
+    begins?.invoke()
+    begins = null
+  }
+
+  private fun begin(
+    path: String,
+    save: PdfFingerprint,
+    now: PdfFingerprint?,
+    isThere: () -> Unit,
+  ) {
+    isThere()
+    val since = since(save)
+    waiting.clear()
+    waiting += since
+    anew()
+    if (path != header.path) folder.moved(this, from = header.path, to = path)
+    header = JournalContent.Header(path, after = now)
+    file = folder.file(path)
+    write()
+  }
+
+  /** Has the next that's written begin a new one. */
+  private fun anew() {
+    if (length != null) old = file
+    length = null
+  }
+
+  /** Says whether there's something the disk didn't take. */
+  fun isBehind(): Boolean = unwritten > 0 || failure != null || begins != null
+
   /** Tries again what the disk didn't take. */
   fun again() {
-    thread.execute { tried(::write) }
+    thread.execute {
+      tried {
+        write()
+        placed()
+      }
+    }
   }
 
   /** Waits until all that was told is on the disk, and fails when it can't be. */
@@ -161,7 +251,21 @@ internal class Journal(
    * What's given stays in the journal until it's in a save. So nothing is lost when the app is
    * ended again before that.
    */
-  @WorkerThread fun open(pdf: PdfFingerprint?): Opened = ask { opened(pdf) }
+  @WorkerThread
+  fun open(pdf: PdfFingerprint?, by: Any = this): Opened = ask {
+    owner = by
+    begins = null // the one that's there now says what it has
+    opened(pdf)
+  }
+
+  /** Keeps a copy of it as it is, and gives that: something in it couldn't be put back. */
+  @WorkerThread
+  fun keep(): File? = ask {
+    val bytes = disk.read(file)
+    val to = folder.aside(file)
+    if (bytes != null) disk.replace(to, bytes)
+    to.takeIf { bytes != null }
+  }
 
   // ---- what the thread does
 
@@ -172,8 +276,9 @@ internal class Journal(
       work()
       failure = null
     } catch (e: Exception) {
+      // It's tried each second, and a disk stays full for long: said once
+      if (failure?.message != e.message) Log.e("pane", "the journal isn't written", e)
       failure = e
-      Log.e("pane", "the journal isn't written", e)
     } finally {
       unwritten = waiting.size
     }
@@ -248,8 +353,8 @@ internal class Journal(
   private fun since(save: PdfFingerprint): List<Waiting> {
     val all = written() + waiting
     val from = all.map { it.entry }.from(save) ?: 0
-    val lacks = all.drop(from).filter { it.entry !is JournalEntry.Saved }
-    // The next save can have taken the pages by now, and counts from there
+    // The next save can have taken the pages by now, and counts from there. It can be told of too
+    val lacks = all.drop(from).filterNot { (it.entry as? JournalEntry.Saved)?.file == save }
     return if (lacks.all { it.entry is JournalEntry.Taken }) emptyList() else lacks
   }
 
@@ -289,7 +394,14 @@ internal class Journal(
         else -> null
       }
     val kept = lacks?.let { folder.aside(file) }
-    if (kept != null) disk.replace(kept, bytes)
+    if (lacks != null && kept != null) {
+      try {
+        disk.replace(kept, bytes)
+      } catch (e: IOException) {
+        Log.w("pane", "there's no room for a copy of it", e)
+        return aside(pdf, lacks) // another name needs none
+      }
+    }
     header = JournalContent.Header(header.path, after = pdf)
     val its = entries.filter { it !is JournalEntry.Taken && it !is JournalEntry.Saved }
     if (its.isEmpty()) {
