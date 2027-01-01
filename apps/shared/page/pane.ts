@@ -256,6 +256,12 @@ export interface Syncs {
   /** What couldn't be brought over after a move, in words, or ''. */
   readonly left: string;
   readonly last: number;
+  /**
+   * The nightly copies of what you wrote (backup.ts): when the last one was
+   * made, in ms, and how much room all take. null: none yet. Not there: this
+   * pane makes none.
+   */
+  readonly copies?: {readonly made: number; readonly size: number} | null;
 }
 /** In a copy for working on the code, which syncs nothing. */
 export interface SyncsNot extends Pick<Syncs, 'asks' | 'off'> {
@@ -263,7 +269,7 @@ export interface SyncsNot extends Pick<Syncs, 'asks' | 'off'> {
 }
 /** What you can choose about it, and what goes with each. */
 export type SyncingAsk =
-  | [what: 'move' | 'older' | 'open' | 'signIn' | 'signOut' | 'want']
+  | [what: 'copies' | 'move' | 'older' | 'open' | 'signIn' | 'signOut' | 'want']
   | [what: 'closed' | 'pause', on: boolean]
   | [what: 'compare', path: string, here: string, there: string]
   | [
