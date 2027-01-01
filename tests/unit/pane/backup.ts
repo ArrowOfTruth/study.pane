@@ -475,7 +475,8 @@ void test('no night is made where OneDrive’s own program would send it up', as
   const m = made(t);
   const cloud = (...onedrive: string[]) => new Backup({...m.about, onedrive});
   const n = new Nightly(
-    cloud(m.own.toUpperCase()),
+    // on Windows that's the same folder
+    cloud(process.platform === 'win32' ? m.own.toUpperCase() : m.own),
     path.join(m.own, 'failed.json'),
     () => {},
   );
