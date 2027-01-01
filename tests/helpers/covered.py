@@ -65,7 +65,7 @@ import build_pages
 import kinds
 import standards
 from repo import AWAY, PANE, digest
-from where import utf8
+from where import made_by, utf8
 
 HERE = Path(__file__).resolve().parent
 STARTS = PANE / 'tests/helpers/measured'  # Python loads what's in it at every start
@@ -175,6 +175,7 @@ def measuring(repo: Path = PANE) -> dict[str, str]:
     to = where(repo)
     for part in PARTS:
         (to / part).mkdir(parents=True, exist_ok=True)
+    made_by(to)
     standards.get_python()  # coverage.py, if it isn't here yet or standards.txt says another
     packages = subprocess.run(
         [standards.python('python'), '-c', 'import coverage; print(coverage.__path__[0])'],

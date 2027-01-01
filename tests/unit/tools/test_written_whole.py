@@ -59,6 +59,7 @@ RIGHT = (
     ('Sheets.kt', 'part.writeBytes(', BESIDE),
     ('Update.kt', 'to.outputStream()', BESIDE),
     ('course.data/cards.py', "i.save(b, 'JPEG'", 'in memory: cards.py writes it with whole()'),
+    ('Waits.kt', 'part.writeText(', BESIDE),
     # What you write never goes into this file: the first save makes its own (Unsaved), and that
     # one is waited for. After a crash the page is made anew.
     ('Note.kt', 'file.writeBytes(blank(head))', 'in the cache, and made anew each time'),

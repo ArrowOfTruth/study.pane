@@ -73,6 +73,14 @@ def utf8(at_once: bool | None = None) -> None:
         sys.stdout.reconfigure(encoding='utf-8', line_buffering=at_once)
 
 
+MADE_BY = 'made.by'  # in a folder a run of the tests made: the copy of the code it was run from
+
+
+def made_by(folder: Path) -> None:
+    """Write into a folder that the tests made which copy of the code made it (clear.py)."""
+    (folder / MADE_BY).write_text(str(PANE), encoding='utf-8')
+
+
 def its(course: Path, name: str) -> Path | None:
     """Return a course's own file: course.json, or schedule.md.
 
