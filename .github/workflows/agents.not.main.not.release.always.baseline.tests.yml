@@ -18,8 +18,32 @@ env:
 # A step that tests something has a name that starts with run, check, look for, or count: github.py at_once goes by that
 
 jobs:
+  had: # a new branch is a push as well, and most begin at a commit that has passed. It gives no mark: only the last job can. When GitHub doesn't answer, everything runs
+    name: 'see whether this very commit has passed already'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      statuses: read # to see the mark
+    outputs:
+      passed: '${{ steps.look.outputs.passed }}'
+    steps:
+      - name: look whether it has the mark, from GitHub's own computers
+        id: look
+        env:
+          GH_TOKEN: '${{ github.token }}'
+          MARK: '[.[] | select(.context == "the check of this push has passed")][0] | select(.state == "success" and .creator.login == "github-actions[bot]") | .target_url'
+        run: |
+          its=$(timeout 60 gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/statuses?per_page=100" --jq "$MARK") || its=''
+          case "$its" in
+            "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/"*)
+              echo 'passed=true' >> "$GITHUB_OUTPUT"
+              echo "This very commit has passed already, so nothing is tested again: $its" >> "$GITHUB_STEP_SUMMARY" ;;
+          esac
+
   scripts: # the quickest first: a fault here is told in two or three minutes, before a virtual tablet starts
     name: 'unit tests of the pane and the tools, and a look for anything private'
+    needs: had
+    if: needs.had.outputs.passed != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
@@ -74,6 +98,8 @@ jobs:
 
   rules:
     name: 'unit tests of the Android app'
+    needs: had
+    if: needs.had.outputs.passed != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 12
     env:
@@ -104,7 +130,8 @@ jobs:
 
   windows: # four of the pane's unit tests leave themselves out on Linux: three are about what only Windows does, and one looks at the Electron that's there
     name: 'unit tests of the pane that only Windows can run'
-    needs: scripts # which has the made-up courses ready
+    needs: [had, scripts] # which has the made-up courses ready
+    if: needs.had.outputs.passed != 'true'
     runs-on: windows-latest
     timeout-minutes: 12
     env: # on the same disk, or the pane's program can't be moved into place
@@ -151,6 +178,8 @@ jobs:
 
   standards:
     name: 'check the code against the published standards'
+    needs: had
+    if: needs.had.outputs.passed != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 12
     env:
@@ -176,6 +205,8 @@ jobs:
 
   build: # signed with a key that's made here, and gone with this computer. It's never the app that goes out
     name: 'build the Android app with the tests in it that run inside it'
+    needs: had
+    if: needs.had.outputs.passed != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 12
     env:
@@ -203,7 +234,8 @@ jobs:
 
   inside:
     name: 'Android tablet ${{ matrix.n }} of 6: tests from inside the app'
-    needs: [scripts, rules, build] # no tablet starts after a unit test that failed
+    needs: [had, scripts, rules, build] # no tablet starts after a unit test that failed
+    if: needs.had.outputs.passed != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:
@@ -271,8 +303,8 @@ jobs:
 
   mark: # GitHub lets main have a commit only with this mark. It's given when everything above passed at the first try, and no test was left out
     name: 'count the tests that passed, and mark the commit if that was every one'
-    needs: [scripts, rules, windows, standards, build, inside]
-    if: ${{ !cancelled() }} # one that a newer push ended has nothing to say
+    needs: [had, scripts, rules, windows, standards, build, inside]
+    if: ${{ !cancelled() && needs.had.outputs.passed != 'true' }} # one that a newer push ended has nothing to say
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -285,7 +317,7 @@ jobs:
           WENT: "${{ join(needs.*.result, ' ') }}"
         run: |
           echo "$WENT"
-          [ "$WENT" = 'success success success success success success' ]
+          [ "$WENT" = 'success success success success success success success' ]
       - name: get the code
         uses: actions/checkout@v7
         with:
