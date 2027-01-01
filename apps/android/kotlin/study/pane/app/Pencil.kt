@@ -17,6 +17,7 @@ import androidx.pdf.annotation.content.KeyedPdfAnnotation
 import androidx.pdf.annotation.content.PathPdfObject
 import androidx.pdf.annotation.content.PdfAnnotation
 import androidx.pdf.annotation.content.StampAnnotation
+import androidx.pdf.ink.util.toStampAnnotation
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
@@ -35,6 +36,7 @@ import java.util.concurrent.TimeUnit
  * there was anything to put there. `takes` hears which ones the library hands over, and says
  * whether they can be put on their page now. If not, they're put there later (give). `made` has
  * something put on its page that's all of one stroke, where the journal notes the pen's places too.
+ * `isLeft` says whether the screen is gone for good: then `theirs` puts nothing anywhere anymore.
  */
 internal class Pencil(
   private val view: InProgressStrokesView,
@@ -44,6 +46,7 @@ internal class Pencil(
   private val placed: (List<InProgressStrokeId>, Boolean) -> Unit,
   private val takes: (Set<InProgressStrokeId>) -> Boolean,
   private val made: (Stroke, () -> Unit) -> Unit,
+  private val isLeft: () -> Boolean,
 ) : InProgressStrokesFinishedListener {
   private val main = Handler(Looper.getMainLooper())
 
@@ -118,8 +121,16 @@ internal class Pencil(
     // Of several at once, nothing says which is which once they're on the page
     val one = strokes.values.singleOrNull()
     val puts = { theirs.onStrokesFinished(strokes) }
-    if (one == null) puts() else made(one, puts)
+    if (isLeft()) leave(strokes) else if (one == null) puts() else made(one, puts)
     placed(strokes.keys.toList(), true)
+  }
+
+  /** Puts them there as the library would: what it does that with ends with the screen. */
+  private fun leave(strokes: Map<InProgressStrokeId, Stroke>) {
+    for ((id, stroke) in strokes) {
+      val page = pages[id] ?: continue
+      made(stroke) { then(listOf(stroke.toStampAnnotation(page))) }
+    }
   }
 
   /** Does the first beside the screen's own work, and then the second on the screen. */

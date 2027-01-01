@@ -192,28 +192,43 @@ internal class Crashed(private val on: Inside) {
   fun back() {
     drawn += expected.readLines().map(String::toFloat)
     var its = Penned(on)
-    has("as it opens", its.places())
+    opens("as it opens", its)
     on.main { its.desk.rest.forget() } // as if the pen was away for a while: it's saved by itself
     on.wait("it's in the file") { its.desk.saves.isDone() && !its.sheet.isChanged() }
     its.rests()
     has("in the file", Held.written(file).map { it.place })
     on.close(its.screen)
     its = Penned(on)
-    has("once more", its.places())
+    opens("once more", its)
     checkNotNull(its.desk.paper.journal).settle()
     val left = File(context.filesDir, "journal").list().orEmpty().toList()
     check(left.isEmpty()) { "the journal is still there: $left" }
     on.close(its.screen)
   }
 
+  /**
+   * It's saved by itself right as it opens. For a moment then, the library has let go of what it
+   * had, and hasn't read the page again.
+   */
+  private fun opens(what: String, its: Penned) {
+    val end = SystemClock.uptimeMillis() + SETTLED
+    while (!isSo(its.places()) && SystemClock.uptimeMillis() < end) SystemClock.sleep(100)
+    has(what, its.places())
+  }
+
+  private fun isSo(there: List<RectF>) =
+    there.size == drawn.size && there.zip(drawn).all { (a, y) -> abs(a.top - y) < NEAR }
+
   private fun has(what: String, there: List<RectF>) {
-    val isSo = there.size == drawn.size && there.zip(drawn).all { (a, y) -> abs(a.top - y) < NEAR }
-    check(isSo) { "$what: there's ${there.map { it.top }}, and not $drawn" }
+    check(isSo(there)) { "$what: there's ${there.map { it.top }}, and not $drawn" }
   }
 
   companion object {
     private const val X = 100f
     private const val NEAR = 3f
+
+    /** How long a page can take to be read again after a save, in ms. */
+    private const val SETTLED = 3000L
 
     /** Within this time each stroke has to be on the disk, in ms. */
     private const val AWHILE = 1000L

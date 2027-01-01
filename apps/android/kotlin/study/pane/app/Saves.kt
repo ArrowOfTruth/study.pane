@@ -84,7 +84,11 @@ internal class Saves(private val desk: Desk, private val ground: Ground) {
    * that takes too long to wait for.
    */
   fun isUnderWay(): Boolean =
-    isBusy() || isWaking || main.hasCallbacks(again) || fails <= FEW && main.hasCallbacks(later)
+    isBusy() ||
+      isWaking ||
+      main.hasCallbacks(again) ||
+      fails <= FEW && main.hasCallbacks(later) ||
+      screen.isDestroyed && desk.sheet.isShading() // it's on its way to the journal
 
   /** Says whether everything is in the file. */
   fun isDone(): Boolean = !isBusy() && !isUnsaved
@@ -326,10 +330,22 @@ internal class Saves(private val desk: Desk, private val ground: Ground) {
       if (!screen.isFront && fails == 0) Sync.kick(screen, all = false)
     }
     retry()
+    if (screen.isDestroyed) keeps()
     val isLeaving = after != null
     after = null
     val isThere = !screen.isFinishing && !screen.isDestroyed
     if (isLeaving && !isAsking && isThere) ask(error)
+  }
+
+  /**
+   * Puts what was drawn while that save went on on its page, though the screen is gone.
+   *
+   * The journal has it from then on. No save comes anymore if you closed the wksht, so it would be
+   * gone otherwise.
+   */
+  private fun keeps() {
+    val wrong = wrong { desk.sheet.give(isAll = true) }
+    if (wrong != null) Log.e(TAG, "what was drawn during the save isn't kept", wrong)
   }
 
   private fun ask(error: Throwable) {

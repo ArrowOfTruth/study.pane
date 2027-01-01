@@ -333,6 +333,7 @@ internal class Desk(
 
   /** Lets go of everything. */
   fun close() {
+    hand.goes() // what the pen drew while a save went on has no page to wait for anymore
     if (screen.isFinishing) saves.calm() // or a save that failed is still to be tried again
     sheet.close()
     over?.close()

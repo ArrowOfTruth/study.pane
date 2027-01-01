@@ -231,7 +231,7 @@ internal class Hand(private val sheet: Sheet, private val desk: Desk) : View.OnT
   }
 
   /**
-   * Does all that was kept, though a save may still go on: the screen is about to be made again.
+   * Does all that was kept, though a save may still go on: the screen is about to go.
    *
    * There would be nothing to draw on after that. What was drawn is noted, and put on its page once
    * that save is over (Saves). Until then the library lets the pen only move the page.

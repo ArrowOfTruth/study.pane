@@ -134,7 +134,10 @@ internal class Sheet : EditablePdfViewerFragment(), Lasso.Home {
    * The library hands them to the PDF a moment after the pen lifts, and a save before then would
    * lose them. (Its flush() does it at once, but can crash the pen's drawing.)
    */
-  fun isDrawing(): Boolean = isInking() || pencil?.isBusy() == true || isMarking()
+  fun isDrawing(): Boolean = isInking() || isShading() || isMarking()
+
+  /** Says whether a pencil's stroke is still being cut into shapes. */
+  fun isShading(): Boolean = pencil?.isBusy() == true
 
   private fun isInking(): Boolean = if (isGiven) wet.isAny() else !strokes.isIdleNow
 
@@ -561,6 +564,7 @@ internal class Sheet : EditablePdfViewerFragment(), Lasso.Home {
         placed = ::placed,
         takes = ::takes,
         made = { stroke, puts -> undo?.made(stroke, puts) ?: puts() },
+        isLeft = { desk?.run { screen.isDestroyed && !screen.isChangingConfigurations } == true },
       )
     ink?.addOnAnnotationEditListener(Marks())
     for (id in SPINNERS) view.findViewById<ProgressBar>(id)?.indeterminateDrawable = null
