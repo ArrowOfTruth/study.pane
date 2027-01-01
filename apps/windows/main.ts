@@ -38,6 +38,7 @@ import * as notes from '../shared/rules/notebook.ts';
 import * as rules from '../shared/rules/rules.ts';
 import {hasFields, readOwn, sure, wordsOf} from '../shared/rules/sure.ts';
 import * as adding from './adding.ts';
+import {Backup, Nightly} from './backup.ts';
 import * as captions from './captions.ts';
 import {answers, answersPdf, opens, scan, slidesPdf} from './courses.ts';
 import {Follow} from './follow.ts';
@@ -725,6 +726,22 @@ function start() {
   progress.told = tellSettings;
   // before Windows tells of it, or it'd look done until then
   progress.wrote = () => syncing?.saw();
+  // what you wrote, copied each night to where no syncing reaches it
+  const nightly = ROOT
+    ? new Nightly(
+        new Backup({
+          home: ROOT,
+          own: where.OWN,
+          onedrive: ['OneDriveConsumer', 'OneDrive', 'OneDriveCommercial']
+            .map(name => process.env[name] ?? '')
+            .filter(Boolean),
+          // a test's own: many of them share the courses
+          at: near && path.join(app.getPath('userData'), 'backups'),
+        }),
+        path.join(app.getPath('userData'), 'backup.failed.json'),
+        tellSettings,
+      )
+    : null;
   async function startSyncing() {
     if (!may) return;
     syncing = makeSyncing({
@@ -747,6 +764,7 @@ function start() {
       syncing.clear(async f => shell.trashItem(f)).catch(() => {});
     }
     syncing.start();
+    nightly?.start();
   }
   /** The browser came back from Microsoft's page. */
   async function signedIn(address: string) {
@@ -2654,6 +2672,7 @@ function start() {
           ...withTitles(syncing.status(), titleOf),
           // what the pane hasn't written in the folder yet waits too
           ...(progress.busy && {changed: true}),
+          ...(nightly?.copies !== undefined && {copies: nightly.copies}),
         }
       : {step: 'none', asks: [], off: []},
   );
@@ -2683,6 +2702,10 @@ function start() {
         const no = await s.move(at);
         if (!no) again();
         return no;
+      }
+      case 'copies': {
+        if (nightly) void shell.openPath(nightly.backup.at);
+        return '';
       }
       case 'older': {
         const f = path.join(s.keep, 'older');

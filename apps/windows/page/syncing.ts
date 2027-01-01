@@ -138,6 +138,23 @@ function steps(s: Syncs) {
 /** Which of the books and vids are here, when some aren't. */
 const which = (s: Syncs) =>
   `${s.off.length === 2 ? 'Neither' : s.off[0] === 'vids' ? 'The books, not the vids' : 'The vids, not the books'}. The rest comes from OneDrive when you open it`;
+const LATE = 2 * 86_400_000; // ms: from then on there's been no copy since
+/** What's said of files that the last copy misses: only while there are some. */
+const missed = (n: number) =>
+  n
+    ? `. ${n === 1 ? "1 file couldn't be copied. It's" : `${n} files couldn't be copied. They're`} tried again within the hour.`
+    : '';
+/** The nightly copies of what you wrote. */
+const copies = ({copies: c}: Syncs) =>
+  c === undefined
+    ? null
+    : line(
+        'A copy each night of what you wrote',
+        c
+          ? `${Date.now() - c.made > LATE ? 'None since' : 'Last made'} ${rules.when(c.made)}. All copies take ${gb(c.size)}${missed(c.missed ?? 0)}`
+          : 'None yet. The pane makes the first one by itself',
+        c ? [button('Open', 'copies', async () => ask('copies'))] : [],
+      );
 function on(s: Syncs) {
   const l = s.late;
   const wrong = s.trouble || s.left;
@@ -221,6 +238,7 @@ function on(s: Syncs) {
       line('Older copies', 'A file that was replaced stays 30 days', [
         button('Show', 'older', async () => ask('older')),
       ]),
+      copies(s),
     ),
   ];
 }
