@@ -340,13 +340,16 @@ def install_other(name: str) -> None:
             program.chmod(0o755)
 
 
-def get(*, kotlin: bool = True) -> None:
+def get(*, kotlin: bool = True, checking: bool = False) -> None:
     """Install what's missing, all at once. kotlin: also what only Kotlin's checks need.
+
+    checking: only what a check uses. What reads the measured numbers is got by who measures.
 
     Two repos can be pushed at the same moment, so the second waits, and then finds it all there.
     """
-    not_here = 'actionlint-linux' if WINDOWS else 'actionlint-windows'
-    names = [name for name in lock() if name != not_here]
+    not_here = {'actionlint-linux' if WINDOWS else 'actionlint-windows'}
+    not_here |= {'jacoco-cli'} if checking else set()
+    names = [name for name in lock() if name not in not_here]
     if not kotlin:
         names = [name for name in names if name.startswith('actionlint')]
     OTHERS.mkdir(parents=True, exist_ok=True)
@@ -839,7 +842,7 @@ def check_pushed(at: Path, commit: str, only: Sequence[str]) -> bool:
         git(to, 'init', '-q')
         git(to, '-c', 'core.autocrlf=false', '-c', 'core.safecrlf=false', 'add', '-Af', '.')
         if not its_own:
-            get(kotlin=kotlin)
+            get(kotlin=kotlin, checking=True)
             return check_all(to, names)
         modules = to / MODULES.name
         if not stale(MODULES, to / 'package-lock.json'):
@@ -1160,7 +1163,7 @@ def planted_line() -> str:
 
 def test() -> None:
     """Plant one fault for each check, and see that it's found."""
-    get()
+    get(checking=True)
     faults = {name: {file: text} for name, (file, text) in PLANTED.items()}
     faults |= {
         'typescript': TYPES,
@@ -1193,7 +1196,10 @@ def main() -> None:
         test()
     if asked.pushed:
         sys.exit(not check_pushed(asked.folder.resolve(), asked.pushed, asked.only))
-    get(kotlin=asked.what != 'check' or bool(ours(asked.folder.resolve(), KOTLIN)))
+    get(
+        kotlin=asked.what != 'check' or bool(ours(asked.folder.resolve(), KOTLIN)),
+        checking=asked.what in ('check', 'fix'),
+    )
     if asked.what == 'check' and not check_all(asked.folder.resolve(), asked.only):
         sys.exit(1)
     if asked.what == 'fix':

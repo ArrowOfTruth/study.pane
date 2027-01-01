@@ -21,13 +21,14 @@ import urllib.error
 import urllib.request
 import zipfile
 from collections.abc import Callable
+from email.message import Message
 from pathlib import Path
 from typing import override
 from unittest import mock
 
 import downloads
 from repo import PANE
-from standins import Case, Programs
+from standins import Case, Programs, Site
 
 ONCE = downloads.once  # the real one
 type Answer = Callable[[http.server.BaseHTTPRequestHandler], None]
@@ -267,6 +268,107 @@ class Addresses(Downloading):
             with mock.patch.object(urllib.request, 'urlopen', fails):
                 self.assertRaises(urllib.error.URLError, downloads.get, 'https://x/')
             self.assertEqual(self.waits, waits)
+
+
+CENTRAL = f'{downloads.MAVEN}g/a/1/a-1.jar'
+COPY = f'{downloads.MIRROR}g/a/1/a-1.jar'
+
+
+def says(code: int, address: str = CENTRAL, **headers: str) -> urllib.error.HTTPError:
+    """Return an error that a site answers with."""
+    said = Message()
+    for name, text in headers.items():
+        said[name.replace('_', '-')] = text
+    return urllib.error.HTTPError(address, code, 'no', said, None)
+
+
+class Mirror(Downloading):
+    """When Maven Central refuses, the very same path is asked at Google's copy of it."""
+
+    @override
+    def setUp(self) -> None:
+        super().setUp()
+        self.instead(downloads, refusing=threading.Event())
+
+    def sites(self, central: OSError, copy: bytes | None = None) -> Site:
+        """Make up the internet: what Maven Central says, and what's in the copy."""
+        site = Site({CENTRAL: central, **({} if copy is None else {COPY: copy})})
+        self.instead(urllib.request, urlopen=site.urlopen)
+        return site
+
+    def test_whatever_way_it_refuses(self) -> None:
+        """It gets its tries first, and then the copy is asked. What came from there is said."""
+        for central, waits in (
+            (says(429), [10, 20, 45]),
+            (says(503), [10, 20, 45]),
+            (says(403), []),
+            (says(501), []),
+            (says(429, Retry_After='3600'), []),
+            (urllib.error.URLError(ConnectionRefusedError('refused')), [10, 20, 45]),
+            (TimeoutError('timed out'), [10, 20, 45]),
+        ):
+            with self.subTest(str(central)):
+                self.waits.clear()
+                self.summary.write_text('')
+                downloads.refusing.clear()
+                site = self.sites(central, b'its file')
+                self.assertEqual(downloads.get(CENTRAL), b'its file')
+                self.assertEqual(self.waits, waits)
+                self.assertEqual(site.asked[-1].full_url, COPY)
+                self.assertEqual({x.full_url for x in site.asked[:-1]}, {CENTRAL})
+                line = self.summary.read_text().splitlines()[-1]
+                self.assertIn(f"Got from Google's copy of Maven Central: `{CENTRAL}`", line)
+
+    def test_once_it_has_refused_it_is_not_waited_for_again(self) -> None:
+        """A job has no time to wait for each of many files. Maven is still asked first, once."""
+        site = self.sites(says(429), b'its file')
+        downloads.get(CENTRAL)
+        self.waits.clear()
+        site.asked.clear()
+        self.assertEqual(downloads.get(CENTRAL), b'its file')
+        self.assertEqual(([x.full_url for x in site.asked], self.waits), ([CENTRAL, COPY], []))
+
+    def test_what_is_asked_goes_with_it(self) -> None:
+        """The same way of asking, and with the same words about who asks."""
+        site = self.sites(says(403), b'')
+        asking = urllib.request.Request(CENTRAL, headers={'User-Agent': 'me'}, method='HEAD')  # noqa: S310 - CENTRAL, which is https
+        downloads.ask(asking, downloads.body)
+        its = site.asked[-1]
+        self.assertEqual((its.full_url, its.get_method()), (COPY, 'HEAD'))
+        self.assertEqual(its.get_header('User-agent'), 'me')
+
+    def test_a_file_that_is_missing_in_both(self) -> None:
+        """It fails at once, with what the copy says."""
+        site = self.sites(says(429))
+        with self.assertRaises(urllib.error.HTTPError) as why:
+            downloads.get(CENTRAL)
+        self.assertEqual((why.exception.code, why.exception.url), (404, COPY))
+        self.assertEqual(len(site.asked), 5)  # Maven's four tries, and the copy once
+        self.assertNotIn('Got from', self.summary.read_text())
+
+    def test_what_is_wrong_is_never_asked_elsewhere(self) -> None:
+        """A file that isn't there, or a server that isn't who it says it is."""
+        for central in (
+            says(404),
+            says(401),
+            says(410),
+            urllib.error.URLError(ssl.SSLCertVerificationError('another one')),
+            ssl.SSLCertVerificationError('another one'),
+        ):
+            with self.subTest(str(central)):
+                site = self.sites(central, b'its file')
+                with self.assertRaises(OSError):
+                    downloads.get(CENTRAL)
+                self.assertNotIn(COPY, [x.full_url for x in site.asked])
+
+    def test_only_maven_central_has_a_copy(self) -> None:
+        """Another site's refusal stays one, as does Maven's when the copy may not be used."""
+        site = Site({'https://x/a': says(403, 'https://x/a'), CENTRAL: says(403)})
+        self.instead(urllib.request, urlopen=site.urlopen)
+        self.assertRaises(urllib.error.HTTPError, downloads.get, 'https://x/a')
+        with self.assertRaises(urllib.error.HTTPError):
+            downloads.ask(CENTRAL, downloads.body, mirrored=False)
+        self.assertEqual([x.full_url for x in site.asked], ['https://x/a', CENTRAL])
 
 
 class RealPrograms(Downloading):

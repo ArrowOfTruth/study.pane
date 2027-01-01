@@ -398,6 +398,19 @@ class Library(Case):
         self.stops("isn't the file libs.txt names", build_app.lib, 'g.x:a:1 jar 0')
         self.assertEqual(list((self.folder / 'libs').iterdir()), [])
 
+    def test_when_maven_refuses(self) -> None:
+        """Google's copy of it is asked, and its file has to be the one that libs.txt names."""
+        central = f'{build_app.downloads.MAVEN}g/x/a/1/a-1.jar'
+        copy = f'{build_app.downloads.MIRROR}g/x/a/1/a-1.jar'
+        self.instead(build_app.downloads, refusing=threading.Event())
+        self.site.has = {central: OSError('refused'), copy: b'another file'}
+        with self.assertRaisesRegex(SystemExit, "isn't the file"):
+            build_app.lib(self.line)
+        self.assertEqual([x.full_url for x in self.site.asked].count(copy), 1)
+        self.assertEqual(list((self.folder / 'libs').iterdir()), [])
+        self.site.has[copy] = b'its file'
+        self.assertEqual(build_app.lib(self.line).read_bytes(), b'its file')
+
     def test_a_site_that_is_gone(self) -> None:
         """A site that is gone for a moment is asked again. A file that isn't there never is."""
         with self.assertRaises(OSError):

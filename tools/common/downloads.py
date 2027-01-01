@@ -5,6 +5,11 @@ what's being built, so it's tried again after a while: later each time, and neve
 server says (Retry-After). What's really wrong fails at once: a file that isn't there, no
 permission, a wrong fingerprint. And what came is checked by whoever asked for it, each time.
 
+Maven Central (repo1.maven.org) can turn away a computer's address for longer than anything here
+waits. When it refuses after its tries, or doesn't answer, the very same path is asked at Google's
+own copy of it (MIRROR), and what came from there passes the same check. That's said, too. A file
+that isn't there, or a wrong one, is never looked for elsewhere.
+
 The scripts here use it (ask, get, run, must), and so do the workflows:
 
     python tools/common/downloads.py [--minutes N] [--anew FOLDER] <program> <word>...
@@ -32,13 +37,16 @@ import ssl
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import urllib.error
 import urllib.request
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from pathlib import Path
 from typing import IO, Any
 
+MAVEN = 'https://repo1.maven.org/maven2/'
+MIRROR = 'https://maven-central.storage-download.googleapis.com/maven2/'  # Google's copy of it
 STILL = 30  # seconds. Without an answer for so long, or with less than LEAST of it, it's stuck
 LEAST = 1_500_000  # bytes, so 50 KB a second
 WAITS = (10, 20, 45)  # seconds before each further try
@@ -86,6 +94,7 @@ WRONG = re.compile(  # and when it's no use to try again, whatever else it says
 
 
 sleep = time.sleep  # by a name of its own, so a test needn't wait
+refusing = threading.Event()  # set once Maven Central has refused, in this program
 
 
 class HeldUpError(OSError):
@@ -103,7 +112,11 @@ def note(what: str, why: str, number: int, wait: float) -> None:
     Never on stdout, which can be what somebody reads a number from.
     """
     line = f'Download tried again, try {number}, after {wait:.0f} seconds: `{shown(what)}`'
-    line = f'{line} ({shown(why)})'
+    say(f'{line} ({shown(why)})')
+
+
+def say(line: str) -> None:
+    """Say it, and put it in the run's summary on GitHub."""
     print(line, file=sys.stderr, flush=True)
     summary = os.environ.get('GITHUB_STEP_SUMMARY', '')
     if summary:
@@ -173,10 +186,51 @@ def pause(wrong: Exception, wait: float) -> float | None:
     return wait
 
 
-def ask[T](what: str | urllib.request.Request, take: Callable[[Any], T]) -> T:
-    """Return what `take` makes of an answer, such as body. The caller names only known sites."""
+def refused(wrong: OSError) -> bool:
+    """Return whether a server turned us away or didn't answer. Not: something is wrong."""
+    if isinstance(wrong, urllib.error.HTTPError):
+        return wrong.code in {403, 408, 429} or wrong.code >= 500
+    reason = wrong.reason if isinstance(wrong, urllib.error.URLError) else wrong
+    return isinstance(reason, OSError) and not isinstance(reason, ssl.SSLCertVerificationError)
+
+
+def ask[T](
+    what: str | urllib.request.Request, take: Callable[[Any], T], *, mirrored: bool = True
+) -> T:
+    """Return what `take` makes of an answer, such as body. The caller names only known sites.
+
+    mirrored: Google's copy of Maven Central may be asked. Not for what nothing can be checked
+    against afterwards, such as a new fingerprint.
+    """
     address = what if isinstance(what, str) else what.full_url
-    waits = iter(WAITS)
+    if not (mirrored and address.startswith(MAVEN)):
+        return tried(what, take, WAITS)
+    try:
+        # once it has refused, a job has no time to wait for it again with each of many files
+        return tried(what, take, () if refusing.is_set() else WAITS)
+    except OSError as wrong:
+        if not refused(wrong):
+            raise
+        why = str(wrong)
+    refusing.set()
+    there = MIRROR + address.removeprefix(MAVEN)
+    if isinstance(what, str):
+        its = tried(there, take, WAITS)
+    else:
+        asking = urllib.request.Request(  # noqa: S310 - MIRROR, which is https
+            there, headers=what.headers, method=what.get_method()
+        )
+        its = tried(asking, take, WAITS)
+    say(f"Got from Google's copy of Maven Central: `{shown(address)}` ({shown(why)})")
+    return its
+
+
+def tried[T](
+    what: str | urllib.request.Request, take: Callable[[Any], T], before: Iterable[float]
+) -> T:
+    """Ask one address, and again when it's held up. before: the wait before each further try."""
+    address = what if isinstance(what, str) else what.full_url
+    waits = iter(before)
     number = 1
     while True:
         try:

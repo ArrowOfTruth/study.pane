@@ -8,6 +8,7 @@ import json
 import os
 import re
 import shutil
+import threading
 import urllib.error
 import urllib.request
 from email.message import Message
@@ -227,6 +228,27 @@ class Libraries(Case):
             file.read_text(),
             f'# what this is\ng:a:1 jar {hashlib.sha256(b"its file").hexdigest()}\n',
         )
+
+    def test_a_new_fingerprint_is_never_made_from_the_copy(self) -> None:
+        """It's made of what the maker's own server has, or not at all. A list can come from it."""
+        self.instead(updates.downloads, refusing=threading.Event(), sleep=lambda _: None)
+        copy = updates.downloads.MIRROR
+        site = Site(
+            {
+                updates.MAVEN + 'g/a/1/a-1.jar': OSError('refused'),
+                copy + 'g/a/1/a-1.jar': b'its file',
+                updates.MAVEN + 'g/a/maven-metadata.xml': OSError('refused'),
+                copy + 'g/a/maven-metadata.xml': b'<version>2</version>',
+            }
+        )
+        self.instead(urllib.request, urlopen=site.urlopen)
+        file = self.put('libs.txt', 'old:old:1 jar 0\n')
+        self.instead(updates, LIBS=file, resolve=lambda _: {('g', 'a'): ('1', 'jar')})
+        with self.assertRaises(OSError):
+            updates.write_libs({('g', 'a'): '1'})
+        self.assertEqual(file.read_text(), 'old:old:1 jar 0\n')
+        self.assertNotIn(copy + 'g/a/1/a-1.jar', [x.full_url for x in site.asked])
+        self.assertEqual(updates.get(updates.MAVEN + 'g/a/maven-metadata.xml')[:9], b'<version>')
 
     def test_one_that_is_left_out_without_another_is_a_fault(self) -> None:
         """One that is left out without another is a fault."""
