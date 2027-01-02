@@ -296,8 +296,8 @@ void test("another device's text stays when the note was typed on in both places
   t.full = false;
   assert.equal(a.page.stopped('notes'), '');
   assert.equal(t.written(), line('alpha bravo charlie'));
-  const shown = notes.gather(a.page.files('notes', C)).notes[DAY];
-  assert.equal(shown?.both, true);
+  const shown = sure(notes.gather(a.page.files('notes', C)).notes[DAY]);
+  assert.equal(shown.both, true);
   for (const x of ['bravo', 'charlie', 'echo']) {
     assert.equal(times(shown.html, x), 1, shown.html);
   }
