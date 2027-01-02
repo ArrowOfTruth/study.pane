@@ -294,7 +294,9 @@ declare global {
     apartNow?: Parameters<Pane['onApart']>[0];
     called?: Parameters<Pane['onCall']>[0];
     atNow?: Parameters<Pane['onAt']>[0];
-    // on those, the vid's, the typed notes', and Settings' colors
+    // on those, and the typed notes': a note was typed on in another place here
+    typed?: () => unknown;
+    // on those, the vid's, and Settings' colors
     leaving?: () => unknown;
     goBack?: () => boolean;
     again?: () => unknown;

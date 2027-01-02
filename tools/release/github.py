@@ -95,7 +95,7 @@ import sys
 import tempfile
 import time
 import zipfile
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
@@ -111,6 +111,7 @@ import kinds
 import may_be_released
 import package
 import passed_tests as tested
+import temporary
 from repo import DEV, PANE, REPO, TRIAL, digest, files, forward, git
 from where import utf8
 
@@ -463,11 +464,12 @@ def made() -> str:
     return str(tested.load('tests/helpers/made.up/made_up.py', PANE).stamp()[:32])
 
 
-def script(a: Sequence[str]) -> tuple[int, str]:
+def script(a: Sequence[str], env: Mapping[str, str] | None = None) -> tuple[int, str]:
     """Run one of the scripts here. Return how it ended, and all it said."""
     p = subprocess.run(
         [sys.executable, '-X', 'utf8', str(PANE / a[0]), *a[1:]],
         cwd=PANE,
+        env=env,
         capture_output=True,
         text=True,
         encoding='utf-8',
@@ -495,8 +497,10 @@ def own() -> None:
         bad = 1
         print(f'ERROR {why}', flush=True)
     its = own_tests()
-    with ThreadPoolExecutor(min(PARTS, os.cpu_count() or 1)) as pool:
-        for a, (code, said) in zip(its, pool.map(script, its), strict=True):
+    at_once = min(PARTS, os.cpu_count() or 1)
+    with temporary.own() as where, ThreadPoolExecutor(at_once) as pool:
+        went = pool.map(lambda a: script(a, where), its)
+        for a, (code, said) in zip(its, went, strict=True):
             name = a[0] if a[1] == 'test' else f'tests/unit/tools/, part {a[2]}'
             print(f'{"ERROR" if code else "ok   "} {name}', flush=True)
             if code:

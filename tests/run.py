@@ -15,6 +15,7 @@
     python tests/run.py integration android --apk measured.apk    the ones that run inside the
         app, in the build that has them (tools/build/build_app.py --measured)
     python tests/run.py smoke android            whether the app installs and opens at all
+    python tests/run.py smoke packed             whether the pane opens at all as it's packed
 
     python tests/run.py local                    everything that this computer may run, one kind
         after the other. With what a test needs after it, only those: local linux. With --look it
@@ -34,9 +35,11 @@ code): local windows --left has every type. Those on a tablet take --tablets, --
 run just then, which it says. What runs each of them is in helpers/, and says more.
 """
 
+import contextlib
 import os
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent / 'helpers'))
@@ -44,6 +47,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'tools/build'))
 import build_pages
 import kinds
 import passed_tests
+import temporary
 
 PANE = Path(__file__).resolve().parents[1]
 HELPERS = PANE / 'tests/helpers'
@@ -161,6 +165,8 @@ def commands(asked: Asked, options: list[str], *, just: bool = False) -> list[li
             out.append(
                 [sys.executable, str(PANE / 'tools/build/package.py'), 'try-installer', *its]
             )
+        elif folder == 'smoke/packed':
+            out.append([sys.executable, str(PANE / 'tools/build/package.py'), 'try-packed'])
         elif folder == 'smoke/android':  # all of it: each part goes on from the one before
             at = options.index('--apk') if '--apk' in options else len(options)
             out.append([sys.executable, *smoke, *options[at : at + 2]])
@@ -195,13 +201,29 @@ def commands(asked: Asked, options: list[str], *, just: bool = False) -> list[li
     return out
 
 
+def own_folder(command: list[str]) -> bool:
+    """Say whether it makes its folder itself: windows.ts, and what needs a tablet or GitHub."""
+    name = Path(command[1]).name
+    return (
+        name in ('windows.ts', 'tablet.py', 'install_update_uninstall.py')
+        or 'try-installer' in command
+    )
+
+
 def start(them: list[list[str]]) -> list[str]:
-    """Run these, one after the other. Return the names of those that failed."""
+    """Run these, one after the other. Return the names of those that failed.
+
+    What each makes for a while is in one folder, and goes with it (temporary.py). Not for those
+    on a tablet: its own programs go on after them.
+    """
+    temporary.clear_old(Path(tempfile.gettempdir()))
     failed = []
     for command in them:
         if command[0] == 'node':
             build_pages.build()  # the pages, as they are now
-        if subprocess.run(command, check=False).returncode:
+        with contextlib.nullcontext() if own_folder(command) else temporary.own() as where:
+            code = subprocess.run(command, check=False, env=where).returncode
+        if code:
             failed.append(Path(command[1]).name)
     return failed
 

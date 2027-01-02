@@ -15,6 +15,12 @@ Reason: it corrects what could be lost: what you wrote since the last save was l
 
 ### Fixed
 
+- android: Put both back when two marks look just the same
+- android: Go on when there's no memory for the journal
+- android: Let go of a mark that the library puts nowhere
+- android: Keep a stroke once when you leave with the pen down
+- android: Put nothing on the page while you write
+- android: Load the ink library's classes before anyone can write
 - android: Draw the pages once more after one was read late
 - android: Cut each pencil stroke into shapes only once
 - android: Show what was put back, also when a page is read late

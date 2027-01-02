@@ -40,7 +40,7 @@ This repo is public, so GitHub's standard computers are free, and do the heavy w
 4. **What could change your own programs or files is only tried on GitHub,** on a computer that's thrown away afterward, such as installing or removing an app.
 5. **What can't leave this computer is only tested here:** tests that need private files, other people's work, or a program or hardware GitHub doesn't have.
 6. **`main` takes nothing untested.**
-7. **Every push to a branch is checked by itself,** always by the same tests: the code checks, every unit test, a look for anything private, and every test inside the app. Nobody picks them.
+7. **Every push to a branch is checked by itself,** always by the same tests: the code checks, every unit test, a look for anything private, whether the packed pane opens at all, and every test inside the app. Nobody picks them.
 8. **The full set of tests runs on GitHub,** not here: every night when something changed, and once on the very commit that's released.
 9. **Tests that fail now and then are repeated there,** many at once. Only one that has to be watched up close is repeated here.
 10. **Only GitHub's standard computers are used.** The larger ones cost money in a public repo too.
@@ -59,7 +59,7 @@ If this repo ever becomes private, each run there uses up a free amount. The ful
 
 ## When a test fails
 
-Each try that fails has a folder of its own, so a second try never writes over the first: why it failed, what it had read, pictures of the screen, the logs, and the saved files ([`helpers/failures.py`](helpers/failures.py)). Here it's beside the run's other files, and the run names it at its end. On GitHub it's `failed-tests.<job>`, for 14 days.
+Each try that fails has a folder of its own, so a second try never writes over the first: why it failed, what it had read, pictures of the screen, the logs, and the saved files ([`helpers/failures.py`](helpers/failures.py)). Here it's beside the run's other files, and the run names it at its end. That's all a run in windows leaves here: a test that passed leaves nothing. Every run has one folder, in `pane.tests/` in the computer's folder for temporary files ([`helpers/temporary.py`](helpers/temporary.py)), and first takes away every other one in which nothing changed for a day: also of another copy of the code, and also what's kept of a failed try. On GitHub it's `failed-tests.<job>`, for 14 days.
 
 A test that failed and then passed is listed too: in the run's summary, and by `python tools/release/github.py tries <run>`, with `--json` for a program.
 

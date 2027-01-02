@@ -697,6 +697,7 @@ window.pane = {
   // kept here at once. It goes to OneDrive when you stop
   keep: async (...a) => keptHere.say(...a),
   stopped: async kind => keptHere.stopped(kind),
+  typedHere: (...a) => keptHere.note(...a),
   picture: async name => device.picture(CARDS + name),
   write: (course, path, head) => {
     const c = courseOf(course);
@@ -820,6 +821,10 @@ window.leaving = () => {
 };
 window.refresh = now => {
   if (now || device.stamp() !== stamp) changed();
+};
+// beside the written part (Typed.kt)
+window.typed = async () => {
+  if (await app.notes.load()) app.redraw();
 };
 /**
  * Back: out of what's open over the calendar, then the calendar, and on a phone

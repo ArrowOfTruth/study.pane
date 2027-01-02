@@ -400,6 +400,9 @@ def notes() -> None:
         lambda: 'beside the pen' in screen().lower(), 'all of them again'
     )  # some keyboards begin with a capital
     if small():  # they fill a phone's screen. Back once: a second one would leave the app
+        until(
+            lambda: 'mInputShown=true' not in sh('dumpsys input_method'), 'no keyboard'
+        )  # the written part's can still be going, and would take this one
         press('back')
         until(lambda: f'{day:%B} {day.year}' not in screen(), 'the list again')
     again()  # typing was used last, but a class's notes open to the pen here

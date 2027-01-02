@@ -1,17 +1,19 @@
-// What an installed pane starts with in the installer's test
-// (tests/smoke/windows/install.update.uninstall.ts), by STUDY_PANE_TEST. It
-// starts the pane itself, and
+// What a packed pane starts with in the installer's test
+// (tests/smoke/windows/install.update.uninstall.ts), and in the one that only
+// opens it (tests/smoke/packed/pane.opens.ts), by STUDY_PANE_TEST. It starts the
+// pane itself, and
 // - answers yes to the question whether to install a newer version. Before
 //   that, the older pane saves some of everything it keeps for you, and what it
 //   shows of it then is written down
 // - writes down what the newer pane shows of it, once that one is open, and
-//   whether its hotkeys have the library there that they ask Windows with.
-// The pane that's out loads this too, with require(): its own code is
-// JavaScript, in other folders. So nothing here waits at the top, and it uses
-// only what both have.
-//   PANE_TRIED   the folder that what's written down goes in
+//   whether its hotkeys have the library there that they ask Windows with
+// - writes down what goes wrong in it (wrong.txt), also when it can't be loaded.
+// The pane that's out loads this too, so it uses only what both have. Both are
+// loaded as their own index.js does it (package.py), with import(): require()
+// can't load a module that waits at its top, such as snapshot.ts.
+//   PANE_TRIED    the folder that what's written down goes in
+//   PANE_UNSEEN   its windows stay hidden
 import fs from 'node:fs';
-import {createRequire} from 'node:module';
 import path from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {
@@ -113,8 +115,10 @@ const write = async (name: string, contents: WebContents) => {
     shown,
     place: window?.getNormalBounds(),
     // what Windows locked for the pane, as the sign-in to OneDrive is
-    // oxlint-disable-next-line typescript/no-deprecated -- as main.ts does it
-    locked: safeStorage.decryptString(fs.readFileSync(LOCKED)),
+    locked: fs.existsSync(LOCKED)
+      ? // oxlint-disable-next-line typescript/no-deprecated -- as main.ts does it
+        safeStorage.decryptString(fs.readFileSync(LOCKED))
+      : null,
   };
   // whole at once: the test waits for the file
   fs.writeFileSync(file(`${name}.part`), JSON.stringify(said));
@@ -193,7 +197,30 @@ app.on('browser-window-created', (_, w) => {
   });
 });
 
-const main = ['windows/main.js', 'apps/windows/main.ts']
-  .map(f => path.join(CODE, f))
-  .find(f => fs.existsSync(f));
-createRequire(import.meta.url)(sure(main, "the pane's code"));
+process.on('uncaughtException', wrong);
+process.on('unhandledRejection', wrong);
+app.on('web-contents-created', (_, w) => {
+  w.on('preload-error', (_e, _at, e) => {
+    wrong(e);
+  });
+  w.on('render-process-gone', (_e, {reason}) => {
+    wrong(`a page's process ended: ${reason}`);
+  });
+  w.on('console-message', d => {
+    if (d.level !== 'error') return;
+    wrong(`${d.sourceId}:${d.lineNumber} ${d.message}`);
+  });
+});
+if (process.env['PANE_UNSEEN']) {
+  const nothing = () => {};
+  BrowserWindow.prototype.show = nothing;
+  BrowserWindow.prototype.showInactive = nothing;
+  BrowserWindow.prototype.focus = nothing;
+}
+
+try {
+  await import(pathToFileURL(path.join(CODE, 'apps/windows/main.ts')).href);
+} catch (e) {
+  wrong(e);
+  app.exit(1);
+}

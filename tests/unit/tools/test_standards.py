@@ -555,6 +555,30 @@ class Pushed(Case):
         self.assertEqual(self.go(), '1', 'it has the same')
         self.assertTrue((self.folder / 'modules/node_modules/tool').exists(), 'and they stay')
 
+    def test_shared_tools_stay_when_a_copy_gets_its_own(self) -> None:
+        """Npm empties its folder first: never the one that a link leads to."""
+        tool = self.put('shared/tool', 'x')
+        at = self.folder / 'copy/node_modules'
+        at.parent.mkdir()
+        standards.link(at, tool.parent)
+        self.instead(standards, MODULES=at)
+        standards.own_modules()
+        self.assertFalse(at.exists())
+        self.assertTrue(tool.exists())
+        standards.own_modules()  # and without one, nothing happens
+
+        def npm(*_: object) -> tuple[int, str]:
+            self.assertFalse(at.is_symlink() or at.is_junction(), 'npm got the shared one')
+            at.mkdir()
+            return 0, ''
+
+        standards.link(at, tool.parent)
+        self.put('package-lock.json', '{}')
+        self.instead(standards, PANE=self.folder, getting=npm)
+        self.instead(standards.shutil, which=lambda _: 'npm')
+        standards.install_npm()
+        self.assertTrue(tool.exists())
+
     def test_what_a_script_writes_into_a_course(self) -> None:
         """What a script writes into a course is left out, and what a person writes there isn't."""
         by_hand = [
