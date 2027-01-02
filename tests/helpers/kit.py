@@ -1130,11 +1130,9 @@ def chapter() -> None:
             return (
                 'The first section' in screen()
             )  # still: a phone that's turning upright shows it first as it was on its side
-        (small() and tap_like('Reading')) or tap_like('Ch 01') or tap_like(
-            'Exam 1'
-            # nothing in it is started, so the exam is folded. One tap for each look: a second
-            # would go by where things were
-        )
+        # One tap for each look: a second would go by where things were. Its exam is open, and
+        # pressing that would fold it, which the app remembers
+        _ = (small() and tap_like('Reading')) or tap_like('Ch 01')
         return None
 
     until(
