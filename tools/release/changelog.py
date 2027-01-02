@@ -15,8 +15,9 @@ commit go in it as well:
 With either of them, a release is offered at once (offer.py).
 
 github.py check writes it and commits it, and the tools' own tests refuse a commit whose changelog
-isn't right. A release gets its tag after its commit, so until the next commit the changelog can't
-know the newest one yet, and still calls it Unreleased. That's let through.
+isn't right. So a merge needs no care: Git keeps the lines of both sides (.gitattributes), and then
+it's written again. A release gets its tag after its commit, so until the next commit the changelog
+can't know the newest one yet, and still calls it Unreleased. That's let through.
 """
 
 import sys
