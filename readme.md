@@ -198,7 +198,7 @@ While working, run only the tests your change is about. The full set is for GitH
 
 Every push to a branch is checked on GitHub by itself: the code, every unit test, and every test inside the app. `main` takes only a commit that passed that.
 
-GitHub runs all of the tests every night when something changed, and again on the very code that's released, on up to 20 computers at once: the windows on Windows, the installer on another, and the Android app on up to 16 virtual tablets, some at a phone's size. Only when all of them pass can there be a new release.
+GitHub runs all of the tests every night when something changed, and again on the very code that's released, on up to 31 computers at once: the windows on Windows, the installer on another, and the Android app on up to 26 virtual tablets, some at a phone's size. Only when all of them pass can there be a new release.
 
 Every test is in the folder of its type. That also says what it needs: `linux`, `windows`, `tablet`, or `clean windows`.
 

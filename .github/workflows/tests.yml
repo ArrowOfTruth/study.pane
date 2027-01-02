@@ -250,7 +250,7 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
-  tablet: # 16 at most. With smoke, syncing, the windows, and the installer that's the 20 computers GitHub gives at a time
+  tablet: # 16 at most (TABLETS in tools/release/github.py, which says how many computers GitHub gives at a time)
     needs: [plan, app]
     if: needs.plan.outputs.tablet != '[]'
     name: ${{ matrix.its.name }}
@@ -555,7 +555,7 @@ jobs:
           retention-days: 2
           path: app/measured.apk
 
-  inside: # what a finger or Android does only now and then. 4 at most: they begin once the first computers are done
+  inside: # what a finger or Android does only now and then. 10 at most (WITHIN in tools/release/github.py): they begin once their app is built
     needs: [plan, measured-app]
     if: needs.plan.outputs.inside != '[]'
     name: ${{ matrix.its.name }}

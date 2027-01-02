@@ -71,7 +71,7 @@ packages it made.
 
 The tests that run inside the app (tests/integration/android/) need a build with them in it, which
 never goes out: build_app.py --measured. Every push runs all of them, on 9 virtual tablets
-(SHARES). A final pass and the night do too, on at most 4 more than they have (WITHIN).
+(SHARES). A final pass and the night do too, on at most 10 more than they have (WITHIN).
 
 At night, and only then, every test runs a second time, measured, to see how much of the code they
 all reach. That needs that same build, which writes down what runs of it: it's signed with a key
@@ -141,10 +141,16 @@ TABLETS, SHORT = (  # GitHub's computers have 4 processors and 16 GB: with 2 and
     16,
     150,
     # virtual tablets at once, each on a computer of its own, and how many seconds of tests are
-    # worth another one. GitHub gives 20 computers at a time (docs.github.com, Actions limits):
-    # syncing, the windows, the installer, and the smoke test have the other four
+    # worth another one
 )
-WITHIN = 4  # and at most so many more for the tests inside the app, once its build is there
+WITHIN = 10  # and at most so many more for the tests inside the app, once its build is there
+# GitHub gives 40 computers at a time with Pro, and 20 without (docs.github.com, Actions limits,
+# 2027.01.02). Beside the tablets, a run has at most five: the smoke test, the windows, the
+# installer, syncing, and the standards
+GIVEN, BESIDE = 40, 5
+# No tablet has more seconds of tests inside the app than this on a slow computer of GitHub's,
+# which takes one and a half times as long
+LONGEST, SLOW = 700, 1.5
 SHARES = 9  # and so many for them at each push, when nothing else is on a tablet (CHECK)
 PASSED = 'android-app-that-passed-every-test'  # what the run leaves then
 OFFER = 'what-a-release-would-bring'  # and this, at night
@@ -1092,7 +1098,11 @@ def test() -> None:
     )
     own = sorted(kinds.inside())
     apart = within(own, {})
-    assert len(apart) <= WITHIN, 'the rest of the 20 computers have other tests'
+    assert len(apart) <= WITHIN, 'the rest of the computers have other tests'
+    assert TABLETS + WITHIN + BESIDE <= GIVEN, 'more computers at a time than GitHub gives'
+    took = times()
+    longest = max(sum(took.get(n, 90) for n in x['names'].split()[2:]) for x in within(own, took))
+    assert longest * SLOW < LONGEST, f'{longest} s on one tablet: WITHIN has to be more'
     every = [n for x in apart for n in x['names'].removeprefix('integration android ').split()]
     assert sorted(every) == own, 'each test inside the app once'
     print('github.py: all right')
