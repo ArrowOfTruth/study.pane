@@ -115,6 +115,7 @@ internal class History(private val model: EditableDocumentViewModel) {
         handles = get(Reflected.HANDLES, of = theirs) as AnnotationHandleRegistry,
         again = ::again,
         mark = mark,
+        late = ::redraw,
       )
     set(Reflected.MANAGER, of = model, to = its)
     set(Reflected.EDITOR, of = model, to = PdfAnnotationsEditor(records, its))
@@ -345,6 +346,11 @@ internal class History(private val model: EditableDocumentViewModel) {
       forgets()
       draw()
     }
+  }
+
+  /** Shows them once more, after whoever is at it: what that has may be from before a save. */
+  private fun redraw() {
+    scope.launch(Dispatchers.Main) { draw() }
   }
 
   /** Shows the pages as they are now. */

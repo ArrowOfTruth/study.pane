@@ -31,7 +31,8 @@ internal class PageStoreTest {
       }
     } as PdfDocument
 
-  private val store = PageStore(document)
+  private var late = 0
+  private val store = PageStore(document, late = { late++ })
   private val before = listOf(mark("a"))
   private val after = listOf(mark("a"), mark("b"))
 
@@ -49,19 +50,22 @@ internal class PageStoreTest {
     val next = async(start = CoroutineStart.UNDISPATCHED) { store.getAnnotationsForPage(0) }
     asked.removeFirst().resume(after)
     assertEquals(after, next.await())
+    assertEquals(0, late)
   }
 
   @Test
   fun `a read that ends after the page was to be read again doesn't take its place`() =
     runBlocking {
-      val late = async(start = CoroutineStart.UNDISPATCHED) { store.getAnnotationsForPage(0) }
+      val held = async(start = CoroutineStart.UNDISPATCHED) { store.getAnnotationsForPage(0) }
       store.clear()
       val next = async(start = CoroutineStart.UNDISPATCHED) { store.getAnnotationsForPage(0) }
       val slow = asked.removeFirst()
       asked.removeFirst().resume(after)
       assertEquals(after, next.await())
+      assertEquals(0, late)
       slow.resume(before)
-      assertEquals(after, late.await())
+      assertEquals(after, held.await())
+      assertEquals(1, late)
       assertEquals(after, store.getAnnotationsForPage(0))
       assertEquals(emptyList<Any>(), asked.toList())
     }

@@ -1,5 +1,10 @@
 package study.pane.app
 
+import android.content.Intent
+import android.content.Intent.FLAG_ACTIVITY_NEW_TASK
+import android.content.Intent.FLAG_ACTIVITY_REORDER_TO_FRONT
+import android.content.res.Configuration.ORIENTATION_LANDSCAPE
+import android.content.res.Configuration.ORIENTATION_PORTRAIT
 import android.graphics.RectF
 import android.os.SystemClock
 import android.util.Log
@@ -11,6 +16,8 @@ import androidx.pdf.EditsDraft
 import androidx.pdf.PdfDocumentRemote
 import androidx.pdf.PdfEditApplyException
 import androidx.pdf.SandboxedPdfDocument
+import androidx.pdf.annotation.content.KeyedPdfAnnotation
+import androidx.pdf.annotation.content.StampAnnotation
 import androidx.pdf.annotation.processor.BatchPdfAnnotationsProcessor
 import java.io.File
 import java.io.IOException
@@ -18,6 +25,7 @@ import java.nio.channels.FileChannel
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.TimeUnit
 import kotlin.math.abs
+import kotlinx.coroutines.flow.StateFlow
 
 /** The journal while a wksht is open: what the pen, a save, and Undo make of it. */
 internal class Journaling(private val on: Inside) {
@@ -250,26 +258,88 @@ internal class Journaling(private val on: Inside) {
    * What it read is the page from before that. It may not take the place of what's there now.
    */
   fun late() {
-    its.write(its.stroke(x = X, y = 100f))
-    saves()
-    on.close(its.screen)
-    its = Penned(on) // with nothing to undo, or a save would wait for that page
-    its.rests()
-    val lacks = JournalEntry.Put(listOf(checkNotNull(its.stroke(x = X, y = 200f).journaled(null))))
+    late {}
+  }
+
+  /** The same, and the tablet is turned on its side and back meanwhile. */
+  fun lateTurned() {
+    late {
+      for (way in listOf(ORIENTATION_PORTRAIT, ORIENTATION_LANDSCAPE)) {
+        on.asks("shell wm user-rotation lock ${if (way == ORIENTATION_PORTRAIT) 1 else 0}")
+        on.wait("the tablet turned") { its.screen.resources.configuration.orientation == way }
+      }
+    }
+  }
+
+  /** The same, and you go Home and come back meanwhile. */
+  fun lateFromHome() {
+    late {
+      its.home()
+      val back = Intent(context, WkshtActivity::class.java).putExtras(its.screen.intent)
+      context.startActivity(back.addFlags(FLAG_ACTIVITY_NEW_TASK or FLAG_ACTIVITY_REORDER_TO_FRONT))
+      on.wait("the wksht in front") { its.screen.isFront }
+    }
+  }
+
+  private fun late(does: () -> Unit) {
+    reopens()
     val held = Held(on, its)
     held.once(Held.Step.ANSWER, ms = HELD * 2)
     on.main(its.undo::reads)
+    putsBack(held, does)
+  }
+
+  /**
+   * The same on the way to the next page, when both are in view and that one is read late.
+   *
+   * The library draws them together, with the first as it was before the save.
+   */
+  fun lateOnNext() {
+    reopens()
+    on.main(its.undo::reads)
+    on.wait("the first page") { shown().size == 1 }
+    val held = Held(on, its)
+    on.main(its.undo::reads)
+    SystemClock.sleep(HELD)
+    held.once(Held.Step.ANSWER, ms = HELD * 2)
+    on.main {
+      val pdf = checkNotNull(its.sheet.pdf)
+      pdf.scrollBy(x = 0, y = (its.page.bottom - pdf.height / 2).toInt())
+    }
+    putsBack(held)
+  }
+
+  /** With one stroke that's saved, and nothing to undo, or a save would wait for that page. */
+  private fun reopens() {
+    its.write(its.stroke(x = X, y = 100f))
+    saves()
+    on.close(its.screen)
+    its = Penned(on)
+    its.rests()
+  }
+
+  private fun putsBack(held: Held, does: () -> Unit = {}) {
     held.comes(Held.Step.ANSWER)
+    val lacks = JournalEntry.Put(listOf(checkNotNull(its.stroke(x = X, y = 200f).journaled(null))))
     on.main {
       Its(its.screen).set("lacks", to = listOf(lacks))
       its.screen.putBack(its.undo, its.desk.saves)
     }
+    does()
     saves()
     SystemClock.sleep(HELD * 2)
     has("on the page", its.places(), 100f, 200f)
+    has("on the screen", shown(), 100f, 200f)
     has(SAVED, Held.written(file).map { it.place }, 100f, 200f)
     held.ends()
     on.close(its.screen)
+  }
+
+  /** Gives what the library draws on the first page. */
+  private fun shown(): List<RectF> {
+    val state = Its(its.sheet.model).get<StateFlow<Any>>("_annotationDisplayStateFlow").value
+    val page = Its(state).get<Map<Int, List<KeyedPdfAnnotation>>>("visiblePageAnnotations")[0]
+    return page.orEmpty().map { (it.annotation as StampAnnotation).bounds }
   }
 
   /** Strokes that can't be put back: the journal is kept as it is, and it's said. */

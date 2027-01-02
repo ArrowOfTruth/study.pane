@@ -65,6 +65,6 @@ Each stroke and highlight is on the disk a moment after the pen lifts, in the wk
 So as a wksht opens, the file in its place says what's lacking: everything, if it's the one the journal began with, or what came after the save that it is. If it's neither, another device's came in between: nothing is put on that one, the journal is kept under another name, and the screen says so.
 
 - **One thread does all of it,** and neither the pen nor the screen waits for it. Only a save does, in the back.
-- **What the library was reading when a save ended doesn't count anymore** (`PageStore`). It's the page from before, and what was put back would be in the file but not on the screen.
+- **What the library was reading when a save ended doesn't count anymore** (`PageStore`). It's the page from before, and what was put back would be in the file but not on the screen. Whoever was reading then draws what it has all the same, so the pages are drawn once more after that.
 - **If you undo all you wrote,** no save comes of it, so the journal is emptied by itself (`Journal.emptied`).
 - **What isn't in it yet:** what's erased, moved, or undone after the last save. If the app ends before the next one, that comes back as it was.

@@ -181,9 +181,10 @@ private constructor(
       handles: AnnotationHandleRegistry = AnnotationHandleRegistry.create(),
       again: (List<List<KeyedPdfAnnotation>>) -> Unit = {},
       mark: () -> Journal.Early? = { null },
+      late: () -> Unit = {},
     ): JournalingAnnotationsManager {
       val operations = AnnotationOperationsTracker.create(handles)
-      val pages = PageStore(document)
+      val pages = PageStore(document, late)
       val drafts = AnnotationEditsDraftState.create()
       return JournalingAnnotationsManager(
         journal = journal,
