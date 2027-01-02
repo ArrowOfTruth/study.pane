@@ -7,8 +7,15 @@ import unittest
 
 from standins import PANE, Case
 
-# Each has a file open as long as it runs
-NOT_GIVEN = "import time; f = open('not.given', 'w'); print('up', flush=True); time.sleep(20)"
+# Each has a file open as long as it runs. The first ends once the test is over, or by itself
+NOT_GIVEN = """
+import os, time
+f = open('not.given', 'w')
+print('up', flush=True)
+end_by = time.time() + 20
+while not os.path.exists('over') and time.time() < end_by:
+    time.sleep(0.1)
+"""
 GIVEN = """
 import subprocess, sys
 f = open('given', 'w')
@@ -43,6 +50,13 @@ class GoesToo(Case):
             return True
         return False
 
+    def stays_open(self, name: str) -> bool:
+        """Say whether a program still has this file open after 5 seconds, or sooner if not."""
+        end_by = time.time() + 5
+        while (on := self.is_open(name)) and time.time() < end_by:
+            time.sleep(0.1)
+        return on
+
     def test_it_ends_with_the_one_that_started_it(self) -> None:
         """Also when that's killed. What it started itself goes on: others may need it."""
         its = subprocess.Popen(
@@ -55,8 +69,7 @@ class GoesToo(Case):
             self.assertEqual(its.stdout.readline().strip() if its.stdout else '', 'up')
             self.assertTrue(self.is_open('given'))
             its.kill()
-        end_by = time.time() + 5
-        while (on := self.is_open('given')) and time.time() < end_by:
-            time.sleep(0.1)
-        self.assertFalse(on, 'it went on without it')
+        self.assertFalse(self.stays_open('given'), 'it went on without it')
         self.assertTrue(self.is_open('not.given'))
+        self.put('over')
+        self.assertFalse(self.stays_open('not.given'), 'nothing of the test goes on after it')
