@@ -42,9 +42,12 @@ class Run(Case):
 
     def test_syncing(self) -> None:
         """Syncing: numbers are only the random rounds."""
-        each = [f'integration/syncing/{name}' for name in ('backup', 'cloud', 'syncing')]
+        names = ('backup', 'cloud', 'every.step', 'syncing')
+        each = [f'integration/syncing/{name}' for name in names]
         its = self.started('integration', 'syncing')
-        self.assertEqual(its, [['windows.ts', *each], ['sync.py']])
+        self.assertEqual(its, [['windows.ts', *each], ['sync.py', 'every', 'step'], ['sync.py']])
+        its = self.started('integration', 'syncing', 'app.every.step')
+        self.assertEqual(its, [['sync.py', 'every', 'step']])
         its = self.started('integration', 'syncing', '4000', '50')
         self.assertEqual(its, [['sync.py', '4000', '50']])
 
