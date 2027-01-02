@@ -88,11 +88,18 @@ private fun went(first: Long, count: Long): Boolean {
   return wrong.get() == 0
 }
 
+/** Ends the app at every step: whether all is well. */
+private fun everyStep(): Boolean {
+  val fault = ends("Every step") { expect(EveryStep.check(::say)) { "see above" } }
+  if (fault != null) say("Every step: ${said(fault)}")
+  return fault == null
+}
+
 /**
  * Tries how several devices sync.
  *
- * It's given the first round, how many, and where the app's classes are. Ending it is needed: the
- * app's own threads would keep it going.
+ * It's given the first round, how many, and where the app's classes are, or "every", "step", and
+ * those. Ending it is needed: the app's own threads would keep it going.
  */
 fun main(vararg args: String) {
   Devices.app = args.drop(2).map { File(it).toURI().toURL() }
@@ -101,6 +108,14 @@ fun main(vararg args: String) {
   }
   val isGood = AtomicBoolean()
   val all =
-    thread(isDaemon = true) { isGood.set(went(first = args[0].toLong(), count = args[1].toLong())) }
+    thread(isDaemon = true) {
+      isGood.set(
+        if (args[0] == "every") {
+          everyStep()
+        } else {
+          went(first = args[0].toLong(), count = args[1].toLong())
+        },
+      )
+    }
   exitProcess(if (watched(all) && isGood.get()) 0 else 1)
 }
