@@ -21,7 +21,9 @@ export const fileOf = (url: string) => {
   try {
     return fileURLToPath(url);
   } catch {
-    // such as one with a host, a %2F, or a % that begins no sign
+    // such as one with a %2F, or a % that begins no sign. One with a host is
+    // another computer's file: on Windows that's given, and isn't in a folder
+    // of this one
     return null;
   }
 };
