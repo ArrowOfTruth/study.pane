@@ -216,6 +216,8 @@ const FAILED = process.env['PANE_FAILED'] || run.failed;
 // with the key it locks its cookies with
 const OWN =
   /^(?:notes|notes\.pictures|syncing|windows\.json|settings\.json|keys\.json|starts\.txt)$/;
+/** Where a test has a copy of the courses for itself (cards.ts, setup.ts). */
+const OWN_COURSES = ['courses', 'courses.before', 'own/courses'];
 // keys and sign-ins, made up or not, never go up
 const NEVER = /^(?:keys|link|local|onedrive\.sign\.in)$/;
 /**
@@ -286,6 +288,12 @@ const keep = (name: string, dir: string, why: string, since: number) => {
   copy(dir, folder);
   copy(path.join(dir, 'local'), path.join(folder, 'local'), 0, OWN);
   copy(made.stdout.trim(), path.join(folder, 'courses.written'), since);
+  for (const its of OWN_COURSES) {
+    const from = path.join(dir, 'local', its);
+    if (fs.existsSync(from)) {
+      copy(from, path.join(folder, 'local', `${its}.written`), since);
+    }
+  }
 };
 
 // oxlint-disable-next-line typescript/promise-function-async -- it's ended by hand, when the pane ends

@@ -40,15 +40,29 @@ def runs(temp: Path) -> list[Path]:
 
 
 def size(d: Path) -> tuple[int, float]:
-    """How many bytes are in it, and when something in it last changed."""
-    n, last = 0, d.stat().st_mtime
-    for f in d.rglob('*'):
+    """How many bytes are in it, and when something in it last changed.
+
+    What a link in it leads to isn't in it. What is gone by now doesn't count: another run can be
+    clearing the same folder.
+    """
+    n, last, waiting = 0, 0.0, [d]
+    while waiting:
+        at = waiting.pop()
         try:
-            s = f.lstat()
+            last = max(last, at.lstat().st_mtime)
+            there = list(at.iterdir())
         except OSError:
             continue
-        last = max(last, s.st_mtime)
-        n += s.st_size if stat.S_ISREG(s.st_mode) else 0
+        for f in there:
+            try:
+                s = f.lstat()
+                leads = f.is_symlink() or f.is_junction()
+            except OSError:
+                continue
+            last = max(last, s.st_mtime)
+            if stat.S_ISDIR(s.st_mode) and not leads:
+                waiting.append(f)
+            n += s.st_size if stat.S_ISREG(s.st_mode) else 0
     return n, last
 
 
@@ -95,7 +109,7 @@ def remove(d: Path) -> bool:
 
     its = set_aside(d)
     if its is None:
-        return False
+        return not os.path.lexists(d)  # another run can have been first
     shutil.rmtree(its, onexc=again)
     return not its.exists()
 
@@ -103,7 +117,8 @@ def remove(d: Path) -> bool:
 def clear_old(temp: Path, now: float | None = None) -> list[Path]:
     """Delete the runs that were stopped and never cleared up: nothing changed in them for a day.
 
-    Each run does this first. Return the ones that are gone.
+    Each run does this first, whichever copy of the code made them, and also with what was kept of
+    a failed try. Return the ones that are gone.
     """
     now = now or time.time()
     return [d for d in runs(temp) if now - size(d)[1] > A_DAY and remove(d)]
