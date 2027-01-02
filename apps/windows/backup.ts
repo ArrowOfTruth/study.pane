@@ -62,6 +62,8 @@ export interface Stands extends Pick<Mark, 'size'> {
   readonly made: number;
   /** How many files that one misses. */
   readonly missed: number;
+  /** And how many folders, which couldn't be looked through. */
+  readonly folders: number;
 }
 /** A night that was made. */
 export interface Night {
@@ -288,10 +290,13 @@ class Backup {
     const its = mark.nights?.[night];
     const made = its?.at ?? (await fs.promises.stat(this.#in(night))).mtimeMs;
     const isLast = mark.night === night && mark.size !== undefined;
+    const missed = its?.missed ?? [];
+    const folders = missed.filter(p => p.endsWith('/')).length;
     return {
       made,
       size: isLast ? mark.size : await this.#size(),
-      missed: its?.missed.length ?? 0,
+      missed: missed.length - folders,
+      folders,
     };
   }
 

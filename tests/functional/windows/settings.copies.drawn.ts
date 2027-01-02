@@ -61,6 +61,27 @@ export const run: WindowTest['run'] = async t => {
       ],
     },
     {
+      name: 'one.folder',
+      state: state({made: today, size: 412e6, missed: 0, folders: 1}),
+      says: [
+        `${LINE}\nLast made ${rules.when(today)}. All copies take 412 MB. 1 folder couldn't be read. It's tried again within the hour\nOpen`,
+      ],
+    },
+    {
+      name: 'several.folders',
+      state: state({made: today, size: 412e6, missed: 0, folders: 2}),
+      says: [
+        `${LINE}\nLast made ${rules.when(today)}. All copies take 412 MB. 2 folders couldn't be read. They're tried again within the hour\nOpen`,
+      ],
+    },
+    {
+      name: 'files.and.a.folder',
+      state: state({made: today, size: 412e6, missed: 2, folders: 1}),
+      says: [
+        `${LINE}\nLast made ${rules.when(today)}. All copies take 412 MB. 2 files and 1 folder couldn't be copied. They're tried again within the hour\nOpen`,
+      ],
+    },
+    {
       name: 'none.for.days',
       state: state({made: days, size: 398e6}),
       says: [
@@ -120,6 +141,17 @@ export const run: WindowTest['run'] = async t => {
     'with no file missing it says nothing of it',
     whole,
   );
+  for (const [files, folders, both] of [
+    [1, 1, '1 file and 1 folder'],
+    [1, 2, '1 file and 2 folders'],
+    [2, 2, '2 files and 2 folders'],
+  ] as const) {
+    const its = await line(
+      state({made: today, size: 412e6, missed: files, folders}),
+    );
+    const says = `take 412 MB. ${both} couldn't be copied. They're tried again within the hour\n`;
+    say(its.includes(says), `${both} missed`, its);
+  }
   let asked = '';
   ipcMain.removeHandler('syncing');
   ipcMain.handle('syncing', (_, what) => {

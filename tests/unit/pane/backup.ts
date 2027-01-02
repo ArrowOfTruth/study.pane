@@ -83,6 +83,9 @@ function made(t: TestContext, more: Partial<About> = {}) {
   };
 }
 type Made = ReturnType<typeof made>;
+/** How many files and folders Settings is told are missed. */
+const counted = (n: Nightly) =>
+  n.copies === 'nowhere' ? undefined : [n.copies?.missed, n.copies?.folders];
 /** Everything in a night, by its path. */
 const all = (m: Made, night: string) =>
   Object.fromEntries(
@@ -604,6 +607,7 @@ void test('what was missed is told, and filled in an hour later: no second night
   const n = pane();
   await n.look();
   assert.deepEqual(n.missed.toSorted(), [WKSHT, NOTES]);
+  assert.deepEqual(counted(n), [2, 0]);
   assert.match(n.trouble, /2 /);
   assert.equal(m.read('2027.01.02', WKSHT), YOURS[WKSHT]);
   locked = [NOTES];
@@ -684,6 +688,7 @@ void test('a folder that was missed is filled in too', async t => {
   const n = new Nightly(m.b, path.join(m.own, 'failed.json'), () => {});
   await n.look();
   assert.deepEqual(n.missed, [folderOf]);
+  assert.deepEqual(counted(n), [0, 1], 'a folder, and no file');
   assert.ok(!fs.existsSync(m.in('2027.01.01', NOTES)));
   isClosed = false;
   const course = path.join(m.home, 'tide.102');
