@@ -17,9 +17,15 @@ import path from 'node:path';
 import {Said, codeOf, readOwn, sure, wordsOf} from '../shared/rules/sure.ts';
 import {passed} from './syncing/cloud.ts';
 import {KINDS} from './where.ts';
+import {NONE, why} from './device.log.ts';
 import {clearIn, settled, whole} from './whole.ts';
+import type {Says} from './device.log.ts';
 import type {KindOf} from './courses.ts';
 
+/** What the device's log calls one. */
+const NIGHTLY = 'nightly copy';
+/** How many of the files it missed are named there. */
+const FEW = 5;
 /** How many nights are kept. */
 const NIGHTS = 30;
 /** From this hour on it's the next night. */
@@ -618,6 +624,8 @@ class Nightly {
   readonly backup: Backup;
   readonly keep: string;
   readonly told: () => void;
+  /** What hears of one that failed or missed something. */
+  readonly log: Says;
   /** How it stands. undefined: nobody looked yet. null: there's none. */
   stands: Stands | null | undefined;
   /** What went wrong the last time, in words, or ''. */
@@ -633,7 +641,13 @@ class Nightly {
    * keep: a file for when one failed last, since closing the window starts the
    * pane again. told(): something to show changed.
    */
-  constructor(backup: Backup, keep: string, told: () => void) {
+  constructor(
+    backup: Backup,
+    keep: string,
+    told: () => void,
+    log: Says = NONE,
+  ) {
+    this.log = log;
     this.backup = backup;
     this.keep = keep;
     this.told = told;
@@ -671,14 +685,20 @@ class Nightly {
       const n = this.missed.length;
       if (n) {
         this.trouble = `${n} ${n === 1 ? "file or folder wasn't" : "files or folders weren't"} copied. It's tried again in an hour.`;
+        this.log.failed(
+          NIGHTLY,
+          `missed ${n}: ${this.missed.slice(0, FEW).join(', ')}`,
+        );
         this.#fails();
         return;
       }
+      this.log.worked(NIGHTLY);
       this.#last = null;
       fs.rmSync(this.keep, {force: true});
       this.trouble = '';
     } catch (e) {
       this.trouble = wordsOf(e);
+      this.log.failed(NIGHTLY, why(e, e instanceof Said));
       this.#fails();
       this.stands ??= null;
       this.told();

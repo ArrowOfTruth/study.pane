@@ -48,10 +48,11 @@ import {load as mapOf} from './maps.ts';
 import {Drive, SCHEME} from './syncing/onedrive.ts';
 import * as pages from './pages.ts';
 import {REPEATS} from './presses.ts';
-import {Progress} from './progress.ts';
+import {DeviceLog} from './device.log.ts';
+import {Progress, folderName} from './progress.ts';
 import * as snapshot from './snapshot.ts';
 import {Syncing} from './syncing/syncing.ts';
-import {REPO, Update} from './update.ts';
+import {REPO, Update, mineNow} from './update.ts';
 import {COLORS, viewer} from './viewer.ts';
 import * as where from './where.ts';
 import {ready as showsKeys, which} from './which.ts';
@@ -186,6 +187,13 @@ const near = process.env['STUDY_PANE_ONEDRIVE'];
 const may = !where.DEV || !!near;
 const me = process.env['STUDY_PANE_DEVICE'] || os.hostname();
 const OURS = 'study.pane/cloud.sync/';
+/** What went wrong here, for whoever looks into it later. */
+const log = new DeviceLog({
+  logs: DIR ? path.resolve(DIR, '..', 'logs') : null,
+  device: folderName(me),
+  own: app.getPath('userData'),
+  version: mineNow(),
+});
 /**
  * Where OneDrive's own program may have the courses on this computer. They're
  * copied from there, when they're the same, instead of downloaded.
@@ -208,6 +216,7 @@ const makeSyncing = (
       made: p =>
         p.startsWith(`${OURS}tablet/`) && !p.startsWith(`${OURS}tablet/link/`),
     },
+    log,
     ...more,
   });
 const ours = (e: IpcMainInvokeEvent) =>
@@ -747,6 +756,7 @@ function start() {
         }),
         path.join(app.getPath('userData'), 'backup.failed.json'),
         tellSettings,
+        log,
       )
     : null;
   async function startSyncing() {
@@ -3442,8 +3452,8 @@ function start() {
 // other computer is never locked out.
 if (!app.requestSingleInstanceLock()) {
   app.quit();
-} else if (ROOT) {
-  start();
 } else {
-  setUp();
+  log.begin();
+  if (ROOT) start();
+  else setUp();
 }

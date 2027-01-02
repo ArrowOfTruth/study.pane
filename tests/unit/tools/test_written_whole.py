@@ -4,7 +4,8 @@ A file that's written where it is can be empty or cut short after a crash, a ful
 and then syncs like that. So the pane has apps/windows/whole.ts for it, the app Store.settle and
 Store.put, and the scripts course.data/whole_file.py. A new line that writes or moves a file by
 itself fails here. It's only right with a line below that says why, and never for a file in the
-folder that syncs.
+folder that syncs. Only a device's log is one: nothing that's yours is in it, and it only gets
+longer, a whole line at a time.
 """
 
 import ast
@@ -29,6 +30,7 @@ KOTLIN = re.compile(
 WRITES = {'write_text', 'write_bytes', 'save', 'rename', 'copy', 'copy2', 'copyfile', 'move'}
 
 BESIDE = "it's written beside its place, and waited for and moved from there"
+LINE = "a log only gets longer, and what's cut off in it is one line, which harms none after it"
 # [file, a part of the line, why it's right as it is]
 RIGHT = (
     ('apps/windows/whole.ts', '', 'this is the one way itself'),
@@ -51,6 +53,13 @@ RIGHT = (
     ('apps/windows/syncing/cloud.ts', 'fs.renameSync(from, to)', "it's whole, and only moves"),
     ('apps/windows/syncing/onedrive.ts', "fs.promises.open(to, 'w')", BESIDE),
     ('apps/windows/update.ts', "fs.promises.open(part, 'w')", BESIDE),
+    ('apps/windows/device.log.ts', 'fs.promises.appendFile(', LINE),
+    ('apps/windows/device.log.ts', 'fs.promises.truncate(file, size)', 'to take half a line off'),
+    (
+        'apps/windows/device.log.ts',
+        'fs.appendFileSync(this.crash,',
+        "in the pane's own folder, as it ends: there's no time for more",
+    ),
     ('Store.kt', 'part.writeText(text)', BESIDE),
     ('Store.kt', 'Files.move(', 'this is the one way itself'),
     ('Drive.kt', 'to.outputStream()', BESIDE),

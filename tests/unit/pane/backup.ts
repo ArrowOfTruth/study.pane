@@ -575,6 +575,42 @@ void test('after one that failed it waits an hour, and says what went wrong', as
   assert.equal(n.trouble, '');
 });
 
+void test("the device's log hears of one that failed, what one missed, and that it works again", async t => {
+  let free = 0;
+  let locked = [WKSHT];
+  const m = made(t, {
+    free: async () => {
+      await Promise.resolve();
+      return free;
+    },
+    read: from => {
+      if (locked.some(p => from.endsWith(path.basename(p)))) {
+        throw failed('EBUSY');
+      }
+      return fs.readFileSync(from);
+    },
+  });
+  const heard: string[][] = [];
+  const n = new Nightly(m.b, path.join(m.own, 'failed.json'), () => {}, {
+    failed: (what, reason) => {
+      heard.push([what, reason]);
+    },
+    worked: what => {
+      heard.push([what]);
+    },
+  });
+  await n.look();
+  assert.match(String(heard[0]), /^nightly copy,.*enough free space/);
+  free = 5e9;
+  m.clock.now += AGAIN;
+  await n.look();
+  assert.deepEqual(heard[1], ['nightly copy', `missed 1: ${WKSHT}`]);
+  locked = [];
+  m.clock.now += AGAIN;
+  await n.look();
+  assert.deepEqual(heard.slice(2), [['nightly copy']]);
+});
+
 void test('what was missed is told, and filled in an hour later: no second night, and no older one goes', async t => {
   let locked = [WKSHT];
   const m = made(t, {

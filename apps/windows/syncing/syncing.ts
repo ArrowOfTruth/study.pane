@@ -24,6 +24,7 @@ import {
   mb,
   passed,
 } from './cloud.ts';
+import {NONE, isLog, why} from '../device.log.ts';
 import {joined} from '../progress.ts';
 import {OWN, courses} from '../where.ts';
 import {copied, copy, into, wholeLater, named, ready, whole} from '../whole.ts';
@@ -31,6 +32,7 @@ import {readOwn, wordsOf} from '../../shared/rules/sure.ts';
 import type {Ask, Choice, Rules} from './cloud.ts';
 import type {Live} from './live.ts';
 import type {Drive} from './onedrive.ts';
+import type {Says} from '../device.log.ts';
 
 /** What only comes here if you say so. */
 type Wanted = 'books' | 'vids';
@@ -77,6 +79,8 @@ export interface About {
   readonly came?: (files: number) => void;
   readonly rules?: Partial<Omit<Rules, 'kept'>>;
   readonly now?: () => number;
+  /** What hears of a sync that failed, and of the next one that works. */
+  readonly log?: Says;
 }
 /** A file as it was copied in a move: its size, time, and check value. */
 interface Copied {
@@ -210,6 +214,7 @@ class Syncing {
   readonly came: (files: number) => void;
   readonly rules: NonNullable<About['rules']>;
   readonly now: () => number;
+  readonly log: Says;
   readonly file: string;
   /** What was copied in a move, to know what was written after it. */
   readonly copied: string;
@@ -253,7 +258,9 @@ class Syncing {
     came = () => {},
     rules = {},
     now = Date.now,
+    log = NONE,
   }: About) {
+    this.log = log;
     this.drive = drive;
     this.keep = keep;
     this.setting = setting;
@@ -574,6 +581,9 @@ class Syncing {
     try {
       this.watch = fs.watch(this.s.mine, {recursive: true}, (_, f) => {
         if (f && passed(path.basename(f))) return;
+        // it's nothing of yours that waits, and goes up with the next look. A
+        // failed sync writes in it, so it'd bring the next one, and on
+        if (f && isLog(f.replaceAll(path.sep, '/'))) return;
         this.saw();
         this.soon(REST);
       });
@@ -682,6 +692,7 @@ class Syncing {
       }
       const r = await this.cloud.run(all);
       this.trouble = '';
+      this.log.worked('sync');
       this.synced = seen;
       this.waits = r.waits.length;
       this.last = this.now();
@@ -701,6 +712,7 @@ class Syncing {
       if (!this.cloud?.stopped) {
         this.trouble =
           e instanceof Trouble ? e.message : `Syncing stopped: ${wordsOf(e)}`;
+        this.log.failed('sync', why(e, e instanceof Trouble));
       }
     }
     this.running = false;

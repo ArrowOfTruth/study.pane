@@ -1191,4 +1191,4 @@ class Progress {
   }
 }
 
-export {Progress, joined};
+export {Progress, folderName, joined};

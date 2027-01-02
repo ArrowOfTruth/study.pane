@@ -26,6 +26,10 @@ const LATEST =
 const SETUP = 'study.pane.setup.exe';
 const MOST = 400e6;
 
+/** What this one says of itself. */
+const OWN =
+  process.env['STUDY_PANE_VERSION'] ||
+  path.join(import.meta.dirname, '../..', 'version.json');
 const read = (f: string) => {
   try {
     return readOwn<Version>(fs.readFileSync(f, 'utf8'));
@@ -33,6 +37,8 @@ const read = (f: string) => {
     return null;
   }
 };
+/** This pane's version, or what it is without one: run from its code. */
+const mineNow = () => read(OWN)?.version ?? 'from its code';
 /**
  * Whether a is a later version than b, and not the same pane released again
  * with only the Android app changed.
@@ -66,11 +72,7 @@ class Update {
    * at: the folder a newer one is kept in until it's installed. mine: what this
    * one says of itself.
    */
-  constructor(
-    at: string,
-    mine = process.env['STUDY_PANE_VERSION'] ||
-      path.join(import.meta.dirname, '../..', 'version.json'),
-  ) {
+  constructor(at: string, mine = OWN) {
     this.at = at;
     this.mine = read(mine);
     this.setup = path.join(at, SETUP);
@@ -232,4 +234,4 @@ class Update {
   }
 }
 
-export {REPO, Update, later};
+export {REPO, Update, later, mineNow};
