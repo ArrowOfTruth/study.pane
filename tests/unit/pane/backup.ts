@@ -83,6 +83,9 @@ function made(t: TestContext, more: Partial<About> = {}) {
   };
 }
 type Made = ReturnType<typeof made>;
+/** How many files and folders Settings is told are missed. */
+const counted = (n: Nightly) =>
+  n.copies === 'nowhere' ? undefined : [n.copies?.missed, n.copies?.folders];
 /** Everything in a night, by its path. */
 const all = (m: Made, night: string) =>
   Object.fromEntries(
@@ -502,6 +505,7 @@ void test('with the courses in the folder of OneDrive’s own program, the night
   );
   await n.look();
   assert.match(n.trouble, /OneDrive/);
+  assert.equal(n.copies, 'nowhere', 'and Settings is told that');
   assert.ok(!fs.existsSync(m.backups));
 });
 
@@ -558,6 +562,7 @@ void test('after one that failed it waits an hour, and says what went wrong', as
   assert.equal(tries, 1);
   assert.match(n.trouble, /enough free space/);
   assert.equal(n.stands, null);
+  assert.equal(n.copies, null, 'there is a place, and none in it yet');
   const full = new Nightly(m.b, m.home, () => {}); // a folder: it can't be written
   await full.look();
   await full.look();
@@ -589,7 +594,7 @@ void test('what was missed is told, and filled in an hour later: no second night
   const says: Array<number | undefined> = [];
   const pane = () => {
     const its: Nightly = new Nightly(m.b, keep, () => {
-      says.push(its.copies?.missed);
+      says.push(its.copies === 'nowhere' ? undefined : its.copies?.missed);
     });
     return its;
   };
@@ -602,6 +607,7 @@ void test('what was missed is told, and filled in an hour later: no second night
   const n = pane();
   await n.look();
   assert.deepEqual(n.missed.toSorted(), [WKSHT, NOTES]);
+  assert.deepEqual(counted(n), [2, 0]);
   assert.match(n.trouble, /2 /);
   assert.equal(m.read('2027.01.02', WKSHT), YOURS[WKSHT]);
   locked = [NOTES];
@@ -682,6 +688,7 @@ void test('a folder that was missed is filled in too', async t => {
   const n = new Nightly(m.b, path.join(m.own, 'failed.json'), () => {});
   await n.look();
   assert.deepEqual(n.missed, [folderOf]);
+  assert.deepEqual(counted(n), [0, 1], 'a folder, and no file');
   assert.ok(!fs.existsSync(m.in('2027.01.01', NOTES)));
   isClosed = false;
   const course = path.join(m.home, 'tide.102');
@@ -940,4 +947,41 @@ void test('what shows as saved, and only waits on this computer, is in the night
   assert.deepEqual((await m.b.fill()).missed, []);
   assert.match(m.read(two.night, its), /"html": "two"/);
   assert.match(m.read(one.night, its), /"html": "one"/);
+});
+
+void test('the files that the last copy missed are still told while tonight’s fails as a whole', async t => {
+  let free = 5e9;
+  let locked = '';
+  const m = made(t, {
+    free: async () => {
+      await Promise.resolve();
+      return free;
+    },
+    read: from => {
+      if (locked && from.endsWith(locked)) throw failed('EBUSY');
+      return fs.readFileSync(from);
+    },
+  });
+  const keep = path.join(m.own, 'failed.json');
+  const missed = (n: Nightly) =>
+    n.copies === 'nowhere' ? undefined : n.copies?.missed;
+  locked = path.basename(WKSHT);
+  await new Nightly(m.b, keep, () => {}).look();
+  // the next night: a new file, and no room for it
+  m.clock.now = at(2);
+  locked = '';
+  free = 0;
+  m.put(NOTES, 'newer notes');
+  const n = new Nightly(m.b, keep, () => {});
+  await n.look();
+  assert.match(n.trouble, /enough free space/);
+  assert.deepEqual(m.nights(), ['2027.01.01']);
+  assert.equal(missed(n), 1);
+  const again = new Nightly(m.b, keep, () => {}); // not tried again yet
+  await again.look();
+  assert.equal(missed(again), 1);
+  free = 5e9;
+  m.clock.now += AGAIN;
+  await again.look();
+  assert.equal(missed(again), 0, 'and no longer once one has all of them');
 });

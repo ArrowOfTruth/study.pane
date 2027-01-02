@@ -259,14 +259,20 @@ export interface Syncs {
   readonly last: number;
   /**
    * The nightly copies of what you wrote (backup.ts): when the last one was
-   * made, in ms, how much room all take, and how many files it still misses.
-   * null: none yet. Not there: this pane makes none.
+   * made, in ms, how much room all take, and how many files and how many
+   * folders it still misses.
+   * null: none yet. 'nowhere': there's no place for them. Not there: this pane
+   * makes none.
    */
-  readonly copies?: {
-    readonly made: number;
-    readonly size: number;
-    readonly missed?: number;
-  } | null;
+  readonly copies?:
+    | {
+        readonly made: number;
+        readonly size: number;
+        readonly missed?: number;
+        readonly folders?: number;
+      }
+    | 'nowhere'
+    | null;
 }
 /** In a copy for working on the code, which syncs nothing. */
 export interface SyncsNot extends Pick<Syncs, 'asks' | 'off'> {
