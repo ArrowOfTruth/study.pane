@@ -53,7 +53,7 @@ from device import (
     until,
 )
 from PIL import Image, ImageChops
-from taken import MORNING
+from taken import MORNING, WHOLE_TILES
 from where import EXE, sure
 
 PANE = Path(__file__).resolve().parents[2]
@@ -531,10 +531,11 @@ def look_now(ask: str = '') -> str:
     return ''
 
 
-def ask_page(*questions: list[Any]) -> list[dict[str, Any]]:
+def ask_page(*questions: list[Any], webview: bool = False) -> list[dict[str, Any]]:
     """Return what the app's pages answer themselves, over Chrome's debugging line.
 
-    Each question is what ask.the.page.ts takes: [method, params, event].
+    Each question is what ask.the.page.ts takes: [method, params, event]. webview: it's asked
+    itself, and not its pages.
     """
     p = subprocess.run(
         [
@@ -543,6 +544,7 @@ def ask_page(*questions: list[Any]) -> list[dict[str, Any]]:
             str(SDK / f'platform-tools/adb{EXE}'),
             tablet.device,
             sh(f'pidof {APP}').strip(),
+            *(['webview'] if webview else []),
         ],
         input=json.dumps(questions),
         capture_output=True,
@@ -573,6 +575,22 @@ def dump() -> str:
 
 
 memory.reads = dump
+
+
+def whole_tiles() -> None:
+    """Check once on each tablet that WebView took the option for compared pictures, and say so."""
+    if checked:
+        return
+    with contextlib.suppress(RuntimeError, ValueError, subprocess.TimeoutExpired):  # none runs now
+        for its in ask_page(['SystemInfo.getInfo'], webview=True):
+            options = str(its['answers'][0].get('commandLine', ''))
+            assert WHOLE_TILES in options.split(), f'WebView has only these options: {options}'
+            checked.append(WHOLE_TILES)
+            print(f'  WebView says it runs with {WHOLE_TILES}')
+
+
+checked: list[str] = []
+memory.checks = whole_tiles
 
 
 @timed('taps')
@@ -1013,32 +1031,6 @@ def told_anew() -> None:
     })"""
     with contextlib.suppress(RuntimeError, ValueError, subprocess.TimeoutExpired):  # as above
         ask_page(['Runtime.evaluate', {'expression': anew, 'awaitPromise': True}])
-
-
-def drawn_anew() -> None:
-    """Have Chrome draw all of the page that shows once more, as it is, for a picture that's kept.
-
-    When what's on a page moved, it sometimes leaves a strip of what was there, 33 dots high. On
-    GitHub's computers, without a graphics card, that was so in one to four of about 260 pictures,
-    and not always on the same screens. Whether a real device ever does it isn't known, so each
-    time this changes a picture, shot says where. For a moment the page gets a layer of its own,
-    and then not anymore, so nothing that was drawn before is used again. Nothing moves, and it
-    says the same.
-    """
-    anew = """document.visibilityState==='visible' && new Promise(done => {
-        const its = document.documentElement.style;
-        its.willChange = 'opacity';
-        its.opacity = '0.99';
-        setTimeout(() => {
-            its.willChange = its.opacity = '';
-            setTimeout(() => done(true), 200);
-        }, 200);
-    })"""
-    with contextlib.suppress(RuntimeError, ValueError, subprocess.TimeoutExpired):  # as above
-        ask_page(['Runtime.evaluate', {'expression': anew, 'awaitPromise': True}])
-
-
-memory.draws = drawn_anew
 
 
 def read_out[T](find: Callable[[], T | None], what: str, seconds: float = 20) -> T:
