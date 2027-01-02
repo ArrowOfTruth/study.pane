@@ -37,12 +37,16 @@ function drive(...says: Says[]) {
   const kept: {
     its: string | null;
     get: () => string | null;
-    set: (x: string | null) => void;
+    set: (x: string) => void;
+    drop: () => void;
   } = {
     its: 'r',
     get: () => kept.its,
     set: x => {
       kept.its = x;
+    },
+    drop: () => {
+      kept.its = null;
     },
   };
   const its = new Drive({
@@ -452,4 +456,25 @@ void test('the live line waits longer once OneDrive says no, and stops at once w
   late.end();
   sure(end)();
   await over;
+});
+
+void test('signing out is done in the same step, and says so when it fails', () => {
+  let isLocked = true;
+  const kept = {
+    its: 'r' as string | null,
+    get: () => kept.its,
+    set: () => {},
+    drop: () => {
+      if (isLocked) throw new Error('EBUSY');
+      kept.its = null;
+    },
+  };
+  const d = new Drive({fetch, kept, test: {login: AT, files: AT}});
+  assert.throws(() => {
+    d.signOut();
+  }, /EBUSY/);
+  assert.ok(d.signedIn);
+  isLocked = false;
+  d.signOut();
+  assert.ok(!d.signedIn);
 });

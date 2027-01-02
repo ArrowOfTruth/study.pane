@@ -90,13 +90,13 @@ void test('every made transcript gives captions in order, two lines at most, wit
   assert.ok(n, 'none has word times');
 });
 
-void test('the tablet gets one file for each vid, written again only when its words change', t => {
+void test('the tablet gets one file for each vid, written again only when its words change', async t => {
   const d = folder(t);
   const from = path.join(d, 'kite.101.ch.18.moss.transcript.words.md');
   const out = path.join(d, 'captions');
   const to = path.join(out, name(from));
   fs.writeFileSync(from, talk('The bridle sets the angle.'));
-  write([from], out);
+  await write([from], out);
   const one = readOwn<{format: number; captions: Caption[]}>(
     fs.readFileSync(to, 'utf8'),
   );
@@ -105,11 +105,11 @@ void test('the tablet gets one file for each vid, written again only when its wo
     [one.format, sure(one.captions[0])[2], path.basename(to)],
     [1, 'The bridle sets the angle.', 'kite.101.ch.18.moss.json'],
   );
-  write([from, path.join(d, 'gone.transcript.words.md')], out);
+  await write([from, path.join(d, 'gone.transcript.words.md')], out);
   assert.equal(fs.statSync(to).mtimeMs, when);
   fs.writeFileSync(from, talk('The tail does the rest of it.'));
   fs.utimesSync(from, new Date(), new Date(Date.now() + 5000));
-  write([from], out);
+  await write([from], out);
   assert.match(fs.readFileSync(to, 'utf8'), /The tail/);
 });
 

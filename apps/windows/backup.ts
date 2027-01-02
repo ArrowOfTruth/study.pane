@@ -79,6 +79,11 @@ export interface About {
   readonly onedrive?: readonly string[];
   /** Where the nights are, for a test of the whole pane. */
   readonly at?: string | undefined;
+  /**
+   * Have what still waits written in the courses' folder. Gives the files where
+   * that failed, by their path in it: a night has older ones of those.
+   */
+  readonly first?: () => Promise<readonly string[]>;
   /** How long to wait before a file is tried again, in ms. */
   readonly pause?: number;
   readonly read?: (f: string) => Buffer;
@@ -203,6 +208,7 @@ class Backup {
   readonly pause: number;
   readonly read: NonNullable<About['read']>;
   readonly link: NonNullable<About['link']>;
+  readonly first: NonNullable<About['first']>;
   readonly settle: NonNullable<About['settle']>;
   readonly free: NonNullable<About['free']>;
   /** The night that's being made. */
@@ -215,6 +221,8 @@ class Backup {
     onedrive = [],
     at,
     now = Date.now,
+    // oxlint-disable-next-line typescript/require-await -- the pane's own waits for the disk
+    first = async () => [],
     pause = 1000,
     read = f => fs.readFileSync(f),
     link = async (from, to) => fs.promises.link(from, to),
@@ -228,6 +236,7 @@ class Backup {
     this.own = own;
     this.onedrive = onedrive;
     this.now = now;
+    this.first = first;
     this.pause = pause;
     this.read = read;
     this.#at = at;
@@ -301,7 +310,8 @@ class Backup {
     const before = (await this.#upTo(night)).filter(n => n !== night);
     const half = this.#in(HALF);
     await remove(half);
-    const missed: string[] = [];
+    const missed = [...(await this.first())];
+    const late = new Set(missed);
     let count = 0;
     try {
       for (const was of await this.missed()) {
@@ -313,7 +323,7 @@ class Backup {
         for (const p of files) {
           const part = path.join(half, p);
           const how = await this.#one(p, part, before);
-          if (how === 'missed') missed.push(p);
+          if (how === 'missed' && !late.has(p)) missed.push(p);
           if (how !== 'new' && how !== 'same') continue;
           const to = path.join(this.#in(night), p);
           await fs.promises.mkdir(path.dirname(to), {recursive: true});
@@ -340,6 +350,7 @@ class Backup {
   async #make(): Promise<Night> {
     const made = this.now();
     const night = nightOf(made);
+    const late = await this.first();
     const before = await this.#upTo(night);
     const tops = await this.#tops();
     const closed: string[] = [];
@@ -353,12 +364,12 @@ class Backup {
     clearIn(this.at, made); // what a crash left of that
     const half = this.#in(HALF);
     await remove(half); // one that was cut off
-    const missed = [...closed];
+    const missed = [...closed, ...late];
     let count = 0;
     try {
       for (const p of files) {
         const how = await this.#one(p, path.join(half, p), before);
-        if (how === 'missed') missed.push(p);
+        if (how === 'missed' && !late.includes(p)) missed.push(p);
         if (how !== 'gone') count++;
       }
       for (const folder of closed) {

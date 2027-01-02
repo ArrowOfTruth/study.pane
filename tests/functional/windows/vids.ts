@@ -127,8 +127,11 @@ export const run: WindowTest['run'] = async t => {
   w.close();
   await until(() => w.isDestroyed(), 4000);
   say(w.isDestroyed(), 'then closes');
+  const its = sure(sure(keys['vp9 10bit']).split('|')[1]);
+  // it's saved in the back, so it can be there a moment after the window closed
+  await until(() => J('kite.101')?.items[its]?.done, 4000);
   let d = J('kite.101');
-  const it = d && d.items[sure(sure(keys['vp9 10bit']).split('|')[1])];
+  const it = d && d.items[its];
   say(
     !!(it && it.done),
     'marked finished in the file',

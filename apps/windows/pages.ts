@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type {Course} from '../shared/rules/list.ts';
 import * as notes from '../shared/rules/notebook.ts';
-import {wholeNew} from './whole.ts';
+import {wholeNewLater} from './whole.ts';
 
 type Named = Pick<Course, 'code' | 'name'>;
 
@@ -100,9 +100,9 @@ function written(dir: string) {
  * Make a class's pages, unless there's anything in their place. Never writes
  * over one.
  */
-function make(dir: string, c: Named, key: string) {
+async function make(dir: string, c: Named, key: string) {
   const to = path.join(dir, `${notes.place(c.code, key)}.pdf`);
-  if (!fs.existsSync(to)) wholeNew(to, blank(notes.head(c, key)));
+  if (!fs.existsSync(to)) await wholeNewLater(to, blank(notes.head(c, key)));
 }
 
 /**
@@ -113,7 +113,7 @@ function make(dir: string, c: Named, key: string) {
  *  something is. A calendar that can't be read, or has no classes, changes
  *  nothing.
  */
-function ready(
+async function ready(
   dir: string,
   c: Named & Pick<Course, 'dates'>,
   typed: (key: string) => boolean,
@@ -128,9 +128,7 @@ function ready(
       ),
   );
   if (!keys.size) return;
-  for (const k of keys) {
-    make(dir, c, k);
-  }
+  const made = [...keys].map(async k => make(dir, c, k));
   for (const at of all(dir)) {
     const [, , side, day = ''] = at.split('/');
     const key = `${side}/${day.replaceAll('.', '-')}`;
@@ -147,6 +145,7 @@ function ready(
     fs.rmSync(f);
     if (!fs.readdirSync(path.dirname(f)).length) fs.rmdirSync(path.dirname(f));
   }
+  await Promise.all(made);
 }
 
 export {blank, empty, all, written, make, ready};

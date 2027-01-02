@@ -14,7 +14,7 @@ import * as captions from './captions.ts';
 import {answers, scan} from './courses.ts';
 import {Progress} from './progress.ts';
 import {HOME, YOURS} from './where.ts';
-import {whole} from './whole.ts';
+import {wholeLater} from './whole.ts';
 import type {
   Course,
   FoundCourse,
@@ -166,7 +166,7 @@ function view(
  * Write the Android app's copy, from a scan of its own, so a file made while
  * the pane is open is in it. False if nothing in it changed.
  */
-function write(
+async function write(
   root: string,
   file: string,
   progress: Progress,
@@ -174,7 +174,7 @@ function write(
 ) {
   const all = scan(root);
   const v = view(root, all, progress, true);
-  captions.write(
+  const words = captions.write(
     all.courses
       .flatMap(c => c.groups)
       .flatMap(g => g.units)
@@ -187,15 +187,22 @@ function write(
     problems: [...v.problems, ...problems],
   }).slice(1);
   const start = `{"format":${rules.SNAPSHOT},"saved":`;
-  let old = '';
-  try {
-    old = fs.readFileSync(file, 'utf8');
-  } catch {
-    /* the first one */
-  }
-  if (old.startsWith(start) && old.endsWith(`,${text}\n`)) return false;
-  whole(file, `${start}${JSON.stringify(new Date().toISOString())},${text}\n`);
-  return true;
+  let isNew = false;
+  const list = wholeLater(file, () => {
+    let old = '';
+    try {
+      old = fs.readFileSync(file, 'utf8');
+    } catch {
+      /* the first one */
+    }
+    isNew = !old.startsWith(start) || !old.endsWith(`,${text}\n`);
+    return isNew
+      ? `${start}${JSON.stringify(new Date().toISOString())},${text}\n`
+      : null;
+  });
+  // both were asked for in this one step, so the pane can close right after it
+  await Promise.all([words, list]);
+  return isNew;
 }
 
 export {view, write};
@@ -210,7 +217,7 @@ if (import.meta.main) {
     true,
   );
   console.log(
-    write(root, path.join(sync, 'tablet', 'snapshot.json'), progress)
+    (await write(root, path.join(sync, 'tablet', 'snapshot.json'), progress))
       ? "The tablet's list: updated."
       : "The tablet's list: nothing in it changed.",
   );
