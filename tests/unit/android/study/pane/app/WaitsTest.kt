@@ -88,6 +88,21 @@ internal class WaitsTest {
   }
 
   @Test
+  fun `it says when more waits than before, which the note's other place has to hear of`() {
+    val its = started()
+    fun waits(vararg all: Pair<String, String>) = its.hold(kind = NOTES, changes = text(*all))
+    assertEquals(true, waits(KITE to "alpha bravo"))
+    assertEquals(false, waits(KITE to "alpha bravo"), "tried again, and it's the same")
+    assertEquals(true, waits(KITE to "alpha charlie, bravo"))
+    assertEquals(true, waits(KITE to "alpha charlie, bravo", TIDE to "b"))
+    assertEquals(false, waits(TIDE to "b"), "one is written, which is told by itself")
+    assertEquals(false, its.hold(kind = NOTES, changes = ""))
+    disk.isFull = { true }
+    assertEquals(true, waits(KITE to "only in the app"))
+    assertEquals(false, waits(KITE to "only in the app"))
+  }
+
+  @Test
   fun `it's the same after 3 starts, and nothing is written again that's there`() {
     val now = text(KITE to "a")
     started().hold(kind = NOTES, changes = now)

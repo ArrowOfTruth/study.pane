@@ -208,7 +208,7 @@ void test("while it can't be written, a place takes what the other one made of i
   a.save();
   const b = place(t, clock);
   t.full = true;
-  // the other one isn't told, since nothing was written
+  // it's typed in before it hears of that
   a.type(' bravo');
   a.save();
   b.type(' charlie');
@@ -224,6 +224,85 @@ void test("while it can't be written, a place takes what the other one made of i
   assert.equal(t.written(), a.now());
   assert.equal(t.written(), `${line('alpha charlie')}${line('bravo delta')}`);
 });
+void test("what the other place was told of before it's written isn't written, and is there after a start", () => {
+  /** One place's text waits, and the other one was told. */
+  const begun = () => {
+    const t = app();
+    const clock = ticks();
+    const a = place(t, clock);
+    a.type('alpha');
+    a.save();
+    const b = place(t, clock);
+    a.page.stopped('notes');
+    t.sent = [];
+    t.full = true;
+    a.type(' bravo');
+    a.save();
+    b.hears();
+    assert.equal(b.now(), line('alpha bravo'));
+    assert.deepEqual([t.written(), t.sent], [line('alpha'), []]);
+    return {t, clock, a, b};
+  };
+  const ends = (t: App, clock: () => number, want: string) => {
+    t.full = false;
+    const on = place(t, clock);
+    assert.equal(on.now(), want);
+    assert.equal(on.page.stopped('notes'), '');
+    assert.deepEqual([t.written(), t.sent], [want, [`${C}.notes`]]);
+    assert.equal(t.waiting['notes'], '');
+  };
+  // the app ends right after it was told, or once it was typed on there
+  const one = begun();
+  ends(one.t, one.clock, line('alpha bravo'));
+  const two = begun();
+  two.b.type(' charlie');
+  two.b.save();
+  ends(two.t, two.clock, line('alpha bravo charlie'));
+  // it's taken back where it was typed, so the other one has it no more
+  const back = begun();
+  back.a.write([line('alpha')]);
+  back.a.save();
+  back.b.hears();
+  assert.equal(back.b.now(), line('alpha'));
+  ends(back.t, back.clock, line('alpha'));
+});
+
+void test("another device's text stays when the note was typed on in both places while it waited", () => {
+  const t = app();
+  const clock = ticks();
+  const a = place(t, clock);
+  a.type('alpha');
+  a.save();
+  const b = place(t, clock);
+  t.full = true;
+  a.type(' bravo');
+  a.save();
+  b.hears();
+  // it was typed on from what had been written here, and has seen no more
+  const pc: Note = {
+    html: line('alpha echo'),
+    at: clock(),
+    saw: {tab: noteIn(t).at},
+  };
+  t.others = [
+    {
+      device: 'pc',
+      text: JSON.stringify({version: 1, course: C, notes: {[DAY]: pc}}),
+    },
+  ];
+  b.type(' charlie');
+  b.save();
+  a.hears();
+  t.full = false;
+  assert.equal(a.page.stopped('notes'), '');
+  assert.equal(t.written(), line('alpha bravo charlie'));
+  const shown = sure(notes.gather(a.page.files('notes', C)).notes[DAY]);
+  assert.equal(shown.both, true);
+  for (const x of ['bravo', 'charlie', 'echo']) {
+    assert.equal(times(shown.html, x), 1, shown.html);
+  }
+});
+
 void test('whatever one person does in two or three places, each shows what the last one did', () => {
   const list = (items: string[]) =>
     `<ul>${items.map(x => `<li>${x}</li>`).join('')}</ul>`;

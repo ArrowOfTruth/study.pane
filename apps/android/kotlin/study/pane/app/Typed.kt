@@ -3,7 +3,6 @@ package study.pane.app
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.net.Uri
-import android.webkit.JavascriptInterface
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import java.util.concurrent.ConcurrentHashMap
@@ -56,14 +55,9 @@ internal class Typed(activity: Activity, of: String, home: Room) :
 
   /** What the page can ask for. The same note can be open in another place: it shows it too. */
   private inner class Page(activity: Activity) : Yours(activity) {
-    @JavascriptInterface
-    override fun keep(course: String, text: String): Boolean {
-      val isKept = super.keep(course, text)
-      if (isKept) {
-        MainActivity.typedOn()
-        typedOn(but = this@Typed)
-      }
-      return isKept
+    override fun others() {
+      MainActivity.typedOn()
+      typedOn(but = this@Typed)
     }
   }
 

@@ -57,9 +57,13 @@ internal class Waits(private val folder: File, private val disk: Disk) {
     return JSONObject(its.entries.associate { (key, one) -> key.of to one.what }).toString()
   }
 
-  /** Has this wait, in place of all that waited of the kind. With nothing, nothing of it does. */
+  /**
+   * Has this wait, in place of all that waited of the kind. With nothing, nothing of it does. Says
+   * whether anything in it is new.
+   */
   @Synchronized
-  fun hold(kind: String, changes: String) {
+  fun hold(kind: String, changes: String): Boolean {
+    var isNew = false
     val now = if (changes.isEmpty()) JSONObject() else JSONObject(changes)
     for (key in all.keys.filter { it.kind == kind && !now.has(it.of) }) {
       all.remove(key)?.let { left += it.file }
@@ -69,7 +73,9 @@ internal class Waits(private val folder: File, private val disk: Disk) {
       val key = Of(kind, of)
       val what = now.getString(of)
       val one = all[key]
-      if (one?.what != what) all[key] = One(one?.file ?: next(), what, isKept = false)
+      if (one?.what == what) continue
+      all[key] = One(one?.file ?: next(), what, isKept = false)
+      isNew = true
     }
     // What's taken from a wksht's screen is in the progress that waits. So that's kept first: with
     // only this on the disk, it would count as written, and be gone
@@ -78,6 +84,7 @@ internal class Waits(private val folder: File, private val disk: Disk) {
     if (all.all { (key, one) -> key.kind != PROGRESS || one.isKept }) {
       for ((key, one) in taken) keep(key, one)
     }
+    return isNew
   }
 
   private fun next(): File {
