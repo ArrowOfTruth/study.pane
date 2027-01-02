@@ -177,6 +177,9 @@ internal open class Devices(private val name: String, private val isStepped: Boo
     const val NOTES: String =
       "test.999/product/notes/lec/2027.01.19/test.999.lec.2027.01.19.notes.pdf"
 
+    /** A course. */
+    const val COURSE: String = "test.999"
+
     /** Their names. */
     val NAMES: List<String> = listOf("sm.x910", "sm.s928u", "sm.x200")
 
@@ -188,6 +191,9 @@ internal open class Devices(private val name: String, private val isStepped: Boo
 
     /** Gives the place of one of the wkshts. */
     fun wksht(n: Int): String = "test.999/product/wkshts/lec/ch.0$n/a.wksht.pdf"
+
+    /** Gives the place of what one of them did in that course. */
+    fun progress(who: String): String = "study.pane/cloud.sync/progress/devices/$who/$COURSE.json"
 
     /** Says whether you write it. */
     fun Device.isYours(path: String): Boolean = kind(path) == "up"

@@ -239,7 +239,7 @@ async function server({page = 200, port = 0} = {}): Promise<Stand> {
     if (!x) return say(404);
     if (only && fake.give(x).tag !== only) return say(412);
     if (what === 'children' && q.method === 'GET') {
-      const all = fake.kids(id).map(kid => give(kid));
+      const all = fake.listed(id).map(kid => give(kid));
       const skip = Number(u.searchParams.get('skip') || 0);
       return say(200, {
         value: all.slice(skip, skip + page),
