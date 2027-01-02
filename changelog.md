@@ -10,9 +10,15 @@ Reason: it corrects what could be lost: a held note could be lost; what you type
 
 ### Fixed
 
+- backup: Say how many folders the nightly copy couldn't read
 - windows: Keep what a program writes in a file that the pane waits to replace
 - windows: See another program's second write within one tick of the clock
 - notes: A held note stays, whenever the page is opened or the clock is set
+- backup: Keep saying how many files the nightly copy misses while tonight's fails
+- backup: Say in Settings when there's no place for the nightly copy
+- windows: A link on a map opens only files in your courses' folder
+- windows: Open pages and concept maps also from a folder with a % in its name
+- windows: The main screen also works when the pane's folder has a ~, [, or ] in its name
 - notes: Keep an older text from coming back once the pane's own file can be read
 - Keep what you did last when another program holds the pane's own file at the start
 
@@ -27,13 +33,6 @@ Reason: it corrects what could be lost: words of a sentence could go from a note
 
 ### Fixed
 
-- backup: Say how many folders the nightly copy couldn't read
-- notes: A held note stays, whenever the page is opened or the clock is set
-- backup: Keep saying how many files the nightly copy misses while tonight's fails
-- backup: Say in Settings when there's no place for the nightly copy
-- windows: A link on a map opens only files in your courses' folder
-- windows: Open pages and concept maps also from a folder with a % in its name
-- windows: The main screen also works when the pane's folder has a ~, [, or ] in its name
 - android: A word isn't there twice when a note is open in two places and can't be saved
 - android: Put both back when two marks look just the same
 - android: Go on when there's no memory for the journal
