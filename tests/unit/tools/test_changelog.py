@@ -5,7 +5,7 @@ from typing import override
 
 import changelog
 import package
-from standins import Commits
+from standins import PANE, Commits
 
 ELECTRON = ('Electron', '45.0.0', '45.0.1')
 CORE = ('androidx.core:core', '1.0.0', '1.1.0')
@@ -108,6 +108,25 @@ class Changelog(Commits):
         self.assertIn('A program writes it', changelog.wrong())
         changelog.main([])
         self.assertIn('## [2026.12.03.1200]', changelog.FILE.read_text(encoding='utf-8'))
+        self.assertEqual(changelog.wrong(), '')
+
+    def test_both_sides_of_a_merge_changed_it(self) -> None:
+        """Git doesn't stop at it, and its program then writes what both sides did."""
+        its = (PANE / '.gitattributes').read_text(encoding='utf-8')
+        changelog.main([])
+        self.commit('docs: the changelog', **{'.gitattributes': its})
+        for branch, words in (('work', 'one kite'), ('main', 'other tides')):
+            self.git('switch', '-q', *(['-c'] if branch == 'work' else []), branch)
+            self.commit(f'feat: {words}')
+            changelog.main([])
+            self.commit('docs: the changelog')
+        self.git('switch', '-q', 'work')
+        self.git('merge', '-q', 'main', '-m', 'chore: bring in main')  # it stops at a conflict
+        self.assertIn('A program writes it', changelog.wrong(), 'what Git put together')
+        changelog.main([])
+        said = changelog.FILE.read_text(encoding='utf-8')
+        self.assertIn('- One kite\n', said)
+        self.assertIn('- Other tides\n', said)
         self.assertEqual(changelog.wrong(), '')
 
     def test_before_the_first_release(self) -> None:
