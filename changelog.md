@@ -16,6 +16,9 @@ Reason: it corrects what could be lost: what you did on a computer could go from
 
 - windows: Keep a typed note's text that its page couldn't be shown
 - backup: Say how many folders the nightly copy couldn't read
+- android: Break a replaced wksht's long name after a dot
+- android: Keep OneDrive's whole over two versions of a wksht
+- page: Keep the word Days whole over what is still left
 - syncing: Don't fetch a file again and again when OneDrive's list of files is late
 - windows: Keep what a program writes in a file that the pane waits to replace
 - windows: See another program's second write within one tick of the clock
@@ -30,6 +33,8 @@ Reason: it corrects what could be lost: what you did on a computer could go from
 - syncing: Don't ask which to keep of what you did on this computer itself
 - notes: Keep an older text from coming back once the pane's own file can be read
 - Keep what you did last when another program holds the pane's own file at the start
+- android: Keep every word whole in Settings, where you pick a color, and over two versions of a wksht with larger text
+- page: Keep every word whole on the lists, the calendar, the flashcards, and the concept map with larger text
 
 ## [2027.01.02.0833] - 2027-01-02
 
