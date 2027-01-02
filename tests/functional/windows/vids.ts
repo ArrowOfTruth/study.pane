@@ -136,6 +136,12 @@ export const run: WindowTest['run'] = async t => {
   );
   say(d && d.log.length >= 1, 'sitting logged', d && d.log);
   await shot(m, 'main');
+  // it may play again by now: a picture of it is of one moment
+  await js(
+    sure(W['vp9']),
+    "(()=>{const v=document.querySelector('video');v.pause();v.currentTime=3})()",
+  );
+  await calm();
   await shot(sure(W['vp9']), 'vid');
   // closing the pane saves the rest
   await js(sure(W['vp9']), "document.querySelector('video').currentTime=1500");

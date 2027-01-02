@@ -253,6 +253,10 @@ export const run: WindowTest['run'] = async t => {
     'the smallest window still fits',
     await rect('#seek'),
   );
+  await js(
+    v,
+    "(()=>{const x=document.querySelector('video');x.pause();x.currentTime=800})()",
+  );
   await shot(v, 'small');
   v.setBounds({x: 100, y: 80, width: 1280, height: 860});
   await calm();
@@ -349,6 +353,15 @@ export const run: WindowTest['run'] = async t => {
       Math.abs(g.part - 0.4) < 0.02,
     'in full screen a thin line along the top says how far it is',
     g,
+  );
+  // once nobody has moved the mouse for a while, and what it shows is gone
+  await until(async () =>
+    js<boolean>(v, "!!document.querySelector('.full.still')"),
+  );
+  // and it stands still, or its captions come and go
+  await js(
+    v,
+    "(()=>{const x=document.querySelector('video');x.pause();x.currentTime=x.duration*0.4})()",
   );
   await shot(v, 'far');
   F(15);

@@ -18,6 +18,7 @@ from pathlib import Path, PurePosixPath
 from types import FunctionType
 
 from PIL import Image
+from taken import steady
 from where import EXE
 
 PANE = Path(__file__).resolve().parents[2]
@@ -30,6 +31,7 @@ class Tablet:
     apk: Path | None = None  # the app that's tested
     out = Path()  # the folder for pictures
     since = ''  # when it started (started_at)
+    same_day = False  # whether the test that runs now begins on the same morning each time (taken)
     eyes: subprocess.Popen[bytes] | None = None  # what reads the screen (Eyes.kt) while it runs
     w, h = 1920, 1200
     pt, top = (
@@ -395,9 +397,8 @@ def read(path: Path | str) -> bytes:
     raise AssertionError(f'{path} never came whole: {", ".join(said)}')
 
 
-@timed('pictures')
-def shot(name: str | None = None) -> Image.Image:
-    """Return the screen as a picture, and keep it by this name."""
+def screen_now() -> Image.Image:
+    """Return the screen as a picture."""
     for left in itertools.count(2, -1):
         try:
             raw = zlib.decompress(
@@ -405,15 +406,22 @@ def shot(name: str | None = None) -> Image.Image:
             )  # as a PNG, it takes a busy tablet much longer
             w, h, kind = struct.unpack('<3I', raw[:12])
             assert kind == 1, f'the screen comes in another form: {kind}'
-            i = Image.frombytes('RGBA', (w, h), raw[16:]).convert('RGB')
+            return Image.frombytes('RGBA', (w, h), raw[16:]).convert('RGB')
         except (zlib.error, struct.error, ValueError):  # only part of the picture came
             if not left:
                 raise
             time.sleep(1)
-        else:
-            memory.screen = i
-            if name is not None:
-                first = 'phone.' if small() and not name.startswith('phone') else ''
-                i.save(tablet.out / f'{first}{name}.png')
-            return i
     raise AssertionError('it always gives a picture or stops')
+
+
+@timed('pictures')
+def shot(name: str | None = None) -> Image.Image:
+    """Return the screen as a picture, and keep it by this name, once it stands still (taken.py).
+
+    What's returned is from right now, so a test that looks at a moment sees that moment.
+    """
+    i = memory.screen = screen_now()
+    if name is not None:
+        first = 'phone.' if small() and not name.startswith('phone') else ''
+        steady(i, screen_now).save(tablet.out / f'{first}{name}.png')
+    return i

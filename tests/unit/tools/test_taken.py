@@ -1,0 +1,91 @@
+"""Tests of tests/helpers/taken.py: the pictures of a tablet's screens that are kept."""
+
+import os
+from pathlib import Path
+from unittest import mock
+
+import taken
+from PIL import Image
+from standins import Case
+
+LISTS = (taken.SAME_DAY, taken.REAL_DAY, taken.NOT_KEPT)
+
+
+class Taken(Case):
+    """What's kept of a test that passed."""
+
+    def kept(self, test: str, *, asked: bool = True) -> list[str]:
+        """Return what's kept when this test takes a new picture."""
+        old, new, failed = (self.put(f'{n}.png') for n in ('old', 'new', 'x.failed'))
+        words = self.put('log.txt')
+        now = {old: 1, new: 3, failed: 3, words: 3}
+        to = self.folder / 'kept'
+        with mock.patch.dict(os.environ, {taken.WHERE: str(to) if asked else ''}):
+            taken.keep_screens(test, now, {old: 1, new: 2})
+        return sorted(f.relative_to(to).as_posix() for f in to.rglob('*.png'))
+
+    def test_only_its_own_new_pictures(self) -> None:
+        """Only what the test itself took, and only when asked."""
+        self.assertEqual(self.kept('front', asked=False), [])
+        self.assertEqual(self.kept('front'), ['tablet/front/new.png'])
+
+    def test_what_shows_the_real_day_is_not_kept(self) -> None:
+        """What shows the real day isn't kept, also on a phone."""
+        for test in ('midnight', 'phone_notes'):
+            self.assertEqual(self.kept(test), [])
+
+    def test_a_test_with_pictures_is_in_a_list(self) -> None:
+        """One that takes pictures and is in no list stops, and says where it has to be."""
+        f = Path('new.png')
+        taken.listed('new_one', {f: 1}, {f: 1})
+        taken.listed('phone_front', {f: 1}, {})
+        with self.assertRaisesRegex(AssertionError, r'new_one takes pictures \(new\).*taken\.py'):
+            taken.listed('new_one', {f: 1}, {})
+
+    def test_each_is_in_one_list(self) -> None:
+        """No test is in two of them."""
+        every = [x for its in LISTS for x in its]
+        self.assertEqual(len(every), len(set(every)))
+
+    def test_which_begin_on_the_same_day(self) -> None:
+        """The same morning is for these only: what's about time has the real day."""
+        self.assertTrue(taken.same_day('front') and taken.same_day('phone_studies'))
+        self.assertFalse(taken.same_day('midnight') or taken.same_day('syncs'))
+
+
+class Still(Case):
+    """A picture is kept once its screen stands still."""
+
+    def screen(self, *box: int, color: str = 'black') -> Image.Image:
+        """Return a white screen with one box on it."""
+        i = Image.new('RGB', (200, 100), 'white')
+        if box:
+            i.paste(color, (box[0], box[1], box[2], box[3]))
+        return i
+
+    def kept(self, *screens: Image.Image) -> Image.Image:
+        """Return what's kept when the screen looks like these, one after the other."""
+        rest = iter(screens[1:])
+        with mock.patch.object(taken.time, 'sleep'):
+            return taken.steady(screens[0], lambda: next(rest, screens[-1]))
+
+    def test_it_waits_until_nothing_moves(self) -> None:
+        """A screen that is still coming isn't the one that's kept."""
+        half, whole = self.screen(0, 0, 90, 90), self.screen(0, 0, 150, 90)
+        self.assertEqual(self.kept(self.screen(), half, whole).tobytes(), whole.tobytes())
+
+    def test_a_bar_at_the_edge_is_waited_for(self) -> None:
+        """The bar for scrolling, which goes away by itself, is small and isn't a caret."""
+        bar = self.screen(198, 10, 200, 30)
+        self.assertEqual(self.kept(bar, bar, self.screen()).tobytes(), self.screen().tobytes())
+
+    def test_a_caret_is_always_there(self) -> None:
+        """Whether it was there or not at the first moment, the picture is the same."""
+        on, off = self.screen(50, 10, 52, 40), self.screen()
+        for its in ((on, off, on), (off, on, off), (off, off, on)):
+            self.assertEqual(self.kept(*its).tobytes(), on.tobytes())
+
+    def test_what_never_stands_still_ends(self) -> None:
+        """A vid that plays gives the last picture, and the test goes on."""
+        moves = [self.screen(0, 0, 40 + 5 * n, 90) for n in range(taken.TRIES + 1)]
+        self.assertEqual(self.kept(*moves).tobytes(), moves[-1].tobytes())

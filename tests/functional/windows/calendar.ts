@@ -159,6 +159,8 @@ export const run: WindowTest['run'] = async t => {
     'each is a bar in two colors, its course and what it is, with a black line between them, and there is no key',
     bars,
   );
+  await js(m, 'load()'); // with what was watched
+  await calm();
   await shot(m, 'month');
   // which courses show: all, one, or some together
   const picked = async () =>

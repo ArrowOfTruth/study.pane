@@ -438,7 +438,7 @@ def recolors() -> None:
         json.dumps(
             {
                 'version': 1,
-                'items': {'is': [2, 1, 3, 4, 5, 6], 'at': int(time.time() * 1000) + 86400000},
+                'items': {'is': [2, 1, 3, 4, 5, 6], 'at': int(sh('date +%s')) * 1000 + 86400000},
             }
         ),
         f'{ROOT}/study.pane/cloud.sync/progress/devices/other/all.colors.json',

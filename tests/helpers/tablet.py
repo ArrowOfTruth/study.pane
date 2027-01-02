@@ -153,6 +153,7 @@ from pens import (  # noqa: E402 - found once the path above is set
 from phones import phone_book, phone_pen, phone_reads, phone_vid, phone_wksht  # noqa: E402 - found once the path above is set
 from reader import beside, book, follows, follows_book, guides, opens, reads, sections  # noqa: E402 - found once the path above is set
 from semester import semester  # noqa: E402 - found once the path above is set
+from taken import BAR, keep_screens, listed, same_day  # noqa: E402 - found once the path above is set
 from waits import (  # noqa: E402 - found once the path above is set
     waits_beside_newer,
     waits_note,
@@ -817,6 +818,7 @@ def one(t: FunctionType, name: int | str) -> bool:
     start, wrong, trace = time.time(), '', ''
     SPENT.clear()
     memory.forget()
+    tablet.same_day = same_day(t.__name__)
     before = evidence.written()  # the pictures that are there now are of other tries
     try:
         for again in range(3, -1, -1):
@@ -824,9 +826,11 @@ def one(t: FunctionType, name: int | str) -> bool:
             if (tablet.w, tablet.h) != (1920, 1200) or shot().size != (tablet.w, tablet.h):
                 size()  # the test before made it another size, or couldn't put it back
             fresh()
+            sh(BAR)
             try:
                 t()
                 whole()
+                listed(t.__name__, evidence.written(), before)
                 break
             except Exception:
                 if (
@@ -872,7 +876,9 @@ def one(t: FunctionType, name: int | str) -> bool:
             ok = False
     slow = ''
     failures.ran_again(evidence.base(), t.__name__, ok)
-    if not ok:
+    if ok:
+        keep_screens(t.__name__, evidence.written(), before)
+    else:
         asked = time.time()
         sh(':')
         slow = (

@@ -11,6 +11,7 @@ import {folder, started} from './own.folder.ts';
 import type {ProgressFile} from '../../apps/shared/rules/rules.ts';
 import {hasFields, readOwn, sure} from '../../apps/shared/rules/sure.ts';
 import type {Kind} from '../../apps/windows/window.ts';
+import {isDrawn, steadied} from './steady.ts';
 import type {Given, Something, WindowTest} from './window.kit.ts';
 
 // own.folder's test: the first line throws
@@ -362,7 +363,14 @@ const clock = (w: BrowserWindow, day?: string, h = 0, min = 0) =>
 // draws the new one only then: so it's asked until two are the same
 // (2026.12.25). A vid that plays never is.
 const shot = async (w: BrowserWindow, n: string) => {
+  let asItWas = async () => {};
   try {
+    const steady = await steadied(w);
+    ({asItWas} = steady);
+    if (steady.ours.length) {
+      say(false, `shot ${n} shows nothing of this computer`, steady.ours);
+    }
+    await calm();
     let i: NativeImage | null = null;
     let b: Buffer | null = null;
     // a window that has only just opened may have nothing to give yet: Chrome
@@ -376,12 +384,18 @@ const shot = async (w: BrowserWindow, n: string) => {
         return null;
       }
     };
+    const drawn = Date.now() + 5000; // a PDF with no white page is taken as it is
     for (let k = 0; k < 6; k++) {
+      await steady.again();
       i = await until(taken);
       if (!i) throw why;
       const was = b;
       b = i.toBitmap();
-      if (was?.equals(b)) break;
+      if (!isDrawn(w, i) && Date.now() < drawn) {
+        k = 0;
+      } else if (was?.equals(b)) {
+        break;
+      }
       await wait(60);
     }
     fs.writeFileSync(
@@ -390,6 +404,9 @@ const shot = async (w: BrowserWindow, n: string) => {
     );
   } catch (e) {
     say(false, `shot ${n}`, String(e));
+  } finally {
+    await asItWas().catch(nothing);
+    await calm(); // drawn again, with what was read meanwhile
   }
 };
 // ---- what's kept of a test that fails, beside its log: windows.ts copies it all

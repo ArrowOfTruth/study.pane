@@ -29,6 +29,7 @@ import path from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {hasFields, readOwn, sure} from '../../apps/shared/rules/sure.ts';
 import {DEV, PANE, PROGRAM} from '../../apps/windows/where.ts';
+import {passed} from './taken.ts';
 
 const TESTS = path.resolve(import.meta.dirname, '..');
 // or another one
@@ -346,6 +347,7 @@ const next = async () => {
   for (let n; (n = todo.shift());) {
     await start(n);
     if (TWICE[n]) await start(n, true);
+    if (went[n]) passed(n, path.join(out, n));
     says = tell({[n]: went[n]});
   }
 };

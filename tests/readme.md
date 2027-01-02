@@ -60,6 +60,8 @@ If this repo ever becomes private, each run there uses up a free amount. The ful
 
 Each try that fails has a folder of its own, so a second try never writes over the first: why it failed, what it had read, pictures of the screen, the logs, and the saved files ([`helpers/failures.py`](helpers/failures.py)). Here it's beside the run's other files, and the run names it at its end. On GitHub it's `failed-tests.<job>`, for 14 days.
 
+The pictures of a test that passes are kept too, to see at a release which screens changed ([`tools/release/`](../tools/release/readme.md#every-screen-that-changed)). On a window, `shot` has them say the same each time. A new test on a tablet that takes a picture goes in a list in [`helpers/taken.py`](helpers/taken.py), and says so if it isn't.
+
 A test that failed and then passed is listed too: in the run's summary, and by `python tools/release/github.py tries <run>`, with `--json` for a program.
 
 ## A new test

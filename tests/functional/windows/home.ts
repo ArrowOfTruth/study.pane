@@ -96,6 +96,8 @@ export const run: WindowTest['run'] = async t => {
   );
   await shut();
   m.setBounds({x: 60, y: 60, width: 1440, height: 900});
+  // a hidden window can hear of its height later than of its width
+  await until(async () => js<boolean>(m, 'innerWidth>1000&&innerHeight>800'));
   await calm();
   for (const side of ['lab', 'lec']) {
     await click(`kite.101|${side}`);

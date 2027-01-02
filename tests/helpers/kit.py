@@ -53,6 +53,7 @@ from device import (
     until,
 )
 from PIL import Image, ImageChops
+from taken import MORNING
 from where import EXE, sure
 
 PANE = Path(__file__).resolve().parents[2]
@@ -188,7 +189,9 @@ def prefs(name: str, **v: object) -> None:
 @timed('starting over')
 def fresh(tool: str = 'PEN', **more: object) -> None:
     """Return the app as it is the first time, with the test's files and pens."""
-    if sh('settings get global auto_time').strip() == '0':  # a test before this one set it
+    if tablet.same_day:
+        sh(f'settings put global auto_time 0; date {MORNING}')
+    elif sh('settings get global auto_time').strip() == '0':  # a test before this one set it
         right_clock()
     sh(
         f'am force-stop {APP}; rm -rf {KEPT} /data/data/{APP}/shared_prefs '
