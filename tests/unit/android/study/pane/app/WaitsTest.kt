@@ -42,6 +42,8 @@ internal class WaitsTest {
   /** The app, started anew: it knows only what's on the disk. */
   private fun started() = Waits(folder, disk)
 
+  private fun bytes(size: Int) = "$size bytes"
+
   private fun text(vararg its: Pair<String, String>) = JSONObject(mapOf(*its)).toString()
 
   private fun all() = folder.listFiles().orEmpty().sortedBy(File::getName)
@@ -129,7 +131,7 @@ internal class WaitsTest {
       val part = File(folder, "${note.name}.tmp")
       part.writeBytes(next.copyOf(size))
       val anew = started()
-      assertEquals(text(KITE to "before"), anew.held(NOTES), "$size bytes")
+      assertEquals(text(KITE to "before"), anew.held(NOTES), bytes(size))
       assertEquals(text(KITE to ANSWERS), anew.held(CARDS))
       assertTrue(!part.exists())
     }
@@ -145,7 +147,7 @@ internal class WaitsTest {
     for (size in 0 until whole.size) {
       note.writeBytes(whole.copyOf(size))
       val anew = started()
-      assertEquals("", anew.held(NOTES), "$size bytes")
+      assertEquals("", anew.held(NOTES), bytes(size))
       assertEquals(text(KITE to ANSWERS), anew.held(CARDS))
       anew.hold(kind = NOTES, changes = text(TIDE to "b"))
       assertEquals(size.toLong(), note.length(), "it's never written over")
@@ -212,13 +214,33 @@ internal class WaitsTest {
     val its = started()
     val mark = text("mark $KITE|a" to "1 100")
     disk.isFull = { PROGRESS in it.readText() }
-    its.hold(kind = PROGRESS, changes = text(KITE to "a is done"))
+    its.hold(kind = PROGRESS, changes = text(KITE to DONE))
     its.hold(kind = TAKEN, changes = mark)
     assertEquals(mark, its.held(TAKEN))
     assertEquals(listOf("", ""), started().run { listOf(held(PROGRESS), held(TAKEN)) })
     disk.isFull = { false }
-    its.hold(kind = PROGRESS, changes = text(KITE to "a is done"))
+    its.hold(kind = PROGRESS, changes = text(KITE to DONE))
     assertEquals(mark, started().held(TAKEN))
+  }
+
+  @Test
+  fun `when something can't be read, no mark counts as taken, since it can have been in that`() {
+    val its = started()
+    its.hold(kind = PROGRESS, changes = text(KITE to DONE))
+    its.hold(kind = NOTES, changes = text(KITE to "a"))
+    its.hold(kind = TAKEN, changes = text("mark $KITE|a" to "1 100"))
+    val (progress, _, taken) = all()
+    val whole = progress.readBytes()
+    val were = taken.readBytes()
+    for (size in 0 until whole.size) {
+      progress.writeBytes(whole.copyOf(size))
+      taken.writeBytes(were)
+      val anew = started()
+      assertEquals("", anew.held(TAKEN), bytes(size))
+      assertEquals(text(KITE to "a"), anew.held(NOTES))
+      assertTrue(!taken.exists(), "it's gone for good")
+      assertTrue(progress.exists())
+    }
   }
 
   private companion object {
@@ -231,5 +253,6 @@ internal class WaitsTest {
     const val CARDS = "cards"
     const val PROGRESS = "progress"
     const val TAKEN = "taken"
+    const val DONE = "a is done"
   }
 }

@@ -1,11 +1,8 @@
 // What the tablet or phone couldn't write, of anything that's yours: it waits,
 // and is tried again until it is (apps/android/page/kept.ts).
 import test from 'node:test';
-import vm from 'node:vm';
-import type {YoursDevice} from '../../../apps/android/page/device.ts';
 import type {keptHere} from '../../../apps/android/page/kept.ts';
 import type {Answer} from '../../../apps/shared/rules/cards.ts';
-import type {DeviceFile} from '../../../apps/shared/rules/list.ts';
 import type {
   Note,
   NotesChange,
@@ -21,80 +18,22 @@ import type {
   ProgressFile,
 } from '../../../apps/shared/rules/rules.ts';
 import {readOwn, sure} from '../../../apps/shared/rules/sure.ts';
+import {DAY, app} from '../../helpers/kept.app.ts';
 import {
   C,
   R,
   V,
   assert,
-  bundle,
   cards,
   colors,
   notes,
-  ran,
   rules,
   snapshot,
   tablet,
 } from '../../helpers/unit.kit.ts';
 
-const DAY = 'lec/2027-01-19';
 const FAILED = "the file can't be written";
 
-/** The app's files and what it holds, and whether it can write. */
-function app() {
-  const its = {
-    files: {} as Record<string, string>,
-    waiting: {} as Record<string, string>,
-    sent: [] as string[],
-    full: false,
-    // what's written is there, and is called failed all the same
-    unsure: false,
-    others: [] as DeviceFile[],
-  };
-  const device: Omit<YoursDevice, 'stampOf'> = {
-    name: () => 'tab',
-    mine: course => its.files[course] ?? '',
-    keep: (course, text) => {
-      if (!its.full) its.files[course] = text;
-      return !its.full && !its.unsure;
-    },
-    send: course => {
-      its.sent.push(course);
-    },
-    held: kind => its.waiting[kind] ?? '',
-    hold: (kind, changes) => {
-      its.waiting[kind] = changes;
-    },
-    files: (course, ext) =>
-      JSON.stringify([
-        ...(its.files[course + ext]
-          ? [{device: 'tab', text: its.files[course + ext]}]
-          : []),
-        ...its.others,
-      ]),
-    say: () => {},
-  };
-  // one page of the app's. A new one has nothing of the one before
-  const page = () => {
-    const code = bundle(
-      [
-        ...['rules', 'cards', 'notebook', 'palette'].map(
-          n => `import './apps/shared/rules/${n}.ts';`,
-        ),
-        "export * from './apps/android/page/kept.ts';",
-      ].join(''),
-    );
-    return ran<{keptHere: typeof keptHere}>(
-      vm.createContext({device}),
-      `${code};its`,
-    ).keptHere;
-  };
-  /** What this device's file has of the note. */
-  const written = () => {
-    const text = its.files[`${C}.notes`];
-    return text ? readOwn<NotesFile>(text).notes[DAY]?.html : undefined;
-  };
-  return Object.assign(its, {page, written});
-}
 const change = (
   html: string,
   at: number,
@@ -387,6 +326,16 @@ void test('so is every other kind, also when one of them is damaged', () => {
   }
 });
 
+void test('when the progress that waits is damaged, no mark counts as taken, and only then', () => {
+  const taken = JSON.stringify({[`mark ${C}|a`]: '1 100'});
+  for (const kind of ['progress', 'cards', 'notes']) {
+    const t = app();
+    Object.assign(t.waiting, {taken, [kind]: JSON.stringify({[C]: 'x'})});
+    t.page().stopped(kind);
+    assert.equal(t.waiting['taken'], kind === 'progress' ? '' : taken, kind);
+  }
+});
+
 void test("what waits and is damaged is kept aside, and what's made after it is written", () => {
   for (const bad of ['x', 'null', '5', '{}', '[{}]']) {
     const t = app();
@@ -566,6 +515,24 @@ void test('a mark from the wksht screen that waits shows, and never goes over a 
     assert.equal((await tab.item()).done, null);
     assert.equal(itemOf(tab.files[C], R).done, null);
     assert.deepEqual(tab.marked, {});
+  }
+});
+
+void test('a mark that was in the progress that waits is written from the wksht screen once that is damaged', async () => {
+  const item = `${C}|${R}`;
+  for (const isRead of [false, true]) {
+    const tab = tablet(snapshot({}));
+    await tab.item();
+    tab.full = true;
+    tab.marked[item] = `1 ${Date.now() - 5000}`;
+    await tab.item();
+    tab.full = false;
+    tab.waiting['progress'] = JSON.stringify({[C]: 'x'});
+    // another page can have found it damaged first, or the mark itself does
+    if (isRead) await tab.pane.stopped('progress');
+    assert.ok((await tab.item()).done);
+    assert.ok(itemOf(tab.files[C], R).done, 'in the file');
+    assert.deepEqual([tab.marked, tab.waiting['taken']], [{}, '']);
   }
 });
 
