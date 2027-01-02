@@ -372,8 +372,9 @@ async function rounds(
     await two.tick(8000);
     const words = inNote(two.note());
     const count = (x: string) => words.filter(y => y === x).length;
+    // one with only a tab in it is as empty as the other
     const pages = [0, 1].map(n =>
-      two.page(n).textContent.replaceAll(/\s+/g, ' '),
+      two.page(n).textContent.replaceAll(/\s+/g, ' ').trim(),
     );
     for (const x of seenTwice) {
       there.delete(x);
