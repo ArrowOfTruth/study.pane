@@ -741,15 +741,15 @@ void test('a program that holds it for good is asked less and less, at last each
   const at: number[] = [];
   for (; now < from + 3_600_000; now += 10_000) {
     const before = tries;
-    assert.equal(await its.tidy(), false);
+    assert.equal(await its.tidy(), null);
     if (tries > before) at.push((now - from) / 10_000);
   }
   assert.deepEqual(at, [0, 1, 3, 7, 15, 31, 63, 123, 183, 243, 303]);
   close();
   now += 600_000;
-  assert.equal(await its.tidy(), true);
+  assert.deepEqual(await its.tidy(), []);
   assert.deepEqual(fs.readdirSync(path.join(d, 'here')), []);
-  assert.equal(await its.tidy(), false, 'there is nothing to do anymore');
+  assert.equal(await its.tidy(), null, 'there is nothing to do anymore');
   assert.equal(its.pause, 10_000);
 });
 

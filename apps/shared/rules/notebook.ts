@@ -274,6 +274,79 @@ export const KIND: Kind<NotesFile, NotesChange, NotesWaiting> = {
         ),
       ),
     ),
+  has: (d, key) => {
+    const note = d.notes[key];
+    return note ? pieces(note).map(x => [x.at, sum(x.html)] as const) : [];
+  },
+  // It's later than all that a page was given up to now. From here on it shows,
+  // so a page that has that time was given this too
+  late: (parts, d, {was, since: typed, me}) => {
+    const first = {...d.notes};
+    const isSeen = (key: string, x: Piece) => {
+      const its = first[key];
+      return (
+        !!was[key]?.some(([at, y]) => at === x.at && y === sum(x.html)) ||
+        (!!its && pieces(its).some(y => y.at === x.at && y.html === x.html))
+      );
+    };
+    // with a later one of it seen, this one was too
+    const isOld = (key: string, n: number) =>
+      parts.slice(n + 1).some(w => {
+        const note = w[key]?.[0];
+        return !!note && pieces(note).every(x => isSeen(key, x));
+      });
+    return parts.map((w, n) => {
+      const out: NotesWaiting = {};
+      for (const [key, [note, ...had]] of Object.entries(w)) {
+        const since = Math.max(note.at, first[key]?.at ?? 0) + 1;
+        const left = pieces(note).filter(x => !isSeen(key, x));
+        // one that was made empty takes nothing away that was typed since
+        const there = d.notes[key];
+        const isOver =
+          !!there &&
+          empty(note.html) &&
+          pieces(there).some(x => x.at !== had[0] && !empty(x.html));
+        if (!left.length || isOver || isOld(key, n)) continue;
+        const its = left.map(x => ({...x, since}));
+        // what it can't have seen stays, also when its clock was ahead
+        const stay = first[key] ? pieces(first[key]) : [];
+        const until = stay
+          .filter(x =>
+            typed[key]?.some(([at, y]) => at === x.at && y === sum(x.html)),
+          )
+          .map(x => x.since - 1);
+        const saw = {
+          ...note.saw,
+          [me]: Math.min(note.saw[me] ?? 0, ...until),
+        };
+        out[key] = [noteOf(its, since, saw), ...had];
+        put(d, key, out[key][0], '', [had]);
+      }
+      return out;
+    });
+  },
+  times: (d, alone) => {
+    for (const [key, note] of Object.entries(d.notes)) {
+      const its = alone.notes[key];
+      if (!its) continue;
+      const was = pieces(its);
+      const all = pieces(note).map(x => ({
+        ...x,
+        since:
+          was.find(y => y.at === x.at && y.html === x.html)?.since ?? x.since,
+      }));
+      d.notes[key] = noteOf(all, note.at, note.saw);
+    }
+  },
+  given: (late, {key, note}, me) => {
+    const its = late[key];
+    const has = its ? pieces(its[0]) : [];
+    return {
+      [key]: has
+        .filter(x => x.since <= (note.saw[me] ?? 0))
+        .map(x => [x.at, sum(x.html)] as const),
+    };
+  },
   both: (d, other, me) => {
     for (const [key, note] of Object.entries(other.notes)) {
       const mine = d.notes[key];
