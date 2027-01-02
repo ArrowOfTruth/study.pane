@@ -44,6 +44,9 @@ const NIGHT = /^\d{4}\.\d\d\.\d\d$/;
 /** What a program that has a file open answers with, and what may soon pass. */
 const BUSY = new Set(['EBUSY', 'EPERM', 'EACCES', 'ENOENT']);
 
+/** There's no place for the nights: OneDrive's own program would send them. */
+class NoPlace extends Said {}
+
 /** What's written down about one night. */
 interface Made {
   /** When it was made, in ms. Its folder's time changes with what's put in it. */
@@ -63,6 +66,10 @@ interface Mark {
 export interface Stands extends Pick<Mark, 'size'> {
   /** When the last night was made, in ms. */
   readonly made: number;
+  /** How many files that one misses. */
+  readonly missed: number;
+  /** And how many folders, which couldn't be looked through. */
+  readonly folders: number;
 }
 /** A night that was made. */
 export interface Night {
@@ -192,7 +199,7 @@ function placeOf(home: string, own: string, onedrive: readonly string[]) {
   const top = path.dirname(path.resolve(home));
   const at = top === path.resolve(home) || isSent(top) ? own : top;
   if (isSent(at)) {
-    throw new Said(
+    throw new NoPlace(
       `${at} is in OneDrive's own folder, where its program would send the nightly copies up too.`,
     );
   }
@@ -278,16 +285,25 @@ class Backup {
     return (await this.nights()).filter(n => n <= night).toReversed();
   }
 
-  /** When the last night was made, and the room all take. null: there's none. */
+  /**
+   * When the last night was made, what it misses, and the room all take.
+   * null: there's none.
+   */
   async stands(): Promise<Stands | null> {
     const [night] = await this.#upTo(nightOf(this.now()));
     if (!night) return null;
     const mark = this.#mark();
-    const made =
-      mark.nights?.[night]?.at ??
-      (await fs.promises.stat(this.#in(night))).mtimeMs;
+    const its = mark.nights?.[night];
+    const made = its?.at ?? (await fs.promises.stat(this.#in(night))).mtimeMs;
     const isLast = mark.night === night && mark.size !== undefined;
-    return {made, size: isLast ? mark.size : await this.#size()};
+    const missed = its?.missed ?? [];
+    const folders = missed.filter(p => p.endsWith('/')).length;
+    return {
+      made,
+      size: isLast ? mark.size : await this.#size(),
+      missed: missed.length - folders,
+      folders,
+    };
   }
 
   /** What tonight's still misses. None while there's no night yet. */
@@ -630,6 +646,8 @@ class Nightly {
   stands: Stands | null | undefined;
   /** What went wrong the last time, in words, or ''. */
   trouble = '';
+  /** Whether there's no place for the nights at all (NoPlace). */
+  isNowhere = false;
   /** What tonight's misses (Night.missed). */
   missed: readonly string[] = [];
   /** When one failed or missed something last, or null. */
@@ -655,7 +673,8 @@ class Nightly {
 
   /** What Settings shows of it. undefined: nobody looked yet. */
   get copies() {
-    return this.stands && {...this.stands, missed: this.missed.length};
+    if (this.isNowhere) return 'nowhere';
+    return this.stands;
   }
 
   start() {
@@ -699,6 +718,7 @@ class Nightly {
     } catch (e) {
       this.trouble = wordsOf(e);
       this.log.failed(NIGHTLY, why(e, e instanceof Said));
+      this.isNowhere = e instanceof NoPlace;
       this.#fails();
       this.stands ??= null;
       this.told();
