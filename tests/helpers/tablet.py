@@ -44,7 +44,7 @@ import subprocess
 import sys
 import time
 import traceback
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from pathlib import Path
 from types import FunctionType
 from typing import IO, Any
@@ -386,18 +386,23 @@ def is_free(port: int) -> bool:
     return True
 
 
-def left_on(port: int) -> list[int]:
-    """Return the numbers of the processes of a virtual tablet on this port that a run started.
+def programs_on(port: int) -> dict[int, int]:
+    """Return the processes of a virtual tablet on this port that a run started, by number.
 
-    By all of it: the emulator's own program in this SDK, and the disk and port that boot gives.
-    Only on Windows, where a run is on a computer that stays.
+    And which process started each, or 0 when that one is over. They're known by all of it: the
+    emulator's own program in this SDK, and the disk and port that boot gives. Only on Windows,
+    where a run is on a computer that stays.
     """
     if sys.platform != 'win32':
-        return []
+        return {}
     asks = (
-        'Get-CimInstance Win32_Process -Filter '
-        "\"Name='emulator.exe' or Name like 'qemu-system-%'\""
-        " | ForEach-Object { '{0}|{1}|{2}' -f $_.ProcessId, $_.ExecutablePath, $_.CommandLine }"
+        '$all = @{}; Get-CimInstance Win32_Process | ForEach-Object { $all[$_.ProcessId] = $_ }; '
+        "$all.Values | Where-Object { $_.Name -match '^(emulator\\.exe|qemu-system-.*)$' }"
+        ' | ForEach-Object { $by = $all[$_.ParentProcessId]; '
+        # a number is used again: what began later than this one didn't start it
+        '$on = $by -and $by.CreationDate -le $_.CreationDate; '
+        "'{0}|{1}|{2}|{3}' -f $_.ProcessId, $(if ($on) { $by.ProcessId } else { 0 }), "
+        '$_.ExecutablePath, $_.CommandLine }'
     )
     said = subprocess.run(
         ['powershell', '-NoProfile', '-NonInteractive', '-Command', asks],
@@ -407,30 +412,42 @@ def left_on(port: int) -> list[int]:
         errors='replace',
         check=False,
     ).stdout
-    its: list[int] = []
+    its: dict[int, int] = {}
     ours = os.path.normcase(SDK / 'emulator') + os.sep
     for line in said.splitlines():
         number, _, rest = line.partition('|')
+        by, _, rest = rest.partition('|')
         program, _, started_as = rest.partition('|')
         is_it = f' -avd pane.{port} -port {port} ' in f'{started_as} '
         if is_it and os.path.normcase(program).startswith(ours):
-            its.append(int(number))
+            its[int(number)] = int(by)
     return its
+
+
+def end_these(its: Iterable[int]) -> None:
+    """End these processes, and not what they started.
+
+    One emulator starts netsimd, which serves the tablets of every run on the computer.
+    """
+    for number in its:
+        subprocess.run(['taskkill', '/F', '/PID', str(number)], capture_output=True, check=False)
 
 
 def stop_left(port: int) -> bool:
     """Stop a virtual tablet whose run was stopped from outside, and say whether there was one.
 
-    Only for who has the port's lock: then no run uses it. goes_too ends it with its run, so this
-    is for one that an older copy of the code started.
+    Only for who has the port's lock, and only when what started it is over. Code from before
+    2026.12.31 takes a port without a lock, so the lock alone doesn't tell. goes_too ends a tablet
+    with its run, so this is for one that an older copy of the code started.
     """
-    its = left_on(port)
-    for one_ in its:  # not with what they started: another run's tablets can need that
-        subprocess.run(['taskkill', '/F', '/PID', str(one_)], capture_output=True, check=False)
+    its = programs_on(port)
+    if any(by and by not in its for by in its.values()):
+        return False
+    end_these(its)
     if its:
         print(f'Stopped a virtual tablet on port {port} that its run had left behind', flush=True)
         end_by = time.time() + 15
-        while left_on(port) and time.time() < end_by:
+        while programs_on(port) and time.time() < end_by:
             time.sleep(0.5)
     return bool(its)
 
@@ -445,7 +462,7 @@ def ends_with_run(its: int, port: int) -> None:
     try:
         goes_too(its)
         end_by = time.time() + 20
-        while not (more := [n for n in left_on(port) if n != its]) and time.time() < end_by:
+        while not (more := [n for n in programs_on(port) if n != its]) and time.time() < end_by:
             time.sleep(0.2)
         for one_ in more:
             goes_too(one_)
@@ -469,7 +486,7 @@ def take_port() -> int:
         if port in HELD:
             continue
         f = (locks / str(port)).open('ab')
-        # nobody else can have it now, so what still runs there is no run's anymore
+        # one that still runs there can be a tablet that its run left behind
         if lock(f) and (is_free(port) or (stop_left(port) and is_free(port))):
             HELD[port] = f
             return port
@@ -566,18 +583,17 @@ def end(running: subprocess.Popen[bytes], port: int) -> None:
         adb('emu', 'kill', check=False)
         running.wait(60)
     except (Frozen, subprocess.TimeoutExpired):
-        subprocess.run(
-            ['taskkill', '/F', '/T', '/PID', str(running.pid)]
-            if EXE
-            else ['pkill', '-9', '-P', str(running.pid)],
-            capture_output=True,
-            check=False,
-            # what it started too: that's the tablet itself, and the next run needs its place
-        )
+        # the tablet itself too, which the emulator started: the next run needs its place
+        if EXE:
+            end_these({running.pid: 0, **programs_on(port)})
+        else:
+            subprocess.run(
+                ['pkill', '-9', '-P', str(running.pid)], capture_output=True, check=False
+            )
         with contextlib.suppress(subprocess.TimeoutExpired):
             running.wait(30)
     end_by = time.time() + 15
-    while left_on(port) and time.time() < end_by:  # the tablet itself takes longer than that
+    while programs_on(port) and time.time() < end_by:  # the tablet itself takes longer than that
         time.sleep(0.5)
     home = SDK / 'pane.avd'
     shutil.rmtree(home / f'pane.{port}.avd', ignore_errors=True)
