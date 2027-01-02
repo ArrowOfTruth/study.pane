@@ -45,9 +45,10 @@ What changed is in the title of a run that's asked for (titled), so say it in wo
 something months from now: "class notes by date, and the course map with a column for each exam".
 
 The branch has the name of the work that's on it, <type>/t<ticket>-<words>, such as
-feat/t34-class-notes-by-date: the types are those of the commits (TYPES), the number after the t is
-the ticket's number, and it's the same branch for as long as that work goes on. A name that only
-says it's a test or a try is refused (named).
+feat/t34-class-notes-by-date: the type is a commit's, or one more that the hook before a push
+knows, which has the only list. The number after the t is the ticket's number, and it's the same
+branch for as long as that work goes on. A name that only says it's a test or a try is refused
+(named).
 
 Every push to a branch where something is worked on starts the same check by itself: the code
 checks, every unit test of the pane, the app, and the tools, a look for anything private, and
@@ -178,19 +179,6 @@ QUICK = (  # what runs here before anything is sent, and how it's called
 )
 CHECKED = TRIAL / 'quick.checks.json'  # { the name of code that passed them: when }
 KEPT = 200  # of so many, the newest
-TYPES = [
-    'feat',
-    'fix',
-    'build',
-    'chore',
-    'ci',
-    'docs',
-    'style',
-    'refactor',
-    'perf',
-    'test',
-    'revert',
-]  # the same as a commit's
 VAGUE = {
     'test',
     'tests',
@@ -763,7 +751,7 @@ def named(branch: str) -> str:
     the old form, with eight random characters at the end, is only for a branch that GitHub has
     already: work that began under it keeps it.
     """
-    start, words = rf'({"|".join(TYPES)})/', r'(?P<words>[a-z0-9]+(?:-[a-z0-9]+)*?)'
+    start, words = '[a-z]+/', r'(?P<words>[a-z0-9]+(?:-[a-z0-9]+)*?)'
     new = re.fullmatch(rf'{start}t[1-9][0-9]*-{words}(?:-[a-z])?', branch)
     old = re.fullmatch(rf'{start}{words}-[a-hjkmnp-z2-9]{{8}}(?:-[a-z])?', branch)
     m = new or (old if old and on_github(branch) else None)
@@ -771,8 +759,8 @@ def named(branch: str) -> str:
         return (
             'A branch is named <type>/t<ticket>-<words>, such as fix/t21-known-bugs: the '
             "ticket's number after a small t, then what the work is, in lowercase with hyphens, "
-            f'at most 70 characters. Types: {", ".join(TYPES)}. A name with eight random '
-            'characters at the end is only taken for a branch that GitHub has already.'
+            'at most 70 characters. A name with eight random characters at the end is only taken '
+            'for a branch that GitHub has already.'
         )
     if not set(m['words'].split('-')) - VAGUE:
         return (
@@ -862,6 +850,20 @@ def reach(at: Path) -> None:
         print(f'What the tests reach is in {covered.where()}')
 
 
+def behind() -> bool:
+    """Whether what's here lacks something of GitHub's main, and isn't an urgent correction.
+
+    That one goes on from release, and has nothing of main that release lacks: it would be
+    released with it untested. The hook before the push looks once more, by the branch's name.
+    """
+    left = git('merge-base', 'HEAD', 'origin/main')
+    if left == git('rev-parse', 'origin/main'):
+        return False
+    release = git('rev-parse', 'origin/release')
+    goes_on = git('merge-base', 'HEAD', 'origin/release') == release
+    return not (goes_on and git('merge-base', left, 'origin/release') == left)
+
+
 def check(branch: str = '') -> None:
     """Check here what's quick, and push. GitHub checks the push by itself.
 
@@ -883,7 +885,7 @@ def check(branch: str = '') -> None:
     parts, safer = newer()
     keep('build: the newest versions of what the pane is built with' + parts, [*safer, *refs])
     git('fetch', '-q', 'origin')
-    if git('merge-base', 'HEAD', 'origin/main') != git('rev-parse', 'origin/main'):
+    if behind():
         sys.exit("GitHub's main has commits that aren't here: git merge origin/main first.")
     changelog.main([])
     keep('docs: write in the changelog what changed since the last version', refs)
