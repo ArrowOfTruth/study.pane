@@ -19,7 +19,7 @@ import {
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import {fileURLToPath, pathToFileURL} from 'node:url';
+import {pathToFileURL} from 'node:url';
 import {
   ACTIONS,
   CARD,
@@ -45,7 +45,7 @@ import {Follow} from './follow.ts';
 import {Hotkeys, isFree} from './hotkeys.ts';
 import {Live} from './syncing/live.ts';
 import {load as mapOf} from './maps.ts';
-import {isOwnPage} from './own.page.ts';
+import {fileOf, isOwnPage, pageAddress} from './own.page.ts';
 import {Drive, SCHEME} from './syncing/onedrive.ts';
 import * as pages from './pages.ts';
 import {REPEATS} from './presses.ts';
@@ -458,7 +458,7 @@ function setUp() {
       w.once('ready-to-show', () => {
         w.show();
       });
-      void w.loadFile(PAGE('setup.html'));
+      void w.loadURL(pageAddress(PAGE('setup.html')));
       s.start();
     })
     .catch(failed);
@@ -1254,8 +1254,8 @@ function start() {
         // then no page of ours is the one that asks
         goTo(url, !e.initiator && hasViewer(win));
       } else if (/^file:.*\.html(#|$)/i.test(url)) {
-        const p = fileURLToPath(file);
-        if (p.startsWith(ROOT) && fs.existsSync(p)) {
+        const p = fileOf(file);
+        if (p?.startsWith(ROOT) && fs.existsSync(p)) {
           openMap(p, path.basename(p));
         }
       }
@@ -1433,7 +1433,7 @@ function start() {
     );
     main = win;
     if (!isNew) return;
-    void win.loadFile(PAGE('main.html'));
+    void win.loadURL(pageAddress(PAGE('main.html')));
     // also after it starts over
     win.webContents.on('did-finish-load', () => {
       tellApart();
@@ -1496,7 +1496,7 @@ function start() {
     win.part = id;
     win.was = at;
     win.calls = [];
-    void win.loadFile(PAGE('main.html'), {query: {part: id}});
+    void win.loadURL(pageAddress(PAGE('main.html'), {part: id}));
     // it says first where you are in it, so the panel goes on from there
     const leave = async () => {
       await leftPart(win);
@@ -1555,12 +1555,12 @@ function start() {
       lead(win);
     });
     takeKeys();
-    void win.loadFile(PAGE('vid.html'), {
-      query: {
+    void win.loadURL(
+      pageAddress(PAGE('vid.html'), {
         key: `${course}|${item.id}`,
         ...(at !== null && {look: String(at)}),
-      },
-    });
+      }),
+    );
     win.on('close', e => {
       if (win.asked) return;
       e.preventDefault();
@@ -1726,7 +1726,7 @@ function start() {
     // which puts them away there: never in two places
     vid.webContents.send('answers.window', true);
     if (!onScreen(bounds[place] ?? bounds['answers'])) besides(vid, win);
-    void win.loadFile(PAGE('answers.html'), {query: {key}});
+    void win.loadURL(pageAddress(PAGE('answers.html'), {key}));
     win.on('close', () => {
       if (vid.isDestroyed()) return;
       vid.webContents.send('answers.window', false);
@@ -1797,7 +1797,7 @@ function start() {
       {preload: PAGE('preload.js')},
     );
     if (!isNew) return;
-    void win.loadFile(PAGE('settings.html'));
+    void win.loadURL(pageAddress(PAGE('settings.html')));
     win.on('focus', () => {
       takeKeys(true);
     });
@@ -1883,7 +1883,7 @@ function start() {
       marks: marks === undefined ? '' : JSON.stringify(marks),
       of: vid.slice('vid|'.length),
     };
-    void win.loadFile(PAGE('pdf.html'), {query});
+    void win.loadURL(pageAddress(PAGE('pdf.html'), query));
     return {win, isNew};
   }
 
@@ -1902,11 +1902,12 @@ function start() {
     const at = (file: string) => `map|${path.resolve(file)}`.toLowerCase();
     its.webRequest.onBeforeRequest((d, answer) => {
       const win = d.webContents && BrowserWindow.fromWebContents(d.webContents);
+      const file = fileOf(d.url);
       const isIts =
         d.resourceType === 'mainFrame' &&
-        /^file:/i.test(d.url) &&
+        file !== null &&
         !!win?.key?.startsWith('map|') &&
-        at(win.key.slice('map|'.length)) === at(fileURLToPath(d.url));
+        at(win.key.slice('map|'.length)) === at(file);
       answer({cancel: !isIts});
     });
     its.setPermissionRequestHandler((_w, _what, answer) => {
@@ -1942,7 +1943,7 @@ function start() {
     win.webContents.setWebRTCIPHandlingPolicy('disable_non_proxied_udp');
     ready
       .then(() => {
-        if (!win.isDestroyed()) void win.loadFile(file);
+        if (!win.isDestroyed()) void win.loadURL(pageAddress(file));
       })
       .catch(failed);
   }

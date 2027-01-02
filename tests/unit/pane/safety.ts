@@ -3,7 +3,11 @@
 import {pathToFileURL} from 'node:url';
 import test from 'node:test';
 import {sure} from '../../../apps/shared/rules/sure.ts';
-import {isOwnPage} from '../../../apps/windows/own.page.ts';
+import {
+  fileOf,
+  isOwnPage,
+  pageAddress,
+} from '../../../apps/windows/own.page.ts';
 import {PANE, assert, fs, path, read} from '../../helpers/unit.kit.ts';
 
 /**
@@ -184,5 +188,40 @@ void test("no other page is taken for the pane's own", () => {
     '',
   ]) {
     assert.ok(!isOwnPage(url, HARD), url);
+  }
+});
+
+void test('a % in the name of a folder is written as one, in the address a page is loaded by', () => {
+  for (const name of ['a%41b', 'a%25b', 'a%b', '100%']) {
+    const pages = path.resolve(name, 'built');
+    const page = path.join(pages, 'main.html');
+    const map = path.resolve(name, 'kite.101', 'concept.map.html');
+    const url = pageAddress(page, {part: 'x y&z'});
+    assert.ok(isOwnPage(url, pages), url);
+    assert.equal(new URL(url).searchParams.get('part'), 'x y&z');
+    assert.equal(fileOf(pageAddress(map)), map);
+  }
+  // a%25b beside a%b: neither is taken for the other
+  const its = path.resolve('a%25b');
+  const beside = path.resolve('a%b');
+  assert.ok(!isOwnPage(pageAddress(path.join(its, 'main.html')), beside));
+  assert.ok(!isOwnPage(pageAddress(path.join(beside, 'main.html')), its));
+});
+
+void test('an address that leads to no file is refused, and never throws', () => {
+  for (const url of [
+    'file:///C:/100%/main.html',
+    'file:///C:/a/%2F.html',
+    'https://example.org/main.html',
+    'main.html',
+    '',
+  ]) {
+    assert.equal(fileOf(url), null, url);
+  }
+});
+
+void test("every page is loaded by an address that's made from its file, never by loadFile", () => {
+  for (const f of files('apps/windows', '.ts')) {
+    assert.doesNotMatch(read(f), /\.loadFile\(/, f);
   }
 });

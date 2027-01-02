@@ -1,19 +1,36 @@
-// Whether an address is that of one of the pane's own pages. Only such a page
-// is answered (ours, in main.ts), so this keeps every other page out.
+// The addresses of the pages the pane opens, and back. Only a page of the
+// pane's own is answered (ours, in main.ts), so isOwnPage keeps every other
+// page out.
 import path from 'node:path';
-import {fileURLToPath} from 'node:url';
+import * as querystring from 'node:querystring';
+import {fileURLToPath, pathToFileURL} from 'node:url';
+
+/**
+ * The address to load a page file by, with its query. Every sign in the path is
+ * written as an address needs it. Electron's loadFile leaves a % as it is, so
+ * from a folder with one in its name it finds no page, or another folder's.
+ */
+export const pageAddress = (file: string, query?: Record<string, string>) => {
+  const address = pathToFileURL(file);
+  if (query) address.search = querystring.stringify(query);
+  return address.href;
+};
+
+/** The file on this computer that an address leads to, or null if none. */
+export const fileOf = (url: string) => {
+  try {
+    return fileURLToPath(url);
+  } catch {
+    // such as one with a host, a %2F, or a % that begins no sign
+    return null;
+  }
+};
 
 /**
  * Whether the page at this address is in the folder of the pane's pages. The
  * file it leads to is compared, not the address as it's written, since one
  * file's address can be written in more than one way: Chromium leaves a ~ as it
- * is, and Node writes %7E. An address that leads to no file on this computer,
- * such as one with a host or a %2F, is no page of the pane's.
+ * is, and Node writes %7E.
  */
-export const isOwnPage = (url: string, pages: string) => {
-  try {
-    return fileURLToPath(url).startsWith(path.join(pages, path.sep));
-  } catch {
-    return false;
-  }
-};
+export const isOwnPage = (url: string, pages: string) =>
+  !!fileOf(url)?.startsWith(path.join(pages, path.sep));
