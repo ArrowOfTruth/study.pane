@@ -89,9 +89,11 @@ class Stopped(Case):
         self.instead(smoke.build_app, sign=mock.Mock())
         self.instead(smoke, released=mock.Mock(), build=mock.Mock())
         self.instead(smoke.tablet, out=smoke.tablet.out)
-        self.instead(smoke.tempfile, mkdtemp=lambda **_: str(self.folder))
+        self.instead(smoke.tempfile, tempdir=str(self.folder))
         self.instead(sys, argv=['install_update_uninstall.py'])
-        return smoke.main()
+        with self.assertRaises(SystemExit) as ended:
+            smoke.main()
+        return int(ended.exception.code or 0)
 
     def test_it_says_what_the_virtual_tablet_did(self) -> None:
         """One that stopped drawing didn't freeze."""

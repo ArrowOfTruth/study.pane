@@ -1,5 +1,6 @@
 """One folder for what the tests make for a while: whose it is, and what may go (temporary.py)."""
 
+import contextlib
 import os
 import shutil
 import stat
@@ -16,6 +17,11 @@ import run
 import standards
 import temporary
 from standins import Case, at_once
+
+
+def files(at: Path) -> list[Path]:
+    """Return every file in this folder."""
+    return [f for f in at.rglob('*') if f.is_file()]
 
 
 class Temporary(Case):
@@ -43,6 +49,61 @@ class Temporary(Case):
             with temporary.own() as inner:
                 self.assertEqual(inner, {**os.environ}, 'one that is started in it has the same')
         self.assertEqual(list((self.folder / temporary.ALL).iterdir()), [])
+
+    def left(self, code: int | str | None, *made: str) -> list[str]:
+        """Return what's left of a tablet's run that made these files and ended with this code."""
+        self.instead(os, environ={k: v for k, v in os.environ.items() if k != 'GITHUB_ACTIONS'})
+        with (
+            contextlib.suppress(SystemExit),
+            temporary.of_a_run('tablet', self.folder) as its,
+        ):
+            self.assertTrue((its / temporary.IN_USE).is_file())
+            for name in ('wksht.png', 'emulator.5580.log', 'study.pane.apk', 'line.1/0.json'):
+                (its / name).parent.mkdir(exist_ok=True)
+                (its / name).write_text('x')
+            for name in made:
+                (its / name).parent.mkdir(parents=True)
+                (its / name).write_text('x')
+            sys.exit(code)
+        at = self.folder / temporary.ALL
+        return sorted(f.relative_to(at).as_posix().partition('/')[2] for f in files(at))
+
+    def test_a_tablets_run_that_passed_leaves_nothing(self) -> None:
+        """Neither its pictures nor the app, and not the folder itself."""
+        for code in (0, None):
+            self.assertEqual(self.left(code), [])
+            self.assertEqual(list((self.folder / temporary.ALL).iterdir()), [])
+
+    def test_a_tablets_run_that_failed_leaves_its_logs_and_pictures(self) -> None:
+        """Never the app or the made-up courses."""
+        kept = ['emulator.5580.log', 'failed/lasso.try.1/why.txt', 'made.by', 'wksht.png']
+        made = ('failed/lasso.try.1/why.txt', 'made.up/test.999/a.pdf')
+        self.assertEqual(self.left(1, *made), kept)
+        self.assertEqual(self.left('no app')[0], kept[0], 'a word is an error too')
+
+    def test_a_failed_try_stays_when_it_passed_in_the_end(self) -> None:
+        """It can be a fault that shows only now and then."""
+        its = 'failed/lasso.try.1/why.txt'
+        self.assertEqual(self.left(0, its), [its, 'made.by'])
+
+    def test_what_is_held_is_said_and_the_rest_goes(self) -> None:
+        """A program that goes on after the run can have a file open: that stops nothing."""
+        self.instead(temporary, _take=lambda f: f.name != 'wksht.png' and take(f))
+        self.instead(time, sleep=lambda _: None)
+        take = self.take
+        self.assertEqual(self.left(0), ['made.by', 'wksht.png'])
+        self.assertIn('could be deleted', self.printed.getvalue())
+
+    take = staticmethod(temporary._take)  # noqa: SLF001 - the real one, for the test above
+
+    def test_on_githubs_computers_all_of_it_stays(self) -> None:
+        """The steps after it look for the logs and the pictures right in the temporary folder."""
+        os.environ['GITHUB_ACTIONS'] = 'true'
+        with temporary.of_a_run('tablet', self.folder) as its:
+            (its / 'wksht.png').write_text('x')
+        self.assertEqual(its.parent, self.folder)
+        self.assertTrue(its.name.startswith('tablet.tests.'))
+        self.assertTrue((its / 'wksht.png').is_file())
 
     def test_only_what_is_old_goes(self) -> None:
         """A run from today stays, and so does all that isn't in the tests' own folder."""

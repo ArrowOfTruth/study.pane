@@ -36,10 +36,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[3] / 'tests/helpers'))
 import build_app
 import standards
 import tablet as virtual
+import temporary
 from device import APP, ROOT, WKSHT, Frozen, adb, sh, shot, tablet, until
 from kit import AT, LINE, chapter, fresh, ink, leave, look, opened, pen, screen, stamps
 from repo import PANE, git
-from where import AWAY, made_by, utf8
+from where import AWAY, utf8
 
 HERE = AWAY / 'smoke'  # the last released version, and the key
 FIRST = 'Everything comes from your OneDrive. Sign in to begin.'
@@ -93,8 +94,8 @@ def released() -> Path:
         raise RuntimeError('No released version is in this copy of the code: git fetch --tags')
     kept = HERE / f'{tag}.apk'
     if not kept.exists():
-        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temporary:
-            code = Path(temporary) / 'pane'
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as its_own:
+            code = Path(its_own) / 'pane'
             packed = subprocess.run(
                 ['git', 'archive', tag], cwd=PANE, stdout=subprocess.PIPE, check=True
             ).stdout
@@ -102,7 +103,7 @@ def released() -> Path:
                 its.extractall(code, filter='data')
             lend(code)
             # every other version is newer than this
-            made = build('--version', '1', code=code, to=Path(temporary) / 'out')
+            made = build('--version', '1', code=code, to=Path(its_own) / 'out')
             HERE.mkdir(parents=True, exist_ok=True)
             for old in HERE.glob('v*.apk'):
                 old.unlink()
@@ -194,17 +195,21 @@ def tried(name: str, test: Callable[[], None]) -> bool:
     return not wrong
 
 
-def main() -> int:
-    """Do all of it. Return how it ended."""
+def main() -> None:
+    """Do all of it, and end with how it went."""
     a = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
     a.add_argument('--apk', type=Path)
     said = a.parse_args().apk
     given = said if isinstance(said, Path) else None
-    tablet.out = Path(tempfile.mkdtemp(prefix='tablet.tests.'))
-    made_by(tablet.out)
-    print(f'Pictures: {tablet.out}', flush=True)
+    with temporary.of_a_run('tablet') as tablet.out:
+        print(f'Pictures, until the run is over: {tablet.out}', flush=True)
+        sys.exit(go(given))
+
+
+def go(given: Path | None) -> int:
+    """Try all three on a virtual tablet. Return how it ended."""
     start = time.time()
     with ThreadPoolExecutor(1) as beside:  # while the virtual tablet starts
         apps = beside.submit(lambda: (released(), given or build(to=tablet.out / 'built')))
@@ -234,4 +239,4 @@ def main() -> int:
 
 if __name__ == '__main__':
     utf8()
-    sys.exit(main())
+    main()

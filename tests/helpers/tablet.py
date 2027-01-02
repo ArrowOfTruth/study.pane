@@ -22,7 +22,12 @@ was a test's own fault, only what's left has to run.
 Run it after changing the app, and before keeping a newer version of any library it's built with
 (updates.py). It takes about 15 minutes. --tablets 1 needs less memory (about 5 GB for each). It
 never uses a real tablet, your wkshts, or your progress. Pictures of the screen go in the folder it
-names. What it can't tell: how the pen feels, and whether a resting hand is ignored.
+names, which is gone after a run that passed (temporary.py): only failed tries stay, and after a
+run that failed also the logs and pictures. What it can't tell: how the pen feels, and whether a
+resting hand is ignored.
+
+A virtual tablet ends with its run, also when that is stopped from outside (goes_too.py), and a
+run stops one that an older run left on the port it takes.
 
 Needs the Android SDK in C:/Android with its emulator and a system image, and pymupdf and pillow.
 The virtual tablet is kept in C:/Android/pane.avd.
@@ -37,7 +42,6 @@ import shutil
 import socket
 import subprocess
 import sys
-import tempfile
 import time
 import traceback
 from collections.abc import Callable
@@ -63,6 +67,7 @@ sys.path[:0] = [
 import evidence  # noqa: E402 - found once the path above is set
 import failures  # noqa: E402 - found once the path above is set
 import passed_tests as tested  # noqa: E402 - found once the path above is set
+import temporary  # noqa: E402 - found once the path above is set
 from device import (  # noqa: E402 - found once the path above is set
     APP,
     FROZE,
@@ -171,7 +176,7 @@ from waits import (  # noqa: E402 - found once the path above is set
     waits_once,
     waits_rest,
 )
-from where import AWAY, DEV, EXE, made_by, sure  # noqa: E402 - found once the path above is set
+from where import AWAY, DEV, EXE, sure  # noqa: E402 - found once the path above is set
 from whole import spoken  # noqa: E402 - found once the path above is set
 from wksht import (  # noqa: E402 - found once the path above is set
     answers,
@@ -634,6 +639,7 @@ def share(
                     env={
                         **os.environ,
                         'PANE_LINE': str(line),
+                        'PANE_RUN': str(tablet.out / f'tablet.{port}'),
                         'PANE_EYES': str(eyes()),
                         'PANE_FAILED': str(failed),
                         'PANE_CONSOLE': str(tablet.out / f'emulator.{port}.log'),
@@ -794,9 +800,18 @@ def main() -> None:
         )
     if tablet.device and not tablet.device.startswith('emulator-'):
         sys.exit('only a virtual tablet: these tests remove files')
-    tablet.out = Path(tempfile.mkdtemp(prefix='tablet.tests.'))
-    made_by(tablet.out)
-    print(f'Pictures: {tablet.out}', flush=True)
+    if 'PANE_RUN' in os.environ:  # for one tablet of a run, which clears it
+        tablet.out = Path(os.environ['PANE_RUN'])
+        tablet.out.mkdir()
+        each(todo)
+        return
+    with temporary.of_a_run('tablet') as tablet.out:
+        print(f'Pictures, until the run is over: {tablet.out}', flush=True)
+        go(todo, kind, has_tests)
+
+
+def go(todo: list[FunctionType], kind: str, has_tests: bool) -> None:
+    """Run these tests, on virtual tablets of its own or on the one that's there."""
     if args.left:
         known = has_tests or tested.kept() is not None
         want = set(tested.left(kind)) if known else {t.__name__ for t in TESTS}

@@ -5,12 +5,13 @@ of another program is ever taken for it. windows.ts makes its own (run.folder.ts
 started for makes its temporary folders inside the run's, by TMP, TEMP, and TMPDIR.
 
 A virtual tablet's programs don't get that: some of them go on after the run, such as Android's
-adb, and hold what they have open there.
+adb, and hold what they have open there. A run on one has a folder here all the same (of_a_run).
 
 In each run's folder:
 
     made.by   which copy of the code made it (where.py), for clear.py
     in.use    open as long as the run goes on, with the number of its process
+    failed/   what's kept of each try that failed (failures.py)
 """
 
 import os
@@ -24,12 +25,13 @@ from contextlib import contextmanager
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'tools/common'))
-from where import made_by
+from where import MADE_BY, made_by
 
 ALL, IN_USE = 'pane.tests', 'in.use'
 NAMES = ('TMP', 'TEMP', 'TMPDIR')  # where a program makes its temporary files: each system's own
 GOES = '.goes'  # its name once it's sure that no run uses it
 A_DAY = 24 * 60 * 60
+FAILED, SAYS = 'failed', ('.png', '.log', '.txt')  # all that stays of a run that failed
 
 
 def runs(temp: Path) -> list[Path]:
@@ -147,3 +149,71 @@ def own(temp: Path | None = None) -> Generator[dict[str, str]]:
         (its / IN_USE).unlink(missing_ok=True)  # it's over, and this process isn't
         if not remove(its):
             print(f'Not all of {its} could be deleted. The next run does, once it is a day old.')
+
+
+def _take(at: Path) -> None:
+    """Delete this folder, file, or link. What can't be deleted now stays, as does a link's end."""
+    try:
+        if at.is_junction():
+            at.rmdir()
+        elif at.is_symlink() or not at.is_dir():
+            at.unlink(missing_ok=True)
+        else:
+            remove(at)
+    except OSError:
+        pass
+
+
+def _is_over(its: Path, passed: bool) -> None:
+    """Clear a run's folder: only each failed try stays, and its logs and pictures if it failed.
+
+    As it ends, Android's emulator starts a program that waits for 20 seconds, to end it if it
+    hangs. That one holds the log until then, so this tries for 30.
+    """
+    stays = {its / FAILED}
+    if not passed:
+        stays |= {f for f in its.iterdir() if f.suffix in SAYS and f.is_file()}
+    whose = its / MADE_BY
+    for _ in range(120):
+        if not (left := [f for f in its.iterdir() if f not in {*stays, whose}]):
+            break
+        for f in left:
+            _take(f)
+        time.sleep(0.25 * any(os.path.lexists(f) for f in left))
+    if left:
+        print(f'Not all of {its} could be deleted. A run does, once it is a day old.')
+    elif not any(f.exists() for f in stays):
+        whose.unlink(missing_ok=True)
+        its.rmdir()
+
+
+@contextmanager
+def of_a_run(what: str, temp: Path | None = None) -> Generator[Path]:
+    """Make the folder of a run that needs to look in it itself. Nothing of it stays if it passed.
+
+    It passed when it ends without an error, and with exit code 0. On GitHub's computers all of
+    it stays, in a folder right in the temporary one: the next step there takes the pictures and
+    logs, and the computer is gone after that.
+    """
+    at = temp or Path(tempfile.gettempdir())
+    if 'GITHUB_ACTIONS' in os.environ:
+        its = Path(tempfile.mkdtemp(prefix=f'{what}.tests.', dir=at))
+        made_by(its)
+        yield its
+        return
+    clear_old(at)
+    (at / ALL).mkdir(parents=True, exist_ok=True)
+    its = Path(tempfile.mkdtemp(prefix=f'{what}.', dir=at / ALL))
+    made_by(its)
+    passed = False
+    try:
+        with (its / IN_USE).open('w', encoding='ascii') as use:
+            use.write(str(os.getpid()))
+            use.flush()
+            yield its
+        passed = True
+    except SystemExit as e:
+        passed = e.code in (None, 0)
+        raise
+    finally:
+        _is_over(its, passed)
