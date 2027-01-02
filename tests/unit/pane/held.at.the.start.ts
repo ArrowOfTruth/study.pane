@@ -700,6 +700,32 @@ void test("the course's file can be read again just after it was looked at: it's
   assert.equal(shown(made(d)), 'two');
 });
 
+void test("the same as the pane closes: the course's file is written the next time, once what it had is known", async t => {
+  const d = folder(t);
+  await inBoth(d, 'one');
+  const safe = shut(t, 'notes.json');
+  const p = made(d);
+  const page = new Page(p);
+  const its = shut(t, `${C}.notes.json`);
+  const kept = page.type('two');
+  // it's let go while the pane's own file is written, after the look at it
+  let isLetGo = false;
+  afterMove = f => {
+    if (path.basename(f) !== 'notes.json.2') return;
+    afterMove = () => {};
+    its();
+    isLetGo = true;
+  };
+  p.saveNow();
+  afterMove = () => {};
+  assert.ok(isLetGo);
+  await kept;
+  safe();
+  const last = made(d);
+  await last.save();
+  assert.equal(shown(last), 'two');
+});
+
 void test('what was held shows, and is typed over, and then the power goes: it stays away', async t => {
   const d = folder(t);
   await new Page(made(d)).type('before');
