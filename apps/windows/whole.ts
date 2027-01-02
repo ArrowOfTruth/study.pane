@@ -27,6 +27,7 @@ const LONGEST = 250; // letters: Windows allows 259 to a path in most programs
 const OLD = 3_600_000; // ms: nothing is being written for an hour
 const TRIES = 5;
 const PAUSE = 40; // ms between two
+const TICKS = 100; // ms: some ticks of Windows' clock, and then some
 
 let count = 0;
 /** A place beside a file to write it first, which nothing ever had. */
@@ -205,10 +206,40 @@ const turn = (make: Make): Turn => {
     failed: reject,
   };
 };
-/** Which file is there: another one, or the same changed, is another. */
-function seen(f: string) {
+/** What a file is right now, to tell later whether it's still that one. */
+interface Look {
+  /** Which one is there: another, or the same changed, is another. */
+  readonly its: string;
+  /** What was in it, if its time alone can't say that. */
+  readonly data: Buffer | null;
+}
+/** What's in a file. null: a program lets nobody read it, so its time decides. */
+function within(f: string) {
+  try {
+    return fs.readFileSync(f);
+  } catch {
+    return null;
+  }
+}
+/**
+ * Look at a file before another is made in its place. Windows' clock goes on in
+ * ticks, mostly of 1 ms and at most of 16, and two writes within one leave the
+ * same time. So one that was written just now is read too, and any other isn't.
+ */
+function look(f: string): Look {
   const s = fs.statSync(f, {bigint: true, throwIfNoEntry: false});
-  return s ? `${s.ino} ${s.size} ${s.mtimeNs}` : '';
+  if (!s) return {its: '', data: null};
+  const isNew = Date.now() - Number(s.mtimeMs) < TICKS;
+  return {
+    its: `${s.ino} ${s.size} ${s.mtimeNs}`,
+    data: isNew ? within(f) : null,
+  };
+}
+/** Whether it's still as it was at that look. */
+function isSame(f: string, was: Look) {
+  const now = look(f);
+  if (now.its !== was.its) return false;
+  return !was.data || (now.data ?? within(f))?.equals(was.data) === true;
 }
 const AGAIN = 3; // times that another program may come in between
 
@@ -216,7 +247,7 @@ const AGAIN = 3; // times that another program may come in between
 async function tried(to: string, line: Line, its: Turn) {
   // all of this up to the first wait is one step
   const {others} = line;
-  const was = seen(to);
+  const was = look(to);
   const data = its.make();
   if (data === null) return true;
   fs.mkdirSync(path.dirname(to), {recursive: true});
@@ -226,7 +257,7 @@ async function tried(to: string, line: Line, its: Turn) {
     await settled(part);
     if (its.isOver) return true;
     // and this is one: nothing gets between the look and the move
-    if (line.others !== others || seen(to) !== was) return false;
+    if (line.others !== others || !isSame(to, was)) return false;
     moved(part, to);
   } finally {
     gone(part);

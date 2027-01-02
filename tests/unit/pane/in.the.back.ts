@@ -434,6 +434,36 @@ void test('another file put there in the same moment and of the same size is see
   assert.equal(fs.readFileSync(f, 'utf8'), '2.');
 });
 
+void test('another program writes twice within one tick of the clock: what it wrote last is seen, and a file from before is not read for that', async t => {
+  const d = folder(t);
+  const disk = slow(t);
+  const f = path.join(d, 'a.json');
+  // a time to come is as new as can be, however slow this computer is
+  const tick = new Date(Date.now() + 60_000);
+  const other = (x: string) => {
+    fs.writeFileSync(f, x);
+    fs.utimesSync(f, tick, tick);
+    return fs.statSync(f, {bigint: true});
+  };
+  const was = other('1');
+  const over = wholeLater(f, () => `${fs.readFileSync(f, 'utf8')}.`);
+  const part = await disk.next('a.json', true);
+  const now = other('2');
+  assert.deepEqual(
+    [now.ino, now.size, now.mtimeNs],
+    [was.ino, was.size, was.mtimeNs],
+    'nothing but what is in it says so',
+  );
+  part.go();
+  await disk.all(over);
+  assert.equal(fs.readFileSync(f, 'utf8'), '2.');
+  const before = new Date(Date.now() - 60_000);
+  fs.utimesSync(f, before, before);
+  const reads = t.mock.method(fs, 'readFileSync');
+  await disk.all(wholeLater(f, () => '3'));
+  assert.equal(reads.mock.callCount(), 0);
+});
+
 void test('however often it fails while you go on, what waits is one part, and is in one save at a time', async t => {
   const d = folder(t);
   const disk = slow(t);
