@@ -102,5 +102,53 @@
   "45626251899c3cc74d3174bb346cb0c2f0b65a08": {
     "says": "Take the book along when you turn the worksheet right after opening it, and the other way around",
     "why": "in words for whoever studies with it"
+  },
+  "4749a433379ba10d1fc4a5fbdb8da5d5b1a8fdbb": {
+    "says": "Don't ask which to keep of what you did on this computer itself",
+    "why": "plainer"
+  },
+  "a627dd7ff742c5aec0f530c4e6fefd75a23c0b06": {
+    "says": "Show what you did on both, when two computers have the same name",
+    "why": "plainer"
+  },
+  "8e513870053fe84f7533468ad4bf10eaf73c18ca": {
+    "says": null,
+    "why": "no released version had this fault: it came with 4749a43"
+  },
+  "1addd6683f9f360394b3b78fe06024d6a8d2accf": {
+    "says": null,
+    "why": "no released version had this fault: it came with a627dd7"
+  },
+  "58d728ba00988a4d62aa565dc40a68d7afdfd24a": {
+    "says": "Keep a copy for 30 days of what your progress or notes on this computer replace in OneDrive",
+    "why": "plainer"
+  },
+  "dc58ea93f53c8fe04d1be001835816791d117b56": {
+    "says": "Don't fetch a file again and again when OneDrive's list of files is late",
+    "why": "plainer"
+  },
+  "4aed4f54b6cc6a97035cef9747f3fe1b5548302d": {
+    "says": null,
+    "why": "no released version had this fault: it came with 58d728b"
+  },
+  "3b357dfe3fdfd7996273e5cdd765ee2e3eb9dddc": {
+    "says": "The main screen also works when the pane's folder has a ~, [, or ] in its name",
+    "why": "in words for whoever studies with it"
+  },
+  "085961812ffd444d9ff3675948d7e142e6c17553": {
+    "says": "Open pages and concept maps also from a folder with a % in its name",
+    "why": "in words for whoever studies with it"
+  },
+  "61867bf243a4e9a3956e556d5573d5cddf8e227e": {
+    "says": "A link on a map opens only files in your courses' folder",
+    "why": "in words for whoever studies with it"
+  },
+  "2240f5058e012a5fd8d4b3ab1a0c6130db02175a": {
+    "says": "Say in Settings when there's no place for the nightly copy",
+    "why": "in words for whoever studies with it"
+  },
+  "d0f76fcf0b81ed259db486e3361bea363258b433": {
+    "says": "Keep saying how many files the nightly copy misses while tonight's fails",
+    "why": "in words for whoever studies with it"
   }
 }
