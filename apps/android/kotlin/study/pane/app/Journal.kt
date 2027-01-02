@@ -89,6 +89,8 @@ internal class Journal(
 
     internal fun put() = JournalEntry.Put(marks)
 
+    internal fun again() = JournalEntry.Again(marks)
+
     internal fun gone() = JournalEntry.Gone(marks)
   }
 
@@ -142,6 +144,15 @@ internal class Journal(
     }
   }
 
+  /** Hears that something is back on its page, as Redo does it. It may be in here still. */
+  fun putAgain(marks: () -> List<JournaledMark>?) {
+    isAny = true
+    add {
+      val its = made { marks()?.takeIf { it.isNotEmpty() } }
+      if (its == null) unknown++ else wait(JournalEntry.Again(its))
+    }
+  }
+
   /**
    * Hears of a stroke as the pen is lifted, before it's on its page.
    *
@@ -176,7 +187,7 @@ internal class Journal(
   }
 
   private fun tellEarly() {
-    for (one in early) wait(one.put())
+    for (one in early) wait(one.again())
   }
 
   private fun add(what: () -> Unit) {
@@ -217,6 +228,9 @@ internal class Journal(
     } catch (e: Exception) {
       Log.e("pane", "the journal can't tell what that is", e)
       null
+    } catch (e: OutOfMemoryError) { // a save still has it, and the next may be smaller
+      Log.e("pane", "the journal has no memory left for that", e)
+      null
     }
 
   /**
@@ -228,9 +242,6 @@ internal class Journal(
   fun saved(file: PdfFingerprint, by: Any = this) {
     ask {
       if (by === owner) {
-    } catch (e: OutOfMemoryError) { // a save still has it, and the next may be smaller
-      Log.e("pane", "the journal has no memory left for that", e)
-      null
         wait(JournalEntry.Saved(file))
         write()
       }
@@ -349,6 +360,12 @@ internal class Journal(
     }
   }
 
+  private fun failed(e: Exception) {
+    // It's tried each second, and a disk stays full for long: said once
+    if (failure?.message != e.message) Log.e("pane", "the journal isn't written", e)
+    failure = e
+  }
+
   /** Does this on the thread, waits for it, and fails as it does. */
   private fun <T> ask(work: () -> T): T {
     val task = FutureTask {
@@ -360,12 +377,6 @@ internal class Journal(
       } finally {
         unwritten = waiting.size
       }
-  private fun failed(e: Exception) {
-    // It's tried each second, and a disk stays full for long: said once
-    if (failure?.message != e.message) Log.e("pane", "the journal isn't written", e)
-    failure = e
-  }
-
     }
     thread.execute(task)
     try {

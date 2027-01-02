@@ -75,6 +75,7 @@ internal class JournalFormatTest {
         JournalEntry.Moved(listOf(ink.look() to moved)),
         JournalEntry.Taken,
         JournalEntry.Saved(file),
+        JournalEntry.Again(listOf(ink)),
       )
     assertEquals(JournalContent.Header("kite.101/a b.wksht.pdf", file), read.header)
     assertEquals(all, read.entries.map { it.entry })
@@ -273,6 +274,11 @@ internal class JournalFormatTest {
         // saved
         "0000003005000000000001e240000001a3185c5000000102030405060708090a0b0c0d0e0f101112",
         "131415161718191a1b1c1d1e1fde5caf4f",
+        // told again
+        "0000007a060000000101000000034128000041a2000041f400004223000000000001ff1122333fc0",
+        "0000000000034128000041a200000041a0000041f000000141f40000422300000101000000057065",
+        "6e2032ff1122333fc000003dcccccd000000014128000041a2000000000000000000073f0000003e",
+        "800000bf800000fa0e13f0",
       )
   }
 }

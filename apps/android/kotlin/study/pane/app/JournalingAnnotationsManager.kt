@@ -42,6 +42,9 @@ private constructor(
 ) : PdfAnnotationsManager by real {
   /** What one step has put on the pages so far, or nothing when each is a step of its own. */
   private var step: List<KeyedPdfAnnotation>? = null
+
+  /** Whether all of that step was there before, and only comes back. */
+  private var isBack = true
   private var isQuiet = false
 
   /** How the pen made what comes next, where that's known. */
@@ -56,25 +59,33 @@ private constructor(
   override fun addAnnotation(annotation: PdfAnnotation): String {
     // The app puts everything else there in one of these ways, and tells what it is
     if (pen == null && step == null && !isQuiet) early = mark()
-    return real.addAnnotation(annotation).also { added(KeyedPdfAnnotation(it, annotation)) }
+    return real.addAnnotation(annotation).also {
+      added(KeyedPdfAnnotation(it, annotation), isBack = false)
+    }
   }
 
   override fun addAnnotation(keyedAnnotation: KeyedPdfAnnotation): String =
-    real.addAnnotation(keyedAnnotation).also { added(keyedAnnotation) }
+    real.addAnnotation(keyedAnnotation).also { added(keyedAnnotation, isBack = true) }
 
-  private fun added(stroke: KeyedPdfAnnotation) {
+  /** isBack: whether it had its key before, as what Redo puts back. */
+  private fun added(stroke: KeyedPdfAnnotation, isBack: Boolean) {
     val its = step
-    if (its != null) step = its + stroke else put(listOf(stroke))
+    if (its == null) {
+      put(listOf(stroke), isBack)
+    } else {
+      step = its + stroke
+      this.isBack = this.isBack && isBack
+    }
   }
 
-  private fun put(all: List<KeyedPdfAnnotation>) {
+  private fun put(all: List<KeyedPdfAnnotation>, isBack: Boolean) {
     since = since?.plusElement(all)
     if (isQuiet) return
     val how = pen
     val before = early
     pen = null
     early = null
-    journal?.put(before) {
+    val marks: () -> List<JournaledMark>? = {
       // On the journal's thread: a large pencil stroke has many thousands of points. It has one pen
       // for all its pieces, which the first one has
       val marks = all.mapIndexed { n, its ->
@@ -82,6 +93,7 @@ private constructor(
       }
       marks.filterNotNull().takeIf { it.size == marks.size }
     }
+    if (isBack) journal?.putAgain(marks) else journal?.put(before, marks)
   }
 
   override suspend fun removeAnnotation(annotationId: String): PdfAnnotation? =
@@ -148,12 +160,13 @@ private constructor(
   fun <T> together(work: () -> T): T {
     if (step != null) return work()
     step = emptyList()
+    isBack = true
     try {
       return work()
     } finally {
       val all = step.orEmpty()
       step = null
-      if (all.isNotEmpty()) put(all)
+      if (all.isNotEmpty()) put(all, isBack)
     }
   }
 

@@ -137,7 +137,7 @@ internal class JournalRoundsTest {
         if (disk.isEnded) throw e
       }
       if (meanwhile != null) {
-        if (random.nextBoolean()) journal.put { listOf(meanwhile) }
+        if (random.nextBoolean()) journal.putAgain { listOf(meanwhile) }
         page += meanwhile
       }
     }

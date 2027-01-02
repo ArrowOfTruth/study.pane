@@ -76,18 +76,42 @@ internal class JournalTest {
   }
 
   @Test
-  fun `what was told twice comes back once, and one that's only close to another comes back`() {
+  fun `what was told again comes back once, and one that's only close to another comes back`() {
     val pen = quickPen()
     val close = written(1).let { it.copy(bounds = it.bounds.copy(left = it.bounds.left + 0.001f)) }
     val journal = journal()
     journal.put { listOf(written(1, pen = pen)) }
-    journal.put { listOf(written(1)) }
+    journal.putAgain { listOf(written(1)) }
     journal.put { listOf(close) }
     journal.settle()
     assertEquals(
       listOf(listOf(written(1, pen = pen)), listOf(close)),
       begun().opened().entries.strokesToPutBack(emptyList()),
     )
+  }
+
+  @Test
+  fun `two that look the same to the last bit are two, also when one is told again`() {
+    val light = JournaledMark.Highlight(page = 0, boxes = listOf(written(2).bounds), color = 2)
+    val journal = journal()
+    repeat(2) { journal.put(journal.early { listOf(written(it)) }) { listOf(light) } }
+    journal.putAgain { listOf(light) }
+    journal.settle()
+    assertEquals(
+      listOf(listOf(light), listOf(light)),
+      begun().opened().entries.strokesToPutBack(emptyList()),
+    )
+  }
+
+  @Test
+  fun `one that's too large for the memory left keeps no other from the disk`() {
+    val journal = journal()
+    val early = journal.early { throw OutOfMemoryError("no room for it") }
+    journal.put(early) { throw OutOfMemoryError("no room for it") }
+    journal.write(2)
+    journal.settle()
+    assertEquals(1, journal.unknown)
+    assertEquals(listOf(2), begun().opened().numbers())
   }
 
   @Test

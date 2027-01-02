@@ -32,6 +32,7 @@ internal object JournalFormat {
   private const val MOVED = 3
   private const val TAKEN = 4
   private const val SAVED = 5
+  private const val AGAIN = 6
 
   private const val INK = 1
   private const val HIGHLIGHT = 2
@@ -61,6 +62,7 @@ internal object JournalFormat {
   fun entry(entry: JournalEntry): ByteArray =
     when (entry) {
       is JournalEntry.Put -> block(PUT) { all(entry.marks) { mark(it) } }
+      is JournalEntry.Again -> block(AGAIN) { all(entry.marks) { mark(it) } }
       is JournalEntry.Gone -> block(GONE) { all(entry.looks) { mark(it) } }
       is JournalEntry.Moved ->
         block(MOVED) {
@@ -168,6 +170,7 @@ internal object JournalFormat {
     held(bytes, block) {
       when (block.kind) {
         PUT -> JournalEntry.Put(all { mark() })
+        AGAIN -> JournalEntry.Again(all { mark() })
         GONE -> JournalEntry.Gone(all { mark() })
         MOVED -> JournalEntry.Moved(all { mark() to mark() })
         TAKEN -> JournalEntry.Taken

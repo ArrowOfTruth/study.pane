@@ -12,6 +12,12 @@ internal sealed interface JournalEntry {
   /** One thing that was written: a stroke, or all the pieces of a large pencil stroke. */
   data class Put(val marks: List<JournaledMark>) : JournalEntry
 
+  /**
+   * Something that's told once more, and is in here already unless a save has it: what wasn't on
+   * its page yet as a save took the pages, and what Redo puts back.
+   */
+  data class Again(val marks: List<JournaledMark>) : JournalEntry
+
   /** What went in one step, such as all that one rub erased, by how each looks. */
   data class Gone(val looks: List<JournaledMark>) : JournalEntry
 

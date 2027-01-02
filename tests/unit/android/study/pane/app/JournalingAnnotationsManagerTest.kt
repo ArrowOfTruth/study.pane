@@ -48,6 +48,8 @@ internal class JournalingAnnotationsManagerTest {
   private fun known(its: PdfAnnotation, pen: JournaledMark.Pen? = null) =
     checkNotNull(its.journaled(pen))
 
+  private fun again(vararg its: PdfAnnotation) = JournalEntry.Again(its.map { known(it) })
+
   private fun put(vararg its: PdfAnnotation) = JournalEntry.Put(its.map { known(it) })
 
   @Test
@@ -104,7 +106,10 @@ internal class JournalingAnnotationsManagerTest {
   @Test
   fun `a stroke that's put back by its key, as Redo does, is one again`() {
     manager.addAnnotation(KeyedPdfAnnotation("0_a", spot(at = 1f)))
-    assertEquals(listOf(put(spot(at = 1f))), entries())
+    manager.together {
+      for (at in listOf(2f, 3f)) manager.addAnnotation(KeyedPdfAnnotation("0_$at", spot(at)))
+    }
+    assertEquals(listOf(again(spot(at = 1f)), again(spot(at = 2f), spot(at = 3f))), entries())
   }
 
   @Test
