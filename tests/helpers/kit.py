@@ -190,6 +190,10 @@ def fresh(tool: str = 'PEN', **more: object) -> None:
     """Return the app as it is the first time, with the test's files and pens."""
     if sh('settings get global auto_time').strip() == '0':  # a test before this one set it
         right_clock()
+    if 'mInputShown=true' in sh('dumpsys input_method'):
+        # One that's up as the app ends can come up by itself in the tests after it (keyboard.py)
+        press('back')
+        until(lambda: 'mInputShown=true' not in sh('dumpsys input_method'), 'the keyboard gone')
     sh(
         f'am force-stop {APP}; rm -rf {KEPT} /data/data/{APP}/shared_prefs '
         f'/data/data/{APP}/files/onedrive* /data/data/{APP}/files/update '

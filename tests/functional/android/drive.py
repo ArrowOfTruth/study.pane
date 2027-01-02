@@ -1414,6 +1414,7 @@ def syncs() -> None:
         press('back')
         until(lambda: top() == 'WkshtActivity', 'the wksht again')
         press('back')
+        until(lambda: top() != 'WkshtActivity', 'the wksht closing', 90)  # seconds, as in leave()
         until(lambda: local() == m.get(WKSHT), 'the newer one, once it was closed', 40)
 
         m.line(False)  # both, while offline
