@@ -276,7 +276,8 @@ jobs:
         env:
           NAMES: '${{ matrix.its.names }}'
           PANE_AWAY: '${{ runner.temp }}/away'
-          PANE_GPU: lavapipe
+          PANE_GPU: "${{ contains(matrix.its.name, 'drawn with swangle') && 'swangle' || 'lavapipe' }}" # a trial (ticket 147)
+          PANE_TRIM: "${{ contains(matrix.its.name, 'old parts thrown away') && '1' || '' }}"
           PANE_SLOW: '3'
           TMPDIR: '${{ runner.temp }}/shots'
           PANE_SCREENS: '${{ runner.temp }}/screens'

@@ -575,6 +575,22 @@ def dump() -> str:
 memory.reads = dump
 
 
+def thrown_away() -> None:
+    """Have WebView throw away what it drew, as when memory runs low, and say what came of it."""
+    said = sh(f'am send-trim-memory {APP} RUNNING_CRITICAL 2>&1').strip()
+    its: object
+    try:
+        critical = ['Memory.simulatePressureNotification', {'level': 'critical'}]
+        its = [x.get('answers', x) for x in ask_page(critical)]
+    except (RuntimeError, ValueError, subprocess.TimeoutExpired) as e:
+        its = repr(e)
+    lines = [x for x in said.splitlines() if 'Exception:' in x] or ['sent']
+    print(f'  thrown away: {lines[0]}, {its}')
+
+
+memory.draws = thrown_away
+
+
 @timed('taps')
 def tap_at(x: int, y: int) -> None:
     """Tap this place on the screen."""

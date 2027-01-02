@@ -48,6 +48,8 @@ class Memory:
 
     # What Android reads on the screen. kit.py knows how
     reads: Callable[[], str] = staticmethod(lambda: '')
+    # Has WebView throw away what it drew before. kit.py knows how
+    draws: Callable[[], None] = staticmethod(lambda: None)
 
     def __init__(self) -> None:
         """Start with nothing."""
@@ -435,7 +437,11 @@ def shot(name: str | None = None) -> Image.Image:
         if os.environ.get(WHERE, ''):
             # Android's own message over the app goes away after about 4 seconds
             until(lambda: ' text=' not in messages(), "Android's message going away", 15)
-        steady(i, screen_now).save(to)
+        if os.environ.get('PANE_TRIM', ''):  # a trial (ticket 147)
+            memory.draws()
+            time.sleep(1)
+        now = screen_now() if os.environ.get('PANE_TRIM', '') else i
+        steady(now, screen_now).save(to)
         if os.environ.get(WHERE, ''):
             found[to] = places(memory.reads())
     return i
