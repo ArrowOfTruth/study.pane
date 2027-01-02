@@ -131,14 +131,18 @@ internal class History(private val model: EditableDocumentViewModel) {
   fun putBack(steps: List<List<JournaledMark>>): Exception? {
     val manager = manager()
     var wrong: Exception? = null
+    var lost = 0
     for (mark in steps.flatten()) {
       try {
         checkNotNull(manager).quietly { manager.addAnnotation(mark.annotation()) }
       } catch (e: Exception) {
         Log.e(TAG, "a stroke can't be put back", e)
         wrong = e
+        lost++
       }
     }
+    val words = "${steps.sumOf { it.size }} strokes, $lost couldn't be"
+    DeviceLog.say(kind = "put back", path = WkshtActivity.open(), words = words)
     return wrong
   }
 

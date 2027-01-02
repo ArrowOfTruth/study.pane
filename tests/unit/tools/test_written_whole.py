@@ -60,6 +60,7 @@ RIGHT = (
         'fs.appendFileSync(this.crash,',
         "in the pane's own folder, as it ends: there's no time for more",
     ),
+    ('LogDisk.kt', 'FileChannel.open(file.toPath()', LINE),
     ('Store.kt', 'part.writeText(text)', BESIDE),
     ('Store.kt', 'Files.move(', 'this is the one way itself'),
     ('Drive.kt', 'to.outputStream()', BESIDE),

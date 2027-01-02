@@ -1,5 +1,6 @@
 package study.pane.app
 
+import java.time.YearMonth
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
@@ -64,6 +65,8 @@ internal class RulesTest {
         "study.pane/cloud.sync/progress/devices/android/a.txt",
         "study.pane/cloud.sync/progress/devices/other/a.json",
         "study.pane/cloud.sync/tablet/link/at.other.json",
+        "study.pane/cloud.sync/logs/other/2027.03.txt",
+        "study.pane/cloud.sync/logs/android/notes.txt",
         "study.pane/cloud.sync/added/android.1/../../x",
         "study.pane/cloud.sync/added/files/android.1/../../x",
         "study.pane/cloud.sync/added/files/other.1/a.pdf",
@@ -81,6 +84,7 @@ internal class RulesTest {
       [
         "study.pane/cloud.sync/progress/devices/android/kite.101.json",
         "study.pane/cloud.sync/tablet/link/at.android.json",
+        "study.pane/cloud.sync/logs/android/2027.03.txt",
         "study.pane/cloud.sync/added/files/android.1/a.pdf",
         "kite.101/product/wkshts/lec/ch.03/a.wksht.pdf",
         "kite.101/product/notes/lec/2026.12.28/a.notes.pdf",
@@ -112,5 +116,32 @@ internal class RulesTest {
     isSo: Boolean,
   ) {
     assertEquals(isSo, Rules.into(at, name))
+  }
+
+  @ParameterizedTest
+  @CsvSource("2026.12, true", "2025.03, true", "2027.01, false", "2027.03, false", "2027.04, false")
+  fun `this month of a log and the two before it are kept`(month: String, isOver: Boolean) {
+    val path = "study.pane/cloud.sync/logs/android/$month.txt"
+    assertEquals(isOver, Rules.isOver(path, YearMonth.of(2027, 3)))
+  }
+
+  /** The computer takes an old one out of OneDrive. It never goes there again, and goes here. */
+  @Test
+  fun `an old log that's gone from OneDrive goes here too, and not before all of it was there`() {
+    val decide = { here: String, base: String?, there: String?, isOver: Boolean ->
+      Rules.decide(
+        here = here,
+        base = base,
+        there = there,
+        yours = true,
+        own = true,
+        over = isOver,
+      )
+    }
+    assertEquals(Rules.Act.DROP, decide("a", "a", null, true))
+    assertEquals(Rules.Act.UP, decide("b", "a", null, true))
+    assertEquals(Rules.Act.UP, decide("a", null, null, true))
+    assertEquals(Rules.Act.UP, decide("b", "a", "a", true))
+    assertEquals(Rules.Act.UP, decide("a", "a", null, false))
   }
 }

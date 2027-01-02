@@ -21,6 +21,8 @@ export function app() {
     // what's written is there, and is called failed all the same
     unsure: false,
     others: [] as DeviceFile[],
+    /** The notes that were said to have both texts. */
+    both: [] as string[],
   };
   const device: Omit<YoursDevice, 'stampOf'> = {
     name: () => 'tab',
@@ -35,6 +37,9 @@ export function app() {
     held: kind => its.waiting[kind] ?? '',
     hold: (kind, changes) => {
       its.waiting[kind] = changes;
+    },
+    both: (course, key) => {
+      its.both.push(`${course} ${key}`);
     },
     files: (course, ext) =>
       JSON.stringify([

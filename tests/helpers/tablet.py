@@ -84,6 +84,11 @@ from device import (  # noqa: E402 - found once the path above is set
     tablet,
     until,
 )
+from device_log import (  # noqa: E402 - found once the path above is set
+    log_ends,
+    log_syncs,
+    log_writing,
+)
 from drawn import (  # noqa: E402 - found once the path above is set
     cards_damaged_drawn,
     choice_drawn,
@@ -280,6 +285,9 @@ TESTS: list[FunctionType] = [
     recolors,
     downloads,
     costs,
+    log_ends,
+    log_writing,
+    log_syncs,
     mobile,
     shares,
     choice_drawn,
@@ -878,7 +886,10 @@ def one(t: FunctionType, name: int | str) -> bool:
     crash = ('FATAL EXCEPTION: ' in log and f'Process: {APP}' in log) or re.search(
         r'am_crash.*\b' + re.escape(APP), sh('logcat -b events -d -s am_crash:I')
     )  # the second: also one in native code, as in a library that draws
-    # one of the tests inside the app gives the guard that fault on purpose
+    # one of the tests inside the app ends it on purpose, once, and then reads the log
+    if t.__name__ == 'inside_throws' and log.count('FATAL EXCEPTION: ') == 1:
+        crash = None
+    # another gives the guard that fault on purpose
     given = t.__name__ == 'inside_unlikely'
     if not wrong and not given and 'picture had no size' in log:
         wrong = 'a page was gone to before its view had a size (Guard)'

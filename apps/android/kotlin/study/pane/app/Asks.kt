@@ -49,6 +49,7 @@ internal object Asks {
   /** Hears that something waits, or that it doesn't anymore. */
   @Synchronized
   fun waits(context: Context, path: String, on: Boolean) {
+    if (Rules.isLog(path)) return // it's nothing of yours, so no screen says that it waits
     val all = noted(context)
     if (path in all == on) return
     val now = if (on) all + path else all - path

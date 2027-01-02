@@ -171,6 +171,23 @@ void test('what one place took out stays out, unless it was typed on in the othe
   assert.equal(a.now(), b.now().replace('three', 'three!'));
 });
 
+void test('a note typed in two places at once is said for the log, once, and no other', () => {
+  const t = app();
+  const clock = ticks();
+  const a = place(t, clock, false);
+  a.type('alpha');
+  a.save();
+  const b = place(t, clock, false);
+  b.type(' bravo');
+  b.save();
+  assert.deepEqual(t.both, []); // made from the other
+  a.type('charlie', 1);
+  a.save();
+  assert.deepEqual(t.both, [`${C} ${DAY}`]);
+  a.page.keep('notes', C); // nothing new
+  assert.deepEqual(t.both, [`${C} ${DAY}`]);
+});
+
 void test('what is taken out or put right in one place stays so, when only that one is typed in', () => {
   const t = app();
   const clock = ticks();

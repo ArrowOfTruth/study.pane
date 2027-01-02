@@ -1,5 +1,7 @@
 package study.pane.app
 
+import java.time.YearMonth
+
 /** Which files sync, which way, and what to do with each. */
 internal object Rules {
   private const val PANE = "study.pane"
@@ -13,6 +15,14 @@ internal object Rules {
 
   /** What another app shared with this one (ShareActivity). */
   const val ADDED: String = "$SYNC/added/files/"
+
+  /** What went wrong on each device, a folder for each, and a file for each month (DeviceLog). */
+  const val LOGS: String = "$SYNC/logs/"
+
+  /** How many months of it are kept. */
+  private const val MONTHS = 3
+  private const val YEAR = 12
+  private val LOG = Regex("""\Q$LOGS\E[^/]+/(\d{4})\.(\d\d)\.txt""")
 
   /** Whether everything in a folder there is for this one. */
   private val COURSE =
@@ -39,14 +49,21 @@ internal object Rules {
    * Says what to do, from the check values of a file here, there, and when they were last the same.
    *
    * There's none where it isn't there. Yours: something you make here. Own: only this device ever
-   * writes it.
+   * writes it. Over: it's a log that's too old to be kept (isOver).
    */
-  fun decide(here: String?, base: String?, there: String?, yours: Boolean, own: Boolean): Act =
+  fun decide(
+    here: String?,
+    base: String?,
+    there: String?,
+    yours: Boolean,
+    own: Boolean,
+    over: Boolean = false,
+  ): Act =
     when {
       here == null -> if (there == null) Act.FORGET else Act.DOWN
       here == there -> Act.SAME
       !yours -> if (there == null) Act.DROP else Act.DOWN
-      own -> Act.UP
+      own -> if (over && there == null && here == base) Act.DROP else Act.UP
       base == null -> if (there == null) Act.UP else Act.ASK
       here == base -> if (there == null) Act.DROP else Act.DOWN
       there == base -> Act.UP
@@ -56,11 +73,27 @@ internal object Rules {
   /**
    * Says whether only this device ever writes it.
    *
-   * That's its own progress, and its address, for the vid on the computer to reach it (Follow).
+   * That's its own progress, its log, and its address, for the vid on the computer to reach it
+   * (Follow).
    */
   fun own(path: String): Boolean =
     path.startsWith("${Store.MINE}${Store.device()}/") && path.endsWith(".json") ||
+      path.startsWith("$LOGS${Store.device()}/") && isLog(path) ||
       path == "${Follow.LINK}/at.${Store.device()}.json"
+
+  /** Says whether it's a month of a device's log. */
+  fun isLog(path: String): Boolean = path.matches(LOG)
+
+  /**
+   * Says whether it's a month of a log that's older than what's kept.
+   *
+   * The computer takes it out of OneDrive, and then it goes here too. Without this, a device would
+   * put its own back there.
+   */
+  fun isOver(path: String, now: YearMonth = YearMonth.now()): Boolean {
+    val (year, month) = LOG.matchEntire(path)?.destructured ?: return false
+    return year.toInt() * YEAR + month.toInt() <= now.year * YEAR + now.monthValue - MONTHS
+  }
 
   /**
    * Says whether another app shared it with this one.

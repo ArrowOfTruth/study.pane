@@ -164,6 +164,10 @@ function own(kind: string, course: string) {
   if (waits) kindOf(kind).join(d, waits, device.name());
   return d;
 }
+/** A kind's file, when that's the typed notes. */
+const notesIn = (kind: string, d: unknown) =>
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- 'notes' reads its own kind of file (notebook.ts)
+  kind === 'notes' ? (d as NotesFile) : null;
 /** A typed note as this device has it by now, or nothing when it can't be read. */
 function noteNow(course: string, key: string): Note | undefined {
   try {
@@ -198,6 +202,7 @@ function keep(kind: string, course: string, change?: unknown) {
     }
     if (!waits) return ''; // it was damaged, and is kept aside
     const d = written(kind, course);
+    const was = {...notesIn(kind, d)?.notes};
     its.join(d, waits, device.name());
     if (
       !device.keep(
@@ -206,6 +211,9 @@ function keep(kind: string, course: string, change?: unknown) {
       )
     ) {
       throw new Error("the file can't be written");
+    }
+    for (const n of notebook.bothIn(was, notesIn(kind, d))) {
+      device.both(course, n.key, n.at);
     }
     if (were) hold(kind, course);
     (unsent[kind] ??= new Set()).add(course);
@@ -233,6 +241,10 @@ export const keptHere = {
     }
     unsent[kind]?.clear();
     return wrong;
+  },
+  /** Say that a note was typed in two places at once, and both texts show. */
+  both: (course: string, key: string, at: number) => {
+    device.both(course, key, at);
   },
   /** What of this kind waits to be written, or nothing. */
   waits: (kind: string) => device.held(kind),

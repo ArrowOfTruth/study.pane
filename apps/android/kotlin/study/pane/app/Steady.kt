@@ -117,6 +117,8 @@ internal class Steady(private val real: SandboxedPdfDocument) : EditablePdfDocum
       turn.withLock {
         // The one way to see on a tablet how often it happens (adb logcat -s pane)
         Log.w("pane", "what reads the PDF has ended. Steps since the last save: ${steps.size}")
+        val words = "${steps.size} steps waited"
+        DeviceLog.say(kind = "pdf ended", path = WkshtActivity.open(), words = words)
         var tries = 0
         while (isGone()) {
           if (tries++ == TRIES || isOften()) throw IOException(ENDS)

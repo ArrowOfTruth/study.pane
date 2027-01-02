@@ -23,7 +23,11 @@ const [course, key] = decodeURIComponent(location.hash.slice(1)).split('|') as [
   string,
   string,
 ];
-const read = () => notebook.gather(keptHere.files('notes', course)).notes[key];
+const read = () => {
+  const n = notebook.gather(keptHere.files('notes', course)).notes[key];
+  if (n?.both) keptHere.both(course, key, n.at); // on two devices
+  return n;
+};
 // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- only the editor is on this page, and it reads no more of a note than this (editor.ts)
 editor.begin({
   c: {code: course},

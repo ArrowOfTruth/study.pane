@@ -6,10 +6,13 @@ import android.os.Bundle
 
 /**
  * Tells Live whether any screen of the app is in front, and says there what went on without one.
+ *
+ * It also begins the device's log, before anything else can go wrong.
  */
 internal class App : Application() {
   override fun onCreate() {
     super.onCreate()
+    DeviceLog.begin(this)
     registerActivityLifecycleCallbacks(Front())
   }
 
@@ -28,7 +31,9 @@ internal class App : Application() {
       if (count == 0) Live.front(this@App, false)
     }
 
-    override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) = Unit
+    override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) {
+      DeviceLog.opened()
+    }
 
     override fun onActivityStarted(activity: Activity) = Unit
 

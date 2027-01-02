@@ -282,6 +282,7 @@ internal class Saves(private val desk: Desk, private val ground: Ground) {
     isUnsaved = false
     isOwing = false
     failure = null
+    DeviceLog.worked(what = "save", path = paper.path)
     firstInk = 0
     calm()
     if (!desk.isCopy && !paper.isFresh) {
@@ -320,6 +321,7 @@ internal class Saves(private val desk: Desk, private val ground: Ground) {
   /** Hears that it didn't work: says so, and tries again after a pause. */
   fun failed(error: Throwable) {
     Log.e(TAG, "not saved", error)
+    DeviceLog.failed(what = "save", path = desk.paper.path, error = error)
     failure = error
     isWriting = false
     firstInk = SystemClock.uptimeMillis()

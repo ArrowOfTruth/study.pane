@@ -250,6 +250,8 @@ internal class Inside : Instrumentation() {
         "sharing" to { on -> Sharing(on).run() },
         "writing" to { on -> Writing(on).run() },
         "between" to { on -> Between(on).run() },
+        "logged" to { on -> Logged(on).saves() },
+        "throws" to { on -> Logged(on).throws() },
         "setting" to { on -> Setting(on).run() },
         "late" to { on -> Late(on).run() },
         "soon" to { on -> Late(on).soon() },

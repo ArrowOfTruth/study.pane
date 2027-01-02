@@ -142,7 +142,11 @@ internal class WkshtActivity : AppCompatActivity() {
         }
       main.post {
         if (!isFinishing && !isDestroyed) {
-          its.why?.let { Opener.say(this, "NOT SAVED: $it") }
+          its.why?.let { why ->
+            Opener.say(this, "NOT SAVED: $why")
+            val words = "its journal, ${LogWords.clean(why)}"
+            DeviceLog.say(kind = "set aside", path = paper.path, words = words)
+          }
           lacks = its.entries
           then()
         }

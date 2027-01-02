@@ -74,6 +74,8 @@ internal class Waits(private val folder: File, private val disk: Disk) {
       val what = now.getString(of)
       val one = all[key]
       if (one?.what == what) continue
+      // a page couldn't use it. `of` says which it was, and nothing of what's in it
+      if (kind == DAMAGED) aside("what waited and is damaged: $of")
       all[key] = One(one?.file ?: next(), what, isKept = false)
       isNew = true
     }
@@ -152,15 +154,21 @@ internal class Waits(private val folder: File, private val disk: Disk) {
       } catch (e: IOException) {
         isAllRead = false
         Log.e("pane", "what waits in ${file.name} can't be read", e)
+        aside("${file.name} of what waits: it can't be read")
       } catch (e: JSONException) {
         isAllRead = false
         Log.e("pane", "what waits in ${file.name} can't be read", e)
+        aside("${file.name} of what waits: it can't be read")
       }
     }
     if (!isAllRead) {
       for (key in out.keys.filter { it.kind == TAKEN }) out.remove(key)?.let { left += it.file }
     }
     return out
+  }
+
+  private fun aside(what: String) {
+    DeviceLog.say(kind = "set aside", words = what)
   }
 
   private companion object {
@@ -171,5 +179,6 @@ internal class Waits(private val folder: File, private val disk: Disk) {
     // what the pages call them (apps/android/page/tablet.ts)
     const val PROGRESS = "progress"
     const val TAKEN = "taken"
+    const val DAMAGED = "damaged"
   }
 }

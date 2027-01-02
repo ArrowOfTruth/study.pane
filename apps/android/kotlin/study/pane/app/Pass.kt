@@ -96,6 +96,7 @@ internal class Pass(private val context: Context) {
     val newer = Asks.take(context, work.asks)
     if (newer.any { it != WkshtActivity.open() }) isAgain = true
 
+    work.up.sortBy(Rules::isLog) // it sorts false before true, and keeps the rest in order
     work.up.forEachIndexed { i, path -> // what you wrote goes first
       Sync.tell("Uploading: ${i + 1} of ${work.up.size}.")
       send(path)
@@ -181,6 +182,7 @@ internal class Pass(private val context: Context) {
         there = item?.hash,
         yours = isYours,
         own = Rules.own(path),
+        over = Rules.isOver(path),
       )
     if (act == Rules.Act.ASK && here != null) {
       // From here on the network can go away, or the app can end, at any moment

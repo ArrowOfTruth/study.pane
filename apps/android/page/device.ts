@@ -38,6 +38,11 @@ export interface YoursDevice {
   readonly held: (kind: string) => string;
   /** Has that wait, for every page, until it's written. '': nothing does. */
   readonly hold: (kind: string, changes: string) => void;
+  /**
+   * Hears that a note was typed in two places at once, and has both texts. at:
+   * when, in ms. Only that it happened goes in the device's log.
+   */
+  readonly both: (course: string, key: string, at: number) => void;
 }
 
 /** The main screen's, and a part's own screen (MainActivity.kt). */

@@ -436,6 +436,16 @@ function twice(a: Note, b: Note, me: string): Note {
   );
 }
 /**
+ * The notes that have more than one text from now on, each typed without the
+ * other, with their times. was: every note before that.
+ */
+const bothIn = (was: NotesFile['notes'], d: NotesFile | null) =>
+  Object.entries(d?.notes ?? {}).flatMap(([key, n]) => {
+    const old = was[key];
+    const isNew = pieces(n).length > 1 && (!old || pieces(old).length < 2);
+    return isNew ? [{key, at: n.at}] : [];
+  });
+/**
  * What a page has of a note: as it last read it or put it there. kept: when it
  * last put it there, or 0.
  */
@@ -633,6 +643,7 @@ export {
   sum,
   news,
   best,
+  bothIn,
   gather,
   markdown,
   place,

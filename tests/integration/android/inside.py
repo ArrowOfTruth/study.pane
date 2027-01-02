@@ -8,12 +8,13 @@ that's broken, a save that fails. Part of tablet.py, which runs them.
 """
 
 import json
+import re
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor, wait
 from types import FunctionType
 
 from device import APP, FILM, KEY, ROOT, SAID, Frozen, adb, push, timed, until
-from kit import kept, movie, sh
+from kit import LOGS, begin, kept, logged, movie, sh
 
 LINES = [
     [1, 9, 'The flyer holds the reel, and the wind', 1],
@@ -113,7 +114,28 @@ def begun() -> None:
     """Have the app open once: it needs nothing more."""
 
 
+def crashes(name: str) -> FunctionType:
+    """Make the test that ends the app with an error nobody catches, and then reads its log."""
+
+    def run() -> None:
+        begin()
+        said = there(name)
+        assert 'Process crashed' in said, said
+        assert not logged('crash'), 'it wrote more than one short file as it ended'
+        begin()
+        (its,) = logged('crash')
+        assert 'IllegalStateException at study.pane.app.Logged' in its, its
+        assert re.search(r'\(SourceFile:\d+\)', its), its  # so the built app calls each file
+        assert any(': CRASH' in x for x in logged('ended')), logged('ended')
+        assert 'typed' not in sh(f'cat {LOGS}/*/*.txt'), 'the log has what the error says'
+
+    run.__name__ = f'inside_{name}'
+    run.__doc__ = 'End the app with an error. The log says where, and never what it says.'
+    return run
+
+
 INSIDE = [
+    crashes('throws'),
     *(test(name, film) for name in ('alone', 'film', 'docked', 'docked_vid', 'turned', 'quiet')),
     test('called', called, over),
     *(
@@ -123,7 +145,10 @@ INSIDE = [
     *(test(name, begun) for name in ('shapes', 'even', 'redoing', 'saving')),
     *(test(name, begun) for name in ('lending', 'listing')),
     *(test(name, begun) for name in ('fingers', 'showing', 'parting')),
-    *(test(name, begun) for name in ('hearing', 'toolbox', 'unlikely', 'between', 'setting')),
+    *(
+        test(name, begun)
+        for name in ('hearing', 'toolbox', 'unlikely', 'between', 'setting', 'logged')
+    ),
     *(
         test(name, begun)
         for name in (

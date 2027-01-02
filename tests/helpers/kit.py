@@ -194,7 +194,7 @@ def fresh(tool: str = 'PEN', **more: object) -> None:
         f'am force-stop {APP}; rm -rf {KEPT} /data/data/{APP}/shared_prefs '
         f'/data/data/{APP}/files/onedrive* /data/data/{APP}/files/update '
         f'/data/data/{APP}/files/unsaved /data/data/{APP}/files/journal '
-        f'/data/data/{APP}/files/waits '
+        f'/data/data/{APP}/files/waits /data/data/{APP}/files/log '
         f'/data/data/{APP}/cache/* /data/data/{APP}/app_webview*'
     )  # the last: what the main screen folded out
 
@@ -646,6 +646,28 @@ def leave(path: str = WKSHT) -> pymupdf.Document:
         # busy tablet
     )
     return saved(path)
+
+
+LOGS = f'{ROOT}/study.pane/cloud.sync/logs'  # a folder for each device, with a file for each month
+LOG_LINE = r'\d{4}\.\d\d\.\d\d \d\d:\d\d:\d\d [+-]\d{4} \| [^|]+ \| ([^|]+) \| (.*)'
+
+
+def logged(kind: str) -> list[str]:
+    """Return the words of each line of this kind in the device's log. Every line is whole."""
+    out: list[str] = []
+    for line in sh(f'cat {LOGS}/*/*.txt 2>/dev/null; true').splitlines():
+        m = re.fullmatch(LOG_LINE, line)
+        assert m, f'this is no line of a log: {line}'
+        if m[1] == kind:
+            out.append(str(m[2]))
+    return out
+
+
+def begin() -> None:
+    """Open the main screen in an app that was ended, and wait until the log says so."""
+    was = len(logged('started'))
+    sh(f'am start -W -n {APP}/.MainActivity')
+    until(lambda: len(logged('started')) == was + 1, 'that the app started, in the log')
 
 
 class DroppedError(Exception):

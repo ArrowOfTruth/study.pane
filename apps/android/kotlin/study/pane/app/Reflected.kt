@@ -261,7 +261,9 @@ internal enum class Reflected(
 
   /** Writes down that it's missing, once for each start of the app. */
   private fun say(why: Exception) {
-    if (!isSaid.getAndSet(true)) Log.e("pane", lacks, why)
+    if (isSaid.getAndSet(true)) return
+    Log.e("pane", lacks, why)
+    DeviceLog.say(kind = "name missing", words = toString())
   }
 
   override fun toString(): String = listOfNotNull(type, field ?: method).joinToString(".")

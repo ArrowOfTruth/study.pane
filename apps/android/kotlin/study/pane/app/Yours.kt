@@ -69,6 +69,12 @@ internal open class Yours(protected val activity: Activity) {
     if (waits(activity).hold(kind, changes) && kind == NOTES) others()
   }
 
+  /** Hears that a note was typed in two places at once, and that both texts are in it. */
+  @JavascriptInterface
+  fun both(course: String, key: String, at: Double) {
+    DeviceLog.both(course, key, at.toLong())
+  }
+
   /** Has the other places show what was kept from here, or waits to be. */
   protected open fun others() {}
 
