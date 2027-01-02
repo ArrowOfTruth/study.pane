@@ -15,6 +15,7 @@ Reason: it corrects what could be lost: the copy of OneDrive's version could be 
 
 ### Fixed
 
+- notes: A file that another program holds for good is tried again quietly
 - notes: A note isn't there twice after another program held its file
 - progress: The version before can read all of what's kept on this computer
 - backup: The nightly copy has what shows as saved, or says that it doesn't
