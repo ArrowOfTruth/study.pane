@@ -93,11 +93,12 @@ void test('it is on the disk before it is moved into its place, and then its nam
   const {open} = fs.promises;
   const opened: string[] = [];
   t.mock.method(fs.promises, 'open', async (f: string, how: string) => {
-    opened.push(OURS.test(f) ? 'waited' : f);
+    assert.match(path.basename(f), OURS, 'never the file itself');
+    opened.push(f.startsWith(`${to}.name.`) ? 'named' : 'waited');
     return open(f, how);
   });
   assert.equal(await copied(from, to), true);
-  assert.deepEqual(opened, ['waited', to]);
+  assert.deepEqual(opened, ['waited', 'named']);
 });
 
 void test("when its name can't be waited for, that's said, unless it's only open just then", async t => {
@@ -114,7 +115,7 @@ void test("when its name can't be waited for, that's said, unless it's only open
       return openSync(f, how);
     });
     t.mock.method(fs.promises, 'open', async (f: string, how: string) => {
-      if (f === to) throw error(code);
+      if (f.startsWith(`${to}.name.`)) throw error(code);
       return open(f, how);
     });
   };
@@ -276,36 +277,36 @@ void test(
       p.kept.progress.keepIn(here);
       return p;
     };
-    const does = (p: Progress, id: string) => {
-      assert.equal(p.kept.progress.keep(C, {id, patch: {done: at}}), '');
+    const does = async (p: Progress, id: string) => {
+      assert.equal(await p.kept.progress.keep(C, {id, patch: {done: at}}), '');
     };
     const first = made();
-    does(first, 'a');
-    assert.deepEqual(first.save(), []);
+    await does(first, 'a');
+    assert.deepEqual(await first.save(), []);
     assert.ok(!fs.existsSync(here), 'nothing waits, so nothing is kept twice');
     const close = await heldOpen(t, first.file(C));
-    does(first, 'b');
-    assert.match(first.save().join('\n'), /^kite\.101\.json: /);
+    await does(first, 'b');
+    assert.match((await first.save()).join('\n'), /^kite\.101\.json: /);
     // the pane is closed, and opened again: it's all still there
     const second = made();
     assert.ok(second.busy);
     assert.ok(done(second, 'a') && done(second, 'b'));
-    assert.equal(second.save().length, 1);
+    assert.equal((await second.save()).length, 1);
     await close();
-    assert.deepEqual(second.save(), []);
+    assert.deepEqual(await second.save(), []);
     assert.deepEqual(fs.readdirSync(here), []);
     const third = made();
     assert.ok(!third.busy);
     assert.ok(done(third, 'a') && done(third, 'b'));
     // and when that can't be kept either, both are said
     const again = await heldOpen(t, first.file(C));
-    does(third, 'c');
+    await does(third, 'c');
     fs.rmSync(here, {recursive: true});
     fs.writeFileSync(here, 'a file, where the folder should be');
-    assert.equal(third.save().length, 2);
+    assert.equal((await third.save()).length, 2);
     await again();
     fs.rmSync(here);
-    assert.deepEqual(third.save(), []);
+    assert.deepEqual(await third.save(), []);
   },
 );
 

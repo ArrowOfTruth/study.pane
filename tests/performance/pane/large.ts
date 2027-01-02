@@ -23,6 +23,31 @@ const took = <T>(f: () => T): [number, T] => {
   const v = f();
   return [Number(process.hrtime.bigint() - t) / 1e6, v];
 };
+/**
+ * The longest that nothing else gets its turn until this is done: that's how
+ * long the windows take no key. What the disk takes isn't in it.
+ */
+const held = async <T>(f: () => Promise<T>): Promise<[number, T]> => {
+  let worst = 0;
+  let isOver = false;
+  let last = performance.now();
+  const over = f().finally(() => {
+    isOver = true;
+  });
+  const look = () => {
+    worst = Math.max(worst, performance.now() - last);
+    last = performance.now();
+  };
+  look();
+  // oxlint-disable-next-line eslint/no-unmodified-loop-condition -- it's over once f() is
+  while (!isOver) {
+    await new Promise(resolve => {
+      setImmediate(resolve);
+    });
+    look();
+  }
+  return [worst, await over];
+};
 
 void test('60,000 answers to 2,000 flashcards are worked out in under 2 seconds', () => {
   const lines = Array.from({length: 60_000}, (_, n): cards.Answer => [
@@ -46,7 +71,7 @@ void test('60,000 answers to 2,000 flashcards are worked out in under 2 seconds'
   assert.ok(ready < 500, `what is ready: ${Math.round(ready)} ms`);
 });
 
-void test('three devices with 5,000 things done on each are put together in under 2 seconds, and one more is saved in under 1', t => {
+void test('three devices with 5,000 things done on each are put together in under 2 seconds, and one more is saved while the windows are held up for under 1', async t => {
   const dir = folder(t);
   const at = Date.now() - DAY;
   for (const [d, dev] of ['one', 'two', 'three'].entries()) {
@@ -84,9 +109,24 @@ void test('three devices with 5,000 things done on each are put together in unde
   assert.equal(done, 7000);
   assert.ok(ms + each < 2000, `${Math.round(ms + each)} ms`);
   p.change(C, 'vid:1', {done: null});
-  const [save, wrong] = took(() => p.save());
+  // the disk has what's in it, and its name, before it's said to be saved
+  let waited = 0;
+  const {open} = fs.promises;
+  t.mock.method(fs.promises, 'open', async (...a: Parameters<typeof open>) => {
+    const file = await open(...a);
+    const sync = file.sync.bind(file);
+    file.sync = async () => {
+      await sync();
+      waited++;
+    };
+    return file;
+  });
+  const [save, [wrong, had]] = await held(async () =>
+    p.save().then(no => [no, waited] as const),
+  );
   assert.deepEqual(wrong, []);
-  assert.ok(save < 1000, `saving: ${Math.round(save)} ms`);
+  assert.ok(had >= 2, `said after ${had} waits for the disk`);
+  assert.ok(save < 1000, `the windows stood still: ${Math.round(save)} ms`);
   assert.ok(fs.statSync(p.file(C)).size > 5e5);
 });
 

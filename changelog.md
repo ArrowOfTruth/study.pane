@@ -15,6 +15,13 @@ Reason: it corrects what could be lost: the copy of OneDrive's version could be 
 
 ### Fixed
 
+- progress: The version before can read all of what's kept on this computer
+- backup: The nightly copy has what shows as saved, or says that it doesn't
+- What you choose at the first start is kept, though you close it right away
+- syncing: Signing out says so when it couldn't be done
+- Windows starts the pane, or not, in the same step as Settings shows it
+- The windows go on while the disk takes what you did
+- progress: Count a sitting once, also when it's put in the file twice
 - Count a held hotkey once while another program takes one
 - android: Keep each text in a note once, wherever the app ends
 - android: Let go of what was written, also when the disk refuses at first

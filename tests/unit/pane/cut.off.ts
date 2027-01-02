@@ -19,9 +19,10 @@ const WRITER = `import { Progress } from '${pathToFileURL(path.join(PANE, 'apps/
 const p = new Progress(dir, 'one'); for (const k of Object.values(p.kept)) k.keepIn(here);
 for (let n = 1; ; n++) {
   p.change('${C}', 'vid:' + n, { done: new Date().toISOString() });
-  const typed = p.kept.notes.keep('${C}', { key: 'lec/2027-01-19', last: 0, note: { html: '<div>' + 'line '.repeat(2000) + n + '</div>', at: n, saw: {} } });
-  if (!typed) process.stdout.write('typed ' + n + '\\n');
-  if (n % 3 === 0 && !p.save().length) process.stdout.write('saved ' + n + '\\n');
+  p.kept.notes.keep('${C}', { key: 'lec/2027-01-19', last: 0, note: { html: '<div>' + 'line '.repeat(2000) + n + '</div>', at: n, saw: {} } }).then(wrong => { if (!wrong) process.stdout.write('typed ' + n + '\\n'); });
+  // you go on while the disk takes it: some of it is never waited for here
+  if (n % 3 === 0) p.save().then(wrong => { if (!wrong.length) process.stdout.write('saved ' + n + '\\n'); });
+  await new Promise(r => setTimeout(r, n % 7));
 }`;
 
 void test(
@@ -87,7 +88,7 @@ void test(
         note && Number(sure(/(\d+)<\/div>/.exec(note.html)?.[1])) >= typed,
         `typed up to ${typed}, and there is only ${String(note?.html.slice(-20))}`,
       );
-      assert.deepEqual(now.save(), [], 'and it goes on from there');
+      assert.deepEqual(await now.save(), [], 'and it goes on from there');
       return saved;
     };
     await Promise.all(Array.from({length: 6}, async (_, k) => once(k)));

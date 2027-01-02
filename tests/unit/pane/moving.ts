@@ -208,7 +208,7 @@ const C = 'kite.101';
 const yours = (at: string) =>
   new Progress(path.join(at, path.posix.dirname(DEVICES)), 'this.pc');
 const day = 'lec/2027-01-19';
-const typed = (p: Progress, html: string, at: number, seen?: number) =>
+const typed = async (p: Progress, html: string, at: number, seen?: number) =>
   p.kept.notes.keep(C, {
     key: day,
     note: {html, at, saw: seen ? {'this.pc': seen} : {}},
@@ -222,9 +222,9 @@ for (const noted of [true, false]) {
     const before = yours(from);
     before.change(C, 'a', {done: '2027-01-19T10:00:00.000Z'});
     before.record(C, {id: 'v', start: '1', seconds: 5});
-    before.kept.cards.keep(C, ['a', 1, 1000, 2]);
-    typed(before, 'the class', 1000);
-    assert.deepEqual(before.save(), []);
+    await before.kept.cards.keep(C, ['a', 1, 1000, 2]);
+    await typed(before, 'the class', 1000);
+    assert.deepEqual(await before.save(), []);
     assert.equal(await make(from).move(to), '');
     if (!noted) fs.rmSync(path.join(d, 'keep/moved.json'));
     for (const [p, one, at] of [
@@ -233,14 +233,14 @@ for (const noted of [true, false]) {
     ] as const) {
       p.change(C, one, {done: '2027-01-20T10:00:00.000Z'});
       p.record(C, {id: 'v', start: String(at), seconds: 5});
-      p.kept.cards.keep(C, [one, 1, at, 2]);
-      typed(p, `the class, and ${one}`, at, 1000);
-      p.kept.colors.keep('all', {
+      await p.kept.cards.keep(C, [one, 1, at, 2]);
+      await typed(p, `the class, and ${one}`, at, 1000);
+      await p.kept.colors.keep('all', {
         list: 'courses',
         is: {[C]: at / 1000},
         at,
       });
-      assert.deepEqual(p.save(), []);
+      assert.deepEqual(await p.save(), []);
     }
     const its = make(to);
     await its.bring();
