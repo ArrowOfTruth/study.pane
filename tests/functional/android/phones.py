@@ -31,6 +31,7 @@ from kit import (
     bounds,
     chapter,
     completed,
+    drag,
     favorite,
     fits_in,
     ink,
@@ -204,11 +205,7 @@ def phone_vid() -> None:
     sh(f'input swipe 300 {v[1] + 40} 300 {v[1] + 700} 500')
     assert bounds('Vid window') == v, 'it moved'
     e = sure(bounds('Resize the vid'))
-    sh(
-        f'input swipe {tablet.w // 2} {(e[1] + e[3]) // 2} {tablet.w // 2} '
-        f'{(e[1] + e[3]) // 2 - 200} 600'
-    )
-    settle(0.5)
+    drag(tablet.w // 2, (e[1] + e[3]) // 2, tablet.w // 2, (e[1] + e[3]) // 2 - 200)
     n = sure(bounds('Vid window'))
     assert n[:3] == v[:3] and n[3] < v[3] - 100, (v, n)
     size(*PHONE, wide=True)

@@ -148,6 +148,7 @@ VARIES: dict[str, tuple[tuple[int, int, int, int], ...]] = {
     'phone.update.text.twice.as.large': ((490, 245, 925, 345), (85, 355, 345, 455)),
     'phone.vid.whole': ((55, 335, 1025, 405),),  # which part of the vid was watched
     'phone.vid.whole.wide': ((620, 210, 1840, 285),),
+    'pinches.answers.after': ((1860, 100, 1920, 195),),
     'pinches.txtbk.after': ((1860, 490, 1920, 585),),  # as far as the fingers moved the page
     'pinches.wksht.after': ((1860, 100, 1920, 195),),
     'reads.search': ((0, 74, 1920, 600),),  # as far as a finger moved the page

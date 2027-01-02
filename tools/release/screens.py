@@ -40,7 +40,7 @@ WHERE = {'windows': 'Computer', 'tablet': 'Tablet and phone'}
 LEVEL = 8
 DOTS = 40
 EDGE = 32
-EDGES = 120
+EDGES = 200
 
 
 class Changed(NamedTuple):
