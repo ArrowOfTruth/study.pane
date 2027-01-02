@@ -5,6 +5,7 @@
 import test from 'node:test';
 import type {TestContext} from 'node:test';
 import {readOwn, sure, wordsOf} from '../../../apps/shared/rules/sure.ts';
+import {Trouble} from '../../../apps/windows/syncing/cloud.ts';
 import {assert, folder, fs, path} from '../../helpers/unit.kit.ts';
 import {
   AT,
@@ -480,6 +481,39 @@ void test('what you do goes up without fetching anything, also each time you tak
     assert.deepEqual(await pc.sync(), {came: 0, went: 2, asks: []});
   }
   assert.equal(n, 0);
+});
+
+void test('an older one is back in OneDrive, and nothing can go up for a while: one copy of it is kept, not one for each try', async t => {
+  const {drive, pc} = await two(t);
+  await pc.types(min(1), () => line('old'));
+  await pc.sync();
+  const old = drive.text(NOTES);
+  await pc.types(min(2), () => line('new'));
+  await pc.sync();
+  drive.put(`${T}/${NOTES}`, Buffer.from(old), 1.8e12);
+  // oxlint-disable-next-line typescript/require-await -- it stands for one that waits
+  const full = t.mock.method(drive, 'upload', async () => {
+    throw new Trouble('Your OneDrive is full.');
+  });
+  const times = new Set<number>();
+  for (let n = 0; n < 5; n++) {
+    await assert.rejects(pc.sync(), /is full/);
+    assert.deepEqual(copiesOf(pc, 'onedrive'), [old]);
+    times.add(sure(pc.cloud.copies()[0]).at);
+  }
+  assert.equal(times.size, 5, 'its 30 days begin again');
+  assert.equal(drive.text(NOTES), old);
+  full.mock.restore();
+  await pc.sync();
+  assert.deepEqual(copiesOf(pc, 'onedrive'), [old]);
+  assert.equal(drive.text(NOTES), pc.text(NOTES));
+  // another one is another copy, and nothing else is left in that folder
+  drive.put(`${T}/${NOTES}`, Buffer.from(`${old} `), 1.8e12);
+  await pc.sync();
+  assert.deepEqual(copiesOf(pc, 'onedrive').toSorted(), [old, `${old} `]);
+  const top = path.join(pc.dir, 'keep/older');
+  const kept = fs.readdirSync(top).filter(d => d.endsWith('.onedrive'));
+  assert.equal(kept.length, 2);
 });
 
 void test("OneDrive's list is late, once or several times in a row, and still has the version before: its own file goes on syncing", async t => {

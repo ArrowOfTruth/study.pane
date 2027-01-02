@@ -328,6 +328,8 @@ class Cloud {
   isNamed = true;
   /** Of its own, what was compared with OneDrive's: only that goes over it. */
   met = new Map<string, string>();
+  /** The last copy that was kept of OneDrive's version of each. */
+  readonly kepts = new Map<string, string>();
   /** Whether to go again right away. */
   again = false;
   failed: string[] = [];
@@ -1032,7 +1034,7 @@ class Cloud {
       const its = weigh(p, now, other);
       if (!its) return 'ask';
       if (its === 'here') {
-        whole(this.olderPlace(p, SIDE), other);
+        this.keepsTheirs(p, other);
         this.met.set(p, new Quick().add(now).end());
         return 'up';
       }
@@ -1204,6 +1206,26 @@ class Cloud {
     const to = this.olderPlace(p);
     fs.mkdirSync(path.dirname(to), {recursive: true});
     put(had, to);
+  }
+  /**
+   * OneDrive's version is about to be replaced. Tried again and again, such as
+   * while OneDrive is full, there's still one copy of it, and its 30 days begin
+   * with the last try.
+   */
+  keepsTheirs(p: string, its: Buffer) {
+    const to = this.olderPlace(p, SIDE);
+    const had = this.kepts.get(p);
+    this.kepts.set(p, to);
+    if (had && fs.existsSync(had) && fs.readFileSync(had).equals(its)) {
+      const top = (f: string) => f.slice(0, -p.length - 1);
+      try {
+        fs.renameSync(top(had), top(to));
+        return;
+      } catch (e) {
+        if (!busy(e)) throw e; // it's open just now, so there's one more
+      }
+    }
+    whole(to, its);
   }
   /**
    * A file here was replaced: it goes with the older copies. Not what's made
