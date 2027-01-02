@@ -150,5 +150,17 @@
   "d0f76fcf0b81ed259db486e3361bea363258b433": {
     "says": "Keep saying how many files the nightly copy misses while tonight's fails",
     "why": "in words for whoever studies with it"
+  },
+  "fe5dbee89981318a68d69f28573af5fa45782978": {
+    "says": "Write down what went wrong on the computer, in a file in your own OneDrive",
+    "why": "in words for whoever studies with it"
+  },
+  "7126122da1fce33a3f89ed8917e6b2b8ef3a3a75": {
+    "says": "Write down what went wrong on the tablet and the phone, in a file in your own OneDrive",
+    "why": "in words for whoever studies with it"
+  },
+  "ac1ce4090c68a957bdd0e77a43c4dd9788d56524": {
+    "says": null,
+    "why": "it's how the files of fe5dbee and 7126122 sync, and no released version has them"
   }
 }
