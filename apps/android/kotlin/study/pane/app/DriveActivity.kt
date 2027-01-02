@@ -593,7 +593,10 @@ internal class DriveActivity : Activity() {
         "you can put it back."
     kept.addView(Look.soft(this, words))
     for (one in all) {
-      val name = "${one.name}, ${one.time}"
+      // with larger text a long name goes on after a dot, not in the middle of a word
+      val isLarge = resources.configuration.fontScale > 1
+      val file = if (isLarge) one.name.replace(oldValue = ".", newValue = ".\u200B") else one.name
+      val name = "$file, ${one.time}"
       val button = Look.button(this, name, main = false) { Opener.kept(this, one) }
       kept.addView(button, under(6))
     }
