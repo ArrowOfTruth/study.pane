@@ -122,6 +122,11 @@ def differ(a: Image.Image, b: Image.Image) -> bool:
     return bool(box) and (far.histogram()[255] > CARET or box[2] >= a.width - 1)
 
 
+def blank(i: Image.Image) -> bool:
+    """Say whether there's only a ground: an app that has just started, before it's drawn."""
+    return i.crop((0, i.height // 10, *i.size)).getcolors(2) is not None
+
+
 def steady(first: Image.Image, take: Callable[[], Image.Image]) -> Image.Image:
     """Return a picture of the screen once it stands still, or the last one if it never does.
 
@@ -131,6 +136,8 @@ def steady(first: Image.Image, take: Callable[[], Image.Image]) -> Image.Image:
     for _ in range(TRIES):
         time.sleep(BETWEEN)
         last = [*last[-2:], take()]
+        if blank(last[-1]):
+            continue
         if len(last) == 3 and not any(differ(last[0], x) for x in last[1:]):
             return ImageChops.darker(ImageChops.darker(last[0], last[1]), last[2])
     return last[-1]

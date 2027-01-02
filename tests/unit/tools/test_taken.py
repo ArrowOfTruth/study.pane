@@ -57,8 +57,10 @@ class Still(Case):
     """A picture is kept once its screen stands still."""
 
     def screen(self, *box: int, color: str = 'black') -> Image.Image:
-        """Return a white screen with one box on it."""
+        """Return a screen with two lines at its end, and one box on it."""
         i = Image.new('RGB', (200, 100), 'white')
+        i.paste('red', (0, 96, 90, 97))
+        i.paste('blue', (0, 98, 90, 99))
         if box:
             i.paste(color, (box[0], box[1], box[2], box[3]))
         return i
@@ -79,6 +81,11 @@ class Still(Case):
         bar = self.screen(198, 10, 200, 30)
         self.assertEqual(self.kept(bar, bar, self.screen()).tobytes(), self.screen().tobytes())
 
+    def test_an_empty_ground_is_waited_for(self) -> None:
+        """An app that has just started stands still too, with nothing drawn."""
+        ground, whole = Image.new('RGB', (200, 100), 'white'), self.screen(0, 0, 90, 90)
+        self.assertEqual(self.kept(*[ground] * 6, whole).tobytes(), whole.tobytes())
+
     def test_a_caret_is_always_there(self) -> None:
         """Whether it was there or not at the first moment, the picture is the same."""
         on, off = self.screen(50, 10, 52, 40), self.screen()
@@ -87,5 +94,6 @@ class Still(Case):
 
     def test_what_never_stands_still_ends(self) -> None:
         """A vid that plays gives the last picture, and the test goes on."""
-        moves = [self.screen(0, 0, 40 + 5 * n, 90) for n in range(taken.TRIES + 1)]
-        self.assertEqual(self.kept(*moves).tobytes(), moves[-1].tobytes())
+        end = taken.TRIES
+        moves = [self.screen(0, 0, 40 + 5 * n, 90) for n in range(end + 5)]
+        self.assertEqual(self.kept(*moves).tobytes(), moves[end].tobytes())
