@@ -25,7 +25,7 @@
         that measures it
     python tools/release/github.py made          one name for the made-up courses that this code
         makes, by which they're kept
-    python tools/release/github.py share 2/6     what the second of six virtual tablets runs at a
+    python tools/release/github.py share 2/9     what the second of nine virtual tablets runs at a
         push, for the check of each push (CHECK)
     python tools/release/github.py at_once       in a run that was started again: whether what
         failed before was a test
@@ -70,7 +70,7 @@ passed in one run: the night's, or a final pass. That run marks it, and what goe
 packages it made.
 
 The tests that run inside the app (tests/integration/android/) need a build with them in it, which
-never goes out: build_app.py --measured. Every push runs all of them, on 6 virtual tablets
+never goes out: build_app.py --measured. Every push runs all of them, on 9 virtual tablets
 (SHARES). A final pass and the night do too, on at most 4 more than they have (WITHIN).
 
 At night, and only then, every test runs a second time, measured, to see how much of the code they
@@ -145,7 +145,7 @@ TABLETS, SHORT = (  # GitHub's computers have 4 processors and 16 GB: with 2 and
     # syncing, the windows, the installer, and the smoke test have the other four
 )
 WITHIN = 4  # and at most so many more for the tests inside the app, once its build is there
-SHARES = 6  # and so many for them at each push, when nothing else is on a tablet (CHECK)
+SHARES = 9  # and so many for them at each push, when nothing else is on a tablet (CHECK)
 PASSED = 'android-app-that-passed-every-test'  # what the run leaves then
 OFFER = 'what-a-release-would-bring'  # and this, at night
 NIGHT = ', the run of the night'  # how tests.yml ends such a run's name
@@ -366,7 +366,7 @@ def plan() -> None:
 
 
 def share(part: str) -> str:
-    """Return what one of the tablets of a push runs, such as the second of six (2/6).
+    """Return what one of the tablets of a push runs, such as the second of nine (2/9).
 
     It's what run.py wants, or '' when there's less to do than there are tablets.
     """

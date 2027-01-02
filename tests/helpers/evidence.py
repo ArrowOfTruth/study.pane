@@ -23,7 +23,8 @@ if TYPE_CHECKING:
 
 MOST = 30_000_000  # more of the app's files than this isn't kept: the made-up ones are far less
 CONSOLE = 1_000_000  # as much of the end of the emulator's log: starting once is 300 KB of it
-SAVED = 'files/onedrive* files/kept files/unsaved shared_prefs'  # where the app keeps things
+# where the app keeps things
+SAVED = 'files/onedrive* files/kept files/unsaved files/journal shared_prefs'
 
 
 def base() -> Path:

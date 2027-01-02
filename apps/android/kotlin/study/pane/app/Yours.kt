@@ -33,9 +33,10 @@ internal open class Yours(protected val activity: Activity) {
 
   /** Keeps this device's own progress, and says whether that worked. */
   @JavascriptInterface
-  open fun keep(course: String, text: String): Boolean =
+  fun keep(course: String, text: String): Boolean =
     try {
       Store.keep(activity, course, text)
+      others()
       true
     } catch (_: IOException) {
       false
@@ -59,13 +60,21 @@ internal open class Yours(protected val activity: Activity) {
   /**
    * Has it wait until it can be: in the app and not in a page, and on the disk (Waits). So neither
    * closing a page nor the end of the app drops anything.
+   *
+   * The same note can be open in another place. It's typed on from what waits too, so it hears of
+   * that as well: without it, a line that's typed in both would be there twice.
    */
   @JavascriptInterface
   fun hold(kind: String, changes: String) {
-    waits(activity).hold(kind, changes)
+    if (waits(activity).hold(kind, changes) && kind == NOTES) others()
   }
 
+  /** Has the other places show what was kept from here, or waits to be. */
+  protected open fun others() {}
+
   private companion object {
+    /** What the pages call typed notes (apps/shared/rules/notebook.ts). */
+    const val NOTES = "notes"
     private var its: Waits? = null
 
     /** What couldn't be written, for every page of the app's. */
