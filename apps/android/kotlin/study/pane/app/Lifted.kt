@@ -19,8 +19,9 @@ internal class Lifted(
   private val journal: () -> Journal?,
   private val brush: (Ink) -> Brush,
 ) {
-  /** The one the pen is on. isPencil: whether it's to be cut into shapes. */
+  /** The one the pen is on, since then. isPencil: whether it's to be cut into shapes. */
   private data class Line(
+    val down: Long,
     val page: Int,
     val width: Float,
     val isPencil: Boolean,
@@ -65,6 +66,7 @@ internal class Lifted(
     toPage.postScale(1 / where.zoom(), 1 / where.zoom())
     val its =
       Line(
+        down = event.downTime,
         page = page,
         width = pen.width,
         isPencil = pen.kind == Ink.LEAD,
@@ -115,10 +117,22 @@ internal class Lifted(
   fun put(down: Long?, puts: (Journal.Early?) -> Unit) {
     puts(early[down]?.early)
     early.remove(down)
+    if (down != null) leaves(down)
+  }
+
+  /**
+   * Lets go of the one the pen is still on, since no more of it comes onto a page.
+   *
+   * It's there already, when you leave with the pen down, or at the page's edge. If the journal
+   * heard of it once the pen is lifted, it would be there again the next time.
+   */
+  private fun leaves(down: Long) {
+    if (line?.down == down) line = null
   }
 
   /** Hears that these never get on a page, if they aren't there by now. */
   fun drop(downs: List<Long>) {
+    downs.forEach(::leaves)
     for (told in downs.mapNotNull(early::remove)) dropped(told.early)
   }
 
