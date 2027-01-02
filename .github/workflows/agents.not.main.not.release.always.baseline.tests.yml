@@ -129,7 +129,7 @@ jobs:
           retention-days: 2
 
   windows: # four of the pane's unit tests leave themselves out on Linux: three are about what only Windows does, and one looks at the Electron that's there
-    name: 'unit tests of the pane that only Windows can run'
+    name: 'unit tests of the pane that only Windows can run, and whether the packed pane opens at all'
     needs: [had, scripts] # which has the made-up courses ready
     if: needs.had.outputs.passed != 'true'
     runs-on: windows-latest
@@ -167,6 +167,9 @@ jobs:
         env:
           PANE_RAN: '${{ runner.temp }}/ran'
         run: mkdir -p "$PANE_RAN" && python tests/run.py unit pane update pages whole
+      - name: check that the pane opens at all as it's packed, without installing it
+        if: ${{ !cancelled() }} # both are told at once
+        run: python tests/run.py smoke packed
       - name: keep which tests passed, to count them
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v7

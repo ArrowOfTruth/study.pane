@@ -1,6 +1,7 @@
-// What an installed pane starts with in the installer's test
-// (tests/smoke/windows/install.update.uninstall.ts), by STUDY_PANE_TEST. It
-// starts the pane itself, and
+// What a packed pane starts with in the installer's test
+// (tests/smoke/windows/install.update.uninstall.ts), and in the one that only
+// opens it (tests/smoke/packed/pane.opens.ts), by STUDY_PANE_TEST. It starts the
+// pane itself, and
 // - answers yes to the question whether to install a newer version. Before
 //   that, the older pane saves some of everything it keeps for you, and what it
 //   shows of it then is written down
@@ -10,7 +11,8 @@
 // The pane that's out loads this too, so it uses only what both have. Both are
 // loaded as their own index.js does it (package.py), with import(): require()
 // can't load a module that waits at its top, such as snapshot.ts.
-//   PANE_TRIED   the folder that what's written down goes in
+//   PANE_TRIED    the folder that what's written down goes in
+//   PANE_UNSEEN   its windows stay hidden
 import fs from 'node:fs';
 import path from 'node:path';
 import {pathToFileURL} from 'node:url';
@@ -113,8 +115,10 @@ const write = async (name: string, contents: WebContents) => {
     shown,
     place: window?.getNormalBounds(),
     // what Windows locked for the pane, as the sign-in to OneDrive is
-    // oxlint-disable-next-line typescript/no-deprecated -- as main.ts does it
-    locked: safeStorage.decryptString(fs.readFileSync(LOCKED)),
+    locked: fs.existsSync(LOCKED)
+      ? // oxlint-disable-next-line typescript/no-deprecated -- as main.ts does it
+        safeStorage.decryptString(fs.readFileSync(LOCKED))
+      : null,
   };
   // whole at once: the test waits for the file
   fs.writeFileSync(file(`${name}.part`), JSON.stringify(said));
@@ -207,6 +211,12 @@ app.on('web-contents-created', (_, w) => {
     wrong(`${d.sourceId}:${d.lineNumber} ${d.message}`);
   });
 });
+if (process.env['PANE_UNSEEN']) {
+  const nothing = () => {};
+  BrowserWindow.prototype.show = nothing;
+  BrowserWindow.prototype.showInactive = nothing;
+  BrowserWindow.prototype.focus = nothing;
+}
 
 try {
   await import(pathToFileURL(path.join(CODE, 'apps/windows/main.ts')).href);
