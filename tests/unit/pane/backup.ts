@@ -943,3 +943,40 @@ void test('what shows as saved, and only waits on this computer, is in the night
   assert.match(m.read(two.night, its), /"html": "two"/);
   assert.match(m.read(one.night, its), /"html": "one"/);
 });
+
+void test('the files that the last copy missed are still told while tonight’s fails as a whole', async t => {
+  let free = 5e9;
+  let locked = '';
+  const m = made(t, {
+    free: async () => {
+      await Promise.resolve();
+      return free;
+    },
+    read: from => {
+      if (locked && from.endsWith(locked)) throw failed('EBUSY');
+      return fs.readFileSync(from);
+    },
+  });
+  const keep = path.join(m.own, 'failed.json');
+  const missed = (n: Nightly) =>
+    n.copies === 'nowhere' ? undefined : n.copies?.missed;
+  locked = path.basename(WKSHT);
+  await new Nightly(m.b, keep, () => {}).look();
+  // the next night: a new file, and no room for it
+  m.clock.now = at(2);
+  locked = '';
+  free = 0;
+  m.put(NOTES, 'newer notes');
+  const n = new Nightly(m.b, keep, () => {});
+  await n.look();
+  assert.match(n.trouble, /enough free space/);
+  assert.deepEqual(m.nights(), ['2027.01.01']);
+  assert.equal(missed(n), 1);
+  const again = new Nightly(m.b, keep, () => {}); // not tried again yet
+  await again.look();
+  assert.equal(missed(again), 1);
+  free = 5e9;
+  m.clock.now += AGAIN;
+  await again.look();
+  assert.equal(missed(again), 0, 'and no longer once one has all of them');
+});

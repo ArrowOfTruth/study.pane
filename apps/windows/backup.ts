@@ -60,6 +60,8 @@ interface Mark {
 export interface Stands extends Pick<Mark, 'size'> {
   /** When the last night was made, in ms. */
   readonly made: number;
+  /** How many files that one misses. */
+  readonly missed: number;
 }
 /** A night that was made. */
 export interface Night {
@@ -275,16 +277,22 @@ class Backup {
     return (await this.nights()).filter(n => n <= night).toReversed();
   }
 
-  /** When the last night was made, and the room all take. null: there's none. */
+  /**
+   * When the last night was made, what it misses, and the room all take.
+   * null: there's none.
+   */
   async stands(): Promise<Stands | null> {
     const [night] = await this.#upTo(nightOf(this.now()));
     if (!night) return null;
     const mark = this.#mark();
-    const made =
-      mark.nights?.[night]?.at ??
-      (await fs.promises.stat(this.#in(night))).mtimeMs;
+    const its = mark.nights?.[night];
+    const made = its?.at ?? (await fs.promises.stat(this.#in(night))).mtimeMs;
     const isLast = mark.night === night && mark.size !== undefined;
-    return {made, size: isLast ? mark.size : await this.#size()};
+    return {
+      made,
+      size: isLast ? mark.size : await this.#size(),
+      missed: its?.missed.length ?? 0,
+    };
   }
 
   /** What tonight's still misses. None while there's no night yet. */
@@ -647,7 +655,7 @@ class Nightly {
   /** What Settings shows of it. undefined: nobody looked yet. */
   get copies() {
     if (this.isNowhere) return 'nowhere';
-    return this.stands && {...this.stands, missed: this.missed.length};
+    return this.stands;
   }
 
   start() {
