@@ -399,8 +399,9 @@ def programs_on(port: int) -> dict[int, int]:
         '$all = @{}; Get-CimInstance Win32_Process | ForEach-Object { $all[$_.ProcessId] = $_ }; '
         "$all.Values | Where-Object { $_.Name -match '^(emulator\\.exe|qemu-system-.*)$' }"
         ' | ForEach-Object { $by = $all[$_.ParentProcessId]; '
-        # a number is used again: what began later than this one didn't start it
-        '$on = $by -and $by.CreationDate -le $_.CreationDate; '
+        # a number is used again: what began later than this one didn't start it. Without the
+        # time of one of them nobody knows, so it counts as the one that did
+        '$on = $by -and -not ($_.CreationDate -and $by.CreationDate -gt $_.CreationDate); '
         "'{0}|{1}|{2}|{3}' -f $_.ProcessId, $(if ($on) { $by.ProcessId } else { 0 }), "
         '$_.ExecutablePath, $_.CommandLine }'
     )

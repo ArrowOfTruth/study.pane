@@ -224,6 +224,42 @@ class Port(Case):
         self.assertTrue(tablet.stop_left(5580))
         self.assertEqual(tablet.programs_on(5580), {})
 
+    @unittest.skipUnless(sys.platform == 'win32', 'only there a run is on a computer that stays')
+    def test_what_windows_can_not_say_counts_as_a_run_that_goes_on(self) -> None:
+        """PowerShell's own answer, from a made-up list of processes."""
+        program = self.folder / 'emulator/emulator.exe'
+        listed: list[str] = []
+
+        def one(number: int, by: int, name: str, began: int | None) -> None:
+            when = '$null' if began is None else f"[datetime]'2027-01-02 10:00:{began:02}'"
+            listed.append(
+                f'[pscustomobject]@{{ProcessId = {number}; ParentProcessId = {by};'
+                f" Name = '{name}'; CreationDate = {when}; ExecutablePath = '{program}';"
+                " CommandLine = 'emulator.exe -avd pane.5580 -port 5580 -no-window'}"
+            )
+
+        # a number, when that one began, and when the emulator began that it started
+        for n, starter, its in (
+            (1, 10, 20),
+            (2, 20, 20),
+            (3, 30, 20),  # its number was used again
+            (4, None, 20),
+            (5, 10, None),
+            (6, None, None),
+        ):
+            one(n, 0, 'python.exe', starter)
+            one(10 + n, n, 'emulator.exe', its)
+        one(17, 7, 'emulator.exe', 20)  # what started it is over
+        made_up = f'function Get-CimInstance {{ {"; ".join(listed)} }}; '
+        runs = subprocess.run
+
+        self.instead(
+            tablet.subprocess, run=lambda a, **how: runs([*a[:-1], made_up + a[-1]], **how)
+        )
+        self.assertEqual(
+            tablet.programs_on(5580), {11: 1, 12: 2, 13: 0, 14: 4, 15: 5, 16: 6, 17: 0}
+        )
+
     def booted(self, **more: object) -> mock.Mock:
         """Start a made-up virtual tablet on port 5580, and return what starts programs."""
         starts = mock.Mock()
