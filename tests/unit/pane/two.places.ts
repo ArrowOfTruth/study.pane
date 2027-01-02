@@ -61,6 +61,10 @@ function place(t: App, clock: () => number, meets = true) {
       else if (was === BLANK) here[at] = line(word);
       else here[at] = was.replace(/<\/div>$/, `${word}</div>`);
     },
+    /** Have these lines, whatever was done to get there. */
+    write(lines: string[]) {
+      here = lines;
+    },
     /** It hears that the note was typed on in another place. */
     hears() {
       if (meets && !typedOn()) meet();
@@ -163,6 +167,115 @@ void test('what one place took out stays out, unless it was typed on in the othe
   c.save();
   a.hears();
   assert.equal(a.now(), b.now().replace('three', 'three!'));
+});
+
+void test('what is taken out or put right in one place stays so, when only that one is typed in', () => {
+  const t = app();
+  const clock = ticks();
+  const a = place(t, clock);
+  a.type('alpha');
+  a.save();
+  const b = place(t, clock);
+  // the other place was typed in once, and is only open since
+  b.type(' bravo');
+  b.save();
+  a.hears();
+  for (const lines of [
+    ['alpha bravo charlie'],
+    ['alpha bravo cha'],
+    ['alpha bravo cha', 'delta', 'echo'],
+    ['alpha bravo cha', 'echo'],
+    ['ALPHA', 'echo'],
+    ['echo'],
+  ]) {
+    a.write(lines.map(x => line(x)));
+    a.save();
+    b.hears();
+    const want = lines.map(x => line(x)).join('');
+    assert.deepEqual([t.written(), b.now(), b.save()], [want, want, '']);
+    a.hears();
+    assert.equal(t.written(), want);
+  }
+});
+
+void test('the computer says it has only seen what was in the file', () => {
+  const {add, join} = notes.KIND;
+  const change = (html: string, at: number, last: number) => ({
+    key: DAY,
+    note: {html: line(html), at, saw: {}},
+    last,
+    sum: notes.sum(last ? line('a') : ''),
+  });
+  // something got in the file while two saves waited: neither knew it
+  const waits = add(
+    add(undefined, change('a', 10, 0), 'pc'),
+    change('ab', 20, 10),
+    'pc',
+  );
+  const d: NotesFile = {
+    notes: {[DAY]: {html: line('other'), at: 5, saw: {}}},
+  };
+  join(d, waits, 'pc');
+  assert.equal(d.notes[DAY]?.html, [line('ab'), line('other')].join(BLANK));
+});
+
+void test("two copies of this device's file keep both texts, also when a page that had one types on", () => {
+  const d: NotesFile = {notes: {}};
+  for (const [x, at] of [
+    ['one', 40],
+    ['two', 70],
+  ] as const) {
+    notes.put(d, DAY, {html: line(x), at, saw: {}}, 'tab');
+  }
+  const older = {html: line('older'), at: 60, saw: {}};
+  notes.KIND.both(d, {notes: {[DAY]: older}}, 'tab');
+  const had: Had[] = [[60, notes.sum(line('older'))]];
+  const note = {html: line('older on'), at: 80, saw: {tab: 60}};
+  notes.put(d, DAY, note, 'tab', had);
+  const want = ['older on', 'two', 'one'].map(x => line(x)).join(BLANK);
+  assert.equal(d.notes[DAY]?.html, want);
+});
+
+void test('the very same text typed in two places is there once', () => {
+  const t = app();
+  const clock = ticks();
+  const all = [place(t, clock, false), place(t, clock, false)];
+  for (const x of all) {
+    x.type('the same');
+    x.save();
+  }
+  assert.equal(t.written(), line('the same'));
+});
+
+void test('a page knows whether the other one had seen all that it has', () => {
+  const on = {html: 'a', at: 20, saw: {tab: 10, pc: 5}, kept: 20};
+  const ways: ReadonlyArray<readonly [saw: Note['saw'], knew: boolean]> = [
+    [{tab: 20, pc: 5}, true],
+    [{tab: 30, pc: 9}, true],
+    [{tab: 19, pc: 5}, false], // not what was last put there
+    [{tab: 20, pc: 4}, false], // not what came from the computer
+    [{tab: 20}, false],
+    [{}, false],
+  ];
+  for (const [saw, knew] of ways) {
+    const its = notes.news(on, {html: 'b', at: 40, saw, device: 'tab'});
+    assert.equal(its?.knew, knew, JSON.stringify(saw));
+  }
+});
+
+void test("what waits and isn't a note is kept aside, and never in the file", () => {
+  for (const note of [{html: 5, at: 1, saw: {}}, {html: 'x'}, null]) {
+    const t = app();
+    const waits = JSON.stringify([{key: DAY, note, last: 0}]);
+    t.waiting['notes'] = JSON.stringify({[C]: waits});
+    const clock = ticks();
+    const a = place(t, clock);
+    a.type('fine');
+    assert.equal(a.save(), '');
+    assert.equal(t.written(), line('fine'));
+    assert.ok(t.waiting['damaged']?.includes(JSON.stringify(waits)));
+    assert.equal(t.waiting['notes'], '');
+  }
 });
 
 void test('a page that read the whole note takes the place of all of it', () => {

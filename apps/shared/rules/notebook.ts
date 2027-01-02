@@ -208,7 +208,8 @@ function put(
   d.notes[key] = noteOf(
     [...(note.parts ? mine : mine.map(x => ({...x, since: at}))), ...rest],
     at,
-    rest.length ? seen(others, note.saw) : note.saw,
+    // with nothing of another page's left, it was made from all that was there
+    rest.length ? seen(others, note.saw) : {...note.saw, [device]: was.at},
   );
   return d;
 }
@@ -231,7 +232,13 @@ export const KIND: Kind<NotesFile, NotesChange, NotesWaiting> = {
       isNumber(y) ? [x, at, y] : [x, at];
     if (!was) return {...waits, [key]: first(note, [last, its])};
     const d = put({notes: {[key]: was[0]}}, key, note, me, [[last, its]]);
-    return {...waits, [key]: first(d.notes[key] ?? note, [was[1], was[2]])};
+    const all = d.notes[key] ?? note;
+    // it took the place of what waited, which says nothing of what's in the
+    // file: of that, it has only seen what the page had
+    const {[me]: _, ...others} = all.saw;
+    const mine = note.saw[me];
+    const saw = mine === undefined ? others : {...others, [me]: mine};
+    return {...waits, [key]: first({...all, saw}, [was[1], was[2]])};
   },
   join: (d, waits, me) => {
     for (const [key, [note, ...had]] of Object.entries(waits)) {
@@ -315,13 +322,16 @@ function twice(a: Note, b: Note, me: string): Note {
   if (older.html === newer.html || empty(older.html)) return newer;
   const at = newer.at + 1;
   const all = pieces(newer);
-  const more = pieces(older)
-    .filter(x => !empty(x.html) && !all.some(y => y.html === x.html))
-    .map(x => ({...x, since: at}));
-  return noteOf([...all, ...more], at, {
-    ...seen(older.saw, newer.saw),
-    [me]: newer.at,
-  });
+  const more = pieces(older).filter(
+    x => !empty(x.html) && !all.some(y => y.html === x.html),
+  );
+  // all of it got here only now: a page that had one of the two hasn't seen
+  // what's in the other
+  return noteOf(
+    [...all, ...more].map(x => ({...x, since: at})),
+    at,
+    {...seen(older.saw, newer.saw), [me]: newer.at},
+  );
 }
 /**
  * What a page has of a note: as it last read it or put it there. kept: when it
