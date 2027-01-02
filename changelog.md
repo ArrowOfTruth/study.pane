@@ -52,6 +52,8 @@ Reason: it corrects what could be lost: words of a sentence could go from a note
 - android: Wait for the disk before a file is moved into its place
 - windows: Put every file in its place whole, also after a crash
 - course.data: Put every file in its place whole, also after a crash
+- android: Keep every word whole in Settings, where you pick a color, and over two versions of a wksht with larger text
+- page: Keep every word whole on the lists, the calendar, the flashcards, and the concept map with larger text
 
 ## [2027.01.01.1404] - 2027-01-01
 
