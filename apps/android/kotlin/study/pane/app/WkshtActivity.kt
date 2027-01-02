@@ -111,6 +111,7 @@ internal class WkshtActivity : AppCompatActivity() {
       finish()
       return
     }
+    InkClasses.load() // before the journal and the library can both begin with one
     Grain.ready()
     Pens.thin()
     setContentView(ground)

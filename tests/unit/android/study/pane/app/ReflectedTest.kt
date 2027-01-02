@@ -120,8 +120,9 @@ internal class ReflectedTest {
       files
         .mapNotNull { file -> file.name.takeIf { reaches.containsMatchIn(file.readText()) } }
         .sorted()
-    // The second asks Android itself to end its animations, and goes on without (still)
-    assertEquals(listOf("Reflected.kt", "WkshtActivity.kt"), found)
+    // The first only loads whole classes, which InkClassesTest finds in the library. The last asks
+    // Android itself to end its animations, and goes on without (still)
+    assertEquals(listOf("InkClasses.kt", "Reflected.kt", "WkshtActivity.kt"), found)
   }
 
   @Test
