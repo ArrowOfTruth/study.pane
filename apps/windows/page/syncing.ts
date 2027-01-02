@@ -139,21 +139,40 @@ function steps(s: Syncs) {
 const which = (s: Syncs) =>
   `${s.off.length === 2 ? 'Neither' : s.off[0] === 'vids' ? 'The books, not the vids' : 'The vids, not the books'}. The rest comes from OneDrive when you open it`;
 const LATE = 2 * 86_400_000; // ms: from then on there's been no copy since
-/** What's said of files that the last copy misses: only while there are some. */
-const missed = (n: number) =>
-  n
-    ? `. ${n === 1 ? "1 file couldn't be copied. It's" : `${n} files couldn't be copied. They're`} tried again within the hour.`
-    : '';
+const many = (n: number, what: string) => `${n} ${what}${n === 1 ? '' : 's'}`;
+/**
+ * What's said of the files and folders that the last copy misses: only while
+ * there are some.
+ */
+const missed = (files: number, folders: number) => {
+  if (!files && !folders) return '';
+  const what = [
+    ...(files ? [many(files, 'file')] : []),
+    ...(folders ? [many(folders, 'folder')] : []),
+  ].join(' and ');
+  // a folder by itself can't be read; with a file beside it, neither is copied
+  const done = files ? 'copied' : 'read';
+  const tried = files + folders === 1 ? "It's" : "They're";
+  return `. ${what} couldn't be ${done}. ${tried} tried again within the hour${folders ? '' : '.'}`;
+};
+/** What's said of the nightly copies, by how they stand. */
+const ofCopies = (c: NonNullable<Syncs['copies']> | null) => {
+  if (c === 'nowhere') {
+    return "None. There's no place for them outside OneDrive's own folder";
+  }
+  if (!c) return 'None yet. The pane makes the first one by itself';
+  return `${Date.now() - c.made > LATE ? 'None since' : 'Last made'} ${rules.when(c.made)}. All copies take ${gb(c.size)}${missed(c.missed ?? 0, c.folders ?? 0)}`;
+};
 /** The nightly copies of what you wrote. */
 const copies = ({copies: c}: Syncs) =>
   c === undefined
     ? null
     : line(
         'A copy each night of what you wrote',
-        c
-          ? `${Date.now() - c.made > LATE ? 'None since' : 'Last made'} ${rules.when(c.made)}. All copies take ${gb(c.size)}${missed(c.missed ?? 0)}`
-          : 'None yet. The pane makes the first one by itself',
-        c ? [button('Open', 'copies', async () => ask('copies'))] : [],
+        ofCopies(c),
+        c && c !== 'nowhere'
+          ? [button('Open', 'copies', async () => ask('copies'))]
+          : [],
       );
 function on(s: Syncs) {
   const l = s.late;
