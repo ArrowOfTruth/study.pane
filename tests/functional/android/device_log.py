@@ -5,6 +5,7 @@ An error that ends the app, and what a save and the notes write in it, are tried
 """
 
 import re
+from urllib.parse import unquote
 
 from device import APP, ROOT, sh, until
 from drive import Microsoft, cloud, drive, settled, sync
@@ -71,6 +72,25 @@ def log_syncs() -> None:
         assert there_now().decode() == here, 'the log in OneDrive is not the one here'
         assert ' | started | Android ' in here, here
         assert '/logs/' not in sh(f'cat /data/data/{APP}/shared_prefs/sync.xml'), 'it waits'
+
+        # all that's yours goes up before it, when both wait
+        n = len(m.asked)
+        m.line(False)
+        sh(f'am force-stop {APP}')
+        opened()
+        pen(('p=0.5', (300, 500), (700, 500)))
+        leave()
+        until(lambda: len(logged('started')) == 2, 'another line in the log')
+        m.line(True)
+        sync()
+        went = [
+            unquote(at[2]) if at[2] else m.show(at[1])['name']
+            for _, p in m.asked[n:]
+            if (at := re.search(r'/items/([^/:]+)(?::/([^/:]+):)?/createUploadSession', p))
+        ]
+        logs = [bool(re.fullmatch(r'\d{4}\.\d\d\.txt', x)) for x in went]
+        assert WKSHT.rsplit('/', 1)[1] in went and any(logs), went
+        assert logs == sorted(logs), f'the log went before what is yours: {went}'
         keys = [x for x in re.findall(r'>([^<]{8,})<', m.kept()) if x in here]
         assert not keys, 'a part of the sign-in is in the log'
         assert not m.wrong, m.wrong
