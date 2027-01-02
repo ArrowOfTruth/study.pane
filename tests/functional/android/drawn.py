@@ -20,6 +20,7 @@ from device import (
     PHONE,
     ROOT,
     WKSHT,
+    messages,
     own,
     phone,
     push,
@@ -850,7 +851,7 @@ def questions() -> str:
 
 def said(words: str) -> bool:
     """Whether Android shows the app's message with just these words now."""
-    return f' text={words} ' in sh('dumpsys notification --noredact').partition('Toast Q')[2]
+    return f' text={words} ' in messages()
 
 
 def too_late(*cases: tuple[str, list[str], str, bool]) -> None:

@@ -73,6 +73,26 @@ class Screens(Case):
             self.take('now', SCREENS[0], f'#e3df{0xD4 + more:02x}')
             self.assertEqual(len(self.changed()), want, more)
 
+    def test_a_round_edge_may_differ_in_more_dots(self) -> None:
+        """As long as all of them are only a little off, and there aren't too many."""
+        for color, dots, want in (
+            (screens.EDGE, screens.EDGES, 0),
+            (screens.EDGE + 1, screens.EDGES, 1),
+            (screens.EDGE, screens.EDGES + 1, 1),
+        ):
+            self.take('now', SCREENS[0], '#808080')
+            shutil.copyfile(
+                self.folder / f'took/now/{SCREENS[0]}.png',
+                self.folder / f'took/before/{SCREENS[0]}.png',
+            )
+            f = self.folder / 'took/now' / f'{SCREENS[0]}.png'
+            with Image.open(f) as i:
+                i.load()
+            for n in range(dots):  # all in the button, 60 in a row
+                i.putpixel((20 + n % 60, 40 + n // 60), (0x80 + color,) * 3)
+            i.save(f)
+            self.assertEqual(len(self.changed()), want, (color, dots))
+
     def test_a_few_dots_are_no_change(self) -> None:
         """A few dots that are far off are the same screen, and one more isn't."""
         for dots, want in ((screens.DOTS, 0), (screens.DOTS + 1, 1)):

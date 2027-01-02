@@ -424,6 +424,13 @@ def scroll(there: Callable[..., Any], up: bool = True, x: float | None = None) -
     raise AssertionError('never came there, however far a finger moved it')
 
 
+def at_ten() -> None:
+    """Have a vid that's paused before 0:20 at 0:10, however long it played until then."""
+    tap('\N{MINUS SIGN}10 seconds')
+    tap('\N{MINUS SIGN}10 seconds')
+    tap('+10 seconds')
+
+
 def low() -> int:
     """How far down the middle of a vid by itself is.
 
@@ -562,6 +569,9 @@ def dump() -> str:
             tablet.eyes.kill()
             tablet.eyes.wait()
     return until(look_now, 'Android saying what is on the screen', 40)
+
+
+memory.reads = dump
 
 
 @timed('taps')

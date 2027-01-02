@@ -18,7 +18,7 @@ from pathlib import Path, PurePosixPath
 from types import FunctionType
 
 from PIL import Image
-from taken import steady
+from taken import WHERE, found, places, steady
 from where import EXE
 
 PANE = Path(__file__).resolve().parents[2]
@@ -45,6 +45,9 @@ tablet = Tablet()
 
 class Memory:
     """What the test that runs now has read of the tablet: kept when it fails (evidence.py)."""
+
+    # What Android reads on the screen. kit.py knows how
+    reads: Callable[[], str] = staticmethod(lambda: '')
 
     def __init__(self) -> None:
         """Start with nothing."""
@@ -397,6 +400,11 @@ def read(path: Path | str) -> bytes:
     raise AssertionError(f'{path} never came whole: {", ".join(said)}')
 
 
+def messages() -> str:
+    """Return the messages that Android shows over the app now, each with ' text=' before it."""
+    return sh('dumpsys notification --noredact').partition('Toast Q')[2]
+
+
 def screen_now() -> Image.Image:
     """Return the screen as a picture."""
     for left in itertools.count(2, -1):
@@ -423,5 +431,11 @@ def shot(name: str | None = None) -> Image.Image:
     i = memory.screen = screen_now()
     if name is not None:
         first = 'phone.' if small() and not name.startswith('phone') else ''
-        steady(i, screen_now).save(tablet.out / f'{first}{name}.png')
+        to = tablet.out / f'{first}{name}.png'
+        if os.environ.get(WHERE, ''):
+            # Android's own message over the app goes away after about 4 seconds
+            until(lambda: ' text=' not in messages(), "Android's message going away", 15)
+        steady(i, screen_now).save(to)
+        if os.environ.get(WHERE, ''):
+            found[to] = places(memory.reads())
     return i

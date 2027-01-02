@@ -837,6 +837,7 @@ def popped() -> None:
     )  # as when it's opened from its picture again: what's typed or tapped is for it then
     settle(2)
     both()
+    settle(1)
     tap_first('Reading')  # half a tablet is as narrow as a phone
     says('The first section')
     press('back')  # to the list, which has a row for it

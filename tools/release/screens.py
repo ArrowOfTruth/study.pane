@@ -14,7 +14,7 @@ so on) are paid services that get the pictures, or belong to another way of test
         drawings are, if there are any
 
 Nothing is lost in the pictures: they're lossless. Two of them are the same screen when they
-differ by less than what drawing it twice does (LEVEL and DOTS).
+differ by less than what drawing it twice does (LEVEL, DOTS, and EDGE).
 """
 
 import html
@@ -36,9 +36,11 @@ PAGE = 'changed.screens.html'
 WHERE = {'windows': 'Computer', 'tablet': 'Tablet and phone'}
 # The same screen drawn twice isn't always the same to the last bit: the edge of a round button or
 # a soft light comes out a little different. So a color may differ by LEVEL of 255, and DOTS dots
-# by more than that.
+# by more than that. A round edge differs in more dots, but none of them by more than EDGE.
 LEVEL = 8
 DOTS = 40
+EDGE = 32
+EDGES = 120
 
 
 class Changed(NamedTuple):
@@ -100,7 +102,10 @@ def differs(before: Path, now: Path) -> tuple[float, float, float, float] | None
     most = ImageChops.lighter(ImageChops.lighter(bands[0], bands[1]), bands[2])
     far = most.point([255 * (n > LEVEL) for n in range(256)])
     box = far.getbbox()
-    if not box or far.histogram()[255] <= DOTS:
+    if not box:
+        return None
+    only_edges = not any(most.histogram()[EDGE + 1 :])
+    if far.histogram()[255] <= (EDGES if only_edges else DOTS):
         return None
     w, h = a.size
     return box[0] / w, box[1] / h, box[2] / w, box[3] / h

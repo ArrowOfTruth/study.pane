@@ -43,6 +43,29 @@ class Taken(Case):
             self.assertEqual(i.crop(place).getcolors(), [(225 * 42, (128, 128, 128))])
             self.assertEqual(i.getpixel((place[2], place[3])), (255, 255, 255))
 
+    def test_what_varies_is_found_by_its_words(self) -> None:
+        """Whether a wksht is saved is as wide as the longest of its words. Others are as wide."""
+        its = (
+            '<n text="Saved 6:01 AM" a="" bounds="[20,10][99,40]" /><n text="Free on this device: '
+            '5.2 GB" bounds="[1,2][3,4]" /><n text="Vids: 1 KB" bounds="[5,6][7,8]" />'
+        )
+        want = [(20, 10, 20 + 30 * taken.SAVED, 40), (1, 2, 3, 4)]
+        self.assertEqual(taken.places(its), want)
+        self.assertEqual(taken.places(its.replace('Saved 6:01 AM', 'Saving')), want)
+
+    def test_what_was_found_is_painted_over(self) -> None:
+        """A place that the screen itself named."""
+        f, to = self.folder / 'folder.png', self.folder / 'kept'
+        Image.new('RGB', (9, 9), 'white').save(f)
+        with (
+            mock.patch.dict(os.environ, {taken.WHERE: str(to)}),
+            mock.patch.dict(taken.found, {f: [(1, 1, 3, 3)]}),
+        ):
+            taken.keep_screens('folder', {f: 1}, {})
+        with Image.open(to / 'tablet/folder/folder.png') as i:
+            self.assertEqual(i.getpixel((1, 1)), (128, 128, 128))
+            self.assertEqual(i.getpixel((3, 3)), (255, 255, 255))
+
     def test_what_shows_the_real_day_is_not_kept(self) -> None:
         """What shows the real day isn't kept, also on a phone."""
         for test in ('midnight', 'phone_notes'):

@@ -2047,6 +2047,8 @@ def downloads() -> None:
         assert got == {BOOK, 'test.999/source/slides/lec/ch.01/professor/p.pptx'} and here()[
             BOOK
         ] == md5(more[BOOK]), got
+        scroll(lambda: 'Sync over' in screen(), up=False)  # the same way down each time
+        lists()
         shot('downloads')
         tap(f'Vids: {len(vid) // 1000} KB, 1 file')
         tap_last('Download')

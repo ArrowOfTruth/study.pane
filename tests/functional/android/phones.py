@@ -26,6 +26,7 @@ from kit import (
     AT,
     LINE,
     PAINT,
+    at_ten,
     book_at,
     bounds,
     chapter,
@@ -190,6 +191,7 @@ def phone_vid() -> None:
     more('Vid')
     until(lambda: red(pixel(shot(), (tablet.w // 2, tablet.top * 3))), 'the vid playing')
     tap('Pause')
+    at_ten()
     v = until(lambda: bounds('Vid window'), 'the window')
     shot('phone.vid')
     assert (

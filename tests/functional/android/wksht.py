@@ -35,6 +35,7 @@ from kit import (
     AT,
     LINE,
     ask_page,
+    at_ten,
     blue,
     bounds,
     completed,
@@ -731,6 +732,9 @@ def plays() -> None:
 
     until(stopped, 'a tap on the picture stops it', 15)
     assert at() < 40, 'it only came to its end'
+    for _ in range(4):
+        tap('\N{MINUS SIGN}10 seconds')
+    tap('+10 seconds')  # the same place in each picture
     tap('Full screen')
     until(
         lambda: (
@@ -1032,6 +1036,7 @@ def vid() -> None:
         'the vid playing',
     )
     tap('Pause')
+    at_ten()
     f = until(lambda: bounds('Vid window'), 'the window')
     shot('vid.float')
     assert f[0] > 900 and f[1] >= tablet.top and 600 < f[2] - f[0] < 900, f
@@ -1081,9 +1086,7 @@ def vid() -> None:
     tap('Dock the vid right')
     r = bounds('Vid window')
 
-    tap('\N{MINUS SIGN}10 seconds')  # from the start, however long the vid played before
-    tap('\N{MINUS SIGN}10 seconds')
-    tap('+10 seconds')  # which is page 2
+    at_ten()  # which is page 2
     play_ = middle('Play')
     sh(
         f'input tap {play_}; sleep 5; input tap {play_}'

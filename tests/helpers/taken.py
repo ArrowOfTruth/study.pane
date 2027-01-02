@@ -6,6 +6,7 @@ and steady.ts do the same for the windows.
 """
 
 import os
+import re
 import shutil
 import time
 from collections.abc import Callable
@@ -113,15 +114,46 @@ NOT_KEPT = frozenset(
 )
 
 # Where a picture says something else each time, as left, top, right, and bottom: that's painted
-# over in what's kept. Without a place, none of it is a screen of ours, and it isn't kept
+# over in what's kept. Without a place it isn't kept at all. What a pen writes differs a little: it
+# goes by how soon each of its places comes
 VARIES: dict[str, tuple[tuple[int, int, int, int], ...]] = {
     'compare': ((155, 88, 380, 130),),  # when it changed on this device
-    'downloads': ((595, 940, 680, 990),),  # how much room the device has
+    'cards.answer': ((1175, 580, 1442, 653),),  # what the pen wrote on the card
+    'cards.ink': ((1175, 580, 1442, 653),),
+    'edge': (  # the corners that the pen wrote
+        (0, 290, 60, 350),
+        (0, 550, 60, 610),
+        (1860, 290, 1920, 350),
+        (1860, 550, 1920, 610),
+    ),
+    'lives.before': (),  # as far as a finger scrolled it. lives.after is the same page
     'onedrive.browser': (),  # the browser, where you sign in
+    'phone.cards.answer': ((566, 1356, 743, 1412),),
+    'phone.cards.ink': ((566, 1356, 743, 1412),),
+    'phone.onedrive.browser': (),
     'phone.update.text.normal': ((695, 125, 925, 185), (85, 185, 225, 240)),  # the version
     'phone.update.text.twice.as.large': ((490, 245, 925, 345), (85, 355, 345, 455)),
+    'pinches.wksht.after': ((1860, 100, 1920, 195),),  # as far as the fingers moved the page
     'replaces': ((1070, 88, 1300, 130),),  # when it was replaced
 }
+# What says something else each time wherever it is, by how it begins. Whether a wksht is saved is
+# as wide as its words, so that's painted over as wide as the longest of them
+ANYWHERE = re.compile(
+    r' text="(?P<saved>Saved \d|Saving|Not saved yet)?'
+    r'(?(saved)|(?:Free on this device: |Version \d))[^"]*"[^>]*'
+    r' bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"'
+)
+SAVED = 6  # times as wide as it's high
+found: dict[Path, list[tuple[int, int, int, int]]] = {}
+
+
+def places(says: str) -> list[tuple[int, int, int, int]]:
+    """Return where the screen says what's different each time, from what Android reads on it."""
+    its = []
+    for m in ANYWHERE.finditer(says):
+        left, top, right, bottom = (int(n) for n in m.groups()[1:])
+        its.append((left, top, left + SAVED * (bottom - top) if m['saved'] else right, bottom))
+    return its
 
 
 def differ(a: Image.Image, b: Image.Image) -> bool:
@@ -186,14 +218,15 @@ def keep_screens(test: str, now: dict[Path, int], before: dict[Path, int]) -> No
         return
     at = Path(to) / 'tablet' / test
     for f in _taken(now, before):
-        places = VARIES.get(f.stem)
-        if places == ():
+        named = VARIES.get(f.stem)
+        if named == ():
             continue
         at.mkdir(parents=True, exist_ok=True)
-        if places is None:
+        over = [*(named or ()), *found.get(f, [])]
+        if not over:
             shutil.copyfile(f, at / f.name)
             continue
         with Image.open(f) as i:
-            for place in places:
+            for place in over:
                 i.paste('gray', place)
             i.save(at / f.name)
