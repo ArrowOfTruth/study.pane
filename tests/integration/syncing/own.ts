@@ -516,6 +516,63 @@ void test('an older one is back in OneDrive, and nothing can go up for a while: 
   assert.equal(kept.length, 2);
 });
 
+void test("what waited on this computer is held by a program at the start, and its own file is put together with OneDrive's meanwhile: all of it is there", async t => {
+  const KEPT = 'notes.json';
+  const ways = [false, true].flatMap(more =>
+    ['lec/2027-02-09', 'lec/2027-02-02'].map(day => ({more, day})),
+  );
+  for (const {more, day} of ways) {
+    const drive = new OneDrive(() => 0.9);
+    const [a, b] = ['a', 'b'].map(
+      d => new Computer(path.join(folder(t), d), ME, drive),
+    );
+    assert.ok(a && b);
+    await a.sync();
+    await a.types(min(1), () => line('one'));
+    await a.sync();
+    await b.sync();
+    // typed, and the pane ended before it was in the course's file
+    const starts = () => {
+      a.starts();
+      sure(a.progress).kept.notes.keepIn(path.join(a.dir, 'here'));
+      return sure(a.progress).kept.notes;
+    };
+    const was = sure(a.note());
+    const note = {html: line('waits'), at: min(2), saw: {'my.pc': was.at}};
+    await starts().keep(COURSE, {key: day, note, last: 0});
+    assert.ok(fs.existsSync(path.join(a.dir, 'here', KEPT)));
+    await b.does('b');
+    await b.types(min(3), h => `${h}${line('by b')}`);
+    await b.sync();
+    const real = fs.readFileSync;
+    const held = t.mock.method(fs, 'readFileSync', (...x: unknown[]) => {
+      if (path.basename(String(x[0])) === KEPT) {
+        throw Object.assign(new Error('EBUSY: in use'), {code: 'EBUSY'});
+      }
+      return Reflect.apply(real, fs, x) as unknown;
+    });
+    const kept = starts();
+    if (more) await a.types(min(4), h => `${h}${line('on')}`);
+    await a.sync();
+    held.mock.restore();
+    assert.deepEqual(await sure(a.progress).save(), []);
+    assert.equal(kept.isDue, false, 'nothing waits anymore');
+    for (let n = 0; n < 3; n++) {
+      for (const c of [a, b]) await c.sync();
+    }
+    for (const c of [a, b]) {
+      assert.deepEqual(await c.sync(), {came: 0, went: 0, asks: []});
+      const all = c.text(NOTES);
+      // the note before is there too, and once for each that went on from it
+      for (const x of ['waits', 'by b', ...(more ? ['on'] : [])]) {
+        const times = all.split(line(x)).length - 1;
+        assert.equal(times, 1, `${x}, ${more}, ${day}: ${all}`);
+      }
+      assert.deepEqual(c.did(), ['b']);
+    }
+  }
+});
+
 void test("OneDrive's list is late, once or several times in a row, and still has the version before: its own file goes on syncing", async t => {
   for (const late of [1, 2, 9]) {
     for (const more of [false, true]) {
