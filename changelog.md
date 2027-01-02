@@ -15,17 +15,12 @@ Reason: it corrects what could be lost: what you did on a computer could go from
 ### Fixed
 
 - syncing: Don't fetch a file again and again when OneDrive's list of files is late
+- windows: Keep what a program writes in a file that the pane waits to replace
+- windows: See another program's second write within one tick of the clock
 - syncing: Keep a copy for 30 days of what your progress or notes on this computer replace in OneDrive
 - notes: A held note stays, whenever the page is opened or the clock is set
 - syncing: Never lose what you did on this computer when its file is gone from OneDrive
 - syncing: Don't ask which to keep of what you did on this computer itself
-Reason: it corrects what could be lost: a held note could be lost; what you typed or answered last could be lost.
-
-### Fixed
-
-- windows: Keep what a program writes in a file that the pane waits to replace
-- windows: See another program's second write within one tick of the clock
-- notes: A held note stays, whenever the page is opened or the clock is set
 - notes: Keep an older text from coming back once the pane's own file can be read
 - Keep what you did last when another program holds the pane's own file at the start
 
