@@ -21,7 +21,9 @@
 // it's named: it can be a fault that shows only now and then. What a failed try
 // leaves behind is kept in a folder of its own (failures.py). Run it all after
 // changing the pane, or getting another version of Electron. Pictures and logs
-// go in the folder it names.
+// go in the folder it names (run.folder.ts). A test that passed leaves nothing
+// there, and one that failed only what's kept of it. On GitHub's computers all
+// of it stays, since the readme's pictures are picked out of it afterwards.
 import cp from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -29,6 +31,7 @@ import path from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {hasFields, readOwn, sure} from '../../apps/shared/rules/sure.ts';
 import {DEV, PANE, PROGRAM} from '../../apps/windows/where.ts';
+import {RunFolder, hasCourses, remove} from './run.folder.ts';
 
 const TESTS = path.resolve(import.meta.dirname, '..');
 // or another one
@@ -141,6 +144,16 @@ const COUNTS = DEV || process.env['PANE_RESULTS'];
 const start0 = COUNTS && readOwn<{left: string[]}>(tested('before'));
 const tell = (went: Record<string, boolean | undefined>) =>
   COUNTS ? tested('went', JSON.stringify({before: start0, went})) : '';
+/** Whether what passed stays: that computer is gone after the run anyway. */
+const KEEPS = !!process.env['GITHUB_ACTIONS'];
+/** All that this run makes. */
+const run = new RunFolder(os.tmpdir(), PANE);
+for (const name of ['TMP', 'TEMP', 'TMPDIR']) process.env[name] = run.temp;
+/** End, and clear up. */
+const end = (code: number): never => {
+  if (!KEEPS) run.end();
+  process.exit(code);
+};
 const windows = among(WINDOWS);
 const without =
   windows.length && !has('--just') ? Object.keys(WITHOUT) : among(WITHOUT);
@@ -175,7 +188,7 @@ let bad =
 // a release counts all of these as one test
 const units =
   without.length === Object.keys(WITHOUT).length ? tell({unit: !bad}) : '';
-if (!windows.length) process.exit(bad);
+if (!windows.length) end(bad);
 
 const short = (n: string) => path.posix.basename(n);
 const files = Object.fromEntries(
@@ -191,23 +204,26 @@ const todo = windows
   .toSorted();
 if (!todo.length) {
   console.log(`\nWindows: nothing is left to run. ${units}`);
-  process.exit(bad);
+  end(bad);
 }
-const out = fs.mkdtempSync(path.join(os.tmpdir(), 'pane.tests.'));
-/** Whose folder this is: clear.py takes away only what its own copy made. */
-const mark = () => fs.writeFileSync(path.join(out, 'made.by'), PANE);
-mark();
+/** Each test's own folder is in here. The second round has another one. */
+let out = run.round();
 console.log(`\nWindows: ${todo.join(', ')}\nLogs and pictures: ${out}`);
 
 // ---- what a failed try leaves behind, a folder for each (failures.py)
-const FAILED = process.env['PANE_FAILED'] || `${out}.failed`;
+const FAILED = process.env['PANE_FAILED'] || run.failed;
 // The pane's own files in its folder. All else there is Chromium's: large, and
 // with the key it locks its cookies with
 const OWN =
   /^(?:notes|notes\.pictures|syncing|windows\.json|settings\.json|keys\.json|starts\.txt)$/;
+/** Where a test has a copy of the courses for itself (cards.ts, setup.ts). */
+const OWN_COURSES = ['courses', 'courses.before', 'own/courses'];
 // keys and sign-ins, made up or not, never go up
 const NEVER = /^(?:keys|link|local|onedrive\.sign\.in)$/;
-/** Copy a folder's files, those written since then. One that can't be is named. */
+/**
+ * Copy a folder's files, those written since then. One that can't be is named.
+ * A copy of the made-up courses never is: they can be made again.
+ */
 const copy = (from: string, to: string, since = 0, only?: RegExp) => {
   for (const e of fs.readdirSync(from, {withFileTypes: true})) {
     if (only ? !only.test(e.name) : NEVER.test(e.name)) continue;
@@ -215,7 +231,7 @@ const copy = (from: string, to: string, since = 0, only?: RegExp) => {
     const b = path.join(to, e.name);
     try {
       if (e.isDirectory()) {
-        copy(a, b, since);
+        if (since || !hasCourses(a)) copy(a, b, since);
       } else if (!since || fs.statSync(a).mtimeMs >= since) {
         fs.mkdirSync(to, {recursive: true});
         fs.copyFileSync(a, b);
@@ -272,6 +288,12 @@ const keep = (name: string, dir: string, why: string, since: number) => {
   copy(dir, folder);
   copy(path.join(dir, 'local'), path.join(folder, 'local'), 0, OWN);
   copy(made.stdout.trim(), path.join(folder, 'courses.written'), since);
+  for (const its of OWN_COURSES) {
+    const from = path.join(dir, 'local', its);
+    if (fs.existsSync(from)) {
+      copy(from, path.join(folder, 'local', `${its}.written`), since);
+    }
+  }
 };
 
 // oxlint-disable-next-line typescript/promise-function-async -- it's ended by hand, when the pane ends
@@ -347,15 +369,14 @@ const next = async () => {
     await start(n);
     if (TWICE[n]) await start(n, true);
     says = tell({[n]: went[n]});
+    if (went[n] && !KEEPS) remove(path.join(out, n));
   }
 };
 await Promise.all(Array.from({length: AT_ONCE}, next));
 const failed = Object.keys(went).filter(n => !went[n]);
 if (failed.length) {
   console.log(`Once more, one at a time: ${failed.join(', ')}`);
-  fs.renameSync(out, `${out}.first`);
-  fs.mkdirSync(out);
-  mark();
+  out = run.round();
   todo.push(...failed);
   const first = [...failures];
   await next();
@@ -377,4 +398,4 @@ if (failures.length) {
 }
 if (Object.values(went).includes(false)) bad = 1;
 if (says) console.log(says);
-process.exit(bad);
+end(bad);
