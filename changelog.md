@@ -16,6 +16,7 @@ Reason: it corrects what could be lost: what you did on a computer could go from
 
 - android: Put the keyboard away when a color's code is typed and taken
 - android: Keep the keyboard away after you left a split screen while typing
+- windows: Keep a typed note's text that its page couldn't be shown
 - backup: Say how many folders the nightly copy couldn't read
 - android: Break a replaced wksht's long name after a dot
 - android: Keep OneDrive's whole over two versions of a wksht

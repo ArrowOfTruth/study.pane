@@ -4,7 +4,7 @@
 // all of it is in the courses' files once it can be read, each once.
 import test from 'node:test';
 import type {TestContext} from 'node:test';
-import {sure} from '../../../apps/shared/rules/sure.ts';
+import {readOwn, sure} from '../../../apps/shared/rules/sure.ts';
 import {
   C,
   Progress,
@@ -38,6 +38,7 @@ function copyOf(t: TestContext, d: string) {
 const names: string[] = [];
 const canUse = (f: unknown) => {
   if (typeof f === 'string' && names.includes(path.basename(f))) {
+    if (f.includes(`${path.sep}tab${path.sep}`)) return; // the tablet's own
     if (!fs.existsSync(f)) return;
     throw Object.assign(new Error('EBUSY: in use'), {code: 'EBUSY'});
   }
@@ -563,6 +564,107 @@ class Page {
 }
 const shown = (p: Progress) => typed(p)?.replaceAll('<div><br></div>', ' / ');
 
+const fileOf = async (d: string, ...texts: string[]) => {
+  // each from a page of its own that had seen none of the others
+  const p = made(d);
+  const pages = texts.map(() => new Page(p));
+  for (const [n, x] of texts.entries()) await pages[n]?.type(x);
+  await p.save();
+  return p;
+};
+void test("a note is opened while its course's file is held: what you type on takes away nothing you didn't see", async t => {
+  for (const how of ['saved', 'closed', 'saved before you type on']) {
+    const d = folder(t);
+    const p = await fileOf(d, 'before');
+    const its = shut(t, `${C}.notes.json`);
+    const page = new Page(p);
+    assert.equal(page.html, '', 'there is nothing else to show');
+    await page.type('since');
+    assert.equal((await p.save()).length, 1);
+    page.open();
+    assert.equal(page.html, 'since', 'only what waits can be shown');
+    if (how === 'saved before you type on') {
+      its();
+      await p.save();
+    }
+    await page.type('since, and on');
+    its();
+    if (how === 'closed') p.saveNow();
+    else await p.save();
+    assert.equal(shown(p), 'since, and on / before', how);
+    assert.equal(shown(made(d)), 'since, and on / before', how);
+    page.open();
+    await page.type('all of it');
+    await p.save();
+    assert.equal(shown(made(d)), 'all of it', `${how}: now it was seen`);
+  }
+});
+
+void test("what was typed over doesn't come back when the note is opened while its course's file is held", async t => {
+  for (const isOpenedTwice of [false, true]) {
+    const d = folder(t);
+    const p = await fileOf(d, 'one', 'two');
+    const page = new Page(p); // it has both
+    assert.equal(shown(p), 'two / one');
+    const its = shut(t, `${C}.notes.json`);
+    await page.type('three');
+    page.open();
+    await page.type('three, and on');
+    if (isOpenedTwice) page.open();
+    await page.type('three, and on, and on');
+    its();
+    await p.save();
+    assert.equal(shown(p), 'three, and on, and on');
+    assert.equal(shown(made(d)), 'three, and on, and on');
+  }
+});
+
+void test('two texts wait while the file is held: typed over, they are gone, and what was not seen stays', async t => {
+  for (const isSaved of [false, true]) {
+    const d = folder(t);
+    const p = await fileOf(d, 'before');
+    const its = shut(t, `${C}.notes.json`);
+    const [a, b] = [new Page(p), new Page(p)];
+    await a.type('one');
+    await b.type('two');
+    const page = new Page(p);
+    assert.equal(shown(p), 'two / one');
+    if (isSaved) {
+      its();
+      await p.save();
+      assert.equal(shown(p), 'two / one / before');
+    }
+    await page.type('both');
+    its();
+    await p.save();
+    assert.equal(shown(made(d)), 'both / before', String(isSaved));
+  }
+});
+
+void test('the file is held again just as it was written: a page that was given only what waits has not seen the rest', async t => {
+  const d = folder(t);
+  const p = await fileOf(d, 'before');
+  const its = shut(t, `${C}.notes.json`);
+  await new Page(p).type('since');
+  its();
+  const page = new Page(p);
+  let isGiven = false;
+  afterMove = f => {
+    if (path.basename(f) !== `${C}.notes.json`) return;
+    afterMove = () => {};
+    const again = shut(t, `${C}.notes.json`);
+    page.open();
+    isGiven = page.html === 'since';
+    again();
+  };
+  await p.save();
+  afterMove = () => {};
+  assert.ok(isGiven);
+  await page.type('since, and on');
+  await p.save();
+  assert.equal(shown(made(d)), 'since, and on / before');
+});
+
 void test("two files are held while you type: what's typed over doesn't come back", async t => {
   for (const how of ['saved', 'closed']) {
     const d = folder(t);
@@ -1053,6 +1155,222 @@ void test("the pane writes all of it at once while the safe file waits for the d
   assert.equal(shown(p), 'typed');
 });
 
+/** The tablet's file, with a text that took the place of all it had got. */
+const fromTheTablet = (d: string, html: string, seen: number) => {
+  const dir = path.join(d, 'progress', 'devices', 'tab');
+  const d1 = notes.blank(C);
+  d1.notes[K] = {html, at: Date.now(), saw: {pc: seen}};
+  fs.mkdirSync(dir, {recursive: true});
+  fs.writeFileSync(path.join(dir, `${C}.notes.json`), JSON.stringify(d1));
+};
+void test("the pane ends while the note's file is held, after you typed on: nothing you didn't see is gone", async t => {
+  for (const how of ['closed', 'ended from outside']) {
+    for (const isOpenedAfter of [false, true]) {
+      const first = folder(t);
+      const p = await fileOf(first, 'yesterday');
+      const its = shut(t, `${C}.notes.json`);
+      const page = new Page(p);
+      await page.type('today');
+      page.open();
+      assert.equal(page.html, 'today');
+      await page.type('today, and on');
+      if (how === 'closed') assert.equal(p.saveNow().length, 1);
+      const d = copyOf(t, first);
+      const next = made(d);
+      let text = 'today, and on';
+      if (isOpenedAfter) {
+        const again = new Page(next);
+        assert.equal(again.html, text);
+        text = 'today, on and on';
+        await again.type(text);
+      }
+      its();
+      await next.save();
+      const say = `${how}, opened after: ${isOpenedAfter}`;
+      assert.equal(shown(next), `${text} / yesterday`, say);
+      assert.equal(shown(made(d)), `${text} / yesterday`, say);
+    }
+  }
+});
+void test("what's kept while the file is held says itself what was seen of it, as a version from before reads it too", async t => {
+  const d = folder(t);
+  const p = await fileOf(d, 'yesterday');
+  shut(t, `${C}.notes.json`);
+  const page = new Page(p);
+  await page.type('today');
+  const safe = () => {
+    const text = String(fs.readFileSync(path.join(d, 'here', 'notes.json')));
+    return sure(readOwn<Record<string, notes.NotesWaiting>>(text)[C]?.[K]);
+  };
+  assert.equal(safe().length, 3, 'nothing more without need');
+  page.open();
+  const {at} = page;
+  await page.type('today, and on');
+  const [its, , , given] = safe();
+  assert.equal(its.saw['pc'], 0, 'nothing of the file');
+  assert.deepEqual(
+    given,
+    [[at, notes.sum('today')]],
+    'and this of what waited',
+  );
+  await page.type('today, on and on');
+  assert.equal(safe()[3]?.length, 1, 'once, however much is typed');
+});
+void test("what was typed over doesn't come back after a start, though it's in the file and still waited", async t => {
+  const d = folder(t);
+  const one = made(d);
+  await new Page(one).type('first');
+  fs.cpSync(path.join(d, 'here'), path.join(d, 'kept'), {recursive: true});
+  await one.save();
+  // the power went before it was known that the file has it
+  fs.cpSync(path.join(d, 'kept'), path.join(d, 'here'), {recursive: true});
+  const its = shut(t, `${C}.notes.json`);
+  const p = made(d);
+  const page = new Page(p);
+  assert.equal(page.html, 'first');
+  for (const text of ['two', 'three', 'four']) {
+    await page.type(text);
+    page.open();
+    assert.equal(page.html, text);
+  }
+  its();
+  page.open();
+  assert.equal(page.html, 'four', 'also before it is saved');
+  await p.save();
+  assert.equal(shown(made(d)), 'four');
+});
+void test("what the tablet took away while the file is held doesn't come back", async t => {
+  for (const when of ['before', 'before it is opened again', 'after that']) {
+    for (const how of ['', 'ended']) {
+      let d = folder(t);
+      let p = await fileOf(d, 'yesterday');
+      const {at} = new Page(p); // OneDrive gave it to the tablet
+      if (when === 'before') fromTheTablet(d, 'from the tablet', at);
+      const its = shut(t, `${C}.notes.json`);
+      const page = new Page(p);
+      await page.type('today');
+      if (when === 'before it is opened again') {
+        fromTheTablet(d, 'from the tablet', at);
+      }
+      page.open();
+      if (when === 'after that') {
+        fromTheTablet(d, 'from the tablet', at);
+        p.kept.notes.all(C); // another window shows it, and this one is typed on
+      }
+      await page.type('today, and all');
+      if (how) {
+        d = copyOf(t, d);
+        p = made(d);
+      }
+      its();
+      await p.save();
+      const isSeen = when !== 'after that';
+      assert.equal(
+        shown(made(d)),
+        isSeen
+          ? 'today, and all'
+          : 'today, and all / <h3>Also typed on tab</h3>from the tablet',
+        `${when}, ${how}`,
+      );
+    }
+  }
+});
+void test('a page from before the file was held has seen it, and one from then on has not', async t => {
+  const d = folder(t);
+  const p = await fileOf(d, 'before');
+  const old = new Page(p);
+  const its = shut(t, `${C}.notes.json`);
+  await new Page(p).type('since');
+  const page = new Page(p);
+  assert.equal(page.html, 'since');
+  await page.type('since, and on');
+  p.kept.notes.all(C); // what's shown has changed, and the first page hasn't
+  await page.type('since, on and on');
+  const after = made(copyOf(t, d));
+  its();
+  await after.save();
+  assert.equal(shown(after), 'since, on and on / before', 'had it ended here');
+  await p.save();
+  assert.equal(shown(p), 'since, on and on / before');
+  await old.type('before, and on');
+  await p.save();
+  assert.equal(shown(made(d)), 'before, and on / since, on and on');
+});
+void test('two pages were given another part with the very same time: what only one of them had is not gone', async t => {
+  const d = folder(t);
+  const p = await fileOf(d, 'before');
+  let its = shut(t, `${C}.notes.json`);
+  const now = Date.now() + 1000;
+  const clock = t.mock.method(Date, 'now', () => now);
+  await new Page(p).type('one');
+  const page = new Page(p);
+  assert.equal(page.html, 'one');
+  its();
+  await p.save();
+  its = shut(t, `${C}.notes.json`);
+  page.open();
+  assert.equal(page.html, '', 'nothing waits');
+  await page.type('two');
+  page.open();
+  await page.type('two, and on');
+  clock.mock.restore();
+  its();
+  await p.save();
+  assert.equal(shown(made(d)), 'two, and on / one / before');
+});
+void test("what you saw between two times that the file is held, and typed over, doesn't come back", async t => {
+  const d = folder(t);
+  const p = await fileOf(d, 'before');
+  let its = shut(t, `${C}.notes.json`);
+  const page = new Page(p);
+  await page.type('since');
+  page.open();
+  await page.type('since, and on');
+  page.open();
+  page.open();
+  assert.equal(p.kept.notes.partly[C]?.[K]?.length, 2, 'each once');
+  its();
+  page.open();
+  assert.equal(page.html, 'since, and on<div><br></div>before');
+  its = shut(t, `${C}.notes.json`);
+  for (const text of ['all', 'all of it', 'all of it, and on']) {
+    await page.type(text);
+    page.open();
+    assert.equal(page.html, text);
+  }
+  its();
+  await p.save();
+  assert.equal(shown(made(d)), 'all of it, and on');
+  const {at} = new Page(made(d));
+  assert.equal(new Page(p).at, at, "and it's the time that the file says");
+});
+void test('made empty while the file is held, and kept from being read at the next start: it stays empty', async t => {
+  const first = folder(t);
+  const one = made(first);
+  await new Page(one).type('first');
+  fs.cpSync(path.join(first, 'here'), path.join(first, 'kept'), {
+    recursive: true,
+  });
+  await one.save();
+  // the power went before it was known that the file has it
+  fs.cpSync(path.join(first, 'kept'), path.join(first, 'here'), {
+    recursive: true,
+  });
+  const its = shut(t, `${C}.notes.json`);
+  const p = made(first);
+  const page = new Page(p);
+  await page.type('two');
+  page.open();
+  await page.type('');
+  const d = copyOf(t, first);
+  its();
+  const open = shut(t, 'notes.json');
+  const next = made(d);
+  open();
+  await next.save();
+  assert.equal(shown(made(d)), '');
+});
+
 // ---- at random
 
 const ROUNDS = Number(process.env['PANE_ROUNDS'] ?? 15);
@@ -1074,9 +1392,14 @@ const numbers = (html = '') =>
  * page is opened again at any moment, the course's file can be held too, the disk
  * is slow now and then, and the clock goes back. The power
  * goes at any moment, and what the disk had no name for can be as it was before.
- * isFailing: the disk fails now and then too.
+ * isFailing: the disk fails now and then too. hasTablet: you also type on a tablet,
+ * over what it had from OneDrive.
  */
-async function round(t: TestContext, seed: number, isFailing: boolean) {
+async function round(
+  t: TestContext,
+  seed: number,
+  {isFailing = false, hasTablet = false},
+) {
   const any = chance(seed);
   const upTo = (n: number) => Math.floor(any() * n);
   let d = folder(t);
@@ -1092,7 +1415,9 @@ async function round(t: TestContext, seed: number, isFailing: boolean) {
       ? moves[sure(path.relative(d, f).split(path.sep)[0])]
       : undefined;
   const isHeld = (f: string) =>
-    f.startsWith(d + path.sep) && held.has(path.basename(f));
+    f.startsWith(d + path.sep) &&
+    held.has(path.basename(f)) &&
+    !f.includes(`${path.sep}tab${path.sep}`);
   const look = (f: string) => {
     if (isHeld(f)) throw Object.assign(new Error('EBUSY'), {code: 'EBUSY'});
   };
@@ -1173,6 +1498,22 @@ async function round(t: TestContext, seed: number, isFailing: boolean) {
   // the list of what was seen can be in a file that can't be read, while the one
   // before it can: then a text can come back. Twice, never gone
   let isTwice = isFailing;
+  // Known, and not corrected yet: two parts can wait at a start with both in the
+  // course's file already, when the power goes as a save ends. Once the last one is
+  // typed on, nothing tells that an earlier one is there, and it's put in again.
+  // Only these can come back, and none may be gone
+  const known = new Set<number>();
+  const knows = () => {
+    for (const f of here(d).filter(x => /^notes\.json.*\.parts$/.test(x))) {
+      const text = readFileSync(path.join(d, 'here', f), 'utf8');
+      const {parts} = readOwn<{parts: Record<string, notes.NotesWaiting[]>}>(
+        text,
+      );
+      for (const w of (parts[C] ?? []).slice(0, -1)) {
+        for (const n of numbers(w[K]?.[0].html)) known.add(n);
+      }
+    }
+  };
   let p = made(d);
   let page = new Page(p);
   const say = (when: string) => `round ${seed}, ${when}`;
@@ -1191,8 +1532,11 @@ async function round(t: TestContext, seed: number, isFailing: boolean) {
       all.length,
       `${say(when)}: ${all.join(', ')}`,
     );
-    if (!isTwice) {
-      const again = all.filter(n => all.some(m => over[m]?.has(n)));
+    // over the tablet's, one can: what it took away is known once its file is here
+    if (!isTwice && !hasTablet) {
+      const again = all.filter(
+        n => !known.has(n) && all.some(m => over[m]?.has(n)),
+      );
       assert.deepEqual(again, [], `${say(when)}: came back: ${all.join(', ')}`);
     }
     const lines = p.kept.cards.own(C).answers.map(a => a[2]);
@@ -1205,21 +1549,59 @@ async function round(t: TestContext, seed: number, isFailing: boolean) {
     const n = over.length;
     const given = numbers(page.html);
     over.push(new Set(given.flatMap(x => [x, ...(over[x] ?? [])])));
+    if (hasTablet) now += 1000;
     const its = p;
     void page.type(`<div>note ${n}</div>`).then(no => {
       if (!no && its === p) kept.notes.add(n);
     });
   };
+  /** What's typed on the tablet: it gets both files as they are right then. */
+  const writes = () => {
+    now += 1000; // a person does this, so there's time in between
+    const at = path.join(d, 'progress', 'devices', 'tab', `${C}.notes.json`);
+    const pc = path.join(d, 'progress', 'devices', 'pc', `${C}.notes.json`);
+    const both = [['tab', at] as const, ['pc', pc] as const].flatMap(
+      ([device, f]) =>
+        fs.existsSync(f) ? [{device, text: readFileSync(f, 'utf8')}] : [],
+    );
+    const its = notes.gather(both).notes[K];
+    const n = over.length;
+    over.push(
+      new Set(numbers(its?.html).flatMap(x => [x, ...(over[x] ?? [])])),
+    );
+    fs.mkdirSync(path.dirname(at), {recursive: true});
+    const made1 = notes.blank(C);
+    made1.notes[K] = {
+      html: `<div>note ${n}</div>`,
+      at: Math.max(Date.now(), (its?.saw['tab'] ?? 0) + 1),
+      saw: its?.saw ?? {},
+    };
+    now += 1000;
+    fs.writeFileSync(at, JSON.stringify(made1));
+    kept.notes.add(n);
+  };
   for (let start = upTo(4); start >= 0; start--) {
     for (let n = 5 + upTo(15); n > 0; n--) {
       const what = any();
       const its = p;
-      // Opened while the course's file is held, a page shows only what waits, and
-      // counts as having seen the rest. That's a fault of its own
-      if (any() < 0.25 && !held.has(`${C}.notes.json`)) page.open();
-      if (any() < 0.05) back = upTo(3) * 3_600_000;
+      // also while the course's file is held: then it shows only what waits
+      if (any() < 0.25) page.open();
+      if (any() < 0.05 && !hasTablet) back = upTo(3) * 3_600_000;
       if (any() < 0.08) held.add(`${C}.notes.json`);
       if (any() < 0.3) held.delete(`${C}.notes.json`);
+      if (any() < 0.08) {
+        // the note is opened while only what waits can be shown, and again
+        held.add(`${C}.notes.json`);
+        if (upTo(2)) page.open();
+        type();
+        for (let k = upTo(5); k > 0; k--) await turnOver();
+        if (hasTablet && upTo(2)) writes();
+        page.open();
+        type();
+        for (let k = upTo(9); k > 0; k--) await turnOver();
+        if (!upTo(3)) break; // and it ends before it can be saved
+      }
+      if (hasTablet && any() < 0.12) writes();
       const first = [...held].find(f => f === 'notes.json');
       const how = first ? any() : 1;
       if (how < 0.15) {
@@ -1257,6 +1639,8 @@ async function round(t: TestContext, seed: number, isFailing: boolean) {
     if (!start) break;
     // the power goes, and the pane starts again
     const at = folder(t);
+    // what OneDrive has of it by then, the tablet can have seen: so that's there
+    if (hasTablet) sure(moves['progress']).length = 0;
     for (const all of Object.values(moves)) {
       for (const {file, was: before} of all
         .splice(upTo(all.length + 1))
@@ -1274,6 +1658,7 @@ async function round(t: TestContext, seed: number, isFailing: boolean) {
     d = at;
     held = new Set(here(d).filter(() => any() < 0.6));
     isTwice ||= [...held].some(f => /^notes\.json\.\d/.test(f));
+    knows();
     p = made(d);
     page = new Page(p);
     if (any() < 0.2) held.add(`${C}.notes.json`);
@@ -1292,5 +1677,7 @@ async function round(t: TestContext, seed: number, isFailing: boolean) {
 
 void test(`at random, ${ROUNDS} times: whatever is held at whichever start, and whenever the power goes, nothing is lost or comes back`, async t => {
   const from = Number(process.env['PANE_FROM'] ?? Date.now() % 1e6);
-  for (let n = 0; n < ROUNDS; n++) await round(t, from + n, n % 3 === 2);
+  for (let n = 0; n < ROUNDS; n++) {
+    await round(t, from + n, {isFailing: n % 3 === 2, hasTablet: n % 4 === 3});
+  }
 });

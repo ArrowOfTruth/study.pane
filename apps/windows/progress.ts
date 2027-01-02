@@ -38,7 +38,7 @@ import {
   wordsOf,
 } from '../shared/rules/sure.ts';
 import {YOURS} from '../shared/rules/yours.ts';
-import type {Kind, Was} from '../shared/rules/yours.ts';
+import type {Kind, Parts, Was} from '../shared/rules/yours.ts';
 import {away, wholeLater, whole} from './whole.ts';
 
 /** A computer's name as a folder name: MY-PC -> my.pc */
@@ -183,6 +183,13 @@ class Kept<D extends object, C, W> {
   seen = new Set<string>();
   /** What came from before and is in the courses' files by now. */
   arrived: Record<string, W[]> = {};
+  /**
+   * For each course, what its pages were given while its file couldn't be read:
+   * only what waits. They haven't seen the rest, and what's typed on from there
+   * doesn't take its place. A page can be there as long as the pane is, so this is
+   * too. What's typed on says it itself, also after the pane ends.
+   */
+  partly: Record<string, Parts> = {};
   /** The courses whose file couldn't be read for it, and why. */
   readonly blind = new Map<string, unknown>();
   /** When the pane began: one that's held for just a moment isn't said. */
@@ -468,7 +475,10 @@ class Kept<D extends object, C, W> {
     return this.besides(this.said()?.text ?? this.textOf(this.safe, {}, {}));
   }
   /** Put a change with what waits, but never in a part that's on its way. */
-  private add(course: string, change: C) {
+  private add(course: string, typed: C) {
+    const change =
+      this.kind.low?.(typed, this.partly[course] ?? {}, this.home.device) ??
+      typed;
     // what the page was given of what came from before, it typed over
     const came = [...(this.arrived[course] ?? []), ...this.came(course)];
     for (const w of this.olds.length ? came : []) {
@@ -513,7 +523,38 @@ class Kept<D extends object, C, W> {
       }
       this.kind.times(d, alone);
     }
+    this.kind.apart?.(d, this.partly[course] ?? {});
     return {...d, course};
+  }
+  /** Only what waits of a course, since its file can't be read. */
+  private waiting(course: string) {
+    const d = this.kind.blank(course);
+    for (const w of this.parts(course)) {
+      this.kind.join(d, w, this.home.device);
+    }
+    return d;
+  }
+  /** A page is given this, which is only what waits. others: the other devices'. */
+  private gives(course: string, d: D, others: readonly string[]) {
+    const all = others.flatMap(text => {
+      try {
+        return [this.kind.parse(text)];
+      } catch {
+        return []; // the page doesn't get it either
+      }
+    });
+    const waits = this.parts(course);
+    const its = this.kind.part?.(d, waits, this.home.device, all);
+    if (!its) return;
+    const was = this.partly[course] ?? {};
+    const isNew = (key: string, x: unknown) =>
+      !was[key]?.some(y => JSON.stringify(y) === JSON.stringify(x));
+    const now = {...was};
+    for (const [key, parts] of Object.entries(its)) {
+      const more = parts.filter(x => isNew(key, x));
+      if (more.length) now[key] = [...(was[key] ?? []), ...more];
+    }
+    this.partly[course] = now;
   }
   /**
    * Keep a change. It counts at once. Gives what went wrong, or nothing, once
@@ -937,6 +978,7 @@ class Kept<D extends object, C, W> {
   all(course: string) {
     const files: DeviceFile[] = [];
     const stamp: string[] = [];
+    let part: D | undefined;
     const me = path.join(this.home.devices, this.home.device);
     for (const [name, dir, device] of this.home.folders()) {
       const file = path.join(dir, `${course}${this.kind.ext}.json`);
@@ -958,13 +1000,17 @@ class Kept<D extends object, C, W> {
         stamp.push(`${name}${wordsOf(e)}`);
         // what you just did still counts
         if (dir === me && waits.length) {
-          const d = this.kind.blank(course);
-          for (const w of waits) this.kind.join(d, w, this.home.device);
-          files.push({...its, text: JSON.stringify(d)});
-          stamp.push(JSON.stringify(this.kind.mark(d)));
+          part = this.waiting(course);
+          files.push({...its, text: JSON.stringify(part)});
+          stamp.push(JSON.stringify(this.kind.mark(part)));
         }
       }
       files.push(its);
+    }
+    if (part) {
+      const own = path.basename(me);
+      const others = files.filter(f => f.device !== own).map(f => f.text);
+      this.gives(course, part, others);
     }
     return {files, stamp: stamp.join(',')};
   }
